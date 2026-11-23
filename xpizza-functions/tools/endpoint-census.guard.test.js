@@ -110,6 +110,8 @@ const D = {
     // H1c step 0 — the owner-run hardware-gate sender (ONE data-only FCM message; no database read or write):
     // requireProject({ requireFlag: true }) before any client
     'handheld-push-probe',
+    // MERIT (PLAN-5f-merit-rebase r3 §B / r5) — the owner's create-only onboarded_at backfill (preview unless --apply): requireProject({ requireFlag: true }) before any client
+    'merit-onboarded',
     // TRACKER FIXES — the owner-run flag-transition tool: requireProject({ requireFlag: true }) before any client
     'tracker-reconcile',
     // PLAN 4 r3 §8.2 — the additive menu-structure migration (dry run by default; --write is the owner's):
