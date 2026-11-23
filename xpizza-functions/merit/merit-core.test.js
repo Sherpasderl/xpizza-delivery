@@ -84,5 +84,23 @@ cell('MC-SHAPE: the portal-pinned objective shape — ids in order, units, the a
   assert.deepStrictEqual(b.next, { level: 'ascenso', met: 0, of: 4 }, L);
 });
 
+// r5 fix 4: a pause that STARTED before the window is carried in — the nightly hands pausedOpenSeconds the WHOLE event log (never
+// pre-filtered to P); «zero» means no paused ∩ open overlap within P, not «no events inside P»
+cell('MR-PAUSE-CARRYIN: a pause from Oct 31 evening resumed Nov 1 at noon counts Nov 1 11:00–12:00 (the log is never filtered to P)', (L) => {
+  const events = log([[hn(2026, 10, 31, 20), { paused: true }], [hn(2026, 11, 1, 12), { paused: false }]]);
+  const from = hn(2026, 11, 1); const to = hn(2026, 12, 1);
+  assert.strictEqual(P.pausedOpenSeconds({ events, hours: HOURS, from, to }), 3600, `🔴 MR-PAUSE-CARRYIN: ${L}`);
+  const insideP = Object.fromEntries(Object.entries(events).filter(([, e]) => e.at >= from && e.at < to));
+  assert.strictEqual(P.pausedOpenSeconds({ events: insideP, hours: HOURS, from, to }), 0, `🔴 MR-PAUSE-CARRYIN: premise — a log filtered to P loses the carry-in`);
+});
+// r4 §C2 / advisor 11-23: a missing (no_data) or insufficient rating never pulls a level down by itself — it never blocks Ascenso; it
+// withholds Cumbre only while cumbre_needs_ratings (the owner's rule)
+cell('MR-RATING-NODATA: orders + accept + paused met with rating no_data ⇒ Ascenso (never Base); Cumbre only when ratings are not required', (L) => {
+  const facts = { orders: 40, rating: null, accept: { samples: Array(20).fill(60) }, paused_s: 0 };
+  assert.strictEqual(LV.evaluate(facts, APPROVED).level, 'ascenso', `🔴 MR-RATING-NODATA: ${L}`);
+  assert.strictEqual(LV.evaluate({ ...facts, rating: { sum: 20, count: 5 } }, APPROVED).level, 'ascenso', `🔴 MR-RATING-NODATA: insufficient ratings`);
+  assert.strictEqual(LV.evaluate(facts, { ...APPROVED, cumbre_needs_ratings: false }).level, 'cumbre', `🔴 MR-RATING-NODATA: ratings not required ⇒ Cumbre`);
+});
+
 if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
 console.log(`merit-core: OK (${n})`);

@@ -1,54 +1,79 @@
 'use strict';
-// MERIT E (PLAN-merit-server-r0 §5; portal-ui transport + unit pins 11-13) — getMerchantLevel: POST JSON { rid }, Bearer ID token (the
-// rid in the body, never a URL — rule 20). Authorization is the stats read's own (authorizeCatalogEdit + stats.read: owner, retired owner,
-// the branch's manager) and happens BEFORE any read. Body (HN dates; the same shape for every restaurant; no PII):
-//   { month, today, days_left, config_version,
+// MERIT E (PLAN-merit-server-r0 §5; rebased PLAN-5f-merit-rebase r3/r4/r5; portal-ui transport 11-13) — getMerchantLevel: POST JSON { rid },
+// Bearer ID token (the rid in the body, never a URL — rule 20). Authorization is the stats read's own (authorizeCatalogEdit + stats.read)
+// and happens BEFORE any read. Body (HN dates; the same shape for every restaurant; no PII):
+//   { month, today, days_left,
 //     level: { current: 'base'|'ascenso'|'cumbre'|null, computed_from_month: 'YYYY-MM'|null, first_compute_date: 'YYYY-MM-DD'|null },
-//     next: { level, met, of: 4, keep? }, objectives: [{ id, value, secondary?, target, status }],
-//     levels: { ascenso: { targets, benefits }, cumbre: { targets, benefits }, min_ratings, cumbre_needs_ratings } }
-//   current = the newest CLOSED month's level (merit_levels); the objectives are THIS month's facts (merit_mtd) toward the level above it
-//   (or toward keeping Cumbre); no facts yet ⇒ every objective 'no_data'.
-// Errors: 405 · the authorizer's 400 bad_restaurant_id / 401 / 403 not_authorized / 503 · 403 not_owner (no stats.read) · 503
-// unavailable (config invalid / a read failed).
+//     + PROGRESS: { config_version, next: { level, met, of: 4, keep? }, objectives: [...], levels: { ascenso, cumbre, min_ratings,
+//                   cumbre_needs_ratings } }   — or, when progress is unavailable, { progress: null, degraded: ['progress'] } }
+// THE PUBLISHED LEVEL (r4 §C + r5 fixes 5, 6) depends on NOTHING else: merit/current/{rid} (the nightly's one doc) + the branch's
+// onboarded_at. current = doc.level iff it is an ALLOWED level ('base' | 'ascenso' | 'cumbre' — an RTDB-pruned tombstone has none), the
+// rid is ELIGIBLE for doc.month (onboarded_at ≤ doc.month-01) and doc.month is within 2 months of today; else null («no level»). Either
+// read failing ⇒ 503 (the level cannot be known). PROGRESS (config + this month's MTD facts toward the level above) is ISOLATED: any
+// failure there ⇒ 200 with the level, progress: null, no levels block, degraded: ['progress'].
+// first_compute_date (owner copy 11-23: «Tu primer nivel llega el {fecha}, con tu primer mes completo en Sherpa»): the 1st after the first
+// FULL calendar month from onboarded_at (or the next 1st once that has passed); null while the branch is unstamped.
 const { can } = require('../access/membership');
 const { readConfig } = require('./config');
 const { progress } = require('./levels');
 const { hnDateISO } = require('../lib/hn-date');
-const { nextMonthStart } = require('./nightly');
+const { nextMonthStart, prevMonthStart } = require('./nightly');
+const { codeOf } = require('./log-code');
 
+const LEVELS = ['base', 'ascenso', 'cumbre'];
 const reply = (status, body) => ({ status, body });
 const daysInMonth = (iso) => new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), 0)).getUTCDate();
+const MONTH_RE = /^\d{4}-\d{2}$/;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+/* eligible(onboardedAt, month): the branch was on the platform for the WHOLE month */
+const eligible = (onb, month) => typeof onb === 'string' && DAY_RE.test(onb) && typeof month === 'string' && MONTH_RE.test(month) && onb <= `${month}-01`;
+/* the 1st after the first FULL calendar month from onboarded_at */
+const firstFullMonthAfter = (onb) => (onb.slice(8) === '01' ? nextMonthStart(onb) : nextMonthStart(nextMonthStart(onb)));
 
-async function getMerchantLevelCore({ rtdb, authorize, now = () => Date.now() }, req) {
+/* publishedLevel(doc, onb, today) → { current, computed_from_month, first_compute_date } — pure */
+function publishedLevel(doc, onb, today) {
+  const twoBack = prevMonthStart(prevMonthStart(today)).slice(0, 7);
+  const d = doc && typeof doc === 'object' ? doc : {};
+  const ok = LEVELS.includes(d.level) && eligible(onb, d.month) && d.month >= twoBack && d.month < today.slice(0, 7);
+  if (ok) return { current: d.level, computed_from_month: d.month, first_compute_date: null };
+  if (typeof onb !== 'string' || !DAY_RE.test(onb)) return { current: null, computed_from_month: null, first_compute_date: null };
+  const first = firstFullMonthAfter(onb);
+  return { current: null, computed_from_month: null, first_compute_date: first > today ? first : nextMonthStart(today) };
+}
+
+async function getMerchantLevelCore({ rtdb, authorize, now = () => Date.now(), log = console }, req) {
   if (!req || req.method !== 'POST') return reply(405, { error: 'method_not_allowed' });
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
   const rid = body.rid;
   const auth = await authorize(rid, req);   // 🔴 FIRST: nothing is read before this answers
   if (!auth || !auth.ok) return reply((auth && auth.status) || 403, { error: (auth && auth.error) || 'not_authorized' });
   if (!can(auth, 'stats.read')) return reply(403, { error: 'not_owner' });
-  try {
-    const nowMs = now(); const today = hnDateISO(nowMs);
-    const [cfg, mtdSnap, lastSnap] = await Promise.all([
-      readConfig(rtdb),
-      rtdb.ref(`merit_mtd/${rid}`).once('value'),
-      rtdb.ref(`merit_levels/${rid}`).orderByKey().limitToLast(1).once('value'),
+  const nowMs = now(); const today = hnDateISO(nowMs);
+  let level;
+  try {   // 1. the published level — nothing else may hide it
+    const [docSnap, onbSnap] = await Promise.all([
+      rtdb.ref(`merit/current/${rid}`).once('value'),
+      rtdb.ref(`restaurants/${rid}/identity/onboarded_at`).once('value'),
     ]);
-    if (!cfg) return reply(503, { error: 'unavailable', reason: 'config_unavailable', retryable: true });
-    const last = lastSnap.val() && typeof lastSnap.val() === 'object' ? Object.entries(lastSnap.val())[0] : null;
-    const current = last && ['base', 'ascenso', 'cumbre'].includes(last[1] && last[1].level) ? last[1].level : null;
-    const mtd = mtdSnap.val();
-    const facts = mtd && mtd.month === today.slice(0, 7) && mtd.facts && typeof mtd.facts === 'object' ? mtd.facts : {};
-    const p = progress({ orders: facts.orders ?? null, rating: facts.rating ?? null, accept: facts.accept ?? null, paused_s: facts.paused_s ?? null }, cfg, current);
-    return reply(200, {
-      month: today.slice(0, 7), today, days_left: daysInMonth(today) - Number(today.slice(8)), config_version: cfg.version,
-      level: { current, computed_from_month: current ? last[0] : null, first_compute_date: current ? null : nextMonthStart(today) },
-      next: p.next, objectives: p.objectives,
-      levels: { ascenso: { targets: cfg.targets.ascenso, benefits: cfg.benefits.ascenso }, cumbre: { targets: cfg.targets.cumbre, benefits: cfg.benefits.cumbre }, min_ratings: cfg.min_ratings, cumbre_needs_ratings: cfg.cumbre_needs_ratings },   // BOTH levels' published targets + benefit ids («Cómo funcionan los niveles»; advisor 11-13), read-only
-    });
+    level = publishedLevel(docSnap.val(), onbSnap.val(), today);
   } catch (e) {
-    console.warn('merit_read_unavailable', JSON.stringify({ rid, error: String((e && e.message) || e).slice(0, 160) }));
+    log.warn('merit_read_unavailable', JSON.stringify({ rid, code: codeOf(e) }));
     return reply(503, { error: 'unavailable', retryable: true });
+  }
+  const head = { month: today.slice(0, 7), today, days_left: daysInMonth(today) - Number(today.slice(8)), level };
+  try {   // 2. progress — ISOLATED: a failure here degrades, never hides the level
+    const [cfg, mtdSnap] = await Promise.all([readConfig(rtdb), rtdb.ref(`merit_mtd/${rid}`).once('value')]);
+    if (!cfg) throw Object.assign(new Error('config_unavailable'), { code: 'config_unavailable' });
+    const mtd = mtdSnap.val();
+    if (!(mtd && mtd.month === today.slice(0, 7) && mtd.facts && typeof mtd.facts === 'object')) throw Object.assign(new Error('stale'), { code: 'stale' });
+    const f = mtd.facts;
+    const p = progress({ orders: f.orders ?? null, rating: f.rating ?? null, accept: f.accept ?? null, paused_s: f.paused_s ?? null }, cfg, level.current);
+    return reply(200, { ...head, config_version: cfg.version, next: p.next, objectives: p.objectives,
+      levels: { ascenso: { targets: cfg.targets.ascenso, benefits: cfg.benefits.ascenso }, cumbre: { targets: cfg.targets.cumbre, benefits: cfg.benefits.cumbre }, min_ratings: cfg.min_ratings, cumbre_needs_ratings: cfg.cumbre_needs_ratings } });
+  } catch (e) {
+    log.warn('merit_read_degraded', JSON.stringify({ rid, code: codeOf(e) }));
+    return reply(200, { ...head, progress: null, degraded: ['progress'] });
   }
 }
 
-module.exports = { getMerchantLevelCore };
+module.exports = { getMerchantLevelCore, publishedLevel, eligible };

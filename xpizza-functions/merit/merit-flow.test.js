@@ -1,106 +1,139 @@
 'use strict';
-// MERIT D + E (PLAN-merit-server-r0 §4–5) — the nightly job and getMerchantLevel end to end over REAL writers:
-//   stats_daily from the REAL stats rollup (stats-job over real-writer order fixtures), the pause log from the REAL order_control
-//   transaction (txnCallback), the branch hours from a real identity (load-schedule), the authorization by the REAL authorizeCatalogEdit.
-// 3a's merit facts (PLAN §1 A: stats_agg/{rid}/merit_ratings, stats_buckets/{rid}/{day}/merit/accept_s) have no writer yet: MF-3A-CONTRACT
-// seeds the PLANNED shape and is to be re-pointed at 3a's real day close when it lands. Run: node merit/merit-flow.test.js
+// MERIT D + E (PLAN-merit-server-r0 §4–5; rebased PLAN-5f-merit-rebase r4/r5) — the nightly and getMerchantLevel end to end over REAL
+// writers (test/_merit-seed.js on test/_partA-world.js): orders through the real intake + lifecycle + fulfilment, part A's real producer
+// closing every day, the real stats rollup, the real order_control txn, the config through its real writer, the authorization by the
+// REAL authorizeCatalogEdit. The month-scoped ratings input is TODO-3A-PRODUCER (hand-seeded in 3a's documented shape until it lands).
+// Run: node merit/merit-flow.test.js
 const assert = require('assert');
 const { createFakeDb } = require('../merchant/_fake-db');
 const { authorizeCatalogEdit } = require('../catalog/catalog-edit-auth');
 const RD = require('./level-read');
+const N = require('./nightly');
+const W = require('../test/_partA-world');
 let n = 0; const fails = [];
 async function cell(label, fn) { try { await fn(label); console.log(`  ✓ ${++n} ${label}`); } catch (e) { fails.push(label); console.log(`  ✗ ${label}: ${e.message}`); } }
 
-const { RID, hn, world, nightly } = require('../test/_merit-seed');
-// the stats read's authorization: a membership double (legacy brand + owner) under the REAL authorizer
+const { RID, hn, world, nightly, rollup } = require('../test/_merit-seed');
 const legacyBrand = { name: RID, active: true, locations: { [RID]: 'member' }, activation: { state: 'legacy', since: 1 } };
 const MEMBERS = createFakeDb({ brand_members: { [RID]: { owners: { uOwner: { granted_at: 1, granted_by: 'x' } } } }, brands: { [RID]: legacyBrand }, restaurants: { [RID]: { kitchen_staff: { uStaff: true } } } });
 const verifyIdToken = async (t) => ({ owner: { uid: 'uOwner' }, staff: { uid: 'uStaff' }, stranger: { uid: 'uX' } }[t] || (() => { throw new Error('bad'); })());
-const read = (w, body, token = 'owner', method = 'POST', rtdb = w.rtdb, nowMs = hn(2026, 12, 15, 10)) => {
+const read = (w, nowMs = hn(2026, 12, 15, 10), { body = { rid: RID }, token = 'owner', method = 'POST', rtdb = w.rtdb } = {}) => {
   const req = { method, body, get: (h) => (h.toLowerCase() === 'authorization' ? `Bearer ${token}` : undefined) };
-  return RD.getMerchantLevelCore({ rtdb, authorize: (rid) => authorizeCatalogEdit({ db: MEMBERS, verifyIdToken }, req, rid), now: () => nowMs }, req);
+  return RD.getMerchantLevelCore({ rtdb, authorize: (rid) => authorizeCatalogEdit({ db: MEMBERS, verifyIdToken }, req, rid), now: () => nowMs, log: { warn() {} } }, req);
 };
+const DEC2 = hn(2026, 12, 2, 5, 30); const DEC3 = hn(2026, 12, 3, 5, 30);
+const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A db model answers undefined for an absent path
 
 (async () => {
-  await cell('MF-MTD: a mid-month run writes the month-to-date facts — orders from stats_daily, paused from the log × hours; 3a\'s facts absent ⇒ null', async (L) => {
-    const w = await world();
-    const r = await nightly(w, hn(2026, 11, 15, 0, 20));
-    assert.deepStrictEqual([r.mtd, r.closed], [1, []], L);
-    const m = w.rtdb.get(`merit_mtd/${RID}`);
-    assert.strictEqual(m.month, '2026-11', L); assert.strictEqual(m.through, '2026-11-14', L);
-    assert.strictEqual(m.facts.orders, 25, `${L}: Nov 2–14 fulfilled (Nov 2–13 two a day, Nov 14 one: order i lands on day 2 + i % 20)`);
-    assert.strictEqual(m.facts.paused_s, 90 * 60, `${L}: the 90-minute pause, all within hours`);
-    assert.ok(m.facts.rating == null && m.facts.accept == null, `${L}: 3a's sources absent ⇒ null (the RTDB drops a null child; the read takes absent as null)`);
-  });
-  await cell('MF-CLOSE: on the 1st the previous month is closed ONCE (create-if-absent); a re-run is a no-op; no fulfilled order ⇒ no doc', async (L) => {
-    const w = await world();
-    const r1 = await nightly(w, hn(2026, 12, 1, 0, 20));
-    assert.deepStrictEqual(r1.closed, [RID], L);
-    const doc = w.rtdb.get(`merit_levels/${RID}/2026-11`);
-    assert.strictEqual(doc.level, 'base', `${L}: no accept facts yet ⇒ Ascenso not reached (never a guess)`);
-    assert.deepStrictEqual(doc.objectives.map((o) => [o.id, o.value, o.met]), [['orders', 32, true], ['rating', null, false], ['accept', null, false], ['paused', 5400, true]], L);
-    const r2 = await nightly(w, hn(2026, 12, 1, 3, 0));
-    assert.deepStrictEqual(r2.closed, [], `${L}: re-run`); assert.strictEqual(w.rtdb.get(`merit_levels/${RID}/2026-11`).computed_at, doc.computed_at, `${L}: never rewritten`);
-    const z = await world({ orders: 0 });
-    assert.deepStrictEqual((await nightly(z, hn(2026, 12, 1, 0, 20))).closed, [], `${L}: no orders`);
-    assert.strictEqual(z.rtdb.get(`merit_levels/${RID}/2026-11`), null, L);
-  });
-  await cell('MF-CONFIG-ABSENT: no valid config ⇒ the job writes nothing, the read answers 503 unavailable', async (L) => {
-    const w = await world({ config: null });
-    assert.deepStrictEqual(await nightly(w, hn(2026, 11, 15)), { skipped: 'config_unavailable' }, L);
-    assert.strictEqual(w.rtdb.get(`merit_mtd/${RID}`), null, L);
-    const r = await read(w, { rid: RID });
-    assert.deepStrictEqual([r.status, r.body.error], [503, 'unavailable'], L);
-  });
   await cell('MF-READ-AUTH: authorization BEFORE any read — a stranger / kitchen staff / a bad rid / a GET read nothing', async (L) => {
     const w = await world(); const log = [];
     const spy = { ref: (p) => { log.push(p); return w.rtdb.ref(p); } };
-    assert.deepStrictEqual([(await read(w, { rid: RID }, 'stranger', 'POST', spy)).status, log.length], [403, 0], `${L}: stranger`);
-    assert.deepStrictEqual([(await read(w, { rid: RID }, 'staff', 'POST', spy)).body.error, log.length], ['not_owner', 0], `${L}: staff`);
-    assert.deepStrictEqual([(await read(w, { rid: 'BAD RID!' }, 'owner', 'POST', spy)).body.error, log.length], ['bad_restaurant_id', 0], `${L}: bad rid`);
-    assert.deepStrictEqual([(await read(w, { rid: RID }, 'owner', 'GET', spy)).status, log.length], [405, 0], `${L}: GET`);
-    assert.strictEqual((await read(w, { rid: RID }, 'owner', 'POST', spy)).status, 200, `${L}: non-vacuity`); assert.ok(log.length > 0, L);
+    assert.deepStrictEqual([(await read(w, undefined, { token: 'stranger', rtdb: spy })).status, log.length], [403, 0], `${L}: stranger`);
+    assert.deepStrictEqual([(await read(w, undefined, { token: 'staff', rtdb: spy })).body.error, log.length], ['not_owner', 0], `${L}: staff`);
+    assert.deepStrictEqual([(await read(w, undefined, { body: { rid: 'BAD RID!' }, rtdb: spy })).body.error, log.length], ['bad_restaurant_id', 0], `${L}: bad rid`);
+    assert.deepStrictEqual([(await read(w, undefined, { method: 'GET', rtdb: spy })).status, log.length], [405, 0], `${L}: GET`);
+    assert.strictEqual((await read(w, undefined, { rtdb: spy })).status, 200, `${L}: non-vacuity`); assert.ok(log.length > 0, L);
   });
-  await cell('MF-READ-SHAPE: no level yet ⇒ current null + first_compute_date; after the close ⇒ that month\'s level, this month toward the next', async (L) => {
+  await cell('MR-PUBLISH: on Dec 2 November\'s level is published from complete inputs and read back, labelled with its month', async (L) => {
     const w = await world();
-    await nightly(w, hn(2026, 11, 15, 0, 20));
-    const a = (await read(w, { rid: RID }, 'owner', 'POST', w.rtdb, hn(2026, 11, 15, 10))).body;
-    assert.deepStrictEqual([a.month, a.today, a.days_left, a.config_version], ['2026-11', '2026-11-15', 15, 1], L);
-    assert.deepStrictEqual(a.level, { current: null, computed_from_month: null, first_compute_date: '2026-12-01' }, L);
-    assert.deepStrictEqual(a.next, { level: 'ascenso', met: 1, of: 4 }, `${L}: 25 orders pending, paused met`);
-    assert.deepStrictEqual(a.objectives.map((o) => [o.id, o.status]), [['orders', 'pending'], ['rating', 'no_data'], ['accept', 'no_data'], ['paused', 'met']], L);
-    await nightly(w, hn(2026, 12, 1, 0, 20));
-    const b = (await read(w, { rid: RID })).body;
-    assert.deepStrictEqual(b.level, { current: 'base', computed_from_month: '2026-11', first_compute_date: null }, L);
-    assert.strictEqual(b.next.level, 'ascenso', L);
-    assert.ok(b.objectives.every((o) => o.status === 'no_data'), `${L}: December has no MTD for this month yet (the 1st's run was through Nov 30)`);
-    const st = await world(); await nightly(st, hn(2026, 11, 15, 0, 20));   // the last run was mid-November: its MTD is NOT December's
-    const c = (await read(st, { rid: RID }, 'owner', 'POST', st.rtdb, hn(2026, 12, 15, 10))).body;
-    assert.ok(c.objectives.every((o) => o.status === 'no_data'), `${L}: a stale month's facts are never shown as this month's`);
+    const r = await nightly(w, DEC2);
+    assert.deepStrictEqual([r.published, r.skipped], [[RID], []], `🔴 MR-PUBLISH: ${JSON.stringify(r)}`);
+    assert.deepStrictEqual([doc(w).month, doc(w).level, doc(w).rev], ['2026-11', 'cumbre', 1], `🔴 MR-PUBLISH: ${JSON.stringify(doc(w))}`);
+    assert.deepStrictEqual((await read(w)).body.level, { current: 'cumbre', computed_from_month: '2026-11', first_compute_date: null }, '🔴 MR-PUBLISH: the read');
   });
-  await cell('MF-READ-LEVELS: the body carries BOTH levels\' published targets + benefit ids (the «Cómo funcionan los niveles» table) — exactly the stored config\'s, read-only', async (L) => {
+  await cell('MR-SAME: identical inputs the next night ⇒ zero writes (rev and as_of unchanged); a new config_version ⇒ exactly one write', async (L) => {
+    const w = await world(); await nightly(w, DEC2); const d1 = doc(w);
+    const r = await nightly(w, DEC3);
+    assert.deepStrictEqual([r.published, doc(w)], [[], d1], '🔴 MR-SAME: an unchanged night writes nothing');
+    const cfg = { ...require('../test/_merit-seed').APPROVED, version: 2 };
+    const s = await require('./config-admin').setMeritConfigCore({ db: w.rtdb, verifyIdToken: async () => ({ uid: 'uAdmin' }) }, { method: 'POST', body: { expected_version: 1, config: cfg }, get: () => 'Bearer a' });
+    assert.strictEqual(s.status, 200, L);
+    await nightly(w, hn(2026, 12, 4, 5, 30));
+    assert.deepStrictEqual([doc(w).rev, doc(w).config_version, doc(w).level], [2, 2, 'cumbre'], '🔴 MR-SAME: a config republish is one write');
+  });
+  await cell('MR-LATE: a stats day missing on Dec 2 ⇒ the rid is SKIPPED; the rollup\'s own repair ⇒ the next night publishes', async (L) => {
+    const w = await world({ statsTo: '2026-11-29' });   // Nov 30 not rolled up yet
+    const r1 = await nightly(w, DEC2);
+    assert.deepStrictEqual([r1.published, r1.skipped, doc(w)], [[], [RID], null], `🔴 MR-LATE: ${JSON.stringify(r1)}`);
+    await rollup(w, '2026-12-01');
+    const r2 = await nightly(w, DEC3);
+    assert.deepStrictEqual([r2.published, doc(w) && doc(w).level], [[RID], 'cumbre'], `🔴 MR-LATE: ${JSON.stringify(r2)}`);
+  });
+  await cell('MR-SKIP-ACCEPT: a November day part A never closed (or a pre-merit bucket) ⇒ SKIP; a proven day with no samples is fine', async (L) => {
+    const w = await world({ closeNov: false });
+    await W.closeDays(w.rtdb, RID, N.datesBetween('2026-11-01', '2026-11-30'));   // Nov 30 never closed
+    assert.deepStrictEqual((await nightly(w, DEC2)).skipped, [RID], '🔴 MR-SKIP-ACCEPT: an unproven day');
+    const w2 = await world();
+    w2.rtdb.set(`stats_buckets/${RID}/2026-11-25`, { v: 1, orders: 0, dish: {} });   // a pre-merit bucket: no .merit
+    assert.deepStrictEqual((await nightly(w2, DEC2)).skipped, [RID], '🔴 MR-SKIP-ACCEPT: a pre-merit bucket');
+  });
+  await cell('MR-SKIP-RATINGS: the month tally absent, or not complete (as_of inside November) ⇒ SKIP', async (L) => {
+    const w = await world({ ratings: null });
+    assert.deepStrictEqual((await nightly(w, DEC2)).skipped, [RID], '🔴 MR-SKIP-RATINGS: absent');
+    const w2 = await world();
+    w2.rtdb.set(`stats_agg/${RID}/merit_ratings_month/2026-11/as_of`, hn(2026, 11, 30, 4, 30));   // TODO-3A-PRODUCER: part A failed on the 1st
+    assert.deepStrictEqual((await nightly(w2, DEC2)).skipped, [RID], '🔴 MR-SKIP-RATINGS: incomplete');
+  });
+  await cell('MR-SKIP-HOURS: a CACHED identity (the fresh read failed) or a failed read ⇒ SKIP', async (L) => {
+    const w = await world(); const id = w.rtdb.get(`restaurants/${RID}/identity`);
+    assert.deepStrictEqual((await nightly(w, DEC2, { getIdentity: async () => ({ ...id, _source: 'cache' }) })).skipped, [RID], '🔴 MR-SKIP-HOURS: cached');
+    assert.deepStrictEqual((await nightly(w, DEC2, { getIdentity: async () => { throw Object.assign(new Error('x'), { statusCode: 503 }); } })).skipped, [RID], '🔴 MR-SKIP-HOURS: unavailable');
+    assert.strictEqual(doc(w), null, '🔴 MR-SKIP-HOURS: nothing written');
+  });
+  await cell('MR-SKIP-CONFIG: an invalid / absent config ⇒ the whole run writes nothing', async (L) => {
+    const w = await world({ config: null });
+    assert.deepStrictEqual([(await nightly(w, DEC2)).skipped, doc(w)], ['config_unavailable', null], '🔴 MR-SKIP-CONFIG');
+  });
+  await cell('MR-ZERO-VS-UNAVAILABLE: a SUCCESSFUL 0/0 ratings tally is evaluated (Ascenso, never Cumbre); an absent one is skipped', async (L) => {
+    const w = await world({ ratings: { sum: 0, count: 0 } });
+    assert.deepStrictEqual([(await nightly(w, DEC2)).published, doc(w).level], [[RID], 'ascenso'], '🔴 MR-ZERO-VS-UNAVAILABLE: zero ratings');
+    const w2 = await world({ ratings: null });
+    assert.deepStrictEqual([(await nightly(w2, DEC2)).skipped, doc(w2)], [[RID], null], '🔴 MR-ZERO-VS-UNAVAILABLE: unavailable ratings');
+  });
+  await cell('MR-ZERO: zero fulfilled orders in November ⇒ a doc WITHOUT a level (rule 5); the read says «no level»', async (L) => {
+    const w = await world({ orders: 0 });
+    await nightly(w, DEC2);
+    assert.ok(doc(w) && doc(w).level === undefined && doc(w).month === '2026-11', `🔴 MR-ZERO: ${JSON.stringify(doc(w))}`);
+    assert.strictEqual((await read(w)).body.level.current, null, '🔴 MR-ZERO: the read');
+  });
+  await cell('MR-ONBOARD: onboarded mid-November ⇒ no level for November, first_compute_date = the 1st after the first full month; unstamped ⇒ null', async (L) => {
+    const w = await world({ onboardedAt: '2026-11-15' });
+    await nightly(w, DEC2);
+    assert.strictEqual(doc(w).level, undefined, '🔴 MR-ONBOARD: ineligible ⇒ no level');
+    assert.deepStrictEqual((await read(w)).body.level, { current: null, computed_from_month: null, first_compute_date: '2027-01-01' }, '🔴 MR-ONBOARD: the date');
+    const w1 = await world({ onboardedAt: '2026-11-01' }); await nightly(w1, DEC2);
+    assert.strictEqual(doc(w1).level, 'cumbre', '🔴 MR-ONBOARD: onboarded on the 1st ⇒ eligible');
+    const w2 = await world({ onboardedAt: null }); await nightly(w2, DEC2);
+    assert.deepStrictEqual((await read(w2)).body.level, { current: null, computed_from_month: null, first_compute_date: null }, '🔴 MR-ONBOARD: unstamped');
+  });
+  await cell('MR-READ-LATEST / -BOUND / -ELIG: the latest level shows with its month within 2 months; older ⇒ «no level»; ineligible ⇒ «no level»', async (L) => {
+    const w = await world(); await nightly(w, DEC2);
+    assert.strictEqual((await read(w, hn(2027, 1, 1, 3))).body.level.current, 'cumbre', '🔴 MR-READ-LATEST: on the 1st before the run');
+    assert.strictEqual((await read(w, hn(2027, 1, 5, 10))).body.level.current, 'cumbre', '🔴 MR-READ-LATEST: after a skipped run');
+    assert.strictEqual((await read(w, hn(2027, 2, 3, 10))).body.level.current, null, '🔴 MR-READ-BOUND: a doc three months old');
+    w.rtdb.set(`restaurants/${RID}/identity/onboarded_at`, '2026-11-20');
+    assert.strictEqual((await read(w)).body.level.current, null, '🔴 MR-READ-ELIG: ineligible for the doc\'s month');
+  });
+  await cell('MR-READ-DEGRADED: a config / MTD failure never hides the level (200, progress: null); a level-read failure is 503', async (L) => {
+    const w = await world(); await nightly(w, DEC2);
+    w.rtdb.set('platform_config/merit', null);
+    const r = await read(w);
+    assert.deepStrictEqual([r.status, r.body.level.current, r.body.progress, r.body.degraded, 'levels' in r.body], [200, 'cumbre', null, ['progress'], false], '🔴 MR-READ-DEGRADED: config');
+    const w2 = await world(); await nightly(w2, DEC2);
+    assert.deepStrictEqual([(await read(w2, hn(2027, 1, 5, 10))).body.degraded, (await read(w2, hn(2027, 1, 5, 10))).body.level.current], [['progress'], 'cumbre'], '🔴 MR-READ-DEGRADED: a stale MTD month');
+    const broken = { ref: (p) => (p.startsWith('merit/current') ? { once: async () => { throw new Error('down'); } } : w2.rtdb.ref(p)) };
+    assert.strictEqual((await read(w2, undefined, { rtdb: broken })).status, 503, '🔴 MR-READ-DEGRADED: the level itself unknown');
+  });
+  await cell('MR-LEASE: two runs at once ⇒ one publishes, the other is busy and writes nothing; an expired lease is taken; a foreign lease is kept', async (L) => {
     const w = await world();
-    const b = (await read(w, { rid: RID })).body;
-    const cfg = w.rtdb.get('platform_config/merit');
-    assert.deepStrictEqual(b.levels, { ascenso: { targets: cfg.targets.ascenso, benefits: cfg.benefits.ascenso }, cumbre: { targets: cfg.targets.cumbre, benefits: cfg.benefits.cumbre }, min_ratings: cfg.min_ratings, cumbre_needs_ratings: cfg.cumbre_needs_ratings }, L);
-    assert.deepStrictEqual([b.levels.ascenso.benefits.ranking_signal, b.levels.ascenso.benefits.badge, Object.values(b.levels.cumbre.benefits).every(Boolean)], [true, false, true], `${L}: the owner's plan`);
+    const [a, b] = await Promise.all([nightly(w, DEC2), nightly(w, DEC2)]);
+    assert.deepStrictEqual([[a, b].filter((x) => x.busy).length, [a, b].filter((x) => x.published && x.published.length).length], [1, 1], `🔴 MR-LEASE: ${JSON.stringify([a, b])}`);
+    assert.strictEqual(w.rtdb.get(N.LEASE_PATH) ?? null, null, '🔴 MR-LEASE: released after the run');
+    w.rtdb.set(N.LEASE_PATH, { run_id: 'other', started_at: DEC3 - 1000, expires_at: DEC3 + 60000 });
+    assert.strictEqual((await nightly(w, DEC3)).busy, true, '🔴 MR-LEASE: a live foreign lease blocks');
+    assert.strictEqual(w.rtdb.get(N.LEASE_PATH).run_id, 'other', '🔴 MR-LEASE: … and is never released by another run');
+    assert.ok(!(await nightly(w, DEC3 + 120000)).busy, '🔴 MR-LEASE: an expired lease is taken');
   });
-  await cell('MF-3A-CONTRACT: with 3a\'s FINAL fact shapes (de47af4ad: merit_ratings {sum,count,as_of}; bucket .merit {accept_s sorted, accept_invalid}, accept_s ABSENT on a day with no valid accept, no .merit before part A) the month reaches Cumbre — re-point at aggregateRestaurant at assembly', async (L) => {
-    const w = await world();
-    w.rtdb.put(`stats_agg/${RID}/merit_ratings`, { sum: 47, count: 10, as_of: hn(2026, 11, 30, 23) });
-    // Nov 2–4 closed before part A shipped (no .merit); Nov 5 closed after with no valid accept (accept_s absent); Nov 6–21 samples
-    w.rtdb.put(`stats_buckets/${RID}/2026-11-05/merit`, { accept_invalid: 1 });
-    for (let d = 6; d <= 21; d += 1) w.rtdb.put(`stats_buckets/${RID}/2026-11-${String(d).padStart(2, '0')}/merit`, { accept_s: [45, 60, 90], accept_invalid: 0 });
-    await nightly(w, hn(2026, 12, 1, 0, 20));
-    assert.strictEqual(w.rtdb.get(`merit_levels/${RID}/2026-11`).level, 'cumbre', L);
-    const z = await world();   // only no-valid-accept days ⇒ the accept objective is no_data, never met
-    z.rtdb.put(`stats_agg/${RID}/merit_ratings`, { sum: 47, count: 10, as_of: 1 });
-    for (let d = 2; d <= 21; d += 1) z.rtdb.put(`stats_buckets/${RID}/2026-11-${String(d).padStart(2, '0')}/merit`, { accept_invalid: 3 });
-    await nightly(z, hn(2026, 12, 1, 0, 20));
-    const zd = z.rtdb.get(`merit_levels/${RID}/2026-11`);
-    assert.deepStrictEqual([zd.level, zd.objectives.find((o) => o.id === 'accept').value], ['base', null], `${L}: accept_invalid only`);
-  });
-
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`merit-flow: OK (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });

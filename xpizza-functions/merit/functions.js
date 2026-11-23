@@ -3,7 +3,7 @@
 // full load (one same-line export, merit layer).
 //   getMerchantLevel  POST {rid} — the merchant's «Tu nivel» (stats.read), portal origins
 //   getMeritConfig / setMeritConfig — the Sherpa-admin config (platform_admins), portal origins
-//   meritNightly      every day 00:20 HN — month-to-date facts; on the 1st, the previous month's levels (create-if-absent)
+//   meritNightly      every day 05:30 HN — month-to-date facts + the published level of the prior month (nightly.js: write-if-different)
 require('../lib/admin');   // the ONE Admin app — before any module that may touch it, as in index.js
 const { onRequest } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
@@ -30,7 +30,9 @@ exports.getMeritConfig = onRequest({ ...OPTS, maxInstances: 2 }, handler('getMer
 exports.setMeritConfig = onRequest({ ...OPTS, maxInstances: 2 }, handler('setMeritConfig', setMeritConfigCore, () => ({ db: getDatabase(), verifyIdToken })));
 
 exports.meritNightly = onSchedule(
-  { schedule: '20 0 * * *', timeZone: 'America/Tegucigalpa', region: 'us-central1', timeoutSeconds: 300, memory: '256MiB', maxInstances: 1, retryCount: 0 },
+  // r5 fix 1: 05:30 HN — after rollupDailyStats (03:10 + 540 s) and publishRatingAggregates (04:30 + 300 s); ONE instance, ONE request at
+  // a time (v2 defaults to 80), no retry; the run lease (nightly.js) covers a manual «Run now» and a revision handover (MR-SCHED-PIN)
+  { schedule: '30 5 * * *', timeZone: 'America/Tegucigalpa', region: 'us-central1', timeoutSeconds: 300, memory: '256MiB', maxInstances: 1, concurrency: 1, retryCount: 0 },
   async () => {
     const out = await runMeritNightly({ rtdb: getDatabase(), fs: getFirestore(), nowMs: Date.now(),
       listRestaurants: async () => { const r = await registryOf().readNow(); if (!r || r.ok !== true || !Array.isArray(r.ids)) throw new Error('registry_unavailable'); return r.ids; } });

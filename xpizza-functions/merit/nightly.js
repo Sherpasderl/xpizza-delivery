@@ -1,77 +1,147 @@
 'use strict';
-// MERIT D (PLAN-merit-server-r0 §4) — ONE nightly job. Per registered branch, bounded by days (never by history):
-//   • the month-to-date facts → merit_mtd/{rid} (replaced whole: idempotent);
-//   • on the 1st (HN), the CLOSE of the previous month → merit_levels/{rid}/{YYYY-MM} by a CREATE-IF-ABSENT transaction (a re-run is a
-//     no-op, a published level is never rewritten); a branch with no fulfilled order in that month gets no doc.
-// Facts (each null when its source has nothing — «no_data», never a guess):
-//   orders   Σ stats_daily fulfilled.orders over the days (Firestore restaurants/{rid}/stats_daily, the nightly rollup) — every fulfilled
-//            Sherpa-platform order (delivery + pickup; stats_daily carries no channel split, ruling ledgered)
-//   rating   stats_agg/{rid}/merit_ratings { sum, count } — 3a's server-only, unthresholded tally (PLAN §1 A)
-//   accept   stats_buckets/{rid}/{day}/merit/accept_s — 3a's day-close accept samples (PLAN §1 A), seconds
-//   paused_s merit/paused.js over order_control/{rid}/events × the branch hours (schedule/load-schedule)
-// Config invalid or absent ⇒ nothing is written (the read answers unavailable).
-const { readConfig } = require('./config');
+// MERIT D (PLAN-merit-server-r0 §4; rebased PLAN-5f-merit-rebase r3/r4/r5) — ONE nightly job, the ONLY writer of merit/current and
+// merit/run_lease (MR-ONE-WRITER). Per registered branch, P = the prior calendar month (HN):
+//   • the month-to-date facts → merit_mtd/{rid} (display only; replaced whole);
+//   • the PUBLISHED level → merit/current/{rid} = { month, level?, objectives?, config_version, rev, as_of } — recomputed every night
+//     from P's facts and WRITTEN ONLY WHEN the normalized body differs (a no-level result is the same doc WITHOUT `level`).
+// SERIALIZED (r5 fix 1): onSchedule maxInstances 1 + concurrency 1 + retryCount 0, plus ONE execution gate — a run lease taken in a
+// transaction (TTL 600 s > the 300 s timeout) and released by its own run_id — covering a manual «Run now» and a revision handover.
+// MISSING DATA ⇒ DON'T TOUCH (r4 §B, r5 fixes 2–4): if any input of P is unavailable or incomplete the rid is SKIPPED and its doc left as
+// is; only a SUCCESSFUL tally's zero / insufficient follows the approved rules.
+//   stats    every day of P has a stats_daily doc (the rollup fills empty days) and stats_meta.pending_repair names no day of P;
+//            Σ fulfilled.orders = 0 ⇒ no level (rule 5)
+//   accept   every day of P is PROVEN produced: stats_buckets/{rid}/{d}/merit with an integer accept_invalid (part A writes it with
+//            every closed day's bucket; 0 survives pruning). A proven day without accept_s = no samples that day
+//   ratings  stats_agg/{rid}/merit_ratings_month/{P} present and COMPLETE: as_of ≥ the HN start of P+1 (3a's line); {count:0} is genuine
+//   hours    loadSchedule answered FRESH and valid (a cached fallback = unavailable); pauses come from the WHOLE event log, so a pause
+//            that began before P is carried in (paused.js clips it to P)
+//   eligible onboarded_at ≤ P-01 (else a successful computation with no level)
+const { readConfig, versionOk } = require('./config');
 const { evaluate } = require('./levels');
 const { pausedOpenSeconds } = require('./paused');
 const S = require('../stats/stats-store');
 const { loadSchedule } = require('../schedule/load-schedule');
 const { hnDateISO } = require('../lib/hn-date');
+const { codeOf } = require('./log-code');
 
 const HN_OFFSET_MS = 6 * 3600 * 1000;
+const LEASE_PATH = 'merit/run_lease';
+const LEASE_TTL_MS = 600000;   // > the function's 300 s timeout (MR-SCHED-PIN asserts it)
 const dayStart = (iso) => Date.parse(`${iso}T00:00:00Z`) + HN_OFFSET_MS;   // HN midnight (UTC-6, fixed)
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const datesBetween = (from, toExcl) => { const out = []; for (let d = from; d < toExcl; d = addDays(d, 1)) out.push(d); return out; };
 const monthStart = (iso) => `${iso.slice(0, 7)}-01`;
 const nextMonthStart = (iso) => { const [y, m] = iso.slice(0, 7).split('-').map(Number); return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`; };
 const prevMonthStart = (iso) => { const [y, m] = iso.slice(0, 7).split('-').map(Number); return m === 1 ? `${y - 1}-12-01` : `${y}-${String(m - 1).padStart(2, '0')}-01`; };
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const unavailable = (input) => Object.assign(new Error('unavailable'), { code: 'unavailable', input });
 
-/* the facts of [from, toExcl) (HN dates) for one branch */
-async function factsFor({ rtdb, fs }, rid, from, toExcl) {
+/* norm(x) — the persisted shape: RTDB prunes null / undefined (and an emptied object), so compare what would be STORED (#272 P2-f) */
+function norm(x) {
+  if (Array.isArray(x)) return x.map(norm);
+  if (isObj(x)) { const o = {}; for (const k of Object.keys(x).sort()) { const v = norm(x[k]); if (v !== null && v !== undefined && !(isObj(v) && !Object.keys(v).length)) o[k] = v; } return o; }
+  return x === undefined ? null : x;
+}
+const same = (a, b) => JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+
+/* inputs(deps, rid, from, toExcl, { strict }) → facts. strict (P): any unavailable / incomplete input THROWS unavailable(input);
+   not strict (MTD, display only): an unavailable input is null («no_data») */
+async function inputs({ rtdb, fs, getIdentity }, rid, from, toExcl, { strict, month = null }) {
   const dates = datesBetween(from, toExcl);
   if (!dates.length) return { orders: null, rating: null, accept: null, paused_s: null };
-  const [dailies, ratingSnap, buckets, eventsSnap, sched] = await Promise.all([
-    S.readDailies(fs, rid, dates),
-    rtdb.ref(`stats_agg/${rid}/merit_ratings`).once('value'),
-    Promise.all(dates.map((d) => rtdb.ref(`stats_buckets/${rid}/${d}/merit/accept_s`).once('value'))),
-    rtdb.ref(`order_control/${rid}/events`).once('value'),
-    loadSchedule(rtdb, rid).catch(() => null),
-  ]);
-  const orders = dailies.size ? [...dailies.values()].reduce((n, d) => n + ((d && d.fulfilled && Number.isInteger(d.fulfilled.orders)) ? d.fulfilled.orders : 0), 0) : null;
-  const r = ratingSnap.val();
-  const rating = r && Number.isInteger(r.count) && Number.isFinite(r.sum) ? { sum: r.sum, count: r.count } : null;
-  const samples = buckets.flatMap((b) => (Array.isArray(b.val()) ? b.val() : []));
-  const anyBucket = buckets.some((b) => Array.isArray(b.val()));
-  const paused_s = sched && sched.valid ? pausedOpenSeconds({ events: eventsSnap.val(), hours: sched.hours, from: dayStart(from), to: dayStart(toExcl) }) : null;
-  return { orders, rating, accept: anyBucket ? { samples } : null, paused_s };
-}
-
-/* runMeritNightly({ rtdb, fs, nowMs, listRestaurants, log }) → { config_version, mtd: n, closed: [rid…], skipped? } */
-async function runMeritNightly({ rtdb, fs, nowMs, listRestaurants, log = console }) {
-  const cfg = await readConfig(rtdb);
-  if (!cfg) { log.warn('merit_config_unavailable', JSON.stringify({})); return { skipped: 'config_unavailable' }; }
-  const today = hnDateISO(nowMs);
-  const rids = await listRestaurants();
-  const closed = []; let mtd = 0;
-  for (const rid of rids) {
-    try {
-      const facts = await factsFor({ rtdb, fs }, rid, monthStart(today), today);   // through yesterday
-      await rtdb.ref(`merit_mtd/${rid}`).set({ month: today.slice(0, 7), through: addDays(today, -1), facts: JSON.parse(JSON.stringify(facts)), config_version: cfg.version, computed_at: nowMs });
-      mtd += 1;
-      if (today.slice(8) === '01') {
-        const pm = prevMonthStart(today);
-        const pf = await factsFor({ rtdb, fs }, rid, pm, nextMonthStart(pm));
-        if (pf.orders) {
-          const ev = evaluate(pf, cfg);
-          const doc = { level: ev.level, objectives: ev.objectives.map((o) => ({ id: o.id, value: o.value, met: o.status === 'met' })), config_version: cfg.version, computed_at: nowMs };
-          const tx = await rtdb.ref(`merit_levels/${rid}/${pm.slice(0, 7)}`).transaction((cur) => (cur === null ? doc : undefined));   // create-if-absent
-          if (tx.committed) closed.push(rid);
-        }
-      }
-    } catch (e) {
-      log.warn('merit_branch_failed', JSON.stringify({ rid, error: String((e && e.message) || e).slice(0, 160) }));
+  const soft = async (name, f) => { try { return await f(); } catch (e) { if (strict) throw (e && e.input ? e : unavailable(name)); return null; } };
+  const orders = await soft('stats', async () => {
+    const [dailies, meta] = await Promise.all([S.readDailies(fs, rid, dates), strict ? S.readMeta(fs, rid) : null]);
+    if (strict) {
+      if (dates.some((d) => !dailies.has(d))) throw unavailable('stats');
+      const pend = meta && Array.isArray(meta.pending_repair) ? meta.pending_repair : [];
+      if (pend.some((d) => d >= from && d < toExcl)) throw unavailable('stats');
     }
-  }
-  return { config_version: cfg.version, mtd, closed };
+    return dailies.size ? [...dailies.values()].reduce((n, d) => n + ((d && d.fulfilled && Number.isInteger(d.fulfilled.orders)) ? d.fulfilled.orders : 0), 0) : null;
+  });
+  const accept = await soft('accept', async () => {
+    const days = await Promise.all(dates.map((d) => rtdb.ref(`stats_buckets/${rid}/${d}/merit`).once('value')));
+    const vals = days.map((s) => s.val());
+    if (strict && vals.some((v) => !(isObj(v) && Number.isInteger(v.accept_invalid)))) throw unavailable('accept');
+    const samples = vals.flatMap((v) => (isObj(v) && Array.isArray(v.accept_s) ? v.accept_s : []));
+    const proven = vals.some((v) => isObj(v) && Number.isInteger(v.accept_invalid));
+    return proven ? { samples } : null;
+  });
+  const rating = await soft('ratings', async () => {
+    const m = month || from.slice(0, 7);
+    const r = (await rtdb.ref(`stats_agg/${rid}/merit_ratings_month/${m}`).once('value')).val();
+    const complete = isObj(r) && Number.isInteger(r.count) && r.count >= 0 && Number.isFinite(r.sum) && Number.isFinite(r.as_of) && r.as_of >= dayStart(nextMonthStart(from));
+    if (strict && !complete) throw unavailable('ratings');
+    return isObj(r) && Number.isInteger(r.count) && Number.isFinite(r.sum) ? { sum: r.sum, count: r.count } : null;
+  });
+  const paused_s = await soft('hours', async () => {
+    const [sched, eventsSnap] = await Promise.all([loadSchedule(rtdb, rid, getIdentity ? { getIdentity } : {}), rtdb.ref(`order_control/${rid}/events`).once('value')]);
+    if (!(sched && sched.valid && sched.source === 'fresh')) { if (strict) throw unavailable('hours'); return null; }
+    return pausedOpenSeconds({ events: eventsSnap.val(), hours: sched.hours, from: dayStart(from), to: dayStart(toExcl) });   // the WHOLE log: carry-in
+  });
+  return { orders, rating, accept, paused_s };
 }
 
-module.exports = { runMeritNightly, factsFor, datesBetween, nextMonthStart, prevMonthStart, monthStart, dayStart };
+/* the run lease — ONE execution gate (r5 fix 1). → run_id | null (busy). S1 shape: the observed value is returned, never undefined */
+async function takeLease(rtdb, nowMs) {
+  const runId = require('crypto').randomBytes(8).toString('hex');
+  let took = false;
+  const tx = await rtdb.ref(LEASE_PATH).transaction((cur) => {
+    if (isObj(cur) && Number.isFinite(cur.expires_at) && cur.expires_at > nowMs) { took = false; return cur; }
+    took = true; return { run_id: runId, started_at: nowMs, expires_at: nowMs + LEASE_TTL_MS };
+  }, undefined, false);
+  return took && tx && tx.committed ? runId : null;
+}
+async function releaseLease(rtdb, runId) {
+  await rtdb.ref(LEASE_PATH).transaction((cur) => (isObj(cur) && cur.run_id === runId ? null : cur), undefined, false);
+}
+
+/* runMeritNightly({ rtdb, fs, nowMs, listRestaurants, getIdentity?, log }) → { config_version, mtd, published, skipped, busy? } */
+async function runMeritNightly({ rtdb, fs, nowMs, listRestaurants, getIdentity, log = console }) {
+  const runId = await takeLease(rtdb, nowMs);
+  if (!runId) { log.warn('merit_run_busy', JSON.stringify({ code: 'busy' })); return { busy: true }; }
+  try {
+    const cfg = await readConfig(rtdb);
+    if (!cfg) { log.warn('merit_config_unavailable', JSON.stringify({ code: 'config_unavailable' })); return { skipped: 'config_unavailable' }; }
+    const today = hnDateISO(nowMs);
+    const P = prevMonthStart(today); const Pm = P.slice(0, 7);
+    const rids = await listRestaurants();
+    let mtd = 0; const published = []; const skipped = [];
+    for (const rid of rids) {
+      try {
+        const live = await inputs({ rtdb, fs, getIdentity }, rid, monthStart(today), today, { strict: false });   // through yesterday
+        await rtdb.ref(`merit_mtd/${rid}`).set({ month: today.slice(0, 7), through: addDays(today, -1), facts: JSON.parse(JSON.stringify(live)), config_version: cfg.version, computed_at: nowMs });
+        mtd += 1;
+      } catch (e) { log.warn('merit_mtd_failed', JSON.stringify({ rid, code: codeOf(e) })); }
+      try {
+        const onb = (await rtdb.ref(`restaurants/${rid}/identity/onboarded_at`).once('value')).val();
+        const eligibleP = typeof onb === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(onb) && onb <= P;
+        let body;
+        if (!eligibleP) body = { month: Pm, config_version: cfg.version };   // a successful computation with no level
+        else {
+          const f = await inputs({ rtdb, fs, getIdentity }, rid, P, nextMonthStart(P), { strict: true, month: Pm });   // throws unavailable ⇒ SKIP
+          if (!f.orders) body = { month: Pm, config_version: cfg.version };   // rule 5: zero fulfilled orders ⇒ no level
+          else {
+            const ev = evaluate(f, cfg);
+            body = { month: Pm, level: ev.level, objectives: ev.objectives.map((o) => ({ id: o.id, value: o.value, met: o.status === 'met' })), config_version: cfg.version };
+          }
+        }
+        let wrote = false;
+        await rtdb.ref(`merit/current/${rid}`).transaction((cur) => {
+          const { rev, as_of, ...stored } = isObj(cur) ? cur : {};   // eslint-disable-line no-unused-vars
+          if (isObj(cur) && same(stored, body)) { wrote = false; return cur; }   // unchanged: no write
+          wrote = true; return { ...body, rev: (isObj(cur) && versionOk(cur.rev) ? cur.rev : 0) + 1, as_of: nowMs };
+        }, undefined, false);
+        if (wrote) published.push(rid);
+      } catch (e) {
+        skipped.push(rid);
+        log.warn('merit_input_unavailable', JSON.stringify({ rid, code: codeOf(e), input: e && e.input ? e.input : null }));
+      }
+    }
+    return { config_version: cfg.version, mtd, published, skipped };
+  } finally {
+    await releaseLease(rtdb, runId);
+  }
+}
+
+module.exports = { runMeritNightly, inputs, takeLease, releaseLease, norm, same, datesBetween, nextMonthStart, prevMonthStart, monthStart, dayStart, LEASE_PATH, LEASE_TTL_MS };

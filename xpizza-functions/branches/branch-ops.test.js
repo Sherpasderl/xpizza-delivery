@@ -35,6 +35,7 @@ const draft = { ...DRAFT_IN, created_at: 1, created_by: 'owner1', op_id: 'op1' }
 const loc = { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd. Los Próceres 1', address_reference: 'Frente al parque' };
 const m = O.planMaterialize({ draft, location: loc, brandName: 'Third', bounds: BOUNDS, now: NOW });
 assert.strictEqual(m.ok, true, JSON.stringify(m.errors));
+assert.strictEqual(m.identity.onboarded_at, require('../lib/hn-date').hnDateISO(NOW), '🔴 MR-ONBOARD: the created identity carries onboarded_at (creation is the ONE stamp)');
 assert.deepStrictEqual(m.identity, {
   name: 'Third', brand_id: 'tb_brand', location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20,
   hub_lat: 15.51, hub_lng: -88.03, address_line: 'Blvd. Los Próceres 1', address_reference: 'Frente al parque',
