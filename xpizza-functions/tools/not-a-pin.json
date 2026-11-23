@@ -1,0 +1,8 @@
+{
+ "_doc": "Not-a-pin rows (form-source-inventory.js; advisor 11-23 ruling 2): a (site, module) pair the hashing heuristic reports as a pin although the site's hash never applies to the module. Each row is honoured only while the WHOLE site is byte-identical to the reviewed version (site_sha256) AND the module is absent from the site's fixture blobs (fixture · blobs_field); otherwise it is refused (exit 1). To re-register after a reviewed change: set site_sha256 = `shasum -a 256 <site>` as its own reviewed diff.",
+ "rows": [
+  { "site": "customer-app/fixtures/s7a2/gen-directory.mjs", "module": "restaurant-config.js", "fixture": "customer-app/fixtures/s7a2/directory.json", "blobs_field": "source.blobs",
+    "reason": "require beside an unrelated blob helper; module not in the fixture's blobs — verified directory.json source.blobs",
+    "site_sha256": "573ef1184cb551860c57fce142c8033fd26d47872b3b1cca56084b9705d5a146", "reviewed_at": "b1a95926a59c50fd3a79e9b39f2dd5198d5e2602" }
+ ]
+}

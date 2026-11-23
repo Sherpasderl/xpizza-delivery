@@ -175,4 +175,39 @@ ok(`every hashing site of an edited module names a registered inverse (${Object.
   ok('provenance pins (reviewed content pins): the 2 registry rows reported with both hashes; an unregistered site (extracted or live tree) exits 1; a registered pin is accepted, a stale one only flagged live_differs; the consumer is pinned by its PROVENANCE-PIN region (edits outside it stay ok; an edit inside, a missing / malformed / duplicated / reversed marker, a region overlapping any comment (acorn) or with no top-level test( call, an unparseable consumer are refused); the real registry\'s verdict is 0; a non-40-hex fixture sha is refused before git runs; an edited generator and a wrong fixture blob are refused; Codex r1\'s 4 bypasses are refused');
 }
 
+{
+  // NOT-A-PIN (advisor 11-23, ruling 2): tools/not-a-pin.json clears a (site, module) pair the hashing heuristic misreads — honoured
+  // only while the WHOLE site is the reviewed bytes (site_sha256) and the module is absent from the site's fixture blobs. The
+  // heuristic itself is unchanged: the row clears exactly its pair, nothing else.
+  const { verdict } = require('./tools/form-source-inventory');
+  const NAP = JSON.parse(fs.readFileSync(path.join(__dirname, 'tools/not-a-pin.json'), 'utf8'));
+  const S = 'customer-app/fixtures/s7a2/gen-directory.mjs', M = 'restaurant-config.js', FX = 'customer-app/fixtures/s7a2/directory.json';
+  const src = (r) => fs.readFileSync(path.join(ROOT, r), 'utf8');
+  assert.deepStrictEqual(NAP.rows.map((r) => `${r.site}|${r.module}`), [`${S}|${M}`], '🔴 NAP-ROWS: the registry is the one reviewed row');
+  assert.ok(NAP.rows.every((r) => /^[0-9a-f]{64}$/.test(r.site_sha256) && r.fixture && r.blobs_field && r.reason), 'every row pins its site by sha256 and names its fixture blobs and reason');
+  assert.ok(inv.server_modules_edited.includes(M), `premise: ${M} is an edited server module`);
+  const w = (o = {}) => build({ extra: o.extra || {}, notAPin: { rows: o.rows ?? NAP.rows }, only: [M] });
+  const nap = (x) => (x.not_a_pin || []).find((p) => p.site === S && p.module === M);
+  const isUnreg = (x) => x.unregistered.some((u) => u.module === M && u.site === S);
+  const ctl = w({ rows: [] });
+  assert.deepStrictEqual(ctl.unregistered, [{ module: M, site: S }], 'premise NAP-CTL: without the row the pair is the one unregistered pin');
+  const good = w();
+  assert.ok(nap(good) && nap(good).status === 'ok' && good.unregistered.length === 0 && verdict(good) === 0, `🔴 NAP-EXACT: the row clears its pair: ${JSON.stringify(nap(good))}`);
+  const others = (x) => JSON.stringify({ pins: x.server[M].pins.filter((p) => p.file !== S), lifts: x.server[M].lifts });
+  assert.ok(!good.server[M].pins.some((p) => p.file === S) && others(good) === others(ctl), '🔴 NAP-EXACT: only that pair changes class; every other pin / lift of the module is untouched');
+  const other = w({ extra: { 'xpizza-functions/zz-nap.guard.test.js': `const sha = (s) => require('crypto').createHash('sha256').update(s).digest('hex');\nassert.strictEqual(sha(read('${M}')), 'x');` } });
+  assert.ok(other.unregistered.some((u) => u.site === 'xpizza-functions/zz-nap.guard.test.js') && !isUnreg(other) && verdict(other) === 1, '🔴 NAP-EXACT: another site hashing the module is still reported');
+  const wrongMod = w({ rows: NAP.rows.map((r) => ({ ...r, module: 'zz-other.js' })) });
+  assert.ok(isUnreg(wrongMod), '🔴 NAP-EXACT: a row for another module does not clear the pair');
+  const gen = w({ extra: { [S]: `${src(S)}// edited\n` } });
+  assert.ok(nap(gen).status === 'refused' && nap(gen).check === 'generator_changed' && isUnreg(gen) && verdict(gen) === 1, `🔴 NAP-GEN: a changed generator is refused until re-registered: ${JSON.stringify(nap(gen))}`);
+  const fx = JSON.parse(src(FX)); fx.source.blobs[M] = '0'.repeat(40);
+  const inBlobs = w({ extra: { [FX]: JSON.stringify(fx) } });
+  assert.ok(nap(inBlobs).status === 'refused' && nap(inBlobs).check === 'module_in_blobs' && isUnreg(inBlobs) && verdict(inBlobs) === 1, `🔴 NAP-BLOBS: the module in the fixture's blobs is refused: ${JSON.stringify(nap(inBlobs))}`);
+  const noFx = w({ extra: { [FX]: '{' } });
+  assert.ok(nap(noFx).status === 'refused' && nap(noFx).check === 'fixture_unreadable' && isUnreg(noFx) && verdict(noFx) === 1, `🔴 NAP-FIX: an unreadable fixture is refused (fail closed): ${JSON.stringify(nap(noFx))}`);
+  assert.deepStrictEqual(inv.not_a_pin.map((p) => `${p.site}|${p.module}|${p.status}`), [`${S}|${M}|ok`], '🔴 NAP-REPORT: the real inventory reports the row ok');
+  ok('not-a-pin (advisor 11-23 ruling 2): the one reviewed row clears exactly gen-directory × restaurant-config.js (every other pin / lift unchanged; another hashing site still reported); a changed generator, the module in the fixture blobs, or an unreadable fixture is refused (exit 1)');
+}
+
 console.log(`\nform-source-inventory.guard: OK (${n})`);

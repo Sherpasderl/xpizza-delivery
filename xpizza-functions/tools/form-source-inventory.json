@@ -299,6 +299,8 @@
     "xpizza-functions/menu-parity.test.js",
     "xpizza-functions/menu-warm-wiring.guard.test.js",
     "xpizza-functions/menus.test.mjs",
+    "xpizza-functions/merit/merit-admin.test.js",
+    "xpizza-functions/merit/merit-flow.test.js",
     "xpizza-functions/mirrorkeys-wiring.guard.test.js",
     "xpizza-functions/my-address.test.js",
     "xpizza-functions/n3-weekend-message.test.js",
@@ -442,6 +444,7 @@
     "xpizza-functions/test/membership.emulator.test.js",
     "xpizza-functions/test/merchant-assign-hold.emulator.test.js",
     "xpizza-functions/test/merchant-push.emulator.test.js",
+    "xpizza-functions/test/merit.emulator.test.js",
     "xpizza-functions/test/mirror-keys.emulator.test.js",
     "xpizza-functions/test/my-address-rules.emulator.test.js",
     "xpizza-functions/test/offer-audience.emulator.test.js",
@@ -743,6 +746,8 @@
     "xpizza-functions/memory-floor.guard.test.js",
     "xpizza-functions/menu-warm-wiring.guard.test.js",
     "xpizza-functions/menus.test.mjs",
+    "xpizza-functions/merit/merit-admin.test.js",
+    "xpizza-functions/merit/merit-flow.test.js",
     "xpizza-functions/mirrorkeys-wiring.guard.test.js",
     "xpizza-functions/o1b-wiring.guard.test.js",
     "xpizza-functions/order-control-wiring.guard.test.js",
@@ -868,6 +873,7 @@
     "xpizza-functions/test/membership.emulator.test.js",
     "xpizza-functions/test/merchant-assign-hold.emulator.test.js",
     "xpizza-functions/test/merchant-push.emulator.test.js",
+    "xpizza-functions/test/merit.emulator.test.js",
     "xpizza-functions/test/mirror-keys.emulator.test.js",
     "xpizza-functions/test/offer-audience.emulator.test.js",
     "xpizza-functions/test/orch-o1b.emulator.test.js",
@@ -1241,6 +1247,8 @@
     "xpizza-functions/menu-parity.test.js",
     "xpizza-functions/menu-warm-wiring.guard.test.js",
     "xpizza-functions/menus.test.mjs",
+    "xpizza-functions/merit/merit-admin.test.js",
+    "xpizza-functions/merit/merit-flow.test.js",
     "xpizza-functions/mirrorkeys-wiring.guard.test.js",
     "xpizza-functions/n3-weekend-message.test.js",
     "xpizza-functions/n4-cancel-verify.test.js",
@@ -1381,6 +1389,7 @@
     "xpizza-functions/test/membership.emulator.test.js",
     "xpizza-functions/test/merchant-assign-hold.emulator.test.js",
     "xpizza-functions/test/merchant-push.emulator.test.js",
+    "xpizza-functions/test/merit.emulator.test.js",
     "xpizza-functions/test/mirror-keys.emulator.test.js",
     "xpizza-functions/test/offer-audience.emulator.test.js",
     "xpizza-functions/test/orch-o1b.emulator.test.js",
@@ -1682,6 +1691,8 @@
     "xpizza-functions/memory-floor.guard.test.js",
     "xpizza-functions/menu-warm-wiring.guard.test.js",
     "xpizza-functions/menus.test.mjs",
+    "xpizza-functions/merit/merit-admin.test.js",
+    "xpizza-functions/merit/merit-flow.test.js",
     "xpizza-functions/mirrorkeys-wiring.guard.test.js",
     "xpizza-functions/o1b-wiring.guard.test.js",
     "xpizza-functions/order-control-wiring.guard.test.js",
@@ -1807,6 +1818,7 @@
     "xpizza-functions/test/membership.emulator.test.js",
     "xpizza-functions/test/merchant-assign-hold.emulator.test.js",
     "xpizza-functions/test/merchant-push.emulator.test.js",
+    "xpizza-functions/test/merit.emulator.test.js",
     "xpizza-functions/test/mirror-keys.emulator.test.js",
     "xpizza-functions/test/offer-audience.emulator.test.js",
     "xpizza-functions/test/orch-o1b.emulator.test.js",
@@ -2404,6 +2416,7 @@
   "xpizza-functions/marketing/offers-core.js",
   "xpizza-functions/marketing/sponsored-serve.js",
   "xpizza-functions/menu-extract.mjs",
+  "xpizza-functions/merit/config-admin.js",
   "xpizza-functions/portal/branch-lifecycle-core.js",
   "xpizza-functions/portal/functions.js",
   "xpizza-functions/portal/ops-core.js",
@@ -2415,6 +2428,8 @@
   "xpizza-functions/test/_c2b-fixture.js",
   "xpizza-functions/test/_kds-sdk-loader.mjs",
   "xpizza-functions/test/_marketing-price-seed.js",
+  "xpizza-functions/test/_merit-seed.js",
+  "xpizza-functions/test/_partA-world.js",
   "xpizza-functions/test/_s2core-harness.js",
   "xpizza-functions/test/_s2core-scale.js",
   "xpizza-functions/test/d4b-legacy-capture.js",
@@ -3041,6 +3056,15 @@
   "merchant/merchant-transitions.js",
   "merchant/merchant-validate.js",
   "merchant/merchant-wiring.js",
+  "merit/config-admin.js",
+  "merit/config.js",
+  "merit/functions.js",
+  "merit/http.js",
+  "merit/level-read.js",
+  "merit/levels.js",
+  "merit/log-code.js",
+  "merit/nightly.js",
+  "merit/paused.js",
   "my-address.js",
   "my-favorites.js",
   "my-last-tip.js",
@@ -3164,6 +3188,7 @@
   "ratings/sealed-cursor.js",
   "reorder-normalize.js",
   "resolve-manual.js",
+  "restaurant-config.js",
   "retention-sweep.js",
   "rewards-redeem-intake.js",
   "rewards-redeem-pricing.js",
@@ -7439,6 +7464,7 @@
     "xpizza-functions/ledger-writes.guard.test.js",
     "xpizza-functions/materialize-hub.test.js",
     "xpizza-functions/merchant-no-money.guard.test.js",
+    "xpizza-functions/merit/merit-release.guard.test.js",
     "xpizza-functions/n2-paid-strand-decision.test.js",
     "xpizza-functions/order-creators.guard.test.js",
     "xpizza-functions/order-exists-census.guard.test.js",
@@ -7468,6 +7494,7 @@
     "xpizza-functions/staff-push-isolation.test.js",
     "xpizza-functions/stats/stats-guard.test.js",
     "xpizza-functions/tasks-retention.test.js",
+    "xpizza-functions/test/_partA-world.js",
     "xpizza-functions/test/driver-assignment-parity.emulator.test.js",
     "xpizza-functions/test/order-exists.emulator.test.js",
     "xpizza-functions/test/resolve-manual.emulator.test.js",
@@ -7765,6 +7792,44 @@
    "lifts": []
   },
   "merchant/merchant-wiring.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "merit/config-admin.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "merit/config.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "merit/functions.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "merit/http.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "merit/level-read.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "merit/levels.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "merit/log-code.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "merit/nightly.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/merit/merit-release.guard.test.js"
+   ]
+  },
+  "merit/paused.js": {
    "pins": [],
    "lifts": []
   },
@@ -8486,6 +8551,23 @@
     "xpizza-functions/rewards-reversal-placement.test.js"
    ]
   },
+  "restaurant-config.js": {
+   "pins": [
+    {
+     "file": "xpizza-functions/d12-wiring.guard.test.js",
+     "inverses": [
+      "tools/d12-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/order-control-wiring.guard.test.js",
+     "inverses": [
+      "tools/d12-inverse.js"
+     ]
+    }
+   ],
+   "lifts": []
+  },
   "retention-sweep.js": {
    "pins": [
     {
@@ -9081,6 +9163,13 @@
    "blob": "84c501936783d94de72c6553715d4a5628b5712f",
    "consumer": "customer-app/capp-s7a2.test.mjs",
    "live_differs": false
+  }
+ ],
+ "not_a_pin": [
+  {
+   "site": "customer-app/fixtures/s7a2/gen-directory.mjs",
+   "module": "restaurant-config.js",
+   "status": "ok"
   }
  ]
 }
