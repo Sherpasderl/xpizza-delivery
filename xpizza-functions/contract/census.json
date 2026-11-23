@@ -941,7 +941,7 @@
   },
   {
    "id": "xpizza-functions/branches/branch-ops.js#planSetLocation#lat#0",
-   "line": 75,
+   "line": 76,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -951,7 +951,7 @@
   },
   {
    "id": "xpizza-functions/branches/branch-ops.js#planSetLocation#hub_lat#0",
-   "line": 75,
+   "line": 76,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -961,7 +961,7 @@
   },
   {
    "id": "xpizza-functions/branches/branch-ops.js#planSetLocation#lng#0",
-   "line": 75,
+   "line": 76,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -971,7 +971,7 @@
   },
   {
    "id": "xpizza-functions/branches/branch-ops.js#planSetLocation#hub_lng#0",
-   "line": 75,
+   "line": 76,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -981,7 +981,7 @@
   },
   {
    "id": "xpizza-functions/branches/branch-ops.js#planSetLocation#lat#1",
-   "line": 75,
+   "line": 76,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -991,7 +991,7 @@
   },
   {
    "id": "xpizza-functions/branches/branch-ops.js#planSetLocation#lng#1",
-   "line": 75,
+   "line": 76,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -1001,7 +1001,7 @@
   },
   {
    "id": "xpizza-functions/branches/branch-ops.js#readinessOf#hub_lat#0",
-   "line": 133,
+   "line": 134,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -1011,7 +1011,7 @@
   },
   {
    "id": "xpizza-functions/branches/branch-ops.js#readinessOf#hub_lng#0",
-   "line": 133,
+   "line": 134,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -1021,7 +1021,7 @@
   },
   {
    "id": "xpizza-functions/branches/branch-ops.js#readinessOf#hub_lat#1",
-   "line": 133,
+   "line": 134,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -1031,7 +1031,7 @@
   },
   {
    "id": "xpizza-functions/branches/branch-ops.js#readinessOf#hub_lng#1",
-   "line": 133,
+   "line": 134,
    "kind": "member",
    "facts": [
     "PLACE"

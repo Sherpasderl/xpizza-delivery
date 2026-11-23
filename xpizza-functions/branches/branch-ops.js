@@ -56,6 +56,7 @@ function planMaterialize({ draft, location, brandName, bounds, now }) {
     prep_default_min: draft.prep_default_min, hub_lat: loc.hub.lat, hub_lng: loc.hub.lng, address_line: loc.address_line,
     zone: { type: 'circle', radius_km: km }, delivery_radius_km: km, whatsapp_instance: '', whatsapp_enabled: false,   // WhatsApp sender is per BRAND (R8)
     active: false, active_changed_at: now, version: 1,
+    onboarded_at: require('../lib/hn-date').hnDateISO(now),   // merit r3/r5: the branch's onboarding date, stamped ONLY here (creation); set-once
   };
   if (typeof loc.address_reference === 'string' && loc.address_reference) identity.address_reference = loc.address_reference;
   return { ok: true, identity };
