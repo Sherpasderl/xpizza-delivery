@@ -153,6 +153,14 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
     assert.deepStrictEqual([first.status, first.body.degraded, first.body.level.current], [200, ['progress'], 'cumbre'], '🔴 MR-READ-DEGRADED: a stale MTD month (the 1st before the run) still shows the level');
     const broken = { ref: (p) => (p.startsWith('merit/current') ? { once: async () => { throw new Error('down'); } } : w2.rtdb.ref(p)) };
     assert.strictEqual((await read(w2, undefined, { rtdb: broken })).status, 503, '🔴 MR-READ-DEGRADED: the level itself unknown');
+    // Codex #282: each read of the read core thrown in turn — the MTD read degrades progress (the level stays); the onboarding identity
+    // read is part of the LEVEL (eligibility) ⇒ 503, never a silently ineligible «no level»
+    const w3 = await world(); await nightly(w3, DEC2); await nightly(w3, hn(2026, 12, 15, 5, 30));
+    const thrown = (pred) => ({ ref: (p) => (pred(p) ? { once: async () => { throw new Error('down'); } } : w3.rtdb.ref(p)) });
+    const m = await read(w3, undefined, { rtdb: thrown((p) => p.startsWith('merit_mtd/')) });
+    assert.deepStrictEqual([m.status, m.body.level.current, m.body.progress, m.body.degraded], [200, 'cumbre', null, ['progress']], '🔴 MR-READ-DEGRADED: a thrown MTD read keeps the level, progress degraded');
+    const i = await read(w3, undefined, { rtdb: thrown((p) => p.endsWith('/identity/onboarded_at')) });
+    assert.deepStrictEqual([i.status, i.body.error], [503, 'unavailable'], '🔴 MR-READ-IDENTITY: a thrown onboarding-identity read ⇒ 503 (the level cannot be known)');
   });
   await cell('MR-LEASE: two runs at once ⇒ one publishes, the other is busy and writes nothing; an expired lease is taken; a foreign lease is kept', async (L) => {
     const w = await world();
