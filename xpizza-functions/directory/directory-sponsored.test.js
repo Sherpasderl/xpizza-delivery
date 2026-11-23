@@ -21,7 +21,7 @@ const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 process.on('exit', (c) => { if (c === 0 && !FINISHED) { process.stderr.write('  ✗ directory-sponsored: exited without completing\n'); process.exitCode = 1; } });
 
 const W = 'W2027-03-08'; const MON_NOON = at('2027-03-08', 12); const BOOK_AT = at('2027-03-03', 12);
-const H7 = Object.fromEntries(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].map((d) => [d, { open: true, start: '00:00', end: '24:00' }]));
+const H7 = Object.fromEntries(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].map((d) => [d, { open: true, start: '00:00', end: '23:59' }]));   // grammar-valid (24:00 is not: the stub was laxer than production)
 const IDENT = (rid) => ({ name: rid, display_name: `${rid} Display`, location_name: 'Centro', address_line: 'Blvd', hub_lat: 14.1, hub_lng: -87.2, active: true, version: 1 });
 const book = async (db, rid, week) => { const r = await A.anuncioBookCore(depsAt(db, BOOK_AT), req(`t-${OWNER}`, { rid, week })); assert.strictEqual(r.status, 200, `premise: ${rid} books ${week} (${JSON.stringify(r.body)})`); };
 function depsOf(db, { ids = ['tb_centro', 'tb_sur'], read = true, sponsored } = {}) {
@@ -33,7 +33,8 @@ function depsOf(db, { ids = ['tb_centro', 'tb_sur'], read = true, sponsored } = 
       readRegistry: async () => ({ ok: true, ids }),
       readPlatform: async () => PC.pickPlatform({ city_label: 'Tegucigalpa' }),
       activity: async (rid) => ({ active: true, source: 'fresh', identity: IDENT(rid) }),
-      loadSchedule: async () => ({ valid: true, hours: H7, cfg: SCHED.resolveCfg(), source: 'fresh' }),
+      // the REAL loader over a fresh, grammar-valid identity (rule 29: never a stub laxer than production — advisor 11-23, as sponsored-serve cell 7)
+      loadSchedule: (rid) => require('../schedule/load-schedule').loadSchedule(db, rid, { getIdentity: async (_db, r) => ({ ...IDENT(r), hours: H7, _source: 'fresh' }) }),   // directory-deps' own shape: loadSchedule(rid)
       readPresentation: async () => null,
       pricingView: async () => ({ fee: { state: 'none' }, promo: null, coverage_km: 5 }),
       ...(read ? { sponsored: sponsored || real.sponsored } : {}),
