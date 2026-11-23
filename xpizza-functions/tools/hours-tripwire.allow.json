@@ -713,5 +713,16 @@
     "line": 14,
     "text": "const leaf = (await db.ref(`restaurants/${rid}/identity/brand_id`).once('value')).val();",
     "reason": "R4 false positive: identity/brand_id leaf read (the shared offer brand reader, brandIdOf), no hours (advisor 2026-11-14)"
+  },
+  {
+    "file": "merit/nightly.js",
+    "line_sha256": "392c56515029f16c1ad9d3de515f234e2a1ddca1857a2d0cf79d352a18057688",
+    "occurrence": 1,
+    "rules": [
+      "R1"
+    ],
+    "line": 44,
+    "text": "const paused_s = sched && sched.valid ? pausedOpenSeconds({ events: eventsSnap.val(), hours: sched.hours, from: dayStart(from), to: dayStart(toExcl) }) : null;",
+    "reason": "merit paused-while-open: reads the loadSchedule result (the one-source loader), no parsing (advisor 2026-11-14)"
   }
 ]

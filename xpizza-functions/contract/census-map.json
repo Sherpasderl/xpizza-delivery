@@ -306,6 +306,7 @@
   "arrived-notify.js#makeMirrorUpdater>anon": "R8"
  },
  "serverCategories": {
+  "merit": "MERIT program (PLAN-merit-server-r0) — reads its OWN config / month-to-date facts / closed levels and the objectives it builds (their `status`), plus HTTP replies; never an order record (orders arrive only as stats_daily counts)",
   "intake": "order INTAKE writer / validator (createOrder, chargeOnlineOrder, quotes, pricing, classification, display number) — produces the persisted evidence (§1) the readers are asserted against; its outputs are covered as writers",
   "payment": "payment / refund / reconciliation LIFECYCLE writer (PixelPay charge / confirm / webhook / cancel, materialize, cancel, manual resolve, sweeps) — persisted F-PAYLIFE evidence, covered as writers (S5–S10)",
   "catalog": "catalog / identity / publish / exposure infrastructure — reads catalog items and versions, not persisted orders",
@@ -331,6 +332,12 @@
   "ledger": "the SHADOW LEDGER (PLAN-5f-ledger-shadow-s1-r3, S3): the PURE per-order projector of the nightly rebuild — reads an order's status / created_at / active_attempt_id (and the server-only payment_commit marker) only to DATE and ROUTE journals computed from the PRIVATE ledger_alloc snapshot + provider-reported attempt facts; no customer, merchant or driver surface, nothing displayed or charged"
  },
  "serverFunctions": {
+  "merit/functions.js#handler>anon": "merit",
+  "merit/level-read.js#getMerchantLevelCore": "merit",
+  "merit/levels.js#reaches>anon": "merit",
+  "merit/levels.js#evaluate>anon": "merit",
+  "merit/levels.js#progress>anon": "merit",
+  "merit/nightly.js#runMeritNightly>anon": "merit",
   "alert-prune.js#alertOrderIds": "infra",
   "alert-prune.js#orderStillFlagged": "infra",
   "catalog/form-rebake.js#postHook": "infra",
