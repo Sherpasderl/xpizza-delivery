@@ -627,17 +627,6 @@
     "reason": "the seed: validates hours through the grammar module (BC-3) + its writer"
   },
   {
-    "file": "seed_identity.js",
-    "line_sha256": "308d57b43cdae6f4d24ad4bb79778958943750a3c7d462bf00c95e493a1bf110",
-    "occurrence": 1,
-    "rules": [
-      "R4"
-    ],
-    "line": 107,
-    "text": "const ref = db.ref(`restaurants/${rid}/identity`); // never touches factura_config",
-    "reason": "the seed: validates hours through the grammar module (BC-3) + its writer"
-  },
-  {
     "file": "whatsapp.js",
     "line_sha256": "991e58765020957c5caa4ee2f3c959a4f4e35d85e7d6dbeefa58320dddea62f4",
     "occurrence": 1,
@@ -715,14 +704,69 @@
     "reason": "R4 false positive: identity/brand_id leaf read (the shared offer brand reader, brandIdOf), no hours (advisor 2026-11-14)"
   },
   {
+    "file": "merit/level-read.js",
+    "line_sha256": "3e2aa7ae3032131f2ea7cc43939d775b974a0a4f91a80f3342cee50832e87d05",
+    "occurrence": 1,
+    "rules": [
+      "R4"
+    ],
+    "line": 56,
+    "text": "rtdb.ref(`restaurants/${rid}/identity/onboarded_at`).once('value'),",
+    "reason": "R4 false positive: identity/onboarded_at LEAF read (merit eligibility), no hours (advisor 2026-11-23)"
+  },
+  {
     "file": "merit/nightly.js",
-    "line_sha256": "392c56515029f16c1ad9d3de515f234e2a1ddca1857a2d0cf79d352a18057688",
+    "line_sha256": "fd80da32c85b1dcd788a4b504bf93f67d6445e7e23a6a9cd29e97bbfecdc690c",
     "occurrence": 1,
     "rules": [
       "R1"
     ],
-    "line": 44,
-    "text": "const paused_s = sched && sched.valid ? pausedOpenSeconds({ events: eventsSnap.val(), hours: sched.hours, from: dayStart(from), to: dayStart(toExcl) }) : null;",
-    "reason": "merit paused-while-open: reads the loadSchedule result (the one-source loader), no parsing (advisor 2026-11-14)"
+    "line": 77,
+    "text": "const paused_s = await soft('hours', async () => {",
+    "reason": "merit paused-while-open: the loadSchedule result (the one-source loader) — its skip label, its fresh/valid gate, its hours into pausedOpenSeconds; no parsing (advisor 2026-11-14, re-keyed + label lines 2026-11-23)"
+  },
+  {
+    "file": "merit/nightly.js",
+    "line_sha256": "751cb484e0e319d53eedde5c03bdf73972602b079d47a30c61f701b1249d8d94",
+    "occurrence": 1,
+    "rules": [
+      "R1"
+    ],
+    "line": 79,
+    "text": "if (!(sched && sched.valid && sched.source === 'fresh')) { if (strict) throw unavailable('hours'); return null; }",
+    "reason": "merit paused-while-open: the loadSchedule result (the one-source loader) — its skip label, its fresh/valid gate, its hours into pausedOpenSeconds; no parsing (advisor 2026-11-14, re-keyed + label lines 2026-11-23)"
+  },
+  {
+    "file": "merit/nightly.js",
+    "line_sha256": "207de7c9e778930dbfe917dd11b91650c4c071989c85d20c21390453b2e2bd7a",
+    "occurrence": 1,
+    "rules": [
+      "R1"
+    ],
+    "line": 80,
+    "text": "return pausedOpenSeconds({ events: eventsSnap.val(), hours: sched.hours, from: dayStart(from), to: dayStart(toExcl) });   // the WHOLE log: carry-in",
+    "reason": "merit paused-while-open: the loadSchedule result (the one-source loader) — its skip label, its fresh/valid gate, its hours into pausedOpenSeconds; no parsing (advisor 2026-11-14, re-keyed + label lines 2026-11-23)"
+  },
+  {
+    "file": "merit/nightly.js",
+    "line_sha256": "2d3d71972f9514684898a3b5a16e396c76a950632511fbe88698ab21eca40a59",
+    "occurrence": 1,
+    "rules": [
+      "R4"
+    ],
+    "line": 117,
+    "text": "const onb = (await rtdb.ref(`restaurants/${rid}/identity/onboarded_at`).once('value')).val();",
+    "reason": "R4 false positive: identity/onboarded_at LEAF read (merit eligibility), no hours (advisor 2026-11-23)"
+  },
+  {
+    "file": "seed_identity.js",
+    "line_sha256": "74c6ca2acf97d9b26741b5d12490526c3656bf4936d8f95efabfaab45931616e",
+    "occurrence": 1,
+    "rules": [
+      "R4"
+    ],
+    "line": 98,
+    "text": "const tx = await db.ref(`restaurants/${rid}/identity`).transaction((cur) => {",
+    "reason": "the seed: validates hours through the grammar module (BC-3) + its writer — now ONE create-only identity transaction (seedOne; re-keyed, advisor 2026-11-23)"
   }
 ]
