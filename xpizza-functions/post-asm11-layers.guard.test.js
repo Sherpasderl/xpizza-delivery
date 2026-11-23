@@ -24,7 +24,7 @@ const rawOf = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
 const perSite = (f, src) => require('./tools/memberreads-module-inverse').unapplyAfter(f, require('./tools/privacy-module-inverse').unapplyPrivacyModule(f, src), '099c280e4');
 const diskOf = (f) => perSite(f, rawOf(f));
 assert.ok(L.HUNKS.length >= 1 && L.FILES.length >= 1, 'POST-ASM11: non-vacuity — the hook owns hunks');
-assert.deepStrictEqual([...L.FILES].sort(), ['index.js', 'pixelpay-hosted-charge.js'], '🔴 POST-ASM11: the owned files (a new one is added here deliberately)');
+assert.deepStrictEqual([...L.FILES].sort(), ['index.js', 'pixelpay-hosted-charge.js', 'restaurant-config.js'], '🔴 POST-ASM11: the owned files (a new one is added here deliberately)');   // merit Codex #280: + restaurant-config.js
 for (const f of L.FILES) {
   const disk = diskOf(f), base = git(['show', `${L.BASE}:xpizza-functions/${f}`]);
   assert.notStrictEqual(disk, base, `POST-ASM11: non-vacuity — ${f} carries the post-asm11 hunks`);

@@ -14,4 +14,17 @@ function handler(name, core, depsOf) {
     }
   };
 }
-module.exports = { handler };
+// the SCHEDULED boundary (Codex #280): the nightly's own failures (the lease, the config read, the registry, anything uncaught) are
+// logged here with an allowlisted code and NOT rethrown — a rethrow would hand the raw error (message, paths, data) to the scheduler's
+// logger. retryCount is 0, so nothing is lost by not rethrowing; the next day's run is the retry.
+function scheduled(name, run) {
+  return async () => {
+    try {
+      const out = await run();
+      console.log(name, JSON.stringify(out));
+    } catch (e) {
+      console.error(`${name}_failed`, JSON.stringify({ code: codeOf(e) }));
+    }
+  };
+}
+module.exports = { handler, scheduled };

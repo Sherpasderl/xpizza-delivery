@@ -108,6 +108,26 @@ const quiet = async (f) => { const l = console.log; console.log = () => {}; try 
     const r = await call(A.setMeritConfigCore, world(), 'uAdmin', 'POST', { expected_version: 0, config: { ...CFG(1), history: [] } });
     assert.deepStrictEqual([r.status, r.body.field], [400, 'config'], `${L}: a submitted history is not config`);
   });
+  // Codex #280: the two remaining boundaries — the SHARED identity loader (restaurant-config getIdentity, called by the nightly through
+  // loadSchedule) and the SCHEDULED function's own catch — log codes only; sentinels in the thrown message never reach a log line
+  const capture = async (f) => { const lines = []; const cap = (...a) => lines.push(a.map(String).join(' ')); const [o1, o2, o3] = [console.log, console.warn, console.error];
+    console.log = cap; console.warn = cap; console.error = cap; try { await f(); } catch (_) { /* the loader fails closed: expected */ } finally { console.log = o1; console.warn = o2; console.error = o3; } return lines.join('\n'); };
+  const SENT = ['SENTINEL_PATH_restaurants/x/identity', '+50499990000', 's3cr3t@x.hn'];
+  await cell('ML-LOADER: the REAL identity loader logs its read failure as a code, never the message', async (L) => {
+    const RC = require('../restaurant-config');
+    const db = { ref: () => ({ once: async () => { const e = new Error(`boom ${SENT.join(' ')}`); e.code = 'PERMISSION_DENIED'; throw e; } }) };
+    const out = await capture(() => RC.getIdentity(db, 'tb_sentinel_rid', 1));
+    for (const x of SENT) assert.ok(!out.includes(x), `🔴 ML-LOADER: ${x} leaked:\n${out}`);
+    assert.ok(/reason=read_error:PERMISSION_DENIED/.test(out), `🔴 ML-LOADER: the coded reason\n${out}`);
+  });
+  await cell('ML-SCHED: the scheduled boundary logs {code} and never rethrows the raw error to the scheduler', async (L) => {
+    const { scheduled } = require('./http');
+    let thrown = null;
+    const out = await capture(async () => { try { await scheduled('merit_nightly', async () => { const e = new Error(`lease ${SENT.join(' ')}`); throw e; })(); } catch (e) { thrown = e; } });
+    assert.strictEqual(thrown, null, '🔴 ML-SCHED: nothing is rethrown to the scheduler');
+    for (const x of SENT) assert.ok(!out.includes(x), `🔴 ML-SCHED: ${x} leaked:\n${out}`);
+    assert.ok(/merit_nightly_failed \{"code":"internal"\}/.test(out), `🔴 ML-SCHED: the coded line\n${out}`);
+  });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`merit-admin: OK (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -16,7 +16,7 @@ const { authorizeCatalogEdit } = require('../catalog/catalog-edit-auth');
 const { getMerchantLevelCore } = require('./level-read');
 const { getMeritConfigCore, setMeritConfigCore } = require('./config-admin');
 const { runMeritNightly } = require('./nightly');
-const { handler } = require('./http');   // the pure wrapper: allowlisted log codes only (r1 P2-4)
+const { handler, scheduled } = require('./http');   // the pure wrappers: allowlisted log codes only (r1 P2-4, Codex #280)
 
 const verifyIdToken = (t) => getAuth().verifyIdToken(t);
 let registry = null;
@@ -33,9 +33,6 @@ exports.meritNightly = onSchedule(
   // r5 fix 1: 05:30 HN — after rollupDailyStats (03:10 + 540 s) and publishRatingAggregates (04:30 + 300 s); ONE instance, ONE request at
   // a time (v2 defaults to 80), no retry; the run lease (nightly.js) covers a manual «Run now» and a revision handover (MR-SCHED-PIN)
   { schedule: '30 5 * * *', timeZone: 'America/Tegucigalpa', region: 'us-central1', timeoutSeconds: 300, memory: '256MiB', maxInstances: 1, concurrency: 1, retryCount: 0 },
-  async () => {
-    const out = await runMeritNightly({ rtdb: getDatabase(), fs: getFirestore(), nowMs: Date.now(),
-      listRestaurants: async () => { const r = await registryOf().readNow(); if (!r || r.ok !== true || !Array.isArray(r.ids)) throw new Error('registry_unavailable'); return r.ids; } });
-    console.log('merit_nightly', JSON.stringify(out));
-  },
+  scheduled('merit_nightly', () => runMeritNightly({ rtdb: getDatabase(), fs: getFirestore(), nowMs: Date.now(),
+    listRestaurants: async () => { const r = await registryOf().readNow(); if (!r || r.ok !== true || !Array.isArray(r.ids)) throw new Error('registry_unavailable'); return r.ids; } })),
 );
