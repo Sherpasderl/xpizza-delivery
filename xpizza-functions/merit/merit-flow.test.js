@@ -50,6 +50,10 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
     assert.strictEqual(s.status, 200, L);
     await nightly(w, hn(2026, 12, 4, 5, 30));
     assert.deepStrictEqual([doc(w).rev, doc(w).config_version, doc(w).level], [2, 2, 'cumbre'], '🔴 MR-SAME: a config republish is one write');
+    const wp = await world({ ratings: { sum: 20, count: 5 } });   // insufficient ratings: an objective with value null (RTDB prunes it)
+    await nightly(wp, DEC2); const p1 = doc(wp);
+    await nightly(wp, DEC3);
+    assert.deepStrictEqual([p1.level, doc(wp)], ['ascenso', p1], '🔴 MR-SAME: a partial / insufficient month (pruned nulls) is unchanged — no nightly churn');
   });
   await cell('MR-LATE: a stats day missing on Dec 2 ⇒ the rid is SKIPPED; the rollup\'s own repair ⇒ the next night publishes', async (L) => {
     const w = await world({ statsTo: '2026-11-29' });   // Nov 30 not rolled up yet
@@ -58,6 +62,19 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
     await rollup(w, '2026-12-01');
     const r2 = await nightly(w, DEC3);
     assert.deepStrictEqual([r2.published, doc(w) && doc(w).level], [[RID], 'cumbre'], `🔴 MR-LATE: ${JSON.stringify(r2)}`);
+  });
+  await cell('MR-SKIP-PENDING: a stats day of November still in pending_repair ⇒ SKIP (the rollup has not finished it)', async (L) => {
+    const w = await world(); const SS = require('../stats/stats-store');
+    await SS.metaRef(w.fs, RID).set({ ...(await SS.readMeta(w.fs, RID)), pending_repair: ['2026-11-28'] });
+    assert.deepStrictEqual([(await nightly(w, DEC2)).skipped, doc(w)], [[RID], null], '🔴 MR-SKIP-PENDING');
+  });
+  await cell('MR-KEEP-ON-ERROR: an identity-read or MTD failure never disturbs the published level', async (L) => {
+    const w = await world(); await nightly(w, DEC2); const before = doc(w);
+    const failing = (bad) => ({ ref: (p) => (bad(p) ? { once: async () => { throw new Error('down'); }, set: async () => { throw new Error('down'); }, transaction: async () => { throw new Error('down'); } } : w.rtdb.ref(p)) });
+    const r1 = await N.runMeritNightly({ rtdb: failing((p) => p.endsWith('/identity/onboarded_at')), fs: w.fs, nowMs: DEC3, listRestaurants: async () => [RID], log: { warn() {}, log() {}, error() {} } });
+    assert.deepStrictEqual([r1.skipped, doc(w)], [[RID], before], '🔴 MR-KEEP-ON-ERROR: the identity read failed ⇒ skipped, level preserved');
+    const r2 = await N.runMeritNightly({ rtdb: failing((p) => p.startsWith('merit_mtd/')), fs: w.fs, nowMs: DEC3, listRestaurants: async () => [RID], log: { warn() {}, log() {}, error() {} } });
+    assert.deepStrictEqual([r2.mtd, r2.skipped, doc(w)], [0, [], before], '🔴 MR-KEEP-ON-ERROR: the MTD write failed ⇒ the level still evaluated and unchanged');
   });
   await cell('MR-SKIP-ACCEPT: a November day part A never closed (or a pre-merit bucket) ⇒ SKIP; a proven day with no samples is fine', async (L) => {
     const w = await world({ closeNov: false });
@@ -103,6 +120,14 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
     assert.deepStrictEqual((await read(w)).body.level, { current: null, computed_from_month: null, first_compute_date: '2027-01-01' }, '🔴 MR-ONBOARD: the date');
     const wn = await world({ onboardedAt: '2026-11-15' }); await nightly(wn, hn(2026, 11, 20, 5, 30));   // its own fresh MTD: not a degraded read
     assert.strictEqual((await read(wn, hn(2026, 11, 20, 10))).body.level.first_compute_date, '2027-01-01', '🔴 MR-ONBOARD: read in the onboarding month — December is the first FULL month');
+    // Codex #280: ON the promised day (before its run) and after skipped runs later that month, the date stays the promised day
+    const wj = await world({ onboardedAt: '2026-11-15' }); await nightly(wj, hn(2027, 1, 1, 3));   // a skipped Jan-1 run (no December data)
+    const j1 = await read(wj, hn(2027, 1, 1, 4));
+    assert.deepStrictEqual([j1.status, j1.body.degraded, j1.body.level.first_compute_date], [200, undefined, '2027-01-01'], '🔴 MR-ONBOARD: on the promised day it never slips (and the empty 1st-of-month MTD is not degraded)');
+    await nightly(wj, hn(2027, 1, 9, 5, 30));
+    assert.strictEqual((await read(wj, hn(2027, 1, 9, 10))).body.level.first_compute_date, '2027-01-01', '🔴 MR-ONBOARD: after skipped runs in the promised month');
+    await nightly(wj, hn(2027, 2, 3, 5, 30));
+    assert.strictEqual((await read(wj, hn(2027, 2, 3, 10))).body.level.first_compute_date, '2027-02-01', '🔴 MR-ONBOARD: the promised month passed ⇒ this month\'s 1st');
     const w1 = await world({ onboardedAt: '2026-11-01' }); await nightly(w1, DEC2);
     assert.strictEqual(doc(w1).level, 'cumbre', '🔴 MR-ONBOARD: onboarded on the 1st ⇒ eligible');
     const w2 = await world({ onboardedAt: null }); await nightly(w2, DEC2);

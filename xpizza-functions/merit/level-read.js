@@ -12,7 +12,7 @@
 // read failing ⇒ 503 (the level cannot be known). PROGRESS (config + this month's MTD facts toward the level above) is ISOLATED: any
 // failure there ⇒ 200 with the level, progress: null, no levels block, degraded: ['progress'].
 // first_compute_date (owner copy 11-23: «Tu primer nivel llega el {fecha}, con tu primer mes completo en Sherpa»): the 1st after the first
-// FULL calendar month from onboarded_at (or the next 1st once that has passed); null while the branch is unstamped.
+// FULL calendar month from onboarded_at, held through that whole month; after it, the current month's 1st; null while unstamped.
 const { can } = require('../access/membership');
 const { readConfig } = require('./config');
 const { progress } = require('./levels');
@@ -38,7 +38,10 @@ function publishedLevel(doc, onb, today) {
   if (ok) return { current: d.level, computed_from_month: d.month, first_compute_date: null };
   if (typeof onb !== 'string' || !DAY_RE.test(onb)) return { current: null, computed_from_month: null, first_compute_date: null };
   const first = firstFullMonthAfter(onb);
-  return { current: null, computed_from_month: null, first_compute_date: first > today ? first : nextMonthStart(today) };
+  // Codex #280: the promised day holds through its whole month (the first level can land any night of that month, the nightly retries
+  // until inputs are complete) — never slipping to the next 1st ON the promised day; once that month has passed, the current month's 1st
+  const thisFirst = `${today.slice(0, 7)}-01`;
+  return { current: null, computed_from_month: null, first_compute_date: first >= thisFirst ? first : thisFirst };
 }
 
 async function getMerchantLevelCore({ rtdb, authorize, now = () => Date.now(), log = console }, req) {
@@ -65,8 +68,9 @@ async function getMerchantLevelCore({ rtdb, authorize, now = () => Date.now(), l
     const [cfg, mtdSnap] = await Promise.all([readConfig(rtdb), rtdb.ref(`merit_mtd/${rid}`).once('value')]);
     if (!cfg) throw Object.assign(new Error('config_unavailable'), { code: 'config_unavailable' });
     const mtd = mtdSnap.val();
-    if (!(mtd && mtd.month === today.slice(0, 7) && mtd.facts && typeof mtd.facts === 'object')) throw Object.assign(new Error('stale'), { code: 'stale' });
-    const f = mtd.facts;
+    if (!(mtd && mtd.month === today.slice(0, 7))) throw Object.assign(new Error('stale'), { code: 'stale' });
+    // this month's MTD with NO facts yet (on the 1st there are no days to count) is legitimate: RTDB prunes the emptied facts object
+    const f = mtd.facts && typeof mtd.facts === 'object' && !Array.isArray(mtd.facts) ? mtd.facts : {};
     const p = progress({ orders: f.orders ?? null, rating: f.rating ?? null, accept: f.accept ?? null, paused_s: f.paused_s ?? null }, cfg, level.current);
     return reply(200, { ...head, config_version: cfg.version, next: p.next, objectives: p.objectives,
       levels: { ascenso: { targets: cfg.targets.ascenso, benefits: cfg.benefits.ascenso }, cumbre: { targets: cfg.targets.cumbre, benefits: cfg.benefits.cumbre }, min_ratings: cfg.min_ratings, cumbre_needs_ratings: cfg.cumbre_needs_ratings } });
