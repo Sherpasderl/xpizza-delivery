@@ -16,22 +16,12 @@ const { authorizeCatalogEdit } = require('../catalog/catalog-edit-auth');
 const { getMerchantLevelCore } = require('./level-read');
 const { getMeritConfigCore, setMeritConfigCore } = require('./config-admin');
 const { runMeritNightly } = require('./nightly');
+const { handler } = require('./http');   // the pure wrapper: allowlisted log codes only (r1 P2-4)
 
 const verifyIdToken = (t) => getAuth().verifyIdToken(t);
 let registry = null;
 const registryOf = () => (registry || (registry = createRestaurantRegistry({ listIds: makeFirestoreRegistryReader(getFirestore()) })));
 
-function handler(name, core, depsOf) {
-  return async (req, res) => {
-    try {
-      const out = await core(depsOf(req), req);
-      return res.status(out.status).json(out.body);
-    } catch (e) {
-      console.error(name, e && e.message);
-      return res.status(500).json({ error: 'error' });
-    }
-  };
-}
 const OPTS = { region: 'us-central1', cors: PORTAL_ORIGINS, timeoutSeconds: 30, memory: '256MiB', maxInstances: 5 };
 
 exports.getMerchantLevel = onRequest(OPTS, handler('getMerchantLevel', getMerchantLevelCore,

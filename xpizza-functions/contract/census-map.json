@@ -332,7 +332,7 @@
   "ledger": "the SHADOW LEDGER (PLAN-5f-ledger-shadow-s1-r3, S3): the PURE per-order projector of the nightly rebuild — reads an order's status / created_at / active_attempt_id (and the server-only payment_commit marker) only to DATE and ROUTE journals computed from the PRIVATE ledger_alloc snapshot + provider-reported attempt facts; no customer, merchant or driver surface, nothing displayed or charged"
  },
  "serverFunctions": {
-  "merit/functions.js#handler>anon": "merit",
+  "merit/http.js#handler>anon": "merit",
   "merit/level-read.js#getMerchantLevelCore": "merit",
   "merit/levels.js#reaches>anon": "merit",
   "merit/levels.js#evaluate>anon": "merit",

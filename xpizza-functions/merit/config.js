@@ -11,6 +11,8 @@ const LEVELS = Object.freeze(['base', 'ascenso', 'cumbre']);
 const BENEFITS = Object.freeze(['badge', 'app_section', 'ranking_signal', 'priority_support', 'free_anuncio_week']);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const posInt = (v) => Number.isInteger(v) && v >= 1;
+const MAX_VERSION = 1e9;   // r1 P3: a version stays SAFELY incrementable (Number.isInteger accepts values where v + 1 === v)
+const versionOk = (v) => Number.isSafeInteger(v) && v >= 1 && v <= MAX_VERSION;
 const natInt = (v) => Number.isInteger(v) && v >= 0;
 const stars = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 5;
 
@@ -29,7 +31,7 @@ function targetProblem(t, needsMedian) {
 /* validate(raw) → { ok: true, cfg } | { ok: false, problem } */
 function validate(raw) {
   if (!isObj(raw)) return { ok: false, problem: 'absent' };
-  if (!posInt(raw.version)) return { ok: false, problem: 'version' };
+  if (!versionOk(raw.version)) return { ok: false, problem: 'version' };
   if (JSON.stringify(raw.levels) !== JSON.stringify(LEVELS)) return { ok: false, problem: 'levels' };
   if (!posInt(raw.min_ratings)) return { ok: false, problem: 'min_ratings' };
   if (typeof raw.cumbre_needs_ratings !== 'boolean') return { ok: false, problem: 'cumbre_needs_ratings' };
@@ -47,10 +49,16 @@ function validate(raw) {
   return { ok: true, cfg: JSON.parse(JSON.stringify(raw)) };
 }
 
+// r1 P2-4: the stored node also carries the admin audit `history` (written by config-admin in the SAME transaction) — the config is
+// the node minus it. → { config, history } ; a non-object node ⇒ { config: node, history: undefined }
+const splitStored = (node) => {
+  if (!isObj(node)) return { config: node, history: undefined };
+  const { history, ...config } = node; return { config, history };
+};
 async function readConfig(rtdb) {
   const v = (await rtdb.ref('platform_config/merit').once('value')).val();
-  const r = validate(v);
+  const r = validate(splitStored(v).config);
   return r.ok ? r.cfg : null;
 }
 
-module.exports = { validate, readConfig, LEVELS, BENEFITS };
+module.exports = { validate, readConfig, splitStored, versionOk, MAX_VERSION, LEVELS, BENEFITS };
