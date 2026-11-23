@@ -31,14 +31,14 @@ function createFakeDb(initial = {}) {
     return {
       async once() { guard(path); const v = get(path); return { val: () => v, exists: () => v !== null }; },
       // an equality query over direct children (orderByChild(k).equalTo(v).once()), as the Admin SDK returns it: matches or null
-      orderByChild(k) { return { equalTo(v) { return { async once() {
+      orderByChild(k) { return { equalTo(v, ...x) { if (x.length) throw new Error('fake-db: equalTo(value, key) is not modelled (the key tie-break is ignored here) — refused, never silently laxer'); return { async once() {
         guard(path); const all = get(path) || {};
         const hit = Object.fromEntries(Object.entries(all).filter(([, c]) => c !== null && typeof c === 'object' && c[k] === v));
         const out = Object.keys(hit).length ? hit : null; return { val: () => out, exists: () => out !== null };
       } }; },
       // offer-audience (additive): the LAST n children ordered by child `k` (the SDK's order: absent / non-number values first, then
       // numbers ascending; ties by key) — orderByChild('ts').limitToLast(n), as my-orders reads user_orders
-      limitToLast(nLast) { return { async once() {
+      limitToLast(nLast) { if (typeof nLast !== 'number' || !Number.isInteger(nLast) || nLast <= 0) throw new Error('limitToLast: First argument must be a positive integer (fake-db, as the SDK)'); return { async once() {
         guard(path); const all = get(path) || {};
         const rank = (c) => (c !== null && typeof c === 'object' && typeof c[k] === 'number' ? [1, c[k]] : [0, 0]);
         const ents = Object.entries(all).sort(([ka, a], [kb, b]) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1] || (ka < kb ? -1 : ka > kb ? 1 : 0); }).slice(-nLast);
@@ -52,7 +52,8 @@ function createFakeDb(initial = {}) {
       orderByKey() {
         const INT = /^-?\d+$/;
         const q = (st) => {
-          const bound = (side, name, k, open) => {
+          const bound = (side, name, k, open, extra) => {
+            if (extra.length) throw new Error(`Query: When ordering by key, you may only pass one argument to ${name}() (fake-db, as the SDK)`);
             if (st[side]) throw new Error(`${name}: ${side === 'start' ? 'Starting' : 'Ending'} point was already set (fake-db, as the SDK)`);
             if (typeof k !== 'string') throw new Error(`${name}: when ordering by key the bound must be a string (fake-db, as the SDK)`);
             if (INT.test(k)) throw new Error(`fake-db: an integer-like key bound (${name}) is not modelled — the SDK orders those numerically`);
@@ -64,8 +65,8 @@ function createFakeDb(initial = {}) {
             return q({ ...st, limit: { n, from } });
           };
           return {
-            startAt: (k) => bound('start', 'startAt', k, false), startAfter: (k) => bound('start', 'startAfter', k, true),
-            endAt: (k) => bound('end', 'endAt', k, false), endBefore: (k) => bound('end', 'endBefore', k, true),
+            startAt: (k, ...x) => bound('start', 'startAt', k, false, x), startAfter: (k, ...x) => bound('start', 'startAfter', k, true, x),
+            endAt: (k, ...x) => bound('end', 'endAt', k, false, x), endBefore: (k, ...x) => bound('end', 'endBefore', k, true, x),
             limitToFirst: (n) => limit('limitToFirst', n, 'first'), limitToLast: (n) => limit('limitToLast', n, 'last'),
             orderByKey() { throw new Error("orderByKey: You can't combine multiple orderBy calls (fake-db, as the SDK)"); },
             async once() {
