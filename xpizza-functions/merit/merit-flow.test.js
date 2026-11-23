@@ -26,7 +26,7 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
 
 (async () => {
   await cell('MF-READ-AUTH: authorization BEFORE any read — a stranger / kitchen staff / a bad rid / a GET read nothing', async (L) => {
-    const w = await world(); const log = [];
+    const w = await world(); await nightly(w, hn(2026, 12, 15, 5, 30)); const log = [];   // a fresh MTD: the non-vacuity read is not degraded
     const spy = { ref: (p) => { log.push(p); return w.rtdb.ref(p); } };
     assert.deepStrictEqual([(await read(w, undefined, { token: 'stranger', rtdb: spy })).status, log.length], [403, 0], `${L}: stranger`);
     assert.deepStrictEqual([(await read(w, undefined, { token: 'staff', rtdb: spy })).body.error, log.length], ['not_owner', 0], `${L}: staff`);
@@ -101,18 +101,22 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
     await nightly(w, DEC2);
     assert.strictEqual(doc(w).level, undefined, '🔴 MR-ONBOARD: ineligible ⇒ no level');
     assert.deepStrictEqual((await read(w)).body.level, { current: null, computed_from_month: null, first_compute_date: '2027-01-01' }, '🔴 MR-ONBOARD: the date');
+    const wn = await world({ onboardedAt: '2026-11-15' }); await nightly(wn, hn(2026, 11, 20, 5, 30));   // its own fresh MTD: not a degraded read
+    assert.strictEqual((await read(wn, hn(2026, 11, 20, 10))).body.level.first_compute_date, '2027-01-01', '🔴 MR-ONBOARD: read in the onboarding month — December is the first FULL month');
     const w1 = await world({ onboardedAt: '2026-11-01' }); await nightly(w1, DEC2);
     assert.strictEqual(doc(w1).level, 'cumbre', '🔴 MR-ONBOARD: onboarded on the 1st ⇒ eligible');
     const w2 = await world({ onboardedAt: null }); await nightly(w2, DEC2);
     assert.deepStrictEqual((await read(w2)).body.level, { current: null, computed_from_month: null, first_compute_date: null }, '🔴 MR-ONBOARD: unstamped');
   });
   await cell('MR-READ-LATEST / -BOUND / -ELIG: the latest level shows with its month within 2 months; older ⇒ «no level»; ineligible ⇒ «no level»', async (L) => {
-    const w = await world(); await nightly(w, DEC2);
-    assert.strictEqual((await read(w, hn(2027, 1, 1, 3))).body.level.current, 'cumbre', '🔴 MR-READ-LATEST: on the 1st before the run');
-    assert.strictEqual((await read(w, hn(2027, 1, 5, 10))).body.level.current, 'cumbre', '🔴 MR-READ-LATEST: after a skipped run');
-    assert.strictEqual((await read(w, hn(2027, 2, 3, 10))).body.level.current, null, '🔴 MR-READ-BOUND: a doc three months old');
+    const w = await world(); await nightly(w, DEC2); await nightly(w, hn(2026, 12, 15, 5, 30));   // a fresh December MTD
     w.rtdb.set(`restaurants/${RID}/identity/onboarded_at`, '2026-11-20');
     assert.strictEqual((await read(w)).body.level.current, null, '🔴 MR-READ-ELIG: ineligible for the doc\'s month');
+    w.rtdb.set(`restaurants/${RID}/identity/onboarded_at`, '2026-10-01');
+    await nightly(w, hn(2027, 1, 5, 5, 30));   // December's inputs are unavailable ⇒ SKIPPED (the doc stays November's); a fresh MTD
+    assert.strictEqual((await read(w, hn(2027, 1, 5, 10))).body.level.current, 'cumbre', '🔴 MR-READ-LATEST: after a skipped run, the latest level shows');
+    await nightly(w, hn(2027, 2, 3, 5, 30));
+    assert.strictEqual((await read(w, hn(2027, 2, 3, 10))).body.level.current, null, '🔴 MR-READ-BOUND: a doc three months old');
   });
   await cell('MR-READ-DEGRADED: a config / MTD failure never hides the level (200, progress: null); a level-read failure is 503', async (L) => {
     const w = await world(); await nightly(w, DEC2);
@@ -120,7 +124,8 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
     const r = await read(w);
     assert.deepStrictEqual([r.status, r.body.level.current, r.body.progress, r.body.degraded, 'levels' in r.body], [200, 'cumbre', null, ['progress'], false], '🔴 MR-READ-DEGRADED: config');
     const w2 = await world(); await nightly(w2, DEC2);
-    assert.deepStrictEqual([(await read(w2, hn(2027, 1, 5, 10))).body.degraded, (await read(w2, hn(2027, 1, 5, 10))).body.level.current], [['progress'], 'cumbre'], '🔴 MR-READ-DEGRADED: a stale MTD month');
+    const first = await read(w2, hn(2027, 1, 1, 3));   // the 1st before the run: the MTD is still December's
+    assert.deepStrictEqual([first.status, first.body.degraded, first.body.level.current], [200, ['progress'], 'cumbre'], '🔴 MR-READ-DEGRADED: a stale MTD month (the 1st before the run) still shows the level');
     const broken = { ref: (p) => (p.startsWith('merit/current') ? { once: async () => { throw new Error('down'); } } : w2.rtdb.ref(p)) };
     assert.strictEqual((await read(w2, undefined, { rtdb: broken })).status, 503, '🔴 MR-READ-DEGRADED: the level itself unknown');
   });
@@ -133,6 +138,10 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
     assert.strictEqual((await nightly(w, DEC3)).busy, true, '🔴 MR-LEASE: a live foreign lease blocks');
     assert.strictEqual(w.rtdb.get(N.LEASE_PATH).run_id, 'other', '🔴 MR-LEASE: … and is never released by another run');
     assert.ok(!(await nightly(w, DEC3 + 120000)).busy, '🔴 MR-LEASE: an expired lease is taken');
+    const w2 = await world(); const FOREIGN = { run_id: 'newer', started_at: DEC2, expires_at: DEC2 + 600000 };
+    await N.runMeritNightly({ rtdb: w2.rtdb, fs: w2.fs, nowMs: DEC2, log: { warn() {}, log() {}, error() {} },
+      listRestaurants: async () => { w2.rtdb.set(N.LEASE_PATH, FOREIGN); return [RID]; } });   // a newer holder took the lease mid-run
+    assert.deepStrictEqual(w2.rtdb.get(N.LEASE_PATH), FOREIGN, '🔴 MR-LEASE: a run never releases a lease it no longer holds');
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`merit-flow: OK (${n})`);
