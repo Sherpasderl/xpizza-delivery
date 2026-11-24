@@ -11,7 +11,53 @@
  * Reuses money-closure.js's parse/loadModules/astHash so A and B read from ONE parse of source.
  */
 'use strict';
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const { loadModules, astHash } = require('./money-closure.js');
+
+const DRV = path.join(__dirname, '..', '..', 'xpizza-driver');
+const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+
+// ── Money DOM / CSS pin (advisor 2026-11-24). The cuadre money-receipt shell CSS + the container the receipt
+// mounts into are NOT JS functions (so the AST surfaces above can't cover them), but they ARE money display: a
+// change to the receipt layout/legibility or a renamed/removed container breaks how the driver reads the cash
+// figures. Pinned OFFSET-INDEPENDENTLY by locating each slice via its SLICE3 marker pair and hashing the
+// NORMALIZED content BETWEEN the markers (the marker comment text itself is excluded, so a marker-description
+// edit does not trip; a CSS/DOM change does). FAIL-CLOSED: a missing / duplicated / mis-ordered marker pair is a
+// problem — if the markers are ever stripped the guard trips for re-review, never a silent skip. Marker-located,
+// not marker-restored: this does NOT belong to the region-restoration machinery the retirement removes.
+const DOM_CSS_SLICES = [
+  { name: 'CUADRE-CSS', kind: 'css' },   // the cuadre receipt shell CSS (full-screen hdr/body/foot + .receipt/.rc-*)
+  { name: 'CUADRE-DOM', kind: 'dom' },   // the #cuadre-screen host the receipt shell is built into
+];
+const MONEY_CONTAINER_IDS = ['cuadre-screen'];   // the money container(s) the cuadre receipt mounts into
+
+function extractMarkedSlice(lines, name) {
+  const startRe = new RegExp('SLICE3:' + name + ':START\\b');
+  const endRe = new RegExp('SLICE3:' + name + ':END\\b');
+  const starts = []; const ends = [];
+  lines.forEach((l, i) => { if (startRe.test(l)) starts.push(i); if (endRe.test(l)) ends.push(i); });
+  if (starts.length !== 1 || ends.length !== 1 || ends[0] <= starts[0]) return null;   // fail-closed
+  // content strictly BETWEEN the markers; right-trim each line, drop blank lines (non-semantic formatting).
+  return lines.slice(starts[0] + 1, ends[0]).map((l) => l.replace(/\s+$/, '')).filter((l) => l.trim() !== '').join('\n');
+}
+
+function moneyDomCss() {
+  const html = fs.readFileSync(path.join(DRV, 'index.html'), 'utf8');
+  const lines = html.split('\n');
+  const hashes = {};
+  const problems = [];
+  for (const s of DOM_CSS_SLICES) {
+    const content = extractMarkedSlice(lines, s.name);
+    if (content == null) { problems.push(`money DOM/CSS slice ${s.name}: markers missing/duplicated/mis-ordered (cannot locate the money ${s.kind})`); continue; }
+    hashes[s.name] = sha256(content);
+  }
+  for (const id of MONEY_CONTAINER_IDS) {
+    if (!new RegExp('id="' + id + '"').test(html)) problems.push(`money container id="${id}" missing from index.html (renamed/removed → the cuadre receipt has no mount)`);
+  }
+  return { hashes, containerIds: MONEY_CONTAINER_IDS.slice(), problems };
+}
 
 // money-surface-inventory.md ▢ (+ the ⟲ math helpers that live outside cash-helpers). "module#name".
 const A_SURFACES = [
@@ -57,12 +103,15 @@ function buildContentLock() {
   const dup = A_SURFACES.length !== new Set(A_SURFACES).size;
   const hashes = {};
   for (const id of A_SURFACES) if (byId.has(id)) hashes[id] = astHash(byId.get(id).node);
-  return { surfaces: A_SURFACES.slice().sort(), hashes, missing, dup, cashImports: cashHelpersImportSet(mods) };
+  return { surfaces: A_SURFACES.slice().sort(), hashes, missing, dup, cashImports: cashHelpersImportSet(mods), domCss: moneyDomCss() };
 }
 
-module.exports = { buildContentLock, A_SURFACES };
+module.exports = { buildContentLock, moneyDomCss, A_SURFACES, DOM_CSS_SLICES, MONEY_CONTAINER_IDS };
 
 if (require.main === module) {   // `node contract/money-content.js` → a human summary (not the guard)
   const c = buildContentLock();
-  console.log(JSON.stringify({ surfaces: c.surfaces.length, missing: c.missing, dup: c.dup, cashImports: c.cashImports }, null, 2));
+  console.log(JSON.stringify({
+    surfaces: c.surfaces.length, missing: c.missing, dup: c.dup, cashImports: c.cashImports,
+    domCss: { slices: Object.keys(c.domCss.hashes), containerIds: c.domCss.containerIds, problems: c.domCss.problems },
+  }, null, 2));
 }

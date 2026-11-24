@@ -28,7 +28,7 @@ const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 // The pins snapshot, loaded as DATA (never required as code) and sha-verified FIRST — a tampered or code-bearing
 // pins file fails the sha before JSON.parse (same posture as slice2-freeze's loadContract).
-const PINS_SHA = '64cd5a2548544fdd744e3da675803352d50dea240df20f2c47e669c8c9d825f5';
+const PINS_SHA = '3ff26db20351a1e34f29cb32ceda3b87c008e71acd39652e4c240e6e25f85303';
 function loadPins() {
   const bytes = fs.readFileSync(path.join(__dirname, 'money-freeze.pins.json'));
   assert.equal(sha256(bytes), PINS_SHA, 'money-freeze.pins.json byte-changed — the money freeze is pinned; re-pin + re-gate at HIGH effort');
@@ -39,7 +39,7 @@ function loadPins() {
 const PINS = loadPins();
 
 let passed = 0;
-const EXPECTED_CHECKS = 11;
+const EXPECTED_CHECKS = 12;
 // Belt-and-braces (mirror slice2): force RED on ANY early exit / skipped check.
 process.on('exit', () => {
   if (passed !== EXPECTED_CHECKS) {
@@ -104,6 +104,13 @@ t('A cash-helpers import wiring equals the pin (a rewired/dropped/added money im
   assert.deepEqual(A.cashImports, PINS.A.cashImports,
     `index.html cash-helpers import set changed (money wiring): pinned [${PINS.A.cashImports.join(', ')}] got [${A.cashImports.join(', ')}]`);
 });
+t('A money DOM/CSS pin equals the pin (cuadre receipt CSS / container edit → RED; a stripped marker → RED)', () => {
+  assert.deepEqual(A.domCss.problems, [], `money DOM/CSS problems:\n  ${A.domCss.problems.join('\n  ')}`);
+  assert.deepEqual(A.domCss.containerIds, PINS.A.domCss.containerIds, 'money container id set drifted from the pin');
+  assert.deepEqual(sortedKeys(A.domCss.hashes), sortedKeys(PINS.A.domCss.hashes), 'money DOM/CSS slice set drifted from the pin');
+  const moved = sortedKeys(A.domCss.hashes).filter((k) => A.domCss.hashes[k] !== PINS.A.domCss.hashes[k]);
+  assert.deepEqual(moved, [], `money DOM/CSS content changed: ${moved.join(', ')}`);
+});
 
 // ---------- C: purity + inventory + vendored ----------
 t('C purity + inventory + vendored are clean (impurity / rewired pure import / file add-delete-rename / changed pay mirror → RED)', () => {
@@ -115,4 +122,4 @@ t('C discovery is non-empty (guard-integrity: pinned inventory/vendored sets are
   assert.ok(C.inventory.count > 0, 'live production inventory is empty — discovery broke');
 });
 
-console.log(`✓ money-freeze.guard: ${passed} checks passed (B ${B.membership.length} · A ${A.surfaces.length} · C inv ${C.inventory.count}/${PINNED_PRODUCTION.length} + vendored ${Object.keys(VENDORED_SHA).length})`);
+console.log(`✓ money-freeze.guard: ${passed} checks passed (B ${B.membership.length} · A ${A.surfaces.length} + domCss ${Object.keys(A.domCss.hashes).length} · C inv ${C.inventory.count}/${PINNED_PRODUCTION.length} + vendored ${Object.keys(VENDORED_SHA).length})`);

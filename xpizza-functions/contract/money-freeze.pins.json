@@ -118,6 +118,15 @@
       "resolveCompleteErrorMessage",
       "shiftDeliveries",
       "vueltoSuggestions"
-    ]
+    ],
+    "domCss": {
+      "hashes": {
+        "CUADRE-CSS": "650e4591257c80c551dc54d63e77d11c734dd7ea57359bc597063242cf28f380",
+        "CUADRE-DOM": "dc418007364eccf4784dac97a7f12b0a3f2e68ecd58e28816dc77dc9701f4509"
+      },
+      "containerIds": [
+        "cuadre-screen"
+      ]
+    }
   }
 }
