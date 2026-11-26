@@ -336,6 +336,10 @@
   "ledger": "the SHADOW LEDGER (PLAN-5f-ledger-shadow-s1-r3, S3): the PURE per-order projector of the nightly rebuild — reads an order's status / created_at / active_attempt_id (and the server-only payment_commit marker) only to DATE and ROUTE journals computed from the PRIVATE ledger_alloc snapshot + provider-reported attempt facts; no customer, merchant or driver surface, nothing displayed or charged"
  },
  "serverFunctions": {
+  "account-delete.js#blockingOrdersOf": "infra",
+  "account-delete.js#deleteAccount": "infra",
+  "account-delete.js#paymentUnresolved": "infra",
+  "account-delete.js#rewardsHeld>anon": "infra",
   "alert-prune.js#alertOrderIds": "infra",
   "alert-prune.js#orderStillFlagged": "infra",
   "alert-prune.js#unresolvedMoney": "infra",
@@ -597,7 +601,6 @@
   "index.js#chargeOnlineApp.use": "intake",
   "index.js#createOrderApp.all": "intake",
   "index.js#createOrderApp.use": "intake",
-  "index.js#deleteAccount": "infra",
   "index.js#deleteTasksOnOrderTerminal": "dispatch",
   "index.js#earnRewardsOnCompletion": "rewards",
   "index.js#getPublicMenu": "intake",

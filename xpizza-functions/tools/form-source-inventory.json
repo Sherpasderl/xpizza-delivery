@@ -84,6 +84,7 @@
     "xpizza-functions/access/team-http.test.js",
     "xpizza-functions/access/team-ui-server.test.js",
     "xpizza-functions/access/third-brand.test.js",
+    "xpizza-functions/account-delete.test.js",
     "xpizza-functions/addproduct-b-wiring.guard.test.js",
     "xpizza-functions/addproduct-wiring.guard.test.js",
     "xpizza-functions/address-autofill-recheckout.test.js",
@@ -587,6 +588,7 @@
     "xpizza-functions/access/team-http.test.js",
     "xpizza-functions/access/team-ui-server.test.js",
     "xpizza-functions/access/third-brand.test.js",
+    "xpizza-functions/account-delete.test.js",
     "xpizza-functions/addproduct-b-wiring.guard.test.js",
     "xpizza-functions/addproduct-wiring.guard.test.js",
     "xpizza-functions/area-wiring.guard.test.js",
@@ -1084,6 +1086,7 @@
     "xpizza-functions/access/team-http.test.js",
     "xpizza-functions/access/team-ui-server.test.js",
     "xpizza-functions/access/third-brand.test.js",
+    "xpizza-functions/account-delete.test.js",
     "xpizza-functions/addproduct-b-wiring.guard.test.js",
     "xpizza-functions/addproduct-wiring.guard.test.js",
     "xpizza-functions/address-autofill-recheckout.test.js",
@@ -1579,6 +1582,7 @@
     "xpizza-functions/access/team-http.test.js",
     "xpizza-functions/access/team-ui-server.test.js",
     "xpizza-functions/access/third-brand.test.js",
+    "xpizza-functions/account-delete.test.js",
     "xpizza-functions/addproduct-b-wiring.guard.test.js",
     "xpizza-functions/addproduct-wiring.guard.test.js",
     "xpizza-functions/area-wiring.guard.test.js",
@@ -7868,6 +7872,7 @@
     "customer-app/fixtures/offer-changed/gen-offer-changed.mjs",
     "customer-app/fixtures/offer-quote/gen-offer-quote.mjs",
     "s2b-paid-text.test.mjs",
+    "xpizza-functions/account-delete.test.js",
     "xpizza-functions/attribution-refire.test.js",
     "xpizza-functions/audience-wiring.guard.test.js",
     "xpizza-functions/catalog/charge-inputs.test.js",
@@ -9603,7 +9608,7 @@
    "sha": "805a5015411a63ecac62d1f54bac653b9ea1ddc0",
    "blob": "6a4912f9823ffabac5a12b3f8c85595178cc5c06",
    "consumer": "customer-app/capp-s7a2.test.mjs",
-   "live_differs": false
+   "live_differs": true
   },
   {
    "site": "customer-app/fixtures/addr/gen-addr.mjs",
