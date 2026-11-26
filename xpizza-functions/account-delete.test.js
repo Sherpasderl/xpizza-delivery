@@ -122,8 +122,11 @@ const writes = (db) => JSON.stringify(db.dump ? db.dump() : null);
     await quiet(() => idx.pruneInactiveAccounts.run({}));
     const p = await read(`user_profiles/${UID}`);
     assert.ok(p && p.deleting_at === undefined && (await read(`deleted_uids/${UID}`)) === null, `🔴 ${L}: skipped + claim released (${JSON.stringify(p)})`);
-    DB = makeHonestDb(world({ o_live: order({ status: 'preparing', created_at: NOW - H }) }, profile({ ...old, deletion_requested: { at: NOW } })));
+    // a user request landing AFTER the sweep read the profiles (before the release): the release compares and keeps the claim
+    let landed = false;
+    DB = makeHonestDb(world({ o_live: order({ status: 'preparing', created_at: NOW - H }) }, profile(old)), { beforeTx: async (p, api) => { if (!landed && p === `user_profiles/${UID}`) { landed = true; await api.ref(`user_profiles/${UID}/deletion_requested`).set({ at: NOW }); } } });
     await quiet(() => idx.pruneInactiveAccounts.run({}));
+    assert.ok(landed, `${L}: premise, the request landed before the release`);
     assert.strictEqual((await read(`user_profiles/${UID}`)).deleting_at, old.deleting_at, `🔴 ${L}: a user request is never released`);
   });
   await cell('S3-RACE: an order admitted between the pre-check and the re-check → 200 requested (not deleted); the sweep completes it later', async (L) => {
