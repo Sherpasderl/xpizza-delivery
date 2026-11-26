@@ -33782,8 +33782,8 @@
   "slice": "pc",
   "label": "config plane: a malformed projection is trusted",
   "file": "platform-config/reader.js",
-  "from": "      fields = S.validateFields(decodeFields(raw.fields));\n    } catch (_) { return fromLkg(rid); }",
-  "to": "      fields = decodeFields(raw.fields);\n    } catch (_) { return fromLkg(rid); }",
+  "from": "      const v = S.readKnownSections(decodeFields(raw.fields));            // B1: known sections strict, unknown sections ignored",
+  "to": "      const v = { fields: decodeFields(raw.fields), unknown: [] };            // B1: known sections strict, unknown sections ignored",
   "command": [
    "node",
    "platform-config/platform-config.test.js"
@@ -34010,8 +34010,8 @@
   "slice": "pc",
   "label": "§1 run 5: the reader validates the raw RTDB node (no decode ⇒ unavailable)",
   "file": "platform-config/reader.js",
-  "from": "      fields = S.validateFields(decodeFields(raw.fields));",
-  "to": "      fields = S.validateFields(raw.fields);",
+  "from": "S.readKnownSections(decodeFields(raw.fields))",
+  "to": "S.readKnownSections(raw.fields)",
   "command": [
    "node",
    "platform-config/platform-config.test.js"
