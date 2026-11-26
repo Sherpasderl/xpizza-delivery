@@ -169,6 +169,46 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'capp-del-responses.json');
     }
     ok('E-CAPP-TIMING: hosted capp member with tombstone reads delayed past the race / failing → refused as a guest; zero writes, the late result changes nothing');
   }
+  // ═══ E-HOSTED-UNRESOLVED / E-STUCK-RESOLVED: Q4 on REAL orders (createOrder; the REAL cancel park writer) ═══
+  {
+    const { parkCancelForPerson } = require('../cancel-order-core');
+    const U = 'u_s3_parked_0000001'; await profile(U);
+    const c = capp('x_pizza', 's3_park', { pay: 'cash' });
+    assert.strictEqual((await cash(c.body, { ...APP_H, ...MEM(U) })).status, 200, 'premise: the real order');
+    await rtdb.ref('orders/s3_park/created_at').set(Date.now() - 25 * 3600e3);   // aged past 24 h
+    const judged = (await rtdb.ref('orders/s3_park').get()).val();
+    await parkCancelForPerson(rtdb.ref('orders/s3_park'), { claimId: null, judged, blockedReason: 'cancel_needs_person', now: Date.now() });
+    assert.strictEqual((await rtdb.ref('orders/s3_park/payment_status').get()).val(), 'manual_review', 'premise: parked by the real writer');
+    const d = await hit(app.deleteAccount, 'POST', MEM(U));
+    assert.deepStrictEqual([d.status, d.body], [409, { ok: false, reason: 'order_in_progress' }], `🔴 E-HOSTED-UNRESOLVED: ${JSON.stringify(d)}`);
+    ok('E-HOSTED-UNRESOLVED: an order parked manual_review by the real cancel park, 25 h old, non-terminal → 409');
+    const V = 'u_s3_stuck_00000001'; await profile(V);
+    const c2 = capp('x_pizza', 's3_stuck', { pay: 'cash' });
+    assert.strictEqual((await cash(c2.body, { ...APP_H, ...MEM(V) })).status, 200, 'premise: the real order');
+    await rtdb.ref('orders/s3_stuck/created_at').set(Date.now() - 25 * 3600e3);
+    const d2 = await hit(app.deleteAccount, 'POST', MEM(V));
+    assert.deepStrictEqual([d2.status, d2.body], [200, { ok: true, state: 'deleted' }], `🔴 E-STUCK-RESOLVED: ${JSON.stringify(d2)}`);
+    const al = (await rtdb.ref(`dispatcher_alerts/account_delete_stuck_order_${V}`).get()).val();
+    assert.deepStrictEqual(al && [al.type, al.count], ['account_delete_stuck_order', 1], `🔴 E-STUCK-RESOLVED: one alert (${JSON.stringify(al)})`);
+    ok('E-STUCK-RESOLVED: the same age with no unresolved payment → deleted + one create-once alert');
+  }
+  // ═══ E-QUOTE-FORMS: quoteRedemption (knownUid) and quoteOrder (delivery-wire:146) — forms answer the same for a requested member as
+  // for a live one (rule 27: no read, no change); the capp prices a requested member exactly as a guest ═══
+  {
+    const R = 'u_s3_qreq_000000001'; await profile(R, { deletion_requested: { at: 1 }, deleting_at: 1 });
+    const L = 'u_s3_qlive_00000001'; await profile(L);
+    const c = capp('x_pizza', 's3_q', { pay: 'cash', mode: 'delivery' });
+    const norm = (r) => { const j = JSON.parse(JSON.stringify(r.json || {})); for (const k of ['quote_token', 'expires_at', 'issued_at', 'token']) delete j[k]; return [r.status, j]; };
+    for (const [name, h] of [['quoteRedemption', app.quoteRedemption], ['quoteOrder', app.quoteOrder]]) {
+      const q = (hdr) => post(h, c.body, hdr);
+      const [fr, fl] = [await q({ ...FORM_H('orders-xpizza'), ...MEM(R) }), await q({ ...FORM_H('orders-xpizza'), ...MEM(L) })];
+      assert.strictEqual(fr.status, 200, `premise: ${name} answers (${fr.text.slice(0, 200)})`);
+      assert.deepStrictEqual(norm(fr), norm(fl), `🔴 E-QUOTE-FORMS ${name}: a form prices a requested member exactly as a live one`);
+      const [cr, cg] = [await q({ ...APP_H, ...MEM(R) }), await q({ ...APP_H })];
+      assert.deepStrictEqual(norm(cr), norm(cg), `🔴 E-QUOTE-FORMS ${name}: the capp prices a requested member exactly as a guest`);
+    }
+    ok('E-QUOTE-FORMS: forms unchanged for a requested member (quoteRedemption + quoteOrder); the capp prices it as a guest');
+  }
   // ═══ E-RECORD: C-1's fixture — every scenario from the REAL producers ═══
   {
     const S = {}; const put = (name, producer, r) => { S[name] = { producer, status: r.status, body: r.body }; };

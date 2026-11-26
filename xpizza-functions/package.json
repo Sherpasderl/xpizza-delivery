@@ -125,6 +125,7 @@
     "test:signup-platform": "node tools/emulator-run.js --only firestore,database --project demo-xpizza \"node test/signup-platform.emulator.test.js\"",
     "test:capp-guest": "node tools/emulator-run.js --only firestore,database --project demo-xpizza \"node test/capp-guest.emulator.test.js\"",
     "test:account-delete-emu": "node tools/emulator-run.js --only firestore,database --project demo-xpizza \"node test/account-delete.emulator.test.js\"",
+    "test:account-delete-sdk-emu": "node tools/emulator-run.js --only firestore,database --project demo-xpizza \"node test/account-delete-sdk.emulator.test.js\"",
     "test:client-floor-http": "node tools/emulator-run.js --only firestore,database --project demo-xpizza \"node test/client-floor-http.emulator.test.js\"",
     "test:client-floor-cli": "node tools/emulator-run.js --only firestore,database --project xpizza-delivery \"node test/client-floor-cli.emulator.test.js\"",
     "test:kitchen-floor-ops": "node tools/emulator-run.js --only firestore,database --project demo-xpizza \"node test/kitchen-floor-ops.emulator.test.js\"",
