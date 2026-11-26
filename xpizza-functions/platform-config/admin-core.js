@@ -4,6 +4,9 @@
 //                   (an existing source is REFUSED — never an overwrite; a non-founding rid has no legacy seed ⇒ refused)
 //   generate <rid>  portal source → projection (the generator; dry run = the drift state it would resolve)
 //   drift    <rid>|--all   read-only drift states
+//   shadow   <rid>         READ-ONLY (B1 activation kit, r9 §3 evidence): per KNOWN section, does what the READER returns (the
+//                   projection, through the B1 reader) equal what that restaurant's consumers use TODAY (its legacy values)?
+//                   → equal | differs per section; never a value. The gate before ANY consumer switches to the plane.
 // ARGUMENTS ARE STRICT (the record-evidence-boundary `--rid=` lesson): `--rid <id>` in the SPACE form only; `--rid=…`, a missing rid,
 // an unknown flag or a second subcommand ⇒ exit 2 — never a silent fan-out across restaurants. `--all` is accepted by drift only.
 const SRC = require('./source');
@@ -11,7 +14,7 @@ const G = require('./generate');
 const D = require('./drift');
 const L = require('./legacy-seed');
 
-const SUBS = new Set(['seed', 'generate', 'drift']);
+const SUBS = new Set(['seed', 'generate', 'drift', 'shadow']);
 function parseArgs(argv) {
   const a = argv.slice();
   const refuse = (why) => ({ ok: false, why });
@@ -27,9 +30,10 @@ function parseArgs(argv) {
     else if (t.startsWith('--rid=') || t.startsWith('--project=')) return refuse(`use the space form, not ${t.split('=')[0]}=…`);
     else return refuse(`unknown argument ${t}`);
   }
+  if (out.sub === 'shadow' && out.all) return refuse('shadow takes one --rid');
   if (out.all && (out.sub !== 'drift' || out.rid)) return refuse('--all is drift-only and excludes --rid');
   if (!out.all && (!out.rid || !SRC.RID_RE.test(out.rid))) return refuse('--rid <rid> is required');
-  if (out.sub === 'drift' && out.apply) return refuse('drift is read-only');
+  if ((out.sub === 'drift' || out.sub === 'shadow') && out.apply) return refuse(`${out.sub} is read-only`);
   return { ok: true, ...out };
 }
 
@@ -47,4 +51,16 @@ async function generate({ fs, db, apply, now }, rid) {
   return { rid, state: r.outcome, ...(r.source_version ? { source_version: r.source_version } : {}) };
 }
 
-module.exports = { parseArgs, seed, generate };
+// shadow: the reader's sections vs today's legacy values (names + states only). A restaurant without a legacy baseline has nothing to
+// shadow against (its consumers read only the plane) ⇒ 'no_legacy_baseline'.
+async function shadow({ db, reader }, rid) {
+  const legacy = L.legacyFieldsFor(rid);
+  if (!legacy) return { rid, state: 'no_legacy_baseline' };
+  const r = await reader.read(db, rid);
+  if (!r.ok) return { rid, state: `reader_${r.reason}` };
+  const { canonical } = require('./projection'); const S = require('./schema');
+  const sections = Object.fromEntries(S.SECTIONS.map((k) => [k, canonical(r.fields[k]) === canonical(legacy[k]) ? 'equal' : 'differs']));
+  return { rid, state: Object.values(sections).every((v) => v === 'equal') ? 'shadow_equal' : 'shadow_differs', sections, source_version: r.source_version };
+}
+
+module.exports = { parseArgs, seed, generate, shadow };
