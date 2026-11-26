@@ -11,12 +11,13 @@ const { projectionRef } = require('./projection');
 const { decodeFields } = require('./rtdb-encoding');   // Codex run 5 P1: the projection is RTDB-encoded (null / [] omitted)
 
 const DEFAULT_TTL_MS = 10 * 60 * 1000;
+// B1 (Codex #417 / #418): the unknown-section line is logged ONCE per PROCESS per (rid, section set) — module scope, shared by every
+// reader instance; bounded (SEEN_MAX keys; a full set is cleared, so memory never grows and a later repeat may log once more —
+// never a flood)
+const seenUnknown = new Set(); const SEEN_MAX = 256;
 
 function createPlatformConfigReader({ now = () => Date.now(), ttlMs = DEFAULT_TTL_MS } = {}) {
   const lkg = new Map();   // rid → { fields, source_version, at }
-  // B1 / Codex #417: the unknown-section line is logged ONCE per process per (rid, section set) — a bounded set (a full set is
-  // cleared, so memory never grows; a later repeat may log once more, never a flood)
-  const seenUnknown = new Set(); const SEEN_MAX = 256;
   const fromLkg = (rid) => {
     const m = lkg.get(rid);
     if (!m) return { ok: false, reason: 'unavailable' };
@@ -51,4 +52,4 @@ function createPlatformConfigReader({ now = () => Date.now(), ttlMs = DEFAULT_TT
 // the money / fiscal policy: a FRESH value or nothing
 const requireFresh = (r) => (r && r.ok && r.fresh ? r : { ok: false, reason: r && r.ok ? 'not_fresh' : (r && r.reason) || 'unavailable' });
 
-module.exports = { createPlatformConfigReader, requireFresh, DEFAULT_TTL_MS };
+module.exports = { createPlatformConfigReader, requireFresh, DEFAULT_TTL_MS, UNKNOWN_LOG_MAX: SEEN_MAX };

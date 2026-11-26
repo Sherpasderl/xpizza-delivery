@@ -5,7 +5,9 @@
 // encoding (rtdb-encoding.encodeFields) from the real legacy seed (legacy-seed.legacyFieldsFor), over the honest RTDB model.
 //   B1-UNKNOWN-IGNORED     a projection with an extra section → ok, fresh, the fields are the KNOWN sections only (identical)
 //   B1-UNKNOWN-LOGGED      one line `platform_config_unknown_sections {"rid":…,"sections":[…]}` — names only, no values
-//   B1-UNKNOWN-LOG-ONCE   (Codex #417) N reads of the same (rid, section set) → ONE line; a new set → one more; another rid → one more
+//   B1-UNKNOWN-LOG-ONCE   (Codex #417/#418) 50 reader INSTANCES reading one (rid, section set) → ONE line per process; a new set → +1;
+//                          another rid → +1
+//   B1-UNKNOWN-LOG-BOUND  the per-process set is bounded: after UNKNOWN_LOG_MAX newer keys a repeat of the first logs again
 //   B1-UNKNOWN-NAME-SAFE   an unknown key that is not a plain section name is logged as «(invalid)», never echoed
 //   B1-KNOWN-STRICT        an invalid KNOWN section is still malformed (cold ⇒ unavailable; never trusted)
 //   B1-MISSING-KNOWN       a missing KNOWN section is still malformed
@@ -54,14 +56,24 @@ function priorReader() {
     const c = capture(); try { await rd.read(dbWith(proj({ ...encodeFields(X), future_b: { v: 'VALUE_MUST_NOT_LOG' }, future_a: 7 })), 'x_pizza'); } finally { c.done(); }
     assert.deepStrictEqual(c.out, ['platform_config_unknown_sections {"rid":"x_pizza","sections":["future_a","future_b"]}'], `🔴 ${L2}: ${JSON.stringify(c.out)}`);
   });
-  await cell('B1-UNKNOWN-LOG-ONCE: 50 reads of one (rid, set) → 1 line; a new set → +1; another rid → +1', async (L2) => {
-    const rd = R.createPlatformConfigReader();
+  await cell('B1-UNKNOWN-LOG-ONCE: 50 reader INSTANCES, one (rid, set) → 1 line per process; a new set → +1; another rid → +1', async (L2) => {
     const c = capture(); try {
-      const d1 = dbWith(proj({ ...encodeFields(X), future_a: 1 })); for (let i = 0; i < 50; i++) await rd.read(d1, 'x_pizza');
-      await rd.read(dbWith(proj({ ...encodeFields(X), future_a: 1, future_b: 2 })), 'x_pizza');
-      await rd.read(makeHonestDb({ restaurants: { la_musa: { platform_config: proj({ ...encodeFields(L.legacyFieldsFor('la_musa')), future_a: 1 }) } } }), 'la_musa');
+      const d1 = dbWith(proj({ ...encodeFields(X), once_a: 1 })); for (let i = 0; i < 50; i++) await R.createPlatformConfigReader().read(d1, 'x_pizza');
+      await R.createPlatformConfigReader().read(dbWith(proj({ ...encodeFields(X), once_a: 1, once_b: 2 })), 'x_pizza');
+      await R.createPlatformConfigReader().read(makeHonestDb({ restaurants: { la_musa: { platform_config: proj({ ...encodeFields(L.legacyFieldsFor('la_musa')), once_a: 1 }) } } }), 'la_musa');
     } finally { c.done(); }
-    assert.deepStrictEqual(c.out, ['platform_config_unknown_sections {"rid":"x_pizza","sections":["future_a"]}', 'platform_config_unknown_sections {"rid":"x_pizza","sections":["future_a","future_b"]}', 'platform_config_unknown_sections {"rid":"la_musa","sections":["future_a"]}'], `🔴 ${L2}: ${JSON.stringify(c.out)}`);
+    assert.deepStrictEqual(c.out, ['platform_config_unknown_sections {"rid":"x_pizza","sections":["once_a"]}', 'platform_config_unknown_sections {"rid":"x_pizza","sections":["once_a","once_b"]}', 'platform_config_unknown_sections {"rid":"la_musa","sections":["once_a"]}'], `🔴 ${L2}: ${JSON.stringify(c.out)}`);
+  });
+  await cell('B1-UNKNOWN-LOG-BOUND: the dedupe set is bounded — after UNKNOWN_LOG_MAX newer keys, a repeat of the first logs again', async (L2) => {
+    const rd = R.createPlatformConfigReader(); const read = (k) => rd.read(dbWith(proj({ ...encodeFields(X), [k]: 1 })), 'x_pizza');
+    const c = capture(); try {
+      await read('bound_first'); await read('bound_first');
+      for (let i = 0; i < R.UNKNOWN_LOG_MAX; i++) await read(`bound_k${i}`);
+      await read('bound_first');
+    } finally { c.done(); }
+    const firsts = c.out.filter((l) => l.includes('"bound_first"')).length;
+    assert.strictEqual(firsts, 2, `🔴 ${L2}: first logged ${firsts}× (deduped while held, again after eviction)`);
+    assert.strictEqual(c.out.length, R.UNKNOWN_LOG_MAX + 2, `${L2}: one line per distinct key otherwise`);
   });
   await cell('B1-UNKNOWN-NAME-SAFE: a key that is not a plain section name is logged as «(invalid)»', async (L2) => {
     const rd = R.createPlatformConfigReader();
