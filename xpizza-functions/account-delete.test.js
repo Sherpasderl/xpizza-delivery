@@ -126,6 +126,15 @@ const writes = (db) => JSON.stringify(db.dump ? db.dump() : null);
     await quiet(() => idx.pruneInactiveAccounts.run({}));
     assert.strictEqual((await read(`user_profiles/${UID}`)).deleting_at, old.deleting_at, `🔴 ${L}: a user request is never released`);
   });
+  await cell('S3-RACE: an order admitted between the pre-check and the re-check → 200 requested (not deleted); the sweep completes it later', async (L) => {
+    let raced = false;
+    DB = makeHonestDb(world(), { beforeTx: async (p, api) => { if (!raced && p === `user_profiles/${UID}`) { raced = true; await api.ref('orders/o_race').set(order({ status: 'new', created_at: NOW })); } } });
+    const r = await call('POST');
+    assert.ok(raced, `${L}: premise, the order landed after the pre-check`);
+    assert.deepStrictEqual([r.status, r.body, await read(`deleted_uids/${UID}`)], [200, { ok: true, state: 'requested' }, null], `🔴 ${L}: ${JSON.stringify(r.body)}`);
+    await DB.ref('orders/o_race/status').set('delivered'); await quiet(() => idx.pruneInactiveAccounts.run({}));
+    assert.ok((await read(`deleted_uids/${UID}`)) != null, `🔴 ${L}: completed by the sweep`);
+  });
   await cell('S3-REPEAT: the obligation is create-once; a failed cleanup is drained; a reassigned phone is kept', async (L) => {
     let failLinks = false; let failed = 0;
     DB = makeHonestDb(world({ o_live: order({ status: 'preparing', created_at: NOW - H }) }, profile({ deletion_requested: { at: NOW - 60e3 }, deleting_at: NOW - 60e3 })), { beforeRead: async (p) => { if (failLinks && p.startsWith('auth_links')) { failLinks = false; failed++; throw new Error('unavailable'); } } });
