@@ -99,6 +99,13 @@ const writes = (db) => JSON.stringify(db.dump ? db.dump() : null);
     assert.deepStrictEqual([r.status, r.body], [503, { ok: false, reason: 'unavailable' }], `🔴 ${L}: ${JSON.stringify(r).slice(0, 200)}`);
     assert.strictEqual(JSON.stringify(await read(`user_profiles/${UID}`)), before, `🔴 ${L}: nothing written`);
   });
+  await cell('S3-LOGIN-REFUSED: a requested account answers «claimed» at the ONE login gate (loginTouch), with no new code; a live one stays live', async (L) => {
+    const SC = require('./signup-core');
+    DB = makeHonestDb(world({ o_live: order({ status: 'preparing', created_at: NOW - H }) }, profile({ deletion_requested: { at: NOW - 60e3 }, deleting_at: NOW - 60e3 })));
+    await call('POST');
+    assert.strictEqual(await SC.loginTouch(DB, UID, NOW), 'claimed', `🔴 ${L}: requested ⇒ claimed`);
+    DB = makeHonestDb(world()); assert.strictEqual(await SC.loginTouch(DB, UID, NOW), 'live', `${L}: premise, a live account`);
+  });
   await cell('S3-STATUS: GET active → requested → deleted; a sweep claim alone → pending; no-store', async (L) => {
     const st = async () => { const r = await call('GET'); assert.strictEqual(r.headers['cache-control'], 'no-store', `🔴 ${L}: no-store`); return r.body.state; };
     DB = makeHonestDb(world()); const a = await st();
@@ -213,6 +220,12 @@ const writes = (db) => JSON.stringify(db.dump ? db.dump() : null);
     DB = makeHonestDb(world()); const h = AD.makeDeleteAccountHandler({ getAuth: require('firebase-admin/auth').getAuth, getDatabase: () => DB, now: () => NOW });
     const r = await new Promise((resolve) => h({ method: 'PUT', get: () => undefined }, { status(c) { this.c = c; return this; }, json(b) { resolve([this.c, b]); } }));
     assert.deepStrictEqual(r, [405, { ok: false }], `🔴 ${L}: ${JSON.stringify(r)}`);
+  });
+  await cell('S3-FIXTURE-HASH: capp-del-responses.json (C-1) carries the sha256 of its own scenarios and every named scenario', async (L) => {
+    const F = path.join(__dirname, 'test', 'fixtures', 'capp-del-responses.json');
+    const j = JSON.parse(fs.readFileSync(F, 'utf8'));
+    assert.strictEqual(require('crypto').createHash('sha256').update(JSON.stringify(j.scenarios, null, 1)).digest('hex'), j.sha256, `🔴 ${L}: sha256`);
+    assert.deepStrictEqual(Object.keys(j.scenarios).sort(), ['get_active', 'get_deleted', 'get_pending', 'get_requested', 'post_401', 'post_403', 'post_405', 'post_409', 'post_500', 'post_503', 'post_deleted', 'post_requested', 'profile_held_false', 'profile_held_null', 'profile_held_true'], `🔴 ${L}: the 15 scenario names`);
   });
   assert.strictEqual(AD.RETAIN_MS, require('./signup-endpoints').REDACT_RETAIN_MS, 'RETAIN_MS = REDACT_RETAIN_MS');
   clearTimeout(WATCHDOG);

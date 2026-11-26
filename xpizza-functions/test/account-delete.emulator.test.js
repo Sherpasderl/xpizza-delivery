@@ -34,6 +34,15 @@ require.cache[fa] = { id: fa, filename: fa, loaded: true, children: [], paths: [
 
 const RP = require('./_render-pin');
 RP.setRender(RP.SHIPPED);
+// the capp-timing seam: index.js's getDatabase hands out refs whose READS of a chosen path are delayed or fail (every write and every
+// other path is the real emulator ref) — so the tombstone reads inside the hosted card handler's 1.5 s race can be slow / failing
+const TIMING = { delayMs: 0, fail: false, match: null, late: [] };
+const fdb = require.resolve('firebase-admin/database'); const realDbMod = require('firebase-admin/database');
+const slowRef = (r, p) => new Proxy(r, { get: (t, k) => ((k === 'once' || k === 'get') && TIMING.match && TIMING.match.test(p)
+  ? async (...a) => { if (TIMING.fail) throw Object.assign(new Error('unavailable'), { code: 'unavailable' }); await new Promise((res) => setTimeout(res, TIMING.delayMs)); const v = await t[k](...a); TIMING.late.push(p); return v; }
+  : (typeof t[k] === 'function' ? t[k].bind(t) : t[k])) });
+const wrapDb = (db) => new Proxy(db, { get: (t, k) => (k === 'ref' ? (p) => slowRef(t.ref(p), String(p || '')) : (typeof t[k] === 'function' ? t[k].bind(t) : t[k])) });
+require.cache[fdb] = { id: fdb, filename: fdb, loaded: true, children: [], paths: [], exports: { ...realDbMod, getDatabase: (...a) => wrapDb(realDbMod.getDatabase(...a)) } };
 const app = require('../index.js');
 const admin = require('firebase-admin');
 const rtdb = admin.database();
@@ -87,6 +96,8 @@ function capp(rid, oid, { phone = '9955-0001', pay = 'online', mode = 'pickup', 
   return { f, ctx, body: JSON.parse(JSON.stringify(CAPP.orderBody(f, ctx))) };
 }
 let clock = Date.now();
+const charge = (body, h = APP_H) => post(app.chargeOnlineOrder, body, h);
+const cash = (body, h = APP_H) => post(app.createOrder, body, h);
 const crypto = require('crypto');
 const AD = require('../account-delete');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
@@ -140,6 +151,23 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'capp-del-responses.json');
     assert.strictEqual(rl.status, 200, `🔴 E-CAPP-LIVE: ${rl.text.slice(0, 200)}`);
     assert.strictEqual((await rtdb.ref('orders/s3_o4/customer_uid').get()).val(), L, '🔴 E-CAPP-LIVE');
     ok('E-CAPP-LIVE: a live member on the capp → unchanged');
+  }
+  // ═══ E-CAPP-TIMING: the hosted card handler's tombstone reads delayed past the 1.5 s race / failing / answering late ═══
+  {
+    const U = 'u_s3_timing_000001'; await profile(U);
+    const snapshotWrites = async () => JSON.stringify(((await rtdb.ref('orders').get()).val() || {})) + JSON.stringify(((await rtdb.ref('payment_attempts').get()).val() || {}));
+    for (const [tag, set] of [['delayed', () => Object.assign(TIMING, { delayMs: 2500, fail: false })], ['failing', () => Object.assign(TIMING, { delayMs: 0, fail: true })]]) {
+      set(); TIMING.match = new RegExp(`^(user_profiles/${U}/deleting_at|user_private/${U}/deleted_at)$`); TIMING.late = [];
+      const before = await snapshotWrites();
+      const c = capp('x_pizza', `s3_t_${tag}`, { pay: 'online' });
+      const r = await charge(c.body, { ...APP_H, ...MEM(U) });
+      assert.deepStrictEqual([r.status, r.json], [400, { error: 'guest_ticket_invalid' }], `🔴 E-CAPP-TIMING ${tag}: a member whose tombstone reads miss the race is a GUEST (no ticket ⇒ refused): ${r.text.slice(0, 200)}`);
+      if (tag === 'delayed') await new Promise((res) => setTimeout(res, 3000));   // let the late reads land: they must change nothing
+      assert.strictEqual(await snapshotWrites(), before, `🔴 E-CAPP-TIMING ${tag}: zero order / payment-attempt writes, also after the late result`);
+      if (tag === 'delayed') assert.ok(TIMING.late.length >= 1, `E-CAPP-TIMING: premise, the late read did land (${TIMING.late})`);
+      TIMING.match = null;
+    }
+    ok('E-CAPP-TIMING: hosted capp member with tombstone reads delayed past the race / failing → refused as a guest; zero writes, the late result changes nothing');
   }
   // ═══ E-RECORD: C-1's fixture — every scenario from the REAL producers ═══
   {
