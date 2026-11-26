@@ -14,6 +14,9 @@ const DEFAULT_TTL_MS = 10 * 60 * 1000;
 
 function createPlatformConfigReader({ now = () => Date.now(), ttlMs = DEFAULT_TTL_MS } = {}) {
   const lkg = new Map();   // rid → { fields, source_version, at }
+  // B1 / Codex #417: the unknown-section line is logged ONCE per process per (rid, section set) — a bounded set (a full set is
+  // cleared, so memory never grows; a later repeat may log once more, never a flood)
+  const seenUnknown = new Set(); const SEEN_MAX = 256;
   const fromLkg = (rid) => {
     const m = lkg.get(rid);
     if (!m) return { ok: false, reason: 'unavailable' };
@@ -30,7 +33,14 @@ function createPlatformConfigReader({ now = () => Date.now(), ttlMs = DEFAULT_TT
       const v = S.readKnownSections(decodeFields(raw.fields));            // B1: known sections strict, unknown sections ignored
       fields = v.fields; unknown = v.unknown;
     } catch (_) { return fromLkg(rid); }                                   // malformed ⇒ treated as an outage, never trusted
-    if (unknown.length) { try { console.log('platform_config_unknown_sections', JSON.stringify({ rid, sections: unknown })); } catch (_) { /* never blocks a read */ } }
+    if (unknown.length) {
+      const key = `${rid}|${unknown.join(',')}`;
+      if (!seenUnknown.has(key)) {
+        if (seenUnknown.size >= SEEN_MAX) seenUnknown.clear();
+        seenUnknown.add(key);
+        try { console.log('platform_config_unknown_sections', JSON.stringify({ rid, sections: unknown })); } catch (_) { /* never blocks a read */ }
+      }
+    }
     const prev = lkg.get(rid);
     if (prev && raw.source_version < prev.source_version) return fromLkg(rid);   // older than accepted ⇒ rejected
     lkg.set(rid, { fields, source_version: raw.source_version, at: now() });

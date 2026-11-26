@@ -8,7 +8,7 @@
 // --project must be the explicit flag. `--rid=` (equals form) / a missing rid ⇒ exit 2 (never a fan-out).
 const admin = require('firebase-admin');
 const { requireProject } = require('./require-project');
-const { parseArgs, seed, generate, shadow } = require('../platform-config/admin-core');
+const { parseArgs, seed, generate, shadow, isFailState } = require('../platform-config/admin-core');
 const { checkDrift } = require('../platform-config/drift');
 
 const PROJECT_ID = requireProject({ requireFlag: true });   // FIRST — the project pin decides before anything else (project-guard, endpoint-census)
@@ -29,7 +29,7 @@ const fs = admin.firestore(); const db = admin.database();
       : args.sub === 'generate' ? await generate({ fs, db, apply: args.apply, now: Date.now() }, rid)
       : args.sub === 'shadow' ? await shadow({ db, reader: require('../platform-config/reader').createPlatformConfigReader() }, rid) : await checkDrift({ fs, db }, rid);
     console.log(`  ${r.rid}: ${r.state}${r.version ? ` (v${r.version})` : ''}${r.source_version ? ` (source v${r.source_version})` : ''}${r.sections ? ` ${Object.entries(r.sections).map(([k, v]) => `${k}=${v}`).join(' ')}` : ''}`);
-    if (/refused|conflict|stale|drift|invalid|orphan|differs|reader_|no_legacy/.test(r.state)) bad += 1;
+    if (isFailState(r.state)) bad += 1;
   }
   if (!args.apply && args.sub !== 'drift' && args.sub !== 'shadow') console.log('(dry run — nothing written; add --apply)');
   process.exit(bad ? 1 : 0);

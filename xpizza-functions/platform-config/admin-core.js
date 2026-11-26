@@ -63,4 +63,9 @@ async function shadow({ db, reader }, rid) {
   return { rid, state: Object.values(sections).every((v) => v === 'equal') ? 'shadow_equal' : 'shadow_differs', sections, source_version: r.source_version };
 }
 
-module.exports = { parseArgs, seed, generate, shadow };
+// the CLI's exit decision (tools/platform-config-admin.js uses it): a state that is not a clean outcome fails the run
+const FAIL_STATE_RE = /refused|conflict|stale|drift|invalid|orphan|differs|reader_|no_legacy/;
+const isFailState = (state) => FAIL_STATE_RE.test(String(state));
+const exitCode = (results) => (results.some((r) => isFailState(r && r.state)) ? 1 : 0);
+
+module.exports = { parseArgs, seed, generate, shadow, isFailState, exitCode };

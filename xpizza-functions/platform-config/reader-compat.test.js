@@ -5,11 +5,12 @@
 // encoding (rtdb-encoding.encodeFields) from the real legacy seed (legacy-seed.legacyFieldsFor), over the honest RTDB model.
 //   B1-UNKNOWN-IGNORED     a projection with an extra section → ok, fresh, the fields are the KNOWN sections only (identical)
 //   B1-UNKNOWN-LOGGED      one line `platform_config_unknown_sections {"rid":…,"sections":[…]}` — names only, no values
+//   B1-UNKNOWN-LOG-ONCE   (Codex #417) N reads of the same (rid, section set) → ONE line; a new set → one more; another rid → one more
 //   B1-UNKNOWN-NAME-SAFE   an unknown key that is not a plain section name is logged as «(invalid)», never echoed
 //   B1-KNOWN-STRICT        an invalid KNOWN section is still malformed (cold ⇒ unavailable; never trusted)
 //   B1-MISSING-KNOWN       a missing KNOWN section is still malformed
-//   B1-PRIOR-READER-COLD   (§3-A test) the PREVIOUS release's reader — its files at PRIOR_REF, loaded in this test — on a COLD start
-//                          against the projection B1's world writes (no new section): ok, the same fields as the new reader
+//   B1-PRIOR-READER-COLD   (§3-A test) both founders populated by the REAL seed → source → generate; the PREVIOUS release's reader —
+//                          its files at PRIOR_REF, loaded in this test — on a COLD start against THAT output: ok, the same fields as the new reader
 //   B1-PRIOR-READER-HAZARD premise of the rollback rule: that prior reader REJECTS a projection carrying a new section (why no new
 //                          section is written until this reader is on every consumer)
 // Run: node platform-config/reader-compat.test.js
@@ -22,6 +23,8 @@ const { makeHonestDb } = require('../_honest-rtdb-model');
 const { encodeFields } = require('./rtdb-encoding');
 const L = require('./legacy-seed');
 const R = require('./reader');
+const A = require('./admin-core');
+const { makeDb: makeFs } = require('../catalog/firestore-fake');
 const PRIOR_REF = 'eb177fe58002bde86dfa29247229284ecf449eca';   // the release the plane shipped in (main at B1's base)
 
 let n = 0; const fails = [];
@@ -51,6 +54,15 @@ function priorReader() {
     const c = capture(); try { await rd.read(dbWith(proj({ ...encodeFields(X), future_b: { v: 'VALUE_MUST_NOT_LOG' }, future_a: 7 })), 'x_pizza'); } finally { c.done(); }
     assert.deepStrictEqual(c.out, ['platform_config_unknown_sections {"rid":"x_pizza","sections":["future_a","future_b"]}'], `🔴 ${L2}: ${JSON.stringify(c.out)}`);
   });
+  await cell('B1-UNKNOWN-LOG-ONCE: 50 reads of one (rid, set) → 1 line; a new set → +1; another rid → +1', async (L2) => {
+    const rd = R.createPlatformConfigReader();
+    const c = capture(); try {
+      const d1 = dbWith(proj({ ...encodeFields(X), future_a: 1 })); for (let i = 0; i < 50; i++) await rd.read(d1, 'x_pizza');
+      await rd.read(dbWith(proj({ ...encodeFields(X), future_a: 1, future_b: 2 })), 'x_pizza');
+      await rd.read(makeHonestDb({ restaurants: { la_musa: { platform_config: proj({ ...encodeFields(L.legacyFieldsFor('la_musa')), future_a: 1 }) } } }), 'la_musa');
+    } finally { c.done(); }
+    assert.deepStrictEqual(c.out, ['platform_config_unknown_sections {"rid":"x_pizza","sections":["future_a"]}', 'platform_config_unknown_sections {"rid":"x_pizza","sections":["future_a","future_b"]}', 'platform_config_unknown_sections {"rid":"la_musa","sections":["future_a"]}'], `🔴 ${L2}: ${JSON.stringify(c.out)}`);
+  });
   await cell('B1-UNKNOWN-NAME-SAFE: a key that is not a plain section name is logged as «(invalid)»', async (L2) => {
     const rd = R.createPlatformConfigReader();
     const c = capture(); try { await rd.read(dbWith(proj({ ...encodeFields(X), 'Weird Key <x>': 1 })), 'x_pizza'); } finally { c.done(); }
@@ -66,11 +78,17 @@ function priorReader() {
     const { ready_time: _drop, ...rest } = encodeFields(X);
     assert.deepStrictEqual(await rd.read(dbWith(proj({ ...rest, future_section: 1 })), 'x_pizza'), { ok: false, reason: 'unavailable' }, `🔴 ${L2}`);
   });
-  await cell('B1-PRIOR-READER-COLD: the previous release\'s reader, cold, on B1\'s projection → ok, the same fields', async (L2) => {
-    const P = priorReader(); const db = dbWith(proj(encodeFields(X)));
-    const a = await P.createPlatformConfigReader().read(db, 'x_pizza'); const b = await R.createPlatformConfigReader().read(db, 'x_pizza');
-    assert.ok(a.ok && a.fresh, `🔴 ${L2}: prior ${JSON.stringify(a).slice(0, 120)}`);
-    assert.deepStrictEqual([a.fields, a.source_version], [b.fields, b.source_version], `🔴 ${L2}: prior and new agree`);
+  await cell('B1-PRIOR-READER-COLD: both founders via the REAL seed → generate; the previous release\'s reader, cold, agrees with the new one', async (L2) => {
+    for (const rid of ['x_pizza', 'la_musa']) {
+      const fsx = makeFs(); const db = makeHonestDb({});
+      assert.strictEqual((await A.seed({ fs: fsx, apply: true, now: 1 }, rid)).state, 'seeded', `${L2}: premise, ${rid} seeded`);
+      assert.strictEqual((await A.generate({ fs: fsx, db, apply: true, now: 2 }, rid)).state, 'written', `${L2}: premise, ${rid} generated`);
+      const P = priorReader();
+      const pa = await P.createPlatformConfigReader().read(db, rid); const nb = await R.createPlatformConfigReader().read(db, rid);
+      assert.ok(pa.ok && pa.fresh, `🔴 ${L2}: ${rid} prior ${JSON.stringify(pa).slice(0, 120)}`);
+      assert.deepStrictEqual([pa.fields, pa.source_version], [nb.fields, nb.source_version], `🔴 ${L2}: ${rid} prior and new agree`);
+      assert.deepStrictEqual(nb.fields, L.legacyFieldsFor(rid), `${L2}: ${rid} the generated projection carries the founder's values`);
+    }
   });
   await cell('B1-PRIOR-READER-HAZARD: the previous reader rejects a projection carrying a new section (why none is written yet)', async (L2) => {
     const P = priorReader();
