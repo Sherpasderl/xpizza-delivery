@@ -45508,6 +45508,36 @@
   ]
  },
  {
+  "id": "v1-01",
+  "slice": "v1dir",
+  "label": "V-1 directory_endpoint (PLAN-capp-v6-gaps-r4): directory_endpoint made optional (a runtime without it validates)",
+  "file": "platform-manifest.js",
+  "from": "const keysOk = (o) => { const ks = Object.keys(o); return KEYS.every((k) => ks.includes(k))",
+  "to": "const keysOk = (o) => { const ks = Object.keys(o); return KEYS.every((k) => k === 'directory_endpoint' || ks.includes(k))",
+  "command": [
+   "node",
+   "platform-runtime.test.js"
+  ],
+  "kills_with": [
+   "V1-RT: a runtime without directory_endpoint is accepted"
+  ]
+ },
+ {
+  "id": "v1-02",
+  "slice": "v1dir",
+  "label": "V-1 directory_endpoint (PLAN-capp-v6-gaps-r4): the function-name check removed",
+  "file": "platform-manifest.js",
+  "from": "        if (typeof rt.directory_endpoint !== 'string' || !/^[a-z][A-Za-z0-9]{1,62}$/.test(rt.directory_endpoint)) errs.push(",
+  "to": "        if (typeof rt.directory_endpoint !== 'string') errs.push(",
+  "command": [
+   "node",
+   "platform-runtime.test.js"
+  ],
+  "kills_with": [
+   "V1-RT: directory_endpoint must be a function name"
+  ]
+ },
+ {
   "id": "c1del-403-as-deleted",
   "slice": "c1del",
   "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a 403 read as «deleted» (never a confirmation)",

@@ -88,9 +88,16 @@ test('N2: fetchEnvelope — getPublicMenu with the rid in the PATH, If-None-Matc
   await E('a/b?c', null); assert.equal(calls.at(-1)[0], `${RT0.functions_base}/${RT0.menu_endpoint}/menu/a%2Fb%3Fc`, 'the rid is path-encoded');
 });
 
+test('V1-BOOT: booted from the REAL manifest runtime, fetchDirectory requests the deployed directory function on the ONE functions host', async () => {
+  const calls = [], b = capture();
+  Boot.boot({}, { runtime: RT(), CappShellUI: b.CappShellUI, CappSignupApi, fetch: async (u) => { calls.push(u); return res(200, { ok: 1 }, '"d"'); } });
+  const r = await b.c.opts.fetchDirectory(null);
+  assert.equal(r.status, 200, '🔴 V1-BOOT: the real runtime cannot reach the directory (status 0: Inicio shows «No pudimos cargar los restaurantes»)');
+  assert.deepEqual(calls, [`${RT0.functions_base}/getRestaurantDirectory`], 'ONE request, to the deployed function');
+});
 test('N2: fetchDirectory — no endpoint configured ⇒ { status: 0 } with NO request (the drawn directory failure); configured ⇒ its URL', async () => {
   const calls = [];
-  const a = capture(); Boot.boot({}, { runtime: RT(), CappShellUI: a.CappShellUI, CappSignupApi, fetch: async (u) => { calls.push(u); return res(200, {}); } });
+  const a = capture(); Boot.boot({}, { runtime: RT({ directory_endpoint: undefined }), CappShellUI: a.CappShellUI, CappSignupApi, fetch: async (u) => { calls.push(u); return res(200, {}); } });   // V-1: the real runtime now carries it — the defensive path, by hand
   assert.deepEqual(await a.c.opts.fetchDirectory(null), { status: 0 }); assert.equal(calls.length, 0);
   const b = capture(); Boot.boot({}, { runtime: RT({ directory_endpoint: 'dirX' }), CappShellUI: b.CappShellUI, CappSignupApi, fetch: async (u) => { calls.push(u); return res(200, { ok: 1 }, '"d"'); } });
   assert.deepEqual(await b.c.opts.fetchDirectory(null), { status: 200, body: { ok: 1 }, etag: '"d"' }); assert.equal(calls[0], `${RT0.functions_base}/dirX`);

@@ -119,6 +119,7 @@ function sha256Of(s) { return require('crypto').createHash('sha256').update(s).d
   const R = sb.CAPP_RUNTIME;
   assert.ok(Object.isFrozen(R) && !('note' in R)); assert.deepStrictEqual(R.flags, on(BASE_FLAGS)); assert.strictEqual(R.mode, 'native'); assert.strictEqual(R.sdk_base, `./vendor/firebasejs/${LOCK.version}/`);
   for (const k of Object.keys(DEP.runtime).filter((k) => k !== 'note' && k !== 'mode')) assert.ok(JSON.stringify(R[k]) === JSON.stringify(DEP.runtime[k]), `the runtime's ${k} is the manifest's`);
+  assert.strictEqual(R.directory_endpoint, 'getRestaurantDirectory', '🔴 V1-PKG: the packaged capp-runtime.js carries no directory_endpoint (Inicio cannot load the restaurants)');
   const F = P.build({ sha: HEAD, ...NAT, flags: [...BASE_FLAGS, 'signup', 'intlPhone'] }); const sf = {}; new Function('self', F.files.get('capp-runtime.js').toString('utf8'))(sf);
   assert.deepStrictEqual(sf.CAPP_RUNTIME.flags, { ...on(BASE_FLAGS), signup: true, intlPhone: true }); assert.deepStrictEqual(F.manifest.flags, [...BASE_FLAGS, 'intlPhone', 'signup'].sort());
   { const R = P.build({ sha: HEAD, ...NAT, flags: [...BASE_FLAGS, 'ratings'] }); const sr = {}; new Function('self', R.files.get('capp-runtime.js').toString('utf8'))(sr);

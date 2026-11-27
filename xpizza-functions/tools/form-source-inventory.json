@@ -7907,6 +7907,7 @@
     "xpizza-functions/payments/cancel-park-wiring.guard.test.js",
     "xpizza-functions/payments/review-attest-wiring.guard.test.js",
     "xpizza-functions/pixelpay-hosted-extra-payment.test.js",
+    "xpizza-functions/platform-runtime.test.js",
     "xpizza-functions/platform-sync.guard.test.js",
     "xpizza-functions/portal/ops-helpers.guard.test.js",
     "xpizza-functions/portal/ops-split.test.js",
