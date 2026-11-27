@@ -20,7 +20,7 @@ const APP = { deployment: 'orders-app' }; const FORM = { deployment: 'orders-xpi
 // the order record the placement writes (its money fields) → the ledger snapshot built in the same update (the real snapshotOf)
 const orderOf = ({ total, delivery = 5000, promo = 0, tip = 2000, type = 'delivery' }) => ({ restaurant_id: 'x_pizza', created_at: 1, payment_method: 'cash', order_type: type,
   total_cents: total, subtotal_cents: Math.round(total / 1.15), tax_cents: total - Math.round(total / 1.15), delivery_cents: delivery, promo_discount_cents: promo, tip_cents: tip });
-const snap = (o) => LA.snapshotOf(o, { mode: 'app', mismatch: false, evidence: {} });
+const snap = (o, dep = 'orders-app') => LA.snapshotOf(o, { mode: 'app', mismatch: false, evidence: { client_app: 'orders', client_deployment: dep } });
 
 (async () => {
   await cell('V6-C-CONFIG: valid min used; absent ⇒ default silently; unreadable / malformed ⇒ default + one code-only alert', async (L) => {
@@ -39,11 +39,11 @@ const snap = (o) => LA.snapshotOf(o, { mode: 'app', mismatch: false, evidence: {
     // food = total − (delivery − promo) − tip: total 157000, delivery 5000, promo 0, tip 2000 ⇒ food 150000 (= min)
     const at = orderOf({ total: 157000 }); const below = orderOf({ total: 156999 }); const promo = orderOf({ total: 154000, promo: 3000 });
     assert.strictEqual(require('./food-total').foodParts(snap(at)).food, 150000, `${L}: premise, the snapshot's food`);
-    assert.strictEqual(DP.decide(APP, at, snap(at), cfg), true, `🔴 ${L}: = min ⇒ PIN`);
-    assert.strictEqual(DP.decide(APP, below, snap(below), cfg), false, `🔴 ${L}: min − 1 ⇒ none`);
-    assert.strictEqual(DP.decide(APP, promo, snap(promo), cfg), true, `🔴 ${L}: a promo lowers NET envío (food 151000) ⇒ PIN`);
-    assert.strictEqual(DP.decide(FORM, at, snap(at), cfg), false, `🔴 ${L}: forms never`);
-    const pk = orderOf({ total: 900000, type: 'pickup' }); assert.strictEqual(DP.decide(APP, pk, snap(pk), cfg), false, `🔴 ${L}: pickup never`);
+    assert.strictEqual(DP.decide(snap(at), cfg), true, `🔴 ${L}: = min ⇒ PIN`);
+    assert.strictEqual(DP.decide(snap(below), cfg), false, `🔴 ${L}: min − 1 ⇒ none`);
+    assert.strictEqual(DP.decide(snap(promo), cfg), true, `🔴 ${L}: a promo lowers NET envío (food 151000) ⇒ PIN`);
+    assert.strictEqual(DP.decide(snap(at, 'orders-xpizza'), cfg), false, `🔴 ${L}: forms never`);
+    const pk = orderOf({ total: 900000, type: 'pickup' }); assert.strictEqual(DP.decide(snap(pk), cfg), false, `🔴 ${L}: pickup never`);
   });
   await cell('V6-C-ENFORCED: enforce_all OR enforce_rids[rid] — nothing else', async (L) => {
     const M = [[{}, 'a', false], [{ enforce_all: true }, 'a', true], [{ enforce_rids: { a: true } }, 'a', true], [{ enforce_rids: { a: true } }, 'b', false], [{ enforce_all: 'yes' }, 'a', false], [{ enforce_rids: { a: 1 } }, 'a', false]];
@@ -108,6 +108,38 @@ const snap = (o) => LA.snapshotOf(o, { mode: 'app', mismatch: false, evidence: {
     await DP.pinOnOrderStatus(db, 'o9', 'delivered', 9);
     const n1 = (await db.ref('delivery_pins/o9').once('value')).val();
     assert.ok(n1 && n1.pin === undefined && n1.final === 'delivered' && n1.issued_at === 1, `🔴 ${L}: ${JSON.stringify(n1)}`);
+  });
+  // ── RECOVERY (advisor 11-27) ──
+  const recWorld = (alloc, pins) => makeHonestDb({ orders: { o9: { restaurant_id: 'x_pizza', status: 'out_for_delivery', customer_uid: 'u1' } }, tasks: task('drv_a'),
+    platform_config: { delivery_pin: { enforce_rids: { x_pizza: true } } }, ...(alloc ? { ledger_alloc: { o9: alloc } } : {}), ...(pins ? { delivery_pins: { o9: pins } } : {}) });
+  await cell('V6-REC-LOST: a lost issue (snapshot above threshold, no record) is recovered at the driver\'s read: open, a PIN issued for the owner', async (L) => {
+    const db = recWorld(snap(orderOf({ total: 200000 })));
+    const s1 = (await DP.stateCore(db, { uid: 'drv_a', orderId: 'o9', now: 3 })).body;
+    const rec = (await db.ref('delivery_pins/o9').once('value')).val();
+    assert.ok(s1.state === 'open' && rec && /^\d{4}$/.test(rec.pin) && rec.owner_uid === 'u1', `🔴 ${L}: ${JSON.stringify([s1, rec])}`);
+  });
+  await cell('V6-REC-NEVER-REDECIDED: an existing record stands even when the snapshot now says below threshold', async (L) => {
+    const db = recWorld(snap(orderOf({ total: 1000 })), { pin: '4821', issued_at: 1, attempts: 0, seq: 0 });
+    assert.strictEqual((await DP.stateCore(db, { uid: 'drv_a', orderId: 'o9', now: 3 })).body.state, 'open', `🔴 ${L}`);
+    assert.strictEqual((await db.ref('delivery_pins/o9/pin').once('value')).val(), '4821', `🔴 ${L}: the same PIN`);
+  });
+  await cell('V6-REC-BELOW / PICKUP: a below-threshold or pickup snapshot never gets a PIN at recovery', async (L) => {
+    for (const o of [orderOf({ total: 100000 }), orderOf({ total: 900000, type: 'pickup' })]) {
+      const db = recWorld(snap(o));
+      assert.strictEqual((await DP.stateCore(db, { uid: 'drv_a', orderId: 'o9', now: 3 })).body.state, 'not_required', `🔴 ${L}: ${o.order_type}`);
+      assert.strictEqual((await db.ref('delivery_pins/o9').once('value')).val(), null, `🔴 ${L}: nothing issued`);
+    }
+  });
+  await cell('V6-REC-ABSENT: no snapshot ⇒ not_required + ONE code-only alert (never blocks a delivery on our own missing data)', async (L) => {
+    const db = recWorld(null); const c = capture();
+    let st; try { st = (await DP.stateCore(db, { uid: 'drv_a', orderId: 'o9', now: 3 })).body.state; } finally { c.done(); }
+    assert.deepStrictEqual([st, c.out], ['not_required', ['delivery_pin_snapshot_absent']], `🔴 ${L}: ${JSON.stringify([st, c.out])}`);
+  });
+  await cell('V6-PLACE: placementPinUpdates carries the record only when the snapshot decides so', async (L) => {
+    const cfg = { min_food_cents: 150000 };
+    const yes = DP.placementPinUpdates('o1', snap(orderOf({ total: 157000 })), cfg, { owner_uid: 'u1', now: 2 });
+    assert.ok(yes['delivery_pins/o1'] && /^\d{4}$/.test(yes['delivery_pins/o1'].pin), `🔴 ${L}: ${JSON.stringify(yes)}`);
+    assert.deepStrictEqual(DP.placementPinUpdates('o1', snap(orderOf({ total: 156999 })), cfg, { now: 2 }), {}, `🔴 ${L}: below`);
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`delivery-pin: OK (${n})`);

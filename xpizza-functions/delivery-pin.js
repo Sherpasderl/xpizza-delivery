@@ -27,15 +27,32 @@ function fallback(code) {
   return { cfg: { min_food_cents: DEFAULT_MIN_FOOD_CENTS, max_attempts: DEFAULT_MAX_ATTEMPTS }, fallback: true };
 }
 
-const decide = (clientHdr, order, snapshot, cfg) => !!clientHdr && clientHdr.deployment === CAPP_DEPLOYMENT && !!order && order.order_type === 'delivery'
-  && foodParts(snapshot || {}).food >= cfg.min_food_cents;
+// THE decision, from the order's FROZEN ledger snapshot (ledger/alloc-snapshot.js: built in the placement's own write; it carries the
+// client deployment + the order type): used at placement AND by the recovery re-run, so both always agree
+const decide = (snapshot, cfg) => !!snapshot && typeof snapshot === 'object' && !!snapshot.evidence && snapshot.evidence.client_deployment === CAPP_DEPLOYMENT
+  && snapshot.order_type === 'delivery' && foodParts(snapshot).food >= cfg.min_food_cents;
 
 const pinEnforced = (cfg, rid) => !!cfg && (cfg.enforce_all === true || (!!cfg.enforce_rids && typeof rid === 'string' && cfg.enforce_rids[rid] === true));
 
+const newPin = ({ owner_uid = null, now }) => ({ pin: String(crypto.randomInt(0, 10000)).padStart(4, '0'), issued_at: now, attempts: 0, seq: 0, ...(owner_uid ? { owner_uid } : {}) });
 async function issuePinIfAbsent(db, orderId, { owner_uid = null, now }) {
-  const rec = { pin: String(crypto.randomInt(0, 10000)).padStart(4, '0'), issued_at: now, attempts: 0, seq: 0, ...(owner_uid ? { owner_uid } : {}) };
+  const rec = newPin({ owner_uid, now });
   const r = await db.ref(`delivery_pins/${orderId}`).transaction((cur) => (cur == null ? rec : undefined));
   return r.snapshot.val();
+}
+
+// the PIN record the placement write carries (createOrder's own multi-path update) when the decision says so — else nothing
+const placementPinUpdates = (orderId, snapshot, cfg, { owner_uid = null, now }) => (decide(snapshot, cfg) ? { [`delivery_pins/${orderId}`]: newPin({ owner_uid, now }) } : {});
+// RECOVERY (advisor 11-27): a lost issue (the hosted / SDK create-if-absent after the acquire) is re-run at read / verify time from the
+// frozen snapshot — never a re-decision of an existing record. An ABSENT snapshot ⇒ not_required + a code-only alert (a delivery is
+// never blocked on our own missing data).
+async function ensurePin(db, orderId, now) {
+  const cur = (await db.ref(`delivery_pins/${orderId}`).once('value')).val();
+  if (cur) return cur;
+  const [snap, ownerUid, c] = await Promise.all([db.ref(`ledger_alloc/${orderId}`).once('value').then((x) => x.val()), db.ref(`orders/${orderId}/customer_uid`).once('value').then((x) => x.val()), readPinConfig(db)]);
+  if (!snap) { try { console.warn('delivery_pin_snapshot_absent'); } catch (_) { /* never blocks */ } return null; }
+  if (!decide(snap, c.cfg)) return null;
+  return issuePinIfAbsent(db, orderId, { owner_uid: typeof ownerUid === 'string' ? ownerUid : null, now });
 }
 
 // ── the driver / Central cores (PLAN-delivery-pin-r1 §2.2–2.5; r4 state from the STORED decision + the selector). The caller is already
@@ -61,6 +78,7 @@ async function verifyCore(db, { uid, orderId, pin, now }) {
   if (typeof pin !== 'string' || !PIN_RE.test(pin)) return res(400, { ok: false, reason: 'bad_pin' });
   const ctx = await taskCtx(db, orderId); if (ctx.refuse) return ctx.refuse;
   if (!ctx.task || ctx.task.assigned_driver_id !== uid) return res(403, { ok: false, reason: 'not_task_owner' });
+  await ensurePin(db, orderId, now);
   const max = clampAttempts(ctx.cfg.max_attempts); let out = res(409, { ok: false, reason: 'not_required' });
   await db.ref(`delivery_pins/${orderId}`).transaction((cur) => {
     if (cur === null) { out = res(409, { ok: false, reason: 'not_required' }); return null; }
@@ -78,10 +96,10 @@ async function verifyCore(db, { uid, orderId, pin, now }) {
   return out;
 }
 
-async function stateCore(db, { uid, orderId }) {
+async function stateCore(db, { uid, orderId, now = Date.now() }) {
   const ctx = await taskCtx(db, orderId); if (ctx.refuse) return ctx.refuse;
   if (!ctx.task || ctx.task.assigned_driver_id !== uid) return res(403, { ok: false, reason: 'not_task_owner' });
-  const cur = (await db.ref(`delivery_pins/${orderId}`).once('value')).val();
+  const cur = await ensurePin(db, orderId, now);
   if (!cur || typeof cur !== 'object') return res(200, { ok: true, state: 'not_required' });
   if (!pinEnforced(ctx.cfg, ctx.rid)) return res(200, { ok: true, state: 'bypassed' });
   if (cleared(cur, uid, ctx.task)) return res(200, { ok: true, state: 'cleared', ...(cur.cleared.via === 'override' ? { override: { at: cur.cleared.at, reason: cur.cleared.reason } } : {}) });
@@ -94,6 +112,7 @@ async function overrideCore(db, { by, orderId, reason, note = '', now }) {
   if (!REASONS.has(reason) || nt.length > 140 || (reason === 'otro' && !nt)) return res(400, { ok: false, reason: 'bad_request' });
   const ctx = await taskCtx(db, orderId); if (ctx.refuse) return ctx.refuse;
   if (!ctx.task) return res(409, { ok: false, reason: 'no_assigned_driver' });
+  await ensurePin(db, orderId, now);
   let out = res(409, { ok: false, reason: 'not_required' });
   await db.ref(`delivery_pins/${orderId}`).transaction((cur) => {
     if (cur === null) return null;
@@ -114,4 +133,4 @@ async function pinOnOrderStatus(db, orderId, status, now) {
   });
 }
 
-module.exports = { verifyCore, stateCore, overrideCore, pinOnOrderStatus, DEFAULT_MIN_FOOD_CENTS, DEFAULT_MAX_ATTEMPTS, CAPP_DEPLOYMENT, readPinConfig, decide, pinEnforced, issuePinIfAbsent };
+module.exports = { placementPinUpdates, ensurePin, verifyCore, stateCore, overrideCore, pinOnOrderStatus, DEFAULT_MIN_FOOD_CENTS, DEFAULT_MAX_ATTEMPTS, CAPP_DEPLOYMENT, readPinConfig, decide, pinEnforced, issuePinIfAbsent };
