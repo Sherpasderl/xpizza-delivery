@@ -78,6 +78,15 @@ const priv = (db, key, now = NOW) => new Promise((resolve) => {
     assert.strictEqual(rec.exp, NOW - H + OP.GUEST_KEY_TTL_MS, `🔴 ${L}: ${JSON.stringify(rec)}`);
     assert.strictEqual((await priv(db, r.body.order_key, NOW - H + OP.GUEST_KEY_TTL_MS + 1)).status, 404, `🔴 ${L}: dead after the cap`);
   });
+  await cell('P2-NOSTORE-RECOVERY: the recovery answer carrying a key goes out no-store through the REAL SDK endpoint wrapper', async (L) => {
+    const db = makeHonestDb({ orders: { o9: guestOrder() } });
+    await db.ref('order_recovery_otp/o9').set({ code_hash: OTP.hashCode('123456'), expires_at: NOW + 3e5, attempts: 0, phone_hash: 'ph_g' });
+    const H = require('./payments/sdk/endpoints').makeHandlers(() => ({ db, clock: () => NOW, OTP }));
+    const r = await quiet(() => new Promise((resolve) => { const res = { h: {}, set(k, v) { this.h[k.toLowerCase()] = v; return this; }, status(c) { this.c = c; return this; }, json(b) { resolve({ status: this.c, body: b, h: this.h }); } };
+      H.recoverOrderAccess({ method: 'POST', ip: '10.0.0.1', body: { order_id: 'o9', code: '123456' }, get: () => undefined }, res); }));
+    assert.ok(r.status === 200 && r.body.order_key && r.h['cache-control'] === 'no-store', `🔴 ${L}: ${JSON.stringify([r.status, Object.keys(r.body), r.h])}`);
+    const pf = OP.noStore({ h: {}, set(k, v) { this.h[k] = v; } }, {}); assert.deepStrictEqual(pf, {}, `${L}: empty fields pass through`);
+  });
   await cell('P3-NOLOG: no log line carries a key or a PIN', async (L) => {
     assert.ok(!LOGS.some((l) => /[0-9a-f]{64}/.test(l)), `🔴 ${L}: ${JSON.stringify(LOGS)}`);
   });

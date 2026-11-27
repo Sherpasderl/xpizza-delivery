@@ -18,6 +18,7 @@ function makeHandlers(depsOf) {
     if (req.method !== method) { res.set('Allow', method); return res.status(405).json({ error: 'method_not_allowed' }); }
     let out;
     try { out = await run(depsOf(), req); } catch (e) { console.error(`${name}: failed`, e && e.name); return res.status(500).json({ error: 'internal' }); }
+    if (out.noStore) res.set('Cache-Control', 'no-store');   // #436 P2-7: a credential-bearing answer (recovery)
     return res.status(out.status).json(out.body);
   };
   const headersOf = (req) => ({ authorization: req.get('authorization'), 'x-sherpa-order-ticket': req.get('x-sherpa-order-ticket') });

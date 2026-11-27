@@ -1,0 +1,147 @@
+'use strict';
+// #436 P2-7 / P2-11 — the PIN / §P placement fields and the V-7 shift gate through the REAL handlers on the RTDB + Firestore emulators
+// (harness from capp-guest). Run: npm run test:delivery-pin-handlers
+//   PF-DIFF-REAL   createOrder 200 for a FORM order, a capp PICKUP and a capp member BELOW the threshold: exactly main's body keys
+//                  { ok, order_id, tracking_token } and NO no-store (byte-identical contract)
+//   PF-PIN-REAL    a capp member delivery ABOVE the threshold: + pin, Cache-Control no-store; the PIN never in a log line
+//   SHIFT-OFF-REAL startDriverShift with the consent flag ABSENT starts the shift exactly as today (no consent read needed)
+//   SHIFT-ON-REAL  flag on + no consent ⇒ failed-precondition { code: 'contact_consent_required' }; + consent ⇒ starts
+//      before the existence read), the charge refusals, a fresh success and its replay. Captured from the REAL handlers with
+//      CAPP_GUEST_TRACE_CAPTURE=<file> and reviewed as a diff; a missing golden FAILS (never silently captured).
+//   F  forms / members with the gate in place: unchanged answers (orders-xpizza / orders-lamusa / header-less / a member with the
+//      orders-app header) — the existing trace goldens (pselfupdate-createorder-trace, d4b-charge-trace, order-control-base) are
+//      the byte-identical differential and re-run in the same heavy slot
+require('./_emulator-required')('database', 'firestore');
+const assert = require('assert');
+const http = require('http');
+const path = require('path');
+const express = require('express');
+process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-xpizza';
+process.env.MAKE_SECRET = process.env.MAKE_SECRET || 'guest-secret';
+process.env.PIXELPAY_RETURN_URL_LA_MUSA = process.env.PIXELPAY_RETURN_URL_LA_MUSA || 'https://lamusa.test';
+process.env.OTP_SALT = process.env.OTP_SALT || 'test-salt-'.padEnd(40, 'x');
+process.env.SIGNUP_GRANT_SECRET = 'g'.repeat(40);   // defineSecret(...).value() reads the env outside the functions runtime
+const realWhatsapp = require('../whatsapp');
+const wr = require.resolve('../whatsapp');
+require.cache[wr] = { id: wr, filename: wr, loaded: true, children: [], paths: [], exports: { ...realWhatsapp, isEnabledForRestaurant: async () => false, sendMessage: async () => ({ ok: true }) } };
+const ph = require.resolve('../pixelpay-hosted');
+const realHosted = require('../pixelpay-hosted');
+let URLSEQ = 0;
+require.cache[ph] = { id: ph, filename: ph, loaded: true, children: [], paths: [], exports: { ...realHosted, createHostedCharge: async (r) => ({ ok: true, url: `https://pay.test/${r.pixelpayOrderId}/${URLSEQ += 1}` }) } };
+const fa = require.resolve('firebase-admin/auth');
+const realAuth = require('firebase-admin/auth');
+require.cache[fa] = { id: fa, filename: fa, loaded: true, children: [], paths: [], exports: { ...realAuth, getAuth: () => ({ verifyIdToken: async (t) => ({ uid: String(t), customer: !String(t).startsWith('drv_') }), getUser: async () => ({ disabled: false }) }) } };
+
+const RP = require('./_render-pin');
+RP.setRender(RP.SHIPPED);
+const app = require('../index.js');
+const admin = require('firebase-admin');
+const rtdb = admin.database();
+const fs = admin.firestore();
+const G = require('../checkout-guest-lib');
+const OTP = require('../otp-lib');
+const { makeCheckoutOtp } = require('../checkout-otp');
+const CAPP = require(path.join(__dirname, 'fixtures', 'capp-checkout.ed70fed8.js'));
+const { buildPublishCandidate } = require('../tools/publish-version');
+const { buildSourceFromCode } = require('../tools/seed-source-store');
+const { sourceRefOf, canonicalize } = require('../catalog/source-store');
+const { publishVersion } = require('../catalog/catalog-publish');
+const { backfillIdentities } = require('../catalog/identity-backfill');
+const { catalogSnapshot } = require('../catalog/generate-form-bundle');
+const { getActivePointer } = require('../catalog/catalog-firestore');
+const { makeRtdbMirror } = require('../catalog/mirror-rtdb');
+async function seed(rid) {
+  await sourceRefOf(fs, rid).set(canonicalize(buildSourceFromCode(rid)));
+  const { input } = buildPublishCandidate(rid, { activeVersionId: null }, { source_sha: `guest-${rid}` });
+  const res = await publishVersion(fs, rid, input, { expected: { activeVersionId: null }, mirror: makeRtdbMirror(rtdb) });
+  await backfillIdentities(fs, rid, catalogSnapshot(rid), { captured: await getActivePointer(fs, rid) });
+  return res.versionId;
+}
+function post(handler, body, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const w = express(); w.use(express.json()); w.use(handler);
+    const s = http.createServer(w).listen(0, '127.0.0.1', async () => {
+      try {
+        const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MAKE_SECRET}`, ...headers }, body: JSON.stringify(body) });
+        const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_) {}
+        s.close(() => resolve({ status: r.status, json: j, text: t }));
+      } catch (e) { s.close(() => reject(e)); }
+    });
+  });
+}
+const OPEN = { open: true, start: '00:00', end: '24:00' };
+const identityFor = (rid) => ({ name: rid, phone: '+50400000000', active: true, hub_lat: 14.1, hub_lng: -87.2, delivery_radius_km: 8, version: 1,
+  hours: { sun: OPEN, mon: OPEN, tue: OPEN, wed: OPEN, thu: OPEN, fri: OPEN, sat: OPEN } });
+const APP_H = { 'x-client-app': 'orders', 'x-client-deployment': 'orders-app', 'x-client-build': 'capp-1', 'x-client-compat': '2' };
+const FORM_H = (dep) => ({ 'x-client-app': 'orders', 'x-client-deployment': dep, 'x-client-build': 'b2', 'x-client-compat': '2' });
+// the tree, minus the pre-gate diagnostic alerts the invariant excludes (pricing-tables.js:195 → payment-alert.js:9)
+function capp(rid, oid, { phone = '9955-0001', pay = 'online', mode = 'pickup', email = 'ana@example.com' } = {}) {
+  const s = catalogSnapshot(rid);
+  const it = s.items.find((i) => (rid === 'x_pizza' ? i.key === 'Carnivora' : i.key === 'dimsum_01'));
+  const items = rid === 'x_pizza' ? [{ name: it.display.name, qty: 1, price: it.price, extras: [] }] : [{ id: it.key, name: it.display.name, cat: it.display.cat, qty: 1, price: it.price, extras: [] }];
+  const f = CAPP.freshFlow(null);
+  CAPP.setMode(f, mode);
+  if (mode === 'delivery') { CAPP.setPin(f, 14.1005, -87.2005, true); CAPP.chooseTip(f, 0); f.details = 'casa azul'; }
+  Object.assign(f, { name: 'Ana Pérez', phone, email, pay });
+  const ctx = { restaurantId: rid, items, itemsText: `1x ${it.display.name}`, orderId: oid, member: null };
+  return { f, ctx, body: JSON.parse(JSON.stringify(CAPP.orderBody(f, ctx))) };
+}
+let clock = Date.now();
+const cash = (body, h = APP_H) => post(app.createOrder, body, h);
+let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
+let FINISHED = false;
+process.on('exit', (c) => { if (c === 0 && !FINISHED) { process.stderr.write('🔴 delivery-pin-handlers: exited without completing\n'); process.exitCode = 1; } });
+const LOGS = []; for (const k of ['log', 'warn', 'error']) { const o = console[k].bind(console); console[k] = (...a) => { LOGS.push(a.map(String).join(' ')); if (process.env.DEBUG) o(...a); }; }
+const postH = (handler, body, headers) => new Promise((resolve, reject) => {
+  const w = express(); w.use(express.json()); w.use(handler);
+  const s = http.createServer(w).listen(0, '127.0.0.1', async () => {
+    try { const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+      const t = await r.text(); s.close(() => resolve({ status: r.status, json: JSON.parse(t), cache: r.headers.get('cache-control') })); } catch (e) { s.close(() => reject(e)); }
+  });
+});
+const profile = (uid) => rtdb.ref(`user_profiles/${uid}`).set({ phone: '50499990000', phone_hash: 'ph_' + uid, created_at: 5, last_login: Date.now(), name: 'Ana' });
+(async () => {
+  for (const rid of ['x_pizza', 'la_musa']) { await seed(rid); await rtdb.ref(`restaurants/${rid}/identity`).set(identityFor(rid)); }
+  await rtdb.ref('platform_config/delivery_pin').set({ min_food_cents: 1 });   // every capp delivery is above this threshold
+  // ═══ PF-DIFF-REAL ═══
+  {
+    const M = 'u_pf_member_00001'; await profile(M);
+    const cases = [['form delivery', capp('x_pizza', 'pf_f1', { pay: 'cash', mode: 'delivery' }).body, { ...FORM_H('orders-xpizza'), 'x-firebase-id-token': M }],
+      ['capp pickup', capp('x_pizza', 'pf_p1', { pay: 'cash', mode: 'pickup' }).body, { ...APP_H, 'x-firebase-id-token': M }]];
+    for (const [name, body, h] of cases) {
+      const r = await postH(app.createOrder, body, h);
+      assert.strictEqual(r.status, 200, `premise ${name}: ${JSON.stringify(r.json).slice(0, 160)}`);
+      assert.deepStrictEqual([Object.keys(r.json).sort(), r.cache && r.cache.includes('no-store')], [['ok', 'order_id', 'tracking_token'], false], `🔴 PF-DIFF-REAL ${name}: ${JSON.stringify([Object.keys(r.json), r.cache])}`);
+    }
+    await rtdb.ref('platform_config/delivery_pin').set({ min_food_cents: 99999999 });
+    const below = await postH(app.createOrder, capp('x_pizza', 'pf_b1', { pay: 'cash', mode: 'delivery' }).body, { ...APP_H, 'x-firebase-id-token': M });
+    assert.deepStrictEqual([below.status, Object.keys(below.json).sort()], [200, ['ok', 'order_id', 'tracking_token']], `🔴 PF-DIFF-REAL member below the threshold: ${JSON.stringify(below.json)}`);
+    ok('PF-DIFF-REAL: form / capp pickup / member below the threshold ⇒ exactly { ok, order_id, tracking_token }, no no-store');
+  }
+  // ═══ PF-PIN-REAL ═══
+  {
+    await rtdb.ref('platform_config/delivery_pin').set({ min_food_cents: 1 });
+    const M = 'u_pf_member_00002'; await profile(M);
+    const r = await postH(app.createOrder, capp('x_pizza', 'pf_pin1', { pay: 'cash', mode: 'delivery' }).body, { ...APP_H, 'x-firebase-id-token': M });
+    assert.ok(r.status === 200 && /^\d{4}$/.test(r.json.pin) && r.cache && r.cache.includes('no-store'), `🔴 PF-PIN-REAL: ${JSON.stringify([r.status, Object.keys(r.json), r.cache])}`);
+    assert.strictEqual((await rtdb.ref('delivery_pins/pf_pin1/pin').get()).val(), r.json.pin, '🔴 PF-PIN-REAL: the stored PIN');
+    assert.ok(!LOGS.some((l) => l.includes(r.json.pin) && /pin/i.test(l)), '🔴 PF-PIN-REAL: the PIN in a log line');
+    ok('PF-PIN-REAL: a capp member delivery above the threshold ⇒ + pin, no-store, stored, never logged');
+  }
+  // ═══ SHIFT-OFF-REAL / SHIFT-ON-REAL ═══
+  {
+    const call = async (uid) => { try { await app.startDriverShift.run({ auth: { uid, token: { auth_time: Math.floor(Date.now() / 1000) } }, data: { platform: 'native' } }); return 'ok'; } catch (e) { return [e.code, e.details && e.details.code]; } };
+    await rtdb.ref('driver_accounts/drv_s1').set({ enabled: true, onboarding_state: 'active' }); await rtdb.ref('drivers/drv_s1').set({ name: 'S1' });
+    const off = await call('drv_s1');
+    assert.strictEqual(off, 'ok', `🔴 SHIFT-OFF-REAL: the flag absent ⇒ today's start (${JSON.stringify(off)})`);
+    assert.strictEqual((await rtdb.ref('drivers/drv_s1/active').get()).val(), true, '🔴 SHIFT-OFF-REAL: the shift opened');
+    ok('SHIFT-OFF-REAL: the consent flag absent ⇒ startDriverShift starts the shift as today');
+    await rtdb.ref('platform_config/drivers/contact_consent_required').set(true);
+    await rtdb.ref('driver_accounts/drv_s2').set({ enabled: true, onboarding_state: 'active' }); await rtdb.ref('drivers/drv_s2').set({ name: 'S2' });
+    assert.deepStrictEqual(await call('drv_s2'), ['failed-precondition', 'contact_consent_required'], '🔴 SHIFT-ON-REAL: refused without consent');
+    await rtdb.ref('drivers/drv_s2/contact_consent').set(true);
+    assert.strictEqual(await call('drv_s2'), 'ok', '🔴 SHIFT-ON-REAL: starts with consent');
+    ok('SHIFT-ON-REAL: flag on ⇒ refused without consent (typed), starts with it');
+  }
+  FINISHED = true; console.info(`delivery-pin-handlers: OK (${n})`); process.exit(0);
+})().catch((e) => { process.stderr.write(String(e && e.stack || e) + '\n'); process.exit(1); });

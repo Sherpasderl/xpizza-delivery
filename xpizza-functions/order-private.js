@@ -109,4 +109,6 @@ async function placementFields(db, { orderId, record, mode, guest = null, now })
   } catch (e) { try { console.error('placementFields: failed', e && e.code ? e.code : 'error'); } catch (_) { /* never blocks */ } }
   return out;
 }
-module.exports = { placementFields, GUEST_KEY_TTL_MS, keyHash, mintGuestKey, revokeGuestKeys, makeOrderPrivate };
+// #436 P2-7: every response carrying a private field (pin / order_key) is no-store — set at the response boundary, only when present
+function noStore(res, fields) { if (fields && Object.keys(fields).length && res && typeof res.set === 'function') res.set('Cache-Control', 'no-store'); return fields; }
+module.exports = { noStore, placementFields, GUEST_KEY_TTL_MS, keyHash, mintGuestKey, revokeGuestKeys, makeOrderPrivate };

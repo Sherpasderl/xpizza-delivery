@@ -87,10 +87,10 @@ async function recoverOrderAccessCore(deps, { ip, body } = {}) {
   const OP = require('../../order-private');
   await OP.revokeGuestKeys(db, orderId);
   const orderKey = typeof target.placedAt === 'number' && t < target.placedAt + OP.GUEST_KEY_TTL_MS ? await OP.mintGuestKey(db, { orderId, phoneHash: target.h, placedAt: target.placedAt }) : null;
-  if (!target.sdk) return { status: 200, body: orderKey ? { order_key: orderKey } : {} };
+  if (!target.sdk) return { status: 200, body: orderKey ? { order_key: orderKey } : {}, noStore: true };   // #436 P2-7: a credential-bearing answer
   const ticket = 'ot_' + crypto.randomBytes(16).toString('hex');
   await db.ref(`order_access_tickets/${ticketKey(ticket)}`).set({ order_id: orderId, phone_hash: target.h, exp: t + ORDER_TICKET_TTL_MS });
-  return { status: 200, body: { order_ticket: ticket, ...(orderKey ? { order_key: orderKey } : {}) } };
+  return { status: 200, body: { order_ticket: ticket, ...(orderKey ? { order_key: orderKey } : {}) }, noStore: true };
 }
 // ── the BACKGROUND processor (an RTDB create trigger on sdk_recovery_queue/{id}; the SDK sweeper as the fallback) ──
 // It CLAIMS the entry (a delete-if-present transaction: exactly one processor), checks the target — absent / a member's / CLAIMED
