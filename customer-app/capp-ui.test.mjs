@@ -831,13 +831,25 @@ test('S2b ?pay= return: a DEFINITIVE cancel with the checkout restored ⇒ «Pag
   assert.equal(again.length, 1);
   assert.notEqual(again[0].body.order_id, id, 'the cancelled order was cleared: a NEW placement');
   assert.deepEqual([again[0].body.lat, again[0].body.lng, again[0].body.customer_name, again[0].body.customer_phone], [sent.lat, sent.lng, sent.customer_name, sent.customer_phone]);
-  // «Pagar en efectivo» stays the host event (ruling pending)
+  // «Pagar en efectivo» without the restored context: never offered (U3); with it: V2-CASH below
   const k = await returned(memStore(), RET('cancel', id), { paymentStatus: [{ status: 200, json: { ok: true, state: 'cancelled' } }] });
   assert.equal(k.q('#layer [data-act="err-cash"]'), null, 'no context here ⇒ U3');
-  const storage2 = memStore(); const r2 = await cardRedirected(storage2);
-  const m = await returned(storage2, RET('cancel', r2.id), { paymentStatus: [{ status: 200, json: { ok: true, state: 'cancelled' } }] }, r2.snap);
-  await m.click('#layer [data-act="err-cash"]');
-  assert.equal(m.events.at(-1)[0], 'pay-cash');
+});
+// V-2 (PLAN-capp-v6-gaps-r4; v6 P:2285 `closeLayer(); S.flow.pay = 'cash'; … render()`): the member's «Pagar en efectivo» after a definitive
+// decline selects cash and returns to «Entrega & Pago» — the customer taps the pill again (NO automatic send); no host event any more
+test('V2-CASH: a member\'s definitive decline → «Pagar en efectivo» ⇒ cash selected, back on the checkout with the order intact, ZERO new sends, no host event', async () => {
+  const storage = memStore(); const r = await cardRedirected(storage);
+  const m = await returned(storage, RET('cancel', r.id), { paymentStatus: [{ status: 200, json: { ok: true, state: 'cancelled' } }] }, r.snap);
+  assert.deepEqual(m.qa('#layer .errsheet .acts button').map((x) => x.textContent), ['Pagar en efectivo', 'Usar otra tarjeta'], 'premise: the member\'s decline sheet');
+  const before = writes(m), evs = m.events.length;
+  await m.click('#layer [data-act="err-cash"]'); await settle();
+  assert.equal(m.ui.state.flow.pay, 'cash', '🔴 V2-CASH: «Pagar en efectivo» did not select cash');
+  assert.equal(m.q('#layer .errsheet'), null, 'the sheet closed');
+  assert.equal(m.ui.state.screen, 'checkout', '🔴 V2-CASH: not back on «Entrega & Pago»');
+  assert.ok(m.text('.screen').includes('Efectivo al entregar'), '🔴 V2-CASH: the checkout does not show «Efectivo al entregar»');
+  m.timers.flush(); await settle();
+  assert.equal(writes(m), before, '🔴 V2-CASH: «Pagar en efectivo» sent the order on its own (no send until the customer taps again)');
+  assert.ok(!m.events.slice(evs).some((e) => e[0] === 'pay-cash'), 'no pay-cash host event (ONE place)');
 });
 
 test('S2b ?pay= return: a definitive cancel WITHOUT the checkout context ⇒ the generic held state (U3), never a «Usar otra tarjeta» that does nothing (P2-4)', async () => {

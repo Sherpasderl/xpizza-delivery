@@ -45538,6 +45538,57 @@
   ]
  },
  {
+  "id": "v2-01",
+  "slice": "v2cash",
+  "label": "V-2 member decline → cash (PLAN-capp-v6-gaps-r4; v6 P:2285): the pay switch removed",
+  "file": "../customer-app/capp-ui.js",
+  "from": "if (S.flow && lockedPay() === null) S.flow.pay = 'cash'; backTo('checkout'); return true; }",
+  "to": "backTo('checkout'); return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V2-CASH",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "V2-CASH: «Pagar en efectivo» did not select cash"
+  ]
+ },
+ {
+  "id": "v2-02",
+  "slice": "v2cash",
+  "label": "V-2 member decline → cash (PLAN-capp-v6-gaps-r4; v6 P:2285): an automatic send after the switch",
+  "file": "../customer-app/capp-ui.js",
+  "from": "if (S.flow && lockedPay() === null) S.flow.pay = 'cash'; backTo('checkout'); return true; }",
+  "to": "if (S.flow && lockedPay() === null) S.flow.pay = 'cash'; backTo('checkout'); placeTap(); return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V2-CASH",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "V2-CASH: «Pagar en efectivo» sent the order on its own"
+  ]
+ },
+ {
+  "id": "v2-03",
+  "slice": "v2cash",
+  "label": "V-2 member decline → cash (PLAN-capp-v6-gaps-r4; v6 P:2285): a pickup decline offers cash (the card-only sheet dropped for pickup)",
+  "file": "../customer-app/capp-ui.js",
+  "from": "ERR.generic() : cardOnlyGuest() || pickupFlow() ? ERR.payFailedGuest() : ERR.payFailed()); return;",
+  "to": "ERR.generic() : cardOnlyGuest() ? ERR.payFailedGuest() : ERR.payFailed()); return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PICKUP-CARD-4",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "PICKUP-CARD-4: no cash exit at pickup"
+  ]
+ },
+ {
   "id": "c1del-403-as-deleted",
   "slice": "c1del",
   "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a 403 read as «deleted» (never a confirmation)",
