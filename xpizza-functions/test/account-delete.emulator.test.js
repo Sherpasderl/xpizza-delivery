@@ -198,6 +198,10 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'capp-del-responses.json');
   {
     const R = 'u_s3_qreq_000000001'; await profile(R, { deletion_requested: { at: 1 }, deleting_at: 1 });
     const L = 'u_s3_qlive_00000001'; await profile(L);
+    // Envío pricing through the REAL admin writer (as sdk-envlim): without it quoteOrder answers before the identity step (delivery-wire:139)
+    await rtdb.ref('platform_admins/nc_adminowner').set(true);
+    const pw = await post(app.setDeliveryPricing, { expected_policy_version: 0, bands: [{ max_km: 2, cents: 3000 }, { max_km: 5.5, cents: 5000 }, { max_km: 7, cents: 7000 }], limits: [{ rid: 'x_pizza', km: 7 }] }, { Authorization: 'Bearer nc_adminowner' });
+    assert.ok(pw.status === 200 && pw.json && pw.json.ok === true, `premise: the REAL setDeliveryPricing saved the bands (${pw.text.slice(0, 200)})`);
     const c = capp('x_pizza', 's3_q', { pay: 'cash', mode: 'delivery' });
     const norm = (r) => { const j = JSON.parse(JSON.stringify(r.json || {})); for (const k of ['quote_token', 'expires_at', 'issued_at', 'token']) delete j[k]; return [r.status, j]; };
     for (const [name, h] of [['quoteOrder', app.quoteOrder]]) {   // quoteRedemption answers only with redemption ON + a valid reward (its site: unit S3-CAPP-UID)
