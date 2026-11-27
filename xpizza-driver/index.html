@@ -2379,7 +2379,7 @@ import { startNativeTracking, stopNativeTracking, pingNativeLocation, disableLin
 import { computeVuelto, vueltoSuggestions, computeShiftCash, shiftDeliveries, collectionFor, paymentRowHtml, queuePayHtml, BLOCKED_CLOSE_TEXT, resolveCompleteErrorMessage } from './cash-helpers.js';
 import { brandMeta, driverGreeting } from './brand-helpers.js';
 import { displayOrderLabel, endShiftPrompt } from './order-helpers.js';
-import { makeCompanionController } from './onboarding-helpers.js';   // controller owns companion state + the pure decision
+import { makeCompanionController, needsContactConsent } from './onboarding-helpers.js';   // controller owns companion state + the pure decision; needsContactConsent = the V-7 phone-sharing consent gate
 /* ===== SLICE1:IMPORT:START — single-active-order view (slice 1); pure markup builder in single-order-view.js ===== */
 import { singleOrderCardHtml } from './single-order-view.js';
 // The one module binding the slice owns: the client-only pickup-REVIEW latch (no server write) the driver
@@ -4065,6 +4065,10 @@ let driverState = null;
 // (a multi-second round-trip on slow connections). Cleared in the feed's onDriver callback once the
 // server state catches up; reverted if the shift call fails.
 let optimisticShift = null;
+// V-7: optimistic phone-sharing consent — set true the instant the driver taps «Acepto y continúo», so the consent
+// gate passes without waiting for the drivers/{uid} RTDB echo. Reset on every auth transition so it never leaks
+// across uids. The durable truth is driverState.contact_consent (live on the drivers subscription).
+let contactConsentGiven = false;
 let allTasks = {};
 let allOrders = {};
 // F2 query-rules feed: ONE controller (disposer) owning the own-assignment task query, per-order point
@@ -4303,6 +4307,52 @@ function companionHasHeldWork() {
   if (!currentUser) return false;
   const TERMINAL = { delivered: 1, cancelled: 1, completed: 1, failed: 1 };
   return Object.values(allTasks || {}).some((t) => t && t.assigned_driver_id === currentUser.uid && !TERMINAL[t.status]);
+}
+
+// V-7 phone-sharing consent screen (OWNER 11-27) — the one client gate (6c). Rendered into #screen-companion (the
+// full-screen companion host) with the app's own co-* components. Heading + the QUÉ/CON QUIÉN/CUÁNDO card + a single
+// «Acepto y continúo» (no decline; consent is required to drive). Eyebrow by context: a freshly activated driver
+// (post-activation checklist still pending on this device) gets «Un último paso antes de empezar», an established
+// driver gets «Para recibir pedidos, aceptá esto» (advisor 11-27 — NO «Paso N de M», which would be fake copy vs the
+// real 2-step onboarding, rule 8). On accept it writes drivers/{uid}/contact_consent = true (setContactConsent) and
+// re-renders into the app (optimistic via contactConsentGiven); startDriverShift is the server backstop. The caller
+// (render()) does showScreen('companion').
+function renderContactConsent() {
+  const uid = currentUser && currentUser.uid;
+  const eyebrow = companionChecklistPending(uid) ? 'Un último paso antes de empezar' : 'Para recibir pedidos, aceptá esto';
+  const PHONE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/></svg>';
+  const USER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
+  const CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  const PHONE_HERO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>';
+  const row = (ic, k, v) => `<div class="co-row" style="padding:12px 0"><span class="co-row-ic">${ic}</span><div><div style="font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--text-soft, #546078);text-transform:uppercase">${k}</div><div class="co-row-t" style="margin-top:2px">${v}</div></div></div>`;
+  const line = '<div style="height:1px;background:var(--border-soft, #EAEFF6)"></div>';
+  $('screen-companion').innerHTML = companionShellHtml(`
+    <div style="flex:1;display:flex;flex-direction:column;gap:14px">
+      <div class="co-illus" style="width:72px;height:72px">${PHONE_HERO}</div>
+      <div style="text-align:center">
+        <div style="font-size:14px;font-weight:600;color:var(--accent, #2F5FB8)">${eyebrow}</div>
+        <div class="co-title" style="margin-top:6px">Compartir tu número</div>
+        <div class="co-sub" style="margin-top:6px;font-weight:400;color:var(--text-soft, #546078)">Si el cliente necesita ubicarte durante una entrega, puede llamarte o escribirte. Para eso, Sherpa comparte:</div>
+      </div>
+      <div class="co-card" style="text-align:left;padding:2px 14px">
+        ${row(PHONE, 'Qué', 'Solo tu número de teléfono.')}
+        ${line}
+        ${row(USER, 'Con quién', 'Solo con el cliente del pedido que tenés activo.')}
+        ${line}
+        ${row(CLOCK, 'Cuándo', 'Solo mientras ese pedido está en curso. Al entregarlo o cancelarlo, deja de verse.')}
+      </div>
+    </div>`,
+    `<button class="co-onb-btn" id="co-consent-accept" style="width:100%;background:var(--accent, #2F5FB8);color:#fff;border:0">Acepto y continúo</button>`);
+  const btn = $('co-consent-accept');
+  if (btn) btn.addEventListener('click', async () => {
+    if (!uid) return;
+    btn.disabled = true; btn.style.opacity = '.6'; btn.textContent = 'Guardando…';
+    // Await the write (one-time action, not first paint): the server must see consent before it will serve the phone
+    // or allow a shift once the flag is on. On success flip the optimistic flag + re-render into the app; on failure
+    // keep the screen so the driver retries (never a silent "consented" state the server disagrees with).
+    try { await XPD.setContactConsent(uid); contactConsentGiven = true; render(); }
+    catch (_) { btn.disabled = false; btn.style.opacity = ''; btn.textContent = 'Acepto y continúo'; toast('No se pudo guardar. Reintentá.', 'error'); }
+  });
 }
 
 // Render the waiting / neutral-hold / onboarding full-screens into #screen-companion, then show it.
@@ -4684,6 +4734,7 @@ async function boot() {
     driverState = null;
     currentUser = user;
     companionDraft = null;                              // drop the previous session's in-memory draft on ANY auth transition (logout / uid change) — codex r3 #4
+    contactConsentGiven = false;                        // V-7: never carry one driver's optimistic consent across an auth transition
     /* ===== SLICE3:INICIO-DEMO-TEARDOWN:START — Inicio c (Codex r2 P2-2): dispose any running practica demo on EVERY auth
        transition (logout / uid change) so a demo mid-drag at sign-out leaves no live document gesture listeners and a
        late pointer release can never advance a later session's demo. No-op when no demo is running. Codex r2 P2-3:
@@ -5050,6 +5101,11 @@ async function handleStartShift() {
     // Only the SERVER clock-in throwing reaches here → the shift didn't start → revert the optimistic screen.
     optimisticShift = null;
     $('duty-toggle-off').classList.remove('on');
+    // V-7 backstop (OWNER 11-27): the server refuses the shift when phone-sharing consent is required and not given
+    // (startDriverShift → failed-precondition, details.code 'contact_consent_required'). Route to the consent screen
+    // (the same client gate, via render()) instead of a generic error so the driver can consent and retry. The
+    // proactive off-shift gate normally catches this first; this covers a race / a client that reached start without it.
+    if (e && e.details && e.details.code === 'contact_consent_required') { contactConsentGiven = false; render(); return; }
     render();
     toast('Error al iniciar turno', 'error');
   }
@@ -6025,6 +6081,17 @@ function render() {
   { const gn = $('screen-ganancias'); const navHome = drv2NavHome; drv2NavHome = false;   // consume the one-shot nav intent on EVERY render that reaches the guard (leak-safe)
     if (!navHome && gn && !gn.classList.contains('hidden') && drv2LiveBoard().length === 0) { renderGanancias(drv2GananciasView); return; } }
   /* ===== SLICE3:GANANCIAS-STAY:END ===== */
+  /* ===== V-7 phone-sharing consent gate (OWNER 11-27) — an OFF-SHIFT driver who would reach the working app without
+     a recorded consent sees the consent screen instead of the off-shift home; it blocks going on shift until accepted.
+     A driver already ON shift / with held work is NEVER interrupted (rule 27) — they hit the gate next time they are
+     idle, and startDriverShift is the server backstop regardless. contact_consent is live on driverState; gating only
+     on a LOADED record + a definite non-consent never flashes the screen at a consented driver (V7-SHIFT-UNCHANGED);
+     contactConsentGiven suppresses it optimistically between the accept tap and the RTDB echo. ===== */
+  if (!active && !contactConsentGiven && driverState && needsContactConsent(true, driverState.contact_consent) && !companionHasHeldWork()) {
+    renderContactConsent();
+    showScreen('companion');
+    return;
+  }
   if (!active) {
     stopKeepAlive();
     $('off-driver-name').textContent = (name || '—').toUpperCase();
