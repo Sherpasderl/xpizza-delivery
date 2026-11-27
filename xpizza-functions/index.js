@@ -7968,9 +7968,12 @@ exports.deliveryPinState = onRequest({ region: 'us-central1', cors: true, timeou
 exports.overrideDeliveryPin = onRequest({ region: 'us-central1', cors: true, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, PIN_EP.overrideDeliveryPin);
 exports.pinOnOrderStatus = onValueWritten({ ref: '/orders/{orderId}/status', region: 'us-central1', retry: true }, async (event) => {
   const status = event.data.after.val();
-  try { await require('./delivery-pin').pinOnOrderStatus(getDatabase(), event.params.orderId, status, Date.now()); } catch (e) { console.error('pinOnOrderStatus: purge failed', e && e.code ? e.code : 'error'); throw e; }
+  try { await require('./delivery-pin').pinOnOrderStatus(getDatabase(), event.params.orderId, status, Date.now()); if (require('./sweep-pending').HEAL_TERMINAL_STATUSES.has(status)) await require('./order-private').revokeGuestKeys(getDatabase(), event.params.orderId); } catch (e) { console.error('pinOnOrderStatus: purge failed', e && e.code ? e.code : 'error'); throw e; }
 });
 // the PIN setting in the portal's Sherpa-admin area (the Envío gate admit(), CAS on version; the portal field is portal-ui's)
 const PIN_ADMIN = require('./delivery-pin-admin').makePinAdmin({ verifyIdToken: (t) => getAuth().verifyIdToken(t), getDatabase });
 exports.getDeliveryPinConfig = onRequest({ region: 'us-central1', cors: require('./portal/origins').PORTAL_ORIGINS, timeoutSeconds: 30, memory: '256MiB', maxInstances: 2 }, PIN_ADMIN.getDeliveryPinConfig);
 exports.setDeliveryPinConfig = onRequest({ region: 'us-central1', cors: require('./portal/origins').PORTAL_ORIGINS, timeoutSeconds: 30, memory: '256MiB', maxInstances: 2 }, PIN_ADMIN.setDeliveryPinConfig);
+// §P the owner-checked private read (PLAN-capp-v6-gaps-r4 §P): the PIN + the consenting driver's phone, to the order's owner only
+const ORDER_PRIVATE = require('./order-private').makeOrderPrivate({ verifyIdToken: (t) => getAuth().verifyIdToken(t), getDatabase });
+exports.getOrderPrivate = onRequest({ region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, ORDER_PRIVATE.getOrderPrivate);

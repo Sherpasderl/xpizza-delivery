@@ -1,0 +1,82 @@
+'use strict';
+// §P the owner-checked private read (PLAN-capp-v6-gaps-r4 §P; V-6 PIN + V-7 driver contact). ONE endpoint, getOrderPrivate (GET,
+// no-store): { pin?, driver?: { phone, name, epoch } } for ONE order, to its OWNER only — never on order_tracking (public) and never on
+// orders/ (driver-readable).
+//   owner   a member: x-firebase-id-token (member-auth: verified customer, not tombstoned) AND orders/{oid}.customer_uid === uid;
+//           a guest: x-capp-order-key — order_guest_keys/{sha256(key)} = { order_id, phone_hash, exp } for THIS order, unexpired, the order
+//           still unclaimed (customer_uid null). The public tracking_token authorizes nothing.
+//   pin     from placement until terminal (delivery-pin ensurePin: the stored record; a lost issue is recovered from the snapshot)
+//   driver  only while the order is between assigned and terminal, from the CURRENT delivery task owner, only if that driver's
+//           drivers/{uid}/contact_consent === true; returned WITH the tracker's mx.epoch (the client binds the phone to it)
+// Every refusal is ONE 404 (no oracle). Logs carry codes only. deps = { verifyIdToken, getDatabase, now? }
+const crypto = require('crypto');
+const DP = require('./delivery-pin');
+const MA = require('./member-auth');
+const FINAL = require('./sweep-pending').HEAL_TERMINAL_STATUSES;
+
+const GUEST_KEY_TTL_MS = 24 * 60 * 60 * 1000;   // a hard cap from PLACEMENT, never extended by recovery
+const OID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const KEY_RE = /^[0-9a-f]{64}$/;
+const keyHash = (k) => crypto.createHash('sha256').update(String(k)).digest('hex');
+
+// minted at placement for a capp guest order (returned ONCE); the server keeps only the hash
+async function mintGuestKey(db, { orderId, phoneHash, placedAt }) {
+  const key = crypto.randomBytes(32).toString('hex');
+  await db.ref(`order_guest_keys/${keyHash(key)}`).set({ order_id: orderId, phone_hash: phoneHash, exp: placedAt + GUEST_KEY_TTL_MS });
+  return key;
+}
+// terminal / a member claim / a recovery re-mint: every key of the order goes (by the server-only order_id index)
+async function revokeGuestKeys(db, orderId) {
+  const rows = (await db.ref('order_guest_keys').orderByChild('order_id').equalTo(orderId).once('value')).val() || {};
+  await Promise.all(Object.keys(rows).map((h) => db.ref(`order_guest_keys/${h}`).remove()));
+  return Object.keys(rows).length;
+}
+
+async function ownerOf(db, req, orderId, order, { verifyIdToken, now }) {
+  const tok = req.get('x-firebase-id-token');
+  if (tok) {
+    const a = await MA.memberUidOf(db, tok, verifyIdToken);
+    return !!a.uid && order.customer_uid === a.uid;
+  }
+  const key = req.get('x-capp-order-key');
+  if (typeof key !== 'string' || !KEY_RE.test(key)) return false;
+  const rec = (await db.ref(`order_guest_keys/${keyHash(key)}`).once('value')).val();
+  return !!rec && rec.order_id === orderId && typeof rec.exp === 'number' && now < rec.exp && order.customer_uid == null;
+}
+
+async function driverOf(db, orderId, order) {
+  if (!['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status)) return null;
+  const task = (await db.ref(`tasks/${orderId}_delivery`).once('value')).val();
+  if (!task || typeof task.assigned_driver_id !== 'string' || !(task.status === 'accepted' || task.status === 'in_progress')) return null;
+  const uid = task.assigned_driver_id;
+  const [consent, acct, mx] = await Promise.all([
+    db.ref(`drivers/${uid}/contact_consent`).once('value').then((s) => s.val()),
+    db.ref(`driver_accounts/${uid}`).once('value').then((s) => s.val()),
+    typeof order.tracking_token === 'string' ? db.ref(`order_tracking/${order.tracking_token}/mx/epoch`).once('value').then((s) => s.val()) : null,
+  ]);
+  if (consent !== true || !acct || typeof acct.phone !== 'string' || !acct.phone || typeof mx !== 'number') return null;
+  return { phone: acct.phone, name: typeof acct.name === 'string' ? acct.name : null, epoch: mx };
+}
+
+function makeOrderPrivate(deps) {
+  const now = () => (deps.now ? deps.now() : Date.now());
+  const NOT_FOUND = { ok: false, reason: 'not_found' };
+  async function getOrderPrivate(req, res) {
+    res.set('Cache-Control', 'no-store');
+    try {
+      if (req.method !== 'GET') return res.status(405).json({ ok: false });
+      const oid = req.query && req.query.order_id;
+      if (typeof oid !== 'string' || !OID_RE.test(oid)) return res.status(404).json(NOT_FOUND);
+      const db = deps.getDatabase(); const t = now();
+      const order = (await db.ref(`orders/${oid}`).once('value')).val();
+      if (!order || FINAL.has(order.status) || !(await ownerOf(db, req, oid, order, { verifyIdToken: deps.verifyIdToken, now: t }))) { console.log('getOrderPrivate: 404'); return res.status(404).json(NOT_FOUND); }
+      const [pinRec, driver] = await Promise.all([DP.ensurePin(db, oid, t), driverOf(db, oid, order)]);
+      const out = { ok: true };
+      if (pinRec && typeof pinRec.pin === 'string') out.pin = pinRec.pin;
+      if (driver) out.driver = driver;
+      return res.status(200).json(out);
+    } catch (e) { console.error('getOrderPrivate: failed', e && e.code ? e.code : 'error'); return res.status(500).json({ ok: false }); }
+  }
+  return { getOrderPrivate };
+}
+module.exports = { GUEST_KEY_TTL_MS, keyHash, mintGuestKey, revokeGuestKeys, makeOrderPrivate };

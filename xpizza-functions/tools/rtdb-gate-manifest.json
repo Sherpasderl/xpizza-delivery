@@ -665,6 +665,10 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "order-private.js|getOrderPrivate|once|orders/{}": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
   "payments/review-attest.js|attestManualReview|once|orders/{}": {
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
@@ -1418,7 +1422,8 @@
   "delivery-pin.js|ensurePin": [
    "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|overrideCore > delivery-pin.js|ensurePin",
    "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|stateCore > delivery-pin.js|ensurePin",
-   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|verifyCore > delivery-pin.js|ensurePin"
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|verifyCore > delivery-pin.js|ensurePin",
+   "order-private.js|getOrderPrivate > delivery-pin.js|ensurePin"
   ],
   "delivery-pin.js|taskCtx": [
    "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|overrideCore > delivery-pin.js|taskCtx",
@@ -1725,6 +1730,7 @@
    "my-favorites.js|setFavorite > my-favorites.js|admit > member-auth.js|isMemberTombstoned",
    "my-last-tip.js|getMyLastTip > member-auth.js|isMemberTombstoned",
    "my-orders.js|getMyOrders > member-auth.js|isMemberTombstoned",
+   "order-private.js|getOrderPrivate > order-private.js|ownerOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
    "ratings/my-rating.js|getMyRating > ratings/my-rating.js|myRatingCore > ratings/rate-order.js|customerUidOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
    "ratings/rate-order.js|rateOrder > ratings/rate-order.js|rateOrderCore > ratings/rate-order.js|customerUidOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
    "signup-platform.js|getMyProfile > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
@@ -1801,6 +1807,9 @@
    "index.js|exports.sweepStalePending > pixelpay-confirm.js|confirmAndMaterialize > materialize-guard.js|holdIfDuplicateSibling > materialize-guard.js|newPathSibling > order-dedup.js|readContentStampByKeys",
    "index.js|runConfirm > pixelpay-confirm.js|confirmOnlinePayment > pixelpay-confirm.js|confirmAndMaterialize > materialize-guard.js|holdIfDuplicateSibling > materialize-guard.js|newPathSibling > order-dedup.js|readContentStampByKeys",
    "index.js|setSdkGoLive(cb) > pixelpay-confirm.js|confirmAndMaterialize > materialize-guard.js|holdIfDuplicateSibling > materialize-guard.js|newPathSibling > order-dedup.js|readContentStampByKeys"
+  ],
+  "order-private.js|getOrderPrivate": [
+   "order-private.js|getOrderPrivate"
   ],
   "payments/review-attest.js|attestManualReview": [
    "index.js|exports.attestManualReview > payments/review-attest.js|endpoint > payments/review-attest.js|attestManualReview"
