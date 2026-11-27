@@ -43,7 +43,6 @@ async function issuePinIfAbsent(db, orderId, { owner_uid = null, now, checkOrder
   const rec = newPin({ owner_uid, now });
   const r = await db.ref(`delivery_pins/${orderId}`).transaction((cur) => (cur == null ? rec : undefined));
   const got = r.snapshot.val();
-  if (got && typeof got.pin === 'string' && !got.final) await db.ref(`delivery_pins_active/${orderId}`).set(got.pin);   // r4.2 §1.4: indexed BEFORE any caller returns it
   if (checkOrder) {
     const after = (await require('./lib/rtdb-gate').afterGets(db.ref(`orders/${orderId}`), (r) => r.once('value'))).val();
     if (deadOrder(after)) { await pinOnOrderStatus(db, orderId, after && FINAL_STATUSES.has(after.status) ? after.status : 'cancelled', now); return null; }
@@ -76,7 +75,7 @@ function placementPinUpdates(orderId, snapshot, cfg, { owner_uid = null, now }) 
   const required = decide(snapshot, cfg);
   const rec = required ? newPin({ owner_uid, now }) : null;
   const decision = { required, min_food_cents: cfg.min_food_cents, policy_v: Number.isSafeInteger(cfg.version) ? cfg.version : 0, at: now };
-  return rec ? { [`delivery_pin_decisions/${orderId}`]: decision, [`delivery_pins/${orderId}`]: rec, [`delivery_pins_active/${orderId}`]: rec.pin } : { [`delivery_pin_decisions/${orderId}`]: decision };
+  return rec ? { [`delivery_pin_decisions/${orderId}`]: decision, [`delivery_pins/${orderId}`]: rec } : { [`delivery_pin_decisions/${orderId}`]: decision };
 }
 // placement helpers: the setting is read ONLY for a capp delivery snapshot (every other order: zero added reads)
 const cappDelivery = (snap) => !!snap && !!snap.evidence && snap.evidence.client_deployment === CAPP_DEPLOYMENT && snap.order_type === 'delivery';
@@ -180,19 +179,20 @@ async function overrideCore(db, { by, orderId, reason, note = '', now }) {
   return out;
 }
 
-// r4.2 §2.5 the PROJECTOR (an onValueWritten trigger on delivery_pins/{oid}; idempotent, desired-state): every event → its immutable audit
-// row delivery_pin_audit/{oid}/{seq} (create-if-absent); the pin_locked alert exists exactly while the record is locked, not cleared, not
-// final; the active index holds the PIN exactly while it is live (the inbound redaction reads it)
+// r4.2 §2.5 the PROJECTOR (an onValueWritten trigger on delivery_pins/{oid}; idempotent): every event → its immutable audit row
+// delivery_pin_audit/{oid}/{seq} (create-if-absent); the pin_locked alert by APPLY-THEN-VERIFY — apply the state read now, re-read, repeat
+// until the record agrees, so an overlapping STALE invocation always converges to the latest record (#437 P2-3). The inbound redaction
+// reads live PINs straight from delivery_pins (no separate index to fall behind).
+const lockedOf = (cur) => !!cur && typeof cur.pin === 'string' && !cur.final && !cur.retired && cur.locked_at != null && !cur.cleared;
 async function projectPin(db, orderId) {
-  const cur = (await db.ref(`delivery_pins/${orderId}`).once('value')).val();
-  const evs = cur && cur.events && typeof cur.events === 'object' ? cur.events : {};
+  const ref = db.ref(`delivery_pins/${orderId}`);
+  const evs = ((await ref.once('value')).val() || {}).events || {};
   for (const [seq, ev] of Object.entries(evs)) await db.ref(`delivery_pin_audit/${orderId}/${seq}`).transaction((x) => (x == null ? ev : undefined));
-  const live = !!cur && typeof cur.pin === 'string' && !cur.final && !cur.retired;
-  const locked = live && cur.locked_at != null && !cur.cleared;
-  await Promise.all([
-    locked ? db.ref(`dispatcher_alerts/pin_locked_${orderId}`).set({ type: 'pin_locked', order_id: orderId, at: cur.locked_at }) : db.ref(`dispatcher_alerts/pin_locked_${orderId}`).remove(),
-    live ? db.ref(`delivery_pins_active/${orderId}`).set(cur.pin) : db.ref(`delivery_pins_active/${orderId}`).remove(),
-  ]);
+  for (let i = 0; i < 5; i++) {
+    const cur = (await ref.once('value')).val(); const want = lockedOf(cur);
+    if (want) await db.ref(`dispatcher_alerts/pin_locked_${orderId}`).set({ type: 'pin_locked', order_id: orderId, at: cur.locked_at }); else await db.ref(`dispatcher_alerts/pin_locked_${orderId}`).remove();
+    if (lockedOf((await ref.once('value')).val()) === want) return;   // verified against the record AFTER the write
+  }
 }
 // terminal: the PIN VALUE is purged; the decision (final), the clearance and the audit events stay (r4 §P.3 server purge)
 async function pinOnOrderStatus(db, orderId, status, now) {
@@ -202,7 +202,6 @@ async function pinOnOrderStatus(db, orderId, status, now) {
     if (!cur || typeof cur !== 'object' || (cur.final && cur.pin === undefined)) return undefined;
     const { pin: _gone, ...rest } = cur; return { ...rest, final: status, final_at: now };
   });
-  await db.ref(`delivery_pins_active/${orderId}`).remove();
 }
 
 module.exports = { projectPin, decideOnce, frozenSnapshot, pinUpdatesFor, pinAfterAcquire, placementPinUpdates, ensurePin, verifyCore, stateCore, overrideCore, pinOnOrderStatus, DEFAULT_MIN_FOOD_CENTS, DEFAULT_MAX_ATTEMPTS, CAPP_DEPLOYMENT, readPinConfig, decide, pinEnforced, issuePinIfAbsent };

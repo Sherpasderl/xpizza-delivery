@@ -1,7 +1,7 @@
 'use strict';
 // #436 P2-8 — r4.2 §2.6 inbound PIN redaction, at the ONE entry of onIncomingWhatsApp (before incoming_messages, the classifier and the
 // staff thread). Adapted to r4 (PINs are issued before enforcement): a body with NO 4-digit token passes unchanged with ZERO reads; otherwise
-// ONE read of delivery_pins_active (server-only: { [orderId]: pin }, kept by issuance / the projector / the terminal purge): a token equal to
+// ONE query of the LIVE records in delivery_pins (final absent; the record itself — no separate index to fall behind): a token equal to
 // an active PIN — also spaced, dotted or dashed — becomes «[código]»; a read FAILURE redacts every 4-digit token (over-redaction bounded to
 // failure windows; never a raw active PIN in a sink).
 const TOKEN = /(?<![\d])(\d)[ .\-]?(\d)[ .\-]?(\d)[ .\-]?(\d)(?![\d])/g;
@@ -11,7 +11,7 @@ async function redactBody(db, body) {
   TOKEN.lastIndex = 0;
   if (!TOKEN.test(body)) return body;
   let active = null;
-  try { active = new Set(Object.values((await db.ref('delivery_pins_active').once('value')).val() || {}).filter((p) => typeof p === 'string')); } catch (_) { active = null; }
+  try { active = new Set(Object.values((await db.ref('delivery_pins').orderByChild('final').equalTo(null).once('value')).val() || {}).filter((r) => r && typeof r.pin === 'string' && !r.retired).map((r) => r.pin)); } catch (_) { active = null; }
   return body.replace(TOKEN, (m, a, b, c, d) => (active === null || active.has(a + b + c + d) ? MASK : m));
 }
 async function redactEventData(db, data) {

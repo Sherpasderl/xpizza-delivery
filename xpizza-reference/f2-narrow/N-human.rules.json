@@ -187,13 +187,12 @@
     },
     "delivery_pins": {
       ".read": false,
-      ".write": false
+      ".write": false,
+      ".indexOn": [
+        "final"
+      ]
     },
     "delivery_pin_decisions": {
-      ".read": false,
-      ".write": false
-    },
-    "delivery_pins_active": {
       ".read": false,
       ".write": false
     },

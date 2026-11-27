@@ -152,7 +152,6 @@ const snap = (o, dep = 'orders-app') => LA.snapshotOf(o, { mode: 'app', mismatch
   });
   await cell('V6-PROJ: the projector writes one immutable audit row per event, the pin_locked alert while locked (gone after an override), the active index until terminal', async (L) => {
     const { db, rec } = await world({}, { enforce_rids: { x_pizza: true }, max_attempts: 3 });
-    assert.strictEqual((await db.ref('delivery_pins_active/o9').once('value')).val(), rec.pin, `${L}: premise, indexed at issue`);
     const wrong = rec.pin === '0000' ? '1111' : '0000';
     for (let i = 0; i < 3; i++) await DP.verifyCore(db, { uid: 'drv_a', orderId: 'o9', pin: wrong, now: 10 + i });
     await DP.projectPin(db, 'o9');
@@ -161,7 +160,20 @@ const snap = (o, dep = 'orders-app') => LA.snapshotOf(o, { mode: 'app', mismatch
     const alert2 = (await db.ref('dispatcher_alerts/pin_locked_o9').once('value')).val();
     const audit = (await db.ref('delivery_pin_audit/o9').once('value')).val();
     await DP.pinOnOrderStatus(db, 'o9', 'delivered', 30); await DP.projectPin(db, 'o9');
-    assert.ok(alert1 && alert1.type === 'pin_locked' && alert2 === null && Object.keys(audit).length === 4 && (await db.ref('delivery_pins_active/o9').once('value')).val() === null, `🔴 ${L}: ${JSON.stringify([alert1, alert2, Object.keys(audit || {})])}`);
+    assert.ok(alert1 && alert1.type === 'pin_locked' && alert2 === null && Object.keys(audit).length === 4 && (await db.ref('dispatcher_alerts/pin_locked_o9').once('value')).val() === null, `🔴 ${L}: ${JSON.stringify([alert1, alert2, Object.keys(audit || {})])}`);
+  });
+  await cell('V6-PROJ-OVERLAP: a projector that wrote «locked» while the order was purged converges to NO alert (apply-then-verify)', async (L) => {
+    let reads = 0; let purged = false; let dbRef = null;
+    const { db, rec } = await (async () => {
+      const d = makeHonestDb({ orders: { o9: { restaurant_id: 'x_pizza', status: 'out_for_delivery' } }, tasks: task('drv_a'), platform_config: { delivery_pin: { enforce_all: true, max_attempts: 3 } } },
+        { beforeRead: async (pth, api) => { if (pth === 'delivery_pins/o9' && dbRef && ++reads === 3 && !purged) { purged = true; await api.ref('orders/o9/status').set('cancelled'); await DP.pinOnOrderStatus(api, 'o9', 'cancelled', 99); } } });
+      const r = await DP.issuePinIfAbsent(d, 'o9', { owner_uid: 'u1', now: 1 }); return { db: d, rec: r };
+    })();
+    const wrong = rec.pin === '0000' ? '1111' : '0000';
+    for (let i = 0; i < 3; i++) await DP.verifyCore(db, { uid: 'drv_a', orderId: 'o9', pin: wrong, now: 10 + i });
+    dbRef = db; await DP.projectPin(db, 'o9');   // read #1 events, #2 the loop (locked ⇒ alert written), #3 the verify ⇒ the purge lands first
+    assert.ok(purged, `${L}: premise, the purge overlapped the projector`);
+    assert.strictEqual((await db.ref('dispatcher_alerts/pin_locked_o9').once('value')).val(), null, `🔴 ${L}: converged to no alert`);
   });
   // ── #436: the real per-path snapshots, the ONCE decision, terminal-safe issuance ──
   const cappMode = { mode: 'app', mismatch: false, evidence: { client_app: 'orders', client_deployment: 'orders-app' } };

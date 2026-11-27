@@ -6,7 +6,9 @@
 //   PF-PIN-REAL    a capp member delivery ABOVE the threshold: + pin, Cache-Control no-store; the PIN never in a log line
 //   SHIFT-OFF-REAL startDriverShift with the consent flag ABSENT starts the shift exactly as today (no consent read needed)
 //   SHIFT-ON-REAL  flag on + no consent ⇒ failed-precondition { code: 'contact_consent_required' }; + consent ⇒ starts
-//   RED-REAL       an inbound WhatsApp carrying an ACTIVE PIN reaches incoming_messages as «[código]» (the REAL onIncomingWhatsApp)
+//   RED-REAL       an inbound WhatsApp carrying an ACTIVE PIN reaches incoming_messages as «[código]» (the REAL onIncomingWhatsApp,
+//                  WhatsApp enabled, the customer muted by a REAL staff reply ⇒ the persisted branch)
+//   PF-HOSTED-NOSTORE the REAL chargeOnlineOrder 200 for a capp member PIN delivery: + pin, no-store
 //      before the existence read), the charge refusals, a fresh success and its replay. Captured from the REAL handlers with
 //      CAPP_GUEST_TRACE_CAPTURE=<file> and reviewed as a diff; a missing golden FAILS (never silently captured).
 //   F  forms / members with the gate in place: unchanged answers (orders-xpizza / orders-lamusa / header-less / a member with the
@@ -24,7 +26,7 @@ process.env.OTP_SALT = process.env.OTP_SALT || 'test-salt-'.padEnd(40, 'x');
 process.env.SIGNUP_GRANT_SECRET = 'g'.repeat(40);   // defineSecret(...).value() reads the env outside the functions runtime
 const realWhatsapp = require('../whatsapp');
 const wr = require.resolve('../whatsapp');
-require.cache[wr] = { id: wr, filename: wr, loaded: true, children: [], paths: [], exports: { ...realWhatsapp, isEnabledForRestaurant: async () => false, sendMessage: async () => ({ ok: true }) } };
+require.cache[wr] = { id: wr, filename: wr, loaded: true, children: [], paths: [], exports: { ...realWhatsapp, isEnabledForRestaurant: async () => globalThis.__WA_ON === true, sendMessage: async () => ({ ok: true }) } };
 const ph = require.resolve('../pixelpay-hosted');
 const realHosted = require('../pixelpay-hosted');
 let URLSEQ = 0;
@@ -144,24 +146,34 @@ const profile = (uid) => rtdb.ref(`user_profiles/${uid}`).set({ phone: '50499990
     assert.strictEqual(await call('drv_s2'), 'ok', '🔴 SHIFT-ON-REAL: starts with consent');
     ok('SHIFT-ON-REAL: flag on ⇒ refused without consent (typed), starts with it');
   }
-  // ═══ RED-REAL ═══
+  // ═══ RED-REAL: the REAL onIncomingWhatsApp, WhatsApp ENABLED, a customer MUTED by a real staff reply (the persisted branch) ═══
   {
-    process.env.WHATSAPP_WEBHOOK_SECRET = 'wh-secret-test-0123456789';
-    await rtdb.ref('delivery_pins_active/red_o1').set('4821');
-    const before = Object.keys((await rtdb.ref('incoming_messages').get()).val() || {});
-    const r = await new Promise((resolve, reject) => {
+    process.env.WHATSAPP_WEBHOOK_SECRET = 'wh-secret-test-0123456789'; globalThis.__WA_ON = true;
+    await rtdb.ref('delivery_pins/red_o1').set({ pin: '4821', issued_at: 1, attempts: 0, seq: 0 });
+    const hook = (event) => new Promise((resolve, reject) => {
       const w = express(); w.use(express.json()); w.use(app.onIncomingWhatsApp);
       const sv = http.createServer(w).listen(0, '127.0.0.1', async () => {
-        try { const x = await fetch(`http://127.0.0.1:${sv.address().port}/?secret=${process.env.WHATSAPP_WEBHOOK_SECRET}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ event_type: 'message_received', data: { from: '50499990000@c.us', to: '50400000000@c.us', body: 'hola, mi codigo es 4821, la casa 1234', type: 'chat', id: 'wamid-red-1', fromMe: false, self: false } }) });
-          sv.close(() => resolve(x.status)); } catch (e) { sv.close(() => reject(e)); }
+        try { const x = await fetch(`http://127.0.0.1:${sv.address().port}/?secret=${process.env.WHATSAPP_WEBHOOK_SECRET}&restaurant=x_pizza`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(event) });
+          const t = await x.text(); sv.close(() => resolve({ status: x.status, text: t })); } catch (e) { sv.close(() => reject(e)); }
       });
     });
+    const m = await hook({ event_type: 'message_create', data: { from: '50400000000@c.us', to: '50499990000@c.us', body: 'te atiendo yo', fromMe: true, self: false, type: 'chat' } });
+    assert.ok(/handled: message_create/.test(m.text), `premise RED-REAL: the staff reply muted the customer (${m.text})`);
+    const before = Object.keys((await rtdb.ref('incoming_messages').get()).val() || {});
+    const r = await hook({ event_type: 'message_received', data: { from: '50499990000@c.us', to: '50400000000@c.us', body: 'hola, mi codigo es 4821, la casa 1234', type: 'chat', id: 'wamid-red-1', fromMe: false, self: false } });
     const rows = Object.entries((await rtdb.ref('incoming_messages').get()).val() || {}).filter(([k]) => !before.includes(k)).map(([, v]) => v);
-    const bodies = rows.map((x) => String(x.body || x.text || ''));
-    assert.ok(r < 500 && bodies.length >= 1, `premise RED-REAL: the inbound was logged (${r}, ${bodies.length})`);
-    assert.ok(bodies.every((b) => !b.includes('4821')) && bodies.some((b) => b.includes('[código]') && b.includes('1234')), `🔴 RED-REAL: ${JSON.stringify(bodies)}`);
-    ok('RED-REAL: an inbound carrying an active PIN reaches incoming_messages redacted; other numbers stay');
+    assert.ok(r.status === 200 && rows.length === 1 && rows[0].reason === 'muted: human handling', `premise RED-REAL: the muted branch persisted it (${r.status} ${r.text} ${JSON.stringify(rows)})`);
+    assert.ok(!rows[0].body.includes('4821') && rows[0].body.includes('[código]') && rows[0].body.includes('1234'), `🔴 RED-REAL: ${rows[0].body}`);
+    globalThis.__WA_ON = false;
+    ok('RED-REAL: WhatsApp enabled, the customer muted by a real staff reply ⇒ the persisted message carries «[código]», other numbers stay');
+  }
+  // ═══ PF-HOSTED-NOSTORE: the REAL chargeOnlineOrder's 200 for a capp member PIN delivery ═══
+  {
+    const M = 'u_pf_member_00003'; await profile(M);
+    const c = capp('x_pizza', 'pf_h1', { pay: 'online', mode: 'delivery' });
+    const r = await postH(app.chargeOnlineOrder, c.body, { ...APP_H, 'x-firebase-id-token': M });
+    assert.ok(r.status === 200 && r.json.checkout_url && /^\d{4}$/.test(r.json.pin) && r.cache && r.cache.includes('no-store'), `🔴 PF-HOSTED-NOSTORE: ${JSON.stringify([r.status, Object.keys(r.json), r.cache])}`);
+    ok('PF-HOSTED-NOSTORE: the hosted 200 carries the pin with Cache-Control no-store');
   }
   FINISHED = true; console.info(`delivery-pin-handlers: OK (${n})`); process.exit(0);
 })().catch((e) => { process.stderr.write(String(e && e.stack || e) + '\n'); process.exit(1); });
