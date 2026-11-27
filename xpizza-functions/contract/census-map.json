@@ -562,6 +562,7 @@
   "ledger/projector.js#quarantineOf": "ledger",
   "ledger/projector.js#attemptFacts": "ledger",
   "ledger/projector.js#projectOrder": "ledger",
+  "delivery-pin.js#decide": "intake",
   "food-total.js#foodParts": "ledger",
   "ledger/rebuild.js#touchedSet": "ledger",
   "ledger/rebuild.js#readSources": "ledger",
