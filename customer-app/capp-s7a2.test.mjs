@@ -665,7 +665,7 @@ test('G2 frame 5b: a guest\'s Cuenta tab = ONE «Entrá o creá tu cuenta» + th
   assert.deepEqual(S.qa('.guestcard li').map((l) => txt(l)), ['Opción de pago en efectivo y tarjeta', 'Recompensas y promos', 'Programá pedidos y guardá tu dirección'], '🔴 PICKUP-CARD-BENEFIT: the first benefit (owner 11-16, final wording)');
   assert.equal(S.qa('.guestcard button.primary').length, 1); assert.equal(txt(S.q('.guestcard .primary')), 'Entrá o creá tu cuenta');
   // owner 2026-11-01: «Pedidos» IS in launch scope (ORDERS_SCREEN on) ⇒ the guest card keeps v6's «Pedidos · Los de este teléfono» row
-  assert.deepEqual(S.qa('.rows .rowbtn').map((b) => txt(b)), ['Pedidos Los de este teléfono', 'Ayuda']);
+  assert.deepEqual(S.qa('.rows .rowbtn').map((b) => txt(b)), ['Pedidos Los de este teléfono', 'Ayuda', 'Privacidad y términos']);   // + C-2's legal row (MOCKUP-capp-privacy-row frame 2)
   assert.equal(S.q('.tabbar [data-tab="account"]').getAttribute('aria-current'), 'true');
   const U = bootShell({ auth: 'unresolved', runtime: GR }); await flush();
   U.click('.tabbar [data-tab="account"]'); await flush();
@@ -1073,7 +1073,7 @@ test('G7 frame 1 / 4a: the member\'s Cuenta from the cached profile — the init
   // owner 11-01: «Pedidos» in scope ⇒ its row first (v6)
   // book-state (PLAN-capp-book-state r0 §3, owner 11-23): the cached-first Cuenta paints before the book is read ⇒ «Direcciones» carries no
   // sub-line while the book LOADS (a KNOWN empty book keeps the approved «Agregá tu dirección» — BOOK-LOAD-4)
-  assert.deepEqual(g7Rows(S), ['Pedidos', 'Direcciones', 'Notificaciones Pedidos y ofertas', 'Ayuda', 'Cerrar sesión', 'Olvidar este teléfono Cierra tu sesión y deja de recordar tu número'], '🔴 NOTIFS-ONE-ROW: the web member\'s Cuenta — ONE «Notificaciones» row, no «Promociones»');   // + «Direcciones» (C-6a, D-3 r3 DECIDED)
+  assert.deepEqual(g7Rows(S), ['Pedidos', 'Direcciones', 'Notificaciones Pedidos y ofertas', 'Ayuda', 'Privacidad y términos', 'Cerrar sesión', 'Olvidar este teléfono Cierra tu sesión y deja de recordar tu número'], '🔴 NOTIFS-ONE-ROW: the web member\'s Cuenta — ONE «Notificaciones» row, no «Promociones»');   // + «Direcciones» (C-6a, D-3 r3 DECIDED)
   assert.equal(S.qa('.flow [data-act="sub-notifs"]').length, 1, '🔴 NOTIFS-ONE-ROW: one row'); assert.equal(S.q('.flow [data-act="promos"], .flow [data-row="promos"]'), null, '🔴 NOTIFS-ONE-ROW: the consent is not on the Cuenta');
   assert.equal(S.qa('.flow .rows').length, 2); assert.ok(S.q('.flow .rows.sess'));
   const pref = S.q('.flow').textContent;
@@ -2615,6 +2615,8 @@ async function pedidosBoot(db, opts = {}) {
     if (opts.rate && (pth.endsWith('/getMyRating') || pth.endsWith('/rateOrder'))) return opts.rate.handler(u, i);
     if (opts.addr && (pth.endsWith('/getMyProfile') || pth.endsWith('/useMyAddress'))) return opts.addr.handler(u, i);   // C-DIR-1
     if (opts.fav && (pth.endsWith('/getMyFavorites') || pth.endsWith('/setFavorite'))) return opts.fav.handler(u, i);   // C-1b
+    if (opts.del && pth.endsWith('/deleteAccount')) return opts.del.handler(u, i);   // C-1: the account deletion (S-3's handler bodies)
+    if (opts.legal && pth.endsWith('/getSignupConfig')) return opts.legal.handler(u, i);   // C-2: the platform's legal URLs (the REAL getSignupConfig)
     if (opts.push && /CustomerPush/.test(pth)) return opts.push.handler(u, i);   // push stage 2: 3a's REAL customer-push handlers
     return pth.endsWith('/getMyOrders') ? mo.handler(u, i) : g.fetch(u, i); };
   const fb = fakeFirebase({ persisted: 'u_ana', tokExp: T0 + 3600e3, ...(opts.fbOpts || {}) });
@@ -8602,6 +8604,146 @@ test('C1-07 (C1-moved): the SDK turns another member\'s while the deletion waits
   } finally { B.S.w.close(); }
 });
 
+// ── C-2 «Privacidad y términos», web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row EXxoPKA6 v2, owner decisions 11-24, nothing open). The
+// URLs are the platform's (platform_config/legal) served by the REAL getSignupConfig handler (signup-endpoints makeSignup) over the
+// suite's fakeRtdb — never a hand-made body; the native in-app browser sheet rides C-4 (@capacitor/browser) at the shell's ONE openDocument ──
+const SIGNUP_EP = createRequire(import.meta.url)('../xpizza-functions/signup-endpoints.js');
+const LEGAL_DOC = { terms_url: 'https://legal.test/terminos', privacy_url: 'https://legal.test/privacidad', terms_version: 't1', privacy_version: 'p1', promos_copy_version: 'c1' };
+// legal: the platform node (null ⇒ not configured: legal_ready false); down: the handler's database throws (500); gate: the answer waits
+function legalSrv({ legal = LEGAL_DOC, down = false, gate = null } = {}) {
+  const world = { ...(legal ? { platform_config: { legal } } : {}) }, calls = [];
+  const db = () => { if (C.down) throw new Error('database unavailable'); return fakeRtdb(world); };
+  const h = SIGNUP_EP.makeSignup({ getDatabase: () => db(), getAuth: () => { throw new Error('getSignupConfig reads no auth'); }, resolveRid: () => null, checkRateLimit: async () => true, env: {} }).getSignupConfig;
+  const C = { calls, down, world, gate, handler: async (u, i = {}) => {
+    const url = new URL(u); calls.push(url.toString());
+    if (C.gate) await C.gate;
+    const out = { status: 0, body: null, headers: {} }, res = { set: (k, v) => { out.headers[k] = v; return res; }, status: (n) => { out.status = n; return res; }, json: (b) => { out.body = b; return res; } };
+    await h({ method: i.method || 'GET', query: Object.fromEntries(url.searchParams), headers: {} }, res);
+    return { status: out.status, json: async () => JSON.parse(JSON.stringify(out.body)) };
+  } };
+  return C;
+}
+async function legalBoot({ legal = LEGAL_DOC, down = false, gate = null, cached = false, runtime = C1_RUNTIME } = {}) {
+  const st = g7Store(G7_PROFILE({ promos: true }));
+  if (cached) st.setItem('capp:legal', JSON.stringify({ terms: LEGAL_DOC.terms_url, privacy: LEGAL_DOC.privacy_url }));
+  const L = legalSrv({ legal, down, gate }), b = await pedidosBoot({}, { runtime, storage: st, legal: L, del: delRec() });
+  return { ...b, L, st };
+}
+const legalRows = (S) => S.qa('.legal .rows .rowbtn');
+const openLegal = async (S) => { await toCuenta(S); S.click('.rows [data-act="legal"]'); await flush(); await flush(); };
+
+test('PRIV-01: «Privacidad y términos» closes the FIRST group of BOTH Cuentas (member: after Ayuda / the last row; guest: after «Ayuda») — the shield glyph, the chevron, no sub-line; the member\'s session group is unchanged (the red row stays last)', async () => {
+  const M = await legalBoot({ cached: true });
+  try {
+    await toCuenta(M.S);
+    const first = M.S.qa('.flow > .rows:not(.sess) .rowbtn');
+    const row = first[first.length - 1];
+    assert.equal(row.dataset.act, 'legal', `🔴 PRIV-01: the member's first group does not end with the legal row (${first.map((b) => b.dataset.act).join(' · ')})`);
+    assert.equal(txt(row), 'Privacidad y términos', '🔴 PRIV-01: the row\'s words');
+    assert.equal(row.querySelector('.t span'), null, 'no sub-line');
+    assert.ok(/M12 3l8 3v6c0 4\.6/.test(row.firstElementChild.innerHTML), '🔴 PRIV-01: the shield glyph');
+    assert.equal(row.lastElementChild.outerHTML, M.S.q('.rowbtn[data-act="addresses"]').lastElementChild.outerHTML, '🔴 PRIV-01: the chevron, as its neighbours\'');
+    assert.deepEqual(M.S.qa('.rows.sess .rowbtn').map((b) => b.dataset.act), ['signout', 'forget', 'del-acct'], 'the session group unchanged, the red row last');
+  } finally { M.S.w.close(); }
+  const fb = fakeFirebase();
+  const G = bootShell({ auth: 'guest', runtime: { ...C1_RUNTIME, support_whatsapp: undefined }, mountExtra: { loadSdk: fb.loadSdk } }); await flush();
+  try {
+    G.click('.tabbar [data-tab="account"]'); await flush(); await flush();
+    const rows = G.qa('.flow > .rows .rowbtn');
+    assert.equal(rows[rows.length - 1].dataset.act, 'legal', `🔴 PRIV-01: the guest Cuenta does not end with the legal row (${rows.map((b) => b.dataset.act).join(' · ')})`);
+    assert.equal(txt(rows[rows.length - 1]), 'Privacidad y términos', 'the guest row\'s words');
+  } finally { G.w.close(); }
+});
+
+test('PRIV-02: the legal step (frame 3) — the top bar «Privacidad y términos», TWO rows «Política de privacidad» / «Términos y condiciones» (chevrons, live), each opening its platform URL through openDocument (web: a new tab); the title stays «Cuenta · Sherpa»; back returns to Cuenta', async () => {
+  const D = await legalBoot({ cached: true });
+  try {
+    const opened = []; D.S.w.open = (...a) => { opened.push(a); return null; };
+    await openLegal(D.S);
+    assert.equal(txt(D.S.q('.legal .topbar h1')), 'Privacidad y términos', '🔴 PRIV-02: the top bar');
+    assert.deepEqual(legalRows(D.S).map(txt), ['Política de privacidad', 'Términos y condiciones'], '🔴 PRIV-02: the two rows');
+    assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === null && /M9 6l6 6-6 6/.test(r.lastElementChild.innerHTML)), '🔴 PRIV-02: the rows are live, with the chevron');
+    assert.equal(D.S.q('.legal .sandline'), null, 'no failure line');
+    assert.equal(D.S.w.document.title, 'Cuenta · Sherpa', 'a Cuenta step: no title of its own');
+    legalRows(D.S)[0].click(); await flush(); legalRows(D.S)[1].click(); await flush();
+    assert.deepEqual(opened, [[LEGAL_DOC.privacy_url, '_blank', 'noopener'], [LEGAL_DOC.terms_url, '_blank', 'noopener']], '🔴 PRIV-02: the rows did not open their documents in a new tab');
+    D.S.click('.legal .topbar [aria-label="Volver"]'); await flush(); await flush();
+    assert.equal(D.S.q('.legal'), null, '🔴 PRIV-02: back did not leave the step'); assert.ok(D.S.q('.rows [data-act="legal"]'), 'back on Cuenta');
+  } finally { D.S.w.close(); }
+});
+
+test('PRIV-03: the phone Cuenta asks the platform\'s legal config ONCE (askLegal widened to «Cuenta showing»), never awaited by the paint; the answer is cached (capp:legal) and the step\'s rows are live from it', async () => {
+  const gate = { release: null }, g = new Promise((r) => { gate.release = r; });
+  const D = await legalBoot({ gate: g });
+  try {
+    assert.equal(D.L.calls.length, 0, 'premise: Inicio on the phone asks nothing');
+    await toCuenta(D.S);
+    assert.ok(D.S.q('.rows [data-act="legal"]'), 'the row is painted while the read is out (never awaited)');
+    await flush(2_500);
+    assert.equal(D.L.calls.length, 1, '🔴 PRIV-03: the phone Cuenta did not ask the legal config');
+    assert.equal(new URL(D.L.calls[0]).searchParams.get('context'), 'platform', 'the platform scope');
+    gate.release(); await flush(); await flush();
+    assert.deepEqual(JSON.parse(D.st.getItem('capp:legal')), { terms: LEGAL_DOC.terms_url, privacy: LEGAL_DOC.privacy_url }, '🔴 PRIV-03: the answer is not cached');
+    D.S.click('.rows [data-act="legal"]'); await flush(); await flush();
+    assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === null), '🔴 PRIV-03: the rows are not live from the answer');
+    D.S.click('.legal .topbar [aria-label="Volver"]'); await flush(); await toCuenta(D.S); await flush(2_500);
+    assert.equal(D.L.calls.length, 1, '🔴 PRIV-03: asked again in the same session');
+  } finally { D.S.w.close(); }
+});
+
+test('PRIV-04: documents NOT loaded (frame 3b) — legal not configured (legal_ready:false) and a failed read (500) keep both rows but INERT (aria-disabled; a tap opens nothing) under the sand line «No pudimos cargar los documentos.» + «Reintentar», which asks again and brings the rows live', async () => {
+  for (const [label, o] of [['legal_ready:false', { legal: null }], ['500', { down: true }]]) {
+    const D = await legalBoot(o);
+    try {
+      const opened = []; D.S.w.open = (...a) => { opened.push(a); return null; };
+      await toCuenta(D.S); await flush(2_500); await flush();
+      await openLegal(D.S);
+      assert.equal(txt(D.S.q('.legal .sandline.act span')), 'No pudimos cargar los documentos.', `🔴 PRIV-04: ${label}: not frame 3b`);
+      assert.deepEqual(legalRows(D.S).map(txt), ['Política de privacidad', 'Términos y condiciones'], `${label}: the rows stay`);
+      assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === 'true'), `🔴 PRIV-04: ${label}: the rows are not inert`);
+      legalRows(D.S)[0].click(); await flush();
+      assert.deepEqual(opened, [], `🔴 PRIV-04: ${label}: an inert row opened something`);
+      if (o.legal === null) D.L.world.platform_config = { legal: LEGAL_DOC }; else D.L.down = false;
+      D.S.click('.legal [data-act="legal-retry"]'); await flush(2_500); await flush(); await flush();
+      assert.equal(D.L.calls.length, 2, `🔴 PRIV-04: ${label}: «Reintentar» did not ask again`);
+      assert.equal(D.S.q('.legal .sandline'), null, `${label}: the line leaves`);
+      assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === null), `🔴 PRIV-04: ${label}: the rows are not live after the retry`);
+    } finally { D.S.w.close(); }
+  }
+});
+
+test('PRIV-05: while the first read is out (nothing cached) the step\'s rows are inert under the one quiet line «Cargando…»; the answer brings them live in place', async () => {
+  const gate = { release: null }, g = new Promise((r) => { gate.release = r; });
+  const D = await legalBoot({ gate: g });
+  try {
+    await openLegal(D.S); await flush(2_500);
+    assert.equal(txt(D.S.q('.legal .note.aload')), 'Cargando…', '🔴 PRIV-05: no loading line while the read is out');
+    assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === 'true'), '🔴 PRIV-05: the rows are live before the URLs are known');
+    gate.release(); await flush(); await flush();
+    assert.equal(D.S.q('.legal .note.aload'), null, 'the line leaves');
+    assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === null), '🔴 PRIV-05: the answer did not bring the rows live');
+  } finally { D.S.w.close(); }
+});
+
+test('PRIV-06: a legal answer landing AFTER the page entered the bfcache (pagehide, persisted) writes nothing — the sealed page stays frozen (C-7 C3); an ask not yet sent is never sent', async () => {
+  const gate = { release: null }, g = new Promise((r) => { gate.release = r; });
+  const D = await legalBoot({ gate: g });
+  try {
+    await toCuenta(D.S); await flush(2_500);
+    assert.equal(D.L.calls.length, 1, 'premise: the ask is out');
+    const before = D.st.getItem('capp:legal');
+    D.S.w.dispatchEvent(pageEv(D.S.w, 'pagehide', true)); await flush();
+    gate.release(); await flush(); await flush(); await flush(60_000);
+    assert.equal(D.st.getItem('capp:legal'), before, '🔴 PRIV-06: a legal answer was written into the sealed page');
+  } finally { D.S.w.close(); }
+  const N = await legalBoot();
+  try {
+    await toCuenta(N.S);
+    N.S.w.dispatchEvent(pageEv(N.S.w, 'pagehide', true)); await flush(); await flush(60_000);
+    assert.equal(N.L.calls.length, 0, '🔴 PRIV-06: the legal ask was sent from the sealed page');
+  } finally { N.S.w.close(); }
+});
+
 test('C1-CSS (Codex #430 #2 / #3): with the flag OFF the deletion CSS changes nothing else — a menu badge (.marks .mark) computes the same as at the C-1 base, light AND dark; the step itself reserves the mockup\'s 104 px above the floating bar', () => {
   const { JSDOM: JD } = createRequire(new URL('../xpizza-functions/x.js', import.meta.url))('jsdom');
   const before = execFileSync('git', ['show', 'e5dda6bde:customer-app/capp.css'], { cwd: join(HERE, '..'), encoding: 'utf8', maxBuffer: 1 << 26 });
@@ -8613,6 +8755,25 @@ test('C1-CSS (Codex #430 #2 / #3): with the flag OFF the deletion CSS changes no
     w.close(); return out; };
   for (const dark of [false, true]) assert.deepEqual(probe(now, dark).mark, probe(before, dark).mark, `🔴 C1-CSS: a menu badge computes differently (${dark ? 'dark' : 'light'})`);
   assert.equal(probe(now, false).pad, '104px', '🔴 C1-CSS: the deletion step reserves no 104 px above the floating bar');
+});
+
+test('PRIV-07 (Codex #430 #4): the sign-up sheet\'s «Términos» / «Política de privacidad» go through the shell\'s ONE openDocument — the anchor\'s own navigation is prevented, the document opens once (web: a new tab, noopener)', async () => {
+  const fb = fakeFirebase(); const srv = signupServer({ ok: true, token: 'ct:u_new', is_new: true, name: null, completion: 'needed', profile: null });
+  const S = bootShell({ auth: 'unresolved', storage: memStorage(), runtime: SU_RUNTIME, mountExtra: { loadSdk: fb.loadSdk, signupFetch: srv.fetch } }); await flush(); await flush();
+  try {
+    const opened = []; S.w.open = (...a) => { opened.push(a); return null; };
+    await signInViaSheet(S);
+    const h = suHost(S);
+    const em = h.querySelector('#su-email'); em.value = 'ana@gmail.com'; em.dispatchEvent(new S.w.Event('input', { bubbles: true })); await flush();
+    S.click(h.querySelector('[data-su="email-go"]')); await flush();
+    const links = [...h.querySelectorAll('.checks a')];
+    assert.deepEqual(links.map((a) => a.getAttribute('href')), ['https://legal.test/t', 'https://legal.test/p'], 'premise: the name pane\'s two legal links');
+    const prevented = links.map((a) => { const e = new S.w.MouseEvent('click', { bubbles: true, cancelable: true }); a.dispatchEvent(e); return e.defaultPrevented; });
+    await flush();
+    assert.deepEqual(prevented, [true, true], '🔴 PRIV-07: a sign-up legal link navigated on its own (not through openDocument)');
+    assert.deepEqual(opened, [['https://legal.test/t', '_blank', 'noopener'], ['https://legal.test/p', '_blank', 'noopener']], '🔴 PRIV-07: the sign-up documents did not open through openDocument');
+    assert.equal(h.querySelector('#su-terms').checked, false, 'opening a document never ticks the consent');
+  } finally { S.w.close(); }
 });
 
 // ── C-1 outcomes: every server answer is S-3's REAL handler's (fixtures/c1del/capp-del-responses.json, recorded by 5f's S-3 emulator suite

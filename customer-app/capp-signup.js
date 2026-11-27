@@ -93,7 +93,7 @@
       return `<div class="h1">Tu correo</div><p class="sub">Te sirve para recuperar tu cuenta si cambiás de número.</p><span class="ml">Correo</span><input class="inp" id="su-email" type="email" inputmode="email" autocomplete="email" placeholder="tu@correo.com" maxlength="254" value="${esc(S.email)}" aria-label="Correo">${chips ? `<div class="chips">${chips}</div>` : ''}<button class="cta" data-su="email-go"${ok ? '' : ' disabled'}>Continuar</button>`;
     }
     function namePane() {
-      const c = S.cfg || {}, link = (u, t) => (u ? `<a href="${esc(u)}" target="_blank" rel="noopener"><b>${t}</b></a>` : `<b>${t}</b>`);
+      const c = S.cfg || {}, link = (u, t) => (u ? `<a href="${esc(u)}" target="_blank" rel="noopener" data-su="doc"><b>${t}</b></a>` : `<b>${t}</b>`);
       return `<div class="h1">¿Cómo te llamás?</div><p class="sub">Así te saludamos y el repartidor sabe a quién buscar.</p><span class="ml">Tu nombre</span><input class="inp" id="su-name" autocomplete="name" placeholder="Nombre y apellido" maxlength="80" value="${esc(S.name)}" aria-label="Tu nombre">${S.google && S.google.fromGoogle && S.name ? '<span class="badge">Lleno desde Google</span>' : ''}
     <div class="checks"><label class="check"><input type="checkbox" id="su-terms"${S.terms ? ' checked' : ''}><span>Acepto los ${link(c.termsUrl, 'Términos')} y la ${link(c.privacyUrl, 'Política de privacidad')}</span></label><label class="check"><input type="checkbox" id="su-promos"${S.promos ? ' checked' : ''}><span>Quiero recibir promociones por correo y WhatsApp <span class="mute">· opcional</span></span></label></div>${err()}
     <button class="cta" data-su="save"${S.name.trim() && S.terms && !S.busy ? '' : ' disabled'}>Guardar</button>`;
@@ -214,6 +214,7 @@
     host.addEventListener('click', (ev) => {
       const t = ev.target && ev.target.closest ? ev.target.closest('[data-su]') : null; if (!t || t.disabled || !S.open) return;
       const a = t.dataset.su;
+      if (a === 'doc') { if (typeof o.openDocument === 'function') { ev.preventDefault(); o.openDocument(t.getAttribute('href')); } return; }   // C-2: the host's ONE document opener (else the anchor's own new tab)
       if (a === 'close') return void exit();   // ✕ / the scrim: «Listo» for a complete account, otherwise the incomplete sign-in is undone
       if (a === 'guest') return void close('guest');
       if (a === 'back') { if (S.stack.length && !S.busy) { S.pane = S.stack.pop(); S.err = ''; if (S.pane === 'phone' && S.path === 'google' && !S.stack.length) S.path = 'phone'; render(); } return; }

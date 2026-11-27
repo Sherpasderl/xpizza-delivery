@@ -45304,6 +45304,142 @@
   ]
  },
  {
+  "id": "c2priv-member-row-gone",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): the member Cuenta loses the legal row",
+  "file": "../customer-app/capp-home.js",
+  "from": "${IC.chev}</button>` : ''}${LEGAL_ROW}</div>\n    <div class=\"rows sess\">",
+  "to": "${IC.chev}</button>` : ''}</div>\n    <div class=\"rows sess\">",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-01",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-01: the member's first group does not end with the legal row"
+  ]
+ },
+ {
+  "id": "c2priv-guest-row-gone",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): the guest Cuenta loses the legal row",
+  "file": "../customer-app/capp-home.js",
+  "from": "${IC.chev}</button>` : ''}${LEGAL_ROW}</div></div>`);",
+  "to": "${IC.chev}</button>` : ''}</div></div>`);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-01",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-01: the guest Cuenta does not end with the legal row"
+  ]
+ },
+ {
+  "id": "c2priv-not-asked",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): Cuenta never asks the legal config (the desktop-only gate kept)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      else if (S.tab === 'account') askLegal();",
+  "to": "      else if (false) askLegal();",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-03",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-03: the phone Cuenta did not ask the legal config"
+  ]
+ },
+ {
+  "id": "c2priv-no-retry",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): «Reintentar» asks nothing",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "legalAsked = false; legalSettled = false; renderNow(); askLegal(); }",
+  "to": "renderNow(); }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-04",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-04: legal_ready:false: «Reintentar» did not ask again"
+  ]
+ },
+ {
+  "id": "c2priv-failed-as-pending",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): a settled failure stays «Cargando…» (no frame 3b)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "? 'ready' : legalSettled ? 'failed' : 'pending'; };",
+  "to": "? 'ready' : 'pending'; };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-04",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-04: legal_ready:false: not frame 3b"
+  ]
+ },
+ {
+  "id": "c2priv-unknown-live",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): the rows are live before the URLs are known",
+  "file": "../customer-app/capp-home.js",
+  "from": "    const dis = l.state === 'ready' ? '' : ' aria-disabled=\"true\"';",
+  "to": "    const dis = '';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-05",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-05: the rows are live before the URLs are known"
+  ]
+ },
+ {
+  "id": "c2priv-ask-unsealed",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): the legal ask is sent from a sealed (bfcache) page",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "    const legalWanted = () => gate !== 'sealed' && (onDeskHome()",
+  "to": "    const legalWanted = () => (onDeskHome()",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-06",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-06: the legal ask was sent from the sealed page"
+  ]
+ },
+ {
+  "id": "c2priv-answer-unsealed",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): a legal answer is written into a sealed (bfcache) page",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "          if (gate === 'sealed') return;   // an answer landing in a sealed",
+  "to": "          if (false) return;   // an answer landing in a sealed",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-06",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-06: a legal answer was written into the sealed page"
+  ]
+ },
+ {
   "id": "c1del-push-op-keeps-uid",
   "slice": "c1del",
   "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a deleted account's pending push record keeps its uid-bearing op key",
@@ -45352,6 +45488,23 @@
   ],
   "kills_with": [
    "C1-CSS: the deletion step reserves no 104 px"
+  ]
+ },
+ {
+  "id": "c2priv-signup-bypass",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): the sign-up sheet's legal links bypass the shell's ONE openDocument",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        openDocument,   // C-2: the sheet's",
+  "to": "        // C-2: the sheet's",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-07",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-07: a sign-up legal link navigated on its own"
   ]
  },
  {

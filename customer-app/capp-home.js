@@ -49,6 +49,8 @@
     // C-1 (MOCKUP-capp-account-delete, owner-approved 11-24): the trash of «Eliminar mi cuenta» and the step's goes / stays marks
     trash: I('<path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>'),
     goes: I('<path d="M6 6l12 12"/><path d="M18 6L6 18"/>', 'i mark'), stays: I('<path d="m5 12.5 4.5 4.5L19 7.5"/>', 'i mark'),
+    // C-2 (MOCKUP-capp-privacy-row v2, owner 11-24): the legal row's shield and the terms row's document
+    shield: I('<path d="M12 3l8 3v6c0 4.6-3.4 7.9-8 9-4.6-1.1-8-4.4-8-9V6z"/>'), doc: I('<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6"/><path d="M10 17h6"/>'),
     check: I('<path d="m5 12.5 4.5 4.5L19 7.5"/>'), help: I('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7"/><path d="M12 17h.01"/>'),
     pinfill: '<svg width="38" height="38" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>',
   };
@@ -471,7 +473,7 @@
     <div class="guestcard"${known ? '' : ' style="visibility:hidden" aria-hidden="true"'}><h2>Tu cuenta</h2>
       <ul><li>${IC.check}<span>Opción de pago en efectivo y tarjeta</span></li><li>${IC.check}<span>Recompensas y promos</span></li><li>${IC.check}<span>Programá pedidos y guardá tu dirección</span></li></ul>
       ${known ? '<button class="primary" data-act="signin" data-ctx="account">Entrá o creá tu cuenta</button>' : '<span class="primary" aria-hidden="true">Entrá o creá tu cuenta</span>'}</div>
-    <div class="rows">${ORDERS_SCREEN ? `<button class="rowbtn" data-act="tab" data-tab="orders">${IC.bag}<span class="t">Pedidos<span>${noOrphan('Los de este teléfono')}</span></span>${IC.chev}</button>` : ''}${vm.helpOk ? `<button class="rowbtn" data-act="site-help">${IC.help}<span class="t">Ayuda</span>${IC.chev}</button>` : ''}</div></div>`);
+    <div class="rows">${ORDERS_SCREEN ? `<button class="rowbtn" data-act="tab" data-tab="orders">${IC.bag}<span class="t">Pedidos<span>${noOrphan('Los de este teléfono')}</span></span>${IC.chev}</button>` : ''}${vm.helpOk ? `<button class="rowbtn" data-act="site-help">${IC.help}<span class="t">Ayuda</span>${IC.chev}</button>` : ''}${LEGAL_ROW}</div></div>`);
   }
 
   // G7 (MOCKUP-capp-member-cuenta-APPROVED-2026-10-27, frames 1 / 4a / 4b): the MEMBER's Cuenta — .acct-hero (name, phone and
@@ -527,7 +529,7 @@
       ${vm.cardsRow ? `<button class="rowbtn" data-act="cards">${payCheckout().cardGlyph}<span class="t">Tarjetas guardadas</span>${IC.chev}</button>` : ''}
       ${vm.notifRow && vm.notifRow.title ? `<button class="rowbtn" data-act="sub-notifs">${IC.bell}<span class="t">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}
       ${vm.helpOk ? `<button class="rowbtn" data-act="site-help">${IC.help}<span class="t">Ayuda</span>${IC.chev}</button>` : ''}
-      ${vm.updateRow ? `<button class="rowbtn" data-act="app-update-row">${IC.update}<span class="t">Actualizar la app<span>${noOrphan(`Hay una versión nueva en ${esc(vm.updateRow)}`)}</span></span>${IC.chev}</button>` : ''}</div>
+      ${vm.updateRow ? `<button class="rowbtn" data-act="app-update-row">${IC.update}<span class="t">Actualizar la app<span>${noOrphan(`Hay una versión nueva en ${esc(vm.updateRow)}`)}</span></span>${IC.chev}</button>` : ''}${LEGAL_ROW}</div>
     <div class="rows sess">
       <button class="rowbtn" data-act="signout">${IC.out}<span class="t">Cerrar sesión</span></button>
       <button class="rowbtn" data-act="forget">${IC.phone}<span class="t">Olvidar este teléfono<span>${noOrphan('Cierra tu sesión y deja de recordar tu número')}</span></span></button>${vm.delRow ? `<button class="rowbtn danger" data-act="del-acct">${IC.trash}<span class="t">Eliminar mi cuenta</span></button>` : ''}</div>
@@ -541,6 +543,17 @@
     const rows = d.rows.map((a) => `<button class="rowbtn" data-act="addr-use" data-id="${esc(a.id)}"${pickAttr(d, a.id)}>${IC.pin}<span class="t"><b>${esc(a.label)}${d.sel === a.id ? ' · en uso' : ''}</b><span>${noOrphan(esc(a.details ? `${a.detected} · ${a.details}` : a.detected))}</span></span>${d.pend === a.id ? SPIN : IC.edit.replace('class="i"', 'class="i chev"')}</button>`).join('');
     return shellWrap(vm, `<div class="flow"><div class="topbar"><button class="iconbtn" data-act="addresses-back" aria-label="Volver">${IC.back}</button><h1>Direcciones</h1><span class="sp"></span></div>
     ${d.err ? SANDLINE : d.load === 'failed' ? BOOKFAIL : ''}<div class="rows addrlist">${d.load === 'pending' ? LOADLINE : rows}<button class="rowbtn" data-act="addr-new"${addAttr(d)}>${IC.plus}<span class="t">Agregar dirección<span>${noOrphan('Poné el pin en tu puerta y describí la referencia')}</span></span></button></div></div>`);
+  }
+  // C-2 (MOCKUP-capp-privacy-row v2, owner decisions 11-24): ONE row «Privacidad y términos» closing the first group of BOTH Cuentas
+  // (unconditional: every member and guest, every restaurant) and its step — frame 3 (two live rows), 3b (not loaded: the rows inert under
+  // the sand line + «Reintentar»), the in-flight note «Cargando…». l: { state: 'ready' | 'pending' | 'failed' } (the shell's ONE legal state)
+  const LEGAL_ROW = `<button class="rowbtn" data-act="legal">${IC.shield}<span class="t">Privacidad y términos</span>${IC.chev}</button>`;
+  function legalStepHtml(l) {
+    const dis = l.state === 'ready' ? '' : ' aria-disabled="true"';
+    return `<div class="flow legal"><div class="topbar"><button class="iconbtn" data-act="legal-back" aria-label="Volver">${IC.back}</button><h1>Privacidad y términos</h1><span class="sp"></span></div>
+    ${l.state === 'failed' ? '<div class="sandline act" role="status"><span>No pudimos cargar los documentos.</span><button class="retry" data-act="legal-retry">Reintentar</button></div>' : l.state === 'pending' ? '<p class="note aload" role="status">Cargando…</p>' : ''}<div class="rows">
+      <button class="rowbtn" data-act="legal-doc" data-doc="privacy"${dis}>${IC.shield}<span class="t">Política de privacidad</span>${IC.chev}</button>
+      <button class="rowbtn" data-act="legal-doc" data-doc="terms"${dis}>${IC.doc}<span class="t">Términos y condiciones</span>${IC.chev}</button></div></div>`;
   }
   // C-1 frames 2 / 3 / 4a / 5 (MOCKUP-capp-account-delete): ONE renderer for the confirm step. d: { points, refused, busy, error, privacy }
   // points: false ⇒ no line; true or unknown (null) ⇒ the fallback line (advisor Q1: never a number). privacy: the https URL frozen at
@@ -572,5 +585,5 @@
   // frame 4 only when EVERY listed store answers «outside» (an unknown coverage is never counted as outside)
   const allOutOfZone = (rows, loc) => { const live = (rows || []).filter((r) => !r.gone); return !!loc && live.length > 0 && live.every((r) => covers(r.entry, loc) === false); };
 
-  return { bookOrder, homeHtml, titleOf, footHtml, legalUrl, brandLockHtml, searchHtml, ordersHtml, tabbarHtml, desknavHtml, shellWrap, neutralReturnHtml, accountGuestHtml, accountMemberHtml, forgetSheetHtml, addressesHtml, addrSheetHtml, softaskHtml, pinEditorHtml, searchModel, storeOf, ratingHtml, logoFallback, isOpen, opensText, closesText, houseDishes, mealDishes, isValue, feeHtml, covers, allOutOfZone, kmBetween, CUIS, IC, norm };
+  return { bookOrder, homeHtml, titleOf, footHtml, legalUrl, brandLockHtml, searchHtml, ordersHtml, tabbarHtml, desknavHtml, shellWrap, neutralReturnHtml, accountGuestHtml, accountMemberHtml, deleteStepHtml, legalStepHtml, forgetSheetHtml, addressesHtml, addrSheetHtml, softaskHtml, pinEditorHtml, searchModel, storeOf, ratingHtml, logoFallback, isOpen, opensText, closesText, houseDishes, mealDishes, isValue, feeHtml, covers, allOutOfZone, kmBetween, CUIS, IC, norm };
 });
