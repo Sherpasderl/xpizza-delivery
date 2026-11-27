@@ -1432,7 +1432,7 @@ createOrderApp.all('*', async (req, res) => {
     result: shadowResult,
   });
 
-  return res.status(200).json({ ok: true, order_id: orderId, tracking_token: trackingToken });
+  return res.status(200).json({ ok: true, order_id: orderId, tracking_token: trackingToken, ...(await require('./order-private').placementFields(db, { orderId, record: updates[`orders/${orderId}`], mode: LA().modeOf({ body, clientHdr }), now: Date.now() })) });
 });
 
 // Error middleware: catches SyntaxError / 'entity.parse.failed' from the
@@ -2253,7 +2253,7 @@ chargeOnlineApp.all('*', async (req, res) => {
       deliveryResume: (o) => DW.deliveryResumeRefusal(db, o, dpP),   // asm7 gate P1: the stored order's delivery facts, Envío's ONE guard, the request's ONE pricing read
       answerRefusal: (r) => ({ respond: acquireRefusal(r) }),
     });
-    return fin.respond ? fin.respond(res) : res.status(fin.status).json(fin.body);
+    if (!fin.respond && fin.status === 200 && fin.body && typeof fin.body === 'object') Object.assign(fin.body, await require('./order-private').placementFields(db, { orderId, record: pendingOrderRecord, mode: LA().modeOf({ sdk: true, body, clientHdr }), guest: cappGuest && cappGuest.guest, now: Date.now() })); return fin.respond ? fin.respond(res) : res.status(fin.status).json(fin.body);
   }
 
   // Acquire the hosted-charge lock + attempt (create-claim state machine; HOSTED-PAYMENT-PLAN.md).
@@ -2432,7 +2432,7 @@ chargeOnlineApp.all('*', async (req, res) => {
     poll_token: pollToken,
     checkout_url: hosted.url,
     /* checkout:begin gate-grant-field */
-    ...(cappGrant ? { signup_grant: cappGrant } : {}),
+    ...(cappGrant ? { signup_grant: cappGrant } : {}), ...(await require('./order-private').placementFields(db, { orderId, record: pendingOrderRecord, mode: LA().modeOf({ body, clientHdr }), guest: cappGuest && cappGuest.guest, now: Date.now() })),
     /* checkout:end gate-grant-field */
     payment_status: 'pending'
   });

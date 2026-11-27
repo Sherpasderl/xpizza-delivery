@@ -569,6 +569,8 @@
   "delivery-pin-admin.js#setDeliveryPinConfig": "infra",
   "delivery-pin.js#decide": "intake",
   "order-private.js#driverOf": "dispatch",
+  "payments/sdk/recovery.js#guestTarget": "payment",
+  "order-private.js#placementFields": "intake",
   "order-private.js#getOrderPrivate": "dispatch",
   "order-private.js#ownerOf": "dispatch",
   "index.js#pinOnOrderStatus": "dispatch",

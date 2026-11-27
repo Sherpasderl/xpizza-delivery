@@ -79,4 +79,24 @@ function makeOrderPrivate(deps) {
   }
   return { getOrderPrivate };
 }
-module.exports = { GUEST_KEY_TTL_MS, keyHash, mintGuestKey, revokeGuestKeys, makeOrderPrivate };
+// the PLACEMENT response's private fields (advisor 11-27: mirroring signup_grant; additive, only when applicable): { pin? } for a capp
+// delivery PIN order (issued here if the placement path has not — the SDK finish), { order_key? } for a capp GUEST order, minted ONLY when
+// the order has no key yet (returned ONCE: a lost first response recovers through recoverOrderAccess's re-mint). Every other order: {}
+// with ZERO reads. Never throws (a failure leaves the fields out; the PIN is still recovered at read time).
+async function placementFields(db, { orderId, record, mode, guest = null, now }) {
+  const out = {};
+  try {
+    const snap = require('./ledger/alloc-snapshot').snapshotOf(record, mode);
+    const cappDelivery = !!snap && !!snap.evidence && snap.evidence.client_deployment === DP.CAPP_DEPLOYMENT && snap.order_type === 'delivery';
+    if (cappDelivery && DP.decide(snap, (await DP.readPinConfig(db)).cfg)) {
+      const rec = await DP.issuePinIfAbsent(db, orderId, { owner_uid: record && typeof record.customer_uid === 'string' ? record.customer_uid : null, now });
+      if (rec && typeof rec.pin === 'string') out.pin = rec.pin;
+    }
+    if (guest && typeof guest.phone_hash === 'string') {
+      const has = (await db.ref('order_guest_keys').orderByChild('order_id').equalTo(orderId).limitToFirst(1).once('value')).exists();
+      if (!has) out.order_key = await mintGuestKey(db, { orderId, phoneHash: guest.phone_hash, placedAt: record && typeof record.created_at === 'number' ? record.created_at : now });
+    }
+  } catch (e) { try { console.error('placementFields: failed', e && e.code ? e.code : 'error'); } catch (_) { /* never blocks */ } }
+  return out;
+}
+module.exports = { placementFields, GUEST_KEY_TTL_MS, keyHash, mintGuestKey, revokeGuestKeys, makeOrderPrivate };

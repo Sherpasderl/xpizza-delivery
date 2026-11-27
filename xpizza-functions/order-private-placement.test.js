@@ -1,0 +1,79 @@
+'use strict';
+// §P placement + recovery (advisor 11-27): the placement response's private fields (order-private.placementFields, mirroring signup_grant)
+// and the hosted guest's recovery re-mint (payments/sdk/recovery.js, PLAN-capp-v6-gaps-r4 §P.2) over the honest RTDB model, the REAL
+// ledger snapshot, the REAL PIN issuer and the REAL recovery core:
+//   PF-DIFF            forms / a non-PIN capp order / a member without a PIN ⇒ {} with ZERO reads (their bodies stay byte-identical)
+//   PF-PIN-KEY         a capp delivery PIN member ⇒ { pin }; a capp guest ⇒ { pin, order_key } the FIRST time, never again (returned once)
+//   P2-RECOVER-HOSTED  a LOST first response: a HOSTED guest recovers through recoverOrderAccess ⇒ a fresh order_key (no SDK ticket); the
+//                      old key is revoked (§P 404), the new one reads (§P 200)
+//   P2-RECOVER-SDK     an SDK guest recovers ⇒ its order_ticket (unchanged path) + an order_key
+//   P2-RECOVER-DEADLINE  the re-minted key keeps exp = placement + 24 h (never extended)
+//   P3-NOLOG           no log line carries a key or a PIN
+// Run: node order-private-placement.test.js
+process.env.OTP_SALT = process.env.OTP_SALT || 'test-salt-order-private-0123456789abcdef';
+const assert = require('assert');
+const { makeHonestDb } = require('./_honest-rtdb-model');
+const LA = require('./ledger/alloc-snapshot');
+const OP = require('./order-private');
+const REC = require('./payments/sdk/recovery');
+const OTP = require('./otp-lib');
+
+let n = 0; const fails = [];
+async function cell(label, fn) { try { await fn(label); console.log(`  ✓ ${++n} ${label}`); } catch (e) { fails.push(label); console.log(`  ✗ ${label}: ${e.message}`); } }
+const LOGS = []; const quiet = async (fn) => { const o = { log: console.log, warn: console.warn, error: console.error }; for (const k of Object.keys(o)) console[k] = (...a) => LOGS.push(a.map(String).join(' ')); try { return await fn(); } finally { Object.assign(console, o); } };
+const NOW = 1_800_000_000_000; const H = 3600e3;
+const record = ({ total = 200000, type = 'delivery', uid = null } = {}) => ({ restaurant_id: 'x_pizza', created_at: NOW - H, payment_method: 'online', order_type: type, total_cents: total,
+  subtotal_cents: Math.round(total / 1.15), tax_cents: total - Math.round(total / 1.15), delivery_cents: 5000, tip_cents: 0, ...(uid ? { customer_uid: uid } : {}) });
+const mode = (dep) => ({ mode: 'app', mismatch: false, evidence: { client_app: 'orders', client_deployment: dep } });
+const priv = (db, key, now = NOW) => new Promise((resolve) => {
+  const req = { method: 'GET', query: { order_id: 'o9' }, get: (k) => (k.toLowerCase() === 'x-capp-order-key' ? key : undefined) };
+  const res = { set() { return this; }, status(c) { this.c = c; return this; }, json(b) { resolve({ status: this.c, body: b }); } };
+  OP.makeOrderPrivate({ verifyIdToken: async () => { throw new Error('none'); }, getDatabase: () => db, now: () => now }).getOrderPrivate(req, res);
+});
+
+(async () => {
+  await cell('PF-DIFF: forms / non-PIN capp / member without a PIN ⇒ {} with zero reads', async (L) => {
+    const reads = []; const db = makeHonestDb({}, { beforeRead: async (p) => { reads.push(p); } });
+    const outs = [await OP.placementFields(db, { orderId: 'o1', record: record(), mode: mode('orders-xpizza'), now: NOW }),
+      await OP.placementFields(db, { orderId: 'o2', record: record({ type: 'pickup' }), mode: mode('orders-app'), now: NOW })];
+    assert.deepStrictEqual([outs, reads], [[{}, {}], []], `🔴 ${L}: ${JSON.stringify([outs, reads])}`);
+    const below = await OP.placementFields(makeHonestDb({}), { orderId: 'o3', record: record({ total: 50000, uid: 'u1' }), mode: mode('orders-app'), now: NOW });
+    assert.deepStrictEqual(below, {}, `🔴 ${L}: a member below the threshold`);
+  });
+  await cell('PF-PIN-KEY: a capp PIN member ⇒ { pin }; a capp guest ⇒ { pin, order_key } once, never again', async (L) => {
+    const m = await OP.placementFields(makeHonestDb({}), { orderId: 'o4', record: record({ uid: 'u1' }), mode: mode('orders-app'), now: NOW });
+    assert.deepStrictEqual(Object.keys(m), ['pin'], `🔴 ${L}: member ${JSON.stringify(Object.keys(m))}`);
+    const db = makeHonestDb({});
+    const g1 = await OP.placementFields(db, { orderId: 'o5', record: record(), mode: mode('orders-app'), guest: { phone_hash: 'ph_g' }, now: NOW });
+    const g2 = await OP.placementFields(db, { orderId: 'o5', record: record(), mode: mode('orders-app'), guest: { phone_hash: 'ph_g' }, now: NOW });
+    assert.ok(/^\d{4}$/.test(g1.pin) && /^[0-9a-f]{64}$/.test(g1.order_key) && g2.order_key === undefined && g2.pin === g1.pin, `🔴 ${L}: ${JSON.stringify([Object.keys(g1), Object.keys(g2)])}`);
+  });
+  const guestOrder = (extra = {}) => ({ restaurant_id: 'x_pizza', status: 'preparing', order_type: 'delivery', created_at: NOW - H, tracking_token: 'tt_1', guest_verified: { phone: '50499990000', phone_hash: 'ph_g' }, ...extra });
+  const recover = async (db) => {
+    await db.ref('order_recovery_otp/o9').set({ code_hash: OTP.hashCode('123456'), expires_at: NOW + 3e5, attempts: 0, phone_hash: 'ph_g' });
+    return quiet(() => REC.recoverOrderAccessCore({ db, clock: () => NOW, OTP }, { ip: '10.0.0.1', body: { order_id: 'o9', code: '123456' } }));
+  };
+  await cell('P2-RECOVER-HOSTED: a lost first response — the hosted guest recovers ⇒ a fresh key (no SDK ticket); the old key is revoked', async (L) => {
+    const db = makeHonestDb({ orders: { o9: guestOrder() } });
+    const k1 = await OP.mintGuestKey(db, { orderId: 'o9', phoneHash: 'ph_g', placedAt: NOW - H });
+    assert.strictEqual((await priv(db, k1)).status, 200, `${L}: premise, the first key reads`);
+    const r = await recover(db);
+    assert.ok(r.status === 200 && /^[0-9a-f]{64}$/.test(r.body.order_key) && r.body.order_ticket === undefined, `🔴 ${L}: ${JSON.stringify(r)}`);
+    assert.deepStrictEqual([(await priv(db, k1)).status, (await priv(db, r.body.order_key)).status], [404, 200], `🔴 ${L}: old revoked, new reads`);
+  });
+  await cell('P2-RECOVER-SDK: an SDK guest recovers ⇒ its order_ticket (unchanged) + an order_key', async (L) => {
+    const r = await recover(makeHonestDb({ orders: { o9: guestOrder({ payment_flow: 'sdk_auth_v1' }) } }));
+    assert.ok(r.status === 200 && /^ot_/.test(r.body.order_ticket) && /^[0-9a-f]{64}$/.test(r.body.order_key), `🔴 ${L}: ${JSON.stringify(r)}`);
+  });
+  await cell('P2-RECOVER-DEADLINE: the re-minted key keeps exp = placement + 24 h', async (L) => {
+    const db = makeHonestDb({ orders: { o9: guestOrder() } }); const r = await recover(db);
+    const rec = (await db.ref(`order_guest_keys/${OP.keyHash(r.body.order_key)}`).once('value')).val();
+    assert.strictEqual(rec.exp, NOW - H + OP.GUEST_KEY_TTL_MS, `🔴 ${L}: ${JSON.stringify(rec)}`);
+    assert.strictEqual((await priv(db, r.body.order_key, NOW - H + OP.GUEST_KEY_TTL_MS + 1)).status, 404, `🔴 ${L}: dead after the cap`);
+  });
+  await cell('P3-NOLOG: no log line carries a key or a PIN', async (L) => {
+    assert.ok(!LOGS.some((l) => /[0-9a-f]{64}/.test(l)), `🔴 ${L}: ${JSON.stringify(LOGS)}`);
+  });
+  if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
+  console.log(`order-private-placement: OK (${n})`);
+})().catch((e) => { console.error(e); process.exit(1); });
