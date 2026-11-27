@@ -183,10 +183,12 @@ const snap = (o, dep = 'orders-app') => LA.snapshotOf(o, { mode: 'app', mismatch
   });
   await cell('V6-ONCE-NEG: a placed order decided NOT required stays so after the threshold is lowered (never re-decided)', async (L) => {
     const o = { ...orderOf({ total: 107000 }), status: 'preparing' };   // food 100000 < 150000
-    const db = makeHonestDb({ orders: { on1: o }, ledger_alloc: { on1: snap(o) } });
+    const reads = []; const db = makeHonestDb({ orders: { on1: o }, ledger_alloc: { on1: snap(o) } }, { beforeRead: async (pth) => { reads.push(pth); } });
     await db.ref().update(DP.placementPinUpdates('on1', snap(o), { min_food_cents: 150000 }, { now: 1 }));
     await db.ref('platform_config/delivery_pin').set({ min_food_cents: 90000 });
+    reads.length = 0;
     assert.strictEqual(await DP.ensurePin(db, 'on1', 2), null, `🔴 ${L}: not re-decided`);
+    assert.ok(!reads.some((x) => x.startsWith('ledger_alloc') || x.startsWith('platform_config')), `🔴 ${L}: a stored «not required» answers from the decision alone (no snapshot / setting read: ${reads})`);
     assert.strictEqual((await db.ref('delivery_pins/on1').once('value')).val(), null, `🔴 ${L}: no PIN`);
   });
   await cell('V6-TERM-ISSUE: issuance refuses a terminal / ever-cancelled order; a cancel landing DURING issuance purges it (post-check) and returns nothing', async (L) => {
