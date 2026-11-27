@@ -37,16 +37,23 @@ const priv = (db, key, now = NOW) => new Promise((resolve) => {
     const outs = [await OP.placementFields(db, { orderId: 'o1', record: record(), mode: mode('orders-xpizza'), now: NOW }),
       await OP.placementFields(db, { orderId: 'o2', record: record({ type: 'pickup' }), mode: mode('orders-app'), now: NOW })];
     assert.deepStrictEqual([outs, reads], [[{}, {}], []], `🔴 ${L}: ${JSON.stringify([outs, reads])}`);
-    const below = await OP.placementFields(makeHonestDb({}), { orderId: 'o3', record: record({ total: 50000, uid: 'u1' }), mode: mode('orders-app'), now: NOW });
+    const below = await OP.placementFields(makeHonestDb({ orders: { o3: { status: 'new' } } }), { orderId: 'o3', record: record({ total: 50000, uid: 'u1' }), mode: mode('orders-app'), now: NOW });
     assert.deepStrictEqual(below, {}, `🔴 ${L}: a member below the threshold`);
   });
   await cell('PF-PIN-KEY: a capp PIN member ⇒ { pin }; a capp guest ⇒ { pin, order_key } once, never again', async (L) => {
-    const m = await OP.placementFields(makeHonestDb({}), { orderId: 'o4', record: record({ uid: 'u1' }), mode: mode('orders-app'), now: NOW });
+    const m = await OP.placementFields(makeHonestDb({ orders: { o4: { status: 'new' } } }), { orderId: 'o4', record: record({ uid: 'u1' }), mode: mode('orders-app'), now: NOW });
     assert.deepStrictEqual(Object.keys(m), ['pin'], `🔴 ${L}: member ${JSON.stringify(Object.keys(m))}`);
-    const db = makeHonestDb({});
+    const db = makeHonestDb({ orders: { o5: { status: 'pending_payment' } } });
     const g1 = await OP.placementFields(db, { orderId: 'o5', record: record(), mode: mode('orders-app'), guest: { phone_hash: 'ph_g' }, now: NOW });
     const g2 = await OP.placementFields(db, { orderId: 'o5', record: record(), mode: mode('orders-app'), guest: { phone_hash: 'ph_g' }, now: NOW });
     assert.ok(/^\d{4}$/.test(g1.pin) && /^[0-9a-f]{64}$/.test(g1.order_key) && g2.order_key === undefined && g2.pin === g1.pin, `🔴 ${L}: ${JSON.stringify([Object.keys(g1), Object.keys(g2)])}`);
+  });
+  await cell('PF-TERMINAL: a cancelled / absent order (an SDK expiry, a cancel racing the finish) ⇒ no private fields, nothing issued', async (L) => {
+    for (const orders of [{ o6: { status: 'cancelled' } }, {}]) {
+      const db = makeHonestDb({ orders });
+      const out = await OP.placementFields(db, { orderId: 'o6', record: record(), mode: mode('orders-app'), guest: { phone_hash: 'ph_g' }, now: NOW });
+      assert.deepStrictEqual([out, (await db.ref('delivery_pins/o6').once('value')).val(), (await db.ref('order_guest_keys').once('value')).val()], [{}, null, null], `🔴 ${L}: ${JSON.stringify(out)}`);
+    }
   });
   const guestOrder = (extra = {}) => ({ restaurant_id: 'x_pizza', status: 'preparing', order_type: 'delivery', created_at: NOW - H, tracking_token: 'tt_1', guest_verified: { phone: '50499990000', phone_hash: 'ph_g' }, ...extra });
   const recover = async (db) => {

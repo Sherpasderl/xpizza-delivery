@@ -568,6 +568,8 @@
   "delivery-pin-admin.js#answer": "infra",
   "delivery-pin-admin.js#setDeliveryPinConfig": "infra",
   "delivery-pin.js#decide": "intake",
+  "delivery-pin.js#deadOrder": "dispatch",
+  "delivery-pin.js#issuePinIfAbsent": "dispatch",
   "order-private.js#driverOf": "dispatch",
   "payments/sdk/recovery.js#guestTarget": "payment",
   "order-private.js#placementFields": "intake",

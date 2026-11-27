@@ -186,6 +186,10 @@
       ".read": false,
       ".write": false
     },
+    "delivery_pin_decisions": {
+      ".read": false,
+      ".write": false
+    },
     "order_guest_keys": {
       ".read": false,
       ".write": false,

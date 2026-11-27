@@ -35,14 +35,45 @@ const decide = (snapshot, cfg) => !!snapshot && typeof snapshot === 'object' && 
 const pinEnforced = (cfg, rid) => !!cfg && (cfg.enforce_all === true || (!!cfg.enforce_rids && typeof rid === 'string' && cfg.enforce_rids[rid] === true));
 
 const newPin = ({ owner_uid = null, now }) => ({ pin: String(crypto.randomInt(0, 10000)).padStart(4, '0'), issued_at: now, attempts: 0, seq: 0, ...(owner_uid ? { owner_uid } : {}) });
-async function issuePinIfAbsent(db, orderId, { owner_uid = null, now }) {
+// r4.2 §1.4 (#436 P1-2): TERMINAL-SAFE issuance — refuse a terminal or ever-cancelled order; create-if-absent (never overwrites); then
+// a POST-CHECK: an order that went terminal meanwhile gets its PIN purged (final) at once, and nothing is returned to show
+const deadOrder = (o) => !o || FINAL_STATUSES.has(o.status) || o.cancelled_at != null;
+async function issuePinIfAbsent(db, orderId, { owner_uid = null, now, checkOrder = true }) {
+  if (checkOrder && deadOrder((await require('./lib/rtdb-gate').afterGets(db.ref(`orders/${orderId}`), (r) => r.once('value'))).val())) return null;
   const rec = newPin({ owner_uid, now });
   const r = await db.ref(`delivery_pins/${orderId}`).transaction((cur) => (cur == null ? rec : undefined));
+  if (checkOrder) {
+    const after = (await require('./lib/rtdb-gate').afterGets(db.ref(`orders/${orderId}`), (r) => r.once('value'))).val();
+    if (deadOrder(after)) { await pinOnOrderStatus(db, orderId, after && FINAL_STATUSES.has(after.status) ? after.status : 'cancelled', now); return null; }
+  }
   return r.snapshot.val();
+}
+// #436 P2-5: the decision is made ONCE and persisted — positive OR negative — with the policy that made it:
+// delivery_pin_decisions/{oid} = { required, min_food_cents, policy_v, at } (create-if-absent). Absence = «not decided yet» (a lost
+// issue), never «not required». delivery_pins/{oid} exists only when the decision is required (the rules read its existence).
+async function decideOnce(db, orderId, snap, cfg, now) {
+  const rec = { required: decide(snap, cfg), min_food_cents: cfg.min_food_cents, policy_v: Number.isSafeInteger(cfg.version) ? cfg.version : 0, at: now };
+  const r = await db.ref(`delivery_pin_decisions/${orderId}`).transaction((cur) => (cur == null ? rec : undefined));
+  return r.snapshot.val();
+}
+// #436 P1-1: each payment path's REAL frozen snapshot — ledger_alloc (cash) ⇒ the SDK record's ⇒ the active / single attempt's — by the
+// ledger's own precedence (ledger/rebuild.js snapshotOf; never a guess)
+async function frozenSnapshot(db, orderId) {
+  const order = (await require('./lib/rtdb-gate').afterGets(db.ref(`orders/${orderId}`), (r) => r.once('value'))).val();
+  const [alloc, sdk, attempts] = await Promise.all([
+    db.ref(`ledger_alloc/${orderId}`).once('value').then((x) => x.val()),
+    order && order.payment_flow === 'sdk_auth_v1' ? db.ref(`payment_sdk/${orderId}`).once('value').then((x) => x.val()) : null,
+    db.ref('payment_attempts').orderByChild('order_id').equalTo(orderId).limitToFirst(20).once('value').then((x) => x.val() || {}),
+  ]);
+  return { order, snap: require('./ledger/rebuild').snapshotOf(alloc, sdk, order, attempts) };
 }
 
 // the PIN record the placement write carries (createOrder's own multi-path update) when the decision says so — else nothing
-const placementPinUpdates = (orderId, snapshot, cfg, { owner_uid = null, now }) => (decide(snapshot, cfg) ? { [`delivery_pins/${orderId}`]: newPin({ owner_uid, now }) } : {});
+// createOrder: the decision (positive or negative) + the PIN ride the order's OWN multi-path update (a brand-new live order)
+const placementPinUpdates = (orderId, snapshot, cfg, { owner_uid = null, now }) => {
+  const required = decide(snapshot, cfg);
+  return { [`delivery_pin_decisions/${orderId}`]: { required, min_food_cents: cfg.min_food_cents, policy_v: Number.isSafeInteger(cfg.version) ? cfg.version : 0, at: now }, ...(required ? { [`delivery_pins/${orderId}`]: newPin({ owner_uid, now }) } : {}) };
+};
 // placement helpers: the setting is read ONLY for a capp delivery snapshot (every other order: zero added reads)
 const cappDelivery = (snap) => !!snap && !!snap.evidence && snap.evidence.client_deployment === CAPP_DEPLOYMENT && snap.order_type === 'delivery';
 async function pinUpdatesFor(db, orderId, snap, { owner_uid = null, now }) {
@@ -55,7 +86,8 @@ async function pinAfterAcquire(db, orderId, record, mode, now) {
   try {
     const snap = require('./ledger/alloc-snapshot').snapshotOf(record, mode);
     if (!cappDelivery(snap)) return;
-    if (decide(snap, (await readPinConfig(db)).cfg)) await issuePinIfAbsent(db, orderId, { owner_uid: record && typeof record.customer_uid === 'string' ? record.customer_uid : null, now });
+    const d = await decideOnce(db, orderId, snap, (await readPinConfig(db)).cfg, now);
+    if (d && d.required) await issuePinIfAbsent(db, orderId, { owner_uid: record && typeof record.customer_uid === 'string' ? record.customer_uid : null, now });
   } catch (e) { try { console.error('delivery_pin_issue_failed', e && e.code ? e.code : 'error'); } catch (_) { /* never blocks */ } }
 }
 // RECOVERY (advisor 11-27): a lost issue (the hosted / SDK create-if-absent after the acquire) is re-run at read / verify time from the
@@ -64,16 +96,21 @@ async function pinAfterAcquire(db, orderId, record, mode, now) {
 async function ensurePin(db, orderId, now) {
   const cur = (await db.ref(`delivery_pins/${orderId}`).once('value')).val();
   if (cur) return cur;
-  const [snap, ownerUid, c] = await Promise.all([db.ref(`ledger_alloc/${orderId}`).once('value').then((x) => x.val()), db.ref(`orders/${orderId}/customer_uid`).once('value').then((x) => x.val()), readPinConfig(db)]);
-  if (!snap) { try { console.warn('delivery_pin_snapshot_absent'); } catch (_) { /* never blocks */ } return null; }
-  if (!decide(snap, c.cfg)) return null;
-  return issuePinIfAbsent(db, orderId, { owner_uid: typeof ownerUid === 'string' ? ownerUid : null, now });
+  const stored = (await db.ref(`delivery_pin_decisions/${orderId}`).once('value')).val();
+  if (stored && stored.required !== true) return null;   // decided ONCE: not required (never re-decided after a threshold change)
+  const { order: ord, snap: fz } = await frozenSnapshot(db, orderId);
+  if (stored && stored.required === true) return issuePinIfAbsent(db, orderId, { owner_uid: ord && typeof ord.customer_uid === 'string' ? ord.customer_uid : null, now });   // a lost issue of a decided PIN
+  if (!fz) { try { console.warn('delivery_pin_snapshot_absent'); } catch (_) { /* never blocks */ } return null; }
+  const d = await decideOnce(db, orderId, fz, (await readPinConfig(db)).cfg, now);
+  if (!d || d.required !== true) return null;
+  return issuePinIfAbsent(db, orderId, { owner_uid: ord && typeof ord.customer_uid === 'string' ? ord.customer_uid : null, now });
 }
 
 // ── the driver / Central cores (PLAN-delivery-pin-r1 §2.2–2.5; r4 state from the STORED decision + the selector). The caller is already
 // authenticated (the endpoint checks the driver / dispatcher); these check the TASK ownership, the order, and decide in ONE transaction
 // with its own event (an in-record outbox: never a decision without its event).
 const FINAL = require('./sweep-pending').HEAL_TERMINAL_STATUSES;
+const FINAL_STATUSES = FINAL;
 const PIN_RE = /^\d{4}$/;
 const REASONS = new Set(['no_contesta', 'sin_codigo', 'codigo_no_funciona', 'otro']);
 const clampAttempts = (x) => (Number.isSafeInteger(x) && x >= 3 && x <= 10 ? x : DEFAULT_MAX_ATTEMPTS);
@@ -149,4 +186,4 @@ async function pinOnOrderStatus(db, orderId, status, now) {
   });
 }
 
-module.exports = { pinUpdatesFor, pinAfterAcquire, placementPinUpdates, ensurePin, verifyCore, stateCore, overrideCore, pinOnOrderStatus, DEFAULT_MIN_FOOD_CENTS, DEFAULT_MAX_ATTEMPTS, CAPP_DEPLOYMENT, readPinConfig, decide, pinEnforced, issuePinIfAbsent };
+module.exports = { decideOnce, frozenSnapshot, pinUpdatesFor, pinAfterAcquire, placementPinUpdates, ensurePin, verifyCore, stateCore, overrideCore, pinOnOrderStatus, DEFAULT_MIN_FOOD_CENTS, DEFAULT_MAX_ATTEMPTS, CAPP_DEPLOYMENT, readPinConfig, decide, pinEnforced, issuePinIfAbsent };

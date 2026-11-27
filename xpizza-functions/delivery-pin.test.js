@@ -50,7 +50,7 @@ const snap = (o, dep = 'orders-app') => LA.snapshotOf(o, { mode: 'app', mismatch
     for (const [cfg, rid, want] of M) assert.strictEqual(DP.pinEnforced(cfg, rid), want, `🔴 ${L}: ${JSON.stringify([cfg, rid])}`);
   });
   await cell('V6-C-ISSUE: create-if-absent — a 4-digit PIN, attempts 0; a second issue never replaces it', async (L) => {
-    const db = makeHonestDb({});
+    const db = makeHonestDb({ orders: { o1: { status: 'preparing' } } });
     const a = await DP.issuePinIfAbsent(db, 'o1', { owner_uid: 'u1', now: 10 });
     assert.ok(/^\d{4}$/.test(a.pin) && a.attempts === 0 && a.owner_uid === 'u1' && a.issued_at === 10, `🔴 ${L}: ${JSON.stringify(a)}`);
     const b = await DP.issuePinIfAbsent(db, 'o1', { owner_uid: 'u2', now: 20 });
@@ -139,7 +139,47 @@ const snap = (o, dep = 'orders-app') => LA.snapshotOf(o, { mode: 'app', mismatch
     const cfg = { min_food_cents: 150000 };
     const yes = DP.placementPinUpdates('o1', snap(orderOf({ total: 157000 })), cfg, { owner_uid: 'u1', now: 2 });
     assert.ok(yes['delivery_pins/o1'] && /^\d{4}$/.test(yes['delivery_pins/o1'].pin), `🔴 ${L}: ${JSON.stringify(yes)}`);
-    assert.deepStrictEqual(DP.placementPinUpdates('o1', snap(orderOf({ total: 156999 })), cfg, { now: 2 }), {}, `🔴 ${L}: below`);
+    const no = DP.placementPinUpdates('o1', snap(orderOf({ total: 156999 })), cfg, { now: 2 });
+    assert.deepStrictEqual(Object.keys(no), ['delivery_pin_decisions/o1'], `🔴 ${L}: below ⇒ only the (negative) decision`);
+    assert.strictEqual(no['delivery_pin_decisions/o1'].required, false, `🔴 ${L}: below ⇒ required:false persisted`);
+  });
+  // ── #436: the real per-path snapshots, the ONCE decision, terminal-safe issuance ──
+  const cappMode = { mode: 'app', mismatch: false, evidence: { client_app: 'orders', client_deployment: 'orders-app' } };
+  const liveRec = (extra = {}) => ({ ...orderOf({ total: 200000 }), status: 'pending_payment', payment_method: 'online', customer_uid: 'u1', ...extra });
+  await cell('V6-REC-HOSTED: a lost issue on a HOSTED order recovers from the attempt snapshot written by the REAL acquireHostedAttempt', async (L) => {
+    const db = makeHonestDb({}); const rec = liveRec();
+    const r = await require('./pixelpay-hosted-charge').acquireHostedAttempt(db, 'oh1', rec, 'fp1', 1000, [], undefined, undefined, null, false, false, false, false, null, null, rec.tip_cents, false, null, LA.snapshotOf(rec, cappMode));
+    assert.strictEqual(r.outcome, 'claimed', `${L}: premise, the real acquire claimed (${JSON.stringify(r).slice(0, 160)})`);
+    assert.strictEqual((await db.ref('ledger_alloc/oh1').once('value')).val(), null, `${L}: premise, no cash snapshot`);
+    const got = await DP.ensurePin(db, 'oh1', 2000);
+    assert.ok(got && /^\d{4}$/.test(got.pin) && (await db.ref('delivery_pin_decisions/oh1/required').once('value')).val() === true, `🔴 ${L}: ${JSON.stringify(got)}`);
+  });
+  await cell('V6-REC-SDK: a lost issue on an SDK order recovers from the SDK record snapshot (the coordinator\'s own expression, the REAL createRecord)', async (L) => {
+    const rec = liveRec({ payment_flow: 'sdk_auth_v1' }); const db = makeHonestDb({ orders: { os1: rec } });
+    await require('./payments/sdk/record').createRecord(db, 'os1', { flow: 'sdk_auth_v1', phase: 'open', committed_revision: 0, fulfillment_total_cents: rec.total_cents, created_at: 1, ttl_at: 9e15,
+      ledger: LA.snapshotOf(rec, LA.modeOf({ sdk: true, clientHdr: { app: null, deployment: 'orders-app' } })) });
+    const got = await DP.ensurePin(db, 'os1', 2000);
+    assert.ok(got && /^\d{4}$/.test(got.pin), `🔴 ${L}: ${JSON.stringify(got)}`);
+  });
+  await cell('V6-ONCE-NEG: a placed order decided NOT required stays so after the threshold is lowered (never re-decided)', async (L) => {
+    const o = { ...orderOf({ total: 107000 }), status: 'preparing' };   // food 100000 < 150000
+    const db = makeHonestDb({ orders: { on1: o }, ledger_alloc: { on1: snap(o) } });
+    await db.ref().update(DP.placementPinUpdates('on1', snap(o), { min_food_cents: 150000 }, { now: 1 }));
+    await db.ref('platform_config/delivery_pin').set({ min_food_cents: 90000 });
+    assert.strictEqual(await DP.ensurePin(db, 'on1', 2), null, `🔴 ${L}: not re-decided`);
+    assert.strictEqual((await db.ref('delivery_pins/on1').once('value')).val(), null, `🔴 ${L}: no PIN`);
+  });
+  await cell('V6-TERM-ISSUE: issuance refuses a terminal / ever-cancelled order; a cancel landing DURING issuance purges it (post-check) and returns nothing', async (L) => {
+    for (const o of [{ status: 'cancelled' }, { status: 'delivered' }, { status: 'preparing', cancelled_at: 5 }]) {
+      const db = makeHonestDb({ orders: { ot: o } });
+      assert.strictEqual(await DP.issuePinIfAbsent(db, 'ot', { now: 1 }), null, `🔴 ${L}: ${JSON.stringify(o)}`);
+      assert.strictEqual((await db.ref('delivery_pins/ot').once('value')).val(), null, `🔴 ${L}: nothing written`);
+    }
+    let raced = false;
+    const db = makeHonestDb({ orders: { or: { status: 'preparing' } } }, { beforeTx: async (p, api) => { if (!raced && p === 'delivery_pins/or') { raced = true; await api.ref('orders/or/status').set('cancelled'); } } });
+    const got = await DP.issuePinIfAbsent(db, 'or', { now: 1 });
+    const node = (await db.ref('delivery_pins/or').once('value')).val();
+    assert.ok(raced && got === null && node && node.pin === undefined && node.final === 'cancelled', `🔴 ${L}: ${JSON.stringify([got, node])}`);
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`delivery-pin: OK (${n})`);

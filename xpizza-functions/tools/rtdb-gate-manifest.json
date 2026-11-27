@@ -205,9 +205,17 @@
    "count": 2,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
-  "delivery-pin.js|ensurePin|once|orders/{}/customer_uid": {
+  "delivery-pin.js|issuePinIfAbsent|once|orders/{}": {
+   "count": 2,
+   "disposition": "GATED-LISTEN"
+  },
+  "delivery-pin.js|frozenSnapshot|once|orders/{}": {
    "count": 1,
-   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+   "disposition": "GATED-LISTEN"
+  },
+  "delivery-pin.js|frozenSnapshot|once|payment_attempts": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
   "delivery-pin.js|taskCtx|once|orders/{}": {
    "count": 1,
@@ -668,6 +676,10 @@
   "order-private.js|getOrderPrivate|once|orders/{}": {
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "order-private.js|placementFields|once|orders/{}": {
+   "count": 1,
+   "disposition": "GATED-LISTEN"
   },
   "payments/review-attest.js|attestManualReview|once|orders/{}": {
    "count": 1,
@@ -1419,11 +1431,20 @@
   "customer-push.js|makeCustomerPush": [
    "index.js|(top) > customer-push.js|makeCustomerPush"
   ],
-  "delivery-pin.js|ensurePin": [
-   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|overrideCore > delivery-pin.js|ensurePin",
-   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|stateCore > delivery-pin.js|ensurePin",
-   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|verifyCore > delivery-pin.js|ensurePin",
-   "order-private.js|getOrderPrivate > delivery-pin.js|ensurePin"
+  "delivery-pin.js|frozenSnapshot": [
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|overrideCore > delivery-pin.js|ensurePin > delivery-pin.js|frozenSnapshot",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|stateCore > delivery-pin.js|ensurePin > delivery-pin.js|frozenSnapshot",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|verifyCore > delivery-pin.js|ensurePin > delivery-pin.js|frozenSnapshot",
+   "order-private.js|getOrderPrivate > delivery-pin.js|ensurePin > delivery-pin.js|frozenSnapshot"
+  ],
+  "delivery-pin.js|issuePinIfAbsent": [
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|overrideCore > delivery-pin.js|ensurePin > delivery-pin.js|issuePinIfAbsent",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|stateCore > delivery-pin.js|ensurePin > delivery-pin.js|issuePinIfAbsent",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|verifyCore > delivery-pin.js|ensurePin > delivery-pin.js|issuePinIfAbsent",
+   "index.js|chargeOnlineApp.all > delivery-pin.js|pinAfterAcquire > delivery-pin.js|issuePinIfAbsent",
+   "index.js|chargeOnlineApp.all > order-private.js|placementFields > delivery-pin.js|issuePinIfAbsent",
+   "index.js|createOrderApp.all > order-private.js|placementFields > delivery-pin.js|issuePinIfAbsent",
+   "order-private.js|getOrderPrivate > delivery-pin.js|ensurePin > delivery-pin.js|issuePinIfAbsent"
   ],
   "delivery-pin.js|taskCtx": [
    "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|overrideCore > delivery-pin.js|taskCtx",
@@ -1810,6 +1831,10 @@
   ],
   "order-private.js|getOrderPrivate": [
    "order-private.js|getOrderPrivate"
+  ],
+  "order-private.js|placementFields": [
+   "index.js|chargeOnlineApp.all > order-private.js|placementFields",
+   "index.js|createOrderApp.all > order-private.js|placementFields"
   ],
   "payments/review-attest.js|attestManualReview": [
    "index.js|exports.attestManualReview > payments/review-attest.js|endpoint > payments/review-attest.js|attestManualReview"

@@ -88,9 +88,14 @@ async function placementFields(db, { orderId, record, mode, guest = null, now })
   try {
     const snap = require('./ledger/alloc-snapshot').snapshotOf(record, mode);
     const cappDelivery = !!snap && !!snap.evidence && snap.evidence.client_deployment === DP.CAPP_DEPLOYMENT && snap.order_type === 'delivery';
-    if (cappDelivery && DP.decide(snap, (await DP.readPinConfig(db)).cfg)) {
-      const rec = await DP.issuePinIfAbsent(db, orderId, { owner_uid: record && typeof record.customer_uid === 'string' ? record.customer_uid : null, now });
-      if (rec && typeof rec.pin === 'string') out.pin = rec.pin;
+    if (!cappDelivery && !(guest && typeof guest.phone_hash === 'string')) return out;   // every other order: ZERO reads
+    // #436 P1-2: nothing private on a terminal / ever-cancelled / absent order (an SDK outcome:expired, a cancel racing the finish)
+    const ord = (await require('./lib/rtdb-gate').afterGets(db.ref(`orders/${orderId}`), (r) => r.once('value'))).val();
+    if (!ord || FINAL.has(ord.status) || ord.cancelled_at != null) return out;
+    if (cappDelivery) {
+      const d = await DP.decideOnce(db, orderId, snap, (await DP.readPinConfig(db)).cfg, now);
+      const rec = d && d.required ? await DP.issuePinIfAbsent(db, orderId, { owner_uid: record && typeof record.customer_uid === 'string' ? record.customer_uid : null, now }) : null;
+      if (rec && typeof rec.pin === 'string') out.pin = rec.pin;   // null when the post-check found the order terminal
     }
     if (guest && typeof guest.phone_hash === 'string') {
       const has = (await db.ref('order_guest_keys').orderByChild('order_id').equalTo(orderId).limitToFirst(1).once('value')).exists();
