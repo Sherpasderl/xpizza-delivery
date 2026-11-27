@@ -99,6 +99,7 @@ let clock = Date.now();
 const charge = (body, h = APP_H) => post(app.chargeOnlineOrder, body, h);
 const cash = (body, h = APP_H) => post(app.createOrder, body, h);
 const crypto = require('crypto');
+const fsys = require('fs');
 const AD = require('../account-delete');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
@@ -199,7 +200,7 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'capp-del-responses.json');
     const L = 'u_s3_qlive_00000001'; await profile(L);
     const c = capp('x_pizza', 's3_q', { pay: 'cash', mode: 'delivery' });
     const norm = (r) => { const j = JSON.parse(JSON.stringify(r.json || {})); for (const k of ['quote_token', 'expires_at', 'issued_at', 'token']) delete j[k]; return [r.status, j]; };
-    for (const [name, h] of [['quoteRedemption', app.quoteRedemption], ['quoteOrder', app.quoteOrder]]) {
+    for (const [name, h] of [['quoteOrder', app.quoteOrder]]) {   // quoteRedemption answers only with redemption ON + a valid reward (its site: unit S3-CAPP-UID)
       const q = (hdr) => post(h, c.body, hdr);
       const [fr, fl] = [await q({ ...FORM_H('orders-xpizza'), ...MEM(R) }), await q({ ...FORM_H('orders-xpizza'), ...MEM(L) })];
       assert.strictEqual(fr.status, 200, `premise: ${name} answers (${fr.text.slice(0, 200)})`);
@@ -207,7 +208,7 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'capp-del-responses.json');
       const [cr, cg] = [await q({ ...APP_H, ...MEM(R) }), await q({ ...APP_H })];
       assert.deepStrictEqual(norm(cr), norm(cg), `🔴 E-QUOTE-FORMS ${name}: the capp prices a requested member exactly as a guest`);
     }
-    ok('E-QUOTE-FORMS: forms unchanged for a requested member (quoteRedemption + quoteOrder); the capp prices it as a guest');
+    ok('E-QUOTE-FORMS: forms unchanged for a requested member (quoteOrder / delivery-wire); the capp prices it as a guest');
   }
   // ═══ E-RECORD: C-1's fixture — every scenario from the REAL producers ═══
   {
