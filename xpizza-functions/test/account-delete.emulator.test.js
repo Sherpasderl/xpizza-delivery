@@ -202,7 +202,11 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'capp-del-responses.json');
     const norm = (r) => { const j = JSON.parse(JSON.stringify(r.json || {})); for (const k of ['quote_token', 'expires_at', 'issued_at', 'token']) delete j[k]; return [r.status, j]; };
     for (const [name, h] of [['quoteOrder', app.quoteOrder]]) {   // quoteRedemption answers only with redemption ON + a valid reward (its site: unit S3-CAPP-UID)
       const q = (hdr) => post(h, c.body, hdr);
-      const [fr, fl] = [await q({ ...FORM_H('orders-xpizza'), ...MEM(R) }), await q({ ...FORM_H('orders-xpizza'), ...MEM(L) })];
+      Object.assign(TIMING, { delayMs: 0, fail: false, match: new RegExp(`^(user_profiles/${R}/deleting_at|user_private/${R}/deleted_at)$`), late: [] });
+      const fr = await q({ ...FORM_H('orders-xpizza'), ...MEM(R) });
+      const formReads = TIMING.late.slice(); TIMING.match = null;
+      assert.deepStrictEqual(formReads, [], `🔴 E-QUOTE-FORMS ${name}: a form quote reads NO member tombstone (rule 27: forms do no new work) — ${formReads}`);
+      const fl = await q({ ...FORM_H('orders-xpizza'), ...MEM(L) });
       assert.strictEqual(fr.status, 200, `premise: ${name} answers (${fr.text.slice(0, 200)})`);
       assert.deepStrictEqual(norm(fr), norm(fl), `🔴 E-QUOTE-FORMS ${name}: a form prices a requested member exactly as a live one`);
       const [cr, cg] = [await q({ ...APP_H, ...MEM(R) }), await q({ ...APP_H })];
