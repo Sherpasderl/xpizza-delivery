@@ -8809,6 +8809,75 @@ test('V9-WIRE: a placed order carries its store\'s directory hub coordinates', a
   } finally { S.w.close(); }
 });
 
+// V-11 (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117, decision «Crédito Enviado por Sherpa» 2026-10-21): a customer who ARRIVES on a
+// restaurant's direct link (/r/{rid}) stays in that store's world for the tab — no tab bar / desktop nav, the credit «Enviado por Sherpa»
+// once at the foot of the order screen (never on the store), «Hacer otro pedido» returns to THAT store. Every restaurant the same (rule 1)
+const LINK_FETCH = () => ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh12' }));
+async function linkBoot(path = '/r/x_pizza', x = {}) {
+  const S = routeShell(path, { apiFetch: LINK_FETCH(), geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: 15.52, longitude: -88.04 } }) }, ...x });
+  for (let i = 0; i < 6 && !S.ui.store(); i++) await flush();
+  return S;
+}
+async function placeInStore(S) {
+  const ui = S.ui.store().ui; const plain = ui.menu.dishes.find((d) => !d.launcher && !d.variantOf && !ui.menu.pickupOnlyCats.has(String(d.cat)));
+  ui.cart.inc(plain.key); ui.render(); S.click('#cart-bar'); S.click('[data-act="checkout"]'); await flush(); await flush();
+  const type = (sel, v) => { const el = S.q(sel); assert.ok(el, `premise: ${sel}`); el.value = v; el.dispatchEvent(new S.w.Event('input', { bubbles: true })); };
+  S.click('[data-act="pin"]'); await flush(); S.click('[data-act="pin-done"]'); await flush();
+  type('#f-details', 'Portón negro'); type('#f-name', 'Ana'); type('#f-phone', '9999 0000'); await flush();
+  S.click('[data-act="pay"][data-val="cash"]'); await flush();
+  S.click('#cta'); await flush(); S.click('#layer [data-act="placing-go"]'); await flush(); await flush(); await flush(700);
+}
+test('V11-TABS: arriving on /r/{rid} ⇒ no tab bar and no desktop nav on the store AND on the order screen; an app-entry order keeps them', async () => {
+  const S = await linkBoot();
+  try {
+    assert.ok(S.ui.store() && S.ui.store().rid === 'x_pizza', 'premise: the link opened its store');
+    assert.equal(S.q('.tabbar'), null, '🔴 V11-TABS: the link entry shows the tab bar on the store');
+    await placeInStore(S);
+    assert.equal(txt(S.q('.mk-title')), 'Pedido recibido', 'premise: the order screen');
+    assert.equal(S.q('.tabbar'), null, '🔴 V11-TABS: the link entry shows the tab bar on the order screen');
+    assert.equal(S.q('.desknav'), null, '🔴 V11-TABS: the link entry shows the desktop nav');
+  } finally { S.w.close(); }
+  const A = bootShell({ apiFetch: LINK_FETCH(), geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: 15.52, longitude: -88.04 } }) } });
+  try { await flush(); await placeShellCash(A); assert.ok(A.q('.tabbar'), '🔴 V11-TABS: an app-entry order lost its tab bar'); } finally { A.w.close(); }
+});
+test('V11-CREDIT: the link world\'s order screen carries «Enviado por Sherpa» ONCE at its foot; the store never does; an app-entry order never does', async () => {
+  const S = await linkBoot();
+  try {
+    assert.equal(S.qa('.credit').filter((c) => /Enviado por/.test(c.textContent)).length, 0, '🔴 V11-CREDIT: the credit on the store');
+    await placeInStore(S);
+    const c = S.qa('.credit').filter((x) => /Enviado por/.test(x.textContent));
+    assert.deepEqual(c.map(txt), ['Enviado por Sherpa'], '🔴 V11-CREDIT: the link world\'s order screen does not carry the credit once');
+    assert.equal(c[0].querySelector('b') && c[0].querySelector('b').textContent, 'Sherpa', 'v6: «Sherpa» in bold');
+  } finally { S.w.close(); }
+  const A = bootShell({ apiFetch: LINK_FETCH(), geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: 15.52, longitude: -88.04 } }) } });
+  try { await flush(); await placeShellCash(A); assert.equal(A.qa('.credit').filter((x) => /Enviado por/.test(x.textContent)).length, 0, '🔴 V11-CREDIT: an app-entry order carries the credit'); } finally { A.w.close(); }
+});
+test('V11-AGAIN: «Hacer otro pedido» in the link world returns to THAT store (still no tab bar; v6 draws no close there); leaving the store (a device Back ⇒ Inicio) brings the app chrome back', async () => {
+  const S = await linkBoot();
+  try {
+    await placeInStore(S);
+    S.click('[data-act="order-again"]'); await flush(); await flush();
+    assert.ok(S.ui.store() && S.ui.store().rid === 'x_pizza', '🔴 V11-AGAIN: «Hacer otro pedido» did not return to the link\'s store');
+    assert.equal(S.q('.tabbar'), null, 'still the link world');
+  } finally { S.w.close(); }
+  const L = await linkBoot();
+  try {
+    assert.equal(L.q('[data-act="order-close"]'), null, 'premise: no close in the link world (v6)');
+    L.w.history.back(); await flush(); await flush(); await flush();
+    assert.equal(L.ui.store(), null, 'premise: the device Back left the store');
+    assert.ok(L.q('.tabbar'), '🔴 V11-AGAIN: leaving the link world (Back to Inicio) did not bring the tab bar back');
+  } finally { L.w.close(); }
+});
+test('V11-GONE: a direct link to a store the directory does not list lands on Inicio WITH the app chrome (never a chrome-less dead end)', async () => {
+  const S = routeShell('/r/tb_nolisted');
+  try {
+    for (let i = 0; i < 8; i++) await flush();
+    assert.equal(S.ui.store(), null, 'premise: no store opened');
+    assert.equal(where(S), '/', 'premise: back on Inicio');
+    assert.ok(S.q('.tabbar'), '🔴 V11-GONE: the gone link left Inicio without the tab bar');
+  } finally { S.w.close(); }
+});
+
 // ── C-1 outcomes: every server answer is S-3's REAL handler's (fixtures/c1del/capp-del-responses.json, recorded by 5f's S-3 emulator suite
 // @58550c64f from account-delete.makeDeleteAccountHandler + signup-platform.makeSignupPlatform; the file's own sha256 is checked). The
 // stub answers the scripted scenarios IN ORDER and refuses a request whose method is not the scenario's (never laxer than the handler) ──

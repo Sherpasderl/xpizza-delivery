@@ -152,6 +152,20 @@
     const routing = o.routing === true && !!CappRoutes && !!win && !!win.history && !!win.location;
     let pendingRoute = null, navGen = 0, hydrating = false, storeRoute = { step: 'store' }, booted = false, bootMode = 'none';
     const bootPath = routing ? String(win.location.pathname || '/') : '/';   // read BEFORE any paint could reflect over it
+    // V-11 (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): a tab that ARRIVES on a restaurant's direct link (/r/{rid}) stays in that
+    // store's world — no tab bar / desktop nav, the «Enviado por Sherpa» credit on the order screen, «Hacer otro pedido» back to that store —
+    // until the customer leaves it (any app tab). It STARTS when the cold link actually mounts its store: while the link is still resolving
+    // Inicio keeps its chrome (a user navigation cancels the pending link, D-4a). Kept for the tab (sessionStorage), so a reload inside the
+    // link world (its order screen) stays in it
+    const ENTRY_KEY = 'capp:entry';
+    const ssGet = () => { try { return win.sessionStorage.getItem(ENTRY_KEY); } catch (_) { return null; } };
+    const ssSet = (v) => { try { if (v) win.sessionStorage.setItem(ENTRY_KEY, v); else win.sessionStorage.removeItem(ENTRY_KEY); } catch (_) {} };
+    let entryLink = (() => { const r0 = routing ? CappRoutes.parse(bootPath) : null; return routing && !(r0 && r0.name === 'store') && ssGet() === 'link'; })();
+    function enterLink() { entryLink = true; ssSet('link'); }
+    const entryOf = () => (entryLink ? 'link' : 'app');
+    function leaveLink() { if (!entryLink) return; entryLink = false; ssSet(null); }
+    let navQuiet = 0;   // the shell's OWN hops (a placed order's screen, a reload onto it) are not the customer leaving the link world
+    const quietly = (f) => { navQuiet++; try { return f(); } finally { navQuiet--; } };
     const CappView = pick(o, 'CappView', './capp-view.js');
     const view = CappView ? CappView.createView(win, { timers: T }) : null;
     // G6: with the runtime's signup config (runtime.signup = { firebase, endpoints }) the shell owns the auth: the Firebase adapter
@@ -911,7 +925,7 @@
       if (r.name === 'search' || r.name === 'account' || r.name === 'orders') { nav.tab({ name: r.name }); return; }
       if (r.name !== 'store') return;
       // a reload on an active order's own URL ⇒ its order screen (the device's record), never a fresh checkout
-      if (r.step === 'pago' && activeOrder() && S.order.rid === r.rid) { if (nav.tab({ name: 'orders' })) nav.go({ name: 'order' }); return; }
+      if (r.step === 'pago' && activeOrder() && S.order.rid === r.rid) { if (ssGet() === 'link') entryLink = true; quietly(() => { if (nav.tab({ name: 'orders' })) nav.go({ name: 'order' }); }); return; }   // V-11: a reload onto the link's order stays in its world
       // Codex Pedidos r2: the device's record for THIS store whose owner is not resolved yet (a member session restoring) ⇒ the route
       // decision WAITS for the identity (identityChanged), then lands on the order or falls back to the store
       if (r.step === 'pago' && S.order && S.order.rid === r.rid && ownerNow() === null && !CappOrder.FINAL.has(S.order.status)) { awaitOrderRoute = { r, gen: navGen }; return; }
@@ -931,6 +945,7 @@
         p.mounted = true; hydrating = true;
         let ok = false; try { ok = nav.go({ name: 'store', rid, dish: null }, saveScreen()); } finally { hydrating = false; }
         if (!ok || !S.store || S.store.rid !== rid || p.gen !== navGen) { if (pendingRoute === p) pendingRoute = null; reflect(); return; }
+        enterLink();   // V-11: the cold link reached its store — the link world begins
         continueRoute(p);
       }
     }
@@ -963,6 +978,7 @@
     // ── the shell navigation (one history owner) ──
     const nav = CappShellNav.createShellNav({ win, home: { name: 'home' },
       onShow: (entry, x) => {
+        if (!hydrating && !navQuiet && ['home', 'search', 'orders', 'account'].includes(entry.name)) leaveLink();   // V-11: an app tab leaves the link world
         if (!hydrating) cancelRoute();   // any user navigation cancels a pending cold link
         reorderGen++;   // … and voids a «Volver a pedir» tap still awaiting its receipt (Codex backfill P2: a round trip to the same tab)
         if (entry.name === 'store') { storeRoute = { step: 'store' }; if (!mountStore(entry)) T.setTimeout(() => nav.back(), 0); else if (S.reopenCart === entry.rid && S.store) { S.reopenCart = null; clearHandoff(); S.store.ui.openCart(); S.store.ui.resumeVerification(); } else if (S.reorderOpen === entry.rid && S.store) { S.reorderOpen = null; S.store.ui.openCart(); toast('Pedido cargado en tu carrito'); } reflect(); return; }
@@ -1085,7 +1101,7 @@
     const addrVm = () => { const sv = savedInUse(), busy = !!S.addrPick || gate === 'held'; return sv ? { short: sv.label, line: `${sv.label} · ${sv.detected}`, busy } : { short: 'Tu ubicación', line: S.loc ? 'Tu ubicación' : bookLoad() === 'pending' ? 'cargando tu dirección' : 'Agregá tu dirección', busy }; };   /* book-state Q4 (a): the SPOKEN label while the book loads — nothing changes on screen */   // r3: busy = a pick in flight (the pill waits)   // v6 :1507-1508
     const memberInitial = () => (authNow() === 'member' && S.member && S.member.name ? String(S.member.name).trim().charAt(0).toUpperCase() || null : null);
     // C-6c (D-3 r3 frame 2a): the desktop store page carries the shell's top bar — no tab is current there
-    const storeChrome = () => CappHome.desknavHtml({ tab: 'store', q: '', addr: addrVm(), memberInitial: memberInitial() });
+    const storeChrome = () => CappHome.desknavHtml({ tab: 'store', q: '', addr: addrVm(), memberInitial: memberInitial(), entry: entryOf() });
     // C-1a (PLAN-capp-c1-build r0 §3, no pop-in): a Home card's rating is FROZEN for the visit — taken the first time that card is
     // painted in this Home visit (a cold list paints each card WITH its rating in one shot); a revalidation that brings new ratings
     // while Home stays visible inserts nothing; the next Home entry (any other tab rendered in between) adopts them
@@ -1102,8 +1118,8 @@
         return { ...r, cfg, view: viewOf(r.rid, r.entry), menuState: e ? e.state : null, held: !!S.held && S.held.rid === r.rid, ...(homeSeen ? { seenRatings: seenRatingsOf(r) } : {}) };
       });
       const nCart = v.rows.reduce((a, r) => { const c = cfgOf(r.entry); const s = c && readJ(c.cartKey); return a + (s && Array.isArray(s.lines) ? s.lines.reduce((n, l) => n + (Number(l.qty) || 0), 0) : 0); }, 0);
-      return { ...updateVm(), desk: !!(view && view.desk()), featPage: S.featPage || 0, pvPage: S.pvPage || 0, legal: legalVm(), legalPending: legalPending(), memberInitial: memberInitial(), signupOn: !!SU, orders: ordersVm(v.rows), receiptOk: !!(S.member && suApi && fbAuth), helpOk: !!supportWa(), ordersTab: S.ordersTab || 'past', phase: S.heldErr ? 'error' : v.phase, partial: !S.heldErr && v.partial, rows, platform: v.platform, now: clock(), auth: authNow(), promoAuth: admittedAuth(), cuisine: S.cuisine, filters: S.filters,
-        schedulingLive: runtime.schedulingLive === true, outOfZone: !S.heldErr && CappHome.allOutOfZone(v.rows, locNow()), addr: addrVm(), dir: dirVm(), locDenied: S.locDenied && !S.loc, tab: S.tab, cartN: nCart, live: liveDot(), paraVos: S.tab === 'home' && !S.heldErr ? paraVosOf(rows) : [], q: S.q, recent: S.recent, ...(SU && S.tab === 'account' ? { acct: acctVm(), cardsRow: cardsOn(), notifRow: { title: cappPush().COPY.screenTitle, sub: cappPush().rowSub(notifsVm()) } } : {}) };
+      return { ...updateVm(), entry: entryOf(), desk: !!(view && view.desk()), featPage: S.featPage || 0, pvPage: S.pvPage || 0, legal: legalVm(), legalPending: legalPending(), memberInitial: memberInitial(), signupOn: !!SU, orders: ordersVm(v.rows), receiptOk: !!(S.member && suApi && fbAuth), helpOk: !!supportWa(), ordersTab: S.ordersTab || 'past', phase: S.heldErr ? 'error' : v.phase, partial: !S.heldErr && v.partial, rows, platform: v.platform, now: clock(), auth: authNow(), promoAuth: admittedAuth(), cuisine: S.cuisine, filters: S.filters,
+        schedulingLive: runtime.schedulingLive === true, outOfZone: !S.heldErr && CappHome.allOutOfZone(v.rows, locNow()), addr: addrVm(), dir: dirVm(), locDenied: S.locDenied && !S.loc, tab: S.tab, cartN: nCart, live: liveDot(), paraVos: S.tab === 'home' && !S.heldErr ? paraVosOf(rows) : [], q: S.q, recent: S.recent, ...(SU && S.tab === 'account' ? { acct: acctVm(), cardsRow: cardsOn(), delRow: runtime.accountDelete === true && !!SU, notifRow: { title: cappPush().COPY.screenTitle, sub: cappPush().rowSub(notifsVm()) } } : {}) };
     }
     // the in-place re-render keeps every scroll position and the focused control (no jump, no lost caret)
     function saveScreen() {
@@ -1752,7 +1768,7 @@
         const aw = awaitOrderRoute, rr = aw.r; awaitOrderRoute = null;
         // Codex Pedidos r3: the intent carries its navigation generation — any navigation since it was deferred voids it
         if (aw.gen === navGen) {
-          if (activeOrder() && S.order.rid === rr.rid) { if (nav.tab({ name: 'orders' })) nav.go({ name: 'order' }); return; }
+          if (activeOrder() && S.order.rid === rr.rid) { quietly(() => { if (nav.tab({ name: 'orders' })) nav.go({ name: 'order' }); }); return; }   // V-11: not a leave
           pendingRoute = { r: rr, gen: ++navGen, mounted: false }; subscribeMenu(rr.rid); cache.get(rr.rid); tryRoute();
         }
       }
@@ -1783,11 +1799,11 @@
         const at = S.order.scheduledFor + CappOrder.REVIEW_AFTER_MS - Number(nowMs());
         if (at > 0 && at < 2147483647) orderFlipT = T.setTimeout(() => { orderFlipT = null; if (!dead && S.tab === 'order' && !S.store) renderNow(); }, at + 1);
       }
-      if (nav.tab({ name: 'home' })) nav.go({ name: 'order' });
+      quietly(() => { if (nav.tab({ name: 'home' })) nav.go({ name: 'order' }); });   // V-11: not a leave
     }
     function orderScreenHtml(v) {
       const od = S.order;
-      return CappHome.shellWrap(v, CappOrder.orderHtml(od, { entry: 'app', now: Number(nowMs()), dark: app.classList.contains('dark'), helpOk: !!supportWa(), desk: !!v.desk,
+      return CappHome.shellWrap(v, CappOrder.orderHtml(od, { entry: entryOf(), now: Number(nowMs()), dark: app.classList.contains('dark'), helpOk: !!supportWa(), desk: !!v.desk,
         shareOk: !!(od.token && trackBaseOf(od.rid)), receiptOpen: !!S.orderReceipt, offerHtml: offerHtml(od), rateHtml: orderRateHtml(od), pay: payPieces(od), ...pushOrder(od) }));
     }
     // MOCKUP-capp-guest-checkout frame 7 (owner 10-27) in v6's .rw slot: a GUEST whose card order returned a live signup grant (the
@@ -1835,7 +1851,7 @@
       // only the live work pauses — reopening it resumes the stream
       if (a === 'order-close') { stopOrder(); nav.tab({ name: 'orders' }); return true; }
       if (a === 'order-rate') { if (od.order_id) openRate(od.order_id); return true; }   // C-2: «Valorar tu pedido» / «Ver tu calificación»
-      if (a === 'order-again') { stopOrder(); nav.tab({ name: 'home' }); return true; }
+      if (a === 'order-again') { stopOrder(); if (entryLink && od.rid) { enter(od.rid, null); return true; } nav.tab({ name: 'home' }); return true; }   // V-11 (v6 P:2117): the link's store
       if (a === 'order-receipt') { S.orderReceipt = !S.orderReceipt; renderNow(); return true; }
       if (a === 'order-help') { openHelp({ num: od.display_number, storeName: od.storeName, windowText: CappOrder.FINAL.has(od.status) ? null : od.windowText }); return true; }   // C-5
       if (a === 'order-share') {
@@ -2134,7 +2150,7 @@
         fee: c('delivery_cents'), redeem: c('promo_discount_cents'), tip: c('tip_cents'), total: c('total_cents') != null ? c('total_cents') : row.total,
         pay: d ? d.tender.method : null, addr: a ? a.detected || a.area || '' : '', details: a && a.details ? a.details : '' };
     }
-    const receiptCtx = () => ({ entry: 'app', past: true, now: Number(nowMs()), dark: app.classList.contains('dark'), helpOk: !!supportWa() });
+    const receiptCtx = () => ({ entry: entryOf(), past: true, now: Number(nowMs()), dark: app.classList.contains('dark'), helpOk: !!supportWa() });
     function receiptScreenHtml(v) {
       const rc = S.receipt;
       return CappHome.shellWrap(v, CappOrder.orderHtml(receiptVm(rc), { ...receiptCtx(), hold: !rc.data && !rc.failed }));

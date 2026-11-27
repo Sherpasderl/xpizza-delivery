@@ -45806,6 +45806,108 @@
   ]
  },
  {
+  "id": "v11-01",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): every tab in the link world (the credit and the chrome-less look everywhere)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "    const entryOf = () => (entryLink ? 'link' : 'app');",
+  "to": "    const entryOf = () => 'link';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-CREDIT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-CREDIT: an app-entry order carries the credit"
+  ]
+ },
+ {
+  "id": "v11-02",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): the tab bar kept in the link world",
+  "file": "../customer-app/capp-home.js",
+  "from": "    if (vm.entry === 'link') return '';   // V-11 (v6 P:1491): a direct-link visit has no tab bar\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-TABS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-TABS: the link entry shows the tab bar"
+  ]
+ },
+ {
+  "id": "v11-03",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): a cold link never enters the link world",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        enterLink();   // V-11: the cold link reached its store — the link world begins\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-TABS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-TABS: the link entry shows the tab bar"
+  ]
+ },
+ {
+  "id": "v11-04",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): the placed order's own hop leaves the link world",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      quietly(() => { if (nav.tab({ name: 'home' })) nav.go({ name: 'order' }); });   // V-11: not a leave",
+  "to": "      if (nav.tab({ name: 'home' })) nav.go({ name: 'order' });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-TABS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-TABS: the link entry shows the tab bar on the order screen"
+  ]
+ },
+ {
+  "id": "v11-05",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): an app tab never leaves the link world",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (!hydrating && !navQuiet && ['home', 'search', 'orders', 'account'].includes(entry.name)) leaveLink();",
+  "to": "        if (false) leaveLink();",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-AGAIN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-AGAIN: leaving the link world (Back to Inicio) did not bring the tab bar back"
+  ]
+ },
+ {
+  "id": "v11-06",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): «Hacer otro pedido» goes to Inicio in the link world",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (entryLink && od.rid) { enter(od.rid, null); return true; } nav.tab({ name: 'home' }); return true; }",
+  "to": "nav.tab({ name: 'home' }); return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-AGAIN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-AGAIN: «Hacer otro pedido» did not return to the link's store"
+  ]
+ },
+ {
   "id": "c1del-403-as-deleted",
   "slice": "c1del",
   "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a 403 read as «deleted» (never a confirmation)",

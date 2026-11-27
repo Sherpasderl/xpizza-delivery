@@ -252,6 +252,7 @@
 
   // ── the shell chrome (P tabbarHtml / desknavHtml; entry 'app') ──
   function tabbarHtml(vm) {
+    if (vm.entry === 'link') return '';   // V-11 (v6 P:1491): a direct-link visit has no tab bar
     const cur = (id) => vm.tab === id;
     const t = (id, label, ic, extra = '') => `<button data-act="tab" data-tab="${id}" aria-current="${cur(id)}" aria-label="${label}">${ic}<span>${label}</span>${extra}</button>`;
     const badge = vm.cartN ? `<i class="badge" aria-hidden="true">${vm.cartN}</i>` : vm.live ? '<i class="badge dot" aria-hidden="true"></i>' : '';
@@ -260,6 +261,7 @@
   // C-6b (MOCKUP-capp-desktop-D3 r3 frames f1a/f1b, approved): the desktop top bar — brand · the «Entregar en» address pill (the
   // location sheet, like the phone addr-btn) · a centred search field that IS Buscar · Inicio · Pedidos · Cuenta (the member's initial)
   function desknavHtml(vm) {
+    if (vm.entry === 'link') return '';   // V-11 (v6 P:1497): nor the desktop nav
     const t = (id, label) => `<button class="nb" data-act="tab" data-tab="${id}" aria-current="${vm.tab === id}">${label}</button>`;
     const short = vm.addr && vm.addr.short ? vm.addr.short : 'Tu ubicación', line = vm.addr && vm.addr.line ? vm.addr.line : 'Agregá tu dirección';
     const q = vm.tab === 'search' && vm.q ? vm.q : '';
