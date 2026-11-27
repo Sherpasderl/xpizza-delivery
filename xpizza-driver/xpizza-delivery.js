@@ -289,6 +289,21 @@ export async function ensureDriverProfile(uid, name, phone) {
   }
 }
 
+// V-7 phone-sharing consent (OWNER 11-27). The driver's OWN node carries a boolean `contact_consent`; the §P
+// owner-checked read serves the driver phone to the customer only when it is true, and startDriverShift refuses
+// (contact_consent_required) once the platform flag is on. drivers/{uid} is already driver-writable; 5f adds a
+// boolean-only rule on this field. Read once at boot to drive the client consent gate; written true on accept.
+export async function readContactConsent(uid) {
+  // Fail-closed: an unreadable flag ⇒ false (the consent gate shows). Never a silent bypass of a required gate;
+  // the write is idempotent, so a transient re-show self-heals on the next successful read.
+  try { const snap = await get(ref(db, `drivers/${uid}/contact_consent`)); return snap.val() === true; }
+  catch (_) { return false; }
+}
+export async function setContactConsent(uid) {
+  // Merge-write (not set) so the rest of drivers/{uid} is untouched. Idempotent.
+  await update(ref(db, `drivers/${uid}`), { contact_consent: true });
+}
+
 /**
  * Web/PWA clock-in. Routes through the SAME server callable the native path uses (startDriverShift, with
  * platform 'pwa') instead of a bare RTDB write, so a web shift gets a server-minted `current_shift_id` —
