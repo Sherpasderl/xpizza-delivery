@@ -38468,8 +38468,8 @@
   "slice": "web-signin",
   "label": "the website built without member sign-in (owner 11-14)",
   "file": "../customer-app/netlify.toml",
-  "from": "--out dist --flags guestCardOnly,signup\"",
-  "to": "--out dist --flags guestCardOnly\"",
+  "from": "--out dist --flags guestCardOnly,signup,intlPhone\"",
+  "to": "--out dist --flags guestCardOnly,intlPhone\"",
   "command": [
    "node",
    "--test",
@@ -45586,6 +45586,40 @@
   ],
   "kills_with": [
    "PICKUP-CARD-4: no cash exit at pickup"
+  ]
+ },
+ {
+  "id": "v4-01",
+  "slice": "v4intl",
+  "label": "V-4 intlPhone at launch + «Estados Unidos / Canadá» (PLAN-capp-v6-gaps-r4): the website release command drops intlPhone",
+  "file": "../customer-app/netlify.toml",
+  "from": "--flags guestCardOnly,signup,intlPhone\"",
+  "to": "--flags guestCardOnly,signup\"",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V4-WEB",
+   "../customer-app/capp-boot.test.mjs"
+  ],
+  "kills_with": [
+   "V4-WEB: the website ships without the international phone picker"
+  ]
+ },
+ {
+  "id": "v4-02",
+  "slice": "v4intl",
+  "label": "V-4 intlPhone at launch + «Estados Unidos / Canadá» (PLAN-capp-v6-gaps-r4): the +1 row back to «Estados Unidos»",
+  "file": "../customer-app/capp-phone.js",
+  "from": "name: 'Estados Unidos / Canadá', len: 10,",
+  "to": "name: 'Estados Unidos', len: 10,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V4-ROW",
+   "../customer-app/capp-phone.test.mjs"
+  ],
+  "kills_with": [
+   "V4-ROW: the +1 row does not name Canadá"
   ]
  },
  {

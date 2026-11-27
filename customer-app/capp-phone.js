@@ -30,7 +30,7 @@
   // groups: the local format as digit-group sizes + the separators BEFORE each group (the mockup's placeholders)
   const COUNTRIES = [
     { cc: '504', name: 'Honduras', len: 8, ph: '9999-9999', groups: [4, 4], seps: ['', '-'] },
-    { cc: '1', name: 'Estados Unidos', len: 10, ph: '(555) 123-4567', groups: [3, 3, 4], seps: ['(', ') ', '-'] },
+    { cc: '1', name: 'Estados Unidos / Canadá', len: 10, ph: '(555) 123-4567', groups: [3, 3, 4], seps: ['(', ') ', '-'] },
     { cc: '52', name: 'México', len: 10, ph: '55 1234 5678', groups: [2, 4, 4], seps: ['', ' ', ' '] },
     { cc: '502', name: 'Guatemala', len: 8, ph: '9999-9999', groups: [4, 4], seps: ['', '-'] },
     { cc: '503', name: 'El Salvador', len: 8, ph: '9999-9999', groups: [4, 4], seps: ['', '-'] },

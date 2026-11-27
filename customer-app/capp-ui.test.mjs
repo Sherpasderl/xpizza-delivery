@@ -2500,7 +2500,7 @@ test('S-picker frame 5: the country sheet — «País del número» + its line, 
   const b = bootIntl(); await toCheckout(b); await b.click('[data-act="cc"]');
   assert.equal(b.q('#layer .sheet').getAttribute('aria-label'), 'País del número');
   assert.equal(b.text('#layer .sheethead h2'), 'País del número Solo cambia el código de tu WhatsApp. Entregamos únicamente en Honduras.');
-  assert.deepEqual(b.qa('#layer .crow').map((r) => [b.text(r), r.classList.contains('on')]), [['Honduras +504', true], ['Estados Unidos +1', false], ['México +52', false], ['Guatemala +502', false],
+  assert.deepEqual(b.qa('#layer .crow').map((r) => [b.text(r), r.classList.contains('on')]), [['Honduras +504', true], ['Estados Unidos / Canadá +1', false], ['México +52', false], ['Guatemala +502', false],
     ['El Salvador +503', false], ['Nicaragua +505', false], ['Costa Rica +506', false], ['España +34', false]], '🔴 PS-co: a guest gets the server\'s countries (no Panamá, no Belice)');
   assert.ok(b.q('#layer .crow.on svg'), 'the check'); assert.equal(b.q('#layer .crow.on').getAttribute('aria-pressed'), 'true');
   assert.ok(b.q('.fld .cc').classList.contains('focus'), 'the button shows the sheet open');
@@ -2510,10 +2510,10 @@ test('S-picker frame 6: Estados Unidos ⇒ «+1», «(555) 123-4567», «Estados
   const b = bootIntl(); await toCheckout(b); await b.click('[data-act="cc"]'); await b.click('#layer [data-act="cc-pick"][data-cc="1"]');
   assert.equal(b.q('#layer .sheet'), null, 'the pick closes the sheet');
   assert.equal(b.text('.fld .cc'), '+1'); assert.equal(b.q('#f-phone').getAttribute('placeholder'), '(555) 123-4567');
-  assert.equal(b.text('#f-phone-cc'), 'Estados Unidos · 10 dígitos');
+  assert.equal(b.text('#f-phone-cc'), 'Estados Unidos / Canadá · 10 dígitos');
   await b.type('#f-phone', '305555014799');
   assert.equal(b.q('#f-phone').value, '(305) 555-0147', '🔴 the local format, capped at 10');
-  assert.equal(b.text('#f-phone-cc'), 'Estados Unidos · 10 dígitos · se guarda como +1 (305) 555-0147');
+  assert.equal(b.text('#f-phone-cc'), 'Estados Unidos / Canadá · 10 dígitos · se guarda como +1 (305) 555-0147');
   await b.click('[data-act="cc"]'); await b.click('#layer [data-act="cc-pick"][data-cc="34"]');
   assert.equal(b.q('#f-phone').value, '305 55 50 14', 'another country keeps the digits, capped to ITS length (España 9)');
 });

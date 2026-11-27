@@ -88,6 +88,13 @@ test('N2: fetchEnvelope — getPublicMenu with the rid in the PATH, If-None-Matc
   await E('a/b?c', null); assert.equal(calls.at(-1)[0], `${RT0.functions_base}/${RT0.menu_endpoint}/menu/a%2Fb%3Fc`, 'the rid is path-encoded');
 });
 
+test('V4-WEB (PLAN-capp-v6-gaps-r4; advisor 11-26: intlPhone ON at launch): the WEBSITE release command packages with --flags …intlPhone', () => {
+  const cmd = (readFileSync(join(HERE, 'netlify.toml'), 'utf8').match(/command\s*=\s*"([^"]*package-capp[^"]*)"/) || [])[1] || '';
+  assert.ok(cmd, 'premise: the web release command runs the packager');
+  const flags = ((cmd.match(/--flags\s+(\S+)/) || [])[1] || '').split(',');
+  assert.ok(flags.includes('intlPhone'), `🔴 V4-WEB: the website ships without the international phone picker (${flags.join(',')})`);
+  assert.ok(flags.includes('guestCardOnly') && flags.includes('signup'), 'today\'s flags kept');
+});
 test('V1-BOOT: booted from the REAL manifest runtime, fetchDirectory requests the deployed directory function on the ONE functions host', async () => {
   const calls = [], b = capture();
   Boot.boot({}, { runtime: RT(), CappShellUI: b.CappShellUI, CappSignupApi, fetch: async (u) => { calls.push(u); return res(200, { ok: 1 }, '"d"'); } });
