@@ -5757,7 +5757,7 @@ exports.onIncomingWhatsApp = onRequest(
     }
 
     const event = req.body || {};
-    const data = event.data || {};
+    const data = await require('./inbound-redact').redactEventData(getDatabase(), event.data || {});   // #436 P2-8 (r4.2 §2.6): an active PIN never reaches a sink
 
     // Auto-mute SET: a HUMAN staff reply from the WhatsApp app arrives as message_create with
     // self:false (the bot's own API sends are self:true → skipped). Mark the CUSTOMER (data.to) muted

@@ -568,6 +568,7 @@
   "delivery-pin-admin.js#answer": "infra",
   "delivery-pin-admin.js#setDeliveryPinConfig": "infra",
   "delivery-pin.js#decide": "intake",
+  "inbound-redact.js#redactEventData": "infra",
   "delivery-pin.js#deadOrder": "dispatch",
   "delivery-pin.js#issuePinIfAbsent": "dispatch",
   "order-private.js#driverOf": "dispatch",
