@@ -205,6 +205,10 @@
    "count": 2,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "delivery-pin.js|taskCtx|once|orders/{}": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
   "delivery/delivery-wire.js|chargeContext|get|orders/{}": {
    "count": 1,
    "disposition": "GATED-GET"
@@ -1406,6 +1410,11 @@
   ],
   "customer-push.js|makeCustomerPush": [
    "index.js|(top) > customer-push.js|makeCustomerPush"
+  ],
+  "delivery-pin.js|taskCtx": [
+   "delivery-pin.js|overrideCore > delivery-pin.js|taskCtx",
+   "delivery-pin.js|stateCore > delivery-pin.js|taskCtx",
+   "delivery-pin.js|verifyCore > delivery-pin.js|taskCtx"
   ],
   "delivery/delivery-wire.js|chargeContext": [
    "index.js|chargeOnlineApp.all > delivery/delivery-wire.js|chargeContext"

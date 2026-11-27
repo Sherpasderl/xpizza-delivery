@@ -563,6 +563,8 @@
   "ledger/projector.js#attemptFacts": "ledger",
   "ledger/projector.js#projectOrder": "ledger",
   "delivery-pin.js#decide": "intake",
+  "delivery-pin.js#taskCtx": "dispatch",
+  "delivery-pin.js#stateCore": "dispatch",
   "food-total.js#foodParts": "ledger",
   "ledger/rebuild.js#touchedSet": "ledger",
   "ledger/rebuild.js#readSources": "ledger",

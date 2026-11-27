@@ -38,4 +38,80 @@ async function issuePinIfAbsent(db, orderId, { owner_uid = null, now }) {
   return r.snapshot.val();
 }
 
-module.exports = { DEFAULT_MIN_FOOD_CENTS, DEFAULT_MAX_ATTEMPTS, CAPP_DEPLOYMENT, readPinConfig, decide, pinEnforced, issuePinIfAbsent };
+// ── the driver / Central cores (PLAN-delivery-pin-r1 §2.2–2.5; r4 state from the STORED decision + the selector). The caller is already
+// authenticated (the endpoint checks the driver / dispatcher); these check the TASK ownership, the order, and decide in ONE transaction
+// with its own event (an in-record outbox: never a decision without its event).
+const FINAL = require('./sweep-pending').HEAL_TERMINAL_STATUSES;
+const PIN_RE = /^\d{4}$/;
+const REASONS = new Set(['no_contesta', 'sin_codigo', 'codigo_no_funciona', 'otro']);
+const clampAttempts = (x) => (Number.isSafeInteger(x) && x >= 3 && x <= 10 ? x : DEFAULT_MAX_ATTEMPTS);
+const res = (status, body) => ({ status, body });
+const sameStr = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+// the order is live and the caller (or, for Central, SOMEONE) is the current delivery task owner
+async function taskCtx(db, orderId) {
+  const [task, order, c] = await Promise.all([db.ref(`tasks/${orderId}_delivery`).once('value').then((x) => x.val()), db.ref(`orders/${orderId}`).once('value').then((x) => x.val()), readPinConfig(db)]);
+  if (!order || FINAL.has(order.status)) return { refuse: res(409, { ok: false, reason: 'order_final' }) };
+  const live = !!task && typeof task.assigned_driver_id === 'string' && (task.status === 'accepted' || task.status === 'in_progress');
+  return { task: live ? task : null, rid: order.restaurant_id, cfg: c.cfg };
+}
+const cleared = (cur, uid, task) => !!cur.cleared && cur.cleared.for_driver === uid && cur.cleared.for_assigned_at === task.assigned_at;
+const withEvent = (cur, ev) => { const seq = (Number.isSafeInteger(cur.seq) ? cur.seq : 0) + 1; return { seq, events: { ...(cur.events || {}), [seq]: ev } }; };
+
+async function verifyCore(db, { uid, orderId, pin, now }) {
+  if (typeof pin !== 'string' || !PIN_RE.test(pin)) return res(400, { ok: false, reason: 'bad_pin' });
+  const ctx = await taskCtx(db, orderId); if (ctx.refuse) return ctx.refuse;
+  if (!ctx.task || ctx.task.assigned_driver_id !== uid) return res(403, { ok: false, reason: 'not_task_owner' });
+  const max = clampAttempts(ctx.cfg.max_attempts); let out = res(409, { ok: false, reason: 'not_required' });
+  await db.ref(`delivery_pins/${orderId}`).transaction((cur) => {
+    if (cur === null) { out = res(409, { ok: false, reason: 'not_required' }); return null; }
+    if (!cur || typeof cur !== 'object' || typeof cur.pin !== 'string') { out = res(409, { ok: false, reason: 'not_required' }); return undefined; }
+    if (cleared(cur, uid, ctx.task)) { out = res(200, { ok: true, state: 'cleared' }); return undefined; }
+    if (cur.locked_at != null) { out = res(423, { ok: false, reason: 'locked' }); return undefined; }
+    if (sameStr(cur.pin, pin)) {
+      out = res(200, { ok: true, state: 'cleared' });
+      return { ...cur, cleared: { via: 'pin', for_driver: uid, for_assigned_at: ctx.task.assigned_at, by: uid, at: now }, ...withEvent(cur, { kind: 'verified', by: uid, at: now }) };
+    }
+    const attempts = (Number.isSafeInteger(cur.attempts) ? cur.attempts : 0) + 1; const locked = attempts >= max;
+    out = locked ? res(423, { ok: false, reason: 'locked' }) : res(422, { ok: false, reason: 'pin_mismatch', attempts_left: max - attempts });
+    return { ...cur, attempts, ...(locked ? { locked_at: now } : {}), ...withEvent(cur, { kind: locked ? 'locked' : 'miss', by: uid, at: now, attempts }) };
+  });
+  return out;
+}
+
+async function stateCore(db, { uid, orderId }) {
+  const ctx = await taskCtx(db, orderId); if (ctx.refuse) return ctx.refuse;
+  if (!ctx.task || ctx.task.assigned_driver_id !== uid) return res(403, { ok: false, reason: 'not_task_owner' });
+  const cur = (await db.ref(`delivery_pins/${orderId}`).once('value')).val();
+  if (!cur || typeof cur !== 'object') return res(200, { ok: true, state: 'not_required' });
+  if (!pinEnforced(ctx.cfg, ctx.rid)) return res(200, { ok: true, state: 'bypassed' });
+  if (cleared(cur, uid, ctx.task)) return res(200, { ok: true, state: 'cleared', ...(cur.cleared.via === 'override' ? { override: { at: cur.cleared.at, reason: cur.cleared.reason } } : {}) });
+  if (cur.locked_at != null) return res(200, { ok: true, state: 'locked' });
+  return res(200, { ok: true, state: 'open', attempts_left: clampAttempts(ctx.cfg.max_attempts) - (Number.isSafeInteger(cur.attempts) ? cur.attempts : 0) });
+}
+
+async function overrideCore(db, { by, orderId, reason, note = '', now }) {
+  const nt = typeof note === 'string' ? note.trim() : '';
+  if (!REASONS.has(reason) || nt.length > 140 || (reason === 'otro' && !nt)) return res(400, { ok: false, reason: 'bad_request' });
+  const ctx = await taskCtx(db, orderId); if (ctx.refuse) return ctx.refuse;
+  if (!ctx.task) return res(409, { ok: false, reason: 'no_assigned_driver' });
+  let out = res(409, { ok: false, reason: 'not_required' });
+  await db.ref(`delivery_pins/${orderId}`).transaction((cur) => {
+    if (cur === null) return null;
+    if (!cur || typeof cur !== 'object') return undefined;
+    out = res(200, { ok: true, state: 'cleared' });
+    return { ...cur, cleared: { via: 'override', for_driver: ctx.task.assigned_driver_id, for_assigned_at: ctx.task.assigned_at, by, at: now, reason, ...(nt ? { note: nt } : {}) }, ...withEvent(cur, { kind: 'override', by, at: now, reason }) };
+  });
+  return out;
+}
+
+// terminal: the PIN VALUE is purged; the decision (final), the clearance and the audit events stay (r4 §P.3 server purge)
+async function pinOnOrderStatus(db, orderId, status, now) {
+  if (!FINAL.has(status)) return;
+  await db.ref(`delivery_pins/${orderId}`).transaction((cur) => {
+    if (cur === null) return null;
+    if (!cur || typeof cur !== 'object' || (cur.final && cur.pin === undefined)) return undefined;
+    const { pin: _gone, ...rest } = cur; return { ...rest, final: status, final_at: now };
+  });
+}
+
+module.exports = { verifyCore, stateCore, overrideCore, pinOnOrderStatus, DEFAULT_MIN_FOOD_CENTS, DEFAULT_MAX_ATTEMPTS, CAPP_DEPLOYMENT, readPinConfig, decide, pinEnforced, issuePinIfAbsent };

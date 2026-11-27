@@ -58,6 +58,57 @@ const snap = (o) => LA.snapshotOf(o, { mode: 'app', mismatch: false, evidence: {
     assert.deepStrictEqual((await db.ref('delivery_pins/o1').once('value')).val(), a, `🔴 ${L}: stored once`);
   });
   await cell('V6-C-CAPP-CONST: the capp deployment id is checkout-guest-lib\'s', async (L) => { assert.strictEqual(DP.CAPP_DEPLOYMENT, require('./checkout-guest-lib').CAPP_DEPLOYMENT, `🔴 ${L}`); });
+  // ── the driver / Central cores (r4.2 §2.2–2.5 + r4 state) over a REAL issued PIN ──
+  const task = (uid, st = 'accepted', at = 100) => ({ [`o9_delivery`]: { assigned_driver_id: uid, status: st, assigned_at: at } });
+  const world = async (extra = {}, cfg = { enforce_rids: { x_pizza: true } }) => {
+    const db = makeHonestDb({ orders: { o9: { restaurant_id: 'x_pizza', status: 'out_for_delivery' } }, tasks: task('drv_a'), platform_config: { delivery_pin: cfg }, ...extra });
+    const rec = await DP.issuePinIfAbsent(db, 'o9', { owner_uid: 'u1', now: 1 }); return { db, rec };
+  };
+  await cell('V6-V-MATCH: the current task owner + the right PIN ⇒ 200 cleared for (uid, assigned_at), one event; a repeat is idempotent', async (L) => {
+    const { db, rec } = await world();
+    const r = await DP.verifyCore(db, { uid: 'drv_a', orderId: 'o9', pin: rec.pin, now: 5 });
+    const n1 = (await db.ref('delivery_pins/o9').once('value')).val();
+    assert.deepStrictEqual([r.status, n1.cleared && [n1.cleared.via, n1.cleared.for_driver, n1.cleared.for_assigned_at], n1.seq, n1.events && n1.events[1] && n1.events[1].kind], [200, ['pin', 'drv_a', 100], 1, 'verified'], `🔴 ${L}: ${JSON.stringify([r, n1])}`);
+    assert.strictEqual((await DP.verifyCore(db, { uid: 'drv_a', orderId: 'o9', pin: rec.pin, now: 6 })).status, 200, `🔴 ${L}: idempotent`);
+  });
+  await cell('V6-V-MISS-LOCK: a miss ⇒ 422 attempts_left; at max_attempts ⇒ locked (423), even with the right PIN', async (L) => {
+    const { db, rec } = await world({}, { enforce_rids: { x_pizza: true }, max_attempts: 3 });
+    const wrong = rec.pin === '0000' ? '1111' : '0000';
+    const a = await DP.verifyCore(db, { uid: 'drv_a', orderId: 'o9', pin: wrong, now: 5 }); const b = await DP.verifyCore(db, { uid: 'drv_a', orderId: 'o9', pin: wrong, now: 6 });
+    const c = await DP.verifyCore(db, { uid: 'drv_a', orderId: 'o9', pin: wrong, now: 7 }); const d = await DP.verifyCore(db, { uid: 'drv_a', orderId: 'o9', pin: rec.pin, now: 8 });
+    assert.deepStrictEqual([a.status, a.body.attempts_left, b.body.attempts_left, c.status, d.status], [422, 2, 1, 423, 423], `🔴 ${L}: ${JSON.stringify([a, b, c, d])}`);
+  });
+  await cell('V6-V-FOREIGN: another driver, a finished task, a final order, a malformed PIN ⇒ refused, nothing written', async (L) => {
+    const { db, rec } = await world();
+    const before = JSON.stringify((await db.ref('delivery_pins/o9').once('value')).val());
+    const r1 = await DP.verifyCore(db, { uid: 'drv_b', orderId: 'o9', pin: rec.pin, now: 5 });
+    const r2 = await DP.verifyCore(db, { uid: 'drv_a', orderId: 'o9', pin: '12a4', now: 5 });
+    await db.ref('orders/o9/status').set('delivered'); const r3 = await DP.verifyCore(db, { uid: 'drv_a', orderId: 'o9', pin: rec.pin, now: 5 });
+    assert.deepStrictEqual([r1.status, r2.status, r3.status], [403, 400, 409], `🔴 ${L}: ${JSON.stringify([r1, r2, r3])}`);
+    assert.strictEqual(JSON.stringify((await db.ref('delivery_pins/o9').once('value')).val()), before, `🔴 ${L}: nothing written`);
+  });
+  await cell('V6-ST-STATE: not_required (no node) / bypassed (not enforced) / open / cleared / locked — secret-free', async (L) => {
+    const st = async (db) => (await DP.stateCore(db, { uid: 'drv_a', orderId: 'o9' })).body;
+    const none = makeHonestDb({ orders: { o9: { restaurant_id: 'x_pizza', status: 'out_for_delivery' } }, tasks: task('drv_a'), platform_config: { delivery_pin: { enforce_all: true } } });
+    const { db: off } = await world({}, {}); const { db: on, rec } = await world();
+    const s1 = await st(none); const s2 = await st(off); const s3 = await st(on);
+    await DP.verifyCore(on, { uid: 'drv_a', orderId: 'o9', pin: rec.pin, now: 5 }); const s4 = await st(on);
+    assert.deepStrictEqual([s1.state, s2.state, s3.state, s4.state], ['not_required', 'bypassed', 'open', 'cleared'], `🔴 ${L}: ${JSON.stringify([s1, s2, s3, s4])}`);
+    assert.ok(![s1, s2, s3, s4].some((x) => JSON.stringify(x).includes(rec.pin)), `🔴 ${L}: never the PIN`);
+  });
+  await cell('V6-O-OVERRIDE: Central clears for the CURRENT task owner, audited (reason, note), one event; a final order is refused', async (L) => {
+    const { db } = await world();
+    const r = await DP.overrideCore(db, { by: 'disp_1', orderId: 'o9', reason: 'no_contesta', note: '', now: 5 });
+    const n1 = (await db.ref('delivery_pins/o9').once('value')).val();
+    assert.deepStrictEqual([r.status, n1.cleared.via, n1.cleared.for_driver, n1.cleared.by, n1.cleared.reason, n1.events[1].kind], [200, 'override', 'drv_a', 'disp_1', 'no_contesta', 'override'], `🔴 ${L}: ${JSON.stringify([r, n1])}`);
+    assert.strictEqual((await DP.overrideCore(db, { by: 'disp_1', orderId: 'o9', reason: 'otro', note: '', now: 6 })).status, 400, `🔴 ${L}: otro needs a note`);
+  });
+  await cell('V6-PURGE: terminal ⇒ the PIN value is removed, final + the audit kept', async (L) => {
+    const { db } = await world();
+    await DP.pinOnOrderStatus(db, 'o9', 'delivered', 9);
+    const n1 = (await db.ref('delivery_pins/o9').once('value')).val();
+    assert.ok(n1 && n1.pin === undefined && n1.final === 'delivered' && n1.issued_at === 1, `🔴 ${L}: ${JSON.stringify(n1)}`);
+  });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`delivery-pin: OK (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });
