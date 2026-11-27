@@ -261,6 +261,7 @@
     "xpizza-functions/cors-preflight.test.js",
     "xpizza-functions/createorder-selfheal-client.test.js",
     "xpizza-functions/d12b-wiring.guard.test.js",
+    "xpizza-functions/delivery-pin-admin.test.js",
     "xpizza-functions/delivery/limits-charge.test.js",
     "xpizza-functions/delivery/limits.test.js",
     "xpizza-functions/delivery/pricing-admin.test.js",
@@ -741,6 +742,7 @@
     "xpizza-functions/contract/version-witness.test.js",
     "xpizza-functions/cors-preflight.test.js",
     "xpizza-functions/d12b-wiring.guard.test.js",
+    "xpizza-functions/delivery-pin-admin.test.js",
     "xpizza-functions/delivery/limits-charge.test.js",
     "xpizza-functions/delivery/limits.test.js",
     "xpizza-functions/delivery/pricing-admin.test.js",
@@ -1261,6 +1263,7 @@
     "xpizza-functions/cors-preflight.test.js",
     "xpizza-functions/createorder-selfheal-client.test.js",
     "xpizza-functions/d12b-wiring.guard.test.js",
+    "xpizza-functions/delivery-pin-admin.test.js",
     "xpizza-functions/delivery/limits-charge.test.js",
     "xpizza-functions/delivery/limits.test.js",
     "xpizza-functions/delivery/pricing-admin.test.js",
@@ -1738,6 +1741,7 @@
     "xpizza-functions/contract/version-witness.test.js",
     "xpizza-functions/cors-preflight.test.js",
     "xpizza-functions/d12b-wiring.guard.test.js",
+    "xpizza-functions/delivery-pin-admin.test.js",
     "xpizza-functions/delivery/limits-charge.test.js",
     "xpizza-functions/delivery/limits.test.js",
     "xpizza-functions/delivery/pricing-admin.test.js",
@@ -2320,6 +2324,7 @@
     "xpizza-functions/ratings/rating-v2.test.js",
     "xpizza-functions/sequencing/tracker-parity.test.js",
     "xpizza-functions/test/brands-rules.emulator.test.js",
+    "xpizza-functions/test/delivery-pin-rules.emulator.test.js",
     "xpizza-functions/test/driver-assignment-parity.emulator.test.js",
     "xpizza-functions/test/driver-cuadre-rules.emulator.test.js",
     "xpizza-functions/test/driver-eligibility-rules.emulator.test.js",
@@ -2553,6 +2558,7 @@
   "xpizza-functions/contract/timer-bounds.js",
   "xpizza-functions/contract/tracer.js",
   "xpizza-functions/contract/version-witness.js",
+  "xpizza-functions/delivery-pin-admin.js",
   "xpizza-functions/delivery/pricing-admin-core.js",
   "xpizza-functions/directory/directory-deps.js",
   "xpizza-functions/directory/directory-endpoint.js",
@@ -3135,6 +3141,9 @@
   "create-order-build.js",
   "createorder-classify.js",
   "customer-push.js",
+  "delivery-pin-admin.js",
+  "delivery-pin-endpoints.js",
+  "delivery-pin.js",
   "delivery/delivery-pricing.js",
   "delivery/delivery-wire.js",
   "delivery/limits.js",
@@ -3150,6 +3159,7 @@
   "directory/platform-config.js",
   "directory/presentation-shape.js",
   "directory/pricing-view.js",
+  "driver-consent.js",
   "driver-ingest.js",
   "driver-ledger/functions.js",
   "driver-ledger/ledger-core.js",
@@ -3162,6 +3172,7 @@
   "factura/manual-core.js",
   "factura/pricing.js",
   "factura/print-recovery.js",
+  "food-total.js",
   "form-signal.js",
   "hosted-charge-flow.js",
   "index.js",
@@ -3224,6 +3235,7 @@
   "my-orders.js",
   "order-exists.js",
   "order-owner.js",
+  "order-private.js",
   "otp-lib.js",
   "pay-rate.js",
   "payer-email.js",
@@ -4534,6 +4546,18 @@
    "pins": [],
    "lifts": []
   },
+  "delivery-pin-admin.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "delivery-pin-endpoints.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "delivery-pin.js": {
+   "pins": [],
+   "lifts": []
+  },
   "delivery/delivery-pricing.js": {
    "pins": [
     {
@@ -4635,6 +4659,10 @@
    "pins": [],
    "lifts": []
   },
+  "driver-consent.js": {
+   "pins": [],
+   "lifts": []
+  },
   "driver-ingest.js": {
    "pins": [],
    "lifts": []
@@ -4686,6 +4714,10 @@
    "lifts": []
   },
   "factura/print-recovery.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "food-total.js": {
    "pins": [],
    "lifts": []
   },
@@ -8290,6 +8322,10 @@
    "lifts": []
   },
   "order-owner.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "order-private.js": {
    "pins": [],
    "lifts": []
   },
