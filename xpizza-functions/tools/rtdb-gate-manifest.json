@@ -205,6 +205,10 @@
    "count": 2,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "delivery-pin.js|ensurePin|once|orders/{}/customer_uid": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
   "delivery-pin.js|taskCtx|once|orders/{}": {
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
@@ -1410,6 +1414,11 @@
   ],
   "customer-push.js|makeCustomerPush": [
    "index.js|(top) > customer-push.js|makeCustomerPush"
+  ],
+  "delivery-pin.js|ensurePin": [
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|overrideCore > delivery-pin.js|ensurePin",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|stateCore > delivery-pin.js|ensurePin",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|verifyCore > delivery-pin.js|ensurePin"
   ],
   "delivery-pin.js|taskCtx": [
    "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|overrideCore > delivery-pin.js|taskCtx",

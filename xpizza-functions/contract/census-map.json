@@ -564,6 +564,7 @@
   "ledger/projector.js#projectOrder": "ledger",
   "delivery-pin-endpoints.js#orderIdOf": "dispatch",
   "delivery-pin-endpoints.js#wrap>anon": "dispatch",
+  "delivery-pin.js#cappDelivery": "intake",
   "delivery-pin.js#decide": "intake",
   "index.js#pinOnOrderStatus": "dispatch",
   "delivery-pin.js#taskCtx": "dispatch",

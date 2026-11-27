@@ -43,6 +43,21 @@ async function issuePinIfAbsent(db, orderId, { owner_uid = null, now }) {
 
 // the PIN record the placement write carries (createOrder's own multi-path update) when the decision says so — else nothing
 const placementPinUpdates = (orderId, snapshot, cfg, { owner_uid = null, now }) => (decide(snapshot, cfg) ? { [`delivery_pins/${orderId}`]: newPin({ owner_uid, now }) } : {});
+// placement helpers: the setting is read ONLY for a capp delivery snapshot (every other order: zero added reads)
+const cappDelivery = (snap) => !!snap && !!snap.evidence && snap.evidence.client_deployment === CAPP_DEPLOYMENT && snap.order_type === 'delivery';
+async function pinUpdatesFor(db, orderId, snap, { owner_uid = null, now }) {
+  if (!cappDelivery(snap)) return {};
+  return placementPinUpdates(orderId, snap, (await readPinConfig(db)).cfg, { owner_uid, now });
+}
+// hosted / SDK (advisor 11-27, option 2): right after a successful acquire, from the SAME snapshot inputs; never fails the payment (a lost
+// issue is recovered at read / verify by ensurePin)
+async function pinAfterAcquire(db, orderId, record, mode, now) {
+  try {
+    const snap = require('./ledger/alloc-snapshot').snapshotOf(record, mode);
+    if (!cappDelivery(snap)) return;
+    if (decide(snap, (await readPinConfig(db)).cfg)) await issuePinIfAbsent(db, orderId, { owner_uid: record && typeof record.customer_uid === 'string' ? record.customer_uid : null, now });
+  } catch (e) { try { console.error('delivery_pin_issue_failed', e && e.code ? e.code : 'error'); } catch (_) { /* never blocks */ } }
+}
 // RECOVERY (advisor 11-27): a lost issue (the hosted / SDK create-if-absent after the acquire) is re-run at read / verify time from the
 // frozen snapshot — never a re-decision of an existing record. An ABSENT snapshot ⇒ not_required + a code-only alert (a delivery is
 // never blocked on our own missing data).
@@ -133,4 +148,4 @@ async function pinOnOrderStatus(db, orderId, status, now) {
   });
 }
 
-module.exports = { placementPinUpdates, ensurePin, verifyCore, stateCore, overrideCore, pinOnOrderStatus, DEFAULT_MIN_FOOD_CENTS, DEFAULT_MAX_ATTEMPTS, CAPP_DEPLOYMENT, readPinConfig, decide, pinEnforced, issuePinIfAbsent };
+module.exports = { pinUpdatesFor, pinAfterAcquire, placementPinUpdates, ensurePin, verifyCore, stateCore, overrideCore, pinOnOrderStatus, DEFAULT_MIN_FOOD_CENTS, DEFAULT_MAX_ATTEMPTS, CAPP_DEPLOYMENT, readPinConfig, decide, pinEnforced, issuePinIfAbsent };
