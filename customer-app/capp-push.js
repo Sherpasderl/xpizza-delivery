@@ -136,6 +136,19 @@
       } else if (s0.state === 'granted') write({ state: null });
       return settle();
     }
+    // C-1 (PLAN-capp-C1-account-deletion r1 §3.7, G5): the device's push exit for a DELETED account. The server already drained every
+    // device of the uid and its sender refuses the tombstone, so nothing is ever sent to its server here: the uid's records (old ones too)
+    // lose their owner AND their op key (re-keyed uid-free: a late completion of the old op settles nothing) and are marked server-done, and its live token moves to an ownerless record that owes ONLY the phone's unregister —
+    // G5's own owed record { owner: null, at } is written FIRST and settle() retries the phone step exactly as G5 does. Other owners'
+    // records are untouched. Never refused: the caller bounds the wait and goes on (the account is gone)
+    async function forgetDeleted(uid) {
+      const s0 = read(), mine = (w) => typeof uid === 'string' && !!uid && w === uid, live = !!s0.token && mine(s0.owner);
+      const pend = pendingOf(s0).map((p) => (mine(p.owner) ? { ...p, op: opKey(null), owner: null, server: true } : p)).filter((p) => !(p.native === true && p.server === true));   // Codex #430 #1: a fresh uid-free op key («-#n»)
+      if (live || pend.some((p) => p.native !== true)) write({ owed: { owner: null, at: now() } });
+      if (live) pend.push({ op: opKey(null), token: s0.token, owner: null, native: false, server: true });
+      write({ pending: pend.slice(-PENDING_MAX), ...(live ? { token: null, owner: null, server: null, ...(s0.state === 'granted' ? { state: null } : {}) } : {}) });
+      return settle();
+    }
     async function settle() {
       const pend = withOps();
       if (!pend.length) { if (owedRec()) write({ owed: null }); lastNative = Promise.resolve(true); return { ok: true, server: null }; }   // nothing left on the phone: a stale owed record goes
@@ -168,7 +181,7 @@
     const state = () => { const s = read(); return { state: s.state || 'never', snoozed_at: Number.isFinite(s.snoozed_at) ? s.snoozed_at : null, registered: !!s.token && s.server === true }; };
     // whose the live token is, and how many invalidations are still owed (the shell's auth hook and boot retry read these)
     const held = () => { const s = read(); return { owner: s.token && typeof s.owner === 'string' ? s.owner : null, live: !!s.token, pending: pendingOf(s).length }; };
-    return { available: () => on, shouldOffer, markOffered, snooze, enable, permission, forget, settle, held, owed: owedRec, nativeDone, onTap, state };
+    return { available: () => on, shouldOffer, markOffered, snooze, enable, permission, forget, forgetDeleted, settle, held, owed: owedRec, nativeDone, onTap, state };
   }
 
   // the push UI copy — OWNER-APPROVED (MOCKUP-capp-push r1 + the Q1–Q6 rulings, 11-14; the «Notificaciones» screen and the Cuenta row:

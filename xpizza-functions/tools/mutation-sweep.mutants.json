@@ -27640,8 +27640,8 @@
   "slice": "g6",
   "label": "Codex G6 r1 #1: a sign-out leaves the mounted checkout's member (and token)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "function dropMember() { memberGen++; clearTokenTimers(); S.member = null; if (S.store) S.store.ui.setMember(null); identityChanged(); }",
-  "to": "function dropMember() { memberGen++; clearTokenTimers(); S.member = null; identityChanged(); }",
+  "from": "function dropMember() { memberGen++; clearTokenTimers(); S.member = null; S.rewardsHeld = null; if (S.store) S.store.ui.setMember(null); identityChanged(); }",
+  "to": "function dropMember() { memberGen++; clearTokenTimers(); S.member = null; S.rewardsHeld = null; identityChanged(); }",
   "command": [
    "node",
    "--test",
@@ -31232,8 +31232,8 @@
   "slice": "g7",
   "label": "the runtime.signup endpoint set drops setPromos (the host never builds its URL)",
   "file": "../customer-app/capp-signup-api.js",
-  "from": "'completeProfile', 'redeemSignupGrant', 'setPromos', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress']);",
-  "to": "'completeProfile', 'redeemSignupGrant', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress']);",
+  "from": "'completeProfile', 'redeemSignupGrant', 'setPromos', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress', 'deleteAccount']);",
+  "to": "'completeProfile', 'redeemSignupGrant', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress', 'deleteAccount']);",
   "command": [
    "node",
    "--test",
@@ -42634,8 +42634,8 @@
   "slice": "r3-rs",
   "label": "r3 restart: a switch says «Cerrando sesión…»",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "kind === 'switch' ? 'Cambiando de cuenta…' : 'Cerrando sesión…'",
-  "to": "'Cerrando sesión…'",
+  "from": "kind === 'switch' ? 'Cambiando de cuenta…' : kind === 'delete' ? 'Eliminando tu cuenta…' : 'Cerrando sesión…'",
+  "to": "kind === 'delete' ? 'Eliminando tu cuenta…' : 'Cerrando sesión…'",
   "command": [
    "node",
    "--test",
@@ -44866,8 +44866,8 @@
   "slice": "c3cards",
   "label": "C-3 saved cards (PLAN-capp-C3-card-removal-r2 §5.4): the cards are read when Cuenta paints",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "{ acct: acctVm(), cardsRow: cardsOn(), notifRow:",
-  "to": "{ acct: acctVm(), cardsRow: cardsOn() && (S.cards || cardsLoad(false), true), notifRow:",
+  "from": "{ acct: acctVm(), cardsRow: cardsOn(), delRow:",
+  "to": "{ acct: acctVm(), cardsRow: cardsOn() && (S.cards || cardsLoad(false), true), delRow:",
   "command": [
    "node",
    "--test",
@@ -45133,6 +45133,361 @@
   ],
   "kills_with": [
    "C3-29: a failed remove was retried on its own"
+  ]
+ },
+ {
+  "id": "c1del-row-gone",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the Cuenta row is never drawn",
+  "file": "../customer-app/capp-home.js",
+  "from": "${vm.delRow ? `<button class=\"rowbtn danger\" data-act=\"del-acct\">",
+  "to": "${false ? `<button class=\"rowbtn danger\" data-act=\"del-acct\">",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-01",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-01: the session rows"
+  ]
+ },
+ {
+  "id": "c1del-row-ungated",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the row shows without runtime.accountDelete",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "delRow: runtime.accountDelete === true && !!SU",
+  "to": "delRow: !!SU",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-01",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-02: the row shows without runtime.accountDelete"
+  ]
+ },
+ {
+  "id": "c1del-dead-privacy",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the privacy link is drawn without a known https URL",
+  "file": "../customer-app/capp-home.js",
+  "from": "${legalUrl(d.privacy) ? '<button class=\"lnk\" data-act=\"del-privacy\">",
+  "to": "${true ? '<button class=\"lnk\" data-act=\"del-privacy\">",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-04",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-04: a dead privacy link is drawn"
+  ]
+ },
+ {
+  "id": "c1del-no-veto",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a device Back is not vetoed while the deletion is in flight",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "delGuard = nav.guardBack(() => (S.del && S.del.busy ? 'blocked' : 'none'));",
+  "to": "delGuard = nav.guardBack(() => 'none');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-05",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-05: a device Back left the step mid-call"
+  ]
+ },
+ {
+  "id": "c1del-tab-live",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a tab tap is not blocked while the deletion is in flight",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (a === 'tab' && S.del && S.del.busy) return;",
+  "to": "      if (a === 'tab' && S.del && S.del.busy && false) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-05",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-05: a tab tap left the step mid-call"
+  ]
+ },
+ {
+  "id": "c1del-unbounded-token",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the token wait loses its 12 s bound",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const tok = await within(tokFor(uid), 12000, null);",
+  "to": "      const tok = await tokFor(uid);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-06",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-06: the token wait is not bounded at 12 s"
+  ]
+ },
+ {
+  "id": "c1del-no-status-read",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): an unclear POST result goes straight to frame 5 (no status read)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const tok2 = await within(tokFor(uid), 12000, null);",
+  "to": "      return fail(); const tok2 = await within(tokFor(uid), 12000, null);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-06",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-06: the POST's 25 s bound did not lead to ONE status read"
+  ]
+ },
+ {
+  "id": "c1del-raw-token",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the deletion reads the SDK token directly (not the owned accessor)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const tok = await within(tokFor(uid), 12000, null);",
+  "to": "      const tok = await within(fbAuth.idTokenOwned().then((x) => x && x.token), 12000, null);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-07",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-07: a deletion was sent under another member's token"
+  ]
+ },
+ {
+  "id": "c1del-flag-no-signup",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): runtime.accountDelete without sign-in",
+  "file": "../customer-app/capp-boot.js",
+  "from": "...(f.accountDelete === true && f.signup === true ? { accountDelete: true } : {})",
+  "to": "...(f.accountDelete === true ? { accountDelete: true } : {})",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-17",
+   "../customer-app/capp-boot.test.mjs"
+  ],
+  "kills_with": [
+   "C1-17: accountDelete without signup emitted the row"
+  ]
+ },
+ {
+  "id": "c1del-gate-open",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the packager gate opens with no record",
+  "file": "../platform/native/package-capp.js",
+  "from": "    if (!g || !file(g.core) || !file(g.drain) || !dec(g.deploy_proof) || !dec(g.gl_proof)) throw",
+  "to": "    if (false) throw",
+  "command": [
+   "node",
+   "../platform/native/package-capp.test.js"
+  ],
+  "kills_with": [
+   "C1-19"
+  ]
+ },
+ {
+  "id": "c1del-push-op-keeps-uid",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a deleted account's pending push record keeps its uid-bearing op key",
+  "file": "../customer-app/capp-push.js",
+  "from": "mine(p.owner) ? { ...p, op: opKey(null), owner: null, server: true }",
+  "to": "mine(p.owner) ? { ...p, owner: null, server: true }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-PUSH-SCRUB",
+   "../customer-app/capp-push.test.mjs"
+  ],
+  "kills_with": [
+   "C1-PUSH-SCRUB: the deleted uid survives on the device"
+  ]
+ },
+ {
+  "id": "c1del-mark-global",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the deletion glyph size leaks onto every .mark (menu badges) with the flag off",
+  "file": "../customer-app/capp.css",
+  "from": ".del .sandline{margin:18px 16px -6px}\n",
+  "to": ".del .sandline{margin:18px 16px -6px}\n.app .mark{width:18px;height:18px}\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-CSS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-CSS: a menu badge computes differently"
+  ]
+ },
+ {
+  "id": "c1del-no-clearance",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the deletion step loses the mockup's 104 px above the floating bar",
+  "file": "../customer-app/capp.css",
+  "from": ".screen:has(.tabbar) .flow.del{padding-bottom:104px}",
+  "to": ".screen:has(.tabbar) .flow.del{padding-bottom:0}",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-CSS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-CSS: the deletion step reserves no 104 px"
+  ]
+ },
+ {
+  "id": "c1del-403-as-deleted",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a 403 read as «deleted» (never a confirmation)",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "        return { ok: false, reason: r.status === 401 ? 'unauthenticated' : r.status === 403 ? 'forbidden' : 'unknown' };",
+  "to": "        if (r.status === 403) return { ok: true, state: 'deleted' }; return { ok: false, reason: r.status === 401 ? 'unauthenticated' : 'unknown' };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-403",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-403: a 403 + an active account is not frame 5"
+  ]
+ },
+ {
+  "id": "c1del-409-unknown",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the 409 refusal read as unknown (no frame 3)",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "        if (r.status === 409 && j && j.reason === 'order_in_progress') return { ok: false, reason: 'order_in_progress' };",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-409",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-409: not frame 3"
+  ]
+ },
+ {
+  "id": "c1del-status-drops-requested",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the status read loses «requested»",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "STATUS_STATES = new Set(['deleted', 'requested', 'pending', 'active'])",
+  "to": "STATUS_STATES = new Set(['deleted', 'pending', 'active'])",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-403",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-UNK: a 503 then status requested is not the requested teardown"
+  ]
+ },
+ {
+  "id": "c1del-requested-as-deleted-toast",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a requested deletion toasts as deleted",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      delLeft = state === 'requested' ? 'requested' : 'deleted';",
+  "to": "      delLeft = 'deleted';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-REQ",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-REQ: the flag does not carry «requested»"
+  ]
+ },
+ {
+  "id": "c1del-unbounded-signout",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the sign-out loses its 3 s bound in the teardown",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        await within(fbAuth.signOut(), 3000, false);\n        return true;",
+  "to": "        await fbAuth.signOut();\n        return true;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-SIGNOUT-HANG",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-SIGNOUT-HANG: an unsettled sign-out held"
+  ]
+ },
+ {
+  "id": "c1del-marker-kept",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the device marker survives the deletion",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        CappDeviceAccount.forget(storage);\n        const c = runtime.push === true && SU ? pushCore() : null;",
+  "to": "        const c = runtime.push === true && SU ? pushCore() : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-OK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-OK: the device marker survived the deletion"
+  ]
+ },
+ {
+  "id": "c1del-pts-zero-shown",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): rewards_held false still draws the points line",
+  "file": "../customer-app/capp-home.js",
+  "from": "${d.points === false ? '' : li(IC.goes, 'Perdés los puntos que tengas acumulados', '', 'pts')}",
+  "to": "${li(IC.goes, 'Perdés los puntos que tengas acumulados', '', 'pts')}",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-PTS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-PTS: profile_held_false draws the wrong points line"
+  ]
+ },
+ {
+  "id": "c1del-pts-reflow",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the step reads the points live (not frozen at open)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "CappHome.shellWrap(v, CappHome.deleteStepHtml(S.del))",
+  "to": "CappHome.shellWrap(v, CappHome.deleteStepHtml({ ...S.del, points: S.rewardsHeld ? S.rewardsHeld.v : null }))",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-PTS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-PTS: a read landing while the step is open reflowed it"
   ]
  }
 ]

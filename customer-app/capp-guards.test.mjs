@@ -462,7 +462,7 @@ test('S2 SBS: the stand-in pay binding and the native-mode injection live ONLY i
   const P = createRequire(import.meta.url)('../platform/native/package-capp.js');
   const head = git('rev-parse', 'HEAD').trim();
   for (const target of P.TARGETS) {
-    const B = P.build({ sha: head, target, env: 'production', flags: P.FLAGS.filter((f) => f !== 'cards' || P.CARDS_GATE) });   // cards: refused while its gate is closed (C-3)
+    const B = P.build({ sha: head, target, env: 'production', flags: P.FLAGS.filter((f) => (f !== 'cards' || P.CARDS_GATE) && (f !== 'accountDelete' || P.ACCOUNT_DELETE_GATE)) });   // cards / accountDelete: refused while their gates are closed (C-3 / C-1)
     const bad = [...B.files].filter(([, buf]) => { const s = Buffer.from(buf).toString('latin1'); return s.includes(MARK) || s.includes(HARNESS); }).map(([f]) => f);
     assert.deepEqual(bad, [], `🔴 SBS-2: the packaged ${target} bundle carries the stand-in / the harness: ${bad.join(', ')}`);
     const rt = {}; new Function('self', B.files.get('capp-runtime.js').toString('utf8'))(rt);

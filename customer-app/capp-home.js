@@ -46,6 +46,9 @@
     bell: I('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>'),   // G7 (the approved mockup's)
     out: I('<path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5"/><path d="M14 16l4-4-4-4"/><path d="M18 12H9"/>'),
     phone: I('<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17h2"/>'),
+    // C-1 (MOCKUP-capp-account-delete, owner-approved 11-24): the trash of «Eliminar mi cuenta» and the step's goes / stays marks
+    trash: I('<path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>'),
+    goes: I('<path d="M6 6l12 12"/><path d="M18 6L6 18"/>', 'i mark'), stays: I('<path d="m5 12.5 4.5 4.5L19 7.5"/>', 'i mark'),
     check: I('<path d="m5 12.5 4.5 4.5L19 7.5"/>'), help: I('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7"/><path d="M12 17h.01"/>'),
     pinfill: '<svg width="38" height="38" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>',
   };
@@ -527,7 +530,7 @@
       ${vm.updateRow ? `<button class="rowbtn" data-act="app-update-row">${IC.update}<span class="t">Actualizar la app<span>${noOrphan(`Hay una versión nueva en ${esc(vm.updateRow)}`)}</span></span>${IC.chev}</button>` : ''}</div>
     <div class="rows sess">
       <button class="rowbtn" data-act="signout">${IC.out}<span class="t">Cerrar sesión</span></button>
-      <button class="rowbtn" data-act="forget">${IC.phone}<span class="t">Olvidar este teléfono<span>${noOrphan('Cierra tu sesión y deja de recordar tu número')}</span></span></button></div>
+      <button class="rowbtn" data-act="forget">${IC.phone}<span class="t">Olvidar este teléfono<span>${noOrphan('Cierra tu sesión y deja de recordar tu número')}</span></span></button>${vm.delRow ? `<button class="rowbtn danger" data-act="del-acct">${IC.trash}<span class="t">Eliminar mi cuenta</span></button>` : ''}</div>
     <div class="credit ver">v${esc(a.version || '')}</div></div>`);
   }
   // C-DIR-1 (v6 :2170, rulings 11-13): «Direcciones» — a step of Cuenta: v6's top bar, one row per saved address «{label}» (+ « · en uso»
@@ -538,6 +541,24 @@
     const rows = d.rows.map((a) => `<button class="rowbtn" data-act="addr-use" data-id="${esc(a.id)}"${pickAttr(d, a.id)}>${IC.pin}<span class="t"><b>${esc(a.label)}${d.sel === a.id ? ' · en uso' : ''}</b><span>${noOrphan(esc(a.details ? `${a.detected} · ${a.details}` : a.detected))}</span></span>${d.pend === a.id ? SPIN : IC.edit.replace('class="i"', 'class="i chev"')}</button>`).join('');
     return shellWrap(vm, `<div class="flow"><div class="topbar"><button class="iconbtn" data-act="addresses-back" aria-label="Volver">${IC.back}</button><h1>Direcciones</h1><span class="sp"></span></div>
     ${d.err ? SANDLINE : d.load === 'failed' ? BOOKFAIL : ''}<div class="rows addrlist">${d.load === 'pending' ? LOADLINE : rows}<button class="rowbtn" data-act="addr-new"${addAttr(d)}>${IC.plus}<span class="t">Agregar dirección<span>${noOrphan('Poné el pin en tu puerta y describí la referencia')}</span></span></button></div></div>`);
+  }
+  // C-1 frames 2 / 3 / 4a / 5 (MOCKUP-capp-account-delete): ONE renderer for the confirm step. d: { points, refused, busy, error, privacy }
+  // points: false ⇒ no line; true or unknown (null) ⇒ the fallback line (advisor Q1: never a number). privacy: the https URL frozen at
+  // open, or null ⇒ no link (never a dead link, mockup Q3). refused: the server's 409 for this open (frame 3, the pill disabled)
+  function deleteStepHtml(d) {
+    const li = (mark, text, sub, cls) => `<li${cls ? ` class="${cls}"` : ''}>${mark}<span class="t">${text}${sub ? `<span>${noOrphan(sub)}</span>` : ''}</span></li>`;
+    const pill = d.busy ? '<button class="primary danger busy" data-act="del-confirm" disabled aria-busy="true"><span class="ring" aria-hidden="true"></span>Eliminando…</button>'
+      : `<button class="primary danger" data-act="del-confirm"${d.refused ? ' disabled' : ''}>Eliminar mi cuenta</button>`;
+    const before = d.refused ? `<div class="sandline" role="status">${noOrphan('Podés eliminar tu cuenta cuando termine tu pedido en curso.')}</div>`
+      : d.error ? `<p class="err" role="alert">${IC.alert}<span>${noOrphan('No pudimos eliminar tu cuenta. Probá de nuevo.')}</span></p>` : '';
+    return `<div class="flow del"><div class="topbar"><button class="iconbtn" data-act="del-back" aria-label="Volver"${d.busy ? ' disabled' : ''}>${IC.back}</button><h1>Eliminar mi cuenta</h1><span class="sp"></span></div>
+    <div class="lead"><h2>¿Eliminar tu cuenta?</h2><p>Es permanente: no se puede deshacer.</p></div>
+    <h3 class="gh">Se elimina</h3>
+    <ul class="fl">${li(IC.goes, 'Tu nombre, teléfono y correo')}${li(IC.goes, 'Tu historial de pedidos en la app')}${li(IC.goes, 'Tus favoritos y tarjetas guardadas')}${li(IC.goes, 'Tus notificaciones y preferencias')}${d.points === false ? '' : li(IC.goes, 'Perdés los puntos que tengas acumulados', '', 'pts')}</ul>
+    <h3 class="gh">Se conserva</h3>
+    <ul class="fl">${li(IC.stays, 'El registro de tus pedidos en el restaurante', 'Por sus obligaciones contables y legales')}${li(IC.stays, 'Que ya usaste el descuento de bienvenida')}${li(IC.stays, 'Tus calificaciones, ya sin tu nombre')}</ul>
+    ${legalUrl(d.privacy) ? '<button class="lnk" data-act="del-privacy">Más detalles en la Política de privacidad</button>' : ''}
+    ${before}<div class="acts">${pill}<button class="btn2 wide" data-act="del-cancel"${d.busy ? ' disabled' : ''}>Cancelar</button></div></div>`;
   }
   // G7 frame 2: «Olvidar este teléfono» — the shell's .errsheet, the calm icon, two exits
   const forgetSheetHtml = () => `<div class="scrim"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="Olvidar este teléfono"><div class="grab"></div>

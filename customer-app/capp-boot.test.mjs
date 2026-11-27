@@ -194,6 +194,18 @@ test('SETTINGS-BOOT (Codex r1 P2-9, advisor ruling (a)): the shell\'s «Abrir Aj
 
 // C-3 (PLAN-capp-C3-card-removal-r2 §3.3, ✓370-1): the saved-cards screen's OWN runtime field — ONE emission point, from the `cards` flag
 // WITH sign-in (members only), on both targets; independent of sdkPay (the website removes a card with the SDK checkout off)
+// C-1 (PLAN-capp-C1-account-deletion r0 §3.1 + r3 §6): «Eliminar mi cuenta» is DARK behind its own runtime field — ONE emission point,
+// from the `accountDelete` flag WITH sign-in (members only), on both targets. The deleteAccount endpoint rides runtime.signup (ENDPOINTS)
+test('C1-17: runtime.accountDelete — accountDelete + signup ⇒ true; accountDelete alone, a non-literal flag, or signup alone ⇒ absent; runtime.signup carries the deleteAccount endpoint', () => {
+  for (const mode of ['web', 'native']) {
+    const r = Boot.runtimeFor(RT({ mode, flags: { accountDelete: true, signup: true } }), CappSignupApi);
+    assert.equal(r.accountDelete, true, `🔴 C1-17: ${mode}: accountDelete + signup did not turn the deletion row on`);
+    assert.equal(r.signup.endpoints.deleteAccount, `${RT0.functions_base}/deleteAccount`, `🔴 C1-17: ${mode}: runtime.signup lacks the deleteAccount endpoint`);
+  }
+  assert.equal('accountDelete' in Boot.runtimeFor(RT({ flags: { accountDelete: true } }), CappSignupApi), false, '🔴 C1-17: accountDelete without signup emitted the row (members only)');
+  assert.equal('accountDelete' in Boot.runtimeFor(RT({ flags: { accountDelete: 'true', signup: true } }), CappSignupApi), false, 'only a literal true flips it');
+  assert.equal('accountDelete' in Boot.runtimeFor(RT({ flags: { signup: true } }), CappSignupApi), false, '🔴 C1-17: the row is on without its flag');
+});
 test('C3-17: runtime.cards — cards + signup ⇒ exactly { listCards, removeCard } on the functions host; cards alone ⇒ none; sdkPay alone ⇒ none; the sdkPay block unchanged', () => {
   const want = { endpoints: { listCards: `${RT0.functions_base}/listCards`, removeCard: `${RT0.functions_base}/removeCard` } };
   for (const mode of ['web', 'native']) {

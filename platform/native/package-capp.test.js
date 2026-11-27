@@ -251,6 +251,30 @@ function sha256Of(s) { return require('crypto').createHash('sha256').update(s).d
   assert.ok(!/\bcards\b/.test((fs.readFileSync(path.join(ROOT, 'customer-app/netlify.toml'), 'utf8').match(/command\s*=\s*"([^"]*package-capp[^"]*)"/) || [])[1] || ''), 'the web release command does not ask for cards (the gate is closed)');
   ok('C-3 release gate: --flags cards is refused while CARDS_GATE is null (web and native), with a gate whose drain is absent, and without signup; a recorded gate + the drain present builds');
 }
+// C-1 (PLAN-capp-C1-account-deletion-r3 §6, ✓376-1): THE release gate of «Eliminar mi cuenta» — ONE refusal, no early-release exception.
+// While ACCOUNT_DELETE_GATE is null --flags accountDelete is refused on BOTH targets; a recorded gate whose S-3 core or S-2 drain is absent
+// from the packaged commit is refused; accountDelete without signup is refused; a recorded gate + both files present builds.
+{
+  const CORE = 'xpizza-functions/c1-test-delete-core.js', DRAIN = 'xpizza-functions/payments/sdk/c1-test-drain.js';
+  const GATE = { core: CORE, drain: DRAIN, deploy_proof: 'DEC 9998', gl_proof: 'DEC 9999' };
+  const withBoth = (rel) => (rel === CORE || rel === DRAIN ? Buffer.from('// present\n') : show(rel));
+  const withCore = (rel) => (rel === CORE ? Buffer.from('// present\n') : show(rel));
+  const DEL = [...BASE_FLAGS, 'signup', 'accountDelete'];
+  assert.strictEqual(P.ACCOUNT_DELETE_GATE, null, 'premise: C-1 merges DARK — the gate is closed in this tree');
+  for (const t of [{ target: 'native', env: 'production' }, { target: 'web', env: 'production' }]) {
+    assert.throws(() => P.build({ sha: HEAD, ...t, flags: DEL }), /--flags accountDelete is gated: S-3 \+ its index \+ S-3b deployed and S-2's drain \+ its GL proof are not recorded \(ACCOUNT_DELETE_GATE\)/, `🔴 C1-19: ${t.target}: --flags accountDelete built with ACCOUNT_DELETE_GATE null`);
+    assert.throws(() => P.build({ sha: HEAD, ...t, flags: DEL, show: withBoth }), /ACCOUNT_DELETE_GATE/, `🔴 C1-19: ${t.target}: the files alone opened the gate`);
+    for (const g of [{ ...GATE, deploy_proof: 'soon' }, { ...GATE, gl_proof: undefined }, { ...GATE, core: '' }]) assert.throws(() => P.build({ sha: HEAD, ...t, flags: DEL, accountDeleteGate: g, show: withBoth }), /ACCOUNT_DELETE_GATE/, `🔴 C1-19: ${t.target}: an incomplete gate record opened the gate`);
+    assert.throws(() => P.build({ sha: HEAD, ...t, flags: DEL, accountDeleteGate: GATE }), /S-3's core \(xpizza-functions\/c1-test-delete-core\.js\) is not in this commit/, `🔴 C1-19: ${t.target}: a recorded gate whose S-3 core is absent built`);
+    assert.throws(() => P.build({ sha: HEAD, ...t, flags: DEL, accountDeleteGate: GATE, show: withCore }), /S-2's drain \(xpizza-functions\/payments\/sdk\/c1-test-drain\.js\) is not in this commit/, `🔴 C1-19: ${t.target}: a recorded gate whose S-2 drain is absent built`);
+    assert.throws(() => P.build({ sha: HEAD, ...t, flags: [...BASE_FLAGS, 'accountDelete'], accountDeleteGate: GATE, show: withBoth }), /--flags accountDelete requires --flags signup/, `🔴 C1-19: ${t.target}: accountDelete without signup built`);
+    const G = P.build({ sha: HEAD, ...t, flags: DEL, accountDeleteGate: GATE, show: withBoth });
+    const rt = {}; new Function('self', G.files.get('capp-runtime.js').toString('utf8'))(rt);
+    assert.ok(G.manifest.flags.includes('accountDelete') && rt.CAPP_RUNTIME.flags.accountDelete === true, `${t.target}: a recorded gate + both files present builds, and the manifest lists accountDelete`);
+  }
+  assert.ok(!/\baccountDelete\b/.test((fs.readFileSync(path.join(ROOT, 'customer-app/netlify.toml'), 'utf8').match(/command\s*=\s*"([^"]*package-capp[^"]*)"/) || [])[1] || ''), 'the web release command does not ask for accountDelete (the gate is closed)');
+  ok('C-1 release gate: --flags accountDelete is refused while ACCOUNT_DELETE_GATE is null (web and native), with an incomplete record, with S-3\'s core or S-2\'s drain absent, and without signup; a recorded gate + both present builds');
+}
 // 8. F2 (advisor 11-08, LAUNCH GATE): every dish-photo host the public menu can serve is admitted by img-src, GENERATED — never
 //    hand-listed. The hosts come from the publishers' own rules: catalog/public-photos.js assetBaseFor (each brand's order site, from
 //    the manifest) and photos/ publicUrl (the public photos bucket). The SBS found the packaged CSP blocking every served photo.
