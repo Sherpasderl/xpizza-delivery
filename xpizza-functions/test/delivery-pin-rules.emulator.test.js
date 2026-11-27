@@ -28,7 +28,6 @@ const RID_A = 'tb_rest_a'; const RID_B = 'tb_rest_b';
   process.on('exit', (c) => { if (c === 0 && !FINISHED) { process.stderr.write('🔴 delivery-pin-rules: exited without completing\n'); process.exitCode = 1; } });
   const ok = async (label, pr) => { try { await assertSucceeds(pr); } catch (e) { throw new Error(`🔴 ${label} — ${e && e.message}`); } console.log(`  ok ${++n} ${label}`); };
   const no = async (label, pr) => { try { await assertFails(pr); } catch (e) { throw new Error(`🔴 ${label} — ${e && e.message}`); } console.log(`  ok ${++n} ${label}`); };
-  let ADMIN = null; await env.withSecurityRulesDisabled(async (ctx) => { ADMIN = ctx.database(); });
   const asAdmin = async (fn) => { let v; await env.withSecurityRulesDisabled(async (ctx) => { v = await fn(ctx.database()); }); return v; };
   const seed = (oid, rid, { pin = true, cfg = {}, driver = DRV, assignedAt = 100 } = {}) => asAdmin(async (db) => {
     await db.ref('/').set(null);
@@ -52,13 +51,34 @@ const RID_A = 'tb_rest_a'; const RID_B = 'tb_rest_b';
   await seed('tb_o2', RID_A, { cfg: { enforce_rids: { [RID_A]: true } } });
   await no('V6-R-GATE: the real batch WITHOUT clearance is DENIED', complete('tb_o2'));
   const pin = await asAdmin(async (db) => (await db.ref('delivery_pins/tb_o2/pin').get()).val());
-  assert.strictEqual((await DP.verifyCore(ADMIN, { uid: DRV, orderId: 'tb_o2', pin, now: 5 })).status, 200, 'premise: the real verify cleared it');
+  assert.strictEqual((await asAdmin((db) => DP.verifyCore(db, { uid: DRV, orderId: 'tb_o2', pin, now: Date.now() }))).status, 200, 'premise: the real verify cleared it');
   await ok('V6-R-GATE: after the real verify, the same batch is ALLOWED', complete('tb_o2'));
-  await seed('tb_o3', RID_A, { cfg: { enforce_rids: { [RID_A]: true } }, driver: PREV, assignedAt: 50 });
-  const pin3 = await asAdmin(async (db) => (await db.ref('delivery_pins/tb_o3/pin').get()).val());
-  assert.strictEqual((await DP.verifyCore(ADMIN, { uid: PREV, orderId: 'tb_o3', pin: pin3, now: 5 })).status, 200, 'premise: the previous driver cleared');
-  await asAdmin((db) => db.ref('tasks/tb_o3_delivery').update({ assigned_driver_id: DRV, assigned_at: 200 }));
-  await no('V6-R-GATE: a clearance for a PREVIOUS assignment does not count (the new owner is DENIED)', complete('tb_o3'));
+  await seed('tb_o3', RID_A, { cfg: { enforce_rids: { [RID_A]: true } } });
+  await asAdmin((db) => db.ref('delivery_pins/tb_o3/cleared').set({ via: 'pin', for_driver: OTHER, by: OTHER, at: Date.now() }));   // the SAME assignment, ANOTHER driver's clearance
+  await no('V6-R-GATE: a clearance for ANOTHER driver does not count (UID-only clearance)', complete('tb_o3'));
+  // ═══ V6-R-CANCEL: the atomic «not cancelled» + cancelled is terminal for every client writer ═══
+  await seed('tb_c1', RID_A, { cfg: { enforce_all: true } });
+  await asAdmin((db) => db.ref('orders/tb_c1/status').set('cancelled'));
+  await no('V6-R-CANCEL: cancel → deliver is DENIED', complete('tb_c1'));
+  await seed('tb_c2', RID_A, { cfg: { enforce_all: true } });
+  const pinC = await asAdmin(async (db) => (await db.ref('delivery_pins/tb_c2/pin').get()).val());
+  assert.strictEqual((await asAdmin((db) => DP.verifyCore(db, { uid: DRV, orderId: 'tb_c2', pin: pinC, now: Date.now() }))).status, 200, 'premise: cleared');
+  await asAdmin((db) => db.ref('orders/tb_c2/status').set('cancelled'));
+  await no('V6-R-CANCEL: clearance → cancel → deliver is DENIED', complete('tb_c2'));
+  await asAdmin((db) => db.ref('kitchen/u_tbkitchen00000000000000').set(true));
+  await no('V6-R-CANCEL: a kitchen preparing write on a cancelled order is DENIED (cancelled is terminal)', env.authenticatedContext('u_tbkitchen00000000000000').database().ref('orders/tb_c2/status').set('preparing'));
+  // ═══ V6-R-NOEXEMPT / -TASKONLY / -POST ═══
+  await seed('tb_x1', RID_A, { cfg: { enforce_all: true } });
+  await asAdmin((db) => db.ref('dispatchers/u_tbdisp0000000000000000').set({ name: 'D' }));
+  await no('V6-R-NOEXEMPT: a DISPATCHER cannot mark an enforced PIN order delivered (Central uses the audited override)', env.authenticatedContext('u_tbdisp0000000000000000').database().ref('orders/tb_x1/status').set('delivered'));
+  await no('V6-R-TASKONLY: completing the delivery task WITHOUT delivering the order is DENIED', env.authenticatedContext(DRV).database().ref('tasks/tb_x1_delivery/status').set('completed'));
+  const pinX = await asAdmin(async (db) => (await db.ref('delivery_pins/tb_x1/pin').get()).val());
+  assert.strictEqual((await asAdmin((db) => DP.verifyCore(db, { uid: DRV, orderId: 'tb_x1', pin: pinX, now: Date.now() }))).status, 200, 'premise: cleared');
+  const stale = { ...(await batch('tb_x1')), 'orders/tb_x1/delivered_at': Date.now() - 10 * 60e3 };
+  await no('V6-R-POST: a delivered_at outside ±120 s is DENIED', env.authenticatedContext(DRV).database().ref().update(stale));
+  const foreign = { ...(await batch('tb_x1')), 'orders/tb_x1/delivered_by_driver_uid': OTHER };
+  await no('V6-R-POST: delivered_by_driver_uid ≠ the caller is DENIED', env.authenticatedContext(DRV).database().ref().update(foreign));
+  await ok('V6-R-POST: the real batch after clearance is ALLOWED', complete('tb_x1'));
   // ═══ V6-R-CANARY ═══
   await seed('tb_o4', RID_B, { cfg: { enforce_rids: { [RID_A]: true } } });
   await ok('V6-R-CANARY: enforce_rids = {A}: a B order WITH a PIN completes without clearance', complete('tb_o4'));

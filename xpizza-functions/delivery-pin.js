@@ -86,7 +86,8 @@ async function taskCtx(db, orderId) {
   const live = !!task && typeof task.assigned_driver_id === 'string' && (task.status === 'accepted' || task.status === 'in_progress');
   return { task: live ? task : null, rid: order.restaurant_id, cfg: c.cfg };
 }
-const cleared = (cur, uid, task) => !!cur.cleared && cur.cleared.for_driver === uid && cur.cleared.for_assigned_at === task.assigned_at;
+// r4.2 §2.2: UID-only clearance (the rules read cleared.for_driver + cleared.at; a task's assigned_at is driver-writable, never trusted)
+const cleared = (cur, uid) => !!cur.cleared && cur.cleared.for_driver === uid && typeof cur.cleared.at === 'number';
 const withEvent = (cur, ev) => { const seq = (Number.isSafeInteger(cur.seq) ? cur.seq : 0) + 1; return { seq, events: { ...(cur.events || {}), [seq]: ev } }; };
 
 async function verifyCore(db, { uid, orderId, pin, now }) {
@@ -98,11 +99,11 @@ async function verifyCore(db, { uid, orderId, pin, now }) {
   await db.ref(`delivery_pins/${orderId}`).transaction((cur) => {
     if (cur === null) { out = res(409, { ok: false, reason: 'not_required' }); return null; }
     if (!cur || typeof cur !== 'object' || typeof cur.pin !== 'string') { out = res(409, { ok: false, reason: 'not_required' }); return undefined; }
-    if (cleared(cur, uid, ctx.task)) { out = res(200, { ok: true, state: 'cleared' }); return undefined; }
+    if (cleared(cur, uid)) { out = res(200, { ok: true, state: 'cleared' }); return undefined; }
     if (cur.locked_at != null) { out = res(423, { ok: false, reason: 'locked' }); return undefined; }
     if (sameStr(cur.pin, pin)) {
       out = res(200, { ok: true, state: 'cleared' });
-      return { ...cur, cleared: { via: 'pin', for_driver: uid, for_assigned_at: ctx.task.assigned_at, by: uid, at: now }, ...withEvent(cur, { kind: 'verified', by: uid, at: now }) };
+      return { ...cur, cleared: { via: 'pin', for_driver: uid, by: uid, at: now }, ...withEvent(cur, { kind: 'verified', by: uid, at: now }) };
     }
     const attempts = (Number.isSafeInteger(cur.attempts) ? cur.attempts : 0) + 1; const locked = attempts >= max;
     out = locked ? res(423, { ok: false, reason: 'locked' }) : res(422, { ok: false, reason: 'pin_mismatch', attempts_left: max - attempts });
@@ -117,7 +118,7 @@ async function stateCore(db, { uid, orderId, now = Date.now() }) {
   const cur = await ensurePin(db, orderId, now);
   if (!cur || typeof cur !== 'object') return res(200, { ok: true, state: 'not_required' });
   if (!pinEnforced(ctx.cfg, ctx.rid)) return res(200, { ok: true, state: 'bypassed' });
-  if (cleared(cur, uid, ctx.task)) return res(200, { ok: true, state: 'cleared', ...(cur.cleared.via === 'override' ? { override: { at: cur.cleared.at, reason: cur.cleared.reason } } : {}) });
+  if (cleared(cur, uid)) return res(200, { ok: true, state: 'cleared', ...(cur.cleared.via === 'override' ? { override: { at: cur.cleared.at, reason: cur.cleared.reason } } : {}) });
   if (cur.locked_at != null) return res(200, { ok: true, state: 'locked' });
   return res(200, { ok: true, state: 'open', attempts_left: clampAttempts(ctx.cfg.max_attempts) - (Number.isSafeInteger(cur.attempts) ? cur.attempts : 0) });
 }
@@ -133,7 +134,7 @@ async function overrideCore(db, { by, orderId, reason, note = '', now }) {
     if (cur === null) return null;
     if (!cur || typeof cur !== 'object') return undefined;
     out = res(200, { ok: true, state: 'cleared' });
-    return { ...cur, cleared: { via: 'override', for_driver: ctx.task.assigned_driver_id, for_assigned_at: ctx.task.assigned_at, by, at: now, reason, ...(nt ? { note: nt } : {}) }, ...withEvent(cur, { kind: 'override', by, at: now, reason }) };
+    return { ...cur, cleared: { via: 'override', for_driver: ctx.task.assigned_driver_id, by, at: now, reason, ...(nt ? { note: nt } : {}) }, ...withEvent(cur, { kind: 'override', by, at: now, reason }) };
   });
   return out;
 }

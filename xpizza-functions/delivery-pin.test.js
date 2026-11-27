@@ -64,11 +64,11 @@ const snap = (o, dep = 'orders-app') => LA.snapshotOf(o, { mode: 'app', mismatch
     const db = makeHonestDb({ orders: { o9: { restaurant_id: 'x_pizza', status: 'out_for_delivery' } }, tasks: task('drv_a'), platform_config: { delivery_pin: cfg }, ...extra });
     const rec = await DP.issuePinIfAbsent(db, 'o9', { owner_uid: 'u1', now: 1 }); return { db, rec };
   };
-  await cell('V6-V-MATCH: the current task owner + the right PIN ⇒ 200 cleared for (uid, assigned_at), one event; a repeat is idempotent', async (L) => {
+  await cell('V6-V-MATCH: the current task owner + the right PIN ⇒ 200 cleared for the uid (UID-only, r4.2), one event; a repeat is idempotent', async (L) => {
     const { db, rec } = await world();
     const r = await DP.verifyCore(db, { uid: 'drv_a', orderId: 'o9', pin: rec.pin, now: 5 });
     const n1 = (await db.ref('delivery_pins/o9').once('value')).val();
-    assert.deepStrictEqual([r.status, n1.cleared && [n1.cleared.via, n1.cleared.for_driver, n1.cleared.for_assigned_at], n1.seq, n1.events && n1.events[1] && n1.events[1].kind], [200, ['pin', 'drv_a', 100], 1, 'verified'], `🔴 ${L}: ${JSON.stringify([r, n1])}`);
+    assert.deepStrictEqual([r.status, n1.cleared && [n1.cleared.via, n1.cleared.for_driver, n1.cleared.at], n1.seq, n1.events && n1.events[1] && n1.events[1].kind], [200, ['pin', 'drv_a', 5], 1, 'verified'], `🔴 ${L}: ${JSON.stringify([r, n1])}`);
     assert.strictEqual((await DP.verifyCore(db, { uid: 'drv_a', orderId: 'o9', pin: rec.pin, now: 6 })).status, 200, `🔴 ${L}: idempotent`);
   });
   await cell('V6-V-MISS-LOCK: a miss ⇒ 422 attempts_left; at max_attempts ⇒ locked (423), even with the right PIN', async (L) => {
