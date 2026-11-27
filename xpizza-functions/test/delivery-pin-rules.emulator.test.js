@@ -68,9 +68,10 @@ const RID_A = 'tb_rest_a'; const RID_B = 'tb_rest_b';
   await asAdmin((db) => db.ref('kitchen/u_tbkitchen00000000000000').set(true));
   await no('V6-R-CANCEL: a kitchen preparing write on a cancelled order is DENIED (cancelled is terminal)', env.authenticatedContext('u_tbkitchen00000000000000').database().ref('orders/tb_c2/status').set('preparing'));
   // ═══ #437 P1-1: cancelled is permanent at the ORDER level (no status removal, no delete of a cancelled order) ═══
-  await asAdmin((db) => db.ref('dispatchers/u_tbdisp0000000000000000').set({ name: 'D' }));
   const disp = env.authenticatedContext('u_tbdisp0000000000000000').database();
-  await seed('tb_cx', RID_A, { cfg: { enforce_all: true } }); await asAdmin((db) => db.ref('orders/tb_cx/status').set('cancelled'));
+  await seed('tb_cx', RID_A, { cfg: { enforce_all: true } });   // seed() resets the database — the dispatcher role is granted AFTER it (#438 P2)
+  await asAdmin(async (db) => { await db.ref('dispatchers/u_tbdisp0000000000000000').set({ name: 'D' }); await db.ref('orders/tb_live').set({ restaurant_id: RID_A, status: 'new', order_type: 'delivery' }); await db.ref('orders/tb_cx/status').set('cancelled'); });
+  await ok('V6-R-CANCEL-PERM: control — the SAME dispatcher may move a LIVE order to preparing (the role is real)', disp.ref('orders/tb_live/status').set('preparing'));
   await no('V6-R-CANCEL-PERM: a dispatcher cannot REMOVE a cancelled status', disp.ref('orders/tb_cx/status').remove());
   await no('V6-R-CANCEL-PERM: a dispatcher cannot DELETE a cancelled order (no delete-then-recreate)', disp.ref('orders/tb_cx').remove());
   await no('V6-R-CANCEL-PERM: a dispatcher cannot move a cancelled order to preparing', disp.ref('orders/tb_cx/status').set('preparing'));
@@ -80,6 +81,21 @@ const RID_A = 'tb_rest_a'; const RID_B = 'tb_rest_b';
   await no('V6-R-TASK-TYPE: the driver cannot complete by flipping type to pickup', drv.ref('tasks/tb_ti_delivery').update({ type: 'pickup', status: 'completed' }));
   await asAdmin((db) => db.ref('orders/tb_free').set({ restaurant_id: RID_B, status: 'out_for_delivery', order_type: 'delivery' }));
   await no('V6-R-TASK-OID: the driver cannot swap order_id to an order without a PIN and complete', drv.ref('tasks/tb_ti_delivery').update({ order_id: 'tb_free', status: 'completed' }));
+  // ═══ #438 P1: no task CREATED completed; no client DELETE of an enforced PIN order's task — in ALL 3 rules variants ═══
+  for (const [vname, vrules] of [['base', RULES], ['N-human', fs.readFileSync(path.join(__dirname, '..', '..', 'xpizza-reference', 'f2-narrow', 'N-human.rules.json'), 'utf8')], ['N-full', fs.readFileSync(path.join(__dirname, '..', '..', 'xpizza-reference', 'f2-narrow', 'N-full.rules.json'), 'utf8')]]) {
+    const venv = await initializeTestEnvironment({ projectId: `demo-xpizza-pin-${vname.toLowerCase()}`, database: { rules: vrules } });
+    await venv.withSecurityRulesDisabled(async (ctx) => { const db = ctx.database(); await db.ref('/').set(null);
+      await db.ref('orders/tb_v1').set({ restaurant_id: RID_A, status: 'out_for_delivery', order_type: 'delivery', payment_method: 'cash' });
+      await db.ref('tasks/tb_v1_delivery').set({ order_id: 'tb_v1', type: 'delivery', status: 'in_progress', assigned_driver_id: DRV, assigned_at: 100 });
+      await db.ref('platform_config/delivery_pin').set({ enforce_all: true }); await DP.issuePinIfAbsent(db, 'tb_v1', { owner_uid: CUST, now: 1, checkOrder: false });
+      await db.ref('dispatchers/u_tbdisp0000000000000000').set({ name: 'D' }); });
+    const vd = venv.authenticatedContext(DRV).database(); const vdisp = venv.authenticatedContext('u_tbdisp0000000000000000').database();
+    await no(`V6-R-TASK-DELETE [${vname}]: the assigned driver cannot DELETE the task of an enforced PIN order`, vd.ref('tasks/tb_v1_delivery').remove());
+    await no(`V6-R-TASK-DELETE [${vname}]: a dispatcher cannot either`, vdisp.ref('tasks/tb_v1_delivery').remove());
+    await no(`V6-R-TASK-CREATE-COMPLETED [${vname}]: a dispatcher cannot CREATE a delivery task already completed`, vdisp.ref('tasks/tb_v2_delivery').set({ order_id: 'tb_v1', type: 'delivery', status: 'completed', assigned_driver_id: DRV }));
+    await ok(`V6-R-TASK-CREATE-COMPLETED [${vname}]: control — the same dispatcher creates it at its initial status`, vdisp.ref('tasks/tb_v2_delivery').set({ order_id: 'tb_v1', type: 'delivery', status: 'pending' }));
+    await venv.cleanup();
+  }
   // ═══ V6-R-NOEXEMPT / -TASKONLY / -POST ═══
   await seed('tb_x1', RID_A, { cfg: { enforce_all: true } });
   await asAdmin((db) => db.ref('dispatchers/u_tbdisp0000000000000000').set({ name: 'D' }));
