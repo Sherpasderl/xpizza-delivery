@@ -565,6 +565,8 @@
   "delivery-pin-endpoints.js#orderIdOf": "dispatch",
   "delivery-pin-endpoints.js#wrap>anon": "dispatch",
   "delivery-pin.js#cappDelivery": "intake",
+  "delivery-pin-admin.js#answer": "infra",
+  "delivery-pin-admin.js#setDeliveryPinConfig": "infra",
   "delivery-pin.js#decide": "intake",
   "index.js#pinOnOrderStatus": "dispatch",
   "delivery-pin.js#taskCtx": "dispatch",
