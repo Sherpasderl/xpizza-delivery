@@ -67,6 +67,19 @@ const RID_A = 'tb_rest_a'; const RID_B = 'tb_rest_b';
   await no('V6-R-CANCEL: clearance → cancel → deliver is DENIED', complete('tb_c2'));
   await asAdmin((db) => db.ref('kitchen/u_tbkitchen00000000000000').set(true));
   await no('V6-R-CANCEL: a kitchen preparing write on a cancelled order is DENIED (cancelled is terminal)', env.authenticatedContext('u_tbkitchen00000000000000').database().ref('orders/tb_c2/status').set('preparing'));
+  // ═══ #437 P1-1: cancelled is permanent at the ORDER level (no status removal, no delete of a cancelled order) ═══
+  await asAdmin((db) => db.ref('dispatchers/u_tbdisp0000000000000000').set({ name: 'D' }));
+  const disp = env.authenticatedContext('u_tbdisp0000000000000000').database();
+  await seed('tb_cx', RID_A, { cfg: { enforce_all: true } }); await asAdmin((db) => db.ref('orders/tb_cx/status').set('cancelled'));
+  await no('V6-R-CANCEL-PERM: a dispatcher cannot REMOVE a cancelled status', disp.ref('orders/tb_cx/status').remove());
+  await no('V6-R-CANCEL-PERM: a dispatcher cannot DELETE a cancelled order (no delete-then-recreate)', disp.ref('orders/tb_cx').remove());
+  await no('V6-R-CANCEL-PERM: a dispatcher cannot move a cancelled order to preparing', disp.ref('orders/tb_cx/status').set('preparing'));
+  // ═══ #437 P1-2: the task identity is immutable for clients; the coupling reads the PRE-write identity ═══
+  await seed('tb_ti', RID_A, { cfg: { enforce_all: true } });
+  const drv = env.authenticatedContext(DRV).database();
+  await no('V6-R-TASK-TYPE: the driver cannot complete by flipping type to pickup', drv.ref('tasks/tb_ti_delivery').update({ type: 'pickup', status: 'completed' }));
+  await asAdmin((db) => db.ref('orders/tb_free').set({ restaurant_id: RID_B, status: 'out_for_delivery', order_type: 'delivery' }));
+  await no('V6-R-TASK-OID: the driver cannot swap order_id to an order without a PIN and complete', drv.ref('tasks/tb_ti_delivery').update({ order_id: 'tb_free', status: 'completed' }));
   // ═══ V6-R-NOEXEMPT / -TASKONLY / -POST ═══
   await seed('tb_x1', RID_A, { cfg: { enforce_all: true } });
   await asAdmin((db) => db.ref('dispatchers/u_tbdisp0000000000000000').set({ name: 'D' }));
