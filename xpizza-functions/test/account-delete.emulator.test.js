@@ -171,17 +171,17 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'capp-del-responses.json');
   }
   // ═══ E-HOSTED-UNRESOLVED / E-STUCK-RESOLVED: Q4 on REAL orders (createOrder; the REAL cancel park writer) ═══
   {
-    const { parkCancelForPerson } = require('../cancel-order-core');
     const U = 'u_s3_parked_0000001'; await profile(U);
-    const c = capp('x_pizza', 's3_park', { pay: 'cash' });
-    assert.strictEqual((await cash(c.body, { ...APP_H, ...MEM(U) })).status, 200, 'premise: the real order');
-    await rtdb.ref('orders/s3_park/created_at').set(Date.now() - 25 * 3600e3);   // aged past 24 h
-    const judged = (await rtdb.ref('orders/s3_park').get()).val();
-    await parkCancelForPerson(rtdb.ref('orders/s3_park'), { claimId: null, judged, blockedReason: 'cancel_needs_person', now: Date.now() });
-    assert.strictEqual((await rtdb.ref('orders/s3_park/payment_status').get()).val(), 'manual_review', 'premise: parked by the real writer');
+    // a hosted card order captured with NO resolvable uuid, 25 h old: the REAL cancelOrderCore refuses to strand the money and PARKS it
+    // for a person (payment_status manual_review, status unchanged) — the real writer of the unresolved state
+    const now = Date.now();
+    await rtdb.ref('orders/s3_park').set({ restaurant_id: 'x_pizza', status: 'preparing', order_type: 'delivery', payment_method: 'online', payment_status: 'confirmed', active_attempt_id: 's3_att1', created_at: now - 25 * 3600e3, customer_uid: U, total_cents: 200000 });
+    await rtdb.ref('payment_attempts/s3_att1').set({ order_id: 's3_park', status: 'captured', hosted_state: 'paid', amount_cents: 200000 });
+    const pr = await require('../cancel-order-core').cancelOrderCore({ db: rtdb, voidOrRefund: async () => { throw new Error('no void expected'); }, alert: async () => {}, serverTimestamp: now }, { orderId: 's3_park', actor: 'disp_1', reason: 'cliente', now, claimId: 'c1' });
+    assert.deepStrictEqual([pr.status, (await rtdb.ref('orders/s3_park/payment_status').get()).val(), (await rtdb.ref('orders/s3_park/status').get()).val()], [409, 'manual_review', 'preparing'], 'premise: parked by the real cancel core');
     const d = await hit(app.deleteAccount, 'POST', MEM(U));
     assert.deepStrictEqual([d.status, d.body], [409, { ok: false, reason: 'order_in_progress' }], `🔴 E-HOSTED-UNRESOLVED: ${JSON.stringify(d)}`);
-    ok('E-HOSTED-UNRESOLVED: an order parked manual_review by the real cancel park, 25 h old, non-terminal → 409');
+    ok('E-HOSTED-UNRESOLVED: an order parked manual_review by the REAL cancelOrderCore, 25 h old, non-terminal → 409');
     const V = 'u_s3_stuck_00000001'; await profile(V);
     const c2 = capp('x_pizza', 's3_stuck', { pay: 'cash' });
     assert.strictEqual((await cash(c2.body, { ...APP_H, ...MEM(V) })).status, 200, 'premise: the real order');

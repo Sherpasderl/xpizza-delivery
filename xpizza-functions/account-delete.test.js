@@ -149,6 +149,7 @@ const writes = (db) => JSON.stringify(db.dump ? db.dump() : null);
     let failLinks = false; let failed = 0;
     DB = makeHonestDb(world({ o_live: order({ status: 'preparing', created_at: NOW - H }) }, profile({ deletion_requested: { at: NOW - 60e3 }, deleting_at: NOW - 60e3 })), { beforeRead: async (p) => { if (failLinks && p.startsWith('auth_links')) { failLinks = false; failed++; throw new Error('unavailable'); } } });
     await call('POST'); const first = await read(`deletion_cleanup_owed/${UID}`);
+    await new Promise((r) => setTimeout(r, 5));   // a later instant: an overwrite would change `at`
     await call('POST'); assert.deepStrictEqual(await read(`deletion_cleanup_owed/${UID}`), first, `🔴 ${L}: byte-identical on repeat`);
     await DB.ref('orders/o_live/status').set('delivered');
     await DB.ref(`phone_index/${PH}`).set('u_new_owner_0000001');   // the phone was reassigned meanwhile

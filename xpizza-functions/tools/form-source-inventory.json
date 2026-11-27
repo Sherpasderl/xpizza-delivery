@@ -381,6 +381,8 @@
     "xpizza-functions/staff-push-delivery.test.js",
     "xpizza-functions/test/_catalog-clock.test.js",
     "xpizza-functions/test/a1-readers.emulator.test.js",
+    "xpizza-functions/test/account-delete-sdk.emulator.test.js",
+    "xpizza-functions/test/account-delete.emulator.test.js",
     "xpizza-functions/test/add-product-golden.emulator.test.js",
     "xpizza-functions/test/add-product-groups-collision.emulator.test.js",
     "xpizza-functions/test/add-product-groups-intake.emulator.test.js",
@@ -840,6 +842,8 @@
     "xpizza-functions/staff-push-delivery.test.js",
     "xpizza-functions/test/_catalog-clock.test.js",
     "xpizza-functions/test/a1-readers.emulator.test.js",
+    "xpizza-functions/test/account-delete-sdk.emulator.test.js",
+    "xpizza-functions/test/account-delete.emulator.test.js",
     "xpizza-functions/test/add-product-golden.emulator.test.js",
     "xpizza-functions/test/add-product-groups-collision.emulator.test.js",
     "xpizza-functions/test/add-product-groups-intake.emulator.test.js",
@@ -1381,6 +1385,8 @@
     "xpizza-functions/staff-push-delivery.test.js",
     "xpizza-functions/test/_catalog-clock.test.js",
     "xpizza-functions/test/a1-readers.emulator.test.js",
+    "xpizza-functions/test/account-delete-sdk.emulator.test.js",
+    "xpizza-functions/test/account-delete.emulator.test.js",
     "xpizza-functions/test/add-product-golden.emulator.test.js",
     "xpizza-functions/test/add-product-groups-collision.emulator.test.js",
     "xpizza-functions/test/add-product-groups-intake.emulator.test.js",
@@ -1839,6 +1845,8 @@
     "xpizza-functions/staff-push-delivery.test.js",
     "xpizza-functions/test/_catalog-clock.test.js",
     "xpizza-functions/test/a1-readers.emulator.test.js",
+    "xpizza-functions/test/account-delete-sdk.emulator.test.js",
+    "xpizza-functions/test/account-delete.emulator.test.js",
     "xpizza-functions/test/add-product-golden.emulator.test.js",
     "xpizza-functions/test/add-product-groups-collision.emulator.test.js",
     "xpizza-functions/test/add-product-groups-intake.emulator.test.js",
@@ -3013,6 +3021,7 @@
   "access/team-http-core.js",
   "access/team-http.js",
   "access/writes-flag.js",
+  "account-delete.js",
   "account-lib.js",
   "address-area.js",
   "address-book.js",
@@ -3454,6 +3463,10 @@
    "lifts": []
   },
   "access/writes-flag.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "account-delete.js": {
    "pins": [],
    "lifts": []
   },
