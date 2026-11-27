@@ -97,6 +97,8 @@
     },
     "delivery_pins": { ".read": false, ".write": false },
     "delivery_pin_decisions": { ".read": false, ".write": false },
+    "delivery_pins_active": { ".read": false, ".write": false },
+    "delivery_pin_audit": { ".read": false, ".write": false },
     "order_guest_keys": { ".read": false, ".write": false, ".indexOn": ["order_id"] },
     "orders": {
       ".read": "auth != null && auth.token.handheld !== true && auth.token.customer !== true && root.child('driver_accounts').child(auth.uid).child('deactivated').val() !== true",

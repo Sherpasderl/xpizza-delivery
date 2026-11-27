@@ -22,7 +22,7 @@ function makePinEndpoints(deps) {
   const orderIdOf = (req) => { const v = (req.body && req.body.order_id) || (req.query && req.query.order_id); return typeof v === 'string' && OID_RE.test(v) ? v : null; };
   const wrap = (name, fn) => async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    try { const out = await fn(req); if (out.status >= 400) console.log(`${name}: ${out.status} ${out.body.reason || ''}`); return res.status(out.status).json(out.body); }
+    try { const out = await fn(req); if (out.status >= 400) console.log(`${name}: ${out.status}`); return res.status(out.status).json(out.body); }   // logs: the status code only (pii-log)
     catch (e) { console.error(`${name}: failed`, e && e.code ? e.code : 'error'); return res.status(500).json({ ok: false }); }
   };
   const verifyDeliveryPin = wrap('verifyDeliveryPin', async (req) => {

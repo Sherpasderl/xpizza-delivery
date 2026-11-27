@@ -577,6 +577,7 @@
   "order-private.js#getOrderPrivate": "dispatch",
   "order-private.js#ownerOf": "dispatch",
   "index.js#pinOnOrderStatus": "dispatch",
+  "index.js#projectDeliveryPin": "dispatch",
   "delivery-pin.js#taskCtx": "dispatch",
   "delivery-pin.js#stateCore": "dispatch",
   "food-total.js#foodParts": "ledger",

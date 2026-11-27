@@ -190,6 +190,14 @@
       ".read": false,
       ".write": false
     },
+    "delivery_pins_active": {
+      ".read": false,
+      ".write": false
+    },
+    "delivery_pin_audit": {
+      ".read": false,
+      ".write": false
+    },
     "order_guest_keys": {
       ".read": false,
       ".write": false,

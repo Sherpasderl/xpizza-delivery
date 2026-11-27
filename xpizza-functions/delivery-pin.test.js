@@ -143,6 +143,26 @@ const snap = (o, dep = 'orders-app') => LA.snapshotOf(o, { mode: 'app', mismatch
     assert.deepStrictEqual(Object.keys(no), ['delivery_pin_decisions/o1'], `🔴 ${L}: below ⇒ only the (negative) decision`);
     assert.strictEqual(no['delivery_pin_decisions/o1'].required, false, `🔴 ${L}: below ⇒ required:false persisted`);
   });
+  await cell('V6-O-NOTE: an override event carries its reason AND note, immutably — a later override never erases the earlier explanation', async (L) => {
+    const { db } = await world();
+    await DP.overrideCore(db, { by: 'disp_1', orderId: 'o9', reason: 'otro', note: 'cliente en el portón', now: 5 });
+    await DP.overrideCore(db, { by: 'disp_2', orderId: 'o9', reason: 'no_contesta', note: '', now: 6 });
+    const ev = (await db.ref('delivery_pins/o9/events').once('value')).val();
+    assert.deepStrictEqual([ev[1].note, ev[1].reason, ev[2].reason, ev[2].note], ['cliente en el portón', 'otro', 'no_contesta', undefined], `🔴 ${L}: ${JSON.stringify(ev)}`);
+  });
+  await cell('V6-PROJ: the projector writes one immutable audit row per event, the pin_locked alert while locked (gone after an override), the active index until terminal', async (L) => {
+    const { db, rec } = await world({}, { enforce_rids: { x_pizza: true }, max_attempts: 3 });
+    assert.strictEqual((await db.ref('delivery_pins_active/o9').once('value')).val(), rec.pin, `${L}: premise, indexed at issue`);
+    const wrong = rec.pin === '0000' ? '1111' : '0000';
+    for (let i = 0; i < 3; i++) await DP.verifyCore(db, { uid: 'drv_a', orderId: 'o9', pin: wrong, now: 10 + i });
+    await DP.projectPin(db, 'o9');
+    const alert1 = (await db.ref('dispatcher_alerts/pin_locked_o9').once('value')).val();
+    await DP.overrideCore(db, { by: 'disp_1', orderId: 'o9', reason: 'sin_codigo', note: '', now: 20 }); await DP.projectPin(db, 'o9');
+    const alert2 = (await db.ref('dispatcher_alerts/pin_locked_o9').once('value')).val();
+    const audit = (await db.ref('delivery_pin_audit/o9').once('value')).val();
+    await DP.pinOnOrderStatus(db, 'o9', 'delivered', 30); await DP.projectPin(db, 'o9');
+    assert.ok(alert1 && alert1.type === 'pin_locked' && alert2 === null && Object.keys(audit).length === 4 && (await db.ref('delivery_pins_active/o9').once('value')).val() === null, `🔴 ${L}: ${JSON.stringify([alert1, alert2, Object.keys(audit || {})])}`);
+  });
   // ── #436: the real per-path snapshots, the ONCE decision, terminal-safe issuance ──
   const cappMode = { mode: 'app', mismatch: false, evidence: { client_app: 'orders', client_deployment: 'orders-app' } };
   const liveRec = (extra = {}) => ({ ...orderOf({ total: 200000 }), status: 'pending_payment', payment_method: 'online', customer_uid: 'u1', ...extra });
