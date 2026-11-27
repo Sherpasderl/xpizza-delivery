@@ -44,18 +44,23 @@ async function ownerOf(db, req, orderId, order, { verifyIdToken, now }) {
   return !!rec && rec.order_id === orderId && typeof rec.exp === 'number' && now < rec.exp && order.customer_uid == null;
 }
 
+// V-7 (#436 P1-4): the phone of the CURRENT delivery task owner, only with that driver's consent, and only when the tracker agrees on who
+// the owner is (mx.owner_tag = tagOf(that uid)); the assignment is re-read AFTER the reads — a reassignment in between ⇒ no phone (never
+// A's phone with B's epoch)
 async function driverOf(db, orderId, order) {
-  if (!['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status)) return null;
-  const task = (await db.ref(`tasks/${orderId}_delivery`).once('value')).val();
-  if (!task || typeof task.assigned_driver_id !== 'string' || !(task.status === 'accepted' || task.status === 'in_progress')) return null;
-  const uid = task.assigned_driver_id;
-  const [consent, acct, mx] = await Promise.all([
+  if (!['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status) || typeof order.tracking_token !== 'string') return null;
+  const taskOwner = async () => { const t = (await db.ref(`tasks/${orderId}_delivery`).once('value')).val(); return t && typeof t.assigned_driver_id === 'string' && (t.status === 'accepted' || t.status === 'in_progress') ? t.assigned_driver_id : null; };
+  const uid = await taskOwner();
+  if (!uid) return null;
+  const [consent, contact, mx] = await Promise.all([
     db.ref(`drivers/${uid}/contact_consent`).once('value').then((s) => s.val()),
-    db.ref(`driver_accounts/${uid}`).once('value').then((s) => s.val()),
-    typeof order.tracking_token === 'string' ? db.ref(`order_tracking/${order.tracking_token}/mx/epoch`).once('value').then((s) => s.val()) : null,
+    require('./driver-contact').driverContact(db, uid),
+    db.ref(`order_tracking/${order.tracking_token}/mx`).once('value').then((s) => s.val()),
   ]);
-  if (consent !== true || !acct || typeof acct.phone !== 'string' || !acct.phone || typeof mx !== 'number') return null;
-  return { phone: acct.phone, name: typeof acct.name === 'string' ? acct.name : null, epoch: mx };
+  if (consent !== true || !contact || !mx || typeof mx.epoch !== 'number') return null;
+  if (mx.owner_tag !== require('./tracking/tag').tagOf(process.env.MAKE_SECRET, uid)) return null;   // the tracker and the task disagree
+  if ((await taskOwner()) !== uid) return null;                                                     // reassigned while we read
+  return { phone: contact.phone, name: contact.name, epoch: mx.epoch };
 }
 
 function makeOrderPrivate(deps) {

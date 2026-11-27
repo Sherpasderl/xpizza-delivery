@@ -571,6 +571,7 @@
   "delivery-pin.js#deadOrder": "dispatch",
   "delivery-pin.js#issuePinIfAbsent": "dispatch",
   "order-private.js#driverOf": "dispatch",
+  "order-private.js#taskOwner": "dispatch",
   "payments/sdk/recovery.js#guestTarget": "payment",
   "order-private.js#placementFields": "intake",
   "order-private.js#getOrderPrivate": "dispatch",

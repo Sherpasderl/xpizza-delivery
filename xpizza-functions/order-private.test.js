@@ -10,6 +10,7 @@
 //                    no consent ⇒ no driver; an unassigned / terminal order ⇒ no driver
 //   P3-NOSTORE / P3-NOLOG  Cache-Control no-store; no log line carries the PIN, the phone, the key, the order id or a uid
 // Run: node order-private.test.js
+process.env.MAKE_SECRET = process.env.MAKE_SECRET || 'test-make-secret-order-private';
 const assert = require('assert');
 const { makeHonestDb } = require('./_honest-rtdb-model');
 const DP = require('./delivery-pin');
@@ -62,19 +63,50 @@ async function guestWorld(order = {}, extra = {}) {
     const { db, key } = await guestWorld(); await db.ref('orders/o9/customer_uid').set('u_mem_000001');
     assert.strictEqual((await call(db, { key })).status, 404, `🔴 ${L}`);
   });
-  const assigned = { tasks: { o9_delivery: { assigned_driver_id: 'drv_a', status: 'in_progress', assigned_at: 100 } }, driver_accounts: { drv_a: { name: 'Carlos', phone: '+50499991234' } } };
-  await cell('V7-PHONE: out for delivery + a consenting current owner ⇒ { phone, name, epoch }; no consent / unassigned ⇒ none', async (L) => {
-    const yes = (await memberWorld({ status: 'out_for_delivery' }, { ...assigned, drivers: { drv_a: { name: 'Carlos', contact_consent: true } } })).db;
-    const no = (await memberWorld({ status: 'out_for_delivery' }, { ...assigned, drivers: { drv_a: { name: 'Carlos' } } })).db;
-    const un = (await memberWorld({ status: 'out_for_delivery' }, { drivers: { drv_a: { name: 'Carlos', contact_consent: true } } })).db;
-    const [a, b, c] = [await call(yes, { tok: 't_mem' }), await call(no, { tok: 't_mem' }), await call(un, { tok: 't_mem' })];
-    assert.deepStrictEqual(a.body.driver, { phone: '+50499991234', name: 'Carlos', epoch: 4 }, `🔴 ${L}: ${JSON.stringify(a.body)}`);
-    assert.deepStrictEqual([b.body.driver, c.body.driver], [undefined, undefined], `🔴 ${L}: ${JSON.stringify([b.body, c.body])}`);
+  // V-7 (#436 P1-4 / P2-6): the phone via THE contact resolver (the approved onboarding profile, else the legacy drivers/{uid} record),
+  // only when the tracker agrees on the owner and the assignment holds through the reads
+  const { tagOf } = require('./tracking/tag'); const OPS = require('./lib/driver-admin-ops');
+  class HE extends Error { constructor(c, m) { super(m); this.code = c; } }
+  const onboard = async (db, uid, phone) => {   // the REAL writers: submitDriverProfile → approveDriver (auth stubbed)
+    await db.ref(`driver_accounts/${uid}`).set({ enabled: false, onboarding_state: 'pending', version: 0, phone: '+504INVITE00', name: 'Invite Name' });
+    const deps = { db, HttpsError: HE, now: 5, auth: { getUser: async () => ({ disabled: false }), updateUser: async () => ({}) } };
+    await OPS.submitDriverProfile({ uid, name: 'Carlos P', phone, vehicle: 'moto', plate: 'P1' }, deps);
+    await OPS.approveDriver({ uid, actorUid: 'adm' }, deps);
+  };
+  const tracked = (uid, epoch = 4) => ({ order_tracking: { tt_public_1: { mx: { epoch, mode: 'live', owner_tag: tagOf(process.env.MAKE_SECRET, uid) } } } });
+  const task = (uid) => ({ tasks: { o9_delivery: { assigned_driver_id: uid, status: 'in_progress', assigned_at: 100 } } });
+  await cell('V7-PHONE: an ONBOARDED consenting owner ⇒ { profile phone, profile name, epoch }; the invitation\'s phone is never used', async (L) => {
+    const { db } = await memberWorld({ status: 'out_for_delivery' }, { ...task('drv_a'), ...tracked('drv_a'), drivers: { drv_a: { name: 'Carlos', contact_consent: true } } });
+    await onboard(db, 'drv_a', '+50499991234');
+    const r = await call(db, { tok: 't_mem' });
+    assert.deepStrictEqual(r.body.driver, { phone: '+50499991234', name: 'Carlos P', epoch: 4 }, `🔴 ${L}: ${JSON.stringify(r.body)}`);
+  });
+  await cell('V7-LEGACY: a grandfathered driver (no profile) ⇒ the legacy drivers/{uid} phone', async (L) => {
+    const acct = require('./driver-accounts-backfill.lib').accountRecord({}, 1);
+    const { db } = await memberWorld({ status: 'out_for_delivery' }, { ...task('drv_g'), ...tracked('drv_g'), driver_accounts: { drv_g: acct }, drivers: { drv_g: { name: 'Gus', phone: '+50488887777', contact_consent: true } } });
+    assert.deepStrictEqual((await call(db, { tok: 't_mem' })).body.driver, { phone: '+50488887777', name: 'Gus', epoch: 4 }, `🔴 ${L}`);
+  });
+  await cell('V7-NOCONSENT / unassigned ⇒ no driver', async (L) => {
+    const a = (await memberWorld({ status: 'out_for_delivery' }, { ...task('drv_a'), ...tracked('drv_a'), drivers: { drv_a: { name: 'C', phone: '+504111' } } })).db;
+    const b = (await memberWorld({ status: 'out_for_delivery' }, { ...tracked('drv_a'), drivers: { drv_a: { name: 'C', phone: '+504111', contact_consent: true } } })).db;
+    assert.deepStrictEqual([(await call(a, { tok: 't_mem' })).body.driver, (await call(b, { tok: 't_mem' })).body.driver], [undefined, undefined], `🔴 ${L}`);
+  });
+  await cell('V7-TRACKER-MISMATCH: the tracker names another owner (B) while the task still says A ⇒ no phone', async (L) => {
+    const { db } = await memberWorld({ status: 'out_for_delivery' }, { ...task('drv_a'), ...tracked('drv_b', 5), drivers: { drv_a: { name: 'A', phone: '+504AAA', contact_consent: true } } });
+    assert.strictEqual((await call(db, { tok: 't_mem' })).body.driver, undefined, `🔴 ${L}`);
+  });
+  await cell('V7-REASSIGN-RACE: A → B between the reads ⇒ no phone (never A\'s phone with B\'s epoch)', async (L) => {
+    let flipped = false;
+    const db = makeHonestDb(base({ customer_uid: 'u_mem_000001', status: 'out_for_delivery' }, { ...task('drv_a'), ...tracked('drv_a'), drivers: { drv_a: { name: 'A', phone: '+504AAA', contact_consent: true } } }),
+      { beforeRead: async (p, api) => { if (!flipped && p === 'order_tracking/tt_public_1/mx') { flipped = true; await api.ref('tasks/o9_delivery/assigned_driver_id').set('drv_b'); await api.ref('order_tracking/tt_public_1/mx/epoch').set(5); } } });
+    await DP.issuePinIfAbsent(db, 'o9', { owner_uid: 'u_mem_000001', now: NOW - H, checkOrder: false });
+    const r = await call(db, { tok: 't_mem' });
+    assert.ok(flipped && r.body.driver === undefined, `🔴 ${L}: ${JSON.stringify(r.body)}`);
   });
   await cell('P3-NOSTORE / P3-NOLOG: no-store; no log line carries the PIN, the phone, the key, the order id or a uid', async (L) => {
     const { db, key, rec } = await guestWorld(); const r = await call(db, { key }); await call(db, { key: 'zz' });
     assert.strictEqual(r.headers['cache-control'], 'no-store', `🔴 ${L}: no-store`);
-    assert.deepStrictEqual(LOGS.filter((l) => [rec.pin, key, 'o9', 'u_mem_000001', 'drv_a', '+50499991234'].some((x) => l.includes(x))), [], `🔴 ${L}: ${JSON.stringify(LOGS)}`);
+    assert.deepStrictEqual(LOGS.filter((l) => [rec.pin, key, 'o9', 'u_mem_000001', 'drv_a', '+50499991234', '+50488887777', '+504AAA'].some((x) => l.includes(x))), [], `🔴 ${L}: ${JSON.stringify(LOGS)}`);
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`order-private: OK (${n})`);
