@@ -8797,6 +8797,18 @@ test('V5-GENERAL: the guest Cuenta card and the desktop promo card never promise
   } finally { G.w.close(); }
 });
 
+// V-9 (PLAN-capp-v6-gaps-r4): the order screen's store coordinates are THAT store's directory row's hub_lat / hub_lng (the shell is the
+// only reader of the directory) — the pickup card's «Cómo llegar · Maps · Waze» (capp-order.js, V9-LNK) draws from them
+test('V9-WIRE: a placed order carries its store\'s directory hub coordinates', async () => {
+  const S = bootShell({ apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh12' })), geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: 15.52, longitude: -88.04 } }) } });
+  try {
+    await flush(); await placeShellCash(S);
+    const row = SC.complete.body.restaurants.find((r) => r.restaurant_id === S.ui.state.order.rid);
+    assert.ok(row && Number.isFinite(row.hub_lat) && Number.isFinite(row.hub_lng), 'premise: the directory row (the real writer\'s) carries hub coordinates');
+    assert.deepEqual([S.ui.state.order.hubLat, S.ui.state.order.hubLng], [row.hub_lat, row.hub_lng], '🔴 V9-WIRE: the order does not carry its store\'s hub coordinates');
+  } finally { S.w.close(); }
+});
+
 // ── C-1 outcomes: every server answer is S-3's REAL handler's (fixtures/c1del/capp-del-responses.json, recorded by 5f's S-3 emulator suite
 // @58550c64f from account-delete.makeDeleteAccountHandler + signup-platform.makeSignupPlatform; the file's own sha256 is checked). The
 // stub answers the scripted scenarios IN ORDER and refuses a request whose method is not the scenario's (never laxer than the handler) ──

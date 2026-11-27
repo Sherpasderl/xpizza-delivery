@@ -1767,6 +1767,7 @@
       const row = dir.view().rows.find((r) => r.rid === rid), e = (row && row.entry) || {};
       S.order = { ...d.order, rid, order_id: d.order_id || null, token: typeof d.tracking_token === 'string' ? d.tracking_token : null, status: 'new',
         storeName: e.name || '', branch: e.branch || '', storeAddr: e.pickup_addr || '', display_number: null,
+        hubLat: Number.isFinite(e.hub_lat) ? e.hub_lat : null, hubLng: Number.isFinite(e.hub_lng) ? e.hub_lng : null,   // V-9: the pickup directions
         grant: d.signup_grant && typeof d.signup_grant.token === 'string' ? { token: d.signup_grant.token, expires_at: d.signup_grant.expires_at } : null, offerDone: false,
         sdkCard: sdkCardOk(d.card) ? { brand: d.card.brand, last4: d.card.last4 } : null,   // S2-checkout 8: the placed card (display only)
         placedAt: Number(nowMs()), windowText: null, driver: null, stacked: false, doneAt: null, owner: ownerNow() || 'guest' };
@@ -2391,6 +2392,15 @@
       if (a === 'addresses') return void nav.go({ name: 'addresses' });   // C-DIR-1: the member's «Direcciones» (v6 :2170)
       if (a === 'addresses-back') return void nav.back();
       if (a === 'cards') return void nav.go({ name: 'cards' });   // C-3: «Tarjetas guardadas»
+      if (a === 'order-nav') { const od = S.order, u = od ? CappOrder.navUrl(t.dataset.to, od.hubLat, od.hubLng) : null; return void openDocument(u); }   // V-9: «Maps» / «Waze»
+      if (a === 'legal') return void nav.go({ name: 'legal' });   // C-2 «Privacidad y términos»
+      if (a === 'legal-back') return void nav.back();
+      if (a === 'legal-doc') { const l = legalVm(); return void openDocument(l && (t.dataset.doc === 'terms' ? l.terms : l.privacy)); }   // an inert row has no https URL: openDocument refuses (one guard)
+      if (a === 'legal-retry') return void legalRetry();
+      if (a === 'del-acct') { if (delOn()) nav.go({ name: 'delacct' }); return; }   // C-1: opens only once the member is applied (no tap before)
+      if (a === 'del-back' || a === 'del-cancel') { if (!(S.del && S.del.busy)) nav.back(); return; }
+      if (a === 'del-privacy') return void openDocument(S.del && S.del.privacy);
+      if (a === 'del-confirm') return void delConfirm();
       if (a === 'cards-back') return void nav.back();
       if (a === 'cards-retry') { cardsLoad(false); return void cardsPaint(); }
       if (a === 'card-rm') return void cardRmOpen(t.dataset.card);

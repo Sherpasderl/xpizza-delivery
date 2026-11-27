@@ -45738,6 +45738,74 @@
   ]
  },
  {
+  "id": "v9-01",
+  "slice": "v9nav",
+  "label": "V-9 pickup «Cómo llegar · Maps · Waze» (PLAN-capp-v6-gaps-r4; v6 P:2091): lat and lng swapped in the Maps URL",
+  "file": "../customer-app/capp-order.js",
+  "from": "`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`",
+  "to": "`https://www.google.com/maps/dir/?api=1&destination=${lng},${lat}`",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V9-",
+   "../customer-app/capp-order.test.mjs"
+  ],
+  "kills_with": [
+   "V9-LNK: the Maps URL"
+  ]
+ },
+ {
+  "id": "v9-02",
+  "slice": "v9nav",
+  "label": "V-9 pickup «Cómo llegar · Maps · Waze» (PLAN-capp-v6-gaps-r4; v6 P:2091): the finite-coordinates check dropped",
+  "file": "../customer-app/capp-order.js",
+  "from": "if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V9-",
+   "../customer-app/capp-order.test.mjs"
+  ],
+  "kills_with": [
+   "V9-NOGEO: a line without coordinates"
+  ]
+ },
+ {
+  "id": "v9-03",
+  "slice": "v9nav",
+  "label": "V-9 pickup «Cómo llegar · Maps · Waze» (PLAN-capp-v6-gaps-r4; v6 P:2091): the pickup card loses its directions line",
+  "file": "../customer-app/capp-order.js",
+  "from": "${navUrl('maps', o.hubLat, o.hubLng) ? '<span class=\"lnks\">",
+  "to": "${false ? '<span class=\"lnks\">",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V9-",
+   "../customer-app/capp-order.test.mjs"
+  ],
+  "kills_with": [
+   "V9-LNK: the pickup card draws no directions line"
+  ]
+ },
+ {
+  "id": "v9-04",
+  "slice": "v9nav",
+  "label": "V-9 pickup «Cómo llegar · Maps · Waze» (PLAN-capp-v6-gaps-r4; v6 P:2091): the order does not carry its store's coordinates",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        hubLat: Number.isFinite(e.hub_lat) ? e.hub_lat : null, hubLng: Number.isFinite(e.hub_lng) ? e.hub_lng : null,",
+  "to": "        hubLat: null, hubLng: null,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V9-WIRE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V9-WIRE: the order does not carry its store's hub coordinates"
+  ]
+ },
+ {
   "id": "c1del-403-as-deleted",
   "slice": "c1del",
   "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a 403 read as «deleted» (never a confirmation)",
