@@ -21,6 +21,9 @@
 // THE SAME EXCEPTION, BODY-LEVEL (advisor 11-14): `sponsored: { rid }` — the week's «Patrocinado» branch — is the only BODY key that may be
 // absent: added after the allowlist ONLY when the read names a rid that is one of THIS response's listed rows (the directory stays the ONE
 // «listed» authority); off / none / unlisted / an outage ⇒ absent, so the body and its ETag stay byte-identical.
+//   rewardsOn(rid)           → directory-deps: the restaurant's Sherpa-set `rewards` section is on (platform-config reader)  (throw ⇒ absent)
+// THE SAME EXCEPTION, PER ROW (V-5, owner 11-27): `rewards: true` is present ONLY on a row whose section is on — off / unreadable ⇒ absent,
+// so while every restaurant is off (launch) the body and its ETag stay byte-identical. Nothing of the economics is served.
 const crypto = require('crypto');
 const { SERVED_FIELDS, pickPresentation } = require('./presentation-shape');
 const { toPublicSchedule } = require('../schedule/schedule-only');   // the SAME public schedule shape schedule_only serves
@@ -126,6 +129,11 @@ async function buildEntry(rid, identity, deps) {
     let offer = null;
     try { offer = offerOf(deps.offerFlag(rid)); } catch (_) { offer = null; }
     if (offer) out.offer = offer;
+  }
+  if (typeof deps.rewardsOn === 'function') {   // V-5: present only when on (see the header); never partial
+    let on = false;
+    try { on = (await deps.rewardsOn(rid)) === true; } catch (_) { on = false; }
+    if (on) out.rewards = true;
   }
   return { row: out, partial };
 }

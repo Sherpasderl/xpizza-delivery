@@ -788,7 +788,7 @@
       const total = lines.reduce((a, d) => a + (soldOfLine(d) ? 0 : d.total), 0);
       const head = `<div class="sheethead"><div><h2>Tu pedido</h2><small>${desk && S.desk ? esc(cfg.name || '') + (lines.length ? ' · ' + unitOf(cart.count()) : '') : (lines.length ? unitOf(cart.count()) + ' · ' : '') + (mode === 'delivery' ? 'Delivery' : 'Pickup')}</small></div>${desk ? '' : `<button class="iconbtn" data-act="cartclose" aria-label="Cerrar el carrito">${IC.close}</button>`}</div>`;
       // C-6c (advisor call 7): the guest's card-only note — true copy, drawn only while the guest rules are ON (runtime.guestCardOnly)
-      const cnote = desk && S.desk && opts.guestCardOnly === true && authOf() === 'guest' ? '<div class="cnote"><b>Pagás con tarjeta.</b> Creá una cuenta para pagar en efectivo y sumar recompensas.</div>' : '';
+      const cnote = desk && S.desk && opts.guestCardOnly === true && authOf() === 'guest' ? `<div class="cnote"><b>Pagás con tarjeta.</b> Creá una cuenta para pagar en efectivo${rewardsClause()}.</div>` : '';
       const upd = appUpdated() && lines.length > 0;   // state 4: only over a cart that survived the update
       const updNote = upd ? `<div class="cartnote" role="status">${IC.info}<span>App actualizada. Tu carrito sigue aquí.</span></div>` : '';
       const note = S.cartNote ? `<div class="cartnote">${IC.info}<span>${S.cartNote === 1 ? '1 plato ya no está disponible' : S.cartNote + ' platos ya no están disponibles'}</span></div>` : '';
@@ -911,6 +911,8 @@
     // runtime flag cfg.guestCardOnly (the shell sets it); absent ⇒ today's S2 checkout byte for byte. ONE invariant for every
     // dispatch / restore / retry: a guest's effective tender is ONLINE, else it is refused locally (frame 6) — nothing is sent.
     const cardOnlyGuest = () => cfg.guestCardOnly === true && !member();
+    // V-5 (PLAN-capp-v6-gaps-r4; owner 11-27): the reward clause only where THIS restaurant's Sherpa-set rewards are on (its directory row)
+    const rewardsClause = () => (opts.rewards === true ? ' y sumar recompensas' : '');
     // owner 11-16 (MOCKUP-capp-pickup-card-only): app PICKUP is card only — for everyone, members included
     const pickupFlow = () => !!S.flow && S.flow.mode === 'pickup';
     // PLAN-intl-phone r2.3 S-picker (MOCKUP-intl-phone-picker-APPROVED-2026-10-27, frames 4–6): the runtime flag cfg.intlPhone (the
@@ -1366,7 +1368,7 @@
       const payOne = `<section class="fsec" aria-label="Pago"><h2>Pago</h2><div class="optrow" role="radiogroup" aria-label="Forma de pago">
       <button class="opt" aria-pressed="true" data-act="pay" data-val="online"><span class="radio" aria-hidden="true"></span><span class="txt"><b>Pagar en línea</b><span>Con tarjeta, en la página segura de PixelPay (3D\u00a0Secure).</span></span></button></div>`;
       const pagoGuest = `${payOne}
-      <p class="paynote">Pagás con tarjeta. <button class="lnk" data-act="signin" data-ctx="paynote">Creá una cuenta</button> para pagar en efectivo y sumar recompensas.</p></section>`;
+      <p class="paynote">Pagás con tarjeta. <button class="lnk" data-act="signin" data-ctx="paynote">Creá una cuenta</button> para pagar en efectivo${rewardsClause()}.</p></section>`;
       // pickup (owner 11-16): the same single open row, its line saying why (a member: no sign-up link)
       const pagoPickup = `${payOne}
       <p class="paynote">Para recoger se paga con tarjeta.</p></section>`;

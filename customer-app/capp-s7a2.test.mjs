@@ -662,7 +662,7 @@ test('G2 frame 5b: a guest\'s Cuenta tab = ONE «Entrá o creá tu cuenta» + th
   const S = bootShell({ auth: 'guest', runtime: GR }); await flush();
   S.click('.tabbar [data-tab="account"]'); await flush();
   assert.equal(txt(S.q('.flowbar h1')), 'Cuenta');
-  assert.deepEqual(S.qa('.guestcard li').map((l) => txt(l)), ['Opción de pago en efectivo y tarjeta', 'Recompensas y promos', 'Programá pedidos y guardá tu dirección'], '🔴 PICKUP-CARD-BENEFIT: the first benefit (owner 11-16, final wording)');
+  assert.deepEqual(S.qa('.guestcard li').map((l) => txt(l)), ['Opción de pago en efectivo y tarjeta', 'Programá pedidos y guardá tu dirección'], '🔴 PICKUP-CARD-BENEFIT: the first benefit (owner 11-16, final wording; V-5 11-27: no rewards promise)');
   assert.equal(S.qa('.guestcard button.primary').length, 1); assert.equal(txt(S.q('.guestcard .primary')), 'Entrá o creá tu cuenta');
   // owner 2026-11-01: «Pedidos» IS in launch scope (ORDERS_SCREEN on) ⇒ the guest card keeps v6's «Pedidos · Los de este teléfono» row
   assert.deepEqual(S.qa('.rows .rowbtn').map((b) => txt(b)), ['Pedidos Los de este teléfono', 'Ayuda', 'Privacidad y términos']);   // + C-2's legal row (MOCKUP-capp-privacy-row frame 2)
@@ -3796,7 +3796,8 @@ test('C-6b r2 promo: while auth is UNRESOLVED (sign-up on) the guest card\'s foo
   assert.equal(u.style.visibility, 'hidden', '🔴 PR-1: invisible'); assert.equal(u.getAttribute('aria-hidden'), 'true', 'and out of the a11y tree');
   assert.ok(g && g.style.visibility === '' && !g.hasAttribute('aria-hidden'), '🔴 PR-1: the guest sees it');
   assert.equal(u.innerHTML, g.innerHTML, '🔴 PR-1: the SAME content ⇒ the same footprint (resolving to guest never moves the row)');
-  assert.equal(g.querySelector('.t span').textContent, 'Recompensas y promos', '🔴 COPY-ENVIO (owner 11-18, rule 10): no «envío gratis» promise on the guest card — the customer may not get it');
+  assert.ok(!/envío gratis/i.test(g.textContent), '🔴 COPY-ENVIO (owner 11-18, rule 10): no «envío gratis» promise on the guest card — the customer may not get it');
+  assert.equal(g.querySelector('.t span'), null, 'V-5 (owner 11-27): the card is its title alone (no rewards sub-line)');
   assert.equal(m, null, 'a member: no card');
   assert.equal(dom(CappHome.homeHtml(VM({ desk: true, signupOn: false, auth: 'unresolved' }))).querySelector('.h1row .promo'), null, 'no sign-up ⇒ no slot at all');
 });
@@ -3910,7 +3911,7 @@ test('C-6c aside: «Tu pedido» · «{store}» (+ « · N …» with lines); the
   const { S: G } = await deskStoreAt({ auth: 'guest', runtime: { ...RUNTIME, guestCardOnly: true } });
   try {
     G.click('.qty-add-btn'); await flush();
-    assert.equal(txt(G.q('.deskcart .cnote')), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo y sumar recompensas.', '🔴 SP-7: the guest\'s card-only note under the guest rules');
+    assert.equal(txt(G.q('.deskcart .cnote')), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo.', '🔴 SP-7: the guest\'s card-only note under the guest rules');
     assert.ok(G.q('.deskcart .cnote').nextElementSibling.classList.contains('ctot'), 'before the totals');
   } finally { G.w.close(); }
   const { S: U } = await deskStoreAt({ auth: 'unresolved', runtime: { ...RUNTIME, guestCardOnly: true } });
@@ -4053,7 +4054,7 @@ test('C-6c r2 auth → the aside: the guest\'s card-only note appears when auth 
     assert.equal(S.q('.deskcart .cnote'), null, 'premise: unresolved ⇒ no claim');
     const info = S.q('.sinfo'), sc = S.q('#scroller');
     la.set('guest'); await flush();
-    assert.equal(txt(S.q('.deskcart .cnote')), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo y sumar recompensas.', '🔴 AN-1: the note follows the auth');
+    assert.equal(txt(S.q('.deskcart .cnote')), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo.', '🔴 AN-1: the note follows the auth');
     assert.equal(S.q('.sinfo'), info, 'no store re-render'); assert.equal(S.q('#scroller'), sc);
   } finally { S.w.close(); }
 });
@@ -8774,6 +8775,26 @@ test('PRIV-07 (Codex #430 #4): the sign-up sheet\'s «Términos» / «Política 
     assert.deepEqual(opened, [['https://legal.test/t', '_blank', 'noopener'], ['https://legal.test/p', '_blank', 'noopener']], '🔴 PRIV-07: the sign-up documents did not open through openDocument');
     assert.equal(h.querySelector('#su-terms').checked, false, 'opening a document never ticks the consent');
   } finally { S.w.close(); }
+});
+
+// V-5 (PLAN-capp-v6-gaps-r4; owner 11-27): NO general «recompensas» promise anywhere — the guest Cuenta card, the desktop promo card and the
+// sign-in welcome speak for no restaurant, so they never promise rewards, in ANY configuration (every listed restaurant on included)
+test('V5-GENERAL: the guest Cuenta card and the desktop promo card never promise rewards — even when every listed restaurant has them on', async () => {
+  const H = require('./capp-home.js');
+  for (const allOn of [false, true]) {
+    const vm = { tab: 'account', auth: 'guest', signupOn: true, desk: true, helpOk: true, rows: allOn ? [{ entry: { rewards: true } }] : [] };
+    const guest = H.accountGuestHtml(vm);
+    assert.ok(guest.includes('Opción de pago en efectivo y tarjeta') && guest.includes('Programá pedidos y guardá tu dirección'), 'premise: the guest card\'s benefits');
+    assert.ok(!/ecompensa/.test(guest), `🔴 V5-GENERAL: the guest Cuenta card promises rewards (allOn=${allOn})`);
+  }
+  const fb = fakeFirebase();
+  const G = bootShell({ auth: 'guest', runtime: { ...SU_RUNTIME }, media: fakeMedia(true), mountExtra: { loadSdk: fb.loadSdk } }); await flush(); await flush(DESK_SETTLE); await flush();
+  try {
+    const promo = G.q('.promo');
+    assert.ok(promo, 'premise: the desktop Inicio draws the guest promo card');
+    { assert.equal(txt(promo.querySelector('.t b')), 'Creá tu cuenta y pagá en efectivo', 'the title stays'); assert.ok(!/ecompensa/.test(txt(promo)), '🔴 V5-GENERAL: the desktop promo card promises rewards'); }
+    assert.ok(!/ecompensa/.test(G.q('.app').textContent), '🔴 V5-GENERAL: a general screen promises rewards');
+  } finally { G.w.close(); }
 });
 
 // ── C-1 outcomes: every server answer is S-3's REAL handler's (fixtures/c1del/capp-del-responses.json, recorded by 5f's S-3 emulator suite

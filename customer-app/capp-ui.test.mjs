@@ -2147,7 +2147,7 @@ test('G1 frame 1: a guest sees ONE payment option (card, selected), cash ABSENT,
   await toCheckout(b); await settle();
   assert.deepEqual(b.qa('[data-act="pay"]').map((x) => [x.dataset.val, x.getAttribute('aria-pressed')]), [['online', 'true']], '🔴 cash is absent for a guest');
   assert.equal(b.ui.state.flow.pay, 'online');
-  assert.equal(b.text('.paynote'), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo y sumar recompensas.');
+  assert.equal(b.text('.paynote'), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo.');   // V-5: no rewards promise unless THIS restaurant's section is on
   assert.equal(b.text('[aria-label="Tus datos"] .signin .primary'), 'Entrá o creá tu cuenta');
   assert.equal(b.q('[aria-label="Tus datos"] .signin .primary').dataset.act, 'signin');
   assert.equal(b.text('#f-phone + .note'), 'Te enviamos un código por WhatsApp para confirmarlo. Al continuar aceptás recibir mensajes de WhatsApp sobre este pedido.');
@@ -4773,4 +4773,15 @@ test('C3-36: the checkout\'s listCards is unchanged by C-3 — a list that answe
   release(); await settle(); await settle();
   assert.equal(b.text('.paybar.pay .urow.payrow .t b'), 'Visa ···· 4242', '🔴 C3-36: a slow checkout list no longer lands (a C-3 bound reached the checkout)');
   assert.equal(b.srv.of('listCards').length, 1, 'one read, as before C-3');
+});
+
+// V-5 (PLAN-capp-v6-gaps-r4; owner 11-27): the checkout's reward clause follows the SELECTED restaurant's own rewards section (the shell
+// passes its directory row's `rewards`) — on ⇒ today's sentence byte for byte; off / absent ⇒ the same sentence, the clause removed
+test('V5-SEL: the guest paynote promises rewards ONLY when this restaurant\'s rewards are on', async () => {
+  const on = bootCo({ config: GUEST, mountOpts: { rewards: true } }); await toCheckout(on); await settle();
+  assert.equal(on.text('.paynote'), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo y sumar recompensas.', '🔴 V5-SEL: a restaurant with rewards ON lost its clause');
+  const off = bootCo({ config: GUEST }); await toCheckout(off); await settle();
+  assert.equal(off.text('.paynote'), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo.', '🔴 V5-SEL: a restaurant with rewards OFF promises rewards');
+  const str = bootCo({ config: GUEST, mountOpts: { rewards: 'true' } }); await toCheckout(str); await settle();
+  assert.ok(!str.text('.paynote').includes('recompensas'), 'only a literal true turns the clause on');
 });

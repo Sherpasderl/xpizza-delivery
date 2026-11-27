@@ -42106,8 +42106,8 @@
   "slice": "loc-sand",
   "label": "Inicio's guest card still promises «envío gratis»",
   "file": "../customer-app/capp-home.js",
-  "from": "<span>Recompensas y promos</span></span>",
-  "to": "<span>Recompensas, promos y envío gratis</span></span>",
+  "from": "<b>Creá tu cuenta y pagá en efectivo</b></span></div>",
+  "to": "<b>Creá tu cuenta y pagá en efectivo</b><span>Promos y envío gratis</span></span></div>",
   "command": [
    "node",
    "--test",
@@ -42123,8 +42123,8 @@
   "slice": "loc-sand",
   "label": "Cuenta's guest benefits still promise «envío gratis»",
   "file": "../customer-app/capp-home.js",
-  "from": "<span>Recompensas y promos</span></li>",
-  "to": "<span>Recompensas, promos y envío gratis</span></li>",
+  "from": "<span>Opción de pago en efectivo y tarjeta</span></li>",
+  "to": "<span>Opción de pago en efectivo, tarjeta y envío gratis</span></li>",
   "command": [
    "node",
    "--test",
@@ -45620,6 +45620,121 @@
   ],
   "kills_with": [
    "V4-ROW: the +1 row does not name Canadá"
+  ]
+ },
+ {
+  "id": "v5-dir-01",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): the directory flag always on",
+  "file": "directory/directory-deps.js",
+  "from": "rewardsOn: async (rid) => { const r = await platformConfig.read(rtdb, rid); return !!(r && r.ok && r.fields && r.fields.rewards !== null && typeof r.fields.rewards === 'object'); },",
+  "to": "rewardsOn: async (rid) => true,",
+  "command": [
+   "node",
+   "directory/directory.test.js"
+  ],
+  "kills_with": [
+   "V5-DIR: rewards on ⇔ the projected section is valid and non-null"
+  ]
+ },
+ {
+  "id": "v5-dir-02",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): an unreadable / absent projection read as on",
+  "file": "directory/directory-deps.js",
+  "from": "rewardsOn: async (rid) => { const r = await platformConfig.read(rtdb, rid); return !!(r && r.ok && r.fields && r.fields.rewards !== null && typeof r.fields.rewards === 'object'); },",
+  "to": "rewardsOn: async (rid) => { const r = await platformConfig.read(rtdb, rid); return !!(r && (r.ok ? r.fields.rewards !== null : true)); },",
+  "command": [
+   "node",
+   "directory/directory.test.js"
+  ],
+  "kills_with": [
+   "V5-DIR: rewards on ⇔ the projected section is valid and non-null"
+  ]
+ },
+ {
+  "id": "v5-01",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): every store read as on in the shell (not THIS restaurant's row)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "rewards: !!(row.entry && row.entry.rewards === true),",
+  "to": "rewards: true,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C-6c aside",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "SP-7: the guest's card-only note"
+  ]
+ },
+ {
+  "id": "v5-02",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): the guest Cuenta card promises rewards again",
+  "file": "../customer-app/capp-home.js",
+  "from": "<li>${IC.check}<span>Opción de pago en efectivo y tarjeta</span></li><li>${IC.check}<span>Programá pedidos",
+  "to": "<li>${IC.check}<span>Opción de pago en efectivo y tarjeta</span></li><li>${IC.check}<span>Recompensas y promos</span></li><li>${IC.check}<span>Programá pedidos",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V5-GENERAL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V5-GENERAL: the guest Cuenta card promises rewards"
+  ]
+ },
+ {
+  "id": "v5-03",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): the desktop promo card promises rewards again",
+  "file": "../customer-app/capp-home.js",
+  "from": "<b>Creá tu cuenta y pagá en efectivo</b></span></div>",
+  "to": "<b>Creá tu cuenta y pagá en efectivo</b><span>Recompensas y promos</span></span></div>",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V5-GENERAL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V5-GENERAL: the desktop promo card promises rewards"
+  ]
+ },
+ {
+  "id": "v5-04",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): the checkout clause always on",
+  "file": "../customer-app/capp-ui.js",
+  "from": "const rewardsClause = () => (opts.rewards === true ? ' y sumar recompensas' : '');",
+  "to": "const rewardsClause = () => ' y sumar recompensas';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V5-SEL",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "V5-SEL: a restaurant with rewards OFF promises rewards"
+  ]
+ },
+ {
+  "id": "v5-05",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): the sign-in welcome promises rewards again",
+  "file": "../customer-app/capp-signup.js",
+  "from": "Tus pedidos siguen aquí.</p>",
+  "to": "Tus recompensas y pedidos siguen aquí.</p>",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=EXISTING",
+   "../customer-app/capp-signup.test.mjs"
+  ],
+  "kills_with": [
+   "V5-WELCOME: the welcome promises rewards"
   ]
  },
  {
