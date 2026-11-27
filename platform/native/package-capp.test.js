@@ -95,7 +95,7 @@ function sha256Of(s) { return require('crypto').createHash('sha256').update(s).d
   assert.deepStrictEqual(rtj.track_bases, Object.fromEntries(JSON.parse(show('platform/sites.json').toString('utf8')).deployments.filter((d) => d.app === 'track').map((d) => [d.context, `https://${d.netlify_site}.netlify.app`])), '🔴 track_bases = the manifest\'s track deployments');
   assert.strictEqual(rtj.track_bases.x_pizza, 'https://xpizzatrack.netlify.app', 'x_pizza\'s tracker = the server\'s TRACKING_BASE (whatsapp.js)');
   assert.strictEqual(rtj.support_whatsapp, '+50497952893', 'the help number rides the runtime block');
-  const EXEMPT = { 'capp-auth-firebase.js': ['https://www.gstatic.com'], 'capp-shell-ui.js': ['https://wa.me'], 'capp-runtime.js': TRACK };   // the WEB default SDK; the boot always passes loadSdk
+  const EXEMPT = { 'capp-auth-firebase.js': ['https://www.gstatic.com'], 'capp-shell-ui.js': ['https://wa.me'], 'capp-runtime.js': TRACK, 'capp-order.js': ['https://www.google.com', 'https://waze.com'] };   // V-9: «Maps» / «Waze» are NAVIGATIONS (openDocument), never fetched   // the WEB default SDK; the boot always passes loadSdk
   assert.match(txt('capp-boot.js'), /loadSdk: \(\) => Promise\.all\(\[importModule\(`\$\{sdk\}firebase-app\.js`\)/, 'premise of the exemption: the boot overrides the SDK loader');
   // Codex r1 P2-9 (advisor ruling (a)): the PACKAGED boot carries «Abrir Ajustes» → the first-party AppSettings plugin
   assert.match(txt('capp-boot.js'), /if \(n === 'open-os-settings'\) \{[^\n]*Plugins\.AppSettings[^\n]*P\.open\(\)/, '🔴 SETTINGS-PKG: the packaged boot opens the app\'s settings on the shell\'s event');
