@@ -653,6 +653,14 @@
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
   },
+  "my-orders.js|fnOf|once|orders/{}/customer_uid": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "my-orders.js|fnOf|once|orders/{}/delivered_by_first_name": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
   "order-dedup.js|readContentStampByKeys|once|{}/{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -1586,6 +1594,7 @@
    "index.js|exports.inviteDriver > lib/driver-admin-ops.js|assertAdminEnabled",
    "index.js|exports.reactivate > lib/driver-admin-ops.js|assertAdminEnabled",
    "index.js|exports.setDriverDeactivated > lib/driver-admin-ops.js|assertAdminEnabled",
+   "index.js|exports.setDriverFirstName > lib/driver-admin-ops.js|assertAdminEnabled",
    "index.js|exports.setDriverSuspended > lib/driver-admin-ops.js|assertAdminEnabled",
    "index.js|exports.submitDriverProfile > lib/driver-admin-ops.js|assertAdminEnabled"
   ],
@@ -1772,6 +1781,9 @@
   ],
   "my-orders.js|dnOf": [
    "my-orders.js|getMyOrders > my-orders.js|dnOf"
+  ],
+  "my-orders.js|fnOf": [
+   "my-orders.js|fnOf"
   ],
   "my-orders.js|getMyOrders": [
    "my-orders.js|getMyOrders"

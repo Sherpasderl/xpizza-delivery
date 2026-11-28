@@ -7,6 +7,7 @@
 // would be an XSS/trust vector) — only menu-recognized keys + qty. Display uses the sanitized
 // items_text; reorder re-resolves today's name/price from the menu by key. Guest/empty/malformed → [].
 const { itemPricingKey, extraPricingKey, resolvePriceTables } = require('./menu-pricing');
+const { isValidPrice } = require('./price-valid');   // the ONE price-validity rule (the pricer's own)
 
 const MAX_LINES = 100;   // bounded to a real order's line count (defensive cap)
 
@@ -75,16 +76,22 @@ module.exports = { normalizeReorderItems, normalizeReorderItemsCanonical };
 
 /* S-D (PLAN §S-D) — the reorder PRICE SNAPSHOT: an additive sibling of the recipe (recipe_format is NOT bumped), captured from the
    COMMITTED prices when the recipe is first written and copied verbatim afterwards (materialize / claim never re-price).
-     { v:1, lines:[{ unit_cents, line_cents }] }  — aligned 1:1 with the recipe lines normalizeReorderItems keeps
+     { v:2, lines:[{ unit_cents, line_cents, extras? }] }  — aligned 1:1 with the recipe lines normalizeReorderItems keeps
    unit_cents = the dish's menu price; line_cents = the line EXACTLY as charged. ONE pricer, untouched: line_cents is the existing
    computeServerTotal on a ONE-LINE cart — its loop carries no state across lines (per-line validation, per-line extras dedup, a plain
    running sum), so Σ line_cents === the cart's charged subtotal (proven over a generated corpus for both brands). x_pizza extras
    count once per entry, la_musa extras by their own qty — whatever computeServerTotal charges. The pairing is single-pass: each body
    line is normalized on its own (normalizeReorderItems carries no cross-line state either, only the MAX_LINES cap, applied here) and
    priced on its own, so a dropped line drops from BOTH. Any line the pricer refuses ⇒ NO snapshot at all (never a partial one — the
-   client's generic disclosure covers it; a charged cart always prices). Client price fields on the body are never read. */
+   client's generic disclosure covers it; a charged cart always prices). Client price fields on the body are never read.
+   PLAN-3a-capp-member-reads (4) R2.7 — v:2: each line also carries `extras: [{ k, c }]` — k = the recipe option key VERBATIM (the extra's
+   name or id, whichever the brand's tables key by, as DATA: a VALUE, never an RTDB key, so a catalog-valid name like «Salsa BBQ.» or «Queso/Cheddar» always
+   persists), c = that extra's PER-UNIT price in cents from the SAME committed tables (never × count / qty: the reader applies the brand's
+   multiplicity), in the recipe's option order. OMITTED when the line has no options (RTDB drops an empty array: absence = no extras).
+   An invalid extra price (the pricer's own isValidPrice) ⇒ that line is unpriced ⇒ NO snapshot. The snapshot is informational: no
+   pricer reads it, and every charged total is unchanged. */
 function normalizeReorderItemsWithPrices(bodyItems, restaurantId, tables = null) {
-  const { menu } = resolvePriceTables(restaurantId, tables);   // PIN B asserts the tag
+  const { menu, extraPrices } = resolvePriceTables(restaurantId, tables);   // PIN B asserts the tag
   if (!menu || !Array.isArray(bodyItems)) return { items: [], snapshot: null };
   const items = [];
   const lines = [];
@@ -98,10 +105,13 @@ function normalizeReorderItemsWithPrices(bodyItems, restaurantId, tables = null)
     const unit = menu[one[0].key];
     const r = require('./menu-pricing').computeServerTotal([it], restaurantId, tables);
     if (r.error || !Number.isInteger(r.total) || !Number.isInteger(unit)) { priced = false; continue; }
-    lines.push({ unit_cents: unit * 100, line_cents: r.total * 100 });
+    const opts = Array.isArray(one[0].options) ? one[0].options : [];
+    const extras = opts.map((o) => { const k = o.name !== undefined ? o.name : o.id; const p = (extraPrices || {})[k]; return isValidPrice(p) ? { k, c: p * 100 } : null; });
+    if (extras.some((e) => e === null)) { priced = false; continue; }
+    lines.push({ unit_cents: unit * 100, line_cents: r.total * 100, ...(extras.length ? { extras } : {}) });
   }
   // a TRUNCATED recipe ⇒ NO snapshot (Σ line_cents would no longer equal the charge; the client's generic disclosure covers it)
-  return { items, snapshot: priced && !truncated && items.length > 0 ? { v: 1, lines } : null };
+  return { items, snapshot: priced && !truncated && items.length > 0 ? { v: 2, lines } : null };
 }
 // the snapshot alone (the online pending writer's insert-only hunk: reorder_items itself is written by the unchanged base line)
 function reorderPriceSnapshot(bodyItems, restaurantId, tables = null) {
