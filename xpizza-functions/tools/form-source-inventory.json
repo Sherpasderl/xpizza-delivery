@@ -9666,7 +9666,7 @@
    "sha": "544732baa6ab200cd70892d4f3ffe0dc6948278a",
    "blob": "534c0b1b5785a9179605ba6ff07e2692a1d26aa5",
    "consumer": "customer-app/capp-s7a2.test.mjs",
-   "live_differs": false
+   "live_differs": true
   },
   {
    "site": "customer-app/fixtures/addr/gen-addr.mjs",

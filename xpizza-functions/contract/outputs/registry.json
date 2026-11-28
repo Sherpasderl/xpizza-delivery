@@ -1475,6 +1475,16 @@
    "target": "xpizza-functions/my-orders.js#getMyOrders@self",
    "reason": "builds the receipt-detail response body (NOTE-getMyOrders-receipt) — rendered only through getMyOrders' response"
   },
+  "xpizza-functions/my-orders.js#trackTokenOf@xpizza-functions/my-orders.js#projectReceipt": {
+   "status": "via",
+   "target": "xpizza-functions/my-orders.js#getMyOrders@self",
+   "reason": "V-3: decides the receipt's track_token (present only for a live, past-payment own order) — part of projectReceipt's body, rendered only through getMyOrders' response"
+  },
+  "xpizza-functions/my-orders.js#trackTokenOf@xpizza-functions/my-orders.js#projectReceipt~2": {
+   "status": "via",
+   "target": "xpizza-functions/my-orders.js#getMyOrders@self",
+   "reason": "V-3: the same trackTokenOf call's second use in projectReceipt (the token value itself) — rendered only through getMyOrders' response"
+  },
   "xpizza-functions/my-orders.js#projectRow@xpizza-functions/my-orders.js#getMyOrders>anon": {
    "status": "via",
    "target": "xpizza-functions/my-orders.js#getMyOrders@self",

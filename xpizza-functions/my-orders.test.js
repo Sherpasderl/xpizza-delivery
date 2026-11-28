@@ -327,10 +327,12 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
       address: { detected: 'Col. Palmira', details: 'casa azul', area: 'Palmira' },
       price_snapshot: db.get(`user_orders/${A}/XPZ-r1`).price_snapshot,   // (4) R3.2 step 1 (R8)
       driver_first_name: null,   // (5) 5c: status new ⇒ not a fulfilled delivery ⇒ null
+      track_token: o.tracking_token,   // V-3: a live own order carries its canonical token
     }, '🔴 the x_pizza delivery cash receipt');
+    assert.ok(typeof o.tracking_token === 'string' && o.tracking_token, 'premise: createOrder stored a tracking token');
     assert.strictEqual(o.total_cents, 30000 + 4000 - 500 + 2000, 'premise: the REAL breakdown (food + net envío + tip)');
   }
-  ok('receipt R1: x_pizza delivery cash with tip + envío ⇒ factura-priced lines, the full breakdown (present keys), the cash tender, the own address — never coordinates');
+  ok('receipt R1: x_pizza delivery cash with tip + envío ⇒ factura-priced lines, the full breakdown (present keys), the cash tender, the own address — never coordinates; live ⇒ its track_token (V-3)');
 
   // ── R2. la_musa pickup, card on delivery: NO priced lines (lines null ⇒ the capp shows items_text), food totals only, «Tarjeta», no address ──
   {
@@ -410,15 +412,105 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
   {
     const db = fakeDb(); const { call } = harness(db); await place(db, A, 'XPZ-w2');
     db.set('orders/XPZ-w2/payment_reference', 'PX-123'); db.set('orders/XPZ-w2/card_last4', '4242'); db.set('orders/XPZ-w2/guest_verified', { phone: '1' });
+    const leaks = ['50499990000', 'Ana', 'PX-123', '4242', '14.07', '-87.19', 'sin cebolla', 'factura', 'hub_', 'guest_verified', 'customer_uid', 'maps_link'];
+    const BASE = ['address', 'driver_first_name', 'items_text', 'lines', 'order_id', 'order_type', 'price_snapshot', 'restaurant', 'status', 'tender', 'totals', 'ts'];   // + the line's (4) price_snapshot and (5) driver_first_name
+    // live (V-3): the whitelist + exactly track_token, the stored value
+    const live = (await rcpt(call, `tok-${A}`, 'XPZ-w2')).body.receipt;
+    for (const leak of leaks) assert.ok(!JSON.stringify(live).includes(leak), `🔴 the live receipt leaked ${leak}`);
+    assert.deepStrictEqual(Object.keys(live).sort(), [...BASE, 'track_token'].sort());
+    assert.strictEqual(live.track_token, db.get('orders/XPZ-w2/tracking_token'));
+    // terminal (the order AND its history row, through the REAL status-mirror): the original whitelist, no token at all
+    db.set('orders/XPZ-w2/status', 'delivered'); await mirror(db, A, 'XPZ-w2', 'delivered');
+    assert.strictEqual(db.get(`user_orders/${A}/XPZ-w2/status`), 'delivered', 'premise: the row mirrored terminal');
     const rc = (await rcpt(call, `tok-${A}`, 'XPZ-w2')).body.receipt;
     const flat = JSON.stringify(rc);
-    for (const leak of ['50499990000', 'Ana', 'tk', 'PX-123', '4242', '14.07', '-87.19', 'sin cebolla', 'factura', 'hub_', 'guest_verified', 'customer_uid', 'maps_link'])
-      assert.ok(!flat.includes(leak), `🔴 the receipt leaked ${leak}`);
-    assert.deepStrictEqual(Object.keys(rc).sort(), ['address', 'driver_first_name', 'items_text', 'lines', 'order_id', 'order_type', 'price_snapshot', 'restaurant', 'status', 'tender', 'totals', 'ts'], 'the whitelist (+ price_snapshot, (4) R3.2 step 1)');
+    for (const leak of [...leaks, db.get('orders/XPZ-w2/tracking_token')]) assert.ok(!flat.includes(leak), `🔴 the receipt leaked ${leak}`);
+    assert.deepStrictEqual(Object.keys(rc).sort(), BASE, '🔴 R7: the terminal receipt is exactly the whitelist');
     db.set('orders/XPZ-w2/items', [{ qty: 'two', description: 5 }]);
     assert.strictEqual((await rcpt(call, `tok-${A}`, 'XPZ-w2')).body.receipt.lines, null, 'malformed priced lines ⇒ null (never passed through)');
   }
-  ok('receipt R7: a whitelist — no phone, name, tracking token, payment reference, card digits, coordinates, notes, factura or hub field; malformed lines ⇒ null');
+  ok('receipt R7: a whitelist — no phone, name, payment reference, card digits, coordinates, notes, factura or hub field; the tracking token only while live (V-3), never once terminal; malformed lines ⇒ null');
+
+  // ══ V-3 (PLAN-capp-v6-gaps-r4, advisor GO 11-27): the receipt's track_token — the members' cross-device «Ver seguimiento» ══
+  const TOMBS = [`deleted_uids/${A}`, `user_private/${A}/deleted_at`, `user_profiles/${A}/deleting_at`];
+  // ── V3S-LIVE: a live own order (cash intake; online after the REAL confirm patch) ⇒ its canonical token ──
+  {
+    const db = fakeDb(); const { call } = harness(db);
+    await place(db, A, 'XPZ-v1'); await place(db, A, 'XPZ-v2', { type: 'pickup', pay: 'online' });
+    for (const id of ['XPZ-v1', 'XPZ-v2']) {
+      const tok = db.get(`orders/${id}/tracking_token`);
+      assert.ok(typeof tok === 'string' && tok, `premise ${id}: the real writer stored a token`);
+      assert.strictEqual((await rcpt(call, `tok-${A}`, id)).body.receipt.track_token, tok, `🔴 V3S-LIVE ${id}: the live own order carries its token`);
+    }
+    assert.ok(!JSON.stringify((await call({ token: `tok-${A}` })).body).includes('track_token'), '🔴 V3S-LIVE: the LIST never carries a token');
+  }
+  ok('V3S-LIVE: a live own order (cash intake; online after the real confirm patch) ⇒ track_token = the stored token; the list mode never carries one');
+
+  // ── V3S-FINAL: the CANONICAL order is terminal while the history row still says live (status-mirror lags) ⇒ no token ──
+  {
+    const db = fakeDb(); const { call } = harness(db);
+    for (const st of ['delivered', 'completed', 'cancelled']) {
+      const id = `XPZ-f${st.slice(0, 3)}`; await place(db, A, id);
+      db.set(`orders/${id}/status`, st);   // the terminal write (driver completion / cancel); the mirror has NOT run
+      assert.strictEqual(db.get(`user_orders/${A}/${id}/status`), 'new', `premise ${id}: the list row still says live`);
+      const rc = (await rcpt(call, `tok-${A}`, id)).body.receipt;
+      assert.strictEqual(rc.status, st, `premise ${id}: the receipt reads the canonical order`);
+      assert.ok(!('track_token' in rc), `🔴 V3S-FINAL ${st}: no token, whatever the list row says`);
+    }
+  }
+  ok('V3S-FINAL: a canonical delivered / completed / cancelled order ⇒ no track_token key, even while its history row still says live');
+
+  // ── V3S-PRELIVE: pre-live (pending_payment, scheduled, releasing) or no stored token ⇒ the key is ABSENT (never null) ──
+  {
+    const db = fakeDb(); const { call } = harness(db);
+    for (const st of ['pending_payment', 'scheduled', 'releasing']) {
+      const id = `XPZ-p${st.slice(0, 3)}`; await place(db, A, id); db.set(`orders/${id}/status`, st);
+      assert.ok(db.get(`orders/${id}/tracking_token`), `premise ${id}: a token IS stored (only the status gates it)`);
+      assert.ok(!('track_token' in (await rcpt(call, `tok-${A}`, id)).body.receipt), `🔴 V3S-PRELIVE ${st}: no token before the order is live`);
+    }
+    // the REAL scheduled hold (buildScheduledOrderRecord strips the token until release)
+    const { buildScheduledOrderRecord } = require('./create-order-build');
+    const bd = DW.withDelivery({ ctx: null }, { total_cents: 30000, subtotal_cents: 26087, tax_cents: 3913 });
+    const items = [{ name: 'Margherita', qty: 2, extras: [{ name: 'Mozzarella' }] }];
+    const u = buildScheduledOrderRecord({ orderId: 'XPZ-sch', orderType: 'pickup', now: 100, trackingToken: 'tk-sch', total: 300, lat: null, lng: null,
+      fields: { customer_name: 'Ana', customer_phone: '50499990000', items_text: '2x Margherita', notes: '', payment_method: 'cash' },
+      hubSnap: { hub_lat: 1, hub_lng: 2, restaurant_name: 'R', restaurant_phone: '1' }, restaurantId: 'x_pizza', priceBreakdown: bd,
+      facturaPriced: pricedLineItems(items, MENU_BY_RESTAURANT.x_pizza, EXTRAS_BY_RESTAURANT.x_pizza), cashTenderedCents: 50000, scheduledFor: 5000, releaseAt: 4000 });
+    attachCustomerAttribution(u, 'XPZ-sch', A, { now: 100, total: 300, orderType: 'pickup', items_text: '2x Margherita', restaurantId: 'x_pizza', items });
+    await db.ref().update(u);
+    assert.strictEqual(db.get('orders/XPZ-sch/status'), 'scheduled', 'premise: the real hold');
+    assert.ok(!('track_token' in (await rcpt(call, `tok-${A}`, 'XPZ-sch')).body.receipt), '🔴 V3S-PRELIVE: the real scheduled hold ⇒ no token');
+    // a live order with no usable stored token ⇒ absent, never null / ''
+    for (const [why, v] of [['missing', null], ['empty', ''], ['not a string', 7]]) {
+      await place(db, A, 'XPZ-nt'); db.set('orders/XPZ-nt/tracking_token', v);
+      const rc = (await rcpt(call, `tok-${A}`, 'XPZ-nt')).body.receipt;
+      assert.ok(!('track_token' in rc), `🔴 V3S-PRELIVE: a ${why} stored token ⇒ the key is absent`);
+    }
+  }
+  ok('V3S-PRELIVE: pending_payment / scheduled / releasing (token stored or not), the real scheduled hold, and a live order without a usable stored token ⇒ the track_token key is absent');
+
+  // ── V3S-FOREIGN: another member's LIVE order ⇒ the uniform 404, no token; its owner gets it ──
+  {
+    const db = fakeDb(); const { call } = harness(db); await place(db, B, 'XPZ-fb');
+    const r = await rcpt(call, `tok-${A}`, 'XPZ-fb');
+    assert.strictEqual(r.code, 404); assert.deepStrictEqual(r.body, { ok: false, reason: 'not_found' }, '🔴 V3S-FOREIGN: no token, no oracle');
+    assert.strictEqual((await rcpt(call, `tok-${B}`, 'XPZ-fb')).body.receipt.track_token, db.get('orders/XPZ-fb/tracking_token'), 'premise: the owner gets the token');
+    db.set('orders/XPZ-fb/customer_uid', A);   // the order names A, but the history entry is B's
+    assert.strictEqual((await rcpt(call, `tok-${A}`, 'XPZ-fb')).code, 404, '🔴 V3S-FOREIGN: no history entry of the caller ⇒ 404');
+  }
+  ok('V3S-FOREIGN: another member\'s live order ⇒ the uniform 404 (no token); the owner\'s read carries it; an order naming the caller without the caller\'s history entry ⇒ 404');
+
+  // ── V3S-TOMB: a tombstoned caller ⇒ 403, no token (premise: the same live order carries one before) ──
+  {
+    for (const tomb of TOMBS) {
+      const db = fakeDb(); const { call } = harness(db); await place(db, A, 'XPZ-tb');
+      assert.ok((await rcpt(call, `tok-${A}`, 'XPZ-tb')).body.receipt.track_token, 'premise: the live order carries a token');
+      db.set(tomb, 5);
+      const r = await rcpt(call, `tok-${A}`, 'XPZ-tb');
+      assert.strictEqual(r.code, 403); assert.deepStrictEqual(r.body, { ok: false, reason: 'deleted' }, `🔴 V3S-TOMB ${tomb}: no token`);
+    }
+  }
+  ok('V3S-TOMB: each of the three tombstones ⇒ 403 deleted with no token (premise: the same live order carries one before)');
 
   // ── R8. PLAN-3a-capp-member-reads (4) R3.2 step 1: the receipt carries the member's OWN entry's price_snapshot VERBATIM (v2 since (4),
   // the real intake writer's), only past the ownership check; a legacy entry without one ⇒ no key; the LIST is unchanged (step 3 later) ──

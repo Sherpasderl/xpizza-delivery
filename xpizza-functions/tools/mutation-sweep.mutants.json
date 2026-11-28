@@ -45138,5 +45138,65 @@
   "kills_with": [
    "C3-29: a failed remove was retried on its own"
   ]
+ },
+ {
+  "id": "v3s-01",
+  "slice": "capp-v6-v3",
+  "label": "V-3: the token gated on the HISTORY ROW status, not the canonical order",
+  "file": "my-orders.js",
+  "from": "    ...(trackTokenOf(o) !== null ? { track_token: trackTokenOf(o) } : {}),",
+  "to": "    ...(trackTokenOf({ ...o, status: entry.status }) !== null ? { track_token: trackTokenOf({ ...o, status: entry.status }) } : {}),",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V3S-FINAL"
+  ]
+ },
+ {
+  "id": "v3s-02",
+  "slice": "capp-v6-v3",
+  "label": "V-3: pre-live statuses not excluded",
+  "file": "my-orders.js",
+  "from": "isActive(o.status) && !PRE_LIVE.has(o.status) &&",
+  "to": "isActive(o.status) &&",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V3S-PRELIVE pending_payment"
+  ]
+ },
+ {
+  "id": "v3s-03",
+  "slice": "capp-v6-v3",
+  "label": "V-3: the key is null-filled instead of absent",
+  "file": "my-orders.js",
+  "from": "    ...(trackTokenOf(o) !== null ? { track_token: trackTokenOf(o) } : {}),",
+  "to": "    track_token: trackTokenOf(o),",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 R7: the terminal receipt is exactly the whitelist"
+  ]
+ },
+ {
+  "id": "v3s-04",
+  "slice": "capp-v6-v3",
+  "label": "V-3: terminal status not excluded",
+  "file": "my-orders.js",
+  "from": "const trackTokenOf = (o) => (isActive(o.status) && ",
+  "to": "const trackTokenOf = (o) => (",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 the receipt leaked"
+  ]
  }
 ]

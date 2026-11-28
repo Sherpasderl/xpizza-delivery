@@ -73,6 +73,13 @@ function withDishIds(items, map) {
 // existence oracle). 2 point reads. A WHITELIST of the order: priced lines only when the order has them (x_pizza's platform
 // factura — brand-agnostic BY DATA), present totals only (never 0-filled), the tender as cash / card (never digits or a
 // reference — none is stored), the customer's own address for a delivery (never coordinates).
+// V-3 (PLAN-capp-v6-gaps-r4, advisor GO 11-27): the members' cross-device «Ver seguimiento». `track_token` = the CANONICAL order's
+// tracking_token, ONLY while that order is live: a non-terminal status (never the list row's); not PRE-LIVE (index.js's numbering
+// trigger's preLive set, «pending_payment | scheduled | releasing» — tracking only once paid, as the hosted return's «state === 'paid'»);
+// and a stored token (a held scheduled order has none until release). Else the key is ABSENT, never null-guessed. Ownership and the
+// tombstones are checked before this runs. Never the PIN or the driver phone (those are §P only).
+const PRE_LIVE = new Set(['pending_payment', 'scheduled', 'releasing']);
+const trackTokenOf = (o) => (isActive(o.status) && !PRE_LIVE.has(o.status) && typeof o.tracking_token === 'string' && o.tracking_token !== '' ? o.tracking_token : null);
 const isInt = (v) => Number.isSafeInteger(v);
 function receiptLines(items) {
   if (!Array.isArray(items) || !items.length) return null;
@@ -99,6 +106,7 @@ function projectReceipt(id, entry, o) {
     // aligned with the entry's items; v2 since (4)) — only past the ownership check above. The list keeps it until the capp ships (step 3).
     ...(entry.price_snapshot !== undefined ? { price_snapshot: entry.price_snapshot } : {}),
     driver_first_name: namedDelivery(type, o.status) ? normFirstName(o.delivered_by_first_name) : null,   // 5c (ownership checked by the caller)
+    ...(trackTokenOf(o) !== null ? { track_token: trackTokenOf(o) } : {}),
   };
 }
 
