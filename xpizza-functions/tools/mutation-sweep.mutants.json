@@ -46057,5 +46057,22 @@
   "kills_with": [
    "V5-FRESH: an unreadable projection is read as on from the last-known-good"
   ]
+ },
+ {
+  "id": "v11-07",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4): Codex #442 #2: the deferred member-order resume does not restore the link world",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "          if (activeOrder() && S.order.rid === rr.rid) { if (ssGet() === 'link') entryLink = true; quietly(() => {",
+  "to": "          if (activeOrder() && S.order.rid === rr.rid) { quietly(() => {",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-RELOAD",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-RELOAD: the deferred reload lost the link world"
+  ]
  }
 ]

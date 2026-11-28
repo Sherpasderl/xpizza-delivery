@@ -2620,7 +2620,7 @@ async function pedidosBoot(db, opts = {}) {
     if (opts.push && /CustomerPush/.test(pth)) return opts.push.handler(u, i);   // push stage 2: 3a's REAL customer-push handlers
     return pth.endsWith('/getMyOrders') ? mo.handler(u, i) : g.fetch(u, i); };
   const fb = fakeFirebase({ persisted: 'u_ana', tokExp: T0 + 3600e3, ...(opts.fbOpts || {}) });
-  const S = bootShell({ auth: 'unresolved', storage: opts.storage || g7Store(G7_PROFILE({ promos: true })), runtime: opts.runtime || G7_RUNTIME, now: opts.now, url: opts.url, readPublic: opts.readPublic, mountExtra: { loadSdk: fb.loadSdk, signupFetch: fetch, ...(opts.mountExtra || {}), ...(opts.routing ? { routing: true } : {}), ...(opts.mountExtra || {}) }, apiFetch: opts.apiFetch, geolocation: opts.geolocation, ...(opts.search ? { search: opts.search } : {}), ...(opts.envelope ? { envelope: opts.envelope } : {}), ...(opts.preMount ? { preMount: opts.preMount } : {}), ...(opts.dirScript ? { dirScript: opts.dirScript } : {}), ...(opts.media ? { media: opts.media } : {}) });
+  const S = bootShell({ auth: 'unresolved', storage: opts.storage || g7Store(G7_PROFILE({ promos: true })), runtime: opts.runtime || G7_RUNTIME, now: opts.now, url: opts.url, readPublic: opts.readPublic, ...(opts.preMount ? { preMount: opts.preMount } : {}), mountExtra: { loadSdk: fb.loadSdk, signupFetch: fetch, ...(opts.mountExtra || {}), ...(opts.routing ? { routing: true } : {}), ...(opts.mountExtra || {}) }, apiFetch: opts.apiFetch, geolocation: opts.geolocation, ...(opts.search ? { search: opts.search } : {}), ...(opts.envelope ? { envelope: opts.envelope } : {}), ...(opts.preMount ? { preMount: opts.preMount } : {}), ...(opts.dirScript ? { dirScript: opts.dirScript } : {}), ...(opts.media ? { media: opts.media } : {}) });
   if (!opts.noFlush) { await flush(); await flush(); }
   return { S, mo, fb, g };
 }
@@ -9026,4 +9026,19 @@ test('C1-SIGNOUT-HANG: a sign-out that never settles never holds the teardown �
     await flush(3_100); await flush();
     assert.equal(D.S.replaced.length, 1, '🔴 C1-SIGNOUT-HANG: an unsettled sign-out held the deletion\'s restart');
   } finally { D.S.w.close(); }
+});
+test('V11-RELOAD (Codex #442 #2): a reload of the link world\'s /r/{rid}/pago onto the member\'s order — the DEFERRED path (her identity resolving) — keeps the link world: no tab bar, the credit once', async () => {
+  const db = { u_ana: {} }; const st = g7Store(G7_PROFILE({ promos: true }));
+  const { S } = await pedidosBoot(db, { storage: st, runtime: { ...G7_RUNTIME, guestCardOnly: undefined }, apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh12' })), geolocation: GEO_OK2 });
+  try { await shellPlaceTolerant(S); assert.equal(JSON.parse(recOf(st.getItem('capp:active_order'))).order.owner, 'u:u_ana', 'premise: Ana owns it'); } finally { S.w.close(); }
+  const hold = { on: true, q: [] };
+  const { S: R } = await pedidosBoot(db, { storage: st, url: 'https://app.test/r/x_pizza/pago', routing: true, noFlush: true, fbOpts: { hold }, preMount: (w) => w.sessionStorage.setItem('capp:entry', 'link') });
+  try {
+    await flush(); await flush(); await flush();
+    assert.equal(R.q('.mk-title'), null, 'premise: the admission is held (the DEFERRED intent)');
+    hold.on = false; for (const f of hold.q.splice(0)) f(); await flush(); await flush(); await flush();
+    assert.equal(R.q('.mk-title') && txt(R.q('.mk-title')), 'Pedido recibido', 'premise: the deferred intent landed on her order');
+    assert.equal(R.q('.tabbar'), null, '🔴 V11-RELOAD: the deferred reload lost the link world (the tab bar is back)');
+    assert.deepEqual(R.qa('.credit').filter((c) => /Enviado por/.test(c.textContent)).map(txt), ['Enviado por Sherpa'], '🔴 V11-RELOAD: the credit is not drawn once after the deferred reload');
+  } finally { R.w.close(); }
 });

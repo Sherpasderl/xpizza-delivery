@@ -1768,7 +1768,7 @@
         const aw = awaitOrderRoute, rr = aw.r; awaitOrderRoute = null;
         // Codex Pedidos r3: the intent carries its navigation generation — any navigation since it was deferred voids it
         if (aw.gen === navGen) {
-          if (activeOrder() && S.order.rid === rr.rid) { quietly(() => { if (nav.tab({ name: 'orders' })) nav.go({ name: 'order' }); }); return; }   // V-11: not a leave
+          if (activeOrder() && S.order.rid === rr.rid) { if (ssGet() === 'link') entryLink = true; quietly(() => { if (nav.tab({ name: 'orders' })) nav.go({ name: 'order' }); }); return; }   // V-11: not a leave; the link world restored as the immediate path does (Codex #442 #2)
           pendingRoute = { r: rr, gen: ++navGen, mounted: false }; subscribeMenu(rr.rid); cache.get(rr.rid); tryRoute();
         }
       }
