@@ -1460,6 +1460,11 @@
   "xpizza-functions/my-last-tip.js#getMyLastTip@self": {
    "status": "pending"
   },
+  "xpizza-functions/my-orders.js#fnOf@self": {
+   "status": "via",
+   "target": "xpizza-functions/my-orders.js#getMyOrders@self",
+   "reason": "PLAN-3a-capp-member-reads (5) 5c: reads each fulfilled delivery row's owner + first-name snapshot for getMyOrders' response — no other consumer"
+  },
   "xpizza-functions/my-orders.js#getMyOrders>anon@self": {
    "status": "via",
    "target": "xpizza-functions/my-orders.js#getMyOrders@self",

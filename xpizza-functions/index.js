@@ -4568,7 +4568,7 @@ exports.approveDriver = onCall({ region: 'us-central1' }, async (request) => {
   const uid = request.auth?.uid; const db = getDatabase(); const auth = getAuth();
   await adminOps.assertAdminEnabled(db, HttpsError);
   await adminOps.assertDispatcherCaller(uid, request.auth?.token, { db, auth, HttpsError });   // S1b §2.0 dispatcher gate
-  return adminOps.approveDriver({ uid: request.data?.uid, actorUid: uid }, { db, auth, HttpsError, now: Date.now() });
+  return adminOps.approveDriver({ uid: request.data?.uid, actorUid: uid, firstName: request.data?.first_name }, { db, auth, HttpsError, now: Date.now() });   // first_name OPTIONAL (PLAN-3a-capp-member-reads (5))
 });
 
 exports.setDriverSuspended = onCall({ region: 'us-central1' }, async (request) => {
@@ -4592,6 +4592,15 @@ exports.reactivate = onCall({ region: 'us-central1' }, async (request) => {
   await adminOps.assertAdminEnabled(db, HttpsError);
   await adminOps.assertDispatcherCaller(uid, request.auth?.token, { db, auth, HttpsError });   // S1b §2.0 dispatcher gate
   return adminOps.reactivate({ uid: request.data?.uid, actorUid: uid }, { db, auth, HttpsError, now: Date.now() });
+});
+
+// PLAN-3a-capp-member-reads (5): set / replace a driver's customer-facing FIRST NAME (driver_accounts/<uid>/first_name — what the
+// customer's rating sheet shows as «Tu repartidor, {Nombre}»). Dispatcher-gated like every S1b op.
+exports.setDriverFirstName = onCall({ region: 'us-central1' }, async (request) => {
+  const uid = request.auth?.uid; const db = getDatabase(); const auth = getAuth();
+  await adminOps.assertAdminEnabled(db, HttpsError);
+  await adminOps.assertDispatcherCaller(uid, request.auth?.token, { db, auth, HttpsError });   // S1b §2.0 dispatcher gate
+  return adminOps.setDriverFirstName({ uid: request.data?.uid, actorUid: uid, firstName: request.data?.first_name }, { db, auth, HttpsError, now: Date.now() });
 });
 
 // Auth-sync sweep — ALL accounts (small count), every 15 min, runs regardless of the kill switch so a crashed

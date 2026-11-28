@@ -16265,7 +16265,7 @@
   "slice": "tracker",
   "label": "name from anyone",
   "file": "tracking/recompute.js",
-  "from": "  const name = !O ? null : (deps.resolveName ? await deps.resolveName(db, O) : driverNameFrom(O, driverRecord));",
+  "from": "  const name = !O ? null : (deps.resolveName ? await deps.resolveName(db, O) : driverNameFrom(O, driverRecord, await require('../driver-first-name').readFirstName(db, O)));",
   "to": "  const name = 'Uno';",
   "command": [
    "node",
@@ -16554,13 +16554,17 @@
  {
   "id": "trk-r10-c-m3-no-canonical",
   "slice": "tracker",
-  "label": "no canonical",
+  "label": "no first-name precedence (was: no canonical map — the map retired for driver_accounts first_name, PLAN-3a-capp-member-reads (5))",
   "file": "tracking/driver-name.js",
-  "from": "  if (DRIVER_DISPLAY_NAMES[uid]) return DRIVER_DISPLAY_NAMES[uid];\n",
+  "from": "  const first = normFirstName(firstName);\n  if (first) return first;\n",
   "to": "",
   "command": [
    "node",
    "tracking/driver-name.test.js"
+  ],
+  "kills_with": [
+   "× first_name",
+   "a valid first_name is step 1"
   ]
  },
  {
@@ -32929,8 +32933,8 @@
   "slice": "sd",
   "label": "S-D: line_cents = unit × qty (drops extras — not the line as charged)",
   "file": "reorder-normalize.js",
-  "from": "    lines.push({ unit_cents: unit * 100, line_cents: r.total * 100 });",
-  "to": "    lines.push({ unit_cents: unit * 100, line_cents: unit * 100 * one[0].qty });",
+  "from": "    lines.push({ unit_cents: unit * 100, line_cents: r.total * 100, ...(extras.length ? { extras } : {}) });",
+  "to": "    lines.push({ unit_cents: unit * 100, line_cents: unit * 100 * one[0].qty, ...(extras.length ? { extras } : {}) });",
   "command": [
    "node",
    "reorder-price-snapshot.test.js"

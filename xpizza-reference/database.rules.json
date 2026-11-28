@@ -298,6 +298,7 @@
         "phone":            { ".validate": "newData.isString()" },
         "invited_by":       { ".validate": "newData.isString()" },
         "approved_by":      { ".validate": "newData.isString()" },
+        "first_name":       { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
         "profile": {
           "name":         { ".validate": "newData.isString()" },
           "phone":        { ".validate": "newData.isString()" },

@@ -651,7 +651,8 @@
         "census:NUM",
         "census:FULFIL",
         "census:PLACE",
-        "census:TENDER"
+        "census:TENDER",
+        "census:DRIVER"
       ],
       "shows": {
         "*form": [
@@ -659,6 +660,7 @@
           "completed"
         ]
       },
+      "_driver": "PLAN-3a-capp-member-reads (5) 5c (reviewed): getMyOrders serves driver_first_name — the DRIVER fact's point-in-time first-name snapshot (orders/{id}.delivered_by_first_name), only for the owner's delivered / completed delivery orders",
       "_p1a": "P1-a (reviewed): census:PLACE removed — its only reader was the legacy renderConfirmCard, now census-exempt as unreachable on the account surface (referenced only in comments)",
       "_receipt": "REINSTATED (advisor ruling 2026-11-02): census:PLACE + census:TENDER — the getMyOrders RECEIPT (my-orders.js#projectReceipt; D4c-grill/NOTE-getMyOrders-receipt.md §3, approved) is a REAL account-surface reader of the customer's OWN delivery address (address_detected / details / area — never coordinates) and cash tender (cash_tendered_cents), returned only to the verified owner"
     },

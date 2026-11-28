@@ -50,6 +50,12 @@ function projectRow(id, e) {
   };
 }
 const isActive = (status) => typeof status === 'string' && status !== '' && !TERMINAL.has(status);
+// PLAN-3a-capp-member-reads (5) 5c: driver_first_name — the rider's first name SNAPSHOTTED at delivery (orders/{id}.delivered_by_first_name,
+// written by driver-attribution's CAS winner from driver_accounts first_name; never the cascade's display_name / username), normalized
+// again on read; ONLY for a delivered / completed DELIVERY order of the caller (customer_uid re-checked at the order); else null.
+const { normFirstName } = require('./driver-first-name');
+const FULFILLED = new Set(['delivered', 'completed']);
+const namedDelivery = (type, status) => type === 'delivery' && FULFILLED.has(status);
 
 // approved delta 2026-11-01: (1) each recipe line gains `dish_id` — the store's canonical dish id for the line's stored key, from the
 // SAME resolver the server uses (CB.identityMap over contextOf(resolvePricingTables(rid)), as index.js's live displayLabel path) — or
@@ -89,6 +95,10 @@ function projectReceipt(id, entry, o) {
     lines: receiptLines(o.items), items_text: str(o.items_text), totals,
     tender: { method, ...(method === 'cash' && isInt(o.cash_tendered_cents) ? { cash_tendered_cents: o.cash_tendered_cents } : {}) },
     ...(type === 'delivery' ? { address: { detected: str(o.address_detected), details: str(o.address_details), area: str(o.address_area) } } : {}),
+    // PLAN-3a-capp-member-reads (4) R3.2 step 1 (additive): the member's own entry's reorder price snapshot, VERBATIM (server-authored,
+    // aligned with the entry's items; v2 since (4)) — only past the ownership check above. The list keeps it until the capp ships (step 3).
+    ...(entry.price_snapshot !== undefined ? { price_snapshot: entry.price_snapshot } : {}),
+    driver_first_name: namedDelivery(type, o.status) ? normFirstName(o.delivered_by_first_name) : null,   // 5c (ownership checked by the caller)
   };
 }
 
@@ -136,10 +146,18 @@ function makeMyOrders(deps) {
       const rids = [...new Set(page.map((r) => r.restaurant).filter((r) => typeof r === 'string' && r))];
       const ctxOf = async (rid) => { try { return CB.identityMap(await deps.resolveContext(rid)); } catch (_) { return null; } };
       const dnOf = async (id) => { try { const v = (await db.ref(`orders/${id}/display_number`).once('value')).val(); return Number.isFinite(v) ? v : null; } catch (_) { return null; } };
-      const [maps, dns] = await Promise.all([Promise.all(rids.map(ctxOf)), Promise.all(page.map((r) => dnOf(r.order_id)))]);
+      // 5c: two leaf reads, ONLY for a fulfilled delivery row — the order's owner is re-checked (the history entry alone is an index, not proof)
+      const fnOf = async (row) => {
+        if (!namedDelivery(row.order_type, row.status)) return null;
+        try {
+          const [cu, fn] = await Promise.all([db.ref(`orders/${row.order_id}/customer_uid`).once('value'), db.ref(`orders/${row.order_id}/delivered_by_first_name`).once('value')]);
+          return cu.val() === uid ? normFirstName(fn.val()) : null;
+        } catch (_) { return null; }
+      };
+      const [maps, dns, fns] = await Promise.all([Promise.all(rids.map(ctxOf)), Promise.all(page.map((r) => dnOf(r.order_id))), Promise.all(page.map(fnOf))]);
       const mapBy = new Map(rids.map((r, i) => [r, maps[i]]));
       page.forEach((row, i) => {
-        const full = { ...row, items: withDishIds(row.items, mapBy.get(row.restaurant) || null), ...(dns[i] !== null ? { display_number: dns[i] } : {}) };
+        const full = { ...row, items: withDishIds(row.items, mapBy.get(row.restaurant) || null), ...(dns[i] !== null ? { display_number: dns[i] } : {}), driver_first_name: fns[i] };
         (isActive(row.status) ? out.active : out.past).push(full);
       });
       return res.status(200).json(out);

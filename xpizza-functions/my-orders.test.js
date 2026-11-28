@@ -154,16 +154,16 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
     assert.deepStrictEqual(r.body.active.map((x) => x.order_id), ['XPZ-sch', 'XPZ-clm', 'XPZ-onl', 'XPZ-new'], '🔴 active = non-terminal, newest first');
     assert.deepStrictEqual(r.body.past.map((x) => x.order_id), ['XPZ-del', 'XPZ-can', 'XPZ-cmp'], '🔴 past = delivered / cancelled / completed, newest first');
     assert.strictEqual(r.body.next_cursor, null);
-    const KEYS = ['items', 'items_text', 'order_id', 'order_type', 'restaurant', 'status', 'total', 'ts'];
+    const KEYS = ['driver_first_name', 'items', 'items_text', 'order_id', 'order_type', 'restaurant', 'status', 'total', 'ts'];   // driver_first_name: (5) 5c, always present (null unless a fulfilled delivery)
     for (const row of [...r.body.active, ...r.body.past]) {
       const e = db.get(`user_orders/${A}/${row.order_id}`);
       const snap = e.price_snapshot !== undefined;   // S-D: the additive price snapshot passes through verbatim when stored
       assert.deepStrictEqual(Object.keys(row).sort(), snap ? [...KEYS, 'price_snapshot'].sort() : KEYS, `🔴 ${row.order_id}: the projection is exactly the whitelist`);
-      assert.deepStrictEqual(row, { order_id: row.order_id, ts: e.ts, total: e.total, order_type: e.order_type, restaurant: e.restaurant, status: e.status, items_text: e.items_text, items: withIds(e.restaurant, e.items || []), ...(snap ? { price_snapshot: e.price_snapshot } : {}) }, `${row.order_id}: the stored values (+ each line's dish_id)`);
+      assert.deepStrictEqual(row, { order_id: row.order_id, ts: e.ts, total: e.total, order_type: e.order_type, restaurant: e.restaurant, status: e.status, items_text: e.items_text, items: withIds(e.restaurant, e.items || []), driver_first_name: null, ...(snap ? { price_snapshot: e.price_snapshot } : {}) }, `${row.order_id}: the stored values (+ each line's dish_id)`);
     }
     assert.deepStrictEqual(r.body.active.find((x) => x.order_id === 'XPZ-onl').items, [{ key: 'Margherita', qty: 2, dish_id: cidOf('x_pizza', 'Margherita') }], 'the confirm-time recipe');
     const cash = r.body.active.find((x) => x.order_id === 'XPZ-new');
-    assert.ok(cash.price_snapshot && cash.price_snapshot.v === 1 && cash.price_snapshot.lines.length === cash.items.length, '🔴 S-D: the cash intake\'s price snapshot reaches the Row, aligned with items');
+    assert.ok(cash.price_snapshot && cash.price_snapshot.v === 2 && cash.price_snapshot.lines.length === cash.items.length, '🔴 S-D: the cash intake\'s price snapshot reaches the Row, aligned with items');
     assert.strictEqual(r.body.active.find((x) => x.order_id === 'XPZ-clm').restaurant, 'la_musa', 'each row names its store (multi-restaurant)');
   }
   ok('real writers (intake / confirm / claim + the status mirror): active = new / preparing / scheduled / out_for_delivery, past = delivered / cancelled / completed, newest first; each row is EXACTLY the whitelist with the stored values');
@@ -325,6 +325,8 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
       totals: { subtotal_cents: 26087, tax_cents: 3913, delivery_cents: 4000, promo_discount_cents: 500, tip_cents: 2000, total_cents: o.total_cents },
       tender: { method: 'cash', cash_tendered_cents: 50000 },
       address: { detected: 'Col. Palmira', details: 'casa azul', area: 'Palmira' },
+      price_snapshot: db.get(`user_orders/${A}/XPZ-r1`).price_snapshot,   // (4) R3.2 step 1 (R8)
+      driver_first_name: null,   // (5) 5c: status new ⇒ not a fulfilled delivery ⇒ null
     }, '🔴 the x_pizza delivery cash receipt');
     assert.strictEqual(o.total_cents, 30000 + 4000 - 500 + 2000, 'premise: the REAL breakdown (food + net envío + tip)');
   }
@@ -412,11 +414,33 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
     const flat = JSON.stringify(rc);
     for (const leak of ['50499990000', 'Ana', 'tk', 'PX-123', '4242', '14.07', '-87.19', 'sin cebolla', 'factura', 'hub_', 'guest_verified', 'customer_uid', 'maps_link'])
       assert.ok(!flat.includes(leak), `🔴 the receipt leaked ${leak}`);
-    assert.deepStrictEqual(Object.keys(rc).sort(), ['address', 'items_text', 'lines', 'order_id', 'order_type', 'restaurant', 'status', 'tender', 'totals', 'ts']);
+    assert.deepStrictEqual(Object.keys(rc).sort(), ['address', 'driver_first_name', 'items_text', 'lines', 'order_id', 'order_type', 'price_snapshot', 'restaurant', 'status', 'tender', 'totals', 'ts'], 'the whitelist (+ price_snapshot, (4) R3.2 step 1)');
     db.set('orders/XPZ-w2/items', [{ qty: 'two', description: 5 }]);
     assert.strictEqual((await rcpt(call, `tok-${A}`, 'XPZ-w2')).body.receipt.lines, null, 'malformed priced lines ⇒ null (never passed through)');
   }
   ok('receipt R7: a whitelist — no phone, name, tracking token, payment reference, card digits, coordinates, notes, factura or hub field; malformed lines ⇒ null');
+
+  // ── R8. PLAN-3a-capp-member-reads (4) R3.2 step 1: the receipt carries the member's OWN entry's price_snapshot VERBATIM (v2 since (4),
+  // the real intake writer's), only past the ownership check; a legacy entry without one ⇒ no key; the LIST is unchanged (step 3 later) ──
+  {
+    const RN = require('./reorder-normalize');
+    const db = fakeDb(); const { call } = harness(db);
+    const xItems = [{ name: 'Margherita', qty: 2, extras: [{ name: 'Mozzarella' }] }, { name: 'Margherita', qty: 1 }];
+    await place(db, A, 'XPZ-ps', { items: xItems }); await place(db, B, 'XPZ-psb', { items: xItems });
+    const want = db.get(`user_orders/${A}/XPZ-ps`).price_snapshot;
+    assert.ok(want && want.v === 2 && want.lines.length === 2 && Array.isArray(want.lines[0].extras) && !('extras' in want.lines[1]), 'premise: the REAL intake writer stored a v2 snapshot (an extras line + a plain line)');
+    assert.deepStrictEqual(want, RN.reorderPriceSnapshot(xItems, 'x_pizza'), 'premise: it is the writer\'s snapshot');
+    const rc = (await rcpt(call, `tok-${A}`, 'XPZ-ps')).body.receipt;
+    assert.deepStrictEqual(rc.price_snapshot, want, '🔴 the receipt carries the entry\'s price_snapshot VERBATIM');
+    const other = await rcpt(call, `tok-${A}`, 'XPZ-psb');
+    assert.strictEqual(other.code, 404, 'another account\'s order ⇒ the uniform 404'); assert.ok(!JSON.stringify(other.body).includes('price_snapshot'), '🔴 … carrying no snapshot');
+    db.set(`user_orders/${A}/XPZ-ps/price_snapshot`, null);
+    assert.ok(!('price_snapshot' in (await rcpt(call, `tok-${A}`, 'XPZ-ps')).body.receipt), 'a legacy entry without a snapshot ⇒ no price_snapshot key (never null-filled)');
+    await place(db, A, 'XPZ-ps2', { items: xItems });
+    const row = [...(await call({ token: `tok-${A}` })).body.active, ...(await call({ token: `tok-${A}` })).body.past].find((x) => x.order_id === 'XPZ-ps2');
+    assert.deepStrictEqual(row.price_snapshot, db.get(`user_orders/${A}/XPZ-ps2`).price_snapshot, 'step 1 is additive: the LIST row still carries it (dropped only in step 3, after the capp ships)');
+  }
+  ok('receipt R8 ((4) R3.2 step 1): the receipt carries the member\'s own entry price_snapshot (v2, from the real intake writer) VERBATIM; another account ⇒ the uniform 404 with none; a legacy entry ⇒ no key; the list is unchanged');
 
   // ── M1. PLAN-3a-capp-member-reads R2.1 (security, Codex r1 #2): the ONE member predicate (member-auth.memberUidOf) gates BOTH modes —
   //        a customer token that is ALSO a handheld token ⇒ 401 (the rules' handheld !== true); user_profiles/{uid}/deleting_at (the
@@ -442,6 +466,53 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
     }
   }
   ok('M1 (R2.1): both modes — a customer+handheld token ⇒ 401, user_profiles/{uid}/deleting_at ⇒ 403 deleted; neither reads any history');
+
+  // ── D. PLAN-3a-capp-member-reads (5) 5c: driver_first_name — the rider's first name SNAPSHOTTED at delivery (delivered_by_first_name,
+  //       written by the REAL writeDeliveryAttribution), served ONLY to the order's owner (orders/{id}.customer_uid re-checked per row), ONLY
+  //       for a delivered / completed DELIVERY order; else null. Never the surname, display_name, uid or phone ──
+  {
+    const DA = require('./driver-attribution');
+    const deliver = async (db, uid, id, { type = 'delivery', status = 'delivered', driver = 'drvH' } = {}) => {
+      await place(db, uid, id, { type });
+      db.set(`orders/${id}/status`, status); await mirror(db, uid, id, status);
+      db.set(`tasks/${id}_delivery/assigned_driver_id`, driver);
+      if (status === 'delivered' || status === 'completed') await DA.captureDeliveryAttributionAndDelete(db, id);
+    };
+    const db = fakeDb(); const { call } = harness(db);
+    db.set('driver_accounts/drvH', { enabled: true, first_name: 'Hermez' });
+    db.set('drivers/drvZ', { display_name: 'Zeta Gómez Pérez', name: 'zeta' });   // a driver with NO first_name
+    db.set('drivers/drvH', { name: 'hermez', display_name: 'Hermez Talavera' });
+    await deliver(db, A, 'XPZ-d1');                                       // A's delivered delivery by Hermez
+    await deliver(db, A, 'XPZ-d2', { driver: 'drvZ' });                   // A's delivered delivery by a driver without a first name
+    await deliver(db, A, 'XPZ-d3', { type: 'pickup' });                   // a pickup
+    await deliver(db, A, 'XPZ-d4', { status: 'out_for_delivery' });       // not delivered yet
+    assert.strictEqual(db.get('orders/XPZ-d1/delivered_by_first_name'), 'Hermez', 'premise: the real writer snapshotted the first name');
+    assert.strictEqual(db.get('orders/XPZ-d2/delivered_by_name'), 'Zeta Gómez Pérez', 'premise: the cascade name exists for d2');
+    const rows = Object.fromEntries((await call({ token: `tok-${A}` })).body.past.concat((await call({ token: `tok-${A}` })).body.active).map((r) => [r.order_id, r]));
+    assert.strictEqual(rows['XPZ-d1'].driver_first_name, 'Hermez', '🔴 the owner\'s delivered delivery carries driver_first_name');
+    assert.strictEqual(rows['XPZ-d2'].driver_first_name, null, '🔴 no first_name ⇒ null — never the display_name / username (delivered_by_name)');
+    assert.strictEqual(rows['XPZ-d3'].driver_first_name, null, 'a pickup ⇒ null');
+    assert.strictEqual(rows['XPZ-d4'].driver_first_name, null, 'not delivered yet ⇒ null');
+    assert.strictEqual((await rcpt(call, `tok-${A}`, 'XPZ-d1')).body.receipt.driver_first_name, 'Hermez', '🔴 the receipt carries it for the owner');
+    assert.strictEqual((await rcpt(call, `tok-${A}`, 'XPZ-d2')).body.receipt.driver_first_name, null, 'receipt: no first_name ⇒ null');
+    assert.strictEqual((await rcpt(call, `tok-${A}`, 'XPZ-d3')).body.receipt.driver_first_name, null, 'receipt: a pickup ⇒ null');
+    // a rename after the delivery: the order keeps the snapshot (point-in-time, like delivered_by_name)
+    db.set('driver_accounts/drvH/first_name', 'Ermes');
+    assert.strictEqual((await rcpt(call, `tok-${A}`, 'XPZ-d1')).body.receipt.driver_first_name, 'Hermez', '🔴 the snapshot survives a later rename (never read live from driver_accounts)');
+    assert.strictEqual((await call({ token: `tok-${A}` })).body.past.find((r) => r.order_id === 'XPZ-d1').driver_first_name, 'Hermez', '🔴 list: the snapshot survives a later rename');
+    // cross-account: B's (corrupted) history index naming A's order ⇒ the per-row customer_uid re-check serves NO name
+    db.set('user_orders/' + B + '/XPZ-d1', db.get('user_orders/' + A + '/XPZ-d1'));
+    const bRow = (await call({ token: `tok-${B}` })).body.past.find((r) => r.order_id === 'XPZ-d1');
+    assert.ok(bRow, 'premise: the corrupted entry is listed for B');
+    assert.strictEqual(bRow.driver_first_name, null, '🔴 cross-account: the order\'s customer_uid is not the caller ⇒ no name');
+    assert.strictEqual((await rcpt(call, `tok-${B}`, 'XPZ-d1')).code, 404, 'the receipt stays the uniform 404 for another account');
+    // a malformed stored snapshot is never served
+    db.set('orders/XPZ-d1/delivered_by_first_name', 'Ana Pérez 2');
+    assert.strictEqual((await rcpt(call, `tok-${A}`, 'XPZ-d1')).body.receipt.driver_first_name, null, 'a malformed snapshot ⇒ null');
+    for (const leak of ['Talavera', 'Gómez', 'drvH', 'drvZ', 'delivered_by'])
+      assert.ok(!JSON.stringify(rows).includes(leak), `🔴 never the surname / display_name / driver uid / internal field (${leak})`);
+  }
+  ok('D (5c): driver_first_name = the snapshotted first name for the OWNER\'s delivered delivery (list + receipt); null without a first_name (never the display_name), for a pickup or an undelivered order; a later rename never changes it; another account gets no name; no surname / uid leaks');
 
   FINISHED = true;
   console.log(`\nmy-orders: OK (${n})`);

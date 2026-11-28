@@ -30,7 +30,7 @@ const base = () => ({ [`orders/${ORDER}`]: { customer_name: 'A', total: 250, sta
   // S-D: + the reorder price snapshot, aligned with items, priced by the in-code tables this meta carries (meta.tables absent)
   const P = require('./menu-pricing').MENU_BY_RESTAURANT.x_pizza.Margherita * 100;
   assert.deepStrictEqual(idx, { ts: meta.now, total: 250, order_type: 'delivery', items_text: '1x Pizza', restaurant: 'x_pizza', status: 'new', items: [{ key: 'Margherita', qty: 1 }],
-    price_snapshot: { v: 1, lines: [{ unit_cents: P, line_cents: P }] } });
+    price_snapshot: { v: 2, lines: [{ unit_cents: P, line_cents: P }] } });   // (4) R2.7: v:2; an option-less line carries no extras key
   ok('user_orders index written {ts,total,order_type,items_text,restaurant,status,items[]}');
 }
 // status is read from the order record (per-path: new / scheduled) not hardcoded
