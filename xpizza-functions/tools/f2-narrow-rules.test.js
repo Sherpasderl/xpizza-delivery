@@ -67,7 +67,8 @@ assert.strictEqual(JSON.stringify(N.narrow(BASE, 'R-post')), JSON.stringify(H), 
 assert.strictEqual(JSON.stringify(N.narrow(BASE, 'R-pre')), JSON.stringify(BASE), 'R-pre is the input (base + Q0 + indexes)');
 // premise: the Q1 indexes are in the base — plus TRACKER FIXES' three terminal-timestamp indexes (tracker-reconcile discovery, codex r2 P2-1)
 // — plus LEDGER S4's three nightly-rebuild window indexes (PLAN-5f-ledger-shadow-s1-r3 §3: refunded_at, fulfilled_offline_at, extra_payment_review)
-assert.deepStrictEqual(BASE.rules.orders['.indexOn'], ['status', 'created_at', 'order_type', 'restaurant_id', 'delivered_by_driver_uid', 'delivered_by_uid', 'delivered_at', 'cancelled_at', 'completed_at', 'refunded_at', 'fulfilled_offline_at', 'extra_payment_review'], 'premise: Q1 indexes (+ the tracker terminal-timestamp indexes) are in the base');
+// — plus S-3's deletion discovery index (PLAN-capp-C1-account-deletion r3 §4.2: customer_uid)
+assert.deepStrictEqual(BASE.rules.orders['.indexOn'], ['status', 'created_at', 'order_type', 'restaurant_id', 'delivered_by_driver_uid', 'delivered_by_uid', 'delivered_at', 'cancelled_at', 'completed_at', 'refunded_at', 'fulfilled_offline_at', 'extra_payment_review', 'customer_uid'], 'premise: Q1 indexes (+ the tracker terminal-timestamp indexes) are in the base');
 ok('variants: managers + device clause only in N-full; R-post === N-human; R-pre === base (+Q0 +indexes)');
 
 // ── every artifact satisfies the device-exclusion contract (N-full with exactly its pinned device alternative) ──

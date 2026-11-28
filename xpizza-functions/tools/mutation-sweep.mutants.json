@@ -29956,8 +29956,8 @@
   "slice": "gsrv",
   "label": "chargeUidOf: the tombstone is ignored (not the handler's identity rules)",
   "file": "checkout-guest-gate.js",
-  "from": "          return attributionUid(dec, tomb.exists());",
-  "to": "          return attributionUid(dec, false);",
+  "from": "          return require('./member-auth').cappMemberUid(getDatabase(), require('./client-floor').readClientHeaders(req), attributionUid(dec, tomb.exists()));   // S-3: capp only",
+  "to": "          return require('./member-auth').cappMemberUid(getDatabase(), require('./client-floor').readClientHeaders(req), attributionUid(dec, false));   // S-3: capp only",
   "command": [
    "node",
    "checkout-guest-gate.test.js"
