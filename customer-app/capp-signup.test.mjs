@@ -186,6 +186,7 @@ test('G6 sheet — an EXISTING complete account: «¡Hola de nuevo, Ana!» (no c
   assert.equal(b.q('#su-phone').value, '9999-0000', '«Entrá de nuevo»: the device marker pre-fills the phone');
   await b.click('[data-su="phone-go"]'); await b.code('111111'); await b.click('[data-su="verify"]');
   assert.equal(b.txt('.sg .h1'), '¡Hola de nuevo, Ana!'); assert.equal(b.api.of('completeProfile').length, 0);
+  assert.ok(b.txt('.sg .sub').endsWith('Tus pedidos siguen aquí.') && !/ecompensa/.test(b.txt('.sg .sub')), `🔴 V5-WELCOME: the welcome promises rewards (${b.txt('.sg .sub')})`);   // V-5: no general promise
   await b.click('[data-su="close"]');
   assert.deepEqual(b.events, [['signed-in', { uid: 'u_ana', name: 'Ana Pérez', phone: '+50499990000', email: 'ana@gmail.com', isNew: false }], ['done', {}]], '🔴 ✕ on the done pane still signs the member in');
 });
@@ -431,6 +432,7 @@ test('runtime.signup endpoints: ENDPOINTS is the ONE source — every transport 
   await a.getMyFavorites({ idToken: 't' }); await a.setFavorite({ idToken: 't', rid: 'x_pizza', on: true });   // C-1b
   await a.pushRegister({ idToken: 't', token: 'fcm_t', platform: 'ios', app_build: '1', install_id: 'install-census-0001', pedidos: true, promociones: false }); await a.pushUnregister({ idToken: 't', token: 'fcm_t' });   // PLAN-capp-push §6b
   await a.pushSetPrefs({ idToken: 't', pedidos: true, promociones: false, expected_rev: 0 }); await a.pushGetPrefs({ idToken: 't' });
+  await a.deleteAccount({ idToken: 't' }); await a.deletionStatus({ idToken: 't' });   // C-1 (S-3's deleteAccount: POST + GET)
   assert.deepEqual([...new Set(seen)].sort(), Object.values(EP).sort(), '🔴 SU-endpoints: the requests are exactly the listed endpoints');
 });
 // ── C-2 (PLAN §C-2; 3a's getMyRating 1958b8ed + the S-A1 writer rateOrder): the member transport's two rating calls, against the REAL

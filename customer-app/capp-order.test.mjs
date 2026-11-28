@@ -202,3 +202,24 @@ test('S2 mount points (MOCKUP-capp-S2-adjustment r3): an sdk order\'s c.pay — 
     for (const status of ['new', 'cancelled']) assert.equal(CappOrder.orderHtml({ ...ORDER, status }, { ...CTX, pay: bad }), CappOrder.orderHtml({ ...ORDER, status }, CTX), `🔴 S2-mount: a malformed c.pay (${JSON.stringify(bad)}) changes nothing (${status})`);
   }
 });
+
+// V-9 (PLAN-capp-v6-gaps-r4; v6 P:2091 «Cómo llegar · Maps · Waze»): the pickup card's directions — two links to the store's hub
+// coordinates (the directory's hub_lat / hub_lng), opened by the shell's ONE openDocument; no coordinates ⇒ no line (never a dead link)
+test('V9-LNK: a pickup order with the store\'s hub coordinates ⇒ «Cómo llegar · Maps · Waze» on the «Recoger en» card, each a link to THOSE coordinates', () => {
+  const r = dom(CappOrder.orderHtml({ ...ORDER, mode: 'pickup', pay: 'online', hubLat: 14.0723, hubLng: -87.1921 }, CTX));
+  const l = r.querySelector('.mk-card .lnks');
+  assert.ok(l, '🔴 V9-LNK: the pickup card draws no directions line');
+  assert.equal(txt(l), 'Cómo llegar · Maps · Waze', '🔴 V9-LNK: the line is v6\'s words');
+  assert.deepEqual([...l.querySelectorAll('[data-act="order-nav"]')].map((b) => [txt(b), b.dataset.to]), [['Maps', 'maps'], ['Waze', 'waze']], '🔴 V9-LNK: Maps and Waze are its two links');
+  const d = dom(CappOrder.orderHtml({ ...ORDER, mode: 'delivery', hubLat: 14.0723, hubLng: -87.1921 }, CTX));
+  assert.equal(d.querySelector('.lnks'), null, 'a delivery order never shows the store directions');
+  assert.equal(CappOrder.navUrl('maps', 14.0723, -87.1921), 'https://www.google.com/maps/dir/?api=1&destination=14.0723,-87.1921', '🔴 V9-LNK: the Maps URL');
+  assert.equal(CappOrder.navUrl('waze', 14.0723, -87.1921), 'https://waze.com/ul?ll=14.0723,-87.1921&navigate=yes', '🔴 V9-LNK: the Waze URL');
+});
+test('V9-NOGEO: a pickup order without finite hub coordinates ⇒ no directions line (and no URL)', () => {
+  for (const [la, ln] of [[null, null], [14.07, null], [NaN, -87.1], ['14.07', '-87.1'], [undefined, undefined]]) {
+    const r = dom(CappOrder.orderHtml({ ...ORDER, mode: 'pickup', pay: 'online', hubLat: la, hubLng: ln }, CTX));
+    assert.equal(r.querySelector('.lnks'), null, `🔴 V9-NOGEO: a line without coordinates (${la}, ${ln})`);
+    assert.equal(CappOrder.navUrl('maps', la, ln), null, 'no URL either');
+  }
+});

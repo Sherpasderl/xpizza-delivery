@@ -11,7 +11,7 @@ const C = require('./capp-checkout.js');
 
 test('S-picker countries: the plan\'s SUPPORTED set, in the mockup\'s order, with its national lengths and placeholders (Honduras the default)', () => {
   assert.deepEqual(P.COUNTRIES.map((c) => [c.name, c.cc, c.len, c.ph]), [
-    ['Honduras', '504', 8, '9999-9999'], ['Estados Unidos', '1', 10, '(555) 123-4567'], ['México', '52', 10, '55 1234 5678'],
+    ['Honduras', '504', 8, '9999-9999'], ['Estados Unidos / Canadá', '1', 10, '(555) 123-4567'], ['México', '52', 10, '55 1234 5678'],
     ['Guatemala', '502', 8, '9999-9999'], ['El Salvador', '503', 8, '9999-9999'], ['Nicaragua', '505', 8, '9999-9999'],
     ['Costa Rica', '506', 8, '9999-9999'], ['Panamá', '507', 8, '6999-9999'], ['Belice', '501', 7, '622-1234'], ['España', '34', 9, '612 34 56 78']]);
   assert.equal(P.DEFAULT_CC, '504');
@@ -101,4 +101,11 @@ test('PS-3: served(extraCc) adds a member\'s own saved country (once, in order);
 test('PS-4: no server list (the page missed the script) ⇒ Honduras ONLY — fail closed, never every COUNTRIES row', () => {
   for (const src of [null, undefined, {}, { COUNTRIES: 'x' }]) assert.deepEqual(P.served(null, src === undefined ? null : src).map((c) => c.cc), ['504'], `🔴 PS-4: ${JSON.stringify(src)}`);
   assert.deepEqual(P.served('507', null).map((c) => c.cc), ['504', '507'], 'a member\'s own country still kept');
+});
+
+// V-4 (PLAN-capp-v6-gaps-r4; MOCKUP-capp-picker-us-canada, owner APPROVED 11-26): the +1 row names BOTH countries it serves
+test('V4-ROW: the +1 row reads «Estados Unidos / Canadá» (one row, one code, the same 10-digit format)', () => {
+  const us = P.COUNTRIES.filter((c) => c.cc === '1');
+  assert.equal(us.length, 1, 'ONE +1 row');
+  assert.equal(us[0].name, 'Estados Unidos / Canadá', '🔴 V4-ROW: the +1 row does not name Canadá');
 });

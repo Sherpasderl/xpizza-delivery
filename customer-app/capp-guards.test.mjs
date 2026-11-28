@@ -42,9 +42,11 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // Both are FULL commit ids, never a prefix (Codex #288: an 8-char prefix can name two commits or be shadowed by a ref).
 // BASE → eb177fe58 (asm14 rebase, advisor 11-24): asm13 FINAL (ALL GREEN) is eb177fe58 (fd205309a + the cell-23 peel 26bc641f3 + its
 // inventory regen); the lane is rebased onto it (no file overlap) and pins its range from that new cut point, same shape.
-// CAPP_TIP → 685cfd5c9: the C-3 + C-7 stack merge (feat/capp-c1-account-delete, the asm14 capp member), a capp commit after the pin.
-const BASE = 'eb177fe58002bde86dfa29247229284ecf449eca';
-const CAPP_TIP = '685cfd5c9c611ed15d95f63214d9fd31030f9123';
+// CAPP_TIP → d3fbef261: the launch stack's last capp commit (the Codex #442 V-11 fix, feat/capp-launch-stack on asm14), a capp commit after the pin.
+// BASE → dceaa384c (launch-stack rebase, advisor 11-27): asm14 FINAL is dceaa384c (it contains the C-3 + C-7 member 685cfd5c9); the
+// launch stack is cut from it and pins its range from that new cut point, the same shape as the eb177fe58 re-pin above.
+const BASE = 'dceaa384c6ee496dfdfb91fec88090c5cb863521';
+const CAPP_TIP = 'd3fbef261d7c6e1b66f80bd0bf82b8d8ec63f8f0';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
@@ -195,8 +197,9 @@ test('customer-app/ is the one platform orders deployment, with exactly the appr
   // + writes version.json itself), fail-closed, published from dist/. assert.ok (never assert.match): the toml carries the public
   // key omit list, and a failure must not dump it
   const toml = readFileSync(join(ROOT, 'customer-app', 'netlify.toml'), 'utf8');
-  // owner 11-14 (PLAN-capp-web-signin r0, accepted): members sign in on the WEBSITE — the web build carries `signup` (phone + WhatsApp)
-  assert.ok(/command = "node \.\.\/platform\/native\/package-capp\.js --target web --env \$CONTEXT --sha \$COMMIT_REF --out dist --flags guestCardOnly,signup"/.test(toml), '🔴 customer-app/netlify.toml must build with the shell packager\'s web target, member sign-in ON (owner 11-14)');
+  // owner 11-14 (PLAN-capp-web-signin r0, accepted): members sign in on the WEBSITE — the web build carries `signup` (phone + WhatsApp);
+  // V-4 (PLAN-capp-v6-gaps-r4, advisor 11-26): and the international phone picker (`intlPhone`, 8 countries incl. US / Canadá) at launch
+  assert.ok(/command = "node \.\.\/platform\/native\/package-capp\.js --target web --env \$CONTEXT --sha \$COMMIT_REF --out dist --flags guestCardOnly,signup,intlPhone"/.test(toml), '🔴 customer-app/netlify.toml must build with the shell packager\'s web target, member sign-in ON (owner 11-14) and the international picker ON (V-4)');
   assert.ok(/^\s*publish = "dist"$/m.test(toml), '🔴 customer-app/netlify.toml must publish dist/');
 });
 
@@ -238,7 +241,9 @@ test(`the live forms are byte-unchanged by the capp range ${BASE}..${CAPP_TIP} �
 // S3 item_key (D4c-grill/item-s1/S3-DESIGN.md D3, added on top): the forms' exact-hunk inverse (test tooling) and the timer-bounds
 // pins of the form timers the S3 lines moved (contract/timer-bounds.json; call texts and bounds unchanged) and the reviewed region
 // registry's entries for the S3 call sites (contract/outputs/registry.json).
-const S2TIP_SERVER = new Set(['address-area.js', 'create-order-build.js', 'contract/census.js', 'tools/area-inverse.js', 'tools/area-charge-inputs-inverse.js', 'catalog/charge-inputs.js', 'compute-server-net.js', 'createorder-classify.js', 'delivery/delivery-pricing.js',
+// V-5 (PLAN-capp-v6-gaps-r4, advisor 11-27: capp builds the directory flag): directory.js's absent-unless-on `rewards` key + directory-deps.js's
+// rewardsOn reader (the platform-config projection through its ONE reader)
+const S2TIP_SERVER = new Set(['directory/directory.js', 'directory/directory-deps.js', 'address-area.js', 'create-order-build.js', 'contract/census.js', 'tools/area-inverse.js', 'tools/area-charge-inputs-inverse.js', 'catalog/charge-inputs.js', 'compute-server-net.js', 'createorder-classify.js', 'delivery/delivery-pricing.js',
   'delivery/delivery-wire.js', 'driver-ledger/ledger-core.js', 'factura/build-record.js', 'index.js', 'order-exists.js', 'payer-email.js',
   'pixelpay-hosted-charge.js', 'quote-issue.js', 'rewards-redeem-intake.js', 'stats/stats-api.js', 'stats/stats-build.js', 'tip.js', 'whatsapp.js',
   'tools/s2tip-inverse.js', 'tools/s2tip-module-inverse.js', 'tools/mutation-sweep.mutants.json',
@@ -289,15 +294,13 @@ test('the intake key: one builder in the app, no literal; each real-handler suit
 // reviewed, and an entry that no longer hits is stale and fails. The guard file's own pin conflicts are listed too, never exempt
 // (advisor 11-23 Q1: a hand-resolved guard is the weakest point). Git's CLEAN merges never hit, so they need no entry.
 const MERGE_ALLOW = {
+  // none above BASE dceaa384c (launch-stack rebase re-pin, advisor 11-27; the «pruned to above BASE» precedent): the C-3 + C-7 merge 685cfd5c9's three
+  // entries (capp-shell-ui.js / capp-s7a2.test.mjs / capp-guards.test.mjs) sit below the lane's cut point now; their proofs stay in e5dda6bde's message
+  // and asm14's own assembly entries below the cut point, pruned the same way: 2cf232cea customer-app/capp-guards.test.mjs
   // none above BASE eb177fe58 (asm14 rebase re-pin; was fd205309a, and fd205309a..eb177fe58 holds no merge; advisor ruling (A) 11-24, the asm11 «pruned to above BASE» precedent): the 17 entries re-derived
   // in f995943d2, rebased as 44b3f867d (rider 6fe745ff ×2, dish-stats 0895a17c ×6, asm12 aa5cde11 / 45f1aebb / 520614c6 ×2 / 6dccdf27, asm13 5a9d5538 ×3, r3
   // d13a0bb7) all sit below the lane's cut point now; their proofs stay in that commit's message
-  // the C-3 + C-7 stack merge (advisor 11-26: C-7 3db3dc022 + C-3 08f7b2225, both cut from asm14): four shared files, three in scope here
-  '685cfd5c9c611ed15d95f63214d9fd31030f9123 customer-app/capp-shell-ui.js': "C-3 + C-7 stack: destroy() = C-7's line (bfcache pageshow/pagehide removal) with C-3's `unguardCard();` after `dead = true;` — 1 line from no parent, both parents' calls, 0 dropped",
-  '685cfd5c9c611ed15d95f63214d9fd31030f9123 customer-app/capp-s7a2.test.mjs': "C-3 + C-7 stack: C-7's cells (C2-RE … G5-RESTART) then C-3's «Tarjetas guardadas» cells (… C3-34) — both parents' lines, 0 from no parent",
-  '685cfd5c9c611ed15d95f63214d9fd31030f9123 customer-app/capp-guards.test.mjs': "C-3 + C-7 stack: the CAPP_TIP pin conflict kept parent 1's pin (2b01635fe) + both parents' history lines — 0 from no parent; re-pinned to the merge after",
   // asm14 assembly (2e, advisor 11-26): the capp member e5dda6bde merged onto cf794d905 (fix/capp-plant-harden), both cut from e748526db
-  '2cf232ceab41c81c10ac6684f86da6b4b40324c4 customer-app/capp-guards.test.mjs': "asm14: cf794d905's C7-TIMEOUT + C7-TIMEOUT-ABSENT cells then C-3's C3-34 cell at the same spot — both parents' lines, 0 from no parent; CAPP_TIP = the capp parent's 685cfd5c9",
 };
 // The walk + the criterion (PLAN-capp-guards-cell7 r0, advisor 11-23; Codex #288). The walk is EVERY merge reachable from the head and
 // not from BASE: the lane-line + after-the-pin walk never saw a train merge made BEFORE the lane came in (asm12 13–15). A shallow repository
@@ -462,7 +465,7 @@ test('S2 SBS: the stand-in pay binding and the native-mode injection live ONLY i
   const P = createRequire(import.meta.url)('../platform/native/package-capp.js');
   const head = git('rev-parse', 'HEAD').trim();
   for (const target of P.TARGETS) {
-    const B = P.build({ sha: head, target, env: 'production', flags: P.FLAGS.filter((f) => f !== 'cards' || P.CARDS_GATE) });   // cards: refused while its gate is closed (C-3)
+    const B = P.build({ sha: head, target, env: 'production', flags: P.FLAGS.filter((f) => (f !== 'cards' || P.CARDS_GATE) && (f !== 'accountDelete' || P.ACCOUNT_DELETE_GATE)) });   // cards / accountDelete: refused while their gates are closed (C-3 / C-1)
     const bad = [...B.files].filter(([, buf]) => { const s = Buffer.from(buf).toString('latin1'); return s.includes(MARK) || s.includes(HARNESS); }).map(([f]) => f);
     assert.deepEqual(bad, [], `🔴 SBS-2: the packaged ${target} bundle carries the stand-in / the harness: ${bad.join(', ')}`);
     const rt = {}; new Function('self', B.files.get('capp-runtime.js').toString('utf8'))(rt);

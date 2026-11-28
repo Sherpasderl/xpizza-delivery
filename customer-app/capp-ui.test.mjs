@@ -831,13 +831,25 @@ test('S2b ?pay= return: a DEFINITIVE cancel with the checkout restored ⇒ «Pag
   assert.equal(again.length, 1);
   assert.notEqual(again[0].body.order_id, id, 'the cancelled order was cleared: a NEW placement');
   assert.deepEqual([again[0].body.lat, again[0].body.lng, again[0].body.customer_name, again[0].body.customer_phone], [sent.lat, sent.lng, sent.customer_name, sent.customer_phone]);
-  // «Pagar en efectivo» stays the host event (ruling pending)
+  // «Pagar en efectivo» without the restored context: never offered (U3); with it: V2-CASH below
   const k = await returned(memStore(), RET('cancel', id), { paymentStatus: [{ status: 200, json: { ok: true, state: 'cancelled' } }] });
   assert.equal(k.q('#layer [data-act="err-cash"]'), null, 'no context here ⇒ U3');
-  const storage2 = memStore(); const r2 = await cardRedirected(storage2);
-  const m = await returned(storage2, RET('cancel', r2.id), { paymentStatus: [{ status: 200, json: { ok: true, state: 'cancelled' } }] }, r2.snap);
-  await m.click('#layer [data-act="err-cash"]');
-  assert.equal(m.events.at(-1)[0], 'pay-cash');
+});
+// V-2 (PLAN-capp-v6-gaps-r4; v6 P:2285 `closeLayer(); S.flow.pay = 'cash'; … render()`): the member's «Pagar en efectivo» after a definitive
+// decline selects cash and returns to «Entrega & Pago» — the customer taps the pill again (NO automatic send); no host event any more
+test('V2-CASH: a member\'s definitive decline → «Pagar en efectivo» ⇒ cash selected, back on the checkout with the order intact, ZERO new sends, no host event', async () => {
+  const storage = memStore(); const r = await cardRedirected(storage);
+  const m = await returned(storage, RET('cancel', r.id), { paymentStatus: [{ status: 200, json: { ok: true, state: 'cancelled' } }] }, r.snap);
+  assert.deepEqual(m.qa('#layer .errsheet .acts button').map((x) => x.textContent), ['Pagar en efectivo', 'Usar otra tarjeta'], 'premise: the member\'s decline sheet');
+  const before = writes(m), evs = m.events.length;
+  await m.click('#layer [data-act="err-cash"]'); await settle();
+  assert.equal(m.ui.state.flow.pay, 'cash', '🔴 V2-CASH: «Pagar en efectivo» did not select cash');
+  assert.equal(m.q('#layer .errsheet'), null, 'the sheet closed');
+  assert.equal(m.ui.state.screen, 'checkout', '🔴 V2-CASH: not back on «Entrega & Pago»');
+  assert.ok(m.text('.screen').includes('Efectivo al entregar'), '🔴 V2-CASH: the checkout does not show «Efectivo al entregar»');
+  m.timers.flush(); await settle();
+  assert.equal(writes(m), before, '🔴 V2-CASH: «Pagar en efectivo» sent the order on its own (no send until the customer taps again)');
+  assert.ok(!m.events.slice(evs).some((e) => e[0] === 'pay-cash'), 'no pay-cash host event (ONE place)');
 });
 
 test('S2b ?pay= return: a definitive cancel WITHOUT the checkout context ⇒ the generic held state (U3), never a «Usar otra tarjeta» that does nothing (P2-4)', async () => {
@@ -2135,7 +2147,7 @@ test('G1 frame 1: a guest sees ONE payment option (card, selected), cash ABSENT,
   await toCheckout(b); await settle();
   assert.deepEqual(b.qa('[data-act="pay"]').map((x) => [x.dataset.val, x.getAttribute('aria-pressed')]), [['online', 'true']], '🔴 cash is absent for a guest');
   assert.equal(b.ui.state.flow.pay, 'online');
-  assert.equal(b.text('.paynote'), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo y sumar recompensas.');
+  assert.equal(b.text('.paynote'), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo.');   // V-5: no rewards promise unless THIS restaurant's section is on
   assert.equal(b.text('[aria-label="Tus datos"] .signin .primary'), 'Entrá o creá tu cuenta');
   assert.equal(b.q('[aria-label="Tus datos"] .signin .primary').dataset.act, 'signin');
   assert.equal(b.text('#f-phone + .note'), 'Te enviamos un código por WhatsApp para confirmarlo. Al continuar aceptás recibir mensajes de WhatsApp sobre este pedido.');
@@ -2488,7 +2500,7 @@ test('S-picker frame 5: the country sheet — «País del número» + its line, 
   const b = bootIntl(); await toCheckout(b); await b.click('[data-act="cc"]');
   assert.equal(b.q('#layer .sheet').getAttribute('aria-label'), 'País del número');
   assert.equal(b.text('#layer .sheethead h2'), 'País del número Solo cambia el código de tu WhatsApp. Entregamos únicamente en Honduras.');
-  assert.deepEqual(b.qa('#layer .crow').map((r) => [b.text(r), r.classList.contains('on')]), [['Honduras +504', true], ['Estados Unidos +1', false], ['México +52', false], ['Guatemala +502', false],
+  assert.deepEqual(b.qa('#layer .crow').map((r) => [b.text(r), r.classList.contains('on')]), [['Honduras +504', true], ['Estados Unidos / Canadá +1', false], ['México +52', false], ['Guatemala +502', false],
     ['El Salvador +503', false], ['Nicaragua +505', false], ['Costa Rica +506', false], ['España +34', false]], '🔴 PS-co: a guest gets the server\'s countries (no Panamá, no Belice)');
   assert.ok(b.q('#layer .crow.on svg'), 'the check'); assert.equal(b.q('#layer .crow.on').getAttribute('aria-pressed'), 'true');
   assert.ok(b.q('.fld .cc').classList.contains('focus'), 'the button shows the sheet open');
@@ -2498,10 +2510,10 @@ test('S-picker frame 6: Estados Unidos ⇒ «+1», «(555) 123-4567», «Estados
   const b = bootIntl(); await toCheckout(b); await b.click('[data-act="cc"]'); await b.click('#layer [data-act="cc-pick"][data-cc="1"]');
   assert.equal(b.q('#layer .sheet'), null, 'the pick closes the sheet');
   assert.equal(b.text('.fld .cc'), '+1'); assert.equal(b.q('#f-phone').getAttribute('placeholder'), '(555) 123-4567');
-  assert.equal(b.text('#f-phone-cc'), 'Estados Unidos · 10 dígitos');
+  assert.equal(b.text('#f-phone-cc'), 'Estados Unidos / Canadá · 10 dígitos');
   await b.type('#f-phone', '305555014799');
   assert.equal(b.q('#f-phone').value, '(305) 555-0147', '🔴 the local format, capped at 10');
-  assert.equal(b.text('#f-phone-cc'), 'Estados Unidos · 10 dígitos · se guarda como +1 (305) 555-0147');
+  assert.equal(b.text('#f-phone-cc'), 'Estados Unidos / Canadá · 10 dígitos · se guarda como +1 (305) 555-0147');
   await b.click('[data-act="cc"]'); await b.click('#layer [data-act="cc-pick"][data-cc="34"]');
   assert.equal(b.q('#f-phone').value, '305 55 50 14', 'another country keeps the digits, capped to ITS length (España 9)');
 });
@@ -4761,4 +4773,15 @@ test('C3-36: the checkout\'s listCards is unchanged by C-3 — a list that answe
   release(); await settle(); await settle();
   assert.equal(b.text('.paybar.pay .urow.payrow .t b'), 'Visa ···· 4242', '🔴 C3-36: a slow checkout list no longer lands (a C-3 bound reached the checkout)');
   assert.equal(b.srv.of('listCards').length, 1, 'one read, as before C-3');
+});
+
+// V-5 (PLAN-capp-v6-gaps-r4; owner 11-27): the checkout's reward clause follows the SELECTED restaurant's own rewards section (the shell
+// passes its directory row's `rewards`) — on ⇒ today's sentence byte for byte; off / absent ⇒ the same sentence, the clause removed
+test('V5-SEL: the guest paynote promises rewards ONLY when this restaurant\'s rewards are on', async () => {
+  const on = bootCo({ config: GUEST, mountOpts: { rewards: true } }); await toCheckout(on); await settle();
+  assert.equal(on.text('.paynote'), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo y sumar recompensas.', '🔴 V5-SEL: a restaurant with rewards ON lost its clause');
+  const off = bootCo({ config: GUEST }); await toCheckout(off); await settle();
+  assert.equal(off.text('.paynote'), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo.', '🔴 V5-SEL: a restaurant with rewards OFF promises rewards');
+  const str = bootCo({ config: GUEST, mountOpts: { rewards: 'true' } }); await toCheckout(str); await settle();
+  assert.ok(!str.text('.paynote').includes('recompensas'), 'only a literal true turns the clause on');
 });

@@ -88,9 +88,23 @@ test('N2: fetchEnvelope — getPublicMenu with the rid in the PATH, If-None-Matc
   await E('a/b?c', null); assert.equal(calls.at(-1)[0], `${RT0.functions_base}/${RT0.menu_endpoint}/menu/a%2Fb%3Fc`, 'the rid is path-encoded');
 });
 
+test('V4-WEB (PLAN-capp-v6-gaps-r4; advisor 11-26: intlPhone ON at launch): the WEBSITE release command packages with --flags …intlPhone', () => {
+  const cmd = (readFileSync(join(HERE, 'netlify.toml'), 'utf8').match(/command\s*=\s*"([^"]*package-capp[^"]*)"/) || [])[1] || '';
+  assert.ok(cmd, 'premise: the web release command runs the packager');
+  const flags = ((cmd.match(/--flags\s+(\S+)/) || [])[1] || '').split(',');
+  assert.ok(flags.includes('intlPhone'), `🔴 V4-WEB: the website ships without the international phone picker (${flags.join(',')})`);
+  assert.ok(flags.includes('guestCardOnly') && flags.includes('signup'), 'today\'s flags kept');
+});
+test('V1-BOOT: booted from the REAL manifest runtime, fetchDirectory requests the deployed directory function on the ONE functions host', async () => {
+  const calls = [], b = capture();
+  Boot.boot({}, { runtime: RT(), CappShellUI: b.CappShellUI, CappSignupApi, fetch: async (u) => { calls.push(u); return res(200, { ok: 1 }, '"d"'); } });
+  const r = await b.c.opts.fetchDirectory(null);
+  assert.equal(r.status, 200, '🔴 V1-BOOT: the real runtime cannot reach the directory (status 0: Inicio shows «No pudimos cargar los restaurantes»)');
+  assert.deepEqual(calls, [`${RT0.functions_base}/getRestaurantDirectory`], 'ONE request, to the deployed function');
+});
 test('N2: fetchDirectory — no endpoint configured ⇒ { status: 0 } with NO request (the drawn directory failure); configured ⇒ its URL', async () => {
   const calls = [];
-  const a = capture(); Boot.boot({}, { runtime: RT(), CappShellUI: a.CappShellUI, CappSignupApi, fetch: async (u) => { calls.push(u); return res(200, {}); } });
+  const a = capture(); Boot.boot({}, { runtime: RT({ directory_endpoint: undefined }), CappShellUI: a.CappShellUI, CappSignupApi, fetch: async (u) => { calls.push(u); return res(200, {}); } });   // V-1: the real runtime now carries it — the defensive path, by hand
   assert.deepEqual(await a.c.opts.fetchDirectory(null), { status: 0 }); assert.equal(calls.length, 0);
   const b = capture(); Boot.boot({}, { runtime: RT({ directory_endpoint: 'dirX' }), CappShellUI: b.CappShellUI, CappSignupApi, fetch: async (u) => { calls.push(u); return res(200, { ok: 1 }, '"d"'); } });
   assert.deepEqual(await b.c.opts.fetchDirectory(null), { status: 200, body: { ok: 1 }, etag: '"d"' }); assert.equal(calls[0], `${RT0.functions_base}/dirX`);
@@ -194,6 +208,18 @@ test('SETTINGS-BOOT (Codex r1 P2-9, advisor ruling (a)): the shell\'s «Abrir Aj
 
 // C-3 (PLAN-capp-C3-card-removal-r2 §3.3, ✓370-1): the saved-cards screen's OWN runtime field — ONE emission point, from the `cards` flag
 // WITH sign-in (members only), on both targets; independent of sdkPay (the website removes a card with the SDK checkout off)
+// C-1 (PLAN-capp-C1-account-deletion r0 §3.1 + r3 §6): «Eliminar mi cuenta» is DARK behind its own runtime field — ONE emission point,
+// from the `accountDelete` flag WITH sign-in (members only), on both targets. The deleteAccount endpoint rides runtime.signup (ENDPOINTS)
+test('C1-17: runtime.accountDelete — accountDelete + signup ⇒ true; accountDelete alone, a non-literal flag, or signup alone ⇒ absent; runtime.signup carries the deleteAccount endpoint', () => {
+  for (const mode of ['web', 'native']) {
+    const r = Boot.runtimeFor(RT({ mode, flags: { accountDelete: true, signup: true } }), CappSignupApi);
+    assert.equal(r.accountDelete, true, `🔴 C1-17: ${mode}: accountDelete + signup did not turn the deletion row on`);
+    assert.equal(r.signup.endpoints.deleteAccount, `${RT0.functions_base}/deleteAccount`, `🔴 C1-17: ${mode}: runtime.signup lacks the deleteAccount endpoint`);
+  }
+  assert.equal('accountDelete' in Boot.runtimeFor(RT({ flags: { accountDelete: true } }), CappSignupApi), false, '🔴 C1-17: accountDelete without signup emitted the row (members only)');
+  assert.equal('accountDelete' in Boot.runtimeFor(RT({ flags: { accountDelete: 'true', signup: true } }), CappSignupApi), false, 'only a literal true flips it');
+  assert.equal('accountDelete' in Boot.runtimeFor(RT({ flags: { signup: true } }), CappSignupApi), false, '🔴 C1-17: the row is on without its flag');
+});
 test('C3-17: runtime.cards — cards + signup ⇒ exactly { listCards, removeCard } on the functions host; cards alone ⇒ none; sdkPay alone ⇒ none; the sdkPay block unchanged', () => {
   const want = { endpoints: { listCards: `${RT0.functions_base}/listCards`, removeCard: `${RT0.functions_base}/removeCard` } };
   for (const mode of ['web', 'native']) {

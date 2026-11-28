@@ -17,7 +17,7 @@
   const CONTEXT = 'platform';
   const TIMEOUT_MS = 12000;
   // the runtime.signup endpoint set — every call below uses one of these keys (capp-signup.test.mjs guard)
-  const ENDPOINTS = Object.freeze(['requestOtp', 'verifyOtp', 'getSignupConfig', 'googleStart', 'googleSignIn', 'completeProfile', 'redeemSignupGrant', 'setPromos', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress']);
+  const ENDPOINTS = Object.freeze(['requestOtp', 'verifyOtp', 'getSignupConfig', 'googleStart', 'googleSignIn', 'completeProfile', 'redeemSignupGrant', 'setPromos', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress', 'deleteAccount']);
 
   function createSignupApi(opts) {
     const o = opts || {};
@@ -27,14 +27,14 @@
     // the forms' canonical wrapper (pselfupdate-wrapper-lint): the page loads sherpa-client.js first
     function sherpaFetch(u, o){ var S = root && root.SherpaClient; return (S && typeof S.fetch === 'function') ? S.fetch(u, o) : fetch(u, o); }
     const doFetch = typeof o.fetch === 'function' ? o.fetch : sherpaFetch;
-    async function call(base, { method = 'POST', body = null, idToken = null, query = null } = {}) {
+    async function call(base, { method = 'POST', body = null, idToken = null, query = null, ms = timeoutMs } = {}) {
       if (!base) return { status: 0, json: null };
       const url = query ? `${base}?${query}` : base;   // a GET's query is built by the caller from fixed keys (getMyOrders)
       const headers = { 'Content-Type': 'application/json', ...(idToken ? { 'x-firebase-id-token': idToken } : {}) };
       // a GET carries no body; the member's token still rides its header (getMyOrders — never in the URL, NOTE-getMyOrders §1)
       const req = Promise.resolve().then(() => doFetch(url, method === 'GET' ? (idToken ? { method, headers: { 'x-firebase-id-token': idToken } } : { method }) : { method, headers, body: JSON.stringify(body) }))
         .then(async (r) => { let j = null; try { j = await r.json(); } catch (_) { j = null; } return { status: r.status, json: j && typeof j === 'object' ? j : null }; }, () => ({ status: 0, json: null }));
-      return new Promise((res) => { const t = T.setTimeout(() => res({ status: 0, json: null }), timeoutMs); req.then((v) => { T.clearTimeout(t); res(v); }); });
+      return new Promise((res) => { const t = T.setTimeout(() => res({ status: 0, json: null }), ms); req.then((v) => { T.clearTimeout(t); res(v); }); });
     }
     const off = { ok: false, reason: 'offline' };
     // 3a e73a605a2: prefs carry their rev (setPrefs is a rev CAS — expected_rev; stale ⇒ 409 stale_prefs with the current prefs)
@@ -49,8 +49,24 @@
       profile: j.profile && typeof j.profile === 'object' ? { name: typeof j.profile.name === 'string' ? j.profile.name : null, email: typeof j.profile.email === 'string' ? j.profile.email : null,
         ...(typeof j.profile.promos === 'boolean' ? { promos: j.profile.promos } : {}) } : null });   // Codex G7 r1 #3: the stored consent (omitted when none is stored)
 
+    // C-1 (PLAN-capp-C1-account-deletion r1 §3.2 + r3 §3.1; S-3's handler): POST deleteAccount, body {}, the token in its header only.
+    // The POST's own bound is 25 s, above the function's 20 s, so a client timeout only fires after the server's own deadline. Mapped on
+    // status + state only: 403 is NEVER «deleted»; anything unclear is 'unknown' (the caller then reads the status, never re-sends)
+    const DEL_STATES = new Set(['deleted', 'requested']), STATUS_STATES = new Set(['deleted', 'requested', 'pending', 'active']);
+    const DELETE_MS = 25000;
     return {
       CONTEXT,
+      async deleteAccount({ idToken }) {
+        const r = await call(E.deleteAccount, { body: {}, idToken, ms: DELETE_MS }), j = r.json;
+        if (r.status === 200 && j && j.ok === true && DEL_STATES.has(j.state)) return { ok: true, state: j.state };
+        if (r.status === 409 && j && j.reason === 'order_in_progress') return { ok: false, reason: 'order_in_progress' };
+        return { ok: false, reason: r.status === 401 ? 'unauthenticated' : r.status === 403 ? 'forbidden' : 'unknown' };
+      },
+      // GET deleteAccount: the account's state — 'deleted' | 'requested' | 'pending' | 'active', else 'unknown'
+      async deletionStatus({ idToken }) {
+        const r = await call(E.deleteAccount, { method: 'GET', idToken }), j = r.json;
+        return { state: r.status === 200 && j && j.ok === true && STATUS_STATES.has(j.state) ? j.state : 'unknown' };
+      },
       async config() {
         if (!E.getSignupConfig) return off;
         const r = await call(`${E.getSignupConfig}${E.getSignupConfig.includes('?') ? '&' : '?'}context=${CONTEXT}`, { method: 'GET' });
@@ -114,7 +130,8 @@
         const r = await call(E.getMyProfile, { method: 'GET', idToken, query: 'context=platform' });
         const j = r.json;
         if (r.status !== 200 || !j || j.ok !== true) return { ok: false, reason: r.status === 403 ? 'deleted' : reasonOf(r) };
-        return { ok: true, book: bookOf(j) };
+        // C-1 (PLAN-capp-C1-account-deletion r1 §3.8): rewards_held — true only for true, false only for false, else unknown (null); the book's parse is unchanged
+        return { ok: true, book: bookOf(j), rewardsHeld: j.rewards_held === true ? true : j.rewards_held === false ? false : null };
       },
       // C-DIR-1 (3a S-ADDR-2) + r3 (PLAN-3a-addr-rev @805a5015): «en uso» persisted as default_address through the SELECTION CAS —
       // POST ?context=platform, body EXACTLY { id, expected_rev, expected_default } (the pair this device last SAW from the server: a read

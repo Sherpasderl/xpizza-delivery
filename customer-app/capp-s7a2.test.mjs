@@ -662,10 +662,10 @@ test('G2 frame 5b: a guest\'s Cuenta tab = ONE «Entrá o creá tu cuenta» + th
   const S = bootShell({ auth: 'guest', runtime: GR }); await flush();
   S.click('.tabbar [data-tab="account"]'); await flush();
   assert.equal(txt(S.q('.flowbar h1')), 'Cuenta');
-  assert.deepEqual(S.qa('.guestcard li').map((l) => txt(l)), ['Opción de pago en efectivo y tarjeta', 'Recompensas y promos', 'Programá pedidos y guardá tu dirección'], '🔴 PICKUP-CARD-BENEFIT: the first benefit (owner 11-16, final wording)');
+  assert.deepEqual(S.qa('.guestcard li').map((l) => txt(l)), ['Opción de pago en efectivo y tarjeta', 'Programá pedidos y guardá tu dirección'], '🔴 PICKUP-CARD-BENEFIT: the first benefit (owner 11-16, final wording; V-5 11-27: no rewards promise)');
   assert.equal(S.qa('.guestcard button.primary').length, 1); assert.equal(txt(S.q('.guestcard .primary')), 'Entrá o creá tu cuenta');
   // owner 2026-11-01: «Pedidos» IS in launch scope (ORDERS_SCREEN on) ⇒ the guest card keeps v6's «Pedidos · Los de este teléfono» row
-  assert.deepEqual(S.qa('.rows .rowbtn').map((b) => txt(b)), ['Pedidos Los de este teléfono', 'Ayuda']);
+  assert.deepEqual(S.qa('.rows .rowbtn').map((b) => txt(b)), ['Pedidos Los de este teléfono', 'Ayuda', 'Privacidad y términos']);   // + C-2's legal row (MOCKUP-capp-privacy-row frame 2)
   assert.equal(S.q('.tabbar [data-tab="account"]').getAttribute('aria-current'), 'true');
   const U = bootShell({ auth: 'unresolved', runtime: GR }); await flush();
   U.click('.tabbar [data-tab="account"]'); await flush();
@@ -1073,7 +1073,7 @@ test('G7 frame 1 / 4a: the member\'s Cuenta from the cached profile — the init
   // owner 11-01: «Pedidos» in scope ⇒ its row first (v6)
   // book-state (PLAN-capp-book-state r0 §3, owner 11-23): the cached-first Cuenta paints before the book is read ⇒ «Direcciones» carries no
   // sub-line while the book LOADS (a KNOWN empty book keeps the approved «Agregá tu dirección» — BOOK-LOAD-4)
-  assert.deepEqual(g7Rows(S), ['Pedidos', 'Direcciones', 'Notificaciones Pedidos y ofertas', 'Ayuda', 'Cerrar sesión', 'Olvidar este teléfono Cierra tu sesión y deja de recordar tu número'], '🔴 NOTIFS-ONE-ROW: the web member\'s Cuenta — ONE «Notificaciones» row, no «Promociones»');   // + «Direcciones» (C-6a, D-3 r3 DECIDED)
+  assert.deepEqual(g7Rows(S), ['Pedidos', 'Direcciones', 'Notificaciones Pedidos y ofertas', 'Ayuda', 'Privacidad y términos', 'Cerrar sesión', 'Olvidar este teléfono Cierra tu sesión y deja de recordar tu número'], '🔴 NOTIFS-ONE-ROW: the web member\'s Cuenta — ONE «Notificaciones» row, no «Promociones»');   // + «Direcciones» (C-6a, D-3 r3 DECIDED)
   assert.equal(S.qa('.flow [data-act="sub-notifs"]').length, 1, '🔴 NOTIFS-ONE-ROW: one row'); assert.equal(S.q('.flow [data-act="promos"], .flow [data-row="promos"]'), null, '🔴 NOTIFS-ONE-ROW: the consent is not on the Cuenta');
   assert.equal(S.qa('.flow .rows').length, 2); assert.ok(S.q('.flow .rows.sess'));
   const pref = S.q('.flow').textContent;
@@ -2615,10 +2615,12 @@ async function pedidosBoot(db, opts = {}) {
     if (opts.rate && (pth.endsWith('/getMyRating') || pth.endsWith('/rateOrder'))) return opts.rate.handler(u, i);
     if (opts.addr && (pth.endsWith('/getMyProfile') || pth.endsWith('/useMyAddress'))) return opts.addr.handler(u, i);   // C-DIR-1
     if (opts.fav && (pth.endsWith('/getMyFavorites') || pth.endsWith('/setFavorite'))) return opts.fav.handler(u, i);   // C-1b
+    if (opts.del && pth.endsWith('/deleteAccount')) return opts.del.handler(u, i);   // C-1: the account deletion (S-3's handler bodies)
+    if (opts.legal && pth.endsWith('/getSignupConfig')) return opts.legal.handler(u, i);   // C-2: the platform's legal URLs (the REAL getSignupConfig)
     if (opts.push && /CustomerPush/.test(pth)) return opts.push.handler(u, i);   // push stage 2: 3a's REAL customer-push handlers
     return pth.endsWith('/getMyOrders') ? mo.handler(u, i) : g.fetch(u, i); };
   const fb = fakeFirebase({ persisted: 'u_ana', tokExp: T0 + 3600e3, ...(opts.fbOpts || {}) });
-  const S = bootShell({ auth: 'unresolved', storage: opts.storage || g7Store(G7_PROFILE({ promos: true })), runtime: opts.runtime || G7_RUNTIME, now: opts.now, url: opts.url, readPublic: opts.readPublic, mountExtra: { loadSdk: fb.loadSdk, signupFetch: fetch, ...(opts.mountExtra || {}), ...(opts.routing ? { routing: true } : {}), ...(opts.mountExtra || {}) }, apiFetch: opts.apiFetch, geolocation: opts.geolocation, ...(opts.search ? { search: opts.search } : {}), ...(opts.envelope ? { envelope: opts.envelope } : {}), ...(opts.preMount ? { preMount: opts.preMount } : {}), ...(opts.dirScript ? { dirScript: opts.dirScript } : {}), ...(opts.media ? { media: opts.media } : {}) });
+  const S = bootShell({ auth: 'unresolved', storage: opts.storage || g7Store(G7_PROFILE({ promos: true })), runtime: opts.runtime || G7_RUNTIME, now: opts.now, url: opts.url, readPublic: opts.readPublic, ...(opts.preMount ? { preMount: opts.preMount } : {}), mountExtra: { loadSdk: fb.loadSdk, signupFetch: fetch, ...(opts.mountExtra || {}), ...(opts.routing ? { routing: true } : {}), ...(opts.mountExtra || {}) }, apiFetch: opts.apiFetch, geolocation: opts.geolocation, ...(opts.search ? { search: opts.search } : {}), ...(opts.envelope ? { envelope: opts.envelope } : {}), ...(opts.preMount ? { preMount: opts.preMount } : {}), ...(opts.dirScript ? { dirScript: opts.dirScript } : {}), ...(opts.media ? { media: opts.media } : {}) });
   if (!opts.noFlush) { await flush(); await flush(); }
   return { S, mo, fb, g };
 }
@@ -3794,7 +3796,8 @@ test('C-6b r2 promo: while auth is UNRESOLVED (sign-up on) the guest card\'s foo
   assert.equal(u.style.visibility, 'hidden', '🔴 PR-1: invisible'); assert.equal(u.getAttribute('aria-hidden'), 'true', 'and out of the a11y tree');
   assert.ok(g && g.style.visibility === '' && !g.hasAttribute('aria-hidden'), '🔴 PR-1: the guest sees it');
   assert.equal(u.innerHTML, g.innerHTML, '🔴 PR-1: the SAME content ⇒ the same footprint (resolving to guest never moves the row)');
-  assert.equal(g.querySelector('.t span').textContent, 'Recompensas y promos', '🔴 COPY-ENVIO (owner 11-18, rule 10): no «envío gratis» promise on the guest card — the customer may not get it');
+  assert.ok(!/envío gratis/i.test(g.textContent), '🔴 COPY-ENVIO (owner 11-18, rule 10): no «envío gratis» promise on the guest card — the customer may not get it');
+  assert.equal(g.querySelector('.t span'), null, 'V-5 (owner 11-27): the card is its title alone (no rewards sub-line)');
   assert.equal(m, null, 'a member: no card');
   assert.equal(dom(CappHome.homeHtml(VM({ desk: true, signupOn: false, auth: 'unresolved' }))).querySelector('.h1row .promo'), null, 'no sign-up ⇒ no slot at all');
 });
@@ -3908,7 +3911,7 @@ test('C-6c aside: «Tu pedido» · «{store}» (+ « · N …» with lines); the
   const { S: G } = await deskStoreAt({ auth: 'guest', runtime: { ...RUNTIME, guestCardOnly: true } });
   try {
     G.click('.qty-add-btn'); await flush();
-    assert.equal(txt(G.q('.deskcart .cnote')), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo y sumar recompensas.', '🔴 SP-7: the guest\'s card-only note under the guest rules');
+    assert.equal(txt(G.q('.deskcart .cnote')), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo.', '🔴 SP-7: the guest\'s card-only note under the guest rules');
     assert.ok(G.q('.deskcart .cnote').nextElementSibling.classList.contains('ctot'), 'before the totals');
   } finally { G.w.close(); }
   const { S: U } = await deskStoreAt({ auth: 'unresolved', runtime: { ...RUNTIME, guestCardOnly: true } });
@@ -4051,7 +4054,7 @@ test('C-6c r2 auth → the aside: the guest\'s card-only note appears when auth 
     assert.equal(S.q('.deskcart .cnote'), null, 'premise: unresolved ⇒ no claim');
     const info = S.q('.sinfo'), sc = S.q('#scroller');
     la.set('guest'); await flush();
-    assert.equal(txt(S.q('.deskcart .cnote')), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo y sumar recompensas.', '🔴 AN-1: the note follows the auth');
+    assert.equal(txt(S.q('.deskcart .cnote')), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo.', '🔴 AN-1: the note follows the auth');
     assert.equal(S.q('.sinfo'), info, 'no store re-render'); assert.equal(S.q('#scroller'), sc);
   } finally { S.w.close(); }
 });
@@ -8428,4 +8431,614 @@ test('C3-34: the «La casa recomienda» carousel (.cards) and the other empty st
   assert.deepEqual(b.carousel, a.carousel, '🔴 C3-34: the carousel (.cards) computes differently');
   assert.deepEqual(b.empty, a.empty, '🔴 C3-34: another screen\'s empty state computes differently');
   assert.ok(/^\d+(\.\d+)?px$/.test(b.scoped['max-width']) && b.scoped['max-width'] !== b.empty['max-width'], `premise: the step's own empty line is capped (${b.scoped['max-width']})`);
+});
+
+// ── C-1 «Eliminar mi cuenta» (PLAN-capp-C1-account-deletion r0 §1/§3 + r1 §3 + r3 §3; MOCKUP-capp-account-delete Bh3hojNd, owner-approved
+// 11-24). DARK behind runtime.accountDelete (package-capp ACCOUNT_DELETE_GATE). These cells need no server answer: the row, the step and
+// its strings, the dark route, the privacy link. The outcome cells (C1-ok / -409 / -unk / -403 / -401 / -pts) answer in S-3's REAL
+// handler bodies (fixtures/c1del/capp-del-responses.json, generated by S-3's emulator cell) ──
+const C1_RUNTIME = { ...G7_RUNTIME, accountDelete: true };
+const PRIVACY = 'https://legal.test/privacidad';
+// del: every deleteAccount request is recorded; none is answered here (a request in these cells is itself the failure)
+const delRec = () => { const calls = []; return { calls, handler: async (u, i = {}) => { calls.push({ url: u, method: i.method || 'GET', body: i.body || null, tok: (i.headers || {})['x-firebase-id-token'] || null }); return new Promise(() => {}); } }; };
+async function delBoot({ runtime = C1_RUNTIME, legal = true, storage, fbOpts, del: delIn, addr } = {}) {
+  const st = storage || g7Store(G7_PROFILE({ promos: true }));
+  if (legal) st.setItem('capp:legal', JSON.stringify({ terms: 'https://legal.test/terminos', privacy: PRIVACY }));
+  const del = delIn || delRec(), b = await pedidosBoot({}, { runtime, storage: st, del, ...(addr ? { addr } : {}), ...(fbOpts ? { fbOpts } : {}) });
+  return { ...b, del, st };
+}
+const openDel = async (S) => { await toCuenta(S); S.click('.rows.sess [data-act="del-acct"]'); await flush(); await flush(); };
+
+test('C1-01 / C1-02: the member Cuenta row «Eliminar mi cuenta» is the LAST session row (.rowbtn.danger, the trash glyph, no sub-line, no chevron), zero requests on the paint; without the flag, for a guest, and on the dark route there is no row and no step', async () => {
+  const D = await delBoot();
+  try {
+    await toCuenta(D.S);
+    const sess = D.S.qa('.rows.sess .rowbtn');
+    assert.deepEqual(sess.map((b) => b.dataset.act), ['signout', 'forget', 'del-acct'], `🔴 C1-01: the session rows (${sess.map((b) => b.dataset.act).join(' · ')})`);
+    const row = sess[2];
+    assert.ok(row.classList.contains('danger'), '🔴 C1-01: the row is not the shell\'s destructive row (.rowbtn.danger)');
+    assert.equal(txt(row), 'Eliminar mi cuenta', '🔴 C1-01: the row\'s words');
+    assert.equal(row.querySelector('.t span'), null, '🔴 C1-01: the row carries a sub-line');
+    assert.deepEqual([...row.children].map((c) => c.tagName.toLowerCase()), ['svg', 'span'], '🔴 C1-01: the row is glyph + label only (no chevron)');
+    assert.ok(/M6 7l1 13h10l1-13/.test(row.querySelector('svg').innerHTML), '🔴 C1-01: the glyph is not the mockup\'s trash');
+    assert.equal(D.del.calls.length, 0, '🔴 C1-01: the Cuenta paint sent a deletion request');
+  } finally { D.S.w.close(); }
+  const N = await delBoot({ runtime: G7_RUNTIME });
+  try {
+    await toCuenta(N.S);
+    assert.deepEqual(N.S.qa('.rows.sess .rowbtn').map((b) => b.dataset.act), ['signout', 'forget'], '🔴 C1-02: the row shows without runtime.accountDelete');
+    assert.equal(N.S.q('[data-act="del-acct"]'), null, '🔴 C1-02: deletion markup without the flag');
+    N.S.ui.nav.go({ name: 'delacct' }); await flush(); await flush();
+    assert.equal(N.S.q('.del'), null, '🔴 C1-02: the dark route opened the deletion step');
+    assert.ok(N.S.q('.rows .rowbtn[data-act="signout"]'), '🔴 C1-02: the dark route did not bounce to Cuenta');
+    assert.equal(N.del.calls.length, 0, '🔴 C1-02: the dark route sent a deletion request');
+  } finally { N.S.w.close(); }
+  const fb = fakeFirebase();
+  const G = bootShell({ auth: 'guest', runtime: C1_RUNTIME, mountExtra: { loadSdk: fb.loadSdk } }); await flush();
+  try { G.click('.tabbar [data-tab="account"]'); await flush(); assert.equal(G.q('[data-act="del-acct"]'), null, '🔴 C1-02: a guest sees the row (members only)'); } finally { G.w.close(); }
+});
+
+test('C1-03: the confirm step (frame 2) — every string verbatim and in order, the fallback points line while rewards_held is unknown, the red pill + «Cancelar»; opening sends ZERO requests; the back arrow and «Cancelar» both return to Cuenta', async () => {
+  const D = await delBoot();
+  try {
+    await openDel(D.S);
+    assert.equal(txt(D.S.q('.del .topbar h1')), 'Eliminar mi cuenta', '🔴 C1-03: the top bar');
+    assert.equal(txt(D.S.q('.del .lead h2')), '¿Eliminar tu cuenta?', '🔴 C1-03: the heading');
+    assert.equal(txt(D.S.q('.del .lead p')), 'Es permanente: no se puede deshacer.', '🔴 C1-03: the lead line');
+    assert.deepEqual(D.S.qa('.del .gh').map(txt), ['Se elimina', 'Se conserva'], '🔴 C1-03: the group headings');
+    const lines = (i) => [...D.S.qa('.del .fl')[i].querySelectorAll('li')].map((li) => txt(li));
+    assert.deepEqual(lines(0), ['Tu nombre, teléfono y correo', 'Tu historial de pedidos en la app', 'Tus favoritos y tarjetas guardadas', 'Tus notificaciones y preferencias', 'Perdés los puntos que tengas acumulados'], '🔴 C1-03: «Se elimina» (the fallback points line last)');
+    assert.ok(D.S.qa('.del .fl')[0].lastElementChild.classList.contains('pts'), '🔴 C1-03: the points line is not the .pts line');
+    assert.deepEqual(lines(1), ['El registro de tus pedidos en el restaurante Por sus obligaciones contables y legales', 'Que ya usaste el descuento de bienvenida', 'Tus calificaciones, ya sin tu nombre'], '🔴 C1-03: «Se conserva» (one sub-line)');
+    assert.equal(D.S.qa('.del .fl li svg').length, 8, 'every line carries its goes / stays mark');
+    assert.equal(txt(D.S.q('.del .lnk')), 'Más detalles en la Política de privacidad', '🔴 C1-03: the privacy link');
+    const pill = D.S.q('.del .acts .primary.danger');
+    assert.ok(pill && txt(pill) === 'Eliminar mi cuenta' && !pill.disabled, '🔴 C1-03: the live red pill «Eliminar mi cuenta»');
+    assert.equal(txt(D.S.q('.del .acts .btn2')), 'Cancelar', '🔴 C1-03: «Cancelar»');
+    assert.equal(D.S.q('.del .err'), null, 'no failure line'); assert.equal(D.S.q('.del .sandline'), null, 'no order-in-progress line');
+    assert.equal(D.del.calls.length, 0, '🔴 C1-03: opening the step sent a deletion request');
+    D.S.click('.del .topbar [aria-label="Volver"]'); await flush(); await flush();
+    assert.equal(D.S.q('.del'), null, '🔴 C1-03: the back arrow did not leave the step'); assert.ok(D.S.q('.rows.sess [data-act="del-acct"]'), 'back on Cuenta');
+    await openDel(D.S);
+    D.S.click('.del .acts .btn2'); await flush(); await flush();
+    assert.equal(D.S.q('.del'), null, '🔴 C1-03: «Cancelar» did not leave the step'); assert.ok(D.S.q('.rows.sess [data-act="del-acct"]'), 'back on Cuenta');
+    assert.equal(D.del.calls.length, 0, 'no request either way');
+  } finally { D.S.w.close(); }
+});
+
+test('C1-04: the privacy link opens the platform\'s privacy URL through the shell\'s ONE openDocument (web: a new tab, noopener) — and is never drawn dead: no known https privacy URL ⇒ no link', async () => {
+  const D = await delBoot();
+  try {
+    const opened = []; D.S.w.open = (...a) => { opened.push(a); return null; };
+    await openDel(D.S);
+    D.S.click('.del .lnk'); await flush();
+    assert.deepEqual(opened, [[PRIVACY, '_blank', 'noopener']], '🔴 C1-04: the link did not open the privacy URL in a new tab');
+    assert.ok(D.S.q('.del'), 'the step stays');
+  } finally { D.S.w.close(); }
+  const N = await delBoot({ legal: false });
+  try {
+    await openDel(N.S);
+    assert.ok(N.S.q('.del .lead'), 'premise: the step is open');
+    assert.equal(N.S.q('.del .lnk'), null, '🔴 C1-04: a dead privacy link is drawn (no known URL)');
+  } finally { N.S.w.close(); }
+});
+
+test('C1-05 (C1-busy): ONE request under a tap burst; frame 4a (the ring, «Eliminando…», back + «Cancelar» disabled, aria-busy); a device Back (real popstate), a tab tap, the back arrow and «Cancelar» change nothing while it is in flight', async () => {
+  const D = await delBoot();
+  try {
+    await openDel(D.S);
+    const pill = () => D.S.q('.del .acts .primary.danger');
+    pill().click(); pill().click(); await flush(); await flush(); pill().click(); await flush(); await flush();
+    assert.equal(D.del.calls.filter((c) => c.method === 'POST').length, 1, '🔴 C1-05: a tap burst sent more than one deletion');
+    const c = D.del.calls[0];
+    assert.deepEqual([c.method, c.body, c.url], ['POST', '{}', 'https://fn.test/deleteAccount'], '🔴 C1-05: POST, body {}, no query');
+    assert.ok(c.tok && c.tok.split('.').length === 3 && !c.url.includes(c.tok.split('.')[1]), '🔴 C1-05: the owned ID token rides the header only (rule 20)');
+    const p = pill();
+    assert.ok(p.classList.contains('busy') && p.disabled && p.getAttribute('aria-busy') === 'true' && p.querySelector('.ring') && txt(p) === 'Eliminando…', '🔴 C1-05: not frame 4a');
+    assert.ok(D.S.q('.del [data-act="del-back"]').disabled && D.S.q('.del [data-act="del-cancel"]').disabled, '🔴 C1-05: back / «Cancelar» live while busy');
+    await backKey(D.S);
+    assert.ok(D.S.q('.del .primary.busy'), '🔴 C1-05: a device Back left the step mid-call');
+    D.S.click('.tabbar [data-tab="home"]'); await flush(); await flush();
+    assert.ok(D.S.q('.del .primary.busy'), '🔴 C1-05: a tab tap left the step mid-call');
+    for (const sel of ['.del [data-act="del-back"]', '.del [data-act="del-cancel"]']) { D.S.q(sel).dispatchEvent(new D.S.w.MouseEvent('click', { bubbles: true })); await flush(); }
+    assert.ok(D.S.q('.del .primary.busy'), '🔴 C1-05: the back arrow / «Cancelar» left the step mid-call');
+    assert.equal(D.del.calls.length, 1, 'still exactly one request');
+  } finally { D.S.w.close(); }
+});
+
+test('C1-06 (C1-hang, no server answer needed): a token that never settles ⇒ frame 5 at 12 s and NOTHING sent (its late answer sends nothing); a POST that never settles ⇒ ONE status read at 25 s, which never settles ⇒ frame 5 at 12 s; the pill is live again, no automatic re-send', async () => {
+  const hold = { on: false, q: [] };
+  const H = await delBoot({ fbOpts: { hold } });
+  try {
+    await openDel(H.S);
+    hold.on = true; H.S.click('.del .acts .primary.danger'); await flush();
+    assert.ok(H.S.q('.del .primary.busy'), 'premise: busy while the token waits');
+    await flush(12_000); await flush();
+    assert.equal(txt(H.S.q('.del .err')), 'No pudimos eliminar tu cuenta. Probá de nuevo.', '🔴 C1-06: the token wait is not bounded at 12 s (no frame 5)');
+    hold.on = false; for (const f of hold.q.splice(0)) f(); await flush(); await flush();
+    assert.equal(H.del.calls.length, 0, '🔴 C1-06: a token that outlived its bound sent a deletion');
+    assert.ok(!H.S.q('.del .acts .primary.danger').disabled, 'frame 5: the pill is live again');
+  } finally { H.S.w.close(); }
+  const P = await delBoot();
+  try {
+    await openDel(P.S);
+    P.S.click('.del .acts .primary.danger'); await flush(); await flush();
+    await flush(24_000);
+    assert.deepEqual(P.del.calls.map((c) => c.method), ['POST'], 'premise: no status read before the POST\'s 25 s bound');
+    await flush(1_100); await flush(); await flush();
+    assert.deepEqual(P.del.calls.map((c) => c.method), ['POST', 'GET'], '🔴 C1-06: the POST\'s 25 s bound did not lead to ONE status read');
+    assert.ok(P.del.calls[1].tok && !P.del.calls[1].url.includes('?'), 'the status read: the token in its header, no query');
+    assert.ok(P.S.q('.del .primary.busy'), 'still busy while the status read is out');
+    await flush(12_000); await flush();
+    assert.equal(txt(P.S.q('.del .err')), 'No pudimos eliminar tu cuenta. Probá de nuevo.', '🔴 C1-06: an unanswered status read is not frame 5 at 12 s');
+    await flush(60_000);
+    assert.equal(P.del.calls.length, 2, '🔴 C1-06: an automatic re-send');
+  } finally { P.S.w.close(); }
+});
+
+test('C1-07 (C1-moved): the SDK turns another member\'s while the deletion waits on its token ⇒ ZERO deletion requests (never under Bob\'s token), and the proven switch leaves ONCE («Cambiando de cuenta…»), never the deletion\'s exit', async () => {
+  const hold = { on: false, q: [] }, gate = { on: false, q: [] };
+  const D = await delBoot({ fbOpts: { hold, notifyGate: gate } });
+  try {
+    await openDel(D.S);
+    hold.on = true; D.S.click('.del .acts .primary.danger'); await flush();
+    assert.ok(hold.q.length >= 1, 'premise: the deletion waits on its token');
+    hold.on = false; gate.on = true;
+    const { authMod } = await D.fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush();   // the SDK is Bob's; the shell not told yet
+    for (const r of hold.q.splice(0)) r(); await flush(); await flush(); await flush();
+    assert.equal(D.del.calls.length, 0, '🔴 C1-07: a deletion was sent once the SDK was no longer hers (owned token)');
+    gate.on = false; for (const e of gate.q.splice(0)) e(); await flush(); await flush();
+    assert.deepEqual([D.S.replaced.length, txt(D.S.q('#swap p'))], [1, 'Cambiando de cuenta…'], '🔴 C1-07: not ONE switch leave');
+    assert.equal(D.del.calls.length, 0, 'still no deletion request');
+  } finally { D.S.w.close(); }
+  // (b) the SDK is ALREADY Bob's when she taps (the shell not told yet): the owned accessor answers Bob ⇒ nothing is sent under his token
+  const gate2 = { on: false, q: [] };
+  const B = await delBoot({ fbOpts: { notifyGate: gate2 } });
+  try {
+    await openDel(B.S);
+    gate2.on = true;
+    const { authMod } = await B.fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush();
+    B.S.click('.del .acts .primary.danger'); await flush(); await flush(); await flush();
+    assert.equal(B.del.calls.length, 0, '🔴 C1-07: a deletion was sent under another member\'s token');
+    gate2.on = false; for (const e of gate2.q.splice(0)) e(); await flush(); await flush();
+    assert.equal(B.del.calls.length, 0, 'still no deletion request');
+  } finally { B.S.w.close(); }
+});
+
+// ── C-2 «Privacidad y términos», web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row EXxoPKA6 v2, owner decisions 11-24, nothing open). The
+// URLs are the platform's (platform_config/legal) served by the REAL getSignupConfig handler (signup-endpoints makeSignup) over the
+// suite's fakeRtdb — never a hand-made body; the native in-app browser sheet rides C-4 (@capacitor/browser) at the shell's ONE openDocument ──
+const SIGNUP_EP = createRequire(import.meta.url)('../xpizza-functions/signup-endpoints.js');
+const LEGAL_DOC = { terms_url: 'https://legal.test/terminos', privacy_url: 'https://legal.test/privacidad', terms_version: 't1', privacy_version: 'p1', promos_copy_version: 'c1' };
+// legal: the platform node (null ⇒ not configured: legal_ready false); down: the handler's database throws (500); gate: the answer waits
+function legalSrv({ legal = LEGAL_DOC, down = false, gate = null } = {}) {
+  const world = { ...(legal ? { platform_config: { legal } } : {}) }, calls = [];
+  const db = () => { if (C.down) throw new Error('database unavailable'); return fakeRtdb(world); };
+  const h = SIGNUP_EP.makeSignup({ getDatabase: () => db(), getAuth: () => { throw new Error('getSignupConfig reads no auth'); }, resolveRid: () => null, checkRateLimit: async () => true, env: {} }).getSignupConfig;
+  const C = { calls, down, world, gate, handler: async (u, i = {}) => {
+    const url = new URL(u); calls.push(url.toString());
+    if (C.gate) await C.gate;
+    const out = { status: 0, body: null, headers: {} }, res = { set: (k, v) => { out.headers[k] = v; return res; }, status: (n) => { out.status = n; return res; }, json: (b) => { out.body = b; return res; } };
+    await h({ method: i.method || 'GET', query: Object.fromEntries(url.searchParams), headers: {} }, res);
+    return { status: out.status, json: async () => JSON.parse(JSON.stringify(out.body)) };
+  } };
+  return C;
+}
+async function legalBoot({ legal = LEGAL_DOC, down = false, gate = null, cached = false, runtime = C1_RUNTIME } = {}) {
+  const st = g7Store(G7_PROFILE({ promos: true }));
+  if (cached) st.setItem('capp:legal', JSON.stringify({ terms: LEGAL_DOC.terms_url, privacy: LEGAL_DOC.privacy_url }));
+  const L = legalSrv({ legal, down, gate }), b = await pedidosBoot({}, { runtime, storage: st, legal: L, del: delRec() });
+  return { ...b, L, st };
+}
+const legalRows = (S) => S.qa('.legal .rows .rowbtn');
+const openLegal = async (S) => { await toCuenta(S); S.click('.rows [data-act="legal"]'); await flush(); await flush(); };
+
+test('PRIV-01: «Privacidad y términos» closes the FIRST group of BOTH Cuentas (member: after Ayuda / the last row; guest: after «Ayuda») — the shield glyph, the chevron, no sub-line; the member\'s session group is unchanged (the red row stays last)', async () => {
+  const M = await legalBoot({ cached: true });
+  try {
+    await toCuenta(M.S);
+    const first = M.S.qa('.flow > .rows:not(.sess) .rowbtn');
+    const row = first[first.length - 1];
+    assert.equal(row.dataset.act, 'legal', `🔴 PRIV-01: the member's first group does not end with the legal row (${first.map((b) => b.dataset.act).join(' · ')})`);
+    assert.equal(txt(row), 'Privacidad y términos', '🔴 PRIV-01: the row\'s words');
+    assert.equal(row.querySelector('.t span'), null, 'no sub-line');
+    assert.ok(/M12 3l8 3v6c0 4\.6/.test(row.firstElementChild.innerHTML), '🔴 PRIV-01: the shield glyph');
+    assert.equal(row.lastElementChild.outerHTML, M.S.q('.rowbtn[data-act="addresses"]').lastElementChild.outerHTML, '🔴 PRIV-01: the chevron, as its neighbours\'');
+    assert.deepEqual(M.S.qa('.rows.sess .rowbtn').map((b) => b.dataset.act), ['signout', 'forget', 'del-acct'], 'the session group unchanged, the red row last');
+  } finally { M.S.w.close(); }
+  const fb = fakeFirebase();
+  const G = bootShell({ auth: 'guest', runtime: { ...C1_RUNTIME, support_whatsapp: undefined }, mountExtra: { loadSdk: fb.loadSdk } }); await flush();
+  try {
+    G.click('.tabbar [data-tab="account"]'); await flush(); await flush();
+    const rows = G.qa('.flow > .rows .rowbtn');
+    assert.equal(rows[rows.length - 1].dataset.act, 'legal', `🔴 PRIV-01: the guest Cuenta does not end with the legal row (${rows.map((b) => b.dataset.act).join(' · ')})`);
+    assert.equal(txt(rows[rows.length - 1]), 'Privacidad y términos', 'the guest row\'s words');
+  } finally { G.w.close(); }
+});
+
+test('PRIV-02: the legal step (frame 3) — the top bar «Privacidad y términos», TWO rows «Política de privacidad» / «Términos y condiciones» (chevrons, live), each opening its platform URL through openDocument (web: a new tab); the title stays «Cuenta · Sherpa»; back returns to Cuenta', async () => {
+  const D = await legalBoot({ cached: true });
+  try {
+    const opened = []; D.S.w.open = (...a) => { opened.push(a); return null; };
+    await openLegal(D.S);
+    assert.equal(txt(D.S.q('.legal .topbar h1')), 'Privacidad y términos', '🔴 PRIV-02: the top bar');
+    assert.deepEqual(legalRows(D.S).map(txt), ['Política de privacidad', 'Términos y condiciones'], '🔴 PRIV-02: the two rows');
+    assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === null && /M9 6l6 6-6 6/.test(r.lastElementChild.innerHTML)), '🔴 PRIV-02: the rows are live, with the chevron');
+    assert.equal(D.S.q('.legal .sandline'), null, 'no failure line');
+    assert.equal(D.S.w.document.title, 'Cuenta · Sherpa', 'a Cuenta step: no title of its own');
+    legalRows(D.S)[0].click(); await flush(); legalRows(D.S)[1].click(); await flush();
+    assert.deepEqual(opened, [[LEGAL_DOC.privacy_url, '_blank', 'noopener'], [LEGAL_DOC.terms_url, '_blank', 'noopener']], '🔴 PRIV-02: the rows did not open their documents in a new tab');
+    D.S.click('.legal .topbar [aria-label="Volver"]'); await flush(); await flush();
+    assert.equal(D.S.q('.legal'), null, '🔴 PRIV-02: back did not leave the step'); assert.ok(D.S.q('.rows [data-act="legal"]'), 'back on Cuenta');
+  } finally { D.S.w.close(); }
+});
+
+test('PRIV-03: the phone Cuenta asks the platform\'s legal config ONCE (askLegal widened to «Cuenta showing»), never awaited by the paint; the answer is cached (capp:legal) and the step\'s rows are live from it', async () => {
+  const gate = { release: null }, g = new Promise((r) => { gate.release = r; });
+  const D = await legalBoot({ gate: g });
+  try {
+    assert.equal(D.L.calls.length, 0, 'premise: Inicio on the phone asks nothing');
+    await toCuenta(D.S);
+    assert.ok(D.S.q('.rows [data-act="legal"]'), 'the row is painted while the read is out (never awaited)');
+    await flush(2_500);
+    assert.equal(D.L.calls.length, 1, '🔴 PRIV-03: the phone Cuenta did not ask the legal config');
+    assert.equal(new URL(D.L.calls[0]).searchParams.get('context'), 'platform', 'the platform scope');
+    gate.release(); await flush(); await flush();
+    assert.deepEqual(JSON.parse(D.st.getItem('capp:legal')), { terms: LEGAL_DOC.terms_url, privacy: LEGAL_DOC.privacy_url }, '🔴 PRIV-03: the answer is not cached');
+    D.S.click('.rows [data-act="legal"]'); await flush(); await flush();
+    assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === null), '🔴 PRIV-03: the rows are not live from the answer');
+    D.S.click('.legal .topbar [aria-label="Volver"]'); await flush(); await toCuenta(D.S); await flush(2_500);
+    assert.equal(D.L.calls.length, 1, '🔴 PRIV-03: asked again in the same session');
+  } finally { D.S.w.close(); }
+});
+
+test('PRIV-04: documents NOT loaded (frame 3b) — legal not configured (legal_ready:false) and a failed read (500) keep both rows but INERT (aria-disabled; a tap opens nothing) under the sand line «No pudimos cargar los documentos.» + «Reintentar», which asks again and brings the rows live', async () => {
+  for (const [label, o] of [['legal_ready:false', { legal: null }], ['500', { down: true }]]) {
+    const D = await legalBoot(o);
+    try {
+      const opened = []; D.S.w.open = (...a) => { opened.push(a); return null; };
+      await toCuenta(D.S); await flush(2_500); await flush();
+      await openLegal(D.S);
+      assert.equal(txt(D.S.q('.legal .sandline.act span')), 'No pudimos cargar los documentos.', `🔴 PRIV-04: ${label}: not frame 3b`);
+      assert.deepEqual(legalRows(D.S).map(txt), ['Política de privacidad', 'Términos y condiciones'], `${label}: the rows stay`);
+      assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === 'true'), `🔴 PRIV-04: ${label}: the rows are not inert`);
+      legalRows(D.S)[0].click(); await flush();
+      assert.deepEqual(opened, [], `🔴 PRIV-04: ${label}: an inert row opened something`);
+      if (o.legal === null) D.L.world.platform_config = { legal: LEGAL_DOC }; else D.L.down = false;
+      D.S.click('.legal [data-act="legal-retry"]'); await flush(2_500); await flush(); await flush();
+      assert.equal(D.L.calls.length, 2, `🔴 PRIV-04: ${label}: «Reintentar» did not ask again`);
+      assert.equal(D.S.q('.legal .sandline'), null, `${label}: the line leaves`);
+      assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === null), `🔴 PRIV-04: ${label}: the rows are not live after the retry`);
+    } finally { D.S.w.close(); }
+  }
+});
+
+test('PRIV-05: while the first read is out (nothing cached) the step\'s rows are inert under the one quiet line «Cargando…»; the answer brings them live in place', async () => {
+  const gate = { release: null }, g = new Promise((r) => { gate.release = r; });
+  const D = await legalBoot({ gate: g });
+  try {
+    await openLegal(D.S); await flush(2_500);
+    assert.equal(txt(D.S.q('.legal .note.aload')), 'Cargando…', '🔴 PRIV-05: no loading line while the read is out');
+    assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === 'true'), '🔴 PRIV-05: the rows are live before the URLs are known');
+    gate.release(); await flush(); await flush();
+    assert.equal(D.S.q('.legal .note.aload'), null, 'the line leaves');
+    assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === null), '🔴 PRIV-05: the answer did not bring the rows live');
+  } finally { D.S.w.close(); }
+});
+
+test('PRIV-06: a legal answer landing AFTER the page entered the bfcache (pagehide, persisted) writes nothing — the sealed page stays frozen (C-7 C3); an ask not yet sent is never sent', async () => {
+  const gate = { release: null }, g = new Promise((r) => { gate.release = r; });
+  const D = await legalBoot({ gate: g });
+  try {
+    await toCuenta(D.S); await flush(2_500);
+    assert.equal(D.L.calls.length, 1, 'premise: the ask is out');
+    const before = D.st.getItem('capp:legal');
+    D.S.w.dispatchEvent(pageEv(D.S.w, 'pagehide', true)); await flush();
+    gate.release(); await flush(); await flush(); await flush(60_000);
+    assert.equal(D.st.getItem('capp:legal'), before, '🔴 PRIV-06: a legal answer was written into the sealed page');
+  } finally { D.S.w.close(); }
+  const N = await legalBoot();
+  try {
+    await toCuenta(N.S);
+    N.S.w.dispatchEvent(pageEv(N.S.w, 'pagehide', true)); await flush(); await flush(60_000);
+    assert.equal(N.L.calls.length, 0, '🔴 PRIV-06: the legal ask was sent from the sealed page');
+  } finally { N.S.w.close(); }
+});
+
+test('C1-CSS (Codex #430 #2 / #3): with the flag OFF the deletion CSS changes nothing else — a menu badge (.marks .mark) computes the same as at the C-1 base, light AND dark; the step itself reserves the mockup\'s 104 px above the floating bar', () => {
+  const { JSDOM: JD } = createRequire(new URL('../xpizza-functions/x.js', import.meta.url))('jsdom');
+  const before = execFileSync('git', ['show', 'e5dda6bde:customer-app/capp.css'], { cwd: join(HERE, '..'), encoding: 'utf8', maxBuffer: 1 << 26 });
+  const now = readFileSync(join(HERE, 'capp.css'), 'utf8');
+  assert.ok(!before.includes('.del .fl{') && now.includes('.del .fl{'), 'premise: the baseline predates C-1\'s CSS');
+  const probe = (css, dark) => { const w = new JD(`<!doctype html><style>${css}</style><div class="app${dark ? ' dark' : ''}"><div class="screen"><div class="flow del"><div class="acts"></div></div><nav class="tabbar"></nav><div class="icard"><span class="marks"><span class="mark" style="color:#123456">Nuevo</span></span></div></div></div>`).window;
+    const cs = (sel) => w.getComputedStyle(w.document.querySelector(sel));
+    const out = { mark: Object.fromEntries(['width', 'height', 'font-size', 'font-weight', 'letter-spacing', 'text-transform', 'display'].map((p) => [p, cs('.marks .mark').getPropertyValue(p)])), pad: cs('.flow.del').getPropertyValue('padding-bottom') };
+    w.close(); return out; };
+  for (const dark of [false, true]) assert.deepEqual(probe(now, dark).mark, probe(before, dark).mark, `🔴 C1-CSS: a menu badge computes differently (${dark ? 'dark' : 'light'})`);
+  assert.equal(probe(now, false).pad, '104px', '🔴 C1-CSS: the deletion step reserves no 104 px above the floating bar');
+});
+
+test('PRIV-07 (Codex #430 #4): the sign-up sheet\'s «Términos» / «Política de privacidad» go through the shell\'s ONE openDocument — the anchor\'s own navigation is prevented, the document opens once (web: a new tab, noopener)', async () => {
+  const fb = fakeFirebase(); const srv = signupServer({ ok: true, token: 'ct:u_new', is_new: true, name: null, completion: 'needed', profile: null });
+  const S = bootShell({ auth: 'unresolved', storage: memStorage(), runtime: SU_RUNTIME, mountExtra: { loadSdk: fb.loadSdk, signupFetch: srv.fetch } }); await flush(); await flush();
+  try {
+    const opened = []; S.w.open = (...a) => { opened.push(a); return null; };
+    await signInViaSheet(S);
+    const h = suHost(S);
+    const em = h.querySelector('#su-email'); em.value = 'ana@gmail.com'; em.dispatchEvent(new S.w.Event('input', { bubbles: true })); await flush();
+    S.click(h.querySelector('[data-su="email-go"]')); await flush();
+    const links = [...h.querySelectorAll('.checks a')];
+    assert.deepEqual(links.map((a) => a.getAttribute('href')), ['https://legal.test/t', 'https://legal.test/p'], 'premise: the name pane\'s two legal links');
+    const prevented = links.map((a) => { const e = new S.w.MouseEvent('click', { bubbles: true, cancelable: true }); a.dispatchEvent(e); return e.defaultPrevented; });
+    await flush();
+    assert.deepEqual(prevented, [true, true], '🔴 PRIV-07: a sign-up legal link navigated on its own (not through openDocument)');
+    assert.deepEqual(opened, [['https://legal.test/t', '_blank', 'noopener'], ['https://legal.test/p', '_blank', 'noopener']], '🔴 PRIV-07: the sign-up documents did not open through openDocument');
+    assert.equal(h.querySelector('#su-terms').checked, false, 'opening a document never ticks the consent');
+  } finally { S.w.close(); }
+});
+
+// V-5 (PLAN-capp-v6-gaps-r4; owner 11-27): NO general «recompensas» promise anywhere — the guest Cuenta card, the desktop promo card and the
+// sign-in welcome speak for no restaurant, so they never promise rewards, in ANY configuration (every listed restaurant on included)
+test('V5-GENERAL: the guest Cuenta card and the desktop promo card never promise rewards — even when every listed restaurant has them on', async () => {
+  const H = require('./capp-home.js');
+  for (const allOn of [false, true]) {
+    const vm = { tab: 'account', auth: 'guest', signupOn: true, desk: true, helpOk: true, rows: allOn ? [{ entry: { rewards: true } }] : [] };
+    const guest = H.accountGuestHtml(vm);
+    assert.ok(guest.includes('Opción de pago en efectivo y tarjeta') && guest.includes('Programá pedidos y guardá tu dirección'), 'premise: the guest card\'s benefits');
+    assert.ok(!/ecompensa/.test(guest), `🔴 V5-GENERAL: the guest Cuenta card promises rewards (allOn=${allOn})`);
+  }
+  const fb = fakeFirebase();
+  const G = bootShell({ auth: 'guest', runtime: { ...SU_RUNTIME }, media: fakeMedia(true), mountExtra: { loadSdk: fb.loadSdk } }); await flush(); await flush(DESK_SETTLE); await flush();
+  try {
+    const promo = G.q('.promo');
+    assert.ok(promo, 'premise: the desktop Inicio draws the guest promo card');
+    { assert.equal(txt(promo.querySelector('.t b')), 'Creá tu cuenta y pagá en efectivo', 'the title stays'); assert.ok(!/ecompensa/.test(txt(promo)), '🔴 V5-GENERAL: the desktop promo card promises rewards'); }
+    assert.ok(!/ecompensa/.test(G.q('.app').textContent), '🔴 V5-GENERAL: a general screen promises rewards');
+  } finally { G.w.close(); }
+});
+
+// V-9 (PLAN-capp-v6-gaps-r4): the order screen's store coordinates are THAT store's directory row's hub_lat / hub_lng (the shell is the
+// only reader of the directory) — the pickup card's «Cómo llegar · Maps · Waze» (capp-order.js, V9-LNK) draws from them
+test('V9-WIRE: a placed order carries its store\'s directory hub coordinates', async () => {
+  const S = bootShell({ apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh12' })), geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: 15.52, longitude: -88.04 } }) } });
+  try {
+    await flush(); await placeShellCash(S);
+    const row = SC.complete.body.restaurants.find((r) => r.restaurant_id === S.ui.state.order.rid);
+    assert.ok(row && Number.isFinite(row.hub_lat) && Number.isFinite(row.hub_lng), 'premise: the directory row (the real writer\'s) carries hub coordinates');
+    assert.deepEqual([S.ui.state.order.hubLat, S.ui.state.order.hubLng], [row.hub_lat, row.hub_lng], '🔴 V9-WIRE: the order does not carry its store\'s hub coordinates');
+  } finally { S.w.close(); }
+});
+
+// V-11 (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117, decision «Crédito Enviado por Sherpa» 2026-10-21): a customer who ARRIVES on a
+// restaurant's direct link (/r/{rid}) stays in that store's world for the tab — no tab bar / desktop nav, the credit «Enviado por Sherpa»
+// once at the foot of the order screen (never on the store), «Hacer otro pedido» returns to THAT store. Every restaurant the same (rule 1)
+const LINK_FETCH = () => ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh12' }));
+async function linkBoot(path = '/r/x_pizza', x = {}) {
+  const S = routeShell(path, { apiFetch: LINK_FETCH(), geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: 15.52, longitude: -88.04 } }) }, ...x });
+  for (let i = 0; i < 6 && !S.ui.store(); i++) await flush();
+  return S;
+}
+async function placeInStore(S) {
+  const ui = S.ui.store().ui; const plain = ui.menu.dishes.find((d) => !d.launcher && !d.variantOf && !ui.menu.pickupOnlyCats.has(String(d.cat)));
+  ui.cart.inc(plain.key); ui.render(); S.click('#cart-bar'); S.click('[data-act="checkout"]'); await flush(); await flush();
+  const type = (sel, v) => { const el = S.q(sel); assert.ok(el, `premise: ${sel}`); el.value = v; el.dispatchEvent(new S.w.Event('input', { bubbles: true })); };
+  S.click('[data-act="pin"]'); await flush(); S.click('[data-act="pin-done"]'); await flush();
+  type('#f-details', 'Portón negro'); type('#f-name', 'Ana'); type('#f-phone', '9999 0000'); await flush();
+  S.click('[data-act="pay"][data-val="cash"]'); await flush();
+  S.click('#cta'); await flush(); S.click('#layer [data-act="placing-go"]'); await flush(); await flush(); await flush(700);
+}
+test('V11-TABS: arriving on /r/{rid} ⇒ no tab bar and no desktop nav on the store AND on the order screen; an app-entry order keeps them', async () => {
+  const S = await linkBoot();
+  try {
+    assert.ok(S.ui.store() && S.ui.store().rid === 'x_pizza', 'premise: the link opened its store');
+    assert.equal(S.q('.tabbar'), null, '🔴 V11-TABS: the link entry shows the tab bar on the store');
+    await placeInStore(S);
+    assert.equal(txt(S.q('.mk-title')), 'Pedido recibido', 'premise: the order screen');
+    assert.equal(S.q('.tabbar'), null, '🔴 V11-TABS: the link entry shows the tab bar on the order screen');
+    assert.equal(S.q('.desknav'), null, '🔴 V11-TABS: the link entry shows the desktop nav');
+  } finally { S.w.close(); }
+  const A = bootShell({ apiFetch: LINK_FETCH(), geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: 15.52, longitude: -88.04 } }) } });
+  try { await flush(); await placeShellCash(A); assert.ok(A.q('.tabbar'), '🔴 V11-TABS: an app-entry order lost its tab bar'); } finally { A.w.close(); }
+});
+test('V11-CREDIT: the link world\'s order screen carries «Enviado por Sherpa» ONCE at its foot; the store never does; an app-entry order never does', async () => {
+  const S = await linkBoot();
+  try {
+    assert.equal(S.qa('.credit').filter((c) => /Enviado por/.test(c.textContent)).length, 0, '🔴 V11-CREDIT: the credit on the store');
+    await placeInStore(S);
+    const c = S.qa('.credit').filter((x) => /Enviado por/.test(x.textContent));
+    assert.deepEqual(c.map(txt), ['Enviado por Sherpa'], '🔴 V11-CREDIT: the link world\'s order screen does not carry the credit once');
+    assert.equal(c[0].querySelector('b') && c[0].querySelector('b').textContent, 'Sherpa', 'v6: «Sherpa» in bold');
+  } finally { S.w.close(); }
+  const A = bootShell({ apiFetch: LINK_FETCH(), geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: 15.52, longitude: -88.04 } }) } });
+  try { await flush(); await placeShellCash(A); assert.equal(A.qa('.credit').filter((x) => /Enviado por/.test(x.textContent)).length, 0, '🔴 V11-CREDIT: an app-entry order carries the credit'); } finally { A.w.close(); }
+});
+test('V11-AGAIN: «Hacer otro pedido» in the link world returns to THAT store (still no tab bar; v6 draws no close there); leaving the store (a device Back ⇒ Inicio) brings the app chrome back', async () => {
+  const S = await linkBoot();
+  try {
+    await placeInStore(S);
+    S.click('[data-act="order-again"]'); await flush(); await flush();
+    assert.ok(S.ui.store() && S.ui.store().rid === 'x_pizza', '🔴 V11-AGAIN: «Hacer otro pedido» did not return to the link\'s store');
+    assert.equal(S.q('.tabbar'), null, 'still the link world');
+  } finally { S.w.close(); }
+  const L = await linkBoot();
+  try {
+    assert.equal(L.q('[data-act="order-close"]'), null, 'premise: no close in the link world (v6)');
+    L.w.history.back(); await flush(); await flush(); await flush();
+    assert.equal(L.ui.store(), null, 'premise: the device Back left the store');
+    assert.ok(L.q('.tabbar'), '🔴 V11-AGAIN: leaving the link world (Back to Inicio) did not bring the tab bar back');
+  } finally { L.w.close(); }
+});
+test('V11-GONE: a direct link to a store the directory does not list lands on Inicio WITH the app chrome (never a chrome-less dead end)', async () => {
+  const S = routeShell('/r/tb_nolisted');
+  try {
+    for (let i = 0; i < 8; i++) await flush();
+    assert.equal(S.ui.store(), null, 'premise: no store opened');
+    assert.equal(where(S), '/', 'premise: back on Inicio');
+    assert.ok(S.q('.tabbar'), '🔴 V11-GONE: the gone link left Inicio without the tab bar');
+  } finally { S.w.close(); }
+});
+
+// ── C-1 outcomes: every server answer is S-3's REAL handler's (fixtures/c1del/capp-del-responses.json, recorded by 5f's S-3 emulator suite
+// @58550c64f from account-delete.makeDeleteAccountHandler + signup-platform.makeSignupPlatform; the file's own sha256 is checked). The
+// stub answers the scripted scenarios IN ORDER and refuses a request whose method is not the scenario's (never laxer than the handler) ──
+const DELFX = JSON.parse(readFileSync(join(HERE, 'fixtures/c1del/capp-del-responses.json'), 'utf8'));
+const DELF = DELFX.scenarios;
+function delScript(...names) {
+  const calls = [], q = [...names];
+  return { calls, handler: async (u, i = {}) => {
+    const method = i.method || 'GET'; calls.push({ url: u, method, body: i.body || null, tok: (i.headers || {})['x-firebase-id-token'] || null });
+    const n = q.shift(); if (!n) return new Promise(() => {});   // nothing scripted ⇒ never answers
+    if ((n.startsWith('post_') ? 'POST' : 'GET') !== method) throw new Error(`delScript: ${method} for scenario ${n}`);
+    return { status: DELF[n].status, json: async () => JSON.parse(JSON.stringify(DELF[n].body)) };
+  } };
+}
+// the profile read (getMyProfile) answered in S-3's bodies — the points flag (rewards_held) rides it
+const profileSrv = (name) => ({ handler: async (u) => (u.split('?')[0].endsWith('/getMyProfile') ? { status: DELF[name].status, json: async () => JSON.parse(JSON.stringify(DELF[name].body)) } : new Promise(() => {})) });
+const tapDelete = async (S) => { S.click('.del .acts .primary.danger'); await flush(); await flush(); await flush(); };
+const leftFlag = (S) => { try { return S.w.sessionStorage.getItem('capp:left'); } catch (_) { return null; } };
+// the next boot on the same storage, in the same tab: the one-shot flag carried as the browser carries sessionStorage across location.replace
+async function nextBoot(st, left) {
+  const fb = fakeFirebase();
+  const N = bootShell({ auth: 'guest', storage: st, runtime: C1_RUNTIME, preMount: (w) => { if (left !== null) w.sessionStorage.setItem('capp:left', left); }, mountExtra: { loadSdk: fb.loadSdk } });
+  await flush(); await flush(); await flush();
+  return N;
+}
+
+test('C1-DELFX: the fixture is S-3\'s recorded file, intact (its sha256 over the scenarios) and complete (the 15 scenarios C-1 reads)', () => {
+  assert.equal(createHash('sha256').update(JSON.stringify(DELF, null, 1)).digest('hex'), DELFX.sha256, '🔴 C1-DELFX: the fixture was edited after S-3 recorded it');
+  assert.deepEqual(Object.keys(DELF).sort(), ['get_active', 'get_deleted', 'get_pending', 'get_requested', 'post_401', 'post_403', 'post_405', 'post_409', 'post_500', 'post_503', 'post_deleted', 'post_requested', 'profile_held_false', 'profile_held_null', 'profile_held_true'], 'the scenarios');
+  for (const v of Object.values(DELF)) assert.ok(typeof v.producer === 'string' && v.producer.length > 0, 'every scenario names its producer');
+});
+
+test('C1-OK: 200 deleted ⇒ the overlay «Eliminando tu cuenta…», the device marker forgotten, ONE restart, the one-shot flag «deleted»; the next boot toasts «Tu cuenta fue eliminada.» ONCE, a second boot never', async () => {
+  const del = delScript('post_deleted'), D = await delBoot({ del });
+  try {
+    assert.ok(DA.read(D.st), 'premise: the device remembers her number');
+    await openDel(D.S); await tapDelete(D.S); await flush(3_100); await flush();
+    assert.deepEqual(del.calls.map((c) => c.method), ['POST'], 'ONE deletion, no status read');
+    assert.equal(txt(D.S.q('#swap p')), 'Eliminando tu cuenta…', '🔴 C1-OK: not the deletion overlay');
+    assert.equal(D.S.replaced.length, 1, '🔴 C1-OK: not ONE restart');
+    assert.equal(DA.read(D.st), null, '🔴 C1-OK: the device marker survived the deletion');
+    assert.equal(leftFlag(D.S), 'deleted', '🔴 C1-OK: no one-shot «deleted» flag');
+  } finally { D.S.w.close(); }
+  const N = await nextBoot(D.st, 'deleted');
+  try {
+    await flush(50);
+    assert.equal(txt(N.q('#toast')), 'Tu cuenta fue eliminada.', '🔴 C1-OK: the next boot did not toast the deletion');
+    assert.equal(leftFlag(N), null, 'the flag is consumed');
+  } finally { N.w.close(); }
+  const M = await nextBoot(D.st, null);
+  try { await flush(50); assert.notEqual(txt(M.q('#toast')), 'Tu cuenta fue eliminada.', '🔴 C1-OK: a second boot toasted again'); } finally { M.w.close(); }
+});
+
+test('C1-REQ: 200 requested ⇒ the SAME teardown, and the next boot toasts «Estamos eliminando tu cuenta.» (never the deleted line)', async () => {
+  const del = delScript('post_requested'), D = await delBoot({ del });
+  try {
+    await openDel(D.S); await tapDelete(D.S); await flush(3_100); await flush();
+    assert.equal(txt(D.S.q('#swap p')), 'Eliminando tu cuenta…', 'the overlay');
+    assert.equal(D.S.replaced.length, 1, 'ONE restart'); assert.equal(DA.read(D.st), null, 'the device marker forgotten');
+    assert.equal(leftFlag(D.S), 'requested', '🔴 C1-REQ: the flag does not carry «requested»');
+  } finally { D.S.w.close(); }
+  const N = await nextBoot(D.st, 'requested');
+  try { await flush(50); assert.equal(txt(N.q('#toast')), 'Estamos eliminando tu cuenta.', '🔴 C1-REQ: a requested deletion toasted as deleted (or not at all)'); } finally { N.w.close(); }
+});
+
+test('C1-409: order_in_progress ⇒ frame 3 (the sand line, the pill disabled for this open), nothing else changes; re-opening asks the server again', async () => {
+  const del = delScript('post_409', 'post_409'), D = await delBoot({ del });
+  try {
+    await openDel(D.S); await tapDelete(D.S);
+    assert.equal(txt(D.S.q('.del .sandline')), 'Podés eliminar tu cuenta cuando termine tu pedido en curso.', '🔴 C1-409: not frame 3');
+    assert.ok(D.S.q('.del .acts .primary.danger').disabled, '🔴 C1-409: the pill is live after the refusal');
+    assert.equal(D.S.replaced.length, 0, 'no restart'); assert.ok(DA.read(D.st), 'the device marker kept');
+    D.S.click('.del [data-act="del-back"]'); await flush(); await openDel(D.S);
+    assert.ok(!D.S.q('.del .acts .primary.danger').disabled && !D.S.q('.del .sandline'), 'a re-open asks again (no client pre-check)');
+    await tapDelete(D.S); assert.equal(del.calls.length, 2, 'the second tap asked the server again');
+  } finally { D.S.w.close(); }
+});
+
+test('C1-401: unauthenticated ⇒ the identity ended: the sign-out leave («Cerrando sesión…»), NO deletion flag', async () => {
+  const del = delScript('post_401'), D = await delBoot({ del });
+  try {
+    await openDel(D.S); await tapDelete(D.S); await flush(3_100); await flush();
+    assert.equal(txt(D.S.q('#swap p')), 'Cerrando sesión…', '🔴 C1-401: not the sign-out leave');
+    assert.equal(leftFlag(D.S), null, '🔴 C1-401: a deletion flag after a 401');
+  } finally { D.S.w.close(); }
+});
+
+test('C1-403 / C1-UNK: an unclear answer is resolved by ONE status read — deleted / requested ⇒ their teardown; active / pending ⇒ frame 5 (no toast, nothing changed); a 403 is NEVER «deleted» by itself; a retry after a pending status that answers deleted ⇒ the teardown', async () => {
+  const run = async (names, expect) => {
+    const del = delScript(...names), D = await delBoot({ del });
+    try {
+      await openDel(D.S); await tapDelete(D.S); await flush(3_100); await flush();
+      return { del, D, swap: D.S.q('#swap p') ? txt(D.S.q('#swap p')) : null, err: D.S.q('.del .err') ? txt(D.S.q('.del .err')) : null, left: leftFlag(D.S), marker: !!DA.read(D.st) };
+    } finally { if (!expect || !expect.keep) D.S.w.close(); }
+  };
+  const a = await run(['post_403', 'get_active']);
+  assert.deepEqual([a.swap, a.err, a.left, a.marker], [null, 'No pudimos eliminar tu cuenta. Probá de nuevo.', null, true], '🔴 C1-403: a 403 + an active account is not frame 5 (or deleted something)');
+  assert.deepEqual(a.del.calls.map((c) => c.method), ['POST', 'GET'], 'ONE status read after the 403');
+  const b = await run(['post_500', 'get_deleted']);
+  assert.deepEqual([b.swap, b.left, b.marker], ['Eliminando tu cuenta…', 'deleted', false], '🔴 C1-UNK(a): a 500 then status deleted is not the teardown');
+  const c = await run(['post_503', 'get_requested']);
+  assert.deepEqual([c.swap, c.left], ['Eliminando tu cuenta…', 'requested'], '🔴 C1-UNK: a 503 then status requested is not the requested teardown');
+  const d = await run(['post_500', 'get_pending']);
+  assert.deepEqual([d.swap, d.err, d.left], [null, 'No pudimos eliminar tu cuenta. Probá de nuevo.', null], '🔴 C1-UNK(c): a pending status is not frame 5');
+  const e = await run(['post_405', 'get_active']);
+  assert.deepEqual([e.swap, e.err], [null, 'No pudimos eliminar tu cuenta. Probá de nuevo.'], 'C1-UNK: a 405 ⇒ frame 5');
+  // (e) the delayed commit: POST 500, status pending ⇒ frame 5; the customer taps again ⇒ 200 deleted ⇒ the teardown
+  const del = delScript('post_500', 'get_pending', 'post_deleted'), D = await delBoot({ del });
+  try {
+    await openDel(D.S); await tapDelete(D.S); await flush();
+    assert.ok(D.S.q('.del .err'), 'premise: frame 5 after the pending status');
+    await tapDelete(D.S); await flush(3_100); await flush();
+    assert.deepEqual([txt(D.S.q('#swap p')), leftFlag(D.S)], ['Eliminando tu cuenta…', 'deleted'], '🔴 C1-UNK(e): the retry did not reach the teardown');
+    assert.deepEqual(del.calls.map((c) => c.method), ['POST', 'GET', 'POST'], 'no automatic re-send: the second POST is the customer\'s tap');
+  } finally { D.S.w.close(); }
+});
+
+test('C1-PTS: rewards_held (the owned profile read) is frozen into the step at open — true ⇒ the fallback points line, false ⇒ no line, unknown ⇒ the fallback; a read landing while the step is open leaves the DOM byte-identical', async () => {
+  const ptsLine = (S) => { const l = S.q('.del .fl li.pts'); return l ? txt(l) : null; };
+  for (const [name, want] of [['profile_held_true', 'Perdés los puntos que tengas acumulados'], ['profile_held_false', null], ['profile_held_null', 'Perdés los puntos que tengas acumulados']]) {
+    const D = await delBoot({ addr: profileSrv(name) });
+    try {
+      await toCuenta(D.S); await flush(); await flush();
+      await openDel(D.S);
+      assert.equal(ptsLine(D.S), want, `🔴 C1-PTS: ${name} draws the wrong points line`);
+    } finally { D.S.w.close(); }
+  }
+  // the reflow: the step opened before the read answered (unknown ⇒ the fallback); the answer (false) lands — the step is unchanged
+  const gate = { r: null }, g = new Promise((r) => { gate.r = r; });
+  const D = await delBoot({ addr: { handler: async (u) => { if (!u.split('?')[0].endsWith('/getMyProfile')) return new Promise(() => {}); await g; return { status: DELF.profile_held_false.status, json: async () => JSON.parse(JSON.stringify(DELF.profile_held_false.body)) }; } } });
+  try {
+    await openDel(D.S);
+    const before = D.S.q('.del').outerHTML;
+    assert.equal(ptsLine(D.S), 'Perdés los puntos que tengas acumulados', 'premise: unknown at open ⇒ the fallback');
+    gate.r(); await flush(); await flush(); await flush();
+    assert.equal(D.S.q('.del').outerHTML, before, '🔴 C1-PTS: a read landing while the step is open reflowed it');
+  } finally { D.S.w.close(); }
+});
+
+test('C1-SIGNOUT-HANG: a sign-out that never settles never holds the teardown — the restart happens on its 3 s bound', async () => {
+  const del = delScript('post_deleted'), D = await delBoot({ del });
+  try {
+    const { authMod } = await D.fb.loadSdk(); authMod.signOut = () => new Promise(() => {});
+    await openDel(D.S); await tapDelete(D.S);
+    assert.equal(D.S.replaced.length, 0, 'premise: the teardown waits on the sign-out');
+    await flush(3_100); await flush();
+    assert.equal(D.S.replaced.length, 1, '🔴 C1-SIGNOUT-HANG: an unsettled sign-out held the deletion\'s restart');
+  } finally { D.S.w.close(); }
+});
+test('V11-RELOAD (Codex #442 #2): a reload of the link world\'s /r/{rid}/pago onto the member\'s order — the DEFERRED path (her identity resolving) — keeps the link world: no tab bar, the credit once', async () => {
+  const db = { u_ana: {} }; const st = g7Store(G7_PROFILE({ promos: true }));
+  const { S } = await pedidosBoot(db, { storage: st, runtime: { ...G7_RUNTIME, guestCardOnly: undefined }, apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh12' })), geolocation: GEO_OK2 });
+  try { await shellPlaceTolerant(S); assert.equal(JSON.parse(recOf(st.getItem('capp:active_order'))).order.owner, 'u:u_ana', 'premise: Ana owns it'); } finally { S.w.close(); }
+  const hold = { on: true, q: [] };
+  const { S: R } = await pedidosBoot(db, { storage: st, url: 'https://app.test/r/x_pizza/pago', routing: true, noFlush: true, fbOpts: { hold }, preMount: (w) => w.sessionStorage.setItem('capp:entry', 'link') });
+  try {
+    await flush(); await flush(); await flush();
+    assert.equal(R.q('.mk-title'), null, 'premise: the admission is held (the DEFERRED intent)');
+    hold.on = false; for (const f of hold.q.splice(0)) f(); await flush(); await flush(); await flush();
+    assert.equal(R.q('.mk-title') && txt(R.q('.mk-title')), 'Pedido recibido', 'premise: the deferred intent landed on her order');
+    assert.equal(R.q('.tabbar'), null, '🔴 V11-RELOAD: the deferred reload lost the link world (the tab bar is back)');
+    assert.deepEqual(R.qa('.credit').filter((c) => /Enviado por/.test(c.textContent)).map(txt), ['Enviado por Sherpa'], '🔴 V11-RELOAD: the credit is not drawn once after the deferred reload');
+  } finally { R.w.close(); }
 });
