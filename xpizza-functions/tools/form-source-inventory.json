@@ -422,6 +422,8 @@
     "xpizza-functions/test/d4p1-money-noop.emulator.test.js",
     "xpizza-functions/test/d4p1-save-publish.emulator.test.js",
     "xpizza-functions/test/d4p1-stamp-write.emulator.test.js",
+    "xpizza-functions/test/delivery-pin-handlers.emulator.test.js",
+    "xpizza-functions/test/delivery-pin-sdk.emulator.test.js",
     "xpizza-functions/test/directory-house-ids.emulator.test.js",
     "xpizza-functions/test/display-number.emulator.test.js",
     "xpizza-functions/test/dpao.emulator.test.js",
@@ -878,6 +880,8 @@
     "xpizza-functions/test/d4p1-money-noop.emulator.test.js",
     "xpizza-functions/test/d4p1-save-publish.emulator.test.js",
     "xpizza-functions/test/d4p1-stamp-write.emulator.test.js",
+    "xpizza-functions/test/delivery-pin-handlers.emulator.test.js",
+    "xpizza-functions/test/delivery-pin-sdk.emulator.test.js",
     "xpizza-functions/test/directory-house-ids.emulator.test.js",
     "xpizza-functions/test/display-number.emulator.test.js",
     "xpizza-functions/test/dpao.emulator.test.js",
@@ -1421,6 +1425,8 @@
     "xpizza-functions/test/d4p1-money-noop.emulator.test.js",
     "xpizza-functions/test/d4p1-save-publish.emulator.test.js",
     "xpizza-functions/test/d4p1-stamp-write.emulator.test.js",
+    "xpizza-functions/test/delivery-pin-handlers.emulator.test.js",
+    "xpizza-functions/test/delivery-pin-sdk.emulator.test.js",
     "xpizza-functions/test/directory-house-ids.emulator.test.js",
     "xpizza-functions/test/display-number.emulator.test.js",
     "xpizza-functions/test/dpao.emulator.test.js",
@@ -1877,6 +1883,8 @@
     "xpizza-functions/test/d4p1-money-noop.emulator.test.js",
     "xpizza-functions/test/d4p1-save-publish.emulator.test.js",
     "xpizza-functions/test/d4p1-stamp-write.emulator.test.js",
+    "xpizza-functions/test/delivery-pin-handlers.emulator.test.js",
+    "xpizza-functions/test/delivery-pin-sdk.emulator.test.js",
     "xpizza-functions/test/directory-house-ids.emulator.test.js",
     "xpizza-functions/test/display-number.emulator.test.js",
     "xpizza-functions/test/dpao.emulator.test.js",
@@ -3160,6 +3168,7 @@
   "directory/presentation-shape.js",
   "directory/pricing-view.js",
   "driver-consent.js",
+  "driver-contact.js",
   "driver-ingest.js",
   "driver-ledger/functions.js",
   "driver-ledger/ledger-core.js",
@@ -3175,6 +3184,7 @@
   "food-total.js",
   "form-signal.js",
   "hosted-charge-flow.js",
+  "inbound-redact.js",
   "index.js",
   "ledger/alloc-snapshot.js",
   "ledger/capture-evidence.js",
@@ -4663,6 +4673,10 @@
    "pins": [],
    "lifts": []
   },
+  "driver-contact.js": {
+   "pins": [],
+   "lifts": []
+  },
   "driver-ingest.js": {
    "pins": [],
    "lifts": []
@@ -4740,6 +4754,10 @@
     "xpizza-functions/hosted-refusal-reused-hold.test.js",
     "xpizza-functions/s2-wiring.guard.test.js"
    ]
+  },
+  "inbound-redact.js": {
+   "pins": [],
+   "lifts": []
   },
   "index.js": {
    "pins": [
