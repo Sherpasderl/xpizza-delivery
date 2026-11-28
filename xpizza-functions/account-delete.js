@@ -197,7 +197,8 @@ function makeDeleteAccountHandler(deps) {
       const db = deps.getDatabase(); const uid = dec.uid;   // only ever the CALLER's own account
       if (req.method === 'GET') { res.set('Cache-Control', 'no-store'); return res.status(200).json({ ok: true, state: await deletionStatus(db, uid) }); }
       const out = await requestDeletion(db, uid, deps.now ? deps.now() : Date.now());
-      console.log(`deleteAccount: ${out.body.state || out.body.reason}`);   // a code only (no uid)
+      const code = out.body.state || out.body.reason;   // one of the fixed codes above (deleted / requested / order_in_progress / unavailable)
+      console.log(`deleteAccount: ${code}`);   // a code only (no uid, never the response text: rule 20)
       return res.status(out.status).json(out.body);
     } catch (e) {
       console.error('deleteAccount', e && e.code ? e.code : 'error');

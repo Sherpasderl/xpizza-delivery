@@ -46,7 +46,7 @@ function call(method, tok = 'tok_a') {
       send(b) { resolve({ status: this.statusCode, body: b, headers }); this.emit('finish'); return this; },
       end(b) { resolve({ status: this.statusCode, body: b, headers }); this.emit('finish'); return this; },
     });
-    const h = { 'x-firebase-id-token': tok, origin: 'https://sherpa-pedir.netlify.app' };
+    const h = { 'x-firebase-id-token': tok, origin: 'https://example.test' };
     const req = { method, headers: h, body: {}, ip: '203.0.113.7', get: (k) => h[k.toLowerCase()], header: (k) => h[k.toLowerCase()], url: '/', originalUrl: '/' };
     Promise.resolve().then(() => idx.deleteAccount(req, res)).catch((e) => resolve({ status: 'threw', body: String(e && e.stack) }));
   }));

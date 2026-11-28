@@ -12,7 +12,7 @@
 // always peels first (innermost of all), so per-site layers see a raw read minus only the post-asm11 hunks.
 const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'rtdb-gate', 'account-delete-s3', 'staff-push-s2', 'staff-push-b3']);
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'account-delete-s3-signup', 'rtdb-gate', 'account-delete-s3', 'staff-push-s2', 'staff-push-b3']);
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -104,6 +104,41 @@ const HUNKS = Object.freeze([
   "file": "delivery/pricing-admin-core.js",
   "now": "  if (!require('../access/membership').isPathUid(uid)) return { fail: reply(403, { error: 'not_authorized' }) };   // Codex C 11-23: the ONE path-safe uid rule — a '/'-bearing verified uid aliased platform_admins/<admin>\n",
   "was": "  if (!uidOk(uid)) return { fail: reply(403, { error: 'not_authorized' }) };\n"
+ },
+ {
+  "layer": "account-delete-s3-signup",
+  "label": "signup-endpoints.js — S-3 deleteAccount: the cleanup obligation in deleteAccountCore / the drains in pruneResidual (PLAN-capp-C1-account-deletion r3 §4.5, §4.7); a PLAIN layer (pure insertions cannot be INNER swaps)",
+  "file": "signup-endpoints.js",
+  "now": "async function deleteAccountCore(db, ACCOUNT, { uid, phoneHash, now, sweepCutoff = null, revoke = defaultRevoke, revokeDeadlineMs = REVOKE_DEADLINE_MS, owed = null }) {\n",
+  "was": "async function deleteAccountCore(db, ACCOUNT, { uid, phoneHash, now, sweepCutoff = null, revoke = defaultRevoke, revokeDeadlineMs = REVOKE_DEADLINE_MS }) {\n"
+ },
+ {
+  "layer": "account-delete-s3-signup",
+  "label": "signup-endpoints.js — S-3 deleteAccount: the cleanup obligation in deleteAccountCore / the drains in pruneResidual (PLAN-capp-C1-account-deletion r3 §4.5, §4.7); a PLAIN layer (pure insertions cannot be INNER swaps)",
+  "file": "signup-endpoints.js",
+  "now": "  // S-3 (PLAN-capp-C1 r3 §4.5): a user request carries its cleanup obligation (the phone hash read while the profile existed); its\n  // cleanup after the commit never fails the request — a failure leaves the obligation, and pruneResidual finishes it\n  if (owed) { try { await require('./account-delete').finishCleanup(db, uid, owed); } catch (e) { console.error(`deleteAccountCore: cleanup failed (${e && e.code ? e.code : 'error'}) — deletion_cleanup_owed keeps it open`); } }\n",
+  "was": ""
+ },
+ {
+  "layer": "account-delete-s3-signup",
+  "label": "signup-endpoints.js — S-3 deleteAccount: the cleanup obligation in deleteAccountCore / the drains in pruneResidual (PLAN-capp-C1-account-deletion r3 §4.5, §4.7); a PLAIN layer (pure insertions cannot be INNER swaps)",
+  "file": "signup-endpoints.js",
+  "now": "  if (!owed) await S.removeLinks(db, uid);\n",
+  "was": "  await S.removeLinks(db, uid);\n"
+ },
+ {
+  "layer": "account-delete-s3-signup",
+  "label": "signup-endpoints.js — S-3 deleteAccount: the cleanup obligation in deleteAccountCore / the drains in pruneResidual (PLAN-capp-C1-account-deletion r3 §4.5, §4.7); a PLAIN layer (pure insertions cannot be INNER swaps)",
+  "file": "signup-endpoints.js",
+  "now": "  // S-3 (PLAN-capp-C1 r3 §4.5 / §4.7): open cleanup obligations of committed deletions are finished, then the residue pass (isolated)\n  try { await require('./account-delete').drainCleanupOwed(db); } catch (e) { console.error('pruneResidual: cleanup drain failed', e && e.code ? e.code : 'error'); }\n  try { await require('./account-delete').residuePass(db, now); } catch (e) { console.error('pruneResidual: residue pass failed', e && e.code ? e.code : 'error'); }\n",
+  "was": ""
+ },
+ {
+  "layer": "account-delete-s3-signup",
+  "label": "signup-endpoints.js — S-3 deleteAccount: the cleanup obligation in deleteAccountCore / the drains in pruneResidual (PLAN-capp-C1-account-deletion r3 §4.5, §4.7); a PLAIN layer (pure insertions cannot be INNER swaps)",
+  "file": "signup-endpoints.js",
+  "now": "module.exports = { redactRatings, drainRatingRedactions, REDACT_RETAIN_MS, REDACT_GRACE_FLOOR_MS, makeSignup, bindOtpTicket, redeemOtpTicket, refreshActivity, deleteAccountCore, revokeSessions, defaultRevoke, claimPhoneUid, loginUid, backfillDeletedUids, REVOKE_DEADLINE_MS, REVOKE_REASON_CODES, pruneDeadLinks, pruneResidual, challengeIdOf, SIGNUP_RATE, ACTIVITY_DEADLINE_MS };\n",
+  "was": "module.exports = { redactRatings, drainRatingRedactions, REDACT_RETAIN_MS, REDACT_GRACE_FLOOR_MS, makeSignup, bindOtpTicket, redeemOtpTicket, refreshActivity, deleteAccountCore, revokeSessions, claimPhoneUid, loginUid, backfillDeletedUids, REVOKE_DEADLINE_MS, REVOKE_REASON_CODES, pruneDeadLinks, pruneResidual, challengeIdOf, SIGNUP_RATE, ACTIVITY_DEADLINE_MS };\n"
  }
 ]);
 // INNER (advisor ruling (A), 11-25): the NEWEST layer's exact-line swaps that interleave with, or sit inside, the HUNKS above (one
