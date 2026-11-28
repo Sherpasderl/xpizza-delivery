@@ -85,3 +85,4 @@ export const SCENES = [
   // the sold-out treatment (S7a frame 12: «Agotado» in the price's place) — Carnivora sold on the RTDB node
   { name: 'phone-sold-out-390', width: 390, height: 844, fixtures: { sold: SOLD_CARNIVORA }, steps: [...openStore('x_pizza'), { until: 'document.body.textContent.includes("Agotado")', ms: 10000 }, { run: `(() => { const e = [...document.querySelectorAll('.content .row, .icards .icard')].find((x) => x.textContent.includes('Agotado')); if (e) e.scrollIntoView({ block: 'center' }); })()` }, { wait: 500 }], themes: ['light', 'dark'], mock: s7a(12) },
 ];
+export { openStore, addTwo, toCheckoutPhone, toCheckoutDesk, tab, homeReady as homeReadyMain };   // + scenes-owed2.mjs (rule 11, offers, the website sign-in)
