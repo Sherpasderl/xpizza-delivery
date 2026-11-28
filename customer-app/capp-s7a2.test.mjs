@@ -860,7 +860,9 @@ test('Codex G6 r1 #1: a sign-out — and a close mid-completion — reaches the 
   assert.equal(quotes[quotes.length - 1], TOK('u_ana'), 'premise: the member\'s quote carries the member token');
   await fb.loadSdk().then(({ authMod }) => authMod.signOut()); await flush(); await flush();
   const n = quotes.length; S.click('#app [data-act="type"][data-val="delivery"]'); await flush(); S.click('#app [data-act="type"][data-val="pickup"]'); await flush(); await flush();   // pickup as a guest: never quoted yet
-  assert.ok(quotes.length > n, 'premise: a new send'); assert.equal(quotes[quotes.length - 1], null, '🔴 after a sign-out the mounted checkout sends no member token');
+  // g6-12 follow-up (advisor 11-27): NO new send here IS the defect — the mounted checkout kept the member and re-used her (member-priced)
+  // quote — so it fails at this cell's own claim, never at a premise
+  assert.ok(quotes.length > n, '🔴 after a sign-out the mounted checkout sends no member token — it re-used the member\'s quote (no new send)'); assert.equal(quotes[quotes.length - 1], null, '🔴 after a sign-out the mounted checkout sends no member token');
   // a close MID-completion: never a member in the checkout — before or after the close
   const q2 = []; const fb2 = fakeFirebase();
   const M = bootShell({ auth: 'unresolved', runtime: SU_RUNTIME, apiFetch: (u, i) => { if (u.startsWith('/x/q')) { q2.push(i.headers['x-firebase-id-token'] || null); return quoteOk(u, i); } return new Promise(() => {}); },
