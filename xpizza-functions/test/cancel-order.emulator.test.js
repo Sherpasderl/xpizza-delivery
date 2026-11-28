@@ -317,12 +317,8 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
       order_type: 'delivery', customer_uid: 'uidCY', restaurant_id: 'x_pizza' }, null);   // no earn ledger entry
     const r = await cancelOrderCore(mkDeps({}).deps, { orderId: OID, actor: 'A', reason: 'x', now: NOW, claimId: 'CID-N' });
     assert.strictEqual(r.status, 200);
-    // the earn tombstone (PLAN-5f-earn-tombstone, Codex #214 / #216; advisor ruling 11-28): a never-earned cancel leaves a node at balance 0
-    // holding ONLY the 0-delta reverse marker, so a delayed earn can never credit the reversed order
-    const node = (await db.ref('user_rewards/uidCY').once('value')).val();
-    const brand = node && node.x_pizza; const marker = brand && brand.ledger && brand.ledger[`reverse_${OID}`];
-    assert.deepStrictEqual([Object.keys(node || {}), brand && brand.balance, brand && brand.lifetime, Object.keys((brand && brand.ledger) || {}), marker && marker.delta, marker && marker.type], [['x_pizza'], 0, 0, [`reverse_${OID}`], 0, 'clawback'], `never-earned cancel → a node at balance 0 holding only the reverse marker (${JSON.stringify(node)})`);
-    ok('#23 cancel of a never-earned order → a balance-0 node holding only the reverse marker (no points move)');
+    assert.strictEqual((await db.ref('user_rewards/uidCY').once('value')).val(), null, 'never-earned cancel → no user_rewards node created');
+    ok('#23 cancel of a never-earned order → reversal no-op (no reward writes)');
   }
 
   // #24 [Rewards B1] cancel of a REDEEMED order → the redemption hold is reversed via the single helper in
