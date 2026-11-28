@@ -42,11 +42,11 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // Both are FULL commit ids, never a prefix (Codex #288: an 8-char prefix can name two commits or be shadowed by a ref).
 // BASE → eb177fe58 (asm14 rebase, advisor 11-24): asm13 FINAL (ALL GREEN) is eb177fe58 (fd205309a + the cell-23 peel 26bc641f3 + its
 // inventory regen); the lane is rebased onto it (no file overlap) and pins its range from that new cut point, same shape.
-// CAPP_TIP → 4d75054a9: the launch stack's last capp commit (the V-9 CSP-census fix after V-11, feat/capp-launch-stack on asm14), a capp commit after the pin.
+// CAPP_TIP → d3fbef261: the launch stack's last capp commit (the Codex #442 V-11 fix, feat/capp-launch-stack on asm14), a capp commit after the pin.
 // BASE → dceaa384c (launch-stack rebase, advisor 11-27): asm14 FINAL is dceaa384c (it contains the C-3 + C-7 member 685cfd5c9); the
 // launch stack is cut from it and pins its range from that new cut point, the same shape as the eb177fe58 re-pin above.
 const BASE = 'dceaa384c6ee496dfdfb91fec88090c5cb863521';
-const CAPP_TIP = '4d75054a9b251e19f332a2e03fd107c9a0ce07cb';
+const CAPP_TIP = 'd3fbef261d7c6e1b66f80bd0bf82b8d8ec63f8f0';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
