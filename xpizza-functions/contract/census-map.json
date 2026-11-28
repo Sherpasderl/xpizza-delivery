@@ -660,6 +660,9 @@
   "materialize.js#materializeRestaurant": "payment",
   "menu-pricing.js#summaryLines": "catalog",
   "n2-paid-strand-decision.js#isPaidStranded": "payment",
+  "payments/manual-aging.js#noteManualAging": "payment",
+  "payments/sweep-exit.js#judged": "payment",
+  "payments/sweep-exit.js#judged": "payment",
   "n2-paid-strand-decision.js#postRedrivePaidStrand": "payment",
   "order-control.js#respond": "intake",
   "order-display-number.js#displayNumberEligible": "intake",
@@ -681,6 +684,7 @@
   "pixelpay-confirm.js#escalateStaleCapture": "payment",
   "pixelpay-confirm.js#escalateStaleCapture>anon": "payment",
   "pixelpay-confirm.js#escalatable": "payment",
+  "pixelpay-hosted-charge.js#parkedForPerson": "payment",
   "pixelpay-hosted-charge.js#acquireHostedAttempt": "payment",
   "pixelpay-hosted-charge.js#acquireHostedAttempt>anon": "payment",
   "pixelpay-hosted-charge.js#classifyFromOrder": "payment",
@@ -1692,6 +1696,22 @@
    "class": "stamp",
    "reason": "cancel-park option A (owner 11-19): when a refused money cancel parked the order for a person (payment_status manual_review + blocked_reason) — audit timestamp; reconcilePayments re-raises the park daily"
   },
+  "active_attempt_at": {
+   "class": "stamp",
+   "reason": "pending-sweep (Codex #192 P2-2): the server-only time the hosted CAS set the order's active_attempt_id (create / install / rotate). The sweep's hosted window counts from it, so a fresh rotation whose attempt record is still being written is never mistaken for an aged orphan — bookkeeping, not a contract fact"
+  },
+  "sweep_park": {
+   "class": "lifecycle",
+   "reason": "pending-sweep r3: the server-only { reason, at } the sweep's ONE guarded park writes with payment_status manual_reconciliation — why a person now owns the order. Bookkeeping, not a contract fact"
+  },
+  "abandoned_by": {
+   "class": "lifecycle",
+   "reason": "pending-sweep r3 (owner 11-19): 'sweep_never_issued' — the sweep discarded a PROVABLY never-issued order to the «Descartar» end state (cancelled / abandoned) in ONE guarded transaction. Audit bookkeeping, not a contract fact"
+  },
+  "abandoned_at": {
+   "class": "stamp",
+   "reason": "pending-sweep r3: when the sweep discarded a provably never-issued order — audit timestamp"
+  },
   "paid_strand_seen_at": {
    "class": "stamp",
    "reason": "audit / notification timestamp — bookkeeping"
@@ -2277,6 +2297,7 @@
   "resolving_claim_id@xpizza-functions/payments/review-attest.js#refusal": "payment / claim state-machine internal: it gates WHETHER a materialize / refund / abandon / recovery step runs; that money effect is asserted through the OUTCOME facts (status, payment_status, refund records) in S5–S10 (P2), never through this field",
   "resolving_phase@xpizza-functions/payments/review-attest.js#refusal": "payment / claim state-machine internal: it gates WHETHER a materialize / refund / abandon / recovery step runs; that money effect is asserted through the OUTCOME facts (status, payment_status, refund records) in S5–S10 (P2), never through this field",
   "customer_name@xpizza-dispatch/index.html<script@0>#confirmCancelOrder": "the cancel-confirm dialog's display text — the styledConfirm sub + body (ce4c02252 move, index.html:3780/3781) name «{customer_name}» so the dispatcher sees whose order they are cancelling; display text in the confirm, never used in math — never an amount, a collector or a selector of money (the void/refund is decided by cancelOrderCore from the order's own payment state, not this name).",
+  "created_at@xpizza-functions/payments/manual-aging.js#noteManualAging": "pending-sweep R2: the order's age decides only whether a person's parked order (manual_reconciliation / manual_review) raises the daily 48 h dispatcher alert — never an amount, never a status or payment change (the order is never written)",
   "resolution@xpizza-functions/ledger/projector.js#projectOrder": "ledger S3 (Codex #114 #4): the PRESENCE of resolve-manual close_fulfilled's marker (resolution offline_fulfilled) puts the order on the MANUAL HOLD — nothing is posted; never an amount or a selector of money",
   "created_at@xpizza-functions/ledger/projector.js#projectOrder": "ledger S3 (Codex #110 r2 condition): the AUTHORITATIVE order date — every journal is DATED by it (the snapshot's created_at is informational); never an amount or a selector of money",
   "active_attempt_id@xpizza-functions/ledger/projector.js#projectOrder": "ledger S3: selects WHICH paid attempt is the order's sale (the primary collection); any other paid attempt goes to customer_refund_suspense — the amounts are the PROVIDER-reported ones, never this pointer's",

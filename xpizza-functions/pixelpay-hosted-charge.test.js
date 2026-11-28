@@ -98,11 +98,11 @@ let pass = 0; const ok = (n) => { console.log(`  ✓ ${n}`); pass++; };
     ok('cancel_pending/voided/refund_pending/manual → closed (no new checkout)');
   }
 
-  // 7. expired created (TTL passed, never paid) → rotate to a fresh attempt
+  // 7. expired created (TTL + the 15-min callback grace passed, never paid) → rotate to a fresh attempt
   {
     const db = makeDb({
       orders: { O1: { ...PENDING, active_attempt_id: 'AT1', payment_fingerprint: FP } },
-      payment_attempts: { AT1: { hosted_state: 'created', hosted_order_id: 'O1-AT1', hosted_expires_at: NOW - 1, hosted_checkout_url: 'https://pay/OLD' } }
+      payment_attempts: { AT1: { hosted_state: 'created', hosted_order_id: 'O1-AT1', hosted_expires_at: NOW - 16 * 60000,   /* pending-sweep B3: past the 15-min callback grace (inside it: in_progress, payments/rotation-grace.test.js) */ hosted_checkout_url: 'https://pay/OLD' } }
     });
     const r = await acquireHostedAttempt(db, 'O1', PENDING, FP, NOW, [], seqIds('AT2'), () => 'TOK2');
     assert.strictEqual(r.outcome, 'claimed');

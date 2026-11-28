@@ -19,6 +19,8 @@ const TV = require('./catalog/text-version');   // r1b: malformedBindingOf's tex
 // Hosted checkout validity window (the `expired_at` we send PixelPay). After this, the
 // old checkout is no longer payable → a fresh attempt may be created.
 const HOSTED_TTL_MS = 45 * 60 * 1000;
+const ROTATE_GRACE_MS = 15 * 60 * 1000;   // pending-sweep B3: PixelPay retries the paid callback 3×/15 min after expiry (the sweep's GRACE_MS)
+const parkedForPerson = (o) => !!o && (o.status === 'cancelled' || ['manual_reconciliation', 'manual_review', 'abandoned', 'refunded', 'refund_pending'].includes(o.payment_status) || (typeof o.payment_status === 'string' && o.payment_status.startsWith('resolving_')));   // Codex #198 P2-2 + #203 P1-1: a person is deciding, or the order is closed (a sweep discard, a cancel, a refund) — no fresh checkout, checked inside the CAS and before any claim
 
 function genPollToken() {
   return crypto.randomBytes(12).toString('base64url'); // public token for the _complete status poll
@@ -135,8 +137,11 @@ async function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint
             // I10: one live payable checkout → reuse it.
             const rf = reuseGuard ? await reuseGuard({ restaurant_id: order.restaurant_id, order_type: order.order_type, delivery_snapshot: order.delivery_snapshot, hub_lat: order.hub_lat, hub_lng: order.hub_lng, lat: order.lat, lng: order.lng }) : null; if (rf) return { outcome: 'delivery_refused', refusal: rf }; return { outcome: 'reuse', attempt_id: order.active_attempt_id, checkout_url: att.hosted_checkout_url, poll_token: att.poll_token };   // envío limit r5 §2.3(c): a reuse is a resume — the guard judges the stored order first
           }
-          // expired 'created' (TTL passed, never paid) → old checkout is dead → fresh attempt.
-          decided = { kind: 'rotate', newAaid: candidate, fromAaid: order.active_attempt_id };
+          // expired 'created' (TTL passed, never paid) → old checkout is dead → fresh attempt — but only past PixelPay's 15-min
+          // callback-retry grace (pending-sweep B3, owner Q-B3): inside it a paid callback may still land, so the caller hears in_progress
+          const exp = Number(att.hosted_expires_at) || 0;
+          if ((exp && exp <= now && now <= exp + ROTATE_GRACE_MS) || (!exp && att.hosted_checkout_url)) return { outcome: 'in_progress', attempt_id: order.active_attempt_id };   // Codex #192 P2-3: an ISSUED checkout with no known expiry is never rotated (B2's L3 exit parks it for a person after the window)
+          decided = { kind: 'rotate', newAaid: candidate, fromAaid: order.active_attempt_id, issued: att.hosted_checkout_url ? { hosted_order_id: att.hosted_order_id || `${orderId}-${order.active_attempt_id}` } : null };   // issued = a URL was handed out
         } else if (['cancel_pending', 'cancelled', 'voided', 'refund_pending', 'manual_reconciliation'].includes(st)) {
           return { outcome: 'closed', reason: st };                     // closed/ambiguous → no new checkout
         } else {
@@ -170,19 +175,20 @@ async function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint
       if (memberForeign(c, pendingOrderRecord)) return c;                   // r1: nor a foreign member (the authoritative re-check below refuses)
       if (c.payment_status === 'confirmed') return c;
       if (tipBindingConflict(c, incomingTip) || paymentBindingConflict(c, fingerprint, canon, a8)) return c;     // the CAS: (tip, format, fingerprint) on the record held
+      if (parkedForPerson(c)) return c;                                     // a parked order (the sweep / a resolver owns it): no pointer write; refused below
       if (decided.kind === 'install') {
         if (c.active_attempt_id) return c;
         const fill = c.payment_fingerprint || installFingerprint(c, fingerprint, canon, a8);   // 1D D4-b: legacy record → `fingerprint`, unchanged
         if (!fill) return c;                                                              // canonical, uncomputable → no install (the re-read refuses)
-        return { ...c, active_attempt_id: decided.newAaid, payment_fingerprint: fill };
+        return { ...c, active_attempt_id: decided.newAaid, payment_fingerprint: fill, active_attempt_at: now };   // pending-sweep (Codex #192 P2-2): the pointer's own time on an existing order (a create's is its created_at)
       }
       if (decided.kind === 'recover') {
         if (c.active_attempt_id !== decided.reuseAaid) return c;
-        return c;
+        return { ...c, active_attempt_at: now };   // Codex #198 P2-2: a same-pointer recovery stamps its time — a sweep that judged the order before it no-ops
       }
       if (decided.kind === 'rotate') {
         if (c.active_attempt_id !== decided.fromAaid) return c;
-        return { ...c, active_attempt_id: decided.newAaid };
+        return { ...c, active_attempt_id: decided.newAaid, active_attempt_at: now };   // a rotation's pointer time: the sweep never mistakes it for an aged orphan
       }
       return c;
     });
@@ -197,9 +203,11 @@ async function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint
     { const t = tipBindingConflict(committed, incomingTip); if (t) return conflictOutcome(t); }   // S2: post-txn tip
     { const d = paymentBindingConflict(committed, fingerprint, canon, a8); if (d) return conflictOutcome(d); }   // advisory post-txn
     const winner = committed.active_attempt_id;
+    if (parkedForPerson(committed)) return { outcome: 'closed', reason: committed.payment_status };   // Codex #198 P2-2: whichever commits first wins — a parked order issues nothing
 
     const wonFresh = (decided.kind === 'create' || decided.kind === 'install' || decided.kind === 'rotate') && winner === decided.newAaid;
     const wonRecover = decided.kind === 'recover' && winner === decided.reuseAaid;
+    if (decided.kind === 'rotate' && decided.issued && winner === decided.newAaid) await require('./lib/payment-alert').paymentAlert(db, 'expired_attempt_rotated', { orderId, rotated_attempt_id: decided.fromAaid, hosted_order_id: decided.issued.hosted_order_id });   // pending-sweep B3: OUR committed rotation of an ISSUED checkout — ONE best-effort alert (H0 paid_superseded is the durable backstop)
     if (wonFresh || wonRecover) {
       const attemptId = winner;
       const hostedOrderId = `${orderId}-${attemptId}`;
@@ -250,7 +258,8 @@ async function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint
 // OPEN (treats as "do not gate") — a DB hiccup must never block a sale.
 async function classifyHostedAttempt(db, orderId, fingerprint, now, canonicalFp = null, a8Fp = null, incomingTip = 0) {
   const order = (await require('./lib/rtdb-gate').afterGets(db.ref(`orders/${orderId}`), (r) => r.once('value'))).val();
-  const r = await classifyFromOrder(db, order, fingerprint, now, canonicalFp, a8Fp, incomingTip);
+  const r0 = await classifyFromOrder(db, order, fingerprint, now, canonicalFp, a8Fp, incomingTip);
+  const r = r0 && r0.willIssueFreshUrl && parkedForPerson(order) ? { willIssueFreshUrl: false, outcome: 'closed' } : r0;   // Codex #198 P2-2 parity: acquire mints nothing on a parked order
   /* 1D D4-b §A.6: the order binding FORMAT this request is bound to, from the SAME snapshot. Reported ONLY when the
      record is tagged canonical, so every untagged result object is byte-identical to today's. */
   const f = formatOf(order, 'fp_format');
@@ -292,6 +301,7 @@ async function classifyFromOrder(db, order, fingerprint, now, canonicalFp, a8Fp 
     if (Number(att.hosted_expires_at) > now && att.hosted_checkout_url) {
       return { willIssueFreshUrl: false, outcome: 'reuse' };         // live checkout → existing URL, no new one
     }
+    { const exp = Number(att.hosted_expires_at) || 0; if ((exp && exp <= now && now <= exp + ROTATE_GRACE_MS) || (!exp && att.hosted_checkout_url)) return { willIssueFreshUrl: false, outcome: 'in_progress' }; }   // B3 parity: the callback grace + an issued checkout with no known expiry
     return { willIssueFreshUrl: true };                              // expired/urless created → rotate (fresh URL)
   }
   if (['cancel_pending', 'cancelled', 'voided', 'refund_pending', 'manual_reconciliation'].includes(st)) {

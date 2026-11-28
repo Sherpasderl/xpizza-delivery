@@ -733,6 +733,10 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "payments/sweep-exit.js|exitPastWindow|once|payment_attempts": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "phone/flag.js|phoneWireStrict|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -1893,6 +1897,9 @@
   ],
   "payments/sdk/token-queue.js|page": [
    "payments/sdk/functions.js|exports.sweepSdkPayments > payments/sdk/sweeper.js|sweepSdkPayments > payments/sdk/token-queue.js|drainProviderDeletes > payments/sdk/token-queue.js|page"
+  ],
+  "payments/sweep-exit.js|exitPastWindow": [
+   "index.js|exports.sweepStalePending > index.js|toPerson > payments/sweep-exit.js|exitPastWindow"
   ],
   "phone/flag.js|phoneWireStrict": [
    "index.js|chargeOnlineApp.all > phone/flag.js|phoneWireStrictNow > phone/flag.js|phoneWireStrict",

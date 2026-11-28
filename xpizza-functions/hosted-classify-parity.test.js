@@ -70,7 +70,17 @@ const FIXTURES = [
     payment_attempts: { AT1: { hosted_state: 'created', hosted_expires_at: NOW + 10000, hosted_checkout_url: 'https://pay/X' } } } },
   { name: 'expired created → rotate (fresh URL)', fp: FP, init: {
     orders: { O1: { ...PENDING, active_attempt_id: 'AT1', payment_fingerprint: FP } },
+    payment_attempts: { AT1: { hosted_state: 'created', hosted_order_id: 'O1-AT1', hosted_expires_at: NOW - 16 * 60000, hosted_checkout_url: 'https://pay/OLD' } } } },
+  { name: 'expired created INSIDE the 15-min callback grace → in_progress (pending-sweep B3)', fp: FP, init: {
+    orders: { O1: { ...PENDING, active_attempt_id: 'AT1', payment_fingerprint: FP } },
     payment_attempts: { AT1: { hosted_state: 'created', hosted_order_id: 'O1-AT1', hosted_expires_at: NOW - 1, hosted_checkout_url: 'https://pay/OLD' } } } },
+  { name: 'issued created with NO known expiry → in_progress (Codex #192 P2-3)', fp: FP, init: {
+    orders: { O1: { ...PENDING, active_attempt_id: 'AT1', payment_fingerprint: FP } },
+    payment_attempts: { AT1: { hosted_state: 'created', hosted_order_id: 'O1-AT1', hosted_checkout_url: 'https://pay/OLD' } } } },
+  { name: 'a PARKED order (manual_reconciliation), no pointer → closed, never an install (Codex #198 P2-2)', fp: FP, init: {
+    orders: { O1: { ...PENDING, payment_status: 'manual_reconciliation', payment_fingerprint: FP } } } },
+  { name: 'a PARKED order (manual_reconciliation), pointer with no record → closed, never a recovery (Codex #198 P2-2)', fp: FP, init: {
+    orders: { O1: { ...PENDING, payment_status: 'manual_reconciliation', active_attempt_id: 'AT1', payment_fingerprint: FP } } } },
   { name: 'created but no URL → rotate (fresh URL)', fp: FP, init: {
     orders: { O1: { ...PENDING, active_attempt_id: 'AT1', payment_fingerprint: FP } },
     payment_attempts: { AT1: { hosted_state: 'created', hosted_expires_at: NOW + 10000 } } } },
@@ -127,7 +137,7 @@ let pass = 0; const ok = (n) => { console.log(`  ✓ ${n}`); pass++; };
     assert.strictEqual(cls.outcome, 'reuse');
     // 2) STATE DRIFT before the authoritative acquire: the checkout expires (models another actor / real
     //    wall-clock between the two reads — same NOW, so this is pure state drift, not clock drift).
-    await db.ref('payment_attempts/AT1').update({ hosted_expires_at: NOW - 1 });
+    await db.ref('payment_attempts/AT1').update({ hosted_expires_at: NOW - 16 * 60000 });
     // 3) acquire now ROTATES — but the cart is 86'd → item_unavailable, and NOTHING is written.
     const beforeOrders = JSON.stringify(db.getAt('orders'));
     const beforeAttempts = JSON.stringify(db.getAt('payment_attempts'));
@@ -147,7 +157,7 @@ let pass = 0; const ok = (n) => { console.log(`  ✓ ${n}`); pass++; };
   // OR errored → []) → the CAS proceeds and rotates to a fresh attempt. A DB hiccup never blocks a sale.
   {
     const db = makeDb(LIVE_INIT);
-    await db.ref('payment_attempts/AT1').update({ hosted_expires_at: NOW - 1 });
+    await db.ref('payment_attempts/AT1').update({ hosted_expires_at: NOW - 16 * 60000 });
     const acq = await acquireHostedAttempt(db, 'O1', PENDING, FP, NOW, [], seqIds('ATy'), () => 'TOKy');
     assert.strictEqual(acq.outcome, 'claimed');
     assert.strictEqual(acq.attempt_id, 'ATy');
