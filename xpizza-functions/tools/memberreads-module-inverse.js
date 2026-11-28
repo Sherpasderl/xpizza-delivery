@@ -1,6 +1,6 @@
 'use strict';
 // PLAN-3a-capp-member-reads (1)+(2) — the test-only INVERSE of 3a's index.js additions on train asm9 (base 604e96ab5; rebuilt there from asm8 b6f6b82b1, where index.js is byte-identical): the
-// getMyFavorites / setFavorite exports (5a84271f3; asm8 ccdec7d6) the getMyLastTip export (32a4ce6e2; asm8 7e708d3a), PLAN-3a-addr's useMyAddress export (b08f3c30e), V-10's deleteMyAddress export (capp-v6-v10-address, after both later pins), and the portal «Marketing» offer exports (78e241bed) + the Anuncio exports (5ea3340e9), all pure insertions inside checkout's
+// getMyFavorites / setFavorite exports (5a84271f3; asm8 ccdec7d6) the getMyLastTip export (32a4ce6e2; asm8 7e708d3a), PLAN-3a-addr's useMyAddress export (b08f3c30e), V-10's deleteMyAddress + editMyAddress exports (capp-v6-v10-address, after both later pins), and the portal «Marketing» offer exports (78e241bed) + the Anuncio exports (5ea3340e9), all pure insertions inside checkout's
 // endpoints block; + reviews v2 S3 (feat/merchant-reviews-v2-3a): the getMerchantReviews + setMyName exports and the
 // stampRatingFulfilment event-time line (owner-approved r6.2 build, advisor 11-15); + the 4 customer-push exports (PLAN-3a-capp-push-tokens r0 §2, advisor GO 11-16). Generated from each commit's own `git show -U0 <commit> -- index.js` (added lines only); unapplying both returns
 // index.js to 604e96ab5 byte-for-byte (memberreads-wiring.guard). Composed into the index.js fold chains of the wiring guards that pin
@@ -107,9 +107,9 @@ const HUNKS = Object.freeze([
  {
   "commit": "capp-v6-v10-address",
   "after": ["aaeb8f277", "099c280e4"],
-  "label": "V-10 (PLAN-capp-v6-gaps-r4): the deleteMyAddress export (advisor GO 11-27)",
+  "label": "V-10 (PLAN-capp-v6-gaps-r4): the deleteMyAddress + editMyAddress exports (advisor GO 11-27; edit mockup C9wiJNfW)",
   "file": "index.js",
-  "now": ");\n// V-10 (PLAN-capp-v6-gaps-r4): the capp removes ONE saved address — useMyAddress's CAS + parent transaction; deleting the selection\n// clears it and bumps the rev in the same write\nexports.deleteMyAddress = onRequest(\n  { region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 },\n  require('./my-address').makeDeleteMyAddress({ getDatabase, getAuth, checkRateLimit }).deleteMyAddress,\n",
+  "now": "// V-10 (PLAN-capp-v6-gaps-r4): the capp removes ONE saved address — useMyAddress's CAS + parent transaction; deleting the selection\n// clears it and bumps the rev in the same write\nexports.deleteMyAddress = onRequest(\n  { region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 },\n  require('./my-address').makeDeleteMyAddress({ getDatabase, getAuth, checkRateLimit }).deleteMyAddress,\n);\n// V-10 (PLAN-capp-v6-gaps-r4; owner-approved mockup C9wiJNfW): the capp edits ONE saved address — {label, details} and the pin unit\n// {detected, lat, lng}; the same CAS + parent transaction; an edit of the selection bumps the rev\nexports.editMyAddress = onRequest(\n  { region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 },\n  require('./my-address').makeEditMyAddress({ getDatabase, getAuth, checkRateLimit }).editMyAddress,\n);\n",
   "was": ""
  }
 ]);

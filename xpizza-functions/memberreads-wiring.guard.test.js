@@ -51,11 +51,11 @@ assert.strictEqual(unapplyMemberReadsModule('tb-unowned.js', 'x\n'), 'x\n', 'an 
 ok('a byte inside a hunk, a duplicated hunk, a byte outside, an unowned file and a ONE-BYTE export change are each detected');
 
 // wired: the four exports exist where the hunks say, through the member-auth modules
-for (const [name, mod] of [['getMyFavorites', 'my-favorites'], ['setFavorite', 'my-favorites'], ['getMyLastTip', 'my-last-tip'], ['useMyAddress', 'my-address'], ['deleteMyAddress', 'my-address']]) {
+for (const [name, mod] of [['getMyFavorites', 'my-favorites'], ['setFavorite', 'my-favorites'], ['getMyLastTip', 'my-last-tip'], ['useMyAddress', 'my-address'], ['deleteMyAddress', 'my-address'], ['editMyAddress', 'my-address']]) {
   assert.ok(new RegExp(`exports\\.${name} = onRequest\\(`).test(src), `🔴 ${name} onRequest missing`);
   assert.ok(src.includes(`require('./${mod}')`), `🔴 ${mod} require missing`);
 }
-ok('wired: getMyFavorites, setFavorite, getMyLastTip, useMyAddress and deleteMyAddress are onRequest exports over my-favorites / my-last-tip / my-address');
+ok('wired: getMyFavorites, setFavorite, getMyLastTip, useMyAddress, deleteMyAddress and editMyAddress are onRequest exports over my-favorites / my-last-tip / my-address');
 // PLAN-3a-capp-push-tokens r0 §2 (advisor GO 11-16): the 4 customer-push endpoints the capp's api calls by name, each an onRequest over the
 // ONE makeCustomerPush factory with the account origins (the over-HTTP behaviour: test/customer-push-wiring.emulator.test.js)
 {
@@ -83,7 +83,7 @@ ok('wired: getMyFavorites, setFavorite, getMyLastTip, useMyAddress and deleteMyA
   assert.ok(unapplyAfter('index.js', src, '099c280e4').includes(after[1].now), '🔴 ADDR-AFTER: the push block (in 099c280e4) is NOT peeled at that pin');
   assert.strictEqual(unapplyAfter('index.js', src, 'f00ba4'), src, '🔴 PW-AFTER: an unknown revision peels nothing');
   for (const h of after) assert.throws(() => unapplyAfter('index.js', src + h.now, 'aaeb8f277'), /occurs 2 times/, `🔴 PW-AFTER: a duplicated ${h.commit} hunk is detected`);
-  ok('unapplyAfter peels exactly the hunks a pin lacks (aaeb8f277: address + push; 099c280e4: address only — useMyAddress and the V-10 delete export); an unknown revision peels nothing; a duplicate is detected');
+  ok('unapplyAfter peels exactly the hunks a pin lacks (aaeb8f277: address + push; 099c280e4: address only — useMyAddress and the V-10 delete + edit exports); an unknown revision peels nothing; a duplicate is detected');
 }
 
 // registration: the fold guards that pin index.js to a fixed train revision compose this layer (the s2bext / s1srv pattern)
