@@ -2149,6 +2149,7 @@
     "xpizza-functions/test/unassign.emulator.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js",
+    "xpizza-functions/tools/emulator-ports.guard.test.js",
     "xpizza-functions/tools/registry-writers.test.js",
     "xpizza-track/tracker-glide.guard.test.js"
    ],
@@ -2329,6 +2330,7 @@
     "xpizza-functions/test/web-sdk-loader.emulator.test.mjs",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js",
+    "xpizza-functions/tools/emulator-ports.guard.test.js",
     "xpizza-functions/tracking/driver-orders.guard.test.js",
     "xpizza-functions/tracking/stacked-pickup-pointer-parity.test.js"
    ],
