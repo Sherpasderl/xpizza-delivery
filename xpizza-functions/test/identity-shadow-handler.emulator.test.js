@@ -289,7 +289,7 @@ function post(handler, body) {
        leaves the checkout LIVE, the call takes the `reuse` path, and `flow.respond` returns before the
        report. The cell would then be asserting two heartbeats against a request that deliberately
        issues nothing, and the honest failure would look like a missing heartbeat. */
-    await db.ref(`payment_attempts/${attempt1}`).update({ hosted_expires_at: Date.now() - 60000 });
+    await db.ref(`payment_attempts/${attempt1}`).update({ hosted_expires_at: Date.now() - 16 * 60000 });   // past #10's 15-min callback grace (pending-sweep B3): inside it nothing rotates (in_progress)
     const second = await post(app.chargeOnlineOrder, cardBody('CARD-ROT'));
     assert.strictEqual(second.status, 200, `the rotation issued: ${second.text}`);
     const attempt2 = second.json.attempt_id;

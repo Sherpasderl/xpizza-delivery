@@ -50,7 +50,7 @@ async function rotatedOrder(oid) {
   const r1 = await acquireHostedAttempt(db, oid, pendingRecord(oid), FP, T0, [], gen([A1]), () => 'POLL1');
   assert.strictEqual(r1.outcome, 'claimed');
   await db.ref(`payment_attempts/${A1}`).update({ hosted_state: 'created', hosted_checkout_url: 'https://pay/1' });
-  const later = T0 + HOSTED_TTL_MS + 60 * 1000;
+  const later = T0 + HOSTED_TTL_MS + 16 * 60 * 1000;   // past #10's 15-min callback grace (pending-sweep B3): inside it nothing rotates (in_progress)
   const r2 = await acquireHostedAttempt(db, oid, pendingRecord(oid), FP, later, [], gen([A2]), () => 'POLL2');
   assert.strictEqual(r2.outcome, 'claimed', 'rotation');
   assert.strictEqual((await val(`orders/${oid}`)).active_attempt_id, A2, 'premise: rotated to A2');
@@ -62,7 +62,7 @@ async function realSuperseded(oid, a1, a2, paidAt) {
   const gen = (ids) => () => ids.shift();
   assert.strictEqual((await acquireHostedAttempt(db, oid, pendingRecord(oid), FP, T0, [], gen([a1]), () => 'P1')).outcome, 'claimed');
   await db.ref(`payment_attempts/${a1}`).update({ hosted_state: 'created', hosted_checkout_url: 'https://pay/1' });
-  const later = T0 + HOSTED_TTL_MS + 60 * 1000;
+  const later = T0 + HOSTED_TTL_MS + 16 * 60 * 1000;   // past #10's 15-min callback grace (pending-sweep B3): inside it nothing rotates (in_progress)
   assert.strictEqual((await acquireHostedAttempt(db, oid, pendingRecord(oid), FP, later, [], gen([a2]), () => 'P2')).outcome, 'claimed');
   const r = await handleHostedCallback(webhookDeps(), paidCb(oid, a1), paidAt);
   assert.strictEqual(r.outcome, 'attempt_superseded', `premise ${oid}: the webhook acks attempt_superseded`);
