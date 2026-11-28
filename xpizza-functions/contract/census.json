@@ -7647,7 +7647,7 @@
   },
   {
    "id": "xpizza-functions/directory/directory.js#identityFields#hub_lat#0",
-   "line": 47,
+   "line": 50,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -7657,7 +7657,7 @@
   },
   {
    "id": "xpizza-functions/directory/directory.js#identityFields#hub_lng#0",
-   "line": 48,
+   "line": 51,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -7667,7 +7667,7 @@
   },
   {
    "id": "xpizza-functions/directory/directory.js#buildDirectory>anon#restaurant_id#0",
-   "line": 157,
+   "line": 165,
    "kind": "member",
    "facts": [
     "BRAND"
@@ -7677,7 +7677,7 @@
   },
   {
    "id": "xpizza-functions/directory/directory.js#sendJson#status#0",
-   "line": 176,
+   "line": 184,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -7690,7 +7690,7 @@
   },
   {
    "id": "xpizza-functions/directory/directory.js#handleDirectory#status#0",
-   "line": 183,
+   "line": 191,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -7703,7 +7703,7 @@
   },
   {
    "id": "xpizza-functions/directory/directory.js#handleDirectory#status#1",
-   "line": 188,
+   "line": 196,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -60368,7 +60368,7 @@
    "file": "xpizza-functions/platform-manifest.js",
    "fn": "deriveCorsLists",
    "base": "o",
-   "line": 144,
+   "line": 145,
    "how": "spread",
    "rule": "server:infra"
   },
@@ -60376,7 +60376,7 @@
    "file": "xpizza-functions/platform-manifest.js",
    "fn": "deriveCorsLists",
    "base": "o",
-   "line": 144,
+   "line": 145,
    "how": "spread",
    "rule": "server:infra"
   },
