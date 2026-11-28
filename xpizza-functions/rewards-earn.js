@@ -26,11 +26,14 @@ async function isDeleted(db, uid) {
 // compensate — null user_rewards/{uid} — if it's now tombstoned. Deletion writes the tombstone and the
 // user_rewards/{uid} null ATOMICALLY (account-lib's single update map), so this read either sees the
 // tombstone (→ we purge our zombie) or the deletion's own null removes the node. No residual window.
-async function creditNode(db, uid, rid, ledgerId, delta, entry) {
+// `blockedBy` (earn only): the order's reverse_${orderId} key — a reversal that landed first (its 0-delta tombstone) blocks the credit in
+// this SAME transaction (PLAN-5f-earn-tombstone: whichever of earn / reversal commits second sees the first).
+async function creditNode(db, uid, rid, ledgerId, delta, entry, blockedBy = null) {
   const ref = db.ref(`user_rewards/${uid}/${rid}`);
   const tx = await ref.transaction((cur) => {
     cur = cur || {};
     if (cur.ledger && cur.ledger[ledgerId] !== undefined) return;                 // already applied → idempotent abort
+    if (blockedBy && cur.ledger && cur.ledger[blockedBy] !== undefined) return;   // the order was already reversed → never credit it
     const next = { ...cur, balance: (Number(cur.balance) || 0) + delta, ledger: { ...(cur.ledger || {}), [ledgerId]: entry } };
     next.lifetime = (Number(cur.lifetime) || 0) + (delta > 0 ? delta : 0);         // lifetime = cumulative EARNED only
     return next;
@@ -55,7 +58,7 @@ async function creditEarnForOrder(db, { orderId, order, now }) {
     const { delta: earnDelta } = computeEarn({ items: order.items, subtotalCents: Number(order.subtotal_cents), restaurantId: rid });
     if (!Number.isInteger(earnDelta) || earnDelta <= 0) return { credited: false, delta: 0 };
     if (await isDeleted(db, uid)) return { credited: false, delta: 0 };            // never recreate a purged node
-    const { applied } = await creditNode(db, uid, rid, `earn_${orderId}`, earnDelta, ledgerEntry({ type: 'earn', delta: earnDelta, orderId, now }));
+    const { applied } = await creditNode(db, uid, rid, `earn_${orderId}`, earnDelta, ledgerEntry({ type: 'earn', delta: earnDelta, orderId, now }), `reverse_${orderId}`);
     return { credited: applied, delta: applied ? earnDelta : 0 };
   } catch (e) { console.error(`rewards earn: failed ${orderId}`, e && e.message); return { credited: false, delta: 0 }; }
 }
@@ -79,39 +82,51 @@ async function creditWelcome(db, { uid, phoneHash, restaurantId, now }) {
   } catch (e) { console.error(`rewards welcome: failed`, e && e.message); return { credited: false }; }
 }
 
-// Reverse earn on refund/cancel. Idempotent (reverse_${orderId} ledger key), self-guarded (no-op unless the
-// order actually earned — reads the authoritative earn_${orderId} entry), NEVER recreates an absent/deleted
-// node. A clawback reclaims only UNCOMMITTED balance (balance − reserved), so it can never drop balance below
-// the points already held by an in-flight redemption — maintaining the balance >= reserved invariant the B1
-// reservation layer depends on (Phase-B1 money-gate: a clawback of the earning order must not under-
+// Reverse earn on refund/cancel. Idempotent (reverse_${orderId} ledger key). A clawback reclaims only UNCOMMITTED balance
+// (balance − reserved), so it can never drop balance below the points already held by an in-flight redemption — maintaining the
+// balance >= reserved invariant the B1 reservation layer depends on (Phase-B1 money-gate: a clawback of the earning order must not under-
 // collateralize a live reserve → free discount + minted points). Lifetime is untouched (clawback ≠ un-earn).
-// Returns { reversed, ok }. `ok:false` ONLY on a real FAILURE (exception, or the reduction tx needed to run
-// but didn't land) → the caller journals a durable ledger-repair retry (cancel-order-core A). Legit no-ops
-// (no uid / purged / never earned / already reversed) are ok:true — nothing to repair.
+// PLAN-5f-earn-tombstone (Codex #214 P2-6): the earned amount is read INSIDE the node transaction (never a pre-read), and an order that has
+// NOT earned (yet) gets a 0-delta reverse_${orderId} TOMBSTONE, so a delayed / retried completion earn that commits later aborts on it
+// (creditNode's blockedBy). Whichever of the two commits second sees the first. An absent node (a member who never earned) is created at 0
+// for the tombstone — with creditNode's own deleted-uid rules (pre-check + post-commit purge), so a purged account is never recreated.
+// Returns { reversed, ok }. `ok:false` ONLY on a real FAILURE (exception, or the transaction needed to land and didn't) → the caller journals
+// a durable ledger-repair retry (cancel-order-core A). A tombstone or an already-reversed order is ok:true, reversed:false.
 async function reverseEarnForOrder(db, { orderId, order, now }) {
   try {
     if (!order || !order.customer_uid) return { reversed: false, ok: true };
     const uid = order.customer_uid;
     const rid = order.restaurant_id || 'x_pizza';
-    if (await isDeleted(db, uid)) return { reversed: false, ok: true };            // purged node → nothing to reverse
-    const earnEntry = (await db.ref(`user_rewards/${uid}/${rid}/ledger/earn_${orderId}`).get()).val();
-    const earned = earnEntry && Number(earnEntry.delta);
-    if (!Number.isFinite(earned) || earned <= 0) return { reversed: false, ok: true };   // never earned → no-op
+    if (await isDeleted(db, uid)) {                                                // a deleted account: nothing to reverse, never recreate —
+      await db.ref(`user_rewards/${uid}`).set(null);                               // and ALWAYS purge a residual node an earlier failed compensation
+      return { reversed: false, ok: true };                                        // left (Codex #215); a failed purge throws → ok:false, the repair stays
+    }
     const reverseId = `reverse_${orderId}`;
-    const ref = db.ref(`user_rewards/${uid}/${rid}`);
-    const tx = await ref.transaction((cur) => {
-      if (cur === null) return null;                                               // null-first-safe; absent → no recreate
-      if (cur.ledger && cur.ledger[reverseId] !== undefined) return;               // already reversed → idempotent abort
+    const earnId = `earn_${orderId}`;
+    let clawed = false;
+    const tx = await db.ref(`user_rewards/${uid}/${rid}`).transaction((cur) => {
+      clawed = false;
+      if (cur && cur.ledger && cur.ledger[reverseId] !== undefined) return;       // already reversed / tombstoned → idempotent abort
+      const earnEntry = cur && cur.ledger ? cur.ledger[earnId] : null;
+      const earned = earnEntry ? Number(earnEntry.delta) : 0;
+      if (!Number.isFinite(earned) || earned <= 0) {                               // not earned (yet) → the tombstone blocks a later earn
+        const tomb = ledgerEntry({ type: 'clawback', delta: 0, orderId, now });
+        return cur ? { ...cur, ledger: { ...(cur.ledger || {}), [reverseId]: tomb } } : { balance: 0, lifetime: 0, ledger: { [reverseId]: tomb } };
+      }
+      clawed = true;
       const oldBal = Number(cur.balance) || 0;
       const reserved = Number(cur.reserved) || 0;
       const reduction = Math.min(earned, Math.max(0, oldBal - reserved));          // reclaim ONLY uncommitted balance
       const balance = oldBal - reduction;                                          // ≥ reserved (and ≥ 0); never mints
       return { ...cur, balance, ledger: { ...(cur.ledger || {}), [reverseId]: ledgerEntry({ type: 'clawback', delta: -reduction, orderId, now }) } };   // delta = ACTUAL reduction → Σledger survives the clamp
     });
+    if (tx.committed && await isDeleted(db, uid)) {                                // a deletion raced in around our write (as creditNode)
+      await db.ref(`user_rewards/${uid}`).set(null);                               // compensate: purge a recreated zombie node
+      return { reversed: false, ok: true };
+    }
     const v = tx.snapshot.val();
-    const present = !!(v && v.ledger && v.ledger[reverseId] !== undefined);        // the reverse entry landed (by us now, or already there)
-    // ok unless the clawback was needed but never landed (contention/abort with the node still un-reversed) → repairable.
-    return { reversed: !!(tx.committed && present), ok: present };
+    const present = !!(v && v.ledger && v.ledger[reverseId] !== undefined);        // the reverse entry / tombstone landed (by us now, or already there)
+    return { reversed: !!(tx.committed && clawed && present), ok: present };
   } catch (e) { console.error(`rewards reverse: failed ${orderId}`, e && e.message); return { reversed: false, ok: false }; }
 }
 

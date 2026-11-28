@@ -119,7 +119,7 @@ async function writeMirror(mirror, alarm, rid, payload) {
     return { mirrored: true };
   } catch (e) {
     const detail = { restaurantId: rid, version: payload && payload.version, error: String((e && e.message) || e).slice(0, 200) };
-    console.error('catalog_mirror_write_failed', JSON.stringify(detail));
+    console.error('catalog_mirror_write_failed', (e && e.code) || 'error');   // fix/payment-alert-log-kind (Codex #195): kind + code only — the detail goes to the alert record
     try { const r = alarm && alarm('catalog_mirror_write_failed', detail); if (r && typeof r.catch === 'function') r.catch(() => {}); } catch (_) {}
     return { mirrored: false, reason: detail.error };   // the flip STANDS
   }
