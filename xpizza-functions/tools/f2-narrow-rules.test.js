@@ -70,6 +70,31 @@ assert.strictEqual(JSON.stringify(N.narrow(BASE, 'R-pre')), JSON.stringify(BASE)
 assert.deepStrictEqual(BASE.rules.orders['.indexOn'], ['status', 'created_at', 'order_type', 'restaurant_id', 'delivered_by_driver_uid', 'delivered_by_uid', 'delivered_at', 'cancelled_at', 'completed_at', 'refunded_at', 'fulfilled_offline_at', 'extra_payment_review'], 'premise: Q1 indexes (+ the tracker terminal-timestamp indexes) are in the base');
 ok('variants: managers + device clause only in N-full; R-post === N-human; R-pre === base (+Q0 +indexes)');
 
+// ── S1 + G2 (PLAN-2e-S1-G2-rules-r1; convergence r9 §3-S, §3-R G2 gap, §8.6) ──
+{
+  const G = "auth != null && auth.token.handheld !== true && auth.token.customer !== true && root.child('driver_accounts').child(auth.uid).child('deactivated').val() !== true";
+  const DISP = "root.child('dispatchers').child(auth.uid).exists()";
+  const CONTROL = "auth.token.handheld === true && auth.token.customer !== true && auth.token.rid === $rid && auth.token.rid.length > 0 && root.child('restaurants').child(auth.token.rid).child('handhelds').child(auth.uid).child('kind').val() === 'handheld' && root.child('restaurants').child(auth.token.rid).child('handhelds').child(auth.uid).child('revoked').val() === false";
+  assert.strictEqual(BASE.rules.drivers['.read'], G, 'S1-PREMISE the base /drivers read is the global staff read G');
+  assert.ok(!('.read' in (BASE.rules.drivers.$driver_id || {})) && !(BASE.rules.order_control && BASE.rules.order_control.$rid), 'S1-PREMISE no per-driver read and no order_control/$rid in the base');
+  for (const [variant, R] of [['N-human', H], ['N-full', F]]) {
+    assert.strictEqual(R.rules.drivers['.read'], `${G} && ${DISP}`, `S1-DRIVERS-LIST ${variant}: the whole /drivers list is dispatchers only`);
+    assert.strictEqual(R.rules.drivers.$driver_id['.read'], `${G} && (${DISP} || auth.uid === $driver_id)`, `S1-DRIVER-SELF ${variant}: a driver reads only its own record`);
+    for (const leaf of ['/drivers/.read', '/drivers/$driver_id/.read']) assert.ok(N.CHANGED_LEAVES(variant).includes(leaf), `S1-CHANGED ${variant} ${leaf}`);
+  }
+  assert.ok(!('$rid' in H.rules.order_control), 'G2-CONTROL-ABSENT-N-HUMAN: N-human has no order_control/$rid node at all (no device read, no empty node)');
+  assert.ok(!N.CHANGED_LEAVES('N-human').includes('/order_control/$rid/.read'), 'G2-CONTROL-NOT-CHANGED-N-HUMAN');
+  assert.strictEqual(F.rules.order_control.$rid['.read'], CONTROL, 'G2-CONTROL-N-FULL: the device reads its OWN registered, non-revoked rid only');
+  assert.strictEqual(F.rules.order_control['.read'], BASE.rules.order_control['.read'], 'G2-CONTROL-PARENT: the dispatcher grant on order_control/.read is unchanged');
+  assert.deepStrictEqual(N.DEVICE_ALTERNATIVES.map((d) => d.leaf), ['/orders/.read', '/order_control/$rid/.read'], 'G2-DEVICE-ALTERNATIVES: exactly the two pinned device leaves');
+  assert.strictEqual(N.DEVICE_ALTERNATIVES.find((d) => d.leaf === '/order_control/$rid/.read').alternative, CONTROL, 'G2-DEVICE-ALTERNATIVE-EXACT');
+  const dd = JSON.parse(JSON.stringify(BASE)); dd.rules.drivers['.read'] += ' && true';
+  assert.throws(() => N.narrow(dd, 'N-human'), /source drift at \/drivers\/\.read/, 'S1-DRIVERS-DRIFT');
+  const dc = JSON.parse(JSON.stringify(BASE)); dc.rules.order_control.$rid = { '.read': 'auth != null' };
+  assert.throws(() => N.narrow(dc, 'N-full'), /source drift at \/order_control\/\$rid\/\.read/, 'G2-CONTROL-DRIFT: a base order_control/$rid read is drift');
+  ok('S1/G2: /drivers list = dispatchers, a driver reads only itself (both variants); order_control/$rid device read in N-full ONLY, exact, pinned in DEVICE_ALTERNATIVES; drift refused');
+}
+
 // ── every artifact satisfies the device-exclusion contract (N-full with exactly its pinned device alternative) ──
 assert.deepStrictEqual(violations(H.rules), [], 'N-human passes the guard with no device alternative');
 assert.deepStrictEqual(violations(F.rules, N.DEVICE_ALTERNATIVES), [], 'N-full passes with its pinned device alternative');
