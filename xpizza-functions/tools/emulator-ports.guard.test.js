@@ -348,23 +348,28 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
         || (x.type === 'CallExpression' && ((x.callee.type === 'Identifier' && x.callee.name === 'join') || (x.callee.type === 'MemberExpression' && !x.callee.computed && x.callee.property.name === 'join'))
           && x.arguments.length >= 2 && x.arguments[0].type === 'Identifier' && fromMkdtemp(x.arguments[0].name) && x.arguments.slice(1).every((y) => str(y) !== null));
       const out = [];
-      walk(ast, (n) => {
-        if (n.type !== 'ArrayExpression') return;
-        const flagStr = (el) => str(el) ?? (el && el.type === 'TemplateLiteral' ? el.quasis[0].value.cooked : null);
-        if (!n.elements.some((el) => CHROME_FLAG.test(flagStr(el) || ''))) return;
+      const flagStr = (el) => str(el) ?? (el && el.type === 'TemplateLiteral' ? el.quasis[0].value.cooked : null);
+      /* A launch's args = the array's own elements PLUS those of any array nested in them (a spread / conditional such as
+         `...(HEADFUL ? [] : ['--headless=new'])`, asm15 twotab.mjs): ONE launch, never a separate unprofiled one. */
+      const argsOf = (arr) => { const xs = []; for (const el of arr.elements) { if (!el) continue; if (str(el) !== null || el.type === 'TemplateLiteral') xs.push(el); else walk(el, (m) => { if (m.type === 'ArrayExpression') for (const y of m.elements) if (y && (str(y) !== null || y.type === 'TemplateLiteral')) xs.push(y); }); } return xs; };
+      const flagArrays = []; walk(ast, (n) => { if (n.type === 'ArrayExpression' && argsOf(n).some((el) => CHROME_FLAG.test(flagStr(el) || ''))) flagArrays.push(n); });
+      const nested = (n) => flagArrays.some((o) => o !== n && o.start <= n.start && n.end <= o.end);
+      for (const n of flagArrays) {
+        if (nested(n)) continue;   // part of its enclosing launch
         const faults = [];
-        for (const el of n.elements) {
+        const args = argsOf(n);
+        for (const el of args) {
           const t = flagStr(el); if (t === null || !/^--remote-debugging-port/.test(t)) continue;
           if (str(el) !== '--remote-debugging-port=0') faults.push(`debug port «${el.type === 'TemplateLiteral' ? '${…}' : t.slice(24)}» (must be =0)`);
         }
-        const udd = n.elements.filter((el) => /^--user-data-dir=/.test(flagStr(el) || ''));
+        const udd = args.filter((el) => /^--user-data-dir=/.test(flagStr(el) || ''));
         if (udd.length !== 1) faults.push(udd.length ? 'more than one --user-data-dir' : 'no --user-data-dir (the default profile is shared)');
         else { const el = udd[0];
           const ok1 = el.type === 'TemplateLiteral' && el.expressions.length === 1 && el.quasis[0].value.cooked === '--user-data-dir=' && el.quasis[1].value.cooked === ''
             && perRunDir(el.expressions[0]);
           if (!ok1) faults.push('--user-data-dir is not exactly one per-run mkdtemp dir'); }
         out.push({ line: n.loc.start.line, faults });
-      });
+      }
       return out;
     };
     const files = execFileSync('git', ['ls-files', '-z', '--', '*.js', '*.mjs', '*.cjs'], { cwd: REPO, encoding: 'utf8' }).split('\0')
@@ -375,7 +380,7 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
       for (const l of ls) found.push({ f, ...l }); }
     const bad = found.filter((l) => l.faults.length).map((l) => `${l.f}:${l.line}: ${l.faults.join('; ')}`);
     assert.deepStrictEqual(bad, [], '🔴 a Chrome launch can collide with a second heavy slot (or land in an emulator band):\n' + bad.join('\n'));
-    const LAUNCHES = 25;   // pinned (Codex #443): +1 / −1 is a deliberate edit to this number
+    const LAUNCHES = 26;   // pinned (Codex #443): +1 / −1 is a deliberate edit to this number (asm15: + capp review/capp-sbs/twotab.mjs)
     assert.strictEqual(found.length, LAUNCHES, `🔴 the Chrome launch inventory changed: ${found.length} launches, pinned ${LAUNCHES} — check the new/removed one and update the pin\n${found.map((l) => `${l.f}:${l.line}`).join('\n')}`);
     for (const must of ['xpizza-driver/fa4400-render.browser.test.js', 'xpizza-dispatch/dispatch-cashbar-layout.test.js', 'xpizza-dispatch/dispatch-driver-admin-panel.test.js'])
       assert.ok(found.some((l) => l.f === must), `premise — the scan reaches ${must}`);
@@ -388,12 +393,15 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
       ["const p = mkdtempSync('x'); spawn(c, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${p}`]); spawn(c, ['--headless=new', '--dump-dom', 'f']);", [null, 'no --user-data-dir (the default profile is shared)']],
       ["let p; p = mkdtempSync('x'); p = '/tmp/shared'; spawn(c, ['--headless=new', `--user-data-dir=${p}`]);", ['--user-data-dir is not exactly one per-run mkdtemp dir']],
       ["const t = mkdtempSync('x'); spawn(c, ['--headless=new', `--user-data-dir=${path.join(t, 'ud')}`, '--screenshot']);", [null]],
+      // a nested conditional / spread array is the SAME launch (asm15 twotab.mjs shape) — and a bad port inside it is still caught
+      ["const u = mkdtempSync('x'); spawn(c, [...(H ? [] : ['--headless=new']), '--remote-debugging-port=0', `--user-data-dir=${u}`]);", [null]],
+      ["const u = mkdtempSync('x'); spawn(c, [...(H ? ['--remote-debugging-port=9222'] : ['--headless=new']), `--user-data-dir=${u}`]);", ['debug port «9222» (must be =0)']],
     ];
     for (const [src, want] of NEG) {
       const got = launchesIn(src).map((l) => (l.faults.length ? l.faults.join('; ') : null));
       assert.deepStrictEqual(got, want, `🔴 the launch check misjudges: ${src}`);   // one entry per launch: its faults, or null when clean
     }
-    ok(`two slots side by side: all ${found.length} Chrome launches (pinned) use --remote-debugging-port=0 at most and exactly one per-run mkdtemp profile; 6 controls judged`);
+    ok(`two slots side by side: all ${found.length} Chrome launches (pinned) use --remote-debugging-port=0 at most and exactly one per-run mkdtemp profile; 8 controls judged`);
   }
 
   // ── 3. THE PORT BLOCKS CANNOT OVERLAP, FOR ANY TWO CHECKOUTS ────────────────────────────────
