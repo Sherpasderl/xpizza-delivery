@@ -3309,6 +3309,7 @@ exports.resolveManualReconciliation = onRequest(
     return res.status(result.status).json(result.body);
   }
 );   exports.attestManualReview = require('./payments/review-attest').endpoint({ onRequest, authorize: authorizeDispatcherActionWithUid, getDatabase, sanitizeText }); exports.markReviewEpisodeOnPaymentStatus = onValueWritten({ ref: '/orders/{orderId}/payment_status', region: 'us-central1', retry: true, timeoutSeconds: 60 }, (event) => require('./payments/review-attest').onPaymentStatus(getDatabase(), { orderId: event.params.orderId, before: event.data.before.val(), after: event.data.after.val(), eventTime: Date.parse(event.time) }));   // «Marcar como revisado» (owner 11-19, option B): a recorded attestation only
+exports.bulkDiscardStaleCheckouts = require('./payments/bulk-discard').endpoint({ onRequest, authorize: authorizeDispatcherActionWithUid, getDatabase, resolveDeps, sanitizeText });   // bulk «Descartar» (PLAN-5f-bulk-descartar r0): a loop over the single «Descartar» core   (asm15: on its OWN line — main's «Marcar como revisado» export took the line the approved branch appended to, and its layer pins that line)
 
 // ============================================================
 // materializeOnConfirm — recovery trigger (crash between confirm-claim + materialize)
