@@ -304,21 +304,33 @@ export async function setContactConsent(uid) {
 // caller as the delivery TASK owner). Thin TRANSPORTS: they return { status, body } (status 0 on a network/auth/other
 // failure) and NEVER throw — the pure classifiers in delivery-pin.js decide what each response means. The driver
 // never reads or writes delivery_pins (server-only); these only ask the state and submit a typed PIN.
+const PIN_FETCH_TIMEOUT_MS = 8000;   // Codex #445 P2-5: bound the WHOLE operation (token + fetch + parse) so a hung
+// endpoint can never hold a delivery or the slider. On timeout → {status:0}, which the pure classifiers read as the
+// fail-OPEN proceed for a state read and an unsuccessful-retryable for a verify. The denial re-read inherits the bound.
 async function _pinFetch(name, method, payload) {
-  try {
-    const user = auth && auth.currentUser;
-    if (!user) return { status: 0, body: null };
-    const token = await user.getIdToken();
-    const base = deliveryPinUrl(name, app.options.projectId, FUNCTIONS_REGION);
-    const url = method === 'GET' ? `${base}?order_id=${encodeURIComponent(payload.order_id)}` : base;
-    const res = await fetch(url, {
-      method,
-      headers: { Authorization: `Bearer ${token}`, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
-      ...(method === 'POST' ? { body: JSON.stringify(payload) } : {}),
-    });
-    let body = null; try { body = await res.json(); } catch (_) { body = null; }
-    return { status: res.status, body };
-  } catch (_) { return { status: 0, body: null }; }
+  const timeout = new Promise((resolve) => setTimeout(() => resolve({ status: 0, body: null }), PIN_FETCH_TIMEOUT_MS));
+  const op = (async () => {
+    try {
+      const user = auth && auth.currentUser;
+      if (!user) return { status: 0, body: null };
+      const token = await user.getIdToken();
+      const base = deliveryPinUrl(name, app.options.projectId, FUNCTIONS_REGION);
+      const url = method === 'GET' ? `${base}?order_id=${encodeURIComponent(payload.order_id)}` : base;
+      const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, PIN_FETCH_TIMEOUT_MS) : null;
+      try {
+        const res = await fetch(url, {
+          method,
+          signal: ctrl ? ctrl.signal : undefined,
+          headers: { Authorization: `Bearer ${token}`, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
+          ...(method === 'POST' ? { body: JSON.stringify(payload) } : {}),
+        });
+        let body = null; try { body = await res.json(); } catch (_) { body = null; }
+        return { status: res.status, body };
+      } finally { if (timer) clearTimeout(timer); }
+    } catch (_) { return { status: 0, body: null }; }
+  })();
+  return Promise.race([op, timeout]);
 }
 export function deliveryPinState(orderId) { return _pinFetch('deliveryPinState', 'GET', { order_id: orderId }); }
 export function verifyDeliveryPin(orderId, pin) { return _pinFetch('verifyDeliveryPin', 'POST', { order_id: orderId, pin }); }
@@ -669,14 +681,14 @@ export async function markTaskInProgress(driverId, taskId) {
 export async function completeTask(driverId, taskId) {
   const taskSnap = await get(ref(db, `tasks/${taskId}`));
   const task = taskSnap.val();
-  if (!task) {
-    // V-6 lost-acknowledgement (V6-D-ACK-AFTER, #432-2): the server deletes both task legs on the delivered edge, so
-    // a retry after a successful-but-unacked commit finds no task. If the order is already delivered by THIS driver,
-    // the completion already happened → idempotent success, NO write. Otherwise it is a genuinely missing task.
-    const oid = orderIdFromTaskId(taskId);
-    if (oid && isDeliveredByMe((await get(ref(db, `orders/${oid}`))).val(), driverId)) return;
-    throw new Error('Esta tarea ya no existe');
-  }
+  // V-6 lost-acknowledgement (#432-2, Codex #445 P1-1): check DURABLE attribution BEFORE building/submitting the
+  // batch. A delivered/completed order already attributed to THIS driver means the completion landed — a retry
+  // returns with ZERO writes (never re-publishing optimistic timestamps, never re-running the write-once-same-value
+  // batch that the harness showed can succeed). The oid comes from the task, or from the `{oid}_delivery` task id
+  // once the server deleted both legs on the delivered edge (the task-gone retry).
+  const oid = (task && task.order_id) || orderIdFromTaskId(taskId);
+  if (oid && isDeliveredByMe((await get(ref(db, `orders/${oid}`))).val(), driverId)) return;
+  if (!task) throw new Error('Esta tarea ya no existe');
   if (task.status === TASK_STATUS.CANCELLED) throw new Error('Este pedido fue cancelado');
   // Only a delivery needs the stacking scan over /tasks.
   let allTasks = {};
@@ -687,10 +699,10 @@ export async function completeTask(driverId, taskId) {
   try {
     await update(ref(db), updates);
   } catch (e) {
-    // V-6 lost-acknowledgement (V6-D-ACK-BEFORE, #432-2): the commit landed but the ACK was lost; the task is still
-    // present, so the rebuilt batch hits the write-once delivered_by_driver_uid rule and is DENIED. If the order is
-    // already delivered by THIS driver, the retry is the idempotent success it is → NO write. Otherwise rethrow (a
-    // genuine denial / revocation / dual-role, which the caller already disambiguates).
+    // V-6 lost-ack RACE guard (Codex #445 P1-1 "retain the post-denial check"): a completion that landed in the
+    // window between the pre-build read above and this write makes the write-once delivered_by_driver_uid rule DENY
+    // the batch. If the order is now delivered by THIS driver, the retry is the idempotent success it is → NO write.
+    // Otherwise rethrow (a genuine denial / revocation / dual-role, which the caller already disambiguates).
     if (isPermissionDenied(e) && isDeliveredByMe((await get(ref(db, `orders/${task.order_id}`))).val(), driverId)) return;
     throw e;
   }

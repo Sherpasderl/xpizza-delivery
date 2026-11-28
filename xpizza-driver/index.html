@@ -2921,21 +2921,46 @@ async function drv2PinDenialMessage(err, o) {
   } catch (_) { return null; }
 }
 
-// The PIN entry sheet (reuses the app's .sheet-backdrop/.sheet). States: entry (4 cells + keypad), locked, and the
-// «¿No hay código?» fallback (call the customer → the EXISTING «Problema» report, customer_no_answer). resolve(true)
-// ONLY on a verified code (the slide's completion then runs); resolve(false) on any dismissal/fallback (completion
-// aborts). resolve fires exactly once.
+// Invalidate + close any open PIN sheet (auth transition / app teardown — Codex #445 P2-4): bump the generation so
+// an in-flight verify is ignored, hide the overlay, and resolve the pending promise false (aborting the completion).
+function drv2TeardownPinSheet() {
+  drv2PinSheetGen++;
+  const r = drv2PinSheetResolve; drv2PinSheetResolve = null;
+  const el = $('drv2-pin'); if (el) el.style.display = 'none';
+  if (r) { try { r(false); } catch (_) {} }
+}
+
+// The PIN entry sheet — the APPROVED FULL-SCREEN shell (Codex #445 P2-7: not a bottom sheet). #drv2-pin is a fixed,
+// full-screen overlay (matching #cuadre-screen) with safe-area spacing and an EXPLICIT back action — no backdrop-tap
+// dismissal. States: entry (4 cells + keypad), locked, and the «¿No hay código?» fallback (call the customer → the
+// EXISTING «Problema» report, customer_no_answer). resolve(true) ONLY on a verified code (the slide's completion then
+// runs); resolve(false) on any dismissal/fallback (completion aborts). resolve fires exactly once. P2-4: an opening
+// generation + an in-flight busy flag — a stale verify response can't render/resolve a superseded sheet, and teardown
+// invalidates an open one.
 function showDeliveryPinSheet(oid, o, initialGate, resolve) {
-  let settled = false;
-  const done = (ok) => { if (settled) return; settled = true; ov.classList.remove('open'); resolve(ok); };
+  if (drv2PinSheetResolve) { const prev = drv2PinSheetResolve; drv2PinSheetResolve = null; try { prev(false); } catch (_) {} }   // resolve a prior pending sheet before superseding it
+  const myGen = ++drv2PinSheetGen;
+  let settled = false, busy = false;
+  const done = (ok) => {
+    if (settled || myGen !== drv2PinSheetGen) return;   // resolve once; a superseded sheet never resolves
+    settled = true; drv2PinSheetResolve = null;
+    if (ov) ov.style.display = 'none';
+    resolve(ok);
+  };
+  drv2PinSheetResolve = (ok) => done(ok);   // teardown resolves THIS sheet false
   let ov = $('drv2-pin');
-  if (!ov) { ov = document.createElement('div'); ov.id = 'drv2-pin'; ov.className = 'sheet-backdrop'; document.body.appendChild(ov); }
+  if (!ov) { ov = document.createElement('div'); ov.id = 'drv2-pin'; document.body.appendChild(ov); }
+  // Full-screen overlay (matches #cuadre-screen): fixed inset-0, canvas bg, safe-area top, above the board.
+  ov.style.cssText = 'position:fixed;inset:0;z-index:300;background:var(--canvas,#F5F7FA);display:flex;flex-direction:column;padding-top:var(--safe-top,0)';
   const order = (o && o.order) || {};
   const phone = String(order.customer_phone || '').replace(/[^\d+]/g, '');
   const BACK = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7 6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg>';
+  const CHEV = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
   let pin = '';
+  const HEAD = (title) => `<div style="flex:none;display:flex;align-items:center;height:52px;padding:0 6px;background:var(--surface,#fff);border-bottom:1px solid var(--line,#DCE2EC)"><button type="button" class="pin-close" aria-label="Volver" style="width:44px;height:44px;border:0;background:none;display:grid;place-items:center;color:var(--text,#0D1424);cursor:pointer">${CHEV}</button><div style="flex:1;text-align:center;font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:17px;color:var(--text,#0D1424)">${title}</div><div style="width:44px"></div></div>`;
+  const BODY = (inner) => `<div style="flex:1;overflow:auto;display:flex;flex-direction:column;padding:24px 20px calc(18px + var(--safe-bottom,0px))">${inner}</div>`;
   const CELL = (ch, err) => `<div style="width:54px;height:62px;border:1.5px solid ${err ? 'var(--sv-err,#B9323A)' : (ch ? 'var(--accent,#2F5FB8)' : 'var(--line,#DCE2EC)')};border-radius:13px;display:grid;place-items:center;font-family:'IBM Plex Mono',monospace;font-size:26px;font-weight:600;color:${err ? 'var(--sv-err,#B9323A)' : 'var(--text,#0D1424)'};background:var(--surface,#fff)">${ch || ''}</div>`;
-  const KEY = (d) => `<button type="button" class="pin-key" data-d="${d}" style="height:56px;border-radius:13px;background:var(--surface,#fff);border:1px solid var(--line,#DCE2EC);font-family:'Red Hat Display',sans-serif;font-size:23px;font-weight:600;color:var(--text,#0D1424);cursor:pointer">${d}</button>`;
+  const KEY = (d) => `<button type="button" class="pin-key" data-d="${d}" style="height:58px;border-radius:13px;background:var(--surface,#fff);border:1px solid var(--line,#DCE2EC);font-family:'Red Hat Display',sans-serif;font-size:23px;font-weight:600;color:var(--text,#0D1424);cursor:pointer">${d}</button>`;
   const fallbackBodyHtml = () => {
     const call = phone
       ? `<a class="pin-call" href="tel:${phone}" style="display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:52px;border-radius:14px;background:var(--accent,#2F5FB8);color:#fff;font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:16px;text-decoration:none;margin-bottom:10px"><span class="ico" style="width:20px;height:20px;display:inline-flex">${ICONS.phone || ''}</span>Llamá al cliente</a>`
@@ -2943,33 +2968,36 @@ function showDeliveryPinSheet(oid, o, initialGate, resolve) {
     return `${call}<div style="text-align:center;font-size:13px;color:var(--text-soft,#546078);margin:4px 0 10px">Si no contesta</div>`
       + `<button type="button" class="pin-problema" style="width:100%;min-height:50px;border-radius:14px;background:var(--surface,#fff);border:0;box-shadow:inset 0 0 0 1px var(--line,#DCE2EC);color:var(--accent,#2F5FB8);font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:15px;cursor:pointer">Reportar un problema</button>`
       + `<div style="text-align:center;font-size:12.5px;color:var(--text-soft,#546078);margin-top:10px">Central revisa el reporte y te dice cómo seguir. La entrega no se marca sola.</div>`
-      + `<button type="button" class="pin-back-code" style="display:block;width:100%;text-align:center;margin-top:12px;background:none;border:0;font-size:13px;color:var(--text-soft,#546078);text-decoration:underline;cursor:pointer">Volver al código</button>`;
+      + `<button type="button" class="pin-back-code" style="display:block;width:100%;text-align:center;margin-top:14px;background:none;border:0;font-size:13px;color:var(--text-soft,#546078);text-decoration:underline;cursor:pointer">Volver al código</button>`;
   };
   const renderEntry = (msg, err) => {
     const cells = [0, 1, 2, 3].map((i) => CELL(pin[i], err && i < pin.length)).join('');
-    ov.innerHTML = `<div class="sheet" style="padding:20px 18px 18px;max-height:92vh;overflow:auto">`
-      + `<div style="text-align:center;font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:18px;color:var(--text,#0D1424);margin-bottom:4px">Código de entrega</div>`
-      + `<div style="text-align:center;font-size:14px;color:var(--text-soft,#546078);margin-bottom:16px">Pedí al cliente su código de 4 dígitos</div>`
-      + `<div style="display:flex;justify-content:center;gap:11px;margin-bottom:10px">${cells}</div>`
-      + `<div style="min-height:20px;text-align:center;font-size:13.5px;font-weight:600;color:var(--sv-err,#B9323A);margin-bottom:12px">${msg || ''}</div>`
-      + `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:14px">${[1,2,3,4,5,6,7,8,9].map(KEY).join('')}<div></div>${KEY(0)}<button type="button" class="pin-back" style="height:56px;border-radius:13px;background:none;border:0;color:var(--text-soft,#546078);cursor:pointer;display:grid;place-items:center">${BACK}</button></div>`
+    ov.innerHTML = HEAD('Código de entrega') + BODY(
+        `<div style="text-align:center;font-size:15px;color:var(--text-soft,#546078);margin-bottom:20px">Pedí al cliente su código de 4 dígitos</div>`
+      + `<div style="display:flex;justify-content:center;gap:12px;margin-bottom:12px">${cells}</div>`
+      + `<div style="min-height:20px;text-align:center;font-size:13.5px;font-weight:600;color:var(--sv-err,#B9323A);margin-bottom:14px">${msg || ''}</div>`
+      + `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:300px;margin:0 auto 18px;width:100%">${[1,2,3,4,5,6,7,8,9].map(KEY).join('')}<div></div>${KEY(0)}<button type="button" class="pin-back" style="height:58px;border-radius:13px;background:none;border:0;color:var(--text-soft,#546078);cursor:pointer;display:grid;place-items:center">${BACK}</button></div>`
+      + `<div style="margin-top:auto">`
       + `<button type="button" class="pin-confirm" ${isValidPin(pin) ? '' : 'disabled'} style="width:100%;min-height:52px;border-radius:14px;border:0;background:var(--accent,#2F5FB8);color:#fff;font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:16px;cursor:pointer;opacity:${isValidPin(pin) ? '1' : '.5'}">Confirmar entrega</button>`
-      + `<button type="button" class="pin-nocode" style="display:block;width:100%;text-align:center;margin-top:12px;background:none;border:0;font-size:13px;color:var(--text-soft,#546078);text-decoration:underline;cursor:pointer">El cliente no tiene el código</button>`
-      + `</div>`;
+      + `<button type="button" class="pin-nocode" style="display:block;width:100%;text-align:center;margin-top:14px;background:none;border:0;font-size:13px;color:var(--text-soft,#546078);text-decoration:underline;cursor:pointer">El cliente no tiene el código</button>`
+      + `</div>`);
   };
   const renderLocked = () => {
-    ov.innerHTML = `<div class="sheet" style="padding:22px 18px 18px">`
-      + `<div style="text-align:center;font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:18px;color:var(--text,#0D1424);margin-bottom:6px">Código de entrega</div>`
-      + `<div style="text-align:center;font-size:14px;color:var(--sv-err,#B9323A);font-weight:600;margin-bottom:18px">Demasiados intentos con este código.</div>${fallbackBodyHtml()}</div>`;
+    ov.innerHTML = HEAD('Código de entrega') + BODY(
+        `<div style="text-align:center;font-size:15px;color:var(--sv-err,#B9323A);font-weight:600;margin:4px 0 22px">Demasiados intentos con este código.</div>`
+      + `<div style="margin-top:auto">${fallbackBodyHtml()}</div>`);
   };
   const renderFallback = () => {
-    ov.innerHTML = `<div class="sheet" style="padding:22px 18px 18px">`
-      + `<div style="text-align:center;font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:18px;color:var(--text,#0D1424);margin-bottom:6px">¿No hay código?</div>`
-      + `<div style="text-align:center;font-size:14px;color:var(--text-soft,#546078);margin-bottom:18px">Ya tenés el número del cliente. Primero llamalo: el código le llegó con su pedido.</div>${fallbackBodyHtml()}</div>`;
+    ov.innerHTML = HEAD('¿No hay código?') + BODY(
+        `<div style="text-align:center;font-size:15px;color:var(--text-soft,#546078);margin:4px 0 22px">Ya tenés el número del cliente. Primero llamalo: el código le llegó con su pedido.</div>`
+      + `<div style="margin-top:auto">${fallbackBodyHtml()}</div>`);
   };
   const submit = async () => {
+    if (busy) return; busy = true;
     const btn = ov.querySelector('.pin-confirm'); if (btn) { btn.disabled = true; btn.style.opacity = '.5'; btn.textContent = 'Verificando…'; }
     const r = await XPD.verifyDeliveryPin(oid, pin);
+    if (myGen !== drv2PinSheetGen) return;   // a newer sheet / teardown superseded this one ⇒ ignore the stale response
+    busy = false;
     const v = classifyVerifyResponse(r.status, r.body);
     if (v.ok) { done(true); return; }
     if (v.reason === 'locked') { renderLocked(); return; }
@@ -2978,7 +3006,8 @@ function showDeliveryPinSheet(oid, o, initialGate, resolve) {
   };
   ov.onclick = (e) => {
     const t = e.target;
-    if (t === ov) { done(false); return; }   // backdrop dismiss ⇒ abort completion
+    if (t.closest && t.closest('.pin-close')) { done(false); return; }   // explicit back ⇒ cancel (the slide resets, P2-3)
+    if (busy) return;   // in-flight verify ⇒ ignore all other input (Codex #445 P2-4)
     if (t.closest && t.closest('.pin-call')) return;   // native tel: anchor — let it dial; don't abort (call then return)
     const key = t.closest && t.closest('.pin-key');
     if (key) { if (pin.length < 4) { pin += key.getAttribute('data-d'); renderEntry('', false); } return; }
@@ -2996,7 +3025,7 @@ function showDeliveryPinSheet(oid, o, initialGate, resolve) {
     }
   };
   if (initialGate && initialGate.state === 'locked') renderLocked(); else renderEntry('', false);
-  ov.classList.add('open');
+  ov.style.display = 'flex';
 }
 
 // SLICE3:CIERRE-REJECT — render the close-REJECTION screen (prototype S.cierreRechazado) into the open cuadre shell.
@@ -4175,6 +4204,17 @@ let optimisticShift = null;
 // gate passes without waiting for the drivers/{uid} RTDB echo. Reset on every auth transition so it never leaks
 // across uids. The durable truth is driverState.contact_consent (live on the drivers subscription).
 let contactConsentGiven = false;
+// V-6/V-7 Codex #445 session-scoped state (all reset on every auth transition, below).
+// P2-6: an authoritative routing override — once the server refuses the shift for consent, force the consent screen
+// until consent is acknowledged, even over a stale / locally-optimistic driverState.contact_consent===true.
+let consentRequiredOverride = false;
+// P2-4: the PIN sheet's opening generation + current resolver, so a stale verify response can't render/resolve a
+// superseded sheet and teardown can invalidate an open one.
+let drv2PinSheetGen = 0;
+let drv2PinSheetResolve = null;
+// P3-8: uids that completed onboarding THIS session — set at the observed activation, NEVER cleared by «Terminar»,
+// so the fresh-driver consent eyebrow survives checklist completion.
+const drv2FreshOnboardUids = {};
 let allTasks = {};
 let allOrders = {};
 // F2 query-rules feed: ONE controller (disposer) owning the own-assignment task query, per-order point
@@ -4271,7 +4311,7 @@ function companionPostActStep(r) {
   const activeEnabled = !!(flagOn && acct && acct.meta === 'valid' && acct.state === 'active' && acct.enabled === true);
   const uid = currentUser && currentUser.uid;
   const route = postActRoute(activeEnabled, r.action, companionChecklistPending(uid));
-  if (route.setPending) { companionSetChecklistPending(uid); if (companion.consumeApprovalTransition) companion.consumeApprovalTransition(); }
+  if (route.setPending) { companionSetChecklistPending(uid); if (uid) drv2FreshOnboardUids[uid] = true; if (companion.consumeApprovalTransition) companion.consumeApprovalTransition(); }   // P3-8: mark fresh onboarding (not cleared by «Terminar»)
   if (route.showChecklist) { if (companionStep !== 'practice') companionStep = 'checklist'; companionRenderScreen('onboarding'); return true; }
   return false;
 }
@@ -4425,7 +4465,7 @@ function companionHasHeldWork() {
 // (render()) does showScreen('companion').
 function renderContactConsent() {
   const uid = currentUser && currentUser.uid;
-  const eyebrow = companionChecklistPending(uid) ? 'Un último paso antes de empezar' : 'Para recibir pedidos, aceptá esto';
+  const eyebrow = (uid && drv2FreshOnboardUids[uid]) ? 'Un último paso antes de empezar' : 'Para recibir pedidos, aceptá esto';   // P3-8: fresh-onboarding context, independent of «Terminar»
   const PHONE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/></svg>';
   const USER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
   const CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
@@ -4456,7 +4496,7 @@ function renderContactConsent() {
     // Await the write (one-time action, not first paint): the server must see consent before it will serve the phone
     // or allow a shift once the flag is on. On success flip the optimistic flag + re-render into the app; on failure
     // keep the screen so the driver retries (never a silent "consented" state the server disagrees with).
-    try { await XPD.setContactConsent(uid); contactConsentGiven = true; render(); }
+    try { await XPD.setContactConsent(uid); contactConsentGiven = true; consentRequiredOverride = false; render(); }
     catch (_) { btn.disabled = false; btn.style.opacity = ''; btn.textContent = 'Acepto y continúo'; toast('No se pudo guardar. Reintentá.', 'error'); }
   });
 }
@@ -4841,6 +4881,9 @@ async function boot() {
     currentUser = user;
     companionDraft = null;                              // drop the previous session's in-memory draft on ANY auth transition (logout / uid change) — codex r3 #4
     contactConsentGiven = false;                        // V-7: never carry one driver's optimistic consent across an auth transition
+    consentRequiredOverride = false;                    // V-7 Codex #445 P2-6: drop the server consent-routing override on any auth transition
+    for (const k in drv2FreshOnboardUids) delete drv2FreshOnboardUids[k];   // P3-8: fresh-onboarding context is per-session
+    drv2TeardownPinSheet();                             // V-6 Codex #445 P2-4: invalidate + close any open PIN sheet, drop its resolver
     /* ===== SLICE3:INICIO-DEMO-TEARDOWN:START — Inicio c (Codex r2 P2-2): dispose any running practica demo on EVERY auth
        transition (logout / uid change) so a demo mid-drag at sign-out leaves no live document gesture listeners and a
        late pointer release can never advance a later session's demo. No-op when no demo is running. Codex r2 P2-3:
@@ -5211,7 +5254,7 @@ async function handleStartShift() {
     // (startDriverShift → failed-precondition, details.code 'contact_consent_required'). Route to the consent screen
     // (the same client gate, via render()) instead of a generic error so the driver can consent and retry. The
     // proactive off-shift gate normally catches this first; this covers a race / a client that reached start without it.
-    if (e && e.details && e.details.code === 'contact_consent_required') { contactConsentGiven = false; render(); return; }
+    if (e && e.details && e.details.code === 'contact_consent_required') { consentRequiredOverride = true; contactConsentGiven = false; render(); return; }   // P2-6: authoritative routing override until consent is acknowledged
     render();
     toast('Error al iniciar turno', 'error');
   }
@@ -6193,7 +6236,7 @@ function render() {
      idle, and startDriverShift is the server backstop regardless. contact_consent is live on driverState; gating only
      on a LOADED record + a definite non-consent never flashes the screen at a consented driver (V7-SHIFT-UNCHANGED);
      contactConsentGiven suppresses it optimistically between the accept tap and the RTDB echo. ===== */
-  if (!active && !contactConsentGiven && driverState && needsContactConsent(true, driverState.contact_consent) && !companionHasHeldWork()) {
+  if (!active && !contactConsentGiven && (consentRequiredOverride || (driverState && needsContactConsent(true, driverState.contact_consent))) && !companionHasHeldWork()) {   // P2-6: the server override forces consent even over a stale driverState.contact_consent===true
     renderContactConsent();
     showScreen('companion');
     return;
@@ -7093,7 +7136,10 @@ function attachActiveCardHandlers(o) {
       // `open`/`locked` opens the PIN sheet and completion resumes below ONLY on a verified code, while not_required /
       // bypassed / already-cleared / a failed read fall straight through to the UNCHANGED completion below (the server
       // rule stays the authority). One statement, so the money-completion block stays byte-identical.
-      if (!(await drv2DeliveryPinOk(o))) return;
+      if (!(await drv2DeliveryPinOk(o))) { renderActiveAndQueue(); return; }   // Codex #445 P2-3: a cancel / Problema handoff RESETS the slider (rebuilds a fresh un-latched slide), no error toast
+      // Codex #445 P1-2: the PIN wait can be long — re-validate the active pointer + session RIGHT before the money
+      // write (the pre-hook SLICE2:DELIVERED-REVALIDATE check is now stale). A changed pointer / switched account ⇒ reset, no completion.
+      if (!drv2PointerStillBound(o.deliveryTask.id) || !currentUser || currentUser.uid !== actingUid) { renderActiveAndQueue(); return; }
       // Track the completion write so a clock-out in progress waits for it to SETTLE before computing cash
       // (a rejected completion must not bank its optimistically-stamped delivery). finally-deregisters.
       const p = XPD.completeTask(actingUid, o.deliveryTask.id);
