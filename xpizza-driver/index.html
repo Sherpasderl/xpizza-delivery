@@ -2376,10 +2376,11 @@
 import * as XPD from './xpizza-delivery.js?v=20';
 import { isNative, initNativePush, unregisterNativePush, clearDeliveredNotifications } from './native-push.js';
 import { startNativeTracking, stopNativeTracking, pingNativeLocation, disableLingeringTransistorsoft } from './native-location.js';
-import { computeVuelto, vueltoSuggestions, computeShiftCash, shiftDeliveries, collectionFor, paymentRowHtml, queuePayHtml, BLOCKED_CLOSE_TEXT, resolveCompleteErrorMessage } from './cash-helpers.js';
+import { computeVuelto, vueltoSuggestions, computeShiftCash, shiftDeliveries, collectionFor, paymentRowHtml, queuePayHtml, BLOCKED_CLOSE_TEXT, resolveCompleteErrorMessage, isPermissionDenied } from './cash-helpers.js';
 import { brandMeta, driverGreeting } from './brand-helpers.js';
 import { displayOrderLabel, endShiftPrompt } from './order-helpers.js';
 import { makeCompanionController, needsContactConsent } from './onboarding-helpers.js';   // controller owns companion state + the pure decision; needsContactConsent = the V-7 phone-sharing consent gate
+import { classifyPinStateResponse, classifyVerifyResponse, isValidPin, attemptsText, pinDenialMessage } from './delivery-pin.js';   // V-6: pure delivery-PIN decisions (the SDK does the Bearer fetch; this host owns the sheet DOM)
 /* ===== SLICE1:IMPORT:START — single-active-order view (slice 1); pure markup builder in single-order-view.js ===== */
 import { singleOrderCardHtml } from './single-order-view.js';
 // The one module binding the slice owns: the client-only pickup-REVIEW latch (no server write) the driver
@@ -2890,6 +2891,111 @@ function openProblemaSheet(oid) {
         });
     }
   };
+  ov.classList.add('open');
+}
+
+// V-6 delivery PIN (OWNER 11-27): a high-value order (food ≥ L 1,500) carries a 4-digit code the customer reads to
+// the driver. On «Entregar» the hook asks deliveryPinState once; `open`/`locked` ⇒ this sheet gates the completion,
+// everything else proceeds unchanged. The sheet is the ONLY place the driver enters a code (never reads it). Pure
+// decisions live in delivery-pin.js; the clearance + enforcement are server-side (5f).
+async function drv2DeliveryPinOk(o) {
+  const oid = (o && o.orderId) || (o && o.deliveryTask && o.deliveryTask.order_id);
+  if (!oid) return true;   // no order id to check ⇒ proceed (the server rule remains the authority)
+  const r = await XPD.deliveryPinState(oid);
+  const g = classifyPinStateResponse(r.status, r.body);
+  if (g.action !== 'sheet') return true;   // not_required / bypassed / cleared / failed read ⇒ today's hand-off
+  return new Promise((resolve) => showDeliveryPinSheet(oid, o, g, resolve));
+}
+
+// After a DENIED completion, is this the PIN-enforcement rule (a failed state read fell through to the write, which
+// the rules then correctly denied)? Re-read the state; if it is now `open`/`locked` return the PIN message so the
+// slide shows it and resets — the retry re-reads 'open' and opens the sheet. Null (fall through to today's error)
+// for any non-permission-denied error or a read failure.
+async function drv2PinDenialMessage(err, o) {
+  try {
+    if (!isPermissionDenied(err)) return null;
+    const oid = (o && o.orderId) || (o && o.deliveryTask && o.deliveryTask.order_id);
+    if (!oid) return null;
+    const r = await XPD.deliveryPinState(oid);
+    return pinDenialMessage(true, classifyPinStateResponse(r.status, r.body));
+  } catch (_) { return null; }
+}
+
+// The PIN entry sheet (reuses the app's .sheet-backdrop/.sheet). States: entry (4 cells + keypad), locked, and the
+// «¿No hay código?» fallback (call the customer → the EXISTING «Problema» report, customer_no_answer). resolve(true)
+// ONLY on a verified code (the slide's completion then runs); resolve(false) on any dismissal/fallback (completion
+// aborts). resolve fires exactly once.
+function showDeliveryPinSheet(oid, o, initialGate, resolve) {
+  let settled = false;
+  const done = (ok) => { if (settled) return; settled = true; ov.classList.remove('open'); resolve(ok); };
+  let ov = $('drv2-pin');
+  if (!ov) { ov = document.createElement('div'); ov.id = 'drv2-pin'; ov.className = 'sheet-backdrop'; document.body.appendChild(ov); }
+  const order = (o && o.order) || {};
+  const phone = String(order.customer_phone || '').replace(/[^\d+]/g, '');
+  const BACK = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7 6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg>';
+  let pin = '';
+  const CELL = (ch, err) => `<div style="width:54px;height:62px;border:1.5px solid ${err ? 'var(--sv-err,#B9323A)' : (ch ? 'var(--accent,#2F5FB8)' : 'var(--line,#DCE2EC)')};border-radius:13px;display:grid;place-items:center;font-family:'IBM Plex Mono',monospace;font-size:26px;font-weight:600;color:${err ? 'var(--sv-err,#B9323A)' : 'var(--text,#0D1424)'};background:var(--surface,#fff)">${ch || ''}</div>`;
+  const KEY = (d) => `<button type="button" class="pin-key" data-d="${d}" style="height:56px;border-radius:13px;background:var(--surface,#fff);border:1px solid var(--line,#DCE2EC);font-family:'Red Hat Display',sans-serif;font-size:23px;font-weight:600;color:var(--text,#0D1424);cursor:pointer">${d}</button>`;
+  const fallbackBodyHtml = () => {
+    const call = phone
+      ? `<a class="pin-call" href="tel:${phone}" style="display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:52px;border-radius:14px;background:var(--accent,#2F5FB8);color:#fff;font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:16px;text-decoration:none;margin-bottom:10px"><span class="ico" style="width:20px;height:20px;display:inline-flex">${ICONS.phone || ''}</span>Llamá al cliente</a>`
+      : '';
+    return `${call}<div style="text-align:center;font-size:13px;color:var(--text-soft,#546078);margin:4px 0 10px">Si no contesta</div>`
+      + `<button type="button" class="pin-problema" style="width:100%;min-height:50px;border-radius:14px;background:var(--surface,#fff);border:0;box-shadow:inset 0 0 0 1px var(--line,#DCE2EC);color:var(--accent,#2F5FB8);font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:15px;cursor:pointer">Reportar un problema</button>`
+      + `<div style="text-align:center;font-size:12.5px;color:var(--text-soft,#546078);margin-top:10px">Central revisa el reporte y te dice cómo seguir. La entrega no se marca sola.</div>`
+      + `<button type="button" class="pin-back-code" style="display:block;width:100%;text-align:center;margin-top:12px;background:none;border:0;font-size:13px;color:var(--text-soft,#546078);text-decoration:underline;cursor:pointer">Volver al código</button>`;
+  };
+  const renderEntry = (msg, err) => {
+    const cells = [0, 1, 2, 3].map((i) => CELL(pin[i], err && i < pin.length)).join('');
+    ov.innerHTML = `<div class="sheet" style="padding:20px 18px 18px;max-height:92vh;overflow:auto">`
+      + `<div style="text-align:center;font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:18px;color:var(--text,#0D1424);margin-bottom:4px">Código de entrega</div>`
+      + `<div style="text-align:center;font-size:14px;color:var(--text-soft,#546078);margin-bottom:16px">Pedí al cliente su código de 4 dígitos</div>`
+      + `<div style="display:flex;justify-content:center;gap:11px;margin-bottom:10px">${cells}</div>`
+      + `<div style="min-height:20px;text-align:center;font-size:13.5px;font-weight:600;color:var(--sv-err,#B9323A);margin-bottom:12px">${msg || ''}</div>`
+      + `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:14px">${[1,2,3,4,5,6,7,8,9].map(KEY).join('')}<div></div>${KEY(0)}<button type="button" class="pin-back" style="height:56px;border-radius:13px;background:none;border:0;color:var(--text-soft,#546078);cursor:pointer;display:grid;place-items:center">${BACK}</button></div>`
+      + `<button type="button" class="pin-confirm" ${isValidPin(pin) ? '' : 'disabled'} style="width:100%;min-height:52px;border-radius:14px;border:0;background:var(--accent,#2F5FB8);color:#fff;font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:16px;cursor:pointer;opacity:${isValidPin(pin) ? '1' : '.5'}">Confirmar entrega</button>`
+      + `<button type="button" class="pin-nocode" style="display:block;width:100%;text-align:center;margin-top:12px;background:none;border:0;font-size:13px;color:var(--text-soft,#546078);text-decoration:underline;cursor:pointer">El cliente no tiene el código</button>`
+      + `</div>`;
+  };
+  const renderLocked = () => {
+    ov.innerHTML = `<div class="sheet" style="padding:22px 18px 18px">`
+      + `<div style="text-align:center;font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:18px;color:var(--text,#0D1424);margin-bottom:6px">Código de entrega</div>`
+      + `<div style="text-align:center;font-size:14px;color:var(--sv-err,#B9323A);font-weight:600;margin-bottom:18px">Demasiados intentos con este código.</div>${fallbackBodyHtml()}</div>`;
+  };
+  const renderFallback = () => {
+    ov.innerHTML = `<div class="sheet" style="padding:22px 18px 18px">`
+      + `<div style="text-align:center;font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:18px;color:var(--text,#0D1424);margin-bottom:6px">¿No hay código?</div>`
+      + `<div style="text-align:center;font-size:14px;color:var(--text-soft,#546078);margin-bottom:18px">Ya tenés el número del cliente. Primero llamalo: el código le llegó con su pedido.</div>${fallbackBodyHtml()}</div>`;
+  };
+  const submit = async () => {
+    const btn = ov.querySelector('.pin-confirm'); if (btn) { btn.disabled = true; btn.style.opacity = '.5'; btn.textContent = 'Verificando…'; }
+    const r = await XPD.verifyDeliveryPin(oid, pin);
+    const v = classifyVerifyResponse(r.status, r.body);
+    if (v.ok) { done(true); return; }
+    if (v.reason === 'locked') { renderLocked(); return; }
+    if (v.reason === 'mismatch') { pin = ''; renderEntry(attemptsText(v.attemptsLeft), true); return; }
+    pin = ''; renderEntry('', false); toast('No se pudo verificar. Reintentá.', 'error');
+  };
+  ov.onclick = (e) => {
+    const t = e.target;
+    if (t === ov) { done(false); return; }   // backdrop dismiss ⇒ abort completion
+    if (t.closest && t.closest('.pin-call')) return;   // native tel: anchor — let it dial; don't abort (call then return)
+    const key = t.closest && t.closest('.pin-key');
+    if (key) { if (pin.length < 4) { pin += key.getAttribute('data-d'); renderEntry('', false); } return; }
+    if (t.closest && t.closest('.pin-back')) { pin = pin.slice(0, -1); renderEntry('', false); return; }
+    if (t.closest && t.closest('.pin-confirm')) { if (isValidPin(pin)) submit(); return; }
+    if (t.closest && t.closest('.pin-nocode')) { renderFallback(); return; }
+    if (t.closest && t.closest('.pin-back-code')) { pin = ''; renderEntry('', false); return; }
+    if (t.closest && t.closest('.pin-problema')) {
+      // Abort THIS completion and hand off to the EXISTING «Problema» report with customer_no_answer preselected.
+      done(false);
+      openProblemaSheet(oid);
+      const opt = document.querySelector('#drv2-problema .pb-opt[data-reason="customer_no_answer"]');
+      if (opt) opt.click();
+      return;
+    }
+  };
+  if (initialGate && initialGate.state === 'locked') renderLocked(); else renderEntry('', false);
   ov.classList.add('open');
 }
 
@@ -6983,6 +7089,11 @@ function attachActiveCardHandlers(o) {
       // mid-write (codex core r3 P2).
       const actingUid = currentUser.uid;
       /* ===== SLICE2:DELIVERED-REVALIDATE:END ===== */
+      // V-6 delivery-PIN gate: a high-value order may require the customer's 4-digit code before completion. Ask once;
+      // `open`/`locked` opens the PIN sheet and completion resumes below ONLY on a verified code, while not_required /
+      // bypassed / already-cleared / a failed read fall straight through to the UNCHANGED completion below (the server
+      // rule stays the authority). One statement, so the money-completion block stays byte-identical.
+      if (!(await drv2DeliveryPinOk(o))) return;
       // Track the completion write so a clock-out in progress waits for it to SETTLE before computing cash
       // (a rejected completion must not bank its optimistically-stamped delivery). finally-deregisters.
       const p = XPD.completeTask(actingUid, o.deliveryTask.id);
@@ -6995,7 +7106,7 @@ function attachActiveCardHandlers(o) {
         // for retry). The dual-role vs. neutral distinction needs a /dispatchers read, but that read is BOUNDED
         // and only happens for a PERMISSION_DENIED on the SAME account — so a hung read can never hold the slider
         // (codex core r3 P1): it always settles within ROLE_LOOKUP_TIMEOUT_MS, then we rethrow so the slider resets.
-        err._userMessage = await resolveCompleteErrorMessage(
+        err._userMessage = (await drv2PinDenialMessage(err, o)) || await resolveCompleteErrorMessage(
           err, actingUid, currentUser && currentUser.uid, XPD.isActingDispatcher);
         throw err;
       }
