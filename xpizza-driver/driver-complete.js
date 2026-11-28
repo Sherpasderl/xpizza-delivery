@@ -40,6 +40,27 @@ export const ORDER_STATUS = {
   CANCELLED: 'cancelled'
 };
 
+// V-6 lost-acknowledgement (#432-2): a delivered commit that landed but whose client ACK was lost must be an
+// idempotent success on retry — never an error (the server deletes both task legs on the delivered edge) and never
+// a denied rewrite of the write-once `delivered_by_driver_uid`. This predicate is the proof the completion already
+// happened: the order is in a delivered-terminal state AND attributed to THIS driver. Fail-safe — any missing piece
+// (no order, no attribution, no driverId, a non-terminal/foreign status) is NOT "me", so a real completion proceeds
+// and another driver's delivery (V6-D-FOREIGN) still errors. 5f's contract: status ∈ {delivered, completed}.
+export function isDeliveredByMe(order, driverId) {
+  if (!order || !driverId) return false;
+  if (order.status !== ORDER_STATUS.DELIVERED && order.status !== 'completed') return false;
+  return order.delivered_by_driver_uid === driverId;
+}
+
+// Recover the order id from a task id once the server deleted the task (the lost-ack retry has only the id). A task
+// leg id is `{oid}_delivery` / `{oid}_pickup`; the oid itself may contain underscores, so strip ONLY the trailing
+// leg suffix. Returns null for an unrecognized shape (then there is no order to check and today's error stands).
+export function orderIdFromTaskId(taskId) {
+  if (typeof taskId !== 'string') return null;
+  const m = taskId.match(/^(.+)_(?:delivery|pickup)$/);
+  return m ? m[1] : null;
+}
+
 /**
  * PURE builder for completeTask's atomic multi-path update — the single delivery writer. `now` is the value
  * for the time fields (serverTimestamp() in production; a number in tests). For DELIVERY tasks it marks the

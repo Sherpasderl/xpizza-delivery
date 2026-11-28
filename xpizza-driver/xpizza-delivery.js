@@ -58,7 +58,7 @@ export const RESTAURANT = {
 
 // Delivery/task/driver enums + the completeTask writer live in a PURE module (no remote imports) so the
 // money-grade writer can be unit- and emulator-tested directly. Imported here and re-exported for API stability.
-import { DRIVER_STATUS, TASK_STATUS, TASK_TYPE, ORDER_STATUS, buildCompleteTaskUpdates, pickStackPointer } from './driver-complete.js';
+import { DRIVER_STATUS, TASK_STATUS, TASK_TYPE, ORDER_STATUS, buildCompleteTaskUpdates, pickStackPointer, isDeliveredByMe, orderIdFromTaskId } from './driver-complete.js';
 import { validPair } from './stack-validity.js';   // the ONE stack-coherence rule (byte-pinned to the server's validity.js)
 export { DRIVER_STATUS, TASK_STATUS, TASK_TYPE, ORDER_STATUS };
 
@@ -645,7 +645,14 @@ export async function markTaskInProgress(driverId, taskId) {
 export async function completeTask(driverId, taskId) {
   const taskSnap = await get(ref(db, `tasks/${taskId}`));
   const task = taskSnap.val();
-  if (!task) throw new Error('Esta tarea ya no existe');
+  if (!task) {
+    // V-6 lost-acknowledgement (V6-D-ACK-AFTER, #432-2): the server deletes both task legs on the delivered edge, so
+    // a retry after a successful-but-unacked commit finds no task. If the order is already delivered by THIS driver,
+    // the completion already happened → idempotent success, NO write. Otherwise it is a genuinely missing task.
+    const oid = orderIdFromTaskId(taskId);
+    if (oid && isDeliveredByMe((await get(ref(db, `orders/${oid}`))).val(), driverId)) return;
+    throw new Error('Esta tarea ya no existe');
+  }
   if (task.status === TASK_STATUS.CANCELLED) throw new Error('Este pedido fue cancelado');
   // Only a delivery needs the stacking scan over /tasks.
   let allTasks = {};
@@ -653,7 +660,16 @@ export async function completeTask(driverId, taskId) {
     allTasks = (await get(ownTasksQuery(driverId))).val() || {};   // §4: own-assignment query (delivery scan own-filters → zero-diff)
   }
   const updates = buildCompleteTaskUpdates({ driverId, taskId, task, allTasks, now: serverTimestamp() });
-  await update(ref(db), updates);
+  try {
+    await update(ref(db), updates);
+  } catch (e) {
+    // V-6 lost-acknowledgement (V6-D-ACK-BEFORE, #432-2): the commit landed but the ACK was lost; the task is still
+    // present, so the rebuilt batch hits the write-once delivered_by_driver_uid rule and is DENIED. If the order is
+    // already delivered by THIS driver, the retry is the idempotent success it is → NO write. Otherwise rethrow (a
+    // genuine denial / revocation / dual-role, which the caller already disambiguates).
+    if (isPermissionDenied(e) && isDeliveredByMe((await get(ref(db, `orders/${task.order_id}`))).val(), driverId)) return;
+    throw e;
+  }
 }
 
 // ============================================================
