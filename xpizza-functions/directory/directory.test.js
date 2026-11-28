@@ -313,6 +313,12 @@ const allKeys = (v, acc = new Set()) => { if (Array.isArray(v)) v.forEach((x) =>
     const on = {}; for (const rid of ['tb_on', 'tb_none', 'tb_bad', 'tb_absent']) on[rid] = await DD.rewardsOn(rid);
     assert.deepStrictEqual(on, { tb_on: true, tb_none: false, tb_bad: false, tb_absent: false }, '🔴 V5-DIR: rewards on ⇔ the projected section is valid and non-null');
     rtdbDown = true; assert.strictEqual(await require('./directory-deps').makeDirectoryDeps({ rtdb, registry: { readNow: async () => ({ ok: true, ids: [] }) }, pricingView: async () => PRICING }).rewardsOn('tb_on'), false, '🔴 V5-DIR: an unreadable projection (no last-known-good) is read as on'); rtdbDown = false;
+    // Codex #442 #1: the SAME reader instance holds tb_on's last-known-good — a read that is not FRESH (unreadable, then malformed) is OFF
+    rtdbDown = true; assert.strictEqual(await DD.rewardsOn('tb_on'), false, '🔴 V5-FRESH: an unreadable projection is read as on from the last-known-good'); rtdbDown = false;
+    const good = JSON.parse(JSON.stringify(get('restaurants/tb_on/platform_config')));
+    put('restaurants/tb_on/platform_config', { ...good, fields: { ...good.fields, rewards: { earn: { kind: 'stars' } } } });
+    assert.strictEqual(await DD.rewardsOn('tb_on'), false, '🔴 V5-FRESH: a malformed projection is read as on from the last-known-good');
+    put('restaurants/tb_on/platform_config', good); assert.strictEqual(await DD.rewardsOn('tb_on'), true, 'the valid projection again ⇒ on');
     // the response: the key only on the «on» row (absent otherwise ⇒ body + ETag byte-identical while every restaurant is off); a throwing read ⇒ absent, never partial
     const idents = { tb_on: IDENT('On'), tb_none: IDENT('None'), tb_bad: IDENT('Bad') };
     const res3 = mkRes(); await D.handleDirectory(req(undefined), res3, mkDeps({ ids: ['tb_on', 'tb_none', 'tb_bad'], idents, deps: { rewardsOn: DD.rewardsOn } }));

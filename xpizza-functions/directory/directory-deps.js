@@ -25,9 +25,10 @@ function makeDirectoryDeps({ rtdb, registry, pricingView, offers = {}, sponsored
     // the platform's «Patrocinado» read (3a's Q6, marketing/sponsored-serve): never throws, never awaits (its own week-keyed memo);
     // `sponsoredDeps` = test seams only (memo / inflight / now / switchState)
     sponsored: () => require('../marketing/sponsored-serve').sponsoredOf({ rtdb, ...sponsoredDeps }),
-    // V-5 (PLAN-capp-v6-gaps-r4; owner 11-27): is this restaurant's Sherpa-set `rewards` section ON? The projection through the ONE reader
-    // (validated by the schema; last-known-good within its TTL, a display read); anything else — absent, null, malformed, unreadable — is OFF
-    rewardsOn: async (rid) => { const r = await platformConfig.read(rtdb, rid); return !!(r && r.ok && r.fields && r.fields.rewards !== null && typeof r.fields.rewards === 'object'); },
+    // V-5 (PLAN-capp-v6-gaps-r4; owner 11-27): is this restaurant's Sherpa-set `rewards` section ON? The projection through the ONE reader,
+    // FRESH only (Codex #442 #1, the plan's «false on any read error»): a last-known-good served for an unreadable / malformed read is OFF;
+    // absent, null, malformed, unreadable — all OFF
+    rewardsOn: async (rid) => { const r = await platformConfig.read(rtdb, rid); return !!(r && r.ok && r.fresh === true && r.fields && r.fields.rewards !== null && typeof r.fields.rewards === 'object'); },
   };
 }
 

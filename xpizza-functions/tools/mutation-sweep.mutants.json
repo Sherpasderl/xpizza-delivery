@@ -45627,7 +45627,7 @@
   "slice": "v5rew",
   "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): the directory flag always on",
   "file": "directory/directory-deps.js",
-  "from": "rewardsOn: async (rid) => { const r = await platformConfig.read(rtdb, rid); return !!(r && r.ok && r.fields && r.fields.rewards !== null && typeof r.fields.rewards === 'object'); },",
+  "from": "rewardsOn: async (rid) => { const r = await platformConfig.read(rtdb, rid); return !!(r && r.ok && r.fresh === true && r.fields && r.fields.rewards !== null && typeof r.fields.rewards === 'object'); },",
   "to": "rewardsOn: async (rid) => true,",
   "command": [
    "node",
@@ -45642,7 +45642,7 @@
   "slice": "v5rew",
   "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): an unreadable / absent projection read as on",
   "file": "directory/directory-deps.js",
-  "from": "rewardsOn: async (rid) => { const r = await platformConfig.read(rtdb, rid); return !!(r && r.ok && r.fields && r.fields.rewards !== null && typeof r.fields.rewards === 'object'); },",
+  "from": "rewardsOn: async (rid) => { const r = await platformConfig.read(rtdb, rid); return !!(r && r.ok && r.fresh === true && r.fields && r.fields.rewards !== null && typeof r.fields.rewards === 'object'); },",
   "to": "rewardsOn: async (rid) => { const r = await platformConfig.read(rtdb, rid); return !!(r && (r.ok ? r.fields.rewards !== null : true)); },",
   "command": [
    "node",
@@ -46041,6 +46041,21 @@
   ],
   "kills_with": [
    "C1-PTS: a read landing while the step is open reflowed it"
+  ]
+ },
+ {
+  "id": "v5-dir-03",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): Codex #442 #1: a last-known-good (not fresh) projection read as on",
+  "file": "directory/directory-deps.js",
+  "from": "r && r.ok && r.fresh === true && r.fields",
+  "to": "r && r.ok && r.fields",
+  "command": [
+   "node",
+   "directory/directory.test.js"
+  ],
+  "kills_with": [
+   "V5-FRESH: an unreadable projection is read as on from the last-known-good"
   ]
  }
 ]
