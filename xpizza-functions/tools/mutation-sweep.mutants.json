@@ -46138,5 +46138,110 @@
   "kills_with": [
    "✗ 🔴 the receipt leaked"
   ]
+ },
+ {
+  "id": "v10-01",
+  "slice": "capp-v6-v10",
+  "label": "V-10: deleting the selection does not bump the rev",
+  "file": "my-address.js",
+  "from": "next.default_address_rev = rev + 1; }",
+  "to": "}",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-DEL-DEFAULT: entry gone, default cleared, rev bumped"
+  ]
+ },
+ {
+  "id": "v10-02",
+  "slice": "capp-v6-v10",
+  "label": "V-10: delete does not compare expected_default",
+  "file": "my-address.js",
+  "from": "    if (rev !== expectedRev || p.default_address !== expectedDefault) {\n      out.outcome = 'stale'; out.current = { default_address: p.default_address, default_address_rev: rev };\n      return undefined;\n    }\n    const book = isObj(cur.addresses) ? cur.addresses : {};\n    if (!AB.isValidEntry(id, book[id])) { out.outcome = 'not_found'; return undefined; }\n    const { [id]: _gone",
+  "to": "    if (rev !== expectedRev) {\n      out.outcome = 'stale'; out.current = { default_address: p.default_address, default_address_rev: rev };\n      return undefined;\n    }\n    const book = isObj(cur.addresses) ? cur.addresses : {};\n    if (!AB.isValidEntry(id, book[id])) { out.outcome = 'not_found'; return undefined; }\n    const { [id]: _gone",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-STALE-FORMS: a form-changed selection ⇒ 409"
+  ]
+ },
+ {
+  "id": "v10-05",
+  "slice": "capp-v6-v10",
+  "label": "V-10: a non-selected delete bumps the rev",
+  "file": "my-address.js",
+  "from": "out.rev = wasDefault ? rev + 1 : rev;",
+  "to": "out.rev = rev + 1;",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-DEL: 200 with the unchanged pair"
+  ]
+ },
+ {
+  "id": "v10-06",
+  "slice": "capp-v6-v10",
+  "label": "V-10: an edit of the selection does not bump the rev",
+  "file": "my-address.js",
+  "from": "out.rev = isDefault ? rev + 1 : rev;",
+  "to": "out.rev = rev;",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-EDIT-DEFAULT: the selected entry edited ⇒ rev + 1"
+  ]
+ },
+ {
+  "id": "v10-07",
+  "slice": "capp-v6-v10",
+  "label": "V-10: the pin unit is not enforced (lat + lng without detected accepted)",
+  "file": "my-address.js",
+  "from": "if (pin && !(strIn(f.detected, 1, 200) && numIn(f.lat, -90, 90) && numIn(f.lng, -180, 180))) return false;",
+  "to": "if (pin && !((!('detected' in f) || strIn(f.detected, 1, 200)) && numIn(f.lat, -90, 90) && numIn(f.lng, -180, 180))) return false;",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-EDIT-FIELDS: a pin without detected ⇒ 400"
+  ]
+ },
+ {
+  "id": "v10-08",
+  "slice": "capp-v6-v10",
+  "label": "V-10: the reference minimum (3) not enforced",
+  "file": "my-address.js",
+  "from": "if ('details' in f && !strIn(f.details, 3, 200)) return false;",
+  "to": "if ('details' in f && !strIn(f.details, 0, 200)) return false;",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-EDIT-FIELDS: a reference under 3 ⇒ 400"
+  ]
+ },
+ {
+  "id": "v10-09",
+  "slice": "capp-v6-v10",
+  "label": "V-10: edit does not compare expected_default",
+  "file": "my-address.js",
+  "from": "    if (rev !== expectedRev || p.default_address !== expectedDefault) {\n      out.outcome = 'stale'; out.current = { default_address: p.default_address, default_address_rev: rev };\n      return undefined;\n    }\n    const book = isObj(cur.addresses) ? cur.addresses : {};\n    if (!AB.isValidEntry(id, book[id])) { out.outcome = 'not_found'; return undefined; }\n    const entry =",
+  "to": "    if (rev !== expectedRev) {\n      out.outcome = 'stale'; out.current = { default_address: p.default_address, default_address_rev: rev };\n      return undefined;\n    }\n    const book = isObj(cur.addresses) ? cur.addresses : {};\n    if (!AB.isValidEntry(id, book[id])) { out.outcome = 'not_found'; return undefined; }\n    const entry =",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-EDIT-STALE: a form-changed selection ⇒ 409"
+  ]
  }
 ]

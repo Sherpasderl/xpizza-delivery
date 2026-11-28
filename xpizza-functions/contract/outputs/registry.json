@@ -1457,6 +1457,17 @@
   "xpizza-functions/my-address.js#useMyAddress@self": {
    "status": "pending"
   },
+  "xpizza-functions/my-address.js#deleteMyAddress@self": {
+   "status": "pending"
+  },
+  "xpizza-functions/my-address.js#editMyAddress@self": {
+   "status": "pending"
+  },
+  "xpizza-functions/my-address.js#fieldsOk@xpizza-functions/my-address.js#editBodyOk": {
+   "status": "via",
+   "target": "xpizza-functions/my-address.js#editMyAddress@self",
+   "reason": "V-10: validates the edit request's fields (the mockup's B2/B3 bounds) — it only decides editMyAddress' 400, so it reaches the client only through editMyAddress' response"
+  },
   "xpizza-functions/my-last-tip.js#getMyLastTip@self": {
    "status": "pending"
   },
