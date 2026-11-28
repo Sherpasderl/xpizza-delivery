@@ -37,7 +37,7 @@ const acq = (db, armed) => acquireHostedAttempt(db, 'O1', PENDING, FP, NOW, [], 
     create: {},
     install: { orders: { O1: { ...PENDING, payment_fingerprint: FP } } },
     recover: { orders: { O1: { ...PENDING, active_attempt_id: 'AT1', payment_fingerprint: FP } } },
-    rotate_expired: live({ hosted_expires_at: NOW - 1 }),
+    rotate_expired: live({ hosted_expires_at: NOW - 16 * 60000 }),   // past #10's 15-min callback grace (pending-sweep B3): inside it nothing rotates (in_progress), so no fresh issue to refuse
     rotate_failed: live({ hosted_state: 'failed_create' }),
   };
   for (const [kind, init] of Object.entries(FRESH)) {
