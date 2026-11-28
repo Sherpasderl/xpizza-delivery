@@ -59,6 +59,7 @@ export const RESTAURANT = {
 // Delivery/task/driver enums + the completeTask writer live in a PURE module (no remote imports) so the
 // money-grade writer can be unit- and emulator-tested directly. Imported here and re-exported for API stability.
 import { DRIVER_STATUS, TASK_STATUS, TASK_TYPE, ORDER_STATUS, buildCompleteTaskUpdates, pickStackPointer, isDeliveredByMe, orderIdFromTaskId } from './driver-complete.js';
+import { deliveryPinUrl } from './delivery-pin.js';   // V-6: pure delivery-PIN URL builder (the response classifiers live beside the host)
 import { validPair } from './stack-validity.js';   // the ONE stack-coherence rule (byte-pinned to the server's validity.js)
 export { DRIVER_STATUS, TASK_STATUS, TASK_TYPE, ORDER_STATUS };
 
@@ -298,6 +299,29 @@ export async function setContactConsent(uid) {
   // Merge-write (not set) so the rest of drivers/{uid} is untouched. Idempotent.
   await update(ref(db, `drivers/${uid}`), { contact_consent: true });
 }
+
+// V-6 delivery-PIN endpoints (5f, HTTP onRequest in us-central1; Bearer Firebase ID token; the server authorizes the
+// caller as the delivery TASK owner). Thin TRANSPORTS: they return { status, body } (status 0 on a network/auth/other
+// failure) and NEVER throw — the pure classifiers in delivery-pin.js decide what each response means. The driver
+// never reads or writes delivery_pins (server-only); these only ask the state and submit a typed PIN.
+async function _pinFetch(name, method, payload) {
+  try {
+    const user = auth && auth.currentUser;
+    if (!user) return { status: 0, body: null };
+    const token = await user.getIdToken();
+    const base = deliveryPinUrl(name, app.options.projectId, FUNCTIONS_REGION);
+    const url = method === 'GET' ? `${base}?order_id=${encodeURIComponent(payload.order_id)}` : base;
+    const res = await fetch(url, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
+      ...(method === 'POST' ? { body: JSON.stringify(payload) } : {}),
+    });
+    let body = null; try { body = await res.json(); } catch (_) { body = null; }
+    return { status: res.status, body };
+  } catch (_) { return { status: 0, body: null }; }
+}
+export function deliveryPinState(orderId) { return _pinFetch('deliveryPinState', 'GET', { order_id: orderId }); }
+export function verifyDeliveryPin(orderId, pin) { return _pinFetch('verifyDeliveryPin', 'POST', { order_id: orderId, pin }); }
 
 /**
  * Web/PWA clock-in. Routes through the SAME server callable the native path uses (startDriverShift, with
