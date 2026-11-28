@@ -9613,7 +9613,7 @@
    "sha": "805a5015411a63ecac62d1f54bac653b9ea1ddc0",
    "blob": "52c53aeaa3327048198606b2833980a74ade516e",
    "consumer": "customer-app/capp-s7a2.test.mjs",
-   "live_differs": false
+   "live_differs": true
   },
   {
    "site": "customer-app/fixtures/dish-stats/gen-dish-stats.mjs",
