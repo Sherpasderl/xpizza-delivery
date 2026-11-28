@@ -80,6 +80,10 @@
   {
    "op": "once",
    "path": "orders/<oid>"
+  },
+  {
+   "op": "once",
+   "path": "orders/<oid>"
   }
  ],
  "charge_replay": [
