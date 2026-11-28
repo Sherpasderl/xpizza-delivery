@@ -61,6 +61,19 @@ export function orderIdFromTaskId(taskId) {
   return m ? m[1] : null;
 }
 
+// V-6 completion revalidation (Codex #446 P1-2): the PIN gate can be open a long time, during which the delivery may
+// be cancelled, reassigned or deleted, or the client's active pointer may move. This decides whether the SAME
+// delivery is still safe to complete RIGHT before the money write: the task must EXIST, be owned by this driver, be
+// ACTIONABLE (accepted/in_progress — never a cancelled/completed/reassigned/deleted leg), AND the active pointer must
+// name THIS task (a null / absent pointer must NOT pass — fail-closed). `task` = the current /tasks/{taskId} record
+// (undefined when deleted), `pointer` = the client's current_task_id. Statuses are the 5f/app literals.
+export function deliveryStillActionable(task, driverId, pointer, taskId) {
+  if (!task || !driverId || !taskId) return false;
+  if (task.assigned_driver_id !== driverId) return false;
+  if (task.status !== 'accepted' && task.status !== 'in_progress') return false;
+  return pointer === taskId;
+}
+
 /**
  * PURE builder for completeTask's atomic multi-path update — the single delivery writer. `now` is the value
  * for the time fields (serverTimestamp() in production; a number in tests). For DELIVERY tasks it marks the

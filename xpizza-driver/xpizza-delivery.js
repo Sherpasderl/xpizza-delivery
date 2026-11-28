@@ -304,33 +304,36 @@ export async function setContactConsent(uid) {
 // caller as the delivery TASK owner). Thin TRANSPORTS: they return { status, body } (status 0 on a network/auth/other
 // failure) and NEVER throw — the pure classifiers in delivery-pin.js decide what each response means. The driver
 // never reads or writes delivery_pins (server-only); these only ask the state and submit a typed PIN.
-const PIN_FETCH_TIMEOUT_MS = 8000;   // Codex #445 P2-5: bound the WHOLE operation (token + fetch + parse) so a hung
-// endpoint can never hold a delivery or the slider. On timeout → {status:0}, which the pure classifiers read as the
-// fail-OPEN proceed for a state read and an unsuccessful-retryable for a verify. The denial re-read inherits the bound.
+const PIN_FETCH_TIMEOUT_MS = 8000;   // Codex #445 P2-5 / #446 P2: ONE deadline + controller for the WHOLE operation
+// (token acquisition AND fetch). A hung endpoint or a late token can never hold a delivery or the slider; and a
+// token that resolves AFTER the deadline never POSTs — so a timed-out verify cannot send a STALE PIN after the
+// driver has already retried (which would consume an attempt or trigger lockout). On timeout → {status:0}: the pure
+// classifiers read that as the fail-OPEN proceed for a state read and an unsuccessful-retryable result for a verify.
 async function _pinFetch(name, method, payload) {
-  const timeout = new Promise((resolve) => setTimeout(() => resolve({ status: 0, body: null }), PIN_FETCH_TIMEOUT_MS));
-  const op = (async () => {
-    try {
-      const user = auth && auth.currentUser;
-      if (!user) return { status: 0, body: null };
-      const token = await user.getIdToken();
-      const base = deliveryPinUrl(name, app.options.projectId, FUNCTIONS_REGION);
-      const url = method === 'GET' ? `${base}?order_id=${encodeURIComponent(payload.order_id)}` : base;
-      const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-      const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, PIN_FETCH_TIMEOUT_MS) : null;
-      try {
-        const res = await fetch(url, {
-          method,
-          signal: ctrl ? ctrl.signal : undefined,
-          headers: { Authorization: `Bearer ${token}`, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
-          ...(method === 'POST' ? { body: JSON.stringify(payload) } : {}),
-        });
-        let body = null; try { body = await res.json(); } catch (_) { body = null; }
-        return { status: res.status, body };
-      } finally { if (timer) clearTimeout(timer); }
-    } catch (_) { return { status: 0, body: null }; }
-  })();
-  return Promise.race([op, timeout]);
+  const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  let expired = false;
+  const timer = setTimeout(() => { expired = true; if (ctrl) { try { ctrl.abort(); } catch (_) {} } }, PIN_FETCH_TIMEOUT_MS);
+  try {
+    const user = auth && auth.currentUser;
+    if (!user) return { status: 0, body: null };
+    // Bound token acquisition by the SAME deadline — a hung getIdToken rejects when the controller aborts.
+    const token = await Promise.race([
+      user.getIdToken(),
+      new Promise((_, reject) => { if (ctrl) ctrl.signal.addEventListener('abort', () => reject(new Error('pin_timeout')), { once: true }); }),
+    ]);
+    if (expired) return { status: 0, body: null };   // deadline passed during token acquisition → do NOT send (no stale POST)
+    const base = deliveryPinUrl(name, app.options.projectId, FUNCTIONS_REGION);
+    const url = method === 'GET' ? `${base}?order_id=${encodeURIComponent(payload.order_id)}` : base;
+    const res = await fetch(url, {
+      method,
+      signal: ctrl ? ctrl.signal : undefined,   // the deadline aborts an in-flight fetch
+      headers: { Authorization: `Bearer ${token}`, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
+      ...(method === 'POST' ? { body: JSON.stringify(payload) } : {}),
+    });
+    let body = null; try { body = await res.json(); } catch (_) { body = null; }
+    return { status: res.status, body };
+  } catch (_) { return { status: 0, body: null }; }
+  finally { clearTimeout(timer); }
 }
 export function deliveryPinState(orderId) { return _pinFetch('deliveryPinState', 'GET', { order_id: orderId }); }
 export function verifyDeliveryPin(orderId, pin) { return _pinFetch('verifyDeliveryPin', 'POST', { order_id: orderId, pin }); }

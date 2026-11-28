@@ -2381,6 +2381,7 @@ import { brandMeta, driverGreeting } from './brand-helpers.js';
 import { displayOrderLabel, endShiftPrompt } from './order-helpers.js';
 import { makeCompanionController, needsContactConsent } from './onboarding-helpers.js';   // controller owns companion state + the pure decision; needsContactConsent = the V-7 phone-sharing consent gate
 import { classifyPinStateResponse, classifyVerifyResponse, isValidPin, attemptsText, pinDenialMessage } from './delivery-pin.js';   // V-6: pure delivery-PIN decisions (the SDK does the Bearer fetch; this host owns the sheet DOM)
+import { deliveryStillActionable } from './driver-complete.js';   // V-6: pure post-PIN-gate completion revalidation (Codex #446 P1-2)
 /* ===== SLICE1:IMPORT:START — single-active-order view (slice 1); pure markup builder in single-order-view.js ===== */
 import { singleOrderCardHtml } from './single-order-view.js';
 // The one module binding the slice owns: the client-only pickup-REVIEW latch (no server write) the driver
@@ -2924,10 +2925,13 @@ async function drv2PinDenialMessage(err, o) {
 // Invalidate + close any open PIN sheet (auth transition / app teardown — Codex #445 P2-4): bump the generation so
 // an in-flight verify is ignored, hide the overlay, and resolve the pending promise false (aborting the completion).
 function drv2TeardownPinSheet() {
-  drv2PinSheetGen++;
+  // Codex #446 P2: SETTLE the cancellation BEFORE invalidating the generation, so the resolver always runs (the
+  // slide's onUp then clears slidingEl and board rendering is not left suppressed); THEN bump the generation so any
+  // in-flight verify is ignored.
   const r = drv2PinSheetResolve; drv2PinSheetResolve = null;
   const el = $('drv2-pin'); if (el) el.style.display = 'none';
   if (r) { try { r(false); } catch (_) {} }
+  drv2PinSheetGen++;
 }
 
 // The PIN entry sheet — the APPROVED FULL-SCREEN shell (Codex #445 P2-7: not a bottom sheet). #drv2-pin is a fixed,
@@ -2942,12 +2946,14 @@ function showDeliveryPinSheet(oid, o, initialGate, resolve) {
   const myGen = ++drv2PinSheetGen;
   let settled = false, busy = false;
   const done = (ok) => {
-    if (settled || myGen !== drv2PinSheetGen) return;   // resolve once; a superseded sheet never resolves
+    // Codex #446 P2: settle-once ONLY (no generation check here) so teardown / supersede ALWAYS resolves this
+    // promise — the slide's onUp then runs. Stale-verify filtering lives in submit (settled || superseded).
+    if (settled) return;
     settled = true; drv2PinSheetResolve = null;
     if (ov) ov.style.display = 'none';
     resolve(ok);
   };
-  drv2PinSheetResolve = (ok) => done(ok);   // teardown resolves THIS sheet false
+  drv2PinSheetResolve = (ok) => done(ok);   // teardown / supersede resolves THIS sheet false
   let ov = $('drv2-pin');
   if (!ov) { ov = document.createElement('div'); ov.id = 'drv2-pin'; document.body.appendChild(ov); }
   // Full-screen overlay (matches #cuadre-screen): fixed inset-0, canvas bg, safe-area top, above the board.
@@ -2996,7 +3002,7 @@ function showDeliveryPinSheet(oid, o, initialGate, resolve) {
     if (busy) return; busy = true;
     const btn = ov.querySelector('.pin-confirm'); if (btn) { btn.disabled = true; btn.style.opacity = '.5'; btn.textContent = 'Verificando…'; }
     const r = await XPD.verifyDeliveryPin(oid, pin);
-    if (myGen !== drv2PinSheetGen) return;   // a newer sheet / teardown superseded this one ⇒ ignore the stale response
+    if (settled || myGen !== drv2PinSheetGen) return;   // Codex #446 P2: ignore a stale verify when SETTLED (e.g. Back tapped mid-verify) OR superseded — no late toast
     busy = false;
     const v = classifyVerifyResponse(r.status, r.body);
     if (v.ok) { done(true); return; }
@@ -7136,10 +7142,14 @@ function attachActiveCardHandlers(o) {
       // `open`/`locked` opens the PIN sheet and completion resumes below ONLY on a verified code, while not_required /
       // bypassed / already-cleared / a failed read fall straight through to the UNCHANGED completion below (the server
       // rule stays the authority). One statement, so the money-completion block stays byte-identical.
+      const beforeGateAuthGen = authGen;   // Codex #446 P1-2: capture the session generation BEFORE the (possibly long) PIN gate
       if (!(await drv2DeliveryPinOk(o))) { renderActiveAndQueue(); return; }   // Codex #445 P2-3: a cancel / Problema handoff RESETS the slider (rebuilds a fresh un-latched slide), no error toast
-      // Codex #445 P1-2: the PIN wait can be long — re-validate the active pointer + session RIGHT before the money
-      // write (the pre-hook SLICE2:DELIVERED-REVALIDATE check is now stale). A changed pointer / switched account ⇒ reset, no completion.
-      if (!drv2PointerStillBound(o.deliveryTask.id) || !currentUser || currentUser.uid !== actingUid) { renderActiveAndQueue(); return; }
+      // Codex #446 P1-2: the PIN wait can be long, so the pre-hook SLICE2:DELIVERED-REVALIDATE check is now stale.
+      // RIGHT before the money write, re-validate the SESSION (authGen + uid — a new session with the same uid is
+      // rejected) AND that the current delivery task still EXISTS, is OWNED by this driver and is ACTIONABLE, and that
+      // the active pointer names THIS task (a null pointer must NOT pass). Any mismatch ⇒ reset, no completion.
+      if (authGen !== beforeGateAuthGen || !currentUser || currentUser.uid !== actingUid
+          || !deliveryStillActionable(allTasks[o.deliveryTask.id], actingUid, drv2RawPointer(), o.deliveryTask.id)) { renderActiveAndQueue(); return; }
       // Track the completion write so a clock-out in progress waits for it to SETTLE before computing cash
       // (a rejected completion must not bank its optimistically-stamped delivery). finally-deregisters.
       const p = XPD.completeTask(actingUid, o.deliveryTask.id);
