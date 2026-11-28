@@ -16265,7 +16265,7 @@
   "slice": "tracker",
   "label": "name from anyone",
   "file": "tracking/recompute.js",
-  "from": "  const name = !O ? null : (deps.resolveName ? await deps.resolveName(db, O) : driverNameFrom(O, driverRecord));",
+  "from": "  const name = !O ? null : (deps.resolveName ? await deps.resolveName(db, O) : driverNameFrom(O, driverRecord, await require('../driver-first-name').readFirstName(db, O)));",
   "to": "  const name = 'Uno';",
   "command": [
    "node",
@@ -16554,13 +16554,17 @@
  {
   "id": "trk-r10-c-m3-no-canonical",
   "slice": "tracker",
-  "label": "no canonical",
+  "label": "no first-name precedence (was: no canonical map — the map retired for driver_accounts first_name, PLAN-3a-capp-member-reads (5))",
   "file": "tracking/driver-name.js",
-  "from": "  if (DRIVER_DISPLAY_NAMES[uid]) return DRIVER_DISPLAY_NAMES[uid];\n",
+  "from": "  const first = normFirstName(firstName);\n  if (first) return first;\n",
   "to": "",
   "command": [
    "node",
    "tracking/driver-name.test.js"
+  ],
+  "kills_with": [
+   "× first_name",
+   "a valid first_name is step 1"
   ]
  },
  {
@@ -32929,8 +32933,8 @@
   "slice": "sd",
   "label": "S-D: line_cents = unit × qty (drops extras — not the line as charged)",
   "file": "reorder-normalize.js",
-  "from": "    lines.push({ unit_cents: unit * 100, line_cents: r.total * 100 });",
-  "to": "    lines.push({ unit_cents: unit * 100, line_cents: unit * 100 * one[0].qty });",
+  "from": "    lines.push({ unit_cents: unit * 100, line_cents: r.total * 100, ...(extras.length ? { extras } : {}) });",
+  "to": "    lines.push({ unit_cents: unit * 100, line_cents: unit * 100 * one[0].qty, ...(extras.length ? { extras } : {}) });",
   "command": [
    "node",
    "reorder-price-snapshot.test.js"
@@ -46073,6 +46077,66 @@
   ],
   "kills_with": [
    "V11-RELOAD: the deferred reload lost the link world"
+  ]
+ },
+ {
+  "id": "v3s-01",
+  "slice": "capp-v6-v3",
+  "label": "V-3: the token gated on the HISTORY ROW status, not the canonical order",
+  "file": "my-orders.js",
+  "from": "    ...(trackTokenOf(o) !== null ? { track_token: trackTokenOf(o) } : {}),",
+  "to": "    ...(trackTokenOf({ ...o, status: entry.status }) !== null ? { track_token: trackTokenOf({ ...o, status: entry.status }) } : {}),",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V3S-FINAL"
+  ]
+ },
+ {
+  "id": "v3s-02",
+  "slice": "capp-v6-v3",
+  "label": "V-3: pre-live statuses not excluded",
+  "file": "my-orders.js",
+  "from": "isActive(o.status) && !PRE_LIVE.has(o.status) &&",
+  "to": "isActive(o.status) &&",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V3S-PRELIVE pending_payment"
+  ]
+ },
+ {
+  "id": "v3s-03",
+  "slice": "capp-v6-v3",
+  "label": "V-3: the key is null-filled instead of absent",
+  "file": "my-orders.js",
+  "from": "    ...(trackTokenOf(o) !== null ? { track_token: trackTokenOf(o) } : {}),",
+  "to": "    track_token: trackTokenOf(o),",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 R7: the terminal receipt is exactly the whitelist"
+  ]
+ },
+ {
+  "id": "v3s-04",
+  "slice": "capp-v6-v3",
+  "label": "V-3: terminal status not excluded",
+  "file": "my-orders.js",
+  "from": "const trackTokenOf = (o) => (isActive(o.status) && ",
+  "to": "const trackTokenOf = (o) => (",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 the receipt leaked"
   ]
  }
 ]
