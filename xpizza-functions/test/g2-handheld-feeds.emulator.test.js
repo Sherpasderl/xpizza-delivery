@@ -3,7 +3,8 @@
  * G2 (PLAN-2e-S1-G2-rules-r1 §5; convergence r9 §3-R «G2 rules gap», §8.6) — the paired handheld's SEVEN feeds under N-full.
  * The REAL xpizza-handheld/feeds.js startFeeds, with pairing / revocation through the REAL merchant/merchant-devices.js writers,
  * the control payload through the REAL merchant/merchant-control.js writeBusy, and a REAL order (create-order-build) reaching the
- * /orders listener. Rules: xpizza-reference/f2-narrow/N-full.rules.json (broad grants ABSENT).
+ * /orders listener, moved through the PRODUCTION handheld callables (merchantAccept → preparing; merchantReject → the real
+ * cancelOrderCore → cancelled), each REPLAYED with its op_id (Codex #468 P2-2). Rules: xpizza-reference/f2-narrow/N-full.rules.json.
  *   npm run test:g2-handheld-feeds
  *
  * Revocation is asserted on the order_control listener ITSELF (Codex #451 P1): feeds.js sets sessionLost on ANY listener error, and
@@ -24,6 +25,9 @@ const { getDatabase } = require('firebase-admin/database');
 const D = require('../merchant/merchant-devices');
 const MC = require('../merchant/merchant-control');
 const { buildCreateOrderUpdates } = require('../create-order-build');
+const fns = require('../index');
+// the handheld client's injected `call`, onto the REAL exported callables in-process (as test/handheld-client does)
+const callAs = (auth) => async (name, data) => fns[name].run({ data, auth, rawRequest: { headers: {} } });
 
 const NS = 'xpizza-delivery-default-rtdb';
 const HOST = process.env.FIREBASE_DATABASE_EMULATOR_HOST;
@@ -111,18 +115,38 @@ const FEEDS = (rid) => [`orders?restaurant_id=${rid}`, `order_control/${rid}`, '
     assert.strictEqual(P.last().loaded, true, '🔴 G2-PAIRED: never loaded'); assert.strictEqual(P.last().sessionLost, false, '🔴 G2-PAIRED: sessionLost');
     ok('paired (real pairDevice): all 7 feeds deliver a first successful callback, order_control carries the real writeBusy payload, loaded, no sessionLost');
   }
-  // ── 2. a REAL order reaches the /orders listener: create → status → cancel ──
+  // ── 2. REAL orders reach the /orders listener through the PRODUCTION callables, each REPLAYED (create → accept → replay; create →
+  //    reject (cancelOrderCore) → replay): the handheld sees each transition ONCE, and a replay changes nothing ──
   {
-    const u = buildCreateOrderUpdates({ orderId: 'g2o1', orderType: 'pickup', now: Date.now(), trackingToken: 'tkg2o1', total: 100, lat: null, lng: null,
-      fields: { customer_name: 'Ana', customer_phone: '50499990000', items_text: '1x', notes: '', payment_method: 'cash', pickup_time: 'standard' }   /* pickup_time: what the real createOrder passes (index.js:651 sanitize → 'standard') */, hubSnap: { hub_lat: 1, hub_lng: 2, restaurant_name: 'R', restaurant_phone: '1' },
-      restaurantId: A, priceBreakdown: { total_cents: 10000, subtotal_cents: 8696, tax_cents: 1304 }, facturaPriced: { items: null }, cashTenderedCents: 10000 });
-    await db.ref().update(u);
-    assert.ok(await until(() => P.last().orders && P.last().orders.g2o1), '🔴 G2-ORDER: the created order did not reach the handheld');
-    await db.ref('orders/g2o1/status').set('preparing');
-    assert.ok(await until(() => P.last().orders.g2o1.status === 'preparing'), '🔴 G2-ORDER: a status change did not reach the handheld');
-    await db.ref('orders/g2o1/status').set('cancelled');
-    assert.ok(await until(() => P.last().orders.g2o1.status === 'cancelled'), '🔴 G2-ORDER: the cancellation did not reach the handheld');
-    ok('a real order (create-order-build) → preparing → cancelled reaches the paired handheld\'s /orders listener');
+    const place = async (id) => {
+      const u = buildCreateOrderUpdates({ orderId: id, orderType: 'pickup', now: Date.now(), trackingToken: `tk${id}`, total: 100, lat: null, lng: null,
+        fields: { customer_name: 'Ana', customer_phone: '50499990000', items_text: '1x', notes: '', payment_method: 'cash', pickup_time: 'standard' },   /* pickup_time: what the real createOrder passes (index.js:651 sanitize → 'standard') */
+        hubSnap: { hub_lat: 1, hub_lng: 2, restaurant_name: 'R', restaurant_phone: '1' },
+        restaurantId: A, priceBreakdown: { total_cents: 10000, subtotal_cents: 8696, tax_cents: 1304 }, facturaPriced: { items: null }, cashTenderedCents: 10000 });
+      u[`orders/${id}`] = { ...u[`orders/${id}`], routing_reason: 'nearest' };   // the location router's output on a created order (the handheld callables require a routed order)
+      await db.ref().update(u);
+      assert.ok(await until(() => P.last().orders && P.last().orders[id] && P.last().orders[id].status === 'new'), `🔴 G2-ORDER: the created order ${id} did not reach the handheld as new`);
+    };
+    const call = callAs({ uid: P.uid, token: P.auth.claims[P.uid] });
+    const statusLog = (id) => P.states.map((st) => st.orders && st.orders[id] && st.orders[id].status).filter(Boolean).filter((v, i, arr) => v !== arr[i - 1]);
+    await place('g2o1');
+    const acc = { rid: A, oid: 'g2o1', op_id: 'g2-op-accept-1', prep_min: 20 };
+    const r1 = await call('merchantAccept', acc);
+    assert.ok(r1 && r1.ok !== false, `premise: merchantAccept committed (${JSON.stringify(r1)})`);
+    assert.ok(await until(() => P.last().orders.g2o1.status === 'preparing'), '🔴 G2-ACCEPT: merchantAccept did not reach the handheld as preparing');
+    const r1b = await call('merchantAccept', acc); await sleep(800);
+    assert.deepStrictEqual(r1b, r1, '🔴 G2-ACCEPT-REPLAY: the replayed op did not return the original receipt');
+    assert.strictEqual(P.last().orders.g2o1.status, 'preparing', '🔴 G2-ACCEPT-REPLAY: the replay changed the handheld feed');
+    assert.deepStrictEqual(statusLog('g2o1'), ['new', 'preparing'], `🔴 G2-ACCEPT-REPLAY: the handheld saw ${JSON.stringify(statusLog('g2o1'))}`);
+    await place('g2o2');
+    const rej = { rid: A, oid: 'g2o2', op_id: 'g2-op-reject-1', reason: 'saturada', note: null, gone_items: null };
+    const r2 = await call('merchantReject', rej);
+    assert.ok(await until(() => P.last().orders.g2o2.status === 'cancelled'), `🔴 G2-REJECT: merchantReject (cancelOrderCore) did not reach the handheld as cancelled (${JSON.stringify(r2)})`);
+    const r2b = await call('merchantReject', rej); await sleep(800);
+    assert.strictEqual(r2.state, 'cancelled', `premise: merchantReject cancelled the cash order (${JSON.stringify(r2)})`);
+    assert.strictEqual(r2b.state, r2.state, `🔴 G2-REJECT-REPLAY: the replayed op did not return the stored outcome (${JSON.stringify(r2b)})`);   // merchant-reject.js:104 — a replay returns the stored reject_outcome, never re-runs the core
+    assert.deepStrictEqual(statusLog('g2o2'), ['new', 'cancelled'], `🔴 G2-REJECT-REPLAY: the handheld saw ${JSON.stringify(statusLog('g2o2'))}`);
+    ok('real orders through the PRODUCTION callables under N-full: merchantAccept → preparing and merchantReject (cancelOrderCore) → cancelled each reach the handheld once; replaying each op returns the same receipt and changes nothing');
   }
   // ── 3. REVOCATION, asserted on order_control ITSELF (real revokeDevice) ──
   async function revokeCell(S) {
