@@ -98,7 +98,7 @@ const LOGS = []; for (const k of ['log', 'warn', 'error']) { const o = console[k
 const postH = (handler, body, headers) => new Promise((resolve, reject) => {
   const w = express(); w.use(express.json()); w.use(handler);
   const s = http.createServer(w).listen(0, '127.0.0.1', async () => {
-    try { const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    try { const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MAKE_SECRET}`, ...headers }, body: JSON.stringify(body) });   // the intake secret, as post() above (first real run: without it createOrder answered 401)
       const t = await r.text(); s.close(() => resolve({ status: r.status, json: JSON.parse(t), cache: r.headers.get('cache-control') })); } catch (e) { s.close(() => reject(e)); }
   });
 });
@@ -114,7 +114,7 @@ const profile = (uid) => rtdb.ref(`user_profiles/${uid}`).set({ phone: '50499990
     for (const [name, body, h] of cases) {
       const r = await postH(app.createOrder, body, h);
       assert.strictEqual(r.status, 200, `premise ${name}: ${JSON.stringify(r.json).slice(0, 160)}`);
-      assert.deepStrictEqual([Object.keys(r.json).sort(), r.cache && r.cache.includes('no-store')], [['ok', 'order_id', 'tracking_token'], false], `🔴 PF-DIFF-REAL ${name}: ${JSON.stringify([Object.keys(r.json), r.cache])}`);
+      assert.deepStrictEqual([Object.keys(r.json).sort(), (r.cache || '').includes('no-store')], [['ok', 'order_id', 'tracking_token'], false], `🔴 PF-DIFF-REAL ${name}: ${JSON.stringify([Object.keys(r.json), r.cache])}`);
     }
     await rtdb.ref('platform_config/delivery_pin').set({ min_food_cents: 99999999 });
     const below = await postH(app.createOrder, capp('x_pizza', 'pf_b1', { pay: 'cash', mode: 'delivery' }).body, { ...APP_H, 'x-firebase-id-token': M });
@@ -170,9 +170,13 @@ const profile = (uid) => rtdb.ref(`user_profiles/${uid}`).set({ phone: '50499990
   // ═══ PF-HOSTED-NOSTORE: the REAL chargeOnlineOrder's 200 for a capp member PIN delivery ═══
   {
     const M = 'u_pf_member_00003'; await profile(M);
+    // Envío pricing through the REAL admin writer (as account-delete.emulator): the hosted charge refuses an app delivery with no table (503)
+    await rtdb.ref('platform_admins/drv_adminowner').set(true);
+    const pw = await post(app.setDeliveryPricing, { expected_policy_version: 0, bands: [{ max_km: 2, cents: 3000 }, { max_km: 5.5, cents: 5000 }, { max_km: 7, cents: 7000 }], limits: [{ rid: 'x_pizza', km: 7 }] }, { Authorization: 'Bearer drv_adminowner' });
+    assert.ok(pw.status === 200 && pw.json && pw.json.ok === true, `premise: the REAL setDeliveryPricing saved the bands (${pw.text.slice(0, 200)})`);
     const c = capp('x_pizza', 'pf_h1', { pay: 'online', mode: 'delivery' });
     const r = await postH(app.chargeOnlineOrder, c.body, { ...APP_H, 'x-firebase-id-token': M });
-    assert.ok(r.status === 200 && r.json.checkout_url && /^\d{4}$/.test(r.json.pin) && r.cache && r.cache.includes('no-store'), `🔴 PF-HOSTED-NOSTORE: ${JSON.stringify([r.status, Object.keys(r.json), r.cache])}`);
+    assert.ok(r.status === 200 && r.json.checkout_url && /^\d{4}$/.test(r.json.pin) && r.cache && r.cache.includes('no-store'), `🔴 PF-HOSTED-NOSTORE: ${JSON.stringify([r.status, r.json && r.json.error, Object.keys(r.json), r.cache])}`);
     ok('PF-HOSTED-NOSTORE: the hosted 200 carries the pin with Cache-Control no-store');
   }
   FINISHED = true; console.info(`delivery-pin-handlers: OK (${n})`); process.exit(0);

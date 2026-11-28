@@ -33,6 +33,9 @@ const RID_A = 'tb_rest_a'; const RID_B = 'tb_rest_b';
     await db.ref('/').set(null);
     await db.ref(`orders/${oid}`).set({ restaurant_id: rid, status: 'out_for_delivery', order_type: 'delivery', payment_method: 'cash', customer_uid: CUST });
     await db.ref(`tasks/${oid}_delivery`).set({ order_id: oid, type: 'delivery', status: 'in_progress', assigned_driver_id: driver, assigned_at: assignedAt });
+    // the driver RECORD the completion batch also writes (drivers/{uid}/status + current_task_id): the rules validate it has a name — without it
+    // every batch is refused for THAT reason and the PIN cells prove nothing (first real run, confirm slot 11-28)
+    await db.ref(`drivers/${driver}`).set({ name: 'Driver Pin', active: true, status: 'en_route_delivery', current_task_id: `${oid}_delivery` });
     await db.ref('platform_config/delivery_pin').set(Object.keys(cfg).length ? cfg : null);
     if (pin) await DP.issuePinIfAbsent(db, oid, { owner_uid: CUST, now: 1 });
   });
@@ -78,6 +81,10 @@ const RID_A = 'tb_rest_a'; const RID_B = 'tb_rest_b';
   // ═══ #437 P1-2: the task identity is immutable for clients; the coupling reads the PRE-write identity ═══
   await seed('tb_ti', RID_A, { cfg: { enforce_all: true } });
   const drv = env.authenticatedContext(DRV).database();
+  // the identity ALONE (no completion in the same write): only the immutability refuses it — the status coupling below reads the PRE-write
+  // type, so a flip-and-complete is refused twice over and cannot isolate this rule (mutant v6-r-04 survived the first real run)
+  await no('V6-R-TASK-TYPE: the driver cannot change the task type at all', drv.ref('tasks/tb_ti_delivery/type').set('pickup'));
+  await no('V6-R-TASK-OID: the driver cannot change the task order_id at all', drv.ref('tasks/tb_ti_delivery/order_id').set('tb_other'));
   await no('V6-R-TASK-TYPE: the driver cannot complete by flipping type to pickup', drv.ref('tasks/tb_ti_delivery').update({ type: 'pickup', status: 'completed' }));
   await asAdmin((db) => db.ref('orders/tb_free').set({ restaurant_id: RID_B, status: 'out_for_delivery', order_type: 'delivery' }));
   await no('V6-R-TASK-OID: the driver cannot swap order_id to an order without a PIN and complete', drv.ref('tasks/tb_ti_delivery').update({ order_id: 'tb_free', status: 'completed' }));
