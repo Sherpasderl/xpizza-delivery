@@ -87,7 +87,11 @@ async function staffDismiss(alertId) {
   assert.ok(u, `premise: ${alertId} is an H0 alert with its ids + version`);
   await db.ref().update(u);
 }
-const alertsOf = async () => (await val('dispatcher_alerts')) || {};
+// #10 B3 (advisor ruling 11-28): rotating an ISSUED checkout raises its OWN alert (payment_expired_attempt_rotated). It is not what this
+// suite is about, so alertsOf() leaves it out — and rotationAlertsOf() pins it: exactly one per rotation (the premise in the first block)
+const ROT = 'payment_expired_attempt_rotated';
+const alertsOf = async () => Object.fromEntries(Object.entries((await val('dispatcher_alerts')) || {}).filter(([, a]) => !(a && a.type === ROT)));
+const rotationAlertsOf = async () => Object.values((await val('dispatcher_alerts')) || {}).filter((a) => a && a.type === ROT).length;
 const itemsOf = async () => (await val('pending_paid_alerts')) || {};
 
 (async () => {
@@ -98,7 +102,8 @@ const itemsOf = async () => (await val('pending_paid_alerts')) || {};
     const later = await rotatedOrder(OID);
     const r = await handleHostedCallback(webhookDeps(), paidCb(OID, A1), later + 1000);
     assert.strictEqual(r.outcome, 'attempt_superseded', 'premise: today the webhook acks attempt_superseded');
-    assert.deepStrictEqual(await alertsOf(), {}, 'premise (the gap): no alert after the webhook');
+    assert.strictEqual(await rotationAlertsOf(), 1, 'premise: the rotation of the issued checkout raised exactly ONE rotation alert (#10 B3)');
+    assert.deepStrictEqual(await alertsOf(), {}, 'premise (the gap): no SUPERSEDED alert after the webhook — only the rotation\'s own');
     assert.strictEqual((await val(`orders/${OID}`)).paid_evidence, undefined, 'premise: no evidence after the webhook');
     const s = await H0.frequentPass(db, { now: later + 2000, log: silent });
     assert.ok(s.paid >= 1, 'the frequent pass paged the paid attempt');

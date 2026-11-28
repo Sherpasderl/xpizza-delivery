@@ -54,7 +54,8 @@ const RD = require('./_render-delta');
 const SD = require('./_serial3-delta');
 // FINDING-hosted-charge-recover-race: the claim fix's ONE declared I/O delta (catalog/_hosted-claim-delta.js) — the hosted attempt
 // claim is an exclusive `transaction` where the base did an `update` of the same fields; mapped for CARD cases only, counted, pinned.
-const { preExclusiveClaimOps } = require('../catalog/_hosted-claim-delta');
+const { preExclusiveClaimOps, prePendingSweepOps, prePendingSweepChanged } = require('../catalog/_hosted-claim-delta');
+const PS_DELTA = {};   // #10 pending-sweep B3: the rotation of an ISSUED checkout pushes ONE dispatcher alert — the declared, counted delta (card ROTATE cases only)
 const CLAIM_DELTA = { n: 0 };
 // PLAN-3a-order-owner r1 (ecff209bb, Codex #172 P1-a): the ownership probe (`once orders/<oid>`) runs right after the uid check.
 // Its DECLARED deltas against the frozen base, CARD cases only, each named and counted (the base is NOT recaptured):
@@ -466,14 +467,15 @@ async function pageSends(dir, c, firstStatus, firstBody) {
         const mode = (c.kind === 'refusal' || /chang|VANISH/i.test(c.name)) ? 'unbound' : 'bound';
         const declared = c.path === 'card' && R1_EARLY.has(c.name);
         const gx = c.path === 'card' ? r1Expected(c, g, L, golden, rid) : g;   // r1's named deltas (the base is NOT recaptured)
-        const rOps = c.path === 'card' ? preExclusiveClaimOps(declared ? r.ops : preProbeHoistOps(r.ops, HOIST_DELTA), CLAIM_DELTA) : r.ops;   // the claim fix's declared delta (card only), then S3a's declared strip
+        const RO = c.path === 'card' ? prePendingSweepOps(L, r.ops, PS_DELTA) : r.ops;
+        const rOps = c.path === 'card' ? preExclusiveClaimOps(declared ? RO : preProbeHoistOps(RO, HOIST_DELTA), CLAIM_DELTA) : r.ops;   // the claim fix's declared delta (card only), then S3a's declared strip
         const cs = SD.compareShape(DR.without(rOps, L, { ignore: OE_HARNESS }), gx.ops, { mode, content: SD.stampContent({ route: c.path === 'card' ? 'chargeOnlineOrder' : 'createOrder', sent: SENT_OF.get(r), post: POST_OF.get(r) }), route: c.path === 'card' ? 'chargeOnlineOrder' : 'createOrder', label: L });
         if (cs.bound) S3_BOUND += 1; else S3_UNBOUND += 1;
         if (JSON.stringify(DR.without(r.ops, L, { ignore: OE_HARNESS })) !== JSON.stringify(g.ops)) S3_DIFF += 1;
         assert.deepStrictEqual(cs.actual, cs.expected, `🔴 ${L}: the handler's database CALL SEQUENCE changed — a refusal must add no read and move no write — ${RD.opsDiff(cs.expected, cs.actual)}`);
         if (/ROTATE/.test(c.name)) assert.ok((LEDGER_OF.get(r) || []).length > 0, `🔴 ${L}: the rotated attempt carries S1's declared snapshot (non-vacuity)`);
-        const ch = SD.changedShape(r.changed, expectedChangedLedger(expectedChangedS1d(gx.changed, { versioned: FIXTURES_VERSIONED }), r), { content: SD.stampContent({ route: c.path === 'card' ? 'chargeOnlineOrder' : 'createOrder', sent: SENT_OF.get(r), post: POST_OF.get(r) }), bound: cs.bound, route: c.path === 'card' ? 'chargeOnlineOrder' : 'createOrder', label: L });
-        assert.deepStrictEqual(ch.actual, ch.expected, `🔴 ${L}: the set of database paths the request changed is not the base's (cleanup / writes must be identical)`);
+        const ch = SD.changedShape(c.path === 'card' ? prePendingSweepChanged(L, r.changed, PS_DELTA) : r.changed, expectedChangedLedger(expectedChangedS1d(gx.changed, { versioned: FIXTURES_VERSIONED }), r), { content: SD.stampContent({ route: c.path === 'card' ? 'chargeOnlineOrder' : 'createOrder', sent: SENT_OF.get(r), post: POST_OF.get(r) }), bound: cs.bound, route: c.path === 'card' ? 'chargeOnlineOrder' : 'createOrder', label: L });
+        assert.deepStrictEqual(ch.actual, ch.expected, `🔴 ${L}: the set of database paths the request changed is not the base's (cleanup / writes must be identical) — extra ${JSON.stringify((ch.actual || []).filter((q) => !(ch.expected || []).includes(q)))} missing ${JSON.stringify((ch.expected || []).filter((q) => !(ch.actual || []).includes(q)))}`);
         if (c.kind === 'refusal') {
           assert.strictEqual(r.status, 409);
           assert.deepStrictEqual(Object.keys(r.raw), ['error', 'reason', 'detail', 'order_id'], `${L}: EXACTLY the four keys`);
@@ -533,6 +535,10 @@ async function pageSends(dir, c, firstStatus, firstBody) {
     check(() => { fill = FILL.assertBounded('render-ON companion'); });
   }
   if (!CAPTURE) check(() => assert.deepStrictEqual({ hoist: HOIST_DELTA.n, early: R1_SEEN.early }, { hoist: 28, early: 6 }, '🔴 r1/r1b declared deltas: the hoist maps exactly the 28 reordered card cells, and 6 early refusals (r1 ×4, r1b ×2)'));
+  if (!CAPTURE) check(() => { const by = PS_DELTA.rotationAlertByLabel || {}; const ap = PS_DELTA.alertPathsByLabel || {}; const pp = PS_DELTA.pointerPathByLabel || {}; const one = (o) => Object.values(o).every((v) => v === 1);
+    assert.ok(Object.keys(by).length === 2 && one(by), `🔴 the declared rotation-alert delta (#10 B3; advisor ruling 11-28): exactly 2 card case(s) rotate an issued checkout, ONE push each (${Object.keys(by).length}: ${JSON.stringify(by).slice(0, 400)})`);
+    assert.deepStrictEqual(Object.keys(ap).sort(), Object.keys(by).sort(), `🔴 the rotation alert's RECORD is dropped from the changed paths in exactly the cases whose sequence carried its push`);
+    assert.ok(one(ap) && one(pp) && Object.keys(by).every((k) => pp[k] === 1), `🔴 the pointer time (orders/<oid>/active_attempt_at) is dropped once per case, in every rotation (${Object.keys(pp).length} case(s))`); });
   if (!CAPTURE) check(() => assert.ok(CLAIM_DELTA.n > 0, `non-vacuity: the declared exclusive-claim delta was applied (${CLAIM_DELTA.n} mapping(s)) — the ROTATE cases claim a fresh attempt`));
   if (!CAPTURE) { check(() => assert.ok(S3_DIFF > 0, 'non-vacuity: WITHOUT the §3 declared delta at least one case differs from the base')); console.log(`  ✓ §3 r1 declared delta: ${S3_DIFF} case(s) differ only by the declared delta — ${S3_BOUND} content-bound, ${S3_UNBOUND} unbound (one key per request)`); }
   const caseFails = FAILS.length;

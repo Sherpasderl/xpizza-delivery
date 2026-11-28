@@ -67,7 +67,8 @@ const RD = require('./_render-delta');
 const SD = require('./_serial3-delta');
 // FINDING-hosted-charge-recover-race: the claim fix's ONE declared I/O delta (catalog/_hosted-claim-delta.js) — mapped for CARD
 // cases only, counted, pinned (non-vacuous).
-const { preExclusiveClaimOps } = require('../catalog/_hosted-claim-delta');
+const { preExclusiveClaimOps, prePendingSweepOps, prePendingSweepChanged } = require('../catalog/_hosted-claim-delta');
+const PS_DELTA = {};   // #10 pending-sweep B3: the rotation of an ISSUED checkout pushes ONE dispatcher alert — the declared, counted delta (card ROTATE cases only)
 const CLAIM_DELTA = { n: 0 };
 // PLAN-3a-order-owner r1 (ecff209bb, Codex #172 P1-a): the DECLARED probe-hoist delta — a pure reorder: the ownership probe's
 // one `once orders/<oid>` moved back to its base slot before comparing (catalog/_probe-hoist-delta.js, shared with
@@ -626,7 +627,7 @@ async function pageRun(dir, c, rid, first, { realResend = false, method = 'cash'
         // codex r2 P2 — the mode is DECLARED from what the case IS (a changed cart / a vanished order stamps content it does not persist)
         const mode = /chang|VANISH/i.test(c.name) ? 'unbound' : 'bound';
         if (/FRESH/.test(c.name)) assert.ok((LEDGER_OF.get(r) || []).length > 0, `🔴 ${key}: the fresh placement writes S1's declared snapshot (non-vacuity)`);
-        const cs = SD.compareShape(c.path === 'card' ? preExclusiveClaimOps(preProbeHoistOps(stripLedger(stripControl(r.ops, key), r), HOIST_DELTA), CLAIM_DELTA) : stripLedger(stripControl(r.ops, key), r), goldOps(g.ops), { mode, content: s3c, route: c.path === 'card' ? 'chargeOnlineOrder' : 'createOrder', label: key });
+        const cs = SD.compareShape(c.path === 'card' ? preExclusiveClaimOps(preProbeHoistOps(stripLedger(stripControl(prePendingSweepOps(key, r.ops, PS_DELTA), key), r), HOIST_DELTA), CLAIM_DELTA) : stripLedger(stripControl(r.ops, key), r), goldOps(g.ops), { mode, content: s3c, route: c.path === 'card' ? 'chargeOnlineOrder' : 'createOrder', label: key });
         if (JSON.stringify(stripLedger(stripControl(r.ops, key), r)) !== JSON.stringify(goldOps(g.ops))) S3_DIFF += 1;
         assert.deepStrictEqual(cs.actual, cs.expected, `🔴 ${key}: the call sequence changed beyond the control read — ${RD.opsDiff(cs.expected, cs.actual)}`);
         if (/^SCHEDULED sweep release \|/.test(key)) {
@@ -636,7 +637,7 @@ async function pageRun(dir, c, rid, first, { realResend = false, method = 'cash'
           const neg = SD.compareShape(c.path === 'card' ? preExclusiveClaimOps(stripControl(planted, key), CLAIM_DELTA) : stripControl(planted, key), goldOps(g.ops),   /* DRYRUN (2e): S3a's stripControl(ops, label) — the label sets DR.without's expected:0 on SCHEDULED cells; without it the negative THROWS instead of diffing */ { mode, content: s3c, route: c.path === 'card' ? 'chargeOnlineOrder' : 'createOrder', label: `${key} (negative)` });
           assert.notDeepStrictEqual(neg.actual, neg.expected, `🔴 ${key}: NEGATIVE — an unexpected extra read must still turn the cell RED`);
         }
-        const ch = SD.changedShape(r.changed, expectedChangedLedger(expectedChangedS1d(expectedChangedD12b(g.changed), { versioned: FIXTURES_VERSIONED }), r), { content: s3c, bound: cs.bound, route: c.path === 'card' ? 'chargeOnlineOrder' : 'createOrder', label: key });
+        const ch = SD.changedShape(c.path === 'card' ? prePendingSweepChanged(key, r.changed, PS_DELTA) : r.changed, expectedChangedLedger(expectedChangedS1d(expectedChangedD12b(g.changed), { versioned: FIXTURES_VERSIONED }), r), { content: s3c, bound: cs.bound, route: c.path === 'card' ? 'chargeOnlineOrder' : 'createOrder', label: key });
         // §3 r3 (codex r3 P1): a card request that wrote its pending order PERSISTED the content keys of the content it stamped
         const post = POST_OF.get(r) || {};
         if (c.path === 'card' && cs.bound && s3c && post.payment_method === 'online' && post.items_text === s3c.itemsText) {
@@ -858,6 +859,10 @@ async function pageRun(dir, c, rid, first, { realResend = false, method = 'cash'
     console.log(`order-control: baseline written to ${CAPTURE} (${Object.keys(out.cases).length} cases)`);
   } else {
     check(() => assert.deepStrictEqual(Object.keys(results).sort(), Object.keys(golden.cases).sort(), 'the same cases as the baseline'));
+    if (!CAPTURE) check(() => { const by = PS_DELTA.rotationAlertByLabel || {}; const ap = PS_DELTA.alertPathsByLabel || {}; const pp = PS_DELTA.pointerPathByLabel || {}; const one = (o) => Object.values(o).every((v) => v === 1);
+      assert.ok(Object.keys(by).length === 24 && one(by), `🔴 the declared rotation-alert delta (#10 B3; advisor ruling 11-28): exactly 24 card case(s) rotate an issued checkout, ONE push each (${Object.keys(by).length}: ${JSON.stringify(by).slice(0, 400)})`);
+      assert.deepStrictEqual(Object.keys(ap).sort(), Object.keys(by).sort(), `🔴 the rotation alert's RECORD is dropped from the changed paths in exactly the cases whose sequence carried its push`);
+      assert.ok(one(ap) && one(pp) && Object.keys(by).every((k) => pp[k] === 1), `🔴 the pointer time (orders/<oid>/active_attempt_at) is dropped once per case, in every rotation (${Object.keys(pp).length} case(s))`); });
     if (!CAPTURE) check(() => assert.ok(CLAIM_DELTA.n > 0, `non-vacuity: the declared exclusive-claim delta was applied (${CLAIM_DELTA.n} mapping(s))`));
     if (!CAPTURE) check(() => assert.strictEqual(HOIST_DELTA.n, 130, `🔴 the declared probe-hoist delta maps exactly the 130 reordered card cells (${HOIST_DELTA.n} mapping(s))`));
   }
