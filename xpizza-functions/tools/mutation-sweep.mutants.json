@@ -45134,5 +45134,50 @@
   "kills_with": [
    "C3-29: a failed remove was retried on its own"
   ]
+ },
+ {
+  "id": "v10-01",
+  "slice": "capp-v6-v10",
+  "label": "V-10: deleting the selection does not bump the rev",
+  "file": "my-address.js",
+  "from": "next.default_address_rev = rev + 1; }",
+  "to": "}",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-DEL-DEFAULT: entry gone, default cleared, rev bumped"
+  ]
+ },
+ {
+  "id": "v10-02",
+  "slice": "capp-v6-v10",
+  "label": "V-10: delete does not compare expected_default",
+  "file": "my-address.js",
+  "from": "    if (rev !== expectedRev || p.default_address !== expectedDefault) {\n      out.outcome = 'stale'; out.current = { default_address: p.default_address, default_address_rev: rev };\n      return undefined;\n    }\n    const book = isObj(cur.addresses) ? cur.addresses : {};\n    if (!AB.isValidEntry(id, book[id])) { out.outcome = 'not_found'; return undefined; }\n    const { [id]: _gone",
+  "to": "    if (rev !== expectedRev) {\n      out.outcome = 'stale'; out.current = { default_address: p.default_address, default_address_rev: rev };\n      return undefined;\n    }\n    const book = isObj(cur.addresses) ? cur.addresses : {};\n    if (!AB.isValidEntry(id, book[id])) { out.outcome = 'not_found'; return undefined; }\n    const { [id]: _gone",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-STALE-FORMS: a form-changed selection ⇒ 409"
+  ]
+ },
+ {
+  "id": "v10-05",
+  "slice": "capp-v6-v10",
+  "label": "V-10: a non-selected delete bumps the rev",
+  "file": "my-address.js",
+  "from": "out.rev = wasDefault ? rev + 1 : rev;",
+  "to": "out.rev = rev + 1;",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-DEL: 200 with the unchanged pair"
+  ]
  }
 ]

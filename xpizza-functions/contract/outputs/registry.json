@@ -1457,6 +1457,9 @@
   "xpizza-functions/my-address.js#useMyAddress@self": {
    "status": "pending"
   },
+  "xpizza-functions/my-address.js#deleteMyAddress@self": {
+   "status": "pending"
+  },
   "xpizza-functions/my-last-tip.js#getMyLastTip@self": {
    "status": "pending"
   },

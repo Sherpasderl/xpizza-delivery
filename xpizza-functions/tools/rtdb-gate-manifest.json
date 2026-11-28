@@ -1702,6 +1702,7 @@
   "member-auth.js|isMemberTombstoned": [
    "index.js|(top) > customer-push.js|makeCustomerPush > customer-push.js|admit > member-auth.js|isMemberTombstoned",
    "index.js|(top) > customer-push.js|makeCustomerPush > member-auth.js|isMemberTombstoned",
+   "my-address.js|deleteMyAddress > member-auth.js|isMemberTombstoned",
    "my-address.js|useMyAddress > member-auth.js|isMemberTombstoned",
    "my-favorites.js|getMyFavorites > my-favorites.js|admit > member-auth.js|isMemberTombstoned",
    "my-favorites.js|setFavorite > my-favorites.js|admit > member-auth.js|isMemberTombstoned",

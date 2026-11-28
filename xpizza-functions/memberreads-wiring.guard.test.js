@@ -51,11 +51,11 @@ assert.strictEqual(unapplyMemberReadsModule('tb-unowned.js', 'x\n'), 'x\n', 'an 
 ok('a byte inside a hunk, a duplicated hunk, a byte outside, an unowned file and a ONE-BYTE export change are each detected');
 
 // wired: the four exports exist where the hunks say, through the member-auth modules
-for (const [name, mod] of [['getMyFavorites', 'my-favorites'], ['setFavorite', 'my-favorites'], ['getMyLastTip', 'my-last-tip'], ['useMyAddress', 'my-address']]) {
+for (const [name, mod] of [['getMyFavorites', 'my-favorites'], ['setFavorite', 'my-favorites'], ['getMyLastTip', 'my-last-tip'], ['useMyAddress', 'my-address'], ['deleteMyAddress', 'my-address']]) {
   assert.ok(new RegExp(`exports\\.${name} = onRequest\\(`).test(src), `🔴 ${name} onRequest missing`);
   assert.ok(src.includes(`require('./${mod}')`), `🔴 ${mod} require missing`);
 }
-ok('wired: getMyFavorites, setFavorite, getMyLastTip and useMyAddress are onRequest exports over my-favorites / my-last-tip / my-address');
+ok('wired: getMyFavorites, setFavorite, getMyLastTip, useMyAddress and deleteMyAddress are onRequest exports over my-favorites / my-last-tip / my-address');
 // PLAN-3a-capp-push-tokens r0 §2 (advisor GO 11-16): the 4 customer-push endpoints the capp's api calls by name, each an onRequest over the
 // ONE makeCustomerPush factory with the account origins (the over-HTTP behaviour: test/customer-push-wiring.emulator.test.js)
 {
@@ -75,15 +75,15 @@ ok('wired: getMyFavorites, setFavorite, getMyLastTip and useMyAddress are onRequ
   const { HUNKS: H, unapplyAfter } = require('./tools/memberreads-module-inverse');
   const marked = (rev) => H.filter((h) => [].concat(h.after || []).includes(rev));
   const after = marked('aaeb8f277');
-  assert.deepStrictEqual(after.map((h) => h.commit), ['b08f3c30e', 'capp-push-wiring'], 'premise: the address export + the push block are marked after aaeb8f277');
-  assert.deepStrictEqual(marked('099c280e4').map((h) => h.commit), ['b08f3c30e'], 'premise: only the address export is marked after 099c280e4');
+  assert.deepStrictEqual(after.map((h) => h.commit), ['b08f3c30e', 'capp-push-wiring', 'capp-v6-v10-address'], 'premise: the address exports + the push block are marked after aaeb8f277');
+  assert.deepStrictEqual(marked('099c280e4').map((h) => h.commit), ['b08f3c30e', 'capp-v6-v10-address'], 'premise: only the address exports are marked after 099c280e4');
   const peel = (s, hs) => hs.reduce((o, h) => o.replace(h.now, ''), s);
-  assert.strictEqual(unapplyAfter('index.js', src, 'aaeb8f277'), peel(src, after), '🔴 PW-AFTER: unapplyAfter(aaeb8f277) peels exactly the address export + the push block');
-  assert.strictEqual(unapplyAfter('index.js', src, '099c280e4'), peel(src, marked('099c280e4')), '🔴 ADDR-AFTER: unapplyAfter(099c280e4) peels exactly the address export');
+  assert.strictEqual(unapplyAfter('index.js', src, 'aaeb8f277'), peel(src, after), '🔴 PW-AFTER: unapplyAfter(aaeb8f277) peels exactly the address exports + the push block');
+  assert.strictEqual(unapplyAfter('index.js', src, '099c280e4'), peel(src, marked('099c280e4')), '🔴 ADDR-AFTER: unapplyAfter(099c280e4) peels exactly the address exports');
   assert.ok(unapplyAfter('index.js', src, '099c280e4').includes(after[1].now), '🔴 ADDR-AFTER: the push block (in 099c280e4) is NOT peeled at that pin');
   assert.strictEqual(unapplyAfter('index.js', src, 'f00ba4'), src, '🔴 PW-AFTER: an unknown revision peels nothing');
   for (const h of after) assert.throws(() => unapplyAfter('index.js', src + h.now, 'aaeb8f277'), /occurs 2 times/, `🔴 PW-AFTER: a duplicated ${h.commit} hunk is detected`);
-  ok('unapplyAfter peels exactly the hunks a pin lacks (aaeb8f277: address + push; 099c280e4: address only); an unknown revision peels nothing; a duplicate is detected');
+  ok('unapplyAfter peels exactly the hunks a pin lacks (aaeb8f277: address + push; 099c280e4: address only — useMyAddress and the V-10 delete export); an unknown revision peels nothing; a duplicate is detected');
 }
 
 // registration: the fold guards that pin index.js to a fixed train revision compose this layer (the s2bext / s1srv pattern)
