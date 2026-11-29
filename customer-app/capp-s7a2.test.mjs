@@ -9242,3 +9242,80 @@ test('V10-SAVE (frames 4a / 5): while the save is out every control is inert («
     assert.deepEqual([S.q('#aedit-label').value, S.q('[data-act="aedit-save"]').disabled], ['Oficina', false], '🔴 V10-SAVE: the typed value kept, «Guardar» live');
   } finally { S.w.close(); }
 });
+// Codex #481 #2: EVERY exit waits for the save — the device Back and a tab too (the shell's own arrow already did, 4a)
+test('V10-LOCK (Codex #481 #2): while the save is out a device Back and a tab tap change nothing; the save lands on ITS address and leaves with «Dirección guardada.»', async () => {
+  let go; const held = new Promise((r) => { go = r; });
+  const { S, addr, st } = await dirBoot({ edits: ['v10_edit_trabajo'], ugate: () => held });
+  try {
+    await aeOpen(S, AID.trabajo);
+    typeIn(S, '#aedit-label', 'Oficina'); typeIn(S, '#aedit-ref', 'Torre 2, piso 6');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush();
+    assert.equal(txt(S.q('[data-act="aedit-save"]')), 'Guardando…', 'premise: the save is out');
+    S.w.history.back(); await flush(); await flush();
+    assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', '🔴 V10-LOCK: a device Back waits for the save');
+    S.click('.tabbar [data-tab="home"]'); await flush();
+    assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', '🔴 V10-LOCK: a tab waits for the save');
+    go(); await flush(); await flush(); await flush(); await flush();
+    assert.match(txt(S.q('#toast')), /Dirección guardada\./, '🔴 V10-LOCK: the save landed and left');
+    const t = addrStored(st).addresses.find((a) => a.id === AID.trabajo);
+    assert.deepEqual([t.label, t.details], ['Oficina', 'Torre 2, piso 6'], '🔴 V10-LOCK: the device keeps what the server saved');
+    assert.equal(addr.calls.filter((c) => c.ep === 'editMyAddress').length, 1); assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+// Codex #481 #3: the edit map is the step's own sheet — a device Back closes it (back on the step), and its «Listo» never becomes the
+// device's delivery location
+test('V10-PIN-BACK (Codex #481 #3): a device Back on the edit map closes it and returns to the step — nothing moved, the delivery location untouched; the next Back leaves the step', async () => {
+  const { S, st } = await dirBoot({ runtime: { ...G7_RUNTIME, mapsKey: 'k_test' } });
+  try {
+    S.w.google = { maps: { Map: class { constructor(el, o) { this.c = o.center; } addListener() {} getCenter() { const c = this.c; return { lat: () => c.lat, lng: () => c.lng }; } setOptions() {} } } };
+    await aeOpen(S, AID.trabajo);
+    const loc0 = st.getItem('capp:guest_loc');
+    S.click('[data-act="aedit-pin"]'); await flush(); await flush();
+    assert.ok(S.q('#layer [data-act="pin-done"]'), 'premise: the edit map is up');
+    S.w.history.back(); await flush(); await flush();
+    assert.equal(S.q('#layer [data-act="pin-done"]'), null, '🔴 V10-PIN-BACK: the device Back closes the edit map');
+    assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', '🔴 V10-PIN-BACK: back on its step');
+    assert.equal(S.q('[data-act="aedit-save"]').disabled, true, 'nothing moved');
+    assert.equal(st.getItem('capp:guest_loc'), loc0, '🔴 V10-PIN-BACK: the delivery location untouched');
+    S.w.history.back(); await flush(); await flush();
+    assert.equal(S.q('.edaddr'), null, 'the next Back leaves the step'); assert.ok(S.q('.addrlist'), 'on «Direcciones»');
+    assert.equal(st.getItem('capp:guest_loc'), loc0, 'still untouched');
+  } finally { S.w.close(); }
+});
+// Codex #481 #4: a 409 keeps what the person CHANGED and refreshes what they did not from the re-read — the retry never re-sends an
+// untouched field (it would revert another device's edit)
+test('V10-409-UNTOUCHED (Codex #481 #4): after a 409 the untouched reference shows the re-read «Torre 2, piso 6» (another device\'s), the typed label stays; the retry sends ONLY the label with the re-read pair', async () => {
+  const { S, addr, st } = await dirBoot({ reads: ['profile_default_casa', 'v10_profile_edited_casa'], edits: ['v10_edit_stale_label', 'v10_edit_retry_label'] });
+  try {
+    await aeOpen(S, AID.trabajo);
+    assert.equal(S.q('#aedit-ref').value, 'Torre 2, piso 5', 'premise: this device saw «piso 5» (rev 0)');
+    typeIn(S, '#aedit-label', 'Mi trabajo');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush(); await flush(); await flush();
+    assert.match(txt(S.q('.edaddr .sandline')), /^Esta dirección cambió en otro dispositivo\./, 'premise: the 409');
+    assert.deepEqual([S.q('#aedit-label').value, S.q('#aedit-ref').value], ['Mi trabajo', 'Torre 2, piso 6'], '🔴 V10-409: the typed label kept, the untouched reference refreshed from the re-read');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush(); await flush(); await flush();
+    assert.deepEqual(addr.calls.filter((c) => c.ep === 'editMyAddress').map((c) => c.body), [ADX.scenarios.v10_edit_stale_label.req, ADX.scenarios.v10_edit_retry_label.req], '🔴 V10-409: the retry sends ONLY the changed field');
+    assert.deepEqual(addr.problems, []);
+    const t = addrStored(st).addresses.find((a) => a.id === AID.trabajo);
+    assert.deepEqual([t.label, t.details], ['Mi trabajo', 'Torre 2, piso 6'], '🔴 V10-409: the other device\'s reference survives');
+  } finally { S.w.close(); }
+});
+// Codex #481 #5 (MOCKUP-capp-address-edit B3): the shell's field-error idiom on the reference
+test('V10-REF (Codex #481 #5, B3): a reference under 3 letters marks its field (.fld.bad) with «Escribí una referencia de al menos 3 letras.» and «Guardar» waits — drawn again after a re-render; 3 letters clear both', async () => {
+  const { S } = await dirBoot({ runtime: { ...G7_RUNTIME, mapsKey: 'k_test' } });
+  try {
+    S.w.google = { maps: { Map: class { constructor(el, o) { this.c = o.center; } addListener() {} getCenter() { const c = this.c; return { lat: () => c.lat, lng: () => c.lng }; } setOptions() {} } } };
+    await aeOpen(S, AID.trabajo);
+    const fld = () => S.q('#aedit-ref').closest('.fld');
+    assert.equal(fld().classList.contains('bad'), false, 'premise: the stored reference is valid');
+    typeIn(S, '#aedit-ref', 'ab');
+    assert.ok(fld().classList.contains('bad'), '🔴 V10-REF: the field marked');
+    assert.equal(txt(fld().querySelector('.err')), 'Escribí una referencia de al menos 3 letras.', '🔴 V10-REF: the inline line');
+    assert.equal(S.q('[data-act="aedit-save"]').disabled, true, '«Guardar» waits');
+    S.click('[data-act="aedit-pin"]'); await flush(); await flush(); S.click('#layer [data-act="pin-done"]'); await flush();
+    assert.deepEqual([S.q('#aedit-ref').value, fld().classList.contains('bad'), txt(fld().querySelector('.err'))], ['ab', true, 'Escribí una referencia de al menos 3 letras.'], '🔴 V10-REF: drawn again after a re-render');
+    typeIn(S, '#aedit-ref', 'abc');
+    assert.deepEqual([fld().classList.contains('bad'), fld().querySelector('.err')], [false, null], '🔴 V10-REF: cleared at 3 letters');
+    assert.equal(S.q('[data-act="aedit-save"]').disabled, false, '«Guardar» live');
+  } finally { S.w.close(); }
+});

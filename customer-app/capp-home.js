@@ -553,6 +553,8 @@
   // address. The map preview (the checkout's .map card + «Mover el pin» pill), the detected line (read-only, Q4), «Nombre», «Referencia» +
   // its hint, «Guardar» (disabled until something differs, Q2), the destructive row last. e: { label, details, detected, dirty, busy, err,
   // conflict, mapSvg } — busy locks every control and the back arrow (4a); err = frame 5, conflict = frame 6 (the typed values stay, Q6)
+  // B3 (Codex #481 #5): the shell's field-error idiom (capp-pay-checkout fieldHtml) — ONE markup, drawn here and marked in place
+  const addrRefErrHtml = () => `<div class="err" id="aedit-ref-err" role="alert">${IC.alert}<span>Escribí una referencia de al menos 3 letras.</span></div>`;
   function addrEditHtml(e) {
     const lock = !!e.busy, dis = lock ? ' disabled' : '';
     const pill = lock ? '<button class="primary busy" data-act="aedit-save" disabled aria-busy="true"><span class="ring" aria-hidden="true"></span>Guardando…</button>'
@@ -564,7 +566,7 @@
         <button class="map" data-act="aedit-pin" aria-label="Mover el pin"${dis}>${e.mapSvg || ''}<span class="pin">${IC.pinfill}</span><span class="adj">Mover el pin</span></button>
         <p class="where">${IC.pin}<span>${noOrphan(esc(e.detected))}</span></p>
         <div class="fld"><label for="aedit-label">Nombre</label><input id="aedit-label" data-field="aedit-label" value="${esc(e.label)}" placeholder="Casa, Oficina, Donde mamá" maxlength="40" autocomplete="off"${dis}></div>
-        <div class="fld"><label for="aedit-ref">Referencia</label><textarea id="aedit-ref" data-field="aedit-ref" placeholder="Casa blanca con portón negro, frente a la pulpería" maxlength="200"${dis}>${esc(e.details)}</textarea><span class="note">${noOrphan('Ayudá al repartidor a encontrar tu puerta.')}</span></div>
+        <div class="fld${e.refBad ? ' bad' : ''}"><label for="aedit-ref">Referencia</label><textarea id="aedit-ref" data-field="aedit-ref" placeholder="Casa blanca con portón negro, frente a la pulpería" maxlength="200"${dis}>${esc(e.details)}</textarea><span class="note">${noOrphan('Ayudá al repartidor a encontrar tu puerta.')}</span>${e.refBad ? addrRefErrHtml() : ''}</div>
       </div>
       ${before}
       <div class="acts">${pill}</div>
@@ -625,5 +627,5 @@
   // frame 4 only when EVERY listed store answers «outside» (an unknown coverage is never counted as outside)
   const allOutOfZone = (rows, loc) => { const live = (rows || []).filter((r) => !r.gone); return !!loc && live.length > 0 && live.every((r) => covers(r.entry, loc) === false); };
 
-  return { bookOrder, homeHtml, titleOf, footHtml, legalUrl, brandLockHtml, searchHtml, ordersHtml, tabbarHtml, desknavHtml, shellWrap, neutralReturnHtml, accountGuestHtml, accountMemberHtml, deleteStepHtml, legalStepHtml, forgetSheetHtml, addressesHtml, addrEditHtml, addrDelSheetHtml, addrSheetHtml, softaskHtml, pinEditorHtml, searchModel, storeOf, ratingHtml, logoFallback, isOpen, opensText, closesText, houseDishes, mealDishes, isValue, feeHtml, covers, allOutOfZone, kmBetween, CUIS, IC, norm };
+  return { bookOrder, homeHtml, titleOf, footHtml, legalUrl, brandLockHtml, searchHtml, ordersHtml, tabbarHtml, desknavHtml, shellWrap, neutralReturnHtml, accountGuestHtml, accountMemberHtml, deleteStepHtml, legalStepHtml, forgetSheetHtml, addressesHtml, addrEditHtml, addrRefErrHtml, addrDelSheetHtml, addrSheetHtml, softaskHtml, pinEditorHtml, searchModel, storeOf, ratingHtml, logoFallback, isOpen, opensText, closesText, houseDishes, mealDishes, isValue, feeHtml, covers, allOutOfZone, kmBetween, CUIS, IC, norm };
 });

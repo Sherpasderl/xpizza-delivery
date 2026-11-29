@@ -883,7 +883,78 @@
     "ok": false,
     "reason": "bad_request"
    }
+  },
+  "v10_edit_stale_label": {
+   "req": {
+    "id": "a_67588898c418",
+    "fields": {
+     "label": "Mi trabajo"
+    },
+    "expected_rev": 0,
+    "expected_default": "a_b51af1ac8585"
+   },
+   "status": 409,
+   "body": {
+    "ok": false,
+    "reason": "stale_address",
+    "default_address": "a_b51af1ac8585",
+    "default_address_rev": 1
+   }
+  },
+  "v10_edit_retry_label": {
+   "req": {
+    "id": "a_67588898c418",
+    "fields": {
+     "label": "Mi trabajo"
+    },
+    "expected_rev": 1,
+    "expected_default": "a_b51af1ac8585"
+   },
+   "status": 200,
+   "body": {
+    "ok": true,
+    "default_address": "a_b51af1ac8585",
+    "default_address_rev": 1
+   }
+  },
+  "v10_profile_retry_label": {
+   "status": 200,
+   "body": {
+    "ok": true,
+    "name": "Ana",
+    "email": null,
+    "phone": "50499990000",
+    "phone_last4": "0000",
+    "consent": {
+     "terms": false,
+     "terms_version": null,
+     "promos": false
+    },
+    "completion": "off",
+    "addresses": [
+     {
+      "id": "a_67588898c418",
+      "label": "Mi trabajo",
+      "detected": "Blvd. Morazán, Tegucigalpa",
+      "details": "Torre 2, piso 6",
+      "lat": 14.1003,
+      "lng": -87.1901,
+      "last_used_at": 1795049932006
+     },
+     {
+      "id": "a_b51af1ac8585",
+      "label": "Casa",
+      "detected": "Col. Trejo, San Pedro Sula",
+      "details": "Casa azul, portón negro",
+      "lat": 15.5203,
+      "lng": -88.0301,
+      "last_used_at": 1795049932003
+     }
+    ],
+    "default_address": "a_b51af1ac8585",
+    "default_address_rev": 1
+   }
   }
  },
- "scenarios_sha256": "59ee3acfa5f01b673cc97de59873f64c20ee231185d7e0cc5574298edfb7f2e7"
+ "scenarios_sha256": "4ed46e2408ea5c762f80f0abe7610b8e75498b5e12e2358fca0d45aff05fc7c6"
 }

@@ -45208,8 +45208,8 @@
   "slice": "c1del",
   "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a tab tap is not blocked while the deletion is in flight",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "      if (a === 'tab' && S.del && S.del.busy) return;",
-  "to": "      if (a === 'tab' && S.del && S.del.busy && false) return;",
+  "from": "      if (a === 'tab' && ((S.del && S.del.busy) || aeditBusy())) return;",
+  "to": "      if (a === 'tab' && ((S.del && S.del.busy && false) || aeditBusy())) return;",
   "command": [
    "node",
    "--test",
@@ -46321,7 +46321,7 @@
   "slice": "v10addr",
   "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): a delete 409 is shown as a plain failure (no «changed elsewhere» line)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "if (!o.gone) { d.busy = false; if (r.reason === 'stale' && o.b) { e.a = o.a; d.conflict = true; } else d.err = true;",
+  "from": "if (!o.gone) { d.busy = false; if (r.reason === 'stale' && o.b) { aeditAdopt(e, o.a); d.conflict = true; } else d.err = true;",
   "to": "if (!o.gone) { d.busy = false; d.err = true;",
   "command": [
    "node",
@@ -46417,5 +46417,145 @@
   "kills_with": [
    "V10-SAVE: 4a — every control inert while the save is out"
   ]
+ },
+ {
+  "id": "v10c-15",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a tab leaves the step while its save is out (#2)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (a === 'tab' && ((S.del && S.del.busy) || aeditBusy())) return;",
+  "to": "if (a === 'tab' && ((S.del && S.del.busy))) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-LOCK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-LOCK: a tab waits for the save"
+  ]
+ },
+ {
+  "id": "v10c-16",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a device Back leaves the step while its save is out (#2)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (S.aedit.busy) return 'blocked'; if (S.pinFor === 'aedit'",
+  "to": "if (S.pinFor === 'aedit'",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-LOCK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-LOCK: a device Back waits for the save"
+  ]
+ },
+ {
+  "id": "v10c-17",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a device Back over the edit map leaves the step instead of returning to it (#3)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (S.pinFor === 'aedit' && S.layer === 'pin') { S.pinFor = null; closeLayer(); return 'closed'; } return 'none'; });",
+  "to": "return 'none'; });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-PIN-BACK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PIN-BACK: back on its step"
+  ]
+ },
+ {
+  "id": "v10c-18",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a 409 keeps the untouched reference as it was, so the retry re-sends it (#4)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (!('details' in mine)) e.details = a.details || '';\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-409",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-409: the typed label kept, the untouched reference refreshed from the re-read"
+  ]
+ },
+ {
+  "id": "v10c-19",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a short reference is not marked while typing (#5)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "f.classList.toggle('bad', bad);",
+  "to": "f.classList.toggle('bad', false);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-REF",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-REF: the field marked"
+  ]
+ },
+ {
+  "id": "v10c-20",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a re-render draws a short reference as valid (#5)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "refBad: aeditRefBad(e),",
+  "to": "refBad: false,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-REF",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-REF: drawn again after a re-render"
+  ]
+ },
+ {
+  "id": "v10c-21",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): an editor whose write is out can be replaced by another open (#2)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (S.addrPick || aeditBusy() || !S.member",
+  "to": "if (S.addrPick || !S.member",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-LOCK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-LOCK: the save landed and left"
+  ],
+  "equivalent": true,
+  "why": "EQUIVALENT (advisor 11-28, ruling 3): the pencils that call aeditOpen live on «Direcciones», which is unreachable while the write is out — the step's ONE Back seam refuses a device Back (blocked), the tab line refuses a tab (aeditBusy), and the step's own arrow is disabled (4a). The refusal stays as the open's contract"
+ },
+ {
+  "id": "v10c-22",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): the step's teardown leaves its edit map up (#3)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (S.pinFor === 'aedit') { S.pinFor = null; if (S.layer === 'pin') closeLayer(false); } }",
+  "to": "}",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-PIN-BACK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PIN-BACK: the device Back closes the edit map"
+  ],
+  "equivalent": true,
+  "why": "EQUIVALENT (advisor 11-28, ruling 3): every teardown runs with the edit map already closed — a device Back over the map is answered by the step's seam (closes the map, stays), a tab sits under the map's modal layer, and an identity change restarts the app (leave). The ownership clear stays as hygiene; pin-done branches on the owner, so an orphaned answer never reaches setLoc"
  }
 ]

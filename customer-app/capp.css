@@ -615,7 +615,7 @@ footer.rail-foot{color:var(--pg-muted);font-size:.8rem;padding:0 0 40px}
 .fld input,.fld textarea{min-height:48px;border:1px solid var(--line);border-radius:12px;background:var(--surf);padding:0 14px;font:500 16px var(--sans);color:var(--ink);outline:none;width:100%}
 .fld textarea{padding:12px 14px;min-height:84px;resize:none}
 .fld input:focus,.fld textarea:focus{border-color:var(--ink);background:var(--bg)}
-.fld.bad input{border-color:var(--err)}
+.fld.bad input,.fld.bad textarea{border-color:var(--err)}
 .req{color:var(--acc)}
 .err{font-size:13px;font-weight:500;color:var(--err);display:flex;gap:6px;align-items:flex-start}
 .note{font-size:13px;line-height:1.45;color:var(--mute)}

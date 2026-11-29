@@ -157,7 +157,11 @@ S.v10_edit_casa_pin = await edr({ id: C, fields: { detected: 'Col. Trejo, San Pe
 S.v10_profile_edited_casa = await profile();
 S.v10_edit_stale = await edr({ id: Tb, fields: { label: 'Trabajo' }, expected_rev: 0, expected_default: C });   // the rev moved (1): 409, nothing written
 S.v10_edit_bad = await edr({ id: Tb, fields: { details: 'ab' }, expected_rev: 1, expected_default: C });   // a reference under 3 ⇒ 400
-const WANT = { v10_edit_trabajo: 200, v10_profile_edited_trabajo: 200, v10_edit_casa_pin: 200, v10_profile_edited_casa: 200, v10_edit_stale: 409, v10_edit_bad: 400, v10_del_trabajo: 200, v10_profile_no_trabajo: 200, v10_del_casa: 200, v10_profile_no_casa: 200, v10_del_last: 200, v10_profile_empty: 200, v10_del_stale_rev: 409, v10_profile_mama: 200, v10_del_stale_forms: 409, v10_del_after_reread: 200, v10_del_unknown: 404, profile_default_casa: 200, use_trabajo: 200, profile_after_use: 200, use_trabajo_again: 409, use_casa: 200, profile_after_back: 200, use_trabajo_late: 409,
+// Codex #481 #4: THIS device saw rev 0 (Trabajo «Torre 2, piso 5»); another device's edits since (Trabajo «piso 6» + Casa's pin, rev 1)
+S.v10_edit_stale_label = await edr({ id: Tb, fields: { label: 'Mi trabajo' }, expected_rev: 0, expected_default: C });   // its label-only edit, the pair it saw: 409
+S.v10_edit_retry_label = await edr({ id: Tb, fields: { label: 'Mi trabajo' }, expected_rev: 1, expected_default: C });   // the retry with the re-read pair, ONLY the label: 200 (Casa, 1)
+S.v10_profile_retry_label = await profile();
+const WANT = { v10_edit_trabajo: 200, v10_profile_edited_trabajo: 200, v10_edit_casa_pin: 200, v10_profile_edited_casa: 200, v10_edit_stale: 409, v10_edit_bad: 400, v10_edit_stale_label: 409, v10_edit_retry_label: 200, v10_profile_retry_label: 200, v10_del_trabajo: 200, v10_profile_no_trabajo: 200, v10_del_casa: 200, v10_profile_no_casa: 200, v10_del_last: 200, v10_profile_empty: 200, v10_del_stale_rev: 409, v10_profile_mama: 200, v10_del_stale_forms: 409, v10_del_after_reread: 200, v10_del_unknown: 404, profile_default_casa: 200, use_trabajo: 200, profile_after_use: 200, use_trabajo_again: 409, use_casa: 200, profile_after_back: 200, use_trabajo_late: 409,
   use_unknown: 404, use_bad_shape: 400, m3_profile_casa: 200, m3_profile_mama: 200, m3_use_trabajo_stale: 409, m3_use_trabajo_ok: 200, m3_profile_trabajo: 200, m3_profile_nocasa: 200, m3_use_casa_gone: 404, profile_empty: 200, use_casa_same: 200, m4_profile_mama_samepin: 200, m4_use_trabajo_stale: 409 };
 for (const [k, v] of Object.entries(S)) if (v.status !== WANT[k]) throw new Error(`premise: ${k} answered ${v.status} (want ${WANT[k]}) ${JSON.stringify(v.body).slice(0, 160)}`);
 const pair = (k) => [S[k].body.default_address, S[k].body.default_address_rev];
@@ -168,8 +172,10 @@ if (!eq(pair('profile_default_casa'), [C, 0]) || !eq(pair('profile_after_use'), 
 if (!eq(pair('v10_del_trabajo'), [C, 0]) || !eq(pair('v10_del_casa'), [null, 1]) || !eq(pair('v10_profile_no_casa'), [null, 1]) || !eq(pair('v10_del_last'), [null, 1])
   || !eq(pair('v10_profile_mama'), [v10m.addrId, 0]) || !eq(pair('v10_del_after_reread'), [v10m.addrId, 0]))
   throw new Error('premise: the V-10 delete CAS moved as the plan says');
-if (!eq(pair('v10_edit_trabajo'), [C, 0]) || !eq(pair('v10_edit_casa_pin'), [C, 1]) || !eq(pair('v10_profile_edited_casa'), [C, 1]))
+if (!eq(pair('v10_edit_trabajo'), [C, 0]) || !eq(pair('v10_edit_casa_pin'), [C, 1]) || !eq(pair('v10_profile_edited_casa'), [C, 1]) || !eq(pair('v10_edit_retry_label'), [C, 1]))
   throw new Error('premise: the V-10 edit CAS moved as the plan says (only the selection\'s edit bumps the rev)');
+{ const t = S.v10_profile_retry_label.body.addresses.find((a) => a.id === Tb);
+  if (!t || t.label !== 'Mi trabajo' || t.details !== 'Torre 2, piso 6') throw new Error('premise: the label-only retry kept the other device\'s reference'); }
 
 const out = { source: { commit: SHA, blobs: Object.fromEntries(['xpizza-orders/account.js', 'xpizza-functions/signup-platform.js', 'xpizza-functions/address-book.js', 'xpizza-functions/my-address.js', 'xpizza-functions/member-auth.js'].map((f) => [f, blob(f)])),
   // the functions' files keyed relative to xpizza-functions/ too — the provenance registry's (site, module) shape (form-source-inventory; merge-forward 11-18)

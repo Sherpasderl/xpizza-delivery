@@ -984,7 +984,7 @@
         if (entry.name === 'store') { storeRoute = { step: 'store' }; if (!mountStore(entry)) T.setTimeout(() => nav.back(), 0); else if (S.reopenCart === entry.rid && S.store) { S.reopenCart = null; clearHandoff(); S.store.ui.openCart(); S.store.ui.resumeVerification(); } else if (S.reorderOpen === entry.rid && S.store) { S.reorderOpen = null; S.store.ui.openCart(); toast('Pedido cargado en tu carrito'); } reflect(); return; }
         if (entry.name !== 'store') { S.reorder = null; S.held = null; S.carry = null; }
         if (entry.name !== 'delacct' && S.del) { S.del = null; unguardDel(); }   // C-1: the step's state is made at each open and dropped on leave
-        if (entry.name !== 'addredit' && S.aedit && !S.aedit.busy && !(S.adel && S.adel.busy)) { S.aedit = null; S.adel = null; unguardAdel(); }   // V-10: made at each open, dropped on leave
+        if (entry.name !== 'addredit' && S.aedit && !aeditBusy()) aeditDrop();   // V-10: made at each open, dropped on leave
         if (entry.name !== 'addresses' && S.addrErr === 'dir') S.addrErr = null;   // r3: the sand line leaves with its list   // the customer went elsewhere: a held tap / «Volver a pedir» is void (Codex VP r2 #3)
         if (entry.name === 'order') { S.tab = 'order'; resumeOrder(); renderNow(); return; }
         if (entry.name === 'addresses') { if (!(S.member && S.book)) { T.setTimeout(() => nav.tab({ name: 'account' }), 0); return; } S.tab = 'addresses'; dirShown = CappHome.bookOrder(S.book.addresses, S.book.sel); renderNow(); return; }   // C-DIR-1: frozen per open, in use first
@@ -1632,12 +1632,29 @@
       return f;
     }
     const aeditDirty = (e) => { const f = aeditFields(e), ok = SU_EDIT(); return Object.keys(f).length > 0 && !!ok && ok(f); };   // Q2: disabled until a VALID change
-    const aeditVm = () => { const e = S.aedit; return { label: e.label, details: e.details, detected: e.a.detected, dirty: aeditDirty(e), busy: e.busy, err: e.err, conflict: e.conflict, mapSvg: CappUI.MAP_SVG }; };
+    const aeditVm = () => { const e = S.aedit; return { label: e.label, details: e.details, detected: e.a.detected, dirty: aeditDirty(e), refBad: aeditRefBad(e), busy: e.busy, err: e.err, conflict: e.conflict, mapSvg: CappUI.MAP_SVG }; };
     const aeditPaint = () => { if (!dead && S.tab === 'addredit') renderNow(); };
+    // B3 (Codex #481 #5): a CHANGED reference under 3 letters is marked in place (the stored one is the server's: never flagged)
+    const aeditRefBad = (e) => { const d = e.details.trim(); return d !== (e.a.details || '') && d.length < 3; };
+    const aeditBusy = () => !!((S.aedit && S.aedit.busy) || (S.adel && S.adel.busy));
+    // the step's ONE Back seam (Codex #481 #2 / #3): refused while its write is out; with its edit map up, Back closes the map (back on
+    // the step). The edit map is the step's own: torn down with it, and its answer never reaches the device's location (pin-done)
+    let aeditGuard = null;
+    const unguardAedit = () => { const u = aeditGuard; aeditGuard = null; if (u) u(); };
+    function aeditDrop() { S.aedit = null; S.adel = null; unguardAdel(); unguardAedit(); if (S.pinFor === 'aedit') { S.pinFor = null; if (S.layer === 'pin') closeLayer(false); } }
+    // a 409's re-read entry (Codex #481 #4): what the person CHANGED stays typed; what they did not is the re-read's — never re-sent
+    function aeditAdopt(e, a) {
+      const mine = aeditFields(e);
+      if (!('label' in mine)) e.label = a.label;
+      if (!('details' in mine)) e.details = a.details || '';
+      if (!('lat' in mine)) { e.lat = a.lat; e.lng = a.lng; }
+      e.a = a;
+    }
     function aeditOpen(id) {
-      if (S.addrPick || !S.member || !S.book || S.book.load || !Number.isSafeInteger(S.book.rev)) return;
+      if (S.addrPick || aeditBusy() || !S.member || !S.book || S.book.load || !Number.isSafeInteger(S.book.rev)) return;   // never replaces an editor whose write is out
       const a = S.book.addresses.find((x) => x.id === id); if (!a) return;
       S.aedit = { id, uid: S.book.who, gen: bookGen, a, label: a.label, details: a.details || '', lat: a.lat, lng: a.lng, busy: false, err: false, conflict: false };
+      unguardAedit(); aeditGuard = nav.guardBack(() => { if (!S.aedit) return 'none'; if (S.aedit.busy) return 'blocked'; if (S.pinFor === 'aedit' && S.layer === 'pin') { S.pinFor = null; closeLayer(); return 'closed'; } return 'none'; });
       nav.go({ name: 'addredit' });
     }
     // the outcome every non-200 shares: ONE owned re-read; the address gone ⇒ 'gone'; still there ⇒ the re-read entry (or null: no read)
@@ -1649,8 +1666,8 @@
     }
     // back to «Direcciones» with the book as it now stands (frozen anew, in use first) and ONE toast
     function aeditLeave(msg) {
-      S.adel = null; S.aedit = null; bookSeq++;
       if (S.layer === 'adel') closeLayer(false);
+      aeditDrop(); bookSeq++;
       dirShown = S.book ? CappHome.bookOrder(S.book.addresses, S.book.sel) : null;
       if (S.tab === 'addredit') nav.back(); else schedule();
       toast(msg);
@@ -1673,7 +1690,7 @@
       if (!live()) return;
       if (o.gone) return aeditLeave('Esta dirección ya no existe.');
       e.busy = false;
-      if (r.reason === 'stale' && o.b) { e.a = o.a; e.conflict = true; } else e.err = true;   // 6 (the typed values stay, Q6) / 5
+      if (r.reason === 'stale' && o.b) { aeditAdopt(e, o.a); e.conflict = true; } else e.err = true;   // 6 (the typed values stay, Q6) / 5
       bookSeq++; aeditPaint();
     }
     let adelGuard = null;
@@ -1707,7 +1724,7 @@
       } else {
         const o = await addrReread(gen, uid, id);
         if (!live()) return;
-        if (!o.gone) { d.busy = false; if (r.reason === 'stale' && o.b) { e.a = o.a; d.conflict = true; } else d.err = true; bookSeq++; renderLayer(); aeditPaint(); return; }
+        if (!o.gone) { d.busy = false; if (r.reason === 'stale' && o.b) { aeditAdopt(e, o.a); d.conflict = true; } else d.err = true; bookSeq++; renderLayer(); aeditPaint(); return; }
         wasInUse = S.locPick === 'saved' && !S.book.sel;
       }
       if (S.locPick === 'saved' && !S.book.sel) { S.locPick = null; wasInUse = true; }   // 8c: nothing in use ⇒ the device location (never an auto-pick, Q3)
@@ -1717,8 +1734,8 @@
     }
     function aeditIdentity() {   // a sign-out / switch: nothing of the previous member's edit survives, no wait sends, no answer lands
       if (!S.aedit && !S.adel) return;
-      S.adel = null; unguardAdel(); if (S.layer === 'adel') closeLayer(false);
-      S.aedit = null; if (S.tab === 'addredit') nav.tab({ name: 'account' });
+      if (S.layer === 'adel') closeLayer(false);
+      aeditDrop(); if (S.tab === 'addredit') nav.tab({ name: 'account' });
     }
     // ── C-3 «Tarjetas guardadas» (PLAN-capp-C3-card-removal-r2 §3; MOCKUP-capp-card-removal v2, owner-approved 11-24): a step of Cuenta —
     // the member's saved cards (ONE GET per open) and the confirm sheet (ONE POST per tap burst). Memory only: no card data is ever stored.
@@ -2459,7 +2476,7 @@
       if (a === 'addr' && S.store) { nav.tab({ name: 'home' }); if (!S.store && S.tab === 'home') openLayer('addr'); return; }   // the address is the shell's: Inicio, with its sheet up
       // the Cuenta tab: with the guest rules ON (runtime.guestCardOnly), a guest's (and an unresolved) is frame 5b; a member's is a
       // later slice. Flag absent ⇒ exactly the S7a-2 behaviour: a host event (Codex guest r1 #3)
-      if (a === 'tab' && S.del && S.del.busy) return;   // C-1 4a: every exit is inert while the deletion is in flight
+      if (a === 'tab' && ((S.del && S.del.busy) || aeditBusy())) return;   // C-1 4a: every exit is inert while the deletion is in flight — V-10 4a too (Codex #481 #2)
       if (a === 'tab') { const id = t.dataset.tab; if (id === 'account' && !SU && (runtime.guestCardOnly !== true || authNow() === 'member')) { emit('tab', { tab: id }); return; }   // G7: under runtime.signup the Cuenta is the shell's
         if (id === 'home' || id === 'search' || id === 'account' || id === 'orders') { if (S.tab === id && nav.depth() === 1) return; nav.tab({ name: id }); } else emit('tab', { tab: id }); return; }
       if (S.tab === 'receipt' && a.startsWith('order-')) return void receiptAct(a);
@@ -2545,20 +2562,25 @@
       if (a === 'pin-done') {
         const live = pinMap && pinMap.gen === pinGen ? pinMap.m.getCenter() : null;
         const d = live ? { lat: live.lat(), lng: live.lng() } : pinDraft;
-        const forEdit = S.pinFor === 'aedit' && S.aedit; S.pinFor = null;
+        const own = S.pinFor; S.pinFor = null;
         closeLayer();
-        if (forEdit) { if (d && Number.isFinite(d.lat) && Number.isFinite(d.lng)) { S.aedit.lat = d.lat; S.aedit.lng = d.lng; } return renderNow(); }   // V-10 frame 3: back to the step, «Guardar» live
+        if (own === 'aedit') { if (S.aedit && d && Number.isFinite(d.lat) && Number.isFinite(d.lng)) { S.aedit.lat = d.lat; S.aedit.lng = d.lng; } return renderNow(); }   // V-10 frame 3: back to the step, «Guardar» live
         if (d && Number.isFinite(d.lat) && Number.isFinite(d.lng)) { setLoc(d.lat, d.lng, 'pin'); toast('Pin confirmado'); }
         return renderNow();
       }
       emit(a, {});
+    }
+    function aeditRefMark(el) {   // B3 in place (the caret stays): the field's .bad and its ONE error line, from the shared markup
+      const f = el.closest('.fld'), bad = aeditRefBad(S.aedit); if (!f) return;
+      f.classList.toggle('bad', bad); const er = f.querySelector('.err');
+      if (bad && !er) f.insertAdjacentHTML('beforeend', CappHome.addrRefErrHtml()); else if (!bad && er) er.remove();
     }
     function onInput(ev) {
       if (dead || S.store) return;
       const el = ev.target; if (!el || !el.dataset) return;
       if (el.dataset.field === 'rate-comment' && S.rate) { S.rate.value.comment = el.value; syncRateSend(); return; }   // C-2: typed in place
       if ((el.dataset.field === 'aedit-label' || el.dataset.field === 'aedit-ref') && S.aedit && !S.aedit.busy) {   // V-10: typed in place
-        if (el.dataset.field === 'aedit-label') S.aedit.label = el.value; else S.aedit.details = el.value;
+        if (el.dataset.field === 'aedit-label') S.aedit.label = el.value; else { S.aedit.details = el.value; aeditRefMark(el); }
         const b = app.querySelector('[data-act="aedit-save"]'); if (b) b.disabled = !aeditDirty(S.aedit);
         return;
       }
