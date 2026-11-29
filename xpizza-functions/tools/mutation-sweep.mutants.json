@@ -46575,6 +46575,23 @@
   "why": "EQUIVALENT (advisor 11-28, ruling 3): every teardown runs with the edit map already closed — a device Back over the map is answered by the step's seam (closes the map, stays), a tab sits under the map's modal layer, and an identity change restarts the app (leave). The ownership clear stays as hygiene; pin-done branches on the owner, so an orphaned answer never reaches setLoc"
  },
  {
+  "id": "v10c-23",
+  "slice": "v10addr",
+  "label": "SBS frame 4a: the back arrow locked while the save is out is drawn at full strength (not dimmed as the mockup)",
+  "file": "../customer-app/capp.css",
+  "from": ".edaddr .iconbtn[disabled]{opacity:.45;cursor:default}",
+  "to": ".edaddr .iconbtn[disabled]{cursor:default}",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=V10-LOCK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-BACK-DIM"
+  ]
+ },
+ {
   "id": "idm-01",
   "slice": "idmix",
   "label": "Cuenta identity mix (Codex #481 #1): the hero draws the cached profile while the SDK names another user",

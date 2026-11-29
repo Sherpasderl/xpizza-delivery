@@ -9366,6 +9366,8 @@ test('V10-LOCK (Codex #481 #2): while the save is out a device Back and a tab ta
     typeIn(S, '#aedit-label', 'Oficina'); typeIn(S, '#aedit-ref', 'Torre 2, piso 6');
     S.click('[data-act="aedit-save"]'); await flush(); await flush();
     assert.equal(txt(S.q('[data-act="aedit-save"]')), 'Guardando…', 'premise: the save is out');
+    { const b = S.q('[data-act="aedit-back"]'); assert.ok(b && b.disabled, 'premise: the back arrow is locked');   // frame 4a draws it dimmed (MOCKUP .iconbtn[disabled])
+      assert.equal(S.w.getComputedStyle(b).opacity, '0.45', '🔴 V10-BACK-DIM: frame 4a — the locked back arrow is drawn dimmed, as the mockup'); }
     S.w.history.back(); await flush(); await flush();
     assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', '🔴 V10-LOCK: a device Back waits for the save');
     S.click('.tabbar [data-tab="home"]'); await flush();
