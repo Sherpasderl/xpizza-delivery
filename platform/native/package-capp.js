@@ -37,11 +37,15 @@ const Stamp = require('../stamp-version');
 
 const ROOT = path.join(__dirname, '..', '..');
 const APP = 'customer-app';
-const FLAGS = ['signup', 'intlPhone', 'guestCardOnly', 'schedulingLive', 'ratings', 'sdkPay', 'push', 'cards'];   // = the boot's flags (capp-boot.test FL-1)
+const FLAGS = ['signup', 'intlPhone', 'guestCardOnly', 'schedulingLive', 'ratings', 'sdkPay', 'push', 'cards', 'accountDelete'];   // = the boot's flags (capp-boot.test FL-1)
 const GUEST_SERVER = 'xpizza-functions/checkout-guest-gate.js';   // 3a's capp-guest gate (PLAN-guest-checkout-server)
 // C-3 (PLAN-capp-C3-card-removal-r2 §3.3): THE release gate of the saved-cards screen. null = closed: --flags cards is refused until the
 // advisor records S-2's merged provider drain AND its GL proof here, in ONE commit — then the owner packages with --flags cards (rule 21)
 const CARDS_GATE = null;   // { drain: '<S-2 drain path>', gl_proof: 'DEC nnnn' }
+// C-1 (PLAN-capp-C1-account-deletion-r3 §6, ✓376-1): THE release gate of «Eliminar mi cuenta». null = closed: --flags accountDelete is
+// refused until the advisor records, in ONE commit, S-3's core (its code, the customer_uid index rule and S-3b DEPLOYED: deploy_proof)
+// AND S-2's unified provider drain with its GL proof — no early-release exception; then the owner packages with --flags accountDelete
+const ACCOUNT_DELETE_GATE = null;   // { core: '<S-3 core path>', drain: '<S-2 drain path>', deploy_proof: 'DEC nnnn', gl_proof: 'DEC nnnn' }
 const BOOT = ['capp-runtime.js', 'capp-boot.js'];
 const TARGETS = ['web', 'native'];
 const ENTRY = 'index.html';   // the packaged web shell.html (Capacitor's entry)
@@ -108,7 +112,7 @@ function shellFiles(shellHtml, readText) {
 }
 
 // `show(rel)` → Buffer reads a file AT the commit (default: git show); tests overlay edits on it, never on the repo
-function build({ sha, flags = [], root = ROOT, show, target = 'native', env, cardsGate = CARDS_GATE } = {}) {
+function build({ sha, flags = [], root = ROOT, show, target = 'native', env, cardsGate = CARDS_GATE, accountDeleteGate = ACCOUNT_DELETE_GATE } = {}) {
   if (!TARGETS.includes(target)) throw new Error(`--target must be one of ${TARGETS.join(', ')}`);
   if (typeof env !== 'string' || !ID_RE.test(env)) throw new Error('--env is required (the deployment environment, e.g. production) — never guessed');
   if (typeof sha !== 'string' || !/^[0-9a-f]{7,40}$/.test(sha)) throw new Error('--sha must be a commit');
@@ -129,6 +133,14 @@ function build({ sha, flags = [], root = ROOT, show, target = 'native', env, car
     if (!g || typeof g.drain !== 'string' || !g.drain || typeof g.gl_proof !== 'string' || !/^DEC \d+$/.test(g.gl_proof)) throw new Error('--flags cards is gated: S-2 (provider drain) + its GL proof are not recorded (CARDS_GATE)');
     if (!inCommit(g.drain)) throw new Error(`--flags cards: S-2's drain (${g.drain}) is not in this commit`);
     if (!flags.includes('signup')) throw new Error('--flags cards requires --flags signup (saved cards are members only)');
+  }
+  // C-1: no account deletion before S-3 is deployed AND S-2's drain is live with its GL proof (r3 §6: everything launches complete together)
+  if (flags.includes('accountDelete')) {
+    const g = accountDeleteGate, dec = (v) => typeof v === 'string' && /^DEC \d+$/.test(v), file = (v) => typeof v === 'string' && !!v;
+    if (!g || !file(g.core) || !file(g.drain) || !dec(g.deploy_proof) || !dec(g.gl_proof)) throw new Error("--flags accountDelete is gated: S-3 + its index + S-3b deployed and S-2's drain + its GL proof are not recorded (ACCOUNT_DELETE_GATE)");
+    if (!inCommit(g.core)) throw new Error(`--flags accountDelete: S-3's core (${g.core}) is not in this commit`);
+    if (!inCommit(g.drain)) throw new Error(`--flags accountDelete: S-2's drain (${g.drain}) is not in this commit`);
+    if (!flags.includes('signup')) throw new Error('--flags accountDelete requires --flags signup (deletion is members only)');
   }
   const sites = JSON.parse(T('platform/sites.json')), compat = JSON.parse(T('platform/compat.json'));
   const dep = sites.deployments.find((d) => d.app === 'orders' && d.context === 'platform');
@@ -260,4 +272,4 @@ if (require.main === module) {
     } else { const m = pack(opts); console.log(`package-capp: ${m.target} ${m.deployment} (${m.env}) build ${m.build} compat ${m.compat} sdk ${m.sdk} flags [${m.flags}] → ${opts.out} (${Object.keys(m.files).length} files)`); }
   } catch (e) { console.error(`package-capp: FAILED — ${e.message}`); process.exit(1); }
 }
-module.exports = { build, pack, verify, cspFor, cspMeta, photoOrigins, shellFiles, FLAGS, CARDS_GATE, ENTRY, TARGETS };
+module.exports = { build, pack, verify, cspFor, cspMeta, photoOrigins, shellFiles, FLAGS, CARDS_GATE, ACCOUNT_DELETE_GATE, ENTRY, TARGETS };

@@ -29,22 +29,22 @@ const { REALTIME_TERMINAL_STATUSES } = require('./tasks-retention');   // {deliv
  * operationally-weird action (reassigning an already-delivered order that fast) and never affects money safety.
  */
 
-// TODO(brand-agnostic): DRIVER_DISPLAY_NAMES is hardwired driver UIDs — move to config (per-merchant/driver
-// record) as a separate brand-agnostic-debt slice. Kept byte-identical here (extraction only, no cleanup).
-const DRIVER_DISPLAY_NAMES = {
-  'HUQ4nOdvNvQcbxoqyYinp8wAC7f2': 'Xavier',
-  'xaHcwaRND1V63w8tpXi5VZ7n9P72': 'Hermez',
-};
+// PLAN-3a-capp-member-reads (5) §5.3: the hardcoded per-driver name map (a rules-1/4 defect) is RETIRED. Step 1 of the cascade is now
+// DATA — driver_accounts/<uid>/first_name, authored by Central (approveDriver / setDriverFirstName) or the owner's backfill, normalized
+// by the ONE rule (driver-first-name.js). The owner's backfill sets the two formerly mapped drivers to the map's values BEFORE this
+// deploys, so every consumer's output is byte-identical at the cut-over (rider-name-cutover.test.js).
+const { readFirstName } = require('./driver-first-name');
 
 // resolveDriverName(db, driverId) → friendly name string, or null.
 // Cascade (UNCHANGED from the old inline out_for_delivery logic, so both callers stay in lock-step):
-//   1. DRIVER_DISPLAY_NAMES[driverId]      — hardcoded canonical first names (source of truth for known drivers)
+//   1. driver_accounts/<driverId>/first_name — the Central-authored first name, normalized (a malformed / unreadable value ⇒ skipped)
 //   2. drivers/<driverId>/display_name     — string, if a dispatcher set one
 //   3. drivers/<driverId>/name             — raw username, capitalized (first upper, rest lower)
 //   else null (no driver, or all sources empty / non-string)
 async function resolveDriverName(db, driverId) {
   if (!driverId) return null;
-  if (DRIVER_DISPLAY_NAMES[driverId]) return DRIVER_DISPLAY_NAMES[driverId];
+  const first = await readFirstName(db, driverId);
+  if (first) return first;
   const dn = (await db.ref(`drivers/${driverId}/display_name`).once('value')).val();
   if (dn && typeof dn === 'string') return dn;
   const raw = (await db.ref(`drivers/${driverId}/name`).once('value')).val();
@@ -70,7 +70,12 @@ async function writeDeliveryAttribution(db, orderId, driverId) {
   try { name = await resolveDriverName(db, driverId); } catch (e) { /* name best-effort — the uid is the durable key */ }
   name = (typeof name === 'string' && name.trim()) ? name.trim() : null;   // durable store: trim; never a whitespace-only name
   if (name) await db.ref(`orders/${orderId}/delivered_by_name`).set(name);
-  return { written: true, name };
+  // PLAN-3a-capp-member-reads (5) 5c: the customer-facing FIRST NAME snapshot — the raw driver_accounts first_name (normalized), never the
+  // cascade's display_name / username; absent / malformed ⇒ nothing. Point-in-time like delivered_by_name (the winner only; best-effort).
+  let first = null;
+  try { first = await readFirstName(db, driverId); } catch (e) { first = null; }
+  if (first) await db.ref(`orders/${orderId}/delivered_by_first_name`).set(first);
+  return { written: true, name, first };
 }
 
 // shouldBackstopAttribution(freshOrder, taskId) — the retention sweep's per-candidate decision: attempt attribution
@@ -101,4 +106,4 @@ async function captureDeliveryAttributionAndDelete(db, orderId) {
   await db.ref().update({ [`tasks/${orderId}_pickup`]: null, [`tasks/${orderId}_delivery`]: null });   // unconditional
 }
 
-module.exports = { DRIVER_DISPLAY_NAMES, resolveDriverName, writeDeliveryAttribution, shouldBackstopAttribution, captureDeliveryAttributionAndDelete };
+module.exports = { resolveDriverName, writeDeliveryAttribution, shouldBackstopAttribution, captureDeliveryAttributionAndDelete };

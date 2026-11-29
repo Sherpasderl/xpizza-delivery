@@ -96,6 +96,8 @@ const D = {
     'ledger-shadow-report',
     // Calificaciones v2 r6.1 §1 — the owner's ratings-disclosure CLI (dry run unless --apply): requireProject({ requireFlag: true }) before any client
     'ratings-config',
+    // PLAN-3a-capp-member-reads (5) — the owner's rider first-name backfill (file input, counts-only output): requireProject({ requireFlag: true }) before any client
+    'driver-first-name',
     // D4-c2b operator CLIs — requireProject({ requireFlag: true }): --project mandatory, an inherited project variable alone refuses
     'ack-identity-finding', 'record-evidence-boundary',
     // per-product extras gate 0: the READ-ONLY live export (active version + public menu) for the advisor's parity run
@@ -175,6 +177,7 @@ const D = {
   // INTL codex r1 #2 — the real requestOtp in-process over a STUBBED getDatabase (every read hangs; the first reservation throws), no send reached
   [F('test/_prior-staff-push-run.js')]: 'unit helper (B3 mixed-version cell): runs ONE prior-release staff-push trigger over getDatabase stubbed to the honest RTDB model seeded from a JSON world; web-push sendNotification stubbed — no network, no credential',
   [F('staff-push-delivery.test.js')]: 'unit: drives the real staff-push triggers over getDatabase stubbed to the honest RTDB model; web-push sendNotification stubbed (captures endpoints, no send) — no network, no credential',
+  [F('account-delete.test.js')]: 'unit: drives the real deleteAccount / pruneInactiveAccounts over a stubbed getDatabase (the honest RTDB model) and a stubbed getAuth (verify + revoke) — no network, no credential',
   [F('intl-otp-endpoint.test.js')]: 'unit: drives the real requestOtp over a stubbed getDatabase (reads hang, the first reservation throws; no send) — no network, no credential',
   [F('stats/stats-volume.test.js')]: 'unit: a named app over catalog/firestore-fake — no network',
   [F('stats/stats-job.test.js')]: 'unit: initializeApp appears in a source string under test', [F('catalog/project-guard.test.js')]: 'unit: drives require-project refusals (no data I/O)',

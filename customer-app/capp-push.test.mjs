@@ -447,3 +447,20 @@ test('G5-OWED: the owed record is written BEFORE the token moves and cleared onl
   assert.equal(again.owed(), null, '🔴 G5-CLEAR: a successful phone invalidation left the owed record');
   srvGo(); await all;
 });
+
+// C-1 (PLAN-capp-C1-account-deletion r1 §3.7; Codex #430 #1): a DELETED account's push records keep no trace of its uid — the owner AND
+// the op key (whose format is «owner#seq») are scrubbed; a foreign owner's record is byte-identical; G5's owed record is { owner: null }
+test('C1-PUSH-SCRUB: after forgetDeleted(uid), with every phone step failing, NOTHING stored names the deleted uid (owner, op) — another owner\'s record is untouched and the phone step is still owed', async () => {
+  const a = mk(); a.f.plugin.unregister = () => Promise.reject(new Error('native down'));
+  await a.push.enable({}, { owner: 'u_other' }); a.push.forget(); await drain();   // another member's held invalidation
+  await a.push.enable({}, { owner: 'u_gone' }); a.push.forget(); await drain();   // the deleted member's OLD held one
+  await a.push.enable({}, { owner: 'u_gone' });   // and her live token
+  const rec = () => JSON.parse(a.store.getItem(P.KEY));
+  assert.ok(JSON.stringify(rec()).includes('u_gone#'), 'premise: an op key carries the uid before the deletion');
+  const foreign = rec().pending.filter((p) => p.owner === 'u_other');
+  a.push.forgetDeleted('u_gone'); await drain();
+  assert.ok(!JSON.stringify(rec()).includes('u_gone'), `🔴 C1-PUSH-SCRUB: the deleted uid survives on the device (${JSON.stringify(rec().pending)})`);
+  assert.deepEqual(rec().pending.filter((p) => p.owner === 'u_other'), foreign, '🔴 C1-PUSH-SCRUB: another owner\'s record changed');
+  assert.ok(rec().pending.some((p) => p.owner === null && p.native !== true && p.server === true), 'the phone step is still owed (server-done, ownerless)');
+  assert.deepEqual(Object.keys(a.push.owed()).sort(), ['at', 'owner'], 'G5\'s owed record'); assert.equal(a.push.owed().owner, null, 'ownerless');
+});

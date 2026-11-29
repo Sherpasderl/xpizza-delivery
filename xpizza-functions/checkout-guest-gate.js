@@ -85,7 +85,7 @@ async function chargeUidOf(req, { getAuth, getDatabase, attributionUid, deadline
         const dec = await getAuth().verifyIdToken(idTok);
         if (dec && dec.customer === true && dec.uid) {
           const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));
-          return attributionUid(dec, tomb.exists());
+          return require('./member-auth').cappMemberUid(getDatabase(), require('./client-floor').readClientHeaders(req), attributionUid(dec, tomb.exists()));   // S-3: capp only
         }
         return null;
       })(),

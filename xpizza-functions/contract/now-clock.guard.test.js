@@ -30,6 +30,8 @@ const REVIEWED = Object.freeze({
   'xpizza-functions/stats/stats-store.js::await serverNow(db, rid)': 'the RTDB server-time read (a timestamp value)',
   'xpizza-functions/access/membership-admin-core.js::{ ...(await operationResults(db, uid, rid, authorizeCatalogEdit)), ...(await deviceResults(db, uid, rid, authorizeManager)) }': 'a results OBJECT named now (not callable)',
   'xpizza-functions/phone/flag.js::_clock()': 'the module clock of the phone flag (Date.now unless a test installs one once)',
+  'xpizza-functions/account-delete.js::positional now@completeDeletion': 'a timestamp: requestDeletion and sweepAccounts (same file) forward their timestamp now; it reaches deleteAccountCore\'s option bag as data, never called',
+  'xpizza-functions/account-delete.js::positional now@sweepAccounts': 'a timestamp: its only caller (index.js pruneInactiveAccounts) passes Date.now(); it is forwarded as data to the blocking-order check, the stuck alert, the obligation and the deletion core',
   'xpizza-functions/cancel-order-core.js::positional now@healLedgerRepair': 'a timestamp: its only caller (same file) forwards the sweep\'s timestamp now into option bags of the reward reversals',
   'xpizza-functions/materialize-guard.js::positional now@holdIfClosedAtMaterialize': 'a timestamp: confirmAndMaterialize and the manual resolve pass their timestamp now; it reaches option bags as data',
   'xpizza-functions/pixelpay-hosted-webhook.js::positional now@handleHostedCallback': 'a timestamp: index.js passes Date.now()',

@@ -205,10 +205,14 @@ const SD_USER_SNAP = ['user_orders/<uid>/<oid>/price_snapshot/lines/0/line_cents
 // ONLINE: the pending order carries reorder_price_snapshot beside reorder_items (index.js sd:begin — same customer_uid condition), so
 // exactly where the baseline wrote orders/<oid>/reorder_items it now also writes these three paths (materialize copies them at confirm).
 const SD_ORDER_SNAP = ['orders/<oid>/reorder_price_snapshot/lines/0/line_cents', 'orders/<oid>/reorder_price_snapshot/lines/0/unit_cents', 'orders/<oid>/reorder_price_snapshot/v'];
+// (4) R2.7 (PLAN-3a-capp-member-reads): v:2 — a recipe line with options also writes lines/<n>/extras/<m>/{k, c}, exactly where the
+// baseline wrote that recipe's <n>/options/<m>/… (derived from the baseline's own paths, never assumed)
+const extrasFrom = (paths, recipe, snap) => [...new Set(paths.map((p) => p.match(new RegExp(`^${recipe}/(\\d+)/options/(\\d+)/`))).filter(Boolean).map((m) => `${m[1]}/${m[2]}`))]
+  .flatMap((nm) => { const [l, e] = nm.split('/'); return [`${snap}/lines/${l}/extras/${e}/c`, `${snap}/lines/${l}/extras/${e}/k`]; });
 function expectedChangedSD(goldenChanged) {
   let out = goldenChanged;
-  if (out.includes('user_orders/<uid>/<oid>/ts')) out = [...out, ...SD_USER_SNAP];
-  if (out.some((p) => p.startsWith('orders/<oid>/reorder_items/'))) out = [...out, ...SD_ORDER_SNAP];
+  if (out.includes('user_orders/<uid>/<oid>/ts')) out = [...out, ...SD_USER_SNAP, ...extrasFrom(goldenChanged, 'user_orders/<uid>/<oid>/items', 'user_orders/<uid>/<oid>/price_snapshot')];
+  if (out.some((p) => p.startsWith('orders/<oid>/reorder_items/'))) out = [...out, ...SD_ORDER_SNAP, ...extrasFrom(goldenChanged, 'orders/<oid>/reorder_items', 'orders/<oid>/reorder_price_snapshot')];
   return out === goldenChanged ? goldenChanged : out.sort();
 }
 // sensitivity (pure): the declaration admits exactly that one path, only where the tracking record was written

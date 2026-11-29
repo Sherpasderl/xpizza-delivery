@@ -253,6 +253,7 @@ function makeSignupPlatform(deps) {
       // S-ADDR-1 (ADDITIVE, always present): the member's address book from the profile ALREADY read — 0 added reads. Whitelisted and
       // re-validated against the rules' shape (address-book.js); owner-only PII, never logged.
       Object.assign(out, AB.projectBook(prof));
+      out.rewards_held = await require('./account-delete').rewardsHeld(db, uid);   // C-1 (ADDITIVE): true / false / null (unknown)
       return res.status(200).json(out);
     } catch (e) {
       console.error('getMyProfile', e && e.message);

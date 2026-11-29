@@ -49,6 +49,34 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "account-delete.js|blockingOrdersOf|once|orders": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "account-delete.js|tombstoned|once|deleted_uids/{}": {
+   "count": 1,
+   "disposition": "GATED-LISTEN"
+  },
+  "account-delete.js|deletionStatus|once|user_profiles/{}/deletion_requested": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "account-delete.js|deletionStatus|once|user_profiles/{}/deleting_at": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "account-delete.js|requestDeletion|once|user_profiles/{}/deletion_requested": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "account-delete.js|requestDeletion|once|user_profiles/{}/phone_hash": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "account-delete.js|residuePass|once|user_rewards/{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "arrived-notify.js|read|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -485,10 +513,6 @@
    "count": 1,
    "disposition": "RETAIN-GET: r3 audit RETAIN / dropped row (no listener overlap in its functions)"
   },
-  "index.js|exports.deleteAccount|get|user_profiles/{}/phone_hash": {
-   "count": 1,
-   "disposition": "RETAIN-GET: r3 audit RETAIN / dropped row (no listener overlap in its functions)"
-  },
   "index.js|exports.pruneInactiveAccounts|get|user_profiles": {
    "count": 1,
    "disposition": "ANCESTOR-GET: reviewed (r3 audit RETAIN / class P)"
@@ -650,6 +674,14 @@
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
   },
   "my-orders.js|dnOf|once|orders/{}/display_number": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "my-orders.js|fnOf|once|orders/{}/customer_uid": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "my-orders.js|fnOf|once|orders/{}/delivered_by_first_name": {
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
   },
@@ -1263,6 +1295,23 @@
    "access/team-http.js|map(cb) > access/team-http.js|endpoint > access/team-http-core.js|handle > access/team-http-core.js|canAtBrand > access/team-http-core.js|val",
    "access/team-http.js|map(cb) > access/team-http.js|endpoint > access/team-http-core.js|handle > access/team-http-core.js|val"
   ],
+  "account-delete.js|blockingOrdersOf": [
+   "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|requestDeletion > account-delete.js|blockingOrdersOf",
+   "index.js|exports.pruneInactiveAccounts > account-delete.js|sweepAccounts > account-delete.js|blockingOrdersOf"
+  ],
+  "account-delete.js|deletionStatus": [
+   "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|deletionStatus"
+  ],
+  "account-delete.js|requestDeletion": [
+   "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|requestDeletion"
+  ],
+  "account-delete.js|residuePass": [
+   "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|pruneResidual > account-delete.js|residuePass"
+  ],
+  "account-delete.js|tombstoned": [
+   "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|deletionStatus > account-delete.js|tombstoned",
+   "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|pruneResidual > account-delete.js|drainCleanupOwed > account-delete.js|tombstoned"
+  ],
   "arrived-notify.js|read": [
    "index.js|exports.notifyArrivedOnTap > arrived-notify.js|notifyArrived > arrived-notify.js|eligible > arrived-notify.js|read",
    "index.js|exports.notifyArrivedOnTap > arrived-notify.js|notifyArrived > arrived-notify.js|routingOk > arrived-notify.js|read"
@@ -1405,8 +1454,9 @@
   ],
   "customer-push.js|devicesOf": [
    "index.js|(top) > customer-push.js|makeCustomerPush > customer-push.js|devicesOf",
-   "index.js|exports.deleteAccount > signup-endpoints.js|deleteAccountCore > customer-push.js|drainPushFor > customer-push.js|devicesOf",
-   "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|deleteAccountCore > customer-push.js|drainPushFor > customer-push.js|devicesOf",
+   "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|requestDeletion > account-delete.js|completeDeletion > signup-endpoints.js|deleteAccountCore > customer-push.js|drainPushFor > customer-push.js|devicesOf",
+   "index.js|exports.pruneInactiveAccounts > account-delete.js|sweepAccounts > account-delete.js|completeDeletion > signup-endpoints.js|deleteAccountCore > customer-push.js|drainPushFor > customer-push.js|devicesOf",
+   "index.js|exports.pruneInactiveAccounts > account-delete.js|sweepAccounts > signup-endpoints.js|deleteAccountCore > customer-push.js|drainPushFor > customer-push.js|devicesOf",
    "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|pruneResidual > customer-push.js|drainPending > customer-push.js|drainPushFor > customer-push.js|devicesOf"
   ],
   "customer-push.js|drainPending": [
@@ -1492,9 +1542,6 @@
   ],
   "index.js|exports.clearTrackerMirrorOnDone": [
    "index.js|exports.clearTrackerMirrorOnDone"
-  ],
-  "index.js|exports.deleteAccount": [
-   "index.js|exports.deleteAccount"
   ],
   "index.js|exports.earnRewardsOnCompletion": [
    "index.js|exports.earnRewardsOnCompletion"
@@ -1596,6 +1643,7 @@
    "index.js|exports.inviteDriver > lib/driver-admin-ops.js|assertAdminEnabled",
    "index.js|exports.reactivate > lib/driver-admin-ops.js|assertAdminEnabled",
    "index.js|exports.setDriverDeactivated > lib/driver-admin-ops.js|assertAdminEnabled",
+   "index.js|exports.setDriverFirstName > lib/driver-admin-ops.js|assertAdminEnabled",
    "index.js|exports.setDriverSuspended > lib/driver-admin-ops.js|assertAdminEnabled",
    "index.js|exports.submitDriverProfile > lib/driver-admin-ops.js|assertAdminEnabled"
   ],
@@ -1712,6 +1760,15 @@
   "member-auth.js|isMemberTombstoned": [
    "index.js|(top) > customer-push.js|makeCustomerPush > customer-push.js|admit > member-auth.js|isMemberTombstoned",
    "index.js|(top) > customer-push.js|makeCustomerPush > member-auth.js|isMemberTombstoned",
+   "index.js|chargeOnlineApp.all > checkout-guest-gate.js|chargeUidOf > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
+   "index.js|chargeOnlineApp.all > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
+   "index.js|chargeOnlineApp.all > payments/sdk/intake.js|authorize > member-auth.js|isMemberTombstoned",
+   "index.js|createOrderApp.all > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
+   "index.js|exports.quoteOrder > delivery/delivery-wire.js|quoteDeliveryFor > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
+   "index.js|exports.quoteRedemption > delivery/delivery-wire.js|quoteDeliveryFor > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
+   "index.js|exports.quoteRedemption > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
+   "my-address.js|deleteMyAddress > member-auth.js|isMemberTombstoned",
+   "my-address.js|editMyAddress > member-auth.js|isMemberTombstoned",
    "my-address.js|useMyAddress > member-auth.js|isMemberTombstoned",
    "my-favorites.js|getMyFavorites > my-favorites.js|admit > member-auth.js|isMemberTombstoned",
    "my-favorites.js|setFavorite > my-favorites.js|admit > member-auth.js|isMemberTombstoned",
@@ -1783,6 +1840,9 @@
   "my-orders.js|dnOf": [
    "my-orders.js|getMyOrders > my-orders.js|dnOf"
   ],
+  "my-orders.js|fnOf": [
+   "my-orders.js|fnOf"
+  ],
   "my-orders.js|getMyOrders": [
    "my-orders.js|getMyOrders"
   ],
@@ -1841,6 +1901,8 @@
    "index.js|createOrderApp.all > payments/sdk/replaces.js|replacesRefusal > payments/sdk/replaces.js|resolvedOrder > payments/sdk/coordinator.js|readOrder",
    "index.js|exports.cancelPaidOrder > cancel-order-core.js|cancelOrderCore > payments/sdk/coordinator.js|cancelSdkOrder > payments/sdk/coordinator.js|readOrder",
    "index.js|exports.cancelPaidOrder > cancel-order-core.js|cancelOrderCore > payments/sdk/coordinator.js|cancelSdkOrder > payments/sdk/coordinator.js|settleTerminal > payments/sdk/coordinator.js|readOrder",
+   "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|requestDeletion > account-delete.js|blockingOrdersOf > account-delete.js|paymentUnresolved > payments/sdk/replaces.js|resolvedOrder > payments/sdk/coordinator.js|readOrder",
+   "index.js|exports.pruneInactiveAccounts > account-delete.js|sweepAccounts > account-delete.js|blockingOrdersOf > account-delete.js|paymentUnresolved > payments/sdk/replaces.js|resolvedOrder > payments/sdk/coordinator.js|readOrder",
    "payments/sdk/coordinator.js|applyIncrease > payments/sdk/coordinator.js|decideProposal > payments/sdk/coordinator.js|readOrder",
    "payments/sdk/coordinator.js|applyIncrease > payments/sdk/coordinator.js|readOrder",
    "payments/sdk/coordinator.js|recordConsent > payments/sdk/coordinator.js|readOrder",
@@ -2018,10 +2080,11 @@
    "index.js|exports.stampRatingFulfilment > ratings/rating-fulfilment.js|stampRatingFulfilment"
   ],
   "ratings/rating-v2.js|ownedRatingIds": [
-   "index.js|exports.deleteAccount > signup-endpoints.js|deleteAccountCore > signup-endpoints.js|redactRatings > ratings/rating-v2.js|ownedRatingIds",
+   "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|requestDeletion > account-delete.js|completeDeletion > signup-endpoints.js|deleteAccountCore > signup-endpoints.js|redactRatings > ratings/rating-v2.js|ownedRatingIds",
    "index.js|exports.drainRatingRedactions > signup-endpoints.js|drainRatingRedactions > ratings/rating-v2.js|ownedRatingIds",
    "index.js|exports.drainRatingRedactions > signup-endpoints.js|drainRatingRedactions > signup-endpoints.js|redactRatings > ratings/rating-v2.js|ownedRatingIds",
-   "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|deleteAccountCore > signup-endpoints.js|redactRatings > ratings/rating-v2.js|ownedRatingIds",
+   "index.js|exports.pruneInactiveAccounts > account-delete.js|sweepAccounts > account-delete.js|completeDeletion > signup-endpoints.js|deleteAccountCore > signup-endpoints.js|redactRatings > ratings/rating-v2.js|ownedRatingIds",
+   "index.js|exports.pruneInactiveAccounts > account-delete.js|sweepAccounts > signup-endpoints.js|deleteAccountCore > signup-endpoints.js|redactRatings > ratings/rating-v2.js|ownedRatingIds",
    "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|pruneResidual > signup-endpoints.js|drainRatingRedactions > ratings/rating-v2.js|ownedRatingIds",
    "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|pruneResidual > signup-endpoints.js|drainRatingRedactions > signup-endpoints.js|redactRatings > ratings/rating-v2.js|ownedRatingIds"
   ],

@@ -151,7 +151,7 @@
     const driverCard = !sc && (st === 'out' || st === 'arriving') && o.driver ? `<div class="drivercard"><span class="av statusrow-av" style="width:40px;height:40px;border-radius:50%;background:var(--surf);display:flex;align-items:center;justify-content:center;font-weight:700">${esc(String(o.driver)[0])}</span><div class="t"><b>${esc(o.driver)}</b><span>Tu repartidor · moto</span></div>${c.driverActs || ''}</div>
     ${typeof o.pin === 'string' && /^\d{4,6}$/.test(o.pin) ? `<div class="pincard"><span class="pin">${o.pin.split('').join(' ')}</span><span class="t">Dale este código a tu repartidor al recibir tu pedido.</span></div>` : ''}` : '';
     const details = del ? `<div class="mk-card"><span class="k">Detalles de entrega</span><span class="v">${esc(o.addr)}</span>${o.details ? `<span class="n">${esc(o.details)}</span>` : ''}${o.notes ? `<span class="n">Nota: ${esc(o.notes)}</span>` : ''}</div>`
-      : `<div class="mk-card"><span class="k">Recoger en</span><span class="v">${esc(o.storeName)}${o.branch ? ' · ' + esc(o.branch) : ''}</span><span class="n">${esc(o.storeAddr || '')}</span></div>`;
+      : `<div class="mk-card"><span class="k">Recoger en</span><span class="v">${esc(o.storeName)}${o.branch ? ' · ' + esc(o.branch) : ''}</span><span class="n">${esc(o.storeAddr || '')}</span>${navUrl('maps', o.hubLat, o.hubLng) ? '<span class="lnks">Cómo llegar · <button class="lnk" data-act="order-nav" data-to="maps">Maps</button> · <button class="lnk" data-act="order-nav" data-to="waze">Waze</button></span>' : ''}</div>`;   // V-9: v6 P:2091
     const lineRows = (o.lines || []).map((d) => `<div class="rrow"><span>${c.past ? (d.n === '' ? '' : `${esc(d.n)}× `) : `${d.n}× `}${esc(d.name)}${d.extras ? `<span class="note" style="display:block">+ ${esc(d.extras)}</span>` : ''}</span><span>${d.total == null && c.past ? '' : money(d.total || 0)}</span></div>`).join('')
       + `${del && o.fee != null ? `<div class="rrow"><span class="k">Envío</span><span>${o.fee ? money(o.fee) : '<span class="free">Gratis</span>'}</span></div>` : ''}${c.past && o.redeem ? `<div class="rrow"><span class="k">Descuento</span><span class="free">− ${money(o.redeem)}</span></div>` : ''}${o.tip ? `<div class="rrow"><span class="k">Propina</span><span>${money(o.tip)}</span></div>` : ''}${Number.isFinite(o.total) ? `<div class="rrow tot"><span>Total</span><span>${money(o.total)}</span></div>` : ''}`;
     // EVERY receipt addition is gated on c.past (Codex rcpt r1 #1): the live screen renders byte-identical to the base (a cell compares).
@@ -196,5 +196,10 @@
       <button class="wa" data-act="help-wa">${IC.wa}Escribinos por WhatsApp</button><p class="fine">${h.num ? 'Abre WhatsApp con el número de tu orden ya escrito. ' : ''}Central de despacho responde en minutos mientras tu pedido está activo.</p></div></div>`;
   }
 
-  return { orderHtml, helpSheetHtml, textLines, statusCopy, schedPhase, routePoint, fromTracking, clockText, FINAL, SCHED, REVIEW_AFTER_MS };
+  // V-9 (PLAN-capp-v6-gaps-r4; v6 P:2091): the pickup directions to the store's hub (the directory's hub_lat / hub_lng) — finite numbers only
+  function navUrl(to, lat, lng) {
+    if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    return to === 'maps' ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}` : to === 'waze' ? `https://waze.com/ul?ll=${lat},${lng}&navigate=yes` : null;
+  }
+  return { orderHtml, helpSheetHtml, navUrl, textLines, statusCopy, schedPhase, routePoint, fromTracking, clockText, FINAL, SCHED, REVIEW_AFTER_MS };
 });

@@ -139,6 +139,7 @@ export function router(opts = {}) {
       if (m) { const pv = PROV[m[1]]; return pv ? json(pv.envelope, 200, [{ name: 'ETag', value: pv.etag }]) : json({ ok: false }, 404); }
       // the client-version heartbeat (main's P-SELFUPDATE telemetry): its accepted answer is 204, no body (client-version.js handleReport)
       if (p.endsWith('/reportClientVersion') && req.method === 'POST') return { status: 204, body: '', type: 'text/plain' };
+      if (p.endsWith('/getSignupConfig') && opts.signupConfig) return opts.signupConfig(req, u);   // --set launch: the REAL handler's answer (C-2 frame 3b)
       if (p.endsWith('/getSignupConfig')) return json({ ok: true, terms_url: 'https://legal.sherpa.test/terminos', privacy_url: 'https://legal.sherpa.test/privacidad', legal_ready: true, google_enabled: false });
       if (p.endsWith('/quoteOrder') && req.method === 'POST' && opts.quote !== false) return opts.quoteDelay ? quoteOrder(req).then((r) => ({ ...r, delay: opts.quoteDelay })) : quoteOrder(req);   // quoteDelay: the pre-quote state (S2ck-1q)
       if (opts.extra) { const x = opts.extra(req, u); if (x) return x; }
@@ -221,8 +222,15 @@ export function memberActive() {
 }
 // snapshots: { [order_id]: S-D price_snapshot } — C-3r SBS: a past row carries the snapshot of its OWN charge (a v1 shape, aligned
 // 1:1 with that row's items), so «Volver a pedir» against today's menu shows frame 13
-// lastTip: cents (≥ 0) | null — 3a's getMyLastTip (rule 20: the token in the x-firebase-id-token HEADER; a URL token or a body ⇒ 400)
-export function memberExtra({ receiptDelay = 0, active = false, snapshots = null, lastTip = null } = {}) {
+// lastTip: cents (≥ 0) | null — 3a's getMyLastTip (the r20 line: rule 20, the token in the x-firebase-id-token HEADER); the vclock
+// line still reads the RTDB leaf (s2Extra) — both routes are kept, a tip uses the one its code calls
+// favorites: a scenario key of customer-app/fixtures/c1b/favorites-contract.json (the REAL my-favorites.js @990cf8c4 bodies, extracted
+// read-only — never hand-made; as sbs/capp-c1b-fx) for getMyFavorites; setFavorite answers that file's set_on / set_off by the body's
+// `on`. Read only when a scene asks for favorites (a pre-C-1b tip has no such file).
+let FAV_ = null;
+const FAV = () => FAV_ || (FAV_ = JSON.parse(fs.readFileSync(path.join(ROOT, 'customer-app/fixtures/c1b/favorites-contract.json'), 'utf8')).scenarios);
+const { RID_RE } = createRequire(path.join(ROOT, 'xpizza-functions/x.js'))('./platform-manifest.js');   // the handler's own rid rule
+export function memberExtra({ receiptDelay = 0, active = false, snapshots = null, lastTip = null, favorites = null } = {}) {
   const rows = memberRows().map((r) => (snapshots && snapshots[r.order_id] ? { ...r, price_snapshot: snapshots[r.order_id] } : r)), live = active ? [memberActive()] : [], W = 7 * 24 * 3600e3;
   return (req, u) => {
     if (u.host === 'identitytoolkit.googleapis.com' && u.pathname.endsWith('/accounts:lookup')) return json({ kind: 'identitytoolkit#GetAccountInfoResponse', users: [{ localId: 'u_ana', email: 'ana.perez@gmail.com', emailVerified: true, providerUserInfo: [], validSince: '0', lastLoginAt: String(nowMs()), createdAt: '1' }] });
@@ -239,6 +247,25 @@ export function memberExtra({ receiptDelay = 0, active = false, snapshots = null
       if ([...u.searchParams.keys()].join() !== 'context' || u.searchParams.get('context') !== 'platform' || req.postData) return json({ ok: false, reason: 'bad_request' }, 400);
       if (!hdr || hdr[1] !== memberToken()) return json({ ok: false, reason: 'unauthenticated' }, 401);
       return json({ ok: true, cents: Number.isSafeInteger(lastTip) && lastTip >= 0 && lastTip <= 200000 ? lastTip : null });   // CENTS_MAX: outside ⇒ null
+    }
+    if (favorites && (u.pathname.endsWith('/getMyFavorites') || u.pathname.endsWith('/setFavorite'))) {   // my-favorites.js (LIVE): ITS order —
+      // method (405), the payload (400, platform-manifest RID_RE), the token (401), then for `on` the restaurant's identity/name (404) —
+      // so no request the handler refuses is answered here (Codex #138 r1). The world's restaurants are the provisioned PROV set.
+      const F = FAV(), hdr = Object.entries(req.headers || {}).find(([k]) => k.toLowerCase() === 'x-firebase-id-token'), authed = !!hdr && hdr[1] === memberToken();
+      if (u.pathname.endsWith('/getMyFavorites')) {
+        if (req.method !== 'GET') return json({ ok: false, reason: 'method_not_allowed' }, 405);
+        const ks = [...u.searchParams.keys()];
+        if (ks.some((k) => k !== 'context') || u.searchParams.getAll('context').length !== 1 || u.searchParams.get('context') !== 'platform' || req.postData) return json({ ok: false, reason: 'bad_request' }, 400);
+        if (!authed) return json(F.unauth.body, F.unauth.status);
+        const sc = F[favorites]; if (!sc) throw new Error('no favorites scenario ' + favorites); return json(sc.body, sc.status);
+      }
+      if (req.method !== 'POST') return json({ ok: false, reason: 'method_not_allowed' }, 405);
+      let b; try { b = JSON.parse(req.postData); } catch (_) { return null; }   // not JSON: the platform's body parser, not the handler ⇒ unmapped
+      if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => !['context', 'rid', 'on'].includes(k)) || b.context !== 'platform'
+        || typeof b.rid !== 'string' || !RID_RE.test(b.rid) || typeof b.on !== 'boolean') return json({ ok: false, reason: 'bad_request' }, 400);
+      if (!authed) return json(F.unauth.body, F.unauth.status);
+      if (b.on && !Object.hasOwn(PROV, b.rid)) return json(F.set_unknown.body, F.set_unknown.status);
+      const sc = b.on ? F.set_on : F.set_off; return json(sc.body, sc.status);
     }
     if (u.pathname.endsWith('/getMyRating') && req.method === 'GET') {
       const oid = u.searchParams.get('order_id'), row = rows.find((r) => r.order_id === oid);

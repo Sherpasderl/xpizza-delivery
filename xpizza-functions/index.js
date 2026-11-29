@@ -863,7 +863,7 @@ createOrderApp.all('*', async (req, res) => {
       const dec = await getAuth().verifyIdToken(idTok);
       if (dec && dec.customer === true && dec.uid) {
         const tomb = await getDatabase().ref('deleted_uids/' + dec.uid).get();   // H10: a tombstoned account never re-accrues
-        customer_uid = attributionUid(dec, tomb.exists());
+        customer_uid = await require('./member-auth').cappMemberUid(getDatabase(), clientHdr, attributionUid(dec, tomb.exists()));   // S-3: capp only
       }
     } catch (_) { /* malformed/expired/foreign/tomb-read-failure → ignore, treat as guest */ }
   }
@@ -1622,7 +1622,7 @@ chargeOnlineApp.all('*', async (req, res) => {
           const dec = await getAuth().verifyIdToken(idTok);
           if (dec && dec.customer === true && dec.uid) {
             const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));
-            return attributionUid(dec, tomb.exists());
+            return require('./member-auth').cappMemberUid(getDatabase(), clientHdr, attributionUid(dec, tomb.exists()));   // S-3: capp only
           }
           return null;
         })(),
@@ -4569,7 +4569,7 @@ exports.approveDriver = onCall({ region: 'us-central1' }, async (request) => {
   const uid = request.auth?.uid; const db = getDatabase(); const auth = getAuth();
   await adminOps.assertAdminEnabled(db, HttpsError);
   await adminOps.assertDispatcherCaller(uid, request.auth?.token, { db, auth, HttpsError });   // S1b §2.0 dispatcher gate
-  return adminOps.approveDriver({ uid: request.data?.uid, actorUid: uid }, { db, auth, HttpsError, now: Date.now() });
+  return adminOps.approveDriver({ uid: request.data?.uid, actorUid: uid, firstName: request.data?.first_name }, { db, auth, HttpsError, now: Date.now() });   // first_name OPTIONAL (PLAN-3a-capp-member-reads (5))
 });
 
 exports.setDriverSuspended = onCall({ region: 'us-central1' }, async (request) => {
@@ -4593,6 +4593,15 @@ exports.reactivate = onCall({ region: 'us-central1' }, async (request) => {
   await adminOps.assertAdminEnabled(db, HttpsError);
   await adminOps.assertDispatcherCaller(uid, request.auth?.token, { db, auth, HttpsError });   // S1b §2.0 dispatcher gate
   return adminOps.reactivate({ uid: request.data?.uid, actorUid: uid }, { db, auth, HttpsError, now: Date.now() });
+});
+
+// PLAN-3a-capp-member-reads (5): set / replace a driver's customer-facing FIRST NAME (driver_accounts/<uid>/first_name — what the
+// customer's rating sheet shows as «Tu repartidor, {Nombre}»). Dispatcher-gated like every S1b op.
+exports.setDriverFirstName = onCall({ region: 'us-central1' }, async (request) => {
+  const uid = request.auth?.uid; const db = getDatabase(); const auth = getAuth();
+  await adminOps.assertAdminEnabled(db, HttpsError);
+  await adminOps.assertDispatcherCaller(uid, request.auth?.token, { db, auth, HttpsError });   // S1b §2.0 dispatcher gate
+  return adminOps.setDriverFirstName({ uid: request.data?.uid, actorUid: uid, firstName: request.data?.first_name }, { db, auth, HttpsError, now: Date.now() });
 });
 
 // Auth-sync sweep — ALL accounts (small count), every 15 min, runs regardless of the kill switch so a crashed
@@ -7461,7 +7470,7 @@ exports.quoteRedemption = onRequest(
           const dec = await getAuth().verifyIdToken(idTok);
           if (dec && dec.customer === true && dec.uid) {
             const tomb = await db.ref('deleted_uids/' + dec.uid).get();
-            customerUid = attributionUid(dec, tomb.exists());
+            customerUid = await require('./member-auth').cappMemberUid(db, clientHdr, attributionUid(dec, tomb.exists()));   // S-3: capp only
           }
         } catch (_) { customerUid = null; }   // malformed/expired/foreign/tomb-read-failure → guest
       }
@@ -7504,26 +7513,7 @@ const ACCOUNT = require('./account-lib');
 
 exports.deleteAccount = onRequest(
   { region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 },
-  async (req, res) => {
-    try {
-      if (req.method !== 'POST') return res.status(405).json({ ok: false });
-      const idTok = req.get('x-firebase-id-token');
-      if (!idTok) return res.status(401).json({ ok: false });
-      let dec;
-      try { dec = await getAuth().verifyIdToken(idTok); }
-      catch (_) { return res.status(401).json({ ok: false }); }
-      if (!dec || dec.customer !== true || !dec.uid) return res.status(403).json({ ok: false });
-      const uid = dec.uid;   // only ever the CALLER's own account — a client can't pass someone else's uid
-      const db = getDatabase();
-      const pHash = (await db.ref(`user_profiles/${uid}/phone_hash`).get()).val();
-      await SE.deleteAccountCore(db, ACCOUNT, { uid, phoneHash: pHash, now: Date.now() });   // signup BC2: tombstone first, today's removals, auth_links
-      console.log(`deleteAccount: cleared account ${uid}`);
-      return res.status(200).json({ ok: true });
-    } catch (e) {
-      console.error('deleteAccount', e);
-      return res.status(500).json({ ok: false });
-    }
-  }
+  require('./account-delete').makeDeleteAccountHandler({ getAuth, getDatabase }),   // S-3 (PLAN-capp-C1 r3 §4.4 / §4.8): POST refuses mid-order; GET = status
 );
 
 // Inactivity-aging sweep (H9) — a scheduled server-side prune of accounts dormant > ~6 months, so a
@@ -7544,10 +7534,10 @@ exports.pruneInactiveAccounts = onSchedule(
     const cutoff = Date.now() - ACCOUNT.INACTIVE_MS;
     /* signup:begin prune */
     // each account: its BC2 tombstone first — it aborts when a login refreshed last_active since the read above — then removal
-    let count = 0;
-    for (const c of ACCOUNT.pruneCandidates(snap.val(), cutoff)) {
-      if (await SE.deleteAccountCore(db, ACCOUNT, { uid: c.uid, phoneHash: c.phoneHash, now: Date.now(), sweepCutoff: cutoff })) count++;
-    }
+    // S-3 (r3 §4.6): every requested account completes once nothing blocks; an inactive account with an order in progress is skipped
+    const sw = await require('./account-delete').sweepAccounts(db, snap.val(), cutoff, Date.now());
+    const count = sw.removed;
+    if (sw.requestedDone || sw.skipped) console.log(`pruneInactiveAccounts: ${sw.requestedDone} requested deletion(s) completed, ${sw.skipped} skipped (order in progress)`);
     const resid = await SE.pruneResidual(db);   // links that raced a deletion (inert at login) + expired challenges / tickets
     if (resid.deadLinks || resid.expired) console.log(`pruneInactiveAccounts: residual ${resid.deadLinks} dead link(s), ${resid.expired} expired row(s)`);
     /* signup:end prune */
@@ -7913,6 +7903,18 @@ exports.getMyLastTip = onRequest(
 exports.useMyAddress = onRequest(
   { region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 },
   require('./my-address').makeMyAddress({ getDatabase, getAuth, checkRateLimit }).useMyAddress,
+);
+// V-10 (PLAN-capp-v6-gaps-r4): the capp removes ONE saved address — useMyAddress's CAS + parent transaction; deleting the selection
+// clears it and bumps the rev in the same write
+exports.deleteMyAddress = onRequest(
+  { region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 },
+  require('./my-address').makeDeleteMyAddress({ getDatabase, getAuth, checkRateLimit }).deleteMyAddress,
+);
+// V-10 (PLAN-capp-v6-gaps-r4; owner-approved mockup C9wiJNfW): the capp edits ONE saved address — {label, details} and the pin unit
+// {detected, lat, lng}; the same CAS + parent transaction; an edit of the selection bumps the rev
+exports.editMyAddress = onRequest(
+  { region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 },
+  require('./my-address').makeEditMyAddress({ getDatabase, getAuth, checkRateLimit }).editMyAddress,
 );
 // S-B (NOTE-S-B-aggregates-build): the INCREMENTAL public_stats producer — closes each complete HN day from rating_index (the
 // fulfilled-order log) into a server-only bucket, sums 30 / 90 days, publishes counts only; repeat-customer keys are HMAC'd under an

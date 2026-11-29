@@ -180,7 +180,7 @@ function makeHonestDb(initial = {}, hooks = {}) {
           const out = {}; for (const k of keys) out[k] = v[k];
           return snap(keys.length ? out : null);
         }, limitToFirst(m) { if (!Number.isInteger(m) || m < 1) throw new Error(`limitToFirst: invalid limit ${m}`); return sel(keep, m); } });
-        return { startAt(x) { const b = prim(x, 'startAt'); return sel((y) => cmpV(y, b) >= 0); }, equalTo(x) { const b = prim(x, 'equalTo'); return sel((y) => rank(y) === rank(b) && (b === null || y === b)); } };
+        return { startAt(x) { const b = prim(x, 'startAt'); return sel((y) => cmpV(y, b) >= 0); }, equalTo(x) { const b = prim(x, 'equalTo'); return sel((y) => rank(y) === rank(b) && (b === null || y === b)); }, endAt(x) { const b = prim(x, 'endAt'); return sel((y) => cmpV(y, b) <= 0); } };   // endAt: inclusive; an absent child (null) ranks first, so it is kept, as production
       },
       // a value-ordered page, as RTDB orders values: null < false < true < numbers < strings < objects, ties by key;
       // endAt is inclusive; a non-positive limit throws instead of returning everything

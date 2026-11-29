@@ -152,6 +152,20 @@
     const routing = o.routing === true && !!CappRoutes && !!win && !!win.history && !!win.location;
     let pendingRoute = null, navGen = 0, hydrating = false, storeRoute = { step: 'store' }, booted = false, bootMode = 'none';
     const bootPath = routing ? String(win.location.pathname || '/') : '/';   // read BEFORE any paint could reflect over it
+    // V-11 (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): a tab that ARRIVES on a restaurant's direct link (/r/{rid}) stays in that
+    // store's world — no tab bar / desktop nav, the «Enviado por Sherpa» credit on the order screen, «Hacer otro pedido» back to that store —
+    // until the customer leaves it (any app tab). It STARTS when the cold link actually mounts its store: while the link is still resolving
+    // Inicio keeps its chrome (a user navigation cancels the pending link, D-4a). Kept for the tab (sessionStorage), so a reload inside the
+    // link world (its order screen) stays in it
+    const ENTRY_KEY = 'capp:entry';
+    const ssGet = () => { try { return win.sessionStorage.getItem(ENTRY_KEY); } catch (_) { return null; } };
+    const ssSet = (v) => { try { if (v) win.sessionStorage.setItem(ENTRY_KEY, v); else win.sessionStorage.removeItem(ENTRY_KEY); } catch (_) {} };
+    let entryLink = (() => { const r0 = routing ? CappRoutes.parse(bootPath) : null; return routing && !(r0 && r0.name === 'store') && ssGet() === 'link'; })();
+    function enterLink() { entryLink = true; ssSet('link'); }
+    const entryOf = () => (entryLink ? 'link' : 'app');
+    function leaveLink() { if (!entryLink) return; entryLink = false; ssSet(null); }
+    let navQuiet = 0;   // the shell's OWN hops (a placed order's screen, a reload onto it) are not the customer leaving the link world
+    const quietly = (f) => { navQuiet++; try { return f(); } finally { navQuiet--; } };
     const CappView = pick(o, 'CappView', './capp-view.js');
     const view = CappView ? CappView.createView(win, { timers: T }) : null;
     // G6: with the runtime's signup config (runtime.signup = { firebase, endpoints }) the shell owns the auth: the Firebase adapter
@@ -280,7 +294,7 @@
       // C-1a: the store's social row, FROZEN per mount — the rating (CappHome's one source), the share target (the store's own URL)
       const social = { rating: CappHome.ratingHtml(row.entry && row.entry.ratings, nowMs()), shareUrl: storeUrl(entry.rid), isFav: () => isFav(entry.rid) };   // C-1b: the member's heart reads the book live
       // ONE clock (PLAN-capp-virtual-clock P1): the store UI runs on the shell's timers unless the host gave it its own
-      const ui = CappUI.mount(doc, { ...uo, ...(uo.timers ? {} : { timers: T }), ...updOpts, social, ...(view ? { view, deskChrome: storeChrome, deskBrand: CappHome.brandLockHtml, deskTerms: () => { const l = legalVm(); return l && CappHome.legalUrl(l.terms) ? l.terms : null; } } : {}), guestCardOnly: runtime.guestCardOnly === true,
+      const ui = CappUI.mount(doc, { ...uo, ...(uo.timers ? {} : { timers: T }), ...updOpts, social, rewards: !!(row.entry && row.entry.rewards === true),   /* V-5: THIS restaurant's rewards section (its directory row) */ ...(view ? { view, deskChrome: storeChrome, deskBrand: CappHome.brandLockHtml, deskTerms: () => { const l = legalVm(); return l && CappHome.legalUrl(l.terms) ? l.terms : null; } } : {}), guestCardOnly: runtime.guestCardOnly === true,
         onRoute: (r) => { if (!S.store || S.store.ui !== ui || !r) return; if (pendingRoute && pendingRoute.mounted && r.step !== 'store') cancelRoute(); storeRoute = r; reflect(); if (pendingRoute && pendingRoute.mounted) tryRoute(); }, ...(S.member ? { member: S.member } : {}), authState: admittedAuth, search: ret ? ret.search : '', apiOpts, orderable, deviceAccount: () => CappDeviceAccount.read(storage), beforeCheckout: () => adoptBeforeCheckout(), envelope: e.body, config: cfg, unavailable: availOf(entry.rid), now: clock, history: nav.adapterFor(entry), seedPin: () => seedNow(), addressPicker: addressPicker(),
         readAvailability: () => readAvail(entry.rid, ui && ui.menu),
         onCartChange: (snap) => { writeJ(cfg.cartKey, snap); if (typeof uo.onCartChange === 'function') uo.onCartChange(snap); },
@@ -480,7 +494,7 @@
       let el = $('swap');
       if (!kind) { if (el) el.remove(); app.removeAttribute('inert'); return; }
       if (!el) { el = doc.createElement('div'); el.id = 'swap'; el.className = `app swap${app.classList.contains('dark') ? ' dark' : ''}`; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); (app.parentNode || doc.body).appendChild(el); }
-      el.innerHTML = `<span class="ring" aria-hidden="true"></span><p>${kind === 'switch' ? 'Cambiando de cuenta…' : 'Cerrando sesión…'}</p>`;
+      el.innerHTML = `<span class="ring" aria-hidden="true"></span><p>${kind === 'switch' ? 'Cambiando de cuenta…' : kind === 'delete' ? 'Eliminando tu cuenta…' : 'Cerrando sesión…'}</p>`;
       app.setAttribute('inert', '');
     }
     // the admitted member LEFT: the overlay, the push exit (pre; false = the sign-out was refused ⇒ nothing changes), then the device
@@ -497,6 +511,7 @@
       if (S.member) dropMember();
       gate = 'sealed';
       if (rawGet(OWNER_KEY) === myStamp) wipeIdentity(keep);   // Codex #189 P2-2: re-validated after pre() — a stale tab wipes nothing
+      if (kind === 'delete' && delLeft) { try { win.sessionStorage.setItem(LEFT_KEY, delLeft); } catch (_) {} }   // C-1: the next boot's one toast (no identifier)
       const go = o.replace || ((u) => win.location.replace(u));
       try { go(win.location.origin + '/'); } catch (_) {}
       return true;
@@ -512,7 +527,7 @@
     // member context (and so its token) never outlives the session
     let memberGen = 0;
     let ownSignIn = null;   // Codex #427 #2: the uid of THIS tab's own offer sign-in while it is in flight — its outcome is offerCreate's
-    function dropMember() { memberGen++; clearTokenTimers(); S.member = null; if (S.store) S.store.ui.setMember(null); identityChanged(); }
+    function dropMember() { memberGen++; clearTokenTimers(); S.member = null; S.rewardsHeld = null; if (S.store) S.store.ui.setMember(null); identityChanged(); }
     // the member the store mounts / fills from: the profile + the member token the transport sends
     async function applyMember(p) {
       // Codex G6 r1 #3: applied only if, after the token's await, nothing has changed — no sign-out / switch in between, and the
@@ -839,6 +854,7 @@
       signup = CappSignup.createSignup({ doc, host: { addEventListener: (...a) => host.addEventListener(...a), contains: (n) => host.contains(n), querySelector: (q) => host.querySelector(q), set innerHTML(v) { syncDark(); host.classList.toggle('open', !!v); host.innerHTML = v; }, get innerHTML() { return host.innerHTML; } },
         api: (suApi = CappSignupApi.createSignupApi({ endpoints: SU.endpoints, fetch: o.signupFetch, timers: T })), auth: fbAuth, pending: pendingMark, memberToken: (uid) => ownedMemberToken(uid), google: o.google || null, timers: T, now: nowMs,
         ...(runtime.intlPhone === true ? { intlPhone: true, CappPhone: typeof CappPhone !== 'undefined' ? CappPhone : o.CappPhone } : {}),   // part B (b): the in-sheet country pane
+        openDocument,   // C-2: the sheet's «Términos» / «Política de privacidad» open through the shell's ONE opener
         onEvent: (n, d) => { if (n === 'signed-in') signedIn(d); } });
       // Codex r1 P2-7: the push core (and its TAP listener) at startup — a cold start from a tapped push lands on Inicio and the tap
       // is queued (S.pushTap) until the member is admitted
@@ -869,7 +885,7 @@
         if (S.tab === 'receipt') return CappRoutes.format({ name: 'orders' });   // a past order's receipt is a step of «Pedidos» (no URL of its own)
         if (S.tab === 'addresses') return CappRoutes.format({ name: 'account' });   // C-DIR-1: «Direcciones» is a step of «Cuenta» (no URL of its own)
         if (S.tab === 'cards') return CappRoutes.format({ name: 'account' });   // C-3: «Tarjetas guardadas» is a step of «Cuenta» (no URL of its own)
-        if (S.tab === 'notifs') return CappRoutes.format({ name: 'account' });   // «Notificaciones» is a step of Cuenta (no URL of its own)
+        if (S.tab === 'notifs' || S.tab === 'delacct' || S.tab === 'legal') return CappRoutes.format({ name: 'account' });   // «Notificaciones» is a step of Cuenta (no URL of its own)
         return CappRoutes.format({ name: S.tab === 'search' ? 'search' : S.tab === 'account' ? 'account' : S.tab === 'orders' ? 'orders' : 'home' });
       } catch (_) { return null; }   // an id outside the ONE domain is never written: the URL stays as it is
     }
@@ -885,7 +901,7 @@
       if (S.tab === 'order' && S.order) return CappHome.titleOf({ screen: 'order', status: S.order.status });
       if (S.tab === 'orders' || S.tab === 'receipt') return CappHome.titleOf({ screen: 'orders' });
       if (S.tab === 'search') return CappHome.titleOf({ screen: 'search', q: S.q || '' });
-      if (S.tab === 'account' || S.tab === 'addresses' || S.tab === 'cards') return CappHome.titleOf({ screen: 'account' });
+      if (S.tab === 'account' || S.tab === 'addresses' || S.tab === 'cards' || S.tab === 'delacct' || S.tab === 'legal') return CappHome.titleOf({ screen: 'account' });
       if (S.tab === 'notifs') return CappHome.titleOf({ screen: 'notifs' });
       return CappHome.titleOf({ screen: 'home', platform });
     }
@@ -909,7 +925,7 @@
       if (r.name === 'search' || r.name === 'account' || r.name === 'orders') { nav.tab({ name: r.name }); return; }
       if (r.name !== 'store') return;
       // a reload on an active order's own URL ⇒ its order screen (the device's record), never a fresh checkout
-      if (r.step === 'pago' && activeOrder() && S.order.rid === r.rid) { if (nav.tab({ name: 'orders' })) nav.go({ name: 'order' }); return; }
+      if (r.step === 'pago' && activeOrder() && S.order.rid === r.rid) { if (ssGet() === 'link') entryLink = true; quietly(() => { if (nav.tab({ name: 'orders' })) nav.go({ name: 'order' }); }); return; }   // V-11: a reload onto the link's order stays in its world
       // Codex Pedidos r2: the device's record for THIS store whose owner is not resolved yet (a member session restoring) ⇒ the route
       // decision WAITS for the identity (identityChanged), then lands on the order or falls back to the store
       if (r.step === 'pago' && S.order && S.order.rid === r.rid && ownerNow() === null && !CappOrder.FINAL.has(S.order.status)) { awaitOrderRoute = { r, gen: navGen }; return; }
@@ -929,6 +945,7 @@
         p.mounted = true; hydrating = true;
         let ok = false; try { ok = nav.go({ name: 'store', rid, dish: null }, saveScreen()); } finally { hydrating = false; }
         if (!ok || !S.store || S.store.rid !== rid || p.gen !== navGen) { if (pendingRoute === p) pendingRoute = null; reflect(); return; }
+        enterLink();   // V-11: the cold link reached its store — the link world begins
         continueRoute(p);
       }
     }
@@ -961,14 +978,18 @@
     // ── the shell navigation (one history owner) ──
     const nav = CappShellNav.createShellNav({ win, home: { name: 'home' },
       onShow: (entry, x) => {
+        if (!hydrating && !navQuiet && ['home', 'search', 'orders', 'account'].includes(entry.name)) leaveLink();   // V-11: an app tab leaves the link world
         if (!hydrating) cancelRoute();   // any user navigation cancels a pending cold link
         reorderGen++;   // … and voids a «Volver a pedir» tap still awaiting its receipt (Codex backfill P2: a round trip to the same tab)
         if (entry.name === 'store') { storeRoute = { step: 'store' }; if (!mountStore(entry)) T.setTimeout(() => nav.back(), 0); else if (S.reopenCart === entry.rid && S.store) { S.reopenCart = null; clearHandoff(); S.store.ui.openCart(); S.store.ui.resumeVerification(); } else if (S.reorderOpen === entry.rid && S.store) { S.reorderOpen = null; S.store.ui.openCart(); toast('Pedido cargado en tu carrito'); } reflect(); return; }
         if (entry.name !== 'store') { S.reorder = null; S.held = null; S.carry = null; }
+        if (entry.name !== 'delacct' && S.del) { S.del = null; unguardDel(); }   // C-1: the step's state is made at each open and dropped on leave
         if (entry.name !== 'addresses' && S.addrErr === 'dir') S.addrErr = null;   // r3: the sand line leaves with its list   // the customer went elsewhere: a held tap / «Volver a pedir» is void (Codex VP r2 #3)
         if (entry.name === 'order') { S.tab = 'order'; resumeOrder(); renderNow(); return; }
         if (entry.name === 'addresses') { if (!(S.member && S.book)) { T.setTimeout(() => nav.tab({ name: 'account' }), 0); return; } S.tab = 'addresses'; dirShown = CappHome.bookOrder(S.book.addresses, S.book.sel); renderNow(); return; }   // C-DIR-1: frozen per open, in use first
         if (entry.name === 'cards') { if (!cardsOn()) { T.setTimeout(() => nav.tab({ name: 'account' }), 0); return; } S.tab = 'cards'; cardsLoad(false); renderNow(); return; }   // C-3: one read per open
+        if (entry.name === 'legal') { S.tab = 'legal'; renderNow(); askLegal(); return; }   // C-2: a step of Cuenta (members and guests)
+        if (entry.name === 'delacct') { if (!delOn()) { T.setTimeout(() => nav.tab({ name: 'account' }), 0); return; } S.tab = 'delacct'; S.del = delOpen(); renderNow(); return; }   // C-1: dark ⇒ bounce
         if (entry.name === 'receipt') { if (!openReceipt(entry.oid)) { T.setTimeout(() => nav.tab({ name: 'orders' }), 0); return; } S.tab = 'receipt'; renderNow(); return; }
         if (entry.name === 'notifs') { if (!notifsOk()) { T.setTimeout(() => nav.back(), 0); return; } S.tab = 'notifs'; if (pushUi()) pushRefresh(); renderNow(); return; }
         if (entry.name === 'orders') { S.tab = 'orders'; loadOrders(); resumeOrder(); dir.visit(); renderNow(); return; }
@@ -1080,7 +1101,7 @@
     const addrVm = () => { const sv = savedInUse(), busy = !!S.addrPick || gate === 'held'; return sv ? { short: sv.label, line: `${sv.label} · ${sv.detected}`, busy } : { short: 'Tu ubicación', line: S.loc ? 'Tu ubicación' : bookLoad() === 'pending' ? 'cargando tu dirección' : 'Agregá tu dirección', busy }; };   /* book-state Q4 (a): the SPOKEN label while the book loads — nothing changes on screen */   // r3: busy = a pick in flight (the pill waits)   // v6 :1507-1508
     const memberInitial = () => (authNow() === 'member' && S.member && S.member.name ? String(S.member.name).trim().charAt(0).toUpperCase() || null : null);
     // C-6c (D-3 r3 frame 2a): the desktop store page carries the shell's top bar — no tab is current there
-    const storeChrome = () => CappHome.desknavHtml({ tab: 'store', q: '', addr: addrVm(), memberInitial: memberInitial() });
+    const storeChrome = () => CappHome.desknavHtml({ tab: 'store', q: '', addr: addrVm(), memberInitial: memberInitial(), entry: entryOf() });
     // C-1a (PLAN-capp-c1-build r0 §3, no pop-in): a Home card's rating is FROZEN for the visit — taken the first time that card is
     // painted in this Home visit (a cold list paints each card WITH its rating in one shot); a revalidation that brings new ratings
     // while Home stays visible inserts nothing; the next Home entry (any other tab rendered in between) adopts them
@@ -1097,8 +1118,8 @@
         return { ...r, cfg, view: viewOf(r.rid, r.entry), menuState: e ? e.state : null, held: !!S.held && S.held.rid === r.rid, ...(homeSeen ? { seenRatings: seenRatingsOf(r) } : {}) };
       });
       const nCart = v.rows.reduce((a, r) => { const c = cfgOf(r.entry); const s = c && readJ(c.cartKey); return a + (s && Array.isArray(s.lines) ? s.lines.reduce((n, l) => n + (Number(l.qty) || 0), 0) : 0); }, 0);
-      return { ...updateVm(), desk: !!(view && view.desk()), featPage: S.featPage || 0, pvPage: S.pvPage || 0, legal: legalVm(), legalPending: legalPending(), memberInitial: memberInitial(), signupOn: !!SU, orders: ordersVm(v.rows), receiptOk: !!(S.member && suApi && fbAuth), helpOk: !!supportWa(), ordersTab: S.ordersTab || 'past', phase: S.heldErr ? 'error' : v.phase, partial: !S.heldErr && v.partial, rows, platform: v.platform, now: clock(), auth: authNow(), promoAuth: admittedAuth(), cuisine: S.cuisine, filters: S.filters,
-        schedulingLive: runtime.schedulingLive === true, outOfZone: !S.heldErr && CappHome.allOutOfZone(v.rows, locNow()), addr: addrVm(), dir: dirVm(), locDenied: S.locDenied && !S.loc, tab: S.tab, cartN: nCart, live: liveDot(), paraVos: S.tab === 'home' && !S.heldErr ? paraVosOf(rows) : [], q: S.q, recent: S.recent, ...(SU && S.tab === 'account' ? { acct: acctVm(), cardsRow: cardsOn(), notifRow: { title: cappPush().COPY.screenTitle, sub: cappPush().rowSub(notifsVm()) } } : {}) };
+      return { ...updateVm(), entry: entryOf(), desk: !!(view && view.desk()), featPage: S.featPage || 0, pvPage: S.pvPage || 0, legal: legalVm(), legalPending: legalPending(), memberInitial: memberInitial(), signupOn: !!SU, orders: ordersVm(v.rows), receiptOk: !!(S.member && suApi && fbAuth), helpOk: !!supportWa(), ordersTab: S.ordersTab || 'past', phase: S.heldErr ? 'error' : v.phase, partial: !S.heldErr && v.partial, rows, platform: v.platform, now: clock(), auth: authNow(), promoAuth: admittedAuth(), cuisine: S.cuisine, filters: S.filters,
+        schedulingLive: runtime.schedulingLive === true, outOfZone: !S.heldErr && CappHome.allOutOfZone(v.rows, locNow()), addr: addrVm(), dir: dirVm(), locDenied: S.locDenied && !S.loc, tab: S.tab, cartN: nCart, live: liveDot(), paraVos: S.tab === 'home' && !S.heldErr ? paraVosOf(rows) : [], q: S.q, recent: S.recent, ...(SU && S.tab === 'account' ? { acct: acctVm(), cardsRow: cardsOn(), delRow: runtime.accountDelete === true && !!SU, notifRow: { title: cappPush().COPY.screenTitle, sub: cappPush().rowSub(notifsVm()) } } : {}) };
     }
     // the in-place re-render keeps every scroll position and the focused control (no jump, no lost caret)
     function saveScreen() {
@@ -1124,7 +1145,7 @@
       const v = vm();
       const layer = $('layer'), toastEl = $('toast');
       const scr = app.querySelector(':scope > .screen');
-      const html = S.neutral ? CappHome.neutralReturnHtml(S.neutral.order) : S.tab === 'order' && S.order ? orderScreenHtml(v) : S.tab === 'receipt' && S.receipt ? receiptScreenHtml(v) : S.tab === 'cards' && S.cards ? CappHome.shellWrap({ ...v, tab: 'account' }, cardMod('CappPayCheckout', './capp-pay-checkout.js').cardsStepHtml(cardsStepVm())) : S.tab === 'addresses' && S.book ? CappHome.addressesHtml({ ...v, tab: 'account', dir: { rows: dirShown || [], sel: savedSelId(), ...pickVm('dir') } }) : S.tab === 'notifs' && notifsOk() ? CappHome.shellWrap(v, cappPush().screenHtml(notifsVm())) : S.tab === 'orders' ? CappHome.ordersHtml(v) : S.tab === 'search' ? CappHome.searchHtml(v) : S.tab === 'account' && (runtime.guestCardOnly === true || SU) ? (v.acct ? CappHome.accountMemberHtml(v) : CappHome.accountGuestHtml(v)) : CappHome.homeHtml(v);
+      const html = S.neutral ? CappHome.neutralReturnHtml(S.neutral.order) : S.tab === 'order' && S.order ? orderScreenHtml(v) : S.tab === 'receipt' && S.receipt ? receiptScreenHtml(v) : S.tab === 'cards' && S.cards ? CappHome.shellWrap({ ...v, tab: 'account' }, cardMod('CappPayCheckout', './capp-pay-checkout.js').cardsStepHtml(cardsStepVm())) : S.tab === 'delacct' && S.del ? CappHome.shellWrap(v, CappHome.deleteStepHtml(S.del)) : S.tab === 'legal' ? CappHome.shellWrap(v, CappHome.legalStepHtml({ state: legalState() })) : S.tab === 'addresses' && S.book ? CappHome.addressesHtml({ ...v, tab: 'account', dir: { rows: dirShown || [], sel: savedSelId(), ...pickVm('dir') } }) : S.tab === 'notifs' && notifsOk() ? CappHome.shellWrap(v, cappPush().screenHtml(notifsVm())) : S.tab === 'orders' ? CappHome.ordersHtml(v) : S.tab === 'search' ? CappHome.searchHtml(v) : S.tab === 'account' && (runtime.guestCardOnly === true || SU) ? (v.acct ? CappHome.accountMemberHtml(v) : CappHome.accountGuestHtml(v)) : CappHome.homeHtml(v);
       if (scr && layer && toastEl && !rebuild) scr.innerHTML = html;   // the open layer (a live pin map) and a showing toast are never rebuilt
       else { rebuild = false; app.innerHTML = `<div class="screen">${html}</div><div class="layer" id="layer"></div><div class="toast" id="toast" role="status" aria-live="polite"></div>`; renderLayer(); }
       restoreScreen(keep);
@@ -1132,6 +1153,7 @@
       containLayer();   // C-5 r2: a rebuilt screen behind an open sheet stays inert
       reflect();
       if (S.tab === 'home' && !S.store && !S.neutral) { askLegal(); rowArrows(); askRateNudge(); }
+      else if (S.tab === 'account') askLegal();   // C-2: the legal row's URLs, asked while Cuenta shows (cached-first, never awaited)
       // «wake»: the first SETTLED screen painted (anything but Inicio's cold «Cargando restaurantes…») ⇒ the ONE READY
       if (!(S.tab === 'home' && !S.neutral && v.phase !== 'ready' && v.phase !== 'error')) firstReady();
     }
@@ -1502,6 +1524,7 @@
       if (!own) return bookFailed(uid);
       const r = await suApi.getMyProfile({ idToken: own });
       if (dead || gen !== bookGen || !S.book || S.book.who !== uid) return null;
+      if (r && r.ok === true) S.rewardsHeld = { uid, v: r.rewardsHeld === true || r.rewardsHeld === false ? r.rewardsHeld : null };   // C-1 r1 §3.8: the owned read's (independent of the book's parse), memory only, frozen into the step at open
       const b = r && r.ok === true ? bookFrom(uid, r.book) : null; if (!b) return bookFailed(uid);
       if (seq0 !== bookSeq) return b;
       const filling = !!S.book.load;   // Q5: a list opened while the book was not known fills in place ONCE (a KNOWN list stays frozen)
@@ -1594,6 +1617,54 @@
     // Every await re-checks the identity and the generation — and, for the remove, the sheet's sequence — BEFORE the request and AFTER the
     // answer: a token wait or an answer that outlives its member sends / applies nothing. Dark until runtime.cards (package-capp CARDS_GATE)
     const cardMod = (n, f) => pick(o, n, f);
+    // ── C-1 «Eliminar mi cuenta» (PLAN-capp-C1-account-deletion r0/r1/r3 §3; MOCKUP-capp-account-delete Bh3hojNd): a step of Cuenta with no
+    // URL of its own. Dark until runtime.accountDelete (package-capp ACCOUNT_DELETE_GATE); members only, and only once the member is applied.
+    // Frozen at open (rule 7, no reflow): the points line (S.rewardsHeld, memory only) and the privacy link (an https URL, else none)
+    const delOn = () => !!(SU && suApi && runtime.accountDelete === true && S.member);
+    const delOpen = () => { const uid = S.member.uid, rh = S.rewardsHeld && S.rewardsHeld.uid === uid ? S.rewardsHeld.v : null, l = legalVm();
+      return { uid, points: rh === true || rh === false ? rh : null, refused: false, busy: false, error: false, privacy: l && CappHome.legalUrl(l.privacy) ? l.privacy : null }; };
+    const LEFT_KEY = 'capp:left';
+    let delSeq = 0, delGuard = null, delLeft = null;
+    const delPaint = () => { if (!dead && S.tab === 'delacct') renderNow(); };
+    const unguardDel = () => { const u = delGuard; delGuard = null; if (u) u(); };
+    // a bounded wait: the value, or `fallback` once ms pass (a late answer is then ignored by the op check)
+    const within = (p, ms, fallback) => new Promise((res) => { let done = false; const t = T.setTimeout(() => { done = true; res(fallback); }, ms); Promise.resolve(p).then((v) => { if (!done) { T.clearTimeout(t); res(v); } }, () => { if (!done) { T.clearTimeout(t); res(fallback); } }); });
+    // r0 §3.3 / r1 §3.5-3.6 / r3 §3.2: ONE request per tap burst (the synchronous latch), every exit inert while it runs (the Back seam,
+    // the tabs, «Cancelar»); each await re-checks the op, the member and the shell. No client pre-check: the server answers 409
+    async function delConfirm() {
+      const d = S.del; if (!d || d.busy || d.refused || !delOn() || S.member.uid !== d.uid) return;
+      const op = ++delSeq, uid = d.uid;
+      const live = () => !dead && !leaving && S.del === d && d.op === op && !!S.member && S.member.uid === uid;
+      d.op = op; d.busy = true; d.error = false; delPaint();
+      unguardDel(); delGuard = nav.guardBack(() => (S.del && S.del.busy ? 'blocked' : 'none'));
+      const fail = () => { d.busy = false; d.error = true; unguardDel(); delPaint(); };   // frame 5 — no automatic retry
+      const tok = await within(tokFor(uid), 12000, null);   // another user ⇒ tokFor's own leave runs; nothing is sent
+      if (!live()) return; if (!tok) return fail();
+      const r = await suApi.deleteAccount({ idToken: tok });   // bounded inside (25 s)
+      if (!live()) return;
+      if (r.ok) return void delTeardown(uid, r.state);
+      if (r.reason === 'order_in_progress') { d.busy = false; d.refused = true; unguardDel(); delPaint(); return; }   // frame 3
+      if (r.reason === 'unauthenticated') { unguardDel(); d.busy = false; return void signOutNow(); }   // the identity ended: the sign-out leave, no deletion toast
+      // 403 / 5xx / 503 / offline / the 25 s bound: ONE status read makes the outcome certain (never a re-send)
+      const tok2 = await within(tokFor(uid), 12000, null);
+      if (!live()) return; if (!tok2) return fail();
+      const s = await suApi.deletionStatus({ idToken: tok2 });   // bounded inside (12 s)
+      if (!live()) return;
+      if (s.state === 'deleted' || s.state === 'requested') return void delTeardown(uid, s.state);
+      fail();   // active / pending / unknown: frame 5 (truthful: nothing confirmed)
+    }
+    // r1 §3.7 + r3 §3.2: the account is gone (or requested) server-side, so the exit is never refused: the device marker, push (G5's
+    // record, the phone step bounded 3 s), the SDK sign-out (bounded 3 s; boot heals the SDK), then leave's wipe + restart; the next boot toasts
+    function delTeardown(uid, state) {
+      delLeft = state === 'requested' ? 'requested' : 'deleted';
+      leave('delete', null, async () => {
+        CappDeviceAccount.forget(storage);
+        const c = runtime.push === true && SU ? pushCore() : null;
+        if (c && c.available()) { S.pushPrefs = null; S.pushReady = null; c.forgetDeleted(uid).catch(() => {}); await within(c.nativeDone(), 3000, false); }
+        await within(fbAuth.signOut(), 3000, false);
+        return true;
+      });
+    }
     const cardsEp = () => { const e = runtime.cards && runtime.cards.endpoints; return e && typeof e.listCards === 'string' && typeof e.removeCard === 'string' ? e : null; };
     const cardsOn = () => !!(SU && S.member && cardsEp() && payFetchFn());
     let cardsGen = 0, cardGuard = null;
@@ -1679,6 +1750,7 @@
     function identityChanged() {
       bookIdentity();   // C-DIR-1: the previous member's book leaves the device and every surface
       cardsIdentity();   // C-3
+      if (S.del) { S.del = null; unguardDel(); } if (S.tab === 'delacct') nav.tab({ name: 'account' });   // C-1: the step leaves with its member
       if (S.tab === 'addresses' && !(S.member && S.book)) nav.tab({ name: 'account' });
       favIdentity();
       ordersGen++; S.ordersRead = null;   // any in-flight history read is void; nothing of the previous identity is shown
@@ -1696,7 +1768,7 @@
         const aw = awaitOrderRoute, rr = aw.r; awaitOrderRoute = null;
         // Codex Pedidos r3: the intent carries its navigation generation — any navigation since it was deferred voids it
         if (aw.gen === navGen) {
-          if (activeOrder() && S.order.rid === rr.rid) { if (nav.tab({ name: 'orders' })) nav.go({ name: 'order' }); return; }
+          if (activeOrder() && S.order.rid === rr.rid) { if (ssGet() === 'link') entryLink = true; quietly(() => { if (nav.tab({ name: 'orders' })) nav.go({ name: 'order' }); }); return; }   // V-11: not a leave; the link world restored as the immediate path does (Codex #442 #2)
           pendingRoute = { r: rr, gen: ++navGen, mounted: false }; subscribeMenu(rr.rid); cache.get(rr.rid); tryRoute();
         }
       }
@@ -1711,6 +1783,7 @@
       const row = dir.view().rows.find((r) => r.rid === rid), e = (row && row.entry) || {};
       S.order = { ...d.order, rid, order_id: d.order_id || null, token: typeof d.tracking_token === 'string' ? d.tracking_token : null, status: 'new',
         storeName: e.name || '', branch: e.branch || '', storeAddr: e.pickup_addr || '', display_number: null,
+        hubLat: Number.isFinite(e.hub_lat) ? e.hub_lat : null, hubLng: Number.isFinite(e.hub_lng) ? e.hub_lng : null,   // V-9: the pickup directions
         grant: d.signup_grant && typeof d.signup_grant.token === 'string' ? { token: d.signup_grant.token, expires_at: d.signup_grant.expires_at } : null, offerDone: false,
         sdkCard: sdkCardOk(d.card) ? { brand: d.card.brand, last4: d.card.last4 } : null,   // S2-checkout 8: the placed card (display only)
         placedAt: Number(nowMs()), windowText: null, driver: null, stacked: false, doneAt: null, owner: ownerNow() || 'guest' };
@@ -1726,11 +1799,11 @@
         const at = S.order.scheduledFor + CappOrder.REVIEW_AFTER_MS - Number(nowMs());
         if (at > 0 && at < 2147483647) orderFlipT = T.setTimeout(() => { orderFlipT = null; if (!dead && S.tab === 'order' && !S.store) renderNow(); }, at + 1);
       }
-      if (nav.tab({ name: 'home' })) nav.go({ name: 'order' });
+      quietly(() => { if (nav.tab({ name: 'home' })) nav.go({ name: 'order' }); });   // V-11: not a leave
     }
     function orderScreenHtml(v) {
       const od = S.order;
-      return CappHome.shellWrap(v, CappOrder.orderHtml(od, { entry: 'app', now: Number(nowMs()), dark: app.classList.contains('dark'), helpOk: !!supportWa(), desk: !!v.desk,
+      return CappHome.shellWrap(v, CappOrder.orderHtml(od, { entry: entryOf(), now: Number(nowMs()), dark: app.classList.contains('dark'), helpOk: !!supportWa(), desk: !!v.desk,
         shareOk: !!(od.token && trackBaseOf(od.rid)), receiptOpen: !!S.orderReceipt, offerHtml: offerHtml(od), rateHtml: orderRateHtml(od), pay: payPieces(od), ...pushOrder(od) }));
     }
     // MOCKUP-capp-guest-checkout frame 7 (owner 10-27) in v6's .rw slot: a GUEST whose card order returned a live signup grant (the
@@ -1778,7 +1851,7 @@
       // only the live work pauses — reopening it resumes the stream
       if (a === 'order-close') { stopOrder(); nav.tab({ name: 'orders' }); return true; }
       if (a === 'order-rate') { if (od.order_id) openRate(od.order_id); return true; }   // C-2: «Valorar tu pedido» / «Ver tu calificación»
-      if (a === 'order-again') { stopOrder(); nav.tab({ name: 'home' }); return true; }
+      if (a === 'order-again') { stopOrder(); if (entryLink && od.rid) { enter(od.rid, null); return true; } nav.tab({ name: 'home' }); return true; }   // V-11 (v6 P:2117): the link's store
       if (a === 'order-receipt') { S.orderReceipt = !S.orderReceipt; renderNow(); return true; }
       if (a === 'order-help') { openHelp({ num: od.display_number, storeName: od.storeName, windowText: CappOrder.FINAL.has(od.status) ? null : od.windowText }); return true; }   // C-5
       if (a === 'order-share') {
@@ -1801,19 +1874,25 @@
     const legalVm = () => { if (legalMem) return legalMem; const l = readJ(LEGAL_KEY); return l && typeof l === 'object' ? { terms: l.terms, privacy: l.privacy } : null; };
     const legalPending = () => !!suApi && typeof suApi.config === 'function' && !legalSettled && !legalVm();
     const onDeskHome = () => !dead && S.tab === 'home' && !S.store && !S.neutral && !!view && view.desk();
+    // C-2: the gate widened to «desktop Inicio OR Cuenta showing» (Cuenta's legal row + its step) — the same ask, the same cache
+    const legalWanted = () => gate !== 'sealed' && (onDeskHome() || (!dead && !S.store && !S.neutral && (S.tab === 'account' || S.tab === 'legal')));   // never while sealed (C-7 C3: nothing written while frozen)
+    // the step's ONE state: both URLs known (https) ⇒ ready; else in flight ⇒ pending; else (failed, legal_ready:false) ⇒ failed (frame 3b)
+    const legalState = () => { const l = legalVm(); return l && CappHome.legalUrl(l.privacy) && CappHome.legalUrl(l.terms) ? 'ready' : legalSettled ? 'failed' : 'pending'; };
+    function legalRetry() { if (legalState() !== 'failed') return; legalAsked = false; legalSettled = false; renderNow(); askLegal(); }
     function askLegal() {
-      if (legalAsked || !suApi || typeof suApi.config !== 'function' || !onDeskHome()) return;
+      if (legalAsked || !suApi || typeof suApi.config !== 'function' || !legalWanted()) return;
       legalAsked = true;
       const later = (f) => (win && typeof win.requestIdleCallback === 'function' ? win.requestIdleCallback(f, { timeout: 2000 }) : T.setTimeout(f, 200));
       later(() => {
-        if (!onDeskHome()) { legalAsked = false; return; }   // left Inicio / the desk before idle: nothing dispatched; asked again on return
+        if (!legalWanted()) { legalAsked = false; return; }   // left Inicio / the desk / Cuenta before idle: nothing dispatched; asked again on return
         suApi.config().then((c) => {
+          if (gate === 'sealed') return;   // an answer landing in a sealed (bfcache) page writes nothing; a restored page reloads
           legalSettled = true;
-          if (dead || !c || c.ok !== true || c.legalReady !== true) { if (!dead && onDeskHome()) renderNow(); return; }   // no legal ⇒ the reserved slots go
+          if (dead || !c || c.ok !== true || c.legalReady !== true) { if (!dead && legalWanted()) renderNow(); return; }   // no legal ⇒ the reserved slots go (C-2: frame 3b)
           const next = { terms: c.termsUrl, privacy: c.privacyUrl }, changed = JSON.stringify(legalVm()) !== JSON.stringify(next);
           legalMem = next; writeJ(LEGAL_KEY, next);
-          if (changed && onDeskHome()) renderNow();
-        }, () => { legalSettled = true; if (!dead && onDeskHome()) renderNow(); });
+          if (changed && legalWanted()) renderNow();
+        }, () => { legalSettled = true; if (!dead && legalWanted()) renderNow(); });
       });
     }
     let receiptGen = 0; const receiptCache = new Map(), receiptInflight = new Map();
@@ -2071,7 +2150,7 @@
         fee: c('delivery_cents'), redeem: c('promo_discount_cents'), tip: c('tip_cents'), total: c('total_cents') != null ? c('total_cents') : row.total,
         pay: d ? d.tender.method : null, addr: a ? a.detected || a.area || '' : '', details: a && a.details ? a.details : '' };
     }
-    const receiptCtx = () => ({ entry: 'app', past: true, now: Number(nowMs()), dark: app.classList.contains('dark'), helpOk: !!supportWa() });
+    const receiptCtx = () => ({ entry: entryOf(), past: true, now: Number(nowMs()), dark: app.classList.contains('dark'), helpOk: !!supportWa() });
     function receiptScreenHtml(v) {
       const rc = S.receipt;
       return CappHome.shellWrap(v, CappOrder.orderHtml(receiptVm(rc), { ...receiptCtx(), hold: !rc.data && !rc.failed }));
@@ -2207,6 +2286,9 @@
       toast(`Agregado · ${row.entry.name || ''}`); renderNow();
     }
     function openExternal(url) { try { if (win && typeof win.open === 'function') win.open(url, '_blank', 'noopener'); } catch (_) {} }
+    // the shell's ONE document opener (BUILD-ORDER C-1 / C-2): a platform legal URL, https only (never a dead or unsafe link). Web: a new
+    // tab. C-2 routes the native shell through the in-app browser sheet (@capacitor/browser, C-4) at this one seam
+    function openDocument(url) { if (CappHome.legalUrl(url)) openExternal(url); }
     // ── the location layers ──
     let pinGen = 0, pinMap = null, pinDraft = null;
     pinMapRef = () => pinMap;
@@ -2269,6 +2351,7 @@
       if (a === 'addr' && S.store) { nav.tab({ name: 'home' }); if (!S.store && S.tab === 'home') openLayer('addr'); return; }   // the address is the shell's: Inicio, with its sheet up
       // the Cuenta tab: with the guest rules ON (runtime.guestCardOnly), a guest's (and an unresolved) is frame 5b; a member's is a
       // later slice. Flag absent ⇒ exactly the S7a-2 behaviour: a host event (Codex guest r1 #3)
+      if (a === 'tab' && S.del && S.del.busy) return;   // C-1 4a: every exit is inert while the deletion is in flight
       if (a === 'tab') { const id = t.dataset.tab; if (id === 'account' && !SU && (runtime.guestCardOnly !== true || authNow() === 'member')) { emit('tab', { tab: id }); return; }   // G7: under runtime.signup the Cuenta is the shell's
         if (id === 'home' || id === 'search' || id === 'account' || id === 'orders') { if (S.tab === id && nav.depth() === 1) return; nav.tab({ name: id }); } else emit('tab', { tab: id }); return; }
       if (S.tab === 'receipt' && a.startsWith('order-')) return void receiptAct(a);
@@ -2325,6 +2408,15 @@
       if (a === 'addresses') return void nav.go({ name: 'addresses' });   // C-DIR-1: the member's «Direcciones» (v6 :2170)
       if (a === 'addresses-back') return void nav.back();
       if (a === 'cards') return void nav.go({ name: 'cards' });   // C-3: «Tarjetas guardadas»
+      if (a === 'order-nav') { const od = S.order, u = od ? CappOrder.navUrl(t.dataset.to, od.hubLat, od.hubLng) : null; return void openDocument(u); }   // V-9: «Maps» / «Waze»
+      if (a === 'legal') return void nav.go({ name: 'legal' });   // C-2 «Privacidad y términos»
+      if (a === 'legal-back') return void nav.back();
+      if (a === 'legal-doc') { const l = legalVm(); return void openDocument(l && (t.dataset.doc === 'terms' ? l.terms : l.privacy)); }   // an inert row has no https URL: openDocument refuses (one guard)
+      if (a === 'legal-retry') return void legalRetry();
+      if (a === 'del-acct') { if (delOn()) nav.go({ name: 'delacct' }); return; }   // C-1: opens only once the member is applied (no tap before)
+      if (a === 'del-back' || a === 'del-cancel') { if (!(S.del && S.del.busy)) nav.back(); return; }
+      if (a === 'del-privacy') return void openDocument(S.del && S.del.privacy);
+      if (a === 'del-confirm') return void delConfirm();
       if (a === 'cards-back') return void nav.back();
       if (a === 'cards-retry') { cardsLoad(false); return void cardsPaint(); }
       if (a === 'card-rm') return void cardRmOpen(t.dataset.card);
@@ -2433,6 +2525,8 @@
     if (routing && typeof win.addEventListener === 'function') win.addEventListener('popstate', onPopReflect);
     if (routing && (gate === 'held' || pendingRoute || awaitOrderRoute) && typeof doc.addEventListener === 'function') for (const ev of USER_INTENT) doc.addEventListener(ev, onUserIntent, true);
     if (SU) raf(() => startAuth());   // G6: the Auth SDK after the first paint (never awaited by it)
+    { let left = null; try { left = win.sessionStorage.getItem(LEFT_KEY); if (left !== null) win.sessionStorage.removeItem(LEFT_KEY); } catch (_) { left = null; }   // C-1 4c: once
+      if (left === 'deleted' || left === 'requested') raf(() => toast(left === 'deleted' ? 'Tu cuenta fue eliminada.' : 'Estamos eliminando tu cuenta.')); }
 
     return {
       nav, dir, cache, eligibility: elig, state: S, render: renderNow, store: () => S.store,

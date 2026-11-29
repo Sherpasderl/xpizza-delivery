@@ -55,6 +55,16 @@ async function seedStack() {
   assert.deepStrictEqual(await v(`tracker_claims/${O}/A`), { seq: ra.s, gone: false, at: (await v(`tracker_claims/${O}/A`)).at });
   assert.strictEqual((await v('tracker_claims_owner/B')).uid, O);
   ok('stacked A,B for O, pointer A: A live (legacy null, no location yet), B waiting (false + name); status from the order; claims granted');
+  // (1b) PLAN-3a-capp-member-reads (5) C5: the tracker name's step 1 is the Central-authored driver_accounts/<uid>/first_name (normalized);
+  //      removing it falls back to the record cascade — so later cells see today's name again
+  await db.ref(`driver_accounts/${O}/first_name`).set('  Unito ');
+  // the REAL cascade: deps() injects a resolveName stub for the other cells, which would BYPASS the first_name read (slot 11-13 finding)
+  await recomputeOrderTracker(db, 'B', deps({ resolveName: undefined }));
+  assert.strictEqual((await v('order_tracking/TB')).driver_name, 'Unito', '🔴 C5: the recompute serves driver_accounts first_name (normalized)');
+  await db.ref(`driver_accounts/${O}/first_name`).set(null);
+  await recomputeOrderTracker(db, 'B', deps());
+  assert.strictEqual((await v('order_tracking/TB')).driver_name, 'Uno', 'no first_name ⇒ the record cascade (name capitalized)');
+  ok('C5: the tracker driver_name is driver_accounts first_name (normalized) when set, else the record cascade');
 
   // (2) a held recompute overtaken by a newer one aborts
   const g = gate();
@@ -183,4 +193,4 @@ async function seedStack() {
   await app.delete();
   console.log(`tracker-recompute: OK (${n})`);
   process.exit(0);
-})().catch((e) => { console.error('tracker-recompute: FAIL\n', e); process.exit(1); });
+})().catch((e) => { console.error(`  ✗ ${(e && e.message) || e}`); console.error('tracker-recompute: FAIL\n', e); process.exit(1); });

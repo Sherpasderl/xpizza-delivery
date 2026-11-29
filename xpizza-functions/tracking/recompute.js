@@ -47,7 +47,8 @@ async function recomputeOrderTracker(db, orderId, deps = {}) {
   const claims = derived.mode === 'live' || derived.mode === 'waiting';
   // (C, r2.10.1) the name from the ONE drivers/{O} read above (driverNameFrom == resolveDriverName, tracking/driver-name.test.js);
   // a test may still inject deps.resolveName
-  const name = !O ? null : (deps.resolveName ? await deps.resolveName(db, O) : driverNameFrom(O, driverRecord));
+  // (5): the Central-authored first name is step 1 of the ONE cascade (driver_accounts/{O}/first_name; a failure ⇒ null ⇒ the record)
+  const name = !O ? null : (deps.resolveName ? await deps.resolveName(db, O) : driverNameFrom(O, driverRecord, await require('../driver-first-name').readFirstName(db, O)));
   const pub = { mode: derived.mode, owner_tag: claims ? tagOf(secret, O) : 'none', shift_id: claims ? derived.shift_id : null };
   const smp = { owner_tag: O ? tagOf(secret, O) : 'none', shift_id: O ? (owner.current_shift_id || null) : null };
 

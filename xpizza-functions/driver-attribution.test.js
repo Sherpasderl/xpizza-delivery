@@ -11,13 +11,13 @@
 const assert = require('assert');
 const {
   resolveDriverName, writeDeliveryAttribution, shouldBackstopAttribution,
-  captureDeliveryAttributionAndDelete, DRIVER_DISPLAY_NAMES,
+  captureDeliveryAttributionAndDelete,
 } = require('./driver-attribution');
 const { REALTIME_TERMINAL_STATUSES } = require('./tasks-retention');
 
 let pass = 0; const ok = (n) => { console.log(`  ✓ ${n}`); pass++; };
 
-function makeDb(initial) {
+function makeRawDb(initial) {
   const store = JSON.parse(JSON.stringify(initial || {}));
   const throwReads = new Set();    // path-prefixes whose once('value') throws
   const throwWrites = new Set();   // exact paths whose update()/set()/transaction() throws
@@ -58,14 +58,19 @@ function makeDb(initial) {
 
 const HERMEZ = 'xaHcwaRND1V63w8tpXi5VZ7n9P72';
 const XAVIER = 'HUQ4nOdvNvQcbxoqyYinp8wAC7f2';
+// PLAN-3a-capp-member-reads (5): every db models the POST-backfill production state the cut-over requires — the owner's script has set
+// the two formerly hardcoded drivers' driver_accounts first_name to the map's values (makeRawDb: a db WITHOUT that backfill)
+const BACKFILL = { [XAVIER]: { first_name: 'Xavier' }, [HERMEZ]: { first_name: 'Hermez' } };
+const makeDb = (initial) => makeRawDb({ ...(initial || {}), driver_accounts: { ...BACKFILL, ...((initial || {}).driver_accounts || {}) } });
 
 (async () => {
   // ── A. resolveDriverName — golden + sensitivity across EVERY cascade branch ──────────────────────
   {
-    const empty = makeDb({});
-    assert.strictEqual(await resolveDriverName(empty, XAVIER), 'Xavier', 'map hit → Xavier');
-    assert.strictEqual(await resolveDriverName(empty, HERMEZ), 'Hermez', 'map hit → Hermez');
-    assert.deepStrictEqual(DRIVER_DISPLAY_NAMES, { [XAVIER]: 'Xavier', [HERMEZ]: 'Hermez' }, 'hardcoded map = the two known drivers (extraction byte-identical)');
+    // PLAN-3a-capp-member-reads (5): step 1 is driver_accounts/<uid>/first_name (the retired map's two names, as the owner's backfill sets them)
+    const fnDb = makeDb({ driver_accounts: { [XAVIER]: { first_name: 'Xavier' }, [HERMEZ]: { first_name: 'Hermez' } } });
+    assert.strictEqual(await resolveDriverName(fnDb, XAVIER), 'Xavier', 'first_name → Xavier');
+    assert.strictEqual(await resolveDriverName(fnDb, HERMEZ), 'Hermez', 'first_name → Hermez');
+    assert.strictEqual(await resolveDriverName(makeRawDb({}), XAVIER), null, 'no hardcoded map: nothing stored (no backfill) → null');
     const dnDb = makeDb({ drivers: { drvA: { display_name: 'Motoboy Uno' }, drvB: { display_name: 'Otro Nombre' } } });
     assert.strictEqual(await resolveDriverName(dnDb, 'drvA'), 'Motoboy Uno', 'display_name → used');
     assert.strictEqual(await resolveDriverName(dnDb, 'drvB'), 'Otro Nombre', 'sensitivity: different display_name → different result');
@@ -74,7 +79,7 @@ const XAVIER = 'HUQ4nOdvNvQcbxoqyYinp8wAC7f2';
     assert.strictEqual(await resolveDriverName(nmDb, 'drvD'), 'Juanperez', 'sensitivity: capitalize normalizes case');
     assert.strictEqual(await resolveDriverName(makeDb({}), null), null, 'no driverId → null');
     assert.strictEqual(await resolveDriverName(makeDb({ drivers: { e: { display_name: 42 } } }), 'e'), null, 'non-string display_name ignored → null');
-    ok('resolveDriverName: map / display_name / name-capitalize / null — golden + sensitivity');
+    ok('resolveDriverName: first_name / display_name / name-capitalize / null — golden + sensitivity');
   }
 
   // ── B. writeDeliveryAttribution — COMMIT-TIME first-writer-wins CAS (incl. REAL interposed contention) ──
@@ -176,5 +181,24 @@ const XAVIER = 'HUQ4nOdvNvQcbxoqyYinp8wAC7f2';
     ok('fake fidelity: nested undefined is rejected (only null deletes)');
   }
 
+  // ── G. PLAN-3a-capp-member-reads (5) 5c: the CAS WINNER also snapshots delivered_by_first_name — the RAW driver_accounts first_name
+  //       (normalized), never the cascade (no display_name / username) — and nothing when absent; the loser writes nothing ──
+  {
+    const db = makeDb({ orders: { O1: { status: 'delivered' } }, driver_accounts: { [HERMEZ]: { first_name: '  Hermez ' } } });
+    await writeDeliveryAttribution(db, 'O1', HERMEZ);
+    assert.strictEqual(db.get('orders/O1/delivered_by_first_name'), 'Hermez', '🔴 5c: the winner snapshots the normalized first_name');
+    const lose = makeDb({ orders: { O1: { status: 'delivered', delivered_by_uid: XAVIER, delivered_by_name: 'Xavier' } } });
+    await writeDeliveryAttribution(lose, 'O1', HERMEZ);
+    assert.strictEqual(lose.get('orders/O1/delivered_by_first_name'), null, '🔴 5c: the CAS loser writes no first name');
+    const dn = makeRawDb({ orders: { O2: { status: 'delivered' } }, drivers: { drvZ: { display_name: 'Zeta Gómez Pérez', name: 'zeta' } } });
+    await writeDeliveryAttribution(dn, 'O2', 'drvZ');
+    assert.strictEqual(dn.get('orders/O2/delivered_by_name'), 'Zeta Gómez Pérez', 'premise: the cascade name is the display_name');
+    assert.strictEqual(dn.get('orders/O2/delivered_by_first_name'), null, '🔴 5c: no first_name ⇒ NO first-name snapshot (never the display_name / username)');
+    const bad = makeRawDb({ orders: { O3: { status: 'delivered' } }, driver_accounts: { drvB: { first_name: 'Ana 2' } }, drivers: { drvB: { name: 'ana' } } });
+    await writeDeliveryAttribution(bad, 'O3', 'drvB');
+    assert.strictEqual(bad.get('orders/O3/delivered_by_first_name'), null, 'a malformed stored first_name is never snapshotted');
+    ok('5c: the CAS winner snapshots delivered_by_first_name (normalized driver_accounts first_name); the loser writes none; no / malformed first_name ⇒ none (never the display_name or username)');
+  }
+
   console.log(`\nAll ${pass} driver-attribution checks passed.`);
-})().catch((e) => { console.error('\n✗ FAIL:', e && e.message); process.exit(1); });
+})().catch((e) => { process.stderr.write(`  ✗ ${(e && e.message) || e}\n`); console.error('\n✗ FAIL:', e && e.message); process.exit(1); });

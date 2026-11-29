@@ -82,7 +82,7 @@ function validateManifest(m) {
     // PUBLIC client keys the live forms already serve) — only on the platform orders deployment, exact keys, exact shapes
     if (d.runtime !== undefined) {
       const rt = d.runtime, FB = ['apiKey', 'authDomain', 'databaseURL', 'projectId', 'messagingSenderId', 'appId'];
-      const KEYS = ['note', 'functions_base', 'menu_endpoint', 'availability_base', 'intake_key', 'maps_key', 'firebase'];
+      const KEYS = ['note', 'functions_base', 'menu_endpoint', 'directory_endpoint', 'availability_base', 'intake_key', 'maps_key', 'firebase'];   // V-1: the restaurant directory (Inicio) is required
       // OPTIONAL (owner 2026-11-01): the platform's customer-help WhatsApp («Ayuda» on «Pedido recibido»), E.164 — absent ⇒ no help control
       const OPTIONAL = ['support_whatsapp', 'store_urls'];   // store_urls (owner fills at listing time): the native store-update's «Abrir App Store / Google Play»
       const keysOk = (o) => { const ks = Object.keys(o); return KEYS.every((k) => ks.includes(k)) && ks.every((k) => KEYS.includes(k) || OPTIONAL.includes(k)); };
@@ -92,6 +92,7 @@ function validateManifest(m) {
         if (typeof rt.note !== 'string' || !rt.note) errs.push(`${tag}: runtime.note must say these are public client keys`);
         for (const k of ['functions_base', 'availability_base']) if (!isExactHttpsOrigin(rt[k])) errs.push(`${tag}: runtime.${k} must be an exact https origin`);
         if (typeof rt.menu_endpoint !== 'string' || !/^[a-z][A-Za-z0-9]{1,62}$/.test(rt.menu_endpoint)) errs.push(`${tag}: runtime.menu_endpoint must be a function name`);
+        if (typeof rt.directory_endpoint !== 'string' || !/^[a-z][A-Za-z0-9]{1,62}$/.test(rt.directory_endpoint)) errs.push(`${tag}: runtime.directory_endpoint must be a function name`);
         if (typeof rt.intake_key !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(rt.intake_key)) errs.push(`${tag}: runtime.intake_key malformed`);
         if (typeof rt.maps_key !== 'string' || !/^[A-Za-z0-9_-]{20,80}$/.test(rt.maps_key)) errs.push(`${tag}: runtime.maps_key malformed`);
         if (rt.support_whatsapp !== undefined && (typeof rt.support_whatsapp !== 'string' || !/^\+[1-9]\d{7,14}$/.test(rt.support_whatsapp))) errs.push(`${tag}: runtime.support_whatsapp must be E.164 (+<digits>)`);

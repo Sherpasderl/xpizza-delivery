@@ -490,12 +490,19 @@ async function failingOrderWrite(oid, fn) {
       // orders/<oid>/reorder_price_snapshot/{v, lines/<n>/unit_cents, lines/<n>/line_cents} on the pending order (copied to user_orders
       // at confirm); CASH writes no orders-level field (its snapshot lives on user_orders at intake). Exactly that is stripped from
       // today's side; anything else still differs, and the online placement must carry it (non-vacuous).
-      const SNAP = new RegExp(`^orders/${oid}/reorder_price_snapshot/(v|lines/\\d+/(unit_cents|line_cents))$`);
+      // (4) R2.7 (PLAN-3a-capp-member-reads): v:2 — a line with options also writes lines/<n>/extras/<m>/{k, c} (an entry array: the
+      // extra name / id is a VALUE, never a path segment), exactly where the pending recipe has reorder_items/<n>/options/<m>
+      const SNAP = new RegExp(`^orders/${oid}/reorder_price_snapshot/(v|lines/\\d+/(unit_cents|line_cents|extras/\\d+/(k|c)))$`);
       const declaredOf = (o) => Object.keys(o.changed).filter((k) => k.startsWith(`orders/${oid}/reorder_price_snapshot/`));
       for (let i = 0; i < mine.length; i += 1) {
         const decl = declaredOf(mine[i]);
         if (method === 'cash') assert.deepStrictEqual(decl, [], `🔴 ${rid}/cash step ${i}: a cash placement writes no orders-level reorder_price_snapshot`);
-        else assert.ok(decl.every((k) => SNAP.test(k)), `🔴 ${rid}/online step ${i}: only {v, lines/n/unit_cents, lines/n/line_cents} are declared (${decl.join(', ')})`);
+        else {
+          assert.ok(decl.every((k) => SNAP.test(k)), `🔴 ${rid}/online step ${i}: only {v, lines/n/unit_cents, lines/n/line_cents, lines/n/extras/m/{k,c}} are declared (${decl.join(', ')})`);
+          const optsAt = Object.keys(mine[i].changed).map((k) => k.match(new RegExp(`^orders/${oid}/reorder_items/(\\d+)/options/(\\d+)/`))).filter(Boolean).map((m) => `${m[1]}/${m[2]}`);
+          const exAt = decl.map((k) => k.match(/\/lines\/(\d+)\/extras\/(\d+)\//)).filter(Boolean).map((m) => `${m[1]}/${m[2]}`);
+          assert.deepStrictEqual([...new Set(exAt)].sort(), [...new Set(optsAt)].sort(), `🔴 ${rid}/online step ${i}: extras entries exactly where the recipe has options`);
+        }
         if (method === 'online' && i === 0) assert.ok(decl.includes(`orders/${oid}/reorder_price_snapshot/v`), `🔴 ${rid}/online: the member placement writes the declared snapshot (non-vacuity)`);
         assert.deepStrictEqual(declaredOf(theirs[i]), [], `premise: ${BASE} never wrote reorder_price_snapshot`);
         // DECLARED (S1d 081ffbf7, PLAN r6 §2.5 / D4 ruling Q3 — the additive provenance S1d's 3c79e3ff declares in its emulator

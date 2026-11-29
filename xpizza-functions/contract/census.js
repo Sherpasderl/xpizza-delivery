@@ -48,7 +48,8 @@ const FIELD_FACTS = {
   restaurant_name: ['PLACE'], address_short: ['PLACE'], restaurant_id: ['BRAND'],
   restaurant_display_name: ['PLACE', 'BRAND'],   // D12b (reviewed at the rebase onto 445d85d): the snapshotted display name — pickup PLACE + brand label
   display_number: ['NUM'], order_id: ['NUM'],
-  delivered_by_uid: ['DRIVER'], delivered_by_name: ['DRIVER'],
+  delivered_by_uid: ['DRIVER'], delivered_by_name: ['DRIVER'], delivered_by_first_name: ['DRIVER'],   // first_name: PLAN-3a-capp-member-reads (5) 5c, the same point-in-time DRIVER snapshot
+ 
   // driver-cuadre core: the money-grade identity that decides whose cash enters a shift (codex rebase-r1 P1)
   delivered_by_driver_uid: ['DRIVER', 'CASH'],
   delivered_at: ['DRIVER', 'CASH'], fulfilled_offline_at: ['DRIVER'],
