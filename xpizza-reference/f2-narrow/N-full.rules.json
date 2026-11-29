@@ -796,6 +796,15 @@
       ".read": false,
       ".write": false
     },
+    "ledger": {
+      "ops": {
+        ".read": false,
+        ".write": false,
+        ".indexOn": [
+          "recorded_at"
+        ]
+      }
+    },
     "payment_attempts": {
       ".read": false,
       ".write": false,

@@ -1,0 +1,4 @@
+{
+ "_doc": "PAYOUTS S2 (PLAN-payouts-golive r2 §4.3): the code-reviewed allowlist of HUMAN Google accounts allowed to run the owner-only payout CLIs (payee records, the payee map, fiscal config, cutover, batches, opening / adjustment ops). Not writable at runtime. EMPTY by default: every payout CLI refuses until the owner adds their own account in a reviewed commit. Service accounts are always refused.",
+ "owners": []
+}

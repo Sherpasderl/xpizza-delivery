@@ -20,9 +20,15 @@ const ALLOW = {   // file → reviewed sites (S1)
   'ledger/alloc-snapshot.js': 1,          // allocPath's own definition
   'ledger/rebuild.js': 12,                // S5: the nightly rebuild — reads ledger_alloc / ledger/open / ledger/orders leaves / ledger/run; the per-order patch (projection | stale_hold) below
   'ledger/commission-rate.js': 1,         // S4: the commission setting's NODE constant (read by the nightly job; written only by the owner CLI below)
-  'index.js': 3,                          // cash held + cash ASAP (allocPath) + the hosted acquire argument
+  'index.js': 5,                          // cash held + cash ASAP (allocPath) + the hosted acquire argument; V-6: each cash site also READS the snapshot it just built back out of its own update map (allocPath as the map key) to hand it to the PIN issue — no extra ledger write
+  'delivery-pin.js': 1,                   // V-6: frozenSnapshot READS ledger_alloc/{orderId} (the cash order's frozen snapshot, by the ledger's own precedence) for the PIN decision; never a write
   'pixelpay-hosted-charge.js': 1,         // `ledger:` inside the exclusive payment_attempts claim
   'payments/sdk/coordinator.js': 1,       // `ledger:` inside the payment_sdk record create
+  // PAYOUTS S1/S2 (advisor 11-28): the OPS store and the payee map / records — their NODE constants + the paths their own comments and
+  // source_refs name; every write goes through ONE create-once transaction (ops) or the owner CLI's append-only transaction (payees)
+  'ledger/ops.js': 4,
+  'ledger/payee-map.js': 2,
+  'ledger/payee-record.js': 2,
 };
 const found = {};
 for (const f of files) {
@@ -64,14 +70,16 @@ ok('the cash held + ASAP snapshots ride their multi-path updates; the hosted one
 
 const R = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'xpizza-reference', 'database.rules.json'), 'utf8')).rules;
 assert.ok(!('.read' in R) && !('.write' in R) && !Object.keys(R).some((k) => k.startsWith('$')), 'premise: the root grants nothing, no root wildcard');
-for (const node of ['ledger_alloc', 'ledger', 'ledger_settings']) assert.ok(!(node in R), `🔴 ${node} must stay rule-less (server-only by default deny)`);
-ok('ledger_alloc / ledger / ledger_settings: no rule, no root grant, no root wildcard ⇒ every client denied');
+for (const node of ['ledger_alloc', 'ledger_settings']) assert.ok(!(node in R), `🔴 ${node} must stay rule-less (server-only by default deny)`);
+// PAYOUTS S1 (r8/r9 §2, advisor 11-28): `ledger` carries EXACTLY the OPS store's index — server-only, no grant — and nothing else
+assert.deepStrictEqual(R.ledger, { ops: { '.read': false, '.write': false, '.indexOn': ['recorded_at'] } }, '🔴 ledger carries ONLY ledger/ops { .read false, .write false, .indexOn [recorded_at] }');
+ok('ledger_alloc / ledger_settings: no rule; ledger: ONLY the OPS store\'s server-only recorded_at index; no root grant, no root wildcard ⇒ every client denied');
 // LEDGER S4: ledger_settings is written ONLY by the owner's append-only CLI (tools/ is outside the scan above, so it is pinned here)
 {
   const tools = execFileSync('git', ['ls-files', 'tools/*.js'], { cwd: __dirname, encoding: 'utf8' }).split('\n').filter((f) => f && !/\.test\.js$/.test(f));
   const users = tools.filter((f) => /ledger_settings|ledger\/commission-rate'\)/.test(fs.readFileSync(path.join(__dirname, f), 'utf8')));
-  assert.deepStrictEqual(users.sort(), ['tools/set-commission-rate-core.js', 'tools/set-commission-rate.js'], '🔴 LEDGER-WRITES: only the owner commission CLI touches ledger_settings');
-  ok('ledger_settings: only tools/set-commission-rate(-core).js (append-only, never retro)');
+  assert.deepStrictEqual(users.sort(), ['tools/payout-payee-core.js', 'tools/payout-payee.js', 'tools/set-commission-rate-core.js', 'tools/set-commission-rate.js'], '🔴 LEDGER-WRITES: only the owner commission CLI and the owner payee CLI (PAYOUTS S2) touch ledger_settings');
+  ok('ledger_settings: only tools/set-commission-rate(-core).js and tools/payout-payee(-core).js (append-only, owner-only, never retro)');
 }
 // LEDGER S4: the nightly rebuild's window indexes (PLAN-5f-ledger-shadow-s1-r3 §3) — rules-only, on server-only / staff-read nodes
 {
