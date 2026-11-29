@@ -139,6 +139,14 @@
  },
  "sentinelExemptions": [
   {
+   "key": "tip_absorb",
+   "reason": "ledger/ops.js FAMILIES: the name of the OPS family that absorbs a refunded, driver-entitled tip into tip_loss (PAYOUTS S1, r4 R5) — a ledger family key, not an order write; §1 stands"
+  },
+  {
+   "key": "tipAbsorbOf",
+   "reason": "ledger/ops.js exports its tip-absorb op BUILDER by name (module.exports key) — a pure helper that returns an OPS op, not an order field"
+  },
+  {
    "key": "normEmail",
    "reason": "signup-core's exported email NORMALIZER (a module.exports key) — customer-identity email for the account, not an order email sender; §1's 'no order email' stands"
   },
@@ -333,7 +341,8 @@
   "driver_pay": "driver payable LEDGER writer (Customer App S8): reads a delivered order's protected attribution (delivered_by_driver_uid / delivered_at / order_type) through the bounded delivered_at range query and writes ONLY driver_ledger_weeks/{week} (one create-if-absent node per closed week, then .paid) — never an order field, never cash-to-remit; covered by test/driver-ledger.emulator.test.js",
   "marketing": "portal «Marketing» offers (PLAN-3a-marketing-server steps 1–2): the restaurant's ONE brand root (marketing_brand/{brandId}: offer records, their price-path mirror and op claims, PLAN-3a-marketing-brand-root r3) and the platform switches (platform_config/marketing) — never an /orders path read or written; 5f's price path reads the mirror",
   "marketing_price": "the marketing PRICE PATH (PLAN-5f-marketing-price r0): offerFor picks the ONE restaurant offer for a cart from the live mirror (marketing_brand/{brandId}/live/{rid}) and the server-priced cart (computeServerTotal per line, menu table prices); foodBreakdown is the ISV split of the paid food (+ the platform-factura rebaja); frozenOf is the order's frozen offer fact; withOffer reads platform_config/marketing, marketing_live/{rid} and, for a card retry, orders/{id}/offer (that order's own frozen offer) — never another order; offer-usage (step 2) counts marketing_usage/{offerId} by transaction and flags ONLY that order's own orders/{id}/offer/usage (held → released, set-once)",
-  "ledger": "the SHADOW LEDGER (PLAN-5f-ledger-shadow-s1-r3, S3): the PURE per-order projector of the nightly rebuild — reads an order's status / created_at / active_attempt_id (and the server-only payment_commit marker) only to DATE and ROUTE journals computed from the PRIVATE ledger_alloc snapshot + provider-reported attempt facts; no customer, merchant or driver surface, nothing displayed or charged"
+  "ledger": "the SHADOW LEDGER (PLAN-5f-ledger-shadow-s1-r3, S3): the PURE per-order projector of the nightly rebuild — reads an order's status / created_at / active_attempt_id (and the server-only payment_commit marker) only to DATE and ROUTE journals computed from the PRIVATE ledger_alloc snapshot + provider-reported attempt facts; no customer, merchant or driver surface, nothing displayed or charged",
+  "payouts": "the PAYOUTS ledger (PLAN-payouts-golive r2 §2.1(b) / r4 R5; S1): ledger/ops.js validates an OPS op body (an order-linked family carries order_id) and the tip absorb reads the order's delivered_by_driver_uid — S8's driver entitlement — to absorb a refunded, already-entitled tip; it reads no other order field and writes only ledger/ops"
  },
  "serverFunctions": {
   "account-delete.js#blockingOrdersOf": "infra",
@@ -567,6 +576,8 @@
   "ledger/projector.js#attemptFacts": "ledger",
   "ledger/projector.js#projectOrder": "ledger",
   "ledger/projector.js#foodParts": "ledger",
+  "ledger/ops.js#invalidReason": "payouts",
+  "ledger/ops.js#tipAbsorbOf": "payouts",
   "ledger/rebuild.js#touchedSet": "ledger",
   "ledger/rebuild.js#readSources": "ledger",
   "ledger/rebuild.js#capped": "ledger",
