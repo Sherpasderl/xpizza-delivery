@@ -10,19 +10,20 @@
 const crypto = require('crypto');
 const { foodParts } = require('./food-total');
 
-const DEFAULT_MIN_FOOD_CENTS = 150000;
-const DEFAULT_MAX_ATTEMPTS = 5;
+const PC = require('./delivery-pin-config');
+const { DEFAULT_MIN_FOOD_CENTS, DEFAULT_MAX_ATTEMPTS } = PC;
 // «is this an app delivery?» — ONE predicate, from the snapshot's own RESOLVED mode (entry-mode.js normalizes the body the snapshot is
 // built from: 'app' / 'sdk' / 'direct'), never from a client header (PLAN-5f-entry-mode-verified r1 §5). A legacy form order is 'direct'.
 const appDelivery = (snap) => !!snap && typeof snap === 'object' && snap.mode !== 'direct' && snap.order_type === 'delivery';
-const okCents = (x) => Number.isSafeInteger(x) && x >= 0;
 
+// ONE validator for the setting (delivery-pin-config.js effective): field by field — a number outside the domain reads as its default
+// (+ ONE code-only warning line per bad field), the selectors are read exactly as the rules read them, whatever the numbers hold.
 async function readPinConfig(db) {
   let raw;
   try { raw = (await db.ref('platform_config/delivery_pin').once('value')).val(); } catch (_) { return fallback('unreadable'); }
-  if (raw == null) return { cfg: { min_food_cents: DEFAULT_MIN_FOOD_CENTS, max_attempts: DEFAULT_MAX_ATTEMPTS }, fallback: false };
-  if (typeof raw !== 'object' || (raw.min_food_cents !== undefined && !okCents(raw.min_food_cents))) return fallback('malformed');
-  return { cfg: { ...raw, min_food_cents: raw.min_food_cents === undefined ? DEFAULT_MIN_FOOD_CENTS : raw.min_food_cents, max_attempts: Number.isSafeInteger(raw.max_attempts) && raw.max_attempts > 0 ? raw.max_attempts : DEFAULT_MAX_ATTEMPTS }, fallback: false };
+  const { cfg, warn } = PC.effective(raw);
+  for (const code of warn) { try { console.warn('delivery_pin_config_fallback', code); } catch (_) { /* logging never blocks placement */ } }
+  return { cfg, fallback: warn.length > 0 };
 }
 function fallback(code) {
   try { console.warn('delivery_pin_config_fallback', code); } catch (_) { /* logging never blocks placement */ }
@@ -116,7 +117,7 @@ const FINAL = require('./sweep-pending').HEAL_TERMINAL_STATUSES;
 const FINAL_STATUSES = FINAL;
 const PIN_RE = /^\d{4}$/;
 const REASONS = new Set(['no_contesta', 'sin_codigo', 'codigo_no_funciona', 'otro']);
-const clampAttempts = (x) => (Number.isSafeInteger(x) && x >= 3 && x <= 10 ? x : DEFAULT_MAX_ATTEMPTS);
+const clampAttempts = (x) => (PC.okAttempts(x) ? x : DEFAULT_MAX_ATTEMPTS);   // the ONE attempts domain (delivery-pin-config.js)
 const res = (status, body) => ({ status, body });
 const sameStr = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 // the order is live and the caller (or, for Central, SOMEONE) is the current delivery task owner
