@@ -2376,12 +2376,16 @@
 import * as XPD from './xpizza-delivery.js?v=20';
 import { isNative, initNativePush, unregisterNativePush, clearDeliveredNotifications } from './native-push.js';
 import { startNativeTracking, stopNativeTracking, pingNativeLocation, disableLingeringTransistorsoft } from './native-location.js';
+/* ===== SLICE3:V6V7-IMPORT-CASH:START — V-6 adds isPermissionDenied (classify a permission-denied completion so it can re-read PIN state); strip recovers the frozen cash-helpers import ===== */
 import { computeVuelto, vueltoSuggestions, computeShiftCash, shiftDeliveries, collectionFor, paymentRowHtml, queuePayHtml, BLOCKED_CLOSE_TEXT, resolveCompleteErrorMessage, isPermissionDenied } from './cash-helpers.js';
+/* ===== SLICE3:V6V7-IMPORT-CASH:END ===== */
 import { brandMeta, driverGreeting } from './brand-helpers.js';
 import { displayOrderLabel, endShiftPrompt } from './order-helpers.js';
+/* ===== SLICE3:V6V7-IMPORT-ONB:START — V-7 adds needsContactConsent to the onboarding import, plus the two new V-6 pure modules (delivery-pin, driver-complete revalidation); strip recovers the frozen onboarding-helpers import ===== */
 import { makeCompanionController, needsContactConsent } from './onboarding-helpers.js';   // controller owns companion state + the pure decision; needsContactConsent = the V-7 phone-sharing consent gate
 import { classifyPinStateResponse, classifyVerifyResponse, isValidPin, attemptsText, pinDenialMessage } from './delivery-pin.js';   // V-6: pure delivery-PIN decisions (the SDK does the Bearer fetch; this host owns the sheet DOM)
 import { deliveryStillActionable } from './driver-complete.js';   // V-6: pure post-PIN-gate completion revalidation (Codex #446 P1-2)
+/* ===== SLICE3:V6V7-IMPORT-ONB:END ===== */
 /* ===== SLICE1:IMPORT:START — single-active-order view (slice 1); pure markup builder in single-order-view.js ===== */
 import { singleOrderCardHtml } from './single-order-view.js';
 // The one module binding the slice owns: the client-only pickup-REVIEW latch (no server write) the driver
@@ -4206,6 +4210,7 @@ let driverState = null;
 // (a multi-second round-trip on slow connections). Cleared in the feed's onDriver callback once the
 // server state catches up; reverted if the shift call fails.
 let optimisticShift = null;
+/* ===== SLICE3:V6V7-STATE:START — V-6/V-7 session-scoped state (optimistic consent flag, server consent-routing override, PIN-sheet generation + resolver, fresh-onboarding uid set); all reset on every auth transition (see V6V7-AUTH-RESET) ===== */
 // V-7: optimistic phone-sharing consent — set true the instant the driver taps «Acepto y continúo», so the consent
 // gate passes without waiting for the drivers/{uid} RTDB echo. Reset on every auth transition so it never leaks
 // across uids. The durable truth is driverState.contact_consent (live on the drivers subscription).
@@ -4221,6 +4226,7 @@ let drv2PinSheetResolve = null;
 // P3-8: uids that completed onboarding THIS session — set at the observed activation, NEVER cleared by «Terminar»,
 // so the fresh-driver consent eyebrow survives checklist completion.
 const drv2FreshOnboardUids = {};
+/* ===== SLICE3:V6V7-STATE:END ===== */
 let allTasks = {};
 let allOrders = {};
 // F2 query-rules feed: ONE controller (disposer) owning the own-assignment task query, per-order point
@@ -4461,6 +4467,7 @@ function companionHasHeldWork() {
   return Object.values(allTasks || {}).some((t) => t && t.assigned_driver_id === currentUser.uid && !TERMINAL[t.status]);
 }
 
+/* ===== SLICE3:V7-CONSENT-SCREEN:START — V-7 phone-sharing consent full-screen (renderContactConsent); the one client-side consent gate, written to drivers/{uid}/contact_consent on accept ===== */
 // V-7 phone-sharing consent screen (OWNER 11-27) — the one client gate (6c). Rendered into #screen-companion (the
 // full-screen companion host) with the app's own co-* components. Heading + the QUÉ/CON QUIÉN/CUÁNDO card + a single
 // «Acepto y continúo» (no decline; consent is required to drive). Eyebrow by context: a freshly activated driver
@@ -4507,6 +4514,7 @@ function renderContactConsent() {
   });
 }
 
+/* ===== SLICE3:V7-CONSENT-SCREEN:END ===== */
 // Render the waiting / neutral-hold / onboarding full-screens into #screen-companion, then show it.
 function companionRenderScreen(decision) {
   if (decision === 'waiting') {
@@ -4886,10 +4894,12 @@ async function boot() {
     driverState = null;
     currentUser = user;
     companionDraft = null;                              // drop the previous session's in-memory draft on ANY auth transition (logout / uid change) — codex r3 #4
+    /* ===== SLICE3:V6V7-AUTH-RESET:START — V-6/V-7 per-session teardown on every auth transition: drop optimistic consent + the server consent-routing override, clear the fresh-onboarding set, invalidate/close any open PIN sheet ===== */
     contactConsentGiven = false;                        // V-7: never carry one driver's optimistic consent across an auth transition
     consentRequiredOverride = false;                    // V-7 Codex #445 P2-6: drop the server consent-routing override on any auth transition
     for (const k in drv2FreshOnboardUids) delete drv2FreshOnboardUids[k];   // P3-8: fresh-onboarding context is per-session
     drv2TeardownPinSheet();                             // V-6 Codex #445 P2-4: invalidate + close any open PIN sheet, drop its resolver
+    /* ===== SLICE3:V6V7-AUTH-RESET:END ===== */
     /* ===== SLICE3:INICIO-DEMO-TEARDOWN:START — Inicio c (Codex r2 P2-2): dispose any running practica demo on EVERY auth
        transition (logout / uid change) so a demo mid-drag at sign-out leaves no live document gesture listeners and a
        late pointer release can never advance a later session's demo. No-op when no demo is running. Codex r2 P2-3:
@@ -5256,11 +5266,13 @@ async function handleStartShift() {
     // Only the SERVER clock-in throwing reaches here → the shift didn't start → revert the optimistic screen.
     optimisticShift = null;
     $('duty-toggle-off').classList.remove('on');
+    /* ===== SLICE3:V7-SHIFT-BACKSTOP:START — V-7 server backstop: a shift refused for missing consent routes to the consent screen (not a generic error), so the driver can consent and retry ===== */
     // V-7 backstop (OWNER 11-27): the server refuses the shift when phone-sharing consent is required and not given
     // (startDriverShift → failed-precondition, details.code 'contact_consent_required'). Route to the consent screen
     // (the same client gate, via render()) instead of a generic error so the driver can consent and retry. The
     // proactive off-shift gate normally catches this first; this covers a race / a client that reached start without it.
     if (e && e.details && e.details.code === 'contact_consent_required') { consentRequiredOverride = true; contactConsentGiven = false; render(); return; }   // P2-6: authoritative routing override until consent is acknowledged
+    /* ===== SLICE3:V7-SHIFT-BACKSTOP:END ===== */
     render();
     toast('Error al iniciar turno', 'error');
   }
@@ -6236,7 +6248,8 @@ function render() {
   { const gn = $('screen-ganancias'); const navHome = drv2NavHome; drv2NavHome = false;   // consume the one-shot nav intent on EVERY render that reaches the guard (leak-safe)
     if (!navHome && gn && !gn.classList.contains('hidden') && drv2LiveBoard().length === 0) { renderGanancias(drv2GananciasView); return; } }
   /* ===== SLICE3:GANANCIAS-STAY:END ===== */
-  /* ===== V-7 phone-sharing consent gate (OWNER 11-27) — an OFF-SHIFT driver who would reach the working app without
+  /* ===== SLICE3:V7-CONSENT-GATE:START — V-7 off-shift consent gate: an OFF-SHIFT driver without a recorded consent sees the consent screen (never interrupts a driver on shift / with held work — rule 27) ===== */
+  /* V-7 phone-sharing consent gate (OWNER 11-27) — an OFF-SHIFT driver who would reach the working app without
      a recorded consent sees the consent screen instead of the off-shift home; it blocks going on shift until accepted.
      A driver already ON shift / with held work is NEVER interrupted (rule 27) — they hit the gate next time they are
      idle, and startDriverShift is the server backstop regardless. contact_consent is live on driverState; gating only
@@ -6247,6 +6260,7 @@ function render() {
     showScreen('companion');
     return;
   }
+  /* ===== SLICE3:V7-CONSENT-GATE:END ===== */
   if (!active) {
     stopKeepAlive();
     $('off-driver-name').textContent = (name || '—').toUpperCase();
@@ -7138,6 +7152,7 @@ function attachActiveCardHandlers(o) {
       // mid-write (codex core r3 P2).
       const actingUid = currentUser.uid;
       /* ===== SLICE2:DELIVERED-REVALIDATE:END ===== */
+      /* ===== SLICE3:V6-MONEY-PINGATE:START — V-6 delivery-PIN money carve: gate the completion on a verified code (open/locked ⇒ sheet) and re-validate session+task RIGHT before the write; the completeTask money write below is byte-identical to the frozen baseline ===== */
       // V-6 delivery-PIN gate: a high-value order may require the customer's 4-digit code before completion. Ask once;
       // `open`/`locked` opens the PIN sheet and completion resumes below ONLY on a verified code, while not_required /
       // bypassed / already-cleared / a failed read fall straight through to the UNCHANGED completion below (the server
@@ -7150,6 +7165,7 @@ function attachActiveCardHandlers(o) {
       // the active pointer names THIS task (a null pointer must NOT pass). Any mismatch ⇒ reset, no completion.
       if (authGen !== beforeGateAuthGen || !currentUser || currentUser.uid !== actingUid
           || !deliveryStillActionable(allTasks[o.deliveryTask.id], actingUid, drv2RawPointer(), o.deliveryTask.id)) { renderActiveAndQueue(); return; }
+      /* ===== SLICE3:V6-MONEY-PINGATE:END ===== */
       // Track the completion write so a clock-out in progress waits for it to SETTLE before computing cash
       // (a rejected completion must not bank its optimistically-stamped delivery). finally-deregisters.
       const p = XPD.completeTask(actingUid, o.deliveryTask.id);
@@ -7162,8 +7178,10 @@ function attachActiveCardHandlers(o) {
         // for retry). The dual-role vs. neutral distinction needs a /dispatchers read, but that read is BOUNDED
         // and only happens for a PERMISSION_DENIED on the SAME account — so a hung read can never hold the slider
         // (codex core r3 P1): it always settles within ROLE_LOOKUP_TIMEOUT_MS, then we rethrow so the slider resets.
+        /* ===== SLICE3:V6-PIN-DENIAL:START — V-6: on a permission-denied completion, prefer the PIN message (re-read state ⇒ open/locked) over the generic role-mapped text; strip recovers the frozen resolveCompleteErrorMessage call ===== */
         err._userMessage = (await drv2PinDenialMessage(err, o)) || await resolveCompleteErrorMessage(
           err, actingUid, currentUser && currentUser.uid, XPD.isActingDispatcher);
+        /* ===== SLICE3:V6-PIN-DENIAL:END ===== */
         throw err;
       }
       toast('¡Entregado!', 'success');
