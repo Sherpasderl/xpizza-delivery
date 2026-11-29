@@ -37361,6 +37361,8 @@
   "file": "../customer-app/capp-shell-ui.js",
   "from": "cur.uid !== uid || S.tab !== tab || S.store) return;",
   "to": "cur.uid !== uid || S.store) return;",
+  "equivalent": true,
+  "why": "every S.tab write is inside the shell nav onShow, after its reorderGen++ (capp-shell-ui.js:983, Codex backfill P2 8800a034e, 11-15 — a day after this check came in with fa9cbc169), so any navigation during the receipt await already fails the gen check; S.tab !== tab is a second layer, never the only one — the race cell stays green with this mutant and goes red at its own 🔴 with both removed (hand-run 11-28)",
   "command": [
    "node",
    "--test",
