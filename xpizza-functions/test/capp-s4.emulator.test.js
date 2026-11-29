@@ -34,8 +34,8 @@ const CHARGED = [];   // the hosted stub below answers in the REAL provider shap
 stub('../whatsapp', (r) => ({ ...r, isEnabledForRestaurant: async () => false, sendMessage: async () => ({ ok: true }) }));
 stub('../pixelpay-hosted', (r) => ({ ...r, createHostedCharge: async (q) => { CHARGED.push(Number(q.amountLempiras)); return { ok: true, url: `https://pay.example/${q.pixelpayOrderId}` }; } }));
 // entry-mode r1: the member is SIGNED IN (an app order with no verified identity is a guest: cash refused, card needs a ticket). The app sends
-// its own id token; the server verifies it — stubbed here to the token's own uid claim (the suite has no Auth emulator)
-stub('firebase-admin/auth', (r) => ({ ...r, getAuth: () => ({ verifyIdToken: async (t) => { const p = JSON.parse(Buffer.from(String(t).split('.')[1], 'base64url').toString('utf8')); return { uid: p.user_id, customer: true }; } }) }));
+// its own id token; the server verifies it through test/_id-token-fixture.js (the suite has no Auth emulator)
+stub('firebase-admin/auth', (r) => require('./_id-token-fixture').authStub(r));   // the STRICT shared fixture verifier (expiry, project, the token's own claims)
 
 const app = require('../index.js');
 const admin = require('firebase-admin');
@@ -115,8 +115,7 @@ const dishOf = (m) => m.dishes.filter((d) => !d.launcher && !(m.weekendOnlyCats.
 function memStorage() { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), _m: m }; }
 let PH = 0;
 // a usable id token in the app's own shape (capp-api tokenUsable reads only `exp`): header.payload.signature, exp one hour ahead
-const b64u = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-const S4_MEMBER = { uid: 'u_s4', idToken: `${b64u({ alg: 'none', typ: 'JWT' })}.${b64u({ sub: 'u_s4', user_id: 'u_s4', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig` };
+const S4_MEMBER = { uid: 'u_s4', idToken: require('./_id-token-fixture').issue('u_s4') };
 function page(rid, storage = memStorage()) {
   // G=B (Codex S4 r1 #1): scheduling requires an account — a signed-in member: the app's account rule passes and the transport attaches the id
   // token (entry-mode r1: without it the server sees an app GUEST, who cannot pay cash)

@@ -3,6 +3,8 @@
 // of index.js shows the resolver called exactly ONCE in each of the four public handlers, on the handler's own body, with the resolved
 // restaurant and the client headers, BEFORE that handler's tip check and guest gates; and no handler, gate or member check decides
 // «is this the app?» from the client's deployment header any more. Run: node entry-mode-wiring.guard.test.js
+// It cannot prove once-per-REQUEST: that is behavioural — test/entry-mode-exports.emulator.test.js drives every export with the REAL
+// resolver counted (web, native, markerless; a form-less restaurant and one with a form) and reads the price + PIN outcome.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
