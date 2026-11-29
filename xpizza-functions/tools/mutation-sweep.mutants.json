@@ -27562,6 +27562,8 @@
   "file": "../customer-app/capp-shell-ui.js",
   "from": "if (st === 'guest') { CappDeviceAccount.forgetProfile(storage); clearComplete(); pushAuthExit(); pushSettleSoon(); }",
   "to": "if (st === 'guest') { clearComplete(); pushAuthExit(); pushSettleSoon(); }",
+  "equivalent": true,
+  "why": "since r3 (e79cfdbbe) every profile write (signedIn, after ownBy) leaves this tab with seenUid set and the device stamped u:<uid>: its own sign-out takes leave → wipeIdentity → dropUidKeyed (which removes PROFILE_KEY); any other tab is stale (its removal is refused, it restarts) and the restart’s first guest settle (settleOwner → dropUidKeyed) removes it; line 822 is a second layer, never the only one — proven by «G6 storage fault» (the real writer under QuotaExceeded on the mark: green with this mutant, red with both clears removed; advisor 11-28)",
   "command": [
    "node",
    "--test",

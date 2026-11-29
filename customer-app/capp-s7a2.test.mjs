@@ -860,7 +860,9 @@ test('Codex G6 r1 #1: a sign-out — and a close mid-completion — reaches the 
   assert.equal(quotes[quotes.length - 1], TOK('u_ana'), 'premise: the member\'s quote carries the member token');
   await fb.loadSdk().then(({ authMod }) => authMod.signOut()); await flush(); await flush();
   const n = quotes.length; S.click('#app [data-act="type"][data-val="delivery"]'); await flush(); S.click('#app [data-act="type"][data-val="pickup"]'); await flush(); await flush();   // pickup as a guest: never quoted yet
-  assert.ok(quotes.length > n, 'premise: a new send'); assert.equal(quotes[quotes.length - 1], null, '🔴 after a sign-out the mounted checkout sends no member token');
+  // g6-12 follow-up (advisor 11-27): NO new send here IS the defect — the mounted checkout kept the member and re-used her (member-priced)
+  // quote — so it fails at this cell's own claim, never at a premise
+  assert.ok(quotes.length > n, '🔴 after a sign-out the mounted checkout sends no member token — it re-used the member\'s quote (no new send)'); assert.equal(quotes[quotes.length - 1], null, '🔴 after a sign-out the mounted checkout sends no member token');
   // a close MID-completion: never a member in the checkout — before or after the close
   const q2 = []; const fb2 = fakeFirebase();
   const M = bootShell({ auth: 'unresolved', runtime: SU_RUNTIME, apiFetch: (u, i) => { if (u.startsWith('/x/q')) { q2.push(i.headers['x-firebase-id-token'] || null); return quoteOk(u, i); } return new Promise(() => {}); },
@@ -894,6 +896,26 @@ test('Codex G6 r2 #2 — the ALLOW-list: a restored uid is a member ONLY with it
   assert.deepEqual(JSON.parse(st4.getItem('capp:member_complete')), { v: 1, uid: 'u_ana' }, 'written at «Listo»');
   await (await fb4.loadSdk()).authMod.signOut(); await flush();
   assert.equal(st4.getItem('capp:member_complete'), null, 'cleared by the confirmed sign-out');
+});
+test('G6 storage fault: another tab\'s sign-in loses its completion mark to a full storage but keeps the profile ⇒ this guest tab never admits the shared session, signs it out and restarts, and no cached profile survives', async () => {
+  // g6-07 (advisor 11-28): the REAL writer (signedIn at «Listo», tab A) under a real failure — setItem throws QuotaExceeded on the mark's key
+  // only. The guest tab's own removal is refused (A's sign-in re-stamped the device: the stale-writer check) ⇒ it restarts, and the restart's
+  // first 'guest' settle drops the uid-keyed records
+  const st = memStorage(); const set = st.setItem;
+  st.setItem = (k, v) => { if (k === 'capp:member_complete') { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return set(k, v); };
+  const boot = (fb) => bootShell({ auth: 'unresolved', storage: st, runtime: SU_RUNTIME, mountExtra: { loadSdk: fb.loadSdk, signupFetch: signupServer(ANA).fetch } });
+  const fbB = fakeFirebase(); const B = boot(fbB); await flush(); await flush();   // tab B: open first, settled as a guest
+  assert.equal(B.ui.state.member, null);
+  const A = boot(fakeFirebase()); await flush(); await flush();   // tab A: the sign-in (then closed — its own exit never runs)
+  await signInViaSheet(A); A.click(suHost(A).querySelector('[data-su="finish"]')); await flush();
+  assert.equal(st.getItem('capp:member_complete'), null, 'premise: the mark was lost to the full storage');
+  assert.equal(JSON.parse(st.getItem('capp:member_profile')).uid, 'u_ana', 'premise: the profile was written');
+  // the SDK shares A's session with tab B (its auth state syncs across tabs): no mark ⇒ never admitted there, signed out
+  await (await fbB.loadSdk()).authMod.signInWithCustomToken(null, 'ct:u_ana'); await flush(); await flush(); await flush();
+  assert.equal(B.ui.state.member, null, 'premise: never admitted'); assert.equal(fbB.calls.out, 1, 'premise: signed out');
+  assert.equal(B.replaced.length, 1, 'premise: the stale tab restarted');
+  boot(fakeFirebase()); await flush(); await flush(); await flush();   // the restart: the SDK has no session now
+  assert.equal(st.getItem('capp:member_profile'), null, '🔴 the sign-out of a never-admitted session leaves no cached profile');
 });
 test('Codex G6 r2 #2 — a REJECTED sign-out admits nothing: still not a member at the next restore, and the sign-out is retried', async () => {
   const storage = memStorage(); const fb = fakeFirebase({ persisted: 'u_new', failSignOut: 1 });
