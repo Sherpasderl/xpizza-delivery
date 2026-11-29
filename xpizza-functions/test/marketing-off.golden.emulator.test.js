@@ -142,10 +142,21 @@ const writeCfg = async (on) => { const cur = (await rtdb.ref('platform_config/ma
   } else {
     const g = JSON.parse(fsys.readFileSync(GOLDEN, 'utf8'));
     assert.deepStrictEqual(Object.keys(got), Object.keys(g), 'the scenarios');
+    // DECLARED DELTA (entry-mode r1, advisor 11-28 Option A): the base capture placed these APP orders with no identity — a request the real app
+    // never sends and the server now refuses (an app guest cannot pay cash; a guest card needs a ticket). They are placed by a signed-in customer
+    // (test/_app-request.js DEFAULT_MEMBER), so each stored order gains EXACTLY the member's uid and nothing else. Pinned and counted.
+    const { DEFAULT_MEMBER } = require('./_app-request');
+    let memberDeltas = 0;
+    const expectedOf = (k, part) => {
+      if (part !== 'order') return g[k][part];
+      assert.ok(!('customer_uid' in g[k].order), `premise: the base capture of «${k}» has no customer_uid`);
+      memberDeltas += 1; return { ...g[k].order, customer_uid: DEFAULT_MEMBER };
+    };
     for (const k of Object.keys(g)) {
-      for (const part of ['quote', 'signed', 'order', 'charged']) assert.deepStrictEqual(got[k][part], g[k][part], `🔴 OFF golden — ${k}: ${part} differs from the base capture`);
+      for (const part of ['quote', 'signed', 'order', 'charged']) assert.deepStrictEqual(got[k][part], expectedOf(k, part), `🔴 OFF golden — ${k}: ${part} differs from the base capture (+ the declared member delta on the order)`);
       console.log(`  ✓ ${k}: quote, signed payload, stored order${k.includes('card') ? ', PixelPay amount' : ''} byte-equal to the base`);
     }
+    assert.strictEqual(memberDeltas, 3, '🔴 OFF golden: the declared member delta applies to exactly the 3 app order scenarios');
     console.log(`marketing-off-golden: OK (${Object.keys(g).length})`);
   }
   FINISHED = true;

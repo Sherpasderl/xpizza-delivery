@@ -395,9 +395,11 @@ const offerCaches = () => require('../marketing/offer-wire')._resetCaches();   /
 
   // ── E6. a legacy-form order ⇒ no offer ──
   {
-    const { s } = cartOf(THIRD);
+    // entry-mode r1: a LEGACY-FORM order exists only for a restaurant that HAS a form (the synthetic third brand has none: every request for
+    // it is an app order), so this cell uses the founder
+    const { s } = cartOf('x_pizza');
     await clean(); offerCaches();
-    const cb = bodyOf(THIRD, 'cash', s, { entry_mode: undefined });
+    const cb = bodyOf('x_pizza', 'cash', s, { entry_mode: undefined });
     delete cb.entry_mode;
     await clean(); const c = await post(app.createOrder, cb);
     assert.strictEqual(c.status, 200, `E6: ${c.text.slice(0, 200)}`);

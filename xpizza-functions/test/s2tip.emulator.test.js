@@ -286,8 +286,10 @@ const setRadius = (km) => rtdb.ref(`restaurants/${RID}/identity/delivery_radius_
     const before = await snap(first.b.order_id);
     const own = await cash({ body: first.b }, OWN);
     assert.deepStrictEqual([own.status, own.json.idempotent, own.json.tracking_token], [200, true, first.json.tracking_token], '🔴 OWN-EMU-CASH-OWNER: the owner\'s replay ⇒ idempotent 200 WITH its token');
-    const none = await cash({ body: first.b });
-    assert.deepStrictEqual([none.status, none.json.idempotent, none.json.tracking_token], [200, true, null], '🔴 OWN-EMU-CASH-NOIDENTITY: a member order replayed with NO identity (the forms\' token timeout) ⇒ 200, token null');
+    // entry-mode r1: this is an APP order (the body marker); replayed with NO verified identity it is an app GUEST request, and a guest never
+    // reaches createOrder — refused before the existence read, with no order data (what the real app, which always stamps its header, already got)
+    const none = await cash({ body: first.b }, { 'x-test-app-guest': '1' });
+    assert.deepStrictEqual([none.status, none.json], [400, { error: 'guest_cash_not_allowed' }], '🔴 OWN-EMU-CASH-NOIDENTITY: an app member order replayed with NO identity ⇒ the guest refusal, no order data, no token');
     const foreign = await cash({ body: first.b }, OTHER);
     const CONST = { error: 'order_exists', reason: 'conflict', detail: foreign.json.detail, order_id: first.b.order_id };
     assert.deepStrictEqual([foreign.status, foreign.json], [409, CONST], '🔴 OWN-EMU-CASH-FOREIGN: another verified member ⇒ the constant 409 (no token, no state)');
@@ -319,8 +321,9 @@ const setRadius = (km) => rtdb.ref(`restaurants/${RID}/identity/delivery_radius_
     const tCart = await foreignRefused({ ...k.b, items_text: '2x Margherita', items: [{ ...LINE, qty: 2 }] }, 'a live checkout, another cart');
     const ko = await card({ body: k.b }, OWN);
     assert.deepStrictEqual([ko.status, ko.charged.length, ko.attempts, typeof ko.json.poll_token], [200, 0, 1, 'string'], '🔴 OWN-EMU-HOSTED-OWNER: the owner\'s replay reuses the live checkout (unchanged)');
-    const kn = await card({ body: k.b });
-    assert.deepStrictEqual([kn.status, kn.charged.length, kn.attempts], [200, 0, 1], 'OWN-EMU-HOSTED-NOIDENTITY: no identity ⇒ today\'s reuse (the owner-accepted §5 = A residual)');
+    // entry-mode r1 closes the §5 = A residual for APP orders: with no verified identity this is an app guest, and a guest card needs a checkout ticket
+    const kn = await card({ body: k.b }, { 'x-test-app-guest': '1' });
+    assert.deepStrictEqual([kn.status, kn.json, kn.charged.length, kn.attempts], [400, { error: 'guest_ticket_invalid' }, 0, 1], '🔴 OWN-EMU-HOSTED-NOIDENTITY: an app order replayed with no identity ⇒ the guest refusal (no checkout URL, no poll token, no new attempt)');
     // the checkout EXPIRED and the request moves the pin: an owner's retry would meet the delivery context (order_context_changed) —
     // a foreign member meets ownership first: the same bytes
     await rtdb.ref(`payment_attempts/${(await rtdb.ref(`orders/${k.b.order_id}/active_attempt_id`).get()).val()}/hosted_expires_at`).set(1);
@@ -354,7 +357,7 @@ const setRadius = (km) => rtdb.ref(`restaurants/${RID}/identity/delivery_radius_
       assert.strictEqual(JSON.stringify([(await rtdb.ref(`orders/${rb.order_id}`).get()).val(), await attemptsOf(rb.order_id)]), afterA, '🔴 OWN-EMU-HOSTED-RACE: A\'s order and attempt byte-identical');
     }
   }
-  ok('order-owner: cash — owner ⇒ 200 + token; no identity ⇒ 200, token null; another member ⇒ the constant 409 (same bytes whatever the cart), nothing written; a form guest\'s order ⇒ 200 without the token. Card — another member ⇒ the full constant 409, the SAME bytes across state / cart / context, writing NOTHING anywhere (whole-database snapshot, no cleanup between), the owner\'s reward hold unchanged, and the probe→acquire race refused at the acquire; owner reuse unchanged');
+  ok('order-owner: cash — owner ⇒ 200 + token; an app order with no identity ⇒ the guest refusal; another member ⇒ the constant 409 (same bytes whatever the cart), nothing written; a form guest\'s order ⇒ 200 without the token. Card — another member ⇒ the full constant 409, the SAME bytes across state / cart / context, writing NOTHING anywhere (whole-database snapshot, no cleanup between), the owner\'s reward hold unchanged, and the probe→acquire race refused at the acquire; owner reuse unchanged');
 
   // ── 5. recovery: a live checkout issued WITH a tip still resumes after the table is removed ──
   {
