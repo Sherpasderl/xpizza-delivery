@@ -20,7 +20,8 @@ const ALLOW = {   // file → reviewed sites (S1)
   'ledger/alloc-snapshot.js': 1,          // allocPath's own definition
   'ledger/rebuild.js': 12,                // S5: the nightly rebuild — reads ledger_alloc / ledger/open / ledger/orders leaves / ledger/run; the per-order patch (projection | stale_hold) below
   'ledger/commission-rate.js': 1,         // S4: the commission setting's NODE constant (read by the nightly job; written only by the owner CLI below)
-  'index.js': 3,                          // cash held + cash ASAP (allocPath) + the hosted acquire argument
+  'index.js': 5,                          // cash held + cash ASAP (allocPath) + the hosted acquire argument; V-6: each cash site also READS the snapshot it just built back out of its own update map (allocPath as the map key) to hand it to the PIN issue — no extra ledger write
+  'delivery-pin.js': 1,                   // V-6: frozenSnapshot READS ledger_alloc/{orderId} (the cash order's frozen snapshot, by the ledger's own precedence) for the PIN decision; never a write
   'pixelpay-hosted-charge.js': 1,         // `ledger:` inside the exclusive payment_attempts claim
   'payments/sdk/coordinator.js': 1,       // `ledger:` inside the payment_sdk record create
   // PAYOUTS S1/S2 (advisor 11-28): the OPS store and the payee map / records — their NODE constants + the paths their own comments and

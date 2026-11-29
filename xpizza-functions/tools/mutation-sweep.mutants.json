@@ -39852,7 +39852,7 @@
   "id": "ls3-p01-food-base",
   "slice": "ledger-s3",
   "label": "ledger S3 projector: p01-food-base",
-  "file": "ledger/projector.js",
+  "file": "food-total.js",
   "from": "return { total, tip, env, gross, promo, netEnv, food: total - netEnv - tip };",
   "to": "return { total, tip, env, gross, promo, netEnv, food: pos(alloc.food && alloc.food.subtotal_cents) };",
   "command": [

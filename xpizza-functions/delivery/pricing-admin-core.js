@@ -308,4 +308,4 @@ async function setDeliveryPricingCore(deps, req) {
   return reply(200, { ok: true, policy_version: want });
 }
 
-module.exports = { PATH, CAPS, LIMITS, HISTORY_MAX, READ_BYTES_AT_CAPS, validateWrite, historyOk, getDeliveryPricingCore, setDeliveryPricingCore };
+module.exports = { PATH, CAPS, LIMITS, HISTORY_MAX, READ_BYTES_AT_CAPS, validateWrite, historyOk, getDeliveryPricingCore, setDeliveryPricingCore, admit };   // admit: the ONE Sherpa-admin gate (V-6 reuses it)

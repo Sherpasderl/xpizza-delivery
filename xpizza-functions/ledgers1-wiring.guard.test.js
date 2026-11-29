@@ -20,8 +20,13 @@ for (const F of FILES) {
   assert.notStrictEqual(disk, base, `LEDGER-S1: non-vacuity — ${F} carries the ledger S1 hunks`);
   assert.strictEqual(unapplyLedgerS1Module(F, disk), base, `LEDGER-S1: 🔴 ${F} minus the ledger S1 hunks is not ${BASE}:${F}`);
   for (const h of HUNKS.filter((x) => x.file === F)) {
-    const k = Math.floor(h.now.length / 2);
-    assert.throws(() => unapplyLedgerS1Module(F, disk.replace(h.now, h.now.slice(0, k) + '\u0000' + h.now.slice(k + 1))), /occurs 0 times/, `LEDGER-S1: ${F}: a byte inside a hunk`);
+    // layer-aware (#436): when a NEWER post-asm11 INNER swap owns this hunk's line (its `was` carries the hunk text), the bytes on disk
+    // are that swap's `now` — tamper THERE (the peel must still refuse); never a silent no-op replace
+    const owner = disk.includes(h.now) ? null : require('./tools/post-asm11-layers').INNER.find((x) => x.file === F && x.was.includes(h.now.replace(/\n$/, '')) && disk.includes(x.now));
+    const text = owner ? owner.now : h.now;
+    assert.ok(disk.includes(text), `LEDGER-S1: ${F}: the tamper target is on disk (${owner ? owner.label : 'the hunk itself'})`);
+    const k = Math.floor(text.length / 2);
+    assert.throws(() => unapplyLedgerS1Module(F, disk.replace(text, text.slice(0, k) + '\u0000' + text.slice(k + 1))), /occurs 0 times/, `LEDGER-S1: ${F}: a byte inside a hunk`);
     assert.throws(() => unapplyLedgerS1Module(F, disk + h.now), /occurs 2 times/, `LEDGER-S1: ${F}: a duplicated hunk`);
   }
 }
