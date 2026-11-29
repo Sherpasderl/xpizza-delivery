@@ -1,6 +1,6 @@
 'use strict';
 /* tools/emu-cache.js — the shared emulator jar cache (SLOTS-README; Codex #443 P2-5, #444 #2).
- * Every lock cell runs on a PRIVATE ephemeral port (XPIZZA_EMU_CACHE_LOCK_PORT) and a private temp cache, so it never
+ * Every lock cell runs on a PRIVATE ephemeral port (SHERPA_EMU_CACHE_LOCK_PORT) and a private temp cache, so it never
  * contends with a real `prepare` or touches ~/.cache/firebase/emulators.
  * Run: node tools/emu-cache.test.js
  */
@@ -32,7 +32,7 @@ const times = (out) => Object.fromEntries(out.trim().split('\n').map((l) => l.sp
       assert.ok(!bands.has(C.LOCK_PORT) && !reserved.includes(C.LOCK_PORT) && !(C.LOCK_PORT >= 8000 && C.LOCK_PORT <= 8079), `🔴 the prepare lock port ${C.LOCK_PORT} overlaps a band / a sentinel range`);
       ok(`the prepare lock port ${C.LOCK_PORT} is clear of all ${bands.size} band ports and the sentinel / fixture / handoff ranges`);
     }
-    const port = await freePort(); const env = { XPIZZA_EMU_CACHE_LOCK_PORT: String(port), FIREBASE_EMULATORS_PATH: tmpCache };
+    const port = await freePort(); const env = { SHERPA_EMU_CACHE_LOCK_PORT: String(port), FIREBASE_EMULATORS_PATH: tmpCache };
     // ── 2. CONCURRENT CONTENDERS: two prepares at once hold the lock one after the other, never together ──────────────────────
     {
       const [x, y] = await Promise.all([run(env, 700), run(env, 700)]);
