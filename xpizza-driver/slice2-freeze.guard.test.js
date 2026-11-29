@@ -45,8 +45,8 @@ const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 // — a tampered shared module (widened/dropped restore, added/removed region, changed kind) is caught HERE too, not
 // just in slice3-freeze. Mirror of slice3-freeze's SLICE3_PINS; both must agree with the byte-frozen contract file.
 const SLICE3_PINS = {
-  names: ['PRESENTATION-3', 'IMPORT-3', 'LOGIC-3', 'IDLE-3', 'OFFLINE-INIT-3', 'OFFLINE-TEARDOWN-3', 'GPSOFF-RESUME-3', 'GPSOFF-DENIED-3', 'OFFLINE-START-GEN-3', 'RENDER-OFFLINE-3', 'RENDER-BOARD-3', 'HELP-HANDLER', 'CUADRE-CSS', 'CUADRE-DOM', 'CUADRE-RENDER', 'CUADRE-SUBMIT', 'CHIME-FRESH', 'OFFER-TAKEOVER', 'PRESENTATION-INICIO', 'INICIO-LOGIN', 'INICIO-ESPERANDO', 'INICIO-CHECKLIST-FLAG', 'INICIO-POSTACT-ROUTE', 'INICIO-PERFIL', 'INICIO-CHECKLIST', 'INICIO-PRACTICA', 'INICIO-DEMO', 'INICIO-DEMO-TEARDOWN', 'TABBAR-SHOW', 'TABBAR-BOARD', 'DISP-HEADER', 'RETURN-TARGET-CAPTURE', 'SOLO-CANCEL', 'ARRIVAL-ACTION', 'PAUSE-BOARD', 'PRESENTATION-REVERIFY', 'CUENTA-CARD', 'INICIO-DESACTIVADA', 'MONEY-VUELTO', 'MONEY-TERMINAR', 'MONEY-CERRADO', 'MONEY-FINALIZE-RET', 'MONEY-RATE', 'MONEY-RATE-SUB', 'PAYRATE-SCRIPT', 'GANANCIAS-CSS', 'GANANCIAS-DOM', 'GANANCIAS-SHOW', 'GANANCIAS-REFRESH', 'GANANCIAS-STAY', 'ENDSHIFT-REENTRY-GUARD', 'ACCEPT-INC-LABEL', 'SLIDE-COMMIT-CALL', 'TAP-NUDGE', 'SLIDE-A11Y', 'NUDGE-BANNER-CSS', 'NOTIF-TITLE', 'NOTIF-BTN'],
-  kinds: ['insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'replace', 'replace', 'replace', 'replace', 'replace', 'replace', 'replace', 'insert', 'replace', 'replace', 'insert', 'replace', 'replace', 'replace', 'replace', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'replace', 'replace', 'replace', 'insert', 'replace', 'insert', 'replace', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'replace', 'replace', 'replace', 'replace', 'replace', 'insert', 'replace', 'replace'],
+  names: ['PRESENTATION-3', 'IMPORT-3', 'LOGIC-3', 'IDLE-3', 'OFFLINE-INIT-3', 'OFFLINE-TEARDOWN-3', 'GPSOFF-RESUME-3', 'GPSOFF-DENIED-3', 'OFFLINE-START-GEN-3', 'RENDER-OFFLINE-3', 'RENDER-BOARD-3', 'HELP-HANDLER', 'CUADRE-CSS', 'CUADRE-DOM', 'CUADRE-RENDER', 'CUADRE-SUBMIT', 'CHIME-FRESH', 'OFFER-TAKEOVER', 'PRESENTATION-INICIO', 'INICIO-LOGIN', 'INICIO-ESPERANDO', 'INICIO-CHECKLIST-FLAG', 'INICIO-POSTACT-ROUTE', 'INICIO-PERFIL', 'INICIO-CHECKLIST', 'INICIO-PRACTICA', 'INICIO-DEMO', 'INICIO-DEMO-TEARDOWN', 'TABBAR-SHOW', 'TABBAR-BOARD', 'DISP-HEADER', 'RETURN-TARGET-CAPTURE', 'SOLO-CANCEL', 'ARRIVAL-ACTION', 'PAUSE-BOARD', 'PRESENTATION-REVERIFY', 'CUENTA-CARD', 'INICIO-DESACTIVADA', 'MONEY-VUELTO', 'MONEY-TERMINAR', 'MONEY-CERRADO', 'MONEY-FINALIZE-RET', 'MONEY-RATE', 'MONEY-RATE-SUB', 'PAYRATE-SCRIPT', 'GANANCIAS-CSS', 'GANANCIAS-DOM', 'GANANCIAS-SHOW', 'GANANCIAS-REFRESH', 'GANANCIAS-STAY', 'ENDSHIFT-REENTRY-GUARD', 'ACCEPT-INC-LABEL', 'SLIDE-COMMIT-CALL', 'TAP-NUDGE', 'SLIDE-A11Y', 'NUDGE-BANNER-CSS', 'NOTIF-TITLE', 'NOTIF-BTN', 'V6V7-IMPORT-CASH', 'V6V7-IMPORT-ONB', 'V6V7-STATE', 'V7-CONSENT-SCREEN', 'V6V7-AUTH-RESET', 'V7-SHIFT-BACKSTOP', 'V7-CONSENT-GATE', 'V6-MONEY-PINGATE', 'V6-PIN-DENIAL'],
+  kinds: ['insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'replace', 'replace', 'replace', 'replace', 'replace', 'replace', 'replace', 'insert', 'replace', 'replace', 'insert', 'replace', 'replace', 'replace', 'replace', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'replace', 'replace', 'replace', 'insert', 'replace', 'insert', 'replace', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'replace', 'replace', 'replace', 'replace', 'replace', 'insert', 'replace', 'replace', 'replace', 'replace', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'replace'],
   restoreSha: {
     'MONEY-RATE-SUB': 'bfcbeacaa4e570679a4e0adfb7657042c6eeb08cb514359942411c9ab00a17b7',
     'MONEY-FINALIZE-RET': '33ab550ff1959a13738616ffca3ba50824b94b949a1179b1978e8e89124ed333',
@@ -73,8 +73,11 @@ const SLICE3_PINS = {
     'SLIDE-A11Y': '10c8cc65d399c5f104303393ea4c3d7718146dc2bf2ccf97cae88bceb144dc76',
     'NOTIF-TITLE': 'd97bc59d42d169fcbead3466f4da568a8cf3ef715230ceb11702065b3d60b9f7',
     'NOTIF-BTN': 'b073b6f9efa43c3f78955eacb9abe50d662c8c1034f14a27e4246265b21a7983',
+    'V6V7-IMPORT-CASH': 'd5e770637a3ddc0ebe409ab680c6541052a13e8ba45775b2a03c68fe79abce05',
+    'V6V7-IMPORT-ONB': 'dfc4cfdef1633453c654295f3faff4585e332e6081cf907e6fb04a61f24e2f34',
+    'V6-PIN-DENIAL': 'ed94d4c2794a0d0e8640e812a2b5593cb08d132b25ee24af1bb3fe33d579c528',
   },
-  fileSha: 'ee9570f84e294b44f2dfc5a0917fa2e2541d2435dba54fb02e46e6e488bc8b37',
+  fileSha: '0b021278c8b16fc381f67b6e32c59adf137e211cb075a5b8290f06287fcb08a0',
 };
 // Load the contract as DATA: read bytes → verify the sha256 pin FIRST → only then JSON.parse (Codex r2 P1). No
 // require/import of editable code; a tampered or executable contract fails the sha (and JSON.parse) before use.
@@ -253,6 +256,11 @@ const ALLOWED_ADDS = new Set([
   'xpizza-driver/fonts-figtree/OFL.txt',
   'xpizza-driver/fonts-figtree/figtree-latin.8330490a01.woff2',
   'xpizza-driver/fonts-figtree/figtree-latin-ext.f153aa07c1.woff2',
+  // V-6/V-7 (OWNER 11-27): ADDs vs the slice-2 baseline; content governed by slice3-freeze.guard, not here.
+  'xpizza-driver/delivery-pin.js',                 // V-6: pure delivery-PIN decisions
+  'xpizza-driver/delivery-pin.test.js',            // V-6: delivery-pin.js spec
+  'xpizza-driver/driver-complete-lostack.test.js', // V-6: lost-ack idempotency spec
+  'xpizza-driver/delivery-pin-gate.host.test.js',  // V-6 #491: handler-level OFF-state money-gate regression (lifts the real gate slice)
 ]);
 const REQUIRED_ADDS = ['xpizza-driver/overview-map.js', 'xpizza-driver/stacked-view.js'];
 const ALLOWED_MODIFY = 'xpizza-driver/index.html';
@@ -261,7 +269,7 @@ const ALLOWED_MODIFY = 'xpizza-driver/index.html';
 // onboarding-host.test.js's fake-DOM mock had no insertAdjacentHTML, so it must be extended to support the injection
 // AND now covers it (asserts co-nav-row is injected + wired). This is a test-only change; no production/baseline
 // behaviour moves. The region-restoration byte check still proves index.html's companion code is baseline-identical.
-const SLICE2_TEST_MODIFY = new Set(['xpizza-driver/onboarding-host.test.js', 'xpizza-driver/slice1-font-resolution.test.js']);
+const SLICE2_TEST_MODIFY = new Set(['xpizza-driver/onboarding-host.test.js', 'xpizza-driver/slice1-font-resolution.test.js', 'xpizza-driver/onboarding-helpers.test.js']);   // V-7 extended onboarding-helpers.test.js (new consent cases); content sha-pinned in slice3-freeze
 // Exactly ONE baseline file may be DELETED by slice 2: the slice-1 branch harness single-order-branch.test.js.
 // Its stub-based proof (the 2-order stacked render is byte-identical to baseline + renderActiveCard is called)
 // is superseded — slice 2 intentionally reroutes the stacked path through the builders (renderActiveCard is now
@@ -372,11 +380,15 @@ function sovRestHash(text) {
 // server stop_seq, + pickStackPointer). Each is pinned to its EXACT approved content by sha256; ONLY that content
 // passes and any FURTHER byte change still trips the freeze (the sensitivity cells below prove it). NOT a blanket
 // baseline refresh. One allow per changed frozen file:
-//   driver-complete.js  — #962 + stacked-seq (b)/pickStackPointer
+//   driver-complete.js  — #962 + stacked-seq (b)/pickStackPointer; V-6 +isDeliveredByMe/orderIdFromTaskId/deliveryStillActionable
 //   xpizza-delivery.js  — stacked-seq (a) getDriverOrders sort + (c.1) pickupComplete pointer (edits OUTSIDE the
-//                         NAV-SDK region, so the region-strip recovery no longer applies; sha-pinned instead)
-const DRIVER_COMPLETE_HOTFIX_SHA = '6cbedd2bbf56ef5948d7b0f10ef59a25333af59920eaaf1a507c07e7d235cd6a';
-const XPIZZA_DELIVERY_SHA = '1df84cbfc62c5bfd5c39b6070524c67f01d98b86436a0c4c35bd55061c27128e';
+//                         NAV-SDK region, so the region-strip recovery no longer applies; sha-pinned instead); V-6/V-7
+//                         +setContactConsent/deliveryPinState/verifyDeliveryPin/_pinFetch + completeTask lost-ack
+//   onboarding-helpers.js — V-7 +classifyConsent/needsContactConsent (additive pure helpers)
+// V-6/V-7 (OWNER 11-27) re-pinned the first two to their approved V-6/V-7 content and ADDED the third; re-gated at HIGH.
+const DRIVER_COMPLETE_HOTFIX_SHA = 'ea06234f930ff151cf2c7f3b11ea8a5228b33ad9f2847c956ff11a749774477f';
+const XPIZZA_DELIVERY_SHA = '416de235d98cd8dd4589db52df50e2da1c0f1c2613d877c42a001ca305e4f1bb';
+const ONBOARDING_HELPERS_SHA = '298c35f589a2f6f92835ca832d2f9420daf62450bc21b4c68843a1c0d0050a8d';
 
 t('frozen: every baseline file under xpizza-driver/ (except index.html) is byte-identical (region-bearing files strip to baseline)', () => {
   const baseFiles = gitStr('ls-tree', '-r', '--name-only', BASELINE, '--', 'xpizza-driver')
@@ -406,6 +418,8 @@ t('frozen: every baseline file under xpizza-driver/ (except index.html) is byte-
     // xpizza-delivery.js: the stacked-seq getDriverOrders sort + pickupComplete pointer changed it OUTSIDE the NAV-SDK
     // region (so the region-strip above no longer recovers baseline); allowed ONLY at the exact approved sha.
     if (repoPath === 'xpizza-driver/xpizza-delivery.js' && sha256(diskBytes.toString('utf8')) === XPIZZA_DELIVERY_SHA) continue;
+    // onboarding-helpers.js: V-7 added classifyConsent/needsContactConsent (additive pure helpers); allowed ONLY at the exact approved sha.
+    if (repoPath === 'xpizza-driver/onboarding-helpers.js' && sha256(diskBytes.toString('utf8')) === ONBOARDING_HELPERS_SHA) continue;
     drift.push(`${repoPath} (byte-changed${ALLOWED_REGION_BEARING.has(repoPath) ? ' — region strip did NOT recover baseline' : (repoPath.endsWith('single-order-view.js') ? ' — edited OUTSIDE the OFERTA-OFFER region' : '')})`);
   }
   assert.deepEqual(drift, [], `frozen files changed:\n  ${drift.join('\n  ')}`);
@@ -415,13 +429,13 @@ t('frozen: every baseline file under xpizza-driver/ (except index.html) is byte-
 // passes, and ANY further 1-byte change still trips the freeze (the allow does not become a blanket exemption).
 t('freeze pin for driver-complete.js is EXACT: approved bytes pass; a further 1-byte change still fails', () => {
   const disk = readFileSync(join(__dir, 'driver-complete.js'), 'utf8');
-  assert.equal(sha256(disk), DRIVER_COMPLETE_HOTFIX_SHA, 'driver-complete.js is not the approved #962+stacked-seq content');
+  assert.equal(sha256(disk), DRIVER_COMPLETE_HOTFIX_SHA, 'driver-complete.js is not the approved #962+stacked-seq+V-6 content');
   assert.notEqual(sha256(disk + '\n'), DRIVER_COMPLETE_HOTFIX_SHA, 'a 1-byte change must NOT match the pin');
   assert.notEqual(sha256(disk.replace(/;/, ';;')), DRIVER_COMPLETE_HOTFIX_SHA, 'any byte edit must NOT match the pin');
 });
 t('freeze pin for xpizza-delivery.js is EXACT: approved bytes pass; a further 1-byte change still fails', () => {
   const disk = readFileSync(join(__dir, 'xpizza-delivery.js'), 'utf8');
-  assert.equal(sha256(disk), XPIZZA_DELIVERY_SHA, 'xpizza-delivery.js is not the approved stacked-seq content');
+  assert.equal(sha256(disk), XPIZZA_DELIVERY_SHA, 'xpizza-delivery.js is not the approved stacked-seq+V-6/V-7 content');
   assert.notEqual(sha256(disk + '\n'), XPIZZA_DELIVERY_SHA, 'a 1-byte change must NOT match the pin');
   assert.notEqual(sha256(disk.replace(/;/, ';;')), XPIZZA_DELIVERY_SHA, 'any byte edit must NOT match the pin');
 });
@@ -621,7 +635,7 @@ t('file-level: only index.html modified; only the slice-2 allowlist added; nothi
   assert.deepEqual(otherOps, [], `forbidden op(s) (unlisted delete/rename/copy/type):\n  ${otherOps.join('\n  ')}`);
   // The sole free-form MODIFY is index.html; a region-bearing file (xpizza-delivery.js, NAV-SDK) may also be
   // modified, but ONLY within its region — verified byte-identical-after-strip by the frozen-files test above.
-  const expectedModified = [ALLOWED_MODIFY, ...ALLOWED_REGION_BEARING, ...SLICE2_TEST_MODIFY, 'xpizza-driver/single-order-view.js', 'xpizza-driver/single-order-card.test.js', 'xpizza-driver/driver-complete.js'].sort();   // SLICE3: OFERTA-OFFER region + its test; + #962 hotfix driver-complete.js (sha-pinned in the frozen-files test)
+  const expectedModified = [ALLOWED_MODIFY, ...ALLOWED_REGION_BEARING, ...SLICE2_TEST_MODIFY, 'xpizza-driver/single-order-view.js', 'xpizza-driver/single-order-card.test.js', 'xpizza-driver/driver-complete.js', 'xpizza-driver/onboarding-helpers.js'].sort();   // SLICE3: OFERTA-OFFER region + its test; + #962 hotfix driver-complete.js (sha-pinned); + V-7 onboarding-helpers.js (sha-pinned)
   assert.deepEqual(modified.slice().sort(), expectedModified, `modified set must be exactly [${expectedModified.join(', ')}], got: ${modified.join(', ')}`);
   assert.deepEqual(deleted.sort(), [...ALLOWED_DELETE].sort(), `deleted set must be exactly the allowed-DELETE list, got: ${deleted.join(', ')}`);
   const strayAdds = added.filter((p) => !ALLOWED_ADDS.has(p));

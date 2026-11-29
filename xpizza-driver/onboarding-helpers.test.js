@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   classifyAccount, companionDecision, isApprovalTransition,
   classifySubmitOutcome, isDeactivatedDenial, sessionCurrent, isLatestRefresh,
+  classifyConsent, needsContactConsent,
 } from './onboarding-helpers.js';
 
 let passed = 0;
@@ -99,6 +100,25 @@ t('session/refresh guards', () => {
   assert.equal(sessionCurrent(null, null), false);   // null is never "current"
   assert.equal(isLatestRefresh(3, 3), true);
   assert.equal(isLatestRefresh(2, 3), false);
+});
+
+// ---- V-7 contact-consent gate (classifyConsent / needsContactConsent) — the pure client gate for phone sharing ----
+t('classifyConsent: strict boolean true only (absent/false/other ⇒ not consented)', () => {
+  assert.equal(classifyConsent(true), true);
+  for (const v of [false, undefined, null, 1, 'true', 0, {}, 'true ']) assert.equal(classifyConsent(v), false);
+});
+t('V7 gate: a driver who reaches the app without recorded consent is gated (existing-driver next open + fresh activation)', () => {
+  assert.equal(needsContactConsent(true, undefined), true);   // never consented
+  assert.equal(needsContactConsent(true, false), true);       // explicit non-consent
+  assert.equal(needsContactConsent(true, null), true);
+});
+t('V7-SHIFT-UNCHANGED: a consented driver falls straight through — no gate', () => {
+  assert.equal(needsContactConsent(true, true), false);
+});
+t('V7 gate: a driver not yet in the working app is never gated here (onboarding / waiting / deactivated / legacy-inert)', () => {
+  assert.equal(needsContactConsent(false, undefined), false);
+  assert.equal(needsContactConsent(false, false), false);
+  assert.equal(needsContactConsent(false, true), false);
 });
 
 console.log(`✓ onboarding-helpers: ${passed} tests passed`);
