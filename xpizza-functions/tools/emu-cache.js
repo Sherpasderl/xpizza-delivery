@@ -17,7 +17,7 @@
  * tools/emu-alloc.js. Only the holder can release it (it closes its own server), and the kernel releases it when the
  * holder dies (even SIGKILL). There is no lock file, so there is no stale lock to reclaim, no reclaim race between two
  * contenders, and no half-written (empty) lock. LOCK_PORT 6399 sits just below the sentinel pool (6400-) and above the
- * tasks band's top (6390); emu-cache.test asserts that. XPIZZA_EMU_CACHE_LOCK_PORT overrides it (tests only).
+ * tasks band's top (6390); emu-cache.test asserts that. SHERPA_EMU_CACHE_LOCK_PORT overrides it (tests only).
  *
  * The expected size / md5 / file name come from the INSTALLED CLI's downloadableEmulatorInfo.json, the same values
  * its own download verifies against, so this follows a CLI upgrade without edits.
@@ -29,7 +29,7 @@ const crypto = require('crypto');
 const { execFileSync, spawnSync } = require('child_process');
 const { bindSentinel, closeServer } = require('./emu-alloc');
 const LOCK_PORT = 6399;
-const lockPort = () => (process.env.XPIZZA_EMU_CACHE_LOCK_PORT ? Number(process.env.XPIZZA_EMU_CACHE_LOCK_PORT) : LOCK_PORT);
+const lockPort = () => (process.env.SHERPA_EMU_CACHE_LOCK_PORT ? Number(process.env.SHERPA_EMU_CACHE_LOCK_PORT) : LOCK_PORT);
 
 // the jars tools/emulator-run.js can start (SERVICE_LISTENERS: functions / auth / hub / logging download nothing)
 const NEEDED = ['database', 'firestore', 'storage'];
