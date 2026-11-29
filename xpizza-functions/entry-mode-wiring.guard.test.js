@@ -66,4 +66,12 @@ assert.strictEqual(count('cappMemberUid('), 3, 'premise: three member checks in 
 assert.strictEqual(count('cappMemberUid(getDatabase(), entryMode.mode, ') + count('cappMemberUid(db, entryMode.mode, '), 3, '🔴 every member check in index.js takes the RESOLVED mode');
 assert.ok(/createOrderRefusal\(entryMode\.mode, customer_uid, body\)/.test(src) && /chargeGate\(\{ mode: entryMode\.mode, uid: customer_uid, body,/.test(src) && /entryMode\.mode === 'app'\n\s+&& \(await require\('\.\/checkout-guest-gate'\)\.chargeUidOf\(req, \{ getAuth, getDatabase, attributionUid, mode: entryMode\.mode \}\)\) === null/.test(src), '🔴 the three guest gates take the resolved mode');
 ok('no handler, gate or member check decides from the client deployment header; all take the resolved mode');
+{ // the slice's inverse for index.js (consumed by the own pins of psweep / bdisc, which compare index.js with the assembly tip)
+  const INV = require('./tools/entrymode-module-inverse'); const cp = require('child_process');
+  const base = cp.execFileSync('git', ['show', `${INV.BASE}:xpizza-functions/index.js`], { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 27 });
+  assert.notStrictEqual(src, base, 'non-vacuity — index.js carries the entry-mode edits');
+  assert.strictEqual(INV.unapplyEntryMode('index.js', src), base, `🔴 index.js minus the entry-mode hunks is not ${INV.BASE}:index.js`);
+  for (const h of INV.HUNKS) { const k = Math.floor(h.now.length / 2); assert.throws(() => INV.unapplyEntryMode('index.js', src.replace(h.now, h.now.slice(0, k) + '\u0000' + h.now.slice(k + 1))), /occurs 0 times/, '🔴 a byte inside a hunk is not noticed'); }
+  ok(`tools/entrymode-module-inverse: ${INV.HUNKS.length} hunks return index.js to ${INV.BASE} byte-for-byte; a tampered hunk is refused`);
+}
 console.log(`entry-mode-wiring.guard: OK (${n})`);
