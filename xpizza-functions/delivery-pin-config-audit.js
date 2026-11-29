@@ -2,6 +2,7 @@
 // delivery-pin-config-audit.js — the admin audit trail of the delivery PIN setting (PLAN-5f-pin-config-validator-rollout r1 §7 + r2 §2).
 //   admin_audit/{yyyymm}/{id} = { actor_uid, op: 'pin_config_set' | 'pin_rollout_set', at, outcome: 'committed' | 'refused:<code>',
 //                                 prior_rev, new_rev, summary }      (server-only: no rule grants the node)
+//   (the plan's `target: {}` is not written: this op has no target, and the database stores no empty object — absent IS the stored form)
 //   · a COMMITTED change: its payload is written INSIDE the config transaction, as platform_config/delivery_pin/pending_audit/{rev}
 //     (payloadFor), so revision N's record survives revision N+1. projectPending then creates admin_audit/{month of the payload's own
 //     `at`}/pin_{rev} create-once and removes that one pending child. Idempotent at both ends; run right after the commit AND by the
@@ -40,7 +41,7 @@ async function projectPending(db) {
       // create-once: a second projection never replaces the first; the ORIGINAL `at` names the month and is the record's time
       const r = await db.ref(`admin_audit/${monthOf(p.at)}/pin_${rev}`).transaction((cur) => (cur == null ? p : undefined));
       if (r.committed) out.projected += 1; else out.kept += 1;
-      await db.ref(`${NODE}/pending_audit/${rev}`).remove();   // only this child; removing an already-removed child is a no-op
+      await db.ref(`${NODE}/pending_audit/${rev}`).transaction(() => null);   // r2 §2: a transaction that deletes ONLY this child; on an already-removed child it is a no-op
     } catch (_) { alertLine('projection_failed'); out.failed += 1; }
   }
   return out;
