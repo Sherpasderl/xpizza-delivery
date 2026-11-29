@@ -887,6 +887,12 @@ test('Codex G7 r2 P1a: an unresolved ASAP CASH send, then a sign-out — a guest
   assert.deepEqual(placeRec(R.storage), before, 'the record untouched');
 });
 test('Codex G7 r2 P1b: an unresolved ASAP cash send, then card chosen — a replay answered order_conflict / an accepted price_increased never sends an ONLINE body to createOrder', async () => {
+  { // the first send of an ONLINE body: its endpoint is the one the body names (the dispatch path follows the bytes, never a fixed URL)
+    const R = r2rig({ cur: MEMBER }, { chargeOnlineOrder: [CHECKOUT] });
+    const out = await R.api.place(asap('online'));
+    assert.ok(R.srv.of('chargeOnlineOrder').length === 1 && endpointsMatchBodies(R.srv), `🔴 R2-P1b: every request goes to the endpoint its body names (first online send) — ${JSON.stringify(R.srv.calls.filter((c) => c.body && c.body.payment_method).map((c) => [c.ep, c.body.payment_method]))}`);
+    assert.equal(out.kind, 'redirect', 'the member\'s card send placed');
+  }
   for (const second of [CONFLICT, PRICE]) {
     const R = r2rig({ cur: MEMBER }, { createOrder: ['network', second, OK_CASH], chargeOnlineOrder: [CHECKOUT] });
     assert.equal((await R.api.place(asap('cash'))).kind, 'offline', 'premise');
@@ -895,6 +901,7 @@ test('Codex G7 r2 P1b: an unresolved ASAP cash send, then card chosen — a repl
     const last = R.srv.calls.filter((c) => c.ep === 'createOrder' || c.ep === 'chargeOnlineOrder').pop();
     const rec = placeRec(R.storage);
     if (last && last.ep === 'chargeOnlineOrder') assert.equal(rec && rec.card, true, `🔴 R2-P1b: the record's bookkeeping follows the body sent (a charge ⇒ card) (${second.json.error})`);
+    if (last && last.ep === 'createOrder') assert.deepEqual([last.body.payment_method, rec && rec.card === true, rec && rec.method], ['cash', false, 'cash'], `🔴 R2-P1b: the record's bookkeeping follows the body sent (a cash replay ⇒ never a card) (${second.json.error})`);
   }
 });
 test('Codex G7 r2: a GUEST\'s own unresolved card send is the guest\'s — the same guest is never refused as «another account»', async () => {

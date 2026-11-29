@@ -47,7 +47,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // launch stack is cut from it and pins its range from that new cut point, the same shape as the eb177fe58 re-pin above.
 const BASE = 'dceaa384c6ee496dfdfb91fec88090c5cb863521';
 // CAPP_TIP → 150f49a75: the g6-12 cell recut (test-only, advisor 11-27), a capp commit after the launch stack's pin.
-const CAPP_TIP = '150f49a75b440e98f020cfc62320e9b55401f362';
+const CAPP_TIP = 'e0a4e55a73d738c6a0dc210bac3b07e62ec6efdc';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
@@ -302,6 +302,7 @@ const MERGE_ALLOW = {
   // in f995943d2, rebased as 44b3f867d (rider 6fe745ff ×2, dish-stats 0895a17c ×6, asm12 aa5cde11 / 45f1aebb / 520614c6 ×2 / 6dccdf27, asm13 5a9d5538 ×3, r3
   // d13a0bb7) all sit below the lane's cut point now; their proofs stay in that commit's message
   // asm14 assembly (2e, advisor 11-26): the capp member e5dda6bde merged onto cf794d905 (fix/capp-plant-harden), both cut from e748526db
+  'e0a4e55a73d738c6a0dc210bac3b07e62ec6efdc customer-app/capp-guards.test.mjs': "V-10 merge-forward of asm15 ef9562525 (2e, advisor 11-29): the lane's CAPP_TIP pin conflict resolved to asm15's side (= parent 2, byte for byte); the lane re-pinned after",
 };
 // The walk + the criterion (PLAN-capp-guards-cell7 r0, advisor 11-23; Codex #288). The walk is EVERY merge reachable from the head and
 // not from BASE: the lane-line + after-the-pin walk never saw a train merge made BEFORE the lane came in (asm12 13–15). A shallow repository

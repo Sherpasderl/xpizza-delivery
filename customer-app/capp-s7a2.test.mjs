@@ -897,6 +897,26 @@ test('Codex G6 r2 #2 — the ALLOW-list: a restored uid is a member ONLY with it
   await (await fb4.loadSdk()).authMod.signOut(); await flush();
   assert.equal(st4.getItem('capp:member_complete'), null, 'cleared by the confirmed sign-out');
 });
+test('G6 storage fault: another tab\'s sign-in loses its completion mark to a full storage but keeps the profile ⇒ this guest tab never admits the shared session, signs it out and restarts, and no cached profile survives', async () => {
+  // g6-07 (advisor 11-28): the REAL writer (signedIn at «Listo», tab A) under a real failure — setItem throws QuotaExceeded on the mark's key
+  // only. The guest tab's own removal is refused (A's sign-in re-stamped the device: the stale-writer check) ⇒ it restarts, and the restart's
+  // first 'guest' settle drops the uid-keyed records
+  const st = memStorage(); const set = st.setItem;
+  st.setItem = (k, v) => { if (k === 'capp:member_complete') { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return set(k, v); };
+  const boot = (fb) => bootShell({ auth: 'unresolved', storage: st, runtime: SU_RUNTIME, mountExtra: { loadSdk: fb.loadSdk, signupFetch: signupServer(ANA).fetch } });
+  const fbB = fakeFirebase(); const B = boot(fbB); await flush(); await flush();   // tab B: open first, settled as a guest
+  assert.equal(B.ui.state.member, null);
+  const A = boot(fakeFirebase()); await flush(); await flush();   // tab A: the sign-in (then closed — its own exit never runs)
+  await signInViaSheet(A); A.click(suHost(A).querySelector('[data-su="finish"]')); await flush();
+  assert.equal(st.getItem('capp:member_complete'), null, 'premise: the mark was lost to the full storage');
+  assert.equal(JSON.parse(st.getItem('capp:member_profile')).uid, 'u_ana', 'premise: the profile was written');
+  // the SDK shares A's session with tab B (its auth state syncs across tabs): no mark ⇒ never admitted there, signed out
+  await (await fbB.loadSdk()).authMod.signInWithCustomToken(null, 'ct:u_ana'); await flush(); await flush(); await flush();
+  assert.equal(B.ui.state.member, null, 'premise: never admitted'); assert.equal(fbB.calls.out, 1, 'premise: signed out');
+  assert.equal(B.replaced.length, 1, 'premise: the stale tab restarted');
+  boot(fakeFirebase()); await flush(); await flush(); await flush();   // the restart: the SDK has no session now
+  assert.equal(st.getItem('capp:member_profile'), null, '🔴 the sign-out of a never-admitted session leaves no cached profile');
+});
 test('Codex G6 r2 #2 — a REJECTED sign-out admits nothing: still not a member at the next restore, and the sign-out is retried', async () => {
   const storage = memStorage(); const fb = fakeFirebase({ persisted: 'u_new', failSignOut: 1 });
   const S = bootShell({ auth: 'unresolved', storage, runtime: SU_RUNTIME, mountExtra: { loadSdk: fb.loadSdk, signupFetch: signupServer(ANA).fetch } }); await flush(); await flush(); await flush();
@@ -1206,6 +1226,8 @@ test('G7 Codex r1 #5: auth says member, the ID token still pending — the Cuent
   S.click('.tabbar [data-tab="account"]'); await flush();
   assert.equal(S.q('.guestcard'), null, '🔴 G7-pending: never the guest card for a member whose token is pending');
   assert.equal(S.q('.acct-hero .t b') && S.q('.acct-hero .t b').textContent, 'Ana Pérez', '🔴 G7-pending: the uid-validated cache at once');
+  // g7-25 (advisor 11-28): her cached consent is not hers to claim until she is applied — the row says nothing of offers before
+  assert.ok(!/ofertas/.test(txt(S.q('.flow [data-act="sub-notifs"]'))), '🔴 G7-applied: the switch waits for the applied member (no offers on its row before)');
   S.click('[data-act="sub-notifs"]'); await flush(); assert.equal(S.q('[data-row="promos"]'), null, 'the consent waits for the applied member (the screen does not open)');
   const hero0 = S.q('.acct-hero');
   hold.on = false; hold.q.splice(0).forEach((f) => f()); await flush(); await flush();
@@ -2615,7 +2637,7 @@ async function pedidosBoot(db, opts = {}) {
   const g = g7Server();
   const fetch = async (u, i) => { const pth = u.split('?')[0];   // C-2: the rating endpoints go to the test's rating server (opts.rate)
     if (opts.rate && (pth.endsWith('/getMyRating') || pth.endsWith('/rateOrder'))) return opts.rate.handler(u, i);
-    if (opts.addr && (pth.endsWith('/getMyProfile') || pth.endsWith('/useMyAddress'))) return opts.addr.handler(u, i);   // C-DIR-1
+    if (opts.addr && (pth.endsWith('/getMyProfile') || pth.endsWith('/useMyAddress') || pth.endsWith('/deleteMyAddress') || pth.endsWith('/editMyAddress'))) return opts.addr.handler(u, i);   // C-DIR-1 + V-10
     if (opts.fav && (pth.endsWith('/getMyFavorites') || pth.endsWith('/setFavorite'))) return opts.fav.handler(u, i);   // C-1b
     if (opts.del && pth.endsWith('/deleteAccount')) return opts.del.handler(u, i);   // C-1: the account deletion (S-3's handler bodies)
     if (opts.legal && pth.endsWith('/getSignupConfig')) return opts.legal.handler(u, i);   // C-2: the platform's legal URLs (the REAL getSignupConfig)
@@ -5387,11 +5409,13 @@ test('dish-stats (1) F3: a stats-only revalidation during the visit adopts NOTHI
 // ── C-DIR-1 (PLAN-capp-direcciones r0 + rulings; v6 P:2170 / :2179-2184 / :2162 / :1507 / :2264): the member's address book — 3a's getMyProfile
 // (S-ADDR-1) read once after paint, cached per member; «en uso» = default_address, persisted through useMyAddress (S-ADDR-2). The pencil
 // is INERT, «Agregar dirección» is v6's pin-only step. The served bodies are the REAL writer + 3a's REAL handlers (fixtures/addr) ──
-// ADDR_REF = feat/addr-rev-3a @805a5015 (PLAN-3a-addr-rev, APPROVED 11-18): S-ADDR-1 + S-ADDR-2 on main 31f05c8a4 + the selection CAS
+// ADDR_REF (until V-10) = feat/addr-rev-3a @805a5015 (PLAN-3a-addr-rev, APPROVED 11-18): S-ADDR-1 + S-ADDR-2 on main 31f05c8a4 + the selection CAS
 // (expected_rev + expected_default, 409 stale_address — the client trusts only «stale» and re-reads) — the ONE server ref
+// V-10 (11-27): re-pinned to 3a's edit commit 0d09c0357 (feat/capp-v6-3a-addr on asm14: deleteMyAddress 6cf7bfe92 + editMyAddress) — the
+// fixture regenerated from it; every recorded C-DIR-1 scenario is byte-identical to the 805a5015 run (only the V-10 rows are new)
 // PROVENANCE-PIN:BEGIN addr
 const ADX = JSON.parse(readFileSync(join(HERE, 'fixtures/addr/addr.json'), 'utf8'));
-const ADDR_REF = '805a5015411a63ecac62d1f54bac653b9ea1ddc0';
+const ADDR_REF = '0d09c0357c395e39c255fbd3cb7d2c0148689d5b';
 test('C-DIR-1 ADDR-PIN: the address fixture was produced by 3a\'s REAL handlers at the ONE approved server ref — every recorded blob is that ref\'s', () => {
   assert.equal(ADX.source.commit, ADDR_REF, '🔴 ADDR-PIN: the fixture was generated at the approved 3a ref');
   const files = Object.keys(ADX.source.blobs);
@@ -5400,6 +5424,7 @@ test('C-DIR-1 ADDR-PIN: the address fixture was produced by 3a\'s REAL handlers 
 });
 // PROVENANCE-PIN:END addr
 const AID = ADX.ids;
+const MYA = refLoader(ROOT, ADDR_REF).require('xpizza-functions/my-address.js');   // V-10: 3a's REAL fieldsOk — the stub's edit rule is the handler's
 // THE ADDRESS SERVER STUB (r3; PLAN-3a-addr-rev @805a5015) — never laxer than 3a's handler:
 //   · getMyProfile answers the CALLER's own book (the token's uid): u_ana ⇒ the next scenario of `reads` (the last one sticks; default
 //     [profile]), anyone else ⇒ the empty book;
@@ -5411,8 +5436,8 @@ const AID = ADX.ids;
 const ADDR_RE = /^a_[a-f0-9]{6,32}$/;
 const addrBodyOk = (b) => !!b && typeof b === 'object' && !Array.isArray(b) && Object.keys(b).length === 3 && typeof b.id === 'string' && ADDR_RE.test(b.id)
   && Number.isSafeInteger(b.expected_rev) && b.expected_rev >= 0 && 'expected_default' in b && (b.expected_default === null || (typeof b.expected_default === 'string' && ADDR_RE.test(b.expected_default)));
-function addrServer({ profile = 'profile_default_casa', reads = null, uses = ['use_trabajo'], pgate = null, ugate = null } = {}) {
-  const calls = [], problems = []; let prof = profile; const rq = reads ? [...reads] : null, uq = [...uses]; let wn = 0, rn = 0;
+function addrServer({ profile = 'profile_default_casa', reads = null, uses = ['use_trabajo'], dels = [], edits = [], pgate = null, ugate = null } = {}) {
+  const calls = [], problems = []; let prof = profile; const rq = reads ? [...reads] : null, uq = [...uses], dq = [...dels], eq = [...edits]; let wn = 0, rn = 0;
   const whoOf = (i) => { const tk = (i.headers || {})['x-firebase-id-token'] || ''; try { return JSON.parse(Buffer.from(tk.split('.')[1], 'base64url').toString()).sub; } catch (_) { return null; } };
   const reply = (sc) => ({ status: sc.status, json: async () => J(sc.body) });
   const handler = async (u, i = {}) => {
@@ -5424,11 +5449,15 @@ function addrServer({ profile = 'profile_default_casa', reads = null, uses = ['u
       return reply(ADX.scenarios[rq ? (rq.length > 1 ? rq.shift() : rq[0]) : prof]);
     }
     const n = wn++;
-    if (!addrBodyOk(body)) return reply(ADX.scenarios.use_bad_shape);
+    // V-10: deleteMyAddress — the selection CAS's exact body; editMyAddress — EXACTLY { id, fields, expected_rev, expected_default } with
+    // 3a's REAL fieldsOk (the recorded 400 otherwise). Each answers its own recorded queue, byte for byte like useMyAddress
+    const isEdit = ep === 'editMyAddress', isDel = ep === 'deleteMyAddress';
+    if (isEdit) { const { fields, ...cas } = body || {}; if (!body || Object.keys(body).length !== 4 || !('fields' in body) || !MYA.fieldsOk(fields) || !addrBodyOk(cas)) return reply(ADX.scenarios.v10_edit_bad); }
+    else if (!addrBodyOk(body)) return reply(ADX.scenarios.use_bad_shape);
     const g = ugate ? ugate(body, n) : null;
     if (g === 'OFFLINE') throw new Error('offline');
     if (g) await g;
-    const name = uq.shift();
+    const name = isEdit ? eq.shift() : isDel ? dq.shift() : uq.shift();
     if (!name) { problems.push(`write ${n} ${JSON.stringify(body)}: no scenario left`); return reply(ADX.scenarios.use_bad_shape); }
     const sc = ADX.scenarios[name];
     if (JSON.stringify(sc.req) !== JSON.stringify(body)) problems.push(`write ${n}: sent ${JSON.stringify(body)}, ${name} was recorded for ${JSON.stringify(sc.req)}`);
@@ -5443,7 +5472,7 @@ const dirRows = (S) => S.qa('.addrlist .rowbtn').map((b) => [b.dataset.act, b.da
 async function dirBoot(o = {}) {
   const addr = addrServer(o);
   const st = o.storage || g7Store(G7_PROFILE({ promos: true }));
-  const b = await pedidosBoot({}, { storage: st, addr, ...(o.fbOpts ? { fbOpts: o.fbOpts } : {}), ...(o.apiFetch ? { apiFetch: o.apiFetch } : {}), ...(o.url ? { url: o.url } : {}) });
+  const b = await pedidosBoot({}, { storage: st, addr, ...(o.fbOpts ? { fbOpts: o.fbOpts } : {}), ...(o.apiFetch ? { apiFetch: o.apiFetch } : {}), ...(o.url ? { url: o.url } : {}), ...(o.runtime ? { runtime: o.runtime } : {}) });
   await flush(); await flush();
   return { ...b, addr, st };
 }
@@ -5470,7 +5499,9 @@ test('C-DIR-1 (v6 :2170): «Direcciones» — one row per address «{label}» (+
       ['addr-use', AID.trabajo, 'Trabajo', 'Blvd. Morazán, Tegucigalpa · Torre 2, piso 5'],
       ['addr-new', null, 'Agregar dirección Poné el pin en tu puerta y describí la referencia', 'Poné el pin en tu puerta y describí la referencia'],
     ], '🔴 DIR-2: exact to v6 :2170');
-    for (const r of S.qa('.addrlist [data-act="addr-use"]')) { const pen = r.querySelector('svg.chev'); assert.ok(pen, '🔴 DIR-2: the pencil'); assert.equal(pen.closest('[data-act]'), r, '🔴 DIR-2: the pencil is INERT (no action of its own)'); }
+    // V-10 (owner 11-26/11-27, MOCKUP-capp-address-edit frame 1; supersedes the 11-13 inert ruling): the pencil is its OWN 44 px control
+    // beside the row — the row still picks (confirm-first), the pencil edits that same address
+    for (const r of S.qa('.addrlist [data-act="addr-use"]')) { const pen = r.parentElement.querySelector('.edbtn'); assert.ok(pen && r.parentElement.classList.contains('addrrow'), '🔴 DIR-2: the pencil beside the row'); assert.deepEqual([pen.dataset.act, pen.dataset.id], ['addr-edit', r.dataset.id], '🔴 V10-PENCIL: the pencil edits THIS address'); assert.equal(r.querySelector('svg.chev'), null, 'no pencil inside the row button'); }
     S.click('.topbar [data-act="addresses-back"]'); await flush();
     assert.ok(S.q('.rows [data-act="addresses"]'), 'back ⇒ Cuenta');
   } finally { S.w.close(); }
@@ -6441,6 +6472,91 @@ const pushHeld = (st) => JSON.parse(st.getItem('capp:push:v1') || '{}');
 const flushN = async (n = 8) => { for (let i = 0; i < n; i++) await flush(); };
 const toNotifs = async (S) => { S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush(); await flush(); };
 const optIn = async (S, srv) => { await toNotifs(S); S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); };
+// ── Codex #492 (identity audit, 11-28): a member CAN change IN PLACE — a native switch REFUSED (its push invalidation owed: the device
+// unregister fails) takes no restart, and the checkout's re-authentication «Listo» then admits the new person in this same mount
+// (restarts 0, the stamp his). The favourites book of the previous person must not survive that admission, and her in-flight heart
+// taps and late answers must never act in the later session. Real writers: the sheet the checkout's «Volver a entrar» opens (ctx
+// 'reauth'), 3a's push handlers, the favourites server; the fault is the device's unregister failing ──
+async function inPlaceBoot({ hold = null, oldReply = null, success = false } = {}) {
+  const st = g7Store(G7_PROFILE({ promos: true }));
+  const fa = favServer({ favs: ['x_pizza'], recent: [{ rid: 'la_musa', last_at: T0 - DAY_MS }], refuse: success ? null : 'set_too_many', gate: (ep) => (ep === 'setFavorite' && oldReply ? oldReply.p : null) });
+  const fbFav = favServer({ favs: success ? ['x_pizza'] : [], recent: [] });
+  const f = createFakePushPlugin({ permission: 'granted', unregisterFails: () => true }), srv = pushServer3a(), g = g7Server();
+  let sheet = null, W = null, target = 'u_bob';
+  const api = async (u, i) => {
+    const ep = u.split('?')[0].split('/').pop();
+    if (ep === 'getMyFavorites' || ep === 'setFavorite') return (subOf(i.headers['x-firebase-id-token']) === 'u_ana' ? fa : fbFav).handler(u, i);
+    if (/CustomerPush/.test(ep)) return srv.handler(u, i);
+    if (['getSignupConfig', 'sendOtp', 'verifyOtp'].includes(ep)) return signupServer({ ...ANA, token: 'ct:' + target }).fetch(u, i);
+    return g.fetch(u, i);
+  };
+  const { S, fb } = await pedidosBoot({}, { storage: st, runtime: { ...PUSH_RT, native: true },
+    apiFetch: (u, i) => (u.startsWith('/x/q') ? quoteOk(u, i) : Promise.resolve({ status: 400, ok: false, json: async () => ({ ok: false, error: 'guest_cash_not_allowed' }) })),
+    geolocation: GEO_OK2, fbOpts: { hold },
+    preMount: (w) => { W = w; w.Capacitor = { getPlatform: () => 'android', Plugins: { PushNotifications: f.plugin } }; },
+    mountExtra: { signupFetch: api, CappSignup: { createSignup: (o) => { sheet = W.CappSignup.createSignup(o); return sheet; } } } });
+  await optIn(S, srv); await flush();
+  // the re-authentication as `uid` through the real sheet ('reauth'), ending at «Listo»; viaUi: opened by the checkout's own button
+  async function signAs(uid, { viaUi = false } = {}) {
+    target = uid;
+    if (viaUi) { S.ui.nav.tab({ name: 'home' }); await flush(); await shellPlaceTolerant(S); assert.ok(S.q('[data-act="reauth"]'), 'premise: the checkout offers «Volver a entrar»'); S.click('[data-act="reauth"]'); }
+    else sheet.open({ ctx: 'reauth' });
+    await flush();
+    const h = suHost(S), ph = h.querySelector('#su-phone'); ph.value = '99990000'; ph.dispatchEvent(new S.w.Event('input', { bubbles: true }));
+    S.click(h.querySelector('[data-su="phone-go"]')); await flush();
+    const b = h.querySelector('[data-su-otp="0"]'); b.value = '482913'; b.dispatchEvent(new S.w.Event('input', { bubbles: true })); await flush();
+    S.click(h.querySelector('[data-su="verify"]')); await flush(); await flush(4000);
+    assert.ok(h.querySelector('[data-su="finish"]'), 'premise: the sheet waits on «Listo»');
+    assert.equal(S.q('#swap'), null, 'premise: the native switch was refused (no restart overlay)');
+    S.click(h.querySelector('[data-su="finish"]')); await flush(); await flush();
+    assert.equal(S.ui.state.member && S.ui.state.member.uid, uid, 'premise: this same mount admitted ' + uid);
+    assert.equal(S.replaced.length, 0, 'premise: no restart');
+  }
+  return { S, fb, st, fa, fbFav, signAs };
+}
+test('C-1b in-place (Codex #492): the checkout\'s «Volver a entrar» after a refused native switch admits Bob IN PLACE (the path the cells below stand on)', async () => {
+  const { S, st, signAs } = await inPlaceBoot();
+  try { await signAs('u_bob', { viaUi: true }); assert.equal(st.getItem(OWNER), 'u:u_bob', 'the stamp is his'); } finally { S.w.close(); }
+});
+test('C-1b in-place (Codex #492): Bob admitted in place — Ana\'s favourites book leaves the device', async () => {
+  const { S, st, signAs } = await inPlaceBoot();
+  try {
+    assert.ok(st.getItem('capp:fav:u_ana'), 'premise: Ana\'s book is on the device');
+    await signAs('u_bob');
+    assert.equal(st.getItem('capp:fav:u_ana'), null, '🔴 C1B-INPLACE: the previous person\'s book leaves the device at an in-place admission');
+  } finally { S.w.close(); }
+});
+test('C-1b in-place (Codex #492): A→B→A in place — Ana\'s OLD heart tap (its token read held across both) is never dispatched into the later session', async () => {
+  const hold = { on: false, q: [] }, { S, fa, signAs } = await inPlaceBoot({ hold });
+  try {
+    await reEnterHome(S); hold.on = true;
+    S.click('.hsec[aria-label="Para vos"] [data-act="fav-card"][data-rid="x_pizza"]'); await flush();
+    assert.ok(hold.q.length, 'premise: the old tap\'s token read is held'); assert.equal(fa.calls.filter((c) => c.ep === 'setFavorite').length, 0, 'premise: nothing sent yet');
+    hold.on = false; await signAs('u_bob'); await signAs('u_ana');
+    for (const r of hold.q.splice(0)) r(); await flush(); await flush();
+    assert.deepEqual(fa.calls.filter((c) => c.ep === 'setFavorite').map((c) => ({ uid: subOf(c.tok), ...c.body })), [], '🔴 C1B-INPLACE: an old heart tap is never dispatched into a later session');
+  } finally { S.w.close(); }
+});
+test('C-1b in-place (Codex #492): Bob admitted in place — Ana\'s stale refusal never speaks in his session, and her late success never edits his book', async () => {
+  { const oldReply = deferred(), { S, fa, signAs } = await inPlaceBoot({ oldReply });
+    try {
+      await reEnterHome(S); S.click('.hsec[aria-label="Para vos"] [data-act="fav-card"][data-rid="x_pizza"]'); await flush();
+      assert.equal(fa.calls.filter((c) => c.ep === 'setFavorite').length, 1, 'premise: her save is out');
+      await signAs('u_bob'); oldReply.resolve(); await flush(); await flush();
+      assert.ok(!txt(S.q('#toast')).includes('50 favoritos'), '🔴 C1B-INPLACE: her stale refusal never speaks in Bob\'s session');
+    } finally { S.w.close(); } }
+  { const oldReply = deferred(), { S, fa, st, signAs } = await inPlaceBoot({ oldReply, success: true });
+    try {
+      await reEnterHome(S); S.click('.hsec[aria-label="Para vos"] [data-act="fav-card"][data-rid="x_pizza"]'); await flush();
+      assert.equal(fa.calls.filter((c) => c.ep === 'setFavorite').length, 1, 'premise: her unsave is out');
+      await signAs('u_bob'); assert.ok(bookOf(st, 'u_bob').includes('x_pizza'), 'premise: Bob has x_pizza saved, separately');
+      oldReply.resolve(); await flush(); await flush();
+      S.ui.nav.tab({ name: 'home' }); await flush(); S.click('.rlist .rcard[data-rid="la_musa"]'); await flush(); await flush();
+      S.click('.store-nav [data-act="fav"]'); await flush(); await flush();
+      assert.ok(bookOf(st, 'u_bob').includes('x_pizza'), '🔴 C1B-INPLACE: her late answer never edits Bob\'s confirmed book');
+    } finally { S.w.close(); } }
+});
+
 test('PUSH-SHELL-11 (Codex r1 P1-1): the uid switches WHILE an opt-in waits on the OS ⇒ nothing is sent under the new person\'s token (no register, no consent, no prefs of theirs); the token minted for A meanwhile is invalidated', async () => {
   const st = g7Store(G7_PROFILE({ promos: true }));
   const { S, f, srv, fb } = await pushBoot({ storage: st });
@@ -7121,12 +7237,24 @@ for (const who of [null, 'u_bob']) {
     } finally { S.w.close(); }
   });
 }
+test('r3 GATE-UNSTAMPED (upgrade, delayed auth — Codex #494 #7): an unstamped cart while the session is still settling ⇒ a store tap is HELD, then DROPPED at the settle (a missing stamp is a mismatch), and the cart is wiped', async () => {
+  const st = memStorage(cartOf('x_pizza', anyDish().key));
+  const g = gateQ(); const { S } = await relaunch(st, null, { fbOpts: { persisted: null, authGate: g } });
+  try {
+    await until(() => S.q('.rlist .rcard[data-rid="x_pizza"]')); S.click('.rlist .rcard[data-rid="x_pizza"]'); await flush();
+    assert.equal(S.ui.store(), null, 'premise: the tap is held until the session settles');
+    await release(g);
+    assert.equal(st.getItem('capp:x_pizza:cart'), null, 'the unstamped cart is wiped');
+    assert.equal(S.ui.store(), null, '🔴 R3-GATE-UNSTAMPED: the held tap is dropped (never replayed into nobody\'s records)');
+    assert.equal(st.getItem(OWNER), 'guest', 'then stamped');
+  } finally { S.w.close(); }
+});
 test('r3 GATE-UNSTAMPED (upgrade): records with NO stamp are nobody\'s — the settling guest gets none of them', async () => {
   const st = memStorage(cartOf('x_pizza', anyDish().key));
   const { S } = await relaunch(st, null);
   try {
     await flush(); await flush();
-    assert.equal(recOf(st.getItem('capp:x_pizza:cart')), null, '🔴 R3-GATE-UNSTAMPED: an unstamped record is wiped at settle (a missing stamp is a mismatch)');
+    assert.equal(st.getItem('capp:x_pizza:cart'), null, '🔴 R3-GATE-UNSTAMPED: an unstamped record is wiped at settle (a missing stamp is a mismatch)');   // the RAW key (Codex #492: recOf reads null for any untagged record)
     assert.equal(st.getItem(OWNER), 'guest', 'then stamped');
   } finally { S.w.close(); }
 });
@@ -7973,6 +8101,35 @@ test('G5-SWITCH: a refused exit leaves the invalidation owed (no live token) —
     assert.ok(calls > c0, '🔴 G5-SWITCH: the switch did not retry the owed invalidation');
     assert.equal(S.replaced.length, 0, '🔴 G5-SWITCH: the switch reloaded while Ana\'s invalidation is still owed');
     f.plugin.unregister = un;
+  } finally { S.w.close(); }
+});
+// Codex #481 #1: another tab's «Listo» as Bob (his completion mark + cached profile on the shared device) while Ana's switch restart is
+// refused (her invalidation owed) ⇒ the screen is back, S.member still Ana, the SDK's user Bob — the Cuenta shows NEITHER person
+test('ID-MIX (Codex #481 #1): the SDK\'s user is not the applied member — the neutral hero, nothing personal of either person, the member rows inert (Direcciones / Notificaciones never open), still so a minute later; «Cerrar sesión» stays the way out', async () => {
+  const storage = g7Store(G7_PROFILE({ promos: true }));
+  const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' }, storage });
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1);
+    S.click('[data-act="notifs-back"]'); await flush();
+    f.plugin.unregister = async () => { throw new Error('fcm down'); };
+    S.click('[data-act="signout"]'); await flush(); await flush(); await flush(4000); await flush();
+    assert.ok(JSON.parse(storage.getItem('capp:push:v1')).owed, 'premise: the invalidation is owed');
+    storage.setItem('capp:member_complete', JSON.stringify({ v: 1, uid: 'u_bob' }));
+    DA.rememberProfile(storage, { uid: 'u_bob', name: 'Bob Ruiz', phone: '+50495551234', email: 'bob.ruiz@gmail.com', promos: false });
+    const { authMod } = await fb.loadSdk();
+    await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush(); await flush(); await flush(4000); await flush();
+    assert.equal(S.replaced.length, 0, 'premise: the restart was refused'); assert.equal(S.q('#swap'), null, 'premise: the screen is back');
+    S.click('.tabbar [data-tab="account"]'); await flush();
+    const personal = /Bob|Ruiz|bob\.ruiz|Ana|ana\.perez|9555|9612/;
+    assert.ok(S.q('.acct-hero .av.ph'), '🔴 ID-MIX: the neutral hero');
+    assert.ok(!personal.test(S.q('.flow').textContent), '🔴 ID-MIX: nothing personal of either person');
+    assert.deepEqual(['.rows [data-act="tab"][data-tab="orders"]', '[data-act="addresses"]', '[data-act="sub-notifs"]'].map((k) => S.q('.flow ' + k).getAttribute('aria-disabled')), ['true', 'true', 'true'], '🔴 ID-MIX: the member rows inert');
+    S.click('.flow [data-act="addresses"]'); await flush(); assert.equal(S.q('.addrlist'), null, '🔴 ID-MIX: Direcciones does not open');
+    S.click('.flow [data-act="sub-notifs"]'); await flush(); await flush(); assert.equal(promosRow(S), null, '🔴 ID-MIX: Notificaciones does not open');
+    await flush(60000); S.click('.tabbar [data-tab="home"]'); await flush(); S.click('.tabbar [data-tab="account"]'); await flush();
+    assert.ok(S.q('.acct-hero .av.ph') && !personal.test(S.q('.flow').textContent), '🔴 ID-MIX: still neutral a minute later, after a re-render');
+    assert.equal(S.q('.flow [data-act="signout"]').getAttribute('aria-disabled'), null, '«Cerrar sesión» stays live (the way out)');
   } finally { S.w.close(); }
 });
 // G5 (PLAN-capp-multitab-gate-r7 §4 G5): the phone's invalidation GATES the exit — it fails ⇒ «Cerrar sesión» is refused (the SDK never
@@ -9043,4 +9200,251 @@ test('V11-RELOAD (Codex #442 #2): a reload of the link world\'s /r/{rid}/pago on
     assert.equal(R.q('.tabbar'), null, '🔴 V11-RELOAD: the deferred reload lost the link world (the tab bar is back)');
     assert.deepEqual(R.qa('.credit').filter((c) => /Enviado por/.test(c.textContent)).map(txt), ['Enviado por Sherpa'], '🔴 V11-RELOAD: the credit is not drawn once after the deferred reload');
   } finally { R.w.close(); }
+});
+
+// ── V-10 (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit C9wiJNfW, owner-approved 11-27; 3a editMyAddress / deleteMyAddress @ ADDR_REF):
+// edit / delete ONE saved address. Every served body is 3a's REAL handler's (fixtures/addr), answered only for the exact recorded request ──
+const aeOpen = async (S, id) => { await toDirecciones(S); S.click(`.addrlist [data-act="addr-edit"][data-id="${id}"]`); await flush(); };
+const typeIn = (S, sel, v) => { const el = S.q(sel); el.value = v; el.dispatchEvent(new S.w.Event('input', { bubbles: true })); };
+const dirLabels = (S) => S.qa('.addrlist [data-act="addr-use"] .t b').map(txt);
+test('V10-PENCIL (frame 2): the pencil opens «Editar dirección» for THAT address — the detected line, «Nombre» / «Referencia» filled, «Guardar» disabled until a change (Q2), «Eliminar dirección» last', async () => {
+  const { S, addr } = await dirBoot();
+  try {
+    await aeOpen(S, AID.trabajo);
+    assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', '🔴 V10-PENCIL: the edit step');
+    assert.deepEqual([S.q('#aedit-label').value, S.q('#aedit-ref').value, txt(S.q('.edaddr .where'))], ['Trabajo', 'Torre 2, piso 5', 'Blvd. Morazán, Tegucigalpa'], '🔴 V10-PENCIL: this address\'s own fields');
+    assert.ok(S.q('[data-act="aedit-save"]').disabled, '🔴 V10-PENCIL: «Guardar» disabled while nothing changed');
+    typeIn(S, '#aedit-label', 'Oficina'); assert.equal(S.q('[data-act="aedit-save"]').disabled, false, '🔴 V10-PENCIL: a change enables «Guardar»');
+    typeIn(S, '#aedit-label', ''); assert.ok(S.q('[data-act="aedit-save"]').disabled, 'an empty name is no valid change (the server\'s 1–40)');
+    assert.equal(txt(S.q('.edaddr .rowbtn.danger')), 'Eliminar dirección', 'the destructive row last');
+    assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+test('V10-EDIT (frames 4a / 4b): a changed name + reference ⇒ ONE editMyAddress with ONLY the changed fields and the pair last SEEN; on the 200 back on «Direcciones», the row renamed in place, ONE toast «Dirección guardada.», the device copy updated', async () => {
+  const { S, addr, st } = await dirBoot({ edits: ['v10_edit_trabajo'] });
+  try {
+    await aeOpen(S, AID.trabajo);
+    typeIn(S, '#aedit-label', 'Oficina'); typeIn(S, '#aedit-ref', 'Torre 2, piso 6');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush(); await flush();
+    const w = addr.calls.filter((c) => c.ep === 'editMyAddress');
+    assert.equal(w.length, 1, '🔴 V10-EDIT: ONE edit sent'); assert.deepEqual(w[0].body, ADX.scenarios.v10_edit_trabajo.req, '🔴 V10-EDIT: exactly the recorded request');
+    assert.equal(txt(S.q('.topbar h1')), 'Direcciones', '🔴 V10-EDIT: back on the list');
+    assert.deepEqual(dirLabels(S), ['Casa · en uso', 'Oficina'], '🔴 V10-EDIT: the row renamed in place');
+    assert.equal(txt(S.q('#toast')), 'Dirección guardada.', '🔴 V10-EDIT: one toast');
+    const c = addrStored(st); assert.equal(c.addresses.find((a) => a.id === AID.trabajo).details, 'Torre 2, piso 6', 'the device copy follows'); assert.deepEqual([c.default_address, c.default_address_rev], [AID.casa, 0], 'not the selection ⇒ the pair unchanged');
+    assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+test('V10-EDIT-STALE (frame 6, Q6): a 409 ⇒ ONE owned re-read, the RE-READ pair adopted (never the 409 body), the sand line, the typed value KEPT and «Guardar» live', async () => {
+  const { S, addr, st } = await dirBoot({ reads: ['v10_profile_edited_trabajo', 'v10_profile_edited_casa'], edits: ['v10_edit_stale'] });
+  try {
+    await aeOpen(S, AID.trabajo);
+    assert.equal(S.q('#aedit-label').value, 'Oficina', 'premise: the device saw «Oficina» (Casa, rev 0)');
+    typeIn(S, '#aedit-label', 'Trabajo');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush(); await flush(); await flush();
+    assert.deepEqual(addr.calls.filter((c) => c.ep === 'editMyAddress').map((c) => c.body), [ADX.scenarios.v10_edit_stale.req], '🔴 V10-EDIT-STALE: ONLY the changed field is sent, with the pair last SEEN');
+    assert.equal(addrReads(addr).length, 2, '🔴 V10-EDIT-STALE: ONE re-read after the 409');
+    assert.match(txt(S.q('.edaddr .sandline')), /^Esta dirección cambió en otro dispositivo\./, '🔴 V10-EDIT-STALE: the sand line');
+    assert.equal(S.q('#aedit-label').value, 'Trabajo', '🔴 V10-EDIT-STALE: the typed value kept');
+    assert.equal(S.q('[data-act="aedit-save"]').disabled, false, 'one more tap saves');
+    const c = addrStored(st); assert.deepEqual([c.default_address, c.default_address_rev], [AID.casa, 1], '🔴 V10-REREAD: the re-read pair (rev 1), never the 409 body\'s');
+    assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+test('V10-DEL (frame 7 → 8b-like): «Eliminar dirección» ⇒ the confirm sheet (no in-use caution for Trabajo); confirm ⇒ ONE deleteMyAddress with the pair last SEEN; back on the list without it, Casa still in use, ONE toast «Dirección eliminada.»', async () => {
+  const { S, addr, st } = await dirBoot({ dels: ['v10_del_trabajo'] });
+  try {
+    await aeOpen(S, AID.trabajo);
+    S.click('[data-act="aedit-del"]'); await flush();
+    assert.equal(txt(S.q('#layer .errsheet h2')), '¿Eliminar esta dirección?', '🔴 V10-DEL: the confirm sheet');
+    assert.equal(S.q('#layer .errsheet .sandline'), null, 'not the address in use: no caution');
+    assert.equal(addr.calls.filter((c) => c.ep === 'deleteMyAddress').length, 0, 'nothing sent before the confirm');
+    S.click('#layer [data-act="adel-confirm"]'); await flush(); await flush(); await flush();
+    assert.deepEqual(addr.calls.filter((c) => c.ep === 'deleteMyAddress').map((c) => c.body), [ADX.scenarios.v10_del_trabajo.req], '🔴 V10-DEL: ONE delete, the recorded request');
+    assert.deepEqual(dirLabels(S), ['Casa · en uso'], '🔴 V10-DEL: the row left the list');
+    assert.equal(txt(S.q('#toast')), 'Dirección eliminada.', '🔴 V10-DEL: one toast');
+    const c = addrStored(st); assert.deepEqual([c.addresses.map((a) => a.id), c.default_address, c.default_address_rev], [[AID.casa], AID.casa, 0], 'the device copy: Casa alone, the pair unchanged');
+    assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+test('V10-DEL-DEFAULT (frames 8a / 8b / 8c, Q3): the address IN USE — the sheet adds the caution; on the 200 no row says «en uso», nothing is picked for the person, the pair is the server\'s (null, rev 1), Inicio reads «Tu ubicación»', async () => {
+  const { S, addr, st } = await dirBoot({ dels: ['v10_del_casa'] });
+  try {
+    await aeOpen(S, AID.casa);
+    S.click('[data-act="aedit-del"]'); await flush();
+    assert.match(txt(S.q('#layer .errsheet .sandline')), /^Es tu dirección en uso\./, '🔴 V10-DEL-DEFAULT: the in-use caution (8a)');
+    S.click('#layer [data-act="adel-confirm"]'); await flush(); await flush(); await flush();
+    assert.deepEqual(addr.calls.filter((c) => c.ep === 'deleteMyAddress').map((c) => c.body), [ADX.scenarios.v10_del_casa.req], 'the recorded request');
+    assert.deepEqual(dirLabels(S), ['Trabajo'], '🔴 V10-DEL-DEFAULT: no row says «en uso» (8b)');
+    const c = addrStored(st); assert.deepEqual([c.default_address, c.default_address_rev], [null, 1], '🔴 V10-DEL-DEFAULT: the server\'s pair — the selection cleared, the rev bumped');
+    S.click('.tabbar [data-tab="home"]'); await flush();
+    assert.doesNotMatch(txt(S.q('.addr-btn')), /Casa|Trabajo/, '🔴 V10-DEL-DEFAULT: Inicio never names a deleted or auto-picked address (8c)');
+    assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+test('V10-STALE-FORMS: a forms-side selection change with NO rev bump (Mamá) ⇒ the delete is refused 409, ONE re-read, the sand line in the sheet; one more tap sends the RE-READ pair and lands (premise: the fresh pair succeeds)', async () => {
+  const { S, addr } = await dirBoot({ reads: ['profile_default_casa', 'v10_profile_mama'], dels: ['v10_del_stale_forms', 'v10_del_after_reread'] });
+  try {
+    await aeOpen(S, AID.trabajo);
+    S.click('[data-act="aedit-del"]'); await flush();
+    S.click('#layer [data-act="adel-confirm"]'); await flush(); await flush(); await flush(); await flush();
+    assert.match(txt(S.q('#layer .errsheet .sandline')), /^Esta dirección cambió en otro dispositivo\./, '🔴 V10-STALE-FORMS: the 409 is said calmly in the sheet');
+    assert.equal(addrReads(addr).length, 2, 'ONE re-read');
+    S.click('#layer [data-act="adel-confirm"]'); await flush(); await flush(); await flush();
+    assert.deepEqual(addr.calls.filter((c) => c.ep === 'deleteMyAddress').map((c) => c.body), [ADX.scenarios.v10_del_stale_forms.req, ADX.scenarios.v10_del_after_reread.req], '🔴 V10-STALE-FORMS: the second send carries the re-read pair (Mamá)');
+    assert.equal(txt(S.q('#toast')), 'Dirección eliminada.', 'premise: the fresh pair succeeds');
+    assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+test('V10-QUOTE: after deleting the address IN USE, a store\'s checkout is never seeded from it — the device location (or nothing) seeds, never the deleted pin', async () => {
+  const { S } = await dirBoot({ dels: ['v10_del_casa'] });
+  try {
+    await aeOpen(S, AID.casa);
+    S.click('[data-act="aedit-del"]'); await flush(); S.click('#layer [data-act="adel-confirm"]'); await flush(); await flush(); await flush();
+    S.click('.tabbar [data-tab="home"]'); await flush();
+    S.click('.rlist .rcard[data-rid="x_pizza"]'); await flush();
+    const ui = S.ui.store().ui; ui.cart.inc(ui.menu.dishes.find((d) => !d.launcher && !d.variantOf && !ui.menu.pickupOnlyCats.has(String(d.cat))).key); ui.render();
+    S.click('#cart-bar'); S.click('[data-act="checkout"]'); await flush(); await flush();
+    const c = casaOf(), p = ui.state.flow.pin;
+    assert.ok(!(p && p.lat === c.lat && p.lng === c.lng && p.confirmed), '🔴 V10-QUOTE: the deleted address still seeds the checkout');
+    assert.notEqual(addrBold(S), 'Casa · Col. Trejo, San Pedro Sula', '🔴 V10-QUOTE: the checkout row names the deleted address');
+  } finally { S.w.close(); }
+});
+test('V10-EMPTY (frame 9): the last address deleted ⇒ «Direcciones» draws the empty block «Sin direcciones guardadas» above «Agregar dirección»', async () => {
+  const { S } = await dirBoot({ reads: ['v10_profile_no_casa'], dels: ['v10_del_last'] });
+  try {
+    await aeOpen(S, AID.trabajo);
+    S.click('[data-act="aedit-del"]'); await flush(); S.click('#layer [data-act="adel-confirm"]'); await flush(); await flush(); await flush();
+    assert.equal(txt(S.q('.empty.book b')), 'Sin direcciones guardadas', '🔴 V10-EMPTY: the empty book');
+    assert.ok(S.q('.addrlist [data-act="addr-new"]'), '«Agregar dirección» stays');
+  } finally { S.w.close(); }
+});
+test('V10-FIELDS parity: the client\'s editFieldsOk (a malformed edit never leaves the device) answers EXACTLY as 3a\'s REAL fieldsOk at ADDR_REF over every boundary', () => {
+  const { editFieldsOk } = require('./capp-signup-api.js');
+  const cases = [null, [], 'x', {}, { label: 'A' }, { label: '' }, { label: 'x'.repeat(40) }, { label: 'x'.repeat(41) }, { label: 7 }, { details: 'abc' }, { details: 'ab' }, { details: 'x'.repeat(200) }, { details: 'x'.repeat(201) },
+    { detected: 'D', lat: 0, lng: 0 }, { detected: '', lat: 0, lng: 0 }, { detected: 'D', lat: 90, lng: 180 }, { detected: 'D', lat: 90.1, lng: 0 }, { detected: 'D', lat: 0, lng: -180.1 }, { detected: 'D', lat: NaN, lng: 0 },
+    { lat: 1, lng: 1 }, { detected: 'D' }, { detected: 'D', lat: '1', lng: 1 }, { label: 'A', details: 'abc', detected: 'D', lat: 1, lng: 1 }, { label: 'A', other: 1 }, { id: 'a_abcdef' }];
+  const drift = cases.filter((f) => editFieldsOk(f) !== MYA.fieldsOk(f));
+  assert.ok(cases.some((f) => MYA.fieldsOk(f)) && cases.some((f) => !MYA.fieldsOk(f)), 'premise: the table has both answers');
+  assert.deepEqual(drift, [], '🔴 V10-FIELDS: the client\'s rule drifted from the handler\'s');
+});
+test('V10-PIN (frame 3, Q4): «Mover el pin» opens the existing pin editor ON the stored pin; «Listo» hands the new centre back to the step («Guardar» live); the save sends the pin unit WHOLE with the stored detected text — the address IN USE, so the rev bumps', async () => {
+  const { S, addr, st } = await dirBoot({ runtime: { ...G7_RUNTIME, mapsKey: 'k_test' }, edits: ['v10_edit_casa_pin'] });
+  try {
+    const made = [], to = ADX.scenarios.v10_edit_casa_pin.req.fields;
+    S.w.google = { maps: { Map: class { constructor(el, o) { this.c = o.center; made.push(this); } addListener() {} getCenter() { const c = this.c; return { lat: () => c.lat, lng: () => c.lng }; } setOptions() {} } } };
+    await aeOpen(S, AID.trabajo);   // NOT the address in use: the editor must open on ITS pin, never the location in use (Casa)
+    S.click('[data-act="aedit-pin"]'); await flush(); await flush();
+    assert.deepEqual([made.at(-1).c.lat, made.at(-1).c.lng], [trabajoOf().lat, trabajoOf().lng], '🔴 V10-PIN: the editor opens on the STORED pin');
+    S.click('#layer [data-act="lclose"]'); await flush(); S.click('[data-act="aedit-back"]'); await flush();
+    assert.equal(S.q('[data-act="aedit-save"]'), null, 'premise: «Cancelar» changed nothing and back left the step');
+    await aeOpen(S, AID.casa);
+    S.click('[data-act="aedit-pin"]'); await flush(); await flush();
+    const m = made.at(-1); assert.ok(m, 'premise: the pin editor\'s map');
+    assert.deepEqual([m.c.lat, m.c.lng], [casaOf().lat, casaOf().lng], 'and on Casa\'s own pin');
+    m.c = { lat: to.lat, lng: to.lng };   // the person drags the map
+    S.click('#layer [data-act="pin-done"]'); await flush();
+    assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', '🔴 V10-PIN: «Listo» returns to the step');
+    assert.equal(S.q('[data-act="aedit-save"]').disabled, false, '🔴 V10-PIN: «Guardar» live after a move');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush(); await flush();
+    assert.deepEqual(addr.calls.filter((c) => c.ep === 'editMyAddress').map((c) => c.body), [ADX.scenarios.v10_edit_casa_pin.req], '🔴 V10-PIN: the pin unit whole, the stored detected text (Q4), nothing else');
+    const c = addrStored(st), casa = c.addresses.find((a) => a.id === AID.casa);
+    assert.deepEqual([casa.lat, casa.lng, c.default_address_rev], [to.lat, to.lng, 1], '🔴 V10-PIN: the device copy moved; the address in use ⇒ the server\'s bumped rev');
+    assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+test('V10-SAVE (frames 4a / 5): while the save is out every control is inert («Guardando…», the back arrow disabled, the delete row inert); a failed save ⇒ ONE re-read, the calm line «No pudimos guardar los cambios. Probá de nuevo.», the typed value kept, «Guardar» live again', async () => {
+  let fail; const held = new Promise((_, rej) => { fail = rej; }); held.catch(() => {});
+  const { S, addr } = await dirBoot({ ugate: () => held });
+  try {
+    await aeOpen(S, AID.trabajo);
+    typeIn(S, '#aedit-label', 'Oficina');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush();
+    const pill = S.q('[data-act="aedit-save"]');
+    assert.deepEqual([txt(pill), pill.disabled, S.q('[data-act="aedit-back"]').disabled, S.q('[data-act="aedit-del"]').getAttribute('aria-disabled'), S.q('#aedit-label').disabled], ['Guardando…', true, true, 'true', true], '🔴 V10-SAVE: 4a — every control inert while the save is out');
+    const before = addrReads(addr).length;
+    fail(new Error('offline')); await flush(); await flush(); await flush(); await flush();
+    assert.equal(addrReads(addr).length, before + 1, '🔴 V10-SAVE: ONE re-read after the failure');
+    assert.equal(txt(S.q('.edaddr .err span')), 'No pudimos guardar los cambios. Probá de nuevo.', '🔴 V10-SAVE: 5 — the calm line');
+    assert.deepEqual([S.q('#aedit-label').value, S.q('[data-act="aedit-save"]').disabled], ['Oficina', false], '🔴 V10-SAVE: the typed value kept, «Guardar» live');
+  } finally { S.w.close(); }
+});
+// Codex #481 #2: EVERY exit waits for the save — the device Back and a tab too (the shell's own arrow already did, 4a)
+test('V10-LOCK (Codex #481 #2): while the save is out a device Back and a tab tap change nothing; the save lands on ITS address and leaves with «Dirección guardada.»', async () => {
+  let go; const held = new Promise((r) => { go = r; });
+  const { S, addr, st } = await dirBoot({ edits: ['v10_edit_trabajo'], ugate: () => held });
+  try {
+    await aeOpen(S, AID.trabajo);
+    typeIn(S, '#aedit-label', 'Oficina'); typeIn(S, '#aedit-ref', 'Torre 2, piso 6');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush();
+    assert.equal(txt(S.q('[data-act="aedit-save"]')), 'Guardando…', 'premise: the save is out');
+    { const b = S.q('[data-act="aedit-back"]'); assert.ok(b && b.disabled, 'premise: the back arrow is locked');   // frame 4a draws it dimmed (MOCKUP .iconbtn[disabled])
+      assert.equal(S.w.getComputedStyle(b).opacity, '0.45', '🔴 V10-BACK-DIM: frame 4a — the locked back arrow is drawn dimmed, as the mockup'); }
+    S.w.history.back(); await flush(); await flush();
+    assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', '🔴 V10-LOCK: a device Back waits for the save');
+    S.click('.tabbar [data-tab="home"]'); await flush();
+    assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', '🔴 V10-LOCK: a tab waits for the save');
+    go(); await flush(); await flush(); await flush(); await flush();
+    assert.match(txt(S.q('#toast')), /Dirección guardada\./, '🔴 V10-LOCK: the save landed and left');
+    const t = addrStored(st).addresses.find((a) => a.id === AID.trabajo);
+    assert.deepEqual([t.label, t.details], ['Oficina', 'Torre 2, piso 6'], '🔴 V10-LOCK: the device keeps what the server saved');
+    assert.equal(addr.calls.filter((c) => c.ep === 'editMyAddress').length, 1); assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+// Codex #481 #3: the edit map is the step's own sheet — a device Back closes it (back on the step), and its «Listo» never becomes the
+// device's delivery location
+test('V10-PIN-BACK (Codex #481 #3): a device Back on the edit map closes it and returns to the step — nothing moved, the delivery location untouched; the next Back leaves the step', async () => {
+  const { S, st } = await dirBoot({ runtime: { ...G7_RUNTIME, mapsKey: 'k_test' } });
+  try {
+    S.w.google = { maps: { Map: class { constructor(el, o) { this.c = o.center; } addListener() {} getCenter() { const c = this.c; return { lat: () => c.lat, lng: () => c.lng }; } setOptions() {} } } };
+    await aeOpen(S, AID.trabajo);
+    const loc0 = st.getItem('capp:guest_loc');
+    S.click('[data-act="aedit-pin"]'); await flush(); await flush();
+    assert.ok(S.q('#layer [data-act="pin-done"]'), 'premise: the edit map is up');
+    S.w.history.back(); await flush(); await flush();
+    assert.equal(S.q('#layer [data-act="pin-done"]'), null, '🔴 V10-PIN-BACK: the device Back closes the edit map');
+    assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', '🔴 V10-PIN-BACK: back on its step');
+    assert.equal(S.q('[data-act="aedit-save"]').disabled, true, 'nothing moved');
+    assert.equal(st.getItem('capp:guest_loc'), loc0, '🔴 V10-PIN-BACK: the delivery location untouched');
+    S.w.history.back(); await flush(); await flush();
+    assert.equal(S.q('.edaddr'), null, 'the next Back leaves the step'); assert.ok(S.q('.addrlist'), 'on «Direcciones»');
+    assert.equal(st.getItem('capp:guest_loc'), loc0, 'still untouched');
+  } finally { S.w.close(); }
+});
+// Codex #481 #4: a 409 keeps what the person CHANGED and refreshes what they did not from the re-read — the retry never re-sends an
+// untouched field (it would revert another device's edit)
+test('V10-409-UNTOUCHED (Codex #481 #4): after a 409 the untouched reference shows the re-read «Torre 2, piso 6» (another device\'s), the typed label stays; the retry sends ONLY the label with the re-read pair', async () => {
+  const { S, addr, st } = await dirBoot({ reads: ['profile_default_casa', 'v10_profile_edited_casa'], edits: ['v10_edit_stale_label', 'v10_edit_retry_label'] });
+  try {
+    await aeOpen(S, AID.trabajo);
+    assert.equal(S.q('#aedit-ref').value, 'Torre 2, piso 5', 'premise: this device saw «piso 5» (rev 0)');
+    typeIn(S, '#aedit-label', 'Mi trabajo');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush(); await flush(); await flush();
+    assert.match(txt(S.q('.edaddr .sandline')), /^Esta dirección cambió en otro dispositivo\./, 'premise: the 409');
+    assert.deepEqual([S.q('#aedit-label').value, S.q('#aedit-ref').value], ['Mi trabajo', 'Torre 2, piso 6'], '🔴 V10-409: the typed label kept, the untouched reference refreshed from the re-read');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush(); await flush(); await flush();
+    assert.deepEqual(addr.calls.filter((c) => c.ep === 'editMyAddress').map((c) => c.body), [ADX.scenarios.v10_edit_stale_label.req, ADX.scenarios.v10_edit_retry_label.req], '🔴 V10-409: the retry sends ONLY the changed field');
+    assert.deepEqual(addr.problems, []);
+    const t = addrStored(st).addresses.find((a) => a.id === AID.trabajo);
+    assert.deepEqual([t.label, t.details], ['Mi trabajo', 'Torre 2, piso 6'], '🔴 V10-409: the other device\'s reference survives');
+  } finally { S.w.close(); }
+});
+// Codex #481 #5 (MOCKUP-capp-address-edit B3): the shell's field-error idiom on the reference
+test('V10-REF (Codex #481 #5, B3): a reference under 3 letters marks its field (.fld.bad) with «Escribí una referencia de al menos 3 letras.» and «Guardar» waits — drawn again after a re-render; 3 letters clear both', async () => {
+  const { S } = await dirBoot({ runtime: { ...G7_RUNTIME, mapsKey: 'k_test' } });
+  try {
+    S.w.google = { maps: { Map: class { constructor(el, o) { this.c = o.center; } addListener() {} getCenter() { const c = this.c; return { lat: () => c.lat, lng: () => c.lng }; } setOptions() {} } } };
+    await aeOpen(S, AID.trabajo);
+    const fld = () => S.q('#aedit-ref').closest('.fld');
+    assert.equal(fld().classList.contains('bad'), false, 'premise: the stored reference is valid');
+    typeIn(S, '#aedit-ref', 'ab');
+    assert.ok(fld().classList.contains('bad'), '🔴 V10-REF: the field marked');
+    assert.equal(txt(fld().querySelector('.err')), 'Escribí una referencia de al menos 3 letras.', '🔴 V10-REF: the inline line');
+    assert.equal(S.q('[data-act="aedit-save"]').disabled, true, '«Guardar» waits');
+    S.click('[data-act="aedit-pin"]'); await flush(); await flush(); S.click('#layer [data-act="pin-done"]'); await flush();
+    assert.deepEqual([S.q('#aedit-ref').value, fld().classList.contains('bad'), txt(fld().querySelector('.err'))], ['ab', true, 'Escribí una referencia de al menos 3 letras.'], '🔴 V10-REF: drawn again after a re-render');
+    typeIn(S, '#aedit-ref', 'abc');
+    assert.deepEqual([fld().classList.contains('bad'), fld().querySelector('.err')], [false, null], '🔴 V10-REF: cleared at 3 letters');
+    assert.equal(S.q('[data-act="aedit-save"]').disabled, false, '«Guardar» live');
+  } finally { S.w.close(); }
 });

@@ -25,6 +25,7 @@ import { S3_SCENES } from './scenes-s3.mjs';
 import { OWED_SCENES } from './scenes-owed.mjs';   // --set owed: the owed slot (9.1 pills, 9.5 upsell, «Direcciones», C-2 rider 24-char fit — advisor 11-14)
 import { OWED2_SCENES } from './scenes-owed2.mjs';   // --set owed2: push (MOCKUP-capp-push r1), rule 11, the website sign-in, «Direcciones» (b), offers Slice A (advisor 11-14)
 import { C3_SCENES } from './scenes-c3.mjs';   // --set c3: C-3 «Tarjetas guardadas» (MOCKUP-capp-card-removal v2), the bundle packaged by pack-cards.cjs
+import { V10_SCENES } from './scenes-v10.mjs';   // --set v10: V-10 edit / delete a saved address (MOCKUP-capp-address-edit; feat/capp-v10-addr + Codex #481)
 import { LAUNCH_SCENES } from './scenes-launch.mjs';   // --set launch: C-1 / C-2 / V-5 / V-9 / V-11 (the launch stack; the bundle packaged by pack-launch.cjs)
 import { FX_SCENES } from './scenes-fx.mjs';   // --set fx: the functional re-shoot (D1/D2/D3/D6, G-A..C, rule-10 zero claims, D4 mount sheet, «wake» — advisor 11-14)   // --set s3: item S3 refusals vs MOCKUP-item-s3-refusals (a bundle WITH the sdkPay flag)   // --set tip: PLAN-capp-tip-step r6 vs MOCKUP-capp-tip-step-r2 (a bundle WITH the sdkPay flag)   // --set s2: a bundle packaged WITH the sdkPay flag (S2 method (A), advisor 11-09)
 
@@ -185,8 +186,8 @@ async function diffPair(id, a, b, tag) {
 const results = [];
 const SCENE_MS = 300000;   // the hard per-scene limit (5 min; advisor 11-22) — the slot's outer limit still kills the whole process group
 const SET = arg('--set', 'main');
-if (!['main', 's2', 'tip', 's3', 'c1', 'fx', 'owed', 'owed2', 'c3', 'launch'].includes(SET)) throw new Error(`--set ${SET}: main | s2 | tip | s3 | c1 | fx | owed | owed2 | c3 | launch`);
-const want = (SET === 's2' ? S2_SCENES : SET === 'tip' ? TIP_SCENES : SET === 's3' ? S3_SCENES : SET === 'c1' ? C1_SCENES : SET === 'fx' ? FX_SCENES : SET === 'owed' ? OWED_SCENES : SET === 'owed2' ? OWED2_SCENES : SET === 'c3' ? C3_SCENES : SET === 'launch' ? LAUNCH_SCENES : SCENES).filter((s) => !ONLY.length || ONLY.includes(s.name));
+if (!['main', 's2', 'tip', 's3', 'c1', 'fx', 'owed', 'owed2', 'c3', 'launch', 'v10'].includes(SET)) throw new Error(`--set ${SET}: main | s2 | tip | s3 | c1 | fx | owed | owed2 | c3 | launch | v10`);
+const want = (SET === 's2' ? S2_SCENES : SET === 'tip' ? TIP_SCENES : SET === 's3' ? S3_SCENES : SET === 'c1' ? C1_SCENES : SET === 'fx' ? FX_SCENES : SET === 'owed' ? OWED_SCENES : SET === 'owed2' ? OWED2_SCENES : SET === 'c3' ? C3_SCENES : SET === 'launch' ? LAUNCH_SCENES : SET === 'v10' ? V10_SCENES : SCENES).filter((s) => !ONLY.length || ONLY.includes(s.name));
 const write = (f, buf) => fs.writeFileSync(path.join(OUT, 'img', f), buf);
 for (const sc of want) {
   for (const theme of sc.themes || ['light']) {
