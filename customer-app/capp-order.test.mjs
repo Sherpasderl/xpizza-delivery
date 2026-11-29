@@ -172,7 +172,19 @@ test('the live order screen = the pre-receipt CappOrder byte for byte (base blob
     for (const status of ['new', 'preparing', 'ready', 'out', 'delivered', 'collected', 'cancelled']) for (const receiptOpen of [false, true]) for (const flags of [{}, { hold: true }, { tailOnly: true }, { hold: true, tailOnly: true }]) {
       const o = { ...ORDER, redeem, pay, mode, status, driver: status === 'out' ? 'Carlos' : null, lines: [...ORDER.lines, { n: '', name: 'Sin cantidad', extras: '', total: null }] };
       const c = { ...CTX, receiptOpen, ...flags };   // Codex rcpt r2: hold / tailOnly set on the LIVE screen change nothing
-      assert.equal(CappOrder.orderHtml(o, c), BASE.orderHtml(o, c), `🔴 RC-base: live render drifted (redeem ${redeem}, ${pay}, ${mode}, ${status}, open ${receiptOpen}, ${JSON.stringify(flags)})`); n++;
+      const tag = `(redeem ${redeem}, ${pay}, ${mode}, ${status}, open ${receiptOpen}, ${JSON.stringify(flags)})`;
+      if (pay !== 'card') assert.equal(CappOrder.orderHtml(o, c), BASE.orderHtml(o, c), `🔴 RC-base: live render drifted ${tag}`);
+      else {   // Codex #494 #2 / #495 #2: 'card' reaches the LIVE screen only from the cross-device tracker (this device's own order is cash /
+        // online): its «Pago» row says «Tarjeta» and it states no «Estado» it cannot know — everything else stays the base, byte for byte
+        const now = dom(CappOrder.orderHtml(o, c)), base = dom(BASE.orderHtml(o, c));
+        const rowsK = (d, k) => [...d.querySelectorAll('.rrow')].filter((r) => r.querySelector('.k') && r.querySelector('.k').textContent === k);
+        const pay1 = rowsK(now, 'Pago');
+        assert.ok(pay1.length === 0 || (pay1.length === 1 && pay1[0].lastElementChild.textContent === 'Tarjeta'), `🔴 RC-card: «Pago» is «Tarjeta» ${tag}`);
+        assert.equal(rowsK(now, 'Estado').length, 0, `🔴 RC-card: no «Estado» on a live card order ${tag}`);
+        for (const d of [now, base]) for (const k of ['Pago', 'Estado']) for (const r of rowsK(d, k)) r.remove();
+        assert.equal(now.innerHTML, base.innerHTML, `🔴 RC-base: live render drifted outside «Pago» / «Estado» ${tag}`);
+      }
+      n++;
     }
   assert.equal(n, 896);
 });

@@ -26,6 +26,8 @@
   };
 
   const FINAL = new Set(['delivered', 'collected', 'cancelled']);
+  // Codex #494 #3: the SERVER's pre-live statuses (3a my-orders.js PRE_LIVE: no tracking yet, so no track_token) — never shown as done
+  const PRE_LIVE = new Set(['pending_payment', 'scheduled', 'releasing']);
   // the tracker's own words where v6 and the tracker share a state, from their ONE source (status-view.js, synced byte-identical): the
   // «parada rápida» line and the calm copy of a claim with no driver name yet (advisor ruling 2026-11-01 — never retyped here)
   const SV = () => (typeof StatusView !== 'undefined' ? StatusView : (typeof require === 'function' ? require('./status-view.js') : null));
@@ -170,10 +172,10 @@
     // a past order's receipt (NOTE-getMyOrders-receipt): the tender is cash / card only — «Tarjeta», never digits (advisor 11-01); an
     // unknown tender or slot is not drawn (never guessed)
     const payKnown = !c.past || o.pay === 'cash' || o.pay === 'card' || o.pay === 'online';
-    const payText = o.pay === 'online' ? 'Pagado en línea · PixelPay' : c.past && o.pay === 'card' ? 'Tarjeta' : 'Efectivo ' + (del ? 'al entregar' : 'al recoger');
+    const payText = o.pay === 'online' ? 'Pagado en línea · PixelPay' : o.pay === 'card' ? 'Tarjeta' : 'Efectivo ' + (del ? 'al entregar' : 'al recoger');   // Codex #494 #2: the receipt's tender on the cross-device tracker too (this device's own order is never 'card')
     // advisor 11-01: a past order states no payment status it cannot know — «Se cobra al …» is false once done, and a cancelled card
     // order's refund is not ours to guess ⇒ Estado only for a card order that was delivered / collected («Confirmado»)
-    const estado = !c.past || ((o.pay === 'card' || o.pay === 'online') && (st === 'delivered' || st === 'collected'));
+    const estado = !c.past ? o.pay !== 'card' : ((o.pay === 'card' || o.pay === 'online') && (st === 'delivered' || st === 'collected'));   // Codex #495 #2: a card order on the live (cross-device) view states no payment status it cannot know
     // S2: an sdk order's card is HELD, charged on delivery — «Pagado en línea / Confirmado» would be false: the Pago rows (pay.rows, checkout
     // v2 frame 8) take their place at the head of «Pago y entrega»; none on a cancelled order (nothing will be charged)
     const payLines = gst ? `<div class="rrow"><span class="k">Cuándo</span><span>${esc(gst.placedText || '')}</span></div><div class="rrow"><span class="k">Entrega</span><span>${esc(gst.typeText)}</span></div>` : `${pay ? (st === 'cancelled' ? '' : pay.rows) : ''}${payKnown && !pay ? `<div class="rrow"><span class="k">Pago</span><span>${payText}</span></div>${estado ? `<div class="rrow"><span class="k">Estado</span><span>${o.pay === 'online' || (c.past && o.pay === 'card') ? 'Confirmado' : 'Se cobra al ' + (del ? 'entregar' : 'recoger')}</span></div>` : ''}` : ''}${c.past && !o.whenText ? '' : `<div class="rrow"><span class="k">Cuándo</span><span>${esc(o.whenText || 'Lo antes posible')}</span></div>`}${o.phoneText ? `<div class="rrow"><span class="k">WhatsApp</span><span>${esc(o.phoneText)}</span></div>` : ''}`;
@@ -213,5 +215,5 @@
     if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
     return to === 'maps' ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}` : to === 'waze' ? `https://waze.com/ul?ll=${lat},${lng}&navigate=yes` : null;
   }
-  return { orderHtml, helpSheetHtml, navUrl, textLines, statusCopy, pastStatusText, TOKEN_RE, schedPhase, routePoint, fromTracking, clockText, FINAL, SCHED, REVIEW_AFTER_MS };
+  return { orderHtml, helpSheetHtml, navUrl, textLines, statusCopy, pastStatusText, TOKEN_RE, schedPhase, routePoint, fromTracking, clockText, FINAL, PRE_LIVE, SCHED, REVIEW_AFTER_MS };
 });

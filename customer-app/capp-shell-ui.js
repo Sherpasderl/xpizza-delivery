@@ -813,6 +813,7 @@
       auth = CappAuthState.createAuthState({ subscribe: fbAuth.subscribe, timers: T });
       auth.onChange((st) => {
         storeAuth();
+        if (S.xorder && !xLive(S.xorder.gen, S.xorder.uid)) { xDrop(); if (S.tab === 'xorder' && !S.store) nav.tab({ name: 'orders' }); }   // Codex #494 #1
         // r3 (owner 11-19): a member ADMITTED here left — a sign-out (ours or the SDK's) or another account — ⇒ the restart, never an
         // in-place reset (the push exit first: the device forgets her token while a session still can)
         const u0 = st === 'member' && auth.user ? auth.user() : null;
@@ -981,6 +982,7 @@
         if (!hydrating && !navQuiet && ['home', 'search', 'orders', 'account'].includes(entry.name)) leaveLink();   // V-11: an app tab leaves the link world
         if (!hydrating) cancelRoute();   // any user navigation cancels a pending cold link
         reorderGen++;   // … and voids a «Volver a pedir» tap still awaiting its receipt (Codex backfill P2: a round trip to the same tab)
+        if (entry.name !== 'xorder') xDrop();   // V-3 (b) + Codex #494 #4/#5: memory-only — a tracker AND a pending «Ver seguimiento» read end on any navigation, before every early return
         if (entry.name === 'store') { storeRoute = { step: 'store' }; if (!mountStore(entry)) T.setTimeout(() => nav.back(), 0); else if (S.reopenCart === entry.rid && S.store) { S.reopenCart = null; clearHandoff(); S.store.ui.openCart(); S.store.ui.resumeVerification(); } else if (S.reorderOpen === entry.rid && S.store) { S.reorderOpen = null; S.store.ui.openCart(); toast('Pedido cargado en tu carrito'); } reflect(); return; }
         if (entry.name !== 'store') { S.reorder = null; S.held = null; S.carry = null; }
         if (entry.name !== 'delacct' && S.del) { S.del = null; unguardDel(); }   // C-1: the step's state is made at each open and dropped on leave
@@ -990,11 +992,10 @@
         if (entry.name === 'cards') { if (!cardsOn()) { T.setTimeout(() => nav.tab({ name: 'account' }), 0); return; } S.tab = 'cards'; cardsLoad(false); renderNow(); return; }   // C-3: one read per open
         if (entry.name === 'legal') { S.tab = 'legal'; renderNow(); askLegal(); return; }   // C-2: a step of Cuenta (members and guests)
         if (entry.name === 'delacct') { if (!delOn()) { T.setTimeout(() => nav.tab({ name: 'account' }), 0); return; } S.tab = 'delacct'; S.del = delOpen(); renderNow(); return; }   // C-1: dark ⇒ bounce
-        if (entry.name !== 'xorder' && S.xorder) xDrop();   // V-3 (b): memory-only — gone when the screen is left
         if (entry.name === 'xorder') { if (!S.xorder) { T.setTimeout(() => nav.tab({ name: 'orders' }), 0); return; } S.tab = 'xorder'; renderNow(); return; }
         if (entry.name === 'receipt') { if (!openReceipt(entry.oid)) { T.setTimeout(() => nav.tab({ name: 'orders' }), 0); return; } S.tab = 'receipt'; renderNow(); return; }
         if (entry.name === 'notifs') { if (!notifsOk()) { T.setTimeout(() => nav.back(), 0); return; } S.tab = 'notifs'; if (pushUi()) pushRefresh(); renderNow(); return; }
-        if (entry.name === 'orders') { S.tab = 'orders'; loadOrders(); resumeOrder(); dir.visit(); renderNow(); return; }
+        if (entry.name === 'orders') { S.tab = 'orders'; guestRefresh(); loadOrders(); resumeOrder(); dir.visit(); renderNow(); return; }
         S.tab = entry.name; dir.visit(); dir.revalidate(); loadMenus();
         renderNow(x && x.restored ? x.restored : null);
       },
@@ -1082,7 +1083,7 @@
       for (const r of rd.active) {
         if ((local && r.order_id === local.order_id) || r.order_id === finalId) continue;
         const st = storeOfRid(r.restaurant); if (!st) continue;   // a store the directory no longer lists: not drawn (reported)
-        active.push({ store: st, oid: r.order_id, numText: r.display_number ? `Orden #${r.display_number}` : null, whenText: whenOf(r.ts), total: r.total, itemsLine: r.items_text, statusText: statusText(r.status, r.order_type || 'delivery'), trackable: !!(S.member && suApi && fbAuth) });   // V-3 (b): «Ver seguimiento» reads its receipt
+        active.push({ store: st, oid: r.order_id, numText: r.display_number ? `Orden #${r.display_number}` : null, whenText: whenOf(r.ts), total: r.total, itemsLine: r.items_text, statusText: CappOrder.PRE_LIVE.has(r.status) ? (r.status === 'pending_payment' ? '' : CappOrder.SCHED.C.t) : statusText(r.status, r.order_type || 'delivery'), trackable: !!(S.member && suApi && fbAuth) && !CappOrder.PRE_LIVE.has(r.status) });   // V-3 (b): «Ver seguimiento» reads its receipt · Codex #494 #3: a pre-live order has no tracker and is never shown as done (pending_payment: no line yet — owner mockup owed)
       }
       const past = rd.past.map((r) => { const st = storeOfRid(r.restaurant); return st ? { store: st, oid: r.order_id, dateText: dateOf(r.ts), total: r.total, itemsLine: r.items_text, again: reorderable(recipeOf(r.items, r.recipe_format)), rateHtml: rowRateHtml(r) } : null; }).filter(Boolean);
       const again = rd.phase === 'ready' ? againGroups(rows, rd.past) : [];
@@ -1092,7 +1093,7 @@
       if (ownerNow() === 'guest') {
         const gp = guestOrdersRead().filter((g) => !(local && g.order_id === local.order_id)).map((g) => {
           const st = storeOfRid(g.rid); if (!st) return null;
-          const x = g.last_status === 'cancelled' ? ['Cancelado'] : CappOrder.FINAL.has(g.last_status) ? null : ['Sin seguimiento', CappOrder.pastStatusText(g.last_status, g.type)];
+          const x = g.last_status === 'cancelled' ? ['Cancelado'] : CappOrder.FINAL.has(g.last_status) || guestHeld(g.order_id) ? null : ['Sin seguimiento', CappOrder.pastStatusText(g.last_status, g.type)];
           return { store: st, oid: g.order_id, dateText: dateOf(g.placed_at), total: g.total, itemsLine: g.items_line, again: false, guest: true, x };
         }).filter(Boolean);
         return { phase: 'ready', active, past: gp, againReady: false, again: [], guest: true };
@@ -1403,9 +1404,40 @@
       const o2 = r && r.order;
       const ok = r && r.v === 1 && o2 && typeof o2 === 'object' && typeof o2.rid === 'string' && typeof o2.order_id === 'string' && typeof o2.owner === 'string'
         && Number.isFinite(r.exp) && r.exp === o2.placedAt + ACTIVE_MS && validAge(o2) && !CappOrder.FINAL.has(o2.status);
-      if (!ok) { try { if (storage && r) storage.removeItem(ACTIVE_KEY); } catch (_) {} return; }
+      if (!ok) {
+        // Codex #494 #6: the LOCAL record expires 24 h after placement, tracking 24 h after the terminal state — a guest's non-final order
+        // gets ONE bounded read of its tracking before the token is gone (memory only); what it observes is the row's last status
+        if (o2 && typeof o2 === 'object' && o2.owner === 'guest' && ownerNow() === 'guest' && typeof o2.order_id === 'string' && typeof o2.token === 'string'
+          && CappOrder.TOKEN_RE.test(o2.token) && !CappOrder.FINAL.has(o2.status)) guestTrack = { od: o2, done: false, busy: false };
+        try { if (storage && r) storage.removeItem(ACTIVE_KEY); } catch (_) {}
+        guestRefresh(); return;
+      }
       S.order = { ...o2, grant: null, offerDone: true, payAdj: null };   // shown only to its owner (activeOrder)
     }
+    // ONE attempt, ≤ 4 s, the tracking token only in the RTDB path (as the live stream; never an ID token, never logged). Started at the
+    // restore (or, if it could not start then, on «Pedidos»): an observed status ⇒ guestSnap; a gone node (24 h after terminal), a timeout or
+    // an error ⇒ «Sin seguimiento» (the attempt is spent)
+    let guestTrack = null;
+    const GUEST_READ_MS = 4000;
+    function guestRefresh() {
+      const g = guestTrack, base = typeof runtime.rtdbBase === 'string' ? runtime.rtdbBase : null;
+      if (!g || g.done || g.busy || dead) return;
+      if (typeof o.readPublic !== 'function' || !base) { g.done = true; return; }   // nothing can be read: the row is what the phone last saw
+      g.busy = true;
+      // Codex #495 #3: the REQUEST (and its body) is aborted at 4 s — not just the wait; the ONE attempt is spent on a timeout or an error
+      const ac = typeof AbortController === 'function' ? new AbortController() : null;
+      const bound = new Promise((res) => T.setTimeout(() => res(undefined), GUEST_READ_MS));
+      const read = Promise.resolve().then(() => o.readPublic(`${base}/order_tracking/${encodeURIComponent(g.od.token)}.json`, ac ? { signal: ac.signal } : undefined)).then((x) => (x && x.ok ? x.json() : undefined)).catch(() => undefined);
+      Promise.race([read, bound]).then((rec) => {
+        if (ac && rec === undefined) ac.abort();   // the 4 s bound won (or the read failed): the request and its body are aborted
+        g.busy = false; g.done = true; if (dead || guestTrack !== g || ownerNow() !== 'guest') return;
+        if (rec === undefined) { if (S.tab === 'orders') renderNow(); return; }   // unanswered (offline / slow / aborted): «Sin seguimiento», never retried
+        const v = rec === null ? null : CappOrder.fromTracking(rec, g.od.mode);
+        if (v) guestSnap({ ...g.od, status: v.status });   // an OBSERVED status — never inferred from the expiry
+        if (S.tab === 'orders') renderNow();
+      });
+    }
+    const guestHeld = (oid) => !!(guestTrack && guestTrack.busy && guestTrack.od.order_id === oid);   // the row's line waits for its read in flight (≤ 4 s, no pop-in)
     // ── C-1b (PLAN-capp-c1-build r0 §5 option C; 3a's getMyFavorites / setFavorite): the MEMBER's book — favorites (newest first)
     // + recently ordered restaurants. Cached-first per member (capp:fav:<uid>: rids and dates only, rule 20 minimal), ONE read after
     // paint; a sign-out or a member switch REMOVES the previous member's book from the device. Hearts reflect it live; the «Para
@@ -1952,7 +1984,7 @@
         return true;
       }
       const row = receiptRowOf(oid);
-      if (!row || !S.member) return false;
+      if (!row || !S.member || CappOrder.PRE_LIVE.has(row.status)) return false;   // Codex #494 #3: a pre-live order has no done receipt
       S.receipt = { oid, who, row, data: receiptCache.get(oid) || null, failed: false };
       if (!S.receipt.data) loadReceipt(S.receipt);
       return true;
@@ -2204,7 +2236,7 @@
       const lp = hnParts(g.last_status_at), at = lp ? fmtT(lp.h, lp.mi) : null, fin = CappOrder.FINAL.has(g.last_status);
       const following = !!(S.order && S.order.order_id === g.order_id && activeOrder());
       return { itemsLine: g.items_line, doneAt: fin ? at : null,
-        guest: { placedText: placedTextOf(g.placed_at), typeText: mode === 'pickup' ? 'Recoger en tienda' : 'A domicilio', expired: !fin && !following, last: g.last_status, lastText: CappOrder.pastStatusText(g.last_status), lastAt: at } };
+        guest: { placedText: placedTextOf(g.placed_at), typeText: mode === 'pickup' ? 'Recoger en tienda' : 'A domicilio', expired: !fin && !following && !guestHeld(g.order_id), last: g.last_status, lastText: CappOrder.pastStatusText(g.last_status), lastAt: at } };
     }
     const receiptCtx = () => ({ entry: entryOf(), past: true, now: Number(nowMs()), dark: app.classList.contains('dark'), helpOk: !!supportWa() });
     function receiptScreenHtml(v) {
@@ -2225,11 +2257,15 @@
     // refreshes. An answer landing after an identity change / a leave is dropped (xGen + receiptGen + the uid)
     S.xorder = null; let xGen = 0, xStream = null;
     function xDrop() { xGen++; if (xStream) { try { xStream.close(); } catch (_) {} } xStream = null; S.xorder = null; }
+    // Codex #494 #1 / #495 #1 (P1): THE one test — the same request, the same admitted member AND the SDK's user NOW (fbAuth.current(),
+    // never the shell's cached auth state: a switch whose callback is withheld still counts) is that member. Read after every await, at
+    // every stream update and at the auth change
+    function xLive(gen, uid) { if (dead || gen !== xGen || !S.member || S.member.uid !== uid) return false; const cur = fbAuth && typeof fbAuth.current === 'function' ? fbAuth.current() : null; return cur === uid; }
     async function openXorder(oid) {
       const rd = S.ordersRead && S.ordersRead.who === ownerNow() ? S.ordersRead : null, row = rd ? rd.active.find((r) => r.order_id === oid) : null;
       if (!row || !S.member || !suApi || !fbAuth) return;
       xDrop(); const gen = xGen, rg = receiptGen, uid = S.member.uid;
-      const live = () => !dead && gen === xGen && rg === receiptGen && !!S.member && S.member.uid === uid;
+      const live = () => rg === receiptGen && xLive(gen, uid);
       const tok = await ownedMemberToken(uid); if (!live()) return;
       const r = tok ? await suApi.getReceipt({ idToken: tok, orderId: oid }) : { ok: false, reason: 'unauthenticated' };
       if (!live()) return;
@@ -2239,7 +2275,7 @@
         loadOrders(); nav.go({ name: 'receipt', oid }); return;
       }
       const { track_token: _t2, ...data } = r.receipt;
-      S.xorder = { ...receiptVm({ row, data }), oid, rid: row.restaurant, token: t, gen };
+      S.xorder = { ...receiptVm({ row, data }), oid, rid: row.restaurant, token: t, gen, uid };
       const lv = CappOrder.fromTracking({ status: data.status }, S.xorder.mode); if (lv) Object.assign(S.xorder, lv);
       nav.go({ name: 'xorder' });
       xStreamStart(S.xorder);
@@ -2250,7 +2286,8 @@
       let es; try { es = new ES(`${base}/order_tracking/${encodeURIComponent(xo.token)}.json`); } catch (_) { return; }
       xStream = es; let rec = null;
       const apply = (ev) => {
-        if (dead || S.xorder !== xo || xo.gen !== xGen) return;
+        if (S.xorder !== xo) return;
+        if (!xLive(xo.gen, xo.uid)) { xDrop(); if (S.tab === 'xorder' && !S.store) nav.tab({ name: 'orders' }); return; }   // Codex #495 #1: the SAME predicate, at every update
         let m = null; try { m = JSON.parse(ev.data); } catch (_) { return; }
         if (!m || typeof m !== 'object' || typeof m.path !== 'string') return;
         rec = applyRtdb(rec, ev.type, m.path, m.data);
@@ -2646,7 +2683,7 @@
       // §4c for the sign-in flow (G6): set the marker at sign-in; ONLY «Cerrar sesión y olvidar este teléfono» / deletion forgets it
       rememberAccount: (e164) => CappDeviceAccount.remember(storage, e164), forgetAccount: () => CappDeviceAccount.forget(storage),
       destroy() {
-        dead = true; unguardCard(); if (bfcache) { win.removeEventListener('pageshow', onPageShow); win.removeEventListener('pagehide', onPageHide); } clearTokenTimers(); stopOrder(); if (typeof logoOff === 'function') logoOff(); if (typeof unTheme === 'function') { try { unTheme(); } catch (_) {} } unmountStore(); T.clearInterval(dirTimer); if (typeof unAuth === 'function') unAuth(); if (unView) unView(); if (view) view.destroy(); if (routing && typeof win.removeEventListener === 'function') win.removeEventListener('popstate', onPopReflect); if (win && typeof win.removeEventListener === 'function') win.removeEventListener('storage', onStorage); if (typeof doc.removeEventListener === 'function') for (const ev of USER_INTENT) doc.removeEventListener(ev, onUserIntent, true);
+        dead = true; xDrop(); unguardCard(); if (bfcache) { win.removeEventListener('pageshow', onPageShow); win.removeEventListener('pagehide', onPageHide); } clearTokenTimers(); stopOrder(); if (typeof logoOff === 'function') logoOff(); if (typeof unTheme === 'function') { try { unTheme(); } catch (_) {} } unmountStore(); T.clearInterval(dirTimer); if (typeof unAuth === 'function') unAuth(); if (unView) unView(); if (view) view.destroy(); if (routing && typeof win.removeEventListener === 'function') win.removeEventListener('popstate', onPopReflect); if (win && typeof win.removeEventListener === 'function') win.removeEventListener('storage', onStorage); if (typeof doc.removeEventListener === 'function') for (const ev of USER_INTENT) doc.removeEventListener(ev, onUserIntent, true);
         doc.removeEventListener('click', onClick); doc.removeEventListener('input', onInput); doc.removeEventListener('keydown', onKey); doc.removeEventListener('visibilitychange', onVisible); if (app && typeof app.removeEventListener === 'function') app.removeEventListener('scroll', onRowScroll, true); nav.destroy();
       },
     };

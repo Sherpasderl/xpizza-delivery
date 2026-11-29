@@ -42480,8 +42480,6 @@
   "file": "../customer-app/capp-shell-ui.js",
   "from": "const mismatch = own !== 'guest' && own !== id && unkeyedHeld();",
   "to": "const mismatch = own !== 'guest' && own !== null && own !== id && unkeyedHeld();",
-  "equivalent": true,
-  "why": "C2 (every unkeyed member record carries its writer stamp): settleOwner drops every MEMBER_REC record not tagged with the NEW stamp, so an unstamped device's records go whatever the mismatch says; a second layer — «R3-GATE-UNSTAMPED» (asserting the RAW key, 11-28) stays green with this mutant or with that drop removed, red with both (Codex #492 audit: no counter-evidence)",
   "command": [
    "node",
    "--test",
@@ -42489,8 +42487,9 @@
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "R3-GATE-UNSTAMPED: an unstamped record is wiped"
-  ]
+   "R3-GATE-UNSTAMPED: the held tap is dropped"
+  ],
+  "repointed": "2026-11-28 (Codex #494 #7): NOT equivalent — with an unstamped cart and a delayed settle, the mismatch also DROPS a held store tap (the C2 drop only wipes the records); the delayed-auth GATE-UNSTAMPED cell claims it"
  },
  {
   "id": "r3-rs-08",
@@ -46245,7 +46244,7 @@
   "slice": "v3pedidos",
   "label": "V-3 (c) guest «Los de este teléfono» (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): a non-final row the phone can no longer follow reads as finished (no «Sin seguimiento»)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "CappOrder.FINAL.has(g.last_status) ? null : ['Sin seguimiento'",
+  "from": "CappOrder.FINAL.has(g.last_status) || guestHeld(g.order_id) ? null : ['Sin seguimiento'",
   "to": "true ? null : ['Sin seguimiento'",
   "command": [
    "node",
@@ -46330,7 +46329,7 @@
   "slice": "v3xdev",
   "label": "V-3 (b) cross-device «Ver seguimiento» (PLAN-capp-v6-gaps-r4; design (A), advisor 11-28): a server card stays untrackable (no «Ver seguimiento»)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "trackable: !!(S.member && suApi && fbAuth) });",
+  "from": "trackable: !!(S.member && suApi && fbAuth) && !CappOrder.PRE_LIVE.has(r.status) });",
   "to": "trackable: false });",
   "command": [
    "node",
@@ -46408,6 +46407,293 @@
   ],
   "kills_with": [
    "V3-XDEV: streamed from ITS token"
+  ]
+ },
+ {
+  "id": "v3x-r2-01",
+  "slice": "v3xdev",
+  "label": "Codex #494 #1 / #495 #1: the tracker trusts the admitted member alone (the SDK's user NOW never checked)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "const cur = fbAuth && typeof fbAuth.current === 'function' ? fbAuth.current() : null; return cur === uid; }",
+  "to": "return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-REFUSED|V3-XDEV-WITHHELD",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-REFUSED: her answer opens no stream"
+  ]
+ },
+ {
+  "id": "v3x-r2-02",
+  "slice": "v3xdev",
+  "label": "Codex #494 #1: an auth change never ends a tracker whose identity diverged",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (S.xorder && !xLive(S.xorder.gen, S.xorder.uid)) { xDrop(); if (S.tab === 'xorder' && !S.store) nav.tab({ name: 'orders' }); }   // Codex #494 #1\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-REFUSED-STREAM",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-REFUSED-STREAM: the identities diverged"
+  ]
+ },
+ {
+  "id": "v3x-r2-03",
+  "slice": "v3xdev",
+  "label": "Codex #494 #4: navigation ends only a POPULATED tracker (a pending read still pulls her back)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (entry.name !== 'xorder') xDrop();",
+  "to": "        if (entry.name !== 'xorder' && S.xorder) xDrop();",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-NAV",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-NAV: she stays where she went"
+  ]
+ },
+ {
+  "id": "v3x-r2-04",
+  "slice": "v3xdev",
+  "label": "Codex #494 #5: destroy() leaves the tracker stream open",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        dead = true; xDrop(); unguardCard();",
+  "to": "        dead = true; unguardCard();",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-DESTROY",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-DESTROY: destroy() closes the tracker stream"
+  ]
+ },
+ {
+  "id": "v3x-r2-05",
+  "slice": "v3xdev",
+  "label": "Codex #494 #2: «Tarjeta» only on a past receipt (a live card order reads «Efectivo»)",
+  "file": "../customer-app/capp-order.js",
+  "from": ": o.pay === 'card' ? 'Tarjeta' : 'Efectivo '",
+  "to": ": c.past && o.pay === 'card' ? 'Tarjeta' : 'Efectivo '",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-CARD",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-CARD: the tender is the receipt"
+  ]
+ },
+ {
+  "id": "v3x-r2-06",
+  "slice": "v3xdev",
+  "label": "Codex #494 #3: a pre-live row offers «Ver seguimiento»",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": " && !CappOrder.PRE_LIVE.has(r.status) });",
+  "to": "});",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-PRELIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "has no tracker to open"
+  ]
+ },
+ {
+  "id": "v3x-r2-07",
+  "slice": "v3xdev",
+  "label": "Codex #494 #3: a pre-live order opens a done receipt (a tapped push reads its receipt)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (!row || !S.member || CappOrder.PRE_LIVE.has(row.status)) return false;",
+  "to": "if (!row || !S.member) return false;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-PUSH-PRELIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-PUSH-PRELIVE"
+  ]
+ },
+ {
+  "id": "v3x-r2-08",
+  "slice": "v3xdev",
+  "label": "Codex #494 #3: a scheduled / releasing row loses «Pedido programado»",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "(r.status === 'pending_payment' ? '' : CappOrder.SCHED.C.t)",
+  "to": "''",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-PRELIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "status line"
+  ]
+ },
+ {
+  "id": "v3g-r2-01",
+  "slice": "v3xdev",
+  "label": "Codex #494 #6: an expired local record drops its token without the one bounded read",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "&& CappOrder.TOKEN_RE.test(o2.token) && !CappOrder.FINAL.has(o2.status)) guestTrack = { od: o2, done: false, busy: false };",
+  "to": "&& CappOrder.TOKEN_RE.test(o2.token) && !CappOrder.FINAL.has(o2.status)) guestTrack = null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-GUEST",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST: ONE bounded read"
+  ]
+ },
+ {
+  "id": "v3g-r2-02",
+  "slice": "v3xdev",
+  "label": "Codex #494 #6: the observed status is read but never written to the row",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (v) guestSnap({ ...g.od, status: v.status });",
+  "to": "        void v;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-GUEST",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST: the completion it OBSERVED"
+  ]
+ },
+ {
+  "id": "v3g-r2-03",
+  "slice": "v3xdev",
+  "label": "Codex #494 #6 / rule 7: the row draws «Sin seguimiento» while its read is still out",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "const guestHeld = (oid) => !!(guestTrack && guestTrack.busy && guestTrack.od.order_id === oid);",
+  "to": "const guestHeld = (oid) => false;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-GUEST-HOLD",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST-HOLD: no «Sin seguimiento» while its read is out"
+  ]
+ },
+ {
+  "id": "v3x-r2-09",
+  "slice": "v3xdev",
+  "label": "Codex #495 #1: a stream update never re-checks the identity (a withheld switch keeps her tracker streaming)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (!xLive(xo.gen, xo.uid)) { xDrop(); if (S.tab === 'xorder' && !S.store) nav.tab({ name: 'orders' }); return; }   // Codex #495 #1: the SAME predicate, at every update\n",
+  "to": "        if (xo.gen !== xGen) return;\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-WITHHELD",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-WITHHELD: the stream checks the SDK"
+  ]
+ },
+ {
+  "id": "v3x-r2-10",
+  "slice": "v3xdev",
+  "label": "Codex #495 #2: a card order on the live view claims «Se cobra al entregar»",
+  "file": "../customer-app/capp-order.js",
+  "from": "const estado = !c.past ? o.pay !== 'card' :",
+  "to": "const estado = !c.past ? true :",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-CARD",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-CARD: no cash line and no payment status"
+  ]
+ },
+ {
+  "id": "v3g-r2-04",
+  "slice": "v3xdev",
+  "label": "Codex #495 #3: an unanswered read is not spent (reopening «Pedidos» reads again)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        g.busy = false; g.done = true; if (dead || guestTrack !== g || ownerNow() !== 'guest') return;",
+  "to": "        g.busy = false; if (rec !== undefined) g.done = true; if (dead || guestTrack !== g || ownerNow() !== 'guest') return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-GUEST-ABORT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST-ABORT: one attempt"
+  ]
+ },
+ {
+  "id": "v3g-r2-05",
+  "slice": "v3xdev",
+  "label": "Codex #495 #3: the 4 s bound only stops waiting — the request itself is never aborted",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (ac && rec === undefined) ac.abort();",
+  "to": "        void ac;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-GUEST-ABORT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST-ABORT: the request itself is aborted"
+  ]
+ },
+ {
+  "id": "v3g-r2-06",
+  "slice": "v3xdev",
+  "label": "Codex #496: the boot's readPublic drops the caller's abort signal (the real fetch and its body never abort)",
+  "file": "../customer-app/capp-boot.js",
+  "from": "...(init && init.signal ? { signal: init.signal } : {}) }),",
+  "to": "}),",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=Codex #496",
+   "../customer-app/capp-boot.test.mjs"
+  ],
+  "kills_with": [
+   "C496-SIGNAL"
   ]
  }
 ]
