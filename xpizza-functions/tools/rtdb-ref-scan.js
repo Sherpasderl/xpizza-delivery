@@ -56,7 +56,7 @@ const RULINGS = {
   "ledger/evidence.js|handoffAlert|db.ref(mark)": { path: OUT_OF_SCOPE, note: 'cash_handoffs/{id}/alerted/{kind}: not a gated family' },
   "ledger/evidence.js|deriveOrder|db.ref(`${at}/orders/${orderId}`)": { path: OUT_OF_SCOPE, note: 'cash_received/{driver}/{date}/orders/{id}: not a gated family' },
   "ledger/evidence.js|deriveOrder|db.ref(`${at}/handoffs/${hid}`)": { path: OUT_OF_SCOPE, note: 'cash_received/{driver}/{date}/handoffs/{id}: not a gated family' },
-  "ledger/evidence.js|runDeriver|db.ref(MAP.NODE)": { path: OUT_OF_SCOPE, note: 'ledger_settings/payees/log: not a gated family' },
+  "ledger/evidence.js|runDeriver|db.ref(MAP.NODE)": { path: OUT_OF_SCOPE, note: 'the payee map log (ledger/payee-map NODE): not a gated family' },
   "ledger/evidence.js|runDeriver|db.ref(OPEN)": { path: OUT_OF_SCOPE, note: 'ledger/evidence_open: not a gated family' },
   "ledger/evidence.js|runDeriver|db.ref(`${OPEN}/${id}`)": { path: OUT_OF_SCOPE, note: 'ledger/evidence_open/{id}: not a gated family' },
   "payouts/evidence-callables.js|bind|db.ref(`${EV.HANDOFFS}/${d.handoff_id}`)": { path: OUT_OF_SCOPE, note: 'cash_handoffs/{id}: not a gated family' },
