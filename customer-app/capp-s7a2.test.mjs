@@ -860,7 +860,9 @@ test('Codex G6 r1 #1: a sign-out — and a close mid-completion — reaches the 
   assert.equal(quotes[quotes.length - 1], TOK('u_ana'), 'premise: the member\'s quote carries the member token');
   await fb.loadSdk().then(({ authMod }) => authMod.signOut()); await flush(); await flush();
   const n = quotes.length; S.click('#app [data-act="type"][data-val="delivery"]'); await flush(); S.click('#app [data-act="type"][data-val="pickup"]'); await flush(); await flush();   // pickup as a guest: never quoted yet
-  assert.ok(quotes.length > n, 'premise: a new send'); assert.equal(quotes[quotes.length - 1], null, '🔴 after a sign-out the mounted checkout sends no member token');
+  // g6-12 follow-up (advisor 11-27): NO new send here IS the defect — the mounted checkout kept the member and re-used her (member-priced)
+  // quote — so it fails at this cell's own claim, never at a premise
+  assert.ok(quotes.length > n, '🔴 after a sign-out the mounted checkout sends no member token — it re-used the member\'s quote (no new send)'); assert.equal(quotes[quotes.length - 1], null, '🔴 after a sign-out the mounted checkout sends no member token');
   // a close MID-completion: never a member in the checkout — before or after the close
   const q2 = []; const fb2 = fakeFirebase();
   const M = bootShell({ auth: 'unresolved', runtime: SU_RUNTIME, apiFetch: (u, i) => { if (u.startsWith('/x/q')) { q2.push(i.headers['x-firebase-id-token'] || null); return quoteOk(u, i); } return new Promise(() => {}); },
@@ -894,6 +896,26 @@ test('Codex G6 r2 #2 — the ALLOW-list: a restored uid is a member ONLY with it
   assert.deepEqual(JSON.parse(st4.getItem('capp:member_complete')), { v: 1, uid: 'u_ana' }, 'written at «Listo»');
   await (await fb4.loadSdk()).authMod.signOut(); await flush();
   assert.equal(st4.getItem('capp:member_complete'), null, 'cleared by the confirmed sign-out');
+});
+test('G6 storage fault: another tab\'s sign-in loses its completion mark to a full storage but keeps the profile ⇒ this guest tab never admits the shared session, signs it out and restarts, and no cached profile survives', async () => {
+  // g6-07 (advisor 11-28): the REAL writer (signedIn at «Listo», tab A) under a real failure — setItem throws QuotaExceeded on the mark's key
+  // only. The guest tab's own removal is refused (A's sign-in re-stamped the device: the stale-writer check) ⇒ it restarts, and the restart's
+  // first 'guest' settle drops the uid-keyed records
+  const st = memStorage(); const set = st.setItem;
+  st.setItem = (k, v) => { if (k === 'capp:member_complete') { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return set(k, v); };
+  const boot = (fb) => bootShell({ auth: 'unresolved', storage: st, runtime: SU_RUNTIME, mountExtra: { loadSdk: fb.loadSdk, signupFetch: signupServer(ANA).fetch } });
+  const fbB = fakeFirebase(); const B = boot(fbB); await flush(); await flush();   // tab B: open first, settled as a guest
+  assert.equal(B.ui.state.member, null);
+  const A = boot(fakeFirebase()); await flush(); await flush();   // tab A: the sign-in (then closed — its own exit never runs)
+  await signInViaSheet(A); A.click(suHost(A).querySelector('[data-su="finish"]')); await flush();
+  assert.equal(st.getItem('capp:member_complete'), null, 'premise: the mark was lost to the full storage');
+  assert.equal(JSON.parse(st.getItem('capp:member_profile')).uid, 'u_ana', 'premise: the profile was written');
+  // the SDK shares A's session with tab B (its auth state syncs across tabs): no mark ⇒ never admitted there, signed out
+  await (await fbB.loadSdk()).authMod.signInWithCustomToken(null, 'ct:u_ana'); await flush(); await flush(); await flush();
+  assert.equal(B.ui.state.member, null, 'premise: never admitted'); assert.equal(fbB.calls.out, 1, 'premise: signed out');
+  assert.equal(B.replaced.length, 1, 'premise: the stale tab restarted');
+  boot(fakeFirebase()); await flush(); await flush(); await flush();   // the restart: the SDK has no session now
+  assert.equal(st.getItem('capp:member_profile'), null, '🔴 the sign-out of a never-admitted session leaves no cached profile');
 });
 test('Codex G6 r2 #2 — a REJECTED sign-out admits nothing: still not a member at the next restore, and the sign-out is retried', async () => {
   const storage = memStorage(); const fb = fakeFirebase({ persisted: 'u_new', failSignOut: 1 });
@@ -6450,6 +6472,91 @@ const pushHeld = (st) => JSON.parse(st.getItem('capp:push:v1') || '{}');
 const flushN = async (n = 8) => { for (let i = 0; i < n; i++) await flush(); };
 const toNotifs = async (S) => { S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush(); await flush(); };
 const optIn = async (S, srv) => { await toNotifs(S); S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); };
+// ── Codex #492 (identity audit, 11-28): a member CAN change IN PLACE — a native switch REFUSED (its push invalidation owed: the device
+// unregister fails) takes no restart, and the checkout's re-authentication «Listo» then admits the new person in this same mount
+// (restarts 0, the stamp his). The favourites book of the previous person must not survive that admission, and her in-flight heart
+// taps and late answers must never act in the later session. Real writers: the sheet the checkout's «Volver a entrar» opens (ctx
+// 'reauth'), 3a's push handlers, the favourites server; the fault is the device's unregister failing ──
+async function inPlaceBoot({ hold = null, oldReply = null, success = false } = {}) {
+  const st = g7Store(G7_PROFILE({ promos: true }));
+  const fa = favServer({ favs: ['x_pizza'], recent: [{ rid: 'la_musa', last_at: T0 - DAY_MS }], refuse: success ? null : 'set_too_many', gate: (ep) => (ep === 'setFavorite' && oldReply ? oldReply.p : null) });
+  const fbFav = favServer({ favs: success ? ['x_pizza'] : [], recent: [] });
+  const f = createFakePushPlugin({ permission: 'granted', unregisterFails: () => true }), srv = pushServer3a(), g = g7Server();
+  let sheet = null, W = null, target = 'u_bob';
+  const api = async (u, i) => {
+    const ep = u.split('?')[0].split('/').pop();
+    if (ep === 'getMyFavorites' || ep === 'setFavorite') return (subOf(i.headers['x-firebase-id-token']) === 'u_ana' ? fa : fbFav).handler(u, i);
+    if (/CustomerPush/.test(ep)) return srv.handler(u, i);
+    if (['getSignupConfig', 'sendOtp', 'verifyOtp'].includes(ep)) return signupServer({ ...ANA, token: 'ct:' + target }).fetch(u, i);
+    return g.fetch(u, i);
+  };
+  const { S, fb } = await pedidosBoot({}, { storage: st, runtime: { ...PUSH_RT, native: true },
+    apiFetch: (u, i) => (u.startsWith('/x/q') ? quoteOk(u, i) : Promise.resolve({ status: 400, ok: false, json: async () => ({ ok: false, error: 'guest_cash_not_allowed' }) })),
+    geolocation: GEO_OK2, fbOpts: { hold },
+    preMount: (w) => { W = w; w.Capacitor = { getPlatform: () => 'android', Plugins: { PushNotifications: f.plugin } }; },
+    mountExtra: { signupFetch: api, CappSignup: { createSignup: (o) => { sheet = W.CappSignup.createSignup(o); return sheet; } } } });
+  await optIn(S, srv); await flush();
+  // the re-authentication as `uid` through the real sheet ('reauth'), ending at «Listo»; viaUi: opened by the checkout's own button
+  async function signAs(uid, { viaUi = false } = {}) {
+    target = uid;
+    if (viaUi) { S.ui.nav.tab({ name: 'home' }); await flush(); await shellPlaceTolerant(S); assert.ok(S.q('[data-act="reauth"]'), 'premise: the checkout offers «Volver a entrar»'); S.click('[data-act="reauth"]'); }
+    else sheet.open({ ctx: 'reauth' });
+    await flush();
+    const h = suHost(S), ph = h.querySelector('#su-phone'); ph.value = '99990000'; ph.dispatchEvent(new S.w.Event('input', { bubbles: true }));
+    S.click(h.querySelector('[data-su="phone-go"]')); await flush();
+    const b = h.querySelector('[data-su-otp="0"]'); b.value = '482913'; b.dispatchEvent(new S.w.Event('input', { bubbles: true })); await flush();
+    S.click(h.querySelector('[data-su="verify"]')); await flush(); await flush(4000);
+    assert.ok(h.querySelector('[data-su="finish"]'), 'premise: the sheet waits on «Listo»');
+    assert.equal(S.q('#swap'), null, 'premise: the native switch was refused (no restart overlay)');
+    S.click(h.querySelector('[data-su="finish"]')); await flush(); await flush();
+    assert.equal(S.ui.state.member && S.ui.state.member.uid, uid, 'premise: this same mount admitted ' + uid);
+    assert.equal(S.replaced.length, 0, 'premise: no restart');
+  }
+  return { S, fb, st, fa, fbFav, signAs };
+}
+test('C-1b in-place (Codex #492): the checkout\'s «Volver a entrar» after a refused native switch admits Bob IN PLACE (the path the cells below stand on)', async () => {
+  const { S, st, signAs } = await inPlaceBoot();
+  try { await signAs('u_bob', { viaUi: true }); assert.equal(st.getItem(OWNER), 'u:u_bob', 'the stamp is his'); } finally { S.w.close(); }
+});
+test('C-1b in-place (Codex #492): Bob admitted in place — Ana\'s favourites book leaves the device', async () => {
+  const { S, st, signAs } = await inPlaceBoot();
+  try {
+    assert.ok(st.getItem('capp:fav:u_ana'), 'premise: Ana\'s book is on the device');
+    await signAs('u_bob');
+    assert.equal(st.getItem('capp:fav:u_ana'), null, '🔴 C1B-INPLACE: the previous person\'s book leaves the device at an in-place admission');
+  } finally { S.w.close(); }
+});
+test('C-1b in-place (Codex #492): A→B→A in place — Ana\'s OLD heart tap (its token read held across both) is never dispatched into the later session', async () => {
+  const hold = { on: false, q: [] }, { S, fa, signAs } = await inPlaceBoot({ hold });
+  try {
+    await reEnterHome(S); hold.on = true;
+    S.click('.hsec[aria-label="Para vos"] [data-act="fav-card"][data-rid="x_pizza"]'); await flush();
+    assert.ok(hold.q.length, 'premise: the old tap\'s token read is held'); assert.equal(fa.calls.filter((c) => c.ep === 'setFavorite').length, 0, 'premise: nothing sent yet');
+    hold.on = false; await signAs('u_bob'); await signAs('u_ana');
+    for (const r of hold.q.splice(0)) r(); await flush(); await flush();
+    assert.deepEqual(fa.calls.filter((c) => c.ep === 'setFavorite').map((c) => ({ uid: subOf(c.tok), ...c.body })), [], '🔴 C1B-INPLACE: an old heart tap is never dispatched into a later session');
+  } finally { S.w.close(); }
+});
+test('C-1b in-place (Codex #492): Bob admitted in place — Ana\'s stale refusal never speaks in his session, and her late success never edits his book', async () => {
+  { const oldReply = deferred(), { S, fa, signAs } = await inPlaceBoot({ oldReply });
+    try {
+      await reEnterHome(S); S.click('.hsec[aria-label="Para vos"] [data-act="fav-card"][data-rid="x_pizza"]'); await flush();
+      assert.equal(fa.calls.filter((c) => c.ep === 'setFavorite').length, 1, 'premise: her save is out');
+      await signAs('u_bob'); oldReply.resolve(); await flush(); await flush();
+      assert.ok(!txt(S.q('#toast')).includes('50 favoritos'), '🔴 C1B-INPLACE: her stale refusal never speaks in Bob\'s session');
+    } finally { S.w.close(); } }
+  { const oldReply = deferred(), { S, fa, st, signAs } = await inPlaceBoot({ oldReply, success: true });
+    try {
+      await reEnterHome(S); S.click('.hsec[aria-label="Para vos"] [data-act="fav-card"][data-rid="x_pizza"]'); await flush();
+      assert.equal(fa.calls.filter((c) => c.ep === 'setFavorite').length, 1, 'premise: her unsave is out');
+      await signAs('u_bob'); assert.ok(bookOf(st, 'u_bob').includes('x_pizza'), 'premise: Bob has x_pizza saved, separately');
+      oldReply.resolve(); await flush(); await flush();
+      S.ui.nav.tab({ name: 'home' }); await flush(); S.click('.rlist .rcard[data-rid="la_musa"]'); await flush(); await flush();
+      S.click('.store-nav [data-act="fav"]'); await flush(); await flush();
+      assert.ok(bookOf(st, 'u_bob').includes('x_pizza'), '🔴 C1B-INPLACE: her late answer never edits Bob\'s confirmed book');
+    } finally { S.w.close(); } }
+});
+
 test('PUSH-SHELL-11 (Codex r1 P1-1): the uid switches WHILE an opt-in waits on the OS ⇒ nothing is sent under the new person\'s token (no register, no consent, no prefs of theirs); the token minted for A meanwhile is invalidated', async () => {
   const st = g7Store(G7_PROFILE({ promos: true }));
   const { S, f, srv, fb } = await pushBoot({ storage: st });
@@ -7135,7 +7242,7 @@ test('r3 GATE-UNSTAMPED (upgrade): records with NO stamp are nobody\'s — the s
   const { S } = await relaunch(st, null);
   try {
     await flush(); await flush();
-    assert.equal(recOf(st.getItem('capp:x_pizza:cart')), null, '🔴 R3-GATE-UNSTAMPED: an unstamped record is wiped at settle (a missing stamp is a mismatch)');
+    assert.equal(st.getItem('capp:x_pizza:cart'), null, '🔴 R3-GATE-UNSTAMPED: an unstamped record is wiped at settle (a missing stamp is a mismatch)');   // the RAW key (Codex #492: recOf reads null for any untagged record)
     assert.equal(st.getItem(OWNER), 'guest', 'then stamped');
   } finally { S.w.close(); }
 });
