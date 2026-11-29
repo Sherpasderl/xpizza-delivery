@@ -19,6 +19,7 @@ const stub = (rel, exportsOf) => { const p = require.resolve(rel); const real = 
 const HOSTED = [];
 stub('../whatsapp', (r) => ({ ...r, isEnabledForRestaurant: async () => false, sendMessage: async () => ({ ok: true }) }));
 stub('../pixelpay-hosted', (r) => ({ ...r, createHostedCharge: async (q) => { HOSTED.push({ complete: q.completeUrl, cancel: q.cancelUrl }); return { ok: true, url: `https://pay.test/${q.pixelpayOrderId}` }; } }));
+stub('firebase-admin/auth', (r) => ({ ...r, getAuth: () => ({ verifyIdToken: async (t) => ({ uid: String(t), customer: true }) }) }));   // entry-mode r1: an app card order is placed by a signed-in customer (test/_app-request.js); a guest needs a checkout ticket
 
 const app = require('../index.js');
 const admin = require('firebase-admin');
@@ -39,7 +40,7 @@ function post(handler, body, headers = {}) {
     const s = http.createServer(w).listen(0, '127.0.0.1', () => {
       const payload = JSON.stringify(body);
       const rq = http.request({ host: '127.0.0.1', port: s.address().port, path: '/', method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), Authorization: `Bearer ${process.env.MAKE_SECRET}`, ...headers } }, (r) => {
+        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), Authorization: `Bearer ${process.env.MAKE_SECRET}`, ...require('./_app-request').forBody(body, headers) } }, (r) => {
         let t = ''; r.setEncoding('utf8'); r.on('data', (c) => { t += c; });
         r.on('end', () => { let j = null; try { j = JSON.parse(t); } catch (_) {} s.close(() => resolve({ status: r.statusCode, json: j, text: t })); });
       });

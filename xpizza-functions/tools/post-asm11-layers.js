@@ -12,7 +12,7 @@
 // always peels first (innermost of all), so per-site layers see a raw read minus only the post-asm11 hunks.
 const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'account-delete-s3-signup', 'rtdb-gate', 'account-delete-s3', 'staff-push-s2', 'staff-push-b3']);
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'account-delete-s3-signup', 'rtdb-gate', 'account-delete-s3', 'staff-push-s2', 'staff-push-b3', 'entry-mode']);
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -203,11 +203,25 @@ const INNER = Object.freeze([
   "was": "\n  return deliveryResumeRefusal(db, (await db.ref(`orders/${orderId}`).get()).val(), pricingP);\n"
  },
  {
-  "layer": "account-delete-s3",
-  "label": "index.js:866 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4)",
+  "layer": "entry-mode",
+  "label": "index.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
   "file": "index.js",
-  "now": "\n        customer_uid = await require('./member-auth').cappMemberUid(getDatabase(), clientHdr, attributionUid(dec, tomb.exists()));   // S-3: capp only\n",
+  "now": "\n  if (!ridDefaulted) console.log(`createOrder: restaurant_id=${restaurantId}`); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (createOrder), before the tip check and the guest gates\n",
+  "was": "\n  if (!ridDefaulted) console.log(`createOrder: restaurant_id=${restaurantId}`);\n"
+ },
+ {
+  "layer": "account-delete-s3",
+  "label": "index.js:866 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4) · entry-mode r1: reads the RESOLVED mode, not the client header",
+  "file": "index.js",
+  "now": "\n        customer_uid = await require('./member-auth').cappMemberUid(getDatabase(), entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)\n",
   "was": "\n        customer_uid = attributionUid(dec, tomb.exists());\n"
+ },
+ {
+  "layer": "entry-mode",
+  "label": "index.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "index.js",
+  "now": "\n  const cappGuestRefusal = require('./checkout-guest-gate').createOrderRefusal(entryMode.mode, customer_uid, body);\n",
+  "was": "\n  const cappGuestRefusal = require('./checkout-guest-gate').createOrderRefusal(clientHdr, customer_uid, body);\n"
  },
  {
   "layer": "rtdb-gate",
@@ -217,11 +231,32 @@ const INNER = Object.freeze([
   "was": "\n      verifyIdToken: (t) => getAuth().verifyIdToken(t), isTombstoned: async (uid) => (await getDatabase().ref('deleted_uids/' + uid).get()).exists(),\n"
  },
  {
-  "layer": "account-delete-s3",
-  "label": "index.js:1625 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4)",
+  "layer": "entry-mode",
+  "label": "index.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
   "file": "index.js",
-  "now": "\n            const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));\n            return require('./member-auth').cappMemberUid(getDatabase(), clientHdr, attributionUid(dec, tomb.exists()));   // S-3: capp only\n",
+  "now": "\n  if (!ridDefaulted) console.log(`chargeOnlineOrder: restaurant_id=${restaurantId}`); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (chargeOnlineOrder), before the tip check and the guest gates\n",
+  "was": "\n  if (!ridDefaulted) console.log(`chargeOnlineOrder: restaurant_id=${restaurantId}`);\n"
+ },
+ {
+  "layer": "entry-mode",
+  "label": "index.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "index.js",
+  "now": "\n  if (fields.payment_method !== 'online' && entryMode.mode === 'app'\n    && (await require('./checkout-guest-gate').chargeUidOf(req, { getAuth, getDatabase, attributionUid, mode: entryMode.mode })) === null) {\n",
+  "was": "\n  if (fields.payment_method !== 'online' && clientHdr.deployment === 'orders-app'\n    && (await require('./checkout-guest-gate').chargeUidOf(req, { getAuth, getDatabase, attributionUid })) === null) {\n"
+ },
+ {
+  "layer": "account-delete-s3",
+  "label": "index.js:1625 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4) · entry-mode r1: reads the RESOLVED mode, not the client header",
+  "file": "index.js",
+  "now": "\n            const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));\n            return require('./member-auth').cappMemberUid(getDatabase(), entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)\n",
   "was": "\n            const tomb = await getDatabase().ref('deleted_uids/' + dec.uid).get();\n            return attributionUid(dec, tomb.exists());\n"
+ },
+ {
+  "layer": "entry-mode",
+  "label": "index.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "index.js",
+  "now": "\n    cappGuest = await require('./checkout-guest-gate').chargeGate({ mode: entryMode.mode, uid: customer_uid, body, rid: restaurantId, orderId, db,\n",
+  "was": "\n    cappGuest = await require('./checkout-guest-gate').chargeGate({ clientHdr, uid: customer_uid, body, rid: restaurantId, orderId, db,\n"
  },
  {
   "layer": "rtdb-gate",
@@ -322,10 +357,24 @@ const INNER = Object.freeze([
   "was": "\n      const prof = (await profRef.get()).val();\n"
  },
  {
-  "layer": "account-delete-s3",
-  "label": "index.js:7463 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4)",
+  "layer": "entry-mode",
+  "label": "index.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
   "file": "index.js",
-  "now": "\n            customerUid = await require('./member-auth').cappMemberUid(db, clientHdr, attributionUid(dec, tomb.exists()));   // S-3: capp only\n",
+  "now": "\n      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError }); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ ok: false, error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (quoteOrder), before the tip check and the guest gates\n",
+  "was": "\n      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError });\n"
+ },
+ {
+  "layer": "entry-mode",
+  "label": "index.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "index.js",
+  "now": "\n      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError }); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ ok: false, error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (quoteRedemption), before the tip check and the guest gates\n",
+  "was": "\n      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError });\n"
+ },
+ {
+  "layer": "account-delete-s3",
+  "label": "index.js:7463 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4) · entry-mode r1: reads the RESOLVED mode, not the client header",
+  "file": "index.js",
+  "now": "\n            customerUid = await require('./member-auth').cappMemberUid(db, entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)\n",
   "was": "\n            customerUid = attributionUid(dec, tomb.exists());\n"
  },
  {
@@ -358,16 +407,44 @@ const INNER = Object.freeze([
  },
  {
   "layer": "account-delete-s3",
-  "label": "delivery/delivery-wire.js:146 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4)",
+  "label": "delivery/delivery-wire.js:146 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4) · entry-mode r1: reads the RESOLVED mode, not the client header",
   "file": "delivery/delivery-wire.js",
-  "now": "\n        if (dec && dec.customer === true && dec.uid) uid = await require('../member-auth').cappMemberUid(db, require('../client-floor').readClientHeaders(req), attributionUid(dec, (await require('../lib/rtdb-gate').gatedGet(db.ref('deleted_uids/' + dec.uid))).exists()));   // S-3: capp only\n",
+  "now": "\n        if (dec && dec.customer === true && dec.uid) uid = await require('../member-auth').cappMemberUid(db, isApp(body) ? 'app' : 'direct', attributionUid(dec, (await require('../lib/rtdb-gate').gatedGet(db.ref('deleted_uids/' + dec.uid))).exists()));   // S-3: capp only\n",
   "was": "\n        if (dec && dec.customer === true && dec.uid) uid = attributionUid(dec, (await db.ref('deleted_uids/' + dec.uid).get()).exists());\n"
  },
  {
-  "layer": "account-delete-s3",
-  "label": "checkout-guest-gate.js:88 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4)",
+  "layer": "entry-mode",
+  "label": "checkout-guest-gate.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
   "file": "checkout-guest-gate.js",
-  "now": "\n          return require('./member-auth').cappMemberUid(getDatabase(), require('./client-floor').readClientHeaders(req), attributionUid(dec, tomb.exists()));   // S-3: capp only\n",
+  "now": "\nconst G = require('./checkout-guest-lib'); const { isAppGuest } = require('./entry-mode');   // entry-mode r1: the guest discriminator is the RESOLVED mode + the verified uid\n",
+  "was": "\nconst G = require('./checkout-guest-lib');\n"
+ },
+ {
+  "layer": "entry-mode",
+  "label": "checkout-guest-gate.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "checkout-guest-gate.js",
+  "now": "\nfunction createOrderRefusal(mode, uid, raw) {   // mode: the handler's RESOLVED entry mode (entry-mode.js), never a client header\n  if (!isAppGuest(mode, uid)) return null;\n",
+  "was": "\nfunction createOrderRefusal(clientHdr, uid, raw) {\n  if (!G.isCappGuest(clientHdr, uid)) return null;\n"
+ },
+ {
+  "layer": "entry-mode",
+  "label": "checkout-guest-gate.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "checkout-guest-gate.js",
+  "now": "\nasync function chargeGate({ mode, uid, body: raw, rid, orderId, db, now, OTP, normalizePhone }) {\n  if (!isAppGuest(mode, uid)) return null;                     // forms + members: nothing below runs\n",
+  "was": "\nasync function chargeGate({ clientHdr, uid, body: raw, rid, orderId, db, now, OTP, normalizePhone }) {\n  if (!G.isCappGuest(clientHdr, uid)) return null;                     // forms + members: nothing below runs\n"
+ },
+ {
+  "layer": "entry-mode",
+  "label": "checkout-guest-gate.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "checkout-guest-gate.js",
+  "now": "\nasync function chargeUidOf(req, { getAuth, getDatabase, attributionUid, deadlineMs = 1500, mode }) {   // mode: the resolved entry mode of this request\n",
+  "was": "\nasync function chargeUidOf(req, { getAuth, getDatabase, attributionUid, deadlineMs = 1500 }) {\n"
+ },
+ {
+  "layer": "account-delete-s3",
+  "label": "checkout-guest-gate.js:88 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4) · entry-mode r1: reads the RESOLVED mode, not the client header",
+  "file": "checkout-guest-gate.js",
+  "now": "\n          return require('./member-auth').cappMemberUid(getDatabase(), mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)\n",
   "was": "\n          return attributionUid(dec, tomb.exists());\n"
  }
 ]);

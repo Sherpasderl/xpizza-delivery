@@ -797,7 +797,7 @@ createOrderApp.all('*', async (req, res) => {
   await restaurantRegistry().ready();
   const { restaurantId, error: ridError, defaulted: ridDefaulted } = resolveRestaurantId(body.restaurant_id, restaurantRegistry().known());
   if (ridError) return badRequest(res, ridError);
-  if (!ridDefaulted) console.log(`createOrder: restaurant_id=${restaurantId}`);
+  if (!ridDefaulted) console.log(`createOrder: restaurant_id=${restaurantId}`); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (createOrder), before the tip check and the guest gates
   const db = getDatabase(); const dpP = DW.loadPricing(db, restaurantId); if (TIP.refuse(res, body)) return;   // S2: a malformed tip / tip + reward → refused before any read, reserve or write · 1b-1: hoisted above validation (the RTDB alarm sink); S3a: the envío config read starts NOW, in parallel with the first reads
   const pricingTables = await resolvePricingTables(restaurantId);      // 2c: catalog-authoritative; null = fail-closed
   // 2c FAIL-CLOSED GUARD — the FIRST statement after the resolver, deliberately. Everything below can
@@ -863,14 +863,14 @@ createOrderApp.all('*', async (req, res) => {
       const dec = await getAuth().verifyIdToken(idTok);
       if (dec && dec.customer === true && dec.uid) {
         const tomb = await getDatabase().ref('deleted_uids/' + dec.uid).get();   // H10: a tombstoned account never re-accrues
-        customer_uid = await require('./member-auth').cappMemberUid(getDatabase(), clientHdr, attributionUid(dec, tomb.exists()));   // S-3: capp only
+        customer_uid = await require('./member-auth').cappMemberUid(getDatabase(), entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)
       }
     } catch (_) { /* malformed/expired/foreign/tomb-read-failure → ignore, treat as guest */ }
   }
   /* checkout:begin gate-create */
   // PLAN-guest-checkout-server r4 §2.3 INVARIANT: createOrder never places a capp-guest order — refused HERE, after identity and
   // BEFORE the existence read and every write. Forms + members: null with zero I/O (checkout-guest-gate.js).
-  const cappGuestRefusal = require('./checkout-guest-gate').createOrderRefusal(clientHdr, customer_uid, body);
+  const cappGuestRefusal = require('./checkout-guest-gate').createOrderRefusal(entryMode.mode, customer_uid, body);
   if (cappGuestRefusal) return res.status(400).json({ error: cappGuestRefusal });
   /* checkout:end gate-create */
 
@@ -1548,7 +1548,7 @@ chargeOnlineApp.all('*', async (req, res) => {
   await restaurantRegistry().ready();
   const { restaurantId, error: ridError, defaulted: ridDefaulted } = resolveRestaurantId(body.restaurant_id, restaurantRegistry().known());
   if (ridError) return badRequest(res, ridError);
-  if (!ridDefaulted) console.log(`chargeOnlineOrder: restaurant_id=${restaurantId}`);
+  if (!ridDefaulted) console.log(`chargeOnlineOrder: restaurant_id=${restaurantId}`); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (chargeOnlineOrder), before the tip check and the guest gates
   const db = getDatabase(); const dpP = DW.loadPricing(db, restaurantId); if (TIP.refuse(res, body)) return;   // S2: a malformed tip / tip + reward → refused before any read, reserve or write · 1b-1: hoisted above validation (the RTDB alarm sink); S3a: the envío config read starts NOW, in parallel with the first reads
   const pricingTables = await resolvePricingTables(restaurantId);      // 2c: catalog-authoritative; null = fail-closed
   // 2c FAIL-CLOSED GUARD — first statement after the resolver, ahead of pending-order assembly, the
@@ -1587,8 +1587,8 @@ chargeOnlineApp.all('*', async (req, res) => {
   // PLAN-guest-checkout-server §2.2 (Codex r1 P2-4): a capp GUEST's non-online body is answered with its typed reason, not the
   // generic online-only 400 below. Only a request stamped orders-app pays the identity check here (the handler's own rules,
   // checkout-guest-gate.js chargeUidOf); forms do no I/O and members get the line below, byte-identical.
-  if (fields.payment_method !== 'online' && clientHdr.deployment === 'orders-app'
-    && (await require('./checkout-guest-gate').chargeUidOf(req, { getAuth, getDatabase, attributionUid })) === null) {
+  if (fields.payment_method !== 'online' && entryMode.mode === 'app'
+    && (await require('./checkout-guest-gate').chargeUidOf(req, { getAuth, getDatabase, attributionUid, mode: entryMode.mode })) === null) {
     return res.status(400).json({ error: 'guest_cash_not_allowed' });
   }
   /* checkout:end gate-method */
@@ -1622,7 +1622,7 @@ chargeOnlineApp.all('*', async (req, res) => {
           const dec = await getAuth().verifyIdToken(idTok);
           if (dec && dec.customer === true && dec.uid) {
             const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));
-            return require('./member-auth').cappMemberUid(getDatabase(), clientHdr, attributionUid(dec, tomb.exists()));   // S-3: capp only
+            return require('./member-auth').cappMemberUid(getDatabase(), entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)
           }
           return null;
         })(),
@@ -1635,7 +1635,7 @@ chargeOnlineApp.all('*', async (req, res) => {
   // DIRECTLY, before any write. Forms + members: null with zero I/O. otp-lib loads lazily (guest path only).
   let cappGuest = null;
   try {
-    cappGuest = await require('./checkout-guest-gate').chargeGate({ clientHdr, uid: customer_uid, body, rid: restaurantId, orderId, db,
+    cappGuest = await require('./checkout-guest-gate').chargeGate({ mode: entryMode.mode, uid: customer_uid, body, rid: restaurantId, orderId, db,
       now: Date.now(), OTP: { phoneHash: (d) => require('./otp-lib').phoneHash(d) }, normalizePhone: require('./whatsapp').normalizePhone });
   } catch (e) {
     console.error(`chargeOnlineOrder: capp-guest gate failed for ${orderId}`, e.message);
@@ -7394,7 +7394,7 @@ exports.quoteOrder = onRequest(
       if (CF.isBelowFloor(clientHdr, 'orders', ordersFloor)) return CF.updateRequired(res, 'orders', ordersFloor);
       const body = req.body || {};
       const { restaurantId, error: ridError } = resolveRestaurantId(body.restaurant_id, restaurantRegistry().known());
-      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError });
+      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError }); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ ok: false, error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (quoteOrder), before the tip check and the guest gates
 
       // Public + unauthenticated (a non-redemption cart's price is not user-specific), so it is
       // rate-limited like the other public endpoints.
@@ -7460,7 +7460,7 @@ exports.quoteRedemption = onRequest(
       if (CF.isBelowFloor(clientHdr, 'orders', ordersFloor)) return CF.updateRequired(res, 'orders', ordersFloor);
       const body = req.body || {};
       const { restaurantId, error: ridError } = resolveRestaurantId(body.restaurant_id, restaurantRegistry().known());
-      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError });
+      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError }); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ ok: false, error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (quoteRedemption), before the tip check and the guest gates
       const db = getDatabase(); const dpP = DW.loadPricing(db, restaurantId);   // S3a: envío config read in parallel with the auth reads
       // Verified non-guest uid — SAME as intake (customer:true + tombstone check); a client-supplied uid is never used.
       let customerUid = null;
@@ -7470,7 +7470,7 @@ exports.quoteRedemption = onRequest(
           const dec = await getAuth().verifyIdToken(idTok);
           if (dec && dec.customer === true && dec.uid) {
             const tomb = await db.ref('deleted_uids/' + dec.uid).get();
-            customerUid = await require('./member-auth').cappMemberUid(db, clientHdr, attributionUid(dec, tomb.exists()));   // S-3: capp only
+            customerUid = await require('./member-auth').cappMemberUid(db, entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)
           }
         } catch (_) { customerUid = null; }   // malformed/expired/foreign/tomb-read-failure → guest
       }

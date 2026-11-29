@@ -143,7 +143,7 @@ async function quoteDeliveryFor(req, db, rid, body, { getIdentity, getAuth, attr
     if (idTok) {
       try {
         const dec = await getAuth().verifyIdToken(idTok);
-        if (dec && dec.customer === true && dec.uid) uid = await require('../member-auth').cappMemberUid(db, require('../client-floor').readClientHeaders(req), attributionUid(dec, (await require('../lib/rtdb-gate').gatedGet(db.ref('deleted_uids/' + dec.uid))).exists()));   // S-3: capp only
+        if (dec && dec.customer === true && dec.uid) uid = await require('../member-auth').cappMemberUid(db, isApp(body) ? 'app' : 'direct', attributionUid(dec, (await require('../lib/rtdb-gate').gatedGet(db.ref('deleted_uids/' + dec.uid))).exists()));   // S-3: capp only
       } catch (_) { uid = null; }   // malformed/expired/foreign → guest (pays envío)
     }
   }

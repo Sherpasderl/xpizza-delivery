@@ -3185,6 +3185,7 @@
   "driver-ledger/ledger-store.js",
   "driver-ledger/pay-gate.js",
   "driver-problem-alert.js",
+  "entry-mode.js",
   "extra-payment-repair.js",
   "factura/build-record.js",
   "factura/eligibility.js",
@@ -4628,7 +4629,9 @@
      ]
     }
    ],
-   "lifts": []
+   "lifts": [
+    "xpizza-functions/entry-mode-wiring.guard.test.js"
+   ]
   },
   "delivery/limits.js": {
    "pins": [],
@@ -4720,6 +4723,10 @@
    "lifts": [
     "xpizza-dispatch/dispatch-driver-problem.test.mjs"
    ]
+  },
+  "entry-mode.js": {
+   "pins": [],
+   "lifts": []
   },
   "extra-payment-repair.js": {
    "pins": [],
@@ -8137,6 +8144,7 @@
     "xpizza-functions/createorder-idempotent.test.js",
     "xpizza-functions/directory/directory-endpoint.test.js",
     "xpizza-functions/driver-callable-guard-coverage.guard.test.js",
+    "xpizza-functions/entry-mode-wiring.guard.test.js",
     "xpizza-functions/factura-catalog-cutover.test.js",
     "xpizza-functions/factura/manual-core.test.js",
     "xpizza-functions/fail-closed-reject.test.js",
