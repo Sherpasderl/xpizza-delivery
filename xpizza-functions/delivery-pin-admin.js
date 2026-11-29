@@ -5,7 +5,8 @@
 //   getDeliveryPinConfig  GET  → 200 { ok, config, rollout, rev, updated_at, updated_by_name }       (ONE read: one snapshot per answer)
 //   setDeliveryPinConfig  POST { expected_rev, min_food_cents?, max_attempts?, enforce_all?, enforce_rids? } →
 //        200 { ok, rev, config, rollout, updated_at, updated_by_name }            built from the transaction's COMMITTED snapshot
-//        400 bad_threshold | bad_attempts | bad_selector | bad_request            (bad_selector on the MERGED node carries the current node)
+//        400 bad_threshold | bad_attempts | bad_selector | bad_request            (bad_selector on the MERGED node carries the current node
+//                                                                                  + unknown_rids: the rids the registry no longer holds)
 //        403 not_authorized · 503 unavailable (the registry could not be read: nothing written)
 //        409 stale | rollout_locked  + the node the transaction's last run saw    (the screen re-renders without a second call)
 // `rev` is the stored `version` (renamed on the wire only). Every answer is no-store; logs are codes only.
@@ -52,7 +53,7 @@ function makePinAdmin(deps) {
       const known = await freshRegistry(deps.readRegistry);
       if (!known) { console.log('setDeliveryPinConfig: 503'); return answer(res, { status: 503, body: { ok: false, error: 'unavailable' } }); }
       let out = null;
-      const refuse = (status, error, cur) => ({ status, error, body: { ok: false, error, ...PC.view(cur) }, prior_rev: PC.revOf(cur) });
+      const refuse = (status, error, cur, extra = {}) => ({ status, error, body: { ok: false, error, ...PC.view(cur), ...extra }, prior_rev: PC.revOf(cur) });
       const r = await g.db.ref(NODE).transaction((cur) => {
         // A refusal never ABORTS on a null first run: the Admin SDK's first call sees its local cache (null when uncached), so `null` is
         // returned there — a no-op the server confirms, or re-runs with the real node. Only a refusal judged on a real node aborts.
@@ -61,7 +62,9 @@ function makePinAdmin(deps) {
         if (rev !== p.expected) { out = refuse(409, 'stale', cur); return stop(); }
         const merged = PC.mergeSettings(cur, p.set);
         const sel = PC.selectorOf(merged); const ro = PC.rolloutOf(merged);
-        if (!PC.selectorWellFormed(merged) || PC.unknownRids(sel.rids, known).length) { out = refuse(400, 'bad_selector', cur); return stop(); }
+        // unknown_rids: the selector rids the registry no longer holds (the screen marks those rows); [] when the selector is malformed instead
+        const unknown = PC.unknownRids(sel.rids, known);
+        if (!PC.selectorWellFormed(merged) || unknown.length) { out = refuse(400, 'bad_selector', cur, { unknown_rids: unknown }); return stop(); }
         if (!PC.stageAllows(ro.stage, sel, ro.canary_rids)) { out = refuse(409, 'rollout_locked', cur); return stop(); }
         const payload = AUD.payloadFor({ actor_uid: g.uid, op: 'pin_config_set', at, prior_rev: rev, new_rev: rev + 1, summary: PC.summaryOf(cur, merged) });
         out = { commit: rev + 1 };

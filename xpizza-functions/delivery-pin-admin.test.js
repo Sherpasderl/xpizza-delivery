@@ -149,7 +149,7 @@ const EMPTY = { config: { min_food_cents: 150000, max_attempts: 5, enforce_all: 
   await cell('PA-REGISTRY: a fresh registry read per write, fail closed; the MERGED rids are checked', async (L) => {
     const W = world({ seed: { platform_config: { delivery_pin: { rollout: { stage: 'all_ok' }, version: 1 } } } });
     const [unk] = await quiet(() => W.set({ expected_rev: 1, enforce_rids: { r_new: true } }));
-    assert.deepStrictEqual([unk.status, unk.body.error, unk.body.rev], [400, 'bad_selector', 1], `🔴 ${L}: an unregistered rid (${JSON.stringify(unk.body)})`);
+    assert.deepStrictEqual([unk.status, unk.body.error, unk.body.rev, unk.body.unknown_rids], [400, 'bad_selector', 1, ['r_new']], `🔴 ${L}: an unregistered rid (${JSON.stringify(unk.body)})`);
     W.known.push('r_new');
     const [okNew] = await quiet(() => W.set({ expected_rev: 1, enforce_rids: { r_new: true, r_a: true } }));
     assert.deepStrictEqual([okNew.status, okNew.body.config.enforce_rids], [200, { r_a: true, r_new: true }], `🔴 ${L}: a newly registered rid is accepted without a redeploy`);
@@ -158,7 +158,7 @@ const EMPTY = { config: { min_food_cents: 150000, max_attempts: 5, enforce_all: 
     W.known = W.known.filter((r) => r !== 'r_new');
     const before = JSON.stringify(await W.node());
     const [kept] = await quiet(() => W.set({ expected_rev: 2, max_attempts: 6 }));
-    assert.deepStrictEqual([kept.status, kept.body.error, kept.body.config.enforce_rids, JSON.stringify(await W.node())], [400, 'bad_selector', { r_a: true, r_new: true }, before], `🔴 ${L}: a retained unregistered rid (${JSON.stringify(kept.body)})`);
+    assert.deepStrictEqual([kept.status, kept.body.error, kept.body.config.enforce_rids, kept.body.unknown_rids, JSON.stringify(await W.node())], [400, 'bad_selector', { r_a: true, r_new: true }, ['r_new'], before], `🔴 ${L}: a retained unregistered rid (${JSON.stringify(kept.body)})`);
     const [fixed] = await quiet(() => W.set({ expected_rev: 2, max_attempts: 6, enforce_rids: { r_a: true } }));
     assert.deepStrictEqual([fixed.status, fixed.body.config.enforce_rids], [200, { r_a: true }], `🔴 ${L}: removing it in the same write is accepted`);
     // an outage
