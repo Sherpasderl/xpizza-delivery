@@ -7975,7 +7975,8 @@
   "ledger/evidence.js": {
    "pins": [],
    "lifts": [
-    "xpizza-functions/ledger-writes.guard.test.js"
+    "xpizza-functions/ledger-writes.guard.test.js",
+    "xpizza-functions/tools/rtdb-gate.guard.test.js"
    ]
   },
   "ledger/functions.js": {

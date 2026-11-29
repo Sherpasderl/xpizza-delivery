@@ -50,16 +50,17 @@ const RULINGS = {
   'stats/stats-store.js|serverNow|ref': { firestore: true },
   'tip-pref.js|recordLastTip|db.ref(createdAtPath || `orders/${orderId}/created_at`)': { path: 'orders/{}/created_at' },
   // LISTENER receivers built by params / imported helpers (r9 manifest, 11-25 hand rulings; path = the family it touches)
-  // PAYOUTS S3 (Codex #507): root-wildcard templates over module constants, named by hand
+  // PAYOUTS S3 (Codex #507): root-wildcard templates over module constants, named by hand. Each OUT_OF_SCOPE ruling BINDS the constants
+  // that define its path (Codex #509): `binds` = { NAME | ALIAS.MEMBER: sha256(value)[0..16] } — a changed value voids the ruling
   "ledger/evidence.js|v|db.ref(p)": { path: 'orders/{}', note: 'PAYOUTS S3 readOrderAlloc v(p): orders/{id} (+ ledger_alloc/{id}, payment_sdk/{id}, outside every family) — its deployed callers (recordCashHandoff, correctCardConfirm, deriveEvidence) get no orders/{} (Codex #507)' },
-  "ledger/evidence.js|effectiveConfirm|db.ref(`${CORRECTIONS}/${orderId}`)": { path: OUT_OF_SCOPE, note: 'card_door_corrections/{id}: not a gated family' },
-  "ledger/evidence.js|handoffAlert|db.ref(mark)": { path: OUT_OF_SCOPE, note: 'cash_handoffs/{id}/alerted/{kind}: not a gated family' },
-  "ledger/evidence.js|deriveOrder|db.ref(`${at}/orders/${orderId}`)": { path: OUT_OF_SCOPE, note: 'cash_received/{driver}/{date}/orders/{id}: not a gated family' },
-  "ledger/evidence.js|deriveOrder|db.ref(`${at}/handoffs/${hid}`)": { path: OUT_OF_SCOPE, note: 'cash_received/{driver}/{date}/handoffs/{id}: not a gated family' },
-  "ledger/evidence.js|runDeriver|db.ref(MAP.NODE)": { path: OUT_OF_SCOPE, note: 'the payee map log (ledger/payee-map NODE): not a gated family' },
-  "ledger/evidence.js|runDeriver|db.ref(OPEN)": { path: OUT_OF_SCOPE, note: 'ledger/evidence_open: not a gated family' },
-  "ledger/evidence.js|runDeriver|db.ref(`${OPEN}/${id}`)": { path: OUT_OF_SCOPE, note: 'ledger/evidence_open/{id}: not a gated family' },
-  "payouts/evidence-callables.js|bind|db.ref(`${EV.HANDOFFS}/${d.handoff_id}`)": { path: OUT_OF_SCOPE, note: 'cash_handoffs/{id}: not a gated family' },
+  "ledger/evidence.js|effectiveConfirm|db.ref(`${CORRECTIONS}/${orderId}`)": { path: OUT_OF_SCOPE, note: 'card_door_corrections/{id}: not a gated family', binds: {"CORRECTIONS":"51011c9299b361e9"} },
+  "ledger/evidence.js|handoffAlert|db.ref(mark)": { path: OUT_OF_SCOPE, note: 'cash_handoffs/{id}/alerted/{kind}: not a gated family', binds: {"HANDOFFS":"4d1812ac4f1f33d4"} },
+  "ledger/evidence.js|deriveOrder|db.ref(`${at}/orders/${orderId}`)": { path: OUT_OF_SCOPE, note: 'cash_received/{driver}/{date}/orders/{id}: not a gated family', binds: {"CASH_NODE":"99428235105e05f9"} },
+  "ledger/evidence.js|deriveOrder|db.ref(`${at}/handoffs/${hid}`)": { path: OUT_OF_SCOPE, note: 'cash_received/{driver}/{date}/handoffs/{id}: not a gated family', binds: {"CASH_NODE":"99428235105e05f9"} },
+  "ledger/evidence.js|runDeriver|db.ref(MAP.NODE)": { path: OUT_OF_SCOPE, note: 'the payee map log (ledger/payee-map NODE): not a gated family', binds: {"MAP.NODE":"83e4f26bfb3658c3"} },
+  "ledger/evidence.js|runDeriver|db.ref(OPEN)": { path: OUT_OF_SCOPE, note: 'ledger/evidence_open: not a gated family', binds: {"OPEN":"34b5347beffbaea8"} },
+  "ledger/evidence.js|runDeriver|db.ref(`${OPEN}/${id}`)": { path: OUT_OF_SCOPE, note: 'ledger/evidence_open/{id}: not a gated family', binds: {"OPEN":"34b5347beffbaea8"} },
+  "payouts/evidence-callables.js|bind|db.ref(`${EV.HANDOFFS}/${d.handoff_id}`)": { path: OUT_OF_SCOPE, note: 'cash_handoffs/{id}: not a gated family', binds: {"EV.HANDOFFS":"4d1812ac4f1f33d4"} },
   "ledger/paged-scan.js|pagedScan|q": { path: "{}", note: "pagedScan(db, path, child, from, to): PAYOUTS r9 §3 — an indexed (child, key) RANGE query on a root collection (orders by delivered_at / created_at, cash_due, cash_handoffs, ledger/ops): an ANCESTOR query of orders/{}, clean (RG-ANC)" },
   "access/access-census-core.js|pageKeys|q.limitToFirst(pageSize)": { path: "{}", note: "pageKeys(rtdb, path): root-collection key pages (restaurants / orders roots): an ANCESTOR query, clean (RG-ANC)" },
   "catalog/identity-record-writer.js|casCursor|ref": { path: "catalog_ctx_cursor/{}", note: "casCursor on(value) on the cursor refs: not a gated family; on+off clean (RG-ON)" },
@@ -170,6 +171,34 @@ function updateKeys(arg, parents) {
   return seen || keys.length ? [...new Set(keys.map((k) => norm(k)))] : ['{UNRESOLVED}'];
 }
 
+// a file's top-level `const NAME = 'literal'` and `const ALIAS = require('rel')` — read STATICALLY (no module is loaded)
+const _consts = new Map();
+function topConsts(file) {
+  if (_consts.has(file)) return _consts.get(file);
+  const out = { strs: {}, reqs: {} };
+  try {
+    const ast = acorn.parse(fs.readFileSync(file, 'utf8'), { ecmaVersion: 'latest', sourceType: 'script', allowHashBang: true, allowReturnOutsideFunction: true });
+    for (const st of ast.body) {
+      if (st.type !== 'VariableDeclaration' || st.kind !== 'const') continue;
+      for (const d of st.declarations) {
+        if (d.id.type !== 'Identifier' || !d.init) continue;
+        if (d.init.type === 'Literal' && typeof d.init.value === 'string') out.strs[d.id.name] = d.init.value;
+        else if (d.init.type === 'CallExpression' && d.init.callee.type === 'Identifier' && d.init.callee.name === 'require' && d.init.arguments[0] && typeof d.init.arguments[0].value === 'string' && d.init.arguments[0].value.startsWith('.')) {
+          const p = path.resolve(path.dirname(file), d.init.arguments[0].value); out.reqs[d.id.name] = /\.js$/.test(p) ? p : `${p}.js`;
+        }
+      }
+    }
+  } catch (_) { /* an unreadable / unparsable file binds nothing: every binding on it fails */ }
+  _consts.set(file, out); return out;
+}
+const bindingValue = (file, key) => { const [a, m] = key.split('.'); const c = topConsts(file); if (!m) return c.strs[a]; return c.reqs[a] && fs.existsSync(c.reqs[a]) ? topConsts(c.reqs[a]).strs[m] : undefined; };
+const bindSha = (v) => (typeof v === 'string' ? require('crypto').createHash('sha256').update(v).digest('hex').slice(0, 16) : null);
+// a ruling whose bound constants no longer hold the reviewed values is VOID: the receiver is reported UNRESOLVED (re-review)
+function applyRuling(ru, file) {
+  if (!ru.binds) return ru;
+  const bad = Object.entries(ru.binds).filter(([k, sha]) => bindSha(bindingValue(file, k)) !== sha).map(([k]) => k);
+  return bad.length ? { unresolved: `ruling binding changed: ${bad.join(', ')}` } : ru;
+}
 function scanFile(file, root) {
   const src = fs.readFileSync(file, 'utf8');
   let ast;
@@ -214,7 +243,7 @@ function scanFile(file, root) {
     const fn = fnName(parents); const text = src.slice(n.callee.object.start, n.callee.object.end); const rel = path.relative(root, file);
     // a path whose ROOT segment is a wildcard (`${CONST}/${id}`, a parameter: the collection is unknown) is as untraceable as an unresolved
     // receiver, so a hand ruling may name it (Codex #507: such templates read as ANCESTORS of every family); unruled, it keeps its template
-    if (r.unresolved || (r.path != null && String(r.path).split('/')[0] === '{}')) { const ru = RULINGS[`${rel}|${text}`] || RULINGS[`${rel}|${fn}|${text}`]; if (ru) r = ru; }
+    if (r.unresolved || (r.path != null && String(r.path).split('/')[0] === '{}')) { const ru = RULINGS[`${rel}|${text}`] || RULINGS[`${rel}|${fn}|${text}`]; if (ru) r = applyRuling(ru, file); }
     if (r.firestore) return;
     // a zero-argument .get() on an untraceable receiver (a parameter, a member) IS reported (UNRESOLVED, ruled by hand): an RTDB read
     // must never vanish from the inventory because its ref arrived as an argument (identity-record-writer readCursor(ref))

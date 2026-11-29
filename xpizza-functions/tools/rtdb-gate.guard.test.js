@@ -137,6 +137,22 @@ const M = JSON.parse(fs.readFileSync(MANIFEST, 'utf8')); const cur = current();
 cell('RG-MANIFEST-RESOLVED: every in-scope op resolves (an UNRESOLVED receiver needs a hand ruling)', (L) => {
   assert.deepStrictEqual(Object.entries(cur.ops).filter(([, o]) => o.unresolved).map(([k]) => k), [], `🔴 ${L}`);
 });
+// Codex #509: a ruling that puts a root-wildcard receiver OUT OF SCOPE is BOUND to the constant defining its path — a copy of
+// ledger/evidence.js whose CORRECTIONS names a GATED family voids the ruling (UNRESOLVED ⇒ re-review); the unchanged copy stays ruled
+cell('RG-RULING-BINDS: a changed path constant voids its out-of-scope ruling (CORRECTIONS ⇒ orders is UNRESOLVED, never silently out of scope)', () => {
+  const os = require('os'); const live = fs.readFileSync(path.join(ROOT, 'ledger/evidence.js'), 'utf8');
+  const rowOf = (src) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'rg-binds-')); fs.mkdirSync(path.join(d, 'ledger'));
+    fs.writeFileSync(path.join(d, 'ledger/evidence.js'), src);
+    // the CORRECTIONS read (its sibling on the same line is a literal path)
+    try { return S.scanFile(path.join(d, 'ledger/evidence.js'), d).find((r) => r.fn === 'effectiveConfirm' && r.path !== 'card_door_confirm/{}'); } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  };
+  const ok0 = rowOf(live);
+  assert.strictEqual(ok0 && ok0.path, '(out-of-scope)', 'premise: the unchanged copy is ruled out of scope');
+  const anchor = "const CORRECTIONS = 'card_door_corrections';"; assert.strictEqual(live.split(anchor).length, 2, 'premise: the constant');
+  const bad = rowOf(live.replace(anchor, "const CORRECTIONS = 'orders';"));
+  assert.ok(bad && bad.path === null && /ruling binding changed: CORRECTIONS/.test(bad.how), '🔴 RG-RULING-BINDS: the ruling is VOID once its constant names another path');
+});
 cell('RG-MANIFEST-COMPLETE: every scanned in-scope op is a reviewed manifest row, with the reviewed count (new / moved / renamed ops are red)', (L) => {
   const bad = Object.entries(cur.ops).filter(([k, o]) => !o.unresolved && (!M.ops[k] || M.ops[k].count !== o.count)).map(([k, o]) => `${k} ×${o.count}${M.ops[k] ? ` (manifest ×${M.ops[k].count})` : ' (not in the manifest)'}`);
   assert.deepStrictEqual(bad, [], `🔴 ${L}`);
