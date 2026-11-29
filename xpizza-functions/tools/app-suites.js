@@ -67,7 +67,20 @@ const ROOT = path.join(FUNCTIONS, '..');
 
 /* Each entry RUNS; its failure is reported and excused. Passing, or naming a file that is not in the
    plan, fails the run. */
-const KNOWN_RED = {};   // the rule-20 url-token guard's entry expired with the getMyLastTip swap (advisor 11-13)
+// the rule-20 url-token guard's entry expired with the getMyLastTip swap (advisor 11-13). my-orders-3a (rebased onto dceaa384c, asm15)
+// brings back its two approved v2-writer entries: capp's C-3r G1 cells still pin «the real writer's v1 snapshot» until capp moves them.
+const KNOWN_RED = {
+  'customer-app/capp-signup.test.mjs': {
+    reason: 'v2 writer (3a (4)); premise moves to v2 in capp C-3r v2 — the C-3r G1 cell (capp-signup.test.mjs:426) pins the real writer\'s snapshot as v1; the shipped capp reads a v2 row as NO snapshot (R3.2, pinned server-side in reorder-price-snapshot.test.js)',
+    owner: 'capp (C-3r v2) + 3a (4)',
+    since: '2026-11-13',
+  },
+  'customer-app/capp-s7a2.test.mjs': {
+    reason: 'v2 writer (3a (4)); premise moves to v2 in capp C-3r v2 — the four C-3r G1 cells (184–187: the v1 RULE ×3 + the no-snapshot cell) share the premise «the real writer\'s v1 snapshot»; 280 other cells pass. Same class as capp-signup.test.mjs (advisor ruling 11-13, option (a))',
+    owner: 'capp (C-3r v2) + 3a (4)',
+    since: '2026-11-13',
+  },
+};
 
 /* A light-chain file that launches a browser, excused until its owner moves it to a heavy script. An entry whose file
    the light chain no longer runs, or that no longer launches one, fails the plan. */

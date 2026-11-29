@@ -64,6 +64,8 @@ async function modes(versionId) {
     // Codex S0 r1 #2: the reorder recipe keeps the extra it charged for (keyed by the mode), so its snapshot and recipe agree
     const r = normalizeReorderItemsWithPrices([line], RID, tables);
     assert.ok(JSON.stringify(r.items).includes('tb_x'), `KP-REORDER the recipe keeps the extra (${JSON.stringify(r.items)})`);
+    // (4) R2.7: the v:2 snapshot names the extra by the VERSION's key (id mode ⇒ the id) at the served table's per-unit price
+    assert.deepStrictEqual(r.snapshot && r.snapshot.lines[0].extras, [{ k: 'tb_x', c: 1500 }], `🔴 KP-REORDER v2: extras [{ k: id, c }] from the served id-keyed tables (${JSON.stringify(r.snapshot)})`);
     ok('the real reader + resolver price 100 + 15 by id; the reorder recipe keeps the extra it charged');
   }
 

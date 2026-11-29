@@ -25,8 +25,7 @@
 //             context, capp-checkout's shape), geolocation (default navigator.geolocation), navigate(url) (default
 //             location.assign), search (default location.search — a ?pay= hosted-checkout return), timers { setTimeout,
 //             clearTimeout, setInterval, clearInterval }, priceSheet (default the ported confirmPriceSheet)
-//   more host events: 'placed' (the outcome), 'home' (the refund sheet), 'signin' («¿Ya tenés cuenta? Entrá»), 'pay-cash'
-//             («Pago no completado» → «Pagar en efectivo»; ruling pending)
+//   more host events: 'placed' (the outcome), 'home' (the refund sheet), 'signin' («¿Ya tenés cuenta? Entrá»)
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -789,7 +788,7 @@
       const total = lines.reduce((a, d) => a + (soldOfLine(d) ? 0 : d.total), 0);
       const head = `<div class="sheethead"><div><h2>Tu pedido</h2><small>${desk && S.desk ? esc(cfg.name || '') + (lines.length ? ' · ' + unitOf(cart.count()) : '') : (lines.length ? unitOf(cart.count()) + ' · ' : '') + (mode === 'delivery' ? 'Delivery' : 'Pickup')}</small></div>${desk ? '' : `<button class="iconbtn" data-act="cartclose" aria-label="Cerrar el carrito">${IC.close}</button>`}</div>`;
       // C-6c (advisor call 7): the guest's card-only note — true copy, drawn only while the guest rules are ON (runtime.guestCardOnly)
-      const cnote = desk && S.desk && opts.guestCardOnly === true && authOf() === 'guest' ? '<div class="cnote"><b>Pagás con tarjeta.</b> Creá una cuenta para pagar en efectivo y sumar recompensas.</div>' : '';
+      const cnote = desk && S.desk && opts.guestCardOnly === true && authOf() === 'guest' ? `<div class="cnote"><b>Pagás con tarjeta.</b> Creá una cuenta para pagar en efectivo${rewardsClause()}.</div>` : '';
       const upd = appUpdated() && lines.length > 0;   // state 4: only over a cart that survived the update
       const updNote = upd ? `<div class="cartnote" role="status">${IC.info}<span>App actualizada. Tu carrito sigue aquí.</span></div>` : '';
       const note = S.cartNote ? `<div class="cartnote">${IC.info}<span>${S.cartNote === 1 ? '1 plato ya no está disponible' : S.cartNote + ' platos ya no están disponibles'}</span></div>` : '';
@@ -912,6 +911,8 @@
     // runtime flag cfg.guestCardOnly (the shell sets it); absent ⇒ today's S2 checkout byte for byte. ONE invariant for every
     // dispatch / restore / retry: a guest's effective tender is ONLINE, else it is refused locally (frame 6) — nothing is sent.
     const cardOnlyGuest = () => cfg.guestCardOnly === true && !member();
+    // V-5 (PLAN-capp-v6-gaps-r4; owner 11-27): the reward clause only where THIS restaurant's Sherpa-set rewards are on (its directory row)
+    const rewardsClause = () => (opts.rewards === true ? ' y sumar recompensas' : '');
     // owner 11-16 (MOCKUP-capp-pickup-card-only): app PICKUP is card only — for everyone, members included
     const pickupFlow = () => !!S.flow && S.flow.mode === 'pickup';
     // PLAN-intl-phone r2.3 S-picker (MOCKUP-intl-phone-picker-APPROVED-2026-10-27, frames 4–6): the runtime flag cfg.intlPhone (the
@@ -1367,7 +1368,7 @@
       const payOne = `<section class="fsec" aria-label="Pago"><h2>Pago</h2><div class="optrow" role="radiogroup" aria-label="Forma de pago">
       <button class="opt" aria-pressed="true" data-act="pay" data-val="online"><span class="radio" aria-hidden="true"></span><span class="txt"><b>Pagar en línea</b><span>Con tarjeta, en la página segura de PixelPay (3D\u00a0Secure).</span></span></button></div>`;
       const pagoGuest = `${payOne}
-      <p class="paynote">Pagás con tarjeta. <button class="lnk" data-act="signin" data-ctx="paynote">Creá una cuenta</button> para pagar en efectivo y sumar recompensas.</p></section>`;
+      <p class="paynote">Pagás con tarjeta. <button class="lnk" data-act="signin" data-ctx="paynote">Creá una cuenta</button> para pagar en efectivo${rewardsClause()}.</p></section>`;
       // pickup (owner 11-16): the same single open row, its line saying why (a member: no sign-up link)
       const pagoPickup = `${payOne}
       <p class="paynote">Para recoger se paga con tarjeta.</p></section>`;
@@ -2128,7 +2129,9 @@
       if (a === 'err-sched' && sched() && S.flow) { closeLayer(); S.closedRefused = false; applyHeldSched(); S.flow.time = 'schedule'; S.flow.slot = null; backTo('checkout'); return true; }   // P:2287: the picker
       if (a === 'err-slot' && sched() && S.flow) { closeLayer(); applyHeldSched(); S.flow.time = 'schedule'; S.flow.slot = null; backTo('checkout'); return true; }   // N1: the picker, the slot cleared
       if (a === 'err-requote') { closeLayer(); S.quoteErr = null; requote(); return true; }   // the failed quote, asked again (its key was released)
-      if (a === 'err-cash') { closeLayer(); if (cardOnlyGuest()) { showErr(ERR.guestCash()); return true; } emit('pay-cash', {}); return true; }   // TODO(ruling pending); a guest never reaches cash (§3.2)
+      // V-2 (v6 P:2285): cash selected, back on «Entrega & Pago», NO automatic send (the customer taps the pill again). A guest never reaches
+      // cash (§3.2); pickup is card-only and its sheet never offers this (payFailedGuest); a tender fixed by an unresolved send stays (row 10)
+      if (a === 'err-cash') { closeLayer(); if (cardOnlyGuest()) { showErr(ERR.guestCash()); return true; } if (S.flow && lockedPay() === null) S.flow.pay = 'cash'; backTo('checkout'); return true; }
       if (a === 'reauth') { closeLayer(); emit('signin', { ctx: 'reauth' }); return true; }   // the host re-authenticates, then this checkout continues
       if (a === 'otp-verify') { verifyCode(); return true; }
       if (a === 'otp-verify-retry') { closeCodeErr(); verifyCode(); return true; }

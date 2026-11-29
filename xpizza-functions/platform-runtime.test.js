@@ -19,6 +19,10 @@ assert.deepStrictEqual(M.validateManifest(M.PLATFORM.sites), []);
 assert.match(RT.note, /PUBLIC client keys/); assert.match(RT.note, /NOT secrets/);
 assert.strictEqual(RT.functions_base, `https://us-central1-${RT.firebase.projectId}.cloudfunctions.net`, 'ONE exact functions host (the native CSP names it)');
 ok('the runtime block validates; its note says these are public client keys, not secrets; one cloudfunctions.net host');
+// V-1 (PLAN-capp-v6-gaps-r4): the restaurant directory reaches its server — the runtime names the DEPLOYED directory function
+assert.strictEqual(RT.directory_endpoint, 'getRestaurantDirectory', '🔴 V1-RT: the app runtime carries no directory_endpoint (Inicio cannot load the restaurants)');
+assert.ok(/^exports\.getRestaurantDirectory = onRequest\(/m.test(fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8')), 'premise: getRestaurantDirectory is a functions export');
+ok('V1-RT: the app runtime carries directory_endpoint = getRestaurantDirectory, an exported function');
 
 // 2. DRIFT: equal to EACH live form's committed literals
 assert.ok(FORMS.length >= 2, 'premise: both order forms');
@@ -44,6 +48,11 @@ bad((c) => { appOf(c).runtime.note = ''; }, /public client keys/);
 bad((c) => { appOf(c).runtime.functions_base = 'http://us-central1-x.cloudfunctions.net'; }, /functions_base must be an exact https origin/);
 bad((c) => { appOf(c).runtime.functions_base = 'https://*.cloudfunctions.net'; }, /functions_base must be an exact https origin/);
 bad((c) => { appOf(c).runtime.menu_endpoint = '../menu'; }, /menu_endpoint/);
+// V-1: REQUIRED (6d: Inicio cannot work without it) and a bare function name (never a URL or a path)
+const badV1 = (mut, re, why) => { const c = clone(); mut(c); assert.throws(() => M.loadPlatform(c, M.PLATFORM.compat), re, `🔴 V1-RT: ${why}`); };
+badV1((c) => { delete appOf(c).runtime.directory_endpoint; }, /runtime must be exactly/, 'a runtime without directory_endpoint is accepted');
+badV1((c) => { appOf(c).runtime.directory_endpoint = '../dir'; }, /directory_endpoint must be a function name/, 'directory_endpoint must be a function name (a path was accepted)');
+badV1((c) => { appOf(c).runtime.directory_endpoint = 'https://x.test/getRestaurantDirectory'; }, /directory_endpoint must be a function name/, 'directory_endpoint must be a function name (a URL was accepted)');
 bad((c) => { appOf(c).runtime.intake_key = 'short'; }, /intake_key malformed/);
 bad((c) => { appOf(c).runtime.maps_key = 'has space in it xxxxxxxxxxxxx'; }, /maps_key malformed/);
 bad((c) => { delete appOf(c).runtime.firebase.appId; }, /runtime\.firebase must be exactly/);

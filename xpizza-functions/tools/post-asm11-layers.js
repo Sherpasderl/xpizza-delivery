@@ -12,7 +12,7 @@
 // always peels first (innermost of all), so per-site layers see a raw read minus only the post-asm11 hunks.
 const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'v6-pin', 'rtdb-gate', 'v6-pin-inner', 'staff-push-s2', 'staff-push-b3']);
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'account-delete-s3', 'v6-pin-inner', 'staff-push-s2', 'staff-push-b3']);
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -106,6 +106,41 @@ const HUNKS = Object.freeze([
   "was": "  if (!uidOk(uid)) return { fail: reply(403, { error: 'not_authorized' }) };\n"
  },
  {
+  "layer": "account-delete-s3-signup",
+  "label": "signup-endpoints.js — S-3 deleteAccount: the cleanup obligation in deleteAccountCore / the drains in pruneResidual (PLAN-capp-C1-account-deletion r3 §4.5, §4.7); a PLAIN layer (pure insertions cannot be INNER swaps)",
+  "file": "signup-endpoints.js",
+  "now": "async function deleteAccountCore(db, ACCOUNT, { uid, phoneHash, now, sweepCutoff = null, revoke = defaultRevoke, revokeDeadlineMs = REVOKE_DEADLINE_MS, owed = null }) {\n",
+  "was": "async function deleteAccountCore(db, ACCOUNT, { uid, phoneHash, now, sweepCutoff = null, revoke = defaultRevoke, revokeDeadlineMs = REVOKE_DEADLINE_MS }) {\n"
+ },
+ {
+  "layer": "account-delete-s3-signup",
+  "label": "signup-endpoints.js — S-3 deleteAccount: the cleanup obligation in deleteAccountCore / the drains in pruneResidual (PLAN-capp-C1-account-deletion r3 §4.5, §4.7); a PLAIN layer (pure insertions cannot be INNER swaps)",
+  "file": "signup-endpoints.js",
+  "now": "  // S-3 (PLAN-capp-C1 r3 §4.5): a user request carries its cleanup obligation (the phone hash read while the profile existed); its\n  // cleanup after the commit never fails the request — a failure leaves the obligation, and pruneResidual finishes it\n  if (owed) { try { await require('./account-delete').finishCleanup(db, uid, owed); } catch (e) { console.error(`deleteAccountCore: cleanup failed (${e && e.code ? e.code : 'error'}) — deletion_cleanup_owed keeps it open`); } }\n",
+  "was": ""
+ },
+ {
+  "layer": "account-delete-s3-signup",
+  "label": "signup-endpoints.js — S-3 deleteAccount: the cleanup obligation in deleteAccountCore / the drains in pruneResidual (PLAN-capp-C1-account-deletion r3 §4.5, §4.7); a PLAIN layer (pure insertions cannot be INNER swaps)",
+  "file": "signup-endpoints.js",
+  "now": "  if (!owed) await S.removeLinks(db, uid);\n",
+  "was": "  await S.removeLinks(db, uid);\n"
+ },
+ {
+  "layer": "account-delete-s3-signup",
+  "label": "signup-endpoints.js — S-3 deleteAccount: the cleanup obligation in deleteAccountCore / the drains in pruneResidual (PLAN-capp-C1-account-deletion r3 §4.5, §4.7); a PLAIN layer (pure insertions cannot be INNER swaps)",
+  "file": "signup-endpoints.js",
+  "now": "  // S-3 (PLAN-capp-C1 r3 §4.5 / §4.7): open cleanup obligations of committed deletions are finished, then the residue pass (isolated)\n  try { await require('./account-delete').drainCleanupOwed(db); } catch (e) { console.error('pruneResidual: cleanup drain failed', e && e.code ? e.code : 'error'); }\n  try { await require('./account-delete').residuePass(db, now); } catch (e) { console.error('pruneResidual: residue pass failed', e && e.code ? e.code : 'error'); }\n",
+  "was": ""
+ },
+ {
+  "layer": "account-delete-s3-signup",
+  "label": "signup-endpoints.js — S-3 deleteAccount: the cleanup obligation in deleteAccountCore / the drains in pruneResidual (PLAN-capp-C1-account-deletion r3 §4.5, §4.7); a PLAIN layer (pure insertions cannot be INNER swaps)",
+  "file": "signup-endpoints.js",
+  "now": "module.exports = { redactRatings, drainRatingRedactions, REDACT_RETAIN_MS, REDACT_GRACE_FLOOR_MS, makeSignup, bindOtpTicket, redeemOtpTicket, refreshActivity, deleteAccountCore, revokeSessions, defaultRevoke, claimPhoneUid, loginUid, backfillDeletedUids, REVOKE_DEADLINE_MS, REVOKE_REASON_CODES, pruneDeadLinks, pruneResidual, challengeIdOf, SIGNUP_RATE, ACTIVITY_DEADLINE_MS };\n",
+  "was": "module.exports = { redactRatings, drainRatingRedactions, REDACT_RETAIN_MS, REDACT_GRACE_FLOOR_MS, makeSignup, bindOtpTicket, redeemOtpTicket, refreshActivity, deleteAccountCore, revokeSessions, claimPhoneUid, loginUid, backfillDeletedUids, REVOKE_DEADLINE_MS, REVOKE_REASON_CODES, pruneDeadLinks, pruneResidual, challengeIdOf, SIGNUP_RATE, ACTIVITY_DEADLINE_MS };\n"
+ },
+ {
   "layer": "v6-pin",
   "label": "index.js:7962 — V-6 / V-7 / §P endpoints + triggers (PLAN-capp-v6-gaps-r4; #436–#438)",
   "file": "index.js",
@@ -155,27 +190,6 @@ const INNER = Object.freeze([
  },
  {
   "layer": "rtdb-gate",
-  "label": "delivery/delivery-wire.js:57 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
-  "file": "delivery/delivery-wire.js",
-  "now": "\n  const order = (await require('../lib/rtdb-gate').gatedGet(db.ref(`orders/${orderId}`))).val();\n",
-  "was": "\n  const order = (await db.ref(`orders/${orderId}`).get()).val();\n"
- },
- {
-  "layer": "rtdb-gate",
-  "label": "delivery/delivery-wire.js:61 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
-  "file": "delivery/delivery-wire.js",
-  "now": "\n    at = (await require('../lib/rtdb-gate').gatedGet(db.ref(`payment_attempts/${order.active_attempt_id}`))).val();\n",
-  "was": "\n    at = (await db.ref(`payment_attempts/${order.active_attempt_id}`).get()).val();\n"
- },
- {
-  "layer": "rtdb-gate",
-  "label": "delivery/delivery-wire.js:146 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
-  "file": "delivery/delivery-wire.js",
-  "now": "\n        if (dec && dec.customer === true && dec.uid) uid = attributionUid(dec, (await require('../lib/rtdb-gate').gatedGet(db.ref('deleted_uids/' + dec.uid))).exists());\n",
-  "was": "\n        if (dec && dec.customer === true && dec.uid) uid = attributionUid(dec, (await db.ref('deleted_uids/' + dec.uid).get()).exists());\n"
- },
- {
-  "layer": "rtdb-gate",
   "label": "rewards-reserve.js:59 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
   "file": "rewards-reserve.js",
   "now": "\n    const rec = (await require('./lib/rtdb-gate').gatedGet(db.ref(`user_rewards/${uid}/${rid}/reservations/${orderId}`))).val();\n",
@@ -201,6 +215,13 @@ const INNER = Object.freeze([
   "file": "delivery/zone-resume.js",
   "now": "\n  return deliveryResumeRefusal(db, (await require('../lib/rtdb-gate').gatedGet(db.ref(`orders/${orderId}`))).val(), pricingP);\n",
   "was": "\n  return deliveryResumeRefusal(db, (await db.ref(`orders/${orderId}`).get()).val(), pricingP);\n"
+ },
+ {
+  "layer": "account-delete-s3",
+  "label": "index.js:866 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4)",
+  "file": "index.js",
+  "now": "\n        customer_uid = await require('./member-auth').cappMemberUid(getDatabase(), clientHdr, attributionUid(dec, tomb.exists()));   // S-3: capp only\n",
+  "was": "\n        customer_uid = attributionUid(dec, tomb.exists());\n"
  },
  {
   "layer": "v6-pin-inner",
@@ -231,11 +252,11 @@ const INNER = Object.freeze([
   "was": "\n      verifyIdToken: (t) => getAuth().verifyIdToken(t), isTombstoned: async (uid) => (await getDatabase().ref('deleted_uids/' + uid).get()).exists(),\n"
  },
  {
-  "layer": "rtdb-gate",
-  "label": "index.js:1624 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
+  "layer": "account-delete-s3",
+  "label": "index.js:1625 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4)",
   "file": "index.js",
-  "now": "\n            const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));\n",
-  "was": "\n            const tomb = await getDatabase().ref('deleted_uids/' + dec.uid).get();\n"
+  "now": "\n            const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));\n            return require('./member-auth').cappMemberUid(getDatabase(), clientHdr, attributionUid(dec, tomb.exists()));   // S-3: capp only\n",
+  "was": "\n            const tomb = await getDatabase().ref('deleted_uids/' + dec.uid).get();\n            return attributionUid(dec, tomb.exists());\n"
  },
  {
   "layer": "rtdb-gate",
@@ -369,6 +390,55 @@ const INNER = Object.freeze([
   "file": "index.js",
   "now": "\n      const prof = (await require('./lib/rtdb-gate').gatedGet(profRef)).val();\n",
   "was": "\n      const prof = (await profRef.get()).val();\n"
+ },
+ {
+  "layer": "account-delete-s3",
+  "label": "index.js:7463 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4)",
+  "file": "index.js",
+  "now": "\n            customerUid = await require('./member-auth').cappMemberUid(db, clientHdr, attributionUid(dec, tomb.exists()));   // S-3: capp only\n",
+  "was": "\n            customerUid = attributionUid(dec, tomb.exists());\n"
+ },
+ {
+  "layer": "account-delete-s3",
+  "label": "index.js:7506 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4)",
+  "file": "index.js",
+  "now": "\n  require('./account-delete').makeDeleteAccountHandler({ getAuth, getDatabase }),   // S-3 (PLAN-capp-C1 r3 §4.4 / §4.8): POST refuses mid-order; GET = status\n",
+  "was": "\n  async (req, res) => {\n    try {\n      if (req.method !== 'POST') return res.status(405).json({ ok: false });\n      const idTok = req.get('x-firebase-id-token');\n      if (!idTok) return res.status(401).json({ ok: false });\n      let dec;\n      try { dec = await getAuth().verifyIdToken(idTok); }\n      catch (_) { return res.status(401).json({ ok: false }); }\n      if (!dec || dec.customer !== true || !dec.uid) return res.status(403).json({ ok: false });\n      const uid = dec.uid;   // only ever the CALLER's own account — a client can't pass someone else's uid\n      const db = getDatabase();\n      const pHash = (await db.ref(`user_profiles/${uid}/phone_hash`).get()).val();\n      await SE.deleteAccountCore(db, ACCOUNT, { uid, phoneHash: pHash, now: Date.now() });   // signup BC2: tombstone first, today's removals, auth_links\n      console.log(`deleteAccount: cleared account ${uid}`);\n      return res.status(200).json({ ok: true });\n    } catch (e) {\n      console.error('deleteAccount', e);\n      return res.status(500).json({ ok: false });\n    }\n  }\n"
+ },
+ {
+  "layer": "account-delete-s3",
+  "label": "index.js:7527 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4)",
+  "file": "index.js",
+  "now": "\n    // S-3 (r3 §4.6): every requested account completes once nothing blocks; an inactive account with an order in progress is skipped\n    const sw = await require('./account-delete').sweepAccounts(db, snap.val(), cutoff, Date.now());\n    const count = sw.removed;\n    if (sw.requestedDone || sw.skipped) console.log(`pruneInactiveAccounts: ${sw.requestedDone} requested deletion(s) completed, ${sw.skipped} skipped (order in progress)`);\n",
+  "was": "\n    let count = 0;\n    for (const c of ACCOUNT.pruneCandidates(snap.val(), cutoff)) {\n      if (await SE.deleteAccountCore(db, ACCOUNT, { uid: c.uid, phoneHash: c.phoneHash, now: Date.now(), sweepCutoff: cutoff })) count++;\n    }\n"
+ },
+ {
+  "layer": "rtdb-gate",
+  "label": "delivery/delivery-wire.js:57 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
+  "file": "delivery/delivery-wire.js",
+  "now": "\n  const order = (await require('../lib/rtdb-gate').gatedGet(db.ref(`orders/${orderId}`))).val();\n",
+  "was": "\n  const order = (await db.ref(`orders/${orderId}`).get()).val();\n"
+ },
+ {
+  "layer": "rtdb-gate",
+  "label": "delivery/delivery-wire.js:61 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
+  "file": "delivery/delivery-wire.js",
+  "now": "\n    at = (await require('../lib/rtdb-gate').gatedGet(db.ref(`payment_attempts/${order.active_attempt_id}`))).val();\n",
+  "was": "\n    at = (await db.ref(`payment_attempts/${order.active_attempt_id}`).get()).val();\n"
+ },
+ {
+  "layer": "account-delete-s3",
+  "label": "delivery/delivery-wire.js:146 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4)",
+  "file": "delivery/delivery-wire.js",
+  "now": "\n        if (dec && dec.customer === true && dec.uid) uid = await require('../member-auth').cappMemberUid(db, require('../client-floor').readClientHeaders(req), attributionUid(dec, (await require('../lib/rtdb-gate').gatedGet(db.ref('deleted_uids/' + dec.uid))).exists()));   // S-3: capp only\n",
+  "was": "\n        if (dec && dec.customer === true && dec.uid) uid = attributionUid(dec, (await db.ref('deleted_uids/' + dec.uid).get()).exists());\n"
+ },
+ {
+  "layer": "account-delete-s3",
+  "label": "checkout-guest-gate.js:88 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4)",
+  "file": "checkout-guest-gate.js",
+  "now": "\n          return require('./member-auth').cappMemberUid(getDatabase(), require('./client-floor').readClientHeaders(req), attributionUid(dec, tomb.exists()));   // S-3: capp only\n",
+  "was": "\n          return attributionUid(dec, tomb.exists());\n"
  }
 ]);
 // the files the HUNKS own (=== BASE after the peel) and the files INNER touches (a file outside FILES gets ONLY its INNER swaps peeled:

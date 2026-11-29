@@ -21,6 +21,7 @@ if (a.includes('--list')) { console.log('test:e1\ntest:e2\n\n2 emulator scripts'
 const only = (a.find((x) => x.startsWith('--only=')) || '').slice(7);
 process.argv = [process.argv[0], 'step.js', only]; require('../s/step.js');
 EOF
+echo 'process.exit(process.env.EMU_CACHE_BAD ? 1 : 0)' > $F/tools/emu-cache.js   # the shared emulator-cache precondition (SLOTS-README)
 echo 'process.exit(0)' > $F/tools/f2-narrow-rules.js; echo 'process.exit(0)' > $F/tools/portal-preflight.js; echo '// tracked' > $F/tracked.js
 cat > $F/package.json <<'EOF'
 { "scripts": { "test": "node s/step.js a && node s/step.js b && node s/step.js c", "check:rules": "node s/step.js rules", "test:apps": "node s/step.js apps" } }
@@ -81,6 +82,7 @@ n=$((n+1)); [ "$(grep -c '^PASS ' "$(receipt_hv)")" = 5 ] && echo "  ✓ … 5 P
 printf 'test:e1\ntest:e1\n' > $D/h-dup
 run_case "#254-5 a duplicate LIST line is refused" 3 "HEAVY REFUSED: LIST names suite(s) more than once: test:e1" "" -- env LIST=$D/h-dup $H
 run_case "#254-4 a tracked edit DURING the run is NOT A PASS" 5 "HEAVY NOT A PASS: the tip did not hold through the run" "HEAVY GREEN" -- env MUTATE_STEP=test:e2 $H; reset
+run_case "a missing / bad emulator cache REFUSES before any suite (two slots share it)" 3 "HEAVY REFUSED: the emulator cache is missing or bad" "PASS" -- env EMU_CACHE_BAD=1 $H
 run_case "a failing suite: rc 1, no green line" 1 "FAIL rc=1" "HEAVY GREEN" -- env FAIL_STEP=test:e2 $H
 n=$((n+1)); grep -q '^END green' "$(receipt_hv)" && { echo "  ✗ a failed run's receipt has a footer"; fail=$((fail+1)); } || echo "  ✓ … and its receipt has NO footer"
 printf 'test:e1\n' > $D/h-one

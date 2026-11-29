@@ -51,5 +51,248 @@
   "kills_with": [
    "🔴 SBS-QUOTE-POLICY"
   ]
+ },
+ {
+  "id": "fav-01",
+  "slice": "sbs-owed-r2",
+  "label": "SBS favorites: getMyFavorites checks the token BEFORE the method/query (401 where the handler says 405/400) — Codex #138 P2-2",
+  "file": "../review/capp-sbs/fixtures.mjs",
+  "from": "        if (req.method !== 'GET') return json({ ok: false, reason: 'method_not_allowed' }, 405);\n        const ks",
+  "to": "        if (!authed) return json(F.unauth.body, F.unauth.status);\n        if (req.method !== 'GET') return json({ ok: false, reason: 'method_not_allowed' }, 405);\n        const ks",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=getMyFavorites / setFavorite: the fixture = the live handler",
+   "../review/capp-sbs/fixtures.probe.test.mjs"
+  ],
+  "kills_with": [
+   "🔴 FAV-ORDER get GET ?context=platform body={\"a\":1} token=none"
+  ],
+  "run": "from xpizza-functions: node tools/mutation-sweep.js --mutants=../../review/capp-sbs/fixtures.mutants.json (harness-scoped: SBS-1 keeps the shared catalogue harness-free; not covered by the shared anchors guard — advisor 11-13 accepted)"
+ },
+ {
+  "id": "fav-02",
+  "slice": "sbs-owed-r2",
+  "label": "SBS favorites: setFavorite checks the token BEFORE the payload — Codex #138 P2-2",
+  "file": "../review/capp-sbs/fixtures.mjs",
+  "from": "      if (req.method !== 'POST') return json({ ok: false, reason: 'method_not_allowed' }, 405);\n      let b;",
+  "to": "      if (!authed) return json(F.unauth.body, F.unauth.status);\n      if (req.method !== 'POST') return json({ ok: false, reason: 'method_not_allowed' }, 405);\n      let b;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=getMyFavorites / setFavorite: the fixture = the live handler",
+   "../review/capp-sbs/fixtures.probe.test.mjs"
+  ],
+  "kills_with": [
+   "🔴 FAV-SET setFavorite POST {\"context\":\"platform\",\"rid\":\"\",\"on\":true} token=none"
+  ],
+  "run": "from xpizza-functions: node tools/mutation-sweep.js --mutants=../../review/capp-sbs/fixtures.mutants.json (harness-scoped: SBS-1 keeps the shared catalogue harness-free; not covered by the shared anchors guard — advisor 11-13 accepted)"
+ },
+ {
+  "id": "fav-03",
+  "slice": "sbs-owed-r2",
+  "label": "SBS favorites: setFavorite accepts an rid outside the handler's RID_RE (rid \"\" ⇒ 404/200, not 400) — Codex #138 P2-1",
+  "file": "../review/capp-sbs/fixtures.mjs",
+  "from": " || !RID_RE.test(b.rid) ||",
+  "to": " ||",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=getMyFavorites / setFavorite: the fixture = the live handler",
+   "../review/capp-sbs/fixtures.probe.test.mjs"
+  ],
+  "kills_with": [
+   "🔴 FAV-SET setFavorite POST {\"context\":\"platform\",\"rid\":\"\",\"on\":true} token=member"
+  ],
+  "run": "from xpizza-functions: node tools/mutation-sweep.js --mutants=../../review/capp-sbs/fixtures.mutants.json (harness-scoped: SBS-1 keeps the shared catalogue harness-free; not covered by the shared anchors guard — advisor 11-13 accepted)"
+ },
+ {
+  "id": "fav-04",
+  "slice": "sbs-owed-r2",
+  "label": "SBS favorites: setFavorite adds a restaurant the world does not hold (200, not 404 unknown_restaurant) — Codex #138 P2-1",
+  "file": "../review/capp-sbs/fixtures.mjs",
+  "from": "      if (b.on && !Object.hasOwn(PROV, b.rid)) return json(F.set_unknown.body, F.set_unknown.status);\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=getMyFavorites / setFavorite: the fixture = the live handler",
+   "../review/capp-sbs/fixtures.probe.test.mjs"
+  ],
+  "kills_with": [
+   "🔴 FAV-SET setFavorite POST {\"context\":\"platform\",\"rid\":\"missing_shop\",\"on\":true} token=member"
+  ],
+  "run": "from xpizza-functions: node tools/mutation-sweep.js --mutants=../../review/capp-sbs/fixtures.mutants.json (harness-scoped: SBS-1 keeps the shared catalogue harness-free; not covered by the shared anchors guard — advisor 11-13 accepted)"
+ },
+ {
+  "id": "fav-05",
+  "slice": "sbs-owed-r2",
+  "label": "SBS rider scene: riderFx builds a bare memberExtra() again (getMyFavorites unmapped) — slot 11-18 OW-rider24",
+  "file": "../review/capp-sbs/scenes-owed.mjs",
+  "from": "const riderFx = () => { const base = memberExtra({ favorites: 'read_empty' });",
+  "to": "const riderFx = () => { const base = memberExtra();",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=MEMBER-seeded scene",
+   "../review/capp-sbs/fixtures.probe.test.mjs"
+  ],
+  "kills_with": [
+   "🔴 FAV-MAPPED: member scenes whose router leaves getMyFavorites unmapped"
+  ],
+  "run": "from xpizza-functions: node tools/mutation-sweep.js --mutants=../../review/capp-sbs/fixtures.mutants.json (harness-scoped: SBS-1 keeps the shared catalogue harness-free; not covered by the shared anchors guard — advisor 11-13 accepted)"
+ },
+ {
+  "id": "fit-01",
+  "slice": "sbs-owed-r2",
+  "label": "SBS 16b probe: an orphan is never reported (one word alone on the last line passes)",
+  "file": "../review/capp-sbs/scenes-owed2.mjs",
+  "from": "orphan: onLast.length === 1,",
+  "to": "orphan: false,",
+  "command": [
+   "node",
+   "--test",
+   "../review/capp-sbs/fit.probe.test.mjs"
+  ],
+  "kills_with": [
+   "🔴 FIT-ORPHAN"
+  ],
+  "run": "from xpizza-functions: node tools/mutation-sweep.js --mutants=../../review/capp-sbs/fixtures.mutants.json (harness-scoped: SBS-1 keeps the shared catalogue harness-free; not covered by the shared anchors guard — advisor 11-13 accepted)"
+ },
+ {
+  "id": "fit-02",
+  "slice": "sbs-owed-r2",
+  "label": "SBS 16b probe: a word split across lines is never reported (the number at its hyphen passes)",
+  "file": "../review/capp-sbs/scenes-owed2.mjs",
+  "from": "broken: W.filter((x) => x.tops.some((t) => Math.abs(t - x.tops[0]) >= 4)).map((x) => x.w) }; };",
+  "to": "broken: [] }; };",
+  "command": [
+   "node",
+   "--test",
+   "../review/capp-sbs/fit.probe.test.mjs"
+  ],
+  "kills_with": [
+   "🔴 FIT-BROKEN"
+  ],
+  "run": "from xpizza-functions: node tools/mutation-sweep.js --mutants=../../review/capp-sbs/fixtures.mutants.json (harness-scoped: SBS-1 keeps the shared catalogue harness-free; not covered by the shared anchors guard — advisor 11-13 accepted)"
+ },
+ {
+  "id": "fit-03",
+  "slice": "sbs-owed-r2",
+  "label": "SBS 16b verdict: fit16b lets an orphan through",
+  "file": "../review/capp-sbs/scenes-owed2.mjs",
+  "from": "  const orph = f.filter((x) => x.orphan); if (orph.length) throw",
+  "to": "  const orph = f.filter((x) => x.orphan); if (false) throw",
+  "command": [
+   "node",
+   "--test",
+   "../review/capp-sbs/fit.probe.test.mjs"
+  ],
+  "kills_with": [
+   "🔴 FIT-GATE: an orphan"
+  ],
+  "run": "from xpizza-functions: node tools/mutation-sweep.js --mutants=../../review/capp-sbs/fixtures.mutants.json (harness-scoped: SBS-1 keeps the shared catalogue harness-free; not covered by the shared anchors guard — advisor 11-13 accepted)"
+ },
+ {
+  "id": "fit-04",
+  "slice": "sbs-owed-r2",
+  "label": "SBS 16b verdict: fit16b lets a split word through",
+  "file": "../review/capp-sbs/scenes-owed2.mjs",
+  "from": "  const brk = f.filter((x) => x.broken && x.broken.length); if (brk.length) throw",
+  "to": "  const brk = f.filter((x) => x.broken && x.broken.length); if (false) throw",
+  "command": [
+   "node",
+   "--test",
+   "../review/capp-sbs/fit.probe.test.mjs"
+  ],
+  "kills_with": [
+   "🔴 FIT-GATE: a split word"
+  ],
+  "run": "from xpizza-functions: node tools/mutation-sweep.js --mutants=../../review/capp-sbs/fixtures.mutants.json (harness-scoped: SBS-1 keeps the shared catalogue harness-free; not covered by the shared anchors guard — advisor 11-13 accepted)"
+ },
+ {
+  "id": "fit-05",
+  "slice": "sbs-owed-r2",
+  "label": "SBS 16b probe: the measure reads only the block's OWN text (an inline <b> — the phone number — is skipped)",
+  "file": "../review/capp-sbs/scenes-owed2.mjs",
+  "from": "const box = el.getBoundingClientRect(), W = [], tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);",
+  "to": "const box = el.getBoundingClientRect(), W = [], tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.parentNode === el ? 1 : 3 });",
+  "command": [
+   "node",
+   "--test",
+   "../review/capp-sbs/fit.probe.test.mjs"
+  ],
+  "kills_with": [
+   "🔴 FIT-BROKEN"
+  ],
+  "run": "from xpizza-functions: node tools/mutation-sweep.js --mutants=../../review/capp-sbs/fixtures.mutants.json (harness-scoped: SBS-1 keeps the shared catalogue harness-free; not covered by the shared anchors guard — advisor 11-13 accepted)"
+ },
+ {
+  "id": "fit-06",
+  "slice": "sbs-owed-r2",
+  "label": "SBS 16b probe: a word past its block's right edge is never reported (a nowrap number spilling out passes)",
+  "file": "../review/capp-sbs/scenes-owed2.mjs",
+  "from": "const overflow = W.filter((x) => x.right > box.right + 0.5).map((x) => x.w);",
+  "to": "const overflow = [];",
+  "command": [
+   "node",
+   "--test",
+   "../review/capp-sbs/fit.probe.test.mjs"
+  ],
+  "kills_with": [
+   "🔴 FIT-OVERFLOW"
+  ],
+  "run": "from xpizza-functions: node tools/mutation-sweep.js --mutants=../../review/capp-sbs/fixtures.mutants.json (harness-scoped: SBS-1 keeps the shared catalogue harness-free; not covered by the shared anchors guard — advisor 11-13 accepted)"
+ },
+ {
+  "id": "fit-07",
+  "slice": "sbs-owed-r2",
+  "label": "SBS 16b verdict: fit16b lets text running past its box through",
+  "file": "../review/capp-sbs/scenes-owed2.mjs",
+  "from": "const ovf = f.filter((x) => x.overflow && x.overflow.length); if (ovf.length) throw",
+  "to": "const ovf = f.filter((x) => x.overflow && x.overflow.length); if (false) throw",
+  "command": [
+   "node",
+   "--test",
+   "../review/capp-sbs/fit.probe.test.mjs"
+  ],
+  "kills_with": [
+   "🔴 FIT-GATE: overflow"
+  ],
+  "run": "from xpizza-functions: node tools/mutation-sweep.js --mutants=../../review/capp-sbs/fixtures.mutants.json (harness-scoped: SBS-1 keeps the shared catalogue harness-free; not covered by the shared anchors guard — advisor 11-13 accepted)"
+ },
+ {
+  "id": "si-01",
+  "slice": "sbs-owed-r2",
+  "label": "SBS sign-in: the wait selector matches the unresolved card's placeholder <span> again (the 1440-light race)",
+  "file": "../review/capp-sbs/scenes-owed2.mjs",
+  "from": "const SIGNIN_BTN = '.guestcard button.primary[data-act=\"signin\"]';",
+  "to": "const SIGNIN_BTN = '.guestcard .primary';",
+  "command": [
+   "node",
+   "--test",
+   "../review/capp-sbs/fit.probe.test.mjs"
+  ],
+  "kills_with": [
+   "🔴 SI-BTN"
+  ],
+  "run": "from xpizza-functions: node tools/mutation-sweep.js --mutants=../../review/capp-sbs/fixtures.mutants.json (harness-scoped: SBS-1 keeps the shared catalogue harness-free; not covered by the shared anchors guard — advisor 11-13 accepted)"
+ },
+ {
+  "id": "si-02",
+  "slice": "sbs-owed-r2",
+  "label": "SBS sign-in: the click step clicks whatever matched — a placeholder click opens nothing and only times out later",
+  "file": "../review/capp-sbs/scenes-owed2.mjs",
+  "from": "if (!b || b.tagName !== 'BUTTON' || b.dataset.act !== 'signin' || b.closest('[aria-hidden=\"true\"]')) throw",
+  "to": "if (!b) throw",
+  "command": [
+   "node",
+   "--test",
+   "../review/capp-sbs/fit.probe.test.mjs"
+  ],
+  "kills_with": [
+   "🔴 SI-BTN: the unresolved placeholder is refused"
+  ],
+  "run": "from xpizza-functions: node tools/mutation-sweep.js --mutants=../../review/capp-sbs/fixtures.mutants.json (harness-scoped: SBS-1 keeps the shared catalogue harness-free; not covered by the shared anchors guard — advisor 11-13 accepted)"
  }
 ]

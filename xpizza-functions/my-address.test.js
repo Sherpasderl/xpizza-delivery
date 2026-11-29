@@ -12,7 +12,7 @@ const { withPath } = require('./test/_ref-path');   // the SDK's path API on fak
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { makeMyAddress, RATE } = require('./my-address');
+const { makeMyAddress, makeDeleteMyAddress, makeEditMyAddress, RATE } = require('./my-address');
 const { sweepClaim } = require('./signup-core');
 const ACCOUNT = require('./account-lib');
 const AB = require('./address-book');
@@ -107,15 +107,29 @@ const quietly = async (f) => { const e = console.error, w = console.warn; consol
 
 function harness(db, { limited = false, getDatabase } = {}) {
   const rl = [];
-  const h = makeMyAddress({ getDatabase: getDatabase || (() => db), getAuth: () => auth, now: () => CLOCK,
-    checkRateLimit: async (_db, bucket, key, policy) => { assert.ok(policy && policy.windowMs > 0 && policy.max > 0, `🔴 ${bucket}: an explicit limiter policy`); rl.push({ bucket, key }); return limited ? { allowed: false, retryAfterSec: 9 } : { allowed: true, retryAfterSec: 0 }; } });
+  const limiter = async (_db, bucket, key, policy) => { assert.ok(policy && policy.windowMs > 0 && policy.max > 0, `🔴 ${bucket}: an explicit limiter policy`); rl.push({ bucket, key }); return limited ? { allowed: false, retryAfterSec: 9 } : { allowed: true, retryAfterSec: 0 }; };
+  const h = { ...makeMyAddress({ getDatabase: getDatabase || (() => db), getAuth: () => auth, now: () => CLOCK, checkRateLimit: limiter }),
+    ...makeDeleteMyAddress({ getDatabase: getDatabase || (() => db), getAuth: () => auth, checkRateLimit: limiter }),
+    ...makeEditMyAddress({ getDatabase: getDatabase || (() => db), getAuth: () => auth, checkRateLimit: limiter }) };
   const use = async (token, body, { method = 'POST', query = { context: 'platform' }, rawBody } = {}) => {
     const headers = token ? { 'x-firebase-id-token': token } : {};
     const req = { method, query, body, rawBody, headers, get: (x) => headers[String(x).toLowerCase()] };
     const res = { h: {}, set(k, v) { res.h[k] = v; return res; }, status(c) { res.code = c; return res; }, json(b) { res.body = b; return res; } };
     await h.useMyAddress(req, res); return res;
   };
-  return { rl, use };
+  const del = async (token, body, { method = 'POST', query = { context: 'platform' }, rawBody } = {}) => {
+    const headers = token ? { 'x-firebase-id-token': token } : {};
+    const req = { method, query, body, rawBody, headers, get: (x) => headers[String(x).toLowerCase()] };
+    const res = { h: {}, set(k, v) { res.h[k] = v; return res; }, status(c) { res.code = c; return res; }, json(b) { res.body = b; return res; } };
+    await h.deleteMyAddress(req, res); return res;
+  };
+  const edit = async (token, body, { method = 'POST', query = { context: 'platform' } } = {}) => {
+    const headers = token ? { 'x-firebase-id-token': token } : {};
+    const req = { method, query, body, headers, get: (x) => headers[String(x).toLowerCase()] };
+    const res = { h: {}, set(k, v) { res.h[k] = v; return res; }, status(c) { res.code = c; return res; }, json(b) { res.body = b; return res; } };
+    await h.editMyAddress(req, res); return res;
+  };
+  return { rl, use, del, edit };
 }
 
 // the frozen form's OWN saveAddress (account.js), run against this db for uid
@@ -478,6 +492,167 @@ const expectUsed = (before, id, now, rev) => ({ ...before, default_address: id, 
     assert.strictEqual(tx.code, 503, '🔴 a failed transaction ⇒ 503');
   }
   ok('rate-limited ⇒ 429 + Retry-After, nothing written; an unexpected failure (database or transaction) ⇒ 503 { reason: unavailable, retryable } with no message or stack');
+
+  // ══ V-10 (PLAN-capp-v6-gaps-r4, owner APPROVED 11-26): deleteMyAddress — useMyAddress's CAS + parent transaction ══
+  // ── V10-DEL: a NON-selected entry ⇒ removed; the selection and the rev are untouched (advisor 11-27); every other byte kept ──
+  {
+    const db = fakeDb(); const { casa, trab } = await bookOf(db); const before = clone(db.get(`user_profiles/${A}`));
+    const r = await harness(db).del(`tok-${A}`, { id: trab, expected_rev: 0, expected_default: casa });
+    assert.deepStrictEqual([r.code, r.body], [200, { ok: true, default_address: casa, default_address_rev: 0 }], '🔴 V10-DEL: 200 with the unchanged pair');
+    const { [trab]: _t, ...rest } = before.addresses;
+    assert.deepStrictEqual(db.get(`user_profiles/${A}`), { ...before, addresses: rest }, '🔴 V10-DEL: exactly the entry removed; no rev written');
+    assert.ok(!('default_address_rev' in db.get(`user_profiles/${A}`)), '🔴 V10-DEL: the rev is not touched');
+  }
+  ok('V10-DEL: deleting a non-selected entry removes exactly that entry; the selection and the rev are untouched (200 with the same pair)');
+
+  // ── V10-DEL-DEFAULT: the SELECTED entry ⇒ removed + default_address cleared + rev bumped, in ONE write ──
+  {
+    const db = fakeDb(); const { casa } = await bookOf(db); const before = clone(db.get(`user_profiles/${A}`)); const w = db.writes.length;
+    const r = await harness(db).del(`tok-${A}`, { id: casa, expected_rev: 0, expected_default: casa });
+    assert.deepStrictEqual([r.code, r.body], [200, { ok: true, default_address: null, default_address_rev: 1 }], '🔴 V10-DEL-DEFAULT: the selection cleared, rev + 1');
+    const { [casa]: _c, ...rest } = before.addresses; const { default_address: _d, ...keep } = before;
+    assert.deepStrictEqual(db.get(`user_profiles/${A}`), { ...keep, addresses: rest, default_address_rev: 1 }, '🔴 V10-DEL-DEFAULT: entry gone, default cleared, rev bumped');
+    assert.deepStrictEqual(db.writes.slice(w), [`user_profiles/${A}`], '🔴 V10-DEL-DEFAULT: ONE parent write');
+    assert.deepStrictEqual(AB.projectBook(db.get(`user_profiles/${A}`)).default_address, null, 'the served projection: no selection');
+  }
+  ok('V10-DEL-DEFAULT: deleting the selected entry removes it, clears default_address and bumps the rev in ONE parent write');
+
+  // ── V10-STALE-REV / V10-STALE-FORMS: either CAS half stale ⇒ 409 with nothing written; the fresh pair succeeds (premise) ──
+  {
+    const db = fakeDb(); const { casa, trab } = await bookOf(db); const { use, del } = harness(db);
+    CLOCK += 1000; assert.strictEqual((await use(`tok-${A}`, { id: trab, expected_rev: 0, expected_default: casa })).code, 200, 'premise: the capp selected trabajo (rev 1)');
+    let before = clone(db.get(`user_profiles/${A}`)); let w = db.writes.length;
+    const sr = await del(`tok-${A}`, { id: casa, expected_rev: 0, expected_default: trab });
+    assert.deepStrictEqual([sr.code, sr.body], [409, { ok: false, reason: 'stale_address', default_address: trab, default_address_rev: 1 }], '🔴 V10-STALE-REV: an old rev ⇒ 409');
+    assert.deepStrictEqual(db.get(`user_profiles/${A}`), before, '🔴 V10-STALE-REV: nothing written'); assert.strictEqual(db.writes.length, w);
+    // the frozen form re-picks Casa (saveAddress makeDefault) — the rev does NOT move
+    assert.ok((await formSaveAddress(db, A)({ addrId: casa, ...CONTENT('Casa', 'Casa azul, portón negro'), makeDefault: true })).ok, 'premise: the form re-picked Casa');
+    assert.strictEqual(db.get(`user_profiles/${A}/default_address_rev`), 1, 'premise: the form moved the selection, not the rev');
+    before = clone(db.get(`user_profiles/${A}`)); w = db.writes.length;
+    const sf = await del(`tok-${A}`, { id: trab, expected_rev: 1, expected_default: trab });
+    assert.deepStrictEqual([sf.code, sf.body], [409, { ok: false, reason: 'stale_address', default_address: casa, default_address_rev: 1 }], '🔴 V10-STALE-FORMS: a form-changed selection ⇒ 409');
+    assert.deepStrictEqual(db.get(`user_profiles/${A}`), before, '🔴 V10-STALE-FORMS: nothing written'); assert.strictEqual(db.writes.length, w);
+    const reread = AB.projectBook(db.get(`user_profiles/${A}`));   // the client re-reads getMyProfile's projection, never the 409 body
+    const ok2 = await del(`tok-${A}`, { id: trab, expected_rev: reread.default_address_rev, expected_default: reread.default_address });
+    assert.deepStrictEqual([ok2.code, ok2.body], [200, { ok: true, default_address: casa, default_address_rev: 1 }], 'premise: the same delete with the fresh pair succeeds');
+  }
+  ok('V10-STALE-REV / V10-STALE-FORMS: an old rev, or a selection the frozen form changed without the rev ⇒ 409 with the projected pair and nothing written; the re-read pair succeeds');
+
+  // ── V10S-OWNER: the uid comes ONLY from the token — B can never delete A's entry; refusal order 409 before 404 ──
+  {
+    const db = fakeDb(); const { casa, trab } = await bookOf(db);
+    db.set(`user_profiles/${B}`, { phone: '50499990001', phone_hash: 'pb', created_at: 5, last_login: 6, name: 'Beto' });
+    const beforeA = clone(db.get(`user_profiles/${A}`)); const { del } = harness(db);
+    const r = await del(`tok-${B}`, { id: trab, expected_rev: 0, expected_default: null });
+    assert.deepStrictEqual([r.code, r.body], [404, { ok: false, reason: 'not_found' }], '🔴 V10S-OWNER: another member\'s entry ⇒ 404 in the caller\'s own book');
+    assert.deepStrictEqual(db.get(`user_profiles/${A}`), beforeA, '🔴 V10S-OWNER: A\'s book untouched');
+    const o = await del(`tok-${A}`, { id: 'a_0000000000', expected_rev: 5, expected_default: casa });
+    assert.strictEqual(o.code, 409, '🔴 refusal order: a stale pair ⇒ 409 before the entry\'s 404');
+    assert.strictEqual((await del(`tok-${A}`, { id: 'a_0000000000', expected_rev: 0, expected_default: casa })).code, 404, 'a fresh pair + an unknown id ⇒ 404');
+    db.set(`user_profiles/${A}/addresses/${trab}/lat`, 'x');   // off the rules' shape
+    assert.strictEqual((await del(`tok-${A}`, { id: trab, expected_rev: 0, expected_default: casa })).code, 404, 'an entry off the rules\' shape ⇒ 404 (never repaired)');
+  }
+  ok('V10S-OWNER: the uid comes only from the token (B gets 404 in its own book, A untouched); a stale pair ⇒ 409 before 404; an unknown or malformed entry ⇒ 404');
+
+  // ── V10S-TOMB + auth + strict body + cold null: 401 / 403 / 400, nothing written; a purged profile is never resurrected ──
+  {
+    for (const t of [undefined, 'nope', 'tok-staff', 'tok-hh']) {
+      const db = fakeDb(); const { casa, trab } = await bookOf(db); const before = clone(db.get(`user_profiles/${A}`));
+      const r = await harness(db).del(t, { id: trab, expected_rev: 0, expected_default: casa });
+      assert.strictEqual(r.code, 401, `🔴 ${t} ⇒ 401`); assert.deepStrictEqual(db.get(`user_profiles/${A}`), before, `🔴 ${t}: nothing written`);
+    }
+    for (const tomb of [`deleted_uids/${A}`, `user_private/${A}/deleted_at`, 'sweep']) {
+      const db = fakeDb(); const { casa, trab } = await bookOf(db);
+      if (tomb === 'sweep') assert.strictEqual(await sweepClaim(db, A, CLOCK, 77), 'claimed', 'premise: the REAL sweep claimed the profile'); else db.set(tomb, 5);
+      const before = clone(db.get(`user_profiles/${A}`));
+      const r = await harness(db).del(`tok-${A}`, { id: trab, expected_rev: 0, expected_default: casa });
+      assert.deepStrictEqual([r.code, r.body], [403, { ok: false, reason: 'deleted' }], `🔴 V10S-TOMB ${tomb} ⇒ 403`);
+      assert.deepStrictEqual(db.get(`user_profiles/${A}`), before, `🔴 V10S-TOMB ${tomb}: nothing written`);
+    }
+    const db = fakeDb(); const { casa, trab } = await bookOf(db); const { del } = harness(db);
+    assert.strictEqual((await del(`tok-${A}`, { id: trab, expected_rev: 0, expected_default: casa }, { method: 'GET' })).code, 405);
+    for (const b of [undefined, {}, { id: trab }, { id: trab, expected_rev: 0 }, { id: trab, expected_rev: -1, expected_default: casa }, { id: trab, expected_rev: 0, expected_default: 'x' },
+      { id: trab, expected_rev: 0, expected_default: casa, label: 'Casa' }, { id: 'a_XYZ', expected_rev: 0, expected_default: casa }])
+      assert.strictEqual((await del(`tok-${A}`, b)).code, 400, `🔴 ${JSON.stringify(b)} ⇒ 400`);
+    assert.strictEqual((await del(`tok-${A}`, { id: trab, expected_rev: 0, expected_default: casa }, { query: { context: 'platform', uid: B } })).code, 400, '🔴 an extra query key ⇒ 400');
+    const purged = fakeDb(); await bookOf(purged); purged.set(`user_profiles/${A}`, null); purged.T.cold.add(`user_profiles/${A}`);
+    const pr = await harness(purged).del(`tok-${A}`, { id: trab, expected_rev: 0, expected_default: casa });
+    assert.strictEqual(pr.code, 404, 'a purged profile ⇒ 404'); assert.strictEqual(purged.get(`user_profiles/${A}`), undefined, '🔴 never resurrected');
+    const lim = harness(db, { limited: true });
+    const rl = await lim.del(`tok-${A}`, { id: trab, expected_rev: 0, expected_default: casa });
+    assert.deepStrictEqual([rl.code, rl.h['Retry-After']], [429, '9']); assert.deepStrictEqual(lim.rl, [{ bucket: 'delete_address', key: A }], 'its own limiter bucket, keyed by the verified uid');
+  }
+  ok('V10S-TOMB: bad / non-customer / handheld ⇒ 401; each tombstone and the REAL sweep claim ⇒ 403; a non-exact body or query ⇒ 400; GET ⇒ 405; a purged profile is never resurrected; 429 on its own bucket');
+
+
+  // ══ V-10 (owner-approved mockup C9wiJNfW): editMyAddress — {label, details} + the pin unit; the same CAS ══
+  // ── V10-EDIT: a NON-selected entry ⇒ only the sent fields change (created_at / last_used_at kept); the rev untouched ──
+  {
+    const db = fakeDb(); const { casa, trab } = await bookOf(db); const before = clone(db.get(`user_profiles/${A}`));
+    const r = await harness(db).edit(`tok-${A}`, { id: trab, fields: { label: 'Oficina', details: 'Torre 3, piso 1' }, expected_rev: 0, expected_default: casa });
+    assert.deepStrictEqual([r.code, r.body], [200, { ok: true, default_address: casa, default_address_rev: 0 }], '🔴 V10-EDIT: 200 with the unchanged pair');
+    assert.deepStrictEqual(db.get(`user_profiles/${A}`), { ...before, addresses: { ...before.addresses, [trab]: { ...before.addresses[trab], label: 'Oficina', details: 'Torre 3, piso 1' } } }, '🔴 V10-EDIT: exactly the two fields changed');
+    assert.ok(!('default_address_rev' in db.get(`user_profiles/${A}`)), '🔴 V10-EDIT: the rev is not touched');
+  }
+  ok('V10-EDIT: editing a non-selected entry changes exactly the sent fields (created_at / last_used_at kept); the selection and the rev are untouched');
+
+  // ── V10-EDIT-DEFAULT + V10-EDIT-PIN: an edit of the SELECTED entry bumps the rev; the pin moves as one unit ──
+  {
+    const db = fakeDb(); const { casa } = await bookOf(db); const before = clone(db.get(`user_profiles/${A}`)); const { edit } = harness(db);
+    const r = await edit(`tok-${A}`, { id: casa, fields: { label: 'Mi casa' }, expected_rev: 0, expected_default: casa });
+    assert.deepStrictEqual([r.code, r.body], [200, { ok: true, default_address: casa, default_address_rev: 1 }], '🔴 V10-EDIT-DEFAULT: the selected entry edited ⇒ rev + 1');
+    assert.deepStrictEqual(db.get(`user_profiles/${A}`), { ...before, default_address_rev: 1, addresses: { ...before.addresses, [casa]: { ...before.addresses[casa], label: 'Mi casa' } } }, '🔴 V10-EDIT-DEFAULT: the label + the rev, nothing else');
+    const pin = { detected: 'Col. Palmira, Tegucigalpa', lat: 14.0912, lng: -87.1834 };
+    const p = await edit(`tok-${A}`, { id: casa, fields: pin, expected_rev: 1, expected_default: casa });
+    assert.deepStrictEqual([p.code, p.body.default_address_rev], [200, 2], '🔴 V10-EDIT-PIN: the pin unit accepted');
+    const e = db.get(`user_profiles/${A}/addresses/${casa}`);
+    assert.deepStrictEqual([e.detected, e.lat, e.lng, e.created_at, e.last_used_at], [pin.detected, pin.lat, pin.lng, before.addresses[casa].created_at, before.addresses[casa].last_used_at], '🔴 V10-EDIT-PIN: the three move together; the times are kept');
+  }
+  ok('V10-EDIT-DEFAULT / V10-EDIT-PIN: an edit of the selected entry bumps the rev; the pin unit {detected, lat, lng} moves together with created_at / last_used_at kept');
+
+  // ── V10-EDIT-FIELDS: only {label, details} + the WHOLE pin unit, within bounds (mockup B2/B3) ⇒ else 400, nothing written ──
+  {
+    const db = fakeDb(); const { casa, trab } = await bookOf(db); const before = clone(db.get(`user_profiles/${A}`)); const { edit } = harness(db);
+    const E = { id: trab, expected_rev: 0, expected_default: casa };
+    for (const [why, fields] of [['a pin without detected', { lat: 14.1, lng: -87.2 }], ['detected alone', { detected: 'Blvd. Morazán' }],
+      ['a reference under 3', { details: 'ab' }], ['an empty label', { label: '' }], ['a 41-char label', { label: 'x'.repeat(41) }], ['a 201-char reference', { details: 'x'.repeat(201) }],
+      ['created_at', { created_at: 1 }], ['last_used_at', { last_used_at: 1 }], ['an unknown key', { note: 'x' }], ['no field', {}], ['lat 91', { detected: 'x', lat: 91, lng: 0 }],
+      ['a string lat', { detected: 'x', lat: '14', lng: 0 }], ['an empty detected', { detected: '', lat: 14, lng: -87 }]]) {
+      const r = await edit(`tok-${A}`, { ...E, fields });
+      assert.deepStrictEqual([r.code, r.body], [400, { ok: false, reason: 'bad_request' }], `🔴 V10-EDIT-FIELDS: ${why} ⇒ 400`);
+    }
+    for (const b of [{ ...E }, { ...E, fields: 'x' }, { ...E, fields: { label: 'Casa' }, uid: B }, { id: trab, fields: { label: 'Casa' }, expected_rev: 0 }])
+      assert.strictEqual((await edit(`tok-${A}`, b)).code, 400, `🔴 ${JSON.stringify(b)} ⇒ 400`);
+    assert.deepStrictEqual(db.get(`user_profiles/${A}`), before, '🔴 V10-EDIT-FIELDS: nothing written');
+    assert.strictEqual((await edit(`tok-${A}`, { ...E, fields: { details: 'abc' } })).code, 200, 'premise: a 3-letter reference is accepted');
+  }
+  ok('V10-EDIT-FIELDS: a partial pin unit, a reference under 3 or over 200, a label outside 1–40, created_at / last_used_at / unknown keys, no field, a bad coordinate, or a non-exact body ⇒ 400 with nothing written');
+
+  // ── V10-EDIT-STALE + owner / tomb / 404: the same CAS and refusal order as delete ──
+  {
+    const db = fakeDb(); const { casa, trab } = await bookOf(db); const { use, edit } = harness(db);
+    CLOCK += 1000; assert.strictEqual((await use(`tok-${A}`, { id: trab, expected_rev: 0, expected_default: casa })).code, 200, 'premise: the capp selected trabajo (rev 1)');
+    assert.ok((await formSaveAddress(db, A)({ addrId: casa, ...CONTENT('Casa', 'Casa azul, portón negro'), makeDefault: true })).ok, 'premise: the form re-picked Casa without the rev');
+    let before = clone(db.get(`user_profiles/${A}`));
+    const sr = await edit(`tok-${A}`, { id: trab, fields: { label: 'X' }, expected_rev: 0, expected_default: casa });
+    assert.deepStrictEqual([sr.code, sr.body], [409, { ok: false, reason: 'stale_address', default_address: casa, default_address_rev: 1 }], '🔴 V10-EDIT-STALE: an old rev ⇒ 409');
+    const sf = await edit(`tok-${A}`, { id: trab, fields: { label: 'X' }, expected_rev: 1, expected_default: trab });
+    assert.deepStrictEqual([sf.code, sf.body], [409, { ok: false, reason: 'stale_address', default_address: casa, default_address_rev: 1 }], '🔴 V10-EDIT-STALE: a form-changed selection ⇒ 409');
+    assert.deepStrictEqual(db.get(`user_profiles/${A}`), before, '🔴 V10-EDIT-STALE: nothing written');
+    assert.strictEqual((await edit(`tok-${A}`, { id: 'a_0000000000', fields: { label: 'X' }, expected_rev: 1, expected_default: casa })).code, 404, 'a fresh pair + an unknown id ⇒ 404');
+    db.set(`user_profiles/${B}`, { phone: '50499990001', phone_hash: 'pb', created_at: 5, last_login: 6, name: 'Beto' });
+    before = clone(db.get(`user_profiles/${A}`));
+    assert.strictEqual((await edit(`tok-${B}`, { id: trab, fields: { label: 'X' }, expected_rev: 0, expected_default: null })).code, 404, '🔴 V10S-OWNER (edit): another member\'s entry ⇒ 404');
+    assert.deepStrictEqual(db.get(`user_profiles/${A}`), before, '🔴 V10S-OWNER (edit): A untouched');
+    db.set(`deleted_uids/${A}`, 5);
+    assert.deepStrictEqual((await edit(`tok-${A}`, { id: trab, fields: { label: 'X' }, expected_rev: 1, expected_default: casa })).body, { ok: false, reason: 'deleted' }, '🔴 V10S-TOMB (edit): 403');
+    assert.strictEqual((await edit('tok-hh', { id: trab, fields: { label: 'X' }, expected_rev: 1, expected_default: casa })).code, 401, '🔴 a handheld token ⇒ 401');
+    const lim = harness(fakeDb(), { limited: true });
+    assert.strictEqual((await lim.edit(`tok-${A}`, { id: trab, fields: { label: 'X' }, expected_rev: 0, expected_default: null })).code, 429);
+    assert.deepStrictEqual(lim.rl, [{ bucket: 'edit_address', key: A }], 'its own limiter bucket');
+  }
+  ok('V10-EDIT-STALE: an old rev or a form-changed selection ⇒ 409, nothing written; an unknown id ⇒ 404; another member ⇒ 404 (A untouched); a tombstone ⇒ 403; handheld ⇒ 401; 429 on its own bucket');
+
 
   FINISHED = true;
   console.log(`\nmy-address: OK (${n})`);

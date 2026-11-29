@@ -88,15 +88,17 @@ const html = `<!doctype html><html><head><meta charset="utf8"><style>${STYLE}</s
 </script></body></html>`;
 
 const dir = mkdtempSync(join(tmpdir(), 'fa4400-render-'));
+const dumpProfile = mkdtempSync(join(tmpdir(), 'fa4400-dump-chrome-'));   // its own profile: two heavy slots side by side (emulator-ports.guard 2b)
 const page = join(dir, 'probe.html');
 writeFileSync(page, html);
 let out;
 try {
   const CHS = resolveChrome();
-  const dom = execFileSync(CHS, ['--headless', '--disable-gpu', '--no-sandbox', '--virtual-time-budget=2500', '--dump-dom', `file://${page}`], { encoding: 'utf8', maxBuffer: 1e8 });
+  const dom = execFileSync(CHS, ['--headless', '--disable-gpu', '--no-sandbox', `--user-data-dir=${dumpProfile}`, '--no-first-run', '--virtual-time-budget=2500', '--dump-dom', `file://${page}`], { encoding: 'utf8', maxBuffer: 1e8 });
   out = JSON.parse(dom.match(/PROBE(\{[\s\S]*?\})<\/title>/)[1]);
 } finally {
   rmSync(dir, { recursive: true, force: true });
+  rmSync(dumpProfile, { recursive: true, force: true });
 }
 
 let passed = 0;
@@ -215,15 +217,42 @@ for (const [k, s] of Object.entries(LIVE)) {
 const KEYS = Object.keys(LIVE);
 
 // ---------- CDP harness: real Chrome input against the real emitted slides ----------
+// Two heavy slots may run side by side (rule 32, owner 11-27): the kernel picks the debug port (=0, never a fixed or random port that
+// could land in an emulator band) and every run gets its own profile; the ws URL is the one Chrome prints on stderr.
 function cdpConnect() {
-  const port = 9300 + Math.floor(Math.random() * 400);
-  const proc = spawn(resolveChrome(),
-    ['--headless', '--disable-gpu', '--no-sandbox', `--remote-debugging-port=${port}`, 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
-  return { proc, port };
-}
-async function wsFor(port) {
-  for (let i = 0; i < 60; i++) { try { const r = await fetch(`http://127.0.0.1:${port}/json/version`); const j = await r.json(); if (j.webSocketDebuggerUrl) return j.webSocketDebuggerUrl; } catch (_) {} await new Promise((r) => setTimeout(r, 100)); }
-  throw new Error('CDP: no ws endpoint on ' + port);
+  const profile = mkdtempSync(join(tmpdir(), 'fa4400-chrome-'));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  let proc;
+  try {
+    proc = spawn(resolveChrome(),
+      ['--headless', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  } catch (e) { rmSync(profile, { recursive: true, force: true }); throw e; }
+  const gone = new Promise((r) => { proc.once('close', r); proc.once('error', r); });
+  const wsUrl = new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('CDP: Chrome printed no DevTools ws endpoint within 30 s')), 30000);
+    let buf = '';
+    proc.stderr.setEncoding('utf8');
+    proc.stderr.on('data', (d) => {   // whole newline-terminated lines only: a URL split across chunks is never read half-way
+      buf += d; let i;
+      while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); const m = /^DevTools listening on (ws:\/\/\S+)$/.exec(line); if (m) { clearTimeout(t); res(m[1]); } }
+    });
+    proc.once('error', (e) => { clearTimeout(t); rej(e); });
+    proc.once('exit', (c, sig) => { clearTimeout(t); rej(new Error(`CDP: Chrome exited (${c ?? sig}) before its ws endpoint`)); });
+  });
+  wsUrl.catch(() => {});   // observed by the caller; a late rejection after teardown is not an unhandled error
+  // bounded teardown: TERM, then KILL after 5 s, wait ≤ 5 s more — and the profile is removed whatever happened
+  async function close() {
+    try {
+      if (proc.exitCode === null && proc.signalCode === null) {
+        try { proc.kill('SIGTERM'); } catch (_) { /* already gone */ }
+        if (await Promise.race([gone.then(() => 'gone'), wait(5000).then(() => 'stuck')]) === 'stuck') {
+          try { proc.kill('SIGKILL'); } catch (_) { /* already gone */ }
+          await Promise.race([gone, wait(5000)]);
+        }
+      }
+    } finally { rmSync(profile, { recursive: true, force: true }); }
+  }
+  return { wsUrl, close };
 }
 // Build the harness page: real styles + each slide instance (emitted html, id rewritten unique) + the lifted gate.
 function harnessHtml(attachSrc, slides, thumbMutantKey) {
@@ -251,10 +280,10 @@ function harnessHtml(attachSrc, slides, thumbMutantKey) {
 }
 async function driveGate(attachSrc, opts = {}) {
   const { thumbMutantKey = null } = opts;
-  const { proc, port } = cdpConnect();
-  let ws;
+  let chrome = null; let ws;
   try {
-    const wsUrl = await wsFor(port);
+    chrome = cdpConnect();
+    const wsUrl = await chrome.wsUrl;
     ws = new WebSocket(wsUrl);
     let id = 0; const pend = new Map();
     ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
@@ -295,7 +324,7 @@ async function driveGate(attachSrc, opts = {}) {
     const fired = JSON.parse(await evalJs('JSON.stringify(window.__fired)'));
     rmSync(d, { recursive: true, force: true });
     return { fired, hits, focus };
-  } finally { try { ws && ws.close(); } catch (_) {} proc.kill(); }
+  } finally { try { ws && ws.close(); } catch (_) {} if (chrome) await chrome.close(); }
 }
 
 // Strip the shared keydown (a11y) / the confirmed guard from the lifted gate for the mutants.

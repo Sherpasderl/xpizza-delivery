@@ -290,5 +290,49 @@ const allKeys = (v, acc = new Set()) => { if (Array.isArray(v)) v.forEach((x) =>
     assert.strictEqual(JSON.parse(r2.body).complete, false, 'DIR-CACHED-INACTIVE-PARTIAL');
     ok('P2-4 (real makeDirectoryDeps + getIdentity): a cached INACTIVE identity during an outage ⇒ complete:false, no ETag, never 304');
   }
+  // ── V-5 (PLAN-capp-v6-gaps-r4; owner 11-27, advisor Q1): the per-restaurant `rewards` boolean — ONE allowlisted flag, present ONLY when that
+  // restaurant's Sherpa-set `rewards` section is on (platform-config schema: null = no rewards), read through the ONE projection reader. The
+  // projection comes from the REAL writer (the portal source store → generatePlatformConfig); absent / null / malformed / unreadable ⇒ absent
+  {
+    const SRC = require('../platform-config/source'), G = require('../platform-config/generate'), L = require('../platform-config/legacy-seed');
+    const { makeDb: makeFs } = require('../catalog/firestore-fake');
+    // the two calls the generator and the reader make, as RTDB answers them (a null leaf is dropped)
+    const tree = {}; let rtdbDown = false;
+    const parts = (p) => String(p).split('/').filter(Boolean), cl = (v) => (v == null ? null : JSON.parse(JSON.stringify(v)));
+    const get = (p) => parts(p).reduce((o, k) => (o == null ? undefined : o[k]), tree);
+    const put = (p, v) => { const ks = parts(p); let o = tree; for (const k of ks.slice(0, -1)) { if (o[k] == null) o[k] = {}; o = o[k]; } if (v == null) delete o[ks[ks.length - 1]]; else o[ks[ks.length - 1]] = cl(v); };
+    const rtdb = { ref: (p) => ({ once: async () => { if (rtdbDown) throw new Error('down'); const v = get(p); return { exists: () => v != null, val: () => cl(v) }; },
+      transaction: async (fn) => { const next = fn(cl(get(p))); if (next !== undefined) put(p, next); return { committed: next !== undefined }; } }) };
+    const fs = makeFs(), X = L.legacyFieldsFor('x_pizza');
+    assert.ok(X && X.rewards !== null, 'premise: a founder\'s legacy fields carry a rewards section');
+    await SRC.writePlatformSource(fs, 'tb_on', X, { expectedVersion: null, by: 'o' }); await G.generatePlatformConfig({ fs, db: rtdb }, 'tb_on');
+    await SRC.writePlatformSource(fs, 'tb_none', { ...X, rewards: null }, { expectedVersion: null, by: 'o' }); await G.generatePlatformConfig({ fs, db: rtdb }, 'tb_none');
+    put('restaurants/tb_bad/platform_config', { schema_version: 1, source_version: 1, fields: { ...X, rewards: { earn: { kind: 'stars' } } } });   // malformed (never the generator's)
+    const DD = require('./directory-deps').makeDirectoryDeps({ rtdb, registry: { readNow: async () => ({ ok: true, ids: [] }) }, pricingView: async () => PRICING });
+    assert.strictEqual(typeof DD.rewardsOn, 'function', '🔴 V5-DIR: the directory has no rewards reader');
+    const on = {}; for (const rid of ['tb_on', 'tb_none', 'tb_bad', 'tb_absent']) on[rid] = await DD.rewardsOn(rid);
+    assert.deepStrictEqual(on, { tb_on: true, tb_none: false, tb_bad: false, tb_absent: false }, '🔴 V5-DIR: rewards on ⇔ the projected section is valid and non-null');
+    rtdbDown = true; assert.strictEqual(await require('./directory-deps').makeDirectoryDeps({ rtdb, registry: { readNow: async () => ({ ok: true, ids: [] }) }, pricingView: async () => PRICING }).rewardsOn('tb_on'), false, '🔴 V5-DIR: an unreadable projection (no last-known-good) is read as on'); rtdbDown = false;
+    // Codex #442 #1: the SAME reader instance holds tb_on's last-known-good — a read that is not FRESH (unreadable, then malformed) is OFF
+    rtdbDown = true; assert.strictEqual(await DD.rewardsOn('tb_on'), false, '🔴 V5-FRESH: an unreadable projection is read as on from the last-known-good'); rtdbDown = false;
+    const good = JSON.parse(JSON.stringify(get('restaurants/tb_on/platform_config')));
+    put('restaurants/tb_on/platform_config', { ...good, fields: { ...good.fields, rewards: { earn: { kind: 'stars' } } } });
+    assert.strictEqual(await DD.rewardsOn('tb_on'), false, '🔴 V5-FRESH: a malformed projection is read as on from the last-known-good');
+    put('restaurants/tb_on/platform_config', good); assert.strictEqual(await DD.rewardsOn('tb_on'), true, 'the valid projection again ⇒ on');
+    // the response: the key only on the «on» row (absent otherwise ⇒ body + ETag byte-identical while every restaurant is off); a throwing read ⇒ absent, never partial
+    const idents = { tb_on: IDENT('On'), tb_none: IDENT('None'), tb_bad: IDENT('Bad') };
+    const res3 = mkRes(); await D.handleDirectory(req(undefined), res3, mkDeps({ ids: ['tb_on', 'tb_none', 'tb_bad'], idents, deps: { rewardsOn: DD.rewardsOn } }));
+    const rows = Object.fromEntries(JSON.parse(res3.body).restaurants.map((r) => [r.restaurant_id, r]));
+    assert.strictEqual(rows.tb_on.rewards, true, '🔴 V5-DIR: the «on» row does not carry rewards:true');
+    assert.ok(!('rewards' in rows.tb_none) && !('rewards' in rows.tb_bad), '🔴 V5-DIR: an «off» row carries a rewards key');
+    const base = mkRes(); await D.handleDirectory(req(undefined), base, mkDeps({ ids: ['tb_none'], idents }));
+    const off = mkRes(); await D.handleDirectory(req(undefined), off, mkDeps({ ids: ['tb_none'], idents, deps: { rewardsOn: DD.rewardsOn } }));
+    assert.strictEqual(off.body, base.body, '🔴 V5-DIR: with every restaurant off the body changed'); assert.strictEqual(off.headers.ETag, base.headers.ETag, 'and its ETag');
+    const th = mkRes(); await D.handleDirectory(req(undefined), th, mkDeps({ ids: ['tb_on'], idents, deps: { rewardsOn: async () => { throw new Error('down'); } } }));
+    const tb = JSON.parse(th.body); assert.ok(!('rewards' in tb.restaurants[0]) && tb.complete === true, '🔴 V5-DIR: a throwing rewards read is not «absent, complete»');
+    // V5-ALLOW (guard): the row's keys = the allowlist + only the documented optional keys
+    for (const r of JSON.parse(res3.body).restaurants) assert.deepStrictEqual(Object.keys(r).filter((k) => !D.ENTRY_FIELDS.includes(k)).sort(), r.restaurant_id === 'tb_on' ? ['rewards'] : [], 'V5-ALLOW: a key outside the allowlist + {offer, rewards}');
+    ok('V-5: rewards:true ONLY on a row whose generated section is on; null / malformed / absent / unreadable / a throwing read ⇒ absent; all-off body + ETag byte-identical');
+  }
   console.log(`\ndirectory: OK (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });

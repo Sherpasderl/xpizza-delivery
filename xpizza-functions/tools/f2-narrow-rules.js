@@ -35,7 +35,11 @@ const LOC_QUERY = (full) => `(query.orderByChild === 'restaurant_id' && query.eq
 const HIST_QUERY = "((query.orderByChild === 'delivered_by_driver_uid' || query.orderByChild === 'delivered_by_uid') && query.equalTo === auth.uid && auth.uid !== 'svc-assigner')";
 // the device clause (N-full only): a COLLECTION query on its own registered, non-revoked rid — never a point read
 const DEVICE = "auth.token.handheld === true && auth.token.customer !== true && query.orderByChild === 'restaurant_id' && query.equalTo === auth.token.rid && auth.token.rid.length > 0 && root.child('restaurants').child(auth.token.rid).child('handhelds').child(auth.uid).child('kind').val() === 'handheld' && root.child('restaurants').child(auth.token.rid).child('handhelds').child(auth.uid).child('revoked').val() === false";
-const DEVICE_ALTERNATIVES = Object.freeze([Object.freeze({ leaf: '/orders/.read', alternative: DEVICE })]);
+// G2 (PLAN-2e-S1-G2-rules-r1; convergence r9 §3-R): the handheld's order_control/{rid} listener (feeds.js:26) — a POINT read of its
+// own registered, non-revoked rid, with the SAME registration / revocation tail as DEVICE. N-full only; the dispatcher grant stays on
+// the parent order_control/.read.
+const CONTROL_DEVICE = "auth.token.handheld === true && auth.token.customer !== true && auth.token.rid === $rid && auth.token.rid.length > 0 && root.child('restaurants').child(auth.token.rid).child('handhelds').child(auth.uid).child('kind').val() === 'handheld' && root.child('restaurants').child(auth.token.rid).child('handhelds').child(auth.uid).child('revoked').val() === false";
+const DEVICE_ALTERNATIVES = Object.freeze([Object.freeze({ leaf: '/orders/.read', alternative: DEVICE }), Object.freeze({ leaf: '/order_control/$rid/.read', alternative: CONTROL_DEVICE })]);
 // svc-assigner reads: DERIVED leaf grants (PLAN §1.5) — the leaves its transactions read, recorded from the parity/eligibility
 // suites run in CLOSED mode against narrow(base). Never the task parent.
 const SVC_TASK_READ_LEAVES = Object.freeze(['assigned_driver_id']);
@@ -60,6 +64,10 @@ const SRC = {
   '/tasks/$task_id/.read': ABSENT,
   ...Object.fromEntries(SVC_TASK_READ_LEAVES.map((l) => [`/tasks/$task_id/${l}/.read`, ABSENT])),
   '/order_timelines/.read': `${G}`,
+  // S1 (convergence r9 §3-S): the whole /drivers list is read only by dispatcher surfaces; a driver reads its own record
+  '/drivers/.read': `${G}`,
+  '/drivers/$driver_id/.read': ABSENT,
+  '/order_control/$rid/.read': ABSENT,
   '/order_timelines/$order_id/.read': ABSENT,
   '/kds_cancel_acks/.read': `${Q0} && root.child('kitchen').child(auth.uid).exists()`,
   '/kds_cancel_acks/$order_id/.read': ABSENT,
@@ -78,6 +86,9 @@ function target(variant) {
     '/tasks/$task_id/.read': `${G} && auth.uid !== 'svc-assigner' && data.child('assigned_driver_id').val() === auth.uid`,
     ...Object.fromEntries(SVC_TASK_READ_LEAVES.map((l) => [`/tasks/$task_id/${l}/.read`, SVC_READ])),
     '/order_timelines/.read': `${G} && ${DISP}`,
+    '/drivers/.read': `${G} && ${DISP}`,
+    '/drivers/$driver_id/.read': `${G} && (${DISP} || auth.uid === $driver_id)`,
+    '/order_control/$rid/.read': full ? CONTROL_DEVICE : undefined,
     '/order_timelines/$order_id/.read': `${G} && (${DISP} || (${ORDER_RID}.isString() && ${scope(`${ORDER_RID}.val()`, full)}) || ${driverOrder("root.child('orders').child($order_id)")})`,
     '/kds_cancel_acks/.read': undefined,
     '/kds_cancel_acks/$order_id/.read': `${Q0} && ${KITCHEN_OF_ORDER}`,
@@ -98,11 +109,12 @@ function narrow(base, variant) {
   const T = target(v);
   for (const leaf of Object.keys(SRC)) {
     const segs = leaf.split('/').filter(Boolean); const key = segs.pop();
-    let node = out.rules;
-    for (const s of segs) { if (!node[s] || typeof node[s] !== 'object') node[s] = {}; node = node[s]; }
+    let node = out.rules; const made = [];   // nodes this leaf CREATED (absent in the input): pruned again if they end up empty
+    for (const s of segs) { if (!node[s] || typeof node[s] !== 'object') { node[s] = {}; made.push([node, s]); } node = node[s]; }
     const have = Object.prototype.hasOwnProperty.call(node, key) ? node[key] : ABSENT;
     if (have !== SRC[leaf]) throw new Error(`source drift at ${leaf}: expected ${SRC[leaf] === ABSENT ? 'ABSENT' : JSON.stringify(SRC[leaf]).slice(0, 120)}, found ${have === ABSENT ? 'ABSENT' : JSON.stringify(have).slice(0, 120)}`);
     if (T[leaf] === undefined) delete node[key]; else node[key] = T[leaf];
+    for (const [parent, k] of made.reverse()) if (Object.keys(parent[k]).length === 0) delete parent[k];   // e.g. N-human's order_control/$rid
   }
   return out;
 }

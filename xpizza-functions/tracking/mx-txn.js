@@ -39,7 +39,10 @@ function makeNodeUpdater({ s, derived, smp, name, order }) {
     }
     const hasLocation = !!(next.driver_location && Number.isFinite(next.driver_location.lat) && Number.isFinite(next.driver_location.lng));
     Object.assign(next, legacyFields({ mode: derived.mode, hasLocation, name }));
-    next.mx = { seq: s, mode: derived.mode, owner_tag: derived.owner_tag, shift_id: derived.shift_id || null, epoch, name: name || null, smp: nextSmp, pins: pinsFor(derived.mode, order) };
+    // V-8 «Llegando»: the ingest latch holds only within ITS epoch and never at terminal (a new driver / stop / shift must come close again)
+    const arrKeep = !changed && derived.mode !== 'terminal' && next.arriving === true && mx0.arr_epoch === epoch;
+    if (!arrKeep && next.arriving != null) next.arriving = null;
+    next.mx = { seq: s, mode: derived.mode, owner_tag: derived.owner_tag, shift_id: derived.shift_id || null, epoch, name: name || null, smp: nextSmp, pins: pinsFor(derived.mode, order), ...(arrKeep ? { arr_epoch: epoch } : {}) };
     return next;
   };
 }

@@ -16265,7 +16265,7 @@
   "slice": "tracker",
   "label": "name from anyone",
   "file": "tracking/recompute.js",
-  "from": "  const name = !O ? null : (deps.resolveName ? await deps.resolveName(db, O) : driverNameFrom(O, driverRecord));",
+  "from": "  const name = !O ? null : (deps.resolveName ? await deps.resolveName(db, O) : driverNameFrom(O, driverRecord, await require('../driver-first-name').readFirstName(db, O)));",
   "to": "  const name = 'Uno';",
   "command": [
    "node",
@@ -16554,13 +16554,17 @@
  {
   "id": "trk-r10-c-m3-no-canonical",
   "slice": "tracker",
-  "label": "no canonical",
+  "label": "no first-name precedence (was: no canonical map — the map retired for driver_accounts first_name, PLAN-3a-capp-member-reads (5))",
   "file": "tracking/driver-name.js",
-  "from": "  if (DRIVER_DISPLAY_NAMES[uid]) return DRIVER_DISPLAY_NAMES[uid];\n",
+  "from": "  const first = normFirstName(firstName);\n  if (first) return first;\n",
   "to": "",
   "command": [
    "node",
    "tracking/driver-name.test.js"
+  ],
+  "kills_with": [
+   "× first_name",
+   "a valid first_name is step 1"
   ]
  },
  {
@@ -27640,8 +27644,8 @@
   "slice": "g6",
   "label": "Codex G6 r1 #1: a sign-out leaves the mounted checkout's member (and token)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "function dropMember() { memberGen++; clearTokenTimers(); S.member = null; if (S.store) S.store.ui.setMember(null); identityChanged(); }",
-  "to": "function dropMember() { memberGen++; clearTokenTimers(); S.member = null; identityChanged(); }",
+  "from": "function dropMember() { memberGen++; clearTokenTimers(); S.member = null; S.rewardsHeld = null; if (S.store) S.store.ui.setMember(null); identityChanged(); }",
+  "to": "function dropMember() { memberGen++; clearTokenTimers(); S.member = null; S.rewardsHeld = null; identityChanged(); }",
   "command": [
    "node",
    "--test",
@@ -29952,8 +29956,8 @@
   "slice": "gsrv",
   "label": "chargeUidOf: the tombstone is ignored (not the handler's identity rules)",
   "file": "checkout-guest-gate.js",
-  "from": "          return attributionUid(dec, tomb.exists());",
-  "to": "          return attributionUid(dec, false);",
+  "from": "          return require('./member-auth').cappMemberUid(getDatabase(), require('./client-floor').readClientHeaders(req), attributionUid(dec, tomb.exists()));   // S-3: capp only",
+  "to": "          return require('./member-auth').cappMemberUid(getDatabase(), require('./client-floor').readClientHeaders(req), attributionUid(dec, false));   // S-3: capp only",
   "command": [
    "node",
    "checkout-guest-gate.test.js"
@@ -31232,8 +31236,8 @@
   "slice": "g7",
   "label": "the runtime.signup endpoint set drops setPromos (the host never builds its URL)",
   "file": "../customer-app/capp-signup-api.js",
-  "from": "'completeProfile', 'redeemSignupGrant', 'setPromos', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress']);",
-  "to": "'completeProfile', 'redeemSignupGrant', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress']);",
+  "from": "'completeProfile', 'redeemSignupGrant', 'setPromos', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress', 'deleteAccount']);",
+  "to": "'completeProfile', 'redeemSignupGrant', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress', 'deleteAccount']);",
   "command": [
    "node",
    "--test",
@@ -32929,8 +32933,8 @@
   "slice": "sd",
   "label": "S-D: line_cents = unit × qty (drops extras — not the line as charged)",
   "file": "reorder-normalize.js",
-  "from": "    lines.push({ unit_cents: unit * 100, line_cents: r.total * 100 });",
-  "to": "    lines.push({ unit_cents: unit * 100, line_cents: unit * 100 * one[0].qty });",
+  "from": "    lines.push({ unit_cents: unit * 100, line_cents: r.total * 100, ...(extras.length ? { extras } : {}) });",
+  "to": "    lines.push({ unit_cents: unit * 100, line_cents: unit * 100 * one[0].qty, ...(extras.length ? { extras } : {}) });",
   "command": [
    "node",
    "reorder-price-snapshot.test.js"
@@ -33782,8 +33786,8 @@
   "slice": "pc",
   "label": "config plane: a malformed projection is trusted",
   "file": "platform-config/reader.js",
-  "from": "      fields = S.validateFields(decodeFields(raw.fields));\n    } catch (_) { return fromLkg(rid); }",
-  "to": "      fields = decodeFields(raw.fields);\n    } catch (_) { return fromLkg(rid); }",
+  "from": "      const v = S.readKnownSections(decodeFields(raw.fields));            // B1: known sections strict, unknown sections ignored",
+  "to": "      const v = { fields: decodeFields(raw.fields), unknown: [] };            // B1: known sections strict, unknown sections ignored",
   "command": [
    "node",
    "platform-config/platform-config.test.js"
@@ -34010,8 +34014,8 @@
   "slice": "pc",
   "label": "§1 run 5: the reader validates the raw RTDB node (no decode ⇒ unavailable)",
   "file": "platform-config/reader.js",
-  "from": "      fields = S.validateFields(decodeFields(raw.fields));",
-  "to": "      fields = S.validateFields(raw.fields);",
+  "from": "S.readKnownSections(decodeFields(raw.fields))",
+  "to": "S.readKnownSections(raw.fields)",
   "command": [
    "node",
    "platform-config/platform-config.test.js"
@@ -38468,8 +38472,8 @@
   "slice": "web-signin",
   "label": "the website built without member sign-in (owner 11-14)",
   "file": "../customer-app/netlify.toml",
-  "from": "--out dist --flags guestCardOnly,signup\"",
-  "to": "--out dist --flags guestCardOnly\"",
+  "from": "--out dist --flags guestCardOnly,signup,intlPhone\"",
+  "to": "--out dist --flags guestCardOnly,intlPhone\"",
   "command": [
    "node",
    "--test",
@@ -42106,8 +42110,8 @@
   "slice": "loc-sand",
   "label": "Inicio's guest card still promises «envío gratis»",
   "file": "../customer-app/capp-home.js",
-  "from": "<span>Recompensas y promos</span></span>",
-  "to": "<span>Recompensas, promos y envío gratis</span></span>",
+  "from": "<b>Creá tu cuenta y pagá en efectivo</b></span></div>",
+  "to": "<b>Creá tu cuenta y pagá en efectivo</b><span>Promos y envío gratis</span></span></div>",
   "command": [
    "node",
    "--test",
@@ -42123,8 +42127,8 @@
   "slice": "loc-sand",
   "label": "Cuenta's guest benefits still promise «envío gratis»",
   "file": "../customer-app/capp-home.js",
-  "from": "<span>Recompensas y promos</span></li>",
-  "to": "<span>Recompensas, promos y envío gratis</span></li>",
+  "from": "<span>Opción de pago en efectivo y tarjeta</span></li>",
+  "to": "<span>Opción de pago en efectivo, tarjeta y envío gratis</span></li>",
   "command": [
    "node",
    "--test",
@@ -42634,8 +42638,8 @@
   "slice": "r3-rs",
   "label": "r3 restart: a switch says «Cerrando sesión…»",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "kind === 'switch' ? 'Cambiando de cuenta…' : 'Cerrando sesión…'",
-  "to": "'Cerrando sesión…'",
+  "from": "kind === 'switch' ? 'Cambiando de cuenta…' : kind === 'delete' ? 'Eliminando tu cuenta…' : 'Cerrando sesión…'",
+  "to": "kind === 'delete' ? 'Eliminando tu cuenta…' : 'Cerrando sesión…'",
   "command": [
    "node",
    "--test",
@@ -44866,8 +44870,8 @@
   "slice": "c3cards",
   "label": "C-3 saved cards (PLAN-capp-C3-card-removal-r2 §5.4): the cards are read when Cuenta paints",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "{ acct: acctVm(), cardsRow: cardsOn(), notifRow:",
-  "to": "{ acct: acctVm(), cardsRow: cardsOn() && (S.cards || cardsLoad(false), true), notifRow:",
+  "from": "{ acct: acctVm(), cardsRow: cardsOn(), delRow:",
+  "to": "{ acct: acctVm(), cardsRow: cardsOn() && (S.cards || cardsLoad(false), true), delRow:",
   "command": [
    "node",
    "--test",
@@ -45133,6 +45137,1111 @@
   ],
   "kills_with": [
    "C3-29: a failed remove was retried on its own"
+  ]
+ },
+ {
+  "id": "c1del-row-gone",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the Cuenta row is never drawn",
+  "file": "../customer-app/capp-home.js",
+  "from": "${vm.delRow ? `<button class=\"rowbtn danger\" data-act=\"del-acct\">",
+  "to": "${false ? `<button class=\"rowbtn danger\" data-act=\"del-acct\">",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-01",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-01: the session rows"
+  ]
+ },
+ {
+  "id": "c1del-row-ungated",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the row shows without runtime.accountDelete",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "delRow: runtime.accountDelete === true && !!SU",
+  "to": "delRow: !!SU",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-01",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-02: the row shows without runtime.accountDelete"
+  ]
+ },
+ {
+  "id": "c1del-dead-privacy",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the privacy link is drawn without a known https URL",
+  "file": "../customer-app/capp-home.js",
+  "from": "${legalUrl(d.privacy) ? '<button class=\"lnk\" data-act=\"del-privacy\">",
+  "to": "${true ? '<button class=\"lnk\" data-act=\"del-privacy\">",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-04",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-04: a dead privacy link is drawn"
+  ]
+ },
+ {
+  "id": "c1del-no-veto",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a device Back is not vetoed while the deletion is in flight",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "delGuard = nav.guardBack(() => (S.del && S.del.busy ? 'blocked' : 'none'));",
+  "to": "delGuard = nav.guardBack(() => 'none');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-05",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-05: a device Back left the step mid-call"
+  ]
+ },
+ {
+  "id": "c1del-tab-live",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a tab tap is not blocked while the deletion is in flight",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (a === 'tab' && S.del && S.del.busy) return;",
+  "to": "      if (a === 'tab' && S.del && S.del.busy && false) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-05",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-05: a tab tap left the step mid-call"
+  ]
+ },
+ {
+  "id": "c1del-unbounded-token",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the token wait loses its 12 s bound",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const tok = await within(tokFor(uid), 12000, null);",
+  "to": "      const tok = await tokFor(uid);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-06",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-06: the token wait is not bounded at 12 s"
+  ]
+ },
+ {
+  "id": "c1del-no-status-read",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): an unclear POST result goes straight to frame 5 (no status read)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const tok2 = await within(tokFor(uid), 12000, null);",
+  "to": "      return fail(); const tok2 = await within(tokFor(uid), 12000, null);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-06",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-06: the POST's 25 s bound did not lead to ONE status read"
+  ]
+ },
+ {
+  "id": "c1del-raw-token",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the deletion reads the SDK token directly (not the owned accessor)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const tok = await within(tokFor(uid), 12000, null);",
+  "to": "      const tok = await within(fbAuth.idTokenOwned().then((x) => x && x.token), 12000, null);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-07",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-07: a deletion was sent under another member's token"
+  ]
+ },
+ {
+  "id": "c1del-flag-no-signup",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): runtime.accountDelete without sign-in",
+  "file": "../customer-app/capp-boot.js",
+  "from": "...(f.accountDelete === true && f.signup === true ? { accountDelete: true } : {})",
+  "to": "...(f.accountDelete === true ? { accountDelete: true } : {})",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-17",
+   "../customer-app/capp-boot.test.mjs"
+  ],
+  "kills_with": [
+   "C1-17: accountDelete without signup emitted the row"
+  ]
+ },
+ {
+  "id": "c1del-gate-open",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the packager gate opens with no record",
+  "file": "../platform/native/package-capp.js",
+  "from": "    if (!g || !file(g.core) || !file(g.drain) || !dec(g.deploy_proof) || !dec(g.gl_proof)) throw",
+  "to": "    if (false) throw",
+  "command": [
+   "node",
+   "../platform/native/package-capp.test.js"
+  ],
+  "kills_with": [
+   "C1-19"
+  ]
+ },
+ {
+  "id": "c2priv-member-row-gone",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): the member Cuenta loses the legal row",
+  "file": "../customer-app/capp-home.js",
+  "from": "${IC.chev}</button>` : ''}${LEGAL_ROW}</div>\n    <div class=\"rows sess\">",
+  "to": "${IC.chev}</button>` : ''}</div>\n    <div class=\"rows sess\">",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-01",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-01: the member's first group does not end with the legal row"
+  ]
+ },
+ {
+  "id": "c2priv-guest-row-gone",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): the guest Cuenta loses the legal row",
+  "file": "../customer-app/capp-home.js",
+  "from": "${IC.chev}</button>` : ''}${LEGAL_ROW}</div></div>`);",
+  "to": "${IC.chev}</button>` : ''}</div></div>`);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-01",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-01: the guest Cuenta does not end with the legal row"
+  ]
+ },
+ {
+  "id": "c2priv-not-asked",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): Cuenta never asks the legal config (the desktop-only gate kept)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      else if (S.tab === 'account') askLegal();",
+  "to": "      else if (false) askLegal();",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-03",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-03: the phone Cuenta did not ask the legal config"
+  ]
+ },
+ {
+  "id": "c2priv-no-retry",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): «Reintentar» asks nothing",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "legalAsked = false; legalSettled = false; renderNow(); askLegal(); }",
+  "to": "renderNow(); }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-04",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-04: legal_ready:false: «Reintentar» did not ask again"
+  ]
+ },
+ {
+  "id": "c2priv-failed-as-pending",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): a settled failure stays «Cargando…» (no frame 3b)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "? 'ready' : legalSettled ? 'failed' : 'pending'; };",
+  "to": "? 'ready' : 'pending'; };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-04",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-04: legal_ready:false: not frame 3b"
+  ]
+ },
+ {
+  "id": "c2priv-unknown-live",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): the rows are live before the URLs are known",
+  "file": "../customer-app/capp-home.js",
+  "from": "    const dis = l.state === 'ready' ? '' : ' aria-disabled=\"true\"';",
+  "to": "    const dis = '';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-05",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-05: the rows are live before the URLs are known"
+  ]
+ },
+ {
+  "id": "c2priv-ask-unsealed",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): the legal ask is sent from a sealed (bfcache) page",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "    const legalWanted = () => gate !== 'sealed' && (onDeskHome()",
+  "to": "    const legalWanted = () => (onDeskHome()",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-06",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-06: the legal ask was sent from the sealed page"
+  ]
+ },
+ {
+  "id": "c2priv-answer-unsealed",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): a legal answer is written into a sealed (bfcache) page",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "          if (gate === 'sealed') return;   // an answer landing in a sealed",
+  "to": "          if (false) return;   // an answer landing in a sealed",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-06",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-06: a legal answer was written into the sealed page"
+  ]
+ },
+ {
+  "id": "c1del-push-op-keeps-uid",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a deleted account's pending push record keeps its uid-bearing op key",
+  "file": "../customer-app/capp-push.js",
+  "from": "mine(p.owner) ? { ...p, op: opKey(null), owner: null, server: true }",
+  "to": "mine(p.owner) ? { ...p, owner: null, server: true }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-PUSH-SCRUB",
+   "../customer-app/capp-push.test.mjs"
+  ],
+  "kills_with": [
+   "C1-PUSH-SCRUB: the deleted uid survives on the device"
+  ]
+ },
+ {
+  "id": "c1del-mark-global",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the deletion glyph size leaks onto every .mark (menu badges) with the flag off",
+  "file": "../customer-app/capp.css",
+  "from": ".del .sandline{margin:18px 16px -6px}\n",
+  "to": ".del .sandline{margin:18px 16px -6px}\n.app .mark{width:18px;height:18px}\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-CSS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-CSS: a menu badge computes differently"
+  ]
+ },
+ {
+  "id": "c1del-no-clearance",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the deletion step loses the mockup's 104 px above the floating bar",
+  "file": "../customer-app/capp.css",
+  "from": ".screen:has(.tabbar) .flow.del{padding-bottom:104px}",
+  "to": ".screen:has(.tabbar) .flow.del{padding-bottom:0}",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-CSS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-CSS: the deletion step reserves no 104 px"
+  ]
+ },
+ {
+  "id": "c2priv-signup-bypass",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): the sign-up sheet's legal links bypass the shell's ONE openDocument",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        openDocument,   // C-2: the sheet's",
+  "to": "        // C-2: the sheet's",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-07",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-07: a sign-up legal link navigated on its own"
+  ]
+ },
+ {
+  "id": "v1-01",
+  "slice": "v1dir",
+  "label": "V-1 directory_endpoint (PLAN-capp-v6-gaps-r4): directory_endpoint made optional (a runtime without it validates)",
+  "file": "platform-manifest.js",
+  "from": "const keysOk = (o) => { const ks = Object.keys(o); return KEYS.every((k) => ks.includes(k))",
+  "to": "const keysOk = (o) => { const ks = Object.keys(o); return KEYS.every((k) => k === 'directory_endpoint' || ks.includes(k))",
+  "command": [
+   "node",
+   "platform-runtime.test.js"
+  ],
+  "kills_with": [
+   "V1-RT: a runtime without directory_endpoint is accepted"
+  ]
+ },
+ {
+  "id": "v1-02",
+  "slice": "v1dir",
+  "label": "V-1 directory_endpoint (PLAN-capp-v6-gaps-r4): the function-name check removed",
+  "file": "platform-manifest.js",
+  "from": "        if (typeof rt.directory_endpoint !== 'string' || !/^[a-z][A-Za-z0-9]{1,62}$/.test(rt.directory_endpoint)) errs.push(",
+  "to": "        if (typeof rt.directory_endpoint !== 'string') errs.push(",
+  "command": [
+   "node",
+   "platform-runtime.test.js"
+  ],
+  "kills_with": [
+   "V1-RT: directory_endpoint must be a function name"
+  ]
+ },
+ {
+  "id": "v2-01",
+  "slice": "v2cash",
+  "label": "V-2 member decline → cash (PLAN-capp-v6-gaps-r4; v6 P:2285): the pay switch removed",
+  "file": "../customer-app/capp-ui.js",
+  "from": "if (S.flow && lockedPay() === null) S.flow.pay = 'cash'; backTo('checkout'); return true; }",
+  "to": "backTo('checkout'); return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V2-CASH",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "V2-CASH: «Pagar en efectivo» did not select cash"
+  ]
+ },
+ {
+  "id": "v2-02",
+  "slice": "v2cash",
+  "label": "V-2 member decline → cash (PLAN-capp-v6-gaps-r4; v6 P:2285): an automatic send after the switch",
+  "file": "../customer-app/capp-ui.js",
+  "from": "if (S.flow && lockedPay() === null) S.flow.pay = 'cash'; backTo('checkout'); return true; }",
+  "to": "if (S.flow && lockedPay() === null) S.flow.pay = 'cash'; backTo('checkout'); placeTap(); return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V2-CASH",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "V2-CASH: «Pagar en efectivo» sent the order on its own"
+  ]
+ },
+ {
+  "id": "v2-03",
+  "slice": "v2cash",
+  "label": "V-2 member decline → cash (PLAN-capp-v6-gaps-r4; v6 P:2285): a pickup decline offers cash (the card-only sheet dropped for pickup)",
+  "file": "../customer-app/capp-ui.js",
+  "from": "ERR.generic() : cardOnlyGuest() || pickupFlow() ? ERR.payFailedGuest() : ERR.payFailed()); return;",
+  "to": "ERR.generic() : cardOnlyGuest() ? ERR.payFailedGuest() : ERR.payFailed()); return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PICKUP-CARD-4",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "PICKUP-CARD-4: no cash exit at pickup"
+  ]
+ },
+ {
+  "id": "v4-01",
+  "slice": "v4intl",
+  "label": "V-4 intlPhone at launch + «Estados Unidos / Canadá» (PLAN-capp-v6-gaps-r4): the website release command drops intlPhone",
+  "file": "../customer-app/netlify.toml",
+  "from": "--flags guestCardOnly,signup,intlPhone\"",
+  "to": "--flags guestCardOnly,signup\"",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V4-WEB",
+   "../customer-app/capp-boot.test.mjs"
+  ],
+  "kills_with": [
+   "V4-WEB: the website ships without the international phone picker"
+  ]
+ },
+ {
+  "id": "v4-02",
+  "slice": "v4intl",
+  "label": "V-4 intlPhone at launch + «Estados Unidos / Canadá» (PLAN-capp-v6-gaps-r4): the +1 row back to «Estados Unidos»",
+  "file": "../customer-app/capp-phone.js",
+  "from": "name: 'Estados Unidos / Canadá', len: 10,",
+  "to": "name: 'Estados Unidos', len: 10,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V4-ROW",
+   "../customer-app/capp-phone.test.mjs"
+  ],
+  "kills_with": [
+   "V4-ROW: the +1 row does not name Canadá"
+  ]
+ },
+ {
+  "id": "v5-dir-01",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): the directory flag always on",
+  "file": "directory/directory-deps.js",
+  "from": "rewardsOn: async (rid) => { const r = await platformConfig.read(rtdb, rid); return !!(r && r.ok && r.fresh === true && r.fields && r.fields.rewards !== null && typeof r.fields.rewards === 'object'); },",
+  "to": "rewardsOn: async (rid) => true,",
+  "command": [
+   "node",
+   "directory/directory.test.js"
+  ],
+  "kills_with": [
+   "V5-DIR: rewards on ⇔ the projected section is valid and non-null"
+  ]
+ },
+ {
+  "id": "v5-dir-02",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): an unreadable / absent projection read as on",
+  "file": "directory/directory-deps.js",
+  "from": "rewardsOn: async (rid) => { const r = await platformConfig.read(rtdb, rid); return !!(r && r.ok && r.fresh === true && r.fields && r.fields.rewards !== null && typeof r.fields.rewards === 'object'); },",
+  "to": "rewardsOn: async (rid) => { const r = await platformConfig.read(rtdb, rid); return !!(r && (r.ok ? r.fields.rewards !== null : true)); },",
+  "command": [
+   "node",
+   "directory/directory.test.js"
+  ],
+  "kills_with": [
+   "V5-DIR: rewards on ⇔ the projected section is valid and non-null"
+  ]
+ },
+ {
+  "id": "v5-01",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): every store read as on in the shell (not THIS restaurant's row)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "rewards: !!(row.entry && row.entry.rewards === true),",
+  "to": "rewards: true,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C-6c aside",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "SP-7: the guest's card-only note"
+  ]
+ },
+ {
+  "id": "v5-02",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): the guest Cuenta card promises rewards again",
+  "file": "../customer-app/capp-home.js",
+  "from": "<li>${IC.check}<span>Opción de pago en efectivo y tarjeta</span></li><li>${IC.check}<span>Programá pedidos",
+  "to": "<li>${IC.check}<span>Opción de pago en efectivo y tarjeta</span></li><li>${IC.check}<span>Recompensas y promos</span></li><li>${IC.check}<span>Programá pedidos",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V5-GENERAL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V5-GENERAL: the guest Cuenta card promises rewards"
+  ]
+ },
+ {
+  "id": "v5-03",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): the desktop promo card promises rewards again",
+  "file": "../customer-app/capp-home.js",
+  "from": "<b>Creá tu cuenta y pagá en efectivo</b></span></div>",
+  "to": "<b>Creá tu cuenta y pagá en efectivo</b><span>Recompensas y promos</span></span></div>",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V5-GENERAL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V5-GENERAL: the desktop promo card promises rewards"
+  ]
+ },
+ {
+  "id": "v5-04",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): the checkout clause always on",
+  "file": "../customer-app/capp-ui.js",
+  "from": "const rewardsClause = () => (opts.rewards === true ? ' y sumar recompensas' : '');",
+  "to": "const rewardsClause = () => ' y sumar recompensas';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V5-SEL",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "V5-SEL: a restaurant with rewards OFF promises rewards"
+  ]
+ },
+ {
+  "id": "v5-05",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): the sign-in welcome promises rewards again",
+  "file": "../customer-app/capp-signup.js",
+  "from": "Tus pedidos siguen aquí.</p>",
+  "to": "Tus recompensas y pedidos siguen aquí.</p>",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=EXISTING",
+   "../customer-app/capp-signup.test.mjs"
+  ],
+  "kills_with": [
+   "V5-WELCOME: the welcome promises rewards"
+  ]
+ },
+ {
+  "id": "v9-01",
+  "slice": "v9nav",
+  "label": "V-9 pickup «Cómo llegar · Maps · Waze» (PLAN-capp-v6-gaps-r4; v6 P:2091): lat and lng swapped in the Maps URL",
+  "file": "../customer-app/capp-order.js",
+  "from": "`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`",
+  "to": "`https://www.google.com/maps/dir/?api=1&destination=${lng},${lat}`",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V9-",
+   "../customer-app/capp-order.test.mjs"
+  ],
+  "kills_with": [
+   "V9-LNK: the Maps URL"
+  ]
+ },
+ {
+  "id": "v9-02",
+  "slice": "v9nav",
+  "label": "V-9 pickup «Cómo llegar · Maps · Waze» (PLAN-capp-v6-gaps-r4; v6 P:2091): the finite-coordinates check dropped",
+  "file": "../customer-app/capp-order.js",
+  "from": "if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V9-",
+   "../customer-app/capp-order.test.mjs"
+  ],
+  "kills_with": [
+   "V9-NOGEO: a line without coordinates"
+  ]
+ },
+ {
+  "id": "v9-03",
+  "slice": "v9nav",
+  "label": "V-9 pickup «Cómo llegar · Maps · Waze» (PLAN-capp-v6-gaps-r4; v6 P:2091): the pickup card loses its directions line",
+  "file": "../customer-app/capp-order.js",
+  "from": "${navUrl('maps', o.hubLat, o.hubLng) ? '<span class=\"lnks\">",
+  "to": "${false ? '<span class=\"lnks\">",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V9-",
+   "../customer-app/capp-order.test.mjs"
+  ],
+  "kills_with": [
+   "V9-LNK: the pickup card draws no directions line"
+  ]
+ },
+ {
+  "id": "v9-04",
+  "slice": "v9nav",
+  "label": "V-9 pickup «Cómo llegar · Maps · Waze» (PLAN-capp-v6-gaps-r4; v6 P:2091): the order does not carry its store's coordinates",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        hubLat: Number.isFinite(e.hub_lat) ? e.hub_lat : null, hubLng: Number.isFinite(e.hub_lng) ? e.hub_lng : null,",
+  "to": "        hubLat: null, hubLng: null,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V9-WIRE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V9-WIRE: the order does not carry its store's hub coordinates"
+  ]
+ },
+ {
+  "id": "v11-01",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): every tab in the link world (the credit and the chrome-less look everywhere)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "    const entryOf = () => (entryLink ? 'link' : 'app');",
+  "to": "    const entryOf = () => 'link';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-CREDIT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-CREDIT: an app-entry order carries the credit"
+  ]
+ },
+ {
+  "id": "v11-02",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): the tab bar kept in the link world",
+  "file": "../customer-app/capp-home.js",
+  "from": "    if (vm.entry === 'link') return '';   // V-11 (v6 P:1491): a direct-link visit has no tab bar\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-TABS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-TABS: the link entry shows the tab bar"
+  ]
+ },
+ {
+  "id": "v11-03",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): a cold link never enters the link world",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        enterLink();   // V-11: the cold link reached its store — the link world begins\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-TABS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-TABS: the link entry shows the tab bar"
+  ]
+ },
+ {
+  "id": "v11-04",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): the placed order's own hop leaves the link world",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      quietly(() => { if (nav.tab({ name: 'home' })) nav.go({ name: 'order' }); });   // V-11: not a leave",
+  "to": "      if (nav.tab({ name: 'home' })) nav.go({ name: 'order' });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-TABS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-TABS: the link entry shows the tab bar on the order screen"
+  ]
+ },
+ {
+  "id": "v11-05",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): an app tab never leaves the link world",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (!hydrating && !navQuiet && ['home', 'search', 'orders', 'account'].includes(entry.name)) leaveLink();",
+  "to": "        if (false) leaveLink();",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-AGAIN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-AGAIN: leaving the link world (Back to Inicio) did not bring the tab bar back"
+  ]
+ },
+ {
+  "id": "v11-06",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): «Hacer otro pedido» goes to Inicio in the link world",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (entryLink && od.rid) { enter(od.rid, null); return true; } nav.tab({ name: 'home' }); return true; }",
+  "to": "nav.tab({ name: 'home' }); return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-AGAIN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-AGAIN: «Hacer otro pedido» did not return to the link's store"
+  ]
+ },
+ {
+  "id": "c1del-403-as-deleted",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a 403 read as «deleted» (never a confirmation)",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "        return { ok: false, reason: r.status === 401 ? 'unauthenticated' : r.status === 403 ? 'forbidden' : 'unknown' };",
+  "to": "        if (r.status === 403) return { ok: true, state: 'deleted' }; return { ok: false, reason: r.status === 401 ? 'unauthenticated' : 'unknown' };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-403",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-403: a 403 + an active account is not frame 5"
+  ]
+ },
+ {
+  "id": "c1del-409-unknown",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the 409 refusal read as unknown (no frame 3)",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "        if (r.status === 409 && j && j.reason === 'order_in_progress') return { ok: false, reason: 'order_in_progress' };",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-409",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-409: not frame 3"
+  ]
+ },
+ {
+  "id": "c1del-status-drops-requested",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the status read loses «requested»",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "STATUS_STATES = new Set(['deleted', 'requested', 'pending', 'active'])",
+  "to": "STATUS_STATES = new Set(['deleted', 'pending', 'active'])",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-403",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-UNK: a 503 then status requested is not the requested teardown"
+  ]
+ },
+ {
+  "id": "c1del-requested-as-deleted-toast",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a requested deletion toasts as deleted",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      delLeft = state === 'requested' ? 'requested' : 'deleted';",
+  "to": "      delLeft = 'deleted';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-REQ",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-REQ: the flag does not carry «requested»"
+  ]
+ },
+ {
+  "id": "c1del-unbounded-signout",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the sign-out loses its 3 s bound in the teardown",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        await within(fbAuth.signOut(), 3000, false);\n        return true;",
+  "to": "        await fbAuth.signOut();\n        return true;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-SIGNOUT-HANG",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-SIGNOUT-HANG: an unsettled sign-out held"
+  ]
+ },
+ {
+  "id": "c1del-marker-kept",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the device marker survives the deletion",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        CappDeviceAccount.forget(storage);\n        const c = runtime.push === true && SU ? pushCore() : null;",
+  "to": "        const c = runtime.push === true && SU ? pushCore() : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-OK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-OK: the device marker survived the deletion"
+  ]
+ },
+ {
+  "id": "c1del-pts-zero-shown",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): rewards_held false still draws the points line",
+  "file": "../customer-app/capp-home.js",
+  "from": "${d.points === false ? '' : li(IC.goes, 'Perdés los puntos que tengas acumulados', '', 'pts')}",
+  "to": "${li(IC.goes, 'Perdés los puntos que tengas acumulados', '', 'pts')}",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-PTS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-PTS: profile_held_false draws the wrong points line"
+  ]
+ },
+ {
+  "id": "c1del-pts-reflow",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the step reads the points live (not frozen at open)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "CappHome.shellWrap(v, CappHome.deleteStepHtml(S.del))",
+  "to": "CappHome.shellWrap(v, CappHome.deleteStepHtml({ ...S.del, points: S.rewardsHeld ? S.rewardsHeld.v : null }))",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-PTS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-PTS: a read landing while the step is open reflowed it"
+  ]
+ },
+ {
+  "id": "v5-dir-03",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): Codex #442 #1: a last-known-good (not fresh) projection read as on",
+  "file": "directory/directory-deps.js",
+  "from": "r && r.ok && r.fresh === true && r.fields",
+  "to": "r && r.ok && r.fields",
+  "command": [
+   "node",
+   "directory/directory.test.js"
+  ],
+  "kills_with": [
+   "V5-FRESH: an unreadable projection is read as on from the last-known-good"
+  ]
+ },
+ {
+  "id": "v11-07",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4): Codex #442 #2: the deferred member-order resume does not restore the link world",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "          if (activeOrder() && S.order.rid === rr.rid) { if (ssGet() === 'link') entryLink = true; quietly(() => {",
+  "to": "          if (activeOrder() && S.order.rid === rr.rid) { quietly(() => {",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-RELOAD",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-RELOAD: the deferred reload lost the link world"
+  ]
+ },
+ {
+  "id": "v3s-01",
+  "slice": "capp-v6-v3",
+  "label": "V-3: the token gated on the HISTORY ROW status, not the canonical order",
+  "file": "my-orders.js",
+  "from": "    ...(trackTokenOf(o) !== null ? { track_token: trackTokenOf(o) } : {}),",
+  "to": "    ...(trackTokenOf({ ...o, status: entry.status }) !== null ? { track_token: trackTokenOf({ ...o, status: entry.status }) } : {}),",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V3S-FINAL"
+  ]
+ },
+ {
+  "id": "v3s-02",
+  "slice": "capp-v6-v3",
+  "label": "V-3: pre-live statuses not excluded",
+  "file": "my-orders.js",
+  "from": "isActive(o.status) && !PRE_LIVE.has(o.status) &&",
+  "to": "isActive(o.status) &&",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V3S-PRELIVE pending_payment"
+  ]
+ },
+ {
+  "id": "v3s-03",
+  "slice": "capp-v6-v3",
+  "label": "V-3: the key is null-filled instead of absent",
+  "file": "my-orders.js",
+  "from": "    ...(trackTokenOf(o) !== null ? { track_token: trackTokenOf(o) } : {}),",
+  "to": "    track_token: trackTokenOf(o),",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 R7: the terminal receipt is exactly the whitelist"
+  ]
+ },
+ {
+  "id": "v3s-04",
+  "slice": "capp-v6-v3",
+  "label": "V-3: terminal status not excluded",
+  "file": "my-orders.js",
+  "from": "const trackTokenOf = (o) => (isActive(o.status) && ",
+  "to": "const trackTokenOf = (o) => (",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 the receipt leaked"
+  ]
+ },
+ {
+  "id": "v10-01",
+  "slice": "capp-v6-v10",
+  "label": "V-10: deleting the selection does not bump the rev",
+  "file": "my-address.js",
+  "from": "next.default_address_rev = rev + 1; }",
+  "to": "}",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-DEL-DEFAULT: entry gone, default cleared, rev bumped"
+  ]
+ },
+ {
+  "id": "v10-02",
+  "slice": "capp-v6-v10",
+  "label": "V-10: delete does not compare expected_default",
+  "file": "my-address.js",
+  "from": "    if (rev !== expectedRev || p.default_address !== expectedDefault) {\n      out.outcome = 'stale'; out.current = { default_address: p.default_address, default_address_rev: rev };\n      return undefined;\n    }\n    const book = isObj(cur.addresses) ? cur.addresses : {};\n    if (!AB.isValidEntry(id, book[id])) { out.outcome = 'not_found'; return undefined; }\n    const { [id]: _gone",
+  "to": "    if (rev !== expectedRev) {\n      out.outcome = 'stale'; out.current = { default_address: p.default_address, default_address_rev: rev };\n      return undefined;\n    }\n    const book = isObj(cur.addresses) ? cur.addresses : {};\n    if (!AB.isValidEntry(id, book[id])) { out.outcome = 'not_found'; return undefined; }\n    const { [id]: _gone",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-STALE-FORMS: a form-changed selection ⇒ 409"
+  ]
+ },
+ {
+  "id": "v10-05",
+  "slice": "capp-v6-v10",
+  "label": "V-10: a non-selected delete bumps the rev",
+  "file": "my-address.js",
+  "from": "out.rev = wasDefault ? rev + 1 : rev;",
+  "to": "out.rev = rev + 1;",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-DEL: 200 with the unchanged pair"
+  ]
+ },
+ {
+  "id": "v10-06",
+  "slice": "capp-v6-v10",
+  "label": "V-10: an edit of the selection does not bump the rev",
+  "file": "my-address.js",
+  "from": "out.rev = isDefault ? rev + 1 : rev;",
+  "to": "out.rev = rev;",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-EDIT-DEFAULT: the selected entry edited ⇒ rev + 1"
+  ]
+ },
+ {
+  "id": "v10-07",
+  "slice": "capp-v6-v10",
+  "label": "V-10: the pin unit is not enforced (lat + lng without detected accepted)",
+  "file": "my-address.js",
+  "from": "if (pin && !(strIn(f.detected, 1, 200) && numIn(f.lat, -90, 90) && numIn(f.lng, -180, 180))) return false;",
+  "to": "if (pin && !((!('detected' in f) || strIn(f.detected, 1, 200)) && numIn(f.lat, -90, 90) && numIn(f.lng, -180, 180))) return false;",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-EDIT-FIELDS: a pin without detected ⇒ 400"
+  ]
+ },
+ {
+  "id": "v10-08",
+  "slice": "capp-v6-v10",
+  "label": "V-10: the reference minimum (3) not enforced",
+  "file": "my-address.js",
+  "from": "if ('details' in f && !strIn(f.details, 3, 200)) return false;",
+  "to": "if ('details' in f && !strIn(f.details, 0, 200)) return false;",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-EDIT-FIELDS: a reference under 3 ⇒ 400"
+  ]
+ },
+ {
+  "id": "v10-09",
+  "slice": "capp-v6-v10",
+  "label": "V-10: edit does not compare expected_default",
+  "file": "my-address.js",
+  "from": "    if (rev !== expectedRev || p.default_address !== expectedDefault) {\n      out.outcome = 'stale'; out.current = { default_address: p.default_address, default_address_rev: rev };\n      return undefined;\n    }\n    const book = isObj(cur.addresses) ? cur.addresses : {};\n    if (!AB.isValidEntry(id, book[id])) { out.outcome = 'not_found'; return undefined; }\n    const entry =",
+  "to": "    if (rev !== expectedRev) {\n      out.outcome = 'stale'; out.current = { default_address: p.default_address, default_address_rev: rev };\n      return undefined;\n    }\n    const book = isObj(cur.addresses) ? cur.addresses : {};\n    if (!AB.isValidEntry(id, book[id])) { out.outcome = 'not_found'; return undefined; }\n    const entry =",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-EDIT-STALE: a form-changed selection ⇒ 409"
   ]
  }
 ]

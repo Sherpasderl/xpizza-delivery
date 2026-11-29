@@ -1457,8 +1457,24 @@
   "xpizza-functions/my-address.js#useMyAddress@self": {
    "status": "pending"
   },
+  "xpizza-functions/my-address.js#deleteMyAddress@self": {
+   "status": "pending"
+  },
+  "xpizza-functions/my-address.js#editMyAddress@self": {
+   "status": "pending"
+  },
+  "xpizza-functions/my-address.js#fieldsOk@xpizza-functions/my-address.js#editBodyOk": {
+   "status": "via",
+   "target": "xpizza-functions/my-address.js#editMyAddress@self",
+   "reason": "V-10: validates the edit request's fields (the mockup's B2/B3 bounds) — it only decides editMyAddress' 400, so it reaches the client only through editMyAddress' response"
+  },
   "xpizza-functions/my-last-tip.js#getMyLastTip@self": {
    "status": "pending"
+  },
+  "xpizza-functions/my-orders.js#fnOf@self": {
+   "status": "via",
+   "target": "xpizza-functions/my-orders.js#getMyOrders@self",
+   "reason": "PLAN-3a-capp-member-reads (5) 5c: reads each fulfilled delivery row's owner + first-name snapshot for getMyOrders' response — no other consumer"
   },
   "xpizza-functions/my-orders.js#getMyOrders>anon@self": {
    "status": "via",
@@ -1469,6 +1485,16 @@
    "status": "via",
    "target": "xpizza-functions/my-orders.js#getMyOrders@self",
    "reason": "builds the receipt-detail response body (NOTE-getMyOrders-receipt) — rendered only through getMyOrders' response"
+  },
+  "xpizza-functions/my-orders.js#trackTokenOf@xpizza-functions/my-orders.js#projectReceipt": {
+   "status": "via",
+   "target": "xpizza-functions/my-orders.js#getMyOrders@self",
+   "reason": "V-3: decides the receipt's track_token (present only for a live, past-payment own order) — part of projectReceipt's body, rendered only through getMyOrders' response"
+  },
+  "xpizza-functions/my-orders.js#trackTokenOf@xpizza-functions/my-orders.js#projectReceipt~2": {
+   "status": "via",
+   "target": "xpizza-functions/my-orders.js#getMyOrders@self",
+   "reason": "V-3: the same trackTokenOf call's second use in projectReceipt (the token value itself) — rendered only through getMyOrders' response"
   },
   "xpizza-functions/my-orders.js#projectRow@xpizza-functions/my-orders.js#getMyOrders>anon": {
    "status": "via",

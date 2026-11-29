@@ -1538,3 +1538,26 @@ footer.rail-foot{color:var(--pg-muted);font-size:.8rem;padding:0 0 40px}
 .px-quiet .t span{display:block;font-size:13.5px;line-height:1.4;color:var(--mute);margin-top:3px;text-wrap:pretty}
 .px-quiet .lnk{border:0;background:transparent;padding:0;margin-top:8px;color:var(--acc);font:600 14px var(--sans);min-height:28px}
 .px-quiet+.rows .rowbtn[aria-disabled="true"]{opacity:.5}
+/* C-1 «Eliminar mi cuenta» (MOCKUP-capp-account-delete, owner-approved 11-24): the mockup's marked additions, scoped to the step (.del).
+   The destructive pill, its ring and .primary.busy are shared with C-3 (above); .sandline / .err / .swap / .toast are the shell's own */
+.del{display:flex;flex-direction:column}
+.del .lead{padding:16px 16px 0;display:flex;flex-direction:column;gap:8px}
+.del .lead h2{font-family:var(--head);font-weight:var(--head-weight);font-size:24px;line-height:1.2;letter-spacing:-.01em}
+.del .lead p{font-size:15px;line-height:1.45;color:var(--mute);text-wrap:pretty}
+.del .gh{font:600 13px/1 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);padding:18px 16px 4px}
+.del .fl{margin:0;padding:0 16px;list-style:none;display:flex;flex-direction:column}
+.del .fl li{display:flex;align-items:flex-start;gap:12px;min-height:38px;padding:8px 2px;border-bottom:1px solid var(--line);font-size:15px;line-height:1.4}
+.del .fl li:last-child{border-bottom:0}
+.del .fl li svg.i{width:18px;height:18px;color:var(--mute);margin-top:2px}
+.del .fl li .t{flex:1;min-width:0}
+.del .fl li .t span{display:block;font-size:13px;color:var(--mute);margin-top:1px;text-wrap:pretty}
+.del .fl li.pts{font-weight:600}
+.del .fl li.pts svg.i{color:var(--ink)}
+.del .lnk{display:inline-flex;align-items:center;min-height:36px;margin:2px 16px 0;border:0;background:transparent;padding:0;color:var(--acc);font:600 14px var(--sans);text-align:left}
+.del .acts{display:flex;flex-direction:column;gap:10px;padding:16px 16px 0}
+.del .err{margin:18px 16px -6px;font-size:14px;line-height:1.4;align-items:center}
+.del .err svg.i{width:18px;height:18px}
+.del .sandline{margin:18px 16px -6px}
+.screen:has(.tabbar) .flow.del{padding-bottom:104px}   /* the mockup's clearance: both actions clear the floating bar (Codex #430 #3) */
+/* V-9 (v6 P:2091): the pickup card's «Cómo llegar · Maps · Waze» — the two links keep the line's look (.mk-card .lnks) */
+.mk-card .lnks .lnk{border:0;background:transparent;padding:0;font:inherit;color:inherit;cursor:pointer}

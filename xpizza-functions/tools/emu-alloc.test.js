@@ -209,10 +209,19 @@ const childEnv = (extra = {}) => {
     for (const p of fixture) assert.ok(!real.has(p) && !bands.has(p) && !(p >= 8000 && p <= 8079), `🔴 fixture port ${p} overlaps the real pool / a band`);
     for (const p of real) assert.ok(!bands.has(p) && p < 8000, `🔴 real sentinel ${p} overlaps a band or the discovery region`);
 
-    // pick a fixture port nothing else holds right now
-    let port = null; let a = null;
-    for (const p of fixture) { a = await A.bindSentinel(p); if (a) { port = p; break; } }
-    assert.ok(a, 'premise — some fixture port is free');
+    /* OWNERSHIP across the release / rebind / handoff below (Codex #443): this cell releases its port three times, and a concurrent
+       copy (its cells 6, 8 and 10 pick any FREE fixture port) could take it in a gap. So the cell first OWNS a fixture slot — `own`,
+       held for the whole cell, never released mid-cell — and drives the contract on that slot's partner in a HANDOFF range (fixture +
+       SLOTS) that only cell 6 uses, and only at the slot it owns. No other copy can be on the partner. */
+    let own = null; let ownPort = null;
+    for (const p of [...fixture].sort(() => Math.random() - 0.5)) { own = await A.bindSentinel(p); if (own) { ownPort = p; break; } }
+    assert.ok(own, 'premise — some fixture slot is free to own');
+    const port = ownPort + A.SLOTS;
+    assert.ok(!real.has(port) && !bands.has(port) && !fixture.includes(port) && !(port >= 8000 && port <= 8079), `🔴 handoff port ${port} overlaps the real pool / a band / the fixture range`);
+    let holder = null;   // owned by THIS cell: ended (TERM → bounded KILL, awaited) in the finally, BEFORE `own` is released (Codex #444)
+    try {
+    const a = await A.bindSentinel(port);
+    assert.ok(a, `premise — the handoff port ${port} (partner of the owned fixture slot ${ownPort}) is free`);
     assert.strictEqual(await A.bindSentinel(port), null, '🔴 a SECOND bind of a held sentinel succeeded — two runs would own one slot');
     // an incidental connection is destroyed at once (the sentinel never becomes a usable server)
     const closed = await new Promise((res) => {
@@ -227,8 +236,13 @@ const childEnv = (extra = {}) => {
     assert.ok(again, '🔴 the sentinel could not be re-bound after an orderly close');
     await A.closeServer(again);
     // the kernel releases it on SIGKILL of the holder
-    const holder = spawn(process.execPath, ['-e', `const n=require('net');const s=n.createServer();s.listen({port:${port},host:'127.0.0.1',exclusive:true},()=>process.stdout.write('L'));setTimeout(()=>{},30000)`], { env: childEnv(), stdio: ['ignore', 'pipe', 'ignore'] });
-    await new Promise((res) => holder.stdout.once('data', res));
+    holder = spawn(process.execPath, ['-e', `const n=require('net');const s=n.createServer();s.listen({port:${port},host:'127.0.0.1',exclusive:true},()=>process.stdout.write('L'));setTimeout(()=>{},30000)`], { env: childEnv(), stdio: ['ignore', 'pipe', 'ignore'] });
+    await new Promise((res, rej) => {   // readiness: the child's «L», or a loud failure — never an endless wait (Codex #443)
+      const t = setTimeout(() => rej(new Error('🔴 the holder child did not report its listen within 10 s')), 10000);
+      holder.stdout.once('data', () => { clearTimeout(t); res(); });
+      holder.once('error', (e) => { clearTimeout(t); rej(e); });
+      holder.once('exit', (c, sig) => { clearTimeout(t); rej(new Error(`🔴 the holder child exited (${c ?? sig}) before it listened — EADDRINUSE on the handoff port?`)); });
+    });
     assert.strictEqual(await A.bindSentinel(port), null, 'premise — the child holds it');
     holder.kill('SIGKILL');
     await new Promise((res) => holder.once('exit', res));
@@ -246,6 +260,14 @@ const childEnv = (extra = {}) => {
     assert.strictEqual(await A.probePort(port), 'free', 'and a genuinely free port probes free on all three addresses');
     // a non-contention error is SURFACED, never read as "unavailable"
     await assert.rejects(() => A.bindSentinel(port, '203.0.113.7'), (e) => e && e.code !== 'EADDRINUSE', '🔴 a non-EADDRINUSE bind error was swallowed');
+    } finally {
+      if (holder && holder.exitCode === null && holder.signalCode === null) {
+        const gone = new Promise((r) => holder.once('exit', r)); const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        try { holder.kill('SIGTERM'); } catch { /* gone */ }
+        if (await Promise.race([gone.then(() => 'gone'), wait(3000).then(() => 'stuck')]) === 'stuck') { try { holder.kill('SIGKILL'); } catch { /* gone */ } await Promise.race([gone, wait(3000)]); }
+      }
+      await A.closeServer(own);
+    }
     ok(`sentinel on real sockets (fixture ${A.FIXTURE_SENTINEL_BASE}-${A.FIXTURE_SENTINEL_BASE + A.SLOTS - 1}, disjoint from the real pool, every band and 8000-8079): exclusive, incidental connections destroyed, re-bindable after close AND after SIGKILL of its holder, non-contention errors surfaced; the band probe sees a WILDCARD listener (the AirPlay *:5000 shape) that loopback alone misses`);
   }
 
