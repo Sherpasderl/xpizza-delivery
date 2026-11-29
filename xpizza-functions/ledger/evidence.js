@@ -75,7 +75,9 @@ function saleLines(alloc, debitAccount) {
     { account: 'restaurant_payable', cr: food }, { account: 'delivery_revenue', cr: gross - (promo - sherpaPromo) }, { account: 'tip_liability', cr: tip }];
   return lines.filter((l) => (l.dr || l.cr) > 0);
 }
-const base = (orderId, order, payeeId) => ({ payee_id: payeeId, rid: order.restaurant_id, order_id: orderId });
+// the order's restaurant is the SNAPSHOT's rid (advisor 11-29: ONE attribution source for S3, S4 and S5) — a later dispatcher edit of
+// orders/{id}/restaurant_id never re-attributes money
+const base = (orderId, alloc, payeeId) => ({ payee_id: payeeId, rid: alloc.rid, order_id: orderId });
 
 // the live routing of a delivered cash order ⇒ { driver_uid, partition, delivered_at, total_cents } | null
 function routeOf(order, alloc) {
@@ -97,11 +99,11 @@ async function freezeDue(db, orderId, order, alloc) {
 function cashCollectionOf({ orderId, order, alloc, payeeId, due }) {
   if (!sherpaCollected(order, alloc) || methodOf(order, alloc).method !== 'cash' || !isObj(due)) return null;
   const lines = saleLines(alloc, 'cash_with_driver'); if (!lines) return null;
-  return { family: 'cash_collection', key: orderId, body: { ...base(orderId, order, payeeId), recognized_at: due.delivered_at, lines, source_ref: `${DUE}/${orderId}` } };
+  return { family: 'cash_collection', key: orderId, body: { ...base(orderId, alloc, payeeId), recognized_at: due.delivered_at, lines, source_ref: `${DUE}/${orderId}` } };
 }
 function cashHandoffOf({ orderId, order, alloc, payeeId, due, handoffId, handoff }) {
   if (!sherpaCollected(order, alloc) || methodOf(order, alloc).method !== 'cash' || !isObj(due) || !isObj(handoff) || !posInt(handoff.at)) return null;
-  return { family: 'cash_handoff', key: `${handoffId}+${orderId}`, body: { ...base(orderId, order, payeeId), recognized_at: handoff.at,
+  return { family: 'cash_handoff', key: `${handoffId}+${orderId}`, body: { ...base(orderId, alloc, payeeId), recognized_at: handoff.at,
     lines: [{ account: 'cash_at_sherpa', dr: due.total_cents }, { account: 'cash_with_driver', cr: due.total_cents }], links: { handoff: handoffId }, source_ref: `${CASH_NODE}/${due.driver_uid}/${due.partition}#${handoffId}` } };
 }
 // the confirm that counts: Central's audited correction when one exists, else the driver's write-once confirm
@@ -116,7 +118,7 @@ function cardDoorReceiptOf({ orderId, order, alloc, payeeId, confirm }) {
   const { total } = PJ.foodParts(alloc);
   if (confirm.amount_cents !== total) return { hold: 'card_amount_mismatch' };   // never a receipt for an amount nobody verified (B)
   const lines = saleLines(alloc, 'processor_receivable'); if (!lines) return null;
-  return { op: { family: 'card_door_receipt', key: orderId, body: { ...base(orderId, order, payeeId), recognized_at: confirm.at, lines,
+  return { op: { family: 'card_door_receipt', key: orderId, body: { ...base(orderId, alloc, payeeId), recognized_at: confirm.at, lines,
     source_ref: confirm.corrected ? `${CORRECTIONS}/${orderId}` : `card_door_confirm/${orderId}` } } };
 }
 
@@ -174,7 +176,8 @@ async function deriveOrder(db, orderId, { log, now }) {
   const mo = methodOf(order, alloc);
   if (mo.changed) { await alertOnce(db, `method_changed_${orderId}`, { type: 'method_changed', created_at: now, order_id: orderId }); return { open: 'method_changed', made: [] }; }
   if (!mo.method) return { open: null, made: [] };
-  const hit = MAP.payeeAt(log, order.restaurant_id, order.created_at);
+  if (typeof alloc.rid !== 'string' || !alloc.rid) return { open: 'no_payee', made: [] };
+  const hit = MAP.payeeAt(log, alloc.rid, order.created_at);   // the snapshot's rid, as of the order's authoritative creation
   if (!hit) return { open: 'no_payee', made: [] };
   const made = []; const payeeId = hit.payee;
   if (mo.method === 'cash') {

@@ -200,6 +200,20 @@ const opsOf = (db, family) => Object.values(db.getAt('ledger/ops') || {}).filter
     assert.deepStrictEqual([db2.getAt('ledger/ops'), db2.getAt('ledger/evidence_open/X1/reason')], [null, 'no_payee'], '🔴 EV-SCOPE: no payee ⇒ held');
   });
 
+  await cell('EV-ATTRIBUTION (advisor 11-29): a dispatcher edits orders/{id}/restaurant_id AFTER placement (to a restaurant of ANOTHER payee) ⇒ every evidence op keeps the SNAPSHOT rid and its payee — money is never re-attributed by a live edit', async () => {
+    const { c, db } = await world();
+    const t = c.t; c.t = T0 - 31 * DAY;   // a second restaurant mapped to another payee, recorded a month earlier (S2's REAL appender)
+    await MAPCORE.appendMap(db, { rid: 'rid_b', payee: 'p_other', from: T0 - 30 * DAY }, OWNER, () => c.t); c.t = t;
+    placed(db, 'A9'); await deliver(db, 'A9', T0 + H); c.t = T0 + 2 * H;
+    const total = PJ.foodParts(db.getAt('ledger_alloc/A9')).total;
+    await callables(db, c).recordCashHandoff({ ...asCentral, data: { driver_uid: DRIVER, order_ids: ['A9'], received_cents: total, handoff_id: 'ho_attrib0001' } });
+    db.setAt('orders/A9/restaurant_id', 'rid_b');   // the live edit
+    await EV.runDeriver({ db, clock: () => c.t });
+    const ops = Object.values(db.getAt('ledger/ops') || {}).filter((o) => o.order_id === 'A9');
+    assert.deepStrictEqual(ops.map((o) => o.family).sort(), ['cash_collection', 'cash_handoff'], 'premise: both evidence ops');
+    assert.deepStrictEqual([...new Set(ops.map((o) => `${o.rid}|${o.payee_id}`))], ['x_pizza|p_xpizza'], '🔴 EV-ATTRIBUTION: the snapshot rid and payee, never the edited one');
+  });
+
   await cell('EV-INTERRUPT (r4 recovery gate): a kill after delivered / after the handoff / after the card confirm (no deriver ran) ⇒ the NEXT run makes exactly one op each; two more runs ⇒ no duplicate', async () => {
     const { c, db } = await world();
     placed(db, 'I1'); placed(db, 'I2', { method: 'card_delivery' }); await deliver(db, 'I1', T0 + H); await deliver(db, 'I2', T0 + H); c.t = T0 + 2 * H;

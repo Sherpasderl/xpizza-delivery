@@ -576,7 +576,6 @@
   "ledger/ops.js#tipAbsorbOf": "payouts",
   "ledger/evidence.js#sherpaCollected": "payouts",
   "ledger/evidence.js#saleLines": "payouts",
-  "ledger/evidence.js#base": "payouts",
   "ledger/evidence.js#cashCollectionOf": "payouts",
   "ledger/evidence.js#cashHandoffOf": "payouts",
   "ledger/evidence.js#cardDoorReceiptOf": "payouts",

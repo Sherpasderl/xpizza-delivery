@@ -45558,5 +45558,20 @@
    "✗ 🔴 HANDOFF-BIND: a dismissed partial alert is never re-created",
    "✗ 🔴 SHORTAGE: a dismissed alert is never re-created"
   ]
+ },
+ {
+  "id": "pay3-17",
+  "slice": "payouts-s3",
+  "label": "S3: the evidence payee follows a live restaurant_id edit (advisor 11-29)",
+  "file": "ledger/evidence.js",
+  "from": "  const hit = MAP.payeeAt(log, alloc.rid, order.created_at);",
+  "to": "  const hit = MAP.payeeAt(log, order.restaurant_id, order.created_at);",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 EV-ATTRIBUTION: the snapshot rid and payee, never the edited one"
+  ]
  }
 ]
