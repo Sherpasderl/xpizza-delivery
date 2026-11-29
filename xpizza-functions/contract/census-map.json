@@ -2331,6 +2331,7 @@
   }
  ],
  "moneyPathNonFactReads": {
+  "DELIVERED@xpizza-driver/driver-complete.js#isDeliveredByMe": "V-6 lost-ack idempotency: a read of the DELIVERED member of the ORDER_STATUS enum CONSTANT (the terminal-status literal), compared against order.status in isDeliveredByMe — not a field read on an order and never an amount, a collector or a selector of money; it only decides whether an already-delivered, already-attributed order should be a no-op success on a lost-ack retry (driver-complete-lostack.test V6-D-* cases).",
   "customer_uid@xpizza-functions/payments/sdk/coordinator.js#placeOriginal": "card-cleanup r3: the customer the card token belongs to, stored WITH the token (payment_sdk_tokens {t, uid}) so the saved-card exclusion still has it after the order is purged — an identity key, never an amount; asserted by token-queue TQ-NO-UID-SAVED / TQ-NO-UID-RESUBMITTED-SAVED",
   "active_attempt_id@xpizza-functions/payments/review-attest.js#attestManualReview": "«Marcar como revisado»: a pointer read only to REFUSE the attestation while the active attempt has a reversal in flight (reversing / refund_pending); the attestation writes no money (review-attest.test RA-INFLIGHT)",
   "cancel_claim_id@xpizza-functions/payments/review-attest.js#refusal": "payment / claim state-machine internal: it gates WHETHER a materialize / refund / abandon / recovery step runs; that money effect is asserted through the OUTCOME facts (status, payment_status, refund records) in S5–S10 (P2), never through this field",

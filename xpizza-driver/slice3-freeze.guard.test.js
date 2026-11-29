@@ -116,7 +116,7 @@ const SLICE3_DEPS = CONTRACT.deps;
 // The approved coexistence revision of slice2-freeze (Codex r1 P3): its WHOLE file is pinned, so unrelated slice2
 // protections (e.g. the stacked-view.js purity check) cannot be silently removed under the coexistence exemption.
 const SLICE2_GUARD = 'slice2-freeze.guard.test.js';
-const SLICE2_GUARD_SHA = 'd3301bcb2733b62344e1f4e1b88b0e2a7c2202009f8a2e9b51c721a00ef6da7c';
+const SLICE2_GUARD_SHA = '7ab8f8fe3f6832dbdb709203dde4a3b48c979f1f2d84e763e9dd86901aaf9608';
 const SLICE2_GUARD_CHECKS = 18;   // a removed check drops this count (Codex P3: removing the purity check ⇒ 16). Re-pinned 16→18: the #962+stacked-seq re-gate ADDED 2 exact-pin sensitivity cells, never removed one.
 
 function assertContract(regions) {   // the names/kinds/restore-bytes half — reusable by the NEG cells on tampered inputs
@@ -232,6 +232,7 @@ const ALLOWED_ADDS = new Set([
   'xpizza-driver/delivery-pin.js',                 // V-6: pure delivery-PIN decisions (URL/validity/response classify)
   'xpizza-driver/delivery-pin.test.js',            // V-6: delivery-pin.js spec
   'xpizza-driver/driver-complete-lostack.test.js', // V-6: lost-ack idempotency (isDeliveredByMe/orderIdFromTaskId/deliveryStillActionable)
+  'xpizza-driver/delivery-pin-gate.host.test.js',  // V-6 #491: handler-level OFF-state money-gate regression (lifts the real gate slice)
 ]);
 
 const REPO = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: __dir }).toString('utf8').trim();
@@ -430,7 +431,7 @@ t('each SLICE3 replace span is byte-identical in BOTH e2266b24 and 07e5ab38 (so 
 // verifyDeliveryPin/_pinFetch + completeTask lost-ack; onboarding-helpers.js +classifyConsent/needsContactConsent) and
 // ADDS onboarding-helpers.js to the same exact-sha allow. Re-gated at HIGH effort; any FURTHER byte drift still reds.
 const FREEZE_APPROVED = {
-  'xpizza-driver/driver-complete.js': '4d30b3a4d02e6f3cadffacdbab951c049a1c6fa9b25acd8a2816646800cbf69e',
+  'xpizza-driver/driver-complete.js': 'ea06234f930ff151cf2c7f3b11ea8a5228b33ad9f2847c956ff11a749774477f',
   'xpizza-driver/xpizza-delivery.js': '416de235d98cd8dd4589db52df50e2da1c0f1c2613d877c42a001ca305e4f1bb',
   'xpizza-driver/onboarding-helpers.js': '298c35f589a2f6f92835ca832d2f9420daf62450bc21b4c68843a1c0d0050a8d',
 };

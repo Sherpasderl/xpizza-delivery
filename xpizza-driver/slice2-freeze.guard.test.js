@@ -260,6 +260,7 @@ const ALLOWED_ADDS = new Set([
   'xpizza-driver/delivery-pin.js',                 // V-6: pure delivery-PIN decisions
   'xpizza-driver/delivery-pin.test.js',            // V-6: delivery-pin.js spec
   'xpizza-driver/driver-complete-lostack.test.js', // V-6: lost-ack idempotency spec
+  'xpizza-driver/delivery-pin-gate.host.test.js',  // V-6 #491: handler-level OFF-state money-gate regression (lifts the real gate slice)
 ]);
 const REQUIRED_ADDS = ['xpizza-driver/overview-map.js', 'xpizza-driver/stacked-view.js'];
 const ALLOWED_MODIFY = 'xpizza-driver/index.html';
@@ -385,7 +386,7 @@ function sovRestHash(text) {
 //                         +setContactConsent/deliveryPinState/verifyDeliveryPin/_pinFetch + completeTask lost-ack
 //   onboarding-helpers.js — V-7 +classifyConsent/needsContactConsent (additive pure helpers)
 // V-6/V-7 (OWNER 11-27) re-pinned the first two to their approved V-6/V-7 content and ADDED the third; re-gated at HIGH.
-const DRIVER_COMPLETE_HOTFIX_SHA = '4d30b3a4d02e6f3cadffacdbab951c049a1c6fa9b25acd8a2816646800cbf69e';
+const DRIVER_COMPLETE_HOTFIX_SHA = 'ea06234f930ff151cf2c7f3b11ea8a5228b33ad9f2847c956ff11a749774477f';
 const XPIZZA_DELIVERY_SHA = '416de235d98cd8dd4589db52df50e2da1c0f1c2613d877c42a001ca305e4f1bb';
 const ONBOARDING_HELPERS_SHA = '298c35f589a2f6f92835ca832d2f9420daf62450bc21b4c68843a1c0d0050a8d';
 

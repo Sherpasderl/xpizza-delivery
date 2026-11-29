@@ -3002,7 +3002,7 @@ function showDeliveryPinSheet(oid, o, initialGate, resolve) {
         `<div style="text-align:center;font-size:15px;color:var(--text-soft,#546078);margin:4px 0 22px">Ya tenés el número del cliente. Primero llamalo: el código le llegó con su pedido.</div>`
       + `<div style="margin-top:auto">${fallbackBodyHtml()}</div>`);
   };
-  const submit = async () => {
+  const submitPin = async () => {   // #491: unique name (a bare `submit` collided with the companion controller's submit in the function census)
     if (busy) return; busy = true;
     const btn = ov.querySelector('.pin-confirm'); if (btn) { btn.disabled = true; btn.style.opacity = '.5'; btn.textContent = 'Verificando…'; }
     const r = await XPD.verifyDeliveryPin(oid, pin);
@@ -3022,7 +3022,7 @@ function showDeliveryPinSheet(oid, o, initialGate, resolve) {
     const key = t.closest && t.closest('.pin-key');
     if (key) { if (pin.length < 4) { pin += key.getAttribute('data-d'); renderEntry('', false); } return; }
     if (t.closest && t.closest('.pin-back')) { pin = pin.slice(0, -1); renderEntry('', false); return; }
-    if (t.closest && t.closest('.pin-confirm')) { if (isValidPin(pin)) submit(); return; }
+    if (t.closest && t.closest('.pin-confirm')) { if (isValidPin(pin)) submitPin(); return; }
     if (t.closest && t.closest('.pin-nocode')) { renderFallback(); return; }
     if (t.closest && t.closest('.pin-back-code')) { pin = ''; renderEntry('', false); return; }
     if (t.closest && t.closest('.pin-problema')) {
@@ -7158,13 +7158,19 @@ function attachActiveCardHandlers(o) {
       // bypassed / already-cleared / a failed read fall straight through to the UNCHANGED completion below (the server
       // rule stays the authority). One statement, so the money-completion block stays byte-identical.
       const beforeGateAuthGen = authGen;   // Codex #446 P1-2: capture the session generation BEFORE the (possibly long) PIN gate
+      const beforeGatePointer = drv2RawPointer();   // Codex #491 P2: snapshot the active pointer BEFORE the gate (to catch a pointer CLEARED during the wait)
       if (!(await drv2DeliveryPinOk(o))) { renderActiveAndQueue(); return; }   // Codex #445 P2-3: a cancel / Problema handoff RESETS the slider (rebuilds a fresh un-latched slide), no error toast
-      // Codex #446 P1-2: the PIN wait can be long, so the pre-hook SLICE2:DELIVERED-REVALIDATE check is now stale.
-      // RIGHT before the money write, re-validate the SESSION (authGen + uid — a new session with the same uid is
-      // rejected) AND that the current delivery task still EXISTS, is OWNED by this driver and is ACTIONABLE, and that
-      // the active pointer names THIS task (a null pointer must NOT pass). Any mismatch ⇒ reset, no completion.
-      if (authGen !== beforeGateAuthGen || !currentUser || currentUser.uid !== actingUid
-          || !deliveryStillActionable(allTasks[o.deliveryTask.id], actingUid, drv2RawPointer(), o.deliveryTask.id)) { renderActiveAndQueue(); return; }
+      // Codex #446 P1-2 + #491 P2: the PIN wait can be long, so the pre-hook SLICE2:DELIVERED-REVALIDATE check is now
+      // stale. RIGHT before the money write re-validate the SESSION (authGen + uid — a new session with the same uid is
+      // rejected), and that the SAME delivery is still safe: it EXISTS, is OWNED, is ACTIONABLE, and the pointer still
+      // selects it. #491 P2: the pre-existing null-pointer fallback is preserved (a steady-state null/absent pointer
+      // with the same owned actionable delivery completes, exactly as PIN-OFF does today — matching drv2PointerStillBound),
+      // so deliveryStillActionable accepts a null pointer; it rejects a pointer MOVED to another task, and this extra
+      // clause rejects a pointer that was explicitly on THIS task and got CLEARED during the wait. Any mismatch ⇒ reset.
+      const afterGatePointer = drv2RawPointer();
+      const pointerClearedDuringWait = (beforeGatePointer === o.deliveryTask.id && afterGatePointer == null);
+      if (authGen !== beforeGateAuthGen || !currentUser || currentUser.uid !== actingUid || pointerClearedDuringWait
+          || !deliveryStillActionable(allTasks[o.deliveryTask.id], actingUid, afterGatePointer, o.deliveryTask.id)) { renderActiveAndQueue(); return; }
       /* ===== SLICE3:V6-MONEY-PINGATE:END ===== */
       // Track the completion write so a clock-out in progress waits for it to SETTLE before computing cash
       // (a rejected completion must not bank its optimistically-stamped delivery). finally-deregisters.

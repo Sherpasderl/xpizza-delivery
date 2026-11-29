@@ -3345,6 +3345,54 @@
   },
   "xpizza-functions/staff-push.js#staffRecipients>anon@self": {
    "status": "pending"
+  },
+  "xpizza-driver/driver-complete.js#deliveryStillActionable@xpizza-driver/index.html<script@0>#attachActiveCardHandlers>anon": {
+   "status": "pending",
+   "reason": "2f driver V-6/V-7 (OWNER 11-27): client control-flow region — the delivery-PIN gate / lost-ack guard / phone-consent render / PIN SDK fetch. Client orchestration, no gate-A money-display obligation of its own; adapter PENDING, same posture as the sibling driver render / renderActiveAndQueue / completeTask consumer regions."
+  },
+  "xpizza-driver/driver-complete.js#isDeliveredByMe@xpizza-driver/xpizza-delivery.js#completeTask": {
+   "status": "pending",
+   "reason": "2f driver V-6/V-7 (OWNER 11-27): client control-flow region — the delivery-PIN gate / lost-ack guard / phone-consent render / PIN SDK fetch. Client orchestration, no gate-A money-display obligation of its own; adapter PENDING, same posture as the sibling driver render / renderActiveAndQueue / completeTask consumer regions."
+  },
+  "xpizza-driver/driver-complete.js#isDeliveredByMe@xpizza-driver/xpizza-delivery.js#completeTask~2": {
+   "status": "pending",
+   "reason": "2f driver V-6/V-7 (OWNER 11-27): client control-flow region — the delivery-PIN gate / lost-ack guard / phone-consent render / PIN SDK fetch. Client orchestration, no gate-A money-display obligation of its own; adapter PENDING, same posture as the sibling driver render / renderActiveAndQueue / completeTask consumer regions."
+  },
+  "xpizza-driver/index.html<script@0>#drv2DeliveryPinOk@xpizza-driver/index.html<script@0>#attachActiveCardHandlers>anon": {
+   "status": "pending",
+   "reason": "2f driver V-6/V-7 (OWNER 11-27): client control-flow region — the delivery-PIN gate / lost-ack guard / phone-consent render / PIN SDK fetch. Client orchestration, no gate-A money-display obligation of its own; adapter PENDING, same posture as the sibling driver render / renderActiveAndQueue / completeTask consumer regions."
+  },
+  "xpizza-driver/index.html<script@0>#drv2PinDenialMessage@xpizza-driver/index.html<script@0>#attachActiveCardHandlers>anon": {
+   "status": "pending",
+   "reason": "2f driver V-6/V-7 (OWNER 11-27): client control-flow region — the delivery-PIN gate / lost-ack guard / phone-consent render / PIN SDK fetch. Client orchestration, no gate-A money-display obligation of its own; adapter PENDING, same posture as the sibling driver render / renderActiveAndQueue / completeTask consumer regions."
+  },
+  "xpizza-driver/index.html<script@0>#render@xpizza-driver/index.html<script@0>#handleStartShift~2": {
+   "status": "pending",
+   "reason": "2f driver V-6/V-7 (OWNER 11-27): client control-flow region — the delivery-PIN gate / lost-ack guard / phone-consent render / PIN SDK fetch. Client orchestration, no gate-A money-display obligation of its own; adapter PENDING, same posture as the sibling driver render / renderActiveAndQueue / completeTask consumer regions."
+  },
+  "xpizza-driver/index.html<script@0>#render@xpizza-driver/index.html<script@0>#renderContactConsent>anon": {
+   "status": "pending",
+   "reason": "2f driver V-6/V-7 (OWNER 11-27): client control-flow region — the delivery-PIN gate / lost-ack guard / phone-consent render / PIN SDK fetch. Client orchestration, no gate-A money-display obligation of its own; adapter PENDING, same posture as the sibling driver render / renderActiveAndQueue / completeTask consumer regions."
+  },
+  "xpizza-driver/index.html<script@0>#renderActiveAndQueue@xpizza-driver/index.html<script@0>#attachActiveCardHandlers>anon~3": {
+   "status": "pending",
+   "reason": "2f driver V-6/V-7 (OWNER 11-27): client control-flow region — the delivery-PIN gate / lost-ack guard / phone-consent render / PIN SDK fetch. Client orchestration, no gate-A money-display obligation of its own; adapter PENDING, same posture as the sibling driver render / renderActiveAndQueue / completeTask consumer regions."
+  },
+  "xpizza-driver/index.html<script@0>#renderActiveAndQueue@xpizza-driver/index.html<script@0>#attachActiveCardHandlers>anon~4": {
+   "status": "pending",
+   "reason": "2f driver V-6/V-7 (OWNER 11-27): client control-flow region — the delivery-PIN gate / lost-ack guard / phone-consent render / PIN SDK fetch. Client orchestration, no gate-A money-display obligation of its own; adapter PENDING, same posture as the sibling driver render / renderActiveAndQueue / completeTask consumer regions."
+  },
+  "xpizza-driver/index.html<script@0>#submitPin@xpizza-driver/index.html<script@0>#onclick": {
+   "status": "pending",
+   "reason": "2f driver V-6/V-7 (OWNER 11-27): client control-flow region — the delivery-PIN gate / lost-ack guard / phone-consent render / PIN SDK fetch. Client orchestration, no gate-A money-display obligation of its own; adapter PENDING, same posture as the sibling driver render / renderActiveAndQueue / completeTask consumer regions."
+  },
+  "xpizza-driver/xpizza-delivery.js#_pinFetch@xpizza-driver/xpizza-delivery.js#deliveryPinState": {
+   "status": "pending",
+   "reason": "2f driver V-6/V-7 (OWNER 11-27): client control-flow region — the delivery-PIN gate / lost-ack guard / phone-consent render / PIN SDK fetch. Client orchestration, no gate-A money-display obligation of its own; adapter PENDING, same posture as the sibling driver render / renderActiveAndQueue / completeTask consumer regions."
+  },
+  "xpizza-driver/xpizza-delivery.js#_pinFetch@xpizza-driver/xpizza-delivery.js#verifyDeliveryPin": {
+   "status": "pending",
+   "reason": "2f driver V-6/V-7 (OWNER 11-27): client control-flow region — the delivery-PIN gate / lost-ack guard / phone-consent render / PIN SDK fetch. Client orchestration, no gate-A money-display obligation of its own; adapter PENDING, same posture as the sibling driver render / renderActiveAndQueue / completeTask consumer regions."
   }
  }
 }
