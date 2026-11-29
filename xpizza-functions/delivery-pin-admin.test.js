@@ -219,10 +219,11 @@ const EMPTY = { config: { min_food_cents: 150000, max_attempts: 5, enforce_all: 
     // a second projection (the sweep) changes nothing
     const again = await AUD.projectPending(W.db);
     assert.deepStrictEqual([again, JSON.stringify(await W.audit())], [{ projected: 0, kept: 0, failed: 0 }, JSON.stringify(a)], `🔴 ${L}: a replayed projection`);
-    // the CLI's move: actor null, its own op
+    // the CLI's move: actor null, its own op. A move to the SAME stage changes no field: `fields` is [] and the database stores no empty
+    // array, so the record has no `fields` key (absent IS the stored form; a reader treats it as none)
     assert.strictEqual((await W.rollout({ stage: 'all_ok', canary_rids: {}, apply: true })).ok, true, 'premise: a CLI move');
     a = await W.audit();
-    assert.deepStrictEqual(a[month].pin_3, { op: 'pin_rollout_set', at: W.clock, outcome: 'committed', prior_rev: 2, new_rev: 3, summary: { fields: [], enforce_rids_count: 2, canary_count: 0 } }, `🔴 ${L}: the CLI record ${JSON.stringify(a[month].pin_3)}`);
+    assert.deepStrictEqual(a[month].pin_3, { op: 'pin_rollout_set', at: W.clock, outcome: 'committed', prior_rev: 2, new_rev: 3, summary: { enforce_rids_count: 2, canary_count: 0 } }, `🔴 ${L}: the CLI record ${JSON.stringify(a[month].pin_3)}`);
     // refusals: rollout_locked (after lowering is impossible here, use a registry miss), bad_threshold, stale
     const before = JSON.stringify(await W.node());
     await quiet(async () => { await W.set({ expected_rev: 3, min_food_cents: 5 }); await W.set({ expected_rev: 0, max_attempts: 6 }); await W.set({ expected_rev: 3, enforce_rids: { r_zz: true } }); });
