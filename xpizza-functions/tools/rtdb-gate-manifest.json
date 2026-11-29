@@ -233,6 +233,22 @@
    "count": 2,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "delivery-pin.js|issuePinIfAbsent|once|orders/{}": {
+   "count": 2,
+   "disposition": "GATED-LISTEN"
+  },
+  "delivery-pin.js|frozenSnapshot|once|orders/{}": {
+   "count": 1,
+   "disposition": "GATED-LISTEN"
+  },
+  "delivery-pin.js|frozenSnapshot|once|payment_attempts": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "delivery-pin.js|taskCtx|once|orders/{}": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
   "delivery/delivery-wire.js|chargeContext|get|orders/{}": {
    "count": 1,
    "disposition": "GATED-GET"
@@ -689,9 +705,13 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
-  "payments/bulk-discard.js|bulkDiscard|once|orders/{}": {
+  "order-private.js|getOrderPrivate|once|orders/{}": {
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "order-private.js|placementFields|once|orders/{}": {
+   "count": 1,
+   "disposition": "GATED-LISTEN"
   },
   "payments/review-attest.js|attestManualReview|once|orders/{}": {
    "count": 1,
@@ -766,10 +786,6 @@
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
   "payments/sdk/token-queue.js|drainProviderDeletes|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "payments/sweep-exit.js|exitPastWindow|once|payment_attempts": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -1152,6 +1168,14 @@
   "unassign-core.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payments/bulk-discard.js|bulkDiscard|once|orders/{}": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "payments/sweep-exit.js|exitPastWindow|once|payment_attempts": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   }
  },
  "fingerprints": {
@@ -1465,6 +1489,26 @@
   "customer-push.js|makeCustomerPush": [
    "index.js|(top) > customer-push.js|makeCustomerPush"
   ],
+  "delivery-pin.js|frozenSnapshot": [
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|overrideCore > delivery-pin.js|ensurePin > delivery-pin.js|frozenSnapshot",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|stateCore > delivery-pin.js|ensurePin > delivery-pin.js|frozenSnapshot",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|verifyCore > delivery-pin.js|ensurePin > delivery-pin.js|frozenSnapshot",
+   "order-private.js|getOrderPrivate > delivery-pin.js|ensurePin > delivery-pin.js|frozenSnapshot"
+  ],
+  "delivery-pin.js|issuePinIfAbsent": [
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|overrideCore > delivery-pin.js|ensurePin > delivery-pin.js|issuePinIfAbsent",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|stateCore > delivery-pin.js|ensurePin > delivery-pin.js|issuePinIfAbsent",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|verifyCore > delivery-pin.js|ensurePin > delivery-pin.js|issuePinIfAbsent",
+   "index.js|chargeOnlineApp.all > delivery-pin.js|pinAfterAcquire > delivery-pin.js|issuePinIfAbsent",
+   "index.js|chargeOnlineApp.all > order-private.js|placementFields > delivery-pin.js|issuePinIfAbsent",
+   "index.js|createOrderApp.all > order-private.js|placementFields > delivery-pin.js|issuePinIfAbsent",
+   "order-private.js|getOrderPrivate > delivery-pin.js|ensurePin > delivery-pin.js|issuePinIfAbsent"
+  ],
+  "delivery-pin.js|taskCtx": [
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|overrideCore > delivery-pin.js|taskCtx",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|stateCore > delivery-pin.js|taskCtx",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|verifyCore > delivery-pin.js|taskCtx"
+  ],
   "delivery/delivery-wire.js|chargeContext": [
    "index.js|chargeOnlineApp.all > delivery/delivery-wire.js|chargeContext"
   ],
@@ -1774,6 +1818,7 @@
    "my-favorites.js|setFavorite > my-favorites.js|admit > member-auth.js|isMemberTombstoned",
    "my-last-tip.js|getMyLastTip > member-auth.js|isMemberTombstoned",
    "my-orders.js|getMyOrders > member-auth.js|isMemberTombstoned",
+   "order-private.js|getOrderPrivate > order-private.js|ownerOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
    "ratings/my-rating.js|getMyRating > ratings/my-rating.js|myRatingCore > ratings/rate-order.js|customerUidOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
    "ratings/rate-order.js|rateOrder > ratings/rate-order.js|rateOrderCore > ratings/rate-order.js|customerUidOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
    "signup-platform.js|getMyProfile > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
@@ -1853,6 +1898,13 @@
    "index.js|exports.sweepStalePending > pixelpay-confirm.js|confirmAndMaterialize > materialize-guard.js|holdIfDuplicateSibling > materialize-guard.js|newPathSibling > order-dedup.js|readContentStampByKeys",
    "index.js|runConfirm > pixelpay-confirm.js|confirmOnlinePayment > pixelpay-confirm.js|confirmAndMaterialize > materialize-guard.js|holdIfDuplicateSibling > materialize-guard.js|newPathSibling > order-dedup.js|readContentStampByKeys",
    "index.js|setSdkGoLive(cb) > pixelpay-confirm.js|confirmAndMaterialize > materialize-guard.js|holdIfDuplicateSibling > materialize-guard.js|newPathSibling > order-dedup.js|readContentStampByKeys"
+  ],
+  "order-private.js|getOrderPrivate": [
+   "order-private.js|getOrderPrivate"
+  ],
+  "order-private.js|placementFields": [
+   "index.js|chargeOnlineApp.all > order-private.js|placementFields",
+   "index.js|createOrderApp.all > order-private.js|placementFields"
   ],
   "payments/bulk-discard.js|bulkDiscard": [
    "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard"

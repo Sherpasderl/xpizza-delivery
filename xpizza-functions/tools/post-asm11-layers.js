@@ -12,7 +12,7 @@
 // always peels first (innermost of all), so per-site layers see a raw read minus only the post-asm11 hunks.
 const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'account-delete-s3-signup', 'rtdb-gate', 'account-delete-s3', 'staff-push-s2', 'staff-push-b3']);
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'account-delete-s3', 'v6-pin-inner', 'staff-push-s2', 'staff-push-b3']);
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -139,6 +139,20 @@ const HUNKS = Object.freeze([
   "file": "signup-endpoints.js",
   "now": "module.exports = { redactRatings, drainRatingRedactions, REDACT_RETAIN_MS, REDACT_GRACE_FLOOR_MS, makeSignup, bindOtpTicket, redeemOtpTicket, refreshActivity, deleteAccountCore, revokeSessions, defaultRevoke, claimPhoneUid, loginUid, backfillDeletedUids, REVOKE_DEADLINE_MS, REVOKE_REASON_CODES, pruneDeadLinks, pruneResidual, challengeIdOf, SIGNUP_RATE, ACTIVITY_DEADLINE_MS };\n",
   "was": "module.exports = { redactRatings, drainRatingRedactions, REDACT_RETAIN_MS, REDACT_GRACE_FLOOR_MS, makeSignup, bindOtpTicket, redeemOtpTicket, refreshActivity, deleteAccountCore, revokeSessions, claimPhoneUid, loginUid, backfillDeletedUids, REVOKE_DEADLINE_MS, REVOKE_REASON_CODES, pruneDeadLinks, pruneResidual, challengeIdOf, SIGNUP_RATE, ACTIVITY_DEADLINE_MS };\n"
+ },
+ {
+  "layer": "v6-pin",
+  "label": "index.js:7962 — V-6 / V-7 / §P endpoints + triggers (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n// V-6 delivery PIN on high-value capp orders (PLAN-capp-v6-gaps-r4 V-6): the driver's verify / state reads, Central's audited override\n// (delivery-pin-endpoints.js over delivery-pin.js's cores), and the terminal purge of the PIN value (decision + audit kept)\nconst PIN_EP = require('./delivery-pin-endpoints').makePinEndpoints({ getAuth, getDatabase, authorizeDispatcher: authorizeDispatcherActionWithUid });\nexports.verifyDeliveryPin = onRequest({ region: 'us-central1', cors: true, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, PIN_EP.verifyDeliveryPin);\nexports.deliveryPinState = onRequest({ region: 'us-central1', cors: true, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, PIN_EP.deliveryPinState);\nexports.overrideDeliveryPin = onRequest({ region: 'us-central1', cors: true, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, PIN_EP.overrideDeliveryPin);\nexports.projectDeliveryPin = onValueWritten({ ref: '/delivery_pins/{orderId}', region: 'us-central1', retry: true }, async (event) => { await require('./delivery-pin').projectPin(getDatabase(), event.params.orderId); });   // r4.2 §2.5 the audit / alert / active-index projector\nexports.pinOnOrderStatus = onValueWritten({ ref: '/orders/{orderId}/status', region: 'us-central1', retry: true }, async (event) => {\n  const status = event.data.after.val();\n  try { await require('./delivery-pin').pinOnOrderStatus(getDatabase(), event.params.orderId, status, Date.now()); if (require('./sweep-pending').HEAL_TERMINAL_STATUSES.has(status)) await require('./order-private').revokeGuestKeys(getDatabase(), event.params.orderId); } catch (e) { console.error('pinOnOrderStatus: purge failed', e && e.code ? e.code : 'error'); throw e; }\n});\n// the PIN setting in the portal's Sherpa-admin area (the Envío gate admit(), CAS on version; the portal field is portal-ui's)\nconst PIN_ADMIN = require('./delivery-pin-admin').makePinAdmin({ verifyIdToken: (t) => getAuth().verifyIdToken(t), getDatabase });\nexports.getDeliveryPinConfig = onRequest({ region: 'us-central1', cors: require('./portal/origins').PORTAL_ORIGINS, timeoutSeconds: 30, memory: '256MiB', maxInstances: 2 }, PIN_ADMIN.getDeliveryPinConfig);\nexports.setDeliveryPinConfig = onRequest({ region: 'us-central1', cors: require('./portal/origins').PORTAL_ORIGINS, timeoutSeconds: 30, memory: '256MiB', maxInstances: 2 }, PIN_ADMIN.setDeliveryPinConfig);\n// §P the owner-checked private read (PLAN-capp-v6-gaps-r4 §P): the PIN + the consenting driver's phone, to the order's owner only\nconst ORDER_PRIVATE = require('./order-private').makeOrderPrivate({ verifyIdToken: (t) => getAuth().verifyIdToken(t), getDatabase });\nexports.getOrderPrivate = onRequest({ region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, ORDER_PRIVATE.getOrderPrivate);\n",
+  "was": ""
+ },
+ {
+  "layer": "v6-pin",
+  "label": "delivery/pricing-admin-core.js:311 — V-6 exports admit (the ONE Sherpa-admin gate)",
+  "file": "delivery/pricing-admin-core.js",
+  "now": "module.exports = { PATH, CAPS, LIMITS, HISTORY_MAX, READ_BYTES_AT_CAPS, validateWrite, historyOk, getDeliveryPricingCore, setDeliveryPricingCore, admit };   // admit: the ONE Sherpa-admin gate (V-6 reuses it)\n",
+  "was": "module.exports = { PATH, CAPS, LIMITS, HISTORY_MAX, READ_BYTES_AT_CAPS, validateWrite, historyOk, getDeliveryPricingCore, setDeliveryPricingCore };\n"
  }
 ]);
 // INNER (advisor ruling (A), 11-25): the NEWEST layer's exact-line swaps that interleave with, or sit inside, the HUNKS above (one
@@ -210,6 +224,27 @@ const INNER = Object.freeze([
   "was": "\n        customer_uid = attributionUid(dec, tomb.exists());\n"
  },
  {
+  "layer": "v6-pin-inner",
+  "label": "index.js:1294 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n    heldUpdates[LA().allocPath(orderId)] = LA().snapshotOf(heldUpdates[`orders/${orderId}`], LA().modeOf({ body, clientHdr })); Object.assign(heldUpdates, await require('./delivery-pin').pinUpdatesFor(db, orderId, heldUpdates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the held order's own multi-path update\n",
+  "was": "\n    heldUpdates[LA().allocPath(orderId)] = LA().snapshotOf(heldUpdates[`orders/${orderId}`], LA().modeOf({ body, clientHdr }));   // LEDGER S1: rides the held order's own multi-path update\n"
+ },
+ {
+  "layer": "v6-pin-inner",
+  "label": "index.js:1343 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n  updates[LA().allocPath(orderId)] = LA().snapshotOf(updates[`orders/${orderId}`], LA().modeOf({ body, clientHdr })); Object.assign(updates, await require('./delivery-pin').pinUpdatesFor(db, orderId, updates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the order's own multi-path update\n",
+  "was": "\n  updates[LA().allocPath(orderId)] = LA().snapshotOf(updates[`orders/${orderId}`], LA().modeOf({ body, clientHdr }));   // LEDGER S1: rides the order's own multi-path update\n"
+ },
+ {
+  "layer": "v6-pin-inner",
+  "label": "index.js:1435 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n  return res.status(200).json({ ok: true, order_id: orderId, tracking_token: trackingToken, ...(require('./order-private').noStore(res, await require('./order-private').placementFields(db, { orderId, record: updates[`orders/${orderId}`], mode: LA().modeOf({ body, clientHdr }), now: Date.now() }))) });\n",
+  "was": "\n  return res.status(200).json({ ok: true, order_id: orderId, tracking_token: trackingToken });\n"
+ },
+ {
   "layer": "rtdb-gate",
   "label": "index.js:1511 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
   "file": "index.js",
@@ -236,6 +271,27 @@ const INNER = Object.freeze([
   "file": "index.js",
   "now": "\n    returnBase = await resolveReturnBaseForCharge(restaurantId, process.env, { identity: s3bIdentity, entryMode: body.entry_mode, requestOrigin: req.get('origin'), readBrandId: () => require('./lib/rtdb-gate').gatedGet(db.ref(`restaurants/${restaurantId}/identity/brand_id`)).then((s) => s.val()) });\n",
   "was": "\n    returnBase = await resolveReturnBaseForCharge(restaurantId, process.env, { identity: s3bIdentity, entryMode: body.entry_mode, requestOrigin: req.get('origin'), readBrandId: () => db.ref(`restaurants/${restaurantId}/identity/brand_id`).get().then((s) => s.val()) });\n"
+ },
+ {
+  "layer": "v6-pin-inner",
+  "label": "index.js:2256 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n    if (!fin.respond && fin.status === 200 && fin.body && typeof fin.body === 'object') Object.assign(fin.body, require('./order-private').noStore(res, await require('./order-private').placementFields(db, { orderId, record: pendingOrderRecord, mode: LA().modeOf({ sdk: true, body, clientHdr }), guest: cappGuest && cappGuest.guest, now: Date.now() }))); return fin.respond ? fin.respond(res) : res.status(fin.status).json(fin.body);\n",
+  "was": "\n    return fin.respond ? fin.respond(res) : res.status(fin.status).json(fin.body);\n"
+ },
+ {
+  "layer": "v6-pin-inner",
+  "label": "index.js:2291 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n  await require('./delivery-pin').pinAfterAcquire(db, orderId, pendingOrderRecord, LA().modeOf({ body, clientHdr }), Date.now()); /* V-6: the PIN after a successful acquire (advisor 11-27) */ /* ── 1C TASK 5 — THE CARD-PATH MONEY DECISION, AS ONE RUNNABLE UNIT ─────────────────────────\n",
+  "was": "\n  /* ── 1C TASK 5 — THE CARD-PATH MONEY DECISION, AS ONE RUNNABLE UNIT ─────────────────────────\n"
+ },
+ {
+  "layer": "v6-pin-inner",
+  "label": "index.js:2435 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n    ...(cappGrant ? { signup_grant: cappGrant } : {}), ...(require('./order-private').noStore(res, await require('./order-private').placementFields(db, { orderId, record: pendingOrderRecord, mode: LA().modeOf({ body, clientHdr }), guest: cappGuest && cappGuest.guest, now: Date.now() }))),\n",
+  "was": "\n    ...(cappGrant ? { signup_grant: cappGrant } : {}),\n"
  },
  {
   "layer": "staff-push-s2",
@@ -313,6 +369,20 @@ const INNER = Object.freeze([
   "file": "index.js",
   "now": "\n        } catch (e) { console.error('sweepStuckOrders: fanout failed', (e && (e.code || e.name)) || 'error'); }   // S2 / Codex #415: no order id, no message\n",
   "was": "\n        } catch (e) { console.error(`sweepStuckOrders: fanout failed for ${orderId}`, e.message); }\n"
+ },
+ {
+  "layer": "v6-pin-inner",
+  "label": "index.js:4461 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n  await assertDriverCallerActive(uid, request.auth?.token, { db: getDatabase(), auth: getAuth(), HttpsError }); await require('./driver-consent').assertContactConsent(getDatabase(), uid, HttpsError);   // S1a §6; V-7: the contact-consent gate (flagged)\n",
+  "was": "\n  await assertDriverCallerActive(uid, request.auth?.token, { db: getDatabase(), auth: getAuth(), HttpsError });   // S1a §6\n"
+ },
+ {
+  "layer": "v6-pin-inner",
+  "label": "index.js:5760 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n    const data = await require('./inbound-redact').redactEventData(getDatabase(), event.data || {});   // #436 P2-8 (r4.2 §2.6): an active PIN never reaches a sink\n",
+  "was": "\n    const data = event.data || {};\n"
  },
  {
   "layer": "rtdb-gate",

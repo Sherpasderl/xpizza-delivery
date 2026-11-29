@@ -25,6 +25,8 @@ const C = require('./census');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 const REVIEWED = Object.freeze({
+  'xpizza-functions/delivery-pin.js::positional now@pinAfterAcquire': 'a timestamp: its only caller (index.js, the charge handler right after a successful acquire) passes Date.now(); it is forwarded as data to decideOnce and into the issued PIN record, never called',
+  'xpizza-functions/delivery-pin.js::positional now@ensurePin': 'a timestamp: its callers (the three PIN operations of this file, forwarding their own timestamp, and order-private.js with the request time) pass a number; it is forwarded as data to the recovery decision and the issued record, never called',
   'xpizza-functions/branches/branch-store.js::clk()': 'clk is the injected clock of branch-store (a timestamp value)',
   'xpizza-functions/merchant/_fake-db.js::get(path)': 'the merchant fake database reads a stored timestamp',
   'xpizza-functions/stats/stats-store.js::await serverNow(db, rid)': 'the RTDB server-time read (a timestamp value)',
