@@ -5,6 +5,8 @@
  *   V6-R-GATE     an ENFORCED PIN order: the real batch is DENIED without clearance, ALLOWED after the real verify for the current
  *                 owner; a clearance for a PREVIOUS assignment does not count
  *   V6-R-CANARY   enforce_rids = { A }: an A order is gated, a B order with a PIN is not; enforce_all gates both
+ *   V6-D-PARITY-CONFIG  an out-of-domain number or a malformed selector in the config, an existing PIN: the driver state, the real
+ *                 verify and the rules' completion gate agree (a bad number never changes who is enforced)
  *   V6-D-PARITY   for every {node yes/no} × {enforce_all on/off} × {rid in/out of enforce_rids}: delivery-pin.pinEnforced(cfg, rid) && node
  *                 ⇔ the rules require clearance (the driver state can never disagree with what the rules accept)
  * Synthetic tb_ ids only.
@@ -127,6 +129,36 @@ const RID_A = 'tb_rest_a'; const RID_B = 'tb_rest_b';
     const needs = node && DP.pinEnforced(cfg, RID_A);
     const label = `V6-D-PARITY: node=${node} enforce_all=${all} rid_in=${ridIn} ⇒ ${needs ? 'clearance required' : 'today\'s hand-off'}`;
     if (needs) await no(label, complete('tb_p')); else await ok(label, complete('tb_p'));
+  }
+  // ═══ V6-D-PARITY-CONFIG (PLAN-5f-pin-config-validator-rollout r1 §2): a config node with an out-of-domain NUMBER or a malformed
+  //     SELECTOR, an EXISTING PIN — the driver's state, the real verify and the rules' completion gate give the SAME answer. A bad
+  //     number never changes who is enforced; only a strict `true` enforces, on both sides. ═══
+  for (const [what, cfg, needs, left] of [
+    ['an out-of-domain threshold beside a restaurant selector', { min_food_cents: 1, enforce_rids: { [RID_A]: true } }, true, 5],
+    ['an out-of-domain attempts value beside enforce_all', { max_attempts: 99, enforce_all: true }, true, 5],
+    ['both numbers out of the domain beside enforce_all', { min_food_cents: 'lots', max_attempts: 0, enforce_all: true }, true, 5],
+    ['a valid attempts value beside enforce_all', { max_attempts: 7, enforce_all: true }, true, 7],
+    ['enforce_all stored as the string "true"', { enforce_all: 'true' }, false, null],
+    ['enforce_all stored as 1', { enforce_all: 1 }, false, null],
+    ['a rid stored as the string "true"', { enforce_rids: { [RID_A]: 'true' } }, false, null],
+    ['a rid stored as false', { enforce_rids: { [RID_A]: false } }, false, null],
+    ['enforce_rids stored as a string', { enforce_rids: RID_A }, false, null],
+    ['a node that is not an object', 'on', false, null],
+  ]) {
+    await seed('tb_c', RID_A, { cfg });
+    const read = await asAdmin((db) => DP.readPinConfig(db));
+    assert.strictEqual(DP.pinEnforced(read.cfg, RID_A), needs, `🔴 V6-D-PARITY-CONFIG ${what}: the server's selector read`);
+    const st = await asAdmin((db) => DP.stateCore(db, { uid: DRV, orderId: 'tb_c', now: Date.now() }));
+    assert.deepStrictEqual([st.status, st.body.state, st.body.attempts_left === undefined ? null : st.body.attempts_left], [200, needs ? 'open' : 'bypassed', left], `🔴 V6-D-PARITY-CONFIG ${what}: the driver state (${JSON.stringify(st.body)})`);
+    if (needs) {
+      await no(`V6-D-PARITY-CONFIG: ${what} ⇒ the rules REQUIRE clearance (as the driver state says)`, complete('tb_c'));
+      const pinC = await asAdmin(async (db) => (await db.ref('delivery_pins/tb_c/pin').get()).val());
+      const v = await asAdmin((db) => DP.verifyCore(db, { uid: DRV, orderId: 'tb_c', pin: pinC, now: Date.now() }));
+      assert.deepStrictEqual([v.status, v.body.state], [200, 'cleared'], `🔴 V6-D-PARITY-CONFIG ${what}: the real verify clears it`);
+      await ok(`V6-D-PARITY-CONFIG: ${what} ⇒ after the real verify the batch is ALLOWED`, complete('tb_c'));
+    } else {
+      await ok(`V6-D-PARITY-CONFIG: ${what} ⇒ NOT enforced on either side: the hand-off completes with no clearance`, complete('tb_c'));
+    }
   }
   FINISHED = true; console.log(`delivery-pin-rules: OK (${n})`);
   await env.cleanup(); process.exit(0);
