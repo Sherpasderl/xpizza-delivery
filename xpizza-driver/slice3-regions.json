@@ -676,6 +676,52 @@
       "restore": [
         "        <button class=\"enable-btn\" id=\"enable-notif-btn-${Math.random().toString(36).slice(2,8)}\">Habilitar</button>"
       ]
+    },
+    {
+      "name": "V6V7-IMPORT-CASH",
+      "kind": "replace",
+      "restore": [
+        "import { computeVuelto, vueltoSuggestions, computeShiftCash, shiftDeliveries, collectionFor, paymentRowHtml, queuePayHtml, BLOCKED_CLOSE_TEXT, resolveCompleteErrorMessage } from './cash-helpers.js';"
+      ]
+    },
+    {
+      "name": "V6V7-IMPORT-ONB",
+      "kind": "replace",
+      "restore": [
+        "import { makeCompanionController } from './onboarding-helpers.js';   // controller owns companion state + the pure decision"
+      ]
+    },
+    {
+      "name": "V6V7-STATE",
+      "kind": "insert"
+    },
+    {
+      "name": "V7-CONSENT-SCREEN",
+      "kind": "insert"
+    },
+    {
+      "name": "V6V7-AUTH-RESET",
+      "kind": "insert"
+    },
+    {
+      "name": "V7-SHIFT-BACKSTOP",
+      "kind": "insert"
+    },
+    {
+      "name": "V7-CONSENT-GATE",
+      "kind": "insert"
+    },
+    {
+      "name": "V6-MONEY-PINGATE",
+      "kind": "insert"
+    },
+    {
+      "name": "V6-PIN-DENIAL",
+      "kind": "replace",
+      "restore": [
+        "        err._userMessage = await resolveCompleteErrorMessage(",
+        "          err, actingUid, currentUser && currentUser.uid, XPD.isActingDispatcher);"
+      ]
     }
   ],
   "deps": [

@@ -2294,6 +2294,7 @@
     "xpizza-driver/cash-helpers.test.js",
     "xpizza-driver/chime-fresh.test.js",
     "xpizza-driver/cuadre-submit.test.js",
+    "xpizza-driver/delivery-pin-gate.host.test.js",
     "xpizza-driver/disponible.test.js",
     "xpizza-driver/driver-complete.test.js",
     "xpizza-driver/endshift-confirm.test.js",
