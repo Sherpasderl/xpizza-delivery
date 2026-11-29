@@ -42476,8 +42476,6 @@
   "file": "../customer-app/capp-shell-ui.js",
   "from": "const mismatch = own !== 'guest' && own !== id && unkeyedHeld();",
   "to": "const mismatch = own !== 'guest' && own !== null && own !== id && unkeyedHeld();",
-  "equivalent": true,
-  "why": "C2 (every unkeyed member record carries its writer stamp): settleOwner drops every MEMBER_REC record not tagged with the NEW stamp, so an unstamped device's records go whatever the mismatch says; a second layer — «R3-GATE-UNSTAMPED» (asserting the RAW key, 11-28) stays green with this mutant or with that drop removed, red with both (Codex #492 audit: no counter-evidence)",
   "command": [
    "node",
    "--test",
@@ -42485,8 +42483,9 @@
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "R3-GATE-UNSTAMPED: an unstamped record is wiped"
-  ]
+   "R3-GATE-UNSTAMPED: the held tap is dropped"
+  ],
+  "repointed": "2026-11-28 (Codex #494 #7): NOT equivalent — with an unstamped cart and a delayed settle, the mismatch also DROPS a held store tap (the C2 drop only wipes the records); the delayed-auth GATE-UNSTAMPED cell claims it"
  },
  {
   "id": "r3-rs-08",

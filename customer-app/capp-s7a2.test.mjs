@@ -7237,6 +7237,18 @@ for (const who of [null, 'u_bob']) {
     } finally { S.w.close(); }
   });
 }
+test('r3 GATE-UNSTAMPED (upgrade, delayed auth — Codex #494 #7): an unstamped cart while the session is still settling ⇒ a store tap is HELD, then DROPPED at the settle (a missing stamp is a mismatch), and the cart is wiped', async () => {
+  const st = memStorage(cartOf('x_pizza', anyDish().key));
+  const g = gateQ(); const { S } = await relaunch(st, null, { fbOpts: { persisted: null, authGate: g } });
+  try {
+    await until(() => S.q('.rlist .rcard[data-rid="x_pizza"]')); S.click('.rlist .rcard[data-rid="x_pizza"]'); await flush();
+    assert.equal(S.ui.store(), null, 'premise: the tap is held until the session settles');
+    await release(g);
+    assert.equal(st.getItem('capp:x_pizza:cart'), null, 'the unstamped cart is wiped');
+    assert.equal(S.ui.store(), null, '🔴 R3-GATE-UNSTAMPED: the held tap is dropped (never replayed into nobody\'s records)');
+    assert.equal(st.getItem(OWNER), 'guest', 'then stamped');
+  } finally { S.w.close(); }
+});
 test('r3 GATE-UNSTAMPED (upgrade): records with NO stamp are nobody\'s — the settling guest gets none of them', async () => {
   const st = memStorage(cartOf('x_pizza', anyDish().key));
   const { S } = await relaunch(st, null);
