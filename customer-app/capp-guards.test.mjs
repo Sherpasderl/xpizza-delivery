@@ -47,7 +47,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // launch stack is cut from it and pins its range from that new cut point, the same shape as the eb177fe58 re-pin above.
 const BASE = 'dceaa384c6ee496dfdfb91fec88090c5cb863521';
 // CAPP_TIP → 150f49a75: the g6-12 cell recut (test-only, advisor 11-27), a capp commit after the launch stack's pin.
-const CAPP_TIP = 'e0a4e55a73d738c6a0dc210bac3b07e62ec6efdc';
+const CAPP_TIP = '7451c5d3b1c0a2cd16c9aa1b3424d13f8c50b9dc';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
@@ -303,6 +303,10 @@ const MERGE_ALLOW = {
   // d13a0bb7) all sit below the lane's cut point now; their proofs stay in that commit's message
   // asm14 assembly (2e, advisor 11-26): the capp member e5dda6bde merged onto cf794d905 (fix/capp-plant-harden), both cut from e748526db
   'e0a4e55a73d738c6a0dc210bac3b07e62ec6efdc customer-app/capp-guards.test.mjs': "V-10 merge-forward of asm15 ef9562525 (2e, advisor 11-29): the lane's CAPP_TIP pin conflict resolved to asm15's side (= parent 2, byte for byte); the lane re-pinned after",
+  '7451c5d3b1c0a2cd16c9aa1b3424d13f8c50b9dc customer-app/capp-guards.test.mjs': "V-3 r2 merge-forward of asm15 8f5385aad (advisor 11-29): the CAPP_TIP pin conflict resolved to asm15's side (= parent 2, byte for byte); the lane re-pinned after",
+  '7451c5d3b1c0a2cd16c9aa1b3424d13f8c50b9dc customer-app/capp-shell-ui.js': "V-3 r2 merge-forward: both sides' additions over the base, 0 new lines — the route format's «xorder» (V-3) + «addredit» (V-10), the render chain's xorder branch (V-3) + addredit branch (V-10); asserted base + exactly those two branches",
+  '7451c5d3b1c0a2cd16c9aa1b3424d13f8c50b9dc customer-app/capp.css': "V-3 r2 merge-forward: V-3's Pedidos block + V-10's address-edit block, both parents' lines, 0 new (no selector in common)",
+  '7451c5d3b1c0a2cd16c9aa1b3424d13f8c50b9dc customer-app/capp-s7a2.test.mjs': "V-3 r2 merge-forward: the identical #492 block once; g7-25's cell ⇒ V-10's later ID-MIX (Codex #481 #1, advisor: V-10 wins); the appended cells ⇒ V-3's and V-10's (549 tests, no duplicate name) — every line from a parent",
 };
 // The walk + the criterion (PLAN-capp-guards-cell7 r0, advisor 11-23; Codex #288). The walk is EVERY merge reachable from the head and
 // not from BASE: the lane-line + after-the-pin walk never saw a train merge made BEFORE the lane came in (asm12 13–15). A shallow repository
