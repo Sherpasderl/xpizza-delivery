@@ -165,14 +165,14 @@ const writes = (db) => JSON.stringify(db.dump ? db.dump() : null);
     await quiet(() => require('./signup-endpoints').pruneResidual(DB, NOW));
     assert.deepStrictEqual([await read(`user_orders/${UID}`), await read(`user_rewards/${UID}`), await read(`user_favorites/${UID}`)], [null, null, { _deleted: at }], `🔴 ${L}`);
   });
-  await cell('S3-CAPP-UID: capp + requested → null; capp + live → uid; capp + failed read → null; forms → uid with zero reads', async (L) => {
-    const capp = { deployment: 'orders-app' };
+  await cell('S3-CAPP-UID: app mode + requested → null; app + live → uid; app + failed read → null; direct (forms) and a bare header object → uid with zero reads', async (L) => {
+    const capp = 'app';   // the RESOLVED entry mode (entry-mode.js): the member check no longer trusts a client header
     const reads = []; const mk = (prof, fail) => makeHonestDb(world({}, prof), { beforeRead: async (p) => { reads.push(p); if (fail) throw new Error('unavailable'); } });
     assert.strictEqual(await MA.cappMemberUid(mk(profile({ deletion_requested: { at: 1 }, deleting_at: 1 })), capp, UID), null, `🔴 ${L}: requested`);
     assert.strictEqual(await MA.cappMemberUid(mk(profile()), capp, UID), UID, `🔴 ${L}: live`);
     assert.strictEqual(await MA.cappMemberUid(mk(profile(), true), capp, UID), null, `🔴 ${L}: failed read fails closed`);
     reads.length = 0;
-    for (const hdr of [null, {}, { deployment: 'x_pizza-form' }]) assert.strictEqual(await MA.cappMemberUid(mk(profile({ deleting_at: 1 })), hdr, UID), UID, `🔴 ${L}: forms unchanged`);
+    for (const hdr of [null, undefined, 'direct', {}, { deployment: 'orders-app' }]) assert.strictEqual(await MA.cappMemberUid(mk(profile({ deleting_at: 1 })), hdr, UID), UID, `🔴 ${L}: forms unchanged`);
     assert.deepStrictEqual(reads, [], `🔴 ${L}: zero reads off capp`);
   });
   await cell('S3-INDEX: every discovery query is backed by orders/.indexOn customer_uid', async (L) => {
@@ -194,16 +194,22 @@ const writes = (db) => JSON.stringify(db.dump ? db.dump() : null);
     fs.writeFileSync(path.join(dir, 'cgg.js'), src); const PRIOR = require(path.join(dir, 'cgg.js')); const NOW_ = require('./checkout-guest-gate');
     try {
       const attributionUid = (dec, tomb) => (tomb ? null : dec.uid);
+      const PMF = require('./platform-manifest'); const FORM_RID = PMF.PLATFORM.sites.deployments.find((d) => d.app === 'orders' && d.context !== PMF.PLATFORM_CONTEXT).context;   // a restaurant with a legacy form, from the manifest
       const req = (dep) => ({ get: (k) => ({ 'x-firebase-id-token': 'tok_a', 'x-client-deployment': dep }[k.toLowerCase()]), headers: { 'x-client-deployment': dep } });
       const worlds = { live: world(), deleted: world({}, profile(), { deleted_uids: { [UID]: 1 } }), sweepClaim: world({}, profile({ deleting_at: 1 })) };
       for (const [wn, w] of Object.entries(worlds)) for (const dep of [undefined, 'x_pizza-form', 'orders-app']) {
         if (dep === 'orders-app' && wn !== 'live' && wn !== 'deleted') continue;   // capp + requested / claimed is the INTENDED change (S3-CAPP-UID)
         const deps = () => ({ getAuth: require('firebase-admin/auth').getAuth, getDatabase: () => makeHonestDb(w), attributionUid });
-        const [a, b] = [await PRIOR.chargeUidOf(req(dep), deps()), await NOW_.chargeUidOf(req(dep), deps())];
+        // NOW takes the handler's RESOLVED mode (entry-mode.js): for a restaurant that has a legacy form, these header sets resolve as the old header rule did
+        const mode = require('./entry-mode').resolveEntryMode({ rid: FORM_RID, body: {}, clientHdr: require('./client-floor').readClientHeaders(req(dep)) }).mode;
+        const [a, b] = [await PRIOR.chargeUidOf(req(dep), deps()), await NOW_.chargeUidOf(req(dep), { ...deps(), mode })];
         assert.deepStrictEqual(b, a, `🔴 ${L}: ${wn} / ${dep}: ${JSON.stringify([a, b])}`);
       }
       const reqd = world({}, profile({ deletion_requested: { at: 1 }, deleting_at: 1 }));
-      assert.strictEqual(await NOW_.chargeUidOf(req('orders-app'), { getAuth: require('firebase-admin/auth').getAuth, getDatabase: () => makeHonestDb(reqd), attributionUid }), null, `🔴 ${L}: capp + requested ⇒ a guest`);
+      assert.strictEqual(await NOW_.chargeUidOf(req('orders-app'), { getAuth: require('firebase-admin/auth').getAuth, getDatabase: () => makeHonestDb(reqd), attributionUid, mode: 'app' }), null, `🔴 ${L}: capp + requested ⇒ a guest`);
+      // entry-mode r1 (advisor 11-28): the member check follows the RESOLVED mode — an app-resolved request with NO app header (a form-less restaurant) gets the same answer
+      assert.strictEqual(await NOW_.chargeUidOf(req(undefined), { getAuth: require('firebase-admin/auth').getAuth, getDatabase: () => makeHonestDb(reqd), attributionUid, mode: 'app' }), null, `🔴 ${L}: headerless + resolved app + requested ⇒ a guest`);
+      assert.strictEqual(await NOW_.chargeUidOf(req('orders-app'), { getAuth: require('firebase-admin/auth').getAuth, getDatabase: () => makeHonestDb(reqd), attributionUid, mode: 'direct' }), UID, `${L}: the header alone decides nothing (the handler never passes direct for an app header; pinned so the header cannot regain authority)`);
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
   await cell('S3-REWARDS-HELD: getMyProfile rewards_held true / false / null (leaf balance reads; a failure never fails the profile)', async (L) => {

@@ -24,7 +24,8 @@ const LOGS = []; const quiet = async (fn) => { const o = { log: console.log, war
 const NOW = 1_800_000_000_000; const H = 3600e3;
 const record = ({ total = 200000, type = 'delivery', uid = null } = {}) => ({ restaurant_id: 'x_pizza', created_at: NOW - H, payment_method: 'online', order_type: type, total_cents: total,
   subtotal_cents: Math.round(total / 1.15), tax_cents: total - Math.round(total / 1.15), delivery_cents: 5000, tip_cents: 0, ...(uid ? { customer_uid: uid } : {}) });
-const mode = (dep) => ({ mode: 'app', mismatch: false, evidence: { client_app: 'orders', client_deployment: dep } });
+// the REAL mode builder over a body as entry-mode.js leaves it: the app's order carries the forced marker, a legacy form order none
+const mode = (dep) => (dep === 'orders-app' ? LA.modeOf({ body: { entry_mode: 'app' }, clientHdr: { app: 'orders', deployment: dep } }) : LA.modeOf({ body: {}, clientHdr: { deployment: dep } }));
 const priv = (db, key, now = NOW) => new Promise((resolve) => {
   const req = { method: 'GET', query: { order_id: 'o9' }, get: (k) => (k.toLowerCase() === 'x-capp-order-key' ? key : undefined) };
   const res = { set() { return this; }, status(c) { this.c = c; return this; }, json(b) { resolve({ status: this.c, body: b }); } };
@@ -39,6 +40,13 @@ const priv = (db, key, now = NOW) => new Promise((resolve) => {
     assert.deepStrictEqual([outs, reads], [[{}, {}], []], `🔴 ${L}: ${JSON.stringify([outs, reads])}`);
     const below = await OP.placementFields(makeHonestDb({ orders: { o3: { status: 'new' } } }), { orderId: 'o3', record: record({ total: 50000, uid: 'u1' }), mode: mode('orders-app'), now: NOW });
     assert.deepStrictEqual(below, {}, `🔴 ${L}: a member below the threshold`);
+  });
+  await cell('PF-MODE: the private fields follow the RESOLVED mode, not the deployment header (entry-mode r1 §5)', async (L) => {
+    const bare = await OP.placementFields(makeHonestDb({ orders: { o7: { status: 'new' } } }), { orderId: 'o7', record: record({ uid: 'u1' }), mode: LA.modeOf({ body: { entry_mode: 'app' }, clientHdr: undefined }), now: NOW });
+    assert.deepStrictEqual(Object.keys(bare), ['pin'], `🔴 ${L}: an app order with NO header gets its PIN (${JSON.stringify(Object.keys(bare))})`);
+    const reads = []; const db = makeHonestDb({ orders: { o8: { status: 'new' } } }, { beforeRead: async (p) => { reads.push(p); } });
+    const direct = await OP.placementFields(db, { orderId: 'o8', record: record({ uid: 'u1' }), mode: { ...LA.modeOf({ body: {}, clientHdr: undefined }), evidence: { client_app: 'orders', client_deployment: 'orders-app' } }, now: NOW });
+    assert.deepStrictEqual([direct, reads], [{}, []], `🔴 ${L}: a direct order carrying app deployment evidence ⇒ {} with zero reads`);
   });
   await cell('PF-PIN-KEY: a capp PIN member ⇒ { pin }; a capp guest ⇒ { pin, order_key } once, never again', async (L) => {
     const m = await OP.placementFields(makeHonestDb({ orders: { o4: { status: 'new' } } }), { orderId: 'o4', record: record({ uid: 'u1' }), mode: mode('orders-app'), now: NOW });

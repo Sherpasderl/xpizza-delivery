@@ -434,6 +434,7 @@
     "xpizza-functions/test/driver-freshness.emulator.test.js",
     "xpizza-functions/test/driver-return-shift.emulator.test.js",
     "xpizza-functions/test/edit-e2e.emulator.test.js",
+    "xpizza-functions/test/entry-mode-exports.emulator.test.js",
     "xpizza-functions/test/envlim.emulator.test.js",
     "xpizza-functions/test/extra-price-edit.emulator.test.js",
     "xpizza-functions/test/extras-eligibility-publish.emulator.test.js",
@@ -898,6 +899,7 @@
     "xpizza-functions/test/driver-freshness.emulator.test.js",
     "xpizza-functions/test/driver-return-shift.emulator.test.js",
     "xpizza-functions/test/edit-e2e.emulator.test.js",
+    "xpizza-functions/test/entry-mode-exports.emulator.test.js",
     "xpizza-functions/test/envlim.emulator.test.js",
     "xpizza-functions/test/extra-price-edit.emulator.test.js",
     "xpizza-functions/test/extras-eligibility-publish.emulator.test.js",
@@ -1449,6 +1451,7 @@
     "xpizza-functions/test/driver-freshness.emulator.test.js",
     "xpizza-functions/test/driver-return-shift.emulator.test.js",
     "xpizza-functions/test/edit-e2e.emulator.test.js",
+    "xpizza-functions/test/entry-mode-exports.emulator.test.js",
     "xpizza-functions/test/envlim.emulator.test.js",
     "xpizza-functions/test/extra-price-edit.emulator.test.js",
     "xpizza-functions/test/extras-eligibility-publish.emulator.test.js",
@@ -1913,6 +1916,7 @@
     "xpizza-functions/test/driver-freshness.emulator.test.js",
     "xpizza-functions/test/driver-return-shift.emulator.test.js",
     "xpizza-functions/test/edit-e2e.emulator.test.js",
+    "xpizza-functions/test/entry-mode-exports.emulator.test.js",
     "xpizza-functions/test/envlim.emulator.test.js",
     "xpizza-functions/test/extra-price-edit.emulator.test.js",
     "xpizza-functions/test/extras-eligibility-publish.emulator.test.js",
@@ -3206,6 +3210,7 @@
   "driver-ledger/ledger-store.js",
   "driver-ledger/pay-gate.js",
   "driver-problem-alert.js",
+  "entry-mode.js",
   "extra-payment-repair.js",
   "factura/build-record.js",
   "factura/eligibility.js",
@@ -4667,7 +4672,9 @@
      ]
     }
    ],
-   "lifts": []
+   "lifts": [
+    "xpizza-functions/entry-mode-wiring.guard.test.js"
+   ]
   },
   "delivery/limits.js": {
    "pins": [],
@@ -4767,6 +4774,10 @@
    "lifts": [
     "xpizza-dispatch/dispatch-driver-problem.test.mjs"
    ]
+  },
+  "entry-mode.js": {
+   "pins": [],
+   "lifts": []
   },
   "extra-payment-repair.js": {
    "pins": [],
@@ -5658,6 +5669,12 @@
       "tools/tippref-inverse.js",
       "tools/wahealth-inverse.js",
       "tools/zones-module-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/entry-mode-wiring.guard.test.js",
+     "inverses": [
+      "tools/entrymode-module-inverse.js"
      ]
     },
     {
@@ -7824,6 +7841,12 @@
      "file": "xpizza-functions/tools/d4-intake-inverse.js",
      "inverses": [
       "tools/d4-intake-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/entrymode-module-inverse.js",
+     "inverses": [
+      "tools/entrymode-module-inverse.js"
      ]
     },
     {

@@ -32,7 +32,7 @@ function post(handler, body, hdr = {}) {
     const w = express(); w.use(express.json()); w.use(handler);
     const s = http.createServer(w).listen(0, '127.0.0.1', async () => {
       try {
-        const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MAKE_SECRET}`, ...hdr }, body: JSON.stringify(body) });
+        const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MAKE_SECRET}`, ...require('./_app-request').forBody(body, hdr) }, body: JSON.stringify(body) });
         const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_) {}
         s.close(() => resolve({ status: r.status, json: j, text: t }));
       } catch (e) { s.close(() => reject(e)); }
@@ -103,14 +103,23 @@ const stored = (v) => { if (v === null || typeof v !== 'object') return v; const
   }
   ok('S1-NO-DIVERGE: two concurrent creates for one id — ledger_alloc always equals the stored order (one multi-path update)');
 
-  {   // S1-MISMATCH
+  {   // S1-MISMATCH (entry-mode r1: the server resolves the mode, so «priced as a form while claiming the app» can no longer be stored)
+    // (a) a form-shaped body under the APP deployment header is an APP order now: an app pickup paid in cash is refused, nothing is written
     await clean(); const b = body();
-    const r = await post(app.createOrder, b, { ...APP_HDR, 'x-firebase-id-token': 'ls1member' });   // a MEMBER: the app header + no member = the guest gate
-    assert.strictEqual(r.status, 200, r.text.slice(0, 200));
-    const a = await read(`ledger_alloc/${b.order_id}`);
-    assert.deepStrictEqual([a.mode, a.mismatch], ['direct', true], '🔴 S1-MISMATCH: direct pricing with the app deployment header');
+    const r = await post(app.createOrder, b, { ...APP_HDR, 'x-firebase-id-token': 'ls1member' });
+    assert.deepStrictEqual([r.status, r.json && r.json.error], [400, 'pickup_card_only'], `🔴 S1-MISMATCH (a): the app header makes it an app order (${r.text.slice(0, 200)})`);
+    assert.deepStrictEqual([await read(`orders/${b.order_id}`), await read(`ledger_alloc/${b.order_id}`)], [null, null], '🔴 S1-MISMATCH (a): no order and no snapshot — the old direct + app-header snapshot cannot exist');
+    // (b) the mismatch the ledger still records: an order that says it is the app (the body marker) while carrying a FORM deployment header
+    await rtdb.ref('platform_config/delivery_pricing').set({ policy_version: 1, bands: [{ max_km: 7, cents: 3000 }], restaurants: {} });
+    await clean(); const m = body({ type: 'delivery', app: true });
+    const formDep = require('../platform-manifest').PLATFORM.sites.deployments.find((d) => d.app === 'orders' && d.context === RID).id;   // this restaurant's own legacy form deployment, from the manifest
+    const rm = await post(app.createOrder, m, { 'x-client-app': 'orders', 'x-client-deployment': formDep, 'x-client-build': '1', 'x-client-compat': '1', 'x-firebase-id-token': 'ls1member' });
+    assert.strictEqual(rm.status, 200, `S1-MISMATCH (b): ${rm.text.slice(0, 200)}`);
+    const am = await read(`ledger_alloc/${m.order_id}`);
+    assert.deepStrictEqual([am.mode, am.mismatch, am.evidence.client_deployment], ['app', true, formDep], '🔴 S1-MISMATCH (b): app pricing under a form deployment header is marked mismatch');
+    await rtdb.ref('platform_config/delivery_pricing').remove();
   }
-  ok('S1-MISMATCH: a direct-priced request carrying the app deployment header is marked mismatch (the ledger quarantines it)');
+  ok('S1-MISMATCH: an app-header request is priced as the app (a cash pickup refused, nothing stored); app pricing under a form deployment header is marked mismatch (the ledger quarantines it)');
 
   {   // S1-RULES
     const { initializeTestEnvironment, assertFails } = require('@firebase/rules-unit-testing');

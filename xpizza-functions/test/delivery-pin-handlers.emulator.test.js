@@ -44,7 +44,9 @@ const fs = admin.firestore();
 const G = require('../checkout-guest-lib');
 const OTP = require('../otp-lib');
 const { makeCheckoutOtp } = require('../checkout-otp');
-const CAPP = require(path.join(__dirname, 'fixtures', 'capp-checkout.ed70fed8.js'));
+const CAPP = require(path.join(__dirname, '..', '..', 'customer-app', 'capp-checkout.js'));   // the LANDED writer (the frozen ed70fed8 copy is retired: it predated «every app order carries entry_mode»)
+// a legacy FORM request: the forms send no entry_mode marker (entry-mode: a marker, an app header or a guest ticket is what makes a request an app order)
+const formBody = (b) => { const o = { ...b }; delete o.entry_mode; return o; };
 const { buildPublishCandidate } = require('../tools/publish-version');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
 const { sourceRefOf, canonicalize } = require('../catalog/source-store');
@@ -106,11 +108,18 @@ const profile = (uid) => rtdb.ref(`user_profiles/${uid}`).set({ phone: '50499990
 (async () => {
   for (const rid of ['x_pizza', 'la_musa']) { await seed(rid); await rtdb.ref(`restaurants/${rid}/identity`).set(identityFor(rid)); }
   await rtdb.ref('platform_config/delivery_pin').set({ min_food_cents: 1 });   // every capp delivery is above this threshold
+  {
+    // Envío pricing through the REAL admin writer (as account-delete.emulator): an app delivery with no table fails closed, cash and card
+    await rtdb.ref('platform_admins/drv_adminowner').set(true);
+    const pw = await post(app.setDeliveryPricing, { expected_policy_version: 0, bands: [{ max_km: 2, cents: 3000 }, { max_km: 5.5, cents: 5000 }, { max_km: 7, cents: 7000 }], limits: [{ rid: 'x_pizza', km: 7 }] }, { Authorization: 'Bearer drv_adminowner' });
+    assert.ok(pw.status === 200 && pw.json && pw.json.ok === true, `premise: the REAL setDeliveryPricing saved the bands (${pw.text.slice(0, 200)})`);
+  }
   // ═══ PF-DIFF-REAL ═══
   {
     const M = 'u_pf_member_00001'; await profile(M);
-    const cases = [['form delivery', capp('x_pizza', 'pf_f1', { pay: 'cash', mode: 'delivery' }).body, { ...FORM_H('orders-xpizza'), 'x-firebase-id-token': M }],
-      ['capp pickup', capp('x_pizza', 'pf_p1', { pay: 'cash', mode: 'pickup' }).body, { ...APP_H, 'x-firebase-id-token': M }]];
+    // entry-mode: an app PICKUP is card only, so its no-PIN answer is asserted on the hosted path below; the cash no-PIN shapes are the form's
+    const cases = [['form delivery', formBody(capp('x_pizza', 'pf_f1', { pay: 'cash', mode: 'delivery' }).body), { ...FORM_H('orders-xpizza'), 'x-firebase-id-token': M }],
+      ['form pickup', formBody(capp('x_pizza', 'pf_p1', { pay: 'cash', mode: 'pickup' }).body), { ...FORM_H('orders-xpizza'), 'x-firebase-id-token': M }]];
     for (const [name, body, h] of cases) {
       const r = await postH(app.createOrder, body, h);
       assert.strictEqual(r.status, 200, `premise ${name}: ${JSON.stringify(r.json).slice(0, 160)}`);
@@ -119,7 +128,7 @@ const profile = (uid) => rtdb.ref(`user_profiles/${uid}`).set({ phone: '50499990
     await rtdb.ref('platform_config/delivery_pin').set({ min_food_cents: 99999999 });
     const below = await postH(app.createOrder, capp('x_pizza', 'pf_b1', { pay: 'cash', mode: 'delivery' }).body, { ...APP_H, 'x-firebase-id-token': M });
     assert.deepStrictEqual([below.status, Object.keys(below.json).sort()], [200, ['ok', 'order_id', 'tracking_token']], `🔴 PF-DIFF-REAL member below the threshold: ${JSON.stringify(below.json)}`);
-    ok('PF-DIFF-REAL: form / capp pickup / member below the threshold ⇒ exactly { ok, order_id, tracking_token }, no no-store');
+    ok('PF-DIFF-REAL: form delivery / form pickup / member below the threshold ⇒ exactly { ok, order_id, tracking_token }, no no-store');
   }
   // ═══ PF-PIN-REAL ═══
   {
@@ -170,14 +179,12 @@ const profile = (uid) => rtdb.ref(`user_profiles/${uid}`).set({ phone: '50499990
   // ═══ PF-HOSTED-NOSTORE: the REAL chargeOnlineOrder's 200 for a capp member PIN delivery ═══
   {
     const M = 'u_pf_member_00003'; await profile(M);
-    // Envío pricing through the REAL admin writer (as account-delete.emulator): the hosted charge refuses an app delivery with no table (503)
-    await rtdb.ref('platform_admins/drv_adminowner').set(true);
-    const pw = await post(app.setDeliveryPricing, { expected_policy_version: 0, bands: [{ max_km: 2, cents: 3000 }, { max_km: 5.5, cents: 5000 }, { max_km: 7, cents: 7000 }], limits: [{ rid: 'x_pizza', km: 7 }] }, { Authorization: 'Bearer drv_adminowner' });
-    assert.ok(pw.status === 200 && pw.json && pw.json.ok === true, `premise: the REAL setDeliveryPricing saved the bands (${pw.text.slice(0, 200)})`);
     const c = capp('x_pizza', 'pf_h1', { pay: 'online', mode: 'delivery' });
     const r = await postH(app.chargeOnlineOrder, c.body, { ...APP_H, 'x-firebase-id-token': M });
     assert.ok(r.status === 200 && r.json.checkout_url && /^\d{4}$/.test(r.json.pin) && r.cache && r.cache.includes('no-store'), `🔴 PF-HOSTED-NOSTORE: ${JSON.stringify([r.status, r.json && r.json.error, Object.keys(r.json), r.cache])}`);
-    ok('PF-HOSTED-NOSTORE: the hosted 200 carries the pin with Cache-Control no-store');
+    const pk = await postH(app.chargeOnlineOrder, capp('x_pizza', 'pf_h2', { pay: 'online', mode: 'pickup', phone: '9955-0002' }).body, { ...APP_H, 'x-firebase-id-token': M });
+    assert.ok(pk.status === 200 && pk.json.checkout_url && !('pin' in pk.json), `🔴 PF-HOSTED-NOSTORE: a capp PICKUP carries no pin (${JSON.stringify([pk.status, pk.json && pk.json.error, Object.keys(pk.json)])})`);
+    ok('PF-HOSTED-NOSTORE: the hosted 200 carries the pin with Cache-Control no-store; a capp pickup carries none');
   }
   FINISHED = true; console.info(`delivery-pin-handlers: OK (${n})`); process.exit(0);
 })().catch((e) => { process.stderr.write(String(e && e.stack || e) + '\n'); process.exit(1); });

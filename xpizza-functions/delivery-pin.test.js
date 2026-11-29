@@ -16,11 +16,15 @@ const LA = require('./ledger/alloc-snapshot');
 let n = 0; const fails = [];
 async function cell(label, fn) { try { await fn(label); console.log(`  ✓ ${++n} ${label}`); } catch (e) { fails.push(label); console.log(`  ✗ ${label}: ${e.message}`); } }
 const capture = () => { const out = []; const o = { log: console.log, warn: console.warn, error: console.error }; for (const k of Object.keys(o)) console[k] = (...a) => out.push(a.map(String).join(' ')); return { out, done: () => Object.assign(console, o) }; };
-const APP = { deployment: 'orders-app' }; const FORM = { deployment: 'orders-xpizza' };
+// the request shapes, through the REAL mode builder (ledger/alloc-snapshot modeOf) over a body as entry-mode.js leaves it: an app order
+// carries the forced marker (with or without any header), a legacy form order carries none
+const APP_HDR = { app: 'orders', deployment: 'orders-app' }; const FORM_HDR = { deployment: 'orders-xpizza' };
+const M_APP = LA.modeOf({ body: { entry_mode: 'app' }, clientHdr: APP_HDR }); const M_APP_BARE = LA.modeOf({ body: { entry_mode: 'app' }, clientHdr: undefined });
+const M_FORM = LA.modeOf({ body: {}, clientHdr: FORM_HDR }); const M_SDK = LA.modeOf({ sdk: true, body: {}, clientHdr: undefined });
 // the order record the placement writes (its money fields) → the ledger snapshot built in the same update (the real snapshotOf)
 const orderOf = ({ total, delivery = 5000, promo = 0, tip = 2000, type = 'delivery' }) => ({ restaurant_id: 'x_pizza', created_at: 1, payment_method: 'cash', order_type: type,
   total_cents: total, subtotal_cents: Math.round(total / 1.15), tax_cents: total - Math.round(total / 1.15), delivery_cents: delivery, promo_discount_cents: promo, tip_cents: tip });
-const snap = (o, dep = 'orders-app') => LA.snapshotOf(o, { mode: 'app', mismatch: false, evidence: { client_app: 'orders', client_deployment: dep } });
+const snap = (o, m = M_APP) => LA.snapshotOf(o, m);
 
 (async () => {
   await cell('V6-C-CONFIG: valid min used; absent ⇒ default silently; unreadable / malformed ⇒ default + one code-only alert', async (L) => {
@@ -42,7 +46,7 @@ const snap = (o, dep = 'orders-app') => LA.snapshotOf(o, { mode: 'app', mismatch
     assert.strictEqual(DP.decide(snap(at), cfg), true, `🔴 ${L}: = min ⇒ PIN`);
     assert.strictEqual(DP.decide(snap(below), cfg), false, `🔴 ${L}: min − 1 ⇒ none`);
     assert.strictEqual(DP.decide(snap(promo), cfg), true, `🔴 ${L}: a promo lowers NET envío (food 151000) ⇒ PIN`);
-    assert.strictEqual(DP.decide(snap(at, 'orders-xpizza'), cfg), false, `🔴 ${L}: forms never`);
+    assert.strictEqual(DP.decide(snap(at, M_FORM), cfg), false, `🔴 ${L}: forms never`);
     const pk = orderOf({ total: 900000, type: 'pickup' }); assert.strictEqual(DP.decide(snap(pk), cfg), false, `🔴 ${L}: pickup never`);
   });
   await cell('V6-C-ENFORCED: enforce_all OR enforce_rids[rid] — nothing else', async (L) => {
@@ -57,7 +61,19 @@ const snap = (o, dep = 'orders-app') => LA.snapshotOf(o, { mode: 'app', mismatch
     assert.deepStrictEqual(b, a, `🔴 ${L}: the first record stands`);
     assert.deepStrictEqual((await db.ref('delivery_pins/o1').once('value')).val(), a, `🔴 ${L}: stored once`);
   });
-  await cell('V6-C-CAPP-CONST: the capp deployment id is checkout-guest-lib\'s', async (L) => { assert.strictEqual(DP.CAPP_DEPLOYMENT, require('./checkout-guest-lib').CAPP_DEPLOYMENT, `🔴 ${L}`); });
+  await cell('V6-C-MODE: «app delivery» is the snapshot\'s RESOLVED mode, never a client header (entry-mode r1 §5)', async (L) => {
+    const cfg = { min_food_cents: 150000 }; const o = orderOf({ total: 157000 });
+    assert.deepStrictEqual([M_APP.mode, M_APP_BARE.mode, M_SDK.mode, M_FORM.mode], ['app', 'app', 'sdk', 'direct'], `${L}: premise, the real mode builder`);
+    assert.strictEqual(DP.decide(snap(o, M_APP), cfg), true, `🔴 ${L}: the app (its header present)`);
+    assert.strictEqual(DP.decide(snap(o, M_APP_BARE), cfg), true, `🔴 ${L}: an app order with NO header (a form-less restaurant) gets its PIN`);
+    assert.strictEqual(DP.decide(snap(o, M_SDK), cfg), true, `🔴 ${L}: the SDK finish`);
+    assert.strictEqual(DP.decide(snap(o, M_FORM), cfg), false, `🔴 ${L}: a legacy form order stays PIN-free`);
+    assert.strictEqual(DP.decide(snap(o, LA.modeOf({ body: {}, clientHdr: undefined })), cfg), false, `🔴 ${L}: a headerless form order stays PIN-free`);
+    assert.strictEqual(DP.decide(LA.snapshotOf(o, { ...M_FORM, evidence: { client_app: 'orders', client_deployment: 'orders-app' } }), cfg), false, `🔴 ${L}: a direct snapshot is PIN-free whatever deployment evidence it carries (the header is not the authority)`);
+    assert.strictEqual(DP.appDelivery(LA.snapshotOf(null, M_APP)), false, `🔴 ${L}: the fallback snapshot is never an app delivery`);
+    assert.strictEqual(DP.appDelivery(snap(orderOf({ total: 157000, type: 'pickup' }), M_APP)), false, `🔴 ${L}: pickup never`);
+    for (const m of [M_APP, M_APP_BARE, M_SDK, M_FORM]) assert.strictEqual(Object.keys(DP.placementPinUpdates('o1', snap(o, m), cfg, { now: 2 })).includes('delivery_pins/o1'), m.mode !== 'direct', `🔴 ${L}: placement agrees with decide (${m.mode})`);
+  });
   // ── the driver / Central cores (r4.2 §2.2–2.5 + r4 state) over a REAL issued PIN ──
   const task = (uid, st = 'accepted', at = 100) => ({ [`o9_delivery`]: { assigned_driver_id: uid, status: st, assigned_at: at } });
   const world = async (extra = {}, cfg = { enforce_rids: { x_pizza: true } }) => {
@@ -176,7 +192,7 @@ const snap = (o, dep = 'orders-app') => LA.snapshotOf(o, { mode: 'app', mismatch
     assert.strictEqual((await db.ref('dispatcher_alerts/pin_locked_o9').once('value')).val(), null, `🔴 ${L}: converged to no alert`);
   });
   // ── #436: the real per-path snapshots, the ONCE decision, terminal-safe issuance ──
-  const cappMode = { mode: 'app', mismatch: false, evidence: { client_app: 'orders', client_deployment: 'orders-app' } };
+  const cappMode = M_APP;
   const liveRec = (extra = {}) => ({ ...orderOf({ total: 200000 }), status: 'pending_payment', payment_method: 'online', customer_uid: 'u1', ...extra });
   await cell('V6-REC-HOSTED: a lost issue on a HOSTED order recovers from the attempt snapshot written by the REAL acquireHostedAttempt', async (L) => {
     const db = makeHonestDb({}); const rec = liveRec();

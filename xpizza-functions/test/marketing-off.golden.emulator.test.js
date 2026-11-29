@@ -55,7 +55,7 @@ function post(handler, body) {
     const w = express(); w.use(express.json()); w.use(handler);
     const s = http.createServer(w).listen(0, '127.0.0.1', async () => {
       try {
-        const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MAKE_SECRET}` }, body: JSON.stringify(body) });
+        const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MAKE_SECRET}`, ...require('./_app-request').forBody(body, {}) }, body: JSON.stringify(body) });
         const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_) {}
         s.close(() => resolve({ status: r.status, json: j }));
       } catch (e) { s.close(() => reject(e)); }
@@ -118,9 +118,9 @@ const writeCfg = async (on) => { const cur = (await rtdb.ref('platform_config/ma
   }
   await writeCfg(false);
 
-  const got = {};
+  const got = {}; const CARTS = {};
   const scenario = async (name, rid, method, qty, n) => {
-    const s = cartOf(rid, qty);
+    const s = cartOf(rid, qty); CARTS[name] = { rid, method, s };
     await clean(); CHARGED.length = 0;
     const q = await quote(rid, s.items);
     assert.ok(q.json && q.json.ok, `${name}: quote`);
@@ -142,10 +142,31 @@ const writeCfg = async (on) => { const cur = (await rtdb.ref('platform_config/ma
   } else {
     const g = JSON.parse(fsys.readFileSync(GOLDEN, 'utf8'));
     assert.deepStrictEqual(Object.keys(got), Object.keys(g), 'the scenarios');
+    // DECLARED DELTA (entry-mode r1, advisor 11-28 Option A): the base capture placed these APP orders with no identity — a request the real app
+    // never sends and the server now refuses (an app guest cannot pay cash; a guest card needs a ticket). They are placed by a signed-in customer
+    // (test/_app-request.js DEFAULT_MEMBER), so each stored order gains EXACTLY the member's uid — and, on the CARD path, the two fields the
+    // charge stores on a member's pending record for «Pedir de nuevo» (index.js reorder_items + reorder_price_snapshot; cash keeps them off
+    // the order). Both are asserted from this scenario's own cart, never copied from the result. Pinned and counted.
+    const { DEFAULT_MEMBER } = require('./_app-request');
+    let memberDeltas = 0; let reorderDeltas = 0;
+    const expectedOf = (k, part) => {
+      if (part !== 'order') return g[k][part];
+      assert.ok(!('customer_uid' in g[k].order), `premise: the base capture of «${k}» has no customer_uid`);
+      memberDeltas += 1;
+      const { method, s } = CARTS[k];
+      const cents = (it) => Math.round(Number(it.price) * 100);
+      const reorder = method === 'online' ? (reorderDeltas += 1, { reorder_items: s.items.map((it) => ({ key: it.name, qty: it.qty })),   // this catalog is NAME-keyed (pricing_key_mode 'name'): the recipe key is the line's name
+       
+        reorder_price_snapshot: { v: 2, lines: s.items.map((it) => ({ unit_cents: cents(it), line_cents: cents(it) * it.qty })) } }) : {};
+      for (const f of ['reorder_items', 'reorder_price_snapshot']) assert.ok(!(f in g[k].order), `premise: the base capture of «${k}» has no ${f}`);
+      return { ...g[k].order, customer_uid: DEFAULT_MEMBER, ...reorder };
+    };
     for (const k of Object.keys(g)) {
-      for (const part of ['quote', 'signed', 'order', 'charged']) assert.deepStrictEqual(got[k][part], g[k][part], `🔴 OFF golden — ${k}: ${part} differs from the base capture`);
+      for (const part of ['quote', 'signed', 'order', 'charged']) assert.deepStrictEqual(got[k][part], expectedOf(k, part), `🔴 OFF golden — ${k}: ${part} differs from the base capture (+ the declared member delta on the order)`);
       console.log(`  ✓ ${k}: quote, signed payload, stored order${k.includes('card') ? ', PixelPay amount' : ''} byte-equal to the base`);
     }
+    assert.strictEqual(memberDeltas, 3, '🔴 OFF golden: the declared member delta applies to exactly the 3 app order scenarios');
+    assert.strictEqual(reorderDeltas, 1, '🔴 OFF golden: the reorder delta applies to exactly the 1 card scenario');
     console.log(`marketing-off-golden: OK (${Object.keys(g).length})`);
   }
   FINISHED = true;

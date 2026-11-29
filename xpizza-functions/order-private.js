@@ -92,7 +92,7 @@ async function placementFields(db, { orderId, record, mode, guest = null, now })
   const out = {};
   try {
     const snap = require('./ledger/alloc-snapshot').snapshotOf(record, mode);
-    const cappDelivery = !!snap && !!snap.evidence && snap.evidence.client_deployment === DP.CAPP_DEPLOYMENT && snap.order_type === 'delivery';
+    const cappDelivery = DP.appDelivery(snap);   // the ONE predicate (the snapshot's resolved mode; r1 §5)
     if (!cappDelivery && !(guest && typeof guest.phone_hash === 'string')) return out;   // every other order: ZERO reads
     // #436 P1-2: nothing private on a terminal / ever-cancelled / absent order (an SDK outcome:expired, a cancel racing the finish)
     const ord = (await require('./lib/rtdb-gate').afterGets(db.ref(`orders/${orderId}`), (r) => r.once('value'))).val();

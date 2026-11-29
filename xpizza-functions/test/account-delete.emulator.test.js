@@ -50,7 +50,7 @@ const fs = admin.firestore();
 const G = require('../checkout-guest-lib');
 const OTP = require('../otp-lib');
 const { makeCheckoutOtp } = require('../checkout-otp');
-const CAPP = require(path.join(__dirname, 'fixtures', 'capp-checkout.ed70fed8.js'));
+const CAPP = require(path.join(__dirname, '..', '..', 'customer-app', 'capp-checkout.js'));   // the LANDED writer (fixture refresh, 5f 11-28)
 const { buildPublishCandidate } = require('../tools/publish-version');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
 const { sourceRefOf, canonicalize } = require('../catalog/source-store');
@@ -119,10 +119,18 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'capp-del-responses.json');
 
 (async () => {
   for (const rid of ['x_pizza', 'la_musa']) { await seed(rid); await rtdb.ref(`restaurants/${rid}/identity`).set(identityFor(rid)); }
+  // entry-mode r1 + the landed app writer: every app order carries the marker, and an app PICKUP is card only (owner 11-16) — so the member's
+  // cash orders below are DELIVERIES, which need the Envío table (an app delivery with no table fails closed)
+  {
+    // Envío pricing through the REAL admin writer (as sdk-envlim): without it quoteOrder answers before the identity step (delivery-wire:139)
+    await rtdb.ref('platform_admins/nc_adminowner').set(true);
+    const pw = await post(app.setDeliveryPricing, { expected_policy_version: 0, bands: [{ max_km: 2, cents: 3000 }, { max_km: 5.5, cents: 5000 }, { max_km: 7, cents: 7000 }], limits: [{ rid: 'x_pizza', km: 7 }] }, { Authorization: 'Bearer nc_adminowner' });
+    assert.ok(pw.status === 200 && pw.json && pw.json.ok === true, `premise: the REAL setDeliveryPricing saved the bands (${pw.text.slice(0, 200)})`);
+  }
   // ═══ E-409: a REAL member order blocks; delivered, the deletion proceeds ═══
   {
     const U = 'u_s3_member_000001'; await profile(U);
-    const c = capp('x_pizza', 's3_o1', { pay: 'cash' });
+    const c = capp('x_pizza', 's3_o1', { pay: 'cash', mode: 'delivery' });
     const r = await cash(c.body, { ...APP_H, ...MEM(U) });
     assert.strictEqual(r.status, 200, `premise: the real createOrder placed the member order (${r.text.slice(0, 200)})`);
     assert.strictEqual((await rtdb.ref('orders/s3_o1/customer_uid').get()).val(), U, 'premise: attributed to the member');
@@ -136,18 +144,19 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'capp-del-responses.json');
   // ═══ E-CAPP-REQ / E-FORMS-REQ / E-CAPP-LIVE: the capp-only resolver ═══
   {
     const R = 'u_s3_requested_0001'; await profile(R, { deletion_requested: { at: 1 }, deleting_at: 1 });
-    const c = capp('x_pizza', 's3_o2', { pay: 'cash' });
+    const c = capp('x_pizza', 's3_o2', { pay: 'cash', mode: 'delivery' });
     const r = await cash(c.body, { ...APP_H, ...MEM(R) });
     assert.deepStrictEqual([r.status, r.json], [400, { error: 'guest_cash_not_allowed' }], `🔴 E-CAPP-REQ: ${r.text.slice(0, 200)}`);
     assert.strictEqual((await rtdb.ref('orders/s3_o2').get()).exists(), false, '🔴 E-CAPP-REQ: no order');
     ok('E-CAPP-REQ: a requested member on the capp is a guest → guest_cash_not_allowed, no order');
-    const f = capp('x_pizza', 's3_o3', { pay: 'cash' });
-    const rf = await cash(f.body, { ...FORM_H('orders-xpizza'), ...MEM(R) });
+    const f = capp('x_pizza', 's3_o3', { pay: 'cash', mode: 'delivery' });
+    const fb = { ...f.body }; delete fb.entry_mode;   // a legacy FORM request: the forms send no marker (with it the request IS an app order, whatever the header)
+    const rf = await cash(fb, { ...FORM_H('orders-xpizza'), ...MEM(R) });
     assert.strictEqual(rf.status, 200, `🔴 E-FORMS-REQ: ${rf.text.slice(0, 200)}`);
     assert.strictEqual((await rtdb.ref('orders/s3_o3/customer_uid').get()).val(), R, '🔴 E-FORMS-REQ: the form attributes exactly as before');
     ok('E-FORMS-REQ: the same requested member on a form deployment → attributed as before (rule 27)');
     const L = 'u_s3_live_00000001'; await profile(L);
-    const cl = capp('x_pizza', 's3_o4', { pay: 'cash' });
+    const cl = capp('x_pizza', 's3_o4', { pay: 'cash', mode: 'delivery' });
     const rl = await cash(cl.body, { ...APP_H, ...MEM(L) });
     assert.strictEqual(rl.status, 200, `🔴 E-CAPP-LIVE: ${rl.text.slice(0, 200)}`);
     assert.strictEqual((await rtdb.ref('orders/s3_o4/customer_uid').get()).val(), L, '🔴 E-CAPP-LIVE');
@@ -184,7 +193,7 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'capp-del-responses.json');
     assert.deepStrictEqual([d.status, d.body], [409, { ok: false, reason: 'order_in_progress' }], `🔴 E-HOSTED-UNRESOLVED: ${JSON.stringify(d)}`);
     ok('E-HOSTED-UNRESOLVED: an order parked manual_review by the REAL cancelOrderCore, 25 h old, non-terminal → 409');
     const V = 'u_s3_stuck_00000001'; await profile(V);
-    const c2 = capp('x_pizza', 's3_stuck', { pay: 'cash' });
+    const c2 = capp('x_pizza', 's3_stuck', { pay: 'cash', mode: 'delivery' });
     assert.strictEqual((await cash(c2.body, { ...APP_H, ...MEM(V) })).status, 200, 'premise: the real order');
     await rtdb.ref('orders/s3_stuck/created_at').set(Date.now() - 25 * 3600e3);
     const d2 = await hit(app.deleteAccount, 'POST', MEM(V));
@@ -198,21 +207,20 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'capp-del-responses.json');
   {
     const R = 'u_s3_qreq_000000001'; await profile(R, { deletion_requested: { at: 1 }, deleting_at: 1 });
     const L = 'u_s3_qlive_00000001'; await profile(L);
-    // Envío pricing through the REAL admin writer (as sdk-envlim): without it quoteOrder answers before the identity step (delivery-wire:139)
-    await rtdb.ref('platform_admins/nc_adminowner').set(true);
-    const pw = await post(app.setDeliveryPricing, { expected_policy_version: 0, bands: [{ max_km: 2, cents: 3000 }, { max_km: 5.5, cents: 5000 }, { max_km: 7, cents: 7000 }], limits: [{ rid: 'x_pizza', km: 7 }] }, { Authorization: 'Bearer nc_adminowner' });
-    assert.ok(pw.status === 200 && pw.json && pw.json.ok === true, `premise: the REAL setDeliveryPricing saved the bands (${pw.text.slice(0, 200)})`);
+    // (the Envío table is saved once at the top of this file: entry-mode r1)
     const c = capp('x_pizza', 's3_q', { pay: 'cash', mode: 'delivery' });
     const norm = (r) => { const j = JSON.parse(JSON.stringify(r.json || {})); for (const k of ['quote_token', 'expires_at', 'issued_at', 'token']) delete j[k]; return [r.status, j]; };
     for (const [name, h] of [['quoteOrder', app.quoteOrder]]) {   // quoteRedemption answers only with redemption ON + a valid reward (its site: unit S3-CAPP-UID)
       const qb = JSON.parse(JSON.stringify(CAPP.quoteBody(c.f, c.ctx)));   // the REAL app quote body (entry_mode app, delivery, the pin): an order body carries no entry_mode, so quoteOrder answered before the identity step and the cell proved nothing
       assert.ok(qb.entry_mode === 'app' && qb.mode === 'delivery', `premise: the app's own quote body is an app delivery quote (${JSON.stringify(qb).slice(0, 200)})`);
       const q = (hdr) => post(h, qb, hdr);
+      const fq = { ...qb }; delete fq.entry_mode;   // the FORM's quote: no marker (with it the request is an app quote, whatever the header says)
+      const qForm = (hdr) => post(h, fq, hdr);
       Object.assign(TIMING, { delayMs: 0, fail: false, match: new RegExp(`^(user_profiles/${R}/deleting_at|user_private/${R}/deleted_at)$`), late: [] });
-      const fr = await q({ ...FORM_H('orders-xpizza'), ...MEM(R) });
+      const fr = await qForm({ ...FORM_H('orders-xpizza'), ...MEM(R) });
       const formReads = TIMING.late.slice(); TIMING.late = [];
       assert.deepStrictEqual(formReads, [], `🔴 E-QUOTE-FORMS ${name}: a form quote reads NO member tombstone (rule 27: forms do no new work) — ${formReads}`);
-      const fl = await q({ ...FORM_H('orders-xpizza'), ...MEM(L) });
+      const fl = await qForm({ ...FORM_H('orders-xpizza'), ...MEM(L) });
       assert.ok(fr.status === 200 && fr.json && fr.json.ok === true, `premise: ${name} PRICES the cart (a fail-soft «200 ok:false» answers before the identity step and would make this cell vacuous): ${fr.text.slice(0, 200)}`);
       assert.deepStrictEqual(norm(fr), norm(fl), `🔴 E-QUOTE-FORMS ${name}: a form prices a requested member exactly as a live one`);
       TIMING.late = []; const cr = await q({ ...APP_H, ...MEM(R) }); const cappReads = TIMING.late.slice(); TIMING.match = null;

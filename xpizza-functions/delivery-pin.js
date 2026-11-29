@@ -12,7 +12,9 @@ const { foodParts } = require('./food-total');
 
 const DEFAULT_MIN_FOOD_CENTS = 150000;
 const DEFAULT_MAX_ATTEMPTS = 5;
-const CAPP_DEPLOYMENT = 'orders-app';   // = checkout-guest-lib CAPP_DEPLOYMENT (delivery-pin.test pins the equality)
+// «is this an app delivery?» — ONE predicate, from the snapshot's own RESOLVED mode (entry-mode.js normalizes the body the snapshot is
+// built from: 'app' / 'sdk' / 'direct'), never from a client header (PLAN-5f-entry-mode-verified r1 §5). A legacy form order is 'direct'.
+const appDelivery = (snap) => !!snap && typeof snap === 'object' && snap.mode !== 'direct' && snap.order_type === 'delivery';
 const okCents = (x) => Number.isSafeInteger(x) && x >= 0;
 
 async function readPinConfig(db) {
@@ -28,9 +30,8 @@ function fallback(code) {
 }
 
 // THE decision, from the order's FROZEN ledger snapshot (ledger/alloc-snapshot.js: built in the placement's own write; it carries the
-// client deployment + the order type): used at placement AND by the recovery re-run, so both always agree
-const decide = (snapshot, cfg) => !!snapshot && typeof snapshot === 'object' && !!snapshot.evidence && snapshot.evidence.client_deployment === CAPP_DEPLOYMENT
-  && snapshot.order_type === 'delivery' && foodParts(snapshot).food >= cfg.min_food_cents;
+// resolved mode + the order type): used at placement AND by the recovery re-run, so both always agree
+const decide = (snapshot, cfg) => appDelivery(snapshot) && foodParts(snapshot).food >= cfg.min_food_cents;
 
 const pinEnforced = (cfg, rid) => !!cfg && (cfg.enforce_all === true || (!!cfg.enforce_rids && typeof rid === 'string' && cfg.enforce_rids[rid] === true));
 
@@ -77,10 +78,9 @@ function placementPinUpdates(orderId, snapshot, cfg, { owner_uid = null, now }) 
   const decision = { required, min_food_cents: cfg.min_food_cents, policy_v: Number.isSafeInteger(cfg.version) ? cfg.version : 0, at: now };
   return rec ? { [`delivery_pin_decisions/${orderId}`]: decision, [`delivery_pins/${orderId}`]: rec } : { [`delivery_pin_decisions/${orderId}`]: decision };
 }
-// placement helpers: the setting is read ONLY for a capp delivery snapshot (every other order: zero added reads)
-const cappDelivery = (snap) => !!snap && !!snap.evidence && snap.evidence.client_deployment === CAPP_DEPLOYMENT && snap.order_type === 'delivery';
+// placement helpers: the setting is read ONLY for an app delivery snapshot (every other order: zero added reads)
 async function pinUpdatesFor(db, orderId, snap, { owner_uid = null, now }) {
-  if (!cappDelivery(snap)) return {};
+  if (!appDelivery(snap)) return {};
   return placementPinUpdates(orderId, snap, (await readPinConfig(db)).cfg, { owner_uid, now });
 }
 // hosted / SDK (advisor 11-27, option 2): right after a successful acquire, from the SAME snapshot inputs; never fails the payment (a lost
@@ -88,7 +88,7 @@ async function pinUpdatesFor(db, orderId, snap, { owner_uid = null, now }) {
 async function pinAfterAcquire(db, orderId, record, mode, now) {
   try {
     const snap = require('./ledger/alloc-snapshot').snapshotOf(record, mode);
-    if (!cappDelivery(snap)) return;
+    if (!appDelivery(snap)) return;
     const d = await decideOnce(db, orderId, snap, (await readPinConfig(db)).cfg, now);
     if (d && d.required) await issuePinIfAbsent(db, orderId, { owner_uid: record && typeof record.customer_uid === 'string' ? record.customer_uid : null, now });
   } catch (e) { try { console.error('delivery_pin_issue_failed', e && e.code ? e.code : 'error'); } catch (_) { /* never blocks */ } }
@@ -204,4 +204,4 @@ async function pinOnOrderStatus(db, orderId, status, now) {
   });
 }
 
-module.exports = { projectPin, decideOnce, frozenSnapshot, pinUpdatesFor, pinAfterAcquire, placementPinUpdates, ensurePin, verifyCore, stateCore, overrideCore, pinOnOrderStatus, DEFAULT_MIN_FOOD_CENTS, DEFAULT_MAX_ATTEMPTS, CAPP_DEPLOYMENT, readPinConfig, decide, pinEnforced, issuePinIfAbsent };
+module.exports = { projectPin, decideOnce, frozenSnapshot, pinUpdatesFor, pinAfterAcquire, placementPinUpdates, ensurePin, verifyCore, stateCore, overrideCore, pinOnOrderStatus, DEFAULT_MIN_FOOD_CENTS, DEFAULT_MAX_ATTEMPTS, appDelivery, readPinConfig, decide, pinEnforced, issuePinIfAbsent };

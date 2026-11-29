@@ -29777,9 +29777,9 @@
   "id": "gsrv-4",
   "slice": "gsrv",
   "label": "capp guest: the discriminator also fires for a member (uid present)",
-  "file": "checkout-guest-lib.js",
-  "from": "  return !!clientHdr && clientHdr.deployment === CAPP_DEPLOYMENT && uid === null;",
-  "to": "  return !!clientHdr && clientHdr.deployment === CAPP_DEPLOYMENT;",
+  "file": "entry-mode.js",
+  "from": "const isAppGuest = (mode, uid) => mode === 'app' && uid === null;",
+  "to": "const isAppGuest = (mode, uid) => mode === 'app';",
   "command": [
    "node",
    "checkout-guest-lib.test.js"
@@ -29956,13 +29956,13 @@
  {
   "id": "gsrv-19",
   "slice": "gsrv",
-  "label": "chargeUidOf: the tombstone is ignored (not the handler's identity rules)",
+  "label": "chargeUidOf: the resolved mode is not passed to the member check (entry-mode r1; the old «tombstone ignored» mutant became equivalent: under app mode the member check reads deleted_uids itself)",
   "file": "checkout-guest-gate.js",
-  "from": "          return require('./member-auth').cappMemberUid(getDatabase(), require('./client-floor').readClientHeaders(req), attributionUid(dec, tomb.exists()));   // S-3: capp only",
-  "to": "          return require('./member-auth').cappMemberUid(getDatabase(), require('./client-floor').readClientHeaders(req), attributionUid(dec, false));   // S-3: capp only",
+  "from": "          return require('./member-auth').cappMemberUid(getDatabase(), mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)",
+  "to": "          return require('./member-auth').cappMemberUid(getDatabase(), 'direct', attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)",
   "command": [
    "node",
-   "checkout-guest-gate.test.js"
+   "account-delete.test.js"
   ]
  },
  {

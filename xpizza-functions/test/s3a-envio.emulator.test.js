@@ -21,6 +21,7 @@ const express = require('express');
 process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-xpizza';
 process.env.MAKE_SECRET = process.env.MAKE_SECRET || 's3a-secret';
 process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 's3a-quote-secret';
+process.env.OTP_SALT = process.env.OTP_SALT || 'test-salt-s3a-envio-0123456789abcdef0123456789';   // the real checkout-code handlers fail closed without it
 process.env.PIXELPAY_RETURN_URL_LA_MUSA = process.env.PIXELPAY_RETURN_URL_LA_MUSA || 'https://lamusa.test';
 const stub = (rel, exportsOf) => { const p = require.resolve(rel); const real = require(rel); require.cache[p] = { id: p, filename: p, loaded: true, children: [], paths: [], exports: exportsOf(real) }; };
 const CHARGED = [];
@@ -48,7 +49,7 @@ function post(handler, body, hdr = {}) {
     const w = express(); w.use(express.json()); w.use(handler);
     const s = http.createServer(w).listen(0, '127.0.0.1', async () => {
       try {
-        const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MAKE_SECRET}`, ...hdr }, body: JSON.stringify(body) });
+        const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MAKE_SECRET}`, ...require('./_app-request').forBody(body, hdr) }, body: JSON.stringify(body) });
         const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_) {}
         s.close(() => resolve({ status: r.status, json: j, text: t }));
       } catch (e) { s.close(() => reject(e)); }
@@ -91,6 +92,25 @@ async function card(rid, opts = {}, hdr = {}) {
   return { ...r, b, charged: [...CHARGED], attempts: Object.values(all).filter((a) => a && a.order_id === b.order_id).length };
 }
 async function quote(rid, extra = {}, hdr = {}) { await clean(); return post(app.quoteOrder, { restaurant_id: rid, items: [LINE[rid]], ...(APP ? { entry_mode: 'app' } : {}), ...extra }, hdr); }
+// A REAL guest checkout ticket for one order body (Codex #499 P2-2): the REAL requestCheckoutCode / verifyCheckoutCode handlers
+// (checkout-otp.js, as capp-guest.emulator), bound to this body's phone, restaurant, order id and the server's own cart fingerprint of it.
+const GL = require('../checkout-guest-lib');
+let otpClock = Date.now(); const OTP_SENT = [];
+const CO = require('../checkout-otp').makeCheckoutOtp({ getDatabase: () => rtdb, registry: () => ({ ready: async () => {}, known: () => new Set(['x_pizza', 'la_musa']) }), now: () => otpClock,
+  env: { ULTRAMSG_INSTANCE_ID_PLATFORM: 'i', ULTRAMSG_TOKEN_PLATFORM: 't', CHECKOUT_OTP_TEMPLATE: '{code}' },
+  fetchImpl: async (u, init) => { OTP_SENT.push(new URLSearchParams(init.body).get('body')); return { ok: true, json: async () => ({ sent: 'true', id: 1 }) }; } });
+async function otp(fn, b) { const r = { status(c) { r.code = c; return r; }, json(x) { r.body = x; return r; } }; await CO[fn]({ method: 'POST', body: b, ip: '7.7.7.7' }, r); return r; }
+async function guestTicketFor(b) {
+  const phone_e164 = `+504${String(b.customer_phone).replace(/\D/g, '').slice(-8)}`;
+  const cart_fp = await GL.cartFpFromBody(b);
+  otpClock += GL.BUDGET.WINDOW + 1; await rtdb.ref('otp_ip').remove();
+  const a = await otp('requestCheckoutCode', { phone_e164, restaurant_id: b.restaurant_id, cart_fp });
+  assert.strictEqual(a.code, 200, `premise: the checkout code was sent (${JSON.stringify(a.body)})`);
+  const v = await otp('verifyCheckoutCode', { phone_e164, restaurant_id: b.restaurant_id, cart_fp, order_id: b.order_id, code: OTP_SENT[OTP_SENT.length - 1] });
+  assert.strictEqual(v.code, 200, `premise: the checkout code verified (${JSON.stringify(v.body)})`);
+  otpClock = Math.max(otpClock, Date.now());
+  return v.body.checkout_ticket;
+}
 const setBands = (bands, policy_version) => rtdb.ref('platform_config/delivery_pricing').set({ policy_version, bands });
 const setPricing = (restaurants) => (restaurants === undefined ? rtdb.ref('platform_config/delivery_pricing').remove() : rtdb.ref('platform_config/delivery_pricing').set({ policy_version: 1, bands: BANDS, restaurants }));
 const DELIVERY_KEYS = ['delivery_cents', 'promo_discount_cents', 'delivery_snapshot'];
@@ -185,8 +205,19 @@ const DELIVERY_KEYS = ['delivery_cents', 'promo_discount_cents', 'delivery_snaps
     assert.deepStrictEqual([member.status, member.rec.total_cents, member.rec.delivery_cents, member.rec.promo_discount_cents, 'promo' in member.rec.delivery_snapshot], [200, food + 5000, 5000, 0, false], `a member pays envío (${member.text.slice(0, 160)})`);
     const qm = await quote('x_pizza', { mode: 'delivery', pin: { ...north(4), confirmed: true } }, { 'x-firebase-id-token': 'u_member3' });
     assert.deepStrictEqual([qm.json.net_total_cents, qm.json.delivery.promo_discount_cents], [food + 5000, 0], 'the member quote shows no promo');
-    const asGuest = await card('x_pizza', { km: 4, extra: { quote_token: qm.json.quote_token, expected_net_cents: qm.json.net_total_cents } });
-    assert.deepStrictEqual([asGuest.status, asGuest.json && asGuest.json.error, asGuest.charged.length], [409, 'quote_invalid', 0], `a member-bound quote charged without the account → re-quote (the customer binding) (${asGuest.text.slice(0, 160)})`);
+    // an EXPLICIT guest (no identity; the request helper would otherwise place it as its default member — Codex #499 P2-2)
+    const GUEST = { 'x-test-app-guest': '1' };
+    const gb = body('x_pizza', 'online', { km: 4, extra: { quote_token: qm.json.quote_token, expected_net_cents: qm.json.net_total_cents } });
+    const noTicket = await card('x_pizza', { body: gb }, GUEST);
+    assert.deepStrictEqual([noTicket.status, noTicket.json && noTicket.json.error, noTicket.charged.length, noTicket.attempts], [400, 'guest_ticket_invalid', 0, 0], `🔴 a guest card charge with NO checkout ticket is refused before anything is charged (${noTicket.text.slice(0, 160)})`);
+    const ticketed = { ...gb, checkout_ticket: await guestTicketFor(gb) };
+    const asGuest = await card('x_pizza', { body: ticketed }, GUEST);
+    assert.deepStrictEqual([asGuest.status, asGuest.json && asGuest.json.error, asGuest.charged.length], [409, 'quote_invalid', 0], `🔴 a member-bound quote charged by a VERIFIED GUEST (a valid ticket, no account) → re-quote (the customer binding) (${asGuest.text.slice(0, 160)})`);
+    // positive control: the same guest, the same ticket shape, with the guest's OWN quote ⇒ charged (so the 409 above is the binding, not the ticket)
+    const qg = await quote('x_pizza', { mode: 'delivery', pin: { ...north(4), confirmed: true } }, GUEST);
+    const own = body('x_pizza', 'online', { km: 4, extra: { quote_token: qg.json.quote_token, expected_net_cents: qg.json.net_total_cents } });
+    const ownR = await card('x_pizza', { body: { ...own, checkout_ticket: await guestTicketFor(own) } }, GUEST);
+    assert.deepStrictEqual([ownR.status, ownR.charged.length], [200, 1], `premise (positive control): the guest's own quote + a valid ticket is charged (${ownR.text.slice(0, 160)})`);
   }
   ok('free delivery OFF: a stored free_delivery flag is ignored — a member pays envío, the quote shows no promo; a member-bound quote is still refused for a guest');
 

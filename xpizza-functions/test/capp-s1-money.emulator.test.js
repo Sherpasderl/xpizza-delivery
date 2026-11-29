@@ -67,7 +67,7 @@ function post(handler, body, hdr = {}) {
     const w = express(); w.use(express.json()); w.use(handler);
     const s = http.createServer(w).listen(0, '127.0.0.1', async () => {
       try {
-        const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MAKE_SECRET}`, ...hdr }, body: JSON.stringify(body) });
+        const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MAKE_SECRET}`, ...require('./_app-request').forBody(body, hdr) }, body: JSON.stringify(body) });
         const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_) {}
         s.close(() => resolve({ status: r.status, json: j, text: t }));
       } catch (e) { s.close(() => reject(e)); }
@@ -177,6 +177,48 @@ async function oldBody(rid, build) {
       for (const [label, cart] of carts(rid)) {
         const sub = cart.subtotalCents(); const s = serialize(cart, MENU[rid]);
         assert.strictEqual(s.subtotal_cents, sub);
+        if (rid === THIRD) {
+          // entry-mode r1 (PLAN-5f-entry-mode-verified): this restaurant has NO legacy order form (no orders deployment in the manifest), so EVERY
+          // request for it is an APP order, whatever the body or the headers say. These requests carry NO entry_mode marker and NO app header.
+          const MEMBER = { 'x-firebase-id-token': 'u_r3_member' };
+          const bare = (method, extra = {}) => bodyOf(rid, method, cart, { ...extra, entry_mode: undefined });
+          await clean();
+          const q3 = await post(app.quoteOrder, { restaurant_id: rid, items: s.items, mode: 'delivery', pin: { ...PIN, confirmed: true } });
+          if (!fee) {
+            // no price table ⇒ an app delivery FAILS CLOSED (it used to be quoted and accepted fee-free as a «form» order)
+            assert.deepStrictEqual([q3.status, q3.json && q3.json.error], [503, 'delivery_pricing_unavailable'], `🔴 ${rid} ${label}: a marker-less delivery quote with no table fails closed (${q3.text.slice(0, 160)})`);
+            for (const [method, handler] of [['cash', app.createOrder], ['online', app.chargeOnlineOrder]]) {
+              await clean(); CHARGED.length = 0;
+              const b0 = bare(method); const r0 = await post(handler, b0, MEMBER);
+              assert.ok(r0.status === 503 && /delivery_pricing_unavailable/.test(r0.text) && CHARGED.length === 0 && (await order(b0.order_id)) === null, `🔴 ${rid} ${label} ${method}: no table ⇒ refused, nothing stored or charged (${r0.status} ${r0.text.slice(0, 160)})`);
+            }
+            continue;
+          }
+          assert.ok(q3.json && q3.json.ok, `${rid} ${label}: the marker-less quote — ${q3.text.slice(0, 200)}`);
+          assert.strictEqual(q3.json.net_total_cents, sub + 3000, `🔴 ${rid} ${label}: a marker-less delivery quote is priced as the app (food + envío)`);
+          const priced = { quote_token: q3.json.quote_token, expected_net_cents: q3.json.net_total_cents };
+          // a GUEST (no verified identity): cash refused, card needs a checkout ticket — with no app header and no marker
+          await clean(); CHARGED.length = 0;
+          const gc = bare('cash', priced); const gcr = await post(app.createOrder, gc);
+          assert.deepStrictEqual([gcr.status, gcr.json && gcr.json.error, await order(gc.order_id)], [400, 'guest_cash_not_allowed', null], `🔴 ${rid} ${label}: a header-less guest cash order is refused, nothing stored (${gcr.text.slice(0, 160)})`);
+          await clean();
+          const gk = bare('online', priced); const gkr = await post(app.chargeOnlineOrder, gk);
+          assert.ok(gkr.status === 400 && gkr.json && gkr.json.error === 'guest_ticket_invalid' && CHARGED.length === 0 && (await order(gk.order_id)) === null, `🔴 ${rid} ${label}: a header-less guest card with no ticket is refused, nothing issued (${gkr.text.slice(0, 160)})`);
+          // a verified MEMBER: cash is placed WITH the envío; card issues for the quoted net through the platform deployment
+          await clean();
+          const mc = bare('cash', priced); const mcr = await post(app.createOrder, mc, MEMBER);
+          assert.strictEqual(mcr.status, 200, `${rid} ${label} member cash: ${mcr.text.slice(0, 200)}`);
+          const mco = await order(mc.order_id);
+          assert.strictEqual(mco.total_cents, q3.json.net_total_cents, `🔴 ${rid} ${label}: the STORED marker-less cash order carries the envío (displayed == charged)`);
+          assert.strictEqual(mco.customer_uid, 'u_r3_member', `${rid} ${label}: the order is the member's`);
+          await clean(); CHARGED.length = 0; RETURNS.length = 0;
+          const mk = bare('online', priced); const mkr = await post(app.chargeOnlineOrder, mk, MEMBER);
+          assert.ok(mkr.status === 200 && mkr.json.checkout_url && CHARGED.length === 1, `🔴 ${rid} ${label} member card: issues through the platform deployment (${mkr.text.slice(0, 200)})`);
+          assert.strictEqual(Math.round(CHARGED[0] * 100), q3.json.net_total_cents, `🔴 ${rid} ${label} member card: the captured PixelPay amount == the quote net`);
+          assert.strictEqual((await order(mk.order_id)).total_cents, q3.json.net_total_cents, `${rid} ${label} member card: the pending order's total_cents == the net`);
+          assert.strictEqual(new URL(RETURNS[0]).origin, APP_RETURN_DEFAULT, `${rid} ${label} member card: returns to the app deployment's declared default`);
+          continue;
+        }
         await clean();
         const q = await quote(rid, s.items);
         assert.ok(q.json && q.json.ok, `${rid} ${label} fee=${fee}: the quote — ${q.text.slice(0, 200)}`);
@@ -190,35 +232,15 @@ async function oldBody(rid, build) {
         assert.strictEqual(co.total_cents, q.json.net_total_cents, `🔴 ${rid} ${label}: quote net == the STORED cash order's total_cents`);
         assert.strictEqual(co.items_text, cb.items_text, 'the stored text is the client text');
         await clean(); CHARGED.length = 0;
-        const kb = bodyOf(rid, 'online', cart, { quote_token: q.json.quote_token, expected_net_cents: q.json.net_total_cents, ...(rid === THIRD ? { entry_mode: undefined } : {}) });   // THIRD: the FORM card (fail-closed without a deployment)
+        const kb = bodyOf(rid, 'online', cart, { quote_token: q.json.quote_token, expected_net_cents: q.json.net_total_cents });
         const k = await post(app.chargeOnlineOrder, kb);
-        if (rid === THIRD) {
-          // S3b: the hosted-checkout return base comes from the restaurant's OWN orders deployment in platform/sites.json — the
-          // synthetic brand has none, so card is refused FAIL-CLOSED by design (pixelpay-return-url.js); nothing is charged
-          assert.ok(k.status >= 400 && /return URL not configured/.test(k.text) && CHARGED.length === 0, `${rid} ${label} card: fail-closed without a deployment (${k.text.slice(0, 160)})`);
-          if (!fee) continue;   // the APP card below needs the table (an app delivery with no table is refused — addendum A)
-          // S2-srv-app (PLAN-capp-S2-r4 §2.1): the SAME brand through the customer APP (entry_mode 'app', quoted as the app
-          // quotes) returns via the platform orders deployment — no rid deployment or brand read — so card ISSUES, for exactly
-          // the quoted net. The return base is the manifest's pay_return.default (read, never named here).
-          await clean(); CHARGED.length = 0; RETURNS.length = 0;
-          const qa = await post(app.quoteOrder, { restaurant_id: rid, items: s.items, mode: 'delivery', pin: { ...PIN, confirmed: true }, entry_mode: 'app' });
-          assert.ok(qa.json && qa.json.ok && qa.json.net_total_cents === q.json.net_total_cents, `${rid} ${label}: the app quote — ${qa.text.slice(0, 200)}`);
-          await clean();
-          const ab = bodyOf(rid, 'online', cart, { quote_token: qa.json.quote_token, expected_net_cents: qa.json.net_total_cents, entry_mode: 'app' });
-          const ak = await post(app.chargeOnlineOrder, ab);
-          assert.ok(ak.status === 200 && ak.json.checkout_url && CHARGED.length === 1, `🔴 ${rid} ${label} APP card: issues through the platform deployment (${ak.text.slice(0, 200)})`);
-          assert.strictEqual(Math.round(CHARGED[0] * 100), qa.json.net_total_cents, `🔴 ${rid} ${label} APP card: the captured PixelPay amount == the quote net`);
-          assert.strictEqual((await order(ab.order_id)).total_cents, qa.json.net_total_cents, `${rid} ${label} APP card: the pending order's total_cents == the net`);
-          assert.strictEqual(new URL(RETURNS[0]).origin, APP_RETURN_DEFAULT, `${rid} ${label} APP card: returns to the app deployment's declared default`);
-          continue;
-        }
         assert.ok(k.status === 200 && k.json.checkout_url && CHARGED.length === 1, `${rid} ${label} card: ${k.text.slice(0, 200)}`);
         assert.strictEqual(Math.round(CHARGED[0] * 100), q.json.net_total_cents, `🔴 ${rid} ${label}: the captured PixelPay amount == the quote net`);
         assert.strictEqual((await order(kb.order_id)).total_cents, q.json.net_total_cents, `${rid} ${label}: the pending card order's total_cents == the net`);
       }
     }
   }
-  ok('M money (x_pizza, la_musa, r3_synth; plain, ×3, toggles, two configurations, launcher choices): merchandise subtotal == quote total_cents; quote net == stored cash total_cents == captured PixelPay × 100; fee OFF and ON (envío L30); r3_synth DIRECT card fail-closed (no orders deployment, S3b), r3_synth APP card issues for the net through the platform deployment');
+  ok('M money (x_pizza, la_musa, r3_synth; plain, ×3, toggles, two configurations, launcher choices): merchandise subtotal == quote total_cents; quote net == stored cash total_cents == captured PixelPay × 100; fee OFF and ON (envío L30); r3_synth (NO legacy form ⇒ always an app order, marker-less and header-less): no table ⇒ quote / cash / card fail closed; with the table ⇒ priced with the envío, guest cash and ticket-less guest card refused, member cash stored with the envío and card issued for the net through the platform deployment');
 
   // S2-srv-app NEGATIVE: the app taking a third brand's card never bypasses the store gates — an INACTIVE store and one
   // OUTSIDE its hours refuse the app card exactly as today's intake does, before any gateway call (identity restored after)
