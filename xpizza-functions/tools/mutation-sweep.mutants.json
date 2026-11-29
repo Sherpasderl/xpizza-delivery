@@ -31232,8 +31232,8 @@
   "slice": "g7",
   "label": "the runtime.signup endpoint set drops setPromos (the host never builds its URL)",
   "file": "../customer-app/capp-signup-api.js",
-  "from": "'completeProfile', 'redeemSignupGrant', 'setPromos', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress', 'deleteAccount']);",
-  "to": "'completeProfile', 'redeemSignupGrant', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress', 'deleteAccount']);",
+  "from": "'completeProfile', 'redeemSignupGrant', 'setPromos', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress', 'deleteMyAddress', 'editMyAddress', 'deleteAccount']);",
+  "to": "'completeProfile', 'redeemSignupGrant', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress', 'deleteMyAddress', 'editMyAddress', 'deleteAccount']);",
   "command": [
    "node",
    "--test",
@@ -41764,10 +41764,10 @@
  {
   "id": "dir-06",
   "slice": "c-dir-1",
-  "label": "the pencil gets an action of its own (v6 draws it inert)",
+  "label": "C-DIR-1 → V-10 (re-keyed 11-27: the owner's V-10 approval supersedes v6's inert pencil): the pencil falls back INTO the row button — no edit control of its own beside the row",
   "file": "../customer-app/capp-home.js",
-  "from": "${d.pend === a.id ? SPIN : IC.edit.replace('class=\"i\"', 'class=\"i chev\"')}</button>`).join('');",
-  "to": "${d.pend === a.id ? SPIN : IC.edit.replace('class=\"i\"', 'class=\"i chev\" data-act=\"addr-edit\"')}</button>`).join('');",
+  "from": "${d.pend === a.id ? SPIN : ''}</button><button class=\"edbtn\" data-act=\"addr-edit\" data-id=\"${esc(a.id)}\" aria-label=\"Editar ${esc(a.label)}\"${d.pend ? ' disabled' : ''}>${IC.edit}</button></div>`).join('');",
+  "to": "${d.pend === a.id ? SPIN : IC.edit.replace('class=\"i\"', 'class=\"i chev\"')}</button></div>`).join('');",
   "command": [
    "node",
    "--test",
@@ -41775,7 +41775,7 @@
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "DIR-2"
+   "DIR-2: the pencil beside the row"
   ]
  },
  {
@@ -41832,10 +41832,10 @@
  {
   "id": "dir-pin",
   "slice": "c-dir-1",
-  "label": "the address fixture is trusted at another 3a ref (the pre-CAS addr-3a-fwd tip)",
+  "label": "the address fixture is trusted at another 3a ref (the previous pin 805a5015, pre-V-10 — re-keyed 11-27 when ADDR_REF moved to 3a's V-10 edit commit)",
   "file": "../customer-app/capp-s7a2.test.mjs",
-  "from": "const ADDR_REF = '805a5015411a63ecac62d1f54bac653b9ea1ddc0';",
-  "to": "const ADDR_REF = '1856188046a6afac53f05b20ccad27702ef4b376';",
+  "from": "const ADDR_REF = '0d09c0357c395e39c255fbd3cb7d2c0148689d5b';",
+  "to": "const ADDR_REF = '805a5015411a63ecac62d1f54bac653b9ea1ddc0';",
   "command": [
    "node",
    "--test",
@@ -46178,6 +46178,244 @@
   ],
   "kills_with": [
    "✗ 🔴 V10-EDIT-STALE: a form-changed selection ⇒ 409"
+  ]
+ },
+ {
+  "id": "v10c-01",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the 200 of deleting the address in use keeps the old revision (no rev bump adopted)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "S.book = { ...S.book, addresses: S.book.addresses.filter((x) => x.id !== id), sel: r.default_address, rev: r.default_address_rev };",
+  "to": "S.book = { ...S.book, addresses: S.book.addresses.filter((x) => x.id !== id), sel: r.default_address, rev: S.book.rev };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-DEL-DEFAULT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-DEL-DEFAULT: the server's pair — the selection cleared, the rev bumped"
+  ]
+ },
+ {
+  "id": "v10c-02",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): a second delete after a 409 re-sends the stale selection (the re-read pair not adopted)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "const gen = bookGen, uid = e.uid, id = e.id, body = { id, expected_rev: S.book.rev, expected_default: S.book.sel };\n      const live = () => !dead && gen === bookGen && S.aedit === e && S.adel === d",
+  "to": "const gen = bookGen, uid = e.uid, id = e.id, body = { id, expected_rev: S.book.rev, expected_default: e.sel0 === undefined ? (e.sel0 = S.book.sel) : e.sel0 };\n      const live = () => !dead && gen === bookGen && S.aedit === e && S.adel === d",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-STALE-FORMS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-STALE-FORMS: the second send carries the re-read pair (Mamá)"
+  ]
+ },
+ {
+  "id": "v10c-03",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): an edit 409 is taken as success with the 409 body's pair (no re-read)",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "        const j = r.json, want = expected_rev + (expected_default === id ? 1 : 0);\n",
+  "to": "        const j = r.json, want = expected_rev + (expected_default === id ? 1 : 0);\n        if (r.status === 409 && j) return { ok: true, default_address: j.default_address, default_address_rev: j.default_address_rev };\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-EDIT-STALE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-EDIT-STALE: ONE re-read after the 409"
+  ]
+ },
+ {
+  "id": "v10c-04",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the delete's 200 leaves the deleted address in the device book",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "S.book = { ...S.book, addresses: S.book.addresses.filter((x) => x.id !== id), sel: r.default_address, rev: r.default_address_rev };",
+  "to": "S.book = { ...S.book };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-QUOTE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-QUOTE: the deleted address still seeds the checkout"
+  ]
+ },
+ {
+  "id": "v10c-05",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the pencil is drawn but picks instead of editing",
+  "file": "../customer-app/capp-home.js",
+  "from": "data-act=\"addr-edit\" data-id=\"${esc(a.id)}\" aria-label=\"Editar ${esc(a.label)}\"",
+  "to": "data-act=\"addr-use\" data-id=\"${esc(a.id)}\" aria-label=\"Editar ${esc(a.label)}\"",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C-DIR-1 \\(v6 :2170\\)",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PENCIL: the pencil edits THIS address"
+  ]
+ },
+ {
+  "id": "v10c-06",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): «Guardar» live with nothing changed (Q2)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "return Object.keys(f).length > 0 && !!ok && ok(f); };",
+  "to": "return true; };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-PENCIL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PENCIL: «Guardar» disabled while nothing changed"
+  ]
+ },
+ {
+  "id": "v10c-07",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the sheet for the address in use drops the caution (8a)",
+  "file": "../customer-app/capp-home.js",
+  "from": "${d.inUse ? `<div class=\"sandline\" role=\"status\">${noOrphan('Es tu dirección en uso. Al eliminarla, usamos tu ubicación hasta que elijás otra.')}</div>` : ''}",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-DEL-DEFAULT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-DEL-DEFAULT: the in-use caution (8a)"
+  ]
+ },
+ {
+  "id": "v10c-08",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the empty book draws nothing (frame 9)",
+  "file": "../customer-app/capp-home.js",
+  "from": "const empty = !d.load && !d.rows.length ?",
+  "to": "const empty = false ?",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-EMPTY",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-EMPTY: the empty book"
+  ]
+ },
+ {
+  "id": "v10c-09",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): a delete 409 is shown as a plain failure (no «changed elsewhere» line)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (!o.gone) { d.busy = false; if (r.reason === 'stale' && o.b) { e.a = o.a; d.conflict = true; } else d.err = true;",
+  "to": "if (!o.gone) { d.busy = false; d.err = true;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-STALE-FORMS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-STALE-FORMS: the 409 is said calmly in the sheet"
+  ]
+ },
+ {
+  "id": "v10c-10",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the edit sends an unchanged reference too (not only the changed fields)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (details !== (e.a.details || '')) f.details = details;\n",
+  "to": "      f.details = details;\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-EDIT-STALE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-EDIT-STALE: ONLY the changed field is sent"
+  ]
+ },
+ {
+  "id": "v10c-11",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the client lets a 41-character name through (drifts from the handler's 1–40)",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "    if ('label' in f && !strIn(f.label, 1, 40)) return false;\n    if ('details' in f && !strIn(f.details, 3, 200)) return false;\n    return !pin",
+  "to": "    if ('label' in f && !strIn(f.label, 1, 41)) return false;\n    if ('details' in f && !strIn(f.details, 3, 200)) return false;\n    return !pin",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-FIELDS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-FIELDS: the client's rule drifted from the handler's"
+  ]
+ },
+ {
+  "id": "v10c-12",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the pin editor opens on the location in use, not the edited address's stored pin",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "pinDraft = S.pinFor === 'aedit' && S.aedit ? { lat: S.aedit.lat, lng: S.aedit.lng } : locNow()",
+  "to": "pinDraft = false ? null : locNow()",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-PIN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PIN: the editor opens on the STORED pin"
+  ]
+ },
+ {
+  "id": "v10c-13",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): a pin move sends lat / lng without the detected text (the pin unit broken)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "{ f.detected = e.a.detected; f.lat = e.lat; f.lng = e.lng; }",
+  "to": "{ f.lat = e.lat; f.lng = e.lng; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-PIN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PIN: «Guardar» live after a move"
+  ]
+ },
+ {
+  "id": "v10c-14",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the back arrow stays live while the save is out (4a)",
+  "file": "../customer-app/capp-home.js",
+  "from": "<button class=\"iconbtn\" data-act=\"aedit-back\" aria-label=\"Volver\"${dis}>",
+  "to": "<button class=\"iconbtn\" data-act=\"aedit-back\" aria-label=\"Volver\">",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-SAVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-SAVE: 4a — every control inert while the save is out"
   ]
  }
 ]

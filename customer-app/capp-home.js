@@ -538,13 +538,51 @@
     <div class="credit ver">v${esc(a.version || '')}</div></div>`);
   }
   // C-DIR-1 (v6 :2170, rulings 11-13): «Direcciones» — a step of Cuenta: v6's top bar, one row per saved address «{label}» (+ « · en uso»
-  // on the address in use) / «{detected} · {details}», v6's pencil in the chevron slot (INERT: no action of its own), then «Agregar
-  // dirección» (v6's pin-only step). dir: { rows, sel } — the shell's per-open frozen book (no row inserted while it shows)
+  // on the address in use) / «{detected} · {details}», then «Agregar dirección» (v6's pin-only step). dir: { rows, sel } — the shell's
+  // per-open frozen book (no row inserted while it shows). V-10 (MOCKUP-capp-address-edit frame 1, B1): v6's pencil is LIVE — the row
+  // (use, confirm-first) and a 44 px pencil (edit) in one line, the pencil inert while a pick is in flight; frame 9: a KNOWN empty book
+  // draws the shell's empty block above «Agregar dirección»
   function addressesHtml(vm) {
     const d = vm.dir || { rows: [], sel: null };
-    const rows = d.rows.map((a) => `<button class="rowbtn" data-act="addr-use" data-id="${esc(a.id)}"${pickAttr(d, a.id)}>${IC.pin}<span class="t"><b>${esc(a.label)}${d.sel === a.id ? ' · en uso' : ''}</b><span>${noOrphan(esc(a.details ? `${a.detected} · ${a.details}` : a.detected))}</span></span>${d.pend === a.id ? SPIN : IC.edit.replace('class="i"', 'class="i chev"')}</button>`).join('');
+    const rows = d.rows.map((a) => `<div class="addrrow"><button class="rowbtn" data-act="addr-use" data-id="${esc(a.id)}"${pickAttr(d, a.id)}>${IC.pin}<span class="t"><b>${esc(a.label)}${d.sel === a.id ? ' · en uso' : ''}</b><span>${noOrphan(esc(a.details ? `${a.detected} · ${a.details}` : a.detected))}</span></span>${d.pend === a.id ? SPIN : ''}</button><button class="edbtn" data-act="addr-edit" data-id="${esc(a.id)}" aria-label="Editar ${esc(a.label)}"${d.pend ? ' disabled' : ''}>${IC.edit}</button></div>`).join('');
+    const empty = !d.load && !d.rows.length ? `<div class="empty book">${IC.pin}<b>Sin direcciones guardadas</b><span>${noOrphan('Agregá una y la usamos para revisar la zona de cada restaurante.')}</span></div>` : '';
     return shellWrap(vm, `<div class="flow"><div class="topbar"><button class="iconbtn" data-act="addresses-back" aria-label="Volver">${IC.back}</button><h1>Direcciones</h1><span class="sp"></span></div>
-    ${d.err ? SANDLINE : d.load === 'failed' ? BOOKFAIL : ''}<div class="rows addrlist">${d.load === 'pending' ? LOADLINE : rows}<button class="rowbtn" data-act="addr-new"${addAttr(d)}>${IC.plus}<span class="t">Agregar dirección<span>${noOrphan('Poné el pin en tu puerta y describí la referencia')}</span></span></button></div></div>`);
+    ${d.err ? SANDLINE : d.load === 'failed' ? BOOKFAIL : ''}${empty}<div class="rows addrlist">${d.load === 'pending' ? LOADLINE : rows}<button class="rowbtn" data-act="addr-new"${addAttr(d)}>${IC.plus}<span class="t">Agregar dirección<span>${noOrphan('Poné el pin en tu puerta y describí la referencia')}</span></span></button></div></div>`);
+  }
+  // V-10 frames 2 / 4a / 5 / 6 (MOCKUP-capp-address-edit, owner-approved 11-27): «Editar dirección» — a step of Cuenta, one job: this
+  // address. The map preview (the checkout's .map card + «Mover el pin» pill), the detected line (read-only, Q4), «Nombre», «Referencia» +
+  // its hint, «Guardar» (disabled until something differs, Q2), the destructive row last. e: { label, details, detected, dirty, busy, err,
+  // conflict, mapSvg } — busy locks every control and the back arrow (4a); err = frame 5, conflict = frame 6 (the typed values stay, Q6)
+  function addrEditHtml(e) {
+    const lock = !!e.busy, dis = lock ? ' disabled' : '';
+    const pill = lock ? '<button class="primary busy" data-act="aedit-save" disabled aria-busy="true"><span class="ring" aria-hidden="true"></span>Guardando…</button>'
+      : `<button class="primary" data-act="aedit-save"${e.dirty ? '' : ' disabled'}>Guardar</button>`;
+    const before = e.conflict ? `<div class="sandline" role="status">${noOrphan('Esta dirección cambió en otro dispositivo. Revisá los datos y confirmá de nuevo.')}</div>`
+      : e.err ? `<p class="err" role="alert">${IC.alert}<span>${noOrphan('No pudimos guardar los cambios. Probá de nuevo.')}</span></p>` : '';
+    return `<div class="flow edaddr"><div class="topbar"><button class="iconbtn" data-act="aedit-back" aria-label="Volver"${dis}>${IC.back}</button><h1>Editar dirección</h1><span class="sp"></span></div>
+      <div class="body">
+        <button class="map" data-act="aedit-pin" aria-label="Mover el pin"${dis}>${e.mapSvg || ''}<span class="pin">${IC.pinfill}</span><span class="adj">Mover el pin</span></button>
+        <p class="where">${IC.pin}<span>${noOrphan(esc(e.detected))}</span></p>
+        <div class="fld"><label for="aedit-label">Nombre</label><input id="aedit-label" data-field="aedit-label" value="${esc(e.label)}" placeholder="Casa, Oficina, Donde mamá" maxlength="40" autocomplete="off"${dis}></div>
+        <div class="fld"><label for="aedit-ref">Referencia</label><textarea id="aedit-ref" data-field="aedit-ref" placeholder="Casa blanca con portón negro, frente a la pulpería" maxlength="200"${dis}>${esc(e.details)}</textarea><span class="note">${noOrphan('Ayudá al repartidor a encontrar tu puerta.')}</span></div>
+      </div>
+      ${before}
+      <div class="acts">${pill}</div>
+      <div class="rows sess"><button class="rowbtn danger" data-act="aedit-del"${lock ? ' aria-disabled="true"' : ''}>${IC.trash}<span class="t">Eliminar dirección</span></button></div>
+    </div>`;
+  }
+  // V-10 frames 7 / 8a: the confirm sheet — the approved «Olvidar este teléfono» idiom + the deletion mockup's red pill that repeats the
+  // action. d: { label, detected, inUse, busy, err, conflict } — inUse adds the sand caution (8a); every exit is inert while busy
+  function addrDelSheetHtml(d) {
+    const pill = d.busy ? '<button class="primary danger busy" data-act="adel-confirm" disabled aria-busy="true"><span class="ring" aria-hidden="true"></span>Eliminando…</button>'
+      : '<button class="primary danger" data-act="adel-confirm">Eliminar dirección</button>';
+    return `<div class="scrim" data-act="adel-cancel"></div><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="adel-h"><div class="grab" data-act="adel-cancel"></div>
+    <div class="errsheet"><div class="icon calm">${IC.trash}</div><h2 id="adel-h" tabindex="-1">¿Eliminar esta dirección?</h2>
+      <p><b>${esc(d.label)}</b> · ${noOrphan(`${esc(d.detected)}. Tus pedidos anteriores no cambian.`)}</p>
+      ${d.inUse ? `<div class="sandline" role="status">${noOrphan('Es tu dirección en uso. Al eliminarla, usamos tu ubicación hasta que elijás otra.')}</div>` : ''}
+      ${d.conflict ? `<div class="sandline" role="status">${noOrphan('Esta dirección cambió en otro dispositivo. Revisá los datos y confirmá de nuevo.')}</div>`
+        : d.err ? `<p class="err" role="alert">${IC.alert}<span>${noOrphan('No pudimos eliminar la dirección. Probá de nuevo.')}</span></p>` : ''}
+      <div class="acts">${pill}<button class="btn2 wide" data-act="adel-cancel"${d.busy ? ' disabled' : ''}>Cancelar</button></div></div></div>`;
   }
   // C-2 (MOCKUP-capp-privacy-row v2, owner decisions 11-24): ONE row «Privacidad y términos» closing the first group of BOTH Cuentas
   // (unconditional: every member and guest, every restaurant) and its step — frame 3 (two live rows), 3b (not loaded: the rows inert under
@@ -587,5 +625,5 @@
   // frame 4 only when EVERY listed store answers «outside» (an unknown coverage is never counted as outside)
   const allOutOfZone = (rows, loc) => { const live = (rows || []).filter((r) => !r.gone); return !!loc && live.length > 0 && live.every((r) => covers(r.entry, loc) === false); };
 
-  return { bookOrder, homeHtml, titleOf, footHtml, legalUrl, brandLockHtml, searchHtml, ordersHtml, tabbarHtml, desknavHtml, shellWrap, neutralReturnHtml, accountGuestHtml, accountMemberHtml, deleteStepHtml, legalStepHtml, forgetSheetHtml, addressesHtml, addrSheetHtml, softaskHtml, pinEditorHtml, searchModel, storeOf, ratingHtml, logoFallback, isOpen, opensText, closesText, houseDishes, mealDishes, isValue, feeHtml, covers, allOutOfZone, kmBetween, CUIS, IC, norm };
+  return { bookOrder, homeHtml, titleOf, footHtml, legalUrl, brandLockHtml, searchHtml, ordersHtml, tabbarHtml, desknavHtml, shellWrap, neutralReturnHtml, accountGuestHtml, accountMemberHtml, deleteStepHtml, legalStepHtml, forgetSheetHtml, addressesHtml, addrEditHtml, addrDelSheetHtml, addrSheetHtml, softaskHtml, pinEditorHtml, searchModel, storeOf, ratingHtml, logoFallback, isOpen, opensText, closesText, houseDishes, mealDishes, isValue, feeHtml, covers, allOutOfZone, kmBetween, CUIS, IC, norm };
 });

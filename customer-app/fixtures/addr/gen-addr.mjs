@@ -28,7 +28,10 @@ const tree = {}; const clone = (v) => (v === undefined ? undefined : JSON.parse(
 const at = (p) => (p ? p.split('/').reduce((o, k) => (o == null ? undefined : o[k]), tree) : tree);
 const put = (p, v) => { const ks = p.split('/'); let o = tree; for (const k of ks.slice(0, -1)) o = o[k] = (o[k] && typeof o[k] === 'object') ? o[k] : {}; if (v === null || v === undefined) delete o[ks.at(-1)]; else o[ks.at(-1)] = clone(v); };
 const snap = (v) => { const c = v === undefined ? null : clone(v); return { val: () => c, exists: () => c !== null }; };
+// the Reference's public toString() / root (the SDK's URL form) — main's handlers path every read through lib/rtdb-gate (pathOf)
+const ROOT_URL = 'https://demo.firebaseio.test';
 const db = { ref: (p = '') => ({
+  toString: () => (p ? `${ROOT_URL}/${p.split('/').map(encodeURIComponent).join('/')}` : ROOT_URL), root: { toString: () => ROOT_URL },
   once: async () => snap(at(p)), get: async () => snap(at(p)),
   update: async (u) => { for (const [k, v] of Object.entries(u)) put(p ? `${p}/${k}` : k, v); },
   set: async (v) => put(p, v),
@@ -46,8 +49,9 @@ const UID = 'u_ana';
 // and its clock: the form stamps last_used_at with Date.now — a FIXED, advancing clock in this process (generator-only), so a re-run
 // records the same bodies (the first runs used the wall clock; the order the form produced — Trabajo saved after Casa — is kept)
 { let formNow = 1795049932000; Date.now = () => (formNow += 3); }
-const DRAWN = ['b51af1ac8585', '67588898c418', '5f63349213b0', '4d3c2b1a0f9e']; let drawn = 0;
-const replayCrypto = { getRandomValues: (a) => { const h = DRAWN[drawn++]; if (!h || a.length !== 6) throw new Error('premise: one 6-byte draw per new address, four in all'); for (let i = 0; i < 6; i++) a[i] = parseInt(h.slice(2 * i, 2 * i + 2), 16); return a; } };
+// the 5th (V-10's «Mamá» made the default by the form, 11-27) had no first run either: a FIXED draw, recorded here once
+const DRAWN = ['b51af1ac8585', '67588898c418', '5f63349213b0', '4d3c2b1a0f9e', '3e2d1c0b9a8f']; let drawn = 0;
+const replayCrypto = { getRandomValues: (a) => { const h = DRAWN[drawn++]; if (!h || a.length !== 6) throw new Error('premise: one 6-byte draw per new address, five in all'); for (let i = 0; i < 6; i++) a[i] = parseInt(h.slice(2 * i, 2 * i + 2), 16); return a; } };
 const FORM = new Function('ensureFirebase', 'heal', 'MAX_ADDRESSES', 'window', `${liftFn('function newAddrId()')}\n${liftFn('async function saveAddress(')}\n${liftFn('async function deleteAddress(')}\nreturn { saveAddress, deleteAddress };`)(
   async () => ({ auth: { authStateReady: async () => {}, currentUser: { uid: UID } }, db: null, dbMod: { ref: (_d, p) => p, get: async (p) => db.ref(p).get(), update: async (_r, u) => db.ref().update(u) } }), () => {}, 10, { crypto: replayCrypto });
 const formSaveAddress = FORM.saveAddress, formDeleteAddress = FORM.deleteAddress;   // the frozen form's OWN writers (r3: deleteAddress too)
@@ -118,7 +122,42 @@ const same = await formSaveAddress({ label: 'Mamá', detected: 'Col. Trejo, San 
 if (!same.ok) throw new Error('premise: the form saved «Mamá» at Casa\'s pin ' + JSON.stringify(same));
 S.m4_profile_mama_samepin = await profile();                                // Mamá (at Casa's pin), rev 0
 S.m4_use_trabajo_stale = await use({ id: Tb, expected_rev: 0, expected_default: C });   // the client saw Casa ⇒ 409 (Mamá, 0)
-const WANT = { profile_default_casa: 200, use_trabajo: 200, profile_after_use: 200, use_trabajo_again: 409, use_casa: 200, profile_after_back: 200, use_trabajo_late: 409,
+// V-10 (PLAN-capp-v6-gaps-r4; 3a deleteMyAddress): every delete through the REAL handler, on the book the real writer left (Casa en uso +
+// Trabajo, rev 0) — the same CAS as useMyAddress; each scenario records its REQUEST (the capp's stub answers only that exact body)
+const { makeDeleteMyAddress } = require('./my-address.js'); if (typeof makeDeleteMyAddress !== 'function') throw new Error('premise: 3a\'s my-address.js exports makeDeleteMyAddress');
+const MYD = makeDeleteMyAddress({ getDatabase: () => db, getAuth: () => auth, checkRateLimit: allow }).deleteMyAddress;
+const delr = async (body) => ({ req: clone(body), ...(await call(MYD, { method: 'POST', query: { context: 'platform' }, body })) });
+put(`user_profiles/${UID}`, world0);
+S.v10_del_trabajo = await delr({ id: Tb, expected_rev: 0, expected_default: C });          // not the selection: 200 (Casa, 0) — rev untouched
+S.v10_profile_no_trabajo = await profile();
+put(`user_profiles/${UID}`, world0);
+S.v10_del_casa = await delr({ id: C, expected_rev: 0, expected_default: C });              // THE selection: 200 (null, 1) — one write
+S.v10_profile_no_casa = await profile();
+S.v10_del_last = await delr({ id: Tb, expected_rev: 1, expected_default: null });          // the last one: 200 (null, 1)
+S.v10_profile_empty = await profile();
+put(`user_profiles/${UID}`, world0);
+S.v10_del_stale_rev = await delr({ id: Tb, expected_rev: 1, expected_default: C });        // a rev the server never minted ⇒ 409, nothing written
+put(`user_profiles/${UID}`, world0);
+const v10m = await formSaveAddress({ label: 'Mamá', detected: 'Col. Trejo, San Pedro Sula', details: 'Casa verde, portón blanco', lat: 15.525, lng: -88.035 });
+if (!v10m.ok) throw new Error('premise: the form saved «Mamá» ' + JSON.stringify(v10m));
+const v10md = await formSaveAddress({ addrId: v10m.addrId, label: 'Mamá', detected: 'Col. Trejo, San Pedro Sula', details: 'Casa verde, portón blanco', lat: 15.525, lng: -88.035, makeDefault: true });
+if (!v10md.ok) throw new Error('premise: the form made «Mamá» the default ' + JSON.stringify(v10md));   // the m3 path: save, then make it the default
+S.v10_profile_mama = await profile();                                       // Mamá, rev STILL 0 (the forms never bump it)
+S.v10_del_stale_forms = await delr({ id: Tb, expected_rev: 0, expected_default: C });      // the client saw Casa ⇒ 409, nothing written
+S.v10_del_after_reread = await delr({ id: Tb, expected_rev: 0, expected_default: v10m.addrId });   // the re-read pair ⇒ 200 (Mamá, 0)
+S.v10_del_unknown = await delr({ id: 'a_' + '0'.repeat(12), expected_rev: 0, expected_default: v10m.addrId });   // the pair is current ⇒ 404
+// V-10 edit (3a editMyAddress 0d09c0357): through the REAL handler, on the book the real writer left (Casa en uso + Trabajo, rev 0)
+const { makeEditMyAddress } = require('./my-address.js'); if (typeof makeEditMyAddress !== 'function') throw new Error('premise: 3a\'s my-address.js exports makeEditMyAddress');
+const MYE = makeEditMyAddress({ getDatabase: () => db, getAuth: () => auth, checkRateLimit: allow }).editMyAddress;
+const edr = async (body) => ({ req: clone(body), ...(await call(MYE, { method: 'POST', query: { context: 'platform' }, body })) });
+put(`user_profiles/${UID}`, world0);
+S.v10_edit_trabajo = await edr({ id: Tb, fields: { label: 'Oficina', details: 'Torre 2, piso 6' }, expected_rev: 0, expected_default: C });   // not the selection: 200 (Casa, 0)
+S.v10_profile_edited_trabajo = await profile();
+S.v10_edit_casa_pin = await edr({ id: C, fields: { detected: 'Col. Trejo, San Pedro Sula', lat: 15.5203, lng: -88.0301 }, expected_rev: 0, expected_default: C });   // the selection's pin: 200 (Casa, 1)
+S.v10_profile_edited_casa = await profile();
+S.v10_edit_stale = await edr({ id: Tb, fields: { label: 'Trabajo' }, expected_rev: 0, expected_default: C });   // the rev moved (1): 409, nothing written
+S.v10_edit_bad = await edr({ id: Tb, fields: { details: 'ab' }, expected_rev: 1, expected_default: C });   // a reference under 3 ⇒ 400
+const WANT = { v10_edit_trabajo: 200, v10_profile_edited_trabajo: 200, v10_edit_casa_pin: 200, v10_profile_edited_casa: 200, v10_edit_stale: 409, v10_edit_bad: 400, v10_del_trabajo: 200, v10_profile_no_trabajo: 200, v10_del_casa: 200, v10_profile_no_casa: 200, v10_del_last: 200, v10_profile_empty: 200, v10_del_stale_rev: 409, v10_profile_mama: 200, v10_del_stale_forms: 409, v10_del_after_reread: 200, v10_del_unknown: 404, profile_default_casa: 200, use_trabajo: 200, profile_after_use: 200, use_trabajo_again: 409, use_casa: 200, profile_after_back: 200, use_trabajo_late: 409,
   use_unknown: 404, use_bad_shape: 400, m3_profile_casa: 200, m3_profile_mama: 200, m3_use_trabajo_stale: 409, m3_use_trabajo_ok: 200, m3_profile_trabajo: 200, m3_profile_nocasa: 200, m3_use_casa_gone: 404, profile_empty: 200, use_casa_same: 200, m4_profile_mama_samepin: 200, m4_use_trabajo_stale: 409 };
 for (const [k, v] of Object.entries(S)) if (v.status !== WANT[k]) throw new Error(`premise: ${k} answered ${v.status} (want ${WANT[k]}) ${JSON.stringify(v.body).slice(0, 160)}`);
 const pair = (k) => [S[k].body.default_address, S[k].body.default_address_rev];
@@ -126,11 +165,16 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 if (!eq(pair('profile_default_casa'), [C, 0]) || !eq(pair('profile_after_use'), [Tb, 1]) || !eq(pair('use_trabajo_again'), [Tb, 1]) || !eq(pair('profile_after_back'), [C, 2])
   || !eq(pair('use_trabajo_late'), [C, 2]) || !eq(pair('m3_profile_mama'), [mama.addrId, 2]) || !eq(pair('m3_use_trabajo_stale'), [mama.addrId, 2]) || !eq(pair('m3_profile_trabajo'), [Tb, 3]) || !eq(pair('use_casa_same'), [C, 1]) || !eq(pair('m4_use_trabajo_stale'), [same.addrId, 0]))
   throw new Error('premise: the selection CAS moved as the plan says');
+if (!eq(pair('v10_del_trabajo'), [C, 0]) || !eq(pair('v10_del_casa'), [null, 1]) || !eq(pair('v10_profile_no_casa'), [null, 1]) || !eq(pair('v10_del_last'), [null, 1])
+  || !eq(pair('v10_profile_mama'), [v10m.addrId, 0]) || !eq(pair('v10_del_after_reread'), [v10m.addrId, 0]))
+  throw new Error('premise: the V-10 delete CAS moved as the plan says');
+if (!eq(pair('v10_edit_trabajo'), [C, 0]) || !eq(pair('v10_edit_casa_pin'), [C, 1]) || !eq(pair('v10_profile_edited_casa'), [C, 1]))
+  throw new Error('premise: the V-10 edit CAS moved as the plan says (only the selection\'s edit bumps the rev)');
 
 const out = { source: { commit: SHA, blobs: Object.fromEntries(['xpizza-orders/account.js', 'xpizza-functions/signup-platform.js', 'xpizza-functions/address-book.js', 'xpizza-functions/my-address.js', 'xpizza-functions/member-auth.js'].map((f) => [f, blob(f)])),
   // the functions' files keyed relative to xpizza-functions/ too — the provenance registry's (site, module) shape (form-source-inventory; merge-forward 11-18)
   fn_blobs: Object.fromEntries(['signup-platform.js', 'address-book.js', 'my-address.js', 'member-auth.js'].map((f) => [f, blob(`xpizza-functions/${f}`)])) },
-  ids: { casa: casa.addrId, trabajo: trabajo.addrId, mama: mama.addrId, mama_samepin: same.addrId }, scenarios: S };
+  ids: { casa: casa.addrId, trabajo: trabajo.addrId, mama: mama.addrId, mama_samepin: same.addrId, v10_mama: v10m.addrId }, scenarios: S };
 const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}` : JSON.stringify(v));
 out.scenarios_sha256 = createHash('sha256').update(canon({ ids: out.ids, scenarios: S })).digest('hex');
 writeFileSync(join(dirname(fileURLToPath(import.meta.url)), 'addr.json'), JSON.stringify(out, null, 1) + '\n');

@@ -9601,7 +9601,7 @@
    "site": "customer-app/fixtures/addr/gen-addr.mjs",
    "module": "signup-platform.js",
    "status": "ok",
-   "sha": "805a5015411a63ecac62d1f54bac653b9ea1ddc0",
+   "sha": "0d09c0357c395e39c255fbd3cb7d2c0148689d5b",
    "blob": "6a4912f9823ffabac5a12b3f8c85595178cc5c06",
    "consumer": "customer-app/capp-s7a2.test.mjs",
    "live_differs": false
@@ -9610,10 +9610,10 @@
    "site": "customer-app/fixtures/addr/gen-addr.mjs",
    "module": "my-address.js",
    "status": "ok",
-   "sha": "805a5015411a63ecac62d1f54bac653b9ea1ddc0",
-   "blob": "52c53aeaa3327048198606b2833980a74ade516e",
+   "sha": "0d09c0357c395e39c255fbd3cb7d2c0148689d5b",
+   "blob": "7b99339e194b58e9f3bad7d8804d9144ff751539",
    "consumer": "customer-app/capp-s7a2.test.mjs",
-   "live_differs": true
+   "live_differs": false
   },
   {
    "site": "customer-app/fixtures/dish-stats/gen-dish-stats.mjs",
