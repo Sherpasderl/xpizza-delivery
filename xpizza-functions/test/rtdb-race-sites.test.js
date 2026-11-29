@@ -343,20 +343,27 @@ const settle = (db) => require('../payments/sdk/coordinator').settleTerminal({ d
     const r = await race(tree, () => H.call(X.idx.placeSdkOrder, { headers: { authorization: `Bearer ${tok('u7')}`, origin: 'https://sherpa.hn' }, body: { ...orderBody('o7', 'online'), entry_mode: 'app' } }), (db) => require('../payments/sdk/cards').isDeletedUid(db, 'u7'), '/deleted_uids/u7', X);
     clean(L, r, '/deleted_uids/u7');
   });
-  await cell('RG-SITE-9 index.js:2132 chargeOnlineOrder\'s return-site brand read: NOT REACHED by a branch\'s charge (entry-mode: no form of its own ⇒ an app order ⇒ the return base reads no brand leaf)', async (L) => {
-    // a branch (brand_id → a brand WITH its own deployment) re-charging an order its first attempt created. ENTRY-MODE (PLAN-5f-entry-mode-
-    // verified): a restaurant with no order form of its own is ALWAYS an app order, and an app order's return base short-circuits before
-    // the brand leaf (pixelpay-return-url resolveReturnBaseForCharge), so the site's readBrandId is no longer reached by any request —
-    // the cell sends what the app sends (a signed-in member) and pins that the retry leaves nothing at the leaf; the op guard + the §3.2
-    // matrix carry the read itself (class P). The branch's catalog is published by the real writer.
+  await cell('RG-SITE-9 index.js:2132 chargeOnlineOrder\'s return-site brand read: NOT REACHED by a branch\'s charge or its retry (entry-mode: no form of its own ⇒ an app order ⇒ the return base reads no brand leaf)', async (L) => {
+    // a branch (brand_id → a brand WITH its own deployment) charging, then RE-charging the order its first attempt created — the request
+    // shape that used to reach the site (the retry skips the fresh identity read, so the return base resolved the brand through
+    // readBrandId). ENTRY-MODE (PLAN-5f-entry-mode-verified): a restaurant with no order form of its own is ALWAYS an app order, and an
+    // app order's return base short-circuits before the brand leaf (pixelpay-return-url resolveReturnBaseForCharge). The request names
+    // NOTHING about the app — no entry_mode marker, no client deployment header (Codex #499 P2-4): only the «no form ⇒ app» rule makes
+    // it one, so dropping that rule sends the retry back to the leaf and this cell fails. The op guard + the §3.2 matrix carry the read
+    // itself (class P). The branch's catalog is published by the real writer.
     const S = H.store({ deleted_uids: {}, restaurants: { xp_sur: { identity: { ...IDENTITY, brand_id: 'x_pizza' } } } });
-    const body = { ...orderBody('o9', 'online'), restaurant_id: 'xp_sur', customer_phone: '99559009', entry_mode: 'app' };   // its own phone: the shared app keeps per-phone process state across cells
-    const charge = () => H.call(X.idx.chargeOnlineOrder, { headers: bearer('u9'), body });
+    const body = { ...orderBody('o9', 'online'), restaurant_id: 'xp_sur', customer_phone: '99559009' };   // its own phone: the shared app keeps per-phone process state across cells
+    const headers = bearer('u9');
+    assert.ok(!('entry_mode' in body) && !Object.keys(headers).some((k) => /^x-client-/i.test(k)), `${L}: premise, a markerless + headerless request`);
+    const charge = () => H.call(X.idx.chargeOnlineOrder, { headers, body });
     const LEAF = '/restaurants/xp_sur/identity/brand_id'; const from = X.sent().length;
-    const p = charge(); for (let i = 0; i < 200; i++) { await H.flush(); await X.serve(S).catch(() => {}); } const res = await quiet(() => p);   // the hosted create fails closed: no network
-    assert.ok(S.at('/orders/o9'), `${L}: premise, the member's app charge reached placement and left the pending order (it answered ${JSON.stringify(res).slice(0, 200)})`);
+    const run = async () => { const p = charge(); for (let i = 0; i < 200; i++) { await H.flush(); await X.serve(S).catch(() => {}); } return quiet(() => p); };   // the hosted create fails closed: no network
+    const first = await run();
+    assert.ok(S.at('/orders/o9'), `${L}: premise, the first attempt reached placement and left the pending order (it answered ${JSON.stringify(first).slice(0, 200)})`);
+    const retry = await run();
+    assert.ok(S.at('/orders/o9') && retry, `${L}: premise, the retry ran against the existing order (it answered ${JSON.stringify(retry).slice(0, 200)})`);
     const leafReads = X.sent().slice(from).filter((m) => (m.a === 'g' || m.a === 'q') && m.b && m.b.p === LEAF);
-    assert.deepStrictEqual(leafReads.length, 0, `🔴 ${L}: an app charge read the brand leaf (the return site is reached again: restore the race cell)`);
+    assert.deepStrictEqual(leafReads.length, 0, `🔴 ${L}: a branch charge or its retry read the brand leaf (the return site is reached again: restore the race cell)`);
     assert.deepStrictEqual(X.listens().filter(([pth]) => pth === LEAF || pth.startsWith(`${LEAF}/`)), [], `🔴 ${L}: a listen left at the leaf`);
   });
   // ── class P (preventive): no reachable assertion with the real competitor (§4.3) — the op guard + the §3.2 matrix carry them ──────

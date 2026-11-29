@@ -49,9 +49,9 @@ stub('../whatsapp', (r) => ({ ...r, isEnabledForRestaurant: async () => false, s
 stub('../pixelpay-hosted', (r) => ({ ...r, createHostedCharge: async (q) => { HOSTED_REACHED += 1; if (HOSTED_GATE) await HOSTED_GATE.p; CHARGED.push(Number(q.amountLempiras)); RETURNS.push(q.completeUrl); if (PROVIDER_LOSS) { PROVIDER_LOSS = false; throw new Error('provider response lost'); } return { ok: true, url: `https://pay.test/${q.pixelpayOrderId}` }; } }));
 // entry-mode r1: an order with no verified identity is an app GUEST (card only, with a checkout ticket). These cells are the app's money
 // transport, so every page is a signed-in member (as capp-s4): the transport attaches the id token, the server verifies it here.
-stub('firebase-admin/auth', (r) => ({ ...r, getAuth: () => ({ verifyIdToken: async (t) => { const p = JSON.parse(Buffer.from(String(t).split('.')[1], 'base64url').toString('utf8')); return { uid: p.user_id, customer: true }; } }) }));
-const b64u = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-const S2A_MEMBER = { uid: 'u_s2a', idToken: `${b64u({ alg: 'none', typ: 'JWT' })}.${b64u({ sub: 'u_s2a', user_id: 'u_s2a', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig` };
+const IDT = require('./_id-token-fixture');   // the STRICT shared fixture verifier (expiry, project, the token's own claims)
+stub('firebase-admin/auth', (r) => IDT.authStub(r));
+const S2A_MEMBER = { uid: 'u_s2a', idToken: IDT.issue('u_s2a') };
 
 const app = require('../index.js');
 const admin = require('firebase-admin');
@@ -234,6 +234,33 @@ const placeOf = (pg) => JSON.parse(pg.storage.getItem(`capp:${pg.rid}:pending_pl
     const dark = await quoteAndPlace(dp, df, cartOf('la_musa'));
     assert.deepStrictEqual([dark.out.kind, dark.T.envio > 0, dark.T.tip, (await order(dark.out.order_id)).total_cents], ['placed', true, 0, dark.T.total], 'a brand NOT in the stored map, no tip: priced by the one platform table (addendum A) — displayed == recorded');
     ok('E equality: displayed Total == placing == recorded total_cents == PixelPay × 100 (cash + card, envío + tip once); card returns to the app deployment with creds stashed first; a brand absent from the stored map is priced by the platform table');
+  }
+
+  // ── N (Codex #499 P2-1): the identity is the SERVER's verification, never the app's say-so. The SAME cash order the app just placed,
+  //    re-sent on a fresh id with a token the verifier must not turn into a member ⇒ an app GUEST ⇒ cash refused, nothing stored ──
+  {
+    await clean();
+    const pg = page('x_pizza'); const f = flowOf('cash', { tip: 0 });
+    const good = await quoteAndPlace(pg, f, cartOf('x_pizza'));
+    assert.strictEqual(good.out.kind, 'placed', `premise: the member's own order is placed (${JSON.stringify(good.out)})`);
+    assert.strictEqual((await order(good.out.order_id)).customer_uid, 'u_s2a', 'premise: attributed to the verified member');
+    const sent = LOG.filter((x) => x.ep === 'createOrder' && x.body && x.body.order_id === good.out.order_id).at(-1);
+    assert.ok(sent && sent.status === 200, 'premise: the app\'s own createOrder body');
+    const BAD = [['expired', IDT.issue('u_s2a', { expInS: -60 })], ['minted for another project', IDT.issue('u_s2a', { project: 'some-other-project' })],
+      ['no customer claim', IDT.issue('u_s2a', { customer: undefined })], ['customer: false', IDT.issue('u_s2a', { customer: false })],
+      ['not a token', 'u_s2a'], ['a subject that disagrees with user_id', IDT.issue('u_s2a', { claims: { user_id: 'u_other' } })],
+      ['not valid yet (a future nbf)', IDT.issue('u_s2a', { claims: { nbf: Math.floor(Date.now() / 1000) + 600 } })], ['a malformed nbf', IDT.issue('u_s2a', { claims: { nbf: 'soon' } })],
+      ['missing its key id', IDT.issue('u_s2a', { header: { kid: undefined } })], ['an empty key id', IDT.issue('u_s2a', { header: { kid: '' } })]];
+    // positive control for the new checks: a PAST nbf and a key id are a valid member token
+    assert.strictEqual((await IDT.verify(IDT.issue('u_s2a', { claims: { nbf: Math.floor(Date.now() / 1000) - 60 } }))).uid, 'u_s2a', 'premise: a past nbf verifies');
+    let i = 0;
+    for (const [label, tok] of BAD) {
+      await clean(); const oid = `TS-N-${i += 1}`;
+      const r = await fetch(`${BASE}/createOrder`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MAKE_SECRET}`, 'x-firebase-id-token': tok },
+        body: JSON.stringify({ ...sent.body, order_id: oid, customer_phone: `+504 9977-${String(1000 + i)}` }) });
+      assert.deepStrictEqual([r.status, await r.json(), await order(oid)], [400, { error: 'guest_cash_not_allowed' }, null], `🔴 N a token that is ${label} is NOT a member: cash refused, no order`);
+    }
+    ok('N identity: an expired / not-yet-valid / foreign-project / key-less / claim-less / non-customer / malformed token is a guest — cash refused, nothing stored (the strict fixture verifier, as production)');
   }
 
   // ── I (r3 rule i): a reload / a second page while the charge is in flight never re-sends — one gateway call ──
