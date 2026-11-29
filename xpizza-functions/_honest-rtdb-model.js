@@ -87,7 +87,11 @@ function makeHonestDb(initial = {}, hooks = {}) {
   const INT = /^-?(0|[1-9]\d*)$/;
   const isInt = (k) => INT.test(k) && Number(k) >= -2147483648 && Number(k) <= 2147483647;
   const keyCmp = (a, b) => (isInt(a) !== isInt(b) ? (isInt(a) ? -1 : 1) : isInt(a) ? Number(a) - Number(b) : (a < b ? -1 : a > b ? 1 : 0));
-  const snap = (v) => { const frozen = clone(v); return { val: () => clone(frozen), exists: () => frozen != null }; };
+  // forEach (PAYOUTS r9 §3, the paged scans): the children in the QUERY's order when a query built the snapshot, else in key order, as the
+  // SDK; a callback returning true stops the walk
+  const snap = (v, order = null) => { const frozen = clone(v); return { val: () => clone(frozen), exists: () => frozen != null,
+    forEach(cb) { if (frozen == null || typeof frozen !== 'object') return false; const ks = order || Object.keys(frozen).sort(keyCmp);
+      for (const k of ks) if (cb({ key: k, val: () => clone(frozen[k]) }) === true) return true; return false; } }; };
   // RTDB value order (orderByValue / orderByChild): null < false < true < numbers < strings < objects
   const rank = (v) => (v === null || v === undefined ? 0 : v === false ? 1 : v === true ? 2 : typeof v === 'number' ? 3 : typeof v === 'string' ? 4 : 5);
   const cmpV = (a, b) => (rank(a) !== rank(b) ? rank(a) - rank(b) : rank(a) === 3 ? a - b : rank(a) === 4 ? (a < b ? -1 : a > b ? 1 : 0) : 0);
@@ -142,7 +146,7 @@ function makeHonestDb(initial = {}, hooks = {}) {
           if (v == null || typeof v !== 'object') return snap(null);
           const keys = Object.keys(v).sort(keyCmp);
           const out = {}; for (const k of keys.slice(0, n)) out[k] = v[k];
-          return snap(keys.length ? out : null);
+          return snap(keys.length ? out : null, keys.slice(0, n));
         } });
         // LEDGER S5: a key range (inclusive both ends, RTDB key order) — the refund rows of one attempt (`${aid}-${ts}`)
         const lim = (n) => { if (!Number.isInteger(n) || n < 1) throw new Error(`limitToFirst: invalid limit ${n}`); return n; };
@@ -152,7 +156,7 @@ function makeHonestDb(initial = {}, hooks = {}) {
           if (v == null || typeof v !== 'object') return snap(null);
           const keys = Object.keys(v).filter((k) => keyCmp(k, a) >= 0 && (b === undefined || keyCmp(k, b) <= 0)).sort(keyCmp).slice(0, n);
           const out = {}; for (const k of keys) out[k] = v[k];
-          return snap(keys.length ? out : null);
+          return snap(keys.length ? out : null, keys);
         }, limitToFirst(m) { return range(a, b, lim(m)); } });
         const str = (x, w) => { if (typeof x !== 'string') throw new Error(`orderByKey().${w}: a key bound must be a string`); return x; };
         return { limitToFirst(n) { if (!Number.isInteger(n) || n < 1) throw new Error(`limitToFirst: invalid limit ${n}`); return page(n); },
@@ -172,15 +176,26 @@ function makeHonestDb(initial = {}, hooks = {}) {
           if (x === null || typeof x === 'boolean' || typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x))) return x;
           throw new Error(`orderByChild().${w}: ${String(x)} is not a valid bound (null, boolean, finite number or string)`);
         };
-        const sel = (keep, n) => ({ async once() {
+        // a cursor key the SDK accepts (Codex #488 #9): a non-empty string with no . # $ [ ] / or control character, ≤ 768 UTF-8 bytes
+        const keyArg = (k, w) => { if (typeof k !== 'string' || !k || /[.#$\[\]\/\x00-\x1f\x7f]/.test(k) || Buffer.byteLength(k) > 768) throw new Error(`${w}: invalid key "${k}"`); return k; };
+        const sel = (keep, n, ended = false) => ({ async once() {
           if (hooks.beforeRead) await hooks.beforeRead(p, api);
           const v = getAt(p);
           if (v == null || typeof v !== 'object') return snap(null);
-          const keys = Object.keys(v).filter((k) => keep(cv(v[k]))).sort((a, b) => cmpV(cv(v[a]), cv(v[b])) || keyCmp(a, b)).slice(0, n);
+          const keys = Object.keys(v).filter((k) => keep(cv(v[k]), k)).sort((a, b) => cmpV(cv(v[a]), cv(v[b])) || keyCmp(a, b)).slice(0, n);
           const out = {}; for (const k of keys) out[k] = v[k];
-          return snap(keys.length ? out : null);
-        }, limitToFirst(m) { if (!Number.isInteger(m) || m < 1) throw new Error(`limitToFirst: invalid limit ${m}`); return sel(keep, m); } });
-        return { startAt(x) { const b = prim(x, 'startAt'); return sel((y) => cmpV(y, b) >= 0); }, equalTo(x) { const b = prim(x, 'equalTo'); return sel((y) => rank(y) === rank(b) && (b === null || y === b)); } };
+          return snap(keys.length ? out : null, keys);
+        }, limitToFirst(m) { if (!Number.isInteger(m) || m < 1) throw new Error(`limitToFirst: invalid limit ${m}`); return sel(keep, m, ended); },
+          // PAYOUTS (r9 §3): endBefore(x) keeps values ranking strictly below x (an upper bound chained after startAt)
+          // endBefore(x[, key]) — ONCE (the SDK refuses a second ending point); a key bounds the tie group strictly below (x, key)
+          endBefore(x, key) { if (ended) throw new Error('endBefore: the ending point was already set'); const b = prim(x, 'endBefore');
+            if (key === undefined) return sel((y, k) => keep(y, k) && cmpV(y, b) < 0, n, true);
+            keyArg(key, 'endBefore'); return sel((y, k) => { const c = cmpV(y, b); return keep(y, k) && (c < 0 || (c === 0 && keyCmp(k, key) < 0)); }, n, true); } });
+        // startAt(x) — and startAt(x, key): the (value, key) cursor of a paged scan (r9 §3; ties broken by key, as RTDB orders them).
+        // An empty key throws, as the Admin SDK does (#371-1).
+        return { startAt(x, key) { const b = prim(x, 'startAt'); if (key === undefined) return sel((y) => cmpV(y, b) >= 0);
+          keyArg(key, 'startAt');
+          return sel((y, k) => { const c = cmpV(y, b); return c > 0 || (c === 0 && keyCmp(k, key) >= 0); }); }, equalTo(x) { const b = prim(x, 'equalTo'); return sel((y) => rank(y) === rank(b) && (b === null || y === b)); } };
       },
       // a value-ordered page, as RTDB orders values: null < false < true < numbers < strings < objects, ties by key;
       // endAt is inclusive; a non-positive limit throws instead of returning everything
@@ -192,7 +207,7 @@ function makeHonestDb(initial = {}, hooks = {}) {
           const keys = Object.keys(v).filter((k) => end === undefined || cmpV(v[k], end) <= 0)
             .sort((a, b) => cmpV(v[a], v[b]) || keyCmp(a, b));
           const out = {}; for (const k of keys.slice(0, n)) out[k] = v[k];
-          return snap(keys.length ? out : null);
+          return snap(keys.length ? out : null, keys.slice(0, n));
         } });
         const lim = (end) => ({ limitToFirst(n) { if (!Number.isInteger(n) || n < 1) throw new Error(`limitToFirst: invalid limit ${n}`); return page(end, n); } });
         return { ...lim(undefined), endAt(e) { return lim(e); } };

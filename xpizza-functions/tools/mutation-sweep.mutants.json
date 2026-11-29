@@ -45314,5 +45314,249 @@
   "kills_with": [
    "✗ 🔴 REC-SHAPE: rtn"
   ]
+ },
+ {
+  "id": "pay3-01",
+  "slice": "payouts-s3",
+  "label": "S3: a card receipt for an UNVERIFIED amount",
+  "file": "ledger/evidence.js",
+  "from": "  if (confirm.amount_cents !== total) return { hold: 'card_amount_mismatch' };",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 EV-CARD: never a receipt for an unverified amount"
+  ]
+ },
+ {
+  "id": "pay3-02",
+  "slice": "payouts-s3",
+  "label": "S3: an order handed off twice",
+  "file": "payouts/evidence-callables.js",
+  "from": "        if (x.orders.some((o) => claimed[o] !== undefined)) { outcome = 'already_handed'; return cur === null ? null : undefined; }",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 HANDOFF-ONCE: a second handoff of C1"
+  ]
+ },
+ {
+  "id": "pay3-03",
+  "slice": "payouts-s3",
+  "label": "S3: forms (direct) cash collected by Sherpa",
+  "file": "ledger/evidence.js",
+  "from": "(alloc.mode === 'app' || alloc.mode === 'sdk')",
+  "to": "(alloc.mode === 'app' || alloc.mode === 'sdk' || alloc.mode === 'direct')",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 EV-SCOPE: no op for forms cash / online card"
+  ]
+ },
+ {
+  "id": "pay3-04",
+  "slice": "payouts-s3",
+  "label": "S3: the fee split rounds UP for the restaurant",
+  "file": "ledger/card-fee.js",
+  "from": "  const restaurant = Number((BigInt(feeCents) * BigInt(foodCents)) / BigInt(totalCents));",
+  "to": "  const restaurant = Number((BigInt(feeCents) * BigInt(foodCents) + BigInt(totalCents) - 1n) / BigInt(totalCents));",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 FEE-SPLIT: floor(1000 × 25000 / 30000) = 833"
+  ]
+ },
+ {
+  "id": "pay3-05",
+  "slice": "payouts-s3",
+  "label": "S3: the handoff aggregate drops the expected total (#488 #10, #498)",
+  "file": "payouts/evidence-callables.js",
+  "from": "const bindRec = { driver_uid: d.driver_uid, request_digest: digest, expected_cents: expected,",
+  "to": "const bindRec = { driver_uid: d.driver_uid, request_digest: digest, expected_cents: d.received_cents,",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 HANDOFF-MIDNIGHT: the persisted shortage is returned",
+   "✗ 🔴 HANDOFF-MIDNIGHT: the aggregate lives on the bind record"
+  ]
+ },
+ {
+  "id": "pay3-06",
+  "slice": "payouts-s3",
+  "label": "S3: the paged scan repeats the cursor row",
+  "file": "ledger/paged-scan.js",
+  "from": "rows[0][0] === cursor.key",
+  "to": "rows[0][0] === 'never'",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 PAGED: all 450 ties"
+  ]
+ },
+ {
+  "id": "pay3-07",
+  "slice": "payouts-s3",
+  "label": "S3: pending confirms of OTHER drivers listed",
+  "file": "payouts/evidence-callables.js",
+  "from": "      if (!isObj(o) || o.delivered_by_driver_uid !== uid ||",
+  "to": "      if (!isObj(o) ||",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 PENDING: another driver sees nothing"
+  ]
+ },
+ {
+  "id": "pay3-08",
+  "slice": "payouts-s3",
+  "label": "S3: a method change is not held (#488 #1)",
+  "file": "ledger/evidence.js",
+  "from": "  if (mo.changed) { await alertOnce(db, `method_changed_${orderId}`, { type: 'method_changed', created_at: now, order_id: orderId }); return { open: 'method_changed', made: [] }; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 METHOD-CHANGE: held + ONE alert"
+  ]
+ },
+ {
+  "id": "pay3-09",
+  "slice": "payouts-s3",
+  "label": "S3: the handoff binding accepts a different request (#488 #3, #497)",
+  "file": "payouts/evidence-callables.js",
+  "from": "bound = isObj(cur) && cur.request_digest === digest && cur.driver_uid === d.driver_uid ? 'same' : 'reused'; return undefined;",
+  "to": "bound = 'same'; return undefined;",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 HANDOFF-MIDNIGHT: a resubmit with DIFFERENT money is refused",
+   "✗ 🔴 REPLAY-DIGEST: different money is refused"
+  ]
+ },
+ {
+  "id": "pay3-10",
+  "slice": "payouts-s3",
+  "label": "S3: a routing change is not refused (#488 #2)",
+  "file": "payouts/evidence-callables.js",
+  "from": "      if (fz.changed) return { oid, refusal: 'routing_changed' };\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ROUTE-CHANGE: no second partition"
+  ]
+ },
+ {
+  "id": "pay3-11",
+  "slice": "payouts-s3",
+  "label": "S3: the scan stops at a fractional boundary (#488 #8)",
+  "file": "ledger/paged-scan.js",
+  "from": "if (typeof cursor.ts !== 'number' || !Number.isFinite(cursor.ts)) return;",
+  "to": "if (!Number.isSafeInteger(cursor.ts)) return;",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 PAGED: past a fractional boundary"
+  ]
+ },
+ {
+  "id": "pay3-12",
+  "slice": "payouts-s3",
+  "label": "S3: the deriver never settles bound handoffs (lost alert, crash) (#488 #4, #498)",
+  "file": "ledger/evidence.js",
+  "from": "for await (const [hid, b] of pagedScan(db, HANDOFFS, 'at', now - WINDOW_MS, now + 1)) { counts.handoffs += 1; await settleHandoff(db, hid, b, now); }",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SHORTAGE: the deriver repairs the lost alert",
+   "✗ 🔴 HANDOFF-BIND: a crashed handoff is PARTIAL after the grace"
+  ]
+ },
+ {
+  "id": "pay3-13",
+  "slice": "payouts-s3",
+  "label": "S3: a partition lost to another handoff leaves no partial mark / alert (#498)",
+  "file": "payouts/evidence-callables.js",
+  "from": "if (outcome === 'already_handed') { await EV.settleHandoff(db, d.handoff_id, await bind(), clock(), { failed: true }); throw pre(outcome); }",
+  "to": "if (outcome === 'already_handed') throw pre(outcome);",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 HANDOFF-BIND: the committed partition stays, the bind record is PARTIAL"
+  ]
+ },
+ {
+  "id": "pay3-14",
+  "slice": "payouts-s3",
+  "label": "S3: a crashed bound handoff is never declared partial (#498)",
+  "file": "ledger/evidence.js",
+  "from": "if (!failed && bind.status !== 'partial' && !(posInt(bind.at) && now - bind.at >= GRACE_MS)) return 'in_flight';",
+  "to": "if (!failed && bind.status !== 'partial') return 'in_flight';",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 HANDOFF-BIND: a crashed handoff is PARTIAL after the grace"
+  ]
+ },
+ {
+  "id": "pay3-15",
+  "slice": "payouts-s3",
+  "label": "S3: a synchronous refusal with nothing committed raises a partial alert (advisor 11-29)",
+  "file": "ledger/evidence.js",
+  "from": "  if (failed && !committed.length) {",
+  "to": "  if (false) {",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 HANDOFF-BIND: a synchronous refusal with nothing committed is REFUSED, no alert"
+  ]
+ },
+ {
+  "id": "pay3-16",
+  "slice": "payouts-s3",
+  "label": "S3: a dismissed handoff alert is re-created by the next sweep (Codex #501)",
+  "file": "ledger/evidence.js",
+  "from": "  if ((await db.ref(mark).once('value')).val() !== null) return;",
+  "to": "  if ((await db.ref(`dispatcher_alerts/${kind}_${handoffId}`).once('value')).val() !== null) return;",
+  "command": [
+   "node",
+   "ledger/evidence.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 HANDOFF-BIND: a dismissed partial alert is never re-created",
+   "✗ 🔴 SHORTAGE: a dismissed alert is never re-created"
+  ]
  }
 ]

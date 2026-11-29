@@ -28,6 +28,9 @@ const ALLOW = {   // file → reviewed sites (S1)
   'ledger/ops.js': 4,
   'ledger/payee-map.js': 2,
   'ledger/payee-record.js': 2,
+  // PAYOUTS S3 (Codex #488 #11): the deriver's server-only open-items marker (OPEN = ledger/evidence_open, + its header comment) and the
+  // narrow reader's READ of ledger_alloc/{id}; every ledger write goes through ops.createOp
+  'ledger/evidence.js': 3,
 };
 const found = {};
 for (const f of files) {

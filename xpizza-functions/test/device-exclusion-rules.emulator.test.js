@@ -20,7 +20,7 @@ const RULES_TEXT = fs.readFileSync(path.join(__dirname, '..', '..', 'xpizza-refe
 const RULES = JSON.parse(RULES_TEXT).rules;
 const UID = 'dev-uid';                      // the device's own uid — and, in the human control, the same person-less uid
 const RID = 'tb_centro';
-const BIND = { $uid: UID, $driver_id: UID, $restaurant_id: RID, $order_id: 'O1', $task_id: 'O1_delivery', $token: 'tok1',
+const BIND = { $uid: UID, $driver_id: UID, $restaurant_id: RID, $order_id: 'O1', $driver_uid: UID, $task_id: 'O1_delivery', $token: 'tok1',
   $alert_id: 'a1', $msg_id: 'm1', $shift_id: 's1', $hash: 'h1', $key: 'k1', $rid: RID,
   $stack_id: 'S1', $oid: 'O1' };   // 2e 11-01: the stackseq + drvc leaves (unbound before → read at …/undefined, so the human control was denied)
 const PUBLIC = ['/config/rewards_public/redemption_live', '/public/brands', '/order_tracking/$token',
@@ -48,6 +48,10 @@ const bind = (p) => p.split('/').map((s) => (s.startsWith('$') ? BIND[s] : s)).j
       [`driver_accounts/${UID}`]: { role: 'driver' }, [`drivers/${UID}`]: { name: 'Dev Person', status: 'off_shift', ingest_token_hash: 'h1', current_shift_id: 's1' },
       [`driver_cash/${UID}/s1/total`]: 1,
       'orders/O3': { order_id: 'O3', status: 'delivered', restaurant_id: RID, payment_method: 'cash', delivered_by_driver_uid: 'other-drv' },
+      // PAYOUTS S3: card-at-door orders the device uid delivered (O7: no confirm yet; O8: confirmed, so a conflict may be reported)
+      'orders/O7': { order_id: 'O7', status: 'delivered', restaurant_id: RID, payment_method: 'card_delivery', delivered_by_driver_uid: UID },
+      'orders/O8': { order_id: 'O8', status: 'delivered', restaurant_id: RID, payment_method: 'card_delivery', delivered_by_driver_uid: UID },
+      'card_door_confirm/O8': { auth_code: '1234', amount_cents: 30000, driver_uid: UID, at: 1 },
       'orders/O1': { order_id: 'O1', status: 'ready', restaurant_id: RID, payment_method: 'cash', pickup_task_id: 'O1_pickup', delivery_task_id: 'O1_delivery' },
       'tasks/O1_delivery': { order_id: 'O1', type: 'delivery', status: 'accepted', assigned_driver_id: UID },
       'tasks/O1_pickup': { order_id: 'O1', type: 'pickup', status: 'accepted', assigned_driver_id: UID },
@@ -169,6 +173,10 @@ const bind = (p) => p.split('/').map((s) => (s.startsWith('$') ? BIND[s] : s)).j
     '/tasks/$task_id/stack_uid/.write': ['tasks/O1_delivery/stack_uid', UID, SVC],
     '/tasks/$task_id/stack_at/.write': ['tasks/O1_delivery/stack_at', { '.sv': 'timestamp' }, SVC],
     '/tasks/$task_id/stack_plus_min/.write': ['tasks/O1_delivery/stack_plus_min', 4, SVC],
+    //   PAYOUTS S3 card-at-door evidence (r6 §D / r7 §5): the driver app's create-once confirm and its conflict report, in the exact shape
+    //   their rules blocks enforce (the driver-app writer is another lane's step; ledger/evidence.test.js uses the same shape)
+    '/card_door_confirm/$order_id/.write': ['card_door_confirm/O7', { auth_code: '1234', amount_cents: 30000, driver_uid: UID, at: { '.sv': 'timestamp' } }],
+    '/card_door_conflicts/$order_id/$driver_uid/.write': [`card_door_conflicts/O8/${UID}`, { auth_code: '5678', amount_cents: 30000, at: { '.sv': 'timestamp' } }],
     //   favorites: no write case — PLAN-3a-capp-member-reads R2.2 made user_favorites/$uid .write false (server-only, setFavorite);
     //   its customer-only READ leaf stays pinned in CUST_LEAVES above
   };

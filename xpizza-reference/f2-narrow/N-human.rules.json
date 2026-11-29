@@ -760,6 +760,75 @@
       ".read": false,
       ".write": false
     },
+    "card_door_confirm": {
+      "$order_id": {
+        ".read": "auth != null && auth.token.handheld !== true && auth.token.customer !== true && (root.child('dispatchers').child(auth.uid).exists() || root.child('orders').child($order_id).child('delivered_by_driver_uid').val() === auth.uid)",
+        ".write": "auth != null && auth.token.handheld !== true && auth.token.customer !== true && !data.exists() && newData.exists() && root.child('orders').child($order_id).child('payment_method').val() === 'card_delivery' && root.child('orders').child($order_id).child('status').val() === 'delivered' && root.child('driver_accounts').child(auth.uid).child('deactivated').val() !== true && (root.child('orders').child($order_id).child('delivered_by_driver_uid').val() === auth.uid || root.child('dispatchers').child(auth.uid).exists())",
+        ".validate": "newData.hasChildren(['auth_code', 'amount_cents', 'driver_uid', 'at']) && (root.child('orders').child($order_id).child('delivered_by_driver_uid').val() === auth.uid || newData.child('entered_by').val() === auth.uid)",
+        "auth_code": {
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4,8}$/)"
+        },
+        "amount_cents": {
+          ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 10000000 && newData.val() % 1 === 0"
+        },
+        "driver_uid": {
+          ".validate": "newData.isString() && newData.val() === root.child('orders').child($order_id).child('delivered_by_driver_uid').val()"
+        },
+        "at": {
+          ".validate": "newData.val() === now"
+        },
+        "entered_by": {
+          ".validate": "newData.isString() && newData.val() === auth.uid && root.child('dispatchers').child(auth.uid).exists()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "card_door_conflicts": {
+      ".read": "auth != null && auth.token.handheld !== true && auth.token.customer !== true && root.child('dispatchers').child(auth.uid).exists()",
+      "$order_id": {
+        "$driver_uid": {
+          ".read": "auth != null && auth.token.handheld !== true && auth.token.customer !== true && auth.uid === $driver_uid",
+          ".write": "auth != null && auth.token.handheld !== true && auth.token.customer !== true && auth.uid === $driver_uid && !data.exists() && newData.exists() && root.child('orders').child($order_id).child('delivered_by_driver_uid').val() === auth.uid && root.child('orders').child($order_id).child('payment_method').val() === 'card_delivery' && root.child('card_door_confirm').child($order_id).exists()",
+          ".validate": "newData.hasChildren(['auth_code', 'amount_cents', 'at'])",
+          "auth_code": {
+            ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4,8}$/)"
+          },
+          "amount_cents": {
+            ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 10000000 && newData.val() % 1 === 0"
+          },
+          "at": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "cash_received": {
+      ".read": false,
+      ".write": false
+    },
+    "cash_due": {
+      ".read": false,
+      ".write": false,
+      ".indexOn": [
+        "at"
+      ]
+    },
+    "card_door_corrections": {
+      ".read": false,
+      ".write": false
+    },
+    "cash_handoffs": {
+      ".read": false,
+      ".write": false,
+      ".indexOn": [
+        "at"
+      ]
+    },
     "ledger": {
       "ops": {
         ".read": false,

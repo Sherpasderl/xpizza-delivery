@@ -12,7 +12,9 @@
 // always peels first (innermost of all), so per-site layers see a raw read minus only the post-asm11 hunks.
 const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'rtdb-gate', 'staff-push-s2', 'staff-push-b3']);
+// (payouts-s3 is declared before the INNER layers it landed after: its ONE hunk is a pure insertion, so it is a HUNK — and every HUNK layer
+// precedes the INNER tail; its line sits after every older index.js hunk, so the per-file diff order still holds)
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'rtdb-gate', 'staff-push-s2', 'staff-push-b3']);
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -104,6 +106,13 @@ const HUNKS = Object.freeze([
   "file": "delivery/pricing-admin-core.js",
   "now": "  if (!require('../access/membership').isPathUid(uid)) return { fail: reply(403, { error: 'not_authorized' }) };   // Codex C 11-23: the ONE path-safe uid rule — a '/'-bearing verified uid aliased platform_admins/<admin>\n",
   "was": "  if (!uidOk(uid)) return { fail: reply(403, { error: 'not_authorized' }) };\n"
+ },
+ {
+  "layer": "payouts-s3",
+  "label": "PAYOUTS S3: the evidence layer's four exports (ONE index.js line after rebuildLedgerNightly)",
+  "file": "index.js",
+  "now": "exports.recordCashHandoff = require('./payouts/functions').recordCashHandoff; exports.myPendingCardConfirms = require('./payouts/functions').myPendingCardConfirms; exports.correctCardConfirm = require('./payouts/functions').correctCardConfirm; exports.deriveEvidence = require('./payouts/functions').deriveEvidence;   // PAYOUTS S3: the evidence layer (payouts/functions.js)\n",
+  "was": ""
  }
 ]);
 // INNER (advisor ruling (A), 11-25): the NEWEST layer's exact-line swaps that interleave with, or sit inside, the HUNKS above (one
