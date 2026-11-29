@@ -52,8 +52,8 @@ ok('an absent / empty checkout_ticket is not an app signal');
 // ── 3. the mismatch: claims an app deployment AND sends a non-app marker ⇒ refused (web and native; either kind of restaurant) ──
 for (const hdr of [WEB, NATIVE]) {
   for (const rid of [WITH_FORM, NO_FORM]) {
-    assert.deepStrictEqual(R(rid, { entry_mode: 'direct' }, hdr), { refuse: 'entry_mode' });
-    assert.deepStrictEqual(R(rid, { entry_mode: 'kiosk' }, hdr), { refuse: 'entry_mode' });
+    assert.deepStrictEqual(R(rid, { entry_mode: 'direct' }, hdr), { refuse: 'entry_mode' }, "an app header with the marker 'direct' is refused");
+    assert.deepStrictEqual(R(rid, { entry_mode: 'kiosk' }, hdr), { refuse: 'entry_mode' }, 'an app header with a junk marker is refused');
     assert.deepStrictEqual(R(rid, { entry_mode: 'app' }, hdr), { mode: 'app' });
     assert.deepStrictEqual(R(rid, {}, hdr), { mode: 'app' }, 'marker omitted under an app header is not a mismatch');
   }
