@@ -60,7 +60,7 @@ function makePinAdmin(deps) {
         const stop = () => (cur === null ? null : undefined);
         const rev = PC.revOf(cur);
         if (rev !== p.expected) { out = refuse(409, 'stale', cur); return stop(); }
-        const merged = PC.mergeSettings(cur, p.set);
+        const merged = PC.mergeSettings(cur, p.changes);
         const sel = PC.selectorOf(merged); const ro = PC.rolloutOf(merged);
         // unknown_rids: the selector rids the registry no longer holds (the screen marks those rows); [] when the selector is malformed instead
         const unknown = PC.unknownRids(sel.rids, known);

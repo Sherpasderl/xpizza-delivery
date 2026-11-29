@@ -31,28 +31,28 @@ const okAttempts = (x) => Number.isSafeInteger(x) && x >= ATTEMPTS_FLOOR && x <=
 const okRidMap = (m) => isObj(m) && Object.keys(m).length <= MAX_RIDS && Object.entries(m).every(([k, v]) => RID_RE.test(k) && v === true);
 
 // The request's settings (everything but the CAS field). Unknown keys — `rollout` and `pending_audit` included: both are server-held —
-// ⇒ bad_request. An empty enforce_rids is stored as ABSENT (set.enforce_rids === null).
-//   → { ok: true, set } | { error: 'bad_threshold' | 'bad_attempts' | 'bad_selector' | 'bad_request' }
+// ⇒ bad_request. An empty enforce_rids is stored as ABSENT (changes.enforce_rids === null).
+//   → { ok: true, changes } | { error: 'bad_threshold' | 'bad_attempts' | 'bad_selector' | 'bad_request' }
 function parseSettings(input) {
   if (!isObj(input) || Object.keys(input).some((k) => !SET_KEYS.includes(k))) return { error: 'bad_request' };
-  const set = {};
-  if (input.min_food_cents !== undefined) { if (!okThreshold(input.min_food_cents)) return { error: 'bad_threshold' }; set.min_food_cents = input.min_food_cents; }
-  if (input.max_attempts !== undefined) { if (!okAttempts(input.max_attempts)) return { error: 'bad_attempts' }; set.max_attempts = input.max_attempts; }
-  if (input.enforce_all !== undefined) { if (typeof input.enforce_all !== 'boolean') return { error: 'bad_selector' }; set.enforce_all = input.enforce_all; }
+  const changes = {};
+  if (input.min_food_cents !== undefined) { if (!okThreshold(input.min_food_cents)) return { error: 'bad_threshold' }; changes.min_food_cents = input.min_food_cents; }
+  if (input.max_attempts !== undefined) { if (!okAttempts(input.max_attempts)) return { error: 'bad_attempts' }; changes.max_attempts = input.max_attempts; }
+  if (input.enforce_all !== undefined) { if (typeof input.enforce_all !== 'boolean') return { error: 'bad_selector' }; changes.enforce_all = input.enforce_all; }
   if (input.enforce_rids !== undefined) {
     if (!okRidMap(input.enforce_rids)) return { error: 'bad_selector' };
-    set.enforce_rids = Object.keys(input.enforce_rids).length ? { ...input.enforce_rids } : null;
+    changes.enforce_rids = Object.keys(input.enforce_rids).length ? { ...input.enforce_rids } : null;
   }
-  return { ok: true, set };
+  return { ok: true, changes };
 }
 
-// The whole POST body: { expected_rev, ...settings } → { ok, expected, set } | { error }
+// The whole POST body: { expected_rev, ...settings } → { ok, expected, changes } | { error }
 function parseRequest(body) {
   if (!isObj(body)) return { error: 'bad_request' };
   const { expected_rev: expected, ...rest } = body;
   if (!Number.isSafeInteger(expected) || expected < 0) return { error: 'bad_request' };
   const p = parseSettings(rest);
-  return p.error ? p : { ok: true, expected, set: p.set };
+  return p.error ? p : { ok: true, expected, changes: p.changes };
 }
 
 // What the READERS use, field by field (r1 §2):
@@ -110,9 +110,9 @@ function unknownRids(rids, known) {
 }
 
 // The node AFTER a settings write (the merged node the gate judges; a partial update cannot slip past a now-illegal stored selector).
-function mergeSettings(cur, set) {
+function mergeSettings(cur, changes) {
   const next = { ...(isObj(cur) ? cur : {}) };
-  for (const k of SET_KEYS) { if (!(k in set)) continue; if (set[k] === null) delete next[k]; else next[k] = set[k]; }
+  for (const k of SET_KEYS) { if (!(k in changes)) continue; if (changes[k] === null) delete next[k]; else next[k] = changes[k]; }
   return next;
 }
 

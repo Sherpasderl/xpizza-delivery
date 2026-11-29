@@ -3183,6 +3183,8 @@
   "createorder-classify.js",
   "customer-push.js",
   "delivery-pin-admin.js",
+  "delivery-pin-config-audit.js",
+  "delivery-pin-config.js",
   "delivery-pin-endpoints.js",
   "delivery-pin.js",
   "delivery/delivery-pricing.js",
@@ -4619,13 +4621,23 @@
    "pins": [],
    "lifts": []
   },
+  "delivery-pin-config-audit.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "delivery-pin-config.js": {
+   "pins": [],
+   "lifts": []
+  },
   "delivery-pin-endpoints.js": {
    "pins": [],
    "lifts": []
   },
   "delivery-pin.js": {
    "pins": [],
-   "lifts": []
+   "lifts": [
+    "xpizza-functions/delivery-pin-decision.guard.test.js"
+   ]
   },
   "delivery/delivery-pricing.js": {
    "pins": [
@@ -5415,6 +5427,12 @@
      ]
     },
     {
+     "file": "xpizza-functions/delivery-pin-decision.guard.test.js",
+     "inverses": [
+      "tools/pinrollout-module-inverse.js"
+     ]
+    },
+    {
      "file": "xpizza-functions/dirwire-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
@@ -5674,7 +5692,8 @@
     {
      "file": "xpizza-functions/entry-mode-wiring.guard.test.js",
      "inverses": [
-      "tools/entrymode-module-inverse.js"
+      "tools/entrymode-module-inverse.js",
+      "tools/pinrollout-module-inverse.js"
      ]
     },
     {
@@ -7904,6 +7923,12 @@
      ]
     },
     {
+     "file": "xpizza-functions/tools/pinrollout-module-inverse.js",
+     "inverses": [
+      "tools/pinrollout-module-inverse.js"
+     ]
+    },
+    {
      "file": "xpizza-functions/tools/s5-inverse.js",
      "inverses": [
       "tools/s5-inverse.js"
@@ -8658,7 +8683,9 @@
   },
   "order-private.js": {
    "pins": [],
-   "lifts": []
+   "lifts": [
+    "xpizza-functions/delivery-pin-decision.guard.test.js"
+   ]
   },
   "otp-lib.js": {
    "pins": [],

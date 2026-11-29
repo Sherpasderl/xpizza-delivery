@@ -13,7 +13,7 @@ const git = (args) => execFileSync('git', args, { cwd: __dirname, encoding: 'utf
 assert.deepStrictEqual([...FILES].sort(), ['hosted-charge-flow.js', 'index.js', 'pixelpay-hosted-charge.js'], 'PSWEEP: the owned files (R2 + B2 + B3 + r3 create evidence)');
 for (const F of FILES) {
   const raw = fs.readFileSync(path.join(__dirname, F), 'utf8');   // the layer's own pin: its BASE already holds D4 (as before)
-  const disk = require('./tools/bdisc-module-inverse').unapplyBdiscModule(F, require('./tools/entrymode-module-inverse').unapplyEntryMode(F, raw));   // minus the bulk «Descartar» (5f, newer; disjoint hunks)
+  const disk = require('./tools/bdisc-module-inverse').unapplyBdiscModule(F, require('./tools/entrymode-module-inverse').unapplyEntryMode(F, require('./tools/pinrollout-module-inverse').unapplyPinRollout(F, raw)));   // minus the bulk «Descartar» (5f, newer; disjoint hunks)
   const base = git(['show', `${BASE}:xpizza-functions/${F}`]);
   assert.notStrictEqual(disk, base, `PSWEEP: non-vacuity — ${F} carries the psweep hunks`);
   assert.strictEqual(unapplyPsweepModule(F, disk), base, `PSWEEP: 🔴 ${F} minus the psweep hunks is not ${BASE}:${F}`);

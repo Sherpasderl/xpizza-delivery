@@ -33,9 +33,9 @@ cell('PC-DOMAIN: the threshold, attempts and selector boundaries', (L) => {
 cell('PC-KEYS: unknown and server-held keys are bad_request; an empty rid map is stored as absent; the CAS field', (L) => {
   for (const k of ['rollout', 'pending_audit', 'version', 'updated_by', 'updated_at', 'surprise']) assert.deepStrictEqual(PC.parseSettings({ [k]: 1 }), { error: 'bad_request' }, `🔴 ${L}: ${k}`);
   for (const b of [null, undefined, 'x', 7, []]) assert.deepStrictEqual(PC.parseSettings(b), { error: 'bad_request' }, `🔴 ${L}: ${JSON.stringify(b)}`);
-  assert.deepStrictEqual(PC.parseSettings({ enforce_rids: {} }), { ok: true, set: { enforce_rids: null } }, `🔴 ${L}: empty ⇒ absent`);
-  assert.deepStrictEqual(PC.parseSettings({}), { ok: true, set: {} }, `🔴 ${L}: nothing to set is well-formed`);
-  assert.deepStrictEqual(PC.parseRequest({ expected_rev: 2, max_attempts: 4 }), { ok: true, expected: 2, set: { max_attempts: 4 } }, `🔴 ${L}: the request`);
+  assert.deepStrictEqual(PC.parseSettings({ enforce_rids: {} }), { ok: true, changes: { enforce_rids: null } }, `🔴 ${L}: empty ⇒ absent`);
+  assert.deepStrictEqual(PC.parseSettings({}), { ok: true, changes: {} }, `🔴 ${L}: nothing to set is well-formed`);
+  assert.deepStrictEqual(PC.parseRequest({ expected_rev: 2, max_attempts: 4 }), { ok: true, expected: 2, changes: { max_attempts: 4 } }, `🔴 ${L}: the request`);
   for (const e of [undefined, -1, 1.5, '1', null]) assert.deepStrictEqual(PC.parseRequest({ expected_rev: e, max_attempts: 4 }), { error: 'bad_request' }, `🔴 ${L}: expected_rev ${JSON.stringify(e)}`);
   assert.deepStrictEqual(PC.parseRequest({ expected_version: 0 }), { error: 'bad_request' }, `🔴 ${L}: the old CAS field name is not accepted`);
   assert.deepStrictEqual(PC.parseRequest({ expected_rev: 0, rollout: { stage: 'all_ok' } }), { error: 'bad_request' }, `🔴 ${L}: rollout named in a body`);
@@ -71,7 +71,7 @@ cell('PC-PARITY: every in-domain config is read back exactly as stored (grid)', 
   for (const t of [10000, 10100, 150000, 999900, 2000000]) for (const a of [3, 5, 10]) for (const all of [undefined, true, false]) for (const rids of [undefined, { r_a: true }]) {
     const raw = { min_food_cents: t, max_attempts: a, ...(all === undefined ? {} : { enforce_all: all }), ...(rids ? { enforce_rids: rids } : {}) };
     const p = PC.parseSettings(raw); assert.ok(p.ok, `premise: the writer accepts ${JSON.stringify(raw)}`);
-    const e = PC.effective(PC.mergeSettings(null, p.set));
+    const e = PC.effective(PC.mergeSettings(null, p.changes));
     assert.deepStrictEqual([e.cfg, e.warn], [raw, []], `🔴 ${L}: ${JSON.stringify(raw)}`); k += 1;
   }
   assert.strictEqual(k, 90, 'the grid ran');

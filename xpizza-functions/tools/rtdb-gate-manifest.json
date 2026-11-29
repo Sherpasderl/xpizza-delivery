@@ -233,6 +233,18 @@
    "count": 2,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "delivery-pin-admin.js|getDeliveryPinConfig|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "delivery-pin-admin.js|setRolloutCore|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "delivery-pin-config-audit.js|projectPending|once|{}/pending_audit": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "delivery-pin.js|issuePinIfAbsent|once|orders/{}": {
    "count": 2,
    "disposition": "GATED-LISTEN"
@@ -713,6 +725,10 @@
    "count": 1,
    "disposition": "GATED-LISTEN"
   },
+  "payments/bulk-discard.js|bulkDiscard|once|orders/{}": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
   "payments/review-attest.js|attestManualReview|once|orders/{}": {
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
@@ -786,6 +802,10 @@
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
   "payments/sdk/token-queue.js|drainProviderDeletes|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payments/sweep-exit.js|exitPastWindow|once|payment_attempts": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -1168,14 +1188,6 @@
   "unassign-core.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "payments/bulk-discard.js|bulkDiscard|once|orders/{}": {
-   "count": 1,
-   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
-  },
-  "payments/sweep-exit.js|exitPastWindow|once|payment_attempts": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   }
  },
  "fingerprints": {
@@ -1488,6 +1500,17 @@
   ],
   "customer-push.js|makeCustomerPush": [
    "index.js|(top) > customer-push.js|makeCustomerPush"
+  ],
+  "delivery-pin-admin.js|getDeliveryPinConfig": [
+   "delivery-pin-admin.js|getDeliveryPinConfig"
+  ],
+  "delivery-pin-admin.js|setRolloutCore": [
+   "delivery-pin-admin.js|setRolloutCore"
+  ],
+  "delivery-pin-config-audit.js|projectPending": [
+   "delivery-pin-admin.js|setDeliveryPinConfig > delivery-pin-config-audit.js|projectPending",
+   "delivery-pin-admin.js|setRolloutCore > delivery-pin-config-audit.js|projectPending",
+   "index.js|exports.pruneInactiveAccounts > delivery-pin-config-audit.js|projectPending"
   ],
   "delivery-pin.js|frozenSnapshot": [
    "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|overrideCore > delivery-pin.js|ensurePin > delivery-pin.js|frozenSnapshot",

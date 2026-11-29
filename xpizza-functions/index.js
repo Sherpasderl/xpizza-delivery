@@ -7522,8 +7522,7 @@ exports.deleteAccount = onRequest(
 exports.pruneInactiveAccounts = onSchedule(
   { schedule: 'every 24 hours', timeZone: 'America/Tegucigalpa', region: 'us-central1', timeoutSeconds: 120, memory: '256MiB' },
   async () => {
-    const db = getDatabase();
-    await require('./delivery-pin-config-audit').projectPending(db);   // the PIN setting's audit records a failed projection left pending (never throws)
+    const db = getDatabase(); await require('./delivery-pin-config-audit').projectPending(db);   // the PIN setting's audit records a failed projection left pending (never throws)
     const snap = await db.ref('user_profiles').get();
     /* signup:begin prune-residual */
     if (!snap.exists()) {   // codex build r1 P2-10: the residual cleanup runs even when no profiles remain
