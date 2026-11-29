@@ -37,4 +37,12 @@ async function memberUidOf(db, idToken, verifyIdToken) {
   return { uid };
 }
 
-module.exports = { memberUidOf, verifiedMemberUid, isMemberTombstoned };
+// S-3 (PLAN-capp-C1-account-deletion r3 §4.6): at the capp identity resolvers ONLY (deployment 'orders-app'), a requested, claimed or
+// deleted account resolves to NO member (null) — the existing capp guest gate then refuses it / prices it as a guest. A failed read
+// fails CLOSED (null). Every other caller gets `uid` back with ZERO reads (forms byte-identical).
+async function cappMemberUid(db, clientHdr, uid) {
+  if (!uid || !clientHdr || clientHdr.deployment !== require('./checkout-guest-lib').CAPP_DEPLOYMENT) return uid;
+  try { return (await isMemberTombstoned(db, uid)) ? null : uid; } catch (_) { return null; }
+}
+
+module.exports = { memberUidOf, verifiedMemberUid, isMemberTombstoned, cappMemberUid };

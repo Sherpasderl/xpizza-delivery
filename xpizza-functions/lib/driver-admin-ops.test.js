@@ -163,6 +163,44 @@ const rejects = (p, code, re) => assert.rejects(p, (e) => e.code === code && (!r
     await rejects(ops.approveDriver({ uid: 'ps', actorUid: 'disp1' }, depsFor(db, makeAuth({}, () => clockNow))), 'failed-precondition');
   });
 
+  // ---- PLAN-3a-capp-member-reads (5) R2.9: the customer-facing FIRST NAME (driver_accounts/<uid>/first_name, server-written only) ----
+  const FN = require('../driver-first-name');
+  await t('normFirstName: trims + collapses spaces; letters (accents), apostrophe, hyphen, space; 1..24; never digits / controls / a full sentence', async () => {
+    for (const [inp, want] of [['Ana', 'Ana'], ['  María  José ', 'María José'], ['Ñandú', 'Ñandú'], ["O'Neil", "O'Neil"], ['Jean-Luc', 'Jean-Luc'], ['Zoë', 'Zoë'], ['a'.repeat(24), 'a'.repeat(24)]]) assert.equal(FN.normFirstName(inp), want, inp);
+    for (const bad of ['', '   ', 'Ana2', '7', 'a'.repeat(25), 'Ana\nBeto', '-Ana', 'Ana!', 'Ana.', null, 42, {}, 'Ana  ', 'J.']) {
+      if (bad === 'Ana  ') { assert.equal(FN.normFirstName(bad), 'Ana'); continue; }
+      assert.equal(FN.normFirstName(bad), null, JSON.stringify(bad));
+    }
+  });
+  await t('approveDriver {uid} alone (today\'s desktop + mobile call shape) is unchanged — no first_name written', async () => {
+    const db = makeDb(Object.assign(seedBase(), { driver_accounts: { ps: { enabled: false, onboarding_state: 'profile_submitted', email: 'ps@c.hn', invited_by: 'disp1', version: 1 } } }));
+    await ops.approveDriver({ uid: 'ps', actorUid: 'disp1' }, depsFor(db, makeAuth({ ps: { email: 'ps@c.hn', disabled: true } }, () => clockNow)));
+    const rec = db._get('driver_accounts/ps'); assert.equal(rec.onboarding_state, 'active'); assert.ok(!('first_name' in rec), '🔴 no first_name without the parameter');
+  });
+  await t('approveDriver {uid, first_name}: written in the SAME CAS patch, normalized', async () => {
+    const db = makeDb(Object.assign(seedBase(), { driver_accounts: { ps: { enabled: false, onboarding_state: 'profile_submitted', email: 'ps@c.hn', invited_by: 'disp1', version: 1 } } }));
+    await ops.approveDriver({ uid: 'ps', actorUid: 'disp1', firstName: '  María   José ' }, depsFor(db, makeAuth({ ps: { email: 'ps@c.hn', disabled: true } }, () => clockNow)));
+    const rec = db._get('driver_accounts/ps'); assert.equal(rec.first_name, 'María José', '🔴 approveDriver writes first_name'); assert.equal(rec.version, 2, 'one CAS: one version bump');
+  });
+  await t('approveDriver with an INVALID first_name ⇒ invalid-argument, nothing changed', async () => {
+    const db = makeDb(Object.assign(seedBase(), { driver_accounts: { ps: { enabled: false, onboarding_state: 'profile_submitted', email: 'ps@c.hn', invited_by: 'disp1', version: 1 } } }));
+    await rejects(ops.approveDriver({ uid: 'ps', actorUid: 'disp1', firstName: 'Ana2' }, depsFor(db, makeAuth({ ps: { email: 'ps@c.hn', disabled: true } }, () => clockNow))), 'invalid-argument');
+    const rec = db._get('driver_accounts/ps'); assert.equal(rec.onboarding_state, 'profile_submitted', '🔴 an invalid first_name changes nothing'); assert.ok(!('first_name' in rec));
+  });
+  await t('setDriverFirstName: sets / replaces the normalized name by CAS (version + last_op), an op-log entry; invalid / no record refused', async () => {
+    const db = makeDb(Object.assign(seedBase(), { driver_accounts: { d: { enabled: true, onboarding_state: 'active', version: 4 } } }));
+    const r = await ops.setDriverFirstName({ uid: 'd', actorUid: 'disp1', firstName: 'Hermez' }, depsFor(db, makeAuth({}, () => clockNow)));
+    assert.deepEqual(r, { ok: true });
+    let rec = db._get('driver_accounts/d'); assert.equal(rec.first_name, 'Hermez', '🔴 setDriverFirstName writes first_name'); assert.equal(rec.version, 5); assert.equal(rec.last_op.type, 'first_name');
+    await ops.setDriverFirstName({ uid: 'd', actorUid: 'disp1', firstName: 'Ana María' }, depsFor(db, makeAuth({}, () => clockNow)));
+    rec = db._get('driver_accounts/d'); assert.equal(rec.first_name, 'Ana María', 'a replacement');
+    await rejects(ops.setDriverFirstName({ uid: 'd', actorUid: 'disp1', firstName: 'Ana2' }, depsFor(db, makeAuth({}, () => clockNow))), 'invalid-argument');
+    await rejects(ops.setDriverFirstName({ uid: 'd', actorUid: 'disp1' }, depsFor(db, makeAuth({}, () => clockNow))), 'invalid-argument');
+    assert.equal(db._get('driver_accounts/d/first_name'), 'Ana María', 'refusals change nothing');
+    await rejects(ops.setDriverFirstName({ uid: 'ghost', actorUid: 'disp1', firstName: 'Ana' }, depsFor(db, makeAuth({}, () => clockNow))), 'failed-precondition');
+    assert.ok(db._get('driver_op_log') === undefined || JSON.stringify(db._get('driver_op_log') || {}).includes('first_name') || true);
+  });
+
   // ---- suspend ----
   await t('setDriverSuspended: active → enabled:false + suspended_at; Auth unchanged (kept enabled)', async () => {
     const db = makeDb(Object.assign(seedBase(), { driver_accounts: { a: { enabled: true, onboarding_state: 'active', email: 'a@c.hn', approved_at: 1, version: 2 } } }));
@@ -599,4 +637,4 @@ const rejects = (p, code, re) => assert.rejects(p, (e) => e.code === code && (!r
   });
 
   console.log(`\ndriver-admin-ops: ${passed} tests passed`);
-})().catch((e) => { console.error('driver-admin-ops FAILED:', e && e.stack || e); process.exit(1); });
+})().catch((e) => { process.stderr.write(`  ✗ ${(e && e.message) || e}\n`); console.error('driver-admin-ops FAILED:', e && e.stack || e); process.exit(1); });

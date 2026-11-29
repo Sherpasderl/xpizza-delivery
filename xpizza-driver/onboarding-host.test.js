@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { driverGreeting } from './brand-helpers.js';
-import { makeCompanionController } from './onboarding-helpers.js';
+import { makeCompanionController, needsContactConsent } from './onboarding-helpers.js';
 import { postActRoute } from './postact-route.js';   // Inicio b: the pure post-activation routing the host interpose consults
 
 const SCRIPT = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'index.html'), 'utf8')
@@ -72,13 +72,16 @@ function buildHost({ dom, XPD, currentUser, controller, store, storageThrows = f
   const toastCalls = [];
   const fn = new Function(
     '$', 'escapeHtml', 'showScreen', 'toast', 'driverGreeting', 'XPD', 'currentUser', 'companion',
-    'localStorage', 'allTasks', 'companionDraftKey', 'postActRoute', 'ICONS', '__out',
+    'localStorage', 'allTasks', 'companionDraftKey', 'postActRoute', 'ICONS', 'needsContactConsent', '__out',
     `let companionStep = 'profile'; let companionDraft = null;\n` +
     // r2: per-uid MAPS, so a dismissal for one uid survives another uid's activation + dismissal.
     `const companionChecklistPendingMem = {}; const companionChecklistClearedMem = {}; let companionProgressMem = {};\n` +
     // render()'s ambient state + the non-companion renderers it reaches on the legacy fall-through (stubbed inert;
     // driverState inactive → the short offshift fall-through, enough to tell checklist (companion) vs app (offshift)):
     `let companionSuspended = false; let companionNeutralNotice = false; let driverState = null; let optimisticShift = null; let drv2NavHome = false;\n` +
+    // V-7 consent gate ambient state (render() reads these on the legacy fall-through); renderContactConsent stubbed
+    // — the gate stays inert here (driverState is null / override false), so the companion-routing assertions hold.
+    `let contactConsentGiven = false; let consentRequiredOverride = false; const drv2FreshOnboardUids = {}; function renderContactConsent() { showScreen('companion'); }\n` +
     // Inicio c: the practica branch consults companionDemo (null here → it renders the intro, which this suite asserts)
     // and drv2LiveBoard() (the start-guard reads an EMPTY board here). companionDemoAlive is short-circuited (companionDemo
     // is null) but defined for completeness. The isolated demo controller itself is proven in practica-demo.test.js.
@@ -96,7 +99,7 @@ function buildHost({ dom, XPD, currentUser, controller, store, storageThrows = f
   );
   const api = fn(dom.$, escapeHtml, (n) => showScreenCalls.push(n), (m, k) => toastCalls.push([m, k]),
     driverGreeting, XPD, currentUser, controller,
-    localStorage, {}, (uid) => `sherpa_driver_onboarding_draft_${uid}`, postActRoute, new Proxy({}, { get: () => '' }), {});
+    localStorage, {}, (uid) => `sherpa_driver_onboarding_draft_${uid}`, postActRoute, new Proxy({}, { get: () => '' }), needsContactConsent, {});
   api.showScreenCalls = showScreenCalls; api.toastCalls = toastCalls;
   return api;
 }

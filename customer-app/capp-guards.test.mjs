@@ -46,7 +46,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // BASE → dceaa384c (launch-stack rebase, advisor 11-27): asm14 FINAL is dceaa384c (it contains the C-3 + C-7 member 685cfd5c9); the
 // launch stack is cut from it and pins its range from that new cut point, the same shape as the eb177fe58 re-pin above.
 const BASE = 'dceaa384c6ee496dfdfb91fec88090c5cb863521';
-const CAPP_TIP = '980dcf531022fdbf6010f9086fc7bb31262ddc2e';
+// CAPP_TIP → 150f49a75: the g6-12 cell recut (test-only, advisor 11-27), a capp commit after the launch stack's pin.
+const CAPP_TIP = '150f49a75b440e98f020cfc62320e9b55401f362';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live

@@ -180,6 +180,26 @@ function normalize(out) {
   }
   const golden = JSON.parse(fs.readFileSync(GOLDEN, 'utf8'));
   let n = 0;
+  // PLAN-3a-capp-member-reads (4) R2.7 — the reorder price snapshot became v:2 AFTER this base (e97f70f2 captured S-D's v:1). The
+  // delta is PEELED, exactly like an inverse layer, so every other REORDER byte stays pinned to the base: each snapshot must be v:2,
+  // and each line's `extras` must be EXACTLY the recipe line's options as { k } entries (absent when the line has none); then v → 1 and
+  // extras dropped. Anything else — a v:1 snapshot, a stray key, extras on an option-less line — fails here. (The c values are pinned
+  // by reorder-price-snapshot.test.js.)
+  const peelSnapV2 = (x, where) => {
+    if (!x || !x.snapshot) return x;
+    assert.strictEqual(x.snapshot.v, 2, `🔴 ${where}: the (4) peel expects a v:2 snapshot`);
+    const lines = x.snapshot.lines.map((l, i) => {
+      const opts = (x.items[i] && x.items[i].options) || [];
+      if (!opts.length) { assert.ok(!('extras' in l), `🔴 ${where}: line ${i} has no options ⇒ no extras`); return l; }
+      assert.deepStrictEqual(Object.keys(l).sort(), ['extras', 'line_cents', 'unit_cents'], `🔴 ${where}: line ${i} keys`);
+      assert.deepStrictEqual(l.extras.map((e) => Object.keys(e).sort().join()), opts.map(() => 'c,k'), `🔴 ${where}: line ${i} extras are { k, c } entries`);
+      assert.deepStrictEqual(l.extras.map((e) => e.k), opts.map((o) => (o.name !== undefined ? o.name : o.id)), `🔴 ${where}: line ${i} extras k = the recipe options`);
+      const { extras, ...rest } = l; return rest;
+    });
+    return canon({ ...x, snapshot: { ...x.snapshot, v: 1, lines } });
+  };
+  for (const [label, set] of [['OFF', now], ['ON', on]]) if (set) for (const rid of Object.keys(set)) if (set[rid].REORDER) set[rid].REORDER = peelSnapV2(set[rid].REORDER, `${label} ${rid} REORDER`);
+  assert.ok(Object.values(golden).some((g) => g.REORDER && g.REORDER.snapshot && g.REORDER.snapshot.v === 1), 'premise: the base golden holds S-D\'s v:1 snapshot (the peel is not vacuous)');
   for (const rid of Object.keys(golden)) for (const k of Object.keys(golden[rid])) {
     assert.deepStrictEqual(now[rid][k], golden[rid][k], `🔴 S2B-OFF ${rid} ${k}: differs from the base (e97f70f2) bytes`);
     console.log(`  ✓ ${++n} ${rid} ${k} byte-identical to the base`);

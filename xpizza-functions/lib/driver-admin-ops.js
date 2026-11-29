@@ -296,14 +296,32 @@ async function submitDriverProfile(params, deps) {
   return { ok: true };
 }
 
+// PLAN-3a-capp-member-reads (5) R2.9: an OPTIONAL firstName — the customer-facing first name Central types at approval — written in the
+// SAME CAS patch (approval and name atomic). Absent ⇒ today's behaviour exactly (both deployed Central clients send { uid } only).
+function firstNameParam(v, HttpsError) {
+  const n = require('../driver-first-name').normFirstName(v);
+  if (!n) throw new HttpsError('invalid-argument', 'Nombre para clientes inválido.');
+  return n;
+}
 async function approveDriver(params, deps) {
   const { HttpsError } = deps; const uid = params.uid; const actorUid = params.actorUid;
+  const firstName = params.firstName === undefined || params.firstName === null ? null : firstNameParam(params.firstName, HttpsError);
   await casTransition(uid, deps, (r) => {
     if (r.onboarding_state !== 'profile_submitted') throw new HttpsError('failed-precondition', 'El repartidor no tiene un perfil enviado para aprobar.');
-    return { onboarding_state: 'active', enabled: true, approved_by: actorUid, approved_at: deps.now, last_op: lastOp('approve', actorUid, deps.now) };
+    return { onboarding_state: 'active', enabled: true, approved_by: actorUid, approved_at: deps.now, last_op: lastOp('approve', actorUid, deps.now), ...(firstName ? { first_name: firstName } : {}) };
   });
   await syncAuthToAccount(uid, deps); // ensure Auth enabled
   appendOpLog(deps.db, uid, lastOp('approve', actorUid, deps.now));
+  return { ok: true };
+}
+
+// PLAN-3a-capp-member-reads (5) R2.9: set / replace a driver's customer-facing first name (dispatcher-gated in index.js, like every
+// S1b op). CAS on the record's version, an op-log entry; the record's state is never otherwise touched.
+async function setDriverFirstName(params, deps) {
+  const { db, HttpsError } = deps; const uid = params.uid; const actorUid = params.actorUid;
+  const firstName = firstNameParam(params.firstName, HttpsError);
+  await casTransition(uid, deps, () => ({ first_name: firstName, last_op: lastOp('first_name', actorUid, deps.now) }));
+  appendOpLog(db, uid, lastOp('first_name', actorUid, deps.now));
   return { ok: true };
 }
 
@@ -386,4 +404,5 @@ module.exports = {
   voidAccount, syncAuthToAccount, sweepAuthSync, casTransition,
   inviteDriver: admitted(inviteDriver, true), submitDriverProfile: admitted(submitDriverProfile), approveDriver: admitted(approveDriver),
   setDriverSuspended: admitted(setDriverSuspended), setDriverDeactivated: admitted(setDriverDeactivated), reactivate: admitted(reactivate),
+  setDriverFirstName: admitted(setDriverFirstName),   // the line's R2.9 op, through main's path-uid gate like every other op
 };

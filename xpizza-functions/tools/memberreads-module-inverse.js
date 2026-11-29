@@ -9,6 +9,12 @@
 // (3) dish_stats (5014e1295): catalog/public-menu.js's edits (the 1d.4 marker, the BODY_CONTRACT entry, the decoration call) as exact-text
 // hunks generated from `git diff -U1 5014e1295^ 5014e1295 -- catalog/public-menu.js` (each occurs exactly once); unapplying them returns
 // public-menu.js to 604e96ab5 byte-for-byte (unchanged between 604e96ab5 and 07a26c194). Composed into the 9 guards that fold it.
+// (4) price_snapshot v2 (579c086e6): reorder-normalize.js's same-line edits as exact-text replacement hunks (generated from
+// `git diff -U1 579c086e6^ 579c086e6 -- reorder-normalize.js`, one context line each side; each occurs exactly once); unapplying them
+// returns reorder-normalize.js to 604e96ab5 byte-for-byte (unchanged between 604e96ab5 and asm9b f55b41d0). Composed into the guards
+// that fold reorder-normalize.js to a fixed revision: keymode-wiring (already, via s1srv) and sd-wiring (outside its D4 raw-read layer).
+// (5) the rider first name (feat/rider-first-name-3a): its two edits INSIDE s1b's SHA-pinned callables block (approveDriver passes
+// first_name; the setDriverFirstName export), reverted here so every fold, s1b's own pin included, sees s1b's original bytes (advisor ruling).
 const BASE = '604e96ab5';
 const HUNKS = Object.freeze([
  {
@@ -105,6 +111,60 @@ const HUNKS = Object.freeze([
   "was": ""
  },
  {
+  "commit": "579c086e6",
+  "line": "my-orders-3a",
+  "after": ["aaeb8f277", "099c280e4"],
+  "label": "(4) price_snapshot v2: reorder-normalize.js hunk 1/4",
+  "file": "reorder-normalize.js",
+  "now": "const { itemPricingKey, extraPricingKey, resolvePriceTables } = require('./menu-pricing');\nconst { isValidPrice } = require('./price-valid');   // the ONE price-validity rule (the pricer's own)\n\n",
+  "was": "const { itemPricingKey, extraPricingKey, resolvePriceTables } = require('./menu-pricing');\n\n"
+ },
+ {
+  "commit": "579c086e6",
+  "line": "my-orders-3a",
+  "after": ["aaeb8f277", "099c280e4"],
+  "label": "(4) price_snapshot v2: reorder-normalize.js hunk 2/4",
+  "file": "reorder-normalize.js",
+  "now": "   COMMITTED prices when the recipe is first written and copied verbatim afterwards (materialize / claim never re-price).\n     { v:2, lines:[{ unit_cents, line_cents, extras? }] }  — aligned 1:1 with the recipe lines normalizeReorderItems keeps\n   unit_cents = the dish's menu price; line_cents = the line EXACTLY as charged. ONE pricer, untouched: line_cents is the existing\n",
+  "was": "   COMMITTED prices when the recipe is first written and copied verbatim afterwards (materialize / claim never re-price).\n     { v:1, lines:[{ unit_cents, line_cents }] }  — aligned 1:1 with the recipe lines normalizeReorderItems keeps\n   unit_cents = the dish's menu price; line_cents = the line EXACTLY as charged. ONE pricer, untouched: line_cents is the existing\n"
+ },
+ {
+  "commit": "579c086e6",
+  "line": "my-orders-3a",
+  "after": ["aaeb8f277", "099c280e4"],
+  "label": "(4) price_snapshot v2: reorder-normalize.js hunk 3/4",
+  "file": "reorder-normalize.js",
+  "now": "   priced on its own, so a dropped line drops from BOTH. Any line the pricer refuses ⇒ NO snapshot at all (never a partial one — the\n   client's generic disclosure covers it; a charged cart always prices). Client price fields on the body are never read.\n   PLAN-3a-capp-member-reads (4) R2.7 — v:2: each line also carries `extras: [{ k, c }]` — k = the recipe option key VERBATIM (the extra's\n   name or id, whichever the brand's tables key by, as DATA: a VALUE, never an RTDB key, so a catalog-valid name like «Salsa BBQ.» or «Queso/Cheddar» always\n   persists), c = that extra's PER-UNIT price in cents from the SAME committed tables (never × count / qty: the reader applies the brand's\n   multiplicity), in the recipe's option order. OMITTED when the line has no options (RTDB drops an empty array: absence = no extras).\n   An invalid extra price (the pricer's own isValidPrice) ⇒ that line is unpriced ⇒ NO snapshot. The snapshot is informational: no\n   pricer reads it, and every charged total is unchanged. */\nfunction normalizeReorderItemsWithPrices(bodyItems, restaurantId, tables = null) {\n  const { menu, extraPrices } = resolvePriceTables(restaurantId, tables);   // PIN B asserts the tag\n  if (!menu || !Array.isArray(bodyItems)) return { items: [], snapshot: null };\n",
+  "was": "   priced on its own, so a dropped line drops from BOTH. Any line the pricer refuses ⇒ NO snapshot at all (never a partial one — the\n   client's generic disclosure covers it; a charged cart always prices). Client price fields on the body are never read. */\nfunction normalizeReorderItemsWithPrices(bodyItems, restaurantId, tables = null) {\n  const { menu } = resolvePriceTables(restaurantId, tables);   // PIN B asserts the tag\n  if (!menu || !Array.isArray(bodyItems)) return { items: [], snapshot: null };\n"
+ },
+ {
+  "commit": "579c086e6",
+  "line": "my-orders-3a",
+  "after": ["aaeb8f277", "099c280e4"],
+  "label": "(4) price_snapshot v2: reorder-normalize.js hunk 4/4",
+  "file": "reorder-normalize.js",
+  "now": "    if (r.error || !Number.isInteger(r.total) || !Number.isInteger(unit)) { priced = false; continue; }\n    const opts = Array.isArray(one[0].options) ? one[0].options : [];\n    const extras = opts.map((o) => { const k = o.name !== undefined ? o.name : o.id; const p = (extraPrices || {})[k]; return isValidPrice(p) ? { k, c: p * 100 } : null; });\n    if (extras.some((e) => e === null)) { priced = false; continue; }\n    lines.push({ unit_cents: unit * 100, line_cents: r.total * 100, ...(extras.length ? { extras } : {}) });\n  }\n  // a TRUNCATED recipe ⇒ NO snapshot (Σ line_cents would no longer equal the charge; the client's generic disclosure covers it)\n  return { items, snapshot: priced && !truncated && items.length > 0 ? { v: 2, lines } : null };\n}\n",
+  "was": "    if (r.error || !Number.isInteger(r.total) || !Number.isInteger(unit)) { priced = false; continue; }\n    lines.push({ unit_cents: unit * 100, line_cents: r.total * 100 });\n  }\n  // a TRUNCATED recipe ⇒ NO snapshot (Σ line_cents would no longer equal the charge; the client's generic disclosure covers it)\n  return { items, snapshot: priced && !truncated && items.length > 0 ? { v: 1, lines } : null };\n}\n"
+ },
+ {
+  "commit": "(5a) this commit",
+  "line": "my-orders-3a",
+  "after": ["aaeb8f277", "099c280e4"],
+  "label": "(5) approveDriver passes the optional first_name",
+  "file": "index.js",
+  "now": "  return adminOps.approveDriver({ uid: request.data?.uid, actorUid: uid, firstName: request.data?.first_name }, { db, auth, HttpsError, now: Date.now() });   // first_name OPTIONAL (PLAN-3a-capp-member-reads (5))\n",
+  "was": "  return adminOps.approveDriver({ uid: request.data?.uid, actorUid: uid }, { db, auth, HttpsError, now: Date.now() });\n"
+ },
+ {
+  "commit": "(5a) this commit",
+  "line": "my-orders-3a",
+  "after": ["aaeb8f277", "099c280e4"],
+  "label": "(5) the setDriverFirstName export",
+  "file": "index.js",
+  "now": "// PLAN-3a-capp-member-reads (5): set / replace a driver's customer-facing FIRST NAME (driver_accounts/<uid>/first_name — what the\n// customer's rating sheet shows as «Tu repartidor, {Nombre}»). Dispatcher-gated like every S1b op.\nexports.setDriverFirstName = onCall({ region: 'us-central1' }, async (request) => {\n  const uid = request.auth?.uid; const db = getDatabase(); const auth = getAuth();\n  await adminOps.assertAdminEnabled(db, HttpsError);\n  await adminOps.assertDispatcherCaller(uid, request.auth?.token, { db, auth, HttpsError });   // S1b §2.0 dispatcher gate\n  return adminOps.setDriverFirstName({ uid: request.data?.uid, actorUid: uid, firstName: request.data?.first_name }, { db, auth, HttpsError, now: Date.now() });\n});\n\n",
+  "was": ""
+ },
+ {
   "commit": "capp-v6-v10-address",
   "after": ["aaeb8f277", "099c280e4"],
   "label": "V-10 (PLAN-capp-v6-gaps-r4): the deleteMyAddress + editMyAddress exports (advisor GO 11-27; edit mockup C9wiJNfW)",
@@ -138,4 +198,17 @@ function unapplyAfter(file, src, base) {
   }
   return out;
 }
-module.exports = { BASE, HUNKS, FILES, unapplyMemberReadsModule, unapplyAfter };
+// ONLY my-orders-3a's six hunks (`line: 'my-orders-3a'`: price_snapshot v2's reorder-normalize.js edits + the rider first name's two
+// index.js edits), for a fold pinned to a revision that has main's newer member-reads hunks but not this line (the line landed on
+// dceaa384c, asm15): it peels exactly what that revision lacks and nothing else (the full layer would over-peel main's later hunks).
+function unapplyMyOrders3a(file, src) {
+  let out = src;
+  for (const h of HUNKS) {
+    if (h.file !== file || h.line !== 'my-orders-3a') continue;
+    const n = out.split(h.now).length - 1;
+    if (n !== 1) throw new Error(`memberreads-module-inverse: ${file}: a hunk occurs ${n} times (expected exactly 1)`);
+    out = out.replace(h.now, () => h.was);
+  }
+  return out;
+}
+module.exports = { BASE, HUNKS, FILES, unapplyMemberReadsModule, unapplyAfter, unapplyMyOrders3a };

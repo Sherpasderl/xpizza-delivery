@@ -33,20 +33,8 @@ admin.initializeApp({ projectId: PROJECT_ID, databaseURL: RTDB_URL });
 const rtdb = admin.database();
 const nodeRef = rtdb.ref(`order_control/${args.rid}`);
 
-// the credential's identity: a service-account key names itself; a user ADC token is asked of Google's tokeninfo
-async function resolvePrincipal() {
-  if (process.env.FIREBASE_DATABASE_EMULATOR_HOST) return 'emulator (no credential)';
-  const { GoogleAuth } = require('google-auth-library');
-  const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/cloud-platform'] });
-  const creds = await auth.getCredentials().catch(() => ({}));
-  if (creds && creds.client_email) return creds.client_email;
-  const token = await (await auth.getClient()).getAccessToken();
-  const t = token && (token.token || token);
-  const r = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(t)}`);
-  const j = r.ok ? await r.json() : {};
-  if (j && typeof j.email === 'string' && j.email) return j.email;
-  throw new Error('the credential has no email identity (re-run `gcloud auth application-default login`)');
-}
+// the credential's identity (tools/principal.js — one source; the email is the audit field, unchanged)
+const { resolvePrincipal } = require('./principal');
 
 async function serverNowEstimate() {
   const off = (await rtdb.ref('.info/serverTimeOffset').once('value')).val();

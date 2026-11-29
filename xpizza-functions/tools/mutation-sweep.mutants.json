@@ -4014,8 +4014,8 @@
   "slice": "c5",
   "label": "retirement writes a state acquireHostedAttempt still reads as in_progress",
   "file": "hosted-charge-flow.js",
-  "from": "    .update({ hosted_state: 'failed_create', failed_create_reason: reason, updated_at: now })",
-  "to": "    .update({ hosted_state: 'creating', failed_create_reason: reason, updated_at: now })",
+  "from": "    .update({ hosted_state: 'failed_create', failed_create_reason: reason, updated_at: now, ...(createEvidence ? { create_evidence: createEvidence } : {}) })",
+  "to": "    .update({ hosted_state: 'creating', failed_create_reason: reason, updated_at: now, ...(createEvidence ? { create_evidence: createEvidence } : {}) })",
   "command": [
    "node",
    "hosted-charge-flow.test.js"
@@ -16265,7 +16265,7 @@
   "slice": "tracker",
   "label": "name from anyone",
   "file": "tracking/recompute.js",
-  "from": "  const name = !O ? null : (deps.resolveName ? await deps.resolveName(db, O) : driverNameFrom(O, driverRecord));",
+  "from": "  const name = !O ? null : (deps.resolveName ? await deps.resolveName(db, O) : driverNameFrom(O, driverRecord, await require('../driver-first-name').readFirstName(db, O)));",
   "to": "  const name = 'Uno';",
   "command": [
    "node",
@@ -16554,13 +16554,17 @@
  {
   "id": "trk-r10-c-m3-no-canonical",
   "slice": "tracker",
-  "label": "no canonical",
+  "label": "no first-name precedence (was: no canonical map — the map retired for driver_accounts first_name, PLAN-3a-capp-member-reads (5))",
   "file": "tracking/driver-name.js",
-  "from": "  if (DRIVER_DISPLAY_NAMES[uid]) return DRIVER_DISPLAY_NAMES[uid];\n",
+  "from": "  const first = normFirstName(firstName);\n  if (first) return first;\n",
   "to": "",
   "command": [
    "node",
    "tracking/driver-name.test.js"
+  ],
+  "kills_with": [
+   "× first_name",
+   "a valid first_name is step 1"
   ]
  },
  {
@@ -29954,8 +29958,8 @@
   "slice": "gsrv",
   "label": "chargeUidOf: the tombstone is ignored (not the handler's identity rules)",
   "file": "checkout-guest-gate.js",
-  "from": "          return attributionUid(dec, tomb.exists());",
-  "to": "          return attributionUid(dec, false);",
+  "from": "          return require('./member-auth').cappMemberUid(getDatabase(), require('./client-floor').readClientHeaders(req), attributionUid(dec, tomb.exists()));   // S-3: capp only",
+  "to": "          return require('./member-auth').cappMemberUid(getDatabase(), require('./client-floor').readClientHeaders(req), attributionUid(dec, false));   // S-3: capp only",
   "command": [
    "node",
    "checkout-guest-gate.test.js"
@@ -32931,8 +32935,8 @@
   "slice": "sd",
   "label": "S-D: line_cents = unit × qty (drops extras — not the line as charged)",
   "file": "reorder-normalize.js",
-  "from": "    lines.push({ unit_cents: unit * 100, line_cents: r.total * 100 });",
-  "to": "    lines.push({ unit_cents: unit * 100, line_cents: unit * 100 * one[0].qty });",
+  "from": "    lines.push({ unit_cents: unit * 100, line_cents: r.total * 100, ...(extras.length ? { extras } : {}) });",
+  "to": "    lines.push({ unit_cents: unit * 100, line_cents: unit * 100 * one[0].qty, ...(extras.length ? { extras } : {}) });",
   "command": [
    "node",
    "reorder-price-snapshot.test.js"
@@ -33784,8 +33788,8 @@
   "slice": "pc",
   "label": "config plane: a malformed projection is trusted",
   "file": "platform-config/reader.js",
-  "from": "      fields = S.validateFields(decodeFields(raw.fields));\n    } catch (_) { return fromLkg(rid); }",
-  "to": "      fields = decodeFields(raw.fields);\n    } catch (_) { return fromLkg(rid); }",
+  "from": "      const v = S.readKnownSections(decodeFields(raw.fields));            // B1: known sections strict, unknown sections ignored",
+  "to": "      const v = { fields: decodeFields(raw.fields), unknown: [] };            // B1: known sections strict, unknown sections ignored",
   "command": [
    "node",
    "platform-config/platform-config.test.js"
@@ -34012,8 +34016,8 @@
   "slice": "pc",
   "label": "§1 run 5: the reader validates the raw RTDB node (no decode ⇒ unavailable)",
   "file": "platform-config/reader.js",
-  "from": "      fields = S.validateFields(decodeFields(raw.fields));",
-  "to": "      fields = S.validateFields(raw.fields);",
+  "from": "S.readKnownSections(decodeFields(raw.fields))",
+  "to": "S.readKnownSections(raw.fields)",
   "command": [
    "node",
    "platform-config/platform-config.test.js"
@@ -39858,7 +39862,7 @@
   "id": "ls3-p01-food-base",
   "slice": "ledger-s3",
   "label": "ledger S3 projector: p01-food-base",
-  "file": "ledger/projector.js",
+  "file": "food-total.js",
   "from": "return { total, tip, env, gross, promo, netEnv, food: total - netEnv - tip };",
   "to": "return { total, tip, env, gross, promo, netEnv, food: pos(alloc.food && alloc.food.subtotal_cents) };",
   "command": [
@@ -46091,6 +46095,66 @@
   ]
  },
  {
+  "id": "v3s-01",
+  "slice": "capp-v6-v3",
+  "label": "V-3: the token gated on the HISTORY ROW status, not the canonical order",
+  "file": "my-orders.js",
+  "from": "    ...(trackTokenOf(o) !== null ? { track_token: trackTokenOf(o) } : {}),",
+  "to": "    ...(trackTokenOf({ ...o, status: entry.status }) !== null ? { track_token: trackTokenOf({ ...o, status: entry.status }) } : {}),",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V3S-FINAL"
+  ]
+ },
+ {
+  "id": "v3s-02",
+  "slice": "capp-v6-v3",
+  "label": "V-3: pre-live statuses not excluded",
+  "file": "my-orders.js",
+  "from": "isActive(o.status) && !PRE_LIVE.has(o.status) &&",
+  "to": "isActive(o.status) &&",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V3S-PRELIVE pending_payment"
+  ]
+ },
+ {
+  "id": "v3s-03",
+  "slice": "capp-v6-v3",
+  "label": "V-3: the key is null-filled instead of absent",
+  "file": "my-orders.js",
+  "from": "    ...(trackTokenOf(o) !== null ? { track_token: trackTokenOf(o) } : {}),",
+  "to": "    track_token: trackTokenOf(o),",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 R7: the terminal receipt is exactly the whitelist"
+  ]
+ },
+ {
+  "id": "v3s-04",
+  "slice": "capp-v6-v3",
+  "label": "V-3: terminal status not excluded",
+  "file": "my-orders.js",
+  "from": "const trackTokenOf = (o) => (isActive(o.status) && ",
+  "to": "const trackTokenOf = (o) => (",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 the receipt leaked"
+  ]
+ },
+ {
   "id": "v10-01",
   "slice": "capp-v6-v10",
   "label": "V-10: deleting the selection does not bump the rev",
@@ -46193,6 +46257,186 @@
   ],
   "kills_with": [
    "✗ 🔴 V10-EDIT-STALE: a form-changed selection ⇒ 409"
+  ]
+ },
+ {
+  "id": "pay1-01",
+  "slice": "payouts-s1",
+  "label": "S1: createOp OVERWRITES an existing op",
+  "file": "ledger/ops.js",
+  "from": "    return undefined;   // never an overwrite",
+  "to": "    return { ...full, recorded_at: { '.sv': 'timestamp' } };",
+  "command": [
+   "node",
+   "ledger/ops.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 OPS-ONCE: recorded_at is never moved"
+  ]
+ },
+ {
+  "id": "pay1-02",
+  "slice": "payouts-s1",
+  "label": "S1: the tip absorb ignores the driver entitlement",
+  "file": "ledger/ops.js",
+  "from": "  if (!isObj(order) || typeof order.delivered_by_driver_uid !== 'string' || !order.delivered_by_driver_uid) return null;   // not driver-entitled",
+  "to": "  if (!isObj(order)) return null;",
+  "command": [
+   "node",
+   "ledger/ops.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 TIP-ABSORB-NONE: not driver-entitled"
+  ]
+ },
+ {
+  "id": "pay1-03",
+  "slice": "payouts-s1",
+  "label": "S1: an unbalanced op is accepted",
+  "file": "ledger/ops.js",
+  "from": "    if (dr !== cr) return 'unbalanced';",
+  "to": "    if (dr < 0) return 'unbalanced';",
+  "command": [
+   "node",
+   "ledger/ops.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 OPS-SHAPE: unbalanced (tip_absorb)"
+  ]
+ },
+ {
+  "id": "pay1-04",
+  "slice": "payouts-s1",
+  "label": "S1: zero_balance allowed on any family",
+  "file": "ledger/ops.js",
+  "from": "    if (b.family !== 'opening' || b.zero_balance !== true || b.lines !== undefined) return 'bad_zero_balance';",
+  "to": "    if (b.zero_balance !== true || b.lines !== undefined) return 'bad_zero_balance';",
+  "command": [
+   "node",
+   "ledger/ops.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 OPS-ZERO: zero on another family"
+  ]
+ },
+ {
+  "id": "pay1-05",
+  "slice": "payouts-s1",
+  "label": "S1: an empty links {} is accepted",
+  "file": "ledger/ops.js",
+  "from": "isObj(b.links) && Object.keys(b.links).length && Object.values(b.links)",
+  "to": "isObj(b.links) && Object.values(b.links)",
+  "command": [
+   "node",
+   "ledger/ops.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 OPS-EMPTY: links {}"
+  ]
+ },
+ {
+  "id": "pay2-01",
+  "slice": "payouts-s2",
+  "label": "S2: a seal sees entries recorded after its cut",
+  "file": "ledger/payee-map.js",
+  "from": "    if (e.rid !== rid || e.from > at || !(e.recorded_at < before)) continue;",
+  "to": "    if (e.rid !== rid || e.from > at) continue;",
+  "command": [
+   "node",
+   "tools/payout-payee.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MAP-SEAL: the seal's view is fixed"
+  ]
+ },
+ {
+  "id": "pay2-02",
+  "slice": "payouts-s2",
+  "label": "S2: the reader honours a late commit",
+  "file": "ledger/payee-map.js",
+  "from": "  if (!(e.from > e.recorded_at)) return null;\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/payout-payee.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MAP-LATE: the reader ignores it"
+  ]
+ },
+ {
+  "id": "pay2-03",
+  "slice": "payouts-s2",
+  "label": "S2: no lead — from == now accepted",
+  "file": "ledger/payee-map.js",
+  "from": "from < now + MIN_LEAD_MS) refusals.push('retro');",
+  "to": "from < now) refusals.push('retro');",
+  "command": [
+   "node",
+   "tools/payout-payee.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MAP-CLOCK: within the lead"
+  ]
+ },
+ {
+  "id": "pay2-04",
+  "slice": "payouts-s2",
+  "label": "S2: a service account passes the owner gate",
+  "file": "tools/payout-owner-gate.js",
+  "from": "  if (info.source !== 'user_token' || /\\.gserviceaccount\\.com$/.test(email)) return { refusal: 'not_a_human_account' };",
+  "to": "  if (info.source === 'emulator') return { refusal: 'not_a_human_account' };",
+  "command": [
+   "node",
+   "tools/payout-payee.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 OWNER-GATE: not_a_human_account"
+  ]
+ },
+ {
+  "id": "pay2-05",
+  "slice": "payouts-s2",
+  "label": "S2: masked() leaks the full account",
+  "file": "ledger/payee-record.js",
+  "from": "account_last4: rec.bank.account_number.slice(-4)",
+  "to": "account_last4: rec.bank.account_number",
+  "command": [
+   "node",
+   "tools/payout-payee.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 REC-MASK"
+  ]
+ },
+ {
+  "id": "pay2-06",
+  "slice": "payouts-s2",
+  "label": "S2: an uncached refusal aborts locally",
+  "file": "tools/payout-payee-core.js",
+  "from": "    const { stored, refusals } = MAP.planEntry(log, { rid, payee, from }, serverNow());\n    if (refusals.length) { out = { refusals }; return cur === null ? null : undefined; }",
+  "to": "    const { stored, refusals } = MAP.planEntry(log, { rid, payee, from }, serverNow());\n    if (refusals.length) { out = { refusals }; return undefined; }",
+  "command": [
+   "node",
+   "tools/payout-payee.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MAP-UNCACHED: re-planned on the real node"
+  ]
+ },
+ {
+  "id": "pay2-07",
+  "slice": "payouts-s2",
+  "label": "S2: a numeric RTN passes",
+  "file": "ledger/payee-record.js",
+  "from": "  if (!str(r.rtn) || !RTN_RE.test(r.rtn)) return 'rtn';",
+  "to": "  if (!RTN_RE.test(r.rtn)) return 'rtn';",
+  "command": [
+   "node",
+   "tools/payout-payee.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 REC-SHAPE: rtn"
   ]
  },
  {

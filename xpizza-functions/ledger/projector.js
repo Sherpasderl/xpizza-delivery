@@ -77,12 +77,9 @@ function attemptFacts(aid, a, refunds) {
   return { kind: 'sale', amount, reversed, pending };
 }
 
-// the snapshot's money parts — the food the customer paid = total − NET envío − tip (S6's report uses this ONE formula)
-function foodParts(alloc) {
-  const total = pos(alloc.total_cents); const tip = pos(alloc.tip_cents); const env = alloc.envio || {};
-  const gross = pos(env.delivery_cents); const promo = Math.min(pos(env.promo_discount_cents), gross); const netEnv = gross - promo;
-  return { total, tip, env, gross, promo, netEnv, food: total - netEnv - tip };
-}
+// the snapshot's money parts — the food the customer paid = total − NET envío − tip (S6's report uses this ONE formula; it lives in
+// food-total.js, shared with the delivery-PIN decision)
+const { foodParts } = require('../food-total');
 function projectOrder(src, { rateBp } = {}) {
   const { orderId, order, alloc, attempts, sdk, refunds, rewardState } = src || {};
   const reasons = new Set(); const out = [];
