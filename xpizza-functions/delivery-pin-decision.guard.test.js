@@ -20,7 +20,7 @@ assert.ok(/DP\.appDelivery\(snap\)/.test(code('order-private.js')), '🔴 placem
 ok('the PIN decision (delivery-pin.js, order-private.js) reads the snapshot\'s resolved mode, never a client header');
 
 // ONE validator: the domain's numbers live in delivery-pin-config.js only
-assert.ok(/PC\.effective\(raw\)/.test(dp) && /const clampAttempts = \(x\) => \(PC\.okAttempts\(x\) \? x : DEFAULT_MAX_ATTEMPTS\);/.test(dp), '🔴 the readers go through delivery-pin-config');
+assert.ok(/PC\.effective\(raw\)/.test(dp) && !/isSafeInteger\(x\) && x >= 3 && x <= 10/.test(dp) && !/okCents/.test(dp), '🔴 the readers go through delivery-pin-config (no second copy of a domain check)');
 for (const f of ['delivery-pin.js', 'delivery-pin-admin.js', 'order-private.js', 'delivery-pin-endpoints.js']) {
   assert.ok(!/\b(150000|2000000)\b/.test(code(f)) && !/>= ?3\b[^\n]*<= ?10\b/.test(code(f)), `🔴 ${f} restates the setting's domain`);
 }

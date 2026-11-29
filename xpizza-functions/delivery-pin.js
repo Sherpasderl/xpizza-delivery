@@ -117,7 +117,7 @@ const FINAL = require('./sweep-pending').HEAL_TERMINAL_STATUSES;
 const FINAL_STATUSES = FINAL;
 const PIN_RE = /^\d{4}$/;
 const REASONS = new Set(['no_contesta', 'sin_codigo', 'codigo_no_funciona', 'otro']);
-const clampAttempts = (x) => (PC.okAttempts(x) ? x : DEFAULT_MAX_ATTEMPTS);   // the ONE attempts domain (delivery-pin-config.js)
+// max_attempts needs no clamp here: ctx.cfg is readPinConfig's answer, already inside the ONE attempts domain (delivery-pin-config.js)
 const res = (status, body) => ({ status, body });
 const sameStr = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 // the order is live and the caller (or, for Central, SOMEONE) is the current delivery task owner
@@ -136,7 +136,7 @@ async function verifyCore(db, { uid, orderId, pin, now }) {
   const ctx = await taskCtx(db, orderId); if (ctx.refuse) return ctx.refuse;
   if (!ctx.task || ctx.task.assigned_driver_id !== uid) return res(403, { ok: false, reason: 'not_task_owner' });
   await ensurePin(db, orderId, now);
-  const max = clampAttempts(ctx.cfg.max_attempts); let out = res(409, { ok: false, reason: 'not_required' });
+  const max = ctx.cfg.max_attempts; let out = res(409, { ok: false, reason: 'not_required' });
   await db.ref(`delivery_pins/${orderId}`).transaction((cur) => {
     if (cur === null) { out = res(409, { ok: false, reason: 'not_required' }); return null; }
     if (!cur || typeof cur !== 'object' || typeof cur.pin !== 'string') { out = res(409, { ok: false, reason: 'not_required' }); return undefined; }
@@ -161,7 +161,7 @@ async function stateCore(db, { uid, orderId, now = Date.now() }) {
   if (!pinEnforced(ctx.cfg, ctx.rid)) return res(200, { ok: true, state: 'bypassed' });
   if (cleared(cur, uid)) return res(200, { ok: true, state: 'cleared', ...(cur.cleared.via === 'override' ? { override: { at: cur.cleared.at, reason: cur.cleared.reason } } : {}) });
   if (cur.locked_at != null) return res(200, { ok: true, state: 'locked' });
-  return res(200, { ok: true, state: 'open', attempts_left: clampAttempts(ctx.cfg.max_attempts) - (Number.isSafeInteger(cur.attempts) ? cur.attempts : 0) });
+  return res(200, { ok: true, state: 'open', attempts_left: ctx.cfg.max_attempts - (Number.isSafeInteger(cur.attempts) ? cur.attempts : 0) });
 }
 
 async function overrideCore(db, { by, orderId, reason, note = '', now }) {

@@ -14,18 +14,18 @@ ok('an absent node is compatible (the defaults); a node that is not an object is
 
 const T = (v) => P.classify({ min_food_cents: v });
 assert.deepStrictEqual([undefined, 150000, 10000, 2000000, 9900, 1, 0, 2000100, 99999999, 10050, 'lots', 1.5].map((v) => (v === undefined ? P.classify({}) : T(v)).threshold),
-  ['absent', 'in_domain', 'in_domain', 'in_domain', 'below_min', 'below_min', 'below_min', 'above_max', 'above_max', 'malformed', 'malformed', 'malformed']);
-assert.deepStrictEqual([undefined, 3, 10, 2, 11, 'x'].map((v) => P.classify(v === undefined ? {} : { max_attempts: v }).attempts), ['absent', 'in_domain', 'in_domain', 'below_min', 'above_max', 'malformed']);
+  ['absent', 'in_domain', 'in_domain', 'in_domain', 'below_min', 'below_min', 'below_min', 'above_max', 'above_max', 'malformed', 'malformed', 'malformed'], '🔴 PF-THRESHOLD-CLASS: every boundary');
+assert.deepStrictEqual([undefined, 3, 10, 2, 11, 'x'].map((v) => P.classify(v === undefined ? {} : { max_attempts: v }).attempts), ['absent', 'in_domain', 'in_domain', 'below_min', 'above_max', 'malformed'], '🔴 PF-ATTEMPTS-CLASS: every boundary');
 assert.deepStrictEqual([T(150000), T(90000), T(1), T(99999999), T(10050), T('lots')].map((c) => [c.threshold_decision_changes, c.incompatible]),
-  [[false, []], [false, []], [true, ['threshold']], [true, ['threshold']], [true, ['threshold']], [false, ['threshold']]]);
+  [[false, []], [false, []], [true, ['threshold']], [true, ['threshold']], [true, ['threshold']], [false, ['threshold']]], '🔴 PF-THRESHOLD-HALT: an out-of-domain threshold is incompatible; «changes» is honest');
 ok('threshold / attempts classes at every boundary; «changes» says when the old and the new reader would decide on a different threshold');
 
 const sel = P.classify({ enforce_all: true, enforce_rids: { r_a: true, r_b: true }, rollout: { stage: 'canary_ok', canary_rids: { r_a: true } }, pending_audit: { 3: {}, 4: {} } });
 assert.deepStrictEqual([sel.enforce_all, sel.enforce_rids, sel.enforce_rids_count, sel.rollout, sel.stage, sel.canary_count, sel.pending_audit_count, sel.selector_fits_stage, sel.incompatible],
-  ['true', 'well_formed', 2, 'valid', 'canary_ok', 1, 2, false, ['selector_outside_stage']]);
-assert.deepStrictEqual(P.classify({ enforce_all: 'true', enforce_rids: { r_a: 1 }, rollout: { stage: 'LIVE' } }).incompatible, ['enforce_all', 'enforce_rids', 'rollout']);
+  ['true', 'well_formed', 2, 'valid', 'canary_ok', 1, 2, false, ['selector_outside_stage']], '🔴 PF-SELECTOR-STAGE: a selector outside its stage is incompatible');
+assert.deepStrictEqual(P.classify({ enforce_all: 'true', enforce_rids: { r_a: 1 }, rollout: { stage: 'LIVE' } }).incompatible, ['enforce_all', 'enforce_rids', 'rollout'], '🔴 PF-SHAPES: malformed selector / rollout shapes');
 assert.deepStrictEqual(P.classify({ enforce_rids: { r_a: true } }).incompatible, ['selector_outside_stage'], 'enforcement stored with no rollout node (dark) is incompatible: the owner sets the stage first');
-assert.deepStrictEqual(P.classify({ enforce_all: true, rollout: { stage: 'all_ok' } }).incompatible, []);
+assert.deepStrictEqual(P.classify({ enforce_all: true, rollout: { stage: 'all_ok' } }).incompatible, [], '🔴 PF-ALL-OK: enforce_all at all_ok is compatible');
 ok('selector and rollout shapes; a selector outside its stage is incompatible');
 
 // names and counts only: no stored value, restaurant id or uid in any printed line

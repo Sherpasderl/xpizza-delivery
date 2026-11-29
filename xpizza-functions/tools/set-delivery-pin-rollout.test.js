@@ -9,13 +9,13 @@ const C = require('./set-delivery-pin-rollout-core');
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
-assert.deepStrictEqual(C.parseArgs(['--project', 'p', '--stage', 'dark']), { stage: 'dark', canary_rids: {}, apply: false }, 'dry run by default');
-assert.deepStrictEqual(C.parseArgs(['--stage=all_ok', '--apply']), { stage: 'all_ok', canary_rids: {}, apply: true });
-assert.deepStrictEqual(C.parseArgs(['--stage', 'canary_ok', '--canary', 'r_a, r_b']), { stage: 'canary_ok', canary_rids: { r_a: true, r_b: true }, apply: false });
+assert.deepStrictEqual(C.parseArgs(['--project', 'p', '--stage', 'dark']), { stage: 'dark', canary_rids: {}, apply: false }, '🔴 RC-DRY: a dry run by default');
+assert.deepStrictEqual(C.parseArgs(['--stage=all_ok', '--apply']), { stage: 'all_ok', canary_rids: {}, apply: true }, '🔴 RC-APPLY: --apply is the only way to write');
+assert.deepStrictEqual(C.parseArgs(['--stage', 'canary_ok', '--canary', 'r_a, r_b']), { stage: 'canary_ok', canary_rids: { r_a: true, r_b: true }, apply: false }, '🔴 RC-CANARY: the canary list');
 for (const [argv, re] of [[[], /--stage must be one of dark \| canary_ok \| all_ok/], [['--stage', 'live'], /--stage must be one of/], [['--stage', 'canary_ok'], /needs --canary/],
   [['--stage', 'dark', '--canary', 'r_a'], /only for --stage canary_ok/], [['--stage', 'canary_ok', '--canary', 'r_a,r_a'], /distinct, well-formed/], [['--stage', 'canary_ok', '--canary', 'R A'], /distinct, well-formed/],
   [['--stage', 'canary_ok', '--canary', ''], /comma-separated list/], [['--stage', 'dark', '--stage', 'all_ok'], /given twice/], [['--stage', 'dark', '--force'], /unknown argument --force/], [['--stage', 'dark', '--apply=yes'], /takes no value/]]) {
-  const r = C.parseArgs(argv); assert.ok(r.error && re.test(r.error), `🔴 ${JSON.stringify(argv)} ⇒ ${JSON.stringify(r)}`);
+  const r = C.parseArgs(argv); assert.ok(r.error && re.test(r.error), `🔴 RC-ARGS: ${JSON.stringify(argv)} ⇒ ${JSON.stringify(r)}`);
 }
 ok('arguments: dry run unless --apply; --stage required and known; --canary only with canary_ok, distinct well-formed ids; unknown / repeated arguments refused');
 
