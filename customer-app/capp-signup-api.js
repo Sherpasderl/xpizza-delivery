@@ -353,7 +353,10 @@
       ts: Number.isFinite(x.ts) ? x.ts : null, restaurant: x.restaurant, order_type: type, status: str(x.status), lines, items_text: str(x.items_text), totals,
       tender: { method, ...(method === 'cash' && isInt(tn.cash_tendered_cents) ? { cash_tendered_cents: tn.cash_tendered_cents } : {}) },
       ...(a ? { address: { detected: str(a.detected), details: str(a.details), area: str(a.area) } } : {}),
-      ...(snapShape(x.price_snapshot) ? { price_snapshot: snapShape(x.price_snapshot) } : {}) };   // C-3r v2: the reorder's snapshot (receipt-only)
+      ...(snapShape(x.price_snapshot) ? { price_snapshot: snapShape(x.price_snapshot) } : {}),   // C-3r v2: the reorder's snapshot (receipt-only)
+      // V-3 (b) (3a fb308456f): the tracking token of the caller's OWN live order, for its cross-device tracker — a string only, never
+      // stored; the shell checks it with the ONE token rule (CappOrder.TOKEN_RE) before any use
+      ...(typeof x.track_token === 'string' && x.track_token.length <= 128 ? { track_token: x.track_token } : {}) };
   }
   // C-2: getMyRating's 200 body, field by field (the S-A(d) contract) — a malformed body is a failure, never a guess
   const ts = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);

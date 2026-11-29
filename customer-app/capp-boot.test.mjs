@@ -110,6 +110,15 @@ test('N2: fetchDirectory — no endpoint configured ⇒ { status: 0 } with NO re
   assert.deepEqual(await b.c.opts.fetchDirectory(null), { status: 200, body: { ok: 1 }, etag: '"d"' }); assert.equal(calls[0], `${RT0.functions_base}/dirX`);
 });
 
+test('Codex #496: readPublic hands the caller\'s abort signal to the REAL fetch (the request and its body abort with it); without one, nothing changes', async () => {
+  const calls = []; const { c, CappShellUI } = capture();
+  Boot.boot({}, { runtime: RT(), CappShellUI, CappSignupApi, fetch: async (u, i) => { calls.push([u, i]); return res(200, null); } });
+  const ac = new AbortController();
+  await c.opts.readPublic('https://rtdb.test/order_tracking/tok_abcdefgh12.json', { signal: ac.signal });
+  await c.opts.readPublic('https://rtdb.test/x.json');
+  assert.equal(calls[0][1].signal, ac.signal, '🔴 C496-SIGNAL: the transport receives the abort signal');
+  assert.deepEqual(calls[1][1], { method: 'GET', cache: 'no-store' }, 'a read without a signal is unchanged');
+});
 test('N2: readAvailability is FAIL-OPEN null and never guesses an availability identity (advisor ruling; the envelope will carry it — LAUNCH BLOCKER)', async () => {
   let fetched = 0; const { c, CappShellUI } = capture();
   Boot.boot({}, { runtime: RT(), CappShellUI, CappSignupApi, fetch: async () => { fetched++; return res(200, { anything: false }); } });
