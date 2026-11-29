@@ -36688,8 +36688,8 @@
   "slice": "c6-desk",
   "label": "C-6d: the shell never passes the desk view to the order screen (a placed order on the desk keeps the phone order)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "desk: !!v.desk,",
-  "to": "desk: false,",
+  "from": "helpOk: !!supportWa(), desk: !!v.desk })",
+  "to": "helpOk: !!supportWa(), desk: false })",
   "command": [
    "node",
    "--test",
@@ -37414,8 +37414,8 @@
   "slice": "c3r-v2",
   "label": "R3.2: the receipt drops its price_snapshot",
   "file": "../customer-app/capp-signup-api.js",
-  "from": "...(snapShape(x.price_snapshot) ? { price_snapshot: snapShape(x.price_snapshot) } : {}) };",
-  "to": "};",
+  "from": "...(snapShape(x.price_snapshot) ? { price_snapshot: snapShape(x.price_snapshot) } : {}),",
+  "to": "...{},",
   "command": [
    "node",
    "--test",
@@ -38998,8 +38998,8 @@
   "slice": "capp-push",
   "label": "the order line ignores push",
   "file": "../customer-app/capp-order.js",
-  "from": "${typeof c.pushLine === 'string' && c.pushLine ? esc(c.pushLine) : 'Te avisamos por WhatsApp'}",
-  "to": "Te avisamos por WhatsApp",
+  "from": "typeof c.pushLine === 'string' && c.pushLine ? esc(c.pushLine) : 'Te avisamos por WhatsApp'}</span></div>`",
+  "to": "'Te avisamos por WhatsApp'}</span></div>`",
   "command": [
    "node",
    "--test",
@@ -42376,8 +42376,8 @@
   "slice": "r3-rs",
   "label": "r3 restart: the wipe skips the active order (her tracking token stays)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "const MEMBER_REC = /^capp:(?:active_order|rate_nudge|",
-  "to": "const MEMBER_REC = /^capp:(?:rate_nudge|",
+  "from": "const MEMBER_REC = /^capp:(?:active_order|guest_orders|rate_nudge|",
+  "to": "const MEMBER_REC = /^capp:(?:guest_orders|rate_nudge|",
   "command": [
    "node",
    "--test",
@@ -46153,6 +46153,261 @@
   ],
   "kills_with": [
    "✗ 🔴 the receipt leaked"
+  ]
+ },
+ {
+  "id": "v3-01",
+  "slice": "v3pedidos",
+  "label": "V-3a Pedidos read states (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): a failed read with nothing else shows a blank list (no error block)",
+  "file": "../customer-app/capp-home.js",
+  "from": "    const body = o.phase === 'error' && !act.length\n",
+  "to": "    const body = false\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-ERR ",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-ERR: a failed read draws no error state"
+  ]
+ },
+ {
+  "id": "v3-02",
+  "slice": "v3pedidos",
+  "label": "V-3a Pedidos read states (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): a failed read under the active card drops the sand line",
+  "file": "../customer-app/capp-home.js",
+  "from": "        ? `<div class=\"olist\">${act.map(card).join('')}</div><div class=\"sandline act\" role=\"status\"><span>No cargaron tus pedidos anteriores.</span><button class=\"retry\" data-act=\"orders-retry\">Reintentar</button></div>`",
+  "to": "        ? `<div class=\"olist\">${act.map(card).join('')}</div>`",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-ERR-ACTIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-ERR-ACTIVE: not the sand line under the card"
+  ]
+ },
+ {
+  "id": "v3-03",
+  "slice": "v3pedidos",
+  "label": "V-3a Pedidos read states (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): no loading line while the read is out",
+  "file": "../customer-app/capp-home.js",
+  "from": "<p class=\"note oload\" role=\"status\">Cargando tus pedidos…</p>",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-LOAD",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-LOAD: no loading line while the read is out"
+  ]
+ },
+ {
+  "id": "v3-04",
+  "slice": "v3pedidos",
+  "label": "V-3a Pedidos read states (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): «Reintentar» reads nothing",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (a === 'orders-retry') { loadOrders(); return renderNow(); }",
+  "to": "      if (a === 'orders-retry') { return renderNow(); }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-ERR ",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-ERR: «Reintentar» did not read again"
+  ]
+ },
+ {
+  "id": "v3-05",
+  "slice": "v3pedidos",
+  "label": "V-3 (c) guest «Los de este teléfono» (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): the placement never writes the guest's snapshot",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "saveActive(); guestSnap(S.order);   // V-3 (c): a guest's order joins its list",
+  "to": "saveActive();   // V-3 (c): a guest's order joins its list",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-GUEST ",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST: the placement wrote the phone's snapshot"
+  ]
+ },
+ {
+  "id": "v3-06",
+  "slice": "v3pedidos",
+  "label": "V-3 (c) guest «Los de este teléfono» (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): a non-final row the phone can no longer follow reads as finished (no «Sin seguimiento»)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "CappOrder.FINAL.has(g.last_status) ? null : ['Sin seguimiento'",
+  "to": "true ? null : ['Sin seguimiento'",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-GUEST-EXPIRED",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST-EXPIRED: the exception line (Q2)"
+  ]
+ },
+ {
+  "id": "v3-07",
+  "slice": "v3pedidos",
+  "label": "V-3 (c) guest «Los de este teléfono» (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): a sign-in leaves the guest's list on the device",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (who && who.startsWith('u:')) { try { if (storage) storage.removeItem(GUEST_ORDERS_KEY); } catch (_) {} }",
+  "to": "      if (false) { try { if (storage) storage.removeItem(GUEST_ORDERS_KEY); } catch (_) {} }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-GUEST-WIPE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST-WIPE: the snapshot is gone from the device"
+  ]
+ },
+ {
+  "id": "v3-08",
+  "slice": "v3pedidos",
+  "label": "V-3 (c) guest «Los de este teléfono» (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): the snapshot keeps the tracking token",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const row = { order_id: od.order_id, rid: od.rid,",
+  "to": "      const row = { order_id: od.order_id, token: od.token, rid: od.rid,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-GUEST ",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST: no token, PIN or phone in the snapshot"
+  ]
+ },
+ {
+  "id": "v3-09",
+  "slice": "v3pedidos",
+  "label": "V-3 (c) guest «Los de este teléfono» (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): a past receipt's order line keeps «Te avisamos por WhatsApp» (no placement date, Q3)",
+  "file": "../customer-app/capp-order.js",
+  "from": "${c.past && o.placedText ? esc(o.placedText) : typeof c.pushLine",
+  "to": "${typeof c.pushLine",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-GUEST ",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST: Q3 — the order line ends with the placement date"
+  ]
+ },
+ {
+  "id": "v3-10",
+  "slice": "v3pedidos",
+  "label": "V-3 (c) guest «Los de este teléfono» (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): the expired receipt's segbar keeps its live look",
+  "file": "../customer-app/capp-order.js",
+  "from": "${gx ? ' frozen' : ''}",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-GUEST-EXPIRED",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST-EXPIRED: the segbar still, neither success nor danger"
+  ]
+ },
+ {
+  "id": "v3b-01",
+  "slice": "v3xdev",
+  "label": "V-3 (b) cross-device «Ver seguimiento» (PLAN-capp-v6-gaps-r4; design (A), advisor 11-28): a server card stays untrackable (no «Ver seguimiento»)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "trackable: !!(S.member && suApi && fbAuth) });",
+  "to": "trackable: false });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-XDEV:",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV: the server card offers «Ver seguimiento»"
+  ]
+ },
+ {
+  "id": "v3b-02",
+  "slice": "v3xdev",
+  "label": "V-3 (b) cross-device «Ver seguimiento» (PLAN-capp-v6-gaps-r4; design (A), advisor 11-28): receiptOf drops the track_token",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "      ...(typeof x.track_token === 'string' && x.track_token.length <= 128 ? { track_token: x.track_token } : {}) };",
+  "to": "      };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-XDEV:",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV: its live tracker opens"
+  ]
+ },
+ {
+  "id": "v3b-03",
+  "slice": "v3xdev",
+  "label": "V-3 (b) cross-device «Ver seguimiento» (PLAN-capp-v6-gaps-r4; design (A), advisor 11-28): no final fallback: a token-less receipt still opens a tracker",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (!t) {   // final in the meantime",
+  "to": "      if (false) {   // final in the meantime",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-XDEV-FINAL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-FINAL: the receipt opens instead"
+  ]
+ },
+ {
+  "id": "v3b-04",
+  "slice": "v3xdev",
+  "label": "V-3 (b) cross-device «Ver seguimiento» (PLAN-capp-v6-gaps-r4; design (A), advisor 11-28): the identity check after the receipt read is removed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const r = tok ? await suApi.getReceipt({ idToken: tok, orderId: oid }) : { ok: false, reason: 'unauthenticated' };\n      if (!live()) return;",
+  "to": "      const r = tok ? await suApi.getReceipt({ idToken: tok, orderId: oid }) : { ok: false, reason: 'unauthenticated' };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-XDEV-SWITCH",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-SWITCH: a late answer opens no stream"
+  ]
+ },
+ {
+  "id": "v3b-05",
+  "slice": "v3xdev",
+  "label": "V-3 (b) cross-device «Ver seguimiento» (PLAN-capp-v6-gaps-r4; design (A), advisor 11-28): the cross-device stream ignores its own token (streams the wrong node)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      let es; try { es = new ES(`${base}/order_tracking/${encodeURIComponent(xo.token)}.json`); } catch (_) { return; }\n      xStream = es;",
+  "to": "      let es; try { es = new ES(`${base}/order_tracking/${encodeURIComponent(xo.oid)}.json`); } catch (_) { return; }\n      xStream = es;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-XDEV:",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV: streamed from ITS token"
   ]
  }
 ]

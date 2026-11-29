@@ -234,7 +234,7 @@
       <div class="st"><span class="dot"></span>${esc(c.statusText)}</div><div class="acts">${c.trackable ? `<button class="btn2 dark" data-act="go-order" data-oid="${esc(c.oid)}">Ver seguimiento</button>` : ''}${vm.helpOk ? `<button class="btn2" data-act="orders-help" data-oid="${esc(c.oid)}">${IC.wa}Ayuda</button>` : ''}</div></div>`;
     // v6's row opens its receipt (the receipt read, NOTE-getMyOrders-receipt) — a control only where the shell can read it (vm.receiptOk:
     // a member with the sign-in API); otherwise the row body is NOT a control (Codex Pedidos r1 #6: never a button without effect)
-    const rowBody = (r) => `${logoChip(r.store, 'lg big')}<span class="t"><b>${esc(r.store.name)}</b><span class="m">${esc(r.dateText)}${r.total != null ? ' · ' + money(r.total) : ''}</span>${r.itemsLine ? `<span class="s">${esc(r.itemsLine)}</span>` : ''}</span>`;
+    const rowBody = (r) => `${logoChip(r.store, 'lg big')}<span class="t"><b>${esc(r.store.name)}</b><span class="m">${esc(r.dateText)}${r.total != null ? ' · ' + money(r.total) : ''}</span>${r.itemsLine ? `<span class="s">${esc(r.itemsLine)}</span>` : ''}${r.x ? `<span class="x"><span class="pill new">${esc(r.x[0])}</span>${r.x[1] ? `<span>${esc(r.x[1])}</span>` : ''}</span>` : ''}</span>`;   // V-3 (c): the exception line (frame 3)
     const row = (r) => `<div class="orow">${vm.receiptOk ? `<button class="orow-main" data-act="go-receipt" data-oid="${esc(r.oid)}" aria-label="Ver el recibo de ${esc(r.store.name)} · ${esc(r.dateText)}">${rowBody(r)}</button>` : `<div class="orow-main">${rowBody(r)}</div>`}${r.rateHtml || ''}${again && r.again ? `<button class="btn2 again-pill" data-act="reorder" data-oid="${esc(r.oid)}">Volver a pedir</button>` : ''}</div>`;
     const tabKey = again ? (vm.ordersTab || 'past') : 'past';
     const tabs = again ? `<div class="otabs" role="tablist"><button role="tab" aria-selected="${tabKey === 'past'}" data-act="otab" data-val="past">Pedidos anteriores</button><button role="tab" aria-selected="${tabKey === 'again'}" data-act="otab" data-val="again">Volver a pedir</button></div>` : '';
@@ -245,8 +245,19 @@
     // whose recipe carries no canonical dish has no section (advisor 11-01: by data)
     const againSec = (g) => { const r = g.store; return `<section class="again-sec" aria-label="${esc(r.name)}"><button class="urow" data-act="open-store" data-rid="${esc(r.id)}">${logoChip(r, 'lg big')}<span class="t"><b>${esc(r.name)}</b><span>${isOpen(r.cfg, vm.now) ? (r.etaDel ? `${r.etaDel[0]}–${r.etaDel[1]} min` : '') : 'Cerrado · ' + esc(opensText(r.cfg, vm.now))}</span></span>${IC.chev.replace('class="i"', 'class="i chev"')}</button>
     <div class="hrow">${g.items.map((it) => `<div class="dcard"><div class="ph"><button class="openimg" data-act="open-dish" data-rid="${esc(r.id)}" data-id="${esc(it.id)}" aria-label="Ver ${esc(it.n)}" tabindex="-1">${it.img ? `<img src="${esc(it.img)}" alt="" loading="lazy">` : `<span class="noph">${esc(it.n[0] || '')}</span>`}</button><div class="qty-overlay"><button class="qty-add-btn" data-act="add-past" data-rid="${esc(r.id)}" data-id="${esc(it.id)}" aria-label="Agregar ${esc(it.n)}">+</button></div></div><button class="txtbtn" data-act="open-dish" data-rid="${esc(r.id)}" data-id="${esc(it.id)}"><span class="nm">${esc(it.n)}</span><span class="prrow"><span class="pr">${esc(dishPrice(it))}</span></span></button></div>`).join('')}</div></section>`; };
-    const body = settled && !act.length && !past.length ? empty
-      : `<div class="olist">${act.map(card).join('')}${past.length ? tabs + (tabKey === 'again' ? `<div class="agains">${(o.again || []).map(againSec).join('')}</div>` : `<div class="orows">${past.map(row).join('')}</div>`) : ''}</div>`;
+    // V-3 (MOCKUP-capp-pedidos-states, owner-approved 11-27): 1a the read is out — the quiet line in the rows' place (this phone's own active
+    // card above it, local); 1b it failed with nothing else — the approved Inicio error block; 1c it failed under an active card — the card
+    // stays, the sand line + «Reintentar» under it. Never the empty state for a read that did not answer
+    const RETRY = '<button class="btn2" data-act="orders-retry">Reintentar</button>';
+    const body = o.phase === 'error' && !act.length
+      ? `<div class="empty" role="status">${IC.alert}<b>No pudimos cargar tus pedidos</b><span>Revisá tu conexión e intentá de nuevo.</span>${RETRY}</div>`
+      : o.phase === 'error'
+        ? `<div class="olist">${act.map(card).join('')}</div><div class="sandline act" role="status"><span>No cargaron tus pedidos anteriores.</span><button class="retry" data-act="orders-retry">Reintentar</button></div>`
+        : o.phase === 'loading' && !past.length
+          ? `<div class="olist">${act.map(card).join('')}<p class="note oload" role="status">Cargando tus pedidos…</p></div>`
+          : settled && !act.length && !past.length ? empty
+            : o.guest && past.length ? `<div class="olist">${act.map(card).join('')}<h2 class="gh">Los de este teléfono</h2><div class="orows">${past.map(row).join('')}</div><p class="note onote">Se guardan solo en este teléfono.</p></div>`   // V-3 (c) frame 3: named, no tabs, one closing fact (Q1)
+            : `<div class="olist">${act.map(card).join('')}${past.length ? tabs + (tabKey === 'again' ? `<div class="agains">${(o.again || []).map(againSec).join('')}</div>` : `<div class="orows">${past.map(row).join('')}</div>`) : ''}</div>`;
     return shellWrap(vm, `<div class="scroller"><div class="pagehead"><h1>Pedidos</h1></div>${body}</div>`);
   }
 

@@ -9664,10 +9664,10 @@
    "site": "customer-app/fixtures/c3r-v2/gen-c3r-v2.mjs",
    "module": "my-orders.js",
    "status": "ok",
-   "sha": "544732baa6ab200cd70892d4f3ffe0dc6948278a",
-   "blob": "534c0b1b5785a9179605ba6ff07e2692a1d26aa5",
+   "sha": "fb308456f275f11fdb6c188b732781359ba362be",
+   "blob": "05f21f11636bf6846e85a8d78345a038170a3c92",
    "consumer": "customer-app/capp-s7a2.test.mjs",
-   "live_differs": true
+   "live_differs": false
   },
   {
    "site": "customer-app/fixtures/addr/gen-addr.mjs",
