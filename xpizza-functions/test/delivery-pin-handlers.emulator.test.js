@@ -107,7 +107,7 @@ const postH = (handler, body, headers) => new Promise((resolve, reject) => {
 const profile = (uid) => rtdb.ref(`user_profiles/${uid}`).set({ phone: '50499990000', phone_hash: 'ph_' + uid, created_at: 5, last_login: Date.now(), name: 'Ana' });
 (async () => {
   for (const rid of ['x_pizza', 'la_musa']) { await seed(rid); await rtdb.ref(`restaurants/${rid}/identity`).set(identityFor(rid)); }
-  await rtdb.ref('platform_config/delivery_pin').set({ min_food_cents: 1 });   // every capp delivery is above this threshold
+  await rtdb.ref('platform_config/delivery_pin').set({ min_food_cents: 10000 });   // the domain's floor (L 100): every capp delivery here is above this threshold
   {
     // Envío pricing through the REAL admin writer (as account-delete.emulator): an app delivery with no table fails closed, cash and card
     await rtdb.ref('platform_admins/drv_adminowner').set(true);
@@ -125,14 +125,14 @@ const profile = (uid) => rtdb.ref(`user_profiles/${uid}`).set({ phone: '50499990
       assert.strictEqual(r.status, 200, `premise ${name}: ${JSON.stringify(r.json).slice(0, 160)}`);
       assert.deepStrictEqual([Object.keys(r.json).sort(), (r.cache || '').includes('no-store')], [['ok', 'order_id', 'tracking_token'], false], `🔴 PF-DIFF-REAL ${name}: ${JSON.stringify([Object.keys(r.json), r.cache])}`);
     }
-    await rtdb.ref('platform_config/delivery_pin').set({ min_food_cents: 99999999 });
+    await rtdb.ref('platform_config/delivery_pin').set({ min_food_cents: 2000000 });   // the domain's ceiling: the order is below it
     const below = await postH(app.createOrder, capp('x_pizza', 'pf_b1', { pay: 'cash', mode: 'delivery' }).body, { ...APP_H, 'x-firebase-id-token': M });
     assert.deepStrictEqual([below.status, Object.keys(below.json).sort()], [200, ['ok', 'order_id', 'tracking_token']], `🔴 PF-DIFF-REAL member below the threshold: ${JSON.stringify(below.json)}`);
     ok('PF-DIFF-REAL: form delivery / form pickup / member below the threshold ⇒ exactly { ok, order_id, tracking_token }, no no-store');
   }
   // ═══ PF-PIN-REAL ═══
   {
-    await rtdb.ref('platform_config/delivery_pin').set({ min_food_cents: 1 });
+    await rtdb.ref('platform_config/delivery_pin').set({ min_food_cents: 10000 });
     const M = 'u_pf_member_00002'; await profile(M);
     const r = await postH(app.createOrder, capp('x_pizza', 'pf_pin1', { pay: 'cash', mode: 'delivery' }).body, { ...APP_H, 'x-firebase-id-token': M });
     assert.ok(r.status === 200 && /^\d{4}$/.test(r.json.pin) && r.cache && r.cache.includes('no-store'), `🔴 PF-PIN-REAL: ${JSON.stringify([r.status, Object.keys(r.json), r.cache])}`);

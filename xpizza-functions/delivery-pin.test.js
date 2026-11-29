@@ -27,14 +27,19 @@ const orderOf = ({ total, delivery = 5000, promo = 0, tip = 2000, type = 'delive
 const snap = (o, m = M_APP) => LA.snapshotOf(o, m);
 
 (async () => {
-  await cell('V6-C-CONFIG: valid min used; absent ⇒ default silently; unreadable / malformed ⇒ default + one code-only alert', async (L) => {
+  await cell('V6-C-CONFIG: valid min used; absent ⇒ default silently; unreadable / out-of-domain ⇒ default + a code-only alert per bad field; the selector stands', async (L) => {
     const rd = async (db) => { const c = capture(); try { return [await DP.readPinConfig(db), c.out]; } finally { c.done(); } };
     let [r, out] = await rd(makeHonestDb({ platform_config: { delivery_pin: { min_food_cents: 90000, enforce_rids: { x_pizza: true } } } }));
     assert.deepStrictEqual([r.cfg.min_food_cents, r.fallback, out], [90000, false, []], `🔴 ${L}: valid`);
     [r, out] = await rd(makeHonestDb({}));
     assert.deepStrictEqual([r.cfg.min_food_cents, r.fallback, out], [150000, false, []], `🔴 ${L}: absent ⇒ the default, no alert`);
-    [r, out] = await rd(makeHonestDb({ platform_config: { delivery_pin: { min_food_cents: 'lots' } } }));
-    assert.deepStrictEqual([r.cfg.min_food_cents, r.fallback, out], [150000, true, ['delivery_pin_config_fallback malformed']], `🔴 ${L}: malformed`);
+    // field by field (delivery-pin-config effective): a bad NUMBER falls back alone, with its own code — the selector beside it stands
+    [r, out] = await rd(makeHonestDb({ platform_config: { delivery_pin: { min_food_cents: 'lots', enforce_rids: { x_pizza: true } } } }));
+    assert.deepStrictEqual([r.cfg.min_food_cents, r.fallback, out, DP.pinEnforced(r.cfg, 'x_pizza')], [150000, true, ['delivery_pin_config_fallback threshold'], true], `🔴 ${L}: a malformed threshold`);
+    [r, out] = await rd(makeHonestDb({ platform_config: { delivery_pin: { min_food_cents: 1, max_attempts: 99, enforce_all: true } } }));
+    assert.deepStrictEqual([r.cfg.min_food_cents, r.cfg.max_attempts, r.fallback, out, DP.pinEnforced(r.cfg, 'any_rid')], [150000, 5, true, ['delivery_pin_config_fallback threshold', 'delivery_pin_config_fallback attempts'], true], `🔴 ${L}: out-of-domain numbers ⇒ the defaults; enforcement unchanged`);
+    [r, out] = await rd(makeHonestDb({ platform_config: { delivery_pin: 'on' } }));
+    assert.deepStrictEqual([r.cfg, r.fallback, out], [{ min_food_cents: 150000, max_attempts: 5 }, true, ['delivery_pin_config_fallback malformed']], `🔴 ${L}: a node that is not an object`);
     [r, out] = await rd(makeHonestDb({}, { beforeRead: async (p) => { if (p.startsWith('platform_config/delivery_pin')) throw new Error('unavailable'); } }));
     assert.deepStrictEqual([r.cfg.min_food_cents, r.fallback, out], [150000, true, ['delivery_pin_config_fallback unreadable']], `🔴 ${L}: unreadable`);
   });

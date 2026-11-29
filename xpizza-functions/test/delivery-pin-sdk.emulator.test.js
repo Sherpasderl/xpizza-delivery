@@ -141,7 +141,7 @@ const SDKH = (b) => new Promise((resolve, reject) => {
   await rtdb.ref('platform_admins/adminowner').set(true);
   await rtdb.ref('platform_config/sdk_pay').set({ available: true, restaurants: { [RID]: true } });
   await limit(7);
-  for (const [tag, min, ph] of [['above', 1, '99773001'], ['below', 99999999, '99773002']]) {
+  for (const [tag, min, ph] of [['above', 10000, '99773001'], ['below', 2000000, '99773002']]) {   // both inside the setting's domain (L 100 – L 20,000)
     await rtdb.ref('platform_config/delivery_pin').set({ min_food_cents: min }); await fresh();
     FAKE = makeFakePsp({ authorize: [{ outcome: 'approved' }] });
     const r = await SDKH(sdkBody(sdkId(), 3, att(), ph));
