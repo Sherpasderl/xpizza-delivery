@@ -5668,6 +5668,12 @@
      ]
     },
     {
+     "file": "xpizza-functions/entry-mode-wiring.guard.test.js",
+     "inverses": [
+      "tools/entrymode-module-inverse.js"
+     ]
+    },
+    {
      "file": "xpizza-functions/envlim-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
@@ -7834,6 +7840,12 @@
      ]
     },
     {
+     "file": "xpizza-functions/tools/entrymode-module-inverse.js",
+     "inverses": [
+      "tools/entrymode-module-inverse.js"
+     ]
+    },
+    {
      "file": "xpizza-functions/tools/mem512-inverse.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
@@ -8199,7 +8211,6 @@
     "xpizza-functions/createorder-idempotent.test.js",
     "xpizza-functions/directory/directory-endpoint.test.js",
     "xpizza-functions/driver-callable-guard-coverage.guard.test.js",
-    "xpizza-functions/entry-mode-wiring.guard.test.js",
     "xpizza-functions/factura-catalog-cutover.test.js",
     "xpizza-functions/factura/manual-core.test.js",
     "xpizza-functions/fail-closed-reject.test.js",
