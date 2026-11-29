@@ -47,6 +47,11 @@ const CHARGED = []; const RETURNS = []; let HOSTED_GATE = null; let PROVIDER_LOS
 let HOSTED_REACHED = 0;   // gateway calls that have STARTED (a held one is 'creating' on the server)
 stub('../whatsapp', (r) => ({ ...r, isEnabledForRestaurant: async () => false, sendMessage: async () => ({ ok: true }) }));
 stub('../pixelpay-hosted', (r) => ({ ...r, createHostedCharge: async (q) => { HOSTED_REACHED += 1; if (HOSTED_GATE) await HOSTED_GATE.p; CHARGED.push(Number(q.amountLempiras)); RETURNS.push(q.completeUrl); if (PROVIDER_LOSS) { PROVIDER_LOSS = false; throw new Error('provider response lost'); } return { ok: true, url: `https://pay.test/${q.pixelpayOrderId}` }; } }));
+// entry-mode r1: an order with no verified identity is an app GUEST (card only, with a checkout ticket). These cells are the app's money
+// transport, so every page is a signed-in member (as capp-s4): the transport attaches the id token, the server verifies it here.
+stub('firebase-admin/auth', (r) => ({ ...r, getAuth: () => ({ verifyIdToken: async (t) => { const p = JSON.parse(Buffer.from(String(t).split('.')[1], 'base64url').toString('utf8')); return { uid: p.user_id, customer: true }; } }) }));
+const b64u = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const S2A_MEMBER = { uid: 'u_s2a', idToken: `${b64u({ alg: 'none', typ: 'JWT' })}.${b64u({ sub: 'u_s2a', user_id: 'u_s2a', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig` };
 
 const app = require('../index.js');
 const admin = require('firebase-admin');
@@ -138,7 +143,7 @@ const dishOf = (m, skip = 0) => m.dishes.filter((d) => !d.launcher && !(m.weeken
 function memStorage() { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { if (STORAGE_FAIL) throw new Error('quota'); m.set(k, String(v)); }, removeItem: (k) => m.delete(k), _m: m }; }
 let PH = 0;
 function page(rid, storage = memStorage()) {
-  const api = A.createApi({ config: { restaurantId: rid, orderIdPrefix: 'TS', pendingPayKey: `${rid}_s2a_pending_pay`, hours: APP_HOURS,
+  const api = A.createApi({ member: () => S2A_MEMBER, config: { restaurantId: rid, orderIdPrefix: 'TS', pendingPayKey: `${rid}_s2a_pending_pay`, hours: APP_HOURS,
     endpoints: Object.fromEntries(Object.keys(ROUTES).map((k) => [k, `${BASE}/${k}`])) }, fetch: (u, i) => sherpa.fetch(u, i), storage, sleep: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 50))) });
   return { api, storage, rid, reload: () => page(rid, storage) };
 }
@@ -170,14 +175,16 @@ function mountUi(rid, { geo, storage = memStorage(), cfg = {} } = {}) {
   const w = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true }).window;
   for (const f of ['capp-version.js', 'capp-menu.js', 'capp-cart.js', 'capp-serialize.js', 'capp-ui.js']) w.eval(fsys.readFileSync(path.join(ROOT, 'customer-app', f), 'utf8'));
   const events = []; const nav = [];
-  const ui = w.CappUI.mount(w.document, { envelope: ENV[rid], onEvent: (n, d) => events.push([n, d]), navigate: (u) => nav.push(u),
+  const ui = w.CappUI.mount(w.document, { member: { ...S2A_MEMBER, name: 'Ana Miembro', phone: '99660000' }, envelope: ENV[rid], onEvent: (n, d) => events.push([n, d]), navigate: (u) => nav.push(u),
     geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: geo.lat, longitude: geo.lng } }) },
     config: { name: rid, unit: ['pizza', 'pizzas'], hours: APP_HOURS, addr: 'Calle 1', etaDel: [30, 45], etaPick: [15, 20], restaurantId: rid, orderIdPrefix: 'TS',
       pendingPayKey: `${rid}_s2a_pending_pay`, endpoints: Object.fromEntries(Object.keys(ROUTES).map((k) => [k, `${BASE}/${k}`])), intakeKey: process.env.MAKE_SECRET, ...cfg },
     CappCheckout: C, CappApi: A, apiOpts: { fetch: (u, i) => sherpa.fetch(u, i), storage, sleep: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 50))) } });
   const q = (sel) => w.document.querySelector(sel);
   const click = async (sel) => { assert.ok(await until(() => q(sel) && !q(sel).disabled), `premise: ${sel} is there and enabled`); q(sel).dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await new Promise((r) => setTimeout(r, 30)); };
-  const type = async (sel, v) => { assert.ok(await until(() => q(sel)), `premise: ${sel}`); q(sel).value = v; q(sel).dispatchEvent(new w.Event('input', { bubbles: true })); };
+  // a signed-in member's «Tus datos» shows their own name + number; the cells type their own, through the UI's «Cambiar»
+  const type = async (sel, v) => { if ((sel === '#f-name' || sel === '#f-phone') && !q(sel) && q('[data-act="editwho"]')) await click('[data-act="editwho"]');
+    assert.ok(await until(() => q(sel)), `premise: ${sel}`); q(sel).value = v; q(sel).dispatchEvent(new w.Event('input', { bubbles: true })); };
   return { w, ui, q, click, type, events, nav, storage };
 }
 // through the UI to a cash placement: the device fix, the form, «Hacer pedido · L X» (r7: a cash delivery never reaches the tip step), «Se ve bien»
@@ -661,7 +668,7 @@ const placeOf = (pg) => JSON.parse(pg.storage.getItem(`capp:${pg.rid}:pending_pl
     } };
     const wStorage = memStorage(); let backoffs = 0;
     const wp = { storage: wStorage, rid: 'x_pizza', reload: () => null };
-    wp.api = A.createApi({ config: { restaurantId: 'x_pizza', orderIdPrefix: 'TS', pendingPayKey: 'x_pizza_s2a_pending_pay', hours: APP_HOURS,
+    wp.api = A.createApi({ member: () => S2A_MEMBER, config: { restaurantId: 'x_pizza', orderIdPrefix: 'TS', pendingPayKey: 'x_pizza_s2a_pending_pay', hours: APP_HOURS,
       endpoints: Object.fromEntries(Object.keys(ROUTES).map((k) => [k, `${BASE}/${k}`])) }, fetch: (u, i) => sherpa.fetch(u, i), storage: wStorage,
       sleep: async () => {   // the 202 backoff: the concurrent request completes the checkout and the customer pays it
         if (++backoffs > 1) return;
@@ -694,7 +701,7 @@ const placeOf = (pg) => JSON.parse(pg.storage.getItem(`capp:${pg.rid}:pending_pl
       while (HOSTED_REACHED < 1) await new Promise((r) => setTimeout(r, 10));   // it is 'creating' on the server
     } };
     const kStorage = memStorage();
-    const kApi = A.createApi({ config: { restaurantId: 'x_pizza', orderIdPrefix: 'TS', pendingPayKey: 'x_pizza_s2a_pending_pay', hours: APP_HOURS,
+    const kApi = A.createApi({ member: () => S2A_MEMBER, config: { restaurantId: 'x_pizza', orderIdPrefix: 'TS', pendingPayKey: 'x_pizza_s2a_pending_pay', hours: APP_HOURS,
       endpoints: Object.fromEntries(Object.keys(ROUTES).map((k) => [k, `${BASE}/${k}`])) }, fetch: (u, i) => sherpa.fetch(u, i), storage: kStorage,
       sleep: async () => { await rtdb.ref('platform_config/client_floor/orders').set(2); await new Promise((r) => setTimeout(r, 31000)); } });   // the floor rises during the 202 backoff
     const kp = { api: kApi, storage: kStorage, rid: 'x_pizza', reload: () => null };

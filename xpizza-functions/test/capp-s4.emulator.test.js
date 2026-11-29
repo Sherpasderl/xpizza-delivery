@@ -116,7 +116,7 @@ function memStorage() { const m = new Map(); return { getItem: (k) => (m.has(k) 
 let PH = 0;
 // a usable id token in the app's own shape (capp-api tokenUsable reads only `exp`): header.payload.signature, exp one hour ahead
 const b64u = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-const S4_MEMBER = { uid: 'u_s4', idToken: `${b64u({ alg: 'none', typ: 'JWT' })}.${b64u({ user_id: 'u_s4', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig` };
+const S4_MEMBER = { uid: 'u_s4', idToken: `${b64u({ alg: 'none', typ: 'JWT' })}.${b64u({ sub: 'u_s4', user_id: 'u_s4', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig` };
 function page(rid, storage = memStorage()) {
   // G=B (Codex S4 r1 #1): scheduling requires an account — a signed-in member: the app's account rule passes and the transport attaches the id
   // token (entry-mode r1: without it the server sees an app GUEST, who cannot pay cash)

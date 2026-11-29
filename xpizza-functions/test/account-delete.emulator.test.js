@@ -150,7 +150,8 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'capp-del-responses.json');
     assert.strictEqual((await rtdb.ref('orders/s3_o2').get()).exists(), false, '🔴 E-CAPP-REQ: no order');
     ok('E-CAPP-REQ: a requested member on the capp is a guest → guest_cash_not_allowed, no order');
     const f = capp('x_pizza', 's3_o3', { pay: 'cash', mode: 'delivery' });
-    const rf = await cash(f.body, { ...FORM_H('orders-xpizza'), ...MEM(R) });
+    const fb = { ...f.body }; delete fb.entry_mode;   // a legacy FORM request: the forms send no marker (with it the request IS an app order, whatever the header)
+    const rf = await cash(fb, { ...FORM_H('orders-xpizza'), ...MEM(R) });
     assert.strictEqual(rf.status, 200, `🔴 E-FORMS-REQ: ${rf.text.slice(0, 200)}`);
     assert.strictEqual((await rtdb.ref('orders/s3_o3/customer_uid').get()).val(), R, '🔴 E-FORMS-REQ: the form attributes exactly as before');
     ok('E-FORMS-REQ: the same requested member on a form deployment → attributed as before (rule 27)');
@@ -213,11 +214,13 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'capp-del-responses.json');
       const qb = JSON.parse(JSON.stringify(CAPP.quoteBody(c.f, c.ctx)));   // the REAL app quote body (entry_mode app, delivery, the pin): an order body carries no entry_mode, so quoteOrder answered before the identity step and the cell proved nothing
       assert.ok(qb.entry_mode === 'app' && qb.mode === 'delivery', `premise: the app's own quote body is an app delivery quote (${JSON.stringify(qb).slice(0, 200)})`);
       const q = (hdr) => post(h, qb, hdr);
+      const fq = { ...qb }; delete fq.entry_mode;   // the FORM's quote: no marker (with it the request is an app quote, whatever the header says)
+      const qForm = (hdr) => post(h, fq, hdr);
       Object.assign(TIMING, { delayMs: 0, fail: false, match: new RegExp(`^(user_profiles/${R}/deleting_at|user_private/${R}/deleted_at)$`), late: [] });
-      const fr = await q({ ...FORM_H('orders-xpizza'), ...MEM(R) });
+      const fr = await qForm({ ...FORM_H('orders-xpizza'), ...MEM(R) });
       const formReads = TIMING.late.slice(); TIMING.late = [];
       assert.deepStrictEqual(formReads, [], `🔴 E-QUOTE-FORMS ${name}: a form quote reads NO member tombstone (rule 27: forms do no new work) — ${formReads}`);
-      const fl = await q({ ...FORM_H('orders-xpizza'), ...MEM(L) });
+      const fl = await qForm({ ...FORM_H('orders-xpizza'), ...MEM(L) });
       assert.ok(fr.status === 200 && fr.json && fr.json.ok === true, `premise: ${name} PRICES the cart (a fail-soft «200 ok:false» answers before the identity step and would make this cell vacuous): ${fr.text.slice(0, 200)}`);
       assert.deepStrictEqual(norm(fr), norm(fl), `🔴 E-QUOTE-FORMS ${name}: a form prices a requested member exactly as a live one`);
       TIMING.late = []; const cr = await q({ ...APP_H, ...MEM(R) }); const cappReads = TIMING.late.slice(); TIMING.match = null;
