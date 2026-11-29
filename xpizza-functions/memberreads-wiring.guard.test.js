@@ -14,7 +14,7 @@ const { BASE, HUNKS, FILES, unapplyMemberReadsModule } = require('./tools/member
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 assert.strictEqual(BASE, '604e96ab5', 'the base is train asm9 (the RC asm9b branches from)');
 assert.deepStrictEqual([...FILES], ['index.js', 'catalog/public-menu.js', 'reorder-normalize.js'], 'the owned files');
-const src = require('./tools/mktprice-module-inverse').unapplyMktPriceModule('index.js', require('./tools/audience-module-inverse').unapplyAudienceModule('index.js', require('./tools/ledgers1-module-inverse').unapplyLedgerS1Module('index.js', require('./tools/dirwire-module-inverse').unapplyDirwireModule('index.js', require('./tools/cpark-module-inverse').unapplyCparkModule('index.js', require('./tools/ratt-module-inverse').unapplyRattModule('index.js', require('./tools/privacy-module-inverse').unapplyPrivacyModule('index.js', fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8'))))))));   // marketing price (5f, the newest layer) peeled first
+const src = require('./tools/mktprice-module-inverse').unapplyMktPriceModule('index.js', require('./tools/audience-module-inverse').unapplyAudienceModule('index.js', require('./tools/ledgers1-module-inverse').unapplyLedgerS1Module('index.js', require('./tools/dirwire-module-inverse').unapplyDirwireModule('index.js', require('./tools/cpark-module-inverse').unapplyCparkModule('index.js', require('./tools/ratt-module-inverse').unapplyRattModule('index.js', require('./tools/psweep-module-inverse').unapplyPsweepModule('index.js', require('./tools/bdisc-module-inverse').unapplyBdiscModule('index.js', /* #10 + bulk «Descartar» (5f, asm15): newer per-site layers, disjoint; privacy stays innermost on the raw read */ require('./tools/privacy-module-inverse').unapplyPrivacyModule('index.js', fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8'))))))))));   // marketing price (5f, the newest layer) peeled first
 const b = execFileSync('git', ['show', `${BASE}:xpizza-functions/index.js`], { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 28 });
 assert.notStrictEqual(src, b, 'non-vacuity: index.js differs from the base');
 assert.strictEqual(unapplyMemberReadsModule('index.js', src), b, `🔴 index.js minus the member-reads hunks is not ${BASE}:index.js`);
@@ -64,11 +64,11 @@ assert.strictEqual(unapplyMemberReadsModule('tb-unowned.js', 'x\n'), 'x\n', 'an 
 ok('a byte inside a hunk, a duplicated hunk, a byte outside, an unowned file and a ONE-BYTE export change are each detected');
 
 // wired: the four exports exist where the hunks say, through the member-auth modules
-for (const [name, mod] of [['getMyFavorites', 'my-favorites'], ['setFavorite', 'my-favorites'], ['getMyLastTip', 'my-last-tip'], ['useMyAddress', 'my-address']]) {
+for (const [name, mod] of [['getMyFavorites', 'my-favorites'], ['setFavorite', 'my-favorites'], ['getMyLastTip', 'my-last-tip'], ['useMyAddress', 'my-address'], ['deleteMyAddress', 'my-address'], ['editMyAddress', 'my-address']]) {
   assert.ok(new RegExp(`exports\\.${name} = onRequest\\(`).test(src), `🔴 ${name} onRequest missing`);
   assert.ok(src.includes(`require('./${mod}')`), `🔴 ${mod} require missing`);
 }
-ok('wired: getMyFavorites, setFavorite, getMyLastTip and useMyAddress are onRequest exports over my-favorites / my-last-tip / my-address');
+ok('wired: getMyFavorites, setFavorite, getMyLastTip, useMyAddress, deleteMyAddress and editMyAddress are onRequest exports over my-favorites / my-last-tip / my-address');
 // PLAN-3a-capp-push-tokens r0 §2 (advisor GO 11-16): the 4 customer-push endpoints the capp's api calls by name, each an onRequest over the
 // ONE makeCustomerPush factory with the account origins (the over-HTTP behaviour: test/customer-push-wiring.emulator.test.js)
 {
@@ -88,15 +88,15 @@ ok('wired: getMyFavorites, setFavorite, getMyLastTip and useMyAddress are onRequ
   const { HUNKS: H, unapplyAfter } = require('./tools/memberreads-module-inverse');
   const marked = (rev) => H.filter((h) => [].concat(h.after || []).includes(rev));
   const after = marked('aaeb8f277');
-  assert.deepStrictEqual(after.map((h) => h.commit), ['b08f3c30e', 'capp-push-wiring', '579c086e6', '579c086e6', '579c086e6', '579c086e6', '(5a) this commit', '(5a) this commit'], 'premise: the address export + the push block + the six my-orders-3a hunks (landed on dceaa384c, after both pins) are marked after aaeb8f277');
-  assert.deepStrictEqual(marked('099c280e4').map((h) => h.commit), ['b08f3c30e', '579c086e6', '579c086e6', '579c086e6', '579c086e6', '(5a) this commit', '(5a) this commit'], 'premise: only the address export + the six my-orders-3a hunks are marked after 099c280e4');
+  assert.deepStrictEqual(after.map((h) => h.commit), ['b08f3c30e', 'capp-push-wiring', '579c086e6', '579c086e6', '579c086e6', '579c086e6', '(5a) this commit', '(5a) this commit', 'capp-v6-v10-address'], 'premise: the address exports (useMyAddress + V-10 delete/edit) + the push block + the six my-orders-3a hunks (landed on dceaa384c, after both pins) are marked after aaeb8f277');
+  assert.deepStrictEqual(marked('099c280e4').map((h) => h.commit), ['b08f3c30e', '579c086e6', '579c086e6', '579c086e6', '579c086e6', '(5a) this commit', '(5a) this commit', 'capp-v6-v10-address'], 'premise: only the address exports (+ V-10) + the six my-orders-3a hunks are marked after 099c280e4');
   const peel = (s, hs) => hs.reduce((o, h) => o.replace(h.now, () => h.was), s);   // h.was: the line's rider-name hunks are replacements, not insertions
   assert.strictEqual(unapplyAfter('index.js', src, 'aaeb8f277'), peel(src, after), '🔴 PW-AFTER: unapplyAfter(aaeb8f277) peels exactly the address export + the push block');
   assert.strictEqual(unapplyAfter('index.js', src, '099c280e4'), peel(src, marked('099c280e4')), '🔴 ADDR-AFTER: unapplyAfter(099c280e4) peels exactly the address export');
   assert.ok(unapplyAfter('index.js', src, '099c280e4').includes(after[1].now), '🔴 ADDR-AFTER: the push block (in 099c280e4) is NOT peeled at that pin');
   assert.strictEqual(unapplyAfter('index.js', src, 'f00ba4'), src, '🔴 PW-AFTER: an unknown revision peels nothing');
   for (const h of after.filter((x) => x.file === 'index.js')) assert.throws(() => unapplyAfter('index.js', src + h.now, 'aaeb8f277'), /occurs 2 times/, `🔴 PW-AFTER: a duplicated ${h.commit} hunk is detected`);
-  ok('unapplyAfter peels exactly the hunks a pin lacks (aaeb8f277: address + push + the line; 099c280e4: address + the line); an unknown revision peels nothing; a duplicate is detected');
+  ok('unapplyAfter peels exactly the hunks a pin lacks (aaeb8f277: address + V-10 + push + the line; 099c280e4: address + V-10 + the line); an unknown revision peels nothing; a duplicate is detected');
   // my-orders-3a (landed on dceaa384c): unapplyMyOrders3a peels EXACTLY the six hunks tagged line: my-orders-3a — the reorder-normalize.js
   // (4) edits and the two index.js (5) rider-name edits — and nothing else (the full layer would also peel main's newer hunks)
   const { unapplyMyOrders3a } = require('./tools/memberreads-module-inverse');

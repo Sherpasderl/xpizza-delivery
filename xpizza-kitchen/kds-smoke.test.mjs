@@ -249,6 +249,23 @@ assert.equal(getEl('count-completed').textContent, 0, 'failed write NEVER commit
 assert.equal(getEl('count-open').textContent, 1, 'ticket stays in Open after a failed write');
 ok('failed listo write → NO Completed bump, ticket stays Open (error path, no divergence)');
 
+// ══ V-6 (advisor 11-27): cancelled is terminal in the RULES — a kitchen tap racing a cancel is now REJECTED (it used to un-cancel).
+// The card shows the cancellation, never a «No se pudo guardar · Reintentar» strip (a retry would be refused again), no spinner, no loop.
+{
+  XPD._ordersCb({ 'PZX-CX': { order_id: 'PZX-CX', status: 'new', customer_name: 'Beto', items_text: '1x Hawaiana', created_at: Date.now(), order_type: 'pickup' } });
+  calls.length = 0;
+  window.empezar('PZX-CX'); await new Promise((r) => setImmediate(r));
+  assert.deepEqual(calls, [{ id: 'PZX-CX', status: 'preparing' }], 'premise: the tap issued the write');
+  XPD._ordersCb({ 'PZX-CX': { order_id: 'PZX-CX', status: 'cancelled', customer_name: 'Beto', items_text: '1x Hawaiana', created_at: Date.now(), order_type: 'pickup' } });   // the cancel lands
+  rejectWrite(); await new Promise((r) => setImmediate(r));   // the rules refuse the racing write (PERMISSION_DENIED)
+  const g = getEl('ticket-grid').innerHTML;
+  assert.ok(g.includes('Cancelado — no preparar'), '🔴 V6-KDS-CANCEL-RACE: the card shows the cancellation');
+  assert.ok(!g.includes(`retryWrite('PZX-CX')`), '🔴 V6-KDS-CANCEL-RACE: no retry strip on a cancelled card (a retry would be refused again)');
+  assert.equal(calls.length, 1, '🔴 V6-KDS-CANCEL-RACE: no automatic retry');
+  ok('V6-KDS-CANCEL-RACE: a tap rejected because the order was cancelled → the cancellation shows, no retry strip, no loop');
+}
+
+
 // ══ ★1 header-tap interaction surface — the card HEADER is the tap target (buttons removed) ══
 // The reskin replaced the chunky Empezar/Completar buttons with a header tap. Prove the new surface
 // (window.headerTap) routes through the SAME confirmed-write helper: advance ONLY after the write

@@ -26,10 +26,10 @@
    fact in the source was worse than not saying it.
    Retiring uses the SAME state the post-create failure bailout uses, because these are the same
    situation: an attempt was claimed and no checkout will exist for it. */
-async function retireUnissuedAttempt(db, attemptId, reason, now) {
+async function retireUnissuedAttempt(db, attemptId, reason, now, createEvidence = null) {
   if (!db || !attemptId) return;
   await db.ref(`payment_attempts/${attemptId}`)
-    .update({ hosted_state: 'failed_create', failed_create_reason: reason, updated_at: now })
+    .update({ hosted_state: 'failed_create', failed_create_reason: reason, updated_at: now, ...(createEvidence ? { create_evidence: createEvidence } : {}) })
     .catch(() => {});
 }
 
@@ -120,7 +120,7 @@ async function issueHostedCheckout({
   if (!hosted || !hosted.ok || !hosted.url) {
     const errs = JSON.stringify((hosted && (hosted.errors || hosted.raw)) || {}).slice(0, 400);
     try { log.error(`chargeOnlineOrder: hosted create rejected for ${chargeRequest.pixelpayOrderId}`, errs); } catch (_) {}
-    await retireAttempt(attemptId, JSON.stringify((hosted && hosted.errors) || {}).slice(0, 300));
+    await retireAttempt(attemptId, JSON.stringify((hosted && hosted.errors) || {}).slice(0, 300), createEvidenceOf(hosted));   // + the stored proof (Codex #203 P1-2)
     await releaseHold();          // hosted-create rejected after claim → abandoned → release our hold
     return { respond: { status: 502, body: { error: 'Payment gateway error', detail: 'checkout not created; please retry', order_id: orderId } } };
   }
@@ -177,4 +177,14 @@ async function resolveAndIssueHostedCheckout(opts) {
   return issueHostedCheckout({ ...opts, gatedCents: decision.chargedCents != null ? decision.chargedCents : null });
 }
 
-module.exports = { resolveHostedAttemptAction, issueHostedCheckout, resolveAndIssueHostedCheckout, retireUnissuedAttempt };
+// pending-sweep r3 (Codex #203 P1-2): what PixelPay's create answer proves, kept with the retired attempt — booleans + the HTTP status only,
+// never a value (no URL, no PII). url_present = a URL ANYWHERE in the answer (a checkout may exist); success = PixelPay's own success flag.
+const URL_RX = /https?:\/\//i;
+function createEvidenceOf(hosted) {
+  const raw = hosted && hosted.raw;
+  let urlPresent = !!(hosted && hosted.url);
+  try { if (!urlPresent && raw != null) urlPresent = URL_RX.test(JSON.stringify(raw)); } catch (_) { urlPresent = true; }   // unreadable ⇒ assume a URL
+  return { success: raw && typeof raw === 'object' && typeof raw.success === 'boolean' ? raw.success : null, url_present: urlPresent, http: hosted && Number.isInteger(hosted.httpStatus) ? hosted.httpStatus : null };
+}
+
+module.exports = { resolveHostedAttemptAction, issueHostedCheckout, resolveAndIssueHostedCheckout, retireUnissuedAttempt, createEvidenceOf };

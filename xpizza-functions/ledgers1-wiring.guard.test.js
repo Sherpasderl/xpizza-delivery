@@ -15,13 +15,18 @@ for (const F of FILES) {
   // S-ADDR-2 (3a, merged forward onto 31f05c8a4, after this pin): the member-reads hunks marked after 099c280e4 (the useMyAddress export,
   // a pure insertion disjoint from every D4 hunk) are peeled on the raw read — the dirwire shape
   const raw = require('./tools/privacy-module-inverse').unapplyPrivacyModule(F, fs.readFileSync(path.join(__dirname, F), 'utf8'));   // fix/privacy-gaps-5f innermost on the raw read (asm12 06, NOTES §H2)
-  const disk = require('./tools/memberreads-module-inverse').unapplyAfter(F, require('./tools/mrr-module-inverse').unapplyMrrModule(F, require('./tools/cpark-module-inverse').unapplyCparkModule(F, require('./tools/ratt-module-inverse').unapplyRattModule(F, raw))), '099c280e4');   // asm13 merge: + minus cancel-park + the manual_review reasons (5f review, newer; disjoint) inside the member-reads peel, over privacy (as in dirwire)
+  const disk = require('./tools/memberreads-module-inverse').unapplyAfter(F, require('./tools/mrr-module-inverse').unapplyMrrModule(F, require('./tools/cpark-module-inverse').unapplyCparkModule(F, require('./tools/ratt-module-inverse').unapplyRattModule(F, require('./tools/psweep-module-inverse').unapplyPsweepModule(F, require('./tools/bdisc-module-inverse').unapplyBdiscModule(F, /* #10 + bulk «Descartar» (5f, asm15): newer per-site layers, disjoint; peeled right after the raw read */ raw))))), '099c280e4');   // asm13 merge: + minus cancel-park + the manual_review reasons (5f review, newer; disjoint) inside the member-reads peel, over privacy (as in dirwire)
   const base = git(['show', `${BASE}:xpizza-functions/${F}`]);
   assert.notStrictEqual(disk, base, `LEDGER-S1: non-vacuity — ${F} carries the ledger S1 hunks`);
   assert.strictEqual(unapplyLedgerS1Module(F, disk), base, `LEDGER-S1: 🔴 ${F} minus the ledger S1 hunks is not ${BASE}:${F}`);
   for (const h of HUNKS.filter((x) => x.file === F)) {
-    const k = Math.floor(h.now.length / 2);
-    assert.throws(() => unapplyLedgerS1Module(F, disk.replace(h.now, h.now.slice(0, k) + '\u0000' + h.now.slice(k + 1))), /occurs 0 times/, `LEDGER-S1: ${F}: a byte inside a hunk`);
+    // layer-aware (#436): when a NEWER post-asm11 INNER swap owns this hunk's line (its `was` carries the hunk text), the bytes on disk
+    // are that swap's `now` — tamper THERE (the peel must still refuse); never a silent no-op replace
+    const owner = disk.includes(h.now) ? null : require('./tools/post-asm11-layers').INNER.find((x) => x.file === F && x.was.includes(h.now.replace(/\n$/, '')) && disk.includes(x.now));
+    const text = owner ? owner.now : h.now;
+    assert.ok(disk.includes(text), `LEDGER-S1: ${F}: the tamper target is on disk (${owner ? owner.label : 'the hunk itself'})`);
+    const k = Math.floor(text.length / 2);
+    assert.throws(() => unapplyLedgerS1Module(F, disk.replace(text, text.slice(0, k) + '\u0000' + text.slice(k + 1))), /occurs 0 times/, `LEDGER-S1: ${F}: a byte inside a hunk`);
     assert.throws(() => unapplyLedgerS1Module(F, disk + h.now), /occurs 2 times/, `LEDGER-S1: ${F}: a duplicated hunk`);
   }
 }

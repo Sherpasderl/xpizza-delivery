@@ -36,7 +36,7 @@ const at = (needle, from = 0) => { const i = src.indexOf(needle, from); assert.n
   const kickoff = at('const shadowCheck = startShadowCheck(getFirestore,');
   const notify = at('await notifyWithinDeadline(', kickoff);
   const collect = at('const shadowResult = (shadowCheck && shadowCheck.isSettled())');
-  const respond = at('return res.status(200).json({ ok: true, order_id: orderId, tracking_token: trackingToken });');
+  const respond = at('return res.status(200).json({ ok: true, order_id: orderId, tracking_token: trackingToken, ...(require(\'./order-private\').noStore(res, await require(\'./order-private\').placementFields(');   // V-6: the response also carries the order\'s private placement fields (the delivery PIN display)
 
   assert.ok(write < kickoff, '🔴 the cash check is kicked off BEFORE the order is written — it must never precede the order existing');
   assert.ok(kickoff < notify, '🔴 …and before the notify await, which is the I/O its reads ride under');

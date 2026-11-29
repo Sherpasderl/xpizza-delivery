@@ -2037,7 +2037,10 @@ function renderTicket(order) {
   if (notes) body += `<div class="card-notes"><svg viewBox="0 0 24 24"><use href="#i-alert"/></svg>${escapeHtml(notes)}</div>`;
 
   // ── confirmed-write strip — error (retry) · ownership-skip (dismiss) · in-flight pending (frozen) ──
-  if (p && p.error) {
+  if (isCancelled) {
+    // V-6 (advisor 11-27): cancelled is terminal (rules) — a tap that raced the cancel is refused; the cancellation banner is the
+    // whole story (no «No se pudo guardar · Reintentar»: a retry would be refused again, and no in-flight spinner)
+  } else if (p && p.error) {
     body += `<div class="card-writestrip error"><svg viewBox="0 0 24 24"><use href="#i-alert"/></svg> No se pudo guardar<button class="btn-retry" onclick="retryWrite('${id}')">Reintentar</button></div>`;
   } else if (p && p.skip) {
     // #2: the server write was an ownership-skip (order isn't this cocina's) — NON-success, no bump.

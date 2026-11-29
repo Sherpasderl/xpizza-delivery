@@ -30,4 +30,59 @@ function preExclusiveClaimOps(ops, counter) {
   });
 }
 
-module.exports = { preExclusiveClaim, preExclusiveClaimOps, CLAIM_KEYS };
+// pending-sweep (#10: Codex #192 P2-2 + B3) — the SECOND declared delta, two named parts, hosted scenarios only, every drop COUNTED per label
+// (a test pins where each occurs): (1) the install / rotate CAS stamps the order's active_attempt_at (when the pointer was set), so the
+// sweep never mistakes a fresh pointer on an older order for an aged orphan — dropped from the stored orders; (2) a committed rotation of an
+// ISSUED checkout pushes ONE dispatcher alert payment_expired_attempt_rotated — that push call and its record are dropped.
+function prePendingSweep(label, rec, counter) {
+  if (typeof label !== 'string' || !/^hosted\./.test(label) || !rec) return rec;
+  const bump = (k) => { if (counter) { counter[k] = counter[k] || {}; counter[k][label] = (counter[k][label] || 0) + 1; } };
+  let out = rec;
+  if (rec.data && rec.data.orders && typeof rec.data.orders === 'object') {
+    const orders = {};
+    for (const [k, o] of Object.entries(rec.data.orders)) {
+      if (o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, 'active_attempt_at')) { const { active_attempt_at: _t, ...rest } = o; orders[k] = rest; bump('pointerByLabel'); }   // eslint-disable-line no-unused-vars
+      else orders[k] = o;
+    }
+    out = { ...out, data: { ...out.data, orders } };
+  }
+  const da = out.data && out.data.dispatcher_alerts;
+  if (da && typeof da === 'object') {
+    const keep = {}; let dropped = 0;
+    for (const [k, a] of Object.entries(da)) { if (a && a.type === 'payment_expired_attempt_rotated') { dropped += 1; bump('rotationAlertByLabel'); } else keep[k] = a; }
+    if (dropped) {
+      const data = { ...out.data }; if (Object.keys(keep).length) data.dispatcher_alerts = keep; else delete data.dispatcher_alerts;
+      let left = dropped; const calls = Array.isArray(out.calls) ? out.calls.filter((c) => { if (left > 0 && c === 'push dispatcher_alerts') { left -= 1; return false; } return true; }) : out.calls;
+      out = { ...out, data, calls };
+    }
+  }
+  return out;
+}
+
+// The rotation alert for recorders that log op OBJECTS (order-control / order-exists emulator suites; advisor ruling 11-28): in a card
+// case ONE `push dispatcher_alerts` op with exactly the alert's keys is dropped and counted per label (a rotation also happens in cases
+// whose name does not say ROTATE, e.g. a race over an expired checkout). A second push, another path or other keys stay in the sequence
+// (still red); each suite PINS the exact number of labels, one push each.
+const ALERT_KEYS = Object.freeze(['created_at', 'detail', 'type']);
+function prePendingSweepOps(label, ops, counter) {
+  if (!Array.isArray(ops) || typeof label !== 'string') return ops;
+  const i = ops.findIndex((o) => o && o.db === 'rtdb' && o.op === 'push' && o.path === 'dispatcher_alerts' && JSON.stringify(o.keys) === JSON.stringify(ALERT_KEYS));
+  if (i < 0) return ops;
+  if (counter) { counter.rotationAlertByLabel = counter.rotationAlertByLabel || {}; counter.rotationAlertByLabel[label] = (counter.rotationAlertByLabel[label] || 0) + 1; }
+  return [...ops.slice(0, i), ...ops.slice(i + 1)];
+}
+
+// …and the same two parts in a CHANGED-PATH set (normalised paths, the suites' own <oid> / <push> placeholders): the pointer time on the
+// order, and the ONE rotation alert record — dropped only as the COMPLETE record (all five leaves), each counted per label.
+const ALERT_PATHS = Object.freeze(['dispatcher_alerts/<push>/created_at', 'dispatcher_alerts/<push>/detail/hosted_order_id', 'dispatcher_alerts/<push>/detail/orderId', 'dispatcher_alerts/<push>/detail/rotated_attempt_id', 'dispatcher_alerts/<push>/type']);
+const POINTER_PATH = 'orders/<oid>/active_attempt_at';
+function prePendingSweepChanged(label, changed, counter) {
+  if (!Array.isArray(changed) || typeof label !== 'string') return changed;
+  const bump = (k) => { if (counter) { counter[k] = counter[k] || {}; counter[k][label] = (counter[k][label] || 0) + 1; } };
+  let out = changed;
+  if (out.includes(POINTER_PATH)) { out = out.filter((q) => q !== POINTER_PATH); bump('pointerPathByLabel'); }
+  if (ALERT_PATHS.every((q) => out.includes(q))) { out = out.filter((q) => !ALERT_PATHS.includes(q)); bump('alertPathsByLabel'); }
+  return out;
+}
+
+module.exports = { preExclusiveClaim, preExclusiveClaimOps, prePendingSweep, prePendingSweepOps, prePendingSweepChanged, CLAIM_KEYS };

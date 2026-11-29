@@ -319,6 +319,91 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
     ok('no suite hardcodes a default emulator port');
   }
 
+  // ── 2b. TWO HEAVY SLOTS SIDE BY SIDE (rule 32 amended, owner 11-27; tools/SLOTS-README.md) ─────────────────
+  /* Emulators are already per-run (emu-alloc: a kernel-held sentinel per slot, 400-wide bands — cell 3 and emu-alloc.test cell 7).
+     What a second slot could still share is a CHROME. Checked PER LAUNCH (Codex #443), from the syntax tree: every array literal that
+     carries a Chrome launch flag is one launch, and each must (a) pass --remote-debugging-port only as =0 (the kernel picks it; fa4400
+     once drew a random port inside the database/auth bands), and (b) pass --user-data-dir from a per-run mkdtemp — a template whose
+     ONLY expression is an identifier the SAME file binds to a mkdtemp(Sync) call (never a literal, never a shared dir). The launch
+     inventory is PINNED, so a launch that appears or vanishes is a deliberate edit here.
+     KNOWN LIMIT (advisor ruling 11-27, Codex #444): this is a lint over our OWN test launchers, not a lexical resolver. A function
+     parameter shadowing a mkdtemp name, a join(tmp, '..', …) escaping the dir, and spread args overriding the profile are not
+     resolved. None exists in the 25 launches; a new launch is reviewed when the pin moves. */
+  {
+    const acorn = require('acorn');
+    const REPO = path.join(ROOT, '..');
+    const CHROME_FLAG = /^--(headless|remote-debugging-port|dump-dom|screenshot)\b/;
+    const str = (n) => (n && n.type === 'Literal' && typeof n.value === 'string' ? n.value : null);
+    const walk = (n, fn) => { if (!n || typeof n.type !== 'string') return; fn(n); for (const k of Object.keys(n)) { const v = n[k]; if (Array.isArray(v)) v.forEach((x) => walk(x, fn)); else if (v && typeof v.type === 'string') walk(v, fn); } };
+    const isMkdtemp = (n) => { while (n && n.type === 'AwaitExpression') n = n.argument; if (!n || n.type !== 'CallExpression') return false; const c = n.callee; const nm = c.type === 'Identifier' ? c.name : c.type === 'MemberExpression' && !c.computed ? c.property.name : null; return nm === 'mkdtempSync' || nm === 'mkdtemp'; };
+    // every launch in one source: [{ line, faults[] }]
+    const launchesIn = (src) => {
+      const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true, allowReturnOutsideFunction: true, locations: true });
+      // every value a name is given in this file (a declarator init, or `name = …`): a profile name must ONLY ever hold a mkdtemp dir
+      const tmp = new Map(); const give = (nm, v) => tmp.set(nm, (tmp.get(nm) || []).concat(isMkdtemp(v)));
+      walk(ast, (n) => { if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init) give(n.id.name, n.init); if (n.type === 'AssignmentExpression' && n.left.type === 'Identifier') give(n.left.name, n.right); });
+      const fromMkdtemp = (name) => { const b = tmp.get(name); return !!b && b.length >= 1 && b.every(Boolean); };
+      // the dir itself: a mkdtemp call, a name that only ever holds one, or (path.)join(<such a name>, '<literal>'…) — a fresh subdir of it
+      const perRunDir = (x) => isMkdtemp(x) || (x.type === 'Identifier' && fromMkdtemp(x.name))
+        || (x.type === 'CallExpression' && ((x.callee.type === 'Identifier' && x.callee.name === 'join') || (x.callee.type === 'MemberExpression' && !x.callee.computed && x.callee.property.name === 'join'))
+          && x.arguments.length >= 2 && x.arguments[0].type === 'Identifier' && fromMkdtemp(x.arguments[0].name) && x.arguments.slice(1).every((y) => str(y) !== null));
+      const out = [];
+      const flagStr = (el) => str(el) ?? (el && el.type === 'TemplateLiteral' ? el.quasis[0].value.cooked : null);
+      /* A launch's args = the array's own elements PLUS those of any array nested in them (a spread / conditional such as
+         `...(HEADFUL ? [] : ['--headless=new'])`, asm15 twotab.mjs): ONE launch, never a separate unprofiled one. */
+      const argsOf = (arr) => { const xs = []; for (const el of arr.elements) { if (!el) continue; if (str(el) !== null || el.type === 'TemplateLiteral') xs.push(el); else walk(el, (m) => { if (m.type === 'ArrayExpression') for (const y of m.elements) if (y && (str(y) !== null || y.type === 'TemplateLiteral')) xs.push(y); }); } return xs; };
+      const flagArrays = []; walk(ast, (n) => { if (n.type === 'ArrayExpression' && argsOf(n).some((el) => CHROME_FLAG.test(flagStr(el) || ''))) flagArrays.push(n); });
+      const nested = (n) => flagArrays.some((o) => o !== n && o.start <= n.start && n.end <= o.end);
+      for (const n of flagArrays) {
+        if (nested(n)) continue;   // part of its enclosing launch
+        const faults = [];
+        const args = argsOf(n);
+        for (const el of args) {
+          const t = flagStr(el); if (t === null || !/^--remote-debugging-port/.test(t)) continue;
+          if (str(el) !== '--remote-debugging-port=0') faults.push(`debug port «${el.type === 'TemplateLiteral' ? '${…}' : t.slice(24)}» (must be =0)`);
+        }
+        const udd = args.filter((el) => /^--user-data-dir=/.test(flagStr(el) || ''));
+        if (udd.length !== 1) faults.push(udd.length ? 'more than one --user-data-dir' : 'no --user-data-dir (the default profile is shared)');
+        else { const el = udd[0];
+          const ok1 = el.type === 'TemplateLiteral' && el.expressions.length === 1 && el.quasis[0].value.cooked === '--user-data-dir=' && el.quasis[1].value.cooked === ''
+            && perRunDir(el.expressions[0]);
+          if (!ok1) faults.push('--user-data-dir is not exactly one per-run mkdtemp dir'); }
+        out.push({ line: n.loc.start.line, faults });
+      }
+      return out;
+    };
+    const files = execFileSync('git', ['ls-files', '-z', '--', '*.js', '*.mjs', '*.cjs'], { cwd: REPO, encoding: 'utf8' }).split('\0')
+      .filter((f) => f && !/(^|\/)(node_modules|vendor)\//.test(f) && !f.startsWith('platform/perf/sdk/') && f !== 'xpizza-functions/tools/emulator-ports.guard.test.js');
+    const found = [];
+    for (const f of files) { const src = fs.readFileSync(path.join(REPO, f), 'utf8'); if (!/--headless|--remote-debugging-port|--dump-dom|--screenshot/.test(src)) continue;
+      let ls; try { ls = launchesIn(src); } catch (err) { found.push({ f, line: 0, faults: [`unparsable (${err.message}) — the launch check cannot read it`] }); continue; }
+      for (const l of ls) found.push({ f, ...l }); }
+    const bad = found.filter((l) => l.faults.length).map((l) => `${l.f}:${l.line}: ${l.faults.join('; ')}`);
+    assert.deepStrictEqual(bad, [], '🔴 a Chrome launch can collide with a second heavy slot (or land in an emulator band):\n' + bad.join('\n'));
+    const LAUNCHES = 26;   // pinned (Codex #443): +1 / −1 is a deliberate edit to this number (asm15: + the capp SBS two-tab harness, twotab.mjs)
+    assert.strictEqual(found.length, LAUNCHES, `🔴 the Chrome launch inventory changed: ${found.length} launches, pinned ${LAUNCHES} — check the new/removed one and update the pin\n${found.map((l) => `${l.f}:${l.line}`).join('\n')}`);
+    for (const must of ['xpizza-driver/fa4400-render.browser.test.js', 'xpizza-dispatch/dispatch-cashbar-layout.test.js', 'xpizza-dispatch/dispatch-driver-admin-panel.test.js'])
+      assert.ok(found.some((l) => l.f === must), `premise — the scan reaches ${must}`);
+    assert.strictEqual(found.filter((l) => l.f === 'xpizza-driver/fa4400-render.browser.test.js').length, 2, 'premise — both fa4400 launches (--dump-dom + CDP) are seen');
+    // negative controls (Codex #443): each is ONE launch with exactly its fault
+    const NEG = [
+      ["const port = 9300 + Math.floor(Math.random() * 400); spawn(c, ['--headless', `--remote-debugging-port=${port}`, 'about:blank']);", ['debug port «${…}» (must be =0); no --user-data-dir (the default profile is shared)']],
+      ["const d = mkdtempSync('x'); spawn(c, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=/tmp/shared']);", ['--user-data-dir is not exactly one per-run mkdtemp dir']],
+      ["const shared = '/tmp/shared'; spawn(c, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${shared}`]);", ['--user-data-dir is not exactly one per-run mkdtemp dir']],
+      ["const p = mkdtempSync('x'); spawn(c, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${p}`]); spawn(c, ['--headless=new', '--dump-dom', 'f']);", [null, 'no --user-data-dir (the default profile is shared)']],
+      ["let p; p = mkdtempSync('x'); p = '/tmp/shared'; spawn(c, ['--headless=new', `--user-data-dir=${p}`]);", ['--user-data-dir is not exactly one per-run mkdtemp dir']],
+      ["const t = mkdtempSync('x'); spawn(c, ['--headless=new', `--user-data-dir=${path.join(t, 'ud')}`, '--screenshot']);", [null]],
+      // a nested conditional / spread array is the SAME launch (asm15 twotab.mjs shape) — and a bad port inside it is still caught
+      ["const u = mkdtempSync('x'); spawn(c, [...(H ? [] : ['--headless=new']), '--remote-debugging-port=0', `--user-data-dir=${u}`]);", [null]],
+      ["const u = mkdtempSync('x'); spawn(c, [...(H ? ['--remote-debugging-port=9222'] : ['--headless=new']), `--user-data-dir=${u}`]);", ['debug port «9222» (must be =0)']],
+    ];
+    for (const [src, want] of NEG) {
+      const got = launchesIn(src).map((l) => (l.faults.length ? l.faults.join('; ') : null));
+      assert.deepStrictEqual(got, want, `🔴 the launch check misjudges: ${src}`);   // one entry per launch: its faults, or null when clean
+    }
+    ok(`two slots side by side: all ${found.length} Chrome launches (pinned) use --remote-debugging-port=0 at most and exactly one per-run mkdtemp profile; 8 controls judged`);
+  }
+
   // ── 3. THE PORT BLOCKS CANNOT OVERLAP, FOR ANY TWO CHECKOUTS ────────────────────────────────
   /* The reason the offsets step by 10 and stop at 390: with a wider range one checkout's UI port
      lands on another checkout's hub (4000+800 == 4400+400). That collision would be caught by the

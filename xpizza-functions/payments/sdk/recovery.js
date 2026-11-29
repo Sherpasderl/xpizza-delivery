@@ -29,8 +29,10 @@ function senderEnv(cfg) {
   return ok ? { ULTRAMSG_INSTANCE_ID_PLATFORM: cfg.instance_id, ULTRAMSG_TOKEN_PLATFORM: cfg.token, RECOVERY_OTP_TEMPLATE } : null;
 }
 // a GUEST target only: an order with customer_uid (a member's, or a guest order a member has CLAIMED) is never guest-recoverable
-const guestTarget = (order) => (order && order.payment_flow === 'sdk_auth_v1' && !order.customer_uid && order.guest_verified && typeof order.guest_verified.phone === 'string'
-  && typeof order.guest_verified.phone_hash === 'string' ? { digits: order.guest_verified.phone, h: order.guest_verified.phone_hash } : null);
+// PLAN-capp-v6-gaps-r4 §P.2 (#432-1): EVERY capp guest order carrying guest_verified (hosted ones carry it from the pending write, kept by
+// materialize) — unclaimed and non-terminal; the SDK order ticket stays an sdk_auth_v1 thing (its endpoints are SDK-only)
+const guestTarget = (order) => (order && !order.customer_uid && !require('../../sweep-pending').HEAL_TERMINAL_STATUSES.has(order.status) && order.guest_verified && typeof order.guest_verified.phone === 'string'
+  && typeof order.guest_verified.phone_hash === 'string' ? { digits: order.guest_verified.phone, h: order.guest_verified.phone_hash, sdk: order.payment_flow === 'sdk_auth_v1', placedAt: order.created_at } : null);
 
 async function recoverOrderAccessCore(deps, { ip, body } = {}) {
   const b = body || {};
@@ -81,9 +83,14 @@ async function recoverOrderAccessCore(deps, { ip, body } = {}) {
     });
   }
   if (outcome !== 'ok' || !target) return { status: CODE_INVALID.status, body: { ...CODE_INVALID.body } };   // one generic failure (no retry hint)
+  // §P.2: a verified code re-mints the order's guest key (every previous key revoked; exp stays placement + 24 h, never extended)
+  const OP = require('../../order-private');
+  await OP.revokeGuestKeys(db, orderId);
+  const orderKey = typeof target.placedAt === 'number' && t < target.placedAt + OP.GUEST_KEY_TTL_MS ? await OP.mintGuestKey(db, { orderId, phoneHash: target.h, placedAt: target.placedAt }) : null;
+  if (!target.sdk) return { status: 200, body: orderKey ? { order_key: orderKey } : {}, noStore: true };   // #436 P2-7: a credential-bearing answer
   const ticket = 'ot_' + crypto.randomBytes(16).toString('hex');
   await db.ref(`order_access_tickets/${ticketKey(ticket)}`).set({ order_id: orderId, phone_hash: target.h, exp: t + ORDER_TICKET_TTL_MS });
-  return { status: 200, body: { order_ticket: ticket } };
+  return { status: 200, body: { order_ticket: ticket, ...(orderKey ? { order_key: orderKey } : {}) }, noStore: true };
 }
 // ── the BACKGROUND processor (an RTDB create trigger on sdk_recovery_queue/{id}; the SDK sweeper as the fallback) ──
 // It CLAIMS the entry (a delete-if-present transaction: exactly one processor), checks the target — absent / a member's / CLAIMED

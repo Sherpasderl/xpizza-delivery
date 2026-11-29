@@ -22,6 +22,11 @@ import { S2_SCENES } from './scenes-s2.mjs';
 import { TIP_SCENES } from './scenes-tip.mjs';
 import { C1_SCENES } from './scenes-c1.mjs';   // --set c1: C-1a (D-3 r3 9.1 / 9.4) + C-3r (frame 13 on «Volver a pedir», the Pedidos dot)
 import { S3_SCENES } from './scenes-s3.mjs';
+import { OWED_SCENES } from './scenes-owed.mjs';   // --set owed: the owed slot (9.1 pills, 9.5 upsell, «Direcciones», C-2 rider 24-char fit — advisor 11-14)
+import { OWED2_SCENES } from './scenes-owed2.mjs';   // --set owed2: push (MOCKUP-capp-push r1), rule 11, the website sign-in, «Direcciones» (b), offers Slice A (advisor 11-14)
+import { C3_SCENES } from './scenes-c3.mjs';   // --set c3: C-3 «Tarjetas guardadas» (MOCKUP-capp-card-removal v2), the bundle packaged by pack-cards.cjs
+import { V10_SCENES } from './scenes-v10.mjs';   // --set v10: V-10 edit / delete a saved address (MOCKUP-capp-address-edit; feat/capp-v10-addr + Codex #481)
+import { LAUNCH_SCENES } from './scenes-launch.mjs';   // --set launch: C-1 / C-2 / V-5 / V-9 / V-11 (the launch stack; the bundle packaged by pack-launch.cjs)
 import { FX_SCENES } from './scenes-fx.mjs';   // --set fx: the functional re-shoot (D1/D2/D3/D6, G-A..C, rule-10 zero claims, D4 mount sheet, «wake» — advisor 11-14)   // --set s3: item S3 refusals vs MOCKUP-item-s3-refusals (a bundle WITH the sdkPay flag)   // --set tip: PLAN-capp-tip-step r6 vs MOCKUP-capp-tip-step-r2 (a bundle WITH the sdkPay flag)   // --set s2: a bundle packaged WITH the sdkPay flag (S2 method (A), advisor 11-09)
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -46,7 +51,10 @@ const server = http.createServer((req, res) => {
   // ruling (A): production has no directory endpoint yet (a launch gap, routed to 3a) — the ONE change to the packaged entry is this
   // runtime field, served from the committed s7a2 directory fixture; stated on every frame of the review page
   if (file === path.join(PKG, 'capp-runtime.js')) {
-    const src = fs.readFileSync(file, 'utf8'), out = src.replace('"menu_endpoint":"getPublicMenu"', `"menu_endpoint":"getPublicMenu","directory_endpoint":"${DIRECTORY_ENDPOINT}"`);
+    const src = fs.readFileSync(file, 'utf8');
+    // V-1 (the launch stack): a tip whose manifest already carries directory_endpoint is served as packaged (no injection, no duplicate key)
+    if (src.includes('"directory_endpoint":')) { res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' }); return res.end(src); }
+    const out = src.replace('"menu_endpoint":"getPublicMenu"', `"menu_endpoint":"getPublicMenu","directory_endpoint":"${DIRECTORY_ENDPOINT}"`);
     if (out === src) { res.writeHead(500); return res.end('runtime injection anchor missing'); }
     res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' }); return res.end(out);
   }
@@ -68,6 +76,14 @@ const send = (method, params = {}, sessionId) => new Promise((r, j) => { const i
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const unmapped = [];
+// a REAL pointer tap (slot 11-18, item 6): CDP mouse press + release at the element's centre — unlike a scripted el.click(), the page's last
+// interaction is then a POINTER one, so Chrome's :focus-visible heuristic treats the app's programmatic focus as a tap's (no ring)
+async function tap(p, sel) {
+  const c = await p.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error('tap: no ' + ${JSON.stringify(sel)}); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await p.S('Input.dispatchMouseEvent', { type: 'mouseMoved', x: c.x, y: c.y });
+  await p.S('Input.dispatchMouseEvent', { type: 'mousePressed', x: c.x, y: c.y, button: 'left', clickCount: 1 });
+  await p.S('Input.dispatchMouseEvent', { type: 'mouseReleased', x: c.x, y: c.y, button: 'left', clickCount: 1 });
+}
 async function openPage({ width, height, dark }) {
   const { browserContextId } = await send('Target.createBrowserContext');
   const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
@@ -81,6 +97,12 @@ async function openPage({ width, height, dark }) {
   const onPaused = async (d) => {
     if (d.sessionId !== sessionId || d.method !== 'Fetch.requestPaused') return;
     const { requestId, request } = d.params;
+    // capp r3 restart (MOCKUP-capp-identity-restart): a scene's holdNav = how many same-origin DOCUMENT loads it serves; the next one
+    // (the app's own restart) is answered 204 (no commit), so the leaving page stays on screen with its overlay — its URL is recorded
+    if (page.holdNav && d.params.resourceType === 'Document' && request.url.startsWith(ORIGIN) && ++page.docs > page.holdNav) { page.heldNav = request.url; page.heldAt = Date.now(); page.trace.push(`${Date.now() - page.t0}ms HELD ${request.url.slice(ORIGIN.length)}`);
+      // slot 11-22 (traced): a request left PAUSED stalled every Runtime.evaluate on the leaving page (SWAP hung at its first until). A 204
+      // to a navigation commits nothing: the leaving page stays on screen, live, with its overlay; the restart's URL is recorded above
+      return void await S('Fetch.fulfillRequest', { requestId, responseCode: 204, responseHeaders: [] }); }
     try {
       // S2 method (A), advisor 11-09: a scene's runtime injection (mode 'native') is applied HERE, per page, to the served capp-runtime.js
       if (page.rtPatch && request.url.startsWith(ORIGIN) && new URL(request.url).pathname === '/capp-runtime.js') {
@@ -89,12 +111,12 @@ async function openPage({ width, height, dark }) {
         return void await S('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/javascript' }, { name: 'Cache-Control', value: 'no-store' }], body: Buffer.from(out).toString('base64') });
       }
       // a scene's BLOCKED same-origin file (fx: «wake» with its controller absent — capp-splash.js never loads)
-      if (page.block && request.url.startsWith(ORIGIN) && page.block.includes(new URL(request.url).pathname)) { page.trace.push(`BLOCKED ${request.url.slice(ORIGIN.length)}`); return void await S('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }); }
+      if (page.block && request.url.startsWith(ORIGIN) && page.block.includes(new URL(request.url).pathname)) { page.trace.push(`${Date.now() - page.t0}ms BLOCKED ${request.url.slice(ORIGIN.length)}`); return void await S('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }); }
       if (request.url.startsWith(ORIGIN) || request.url.startsWith('data:') || request.url.startsWith('blob:')) return void await S('Fetch.continueRequest', { requestId });
       let hit = null;
       try { hit = page.route ? await page.route(request) : null; }   // a route may be async (the real-composed quoteOrder)
       catch (e) { hit = null; request.__routeError = String(e && e.message || e).slice(0, 120); }   // a throwing route is UNMAPPED, never a hung request (Codex r1 P2-5)
-      page.trace.push(`${hit ? (hit.fail ? 'FAIL' : hit.status || 200) : 'UNMAPPED'} ${request.method} ${request.url.replace(/^https?:\/\//, '').slice(0, 110)}`);
+      page.trace.push(`${Date.now() - page.t0}ms ${hit ? (hit.fail ? 'FAIL' : hit.status || 200) : 'UNMAPPED'} ${request.method} ${request.url.replace(/^https?:\/\//, '').slice(0, 110)}`);
       if (!hit) { unmapped.push(`${page.scene}: ${request.method} ${request.url.slice(0, 160)}${request.__routeError ? ` (route threw: ${request.__routeError})` : ''}`); return void await S('Fetch.fulfillRequest', { requestId, responseCode: 599, body: '' }); }
       if (hit.fail) return void await S('Fetch.failRequest', { requestId, errorReason: 'ConnectionFailed' });   // a NETWORK failure (fx D4: the SDK answer is unknown)
       const body = Buffer.isBuffer(hit.body) || typeof hit.body === 'string' ? hit.body : JSON.stringify(hit.body ?? null);   // a Buffer = a committed image file
@@ -103,7 +125,7 @@ async function openPage({ width, height, dark }) {
     } catch (_) {}
   };
   handlers.add(onPaused);
-  const page = { S, sessionId, browserContextId, scene: '', route: null, rtPatch: null, block: null, trace: [],
+  const page = { S, sessionId, browserContextId, scene: '', route: null, rtPatch: null, block: null, t0: Date.now(), trace: [], holdNav: 0, docs: 0, heldNav: null, heldAt: 0, markAt: 0,
     async eval(expr) { const r = await S('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(`eval: ${r.exceptionDetails.exception ? r.exceptionDetails.exception.description : r.exceptionDetails.text}`); return r.result.value; },
     async until(expr, ms = 15000) { const t0 = Date.now(); for (;;) { if (await page.eval(`!!(${expr})`).catch(() => false)) return; if (Date.now() - t0 > ms) throw new Error(`until timed out: ${expr}`); await sleep(100); } },
     async shot(clip) { const r = await S('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { ...clip, scale: 1 } } : {}), captureBeyondViewport: !!clip }); return Buffer.from(r.data, 'base64'); },
@@ -162,14 +184,16 @@ async function diffPair(id, a, b, tag) {
 }
 // ── the run ──
 const results = [];
+const SCENE_MS = 300000;   // the hard per-scene limit (5 min; advisor 11-22) — the slot's outer limit still kills the whole process group
 const SET = arg('--set', 'main');
-if (!['main', 's2', 'tip', 's3', 'c1', 'fx'].includes(SET)) throw new Error(`--set ${SET}: main | s2 | tip | s3 | c1 | fx`);
-const want = (SET === 's2' ? S2_SCENES : SET === 'tip' ? TIP_SCENES : SET === 's3' ? S3_SCENES : SET === 'c1' ? C1_SCENES : SET === 'fx' ? FX_SCENES : SCENES).filter((s) => !ONLY.length || ONLY.includes(s.name));
+if (!['main', 's2', 'tip', 's3', 'c1', 'fx', 'owed', 'owed2', 'c3', 'launch', 'v10'].includes(SET)) throw new Error(`--set ${SET}: main | s2 | tip | s3 | c1 | fx | owed | owed2 | c3 | launch | v10`);
+const want = (SET === 's2' ? S2_SCENES : SET === 'tip' ? TIP_SCENES : SET === 's3' ? S3_SCENES : SET === 'c1' ? C1_SCENES : SET === 'fx' ? FX_SCENES : SET === 'owed' ? OWED_SCENES : SET === 'owed2' ? OWED2_SCENES : SET === 'c3' ? C3_SCENES : SET === 'launch' ? LAUNCH_SCENES : SET === 'v10' ? V10_SCENES : SCENES).filter((s) => !ONLY.length || ONLY.includes(s.name));
 const write = (f, buf) => fs.writeFileSync(path.join(OUT, 'img', f), buf);
 for (const sc of want) {
   for (const theme of sc.themes || ['light']) {
     const id = `${sc.name}-${theme}`, row = { scene: sc.name, theme, width: sc.width, height: sc.height, note: sc.note || '', ...(sc.injections ? { injections: sc.injections } : {}) }; let p = null;
-    try {
+    let timer = null;   // slot 11-22 (advisor b): a HARD per-scene limit — a hung CDP call fails THIS scene, never the run (SWAP hung 40 min)
+    try { const work = (async () => {
       // the REAL scene, from the packaged entry
       p = await openPage({ width: sc.width, height: sc.height, dark: theme === 'dark' }); p.scene = id; p.route = router(typeof sc.fixtures === 'function' ? sc.fixtures() : (sc.fixtures || {}));   // a factory: fresh fixture state per theme
       // S2 method (A): the scene's stated injections — runtime mode 'native' (the bundle must already carry the sdkPay flag), the stand-in
@@ -177,14 +201,19 @@ for (const sc of want) {
       p.block = sc.block || null;
       if (sc.native) p.rtPatch = (src) => (src.includes('"sdkPay":true') ? src.replace('"mode":"web"', '"mode":"native"') : src);
       if (sc.preboot) await p.S('Page.addScriptToEvaluateOnNewDocument', { source: typeof sc.preboot === 'function' ? sc.preboot(theme) : sc.preboot });
+      p.holdNav = sc.holdNav || 0;
+      // capp r3: a scene under reduced motion (the overlay's ring stands still) — the same emulation on its mockup page below
+      if (sc.motion) await p.S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme === 'dark' ? 'dark' : 'light' }, { name: 'prefers-reduced-motion', value: sc.motion }] });
       if (sc.geo) { await send('Browser.grantPermissions', { origin: ORIGIN, permissions: ['geolocation'], browserContextId: p.browserContextId }); await p.S('Emulation.setGeolocationOverride', { ...sc.geo, accuracy: 10 }); }
       if (sc.seed) { await p.S('Page.navigate', { url: `${ORIGIN}/__mock/` }); await sleep(300); await p.eval(sc.seed); }   // same-origin storage BEFORE the app boots
       if (sc.cls) await p.S('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__cls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value; }).observe({ type: "layout-shift", buffered: true });' });
       await p.S('Page.navigate', { url: `${ORIGIN}${sc.path || '/'}` });
-      for (const step of sc.steps || []) { if (step.until) await p.until(step.until, step.ms); if (step.run) await p.eval(step.run); if (step.wait) await sleep(step.wait); }
+      for (const step of sc.steps || []) { p.trace.push(`${Date.now() - p.t0}ms STEP ${step.until ? 'until ' + step.until.slice(0, 70) : step.run ? 'run ' + step.run.slice(0, 70) : step.wait ? 'wait ' + step.wait : step.tap ? 'tap' : 'mark'}`);   // slot 11-22 (advisor c): the steps timed beside the requests
+        if (step.mark) p.markAt = Date.now(); if (step.until) await p.until(step.until, step.ms); if (step.run) await p.eval(step.run); if (step.tap) await tap(p, step.tap); if (step.wait) await sleep(step.wait); }
       await sleep(sc.settle || 600);
       if (sc.cls) { await p.eval('window.__cls = 0'); for (const step of sc.cls) { if (step.until) await p.until(step.until, step.ms); if (step.run) await p.eval(step.run); if (step.wait) await sleep(step.wait); } await sleep(800); row.cls = +(await p.eval('window.__cls')).toFixed(4); }
-      if (sc.probe) row.probe = await p.eval(sc.probe);   // fx: an in-page measurement (bounds, timings, computed frames) — sc.verify judges it
+      if (sc.probe) row.probe = await p.eval(sc.probe);
+      if (sc.holdNav) { row.heldNav = p.heldNav; if (p.markAt && p.heldAt) row.restartMs = p.heldAt - p.markAt; }   // capp r3: the restart's target + its latency from the marked tap (harness clock)   // fx: an in-page measurement (bounds, timings, computed frames) — sc.verify judges it
       row.contrast = await p.eval(CONTRAST);
       const real = await p.shot(); write(`${id}-real.png`, real);
       const mk = typeof sc.mock === 'function' ? sc.mock(theme) : sc.mock;   // a mockup scene of THIS theme, else none (contrast only)
@@ -193,6 +222,7 @@ for (const sc of want) {
       // its MOCKUP scene (when it has one): the same CSS size, DPR 2
       if (mk) {
         const m = await openPage({ width: mk.vw || sc.mockWidth || 1600, height: mk.vh || sc.mockHeight || 1200, dark: theme === 'dark' }); m.scene = `${id}-mock`; m.route = () => ({ status: 404, body: '' });
+        if (sc.motion) await m.S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme === 'dark' ? 'dark' : 'light' }, { name: 'prefers-reduced-motion', value: sc.motion }] });
         await m.S('Page.navigate', { url: `${ORIGIN}/__mock/${mk.file}` }); await m.until('document.readyState === "complete"');
         if (mk.run) await m.eval(mk.run); await sleep(mk.probe ? 0 : 500);
         if (mk.probe) row.mockProbe = await m.eval(mk.probe);   // the SAME measurement on the mockup (fx «wake»: the frame at t)
@@ -205,11 +235,15 @@ for (const sc of want) {
         row.mock = mk.label || mk.file;
       }
       if (sc.verify) sc.verify(row);   // fx: a failed functional check FAILS the scene (row.error)
+    })(); work.catch(() => {});   // a scene that resumes after its limit settles into nothing (never an unhandled rejection that kills the run)
+    await Promise.race([work, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`scene timed out after ${SCENE_MS / 1000} s (hard per-scene limit)`)), SCENE_MS); })]);
     } catch (e) {
       row.error = String(e.message || e).slice(0, 300);
-      // the failing page's own state, for the operator (the page is still open when a step times out)
-      try { if (p) { row.errorText = String(await p.eval('document.body ? document.body.innerText.slice(0, 500) : ""')); row.trace = p.trace.slice(-40); write(`${id}-error.png`, await p.shot()); await p.close(); } } catch (_) {}
-    }
+      // the failing page's own state, for the operator (the page is still open when a step times out) — bounded too: a hung page answers nothing
+      const cap = (pr) => Promise.race([pr, sleep(20000).then(() => { throw new Error('capture timed out'); })]);
+      try { if (p) { row.trace = p.trace.filter((t) => !/\.(jpe?g|png|webp)\b/.test(t)).slice(-80); row.errorText = String(await cap(p.eval('document.body ? document.body.innerText.slice(0, 500) : ""'))); write(`${id}-error.png`, await cap(p.shot())); } } catch (_) {}
+      try { if (p) await cap(p.close()); } catch (_) {}
+    } finally { clearTimeout(timer); }
     results.push(row); process.stdout.write(`${id}: ${row.error ? 'ERROR ' + row.error : `diff ${row.diffPct ?? '—'}% layout ${row.layoutPct ?? '—'}%  contrast fails ${row.contrast ? row.contrast.fails.length : '—'}${row.cls !== undefined ? '  CLS ' + row.cls : ''}`}\n`);
   }
 }

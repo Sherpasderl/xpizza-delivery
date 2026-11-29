@@ -249,7 +249,7 @@ const plat = (o = {}) => ({ phone: PHONE, context: 'platform', ...o });
     t.db.set(`user_profiles/${B}`, { phone: '50488881111', created_at: 5, name: 'Beto' });
     const get = (q, hdr, body) => t.call('getMyProfile', body, { method: 'GET', query: q, headers: hdr ? { 'x-firebase-id-token': hdr } : {} });
     let r = await get({ context: 'platform' }, `cust:${A}`);
-    assert.deepStrictEqual(r.body, { ok: true, name: 'Ana', email: 'a@x.hn', phone: '50499990000', phone_last4: '0000', consent: { terms: true, terms_version: 't1', promos: false }, completion: 'complete', promos: false, addresses: [], default_address: null, default_address_rev: 0 }, '🔴 getMyProfile\'s body, the book ALWAYS present ([] / null / rev 0)');   // S-ADDR-1
+    assert.deepStrictEqual(r.body, { ok: true, name: 'Ana', email: 'a@x.hn', phone: '50499990000', phone_last4: '0000', consent: { terms: true, terms_version: 't1', promos: false }, completion: 'complete', promos: false, addresses: [], default_address: null, default_address_rev: 0, rewards_held: false }, '🔴 getMyProfile\'s body, the book ALWAYS present ([] / null / rev 0)');   // S-ADDR-1
     assert.strictEqual(r.headers['Cache-Control'], 'no-store');
     for (const [q, why] of [[{ context: 'platform', uid: B }, 'a uid param'], [{ context: 'platform', phone: '50488881111' }, 'a phone param'], [{}, 'no scope'], [{ context: 'x_pizza' }, 'a rid scope']]) {
       r = await get(q, `cust:${A}`); assert.deepStrictEqual([r.statusCode, r.body], [400, { ok: false, reason: 'bad_request' }], `🔴 ${why}`);

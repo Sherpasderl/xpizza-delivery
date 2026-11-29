@@ -58,7 +58,8 @@ export const RESTAURANT = {
 
 // Delivery/task/driver enums + the completeTask writer live in a PURE module (no remote imports) so the
 // money-grade writer can be unit- and emulator-tested directly. Imported here and re-exported for API stability.
-import { DRIVER_STATUS, TASK_STATUS, TASK_TYPE, ORDER_STATUS, buildCompleteTaskUpdates, pickStackPointer } from './driver-complete.js';
+import { DRIVER_STATUS, TASK_STATUS, TASK_TYPE, ORDER_STATUS, buildCompleteTaskUpdates, pickStackPointer, isDeliveredByMe, orderIdFromTaskId } from './driver-complete.js';
+import { deliveryPinUrl } from './delivery-pin.js';   // V-6: pure delivery-PIN URL builder (the response classifiers live beside the host)
 import { validPair } from './stack-validity.js';   // the ONE stack-coherence rule (byte-pinned to the server's validity.js)
 export { DRIVER_STATUS, TASK_STATUS, TASK_TYPE, ORDER_STATUS };
 
@@ -288,6 +289,54 @@ export async function ensureDriverProfile(uid, name, phone) {
     });
   }
 }
+
+// V-7 phone-sharing consent (OWNER 11-27). The driver's OWN node carries a boolean `contact_consent`; the §P
+// owner-checked read serves the driver phone to the customer only when it is true, and startDriverShift refuses
+// (contact_consent_required) once the platform flag is on. drivers/{uid} is already driver-writable; 5f adds a
+// boolean-only rule on this field. The client reads it LIVE off the existing drivers/{uid} subscription
+// (driverState.contact_consent) — no separate read — and writes it true on accept here.
+export async function setContactConsent(uid) {
+  // Merge-write (not set) so the rest of drivers/{uid} is untouched. Idempotent.
+  await update(ref(db, `drivers/${uid}`), { contact_consent: true });
+}
+
+// V-6 delivery-PIN endpoints (5f, HTTP onRequest in us-central1; Bearer Firebase ID token; the server authorizes the
+// caller as the delivery TASK owner). Thin TRANSPORTS: they return { status, body } (status 0 on a network/auth/other
+// failure) and NEVER throw — the pure classifiers in delivery-pin.js decide what each response means. The driver
+// never reads or writes delivery_pins (server-only); these only ask the state and submit a typed PIN.
+const PIN_FETCH_TIMEOUT_MS = 8000;   // Codex #445 P2-5 / #446 P2: ONE deadline + controller for the WHOLE operation
+// (token acquisition AND fetch). A hung endpoint or a late token can never hold a delivery or the slider; and a
+// token that resolves AFTER the deadline never POSTs — so a timed-out verify cannot send a STALE PIN after the
+// driver has already retried (which would consume an attempt or trigger lockout). On timeout → {status:0}: the pure
+// classifiers read that as the fail-OPEN proceed for a state read and an unsuccessful-retryable result for a verify.
+async function _pinFetch(name, method, payload) {
+  const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  let expired = false;
+  const timer = setTimeout(() => { expired = true; if (ctrl) { try { ctrl.abort(); } catch (_) {} } }, PIN_FETCH_TIMEOUT_MS);
+  try {
+    const user = auth && auth.currentUser;
+    if (!user) return { status: 0, body: null };
+    // Bound token acquisition by the SAME deadline — a hung getIdToken rejects when the controller aborts.
+    const token = await Promise.race([
+      user.getIdToken(),
+      new Promise((_, reject) => { if (ctrl) ctrl.signal.addEventListener('abort', () => reject(new Error('pin_timeout')), { once: true }); }),
+    ]);
+    if (expired) return { status: 0, body: null };   // deadline passed during token acquisition → do NOT send (no stale POST)
+    const base = deliveryPinUrl(name, app.options.projectId, FUNCTIONS_REGION);
+    const url = method === 'GET' ? `${base}?order_id=${encodeURIComponent(payload.order_id)}` : base;
+    const res = await fetch(url, {
+      method,
+      signal: ctrl ? ctrl.signal : undefined,   // the deadline aborts an in-flight fetch
+      headers: { Authorization: `Bearer ${token}`, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
+      ...(method === 'POST' ? { body: JSON.stringify(payload) } : {}),
+    });
+    let body = null; try { body = await res.json(); } catch (_) { body = null; }
+    return { status: res.status, body };
+  } catch (_) { return { status: 0, body: null }; }
+  finally { clearTimeout(timer); }
+}
+export function deliveryPinState(orderId) { return _pinFetch('deliveryPinState', 'GET', { order_id: orderId }); }
+export function verifyDeliveryPin(orderId, pin) { return _pinFetch('verifyDeliveryPin', 'POST', { order_id: orderId, pin }); }
 
 /**
  * Web/PWA clock-in. Routes through the SAME server callable the native path uses (startDriverShift, with
@@ -635,6 +684,13 @@ export async function markTaskInProgress(driverId, taskId) {
 export async function completeTask(driverId, taskId) {
   const taskSnap = await get(ref(db, `tasks/${taskId}`));
   const task = taskSnap.val();
+  // V-6 lost-acknowledgement (#432-2, Codex #445 P1-1): check DURABLE attribution BEFORE building/submitting the
+  // batch. A delivered/completed order already attributed to THIS driver means the completion landed — a retry
+  // returns with ZERO writes (never re-publishing optimistic timestamps, never re-running the write-once-same-value
+  // batch that the harness showed can succeed). The oid comes from the task, or from the `{oid}_delivery` task id
+  // once the server deleted both legs on the delivered edge (the task-gone retry).
+  const oid = (task && task.order_id) || orderIdFromTaskId(taskId);
+  if (oid && isDeliveredByMe((await get(ref(db, `orders/${oid}`))).val(), driverId)) return;
   if (!task) throw new Error('Esta tarea ya no existe');
   if (task.status === TASK_STATUS.CANCELLED) throw new Error('Este pedido fue cancelado');
   // Only a delivery needs the stacking scan over /tasks.
@@ -643,7 +699,16 @@ export async function completeTask(driverId, taskId) {
     allTasks = (await get(ownTasksQuery(driverId))).val() || {};   // §4: own-assignment query (delivery scan own-filters → zero-diff)
   }
   const updates = buildCompleteTaskUpdates({ driverId, taskId, task, allTasks, now: serverTimestamp() });
-  await update(ref(db), updates);
+  try {
+    await update(ref(db), updates);
+  } catch (e) {
+    // V-6 lost-ack RACE guard (Codex #445 P1-1 "retain the post-denial check"): a completion that landed in the
+    // window between the pre-build read above and this write makes the write-once delivered_by_driver_uid rule DENY
+    // the batch. If the order is now delivered by THIS driver, the retry is the idempotent success it is → NO write.
+    // Otherwise rethrow (a genuine denial / revocation / dual-role, which the caller already disambiguates).
+    if (isPermissionDenied(e) && isDeliveredByMe((await get(ref(db, `orders/${task.order_id}`))).val(), driverId)) return;
+    throw e;
+  }
 }
 
 // ============================================================

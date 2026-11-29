@@ -192,7 +192,39 @@ const BEARER = { Authorization: `Bearer ${process.env.MAKE_SECRET}` };
 // cash retry. Expected tip = the base with that 200's tracking_token null and its content-length recomputed for that body;
 // premises: the base retry was the idempotent 200 WITH a token, and neither request presented an identity. Counted.
 const OWNER_DELTA = { n: 0 };
+// #10 pending-sweep (Codex #198 P2-2; advisor ruling 11-28): a same-pointer RECOVERY stamps orders/{id}/active_attempt_at (the pointer's
+// own time, so a sweep that judged the order before it no-ops). The SECOND reviewed delta: dropped from the TIP's order writes through the
+// ONE shared declared-delta helper, counted per scenario and pinned below (the recovery scenario only, exactly once).
+const PS_DELTA = {};
+function dropPointerTime(name, tip) {
+  const { prePendingSweep } = require('../catalog/_hosted-claim-delta');
+  for (const o of tip.out) for (const w of o.writes || []) {
+    const m = /^orders\/([^/]+)$/.exec(w.path || '');
+    if (m && w.value && typeof w.value === 'object') w.value = prePendingSweep(`hosted.${name}`, { data: { orders: { [m[1]]: w.value } } }, PS_DELTA).data.orders[m[1]];
+  }
+  return tip;
+}
+// my-orders-3a (e26c20f6f, Codex #47): a MEMBER order's reorder price snapshot is format v2 ({ v:2, lines:[{ unit_cents, line_cents,
+// extras? }] }; reorder-normalize.js). The THIRD reviewed delta: the one scenario that presents an identity (the redemption) expects
+// the base's snapshot with `v` 1 → 2 and NOTHING else (its one line has no extras, so the lines are equal). Premises + counted.
+const SNAP_DELTA = { n: 0 };
+function declaredSnapshotV2(name, base) {
+  const want = JSON.parse(JSON.stringify(base));
+  const walk = (x) => {
+    if (!x || typeof x !== 'object') return;
+    for (const [k, v] of Object.entries(x)) {
+      if (k === 'reorder_price_snapshot' || k.endsWith('/reorder_price_snapshot')) {
+        assert.ok(v && v.v === 1 && Array.isArray(v.lines) && v.lines.every((l) => l && l.extras === undefined), `${name}: premise — the base's snapshot is v1 with extras-free lines (${JSON.stringify(v)})`);
+        v.v = 2; SNAP_DELTA.n += 1;
+      } else walk(v);
+    }
+  };
+  walk(want);
+  assert.ok(SNAP_DELTA.n > 0, `${name}: premise — the base wrote a member price snapshot (non-vacuity)`);
+  return want;
+}
 function declaredTip(name, steps, base) {
+  if (name === 'redemption (quote-token path)') return declaredSnapshotV2(name, base);
   if (name !== 'cash: fresh + its retry') return base;
   assert.ok(steps.every((st) => Array.isArray(st) && !st[2]['x-firebase-id-token']), `${name}: premise — no step presents an identity`);
   const want = JSON.parse(JSON.stringify(base));
@@ -284,13 +316,14 @@ process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('sdk-hoste
       };
       const b = await runOn('base');
       assert.deepStrictEqual(b.out.map((x) => x.status), intended, `${name}: the BASE reaches its INTENDED outcome (${JSON.stringify(b.out.map((x) => [x.status, x.body]))})`);
-      const t = await runOn('tip');
+      const t = dropPointerTime(name, await runOn('tip'));
       if (intended[0] === 200) assert.ok(TIP_DECL > 0, `🔴 ${name}: the tip's placement writes S1's declared snapshot (non-vacuity)`);
       const want = declaredTip(name, steps, b);   // PLAN-3a-order-owner: the reviewed, named deltas (else the base itself)
       assert.deepStrictEqual(t, want, `🔴 ${name}: the TIP's status / headers / body / ORDERED writes differ from the BASE`);
       ok(`${name}: base ≡ tip (${intended.join(', ')})`);
     }
     assert.strictEqual(OWNER_DELTA.n, 1, `🔴 the declared order-owner delta was applied exactly once (${OWNER_DELTA.n})`);
+    assert.deepStrictEqual(PS_DELTA, { pointerByLabel: { 'hosted.the missing-attempt recovery': 1 } }, `🔴 the declared pointer-time delta: the recovery scenario only, exactly once (${JSON.stringify(PS_DELTA)})`);
     FINISHED = true;
     console.log(`\nsdk-hosted-parity (emulator): OK (${n})`);
     process.exit(0);
