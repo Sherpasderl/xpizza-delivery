@@ -7995,6 +7995,29 @@ test('G5-SWITCH: a refused exit leaves the invalidation owed (no live token) —
     f.plugin.unregister = un;
   } finally { S.w.close(); }
 });
+// g7-25 re-target (advisor 11-28): the one path where the Notificaciones screen opens for a member who is NOT the applied one — another
+// tab's «Listo» as Bob (his completion mark + cached profile on the shared device), the switch's restart refused while Ana's invalidation
+// is owed ⇒ the screen is back, S.member still Ana, the SDK's user Bob
+test('G7 Codex r1 #5 (switch refused): another tab\'s «Listo» as Bob while Ana\'s restart is refused — the promotions switch stays inert (never Bob\'s cached value, live on Ana)', async () => {
+  const storage = g7Store(G7_PROFILE({ promos: true }));
+  const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' }, storage });
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1);
+    S.click('[data-act="notifs-back"]'); await flush();
+    f.plugin.unregister = async () => { throw new Error('fcm down'); };
+    S.click('[data-act="signout"]'); await flush(); await flush(); await flush(4000); await flush();
+    assert.ok(JSON.parse(storage.getItem('capp:push:v1')).owed, 'premise: the invalidation is owed');
+    storage.setItem('capp:member_complete', JSON.stringify({ v: 1, uid: 'u_bob' }));
+    DA.rememberProfile(storage, { uid: 'u_bob', name: 'Bob Ruiz', phone: '+50495551234', email: 'bob.ruiz@gmail.com', promos: false });
+    const { authMod } = await fb.loadSdk();
+    await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush(); await flush(); await flush(4000); await flush();
+    assert.equal(S.replaced.length, 0, 'premise: the restart was refused'); assert.equal(S.q('#swap'), null, 'premise: the screen is back');
+    S.click('.tabbar [data-tab="account"]'); await flush(); await toNotifsG7(S);
+    assert.ok(promosRow(S), 'premise: the screen opened (Ana is still the mounted member)');
+    assert.equal(promosRow(S).getAttribute('aria-disabled'), 'true', '🔴 G7-applied: the switch waits for the applied member');
+  } finally { S.w.close(); }
+});
 // G5 (PLAN-capp-multitab-gate-r7 §4 G5): the phone's invalidation GATES the exit — it fails ⇒ «Cerrar sesión» is refused (the SDK never
 // signs out, the owed record stays); the next attempt — after a restart too — waits for the phone's success before the SDK signs out
 test('G5-EXIT: the phone\'s invalidation fails ⇒ the sign-out is refused and the record stays; across a restart the retry waits for the phone\'s success, THEN the SDK signs out', async () => {
