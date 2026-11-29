@@ -21,8 +21,13 @@ export function fakeRtdb(data) {
   // RTDB's orderByChild order for the values this suite stores: absent / null first, then numbers ascending; equal ⇒ by key
   const rank = (v) => (v === undefined || v === null ? [0, 0] : typeof v === 'number' ? [1, v] : (() => { throw new Error(`fakeRtdb: unsupported orderByChild value ${typeof v}`); })());
   const cmp = (a, b) => { const [ra, va] = rank(a.v), [rb, vb] = rank(b.v); return ra - rb || va - vb || (a.k < b.k ? -1 : a.k > b.k ? 1 : 0); };
+  // the SDK's public Reference surface the handlers' lib/rtdb-gate reads (pathOf: toString() minus root.toString(); a Query's .ref) —
+  // the SAME path the real SDK yields, so a gated read keys exactly as in production
+  const ROOT_URL = 'https://demo.firebaseio.test';
+  const refOf = (p) => ({ toString: () => (parts(p).length ? `${ROOT_URL}/${parts(p).map(encodeURIComponent).join('/')}` : ROOT_URL), root: { toString: () => ROOT_URL } });
   function query(p, child, before = null, last = null) {
     return {
+      ref: refOf(p),
       endBefore(v, k) { if (before || last !== null) throw new Error('fakeRtdb: endBefore after a limit'); return query(p, child, { v, k }, last); },
       limitToLast(n) { if (!Number.isInteger(n) || n < 1) throw new Error('fakeRtdb: limitToLast'); return query(p, child, before, n); },
       once(ev) {
@@ -38,6 +43,7 @@ export function fakeRtdb(data) {
   return {
     ref(p) {
       return {
+        ...refOf(p),
         once(ev) { if (ev !== 'value') throw new Error('fakeRtdb: once ' + ev); return Promise.resolve(snap(get(p), parts(p).pop())); },
         orderByChild(c) { return query(p, c); },
         set(v) { put(p, v); return Promise.resolve(); },

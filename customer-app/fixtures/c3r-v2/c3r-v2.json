@@ -1,11 +1,11 @@
 {
  "source": {
-  "commit": "544732baa6ab200cd70892d4f3ffe0dc6948278a",
+  "commit": "fb308456f275f11fdb6c188b732781359ba362be",
   "blobs": {
    "create-order-build.js": "a5647c78b1ecffd9cf51ca4472c3aa890a440f0e",
-   "reorder-normalize.js": "2a53ac21f06b8c547ae5d458f68427adcd3c2f2b",
-   "my-orders.js": "534c0b1b5785a9179605ba6ff07e2692a1d26aa5",
-   "member-auth.js": "7f20b0df5b7f0ed7de78ddeb813b7d6a89539607",
+   "reorder-normalize.js": "d57dcf85e512d79aa2830aa6eb30e6648da45b8f",
+   "my-orders.js": "05f21f11636bf6846e85a8d78345a038170a3c92",
+   "member-auth.js": "03607ca2129a3b00d737885eca1104977e556644",
    "menu-pricing.js": "bfb1bc924d1a33521638fbb5463d2c5883060549",
    "factura/pricing.js": "88532bfa3fe9f09a2b6573e01013806a69399ae5"
   }

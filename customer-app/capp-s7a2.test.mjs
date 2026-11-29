@@ -102,7 +102,7 @@ function memStorage(init = {}) { const m = new Map(Object.entries(init)); return
 // C2 (PLAN-capp-multitab-gate-r7): the shell's façade stores each UNKEYED member record WITH its writer — { o: <stamp>, v: <value> } — and
 // reads it back only under that stamp. Seeds carry the stamp of the identity they belong to; recOf() reads a stored record's value back
 // (whoever wrote it) for the cells that inspect the device. MEMBER_RE is the shell's own MEMBER_REC (pinned equal by C2-RE below)
-const MEMBER_RE = /^capp:(?:active_order|rate_nudge|rate_done|return|guest_loc|recent|store_handoff|[^:]+:(?:pending_place|pending_pay|placed|cart|sent_order))$/;
+const MEMBER_RE = /^capp:(?:active_order|guest_orders|rate_nudge|rate_done|return|guest_loc|recent|store_handoff|[^:]+:(?:pending_place|pending_pay|placed|cart|sent_order))$/;
 const tagRec = (owner, v) => JSON.stringify({ o: owner, v: String(v) });
 const tagAll = (init, owner) => Object.fromEntries(Object.entries(init).map(([k, v]) => [k, MEMBER_RE.test(k) ? tagRec(owner, v) : v]));
 const recOf = (raw) => { if (raw == null) return null; try { const r = JSON.parse(raw); return r && typeof r === 'object' && 'o' in r && typeof r.v === 'string' ? r.v : null; } catch (_) { return null; } };
@@ -2568,7 +2568,8 @@ function userOrderEntry(uid, orderId, { ts, total, orderType = 'delivery', items
 // the RECEIPT detail mode = 3a's REAL projector (advisor 11-14): my-orders.js projectReceipt, loaded from the PINNED 3a ref with every
 // file it requires from that same commit (test/ref-require.mjs) — not yet in this base. The ref is the ONE 3a ref that also produced
 // fixtures/c3r-v2 (its handler's receipts) — feat/my-orders-3a = snapshot-v2-3a + rider-first-name-3a: the pin cell («C-3r v2 RCPT-PIN») holds both to the same blob. Replaces the hand-copied replica
-const MO3A_REF = '544732baa6ab200cd70892d4f3ffe0dc6948278a', MO3A_BLOB = '534c0b1b5785a9179605ba6ff07e2692a1d26aa5';
+// V-3 (advisor 11-27 ruling A): re-pinned to 3a's single V-3 pin fb308456f (feat/my-orders-3a-asm15 = my-orders-3a landed on asm14 + track_token)
+const MO3A_REF = 'fb308456f275f11fdb6c188b732781359ba362be', MO3A_BLOB = '05f21f11636bf6846e85a8d78345a038170a3c92';
 const MO3A = refLoader(ROOT, MO3A_REF);
 const MOL = MO3A.require('xpizza-functions/my-orders.js'), { projectReceipt } = MOL;   // ONE 3a ref (feat/my-orders-3a): the receipt AND the list handler
 // «Volver a pedir» (getMyOrders' approved delta): each recipe line gains dish_id = the store's canonical dish id for its stored key,
@@ -2580,9 +2581,10 @@ function servedCtx(rid, { drop = [] } = {}) {
   return { availability: 'available', attached: true, usableAsIdentity: true,
     objects: m.dishes.filter((d) => d.dish_id && !drop.includes(MPRC.itemPricingKey(d, rid))).map((d) => ({ kind: 'dish', legacyKey: MPRC.itemPricingKey(d, rid), canonicalId: String(d.dish_id) })) };
 }
-function myOrdersServer(db, { deleted = new Set(), gate = null, orders = {}, rgate = null, rdelay = 0, contextFor = () => null, claimless = false, receipts = {} } = {}) {
+function myOrdersServer(db, { deleted = new Set(), gate = null, orders = {}, rgate = null, rdelay = 0, contextFor = () => null, claimless = false, receipts = {}, down = null } = {}) {
   const calls = [], rx = { inflight: 0, max: 0 };
   const handler = (u, i = {}) => {
+    if (down && down.on) { calls.push({ url: String(u), down: true }); return Promise.reject(new TypeError('Failed to fetch')); }   // V-3: the transport fails (never a made-up body)
     const url = new URL(u, 'https://fn.test'); calls.push({ url: url.toString(), headers: i.headers || {}, method: i.method || 'GET', body: i.body });
     const out = (status, json) => ({ status, json: async () => json });
     if ((i.method || 'GET') !== 'GET' || i.body != null) return out(400, { ok: false, reason: 'bad_request' });
@@ -2665,7 +2667,9 @@ test('Pedidos (member): the rows from getMyOrders (the real writer\'s entries) �
     const card = S.q('.ocard.active');
     assert.equal(txt(card.querySelector('.t b')), NAME('x_pizza')); assert.equal(txt(card.querySelector('.st')), 'Tu pedido se está preparando', 'the v6 status words');
     assert.ok(!/Orden #/.test(txt(card.querySelector('.t span'))), 'no number on the row ⇒ no «Orden #»');
-    assert.equal(card.querySelector('[data-act="go-order"]'), null, 'no token on a server row ⇒ no «Ver seguimiento» (nothing to track)');
+    // V-3 (b), design (A) approved: a member's live server row IS trackable from any device — «Ver seguimiento» reads the receipt ONCE for its
+    // token (V3-XDEV / V3-XDEV-FINAL); the list itself still carries none
+    assert.ok(card.querySelector('[data-act="go-order"]'), 'a member\'s live server row ⇒ «Ver seguimiento» (cross-device, V-3 b)');
     assert.equal(txt(card.querySelector('.items')), '1x Carnivora (L340), 1x Crispy Bacon (L210)', '🔴 PED-1: items_text as given');
     const rows = S.qa('.orows .orow').map((r) => [txt(r.querySelector('.t b')), txt(r.querySelector('.t .m'))]);
     assert.deepEqual(rows, [[NAME('x_pizza'), 'Dom 11 oct · L 370'], [NAME('la_musa'), 'Sáb 3 oct · L 455']], '🔴 PED-1: the past rows, newest first, v6\'s date');
@@ -2980,7 +2984,12 @@ test('Pedidos r3 P2 (Codex r3): the deferred /r/{rid}/pago is a held intent — 
 // factura lines) → buildCreateOrderUpdates → attachCustomerAttribution
 const RC = { P: FN_REQ('./delivery/delivery-pricing'), DW: FN_REQ('./delivery/delivery-wire'), FP: FN_REQ('./factura/pricing'), MP: FN_REQ('./menu-pricing'), CB: FN_REQ('./create-order-build'), MZ: FN_REQ('./materialize') };
 // the real placement — test/place-real.mjs (one source with the C-3r v2 fixture generator); this file's functions tree
-function placeReal(db, orders, uid, id, o) { return placeRealWith(RC, T0, db, orders, uid, id, o); }
+function placeReal(db, orders, uid, id, o) { return placeRealWith(o && o.rc ? o.rc : RC, T0, db, orders, uid, id, o); }
+// the v1 WRITER (3a's my-orders-3a landing, 11-28: this tree's writer stores price_snapshot v2): the SAME real pieces at asm14 dceaa384c —
+// the last main whose createOrder wrote v1, so every v1 snapshot still on a member's history is that writer's own output (rule 29)
+const V1_REF = 'dceaa384c6ee496dfdfb91fec88090c5cb863521';
+const RC_V1 = (() => { const R = refLoader(ROOT, V1_REF), q = (m) => R.require(`xpizza-functions/${m}.js`);
+  return { P: q('delivery/delivery-pricing'), DW: q('delivery/delivery-wire'), FP: q('factura/pricing'), MP: q('menu-pricing'), CB: q('create-order-build'), MZ: q('materialize') }; })();
 const rrows = (R) => R.qa('.receipt .rbody .rrow, .receipt2 .rrow').map(txt);
 async function openPastReceipt(S, oid) {
   S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
@@ -2997,7 +3006,7 @@ test('Receipt (x_pizza delivery, cash): the past row is v6\'s «Ver el recibo» 
     assert.deepEqual([...url.searchParams.entries()], [['context', 'platform'], ['order_id', 'XP-R1']], '🔴 RC-1: exactly the detail query');
     assert.ok((row.headers['x-firebase-id-token'] || '').split('.').length === 3 && !row.url.includes('eyJ'), '🔴 RC-1: the token in its header, never the URL');
     assert.equal(txt(S.q('.mk-title')), '¡Pedido entregado!', '🔴 RC-2: v6\'s past state (the done title)');
-    assert.equal(txt(S.q('.mk-num')), 'Orden #47 · Te avisamos por WhatsApp');
+    assert.equal(txt(S.q('.mk-num')), 'Orden #47 · Lun 19 oct, 7:05 p.m.');   // V-3 Q3 (approved): a past receipt says WHEN it was placed, never the live screen's WhatsApp line
     const tg = S.q('.receipt .toggle[data-act="order-receipt"]'); assert.equal(tg && tg.getAttribute('aria-expanded'), 'true', '🔴 RC-2: «Resumen del pedido» OPEN on a past order (v6)');
     assert.equal(S.q('.receipt .rbody[hidden]'), null);
     const L = o.items[0];
@@ -3184,7 +3193,7 @@ const AGAIN_CTX = (rid) => (rid === 'x_pizza' ? servedCtx('x_pizza') : null);
 const cartOfSt = (st, rid) => { try { return JSON.parse(recOf(st.getItem(`capp:${rid}:cart`))); } catch (_) { return null; } };
 async function againBoot(extra = {}) {
   const db = {}, orders = {};
-  placeReal(db, orders, 'u_ana', 'XP-V1', { ts: T0 - 86400e3 });   // 2× Margherita, Mozzarella on one (the real recipe)
+  placeReal(db, orders, 'u_ana', 'XP-V1', { ts: T0 - 86400e3, ...(extra.writer === 'v1' ? { rc: RC_V1 } : {}) });   // 2× Margherita, Mozzarella on one (the real recipe); writer 'v1': the pre-v2 main's
   placeReal(db, orders, 'u_ana', 'LM-V2', { rid: 'la_musa', type: 'pickup', pay: 'card_delivery', ts: T0 - 2 * 86400e3, items_text: '1x Pad Thai (L210)' });
   const st = extra.storage || g7Store(G7_PROFILE({ promos: true }));
   if (extra.seed) { st.setItem('capp:member_owner', 'u:u_ana'); extra.seed(tagView(st, 'u:u_ana')); }   // r3: her records on her device (the stamp her admission wrote)
@@ -3436,10 +3445,13 @@ test('Volver a pedir r2 (Codex VP r1 #6): the rebuilt cart records the prices ON
 // change ⇒ no note (extras are compared at the live price — the v1 rule; v2 extras_cents upgrades it); no snapshot ⇒ no note.
 // The cart always shows and charges the live price; the note is the courtesy disclosure, never an invented past price.
 const G1_PRICE = (patch) => { const env = J(PROV.x_pizza.envelope); patch(env.menu); return env; };
-async function g1Reorder(patch, { dropSnapshot = false, receipts } = {}) {
-  const { S, st, db } = await againBoot({ envelope: (rid) => (rid === 'x_pizza' ? 'hold' : 'ok'), ...(receipts ? { receipts } : {}) });
+// writer: 'v1' — the order as the pre-v2 main stored it (RC_V1, the v1 RULE cells); 'v2' — as THIS tree's writer stores it now (the C-3r v2
+// cells, whose receipts are 3a's fixture from the same writer). Each premise is that writer's own output, never a hand-built shape
+async function g1Reorder(patch, { dropSnapshot = false, receipts, writer = 'v1' } = {}) {
+  const { S, st, db } = await againBoot({ ...(writer === 'v1' ? { writer: 'v1' } : {}), envelope: (rid) => (rid === 'x_pizza' ? 'hold' : 'ok'), ...(receipts ? { receipts } : {}) });
   const e = db.u_ana['XP-V1'];
-  assert.deepEqual(J(e.price_snapshot), { v: 1, lines: [{ unit_cents: 29900, line_cents: 64800 }] }, 'premise: the real writer\'s v1 snapshot (2× Margherita L 299, Mozzarella once)');
+  if (writer === 'v1') assert.deepEqual(J(e.price_snapshot), { v: 1, lines: [{ unit_cents: 29900, line_cents: 64800 }] }, 'premise: the v1 writer\'s snapshot (2× Margherita L 299, Mozzarella once)');
+  else assert.deepEqual(J(e.price_snapshot), J(C3V2.price_snapshot), 'premise: this tree\'s writer stores the SAME v2 snapshot 3a\'s receipt fixture serves');
   if (dropSnapshot) delete e.price_snapshot;   // an entry written before S-D (the base writer) — the row carries no snapshot
   S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
   S.click('.orow [data-act="reorder"][data-oid="XP-V1"]'); await flush();
@@ -5750,14 +5762,14 @@ test('C-3r v2 la_musa (id-keyed k): the DISH dimsum_02 248→258 and the extra u
   } finally { S.w.close(); }
 });
 test('C-3r v2 §4.3 (3a\'s real v2 receipt): an EXTRA\'s price changed since the order ⇒ the frame-13 note for the configuration WITH it, exact (299 + 50 → 299 + 60); the plain one unchanged', async () => {
-  const { S } = await g1Reorder((m) => { m.extras.find((x) => x.name === 'Mozzarella').price = 60; }, { receipts: V2R });
+  const { S } = await g1Reorder((m) => { m.extras.find((x) => x.name === 'Mozzarella').price = 60; }, { receipts: V2R, writer: 'v2' });
   try {
     assert.deepEqual(g1Changes(S), [['Margherita', 'extra', 34900, 35900]], '🔴 C3R-V2-EXTRA: the configured unit from the receipt\'s committed prices');
     assert.deepEqual(pvNotes(S), ['Cambió el precio de Margherita + Mozzarella: antes L 349, ahora L 359.'], '🔴 C3R-V2-EXTRA: the one frame-13 line, exact');
   } finally { S.w.close(); }
 });
 test('C-3r v2 §4.3 — the Codex C-3r r1 P2 case, now PROVABLE: Margherita 299→309 AND Mozzarella 50→60 ⇒ BOTH configurations noted, each exact (L 349 → L 369; L 299 → L 309)', async () => {
-  const { S, db } = await g1Reorder((m) => { m.dishes.find((d) => d.name === 'Margherita').price = 309; m.extras.find((x) => x.name === 'Mozzarella').price = 60; }, { receipts: V2R });
+  const { S, db } = await g1Reorder((m) => { m.dishes.find((d) => d.name === 'Margherita').price = 309; m.extras.find((x) => x.name === 'Mozzarella').price = 60; }, { receipts: V2R, writer: 'v2' });
   try {
     assert.deepEqual(recipeOfEntry(db.u_ana['XP-V1']), recipeOfEntry(C3V2), 'premise: the receipt\'s snapshot is aligned with THIS row\'s recipe (same order, same lines)');
     assert.deepEqual(g1Changes(S), [['Margherita', 'extra', 34900, 36900], ['Margherita', 'plain', 29900, 30900]], '🔴 C3R-V2-BOTH: both configurations, each from its committed components');
@@ -6717,6 +6729,19 @@ test('PUSH-SHELL-13d (Codex r2 P2-6): only the CURRENT visit\'s reads count — 
     assert.ok(inert(), '🔴 PUSH-SHELL-13d: visit 1\'s late read never frees visit 2\'s switches');
     ctl.hold = null; open2(); await until(() => !inert());
   } finally { S.w.close(); }
+});
+test('V3-PUSH-PRELIVE (Codex #494 #3): a tapped push for a PRE-LIVE order (pending_payment / scheduled / releasing) reads its receipt but never opens it as done — «Pedidos»', async () => {
+  for (const st of ['pending_payment', 'scheduled', 'releasing']) {
+    const db = { u_ana: {} }, orders = {};
+    placeReal(db, orders, 'u_ana', 'XP-PRE', { display_number: 53, status: st, ts: T0 - 10 * 60e3 });
+    const { S, f } = await pushBoot({ db, orders });
+    try {
+      await flushN(4);
+      f.tap({ order_id: 'XP-PRE' }); await until(() => S.q('.mk-title') || (S.q('.pagehead h1') && txt(S.q('.pagehead h1')) === 'Pedidos'), 6000).catch(() => {});
+      assert.ok(!S.q('.mk-title') || !/¡Pedido (entregado|recogido)!/.test(txt(S.q('.mk-title'))), `🔴 V3-PUSH-PRELIVE: ${st} never opens a done receipt`);
+      assert.equal(S.ui.state.tab, 'orders', `${st}: «Pedidos» instead`);
+    } finally { S.w.close(); }
+  }
 });
 test('PUSH-SHELL-15 (Codex r1 P2-8): a tapped push for a past order NOT in «Pedidos»\' cache opens ITS receipt by its own detail read; a refused read ⇒ «Pedidos»', async () => {
   const db = { u_ana: {} }, orders = {};
@@ -9200,6 +9225,328 @@ test('V11-RELOAD (Codex #442 #2): a reload of the link world\'s /r/{rid}/pago on
     assert.equal(R.q('.tabbar'), null, '🔴 V11-RELOAD: the deferred reload lost the link world (the tab bar is back)');
     assert.deepEqual(R.qa('.credit').filter((c) => /Enviado por/.test(c.textContent)).map(txt), ['Enviado por Sherpa'], '🔴 V11-RELOAD: the credit is not drawn once after the deferred reload');
   } finally { R.w.close(); }
+});
+
+// ── V-3 (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states WuMnBqtR, owner-approved 11-27): the Pedidos history read — 1a loading (the quiet
+// line in the rows' place), 1b failed with nothing else (the approved Inicio error block + «Reintentar»), 1c failed while this phone's
+// active card shows (the card stays; the sand line + «Reintentar» under it). Today «loading» / «error» drew an empty list ──
+test('V3-LOAD (frame 1a): while the member\'s history read is out, Pedidos shows the one line «Cargando tus pedidos…» in the rows\' place', async () => {
+  const g = { r: null }, gate = new Promise((r) => { g.r = r; });
+  const db = { u_ana: { 'XP-OLD1': userOrderEntry('u_ana', 'XP-OLD1', { ts: Date.UTC(2026, 9, 12, 1, 42), total: 370, status: 'delivered' }) } };
+  const { S } = await pedidosBoot(db, { gate });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    assert.equal(txt(S.q('.olist .note.oload')), 'Cargando tus pedidos…', '🔴 V3-LOAD: no loading line while the read is out');
+    assert.equal(S.q('.oempty'), null, 'never the empty state while loading');
+    g.r(); await flush(); await flush(); await flush();
+    assert.equal(S.q('.oload'), null, 'the line leaves with the answer');
+  } finally { S.w.close(); }
+});
+test('V3-ERR (frame 1b): a failed history read with nothing else to show ⇒ the approved error block «No pudimos cargar tus pedidos» + «Revisá tu conexión e intentá de nuevo.» + «Reintentar», which reads again', async () => {
+  const down = { on: true };
+  const db = { u_ana: { 'XP-OLD1': userOrderEntry('u_ana', 'XP-OLD1', { ts: Date.UTC(2026, 9, 12, 1, 42), total: 370, status: 'delivered' }) } };
+  const { S, mo } = await pedidosBoot(db, { down });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush(); await flush();
+    const e = S.q('.scroller .empty');
+    assert.ok(e, '🔴 V3-ERR: a failed read draws no error state (a blank Pedidos)');
+    assert.equal(txt(e.querySelector('b')), 'No pudimos cargar tus pedidos', '🔴 V3-ERR: the heading');
+    assert.equal(txt(e.querySelector('span')), 'Revisá tu conexión e intentá de nuevo.', '🔴 V3-ERR: the line');
+    assert.ok(e.querySelector('svg'), 'the alert glyph');
+    assert.equal(S.q('.oempty'), null, '🔴 V3-ERR: a failure shown as «Todavía no tenés pedidos»');
+    down.on = false; S.click('.scroller .empty [data-act="orders-retry"]'); await flush(); await flush(); await flush();
+    assert.equal(S.qa('.orows .orow').length, 1, '🔴 V3-ERR: «Reintentar» did not read again');
+    assert.equal(mo.calls.filter((c) => c.down).length, 1, 'ONE failed read, then the retry');
+  } finally { S.w.close(); }
+});
+test('V3-ERR-ACTIVE (frame 1c): the history read fails while this phone has a live order of its own ⇒ the active card STAYS, the sand line «No cargaron tus pedidos anteriores.» + «Reintentar» under it', async () => {
+  const down = { on: false };
+  const { S, mo } = await pedidosBoot({ u_ana: {} }, { down, runtime: { ...G7_RUNTIME, guestCardOnly: undefined }, apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh12' })), geolocation: GEO_OK2 });
+  try {
+    await shellPlaceTolerant(S);
+    down.on = true;
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush(); await flush();
+    assert.equal(S.qa('.olist .ocard.active').length, 1, '🔴 V3-ERR-ACTIVE: the phone\'s own active card is gone on a failed read');
+    assert.equal(txt(S.q('.sandline.act span')), 'No cargaron tus pedidos anteriores.', '🔴 V3-ERR-ACTIVE: not the sand line under the card');
+    assert.equal(S.q('.scroller .empty'), null, 'not the full error block (the card is there)');
+    down.on = false; S.click('.sandline.act [data-act="orders-retry"]'); await flush(); await flush(); await flush();
+    assert.equal(S.q('.sandline.act'), null, '🔴 V3-ERR-ACTIVE: «Reintentar» did not read again');
+    assert.ok(mo.calls.some((c) => c.down) && mo.calls.some((c) => !c.down), 'the failed read, then the retry');
+  } finally { S.w.close(); }
+});
+
+// ── V-3 (c) (MOCKUP-capp-pedidos-states frames 3 / 4 / 5, owner-approved 11-27): the GUEST's «Los de este teléfono» — this phone's snapshot of
+// the orders it placed as a guest, written only by the real placement and the live tracker's OBSERVED values; never a token, PIN or phone ──
+const guestRows = (st) => { const r = recOf(st.getItem('capp:guest_orders')); return r ? JSON.parse(r).rows : []; };
+async function guestPlaced(storage, after) {   // a REAL guest cash placement, then the tracker stream says what `after` emits
+  const { ES, made } = fakeES(); const TOKEN = 'tok_abcdefgh12';
+  let numGo; const numHeld = new Promise((r) => { numGo = r; });   // the number answers only AFTER the placement's own write is read
+  const readPublic = async (u) => { if (u.includes('/display_number')) await numHeld; return { ok: true, json: async () => (u.includes('/display_number') ? 47 : null) }; };
+  const S = bootShell({ storage, now: { t: T0 }, runtime: { ...RUNTIME, rtdbBase: 'https://rtdb.test' }, readPublic, mountExtra: { EventSource: ES }, apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: TOKEN })), geolocation: GEO_OK2 });
+  let atPlace = null;
+  try { await flush(); await placeShellCash(S); await flush(900); atPlace = guestRows(storage); numGo(); await flush(); made[0].emit('put', '/', trackingRecordOf(TOKEN)); await flush(); await after(made[0]); await flush(); } finally { S.w.close(); }
+  return atPlace;   // the snapshot as the PLACEMENT left it — before any tracker event
+}
+test('V3-GUEST (frames 3 / 4): an order the guest placed finished while the app was closed ⇒ after a reload it is listed under «Los de este teléfono» (no tabs, no pill, the closing fact); its receipt is the phone\'s snapshot — the delivered copy, the placement date on the order line, «Cuándo» / «Entrega», no address card', async () => {
+  const storage = memStorage();
+  const atPlace = await guestPlaced(storage, async () => {});   // the app is CLOSED while the order still says «recibido»
+  assert.deepEqual(atPlace.map((r) => r.last_status), ['new'], '🔴 V3-GUEST: the placement wrote the phone\'s snapshot (no tracker event needed)');
+  const rows = guestRows(storage);
+  assert.deepEqual([rows[0].last_status, rows[0].display_number, rows[0].type], ['new', 47, 'delivery'], 'premise: the phone last saw «recibido» (and the number)');
+  assert.ok(!JSON.stringify(rows[0]).includes('tok_abcdefgh12') && !/pin|phone/i.test(Object.keys(rows[0]).join()), '🔴 V3-GUEST: no token, PIN or phone in the snapshot');
+  // Codex #494 #6: it is delivered WHILE CLOSED; reopened 25 h after placement (the local record has expired, the tracking node has not)
+  const reads = []; const readPublic = async (u) => { reads.push(u); return { ok: true, json: async () => (u.includes('/order_tracking/') ? { ...trackingRecordOf('tok_abcdefgh12'), status: 'delivered' } : null) }; };
+  const R = bootShell({ storage, now: { t: T0 + 25 * 3600e3 }, runtime: { ...RUNTIME, rtdbBase: 'https://rtdb.test' }, readPublic });
+  try {
+    await flush(); R.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    assert.deepEqual(reads.filter((u) => u.includes('/order_tracking/')), ['https://rtdb.test/order_tracking/tok_abcdefgh12.json'], '🔴 V3-GUEST: ONE bounded read of its tracking (the tracking token in the path only — no auth parameter)');
+    assert.equal(guestRows(storage)[0].last_status, 'delivered', '🔴 V3-GUEST: the completion it OBSERVED while closed is the row\'s status');
+    assert.equal(txt(R.q('.olist h2.gh')), 'Los de este teléfono', '🔴 V3-GUEST: the guest list (frame 3)');
+    assert.equal(R.qa('.orows .orow').length, 1, '🔴 V3-GUEST: the finished order is listed after a reload');
+    assert.equal(R.q('.orows .orow .x'), null, 'a plain delivered row has no exception line');
+    assert.deepEqual([R.q('.otabs'), R.q('[data-act="reorder"]')], [null, null], 'no tabs, no «Volver a pedir» (member-only)');
+    assert.equal(txt(R.q('.olist .onote')), 'Se guardan solo en este teléfono.', 'the closing fact (Q1)');
+    R.click('.orows .orow [data-act="go-receipt"]'); await flush();
+    assert.equal(txt(R.q('.mk-title')), '¡Pedido entregado!', '🔴 V3-GUEST: the receipt (frame 4)');
+    assert.match(txt(R.q('.mk-num')), /^Orden #47 · \S+ \d{1,2} \S+, \d{1,2}:\d{2} [ap]\.m\.$/, '🔴 V3-GUEST: Q3 — the order line ends with the placement date');
+    assert.deepEqual(R.qa('.receipt .rrow .k').map(txt).filter((k) => k === 'Cuándo' || k === 'Entrega'), ['Cuándo', 'Entrega'], '🔴 V3-GUEST: «Pago y entrega» = when + how (Q4)');
+    assert.equal(R.q('.mk-card'), null, 'no address card (the snapshot holds none)');
+  } finally { R.w.close(); }
+});
+test('V3-GUEST-HOLD (Codex #494 #6, rule 7): while the ONE bounded read is out, the row draws no «Sin seguimiento» it may have to take back; the observed completion then lands', async () => {
+  const storage = memStorage();
+  await guestPlaced(storage, async () => {});
+  let go; const held = new Promise((r) => { go = r; });
+  const readPublic = async (u) => { if (u.includes('/order_tracking/')) await held; return { ok: true, json: async () => (u.includes('/order_tracking/') ? { ...trackingRecordOf('tok_abcdefgh12'), status: 'delivered' } : null) }; };
+  const R = bootShell({ storage, now: { t: T0 + 25 * 3600e3 }, runtime: { ...RUNTIME, rtdbBase: 'https://rtdb.test' }, readPublic });
+  try {
+    await flush(); R.click('.tabbar [data-tab="orders"]'); await flush();
+    assert.equal(R.qa('.orows .orow').length, 1, 'premise: her row is listed');
+    assert.equal(R.q('.orows .orow .x'), null, '🔴 V3-GUEST-HOLD: no «Sin seguimiento» while its read is out');
+    go(); await flush(); await flush();
+    assert.equal(guestRows(storage)[0].last_status, 'delivered', 'the observed completion');
+    assert.equal(R.q('.orows .orow .x'), null, 'a plain delivered row');
+  } finally { R.w.close(); }
+});
+test('V3-GUEST-ABORT (Codex #495 #3): its tracking read never answers ⇒ the REQUEST is aborted at 4 s, the row says «Sin seguimiento», and reopening «Pedidos» starts no second read (one attempt)', async () => {
+  const storage = memStorage();
+  await guestPlaced(storage, async () => {});
+  // the transport: a fetch-like read that never answers on its own and REJECTS when its signal aborts (as fetch does) — it records what it saw
+  const reads = [], sawAbort = []; const readPublic = (u, init) => { if (u.includes('/order_tracking/')) { const sig = init && init.signal; reads.push(sig);
+    return new Promise((_, rej) => { if (sig) sig.addEventListener('abort', () => { sawAbort.push(u); const e = new Error('aborted'); e.name = 'AbortError'; rej(e); }); }); } return Promise.resolve({ ok: true, json: async () => null }); };
+  const R = bootShell({ storage, now: { t: T0 + 25 * 3600e3 }, runtime: { ...RUNTIME, rtdbBase: 'https://rtdb.test' }, readPublic });
+  try {
+    await flush(); R.click('.tabbar [data-tab="orders"]'); await flush();
+    assert.equal(reads.length, 1, 'premise: its one read is out'); assert.ok(reads[0] && reads[0].aborted === false, 'premise: with an abort signal');
+    await flush(4100); await flush();
+    assert.equal(reads[0].aborted, true, '🔴 V3-GUEST-ABORT: the request itself is aborted at 4 s');
+    assert.deepEqual(sawAbort, ['https://rtdb.test/order_tracking/tok_abcdefgh12.json'], '🔴 V3-GUEST-ABORT: the TRANSPORT saw the abort (its request rejected)');
+    assert.deepEqual(R.qa('.orows .orow .x > *').map(txt).slice(0, 1), ['Sin seguimiento'], 'unanswered ⇒ «Sin seguimiento»');
+    R.click('.tabbar [data-tab="home"]'); await flush(); R.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    assert.equal(reads.length, 1, '🔴 V3-GUEST-ABORT: one attempt — reopening «Pedidos» starts no second read');
+  } finally { R.w.close(); }
+});
+test('V3-GUEST-EXPIRED (frame 5, Q2): the phone last saw «en camino», then could no longer follow the order ⇒ the row says «Sin seguimiento · Iba en camino» and the receipt «Sin seguimiento» with the segbar still and the last status — never «Entregado»', async () => {
+  const storage = memStorage();
+  await guestPlaced(storage, async (es) => { es.emit('put', '/status', 'out_for_delivery'); });
+  assert.equal(guestRows(storage)[0].last_status, 'out', 'premise: the phone OBSERVED «en camino»');
+  // Codex #494 #6: the ONE bounded read finds the tracking node GONE (24 h after its terminal state) — only then «Sin seguimiento»
+  const reads = []; const readPublic = async (u) => { reads.push(u); return { ok: true, json: async () => null }; };
+  const R = bootShell({ storage, now: { t: T0 + 25 * 3600e3 }, runtime: { ...RUNTIME, rtdbBase: 'https://rtdb.test' }, readPublic });   // the 24 h active record is gone
+  try {
+    await flush(); R.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    assert.equal(R.q('.ocard.active'), null, 'premise: no live card');
+    assert.equal(reads.filter((u) => u.includes('/order_tracking/')).length, 1, 'premise: its tracking was read once (and is gone)');
+    assert.equal(guestRows(storage)[0].last_status, 'out', '🔴 V3-GUEST-EXPIRED: a gone node writes nothing (never «entregado» from an expiry)');
+    assert.deepEqual(R.qa('.orows .orow .x > *').map(txt), ['Sin seguimiento', 'Iba en camino'], '🔴 V3-GUEST-EXPIRED: the exception line (Q2)');
+    assert.ok(!/Entregad/.test(txt(R.q('.orows'))), '🔴 V3-GUEST-EXPIRED: never «Entregado» from an expiry');
+    R.click('.orows .orow [data-act="go-receipt"]'); await flush();
+    assert.equal(txt(R.q('.mk-title')), 'Sin seguimiento', '🔴 V3-GUEST-EXPIRED: the plain-ink title (frame 5)');
+    assert.ok(R.q('.segbar.frozen') && !R.q('.mk-title.success') && !R.q('.mk-title.danger'), '🔴 V3-GUEST-EXPIRED: the segbar still, neither success nor danger');
+    assert.match(txt(R.q('.statusrow .ssub')), /^Último estado: iba en camino · \d{1,2}:\d{2} [ap]\.m\.$/, '🔴 V3-GUEST-EXPIRED: the last observed status + when');
+  } finally { R.w.close(); }
+});
+test('V3-GUEST-WIPE: a member signing in on the phone never sees the guest\'s list — the guest-tagged snapshot is dropped by the new stamp', async () => {
+  const RT_SU = { ...RUNTIME, signup: SU_RUNTIME.signup }, st = memStorage(), fb = fakeFirebase();   // guest cash allowed, the shell's own sign-in
+  const G = bootShell({ storage: st, runtime: RT_SU, apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh12' })), geolocation: GEO_OK2, mountExtra: { loadSdk: fb.loadSdk, signupFetch: signupServer(ANA).fetch } });
+  try {
+    await flush(); await shellPlaceTolerant(G);
+    assert.equal(guestRows(st).length, 1, 'premise: the guest\'s list');
+    G.click('[data-act="order-close"]'); await flush();
+    await signInViaSheet(G); G.click(suHost(G).querySelector('[data-su="finish"]')); await flush(); await flush(); await flush();
+    assert.ok(st.getItem('capp:member_complete'), 'premise: Ana is now the member');
+    G.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    assert.equal(G.q('.olist h2.gh'), null, '🔴 V3-GUEST-WIPE: the member sees no guest list');
+    assert.equal(guestRows(st).length, 0, '🔴 V3-GUEST-WIPE: the snapshot is gone from the device');
+  } finally { G.w.close(); }
+});
+
+// ── V-3 (b) (design (A), advisor 11-28; 3a fb308456f): a member's order placed on ANOTHER device — its server card's «Ver seguimiento»
+// reads the receipt ONCE (3a's REAL projector at MO3A_REF adds track_token only for her own live order); a token ⇒ a MEMORY-ONLY tracker ──
+async function xdevBoot(o = {}) {
+  const db = {}, orders = {};
+  placeReal(db, orders, 'u_ana', 'XP-LIVE', { ts: T0 - 10 * 60e3, status: o.status || 'preparing', ...(o.pay ? { pay: o.pay } : {}) });   // placed on her OTHER phone
+  if (o.listStatus) db.u_ana['XP-LIVE'].status = o.listStatus;   // the list row lags the canonical order
+  const { ES, made } = fakeES(), storage = g7Store(G7_PROFILE({ promos: true }));
+  // o.native: Ana opted in to push on a native device whose unregister FAILS ⇒ a switch to another account is REFUSED (no restart; the
+  // SDK holds the new person while S.member stays Ana — Codex #494 #1's state)
+  const f = o.native ? createFakePushPlugin({ permission: 'granted', unregisterFails: () => true }) : null, srv = o.native ? pushServer3a() : null;
+  const b = await pedidosBoot(db, { orders, storage, runtime: { ...(o.native ? { ...PUSH_RT, native: true } : G7_RUNTIME), rtdbBase: 'https://rtdb.test' }, mountExtra: { EventSource: ES }, ...(o.rgate ? { rgate: o.rgate } : {}), ...(o.fbOpts ? { fbOpts: o.fbOpts } : {}),
+    ...(o.native ? { push: srv, preMount: (w) => { w.Capacitor = { getPlatform: () => 'android', Plugins: { PushNotifications: f.plugin } }; } } : {}) });
+  if (o.native) { await optIn(b.S, srv); await flush(); }
+  return { ...b, made, db, orders, storage };
+}
+test('V3-XDEV: her live order from another device — «Ver seguimiento» reads the receipt ONCE, opens its tracker from order_tracking/{token} through the same screen, streams its status; nothing of it is saved on this phone', async () => {
+  const { S, mo, made, storage } = await xdevBoot();
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    const btn = S.q('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]');
+    assert.ok(btn, '🔴 V3-XDEV: the server card offers «Ver seguimiento»');
+    const before = mo.calls.filter((c) => c.url.includes('order_id=')).length;
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    assert.equal(mo.calls.filter((c) => c.url.includes('order_id=')).length, before + 1, 'ONE receipt read');
+    assert.equal(txt(S.q('.mk-title')), 'Tu pedido se está preparando', '🔴 V3-XDEV: its live status');
+    assert.equal(S.q('[data-act="order-receipt"]').getAttribute('aria-expanded'), 'false', '🔴 V3-XDEV: its live tracker opens (the summary folded — never the past receipt)');
+    const es = made.at(-1); assert.ok(es && es.url.endsWith('/order_tracking/tk_XP-LIVE.json'), `🔴 V3-XDEV: streamed from ITS token (${es && es.url})`);
+    es.emit('put', '/', trackingRecordOf('tk_XP-LIVE')); es.emit('put', '/status', 'delivered'); await flush();
+    assert.equal(txt(S.q('.mk-title')), '¡Pedido entregado!', '🔴 V3-XDEV: the stream drives it');
+    const vals = []; for (let i = 0; i < storage.length; i++) vals.push(String(storage.getItem(storage.key(i))));
+    assert.ok(!vals.some((v) => v.includes('tk_XP-LIVE')), '🔴 V3-XDEV: the token is never stored (memory-only)');
+  } finally { S.w.close(); }
+});
+test('V3-XDEV-FINAL: the list still says «preparando» but the order went final ⇒ no token in the receipt ⇒ the RECEIPT opens (never a tracker) and the list refreshes', async () => {
+  const { S, mo, made } = await xdevBoot({ status: 'delivered', listStatus: 'preparing' });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    const lists = mo.calls.filter((c) => !c.url.includes('order_id=')).length;
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    assert.equal(made.length, 0, '🔴 V3-XDEV-FINAL: no tracker stream without a live token');
+    assert.equal(S.q('[data-act="order-receipt"]').getAttribute('aria-expanded'), 'true', '🔴 V3-XDEV-FINAL: the receipt opens instead (its summary open)');
+    assert.equal(txt(S.q('.mk-title')), '¡Pedido entregado!', '🔴 V3-XDEV-FINAL: its final status');
+    assert.ok(mo.calls.filter((c) => !c.url.includes('order_id=')).length > lists, '🔴 V3-XDEV-FINAL: the list re-read');
+  } finally { S.w.close(); }
+});
+test('V3-XDEV-SWITCH: a sign-out while the receipt read is out ⇒ its answer is dropped — no tracker, no stream, Pedidos is not left for her order', async () => {
+  let go; const held = new Promise((r) => { go = r; });
+  const { S, fb, made } = await xdevBoot({ rgate: () => held });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush();
+    await fb.loadSdk().then(({ authMod }) => authMod.signOut()); await flush(); await flush();
+    go(); await flush(); await flush(); await flush();
+    assert.equal(made.length, 0, '🔴 V3-XDEV-SWITCH: a late answer opens no stream');
+    assert.equal(S.q('.mk-title'), null, '🔴 V3-XDEV-SWITCH: no tracker for the next person');
+  } finally { S.w.close(); }
+});
+// ── Codex #494 (V-3 round 1) ──
+const refuseSwitchTo = async (S, fb, uid) => {   // the SDK switches; the shell's exit is REFUSED (the device's push unregister fails)
+  await fb.loadSdk().then(({ authMod }) => authMod.signInWithCustomToken(null, 'ct:' + uid)); await flush(); await flush(4000);
+  assert.equal(S.q('#swap'), null, 'premise: the switch was refused (no restart overlay)'); assert.equal(S.replaced.length, 0, 'premise: no restart');
+  assert.deepEqual([S.ui.state.member && S.ui.state.member.uid, fb.user], ['u_ana', uid], 'premise: the shell still holds Ana, the SDK holds ' + uid);
+};
+test('V3-XDEV-REFUSED (Codex #494 #1, P1): her receipt answer lands AFTER a refused switch to Bob ⇒ no tracker and no stream under Bob\'s session', async () => {
+  let go; const held = new Promise((r) => { go = r; });
+  const { S, fb, made } = await xdevBoot({ rgate: () => held, native: true });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush();
+    await refuseSwitchTo(S, fb, 'u_bob');
+    go(); await flush(); await flush(); await flush();
+    assert.equal(made.length, 0, '🔴 V3-XDEV-REFUSED: her answer opens no stream under Bob\'s session');
+    assert.notEqual(S.ui.state.tab, 'xorder', '🔴 V3-XDEV-REFUSED: no tracker of hers under Bob\'s session');
+  } finally { S.w.close(); }
+});
+test('V3-XDEV-REFUSED-STREAM (Codex #494 #1, P1): her tracker is open, then a refused switch to Bob ⇒ the tracker ends at once (the stream closed) and a later update draws nothing of hers', async () => {
+  const { S, fb, made } = await xdevBoot({ native: true });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    const es = made.at(-1); assert.ok(es && !es.closed && S.ui.state.tab === 'xorder', 'premise: her tracker streams');
+    es.emit('put', '/', trackingRecordOf('tk_XP-LIVE')); await flush();
+    await refuseSwitchTo(S, fb, 'u_bob');
+    assert.ok(es.closed, '🔴 V3-XDEV-REFUSED-STREAM: the identities diverged ⇒ her stream is closed');
+    es.emit('put', '/status', 'out_for_delivery'); await flush();
+    assert.notEqual(S.ui.state.tab, 'xorder', '🔴 V3-XDEV-REFUSED-STREAM: her tracker is gone from Bob\'s session');
+  } finally { S.w.close(); }
+});
+test('V3-XDEV-WITHHELD (Codex #495 #1, P1): the SDK switches to Bob but its callback is WITHHELD (the shell still thinks Ana) ⇒ her receipt answer opens nothing, and an open tracker ends at its next update', async () => {
+  { let go; const held = new Promise((r) => { go = r; }); const gate = { on: false, q: [] };
+    const { S, fb, made } = await xdevBoot({ rgate: () => held, fbOpts: { notifyGate: gate } });
+    try {
+      S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+      S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush();
+      gate.on = true; await fb.loadSdk().then(({ authMod }) => authMod.signInWithCustomToken(null, 'ct:u_bob')); await flush();
+      assert.deepEqual([S.ui.state.member && S.ui.state.member.uid, fb.user], ['u_ana', 'u_bob'], 'premise: the shell has not heard (the SDK holds Bob)');
+      go(); await flush(); await flush(); await flush();
+      assert.equal(made.length, 0, '🔴 V3-XDEV-WITHHELD: her answer opens no stream while the SDK holds Bob');
+      assert.notEqual(S.ui.state.tab, 'xorder', '🔴 V3-XDEV-WITHHELD: no tracker of hers');
+    } finally { S.w.close(); } }
+  { const gate = { on: false, q: [] }; const { S, fb, made } = await xdevBoot({ fbOpts: { notifyGate: gate } });
+    try {
+      S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+      S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+      const es = made.at(-1); assert.ok(es && !es.closed && S.ui.state.tab === 'xorder', 'premise: her tracker streams');
+      gate.on = true; await fb.loadSdk().then(({ authMod }) => authMod.signInWithCustomToken(null, 'ct:u_bob')); await flush();
+      es.emit('put', '/', trackingRecordOf('tk_XP-LIVE')); await flush();
+      assert.ok(es.closed, '🔴 V3-XDEV-WITHHELD: the stream checks the SDK\'s user at its update ⇒ closed');
+      assert.notEqual(S.ui.state.tab, 'xorder', '🔴 V3-XDEV-WITHHELD: her tracker is gone');
+    } finally { S.w.close(); } }
+});
+test('V3-XDEV-CARD (Codex #494 #2): a CARD order from another device — the tracker says «Tarjeta», never «Efectivo al entregar»', async () => {
+  const { S } = await xdevBoot({ pay: 'online' });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    assert.equal(S.ui.state.tab, 'xorder', 'premise: its tracker');
+    const rows = S.qa('.rrow').map((r) => [txt(r.querySelector('.k')), txt(r.lastElementChild)]), pay = rows.find((r) => r[0] === 'Pago');
+    assert.deepEqual(pay, ['Pago', 'Tarjeta'], `🔴 V3-XDEV-CARD: the tender is the receipt's (${JSON.stringify(rows)})`);
+    assert.ok(!rows.some((r) => /Efectivo|Se cobra/.test(r[1])), `🔴 V3-XDEV-CARD: no cash line and no payment status it cannot know (${JSON.stringify(rows)})`);
+  } finally { S.w.close(); }
+});
+test('V3-XDEV-PRELIVE (Codex #494 #3): every server PRE-LIVE state (pending_payment / scheduled / releasing) — no «Ver seguimiento», never a done receipt; scheduled and releasing read «Pedido programado», pending_payment no status line yet', async () => {
+  for (const st of ['pending_payment', 'scheduled', 'releasing']) {
+    const { S } = await xdevBoot({ status: st });
+    try {
+      S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+      const card = S.q('.ocard.active'); assert.ok(card, `premise: ${st} is an active row`);
+      assert.equal(S.q('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'), null, `🔴 V3-XDEV-PRELIVE: ${st} has no tracker to open`);
+      assert.ok(!/entregad|recogid/i.test(txt(card)), `🔴 V3-XDEV-PRELIVE: ${st} is never shown as done`);
+      assert.equal(/Pedido programado/.test(txt(card)), st !== 'pending_payment', `🔴 V3-XDEV-PRELIVE: ${st}'s status line`);
+      S.ui.nav.go({ name: 'receipt', oid: 'XP-LIVE' }); await flush(); await flush();
+      assert.ok(!/¡Pedido entregado!|¡Pedido recogido!/.test(txt(S.q('#app'))), `🔴 V3-XDEV-PRELIVE: ${st} never opens a done receipt`);
+    } finally { S.w.close(); }
+  }
+});
+test('V3-XDEV-NAV (Codex #494 #4): «Ver seguimiento», then Cuenta while the receipt read is out ⇒ its answer never pulls her back into the tracker; back on Pedidos the list is there', async () => {
+  let go; const held = new Promise((r) => { go = r; });
+  const { S, made } = await xdevBoot({ rgate: () => held });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush();
+    S.click('.tabbar [data-tab="account"]'); await flush();
+    go(); await flush(); await flush(); await flush();
+    assert.equal(S.ui.state.tab, 'account', '🔴 V3-XDEV-NAV: she stays where she went');
+    assert.equal(made.length, 0, '🔴 V3-XDEV-NAV: no stream for a request she left');
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    assert.ok(S.q('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'), 'back on Pedidos: her order, trackable again');
+  } finally { S.w.close(); }
+});
+test('V3-XDEV-DESTROY (Codex #494 #5): the shell torn down while her tracker streams ⇒ the stream is closed', async () => {
+  const { S, made } = await xdevBoot();
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    const es = made.at(-1); assert.ok(es && !es.closed, 'premise: her tracker streams');
+    S.ui.destroy(); await flush();
+    assert.ok(es.closed, '🔴 V3-XDEV-DESTROY: destroy() closes the tracker stream');
+  } finally { S.w.close(); }
+});
+test('V3-NOSECRET (GREEN guard): 3a\'s real receipt for her order out for delivery carries NO pin and NO phone key (premise: the same body DOES carry track_token)', () => {
+  const db = {}, orders = {};
+  placeReal(db, orders, 'u_ana', 'XP-OUT', { ts: T0 - 10 * 60e3, status: 'out_for_delivery' });
+  const r = J(projectReceipt('XP-OUT', db.u_ana['XP-OUT'], orders['XP-OUT']));
+  assert.equal(r.track_token, 'tk_XP-OUT', 'premise: the live order\'s receipt carries its token');
+  assert.deepEqual(Object.keys(r).filter((k) => /pin|phone/i.test(k)), [], '🔴 V3-NOSECRET: never the PIN or a phone beside the token');
 });
 
 // ── V-10 (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit C9wiJNfW, owner-approved 11-27; 3a editMyAddress / deleteMyAddress @ ADDR_REF):
