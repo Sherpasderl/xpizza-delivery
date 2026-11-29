@@ -248,7 +248,11 @@ const placeOf = (pg) => JSON.parse(pg.storage.getItem(`capp:${pg.rid}:pending_pl
     assert.ok(sent && sent.status === 200, 'premise: the app\'s own createOrder body');
     const BAD = [['expired', IDT.issue('u_s2a', { expInS: -60 })], ['minted for another project', IDT.issue('u_s2a', { project: 'some-other-project' })],
       ['no customer claim', IDT.issue('u_s2a', { customer: undefined })], ['customer: false', IDT.issue('u_s2a', { customer: false })],
-      ['not a token', 'u_s2a'], ['a subject that disagrees with user_id', IDT.issue('u_s2a', { claims: { user_id: 'u_other' } })]];
+      ['not a token', 'u_s2a'], ['a subject that disagrees with user_id', IDT.issue('u_s2a', { claims: { user_id: 'u_other' } })],
+      ['not valid yet (a future nbf)', IDT.issue('u_s2a', { claims: { nbf: Math.floor(Date.now() / 1000) + 600 } })], ['a malformed nbf', IDT.issue('u_s2a', { claims: { nbf: 'soon' } })],
+      ['missing its key id', IDT.issue('u_s2a', { header: { kid: undefined } })], ['an empty key id', IDT.issue('u_s2a', { header: { kid: '' } })]];
+    // positive control for the new checks: a PAST nbf and a key id are a valid member token
+    assert.strictEqual((await IDT.verify(IDT.issue('u_s2a', { claims: { nbf: Math.floor(Date.now() / 1000) - 60 } }))).uid, 'u_s2a', 'premise: a past nbf verifies');
     let i = 0;
     for (const [label, tok] of BAD) {
       await clean(); const oid = `TS-N-${i += 1}`;
@@ -256,7 +260,7 @@ const placeOf = (pg) => JSON.parse(pg.storage.getItem(`capp:${pg.rid}:pending_pl
         body: JSON.stringify({ ...sent.body, order_id: oid, customer_phone: `+504 9977-${String(1000 + i)}` }) });
       assert.deepStrictEqual([r.status, await r.json(), await order(oid)], [400, { error: 'guest_cash_not_allowed' }, null], `🔴 N a token that is ${label} is NOT a member: cash refused, no order`);
     }
-    ok('N identity: an expired / foreign-project / claim-less / non-customer / malformed token is a guest — cash refused, nothing stored (the strict fixture verifier, as production)');
+    ok('N identity: an expired / not-yet-valid / foreign-project / key-less / claim-less / non-customer / malformed token is a guest — cash refused, nothing stored (the strict fixture verifier, as production)');
   }
 
   // ── I (r3 rule i): a reload / a second page while the charge is in flight never re-sends — one gateway call ──

@@ -233,6 +233,7 @@ async function sdkCell(rid, shapeName, L) {
     for (const rid of [WITH_FORM, NO_FORM]) for (const shape of ['web', 'native']) {
       const { headers } = SHAPES[shape]; const L = `EM-X-MISMATCH ${rid === NO_FORM ? 'no-form' : 'form'} ${shape}`;
       const a = appRequest(rid, 'cash', false); const m = member(); const before = await stored();
+      const attemptsBefore = Object.keys((await val('payment_attempts')) || {}).length;
       const bad = (b) => ({ ...b, entry_mode: 'direct' });
       for (const [ep, call] of [
         ['createOrder', () => post(app.createOrder, bad(a.order), { ...KEY, ...headers, 'x-firebase-id-token': m.tok })],
@@ -245,9 +246,23 @@ async function sdkCell(rid, shapeName, L) {
         once(c.calls, rid, { refuse: 'entry_mode' }, `${L} ${ep}`);
         assert.deepStrictEqual([c.r.status, c.r.json && c.r.json.error], [400, 'entry_mode'], `🔴 ${L} ${ep}: an app deployment header with a non-app marker is refused (${c.r.text.slice(0, 160)})`);
       }
+      // placeSdkOrder: a VALID SDK envelope (the client's own placeBody) carrying a contradictory marker — refused 400 entry_mode (the SDK
+      // intake's own contract: it answers BEFORE the shared handler, so the resolver runs ZERO times), with and without the app header; no order,
+      // no SDK payment record, no gateway call
+      for (const hd of [headers, {}]) {
+        const sa = appRequest(rid, 'online', false); const sm = member();
+        const sid = `sdk_261129-${String(130000 + (SDKN += 1)).padStart(6, '0')}-EMXMABCD`;
+        const sbase = { ...sa.order, order_id: sid }; delete sbase.entry_mode;
+        const sb = PC.placeBody(sbase, { kind: 'new', sdk_token: 'tok_emx', save: false, authentication_identifier: null, display: { brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2031 } }, `att_emx_${String(SDKN).padStart(10, '0')}`, { guest: false }, null);
+        assert.ok(sb, `${L}: premise — the client builds the SDK body`);
+        FAKE = makeFakePsp({ authorize: [{ outcome: 'approved' }] });
+        const good = { ...sb }; const c = await counted(() => post(app.placeSdkOrder, { ...good, entry_mode: 'direct' }, { Authorization: `Bearer ${sm.tok}`, ...hd }));
+        assert.deepStrictEqual([c.r.status, c.r.json && c.r.json.error, c.calls.length, await val(`orders/${sid}`), await val(`payment_sdk/${sid}`), FAKE.calls ? FAKE.calls.length : 0], [400, 'entry_mode', 0, null, null, 0], `🔴 ${L} placeSdkOrder (${Object.keys(hd).length ? 'app header' : 'no header'}): a valid SDK envelope with a non-app marker is refused, nothing stored (${c.r.status} ${c.r.text.slice(0, 160)}; resolver calls ${c.calls.length})`);
+      }
+      assert.strictEqual(Object.keys((await val('payment_attempts')) || {}).length, attemptsBefore, `🔴 ${L}: a refused SDK request left a payment attempt`);
       assert.strictEqual(await stored(), before, `🔴 ${L}: a refused request stored an order`);
     }
-    ok('EM-X-MISMATCH: an app deployment header (web, native) with a non-app marker ⇒ 400 entry_mode on createOrder, hosted charge, quoteOrder, its schedule_only branch and quoteRedemption, for either kind of restaurant; nothing stored');
+    ok('EM-X-MISMATCH: an app deployment header (web, native) with a non-app marker ⇒ 400 entry_mode on createOrder, hosted charge, quoteOrder, its schedule_only branch and quoteRedemption; a valid SDK envelope with a non-app marker ⇒ 400 entry_mode on placeSdkOrder; for either kind of restaurant; nothing stored');
   }
   FINISHED = true; console.log(`entry-mode-exports: OK (${n})`); process.exit(0);
 })().catch((e) => { console.error('entry-mode-exports FAILED:', e && (e.stack || e.message)); process.exit(1); });
