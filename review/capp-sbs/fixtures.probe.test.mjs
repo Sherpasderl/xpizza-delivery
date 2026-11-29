@@ -111,13 +111,17 @@ test('quoteOrder (SBS): a MEMBER\'s delivery is priced by the real loadPricing �
 // two (fixtures.mjs PROV: x_pizza, la_musa — their identity/name seeded), so the 200 bodies meet the read_empty / set_on / set_off scenarios.
 test('getMyFavorites / setFavorite: the fixture = the live handler over a method × payload × token × rid schedule (Codex #138)', async () => {
   const { createRequire } = await import('node:module');
-  const H = createRequire(new URL('../../xpizza-functions/x.js', import.meta.url).pathname)('./my-favorites.js');
+  const req = createRequire(new URL('../../xpizza-functions/x.js', import.meta.url).pathname);
+  const H = req('./my-favorites.js');
+  // rule 29 (asm15, 2e): the fake refs carry the Admin SDK's PATH API (toString / root / key, and a Query's .ref) — the member-auth
+  // tombstone gate (lib/rtdb-gate pathOf) reads it exactly as in production; a laxer stub made the live handler answer 503
+  const { withPath } = req('./test/_ref-path.js');
   const SEEDED = { x_pizza: 'X Pizza', la_musa: 'La Musa' };
   const empty = { exists: () => false, val: () => null, forEach: () => false };
-  const db = { ref: (p) => ({
+  const db = { ref: (p) => { const r = withPath({
     once: async () => { const m = /^restaurants\/([^/]+)\/identity\/name$/.exec(p); const v = m && Object.hasOwn(SEEDED, m[1]) ? SEEDED[m[1]] : null; return { exists: () => v != null, val: () => v, forEach: () => false }; },
-    orderByChild: () => ({ limitToLast: () => ({ once: async () => empty }) }),
-    transaction: async (fn) => { fn(null); return { committed: true }; } }) };
+    orderByChild: () => ({ ref: r, limitToLast: () => ({ ref: r, once: async () => empty }) }),
+    transaction: async (fn) => { fn(null); return { committed: true }; } }, p); return r; } };
   const { getMyFavorites, setFavorite } = H.makeMyFavorites({ getDatabase: () => db, checkRateLimit: async () => ({ allowed: true }),
     getAuth: () => ({ verifyIdToken: async (t) => (t === memberToken() ? { uid: 'u_ana', customer: true } : Promise.reject(new Error('bad'))) }) });
   const TOK = { member: memberToken(), none: undefined, foreign: 'nope' };
