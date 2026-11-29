@@ -39852,7 +39852,7 @@
   "id": "ls3-p01-food-base",
   "slice": "ledger-s3",
   "label": "ledger S3 projector: p01-food-base",
-  "file": "ledger/projector.js",
+  "file": "food-total.js",
   "from": "return { total, tip, env, gross, promo, netEnv, food: total - netEnv - tip };",
   "to": "return { total, tip, env, gross, promo, netEnv, food: pos(alloc.food && alloc.food.subtotal_cents) };",
   "command": [
@@ -46242,6 +46242,186 @@
   ],
   "kills_with": [
    "✗ 🔴 V10-EDIT-STALE: a form-changed selection ⇒ 409"
+  ]
+ },
+ {
+  "id": "pay1-01",
+  "slice": "payouts-s1",
+  "label": "S1: createOp OVERWRITES an existing op",
+  "file": "ledger/ops.js",
+  "from": "    return undefined;   // never an overwrite",
+  "to": "    return { ...full, recorded_at: { '.sv': 'timestamp' } };",
+  "command": [
+   "node",
+   "ledger/ops.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 OPS-ONCE: recorded_at is never moved"
+  ]
+ },
+ {
+  "id": "pay1-02",
+  "slice": "payouts-s1",
+  "label": "S1: the tip absorb ignores the driver entitlement",
+  "file": "ledger/ops.js",
+  "from": "  if (!isObj(order) || typeof order.delivered_by_driver_uid !== 'string' || !order.delivered_by_driver_uid) return null;   // not driver-entitled",
+  "to": "  if (!isObj(order)) return null;",
+  "command": [
+   "node",
+   "ledger/ops.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 TIP-ABSORB-NONE: not driver-entitled"
+  ]
+ },
+ {
+  "id": "pay1-03",
+  "slice": "payouts-s1",
+  "label": "S1: an unbalanced op is accepted",
+  "file": "ledger/ops.js",
+  "from": "    if (dr !== cr) return 'unbalanced';",
+  "to": "    if (dr < 0) return 'unbalanced';",
+  "command": [
+   "node",
+   "ledger/ops.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 OPS-SHAPE: unbalanced (tip_absorb)"
+  ]
+ },
+ {
+  "id": "pay1-04",
+  "slice": "payouts-s1",
+  "label": "S1: zero_balance allowed on any family",
+  "file": "ledger/ops.js",
+  "from": "    if (b.family !== 'opening' || b.zero_balance !== true || b.lines !== undefined) return 'bad_zero_balance';",
+  "to": "    if (b.zero_balance !== true || b.lines !== undefined) return 'bad_zero_balance';",
+  "command": [
+   "node",
+   "ledger/ops.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 OPS-ZERO: zero on another family"
+  ]
+ },
+ {
+  "id": "pay1-05",
+  "slice": "payouts-s1",
+  "label": "S1: an empty links {} is accepted",
+  "file": "ledger/ops.js",
+  "from": "isObj(b.links) && Object.keys(b.links).length && Object.values(b.links)",
+  "to": "isObj(b.links) && Object.values(b.links)",
+  "command": [
+   "node",
+   "ledger/ops.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 OPS-EMPTY: links {}"
+  ]
+ },
+ {
+  "id": "pay2-01",
+  "slice": "payouts-s2",
+  "label": "S2: a seal sees entries recorded after its cut",
+  "file": "ledger/payee-map.js",
+  "from": "    if (e.rid !== rid || e.from > at || !(e.recorded_at < before)) continue;",
+  "to": "    if (e.rid !== rid || e.from > at) continue;",
+  "command": [
+   "node",
+   "tools/payout-payee.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MAP-SEAL: the seal's view is fixed"
+  ]
+ },
+ {
+  "id": "pay2-02",
+  "slice": "payouts-s2",
+  "label": "S2: the reader honours a late commit",
+  "file": "ledger/payee-map.js",
+  "from": "  if (!(e.from > e.recorded_at)) return null;\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/payout-payee.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MAP-LATE: the reader ignores it"
+  ]
+ },
+ {
+  "id": "pay2-03",
+  "slice": "payouts-s2",
+  "label": "S2: no lead — from == now accepted",
+  "file": "ledger/payee-map.js",
+  "from": "from < now + MIN_LEAD_MS) refusals.push('retro');",
+  "to": "from < now) refusals.push('retro');",
+  "command": [
+   "node",
+   "tools/payout-payee.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MAP-CLOCK: within the lead"
+  ]
+ },
+ {
+  "id": "pay2-04",
+  "slice": "payouts-s2",
+  "label": "S2: a service account passes the owner gate",
+  "file": "tools/payout-owner-gate.js",
+  "from": "  if (info.source !== 'user_token' || /\\.gserviceaccount\\.com$/.test(email)) return { refusal: 'not_a_human_account' };",
+  "to": "  if (info.source === 'emulator') return { refusal: 'not_a_human_account' };",
+  "command": [
+   "node",
+   "tools/payout-payee.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 OWNER-GATE: not_a_human_account"
+  ]
+ },
+ {
+  "id": "pay2-05",
+  "slice": "payouts-s2",
+  "label": "S2: masked() leaks the full account",
+  "file": "ledger/payee-record.js",
+  "from": "account_last4: rec.bank.account_number.slice(-4)",
+  "to": "account_last4: rec.bank.account_number",
+  "command": [
+   "node",
+   "tools/payout-payee.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 REC-MASK"
+  ]
+ },
+ {
+  "id": "pay2-06",
+  "slice": "payouts-s2",
+  "label": "S2: an uncached refusal aborts locally",
+  "file": "tools/payout-payee-core.js",
+  "from": "    const { stored, refusals } = MAP.planEntry(log, { rid, payee, from }, serverNow());\n    if (refusals.length) { out = { refusals }; return cur === null ? null : undefined; }",
+  "to": "    const { stored, refusals } = MAP.planEntry(log, { rid, payee, from }, serverNow());\n    if (refusals.length) { out = { refusals }; return undefined; }",
+  "command": [
+   "node",
+   "tools/payout-payee.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MAP-UNCACHED: re-planned on the real node"
+  ]
+ },
+ {
+  "id": "pay2-07",
+  "slice": "payouts-s2",
+  "label": "S2: a numeric RTN passes",
+  "file": "ledger/payee-record.js",
+  "from": "  if (!str(r.rtn) || !RTN_RE.test(r.rtn)) return 'rtn';",
+  "to": "  if (!RTN_RE.test(r.rtn)) return 'rtn';",
+  "command": [
+   "node",
+   "tools/payout-payee.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 REC-SHAPE: rtn"
   ]
  }
 ]

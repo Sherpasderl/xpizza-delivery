@@ -77,6 +77,15 @@ const GATE = { order_id: 'O1', hosted_state: 'failed_create', failed_create_reas
     ]) {
       assert.strictEqual(D1([REJ({ failed_create_reason: 'quote_gate_refused', create_evidence: undefined }), a]), false, `🔴 SX-D1: ${label} anywhere in the history ⇒ NOT provably unpaid`);
     }
+    // EACH piece of evidence decides BY ITSELF (asm15 confirm: three planted bugs on these checks survived, because every row above also fails
+    // the «our gate refused» test, which masked them). Here the attempt IS a gate refusal — the one shape that qualifies — and carries exactly
+    // ONE piece of evidence that money may have moved: it must park.
+    const GATE = (over) => REJ({ failed_create_reason: 'quote_gate_refused', create_evidence: undefined, ...over });
+    assert.strictEqual(D1([GATE({})]), true, 'premise: a bare gate refusal qualifies');
+    for (const [label, over] of [['a stored checkout URL', { hosted_checkout_url: 'https://pay/x' }], ['a payment id', { payment_uuid: 'U1' }], ['a verified callback', { hosted_callback_verified: true }],
+      ['a verified capture', { capture_verified: true }], ['a paid time', { paid_at: 1 }], ['an unverified callback', { unverified_callbacks: { k: { at: 1 } } }]]) {
+      assert.strictEqual(D1([GATE(over)]), false, `🔴 SX-D1: a gate refusal that carries ${label} is NOT provably unpaid (the evidence alone parks it)`);
+    }
     ok('SX-D1: provably never issued ONLY when PixelPay was never called (our gate refused / no attempts); anything that reached PixelPay parks');
   }
   {

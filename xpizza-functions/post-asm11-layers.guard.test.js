@@ -89,11 +89,7 @@ for (const f of L.INNER_FILES) {
   assert.deepStrictEqual(L.INNER.filter((h) => h.file === f).map((h) => ({ now: h.now, was: h.was })), got, `🔴 POST-ASM11 INNER: ${f}'s swaps are exactly the diff of disk vs (disk − INNER), one line each, in diff order`);
 }
 const innerLayers = [...new Set(L.INNER.map((h) => h.layer))];
-// entry-mode (5f, 11-28): the INNER layers are the NEWEST layers of ORDER as a SET (the last n names), not in first-appearance order — INNER is kept in
-// per-file DIFF order, so a newer layer's swap can sit above an older layer's in the same file (entry-mode's createOrder line precedes staff-push's).
-// The invariant is unchanged: every INNER layer is newer than every HUNKS layer, and owns no HUNKS.
-assert.ok(innerLayers.every((x) => L.ORDER.includes(x) && !L.HUNKS.some((h) => h.layer === x)) && [...L.ORDER.slice(-innerLayers.length)].sort().join() === [...innerLayers].sort().join(), '🔴 POST-ASM11 INNER: its layers are the NEWEST in ORDER (the last n) and own no HUNKS');
-assert.ok(L.ORDER.slice(0, L.ORDER.length - innerLayers.length).every((x) => L.HUNKS.some((h) => h.layer === x)), '🔴 POST-ASM11 INNER: every layer before the INNER layers in ORDER is a HUNKS layer (no INNER layer hides among the older ones)');
+assert.ok(innerLayers.every((x) => L.ORDER.includes(x) && !L.HUNKS.some((h) => h.layer === x)) && L.ORDER.slice(-innerLayers.length).join() === innerLayers.join(), '🔴 POST-ASM11 INNER: its layer is declared LAST in ORDER (newest) and owns no HUNKS');
 assert.ok(/const inner = INNER_FILES\.includes\(file\) \? stripInner\(file, src\) : src;\n  return FILES\.includes\(file\) \? stripHunks\(file, inner\) : inner;/.test(fs.readFileSync(require.resolve('./tools/post-asm11-layers'), 'utf8')), '🔴 POST-ASM11 INNER: stripPostAsm11 peels INNER first');
 ok(`INNER (${L.INNER.length} swaps, ${innerLayers.join(', ')}): each once, tamper + duplicate refused, exactly the remaining diff, newest in ORDER, peeled first`);
 
