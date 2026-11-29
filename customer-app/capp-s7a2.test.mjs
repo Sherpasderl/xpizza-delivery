@@ -1204,6 +1204,8 @@ test('G7 Codex r1 #5: auth says member, the ID token still pending — the Cuent
   S.click('.tabbar [data-tab="account"]'); await flush();
   assert.equal(S.q('.guestcard'), null, '🔴 G7-pending: never the guest card for a member whose token is pending');
   assert.equal(S.q('.acct-hero .t b') && S.q('.acct-hero .t b').textContent, 'Ana Pérez', '🔴 G7-pending: the uid-validated cache at once');
+  // g7-25 (advisor 11-28): her cached consent is not hers to claim until she is applied — the row says nothing of offers before
+  assert.ok(!/ofertas/.test(txt(S.q('.flow [data-act="sub-notifs"]'))), '🔴 G7-applied: the switch waits for the applied member (no offers on its row before)');
   S.click('[data-act="sub-notifs"]'); await flush(); assert.equal(S.q('[data-row="promos"]'), null, 'the consent waits for the applied member (the screen does not open)');
   const hero0 = S.q('.acct-hero');
   hold.on = false; hold.q.splice(0).forEach((f) => f()); await flush(); await flush();
@@ -7982,10 +7984,9 @@ test('G5-SWITCH: a refused exit leaves the invalidation owed (no live token) —
     f.plugin.unregister = un;
   } finally { S.w.close(); }
 });
-// g7-25 re-target (advisor 11-28): the one path where the Notificaciones screen opens for a member who is NOT the applied one — another
-// tab's «Listo» as Bob (his completion mark + cached profile on the shared device), the switch's restart refused while Ana's invalidation
-// is owed ⇒ the screen is back, S.member still Ana, the SDK's user Bob
-test('G7 Codex r1 #5 (switch refused): another tab\'s «Listo» as Bob while Ana\'s restart is refused — the promotions switch stays inert (never Bob\'s cached value, live on Ana)', async () => {
+// Codex #481 #1: another tab's «Listo» as Bob (his completion mark + cached profile on the shared device) while Ana's switch restart is
+// refused (her invalidation owed) ⇒ the screen is back, S.member still Ana, the SDK's user Bob — the Cuenta shows NEITHER person
+test('ID-MIX (Codex #481 #1): the SDK\'s user is not the applied member — the neutral hero, nothing personal of either person, the member rows inert (Direcciones / Notificaciones never open), still so a minute later; «Cerrar sesión» stays the way out', async () => {
   const storage = g7Store(G7_PROFILE({ promos: true }));
   const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' }, storage });
   try {
@@ -8000,9 +8001,16 @@ test('G7 Codex r1 #5 (switch refused): another tab\'s «Listo» as Bob while Ana
     const { authMod } = await fb.loadSdk();
     await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush(); await flush(); await flush(4000); await flush();
     assert.equal(S.replaced.length, 0, 'premise: the restart was refused'); assert.equal(S.q('#swap'), null, 'premise: the screen is back');
-    S.click('.tabbar [data-tab="account"]'); await flush(); await toNotifsG7(S);
-    assert.ok(promosRow(S), 'premise: the screen opened (Ana is still the mounted member)');
-    assert.equal(promosRow(S).getAttribute('aria-disabled'), 'true', '🔴 G7-applied: the switch waits for the applied member');
+    S.click('.tabbar [data-tab="account"]'); await flush();
+    const personal = /Bob|Ruiz|bob\.ruiz|Ana|ana\.perez|9555|9612/;
+    assert.ok(S.q('.acct-hero .av.ph'), '🔴 ID-MIX: the neutral hero');
+    assert.ok(!personal.test(S.q('.flow').textContent), '🔴 ID-MIX: nothing personal of either person');
+    assert.deepEqual(['.rows [data-act="tab"][data-tab="orders"]', '[data-act="addresses"]', '[data-act="sub-notifs"]'].map((k) => S.q('.flow ' + k).getAttribute('aria-disabled')), ['true', 'true', 'true'], '🔴 ID-MIX: the member rows inert');
+    S.click('.flow [data-act="addresses"]'); await flush(); assert.equal(S.q('.addrlist'), null, '🔴 ID-MIX: Direcciones does not open');
+    S.click('.flow [data-act="sub-notifs"]'); await flush(); await flush(); assert.equal(promosRow(S), null, '🔴 ID-MIX: Notificaciones does not open');
+    await flush(60000); S.click('.tabbar [data-tab="home"]'); await flush(); S.click('.tabbar [data-tab="account"]'); await flush();
+    assert.ok(S.q('.acct-hero .av.ph') && !personal.test(S.q('.flow').textContent), '🔴 ID-MIX: still neutral a minute later, after a re-render');
+    assert.equal(S.q('.flow [data-act="signout"]').getAttribute('aria-disabled'), null, '«Cerrar sesión» stays live (the way out)');
   } finally { S.w.close(); }
 });
 // G5 (PLAN-capp-multitab-gate-r7 §4 G5): the phone's invalidation GATES the exit — it fails ⇒ «Cerrar sesión» is refused (the SDK never

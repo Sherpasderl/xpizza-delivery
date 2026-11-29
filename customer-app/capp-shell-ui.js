@@ -505,7 +505,7 @@
       leaving = true; swap(kind);
       if (!S.member) memberGen++;   // Codex #236 P2: an admission still waiting on its token never lands in a leaving tab (a mounted member's timers stay hers until the exit is confirmed, #178 #3)
       let ok = true; try { if (pre) ok = (await pre()) !== false; } catch (_) { ok = false; }
-      if (!ok) { leaving = false; swap(null); return false; }   // the sign-out was refused: nothing changed (she is still the member, every cache kept)
+      if (!ok) { leaving = false; swap(null); schedule(); return false; }   // the sign-out was refused: nothing changed (she is still the member, every cache kept) — repainted: a refused SWITCH leaves the SDK on another user (Codex #481 #1, idMix)
       // the exit is confirmed: her identity ends in memory (the one hook, dropMember — every in-flight read, token and timer of hers is
       // void) BEFORE the seal and the wipe (Codex #178 #3: never before the exit is confirmed)
       if (S.member) dropMember();
@@ -600,10 +600,14 @@
     // independent of the ID token; before the SDK answers, a profile on this device draws only the member GEOMETRY as neutral
     // placeholders (78 px, ruling A — no reflow). The switch is live only for the APPLIED member; a settled member with no stored
     // consent draws it OFF + dimmed (ruling (ii), OWNER-PENDING); while loading, frame 4b's ON-dimmed placeholder
+    // Codex #481 #1: the SDK's user is not the applied member (a switch whose restart was refused): the Cuenta shows NEITHER person — the
+    // neutral placeholders (the member geometry, no reflow) and its member rows inert — until the restart or a sign-out resolves it
+    const idMix = () => { if (!SU || !S.member || authNow() !== 'member') return false; const u = auth && auth.user ? auth.user() : null; return !!(u && u.uid && u.uid !== S.member.uid); };
     function acctVm() {
       if (!SU || signingOut) return null;
-      const st = authNow(); let p = null, applied = false;
-      if (st === 'member') {
+      const st = authNow(), mix = idMix(); let p = null, applied = false;
+      if (mix) p = { uid: S.member.uid };
+      else if (st === 'member') {
         const u = auth && auth.user ? auth.user() : null, uid = u && u.uid;
         if (uid && completeUid() === uid) {
           applied = !!S.member && S.member.uid === uid;
@@ -614,7 +618,7 @@
       const placeholder = !(p.name || p.phone || p.email);
       const ov = promosOv.uid && promosOv.uid === p.uid ? promosOv.v : null;
       return { placeholder, name: p.name || '', phone: phoneShown(p.phone), email: p.email || '', promos: applied && typeof p.promos === 'boolean' ? (typeof ov === 'boolean' ? ov : p.promos) : null,
-        settled: applied, version: typeof CAPP_SYSTEM_VERSION !== 'undefined' ? CAPP_SYSTEM_VERSION : (o.version || '') };
+        settled: applied, mix, version: typeof CAPP_SYSTEM_VERSION !== 'undefined' ? CAPP_SYSTEM_VERSION : (o.version || '') };
     }
     async function togglePromos() {
       const m = S.member; if (!m || typeof m.promos !== 'boolean' || !suApi || promosOv.uid) return;
@@ -2467,7 +2471,7 @@
     function onClick(ev) {
       if (dead) return;
       const t = ev.target && ev.target.closest ? ev.target.closest('[data-act]') : null;
-      if (!t || !app.contains(t) || t.disabled) return;
+      if (!t || !app.contains(t) || t.disabled || t.hasAttribute('data-mix')) return;   // Codex #481 #1: a member row drawn inert for a mixed identity
       if (S.store && !t.closest('.desknav')) return;   // a mounted store owns its page — except the shell's own top bar (C-6c)
       const a = t.dataset.act;
       if (!t.closest('#layer')) lastTap = { act: a, oid: t.dataset.oid || null, card: t.dataset.card || null };   // C-5 r2: where a sheet's focus returns

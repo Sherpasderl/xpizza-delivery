@@ -31042,8 +31042,8 @@
   "slice": "g7",
   "label": "a rejected sign-out leaves the overlay up (the member can't use the app)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "if (!ok) { leaving = false; swap(null); return false; }",
-  "to": "if (!ok) { leaving = false; return false; }",
+  "from": "if (!ok) { leaving = false; swap(null); schedule(); return false; }",
+  "to": "if (!ok) { leaving = false; schedule(); return false; }",
   "command": [
    "node",
    "--test",
@@ -39092,8 +39092,8 @@
   "slice": "capp-push",
   "label": "the Cuenta row placed before Direcciones",
   "file": "../customer-app/capp-home.js",
-  "from": "      ${vm.dir ? `<button class=\"rowbtn\" data-act=\"addresses\">${IC.pin}<span class=\"t\">Direcciones${!vm.dir.load && (vm.dir.labels || (vm.addr && vm.addr.line)) ? `<span>${noOrphan(esc(vm.dir.labels || vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`   /* v6 :2162 the labels; an empty book keeps the approved line */\n        : `<button class=\"rowbtn\" data-act=\"addr\">${IC.pin}<span class=\"t\">Direcciones${vm.addr && vm.addr.line ? `<span>${noOrphan(esc(vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`}\n      ${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\">${payCheckout().cardGlyph}<span class=\"t\">Tarjetas guardadas</span>${IC.chev}</button>` : ''}\n      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\">${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n",
-  "to": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\">${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n      ${vm.dir ? `<button class=\"rowbtn\" data-act=\"addresses\">${IC.pin}<span class=\"t\">Direcciones${!vm.dir.load && (vm.dir.labels || (vm.addr && vm.addr.line)) ? `<span>${noOrphan(esc(vm.dir.labels || vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`   /* v6 :2162 the labels; an empty book keeps the approved line */\n        : `<button class=\"rowbtn\" data-act=\"addr\">${IC.pin}<span class=\"t\">Direcciones${vm.addr && vm.addr.line ? `<span>${noOrphan(esc(vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`}\n      ${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\">${payCheckout().cardGlyph}<span class=\"t\">Tarjetas guardadas</span>${IC.chev}</button>` : ''}\n",
+  "from": "      ${vm.dir ? `<button class=\"rowbtn\" data-act=\"addresses\"${mx}>${IC.pin}<span class=\"t\">Direcciones${!vm.dir.load && (vm.dir.labels || (vm.addr && vm.addr.line)) ? `<span>${noOrphan(esc(vm.dir.labels || vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`   /* v6 :2162 the labels; an empty book keeps the approved line */\n        : `<button class=\"rowbtn\" data-act=\"addr\"${mx}>${IC.pin}<span class=\"t\">Direcciones${vm.addr && vm.addr.line ? `<span>${noOrphan(esc(vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`}\n      ${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\"${mx}>${payCheckout().cardGlyph}<span class=\"t\">Tarjetas guardadas</span>${IC.chev}</button>` : ''}\n      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\"${mx}>${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n",
+  "to": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\"${mx}>${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n      ${vm.dir ? `<button class=\"rowbtn\" data-act=\"addresses\"${mx}>${IC.pin}<span class=\"t\">Direcciones${!vm.dir.load && (vm.dir.labels || (vm.addr && vm.addr.line)) ? `<span>${noOrphan(esc(vm.dir.labels || vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`   /* v6 :2162 the labels; an empty book keeps the approved line */\n        : `<button class=\"rowbtn\" data-act=\"addr\"${mx}>${IC.pin}<span class=\"t\">Direcciones${vm.addr && vm.addr.line ? `<span>${noOrphan(esc(vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`}\n      ${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\"${mx}>${payCheckout().cardGlyph}<span class=\"t\">Tarjetas guardadas</span>${IC.chev}</button>` : ''}\n",
   "command": [
    "node",
    "--test",
@@ -39341,8 +39341,8 @@
   "slice": "capp-notifs",
   "label": "the Cuenta keeps a separate «Promociones» row beside «Notificaciones»",
   "file": "../customer-app/capp-home.js",
-  "from": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\">${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n",
-  "to": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\">${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n      <button class=\"rowbtn\" data-act=\"promos\">${IC.bell}<span class=\"t\">Promociones<span>Ofertas por correo y WhatsApp</span></span></button>\n",
+  "from": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\"${mx}>${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n",
+  "to": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\"${mx}>${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n      <button class=\"rowbtn\" data-act=\"promos\">${IC.bell}<span class=\"t\">Promociones<span>Ofertas por correo y WhatsApp</span></span></button>\n",
   "command": [
    "node",
    "--test",
@@ -44849,8 +44849,8 @@
   "slice": "c3cards",
   "label": "C-3 saved cards (PLAN-capp-C3-card-removal-r2 §5.4): the Cuenta row shows without runtime.cards",
   "file": "../customer-app/capp-home.js",
-  "from": "${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\">",
-  "to": "${true ? `<button class=\"rowbtn\" data-act=\"cards\">",
+  "from": "${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\"${mx}>",
+  "to": "${true ? `<button class=\"rowbtn\" data-act=\"cards\"${mx}>",
   "command": [
    "node",
    "--test",
@@ -45140,8 +45140,8 @@
   "slice": "c1del",
   "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the Cuenta row is never drawn",
   "file": "../customer-app/capp-home.js",
-  "from": "${vm.delRow ? `<button class=\"rowbtn danger\" data-act=\"del-acct\">",
-  "to": "${false ? `<button class=\"rowbtn danger\" data-act=\"del-acct\">",
+  "from": "${vm.delRow ? `<button class=\"rowbtn danger\" data-act=\"del-acct\"${mx}>",
+  "to": "${false ? `<button class=\"rowbtn danger\" data-act=\"del-acct\"${mx}>",
   "command": [
    "node",
    "--test",
@@ -46557,5 +46557,56 @@
   ],
   "equivalent": true,
   "why": "EQUIVALENT (advisor 11-28, ruling 3): every teardown runs with the edit map already closed — a device Back over the map is answered by the step's seam (closes the map, stays), a tab sits under the map's modal layer, and an identity change restarts the app (leave). The ownership clear stays as hygiene; pin-done branches on the owner, so an orphaned answer never reaches setLoc"
+ },
+ {
+  "id": "idm-01",
+  "slice": "idmix",
+  "label": "Cuenta identity mix (Codex #481 #1): the hero draws the cached profile while the SDK names another user",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (mix) p = { uid: S.member.uid };\n      else if (st === 'member') {",
+  "to": "      if (st === 'member') {",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ID-MIX",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "ID-MIX: the neutral hero"
+  ]
+ },
+ {
+  "id": "idm-02",
+  "slice": "idmix",
+  "label": "Cuenta identity mix (Codex #481 #1): a member row drawn inert still acts",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": " || t.disabled || t.hasAttribute('data-mix')) return;",
+  "to": " || t.disabled) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ID-MIX",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "ID-MIX: Direcciones does not open"
+  ]
+ },
+ {
+  "id": "idm-03",
+  "slice": "idmix",
+  "label": "Cuenta identity mix (Codex #481 #1): a refused switch restart leaves the Cuenta as last drawn (no repaint)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "swap(null); schedule(); return false; }",
+  "to": "swap(null); return false; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ID-MIX",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "ID-MIX: the neutral hero"
+  ]
  }
 ]
