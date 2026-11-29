@@ -27562,6 +27562,8 @@
   "file": "../customer-app/capp-shell-ui.js",
   "from": "if (st === 'guest') { CappDeviceAccount.forgetProfile(storage); clearComplete(); pushAuthExit(); pushSettleSoon(); }",
   "to": "if (st === 'guest') { clearComplete(); pushAuthExit(); pushSettleSoon(); }",
+  "equivalent": true,
+  "why": "since r3 (e79cfdbbe) every profile write (signedIn, after ownBy) leaves this tab with seenUid set and the device stamped u:<uid>: its own sign-out takes leave → wipeIdentity → dropUidKeyed (which removes PROFILE_KEY); any other tab is stale (its removal is refused, it restarts) and the restart’s first guest settle (settleOwner → dropUidKeyed) removes it; line 822 is a second layer, never the only one — proven by «G6 storage fault» (the real writer under QuotaExceeded on the mark: green with this mutant, red with both clears removed; advisor 11-28)",
   "command": [
    "node",
    "--test",
@@ -31046,8 +31048,8 @@
   "slice": "g7",
   "label": "a rejected sign-out leaves the overlay up (the member can't use the app)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "if (!ok) { leaving = false; swap(null); return false; }",
-  "to": "if (!ok) { leaving = false; return false; }",
+  "from": "if (!ok) { leaving = false; swap(null); schedule(); return false; }",
+  "to": "if (!ok) { leaving = false; schedule(); return false; }",
   "command": [
    "node",
    "--test",
@@ -31091,7 +31093,7 @@
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "G7-promos"
+   "NOTIFS-ONE-ROW: the web member"
   ]
  },
  {
@@ -31236,8 +31238,8 @@
   "slice": "g7",
   "label": "the runtime.signup endpoint set drops setPromos (the host never builds its URL)",
   "file": "../customer-app/capp-signup-api.js",
-  "from": "'completeProfile', 'redeemSignupGrant', 'setPromos', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress', 'deleteAccount']);",
-  "to": "'completeProfile', 'redeemSignupGrant', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress', 'deleteAccount']);",
+  "from": "'completeProfile', 'redeemSignupGrant', 'setPromos', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress', 'deleteMyAddress', 'editMyAddress', 'deleteAccount']);",
+  "to": "'completeProfile', 'redeemSignupGrant', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress', 'deleteMyAddress', 'editMyAddress', 'deleteAccount']);",
   "command": [
    "node",
    "--test",
@@ -37359,6 +37361,8 @@
   "file": "../customer-app/capp-shell-ui.js",
   "from": "cur.uid !== uid || S.tab !== tab || S.store) return;",
   "to": "cur.uid !== uid || S.store) return;",
+  "equivalent": true,
+  "why": "every S.tab write is inside the shell nav onShow, after its reorderGen++ (capp-shell-ui.js:983, Codex backfill P2 8800a034e, 11-15 — a day after this check came in with fa9cbc169), so any navigation during the receipt await already fails the gen check; S.tab !== tab is a second layer, never the only one — the race cell stays green with this mutant and goes red at its own 🔴 with both removed (hand-run 11-28)",
   "command": [
    "node",
    "--test",
@@ -38097,12 +38101,14 @@
   "command": [
    "node",
    "--test",
-   "--test-name-pattern=C-1b F5",
+   "--test-timeout=60000",
+   "--test-name-pattern=C-1b in-place",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "C1B-F5"
-  ]
+   "C1B-INPLACE: the previous person's book leaves the device"
+  ],
+  "repointed": "2026-11-28 (Codex #492): a refused native switch (its push invalidation owed) then the checkout's re-auth «Listo» admits another person IN PLACE (no restart), so this guard stands on that path"
  },
  {
   "id": "c1b-02",
@@ -38166,12 +38172,14 @@
   "command": [
    "node",
    "--test",
-   "--test-name-pattern=Codex P1 \\(identity\\)",
+   "--test-timeout=60000",
+   "--test-name-pattern=C-1b in-place",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "P1: nothing dispatched"
-  ]
+   "C1B-INPLACE: an old heart tap is never dispatched into a later session"
+  ],
+  "repointed": "2026-11-28 (Codex #492): a refused native switch (its push invalidation owed) then the checkout's re-auth «Listo» admits another person IN PLACE (no restart), so this guard stands on that path"
  },
  {
   "id": "cx9b-02",
@@ -38183,12 +38191,14 @@
   "command": [
    "node",
    "--test",
-   "--test-name-pattern=Codex P1 \\(A",
+   "--test-timeout=60000",
+   "--test-name-pattern=C-1b in-place",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "P1: the stale refusal never speaks"
-  ]
+   "C1B-INPLACE: her stale refusal never speaks"
+  ],
+  "repointed": "2026-11-28 (Codex #492): a refused native switch (its push invalidation owed) then the checkout's re-auth «Listo» admits another person IN PLACE (no restart), so this guard stands on that path"
  },
  {
   "id": "cx9b-03",
@@ -39096,8 +39106,8 @@
   "slice": "capp-push",
   "label": "the Cuenta row placed before Direcciones",
   "file": "../customer-app/capp-home.js",
-  "from": "      ${vm.dir ? `<button class=\"rowbtn\" data-act=\"addresses\">${IC.pin}<span class=\"t\">Direcciones${!vm.dir.load && (vm.dir.labels || (vm.addr && vm.addr.line)) ? `<span>${noOrphan(esc(vm.dir.labels || vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`   /* v6 :2162 the labels; an empty book keeps the approved line */\n        : `<button class=\"rowbtn\" data-act=\"addr\">${IC.pin}<span class=\"t\">Direcciones${vm.addr && vm.addr.line ? `<span>${noOrphan(esc(vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`}\n      ${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\">${payCheckout().cardGlyph}<span class=\"t\">Tarjetas guardadas</span>${IC.chev}</button>` : ''}\n      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\">${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n",
-  "to": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\">${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n      ${vm.dir ? `<button class=\"rowbtn\" data-act=\"addresses\">${IC.pin}<span class=\"t\">Direcciones${!vm.dir.load && (vm.dir.labels || (vm.addr && vm.addr.line)) ? `<span>${noOrphan(esc(vm.dir.labels || vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`   /* v6 :2162 the labels; an empty book keeps the approved line */\n        : `<button class=\"rowbtn\" data-act=\"addr\">${IC.pin}<span class=\"t\">Direcciones${vm.addr && vm.addr.line ? `<span>${noOrphan(esc(vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`}\n      ${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\">${payCheckout().cardGlyph}<span class=\"t\">Tarjetas guardadas</span>${IC.chev}</button>` : ''}\n",
+  "from": "      ${vm.dir ? `<button class=\"rowbtn\" data-act=\"addresses\"${mx}>${IC.pin}<span class=\"t\">Direcciones${!vm.dir.load && (vm.dir.labels || (vm.addr && vm.addr.line)) ? `<span>${noOrphan(esc(vm.dir.labels || vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`   /* v6 :2162 the labels; an empty book keeps the approved line */\n        : `<button class=\"rowbtn\" data-act=\"addr\"${mx}>${IC.pin}<span class=\"t\">Direcciones${vm.addr && vm.addr.line ? `<span>${noOrphan(esc(vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`}\n      ${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\"${mx}>${payCheckout().cardGlyph}<span class=\"t\">Tarjetas guardadas</span>${IC.chev}</button>` : ''}\n      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\"${mx}>${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n",
+  "to": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\"${mx}>${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n      ${vm.dir ? `<button class=\"rowbtn\" data-act=\"addresses\"${mx}>${IC.pin}<span class=\"t\">Direcciones${!vm.dir.load && (vm.dir.labels || (vm.addr && vm.addr.line)) ? `<span>${noOrphan(esc(vm.dir.labels || vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`   /* v6 :2162 the labels; an empty book keeps the approved line */\n        : `<button class=\"rowbtn\" data-act=\"addr\"${mx}>${IC.pin}<span class=\"t\">Direcciones${vm.addr && vm.addr.line ? `<span>${noOrphan(esc(vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`}\n      ${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\"${mx}>${payCheckout().cardGlyph}<span class=\"t\">Tarjetas guardadas</span>${IC.chev}</button>` : ''}\n",
   "command": [
    "node",
    "--test",
@@ -39345,8 +39355,8 @@
   "slice": "capp-notifs",
   "label": "the Cuenta keeps a separate «Promociones» row beside «Notificaciones»",
   "file": "../customer-app/capp-home.js",
-  "from": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\">${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n",
-  "to": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\">${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n      <button class=\"rowbtn\" data-act=\"promos\">${IC.bell}<span class=\"t\">Promociones<span>Ofertas por correo y WhatsApp</span></span></button>\n",
+  "from": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\"${mx}>${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n",
+  "to": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\"${mx}>${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n      <button class=\"rowbtn\" data-act=\"promos\">${IC.bell}<span class=\"t\">Promociones<span>Ofertas por correo y WhatsApp</span></span></button>\n",
   "command": [
    "node",
    "--test",
@@ -41768,10 +41778,10 @@
  {
   "id": "dir-06",
   "slice": "c-dir-1",
-  "label": "the pencil gets an action of its own (v6 draws it inert)",
+  "label": "C-DIR-1 → V-10 (re-keyed 11-27: the owner's V-10 approval supersedes v6's inert pencil): the pencil falls back INTO the row button — no edit control of its own beside the row",
   "file": "../customer-app/capp-home.js",
-  "from": "${d.pend === a.id ? SPIN : IC.edit.replace('class=\"i\"', 'class=\"i chev\"')}</button>`).join('');",
-  "to": "${d.pend === a.id ? SPIN : IC.edit.replace('class=\"i\"', 'class=\"i chev\" data-act=\"addr-edit\"')}</button>`).join('');",
+  "from": "${d.pend === a.id ? SPIN : ''}</button><button class=\"edbtn\" data-act=\"addr-edit\" data-id=\"${esc(a.id)}\" aria-label=\"Editar ${esc(a.label)}\"${d.pend ? ' disabled' : ''}>${IC.edit}</button></div>`).join('');",
+  "to": "${d.pend === a.id ? SPIN : IC.edit.replace('class=\"i\"', 'class=\"i chev\"')}</button></div>`).join('');",
   "command": [
    "node",
    "--test",
@@ -41779,7 +41789,7 @@
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "DIR-2"
+   "DIR-2: the pencil beside the row"
   ]
  },
  {
@@ -41836,10 +41846,10 @@
  {
   "id": "dir-pin",
   "slice": "c-dir-1",
-  "label": "the address fixture is trusted at another 3a ref (the pre-CAS addr-3a-fwd tip)",
+  "label": "the address fixture is trusted at another 3a ref (the previous pin 805a5015, pre-V-10 — re-keyed 11-27 when ADDR_REF moved to 3a's V-10 edit commit)",
   "file": "../customer-app/capp-s7a2.test.mjs",
-  "from": "const ADDR_REF = '805a5015411a63ecac62d1f54bac653b9ea1ddc0';",
-  "to": "const ADDR_REF = '1856188046a6afac53f05b20ccad27702ef4b376';",
+  "from": "const ADDR_REF = '0d09c0357c395e39c255fbd3cb7d2c0148689d5b';",
+  "to": "const ADDR_REF = '805a5015411a63ecac62d1f54bac653b9ea1ddc0';",
   "command": [
    "node",
    "--test",
@@ -42477,8 +42487,9 @@
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "R3-GATE-UNSTAMPED: an unstamped record is wiped"
-  ]
+   "R3-GATE-UNSTAMPED: the held tap is dropped"
+  ],
+  "repointed": "2026-11-28 (Codex #494 #7): NOT equivalent — with an unstamped cart and a delayed settle, the mismatch also DROPS a held store tap (the C2 drop only wipes the records); the delayed-auth GATE-UNSTAMPED cell claims it"
  },
  {
   "id": "r3-rs-08",
@@ -42494,8 +42505,10 @@
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "R3-GATE-MISMATCH: none of her unkeyed records is left"
-  ]
+   "R3-GATE-MISMATCH: none of her unkeyed records is left",
+   "R3-GATE-MISMATCH: the held tap is dropped, never replayed"
+  ],
+  "repointed": "2026-11-28: the undetected mismatch first shows as the held tap replayed (the same cells' first claim)"
  },
  {
   "id": "r3-rs-09",
@@ -42929,6 +42942,8 @@
   "file": "../customer-app/capp-shell-ui.js",
   "from": "function ownBy(uid) { if (leaving) return; seenUid = uid;",
   "to": "function ownBy(uid) { seenUid = uid;",
+  "equivalent": true,
+  "why": "a third layer: signedIn returns on `leaving || gate === 'sealed'` before ownBy, and on the restore path the stamp written is 'u:'+the SDK user, which is the device's newest sign-in (one browser, one SDK user); «SHEET-RACE» goes red only with all three guards removed (Codex #492 audit: no counter-evidence)",
   "command": [
    "node",
    "--test",
@@ -44853,8 +44868,8 @@
   "slice": "c3cards",
   "label": "C-3 saved cards (PLAN-capp-C3-card-removal-r2 §5.4): the Cuenta row shows without runtime.cards",
   "file": "../customer-app/capp-home.js",
-  "from": "${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\">",
-  "to": "${true ? `<button class=\"rowbtn\" data-act=\"cards\">",
+  "from": "${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\"${mx}>",
+  "to": "${true ? `<button class=\"rowbtn\" data-act=\"cards\"${mx}>",
   "command": [
    "node",
    "--test",
@@ -45144,8 +45159,8 @@
   "slice": "c1del",
   "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the Cuenta row is never drawn",
   "file": "../customer-app/capp-home.js",
-  "from": "${vm.delRow ? `<button class=\"rowbtn danger\" data-act=\"del-acct\">",
-  "to": "${false ? `<button class=\"rowbtn danger\" data-act=\"del-acct\">",
+  "from": "${vm.delRow ? `<button class=\"rowbtn danger\" data-act=\"del-acct\"${mx}>",
+  "to": "${false ? `<button class=\"rowbtn danger\" data-act=\"del-acct\"${mx}>",
   "command": [
    "node",
    "--test",
@@ -45212,8 +45227,8 @@
   "slice": "c1del",
   "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a tab tap is not blocked while the deletion is in flight",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "      if (a === 'tab' && S.del && S.del.busy) return;",
-  "to": "      if (a === 'tab' && S.del && S.del.busy && false) return;",
+  "from": "      if (a === 'tab' && ((S.del && S.del.busy) || aeditBusy())) return;",
+  "to": "      if (a === 'tab' && ((S.del && S.del.busy && false) || aeditBusy())) return;",
   "command": [
    "node",
    "--test",
@@ -46422,6 +46437,452 @@
   ],
   "kills_with": [
    "✗ 🔴 REC-SHAPE: rtn"
+  ]
+ },
+ {
+  "id": "v10c-01",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the 200 of deleting the address in use keeps the old revision (no rev bump adopted)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "S.book = { ...S.book, addresses: S.book.addresses.filter((x) => x.id !== id), sel: r.default_address, rev: r.default_address_rev };",
+  "to": "S.book = { ...S.book, addresses: S.book.addresses.filter((x) => x.id !== id), sel: r.default_address, rev: S.book.rev };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-DEL-DEFAULT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-DEL-DEFAULT: the server's pair — the selection cleared, the rev bumped"
+  ]
+ },
+ {
+  "id": "v10c-02",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): a second delete after a 409 re-sends the stale selection (the re-read pair not adopted)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "const gen = bookGen, uid = e.uid, id = e.id, body = { id, expected_rev: S.book.rev, expected_default: S.book.sel };\n      const live = () => !dead && gen === bookGen && S.aedit === e && S.adel === d",
+  "to": "const gen = bookGen, uid = e.uid, id = e.id, body = { id, expected_rev: S.book.rev, expected_default: e.sel0 === undefined ? (e.sel0 = S.book.sel) : e.sel0 };\n      const live = () => !dead && gen === bookGen && S.aedit === e && S.adel === d",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-STALE-FORMS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-STALE-FORMS: the second send carries the re-read pair (Mamá)"
+  ]
+ },
+ {
+  "id": "v10c-03",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): an edit 409 is taken as success with the 409 body's pair (no re-read)",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "        const j = r.json, want = expected_rev + (expected_default === id ? 1 : 0);\n",
+  "to": "        const j = r.json, want = expected_rev + (expected_default === id ? 1 : 0);\n        if (r.status === 409 && j) return { ok: true, default_address: j.default_address, default_address_rev: j.default_address_rev };\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-EDIT-STALE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-EDIT-STALE: ONE re-read after the 409"
+  ]
+ },
+ {
+  "id": "v10c-04",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the delete's 200 leaves the deleted address in the device book",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "S.book = { ...S.book, addresses: S.book.addresses.filter((x) => x.id !== id), sel: r.default_address, rev: r.default_address_rev };",
+  "to": "S.book = { ...S.book };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-QUOTE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-QUOTE: the deleted address still seeds the checkout"
+  ]
+ },
+ {
+  "id": "v10c-05",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the pencil is drawn but picks instead of editing",
+  "file": "../customer-app/capp-home.js",
+  "from": "data-act=\"addr-edit\" data-id=\"${esc(a.id)}\" aria-label=\"Editar ${esc(a.label)}\"",
+  "to": "data-act=\"addr-use\" data-id=\"${esc(a.id)}\" aria-label=\"Editar ${esc(a.label)}\"",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C-DIR-1 \\(v6 :2170\\)",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PENCIL: the pencil edits THIS address"
+  ]
+ },
+ {
+  "id": "v10c-06",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): «Guardar» live with nothing changed (Q2)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "return Object.keys(f).length > 0 && !!ok && ok(f); };",
+  "to": "return true; };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-PENCIL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PENCIL: «Guardar» disabled while nothing changed"
+  ]
+ },
+ {
+  "id": "v10c-07",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the sheet for the address in use drops the caution (8a)",
+  "file": "../customer-app/capp-home.js",
+  "from": "${d.inUse ? `<div class=\"sandline\" role=\"status\">${noOrphan('Es tu dirección en uso. Al eliminarla, usamos tu ubicación hasta que elijás otra.')}</div>` : ''}",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-DEL-DEFAULT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-DEL-DEFAULT: the in-use caution (8a)"
+  ]
+ },
+ {
+  "id": "v10c-08",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the empty book draws nothing (frame 9)",
+  "file": "../customer-app/capp-home.js",
+  "from": "const empty = !d.load && !d.rows.length ?",
+  "to": "const empty = false ?",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-EMPTY",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-EMPTY: the empty book"
+  ]
+ },
+ {
+  "id": "v10c-09",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): a delete 409 is shown as a plain failure (no «changed elsewhere» line)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (!o.gone) { d.busy = false; if (r.reason === 'stale' && o.b) { aeditAdopt(e, o.a); d.conflict = true; } else d.err = true;",
+  "to": "if (!o.gone) { d.busy = false; d.err = true;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-STALE-FORMS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-STALE-FORMS: the 409 is said calmly in the sheet"
+  ]
+ },
+ {
+  "id": "v10c-10",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the edit sends an unchanged reference too (not only the changed fields)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (details !== (e.a.details || '')) f.details = details;\n",
+  "to": "      f.details = details;\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-EDIT-STALE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-EDIT-STALE: ONLY the changed field is sent"
+  ]
+ },
+ {
+  "id": "v10c-11",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the client lets a 41-character name through (drifts from the handler's 1–40)",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "    if ('label' in f && !strIn(f.label, 1, 40)) return false;\n    if ('details' in f && !strIn(f.details, 3, 200)) return false;\n    return !pin",
+  "to": "    if ('label' in f && !strIn(f.label, 1, 41)) return false;\n    if ('details' in f && !strIn(f.details, 3, 200)) return false;\n    return !pin",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-FIELDS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-FIELDS: the client's rule drifted from the handler's"
+  ]
+ },
+ {
+  "id": "v10c-12",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the pin editor opens on the location in use, not the edited address's stored pin",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "pinDraft = S.pinFor === 'aedit' && S.aedit ? { lat: S.aedit.lat, lng: S.aedit.lng } : locNow()",
+  "to": "pinDraft = false ? null : locNow()",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-PIN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PIN: the editor opens on the STORED pin"
+  ]
+ },
+ {
+  "id": "v10c-13",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): a pin move sends lat / lng without the detected text (the pin unit broken)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "{ f.detected = e.a.detected; f.lat = e.lat; f.lng = e.lng; }",
+  "to": "{ f.lat = e.lat; f.lng = e.lng; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-PIN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PIN: «Guardar» live after a move"
+  ]
+ },
+ {
+  "id": "v10c-14",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the back arrow stays live while the save is out (4a)",
+  "file": "../customer-app/capp-home.js",
+  "from": "<button class=\"iconbtn\" data-act=\"aedit-back\" aria-label=\"Volver\"${dis}>",
+  "to": "<button class=\"iconbtn\" data-act=\"aedit-back\" aria-label=\"Volver\">",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-SAVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-SAVE: 4a — every control inert while the save is out"
+  ]
+ },
+ {
+  "id": "v10c-15",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a tab leaves the step while its save is out (#2)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (a === 'tab' && ((S.del && S.del.busy) || aeditBusy())) return;",
+  "to": "if (a === 'tab' && ((S.del && S.del.busy))) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-LOCK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-LOCK: a tab waits for the save"
+  ]
+ },
+ {
+  "id": "v10c-16",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a device Back leaves the step while its save is out (#2)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (S.aedit.busy) return 'blocked'; if (S.pinFor === 'aedit'",
+  "to": "if (S.pinFor === 'aedit'",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-LOCK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-LOCK: a device Back waits for the save"
+  ]
+ },
+ {
+  "id": "v10c-17",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a device Back over the edit map leaves the step instead of returning to it (#3)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (S.pinFor === 'aedit' && S.layer === 'pin') { S.pinFor = null; closeLayer(); return 'closed'; } return 'none'; });",
+  "to": "return 'none'; });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-PIN-BACK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PIN-BACK: back on its step"
+  ]
+ },
+ {
+  "id": "v10c-18",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a 409 keeps the untouched reference as it was, so the retry re-sends it (#4)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (!('details' in mine)) e.details = a.details || '';\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-409",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-409: the typed label kept, the untouched reference refreshed from the re-read"
+  ]
+ },
+ {
+  "id": "v10c-19",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a short reference is not marked while typing (#5)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "f.classList.toggle('bad', bad);",
+  "to": "f.classList.toggle('bad', false);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-REF",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-REF: the field marked"
+  ]
+ },
+ {
+  "id": "v10c-20",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a re-render draws a short reference as valid (#5)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "refBad: aeditRefBad(e),",
+  "to": "refBad: false,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-REF",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-REF: drawn again after a re-render"
+  ]
+ },
+ {
+  "id": "v10c-21",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): an editor whose write is out can be replaced by another open (#2)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (S.addrPick || aeditBusy() || !S.member",
+  "to": "if (S.addrPick || !S.member",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-LOCK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-LOCK: the save landed and left"
+  ],
+  "equivalent": true,
+  "why": "EQUIVALENT (advisor 11-28, ruling 3): the pencils that call aeditOpen live on «Direcciones», which is unreachable while the write is out — the step's ONE Back seam refuses a device Back (blocked), the tab line refuses a tab (aeditBusy), and the step's own arrow is disabled (4a). The refusal stays as the open's contract"
+ },
+ {
+  "id": "v10c-22",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): the step's teardown leaves its edit map up (#3)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (S.pinFor === 'aedit') { S.pinFor = null; if (S.layer === 'pin') closeLayer(false); } }",
+  "to": "}",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-PIN-BACK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PIN-BACK: the device Back closes the edit map"
+  ],
+  "equivalent": true,
+  "why": "EQUIVALENT (advisor 11-28, ruling 3): every teardown runs with the edit map already closed — a device Back over the map is answered by the step's seam (closes the map, stays), a tab sits under the map's modal layer, and an identity change restarts the app (leave). The ownership clear stays as hygiene; pin-done branches on the owner, so an orphaned answer never reaches setLoc"
+ },
+ {
+  "id": "v10c-23",
+  "slice": "v10addr",
+  "label": "SBS frame 4a: the back arrow locked while the save is out is drawn at full strength (not dimmed as the mockup)",
+  "file": "../customer-app/capp.css",
+  "from": ".edaddr .iconbtn[disabled]{opacity:.45;cursor:default}",
+  "to": ".edaddr .iconbtn[disabled]{cursor:default}",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=V10-LOCK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-BACK-DIM"
+  ]
+ },
+ {
+  "id": "idm-01",
+  "slice": "idmix",
+  "label": "Cuenta identity mix (Codex #481 #1): the hero draws the cached profile while the SDK names another user",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (mix) p = { uid: S.member.uid };\n      else if (st === 'member') {",
+  "to": "      if (st === 'member') {",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ID-MIX",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "ID-MIX: the neutral hero"
+  ]
+ },
+ {
+  "id": "idm-02",
+  "slice": "idmix",
+  "label": "Cuenta identity mix (Codex #481 #1): a member row drawn inert still acts",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": " || t.disabled || t.hasAttribute('data-mix')) return;",
+  "to": " || t.disabled) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ID-MIX",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "ID-MIX: Direcciones does not open"
+  ]
+ },
+ {
+  "id": "idm-03",
+  "slice": "idmix",
+  "label": "Cuenta identity mix (Codex #481 #1): a refused switch restart leaves the Cuenta as last drawn (no repaint)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "swap(null); schedule(); return false; }",
+  "to": "swap(null); return false; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ID-MIX",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "ID-MIX: the neutral hero"
   ]
  }
 ]

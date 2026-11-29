@@ -380,7 +380,7 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
       for (const l of ls) found.push({ f, ...l }); }
     const bad = found.filter((l) => l.faults.length).map((l) => `${l.f}:${l.line}: ${l.faults.join('; ')}`);
     assert.deepStrictEqual(bad, [], '🔴 a Chrome launch can collide with a second heavy slot (or land in an emulator band):\n' + bad.join('\n'));
-    const LAUNCHES = 26;   // pinned (Codex #443): +1 / −1 is a deliberate edit to this number (asm15: + capp review/capp-sbs/twotab.mjs)
+    const LAUNCHES = 26;   // pinned (Codex #443): +1 / −1 is a deliberate edit to this number (asm15: + the capp SBS two-tab harness, twotab.mjs)
     assert.strictEqual(found.length, LAUNCHES, `🔴 the Chrome launch inventory changed: ${found.length} launches, pinned ${LAUNCHES} — check the new/removed one and update the pin\n${found.map((l) => `${l.f}:${l.line}`).join('\n')}`);
     for (const must of ['xpizza-driver/fa4400-render.browser.test.js', 'xpizza-dispatch/dispatch-cashbar-layout.test.js', 'xpizza-dispatch/dispatch-driver-admin-panel.test.js'])
       assert.ok(found.some((l) => l.f === must), `premise — the scan reaches ${must}`);
