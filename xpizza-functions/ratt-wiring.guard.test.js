@@ -13,7 +13,7 @@ const git = (args) => execFileSync('git', args, { cwd: __dirname, encoding: 'utf
 assert.deepStrictEqual([...FILES].sort(), ['index.js'], 'RATT: the owned files');
 for (const F of FILES) {
   const raw = require('./tools/privacy-module-inverse').unapplyPrivacyModule(F, fs.readFileSync(path.join(__dirname, F), 'utf8'));   // asm13 merge: asm12's privacy innermost on the raw read
-  const disk = require('./tools/post-asm11-layers').stripPostAsm11(F, require('./tools/memberreads-module-inverse').unapplyAfter(F, raw, '099c280e4'));   // + asm12's member-reads and post-asm11 hook layers (disjoint)
+  const disk = require('./tools/post-asm11-layers').stripPostAsm11(F, require('./tools/memberreads-module-inverse').unapplyAfter(F, require('./tools/psweep-module-inverse').unapplyPsweepModule(F, require('./tools/bdisc-module-inverse').unapplyBdiscModule(F, /* #10 + bulk «Descartar» (5f, asm15): newer per-site layers, disjoint; peeled right after the raw read */ raw)), '099c280e4'));   // + asm12's member-reads and post-asm11 hook layers (disjoint)
   const base = git(['show', `${BASE}:xpizza-functions/${F}`]);
   assert.notStrictEqual(disk, base, `RATT: non-vacuity — ${F} carries the ratt hunks`);
   assert.strictEqual(unapplyRattModule(F, disk), base, `RATT: 🔴 ${F} minus the ratt hunks is not ${BASE}:${F}`);

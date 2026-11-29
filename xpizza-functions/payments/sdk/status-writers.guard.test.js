@@ -20,6 +20,7 @@ const REVIEWED = Object.freeze({
   'resolve-manual.js#resolveManualReconciliationCore#status#transaction-updater': '§2 refusal before any claim (409, audited)',
   'resolve-manual.js#resolveManualReconciliationCore#status#update': '§2 refusal before any claim (409, audited)',
   'cancel-order-core.js#finalize#status#transaction-updater': 'SDK cancels route to the coordinator before finalize is reachable',
+  'payments/sweep-exit.js#guardedOrderWrite#status#transaction-updater': 'predicate in its own orders transaction (judged(): isSdkOrder ⇒ no-op); sweepStalePending also skips SDK orders before any exit',
   'scheduled-release-core.js#claimForRelease#status#transaction-updater': 'predicate in its txn: refuses SDK / payment_terminal / payment_cancel',
   'scheduled-release-core.js#finalizeRelease#status#update': '§2 refusal at ENTRY (an SDK order returns before any write); its callers refuse SDK too — the fresh claim in its txn, the stale-releasing recovery in its re-claim txn (Codex r1 #3); legacy writes kept byte-identical',
   'scheduled-release-core.js#rollbackClaim#status#update': 'reached only from finalizeRelease, after its SDK entry refusal (Codex r1 #3)',

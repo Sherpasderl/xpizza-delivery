@@ -2304,7 +2304,7 @@ chargeOnlineApp.all('*', async (req, res) => {
     acq, orderId, log: console, dropOwnStamps: () => DW.dropOwnStamps(db, fields.customer_phone ? rateLimitKey(fields.customer_phone) : null, orderId),   // envío limit r5 §2.4: the backstop's compensation
     totalCents: effBreakdown.total_cents,   // the SERVER total: gated against, and charged — one value, named once
     releaseHold: releaseHoldIfOwned,            // owned-only: a reused / in-progress hold is preserved
-    retireAttempt: (aid, reason) => retireUnissuedAttempt(db, aid, reason, Date.now()),
+    retireAttempt: (aid, reason, ev) => retireUnissuedAttempt(db, aid, reason, Date.now(), ev),   // + the create evidence (pending-sweep r3, Codex #203 P1-2)
     // 🔴 ONE number. The module passes back the very total it will charge, so the gate cannot be
     // checking a different figure from the one that travels to PixelPay.
     runGate: (recordedTotalCents) => runGate(recordedTotalCents, releaseHoldIfOwned),
@@ -2929,7 +2929,7 @@ exports.sweepStalePending = onSchedule(
   async () => {
     const db = getDatabase();
     const now = Date.now();
-    const GRACE_MS = 15 * 60 * 1000;   // PixelPay retries the callback 3x/15min after expiry
+    const GRACE_MS = 15 * 60 * 1000; const SX = require('./payments/sweep-exit');   // PixelPay retries the callback 3x/15min after expiry; SX = pending-sweep r3 (the window + the ONE exit: D1 discard or park; same line: index.js positions are pinned)
     const RESOLVE_STALE_MS = 10 * 60 * 1000;   // recover a CRASHED resolve: >> the 60s fn timeout so an in-flight resolve is never reverted
     const PAID_STRAND_GRACE_MS = 20 * 60 * 1000;   // N2: a paid order still unrecovered after 20min of re-drives → flag a human
     const snap = await db.ref('orders').orderByChild('status').equalTo('pending_payment').once('value');
@@ -2946,11 +2946,11 @@ exports.sweepStalePending = onSchedule(
         await recoverStaleResolve(resolveDeps(db), orderId, order, now, RESOLVE_STALE_MS); // [D] phase-aware CAS recovery
         continue;
       }
-      if (MR.isStatusChangeClosedToAutomation(order.payment_status)) continue; // skip terminal / manual_reconciliation
+      if (MR.isStatusChangeClosedToAutomation(order.payment_status)) { await require('./payments/manual-aging').noteManualAging(db, { orderId, order, now, alert: (k, d) => paymentAlert(db, k, d) }); continue; } // skip terminal / manual_reconciliation · R2 (pending-sweep): a person's queue ≥ 48 h ⇒ one dispatcher alert per HN day, never a change
       const attempt = order.active_attempt_id
         ? (await db.ref(`payment_attempts/${order.active_attempt_id}`).once('value')).val()
         : null;
-      if (!attempt) { left++; continue; } if (attempt.status === 'capturing' || attempt.status === 'capture_unverified') { if (await escalateStaleCapture(confirmDeps(db), { orderId, attemptId: order.active_attempt_id, now })) flagged++; else left++; continue; }   // a lost/crashed SDK capture → durable manual escalation (never re-captured, never declined)
+      const toPerson = async (reason) => { try { const r = await SX.exitPastWindow(db, { orderId, order, now, reason }); if (r === 'noop') left++; else flagged++; } catch (e) { console.error('sweep: exit failed', e && e.message); } }; if (!attempt) { if (SX.pastWindow(order, null, now)) await toPerson('sweep_unclassified', 'hosted_unclassified_pending', false); else left++; continue; } if (attempt.status === 'capturing' || attempt.status === 'capture_unverified') { if (await escalateStaleCapture(confirmDeps(db), { orderId, attemptId: order.active_attempt_id, now })) flagged++; else left++; continue; }   // a lost/crashed SDK capture → durable manual escalation (never re-captured, never declined)   // pending-sweep r3: toPerson = ONE exit (D1 discard, else park; no ids in the log)
       if (attempt.hosted_state === 'paid') {
         // N2: a paid hosted attempt whose ORDER is still pending_payment (not confirmed/materialized) is STRANDED
         // — the webhook captured the money but confirmAndMaterialize threw before the confirm-claim committed →
@@ -2988,15 +2988,15 @@ exports.sweepStalePending = onSchedule(
       if (attempt.hosted_state === 'creating' || attempt.hosted_state === 'created') {
         const expires = Number(attempt.hosted_expires_at) || 0;
         if (expires && now > expires + GRACE_MS) {
-          try {
-            await db.ref(`payment_attempts/${order.active_attempt_id}`).update({ hosted_state: 'manual_reconciliation', manual_reason: 'stale_no_callback', flagged_at: now });
-            await holdRedemptionForManual(db, { orderId, order, now, alert: (k, d) => paymentAlert(db, k, d) });   // [B] stale hosted (POSSIBLY paid + hold is EXPIRED → sweep-eligible): secure held_paid; if a release-sweep race already freed it, ALERT (reward_hold_lost_possibly_paid) — never a silent mint
-            await db.ref(`orders/${orderId}`).update({ payment_status: 'manual_reconciliation' });
-            await paymentAlert(db, 'hosted_stale_no_callback', { orderId, total: order.total || null });
-            flagged++;
-          } catch (e) { console.error(`sweep: flag failed ${orderId}`, e.message); }
-        } else { left++; }
-      } else { left++; }
+          // [B] stale hosted (an ISSUED checkout, POSSIBLY paid — D2) → a person: ONE guarded park (payments/sweep-exit.js parkForPerson):
+          // manual_reconciliation + sweep_park { reason }. The hold stays safe while parked (sweepStaleReservations never releases an ambiguous
+          // hold); Central lists it at once; reconcilePayments re-raises it daily. No PixelPay lookup can prove it unpaid today (PLAN r3 §2).
+          await toPerson('stale_no_callback', 'hosted_stale_no_callback', true);
+          // pending-sweep r3 (owner 11-19): L3 a creating/created attempt with NO expiry, and L4 any other state (failed_create, …), past the window:
+          // PROVABLY never issued over the order's FULL attempt history (D1) → discarded as «Descartar»; anything else → parked (rule 17).
+          // Inside the window they are left for the live flow, as before. L1 (no attempt record) takes the same exit on the line above.
+        } else if (!expires && SX.pastWindow(order, attempt, now)) { await toPerson('sweep_unclassified', 'hosted_unclassified_pending', true); } else { left++; }
+      } else if (SX.pastWindow(order, attempt, now)) { await toPerson('sweep_unclassified', 'hosted_unclassified_pending', true); } else { left++; }
     }
     // [A — ledger atomicity] heal any durable ledger-repair records (a cancel whose earn-clawback/redemption-
     // reversal failed): re-run both reversals (idempotent), clear when consistent. Fail-open — never breaks the sweep.
@@ -3309,6 +3309,7 @@ exports.resolveManualReconciliation = onRequest(
     return res.status(result.status).json(result.body);
   }
 );   exports.attestManualReview = require('./payments/review-attest').endpoint({ onRequest, authorize: authorizeDispatcherActionWithUid, getDatabase, sanitizeText }); exports.markReviewEpisodeOnPaymentStatus = onValueWritten({ ref: '/orders/{orderId}/payment_status', region: 'us-central1', retry: true, timeoutSeconds: 60 }, (event) => require('./payments/review-attest').onPaymentStatus(getDatabase(), { orderId: event.params.orderId, before: event.data.before.val(), after: event.data.after.val(), eventTime: Date.parse(event.time) }));   // «Marcar como revisado» (owner 11-19, option B): a recorded attestation only
+exports.bulkDiscardStaleCheckouts = require('./payments/bulk-discard').endpoint({ onRequest, authorize: authorizeDispatcherActionWithUid, getDatabase, resolveDeps, sanitizeText });   // bulk «Descartar» (PLAN-5f-bulk-descartar r0): a loop over the single «Descartar» core   (asm15: on its OWN line — main's «Marcar como revisado» export took the line the approved branch appended to, and its layer pins that line)
 
 // ============================================================
 // materializeOnConfirm — recovery trigger (crash between confirm-claim + materialize)

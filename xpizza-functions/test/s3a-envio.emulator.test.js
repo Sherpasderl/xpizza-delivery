@@ -229,7 +229,7 @@ const DELIVERY_KEYS = ['delivery_cents', 'promo_discount_cents', 'delivery_snaps
     const q = await quote('x_pizza', { mode: 'delivery', pin: { ...north(4), confirmed: true } });   // a fresh signed quote at food + L60
     assert.strictEqual(q.json.net_total_cents, DARK.x_pizza.total_cents + 6000);
     const aid = (await rtdb.ref(`orders/${b4.order_id}/active_attempt_id`).get()).val();
-    EXPIRE_BEFORE_ACQUIRE = async () => { await rtdb.ref(`payment_attempts/${aid}/hosted_expires_at`).set(Date.now() - 1000); };   // T+1
+    EXPIRE_BEFORE_ACQUIRE = async () => { await rtdb.ref(`payment_attempts/${aid}/hosted_expires_at`).set(Date.now() - 16 * 60000); };   /* past #10's 15-min callback grace (inside it nothing rotates) */   // T+1
     const withTok = { ...b4, quote_token: q.json.quote_token, expected_net_cents: q.json.net_total_cents };
     const raced = await card('x_pizza', { body: withTok });                                          // T+2: acquire rotates
     assert.deepStrictEqual([raced.status, raced.json && raced.json.error, raced.json && raced.json.reason, raced.charged.length], [409, 'quote_invalid', 'checkout_expired', 0], `🔴 a fresh checkout is never issued at the grandfathered amount (${raced.text.slice(0, 200)})`);

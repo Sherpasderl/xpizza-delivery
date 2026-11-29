@@ -49,7 +49,7 @@ ok('null re-read → leave');
   // P1 — the split decides on the ORDER via isPaidStranded (not just attempt.hosted_state)
   inBody(/attempt\.hosted_state === 'paid'/, 'paid case present');
   inBody(/N2\.isPaidStranded\(order\)/, 'P1: split uses isPaidStranded(order) (order-state, not attempt)');
-  inBody(/if \(!attempt\) \{ left\+\+; continue; \}/, '!attempt still left++ (unchanged)');
+  inBody(/if \(!attempt\) \{ if \(SX\.pastWindow\(order, null, now\)\) await toPerson\('sweep_unclassified', 'hosted_unclassified_pending', false\); else left\+\+; continue; \}/, '!attempt: inside the hosted window left++, past it a person (pending-sweep B2, DECISIONS 4959)');
   // P2 — re-drive the REAL idempotent confirmAndMaterialize (no hand-rolled materialize)
   inBody(/confirmAndMaterialize\(confirmDeps\(db\), \{ orderId, attemptId: order\.active_attempt_id, now, trackingToken: generateTrackingToken\(\) \}\)/, 'P2: re-drives confirmAndMaterialize with confirmDeps + generateTrackingToken');
   inBody(/N2\.postRedrivePaidStrand\(after, now, PAID_STRAND_GRACE_MS\)/, 'post-redrive decision on the re-read order');

@@ -4014,8 +4014,8 @@
   "slice": "c5",
   "label": "retirement writes a state acquireHostedAttempt still reads as in_progress",
   "file": "hosted-charge-flow.js",
-  "from": "    .update({ hosted_state: 'failed_create', failed_create_reason: reason, updated_at: now })",
-  "to": "    .update({ hosted_state: 'creating', failed_create_reason: reason, updated_at: now })",
+  "from": "    .update({ hosted_state: 'failed_create', failed_create_reason: reason, updated_at: now, ...(createEvidence ? { create_evidence: createEvidence } : {}) })",
+  "to": "    .update({ hosted_state: 'creating', failed_create_reason: reason, updated_at: now, ...(createEvidence ? { create_evidence: createEvidence } : {}) })",
   "command": [
    "node",
    "hosted-charge-flow.test.js"

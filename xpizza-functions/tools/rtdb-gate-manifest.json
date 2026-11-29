@@ -1168,6 +1168,14 @@
   "unassign-core.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payments/bulk-discard.js|bulkDiscard|once|orders/{}": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "payments/sweep-exit.js|exitPastWindow|once|payment_attempts": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   }
  },
  "fingerprints": {
@@ -1538,10 +1546,12 @@
   ],
   "factura/factura-helpers.js|allocateFacturaNumber": [
    "index.js|exports.allocateFacturaOnSale > factura/factura-helpers.js|allocateFacturaNumber",
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > factura/factura-helpers.js|allocateFacturaNumber",
    "index.js|exports.resolveManualReconciliation > resolve-manual.js|resolveManualReconciliationCore > factura/factura-helpers.js|allocateFacturaNumber"
   ],
   "factura/factura-helpers.js|voidFactura": [
    "index.js|exports.allocateFacturaOnSale > factura/factura-helpers.js|allocateFacturaNumber > factura/factura-helpers.js|voidFactura",
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > factura/factura-helpers.js|allocateFacturaNumber > factura/factura-helpers.js|voidFactura",
    "index.js|exports.resolveManualReconciliation > resolve-manual.js|resolveManualReconciliationCore > factura/factura-helpers.js|allocateFacturaNumber > factura/factura-helpers.js|voidFactura",
    "index.js|exports.voidFacturaOnCancel > factura/factura-helpers.js|voidFactura"
   ],
@@ -1896,6 +1906,9 @@
    "index.js|chargeOnlineApp.all > order-private.js|placementFields",
    "index.js|createOrderApp.all > order-private.js|placementFields"
   ],
+  "payments/bulk-discard.js|bulkDiscard": [
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard"
+  ],
   "payments/review-attest.js|attestManualReview": [
    "index.js|exports.attestManualReview > payments/review-attest.js|endpoint > payments/review-attest.js|attestManualReview"
   ],
@@ -2008,6 +2021,9 @@
   "payments/sdk/token-queue.js|page": [
    "payments/sdk/functions.js|exports.sweepSdkPayments > payments/sdk/sweeper.js|sweepSdkPayments > payments/sdk/token-queue.js|drainProviderDeletes > payments/sdk/token-queue.js|page"
   ],
+  "payments/sweep-exit.js|exitPastWindow": [
+   "index.js|exports.sweepStalePending > index.js|toPerson > payments/sweep-exit.js|exitPastWindow"
+  ],
   "phone/flag.js|phoneWireStrict": [
    "index.js|chargeOnlineApp.all > phone/flag.js|phoneWireStrictNow > phone/flag.js|phoneWireStrict",
    "index.js|createOrderApp.all > phone/flag.js|phoneWireStrictNow > phone/flag.js|phoneWireStrict",
@@ -2021,6 +2037,7 @@
    "photos/functions.js|exports.photoUploadStart > photos/functions.js|handle > photos/flag.js|photosUploadsEnabled"
   ],
   "pickup-label.js|readLiveBrand": [
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > resolve-manual.js|confirmAndMaterializeFromManualClaim > pickup-label.js|readLiveBrand",
    "index.js|exports.releaseScheduledOrder > scheduled-release-core.js|releaseOne > scheduled-release-core.js|finalizeRelease > scheduled-release-core.js|liveBrandFor > pickup-label.js|readLiveBrand",
    "index.js|exports.resolveManualReconciliation > resolve-manual.js|resolveManualReconciliationCore > resolve-manual.js|confirmAndMaterializeFromManualClaim > pickup-label.js|readLiveBrand",
    "index.js|exports.sweepScheduledReleases > scheduled-release-core.js|recoverStaleReleasing > scheduled-release-core.js|finalizeRelease > scheduled-release-core.js|liveBrandFor > pickup-label.js|readLiveBrand",
@@ -2143,6 +2160,7 @@
    "ready-time-quality-run.js|(top) > ready-time-quality-run.js|main > ready-time-quality-run.js|readJoin"
   ],
   "resolve-manual.js|resolveManualReconciliationCore": [
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore",
    "index.js|exports.resolveManualReconciliation > resolve-manual.js|resolveManualReconciliationCore"
   ],
   "restaurant-config.js|getIdentity": [
@@ -2183,6 +2201,9 @@
    "index.js|bindCancelCore(cb) > cancel-order-core.js|cancelOrderCore > rewards-reserve.js|reverseRedemptionForOrder > rewards-reserve.js|reverseRedemptionForRefund > rewards-reserve.js|alertIfUndercollateralized",
    "index.js|chargeOnlineApp.all > payments/sdk/finish.js|finishSdk > payments/sdk/coordinator.js|cancelSdkOrder > payments/sdk/coordinator.js|settleTerminal > payments/sdk/coordinator.js|consumeFulfilledRedemption > rewards-reserve.js|settleRedemptionAtConfirm > rewards-reserve.js|consumeRedemption > rewards-reserve.js|alertIfUndercollateralized",
    "index.js|chargeOnlineApp.all > payments/sdk/finish.js|finishSdk > payments/sdk/coordinator.js|cancelSdkOrder > payments/sdk/release.js|releaseSdkOrder > rewards-reserve.js|reverseRedemptionForOrder > rewards-reserve.js|reverseRedemptionForRefund > rewards-reserve.js|alertIfUndercollateralized",
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > rewards-reserve.js|holdRedemptionForManual > rewards-reserve.js|settleRedemptionAtConfirm > rewards-reserve.js|consumeRedemption > rewards-reserve.js|alertIfUndercollateralized",
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > rewards-reserve.js|reverseRedemptionForOrder > rewards-reserve.js|reverseRedemptionForRefund > rewards-reserve.js|alertIfUndercollateralized",
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > rewards-reserve.js|settleRedemptionAtConfirm > rewards-reserve.js|consumeRedemption > rewards-reserve.js|alertIfUndercollateralized",
    "index.js|exports.cancelPaidOrder > cancel-order-core.js|cancelOrderCore > payments/sdk/coordinator.js|cancelSdkOrder > payments/sdk/coordinator.js|settleTerminal > payments/sdk/coordinator.js|consumeFulfilledRedemption > rewards-reserve.js|settleRedemptionAtConfirm > rewards-reserve.js|consumeRedemption > rewards-reserve.js|alertIfUndercollateralized",
    "index.js|exports.cancelPaidOrder > cancel-order-core.js|cancelOrderCore > payments/sdk/coordinator.js|cancelSdkOrder > payments/sdk/release.js|releaseSdkOrder > rewards-reserve.js|reverseRedemptionForOrder > rewards-reserve.js|reverseRedemptionForRefund > rewards-reserve.js|alertIfUndercollateralized",
    "index.js|exports.cancelPaidOrder > cancel-order-core.js|cancelOrderCore > rewards-reserve.js|holdRedemptionForManual > rewards-reserve.js|settleRedemptionAtConfirm > rewards-reserve.js|consumeRedemption > rewards-reserve.js|alertIfUndercollateralized",
@@ -2345,6 +2366,7 @@
    "index.js|exports.detectSupersededCaptures > superseded-capture.js|frequentPass > superseded-capture.js|pagedPass"
   ],
   "superseded-capture.js|readRefAttempt": [
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > superseded-capture.js|unresolvedEvidenceOnOrder > superseded-capture.js|readRefAttempt",
    "index.js|exports.detectSupersededCaptures > superseded-capture.js|frequentPass > superseded-capture.js|pagedPass > superseded-capture.js|recordEvidence > superseded-capture.js|underLease > superseded-capture.js|readRefAttempt",
    "index.js|exports.detectSupersededCaptures > superseded-capture.js|frequentPass > superseded-capture.js|workItemPass > superseded-capture.js|recordEvidence > superseded-capture.js|underLease > superseded-capture.js|readRefAttempt",
    "index.js|exports.reconcilePayments > superseded-capture.js|dailyPass > superseded-capture.js|recordEvidence > superseded-capture.js|underLease > superseded-capture.js|readRefAttempt",
@@ -2361,6 +2383,7 @@
    "index.js|exports.reconcilePayments > superseded-capture.js|dailyPass > superseded-capture.js|recordEvidence > superseded-capture.js|underLease"
   ],
   "superseded-capture.js|unresolvedEvidenceOnOrder": [
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > superseded-capture.js|unresolvedEvidenceOnOrder",
    "index.js|exports.resolveManualReconciliation > resolve-manual.js|resolveManualReconciliationCore > superseded-capture.js|unresolvedEvidenceOnOrder"
   ],
   "superseded-capture.js|unresolvedMoneyOnOrder": [

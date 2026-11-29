@@ -114,7 +114,7 @@ const before = (hay, a, b, msg) => {
     '🔴 the card path passes its OWN release — releaseHoldIfOwned frees only a debit this call owns, so a reused or in-progress hold is preserved');
   assert.ok(!/releaseRedemption\(db/.test(call),
     '…and does NOT open-code releaseRedemption, which would strand or over-release a shared hold');
-  assert.ok(/retireAttempt: \(aid, reason\) => retireUnissuedAttempt\(db/.test(call),
+  assert.ok(/retireAttempt: \(aid, reason(, ev)?\) => retireUnissuedAttempt\(db/.test(call),   // (+ ev: the create evidence, pending-sweep r3)
     '🔴 and passes a real retirement, so a refused attempt cannot strand');
   /* 🔴 THE ATTACH IS THE FLOW'S TO CALL, NOT THE HANDLER'S. attachAttempt binds attempt_id and
      hosted_expires_at onto the reward hold and is only correct for an ACCEPTED FRESH CLAIM. It used to

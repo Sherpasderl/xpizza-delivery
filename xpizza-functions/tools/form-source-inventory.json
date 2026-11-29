@@ -299,6 +299,7 @@
     "xpizza-functions/kds-manifest-writer.test.mjs",
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
+    "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
     "xpizza-functions/marketing/audience-deletion.test.js",
     "xpizza-functions/marketing/audience-sweep.test.js",
@@ -473,6 +474,7 @@
     "xpizza-functions/test/otp-brand.emulator.test.js",
     "xpizza-functions/test/paid-after-close-notify.emulator.test.js",
     "xpizza-functions/test/pausa.emulator.test.js",
+    "xpizza-functions/test/pending-sweep.emulator.test.js",
     "xpizza-functions/test/photos-a2.emulator.test.js",
     "xpizza-functions/test/pickup-backstop.emulator.test.js",
     "xpizza-functions/test/pickup-label.emulator.test.js",
@@ -780,6 +782,7 @@
     "xpizza-functions/kds-manifest-writer.test.mjs",
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
+    "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
     "xpizza-functions/marketing/audience-deletion.test.js",
     "xpizza-functions/marketing/audience-sweep.test.js",
@@ -932,6 +935,7 @@
     "xpizza-functions/test/otp-brand.emulator.test.js",
     "xpizza-functions/test/paid-after-close-notify.emulator.test.js",
     "xpizza-functions/test/pausa.emulator.test.js",
+    "xpizza-functions/test/pending-sweep.emulator.test.js",
     "xpizza-functions/test/photos-a2.emulator.test.js",
     "xpizza-functions/test/pickup-backstop.emulator.test.js",
     "xpizza-functions/test/pickup-label.emulator.test.js",
@@ -1313,6 +1317,7 @@
     "xpizza-functions/kds-manifest-writer.test.mjs",
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
+    "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
     "xpizza-functions/marketing/audience-deletion.test.js",
     "xpizza-functions/marketing/audience-sweep.test.js",
@@ -1483,6 +1488,7 @@
     "xpizza-functions/test/otp-brand.emulator.test.js",
     "xpizza-functions/test/paid-after-close-notify.emulator.test.js",
     "xpizza-functions/test/pausa.emulator.test.js",
+    "xpizza-functions/test/pending-sweep.emulator.test.js",
     "xpizza-functions/test/photos-a2.emulator.test.js",
     "xpizza-functions/test/pickup-backstop.emulator.test.js",
     "xpizza-functions/test/pickup-label.emulator.test.js",
@@ -1791,6 +1797,7 @@
     "xpizza-functions/kds-manifest-writer.test.mjs",
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
+    "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
     "xpizza-functions/marketing/audience-deletion.test.js",
     "xpizza-functions/marketing/audience-sweep.test.js",
@@ -1943,6 +1950,7 @@
     "xpizza-functions/test/otp-brand.emulator.test.js",
     "xpizza-functions/test/paid-after-close-notify.emulator.test.js",
     "xpizza-functions/test/pausa.emulator.test.js",
+    "xpizza-functions/test/pending-sweep.emulator.test.js",
     "xpizza-functions/test/photos-a2.emulator.test.js",
     "xpizza-functions/test/pickup-backstop.emulator.test.js",
     "xpizza-functions/test/pickup-label.emulator.test.js",
@@ -3221,6 +3229,7 @@
   "lib/driver-callable-guard.js",
   "lib/emulator-endpoint.js",
   "lib/hn-date.js",
+  "lib/payment-alert.js",
   "lib/rtdb-gate.js",
   "manual-resolve.js",
   "marketing/anuncio-core.js",
@@ -3274,6 +3283,8 @@
   "otp-lib.js",
   "pay-rate.js",
   "payer-email.js",
+  "payments/bulk-discard.js",
+  "payments/manual-aging.js",
   "payments/review-attest.js",
   "payments/sdk/cards.js",
   "payments/sdk/coordinator.js",
@@ -3309,6 +3320,7 @@
   "payments/sdk/switch-endpoint.js",
   "payments/sdk/token-queue.js",
   "payments/sdk/void-eligibility.js",
+  "payments/sweep-exit.js",
   "phone-countries.js",
   "phone/flag.js",
   "phone/identity-corpus.js",
@@ -3739,6 +3751,7 @@
     {
      "file": "xpizza-functions/catalog/context-guards.test.js",
      "inverses": [
+      "tools/alertkind-module-inverse.js",
       "tools/extras-module-inverse.js",
       "tools/frozenkeys-module-inverse.js",
       "tools/keymode-module-inverse.js",
@@ -3754,6 +3767,7 @@
     {
      "file": "xpizza-functions/catalog/identity-integrity-guards.test.js",
      "inverses": [
+      "tools/alertkind-module-inverse.js",
       "tools/extras-module-inverse.js",
       "tools/frozenkeys-module-inverse.js",
       "tools/keymode-module-inverse.js",
@@ -3769,6 +3783,7 @@
     {
      "file": "xpizza-functions/catalog/reserved-keys-wiring.guard.test.js",
      "inverses": [
+      "tools/alertkind-module-inverse.js",
       "tools/rbrefs-module-inverse.js",
       "tools/reservedkeys-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -3780,6 +3795,7 @@
     {
      "file": "xpizza-functions/photos-module-wiring.guard.test.js",
      "inverses": [
+      "tools/alertkind-module-inverse.js",
       "tools/frozenkeys-module-inverse.js",
       "tools/keymode-module-inverse.js",
       "tools/photos-module-inverse.js",
@@ -3792,8 +3808,17 @@
      ]
     },
     {
+     "file": "xpizza-functions/rbrefs-wiring.guard.test.js",
+     "inverses": [
+      "tools/alertkind-module-inverse.js",
+      "tools/rbrefs-module-inverse.js",
+      "tools/s3choice-module-inverse.js"
+     ]
+    },
+    {
      "file": "xpizza-functions/s1d-wiring.guard.test.js",
      "inverses": [
+      "tools/alertkind-module-inverse.js",
       "tools/rbrefs-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -3804,8 +3829,7 @@
    ],
    "lifts": [
     "xpizza-functions/catalog/publish-paths.test.js",
-    "xpizza-functions/frozenkeys-wiring.guard.test.js",
-    "xpizza-functions/rbrefs-wiring.guard.test.js"
+    "xpizza-functions/frozenkeys-wiring.guard.test.js"
    ]
   },
   "catalog/catalog-transform.js": {
@@ -4784,7 +4808,8 @@
     {
      "file": "xpizza-functions/envlim-wiring.guard.test.js",
      "inverses": [
-      "tools/envlim-module-inverse.js"
+      "tools/envlim-module-inverse.js",
+      "tools/psweep-module-inverse.js"
      ]
     }
    ],
@@ -4792,6 +4817,7 @@
     "xpizza-functions/catalog/identity-shadow.test.js",
     "xpizza-functions/charge-gate-placement.test.js",
     "xpizza-functions/hosted-refusal-reused-hold.test.js",
+    "xpizza-functions/psweep-wiring.guard.test.js",
     "xpizza-functions/s2-wiring.guard.test.js"
    ]
   },
@@ -4807,6 +4833,7 @@
       "tools/a1-inverse.js",
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -4840,6 +4867,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -4874,6 +4902,7 @@
       "tools/a1-inverse.js",
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -4911,6 +4940,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -4949,6 +4979,7 @@
       "tools/addproduct-inverse.js",
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -4986,6 +5017,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -5023,6 +5055,7 @@
       "tools/area-charge-inputs-inverse.js",
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-charge-inputs-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -5049,6 +5082,7 @@
       "tools/pausa-inverse.js",
       "tools/photos-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5071,6 +5105,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -5102,6 +5137,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5131,6 +5167,7 @@
       "tools/addproduct-inverse.js",
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -5170,6 +5207,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -5205,6 +5243,7 @@
      "file": "xpizza-functions/checkout-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-charge-inputs-inverse.js",
       "tools/checkout-inverse.js",
       "tools/checkout-pixelpay-inverse.js",
@@ -5222,6 +5261,7 @@
       "tools/mktprice-module-inverse.js",
       "tools/photos-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5239,6 +5279,7 @@
      "file": "xpizza-functions/confirmretire-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/d4-intake-inverse.js",
@@ -5248,6 +5289,7 @@
       "tools/memberreads-module-inverse.js",
       "tools/mktprice-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js",
@@ -5257,10 +5299,12 @@
     {
      "file": "xpizza-functions/cpark-wiring.guard.test.js",
      "inverses": [
+      "tools/bdisc-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/d4-intake-inverse.js",
       "tools/memberreads-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js"
      ]
     },
@@ -5270,6 +5314,7 @@
       "tools/a1-inverse.js",
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -5306,6 +5351,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -5341,6 +5387,7 @@
      "file": "xpizza-functions/d4-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/d4-intake-inverse.js",
       "tools/dirwire-module-inverse.js",
@@ -5349,6 +5396,7 @@
       "tools/memberreads-module-inverse.js",
       "tools/mktprice-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js"
@@ -5358,12 +5406,14 @@
      "file": "xpizza-functions/dirwire-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/d4-intake-inverse.js",
       "tools/dirwire-module-inverse.js",
       "tools/ledgers1-module-inverse.js",
       "tools/memberreads-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js"
      ]
     },
@@ -5372,6 +5422,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -5402,6 +5453,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5428,6 +5480,7 @@
      "file": "xpizza-functions/dpao-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/d4-intake-inverse.js",
@@ -5438,6 +5491,7 @@
       "tools/memberreads-module-inverse.js",
       "tools/mktprice-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js",
@@ -5449,6 +5503,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -5476,6 +5531,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5503,6 +5559,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -5527,6 +5584,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5553,6 +5611,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -5578,6 +5637,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5603,6 +5663,7 @@
      "file": "xpizza-functions/envlim-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/d4-intake-inverse.js",
@@ -5612,6 +5673,7 @@
       "tools/memberreads-module-inverse.js",
       "tools/mktprice-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js"
@@ -5623,6 +5685,7 @@
       "tools/a1-inverse.js",
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -5658,6 +5721,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -5693,6 +5757,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -5719,6 +5784,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5746,6 +5812,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -5769,6 +5836,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5795,6 +5863,7 @@
       "tools/a1-inverse.js",
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -5829,6 +5898,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -5863,6 +5933,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -5896,6 +5967,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -5927,6 +5999,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -5959,6 +6032,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -5989,6 +6063,7 @@
      "file": "xpizza-functions/hostedrace-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/d4-intake-inverse.js",
@@ -6002,6 +6077,7 @@
       "tools/mktprice-module-inverse.js",
       "tools/p5a-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6019,6 +6095,7 @@
      "file": "xpizza-functions/intl-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -6035,6 +6112,7 @@
       "tools/mktprice-module-inverse.js",
       "tools/photos-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6049,6 +6127,7 @@
      "file": "xpizza-functions/keymode-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/d4-intake-inverse.js",
@@ -6060,6 +6139,7 @@
       "tools/memberreads-module-inverse.js",
       "tools/mktprice-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6083,12 +6163,14 @@
      "file": "xpizza-functions/memberreads-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/dirwire-module-inverse.js",
       "tools/ledgers1-module-inverse.js",
       "tools/memberreads-module-inverse.js",
       "tools/mktprice-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/s1srv-module-inverse.js"
      ]
@@ -6098,6 +6180,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -6127,6 +6210,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6154,6 +6238,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -6181,6 +6266,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6208,6 +6294,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -6234,6 +6321,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6263,6 +6351,7 @@
       "tools/addproduct-inverse.js",
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -6301,6 +6390,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -6336,6 +6426,7 @@
      "file": "xpizza-functions/p5a-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/d4-intake-inverse.js",
@@ -6348,6 +6439,7 @@
       "tools/mktprice-module-inverse.js",
       "tools/p5a-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6366,6 +6458,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -6393,6 +6486,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6419,6 +6513,7 @@
      "file": "xpizza-functions/photos-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -6432,6 +6527,7 @@
       "tools/mktprice-module-inverse.js",
       "tools/photos-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6449,6 +6545,7 @@
       "tools/addproduct-inverse.js",
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -6488,6 +6585,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -6524,6 +6622,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -6553,6 +6652,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6578,18 +6678,22 @@
     {
      "file": "xpizza-functions/privacy-wiring.guard.test.js",
      "inverses": [
+      "tools/bdisc-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/memberreads-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js"
      ]
     },
     {
      "file": "xpizza-functions/ratt-wiring.guard.test.js",
      "inverses": [
+      "tools/bdisc-module-inverse.js",
       "tools/d4-intake-inverse.js",
       "tools/memberreads-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js"
      ]
     },
@@ -6598,6 +6702,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -6629,6 +6734,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -6658,6 +6764,7 @@
       "tools/a1-inverse.js",
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -6691,6 +6798,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -6726,6 +6834,7 @@
       "tools/a1-inverse.js",
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -6759,6 +6868,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -6792,6 +6902,7 @@
      "file": "xpizza-functions/s1d-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/d4-intake-inverse.js",
@@ -6802,6 +6913,7 @@
       "tools/memberreads-module-inverse.js",
       "tools/mktprice-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
@@ -6815,6 +6927,7 @@
      "file": "xpizza-functions/s1srv-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/d4-intake-inverse.js",
@@ -6825,6 +6938,7 @@
       "tools/memberreads-module-inverse.js",
       "tools/mktprice-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js",
@@ -6835,6 +6949,7 @@
      "file": "xpizza-functions/s2-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/d4-intake-inverse.js",
@@ -6845,6 +6960,7 @@
       "tools/memberreads-module-inverse.js",
       "tools/mktprice-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6858,6 +6974,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -6884,6 +7001,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6907,6 +7025,7 @@
       "tools/area-charge-inputs-inverse.js",
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-charge-inputs-inverse.js",
       "tools/checkout-inverse.js",
       "tools/checkout-pixelpay-inverse.js",
@@ -6935,6 +7054,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6959,6 +7079,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -6985,6 +7106,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7012,6 +7134,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -7038,6 +7161,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7064,6 +7188,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -7090,6 +7215,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7115,6 +7241,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -7135,6 +7262,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7160,6 +7288,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -7193,6 +7322,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -7225,6 +7355,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -7251,6 +7382,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7274,6 +7406,7 @@
      "file": "xpizza-functions/sb-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -7286,6 +7419,7 @@
       "tools/memberreads-module-inverse.js",
       "tools/mktprice-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7303,6 +7437,7 @@
      "file": "xpizza-functions/sd-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -7315,6 +7450,7 @@
       "tools/memberreads-module-inverse.js",
       "tools/mktprice-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7332,6 +7468,7 @@
      "file": "xpizza-functions/sdkpay-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/d4-intake-inverse.js",
@@ -7343,6 +7480,7 @@
       "tools/memberreads-module-inverse.js",
       "tools/mktprice-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7360,6 +7498,7 @@
       "tools/a1-inverse.js",
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -7394,6 +7533,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -7429,6 +7569,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -7460,6 +7601,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -7492,6 +7634,7 @@
       "tools/a1-inverse.js",
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -7529,6 +7672,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -7565,6 +7709,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -7590,6 +7735,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7622,6 +7768,7 @@
      "file": "xpizza-functions/tippref-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/d4-intake-inverse.js",
@@ -7633,6 +7780,7 @@
       "tools/memberreads-module-inverse.js",
       "tools/mktprice-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7681,6 +7829,7 @@
      "file": "xpizza-functions/tools/mem512-inverse.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -7698,6 +7847,7 @@
       "tools/mktprice-module-inverse.js",
       "tools/photos-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7746,6 +7896,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -7777,6 +7928,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -7806,6 +7958,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -7837,6 +7990,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -7868,6 +8022,7 @@
       "tools/a1-inverse.js",
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/brand-server-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
@@ -7903,6 +8058,7 @@
       "tools/portalui-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
@@ -7939,6 +8095,7 @@
      "inverses": [
       "tools/area-inverse.js",
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/checkout-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -7962,6 +8119,7 @@
       "tools/photos-inverse.js",
       "tools/pp-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7987,6 +8145,7 @@
      "file": "xpizza-functions/zones-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/bdisc-module-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/d4-intake-inverse.js",
@@ -7996,6 +8155,7 @@
       "tools/memberreads-module-inverse.js",
       "tools/mktprice-module-inverse.js",
       "tools/privacy-module-inverse.js",
+      "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js",
@@ -8011,6 +8171,7 @@
     "xpizza-functions/account-delete.test.js",
     "xpizza-functions/attribution-refire.test.js",
     "xpizza-functions/audience-wiring.guard.test.js",
+    "xpizza-functions/bdisc-wiring.guard.test.js",
     "xpizza-functions/catalog/charge-inputs.test.js",
     "xpizza-functions/catalog/context-guards.test.js",
     "xpizza-functions/catalog/gate-wiring.test.js",
@@ -8045,8 +8206,11 @@
     "xpizza-functions/order-creators.guard.test.js",
     "xpizza-functions/order-exists-census.guard.test.js",
     "xpizza-functions/order-owner.test.js",
+    "xpizza-functions/payments/bulk-discard-wiring.guard.test.js",
     "xpizza-functions/payments/cancel-park-wiring.guard.test.js",
+    "xpizza-functions/payments/failed-shape.guard.test.js",
     "xpizza-functions/payments/review-attest-wiring.guard.test.js",
+    "xpizza-functions/payments/sweep-wiring-ast.guard.test.js",
     "xpizza-functions/pixelpay-hosted-extra-payment.test.js",
     "xpizza-functions/platform-runtime.test.js",
     "xpizza-functions/platform-sync.guard.test.js",
@@ -8054,6 +8218,7 @@
     "xpizza-functions/portal/ops-split.test.js",
     "xpizza-functions/prod-ladder-wiring.test.js",
     "xpizza-functions/pselfupdate-client.test.js",
+    "xpizza-functions/psweep-wiring.guard.test.js",
     "xpizza-functions/quote-order.test.js",
     "xpizza-functions/ratings/aggregate-producer.test.js",
     "xpizza-functions/ratings/merit-facts.test.js",
@@ -8147,6 +8312,19 @@
    "pins": [],
    "lifts": [
     "xpizza-functions/portal/ops-helpers.guard.test.js"
+   ]
+  },
+  "lib/payment-alert.js": {
+   "pins": [
+    {
+     "file": "xpizza-functions/portal/portal-split.test.js",
+     "inverses": [
+      "tools/alertkind-module-inverse.js"
+     ]
+    }
+   ],
+   "lifts": [
+    "xpizza-functions/tools/portal-split.js"
    ]
   },
   "lib/rtdb-gate.js": {
@@ -8475,6 +8653,14 @@
    "pins": [],
    "lifts": []
   },
+  "payments/bulk-discard.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payments/manual-aging.js": {
+   "pins": [],
+   "lifts": []
+  },
   "payments/review-attest.js": {
    "pins": [],
    "lifts": []
@@ -8624,6 +8810,10 @@
    "lifts": []
   },
   "payments/sdk/void-eligibility.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payments/sweep-exit.js": {
    "pins": [],
    "lifts": []
   },
@@ -8824,7 +9014,8 @@
    "lifts": [
     "xpizza-functions/a1-wiring.guard.test.js",
     "xpizza-functions/ledger-writes.guard.test.js",
-    "xpizza-functions/materialize-hub.test.js"
+    "xpizza-functions/materialize-hub.test.js",
+    "xpizza-functions/payments/failed-shape.guard.test.js"
    ]
   },
   "pixelpay-hosted-charge.js": {
@@ -8833,7 +9024,8 @@
      "file": "xpizza-functions/d4-wiring.guard.test.js",
      "inverses": [
       "tools/d4-intake-inverse.js",
-      "tools/ledgers1-module-inverse.js"
+      "tools/ledgers1-module-inverse.js",
+      "tools/psweep-module-inverse.js"
      ]
     },
     {
@@ -8841,7 +9033,8 @@
      "inverses": [
       "tools/d4-intake-inverse.js",
       "tools/envlim-module-inverse.js",
-      "tools/ledgers1-module-inverse.js"
+      "tools/ledgers1-module-inverse.js",
+      "tools/psweep-module-inverse.js"
      ]
     },
     {
@@ -8856,7 +9049,8 @@
     "xpizza-functions/addproduct-wiring.guard.test.js",
     "xpizza-functions/delivery/envlim-callers.guard.test.js",
     "xpizza-functions/extras-wiring.guard.test.js",
-    "xpizza-functions/ledger-writes.guard.test.js"
+    "xpizza-functions/ledger-writes.guard.test.js",
+    "xpizza-functions/psweep-wiring.guard.test.js"
    ]
   },
   "pixelpay-hosted-webhook.js": {
