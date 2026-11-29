@@ -38101,12 +38101,14 @@
   "command": [
    "node",
    "--test",
-   "--test-name-pattern=C-1b F5",
+   "--test-timeout=60000",
+   "--test-name-pattern=C-1b in-place",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "C1B-F5"
-  ]
+   "C1B-INPLACE: the previous person's book leaves the device"
+  ],
+  "repointed": "2026-11-28 (Codex #492): a refused native switch (its push invalidation owed) then the checkout's re-auth «Listo» admits another person IN PLACE (no restart), so this guard stands on that path"
  },
  {
   "id": "c1b-02",
@@ -38170,12 +38172,14 @@
   "command": [
    "node",
    "--test",
-   "--test-name-pattern=Codex P1 \\(identity\\)",
+   "--test-timeout=60000",
+   "--test-name-pattern=C-1b in-place",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "P1: nothing dispatched"
-  ]
+   "C1B-INPLACE: an old heart tap is never dispatched into a later session"
+  ],
+  "repointed": "2026-11-28 (Codex #492): a refused native switch (its push invalidation owed) then the checkout's re-auth «Listo» admits another person IN PLACE (no restart), so this guard stands on that path"
  },
  {
   "id": "cx9b-02",
@@ -38187,12 +38191,14 @@
   "command": [
    "node",
    "--test",
-   "--test-name-pattern=Codex P1 \\(A",
+   "--test-timeout=60000",
+   "--test-name-pattern=C-1b in-place",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "P1: the stale refusal never speaks"
-  ]
+   "C1B-INPLACE: her stale refusal never speaks"
+  ],
+  "repointed": "2026-11-28 (Codex #492): a refused native switch (its push invalidation owed) then the checkout's re-auth «Listo» admits another person IN PLACE (no restart), so this guard stands on that path"
  },
  {
   "id": "cx9b-03",
@@ -42474,6 +42480,8 @@
   "file": "../customer-app/capp-shell-ui.js",
   "from": "const mismatch = own !== 'guest' && own !== id && unkeyedHeld();",
   "to": "const mismatch = own !== 'guest' && own !== null && own !== id && unkeyedHeld();",
+  "equivalent": true,
+  "why": "C2 (every unkeyed member record carries its writer stamp): settleOwner drops every MEMBER_REC record not tagged with the NEW stamp, so an unstamped device's records go whatever the mismatch says; a second layer — «R3-GATE-UNSTAMPED» (asserting the RAW key, 11-28) stays green with this mutant or with that drop removed, red with both (Codex #492 audit: no counter-evidence)",
   "command": [
    "node",
    "--test",
@@ -42498,8 +42506,10 @@
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "R3-GATE-MISMATCH: none of her unkeyed records is left"
-  ]
+   "R3-GATE-MISMATCH: none of her unkeyed records is left",
+   "R3-GATE-MISMATCH: the held tap is dropped, never replayed"
+  ],
+  "repointed": "2026-11-28: the undetected mismatch first shows as the held tap replayed (the same cells' first claim)"
  },
  {
   "id": "r3-rs-09",
@@ -42933,6 +42943,8 @@
   "file": "../customer-app/capp-shell-ui.js",
   "from": "function ownBy(uid) { if (leaving) return; seenUid = uid;",
   "to": "function ownBy(uid) { seenUid = uid;",
+  "equivalent": true,
+  "why": "a third layer: signedIn returns on `leaving || gate === 'sealed'` before ownBy, and on the restore path the stamp written is 'u:'+the SDK user, which is the device's newest sign-in (one browser, one SDK user); «SHEET-RACE» goes red only with all three guards removed (Codex #492 audit: no counter-evidence)",
   "command": [
    "node",
    "--test",
