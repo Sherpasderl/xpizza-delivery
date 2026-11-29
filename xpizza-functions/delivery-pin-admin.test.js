@@ -6,6 +6,7 @@
 //   PA-SETTING    an admin moves the numbers (CAS on rev); the reader sees them; non-admin / customer refused; each bad value its own code
 //   PA-GATE       the rollout gate judges the MERGED selector: dark / canary_ok / all_ok; a partial update cannot keep an illegal selector
 //   PA-STALE      a stale rev answers with the CURRENT node (no second call); the replay with the fresh rev commits; a cold cache
+//   PA-SNAPSHOT   the 200 is built from the transaction's committed snapshot, never a re-read
 //   PA-REGISTRY   rids are checked against a FRESH registry: unknown ⇒ bad_selector; a retained unregistered rid ⇒ bad_selector;
 //                 a newly registered rid is accepted; an unreadable registry ⇒ 503, nothing written
 //   PA-ROLLOUT    the CLI core: dry run writes nothing; lowering the stage under an active selector is refused and names what to clear;
@@ -133,6 +134,16 @@ const EMPTY = { config: { min_food_cents: 150000, max_attempts: 5, enforce_all: 
     // rev 0 against a node that exists: the first (cached null) run would commit — the server's value re-runs it ⇒ stale, node intact
     const [zero] = await quiet(() => W.set({ expected_rev: 0, enforce_all: true }));
     assert.deepStrictEqual([zero.status, zero.body.error, zero.body.rev], [409, 'stale', 2], `🔴 ${L}: rev 0 on an existing node is stale (never judged on the cached null)`);
+  });
+
+  await cell('PA-SNAPSHOT: the 200 is the transaction\'s COMMITTED snapshot — a write landing right after the commit is not in the answer; no separate read of the node', async (L) => {
+    let nodeReads = 0; let after = null;
+    const W = world({ hooks: { beforeRead: async (p) => { if (p === NODE) nodeReads += 1; if (p === `${NODE}/pending_audit` && after) { const f = after; after = null; await f(); } } } });
+    // the next thing the handler does after its commit is the audit projection's read: a concurrent CLI move lands exactly there
+    after = async () => { const r = await W.rollout({ stage: 'all_ok', apply: true }); assert.strictEqual(r.ok, true, 'premise: the concurrent move committed'); };
+    const [w] = await quiet(() => W.set({ expected_rev: 0, min_food_cents: 90000 }));
+    assert.deepStrictEqual([w.status, w.body.rev, w.body.rollout.stage, w.body.config.min_food_cents, nodeReads], [200, 1, 'dark', 90000, 0], `🔴 ${L}: the answer is the committed snapshot of THIS write (${JSON.stringify(w.body)}; node reads ${nodeReads})`);
+    assert.deepStrictEqual([PC.revOf(await W.node()), PC.rolloutOf(await W.node()).stage], [2, 'all_ok'], 'premise: the later write is in the node, not in the answer');
   });
 
   await cell('PA-REGISTRY: a fresh registry read per write, fail closed; the MERGED rids are checked', async (L) => {
