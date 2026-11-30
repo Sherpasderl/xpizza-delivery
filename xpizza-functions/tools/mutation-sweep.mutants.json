@@ -34832,18 +34832,19 @@
   "slice": "promo",
   "label": "PLAN-capp-store-promo-feeinfo: Codex promo r4 #1 reverted: the identity is never rechecked after the token await (a signed-out member's token is accepted and SENT)",
   "file": "../customer-app/capp-api.js",
-  "from": "      const current = () => memberOf() === m;",
+  "from": "      const current = () => live(m);",
   "to": "      const current = () => true;",
+  "equivalent": true,
+  "why": "2026-11-28 (advisor, Codex #489/#490): the SEND gate is the shared live(m) at every member-token dispatch (post, lastTip, sdkCall) plus #189's owned-uid refusal for a sign-out / switch; with current() always true only the ACCEPT side changes — a destroyed instance stores a fresh token onto a member object nothing sends with (store promo r6 / r6b stay green with this mutant)",
   "command": [
    "node",
    "--test",
    "--test-timeout=120000",
-   "--test-name-pattern=store promo r4",
+   "--test-name-pattern=store promo r[56]",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "the signed-out member's token was sent",
-   "a token was ACCEPTED for a signed-out member"
+   "the deleted member's token went out from an unmounted store"
   ]
  },
  {
@@ -34905,18 +34906,70 @@
   "slice": "promo",
   "label": "PLAN-capp-store-promo-feeinfo: Codex promo r5 reverted: post() sends memberToken's result without the post-await identity check",
   "file": "../customer-app/capp-api.js",
-  "from": "      const token = memberOf() === m ? tok : null;",
+  "from": "      const token = live(m) ? tok : null;",
   "to": "      const token = tok;",
   "command": [
    "node",
    "--test",
    "--test-timeout=120000",
-   "--test-name-pattern=store promo r5",
+   "--test-name-pattern=store promo r[56]",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "Ana's token went out after her sign-out",
-   "Ana's token went out after the switch"
+   "the unmounted store's quote went out with Ana's token"
+  ],
+  "repointed": "2026-11-28 (Codex #489): the post-await recheck is now the shared live(m) (lifetime + identity); since r3 a sign-out / switch restarts the page, so its live path is a teardown AFTER the token resolved (store promo r6b)"
+ },
+ {
+  "id": "pf-22",
+  "slice": "promo",
+  "label": "PLAN-capp-store-promo-feeinfo r6: an unmounted store's ui never marks its own transport dead (destroy() forgets api.destroy)",
+  "file": "../customer-app/capp-ui.js",
+  "from": "        if (api && !opts.api && typeof api.destroy === 'function') api.destroy();",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=120000",
+   "--test-name-pattern=store promo r[46]",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "the deleted member's token went out from an unmounted store"
+  ]
+ },
+ {
+  "id": "pf-23",
+  "slice": "promo",
+  "label": "Codex #489: lastTip dispatches its GET after a teardown that followed the token (no live check at the dispatch)",
+  "file": "../customer-app/capp-api.js",
+  "from": "      if (!tok || !live(m)) return { uid: m.uid, cents: null };",
+  "to": "      if (!tok) return { uid: m.uid, cents: null };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=Codex #489",
+   "../customer-app/capp-api.test.mjs"
+  ],
+  "kills_with": [
+   "Codex #489 lastTip"
+  ]
+ },
+ {
+  "id": "pf-25",
+  "slice": "promo",
+  "label": "Codex #489: sdkCall dispatches a member Bearer after a teardown during the SDK caller's extra await",
+  "file": "../customer-app/capp-api.js",
+  "from": "      { const hm = headers ? memberAuth.get(headers) : undefined; if (hm && !live(hm)) return { network: true }; }",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=Codex #489",
+   "../customer-app/capp-api.test.mjs"
+  ],
+  "kills_with": [
+   "Codex #489 listCards"
   ]
  },
  {
@@ -35037,14 +35090,15 @@
   "slice": "s2ck",
   "label": "the legacy token header instead of Bearer",
   "file": "../customer-app/capp-api.js",
-  "from": "if (m) { const tok = await memberToken(m); return tok && memberOf() === m ? { Authorization: `Bearer ${tok}` } : null; }",
-  "to": "if (m) { const tok = await memberToken(m); return tok && memberOf() === m ? { 'x-firebase-id-token': tok } : null; }",
+  "from": "const h = { Authorization: `Bearer ${tok}` }; memberAuth.set(h, m); return h;",
+  "to": "const h = { 'x-firebase-id-token': tok }; memberAuth.set(h, m); return h;",
   "command": [
    "node",
    "--test",
    "../customer-app/capp-api-sdk.test.mjs"
   ],
-  "kills_with": "SDK-auth: member Bearer"
+  "kills_with": "SDK-auth: member Bearer",
+  "repointed": "2026-11-28 (Codex #489): sdkHeaders builds the headers object it tags for sdkCall's lifetime gate; the mutation still swaps the Bearer for the legacy header"
  },
  {
   "id": "s2ck-a09",
@@ -44001,8 +44055,8 @@
   "slice": "jwt2",
   "label": "a second caller of tokenUid (lastTip reads the uid too)",
   "file": "../customer-app/capp-api.js",
-  "from": "      const tok = await memberToken(m);\n      if (!tok || memberOf() !== m) return { uid: m.uid, cents: null };",
-  "to": "      const tok = await memberToken(m); void tokenUid(tok);\n      if (!tok || memberOf() !== m) return { uid: m.uid, cents: null };",
+  "from": "      const tok = await memberToken(m);\n      if (!tok || !live(m)) return { uid: m.uid, cents: null };",
+  "to": "      const tok = await memberToken(m); void tokenUid(tok);\n      if (!tok || !live(m)) return { uid: m.uid, cents: null };",
   "command": [
    "node",
    "--test",
@@ -44011,7 +44065,8 @@
   ],
   "kills_with": [
    "JWT-ONE-SINK: tokenUid's call sites are not exactly [memberToken]"
-  ]
+  ],
+  "repointed": "2026-11-28 (Codex #489): lastTip's check is the shared live(m); the mutation still adds a second tokenUid caller"
  },
  {
   "id": "jwt2-02",

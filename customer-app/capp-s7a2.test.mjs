@@ -2001,12 +2001,12 @@ const subOf = (t) => { try { return t ? JSON.parse(Buffer.from(t.split('.')[1], 
 async function notifierRace(queue) {
   const dispatches = []; let S = null;
   const fb = fakeFirebase({ persisted: 'u_ana', rotate: true });
-  const apiFetch = (u, i) => { if (u.startsWith('/x/q')) { const m = S.ui.state.member; dispatches.push({ sub: subOf(i.headers['x-firebase-id-token']), current: m ? m.uid : null }); return quoteOk(u, i); } return new Promise(() => {}); };
+  const apiFetch = (u, i) => { if (u.startsWith('/x/q')) { const m = S.ui.state.member; dispatches.push({ sub: subOf(i.headers['x-firebase-id-token']), current: m ? m.uid : null, mounted: !!S.ui.store() }); return quoteOk(u, i); } return new Promise(() => {}); };
   S = memberBoot({ fb, apiFetch });
   await until(() => S.q('.rlist .rcard[data-rid="x_pizza"]') && S.ui.state.member); await flush();
   await toShellCheckout(S);
   const m = S.ui.state.member, orig = m.onTokenChange, { authMod } = await fb.loadSdk();
-  m.onTokenChange = (x) => { orig(x); queueMicrotask(() => queue(authMod)); };   // queued FROM the notifier, inside the quote's token await
+  m.onTokenChange = (x) => { orig(x); queueMicrotask(() => queue(authMod, S)); };   // queued FROM the notifier, inside the quote's token await
   S.click('#app [data-act="type"][data-val="pickup"]'); await until(() => dispatches.length >= 1); await flush(); await flush();
   return { S, dispatches };
 }
@@ -2021,6 +2021,35 @@ test('store promo r5: a UID SWITCH queued from the token notifier — no quote d
   assert.ok(dispatches.length >= 1, 'premise: the quote was dispatched'); assert.notEqual(S.ui.state.member && S.ui.state.member.uid, 'u_ana', 'premise: Ana is no longer the identity');
   const bad = dispatches.filter((d) => d.sub === 'u_ana' && d.current !== 'u_ana');
   assert.deepEqual(bad, [], `🔴 store promo r5: Ana's token went out after the switch: ${JSON.stringify(dispatches)}`);
+});
+test('store promo r6b (Codex #489): a TEARDOWN queued from the token notifier — nav.tab to Cuenta after the token resolved — the unmounted store\'s quote carries no member token', async () => {
+  const { S, dispatches } = await notifierRace((A, X) => X.ui.nav.tab({ name: 'account' }));
+  assert.equal(S.ui.store(), null, 'premise: the store was unmounted'); assert.equal(S.ui.state.member && S.ui.state.member.uid, 'u_ana', 'premise: Ana is still the member (only the store left)');
+  const bad = dispatches.filter((d) => d.sub === 'u_ana' && !d.mounted);
+  assert.deepEqual(bad, [], `🔴 store promo r6b: the unmounted store's quote went out with Ana's token: ${JSON.stringify(dispatches)}`);
+});
+test('store promo r6: an UNMOUNTED store\'s in-flight quote never carries the member\'s token after her account is deleted (the deletion\'s SDK sign-out failed: the SDK still holds her)', async () => {
+  // the real writers: C-1's recorded deleteAccount answer (post_deleted), the shell's teardown; the fault: the SDK sign-out rejects
+  // (delTeardown's bounded sign-out fails the same way when its 3 s expire). The quote waits on a token REFRESH across it all
+  const hold = { on: false, q: [] }, quotes = [];
+  const st = g7Store(G7_PROFILE({ promos: true })); st.setItem('capp:legal', JSON.stringify({ terms: 'https://legal.test/terminos', privacy: PRIVACY }));
+  const del = delScript('post_deleted');
+  const { S } = await pedidosBoot({}, { runtime: C1_RUNTIME, storage: st, del, apiFetch: quoteLog(quotes), fbOpts: { hold, failSignOut: 1, rotate: true } });
+  try {
+    await until(() => S.q('.rlist .rcard[data-rid="x_pizza"]') && S.ui.state.member); await flush();
+    await toShellCheckout(S);
+    const n0 = quotes.length;
+    hold.on = true; S.click('#app [data-act="type"][data-val="pickup"]'); await flush();
+    assert.equal(hold.q.length, 1, 'premise: the quote waits on the token');
+    for (let i = 0; i < 4 && !S.q('.tabbar [data-tab="account"]'); i++) { const b = S.q('[data-act="back"]'); if (b) S.click(b); else S.w.history.back(); await flush(); await flush(); }
+    await openDel(S);
+    assert.equal(S.ui.store(), null, 'premise: the store is unmounted');
+    await tapDelete(S);
+    for (const r of hold.q.splice(1)) r(); await flush(3_100); await flush();   // the deletion's own token read, then its answer
+    assert.deepEqual([del.calls.length, S.replaced.length, S.ui.state.member ?? null], [1, 1, null], 'premise: deleted, the member gone, the restart called');
+    for (const r of hold.q.splice(0)) r(); await flush(); await flush(2_100); await flush();   // the held refresh lands now
+    assert.deepEqual(quotes.slice(n0).filter((t) => t !== null), [], '🔴 store promo r6: the deleted member\'s token went out from an unmounted store');
+  } finally { S.w.close(); }
 });
 // ── «PEDIDO RECIBIDO» (v6 row 42, owner 2026-11-01: a launch gap; build what v6 draws): a placed order leaves «Enviando» for the SHELL's
 // order screen (CappOrder) — the store mount left, the sent lines / totals / details on it, close ⇒ Inicio. Never back to «Enviando».

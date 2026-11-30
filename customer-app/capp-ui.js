@@ -2699,6 +2699,7 @@
       destroy() {
         dead = true; placingStop(); otpTickStop(); if (beatT !== null) { T_.clearTimeout(beatT); beatT = null; }
         S.layerKind = null; const L = $('layer'); if (L) L.innerHTML = '';
+        if (api && !opts.api && typeof api.destroy === 'function') api.destroy();   // its OWN transport: no member token leaves an unmounted store (a host's api is the host's)
         for (const el of [...doc.querySelectorAll('.cq-sheet')]) el.remove();   // the ported «El precio cambió» sheet (capp-confirm-quote)
         if (typeof unTheme === 'function') { try { unTheme(); } catch (_) {} }
         doc.removeEventListener('click', onClick); doc.removeEventListener('input', onInput); doc.removeEventListener('keydown', onKey); doc.removeEventListener('focusout', onPhoneOut); if (!H && doc.defaultView) doc.defaultView.removeEventListener('popstate', onPop); if (typeof unsubBack === 'function') { try { unsubBack(); } catch (_) {} } },
