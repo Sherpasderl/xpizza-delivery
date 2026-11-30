@@ -115,6 +115,9 @@ async function rawCall(fnName, { rid, body, token, assertLive, params }) {
 }
 export const getDeliveryPricingRaw = ({ token, assertLive }) => rawCall('getDeliveryPricing', { token, assertLive });
 export const setDeliveryPricingRaw = ({ token, assertLive, body }) => rawCall('setDeliveryPricing', { body, token, assertLive });
+// «Entrega con PIN» (G6 r1 §2.8; 5f V-6 delivery-pin-admin.js) — RAW outcomes, as Envío: pin-logic.js classifyPost / classifyRecovery decide
+export const getDeliveryPinConfigRaw = ({ token, assertLive }) => rawCall('getDeliveryPinConfig', { token, assertLive });
+export const setDeliveryPinConfigRaw = ({ token, assertLive, body }) => rawCall('setDeliveryPinConfig', { body, token, assertLive });
 
 // ── MARKETING «Ofertas» (3a feat/marketing-offers-3a @ b62765981, offers-core.js:5-8) — RAW outcomes, as above: a 503 after a write
 // may hide a moved record (a failed unmirror / undo), so marketing-logic.js classifyWrite decides saved / refused / UNKNOWN and a

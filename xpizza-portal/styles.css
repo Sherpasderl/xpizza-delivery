@@ -2673,5 +2673,97 @@
   .vd-lnk svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .vd-lnk:disabled{opacity:.45;cursor:default}
   .vd-csvnote{font-size:13px;color:var(--mute);line-height:1.5;margin-top:8px;text-wrap:pretty}
+  /* G6 «Entrega con PIN» (PLAN-portal-g6-sherpa-admin r1 §2.8; mockup G6-d YPfhFBPx): the Envío family (.envio cards / save bar / confirm),
+     plus the PIN screen's own pieces. Chips follow G6-d: «Cambia» lavender, «Nueva» mint, «Quitada» rose — pastel only, never amber. */
+  .envio.pin .top .tact{padding-top:6px;flex:none}
+  .envio.pin .pcards{display:flex;flex-direction:column;gap:16px;margin-top:24px}
+  .envio.pin .ptwo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+  .envio.pin .esec h3{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .envio.pin .esec h3 .phint{margin-left:auto;font-size:12px;font-weight:600;color:var(--mute);letter-spacing:0;white-space:nowrap}
+  .envio.pin .pfigs{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px}
+  .envio.pin .pfig{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .envio.pin .pfig .pfl{color:var(--mute);font-size:12.5px;font-weight:600}
+  .envio.pin .pfig b{font-family:var(--disp);font-size:28px;font-weight:800;letter-spacing:-.035em;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap}
+  .envio.pin .pfig .pfm{font-size:12.5px;color:var(--mute);line-height:1.5;margin-top:2px;text-wrap:pretty}
+  .envio.pin .pwhere{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+  .envio.pin .pwhere p{font-size:13.5px;line-height:1.5;text-wrap:pretty}
+  .envio.pin .pchip{font-size:12.5px;padding:5px 12px;border-radius:999px;letter-spacing:.02em}
+  .envio.pin .echip.echg{color:var(--lav-text);background:var(--lav-soft);border:1px solid var(--lav-line)}
+  .envio.pin .echip.enew{color:var(--mint-text);background:var(--mint-soft);border:1px solid var(--mint-line)}
+  .envio.pin .echip.edel{color:var(--rose-text);background:var(--rose-soft);border:1px solid var(--rose-line)}
+  .envio.pin .eerr{border-color:var(--rose-line);background:var(--rose-soft)}
+  .envio.pin .eerr b{color:var(--rose-text)}
+  .envio.pin .eerr svg{stroke:var(--rose-text)}
+  .envio.pin .punsaved .edrow .v{font-size:14px}   /* G6-d 7b–7d: «Tus cambios sin guardar» (the confirm's rows, a step smaller) */
+  @media(max-width:600px){.envio.pin .eerr{flex-wrap:wrap}.envio.pin .eerr>div{flex:1 1 0;min-width:0}.envio.pin .eerr .btn{flex-basis:calc(100% - 34px);margin-left:34px;justify-content:center}}   /* G6-d phone: the button full width under the text (icon 20 + gap 14) */
+  .envio.pin .pbrows{display:flex;flex-direction:column;width:100%}
+  .envio.pin .pbrow{display:flex;align-items:center;gap:11px;padding:10px 0;border-top:1px solid var(--line2);min-height:46px}
+  .envio.pin .pbrow:first-child{border-top:none}
+  .envio.pin .pbrow.pgone .pbt{text-decoration:line-through;text-decoration-color:var(--mute2)}
+  .envio.pin .pgonetag{font-size:11px;font-weight:750;letter-spacing:.03em;color:var(--rose-text);background:var(--rose-soft);border:1px solid var(--rose-line);border-radius:999px;padding:2px 8px;white-space:nowrap;flex:none}
+  .envio.pin .pupdated{font-size:12.5px;color:var(--mute);margin-top:16px;line-height:1.5;font-variant-numeric:tabular-nums;text-wrap:pretty}
+  .envio.pin .pbt{flex:1;min-width:0;font-size:13.5px;font-weight:650;text-wrap:pretty}
+  .envio.pin .pbs{color:var(--mute);font-weight:500}
+  .envio.pin .edrow .k{display:flex;align-items:center;gap:9px;min-width:0}
+  .envio.pin .pmode{display:inline-flex;align-items:center;align-self:flex-start;font-size:12.5px;font-weight:750;letter-spacing:.02em;padding:5px 12px;border-radius:999px;border:1px solid;white-space:nowrap;line-height:1.5}
+  .envio.pin .pmode-mint{color:var(--mint-text);background:var(--mint-soft);border-color:var(--mint-line)}
+  .envio.pin .pmode-lav{color:var(--lav-text);background:var(--lav-soft);border-color:var(--lav-line)}
+  .envio.pin .pmode-neu{color:var(--mute);background:var(--card);border-color:var(--line)}
+  .envio.pin .pinp-bad{border-color:var(--rose-line);background:var(--rose-soft)}
+  .envio.pin .pstep-bad{border-color:var(--rose-line);background:var(--rose-soft)}
+  .envio.pin .pinp-in{color:var(--rose-text)}
+  .envio.pin .pferr{color:var(--rose-text);font-size:12.5px;font-weight:600;display:flex;align-items:flex-start;gap:6px;line-height:1.45;text-wrap:pretty}
+  .envio.pin .pferr svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;flex:none;margin-top:2px;stroke-linecap:round;stroke-linejoin:round}
+  /* G6-d at ≤ 920 px: the h1 at 26 px with «Área de Sherpa» INLINE (Envío stacks its own pill; the approved PIN frame does not) */
+  @media(max-width:920px){.envio.pin h1{font-size:26px;flex-direction:row;align-items:center;gap:6px 12px}.envio.pin .epill{margin-top:0}}
+  .envio.pin .pini{width:28px;height:28px;border-radius:8px;background:var(--board-2);border:1px solid var(--line);font-family:var(--disp);font-weight:800;font-size:12px;letter-spacing:-.02em;color:var(--ink);display:flex;align-items:center;justify-content:center;flex:none}
+  .envio.pin .prm{width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:var(--card);display:flex;align-items:center;justify-content:center;color:var(--mute);cursor:pointer;flex:none}
+  .envio.pin .prm svg,.envio.pin .padd svg,.envio.pin .plock svg,.envio.pin .pnote svg,.envio.pin .popt .prd svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .envio.pin .plock{display:flex;gap:11px;align-items:flex-start;padding:12px 14px;border-radius:12px;border:1px dashed var(--line);background:var(--board-2);font-size:13px;line-height:1.5;color:var(--mute);text-wrap:pretty;width:100%}
+  .envio.pin .plock svg{color:var(--mute2);margin-top:2px;flex:none}
+  .envio.pin .pchoice{display:flex;flex-direction:column;gap:9px}
+  .popt{cursor:pointer}   /* «Entrega con PIN»'s option card (a single compound, so portal-wiring can see the pointer reach it) */
+  .envio.pin .popt{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--board-2);border:1.5px solid var(--line);border-radius:12px;color:var(--ink);font-size:14px;font-weight:650;text-align:left;line-height:1.35;min-width:0;cursor:pointer;font-family:inherit;width:100%}
+  .envio.pin .popt .prd{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--mute2);flex:none;display:flex;align-items:center;justify-content:center}
+  .envio.pin .popt-on{border-color:var(--lav-text);background:var(--lav-soft)}
+  .envio.pin .popt-on .prd{border-color:var(--lav-text)}
+  .envio.pin .prd-dot{width:9px;height:9px;border-radius:50%;background:var(--lav-text)}   /* the chosen option's dot: a real element, not a ::after (portal-look grammar) */
+  .envio.pin .popt span{min-width:0;text-wrap:pretty}
+  .envio.pin .popt small{display:block;font-size:12.5px;font-weight:500;color:var(--mute);margin-top:2px}
+  .envio.pin .popt-lock{cursor:not-allowed;color:var(--mute);background:var(--card);border-style:dashed}
+  .envio.pin .prd-lock{border:none;color:var(--mute2)}
+  .envio.pin .psub{margin-left:30px;display:flex;flex-direction:column;gap:8px;position:relative}
+  .envio.pin .padd{display:flex;align-items:center;gap:9px;justify-content:center;padding:10px;border:1.5px dashed var(--line);border-radius:11px;color:var(--mute);font-weight:650;font-size:13px;cursor:pointer;background:none;width:100%;min-height:44px;font-family:inherit}
+  .envio.pin .padd-open{border-style:solid;border-color:var(--ink);color:var(--ink)}
+  .envio.pin .psub .pickmenu{position:absolute;left:0;right:0;top:100%;margin-top:6px;z-index:9}
+  .envio.pin .pnote{display:flex;align-items:center;gap:8px;padding:9px 10px 10px;margin-bottom:4px;border-bottom:1px solid var(--line2);font-size:12.5px;font-weight:600;color:var(--mute);line-height:1.45}
+  .envio.pin .pitem-on{background:var(--tint2);font-weight:650}
+  .envio.pin .pcb{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--mute2);flex:none;background:var(--card)}
+  .envio.pin .pcb-on{background:var(--accent);border-color:var(--accent)}
+  .envio.pin .pfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 4px 2px 10px;border-top:1px solid var(--line2);margin-top:4px;font-size:12.5px;color:var(--mute)}
+  .envio.pin .pfld{display:flex;flex-direction:column;gap:7px}
+  .envio.pin .pfld label{font-size:13.5px;font-weight:650}
+  .envio.pin .pfld .inp{max-width:220px}
+  .envio.pin .pstep{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:10px;background:var(--board-2);min-height:44px;overflow:hidden;align-self:flex-start}
+  .envio.pin .pstep input{width:56px;border:none;border-left:1px solid var(--line);border-right:1px solid var(--line);background:transparent;text-align:center;font-family:var(--disp);font-size:17px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+  .envio.pin .pstep.bad{border-color:var(--rose-line);background:var(--rose-soft)}
+  .envio.pin .pwho{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px 22px;font-size:13.5px;align-items:baseline;line-height:1.5}
+  .envio.pin .pwho .pwk{color:var(--mute);font-size:13px;white-space:nowrap;font-weight:600}
+  .envio.pin .presult{display:flex;gap:12px;align-items:flex-start;border-radius:16px;padding:16px 18px;background:var(--mint-soft);border:1px solid var(--mint-line);color:var(--mint-text);margin-top:22px}
+  .envio.pin .presult svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:2;margin-top:2px}
+  .envio.pin .presult .presh{display:block;font-family:var(--disp);font-size:15.5px;font-weight:750}
+  .envio.pin .presult .presb{display:block;font-size:13.5px;color:var(--ink);line-height:1.5;text-wrap:pretty}
+  .envio.pin .pempty{margin-top:24px;padding:40px 24px;border:1px dashed var(--line);border-radius:16px;text-align:center;color:var(--mute);font-size:13.5px;line-height:1.55;display:flex;flex-direction:column;align-items:center;gap:6px}
+  .envio.pin .pempty b{color:var(--ink);font-size:15px}
+  .envio.pin .pempty p{max-width:46ch;text-wrap:pretty}
+  .envio.pin .pskel{margin-top:24px;height:220px;border-radius:16px;background:var(--board-2)}
+  @media(max-width:920px){
+    .envio.pin .ptwo,.envio.pin .pfigs,.envio.pin .pwho{grid-template-columns:1fr}
+    .envio.pin .top .tact{width:100%;padding-top:0}
+    .envio.pin .top .tact .btn{width:100%;justify-content:center}
+    .envio.pin .psub{margin-left:0}
+    .envio.pin .psub .pickmenu{position:static}
+    .envio.pin .pfld .inp{max-width:none}
+  }
   /* slot-1114 D5 (rule 16b): no single word alone on a body-copy paragraph's last line — one rule on the shared classes */
   .lede,.secnote,.vfoot,.envio .efnote,.envio .ecallout{text-wrap:pretty}
