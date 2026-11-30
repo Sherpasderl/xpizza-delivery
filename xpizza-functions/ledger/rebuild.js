@@ -74,15 +74,19 @@ async function readSources(db, orderId) {
   for (const aid of Object.keys(attempts).sort()) Object.assign(refunds, capped((await db.ref('refund_attempts').orderByKey().startAt(`${aid}-`).endAt(`${aid}-`).limitToFirst(READ_CAP + 1).once('value')).val()));
   const sdk = order && order.payment_flow === 'sdk_auth_v1' ? await v(`payment_sdk/${orderId}`) : null;
   const alloc = snapshotOf(await v(`ledger_alloc/${orderId}`), sdk, order, attempts);
-  const rewardState = order && order.redemption && typeof order.customer_uid === 'string' && typeof order.restaurant_id === 'string'
-    ? await v(`user_rewards/${order.customer_uid}/${order.restaurant_id}/reservations/${orderId}/state`) : null;
+  // the reservation lives under the restaurant the order was PLACED at — the snapshot's rid, never the editable orders/{id}.restaurant_id
+  const rid = alloc && typeof alloc.rid === 'string' ? alloc.rid : null;
+  const rewardState = order && order.redemption && typeof order.customer_uid === 'string' && rid
+    ? await v(`user_rewards/${order.customer_uid}/${rid}/reservations/${orderId}/state`) : null;
   return { orderId, order, alloc, attempts: Object.keys(attempts).length ? attempts : null, sdk, refunds: Object.keys(refunds).length ? refunds : null, rewardState };
 }
 
 // one order ⇒ 'written' | 'unchanged', and its status
 async function rebuildOrder(db, orderId, { settings, now }) {
   const src = await readSources(db, orderId);
-  const rate = src.order ? CR.rateAt(settings, src.order.restaurant_id, src.order.created_at) : null;
+  // the restaurant is the SNAPSHOT's (ruling 11-29, Codex #511): orders/{id}.restaurant_id is editable and never picks a rate. No snapshot
+  // restaurant ⇒ no rate — such an order is quarantined with zero journals (rateAt refuses a non-id)
+  const rate = src.order ? CR.rateAt(settings, src.alloc && src.alloc.rid, src.order.created_at) : null;
   const rateBp = rate ? rate.bp : null;
   const hash = crypto.createHash('sha256').update(canon({ code: CODE_HASH, src, rateBp })).digest('hex');
   const r = PJ.projectOrder(src, { rateBp });

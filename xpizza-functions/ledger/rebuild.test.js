@@ -256,6 +256,49 @@ const clockAt = (t) => () => t;
     await assert.rejects(RB.readSources(db2, 'M'), (e) => e && e.code === 'read_cap', '🔴 RB-READ-CAP: refunds over the cap');
   });
 
+  // Codex #511 (ruling 11-29): money attribution uses the SNAPSHOT's restaurant (src.alloc.rid) — orders/{id}.restaurant_id is editable
+  // by a dispatcher and never decides a rate or a reward lookup. Snapshots come from the real writer (alloc-snapshot snapshotOf).
+  const RID_RATES = { commission: { _default: { k1: { bp: 1000, effective_from: Date.parse('2026-01-02T00:00:00Z') } }, rest_a: { k1: { bp: 1500, effective_from: Date.parse('2026-01-02T00:00:00Z') } }, rest_b: { k1: { bp: 500, effective_from: Date.parse('2026-01-02T00:00:00Z') } } } };
+  const commissionOf = (db, id) => { const j = Object.values(db.getAt(`ledger/orders/${id}/journals`) || {}).find((x) => x && x.family === 'commission'); return j ? j.lines.find((l) => l.account === 'commission_revenue').cr : null; };
+  await cell('RB-SNAPSHOT-RID: an order whose restaurant_id was EDITED after placement keeps the commission rate of the restaurant in its snapshot; a never-edited order is unchanged', async () => {
+    const db = makeHonestDb({
+      orders: { EDITED: order('EDITED', NEW, { payment_method: 'cash', restaurant_id: 'rest_b' }), SAME: order('SAME', NEW, { payment_method: 'cash', restaurant_id: 'rest_a' }), OTHER: order('OTHER', NEW, { payment_method: 'cash', restaurant_id: 'rest_b' }) },
+      ledger_alloc: { EDITED: allocOf(NEW, { ...CASH, restaurant_id: 'rest_a' }), SAME: allocOf(NEW, { ...CASH, restaurant_id: 'rest_a' }), OTHER: allocOf(NEW, { ...CASH, restaurant_id: 'rest_b' }) },
+      ledger_settings: RID_RATES,
+    });
+    assert.deepStrictEqual([db.getAt('ledger_alloc/EDITED/rid'), db.getAt('orders/EDITED/restaurant_id')], ['rest_a', 'rest_b'], 'premise: the snapshot holds the restaurant the order was placed at; the order record was edited since');
+    await RB.runNightly({ db, clock: clockAt(NOW) }, { slot: 'run' });
+    assert.deepStrictEqual(['EDITED', 'SAME', 'OTHER'].map((id) => db.getAt(`ledger/orders/${id}/rate_bp`)), [1500, 1500, 500], '🔴 RB-SNAPSHOT-RID: the rate is the SNAPSHOT restaurant\'s — an edit of orders/{id}.restaurant_id does not move it');
+    assert.deepStrictEqual([commissionOf(db, 'EDITED'), commissionOf(db, 'SAME'), commissionOf(db, 'OTHER')], [2550, 2550, 850], '🔴 RB-SNAPSHOT-RID: the commission journal follows (15 % and 5 % of L 170 food)');
+    assert.deepStrictEqual(proj(db, 'EDITED'), stored((() => { const r = PJ.projectOrder({ orderId: 'EDITED', order: db.getAt('orders/EDITED'), alloc: db.getAt('ledger_alloc/EDITED'), attempts: null, sdk: null, refunds: null, rewardState: null }, { rateBp: 1500 }); return { status: r.status, reasons: r.reasons, journals: r.journals }; })()), '🔴 RB-SNAPSHOT-RID: the projection is S3\'s at the snapshot rate');
+    // a later edit of the order record re-projects nothing: the money inputs did not change
+    const before = JSON.stringify(db.getAt('ledger/orders/SAME/journals'));
+    db.setAt('orders/SAME/restaurant_id', 'rest_b');
+    await RB.runNightly({ db, clock: clockAt(NOW + DAY) }, { slot: 'run' });
+    assert.deepStrictEqual([db.getAt('ledger/orders/SAME/rate_bp'), JSON.stringify(db.getAt('ledger/orders/SAME/journals'))], [1500, before], '🔴 RB-SNAPSHOT-RID: an edit made AFTER the projection changes no rate and no journal');
+  });
+
+  await cell('RB-SNAPSHOT-RID-REWARD: the reward reservation is read under the SNAPSHOT restaurant, whatever orders/{id}.restaurant_id says now', async () => {
+    const o = order('RW', NEW, { payment_method: 'cash', restaurant_id: 'rest_b', customer_uid: 'u_rw', redemption: { discount_cents: 1000 } });
+    const db = makeHonestDb({ orders: { RW: o }, ledger_alloc: { RW: allocOf(NEW, { ...CASH, restaurant_id: 'rest_a', redemption: { discount_cents: 1000 } }) },
+      user_rewards: { u_rw: { rest_a: { reservations: { RW: { state: 'consumed' } } }, rest_b: { reservations: { RW: { state: 'released' } } } } } });
+    assert.strictEqual((await RB.readSources(db, 'RW')).rewardState, 'consumed', '🔴 RB-SNAPSHOT-RID-REWARD: the reservation of the restaurant the order was placed at');
+    const none = makeHonestDb({ orders: { RW: o }, user_rewards: { u_rw: { rest_b: { reservations: { RW: { state: 'released' } } } } } });
+    assert.strictEqual((await RB.readSources(none, 'RW')).rewardState, null, '🔴 RB-SNAPSHOT-RID-REWARD: no snapshot ⇒ no reward lookup under the editable field');
+  });
+
+  await cell('RB-SNAPSHOT-RID-NONE: an order with no usable snapshot restaurant gets NO rate (ruling A) — it is quarantined with zero journals either way', async () => {
+    const db = makeHonestDb({
+      orders: { NOSNAP: order('NOSNAP', NEW, { payment_method: 'cash', restaurant_id: 'rest_a' }), FALLBACK: order('FALLBACK', NEW, { payment_method: 'cash', restaurant_id: 'rest_a' }) },
+      ledger_alloc: { FALLBACK: stored(LA.snapshotOf(null, null)) },
+      ledger_settings: RID_RATES,
+    });
+    assert.deepStrictEqual(db.getAt('ledger_alloc/FALLBACK'), { v: 1, mode: 'unknown' }, 'premise: the real writer\'s fallback snapshot (no restaurant in it)');
+    await RB.runNightly({ db, clock: clockAt(NOW) }, { slot: 'run' });
+    assert.deepStrictEqual(['NOSNAP', 'FALLBACK'].map((id) => [db.getAt(`ledger/orders/${id}/rate_bp`) ?? null, db.getAt(`ledger/orders/${id}/status`), db.getAt(`ledger/orders/${id}/reasons`), db.getAt(`ledger/orders/${id}/journals`) ?? null]),
+      [[null, 'quarantined', ['no_snapshot'], null], [null, 'quarantined', ['snapshot_unparsed'], null]], '🔴 RB-SNAPSHOT-RID-NONE: no snapshot restaurant ⇒ no rate; never the live restaurant_id');
+  });
+
   await cell('RB-SLOT: the scheduled function picks the slot by the Honduras minute — 03:00 / 03:01 ⇒ run, 03:30 ⇒ safety', async () => {
     const { slotOf } = require('./functions');
     assert.deepStrictEqual([slotOf(NOW), slotOf(NOW + 60000), slotOf(NOW + 1800000)], ['run', 'run', 'safety'], '🔴 RB-SLOT');
