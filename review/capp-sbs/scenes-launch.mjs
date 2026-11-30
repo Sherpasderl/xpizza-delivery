@@ -194,4 +194,15 @@ const V11_SCENES = [390, 1280].map((w) => ({ name: `V11-link-store-${w}`, width:
   verify: (row) => { const p = row.probe; need(p.store, 'V-11: the link did not open its store'); need(!p.tabbar, 'V-11: the tab bar in the link world'); need(!p.desknav, 'V-11: the desktop nav in the link world');
     need(p.credit === 0, 'V-11: the credit on the STORE (v6: the tracker and receipt only)'); need(p.hs <= 0, 'sideways scroll'); } }));   // V-11 changes only the chrome (asserted absent); the store page's own 16b is the earlier sets'
 
-export const LAUNCH_SCENES = [...C1_SCENES, ...C2_SCENES, ...V5_SCENES, ...V9_SCENES, ...V11_SCENES];
+// ═══ 16b follow-up (owner 11-28, «as the leaders do»; advisor APPROVED): the store menu keeps v6's two cards per row from 1280 and the
+// shipped description (a 2-line clamp + «…», balance per the approved 11-18 cells). The guard: NO description is cut sideways or runs past
+// its box on the phone (390) and at the narrow desktop band (1280–1439: its edges and middle) and above — the clamp's own «…» is the leaders' pattern, so an orphaned last line inside
+// a clamped description is not a 16b failure here; a clipped / overflowing one is ═══
+const MENU_FIT_PROBE = `(() => ({ fit: ${FITS(['#menu', '.menu', '.secs', 'main'])}, hs: document.scrollingElement.scrollWidth - document.documentElement.clientWidth, ds: document.querySelectorAll('.ds').length }))()`;
+const MENU_FIT_SCENES = [390, 1280, 1360, 1439, 1536].map((w) => ({ name: `MENU-FIT-${w}`, width: w, height: w === 390 ? 844 : 900, seed: GUEST_SEED(null), geo: GEO, themes: ['light', 'dark'], path: '/r/x_pizza',
+  fixtures: guestFx(), steps: [{ until: 'document.querySelector(".ds")', ms: 20000 }, { wait: 800 }], probe: MENU_FIT_PROBE,
+  note: '16b follow-up (owner: as the leaders do): the menu descriptions never clip / run sideways',
+  verify: (row) => { const p = row.probe; need(p.ds >= 3, 'the menu descriptions'); need(p.hs <= 0, 'sideways scroll');
+    const bad = (p.fit || []).filter((x) => x.cls === 'ds' && (x.clipped || (x.overflow && x.overflow.length)));
+    need(!bad.length, `16b: a description is clipped / runs past its box — ${bad.map((x) => `«${x.text}»`).join(', ')}`); } }));
+export const LAUNCH_SCENES = [...C1_SCENES, ...C2_SCENES, ...V5_SCENES, ...V9_SCENES, ...V11_SCENES, ...MENU_FIT_SCENES];
