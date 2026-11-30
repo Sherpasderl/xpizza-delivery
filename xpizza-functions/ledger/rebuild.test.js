@@ -299,6 +299,20 @@ const clockAt = (t) => () => t;
       [[null, 'quarantined', ['no_snapshot'], null], [null, 'quarantined', ['snapshot_unparsed'], null]], '🔴 RB-SNAPSHOT-RID-NONE: no snapshot restaurant ⇒ no rate; never the live restaurant_id');
   });
 
+  await cell('RB-SNAPSHOT-RID-NULL (Codex #521): a real snapshot with NO restaurant (an order record without restaurant_id) posts NOTHING — cash or a captured card, whatever the order record says now', async () => {
+    const noRid = (rec) => stored(LA.snapshotOf({ created_at: NEW, ...rec }, LA.modeOf(APP)));   // the REAL writer, a record with no restaurant_id
+    const db = makeHonestDb({
+      orders: { NR_CASH: order('NR_CASH', NEW, { payment_method: 'cash', restaurant_id: 'rest_a' }), NR_CARD: order('NR_CARD', NEW, { payment_method: 'online', restaurant_id: 'rest_a', active_attempt_id: 'aNR' }), NR_BARE: { order_id: 'NR_BARE', created_at: NEW, status: 'delivered', delivered_at: NEW + HR, payment_method: 'online', active_attempt_id: 'aNB' } },
+      ledger_alloc: { NR_CASH: noRid(CASH) },
+      payment_attempts: { aNR: { order_id: 'NR_CARD', hosted_state: 'paid', paid_amount_cents: 29900, paid_at: NEW + 60000, ledger: noRid(CARD) }, aNB: { order_id: 'NR_BARE', hosted_state: 'paid', paid_amount_cents: 29900, paid_at: NEW + 60000, ledger: noRid(CARD) } },
+      ledger_settings: RID_RATES,
+    });
+    assert.deepStrictEqual([db.getAt('ledger_alloc/NR_CASH/mode'), db.getAt('ledger_alloc/NR_CASH/rid'), db.getAt('ledger_alloc/NR_CASH/total_cents'), db.getAt('payment_attempts/aNR/ledger/rid')], ['app', null, 20000, null], 'premise: the writer kept a parsed app snapshot with money and NO restaurant');
+    await RB.runNightly({ db, clock: clockAt(NOW) }, { slot: 'run' });
+    assert.deepStrictEqual(['NR_CASH', 'NR_CARD', 'NR_BARE'].map((id) => [db.getAt(`ledger/orders/${id}/status`), db.getAt(`ledger/orders/${id}/reasons`), db.getAt(`ledger/orders/${id}/journals`) ?? null, db.getAt(`ledger/orders/${id}/rate_bp`) ?? null, db.getAt(`ledger/open/${id}`)]),
+      Array(3).fill(['quarantined', ['snapshot_no_restaurant'], null, null, true]), '🔴 RB-SNAPSHOT-RID-NULL: no restaurant in the snapshot ⇒ quarantined, ZERO journals, no rate, kept in the open set for a person');
+  });
+
   await cell('RB-SLOT: the scheduled function picks the slot by the Honduras minute — 03:00 / 03:01 ⇒ run, 03:30 ⇒ safety', async () => {
     const { slotOf } = require('./functions');
     assert.deepStrictEqual([slotOf(NOW), slotOf(NOW + 60000), slotOf(NOW + 1800000)], ['run', 'run', 'safety'], '🔴 RB-SLOT');

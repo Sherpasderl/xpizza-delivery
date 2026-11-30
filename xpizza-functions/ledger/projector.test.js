@@ -97,6 +97,9 @@ const CARD_REC = { payment_method: 'online', order_type: 'delivery', total_cents
       [{ alloc: LA.FALLBACK }, 'snapshot_unparsed'],
       [{ alloc: allocOf({ payment_method: 'cash', order_type: 'delivery', total_cents: 100 }, { body: {}, clientHdr: { deployment: 'orders-app' } }) }, 'mode_mismatch'],
       [{ alloc: allocOf({ payment_method: 'cash', order_type: 'pickup', total_cents: 100 }) }, 'app_pickup_cash'],
+      // Codex #521: the real writer keeps a snapshot for an order record with NO restaurant (rid null) — no restaurant ⇒ no money is posted
+      [{ alloc: allocOf({ payment_method: 'cash', order_type: 'delivery', total_cents: 20000, subtotal_cents: 17000, delivery_cents: 3000, restaurant_id: undefined }) }, 'snapshot_no_restaurant'],
+      [{ alloc: allocOf({ payment_method: 'cash', order_type: 'delivery', total_cents: 20000, subtotal_cents: 17000, delivery_cents: 3000, restaurant_id: 'bad id/with slash' }) }, 'snapshot_no_restaurant'],
       [{ alloc: allocOf({ payment_method: 'online', order_type: 'delivery', total_cents: 100 }, { sdk: true }), sdk: { phase: 'open', committed_revision: 1, legs: {} } }, 'sdk_adjusted'],
     ];
     for (const [src, why] of cases) {
