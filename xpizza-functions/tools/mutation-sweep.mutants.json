@@ -38092,25 +38092,6 @@
   ]
  },
  {
-  "id": "c1b-01",
-  "slice": "c1b",
-  "label": "a sign-out / member switch leaves the previous member's book on the device",
-  "file": "../customer-app/capp-shell-ui.js",
-  "from": "if (favConf && favConf.who) { try { storage && storage.removeItem(FAV_KEY(favConf.who)); } catch (_) {} }",
-  "to": "",
-  "command": [
-   "node",
-   "--test",
-   "--test-timeout=60000",
-   "--test-name-pattern=C-1b in-place",
-   "../customer-app/capp-s7a2.test.mjs"
-  ],
-  "kills_with": [
-   "C1B-INPLACE: the previous person's book leaves the device"
-  ],
-  "repointed": "2026-11-28 (Codex #492): a refused native switch (its push invalidation owed) then the checkout's re-auth «Listo» admits another person IN PLACE (no restart), so this guard stands on that path"
- },
- {
   "id": "c1b-02",
   "slice": "c1b",
   "label": "a refused toggle is NOT reverted (the heart lies about the server)",
@@ -38161,44 +38142,6 @@
   "kills_with": [
    "C1B-F4"
   ]
- },
- {
-  "id": "cx9b-01",
-  "slice": "c1b",
-  "label": "a toggle whose token read outlived the identity is dispatched anyway (under the NEXT member) — Codex P1",
-  "file": "../customer-app/capp-shell-ui.js",
-  "from": "if (dead || gen !== favGen || !favConf) return;   // another identity now: never dispatched under it",
-  "to": "if (dead || !S.fav) return;",
-  "command": [
-   "node",
-   "--test",
-   "--test-timeout=60000",
-   "--test-name-pattern=C-1b in-place",
-   "../customer-app/capp-s7a2.test.mjs"
-  ],
-  "kills_with": [
-   "C1B-INPLACE: an old heart tap is never dispatched into a later session"
-  ],
-  "repointed": "2026-11-28 (Codex #492): a refused native switch (its push invalidation owed) then the checkout's re-auth «Listo» admits another person IN PLACE (no restart), so this guard stands on that path"
- },
- {
-  "id": "cx9b-02",
-  "slice": "c1b",
-  "label": "a stale answer (A→B→A) lands on the later session — Codex P1",
-  "file": "../customer-app/capp-shell-ui.js",
-  "from": "if (dead || gen !== favGen || !favConf) return;   // a stale answer never lands on a later session (no apply, no toast)",
-  "to": "if (dead || !S.fav) return;",
-  "command": [
-   "node",
-   "--test",
-   "--test-timeout=60000",
-   "--test-name-pattern=C-1b in-place",
-   "../customer-app/capp-s7a2.test.mjs"
-  ],
-  "kills_with": [
-   "C1B-INPLACE: her stale refusal never speaks"
-  ],
-  "repointed": "2026-11-28 (Codex #492): a refused native switch (its push invalidation owed) then the checkout's re-auth «Listo» admits another person IN PLACE (no restart), so this guard stands on that path"
  },
  {
   "id": "cx9b-03",
@@ -39070,8 +39013,8 @@
   "slice": "capp-push",
   "label": "sign-out without forgetting the token",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "async () => { if ((await pushAuthExit()) === false) return false; try { await fbAuth.signOut(); return true; }",
-  "to": "async () => { try { await fbAuth.signOut(); return true; }",
+  "from": "async () => { if ((await pushAuthExit()) === false) return false; try { await fbAuth.signOutIf(uid0); return true; }",
+  "to": "async () => { try { await fbAuth.signOutIf(uid0); return true; }",
   "command": [
    "node",
    "--test",
@@ -39106,8 +39049,8 @@
   "slice": "capp-push",
   "label": "the Cuenta row placed before Direcciones",
   "file": "../customer-app/capp-home.js",
-  "from": "      ${vm.dir ? `<button class=\"rowbtn\" data-act=\"addresses\"${mx}>${IC.pin}<span class=\"t\">Direcciones${!vm.dir.load && (vm.dir.labels || (vm.addr && vm.addr.line)) ? `<span>${noOrphan(esc(vm.dir.labels || vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`   /* v6 :2162 the labels; an empty book keeps the approved line */\n        : `<button class=\"rowbtn\" data-act=\"addr\"${mx}>${IC.pin}<span class=\"t\">Direcciones${vm.addr && vm.addr.line ? `<span>${noOrphan(esc(vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`}\n      ${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\"${mx}>${payCheckout().cardGlyph}<span class=\"t\">Tarjetas guardadas</span>${IC.chev}</button>` : ''}\n      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\"${mx}>${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n",
-  "to": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\"${mx}>${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n      ${vm.dir ? `<button class=\"rowbtn\" data-act=\"addresses\"${mx}>${IC.pin}<span class=\"t\">Direcciones${!vm.dir.load && (vm.dir.labels || (vm.addr && vm.addr.line)) ? `<span>${noOrphan(esc(vm.dir.labels || vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`   /* v6 :2162 the labels; an empty book keeps the approved line */\n        : `<button class=\"rowbtn\" data-act=\"addr\"${mx}>${IC.pin}<span class=\"t\">Direcciones${vm.addr && vm.addr.line ? `<span>${noOrphan(esc(vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`}\n      ${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\"${mx}>${payCheckout().cardGlyph}<span class=\"t\">Tarjetas guardadas</span>${IC.chev}</button>` : ''}\n",
+  "from": "      ${vm.dir ? `<button class=\"rowbtn\" data-act=\"addresses\">${IC.pin}<span class=\"t\">Direcciones${!vm.dir.load && (vm.dir.labels || (vm.addr && vm.addr.line)) ? `<span>${noOrphan(esc(vm.dir.labels || vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`   /* v6 :2162 the labels; an empty book keeps the approved line */\n        : `<button class=\"rowbtn\" data-act=\"addr\">${IC.pin}<span class=\"t\">Direcciones${vm.addr && vm.addr.line ? `<span>${noOrphan(esc(vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`}\n      ${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\">${payCheckout().cardGlyph}<span class=\"t\">Tarjetas guardadas</span>${IC.chev}</button>` : ''}\n      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\">${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n",
+  "to": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\">${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n      ${vm.dir ? `<button class=\"rowbtn\" data-act=\"addresses\">${IC.pin}<span class=\"t\">Direcciones${!vm.dir.load && (vm.dir.labels || (vm.addr && vm.addr.line)) ? `<span>${noOrphan(esc(vm.dir.labels || vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`   /* v6 :2162 the labels; an empty book keeps the approved line */\n        : `<button class=\"rowbtn\" data-act=\"addr\">${IC.pin}<span class=\"t\">Direcciones${vm.addr && vm.addr.line ? `<span>${noOrphan(esc(vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`}\n      ${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\">${payCheckout().cardGlyph}<span class=\"t\">Tarjetas guardadas</span>${IC.chev}</button>` : ''}\n",
   "command": [
    "node",
    "--test",
@@ -39355,8 +39298,8 @@
   "slice": "capp-notifs",
   "label": "the Cuenta keeps a separate «Promociones» row beside «Notificaciones»",
   "file": "../customer-app/capp-home.js",
-  "from": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\"${mx}>${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n",
-  "to": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\"${mx}>${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n      <button class=\"rowbtn\" data-act=\"promos\">${IC.bell}<span class=\"t\">Promociones<span>Ofertas por correo y WhatsApp</span></span></button>\n",
+  "from": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\">${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n",
+  "to": "      ${vm.notifRow && vm.notifRow.title ? `<button class=\"rowbtn\" data-act=\"sub-notifs\">${IC.bell}<span class=\"t\">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}\n      <button class=\"rowbtn\" data-act=\"promos\">${IC.bell}<span class=\"t\">Promociones<span>Ofertas por correo y WhatsApp</span></span></button>\n",
   "command": [
    "node",
    "--test",
@@ -42244,11 +42187,12 @@
   "command": [
    "node",
    "--test",
-   "--test-name-pattern=#153 #1",
+   "--test-name-pattern=#153 #1|MIX-RELOAD store pick",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "C153-1"
+   "C153-1",
+   "MIX-RELOAD: her pick never writes under Bob's token"
   ]
  },
  {
@@ -42600,8 +42544,8 @@
   "slice": "r3-rs",
   "label": "r3 restart: a write AFTER the leave still lands once the device stamp is hers again (her other tab re-admitted her) — the store not sealed",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "      setItem: (k, v) => { k = String(k); if (((gate === 'sealed' || unstamped) && memberKey(k)) || hidden(k)) return;",
-  "to": "      setItem: (k, v) => { k = String(k); if ((unstamped && memberKey(k)) || hidden(k)) return;",
+  "from": "      setItem: (k, v) => { k = String(k); if (((gate === 'sealed' || unstamped) && memberKey(k)) || hidden(k) || (memberKey(k) && mixOut())) return;",
+  "to": "      setItem: (k, v) => { k = String(k); if ((unstamped && memberKey(k)) || hidden(k) || (memberKey(k) && mixOut())) return;",
   "command": [
    "node",
    "--test",
@@ -42860,11 +42804,12 @@
   "command": [
    "node",
    "--test",
-   "--test-name-pattern=#197 \\(P1\\) repro",
+   "--test-name-pattern=#197 \\(P1\\) repro|MIX-RELOAD store pick",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "C197-promos: Ana's toggle never writes with Bob's token"
+   "C197-promos: Ana's toggle never writes with Bob's token",
+   "MIX-RELOAD: her pick never writes under Bob's token"
   ]
  },
  {
@@ -44411,8 +44356,8 @@
   "slice": "c7mt",
   "label": "C-7 multitab (PLAN-capp-multitab-gate-r7): G5: «Cerrar sesión» ignores a refused phone invalidation",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "async () => { if ((await pushAuthExit()) === false) return false; try { await fbAuth.signOut();",
-  "to": "async () => { await pushAuthExit(); try { await fbAuth.signOut();",
+  "from": "async () => { if ((await pushAuthExit()) === false) return false; try { await fbAuth.signOutIf(uid0);",
+  "to": "async () => { await pushAuthExit(); try { await fbAuth.signOutIf(uid0);",
   "command": [
    "node",
    "--test",
@@ -44581,8 +44526,8 @@
   "slice": "c7mt",
   "label": "C-7 multitab (PLAN-capp-multitab-gate-r7): Codex #428 #2: a sealed document still admits a NEW member (a late first auth callback after the seal)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "      if (gate === 'sealed') return;\n      const gen = ++memberGen",
-  "to": "      const gen = ++memberGen",
+  "from": "      if (gate === 'sealed') return;\n      if (owedHold(p)) return;",
+  "to": "      if (owedHold(p)) return;",
   "command": [
    "node",
    "--test",
@@ -44868,8 +44813,8 @@
   "slice": "c3cards",
   "label": "C-3 saved cards (PLAN-capp-C3-card-removal-r2 §5.4): the Cuenta row shows without runtime.cards",
   "file": "../customer-app/capp-home.js",
-  "from": "${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\"${mx}>",
-  "to": "${true ? `<button class=\"rowbtn\" data-act=\"cards\"${mx}>",
+  "from": "${vm.cardsRow ? `<button class=\"rowbtn\" data-act=\"cards\">",
+  "to": "${true ? `<button class=\"rowbtn\" data-act=\"cards\">",
   "command": [
    "node",
    "--test",
@@ -45159,8 +45104,8 @@
   "slice": "c1del",
   "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the Cuenta row is never drawn",
   "file": "../customer-app/capp-home.js",
-  "from": "${vm.delRow ? `<button class=\"rowbtn danger\" data-act=\"del-acct\"${mx}>",
-  "to": "${false ? `<button class=\"rowbtn danger\" data-act=\"del-acct\"${mx}>",
+  "from": "${vm.delRow ? `<button class=\"rowbtn danger\" data-act=\"del-acct\">",
+  "to": "${false ? `<button class=\"rowbtn danger\" data-act=\"del-acct\">",
   "command": [
    "node",
    "--test",
@@ -45287,7 +45232,8 @@
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "C1-07: a deletion was sent under another member's token"
+   "C1-07: a deletion was sent under another member's token",
+   "C1-07: the tap passed as Ana, the token read sampled Bob"
   ]
  },
  {
@@ -45999,8 +45945,8 @@
   "slice": "c1del",
   "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the sign-out loses its 3 s bound in the teardown",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "        await within(fbAuth.signOut(), 3000, false);\n        return true;",
-  "to": "        await fbAuth.signOut();\n        return true;",
+  "from": "        await within(fbAuth.signOutIf(uid), 3000, false);",
+  "to": "        await fbAuth.signOutIf(uid);",
   "command": [
    "node",
    "--test",
@@ -46835,57 +46781,6 @@
   ]
  },
  {
-  "id": "idm-01",
-  "slice": "idmix",
-  "label": "Cuenta identity mix (Codex #481 #1): the hero draws the cached profile while the SDK names another user",
-  "file": "../customer-app/capp-shell-ui.js",
-  "from": "      if (mix) p = { uid: S.member.uid };\n      else if (st === 'member') {",
-  "to": "      if (st === 'member') {",
-  "command": [
-   "node",
-   "--test",
-   "--test-name-pattern=^ID-MIX",
-   "../customer-app/capp-s7a2.test.mjs"
-  ],
-  "kills_with": [
-   "ID-MIX: the neutral hero"
-  ]
- },
- {
-  "id": "idm-02",
-  "slice": "idmix",
-  "label": "Cuenta identity mix (Codex #481 #1): a member row drawn inert still acts",
-  "file": "../customer-app/capp-shell-ui.js",
-  "from": " || t.disabled || t.hasAttribute('data-mix')) return;",
-  "to": " || t.disabled) return;",
-  "command": [
-   "node",
-   "--test",
-   "--test-name-pattern=^ID-MIX",
-   "../customer-app/capp-s7a2.test.mjs"
-  ],
-  "kills_with": [
-   "ID-MIX: Direcciones does not open"
-  ]
- },
- {
-  "id": "idm-03",
-  "slice": "idmix",
-  "label": "Cuenta identity mix (Codex #481 #1): a refused switch restart leaves the Cuenta as last drawn (no repaint)",
-  "file": "../customer-app/capp-shell-ui.js",
-  "from": "swap(null); schedule(); return false; }",
-  "to": "swap(null); return false; }",
-  "command": [
-   "node",
-   "--test",
-   "--test-name-pattern=^ID-MIX",
-   "../customer-app/capp-s7a2.test.mjs"
-  ],
-  "kills_with": [
-   "ID-MIX: the neutral hero"
-  ]
- },
- {
   "id": "v3-01",
   "slice": "v3pedidos",
   "label": "V-3a Pedidos read states (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): a failed read with nothing else shows a blank list (no error block)",
@@ -47060,7 +46955,7 @@
   "slice": "v3xdev",
   "label": "V-3 (b) cross-device «Ver seguimiento» (PLAN-capp-v6-gaps-r4; design (A), advisor 11-28): a server card stays untrackable (no «Ver seguimiento»)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "trackable: !!(S.member && suApi && fbAuth) && !CappOrder.PRE_LIVE.has(r.status) });",
+  "from": "trackable: !!(S.member && suApi && fbAuth) && (!CappOrder.PRE_LIVE.has(r.status) || r.status === 'pending_payment') });",
   "to": "trackable: false });",
   "command": [
    "node",
@@ -47116,12 +47011,15 @@
   "command": [
    "node",
    "--test",
-   "--test-name-pattern=^V3-XDEV-SWITCH",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-SWITCH|REFUSED-RELOAD",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "V3-XDEV-SWITCH: a late answer opens no stream"
-  ]
+   "V3-XDEV-SWITCH: a late answer opens no stream",
+   "REFUSED-RELOAD: never an in-place admission of Bob"
+  ],
+  "repointed": "2026-11-29 (#505 render gate): the view path is now also gated at render; this check is the ONLY guard of the late answer's receipt/cache effects (an in-place admission, #492) — V3-XDEV-INPLACE-FINAL"
  },
  {
   "id": "v3b-05",
@@ -47150,12 +47048,13 @@
   "command": [
    "node",
    "--test",
-   "--test-timeout=60000",
-   "--test-name-pattern=V3-XDEV-REFUSED|V3-XDEV-WITHHELD",
+   "--test-timeout=600000",
+   "--test-name-pattern=V3-XDEV-WITHHELD",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "V3-XDEV-REFUSED: her answer opens no stream"
+   "V3-XDEV-WITHHELD: her answer opens no stream while the SDK holds Bob",
+   "V3-XDEV-WITHHELD: an update that draws nothing still closes her stream"
   ]
  },
  {
@@ -47169,11 +47068,11 @@
    "node",
    "--test",
    "--test-timeout=60000",
-   "--test-name-pattern=V3-XDEV-REFUSED-STREAM",
+   "--test-name-pattern=V3-XDEV-AUTH-INTERLEAVE",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "V3-XDEV-REFUSED-STREAM: the identities diverged"
+   "V3-XDEV-AUTH-INTERLEAVE: the auth change closed her stream"
   ]
  },
  {
@@ -47235,7 +47134,7 @@
   "slice": "v3xdev",
   "label": "Codex #494 #3: a pre-live row offers «Ver seguimiento»",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": " && !CappOrder.PRE_LIVE.has(r.status) });",
+  "from": " && (!CappOrder.PRE_LIVE.has(r.status) || r.status === 'pending_payment') });",
   "to": "});",
   "command": [
    "node",
@@ -47271,8 +47170,8 @@
   "slice": "v3xdev",
   "label": "Codex #494 #3: a scheduled / releasing row loses «Pedido programado»",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "(r.status === 'pending_payment' ? '' : CappOrder.SCHED.C.t)",
-  "to": "''",
+  "from": "(r.status === 'pending_payment' ? CappOrder.PAYPEND.t : CappOrder.SCHED.C.t)",
+  "to": "(r.status === 'pending_payment' ? CappOrder.PAYPEND.t : '')",
   "command": [
    "node",
    "--test",
@@ -47349,11 +47248,12 @@
    "node",
    "--test",
    "--test-timeout=60000",
-   "--test-name-pattern=V3-XDEV-WITHHELD",
+   "--test-name-pattern=V3-XDEV-WITHHELD|V3-XDEV-NULLPUT",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "V3-XDEV-WITHHELD: the stream checks the SDK"
+   "V3-XDEV-WITHHELD: the stream checks the SDK",
+   "V3-XDEV-NULLPUT: the update closed her stream"
   ]
  },
  {
@@ -47425,6 +47325,538 @@
   ],
   "kills_with": [
    "C496-SIGNAL"
+  ]
+ },
+ {
+  "id": "pp-01",
+  "slice": "v3xdev",
+  "label": "payment pending: the waiting screen titles itself «Pedido recibido»",
+  "file": "../customer-app/capp-order.js",
+  "from": "    const title = sc ? sc.t : pp ? pp.t : gx ?",
+  "to": "    const title = sc ? sc.t : gx ?",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=PAYPEND-DETAIL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PAYPEND-DETAIL: the waiting title"
+  ]
+ },
+ {
+  "id": "pp-02",
+  "slice": "v3xdev",
+  "label": "payment pending: the waiting screen lights the bar's first step",
+  "file": "../customer-app/capp-order.js",
+  "from": "    const segs = sc || pp ? (del ?",
+  "to": "    const segs = sc ? (del ?",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=PAYPEND-DETAIL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PAYPEND-DETAIL: nothing lit"
+  ]
+ },
+ {
+  "id": "pp-03",
+  "slice": "v3xdev",
+  "label": "payment pending: «Hacer otro pedido» offered while the first order is unresolved",
+  "file": "../customer-app/capp-order.js",
+  "from": "${share}${pp ? '' : '<button class=\"btn2 again\" data-act=\"order-again\">Hacer otro pedido</button>'}",
+  "to": "${share}<button class=\"btn2 again\" data-act=\"order-again\">Hacer otro pedido</button>",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=PAYPEND-DETAIL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PAYPEND-DETAIL: no «Hacer otro pedido»"
+  ]
+ },
+ {
+  "id": "pp-04",
+  "slice": "v3xdev",
+  "label": "payment pending: the payment row reads a plain «Tarjeta» (as if settled)",
+  "file": "../customer-app/capp-order.js",
+  "from": "    const payLines = pp ? `",
+  "to": "    const payLines = false ? `",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=PAYPEND-DETAIL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PAYPEND-DETAIL: the card, unconfirmed"
+  ]
+ },
+ {
+  "id": "pp-05",
+  "slice": "v3xdev",
+  "label": "payment pending: «Ver detalle» never opens the waiting screen",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (r.ok && r.receipt.status === 'pending_payment') { const { track_token: _t0, ...pd } = r.receipt;",
+  "to": "if (false) { const { track_token: _t0, ...pd } = r.receipt;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=PAYPEND-DETAIL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PAYPEND-DETAIL: «Ver detalle» opens the order screen"
+  ]
+ },
+ {
+  "id": "pp-06",
+  "slice": "v3xdev",
+  "label": "payment pending: the card loses «No hace falta pagar de nuevo.»",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "...(r.status === 'pending_payment' ? { payNote: CappOrder.PAYPEND.line } : {}), ",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-PRELIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PAYPEND-ROW: the approved line"
+  ]
+ },
+ {
+  "id": "pp-07",
+  "slice": "v3xdev",
+  "label": "payment pending: the card says «Ver seguimiento» instead of «Ver detalle»",
+  "file": "../customer-app/capp-home.js",
+  "from": "${c.payNote ? 'Ver detalle' : 'Ver seguimiento'}",
+  "to": "Ver seguimiento",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-PRELIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PAYPEND-ROW: the approved line"
+  ]
+ },
+ {
+  "id": "pp-10",
+  "slice": "v3xdev",
+  "label": "Codex #505 P2: an unknown amount in the waiting view reads «L 0»",
+  "file": "../customer-app/capp-order.js",
+  "from": "<span>${d.total == null && (c.past || pp) ? '' : money(d.total || 0)}</span>",
+  "to": "<span>${d.total == null && c.past ? '' : money(d.total || 0)}</span>",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=PAYPEND-UNPRICED",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PAYPEND-UNPRICED: an unknown amount is blank"
+  ]
+ },
+ {
+  "id": "mx-01",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): the device store writes a member record while the identity is mixed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "hidden(k) || (memberKey(k) && mixOut())) return; if (stale(k)) { staleLeave(); return; } rawStorage.setItem",
+  "to": "hidden(k)) return; if (stale(k)) { staleLeave(); return; } rawStorage.setItem",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD store|MIX-RELOAD order stream",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: her cart is never written",
+   "MIX-RELOAD: her active order is never rewritten"
+  ]
+ },
+ {
+  "id": "mx-02",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): the render draws while the identity is mixed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (dead || mixOut() || S.store) return;\n      const keep",
+  "to": "      if (dead || S.store) return;\n      const keep",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD render|MIX-RELOAD push late",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: the render saw the mixed identity",
+   "MIX-RELOAD: no live token of hers survives"
+  ]
+ },
+ {
+  "id": "mx-03",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): a tap acts while the identity is mixed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "    function onClick(ev) {\n      if (dead || mixOut()) return;",
+  "to": "    function onClick(ev) {\n      if (dead) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD card help|MIX-RELOAD reorder",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: no action of hers under another identity",
+   "MIX-RELOAD: her order is never loaded"
+  ]
+ },
+ {
+  "id": "mx-04",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): typing acts while the identity is mixed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (dead || mixOut() || S.store) return;\n      const el = ev.target;",
+  "to": "      if (dead || S.store) return;\n      const el = ev.target;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD typing",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: her comment is not changed"
+  ]
+ },
+ {
+  "id": "mx-05",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): a key acts while the identity is mixed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (dead || mixOut() || !MODAL.has(S.layer)) return;",
+  "to": "      if (dead || !MODAL.has(S.layer)) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD Escape",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: the key saw the mixed identity"
+  ]
+ },
+ {
+  "id": "mx-06",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): a link / push tap / store mount opens while the identity is mixed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (mixOut()) return;   // Codex #523: a link, a push tap or a store mount never opens under a mixed identity\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD receipt link|MIX-RELOAD store mount",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: her receipt never opens",
+   "MIX-RELOAD: no store mounts under a mixed identity"
+  ]
+ },
+ {
+  "id": "mx-07",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): a late completion opens a sheet while the identity is mixed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (mixOut()) return;   // Codex #523: a late completion (a rating menu, a push answer) opens no sheet of hers\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD rating pending",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: her rating sheet never opens"
+  ]
+ },
+ {
+  "id": "mx-08",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): a refused switch leaves the SDK on another user (the mixed screen returns)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (!ok && mixedNow()) { leaving = false; mixExit(); return true; }",
+  "to": "      if (false) { leaving = false; mixExit(); return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=G5-SWITCH|ID-MIX \\(Codex|MIX-RELOAD refused switch",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "G5-SWITCH: the switch reloads",
+   "ID-MIX: the restart goes on",
+   "MIX-RELOAD: the refused switch keeps the cover"
+  ]
+ },
+ {
+  "id": "mx-09",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): the mixed exit keeps her live push token (never handed to forget)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (pc.owed() || (h && h.live && h.owner !== nu)) { S.pushPrefs = null; S.pushReady = null; pc.forget().catch(() => {}); }",
+  "to": "if (false) { S.pushPrefs = null; S.pushReady = null; pc.forget().catch(() => {}); }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD push late|MIX-RELOAD push live",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: no live token of hers survives",
+   "MIX-RELOAD: the phone's invalidation was started",
+   "MIX-RELOAD: the live token's phone invalidation was started"
+  ]
+ },
+ {
+  "id": "mx-10",
+  "slice": "v3xdev",
+  "label": "Codex #531 P1-1: the mixed exit waits behind a pending ordinary leave (a hung unregister holds the reload)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (mixing || gate === 'sealed') return;",
+  "to": "      if (leaving || gate === 'sealed') return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD supersedes",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: the mixed exit supersedes the pending leave"
+  ]
+ },
+ {
+  "id": "mx-12",
+  "slice": "v3xdev",
+  "label": "advisor 11-30 (1a): the mixed exit runs again in a tab that already sealed and reloaded",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (mixing || gate === 'sealed') return;",
+  "to": "      if (mixing) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=#236 P2|Codex G6 r1",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C236-P2: an admission that resumes after the leave never repopulates the member"
+  ],
+  "equivalent": true,
+  "why": "EQUIVALENT (advisor 11-30 ruling 1(a); Codex r7 to confirm): a sealed tab has already called location.replace and no member can land after the seal (applyMember's sealed check + its post-token memberGen/uid check, the ONE guard — r3-rs-36 / g6-14); with them intact mixedNow() is false in a sealed tab, so the clause only keeps the mixed exit from acting as a second net when they are planted out"
+ },
+ {
+  "id": "idm-03",
+  "slice": "idmix",
+  "label": "Codex #549: a refused exit lifts the cover without repainting — Notificaciones keeps showing a state the push exit cleared",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "swap(null); schedule(); return false; }",
+  "to": "swap(null); return false; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=REFUSED-REPAINT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "REFUSED-REPAINT: the refusal never redrew her Notificaciones"
+  ]
+ },
+ {
+  "id": "mx-11",
+  "slice": "v3xdev",
+  "label": "Codex #531 P1-1: the superseded leave goes on after its push exit (lifts the cover)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (lg !== leaveGen) return true;   // Codex #531 P1-1: superseded — the mixed exit sealed, wiped and reloaded meanwhile\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD supersedes",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: the superseded leave never lifts the cover"
+  ]
+ },
+ {
+  "id": "mx-08b",
+  "slice": "v3xdev",
+  "label": "Codex #531 C: a refused switch is taken as mixed without testing the current identity",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (!ok && mixedNow()) { leaving = false; mixExit(); return true; }",
+  "to": "      if (!ok) { leaving = false; mixExit(); return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=REFUSED-NOT-MIXED",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "REFUSED-NOT-MIXED: a refusal with the SDK back on her never reloads"
+  ]
+ },
+ {
+  "id": "owd-01",
+  "slice": "v3xdev",
+  "label": "Codex #531 P1-2: a different member is admitted while her phone invalidation is owed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (owedHold(p)) return;   // Codex #531 P1-2: another member's phone invalidation is still owed ⇒ held under the cover\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=BOOT-OWED other",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "BOOT-OWED: Bob is never admitted while her phone invalidation is owed"
+  ]
+ },
+ {
+  "id": "owd-02",
+  "slice": "v3xdev",
+  "label": "Codex #531 P1-2: the same member returning is held too",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "c.owedTo().some((o) => o !== uid); }",
+  "to": "c.owedTo().length > 0; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=BOOT-OWED same",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "BOOT-OWED: the same member is never held"
+  ]
+ },
+ {
+  "id": "owd-03",
+  "slice": "v3xdev",
+  "label": "Codex #531 P1-2: the held boot retries with no backoff (a hot loop on the phone)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (owedOther(h.uid)) { step(Math.min(i + 1, OWED_RETRY_MS.length - 1)); return; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=BOOT-OWED other",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "BOOT-OWED: the held boot retries on its backoff"
+  ]
+ },
+ {
+  "id": "swp-01",
+  "slice": "v3xdev",
+  "label": "Codex #531 P2-3: the restart cover fades in from transparent (her screen shows through)",
+  "file": "../customer-app/capp.css",
+  "from": "padding:0 24px calc(env(safe-area-inset-bottom,0px) + 40px)}",
+  "to": "padding:0 24px calc(env(safe-area-inset-bottom,0px) + 40px);animation:swapIn .16s ease-out both}",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=SWAP-OPAQUE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "SWAP-OPAQUE: the cover never fades in"
+  ]
+ },
+ {
+  "id": "so-01",
+  "slice": "v3xdev",
+  "label": "Codex #534 #1: the sign-out's SDK step signs out whoever holds the SDK (Bob, after a superseded exit)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "try { await fbAuth.signOutIf(uid0); return true; }",
+  "to": "try { await fbAuth.signOut(); return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=SIGNOUT-SCOPED",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "SIGNOUT-SCOPED: her obsolete sign-out signed Bob out"
+  ]
+ },
+ {
+  "id": "so-02",
+  "slice": "v3xdev",
+  "label": "Codex #534 #1: the deletion's exit signs out whoever holds the SDK",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "await within(fbAuth.signOutIf(uid), 3000, false);",
+  "to": "await within(fbAuth.signOut(), 3000, false);",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=DEL-SIGNOUT-SCOPED",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "DEL-SIGNOUT-SCOPED: the deletion's exit signed Bob out"
+  ]
+ },
+ {
+  "id": "owd-04",
+  "slice": "v3xdev",
+  "label": "Codex #534 #2: a deleted account's server-done debt holds every later member",
+  "file": "../customer-app/capp-push.js",
+  "from": "pendingOf(read()).filter((p) => p.server !== true).map(",
+  "to": "pendingOf(read()).map(",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=BOOT-OWED deleted",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "BOOT-OWED: a deleted account's phone debt held the next member"
   ]
  }
 ]

@@ -180,8 +180,10 @@
 
     const state = () => { const s = read(); return { state: s.state || 'never', snoozed_at: Number.isFinite(s.snoozed_at) ? s.snoozed_at : null, registered: !!s.token && s.server === true }; };
     // whose the live token is, and how many invalidations are still owed (the shell's auth hook and boot retry read these)
+    // whose registrations the server may still hold for this phone's token: the owners of the records whose server half is not done
+    const owedTo = () => pendingOf(read()).filter((p) => p.server !== true).map((p) => (typeof p.owner === 'string' && p.owner ? p.owner : null));
     const held = () => { const s = read(); return { owner: s.token && typeof s.owner === 'string' ? s.owner : null, live: !!s.token, pending: pendingOf(s).length }; };
-    return { available: () => on, shouldOffer, markOffered, snooze, enable, permission, forget, forgetDeleted, settle, held, owed: owedRec, nativeDone, onTap, state };
+    return { available: () => on, shouldOffer, markOffered, snooze, enable, permission, forget, forgetDeleted, settle, held, owed: owedRec, owedTo, nativeDone, onTap, state };
   }
 
   // the push UI copy — OWNER-APPROVED (MOCKUP-capp-push r1 + the Q1–Q6 rulings, 11-14; the «Notificaciones» screen and the Cuenta row:

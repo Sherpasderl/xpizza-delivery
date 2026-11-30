@@ -64,6 +64,9 @@
     C: { t: 'Pedido programado', line: 'Te avisamos por WhatsApp cuando entre a cocina', s: 'Tu pedido está programado. Lo empezamos a preparar antes de tu horario.' },
     R: { t: 'Revisando tu pedido', line: 'Te avisamos por WhatsApp', s: 'Estamos revisando tu horario con el restaurante. Te escribimos por WhatsApp si hay que cambiarlo.' },
   };
+  // MOCKUP-capp-payment-pending (owner-approved 11-29, Q1 B / Q2 A): a member's order whose card payment is still being confirmed
+  // (server pending_payment) — the card's line + note, and the order screen's waiting state; never «preparando», «pagado», «entregado»
+  const PAYPEND = { t: 'Confirmando tu pago', line: 'No hace falta pagar de nuevo.', s: 'Estamos confirmando tu pago con tu banco. No hace falta pagar de nuevo.' };
   // R (S4 r5): no release by scheduled_for + 30 min (the owner-lookup seam is absent — C until then)
   const REVIEW_AFTER_MS = 30 * 60000;
   function schedPhase(o, now) {
@@ -132,11 +135,12 @@
   //    card (CappPush.askHtml, built by the shell) sits under the status line of «Pedido recibido» only — absent ⇒ byte-identical
   function orderHtml(o, c) {
     const del = o.mode === 'delivery', ph = schedPhase(o, c.now), sc = ph ? SCHED[ph] : null;
-    const st = sc ? 'new' : (o.status || 'new');
+    const pp = o.payPending === true && !sc ? PAYPEND : null;   // the payment-pending waiting state (absent ⇒ byte-identical)
+    const st = sc || pp ? 'new' : (o.status || 'new');
     const cc0 = statusCopy({ ...o, status: st });
     // S2: a cancelled sdk order's held card was never charged — the truthful line, never the refund one (advisor 11-08)
     const cc = st === 'cancelled' && c.pay && typeof c.pay === 'object' && typeof c.pay.rows === 'string' && c.pay.rows ? { ...cc0, s: 'No se hizo ningún cargo a tu tarjeta.' } : cc0;
-    const driverPos = !sc && cc.p !== undefined ? routePoint(cc.p) : null;
+    const driverPos = !sc && !pp && cc.p !== undefined ? routePoint(cc.p) : null;
     const [sx, sy] = ROUTE[0], [hx, hy] = ROUTE[ROUTE.length - 1];
     const markers = `<span class="mk-label" style="left:${sx}%;top:${sy}%">${esc(o.storeName)}${o.branch ? ' · ' + esc(o.branch) : ''}</span><span class="mk-dot" style="left:${sx}%;top:${sy}%"></span>
     ${del ? `<span class="mk-home" style="left:${hx}%;top:${hy}%">${IC.home}</span>` : ''}${o.stacked && st === 'out' ? '<span class="mk-dot" style="left:50%;top:52%;background:var(--mute)"></span>' : ''}${driverPos ? `<span class="mk-driver" style="left:${driverPos[0]}%;top:${driverPos[1]}%"></span>` : ''}`;
@@ -147,26 +151,28 @@
     // lastText, lastAt }); expired = the phone can no longer follow the order — «Sin seguimiento» in plain ink, the segbar STILL at the last
     // observed step (no sweep), the last status + when it was seen, one muted sentence. No address card, no payment rows (Q4)
     const gst = c.past && o.guest ? o.guest : null, gx = gst && gst.expired ? statusCopy({ status: gst.last, mode: o.mode, storeName: o.storeName }) : null;
-    const segs = sc ? (del ? [0, 0, 0, 0, 0] : [0, 0, 0]) : gx ? gx.segs : cc.segs;
+    const segs = sc || pp ? (del ? [0, 0, 0, 0, 0] : [0, 0, 0]) : gx ? gx.segs : cc.segs;
     const segbar = `<div class="segbar${cc.danger && !sc && !gx ? ' cancel' : ''}${gx ? ' frozen' : ''}" aria-hidden="true">${segs.map((s) => s === 1 ? '<div class="sg done"></div>' : s && s.a ? `<div class="sg active"><div class="fill" style="--p:${s.a}"></div></div>` : '<div class="sg"></div>').join('')}</div>`;
     // v6 etaRange (P:1271): «Programado · llega / listo» + the slot for a scheduled order (S4 C's drawn anchor); else «Llega» /
     // «Listo para recoger» + the window (S5's form-live-status, the shell's) — none on a final state or without a window
     const wl = sc ? { k: del ? 'Programado · llega' : 'Programado · listo', v: o.whenText } : { k: del ? 'Llega' : 'Listo para recoger', v: o.windowText };
-    const windowLine = FINAL.has(st) || !wl.v ? '' : `<div class="mk-window">${esc(wl.k)} <b>${esc(wl.v)}</b></div>`;
-    const title = sc ? sc.t : gx ? 'Sin seguimiento' : st === 'new' ? 'Pedido recibido' : cc.t;
+    const windowLine = pp || FINAL.has(st) || !wl.v ? '' : `<div class="mk-window">${esc(wl.k)} <b>${esc(wl.v)}</b></div>`;
+    const title = sc ? sc.t : pp ? pp.t : gx ? 'Sin seguimiento' : st === 'new' ? 'Pedido recibido' : cc.t;
     const num = sc ? `<div class="mk-num"><span>${esc(sc.line)}</span></div>`
+      : pp ? `<div class="mk-num">${esc(o.storeName)}${o.placedText ? ` <span>· ${esc(o.placedText)}</span>` : ''}</div>`
       : o.display_number != null && String(o.display_number) !== '' ? `<div class="mk-num">Orden #${esc(o.display_number)} <span>· ${c.past && o.placedText ? esc(o.placedText) : typeof c.pushLine === 'string' && c.pushLine ? esc(c.pushLine) : 'Te avisamos por WhatsApp'}</span></div>` : '';
     // S2 D (MOCKUP-capp-S2-adjustment r3): «Nuevo total aceptado» leads the status subline (owner: a status line only)
     const pay = c.pay && typeof c.pay === 'object' && typeof c.pay.rows === 'string' && c.pay.rows ? c.pay : null, sub = (t) => (pay && pay.statusSub ? `${esc(pay.statusSub)}${t ? ' · ' + esc(t) : ''}` : esc(t));
     const statusrow = gx ? `<div class="statusrow"><div class="st"><div class="ssub" style="margin-top:0">Último estado: ${esc(String(gst.lastText).toLowerCase())}${gst.lastAt ? ' · ' + esc(gst.lastAt) : ''}</div></div></div><p class="note">El seguimiento de este pedido ya no está disponible.</p>`
       : sc ? `<div class="mk-status mute" style="font-size:13.5px;text-align:center">${sub(sc.s)}</div>`
+      : pp ? `<div class="mk-status mute" style="font-size:13.5px;text-align:center">${esc(pp.s)}</div>`
       : st === 'new' ? `<div class="mk-status mute" style="font-size:13.5px;text-align:center">${sub(cc.s)}</div>`
         : `<div class="statusrow">${(st === 'out' || st === 'arriving') && o.driver ? `<span class="av" aria-hidden="true">${esc(String(o.driver)[0])}</span>` : ''}<div class="st"><div class="ssub${cc.big ? ' big' : ''}" style="margin-top:0">${sub(cc.s)}</div>${cc.live ? '<div class="live"><i></i>Actualizando en tiempo real</div>' : ''}</div></div>`;
     const driverCard = !sc && (st === 'out' || st === 'arriving') && o.driver ? `<div class="drivercard"><span class="av statusrow-av" style="width:40px;height:40px;border-radius:50%;background:var(--surf);display:flex;align-items:center;justify-content:center;font-weight:700">${esc(String(o.driver)[0])}</span><div class="t"><b>${esc(o.driver)}</b><span>Tu repartidor · moto</span></div>${c.driverActs || ''}</div>
     ${typeof o.pin === 'string' && /^\d{4,6}$/.test(o.pin) ? `<div class="pincard"><span class="pin">${o.pin.split('').join(' ')}</span><span class="t">Dale este código a tu repartidor al recibir tu pedido.</span></div>` : ''}` : '';
     const details = del ? `<div class="mk-card"><span class="k">Detalles de entrega</span><span class="v">${esc(o.addr)}</span>${o.details ? `<span class="n">${esc(o.details)}</span>` : ''}${o.notes ? `<span class="n">Nota: ${esc(o.notes)}</span>` : ''}</div>`
       : `<div class="mk-card"><span class="k">Recoger en</span><span class="v">${esc(o.storeName)}${o.branch ? ' · ' + esc(o.branch) : ''}</span><span class="n">${esc(o.storeAddr || '')}</span>${navUrl('maps', o.hubLat, o.hubLng) ? '<span class="lnks">Cómo llegar · <button class="lnk" data-act="order-nav" data-to="maps">Maps</button> · <button class="lnk" data-act="order-nav" data-to="waze">Waze</button></span>' : ''}</div>`;   // V-9: v6 P:2091
-    const lineRows = gst ? `<div class="rrow"><span>${esc(o.itemsLine || '')}</span><span></span></div>${Number.isFinite(o.total) ? `<div class="rrow tot"><span>Total</span><span>${money(o.total)}</span></div>` : ''}` : ((o.lines || []).map((d) => `<div class="rrow"><span>${c.past ? (d.n === '' ? '' : `${esc(d.n)}× `) : `${d.n}× `}${esc(d.name)}${d.extras ? `<span class="note" style="display:block">+ ${esc(d.extras)}</span>` : ''}</span><span>${d.total == null && c.past ? '' : money(d.total || 0)}</span></div>`).join('')
+    const lineRows = gst ? `<div class="rrow"><span>${esc(o.itemsLine || '')}</span><span></span></div>${Number.isFinite(o.total) ? `<div class="rrow tot"><span>Total</span><span>${money(o.total)}</span></div>` : ''}` : ((o.lines || []).map((d) => `<div class="rrow"><span>${c.past || pp ? (d.n === '' ? '' : `${esc(d.n)}× `) : `${d.n}× `}${esc(d.name)}${d.extras ? `<span class="note" style="display:block">+ ${esc(d.extras)}</span>` : ''}</span><span>${d.total == null && (c.past || pp) ? '' : money(d.total || 0)}</span></div>`).join('')
       + `${del && o.fee != null ? `<div class="rrow"><span class="k">Envío</span><span>${o.fee ? money(o.fee) : '<span class="free">Gratis</span>'}</span></div>` : ''}${c.past && o.redeem ? `<div class="rrow"><span class="k">Descuento</span><span class="free">− ${money(o.redeem)}</span></div>` : ''}${o.tip ? `<div class="rrow"><span class="k">Propina</span><span>${money(o.tip)}</span></div>` : ''}${Number.isFinite(o.total) ? `<div class="rrow tot"><span>Total</span><span>${money(o.total)}</span></div>` : ''}`);
     // EVERY receipt addition is gated on c.past (Codex rcpt r1 #1): the live screen renders byte-identical to the base (a cell compares).
     // a past order's receipt (NOTE-getMyOrders-receipt): the tender is cash / card only — «Tarjeta», never digits (advisor 11-01); an
@@ -178,14 +184,14 @@
     const estado = !c.past ? o.pay !== 'card' : ((o.pay === 'card' || o.pay === 'online') && (st === 'delivered' || st === 'collected'));   // Codex #495 #2: a card order on the live (cross-device) view states no payment status it cannot know
     // S2: an sdk order's card is HELD, charged on delivery — «Pagado en línea / Confirmado» would be false: the Pago rows (pay.rows, checkout
     // v2 frame 8) take their place at the head of «Pago y entrega»; none on a cancelled order (nothing will be charged)
-    const payLines = gst ? `<div class="rrow"><span class="k">Cuándo</span><span>${esc(gst.placedText || '')}</span></div><div class="rrow"><span class="k">Entrega</span><span>${esc(gst.typeText)}</span></div>` : `${pay ? (st === 'cancelled' ? '' : pay.rows) : ''}${payKnown && !pay ? `<div class="rrow"><span class="k">Pago</span><span>${payText}</span></div>${estado ? `<div class="rrow"><span class="k">Estado</span><span>${o.pay === 'online' || (c.past && o.pay === 'card') ? 'Confirmado' : 'Se cobra al ' + (del ? 'entregar' : 'recoger')}</span></div>` : ''}` : ''}${c.past && !o.whenText ? '' : `<div class="rrow"><span class="k">Cuándo</span><span>${esc(o.whenText || 'Lo antes posible')}</span></div>`}${o.phoneText ? `<div class="rrow"><span class="k">WhatsApp</span><span>${esc(o.phoneText)}</span></div>` : ''}`;
+    const payLines = pp ? `<div class="rrow"><span class="k">Pago</span><span>Tarjeta · en confirmación</span></div><div class="rrow"><span class="k">Entrega</span><span>${del ? 'A domicilio' : 'Recoger en tienda'}</span></div>` : gst ? `<div class="rrow"><span class="k">Cuándo</span><span>${esc(gst.placedText || '')}</span></div><div class="rrow"><span class="k">Entrega</span><span>${esc(gst.typeText)}</span></div>` : `${pay ? (st === 'cancelled' ? '' : pay.rows) : ''}${payKnown && !pay ? `<div class="rrow"><span class="k">Pago</span><span>${payText}</span></div>${estado ? `<div class="rrow"><span class="k">Estado</span><span>${o.pay === 'online' || (c.past && o.pay === 'card') ? 'Confirmado' : 'Se cobra al ' + (del ? 'entregar' : 'recoger')}</span></div>` : ''}` : ''}${c.past && !o.whenText ? '' : `<div class="rrow"><span class="k">Cuándo</span><span>${esc(o.whenText || 'Lo antes posible')}</span></div>`}${o.phoneText ? `<div class="rrow"><span class="k">WhatsApp</span><span>${esc(o.phoneText)}</span></div>` : ''}`;
     // the confirmation («new», C, R) carries the receipt blocks in the open; the live tracker folds them (v6)
-    const open = sc || st === 'new';
+    const open = sc || pp || st === 'new';
     const receipt = open ? `<div class="receipt2"><h3>Tu pedido</h3>${lineRows}</div>`
       : `<div class="receipt"><button class="toggle" data-act="order-receipt" aria-expanded="${!!(c.past || c.receiptOpen)}">Resumen del pedido <span>· ${esc(o.storeName)}</span>${IC.down}</button><div class="rbody"${c.past || c.receiptOpen ? '' : ' hidden'}>${lineRows}</div></div>`;
     const payrows = open ? `<div class="receipt2"><h3>Pago y entrega</h3>${payLines}</div>`
       : `<div class="receipt"><div class="toggle" style="cursor:default">Pago y entrega</div><div class="rbody">${payLines}</div></div>`;
-    const share = !sc && !FINAL.has(st) && del && c.shareOk ? `<button class="shareline" data-act="order-share">${IC.share}Compartir seguimiento</button>` : '';
+    const share = !sc && !pp && !FINAL.has(st) && del && c.shareOk ? `<button class="shareline" data-act="order-share">${IC.share}Compartir seguimiento</button>` : '';
     // a past receipt still being read (c.hold — advisor 11-01, no reflow): the screen ENDS before the first block that needs it (a
     // delivery's address card; else «Resumen del pedido») — an empty marker holds the place; the shell then puts the tail (c.tailOnly)
     // IN PLACE of the marker, so nothing already drawn moves. The CTA belongs to the tail: never pushed down by a late block
@@ -193,7 +199,7 @@
     // share line (c.desk; a past receipt keeps its order: its tail is streamed in place). Without c.desk: byte-identical
     const deskOrder = !!c.desk && !c.past;
     const tail = `${del && !gst ? details : ''}${receipt}${payrows}
-    ${deskOrder ? num : ''}${share}<button class="btn2 again" data-act="order-again">Hacer otro pedido</button>${c.entry === 'link' ? '<div class="credit">Enviado por <b>Sherpa</b></div>' : ''}`;
+    ${deskOrder ? num : ''}${share}${pp ? '' : '<button class="btn2 again" data-act="order-again">Hacer otro pedido</button>'}${c.entry === 'link' ? '<div class="credit">Enviado por <b>Sherpa</b></div>' : ''}`;
     if (c.past && c.tailOnly) return tail;   // past-only (Codex rcpt r2): the live screen ignores hold / tailOnly
     const sheet = `<div class="mk-sheet"><div class="mk-handle"></div><div class="mk-title${cc.ok && !sc && !gx ? ' success' : ''}${cc.danger && !sc && !gx ? ' danger' : ''}">${esc(title)}</div>${windowLine}
     ${deskOrder ? '' : num}${segbar}${statusrow}${!sc && st === 'new' && typeof c.pushAsk === 'string' ? c.pushAsk : ''}${pay && pay.notice ? pay.notice : ''}${driverCard}${c.rateHtml || ''}${c.offerHtml || ''}${del || gst ? '' : details}${c.past && c.hold ? '<div data-rc-tail></div>' : tail}</div>`;
@@ -215,5 +221,5 @@
     if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
     return to === 'maps' ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}` : to === 'waze' ? `https://waze.com/ul?ll=${lat},${lng}&navigate=yes` : null;
   }
-  return { orderHtml, helpSheetHtml, navUrl, textLines, statusCopy, pastStatusText, TOKEN_RE, schedPhase, routePoint, fromTracking, clockText, FINAL, PRE_LIVE, SCHED, REVIEW_AFTER_MS };
+  return { orderHtml, helpSheetHtml, navUrl, textLines, statusCopy, pastStatusText, TOKEN_RE, schedPhase, routePoint, fromTracking, clockText, FINAL, PRE_LIVE, SCHED, PAYPEND, REVIEW_AFTER_MS };
 });
