@@ -1103,6 +1103,10 @@ footer.rail-foot{color:var(--pg-muted);font-size:.8rem;padding:0 0 40px}
 .app.desk .flow .col-b{grid-column:2;position:sticky;top:24px;align-self:start;padding-top:24px}
 .app.desk .flow .paybar{grid-column:2;position:static;border:0;margin-top:0;padding-inline:16px}
 .app.desk .flow.px .flowtitle,.app.desk .flow.px .fsec,.app.desk .flow.px .paybar{grid-column:1}
+/* V-10 desktop «Editar dirección» (owner-approved option (b), 11-29, mockup 9BYv8T4V): the title column keeps only the back arrow + title (as
+   «Direcciones»); the whole step — map, fields, any line, «Guardar», «Eliminar dirección» — reads top to bottom in the right column */
+.app.desk .flow.edaddr>.topbar{grid-column:1;grid-row:1/span 4;align-self:start}
+.app.desk .flow.edaddr>:not(.topbar){grid-column:2}
 .app.desk .orderwrap{display:grid;grid-template-columns:minmax(0,1fr) 440px;height:100%}
 .app.desk .order-map{height:100%}
 .app.desk .mk-sheet{margin-top:0;border-radius:0;box-shadow:none;border-left:1px solid var(--line);overflow-y:auto;height:100%}
