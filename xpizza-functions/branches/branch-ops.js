@@ -8,7 +8,7 @@ const { isBrandId, validateBranchIdentity, validateZone } = require('../brands/b
 const { hours7Errors } = require('../schedule/hours-grammar');   // S4 C′: MOVED to the one hours grammar; re-exported below (same object)
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-const PHONE = /^\+[1-9][0-9]{7,14}$/;
+const HN_MOBILE = /^\+504[3789]\d{7}$/;   // B7 r0 §4: the ONE branch-phone rule (a Honduran mobile, exactly as sent: it IS the store WhatsApp, DECISIONS 2026-10-25 Q10) — drafts, materialize and profile edits alike
 const NAME_MAX = 60;
 const ADDRESS_MAX = 120;
 const DEFAULT_ZONE_KM = 5;
@@ -24,7 +24,7 @@ function draftErrors(d) {
   if (!isObj(d)) return ['bad_draft'];
   if (!isBrandId(d.brand_id)) e.push('bad_brand');
   if (!isText(d.location_name, NAME_MAX)) e.push('bad_name');
-  if (typeof d.phone !== 'string' || !PHONE.test(d.phone)) e.push('bad_phone');
+  if (typeof d.phone !== 'string' || !HN_MOBILE.test(d.phone)) e.push('bad_phone');
   if (!isPrep(d.prep_default_min)) e.push('bad_prep');
   if (hours7Errors(d.hours).length) e.push('bad_hours');
   return e;
@@ -103,7 +103,7 @@ function planProfilePatch({ current, patch, expectedVersion }) {
   if (Object.keys(p).some((k) => !(k in GROUP_OF))) errors.push('forbidden_field');
   if (cur.version !== expectedVersion) errors.push('stale_branch');
   if ('location_name' in p && !isText(p.location_name, NAME_MAX)) errors.push('bad_name');
-  if ('phone' in p && (typeof p.phone !== 'string' || !PHONE.test(p.phone))) errors.push('bad_phone');
+  if ('phone' in p && (typeof p.phone !== 'string' || !HN_MOBILE.test(p.phone))) errors.push('bad_phone');
   if ('hours' in p && hours7Errors(p.hours).length) errors.push('bad_hours');
   if ('prep_default_min' in p && !isPrep(p.prep_default_min)) errors.push('bad_prep');
   if (errors.length) return { ok: false, errors };
@@ -140,12 +140,15 @@ function readinessOf(identity, brandId) {   // brandId: the brand the branch bel
 }
 
 // activate (readiness) / deactivate (always) — facts are read by the writer
-function planSetActive({ identity, active, facts, now, expectedVersion }) {
+// firstOpeningOnly (B7 OQ-2): the caller was admitted by `location.activate` — the activation is valid only while the branch is still
+// STAGED. Judged here, under the brand lock, on the same facts that decide staged → member.
+function planSetActive({ identity, active, facts, now, expectedVersion, firstOpeningOnly }) {
   const id = identity || {}; const f = facts || {};
   if (id.version !== expectedVersion) return { ok: false, error: 'stale_branch' };
   if ((id.active === true) === (active === true)) return { ok: false, error: 'noop' };
   const patch = { active: active === true, active_changed_at: now, version: id.version + 1 };
   if (active !== true) return { ok: true, patch, membershipTo: null };
+  if (firstOpeningOnly === true && f.membership !== 'staged') return { ok: false, error: 'not_first_opening' };
   const unmet = [];
   const { gaps } = readinessOf(identity, f.brandId);   // O1b T6: the RAW identity — no { ...id, active: true } masking
   if (gaps.length) unmet.push('identity_invalid');
@@ -177,5 +180,5 @@ function planEnrichLegacy({ rid, identity, brand, input, expectedVersion }) {
   return { ok: true, patch: { ...patch, version: id.version + 1 } };
 }
 
-module.exports = { draftToken, draftVersion, READINESS_CODES, IDENTITY_GAPS, readinessOf, draftErrors, hours7Errors, planMaterialize, planSetLocation, planProfilePatch, planSetActive, planEnrichLegacy,
+module.exports = { HN_MOBILE, draftToken, draftVersion, READINESS_CODES, IDENTITY_GAPS, readinessOf, draftErrors, hours7Errors, planMaterialize, planSetLocation, planProfilePatch, planSetActive, planEnrichLegacy,
   MOVE_QUIET_MS, DEFAULT_ZONE_KM, DAYS };

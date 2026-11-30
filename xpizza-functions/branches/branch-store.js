@@ -94,7 +94,7 @@ const INPUTS_OK = {
   delete_draft: (i) => isObj(i) && isStr(i.rid),
   edit_draft: (i) => isObj(i) && isStr(i.rid) && isObj(i.patch) && isStr(i.token),   // O1b T3c
   materialize: (i) => isObj(i) && isStr(i.rid) && isObj(i.location),
-  activate: (i) => isObj(i) && isStr(i.rid) && Number.isFinite(i.expected_version),
+  activate: (i) => isObj(i) && isStr(i.rid) && Number.isFinite(i.expected_version) && (i.first_opening_only === undefined || i.first_opening_only === true),   // B7 OQ-2
   activate_brand: (i) => i == null || (isObj(i) && (i.open == null || (Array.isArray(i.open) && i.open.every(isStr)))),
   deactivate_brand: (i) => i == null || isObj(i),
 };
@@ -417,7 +417,7 @@ const STEPS = {
 
   // ── one branch's activation (readiness §5, staged → member), under the brand lock ──
   async activate(db, op, callId, clk, ctx) {
-    const brandId = op.brand_id; const { rid, expected_version: ev } = op.inputs || {};
+    const brandId = op.brand_id; const { rid, expected_version: ev, first_opening_only: firstOnly } = op.inputs || {};
     if (!(await renew(db, op, callId, clk))) return LOST;
     let plan = op.plan;
     if (!plan) {
@@ -426,7 +426,7 @@ const STEPS = {
       if (!isObj(identity) || identity.brand_id !== brandId) return fail(db, op, callId, 'not_a_branch');
       const [brand, handhelds] = [await val(db, `brands/${brandId}`), await val(db, `restaurants/${rid}/handhelds`)];
       const facts = await readinessFacts(db, rid, brandId, brand, unrevoked(handhelds), ctx.readers || {});
-      const p = P.planSetActive({ identity, active: true, facts, now: op.at, expectedVersion: ev });
+      const p = P.planSetActive({ identity, active: true, facts, now: op.at, expectedVersion: ev, firstOpeningOnly: firstOnly === true });
       if (!p.ok) return fail(db, op, callId, p.error, p.unmet ? { unmet: p.unmet, ...(p.identity_gaps ? { identity_gaps: p.identity_gaps } : {}) } : {});   // O1b T6: + identity_gaps
       plan = { patch: p.patch, membership_to: p.membershipTo || 'none' };
       if (!(await renew(db, op, callId, clk, 'planned', plan))) return LOST;
@@ -606,12 +606,41 @@ async function updateBranchProfile(db, { rid, patch, expected, now, callId = new
     return runOp(db, brandId, { kind: 'edit_draft', inputs: { rid, patch: isObj(patch) ? patch : {}, token: expected }, at: now }, callId, now, clock, { live: true });
   }
   if (!Number.isSafeInteger(expected) || expected < 0) return { ok: false, error: 'bad_version' };
-  const identity = await val(db, `restaurants/${rid}/identity`);
-  if (!isObj(identity)) return { ok: false, error: (await val(db, `restaurants/${rid}/draft`)) != null ? 'stale_branch' : 'not_a_branch' };
-  const plan = P.planProfilePatch({ current: identity, patch, expectedVersion: expected });
-  if (!plan.ok) return { ok: false, error: plan.errors[0] };
-  const w = await casIdentity(db, rid, expected, plan.patch);
-  return w.ok ? { ok: true, lifecycle: 'identity', version: w.version } : w;
+  const w = await writeIdentityProfile(db, { rid, patch, expectedVersion: expected });
+  if (w.why === 'write') return { ok: true, lifecycle: 'identity', version: w.current.version };
+  if (w.why === 'missing' || w.why === 'malformed') return { ok: false, error: (await val(db, `restaurants/${rid}/draft`)) != null ? 'stale_branch' : 'not_a_branch' };
+  return { ok: false, error: w.error };
+}
+
+// B7 r1 §1 — the ONE writer of a merchant PROFILE edit on an identity (phone / hours / prep_default_min), behind the portal's E2
+// (prep) and E7. Validation, the version comparison AND the no-op decision all happen INSIDE the identity transaction, on the value
+// the transaction itself read; the reply carries that transaction's own snapshot — so a concurrent edit is always answered stale
+// with the winner's record, never «noop» from an earlier read. Every other child is carried through from `cur` exactly as read.
+//   precheck(cur) → a reason string to refuse before the version is compared (E2: its routing / version-range guards), or null
+//   → { why: 'write' | 'noop' | 'stale' | 'missing' | 'malformed' | 'refused' | <precheck reason>, error, current, prior }
+//     `current` = the identity after the transaction (null when absent); `prior` = the record a committed write replaced
+async function writeIdentityProfile(db, { rid, patch, expectedVersion, precheck }) {
+  let why = null; let error = null; let prior = null;
+  const tx = await db.ref(`restaurants/${rid}/identity`).transaction((cur) => {
+    why = null; error = null; prior = null;
+    if (cur === null) { why = 'missing'; return null; }   // null-first safe: an existing node makes the server re-run us
+    if (!isObj(cur)) { why = 'malformed'; return undefined; }
+    const pre = typeof precheck === 'function' ? precheck(cur) : null;
+    if (pre) { why = pre; error = pre; return undefined; }
+    const plan = P.planProfilePatch({ current: cur, patch, expectedVersion });
+    if (!plan.ok) {
+      error = plan.errors[0];
+      why = error === 'stale_branch' ? 'stale' : (error === 'noop' ? 'noop' : 'refused');
+      return undefined;
+    }
+    why = 'write'; prior = cur;
+    return { ...cur, ...plan.patch };
+  }, undefined, false);
+  const snap = tx && tx.snapshot;
+  const current = snap && snap.exists() ? snap.val() : null;
+  if (current === null && why !== 'missing') why = 'missing';   // incl. an absent → absent committed transaction
+  if (why === 'write' && !(tx.committed && isObj(current) && current.version === expectedVersion + 1)) { why = 'unverified'; error = 'unverified'; }
+  return { why, error, current, prior: why === 'write' ? prior : null };
 }
 
 // Sherpa admin: move pin / address (OFF ≥ 10 min, zero live orders) or change the radius
@@ -647,12 +676,13 @@ async function readinessFacts(db, rid, brandId, brand, devices, readers) {
   };
 }
 const unrevoked = (handhelds) => Object.values(isObj(handhelds) ? handhelds : {}).filter((h) => isObj(h) && h.revoked !== true);
-async function setBranchActive(db, { rid, active, expectedVersion, now, callId = newCallId('activate'), clock, readers = {} }) {   // O1b: the portal E8 passes none (emulator: an undefined op_id)
+// firstOpeningOnly (B7 OQ-2): recorded in the locked op's inputs, so the plan made under the brand lock is the one that proves it
+async function setBranchActive(db, { rid, active, expectedVersion, now, callId = newCallId('activate'), clock, readers = {}, firstOpeningOnly = false }) {   // O1b: the portal E8 passes none (emulator: an undefined op_id)
   const identity = await val(db, `restaurants/${rid}/identity`);
   if (!isObj(identity)) return { ok: false, error: 'not_a_branch' };
   if (active === true) {
     if (typeof identity.brand_id !== 'string') return { ok: false, error: 'not_a_branch' };
-    return runOp(db, identity.brand_id, { kind: 'activate', inputs: { rid, expected_version: expectedVersion }, at: now }, callId, now, clock, { live: true, readers });
+    return runOp(db, identity.brand_id, { kind: 'activate', inputs: { rid, expected_version: expectedVersion, ...(firstOpeningOnly === true ? { first_opening_only: true } : {}) }, at: now }, callId, now, clock, { live: true, readers });
   }
   // deactivation: a single-node version CAS (no lifecycle lock) + consequence counts
   const plan = P.planSetActive({ identity, active, facts: {}, now, expectedVersion });
@@ -713,4 +743,4 @@ async function deactivateBrand(db, { brandId, now, callId = newCallId('deactivat
 // projection resync (advisor ruling): a version-only identity bump, so the fenced publish carries an unversioned earlier write
 const bumpIdentityVersion = (db, { rid, expectedVersion }) => casIdentity(db, rid, expectedVersion, { version: expectedVersion + 1 });
 
-module.exports = { readinessFacts, unrevoked, updateBranchProfile, createBrandWithDraft, liveOrders, activateBrand, deactivateBrand, bumpIdentityVersion, createDraft, deleteBranchDraft, materializeBranch, resumeBranchOp, setBranchLocation, setBranchActive, enrichLegacyIdentity, LEASE_MS, opBrandOf };
+module.exports = { readinessFacts, unrevoked, updateBranchProfile, writeIdentityProfile, createBrandWithDraft, liveOrders, activateBrand, deactivateBrand, bumpIdentityVersion, createDraft, deleteBranchDraft, materializeBranch, resumeBranchOp, setBranchLocation, setBranchActive, enrichLegacyIdentity, LEASE_MS, opBrandOf };

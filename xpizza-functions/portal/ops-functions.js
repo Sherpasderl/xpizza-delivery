@@ -36,7 +36,7 @@ exports.getMyBranches = onRequest(READ_OPTS, handler('getMyBranches', C.getMyBra
   () => ({ db: getDatabase(), verifyIdToken, fs: getFirestore() })));
 
 exports.updateBranch = onRequest(WRITE_OPTS, handler('updateBranch', C.updateBranchCore,
-  () => ({ db: getDatabase(), verifyIdToken })));
+  () => ({ db: getDatabase(), verifyIdToken, now: () => Date.now() })));
 
 exports.setBranchPause = onRequest(WRITE_OPTS, handler('setBranchPause', C.setBranchPauseCore,
   () => ({

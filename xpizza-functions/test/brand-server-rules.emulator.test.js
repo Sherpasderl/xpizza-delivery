@@ -2,8 +2,10 @@
  * BRAND-AGNOSTIC SERVER (PLAN-brand-agnostic-server r3 §A / §F / §H + r0 §1.4) — behavioural suite for the server-prerequisite
  * rules, against the RTDB emulator (real rules):
  *   F  identity.uses_platform_factura (B1) is Admin-only: no client create / change / field-delete / multipath-null / omitting
- *      replacement, and no delete of an identity (branded OR unbranded) that carries it; coordinate-only edits still pass
- *   M  identity.display_mark is a 1–2 character string; the B1 flag survives a mark edit
+ *      replacement, and no delete of an identity (branded OR unbranded, flagged OR not). Since B7 §0 the WHOLE identity is
+ *      server-only, so the dispatcher edits this section used to admit (delete of an unflagged legacy identity, coordinate
+ *      edits, a flag-keeping replacement) are denied too
+ *   M  identity.display_mark: no client sets it (B7 §0); its 1–2 character validator text stays pinned by brands-rules.guard
  *   R  drivers/{uid}/return_restaurant_id is server-only (svc-assigner) for every client token; the whole driver node cannot be
  *      deleted by any client; the genuine shift-open batch, the driver-app profile create and dispatcher edits still pass
  *   npm run test:brand-server-rules
@@ -67,35 +69,29 @@ const DRIVER = { name: 'Drv', status: 'returning', active: true, current_shift_i
   await no('F9: dispatcher cannot replace the whole identity OMITTING the flag', disp.ref(idp('tb_norte')).set({ ...IDENT, version: 2 }));
   await no('F10: dispatcher cannot delete a BRANDED identity carrying the flag', disp.ref(idp('tb_centro')).remove());
   await no('F11: dispatcher cannot delete an UNBRANDED identity carrying the flag', disp.ref(idp('tb_norte')).remove());
-  await ok('F12: dispatcher may still delete an unbranded, unflagged identity (legacy behaviour kept)', disp.ref(idp('leg_x')).remove());
-  await ok('F13: dispatcher COORDINATE-only edit on a flagged identity', disp.ref(idp('tb_norte')).update({ hub_lat: 15.6, hub_lng: -88.1, version: 2 }));
-  assert.strictEqual(await raw(`${idp('tb_norte')}/uses_platform_factura`), true, 'F13: the flag must survive a coordinate edit');
-  await ok('F14: dispatcher whole-identity replacement that KEEPS the flag', disp.ref(idp('tb_norte')).set({ ...FLAGGED, version: 3 }));
-  await no('F15: handheld+dispatcher token cannot edit coordinates (write excludes handheld)', hhDisp.ref(idp('tb_norte')).update({ hub_lat: 15.7, version: 4 }));
+  // B7 §0: the identity is server-only — the three dispatcher writes the old rule still admitted are denied
+  await no('F12: dispatcher can no longer delete an unbranded, unflagged identity', disp.ref(idp('leg_x')).remove());
+  await no('F13: dispatcher COORDINATE-only edit on a flagged identity (valid shape, version + 1)', disp.ref(idp('tb_norte')).update({ hub_lat: 15.6, hub_lng: -88.1, version: 2 }));
+  await no('F14: dispatcher whole-identity replacement that KEEPS the flag (valid shape, version + 1)', disp.ref(idp('tb_norte')).set({ ...FLAGGED, version: 2 }));
+  await no('F15: handheld+dispatcher token cannot edit coordinates', hhDisp.ref(idp('tb_norte')).update({ hub_lat: 15.7, version: 2 }));
   await no('F16: handheld+dispatcher token cannot touch the flag', hhDisp.ref(`${idp('tb_norte')}/uses_platform_factura`).remove());
-  // the WRITE asymmetry (identity .write has no customer term): observed result documented by the assertion itself
-  await ok('F17: customer+dispatcher token CAN edit coordinates (identity .write has no customer term — documented asymmetry)', custDisp.ref(idp('tb_norte')).update({ hub_lat: 15.8, version: 4 }));   // O1a: exactly + 1 (F14 left 3)
+  await no('F17: customer+dispatcher token cannot edit coordinates (B7 §0 closes the old asymmetry: the rule had no customer term)', custDisp.ref(idp('tb_norte')).update({ hub_lat: 15.8, version: 2 }));
   await no('F18: customer+dispatcher token cannot modify the flag', custDisp.ref(`${idp('tb_norte')}/uses_platform_factura`).set(false));
   await no('F19: customer+dispatcher token cannot delete the flag', custDisp.ref(`${idp('tb_norte')}/uses_platform_factura`).remove());
   for (const [who, db] of [['kitchen', kit], ['driver', drv], ['anon', anon]]) {
     await no(`F: ${who} cannot set the flag`, db.ref(`${idp('leg_x')}/uses_platform_factura`).set(true));
     await no(`F: ${who} cannot delete a flagged identity`, db.ref(idp('tb_norte')).remove());
   }
-  assert.strictEqual(await raw(`${idp('tb_norte')}/uses_platform_factura`), true, 'F: the flag is still present after every denied attempt');
-  pass('F: the flag is intact after the whole matrix');
+  assert.deepStrictEqual([await raw(idp('tb_norte')), await raw(idp('tb_centro')), await raw(idp('leg_x'))], [FLAGGED, FLAGGED_BRANDED, IDENT], 'F: all three identities byte-identical after every denied attempt');
+  pass('F: the flag and all three identities are intact after the whole matrix');
 
-  // ── M: identity.display_mark ──
+  // ── M: identity.display_mark — no client sets it (B7 §0); each write is a VALID mark with version + 1, so only `.write` decides ──
   await reset();
-  // O1a (advisor ruling): every non-admin identity write bumps version by exactly 1 — each cell carries it, so the mark rule decides
-  await ok("M1: dispatcher sets display_mark 'X' (+ version)", disp.ref(idp('tb_norte')).update({ display_mark: 'X', version: 2 }));
-  await ok("M2: dispatcher sets a 2-char display_mark 'LM' (+ version)", disp.ref(idp('leg_x')).update({ display_mark: 'LM', version: 2 }));
-  await no("M3: empty display_mark ''", disp.ref(idp('leg_x')).update({ display_mark: '', version: 3 }));
-  await no("M4: 3-char display_mark 'XYZ'", disp.ref(idp('leg_x')).update({ display_mark: 'XYZ', version: 3 }));
-  await no('M5: numeric display_mark', disp.ref(idp('leg_x')).update({ display_mark: 7, version: 3 }));
-  await no('M5b: an UNBUMPED mark write is DENIED', disp.ref(`${idp('leg_x')}/display_mark`).set('Z'));
-  assert.strictEqual(await raw(`${idp('tb_norte')}/uses_platform_factura`), true, 'M1: the B1 flag must survive a mark edit');
-  assert.strictEqual(await raw(`${idp('tb_norte')}/display_mark`), 'X');
-  pass('M6: the B1 flag is preserved alongside the mark');
+  await no("M1: dispatcher cannot set display_mark 'X' (+ version)", disp.ref(idp('tb_norte')).update({ display_mark: 'X', version: 2 }));
+  await no("M2: dispatcher cannot set a 2-char display_mark 'LM' (+ version)", disp.ref(idp('leg_x')).update({ display_mark: 'LM', version: 2 }));
+  await no('M5b: nor the leaf alone', disp.ref(`${idp('leg_x')}/display_mark`).set('Z'));
+  assert.deepStrictEqual([await raw(idp('tb_norte')), await raw(idp('leg_x'))], [FLAGGED, IDENT]);
+  pass('M6: both identities byte-identical — no client reaches the mark');
 
   // ── R: drivers/{uid}/return_restaurant_id — server-only; no client delete of a driver node ──
   const rp = `drivers/${DRV}/return_restaurant_id`;

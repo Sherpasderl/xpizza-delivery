@@ -35,8 +35,8 @@ const fixture = () => ({
 });
 const ctx = (uid, token = {}) => ({ uid, token });
 
-const STAGED_OWNER = ['availability.set', 'device.pair', 'device.list', 'device.revoke', 'location.hours', 'location.prep', 'location.contact', 'location.profile', 'team.invite', 'team.revoke'];
-const STAGED_MANAGER = ['availability.set', 'device.pair', 'device.list', 'device.revoke', 'location.hours', 'location.prep', 'location.contact'];
+const STAGED_OWNER = ['availability.set', 'device.pair', 'device.list', 'device.revoke', 'location.hours', 'location.prep', 'location.contact', 'location.profile', 'location.activate', 'team.invite', 'team.revoke'];   // + location.activate (B7 OQ-2: a first opening)
+const STAGED_MANAGER = ['availability.set', 'device.pair', 'device.list', 'device.revoke', 'location.hours', 'location.prep', 'location.contact', 'location.activate'];
 const sorted = (xs) => [...xs].sort();
 
 test('T1 resolveLocation: a staged rid resolves to its brand with state staged', async () => {
@@ -74,7 +74,11 @@ test('T1 member / retired / unknown capsFor are byte-identical to acf32fc8 (gold
       assert.deepStrictEqual(caps.filter((c) => MARKETING_CAPS.includes(c)).sort(), [...new Set(mk)].sort(), `marketing caps ${st} ${JSON.stringify(facts)}`);
     }
   }
-  assert.deepStrictEqual(M.CAP_NAMES, [...BASE.CAP_NAMES, ...MARKETING_CAPS], 'the location capability table is acf32fc8 + the two marketing capabilities, nothing else');
+  // + B7 OQ-2: location.activate, registered right after location.profile with NO role column (the loop above proves no member / retired /
+  // unknown combination holds it; STAGED-OWNER-CAPS / STAGED-MANAGER-CAPS prove who does)
+  const withActivate = BASE.CAP_NAMES.flatMap((c) => (c === 'location.profile' ? [c, 'location.activate'] : [c]));
+  assert.deepStrictEqual(M.CAP_NAMES, [...withActivate, ...MARKETING_CAPS], 'the location capability table is acf32fc8 + location.activate + the two marketing capabilities, nothing else');
+  assert.deepStrictEqual(M.CAPABILITIES['location.activate'], {}, 'location.activate has no role column');
 });
 const MARKETING_CAPS = Object.freeze(['marketing.read', 'marketing.edit']);
 

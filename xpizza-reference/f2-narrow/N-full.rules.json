@@ -941,7 +941,7 @@
         },
         "identity": {
           ".read": "auth != null && auth.token.handheld !== true && auth.token.customer !== true",
-          ".write": "auth != null && auth.token.handheld !== true && root.child('dispatchers').child(auth.uid).exists() && (newData.exists() || !data.child('brand_id').exists()) && (newData.exists() || !data.child('uses_platform_factura').exists()) && (!data.child('brand_id').exists() || root.child('brands').child($restaurant_id).child('activation').child('state').val() === 'legacy')",
+          ".write": false,
           ".validate": "newData.hasChildren(['name','hub_lat','hub_lng','phone','whatsapp_instance','whatsapp_enabled','delivery_radius_km','hours','active','version']) && newData.child('brand_id').val() === data.child('brand_id').val() && newData.child('uses_platform_factura').val() === data.child('uses_platform_factura').val() && (!data.exists() || newData.child('version').val() === data.child('version').val() + 1)",
           "display_mark": {
             ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 2"

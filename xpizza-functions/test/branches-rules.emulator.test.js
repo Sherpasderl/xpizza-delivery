@@ -3,8 +3,7 @@
  * behavioural suite against the RTDB emulator:
  *   N  server-only: brand_ops, branch_op_ids, rid_reservations, brand_branch_names, route_pins, restaurants/{rid}/draft —
  *      no client role (dispatcher, kitchen, driver, handheld, customer, anon) reads or writes any of them
- *   H  identity hours (same-day, 7 named days, {open[,start,end]}), address, active_changed_at validators — every cell carries a
- *      valid version + 1, so the validator under test is what decides
+ *   H  identity is server-only (B7 §0): the dispatcher writes this section used to admit are denied; the node stays byte-identical
  *   W  the branch-store WRITERS round-trip through REAL RTDB transactions (Admin SDK, incl. its cached-null first pass): draft →
  *      materialize → staged; activateBrand; the fenced projection publish; a version-only resync bump
  *   npm run test:branches-rules
@@ -62,29 +61,15 @@ const NOW = 1_800_000_000_000;
   for (const p of NODES) assert.ok(await raw(p), `${p} intact`);
   pass('N: every server-only node is intact after the whole matrix');
 
-  // ── H: identity validators (each with a valid version + 1; leg_x starts at 1) ──
-  let v = 1;
-  const at = (fields) => disp.ref('restaurants/leg_x/identity').update({ ...fields, version: v + 1 });
-  const yes = async (l, fields) => { await ok(l, at(fields)); v += 1; };
-  await yes('H1: a full 7-day same-day schedule', { hours: H7 });
-  await no('H2: an unknown day key', at({ hours: { ...H7, xyz: DAY } }));
-  await no('H3: a closed day carrying times', at({ hours: { ...H7, mon: { open: false, start: '10:00', end: '11:00' } } }));
-  await no('H4: an open day without times', at({ hours: { ...H7, tue: { open: true } } }));
-  await no('H5: start == end', at({ hours: { ...H7, tue: { open: true, start: '11:00', end: '11:00' } } }));
-  await no('H6: overnight (end before start)', at({ hours: { ...H7, tue: { open: true, start: '22:00', end: '02:00' } } }));
-  await no("H7: '24:00' is not a time", at({ hours: { ...H7, tue: { open: true, start: '11:00', end: '24:00' } } }));
-  await no('H8: an extra key on a day', at({ hours: { ...H7, tue: { ...DAY, note: 'x' } } }));
-  await no('H9: open not boolean', at({ hours: { ...H7, tue: { open: 'yes', start: '11:00', end: '22:00' } } }));
-  await yes('H10: address_line + address_reference', { address_line: 'Blvd 1', address_reference: 'frente al parque' });
-  await no("H11: address_line ''", at({ address_line: '' }));
-  await no('H12: address_line 121 chars', at({ address_line: 'a'.repeat(121) }));
-  await no('H13: address_reference 121 chars', at({ address_reference: 'a'.repeat(121) }));
-  await yes('H14: active_changed_at number', { active_changed_at: NOW });
-  await no('H15: active_changed_at string', at({ active_changed_at: 'now' }));
-  await no('H16: hub_lat 91', at({ hub_lat: 91 }));
-  await no('H17: hub_lng -181', at({ hub_lng: -181 }));
-  await no('H18: a write WITHOUT the version bump', disp.ref('restaurants/leg_x/identity/address_line').set('Otra'));
-  assert.strictEqual(await raw('restaurants/leg_x/identity/version'), v); pass(`H: leg_x at version ${v} — exactly one bump per allowed write, none for a denied one`);
+  // ── H: identity is SERVER-ONLY since B7 §0 — the writes this section used to admit (each a valid shape with version + 1) are now
+  //    denied, so no client can reach the hours / address / hub validators at all (their text stays pinned by
+  //    branches-rules.guard.test.js; the full per-field denial matrix over all three rules variants is test/b7-identity-server-only-rules) ──
+  const at = (fields) => disp.ref('restaurants/leg_x/identity').update({ ...fields, version: 2 });
+  await no('H1: a dispatcher can no longer write a valid 7-day schedule', at({ hours: H7 }));
+  await no('H10: a dispatcher can no longer write address_line + address_reference', at({ address_line: 'Blvd 1', address_reference: 'frente al parque' }));
+  await no('H14: a dispatcher can no longer write active_changed_at', at({ active_changed_at: NOW }));
+  await no('H18: nor one leaf', disp.ref('restaurants/leg_x/identity/address_line').set('Otra'));
+  assert.deepStrictEqual(await raw('restaurants/leg_x/identity'), IDENT); pass('H: leg_x byte-identical — no client write reaches the identity');
 
   // ── W: the writers over REAL RTDB transactions (Admin) ──
   let out;

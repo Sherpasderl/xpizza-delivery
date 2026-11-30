@@ -5,7 +5,7 @@
 //   E6  createBranchDraftCore   POST { op_id, brand_id, location_name, phone, hours, prep_default_min }   brand.locations
 //   E7  updateBranchProfileCore POST { rid, expectedVersion, patch ⊆ { phone, hours, prep_default_min } }  per field group / drafts
 //                                     brand.locations; a location_name → 409 rename_cli_only (plan r3)
-//   E8  setBranchActiveCore     POST { rid, expectedVersion, active }                                     brand.locations
+//   E8  setBranchActiveCore     POST { rid, expectedVersion, active }                                     brand.locations; ON also by location.activate (a first opening)
 //   E10 deleteBranchDraftCore   POST { rid, expectedVersion }                                             brand.locations
 //
 // ORDER (every write endpoint): method → body shape (incl. the allowlist, rename_cli_only, Q10 phone) → the write gate
@@ -23,7 +23,7 @@ const S = require('../branches/branch-store');
 const P = require('../branches/branch-ops');
 const { draftBinding } = require('../branches/drafts');
 const { portalReaders } = require('../branches/readiness-readers');
-const B = require('../brands/brand-store');
+const { publishAfterCommit, PUBLISH_TIMEOUT_MS } = require('./projection-publish');   // B7: shared with E2 (portal/ops-core.js)
 
 const reply = (status, body) => ({ status, body });
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -33,7 +33,6 @@ const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const E6_KEYS = Object.freeze(['brand_id', 'hours', 'location_name', 'op_id', 'phone', 'prep_default_min']);
 // E7: the field groups and the capability each needs (location_name never reaches this map — rename_cli_only first)
 const GROUP_CAP = Object.freeze({ location_name: 'location.profile', phone: 'location.contact', hours: 'location.hours', prep_default_min: 'location.prep' });
-const PUBLISH_TIMEOUT_MS = 3000;
 const isToken = (v) => (Number.isSafeInteger(v) && v >= 0) || (typeof v === 'string' && v.length > 0 && v.length <= 200);
 
 const STATUS = {
@@ -58,38 +57,21 @@ async function brandOwner(db, ctx, brandId) {
   const a = await resolveBrandAccess({ db }, ctx, brandId);
   if (a && a.ok === true && can(a, 'brand.locations')) return { access: a };
   if (a && a.code === 'unavailable') return { fail: refuse('unavailable', { retryable: true }) };
-  return { fail: refuse('not_authorized') };
+  return { fail: refuse('not_authorized'), denied: true };   // denied = a definite "not the brand owner" (never an unavailable read)
 }
 // a branch's legacy status: the member rid of a brand whose activation.state is 'legacy' (R-LEGACY)
 function isLegacyBranch(brand, rid) {
   return isObj(brand) && isObj(brand.activation) && brand.activation.state === 'legacy' && isObj(brand.locations) && brand.locations[rid] === 'member';
 }
 
-// best-effort fenced publish after a committed mutation of a MEMBER branch → 'published' | 'superseded' | 'deferred'
-async function publishAfterCommit(deps, brandId, rid) {
-  const { db, now = () => Date.now(), publishTimeoutMs = PUBLISH_TIMEOUT_MS, log = console } = deps;
-  let outcome; let reason = null;
-  try {
-    let timer;
-    const expiry = new Promise((resolve) => { timer = setTimeout(() => resolve({ timedOut: true }), publishTimeoutMs); });
-    const r = await Promise.race([B.publishBrandProjection(db, brandId, { now: now() }), expiry]).finally(() => clearTimeout(timer));
-    if (r && r.timedOut) { outcome = 'deferred'; reason = 'timeout'; } else if (r && r.ok === true) outcome = r.superseded ? 'superseded' : 'published';
-    else { outcome = 'deferred'; reason = (r && r.error) || 'refused'; }
-  } catch (e) {
-    outcome = 'deferred'; reason = 'exception';
-  }
-  if (outcome === 'deferred') {
-    // the alert is best-effort and BOUNDED too (Codex build r1 #3): a stalled alert transaction never holds the reply
-    try {
-      let t2;
-      const capped = new Promise((resolve) => { t2 = setTimeout(() => resolve('alert_timeout'), publishTimeoutMs); });
-      const a = await Promise.race([B.raiseProjectionStale(db, brandId, { rid, reason, at: now() }), capped]).finally(() => clearTimeout(t2));
-      if (a === 'alert_timeout') log.warn('projection_stale_alert_failed', JSON.stringify({ brandId, rid, reason, why: 'timeout' }));
-    } catch (e) { log.warn('projection_stale_alert_failed', JSON.stringify({ brandId, rid, reason })); }
-    log.warn('projection_deferred', JSON.stringify({ brandId, rid, reason }));
-  }
-  return outcome;
-}
+// B7 r1 §2 — what a stale answer carries, ONLY for a caller already authorized for the rid: the current version and the profile
+// fields THIS caller may edit (by its capabilities — never a role name).
+const editableFor = (access, identity) => {
+  const id = isObj(identity) ? identity : {};
+  const shown = { phone: typeof id.phone === 'string' ? id.phone : null, hours: isObj(id.hours) ? id.hours : null, prep_default_min: Number.isInteger(id.prep_default_min) ? id.prep_default_min : null };
+  return Object.fromEntries(Object.keys(shown).filter((k) => can(access, GROUP_CAP[k])).map((k) => [k, shown[k]]));
+};
+const staleIdentity = (access, identity) => refuse('stale_branch', isObj(identity) && Number.isSafeInteger(identity.version) ? { identity_version: identity.version, editable: editableFor(access, identity) } : {});
 
 // ── E6 createBranchDraft ────────────────────────────────────────────────────────────────────────────────────────────────────
 async function createBranchDraftCore(deps, req) {
@@ -142,7 +124,14 @@ async function updateBranchProfileCore(deps, req) {
   if (isDraft) {   // drafts: OWNER-only, by brand.locations on the draft's own brand (R-DRAFT)
     const d = await val(db, `restaurants/${rid}/draft`);
     brandId = isObj(d) && isBrandId(d.brand_id) ? d.brand_id : null;
-    if (!brandId) return refuse((await val(db, `restaurants/${rid}/identity`)) != null ? 'stale_branch' : 'not_a_draft');
+    if (!brandId) {   // no draft. Materialized meanwhile (an identity)? Its brand's OWNER gets the bare stale; nobody else learns it (B7 r1 §2 / r2 §1)
+      if ((await val(db, `restaurants/${rid}/identity`)) == null) return refuse('not_a_draft');
+      let loc;
+      try { loc = await resolveLocation(db, rid); } catch (e) { return refuse('unavailable', { retryable: true }); }
+      if (!loc || loc.state === 'unknown' || !isBrandId(loc.brandId)) return refuse('not_authorized');
+      const o = await brandOwner(db, g.ctx, loc.brandId);
+      return o.fail || refuse('stale_branch');
+    }
     const o = await brandOwner(db, g.ctx, brandId);
     if (o.fail) return o.fail;
   } else {         // an identity: EVERY field group authorized before any write (mixed patches)
@@ -157,15 +146,28 @@ async function updateBranchProfileCore(deps, req) {
     if (!Object.values(GROUP_CAP).some((c) => can(a, c))) return refuse('not_authorized');   // no profile capability here at all
     if (Object.keys(patch).some((k) => !can(a, GROUP_CAP[k]))) return refuse('forbidden_field');   // a group this caller may not edit
     brandId = a.brandId; member = a.state === 'member';
+    // the ONE identity profile writer (B7 r1 §1): the version and the no-op are decided inside its transaction
+    let w;
+    try { w = await S.writeIdentityProfile(db, { rid, patch, expectedVersion }); } catch (e) { return refuse('unavailable', { retryable: true }); }
+    if (w.why === 'write') {
+      const out = { version: w.current.version, lifecycle: 'identity' };
+      if (member) out.projection = await publishAfterCommit(deps, brandId, rid);
+      return reply(200, out);
+    }
+    if (w.why === 'noop') return reply(200, { noop: true });
+    if (w.why === 'stale') return staleIdentity(a, w.current);
+    if (w.why === 'missing' || w.why === 'malformed') return refuse('not_a_branch');
+    return refuse(w.why === 'refused' && w.error ? w.error : 'unavailable', w.why === 'refused' ? {} : { retryable: true });
   }
   let r;
   try { r = await S.updateBranchProfile(db, { rid, patch, expected: expectedVersion, now: (deps.now || Date.now)(), clock: deps.clock }); } catch (e) { return refuse('unavailable', { retryable: true }); }
-  if (r && r.ok === true) {
-    const out = { version: r.version, lifecycle: r.lifecycle };
-    if (!isDraft && member) out.projection = await publishAfterCommit(deps, brandId, rid);
-    return reply(200, out);
-  }
+  if (r && r.ok === true) return reply(200, { version: r.version, lifecycle: r.lifecycle });
   if (r && r.error === 'noop') return reply(200, { noop: true });
+  if (r && r.error === 'stale_branch') {   // the draft shape: the current OPAQUE token, never an identity version; a draft that is gone → the bare stale
+    let d = null;
+    try { d = await val(db, `restaurants/${rid}/draft`); } catch (e) { d = null; }
+    return refuse('stale_branch', isObj(d) && d.brand_id === brandId ? { draft_token: P.draftToken(d), draft: { phone: typeof d.phone === 'string' ? d.phone : null, hours: isObj(d.hours) ? d.hours : null, prep_default_min: Number.isInteger(d.prep_default_min) ? d.prep_default_min : null } } : {});
+  }
   return refuse((r && r.error) || 'unavailable');
 }
 
@@ -186,12 +188,21 @@ async function setBranchActiveCore(deps, req) {
   try { loc = await resolveLocation(db, rid); } catch (e) { return refuse('unavailable', { retryable: true }); }
   if (!loc || loc.state === 'unknown' || !isBrandId(loc.brandId)) return refuse('not_a_branch');
   const brandId = loc.brandId;
+  // admission, by DIRECTION (B7 OQ-2): OFF is the brand owner's alone. ON is the brand owner's, or — for a branch's FIRST opening
+  // only — a caller whose access to THIS rid carries location.activate (the staged branch's own manager).
+  let firstOpeningOnly = false;
   const o = await brandOwner(db, g.ctx, brandId);
-  if (o.fail) return o.fail;
+  if (o.fail) {
+    if (active !== true || o.denied !== true) return o.fail;
+    const a = await resolveAccess({ db }, g.ctx, rid);
+    if (a && a.code === 'unavailable') return refuse('unavailable', { retryable: true });
+    if (!(a && a.ok === true && can(a, 'location.activate'))) return o.fail;
+    firstOpeningOnly = true;   // re-proved by the writer under the brand lock (the branch must still be staged at commit)
+  }
   if (isLegacyBranch(loc.rec, rid)) return refuse('legacy_branch');   // R-LEGACY: before ANY mutation, both directions
   let r;
   try {
-    r = await S.setBranchActive(db, { rid, active, expectedVersion, now: (deps.now || Date.now)(), clock: deps.clock, readers: portalReaders(db, brandId) });
+    r = await S.setBranchActive(db, { rid, active, expectedVersion, now: (deps.now || Date.now)(), clock: deps.clock, readers: portalReaders(db, brandId), firstOpeningOnly });
   } catch (e) { return refuse('unavailable', { retryable: true }); }
   if (r && r.ok === true) {
     const out = { ok: true, state: r.state };
@@ -201,6 +212,14 @@ async function setBranchActiveCore(deps, req) {
   }
   if (r && r.error === 'noop') return reply(200, { noop: true });
   if (r && r.error === 'not_ready') return refuse('not_ready', { unmet: r.unmet, ...(r.identity_gaps ? { identity_gaps: r.identity_gaps } : {}) });
+  if (r && r.error === 'not_first_opening') return refuse('not_authorized');   // the branch opened before: a manager's capability is gone (no new wire code)
+  if (r && r.error === 'stale_branch') {   // B7 r1 §2: the caller is authorized — the current record rides along; a failed read → the bare stale
+    try {
+      const a = await resolveAccess({ db }, g.ctx, rid);
+      if (a && a.ok === true) return staleIdentity(a, await val(db, `restaurants/${rid}/identity`));
+    } catch (e) { /* the bare stale below */ }
+    return refuse('stale_branch');
+  }
   return refuse((r && r.error) || 'unavailable');
 }
 

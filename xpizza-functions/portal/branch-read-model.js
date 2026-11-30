@@ -4,7 +4,7 @@
 //   rows (a member / staged branch the caller already sees): lifecycle staged|inactive|active, profile {location_name, phone, hours,
 //     prep_default_min}, location read-only {address_line, address_reference, hub, zone_radius_km}, legacy:true on a legacy branch,
 //     version (the CAS token — the identity's integer version), readiness {unmet, identity_gaps?} for OWNER rows of staged / inactive
-//     non-legacy branches (the SAME facts and planner E8 uses; a failed fact read omits readiness for that row, never guesses);
+//     non-legacy branches, and for a row whose caps carry location.activate (B7 OQ-2: the staged branch's own manager) (the SAME facts and planner E8 uses; a failed fact read omits readiness for that row, never guesses);
 //   brands: + the brands the caller OWNS with no visible row (a draft-only brand), and per brand caps (brand.locations for its owner),
 //     activation, drafts (owner only: lifecycle 'draft', profile, location:null, pending_location:true, version = the draft token).
 // The profile / location fields ride only where 1a already returns operational fields (an operational capability).
@@ -53,7 +53,8 @@ async function extendE1(db, ctx, { brands, branches }) {
     row.location = locationOf(identity);
     if (legacy) row.legacy = true;
     row.version = row.identity_version;
-    if (row.role === 'owner' && !legacy && row.lifecycle !== 'active') {
+    // B7 OQ-2 (R2-3): the owner's condition is kept; a row holding location.activate (a staged branch's manager) sees it too
+    if ((row.role === 'owner' || (Array.isArray(row.caps) && row.caps.includes('location.activate'))) && !legacy && row.lifecycle !== 'active') {
       const r = await readinessOfRow(db, row.rid, row.brand_id, brand, identity);
       if (r) row.readiness = r;
     }

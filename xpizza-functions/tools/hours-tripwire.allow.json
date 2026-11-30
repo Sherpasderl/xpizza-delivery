@@ -45,24 +45,24 @@
   },
   {
     "file": "access/membership.js",
-    "line_sha256": "fcc1d9b32c0a15dd713684d4455bf12045991f3d0967434fb781c4a597601a49",
+    "line_sha256": "df3ceeb3b67572f5f093dd5c839c602ab092a9845aabcebadde3abbe7be67404",
     "occurrence": 1,
     "rules": [
       "R1"
     ],
-    "line": 52,
+    "line": 55,
     "text": "owner: Object.freeze(['availability.set', 'device.pair', 'device.revoke', 'device.list', 'location.hours', 'location.prep', 'location.contact', 'location.profil",
     "reason": "R1 false positive: the location.hours PERMISSION key, not a read"
   },
   {
     "file": "access/membership.js",
-    "line_sha256": "973cb78fecb242c42c0ebe15ae8bbe15825b490ad1c9534dad96c9e6110fb86e",
+    "line_sha256": "0e00145ffa593e851e8d5ba78ba46ad615b1b731f2ce8a047a22c0c416d7bd33",
     "occurrence": 1,
     "rules": [
       "R1"
     ],
-    "line": 53,
-    "text": "manager: Object.freeze(['availability.set', 'device.pair', 'device.revoke', 'device.list', 'location.hours', 'location.prep', 'location.contact']),",
+    "line": 56,
+    "text": "manager: Object.freeze(['availability.set', 'device.pair', 'device.revoke', 'device.list', 'location.hours', 'location.prep', 'location.contact', 'location.acti",
     "reason": "R1 false positive: the location.hours PERMISSION key, not a read"
   },
   {
@@ -185,6 +185,17 @@
     "line": 24,
     "text": "const DRAFT_KEYS = ['brand_id', 'location_name', 'phone', 'hours', 'prep_default_min'];",
     "reason": "R1 false positive: the draft key list (writer), no parser"
+  },
+  {
+    "file": "branches/branch-store.js",
+    "line_sha256": "74c6ca2acf97d9b26741b5d12490526c3656bf4936d8f95efabfaab45931616e",
+    "occurrence": 1,
+    "rules": [
+      "R4"
+    ],
+    "line": 624,
+    "text": "const tx = await db.ref(`restaurants/${rid}/identity`).transaction((cur) => {",
+    "reason": "R4: the ONE identity profile transaction (writeIdentityProfile, B7 r1 §1; moved from portal/ops-core.js) — writes validated fields, never interprets hours"
   },
   {
     "file": "branches/branches-admin-core.js",
@@ -451,6 +462,28 @@
     "reason": "E6 portal writer: hours key/capability plumbing; validated by the grammar via branch-ops"
   },
   {
+    "file": "portal/branch-lifecycle-core.js",
+    "line_sha256": "054d7332e0a662a8201caca033afe604a1e5db73d49c8b07c5c8f35a01449d2c",
+    "occurrence": 1,
+    "rules": [
+      "R1"
+    ],
+    "line": 71,
+    "text": "const shown = { phone: typeof id.phone === 'string' ? id.phone : null, hours: isObj(id.hours) ? id.hours : null, prep_default_min: Number.isInteger(id.prep_defa",
+    "reason": "R1: B7 r1 §2 stale reply echoes the stored identity hours verbatim to an authorized caller (no interpretation)"
+  },
+  {
+    "file": "portal/branch-lifecycle-core.js",
+    "line_sha256": "6f82c83d74cd61232e75dd50976021d299cdb3215f774ae94279c344a08209a8",
+    "occurrence": 1,
+    "rules": [
+      "R1"
+    ],
+    "line": 169,
+    "text": "return refuse('stale_branch', isObj(d) && d.brand_id === brandId ? { draft_token: P.draftToken(d), draft: { phone: typeof d.phone === 'string' ? d.phone : null,",
+    "reason": "R1: B7 r1 §2 stale reply echoes the stored draft hours verbatim to an authorized caller (no interpretation)"
+  },
+  {
     "file": "portal/branch-read-model.js",
     "line_sha256": "4f5d42d93579dd1e0ea1cfd56561280dc216a380ccf47d1cfb7a6f9e6c7ed43e",
     "occurrence": 1,
@@ -482,17 +515,6 @@
     "line": 7,
     "text": "const snap = await db.ref(`restaurants/${rid}/identity/name`).get();",
     "reason": "R4 false positive: identity/name read"
-  },
-  {
-    "file": "portal/ops-core.js",
-    "line_sha256": "1d3aad472b032ad33fde749ecd680cd30c2ef9b803e87f3181010604fd36f1fa",
-    "occurrence": 1,
-    "rules": [
-      "R4"
-    ],
-    "line": 203,
-    "text": "tx = await db.ref(`restaurants/${rid}/identity`).transaction((cur) => {",
-    "reason": "R4: the ops-core identity transaction (prep writer); the hours lines are G1-pinned (L9)"
   },
   {
     "file": "restaurant-config.js",

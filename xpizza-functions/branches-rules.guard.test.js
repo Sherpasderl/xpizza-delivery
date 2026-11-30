@@ -4,8 +4,8 @@
 // (test/branches-rules.emulator.test.js); this pins the shapes so a later edit cannot drop them silently.
 //   1. server-only: brand_ops (the per-brand lifecycle lock), branch_op_ids, rid_reservations, brand_branch_names, route_pins (root) and restaurants/{rid}/draft
 //      are explicit {.read:false, .write:false} with NO grant beneath.
-//   2. identity: a client (dispatcher) write is allowed only for an un-branded identity or a LEGACY brand's own branch; every
-//      non-admin write must bump version by EXACTLY 1; hub ranges; address / active_changed_at / same-day 7-day hours validators.
+//   2. identity: NO client writes it (B7 §0: `.write` is false in all three rules variants — server writers only); the validators
+//      stay: version bumps by EXACTLY 1; hub ranges; address / active_changed_at / same-day 7-day hours.
 //   3. NO live client identity writer: no client app source writes (set / update / transaction / remove / push) a path containing
 //      `/identity` — the premise that lets rule 2 ship without breaking anything live (sensitivity: a planted writer is caught).
 // Run: node branches-rules.guard.test.js
@@ -38,21 +38,26 @@ assert.ok(!('.write' in rules) && !('.write' in rules.restaurants), 'FAIL: no ro
 ok('server-only: the 5 orchestration roots + restaurants/{rid}/draft are explicit denies with no grant beneath; no cascading parent grant');
 
 const id = R.identity;
-assert.ok(id['.write'].endsWith("&& (!data.child('brand_id').exists() || root.child('brands').child($restaurant_id).child('activation').child('state').val() === 'legacy')"),
-  'FAIL: identity .write must end with the legacy-state guard (a client writes only an un-branded or a legacy brand\'s own identity)');
+// B7 §0 (rule 2): NO client writes the identity — in all three rules variants. The validators below stay as written.
+for (const v of ['database.rules.json', 'f2-narrow/N-human.rules.json', 'f2-narrow/N-full.rules.json']) {
+  const vid = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'xpizza-reference', v), 'utf8')).rules.restaurants.$restaurant_id.identity;
+  assert.strictEqual(vid['.write'], false, `FAIL: ${v} — restaurants/{rid}/identity .write must be false (server writers only)`);
+  assert.deepStrictEqual(Object.entries(vid).filter(([k, x]) => k !== '.write' && JSON.stringify(x).includes('".write"')), [], `FAIL: ${v} — no grant beneath the identity`);
+}
 assert.ok(id['.validate'].endsWith("&& (!data.exists() || newData.child('version').val() === data.child('version').val() + 1)"),
   'FAIL: identity .validate must require version + 1 on every non-admin write');
 assert.strictEqual(id.version['.validate'], "newData.isNumber() && (!data.exists() || newData.val() === data.val() + 1)");
-assert.strictEqual(id.hub_lat['.validate'], 'newData.isNumber() && newData.val() >= -90 && newData.val() <= 90');
+assert.strictEqual(id.hub_lat['.validate'], 'newData.isNumber() && newData.val() >= -90 && newData.val() <= 90', 'FAIL: hub_lat is a number in [-90, 90]');
 assert.strictEqual(id.hub_lng['.validate'], 'newData.isNumber() && newData.val() >= -180 && newData.val() <= 180');
 assert.strictEqual(id.active_changed_at['.validate'], 'newData.isNumber()');
-assert.match(id.address_line['.validate'], /length >= 1 && newData\.val\(\)\.length <= 120/);
+assert.match(id.address_line['.validate'], /length >= 1 && newData\.val\(\)\.length <= 120/, 'FAIL: address_line is 1–120 characters');
 assert.match(id.address_reference['.validate'], /length <= 120/);
 const day = id.hours.$day;
 for (const d of ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']) assert.ok(day['.validate'].includes(`$day === '${d}'`), `FAIL: hours admits ${d}`);
 assert.ok(/start'\)\.val\(\) < newData\.child\('end'\)\.val\(\)/.test(day['.validate']), 'FAIL: hours are same-day (start < end)');
+assert.ok(day['.validate'].includes("newData.child('open').val() === false ? !newData.hasChildren(['start']) && !newData.hasChildren(['end']) : ("), 'FAIL: a closed day carries no times');
 assert.strictEqual(day.$other['.validate'], false, 'FAIL: a day carries only open / start / end');
-ok('identity: legacy-state write guard; version EXACTLY +1 on every non-admin write (node + leaf); hub ranges; address / active_changed_at / same-day 7-day hours validators');
+ok('identity: server-only in all three rules variants (no client write, no grant beneath); version EXACTLY +1 on every non-admin write (node + leaf); hub ranges; address / active_changed_at / same-day 7-day hours validators');
 
 // 3. no live client identity writer
 const CLIENT_DIRS = ['xpizza-dashboard', 'xpizza-dispatch', 'xpizza-dispatch-mobile', 'xpizza-portal', 'xpizza-kitchen', 'xpizza-handheld', 'xpizza-orders',

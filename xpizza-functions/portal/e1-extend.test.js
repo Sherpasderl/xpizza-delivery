@@ -92,9 +92,9 @@ const strip = (body) => ({ ...body, brands: body.brands.map((b) => Object.fromEn
     assert.deepStrictEqual(tb.drafts, [{ rid: 'tb_brand_plaza', brand_id: 'tb_brand', lifecycle: 'draft', profile: { location_name: 'Plaza', phone: '+50471234567', hours: H7, prep_default_min: 25 }, location: null, pending_location: true, version: 'd.opP.c1.0' }], 'E1-DRAFTS owner');
     const m = (await C.getMyBranchesCore(deps(world()), get('mgrSur'))).body;
     assert.deepStrictEqual(m.brands.map((b) => [b.brand_id, b.caps, 'drafts' in b]), [['tb_brand', [], false]], 'E1-MANAGER no brand caps, no drafts');
-    assert.ok(!('readiness' in m.branches[0]), 'a manager row carries no readiness');
+    assert.ok(!('readiness' in m.branches[0]), 'a manager row on an ACTIVE branch carries no readiness');
     const me = (await C.getMyBranchesCore(deps(world()), get('mgrEst'))).body.branches.find((b) => b.rid === 'tb_este');
-    assert.deepStrictEqual([me.lifecycle, 'readiness' in me], ['staged', false], 'a manager row carries no readiness — even on a STAGED branch');
+    assert.deepStrictEqual([me.lifecycle, me.readiness], ['staged', row('tb_este').readiness], 'B7 OQ-2: the STAGED branch\'s own manager (location.activate) sees the SAME readiness its owner sees');
     ok('added fields: lifecycle / profile / location / version per row; owner readiness for staged / inactive (gaps, no address gap); legacy flagged; brand caps / activation / drafts owner-only');
   }
 

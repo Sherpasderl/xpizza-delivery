@@ -713,6 +713,10 @@
    "count": 1,
    "disposition": "GATED-LISTEN"
   },
+  "payments/bulk-discard.js|bulkDiscard|once|orders/{}": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
   "payments/review-attest.js|attestManualReview|once|orders/{}": {
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
@@ -786,6 +790,10 @@
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
   "payments/sdk/token-queue.js|drainProviderDeletes|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payments/sweep-exit.js|exitPastWindow|once|payment_attempts": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -1168,14 +1176,6 @@
   "unassign-core.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "payments/bulk-discard.js|bulkDiscard|once|orders/{}": {
-   "count": 1,
-   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
-  },
-  "payments/sweep-exit.js|exitPastWindow|once|payment_attempts": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   }
  },
  "fingerprints": {
@@ -1268,10 +1268,13 @@
    "photos/functions.js|exports.photoUploadStart > photos/functions.js|handle > photos/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|val",
    "portal/branch-lifecycle-core.js|createBranchDraftCore > portal/branch-lifecycle-core.js|brandOwner > access/membership.js|resolveBrandAccess > access/membership.js|val",
    "portal/branch-lifecycle-core.js|deleteBranchDraftCore > portal/branch-lifecycle-core.js|brandOwner > access/membership.js|resolveBrandAccess > access/membership.js|val",
+   "portal/branch-lifecycle-core.js|setBranchActiveCore > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
+   "portal/branch-lifecycle-core.js|setBranchActiveCore > access/membership.js|resolveAccess > access/membership.js|val",
    "portal/branch-lifecycle-core.js|setBranchActiveCore > access/membership.js|resolveLocation > access/membership.js|val",
    "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|brandOwner > access/membership.js|resolveBrandAccess > access/membership.js|val",
    "portal/branch-lifecycle-core.js|updateBranchProfileCore > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "portal/branch-lifecycle-core.js|updateBranchProfileCore > access/membership.js|resolveAccess > access/membership.js|val",
+   "portal/branch-lifecycle-core.js|updateBranchProfileCore > access/membership.js|resolveLocation > access/membership.js|val",
    "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/branch-lifecycle-core.js|brandOwner > access/membership.js|resolveBrandAccess > access/membership.js|val",
    "portal/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "portal/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|val",
@@ -1404,14 +1407,18 @@
    "brands/brands-admin-core.js|runBrandsAdmin > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
    "brands/brands-admin-core.js|runBrandsAdmin > brands/brand-store.js|readNode",
    "brands/brands-admin-core.js|runBrandsAdmin > brands/brands-admin-core.js|readBrandsRoot > brands/brand-store.js|readNode",
-   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
-   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
-   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
-   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode",
-   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/branch-lifecycle-core.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
-   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/branch-lifecycle-core.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
-   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/branch-lifecycle-core.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
-   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/branch-lifecycle-core.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode"
+   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
+   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
+   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
+   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode",
+   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
+   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
+   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
+   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode",
+   "portal/ops-core.js|updateBranchCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
+   "portal/ops-core.js|updateBranchCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
+   "portal/ops-core.js|updateBranchCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
+   "portal/ops-core.js|updateBranchCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode"
   ],
   "cancel-order-core.js|cancelOrderCore": [
    "index.js|bindCancelCore(cb) > cancel-order-core.js|cancelOrderCore",
@@ -2089,6 +2096,7 @@
   "portal/branch-lifecycle-core.js|val": [
    "portal/branch-lifecycle-core.js|createBranchDraftCore > portal/branch-lifecycle-core.js|val",
    "portal/branch-lifecycle-core.js|deleteBranchDraftCore > portal/branch-lifecycle-core.js|val",
+   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|val",
    "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/branch-lifecycle-core.js|val"
   ],
   "portal/branch-read-model.js|val": [

@@ -125,7 +125,7 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
     const r1 = await e7(db, 'mgrSur', 'tb_sur', 3, { phone: '+50481234567' });
     assert.deepStrictEqual(r1, { status: 200, body: { version: 4, lifecycle: 'identity', projection: 'published' } }, 'R-PHONE a manager edits the phone (location.contact); the member projection publishes');
     assert.strictEqual(db.get('public/brands/tb_brand/locations/tb_sur/location_name'), 'Sur', 'the projection exists');
-    assert.deepStrictEqual(await e7(db, 'mgrSur', 'tb_sur', 3, { prep_default_min: 30 }), { status: 409, body: { error: 'stale_branch' } }, 'stale');
+    assert.deepStrictEqual(await e7(db, 'mgrSur', 'tb_sur', 3, { prep_default_min: 30 }), { status: 409, body: { error: 'stale_branch', identity_version: 4, editable: { phone: '+50481234567', hours: db.get('restaurants/tb_sur/identity/hours'), prep_default_min: db.get('restaurants/tb_sur/identity/prep_default_min') } } }, 'stale (B7 r1 §2: the current version + the caller\'s editable fields)');
     assert.deepStrictEqual(await e7(db, 'mgrSur', 'tb_sur', 4, { phone: '+50481234567' }), { status: 200, body: { noop: true } }, 'noop');
     // a legacy landline identity can still edit its hours (no phone in the patch → the stored phone is never validated)
     const r2 = await e7(db, 'ownerLG', 'x_leg', 3, { hours: { ...H7, mon: DAY } });
