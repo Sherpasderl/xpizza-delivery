@@ -2139,6 +2139,8 @@
     "xpizza-functions/contract/token.guard.test.js",
     "xpizza-functions/contract/tracer.test.js",
     "xpizza-functions/ledger/evidence.test.js",
+    "xpizza-functions/ledger/seal-core.test.js",
+    "xpizza-functions/ledger/seal-run.test.js",
     "xpizza-functions/order-control-wiring.guard.test.js",
     "xpizza-functions/pselfupdate-wrapper-lint.test.js",
     "xpizza-functions/test/driver-assignment-parity.emulator.test.js",
@@ -2319,6 +2321,8 @@
     "xpizza-functions/delivery/tip-consumers.test.mjs",
     "xpizza-functions/ledger/evidence.test.js",
     "xpizza-functions/ledger/ops.test.js",
+    "xpizza-functions/ledger/seal-core.test.js",
+    "xpizza-functions/ledger/seal-run.test.js",
     "xpizza-functions/pay-rate.test.js",
     "xpizza-functions/ratings/rating-v2.test.js",
     "xpizza-functions/sequencing/tracker-parity.test.js",
@@ -3181,6 +3185,8 @@
   "ledger/payee-record.js",
   "ledger/projector.js",
   "ledger/rebuild.js",
+  "ledger/seal-core.js",
+  "ledger/seal-run.js",
   "lib/driver-admin-ops.js",
   "lib/driver-callable-guard.js",
   "lib/emulator-endpoint.js",
@@ -3274,6 +3280,7 @@
   "payments/sdk/void-eligibility.js",
   "payouts/evidence-callables.js",
   "payouts/functions.js",
+  "payouts/seal-function.js",
   "phone-countries.js",
   "phone/flag.js",
   "phone/identity-corpus.js",
@@ -7975,7 +7982,6 @@
   "ledger/evidence.js": {
    "pins": [],
    "lifts": [
-    "xpizza-functions/ledger-writes.guard.test.js",
     "xpizza-functions/tools/rtdb-gate.guard.test.js"
    ]
   },
@@ -8004,6 +8010,16 @@
    "lifts": []
   },
   "ledger/rebuild.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/ledger-writes.guard.test.js"
+   ]
+  },
+  "ledger/seal-core.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "ledger/seal-run.js": {
    "pins": [],
    "lifts": [
     "xpizza-functions/ledger-writes.guard.test.js"
@@ -8506,6 +8522,10 @@
    "lifts": []
   },
   "payouts/functions.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/seal-function.js": {
    "pins": [],
    "lifts": []
   },

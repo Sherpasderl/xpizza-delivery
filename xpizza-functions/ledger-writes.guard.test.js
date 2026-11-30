@@ -31,6 +31,10 @@ const ALLOW = {   // file → reviewed sites (S1)
   // PAYOUTS S3 (Codex #488 #11): the deriver's server-only open-items marker (OPEN = ledger/evidence_open, + its header comment) and the
   // narrow reader's READ of ledger_alloc/{id}; every ledger write goes through ops.createOp
   'ledger/evidence.js': 3,
+  // PAYOUTS S5: the seal job — its ROOT (ledger/payout, the only node it writes: attempts / bundles / head / caches / lease), and READS of
+  // ledger/orders (projection + the computed_at window scan), ledger/run (today + tomorrow, twice: precondition and stability),
+  // ledger/bac_imports and S4's order claims (BAC_CLAIMS, until the rebase onto S4 makes it require('./bac').CLAIMS)
+  'ledger/seal-run.js': 9,
 };
 const found = {};
 for (const f of files) {
@@ -73,9 +77,14 @@ ok('the cash held + ASAP snapshots ride their multi-path updates; the hosted one
 const R = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'xpizza-reference', 'database.rules.json'), 'utf8')).rules;
 assert.ok(!('.read' in R) && !('.write' in R) && !Object.keys(R).some((k) => k.startsWith('$')), 'premise: the root grants nothing, no root wildcard');
 for (const node of ['ledger_alloc', 'ledger_settings']) assert.ok(!(node in R), `🔴 ${node} must stay rule-less (server-only by default deny)`);
-// PAYOUTS S1 (r8/r9 §2, advisor 11-28): `ledger` carries EXACTLY the OPS store's index — server-only, no grant — and nothing else
-assert.deepStrictEqual(R.ledger, { ops: { '.read': false, '.write': false, '.indexOn': ['recorded_at'] } }, '🔴 ledger carries ONLY ledger/ops { .read false, .write false, .indexOn [recorded_at] }');
-ok('ledger_alloc / ledger_settings: no rule; ledger: ONLY the OPS store\'s server-only recorded_at index; no root grant, no root wildcard ⇒ every client denied');
+// PAYOUTS S1 (r8/r9 §2, advisor 11-28): `ledger` carries EXACTLY the OPS store's index — server-only, no grant; PAYOUTS S5 adds the
+// seal's window index on ledger/orders (computed_at) and its own ledger/payout, both server-only — and nothing else
+assert.deepStrictEqual(R.ledger, {
+  ops: { '.read': false, '.write': false, '.indexOn': ['recorded_at'] },
+  orders: { '.read': false, '.write': false, '.indexOn': ['computed_at'] },
+  payout: { '.read': false, '.write': false },
+}, '🔴 ledger carries ONLY ledger/ops (recorded_at), ledger/orders (computed_at) and ledger/payout, each { .read false, .write false }');
+ok('ledger_alloc / ledger_settings: no rule; ledger: ONLY ops (recorded_at), orders (computed_at) and payout, all server-only; no root grant, no root wildcard ⇒ every client denied');
 // LEDGER S4: ledger_settings is written ONLY by the owner's append-only CLI (tools/ is outside the scan above, so it is pinned here)
 {
   const tools = execFileSync('git', ['ls-files', 'tools/*.js'], { cwd: __dirname, encoding: 'utf8' }).split('\n').filter((f) => f && !/\.test\.js$/.test(f));
