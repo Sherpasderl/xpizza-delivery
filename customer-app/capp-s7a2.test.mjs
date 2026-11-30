@@ -5484,7 +5484,7 @@ const dirRows = (S) => S.qa('.addrlist .rowbtn').map((b) => [b.dataset.act, b.da
 async function dirBoot(o = {}) {
   const addr = addrServer(o);
   const st = o.storage || g7Store(G7_PROFILE({ promos: true }));
-  const b = await pedidosBoot({}, { storage: st, addr, ...(o.fbOpts ? { fbOpts: o.fbOpts } : {}), ...(o.apiFetch ? { apiFetch: o.apiFetch } : {}), ...(o.url ? { url: o.url } : {}), ...(o.runtime ? { runtime: o.runtime } : {}) });
+  const b = await pedidosBoot({}, { storage: st, addr, ...(o.fbOpts ? { fbOpts: o.fbOpts } : {}), ...(o.apiFetch ? { apiFetch: o.apiFetch } : {}), ...(o.url ? { url: o.url } : {}), ...(o.runtime ? { runtime: o.runtime } : {}), ...(o.media ? { media: o.media } : {}) });
   await flush(); await flush();
   return { ...b, addr, st };
 }
@@ -9717,6 +9717,25 @@ test('V10-SAVE (frames 4a / 5): while the save is out every control is inert («
   } finally { S.w.close(); }
 });
 // Codex #481 #2: EVERY exit waits for the save — the device Back and a tab too (the shell's own arrow already did, 4a)
+// Codex #505 (B): jsdom may report grid-column-start «auto» and keep the declared value only on the shorthand — ONE reader for both views
+const gridCol = (w, el) => { const cs = w.getComputedStyle(el), st = cs.getPropertyValue('grid-column-start').trim(); return st && st !== 'auto' ? st : cs.getPropertyValue('grid-column').trim(); };
+test('V10-DESK (owner 11-29, option (b), mockup 9BYv8T4V): on desktop the edit step keeps only the back arrow + title in the left column — the map, the fields, «Guardar» and «Eliminar dirección» read top to bottom in the right column; the phone layout is untouched', async () => {
+  const { S } = await dirBoot({ media: fakeMedia(true) });
+  try {
+    assert.ok(S.q('.app.desk') || S.w.document.querySelector('.app.desk'), 'premise: the desktop view');
+    S.ui.nav.tab({ name: 'account' }); await flush(); S.click('[data-act="addresses"]'); await flush();
+    S.click(`.addrlist [data-act="addr-edit"][data-id="${AID.trabajo}"]`); await flush(); await flush();
+    assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', 'premise: the edit step');
+    assert.match(gridCol(S.w, S.q('.edaddr > .topbar')), /^1\b/, 'the title column holds the back arrow + title');
+    for (const sel of ['.edaddr > .body', '.edaddr > .acts', '.edaddr > .rows.sess']) assert.match(gridCol(S.w, S.q(sel)), /^2\b/, `🔴 V10-DESK: ${sel} sits in the right column with the form`);
+  } finally { S.w.close(); }
+  const { S: P } = await dirBoot({ media: fakeMedia(false) });
+  try {
+    await aeOpen(P, AID.trabajo);
+    assert.equal(P.q('.app.desk'), null, 'premise: the phone view');
+    assert.ok(!/^[12]\b/.test(gridCol(P.w, P.q('.edaddr > .acts'))), 'the phone layout places nothing in a grid column');
+  } finally { P.w.close(); }
+});
 test('V10-LOCK (Codex #481 #2): while the save is out a device Back and a tab tap change nothing; the save lands on ITS address and leaves with «Dirección guardada.»', async () => {
   let go; const held = new Promise((r) => { go = r; });
   const { S, addr, st } = await dirBoot({ edits: ['v10_edit_trabajo'], ugate: () => held });

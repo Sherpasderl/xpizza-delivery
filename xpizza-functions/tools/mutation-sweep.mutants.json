@@ -46835,6 +46835,23 @@
   ]
  },
  {
+  "id": "v10c-24",
+  "slice": "v10addr",
+  "label": "desktop «Editar dirección» (owner option (b)): «Guardar» and the delete row fall back into the title column",
+  "file": "../customer-app/capp.css",
+  "from": ".app.desk .flow.edaddr>:not(.topbar){grid-column:2}",
+  "to": ".app.desk .flow.edaddr>.body{grid-column:2}",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=V10-DESK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-DESK"
+  ]
+ },
+ {
   "id": "idm-01",
   "slice": "idmix",
   "label": "Cuenta identity mix (Codex #481 #1): the hero draws the cached profile while the SDK names another user",
