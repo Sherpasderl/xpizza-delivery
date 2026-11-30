@@ -563,7 +563,6 @@
     "xpizza-orders/form-serial-order.test.mjs",
     "xpizza-portal/anuncio-logic.test.mjs",
     "xpizza-portal/branch-1b-logic.test.mjs",
-    "xpizza-portal/branches-1b-life.test.mjs",
     "xpizza-portal/calificaciones2-view.test.mjs",
     "xpizza-portal/calificaciones2.test.mjs",
     "xpizza-portal/envio-limit.test.mjs",
@@ -1010,7 +1009,6 @@
     "xpizza-functions/wahealth-wiring.guard.test.js",
     "xpizza-portal/anuncio-logic.test.mjs",
     "xpizza-portal/branch-1b-logic.test.mjs",
-    "xpizza-portal/branches-1b-life.test.mjs",
     "xpizza-portal/calificaciones2-view.test.mjs",
     "xpizza-portal/calificaciones2.test.mjs",
     "xpizza-portal/envio-limit.test.mjs",
@@ -1576,7 +1574,6 @@
     "xpizza-orders/form-serial-order.copy.test.mjs",
     "xpizza-portal/anuncio-logic.test.mjs",
     "xpizza-portal/branch-1b-logic.test.mjs",
-    "xpizza-portal/branches-1b-life.test.mjs",
     "xpizza-portal/calificaciones2-view.test.mjs",
     "xpizza-portal/calificaciones2.test.mjs",
     "xpizza-portal/envio-limit.test.mjs",
@@ -2033,7 +2030,6 @@
     "xpizza-groupless-golden.test.mjs",
     "xpizza-portal/anuncio-logic.test.mjs",
     "xpizza-portal/branch-1b-logic.test.mjs",
-    "xpizza-portal/branches-1b-life.test.mjs",
     "xpizza-portal/calificaciones2-view.test.mjs",
     "xpizza-portal/calificaciones2.test.mjs",
     "xpizza-portal/envio-limit.test.mjs",
@@ -3501,7 +3497,6 @@
   "access/membership.js": {
    "pins": [],
    "lifts": [
-    "xpizza-portal/branches-1b-focus.test.mjs",
     "xpizza-portal/shell-wait-writes.test.mjs",
     "xpizza-portal/shell-wait.test.mjs"
    ]

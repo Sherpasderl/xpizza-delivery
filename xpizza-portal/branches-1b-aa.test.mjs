@@ -30,15 +30,16 @@ const declared = (sel, prop) => {
   return d ? d[1] : null;
 };
 // [selector, surface token it sits on when the rule declares no background]
-// an rgba surface is composited over --card (every 1b chip sits on a card / the modal)
+// an rgba surface is composited over --card (every 1b chip sits on a card)
 const over = 'card';
 const TEXT = [
-  ['.ops .hoff1b', null], ['.ops .lock1b', 'card'], ['.ops .bt1b span', 'card'], ['#sucmodal .fld .lab', 'card'], ['#sucmodal .fnote', 'card'],
-  ['.ops .emptynote1b', 'board'], ['.ops .emptyline1b', 'board'], ['.ops .csub1b', 'card'], ['.ops .legend1b', 'board'], ['.ops .chipq1b', 'card'],
+  ['.ops .hoff1b', null], ['.ops .lock1b', 'card'],
+  ['.ops .emptyline1b', 'board'], ['.ops .csub1b', 'card'], ['.ops .legend1b', 'board'], ['.ops .chipq1b', 'card'],
   ['.ops .chip1b', null], ['.ops .ferr1b', 'card'], ['.ops .herr1b', 'card'], ['.ops .hday1b', 'card'], ['.ops .htime1b', null], ['.ops .hmiss1b', null],
-  ['.ops .sherpa1b', null], ['.ops .tel1b', null], ['.nvin1b', null], ['.cqt1b span', 'card'], ['.cqfoot1b', 'card'], ['.ops .addcard1b', null],
-  ['.pillok1b', null], ['.pillwarn1b', null], ['.pillwait1b', null], ['.pilldraft1b', null], ['.pillstaged1b', null], ['.pillinactive1b', null],
-  ['.chipon1b', null], ['#sucmodal .chip1b.chipon1b', null], ['.ops .calloutok1b b', 'green-soft'],
+  ['.ops .sherpa1b', null], ['.ops .tel1b', null],
+  ['.pilldraft1b', null], ['.pillstaged1b', null], ['.pillinactive1b', null], ['.ops .calloutok1b b', 'green-soft'],
+  // G6-f (owner 11-30): frame 1's calm line, frame 2's «Para dejarla lista» rows and their fix links
+  ['.ops .calm1b b', 'card'], ['.ops .calmsub1b', 'card'], ['.ops .cisub1b', 'card'], ['.ops .fix1b', 'card'],
 ];
 // .ops text selectors not in the 1b table above (1a's, plus 1b's quiet callout title): [selector, surface when the rule declares no background]
 const TEXT_1A = [

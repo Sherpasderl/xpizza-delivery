@@ -26,8 +26,6 @@
   "branch-logic.js",
   "branch-logic.test.mjs",
   "branches-1b-aa.test.mjs",
-  "branches-1b-copytruth.test.mjs",
-  "branches-1b-focus.test.mjs",
   "branches-1b-life.test.mjs",
   "branches-1b.test.mjs",
   "branches-view.js",
@@ -211,8 +209,8 @@
    "bytes": 20184
   },
   "index.html": {
-   "sha256": "addfebd699792ce92d7bc7924efb087f4de51275ea93e1147385443a562f2c4c",
-   "bytes": 15975
+   "sha256": "5c7ab2588b5a72c1c54e8f9fe02038598e1535db1f1d83021d8187ce1ba3fcec",
+   "bytes": 15821
   },
   "netlify.toml": {
    "sha256": "19d652c8a70380312a0de8a1bc681a5b3cf6401c4b1d7141e8ab57d2be4eb9da",
@@ -243,8 +241,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "588d941370c888cc4497aaf8199104513e56588c9fbb7d51fd9a646a9a9fe4fe",
-   "bytes": 250373
+   "sha256": "d52b20d78a6e51c35c5404ed109b446bfabb3aeda80a593a65e5618eb7b17ba1",
+   "bytes": 248586
   }
  },
  "diff_aid": {
@@ -399,102 +397,6 @@
     "#seccall",
     "background",
     "var(--card)"
-   ],
-   [
-    "",
-    "#sucmodal .callout",
-    "background",
-    "var(--board-2)"
-   ],
-   [
-    "",
-    "#sucmodal .callout",
-    "color",
-    "var(--ink)"
-   ],
-   [
-    "",
-    "#sucmodal .chip1b",
-    "background",
-    "var(--card)"
-   ],
-   [
-    "",
-    "#sucmodal .chip1b",
-    "color",
-    "var(--ink)"
-   ],
-   [
-    "",
-    "#sucmodal .chip1b.chipon1b",
-    "background",
-    "var(--tint)"
-   ],
-   [
-    "",
-    "#sucmodal .chip1b.chipon1b",
-    "border-color",
-    "var(--accent)"
-   ],
-   [
-    "",
-    "#sucmodal .chip1b.chipon1b",
-    "color",
-    "var(--accent)"
-   ],
-   [
-    "",
-    "#sucmodal .ferr1b",
-    "color",
-    "var(--red-text)"
-   ],
-   [
-    "",
-    "#sucmodal .fld .lab",
-    "color",
-    "var(--mute)"
-   ],
-   [
-    "",
-    "#sucmodal .fnote",
-    "color",
-    "var(--mute)"
-   ],
-   [
-    "",
-    "#sucmodal .step .val span",
-    "color",
-    "var(--mute)"
-   ],
-   [
-    "",
-    "#sucmodal .stepb",
-    "background",
-    "var(--card)"
-   ],
-   [
-    "",
-    "#sucmodal .stepb",
-    "color",
-    "var(--ink)"
-   ],
-   [
-    "",
-    "#sucmodal .tel1b",
-    "background",
-    "var(--board-2)"
-   ],
-   [
-    "",
-    "#sucmodal .tel1b",
-    "color",
-    "var(--ink)"
-   ],
-   [
-    "",
-    "#sucmodal .telbad1b",
-    "border-color",
-    "var(--red)"
    ],
    [
     "",
@@ -1386,24 +1288,6 @@
    ],
    [
     "",
-    ".chipon1b",
-    "background",
-    "var(--tint)"
-   ],
-   [
-    "",
-    ".chipon1b",
-    "border-color",
-    "var(--accent)"
-   ],
-   [
-    "",
-    ".chipon1b",
-    "color",
-    "var(--accent)"
-   ],
-   [
-    "",
     ".cicon.info",
     "background",
     "var(--tint2)"
@@ -1447,18 +1331,6 @@
    [
     "",
     ".conflict p",
-    "color",
-    "var(--mute)"
-   ],
-   [
-    "",
-    ".cqfoot1b",
-    "color",
-    "var(--mute)"
-   ],
-   [
-    "",
-    ".cqt1b span",
     "color",
     "var(--mute)"
    ],
@@ -5280,24 +5152,6 @@
    ],
    [
     "",
-    ".nvin1b",
-    "background",
-    "var(--board-2)"
-   ],
-   [
-    "",
-    ".nvin1b",
-    "color",
-    "var(--ink)"
-   ],
-   [
-    "",
-    ".nvin1b:focus",
-    "border-color",
-    "var(--accent)"
-   ],
-   [
-    "",
     ".oav",
     "color",
     "#fff"
@@ -5412,42 +5266,6 @@
    ],
    [
     "",
-    ".ops .addcard1b",
-    "background",
-    "var(--card)"
-   ],
-   [
-    "",
-    ".ops .addcard1b",
-    "color",
-    "var(--mute)"
-   ],
-   [
-    "",
-    ".ops .addcard1b:hover",
-    "border-color",
-    "var(--accent)"
-   ],
-   [
-    "",
-    ".ops .addcard1b:hover",
-    "color",
-    "var(--accent)"
-   ],
-   [
-    "",
-    ".ops .browmiss1b",
-    "border-color",
-    "var(--sand-line)"
-   ],
-   [
-    "",
-    ".ops .bt1b span",
-    "color",
-    "var(--mute)"
-   ],
-   [
-    "",
     ".ops .callout b",
     "color",
     "var(--sand-text)"
@@ -5502,6 +5320,30 @@
    ],
    [
     "",
+    ".ops .calm1b .ico",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".ops .calm1b b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".ops .calm1b",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".ops .calmsub1b",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
     ".ops .card",
     "background",
     "var(--card)"
@@ -5541,6 +5383,24 @@
     ".ops .chipq1b",
     "color",
     "var(--mute)"
+   ],
+   [
+    "",
+    ".ops .cibad1b",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".ops .ciok1b",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".ops .cisub1b",
+    "color",
+    "var(--rose-text)"
    ],
    [
     "",
@@ -5586,12 +5446,6 @@
    ],
    [
     "",
-    ".ops .emptynote1b",
-    "color",
-    "var(--mute2)"
-   ],
-   [
-    "",
     ".ops .errbox b,#detail .errbox b,#gatefail b",
     "color",
     "var(--red-text)"
@@ -5613,6 +5467,18 @@
     ".ops .ferr1b",
     "color",
     "var(--red-text)"
+   ],
+   [
+    "",
+    ".ops .fix1b",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".ops .fix1b",
+    "color",
+    "var(--accent)"
    ],
    [
     "",
@@ -6294,81 +6160,27 @@
    ],
    [
     "",
-    ".pillok1b",
-    "background",
-    "var(--green-soft)"
-   ],
-   [
-    "",
-    ".pillok1b",
-    "border-color",
-    "var(--green-line)"
-   ],
-   [
-    "",
-    ".pillok1b",
-    "color",
-    "var(--green-text)"
-   ],
-   [
-    "",
     ".pillstaged1b i",
     "background",
-    "var(--sand-text)"
+    "var(--lav-text)"
    ],
    [
     "",
     ".pillstaged1b",
     "background",
-    "var(--sand-soft)"
+    "var(--lav-soft)"
    ],
    [
     "",
     ".pillstaged1b",
     "border-color",
-    "var(--sand-line)"
+    "var(--lav-line)"
    ],
    [
     "",
     ".pillstaged1b",
     "color",
-    "var(--sand-text)"
-   ],
-   [
-    "",
-    ".pillwait1b i",
-    "background",
-    "transparent"
-   ],
-   [
-    "",
-    ".pillwait1b",
-    "background",
-    "var(--card)"
-   ],
-   [
-    "",
-    ".pillwait1b",
-    "color",
-    "var(--mute)"
-   ],
-   [
-    "",
-    ".pillwarn1b",
-    "background",
-    "var(--sand-soft)"
-   ],
-   [
-    "",
-    ".pillwarn1b",
-    "border-color",
-    "var(--sand-line)"
-   ],
-   [
-    "",
-    ".pillwarn1b",
-    "color",
-    "var(--sand-text)"
+    "var(--lav-text)"
    ],
    [
     "",

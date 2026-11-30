@@ -111,7 +111,7 @@ test('W OFF: the portal renders BYTE-IDENTICALLY to the base 1a implementation (
   // COMPOSITION, ruling (a) again: P-1's «Rendimiento» (ventas.js, owner 11-13) and «Pausar» §2.1 (pausas.js → pause-control.js,
   // verbatim) change two modules that HAVE a seam — base shell.js imports pausas.js once; the harness loads ventas.js by transform — so
   // the ORACLE side loads their base copies and the byte-identical render proves the composed ones paint today's 1a screen (W off).
-  for (const f of ['branch-logic.js', 'equipos.js', 'auth-errors.js']) {
+  for (const f of ['branch-logic.js', 'auth-errors.js']) {
     assert.equal(readFileSync(new URL(`./${f}`, import.meta.url), 'utf8'), gitShow(f), `${f} unchanged since the base (the oracle composes it)`);
   }
   const differs = (f) => readFileSync(new URL(`./${f}`, import.meta.url), 'utf8') !== gitShow(f);
@@ -120,6 +120,7 @@ test('W OFF: the portal renders BYTE-IDENTICALLY to the base 1a implementation (
   // «Pausar» §2.2/§2.3 (MOCKUP-portal-pausar-in-sucursales): pausas.js is GONE (its control lives on the branch page) — the base shell still
   // imports it, so the oracle side always loads its base copy
   const swapAvail = differs('availability.js'), swapOps = differs('ops-dom.js'), swapPausas = !existsSync(new URL('./pausas.js', import.meta.url)) || differs('pausas.js');
+  const swapEquipos = differs('equipos.js');   // G6-f (codex #551-4): an explicit branch beats the global scope — the oracle loads the base copy
   const OPS = /from '\.\/ops-dom\.js'/g;
   const baseOf = (f) => `./__base-${f.replace(/\.js$/, '')}.${tag}.mjs`;
   const viaBaseOps = (f, src) => {
@@ -127,8 +128,8 @@ test('W OFF: the portal renders BYTE-IDENTICALLY to the base 1a implementation (
     assert.equal((src.match(OPS) || []).length, 1, `premise: base ${f} imports ops-dom.js once (the seam)`);
     return src.replace(OPS, `from '${baseOf('ops-dom.js')}'`);
   };
-  // the base copies the oracle loads: branches-view always; availability when it or ops-dom differs; pausas / equipos when ops-dom does
-  const copies = ['branches-view.js', ...(swapAvail || swapOps ? ['availability.js'] : []), ...(swapOps || swapPausas ? ['pausas.js'] : []), ...(swapOps ? ['equipos.js'] : [])];
+  // the base copies the oracle loads: branches-view always; availability when it or ops-dom differs; pausas when it or ops-dom does; equipos likewise
+  const copies = ['branches-view.js', ...(swapAvail || swapOps ? ['availability.js'] : []), ...(swapOps || swapPausas ? ['pausas.js'] : []), ...(swapOps || swapEquipos ? ['equipos.js'] : [])];
   const written = [];
   const put = (f, src) => { const p = join(dir, baseOf(f)); writeFileSync(p, src); written.push(p); };
   if (swapOps) {
@@ -417,8 +418,8 @@ test('SYNTHETIC partial caps (UI-only fixture): only the granted editor renders;
   assert.deepEqual(Object.keys(P.calls.find((c) => c.fn === 'updateBranchProfile').body.patch), ['hours']);
 });
 
-test('lifecycle pill + lede: staged «Por activar» / inactive «Desactivada» with the T7 lede', async () => {
-  for (const [life, pillText, lede] of [['staged', 'Por activar', 'Calle 1, local 2 · todavía no recibe pedidos'], ['inactive', 'Desactivada', 'Calle 1, local 2 · desactivada']]) {
+test('lifecycle pill + lede: staged «En preparación» (G6-f) / inactive «Desactivada» with the T7 lede', async () => {
+  for (const [life, pillText, lede] of [['staged', 'En preparación', 'Calle 1, local 2 · todavía no recibe pedidos'], ['inactive', 'Desactivada', 'Calle 1, local 2 · desactivada']]) {
     installStorage();
     const P = page([E1([row('r_a', { lifecycle: life, control: { state: 'inactive', paused_until: null, pause_reason: null, pause_since: null } })])]);
     await open(P);

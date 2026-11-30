@@ -209,10 +209,9 @@ export const brandCount = (n) => `${n} ${n === 1 ? 'sucursal' : 'sucursales'}`;
 // ── S2 cards (B2, B3) ─────────────────────────────────────────────────────────────────────────────────────────────────────
 const addrOf = (row) => (isObj(row.location) && typeof row.location.address_line === 'string' && row.location.address_line.trim() ? row.location.address_line : null);
 export const DRAFT_HINT = 'Vas a poder activarla cuando Sherpa termine de configurar la ubicación y la zona de entrega.';
-export const READY_HINT_INACTIVE = 'Horario, preparación y equipo en orden. Al activarla vuelve a recibir pedidos.';
 export function pillOf(row, nowMs) {
   if (row.lifecycle === 'draft') return { cls: 'pilldraft1b', label: 'Borrador' };
-  if (row.lifecycle === 'staged') return { cls: 'pillstaged1b', label: 'Por activar' };
+  if (row.lifecycle === 'staged') return { cls: 'pillstaged1b', label: 'En preparación' };   // G6-f (owner 11-30): Sherpa opens it
   if (row.lifecycle === 'inactive') return { cls: 'pillinactive1b', label: 'Desactivada' };
   const st = stateModel(row, nowMs);
   return { cls: st.pillCls, label: st.label };
@@ -230,69 +229,39 @@ export function cardModel(row, nowMs) {
     ['Equipos', draft ? '—' : String(Number.isInteger(row.devices) ? row.devices : 0)],
   ];
   if (!draft) meta.push(['Último pedido de hoy', lastOrderText(row.last_order_today)]);   // B2 / 1a D12; drafts: no numbering
-  let hint = null;
-  if (draft) hint = { kind: 'quiet', text: DRAFT_HINT };
-  else if ((row.lifecycle === 'staged' || row.lifecycle === 'inactive') && !row.legacy && isObj(row.readiness) && Array.isArray(row.readiness.unmet)) {
-    const r = readinessRows(row);
-    if (r.kind === 'list' && r.unmet === 0) hint = { kind: 'ok', bold: 'Lista para activar.', text: row.lifecycle === 'inactive' ? READY_HINT_INACTIVE : '' };
-    else if (r.kind === 'list') hint = { kind: 'warn', bold: 'Le falta:', text: missingText(r) };
-  }
+  const hint = draft ? { kind: 'quiet', text: DRAFT_HINT } : null;   // G6-f: no activation hint on a card (opening a branch is Sherpa's)
   return { rid: row.rid, name: row.name || prof.location_name || row.rid, draft, pill: pillOf(row, nowMs), sub, meta, hint };
 }
 
-// ── S8 checklist ↔ readiness (§2c, B5) ────────────────────────────────────────────────────────────────────────────────────
-// The ONE row per (code, gap); everything else (not_a_branch, brand_not_on, gap integrity, any unknown code) is the S8c notice.
-export const READY_ROWS = Object.freeze([
-  { id: 'location', gap: 'location', name: 'Ubicación definida por Sherpa', pending: 'Ubicación · pendiente — Sherpa la configura', ok: 'Lista' },
-  { id: 'zone', gap: 'zone', name: 'Zona de entrega', pending: 'Zona de entrega · pendiente — Sherpa la configura', ok: 'Lista' },
-  { id: 'hours', gap: 'hours', name: 'Horario de los 7 días', ok: 'Listo' },
-  { id: 'prep', gap: 'prep', name: 'Tiempo de preparación normal', ok: 'Listo' },
-  { id: 'device', code: 'no_handheld_online', name: 'Al menos un equipo vinculado', ok: 'Listo', unmetSub: 'Vinculá un handheld desde el equipo y encendelo una vez' },
-  { id: 'team', code: 'no_owner_or_manager', name: 'Alguien con acceso a la sucursal', ok: 'Listo' },
-  { id: 'menu', code: 'menu_not_published', name: 'Menú de la marca publicado', ok: 'Listo' },
+// ── G6-f frame 2 «Para dejarla lista» (owner 11-30): ONLY what the restaurant owns, from the server's readiness for its own STAGED
+// row (5f's B7 delta: the 4 restaurant keys). Any other code or gap is Sherpa's and is not listed; no readiness → no rows (never a guess).
+export const PREP_ROWS = Object.freeze([
+  { id: 'hours', gap: 'hours', name: 'Horario por día', fix: 'Horario' },
+  { id: 'prep', gap: 'prep', name: 'Tiempo de preparación', fix: 'Preparación' },
+  // codex #551-2: worded to what the server's fact says — no_handheld_online = no tablet ONLINE (paired or not); no_owner_or_manager
+  // = nobody with owner / manager access (a brand owner satisfies it); no invite status is known here
+  { id: 'device', code: 'no_handheld_online', name: 'Tablet conectada', unmetName: 'Falta una tablet conectada', fix: 'Equipos' },
+  { id: 'team', code: 'no_owner_or_manager', name: 'Dueño o gerente asignado', unmetName: 'Falta un dueño o gerente en la sucursal', fix: 'Equipo de trabajo' },
 ]);
-const ROW_GAPS = new Set(READY_ROWS.filter((r) => r.gap).map((r) => r.gap));
-const ROW_CODES = new Set(READY_ROWS.filter((r) => r.code).map((r) => r.code));
 const DAY_WORDS = Object.freeze({ mon: 'lunes', tue: 'martes', wed: 'miércoles', thu: 'jueves', fri: 'viernes', sat: 'sábado', sun: 'domingo' });
 const joinY = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`);
-// → { kind: 'list', rows: [{id, state, cls, rowCls, name, sub}], unmet } | { kind: 'blocked' } | { kind: 'unknown' } (G3)
-export function readinessRows(row) {
+// → { kind: 'list', rows: [{id, ok, name, sub, fix}] } | { kind: 'unknown' }
+export function prepRows(row) {
   const rd = row && row.readiness;
   if (!isObj(rd) || !Array.isArray(rd.unmet)) return { kind: 'unknown' };
   const unmet = new Set(rd.unmet);
-  const gaps = new Set(Array.isArray(rd.identity_gaps) ? rd.identity_gaps : []);
-  for (const c of unmet) if (c !== 'identity_invalid' && !ROW_CODES.has(c)) return { kind: 'blocked' };   // not_a_branch, brand_not_on, unknown
-  if (unmet.has('identity_invalid') && (!gaps.size || [...gaps].some((g) => !ROW_GAPS.has(g)))) return { kind: 'blocked' };   // integrity / unknown gap
+  const gaps = new Set(unmet.has('identity_invalid') && Array.isArray(rd.identity_gaps) ? rd.identity_gaps : []);
   const prof = isObj(row.profile) ? row.profile : {};
-  const a = addrOf(row);
-  const km = isObj(row.location) && Number.isFinite(row.location.zone_radius_km) ? row.location.zone_radius_km : null;
-  const rows = READY_ROWS.map((r) => {
-    const miss = r.gap ? gaps.has(r.gap) : unmet.has(r.code);
-    if (miss && r.pending) return { id: r.id, state: 'Pendiente', cls: 'wait', name: r.pending, sub: '' };   // S8b: Sherpa-owned
-    if (miss) {
-      let sub = r.unmetSub || '';
-      if (r.id === 'hours') {
-        const undef = DAYS.map(([k]) => k).filter((k) => !(isObj(prof.hours) && isObj(prof.hours[k]) && typeof prof.hours[k].open === 'boolean'));
-        sub = undef.length ? `Definí ${joinY(undef.map((k) => DAY_WORDS[k]))}, aunque sea «Cerrado»` : '';
-      }
-      return { id: r.id, state: 'Falta', cls: 'warn', name: r.name, sub };
-    }
+  return { kind: 'list', rows: PREP_ROWS.map((r) => {
+    const ok = !(r.gap ? gaps.has(r.gap) : unmet.has(r.code));
     let sub = '';
-    if (r.id === 'location') sub = a || '';
-    if (r.id === 'zone') sub = Number.isFinite(km) ? `${kmText(km)} km a la redonda · la define Sherpa` : '';
-    if (r.id === 'hours') sub = 'Los 7 días definidos';
-    if (r.id === 'prep') sub = validPrep(prof.prep_default_min) ? `${prof.prep_default_min} min` : '';
-    return { id: r.id, state: r.ok, cls: 'ok', name: r.name, sub };
-  });
-  return { kind: 'list', rows, unmet: rows.filter((r) => r.cls !== 'ok').length };
+    if (!ok && r.id === 'hours') {
+      const undef = DAYS.map(([k]) => k).filter((k) => !(isObj(prof.hours) && isObj(prof.hours[k]) && typeof prof.hours[k].open === 'boolean'));
+      sub = undef.length ? `Definí ${joinY(undef.map((k) => DAY_WORDS[k]))}, aunque sea «Cerrado»` : '';
+    }
+    return { id: r.id, ok, name: ok ? r.name : (r.unmetName || r.name), sub, fix: r.fix };
+  }) };
 }
-export const readyCountText = (r) => `${r.unmet} de ${r.rows.length} pendientes`;
-// B4: «Le falta: …» = the unmet row names, first letter lower-cased (proper nouns keep their case), joined « · », + «.»
-const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
-export function missingText(r) {
-  return `${READY_ROWS.filter((x) => r.rows.some((y) => y.id === x.id && y.cls !== 'ok')).map((x) => lowerFirst(x.name)).join(' · ')}.`;
-}
-export const canActivate = (row) => { const r = readinessRows(row); return r.kind === 'list' && r.unmet === 0; };
 
 // ── S9 «Nueva sucursal» (E6) ──────────────────────────────────────────────────────────────────────────────────────────────
 // codex 1b r3 #2 — THE E6 OUTCOME ORACLE, audited from the server at 76f3a160 (every refusal the createBranchDraft path can return:
