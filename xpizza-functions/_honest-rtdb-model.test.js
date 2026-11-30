@@ -164,5 +164,29 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
     assert.throws(() => db10.ref('p').orderByChild('o').equalTo('X').limitToFirst(0), /limitToFirst/, '🔴 HRM-LIMIT: a non-positive limit throws');
   }
   ok('limitToFirst after a child equalTo / startAt and after a key range (bounded reads)');
+  // HRM-ARRAY (Codex #512 P2-1, rule 29): what the model HANDS BACK is the Admin SDK's view of the stored value — a map whose keys are dense
+  // non-negative integers comes back as an ARRAY (holes kept), on every read surface and as a transaction's current value. The rule itself
+  // is test/_rtdb-serialize.js (ONE source, proven against the real SDK in test/rtdb-serialize-parity.emulator.test.js).
+  {
+    const { rtdb } = require('./test/_rtdb-serialize');
+    const dba = makeHonestDb({});
+    await dba.ref('n/pending').set({ 1: { rev: 1 } });
+    const one = (await dba.ref('n/pending').once('value')).val();
+    assert.deepStrictEqual([Array.isArray(one), one.length, 0 in one, one[1]], [true, 2, false, { rev: 1 }], '🔴 HRM-ARRAY: pending/{1} is read back as an array with a hole at 0');
+    assert.ok(Array.isArray((await dba.ref('n').get()).val().pending), '🔴 HRM-ARRAY: also inside a parent read, and through get()');
+    await dba.ref('n/pending/2').set({ rev: 2 });
+    assert.deepStrictEqual((await dba.ref('n/pending').once('value')).val(), rtdb({ 1: { rev: 1 }, 2: { rev: 2 } }), '🔴 HRM-ARRAY: a child write under an array-shaped node is kept; the read is the SDK view');
+    await dba.ref('far').set({ 100: 'a' }); await dba.ref('lead').set({ '01': 'a', '02': 'b' }); await dba.ref('mix').set({ 0: 'a', x: 'b' });
+    assert.deepStrictEqual([(await dba.ref('far').once('value')).val(), (await dba.ref('lead').once('value')).val(), (await dba.ref('mix').once('value')).val()], [{ 100: 'a' }, { '01': 'a', '02': 'b' }, { 0: 'a', x: 'b' }], '🔴 HRM-ARRAY: a far key, leading-zero keys and mixed keys stay objects');
+    let seen;
+    const t = await dba.ref('n/pending').transaction((cur) => { seen = cur; return cur === null ? null : { ...cur, 3: { rev: 3 } }; });
+    assert.deepStrictEqual([Array.isArray(seen), t.committed, Array.isArray(t.snapshot.val()), Object.keys(t.snapshot.val())], [true, true, true, ['1', '2', '3']], '🔴 HRM-ARRAY: a transaction sees the array as its current value, and its committed snapshot is the SDK view');
+    const q = (await dba.ref('n').orderByKey().limitToFirst(5).once('value')).val();
+    assert.ok(Array.isArray(q.pending), '🔴 HRM-ARRAY: a query snapshot is the SDK view too');
+    const snapA = await dba.ref('n/pending').once('value'); const got = snapA.val(); got[1].rev = 99;
+    assert.strictEqual(snapA.val()[1].rev, 1, '🔴 HRM-ARRAY: the snapshot stays immutable');
+    assert.deepStrictEqual(dba.getAt('n/pending'), { 1: { rev: 1 }, 2: { rev: 2 }, 3: { rev: 3 } }, 'getAt is the test\'s own look at what is STORED (keys as written), not an SDK read');
+  }
+  ok('dense integer-keyed maps are handed back as arrays, as the Admin SDK does (once / get / query / transaction)');
   console.log(`\nhonest-rtdb-model: OK (${n})`);
 })().catch((e) => { console.error('TEST FAILED:', e && e.message); process.exit(1); });
