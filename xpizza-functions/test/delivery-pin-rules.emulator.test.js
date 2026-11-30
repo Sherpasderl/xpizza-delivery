@@ -9,6 +9,8 @@
  *                 verify and the rules' completion gate agree (a bad number never changes who is enforced)
  *   V6-D-PARITY   for every {node yes/no} × {enforce_all on/off} × {rid in/out of enforce_rids}: delivery-pin.pinEnforced(cfg, rid) && node
  *                 ⇔ the rules require clearance (the driver state can never disagree with what the rules accept)
+ *   PA-AUDIT-SDK  the PIN setting's waiting audit payloads on the REAL database (pending_audit/{1..n} comes back as an array): a failed
+ *                 projection survives the next commits of both writers and is recovered (Codex #512 P2-1)
  * Synthetic tb_ ids only.
  */
 require('./_emulator-required')('database');
@@ -159,6 +161,40 @@ const RID_A = 'tb_rest_a'; const RID_B = 'tb_rest_b';
     } else {
       await ok(`V6-D-PARITY-CONFIG: ${what} ⇒ NOT enforced on either side: the hand-off completes with no clearance`, complete('tb_c'));
     }
+  }
+  // ═══ PA-AUDIT-SDK ═══ (Codex #512 P2-1) the REAL database returns pending_audit/{1..n} as an ARRAY: a payload whose projection failed
+  // survives the next commits of BOTH writers and is recovered by the sweep
+  {
+    const { makePinAdmin, setRolloutCore } = require('../delivery-pin-admin');
+    const AUD = require('../delivery-pin-config-audit');
+    const ADMIN = 'u_tbadminpin000000000000';
+    await asAdmin(async (real) => {
+      await real.ref('/').set(null); await real.ref(`platform_admins/${ADMIN}`).set(true);
+      let auditDown = true;   // fault injection on the audit node only; every other path is the real database
+      const db = { ref: (p) => { if (auditDown && typeof p === 'string' && p.startsWith('admin_audit/')) throw new Error('audit write down'); return p === undefined ? real.ref() : real.ref(p); } };
+      const readRegistry = async () => ({ ok: true, ids: [RID_A, RID_B] });
+      let clock = Date.UTC(2026, 10, 29, 12, 0, 0);
+      const A = makePinAdmin({ verifyIdToken: async () => ({ uid: ADMIN }), getDatabase: () => db, readRegistry, now: () => clock });
+      const post = (body) => new Promise((resolve) => { const res = { set() { return this; }, status(c) { this.c = c; return this; }, json(b) { resolve({ status: this.c, body: b }); } };
+        A.setDeliveryPinConfig({ method: 'POST', body, query: {}, get: (k) => (k.toLowerCase() === 'authorization' ? 'Bearer t' : undefined) }, res); });
+      const pending = async () => (await real.ref('platform_config/delivery_pin/pending_audit').get()).val();
+      const err = console.error; const log = console.log; console.error = () => {}; console.log = () => {};
+      let c1, raw1, r2, keys2, c3, keys3, rec;
+      try {
+        c1 = await post({ expected_rev: 0, min_food_cents: 90000 }); raw1 = await pending();
+        clock += 1000; r2 = await setRolloutCore({ db, readRegistry, now: () => clock }, { stage: 'all_ok', apply: true }); keys2 = Object.keys(AUD.pendingOf(await pending())).sort();
+        clock += 1000; c3 = await post({ expected_rev: 2, max_attempts: 7 }); keys3 = Object.keys(AUD.pendingOf(await pending())).sort();
+        auditDown = false; rec = await AUD.projectPending(db);
+      } finally { console.error = err; console.log = log; }
+      assert.deepStrictEqual([c1.status, c1.body.rev, Array.isArray(raw1), raw1 && raw1[1] && raw1[1].new_rev], [200, 1, true, 1], '🔴 PA-AUDIT-SDK premise: revision 1 committed, its projection failed, and the database returns pending_audit/{1} as an ARRAY');
+      assert.deepStrictEqual([r2.ok, r2.rev, keys2], [true, 2, ['1', '2']], `🔴 PA-AUDIT-SDK: the rollout CLI's commit keeps revision 1's waiting payload (${JSON.stringify(keys2)})`);
+      assert.deepStrictEqual([c3.status, c3.body.rev, keys3], [200, 3, ['1', '2', '3']], `🔴 PA-AUDIT-SDK: the portal writer's commit keeps both waiting payloads (${JSON.stringify(keys3)})`);
+      const audit = (await real.ref('admin_audit').get()).val() || {};
+      const month = audit[AUD.monthOf(clock)] || {};
+      assert.deepStrictEqual([rec, Object.keys(month).sort(), [1, 2, 3].map((k) => month[`pin_${k}`] && [month[`pin_${k}`].op, month[`pin_${k}`].prior_rev, month[`pin_${k}`].new_rev]), await pending()],
+        [{ projected: 3, kept: 0, failed: 0 }, ['pin_1', 'pin_2', 'pin_3'], [['pin_config_set', 0, 1], ['pin_rollout_set', 1, 2], ['pin_config_set', 2, 3]], null], `🔴 PA-AUDIT-SDK: recovery projects every revision once and empties the waiting list (${JSON.stringify(rec)})`);
+    });
+    console.log(`  ok ${++n} PA-AUDIT-SDK: a failed projection survives the next commits of both writers on the REAL database (array form) and is recovered`);
   }
   FINISHED = true; console.log(`delivery-pin-rules: OK (${n})`);
   await env.cleanup(); process.exit(0);

@@ -3,6 +3,7 @@
 // Classes and counts only, never a value (rule 23). `incompatible` lists what must be fixed (through the callable / the rollout CLI)
 // before the new reader ships; the CLI exits non-zero when it is not empty.
 const PC = require('../delivery-pin-config');
+const { pendingOf } = require('../delivery-pin-config-audit');   // the ONE reader of the waiting payloads (a map or the array the database returns)
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
 const classNumber = (x, ok, floor, ceil) => {
@@ -35,7 +36,7 @@ function classify(raw) {
   if (rollout === 'malformed') incompatible.push('rollout');
   if (!fits) incompatible.push('selector_outside_stage');
   return { node: 'present', threshold, attempts, enforce_all: enforceAll, enforce_rids: enforceRids, enforce_rids_count: sel.rids.length, rollout, stage: ro.stage, canary_count: Object.keys(ro.canary_rids).length,
-    pending_audit_count: isObj(raw.pending_audit) ? Object.keys(raw.pending_audit).length : 0, threshold_decision_changes: changes, selector_fits_stage: fits, incompatible };
+    pending_audit_count: Object.keys(pendingOf(raw.pending_audit)).length, threshold_decision_changes: changes, selector_fits_stage: fits, incompatible };
 }
 
 const lines = (c) => [

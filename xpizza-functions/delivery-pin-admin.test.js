@@ -16,6 +16,8 @@
 //                 no value, rid or uid-like name in any summary
 //   PA-AUDIT-N    revision N's projection FAILS, N+1 commits, recovery runs ⇒ pin_N and pin_{N+1} each exist once with their OWN actor,
 //                 revs and ORIGINAL time; pending_audit is empty; a second recovery changes nothing
+//   PA-AUDIT-ARRAY the database returns pending_audit/{1..n} as an ARRAY: both writers keep the waiting payloads, the sweep recovers them
+//   PA-ROLLOUT-REFUSED an APPLIED CLI refusal leaves a refused record (op, rev, field names); a dry run and «unavailable» write nothing
 //   PA-UNENFORCED an unregistered rid written AROUND the callable enforces nothing for any registered restaurant and blocks nothing
 // Run: node delivery-pin-admin.test.js
 const assert = require('assert');
@@ -264,6 +266,53 @@ const EMPTY = { config: { min_food_cents: 150000, max_attempts: 5, enforce_all: 
     await W.db.ref(`${NODE}/pending_audit/2`).set({ ...a[AUD.monthOf(t2)].pin_2, actor_uid: 'someone_else' });
     const [dup] = await quiet(() => AUD.projectPending(W.db));
     assert.deepStrictEqual([dup, (await W.audit())[AUD.monthOf(t2)].pin_2.actor_uid, (await W.node()).pending_audit], [{ projected: 0, kept: 1, failed: 0 }, 'adm_2', undefined], `🔴 ${L}: create-once`);
+  });
+
+  await cell('PA-AUDIT-ARRAY: the database hands dense numeric keys back as an ARRAY — a waiting payload survives the next commit and recovers, in both shapes', async (L) => {
+    const t1 = Date.UTC(2026, 9, 3, 9, 0, 0);   // an EARLIER month than the world's clock: each record lands in the month of its own time
+    const p1 = AUD.payloadFor({ actor_uid: 'adm_1', op: 'pin_config_set', at: t1, prior_rev: 0, new_rev: 1, summary: { fields: ['min_food_cents'], enforce_rids_count: 0, canary_count: 0 } });
+    assert.deepStrictEqual([AUD.pendingOf([null, p1]), AUD.pendingOf({ 1: p1 }), AUD.pendingOf([undefined, p1, null]), AUD.pendingOf(null), AUD.pendingOf('x'), AUD.pendingOf([])],
+      [{ 1: p1 }, { 1: p1 }, { 1: p1 }, {}, {}, {}], `🔴 ${L}: ONE reader of the waiting payloads — the map and the array give the same children, empty slots skipped`);
+    for (const [who, commit] of [['the portal writer', (W) => W.set({ expected_rev: 1, max_attempts: 7 }, 't_admin2')], ['the rollout CLI', (W) => W.rollout({ stage: 'all_ok', apply: true })]]) {
+      let failAudit = true;
+      const W = world({ seed: { platform_config: { delivery_pin: { min_food_cents: 90000, version: 1, updated_by: 'adm_1', updated_at: t1, pending_audit: [null, p1] } } },
+        hooks: { beforeTx: async (p) => { if (failAudit && p.startsWith('admin_audit/')) throw new Error('audit write down'); } } });
+      assert.ok(Array.isArray((await W.node()).pending_audit), 'premise: the stored form read back is the array (what the SDK returns for pending_audit/{1})');
+      await quiet(() => commit(W));
+      const waiting = AUD.pendingOf((await W.node()).pending_audit);
+      assert.deepStrictEqual([(await W.node()).version, Object.keys(waiting).sort(), waiting[1]], [2, ['1', '2'], p1], `🔴 ${L} (${who}): revision 2 keeps revision 1's waiting payload`);
+      failAudit = false;
+      const [rec, lines] = await quiet(() => AUD.projectPending(W.db));
+      const a = await W.audit();
+      assert.deepStrictEqual([rec, lines, a[AUD.monthOf(t1)] && a[AUD.monthOf(t1)].pin_1, Object.keys(a[AUD.monthOf(W.clock)] || {}), (await W.node()).pending_audit],
+        [{ projected: 2, kept: 0, failed: 0 }, [], p1, ['pin_2'], undefined], `🔴 ${L} (${who}): both records recovered once, no false alert for an empty slot`);
+    }
+    // the recovery alone, on the array form: slot 0 is not a payload and raises nothing
+    const W = world({ seed: { platform_config: { delivery_pin: { version: 1, pending_audit: [null, p1] } } } });
+    const [rec, lines] = await quiet(() => AUD.projectPending(W.db));
+    assert.deepStrictEqual([rec, lines, (await W.audit())[AUD.monthOf(t1)]], [{ projected: 1, kept: 0, failed: 0 }, [], { pin_1: p1 }], `🔴 ${L}: the sweep projects the array form`);
+  });
+
+  await cell('PA-ROLLOUT-REFUSED: an APPLIED stage move that is refused leaves a refused record (names only); a dry run writes nothing', async (L) => {
+    const W = world({ seed: { platform_config: { delivery_pin: { enforce_all: true, rollout: { stage: 'all_ok' }, version: 3 } } } });
+    const before = JSON.stringify(await W.node());
+    const [dry] = await quiet(() => W.rollout({ stage: 'dark' }));
+    assert.deepStrictEqual([dry.error, await W.audit(), JSON.stringify(await W.node())], ['selector_outside_stage', {}, before], `🔴 ${L}: a dry-run refusal writes nothing`);
+    const [dryCanary] = await quiet(() => W.rollout({ stage: 'canary_ok', canary_rids: { r_zz: true } }));
+    assert.deepStrictEqual([dryCanary.error, await W.audit(), JSON.stringify(await W.node())], ['bad_canary', {}, before], `🔴 ${L}: a dry run refused before the node is read writes nothing either`);
+    const [r] = await quiet(() => W.rollout({ stage: 'dark', apply: true }));
+    const recs = Object.values((await W.audit())[AUD.monthOf(W.clock)] || {});
+    assert.deepStrictEqual([r.ok, r.error, r.enforce_all, JSON.stringify(await W.node()), recs],
+      [false, 'selector_outside_stage', true, before, [{ op: 'pin_rollout_set', at: W.clock, outcome: 'refused:selector_outside_stage', prior_rev: 3, summary: { fields: ['rollout'] } }]],
+      `🔴 ${L}: the refusal is recorded once — the tool's op, no actor, the rev it judged, field names only (${JSON.stringify(recs)})`);
+    const [c] = await quiet(() => W.rollout({ stage: 'canary_ok', canary_rids: { r_zz: true }, apply: true }));
+    const recs2 = Object.values((await W.audit())[AUD.monthOf(W.clock)] || {}).filter((x) => x.outcome === 'refused:bad_canary');
+    assert.deepStrictEqual([c.error, recs2], ['bad_canary', [{ op: 'pin_rollout_set', at: W.clock, outcome: 'refused:bad_canary', summary: { fields: ['rollout'] } }]], `🔴 ${L}: a refused canary list is recorded too (no rid in the record)`);
+    assert.ok(!/r_zz|true/.test(JSON.stringify(recs.concat(recs2).map((x) => x.summary))), `🔴 ${L}: no value or restaurant id in a summary`);
+    W.registryOk = false;
+    const n0 = Object.keys((await W.audit())[AUD.monthOf(W.clock)]).length;
+    const [u] = await quiet(() => W.rollout({ stage: 'dark', apply: true }));
+    assert.deepStrictEqual([u.error, Object.keys((await W.audit())[AUD.monthOf(W.clock)]).length], ['unavailable', n0], `🔴 ${L}: «unavailable» judged nothing and records nothing (as the portal writer)`);
   });
 
   await cell('PA-UNENFORCED: an unregistered rid written around the callable enforces nothing for a registered restaurant and blocks nothing', async (L) => {

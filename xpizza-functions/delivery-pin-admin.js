@@ -22,7 +22,8 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 async function freshRegistry(readRegistry) {
   try { const r = await readRegistry(); return r && r.ok === true && Array.isArray(r.ids) ? new Set(r.ids) : null; } catch (_) { return null; }
 }
-const withAudit = (cur, rev, payload) => ({ ...(isObj(cur) && isObj(cur.pending_audit) ? cur.pending_audit : {}), [rev]: payload });
+// the payloads still waiting ride along (read through the audit module's ONE reader: the database returns them as a map OR an array)
+const withAudit = (cur, rev, payload) => ({ ...AUD.pendingOf(isObj(cur) ? cur.pending_audit : null), [rev]: payload });
 
 function makePinAdmin(deps) {
   const now = () => (deps.now ? deps.now() : Date.now());
@@ -88,17 +89,20 @@ function makePinAdmin(deps) {
 // The rollout stage move — the owner's CLI core. ONE transaction sets { stage, canary_rids }, bumps the version (an open portal screen's
 // next save is `stale`) and carries its audit payload. Refused when the CURRENT selector would sit outside the NEW stage (lowering the
 // stage while enforcement is on): the answer names what to clear first. `apply: false` (the default) reads once and writes nothing.
+// An APPLIED move that is refused on its merits leaves a best-effort refused record (the tool's op, no actor, the rev it judged, field
+// names only) — as the portal writer does; `unavailable` judged nothing and records nothing.
 //   → { ok: true, applied, rev, stage, canary_count, selector }  |  { ok: false, error, ... }
 //   errors: bad_stage | bad_canary | unavailable | bad_selector (a stored selector that is malformed or names an unregistered restaurant)
 //           | selector_outside_stage { enforce_all, outside: [rids] }
 async function setRolloutCore({ db, readRegistry, now = Date.now }, { stage, canary_rids = {}, apply = false } = {}) {
-  if (!PC.STAGES.includes(stage)) return { ok: false, error: 'bad_stage' };
-  if (!PC.okRidMap(canary_rids)) return { ok: false, error: 'bad_canary' };
+  const refused = async (r, prior_rev = null) => { if (apply) await AUD.recordRefused(db, { actor_uid: null, op: 'pin_rollout_set', at: now(), code: r.error, prior_rev, fields: ['rollout'] }); return r; };
+  if (!PC.STAGES.includes(stage)) return refused({ ok: false, error: 'bad_stage' });
+  if (!PC.okRidMap(canary_rids)) return refused({ ok: false, error: 'bad_canary' });
   const known = await freshRegistry(readRegistry);
   if (!known) return { ok: false, error: 'unavailable' };
   const canary = { ...canary_rids };
   const unknownCanary = PC.unknownRids(Object.keys(canary), known);
-  if (unknownCanary.length) return { ok: false, error: 'bad_canary', unknown: unknownCanary };
+  if (unknownCanary.length) return refused({ ok: false, error: 'bad_canary', unknown: unknownCanary });
   const judge = (cur) => {
     const sel = PC.selectorOf(cur);
     if (!PC.selectorWellFormed(cur) || PC.unknownRids(sel.rids, known).length) return { ok: false, error: 'bad_selector', unknown: PC.unknownRids(sel.rids, known) };
@@ -112,9 +116,9 @@ async function setRolloutCore({ db, readRegistry, now = Date.now }, { stage, can
     return j.ok ? shape(PC.revOf(cur), j.sel, false) : j;
   }
   const at = now();
-  let out = null;
+  let out = null; let judgedRev = null;
   const r = await db.ref(NODE).transaction((cur) => {
-    const j = judge(cur);
+    const j = judge(cur); judgedRev = PC.revOf(cur);
     if (!j.ok) { out = j; return cur === null ? null : undefined; }   // null: a cold local cache must not decide — let the server re-run
     const rev = PC.revOf(cur);
     const next = { ...(isObj(cur) ? cur : {}), rollout: { stage, ...(Object.keys(canary).length ? { canary_rids: canary } : {}) }, version: rev + 1, updated_at: at };
@@ -124,7 +128,8 @@ async function setRolloutCore({ db, readRegistry, now = Date.now }, { stage, can
     out = { commit: rev + 1, sel: j.sel };
     return next;
   });
-  if (!out || !out.commit) return out || { ok: false, error: 'unavailable' };
+  if (!out) return { ok: false, error: 'unavailable' };
+  if (!out.commit) return refused(out, judgedRev);
   if (!r.committed || PC.revOf(r.snapshot.val()) !== out.commit) return { ok: false, error: 'commit_unconfirmed' };
   await AUD.projectPending(db);
   return shape(out.commit, out.sel, true);

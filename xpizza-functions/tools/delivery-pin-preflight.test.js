@@ -26,6 +26,7 @@ assert.deepStrictEqual([sel.enforce_all, sel.enforce_rids, sel.enforce_rids_coun
 assert.deepStrictEqual(P.classify({ enforce_all: 'true', enforce_rids: { r_a: 1 }, rollout: { stage: 'LIVE' } }).incompatible, ['enforce_all', 'enforce_rids', 'rollout'], '🔴 PF-SHAPES: malformed selector / rollout shapes');
 assert.deepStrictEqual(P.classify({ enforce_rids: { r_a: true } }).incompatible, ['selector_outside_stage'], 'enforcement stored with no rollout node (dark) is incompatible: the owner sets the stage first');
 assert.deepStrictEqual(P.classify({ enforce_all: true, rollout: { stage: 'all_ok' } }).incompatible, [], '🔴 PF-ALL-OK: enforce_all at all_ok is compatible');
+assert.deepStrictEqual([[null, {}, {}], [null, {}], { 1: {} }, [], 'x'].map((p) => P.classify({ pending_audit: p }).pending_audit_count), [2, 1, 1, 0, 0], '🔴 PF-PENDING-ARRAY: the waiting payloads are counted in the array form the database returns (empty slots are not payloads)');
 ok('selector and rollout shapes; a selector outside its stage is incompatible');
 
 // names and counts only: no stored value, restaurant id or uid in any printed line

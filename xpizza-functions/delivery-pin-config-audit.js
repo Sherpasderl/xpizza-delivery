@@ -25,6 +25,15 @@ function payloadFor({ actor_uid = null, op, at, prior_rev, new_rev, summary }) {
   return { ...(actor_uid ? { actor_uid } : {}), op, at, outcome: 'committed', prior_rev, new_rev, summary };
 }
 
+// The ONE reader of the waiting payloads. The database hands a map whose keys are small dense integers back as an ARRAY
+// (pending_audit/{1} reads as [null, payload]), so both shapes are read here and an empty slot is not a payload.   → { [rev]: payload }
+function pendingOf(v) {
+  const out = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [rev, p] of Object.entries(v)) if (p != null) out[rev] = p;
+  return out;
+}
+
 const alertLine = (code) => { try { console.error('delivery_pin_audit_alert', code); } catch (_) { /* a log never blocks */ } };
 
 // Project every pending payload. Never throws: a failure is ONE code-only alert line and the child stays for the next run.
@@ -32,8 +41,7 @@ const alertLine = (code) => { try { console.error('delivery_pin_audit_alert', co
 async function projectPending(db) {
   const out = { projected: 0, kept: 0, failed: 0 };
   let pending;
-  try { pending = (await db.ref(`${NODE}/pending_audit`).once('value')).val(); } catch (_) { alertLine('pending_unreadable'); out.failed += 1; return out; }
-  if (!pending || typeof pending !== 'object') return out;
+  try { pending = pendingOf((await db.ref(`${NODE}/pending_audit`).once('value')).val()); } catch (_) { alertLine('pending_unreadable'); out.failed += 1; return out; }
   for (const rev of Object.keys(pending).sort((a, b) => Number(a) - Number(b))) {
     const p = pending[rev];
     try {
@@ -55,4 +63,4 @@ async function recordRefused(db, { actor_uid = null, op, at, code, prior_rev = n
   } catch (_) { alertLine('refused_record_failed'); return false; }
 }
 
-module.exports = { monthOf, payloadFor, projectPending, recordRefused, okPayload };
+module.exports = { monthOf, payloadFor, pendingOf, projectPending, recordRefused, okPayload };
