@@ -228,7 +228,9 @@ async function refused(label, db, call, expected) {
       const este = body.branches.find((b) => b.rid === 'tb_este');
       assert.ok(este, `B7-STAGED-KEEP E1 for ${who}: the never-opened staged branch is listed`);
       assert.deepStrictEqual([este.lifecycle, 'readiness' in este, este.caps.includes('location.activate'), este.caps.includes('device.pair'), este.caps.includes('location.hours'), 'platform_admin' in body],
-        ['staged', false, false, true, true, false], `B7-STAGED-KEEP E1 for ${who}: staged, pairing and hours capabilities, no readiness, no activation capability`);
+        ['staged', true, false, true, true, false], `B7-STAGED-KEEP E1 for ${who}: staged, pairing and hours capabilities, the restaurant part of readiness, no activation capability`);
+      assert.ok(este.readiness.unmet.every((k) => ['identity_invalid', 'no_handheld_online', 'no_owner_or_manager'].includes(k)) && (este.readiness.identity_gaps || []).every((k) => ['hours', 'prep'].includes(k)),
+        `B7-STAGED-KEEP E1 for ${who}: readiness names only the restaurant's own items (${JSON.stringify(este.readiness)})`);
     }
     const db = world();
     const r = await C.updateBranchProfileCore(deps(db), req('mgrEst', { rid: 'tb_este', expectedVersion: 1, patch: { hours: { ...H7, mon: DAY } } }));

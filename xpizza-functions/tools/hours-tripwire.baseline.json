@@ -501,9 +501,20 @@
     "rules": [
       "R4"
     ],
-    "line": 47,
+    "line": 58,
     "text": "const identity = await val(db, `restaurants/${row.rid}/identity`);",
     "reason": "NOT IN L1-L12 (flagged to the advisor): portal branch read model passes identity.hours through for display (no parse); a HOURS-ONE-SOURCE candidate"
+  },
+  {
+    "file": "portal/branch-read-model.js",
+    "line_sha256": "759acd9ba322fab0bd09a38b06702dc77c29144a82ab7524221b9c3044faaf34",
+    "occurrence": 1,
+    "rules": [
+      "R1"
+    ],
+    "line": 46,
+    "text": "const RESTAURANT_GAPS = Object.freeze(['hours', 'prep']);",
+    "reason": "R1: B7 follow-up (G6-f «Para dejarla lista») — the NAMES of the two identity gaps a restaurant settles itself (a filter over branch-ops IDENTITY_GAPS); no hours value is read or interpreted"
   },
   {
     "file": "portal/location-name.js",

@@ -162,7 +162,7 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
     const e1row = (await call(ops.getMyBranches, { method: 'GET', uid: OWNER })).json.branches.find((r) => r.rid === 'tb_nuevo_centro');
     const nr = await call(ops.setBranchActive, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: v, active: true } });
     assert.deepStrictEqual(nr.json, { error: 'not_ready', unmet: ['identity_invalid'], identity_gaps: ['prep'] }, 'E8 not_ready with the gap');
-    assert.ok(!('readiness' in e1row), 'B7 r3: E1 gives a merchant owner no readiness (opening is Sherpa\'s; the admin\'s E8 above says why it is not ready)');
+    assert.deepStrictEqual(e1row.readiness, { unmet: ['identity_invalid'], identity_gaps: ['prep'] }, 'B7 follow-up: E1 gives a merchant owner the restaurant part of readiness on its own never-opened branch (here the prep gap)');
     const fix = await call(ops.updateBranchProfile, { uid: MGR, body: { rid: 'tb_nuevo_centro', expectedVersion: v, patch: { prep_default_min: 20 } } });
     assert.strictEqual(fix.status, 200, fix.text);
     const on = await call(ops.setBranchActive, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: fix.json.version, active: true } });

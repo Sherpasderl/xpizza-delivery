@@ -638,6 +638,7 @@ const serverWorld = (restaurants = {}) => fakeRtdb({
   restaurants: { r_a: { identity: SIDENT('Centro') }, ...restaurants },
   brand_members: { marca_s: { owners: { uOwnerLife: { granted_at: 1, granted_by: 'x' } } } },
   member_of: { uOwnerLife: { brands: { marca_s: 'owner' } } },
+  platform_admins: { uOwnerLife: true },   // B7 r3: E6 is Sherpa-admin only — the caller is a platform admin (who also owns the brand)
 });
 let clk = 0;
 const realE6 = (db, b) => CORE.createBranchDraftCore({ db, verifyIdToken: async (tok) => ({ uid: tok }), now: () => T0 + (++clk), clock: () => T0 + clk, log: { warn() {}, log() {} } },

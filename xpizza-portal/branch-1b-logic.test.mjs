@@ -305,7 +305,8 @@ const INTERNAL = ['taken'];
 // acquire's no_op / bad_op_record are returned only when `inputs` is absent (a resume); createDraft always passes inputs
 const UNREACHABLE = ['no_op', 'bad_op_record'];
 function serverE6Codes() {
-  const core = body(coreSrc, 'async function createBranchDraftCore', '\nasync function ') + body(coreSrc, 'async function gateAndToken', '\n}') + body(coreSrc, 'async function brandOwner', '\n}');
+  const core = body(coreSrc, 'async function createBranchDraftCore', '\nasync function ') + body(coreSrc, 'async function gateAndToken', '\n}') + body(coreSrc, 'async function gateAndAdmin', '\n}')
+    + body(src('delivery/pricing-admin-core.js'), 'async function admit', '\n}');   // B7 r3: E6 is Sherpa-admin only (the ONE admit gate)
   const auth = body(src('portal/ops-core.js'), 'async function verifiedContext', '\n}');
   const store = body(storeSrc, 'function draftInputs', '\n}') + body(storeSrc, 'async function createDraft(', '\n}') + body(storeSrc, 'async function runOp', '\n}')
     + body(storeSrc, 'async function acquire', '\n}') + body(storeSrc, 'async create_draft(', 'async edit_draft(');
@@ -341,6 +342,7 @@ function e6World(over = {}) {
     restaurants: { r_a: { identity: ident('Centro') } },
     brand_members: { marca_s: { owners: { uOwner: g } } },
     member_of: { uOwner: { brands: { marca_s: 'owner' } } },
+    platform_admins: { uOwner: true },   // B7 r3: E6 is Sherpa-admin only — the caller is a platform admin (who also owns the brand)
     ...over,
   });
 }
