@@ -2001,12 +2001,12 @@ const subOf = (t) => { try { return t ? JSON.parse(Buffer.from(t.split('.')[1], 
 async function notifierRace(queue) {
   const dispatches = []; let S = null;
   const fb = fakeFirebase({ persisted: 'u_ana', rotate: true });
-  const apiFetch = (u, i) => { if (u.startsWith('/x/q')) { const m = S.ui.state.member; dispatches.push({ sub: subOf(i.headers['x-firebase-id-token']), current: m ? m.uid : null }); return quoteOk(u, i); } return new Promise(() => {}); };
+  const apiFetch = (u, i) => { if (u.startsWith('/x/q')) { const m = S.ui.state.member; dispatches.push({ sub: subOf(i.headers['x-firebase-id-token']), current: m ? m.uid : null, mounted: !!S.ui.store() }); return quoteOk(u, i); } return new Promise(() => {}); };
   S = memberBoot({ fb, apiFetch });
   await until(() => S.q('.rlist .rcard[data-rid="x_pizza"]') && S.ui.state.member); await flush();
   await toShellCheckout(S);
   const m = S.ui.state.member, orig = m.onTokenChange, { authMod } = await fb.loadSdk();
-  m.onTokenChange = (x) => { orig(x); queueMicrotask(() => queue(authMod)); };   // queued FROM the notifier, inside the quote's token await
+  m.onTokenChange = (x) => { orig(x); queueMicrotask(() => queue(authMod, S)); };   // queued FROM the notifier, inside the quote's token await
   S.click('#app [data-act="type"][data-val="pickup"]'); await until(() => dispatches.length >= 1); await flush(); await flush();
   return { S, dispatches };
 }
@@ -2021,6 +2021,35 @@ test('store promo r5: a UID SWITCH queued from the token notifier — no quote d
   assert.ok(dispatches.length >= 1, 'premise: the quote was dispatched'); assert.notEqual(S.ui.state.member && S.ui.state.member.uid, 'u_ana', 'premise: Ana is no longer the identity');
   const bad = dispatches.filter((d) => d.sub === 'u_ana' && d.current !== 'u_ana');
   assert.deepEqual(bad, [], `🔴 store promo r5: Ana's token went out after the switch: ${JSON.stringify(dispatches)}`);
+});
+test('store promo r6b (Codex #489): a TEARDOWN queued from the token notifier — nav.tab to Cuenta after the token resolved — the unmounted store\'s quote carries no member token', async () => {
+  const { S, dispatches } = await notifierRace((A, X) => X.ui.nav.tab({ name: 'account' }));
+  assert.equal(S.ui.store(), null, 'premise: the store was unmounted'); assert.equal(S.ui.state.member && S.ui.state.member.uid, 'u_ana', 'premise: Ana is still the member (only the store left)');
+  const bad = dispatches.filter((d) => d.sub === 'u_ana' && !d.mounted);
+  assert.deepEqual(bad, [], `🔴 store promo r6b: the unmounted store's quote went out with Ana's token: ${JSON.stringify(dispatches)}`);
+});
+test('store promo r6: an UNMOUNTED store\'s in-flight quote never carries the member\'s token after her account is deleted (the deletion\'s SDK sign-out failed: the SDK still holds her)', async () => {
+  // the real writers: C-1's recorded deleteAccount answer (post_deleted), the shell's teardown; the fault: the SDK sign-out rejects
+  // (delTeardown's bounded sign-out fails the same way when its 3 s expire). The quote waits on a token REFRESH across it all
+  const hold = { on: false, q: [] }, quotes = [];
+  const st = g7Store(G7_PROFILE({ promos: true })); st.setItem('capp:legal', JSON.stringify({ terms: 'https://legal.test/terminos', privacy: PRIVACY }));
+  const del = delScript('post_deleted');
+  const { S } = await pedidosBoot({}, { runtime: C1_RUNTIME, storage: st, del, apiFetch: quoteLog(quotes), fbOpts: { hold, failSignOut: 1, rotate: true } });
+  try {
+    await until(() => S.q('.rlist .rcard[data-rid="x_pizza"]') && S.ui.state.member); await flush();
+    await toShellCheckout(S);
+    const n0 = quotes.length;
+    hold.on = true; S.click('#app [data-act="type"][data-val="pickup"]'); await flush();
+    assert.equal(hold.q.length, 1, 'premise: the quote waits on the token');
+    for (let i = 0; i < 4 && !S.q('.tabbar [data-tab="account"]'); i++) { const b = S.q('[data-act="back"]'); if (b) S.click(b); else S.w.history.back(); await flush(); await flush(); }
+    await openDel(S);
+    assert.equal(S.ui.store(), null, 'premise: the store is unmounted');
+    await tapDelete(S);
+    for (const r of hold.q.splice(1)) r(); await flush(3_100); await flush();   // the deletion's own token read, then its answer
+    assert.deepEqual([del.calls.length, S.replaced.length, S.ui.state.member ?? null], [1, 1, null], 'premise: deleted, the member gone, the restart called');
+    for (const r of hold.q.splice(0)) r(); await flush(); await flush(2_100); await flush();   // the held refresh lands now
+    assert.deepEqual(quotes.slice(n0).filter((t) => t !== null), [], '🔴 store promo r6: the deleted member\'s token went out from an unmounted store');
+  } finally { S.w.close(); }
 });
 // ── «PEDIDO RECIBIDO» (v6 row 42, owner 2026-11-01: a launch gap; build what v6 draws): a placed order leaves «Enviando» for the SHELL's
 // order screen (CappOrder) — the store mount left, the sent lines / totals / details on it, close ⇒ Inicio. Never back to «Enviando».
@@ -4249,6 +4278,7 @@ test('phone house row: a sold house dish shows «Agotado» in the price slot wit
 const RATE_W = 604800000;
 function ratingServer({ now = () => T0, delay = 5 } = {}) {
   const orders = {}, nodes = {}, purchased = {}, calls = [], rx = { inflight: 0, max: 0 }, tomb = new Set(), unresolvable = new Set();
+  let held = null;   // holdNext(): the NEXT getMyRating answer waits for the returned release (a pending «Valorar», Codex #523)
   const GEN = { ok: false, error: 'not_allowed' };
   const out = (status, json) => ({ status, ok: status === 200, json: async () => JSON.parse(JSON.stringify(json)) });
   // rate-order.customerUidOf: a verified CUSTOMER token, never a handheld, the uid not tombstoned (deleted_uids) — else the generic 403
@@ -4268,6 +4298,7 @@ function ratingServer({ now = () => T0, delay = 5 } = {}) {
   async function handler(u, i = {}) {
     const url = new URL(u, 'https://fn.test'), pth = url.pathname, method = i.method || 'GET';
     calls.push({ path: pth.split('/').pop(), url: url.toString(), method, headers: i.headers || {}, body: i.body == null ? null : JSON.parse(i.body) });
+    if (held && pth.endsWith('/getMyRating')) { const h = held; held = null; await h; }
     rx.inflight++; rx.max = Math.max(rx.max, rx.inflight); if (delay) await new Promise((r) => VC.setTimeout(r, delay)); rx.inflight--;   // the latency runs on the cell's virtual clock; delay 0 = no clock needed (a direct handler call)
     const uid = uidOf((i.headers || {})['x-firebase-id-token']);
     if (pth.endsWith('/getMyRating')) {
@@ -4298,7 +4329,7 @@ function ratingServer({ now = () => T0, delay = 5 } = {}) {
     nodes[req.orderId] = { ...cur, ...req.fields, ...(req.fields.dishes ? { dishes: req.fields.dishes } : {}), state: 'live', rated_at: cur.rated_at ?? now(), ...(first ? {} : { edited_at: now() }), owner_uid: cur.owner_uid ?? uid };
     return out(200, { ok: true, ...(dishesUnavailable ? { dishes: 'unavailable' } : {}) });
   }
-  return { handler, calls, rx, nodes, tombstone: (uid) => tomb.add(uid), unresolvable: (oid) => unresolvable.add(oid),
+  return { handler, calls, rx, nodes, holdNext: () => { let r; held = new Promise((x) => { r = x; }); return r; }, tombstone: (uid) => tomb.add(uid), unresolvable: (oid) => unresolvable.add(oid),
     own: (oid, uid, dishIds = []) => { orders[oid] = { customer_uid: uid }; purchased[oid] = new Set(dishIds); },
     fulfil: (oid, at = now()) => { const n = nodes[oid]; if (n && (n.state === 'deleted' || Number.isFinite(n.fulfilled_at))) return; nodes[oid] = { ...(n || { store: null, dishes: {}, delivery: null, comment: null, legacy_thumb: null, rated_at: null, state: 'live', owner_uid: null }), fulfilled_at: at }; } };
 }
@@ -5484,7 +5515,7 @@ const dirRows = (S) => S.qa('.addrlist .rowbtn').map((b) => [b.dataset.act, b.da
 async function dirBoot(o = {}) {
   const addr = addrServer(o);
   const st = o.storage || g7Store(G7_PROFILE({ promos: true }));
-  const b = await pedidosBoot({}, { storage: st, addr, ...(o.fbOpts ? { fbOpts: o.fbOpts } : {}), ...(o.apiFetch ? { apiFetch: o.apiFetch } : {}), ...(o.url ? { url: o.url } : {}), ...(o.runtime ? { runtime: o.runtime } : {}) });
+  const b = await pedidosBoot({}, { storage: st, addr, ...(o.fbOpts ? { fbOpts: o.fbOpts } : {}), ...(o.apiFetch ? { apiFetch: o.apiFetch } : {}), ...(o.url ? { url: o.url } : {}), ...(o.runtime ? { runtime: o.runtime } : {}), ...(o.media ? { media: o.media } : {}) });
   await flush(); await flush();
   return { ...b, addr, st };
 }
@@ -6261,31 +6292,33 @@ const { refLoader: pushRef } = await import('./test/ref-require.mjs');
 const { createFakePushPlugin } = await import('./test/fake-push-plugin.mjs');
 const PUSH_3A = refLoader3a();
 function refLoader3a() { const R = pushRef(join(HERE, '..'), '4721774431f6c93dd51b7bf3d523e4ac791dc126'); return { CP: R.require('xpizza-functions/customer-push.js'), fakeRtdb: R.require('xpizza-functions/test/_fake-rtdb-sdk.js').fakeRtdb }; }
-function pushServer3a({ failSet = false, policy = null } = {}) {
+function pushServer3a({ failSet = false, failUnreg = () => false, policy = null } = {}) {
   const db = PUSH_3A.fakeRtdb({ ...(policy ? { platform_config: { push: policy } } : {}), user_profiles: { u_ana: { phone: '50496123344', phone_hash: 'ph_a', created_at: 1, last_login: 1 } } }, { strict: true });
   const sub = (t) => { try { return JSON.parse(Buffer.from(String(t).split('.')[1], 'base64url').toString('utf8')).sub; } catch (_) { return null; } };
   const auth = { verifyIdToken: async (t) => { const u = sub(t); if (!u) throw new Error('bad token'); return { uid: u, customer: true }; } };
   const h = PUSH_3A.CP.makeCustomerPush({ getDatabase: () => db, getAuth: () => auth, now: () => T0, checkRateLimit: async () => ({ allowed: true }) });
-  const calls = [];
+  const calls = []; let held = null;   // holdNext(name): that call's ANSWER (the server already acted) waits for the release (Codex #523 #4)
   const handler = async (url, init = {}) => {
     const u = new URL(url), name = u.pathname.split('/').pop(), headers = Object.fromEntries(Object.entries(init.headers || {}).map(([k, v]) => [k.toLowerCase(), v]));
     const body = init.body ? JSON.parse(init.body) : undefined; calls.push({ name, url, headers, body });
     if (failSet && name === 'setCustomerPushPrefs') return { status: 503, json: async () => ({ ok: false, reason: 'unavailable' }) };
+    if (name === 'unregisterCustomerPushToken' && failUnreg()) return { status: 503, json: async () => ({ ok: false, reason: 'unavailable' }) };
     const req = { method: init.method || 'GET', query: Object.fromEntries(u.searchParams), body, headers, get: (x) => headers[String(x).toLowerCase()] };
     const res = { code: 200, body: null, set() { return res; }, status(c) { res.code = c; return res; }, json(b) { res.body = b; return res; } };
     const e = console.error; console.error = () => {}; try { await h[name](req, res); } finally { console.error = e; }
+    if (held && held.name === name) { const x = held; held = null; await x.p; }
     return { status: res.code, json: async () => res.body };
   };
   // another of the person's devices, straight to 3a (same session identity)
   const other = async (name, body) => { const r = await handler(`https://fn.test/${name}?context=platform`, { method: 'POST', headers: { 'x-firebase-id-token': TOK('u_ana') }, body: JSON.stringify(body) }); calls.pop(); return r.json(); };
-  return { db, calls, handler, other, prefs: () => { const p = db.get(`${PUSH_3A.CP.PREFS}/u_ana`) || {}; return [p.pedidos, p.promociones, p.rev]; }, tokens: () => Object.keys(db.get(PUSH_3A.CP.TOKENS) || {}).length };
+  return { db, calls, handler, other, holdNext: (name) => { let r; held = { name, p: new Promise((x) => { r = x; }) }; return r; }, prefs: () => { const p = db.get(`${PUSH_3A.CP.PREFS}/u_ana`) || {}; return [p.pedidos, p.promociones, p.rev]; }, tokens: () => Object.keys(db.get(PUSH_3A.CP.TOKENS) || {}).length };
 }
 const PUSH_RT = { ...G7_RUNTIME, guestCardOnly: undefined, push: true, rtdbBase: 'https://rtdb.test' };
-async function pushBoot({ fake = {}, platform = 'android', runtime = PUSH_RT, storage, srv = pushServer3a(), noBridge = false, fbOpts, db = { u_ana: {} }, orders } = {}) {
+async function pushBoot({ fake = {}, platform = 'android', runtime = PUSH_RT, storage, srv = pushServer3a(), noBridge = false, fbOpts, db = { u_ana: {} }, orders, del } = {}) {
   const f = createFakePushPlugin(fake);
   const { ES, made } = fakeES();
   const pre = noBridge ? null : (w) => { w.Capacitor = { getPlatform: () => platform, Plugins: { PushNotifications: f.plugin } }; };
-  const r = await pedidosBoot(db, { ...(orders ? { orders } : {}), storage: storage || g7Store(G7_PROFILE({ promos: true })), runtime, push: srv, apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh56' })), geolocation: GEO_OK2,
+  const r = await pedidosBoot(db, { ...(orders ? { orders } : {}), ...(del ? { del } : {}), storage: storage || g7Store(G7_PROFILE({ promos: true })), runtime, push: srv, apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh56' })), geolocation: GEO_OK2,
     readPublic: async (u) => ({ ok: true, json: async () => (u.includes('/display_number') ? 47 : null) }), mountExtra: { EventSource: ES }, ...(pre ? { preMount: pre } : {}), ...(fbOpts ? { fbOpts } : {}) });
   return { ...r, f, srv, made };
 }
@@ -6489,20 +6522,22 @@ const optIn = async (S, srv) => { await toNotifs(S); S.click('.switch[data-k="pe
 // (restarts 0, the stamp his). The favourites book of the previous person must not survive that admission, and her in-flight heart
 // taps and late answers must never act in the later session. Real writers: the sheet the checkout's «Volver a entrar» opens (ctx
 // 'reauth'), 3a's push handlers, the favourites server; the fault is the device's unregister failing ──
-async function inPlaceBoot({ hold = null, oldReply = null, success = false } = {}) {
+async function inPlaceBoot({ hold = null, oldReply = null, success = false, db = {}, orders = undefined, rgate = undefined } = {}) {
   const st = g7Store(G7_PROFILE({ promos: true }));
   const fa = favServer({ favs: ['x_pizza'], recent: [{ rid: 'la_musa', last_at: T0 - DAY_MS }], refuse: success ? null : 'set_too_many', gate: (ep) => (ep === 'setFavorite' && oldReply ? oldReply.p : null) });
   const fbFav = favServer({ favs: success ? ['x_pizza'] : [], recent: [] });
   const f = createFakePushPlugin({ permission: 'granted', unregisterFails: () => true }), srv = pushServer3a(), g = g7Server();
   let sheet = null, W = null, target = 'u_bob';
+  const mo = Object.keys(db).length ? myOrdersServer(db, { orders: orders || {}, rgate: rgate || null }) : null;   // Codex #518: her orders + the held receipt read
   const api = async (u, i) => {
     const ep = u.split('?')[0].split('/').pop();
+    if (ep === 'getMyOrders' && mo) return mo.handler(u, i);
     if (ep === 'getMyFavorites' || ep === 'setFavorite') return (subOf(i.headers['x-firebase-id-token']) === 'u_ana' ? fa : fbFav).handler(u, i);
     if (/CustomerPush/.test(ep)) return srv.handler(u, i);
     if (['getSignupConfig', 'sendOtp', 'verifyOtp'].includes(ep)) return signupServer({ ...ANA, token: 'ct:' + target }).fetch(u, i);
     return g.fetch(u, i);
   };
-  const { S, fb } = await pedidosBoot({}, { storage: st, runtime: { ...PUSH_RT, native: true },
+  const { S, fb } = await pedidosBoot(db, { storage: st, runtime: { ...PUSH_RT, native: true },
     apiFetch: (u, i) => (u.startsWith('/x/q') ? quoteOk(u, i) : Promise.resolve({ status: 400, ok: false, json: async () => ({ ok: false, error: 'guest_cash_not_allowed' }) })),
     geolocation: GEO_OK2, fbOpts: { hold },
     preMount: (w) => { W = w; w.Capacitor = { getPlatform: () => 'android', Plugins: { PushNotifications: f.plugin } }; },
@@ -6526,49 +6561,23 @@ async function inPlaceBoot({ hold = null, oldReply = null, success = false } = {
   }
   return { S, fb, st, fa, fbFav, signAs };
 }
-test('C-1b in-place (Codex #492): the checkout\'s «Volver a entrar» after a refused native switch admits Bob IN PLACE (the path the cells below stand on)', async () => {
-  const { S, st, signAs } = await inPlaceBoot();
-  try { await signAs('u_bob', { viaUi: true }); assert.equal(st.getItem(OWNER), 'u:u_bob', 'the stamp is his'); } finally { S.w.close(); }
-});
-test('C-1b in-place (Codex #492): Bob admitted in place — Ana\'s favourites book leaves the device', async () => {
-  const { S, st, signAs } = await inPlaceBoot();
+test('REFUSED-RELOAD (Codex #523, replaces the C-1b in-place / V3-XDEV-REFUSED cells): the checkout\'s «Volver a entrar» as Bob while Ana is applied ⇒ the refused native switch ends in the reload — the overlay, nothing of hers left, never an in-place admission', async () => {
+  const { S, st } = await inPlaceBoot();
   try {
     assert.ok(st.getItem('capp:fav:u_ana'), 'premise: Ana\'s book is on the device');
-    await signAs('u_bob');
-    assert.equal(st.getItem('capp:fav:u_ana'), null, '🔴 C1B-INPLACE: the previous person\'s book leaves the device at an in-place admission');
+    S.ui.nav.tab({ name: 'home' }); await flush(); await shellPlaceTolerant(S); assert.ok(S.q('[data-act="reauth"]'), 'premise: the checkout offers «Volver a entrar»'); S.click('[data-act="reauth"]'); await flush();
+    const h = suHost(S), ph = h.querySelector('#su-phone'); ph.value = '99990000'; ph.dispatchEvent(new S.w.Event('input', { bubbles: true }));
+    S.click(h.querySelector('[data-su="phone-go"]')); await flush();
+    const b = h.querySelector('[data-su-otp="0"]'); b.value = '482913'; b.dispatchEvent(new S.w.Event('input', { bubbles: true })); await flush();
+    S.click(h.querySelector('[data-su="verify"]')); await flush(); await flush(4000);
+    const fin = h.querySelector('[data-su="finish"]'); if (fin) { S.click(fin); await flush(); await flush(); }   // «Listo», if still offered, admits nothing
+    assert.ok(S.q('#swap'), '🔴 REFUSED-RELOAD: the refused switch shows the restart overlay');
+    assert.equal(S.replaced.length, 1, '🔴 REFUSED-RELOAD: the page reloads at once');
+    assert.notEqual(S.ui.state.member && S.ui.state.member.uid, 'u_bob', '🔴 REFUSED-RELOAD: never an in-place admission of Bob');
+    assert.equal(st.getItem('capp:fav:u_ana'), null, '🔴 REFUSED-RELOAD: her book leaves the device');
+    assert.notEqual(st.getItem(OWNER), 'u:u_ana', '🔴 REFUSED-RELOAD: her stamp leaves the device');
   } finally { S.w.close(); }
 });
-test('C-1b in-place (Codex #492): A→B→A in place — Ana\'s OLD heart tap (its token read held across both) is never dispatched into the later session', async () => {
-  const hold = { on: false, q: [] }, { S, fa, signAs } = await inPlaceBoot({ hold });
-  try {
-    await reEnterHome(S); hold.on = true;
-    S.click('.hsec[aria-label="Para vos"] [data-act="fav-card"][data-rid="x_pizza"]'); await flush();
-    assert.ok(hold.q.length, 'premise: the old tap\'s token read is held'); assert.equal(fa.calls.filter((c) => c.ep === 'setFavorite').length, 0, 'premise: nothing sent yet');
-    hold.on = false; await signAs('u_bob'); await signAs('u_ana');
-    for (const r of hold.q.splice(0)) r(); await flush(); await flush();
-    assert.deepEqual(fa.calls.filter((c) => c.ep === 'setFavorite').map((c) => ({ uid: subOf(c.tok), ...c.body })), [], '🔴 C1B-INPLACE: an old heart tap is never dispatched into a later session');
-  } finally { S.w.close(); }
-});
-test('C-1b in-place (Codex #492): Bob admitted in place — Ana\'s stale refusal never speaks in his session, and her late success never edits his book', async () => {
-  { const oldReply = deferred(), { S, fa, signAs } = await inPlaceBoot({ oldReply });
-    try {
-      await reEnterHome(S); S.click('.hsec[aria-label="Para vos"] [data-act="fav-card"][data-rid="x_pizza"]'); await flush();
-      assert.equal(fa.calls.filter((c) => c.ep === 'setFavorite').length, 1, 'premise: her save is out');
-      await signAs('u_bob'); oldReply.resolve(); await flush(); await flush();
-      assert.ok(!txt(S.q('#toast')).includes('50 favoritos'), '🔴 C1B-INPLACE: her stale refusal never speaks in Bob\'s session');
-    } finally { S.w.close(); } }
-  { const oldReply = deferred(), { S, fa, st, signAs } = await inPlaceBoot({ oldReply, success: true });
-    try {
-      await reEnterHome(S); S.click('.hsec[aria-label="Para vos"] [data-act="fav-card"][data-rid="x_pizza"]'); await flush();
-      assert.equal(fa.calls.filter((c) => c.ep === 'setFavorite').length, 1, 'premise: her unsave is out');
-      await signAs('u_bob'); assert.ok(bookOf(st, 'u_bob').includes('x_pizza'), 'premise: Bob has x_pizza saved, separately');
-      oldReply.resolve(); await flush(); await flush();
-      S.ui.nav.tab({ name: 'home' }); await flush(); S.click('.rlist .rcard[data-rid="la_musa"]'); await flush(); await flush();
-      S.click('.store-nav [data-act="fav"]'); await flush(); await flush();
-      assert.ok(bookOf(st, 'u_bob').includes('x_pizza'), '🔴 C1B-INPLACE: her late answer never edits Bob\'s confirmed book');
-    } finally { S.w.close(); } }
-});
-
 test('PUSH-SHELL-11 (Codex r1 P1-1): the uid switches WHILE an opt-in waits on the OS ⇒ nothing is sent under the new person\'s token (no register, no consent, no prefs of theirs); the token minted for A meanwhile is invalidated', async () => {
   const st = g7Store(G7_PROFILE({ promos: true }));
   const { S, f, srv, fb } = await pushBoot({ storage: st });
@@ -8108,9 +8117,9 @@ test('C4-CANCEL / C4-STALE: B cancels ⇒ only B undoes its own sign-in and the 
     assert.equal(storage.getItem(PENDING), null, 'its marker is cleaned');
   } finally { S.w.close(); }
 });
-// Codex #427 #6: after a REFUSED exit the live token is gone but the debt is owed — a uid switch (the SDK became Bob) must still wait
-// for the phone's invalidation of the owed token; it never reloads into Bob with Ana's token possibly still on the phone
-test('G5-SWITCH: a refused exit leaves the invalidation owed (no live token) — a uid switch then does not reload while it is still owed', async () => {
+// Codex #427 #6 → #523 (owner 11-29 «Reload right away»): after a REFUSED exit the debt is owed — a uid switch (the SDK became Bob)
+// still RETRIES the owed invalidation first, and then reloads whatever its answer: the debt stays owed for the next boot
+test('G5-SWITCH: a refused exit leaves the invalidation owed (no live token) — a uid switch retries it, then reloads; a failed retry stays owed', async () => {
   const storage = g7Store(G7_PROFILE({ promos: true }));
   const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' }, storage });
   try {
@@ -8124,13 +8133,14 @@ test('G5-SWITCH: a refused exit leaves the invalidation owed (no live token) —
     const c0 = calls; const { authMod } = await fb.loadSdk();
     await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush(); await flush(); await flush(4000); await flush();   // the SDK's user switched (another tab)
     assert.ok(calls > c0, '🔴 G5-SWITCH: the switch did not retry the owed invalidation');
-    assert.equal(S.replaced.length, 0, '🔴 G5-SWITCH: the switch reloaded while Ana\'s invalidation is still owed');
+    assert.equal(S.replaced.length, 1, '🔴 G5-SWITCH: the switch reloads (never a mixed identity)');
+    assert.ok(JSON.parse(storage.getItem('capp:push:v1')).owed, '🔴 G5-SWITCH: the failed retry stays owed for the next boot');
     f.plugin.unregister = un;
   } finally { S.w.close(); }
 });
-// Codex #481 #1: another tab's «Listo» as Bob (his completion mark + cached profile on the shared device) while Ana's switch restart is
-// refused (her invalidation owed) ⇒ the screen is back, S.member still Ana, the SDK's user Bob — the Cuenta shows NEITHER person
-test('ID-MIX (Codex #481 #1): the SDK\'s user is not the applied member — the neutral hero, nothing personal of either person, the member rows inert (Direcciones / Notificaciones never open), still so a minute later; «Cerrar sesión» stays the way out', async () => {
+// Codex #481 #1 → #523 (owner 11-29 «Reload right away»): another tab's «Listo» as Bob while Ana's restart would be refused (her
+// invalidation owed) ⇒ the restart is NOT refused any more: the page reloads at once, the debt stays owed for the next boot
+test('ID-MIX (Codex #481 #1 → #523): the SDK\'s user becomes Bob while Ana\'s invalidation is owed ⇒ the app reloads at once (never a screen with neither person), the invalidation still owed for the next boot', async () => {
   const storage = g7Store(G7_PROFILE({ promos: true }));
   const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' }, storage });
   try {
@@ -8140,21 +8150,13 @@ test('ID-MIX (Codex #481 #1): the SDK\'s user is not the applied member — the 
     f.plugin.unregister = async () => { throw new Error('fcm down'); };
     S.click('[data-act="signout"]'); await flush(); await flush(); await flush(4000); await flush();
     assert.ok(JSON.parse(storage.getItem('capp:push:v1')).owed, 'premise: the invalidation is owed');
+    assert.equal(S.replaced.length, 0, 'premise: the sign-out was refused (the SDK is still hers)');
     storage.setItem('capp:member_complete', JSON.stringify({ v: 1, uid: 'u_bob' }));
     DA.rememberProfile(storage, { uid: 'u_bob', name: 'Bob Ruiz', phone: '+50495551234', email: 'bob.ruiz@gmail.com', promos: false });
     const { authMod } = await fb.loadSdk();
     await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush(); await flush(); await flush(4000); await flush();
-    assert.equal(S.replaced.length, 0, 'premise: the restart was refused'); assert.equal(S.q('#swap'), null, 'premise: the screen is back');
-    S.click('.tabbar [data-tab="account"]'); await flush();
-    const personal = /Bob|Ruiz|bob\.ruiz|Ana|ana\.perez|9555|9612/;
-    assert.ok(S.q('.acct-hero .av.ph'), '🔴 ID-MIX: the neutral hero');
-    assert.ok(!personal.test(S.q('.flow').textContent), '🔴 ID-MIX: nothing personal of either person');
-    assert.deepEqual(['.rows [data-act="tab"][data-tab="orders"]', '[data-act="addresses"]', '[data-act="sub-notifs"]'].map((k) => S.q('.flow ' + k).getAttribute('aria-disabled')), ['true', 'true', 'true'], '🔴 ID-MIX: the member rows inert');
-    S.click('.flow [data-act="addresses"]'); await flush(); assert.equal(S.q('.addrlist'), null, '🔴 ID-MIX: Direcciones does not open');
-    S.click('.flow [data-act="sub-notifs"]'); await flush(); await flush(); assert.equal(promosRow(S), null, '🔴 ID-MIX: Notificaciones does not open');
-    await flush(60000); S.click('.tabbar [data-tab="home"]'); await flush(); S.click('.tabbar [data-tab="account"]'); await flush();
-    assert.ok(S.q('.acct-hero .av.ph') && !personal.test(S.q('.flow').textContent), '🔴 ID-MIX: still neutral a minute later, after a re-render');
-    assert.equal(S.q('.flow [data-act="signout"]').getAttribute('aria-disabled'), null, '«Cerrar sesión» stays live (the way out)');
+    assert.equal(S.replaced.length, 1, '🔴 ID-MIX: the restart goes on — the page reloads');
+    assert.ok(JSON.parse(storage.getItem('capp:push:v1')).owed, '🔴 ID-MIX: the invalidation stays owed for the next boot');
   } finally { S.w.close(); }
 });
 // G5 (PLAN-capp-multitab-gate-r7 §4 G5): the phone's invalidation GATES the exit — it fails ⇒ «Cerrar sesión» is refused (the SDK never
@@ -8787,6 +8789,14 @@ test('C1-07 (C1-moved): the SDK turns another member\'s while the deletion waits
     gate2.on = false; for (const e of gate2.q.splice(0)) e(); await flush(); await flush();
     assert.equal(B.del.calls.length, 0, 'still no deletion request');
   } finally { B.S.w.close(); }
+  // (c) Codex #531 D: the tap passes as Ana (not mixed yet); the SDK turns Bob's before the token is SAMPLED (inside the adapter's await) ⇒
+  // the owned accessor answers Bob: nothing is sent (a raw SDK read would send the deletion under his token)
+  const C = await delBoot();
+  try {
+    await openDel(C.S);
+    C.S.click('.del .acts .primary.danger'); C.fb.flip('u_bob'); await flush(); await flush(); await flush();
+    assert.equal(C.del.calls.length, 0, '🔴 C1-07: the tap passed as Ana, the token read sampled Bob — nothing is sent');
+  } finally { C.S.w.close(); }
 });
 
 // ── C-2 «Privacidad y términos», web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row EXxoPKA6 v2, owner decisions 11-24, nothing open). The
@@ -9385,13 +9395,13 @@ test('V3-GUEST-WIPE: a member signing in on the phone never sees the guest\'s li
 // reads the receipt ONCE (3a's REAL projector at MO3A_REF adds track_token only for her own live order); a token ⇒ a MEMORY-ONLY tracker ──
 async function xdevBoot(o = {}) {
   const db = {}, orders = {};
-  placeReal(db, orders, 'u_ana', 'XP-LIVE', { ts: T0 - 10 * 60e3, status: o.status || 'preparing', ...(o.pay ? { pay: o.pay } : {}) });   // placed on her OTHER phone
+  placeReal(db, orders, 'u_ana', 'XP-LIVE', { ts: T0 - 10 * 60e3, status: o.status || 'preparing', ...(o.pay ? { pay: o.pay } : {}), ...(o.rid ? { rid: o.rid } : {}) });   // placed on her OTHER phone
   if (o.listStatus) db.u_ana['XP-LIVE'].status = o.listStatus;   // the list row lags the canonical order
   const { ES, made } = fakeES(), storage = g7Store(G7_PROFILE({ promos: true }));
   // o.native: Ana opted in to push on a native device whose unregister FAILS ⇒ a switch to another account is REFUSED (no restart; the
   // SDK holds the new person while S.member stays Ana — Codex #494 #1's state)
   const f = o.native ? createFakePushPlugin({ permission: 'granted', unregisterFails: () => true }) : null, srv = o.native ? pushServer3a() : null;
-  const b = await pedidosBoot(db, { orders, storage, runtime: { ...(o.native ? { ...PUSH_RT, native: true } : G7_RUNTIME), rtdbBase: 'https://rtdb.test' }, mountExtra: { EventSource: ES }, ...(o.rgate ? { rgate: o.rgate } : {}), ...(o.fbOpts ? { fbOpts: o.fbOpts } : {}),
+  const b = await pedidosBoot(db, { orders, storage, runtime: { ...(o.native ? { ...PUSH_RT, native: true } : G7_RUNTIME), rtdbBase: 'https://rtdb.test', ...(o.support ? { supportWhatsapp: '50497952893' } : {}) }, mountExtra: { EventSource: ES }, ...(o.rgate ? { rgate: o.rgate } : {}), ...(o.fbOpts ? { fbOpts: o.fbOpts } : {}),
     ...(o.native ? { push: srv, preMount: (w) => { w.Capacitor = { getPlatform: () => 'android', Plugins: { PushNotifications: f.plugin } }; } } : {}) });
   if (o.native) { await optIn(b.S, srv); await flush(); }
   return { ...b, made, db, orders, storage };
@@ -9439,36 +9449,6 @@ test('V3-XDEV-SWITCH: a sign-out while the receipt read is out ⇒ its answer is
   } finally { S.w.close(); }
 });
 // ── Codex #494 (V-3 round 1) ──
-const refuseSwitchTo = async (S, fb, uid) => {   // the SDK switches; the shell's exit is REFUSED (the device's push unregister fails)
-  await fb.loadSdk().then(({ authMod }) => authMod.signInWithCustomToken(null, 'ct:' + uid)); await flush(); await flush(4000);
-  assert.equal(S.q('#swap'), null, 'premise: the switch was refused (no restart overlay)'); assert.equal(S.replaced.length, 0, 'premise: no restart');
-  assert.deepEqual([S.ui.state.member && S.ui.state.member.uid, fb.user], ['u_ana', uid], 'premise: the shell still holds Ana, the SDK holds ' + uid);
-};
-test('V3-XDEV-REFUSED (Codex #494 #1, P1): her receipt answer lands AFTER a refused switch to Bob ⇒ no tracker and no stream under Bob\'s session', async () => {
-  let go; const held = new Promise((r) => { go = r; });
-  const { S, fb, made } = await xdevBoot({ rgate: () => held, native: true });
-  try {
-    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
-    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush();
-    await refuseSwitchTo(S, fb, 'u_bob');
-    go(); await flush(); await flush(); await flush();
-    assert.equal(made.length, 0, '🔴 V3-XDEV-REFUSED: her answer opens no stream under Bob\'s session');
-    assert.notEqual(S.ui.state.tab, 'xorder', '🔴 V3-XDEV-REFUSED: no tracker of hers under Bob\'s session');
-  } finally { S.w.close(); }
-});
-test('V3-XDEV-REFUSED-STREAM (Codex #494 #1, P1): her tracker is open, then a refused switch to Bob ⇒ the tracker ends at once (the stream closed) and a later update draws nothing of hers', async () => {
-  const { S, fb, made } = await xdevBoot({ native: true });
-  try {
-    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
-    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
-    const es = made.at(-1); assert.ok(es && !es.closed && S.ui.state.tab === 'xorder', 'premise: her tracker streams');
-    es.emit('put', '/', trackingRecordOf('tk_XP-LIVE')); await flush();
-    await refuseSwitchTo(S, fb, 'u_bob');
-    assert.ok(es.closed, '🔴 V3-XDEV-REFUSED-STREAM: the identities diverged ⇒ her stream is closed');
-    es.emit('put', '/status', 'out_for_delivery'); await flush();
-    assert.notEqual(S.ui.state.tab, 'xorder', '🔴 V3-XDEV-REFUSED-STREAM: her tracker is gone from Bob\'s session');
-  } finally { S.w.close(); }
-});
 test('V3-XDEV-WITHHELD (Codex #495 #1, P1): the SDK switches to Bob but its callback is WITHHELD (the shell still thinks Ana) ⇒ her receipt answer opens nothing, and an open tracker ends at its next update', async () => {
   { let go; const held = new Promise((r) => { go = r; }); const gate = { on: false, q: [] };
     const { S, fb, made } = await xdevBoot({ rgate: () => held, fbOpts: { notifyGate: gate } });
@@ -9491,6 +9471,16 @@ test('V3-XDEV-WITHHELD (Codex #495 #1, P1): the SDK switches to Bob but its call
       assert.ok(es.closed, '🔴 V3-XDEV-WITHHELD: the stream checks the SDK\'s user at its update ⇒ closed');
       assert.notEqual(S.ui.state.tab, 'xorder', '🔴 V3-XDEV-WITHHELD: her tracker is gone');
     } finally { S.w.close(); } }
+  // Codex #531 A: an update that draws nothing (put / null) reaches neither a render nor the device store — the stream's own test closes it
+  { const gate = { on: false, q: [] }; const { S, fb, made } = await xdevBoot({ fbOpts: { notifyGate: gate } });
+    try {
+      S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+      S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+      const es = made.at(-1); assert.ok(es && !es.closed && S.ui.state.tab === 'xorder', 'premise: her tracker streams');
+      gate.on = true; await fb.loadSdk().then(({ authMod }) => authMod.signInWithCustomToken(null, 'ct:u_bob')); await flush();
+      es.emit('put', '/', null); await flush();
+      assert.ok(es.closed, '🔴 V3-XDEV-WITHHELD: an update that draws nothing still closes her stream');
+    } finally { S.w.close(); } }
 });
 test('V3-XDEV-CARD (Codex #494 #2): a CARD order from another device — the tracker says «Tarjeta», never «Efectivo al entregar»', async () => {
   const { S } = await xdevBoot({ pay: 'online' });
@@ -9503,19 +9493,484 @@ test('V3-XDEV-CARD (Codex #494 #2): a CARD order from another device — the tra
     assert.ok(!rows.some((r) => /Efectivo|Se cobra/.test(r[1])), `🔴 V3-XDEV-CARD: no cash line and no payment status it cannot know (${JSON.stringify(rows)})`);
   } finally { S.w.close(); }
 });
-test('V3-XDEV-PRELIVE (Codex #494 #3): every server PRE-LIVE state (pending_payment / scheduled / releasing) — no «Ver seguimiento», never a done receipt; scheduled and releasing read «Pedido programado», pending_payment no status line yet', async () => {
+test('V3-XDEV-PRELIVE (Codex #494 #3 + MOCKUP-capp-payment-pending): every server PRE-LIVE state — never a done receipt; scheduled and releasing read «Pedido programado» with no tracker; pending_payment reads «Confirmando tu pago» + «No hace falta pagar de nuevo.» with «Ver detalle»', async () => {
   for (const st of ['pending_payment', 'scheduled', 'releasing']) {
     const { S } = await xdevBoot({ status: st });
     try {
       S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
       const card = S.q('.ocard.active'); assert.ok(card, `premise: ${st} is an active row`);
-      assert.equal(S.q('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'), null, `🔴 V3-XDEV-PRELIVE: ${st} has no tracker to open`);
+      const btn = S.q('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]');
+      if (st === 'pending_payment') {
+        assert.deepEqual([txt(card.querySelector('.st')), txt(card.querySelector('.note.under')), btn && txt(btn)], ['Confirmando tu pago', 'No hace falta pagar de nuevo.', 'Ver detalle'], '🔴 PAYPEND-ROW: the approved line, note and «Ver detalle»');
+        assert.ok(!/preparando|pagado|entregad|recogid/i.test(txt(card)), '🔴 PAYPEND-ROW: never «preparando», «pagado» or done');
+      } else {
+        assert.equal(btn, null, `🔴 V3-XDEV-PRELIVE: ${st} has no tracker to open`);
+        assert.ok(/Pedido programado/.test(txt(card)), `🔴 V3-XDEV-PRELIVE: ${st}'s status line`);
+      }
       assert.ok(!/entregad|recogid/i.test(txt(card)), `🔴 V3-XDEV-PRELIVE: ${st} is never shown as done`);
-      assert.equal(/Pedido programado/.test(txt(card)), st !== 'pending_payment', `🔴 V3-XDEV-PRELIVE: ${st}'s status line`);
       S.ui.nav.go({ name: 'receipt', oid: 'XP-LIVE' }); await flush(); await flush();
       assert.ok(!/¡Pedido entregado!|¡Pedido recogido!/.test(txt(S.q('#app'))), `🔴 V3-XDEV-PRELIVE: ${st} never opens a done receipt`);
     } finally { S.w.close(); }
   }
+});
+test('PAYPEND-DETAIL (MOCKUP-capp-payment-pending, owner Q1 B): «Ver detalle» reads its receipt ONCE and opens the order screen in its WAITING state — «Confirmando tu pago», the bar unlit, the bank sentence, «Tarjeta · en confirmación», no «Hacer otro pedido», no stream, never a done claim', async () => {
+  const { S, mo, made } = await xdevBoot({ status: 'pending_payment', pay: 'online' });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    const before = mo.calls.filter((c) => c.url.includes('order_id=')).length;
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    assert.equal(mo.calls.filter((c) => c.url.includes('order_id=')).length, before + 1, 'ONE receipt read');
+    assert.equal(S.ui.state.tab, 'xorder', '🔴 PAYPEND-DETAIL: «Ver detalle» opens the order screen (its waiting state)');
+    assert.equal(txt(S.q('.mk-title')), 'Confirmando tu pago', '🔴 PAYPEND-DETAIL: the waiting title');
+    assert.equal(S.qa('.segbar .sg.done, .segbar .sg.active').length, 0, '🔴 PAYPEND-DETAIL: nothing lit on the bar');
+    assert.ok(/Estamos confirmando tu pago con tu banco\. No hace falta pagar de nuevo\./.test(txt(S.q('.mk-sheet'))), '🔴 PAYPEND-DETAIL: the approved sentence');
+    const rows = S.qa('.rrow').map((r) => [txt(r.querySelector('.k')), txt(r.lastElementChild)]);
+    assert.deepEqual(rows.find((r) => r[0] === 'Pago'), ['Pago', 'Tarjeta · en confirmación'], '🔴 PAYPEND-DETAIL: the card, unconfirmed');
+    assert.equal(S.q('[data-act="order-again"]'), null, '🔴 PAYPEND-DETAIL: no «Hacer otro pedido» while the first is unresolved');
+    assert.ok(!/preparando|Pagado|entregad|recogid|Confirmado/i.test(txt(S.q('.mk-sheet'))), '🔴 PAYPEND-DETAIL: never preparing, paid or done');
+    assert.equal(made.length, 0, '🔴 PAYPEND-DETAIL: no tracking stream (there is no tracking yet)');
+    S.click('[data-act="order-close"]'); await flush();
+    assert.equal(S.ui.state.tab, 'orders', 'its close ⇒ «Pedidos»');
+  } finally { S.w.close(); }
+});
+// Codex #505 P1 / #506: the waiting view has no stream ⇒ the identity test runs at RENDER and at every ACTION — two fresh scenarios so each
+// guard is proven on its own (an action first would drop the view before any render)
+async function paypendWithheld() {
+  const gate = { on: false, q: [] };
+  const b = await xdevBoot({ status: 'pending_payment', pay: 'online', support: true, fbOpts: { notifyGate: gate } });
+  const { S, fb } = b;
+  S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+  S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+  assert.equal(txt(S.q('.mk-title')), 'Confirmando tu pago', 'premise: her waiting view');
+  assert.ok(S.q('[data-act="order-help"]'), 'premise: «Ayuda» is offered (the runtime carries the support number)');
+  gate.on = true; await fb.loadSdk().then(({ authMod }) => authMod.signInWithCustomToken(null, 'ct:u_bob'));
+  assert.deepEqual([S.ui.state.member && S.ui.state.member.uid, fb.user], ['u_ana', 'u_bob'], 'premise: the shell has not heard (the SDK holds Bob)');
+  return b;
+}
+test('PAYPEND-WITHHELD render (Codex #505 P1): a withheld switch to Bob, then a RENDER (no action) ⇒ the waiting view is dropped and nothing of hers is drawn', async () => {
+  const { S } = await paypendWithheld();
+  try {
+    S.ui.render(); await flush(); await flush();
+    assert.notEqual(S.ui.state.tab, 'xorder', '🔴 PAYPEND-WITHHELD: the waiting view is gone');
+    assert.ok(!/Col\. Palmira|casa azul|Margherita|Confirmando tu pago/.test(txt(S.q('#app'))), '🔴 PAYPEND-WITHHELD: nothing of hers is drawn under Bob\'s session');
+  } finally { S.w.close(); }
+});
+test('PAYPEND-WITHHELD action (Codex #505 P1): a withheld switch to Bob, then her «Ayuda» BEFORE any render ⇒ refused — no help sheet of her order', async () => {
+  const { S } = await paypendWithheld();
+  try {
+    S.click('[data-act="order-help"]'); await flush();
+    assert.equal(S.q('.helpsheet'), null, '🔴 PAYPEND-WITHHELD: an action of hers is refused (no help sheet of her order)');
+    assert.notEqual(S.ui.state.tab, 'xorder', 'and the view is dropped');
+  } finally { S.w.close(); }
+});
+test('PAYPEND-UNPRICED (Codex #505 P2): a receipt with no priced lines ⇒ the waiting view leaves unknown amounts blank — never «L 0»', async () => {
+  const { S } = await xdevBoot({ status: 'pending_payment', pay: 'online', rid: 'la_musa' });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    const b = S.q('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); assert.ok(b, 'premise: her pending card');
+    S.click(b); await flush(); await flush(); await flush();
+    assert.equal(txt(S.q('.mk-title')), 'Confirmando tu pago', 'premise: the waiting view');
+    const amounts = S.qa('.mk-sheet .rrow > span:last-child').map(txt);
+    assert.ok(!amounts.includes('L 0'), `🔴 PAYPEND-UNPRICED: an unknown amount is blank, never «L 0» (${JSON.stringify(amounts)})`);
+  } finally { S.w.close(); }
+});
+test('V3-XDEV-AUTH-INTERLEAVE (Codex #518, v3x-r2-02): her tracker is open; Ana→Bob (refused) and Bob→Ana land back to back BEFORE any render ⇒ the auth change ended her view at the Bob moment (stream closed) — the return to Ana never revives it', async () => {
+  const { S, fb, made } = await xdevBoot({ native: true });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    const es = made.at(-1); assert.ok(es && !es.closed && S.ui.state.tab === 'xorder', 'premise: her tracker streams');
+    const { authMod } = await fb.loadSdk();
+    authMod.signInWithCustomToken(null, 'ct:u_bob'); authMod.signInWithCustomToken(null, 'ct:u_ana');   // both before any render
+    await flush(); await flush(4000);
+    assert.equal(fb.user, 'u_ana', 'premise: the SDK is Ana again');
+    assert.ok(es.closed, '🔴 V3-XDEV-AUTH-INTERLEAVE: the auth change closed her stream at the Bob moment');
+    assert.notEqual(S.ui.state.tab, 'xorder', '🔴 V3-XDEV-AUTH-INTERLEAVE: her view is not revived');
+  } finally { S.w.close(); }
+});
+test('V3-XDEV-NULLPUT (Codex #518, v3x-r2-09): her tracker is open, the SDK switches to Bob (callback withheld), then the stream puts null ⇒ the update itself ends her view (an update that draws nothing still checks the identity)', async () => {
+  const gate = { on: false, q: [] }; const { S, fb, made } = await xdevBoot({ fbOpts: { notifyGate: gate } });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    const es = made.at(-1); assert.ok(es && !es.closed, 'premise: her tracker streams');
+    gate.on = true; await fb.loadSdk().then(({ authMod }) => authMod.signInWithCustomToken(null, 'ct:u_bob'));
+    es.emit('put', '/', null); await flush(); await flush();
+    assert.ok(es.closed, '🔴 V3-XDEV-NULLPUT: the update closed her stream');
+    assert.notEqual(S.ui.state.tab, 'xorder', '🔴 V3-XDEV-NULLPUT: her view is gone');
+  } finally { S.w.close(); }
+});
+// Codex #518: an OPEN help sheet of her cross-device order is bound to that view — two fresh scenarios (render-only / action-only)
+async function xdevHelpOpen() {
+  const gate = { on: false, q: [] }, opened = [];
+  const b = await xdevBoot({ support: true, fbOpts: { notifyGate: gate } }); const { S, fb } = b;
+  S.w.open = (u) => { opened.push(u); return null; };
+  S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+  S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+  S.click('[data-act="order-help"]'); await flush();
+  assert.ok(S.q('#layer .helpsheet'), 'premise: her help sheet is open');
+  gate.on = true; await fb.loadSdk().then(({ authMod }) => authMod.signInWithCustomToken(null, 'ct:u_bob'));
+  return { ...b, opened };
+}
+test('V3-XDEV-HELP action (Codex #518): her help sheet is open, a withheld switch to Bob, then «Escribinos por WhatsApp» BEFORE any render ⇒ refused — nothing of her order is opened', async () => {
+  const { S, opened } = await xdevHelpOpen();
+  try {
+    S.click('#layer [data-act="help-wa"]'); await flush();
+    assert.deepEqual(opened, [], '🔴 V3-XDEV-HELP: her help link is never opened under Bob\'s session');
+  } finally { S.w.close(); }
+});
+// ── Codex #519 / #523 → OWNER 11-29 «Reload right away» (his 11-24 rule: one browser = one person): the moment ANY check sees a MIXED
+// identity (the SDK's user NOW ≠ the applied member) the page ends — sealed (no member record lands), her memory gone, her records wiped,
+// a hard reload at the root; a pending push invalidation stays OWED for the next boot. One rig: Ana's real orders, the switch to Bob with
+// its callback WITHHELD (the shell has not heard), every member write after that moment recorded on the device itself ──
+const armWrites = (st) => { const log = []; let on = false; const set = st.setItem; st.setItem = (k, v) => { if (on) log.push(String(k)); return set(k, v); };
+  return { arm: () => { on = true; }, wrote: (rx) => log.filter((k) => rx.test(k)) }; };
+async function mixWithhold(b, gate) { gate.on = true; await b.fb.loadSdk().then(({ authMod }) => authMod.signInWithCustomToken(null, 'ct:u_bob'));
+  assert.deepEqual([b.S.ui.state.member && b.S.ui.state.member.uid, b.fb.user], ['u_ana', 'u_bob'], 'premise: the shell has not heard (the SDK holds Bob)'); }
+async function mixBoot() {
+  const db = {}, orders = {}, rate = ratingServer(), gate = { on: false, q: [] }, opened = [], st = g7Store(G7_PROFILE({ promos: true }));
+  placeReal(db, orders, 'u_ana', 'XP-V1', { ts: T0 - 3600e3, display_number: 61 });
+  placeReal(db, orders, 'u_ana', 'XP-ACT', { ts: T0 - 10 * 60e3, status: 'preparing', display_number: 62 });
+  const marg = String(PROV.x_pizza.envelope.menu.dishes.find((d) => d.name === 'Margherita').dish_id);
+  rate.own('XP-V1', 'u_ana', [marg]); rate.fulfil('XP-V1', T0 - 3600e3);
+  const w = armWrites(st);
+  const b = await pedidosBoot(db, { orders, rate, storage: st, contextFor: AGAIN_CTX, runtime: RATE_RT({ supportWhatsapp: '50497952893' }), fbOpts: { notifyGate: gate } });
+  b.S.w.open = (u) => { opened.push(u); return null; };
+  const withhold = async () => { w.arm(); await mixWithhold(b, gate); };
+  const toOrders = async () => { b.S.click('.tabbar [data-tab="orders"]'); await flush(); await flush(); await until(() => b.S.q('.orow [data-oid="XP-V1"]'), 6000); await flush(300); };
+  return { ...b, st, rate, opened, w, withhold, toOrders };
+}
+const hersShown = (S) => /Orden #6[12]|Margherita|Col\. (?:Palmira|Trejo)|Trabajo|Casa ·|Ana /.test(txt(S.q('#app')) + txt(S.q('#layer')));
+const reloadedOnce = (S, m) => assert.equal(S.replaced.length, 1, `🔴 MIX-RELOAD: ${m} — the page reloads at once`);
+test('MIX-RELOAD render (Codex #519 / #523 #2): Pedidos shows her orders; a withheld switch to Bob, then a RENDER ⇒ the page reloads — nothing of hers drawn, no neutral Cuenta built from her view', async () => {
+  const { S, toOrders, withhold } = await mixBoot();
+  try {
+    await toOrders(); assert.ok(hersShown(S), 'premise: her orders are on screen');
+    await withhold(); S.ui.render(); await flush(); await flush();
+    reloadedOnce(S, 'the render saw the mixed identity');
+    assert.ok(!hersShown(S), '🔴 MIX-RELOAD: nothing of hers is drawn');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD store (Codex #523 #1): a store is mounted; a withheld switch, then «+» in the store ⇒ her cart is never written, the page reloads', async () => {
+  const { S, w, withhold } = await mixBoot();
+  try {
+    S.click('.tabbar [data-tab="home"]'); await flush(); S.click('.rlist .rcard[data-rid="x_pizza"]'); await flush(); await flush();
+    await until(() => S.qa('.qty-add-btn[data-act="inc"]').some((x) => !x.disabled), 6000);
+    await withhold(); S.click(S.qa('.qty-add-btn[data-act="inc"]').find((x) => !x.disabled)); await flush(); await flush();
+    assert.deepEqual(w.wrote(/:cart$/), [], '🔴 MIX-RELOAD: her cart is never written under another identity');
+    reloadedOnce(S, 'the store\'s write saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD rating pending (Codex #523 #3): the next open\'s «Valorar» nudge has its read out; a withheld switch, then the read lands (no render between) ⇒ no sheet of hers, the page reloads', async () => {
+  // the in-flight window is the nudge's (a Pedidos «Valorar» is drawn only once its read has landed)
+  const st = g7Store(G7_PROFILE({ promos: true })), rate = ratingServer(), gate = { on: false, q: [] };
+  const A = await memberDelivered({ storage: st, rate }); A.S.w.close();
+  const rel = rate.holdNext(), before = rate.calls.filter((c) => c.path === 'getMyRating').length;
+  const b = await pedidosBoot({}, { runtime: RATE_RT(), rate, storage: st, fbOpts: { notifyGate: gate } }), { S } = b;
+  try {
+    await until(() => rate.calls.filter((c) => c.path === 'getMyRating').length > before, 6000);
+    assert.equal(S.q('#layer .rate'), null, 'premise: the nudge waits on its read');
+    await mixWithhold(b, gate); rel(); await flush(); await flush(); await flush(400);
+    assert.equal(S.q('#layer .rate'), null, '🔴 MIX-RELOAD: her rating sheet never opens under another identity');
+    reloadedOnce(S, 'the late sheet saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD typing (Codex #523 #6 / #531 B; mx-04): her rating sheet is open; a withheld switch, then typing and nothing else ⇒ her comment unchanged, the page reloads', async () => {
+  const { S, toOrders, withhold } = await mixBoot();
+  try {
+    await toOrders(); S.click('.orow [data-act="rate-open"][data-oid="XP-V1"]'); await until(() => S.q('#rate-comment'), 6000);
+    await withhold(); S.w.requestAnimationFrame = () => 0;   // no frame (a later render would clean up and mask the typing)
+    const ta = S.q('#rate-comment'); ta.value = 'Muy rica'; ta.dispatchEvent(new S.w.Event('input', { bubbles: true })); await flush();
+    assert.ok(!S.ui.state.rate || S.ui.state.rate.value.comment !== 'Muy rica', '🔴 MIX-RELOAD: her comment is not changed under another identity');
+    reloadedOnce(S, 'the typing saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD Escape (Codex #523 #6 / #531 B; mx-05): her help sheet is open; a withheld switch, then Escape and nothing else ⇒ the page reloads (the key never acts for her)', async () => {
+  const { S, toOrders, withhold } = await mixBoot();
+  try {
+    await toOrders(); S.click('.ocard.active [data-act="orders-help"]'); await flush(); assert.ok(S.q('#layer .helpsheet'), 'premise: her help sheet');
+    await withhold(); S.w.requestAnimationFrame = () => 0;
+    S.w.document.dispatchEvent(new S.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await flush();
+    reloadedOnce(S, 'the key saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD store mount (Codex #531 B; mx-06): a withheld switch, then a navigation to a store ⇒ no store mounts with her applied, the page reloads', async () => {
+  const { S, withhold } = await mixBoot();
+  try {
+    S.click('.tabbar [data-tab="home"]'); await flush(); await withhold();
+    S.ui.nav.go({ name: 'store', rid: 'x_pizza', dish: null }); await flush(); await flush();
+    assert.equal(S.ui.store(), null, '🔴 MIX-RELOAD: no store mounts under a mixed identity');
+    reloadedOnce(S, 'the navigation saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD card help (Codex #519 surface 1): her active card\'s «Ayuda» sheet; a withheld switch, then «Escribinos por WhatsApp» ⇒ never opened, the page reloads', async () => {
+  const { S, opened, toOrders, withhold } = await mixBoot();
+  try {
+    await toOrders(); S.click('.ocard.active [data-act="orders-help"]'); await flush(); assert.ok(S.q('#layer .helpsheet'), 'premise: her help sheet');
+    await withhold(); S.click('#layer [data-act="help-wa"]'); await flush();
+    assert.deepEqual(opened, [], '🔴 MIX-RELOAD: no action of hers under another identity');
+    reloadedOnce(S, 'the tap saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD receipt link (Codex #519 surface 2): a withheld switch, then a link / push tap to her receipt ⇒ never opened, the page reloads', async () => {
+  const { S, toOrders, withhold } = await mixBoot();
+  try {
+    await toOrders(); await withhold();
+    S.ui.nav.go({ name: 'receipt', oid: 'XP-V1' }); await flush(); await flush();
+    assert.notEqual(S.ui.state.tab, 'receipt', '🔴 MIX-RELOAD: her receipt never opens under another identity'); assert.ok(!hersShown(S), 'nothing of hers');
+    reloadedOnce(S, 'the navigation saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD reorder (Codex #519 surface 4): a withheld switch, then «Volver a pedir» on her order ⇒ nothing loaded, no store, the page reloads', async () => {
+  const { S, toOrders, withhold } = await mixBoot();
+  try {
+    await toOrders(); await withhold(); S.click('.orow [data-act="reorder"][data-oid="XP-V1"]'); await flush(); await flush(); await flush();
+    assert.equal(S.ui.store(), null, '🔴 MIX-RELOAD: her order is never loaded under another identity');
+    reloadedOnce(S, 'the tap saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD push late (Codex #523 #4): her Pedidos opt-in answer is out; a withheld switch, a render, then the answer lands ⇒ no live token of hers acknowledged, the phone\'s unregister ran, the invalidation owed for the next boot, the page reloaded', async () => {
+  const gate = { on: false, q: [] }, st = g7Store(G7_PROFILE({ promos: true }));
+  const b = await pushBoot({ fake: { permission: 'granted' }, storage: st, fbOpts: { notifyGate: gate } }), { S, f, srv } = b;
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    const rel = srv.holdNext('registerCustomerPushToken');
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.calls.some((c) => c.name === 'registerCustomerPushToken'), 6000); await flush();
+    await mixWithhold(b, gate); S.ui.render(); await flush();
+    rel(); await flush(); await flush(); await flush(4000); await flush();
+    const rec = JSON.parse(st.getItem('capp:push:v1') || '{}');
+    assert.ok(!(rec.token && rec.owner === 'u_ana'), '🔴 MIX-RELOAD: no live token of hers survives the switch');
+    assert.ok(f.of('unregister').length >= 1, '🔴 MIX-RELOAD: the phone\'s invalidation was started');
+    assert.ok((rec.pending || []).some((x) => x.owner === 'u_ana'), 'her token is held for the next boot\'s server step');
+    reloadedOnce(S, 'the render saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD store pick (Codex #523 / #531 E; r3-b-05 / r3-rs-29): the store\'s «Entregar en» sheet is open over its checkout; the SDK turns Bob\'s AFTER the tap passed as Ana, before the token is sampled ⇒ no useMyAddress under Bob\'s token, the page leaves', async () => {
+  // the tap's checks pass (not mixed yet); the switch lands in the adapter's await, before it reads the SDK's user: only the owned accessor stands between the pick and Bob's token
+  const b = await seedCheckout(), { S, addr, ui, fb } = b;
+  try {
+    S.click('[data-act="co-addr"]'); await flush();
+    assert.equal(ui.state.layerKind, 'addrpick', 'premise: the store\'s «Entregar en» sheet is open');
+    const n0 = addr.calls.length;
+    S.w.requestAnimationFrame = () => 0;   // no frame between the tap and the token read (the adapter answers within microtasks; a frame is 16 ms)
+    S.click(`#layer [data-act="addr-use"][data-id="${AID.trabajo}"]`); fb.flip('u_bob'); await flush(); await flush(); await flush(400);
+    assert.ok(!addr.calls.slice(n0).some((c) => c.ep === 'useMyAddress' && c.who === 'u_bob'), '🔴 MIX-RELOAD: her pick never writes under Bob\'s token');
+    reloadedOnce(S, 'the pick\'s token read named Bob');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD push live (Codex #523 #4; mx-09): her Pedidos opt-in is registered and live; a withheld switch, then a render ⇒ the reload hands her token to forget — the phone\'s unregister ran, no live token of hers left', async () => {
+  // the in-flight case is «push late»; this is the live one: only the mixed exit's forget can start the phone's invalidation (the auth hook is withheld)
+  const gate = { on: false, q: [] }, st = g7Store(G7_PROFILE({ promos: true }));
+  const b = await pushBoot({ fake: { permission: 'granted' }, storage: st, fbOpts: { notifyGate: gate } }), { S, f, srv } = b;
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); S.click('[data-act="notifs-back"]'); await flush();
+    const r0 = JSON.parse(st.getItem('capp:push:v1') || '{}');
+    assert.ok(r0.token && r0.owner === 'u_ana', 'premise: her token is registered and live');
+    const u0 = f.of('unregister').length;
+    await mixWithhold(b, gate); S.ui.render(); await flush(); await flush(); await flush(400);
+    assert.ok(f.of('unregister').length > u0, '🔴 MIX-RELOAD: the live token\'s phone invalidation was started');
+    const rec = JSON.parse(st.getItem('capp:push:v1') || '{}');
+    assert.ok(!(rec.token && rec.owner === 'u_ana'), '🔴 MIX-RELOAD: no live token of hers is left on the device');
+    reloadedOnce(S, 'the render saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD supersedes (Codex #531 P1-1): the auth callback\'s switch waits on a HUNG phone unregister; a render sees Bob ⇒ the page reloads at once (never after the 3 s bound), and the superseded leave does nothing more', async () => {
+  const st = g7Store(G7_PROFILE({ promos: true }));
+  const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' }, storage: st });
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); S.click('[data-act="notifs-back"]'); await flush();
+    f.plugin.unregister = () => new Promise(() => {});   // the phone's invalidation hangs
+    const { authMod } = await fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush();
+    assert.ok(S.q('#swap'), 'premise: her switch leave is under way (the cover)');
+    S.ui.render(); await flush();
+    assert.equal(S.replaced.length, 1, '🔴 MIX-RELOAD: the mixed exit supersedes the pending leave — the page reloads at once');
+    assert.equal(S.ui.state.member, null, '🔴 MIX-RELOAD: her memory goes at once');
+    await flush(3500); await flush();
+    assert.equal(S.replaced.length, 1, '🔴 MIX-RELOAD: the superseded leave never reloads again');
+    assert.ok(S.q('#swap'), '🔴 MIX-RELOAD: the superseded leave never lifts the cover');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD refused switch (Codex #531 C; mx-08): the switch\'s phone unregister FAILS while the SDK holds Bob, and no frame is drawn ⇒ the refusal itself reloads at once (never her screen without the cover)', async () => {
+  const st = g7Store(G7_PROFILE({ promos: true }));
+  const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' }, storage: st });
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); S.click('[data-act="notifs-back"]'); await flush();
+    await flush(400);   // Cuenta's idle legal read settles first (its answer renders directly — that render alone would reload)
+    f.plugin.unregister = async () => { throw new Error('fcm down'); };
+    S.w.requestAnimationFrame = () => 0;   // no frame is drawn from here (a busy or hidden page)
+    const { authMod } = await fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush(); await flush(); await flush(400);
+    assert.ok(S.q('#swap'), '🔴 MIX-RELOAD: the refused switch keeps the cover');
+    reloadedOnce(S, 'the refused switch left the SDK on Bob');
+  } finally { S.w.close(); }
+});
+test('REFUSED-NOT-MIXED (Codex #531 C): the switch\'s phone unregister fails, but the SDK is back on HER before the refusal lands ⇒ not mixed: no reload, she stays, the cover lifts', async () => {
+  const st = g7Store(G7_PROFILE({ promos: true }));
+  const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' }, storage: st });
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); S.click('[data-act="notifs-back"]'); await flush();
+    let fail = null; f.plugin.unregister = () => new Promise((_, rej) => { fail = () => rej(new Error('fcm down')); });
+    const frames = []; S.w.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };   // nothing drawn while the SDK is Bob's
+    const { authMod } = await fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush(); await flush();
+    assert.ok(fail && S.q('#swap'), 'premise: her switch leave waits on the phone');
+    fb.flip('u_ana'); fail(); await flush(); await flush();
+    for (const fn of frames.splice(0)) fn(0); await flush(400);
+    assert.equal(S.replaced.length, 0, '🔴 REFUSED-NOT-MIXED: a refusal with the SDK back on her never reloads');
+    assert.equal(S.ui.state.member && S.ui.state.member.uid, 'u_ana', 'she stays the member');
+    assert.equal(S.q('#swap'), null, 'the cover lifts');
+  } finally { S.w.close(); }
+});
+// Codex #531 P1-2: ONE rule at admission — a DIFFERENT member is never admitted while a previous member's phone invalidation is owed
+async function owedAna(st) {   // session 1: Ana opts in; the phone's AND the server's unregister fail, so her sign-out is refused ⇒ owed { owner: u_ana }, her registration live
+  const { S, f, srv } = await pushBoot({ fake: { permission: 'granted' }, storage: st, srv: pushServer3a({ failUnreg: () => true }) });
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); S.click('[data-act="notifs-back"]'); await flush();
+    f.plugin.unregister = async () => { throw new Error('fcm down'); };
+    S.click('[data-act="signout"]'); await flush(); await flush(); await flush(4000); await flush();
+    const rec = JSON.parse(st.getItem('capp:push:v1'));
+    assert.ok(rec.owed && rec.owed.owner === 'u_ana' && S.replaced.length === 0, 'premise: her sign-out was refused, her invalidation owed');
+    assert.ok(rec.pending.some((p) => p.owner === 'u_ana' && p.server !== true), 'premise: her server registration is still owed');
+  } finally { S.w.close(); }
+}
+// Codex #549 (idm-03): the refused switch's push exit cleared her Notificaciones state (pushPrefs / pushReady) under the cover ⇒ the refusal repaints
+test('REFUSED-REPAINT (Codex #549; idm-03): Notificaciones open, her Pedidos on; the switch\'s phone unregister waits, the SDK is back on her when it fails ⇒ the cover lifts AND the screen is redrawn (the switch is no longer shown on and enabled)', async () => {
+  const st = g7Store(G7_PROFILE({ promos: true }));
+  const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' }, storage: st });
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); await flush(400);
+    const sw = () => S.q('.switch[data-k="pedidos"]');
+    assert.ok(sw() && sw().getAttribute('aria-checked') === 'true' && sw().getAttribute('aria-disabled') === null, 'premise: Notificaciones shows her Pedidos on and enabled');
+    let fail = null; f.plugin.unregister = () => new Promise((_, rej) => { fail = () => rej(new Error('fcm down')); });
+    const frames = []; S.w.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };   // a frame drawn while the SDK is Bob's would reload (#531 P1-1)
+    const { authMod } = await fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush(); await flush();
+    assert.ok(fail && S.q('#swap'), 'premise: her switch leave waits on the phone');
+    frames.splice(0); fb.flip('u_ana'); fail(); await flush(); await flush();
+    assert.equal(S.q('#swap'), null, 'premise: the refusal lifted the cover (the SDK is hers: not mixed)');
+    for (const fn of frames.splice(0)) fn(0); await flush();
+    assert.ok(!(sw() && sw().getAttribute('aria-checked') === 'true' && sw().getAttribute('aria-disabled') === null), '🔴 REFUSED-REPAINT: the refusal never redrew her Notificaciones (still shown on and enabled)');
+    assert.equal(S.replaced.length, 0, 'no reload (not mixed)');
+  } finally { S.w.close(); }
+});
+test('BOOT-OWED other (Codex #531 P1-2): her phone invalidation is owed; the next boot restores BOB ⇒ he is not admitted (the restart cover) until the phone\'s unregister succeeds — then admitted, nothing owed', async () => {
+  const st = g7Store(G7_PROFILE({ promos: true })); await owedAna(st);
+  st.setItem('capp:member_complete', JSON.stringify({ v: 1, uid: 'u_bob' }));
+  DA.rememberProfile(st, { uid: 'u_bob', name: 'Bob Ruiz', phone: '+50495551234', email: 'bob.ruiz@gmail.com', promos: false });
+  let fail = true;
+  const b = await pushBoot({ fake: { permission: 'granted', unregisterFails: () => fail }, storage: st, fbOpts: { persisted: 'u_bob' }, db: { u_bob: {} } })
+    .catch((e) => { if (/not quiet/.test(e && e.message)) return null; throw e; });   // the boot's own drain: a timer re-arming at the same instant
+  assert.ok(b, '🔴 BOOT-OWED: the held boot retries on its backoff (never a hot retry loop on the phone)');
+  const { S, f } = b;
+  try {
+    await flush(); await flush(400);
+    assert.ok(f.of('unregister').length >= 1, 'premise: the boot retried her phone invalidation (it failed)');
+    assert.ok(!S.ui.state.member, '🔴 BOOT-OWED: Bob is never admitted while her phone invalidation is owed');
+    assert.ok(S.q('#swap'), '🔴 BOOT-OWED: the restart cover stays while it is owed');
+    fail = false; await flush(2500); await flush(); await flush();
+    assert.equal(S.ui.state.member && S.ui.state.member.uid, 'u_bob', '🔴 BOOT-OWED: admitted once the phone\'s step succeeded');
+    assert.equal(S.q('#swap'), null, 'the cover lifts');
+    assert.ok(!JSON.parse(st.getItem('capp:push:v1')).owed, 'nothing owed');
+  } finally { S.w.close(); }
+});
+test('BOOT-OWED same (Codex #531 P1-2): her phone invalidation is owed; the next boot restores HER ⇒ she resumes at once (the debt retried in the background)', async () => {
+  const st = g7Store(G7_PROFILE({ promos: true })); await owedAna(st);
+  const { S } = await pushBoot({ fake: { permission: 'granted', unregisterFails: () => true }, storage: st, srv: pushServer3a({ failUnreg: () => true }) });   // both halves still owed: only HER debt
+  try {
+    await flush(); await flush(400);
+    assert.ok(JSON.parse(st.getItem('capp:push:v1')).pending.some((p) => p.owner === 'u_ana' && p.server !== true), 'premise: her server half is still owed');
+    assert.equal(S.ui.state.member && S.ui.state.member.uid, 'u_ana', '🔴 BOOT-OWED: the same member is never held');
+    assert.equal(S.q('#swap'), null, 'no cover');
+  } finally { S.w.close(); }
+});
+// Codex #534 #1: a sign-out's SDK step is scoped to the member who asked — an exit superseded meanwhile never signs the NEXT user out
+const optInPedidos = async (S, srv) => {
+  await toCuenta(S); S.click('[data-act="sub-notifs"]'); await flush();
+  S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); S.click('[data-act="notifs-back"]'); await flush(); await flush(400);
+};
+test('SIGNOUT-SCOPED (Codex #534 #1): her sign-out waits on the phone; the SDK turns Bob\'s and a render reloads (the mixed exit); then the phone answers ⇒ the obsolete sign-out never signs BOB out', async () => {
+  const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' } });
+  try {
+    await optInPedidos(S, srv);
+    const waits = []; f.plugin.unregister = () => new Promise((r) => { waits.push(r); });   // every unregister (hers, then the reload's forget) waits
+    S.click('[data-act="signout"]'); await flush(); await flush();
+    assert.ok(waits.length === 1 && S.q('#swap'), 'premise: her sign-out waits on the phone');
+    const { authMod } = await fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush();
+    S.ui.render(); await flush();
+    assert.equal(S.replaced.length, 1, 'premise: the mixed exit reloaded');
+    for (const r of waits.splice(0)) r(); await flush(); await flush(); await flush(4000); await flush();
+    assert.equal(fb.user, 'u_bob', '🔴 SIGNOUT-SCOPED: her obsolete sign-out signed Bob out');
+    assert.equal(S.replaced.length, 1, 'still ONE reload');
+  } finally { S.w.close(); }
+});
+// the same for the deletion's exit: its bounded phone step, then the SDK sign-out — scoped to the deleted account
+const DEL_PUSH_RT = { ...PUSH_RT, accountDelete: true };
+const delPushBoot = (o = {}) => { const st = o.storage || g7Store(G7_PROFILE({ promos: true })); st.setItem('capp:legal', JSON.stringify({ terms: 'https://legal.test/terminos', privacy: PRIVACY }));
+  return pushBoot({ fake: { permission: 'granted' }, runtime: DEL_PUSH_RT, del: delScript('post_deleted'), ...o, storage: st }); };
+test('DEL-SIGNOUT-SCOPED (Codex #534 #1, the class): her deletion is done and its exit waits on the phone; the SDK turns Bob\'s meanwhile ⇒ the deletion\'s SDK step never signs BOB out', async () => {
+  const { S, f, srv, fb } = await delPushBoot();
+  try {
+    await optInPedidos(S, srv);
+    f.plugin.unregister = () => new Promise(() => {});   // the phone never answers (the exit bounds it at 3 s)
+    await openDel(S); await tapDelete(S);
+    assert.equal(txt(S.q('#swap p')), 'Eliminando tu cuenta…', 'premise: the deletion\'s exit is under way');
+    const { authMod } = await fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush();
+    await flush(3_100); await flush(3_100); await flush();
+    assert.equal(fb.user, 'u_bob', '🔴 DEL-SIGNOUT-SCOPED: the deletion\'s exit signed Bob out');
+    assert.equal(S.replaced.length, 1, 'ONE reload');
+  } finally { S.w.close(); }
+});
+// Codex #534 #2: a deleted account's debt (owner gone, its server half DONE — the deletion removed her registrations) owes only the phone's
+// step: it can deliver nothing of hers, so it never holds the next member; the phone step is still retried
+test('BOOT-OWED deleted (Codex #534 #2): her account was deleted while the phone\'s unregister failed (the real forgetDeleted: ownerless, server done); the next boot restores BOB ⇒ he is admitted at once, the phone step still retried', async () => {
+  const st = g7Store(G7_PROFILE({ promos: true }));
+  const A = await delPushBoot({ storage: st });
+  try {
+    await optInPedidos(A.S, A.srv);
+    A.f.plugin.unregister = async () => { throw new Error('fcm down'); };
+    await openDel(A.S); await tapDelete(A.S); await flush(3_100); await flush(3_100); await flush();
+    const rec = JSON.parse(st.getItem('capp:push:v1'));
+    assert.ok(A.S.replaced.length === 1 && rec.owed && rec.owed.owner === null, 'premise: her account is gone, the phone\'s step owed (ownerless)');
+    assert.ok(rec.pending.length >= 1 && rec.pending.every((p) => p.owner === null && p.server === true), 'premise: the real forgetDeleted marked every record server-done');
+  } finally { A.S.w.close(); }
+  st.setItem('capp:member_complete', JSON.stringify({ v: 1, uid: 'u_bob' }));
+  DA.rememberProfile(st, { uid: 'u_bob', name: 'Bob Ruiz', phone: '+50495551234', email: 'bob.ruiz@gmail.com', promos: false });
+  const { S, f } = await pushBoot({ fake: { permission: 'granted', unregisterFails: () => true }, storage: st, fbOpts: { persisted: 'u_bob' }, db: { u_bob: {} } });
+  try {
+    await flush(); await flush(400);
+    assert.equal(S.ui.state.member && S.ui.state.member.uid, 'u_bob', '🔴 BOOT-OWED: a deleted account\'s phone debt held the next member');
+    assert.equal(S.q('#swap'), null, 'no cover');
+    assert.ok(f.of('unregister').length >= 1 && JSON.parse(st.getItem('capp:push:v1')).owed, 'the phone step is still retried (still owed)');
+  } finally { S.w.close(); }
+});
+test('SWAP-OPAQUE (Codex #531 P2-3): the restart cover is opaque from its first frame — the cover never fades in (only its line may)', () => {
+  const css = readFileSync(join(HERE, 'capp.css'), 'utf8'), rule = css.match(/(?:^|\})\.swap\{([^}]*)\}/m);
+  assert.ok(rule && /background:var\(--bg\)/.test(rule[1]), 'premise: the cover\'s rule, its opaque background');
+  assert.doesNotMatch(rule[1], /animation|transition|opacity/, '🔴 SWAP-OPAQUE: the cover never fades in (her screen would show through)');
+});
+test('MIX-RELOAD order stream (Codex #523 #5): this device\'s own order is followed; a withheld switch, then a tracking event ⇒ active_order never rewritten, the page reloads', async () => {
+  const gate = { on: false, q: [] }, st = g7Store(G7_PROFILE({ promos: true })), w = armWrites(st);
+  const b = await pushBoot({ storage: st, fbOpts: { notifyGate: gate } }), { S, made } = b;
+  try {
+    await shellPlaceTolerant(S); await until(() => S.q('.mk-num') && made.length >= 1, 8000); await flush();
+    w.arm(); await mixWithhold(b, gate);
+    made.at(-1).emit('put', '/status', 'preparing'); await flush(); await flush();
+    assert.deepEqual(w.wrote(/^capp:active_order$/), [], '🔴 MIX-RELOAD: her active order is never rewritten under another identity');
+    reloadedOnce(S, 'the stream\'s write saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('PAYPEND-LAG: the list still says pending_payment but the payment was confirmed meanwhile ⇒ «Ver detalle» opens the LIVE tracker from the fresh receipt (never the waiting screen)', async () => {
+  const { S, made } = await xdevBoot({ status: 'preparing', listStatus: 'pending_payment', pay: 'online' });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    assert.equal(txt(S.q('.ocard.active [data-act="go-order"]')), 'Ver detalle', 'premise: the list lags (pending)');
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    assert.equal(txt(S.q('.mk-title')), 'Tu pedido se está preparando', '🔴 PAYPEND-LAG: the fresh receipt decides — its live tracker');
+    assert.ok(made.length === 1 && made[0].url.endsWith('/order_tracking/tk_XP-LIVE.json'), '🔴 PAYPEND-LAG: streamed from its token');
+  } finally { S.w.close(); }
 });
 test('V3-XDEV-NAV (Codex #494 #4): «Ver seguimiento», then Cuenta while the receipt read is out ⇒ its answer never pulls her back into the tracker; back on Pedidos the list is there', async () => {
   let go; const held = new Promise((r) => { go = r; });
@@ -9717,6 +10172,25 @@ test('V10-SAVE (frames 4a / 5): while the save is out every control is inert («
   } finally { S.w.close(); }
 });
 // Codex #481 #2: EVERY exit waits for the save — the device Back and a tab too (the shell's own arrow already did, 4a)
+// Codex #505 (B): jsdom may report grid-column-start «auto» and keep the declared value only on the shorthand — ONE reader for both views
+const gridCol = (w, el) => { const cs = w.getComputedStyle(el), st = cs.getPropertyValue('grid-column-start').trim(); return st && st !== 'auto' ? st : cs.getPropertyValue('grid-column').trim(); };
+test('V10-DESK (owner 11-29, option (b), mockup 9BYv8T4V): on desktop the edit step keeps only the back arrow + title in the left column — the map, the fields, «Guardar» and «Eliminar dirección» read top to bottom in the right column; the phone layout is untouched', async () => {
+  const { S } = await dirBoot({ media: fakeMedia(true) });
+  try {
+    assert.ok(S.q('.app.desk') || S.w.document.querySelector('.app.desk'), 'premise: the desktop view');
+    S.ui.nav.tab({ name: 'account' }); await flush(); S.click('[data-act="addresses"]'); await flush();
+    S.click(`.addrlist [data-act="addr-edit"][data-id="${AID.trabajo}"]`); await flush(); await flush();
+    assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', 'premise: the edit step');
+    assert.match(gridCol(S.w, S.q('.edaddr > .topbar')), /^1\b/, 'the title column holds the back arrow + title');
+    for (const sel of ['.edaddr > .body', '.edaddr > .acts', '.edaddr > .rows.sess']) assert.match(gridCol(S.w, S.q(sel)), /^2\b/, `🔴 V10-DESK: ${sel} sits in the right column with the form`);
+  } finally { S.w.close(); }
+  const { S: P } = await dirBoot({ media: fakeMedia(false) });
+  try {
+    await aeOpen(P, AID.trabajo);
+    assert.equal(P.q('.app.desk'), null, 'premise: the phone view');
+    assert.ok(!/^[12]\b/.test(gridCol(P.w, P.q('.edaddr > .acts'))), 'the phone layout places nothing in a grid column');
+  } finally { P.w.close(); }
+});
 test('V10-LOCK (Codex #481 #2): while the save is out a device Back and a tab tap change nothing; the save lands on ITS address and leaves with «Dirección guardada.»', async () => {
   let go; const held = new Promise((r) => { go = r; });
   const { S, addr, st } = await dirBoot({ edits: ['v10_edit_trabajo'], ugate: () => held });

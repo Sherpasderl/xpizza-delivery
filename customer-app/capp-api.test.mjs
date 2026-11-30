@@ -1214,3 +1214,37 @@ test('offer_changed (Q4): each form on its endpoint ⇒ a TYPED generic error �
     assert.deepEqual((await R.api.place(placeArgs('cash', async () => true))).offer_changed, { form: 'cap', requote: true }, `🔴 OC-NOGUESS: net ${JSON.stringify(bad)}`);
   }
 });
+
+// ── Codex #489 (the dead-API slice r2): a TEARDOWN AFTER the token resolved — the store's destroy() lands between memberToken's answer
+// and the dispatch (queued from the token notifier, as a real nav.tab teardown does) ⇒ no member credential leaves, on every
+// member-token transport (lastTip's GET; the SDK's listCards, whose headers are built one await before its dispatch) ──
+test('Codex #489: a destroy() AFTER the token resolved — lastTip and the SDK listCards send no member credential', async () => {
+  const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), now = JWT_EXP * 1000 - 3600e3;
+  const tok = (n) => `${b({ alg: 'RS256' })}.${b({ sub: 'u1', user_id: 'u1', exp: JWT_EXP, n })}.sig`;
+  // depth: how many microtasks after the token's acceptance the teardown lands — every boundary between the answer and the dispatch
+  const later = (n, f) => (n <= 0 ? f() : queueMicrotask(() => later(n - 1, f)));
+  const rig = (depth = 1) => {
+    const sent = []; let api = null, torn = false;   // torn: the teardown has run — read AT each dispatch
+    const m = { uid: 'u1', idToken: tok(1), getIdTokenOwned: async () => ({ token: tok(2), uid: 'u1' }), onTokenChange: () => later(depth, () => { torn = true; api.destroy(); }) };
+    api = A.createApi({ config: { restaurantId: 'rid_a', endpoints: { ...E, getMyLastTip: 'https://fn.test/getMyLastTip', listCards: 'https://fn.test/listCards' } }, member: m, now: () => now,
+      fetch: async (url, init = {}) => { const h = init.headers || {}; sent.push([url.split('?')[0], h['x-firebase-id-token'] || h.Authorization || null, torn]); return { status: 200, ok: true, json: async () => ({ ok: true, cents: 2000, cards: [] }) }; },
+      storage: memStorage(), sleep: async () => {}, setInterval: () => 0, clearInterval: () => {} });
+    return { api, sent, m };
+  };
+  // Codex #490: a teardown BEFORE the final dispatch sends nothing; one landing AFTER it (the request already out) is allowed. Every
+  // depth: no credential is dispatched once the teardown ran; and the window is really exercised (an early teardown ⇒ no send at all)
+  const early = { lastTip: 0, listCards: 0 };
+  for (const depth of [1, 2, 3, 4]) {
+    { const { api, sent, m } = rig(depth); await api.lastTip(); await new Promise((r) => setImmediate(r));
+      assert.equal(m.idToken, tok(2), 'premise: the token resolved (and was accepted) before the teardown');
+      assert.deepEqual(sent.filter((x) => x[1] && x[2]), [], `🔴 Codex #489 lastTip: a destroyed store's last-tip read sent her token (depth ${depth}) ${JSON.stringify(sent)}`);
+      assert.ok(sent.length <= 1, 'at most the one GET'); if (!sent.length) early.lastTip++; }
+    { const { api, sent, m } = rig(depth); await api.listCards(); await new Promise((r) => setImmediate(r));
+      assert.equal(m.idToken, tok(2), 'premise: the token resolved before the teardown');
+      assert.deepEqual(sent.filter((x) => x[1] && x[2]), [], `🔴 Codex #489 listCards: a destroyed store's card list sent her Bearer (depth ${depth}) ${JSON.stringify(sent)}`);
+      assert.ok(sent.length <= 1, 'at most the one GET'); if (!sent.length) early.listCards++; }
+  }
+  assert.ok(early.lastTip >= 1 && early.listCards >= 1, `premise: a teardown landed BEFORE the dispatch at some depth (lastTip ${early.lastTip}, listCards ${early.listCards})`);
+  { const { api, sent } = rig(); api.destroy = () => {}; await api.lastTip(); await api.listCards();   // the same rig without the teardown
+    assert.deepEqual(sent.map((s) => [s[0], !!s[1]]), [['https://fn.test/getMyLastTip', true], ['https://fn.test/listCards', true]], 'premise: a LIVE instance sends both, with her credential'); }
+});

@@ -159,6 +159,11 @@
     const subtle = o.subtle || (cryptoApi && cryptoApi.subtle) || null;   // injectable (a digest failure is a tested path: Codex r4 P1)
     const randomBytes = o.randomBytes || ((n) => { const b = new Uint8Array(n); cryptoApi.getRandomValues(b); return b; });
     const memberOf = typeof o.member === 'function' ? o.member : () => o.member || null;
+    let dead = false;   // destroy() (its store unmounted): this instance never again accepts or sends a member token
+    // Codex #489: THE one predicate — may a credential of member `m` still be accepted or SENT? Read at every await boundary and at the
+    // final SYNCHRONOUS dispatch of every member-token transport (post, lastTip, sdkCall): a teardown after the token resolved sends nothing
+    const live = (m) => !dead && memberOf() === m;
+    const memberAuth = new WeakMap();   // an SDK headers object → the member whose Bearer it carries (sdkHeaders writes, sdkCall reads)
     const lockInterruptedCard = typeof o.lockInterruptedCard === 'boolean' ? o.lockInterruptedCard : LOCK_INTERRUPTED_CARD;
     const cq = o.confirmQuote || CQ({ now, setInterval: o.setInterval, clearInterval: o.clearInterval, requote: o.requote });
     const PLACE_KEY = `capp:${cfg.restaurantId}:pending_place`;
@@ -353,7 +358,8 @@
     const TOKEN_WAIT_MS = 2000;
     async function memberToken(m) {
       if (!m) return null;
-      const current = () => memberOf() === m;   // Codex promo r4 #1: the identity, revalidated after EVERY await
+      const current = () => live(m);   // Codex promo r4 #1: the identity, revalidated after EVERY await — and a destroyed instance is no
+      // one's (an unmounted store's in-flight read outlives dropMember, which reaches only a MOUNTED store)
       if (typeof m.getIdTokenOwned === 'function') {
         // Codex #178 #2 (P1): the token's OWN SDK user must be the member it is for — another user (the SDK switched before the host heard)
         // ⇒ no token at all, the member is marked moved (post refuses to send) and the host is told; never the token of whoever the SDK holds
@@ -379,7 +385,7 @@
     async function post(url, body, extraHeaders) {
       const m = memberOf(), tok = await memberToken(m);
       if (m && m.moved) throw new Error('capp-api: the SDK user is not this member — not sent');   // Codex #178 #2: refused, never dispatched
-      const token = memberOf() === m ? tok : null;   // Codex promo r5: the identity AGAIN after the await, nothing awaited before the dispatch
+      const token = live(m) ? tok : null;   // Codex promo r5: the identity AGAIN after the await, nothing awaited before the dispatch
       const r = await sfetch(url, { method: 'POST', headers: headersFor(extraHeaders, token), body: JSON.stringify(body) });
       let j = null; try { j = await r.json(); } catch (_) { j = null; }
       const parsed = !!j && typeof j === 'object';
@@ -861,11 +867,12 @@
     // contract §1: a member's Bearer ID token; a guest's checkout ticket bound to THIS order; else no authority (null)
     async function sdkHeaders(p, id) {
       const m = memberOf();
-      if (m) { const tok = await memberToken(m); return tok && memberOf() === m ? { Authorization: `Bearer ${tok}` } : null; }
+      if (m) { const tok = await memberToken(m); if (!tok || memberOf() !== m) return null; const h = { Authorization: `Bearer ${tok}` }; memberAuth.set(h, m); return h; }   // sdkCall is the ONE lifetime gate (Codex #489)
       const t = p && p.checkoutTicket;   // Codex r5 P2-b: the shared SDK authority — a guest ticket without a valid phone_key sends NOTHING
       return ticketValid(t) && typeof t.phone_key === 'string' && KEY_RE.test(t.phone_key) && (id == null || t.order_id === id) ? { 'X-Sherpa-Order-Ticket': t.ticket } : null;
     }
     async function sdkCall(method, url, body, headers) {
+      { const hm = headers ? memberAuth.get(headers) : undefined; if (hm && !live(hm)) return { network: true }; }   // Codex #489: nothing sent (an unknown, never a decline)
       try {
         const r = await sfetch(url, { method, headers: { 'Content-Type': 'application/json', ...(headers || {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
         let j = null; try { j = await r.json(); } catch (_) { j = null; }
@@ -1208,7 +1215,7 @@
       const m = memberOf();
       if (!m || typeof m.uid !== 'string' || !m.uid || typeof E.getMyLastTip !== 'string' || !E.getMyLastTip) return { uid: m && m.uid != null ? String(m.uid) : null, cents: null };
       const tok = await memberToken(m);
-      if (!tok || memberOf() !== m) return { uid: m.uid, cents: null };
+      if (!tok || !live(m)) return { uid: m.uid, cents: null };
       try {
         const r = await sfetch(`${E.getMyLastTip}?context=platform`, { method: 'GET', headers: { 'x-firebase-id-token': tok } });
         if (!r || r.status !== 200 || memberOf() !== m) return { uid: m.uid, cents: null };
@@ -1223,7 +1230,7 @@
 
     return { quote, latestQuote, place, placeSdk, sdkResend, sdkStatus, sdkResolve, sdkSwitchToCash, sdkLive, sdkInputs, listCards, sdkPayStatus, sdkPayCached, lastTip, handleReturn, resolveExisting, resolveStatus, requestCheckoutCode, verifyCheckoutCode, orderIdForCode, phoneKeyOf, scheduleOnly, ticketValid, TICKET_TTL_MS, readPlace: readPlaceView, clearPlace, genOrderId, expiresAtOf, credsFor, stashedOrder,
       reconcile, cartFreeze, holdsLock, newGen, readStrict, writeStrict, removeStrict, hosted: HOSTED,
-      confirmQuote: cq, PLACE_KEY, retainedSend, retainedByOther, heldBySdk };
+      confirmQuote: cq, PLACE_KEY, retainedSend, retainedByOther, heldBySdk, destroy() { dead = true; } };
   }
 
   return { createApi, cardsRead, cardRemove, tokenUsable, acceptToken, tokenExpMs, jwtPayload, tokenUid, TOKEN_SKEW_MS, TOKEN_MAX_AHEAD_MS, CAPP_SEND_GRACE_MS, HOSTED_CHECKOUT_MS, MAX_PLACEMENT_MS, MAX_TRIES, LOCK_INTERRUPTED_CARD };

@@ -69,6 +69,7 @@
     // records stamped to a member, or not stamped at all) neither reads nor writes them until its identity settles; a LEAVING app
     // writes no member record at all (the wipe below goes to the raw store). Device records (menus, push's own queue) are untouched
     // leaving (r3 restart): this mount is leaving the device — declared before the boot path, which settles and stamps (advisor 11-20)
+    let mixOut = () => false;   // Codex #523: true (and the page is ending) once the identity is mixed — bound below, where the SDK is known
     let gate = 'open', myStamp = null, unstamped = false, leaving = false;   // gate: 'held' | 'open' | 'sealed' · myStamp: the stamp THIS mount owns (set by the boot / settle / admission)
     // unstamped (Codex #189 P2-3): this mount's stamp could not be PERSISTED (quota) — member records fail closed; never an ownership change
     const hidden = (k) => gate === 'held' && MEMBER_REC.test(String(k));
@@ -89,8 +90,8 @@
     };
     const storage = rawStorage ? {
       getItem: (k) => (hidden(k) ? null : MEMBER_REC.test(String(k)) ? untag(rawStorage.getItem(k), myStamp) : rawStorage.getItem(k)),
-      setItem: (k, v) => { k = String(k); if (((gate === 'sealed' || unstamped) && memberKey(k)) || hidden(k)) return; if (stale(k)) { staleLeave(); return; } rawStorage.setItem(k, MEMBER_REC.test(k) ? tagged(v) : v); },
-      removeItem: (k) => { k = String(k); if (((gate === 'sealed' || unstamped) && memberKey(k)) || hidden(k)) return; if (stale(k)) { staleLeave(); return; } rawStorage.removeItem(k); },
+      setItem: (k, v) => { k = String(k); if (((gate === 'sealed' || unstamped) && memberKey(k)) || hidden(k) || (memberKey(k) && mixOut())) return; if (stale(k)) { staleLeave(); return; } rawStorage.setItem(k, MEMBER_REC.test(k) ? tagged(v) : v); },
+      removeItem: (k) => { k = String(k); if (((gate === 'sealed' || unstamped) && memberKey(k)) || hidden(k) || (memberKey(k) && mixOut())) return; if (stale(k)) { staleLeave(); return; } rawStorage.removeItem(k); },
       key: (i) => rawStorage.key(i),
       get length() { return rawStorage.length; },
     } : null;
@@ -472,6 +473,25 @@
       const go = o.replace || ((u) => win.location.replace(u));
       try { go(win.location.origin + '/'); } catch (_) {}
     }
+    // Codex #523 (owner 11-29 «Reload right away»): the exit for a MIXED identity — immediate, never awaited, never refused. Sealed FIRST
+    // (no member record lands after this line); the phone's push token is handed to the core's forget() — its owed record and pending op
+    // are durable before it awaits anything, so the next boot finishes the invalidation — then her memory goes (dropMember), the device
+    // forgets her records (only while it is still this mount's) and the page reloads at the root: no late callback has a page to land in
+    // Codex #531 P1-1: it runs ONCE and SUPERSEDES an ordinary leave still awaiting its push exit (a hung unregister never holds it):
+    // leaveGen voids that leave's continuation, which then does nothing more
+    let mixing = false, leaveGen = 0;
+    function mixExit() {
+      // a SEALED tab already left (its leave or a stale leave called location.replace): nothing more — it supersedes only a PENDING leave
+      if (mixing || gate === 'sealed') return;
+      const c = sdkNow(), nu = c ? c.uid : null;
+      mixing = true; leaveGen++; leaving = true; gate = 'sealed'; memberGen++; swap(nu ? 'switch' : 'signout');
+      const pc = runtime.push === true && SU ? pushCore() : null;
+      if (pc && pc.available()) { const h = pc.held(); if (pc.owed() || (h && h.live && h.owner !== nu)) { S.pushPrefs = null; S.pushReady = null; pc.forget().catch(() => {}); } }
+      if (S.member) dropMember();
+      if (rawGet(OWNER_KEY) === myStamp) wipeIdentity(nu);
+      const go = o.replace || ((u) => win.location.replace(u));
+      try { go(win.location.origin + '/'); } catch (_) {}
+    }
     // Codex #178 #2 (P1): the SDK's user is not the admitted member (it switched before the listener ran) — that IS the switch
     // Codex #427 #6: an OWED invalidation (a refused exit left no live token) is waited for FIRST, as every exit does (pushAuthExit)
     const switchPre = (nu) => { const c = runtime.push === true ? pushCore() : null; if (c && c.available() && c.owed()) return pushForget(); const h = c && c.available() ? c.held() : null; return h && h.live && h.owner !== nu ? pushForget() : null; };
@@ -504,8 +524,11 @@
       if (leaving) return true;
       leaving = true; swap(kind);
       if (!S.member) memberGen++;   // Codex #236 P2: an admission still waiting on its token never lands in a leaving tab (a mounted member's timers stay hers until the exit is confirmed, #178 #3)
+      const lg = ++leaveGen;
       let ok = true; try { if (pre) ok = (await pre()) !== false; } catch (_) { ok = false; }
-      if (!ok) { leaving = false; swap(null); schedule(); return false; }   // the sign-out was refused: nothing changed (she is still the member, every cache kept) — repainted: a refused SWITCH leaves the SDK on another user (Codex #481 #1, idMix)
+      if (lg !== leaveGen) return true;   // Codex #531 P1-1: superseded — the mixed exit sealed, wiped and reloaded meanwhile
+      if (!ok && mixedNow()) { leaving = false; mixExit(); return true; }   // Codex #523 (owner «Reload right away»): a refused SWITCH never leaves the SDK on another user — the exit goes on, the invalidation stays OWED for the next boot
+      if (!ok) { leaving = false; swap(null); schedule(); return false; }   // the exit was refused (the SDK is hers, or no one's): she is still the member, every cache kept — repainted: the push exit cleared her Notificaciones state under the cover (Codex #549)
       // the exit is confirmed: her identity ends in memory (the one hook, dropMember — every in-flight read, token and timer of hers is
       // void) BEFORE the seal and the wipe (Codex #178 #3: never before the exit is confirmed)
       if (S.member) dropMember();
@@ -537,6 +560,7 @@
       // generation (every seal bumps memberGen — onPageHide, leave() — so the post-token `gen !== memberGen` check below covers it). A
       // second sealed check after the token is an exact duplicate of that bump: do not re-add it (it would mask c7mt-24 / g6-14)
       if (gate === 'sealed') return;
+      if (owedHold(p)) return;   // Codex #531 P1-2: another member's phone invalidation is still owed ⇒ held under the cover
       const gen = ++memberGen, uid = p.uid; clearTokenTimers();   // a new identity: the old one's token timers are cancelled
       const idToken = await ownedMemberToken(uid);
       if (dead || gen !== memberGen) return;
@@ -600,14 +624,17 @@
     // independent of the ID token; before the SDK answers, a profile on this device draws only the member GEOMETRY as neutral
     // placeholders (78 px, ruling A — no reflow). The switch is live only for the APPLIED member; a settled member with no stored
     // consent draws it OFF + dimmed (ruling (ii), OWNER-PENDING); while loading, frame 4b's ON-dimmed placeholder
-    // Codex #481 #1: the SDK's user is not the applied member (a switch whose restart was refused): the Cuenta shows NEITHER person — the
-    // neutral placeholders (the member geometry, no reflow) and its member rows inert — until the restart or a sign-out resolves it
-    const idMix = () => { if (!SU || !S.member || authNow() !== 'member') return false; const u = auth && auth.user ? auth.user() : null; return !!(u && u.uid && u.uid !== S.member.uid); };
+    // Codex #519 / #523 → OWNER 11-29 «Reload right away» (his 11-24 rule: one browser = one person): the identity is MIXED while the SDK's
+    // user NOW — fbAuth.current(), never the shell's cached auth state — is not the applied member (a refused switch, a withheld callback,
+    // another tab's sign-in, a sign-out in flight). The first check that sees it ends the page AT ONCE (mixExit): no member record is written
+    // from that moment (the device store's checkpoint), her memory goes, the device forgets her records and the app reloads at its root
+    const sdkNow = () => { const id = fbAuth && typeof fbAuth.current === 'function' ? fbAuth.current() : null; return id ? { uid: id } : null; };
+    const mixedNow = () => { if (!SU || !S.member || !fbAuth) return false; const c = sdkNow(); return !c || c.uid !== S.member.uid; };
+    mixOut = () => { if (!mixedNow()) return false; mixExit(); return true; };
     function acctVm() {
       if (!SU || signingOut) return null;
-      const st = authNow(), mix = idMix(); let p = null, applied = false;
-      if (mix) p = { uid: S.member.uid };
-      else if (st === 'member') {
+      const st = authNow(); let p = null, applied = false;
+      if (st === 'member') {
         const u = auth && auth.user ? auth.user() : null, uid = u && u.uid;
         if (uid && completeUid() === uid) {
           applied = !!S.member && S.member.uid === uid;
@@ -618,7 +645,7 @@
       const placeholder = !(p.name || p.phone || p.email);
       const ov = promosOv.uid && promosOv.uid === p.uid ? promosOv.v : null;
       return { placeholder, name: p.name || '', phone: phoneShown(p.phone), email: p.email || '', promos: applied && typeof p.promos === 'boolean' ? (typeof ov === 'boolean' ? ov : p.promos) : null,
-        settled: applied, mix, version: typeof CAPP_SYSTEM_VERSION !== 'undefined' ? CAPP_SYSTEM_VERSION : (o.version || '') };
+        settled: applied, version: typeof CAPP_SYSTEM_VERSION !== 'undefined' ? CAPP_SYSTEM_VERSION : (o.version || '') };
     }
     async function togglePromos() {
       const m = S.member; if (!m || typeof m.promos !== 'boolean' || !suApi || promosOv.uid) return;
@@ -638,7 +665,10 @@
       // r3: the quiet overlay at once, then the restart; the server forgets THIS device's token while the session's ID token is still
       // valid (rule 20). A rejected sign-out changes nothing: the overlay goes, she is still the member
       signingOut = true;
-      const ok = await leave('signout', null, async () => { if ((await pushAuthExit()) === false) return false; try { await fbAuth.signOut(); return true; } catch (_) { return false; } });   // G5: no sign-out while the phone still holds her token
+      const uid0 = S.member ? S.member.uid : null;   // Codex #534 #1: the SDK step signs out only HER — a user who took the SDK meanwhile is never signed out (his exit is the reload's)
+      // KNOWN-LIMIT (owner-accepted 11-30, Codex #541): another tab's storage event can install a user inside Firebase's own async sign-out,
+      // after signOutIf's check — that user is signed out (nothing of hers is exposed; he signs in again). A fix needs Firebase internals
+      const ok = await leave('signout', null, async () => { if ((await pushAuthExit()) === false) return false; try { await fbAuth.signOutIf(uid0); return true; } catch (_) { return false; } });   // G5: no sign-out while the phone still holds her token
       signingOut = false; if (!ok) renderNow();
     }
     // ── push (MOCKUP-capp-push r1): a MEMBER's, on a native phone (the token is registered under the member's ID token) ──
@@ -804,6 +834,31 @@
     }
     // the held invalidations (an app closed mid-sign-out), retried after the first paint and never awaited by anything: ≤ 8 records
     // (the core's PENDING_MAX), the whole retry capped at 5 s — the server step goes only under each record owner's own session
+    // Codex #531 P1-2 — ONE rule, at the one admission (applyMember): a DIFFERENT member is never admitted while a previous member's
+    // phone invalidation is owed (her token may still reach this phone: the server's copy can only be removed under her own session,
+    // and a register moves the token to its new owner only once he opts in). The restart cover stays and the core's settle() is
+    // retried (offline ⇒ it waits: nothing can be ordered offline anyway); admitted once the phone's step has succeeded. The SAME
+    // member returning resumes at once (her debt keeps its background retry). owed.owner null (a deleted account's debt) is no one's
+    const OWED_RETRY_MS = [0, 2000, 10000, 30000];
+    let owedP = null;
+    // Codex #534 #2: the phone's step is owed AND a record whose SERVER half is still owed belongs to someone else (a deletion's records are
+    // server-done: nothing of hers can be delivered, so they never hold anyone; an ownerless record with its server half owed still does)
+    function owedOther(uid) { const c = runtime.push === true && SU ? pushCore() : null; return !!(c && c.available() && c.owed()) && c.owedTo().some((o) => o !== uid); }
+    function owedHold(p) {
+      if (!owedOther(p.uid)) { owedLift(); return false; }
+      const h = owedP = { uid: p.uid }; memberGen++; swap('switch');
+      const step = (i) => T.setTimeout(async () => {
+        if (dead || leaving || gate === 'sealed' || owedP !== h) return;
+        const c = pushCore();
+        await Promise.race([c.settle().then(() => c.nativeDone(), () => false), new Promise((r) => T.setTimeout(r, 8000))]);
+        if (dead || leaving || gate === 'sealed' || owedP !== h) return;
+        if (owedOther(h.uid)) { step(Math.min(i + 1, OWED_RETRY_MS.length - 1)); return; }
+        owedLift(); applyMember(p);
+      }, OWED_RETRY_MS[i]);
+      step(0);
+      return true;
+    }
+    function owedLift() { if (!owedP) return; owedP = null; if (!leaving && gate !== 'sealed') swap(null); }
     function pushSettleSoon() {
       const c = runtime.push === true && SU ? pushCore() : null;
       if (!c || !c.available() || !c.held().pending) return;
@@ -825,7 +880,7 @@
         if (seenUid && u0 && u0.uid && u0.uid !== seenUid) { const nu = u0.uid; leave('switch', nu, () => switchPre(nu)); return; }
         if (st === 'guest') settleOwner(null);
         if (st === 'guest') { CappDeviceAccount.forgetProfile(storage); clearComplete(); pushAuthExit(); pushSettleSoon(); }   // a CONFIRMED sign-out: no personal data stays on show
-        if (st !== 'member') { dropMember(); schedule(); return; }
+        if (st !== 'member') { owedLift(); dropMember(); schedule(); return; }
         const u = auth.user && auth.user();
         // Codex G7 r1 #2: a cached profile of ANOTHER uid than the session's is purged (never shown, never kept)
         { const pk = CappDeviceAccount.peekProfile(storage); if (pk && u && u.uid && pk.uid !== u.uid) CappDeviceAccount.forgetProfile(storage); }
@@ -983,6 +1038,7 @@
     // ── the shell navigation (one history owner) ──
     const nav = CappShellNav.createShellNav({ win, home: { name: 'home' },
       onShow: (entry, x) => {
+        if (mixOut()) return;   // Codex #523: a link, a push tap or a store mount never opens under a mixed identity
         if (!hydrating && !navQuiet && ['home', 'search', 'orders', 'account'].includes(entry.name)) leaveLink();   // V-11: an app tab leaves the link world
         if (!hydrating) cancelRoute();   // any user navigation cancels a pending cold link
         reorderGen++;   // … and voids a «Volver a pedir» tap still awaiting its receipt (Codex backfill P2: a round trip to the same tab)
@@ -1089,7 +1145,7 @@
       for (const r of rd.active) {
         if ((local && r.order_id === local.order_id) || r.order_id === finalId) continue;
         const st = storeOfRid(r.restaurant); if (!st) continue;   // a store the directory no longer lists: not drawn (reported)
-        active.push({ store: st, oid: r.order_id, numText: r.display_number ? `Orden #${r.display_number}` : null, whenText: whenOf(r.ts), total: r.total, itemsLine: r.items_text, statusText: CappOrder.PRE_LIVE.has(r.status) ? (r.status === 'pending_payment' ? '' : CappOrder.SCHED.C.t) : statusText(r.status, r.order_type || 'delivery'), trackable: !!(S.member && suApi && fbAuth) && !CappOrder.PRE_LIVE.has(r.status) });   // V-3 (b): «Ver seguimiento» reads its receipt · Codex #494 #3: a pre-live order has no tracker and is never shown as done (pending_payment: no line yet — owner mockup owed)
+        active.push({ store: st, oid: r.order_id, numText: r.display_number ? `Orden #${r.display_number}` : null, whenText: whenOf(r.ts), total: r.total, itemsLine: r.items_text, statusText: CappOrder.PRE_LIVE.has(r.status) ? (r.status === 'pending_payment' ? CappOrder.PAYPEND.t : CappOrder.SCHED.C.t) : statusText(r.status, r.order_type || 'delivery'), ...(r.status === 'pending_payment' ? { payNote: CappOrder.PAYPEND.line } : {}), trackable: !!(S.member && suApi && fbAuth) && (!CappOrder.PRE_LIVE.has(r.status) || r.status === 'pending_payment') });   // V-3 (b): «Ver seguimiento» reads its receipt · Codex #494 #3: a pre-live order has no tracker and is never shown as done (pending_payment: no line yet — owner mockup owed)
       }
       const past = rd.past.map((r) => { const st = storeOfRid(r.restaurant); return st ? { store: st, oid: r.order_id, dateText: dateOf(r.ts), total: r.total, itemsLine: r.items_text, again: reorderable(recipeOf(r.items, r.recipe_format)), rateHtml: rowRateHtml(r) } : null; }).filter(Boolean);
       const again = rd.phase === 'ready' ? againGroups(rows, rd.past) : [];
@@ -1160,12 +1216,14 @@
     let readySent = false;
     const firstReady = () => { if (readySent) return; readySent = true; if (CappSplash) CappSplash.signalReady(doc, win); };
     function renderNow(restored) {
-      if (dead || S.store) return;
+      if (dead || mixOut() || S.store) return;
       const keep = restored || (app.firstElementChild ? saveScreen() : null);
       if (restored && typeof restored.q === 'string') S.q = restored.q;
       const v = vm();
       const layer = $('layer'), toastEl = $('toast');
       const scr = app.querySelector(':scope > .screen');
+      // Codex #505 P1: the cross-device view (tracker or the payment-pending waiting view, which has no stream) is drawn ONLY while xLive
+      // holds — a withheld SDK switch drops it here, before anything of hers renders
       const html = S.neutral ? CappHome.neutralReturnHtml(S.neutral.order) : S.tab === 'order' && S.order ? orderScreenHtml(v) : S.tab === 'receipt' && S.receipt ? receiptScreenHtml(v) : S.tab === 'xorder' && S.xorder ? xorderScreenHtml(v) : S.tab === 'cards' && S.cards ? CappHome.shellWrap({ ...v, tab: 'account' }, cardMod('CappPayCheckout', './capp-pay-checkout.js').cardsStepHtml(cardsStepVm())) : S.tab === 'delacct' && S.del ? CappHome.shellWrap(v, CappHome.deleteStepHtml(S.del)) : S.tab === 'legal' ? CappHome.shellWrap(v, CappHome.legalStepHtml({ state: legalState() })) : S.tab === 'addredit' && S.aedit ? CappHome.shellWrap({ ...v, tab: 'account' }, CappHome.addrEditHtml(aeditVm())) : S.tab === 'addresses' && S.book ? CappHome.addressesHtml({ ...v, tab: 'account', dir: { rows: dirShown || [], sel: savedSelId(), ...pickVm('dir') } }) : S.tab === 'notifs' && notifsOk() ? CappHome.shellWrap(v, cappPush().screenHtml(notifsVm())) : S.tab === 'orders' ? CappHome.ordersHtml(v) : S.tab === 'search' ? CappHome.searchHtml(v) : S.tab === 'account' && (runtime.guestCardOnly === true || SU) ? (v.acct ? CappHome.accountMemberHtml(v) : CappHome.accountGuestHtml(v)) : CappHome.homeHtml(v);
       if (scr && layer && toastEl && !rebuild) scr.innerHTML = html;   // the open layer (a live pin map) and a showing toast are never rebuilt
       else { rebuild = false; app.innerHTML = `<div class="screen">${html}</div><div class="layer" id="layer"></div><div class="toast" id="toast" role="status" aria-live="polite"></div>`; renderLayer(); }
@@ -1449,8 +1507,9 @@
     // paint; a sign-out or a member switch REMOVES the previous member's book from the device. Hearts reflect it live; the «Para
     // vos» row is frozen per Inicio visit (no row inserted into a visible Inicio) ──
     const FAV_KEY = (uid) => `capp:fav:${uid}`;
-    // Codex HIGH r1 (asm9b): favGen = the identity GENERATION (bumped on every identity change), captured at a tap / a read and
-    // re-validated after EVERY await — a mismatch drops silently (no dispatch, no apply, no toast).
+    // Codex HIGH r1 (asm9b): favGen = the identity GENERATION (bumped on every identity change), captured at favIdentity's read and
+    // re-validated after its awaits — a mismatch drops silently. A write needs no generation (Codex #531 A): every identity change
+    // reloads the page, so a write only has to stop once her memory is gone (favConf).
     // Codex HIGH r2 (advisor 11-13) — the model: favConf = CONFIRMED, the last server truth (the cached book, then reads and
     // successful writes); favPend: rid → { want } = at most ONE write in flight per rid, later taps only move «want» (coalesced) and
     // the settled write is followed by «want» only when it differs from confirmed; S.fav (what every reader shows) = confirmed
@@ -1478,7 +1537,6 @@
     function favIdentity() {
       const uid = S.member && S.member.uid ? S.member.uid : null;
       if (favConf && favConf.who === uid) return;
-      if (favConf && favConf.who) { try { storage && storage.removeItem(FAV_KEY(favConf.who)); } catch (_) {} }   // the previous member's book leaves the device
       favGen++; favConf = null; S.fav = null; favPend.clear(); favEnd.clear();
       if (pvVisit !== null) pvVisit = [];   // mid-visit: the row is frozen EMPTY (no insertion; a signed-out member's row leaves at once)
       if (!uid || !suApi || !fbAuth) return;
@@ -1507,17 +1565,17 @@
       if (p) { p.want = on; favShow(); return; }   // a write is in flight: the wish is coalesced, sent when it settles (if still needed)
       if (favConf.favorites.includes(rid) === on) { favShow(); return; }   // already confirmed so
       favPend.set(rid, { want: on }); favShow();
-      favPump(rid, favGen);
+      favPump(rid);
     }
-    async function favPump(rid, gen) {
+    async function favPump(rid) {
       for (;;) {
         const p = favPend.get(rid); if (!p) return;
         const on = p.want;
         if (favConf.favorites.includes(rid) === on) { favPend.delete(rid); favShow(); return; }   // nothing left to send
         const tok = await ownedMemberToken(favConf.who);
-        if (dead || gen !== favGen || !favConf) return;   // another identity now: never dispatched under it
+        if (dead || !favConf) return;   // her memory went (the identity ended): never dispatched
         const r = tok ? await suApi.setFavorite({ idToken: tok, rid, on }) : { ok: false, reason: 'unauthenticated' };
-        if (dead || gen !== favGen || !favConf) return;   // a stale answer never lands on a later session (no apply, no toast)
+        if (dead || !favConf) return;   // an answer after her memory went is dropped (no apply, no toast)
         favEnd.set(rid, ++favClock);
         if (!r || r.ok !== true) {
           favPend.delete(rid); favShow();   // the UI falls back to confirmed
@@ -1857,7 +1915,7 @@
         CappDeviceAccount.forget(storage);
         const c = runtime.push === true && SU ? pushCore() : null;
         if (c && c.available()) { S.pushPrefs = null; S.pushReady = null; c.forgetDeleted(uid).catch(() => {}); await within(c.nativeDone(), 3000, false); }
-        await within(fbAuth.signOut(), 3000, false);
+        await within(fbAuth.signOutIf(uid), 3000, false);   // Codex #534 #1: only the deleted account's session
         return true;
       });
     }
@@ -2127,7 +2185,7 @@
       const p = (async () => {
         const tok = await ownedMemberToken(uid);
         const r = tok ? await suApi.getReceipt({ idToken: tok, orderId: oid }) : { ok: false, reason: 'unauthenticated' };
-        const cur = auth && auth.user ? auth.user() : null;
+        const cur = sdkNow();   // Codex #519: the SDK's user NOW
         if (dead || gen !== receiptGen || !S.member || S.member.uid !== uid || !cur || cur.uid !== uid) return null;   // another identity now: not theirs
         if (!r.ok) return null;
         receiptCache.set(oid, r.receipt); return r.receipt;
@@ -2398,16 +2456,19 @@
       const tok = await ownedMemberToken(uid); if (!live()) return;
       const r = tok ? await suApi.getReceipt({ idToken: tok, orderId: oid }) : { ok: false, reason: 'unauthenticated' };
       if (!live()) return;
+      // MOCKUP-capp-payment-pending (owner 11-29, Q1 B): still confirming ⇒ the order screen's WAITING state from this one receipt read —
+      // memory-only, no stream, no token; never a done receipt. The same identity test (xLive) guards it until it is left
+      if (r.ok && r.receipt.status === 'pending_payment') { const { track_token: _t0, ...pd } = r.receipt; S.xorder = { ...receiptVm({ row, data: pd }), oid, rid: row.restaurant, token: null, gen, uid, payPending: true }; nav.go({ name: 'xorder' }); return; }
       const t = r.ok && typeof r.receipt.track_token === 'string' && CappOrder.TOKEN_RE.test(r.receipt.track_token) ? r.receipt.track_token : null;
       if (!t) {   // final in the meantime (or unreadable): the receipt — never a tracker without a live token
         if (r.ok) { const { track_token: _t, ...keep } = r.receipt; receiptCache.set(oid, keep); }
         loadOrders(); nav.go({ name: 'receipt', oid }); return;
       }
       const { track_token: _t2, ...data } = r.receipt;
-      S.xorder = { ...receiptVm({ row, data }), oid, rid: row.restaurant, token: t, gen, uid };
-      const lv = CappOrder.fromTracking({ status: data.status }, S.xorder.mode); if (lv) Object.assign(S.xorder, lv);
+      const xo = S.xorder = { ...receiptVm({ row, data }), oid, rid: row.restaurant, token: t, gen, uid };
+      const lv = CappOrder.fromTracking({ status: data.status }, xo.mode); if (lv) Object.assign(xo, lv);
       nav.go({ name: 'xorder' });
-      xStreamStart(S.xorder);
+      if (S.xorder === xo) xStreamStart(xo);   // the render gate may have dropped it during the navigation: never stream a dropped view
     }
     function xStreamStart(xo) {
       const ES = o.EventSource || (win && win.EventSource), base = typeof runtime.rtdbBase === 'string' ? runtime.rtdbBase : null;
@@ -2515,7 +2576,7 @@
       const lines = recipeOf(r.items, r.recipe_format); if (!reorderable(lines)) return;
       const gen = ++reorderGen, who = ownerNow(), uid = S.member && S.member.uid, tab = S.tab;
       const rc = await withDeadline(readReceipt(oid), RECEIPT_WAIT_MS);
-      const cur = auth && auth.user ? auth.user() : null;
+      const cur = sdkNow();   // Codex #519: the SDK's user NOW
       if (dead || gen !== reorderGen || ownerNow() !== who || !S.member || S.member.uid !== uid || !cur || cur.uid !== uid || S.tab !== tab || S.store) return;
       const ps = rc && suMod && typeof suMod.snapshotOf === 'function' ? suMod.snapshotOf(rc.price_snapshot, r.items) : null;
       S.reorder = { rid: r.restaurant, lines, ps };
@@ -2606,6 +2667,7 @@
       if (el && typeof el.focus === 'function') el.focus();
     }
     function openLayer(k) {
+      if (mixOut()) return;   // Codex #523: a late completion (a rating menu, a push answer) opens no sheet of hers
       if (k === 'addr') dirShown = S.member && S.book ? CappHome.bookOrder(S.book.addresses, S.book.sel) : null;   // C-DIR-1: the sheet's rows are frozen per open (rule 7), in use first
       if (MODAL.has(k) && !MODAL.has(S.layer)) { const ae = doc.activeElement; layerOpener = (ae && ae.dataset && ae.dataset.act ? { act: ae.dataset.act, oid: ae.dataset.oid || null, card: ae.dataset.card || null } : null) || lastTap; }
       S.layer = k; renderLayer(); containLayer();
@@ -2617,9 +2679,9 @@
 
     // ── controls ──
     function onClick(ev) {
-      if (dead) return;
+      if (dead || mixOut()) return;
       const t = ev.target && ev.target.closest ? ev.target.closest('[data-act]') : null;
-      if (!t || !app.contains(t) || t.disabled || t.hasAttribute('data-mix')) return;   // Codex #481 #1: a member row drawn inert for a mixed identity
+      if (!t || !app.contains(t) || t.disabled) return;
       if (S.store && !t.closest('.desknav')) return;   // a mounted store owns its page — except the shell's own top bar (C-6c)
       const a = t.dataset.act;
       if (!t.closest('#layer')) lastTap = { act: a, oid: t.dataset.oid || null, card: t.dataset.card || null };   // C-5 r2: where a sheet's focus returns
@@ -2730,7 +2792,7 @@
       if (bad && !er) f.insertAdjacentHTML('beforeend', CappHome.addrRefErrHtml()); else if (!bad && er) er.remove();
     }
     function onInput(ev) {
-      if (dead || S.store) return;
+      if (dead || mixOut() || S.store) return;
       const el = ev.target; if (!el || !el.dataset) return;
       if (el.dataset.field === 'rate-comment' && S.rate) { S.rate.value.comment = el.value; syncRateSend(); return; }   // C-2: typed in place
       if ((el.dataset.field === 'aedit-label' || el.dataset.field === 'aedit-ref') && S.aedit && !S.aedit.busy) {   // V-10: typed in place
@@ -2746,7 +2808,7 @@
     doc.addEventListener('input', onInput);
     // C-2 / C-5: Escape dismisses the rating sheet («Ahora no») and the help sheet
     const onKey = (ev) => {
-      if (dead || !MODAL.has(S.layer)) return;
+      if (dead || mixOut() || !MODAL.has(S.layer)) return;
       if (ev.key === 'Escape') { if (S.layer === 'cardrm') return void cardRmClose(); if (S.layer === 'payadj') { if (S.order && S.order.payAdj && S.order.payAdj.help) payAct('adj-ok'); return; } if (S.layer === 'rate' && S.rate) closeRate(); else { S.help = null; closeLayer(); } return; }
       if (ev.key !== 'Tab') return;   // C-5 r2: Tab cycles INSIDE the open sheet
       const L = $('layer'), f = L ? [...L.querySelectorAll('button:not([disabled]),textarea:not([disabled]),input:not([disabled]),a[href]')] : [];

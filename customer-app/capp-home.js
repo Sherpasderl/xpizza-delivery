@@ -231,7 +231,7 @@
   function ordersHtml(vm) {
     const o = vm.orders || { phase: 'loading', active: [], past: [] }, again = o.againReady === true;
     const card = (c) => `<div class="ocard active"><div class="hd">${logoChip(c.store, 'lg')}<div class="t"><b>${esc(c.store.name)}</b><span>${[c.numText, c.whenText, c.total != null ? money(c.total) : null].filter(Boolean).map(esc).join(' · ')}</span></div></div>${c.itemsLine ? `<div class="items">${esc(c.itemsLine)}</div>` : ''}
-      <div class="st"><span class="dot"></span>${esc(c.statusText)}</div><div class="acts">${c.trackable ? `<button class="btn2 dark" data-act="go-order" data-oid="${esc(c.oid)}">Ver seguimiento</button>` : ''}${vm.helpOk ? `<button class="btn2" data-act="orders-help" data-oid="${esc(c.oid)}">${IC.wa}Ayuda</button>` : ''}</div></div>`;
+      <div class="st"><span class="dot"></span>${esc(c.statusText)}</div>${c.payNote ? `<p class="note under">${esc(c.payNote)}</p>` : ''}<div class="acts">${c.trackable ? `<button class="btn2 dark" data-act="go-order" data-oid="${esc(c.oid)}">${c.payNote ? 'Ver detalle' : 'Ver seguimiento'}</button>` : ''}${vm.helpOk ? `<button class="btn2" data-act="orders-help" data-oid="${esc(c.oid)}">${IC.wa}Ayuda</button>` : ''}</div></div>`;
     // v6's row opens its receipt (the receipt read, NOTE-getMyOrders-receipt) — a control only where the shell can read it (vm.receiptOk:
     // a member with the sign-in API); otherwise the row body is NOT a control (Codex Pedidos r1 #6: never a button without effect)
     const rowBody = (r) => `${logoChip(r.store, 'lg big')}<span class="t"><b>${esc(r.store.name)}</b><span class="m">${esc(r.dateText)}${r.total != null ? ' · ' + money(r.total) : ''}</span>${r.itemsLine ? `<span class="s">${esc(r.itemsLine)}</span>` : ''}${r.x ? `<span class="x"><span class="pill new">${esc(r.x[0])}</span>${r.x[1] ? `<span>${esc(r.x[1])}</span>` : ''}</span>` : ''}</span>`;   // V-3 (c): the exception line (frame 3)
@@ -531,22 +531,21 @@
   const payCheckout = () => (typeof self !== 'undefined' && self.CappPayCheckout) || (typeof require === 'function' ? require('./capp-pay-checkout.js') : null);
   function accountMemberHtml(vm) {
     const a = vm.acct || {};
-    const mx = a.mix ? ' aria-disabled="true" data-mix' : '';   // Codex #481 #1: a mixed identity — its member rows inert, nothing of hers on them
     const hero = a.placeholder
       ? '<div class="acct-hero"><span class="av ph" aria-hidden="true"></span><div class="t"><span class="bar n"></span><span class="bar s"></span><span class="bar e"></span></div></div>'
       : `<div class="acct-hero"><span class="av" aria-hidden="true">${esc(String(a.name || '').trim().charAt(0).toUpperCase())}</span><div class="t"><b>${esc(a.name)}</b><span>${esc(a.phone)}</span><span>${esc(a.email)}</span></div></div>`;
     return shellWrap(vm, `<div class="flow"><div class="flowbar plain"><h1>Cuenta</h1></div>
     <div style="height:12px"></div>${hero}<div class="rows">
-      ${ORDERS_SCREEN ? `<button class="rowbtn" data-act="tab" data-tab="orders"${mx}>${IC.bag}<span class="t">Pedidos</span>${IC.chev}</button>` : ''}
-      ${vm.dir ? `<button class="rowbtn" data-act="addresses"${mx}>${IC.pin}<span class="t">Direcciones${!vm.dir.load && (vm.dir.labels || (vm.addr && vm.addr.line)) ? `<span>${noOrphan(esc(vm.dir.labels || vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`   /* v6 :2162 the labels; an empty book keeps the approved line */
-        : `<button class="rowbtn" data-act="addr"${mx}>${IC.pin}<span class="t">Direcciones${vm.addr && vm.addr.line ? `<span>${noOrphan(esc(vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`}
-      ${vm.cardsRow ? `<button class="rowbtn" data-act="cards"${mx}>${payCheckout().cardGlyph}<span class="t">Tarjetas guardadas</span>${IC.chev}</button>` : ''}
-      ${vm.notifRow && vm.notifRow.title ? `<button class="rowbtn" data-act="sub-notifs"${mx}>${IC.bell}<span class="t">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}
+      ${ORDERS_SCREEN ? `<button class="rowbtn" data-act="tab" data-tab="orders">${IC.bag}<span class="t">Pedidos</span>${IC.chev}</button>` : ''}
+      ${vm.dir ? `<button class="rowbtn" data-act="addresses">${IC.pin}<span class="t">Direcciones${!vm.dir.load && (vm.dir.labels || (vm.addr && vm.addr.line)) ? `<span>${noOrphan(esc(vm.dir.labels || vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`   /* v6 :2162 the labels; an empty book keeps the approved line */
+        : `<button class="rowbtn" data-act="addr">${IC.pin}<span class="t">Direcciones${vm.addr && vm.addr.line ? `<span>${noOrphan(esc(vm.addr.line))}</span>` : ''}</span>${IC.chev}</button>`}
+      ${vm.cardsRow ? `<button class="rowbtn" data-act="cards">${payCheckout().cardGlyph}<span class="t">Tarjetas guardadas</span>${IC.chev}</button>` : ''}
+      ${vm.notifRow && vm.notifRow.title ? `<button class="rowbtn" data-act="sub-notifs">${IC.bell}<span class="t">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}
       ${vm.helpOk ? `<button class="rowbtn" data-act="site-help">${IC.help}<span class="t">Ayuda</span>${IC.chev}</button>` : ''}
       ${vm.updateRow ? `<button class="rowbtn" data-act="app-update-row">${IC.update}<span class="t">Actualizar la app<span>${noOrphan(`Hay una versión nueva en ${esc(vm.updateRow)}`)}</span></span>${IC.chev}</button>` : ''}${LEGAL_ROW}</div>
     <div class="rows sess">
       <button class="rowbtn" data-act="signout">${IC.out}<span class="t">Cerrar sesión</span></button>
-      <button class="rowbtn" data-act="forget">${IC.phone}<span class="t">Olvidar este teléfono<span>${noOrphan('Cierra tu sesión y deja de recordar tu número')}</span></span></button>${vm.delRow ? `<button class="rowbtn danger" data-act="del-acct"${mx}>${IC.trash}<span class="t">Eliminar mi cuenta</span></button>` : ''}</div>
+      <button class="rowbtn" data-act="forget">${IC.phone}<span class="t">Olvidar este teléfono<span>${noOrphan('Cierra tu sesión y deja de recordar tu número')}</span></span></button>${vm.delRow ? `<button class="rowbtn danger" data-act="del-acct">${IC.trash}<span class="t">Eliminar mi cuenta</span></button>` : ''}</div>
     <div class="credit ver">v${esc(a.version || '')}</div></div>`);
   }
   // C-DIR-1 (v6 :2170, rulings 11-13): «Direcciones» — a step of Cuenta: v6's top bar, one row per saved address «{label}» (+ « · en uso»
