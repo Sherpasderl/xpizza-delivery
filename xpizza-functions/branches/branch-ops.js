@@ -140,15 +140,12 @@ function readinessOf(identity, brandId) {   // brandId: the brand the branch bel
 }
 
 // activate (readiness) / deactivate (always) — facts are read by the writer
-// firstOpeningOnly (B7 OQ-2): the caller was admitted by `location.activate` — the activation is valid only while the branch is still
-// STAGED. Judged here, under the brand lock, on the same facts that decide staged → member.
-function planSetActive({ identity, active, facts, now, expectedVersion, firstOpeningOnly }) {
+function planSetActive({ identity, active, facts, now, expectedVersion }) {
   const id = identity || {}; const f = facts || {};
   if (id.version !== expectedVersion) return { ok: false, error: 'stale_branch' };
   if ((id.active === true) === (active === true)) return { ok: false, error: 'noop' };
   const patch = { active: active === true, active_changed_at: now, version: id.version + 1 };
   if (active !== true) return { ok: true, patch, membershipTo: null };
-  if (firstOpeningOnly === true && f.membership !== 'staged') return { ok: false, error: 'not_first_opening' };
   const unmet = [];
   const { gaps } = readinessOf(identity, f.brandId);   // O1b T6: the RAW identity — no { ...id, active: true } masking
   if (gaps.length) unmet.push('identity_invalid');

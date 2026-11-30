@@ -4,9 +4,9 @@
 //   rows (a member / staged branch the caller already sees): lifecycle staged|inactive|active, profile {location_name, phone, hours,
 //     prep_default_min}, location read-only {address_line, address_reference, hub, zone_radius_km}, legacy:true on a legacy branch,
 //     version (the CAS token — the identity's integer version), readiness {unmet, identity_gaps?} for OWNER rows of staged / inactive
-//     non-legacy branches, and for a row whose caps carry location.activate (B7 OQ-2: the staged branch's own manager) (the SAME facts and planner E8 uses; a failed fact read omits readiness for that row, never guesses);
-//   brands: + the brands the caller OWNS with no visible row (a draft-only brand), and per brand caps (brand.locations for its owner),
-//     activation, drafts (owner only: lifecycle 'draft', profile, location:null, pending_location:true, version = the draft token).
+//     non-legacy branches — for a PLATFORM ADMIN only (owner 2026-11-30: opening a branch is Sherpa's; a merchant row carries no readiness) (the SAME facts and planner E8 uses; a failed fact read omits readiness for that row, never guesses);
+//   brands: per brand activation; and — for a PLATFORM ADMIN who owns the brand only (B7 r3 §5b: a draft is hidden from the
+//     restaurant) — the brands owned with no visible row (a draft-only brand), caps (brand.locations), drafts ( lifecycle 'draft', profile, location:null, pending_location:true, version = the draft token).
 // The profile / location fields ride only where 1a already returns operational fields (an operational capability).
 const { myOwnerBrands } = require('../access/membership');
 const P = require('../branches/branch-ops');
@@ -39,7 +39,7 @@ async function readinessOfRow(db, rid, brandId, brand, identity) {
   } catch (_) { return null; }   // a failed fact read: no readiness for this row (the UI shows it as unknown), never a guess
 }
 
-async function extendE1(db, ctx, { brands, branches }) {
+async function extendE1(db, ctx, { brands, branches, admin = false }) {
   const brandRecs = new Map();
   const brandRec = async (b) => { if (!brandRecs.has(b)) brandRecs.set(b, await val(db, `brands/${b}`)); return brandRecs.get(b); };
   for (const row of branches) {
@@ -53,13 +53,15 @@ async function extendE1(db, ctx, { brands, branches }) {
     row.location = locationOf(identity);
     if (legacy) row.legacy = true;
     row.version = row.identity_version;
-    // B7 OQ-2 (R2-3): the owner's condition is kept; a row holding location.activate (a staged branch's manager) sees it too
-    if ((row.role === 'owner' || (Array.isArray(row.caps) && row.caps.includes('location.activate'))) && !legacy && row.lifecycle !== 'active') {
+    // readiness is the ACTIVATION affordance: a platform admin's only (B7 r3 — create / open / close are Sherpa-admin only)
+    if (admin === true && !legacy && row.lifecycle !== 'active') {
       const r = await readinessOfRow(db, row.rid, row.brand_id, brand, identity);
       if (r) row.readiness = r;
     }
   }
-  const owned = await myOwnerBrands({ db }, ctx);
+  // B7 r3 §5b: a DRAFT is hidden from the restaurant — drafts, a brand listed only for its draft, and the brand capability are a
+  // platform admin's (one who owns the brand); a merchant gets none of the three
+  const owned = admin === true ? await myOwnerBrands({ db }, ctx) : [];
   const byId = new Map(brands.map((b) => [b.brand_id, b]));
   for (const o of owned) {
     if (!byId.has(o.brand_id)) { const n = await val(db, `brands/${o.brand_id}/name`); byId.set(o.brand_id, { brand_id: o.brand_id, name: typeof n === 'string' && n.trim() ? n : o.brand_id }); }

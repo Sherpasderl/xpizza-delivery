@@ -60,29 +60,66 @@ assert.strictEqual(day.$other['.validate'], false, 'FAIL: a day carries only ope
 ok('identity: server-only in all three rules variants (no client write, no grant beneath); version EXACTLY +1 on every non-admin write (node + leaf); hub ranges; address / active_changed_at / same-day 7-day hours validators');
 
 // 3. no live client identity writer
+// every shipped client surface: the named apps (incl. the customer app and its native shell) + ANY top-level folder serving an index.html
 const CLIENT_DIRS = ['xpizza-dashboard', 'xpizza-dispatch', 'xpizza-dispatch-mobile', 'xpizza-portal', 'xpizza-kitchen', 'xpizza-handheld', 'xpizza-orders',
-  'xpizza-track', 'xpizza-driver', 'xpizza-catering', 'xpizza-factura', 'la-musa-orders', 'platform'];
-const WRITE = /\b(set|update|runTransaction|transaction|remove|push)\s*\(/;
+  'xpizza-track', 'xpizza-driver', 'xpizza-catering', 'xpizza-factura', 'la-musa-orders', 'platform', 'customer-app', 'customer-app-native'];
+const SERVED = fs.readdirSync(REPO, { withFileTypes: true })
+  .filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules' && fs.existsSync(path.join(REPO, e.name, 'index.html'))).map((e) => e.name);
+const SCAN_DIRS = [...new Set([...CLIENT_DIRS, ...SERVED])].sort();
+// An identity path token, and a write in any of the three shapes a client can take (Codex #536 #3):
+//   line   the path and the write call on one line;
+//   chain  ONE statement over several lines (no `;` in between): a ref of the path … .set( — or update( ref( … the path;
+//   ref    a name bound to an identity path, written anywhere later in the file (name.update( — or update(name, …).
+const IDENT_SRC = '(?:\\/identity\\b|child\\(\\s*[\'"`]identity[\'"`]\\s*\\))';
+const VERB = '(?:set|update|runTransaction|transaction|remove|push)';
+const IDENT = new RegExp(IDENT_SRC);
+const WRITE = new RegExp(`\\b${VERB}\\s*\\(`);
+const CHAIN = [
+  new RegExp(`${IDENT_SRC}[^;]{0,240}?\\)\\s*\\.\\s*${VERB}\\s*\\(`, 'g'),
+  new RegExp(`\\b${VERB}\\s*\\(\\s*[\\w.]+\\s*\\([^;]{0,240}?${IDENT_SRC}`, 'g'),
+];
+const BOUND = new RegExp(`(?:const|let|var)\\s+(\\w+)\\s*=[^;=]{0,240}?${IDENT_SRC}|\\b(\\w+)\\s*=\\s*[\\w.]+\\s*\\([^;=]{0,240}?${IDENT_SRC}`, 'g');
+const lineOf = (src, at) => src.slice(0, at).split('\n').length;
 function scan(files) {
-  const hits = [];
-  for (const [f, src] of files) src.split('\n').forEach((line, i) => { if (/\/identity\b/.test(line) && WRITE.test(line)) hits.push(`${f}:${i + 1}`); });
-  return hits;
+  const hits = new Set();
+  for (const [f, src] of files) {
+    src.split('\n').forEach((line, i) => { if (IDENT.test(line) && WRITE.test(line)) hits.add(`${f}:${i + 1}`); });
+    for (const re of CHAIN) for (const m of src.matchAll(re)) hits.add(`${f}:${lineOf(src, m.index)}`);
+    for (const m of src.matchAll(BOUND)) {
+      const name = m[1] || m[2];
+      const use = new RegExp(`\\b${name}\\s*\\.\\s*${VERB}\\s*\\(|\\b${VERB}\\s*\\(\\s*${name}\\b`, 'g');
+      for (const u of src.matchAll(use)) hits.add(`${f}:${lineOf(src, u.index)}`);
+    }
+  }
+  return [...hits].sort();
 }
 const sources = [];
 const walk = (dir) => {
   if (!fs.existsSync(dir)) return;
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) { if (e.name !== 'node_modules' && !e.name.startsWith('.')) walk(p); } else if (/\.(m?js|html)$/.test(e.name) && !/\.test\./.test(e.name)) sources.push([path.relative(REPO, p), fs.readFileSync(p, 'utf8')]);
+    // `fixtures`: test-data generators run by node against an in-memory store (never shipped, never a Firebase client)
+    if (e.isDirectory()) { if (e.name !== 'node_modules' && e.name !== 'fixtures' && !e.name.startsWith('.')) walk(p); } else if (/\.(m?js|html)$/.test(e.name) && !/\.test\./.test(e.name)) sources.push([path.relative(REPO, p), fs.readFileSync(p, 'utf8')]);
   }
 };
-for (const d of CLIENT_DIRS) walk(path.join(REPO, d));
+for (const d of SCAN_DIRS) walk(path.join(REPO, d));
+for (const d of ['customer-app', 'xpizza-portal', 'xpizza-dispatch']) assert.ok(sources.some(([f]) => f.startsWith(d + path.sep)), `FAIL: premise — ${d} sources are scanned`);
+for (const d of ['customer-app', 'customer-app-native']) assert.ok(SCAN_DIRS.includes(d), `FAIL: ${d} is in the scanned surfaces`);
 sources.push(['index.html', fs.readFileSync(path.join(REPO, 'index.html'), 'utf8')]);
 assert.ok(sources.length > 50, `premise: the client sources were found (${sources.length})`);
 assert.deepStrictEqual(scan(sources), [], 'FAIL: a client app writes an identity path — the version-bump rule would break it');
 const readers = sources.filter(([, s]) => /restaurants\/\$\{rid\}\/identity\/name/.test(s)).map(([f]) => f).sort();
 assert.deepStrictEqual(readers, ['xpizza-dispatch-mobile/xpizza-delivery.js', 'xpizza-dispatch/xpizza-delivery.js'], 'premise: the known identity READERS are seen (banner name)');
-assert.deepStrictEqual(scan([['planted.js', "await update(ref(db, `restaurants/${rid}/identity`), { hours });"]]), ['planted.js:1'], 'sensitivity: a planted client writer is caught');
+// sensitivity: each write shape is caught; a read is not
+const planted = (src) => scan([['planted.js', src]]);
+assert.deepStrictEqual(planted("await update(ref(db, `restaurants/${rid}/identity`), { hours });"), ['planted.js:1'], 'FAIL: sensitivity — a one-line client writer is caught');
+assert.deepStrictEqual(planted("const r = db.ref(`restaurants/${rid}/identity`);\nconst x = 1;\nawait r.update({ hours });"), ['planted.js:3'], 'FAIL: sensitivity — a reference bound on one line and written on another is caught');
+assert.deepStrictEqual(planted("const r = ref(db, 'restaurants/' + rid + '/identity');\nawait set(r, next);"), ['planted.js:2'], 'FAIL: sensitivity — a modular write through a bound reference is caught');
+assert.deepStrictEqual(planted("let node;\nnode = db.ref('restaurants/x/identity/hours');\nnode.remove();"), ['planted.js:3'], 'FAIL: sensitivity — a reference assigned later is caught');
+assert.deepStrictEqual(planted("await db.ref(`restaurants/${rid}/identity`)\n  .child('phone')\n  .set(p);"), ['planted.js:1'], 'FAIL: sensitivity — a chained write over several lines is caught');
+assert.deepStrictEqual(planted("await runTransaction(\n  ref(db, `restaurants/${rid}/identity`),\n  fn);"), ['planted.js:1'], 'FAIL: sensitivity — a multi-line modular write is caught');
+assert.deepStrictEqual(planted("db.ref('restaurants/' + rid).child('identity').update({ name });"), ['planted.js:1'], 'FAIL: sensitivity — a child(\'identity\') write is caught');
+assert.deepStrictEqual(planted("const r = db.ref(`restaurants/${rid}/identity/name`);\nconst s = await r.once('value');\nr.on('value', cb);\nconst v = await get(ref(db, `restaurants/${rid}/identity`));"), [], 'FAIL: a read of an identity path is not a writer');
 ok(`NO live client identity writer across ${sources.length} client sources (only the dispatch banner reads identity/name); a planted writer is caught`);
 
 console.log(`\nbranches-rules.guard: OK (${n})`);

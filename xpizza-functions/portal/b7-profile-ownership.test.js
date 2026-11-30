@@ -54,6 +54,7 @@ function world() {
     member_of: { ownerTB: { brands: { tb_brand: 'owner' } }, ownerOT: { brands: { tb_otra: 'owner' } },
       mgrSur: { locations: { tb_sur: 'manager' } }, mgrEst: { locations: { tb_este: 'manager' } }, mgrOtra: { locations: { tb_otra: 'manager' } } },
     dispatchers: { disp01: true },
+    platform_admins: { sherpaAdm: true },   // B7 r3: a Sherpa admin with no merchant membership (E8's only caller)
     menus: { tb_brand: { published: true } },
   });
 }
@@ -85,7 +86,7 @@ async function refused(label, db, call, expected) {
       delivery_radius_km: 9, active: false, whatsapp_enabled: true, whatsapp_instance: 'otra', brand_color: '#112233', brand_color_dark: '#112233', uses_platform_factura: true };
     for (const f of [...sherpa, ...OWN.internalFields()]) {
       const value = f in VALUE ? VALUE[f] : 7;
-      for (const [who, rid, ver] of [['ownerTB', 'tb_sur', 3], ['mgrSur', 'tb_sur', 3], ['ownerTB', 'tb_este', 1], ['ownerTB', 'tb_brand_plaza', P.draftToken(DRAFT)]]) {
+      for (const [who, rid, ver] of [['ownerTB', 'tb_sur', 3], ['mgrSur', 'tb_sur', 3], ['ownerTB', 'tb_este', 1], ['sherpaAdm', 'tb_brand_plaza', P.draftToken(DRAFT)]]) {
         const db = world();
         await refused(`B7-OWN-E7 ${f} by ${who} on ${rid}`, db, () => e7(db, who, rid, ver, { [f]: value }), { status: 403, body: { error: 'forbidden_field' } });
         const db2 = world();
@@ -96,7 +97,7 @@ async function refused(label, db, call, expected) {
       const db3 = world();
       await refused(`B7-OWN-E2 ${f} beside prep`, db3, () => O.updateBranchCore(deps(db3), req('ownerTB', { rid: 'tb_sur', expectedVersion: 3, patch: { prep_default_min: 30, [f]: value } })), { status: 400, body: { error: 'bad_patch' } });
     }
-    for (const [who, rid, ver] of [['ownerTB', 'tb_sur', 3], ['mgrSur', 'tb_sur', 3], ['ownerTB', 'tb_brand_plaza', P.draftToken(DRAFT)]]) {
+    for (const [who, rid, ver] of [['ownerTB', 'tb_sur', 3], ['mgrSur', 'tb_sur', 3], ['sherpaAdm', 'tb_brand_plaza', P.draftToken(DRAFT)]]) {
       const db = world();
       await refused(`B7-OWN-E7 location_name by ${who}`, db, () => e7(db, who, rid, ver, { location_name: 'Otro' }), { status: 409, body: { error: 'rename_cli_only' } });
     }
@@ -201,14 +202,17 @@ async function refused(label, db, call, expected) {
     let db = world();
     await refused('B7-STALE-E7 a staged branch\'s manager', db, () => e7(db, 'mgrEst', 'tb_este', 9, { hours: H7B }),
       { status: 409, body: { error: 'stale_branch', identity_version: 1, editable: PROFILE(ident('tb_brand', 'Este')) } });
-    // E8, both directions, for the owner; and the staged branch's manager on the ON direction
+    // E8 (B7 r3: a Sherpa admin's, both directions): an admin holds no branch membership, so the stale reply is the BARE code;
+    // the brand owner and the staged branch's manager are refused before any version is compared
     db = world();
-    await refused('B7-STALE-E8 off', db, () => e8(db, 'ownerTB', 'tb_sur', 2, false), { status: 409, body: { error: 'stale_branch', identity_version: 3, editable: PROFILE(ident('tb_brand', 'Sur')) } });
+    await refused('B7-STALE-E8 off', db, () => e8(db, 'sherpaAdm', 'tb_sur', 2, false), { status: 409, body: { error: 'stale_branch' } });
     db = world();
-    await refused('B7-STALE-E8 on', db, () => e8(db, 'ownerTB', 'tb_este', 9, true), { status: 409, body: { error: 'stale_branch', identity_version: 1, editable: PROFILE(ident('tb_brand', 'Este')) } });
-    db = world();
-    await refused('B7-STALE-E8 on, the staged manager', db, () => e8(db, 'mgrEst', 'tb_este', 9, true), { status: 409, body: { error: 'stale_branch', identity_version: 1, editable: PROFILE(ident('tb_brand', 'Este')) } });
-    ok('B7-STALE identity: E7 and E8 answer 409 { stale_branch, identity_version, editable: the caller\'s editable fields } for an owner and a manager, nothing written');
+    await refused('B7-STALE-E8 on', db, () => e8(db, 'sherpaAdm', 'tb_este', 9, true), { status: 409, body: { error: 'stale_branch' } });
+    for (const [who, rid, ver, active] of [['ownerTB', 'tb_sur', 2, false], ['ownerTB', 'tb_este', 9, true], ['mgrEst', 'tb_este', 9, true]]) {
+      db = world();
+      await refused(`B7-STALE-E8 ${who} ${rid}: a merchant learns nothing about the version`, db, () => e8(db, who, rid, ver, active), DENIED);
+    }
+    ok('B7-STALE identity: E7 answers 409 { stale_branch, identity_version, editable: the caller\'s editable fields } for an owner and a manager; E8 answers a Sherpa admin the bare stale_branch and a merchant 403 — nothing written');
   }
 
   // ── STALE: authorization FIRST — a caller with no access learns nothing about versions, on every path ──
@@ -221,7 +225,6 @@ async function refused(label, db, call, expected) {
       ['draft, wrong token', (db, who) => e7(db, who, 'tb_brand_plaza', 'd.opP.c1.7', { prep_default_min: 30 })],
       ['draft token against an identity (materialized meanwhile)', (db, who) => e7(db, who, 'tb_sur', tok, { prep_default_min: 30 })],
       ['draft token against a staged identity', (db, who) => e7(db, who, 'tb_este', tok, { prep_default_min: 30 })],
-      ['identity token against a draft', (db, who) => e7(db, who, 'tb_brand_plaza', 3, { prep_default_min: 30 })],
       ['E2 correct', (db, who) => e2(db, who, 'tb_sur', 3, 30)], ['E2 wrong', (db, who) => e2(db, who, 'tb_sur', 99, 30)],
       ['E8 correct', (db, who) => e8(db, who, 'tb_sur', 3, false)], ['E8 wrong', (db, who) => e8(db, who, 'tb_sur', 99, false)],
       ['E8 on correct', (db, who) => e8(db, who, 'tb_este', 1, true)], ['E8 on wrong', (db, who) => e8(db, who, 'tb_este', 99, true)],
@@ -232,31 +235,37 @@ async function refused(label, db, call, expected) {
         await refused(`B7-STALE-AUTH-FIRST ${label} by ${who}`, db, () => call(db, who), DENIED);
       }
     }
-    // a manager is not a draft's editor (r2 §2): 403 whatever the token
+    // B7 r3 §5b: a DRAFT is hidden from the restaurant — the brand's own owner and manager are 403 whatever the token
     for (const [label, call] of cases.filter(([l]) => /draft/.test(l))) {
-      const db = world();
-      await refused(`B7-STALE-AUTH-FIRST ${label} by the brand's own manager`, db, () => call(db, 'mgrSur'), DENIED);
+      for (const who of ['ownerTB', 'mgrSur']) {
+        const db = world();
+        await refused(`B7-STALE-AUTH-FIRST ${label} by the brand's own ${who}`, db, () => call(db, who), DENIED);
+      }
     }
-    ok('B7-STALE-AUTH-FIRST: another brand\'s owner / manager and a stranger get the SAME 403 with a correct and an incorrect version, on the identity path, the draft path, a draft that was materialized meanwhile, E2 and E8');
+    // an integer token against a draft rid: the SAME answer for everyone as a rid that does not exist
+    for (const who of ['ownerTB', 'mgrSur', 'ownerOT', 'nobody01', 'sherpaAdm']) {
+      for (const rid of ['tb_brand_plaza', 'tb_no_such']) {
+        const db = world();
+        await refused(`B7-STALE-AUTH-FIRST integer token on ${rid} by ${who}`, db, () => e7(db, who, rid, 3, { prep_default_min: 30 }), { status: 409, body: { error: 'not_a_branch' } });
+      }
+    }
+    ok('B7-STALE-AUTH-FIRST: another brand\'s owner / manager and a stranger get the SAME 403 with a correct and an incorrect version, on the identity path, the draft path, a draft that was materialized meanwhile, E2 and E8; the brand\'s own owner and manager are 403 on every draft path; an integer token on a draft rid is not_a_branch for everyone, exactly as for a rid that does not exist');
   }
 
-  // ── STALE: the draft shape, and the materialized-meanwhile shape, for the owner ──
+  // ── STALE: the draft shape, and the materialized-meanwhile shape, for a Sherpa admin (the draft's only editor) ──
   {
     let db = world();
-    assert.strictEqual((await e7(db, 'ownerTB', 'tb_brand_plaza', P.draftToken(DRAFT), { prep_default_min: 40 })).status, 200, 'an edit since the screen was drawn');
-    await refused('B7-STALE-DRAFT', db, () => e7(db, 'ownerTB', 'tb_brand_plaza', P.draftToken(DRAFT), { hours: H7B }),
+    assert.strictEqual((await e7(db, 'sherpaAdm', 'tb_brand_plaza', P.draftToken(DRAFT), { prep_default_min: 40 })).status, 200, 'an edit since the screen was drawn');
+    await refused('B7-STALE-DRAFT', db, () => e7(db, 'sherpaAdm', 'tb_brand_plaza', P.draftToken(DRAFT), { hours: H7B }),
       { status: 409, body: { error: 'stale_branch', draft_token: 'd.opP.c1.1', draft: { phone: '+50431234567', hours: H7, prep_default_min: 40 } } });
-    const b = (await e7(db, 'ownerTB', 'tb_brand_plaza', 'd.opP.c1.9', { hours: H7B })).body;
+    const b = (await e7(db, 'sherpaAdm', 'tb_brand_plaza', 'd.opP.c1.9', { hours: H7B })).body;
     assert.ok(!('identity_version' in b) && !('editable' in b), 'B7-STALE-DRAFT a draft stale never carries an identity version');
     // materialized meanwhile: the bare stale (the portal re-reads the branch)
     db = world();
     const m = await S.materializeBranch(db, { rid: 'tb_brand_plaza', location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW + 500, clock: () => NOW + 500 });
     assert.strictEqual(m.ok, true, JSON.stringify(m));
-    await refused('B7-STALE-MATERIALIZED', db, () => e7(db, 'ownerTB', 'tb_brand_plaza', P.draftToken(DRAFT), { prep_default_min: 30 }), { status: 409, body: { error: 'stale_branch' } });
-    await refused('B7-STALE-MATERIALIZED a foreign owner', db, () => e7(db, 'ownerOT', 'tb_brand_plaza', P.draftToken(DRAFT), { prep_default_min: 30 }), DENIED);
-    // an identity token against a draft: the bare stale for its owner (as today)
-    db = world();
-    await refused('B7-STALE integer token on a draft', db, () => e7(db, 'ownerTB', 'tb_brand_plaza', 3, { prep_default_min: 30 }), { status: 409, body: { error: 'stale_branch' } });
+    await refused('B7-STALE-MATERIALIZED', db, () => e7(db, 'sherpaAdm', 'tb_brand_plaza', P.draftToken(DRAFT), { prep_default_min: 30 }), { status: 409, body: { error: 'stale_branch' } });
+    for (const who of ['ownerOT', 'ownerTB']) await refused(`B7-STALE-MATERIALIZED ${who} (a merchant)`, db, () => e7(db, who, 'tb_brand_plaza', P.draftToken(DRAFT), { prep_default_min: 30 }), DENIED);
     ok('B7-STALE draft: 409 { stale_branch, draft_token, draft: { phone, hours, prep_default_min } } with the current opaque token and never an identity version; a draft materialized meanwhile → the bare stale_branch, authorized first');
   }
 

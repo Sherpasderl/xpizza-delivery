@@ -40,7 +40,6 @@ const CAPABILITIES = Object.freeze({
   'location.pause':      { owner: true, manager: true },                          // O1
   'location.contact':    { owner: true, manager: true },                          // the branch WhatsApp (portal-ui, additive)
   'location.profile':    { owner: true },                                         // branch address / zone / name (portal-ui, additive)
-  'location.activate':   {},                                                      // B7 OQ-2: a branch's FIRST opening — REGISTERED here with NO role column; granted only by STAGED_CAPS
   'team.invite':         { owner: true },                                         // only the owner invites / revokes / sets roles
   'team.revoke':         { owner: true, owner_retired: true },                   // cleanup (revoke / cancel an invite / list) survives the last location retiring
   'brand.settings':      { owner: true },
@@ -52,8 +51,8 @@ const CAP_NAMES = Object.freeze(Object.keys(CAPABILITIES));
 // profile / hours / prep / contact and availability; never pause (meaningless before opening), stats or catalog. Device list +
 // revoke ride with pair (advisor: a manager who can pair can see and revoke).
 const STAGED_CAPS = Object.freeze({
-  owner: Object.freeze(['availability.set', 'device.pair', 'device.revoke', 'device.list', 'location.hours', 'location.prep', 'location.contact', 'location.profile', 'location.activate', 'team.invite', 'team.revoke']),
-  manager: Object.freeze(['availability.set', 'device.pair', 'device.revoke', 'device.list', 'location.hours', 'location.prep', 'location.contact', 'location.activate']),
+  owner: Object.freeze(['availability.set', 'device.pair', 'device.revoke', 'device.list', 'location.hours', 'location.prep', 'location.contact', 'location.profile', 'team.invite', 'team.revoke']),
+  manager: Object.freeze(['availability.set', 'device.pair', 'device.revoke', 'device.list', 'location.hours', 'location.prep', 'location.contact']),
 });
 // BRAND-scope capabilities (O1b T1): a SEPARATE table — never derived from a location (capsFor) nor from a role (can's fallback).
 const BRAND_CAPABILITIES = Object.freeze({

@@ -187,11 +187,13 @@ async function getMyBranchesCore({ db, verifyIdToken, now = () => Date.now(), lo
     return reply(503, { error: 'read_unavailable', retryable: true });
   }
   // ORCHESTRATION O1b T8: the ADDITIVE slice-1b read model (portal/branch-read-model.js) — every field above is unchanged
-  try { ({ brands } = await extendE1(db, v.ctx, { brands, branches })); } catch (e) {
+  // delivery pricing G1 + B7 r3: display-only (the admin endpoints enforce on their own); a failed read → not an admin
+  const platformAdmin = await val(db, `platform_admins/${v.ctx.uid}`).then((x) => x === true, () => false);
+  try { ({ brands } = await extendE1(db, v.ctx, { brands, branches, admin: platformAdmin })); } catch (e) {
     log.warn('portal_ops_unavailable', JSON.stringify({ fn: 'getMyBranches', error: String((e && e.message) || e).slice(0, 160) }));
     return reply(503, { error: 'read_unavailable', retryable: true });
   }
-  return reply(200, { brands, branches, membership_writes_enabled: (await writesFlag) === true, ...((await val(db, `platform_admins/${v.ctx.uid}`).then((x) => x === true, () => false)) ? { platform_admin: true } : {}) });   // delivery pricing G1: display-only (the pricing callables enforce on their own); a failed read → absent
+  return reply(200, { brands, branches, membership_writes_enabled: (await writesFlag) === true, ...(platformAdmin ? { platform_admin: true } : {}) });   // delivery pricing G1: display-only (the pricing callables enforce on their own); a failed read → absent
 }
 
 // ── E2 updateBranch (prep_default_min only) ───────────────────────────────────────────────────────────────────────────────

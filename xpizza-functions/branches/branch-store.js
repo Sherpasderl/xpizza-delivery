@@ -94,7 +94,7 @@ const INPUTS_OK = {
   delete_draft: (i) => isObj(i) && isStr(i.rid),
   edit_draft: (i) => isObj(i) && isStr(i.rid) && isObj(i.patch) && isStr(i.token),   // O1b T3c
   materialize: (i) => isObj(i) && isStr(i.rid) && isObj(i.location),
-  activate: (i) => isObj(i) && isStr(i.rid) && Number.isFinite(i.expected_version) && (i.first_opening_only === undefined || i.first_opening_only === true),   // B7 OQ-2
+  activate: (i) => isObj(i) && isStr(i.rid) && Number.isFinite(i.expected_version),
   activate_brand: (i) => i == null || (isObj(i) && (i.open == null || (Array.isArray(i.open) && i.open.every(isStr)))),
   deactivate_brand: (i) => i == null || isObj(i),
 };
@@ -417,7 +417,7 @@ const STEPS = {
 
   // ── one branch's activation (readiness §5, staged → member), under the brand lock ──
   async activate(db, op, callId, clk, ctx) {
-    const brandId = op.brand_id; const { rid, expected_version: ev, first_opening_only: firstOnly } = op.inputs || {};
+    const brandId = op.brand_id; const { rid, expected_version: ev } = op.inputs || {};
     if (!(await renew(db, op, callId, clk))) return LOST;
     let plan = op.plan;
     if (!plan) {
@@ -426,7 +426,7 @@ const STEPS = {
       if (!isObj(identity) || identity.brand_id !== brandId) return fail(db, op, callId, 'not_a_branch');
       const [brand, handhelds] = [await val(db, `brands/${brandId}`), await val(db, `restaurants/${rid}/handhelds`)];
       const facts = await readinessFacts(db, rid, brandId, brand, unrevoked(handhelds), ctx.readers || {});
-      const p = P.planSetActive({ identity, active: true, facts, now: op.at, expectedVersion: ev, firstOpeningOnly: firstOnly === true });
+      const p = P.planSetActive({ identity, active: true, facts, now: op.at, expectedVersion: ev });
       if (!p.ok) return fail(db, op, callId, p.error, p.unmet ? { unmet: p.unmet, ...(p.identity_gaps ? { identity_gaps: p.identity_gaps } : {}) } : {});   // O1b T6: + identity_gaps
       plan = { patch: p.patch, membership_to: p.membershipTo || 'none' };
       if (!(await renew(db, op, callId, clk, 'planned', plan))) return LOST;
@@ -676,13 +676,12 @@ async function readinessFacts(db, rid, brandId, brand, devices, readers) {
   };
 }
 const unrevoked = (handhelds) => Object.values(isObj(handhelds) ? handhelds : {}).filter((h) => isObj(h) && h.revoked !== true);
-// firstOpeningOnly (B7 OQ-2): recorded in the locked op's inputs, so the plan made under the brand lock is the one that proves it
-async function setBranchActive(db, { rid, active, expectedVersion, now, callId = newCallId('activate'), clock, readers = {}, firstOpeningOnly = false }) {   // O1b: the portal E8 passes none (emulator: an undefined op_id)
+async function setBranchActive(db, { rid, active, expectedVersion, now, callId = newCallId('activate'), clock, readers = {} }) {   // O1b: the portal E8 passes none (emulator: an undefined op_id)
   const identity = await val(db, `restaurants/${rid}/identity`);
   if (!isObj(identity)) return { ok: false, error: 'not_a_branch' };
   if (active === true) {
     if (typeof identity.brand_id !== 'string') return { ok: false, error: 'not_a_branch' };
-    return runOp(db, identity.brand_id, { kind: 'activate', inputs: { rid, expected_version: expectedVersion, ...(firstOpeningOnly === true ? { first_opening_only: true } : {}) }, at: now }, callId, now, clock, { live: true, readers });
+    return runOp(db, identity.brand_id, { kind: 'activate', inputs: { rid, expected_version: expectedVersion }, at: now }, callId, now, clock, { live: true, readers });
   }
   // deactivation: a single-node version CAS (no lifecycle lock) + consequence counts
   const plan = P.planSetActive({ identity, active, facts: {}, now, expectedVersion });

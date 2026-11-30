@@ -45,24 +45,24 @@
   },
   {
     "file": "access/membership.js",
-    "line_sha256": "df3ceeb3b67572f5f093dd5c839c602ab092a9845aabcebadde3abbe7be67404",
+    "line_sha256": "fcc1d9b32c0a15dd713684d4455bf12045991f3d0967434fb781c4a597601a49",
     "occurrence": 1,
     "rules": [
       "R1"
     ],
-    "line": 55,
+    "line": 52,
     "text": "owner: Object.freeze(['availability.set', 'device.pair', 'device.revoke', 'device.list', 'location.hours', 'location.prep', 'location.contact', 'location.profil",
     "reason": "R1 false positive: the location.hours PERMISSION key, not a read"
   },
   {
     "file": "access/membership.js",
-    "line_sha256": "0e00145ffa593e851e8d5ba78ba46ad615b1b731f2ce8a047a22c0c416d7bd33",
+    "line_sha256": "973cb78fecb242c42c0ebe15ae8bbe15825b490ad1c9534dad96c9e6110fb86e",
     "occurrence": 1,
     "rules": [
       "R1"
     ],
-    "line": 56,
-    "text": "manager: Object.freeze(['availability.set', 'device.pair', 'device.revoke', 'device.list', 'location.hours', 'location.prep', 'location.contact', 'location.acti",
+    "line": 53,
+    "text": "manager: Object.freeze(['availability.set', 'device.pair', 'device.revoke', 'device.list', 'location.hours', 'location.prep', 'location.contact']),",
     "reason": "R1 false positive: the location.hours PERMISSION key, not a read"
   },
   {

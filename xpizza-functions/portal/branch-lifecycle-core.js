@@ -2,11 +2,11 @@
 // ORCHESTRATION O1b T4 / T5 / T7 (PLAN-orch-o1b r3 §2) — the branch-LIFECYCLE cores behind the portal endpoints of slice 1b. Every
 // decision lives here, dependency-injected; the HTTP handlers (portal/ops-functions.js) are thin wrappers, as for E1–E5.
 //
-//   E6  createBranchDraftCore   POST { op_id, brand_id, location_name, phone, hours, prep_default_min }   brand.locations
-//   E7  updateBranchProfileCore POST { rid, expectedVersion, patch ⊆ { phone, hours, prep_default_min } }  per field group / drafts
-//                                     brand.locations; a location_name → 409 rename_cli_only (plan r3)
-//   E8  setBranchActiveCore     POST { rid, expectedVersion, active }                                     brand.locations; ON also by location.activate (a first opening)
-//   E10 deleteBranchDraftCore   POST { rid, expectedVersion }                                             brand.locations
+//   E6  createBranchDraftCore   POST { op_id, brand_id, location_name, phone, hours, prep_default_min }   a Sherpa admin
+//   E7  updateBranchProfileCore POST { rid, expectedVersion, patch ⊆ { phone, hours, prep_default_min } }  per field group (an identity);
+//                                     a DRAFT: a Sherpa admin; a location_name → 409 rename_cli_only (plan r3)
+//   E8  setBranchActiveCore     POST { rid, expectedVersion, active }                                     a Sherpa admin (both directions)
+//   E10 deleteBranchDraftCore   POST { rid, expectedVersion }                                             a Sherpa admin
 //
 // ORDER (every write endpoint): method → body shape (incl. the allowlist, rename_cli_only, Q10 phone) → the write gate
 // writesEnabled (missing / false / read failure → 503 writes_disabled) → the verified token → authorization → the writer.
@@ -14,10 +14,11 @@
 // mutation (409 legacy_branch) — legacy on / off stays the Sherpa CLI until O3.
 // After a committed E7 / E8 on a MEMBER branch the brand projection is published best-effort (publishAfterCommit): the mutation's
 // reply is already decided; refusal / exception / timeout upserts the ONE projection_stale alert and the reply says `deferred`.
-const { resolveAccess, resolveBrandAccess, resolveLocation, can } = require('../access/membership');
+const { resolveAccess, resolveLocation, can } = require('../access/membership');
 const { isBrandId } = require('../brands/brand-model');
 const { writesEnabled } = require('../access/writes-flag');
 const { verifiedContext } = require('./ops-core');
+const { admit } = require('../delivery/pricing-admin-core');   // the ONE Sherpa-admin gate (platform_admins/{uid} === true)
 const { isHnMobile } = require('./branch-phone');
 const S = require('../branches/branch-store');
 const P = require('../branches/branch-ops');
@@ -53,11 +54,13 @@ async function gateAndToken(deps, req) {
   const v = await verifiedContext({ verifyIdToken: deps.verifyIdToken }, req);
   return v.fail ? { fail: v.fail } : { ctx: v.ctx };
 }
-async function brandOwner(db, ctx, brandId) {
-  const a = await resolveBrandAccess({ db }, ctx, brandId);
-  if (a && a.ok === true && can(a, 'brand.locations')) return { access: a };
-  if (a && a.code === 'unavailable') return { fail: refuse('unavailable', { retryable: true }) };
-  return { fail: refuse('not_authorized'), denied: true };   // denied = a definite "not the brand owner" (never an unavailable read)
+// B7 r3 (owner 2026-11-30): creating a branch, opening it and closing it are SHERPA-ADMIN ONLY — E6 / E8 / E10. The write gate
+// first (unchanged), then the one admin gate: → { uid } or { fail }
+async function gateAndAdmin(deps, req) {
+  let on = false;
+  try { on = (await writesEnabled(deps.db)) === true; } catch (_) { on = false; }
+  if (!on) return { fail: refuse('writes_disabled') };
+  return admit({ verifyIdToken: deps.verifyIdToken, db: deps.db }, req);
 }
 // a branch's legacy status: the member rid of a brand whose activation.state is 'legacy' (R-LEGACY)
 function isLegacyBranch(brand, rid) {
@@ -82,14 +85,12 @@ async function createBranchDraftCore(deps, req) {
   }
   if (!isBrandId(body.brand_id)) return refuse('bad_brand');
   if (!isHnMobile(body.phone)) return refuse('bad_phone');
-  const g = await gateAndToken(deps, req);
+  const g = await gateAndAdmin(deps, req);
   if (g.fail) return g.fail;
-  const o = await brandOwner(deps.db, g.ctx, body.brand_id);
-  if (o.fail) return o.fail;
   let r;
   try {
     r = await S.createDraft(deps.db, { input: { brand_id: body.brand_id, location_name: body.location_name, phone: body.phone, hours: body.hours, prep_default_min: body.prep_default_min },
-      opId: body.op_id, callerUid: g.ctx.uid, now: (deps.now || Date.now)(), clock: deps.clock });
+      opId: body.op_id, callerUid: g.uid, now: (deps.now || Date.now)(), clock: deps.clock });
   } catch (e) { return refuse('unavailable', { retryable: true }); }
   if (!r || r.ok !== true) {   // createDraft's validation refusal is { error:'bad_draft', errors:[bad_name | bad_phone | bad_prep | bad_hours…] }
     const code = r && r.error === 'bad_draft' && Array.isArray(r.errors) && r.errors.length ? r.errors[0] : (r && r.error) || 'unavailable';
@@ -116,31 +117,21 @@ async function updateBranchProfileCore(deps, req) {
   if (Object.keys(patch).some((k) => !has(GROUP_CAP, k))) return refuse('forbidden_field');
   if (has(patch, 'phone') && !isHnMobile(patch.phone)) return refuse('bad_phone');
   if (!isToken(expectedVersion)) return refuse('bad_version');
-  const g = await gateAndToken(deps, req);
+  const isDraft = typeof expectedVersion === 'string';
+  // B7 r3 §5b (owner 2026-11-30): a DRAFT is Sherpa's until it opens — the draft path is admin-only, and the gate refuses before any
+  // read of the rid (a restaurant never learns a draft exists). An identity stays its owner's / manager's (phone / hours / prep).
+  const g = isDraft ? await gateAndAdmin(deps, req) : await gateAndToken(deps, req);
   if (g.fail) return g.fail;
   const { db } = deps;
-  const isDraft = typeof expectedVersion === 'string';
   let brandId = null; let member = false;
-  if (isDraft) {   // drafts: OWNER-only, by brand.locations on the draft's own brand (R-DRAFT)
+  if (isDraft) {
     const d = await val(db, `restaurants/${rid}/draft`);
     brandId = isObj(d) && isBrandId(d.brand_id) ? d.brand_id : null;
-    if (!brandId) {   // no draft. Materialized meanwhile (an identity)? Its brand's OWNER gets the bare stale; nobody else learns it (B7 r1 §2 / r2 §1)
-      if ((await val(db, `restaurants/${rid}/identity`)) == null) return refuse('not_a_draft');
-      let loc;
-      try { loc = await resolveLocation(db, rid); } catch (e) { return refuse('unavailable', { retryable: true }); }
-      if (!loc || loc.state === 'unknown' || !isBrandId(loc.brandId)) return refuse('not_authorized');
-      const o = await brandOwner(db, g.ctx, loc.brandId);
-      return o.fail || refuse('stale_branch');
-    }
-    const o = await brandOwner(db, g.ctx, brandId);
-    if (o.fail) return o.fail;
+    // no draft: materialized meanwhile (an identity) → the bare stale (the admin's screen re-reads the branch); else not a draft
+    if (!brandId) return refuse((await val(db, `restaurants/${rid}/identity`)) == null ? 'not_a_draft' : 'stale_branch');
   } else {         // an identity: EVERY field group authorized before any write (mixed patches)
-    if ((await val(db, `restaurants/${rid}/identity`)) == null) {   // an integer token, but the rid is a draft → stale (its owner only)
-      const d = await val(db, `restaurants/${rid}/draft`);
-      if (!isObj(d) || !isBrandId(d.brand_id)) return refuse('not_a_branch');
-      const o = await brandOwner(db, g.ctx, d.brand_id);
-      return o.fail || refuse('stale_branch');
-    }
+    // an integer token against a rid with no identity — a draft or nothing at all — is the SAME answer for every caller
+    if ((await val(db, `restaurants/${rid}/identity`)) == null) return refuse('not_a_branch');
     const a = await resolveAccess({ db }, g.ctx, rid);
     if (!a || a.ok !== true) return a && a.code === 'unavailable' ? refuse('unavailable', { retryable: true }) : refuse('not_authorized');
     if (!Object.values(GROUP_CAP).some((c) => can(a, c))) return refuse('not_authorized');   // no profile capability here at all
@@ -179,7 +170,7 @@ async function setBranchActiveCore(deps, req) {
   if (!isBrandId(rid)) return refuse('bad_rid');
   if (typeof active !== 'boolean') return refuse('bad_active');
   if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) return refuse('bad_version');
-  const g = await gateAndToken(deps, req);
+  const g = await gateAndAdmin(deps, req);
   if (g.fail) return g.fail;
   const { db } = deps;
   // the brand by the VALIDATED resolver (Codex build r1 #5): F1 brandIdOf over the identity + the legacy singleton record, then the
@@ -188,21 +179,10 @@ async function setBranchActiveCore(deps, req) {
   try { loc = await resolveLocation(db, rid); } catch (e) { return refuse('unavailable', { retryable: true }); }
   if (!loc || loc.state === 'unknown' || !isBrandId(loc.brandId)) return refuse('not_a_branch');
   const brandId = loc.brandId;
-  // admission, by DIRECTION (B7 OQ-2): OFF is the brand owner's alone. ON is the brand owner's, or — for a branch's FIRST opening
-  // only — a caller whose access to THIS rid carries location.activate (the staged branch's own manager).
-  let firstOpeningOnly = false;
-  const o = await brandOwner(db, g.ctx, brandId);
-  if (o.fail) {
-    if (active !== true || o.denied !== true) return o.fail;
-    const a = await resolveAccess({ db }, g.ctx, rid);
-    if (a && a.code === 'unavailable') return refuse('unavailable', { retryable: true });
-    if (!(a && a.ok === true && can(a, 'location.activate'))) return o.fail;
-    firstOpeningOnly = true;   // re-proved by the writer under the brand lock (the branch must still be staged at commit)
-  }
   if (isLegacyBranch(loc.rec, rid)) return refuse('legacy_branch');   // R-LEGACY: before ANY mutation, both directions
   let r;
   try {
-    r = await S.setBranchActive(db, { rid, active, expectedVersion, now: (deps.now || Date.now)(), clock: deps.clock, readers: portalReaders(db, brandId), firstOpeningOnly });
+    r = await S.setBranchActive(db, { rid, active, expectedVersion, now: (deps.now || Date.now)(), clock: deps.clock, readers: portalReaders(db, brandId) });
   } catch (e) { return refuse('unavailable', { retryable: true }); }
   if (r && r.ok === true) {
     const out = { ok: true, state: r.state };
@@ -212,14 +192,6 @@ async function setBranchActiveCore(deps, req) {
   }
   if (r && r.error === 'noop') return reply(200, { noop: true });
   if (r && r.error === 'not_ready') return refuse('not_ready', { unmet: r.unmet, ...(r.identity_gaps ? { identity_gaps: r.identity_gaps } : {}) });
-  if (r && r.error === 'not_first_opening') return refuse('not_authorized');   // the branch opened before: a manager's capability is gone (no new wire code)
-  if (r && r.error === 'stale_branch') {   // B7 r1 §2: the caller is authorized — the current record rides along; a failed read → the bare stale
-    try {
-      const a = await resolveAccess({ db }, g.ctx, rid);
-      if (a && a.ok === true) return staleIdentity(a, await val(db, `restaurants/${rid}/identity`));
-    } catch (e) { /* the bare stale below */ }
-    return refuse('stale_branch');
-  }
   return refuse((r && r.error) || 'unavailable');
 }
 
@@ -230,14 +202,12 @@ async function deleteBranchDraftCore(deps, req) {
   const { rid, expectedVersion } = body;
   if (!isBrandId(rid)) return refuse('bad_rid');
   if (typeof expectedVersion !== 'string' || !expectedVersion) return refuse('bad_version');
-  const g = await gateAndToken(deps, req);
+  const g = await gateAndAdmin(deps, req);
   if (g.fail) return g.fail;
   const { db } = deps;
   const d = await val(db, `restaurants/${rid}/draft`);
   const brandId = isObj(d) && isBrandId(d.brand_id) ? d.brand_id : null;
   if (!brandId) return refuse('not_a_draft');
-  const o = await brandOwner(db, g.ctx, brandId);
-  if (o.fail) return o.fail;
   if (!(await draftBinding(db, brandId, rid)).ok) return refuse('not_a_draft');
   let r;
   try { r = await S.deleteBranchDraft(db, { rid, brandId, now: (deps.now || Date.now)(), clock: deps.clock, bind: true, token: expectedVersion }); } catch (e) { return refuse('unavailable', { retryable: true }); }

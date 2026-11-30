@@ -28,6 +28,7 @@ const OWNER_L = 'uO1bOwnerLeg1';    // owner of the legacy singleton tb_leg
 const MGR = 'uO1bManager01';        // invited + accepted manager of tb_nuevo's staged branch
 const DISP = 'uO1bDispatch1';
 const STRANGER = 'uO1bStranger1';
+const ADMIN = 'uO1bSherpaAdm1';     // B7 r3: a Sherpa admin (platform_admins/{uid} === true) with NO merchant membership — the only caller of E6 / E8 / E10
 const STAFF = 'uO1bKitchen01';     // kitchen staff of tb_nuevo_centro (catalog / staff columns only)
 const AUTH_HOST = () => process.env.FIREBASE_AUTH_EMULATOR_HOST;
 const TOK = new Map();
@@ -82,6 +83,7 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
   await db.ref('/').set(null);
 
   // ── seed through the real writers ──
+  await db.ref(`platform_admins/${ADMIN}`).set(true);   // as the owner's CLI grants it
   await db.ref('platform_config').set({ membership_writes_enabled: true, handheld_pairing_enabled: true, service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } });
   const cb = await S.createBrandWithDraft(db, { brandId: 'tb_nuevo', brandName: 'Nuevo', input: { location_name: 'Centro', phone: '+50431234567', hours: H7, prep_default_min: 20 }, opId: 'create_tb_nuevo', callerUid: 'sherpa', now: Date.now() });
   assert.deepStrictEqual(cb, { ok: true, rid: 'tb_nuevo_centro' });
@@ -102,27 +104,29 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
   {
     let e1 = await call(ops.getMyBranches, { method: 'GET', uid: OWNER });
     assert.strictEqual(e1.status, 200, e1.text);
-    const b = e1.json.brands.find((x) => x.brand_id === 'tb_nuevo');
-    assert.deepStrictEqual([b.caps, b.activation, b.drafts.map((d) => [d.rid, d.pending_location])], [['brand.locations'], 'off', [['tb_nuevo_centro', true]]], 'E1 lists the draft-only brand + its draft');
-    const t0 = b.drafts[0].version;
-    const e7 = await call(ops.updateBranchProfile, { uid: OWNER, body: { rid: 'tb_nuevo_centro', expectedVersion: t0, patch: { prep_default_min: 25 } } });
+    // B7 r3 §5b: a DRAFT is hidden from the restaurant — its brand's owner sees neither the draft nor the draft-only brand, and cannot edit it
+    assert.ok(!e1.json.brands.some((x) => x.brand_id === 'tb_nuevo') && !e1.text.includes('tb_nuevo_centro'), 'E1 hides the draft-only brand and its draft from the owner');
+    const t0 = P.draftToken(await val('restaurants/tb_nuevo_centro/draft'));
+    const hidden = await call(ops.updateBranchProfile, { uid: OWNER, body: { rid: 'tb_nuevo_centro', expectedVersion: t0, patch: { prep_default_min: 24 } } });
+    assert.deepStrictEqual([hidden.status, hidden.json], [403, { error: 'not_authorized' }], 'E7 on a draft: the owner is refused');
+    const e7 = await call(ops.updateBranchProfile, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: t0, patch: { prep_default_min: 25 } } });
     assert.strictEqual(e7.status, 200, e7.text); assert.strictEqual(e7.json.lifecycle, 'draft');
-    assert.deepStrictEqual((await call(ops.updateBranchProfile, { uid: OWNER, body: { rid: 'tb_nuevo_centro', expectedVersion: e7.json.version, patch: { location_name: 'Plaza' } } })).json, { error: 'rename_cli_only' });
-    assert.deepStrictEqual((await call(ops.deleteBranchDraft, { uid: OWNER, body: { rid: 'tb_nuevo_centro', expectedVersion: t0 } })).json, { error: 'stale_branch' }, 'E10 with the pre-edit token');
+    assert.deepStrictEqual((await call(ops.updateBranchProfile, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: e7.json.version, patch: { location_name: 'Plaza' } } })).json, { error: 'rename_cli_only' });
+    assert.deepStrictEqual((await call(ops.deleteBranchDraft, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: t0 } })).json, { error: 'stale_branch' }, 'E10 with the pre-edit token');
     // E6: a second draft; the allowlist refuses a location field with nothing written
     const before = await snap();
-    assert.deepStrictEqual((await call(ops.createBranchDraft, { uid: OWNER, body: { op_id: 'opNorte01', brand_id: 'tb_nuevo', location_name: 'Norte', phone: '+50471234567', hours: H7, prep_default_min: 20, hub: { lat: 1, lng: 1 } } })).json, { error: 'forbidden_field' });
+    assert.deepStrictEqual((await call(ops.createBranchDraft, { uid: ADMIN, body: { op_id: 'opNorte01', brand_id: 'tb_nuevo', location_name: 'Norte', phone: '+50471234567', hours: H7, prep_default_min: 20, hub: { lat: 1, lng: 1 } } })).json, { error: 'forbidden_field' });
     assert.strictEqual(await snap(), before, 'E6-ALLOWLIST nothing written (emulator)');
-    const e6 = await call(ops.createBranchDraft, { uid: OWNER, body: { op_id: 'opNorte01', brand_id: 'tb_nuevo', location_name: 'Norte', phone: '+50471234567', hours: H7, prep_default_min: 20 } });
+    const e6 = await call(ops.createBranchDraft, { uid: ADMIN, body: { op_id: 'opNorte01', brand_id: 'tb_nuevo', location_name: 'Norte', phone: '+50471234567', hours: H7, prep_default_min: 20 } });
     assert.strictEqual(e6.status, 200, e6.text); assert.strictEqual(e6.json.rid, 'tb_nuevo_norte');
-    assert.deepStrictEqual((await call(ops.deleteBranchDraft, { uid: OWNER, body: { rid: 'tb_nuevo_norte', expectedVersion: e6.json.version } })).json, { ok: true });
+    assert.deepStrictEqual((await call(ops.deleteBranchDraft, { uid: ADMIN, body: { rid: 'tb_nuevo_norte', expectedVersion: e6.json.version } })).json, { ok: true });
     // Sherpa materializes the first draft → the draft screen's token is stale
     const m = await S.materializeBranch(db, { rid: 'tb_nuevo_centro', location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: Date.now(), callId: 'materialize_o1b_test' });   // O1a: the CLI always passes a callId
     assert.strictEqual(m.ok, true, JSON.stringify(m));
-    assert.deepStrictEqual((await call(ops.updateBranchProfile, { uid: OWNER, body: { rid: 'tb_nuevo_centro', expectedVersion: e7.json.version, patch: { prep_default_min: 30 } } })).json, { error: 'stale_branch' }, 'a stale DRAFT screen after materialize');
-    assert.deepStrictEqual((await call(ops.deleteBranchDraft, { uid: OWNER, body: { rid: 'tb_nuevo_centro', expectedVersion: e7.json.version } })).json, { error: 'not_a_draft' });
+    assert.deepStrictEqual((await call(ops.updateBranchProfile, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: e7.json.version, patch: { prep_default_min: 30 } } })).json, { error: 'stale_branch' }, 'a stale DRAFT screen after materialize (the admin\'s)');
+    assert.deepStrictEqual((await call(ops.deleteBranchDraft, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: e7.json.version } })).json, { error: 'not_a_draft' });
     assert.strictEqual(await val('restaurants/tb_nuevo_centro/identity/prep_default_min'), 25, 'materialize carried the edited draft');
-    ok('C2 a draft\'s life through the real handlers: E1 lists it, E7 draft token, rename_cli_only, stale E10, E6 allowlist (nothing written), Sherpa materialize → stale draft token');
+    ok('C2 a draft\'s life through the real handlers (a Sherpa admin\'s): hidden from its brand\'s owner in E1 and E7, E7 draft token, rename_cli_only, stale E10, E6 allowlist (nothing written), Sherpa materialize → stale draft token');
   }
 
   // ── C3 a STAGED branch's team before opening: invite → accept → pair → list → revoke ──
@@ -156,22 +160,22 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
     await db.ref('restaurants/tb_nuevo_centro/identity/prep_default_min').set(3);
     const v = await val('restaurants/tb_nuevo_centro/identity/version');
     const e1row = (await call(ops.getMyBranches, { method: 'GET', uid: OWNER })).json.branches.find((r) => r.rid === 'tb_nuevo_centro');
-    const nr = await call(ops.setBranchActive, { uid: OWNER, body: { rid: 'tb_nuevo_centro', expectedVersion: v, active: true } });
+    const nr = await call(ops.setBranchActive, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: v, active: true } });
     assert.deepStrictEqual(nr.json, { error: 'not_ready', unmet: ['identity_invalid'], identity_gaps: ['prep'] }, 'E8 not_ready with the gap');
-    assert.deepStrictEqual(e1row.readiness, { unmet: ['identity_invalid'], identity_gaps: ['prep'] }, 'E1 shows the SAME readiness');
+    assert.ok(!('readiness' in e1row), 'B7 r3: E1 gives a merchant owner no readiness (opening is Sherpa\'s; the admin\'s E8 above says why it is not ready)');
     const fix = await call(ops.updateBranchProfile, { uid: MGR, body: { rid: 'tb_nuevo_centro', expectedVersion: v, patch: { prep_default_min: 20 } } });
     assert.strictEqual(fix.status, 200, fix.text);
-    const on = await call(ops.setBranchActive, { uid: OWNER, body: { rid: 'tb_nuevo_centro', expectedVersion: fix.json.version, active: true } });
+    const on = await call(ops.setBranchActive, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: fix.json.version, active: true } });
     assert.deepStrictEqual(on.json, { ok: true, state: 'active', projection: 'published' }, on.text);
     assert.strictEqual(await val('brands/tb_nuevo/locations/tb_nuevo_centro'), 'member');
     assert.strictEqual(await val('public/brands/tb_nuevo/locations/tb_nuevo_centro/active'), true);
-    const off = await call(ops.setBranchActive, { uid: OWNER, body: { rid: 'tb_nuevo_centro', expectedVersion: fix.json.version + 1, active: false } });
+    const off = await call(ops.setBranchActive, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: fix.json.version + 1, active: false } });
     assert.deepStrictEqual([off.json.ok, off.json.state, off.json.consequences.devices, off.json.projection], [true, 'inactive', 1, 'published']);
-    const re = await call(ops.setBranchActive, { uid: OWNER, body: { rid: 'tb_nuevo_centro', expectedVersion: fix.json.version + 2, active: true } });
+    const re = await call(ops.setBranchActive, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: fix.json.version + 2, active: true } });
     assert.deepStrictEqual(re.json, { ok: true, state: 'active', projection: 'published' }, 'reversible');
     const before = await snap();
-    assert.deepStrictEqual((await call(ops.setBranchActive, { uid: OWNER_L, body: { rid: 'tb_leg', expectedVersion: 3, active: false } })).json, { error: 'legacy_branch' });
-    assert.deepStrictEqual((await call(ops.setBranchActive, { uid: OWNER_L, body: { rid: 'tb_leg', expectedVersion: 3, active: true } })).json, { error: 'legacy_branch' });
+    assert.deepStrictEqual((await call(ops.setBranchActive, { uid: ADMIN, body: { rid: 'tb_leg', expectedVersion: 3, active: false } })).json, { error: 'legacy_branch' });
+    assert.deepStrictEqual((await call(ops.setBranchActive, { uid: ADMIN, body: { rid: 'tb_leg', expectedVersion: 3, active: true } })).json, { error: 'legacy_branch' });
     assert.strictEqual(await snap(), before, 'R-LEGACY nothing written');
     ok('C4 E8 through the real handlers: not_ready + identity_gaps (== E1) → a manager fixes prep → activate (member, projection) → deactivate → reactivate; legacy refused both ways, nothing written');
   }
@@ -179,7 +183,7 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
   // ── C1 the authority matrix (Codex build r1 #6: a LIVE bound draft with its VALID token; exact 403; a staff actor) ──
   {
     await db.ref(`restaurants/tb_nuevo_centro/kitchen_staff/${STAFF}`).set(true);   // kitchen staff of the (now member) branch
-    const d6 = await call(ops.createBranchDraft, { uid: OWNER, body: { op_id: 'opMatrix0', brand_id: 'tb_nuevo', location_name: 'Matriz', phone: '+50431234567', hours: H7, prep_default_min: 20 } });
+    const d6 = await call(ops.createBranchDraft, { uid: ADMIN, body: { op_id: 'opMatrix0', brand_id: 'tb_nuevo', location_name: 'Matriz', phone: '+50431234567', hours: H7, prep_default_min: 20 } });
     assert.strictEqual(d6.status, 200, d6.text);
     const draftRid = d6.json.rid; const draftTok = d6.json.version;
     assert.ok((await val(`restaurants/${draftRid}/draft`)) && typeof draftTok === 'string', 'premise: a LIVE bound draft with a valid token');
@@ -193,17 +197,18 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
     };
     const before = await snap();
     let cells = 0;
-    for (const [who, claims] of [[MGR, {}], [OWNER_L, {}], [DISP, {}], [STAFF, {}], [STRANGER, {}], [OWNER, { customer: true }], [OWNER, { handheld: true, rid: 'tb_nuevo_centro' }]]) {
+    for (const [who, claims] of [[OWNER, {}], [MGR, {}], [OWNER_L, {}], [DISP, {}], [STAFF, {}], [STRANGER, {}], [OWNER, { customer: true }], [OWNER, { handheld: true, rid: 'tb_nuevo_centro' }]]) {
       for (const [ep, fn] of Object.entries(calls)) {
         if (ep === 'E7-identity' && who === MGR && !Object.keys(claims).length) continue;   // a manager MAY edit hours / prep (asserted in C4)
+        if (who === OWNER && !Object.keys(claims).length && ep === 'E7-identity') continue;   // B7 r3: the brand's OWNER is refused E6 / E8 / E10 and E7 on a DRAFT; E7 on an identity stays theirs
         const r = await fn(who, claims);
         assert.deepStrictEqual([r.status, r.json], [403, { error: 'not_authorized' }], `MATRIX ${ep} ${who} ${JSON.stringify(claims)} → ${r.status} ${r.text}`);
         cells += 1;
       }
     }
     assert.strictEqual(await snap(), before, 'MATRIX nothing written by any refused caller (the live draft preserved)');
-    assert.deepStrictEqual((await call(ops.deleteBranchDraft, { uid: OWNER, body: { rid: draftRid, expectedVersion: draftTok } })).json, { ok: true }, 'the owner CAN delete it with that token (the refusals were authorization, not a dead token)');
-    ok(`C1 the authority matrix (${cells} cells): manager / other-brand owner / dispatcher / STAFF / stranger / customer / handheld × E6 / E7 (identity + DRAFT) / E8 / E10 on a LIVE draft → exactly 403 not_authorized, nothing written; the owner's delete with the same token succeeds`);
+    assert.deepStrictEqual((await call(ops.deleteBranchDraft, { uid: ADMIN, body: { rid: draftRid, expectedVersion: draftTok } })).json, { ok: true }, 'a Sherpa admin CAN delete it with that token (the refusals were authorization, not a dead token)');
+    ok(`C1 the authority matrix (${cells} cells): manager / other-brand owner / dispatcher / STAFF / stranger / customer / handheld × E6 / E7 (identity + DRAFT) / E8 / E10 on a LIVE draft → exactly 403 not_authorized, nothing written; the brand's own OWNER is refused E6 / E8 / E10 too (B7 r3); a Sherpa admin's delete with the same token succeeds`);
   }
 
   // ── C5 the write gate ──
@@ -212,10 +217,10 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
     const before = await snap();
     const v = await val('restaurants/tb_nuevo_centro/identity/version');
     for (const r of [
-      await call(ops.createBranchDraft, { uid: OWNER, body: { op_id: 'opGate001', brand_id: 'tb_nuevo', location_name: 'Gate', phone: '+50431234567', hours: H7, prep_default_min: 20 } }),
+      await call(ops.createBranchDraft, { uid: ADMIN, body: { op_id: 'opGate001', brand_id: 'tb_nuevo', location_name: 'Gate', phone: '+50431234567', hours: H7, prep_default_min: 20 } }),
       await call(ops.updateBranchProfile, { uid: OWNER, body: { rid: 'tb_nuevo_centro', expectedVersion: v, patch: { prep_default_min: 22 } } }),
-      await call(ops.setBranchActive, { uid: OWNER, body: { rid: 'tb_nuevo_centro', expectedVersion: v, active: false } }),
-      await call(ops.deleteBranchDraft, { uid: OWNER, body: { rid: 'tb_nuevo_centro', expectedVersion: 'd.x.y.0' } }),
+      await call(ops.setBranchActive, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: v, active: false } }),
+      await call(ops.deleteBranchDraft, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: 'd.x.y.0' } }),
     ]) assert.deepStrictEqual([r.status, r.json], [503, { error: 'writes_disabled' }]);
     assert.strictEqual(await snap(), before, 'GATE nothing written');
     ok('C5 the write gate off → 503 writes_disabled on E6 / E7 / E8 / E10, nothing written');
