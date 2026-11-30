@@ -99,6 +99,9 @@ const D = {
     // PAYOUTS S2 — the owner's payee CLI (map log + record revisions; dry run unless --apply): requireProject({ requireFlag: true }), then
     // parseArgs, then the verified-owner gate (tools/payout-owner-gate.js), all before any client
     'payout-payee',
+    // PAYOUTS S8 — the owner's CAI activation CLI (dry run unless --apply): requireProject({ requireFlag: true }), then parseArgs, then the
+    // verified-owner gate (tools/payout-owner-gate.js), all before any client
+    'sherpa-cai',
     // D4-c2b operator CLIs — requireProject({ requireFlag: true }): --project mandatory, an inherited project variable alone refuses
     'ack-identity-finding', 'record-evidence-boundary',
     // per-product extras gate 0: the READ-ONLY live export (active version + public menu) for the advisor's parity run
@@ -159,6 +162,7 @@ const D = {
   [F('test/_kds-sdk-loader.mjs')]: 'lib: F2 Q2 test-only kitchen-SDK loader, imported only by *.emulator.test.mjs suites (behind _emulator-required + emulator-run); it connects the npm SDK ONLY to FIREBASE_DATABASE_EMULATOR_HOST and is never executed directly', [F('tools/emu-mixed-guard.js')]: 'lib: the CLI mixed-signal guard',
   [F('tools/require-project.js')]: 'lib: project guard + mixed-signal guard', [F('tools/emulator-run.js')]: 'lib: the launcher',
   [F('tools/payout-payee.test.js')]: 'lib: PAYOUTS S2 unit test — its CLI-EXEC cell SPAWNS tools/payout-payee.js with FIREBASE_DATABASE_EMULATOR_HOST set to an unreachable 127.0.0.1:1 to prove the owner gate refuses the emulator principal BEFORE any client; the test itself opens no client (an in-memory model only)',
+  [F('fiscal/sherpa-issuer.test.js')]: 'lib: PAYOUTS S8 unit test — its CLI-EXEC cell SPAWNS tools/sherpa-cai.js with FIREBASE_DATABASE_EMULATOR_HOST set to an unreachable 127.0.0.1:1 to prove the project guard + owner gate refuse before any client (no data I/O); every other cell runs over the honest in-memory RTDB model',
   [F('tools/principal.js')]: 'lib: the owner CLIs\' credential identity (moved from order-control; PAYOUTS S2) — reads FIREBASE_DATABASE_EMULATOR_HOST only to report the emulator source, which the payout owner gate refuses; never a client',
   [F('tools/emu-cmd-wrapper.js')]: 'lib: the marked suite wrapper — spawned only by the launcher; reads the run\'s own Firestore host to load its rules (emu-alloc.test cell 10 + the real proof)',
   [F('index.js')]: 'lib: the deployed entry — its Admin app is lib/admin.js (guarded)', [F('portal/functions.js')]: 'lib: the deployed portal entry — lib/admin.js',

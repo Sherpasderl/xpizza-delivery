@@ -838,6 +838,10 @@
         ]
       }
     },
+    "fiscal": {
+      ".read": false,
+      ".write": false
+    },
     "payment_attempts": {
       ".read": false,
       ".write": false,

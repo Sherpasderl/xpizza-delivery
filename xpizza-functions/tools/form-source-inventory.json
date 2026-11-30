@@ -3166,6 +3166,7 @@
   "factura/manual-core.js",
   "factura/pricing.js",
   "factura/print-recovery.js",
+  "fiscal/sherpa-issuer.js",
   "form-signal.js",
   "hosted-charge-flow.js",
   "index.js",
@@ -4698,6 +4699,10 @@
    "lifts": []
   },
   "factura/print-recovery.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "fiscal/sherpa-issuer.js": {
    "pins": [],
    "lifts": []
   },

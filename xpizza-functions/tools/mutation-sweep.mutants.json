@@ -45573,5 +45573,337 @@
   "kills_with": [
    "✗ 🔴 EV-ATTRIBUTION: the snapshot rid and payee, never the edited one"
   ]
+ },
+ {
+  "id": "pay8-01",
+  "slice": "payouts-s8",
+  "label": "S8: a bound doc_key is numbered again (no retransmit)",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "  if (isObj(prior)) {",
+  "to": "  if (false) {",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-ONCE: a retransmit, no new number, even expired"
+  ]
+ },
+ {
+  "id": "pay8-02",
+  "slice": "payouts-s8",
+  "label": "S8: next is not advanced with the binding",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "  const nt = { ...t, versions: { ...t.versions, [cv]: { ...version, next: version.next + 1 } } };",
+  "to": "  const nt = { ...t, versions: { ...t.versions, [cv]: { ...version, next: version.next } } };",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-ONCE: next advanced in the same write"
+  ]
+ },
+ {
+  "id": "pay8-03",
+  "slice": "payouts-s8",
+  "label": "S8: an expired fecha límite still issues",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "  if (!Number.isFinite(now) || !realDate(version.fecha_limite) || now >= cutoffOf(version.fecha_limite)) return { outcome: 'refused', reason: 'expired' };\n",
+  "to": "",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-REFUSED: expired"
+  ]
+ },
+ {
+  "id": "pay8-04",
+  "slice": "payouts-s8",
+  "label": "S8: an exhausted range still issues",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "  if (!(Number.isSafeInteger(version.next) && version.range_start <= version.next && version.next <= version.range_end)) return { outcome: 'refused', reason: 'range_exhausted' };\n",
+  "to": "",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-REFUSED: exhausted"
+  ]
+ },
+ {
+  "id": "pay8-05",
+  "slice": "payouts-s8",
+  "label": "S8: an NC of an NC is accepted (the original need not be a factura)",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "    if (!isObj(o) || o.doc_type !== 'factura') return { outcome: 'refused', reason: 'original_not_bound' };\n",
+  "to": "    if (!isObj(o)) return { outcome: 'refused', reason: 'original_not_bound' };\n",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-NC: an NC of an NC is refused"
+  ]
+ },
+ {
+  "id": "pay8-06",
+  "slice": "payouts-s8",
+  "label": "S8: a conflicting digest is planned as a retransmit (the read-back still reports conflict; the alert is lost)",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "    const same = prior.doc_type === req.doc_type && prior.input_digest === req.input_digest;",
+  "to": "    const same = true;",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-CONFLICT: alerted"
+  ]
+ },
+ {
+  "id": "pay8-07",
+  "slice": "payouts-s8",
+  "label": "S8: the issue aborts on the SDK's null first pass",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "      if (cur === null) { plan = planIssue({}, req, now); return null; }",
+  "to": "      if (cur === null) { plan = planIssue({}, req, now); return undefined; }",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-ONCE: bound with number 1"
+  ]
+ },
+ {
+  "id": "pay8-08",
+  "slice": "payouts-s8",
+  "label": "S8: an activation overlapping another range under the same prefix is accepted",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "      if (isObj(o) && o.prefix === version.prefix && !(version.range_end < o.range_start || o.range_end < version.range_start)) { refusals.push('range_overlap'); break; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-ACTIVATE-REFUSED: range_overlap (got "
+  ]
+ },
+ {
+  "id": "pay8-09",
+  "slice": "payouts-s8",
+  "label": "S8: the FIRST activation is taken as active, not the last",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "  const cv = t.activations[keys[keys.length - 1]].cv;",
+  "to": "  const cv = t.activations[keys[0]].cv;",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-ACTIVATE-REFUSED: a disjoint range under the same prefix activates and is the ACTIVE version"
+  ]
+ },
+ {
+  "id": "pay8-10",
+  "slice": "payouts-s8",
+  "label": "S8: a refused issue raises no alert",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "  await db.ref(`dispatcher_alerts/${id}`).transaction((cur) => (cur === null ? { type: 'fiscal_issue_refused', doc_type: type, reason, day: today, created_at: { '.sv': 'timestamp' } } : undefined));\n",
+  "to": "",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-REFUSED: one alert per reason per day, codes only"
+  ]
+ },
+ {
+  "id": "pay8-11",
+  "slice": "payouts-s8",
+  "label": "S8: an activation's version is not checked",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "  const why = invalidVersion(version); if (why) refusals.push(`version_${why}`);\n",
+  "to": "",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-ACTIVATE-REFUSED: version_cai (got "
+  ]
+ },
+ {
+  "id": "pay8-12",
+  "slice": "payouts-s8",
+  "label": "S8 #524-1: issuer operations on one client are not serialized",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "  const run = (QUEUES.get(db) || Promise.resolve()).then(fn, fn);",
+  "to": "  const run = Promise.resolve().then(fn);",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-SERIAL: one issuer transaction in flight at a time"
+  ]
+ },
+ {
+  "id": "pay8-13",
+  "slice": "payouts-s8",
+  "label": "S8 #524-2: the HN date is read once, not per pass",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "    let plan = null; let today = null; let size = 0;\n    const res = await db.ref(NODE).transaction((cur) => {\n      const now = clock();",
+  "to": "    let plan = null; let today = null; let size = 0; const once = clock();\n    const res = await db.ref(NODE).transaction((cur) => {\n      const now = once;",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-MIDNIGHT: the retry after the cutoff refuses, nothing written"
+  ]
+ },
+ {
+  "id": "pay8-14",
+  "slice": "payouts-s8",
+  "label": "S8 #524-1: an issued binding is taken from the callback's view, not read back",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "      const binding = (await db.ref(`${NODE}/bound/${req.doc_key}`).get()).val();",
+  "to": "      const binding = plan.node ? plan.node.bound[req.doc_key] : (await db.ref(`${NODE}/bound/${req.doc_key}`).get()).val();",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-ONCE: bound with number 1"
+  ]
+ },
+ {
+  "id": "pay8-15",
+  "slice": "payouts-s8",
+  "label": "S8 #524-3: activation success decided from a later read (superseded ⇒ refused)",
+  "file": "tools/sherpa-cai-core.js",
+  "from": "    return { cv, superseded: !now || now.cv !== cv, active: now };",
+  "to": "    if (!now || now.cv !== cv) throw refused(['not_active_after_write']); return { cv, superseded: false, active: now };",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-ACTIVATE-SUPERSEDED: success + the superseded note"
+  ]
+ },
+ {
+  "id": "pay8-16",
+  "slice": "payouts-s8",
+  "label": "S8 #524-4: a well-formed project value disagreeing with the expected project is not refused value-free",
+  "file": "tools/payout-payee-core.js",
+  "from": "  return vals.every((v) => v === undefined || v === '' || v === expected) ? null : 'project_mismatch';",
+  "to": "  return null;",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 CLI-EXEC: a well-formed pasted value as --project ⇒ exit 2 + project_mismatch"
+  ]
+ },
+ {
+  "id": "pay8-17",
+  "slice": "payouts-s8",
+  "label": "S8 #537: the cutoff has no 7-day margin (issues up to the fecha límite itself)",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": " + HN_OFFSET_MS - EXPIRY_MARGIN_DAYS * 24 * 3600000;",
+  "to": " + HN_OFFSET_MS;",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-REFUSED: expired",
+   "✗ 🔴 ISS-MIDNIGHT: the retry after the cutoff refuses, nothing written",
+   "✗ 🔴 ISS-MIDNIGHT-COMMIT: a pass inside the cutoff margin refuses, nothing written"
+  ]
+ },
+ {
+  "id": "pay8-18",
+  "slice": "payouts-s8",
+  "label": "S8 #537: a pass exactly at the cutoff still issues",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "now >= cutoffOf(version.fecha_limite)",
+  "to": "now > cutoffOf(version.fecha_limite)",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-EXPIRY-CUTOFF: the cutoff refuses, nothing written"
+  ]
+ },
+ {
+  "id": "pay8-19",
+  "slice": "payouts-s8",
+  "label": "S8 #533: the CLI does not warn at exactly 14 days left",
+  "file": "tools/sherpa-cai-core.js",
+  "from": "d <= EXPIRY_WARN_DAYS",
+  "to": "d < EXPIRY_WARN_DAYS",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 CLI-EXPIRY-WARN: 14 days ⇒ the warning (got "
+  ]
+ },
+ {
+  "id": "pay8-20",
+  "slice": "payouts-s8",
+  "label": "S8 #537: the issuer starts a transaction while offline",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "    if (!(await connected(db))) return { outcome: 'refused', reason: 'offline' };   // never START a transaction offline (#537)\n",
+  "to": "",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-OFFLINE: offline ⇒ refused before any transaction, nothing written, no alert"
+  ]
+ },
+ {
+  "id": "pay8-21",
+  "slice": "payouts-s8",
+  "label": "S8 #537: any .info/connected value counts as connected",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "if (snap.val() === true) finish(true);",
+  "to": "finish(true);",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-OFFLINE: offline ⇒ refused before any transaction, nothing written, no alert"
+  ]
+ },
+ {
+  "id": "pay8-22",
+  "slice": "payouts-s8",
+  "label": "S8 #537: off() can run before the callback exists (removing every .info/connected listener)",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "clearTimeout(timer); if (h) ref.off('value', h); resolve(v); }",
+  "to": "clearTimeout(timer); ref.off('value', h); resolve(v); }",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "off() without a callback"
+  ]
  }
 ]
