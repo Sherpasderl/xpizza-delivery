@@ -47930,5 +47930,59 @@
   "kills_with": [
    "V10-DESK"
   ]
+ },
+ {
+  "id": "sdkp-01",
+  "slice": "sdkpriv",
+  "label": "asm15 §P: the SDK placed answer's order_key is not in the contract (rejected ⇒ status re-read ⇒ the guest key lost)",
+  "file": "../customer-app/capp-pay-card.js",
+  "from": ", order_key: (x) => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x) } };",
+  "to": " } };",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=SDK-PRIV",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "SDK-PRIV: the placed answer carrying the §P fields was rejected"
+  ]
+ },
+ {
+  "id": "sdkp-02",
+  "slice": "sdkpriv",
+  "label": "asm15 §P: the SDK placed answer's pin is not in the contract (rejected ⇒ status re-read ⇒ the PIN lost)",
+  "file": "../customer-app/capp-pay-card.js",
+  "from": "adjust_grant: str, pin: (x) => typeof x === 'string' && /^\\d{4}$/.test(x), order_key:",
+  "to": "adjust_grant: str, order_key:",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=SDK-PRIV",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "SDK-PRIV: the placed answer carrying the §P fields was rejected"
+  ]
+ },
+ {
+  "id": "sdkp-03",
+  "slice": "sdkpriv",
+  "label": "Codex #554 P2: the placed answer loses pin + order_key on the wire (the server's fields never reach the parser)",
+  "file": "../customer-app/test/real-sdk-server.mjs",
+  "from": "Object.assign(fin.body, await privateFields(",
+  "to": "((b, f) => b)(fin.body, await privateFields(",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=SDK-PRIV",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "SDK-PRIV-FIELDS: the parsed placed answer carries the minted pin and order_key"
+  ]
  }
 ]
