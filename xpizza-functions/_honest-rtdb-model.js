@@ -64,6 +64,28 @@ const clone = (v) => (v == null ? null : JSON.parse(JSON.stringify(v)));
 const { rtdb } = require('./test/_rtdb-serialize');
 const sdkView = (v) => { const x = rtdb(v); return x === undefined ? null : x; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// A transaction's WRITE-BACK (Codex #525 P2): the function was handed the SDK view, so a node STORED as a keyed map can come back as an
+// array (returned as it was, with a named child added, or with entries deleted). It is put back into keyed storage BEFORE anything is
+// cloned — named children kept, holes and null entries dropped — or JSON cloning would lose the named children and turn holes into
+// nulls. A node stored as an array keeps its array shape (its CHILDREN are restored the same way, Codex #527 #2); a node not stored at
+// all keeps the shape the function returned, exactly as set() would store it. The callback's ORIGINAL result is validated by the
+// caller BEFORE this runs (Codex #527 #1), so nothing RTDB refuses can be dropped here unseen.
+const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const own = (o, k, value) => Object.defineProperty(o, k, { value, enumerable: true, writable: true, configurable: true });   // an own key, whatever its name
+function keyedLike(v, stored) {
+  if (v === null || typeof v !== 'object') return v;
+  if (isServerValue(v)) return v;   // a sentinel is never reshaped (Codex #529): the write path resolves it, or refuses a malformed one, as on a plain set
+  const below = (k) => (stored !== null && typeof stored === 'object' ? stored[k] : undefined);
+  if (Array.isArray(v) && !isMap(stored)) {
+    if (!Array.isArray(stored)) return v;
+    const a = []; a.length = v.length;
+    for (const k of Object.keys(v)) own(a, k, keyedLike(v[k], below(k)));
+    return a;
+  }
+  const out = {};
+  for (const k of Object.keys(v)) { if (v[k] !== null) own(out, k, keyedLike(v[k], below(k))); }
+  return out;
+}
 
 function makeHonestDb(initial = {}, hooks = {}) {
   validateKeys(initial, '/', true);                            // a seed may spell "absent" as undefined; a WRITE may not
@@ -114,7 +136,8 @@ function makeHonestDb(initial = {}, hooks = {}) {
           if (!same(server, seen)) { seen = server; nx = fn(sdkView(server)); continue; }   // mismatch → re-run with the server value
           await Promise.resolve();                                 // a write may land while the function's result is in flight
           if (!same(getAt(p), seen)) { seen = getAt(p); nx = fn(sdkView(seen)); continue; }   // conflict → re-run
-          setAt(p, nx);
+          validateKeys(nx, p || '/');                              // the ORIGINAL result, before it is reshaped
+          setAt(p, keyedLike(nx, seen));
           return { committed: true, snapshot: snap(getAt(p)) };
         }
         throw new Error(`transaction on ${p} did not converge`);
