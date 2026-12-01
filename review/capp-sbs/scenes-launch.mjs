@@ -198,11 +198,37 @@ const V11_SCENES = [390, 1280].map((w) => ({ name: `V11-link-store-${w}`, width:
 // shipped description (a 2-line clamp + «…», balance per the approved 11-18 cells). The guard: NO description is cut sideways or runs past
 // its box on the phone (390) and at the narrow desktop band (1280–1439: its edges and middle) and above — the clamp's own «…» is the leaders' pattern, so an orphaned last line inside
 // a clamped description is not a 16b failure here; a clipped / overflowing one is ═══
-const MENU_FIT_PROBE = `(() => ({ fit: ${FITS(['#menu', '.menu', '.secs', 'main'])}, hs: document.scrollingElement.scrollWidth - document.documentElement.clientWidth, ds: document.querySelectorAll('.ds').length }))()`;
-const MENU_FIT_SCENES = [390, 1280, 1360, 1439, 1536].map((w) => ({ name: `MENU-FIT-${w}`, width: w, height: w === 390 ? 844 : 900, seed: GUEST_SEED(null), geo: GEO, themes: ['light', 'dark'], path: '/r/x_pizza',
-  fixtures: guestFx(), steps: [{ until: 'document.querySelector(".ds")', ms: 20000 }, { wait: 800 }], probe: MENU_FIT_PROBE,
-  note: '16b follow-up (owner: as the leaders do): the menu descriptions never clip / run sideways',
-  verify: (row) => { const p = row.probe; need(p.ds >= 3, 'the menu descriptions'); need(p.hs <= 0, 'sideways scroll');
-    const bad = (p.fit || []).filter((x) => x.cls === 'ds' && (x.clipped || (x.overflow && x.overflow.length)));
-    need(!bad.length, `16b: a description is clipped / runs past its box — ${bad.map((x) => `«${x.text}»`).join(', ')}`); } }));
+// Codex #552: ONE probe per description (class membership: every element carrying «ds»), so coverage can't be partial; the geometry is
+// the browser's own (scroll vs client, the computed line height, the clamp), measured only after Figtree is loaded and the layout is
+// stable, at an asserted viewport
+export const MENU_FIT_PROBE = `(() => { const els = [...document.querySelectorAll('.ds')];
+  const ds = els.map((el) => { const cs = getComputedStyle(el), b = el.getBoundingClientRect(), hb = el.parentElement ? el.parentElement.getBoundingClientRect() : null;
+    return { text: el.textContent.trim().slice(0, 60), cls: String(el.className), w: b.width, h: b.height, sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight,
+      lh: parseFloat(cs.lineHeight), clamp: String(cs.webkitLineClamp || cs.getPropertyValue('-webkit-line-clamp') || ''), inHost: !hb || (b.left >= hb.left - 1 && b.right <= hb.right + 1 && b.bottom <= hb.bottom + 1) }; });
+  const fonts = !!document.fonts && document.fonts.status === 'loaded' && [...document.fonts].some((f) => /Figtree/.test(f.family) && f.status === 'loaded');
+  return { n: els.length, ds, vw: innerWidth, vh: innerHeight, fonts, dsFont: els[0] ? getComputedStyle(els[0]).fontFamily : '', hs: (document.scrollingElement || document.documentElement).scrollWidth - document.documentElement.clientWidth }; })()`;
+// a description is FIT when: it was measured (text, a box, a real line height); nothing runs sideways or out of its card; it shows whole
+// lines only, at most the clamp's two (no partial line); and any hidden text sits behind the approved 2-line clamp (its «…»)
+export const dsFit = (d) => !!d && typeof d.text === 'string' && d.text.length > 0 && d.w > 0 && d.h > 0 && Number.isFinite(d.lh) && d.lh > 0
+  && d.sw <= d.cw + 1 && d.inHost === true
+  && (() => { const n = Math.round(d.ch / d.lh); return n >= 1 && n <= 2 && Math.abs(d.ch - n * d.lh) <= 1; })()
+  && (d.sh <= d.ch + 1 || d.clamp === '2');
+export function menuFitVerify(row, width, height) {
+  const p = row && row.probe;
+  need(p && p.vw === width && p.vh === height, `the viewport is ${p && p.vw}×${p && p.vh}, not ${width}×${height}`);
+  need(p.fonts === true && /^\s*(["']?)Figtree\1\s*(,|$)/.test(p.dsFont || ''), `Figtree is not loaded / not the description face («${p.dsFont}»)`);
+  need(Number.isInteger(p.n) && p.n >= 3 && Array.isArray(p.ds) && p.ds.length === p.n, `every description measured (${Array.isArray(p.ds) ? p.ds.length : 'none'} of ${p.n})`);
+  need(p.hs <= 0, 'sideways scroll');
+  const bad = p.ds.filter((d) => !dsFit(d));
+  need(!bad.length, `16b: a description is clipped / runs past its box — ${bad.map((d) => `«${d && d.text}» (${d && d.ch}/${d && d.lh}px, scroll ${d && d.sh}, clamp ${d && d.clamp})`).join(', ')}`);
+}
+// fonts loaded ⇒ ONE reload (the cached Figtree then renders inside font-display:optional's window) ⇒ fonts loaded again ⇒ the
+// descriptions' boxes unchanged across two polls (stable geometry) ⇒ measure
+const FONTS_OK = `document.fonts && document.fonts.status === 'loaded' && document.fonts.check('400 14px Figtree')`;
+const DS_STABLE = `(() => { const s = [...document.querySelectorAll('.ds')].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round).join(','); }).join('|'); const ok = !!s && window.__dsSig === s; window.__dsSig = s; return ok; })()`;
+const MENU_FIT_SCENES = [390, 1280, 1360, 1439, 1536].map((w) => { const h = w === 390 ? 844 : 900; return { name: `MENU-FIT-${w}`, width: w, height: h, seed: GUEST_SEED(null), geo: GEO, themes: ['light', 'dark'], path: '/r/x_pizza',
+  fixtures: guestFx(), steps: [{ until: 'document.querySelector(".ds")', ms: 20000 }, { until: FONTS_OK, ms: 20000 }, { run: 'location.reload()' }, { wait: 500 },
+    { until: `document.querySelector(".ds") && ${FONTS_OK}`, ms: 20000 }, { until: DS_STABLE, ms: 10000 }], probe: MENU_FIT_PROBE,
+  note: '16b follow-up (owner: as the leaders do): the menu descriptions never clip / run sideways (Codex #552: vertical too, every description, Figtree + viewport asserted)',
+  verify: (row) => menuFitVerify(row, w, h) }; });
 export const LAUNCH_SCENES = [...C1_SCENES, ...C2_SCENES, ...V5_SCENES, ...V9_SCENES, ...V11_SCENES, ...MENU_FIT_SCENES];
