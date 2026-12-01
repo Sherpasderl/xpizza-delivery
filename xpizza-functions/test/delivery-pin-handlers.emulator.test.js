@@ -93,7 +93,8 @@ function capp(rid, oid, { phone = '9955-0001', pay = 'online', mode = 'pickup', 
 }
 let clock = Date.now();
 const cash = (body, h = APP_H) => post(app.createOrder, body, h);
-let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
+const say = console.log.bind(console);   // the ORIGINAL console.log, bound before the collector below replaces it — the ✓ marks must reach stdout (gate-all counts them)
+let n = 0; const ok = (l) => say(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
 process.on('exit', (c) => { if (c === 0 && !FINISHED) { process.stderr.write('🔴 delivery-pin-handlers: exited without completing\n'); process.exitCode = 1; } });
 const LOGS = []; for (const k of ['log', 'warn', 'error']) { const o = console[k].bind(console); console[k] = (...a) => { LOGS.push(a.map(String).join(' ')); if (process.env.DEBUG) o(...a); }; }
