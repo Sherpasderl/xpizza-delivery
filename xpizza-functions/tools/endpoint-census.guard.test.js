@@ -107,6 +107,8 @@ const D = {
     'extras-export-live',
     // INTL PHONE S-core step 3 — the READ-ONLY phone census (counts only) the owner runs before flipping config/phone_wire_strict
     'phone-census',
+    // V-7 driver phone census — READ-ONLY, counts only (drivers the customer app can be given a dialable number for)
+    'driver-phone-census',
     // DISH PHOTOS A2 step 12b — the owner's one-time legacy backfill (dry run + contact sheet; --apply owner-only): requireProject({ requireFlag: true }) first
     'photos-legacy-backfill',
     // DISH PHOTOS E4 (3) — the owner's real-GCS create-only acceptance check (--yes writes ONE throwaway object, deletes only its own

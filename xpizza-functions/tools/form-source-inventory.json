@@ -3328,6 +3328,7 @@
   "payments/sdk/void-eligibility.js",
   "payments/sweep-exit.js",
   "phone-countries.js",
+  "phone/e164.js",
   "phone/flag.js",
   "phone/identity-corpus.js",
   "phone/intl.js",
@@ -8848,6 +8849,10 @@
     "customer-app/capp-phone.test.mjs",
     "customer-app/capp-ui.test.mjs"
    ]
+  },
+  "phone/e164.js": {
+   "pins": [],
+   "lifts": []
   },
   "phone/flag.js": {
    "pins": [],

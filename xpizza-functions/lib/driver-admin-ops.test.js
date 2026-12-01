@@ -105,6 +105,16 @@ const rejects = (p, code, re) => assert.rejects(p, (e) => e.code === code && (!r
     assert.equal(rec.name, 'Marta'); assert.equal(rec.invited_by, 'disp1'); assert.equal(rec.version, 0);
     assert.equal(auth._users[r.uid].disabled, false); // converged: pending (not deactivated) ⇒ Auth enabled
   });
+  await t('inviteDriver / submitDriverProfile E164: a phone typed with its country code is STORED in E.164; one that cannot be normalized is stored as typed (no refusal)', async () => {
+    for (const [typed, stored] of [['+504 9999-0000', '+50499990000'], ['00504 9999 0000', '+50499990000'], ['9999-0000', '9999-0000'], ['504 9999 0000', '504 9999 0000'], ['+504 9', '+504 9']]) {
+      const db = makeDb(Object.assign(seedBase(), { driver_accounts: { me: { enabled: false, onboarding_state: 'pending', email: 'me@c.hn', invited_by: 'disp1', version: 0 } } }));
+      const auth = makeAuth({ disp1: { email: 'd@x' } }, () => clockNow);
+      const r = await ops.inviteDriver({ name: 'Marta', phone: typed, email: 'e164@correo.hn', actorUid: 'disp1' }, depsFor(db, auth));
+      assert.equal(db._get(`driver_accounts/${r.uid}`).phone, stored, `E164-INVITE «${typed}»`);
+      await ops.submitDriverProfile({ uid: 'me', name: 'Gabriel', phone: typed, vehicle: 'Moto', plate: 'ABC 1234' }, depsFor(db, auth));
+      assert.equal(db._get('driver_accounts/me').profile.phone, stored, `E164-SUBMIT «${typed}»`);
+    }
+  });
   await t('inviteDriver: link is NEVER persisted to the record or the op log', async () => {
     const db = makeDb(seedBase()); const auth = makeAuth({ disp1: { email: 'd@x' } }, () => clockNow);
     const r = await ops.inviteDriver({ name: 'M', phone: 'p', email: 'm@c.hn', actorUid: 'disp1' }, depsFor(db, auth));
