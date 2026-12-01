@@ -784,6 +784,17 @@ test('SDK-PRIV (asm15 §P): a GUEST\'s high-value in-app card delivery through t
   assert.equal(s.real.authorizations(), 1, 'one authorization');
 });
 
+test('SDK-PRIV-CARRY (asm15 §P, Codex #554 P1 → the §P slice): the SDK placed OUTCOME carries the minted pin + order_key to the shell (capp-api :899), exactly as sent', async () => {
+  const s = realRig({ member: null, guestCardOnly: true, privateFields: privateFields15 });
+  const flow = flowOf('online'), x = s.api.orderIdForCode({ flow, sdk: true }), b = C.orderBody(flow, { ...CTX, orderId: x });
+  const tk = { ticket: await s.real.issueTicket({ phone: b.customer_phone, orderId: x, body: b }), order_id: x, expires_at: at(12, 14), phone: b.customer_phone, phone_key: await s.api.phoneKeyOf(b.customer_phone) };
+  const out = await s.api.placeSdk(args(NEW, { flow, checkoutTicket: tk, expectedNetCents: 200000 }));
+  const keys = (await s.real.db.ref('order_guest_keys').once('value')).val() || {}, pin = (await s.real.db.ref(`delivery_pins/${x}`).once('value')).val();
+  assert.equal(out.kind, 'placed', 'premise: placed');
+  assert.equal(out.pin, pin && pin.pin, '🔴 SDK-PRIV-CARRY: the outcome carries the PIN the server issued');
+  assert.ok(typeof out.order_key === 'string' && Object.keys(keys).includes(OP15.keyHash(out.order_key)), '🔴 SDK-PRIV-CARRY: the outcome carries the minted guest key');
+});
+
 // ── Codex capp-d4-client r3 (advisor 11-13): a guest's principal is its ticket PHONE ──
 test('Codex r3 P1 (guest phone switch): A\'s original lost BEFORE the create; guest B verifies a ticket for the SAME id ⇒ B refused LOCALLY (zero requests); A\'s ticket resolves X — ONE authorization', async () => {
   const s = realRig({ member: null, guestCardOnly: true });
@@ -940,4 +951,25 @@ test('C3-13: a stale checkout list placing a card removed through the real remov
   const out = await s.api.placeSdk(args(SAVED20));
   assert.equal(out.kind, 'sdk_card_unavailable', `🔴 C3-13: a removed saved card is not refused as unavailable (${JSON.stringify(out)})`);
   assert.equal(s.real.authorizations(), 0, '🔴 C3-13: a removed saved card was authorized');
+});
+
+// Codex #557-9: the SDK rig's server closure is the LANE BASE's tree (test/real-sdk-server.mjs requires the working tree); only its
+// injected privateFields closure is asm15-pinned. The equivalence is established here, not claimed: every server module the rig requires
+// is blob-identical to asm15 0bccdef54, EXCEPT the two asm15 changed for 5f's resolved entry mode (the guest discriminator moved to
+// entry-mode.js; the member uid by the resolved mode) — and of those, every export the rig CALLS is source-identical to asm15's. A new
+// difference is red here (re-check at the asm15 rebase, where the list must be empty).
+test('SDK-RIG-PIN (#557-9): the SDK rig\'s server closure = asm15 (blob-identical, or the rig\'s used exports source-identical)', () => {
+  const { execFileSync } = require('node:child_process');
+  const R = new URL('..', import.meta.url).pathname, blob = (ref, f) => { try { return execFileSync('git', ['rev-parse', `${ref}:${f}`], { cwd: R, encoding: 'utf8' }).trim(); } catch (_) { return null; } };
+  const src = require('node:fs').readFileSync(new URL('./test/real-sdk-server.mjs', import.meta.url), 'utf8');
+  const mods = [...new Set([...src.matchAll(/require\(`\$\{FN\}([^`]+)`\)/g)].map((m) => m[1]))];
+  assert.ok(mods.length >= 15, `premise: the rig's server modules (${mods.length})`);
+  const USED = { 'checkout-guest-lib.js': ['cartFpFromBody', 'newTicketId', 'ticketKey', 'ticketRecord'], 'delivery/delivery-wire.js': ['loadPricing', 'deliveryResumeRefusal'] };
+  const diff = mods.filter((m) => blob('HEAD', `xpizza-functions/${m}`) !== blob('0bccdef54199463c9858eea4d8cf3a4a47becf5c', `xpizza-functions/${m}`));
+  assert.deepEqual(diff.sort(), Object.keys(USED).sort(), '🔴 SDK-RIG-PIN: a rig server module differs from asm15 beyond the two known entry-mode changes');
+  for (const [m, names] of Object.entries(USED)) {
+    const here = require(`../xpizza-functions/${m}`), there = P15.require(`xpizza-functions/${m}`);
+    for (const n of names) assert.equal(String(here[n]), String(there[n]), `🔴 SDK-RIG-PIN: ${m} ${n} differs from asm15`);
+    for (const n of names) assert.ok(new RegExp(`\\b(?:G|DW)\\.${n}\\b`).test(src), `premise: the rig calls ${n}`);
+  }
 });

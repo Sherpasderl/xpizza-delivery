@@ -61,6 +61,7 @@
     const url = (name) => `${base}/${name}`;
     return {
       endpoints: Object.fromEntries(ORDER_ENDPOINTS.map((n) => [n, url(n)])),
+      orderPrivate: url('getOrderPrivate'),   // §P (5f's owner-checked, no-store read): the SHELL's, never capp-api's (N2: the endpoint list is capp-api's own)
       intakeKey: rt.intake_key, mapsKey: rt.maps_key || undefined,
       ...(rt.mode === 'native' ? { native: true } : {}),   // the INSTALLED app (store-update state 4: a build change on this device)
       // «Pedido recibido»: the public tracking reads (order number) on the RTDB base; the per-context tracker links; the help WhatsApp

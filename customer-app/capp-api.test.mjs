@@ -1248,3 +1248,81 @@ test('Codex #489: a destroy() AFTER the token resolved — lastTip and the SDK l
   { const { api, sent } = rig(); api.destroy = () => {}; await api.lastTip(); await api.listCards();   // the same rig without the teardown
     assert.deepEqual(sent.map((s) => [s[0], !!s[1]]), [['https://fn.test/getMyLastTip', true], ['https://fn.test/listCards', true]], 'premise: a LIVE instance sends both, with her credential'); }
 });
+
+// ── §P (BUILD-capp-V678-client-r0 slice 2, server asm15 0bccdef54): the placement's PRIVATE fields { pin?, order_key? } — 5f's REAL
+// order-private.js placementFields, spread into createOrder's answer (index.js:1435) and chargeOnlineOrder's hosted answer (:2435) —
+// reach the placed outcome (the shell takes the key and the PIN from there; they are returned ONCE). Every piece from the real writers
+// (rule 29): the order record = the real createOrder build (test/place-real.mjs over asm15's tree), the mode = asm15's modeOf over the
+// body + headers the client SENT, the guest = the real ticket's phone hash, the store = the honest RTDB model. PIN threshold = DATA
+// (platform_config/delivery_pin): L 500 food so place-real's L 563.48 order needs a PIN; the default (L 1,500) for the inert cell.
+process.env.OTP_SALT = process.env.OTP_SALT || 'test-salt-'.padEnd(40, 'x');   // the server tests' convention (checkout-guest-gate.test.js:7), before otp-lib loads
+const { refLoader: refLoaderP } = await import('./test/ref-require.mjs');
+const { placeRealWith } = await import('./test/place-real.mjs');
+const P15 = refLoaderP(ROOT, '0bccdef54199463c9858eea4d8cf3a4a47becf5c'), q15 = (m) => P15.require(`xpizza-functions/${m}.js`);
+const OP15 = q15('order-private'), LA15 = q15('ledger/alloc-snapshot'), CF15 = q15('client-floor'), OTP15 = q15('otp-lib'), WA15 = q15('whatsapp');
+const RC15 = { P: q15('delivery/delivery-pricing'), DW: q15('delivery/delivery-wire'), FP: q15('factura/pricing'), MP: q15('menu-pricing'), CB: q15('create-order-build'), MZ: q15('materialize') };
+const { makeHonestDb } = require(join(ROOT, 'xpizza-functions/_honest-rtdb-model.js'));
+function privServer({ minFood = 50000, guestPhone = null } = {}) {
+  const db = makeHonestDb(minFood == null ? {} : { platform_config: { delivery_pin: { min_food_cents: minFood } } }, { now: () => at(12) });
+  // the answer of the REAL handler for THIS call: its order written first (createOrder's own update / the hosted pending record), then
+  // placementFields exactly as index.js calls it
+  const answer = (base, { pay, uid }) => async (c) => {
+    const id = c.body.order_id, orders = {};
+    const { o } = placeRealWith(RC15, at(12), {}, orders, uid, id, { pay, ts: at(12), status: pay === 'cash' ? 'new' : 'pending_payment' });
+    await db.ref(`orders/${id}`).set(o);
+    const hdr = { get: (k) => { const e = Object.entries(c.headers || {}).find(([h]) => h.toLowerCase() === k.toLowerCase()); return e ? e[1] : undefined; } };
+    const guest = guestPhone ? { phone: guestPhone, phone_hash: OTP15.phoneHash(WA15.normalizePhone(guestPhone)) } : null;
+    const f = await OP15.placementFields(db, { orderId: id, record: o, mode: LA15.modeOf({ body: c.body, clientHdr: CF15.readClientHeaders(hdr) }), guest, now: at(12) });
+    return { status: 200, json: { ...base.json, order_id: id, ...f } };
+  };
+  return { db, answer };
+}
+const pinOf = async (db, id) => { const v = (await db.ref(`delivery_pins/${id}`).once('value')).val(); return v && v.pin; };
+const keyOf = async (db, id) => Object.entries((await db.ref('order_guest_keys').once('value')).val() || {}).filter(([, r]) => r && r.order_id === id).map(([h]) => h);
+test('P2-CASH (asm15 §P): a member\'s cash delivery above the PIN threshold — the PIN createOrder returns ONCE rides the placed outcome', async () => {
+  const P = privServer();
+  const R = grig({ member: { cur: MEMBER }, script: { createOrder: [P.answer(OK_CASH, { pay: 'cash', uid: MEMBER.uid })] } });
+  const out = await R.api.place(placeArgs('cash'));
+  const pin = await pinOf(P.db, out.order_id);
+  assert.ok(out.kind === 'placed' && /^\d{4,6}$/.test(String(pin)), `premise: placed, and the real server issued a PIN (${out.kind})`);
+  assert.equal(out.pin, pin, '🔴 P2-CASH: the placed outcome carries the PIN the server returned');
+  assert.equal('order_key' in out, false, 'a member order has no guest key');
+});
+test('P2-HOSTED (asm15 §P): a GUEST\'s hosted card delivery — the key + PIN of the pending write survive the redirect (the pay stash) into the paid outcome', async () => {
+  const P = privServer({ guestPhone: '+50499990000' });
+  const R = grig({ script: { chargeOnlineOrder: [P.answer(CHECKOUT, { pay: 'online', uid: null })], paymentStatus: [PS('paid', { tracking_token: 'tt' })] } });
+  const a = placeArgs('online');
+  const first = await R.api.place({ ...a, checkoutTicket: await ticketFor(R, a) });
+  assert.equal(first.kind, 'redirect', 'premise: issued');
+  const id = first.order_id, pin = await pinOf(P.db, id), keys = await keyOf(P.db, id);
+  assert.ok(/^\d{4,6}$/.test(String(pin)) && keys.length === 1, 'premise: the real server issued a PIN and minted ONE guest key');
+  const out = await R.reload().place(placeArgs('online'));   // the page after the redirect: the stash resolves the paid order
+  assert.equal(out.kind, 'placed', 'premise: paid');
+  assert.equal(out.pin, pin, '🔴 P2-HOSTED: the PIN rode the stash into the placed outcome');
+  assert.ok(typeof out.order_key === 'string' && keys.includes(OP15.keyHash(out.order_key)), '🔴 P2-HOSTED: the guest key rode the stash (it is the minted one)');
+  assert.equal(R.storage.getItem('ta_pending_pay'), null, 'the stash (and the key in it) is cleared once the placement is durable');
+});
+test('P2-INERT (asm15 §P, the PIN OFF at deploy): below the threshold / no PIN sent ⇒ the outcome carries NO pin and NO key field at all', async () => {
+  const P = privServer({ minFood: null });   // the built-in default: L 1,500 food
+  const R = grig({ member: { cur: MEMBER }, script: { createOrder: [P.answer(OK_CASH, { pay: 'cash', uid: MEMBER.uid })] } });
+  const out = await R.api.place(placeArgs('cash'));
+  assert.equal(out.kind, 'placed', 'premise: placed');
+  assert.equal(await pinOf(P.db, out.order_id), null, 'premise: no PIN issued');
+  assert.deepEqual(['pin', 'order_key'].filter((k) => k in out), [], '🔴 P2-INERT: nothing private on the outcome');
+});
+test('#557-6 P2-HOSTED-CANCEL: the hosted payment ends cancelled / failed / refunded (authoritative) ⇒ the pay stash keeps its reconciliation record but loses the PIN and the guest key', async () => {
+  for (const st of ['cancelled', 'failed', 'closed_refunded']) {
+    const P = privServer({ guestPhone: '+50499990000' });
+    const R = grig({ script: { chargeOnlineOrder: [P.answer(CHECKOUT, { pay: 'online', uid: null })], paymentStatus: [PS(st)] } });
+    const a = placeArgs('online');
+    const first = await R.api.place({ ...a, checkoutTicket: await ticketFor(R, a) });
+    assert.equal(first.kind, 'redirect', 'premise: issued');
+    const before = JSON.parse(R.storage.getItem('ta_pending_pay') || 'null');
+    assert.ok(before && before.pin && before.order_key, 'premise: the stash holds the PIN and key across the redirect');
+    const out = await R.reload().handleReturn(`?pay=complete&order=${first.order_id}&t=pt_1`);   // the page after the redirect
+    assert.ok(out && ['payment_failed', 'refunded'].includes(out.kind), `premise: an authoritative ${st} (${out && out.kind})`);
+    const after = JSON.parse(R.storage.getItem('ta_pending_pay') || 'null');
+    assert.ok(!after || (!('pin' in after) && !('order_key' in after)), `🔴 #557-6: ${st} left the PIN / key in the pay stash`);
+    if (after) assert.equal(after.order_id, first.order_id, 'the reconciliation record itself is kept');
+  }
+});

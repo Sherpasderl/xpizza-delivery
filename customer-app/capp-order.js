@@ -21,6 +21,7 @@
     close: I('<path d="M6 6l12 12"/><path d="M18 6L6 18"/>'),
     home: I('<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z"/>'),
     down: I('<path d="M6 9l6 6 6-6"/>'),
+    call: I('<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>'),   // v6 IC.phone (P:1203)
     wa: I('<path d="M4 20l1.3-3.9A8 8 0 1 1 8.2 19z"/><path d="M9.5 9.5c0 3 2 5 5 5l1-1.5-2-1-1 1a4 4 0 0 1-1.5-1.5l1-1-1-2z"/>'),
     share: I('<path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/>'),
   };
@@ -75,7 +76,7 @@
   }
 
   // ── the live record (order_tracking/{token}, public by token) → v6's status: the tracker's own status words, mapped onto the states
-  // v6 draws. «arriving» has no server signal (never derived — advisor default); `ready` is still «preparing» for a delivery (status-view) ──
+  // v6 draws. «arriving» = 5f's latched `arriving` (a live fix ≤ 300 m, per assignment epoch — V-8); `ready` is still «preparing» for a delivery ──
   const TZ = 'America/Tegucigalpa';
   let _clk = null;
   function clockText(ms) {
@@ -88,7 +89,7 @@
     if (!rec || typeof rec !== 'object') return null;
     const s = String(rec.status || ''), del = mode === 'delivery';
     const status = s === 'new' ? 'new' : s === 'preparing' ? 'preparing' : s === 'ready' ? (del ? 'preparing' : 'ready')
-      : s === 'out_for_delivery' ? (del ? 'out' : 'ready') : s === 'delivered' || s === 'completed' ? (del ? 'delivered' : 'collected') : s === 'cancelled' ? 'cancelled' : null;
+      : s === 'out_for_delivery' ? (del ? (rec.arriving === true ? 'arriving' : 'out') : 'ready') : s === 'delivered' || s === 'completed' ? (del ? 'delivered' : 'collected') : s === 'cancelled' ? 'cancelled' : null;
     if (!status) return null;
     const name = typeof rec.driver_name === 'string' && rec.driver_name.trim() ? rec.driver_name.trim() : null;
     return { status, driver: name, stacked: status === 'out' && rec.is_active_drop === false, doneAt: clockText(Number(rec.delivered_at)) };
@@ -168,8 +169,15 @@
       : pp ? `<div class="mk-status mute" style="font-size:13.5px;text-align:center">${esc(pp.s)}</div>`
       : st === 'new' ? `<div class="mk-status mute" style="font-size:13.5px;text-align:center">${sub(cc.s)}</div>`
         : `<div class="statusrow">${(st === 'out' || st === 'arriving') && o.driver ? `<span class="av" aria-hidden="true">${esc(String(o.driver)[0])}</span>` : ''}<div class="st"><div class="ssub${cc.big ? ' big' : ''}" style="margin-top:0">${sub(cc.s)}</div>${cc.live ? '<div class="live"><i></i>Actualizando en tiempo real</div>' : ''}</div></div>`;
-    const driverCard = !sc && (st === 'out' || st === 'arriving') && o.driver ? `<div class="drivercard"><span class="av statusrow-av" style="width:40px;height:40px;border-radius:50%;background:var(--surf);display:flex;align-items:center;justify-content:center;font-weight:700">${esc(String(o.driver)[0])}</span><div class="t"><b>${esc(o.driver)}</b><span>Tu repartidor · moto</span></div>${c.driverActs || ''}</div>
-    ${typeof o.pin === 'string' && /^\d{4,6}$/.test(o.pin) ? `<div class="pincard"><span class="pin">${o.pin.split('').join(' ')}</span><span class="t">Dale este código a tu repartidor al recibir tu pedido.</span></div>` : ''}` : '';
+    // V-7 (v6 P:2086; ruling A 11-30): «Llamar» + WhatsApp only with a served contact (c.contact: the shell's, E.164, this assignment); until
+    // then the slot is RESERVED (same size, invisible, inert) so the card never shifts when the read answers
+    const acts = c.contact ? `<div class="acts"><button data-act="order-call" aria-label="Llamar a ${esc(o.driver)}">${IC.call}</button><button data-act="order-wa-driver" aria-label="Escribir por WhatsApp a ${esc(o.driver)}">${IC.wa}</button></div>`
+      : `<div class="acts" aria-hidden="true" style="visibility:hidden"><button tabindex="-1" disabled>${IC.call}</button><button tabindex="-1" disabled>${IC.wa}</button></div>`;
+    const driverCard = !sc && (st === 'out' || st === 'arriving') && o.driver ? `<div class="drivercard"><span class="av statusrow-av" style="width:40px;height:40px;border-radius:50%;background:var(--surf);display:flex;align-items:center;justify-content:center;font-weight:700">${esc(String(o.driver)[0])}</span><div class="t"><b>${esc(o.driver)}</b><span>Tu repartidor · moto</span></div>${acts}</div>
+    ` : '';
+    // V-6 (r4; Codex #557-3): the PIN shows from ORDER TIME on a live delivery — independent of the driver card (v6 draws it under the
+    // card in «En camino»; before a driver, it stands alone in the same place)
+    const pinCard = !sc && del && !FINAL.has(st) && typeof o.pin === 'string' && /^\d{4}$/.test(o.pin) ? `<div class="pincard"><span class="pin">${o.pin.split('').join(' ')}</span><span class="t">Dale este código a tu repartidor al recibir tu pedido.</span></div>` : '';
     const details = del ? `<div class="mk-card"><span class="k">Detalles de entrega</span><span class="v">${esc(o.addr)}</span>${o.details ? `<span class="n">${esc(o.details)}</span>` : ''}${o.notes ? `<span class="n">Nota: ${esc(o.notes)}</span>` : ''}</div>`
       : `<div class="mk-card"><span class="k">Recoger en</span><span class="v">${esc(o.storeName)}${o.branch ? ' · ' + esc(o.branch) : ''}</span><span class="n">${esc(o.storeAddr || '')}</span>${navUrl('maps', o.hubLat, o.hubLng) ? '<span class="lnks">Cómo llegar · <button class="lnk" data-act="order-nav" data-to="maps">Maps</button> · <button class="lnk" data-act="order-nav" data-to="waze">Waze</button></span>' : ''}</div>`;   // V-9: v6 P:2091
     const lineRows = gst ? `<div class="rrow"><span>${esc(o.itemsLine || '')}</span><span></span></div>${Number.isFinite(o.total) ? `<div class="rrow tot"><span>Total</span><span>${money(o.total)}</span></div>` : ''}` : ((o.lines || []).map((d) => `<div class="rrow"><span>${c.past || pp ? (d.n === '' ? '' : `${esc(d.n)}× `) : `${d.n}× `}${esc(d.name)}${d.extras ? `<span class="note" style="display:block">+ ${esc(d.extras)}</span>` : ''}</span><span>${d.total == null && (c.past || pp) ? '' : money(d.total || 0)}</span></div>`).join('')
@@ -202,7 +210,7 @@
     ${deskOrder ? num : ''}${share}${pp ? '' : '<button class="btn2 again" data-act="order-again">Hacer otro pedido</button>'}${c.entry === 'link' ? '<div class="credit">Enviado por <b>Sherpa</b></div>' : ''}`;
     if (c.past && c.tailOnly) return tail;   // past-only (Codex rcpt r2): the live screen ignores hold / tailOnly
     const sheet = `<div class="mk-sheet"><div class="mk-handle"></div><div class="mk-title${cc.ok && !sc && !gx ? ' success' : ''}${cc.danger && !sc && !gx ? ' danger' : ''}">${esc(title)}</div>${windowLine}
-    ${deskOrder ? '' : num}${segbar}${statusrow}${!sc && st === 'new' && typeof c.pushAsk === 'string' ? c.pushAsk : ''}${pay && pay.notice ? pay.notice : ''}${driverCard}${c.rateHtml || ''}${c.offerHtml || ''}${del || gst ? '' : details}${c.past && c.hold ? '<div data-rc-tail></div>' : tail}</div>`;
+    ${deskOrder ? '' : num}${segbar}${statusrow}${!sc && st === 'new' && typeof c.pushAsk === 'string' ? c.pushAsk : ''}${pay && pay.notice ? pay.notice : ''}${driverCard}${pinCard}${c.rateHtml || ''}${c.offerHtml || ''}${del || gst ? '' : details}${c.past && c.hold ? '<div data-rc-tail></div>' : tail}</div>`;
     return `<div class="scroller"><div class="orderwrap">${map}${sheet}</div></div>`;
   }
 

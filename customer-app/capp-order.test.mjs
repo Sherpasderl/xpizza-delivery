@@ -109,7 +109,7 @@ test('one source: status-view.js (the tracker\'s words) and form-live-status.js 
   assert.ok(readFileSync(join(HERE, 'status-view.js')).equals(readFileSync(join(ROOT, 'xpizza-track/status-view.js'))), '🔴 customer-app/status-view.js drifted from xpizza-track/status-view.js');
   assert.ok(readFileSync(join(HERE, 'form-live-status.js')).equals(readFileSync(join(ROOT, 'xpizza-orders/form-live-status.js'))), '🔴 customer-app/form-live-status.js drifted from xpizza-orders/form-live-status.js');
 });
-test('fromTracking: the tracker\'s statuses onto v6\'s — ready is still preparing for a delivery; out for a pickup is ready; completed = delivered / collected; unknown ⇒ null; arriving is never derived', () => {
+test('fromTracking: the tracker\'s statuses onto v6\'s — ready is still preparing for a delivery; out for a pickup is ready; completed = delivered / collected; unknown ⇒ null (arriving: V8-ARR)', () => {
   const f = (st, mode = 'delivery', x = {}) => { const v = CappOrder.fromTracking({ status: st, ...x }, mode); return v && v.status; };
   assert.deepEqual([f('new'), f('preparing'), f('ready'), f('out_for_delivery'), f('delivered'), f('completed'), f('cancelled'), f('weird')], ['new', 'preparing', 'preparing', 'out', 'delivered', 'delivered', 'cancelled', null]);
   assert.deepEqual([f('ready', 'pickup'), f('out_for_delivery', 'pickup'), f('completed', 'pickup')], ['ready', 'ready', 'collected']);
@@ -117,6 +117,31 @@ test('fromTracking: the tracker\'s statuses onto v6\'s — ready is still prepar
   assert.equal(CappOrder.fromTracking({ status: 'out_for_delivery', driver_name: 'C' }, 'delivery').stacked, false, 'absent ⇒ not stacked (fail-safe)');
 });
 
+// V-8 «Llegando» (PLAN-capp-v6-gaps-r4): the record comes from 5f's REAL tracker writers — the node updater (mx-txn: live, epoch) and
+// the fenced ingest updater (ingest-txn: a fresh live fix ≤ 300 m latches `arriving` for THIS epoch)
+const MXT = require('../xpizza-functions/tracking/mx-txn.js'), ING = require('../xpizza-functions/tracking/ingest-txn.js');
+const DEST = { lat: 14.0723, lng: -87.1921 }, HUB = { lat: 14.0900, lng: -87.2100 };
+const liveNode = (owner, s, cur) => MXT.makeNodeUpdater({ s, derived: { mode: 'live', owner_tag: owner, shift_id: 'sh1' }, smp: { owner_tag: owner, shift_id: 'sh1' }, name: 'Carlos',
+  order: { status: 'out_for_delivery', hub_lat: HUB.lat, hub_lng: HUB.lng, lat: DEST.lat, lng: DEST.lng } })(cur);
+const fixAt = (node, owner, at, dLat) => ING.makeIngestUpdater({ uidTag: owner, shiftId: 'sh1', epoch: node.mx.epoch, sample: { lat: DEST.lat + dLat, lng: DEST.lng, measured_at: at }, dest: DEST })(node);
+test('V8-ARR (V-8 «Llegando»): the REAL tracker writers — a live fix within 300 m of the destination latches arriving ⇒ v6\'s «Llegando»; 1 km away ⇒ still «en camino»; a reassignment clears it', () => {
+  const n0 = liveNode('tg_a', 1, { status: 'out_for_delivery' });
+  const far = fixAt(n0, 'tg_a', T0 + 1000, 0.009);   // ≈ 1 km
+  assert.ok(far && far.driver_location && far.arriving !== true, 'premise: the real ingest wrote the far fix and latched nothing');
+  assert.equal(CappOrder.fromTracking(far, 'delivery').status, 'out', 'far ⇒ «en camino»');
+  const near = fixAt(far, 'tg_a', T0 + 2000, 0.0009);   // ≈ 100 m
+  assert.equal(near.arriving, true, 'premise: within 300 m the real ingest latched arriving');
+  assert.equal(CappOrder.fromTracking(near, 'delivery').status, 'arriving', '🔴 V8-ARR: the latched arriving never reaches v6\'s «Llegando»');
+  assert.equal(CappOrder.fromTracking(near, 'pickup').status, 'ready', 'a pickup never shows «Llegando»');
+  const moved = liveNode('tg_b', 2, near);
+  assert.ok(moved.mx.epoch === near.mx.epoch + 1 && moved.arriving == null, 'premise: the real node updater bumped the epoch and cleared the latch');
+  assert.equal(CappOrder.fromTracking(moved, 'delivery').status, 'out', 'the new driver is «en camino» until he comes close');
+});
+test('V8-NOMIN (rule 11): «Llegando» names no minutes — the headline and the line are words only, the driver card stays', () => {
+  const r = dom(CappOrder.orderHtml({ ...ORDER, status: 'arriving', driver: 'Carlos' }, CTX));
+  assert.ok(!/\d+\s*min/i.test(r.textContent), `🔴 V8-NOMIN: minutes on «Llegando»: ${txt(r)}`);
+  assert.ok(/Carlos está llegando/.test(r.textContent) && r.querySelector('.drivercard'), 'premise: v6\'s «Llegando» with the driver card');
+});
 
 // the receipt's items_text lines (NOTE-getMyOrders-receipt: lines null) parse EXACTLY as the forms' own history parser — the function is
 // read from BOTH forms' account.js (byte-identical there) and run on the same inputs, so a change on either side is red here
@@ -173,10 +198,13 @@ test('the live order screen = the pre-receipt CappOrder byte for byte (base blob
       const o = { ...ORDER, redeem, pay, mode, status, driver: status === 'out' ? 'Carlos' : null, lines: [...ORDER.lines, { n: '', name: 'Sin cantidad', extras: '', total: null }] };
       const c = { ...CTX, receiptOpen, ...flags };   // Codex rcpt r2: hold / tailOnly set on the LIVE screen change nothing
       const tag = `(redeem ${redeem}, ${pay}, ${mode}, ${status}, open ${receiptOpen}, ${JSON.stringify(flags)})`;
-      if (pay !== 'card') assert.equal(CappOrder.orderHtml(o, c), BASE.orderHtml(o, c), `🔴 RC-base: live render drifted ${tag}`);
+      // V-7 (ruling A 11-30): the driver card's actions slot is RESERVED (invisible, inert) until a contact is served — the one intended
+      // addition over the base; it is removed (and required) before the byte comparison
+      const v7 = (d) => { const r = d.querySelectorAll('.drivercard > .acts[aria-hidden="true"]'); assert.equal(r.length, status === 'out' ? 1 : 0, `V-7: the reserved slot exactly on the driver card ${tag}`); r.forEach((x) => x.remove()); return d; };
+      if (pay !== 'card') assert.equal(v7(dom(CappOrder.orderHtml(o, c))).innerHTML, dom(BASE.orderHtml(o, c)).innerHTML, `🔴 RC-base: live render drifted ${tag}`);
       else {   // Codex #494 #2 / #495 #2: 'card' reaches the LIVE screen only from the cross-device tracker (this device's own order is cash /
         // online): its «Pago» row says «Tarjeta» and it states no «Estado» it cannot know — everything else stays the base, byte for byte
-        const now = dom(CappOrder.orderHtml(o, c)), base = dom(BASE.orderHtml(o, c));
+        const now = v7(dom(CappOrder.orderHtml(o, c))), base = dom(BASE.orderHtml(o, c));
         const rowsK = (d, k) => [...d.querySelectorAll('.rrow')].filter((r) => r.querySelector('.k') && r.querySelector('.k').textContent === k);
         const pay1 = rowsK(now, 'Pago');
         assert.ok(pay1.length === 0 || (pay1.length === 1 && pay1[0].lastElementChild.textContent === 'Tarjeta'), `🔴 RC-card: «Pago» is «Tarjeta» ${tag}`);

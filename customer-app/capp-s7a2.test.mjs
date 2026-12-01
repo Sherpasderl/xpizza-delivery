@@ -102,7 +102,7 @@ function memStorage(init = {}) { const m = new Map(Object.entries(init)); return
 // C2 (PLAN-capp-multitab-gate-r7): the shell's façade stores each UNKEYED member record WITH its writer — { o: <stamp>, v: <value> } — and
 // reads it back only under that stamp. Seeds carry the stamp of the identity they belong to; recOf() reads a stored record's value back
 // (whoever wrote it) for the cells that inspect the device. MEMBER_RE is the shell's own MEMBER_REC (pinned equal by C2-RE below)
-const MEMBER_RE = /^capp:(?:active_order|guest_orders|rate_nudge|rate_done|return|guest_loc|recent|store_handoff|[^:]+:(?:pending_place|pending_pay|placed|cart|sent_order))$/;
+const MEMBER_RE = /^capp:(?:active_order|pin:[A-Za-z0-9_-]{1,64}|guest_orders|rate_nudge|rate_done|return|guest_loc|recent|store_handoff|[^:]+:(?:pending_place|pending_pay|placed|cart|sent_order))$/;
 const tagRec = (owner, v) => JSON.stringify({ o: owner, v: String(v) });
 const tagAll = (init, owner) => Object.fromEntries(Object.entries(init).map(([k, v]) => [k, MEMBER_RE.test(k) ? tagRec(owner, v) : v]));
 const recOf = (raw) => { if (raw == null) return null; try { const r = JSON.parse(raw); return r && typeof r === 'object' && 'o' in r && typeof r.v === 'string' ? r.v : null; } catch (_) { return null; } };
@@ -2127,7 +2127,7 @@ test('Pedido recibido: «Ayuda» opens wa.me/<runtime.supportWhatsapp> with the 
 // the grant (no second code) and signs in through the shell's own path; the offer is gone for the member
 // a guest card order up to its charge (the real checkout, the code sheet, the charge with its signup grant): the device storage, the
 // order id and the runtime — frame 7's paid return and the r3 offer race build on it
-async function guestPaidOrder() {
+async function guestPaidOrder({ charge = null } = {}) {
   const storage = memStorage(), grant = { token: 'sg_1', expires_at: T0 + 15 * 60e3 };
   const GEO = { getCurrentPosition: (ok) => ok({ coords: { latitude: 15.52, longitude: -88.04 } }) };
   const sent = [];
@@ -2135,7 +2135,7 @@ async function guestPaidOrder() {
     if (u.startsWith('/x/q')) return quoteOk(u, i);
     const j = u.startsWith('/x/rc') ? { ok: true, resend_in_s: 41 } : u.startsWith('/x/vc') ? { ok: true, checkout_ticket: 'tk_1' }
       : u.startsWith('/x/p') ? { checkout_url: 'https://pay.test/1', poll_token: 'pt_1', attempt_id: 'a1', signup_grant: grant } : { ok: false };
-    return Promise.resolve({ status: 200, ok: true, json: async () => j }); };
+    return Promise.resolve({ status: 200, ok: true, json: async () => (charge && u.startsWith('/x/p') ? { ...j, ...(await charge(body)) } : j) }); };
   const RT = { ...SU_RUNTIME, endpoints: { ...RUNTIME.endpoints, requestCheckoutCode: '/x/rc', verifyCheckoutCode: '/x/vc' } };
   const fb1 = fakeFirebase();
   const A = bootShell({ storage, auth: 'guest', runtime: RT, apiFetch: pay1, geolocation: GEO, mountExtra: { loadSdk: fb1.loadSdk, signupFetch: signupServer(ANA).fetch } });
@@ -9401,7 +9401,7 @@ async function xdevBoot(o = {}) {
   // o.native: Ana opted in to push on a native device whose unregister FAILS ⇒ a switch to another account is REFUSED (no restart; the
   // SDK holds the new person while S.member stays Ana — Codex #494 #1's state)
   const f = o.native ? createFakePushPlugin({ permission: 'granted', unregisterFails: () => true }) : null, srv = o.native ? pushServer3a() : null;
-  const b = await pedidosBoot(db, { orders, storage, runtime: { ...(o.native ? { ...PUSH_RT, native: true } : G7_RUNTIME), rtdbBase: 'https://rtdb.test', ...(o.support ? { supportWhatsapp: '50497952893' } : {}) }, mountExtra: { EventSource: ES }, ...(o.rgate ? { rgate: o.rgate } : {}), ...(o.fbOpts ? { fbOpts: o.fbOpts } : {}),
+  const b = await pedidosBoot(db, { orders, storage, runtime: { ...(o.native ? { ...PUSH_RT, native: true } : G7_RUNTIME), rtdbBase: 'https://rtdb.test', ...(o.support ? { supportWhatsapp: '50497952893' } : {}), ...(o.rt || {}) }, mountExtra: { EventSource: ES, ...(o.extra || {}) }, ...(o.rgate ? { rgate: o.rgate } : {}), ...(o.fbOpts ? { fbOpts: o.fbOpts } : {}),
     ...(o.native ? { push: srv, preMount: (w) => { w.Capacitor = { getPlatform: () => 'android', Plugins: { PushNotifications: f.plugin } }; } } : {}) });
   if (o.native) { await optIn(b.S, srv); await flush(); }
   return { ...b, made, db, orders, storage };
@@ -10268,4 +10268,479 @@ test('V10-REF (Codex #481 #5, B3): a reference under 3 letters marks its field (
     assert.deepEqual([fld().classList.contains('bad'), fld().querySelector('.err')], [false, null], '🔴 V10-REF: cleared at 3 letters');
     assert.equal(S.q('[data-act="aedit-save"]').disabled, false, '«Guardar» live');
   } finally { S.w.close(); }
+});
+
+// ── §P read + guest key + V-6 PIN (BUILD-capp-V678-client-r0 slices 2–3; PLAN-capp-v6-gaps-r4 §P / V-6; server asm15 0bccdef54). Every
+// server half is 5f's REAL code at asm15 (rule 29): the placement answer = createOrder's own fields + order-private.js placementFields over
+// the order the real createOrder build writes (place-real over asm15's tree) — the guest's key minted for the REAL ticket phone hash; the
+// private read = the REAL getOrderPrivate handler (makeOrderPrivate) over the SAME honest RTDB. PIN threshold = DATA (L 500 food: place-
+// real's order needs a PIN; null = the built-in L 1,500 — the PIN never issued, the deploy state while it is OFF).
+process.env.OTP_SALT = process.env.OTP_SALT || 'test-salt-'.padEnd(40, 'x');   // the server tests' convention (checkout-guest-gate.test.js:7), before otp-lib loads
+const SP15 = refLoader(ROOT, '0bccdef54199463c9858eea4d8cf3a4a47becf5c'), sq15 = (m) => SP15.require(`xpizza-functions/${m}.js`);
+const SOP15 = sq15('order-private'), SLA15 = sq15('ledger/alloc-snapshot'), SCF15 = sq15('client-floor'), SOTP15 = sq15('otp-lib'), SWA15 = sq15('whatsapp');
+const SRC15 = { P: sq15('delivery/delivery-pricing'), DW: sq15('delivery/delivery-wire'), FP: sq15('factura/pricing'), MP: sq15('menu-pricing'), CB: sq15('create-order-build'), MZ: sq15('materialize') };
+const { makeHonestDb: makeHonestDbP } = require(join(ROOT, 'xpizza-functions/_honest-rtdb-model.js'));
+const PRIV_EP = '/x/priv';
+function privWorld({ minFood = 50000, token = 'tok_abcdefgh12', uid = null } = {}) {
+  const w = { S: null, reads: [], answers: [], down: false, fail: 0 };
+  const now = () => (w.S ? w.S.clock.t : T0);
+  w.db = makeHonestDbP(minFood == null ? {} : { platform_config: { delivery_pin: { min_food_cents: minFood } } }, { now });
+  const hdrOf = (h) => ({ get: (k) => { const e = Object.entries(h || {}).find(([x]) => x.toLowerCase() === k.toLowerCase()); return e ? e[1] : undefined; } });
+  // createOrder's 200 for THIS body: the real order written, then placementFields as index.js calls it (a guest: the ticket's phone hash)
+  w.reply = async (b) => {
+    const { o } = placeRealWith(SRC15, now(), {}, {}, uid, b.order_id, { pay: 'cash', ts: now(), status: 'new' });
+    o.tracking_token = token; await w.db.ref(`orders/${b.order_id}`).set(o);
+    const guest = uid ? null : { phone: '+50499990000', phone_hash: SOTP15.phoneHash(SWA15.normalizePhone('+50499990000')) };   // a member order: no guest key
+    const f = await SOP15.placementFields(w.db, { orderId: b.order_id, record: o, mode: SLA15.modeOf({ body: b, clientHdr: SCF15.readClientHeaders(hdrOf({})) }), guest, now: now() });
+    w.oid = b.order_id; w.fields = f;
+    return { ok: true, order_id: b.order_id, tracking_token: token, ...f };
+  };
+  // the Firebase Admin double: the ID token's own payload, every claim kept (TOK: sub + customer:true) — the real member-auth predicate runs over it
+  const sub = (t) => { try { return JSON.parse(Buffer.from(String(t).split('.')[1], 'base64url').toString('utf8')); } catch (_) { return null; } };
+  const H = SOP15.makeOrderPrivate({ getDatabase: () => w.db, verifyIdToken: async (t) => { const c = sub(t); if (!c || !c.sub) throw new Error('bad token'); return { ...c, uid: c.sub }; }, now });   // #557-9: EVERY decoded claim (handheld, customer…) reaches member-auth, as Admin's verifyIdToken returns them
+  // the shell's platform fetch for getOrderPrivate → the REAL handler (req/res as Express hands them)
+  w.payFetch = async (u, init) => {
+    const url = new URL(String(u), 'https://fn.test'), headers = (init && init.headers) || {};
+    w.reads.push({ url: String(u), headers: { ...headers } });
+    if (!String(u).startsWith(PRIV_EP)) return new Promise(() => {});
+    if (w.down) throw new TypeError('Failed to fetch');
+    if (w.hold) await w.hold;   // a cell parks the read (its answer arrives late)
+    if (w.fail) { w.answers.push({ code: w.fail, body: { ok: false } }); return { status: w.fail, ok: false, json: async () => ({ ok: false }) }; }   // a server error (5xx)
+    const hr = w.holdRes;   // #558-1: a response hold — computed now, delivered later
+    const res = { code: 0, body: null, set() { return this; }, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+    await H.getOrderPrivate({ method: (init && init.method) || 'GET', query: Object.fromEntries(url.searchParams), get: hdrOf(headers).get }, res);
+    if (hr) await hr;
+    w.answers.push({ code: res.code, body: res.body });
+    return { status: res.code, ok: res.code === 200, json: async () => res.body };
+  };
+  w.setStatus = (s) => w.db.ref(`orders/${w.oid}/status`).set(s);
+  // chargeOnlineOrder's hosted answer for a GUEST: the pending record (the real build, online) + placementFields with the ticket's phone hash
+  w.chargeFields = async (b) => {
+    const { o } = placeRealWith(SRC15, now(), {}, {}, null, b.order_id, { pay: 'online', ts: now(), status: 'pending_payment' });
+    o.tracking_token = token; await w.db.ref(`orders/${b.order_id}`).set(o);
+    const f = await SOP15.placementFields(w.db, { orderId: b.order_id, record: o, mode: SLA15.modeOf({ body: b, clientHdr: SCF15.readClientHeaders(hdrOf({})) }), guest: { phone: '+50499990000', phone_hash: SOTP15.phoneHash(SWA15.normalizePhone('+50499990000')) }, now: now() });
+    w.oid = b.order_id; w.fields = f; return f;
+  };
+  return w;
+}
+const PRIV_RT = { ...RUNTIME, rtdbBase: 'https://rtdb.test', orderPrivate: PRIV_EP };
+async function privBoot(w, { storage = memStorage(), place = true, runtime = PRIV_RT, auth = 'guest', extra = {}, before = null } = {}) {
+  const { ES, made } = fakeES();
+  const S = bootShell({ storage, auth, runtime, readPublic: async () => ({ ok: false }), mountExtra: { EventSource: ES, payFetch: w.payFetch, ...extra }, apiFetch: ORDER_FETCH(w.reply), geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: 15.52, longitude: -88.04 } }) } });
+  w.S = S; await flush();
+  if (before) await before(S);
+  if (place) { await placePriv(S); await flush(); }
+  return { S, made, storage };
+}
+// placeShellCash for either identity: a member's checkout prefills (no name / phone fields), a guest's asks
+async function placePriv(S) {
+  await toShellCheckout(S);
+  const type = (sel, v) => { const el = S.q(sel); if (!el) return; el.value = v; el.dispatchEvent(new S.w.Event('input', { bubbles: true })); };
+  S.click('[data-act="pin"]'); await flush(); S.click('[data-act="pin-done"]'); await flush();
+  type('#f-details', 'Portón negro'); type('#f-name', 'Ana'); type('#f-phone', '9999 0000'); await flush();
+  S.click('[data-act="pay"][data-val="cash"]'); await flush();
+  S.click('#cta'); await flush(); S.click('#layer [data-act="placing-go"]'); await flush(); await flush(); await flush(700);
+}
+const goOut = async (w, es, TOKEN = 'tok_abcdefgh12') => { await w.setStatus('out_for_delivery'); es.emit('put', '/', trackingRecordOf(TOKEN)); es.emit('put', '/driver_name', 'Carlos'); es.emit('put', '/status', 'out_for_delivery'); await flush(); await flush(); };
+const pinRaw = (storage, oid) => storage.getItem(`capp:pin:${oid}`);
+test('V6-PIN (asm15 §P): a guest\'s delivery above the threshold — the PIN the placement returns ONCE shows on «En camino» (v6 P:2087), from the device record', async () => {
+  const w = privWorld(); const { S, made, storage } = await privBoot(w);
+  try {
+    assert.ok(/^\d{4}$/.test(String(w.fields.pin)) && typeof w.fields.order_key === 'string', 'premise: the real server returned a PIN and a guest key');
+    assert.equal(txt(S.q('.mk-title')), 'Pedido recibido', 'premise: right after placement');
+    assert.equal(txt(S.q('.pincard .pin')), w.fields.pin.split('').join(' '), '🔴 #557-3 V6-PIN: the PIN shows from ORDER TIME (no driver yet)');
+    w.down = true;   // the private read offline: what shows is the PLACEMENT's copy alone (offline paint)
+    await goOut(w, made[0]);
+    assert.equal(txt(S.q('.pincard .pin')), w.fields.pin.split('').join(' '), '🔴 V6-PIN: «En camino» shows the order\'s PIN');
+    assert.ok(pinRaw(storage, w.oid), '🔴 V6-PIN: kept on the device (capp:pin:{oid})');
+    assert.equal(JSON.stringify(JSON.parse(storage.getItem('capp:active_order') || 'null')).includes(w.fields.pin), false, '🔴 P3-PIN-NOTINORDER: the order record never holds the PIN');
+  } finally { S.w.close(); }
+});
+test('P2-RETURN (asm15 §P): the guest\'s order KEY survives a reload on the device record and is the ONLY credential of the private read — x-capp-order-key, never the tracking token, nothing in the URL', async () => {
+  const w = privWorld(); const { S, made, storage } = await privBoot(w);
+  S.w.close();
+  storage.removeItem(`capp:pin:${w.oid}`);   // the device's copy gone: only the read can bring the PIN back
+  const R = await privBoot(w, { storage, place: false });
+  try {
+    R.S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    const es = R.made[R.made.length - 1]; assert.ok(es, 'premise: the restored order streams again');
+    await goOut(w, es);
+    const priv = w.reads.filter((r) => r.url.startsWith(PRIV_EP));
+    assert.ok(priv.length >= 1, '🔴 P2-RETURN: the private read was asked on entering «En camino»');
+    assert.equal(priv[0].headers['x-capp-order-key'], w.fields.order_key, '🔴 P2-RETURN: with the placement\'s key, restored from the device record');
+    assert.ok(priv.every((r) => !r.url.includes('tok_abcdefgh12') && !r.url.includes(w.fields.order_key) && !Object.values(r.headers).includes('tok_abcdefgh12')), '🔴 P2-TOKEN-ONLY: never the tracking token, never the key in the URL');
+    assert.ok(pinRaw(storage, w.oid), '🔴 P2-RETURN: the read\'s PIN is back on the device');
+  } finally { R.S.w.close(); }
+});
+test('P3-404-LIVE (asm15 §P): the private read answers 404 on a LIVE order (the key revoked) ⇒ the device\'s PIN stays and shows; at FINAL it leaves the device', async () => {
+  const w = privWorld(); const { S, made, storage } = await privBoot(w);
+  try {
+    await SOP15.revokeGuestKeys(w.db, w.oid);   // a lost / revoked key ⇒ the real handler's 404
+    await goOut(w, made[0]);
+    const priv = w.reads.filter((r) => r.url.startsWith(PRIV_EP));
+    assert.ok(priv.length >= 1, 'premise: the read was asked (and refused)');
+    assert.ok(pinRaw(storage, w.oid) && S.q('.pincard .pin'), '🔴 P3-404-LIVE: a 404 on a live order deletes nothing');
+    await w.setStatus('delivered'); made[0].emit('put', '/status', 'delivered'); made[0].emit('put', '/delivered_at', S.clock.t); await flush();
+    assert.equal(pinRaw(storage, w.oid), null, '🔴 P3-FINAL: the PIN leaves the device at FINAL');
+  } finally { S.w.close(); }
+});
+test('P3-INERT (asm15 §P, the PIN OFF at deploy): below the threshold the server sends no PIN ⇒ nothing written, no PIN card, the read changes nothing', async () => {
+  const w = privWorld({ minFood: null }); const { S, made, storage } = await privBoot(w);
+  try {
+    assert.equal(w.fields.pin, undefined, 'premise: no PIN issued');
+    await goOut(w, made[0]);
+    assert.equal(S.q('.pincard'), null, '🔴 P3-INERT: no PIN card');
+    assert.deepEqual([...storage._m.keys()].filter((k) => k.startsWith('capp:pin:')), [], '🔴 P3-INERT: nothing written');
+  } finally { S.w.close(); }
+});
+test('P3-LATE-TERMINAL (#433-1): the private read is out when the order goes FINAL ⇒ its late PIN never lands on the device', async () => {
+  const w = privWorld(); const { S, made, storage } = await privBoot(w);
+  try {
+    storage.removeItem(`capp:pin:${w.oid}`);   // only the late read could write it now
+    const d = deferred(); w.hold = d.p;
+    await goOut(w, made[0]);
+    assert.ok(w.reads.some((r) => r.url.startsWith(PRIV_EP)), 'premise: the read is out');
+    await w.setStatus('out_for_delivery');   // (the server still answers its PIN: the order was live when it read)
+    made[0].emit('put', '/status', 'delivered'); made[0].emit('put', '/delivered_at', S.clock.t); await flush();
+    d.resolve(); await flush(); await flush();
+    assert.equal(pinRaw(storage, w.oid), null, '🔴 P3-LATE-TERMINAL: a PIN answered after FINAL was written');
+  } finally { S.w.close(); }
+});
+test('P3-SEAL (#433-1): the private read is out when the page enters the bfcache (sealed) ⇒ its late PIN never lands', async () => {
+  const w = privWorld(); const { S, made, storage } = await privBoot(w);
+  try {
+    storage.removeItem(`capp:pin:${w.oid}`);
+    const d = deferred(); w.hold = d.p;
+    await goOut(w, made[0]);
+    assert.ok(w.reads.some((r) => r.url.startsWith(PRIV_EP)), 'premise: the read is out');
+    S.w.dispatchEvent(pageEv(S.w, 'pagehide', true)); await flush();
+    d.resolve(); await flush(); await flush();
+    assert.equal(pinRaw(storage, w.oid), null, '🔴 P3-SEAL: a PIN answered into a sealed page was written');
+  } finally { S.w.close(); }
+});
+test('P3-SWITCH (#433-1): a MEMBER\'s private read is out when she signs out ⇒ its late PIN never lands (the order is hers, hidden — not the guest\'s)', async () => {
+  const w = privWorld({ uid: 'u_ana' }); const fb = fakeFirebase(); const srv = signupServer(ANA);
+  const { S, made, storage } = await privBoot(w, { auth: 'unresolved', runtime: { ...SU_RUNTIME, rtdbBase: 'https://rtdb.test', orderPrivate: PRIV_EP }, extra: { loadSdk: fb.loadSdk, signupFetch: srv.fetch },
+    before: async (S) => { await flush(); await signInViaSheet(S); S.click(suHost(S).querySelector('[data-su="finish"]')); await flush(); assert.equal(S.ui.state.member && S.ui.state.member.uid, 'u_ana', 'premise: Ana is the member'); S.click('.tabbar [data-tab="home"]'); await flush(); await flush(); } });
+  try {
+    assert.ok(/^\d{4}$/.test(String(w.fields.pin)) && w.fields.order_key === undefined, 'premise: her order\'s PIN, no guest key');
+    storage.removeItem(`capp:pin:${w.oid}`);
+    const d = deferred(); w.hold = d.p;
+    await goOut(w, made[0]);
+    const priv = w.reads.filter((r) => r.url.startsWith(PRIV_EP));
+    assert.ok(priv.length >= 1 && /\./.test(String(priv[0].headers['x-firebase-id-token'] || '')) && !('x-capp-order-key' in priv[0].headers), 'premise: her read is out, by her own token');
+    await fb.loadSdk().then(({ authMod }) => authMod.signOut()); await flush(); await flush();
+    assert.equal(S.ui.state.member, null, 'premise: signed out');
+    d.resolve(); await flush(); await flush();
+    assert.equal(pinRaw(storage, w.oid), null, '🔴 P3-SWITCH: a PIN answered after her sign-out was written');
+  } finally { S.w.close(); }
+});
+test('P3-FRESH (#433-1): order A\'s read is out, A goes FINAL and a NEW order B is placed ⇒ A\'s late PIN never lands on B (the fence is the order OBJECT)', async () => {
+  const w = privWorld(); const { S, made, storage } = await privBoot(w);
+  try {
+    const a = w.oid, d = deferred(); w.hold = d.p;
+    await goOut(w, made[0]);
+    assert.ok(w.reads.some((r) => r.url.startsWith(PRIV_EP) && r.url.includes(a)), 'premise: A\'s read is out');
+    made[0].emit('put', '/status', 'delivered'); made[0].emit('put', '/delivered_at', S.clock.t); await flush();
+    S.click('[data-act="order-close"]'); await flush(); S.click('.tabbar [data-tab="home"]'); await flush(); await flush();
+    w.hold = null; w.down = true;   // B's own read never answers (only A's late answer can write)
+    await placePriv(S); await flush();
+    const b = w.oid; assert.ok(b !== a && S.ui.state && true, 'premise: a new order B');
+    storage.removeItem(`capp:pin:${b}`);   // B's placement PIN gone: only a wrong write could put one back
+    d.resolve(); await flush(); await flush();
+    assert.deepEqual([...storage._m.keys()].filter((k) => k.startsWith('capp:pin:')), [], '🔴 P3-FRESH: A\'s late PIN landed on another order');
+  } finally { S.w.close(); }
+});
+
+// ── V-7 driver contact (BUILD-capp-V678-client-r0 slice 4; advisor ruling A 11-30: Llamar + WhatsApp ONLY for a valid E.164 phone, nothing
+// otherwise). The server half is asm15's REAL getOrderPrivate driverOf (the current task owner, consent, the tracker's owner_tag agrees,
+// WITH mx.epoch) over the SAME honest RTDB; the tracker node is 5f's REAL mx-txn node updater (owner_tag = tagOf(MAKE_SECRET, uid), the
+// epoch), the very node the stream delivers. The phone lives in memory only (S.priv), bound to the epoch it was served with.
+process.env.MAKE_SECRET = process.env.MAKE_SECRET || 'test-make-secret-'.padEnd(40, 'm');
+const SMX15 = sq15('tracking/mx-txn'), STAG15 = sq15('tracking/tag');
+async function v7Assign(w, es, { uid, name = 'Carlos', phone, s = 1, prev = null, TOKEN = 'tok_abcdefgh12' }) {
+  await w.db.ref(`drivers/${uid}`).set({ name, phone, contact_consent: true });
+  await w.db.ref(`tasks/${w.oid}_delivery`).set({ assigned_driver_id: uid, status: 'accepted' });
+  await w.setStatus('out_for_delivery');
+  const tag = STAG15.tagOf(process.env.MAKE_SECRET, uid);
+  const node = SMX15.makeNodeUpdater({ s, derived: { mode: 'live', owner_tag: tag, shift_id: 'sh1' }, smp: { owner_tag: tag, shift_id: 'sh1' }, name,
+    order: { status: 'out_for_delivery', hub_lat: 15.5, hub_lng: -88.0, lat: 15.52, lng: -88.04 } })(prev || { ...trackingRecordOf(TOKEN), status: 'out_for_delivery', driver_name: name });
+  await w.db.ref(`order_tracking/${TOKEN}`).set(node);
+  const n0 = w.answers.length;
+  es.emit('put', '/', node); es.emit('put', '/driver_name', name); await flush(); await flush();   // driver_name: the status writer's field, not mx-txn's
+  for (let i = 0; i < 20 && !w.hold && w.answers.length === n0; i++) await flush();   // the real handler's answer (its RTDB reads are async)
+  await flush();
+  return node;
+}
+const opened = (S) => { const o = []; S.w.open = (u) => { o.push(String(u)); return null; }; return o; };
+test('V7-ACTS (V-7, ruling A): a consenting driver with an E.164 phone ⇒ v6\'s two actions (P:2086) — «Llamar a Carlos» opens tel:, «Escribir por WhatsApp a Carlos» opens wa.me; the phone is never stored on the device', async () => {
+  const w = privWorld(); const { S, made, storage } = await privBoot(w);
+  try {
+    const out = opened(S);
+    await v7Assign(w, made[0], { uid: 'u_carlos', phone: '+50496001122' });
+    const call = S.q('.drivercard .acts [data-act="order-call"]'), wa = S.q('.drivercard .acts [data-act="order-wa-driver"]');
+    assert.ok(call && wa, `🔴 V7-ACTS: both actions on the driver card (answers: ${JSON.stringify(w.answers.map((x) => [x.code, x.body && x.body.driver ? 'driver' : 'no-driver', x.body && x.body.driver && x.body.driver.epoch]))} card: ${S.q('.drivercard') ? S.q('.drivercard').outerHTML.replace(/<svg.*?<\/svg>/g, '·').slice(0, 600) : 'none'})`);
+    assert.equal(call.getAttribute('aria-label'), 'Llamar a Carlos'); assert.equal(wa.getAttribute('aria-label'), 'Escribir por WhatsApp a Carlos');
+    S.click(call); S.click(wa); await flush();
+    assert.deepEqual(out, ['tel:+50496001122', 'https://wa.me/50496001122'], '🔴 V7-ACTS: tel: and wa.me with the served phone');
+    assert.equal([...storage._m.values()].some((v) => String(v).includes('96001122')), false, '🔴 V7-ACTS: the driver\'s phone is never on the device');
+  } finally { S.w.close(); }
+});
+test('V7-E164 (ruling A): the served phone is not E.164 ⇒ NO action at all (no half card, no +504 guess)', async () => {
+  const w = privWorld(); const { S, made } = await privBoot(w);
+  try {
+    await v7Assign(w, made[0], { uid: 'u_carlos', phone: '9600-1122' });
+    assert.ok(w.reads.some((r) => r.url.startsWith(PRIV_EP)), 'premise: the read was asked');
+    assert.equal(S.q('.drivercard [data-act="order-call"], .drivercard [data-act="order-wa-driver"]'), null, '🔴 V7-E164: an action for a non-E.164 phone');
+  } finally { S.w.close(); }
+});
+test('V7-REASSIGN-SAMENAME (r4 §P.3): reassigned to ANOTHER driver also named Carlos ⇒ the first phone is never offered under the new epoch; the new read brings his', async () => {
+  const w = privWorld(); const { S, made } = await privBoot(w);
+  try {
+    const out = opened(S);
+    const n1 = await v7Assign(w, made[0], { uid: 'u_carlos', phone: '+50496001122' });
+    assert.ok(S.q('[data-act="order-call"]'), 'premise: the first driver\'s actions');
+    const d = deferred(); w.hold = d.p;
+    const n2 = await v7Assign(w, made[0], { uid: 'u_carlos2', phone: '+50497773344', s: 2, prev: n1 });
+    assert.equal(n2.mx.epoch, n1.mx.epoch + 1, 'premise: the real node updater bumped the epoch');
+    assert.equal(S.q('[data-act="order-call"]'), null, '🔴 V7-REASSIGN: the previous driver\'s phone offered under the new assignment');
+    const n0 = w.answers.length; w.hold = null; d.resolve();
+    for (let i = 0; i < 20 && w.answers.length === n0; i++) await flush();
+    await flush();
+    S.click('[data-act="order-call"]'); await flush();
+    assert.deepEqual(out, ['tel:+50497773344'], '🔴 V7-REASSIGN: the new read\'s phone, bound to the new epoch');
+  } finally { S.w.close(); }
+});
+
+// ── Codex #557 (FULL, REVISE) repros — RED-first, one per finding ──
+const waitAnswer = async (w, n0) => { for (let i = 0; i < 30 && w.answers.length === n0; i++) await flush(); await flush(); };
+const visible = async (S) => { S.w.document.dispatchEvent(new S.w.Event('visibilitychange')); await flush(); };
+test('#557-1 P1-CONSENT: the driver withdraws consent ⇒ the next fenced answer (no driver) REPLACES the contact — the old phone is gone; the PIN is independent', async () => {
+  const w = privWorld(); const { S, made, storage } = await privBoot(w);
+  try {
+    await v7Assign(w, made[0], { uid: 'u_carlos', phone: '+50496001122' });
+    assert.ok(S.q('[data-act="order-call"]'), 'premise: the contact is shown');
+    await w.db.ref('drivers/u_carlos/contact_consent').set(false);
+    const n0 = w.answers.length; await visible(S); await waitAnswer(w, n0);
+    assert.ok(w.answers.length > n0 && w.answers[w.answers.length - 1].code === 200 && !w.answers[w.answers.length - 1].body.driver, 'premise: a fresh 200 answer with NO driver');
+    assert.equal(S.q('[data-act="order-call"]'), null, '🔴 #557-1: a withdrawn contact is still offered');
+    assert.ok(pinRaw(storage, w.oid), 'the device PIN is untouched (independent of the contact)');
+  } finally { S.w.close(); }
+});
+test('#557-2 P1-SEAL-CONTACT: a guest\'s read is out when the page enters the bfcache ⇒ its late contact never lands in memory, and no private retry runs', async () => {
+  const w = privWorld(); const { S, made } = await privBoot(w);
+  try {
+    const d = deferred(); w.hold = d.p;
+    await v7Assign(w, made[0], { uid: 'u_carlos', phone: '+50496001122' });
+    assert.equal(w.reads.filter((r) => r.url.startsWith(PRIV_EP)).length, 1, 'premise: the read is out');
+    S.w.dispatchEvent(pageEv(S.w, 'pagehide', true)); await flush();
+    w.hold = null; d.resolve(); await flush(); await flush(); await flush();
+    assert.ok(!S.ui.state.priv, '🔴 #557-2: a contact answered into a sealed page landed in memory');
+  } finally { S.w.close(); }
+  const w2 = privWorld(); const B = await privBoot(w2);
+  try {
+    const d = deferred(); w2.hold = d.p;
+    await goOut(w2, B.made[0]);
+    B.S.w.dispatchEvent(pageEv(B.S.w, 'pagehide', true)); await flush();
+    w2.fail = 503; w2.hold = null; d.resolve(); await flush(); await flush(60_000);
+    assert.equal(w2.reads.filter((r) => r.url.startsWith(PRIV_EP)).length, 1, '🔴 #557-2: a private retry ran after the seal');
+  } finally { B.S.w.close(); }
+});
+test('#557-5 P3-RESTORE-EXPIRED: the active record expired (24 h) ⇒ the restore drops it AND its PIN (no orphan on the device)', async () => {
+  const w = privWorld(); const { S, storage } = await privBoot(w);
+  const oid = w.oid; S.w.close();
+  assert.ok(pinRaw(storage, oid), 'premise: the placement PIN on the device');
+  S.clock.t += 25 * 3600e3;
+  const R = await privBoot(w, { storage, place: false });
+  try {
+    assert.equal(storage.getItem('capp:active_order'), null, 'premise: the expired record is dropped');
+    assert.equal(pinRaw(storage, oid), null, '🔴 #557-5: the expired order\'s PIN is left on the device');
+  } finally { R.S.w.close(); }
+});
+test('#557-7 P7-COALESCE: the tracker\'s epoch changes while a read is out ⇒ a refresh follows that read (never lost), and the old completion never clears the new flight', async () => {
+  const w = privWorld(); const { S, made } = await privBoot(w);
+  try {
+    const out = opened(S);
+    const d = deferred(); w.hold = d.p;
+    const n1 = await v7Assign(w, made[0], { uid: 'u_carlos', phone: '+50496001122' });
+    await v7Assign(w, made[0], { uid: 'u_carlos2', phone: '+50497773344', s: 2, prev: n1 });
+    assert.equal(w.reads.filter((r) => r.url.startsWith(PRIV_EP)).length, 1, 'premise: the epoch-2 trigger arrived while epoch 1\'s read was out');
+    const n0 = w.answers.length; w.hold = null; d.resolve(); await waitAnswer(w, n0); await waitAnswer(w, n0 + 1);
+    assert.equal(w.reads.filter((r) => r.url.startsWith(PRIV_EP)).length, 2, '🔴 #557-7: the epoch-2 refresh was lost');
+    S.click('[data-act="order-call"]'); await flush();
+    assert.deepEqual(out, ['tel:+50497773344'], 'the new driver\'s phone, under the new epoch');
+  } finally { S.w.close(); }
+});
+test('#557-8 P8-VISIBLE: the app comes back to the foreground (hidden → visible) ⇒ the bounded private refresh runs', async () => {
+  const w = privWorld(); const { S, made } = await privBoot(w);
+  try {
+    await goOut(w, made[0]);
+    const n = w.reads.filter((r) => r.url.startsWith(PRIV_EP)).length;
+    await visible(S); await flush();
+    assert.equal(w.reads.filter((r) => r.url.startsWith(PRIV_EP)).length, n + 1, '🔴 #557-8: no private read on a foreground resume');
+  } finally { S.w.close(); }
+});
+test('#557-5/owner P3-CLAIM: a guest\'s read is out, she claims the order through the offer (the SAME order object, re-owned, the tab not sealed) ⇒ the guest PIN record is purged, the key gone, and the late answer writes nothing', async () => {
+  const w = privWorld();
+  const { storage, id, RT } = await guestPaidOrder({ charge: (b) => w.chargeFields(b) });
+  assert.ok(/^\d{4}$/.test(String(w.fields.pin)) && typeof w.fields.order_key === 'string', 'premise: the hosted answer carried a PIN and a guest key');
+  const fb = fakeFirebase(); const CT = await adminCt('u_new');
+  const suFetch = async (u, i) => { const ep = u.split('?')[0].split('/').pop();
+    const j = ep === 'getSignupConfig' ? { ok: true, terms_url: 'https://legal.test/t', privacy_url: 'https://legal.test/p', legal_ready: true, google_enabled: false }
+      : ep === 'redeemSignupGrant' ? { ok: true, token: CT, is_new: true, name: 'Ana', completion: 'complete' } : { ok: true };
+    return { status: 200, json: async () => j }; };
+  const pay2 = async (u) => ({ status: 200, ok: true, json: async () => (u.startsWith('/x/s') ? { ok: true, state: 'paid', tracking_token: 'tok_abcdefgh12' } : { ok: false }) });
+  const { ES, made } = fakeES();
+  const B = bootShell({ storage, auth: 'guest', runtime: { ...RT, rtdbBase: 'https://rtdb.test', orderPrivate: PRIV_EP }, apiFetch: pay2, search: `?pay=complete&order=${id}&t=pt_1`, readPublic: async () => ({ ok: false }),
+    mountExtra: { loadSdk: fb.loadSdk, signupFetch: suFetch, EventSource: ES, payFetch: w.payFetch } });
+  w.S = B;
+  try {
+    await flush(); await flush(); await flush(800);
+    assert.ok(pinRaw(storage, id) && B.q('.mk-sheet .guestcard.offer'), 'premise: the paid return kept the PIN; the offer is shown');
+    const d = deferred(); w.hold = d.p;
+    await goOut(w, made[0]);
+    assert.ok(w.reads.some((r) => r.url.startsWith(PRIV_EP) && r.headers['x-capp-order-key'] === w.fields.order_key), 'premise: the guest\'s read is out, by her key');
+    B.click('[data-act="offer-create"]'); await flush(); await flush(); await flush();
+    assert.ok(B.ui.state.member && B.ui.state.order && B.ui.state.order.owner === `u:${B.ui.state.member.uid}`, 'premise: the order was claimed (re-owned, same object)');
+    assert.equal(pinRaw(storage, id), null, '🔴 #557-5: the guest-owned PIN record survives the claim');
+    assert.equal(B.ui.state.order.key, null, 'the guest key leaves with the claim');
+    w.hold = null; d.resolve(); await flush(); await flush(); await flush();
+    assert.equal(pinRaw(storage, id), null, '🔴 #557 owner: the guest\'s late PIN landed after the claim');
+  } finally { B.w.close(); }
+});
+test('#557-9 P2-AUTHZ: the Firebase Admin double keeps the authorization claims — a HANDHELD token (customer + handheld) is refused by the real member-auth (404, no PIN); the customer token reads', async () => {
+  const w = privWorld({ uid: 'u_ana' });
+  await w.reply({ order_id: 'XPH1', entry_mode: 'app', restaurant_id: 'x_pizza', mode: 'delivery' });
+  const tok = (claims) => `${b64u({ alg: 'RS256', typ: 'JWT' })}.${b64u({ sub: 'u_ana', user_id: 'u_ana', exp: Math.floor((T0 + 3600e3) / 1000), ...claims })}.sig`;
+  const ask = async (t) => { const r = await w.payFetch(`${PRIV_EP}?order_id=XPH1`, { method: 'GET', headers: { 'x-firebase-id-token': t } }); return [r.status, (await r.json()).pin]; };
+  const [okSt, okPin] = await ask(tok({ customer: true }));
+  assert.ok(okSt === 200 && /^\d{4}$/.test(String(okPin)), `premise: her customer token reads her PIN (${okSt})`);
+  assert.deepEqual(await ask(tok({ customer: true, handheld: true })), [404, undefined], '🔴 #557-9: a handheld token read a customer\'s PIN');
+});
+test('#557-4 X-PRIV: her live order from ANOTHER device — the cross-device tracker gets V-6/V-7 through its own identity test (her token): the PIN from order time, the driver\'s actions; nothing private stored on this phone', async () => {
+  const w = privWorld({ uid: 'u_ana', token: 'tk_XP-LIVE' });
+  await w.reply({ order_id: 'XP-LIVE', entry_mode: 'app', restaurant_id: 'x_pizza', mode: 'delivery' }); await w.setStatus('preparing');
+  assert.ok(/^\d{4}$/.test(String(w.fields.pin)), 'premise: her order (placed on her other phone) has a PIN on the server');
+  const { S, made, storage } = await xdevBoot({ extra: { payFetch: w.payFetch }, rt: { orderPrivate: PRIV_EP } }); w.S = S;
+  try {
+    const out = opened(S);
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    const n0 = w.answers.length; await waitAnswer(w, n0 - 1);
+    const priv = w.reads.filter((r) => r.url.startsWith(PRIV_EP) && r.url.includes('XP-LIVE'));
+    assert.ok(priv.length >= 1 && /\./.test(String(priv[0].headers['x-firebase-id-token'] || '')), '🔴 #557-4: the cross-device tracker never asks the private read (by her token)');
+    assert.equal(txt(S.q('.pincard .pin')), w.fields.pin.split('').join(' '), '🔴 #557-4: her PIN on the cross-device tracker, from order time');
+    await v7Assign(w, made.at(-1), { uid: 'u_carlos', phone: '+50496001122', TOKEN: 'tk_XP-LIVE' });
+    S.click('[data-act="order-call"]'); await flush();
+    assert.deepEqual(out, ['tel:+50496001122'], '🔴 #557-4: the driver\'s actions on the cross-device tracker');
+    const vals = []; for (let i = 0; i < storage.length; i++) vals.push(String(storage.getItem(storage.key(i))));
+    assert.ok(!vals.some((v) => v.includes(w.fields.pin) || v.includes('96001122')), '🔴 #557-4: nothing private of the cross-device order stored on this phone');
+  } finally { S.w.close(); }
+});
+test('#557-7 P7-OWN-FLIGHT: read A is out, the screen is closed and reopened (read B starts); A completes FIRST ⇒ it never clears B\'s flight — a foreground trigger then waits for B (no parallel third read)', async () => {
+  const w = privWorld(); const { S, made } = await privBoot(w);
+  try {
+    const d1 = deferred(); w.hold = d1.p;
+    await goOut(w, made[0]);
+    const n = () => w.reads.filter((r) => r.url.startsWith(PRIV_EP)).length;
+    assert.equal(n(), 1, 'premise: read A is out');
+    const d2 = deferred(); w.hold = d2.p;
+    S.click('[data-act="order-close"]'); await flush(); await flush();
+    assert.equal(n(), 2, 'premise: the reopened list resumed the order — read B is out');
+    d1.resolve(); await flush(); await flush(); await flush();
+    await visible(S); await flush();
+    assert.equal(n(), 2, '🔴 #557-7: A\'s completion cleared B\'s flight — a parallel read started');
+    w.hold = null; d2.resolve(); await flush(); await flush(); await flush();
+  } finally { S.w.close(); }
+});
+test('P3-WIPE (MEMBER_REC): a member\'s PIN record is one of her unkeyed member records — her sign-out\'s identity wipe takes it off the device', async () => {
+  const w = privWorld({ uid: 'u_ana' }); const fb = fakeFirebase(); const srv = signupServer(ANA);
+  const { S, storage } = await privBoot(w, { auth: 'unresolved', runtime: { ...SU_RUNTIME, rtdbBase: 'https://rtdb.test', orderPrivate: PRIV_EP }, extra: { loadSdk: fb.loadSdk, signupFetch: srv.fetch },
+    before: async (S) => { await flush(); await signInViaSheet(S); S.click(suHost(S).querySelector('[data-su="finish"]')); await flush(); S.click('.tabbar [data-tab="home"]'); await flush(); await flush(); } });
+  try {
+    assert.ok(pinRaw(storage, w.oid), 'premise: her placement PIN on the device');
+    await fb.loadSdk().then(({ authMod }) => authMod.signOut()); await flush(); await flush(); await flush();
+    assert.equal(pinRaw(storage, w.oid), null, '🔴 P3-WIPE: her PIN outlives her sign-out');
+  } finally { S.w.close(); }
+});
+
+// ── Codex #558 (r2, REVISE, converging) repros ──
+test('#558-1 P1-STOPPED: read A (with the contact) is held, the screen closes, the resumed read B answers NO driver (consent withdrawn), then A lands ⇒ A never restores the withdrawn phone', async () => {
+  const w = privWorld(); const { S, made } = await privBoot(w);
+  try {
+    await v7Assign(w, made[0], { uid: 'u_carlos', phone: '+50496001122' });
+    assert.ok(S.q('[data-act="order-call"]'), 'premise: the contact is shown');
+    const d = deferred(); w.holdRes = d.p;
+    await visible(S);
+    assert.equal(w.reads.filter((r) => r.url.startsWith(PRIV_EP)).length, 2, 'premise: read A is out (its answer, with the contact, held)');
+    w.holdRes = null; await w.db.ref('drivers/u_carlos/contact_consent').set(false);
+    const n0 = w.answers.length;
+    S.click('[data-act="order-close"]'); await flush(); await waitAnswer(w, n0);
+    assert.ok(w.answers.length > n0 && !w.answers.at(-1).body.driver, 'premise: the resumed read B answered with NO driver');
+    d.resolve(); await flush(); await flush(); await flush();
+    assert.ok(!S.ui.state.priv, '🔴 #558-1: the stopped read A restored the withdrawn contact');
+    S.click('.ocard.active [data-act="go-order"]'); await flush(); await flush();
+    assert.equal(S.q('[data-act="order-call"]'), null, '🔴 #558-1: the withdrawn phone is offered again');
+  } finally { S.w.close(); }
+});
+test('#558-2 P2-REPLACE: «Hacer otro pedido» and a NEW order B placed while A is live ⇒ A\'s PIN leaves the device with its record', async () => {
+  const w = privWorld(); const { S, storage } = await privBoot(w);
+  try {
+    const a = w.oid; assert.ok(pinRaw(storage, a), 'premise: A\'s placement PIN');
+    S.click('[data-act="order-again"]'); await flush(); await flush();
+    await placePriv(S); await flush();
+    assert.ok(w.oid !== a && S.ui.state.order && S.ui.state.order.order_id === w.oid, 'premise: B replaced A');
+    assert.equal(pinRaw(storage, a), null, '🔴 #558-2: the displaced order\'s PIN is orphaned on the device');
+  } finally { S.w.close(); }
+});
+test('#558-3 P2-TOKEN-SEAL: a member\'s read waits on her SDK token when the page enters the bfcache ⇒ no private request is dispatched after the seal', async () => {
+  const w = privWorld({ uid: 'u_ana' }); const hold = { on: false, q: [] }; const fb = fakeFirebase({ hold }); const srv = signupServer(ANA);
+  const { S, made } = await privBoot(w, { auth: 'unresolved', runtime: { ...SU_RUNTIME, rtdbBase: 'https://rtdb.test', orderPrivate: PRIV_EP }, extra: { loadSdk: fb.loadSdk, signupFetch: srv.fetch },
+    before: async (S) => { await flush(); await signInViaSheet(S); S.click(suHost(S).querySelector('[data-su="finish"]')); await flush(); S.click('.tabbar [data-tab="home"]'); await flush(); await flush(); } });
+  try {
+    const n = () => w.reads.filter((r) => r.url.startsWith(PRIV_EP)).length, n0 = n();
+    hold.on = true;
+    await goOut(w, made[0]);
+    assert.ok(hold.q.length >= 1 && n() === n0, 'premise: her read waits on the SDK token (nothing sent yet)');
+    S.w.dispatchEvent(pageEv(S.w, 'pagehide', true)); await flush();
+    hold.on = false; for (const r of hold.q.splice(0)) r(); await flush(); await flush(); await flush();
+    assert.equal(n(), n0, '🔴 #558-3: a private request was dispatched after the seal');
+  } finally { S.w.close(); }
+});
+test('#558-4 P2-KEY-TERMINAL: the order goes FINAL ⇒ the guest key leaves memory too (not only the device record)', async () => {
+  const w = privWorld(); const { S, made } = await privBoot(w);
+  try {
+    assert.ok(typeof S.ui.state.order.key === 'string', 'premise: the guest key in memory');
+    await goOut(w, made[0]);
+    made[0].emit('put', '/status', 'delivered'); made[0].emit('put', '/delivered_at', S.clock.t); await flush();
+    assert.ok(S.ui.state.order && S.ui.state.order.status === 'delivered', 'premise: the final screen stays');
+    assert.equal(S.ui.state.order.key, null, '🔴 #558-4: the guest key survives the terminal state in memory');
+  } finally { S.w.close(); }
+});
+// ── Codex #559: the two fence conditions the request identity does NOT subsume — Codex's killing cells ──
+test('R3-STALE-ACCEPT (#559 → f557-02): the device\'s owner stamp moves under this guest tab with NO storage event, then a held §P answer (PIN + contact) lands ⇒ the PIN write discovers the stale stamp and seals the tab, and the contact is refused at the fence', async () => {
+  const w = privWorld(); const { S, made, storage } = await privBoot(w);
+  try {
+    const d = deferred(); w.holdRes = d.p;
+    await v7Assign(w, made[0], { uid: 'u_carlos', phone: '+50496001122' });
+    assert.ok(w.reads.some((r) => r.url.startsWith(PRIV_EP)), 'premise: the read is out, its answer (PIN + contact) held');
+    storage.setItem(OWNER, 'u:u_bob');   // another tab's stamp — the storage event never delivered to this tab
+    w.holdRes = null; d.resolve(); await flush(); await flush(); await flush();
+    assert.ok(S.replaced.length >= 1, 'premise: the PIN write found the stale stamp ⇒ the tab left (restart)');
+    assert.ok(!S.ui.state.priv, '🔴 R3-STALE-ACCEPT: the contact landed in a tab that had just sealed');
+  } finally { S.w.close(); }
+});
+test('R3-UNRESOLVED-PLACEMENT (#559 → f557-10): a hosted guest return while the SDK\'s auth is still UNRESOLVED ⇒ the placement\'s PIN is refused (the asking owner is unknown), never written ownerless', async () => {
+  const w = privWorld();
+  const { storage, id, RT } = await guestPaidOrder({ charge: (b) => w.chargeFields(b) });
+  assert.ok(/^\d{4}$/.test(String(w.fields.pin)), 'premise: the hosted answer carried a PIN');
+  const fb = fakeFirebase({ authGate: { q: [] } });
+  const pay2 = async (u) => ({ status: 200, ok: true, json: async () => (u.startsWith('/x/s') ? { ok: true, state: 'paid', tracking_token: 'tok_abcdefgh12' } : { ok: false }) });
+  const B = bootShell({ storage, auth: 'guest', runtime: { ...RT, orderPrivate: PRIV_EP }, apiFetch: pay2, search: `?pay=complete&order=${id}&t=pt_1`, mountExtra: { loadSdk: fb.loadSdk, signupFetch: signupServer(ANA).fetch, payFetch: w.payFetch } });
+  w.S = B;
+  try {
+    await flush(); await flush(); await flush(800);
+    assert.ok(B.ui.state.order && B.ui.state.order.order_id === id, 'premise: the paid return placed the order (auth still unresolved)');
+    assert.equal(pinRaw(storage, id), null, '🔴 R3-UNRESOLVED-PLACEMENT: the PIN was written with no resolved owner');
+  } finally { B.w.close(); }
 });
