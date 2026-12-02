@@ -569,6 +569,10 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "ledger/seal-run.js|val|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "lib/driver-admin-ops.js|assertAdminEnabled|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -1698,10 +1702,12 @@
   ],
   "ledger/paged-scan.js|pagedScan": [
    "payouts/evidence-callables.js|myPendingCardConfirms > ledger/paged-scan.js|pagedScan",
-   "payouts/functions.js|exports.deriveEvidence > ledger/evidence.js|runDeriver > ledger/paged-scan.js|pagedScan"
+   "payouts/functions.js|exports.deriveEvidence > ledger/evidence.js|runDeriver > ledger/paged-scan.js|pagedScan",
+   "payouts/seal-function.js|exports.payoutSealRun > ledger/seal-run.js|runSealJob > ledger/seal-run.js|sealAttempt > ledger/seal-run.js|discover > ledger/paged-scan.js|pagedScan"
   ],
   "ledger/rebuild.js|readSources": [
-   "ledger/functions.js|exports.rebuildLedgerNightly > ledger/rebuild.js|runNightly > ledger/rebuild.js|rebuildOrder > ledger/rebuild.js|readSources"
+   "ledger/functions.js|exports.rebuildLedgerNightly > ledger/rebuild.js|runNightly > ledger/rebuild.js|rebuildOrder > ledger/rebuild.js|readSources",
+   "payouts/seal-function.js|exports.payoutSealRun > ledger/seal-run.js|runSealJob > ledger/seal-run.js|sealAttempt > ledger/seal-run.js|orderInput > ledger/rebuild.js|readSources"
   ],
   "ledger/rebuild.js|runNightly": [
    "ledger/functions.js|exports.rebuildLedgerNightly > ledger/rebuild.js|runNightly"
@@ -1710,7 +1716,17 @@
    "ledger/functions.js|exports.rebuildLedgerNightly > ledger/rebuild.js|runNightly > ledger/rebuild.js|touchedSet"
   ],
   "ledger/rebuild.js|v": [
-   "ledger/functions.js|exports.rebuildLedgerNightly > ledger/rebuild.js|runNightly > ledger/rebuild.js|rebuildOrder > ledger/rebuild.js|readSources > ledger/rebuild.js|v"
+   "ledger/functions.js|exports.rebuildLedgerNightly > ledger/rebuild.js|runNightly > ledger/rebuild.js|rebuildOrder > ledger/rebuild.js|readSources > ledger/rebuild.js|v",
+   "payouts/seal-function.js|exports.payoutSealRun > ledger/seal-run.js|runSealJob > ledger/seal-run.js|sealAttempt > ledger/seal-run.js|orderInput > ledger/rebuild.js|readSources > ledger/rebuild.js|v"
+  ],
+  "ledger/seal-run.js|val": [
+   "payouts/seal-function.js|exports.payoutSealRun > ledger/seal-run.js|runSealJob > ledger/seal-run.js|catchUp > ledger/seal-run.js|val",
+   "payouts/seal-function.js|exports.payoutSealRun > ledger/seal-run.js|runSealJob > ledger/seal-run.js|nextOf > ledger/seal-run.js|val",
+   "payouts/seal-function.js|exports.payoutSealRun > ledger/seal-run.js|runSealJob > ledger/seal-run.js|sealAttempt > ledger/seal-run.js|catchUp > ledger/seal-run.js|val",
+   "payouts/seal-function.js|exports.payoutSealRun > ledger/seal-run.js|runSealJob > ledger/seal-run.js|sealAttempt > ledger/seal-run.js|orderInput > ledger/seal-run.js|linkedOps > ledger/seal-run.js|val",
+   "payouts/seal-function.js|exports.payoutSealRun > ledger/seal-run.js|runSealJob > ledger/seal-run.js|sealAttempt > ledger/seal-run.js|orderInput > ledger/seal-run.js|val",
+   "payouts/seal-function.js|exports.payoutSealRun > ledger/seal-run.js|runSealJob > ledger/seal-run.js|sealAttempt > ledger/seal-run.js|val",
+   "payouts/seal-function.js|exports.payoutSealRun > ledger/seal-run.js|runSealJob > ledger/seal-run.js|val"
   ],
   "lib/driver-admin-ops.js|assertAdminEnabled": [
    "driver-ledger/functions.js|exports.getDriverPayWeek > driver-ledger/pay-gate.js|assertCanManageDriverPay > lib/driver-admin-ops.js|assertAdminEnabled",

@@ -10,6 +10,11 @@ const HUNKS = Object.freeze([
   "file": "index.js",
   "now": "\nexports.rebuildLedgerNightly = require('./ledger/functions').rebuildLedgerNightly;   // LEDGER S5: the shadow ledger's nightly rebuild (ledger/rebuild.js)\nexports.recordCashHandoff = require('./payouts/functions').recordCashHandoff; exports.myPendingCardConfirms = require('./payouts/functions').myPendingCardConfirms; exports.correctCardConfirm = require('./payouts/functions').correctCardConfirm; exports.deriveEvidence = require('./payouts/functions').deriveEvidence;   // PAYOUTS S3: the evidence layer (payouts/functions.js)\n",
   "was": "\nexports.rebuildLedgerNightly = require('./ledger/functions').rebuildLedgerNightly;   // LEDGER S5: the shadow ledger's nightly rebuild (ledger/rebuild.js)\n"
+ },
+ {
+  "file": "index.js",
+  "now": "\n\nexports.payoutSealRun = require('./payouts/seal-function').payoutSealRun;   // PAYOUTS S5: the weekly seal (payouts/seal-function.js)\n",
+  "was": "\n\n"
  }
 ].map((h) => Object.freeze(h)));
 const FILES = Object.freeze(['index.js']);

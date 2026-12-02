@@ -869,6 +869,17 @@
         ".indexOn": [
           "recorded_at"
         ]
+      },
+      "orders": {
+        ".read": false,
+        ".write": false,
+        ".indexOn": [
+          "computed_at"
+        ]
+      },
+      "payout": {
+        ".read": false,
+        ".write": false
       }
     },
     "fiscal": {

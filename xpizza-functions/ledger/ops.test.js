@@ -175,7 +175,7 @@ const BODY = (over = {}) => ({ payee_id: 'p_xpizza', rid: 'x_pizza', order_id: '
     const r = rules.ledger && rules.ledger.ops;
     assert.ok(r, '🔴 OPS-RULES: the ledger/ops block exists');
     assert.deepStrictEqual([r['.read'], r['.write'], r['.indexOn']], [false, false, ['recorded_at']], '🔴 OPS-RULES: server-only + the recorded_at index');
-    assert.deepStrictEqual(Object.keys(rules.ledger), ['ops'], 'only ops under ledger (S5\'s computed_at index is its own slice)');
+    assert.deepStrictEqual(Object.keys(rules.ledger), ['ops', 'orders', 'payout'], 'under ledger: ops + S5\'s orders (computed_at index) and payout (server-only)');
   });
 
   console.log(`\nledger/ops: OK (${n})`);
