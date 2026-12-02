@@ -43,12 +43,12 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
   const BASE = fs.readFileSync(path.join(__dirname, 'tools', 'pin-rollout-base.txt'), 'utf8').trim();
   // asm16 assembly (advisor 12-02, cross-lane test fix): reviewed members change these three rules files; each is allowed ONLY at the
   // exact blob of their PURE composition — git merge-file of (asm16 tip before the member, main 7d63f41b3, the member), proven by
-  // asm16-assembly/prove-rules.js (proofs/). Members composed here: B7 d6a7f4ba1 (5f) + payouts S5 bafe05163 (3a). One entry per file,
+  // asm16-assembly/prove-rules.js (proofs/). Members composed here: B7 d6a7f4ba1 (5f) + payouts S5+S8 7f7052d4c (3a, one tip; proofs/rules-B7-S5-S8.json). One entry per file,
   // REPLACED (never accumulated) when another member composes in. Any other rules change stays red; never re-based to «whatever HEAD has».
   const B7_RULES = {
-    'xpizza-reference/database.rules.json': 'cf2fbae39976488b6398778535a2d2fa26bcf313',
-    'xpizza-reference/f2-narrow/N-full.rules.json': '784655cdbc20e0d1a9427e8e4ecd3237913d695c',
-    'xpizza-reference/f2-narrow/N-human.rules.json': 'ef01fdcee4e5f2582d1342dc2e1104b77a7447c6',
+    'xpizza-reference/database.rules.json': '4d8b46a6bf2070900419831baf9d05d147604afa',
+    'xpizza-reference/f2-narrow/N-full.rules.json': '68a796bc4c951f4925b1225c4d684040aad69cc1',
+    'xpizza-reference/f2-narrow/N-human.rules.json': 'a86683101af8c31d8f8fa40ddac5bbdeb8ae4270',
   };
   for (const f of ['xpizza-reference/database.rules.json', 'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']) {
     const base = cp.execFileSync('git', ['show', `${BASE}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });

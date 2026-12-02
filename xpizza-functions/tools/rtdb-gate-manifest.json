@@ -341,6 +341,10 @@
    "count": 2,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "fiscal/sherpa-issuer.js|issue|get|{}/bound/{}": {
+   "count": 1,
+   "disposition": "GATED-GET"
+  },
   "index.js|read|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -1622,6 +1626,9 @@
   ],
   "factura/manual-core.js|voidManual": [
    "factura/manual-core.js|voidManual"
+  ],
+  "fiscal/sherpa-issuer.js|issue": [
+   "fiscal/sherpa-issuer.js|issue"
   ],
   "index.js|chargeOnlineApp.all": [
    "index.js|chargeOnlineApp.all"

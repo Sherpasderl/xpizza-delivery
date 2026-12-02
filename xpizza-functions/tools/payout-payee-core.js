@@ -44,7 +44,7 @@ function parseArgs(argv, { readFile = (p) => fs.readFileSync(p, 'utf8') } = {}) 
 
 // every STATED project value (argv --project / --project=, and the project environment variables) is a well-formed Google Cloud project
 // id BEFORE tools/require-project.js runs — that shared guard echoes what it is given, so a pasted secret or a stray value must be refused
-// here, with a code (Codex #456 #8). ⇒ null | 'bad_project'
+// here, with a code (Codex #456 #8). ⇒ null | 'bad_project' | 'project_guard_refused (project_mismatch)'
 const PROJECT_ID_RE = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
 function statedProjectsOk(argv, env = process.env) {
   const vals = [];
@@ -55,7 +55,12 @@ function statedProjectsOk(argv, env = process.env) {
   for (const k of ['GOOGLE_CLOUD_PROJECT', 'GCLOUD_PROJECT']) if (env[k] !== undefined) vals.push(env[k]);
   // a missing or EMPTY value carries nothing to leak: the shared guard refuses it with its own project_guard_refused (catalog/project-guard
   // spawns every CLI with an empty project variable) — only a NON-EMPTY malformed value is refused here
-  return vals.every((v) => v === undefined || v === '' || (typeof v === 'string' && PROJECT_ID_RE.test(v))) ? null : 'bad_project';
+  if (!vals.every((v) => v === undefined || v === '' || (typeof v === 'string' && PROJECT_ID_RE.test(v)))) return 'bad_project';
+  // a WELL-FORMED value that is not the repo's own project (a pasted token that happens to fit the shape), or two stated values that
+  // disagree, would reach the shared guard's MISMATCH message, which echoes them: refuse it here with a code (Codex #524 #4). The repo's
+  // project comes from the same .firebaserc the guard reads; an unreadable one is left to the guard (its message carries no stated value)
+  let expected; try { expected = require('./require-project').expectedProject(); } catch (_) { return null; }
+  return vals.every((v) => v === undefined || v === '' || v === expected) ? null : 'project_guard_refused (project_mismatch)';   // the shared guard's own marker (catalog/project-guard: a project refusal is exit 2 + project_guard_refused), without the echo
 }
 
 // the SERVER's clock for ONE decision (Codex #452 #4 → #457 #4): RTDB's measured offset is read ONCE per clock and the time then

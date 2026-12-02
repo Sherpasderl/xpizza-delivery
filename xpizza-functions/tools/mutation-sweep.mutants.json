@@ -46679,484 +46679,365 @@
   ]
  },
  {
-  "id": "pay5-01",
-  "slice": "payouts-s5",
-  "label": "S5: the cash collection food is booked as other",
-  "file": "ledger/seal-core.js",
-  "from": "  else if (SALE_FAMILIES.has(j.family)) c.food = rp;",
-  "to": "  else if (SALE_FAMILIES.has(j.family)) c.other = rp;",
+  "id": "pay8-01",
+  "slice": "payouts-s8",
+  "label": "S8: a bound doc_key is numbered again (no retransmit)",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "  if (isObj(prior)) {",
+  "to": "  if (false) {",
   "command": [
    "node",
-   "ledger/seal-core.test.js"
+   "fiscal/sherpa-issuer.test.js"
   ],
   "kills_with": [
-   "✗ 🔴 COMPS: the cash collection"
+   "✗ 🔴 ISS-ONCE: a retransmit, no new number, even expired"
   ]
  },
  {
-  "id": "pay5-02",
-  "slice": "payouts-s5",
-  "label": "S5: a delta ignores the checkpoint (restates)",
-  "file": "ledger/seal-core.js",
-  "from": "    const d = minus(comp, prev && prev.comp);",
-  "to": "    const d = comp;",
+  "id": "pay8-02",
+  "slice": "payouts-s8",
+  "label": "S8: next is not advanced with the binding",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "  const nt = { ...t, versions: { ...t.versions, [cv]: { ...version, next: version.next + 1 } } };",
+  "to": "  const nt = { ...t, versions: { ...t.versions, [cv]: { ...version, next: version.next } } };",
   "command": [
    "node",
-   "ledger/seal-core.test.js"
+   "fiscal/sherpa-issuer.test.js"
   ],
   "kills_with": [
-   "✗ 🔴 DELTA: a stated journal is never stated twice"
+   "✗ 🔴 ISS-ONCE: next advanced in the same write"
   ]
  },
  {
-  "id": "pay5-03",
-  "slice": "payouts-s5",
-  "label": "S5: an OPS op missing from a read is reversed",
-  "file": "ledger/seal-core.js",
-  "from": "      if (c.src !== 'p') continue;",
+  "id": "pay8-03",
+  "slice": "payouts-s8",
+  "label": "S8: an expired fecha límite still issues",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "  if (!Number.isFinite(now) || !realDate(version.fecha_limite) || now >= cutoffOf(version.fecha_limite)) return { outcome: 'refused', reason: 'expired' };\n",
   "to": "",
   "command": [
    "node",
-   "ledger/seal-core.test.js"
+   "fiscal/sherpa-issuer.test.js"
   ],
   "kills_with": [
-   "✗ 🔴 DELTA: an op absent from the read is never reversed"
+   "✗ 🔴 ISS-REFUSED: expired"
   ]
  },
  {
-  "id": "pay5-04",
-  "slice": "payouts-s5",
-  "label": "S5: the third consecutive carry never alerts",
-  "file": "ledger/seal-core.js",
-  "from": "    else if (count > CARRY_ALERT_AFTER)",
-  "to": "    else if (count > 99)",
-  "command": [
-   "node",
-   "ledger/seal-core.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 CARRY: nothing stated; the 3rd carry alerts"
-  ]
- },
- {
-  "id": "pay5-05",
-  "slice": "payouts-s5",
-  "label": "S5: a journal recognized after W.end is stated in W",
-  "file": "ledger/seal-core.js",
-  "from": "      if (!INCLUSION_FAMILIES.has(j.family) && !(int(at) && at < end)) { deferred = true; continue; }",
+  "id": "pay8-04",
+  "slice": "payouts-s8",
+  "label": "S8: an exhausted range still issues",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "  if (!(Number.isSafeInteger(version.next) && version.range_start <= version.next && version.next <= version.range_end)) return { outcome: 'refused', reason: 'range_exhausted' };\n",
   "to": "",
   "command": [
    "node",
-   "ledger/seal-core.test.js"
+   "fiscal/sherpa-issuer.test.js"
   ],
   "kills_with": [
-   "✗ 🔴 WEEK: a later-recognized journal waits, and the order is carried"
+   "✗ 🔴 ISS-REFUSED: exhausted"
   ]
  },
  {
-  "id": "pay5-06",
-  "slice": "payouts-s5",
-  "label": "S5: the frozen payee is ignored (the map wins)",
-  "file": "ledger/seal-core.js",
-  "from": "  let p = typeof frozenPayee === 'string' ? frozenPayee : null;",
-  "to": "  let p = null;",
+  "id": "pay8-05",
+  "slice": "payouts-s8",
+  "label": "S8: an NC of an NC is accepted (the original need not be a factura)",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "    if (!isObj(o) || o.doc_type !== 'factura') return { outcome: 'refused', reason: 'original_not_bound' };\n",
+  "to": "    if (!isObj(o)) return { outcome: 'refused', reason: 'original_not_bound' };\n",
   "command": [
    "node",
-   "ledger/seal-core.test.js"
+   "fiscal/sherpa-issuer.test.js"
   ],
   "kills_with": [
-   "✗ 🔴 PAYEE: a frozen payee wins over the map"
+   "✗ 🔴 ISS-NC: an NC of an NC is refused"
   ]
  },
  {
-  "id": "pay5-07",
-  "slice": "payouts-s5",
-  "label": "S5: another payee's order is not skipped",
-  "file": "ledger/seal-core.js",
-  "from": "  if (p && p !== payee) return { outcome: 'other_payee', payee: p };",
+  "id": "pay8-06",
+  "slice": "payouts-s8",
+  "label": "S8: a conflicting digest is planned as a retransmit (the read-back still reports conflict; the alert is lost)",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "    const same = prior.doc_type === req.doc_type && prior.input_digest === req.input_digest;",
+  "to": "    const same = true;",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-CONFLICT: alerted"
+  ]
+ },
+ {
+  "id": "pay8-07",
+  "slice": "payouts-s8",
+  "label": "S8: the issue aborts on the SDK's null first pass",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "      if (cur === null) { plan = planIssue({}, req, now); return null; }",
+  "to": "      if (cur === null) { plan = planIssue({}, req, now); return undefined; }",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-ONCE: bound with number 1"
+  ]
+ },
+ {
+  "id": "pay8-08",
+  "slice": "payouts-s8",
+  "label": "S8: an activation overlapping another range under the same prefix is accepted",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "      if (isObj(o) && o.prefix === version.prefix && !(version.range_end < o.range_start || o.range_end < version.range_start)) { refusals.push('range_overlap'); break; }\n",
   "to": "",
   "command": [
    "node",
-   "ledger/seal-core.test.js"
+   "fiscal/sherpa-issuer.test.js"
   ],
   "kills_with": [
-   "✗ 🔴 PAYEE: the map names another payee ⇒ skipped"
+   "✗ 🔴 ISS-ACTIVATE-REFUSED: range_overlap (got "
   ]
  },
  {
-  "id": "pay5-08",
-  "slice": "payouts-s5",
-  "label": "S5: a commit ignores its predecessor",
-  "file": "ledger/seal-core.js",
-  "from": "    if (canon(priorOf(node)) !== canon(bundle.prior || null)) { out.outcome = 'prior_moved'; return undefined; }",
+  "id": "pay8-09",
+  "slice": "payouts-s8",
+  "label": "S8: the FIRST activation is taken as active, not the last",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "  const cv = t.activations[keys[keys.length - 1]].cv;",
+  "to": "  const cv = t.activations[keys[0]].cv;",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-ACTIVATE-REFUSED: a disjoint range under the same prefix activates and is the ACTIVE version"
+  ]
+ },
+ {
+  "id": "pay8-10",
+  "slice": "payouts-s8",
+  "label": "S8: a refused issue raises no alert",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "  await db.ref(`dispatcher_alerts/${id}`).transaction((cur) => (cur === null ? { type: 'fiscal_issue_refused', doc_type: type, reason, day: today, created_at: { '.sv': 'timestamp' } } : undefined));\n",
   "to": "",
   "command": [
    "node",
-   "ledger/seal-core.test.js"
+   "fiscal/sherpa-issuer.test.js"
   ],
   "kills_with": [
-   "✗ 🔴 HEAD: a stale predecessor is refused"
+   "✗ 🔴 ISS-REFUSED: one alert per reason per day, codes only"
   ]
  },
  {
-  "id": "pay5-09",
-  "slice": "payouts-s5",
-  "label": "S5: a commit ignores the lease expiry",
-  "file": "ledger/seal-core.js",
-  "from": " || node.claim.week !== week || !(node.claim.until > now)) {",
-  "to": " || node.claim.week !== week) {",
-  "command": [
-   "node",
-   "ledger/seal-core.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 HEAD: an expired lease is refused"
-  ]
- },
- {
-  "id": "pay5-10",
-  "slice": "payouts-s5",
-  "label": "S5: the commit aborts on the SDK null first pass",
-  "file": "ledger/seal-core.js",
-  "from": "    if (cur === null) { out.outcome = 'lease_lost'; return null; }\n    const node = isObj(cur) ? cur : {};\n    if (!isObj(node.claim) || node.claim.attempt_id",
-  "to": "    const node = isObj(cur) ? cur : {};\n    if (!isObj(node.claim) || node.claim.attempt_id",
-  "command": [
-   "node",
-   "ledger/seal-core.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 HEAD: the first commit"
-  ]
- },
- {
-  "id": "pay5-11",
-  "slice": "payouts-s5",
-  "label": "S5: an app pickup cash anomaly is not alerted at once",
-  "file": "ledger/seal-core.js",
-  "from": "    if (anomaly) alerts.push(",
-  "to": "    if (false) alerts.push(",
-  "command": [
-   "node",
-   "ledger/seal-core.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 ANOMALY: held + alerted at once"
-  ]
- },
- {
-  "id": "pay5-12",
-  "slice": "payouts-s5",
-  "label": "S5: a rid that differs from the order is not a conflict",
-  "file": "ledger/seal-core.js",
-  "from": "  if (!rid || rid !== order.restaurant_id) return carried(CARRY.attribution_conflict);",
-  "to": "  if (!rid) return carried(CARRY.attribution_conflict);",
-  "command": [
-   "node",
-   "ledger/seal-core.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 PAYEE: forms excluded; a conflicting rid carried"
-  ]
- },
- {
-  "id": "pay5-13",
-  "slice": "payouts-s5",
-  "label": "S5: the input digest omits the projection",
-  "file": "ledger/seal-core.js",
-  "from": "proj: normProjection(x.proj),",
-  "to": "proj: null,",
-  "command": [
-   "node",
-   "ledger/seal-core.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 DIGEST: the projection is in the input"
-  ]
- },
- {
-  "id": "pay5-14",
-  "slice": "payouts-s5",
-  "label": "S5: the seal window has no overlap",
-  "file": "ledger/seal-core.js",
-  "from": "int(prevSealedAt) ? prevSealedAt - OVERLAP_MS : liveFrom",
-  "to": "int(prevSealedAt) ? prevSealedAt : liveFrom",
-  "command": [
-   "node",
-   "ledger/seal-core.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 WINDOW: the 10-min overlap"
-  ]
- },
- {
-  "id": "pay5-15",
-  "slice": "payouts-s5",
-  "label": "S5: the seal ignores a nightly run that moved during the build",
-  "file": "ledger/seal-run.js",
-  "from": "  if (!SC.sameRun(runs0.today, runs1.today) || !SC.sameRun(runs0.tomorrow, runs1.tomorrow)) return { outcome: 'abandoned', reason: 's5_moved', attempt_id: attemptId };\n",
+  "id": "pay8-11",
+  "slice": "payouts-s8",
+  "label": "S8: an activation's version is not checked",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "  const why = invalidVersion(version); if (why) refusals.push(`version_${why}`);\n",
   "to": "",
   "command": [
    "node",
-   "ledger/seal-run.test.js"
+   "fiscal/sherpa-issuer.test.js"
   ],
   "kills_with": [
-   "✗ 🔴 SEAL-STABILITY: abandoned, nothing authoritative written"
+   "✗ 🔴 ISS-ACTIVATE-REFUSED: version_cai (got "
   ]
  },
  {
-  "id": "pay5-16",
-  "slice": "payouts-s5",
-  "label": "S5: the caches are never updated after a commit",
-  "file": "ledger/seal-run.js",
-  "from": "  await catchUp(db, payee);   // the caches + the committed alerts from the chain, the watermark last (the same path a later run repairs by)\n",
+  "id": "pay8-12",
+  "slice": "payouts-s8",
+  "label": "S8 #524-1: issuer operations on one client are not serialized",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "  const run = (QUEUES.get(db) || Promise.resolve()).then(fn, fn);",
+  "to": "  const run = Promise.resolve().then(fn);",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-SERIAL: one issuer transaction in flight at a time"
+  ]
+ },
+ {
+  "id": "pay8-13",
+  "slice": "payouts-s8",
+  "label": "S8 #524-2: the HN date is read once, not per pass",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "    let plan = null; let today = null; let size = 0;\n    const res = await db.ref(NODE).transaction((cur) => {\n      const now = clock();",
+  "to": "    let plan = null; let today = null; let size = 0; const once = clock();\n    const res = await db.ref(NODE).transaction((cur) => {\n      const now = once;",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-MIDNIGHT: the retry after the cutoff refuses, nothing written"
+  ]
+ },
+ {
+  "id": "pay8-14",
+  "slice": "payouts-s8",
+  "label": "S8 #524-1: an issued binding is taken from the callback's view, not read back",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "      const binding = (await require('../lib/rtdb-gate').gatedGet(db.ref(`${NODE}/bound/${req.doc_key}`))).val();",
+  "to": "      const binding = plan.node ? plan.node.bound[req.doc_key] : (await require('../lib/rtdb-gate').gatedGet(db.ref(`${NODE}/bound/${req.doc_key}`))).val();",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-ONCE: bound with number 1"
+  ]
+ },
+ {
+  "id": "pay8-15",
+  "slice": "payouts-s8",
+  "label": "S8 #524-3: activation success decided from a later read (superseded ⇒ refused)",
+  "file": "tools/sherpa-cai-core.js",
+  "from": "    return { cv, superseded: !now || now.cv !== cv, active: now };",
+  "to": "    if (!now || now.cv !== cv) throw refused(['not_active_after_write']); return { cv, superseded: false, active: now };",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-ACTIVATE-SUPERSEDED: success + the superseded note"
+  ]
+ },
+ {
+  "id": "pay8-16",
+  "slice": "payouts-s8",
+  "label": "S8 #524-4: a well-formed project value disagreeing with the expected project is not refused value-free",
+  "file": "tools/payout-payee-core.js",
+  "from": "  return vals.every((v) => v === undefined || v === '' || v === expected) ? null : 'project_guard_refused (project_mismatch)';",
+  "to": "  return null;",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 CLI-EXEC: a well-formed pasted value as --project ⇒ exit 2 + the shared marker project_guard_refused (project_mismatch)"
+  ]
+ },
+ {
+  "id": "pay8-17",
+  "slice": "payouts-s8",
+  "label": "S8 #537: the cutoff has no 7-day margin (issues up to the fecha límite itself)",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": " + HN_OFFSET_MS - EXPIRY_MARGIN_DAYS * 24 * 3600000;",
+  "to": " + HN_OFFSET_MS;",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-REFUSED: expired",
+   "✗ 🔴 ISS-MIDNIGHT: the retry after the cutoff refuses, nothing written",
+   "✗ 🔴 ISS-MIDNIGHT-COMMIT: a pass inside the cutoff margin refuses, nothing written"
+  ]
+ },
+ {
+  "id": "pay8-18",
+  "slice": "payouts-s8",
+  "label": "S8 #537: a pass exactly at the cutoff still issues",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "now >= cutoffOf(version.fecha_limite)",
+  "to": "now > cutoffOf(version.fecha_limite)",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-EXPIRY-CUTOFF: the cutoff refuses, nothing written"
+  ]
+ },
+ {
+  "id": "pay8-19",
+  "slice": "payouts-s8",
+  "label": "S8 #533: the CLI does not warn at exactly 14 days left",
+  "file": "tools/sherpa-cai-core.js",
+  "from": "d <= EXPIRY_WARN_DAYS",
+  "to": "d < EXPIRY_WARN_DAYS",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 CLI-EXPIRY-WARN: 14 days ⇒ the warning (got "
+  ]
+ },
+ {
+  "id": "pay8-20",
+  "slice": "payouts-s8",
+  "label": "S8 #537: the issuer starts a transaction while offline",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "    if (!(await connected(db))) return { outcome: 'refused', reason: 'offline' };   // never START a transaction offline (#537)\n",
   "to": "",
   "command": [
    "node",
-   "ledger/seal-run.test.js"
+   "fiscal/sherpa-issuer.test.js"
   ],
   "kills_with": [
-   "✗ 🔴 SEAL-COMMIT: the caches follow the committed bundle",
-   "✗ 🔴 SEAL-CARRY: never stated twice"
+   "✗ 🔴 ISS-OFFLINE: offline ⇒ refused before any transaction, nothing written, no alert"
   ]
  },
  {
-  "id": "pay5-17",
-  "slice": "payouts-s5",
-  "label": "S5: a live lease of another invocation is taken anyway",
-  "file": "ledger/seal-run.js",
-  "from": "    if (isObj(cur) && int(cur.until) && cur.until > now && cur.invocation_id !== invocationId) { mine = false; return undefined; }",
-  "to": "    if (false) { mine = false; return undefined; }",
+  "id": "pay8-21",
+  "slice": "payouts-s8",
+  "label": "S8 #537: any .info/connected value counts as connected",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "if (snap.val() === true) finish(true);",
+  "to": "finish(true);",
   "command": [
    "node",
-   "ledger/seal-run.test.js"
+   "fiscal/sherpa-issuer.test.js"
   ],
   "kills_with": [
-   "✗ 🔴 SEAL-LEASE: one invocation at a time"
+   "✗ 🔴 ISS-OFFLINE: offline ⇒ refused before any transaction, nothing written, no alert"
   ]
  },
  {
-  "id": "pay5-18",
-  "slice": "payouts-s5",
-  "label": "S5: a payee with no live_from is sealed anyway (the cutover gate skipped)",
-  "file": "ledger/seal-run.js",
-  "from": "  if (notLive) return { outcome: 'refused', reason: notLive };\n",
-  "to": "",
+  "id": "pay8-22",
+  "slice": "payouts-s8",
+  "label": "S8 #537: off() can run before the callback exists (removing every .info/connected listener)",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "clearTimeout(timer); if (h) ref.off('value', h); resolve(v); }",
+  "to": "clearTimeout(timer); ref.off('value', h); resolve(v); }",
   "command": [
    "node",
-   "ledger/seal-run.test.js"
+   "fiscal/sherpa-issuer.test.js"
   ],
   "kills_with": [
-   "✗ 🔴 SEAL-CUTOVER-GATE: not_live ⇒ refused, nothing written"
+   "off() without a callback"
   ]
  },
  {
-  "id": "pay5-19",
-  "slice": "payouts-s5",
-  "label": "S5: a live_from off the HN week boundary is accepted",
-  "file": "ledger/seal-core.js",
-  "from": "  if (DL.weekBounds(DL.weekOf(liveFrom)).start !== liveFrom) return 'live_from_invalid';\n",
-  "to": "",
+  "id": "pay8-23",
+  "slice": "payouts-s8",
+  "label": "S8 rtdb-gate ruling: the committed-binding read-back bypasses the shared in-flight-get gate (a direct .get())",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "(await require('../lib/rtdb-gate').gatedGet(db.ref(`${NODE}/bound/${req.doc_key}`))).val()",
+  "to": "(await db.ref(`${NODE}/bound/${req.doc_key}`).get()).val()",
   "command": [
    "node",
-   "ledger/seal-run.test.js"
+   "fiscal/sherpa-issuer.test.js"
   ],
   "kills_with": [
-   "✗ 🔴 SEAL-CUTOVER-GATE: live_from_invalid ⇒ refused, nothing written"
+   "✗ 🔴 ISS-GATED: every read of the committed binding is a gatedGet"
   ]
  },
  {
-  "id": "pay5-20",
-  "slice": "payouts-s5",
-  "label": "S5: a week that ends by live_from is sealed",
-  "file": "ledger/seal-core.js",
-  "from": "  if (!(DL.weekBounds(week).end > liveFrom)) return 'before_live';\n",
-  "to": "",
+  "id": "pay8-24",
+  "slice": "payouts-s8",
+  "label": "S8 project-guard: the well-formed-mismatch pre-check refuses WITHOUT the shared project_guard_refused marker",
+  "file": "tools/payout-payee-core.js",
+  "from": "? null : 'project_guard_refused (project_mismatch)';",
+  "to": "? null : 'project_mismatch';",
   "command": [
    "node",
-   "ledger/seal-run.test.js"
+   "fiscal/sherpa-issuer.test.js"
   ],
   "kills_with": [
-   "✗ 🔴 SEAL-CUTOVER-GATE: before_live ⇒ refused, nothing written"
-  ]
- },
- {
-  "id": "pay5-21",
-  "slice": "payouts-s5",
-  "label": "S5: the job seals only the newest week, skipping older uncommitted ones",
-  "file": "ledger/seal-run.js",
-  "from": "    for (let week = await nextOf(payee); week <= last; week = DL.nextWeek(week)) {",
-  "to": "    for (let week = last; week <= last; week = DL.nextWeek(week)) {",
-  "command": [
-   "node",
-   "ledger/seal-run.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 SEAL-JOB: oldest week first, each committed; the malformed payee refused alone"
-  ]
- },
- {
-  "id": "pay5-22",
-  "slice": "payouts-s5",
-  "label": "S5: the seal's discovery scan stops after its first page (a tie group past 200 rows is lost)",
-  "file": "ledger/paged-scan.js",
-  "from": "    if (rows.length < (cursor ? page + 1 : page)) return;\n",
-  "to": "    return;\n",
-  "command": [
-   "node",
-   "ledger/seal-run.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 SEAL-DISCOVERY-TIES-1: every tied order once, none past W.end"
-  ]
- },
- {
-  "id": "pay5-23",
-  "slice": "payouts-s5",
-  "label": "S5: branch 3 applies another payee's payee-level op",
-  "file": "ledger/seal-run.js",
-  "from": "    if (typeof o.order_id === 'string') add(o.order_id, id); else if (o.payee_id === payee) payeeOps[id] = o;",
-  "to": "    if (typeof o.order_id === 'string') add(o.order_id, id); else payeeOps[id] = o;",
-  "command": [
-   "node",
-   "ledger/seal-run.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 SEAL-DISCOVERY-TIES-3: every tied payee op once, never another payee's"
-  ]
- },
- {
-  "id": "pay5-24",
-  "slice": "payouts-s5",
-  "label": "S5: branch 2 (projections changed in the seal window) is never scanned",
-  "file": "ledger/seal-run.js",
-  "from": "  for await (const [oid] of pagedScan(db, 'ledger/orders', 'computed_at', win.from, win.to)) add(oid);      // (2)\n",
-  "to": "",
-  "command": [
-   "node",
-   "ledger/seal-run.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 SEAL-DISCOVERY-TIES-2: every tied projection once"
-  ]
- },
- {
-  "id": "pay5-25",
-  "slice": "payouts-s5",
-  "label": "S5: the order's allocation is read without the hosted-attempt snapshot",
-  "file": "ledger/seal-run.js",
-  "from": "  const { order, alloc } = await RB.readSources(db, orderId);",
-  "to": "  const { order, alloc } = await EV.readOrderAlloc(db, orderId);",
-  "command": [
-   "node",
-   "ledger/seal-run.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 SEAL-HOSTED: the hosted order is in scope (BAC coverage owed), nothing committed"
-  ]
- },
- {
-  "id": "pay5-26",
-  "slice": "payouts-s5",
-  "label": "S5: the caches are not caught up from the chain before a seal",
-  "file": "ledger/seal-run.js",
-  "from": "  await catchUp(db, payee);\n  const node0",
-  "to": "  const node0",
-  "command": [
-   "node",
-   "ledger/seal-run.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 SEAL-RECOVER: ckpt — the caches caught up from the chain"
-  ]
- },
- {
-  "id": "pay5-27",
-  "slice": "payouts-s5",
-  "label": "S5: a pre-live journal without a baseline checkpoint is stated",
-  "file": "ledger/seal-core.js",
-  "from": "      if (!ckpt[jid] && int(at) && at < liveFrom) { preLive.push(jid); continue; }\n",
-  "to": "",
-  "command": [
-   "node",
-   "ledger/seal-run.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 SEAL-PRE-LIVE: only the post-live order is stated"
-  ]
- },
- {
-  "id": "pay5-28",
-  "slice": "payouts-s5",
-  "label": "S5: an anomaly is alerted only after a commit",
-  "file": "ledger/seal-run.js",
-  "from": "  await deliverAlerts(db, payee, week, plan.alerts.filter((a) => a.type === 'payout_anomaly'), now);\n",
-  "to": "",
-  "command": [
-   "node",
-   "ledger/seal-run.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 SEAL-ANOMALY-ALERT: the anomaly alert is written right after planning, before any readiness exit"
-  ]
- },
- {
-  "id": "pay5-29",
-  "slice": "payouts-s5",
-  "label": "S5: a claim is granted for any absent week (not only the chain's next)",
-  "file": "ledger/seal-core.js",
-  "from": "    if (week !== expectedWeek(node, firstWeek)) { out.outcome = 'not_next'; return cur === null ? null : undefined; }\n",
-  "to": "",
-  "command": [
-   "node",
-   "ledger/seal-run.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 SEAL-NEXT-WEEK: W+1 before W refused, nothing written"
-  ]
- },
- {
-  "id": "pay5-30",
-  "slice": "payouts-s5",
-  "label": "S5: an overdue week is never escalated",
-  "file": "ledger/seal-run.js",
-  "from": "  if (r.outcome === 'committed' || r.outcome === 'committed_already' || !SC.overdue(week, now)) return false;",
-  "to": "  return false;",
-  "command": [
-   "node",
-   "ledger/seal-run.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 SEAL-OVERDUE: escalated once at the last slot"
-  ]
- },
- {
-  "id": "pay5-31",
-  "slice": "payouts-s5",
-  "label": "S5: the job does not catch a payee up when nothing is left to seal",
-  "file": "ledger/seal-run.js",
-  "from": "    try { await catchUp(db, payee); } catch (e) { results.push({ payee, outcome: 'refused', reason: (e && e.code) || 'catch_up_failed' }); continue; }\n",
-  "to": "",
-  "command": [
-   "node",
-   "ledger/seal-run.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 SEAL-JOB-RECOVER: caught up by the job, no seal attempted"
-  ]
- },
- {
-  "id": "pay5-32",
-  "slice": "payouts-s5",
-  "label": "S5: after the budget runs out, the remaining overdue payees are not escalated",
-  "file": "ledger/seal-run.js",
-  "from": "    if (budget) { const w = await nextOf(payee); if (w <= last) await escalate(db, payee, w, { outcome: 'budget' }, clock()); continue; }",
-  "to": "    if (budget) break;",
-  "command": [
-   "node",
-   "ledger/seal-run.test.js"
-  ],
-  "kills_with": [
-   "✗ 🔴 SEAL-JOB-BUDGET: every remaining overdue payee escalated"
+   "the shared marker project_guard_refused (project_mismatch)"
   ]
  },
  {
@@ -48648,6 +48529,487 @@
   ],
   "kills_with": [
    "V10-DESK"
+  ]
+ },
+ {
+  "id": "pay5-01",
+  "slice": "payouts-s5",
+  "label": "S5: the cash collection food is booked as other",
+  "file": "ledger/seal-core.js",
+  "from": "  else if (SALE_FAMILIES.has(j.family)) c.food = rp;",
+  "to": "  else if (SALE_FAMILIES.has(j.family)) c.other = rp;",
+  "command": [
+   "node",
+   "ledger/seal-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 COMPS: the cash collection"
+  ]
+ },
+ {
+  "id": "pay5-02",
+  "slice": "payouts-s5",
+  "label": "S5: a delta ignores the checkpoint (restates)",
+  "file": "ledger/seal-core.js",
+  "from": "    const d = minus(comp, prev && prev.comp);",
+  "to": "    const d = comp;",
+  "command": [
+   "node",
+   "ledger/seal-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 DELTA: a stated journal is never stated twice"
+  ]
+ },
+ {
+  "id": "pay5-03",
+  "slice": "payouts-s5",
+  "label": "S5: an OPS op missing from a read is reversed",
+  "file": "ledger/seal-core.js",
+  "from": "      if (c.src !== 'p') continue;",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/seal-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 DELTA: an op absent from the read is never reversed"
+  ]
+ },
+ {
+  "id": "pay5-04",
+  "slice": "payouts-s5",
+  "label": "S5: the third consecutive carry never alerts",
+  "file": "ledger/seal-core.js",
+  "from": "    else if (count > CARRY_ALERT_AFTER)",
+  "to": "    else if (count > 99)",
+  "command": [
+   "node",
+   "ledger/seal-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 CARRY: nothing stated; the 3rd carry alerts"
+  ]
+ },
+ {
+  "id": "pay5-05",
+  "slice": "payouts-s5",
+  "label": "S5: a journal recognized after W.end is stated in W",
+  "file": "ledger/seal-core.js",
+  "from": "      if (!INCLUSION_FAMILIES.has(j.family) && !(int(at) && at < end)) { deferred = true; continue; }",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/seal-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 WEEK: a later-recognized journal waits, and the order is carried"
+  ]
+ },
+ {
+  "id": "pay5-06",
+  "slice": "payouts-s5",
+  "label": "S5: the frozen payee is ignored (the map wins)",
+  "file": "ledger/seal-core.js",
+  "from": "  let p = typeof frozenPayee === 'string' ? frozenPayee : null;",
+  "to": "  let p = null;",
+  "command": [
+   "node",
+   "ledger/seal-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 PAYEE: a frozen payee wins over the map"
+  ]
+ },
+ {
+  "id": "pay5-07",
+  "slice": "payouts-s5",
+  "label": "S5: another payee's order is not skipped",
+  "file": "ledger/seal-core.js",
+  "from": "  if (p && p !== payee) return { outcome: 'other_payee', payee: p };",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/seal-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 PAYEE: the map names another payee ⇒ skipped"
+  ]
+ },
+ {
+  "id": "pay5-08",
+  "slice": "payouts-s5",
+  "label": "S5: a commit ignores its predecessor",
+  "file": "ledger/seal-core.js",
+  "from": "    if (canon(priorOf(node)) !== canon(bundle.prior || null)) { out.outcome = 'prior_moved'; return undefined; }",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/seal-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 HEAD: a stale predecessor is refused"
+  ]
+ },
+ {
+  "id": "pay5-09",
+  "slice": "payouts-s5",
+  "label": "S5: a commit ignores the lease expiry",
+  "file": "ledger/seal-core.js",
+  "from": " || node.claim.week !== week || !(node.claim.until > now)) {",
+  "to": " || node.claim.week !== week) {",
+  "command": [
+   "node",
+   "ledger/seal-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 HEAD: an expired lease is refused"
+  ]
+ },
+ {
+  "id": "pay5-10",
+  "slice": "payouts-s5",
+  "label": "S5: the commit aborts on the SDK null first pass",
+  "file": "ledger/seal-core.js",
+  "from": "    if (cur === null) { out.outcome = 'lease_lost'; return null; }\n    const node = isObj(cur) ? cur : {};\n    if (!isObj(node.claim) || node.claim.attempt_id",
+  "to": "    const node = isObj(cur) ? cur : {};\n    if (!isObj(node.claim) || node.claim.attempt_id",
+  "command": [
+   "node",
+   "ledger/seal-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 HEAD: the first commit"
+  ]
+ },
+ {
+  "id": "pay5-11",
+  "slice": "payouts-s5",
+  "label": "S5: an app pickup cash anomaly is not alerted at once",
+  "file": "ledger/seal-core.js",
+  "from": "    if (anomaly) alerts.push(",
+  "to": "    if (false) alerts.push(",
+  "command": [
+   "node",
+   "ledger/seal-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ANOMALY: held + alerted at once"
+  ]
+ },
+ {
+  "id": "pay5-12",
+  "slice": "payouts-s5",
+  "label": "S5: a rid that differs from the order is not a conflict",
+  "file": "ledger/seal-core.js",
+  "from": "  if (!rid || rid !== order.restaurant_id) return carried(CARRY.attribution_conflict);",
+  "to": "  if (!rid) return carried(CARRY.attribution_conflict);",
+  "command": [
+   "node",
+   "ledger/seal-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 PAYEE: forms excluded; a conflicting rid carried"
+  ]
+ },
+ {
+  "id": "pay5-13",
+  "slice": "payouts-s5",
+  "label": "S5: the input digest omits the projection",
+  "file": "ledger/seal-core.js",
+  "from": "proj: normProjection(x.proj),",
+  "to": "proj: null,",
+  "command": [
+   "node",
+   "ledger/seal-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 DIGEST: the projection is in the input"
+  ]
+ },
+ {
+  "id": "pay5-14",
+  "slice": "payouts-s5",
+  "label": "S5: the seal window has no overlap",
+  "file": "ledger/seal-core.js",
+  "from": "int(prevSealedAt) ? prevSealedAt - OVERLAP_MS : liveFrom",
+  "to": "int(prevSealedAt) ? prevSealedAt : liveFrom",
+  "command": [
+   "node",
+   "ledger/seal-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 WINDOW: the 10-min overlap"
+  ]
+ },
+ {
+  "id": "pay5-15",
+  "slice": "payouts-s5",
+  "label": "S5: the seal ignores a nightly run that moved during the build",
+  "file": "ledger/seal-run.js",
+  "from": "  if (!SC.sameRun(runs0.today, runs1.today) || !SC.sameRun(runs0.tomorrow, runs1.tomorrow)) return { outcome: 'abandoned', reason: 's5_moved', attempt_id: attemptId };\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-STABILITY: abandoned, nothing authoritative written"
+  ]
+ },
+ {
+  "id": "pay5-16",
+  "slice": "payouts-s5",
+  "label": "S5: the caches are never updated after a commit",
+  "file": "ledger/seal-run.js",
+  "from": "  await catchUp(db, payee);   // the caches + the committed alerts from the chain, the watermark last (the same path a later run repairs by)\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-COMMIT: the caches follow the committed bundle",
+   "✗ 🔴 SEAL-CARRY: never stated twice"
+  ]
+ },
+ {
+  "id": "pay5-17",
+  "slice": "payouts-s5",
+  "label": "S5: a live lease of another invocation is taken anyway",
+  "file": "ledger/seal-run.js",
+  "from": "    if (isObj(cur) && int(cur.until) && cur.until > now && cur.invocation_id !== invocationId) { mine = false; return undefined; }",
+  "to": "    if (false) { mine = false; return undefined; }",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-LEASE: one invocation at a time"
+  ]
+ },
+ {
+  "id": "pay5-18",
+  "slice": "payouts-s5",
+  "label": "S5: a payee with no live_from is sealed anyway (the cutover gate skipped)",
+  "file": "ledger/seal-run.js",
+  "from": "  if (notLive) return { outcome: 'refused', reason: notLive };\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-CUTOVER-GATE: not_live ⇒ refused, nothing written"
+  ]
+ },
+ {
+  "id": "pay5-19",
+  "slice": "payouts-s5",
+  "label": "S5: a live_from off the HN week boundary is accepted",
+  "file": "ledger/seal-core.js",
+  "from": "  if (DL.weekBounds(DL.weekOf(liveFrom)).start !== liveFrom) return 'live_from_invalid';\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-CUTOVER-GATE: live_from_invalid ⇒ refused, nothing written"
+  ]
+ },
+ {
+  "id": "pay5-20",
+  "slice": "payouts-s5",
+  "label": "S5: a week that ends by live_from is sealed",
+  "file": "ledger/seal-core.js",
+  "from": "  if (!(DL.weekBounds(week).end > liveFrom)) return 'before_live';\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-CUTOVER-GATE: before_live ⇒ refused, nothing written"
+  ]
+ },
+ {
+  "id": "pay5-21",
+  "slice": "payouts-s5",
+  "label": "S5: the job seals only the newest week, skipping older uncommitted ones",
+  "file": "ledger/seal-run.js",
+  "from": "    for (let week = await nextOf(payee); week <= last; week = DL.nextWeek(week)) {",
+  "to": "    for (let week = last; week <= last; week = DL.nextWeek(week)) {",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-JOB: oldest week first, each committed; the malformed payee refused alone"
+  ]
+ },
+ {
+  "id": "pay5-22",
+  "slice": "payouts-s5",
+  "label": "S5: the seal's discovery scan stops after its first page (a tie group past 200 rows is lost)",
+  "file": "ledger/paged-scan.js",
+  "from": "    if (rows.length < (cursor ? page + 1 : page)) return;\n",
+  "to": "    return;\n",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-DISCOVERY-TIES-1: every tied order once, none past W.end"
+  ]
+ },
+ {
+  "id": "pay5-23",
+  "slice": "payouts-s5",
+  "label": "S5: branch 3 applies another payee's payee-level op",
+  "file": "ledger/seal-run.js",
+  "from": "    if (typeof o.order_id === 'string') add(o.order_id, id); else if (o.payee_id === payee) payeeOps[id] = o;",
+  "to": "    if (typeof o.order_id === 'string') add(o.order_id, id); else payeeOps[id] = o;",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-DISCOVERY-TIES-3: every tied payee op once, never another payee's"
+  ]
+ },
+ {
+  "id": "pay5-24",
+  "slice": "payouts-s5",
+  "label": "S5: branch 2 (projections changed in the seal window) is never scanned",
+  "file": "ledger/seal-run.js",
+  "from": "  for await (const [oid] of pagedScan(db, 'ledger/orders', 'computed_at', win.from, win.to)) add(oid);      // (2)\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-DISCOVERY-TIES-2: every tied projection once"
+  ]
+ },
+ {
+  "id": "pay5-25",
+  "slice": "payouts-s5",
+  "label": "S5: the order's allocation is read without the hosted-attempt snapshot",
+  "file": "ledger/seal-run.js",
+  "from": "  const { order, alloc } = await RB.readSources(db, orderId);",
+  "to": "  const { order, alloc } = await EV.readOrderAlloc(db, orderId);",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-HOSTED: the hosted order is in scope (BAC coverage owed), nothing committed"
+  ]
+ },
+ {
+  "id": "pay5-26",
+  "slice": "payouts-s5",
+  "label": "S5: the caches are not caught up from the chain before a seal",
+  "file": "ledger/seal-run.js",
+  "from": "  await catchUp(db, payee);\n  const node0",
+  "to": "  const node0",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-RECOVER: ckpt — the caches caught up from the chain"
+  ]
+ },
+ {
+  "id": "pay5-27",
+  "slice": "payouts-s5",
+  "label": "S5: a pre-live journal without a baseline checkpoint is stated",
+  "file": "ledger/seal-core.js",
+  "from": "      if (!ckpt[jid] && int(at) && at < liveFrom) { preLive.push(jid); continue; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-PRE-LIVE: only the post-live order is stated"
+  ]
+ },
+ {
+  "id": "pay5-28",
+  "slice": "payouts-s5",
+  "label": "S5: an anomaly is alerted only after a commit",
+  "file": "ledger/seal-run.js",
+  "from": "  await deliverAlerts(db, payee, week, plan.alerts.filter((a) => a.type === 'payout_anomaly'), now);\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-ANOMALY-ALERT: the anomaly alert is written right after planning, before any readiness exit"
+  ]
+ },
+ {
+  "id": "pay5-29",
+  "slice": "payouts-s5",
+  "label": "S5: a claim is granted for any absent week (not only the chain's next)",
+  "file": "ledger/seal-core.js",
+  "from": "    if (week !== expectedWeek(node, firstWeek)) { out.outcome = 'not_next'; return cur === null ? null : undefined; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-NEXT-WEEK: W+1 before W refused, nothing written"
+  ]
+ },
+ {
+  "id": "pay5-30",
+  "slice": "payouts-s5",
+  "label": "S5: an overdue week is never escalated",
+  "file": "ledger/seal-run.js",
+  "from": "  if (r.outcome === 'committed' || r.outcome === 'committed_already' || !SC.overdue(week, now)) return false;",
+  "to": "  return false;",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-OVERDUE: escalated once at the last slot"
+  ]
+ },
+ {
+  "id": "pay5-31",
+  "slice": "payouts-s5",
+  "label": "S5: the job does not catch a payee up when nothing is left to seal",
+  "file": "ledger/seal-run.js",
+  "from": "    try { await catchUp(db, payee); } catch (e) { results.push({ payee, outcome: 'refused', reason: (e && e.code) || 'catch_up_failed' }); continue; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-JOB-RECOVER: caught up by the job, no seal attempted"
+  ]
+ },
+ {
+  "id": "pay5-32",
+  "slice": "payouts-s5",
+  "label": "S5: after the budget runs out, the remaining overdue payees are not escalated",
+  "file": "ledger/seal-run.js",
+  "from": "    if (budget) { const w = await nextOf(payee); if (w <= last) await escalate(db, payee, w, { outcome: 'budget' }, clock()); continue; }",
+  "to": "    if (budget) break;",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SEAL-JOB-BUDGET: every remaining overdue payee escalated"
   ]
  }
 ]
