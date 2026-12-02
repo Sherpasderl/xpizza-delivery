@@ -79,6 +79,7 @@
       ...(f.sdkPay === true ? { sdkPay: { endpoints: Object.fromEntries(SDK_ENDPOINTS.map((n) => [n, url(n)])) } } : {}),
       ...(f.signup === true ? { signup: { firebase: rt.firebase, endpoints: Object.fromEntries(CappSignupApi.ENDPOINTS.map((n) => [n, url(n)])) } } : {}),
       ...(f.cards === true && f.signup === true ? { cards: { endpoints: Object.fromEntries(CARDS_ENDPOINTS.map((n) => [n, url(n)])) } } : {}),   // dark: package-capp's CARDS_GATE
+      ...(f.accountDelete === true && f.signup === true ? { accountDelete: true } : {}),   // C-1 «Eliminar mi cuenta» (members only; its endpoint rides runtime.signup) — dark: package-capp's ACCOUNT_DELETE_GATE
     };
   }
 
@@ -126,7 +127,7 @@
           return mapper.soldKeys(menu, await res.json());
         } catch (_) { return null; }
       },
-      readPublic: (href) => fetchFn(href, { method: 'GET', cache: 'no-store' }),   // the order number's public tracking read
+      readPublic: (href, init) => fetchFn(href, { method: 'GET', cache: 'no-store', ...(init && init.signal ? { signal: init.signal } : {}) }),   // the public tracking reads; Codex #496: a caller's abort signal reaches the fetch (and so its body)
       loadSdk: () => Promise.all([importModule(`${sdk}firebase-app.js`), importModule(`${sdk}firebase-auth.js`)])
         .then(([app, authMod]) => ({ initializeApp: app.initializeApp, authMod })),
     });

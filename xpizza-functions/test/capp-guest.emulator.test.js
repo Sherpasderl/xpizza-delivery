@@ -1,7 +1,7 @@
 'use strict';
 // PLAN-guest-checkout-server r4 §2 — S2: the capp-guest gate through the REAL createOrder / chargeOnlineOrder handlers on the
 // RTDB + Firestore emulators. Run: PATH="/opt/homebrew/opt/openjdk/bin:$PATH" npm run test:capp-guest
-// The capp side is REAL: the body is capp-checkout.js @ ed70fed8's own orderBody (pinned fixture), the cart_fp its own cartSig,
+// The capp side is REAL: the body is the LANDED customer-app/capp-checkout.js's own orderBody, the cart_fp its own cartSig,
 // and the checkout ticket is issued by S1's REAL verifyCheckoutCode against the same emulator database.
 //   C  createOrder: EVERY capp guest (cash, card_delivery, a ticket-bearing body) ⇒ typed 400; the WHOLE database is byte-identical
 //      (no order, guest_verified, grant, ticket or idempotency state; a pre-gate dispatcher_alerts diagnostic is the only exclusion)
@@ -48,7 +48,7 @@ const fs = admin.firestore();
 const G = require('../checkout-guest-lib');
 const OTP = require('../otp-lib');
 const { makeCheckoutOtp } = require('../checkout-otp');
-const CAPP = require(path.join(__dirname, 'fixtures', 'capp-checkout.ed70fed8.js'));
+const CAPP = require(path.join(__dirname, '..', '..', 'customer-app', 'capp-checkout.js'));   // the LANDED writer (fixture refresh, 5f 11-28)
 const fsys = require('fs');
 const GOLDEN = path.join(__dirname, 'capp-guest-trace.golden.json');
 const CAPTURE = process.env.CAPP_GUEST_TRACE_CAPTURE || '';
@@ -334,6 +334,9 @@ const is400 = (r, reason, label) => { assert.strictEqual(r.status, 400, `${label
   for (const rid of ['x_pizza', 'la_musa']) {
     for (const [label, h, tok] of [['the form', FORM_H(rid === 'x_pizza' ? 'orders-xpizza' : 'orders-lamusa'), null], ['header-less', {}, null], ['a member with the orders-app header', APP_H, `u_${rid}`]]) {
       const c = capp(rid, `f_${rid}_${label.length}`);
+      // entry-mode r1: a FORM / header-less request is form-SHAPED — the legacy forms never send the app marker (a marker would make it an app
+      // order, and with no identity an app guest: the cells after this loop). The member keeps the app's own body.
+      const isForm = tok === null; if (isForm) delete c.body.entry_mode;
       const hh = { ...h, ...(tok ? { 'x-firebase-id-token': tok } : {}) };
       await rtdb.ref('rate_limits').remove();
       const r = await charge({ ...c.body, pickup_time: 'standard' }, hh);
@@ -344,8 +347,29 @@ const is400 = (r, reason, label) => { assert.strictEqual(r.status, 400, `${label
       const rc = await cash({ ...c.body, order_id: `fc_${rid}_${label.length}`, payment_method: 'cash' }, hh);
       // asm11 (advisor ruling A): this body is an APP PICKUP (the capp body carries the app marker), so cash is the pickup seam's for
       // every caller (owner 11-16: an app pickup is card only; a real FORM body has no app marker and keeps cash) — refused, nothing written
-      is400(rc, 'pickup_card_only', `${rid} ${label} cash`);
-      assert.strictEqual((await rtdb.ref(`orders/fc_${rid}_${label.length}`).get()).val(), null, `🔴 ${rid} ${label} cash: no order`);
+      if (isForm) {   // a form pickup paid in cash is today's form behaviour: placed
+        assert.strictEqual(rc.status, 200, `${rid} ${label} cash (form-shaped): ${rc.text.slice(0, 200)}`);
+        assert.ok((await rtdb.ref(`orders/fc_${rid}_${label.length}`).get()).exists(), `${rid} ${label} cash: the form order is placed`);
+      } else {
+        is400(rc, 'pickup_card_only', `${rid} ${label} cash`);
+        assert.strictEqual((await rtdb.ref(`orders/fc_${rid}_${label.length}`).get()).val(), null, `🔴 ${rid} ${label} cash: no order`);
+      }
+    }
+  }
+  // entry-mode r1 §1: a request that says it is the app in ANY way (here: the body marker alone — a form header, or no header) and has no
+  // verified identity is an APP GUEST: cash refused, card needs a ticket. Dropping the app header no longer skips the guest rules.
+  for (const rid of ['x_pizza', 'la_musa']) {
+    for (const [label, h] of [['a form header', FORM_H(rid === 'x_pizza' ? 'orders-xpizza' : 'orders-lamusa')], ['no header', {}]]) {
+      const tag = `g_${rid}_${label.length}`;
+      const cd = capp(rid, `${tag}_c`, { pay: 'cash', mode: 'delivery' });
+      assert.strictEqual(cd.body.entry_mode, 'app', 'premise: the app body carries the marker');
+      await rtdb.ref('rate_limits').remove(); let before = await tree();
+      is400(await cash(cd.body, h), 'guest_cash_not_allowed', `🔴 ${rid} marker + ${label}, no identity: cash`);
+      assert.strictEqual(await tree(), before, `${rid} marker + ${label}: the refused cash order wrote nothing`);
+      const ck = capp(rid, `${tag}_k`);
+      await rtdb.ref('rate_limits').remove(); before = await tree();
+      is400(await charge({ ...ck.body, pickup_time: 'standard' }, h), 'guest_ticket_invalid', `🔴 ${rid} marker + ${label}, no identity: a ticket-less card`);
+      assert.strictEqual(await tree(), before, `${rid} marker + ${label}: the refused charge wrote nothing`);
     }
   }
   // Codex r1 P2-4 differential: a NON-online body to chargeOnlineOrder — the form, header-less and a member (even with the
@@ -356,7 +380,8 @@ const is400 = (r, reason, label) => { assert.strictEqual(r.status, 400, `${label
     for (const [h, tok] of [[FORM_H(rid === 'x_pizza' ? 'orders-xpizza' : 'orders-lamusa'), null], [{}, null], [APP_H, `u_${rid}`]]) {
       await rtdb.ref('rate_limits').remove();
       const before = await tree();
-      const r = await charge({ ...c.body, payment_method: 'cash' }, { ...h, ...(tok ? { 'x-firebase-id-token': tok } : {}) });
+      const b = { ...c.body, payment_method: 'cash' }; if (tok === null) delete b.entry_mode;   // a form / header-less request is form-shaped (no app marker)
+      const r = await charge(b, { ...h, ...(tok ? { 'x-firebase-id-token': tok } : {}) });
       assert.strictEqual(r.status, 400); answers.push(r.text);
       assert.strictEqual(await tree(), before);
     }
@@ -364,7 +389,7 @@ const is400 = (r, reason, label) => { assert.strictEqual(r.status, 400, `${label
     await rtdb.ref('rate_limits').remove();
     is400(await charge({ ...c.body, payment_method: 'cash' }), 'guest_cash_not_allowed', `${rid}: the capp guest's typed reason is reachable`);
   }
-  ok('F forms / header-less / members (even with the orders-app header) are untouched: online accepted as today (cash on an app-pickup body is refused by the pickup seam), no grant, no guest_verified; a non-online charge body gets the same generic answer for all of them, the capp guest its typed reason');
+  ok('F (entry-mode r1: form requests are form-SHAPED; the marker without an identity is an app guest under any header) forms / header-less / members (even with the orders-app header) are untouched: online accepted as today (cash on an app-pickup body is refused by the pickup seam), no grant, no guest_verified; a non-online charge body gets the same generic answer for all of them, the capp guest its typed reason');
 
   FINISHED = true;
   console.log(`\ncapp-guest(emulator): OK (${n})`);

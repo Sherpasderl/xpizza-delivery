@@ -172,7 +172,19 @@ test('the live order screen = the pre-receipt CappOrder byte for byte (base blob
     for (const status of ['new', 'preparing', 'ready', 'out', 'delivered', 'collected', 'cancelled']) for (const receiptOpen of [false, true]) for (const flags of [{}, { hold: true }, { tailOnly: true }, { hold: true, tailOnly: true }]) {
       const o = { ...ORDER, redeem, pay, mode, status, driver: status === 'out' ? 'Carlos' : null, lines: [...ORDER.lines, { n: '', name: 'Sin cantidad', extras: '', total: null }] };
       const c = { ...CTX, receiptOpen, ...flags };   // Codex rcpt r2: hold / tailOnly set on the LIVE screen change nothing
-      assert.equal(CappOrder.orderHtml(o, c), BASE.orderHtml(o, c), `🔴 RC-base: live render drifted (redeem ${redeem}, ${pay}, ${mode}, ${status}, open ${receiptOpen}, ${JSON.stringify(flags)})`); n++;
+      const tag = `(redeem ${redeem}, ${pay}, ${mode}, ${status}, open ${receiptOpen}, ${JSON.stringify(flags)})`;
+      if (pay !== 'card') assert.equal(CappOrder.orderHtml(o, c), BASE.orderHtml(o, c), `🔴 RC-base: live render drifted ${tag}`);
+      else {   // Codex #494 #2 / #495 #2: 'card' reaches the LIVE screen only from the cross-device tracker (this device's own order is cash /
+        // online): its «Pago» row says «Tarjeta» and it states no «Estado» it cannot know — everything else stays the base, byte for byte
+        const now = dom(CappOrder.orderHtml(o, c)), base = dom(BASE.orderHtml(o, c));
+        const rowsK = (d, k) => [...d.querySelectorAll('.rrow')].filter((r) => r.querySelector('.k') && r.querySelector('.k').textContent === k);
+        const pay1 = rowsK(now, 'Pago');
+        assert.ok(pay1.length === 0 || (pay1.length === 1 && pay1[0].lastElementChild.textContent === 'Tarjeta'), `🔴 RC-card: «Pago» is «Tarjeta» ${tag}`);
+        assert.equal(rowsK(now, 'Estado').length, 0, `🔴 RC-card: no «Estado» on a live card order ${tag}`);
+        for (const d of [now, base]) for (const k of ['Pago', 'Estado']) for (const r of rowsK(d, k)) r.remove();
+        assert.equal(now.innerHTML, base.innerHTML, `🔴 RC-base: live render drifted outside «Pago» / «Estado» ${tag}`);
+      }
+      n++;
     }
   assert.equal(n, 896);
 });
@@ -200,5 +212,26 @@ test('S2 mount points (MOCKUP-capp-S2-adjustment r3): an sdk order\'s c.pay — 
   assert.equal(txt(dom(CappOrder.orderHtml({ ...ORDER, status: 'cancelled' }, CTX)).querySelector('.statusrow .ssub')), 'Si pagaste por adelantado, te contactaremos sobre el reembolso', 'a legacy (charged) order keeps the refund line');
   for (const bad of [null, {}, { notice: '<b>x</b>' }, { rows: '' }, { rows: 5 }, 'x']) {
     for (const status of ['new', 'cancelled']) assert.equal(CappOrder.orderHtml({ ...ORDER, status }, { ...CTX, pay: bad }), CappOrder.orderHtml({ ...ORDER, status }, CTX), `🔴 S2-mount: a malformed c.pay (${JSON.stringify(bad)}) changes nothing (${status})`);
+  }
+});
+
+// V-9 (PLAN-capp-v6-gaps-r4; v6 P:2091 «Cómo llegar · Maps · Waze»): the pickup card's directions — two links to the store's hub
+// coordinates (the directory's hub_lat / hub_lng), opened by the shell's ONE openDocument; no coordinates ⇒ no line (never a dead link)
+test('V9-LNK: a pickup order with the store\'s hub coordinates ⇒ «Cómo llegar · Maps · Waze» on the «Recoger en» card, each a link to THOSE coordinates', () => {
+  const r = dom(CappOrder.orderHtml({ ...ORDER, mode: 'pickup', pay: 'online', hubLat: 14.0723, hubLng: -87.1921 }, CTX));
+  const l = r.querySelector('.mk-card .lnks');
+  assert.ok(l, '🔴 V9-LNK: the pickup card draws no directions line');
+  assert.equal(txt(l), 'Cómo llegar · Maps · Waze', '🔴 V9-LNK: the line is v6\'s words');
+  assert.deepEqual([...l.querySelectorAll('[data-act="order-nav"]')].map((b) => [txt(b), b.dataset.to]), [['Maps', 'maps'], ['Waze', 'waze']], '🔴 V9-LNK: Maps and Waze are its two links');
+  const d = dom(CappOrder.orderHtml({ ...ORDER, mode: 'delivery', hubLat: 14.0723, hubLng: -87.1921 }, CTX));
+  assert.equal(d.querySelector('.lnks'), null, 'a delivery order never shows the store directions');
+  assert.equal(CappOrder.navUrl('maps', 14.0723, -87.1921), 'https://www.google.com/maps/dir/?api=1&destination=14.0723,-87.1921', '🔴 V9-LNK: the Maps URL');
+  assert.equal(CappOrder.navUrl('waze', 14.0723, -87.1921), 'https://waze.com/ul?ll=14.0723,-87.1921&navigate=yes', '🔴 V9-LNK: the Waze URL');
+});
+test('V9-NOGEO: a pickup order without finite hub coordinates ⇒ no directions line (and no URL)', () => {
+  for (const [la, ln] of [[null, null], [14.07, null], [NaN, -87.1], ['14.07', '-87.1'], [undefined, undefined]]) {
+    const r = dom(CappOrder.orderHtml({ ...ORDER, mode: 'pickup', pay: 'online', hubLat: la, hubLng: ln }, CTX));
+    assert.equal(r.querySelector('.lnks'), null, `🔴 V9-NOGEO: a line without coordinates (${la}, ${ln})`);
+    assert.equal(CappOrder.navUrl('maps', la, ln), null, 'no URL either');
   }
 });

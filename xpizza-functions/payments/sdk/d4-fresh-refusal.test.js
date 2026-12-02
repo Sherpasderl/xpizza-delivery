@@ -50,8 +50,13 @@ const ORDER = [
       const db = makeHonestDb(seeded ? { orders: { tb_o1: { ...pending, payment_fingerprint: 'fp1' } } } : {}, { now: () => 5 });
       let k = 0; const genId = () => `aid${++k}`; const genTok = () => 'tok';
       const out = await mod.acquireHostedAttempt(db, 'tb_o1', pending, 'fp1', 1000, flags.cartBlocked, genId, genTok, null, flags.refuseFresh, flags.controlRefuseFresh, flags.menuRefuseFresh, flags.choiceRefuseFresh, flags.extrasRefuseFresh, null, 0, flags.payerRefuseFresh);
-      return JSON.stringify({ out, root: db.root });
+      // #10 (pending-sweep, Codex #192 P2-2): the install CAS also stamps orders/{id}/active_attempt_at — the DECLARED delta vs the frozen base,
+      // dropped through the one shared helper and COUNTED (pinned below: exactly the claimed installs)
+      const root = mod === BASE ? db.root : require('../../catalog/_hosted-claim-delta').prePendingSweep('hosted.sdk_d4_parity', { data: db.root }, PS_DELTA).data;
+      if (mod !== BASE && seeded && out && out.outcome === 'claimed') CLAIMED.n += 1;   // an install on an EXISTING order (a create's pointer time is its created_at: no stamp)
+      return JSON.stringify({ out, root });
     };
+    const PS_DELTA = {}; const CLAIMED = { n: 0 };
     let n = 0;
     for (const control of [false, true]) for (const menu of [false, true]) for (const choice of [false, true]) for (const extras of [null, 'extra_not_allowed', 'eligibility_unavailable'])
       for (const cart of [[], ['tb_item_86']]) for (const floor of [false, true]) for (const payer of [false, true]) for (const seeded of [false, true]) {
@@ -61,6 +66,8 @@ const ORDER = [
         n += 1;
       }
     assert.strictEqual(n, 384, `${L}: premise — every combination ran`);
+    assert.ok(CLAIMED.n > 0, `${L}: premise — some combination installs an attempt on an existing order`);
+    assert.deepStrictEqual(PS_DELTA, { pointerByLabel: { 'hosted.sdk_d4_parity': CLAIMED.n } }, `${L}: the pointer-time delta is PINNED — exactly the ${CLAIMED.n} claimed install(s) on an existing order, nothing else dropped (${JSON.stringify(PS_DELTA)})`);
   });
 
   console.log(fails.length ? `\nFAILED ${fails.length} cell(s): ${fails.join(', ')}` : `\nd4-fresh-refusal: OK (${pass})`);

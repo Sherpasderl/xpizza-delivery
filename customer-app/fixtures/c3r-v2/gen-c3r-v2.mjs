@@ -36,7 +36,9 @@ if (!lm.e.price_snapshot || lm.e.price_snapshot.v !== 2 || !(lm.e.price_snapshot
 
 const data = { user_orders: { u_ana: db.u_ana }, orders };
 const at = (p) => p.split('/').reduce((x, k) => (x == null ? undefined : x[k]), data);
-const rtdb = { ref: (p) => ({ once: async () => { const v = at(p); const c = v === undefined ? null : JSON.parse(JSON.stringify(v)); return { val: () => c, exists: () => c !== null }; } }) };
+// the Reference's public toString() / root (the SDK's URL form) — the handlers path every read through lib/rtdb-gate (pathOf) since asm14
+const ROOT_URL = 'https://demo.firebaseio.test';
+const rtdb = { ref: (p) => ({ toString: () => (p ? `${ROOT_URL}/${p.split('/').map(encodeURIComponent).join('/')}` : ROOT_URL), root: { toString: () => ROOT_URL }, once: async () => { const v = at(p); const c = v === undefined ? null : JSON.parse(JSON.stringify(v)); return { val: () => c, exists: () => c !== null }; } }) };
 const { getMyOrders } = MO.makeMyOrders({ getDatabase: () => rtdb, getAuth: () => ({ verifyIdToken: async (t) => { if (t !== 'tok_u_ana') throw new Error('foreign'); return { uid: 'u_ana', customer: true }; } }),
   checkRateLimit: async () => ({ allowed: true }), resolveContext: async () => null });
 async function call(query) {

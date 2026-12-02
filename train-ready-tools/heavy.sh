@@ -15,6 +15,8 @@ unset NODE_OPTIONS NODE_PATH
 export JAVA_HOME=/opt/homebrew/opt/openjdk; export PATH=$JAVA_HOME/bin:$PATH
 node -e "require.resolve('firebase-admin');require.resolve('acorn');require.resolve('sharp')" 2>/dev/null || { echo "HEAVY REFUSED: node_modules does not resolve"; exit 3; }
 [ -f database.rules.json ] || { echo "HEAVY REFUSED: run npm run sync:rules"; exit 3; }
+# the emulator jar cache is SHARED by both heavy slots: prepared once, serialized, before them (tools/SLOTS-README.md, Codex #443)
+node tools/emu-cache.js check > /dev/null || { echo "HEAVY REFUSED: the emulator cache is missing or bad — run \`node tools/emu-cache.js prepare\` once, before the slots"; exit 3; }
 why=$(tip_holds "$W" "$TIP") || { echo "HEAVY REFUSED: $why"; exit 3; }
 mkdir -p "$LOGROOT"; OUT=$(mktemp -d "$LOGROOT/hv.XXXX"); echo "logs $OUT"; fail=0; n=0; untrusted=0
 # the DERIVED suite set, every run (advisor 11-19, after asm11's hand-saved 194-line list skipped 11 suites): a LIST may only be a

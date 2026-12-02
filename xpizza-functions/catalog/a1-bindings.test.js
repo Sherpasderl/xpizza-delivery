@@ -16,7 +16,7 @@ const { createFakeRtdb } = require('../test/d4b-fake-rtdb');
 const { scenarios } = require('../test/d4b-callseq');
 const { REDEMPTION_CONFIG_VERSION } = require('../rewards-redeem-config');
 const { BASE } = require('../tools/a1-inverse');
-const { preExclusiveClaim } = require('./_hosted-claim-delta');   // the declared exclusive-claim delta (FINDING-hosted-charge-recover-race)
+const { preExclusiveClaim, prePendingSweep } = require('./_hosted-claim-delta');   // the declared exclusive-claim delta (FINDING-hosted-charge-recover-race)
 const claimDelta = { n: 0 };
 const hosted = require('../pixelpay-hosted-charge');
 const direct = require('../pixelpay-charge');
@@ -53,7 +53,7 @@ let seq = 0;
 const gen = () => `att_${String(seq += 1).padStart(4, '0')}`, tok = () => 'tok';
 async function run(initial, fn) { seq = 0; const db = createFakeRtdb(initial); const result = await fn(db); return { result, calls: db.calls.slice(), data: db.dump() }; }
 const attCreated = { hosted_state: 'created', hosted_expires_at: NOW + 60000, hosted_checkout_url: 'https://pay/x', poll_token: 'pt' };
-const attExpired = { ...attCreated, hosted_expires_at: NOW - 1 };
+const attExpired = { ...attCreated, hosted_expires_at: NOW - 16 * 60000 };   // past B3's 15-min callback grace (pending-sweep): both the base and this tree rotate
 
 // ── 1. the differential ──
 (async () => {
@@ -61,7 +61,7 @@ const attExpired = { ...attCreated, hosted_expires_at: NOW - 1 };
     const mine = await scenarios({ hosted, direct, reserve, REDEMPTION_CONFIG_VERSION });
     const theirs = await scenarios({ ...base, REDEMPTION_CONFIG_VERSION });
     assert.strictEqual(mine.length, theirs.length);
-    for (let i = 0; i < mine.length; i += 1) assert.deepStrictEqual([mine[i][0], preExclusiveClaim(mine[i][0], mine[i][1], claimDelta)], theirs[i], `🔴 ${mine[i][0]} differs from ${BASE}`);
+    for (let i = 0; i < mine.length; i += 1) assert.deepStrictEqual([mine[i][0], preExclusiveClaim(mine[i][0], prePendingSweep(mine[i][0], mine[i][1], claimDelta), claimDelta)], theirs[i], `🔴 ${mine[i][0]} differs from ${BASE}`);
     // + the branches d4b's scenarios do not reach, both modules side by side
     const extra = [
       ['direct.reuse', { orders: { o1: { ...ORDER, payment_fingerprint: FP, active_attempt_id: 'att_live' } }, payment_attempts: { att_live: attCreated } }, (m) => (db) => m.direct.acquireOnlineAttempt(db, 'o1', ORDER, FP, gen)],
@@ -77,10 +77,12 @@ const attExpired = { ...attCreated, hosted_expires_at: NOW - 1 };
       ['hosted.canonical_unverifiable', { orders: { o1: { ...ORDER, payment_fingerprint: OTHER, fp_format: 'canonical' } } }, (m) => (db) => m.hosted.acquireHostedAttempt(db, 'o1', ORDER, FP, NOW, [], gen, tok, () => ({ ok: false }))],
     ];
     for (const [label, initial, f] of extra) {
-      assert.deepStrictEqual(preExclusiveClaim(label, await run(initial, f({ hosted, direct, reserve })), claimDelta), await run(initial, f(base)), `🔴 ${label} differs from ${BASE}`);
+      assert.deepStrictEqual(preExclusiveClaim(label, prePendingSweep(label, await run(initial, f({ hosted, direct, reserve })), claimDelta), claimDelta), await run(initial, f(base)), `🔴 ${label} differs from ${BASE}`);
     }
     assert.deepStrictEqual(claimDelta.byLabel, { 'hosted.acquire.create': 1, 'hosted.acquire.no_fp_install': 1, 'hosted.rotate_expired': 1, 'hosted.canonical_ok': 1 },
       `the exclusive-claim delta is PINNED per scenario: exactly one claim transaction on each claiming path (got ${JSON.stringify(claimDelta.byLabel)})`);
+    assert.deepStrictEqual(claimDelta.pointerByLabel, { 'hosted.acquire.no_fp_install': 1, 'hosted.rotate_expired': 1, 'hosted.canonical_ok': 1 }, `the pointer-time delta (active_attempt_at, Codex #192 P2-2) is PINNED: the installs (no_fp_install, canonical_ok) + the rotation, never a create (got ${JSON.stringify(claimDelta.pointerByLabel)})`);
+    assert.deepStrictEqual(claimDelta.rotationAlertByLabel, { 'hosted.rotate_expired': 1 }, `the B3 rotation alert delta is PINNED: exactly one, on the issued rotation (got ${JSON.stringify(claimDelta.rotationAlertByLabel)})`);
     // the reservation lifecycle beyond d4b's four: consumed / held_paid reuse, insufficient, a cash (no expiry) reserve
     const canonical = { restaurant_id: 'x_pizza', model: 'add_free', type: 'free_pizza_choice', config_version: REDEMPTION_CONFIG_VERSION, cost: 8, discount_cents: 0, free_item_key: 'Margherita' };
     const args = { uid: 'u1', rid: 'x_pizza', orderId: 'o1', cost: 8, canonical, orderFingerprint: FP, configVersion: REDEMPTION_CONFIG_VERSION, now: NOW };

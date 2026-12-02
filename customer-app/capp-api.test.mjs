@@ -887,6 +887,12 @@ test('Codex G7 r2 P1a: an unresolved ASAP CASH send, then a sign-out — a guest
   assert.deepEqual(placeRec(R.storage), before, 'the record untouched');
 });
 test('Codex G7 r2 P1b: an unresolved ASAP cash send, then card chosen — a replay answered order_conflict / an accepted price_increased never sends an ONLINE body to createOrder', async () => {
+  { // the first send of an ONLINE body: its endpoint is the one the body names (the dispatch path follows the bytes, never a fixed URL)
+    const R = r2rig({ cur: MEMBER }, { chargeOnlineOrder: [CHECKOUT] });
+    const out = await R.api.place(asap('online'));
+    assert.ok(R.srv.of('chargeOnlineOrder').length === 1 && endpointsMatchBodies(R.srv), `🔴 R2-P1b: every request goes to the endpoint its body names (first online send) — ${JSON.stringify(R.srv.calls.filter((c) => c.body && c.body.payment_method).map((c) => [c.ep, c.body.payment_method]))}`);
+    assert.equal(out.kind, 'redirect', 'the member\'s card send placed');
+  }
   for (const second of [CONFLICT, PRICE]) {
     const R = r2rig({ cur: MEMBER }, { createOrder: ['network', second, OK_CASH], chargeOnlineOrder: [CHECKOUT] });
     assert.equal((await R.api.place(asap('cash'))).kind, 'offline', 'premise');
@@ -895,6 +901,7 @@ test('Codex G7 r2 P1b: an unresolved ASAP cash send, then card chosen — a repl
     const last = R.srv.calls.filter((c) => c.ep === 'createOrder' || c.ep === 'chargeOnlineOrder').pop();
     const rec = placeRec(R.storage);
     if (last && last.ep === 'chargeOnlineOrder') assert.equal(rec && rec.card, true, `🔴 R2-P1b: the record's bookkeeping follows the body sent (a charge ⇒ card) (${second.json.error})`);
+    if (last && last.ep === 'createOrder') assert.deepEqual([last.body.payment_method, rec && rec.card === true, rec && rec.method], ['cash', false, 'cash'], `🔴 R2-P1b: the record's bookkeeping follows the body sent (a cash replay ⇒ never a card) (${second.json.error})`);
   }
 });
 test('Codex G7 r2: a GUEST\'s own unresolved card send is the guest\'s — the same guest is never refused as «another account»', async () => {
@@ -1206,4 +1213,38 @@ test('offer_changed (Q4): each form on its endpoint ⇒ a TYPED generic error �
     const R = rig({ script: { createOrder: [{ status: 409, json: { ...OCX.scenarios.gate.body, net_total_cents: bad } }] } });
     assert.deepEqual((await R.api.place(placeArgs('cash', async () => true))).offer_changed, { form: 'cap', requote: true }, `🔴 OC-NOGUESS: net ${JSON.stringify(bad)}`);
   }
+});
+
+// ── Codex #489 (the dead-API slice r2): a TEARDOWN AFTER the token resolved — the store's destroy() lands between memberToken's answer
+// and the dispatch (queued from the token notifier, as a real nav.tab teardown does) ⇒ no member credential leaves, on every
+// member-token transport (lastTip's GET; the SDK's listCards, whose headers are built one await before its dispatch) ──
+test('Codex #489: a destroy() AFTER the token resolved — lastTip and the SDK listCards send no member credential', async () => {
+  const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), now = JWT_EXP * 1000 - 3600e3;
+  const tok = (n) => `${b({ alg: 'RS256' })}.${b({ sub: 'u1', user_id: 'u1', exp: JWT_EXP, n })}.sig`;
+  // depth: how many microtasks after the token's acceptance the teardown lands — every boundary between the answer and the dispatch
+  const later = (n, f) => (n <= 0 ? f() : queueMicrotask(() => later(n - 1, f)));
+  const rig = (depth = 1) => {
+    const sent = []; let api = null, torn = false;   // torn: the teardown has run — read AT each dispatch
+    const m = { uid: 'u1', idToken: tok(1), getIdTokenOwned: async () => ({ token: tok(2), uid: 'u1' }), onTokenChange: () => later(depth, () => { torn = true; api.destroy(); }) };
+    api = A.createApi({ config: { restaurantId: 'rid_a', endpoints: { ...E, getMyLastTip: 'https://fn.test/getMyLastTip', listCards: 'https://fn.test/listCards' } }, member: m, now: () => now,
+      fetch: async (url, init = {}) => { const h = init.headers || {}; sent.push([url.split('?')[0], h['x-firebase-id-token'] || h.Authorization || null, torn]); return { status: 200, ok: true, json: async () => ({ ok: true, cents: 2000, cards: [] }) }; },
+      storage: memStorage(), sleep: async () => {}, setInterval: () => 0, clearInterval: () => {} });
+    return { api, sent, m };
+  };
+  // Codex #490: a teardown BEFORE the final dispatch sends nothing; one landing AFTER it (the request already out) is allowed. Every
+  // depth: no credential is dispatched once the teardown ran; and the window is really exercised (an early teardown ⇒ no send at all)
+  const early = { lastTip: 0, listCards: 0 };
+  for (const depth of [1, 2, 3, 4]) {
+    { const { api, sent, m } = rig(depth); await api.lastTip(); await new Promise((r) => setImmediate(r));
+      assert.equal(m.idToken, tok(2), 'premise: the token resolved (and was accepted) before the teardown');
+      assert.deepEqual(sent.filter((x) => x[1] && x[2]), [], `🔴 Codex #489 lastTip: a destroyed store's last-tip read sent her token (depth ${depth}) ${JSON.stringify(sent)}`);
+      assert.ok(sent.length <= 1, 'at most the one GET'); if (!sent.length) early.lastTip++; }
+    { const { api, sent, m } = rig(depth); await api.listCards(); await new Promise((r) => setImmediate(r));
+      assert.equal(m.idToken, tok(2), 'premise: the token resolved before the teardown');
+      assert.deepEqual(sent.filter((x) => x[1] && x[2]), [], `🔴 Codex #489 listCards: a destroyed store's card list sent her Bearer (depth ${depth}) ${JSON.stringify(sent)}`);
+      assert.ok(sent.length <= 1, 'at most the one GET'); if (!sent.length) early.listCards++; }
+  }
+  assert.ok(early.lastTip >= 1 && early.listCards >= 1, `premise: a teardown landed BEFORE the dispatch at some depth (lastTip ${early.lastTip}, listCards ${early.listCards})`);
+  { const { api, sent } = rig(); api.destroy = () => {}; await api.lastTip(); await api.listCards();   // the same rig without the teardown
+    assert.deepEqual(sent.map((s) => [s[0], !!s[1]]), [['https://fn.test/getMyLastTip', true], ['https://fn.test/listCards', true]], 'premise: a LIVE instance sends both, with her credential'); }
 });

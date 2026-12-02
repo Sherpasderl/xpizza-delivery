@@ -57,6 +57,26 @@ function isApprovalTransition(prev, next) {
     && next.state === 'active' && next.enabled === true;
 }
 
+// V-7 phone-sharing consent (OWNER 11-27: a driver must agree the customer of their ACTIVE order can see the
+// driver's phone number, and this is REQUIRED to drive). The driver writes drivers/{uid}/contact_consent = true
+// on its own (driver-writable) node; the §P owner-checked read serves the phone only when it is true; and the
+// server's startDriverShift refuses (details.code 'contact_consent_required') once the platform flag is on. The
+// CLIENT gate is the consent SCREEN itself (advisor 11-27, 6c — one gate, no client flag): it shows whenever the
+// driver would reach the working app without a recorded consent, and must be accepted to continue.
+
+// A raw drivers/{uid}/contact_consent value is "consented" ONLY when it is strictly boolean true (absent / false /
+// any other type ⇒ not consented). Mirrors the strict-true posture of the flag/enabled reads above.
+function classifyConsent(val) { return val === true; }
+
+// The consent GATE decision (PURE — the host's render() calls this synchronously, like companionDecision). Show
+// the consent screen when the driver would otherwise reach the WORKING app (reachesApp === true: an active, usable
+// session — the off-shift home, on-shift, etc.) AND has not recorded consent. A driver still in onboarding /
+// waiting / deactivated / legacy-inert (reachesApp !== true) is never gated here; a consented driver falls
+// straight through, byte-identical to today (V7-SHIFT-UNCHANGED). `consent` is the raw contact_consent value.
+function needsContactConsent(reachesApp, consent) {
+  return reachesApp === true && !classifyConsent(consent);
+}
+
 // Firebase callable errors arrive as `functions/permission-denied`, `functions/invalid-argument`, … — strip
 // the `functions/` prefix so comparisons work against both the prefixed real codes and bare ones (P1-3).
 function normalizeCode(code) { return String(code || '').replace(/^functions\//, ''); }
@@ -197,6 +217,8 @@ export {
   classifyAccount,
   companionDecision,
   isApprovalTransition,
+  classifyConsent,
+  needsContactConsent,
   classifySubmitOutcome,
   isDeactivatedDenial,
   sessionCurrent,

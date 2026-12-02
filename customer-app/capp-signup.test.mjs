@@ -186,6 +186,7 @@ test('G6 sheet — an EXISTING complete account: «¡Hola de nuevo, Ana!» (no c
   assert.equal(b.q('#su-phone').value, '9999-0000', '«Entrá de nuevo»: the device marker pre-fills the phone');
   await b.click('[data-su="phone-go"]'); await b.code('111111'); await b.click('[data-su="verify"]');
   assert.equal(b.txt('.sg .h1'), '¡Hola de nuevo, Ana!'); assert.equal(b.api.of('completeProfile').length, 0);
+  assert.ok(b.txt('.sg .sub').endsWith('Tus pedidos siguen aquí.') && !/ecompensa/.test(b.txt('.sg .sub')), `🔴 V5-WELCOME: the welcome promises rewards (${b.txt('.sg .sub')})`);   // V-5: no general promise
   await b.click('[data-su="close"]');
   assert.deepEqual(b.events, [['signed-in', { uid: 'u_ana', name: 'Ana Pérez', phone: '+50499990000', email: 'ana@gmail.com', isNew: false }], ['done', {}]], '🔴 ✕ on the done pane still signs the member in');
 });
@@ -428,9 +429,11 @@ test('runtime.signup endpoints: ENDPOINTS is the ONE source — every transport 
   await a.getMyOrders({ idToken: 't', limit: 20 });   // «Pedidos» (NOTE-getMyOrders): the member's history read
   await a.getMyRating({ idToken: 't', orderId: 'XPZ-1234' }); await a.rateOrder({ idToken: 't', orderId: 'XPZ-1234', fields: { store: 5 } });   // C-2
   await a.getMyProfile({ idToken: 't' }); await a.useMyAddress({ idToken: 't', id: 'a_abcdef', expected_rev: 0, expected_default: null });   // C-DIR-1 (3a S-ADDR-1 / S-ADDR-2; r3: the selection CAS)
+  await a.deleteMyAddress({ idToken: 't', id: 'a_abcdef', expected_rev: 0, expected_default: null }); await a.editMyAddress({ idToken: 't', id: 'a_abcdef', fields: { label: 'Casa' }, expected_rev: 0, expected_default: null });   // V-10
   await a.getMyFavorites({ idToken: 't' }); await a.setFavorite({ idToken: 't', rid: 'x_pizza', on: true });   // C-1b
   await a.pushRegister({ idToken: 't', token: 'fcm_t', platform: 'ios', app_build: '1', install_id: 'install-census-0001', pedidos: true, promociones: false }); await a.pushUnregister({ idToken: 't', token: 'fcm_t' });   // PLAN-capp-push §6b
   await a.pushSetPrefs({ idToken: 't', pedidos: true, promociones: false, expected_rev: 0 }); await a.pushGetPrefs({ idToken: 't' });
+  await a.deleteAccount({ idToken: 't' }); await a.deletionStatus({ idToken: 't' });   // C-1 (S-3's deleteAccount: POST + GET)
   assert.deepEqual([...new Set(seen)].sort(), Object.values(EP).sort(), '🔴 SU-endpoints: the requests are exactly the listed endpoints');
 });
 // ── C-2 (PLAN §C-2; 3a's getMyRating 1958b8ed + the S-A1 writer rateOrder): the member transport's two rating calls, against the REAL
@@ -490,7 +493,7 @@ test('C-3r v2 rowOf (R3.2, receipt-only): a list row NEVER carries price_snapsho
   const u = { 'orders/XP-1': { status: 'new' } };
   CB.attachCustomerAttribution(u, 'XP-1', 'u_ana', { now: 1000, total: 648, orderType: 'pickup', items_text: '2x Margherita', restaurantId: 'x_pizza', items: [{ name: 'Margherita', qty: 2, extras: [{ name: 'Mozzarella' }] }] });
   const entry = u['user_orders/u_ana/XP-1'];
-  assert.deepEqual(entry.price_snapshot, { v: 1, lines: [{ unit_cents: 29900, line_cents: 64800 }] }, 'premise: the real writer\'s snapshot');
+  assert.ok(entry.price_snapshot && entry.price_snapshot.v === 2 && entry.price_snapshot.lines.length === 1, `premise: the real writer stores a snapshot on the entry (v2 since my-orders-3a, 11-28) — ${JSON.stringify(entry.price_snapshot)}`);
   const { createSignupApi } = require('./capp-signup-api.js');
   const served = (e) => createSignupApi({ endpoints: { getMyOrders: 'https://ep.test/getMyOrders' }, fetch: async () => ({ status: 200, json: async () => JSON.parse(JSON.stringify({ ok: true, active: [], past: [MO.projectRow('XP-1', e)], next_cursor: null })) }) })
     .getMyOrders({ idToken: 't' }).then((r) => r.past[0]);
@@ -548,7 +551,7 @@ test('VC-P2 the resend countdown follows the injected now(): «Reenviar en 0:29�
 // { id, expected_rev, expected_default }, 409 stale_address). The fixture is the REAL writer (the frozen form's saveAddress / deleteAddress)
 // + 3a's REAL handlers (fixtures/addr/gen-addr.mjs at feat/addr-rev-3a @805a5015), their bodies served verbatim ──
 const ADX = JSON.parse(readFileSync(join(HERE, 'fixtures/addr/addr.json'), 'utf8'));
-const addrApi = (respond, sent = []) => require('./capp-signup-api.js').createSignupApi({ endpoints: { getMyProfile: 'https://ep.test/getMyProfile', useMyAddress: 'https://ep.test/useMyAddress' },
+const addrApi = (respond, sent = []) => require('./capp-signup-api.js').createSignupApi({ endpoints: { getMyProfile: 'https://ep.test/getMyProfile', useMyAddress: 'https://ep.test/useMyAddress', deleteMyAddress: 'https://ep.test/deleteMyAddress', editMyAddress: 'https://ep.test/editMyAddress' },
   fetch: async (u, i) => { sent.push({ u, i }); const r = respond(u, i); return { status: r.status, json: async () => JSON.parse(JSON.stringify(r.body)) }; } });
 test('C-DIR-1 getMyProfile: the served book → { addresses: [{ id, label, detected, details, lat, lng }], default_address } in the server\'s order; a malformed entry dropped; a default naming none ⇒ null; GET ?context=platform, the token in the header only', async () => {
   const sent = [], served = ADX.scenarios.profile_default_casa;
@@ -580,6 +583,32 @@ test('C-DIR-1 useMyAddress (r3 CAS): POST ?context=platform, body EXACTLY { id, 
   for (const bad of [{ id: 'not-an-id', expected_rev: 0, expected_default: C }, { id: Tb, expected_rev: -1, expected_default: C }, { id: Tb, expected_rev: 1.5, expected_default: C }, { id: Tb, expected_rev: 0, expected_default: 'x' }, { id: Tb, expected_rev: 0 }])
     assert.deepEqual(await addrApi(() => ADX.scenarios.use_trabajo, none).useMyAddress({ idToken: 'tok', ...bad }), { ok: false, reason: 'bad_request' }, `a malformed body never leaves the device: ${JSON.stringify(bad)}`);
   assert.equal(none.length, 0, 'no request for a malformed body');
+});
+
+// V-10 (3a deleteMyAddress 6cf7bfe92 + editMyAddress 0d09c0357 — the fixture's ADDR ref): the same CAS on both writes
+test('V10-API deleteMyAddress: POST ?context=platform, body EXACTLY { id, expected_rev, expected_default }; 200 ⇒ the selection after it (the selected entry ⇒ null + rev bump; another ⇒ untouched); a 200 whose pair breaks that rule is NOT success; ANY 409 ⇒ stale; a malformed body never leaves the device', async () => {
+  const sent = [], C = ADX.ids.casa, Tb = ADX.ids.trabajo;
+  assert.deepEqual(await addrApi(() => ADX.scenarios.v10_del_trabajo, sent).deleteMyAddress({ idToken: 'tok', ...ADX.scenarios.v10_del_trabajo.req }), { ok: true, default_address: C, default_address_rev: 0 }, '🔴 V10-API: another entry ⇒ the pair untouched');
+  assert.deepEqual([sent[0].u, sent[0].i.method, sent[0].i.headers['x-firebase-id-token'], JSON.parse(sent[0].i.body)], ['https://ep.test/deleteMyAddress?context=platform', 'POST', 'tok', ADX.scenarios.v10_del_trabajo.req], '🔴 V10-API: EXACTLY the recorded request');
+  assert.deepEqual(await addrApi(() => ADX.scenarios.v10_del_casa).deleteMyAddress({ idToken: 'tok', ...ADX.scenarios.v10_del_casa.req }), { ok: true, default_address: null, default_address_rev: 1 }, '🔴 V10-API: the selected entry ⇒ cleared + bumped');
+  assert.deepEqual(await addrApi(() => ADX.scenarios.v10_del_trabajo).deleteMyAddress({ idToken: 'tok', id: C, expected_rev: 0, expected_default: C }), { ok: false, reason: 'failed' }, '🔴 V10-API: a 200 that leaves the deleted selection in place is never success');
+  assert.deepEqual(await addrApi(() => ADX.scenarios.v10_del_stale_forms).deleteMyAddress({ idToken: 'tok', ...ADX.scenarios.v10_del_stale_forms.req }), { ok: false, reason: 'stale' }, '🔴 V10-API: a 409 ⇒ stale, its body never trusted');
+  assert.deepEqual(await addrApi(() => ADX.scenarios.v10_del_unknown).deleteMyAddress({ idToken: 'tok', ...ADX.scenarios.v10_del_unknown.req }), { ok: false, reason: 'not_found' }, 'an id the book does not hold');
+  const none = [];
+  for (const bad of [{ id: 'x', expected_rev: 0, expected_default: C }, { id: Tb, expected_rev: -1, expected_default: C }, { id: Tb, expected_rev: 0 }])
+    assert.deepEqual(await addrApi(() => ADX.scenarios.v10_del_trabajo, none).deleteMyAddress({ idToken: 'tok', ...bad }), { ok: false, reason: 'bad_request' }, `a malformed body never leaves: ${JSON.stringify(bad)}`);
+  assert.equal(none.length, 0, 'no request for a malformed body');
+});
+test('V10-API editMyAddress: body EXACTLY { id, fields, expected_rev, expected_default }, fields ⊂ { label 1–40, details 3–200 } ∪ the pin unit WHOLE; 200 ⇒ the selection unchanged, the rev bumped only for the selected entry; ANY 409 ⇒ stale; a field set the handler refuses never leaves the device', async () => {
+  const sent = [], C = ADX.ids.casa, Tb = ADX.ids.trabajo;
+  assert.deepEqual(await addrApi(() => ADX.scenarios.v10_edit_trabajo, sent).editMyAddress({ idToken: 'tok', ...ADX.scenarios.v10_edit_trabajo.req }), { ok: true, default_address: C, default_address_rev: 0 }, '🔴 V10-API: another entry ⇒ the rev untouched');
+  assert.deepEqual([sent[0].u, JSON.parse(sent[0].i.body)], ['https://ep.test/editMyAddress?context=platform', ADX.scenarios.v10_edit_trabajo.req], '🔴 V10-API: EXACTLY the recorded request');
+  assert.deepEqual(await addrApi(() => ADX.scenarios.v10_edit_casa_pin).editMyAddress({ idToken: 'tok', ...ADX.scenarios.v10_edit_casa_pin.req }), { ok: true, default_address: C, default_address_rev: 1 }, '🔴 V10-API: the selected entry\'s pin ⇒ the rev bumped');
+  assert.deepEqual(await addrApi(() => ADX.scenarios.v10_edit_stale).editMyAddress({ idToken: 'tok', ...ADX.scenarios.v10_edit_stale.req }), { ok: false, reason: 'stale' }, '🔴 V10-API: a 409 ⇒ stale');
+  const none = [];
+  for (const fields of [{}, { label: '' }, { label: 'x'.repeat(41) }, { details: 'ab' }, { lat: 15.5, lng: -88 }, { detected: 'x', lat: 91, lng: 0 }, { label: 'Casa', phone: '1' }])
+    assert.deepEqual(await addrApi(() => ADX.scenarios.v10_edit_trabajo, none).editMyAddress({ idToken: 'tok', id: Tb, fields, expected_rev: 0, expected_default: C }), { ok: false, reason: 'bad_request' }, `a refused field set never leaves: ${JSON.stringify(fields)}`);
+  assert.equal(none.length, 0, 'no request for a refused field set');
 });
 
 // ── C-1b (3a's getMyFavorites + setFavorite, my-favorites.js @990cf8c4): the member transport, against the REAL handler's bodies

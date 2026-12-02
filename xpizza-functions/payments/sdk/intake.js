@@ -31,7 +31,7 @@ async function authorize(req, deps) {
     let dec;
     try {
       dec = await Promise.race([
-        (async () => { const d = await deps.verifyIdToken(bearer); return { d, tomb: d && d.uid ? await deps.isTombstoned(d.uid) : false }; })(),
+        (async () => { const d = await deps.verifyIdToken(bearer); return { d, tomb: d && d.uid ? (await deps.isTombstoned(d.uid)) || (await require('../../member-auth').isMemberTombstoned(deps.db, d.uid)) : false }; })(),   // S-3: a requested account is no member (inside the deadline; a failure refuses)
         new Promise((resolve) => setTimeout(() => resolve('timeout'), deps.deadlineMs || 1500)),
       ]);
     } catch (_) { return refuse(401, 'auth_invalid'); }

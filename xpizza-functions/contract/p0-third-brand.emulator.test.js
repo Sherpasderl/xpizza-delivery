@@ -13,6 +13,15 @@ const realWhatsapp = require('../whatsapp');
 const wr = require.resolve('../whatsapp');
 require.cache[wr] = { id: wr, filename: wr, loaded: true, children: [], paths: [], exports: { ...realWhatsapp, isEnabledForRestaurant: async () => false, sendMessage: async () => ({ ok: true }) } };
 
+// entry-mode r1: the third brand has NO legacy order form, so every order for it is an APP order — placed by a signed-in customer (an app
+// guest cannot pay cash), as a DELIVERY (an app pickup is card only), priced with the Envío table. The suite has no Auth emulator: the
+// token is its own uid.
+{ const fa = require.resolve('firebase-admin/auth'); const realAuth = require('firebase-admin/auth');
+  require.cache[fa] = { id: fa, filename: fa, loaded: true, children: [], paths: [], exports: { ...realAuth, getAuth: () => ({ verifyIdToken: async (t) => ({ uid: String(t), customer: true }) }) } }; }
+const MEMBER = { 'x-firebase-id-token': 'u_r3_p0_member' };
+const ENVIO_CENTS = 3000;
+const DELIVERY = { order_type: 'delivery', lat: 14.1 + 1 / 111.195, lng: -87.2, pin_confirmed: true, address_detected: 'Col. Prueba', address_details: 'Casa 1' };   // 1 km from the hub
+
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const FAIL = (cell, msg) => `🔴 R3-P0:${cell} ${msg}`;
 
@@ -49,6 +58,7 @@ const identity = { name: 'R3 Synthetic', phone: '+50400000000', active: true, hu
     await rtdb.ref().set(null);
     await rtdb.ref(`restaurants/${T.THIRD}/identity`).set(identity);
     await rtdb.ref('restaurants/r3_unpublished/identity').set(identity);
+    await rtdb.ref('platform_config/delivery_pricing').set({ policy_version: 1, bands: [{ max_km: 7, cents: ENVIO_CENTS }], restaurants: {} });
   });
   const pub = await S.fixture(() => T.publishThirdBrand(fs, { mirror: makeRtdbMirror(rtdb) }));
   assert.ok(pub.versionId, FAIL('T1', 'the third brand published through publishVersion'));
@@ -60,11 +70,12 @@ const identity = { name: 'R3 Synthetic', phone: '+50400000000', active: true, hu
     const oid = `r3o_${shape}`;
     const item = shape === 'name' ? { name: it.display.name, qty: 2, price: it.price, extras: [] } : { id: it.key, name: it.display.name, qty: 2, price: it.price, extras: [] };
     const w = await S.writer(`createOrder ${oid}`, () => post(app.createOrder, { restaurant_id: T.THIRD, order_id: oid, customer_name: 'R3', customer_phone: shape === 'id' ? '99770011' : '99770010', customer_email: 'r@example.com',
-      items_text: `2x ${it.display.name}`, order_type: 'pickup', payment_method: 'cash', items: [item] }, H), { served: [] });
+      items_text: `2x ${it.display.name}`, ...DELIVERY, payment_method: 'cash', items: [item] }, MEMBER), { served: [] });   // NO app marker and NO app header: the manifest decides (no form ⇒ app)
     assert.strictEqual(w.r.status, 200, FAIL('T2', `createOrder ${oid} (${shape}-keyed) HTTP 200 (${w.r.status} ${w.r.text.slice(0, 200)})`));
     const o = (await rtdb.ref(`orders/${oid}`).get()).val();
     assert.ok(o && o.restaurant_id === T.THIRD, FAIL('T2', `order ${oid} persisted under ${T.THIRD}`));
-    assert.strictEqual(o.total_cents, it.price * 2 * 100, FAIL('T2', `${oid} priced from the THIRD brand's catalog: ${o.total_cents} (want ${it.price * 2 * 100})`));
+    assert.strictEqual(o.total_cents, it.price * 2 * 100 + ENVIO_CENTS, FAIL('T2', `${oid} priced from the THIRD brand's catalog + the Envío (a marker-less order to a form-less brand is app-priced): ${o.total_cents} (want ${it.price * 2 * 100 + ENVIO_CENTS})`));
+    assert.strictEqual(o.customer_uid, MEMBER['x-firebase-id-token'], FAIL('T2', `${oid} is the member's`));
     const sl = o.summary_lines || [];
     assert.ok(sl.length === 1 && sl[0].name === it.display.name && sl[0].qty === 2, FAIL('T2', `summary_lines carry the third brand's dish: ${JSON.stringify(sl)}`));
     const s = w.store.served.filter((x) => x.rid === T.THIRD);
@@ -74,7 +85,8 @@ const identity = { name: 'R3 Synthetic', phone: '+50400000000', active: true, hu
 
   // sensitivity: a rid with an identity but NO published catalog is refused — acceptance comes from the publish
   const bad = await post(app.createOrder, { restaurant_id: 'r3_unpublished', order_id: 'r3o_bad', customer_name: 'R3', customer_phone: '99770012', customer_email: 'r@example.com',
-    items_text: `1x ${it.display.name}`, order_type: 'pickup', payment_method: 'cash', items: [{ name: it.display.name, qty: 1, price: it.price, extras: [] }] }, H);
+    items_text: `1x ${it.display.name}`, ...DELIVERY, payment_method: 'cash', items: [{ name: it.display.name, qty: 1, price: it.price, extras: [] }] }, MEMBER);
+  assert.ok(!/pickup_card_only|guest_cash_not_allowed|delivery_pricing_unavailable/.test(bad.text), FAIL('T3', `the refusal must be about the missing CATALOG, not an app order rule (${bad.text.slice(0, 160)})`));
   assert.ok(bad.status >= 400, FAIL('T3', `an UNPUBLISHED rid was accepted (${bad.status} ${bad.text.slice(0, 160)})`));
   assert.ok(!(await rtdb.ref('orders/r3o_bad').get()).exists(), FAIL('T3', 'the refused order was not written'));
   ok(`T3 sensitivity: r3_unpublished (identity, no catalog) is refused (${bad.status} ${(bad.json && (bad.json.error || bad.json.reason)) || ''}) and nothing is written`);

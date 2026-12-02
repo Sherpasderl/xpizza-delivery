@@ -615,7 +615,8 @@ footer.rail-foot{color:var(--pg-muted);font-size:.8rem;padding:0 0 40px}
 .fld input,.fld textarea{min-height:48px;border:1px solid var(--line);border-radius:12px;background:var(--surf);padding:0 14px;font:500 16px var(--sans);color:var(--ink);outline:none;width:100%}
 .fld textarea{padding:12px 14px;min-height:84px;resize:none}
 .fld input:focus,.fld textarea:focus{border-color:var(--ink);background:var(--bg)}
-.fld.bad input{border-color:var(--err)}
+.fld.bad input,.fld.bad textarea{border-color:var(--err)}
+.edaddr .iconbtn[disabled]{opacity:.45;cursor:default}   /* V-10 frame 4a: the back arrow locked while the save is out, drawn dimmed (MOCKUP-capp-address-edit) */
 .req{color:var(--acc)}
 .err{font-size:13px;font-weight:500;color:var(--err);display:flex;gap:6px;align-items:flex-start}
 .note{font-size:13px;line-height:1.45;color:var(--mute)}
@@ -656,11 +657,11 @@ footer.rail-foot{color:var(--pg-muted);font-size:.8rem;padding:0 0 40px}
 @keyframes spin{to{transform:rotate(360deg)}}
 /* r3 (owner 11-19, MOCKUP-capp-identity-restart): the account-switch overlay — the whole screen in the app's background, a small ring
    and one line, until the restart lands on Inicio; no logo, no splash */
-.swap{position:fixed;inset:0;z-index:2147483000;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:0 24px calc(env(safe-area-inset-bottom,0px) + 40px);animation:swapIn .16s ease-out both}
+.swap{position:fixed;inset:0;z-index:2147483000;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:0 24px calc(env(safe-area-inset-bottom,0px) + 40px)}
 .swap .ring{width:28px;height:28px;border-width:2.5px}
-.swap p{margin:0;font-size:15px;line-height:1.4;font-weight:500;color:var(--mute);white-space:nowrap}
+.swap p{margin:0;font-size:15px;line-height:1.4;font-weight:500;color:var(--mute);white-space:nowrap;animation:swapIn .16s ease-out both}
 @keyframes swapIn{from{opacity:0}}
-@media (prefers-reduced-motion:reduce){.swap,.swap .ring{animation:none}.swap .ring{border-top-color:var(--mute)}}
+@media (prefers-reduced-motion:reduce){.swap p,.swap .ring{animation:none}.swap .ring{border-top-color:var(--mute)}}
 .center h2{margin:0;font-family:var(--head);font-style:var(--head-style);font-weight:var(--head-weight);font-size:26px}
 .center p{margin:0;font-size:15px;line-height:1.5;color:var(--mute);max-width:32ch}
 .center .steps{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--mute);margin-top:4px}
@@ -773,6 +774,7 @@ footer.rail-foot{color:var(--pg-muted);font-size:.8rem;padding:0 0 40px}
 .ocard .t span{display:block;font-size:13px;color:var(--mute)}
 .ocard .items{font-size:14px;color:var(--mute);line-height:1.4}
 .ocard .st{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--acc)}
+.ocard .note.under{margin-top:-4px}   /* MOCKUP-capp-payment-pending: the one quiet line under «Confirmando tu pago» */
 .ocard .acts{display:flex;gap:8px;flex-wrap:wrap}
 .ocard .acts .btn2{flex:1;min-width:0;white-space:nowrap}
 .ocard .acts .btn2[aria-label]{flex:0 0 48px;padding:0}
@@ -1101,6 +1103,10 @@ footer.rail-foot{color:var(--pg-muted);font-size:.8rem;padding:0 0 40px}
 .app.desk .flow .col-b{grid-column:2;position:sticky;top:24px;align-self:start;padding-top:24px}
 .app.desk .flow .paybar{grid-column:2;position:static;border:0;margin-top:0;padding-inline:16px}
 .app.desk .flow.px .flowtitle,.app.desk .flow.px .fsec,.app.desk .flow.px .paybar{grid-column:1}
+/* V-10 desktop «Editar dirección» (owner-approved option (b), 11-29, mockup 9BYv8T4V): the title column keeps only the back arrow + title (as
+   «Direcciones»); the whole step — map, fields, any line, «Guardar», «Eliminar dirección» — reads top to bottom in the right column */
+.app.desk .flow.edaddr>.topbar{grid-column:1;grid-row:1/span 4;align-self:start}
+.app.desk .flow.edaddr>:not(.topbar){grid-column:2}
 .app.desk .orderwrap{display:grid;grid-template-columns:minmax(0,1fr) 440px;height:100%}
 .app.desk .order-map{height:100%}
 .app.desk .mk-sheet{margin-top:0;border-radius:0;box-shadow:none;border-left:1px solid var(--line);overflow-y:auto;height:100%}
@@ -1538,3 +1544,55 @@ footer.rail-foot{color:var(--pg-muted);font-size:.8rem;padding:0 0 40px}
 .px-quiet .t span{display:block;font-size:13.5px;line-height:1.4;color:var(--mute);margin-top:3px;text-wrap:pretty}
 .px-quiet .lnk{border:0;background:transparent;padding:0;margin-top:8px;color:var(--acc);font:600 14px var(--sans);min-height:28px}
 .px-quiet+.rows .rowbtn[aria-disabled="true"]{opacity:.5}
+/* C-1 «Eliminar mi cuenta» (MOCKUP-capp-account-delete, owner-approved 11-24): the mockup's marked additions, scoped to the step (.del).
+   The destructive pill, its ring and .primary.busy are shared with C-3 (above); .sandline / .err / .swap / .toast are the shell's own */
+.del{display:flex;flex-direction:column}
+.del .lead{padding:16px 16px 0;display:flex;flex-direction:column;gap:8px}
+.del .lead h2{font-family:var(--head);font-weight:var(--head-weight);font-size:24px;line-height:1.2;letter-spacing:-.01em}
+.del .lead p{font-size:15px;line-height:1.45;color:var(--mute);text-wrap:pretty}
+.del .gh{font:600 13px/1 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);padding:18px 16px 4px}
+.del .fl{margin:0;padding:0 16px;list-style:none;display:flex;flex-direction:column}
+.del .fl li{display:flex;align-items:flex-start;gap:12px;min-height:38px;padding:8px 2px;border-bottom:1px solid var(--line);font-size:15px;line-height:1.4}
+.del .fl li:last-child{border-bottom:0}
+.del .fl li svg.i{width:18px;height:18px;color:var(--mute);margin-top:2px}
+.del .fl li .t{flex:1;min-width:0}
+.del .fl li .t span{display:block;font-size:13px;color:var(--mute);margin-top:1px;text-wrap:pretty}
+.del .fl li.pts{font-weight:600}
+.del .fl li.pts svg.i{color:var(--ink)}
+.del .lnk{display:inline-flex;align-items:center;min-height:36px;margin:2px 16px 0;border:0;background:transparent;padding:0;color:var(--acc);font:600 14px var(--sans);text-align:left}
+.del .acts{display:flex;flex-direction:column;gap:10px;padding:16px 16px 0}
+.del .err{margin:18px 16px -6px;font-size:14px;line-height:1.4;align-items:center}
+.del .err svg.i{width:18px;height:18px}
+.del .sandline{margin:18px 16px -6px}
+.screen:has(.tabbar) .flow.del{padding-bottom:104px}   /* the mockup's clearance: both actions clear the floating bar (Codex #430 #3) */
+/* V-9 (v6 P:2091): the pickup card's «Cómo llegar · Maps · Waze» — the two links keep the line's look (.mk-card .lnks) */
+.mk-card .lnks .lnk{border:0;background:transparent;padding:0;font:inherit;color:inherit;cursor:pointer}
+/* V-3 (MOCKUP-capp-pedidos-states 1a, owner-approved 11-27): the loading line in the list's place — the book-state line, without its rule */
+.olist .oload{padding:26px 2px;text-align:center}
+/* V-3 (c) frame 3: the guest list's heading (the shell's list-heading style), the exception line under a row that is not a plain
+   delivered order (the muted .pill.new + a short muted text, one line), and the closing line (.note, centred) */
+.olist h2.gh{font:600 13px/1 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:6px 0 -8px}
+.orow .t .x{display:flex;align-items:center;gap:8px;margin-top:3px;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.olist .onote{padding:8px 8px 0;text-align:center;text-wrap:pretty}
+/* V-3 (c) frame 5: the segbar of a tracker the phone can no longer follow is a still picture — no sweep, no live fill (MOCKUP-capp-pedidos-states) */
+.segbar.frozen .sg.active .fill{opacity:.55;transition:none}.segbar.frozen .sg.active .fill::after{content:none;animation:none}
+/* V-10 (MOCKUP-capp-address-edit C9wiJNfW, owner-approved 11-27) — 1 · the LIVE pencil: the row (use) and a 44 px pencil (edit) in one line (B1) */
+.addrrow{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.addrrow .rowbtn{border-bottom:0;flex:1;min-width:0}
+.addrrow .edbtn{width:44px;height:44px;flex:none;margin-right:-12px;border:0;background:transparent;color:var(--mute);display:flex;align-items:center;justify-content:center;border-radius:12px;padding:0}
+.addrrow .edbtn[disabled]{opacity:.45;cursor:default}
+/* 2 · the edit step: a Cuenta step (top bar + back, as «Direcciones»); one job: this address — map, name, reference, save; delete last */
+.edaddr .body{padding:16px 16px 0;display:flex;flex-direction:column;gap:12px}
+.edaddr .where{display:flex;align-items:flex-start;gap:8px;font-size:14px;line-height:1.4;color:var(--ink);text-wrap:pretty;padding:0 2px}
+.edaddr .where svg.i{width:18px;height:18px;color:var(--mute);margin-top:1px}
+.edaddr .acts{padding:16px 16px 0}
+.edaddr .err{margin:14px 16px -6px;font-size:14px;line-height:1.4;align-items:center}
+.edaddr .err svg.i{width:18px;height:18px}
+.edaddr .sandline{margin:14px 16px -6px}
+.edaddr .rows.sess{margin-top:0;padding-top:10px}
+/* 7 / 8a · the confirm sheet's address line + the in-use caution inside the sheet */
+.errsheet p b{color:var(--ink);font-weight:600}
+.errsheet .sandline{margin:2px 0 0}
+/* 9 · the empty book: the shell's .empty block, shorter, above the «Agregar dirección» row */
+.empty.book{padding:34px 24px 18px;border-bottom:1px solid var(--line)}
+.empty.book span{text-wrap:pretty;max-width:30ch}

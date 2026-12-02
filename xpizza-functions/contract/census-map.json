@@ -345,6 +345,10 @@
   "payouts": "the PAYOUTS ledger (PLAN-payouts-golive r2 §2.1(b) / r4 R5; S1): ledger/ops.js validates an OPS op body (an order-linked family carries order_id) and the tip absorb reads the order's delivered_by_driver_uid — S8's driver entitlement — to absorb a refunded, already-entitled tip; it reads no other order field and writes only ledger/ops S3 (r5–r9, advisor 11-28 A/B/C): ledger/evidence.js derives the Sherpa-app cash and card-at-door evidence ops (cash_collection / cash_handoff / card_door_receipt) from an order's payment_method / status / order_type / delivered_at / delivered_by_driver_uid / total(_cents) and the frozen allocation; the payee is resolved AS OF the order's created_at; payouts/evidence-callables.js validates a Central cash handoff against the delivering driver's own cash orders and lists a driver's own unconfirmed card-at-door orders (display_number / total_cents shown to that driver only); Codex #488: an order's payment method is the FROZEN allocation's (methodOf), its cash routing (driver / HN partition / total) is frozen once in the server-only cash_due/{order_id} (routeOf / sameRoute / freezeDue — a later live edit is held, never re-routed), a handoff request is identified by digestOf (driver, sorted order ids, received, partition plan) and its handoff_id is bound to it create-once in the server-only cash_handoffs/{handoff_id} BEFORE any partition claim (Codex #497), and correctCardConfirm records Central's audited card-at-door correction in the server-only card_door_corrections/{order_id} (order_id + the snapshot total only) S5 (r3 §2.4, r7–r9): ledger/seal-core.js (pure) decides a payee's weekly statement — per order its eligibility (alloc.mode direct excluded; the payee frozen in order_payee, else the payee map AS OF the order's created_at; a final projection; S3's open item; the order's own evidence ops by order_id / payment_method / status), the checkpoint delta and the carried list; ledger/seal-run.js (I/O) reads orders by the created_at window and their projections / linked ops by deterministic id, and writes ONLY the server-only ledger/payout/* (attempts, bundles, head, the ckpt / order_payee caches, the ckpt_mark watermark, the job lease) — never an /orders path"
  },
  "serverFunctions": {
+  "account-delete.js#blockingOrdersOf": "infra",
+  "account-delete.js#deleteAccount": "infra",
+  "account-delete.js#paymentUnresolved": "infra",
+  "account-delete.js#rewardsHeld>anon": "infra",
   "alert-prune.js#alertOrderIds": "infra",
   "alert-prune.js#orderStillFlagged": "infra",
   "alert-prune.js#unresolvedMoney": "infra",
@@ -571,7 +575,25 @@
   "ledger/projector.js#quarantineOf": "ledger",
   "ledger/projector.js#attemptFacts": "ledger",
   "ledger/projector.js#projectOrder": "ledger",
-  "ledger/projector.js#foodParts": "ledger",
+  "delivery-pin-endpoints.js#orderIdOf": "dispatch",
+  "delivery-pin-endpoints.js#wrap>anon": "dispatch",
+  "delivery-pin.js#appDelivery": "intake",
+  "delivery-pin-admin.js#answer": "infra",
+  "delivery-pin-admin.js#setDeliveryPinConfig": "infra",
+  "inbound-redact.js#redactEventData": "infra",
+  "delivery-pin.js#deadOrder": "dispatch",
+  "delivery-pin.js#issuePinIfAbsent": "dispatch",
+  "order-private.js#driverOf": "dispatch",
+  "order-private.js#taskOwner": "dispatch",
+  "payments/sdk/recovery.js#guestTarget": "payment",
+  "order-private.js#placementFields": "intake",
+  "order-private.js#getOrderPrivate": "dispatch",
+  "order-private.js#ownerOf": "dispatch",
+  "index.js#pinOnOrderStatus": "dispatch",
+  "index.js#projectDeliveryPin": "dispatch",
+  "delivery-pin.js#taskCtx": "dispatch",
+  "delivery-pin.js#stateCore": "dispatch",
+  "food-total.js#foodParts": "ledger",
   "ledger/ops.js#invalidReason": "payouts",
   "ledger/ops.js#tipAbsorbOf": "payouts",
   "ledger/evidence.js#sherpaCollected": "payouts",
@@ -636,7 +658,6 @@
   "index.js#chargeOnlineApp.use": "intake",
   "index.js#createOrderApp.all": "intake",
   "index.js#createOrderApp.use": "intake",
-  "index.js#deleteAccount": "infra",
   "index.js#deleteTasksOnOrderTerminal": "dispatch",
   "index.js#earnRewardsOnCompletion": "rewards",
   "index.js#getPublicMenu": "intake",
@@ -699,6 +720,9 @@
   "materialize.js#materializeRestaurant": "payment",
   "menu-pricing.js#summaryLines": "catalog",
   "n2-paid-strand-decision.js#isPaidStranded": "payment",
+  "payments/manual-aging.js#noteManualAging": "payment",
+  "payments/sweep-exit.js#judged": "payment",
+  "payments/sweep-exit.js#judged": "payment",
   "n2-paid-strand-decision.js#postRedrivePaidStrand": "payment",
   "order-control.js#respond": "intake",
   "order-display-number.js#displayNumberEligible": "intake",
@@ -720,6 +744,7 @@
   "pixelpay-confirm.js#escalateStaleCapture": "payment",
   "pixelpay-confirm.js#escalateStaleCapture>anon": "payment",
   "pixelpay-confirm.js#escalatable": "payment",
+  "pixelpay-hosted-charge.js#parkedForPerson": "payment",
   "pixelpay-hosted-charge.js#acquireHostedAttempt": "payment",
   "pixelpay-hosted-charge.js#acquireHostedAttempt>anon": "payment",
   "pixelpay-hosted-charge.js#classifyFromOrder": "payment",
@@ -765,6 +790,9 @@
   "payments/review-attest.js#endpoint>anon": "payment",
   "payments/review-attest.js#onPaymentStatus": "payment",
   "index.js#markReviewEpisodeOnPaymentStatus": "payment",
+  "payments/bulk-discard.js#ineligible": "payment",
+  "payments/bulk-discard.js#outcomeOf": "payment",
+  "payments/bulk-discard.js#endpoint>anon": "payment",
   "resolve-manual.js#resolveManualReconciliationCore>anon": "payment",
   "restaurant-config.js#hubSnapshot": "infra",
   "restaurant-config.js#isRoutingValid": "infra",
@@ -1524,7 +1552,12 @@
    "class": "identity",
    "reason": "customer / restaurant identity (contact) — shown as-is, not a contract fact (§1)"
   },
-  "delivered_by_name": {
+  "delivered_by_first_name": {
+   "class": "fact",
+   "facts": [
+    "DRIVER"
+   ]
+  },  "delivered_by_name": {
    "class": "fact",
    "facts": [
     "DRIVER"
@@ -1730,6 +1763,22 @@
   "cancel_parked_at": {
    "class": "stamp",
    "reason": "cancel-park option A (owner 11-19): when a refused money cancel parked the order for a person (payment_status manual_review + blocked_reason) — audit timestamp; reconcilePayments re-raises the park daily"
+  },
+  "active_attempt_at": {
+   "class": "stamp",
+   "reason": "pending-sweep (Codex #192 P2-2): the server-only time the hosted CAS set the order's active_attempt_id (create / install / rotate). The sweep's hosted window counts from it, so a fresh rotation whose attempt record is still being written is never mistaken for an aged orphan — bookkeeping, not a contract fact"
+  },
+  "sweep_park": {
+   "class": "lifecycle",
+   "reason": "pending-sweep r3: the server-only { reason, at } the sweep's ONE guarded park writes with payment_status manual_reconciliation — why a person now owns the order. Bookkeeping, not a contract fact"
+  },
+  "abandoned_by": {
+   "class": "lifecycle",
+   "reason": "pending-sweep r3 (owner 11-19): 'sweep_never_issued' — the sweep discarded a PROVABLY never-issued order to the «Descartar» end state (cancelled / abandoned) in ONE guarded transaction. Audit bookkeeping, not a contract fact"
+  },
+  "abandoned_at": {
+   "class": "stamp",
+   "reason": "pending-sweep r3: when the sweep discarded a provably never-issued order — audit timestamp"
   },
   "paid_strand_seen_at": {
    "class": "stamp",
@@ -2392,6 +2441,7 @@
  "moneyPathNonFactReads": {
   "created_at@xpizza-functions/ledger/evidence.js#deriveOrder": "PAYOUTS S3: the payee-map lookup date — the restaurant's payee is resolved AS OF the order's creation (the same authoritative date the projector dates every journal by); never an amount",
   "created_at@xpizza-functions/ledger/seal-core.js#eligibilityOf": "PAYOUTS S5: the payee-map lookup date for an order with no frozen payee — the payee AS OF the order's creation (S3's rule, the same authoritative date the projector dates every journal by); never an amount",
+  "DELIVERED@xpizza-driver/driver-complete.js#isDeliveredByMe": "V-6 lost-ack idempotency: a read of the DELIVERED member of the ORDER_STATUS enum CONSTANT (the terminal-status literal), compared against order.status in isDeliveredByMe — not a field read on an order and never an amount, a collector or a selector of money; it only decides whether an already-delivered, already-attributed order should be a no-op success on a lost-ack retry (driver-complete-lostack.test V6-D-* cases).",
   "customer_uid@xpizza-functions/payments/sdk/coordinator.js#placeOriginal": "card-cleanup r3: the customer the card token belongs to, stored WITH the token (payment_sdk_tokens {t, uid}) so the saved-card exclusion still has it after the order is purged — an identity key, never an amount; asserted by token-queue TQ-NO-UID-SAVED / TQ-NO-UID-RESUBMITTED-SAVED",
   "active_attempt_id@xpizza-functions/payments/review-attest.js#attestManualReview": "«Marcar como revisado»: a pointer read only to REFUSE the attestation while the active attempt has a reversal in flight (reversing / refund_pending); the attestation writes no money (review-attest.test RA-INFLIGHT)",
   "cancel_claim_id@xpizza-functions/payments/review-attest.js#refusal": "payment / claim state-machine internal: it gates WHETHER a materialize / refund / abandon / recovery step runs; that money effect is asserted through the OUTCOME facts (status, payment_status, refund records) in S5–S10 (P2), never through this field",
@@ -2399,6 +2449,8 @@
   "resolving_claim_id@xpizza-functions/payments/review-attest.js#refusal": "payment / claim state-machine internal: it gates WHETHER a materialize / refund / abandon / recovery step runs; that money effect is asserted through the OUTCOME facts (status, payment_status, refund records) in S5–S10 (P2), never through this field",
   "resolving_phase@xpizza-functions/payments/review-attest.js#refusal": "payment / claim state-machine internal: it gates WHETHER a materialize / refund / abandon / recovery step runs; that money effect is asserted through the OUTCOME facts (status, payment_status, refund records) in S5–S10 (P2), never through this field",
   "customer_name@xpizza-dispatch/index.html<script@0>#confirmCancelOrder": "the cancel-confirm dialog's display text — the styledConfirm sub + body (ce4c02252 move, index.html:3780/3781) name «{customer_name}» so the dispatcher sees whose order they are cancelling; display text in the confirm, never used in math — never an amount, a collector or a selector of money (the void/refund is decided by cancelOrderCore from the order's own payment state, not this name).",
+  "sweep_park@xpizza-functions/payments/bulk-discard.js#ineligible": "bulk «Descartar» (PLAN-5f-bulk-descartar r0): the D2 eligibility premise only (reason stale_no_callback + its age) — it decides WHETHER an id reaches the single «Descartar» core, whose own guards make every money decision; asserted through the outcome facts (status cancelled / payment_status abandoned) in bulk-discard.test BD-ELIGIBLE / BD-SKIP",
+  "created_at@xpizza-functions/payments/manual-aging.js#noteManualAging": "pending-sweep R2: the order's age decides only whether a person's parked order (manual_reconciliation / manual_review) raises the daily 48 h dispatcher alert — never an amount, never a status or payment change (the order is never written)",
   "resolution@xpizza-functions/ledger/projector.js#projectOrder": "ledger S3 (Codex #114 #4): the PRESENCE of resolve-manual close_fulfilled's marker (resolution offline_fulfilled) puts the order on the MANUAL HOLD — nothing is posted; never an amount or a selector of money",
   "created_at@xpizza-functions/ledger/projector.js#projectOrder": "ledger S3 (Codex #110 r2 condition): the AUTHORITATIVE order date — every journal is DATED by it (the snapshot's created_at is informational); never an amount or a selector of money",
   "active_attempt_id@xpizza-functions/ledger/projector.js#projectOrder": "ledger S3: selects WHICH paid attempt is the order's sale (the primary collection); any other paid attempt goes to customer_refund_suspense — the amounts are the PROVIDER-reported ones, never this pointer's",

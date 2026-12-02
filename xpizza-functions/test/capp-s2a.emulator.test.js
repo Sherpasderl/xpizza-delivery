@@ -47,6 +47,11 @@ const CHARGED = []; const RETURNS = []; let HOSTED_GATE = null; let PROVIDER_LOS
 let HOSTED_REACHED = 0;   // gateway calls that have STARTED (a held one is 'creating' on the server)
 stub('../whatsapp', (r) => ({ ...r, isEnabledForRestaurant: async () => false, sendMessage: async () => ({ ok: true }) }));
 stub('../pixelpay-hosted', (r) => ({ ...r, createHostedCharge: async (q) => { HOSTED_REACHED += 1; if (HOSTED_GATE) await HOSTED_GATE.p; CHARGED.push(Number(q.amountLempiras)); RETURNS.push(q.completeUrl); if (PROVIDER_LOSS) { PROVIDER_LOSS = false; throw new Error('provider response lost'); } return { ok: true, url: `https://pay.test/${q.pixelpayOrderId}` }; } }));
+// entry-mode r1: an order with no verified identity is an app GUEST (card only, with a checkout ticket). These cells are the app's money
+// transport, so every page is a signed-in member (as capp-s4): the transport attaches the id token, the server verifies it here.
+const IDT = require('./_id-token-fixture');   // the STRICT shared fixture verifier (expiry, project, the token's own claims)
+stub('firebase-admin/auth', (r) => IDT.authStub(r));
+const S2A_MEMBER = { uid: 'u_s2a', idToken: IDT.issue('u_s2a') };
 
 const app = require('../index.js');
 const admin = require('firebase-admin');
@@ -138,7 +143,7 @@ const dishOf = (m, skip = 0) => m.dishes.filter((d) => !d.launcher && !(m.weeken
 function memStorage() { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { if (STORAGE_FAIL) throw new Error('quota'); m.set(k, String(v)); }, removeItem: (k) => m.delete(k), _m: m }; }
 let PH = 0;
 function page(rid, storage = memStorage()) {
-  const api = A.createApi({ config: { restaurantId: rid, orderIdPrefix: 'TS', pendingPayKey: `${rid}_s2a_pending_pay`, hours: APP_HOURS,
+  const api = A.createApi({ member: () => S2A_MEMBER, config: { restaurantId: rid, orderIdPrefix: 'TS', pendingPayKey: `${rid}_s2a_pending_pay`, hours: APP_HOURS,
     endpoints: Object.fromEntries(Object.keys(ROUTES).map((k) => [k, `${BASE}/${k}`])) }, fetch: (u, i) => sherpa.fetch(u, i), storage, sleep: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 50))) });
   return { api, storage, rid, reload: () => page(rid, storage) };
 }
@@ -170,14 +175,16 @@ function mountUi(rid, { geo, storage = memStorage(), cfg = {} } = {}) {
   const w = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true }).window;
   for (const f of ['capp-version.js', 'capp-menu.js', 'capp-cart.js', 'capp-serialize.js', 'capp-ui.js']) w.eval(fsys.readFileSync(path.join(ROOT, 'customer-app', f), 'utf8'));
   const events = []; const nav = [];
-  const ui = w.CappUI.mount(w.document, { envelope: ENV[rid], onEvent: (n, d) => events.push([n, d]), navigate: (u) => nav.push(u),
+  const ui = w.CappUI.mount(w.document, { member: { ...S2A_MEMBER, name: 'Ana Miembro', phone: '99660000' }, envelope: ENV[rid], onEvent: (n, d) => events.push([n, d]), navigate: (u) => nav.push(u),
     geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: geo.lat, longitude: geo.lng } }) },
     config: { name: rid, unit: ['pizza', 'pizzas'], hours: APP_HOURS, addr: 'Calle 1', etaDel: [30, 45], etaPick: [15, 20], restaurantId: rid, orderIdPrefix: 'TS',
       pendingPayKey: `${rid}_s2a_pending_pay`, endpoints: Object.fromEntries(Object.keys(ROUTES).map((k) => [k, `${BASE}/${k}`])), intakeKey: process.env.MAKE_SECRET, ...cfg },
     CappCheckout: C, CappApi: A, apiOpts: { fetch: (u, i) => sherpa.fetch(u, i), storage, sleep: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 50))) } });
   const q = (sel) => w.document.querySelector(sel);
   const click = async (sel) => { assert.ok(await until(() => q(sel) && !q(sel).disabled), `premise: ${sel} is there and enabled`); q(sel).dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await new Promise((r) => setTimeout(r, 30)); };
-  const type = async (sel, v) => { assert.ok(await until(() => q(sel)), `premise: ${sel}`); q(sel).value = v; q(sel).dispatchEvent(new w.Event('input', { bubbles: true })); };
+  // a signed-in member's «Tus datos» shows their own name + number; the cells type their own, through the UI's «Cambiar»
+  const type = async (sel, v) => { if ((sel === '#f-name' || sel === '#f-phone') && !q(sel) && q('[data-act="editwho"]')) await click('[data-act="editwho"]');
+    assert.ok(await until(() => q(sel)), `premise: ${sel}`); q(sel).value = v; q(sel).dispatchEvent(new w.Event('input', { bubbles: true })); };
   return { w, ui, q, click, type, events, nav, storage };
 }
 // through the UI to a cash placement: the device fix, the form, «Hacer pedido · L X» (r7: a cash delivery never reaches the tip step), «Se ve bien»
@@ -227,6 +234,33 @@ const placeOf = (pg) => JSON.parse(pg.storage.getItem(`capp:${pg.rid}:pending_pl
     const dark = await quoteAndPlace(dp, df, cartOf('la_musa'));
     assert.deepStrictEqual([dark.out.kind, dark.T.envio > 0, dark.T.tip, (await order(dark.out.order_id)).total_cents], ['placed', true, 0, dark.T.total], 'a brand NOT in the stored map, no tip: priced by the one platform table (addendum A) — displayed == recorded');
     ok('E equality: displayed Total == placing == recorded total_cents == PixelPay × 100 (cash + card, envío + tip once); card returns to the app deployment with creds stashed first; a brand absent from the stored map is priced by the platform table');
+  }
+
+  // ── N (Codex #499 P2-1): the identity is the SERVER's verification, never the app's say-so. The SAME cash order the app just placed,
+  //    re-sent on a fresh id with a token the verifier must not turn into a member ⇒ an app GUEST ⇒ cash refused, nothing stored ──
+  {
+    await clean();
+    const pg = page('x_pizza'); const f = flowOf('cash', { tip: 0 });
+    const good = await quoteAndPlace(pg, f, cartOf('x_pizza'));
+    assert.strictEqual(good.out.kind, 'placed', `premise: the member's own order is placed (${JSON.stringify(good.out)})`);
+    assert.strictEqual((await order(good.out.order_id)).customer_uid, 'u_s2a', 'premise: attributed to the verified member');
+    const sent = LOG.filter((x) => x.ep === 'createOrder' && x.body && x.body.order_id === good.out.order_id).at(-1);
+    assert.ok(sent && sent.status === 200, 'premise: the app\'s own createOrder body');
+    const BAD = [['expired', IDT.issue('u_s2a', { expInS: -60 })], ['minted for another project', IDT.issue('u_s2a', { project: 'some-other-project' })],
+      ['no customer claim', IDT.issue('u_s2a', { customer: undefined })], ['customer: false', IDT.issue('u_s2a', { customer: false })],
+      ['not a token', 'u_s2a'], ['a subject that disagrees with user_id', IDT.issue('u_s2a', { claims: { user_id: 'u_other' } })],
+      ['not valid yet (a future nbf)', IDT.issue('u_s2a', { claims: { nbf: Math.floor(Date.now() / 1000) + 600 } })], ['a malformed nbf', IDT.issue('u_s2a', { claims: { nbf: 'soon' } })],
+      ['missing its key id', IDT.issue('u_s2a', { header: { kid: undefined } })], ['an empty key id', IDT.issue('u_s2a', { header: { kid: '' } })]];
+    // positive control for the new checks: a PAST nbf and a key id are a valid member token
+    assert.strictEqual((await IDT.verify(IDT.issue('u_s2a', { claims: { nbf: Math.floor(Date.now() / 1000) - 60 } }))).uid, 'u_s2a', 'premise: a past nbf verifies');
+    let i = 0;
+    for (const [label, tok] of BAD) {
+      await clean(); const oid = `TS-N-${i += 1}`;
+      const r = await fetch(`${BASE}/createOrder`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MAKE_SECRET}`, 'x-firebase-id-token': tok },
+        body: JSON.stringify({ ...sent.body, order_id: oid, customer_phone: `+504 9977-${String(1000 + i)}` }) });
+      assert.deepStrictEqual([r.status, await r.json(), await order(oid)], [400, { error: 'guest_cash_not_allowed' }, null], `🔴 N a token that is ${label} is NOT a member: cash refused, no order`);
+    }
+    ok('N identity: an expired / not-yet-valid / foreign-project / key-less / claim-less / non-customer / malformed token is a guest — cash refused, nothing stored (the strict fixture verifier, as production)');
   }
 
   // ── I (r3 rule i): a reload / a second page while the charge is in flight never re-sends — one gateway call ──
@@ -661,7 +695,7 @@ const placeOf = (pg) => JSON.parse(pg.storage.getItem(`capp:${pg.rid}:pending_pl
     } };
     const wStorage = memStorage(); let backoffs = 0;
     const wp = { storage: wStorage, rid: 'x_pizza', reload: () => null };
-    wp.api = A.createApi({ config: { restaurantId: 'x_pizza', orderIdPrefix: 'TS', pendingPayKey: 'x_pizza_s2a_pending_pay', hours: APP_HOURS,
+    wp.api = A.createApi({ member: () => S2A_MEMBER, config: { restaurantId: 'x_pizza', orderIdPrefix: 'TS', pendingPayKey: 'x_pizza_s2a_pending_pay', hours: APP_HOURS,
       endpoints: Object.fromEntries(Object.keys(ROUTES).map((k) => [k, `${BASE}/${k}`])) }, fetch: (u, i) => sherpa.fetch(u, i), storage: wStorage,
       sleep: async () => {   // the 202 backoff: the concurrent request completes the checkout and the customer pays it
         if (++backoffs > 1) return;
@@ -694,7 +728,7 @@ const placeOf = (pg) => JSON.parse(pg.storage.getItem(`capp:${pg.rid}:pending_pl
       while (HOSTED_REACHED < 1) await new Promise((r) => setTimeout(r, 10));   // it is 'creating' on the server
     } };
     const kStorage = memStorage();
-    const kApi = A.createApi({ config: { restaurantId: 'x_pizza', orderIdPrefix: 'TS', pendingPayKey: 'x_pizza_s2a_pending_pay', hours: APP_HOURS,
+    const kApi = A.createApi({ member: () => S2A_MEMBER, config: { restaurantId: 'x_pizza', orderIdPrefix: 'TS', pendingPayKey: 'x_pizza_s2a_pending_pay', hours: APP_HOURS,
       endpoints: Object.fromEntries(Object.keys(ROUTES).map((k) => [k, `${BASE}/${k}`])) }, fetch: (u, i) => sherpa.fetch(u, i), storage: kStorage,
       sleep: async () => { await rtdb.ref('platform_config/client_floor/orders').set(2); await new Promise((r) => setTimeout(r, 31000)); } });   // the floor rises during the 202 backoff
     const kp = { api: kApi, storage: kStorage, rid: 'x_pizza', reload: () => null };

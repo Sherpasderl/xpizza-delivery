@@ -59,4 +59,16 @@ function validateFields(f) {
   return JSON.parse(JSON.stringify(f));
 }
 
-module.exports = { SCHEMA_VERSION, SECTIONS, validateFields };
+// B1 (PLAN-brand-agnostic-convergence r9 §3-A rollback rule, #334-8) — the READER's view of a projection: every KNOWN section must be
+// present and valid (strict, exactly as validateFields); any OTHER top-level key is an unknown section, IGNORED (a later slice's new
+// section must never make a deployed reader reject the projection). Writers keep validateFields (exact: they never emit an unknown
+// section until this reader is on every consumer). → { fields: <the known sections, a deep copy>, unknown: [<sorted names>] }
+const SECTION_NAME_RE = /^[a-z][a-z0-9_]{0,39}$/;
+function readKnownSections(f) {
+  if (!isObj(f)) throw bad('sections');
+  const known = {}; for (const k of SECTIONS) if (Object.prototype.hasOwnProperty.call(f, k)) known[k] = f[k];   // a MISSING known section fails validateFields' exact set below
+  const unknown = Object.keys(f).filter((k) => !SECTIONS.includes(k)).map((k) => (SECTION_NAME_RE.test(k) ? k : '(invalid)'));
+  return { fields: validateFields(known), unknown: [...new Set(unknown)].sort() };
+}
+
+module.exports = { SCHEMA_VERSION, SECTIONS, validateFields, readKnownSections };

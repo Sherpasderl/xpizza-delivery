@@ -4014,8 +4014,8 @@
   "slice": "c5",
   "label": "retirement writes a state acquireHostedAttempt still reads as in_progress",
   "file": "hosted-charge-flow.js",
-  "from": "    .update({ hosted_state: 'failed_create', failed_create_reason: reason, updated_at: now })",
-  "to": "    .update({ hosted_state: 'creating', failed_create_reason: reason, updated_at: now })",
+  "from": "    .update({ hosted_state: 'failed_create', failed_create_reason: reason, updated_at: now, ...(createEvidence ? { create_evidence: createEvidence } : {}) })",
+  "to": "    .update({ hosted_state: 'creating', failed_create_reason: reason, updated_at: now, ...(createEvidence ? { create_evidence: createEvidence } : {}) })",
   "command": [
    "node",
    "hosted-charge-flow.test.js"
@@ -16265,7 +16265,7 @@
   "slice": "tracker",
   "label": "name from anyone",
   "file": "tracking/recompute.js",
-  "from": "  const name = !O ? null : (deps.resolveName ? await deps.resolveName(db, O) : driverNameFrom(O, driverRecord));",
+  "from": "  const name = !O ? null : (deps.resolveName ? await deps.resolveName(db, O) : driverNameFrom(O, driverRecord, await require('../driver-first-name').readFirstName(db, O)));",
   "to": "  const name = 'Uno';",
   "command": [
    "node",
@@ -16554,13 +16554,17 @@
  {
   "id": "trk-r10-c-m3-no-canonical",
   "slice": "tracker",
-  "label": "no canonical",
+  "label": "no first-name precedence (was: no canonical map — the map retired for driver_accounts first_name, PLAN-3a-capp-member-reads (5))",
   "file": "tracking/driver-name.js",
-  "from": "  if (DRIVER_DISPLAY_NAMES[uid]) return DRIVER_DISPLAY_NAMES[uid];\n",
+  "from": "  const first = normFirstName(firstName);\n  if (first) return first;\n",
   "to": "",
   "command": [
    "node",
    "tracking/driver-name.test.js"
+  ],
+  "kills_with": [
+   "× first_name",
+   "a valid first_name is step 1"
   ]
  },
  {
@@ -27558,6 +27562,8 @@
   "file": "../customer-app/capp-shell-ui.js",
   "from": "if (st === 'guest') { CappDeviceAccount.forgetProfile(storage); clearComplete(); pushAuthExit(); pushSettleSoon(); }",
   "to": "if (st === 'guest') { clearComplete(); pushAuthExit(); pushSettleSoon(); }",
+  "equivalent": true,
+  "why": "since r3 (e79cfdbbe) every profile write (signedIn, after ownBy) leaves this tab with seenUid set and the device stamped u:<uid>: its own sign-out takes leave → wipeIdentity → dropUidKeyed (which removes PROFILE_KEY); any other tab is stale (its removal is refused, it restarts) and the restart’s first guest settle (settleOwner → dropUidKeyed) removes it; line 822 is a second layer, never the only one — proven by «G6 storage fault» (the real writer under QuotaExceeded on the mark: green with this mutant, red with both clears removed; advisor 11-28)",
   "command": [
    "node",
    "--test",
@@ -27640,8 +27646,8 @@
   "slice": "g6",
   "label": "Codex G6 r1 #1: a sign-out leaves the mounted checkout's member (and token)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "function dropMember() { memberGen++; clearTokenTimers(); S.member = null; if (S.store) S.store.ui.setMember(null); identityChanged(); }",
-  "to": "function dropMember() { memberGen++; clearTokenTimers(); S.member = null; identityChanged(); }",
+  "from": "function dropMember() { memberGen++; clearTokenTimers(); S.member = null; S.rewardsHeld = null; if (S.store) S.store.ui.setMember(null); identityChanged(); }",
+  "to": "function dropMember() { memberGen++; clearTokenTimers(); S.member = null; S.rewardsHeld = null; identityChanged(); }",
   "command": [
    "node",
    "--test",
@@ -29771,9 +29777,9 @@
   "id": "gsrv-4",
   "slice": "gsrv",
   "label": "capp guest: the discriminator also fires for a member (uid present)",
-  "file": "checkout-guest-lib.js",
-  "from": "  return !!clientHdr && clientHdr.deployment === CAPP_DEPLOYMENT && uid === null;",
-  "to": "  return !!clientHdr && clientHdr.deployment === CAPP_DEPLOYMENT;",
+  "file": "entry-mode.js",
+  "from": "const isAppGuest = (mode, uid) => mode === 'app' && uid === null;",
+  "to": "const isAppGuest = (mode, uid) => mode === 'app';",
   "command": [
    "node",
    "checkout-guest-lib.test.js"
@@ -29950,13 +29956,13 @@
  {
   "id": "gsrv-19",
   "slice": "gsrv",
-  "label": "chargeUidOf: the tombstone is ignored (not the handler's identity rules)",
+  "label": "chargeUidOf: the resolved mode is not passed to the member check (entry-mode r1; the old «tombstone ignored» mutant became equivalent: under app mode the member check reads deleted_uids itself)",
   "file": "checkout-guest-gate.js",
-  "from": "          return attributionUid(dec, tomb.exists());",
-  "to": "          return attributionUid(dec, false);",
+  "from": "          return require('./member-auth').cappMemberUid(getDatabase(), mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)",
+  "to": "          return require('./member-auth').cappMemberUid(getDatabase(), 'direct', attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)",
   "command": [
    "node",
-   "checkout-guest-gate.test.js"
+   "account-delete.test.js"
   ]
  },
  {
@@ -31042,8 +31048,8 @@
   "slice": "g7",
   "label": "a rejected sign-out leaves the overlay up (the member can't use the app)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "if (!ok) { leaving = false; swap(null); return false; }",
-  "to": "if (!ok) { leaving = false; return false; }",
+  "from": "if (!ok) { leaving = false; swap(null); schedule(); return false; }",
+  "to": "if (!ok) { leaving = false; schedule(); return false; }",
   "command": [
    "node",
    "--test",
@@ -31087,7 +31093,7 @@
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "G7-promos"
+   "NOTIFS-ONE-ROW: the web member"
   ]
  },
  {
@@ -31232,8 +31238,8 @@
   "slice": "g7",
   "label": "the runtime.signup endpoint set drops setPromos (the host never builds its URL)",
   "file": "../customer-app/capp-signup-api.js",
-  "from": "'completeProfile', 'redeemSignupGrant', 'setPromos', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress']);",
-  "to": "'completeProfile', 'redeemSignupGrant', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress']);",
+  "from": "'completeProfile', 'redeemSignupGrant', 'setPromos', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress', 'deleteMyAddress', 'editMyAddress', 'deleteAccount']);",
+  "to": "'completeProfile', 'redeemSignupGrant', 'getMyOrders', 'getMyRating', 'rateOrder', 'getMyFavorites', 'setFavorite', 'registerCustomerPushToken', 'unregisterCustomerPushToken', 'setCustomerPushPrefs', 'getCustomerPushPrefs', 'getMyProfile', 'useMyAddress', 'deleteMyAddress', 'editMyAddress', 'deleteAccount']);",
   "command": [
    "node",
    "--test",
@@ -32929,8 +32935,8 @@
   "slice": "sd",
   "label": "S-D: line_cents = unit × qty (drops extras — not the line as charged)",
   "file": "reorder-normalize.js",
-  "from": "    lines.push({ unit_cents: unit * 100, line_cents: r.total * 100 });",
-  "to": "    lines.push({ unit_cents: unit * 100, line_cents: unit * 100 * one[0].qty });",
+  "from": "    lines.push({ unit_cents: unit * 100, line_cents: r.total * 100, ...(extras.length ? { extras } : {}) });",
+  "to": "    lines.push({ unit_cents: unit * 100, line_cents: unit * 100 * one[0].qty, ...(extras.length ? { extras } : {}) });",
   "command": [
    "node",
    "reorder-price-snapshot.test.js"
@@ -33782,8 +33788,8 @@
   "slice": "pc",
   "label": "config plane: a malformed projection is trusted",
   "file": "platform-config/reader.js",
-  "from": "      fields = S.validateFields(decodeFields(raw.fields));\n    } catch (_) { return fromLkg(rid); }",
-  "to": "      fields = decodeFields(raw.fields);\n    } catch (_) { return fromLkg(rid); }",
+  "from": "      const v = S.readKnownSections(decodeFields(raw.fields));            // B1: known sections strict, unknown sections ignored",
+  "to": "      const v = { fields: decodeFields(raw.fields), unknown: [] };            // B1: known sections strict, unknown sections ignored",
   "command": [
    "node",
    "platform-config/platform-config.test.js"
@@ -34010,8 +34016,8 @@
   "slice": "pc",
   "label": "§1 run 5: the reader validates the raw RTDB node (no decode ⇒ unavailable)",
   "file": "platform-config/reader.js",
-  "from": "      fields = S.validateFields(decodeFields(raw.fields));",
-  "to": "      fields = S.validateFields(raw.fields);",
+  "from": "S.readKnownSections(decodeFields(raw.fields))",
+  "to": "S.readKnownSections(raw.fields)",
   "command": [
    "node",
    "platform-config/platform-config.test.js"
@@ -34826,18 +34832,19 @@
   "slice": "promo",
   "label": "PLAN-capp-store-promo-feeinfo: Codex promo r4 #1 reverted: the identity is never rechecked after the token await (a signed-out member's token is accepted and SENT)",
   "file": "../customer-app/capp-api.js",
-  "from": "      const current = () => memberOf() === m;",
+  "from": "      const current = () => live(m);",
   "to": "      const current = () => true;",
+  "equivalent": true,
+  "why": "2026-11-28 (advisor, Codex #489/#490): the SEND gate is the shared live(m) at every member-token dispatch (post, lastTip, sdkCall) plus #189's owned-uid refusal for a sign-out / switch; with current() always true only the ACCEPT side changes — a destroyed instance stores a fresh token onto a member object nothing sends with (store promo r6 / r6b stay green with this mutant)",
   "command": [
    "node",
    "--test",
    "--test-timeout=120000",
-   "--test-name-pattern=store promo r4",
+   "--test-name-pattern=store promo r[56]",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "the signed-out member's token was sent",
-   "a token was ACCEPTED for a signed-out member"
+   "the deleted member's token went out from an unmounted store"
   ]
  },
  {
@@ -34899,18 +34906,70 @@
   "slice": "promo",
   "label": "PLAN-capp-store-promo-feeinfo: Codex promo r5 reverted: post() sends memberToken's result without the post-await identity check",
   "file": "../customer-app/capp-api.js",
-  "from": "      const token = memberOf() === m ? tok : null;",
+  "from": "      const token = live(m) ? tok : null;",
   "to": "      const token = tok;",
   "command": [
    "node",
    "--test",
    "--test-timeout=120000",
-   "--test-name-pattern=store promo r5",
+   "--test-name-pattern=store promo r[56]",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "Ana's token went out after her sign-out",
-   "Ana's token went out after the switch"
+   "the unmounted store's quote went out with Ana's token"
+  ],
+  "repointed": "2026-11-28 (Codex #489): the post-await recheck is now the shared live(m) (lifetime + identity); since r3 a sign-out / switch restarts the page, so its live path is a teardown AFTER the token resolved (store promo r6b)"
+ },
+ {
+  "id": "pf-22",
+  "slice": "promo",
+  "label": "PLAN-capp-store-promo-feeinfo r6: an unmounted store's ui never marks its own transport dead (destroy() forgets api.destroy)",
+  "file": "../customer-app/capp-ui.js",
+  "from": "        if (api && !opts.api && typeof api.destroy === 'function') api.destroy();",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=120000",
+   "--test-name-pattern=store promo r[46]",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "the deleted member's token went out from an unmounted store"
+  ]
+ },
+ {
+  "id": "pf-23",
+  "slice": "promo",
+  "label": "Codex #489: lastTip dispatches its GET after a teardown that followed the token (no live check at the dispatch)",
+  "file": "../customer-app/capp-api.js",
+  "from": "      if (!tok || !live(m)) return { uid: m.uid, cents: null };",
+  "to": "      if (!tok) return { uid: m.uid, cents: null };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=Codex #489",
+   "../customer-app/capp-api.test.mjs"
+  ],
+  "kills_with": [
+   "Codex #489 lastTip"
+  ]
+ },
+ {
+  "id": "pf-25",
+  "slice": "promo",
+  "label": "Codex #489: sdkCall dispatches a member Bearer after a teardown during the SDK caller's extra await",
+  "file": "../customer-app/capp-api.js",
+  "from": "      { const hm = headers ? memberAuth.get(headers) : undefined; if (hm && !live(hm)) return { network: true }; }",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=Codex #489",
+   "../customer-app/capp-api.test.mjs"
+  ],
+  "kills_with": [
+   "Codex #489 listCards"
   ]
  },
  {
@@ -35031,14 +35090,15 @@
   "slice": "s2ck",
   "label": "the legacy token header instead of Bearer",
   "file": "../customer-app/capp-api.js",
-  "from": "if (m) { const tok = await memberToken(m); return tok && memberOf() === m ? { Authorization: `Bearer ${tok}` } : null; }",
-  "to": "if (m) { const tok = await memberToken(m); return tok && memberOf() === m ? { 'x-firebase-id-token': tok } : null; }",
+  "from": "const h = { Authorization: `Bearer ${tok}` }; memberAuth.set(h, m); return h;",
+  "to": "const h = { 'x-firebase-id-token': tok }; memberAuth.set(h, m); return h;",
   "command": [
    "node",
    "--test",
    "../customer-app/capp-api-sdk.test.mjs"
   ],
-  "kills_with": "SDK-auth: member Bearer"
+  "kills_with": "SDK-auth: member Bearer",
+  "repointed": "2026-11-28 (Codex #489): sdkHeaders builds the headers object it tags for sdkCall's lifetime gate; the mutation still swaps the Bearer for the legacy header"
  },
  {
   "id": "s2ck-a09",
@@ -36682,8 +36742,8 @@
   "slice": "c6-desk",
   "label": "C-6d: the shell never passes the desk view to the order screen (a placed order on the desk keeps the phone order)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "desk: !!v.desk,",
-  "to": "desk: false,",
+  "from": "helpOk: !!supportWa(), desk: !!v.desk })",
+  "to": "helpOk: !!supportWa(), desk: false })",
   "command": [
    "node",
    "--test",
@@ -37355,6 +37415,8 @@
   "file": "../customer-app/capp-shell-ui.js",
   "from": "cur.uid !== uid || S.tab !== tab || S.store) return;",
   "to": "cur.uid !== uid || S.store) return;",
+  "equivalent": true,
+  "why": "every S.tab write is inside the shell nav onShow, after its reorderGen++ (capp-shell-ui.js:983, Codex backfill P2 8800a034e, 11-15 — a day after this check came in with fa9cbc169), so any navigation during the receipt await already fails the gen check; S.tab !== tab is a second layer, never the only one — the race cell stays green with this mutant and goes red at its own 🔴 with both removed (hand-run 11-28)",
   "command": [
    "node",
    "--test",
@@ -37406,8 +37468,8 @@
   "slice": "c3r-v2",
   "label": "R3.2: the receipt drops its price_snapshot",
   "file": "../customer-app/capp-signup-api.js",
-  "from": "...(snapShape(x.price_snapshot) ? { price_snapshot: snapShape(x.price_snapshot) } : {}) };",
-  "to": "};",
+  "from": "...(snapShape(x.price_snapshot) ? { price_snapshot: snapShape(x.price_snapshot) } : {}),",
+  "to": "...{},",
   "command": [
    "node",
    "--test",
@@ -38084,23 +38146,6 @@
   ]
  },
  {
-  "id": "c1b-01",
-  "slice": "c1b",
-  "label": "a sign-out / member switch leaves the previous member's book on the device",
-  "file": "../customer-app/capp-shell-ui.js",
-  "from": "if (favConf && favConf.who) { try { storage && storage.removeItem(FAV_KEY(favConf.who)); } catch (_) {} }",
-  "to": "",
-  "command": [
-   "node",
-   "--test",
-   "--test-name-pattern=C-1b F5",
-   "../customer-app/capp-s7a2.test.mjs"
-  ],
-  "kills_with": [
-   "C1B-F5"
-  ]
- },
- {
   "id": "c1b-02",
   "slice": "c1b",
   "label": "a refused toggle is NOT reverted (the heart lies about the server)",
@@ -38150,40 +38195,6 @@
   ],
   "kills_with": [
    "C1B-F4"
-  ]
- },
- {
-  "id": "cx9b-01",
-  "slice": "c1b",
-  "label": "a toggle whose token read outlived the identity is dispatched anyway (under the NEXT member) — Codex P1",
-  "file": "../customer-app/capp-shell-ui.js",
-  "from": "if (dead || gen !== favGen || !favConf) return;   // another identity now: never dispatched under it",
-  "to": "if (dead || !S.fav) return;",
-  "command": [
-   "node",
-   "--test",
-   "--test-name-pattern=Codex P1 \\(identity\\)",
-   "../customer-app/capp-s7a2.test.mjs"
-  ],
-  "kills_with": [
-   "P1: nothing dispatched"
-  ]
- },
- {
-  "id": "cx9b-02",
-  "slice": "c1b",
-  "label": "a stale answer (A→B→A) lands on the later session — Codex P1",
-  "file": "../customer-app/capp-shell-ui.js",
-  "from": "if (dead || gen !== favGen || !favConf) return;   // a stale answer never lands on a later session (no apply, no toast)",
-  "to": "if (dead || !S.fav) return;",
-  "command": [
-   "node",
-   "--test",
-   "--test-name-pattern=Codex P1 \\(A",
-   "../customer-app/capp-s7a2.test.mjs"
-  ],
-  "kills_with": [
-   "P1: the stale refusal never speaks"
   ]
  },
  {
@@ -38468,8 +38479,8 @@
   "slice": "web-signin",
   "label": "the website built without member sign-in (owner 11-14)",
   "file": "../customer-app/netlify.toml",
-  "from": "--out dist --flags guestCardOnly,signup\"",
-  "to": "--out dist --flags guestCardOnly\"",
+  "from": "--out dist --flags guestCardOnly,signup,intlPhone\"",
+  "to": "--out dist --flags guestCardOnly,intlPhone\"",
   "command": [
    "node",
    "--test",
@@ -38984,8 +38995,8 @@
   "slice": "capp-push",
   "label": "the order line ignores push",
   "file": "../customer-app/capp-order.js",
-  "from": "${typeof c.pushLine === 'string' && c.pushLine ? esc(c.pushLine) : 'Te avisamos por WhatsApp'}",
-  "to": "Te avisamos por WhatsApp",
+  "from": "typeof c.pushLine === 'string' && c.pushLine ? esc(c.pushLine) : 'Te avisamos por WhatsApp'}</span></div>`",
+  "to": "'Te avisamos por WhatsApp'}</span></div>`",
   "command": [
    "node",
    "--test",
@@ -39056,8 +39067,8 @@
   "slice": "capp-push",
   "label": "sign-out without forgetting the token",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "async () => { if ((await pushAuthExit()) === false) return false; try { await fbAuth.signOut(); return true; }",
-  "to": "async () => { try { await fbAuth.signOut(); return true; }",
+  "from": "async () => { if ((await pushAuthExit()) === false) return false; try { await fbAuth.signOutIf(uid0); return true; }",
+  "to": "async () => { try { await fbAuth.signOutIf(uid0); return true; }",
   "command": [
    "node",
    "--test",
@@ -39848,7 +39859,7 @@
   "id": "ls3-p01-food-base",
   "slice": "ledger-s3",
   "label": "ledger S3 projector: p01-food-base",
-  "file": "ledger/projector.js",
+  "file": "food-total.js",
   "from": "return { total, tip, env, gross, promo, netEnv, food: total - netEnv - tip };",
   "to": "return { total, tip, env, gross, promo, netEnv, food: pos(alloc.food && alloc.food.subtotal_cents) };",
   "command": [
@@ -41764,10 +41775,10 @@
  {
   "id": "dir-06",
   "slice": "c-dir-1",
-  "label": "the pencil gets an action of its own (v6 draws it inert)",
+  "label": "C-DIR-1 → V-10 (re-keyed 11-27: the owner's V-10 approval supersedes v6's inert pencil): the pencil falls back INTO the row button — no edit control of its own beside the row",
   "file": "../customer-app/capp-home.js",
-  "from": "${d.pend === a.id ? SPIN : IC.edit.replace('class=\"i\"', 'class=\"i chev\"')}</button>`).join('');",
-  "to": "${d.pend === a.id ? SPIN : IC.edit.replace('class=\"i\"', 'class=\"i chev\" data-act=\"addr-edit\"')}</button>`).join('');",
+  "from": "${d.pend === a.id ? SPIN : ''}</button><button class=\"edbtn\" data-act=\"addr-edit\" data-id=\"${esc(a.id)}\" aria-label=\"Editar ${esc(a.label)}\"${d.pend ? ' disabled' : ''}>${IC.edit}</button></div>`).join('');",
+  "to": "${d.pend === a.id ? SPIN : IC.edit.replace('class=\"i\"', 'class=\"i chev\"')}</button></div>`).join('');",
   "command": [
    "node",
    "--test",
@@ -41775,7 +41786,7 @@
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "DIR-2"
+   "DIR-2: the pencil beside the row"
   ]
  },
  {
@@ -41832,10 +41843,10 @@
  {
   "id": "dir-pin",
   "slice": "c-dir-1",
-  "label": "the address fixture is trusted at another 3a ref (the pre-CAS addr-3a-fwd tip)",
+  "label": "the address fixture is trusted at another 3a ref (the previous pin 805a5015, pre-V-10 — re-keyed 11-27 when ADDR_REF moved to 3a's V-10 edit commit)",
   "file": "../customer-app/capp-s7a2.test.mjs",
-  "from": "const ADDR_REF = '805a5015411a63ecac62d1f54bac653b9ea1ddc0';",
-  "to": "const ADDR_REF = '1856188046a6afac53f05b20ccad27702ef4b376';",
+  "from": "const ADDR_REF = '0d09c0357c395e39c255fbd3cb7d2c0148689d5b';",
+  "to": "const ADDR_REF = '805a5015411a63ecac62d1f54bac653b9ea1ddc0';",
   "command": [
    "node",
    "--test",
@@ -42106,8 +42117,8 @@
   "slice": "loc-sand",
   "label": "Inicio's guest card still promises «envío gratis»",
   "file": "../customer-app/capp-home.js",
-  "from": "<span>Recompensas y promos</span></span>",
-  "to": "<span>Recompensas, promos y envío gratis</span></span>",
+  "from": "<b>Creá tu cuenta y pagá en efectivo</b></span></div>",
+  "to": "<b>Creá tu cuenta y pagá en efectivo</b><span>Promos y envío gratis</span></span></div>",
   "command": [
    "node",
    "--test",
@@ -42123,8 +42134,8 @@
   "slice": "loc-sand",
   "label": "Cuenta's guest benefits still promise «envío gratis»",
   "file": "../customer-app/capp-home.js",
-  "from": "<span>Recompensas y promos</span></li>",
-  "to": "<span>Recompensas, promos y envío gratis</span></li>",
+  "from": "<span>Opción de pago en efectivo y tarjeta</span></li>",
+  "to": "<span>Opción de pago en efectivo, tarjeta y envío gratis</span></li>",
   "command": [
    "node",
    "--test",
@@ -42230,11 +42241,12 @@
   "command": [
    "node",
    "--test",
-   "--test-name-pattern=#153 #1",
+   "--test-name-pattern=#153 #1|MIX-RELOAD store pick",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "C153-1"
+   "C153-1",
+   "MIX-RELOAD: her pick never writes under Bob's token"
   ]
  },
  {
@@ -42362,8 +42374,8 @@
   "slice": "r3-rs",
   "label": "r3 restart: the wipe skips the active order (her tracking token stays)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "const MEMBER_REC = /^capp:(?:active_order|rate_nudge|",
-  "to": "const MEMBER_REC = /^capp:(?:rate_nudge|",
+  "from": "const MEMBER_REC = /^capp:(?:active_order|guest_orders|rate_nudge|",
+  "to": "const MEMBER_REC = /^capp:(?:guest_orders|rate_nudge|",
   "command": [
    "node",
    "--test",
@@ -42473,8 +42485,9 @@
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "R3-GATE-UNSTAMPED: an unstamped record is wiped"
-  ]
+   "R3-GATE-UNSTAMPED: the held tap is dropped"
+  ],
+  "repointed": "2026-11-28 (Codex #494 #7): NOT equivalent — with an unstamped cart and a delayed settle, the mismatch also DROPS a held store tap (the C2 drop only wipes the records); the delayed-auth GATE-UNSTAMPED cell claims it"
  },
  {
   "id": "r3-rs-08",
@@ -42490,8 +42503,10 @@
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "R3-GATE-MISMATCH: none of her unkeyed records is left"
-  ]
+   "R3-GATE-MISMATCH: none of her unkeyed records is left",
+   "R3-GATE-MISMATCH: the held tap is dropped, never replayed"
+  ],
+  "repointed": "2026-11-28: the undetected mismatch first shows as the held tap replayed (the same cells' first claim)"
  },
  {
   "id": "r3-rs-09",
@@ -42583,8 +42598,8 @@
   "slice": "r3-rs",
   "label": "r3 restart: a write AFTER the leave still lands once the device stamp is hers again (her other tab re-admitted her) — the store not sealed",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "      setItem: (k, v) => { k = String(k); if (((gate === 'sealed' || unstamped) && memberKey(k)) || hidden(k)) return;",
-  "to": "      setItem: (k, v) => { k = String(k); if ((unstamped && memberKey(k)) || hidden(k)) return;",
+  "from": "      setItem: (k, v) => { k = String(k); if (((gate === 'sealed' || unstamped) && memberKey(k)) || hidden(k) || (memberKey(k) && mixOut())) return;",
+  "to": "      setItem: (k, v) => { k = String(k); if ((unstamped && memberKey(k)) || hidden(k) || (memberKey(k) && mixOut())) return;",
   "command": [
    "node",
    "--test",
@@ -42634,8 +42649,8 @@
   "slice": "r3-rs",
   "label": "r3 restart: a switch says «Cerrando sesión…»",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "kind === 'switch' ? 'Cambiando de cuenta…' : 'Cerrando sesión…'",
-  "to": "'Cerrando sesión…'",
+  "from": "kind === 'switch' ? 'Cambiando de cuenta…' : kind === 'delete' ? 'Eliminando tu cuenta…' : 'Cerrando sesión…'",
+  "to": "kind === 'delete' ? 'Eliminando tu cuenta…' : 'Cerrando sesión…'",
   "command": [
    "node",
    "--test",
@@ -42843,11 +42858,12 @@
   "command": [
    "node",
    "--test",
-   "--test-name-pattern=#197 \\(P1\\) repro",
+   "--test-name-pattern=#197 \\(P1\\) repro|MIX-RELOAD store pick",
    "../customer-app/capp-s7a2.test.mjs"
   ],
   "kills_with": [
-   "C197-promos: Ana's toggle never writes with Bob's token"
+   "C197-promos: Ana's toggle never writes with Bob's token",
+   "MIX-RELOAD: her pick never writes under Bob's token"
   ]
  },
  {
@@ -42925,6 +42941,8 @@
   "file": "../customer-app/capp-shell-ui.js",
   "from": "function ownBy(uid) { if (leaving) return; seenUid = uid;",
   "to": "function ownBy(uid) { seenUid = uid;",
+  "equivalent": true,
+  "why": "a third layer: signedIn returns on `leaving || gate === 'sealed'` before ownBy, and on the restore path the stamp written is 'u:'+the SDK user, which is the device's newest sign-in (one browser, one SDK user); «SHEET-RACE» goes red only with all three guards removed (Codex #492 audit: no counter-evidence)",
   "command": [
    "node",
    "--test",
@@ -43982,8 +44000,8 @@
   "slice": "jwt2",
   "label": "a second caller of tokenUid (lastTip reads the uid too)",
   "file": "../customer-app/capp-api.js",
-  "from": "      const tok = await memberToken(m);\n      if (!tok || memberOf() !== m) return { uid: m.uid, cents: null };",
-  "to": "      const tok = await memberToken(m); void tokenUid(tok);\n      if (!tok || memberOf() !== m) return { uid: m.uid, cents: null };",
+  "from": "      const tok = await memberToken(m);\n      if (!tok || !live(m)) return { uid: m.uid, cents: null };",
+  "to": "      const tok = await memberToken(m); void tokenUid(tok);\n      if (!tok || !live(m)) return { uid: m.uid, cents: null };",
   "command": [
    "node",
    "--test",
@@ -43992,7 +44010,8 @@
   ],
   "kills_with": [
    "JWT-ONE-SINK: tokenUid's call sites are not exactly [memberToken]"
-  ]
+  ],
+  "repointed": "2026-11-28 (Codex #489): lastTip's check is the shared live(m); the mutation still adds a second tokenUid caller"
  },
  {
   "id": "jwt2-02",
@@ -44392,8 +44411,8 @@
   "slice": "c7mt",
   "label": "C-7 multitab (PLAN-capp-multitab-gate-r7): G5: «Cerrar sesión» ignores a refused phone invalidation",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "async () => { if ((await pushAuthExit()) === false) return false; try { await fbAuth.signOut();",
-  "to": "async () => { await pushAuthExit(); try { await fbAuth.signOut();",
+  "from": "async () => { if ((await pushAuthExit()) === false) return false; try { await fbAuth.signOutIf(uid0);",
+  "to": "async () => { await pushAuthExit(); try { await fbAuth.signOutIf(uid0);",
   "command": [
    "node",
    "--test",
@@ -44562,8 +44581,8 @@
   "slice": "c7mt",
   "label": "C-7 multitab (PLAN-capp-multitab-gate-r7): Codex #428 #2: a sealed document still admits a NEW member (a late first auth callback after the seal)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "      if (gate === 'sealed') return;\n      const gen = ++memberGen",
-  "to": "      const gen = ++memberGen",
+  "from": "      if (gate === 'sealed') return;\n      if (owedHold(p)) return;",
+  "to": "      if (owedHold(p)) return;",
   "command": [
    "node",
    "--test",
@@ -44866,8 +44885,8 @@
   "slice": "c3cards",
   "label": "C-3 saved cards (PLAN-capp-C3-card-removal-r2 §5.4): the cards are read when Cuenta paints",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "{ acct: acctVm(), cardsRow: cardsOn(), notifRow:",
-  "to": "{ acct: acctVm(), cardsRow: cardsOn() && (S.cards || cardsLoad(false), true), notifRow:",
+  "from": "{ acct: acctVm(), cardsRow: cardsOn(), delRow:",
+  "to": "{ acct: acctVm(), cardsRow: cardsOn() && (S.cards || cardsLoad(false), true), delRow:",
   "command": [
    "node",
    "--test",
@@ -45133,6 +45152,1112 @@
   ],
   "kills_with": [
    "C3-29: a failed remove was retried on its own"
+  ]
+ },
+ {
+  "id": "c1del-row-gone",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the Cuenta row is never drawn",
+  "file": "../customer-app/capp-home.js",
+  "from": "${vm.delRow ? `<button class=\"rowbtn danger\" data-act=\"del-acct\">",
+  "to": "${false ? `<button class=\"rowbtn danger\" data-act=\"del-acct\">",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-01",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-01: the session rows"
+  ]
+ },
+ {
+  "id": "c1del-row-ungated",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the row shows without runtime.accountDelete",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "delRow: runtime.accountDelete === true && !!SU",
+  "to": "delRow: !!SU",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-01",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-02: the row shows without runtime.accountDelete"
+  ]
+ },
+ {
+  "id": "c1del-dead-privacy",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the privacy link is drawn without a known https URL",
+  "file": "../customer-app/capp-home.js",
+  "from": "${legalUrl(d.privacy) ? '<button class=\"lnk\" data-act=\"del-privacy\">",
+  "to": "${true ? '<button class=\"lnk\" data-act=\"del-privacy\">",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-04",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-04: a dead privacy link is drawn"
+  ]
+ },
+ {
+  "id": "c1del-no-veto",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a device Back is not vetoed while the deletion is in flight",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "delGuard = nav.guardBack(() => (S.del && S.del.busy ? 'blocked' : 'none'));",
+  "to": "delGuard = nav.guardBack(() => 'none');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-05",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-05: a device Back left the step mid-call"
+  ]
+ },
+ {
+  "id": "c1del-tab-live",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a tab tap is not blocked while the deletion is in flight",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (a === 'tab' && ((S.del && S.del.busy) || aeditBusy())) return;",
+  "to": "      if (a === 'tab' && ((S.del && S.del.busy && false) || aeditBusy())) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-05",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-05: a tab tap left the step mid-call"
+  ]
+ },
+ {
+  "id": "c1del-unbounded-token",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the token wait loses its 12 s bound",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const tok = await within(tokFor(uid), 12000, null);",
+  "to": "      const tok = await tokFor(uid);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-06",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-06: the token wait is not bounded at 12 s"
+  ]
+ },
+ {
+  "id": "c1del-no-status-read",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): an unclear POST result goes straight to frame 5 (no status read)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const tok2 = await within(tokFor(uid), 12000, null);",
+  "to": "      return fail(); const tok2 = await within(tokFor(uid), 12000, null);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-06",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-06: the POST's 25 s bound did not lead to ONE status read"
+  ]
+ },
+ {
+  "id": "c1del-raw-token",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the deletion reads the SDK token directly (not the owned accessor)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const tok = await within(tokFor(uid), 12000, null);",
+  "to": "      const tok = await within(fbAuth.idTokenOwned().then((x) => x && x.token), 12000, null);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-07",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-07: a deletion was sent under another member's token",
+   "C1-07: the tap passed as Ana, the token read sampled Bob"
+  ]
+ },
+ {
+  "id": "c1del-flag-no-signup",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): runtime.accountDelete without sign-in",
+  "file": "../customer-app/capp-boot.js",
+  "from": "...(f.accountDelete === true && f.signup === true ? { accountDelete: true } : {})",
+  "to": "...(f.accountDelete === true ? { accountDelete: true } : {})",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-17",
+   "../customer-app/capp-boot.test.mjs"
+  ],
+  "kills_with": [
+   "C1-17: accountDelete without signup emitted the row"
+  ]
+ },
+ {
+  "id": "c1del-gate-open",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the packager gate opens with no record",
+  "file": "../platform/native/package-capp.js",
+  "from": "    if (!g || !file(g.core) || !file(g.drain) || !dec(g.deploy_proof) || !dec(g.gl_proof)) throw",
+  "to": "    if (false) throw",
+  "command": [
+   "node",
+   "../platform/native/package-capp.test.js"
+  ],
+  "kills_with": [
+   "C1-19"
+  ]
+ },
+ {
+  "id": "c2priv-member-row-gone",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): the member Cuenta loses the legal row",
+  "file": "../customer-app/capp-home.js",
+  "from": "${IC.chev}</button>` : ''}${LEGAL_ROW}</div>\n    <div class=\"rows sess\">",
+  "to": "${IC.chev}</button>` : ''}</div>\n    <div class=\"rows sess\">",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-01",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-01: the member's first group does not end with the legal row"
+  ]
+ },
+ {
+  "id": "c2priv-guest-row-gone",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): the guest Cuenta loses the legal row",
+  "file": "../customer-app/capp-home.js",
+  "from": "${IC.chev}</button>` : ''}${LEGAL_ROW}</div></div>`);",
+  "to": "${IC.chev}</button>` : ''}</div></div>`);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-01",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-01: the guest Cuenta does not end with the legal row"
+  ]
+ },
+ {
+  "id": "c2priv-not-asked",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): Cuenta never asks the legal config (the desktop-only gate kept)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      else if (S.tab === 'account') askLegal();",
+  "to": "      else if (false) askLegal();",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-03",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-03: the phone Cuenta did not ask the legal config"
+  ]
+ },
+ {
+  "id": "c2priv-no-retry",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): «Reintentar» asks nothing",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "legalAsked = false; legalSettled = false; renderNow(); askLegal(); }",
+  "to": "renderNow(); }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-04",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-04: legal_ready:false: «Reintentar» did not ask again"
+  ]
+ },
+ {
+  "id": "c2priv-failed-as-pending",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): a settled failure stays «Cargando…» (no frame 3b)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "? 'ready' : legalSettled ? 'failed' : 'pending'; };",
+  "to": "? 'ready' : 'pending'; };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-04",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-04: legal_ready:false: not frame 3b"
+  ]
+ },
+ {
+  "id": "c2priv-unknown-live",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): the rows are live before the URLs are known",
+  "file": "../customer-app/capp-home.js",
+  "from": "    const dis = l.state === 'ready' ? '' : ' aria-disabled=\"true\"';",
+  "to": "    const dis = '';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-05",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-05: the rows are live before the URLs are known"
+  ]
+ },
+ {
+  "id": "c2priv-ask-unsealed",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): the legal ask is sent from a sealed (bfcache) page",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "    const legalWanted = () => gate !== 'sealed' && (onDeskHome()",
+  "to": "    const legalWanted = () => (onDeskHome()",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-06",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-06: the legal ask was sent from the sealed page"
+  ]
+ },
+ {
+  "id": "c2priv-answer-unsealed",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): a legal answer is written into a sealed (bfcache) page",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "          if (gate === 'sealed') return;   // an answer landing in a sealed",
+  "to": "          if (false) return;   // an answer landing in a sealed",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-06",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-06: a legal answer was written into the sealed page"
+  ]
+ },
+ {
+  "id": "c1del-push-op-keeps-uid",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a deleted account's pending push record keeps its uid-bearing op key",
+  "file": "../customer-app/capp-push.js",
+  "from": "mine(p.owner) ? { ...p, op: opKey(null), owner: null, server: true }",
+  "to": "mine(p.owner) ? { ...p, owner: null, server: true }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-PUSH-SCRUB",
+   "../customer-app/capp-push.test.mjs"
+  ],
+  "kills_with": [
+   "C1-PUSH-SCRUB: the deleted uid survives on the device"
+  ]
+ },
+ {
+  "id": "c1del-mark-global",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the deletion glyph size leaks onto every .mark (menu badges) with the flag off",
+  "file": "../customer-app/capp.css",
+  "from": ".del .sandline{margin:18px 16px -6px}\n",
+  "to": ".del .sandline{margin:18px 16px -6px}\n.app .mark{width:18px;height:18px}\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-CSS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-CSS: a menu badge computes differently"
+  ]
+ },
+ {
+  "id": "c1del-no-clearance",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the deletion step loses the mockup's 104 px above the floating bar",
+  "file": "../customer-app/capp.css",
+  "from": ".screen:has(.tabbar) .flow.del{padding-bottom:104px}",
+  "to": ".screen:has(.tabbar) .flow.del{padding-bottom:0}",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-CSS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-CSS: the deletion step reserves no 104 px"
+  ]
+ },
+ {
+  "id": "c2priv-signup-bypass",
+  "slice": "c2priv",
+  "label": "C-2 «Privacidad y términos» web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row v2): the sign-up sheet's legal links bypass the shell's ONE openDocument",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        openDocument,   // C-2: the sheet's",
+  "to": "        // C-2: the sheet's",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-07",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-07: a sign-up legal link navigated on its own"
+  ]
+ },
+ {
+  "id": "v1-01",
+  "slice": "v1dir",
+  "label": "V-1 directory_endpoint (PLAN-capp-v6-gaps-r4): directory_endpoint made optional (a runtime without it validates)",
+  "file": "platform-manifest.js",
+  "from": "const keysOk = (o) => { const ks = Object.keys(o); return KEYS.every((k) => ks.includes(k))",
+  "to": "const keysOk = (o) => { const ks = Object.keys(o); return KEYS.every((k) => k === 'directory_endpoint' || ks.includes(k))",
+  "command": [
+   "node",
+   "platform-runtime.test.js"
+  ],
+  "kills_with": [
+   "V1-RT: a runtime without directory_endpoint is accepted"
+  ]
+ },
+ {
+  "id": "v1-02",
+  "slice": "v1dir",
+  "label": "V-1 directory_endpoint (PLAN-capp-v6-gaps-r4): the function-name check removed",
+  "file": "platform-manifest.js",
+  "from": "        if (typeof rt.directory_endpoint !== 'string' || !/^[a-z][A-Za-z0-9]{1,62}$/.test(rt.directory_endpoint)) errs.push(",
+  "to": "        if (typeof rt.directory_endpoint !== 'string') errs.push(",
+  "command": [
+   "node",
+   "platform-runtime.test.js"
+  ],
+  "kills_with": [
+   "V1-RT: directory_endpoint must be a function name"
+  ]
+ },
+ {
+  "id": "v2-01",
+  "slice": "v2cash",
+  "label": "V-2 member decline → cash (PLAN-capp-v6-gaps-r4; v6 P:2285): the pay switch removed",
+  "file": "../customer-app/capp-ui.js",
+  "from": "if (S.flow && lockedPay() === null) S.flow.pay = 'cash'; backTo('checkout'); return true; }",
+  "to": "backTo('checkout'); return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V2-CASH",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "V2-CASH: «Pagar en efectivo» did not select cash"
+  ]
+ },
+ {
+  "id": "v2-02",
+  "slice": "v2cash",
+  "label": "V-2 member decline → cash (PLAN-capp-v6-gaps-r4; v6 P:2285): an automatic send after the switch",
+  "file": "../customer-app/capp-ui.js",
+  "from": "if (S.flow && lockedPay() === null) S.flow.pay = 'cash'; backTo('checkout'); return true; }",
+  "to": "if (S.flow && lockedPay() === null) S.flow.pay = 'cash'; backTo('checkout'); placeTap(); return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V2-CASH",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "V2-CASH: «Pagar en efectivo» sent the order on its own"
+  ]
+ },
+ {
+  "id": "v2-03",
+  "slice": "v2cash",
+  "label": "V-2 member decline → cash (PLAN-capp-v6-gaps-r4; v6 P:2285): a pickup decline offers cash (the card-only sheet dropped for pickup)",
+  "file": "../customer-app/capp-ui.js",
+  "from": "ERR.generic() : cardOnlyGuest() || pickupFlow() ? ERR.payFailedGuest() : ERR.payFailed()); return;",
+  "to": "ERR.generic() : cardOnlyGuest() ? ERR.payFailedGuest() : ERR.payFailed()); return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PICKUP-CARD-4",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "PICKUP-CARD-4: no cash exit at pickup"
+  ]
+ },
+ {
+  "id": "v4-01",
+  "slice": "v4intl",
+  "label": "V-4 intlPhone at launch + «Estados Unidos / Canadá» (PLAN-capp-v6-gaps-r4): the website release command drops intlPhone",
+  "file": "../customer-app/netlify.toml",
+  "from": "--flags guestCardOnly,signup,intlPhone\"",
+  "to": "--flags guestCardOnly,signup\"",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V4-WEB",
+   "../customer-app/capp-boot.test.mjs"
+  ],
+  "kills_with": [
+   "V4-WEB: the website ships without the international phone picker"
+  ]
+ },
+ {
+  "id": "v4-02",
+  "slice": "v4intl",
+  "label": "V-4 intlPhone at launch + «Estados Unidos / Canadá» (PLAN-capp-v6-gaps-r4): the +1 row back to «Estados Unidos»",
+  "file": "../customer-app/capp-phone.js",
+  "from": "name: 'Estados Unidos / Canadá', len: 10,",
+  "to": "name: 'Estados Unidos', len: 10,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V4-ROW",
+   "../customer-app/capp-phone.test.mjs"
+  ],
+  "kills_with": [
+   "V4-ROW: the +1 row does not name Canadá"
+  ]
+ },
+ {
+  "id": "v5-dir-01",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): the directory flag always on",
+  "file": "directory/directory-deps.js",
+  "from": "rewardsOn: async (rid) => { const r = await platformConfig.read(rtdb, rid); return !!(r && r.ok && r.fresh === true && r.fields && r.fields.rewards !== null && typeof r.fields.rewards === 'object'); },",
+  "to": "rewardsOn: async (rid) => true,",
+  "command": [
+   "node",
+   "directory/directory.test.js"
+  ],
+  "kills_with": [
+   "V5-DIR: rewards on ⇔ the projected section is valid and non-null"
+  ]
+ },
+ {
+  "id": "v5-dir-02",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): an unreadable / absent projection read as on",
+  "file": "directory/directory-deps.js",
+  "from": "rewardsOn: async (rid) => { const r = await platformConfig.read(rtdb, rid); return !!(r && r.ok && r.fresh === true && r.fields && r.fields.rewards !== null && typeof r.fields.rewards === 'object'); },",
+  "to": "rewardsOn: async (rid) => { const r = await platformConfig.read(rtdb, rid); return !!(r && (r.ok ? r.fields.rewards !== null : true)); },",
+  "command": [
+   "node",
+   "directory/directory.test.js"
+  ],
+  "kills_with": [
+   "V5-DIR: rewards on ⇔ the projected section is valid and non-null"
+  ]
+ },
+ {
+  "id": "v5-01",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): every store read as on in the shell (not THIS restaurant's row)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "rewards: !!(row.entry && row.entry.rewards === true),",
+  "to": "rewards: true,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C-6c aside",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "SP-7: the guest's card-only note"
+  ]
+ },
+ {
+  "id": "v5-02",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): the guest Cuenta card promises rewards again",
+  "file": "../customer-app/capp-home.js",
+  "from": "<li>${IC.check}<span>Opción de pago en efectivo y tarjeta</span></li><li>${IC.check}<span>Programá pedidos",
+  "to": "<li>${IC.check}<span>Opción de pago en efectivo y tarjeta</span></li><li>${IC.check}<span>Recompensas y promos</span></li><li>${IC.check}<span>Programá pedidos",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V5-GENERAL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V5-GENERAL: the guest Cuenta card promises rewards"
+  ]
+ },
+ {
+  "id": "v5-03",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): the desktop promo card promises rewards again",
+  "file": "../customer-app/capp-home.js",
+  "from": "<b>Creá tu cuenta y pagá en efectivo</b></span></div>",
+  "to": "<b>Creá tu cuenta y pagá en efectivo</b><span>Recompensas y promos</span></span></div>",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V5-GENERAL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V5-GENERAL: the desktop promo card promises rewards"
+  ]
+ },
+ {
+  "id": "v5-04",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): the checkout clause always on",
+  "file": "../customer-app/capp-ui.js",
+  "from": "const rewardsClause = () => (opts.rewards === true ? ' y sumar recompensas' : '');",
+  "to": "const rewardsClause = () => ' y sumar recompensas';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V5-SEL",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "V5-SEL: a restaurant with rewards OFF promises rewards"
+  ]
+ },
+ {
+  "id": "v5-05",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): the sign-in welcome promises rewards again",
+  "file": "../customer-app/capp-signup.js",
+  "from": "Tus pedidos siguen aquí.</p>",
+  "to": "Tus recompensas y pedidos siguen aquí.</p>",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=EXISTING",
+   "../customer-app/capp-signup.test.mjs"
+  ],
+  "kills_with": [
+   "V5-WELCOME: the welcome promises rewards"
+  ]
+ },
+ {
+  "id": "v9-01",
+  "slice": "v9nav",
+  "label": "V-9 pickup «Cómo llegar · Maps · Waze» (PLAN-capp-v6-gaps-r4; v6 P:2091): lat and lng swapped in the Maps URL",
+  "file": "../customer-app/capp-order.js",
+  "from": "`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`",
+  "to": "`https://www.google.com/maps/dir/?api=1&destination=${lng},${lat}`",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V9-",
+   "../customer-app/capp-order.test.mjs"
+  ],
+  "kills_with": [
+   "V9-LNK: the Maps URL"
+  ]
+ },
+ {
+  "id": "v9-02",
+  "slice": "v9nav",
+  "label": "V-9 pickup «Cómo llegar · Maps · Waze» (PLAN-capp-v6-gaps-r4; v6 P:2091): the finite-coordinates check dropped",
+  "file": "../customer-app/capp-order.js",
+  "from": "if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V9-",
+   "../customer-app/capp-order.test.mjs"
+  ],
+  "kills_with": [
+   "V9-NOGEO: a line without coordinates"
+  ]
+ },
+ {
+  "id": "v9-03",
+  "slice": "v9nav",
+  "label": "V-9 pickup «Cómo llegar · Maps · Waze» (PLAN-capp-v6-gaps-r4; v6 P:2091): the pickup card loses its directions line",
+  "file": "../customer-app/capp-order.js",
+  "from": "${navUrl('maps', o.hubLat, o.hubLng) ? '<span class=\"lnks\">",
+  "to": "${false ? '<span class=\"lnks\">",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V9-",
+   "../customer-app/capp-order.test.mjs"
+  ],
+  "kills_with": [
+   "V9-LNK: the pickup card draws no directions line"
+  ]
+ },
+ {
+  "id": "v9-04",
+  "slice": "v9nav",
+  "label": "V-9 pickup «Cómo llegar · Maps · Waze» (PLAN-capp-v6-gaps-r4; v6 P:2091): the order does not carry its store's coordinates",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        hubLat: Number.isFinite(e.hub_lat) ? e.hub_lat : null, hubLng: Number.isFinite(e.hub_lng) ? e.hub_lng : null,",
+  "to": "        hubLat: null, hubLng: null,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V9-WIRE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V9-WIRE: the order does not carry its store's hub coordinates"
+  ]
+ },
+ {
+  "id": "v11-01",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): every tab in the link world (the credit and the chrome-less look everywhere)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "    const entryOf = () => (entryLink ? 'link' : 'app');",
+  "to": "    const entryOf = () => 'link';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-CREDIT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-CREDIT: an app-entry order carries the credit"
+  ]
+ },
+ {
+  "id": "v11-02",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): the tab bar kept in the link world",
+  "file": "../customer-app/capp-home.js",
+  "from": "    if (vm.entry === 'link') return '';   // V-11 (v6 P:1491): a direct-link visit has no tab bar\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-TABS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-TABS: the link entry shows the tab bar"
+  ]
+ },
+ {
+  "id": "v11-03",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): a cold link never enters the link world",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        enterLink();   // V-11: the cold link reached its store — the link world begins\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-TABS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-TABS: the link entry shows the tab bar"
+  ]
+ },
+ {
+  "id": "v11-04",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): the placed order's own hop leaves the link world",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      quietly(() => { if (nav.tab({ name: 'home' })) nav.go({ name: 'order' }); });   // V-11: not a leave",
+  "to": "      if (nav.tab({ name: 'home' })) nav.go({ name: 'order' });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-TABS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-TABS: the link entry shows the tab bar on the order screen"
+  ]
+ },
+ {
+  "id": "v11-05",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): an app tab never leaves the link world",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (!hydrating && !navQuiet && ['home', 'search', 'orders', 'account'].includes(entry.name)) leaveLink();",
+  "to": "        if (false) leaveLink();",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-AGAIN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-AGAIN: leaving the link world (Back to Inicio) did not bring the tab bar back"
+  ]
+ },
+ {
+  "id": "v11-06",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117): «Hacer otro pedido» goes to Inicio in the link world",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (entryLink && od.rid) { enter(od.rid, null); return true; } nav.tab({ name: 'home' }); return true; }",
+  "to": "nav.tab({ name: 'home' }); return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-AGAIN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-AGAIN: «Hacer otro pedido» did not return to the link's store"
+  ]
+ },
+ {
+  "id": "c1del-403-as-deleted",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a 403 read as «deleted» (never a confirmation)",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "        return { ok: false, reason: r.status === 401 ? 'unauthenticated' : r.status === 403 ? 'forbidden' : 'unknown' };",
+  "to": "        if (r.status === 403) return { ok: true, state: 'deleted' }; return { ok: false, reason: r.status === 401 ? 'unauthenticated' : 'unknown' };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-403",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-403: a 403 + an active account is not frame 5"
+  ]
+ },
+ {
+  "id": "c1del-409-unknown",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the 409 refusal read as unknown (no frame 3)",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "        if (r.status === 409 && j && j.reason === 'order_in_progress') return { ok: false, reason: 'order_in_progress' };",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-409",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-409: not frame 3"
+  ]
+ },
+ {
+  "id": "c1del-status-drops-requested",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the status read loses «requested»",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "STATUS_STATES = new Set(['deleted', 'requested', 'pending', 'active'])",
+  "to": "STATUS_STATES = new Set(['deleted', 'pending', 'active'])",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-403",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-UNK: a 503 then status requested is not the requested teardown"
+  ]
+ },
+ {
+  "id": "c1del-requested-as-deleted-toast",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): a requested deletion toasts as deleted",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      delLeft = state === 'requested' ? 'requested' : 'deleted';",
+  "to": "      delLeft = 'deleted';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-REQ",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-REQ: the flag does not carry «requested»"
+  ]
+ },
+ {
+  "id": "c1del-unbounded-signout",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the sign-out loses its 3 s bound in the teardown",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        await within(fbAuth.signOutIf(uid), 3000, false);",
+  "to": "        await fbAuth.signOutIf(uid);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-SIGNOUT-HANG",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-SIGNOUT-HANG: an unsettled sign-out held"
+  ]
+ },
+ {
+  "id": "c1del-marker-kept",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the device marker survives the deletion",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        CappDeviceAccount.forget(storage);\n        const c = runtime.push === true && SU ? pushCore() : null;",
+  "to": "        const c = runtime.push === true && SU ? pushCore() : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-OK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-OK: the device marker survived the deletion"
+  ]
+ },
+ {
+  "id": "c1del-pts-zero-shown",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): rewards_held false still draws the points line",
+  "file": "../customer-app/capp-home.js",
+  "from": "${d.points === false ? '' : li(IC.goes, 'Perdés los puntos que tengas acumulados', '', 'pts')}",
+  "to": "${li(IC.goes, 'Perdés los puntos que tengas acumulados', '', 'pts')}",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-PTS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-PTS: profile_held_false draws the wrong points line"
+  ]
+ },
+ {
+  "id": "c1del-pts-reflow",
+  "slice": "c1del",
+  "label": "C-1 account deletion (PLAN-capp-C1-account-deletion r0/r1/r3): the step reads the points live (not frozen at open)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "CappHome.shellWrap(v, CappHome.deleteStepHtml(S.del))",
+  "to": "CappHome.shellWrap(v, CappHome.deleteStepHtml({ ...S.del, points: S.rewardsHeld ? S.rewardsHeld.v : null }))",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-PTS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C1-PTS: a read landing while the step is open reflowed it"
+  ]
+ },
+ {
+  "id": "v5-dir-03",
+  "slice": "v5rew",
+  "label": "V-5 rewards copy (PLAN-capp-v6-gaps-r4; owner 11-27): Codex #442 #1: a last-known-good (not fresh) projection read as on",
+  "file": "directory/directory-deps.js",
+  "from": "r && r.ok && r.fresh === true && r.fields",
+  "to": "r && r.ok && r.fields",
+  "command": [
+   "node",
+   "directory/directory.test.js"
+  ],
+  "kills_with": [
+   "V5-FRESH: an unreadable projection is read as on from the last-known-good"
+  ]
+ },
+ {
+  "id": "v11-07",
+  "slice": "v11link",
+  "label": "V-11 /r/{rid} link-entry look (PLAN-capp-v6-gaps-r4): Codex #442 #2: the deferred member-order resume does not restore the link world",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "          if (activeOrder() && S.order.rid === rr.rid) { if (ssGet() === 'link') entryLink = true; quietly(() => {",
+  "to": "          if (activeOrder() && S.order.rid === rr.rid) { quietly(() => {",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V11-RELOAD",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V11-RELOAD: the deferred reload lost the link world"
+  ]
+ },
+ {
+  "id": "v3s-01",
+  "slice": "capp-v6-v3",
+  "label": "V-3: the token gated on the HISTORY ROW status, not the canonical order",
+  "file": "my-orders.js",
+  "from": "    ...(trackTokenOf(o) !== null ? { track_token: trackTokenOf(o) } : {}),",
+  "to": "    ...(trackTokenOf({ ...o, status: entry.status }) !== null ? { track_token: trackTokenOf({ ...o, status: entry.status }) } : {}),",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V3S-FINAL"
+  ]
+ },
+ {
+  "id": "v3s-02",
+  "slice": "capp-v6-v3",
+  "label": "V-3: pre-live statuses not excluded",
+  "file": "my-orders.js",
+  "from": "isActive(o.status) && !PRE_LIVE.has(o.status) &&",
+  "to": "isActive(o.status) &&",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V3S-PRELIVE pending_payment"
+  ]
+ },
+ {
+  "id": "v3s-03",
+  "slice": "capp-v6-v3",
+  "label": "V-3: the key is null-filled instead of absent",
+  "file": "my-orders.js",
+  "from": "    ...(trackTokenOf(o) !== null ? { track_token: trackTokenOf(o) } : {}),",
+  "to": "    track_token: trackTokenOf(o),",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 R7: the terminal receipt is exactly the whitelist"
+  ]
+ },
+ {
+  "id": "v3s-04",
+  "slice": "capp-v6-v3",
+  "label": "V-3: terminal status not excluded",
+  "file": "my-orders.js",
+  "from": "const trackTokenOf = (o) => (isActive(o.status) && ",
+  "to": "const trackTokenOf = (o) => (",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 the receipt leaked"
+  ]
+ },
+ {
+  "id": "v10-01",
+  "slice": "capp-v6-v10",
+  "label": "V-10: deleting the selection does not bump the rev",
+  "file": "my-address.js",
+  "from": "next.default_address_rev = rev + 1; }",
+  "to": "}",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-DEL-DEFAULT: entry gone, default cleared, rev bumped"
+  ]
+ },
+ {
+  "id": "v10-02",
+  "slice": "capp-v6-v10",
+  "label": "V-10: delete does not compare expected_default",
+  "file": "my-address.js",
+  "from": "    if (rev !== expectedRev || p.default_address !== expectedDefault) {\n      out.outcome = 'stale'; out.current = { default_address: p.default_address, default_address_rev: rev };\n      return undefined;\n    }\n    const book = isObj(cur.addresses) ? cur.addresses : {};\n    if (!AB.isValidEntry(id, book[id])) { out.outcome = 'not_found'; return undefined; }\n    const { [id]: _gone",
+  "to": "    if (rev !== expectedRev) {\n      out.outcome = 'stale'; out.current = { default_address: p.default_address, default_address_rev: rev };\n      return undefined;\n    }\n    const book = isObj(cur.addresses) ? cur.addresses : {};\n    if (!AB.isValidEntry(id, book[id])) { out.outcome = 'not_found'; return undefined; }\n    const { [id]: _gone",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-STALE-FORMS: a form-changed selection ⇒ 409"
+  ]
+ },
+ {
+  "id": "v10-05",
+  "slice": "capp-v6-v10",
+  "label": "V-10: a non-selected delete bumps the rev",
+  "file": "my-address.js",
+  "from": "out.rev = wasDefault ? rev + 1 : rev;",
+  "to": "out.rev = rev + 1;",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-DEL: 200 with the unchanged pair"
+  ]
+ },
+ {
+  "id": "v10-06",
+  "slice": "capp-v6-v10",
+  "label": "V-10: an edit of the selection does not bump the rev",
+  "file": "my-address.js",
+  "from": "out.rev = isDefault ? rev + 1 : rev;",
+  "to": "out.rev = rev;",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-EDIT-DEFAULT: the selected entry edited ⇒ rev + 1"
+  ]
+ },
+ {
+  "id": "v10-07",
+  "slice": "capp-v6-v10",
+  "label": "V-10: the pin unit is not enforced (lat + lng without detected accepted)",
+  "file": "my-address.js",
+  "from": "if (pin && !(strIn(f.detected, 1, 200) && numIn(f.lat, -90, 90) && numIn(f.lng, -180, 180))) return false;",
+  "to": "if (pin && !((!('detected' in f) || strIn(f.detected, 1, 200)) && numIn(f.lat, -90, 90) && numIn(f.lng, -180, 180))) return false;",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-EDIT-FIELDS: a pin without detected ⇒ 400"
+  ]
+ },
+ {
+  "id": "v10-08",
+  "slice": "capp-v6-v10",
+  "label": "V-10: the reference minimum (3) not enforced",
+  "file": "my-address.js",
+  "from": "if ('details' in f && !strIn(f.details, 3, 200)) return false;",
+  "to": "if ('details' in f && !strIn(f.details, 0, 200)) return false;",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-EDIT-FIELDS: a reference under 3 ⇒ 400"
+  ]
+ },
+ {
+  "id": "v10-09",
+  "slice": "capp-v6-v10",
+  "label": "V-10: edit does not compare expected_default",
+  "file": "my-address.js",
+  "from": "    if (rev !== expectedRev || p.default_address !== expectedDefault) {\n      out.outcome = 'stale'; out.current = { default_address: p.default_address, default_address_rev: rev };\n      return undefined;\n    }\n    const book = isObj(cur.addresses) ? cur.addresses : {};\n    if (!AB.isValidEntry(id, book[id])) { out.outcome = 'not_found'; return undefined; }\n    const entry =",
+  "to": "    if (rev !== expectedRev) {\n      out.outcome = 'stale'; out.current = { default_address: p.default_address, default_address_rev: rev };\n      return undefined;\n    }\n    const book = isObj(cur.addresses) ? cur.addresses : {};\n    if (!AB.isValidEntry(id, book[id])) { out.outcome = 'not_found'; return undefined; }\n    const entry =",
+  "command": [
+   "node",
+   "my-address.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 V10-EDIT-STALE: a form-changed selection ⇒ 409"
   ]
  },
  {
@@ -46053,6 +47178,1497 @@
   ],
   "kills_with": [
    "✗ 🔴 SEAL-JOB-BUDGET: every remaining overdue payee escalated"
+  ]
+ },
+ {
+  "id": "v10c-01",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the 200 of deleting the address in use keeps the old revision (no rev bump adopted)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "S.book = { ...S.book, addresses: S.book.addresses.filter((x) => x.id !== id), sel: r.default_address, rev: r.default_address_rev };",
+  "to": "S.book = { ...S.book, addresses: S.book.addresses.filter((x) => x.id !== id), sel: r.default_address, rev: S.book.rev };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-DEL-DEFAULT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-DEL-DEFAULT: the server's pair — the selection cleared, the rev bumped"
+  ]
+ },
+ {
+  "id": "v10c-02",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): a second delete after a 409 re-sends the stale selection (the re-read pair not adopted)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "const gen = bookGen, uid = e.uid, id = e.id, body = { id, expected_rev: S.book.rev, expected_default: S.book.sel };\n      const live = () => !dead && gen === bookGen && S.aedit === e && S.adel === d",
+  "to": "const gen = bookGen, uid = e.uid, id = e.id, body = { id, expected_rev: S.book.rev, expected_default: e.sel0 === undefined ? (e.sel0 = S.book.sel) : e.sel0 };\n      const live = () => !dead && gen === bookGen && S.aedit === e && S.adel === d",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-STALE-FORMS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-STALE-FORMS: the second send carries the re-read pair (Mamá)"
+  ]
+ },
+ {
+  "id": "v10c-03",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): an edit 409 is taken as success with the 409 body's pair (no re-read)",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "        const j = r.json, want = expected_rev + (expected_default === id ? 1 : 0);\n",
+  "to": "        const j = r.json, want = expected_rev + (expected_default === id ? 1 : 0);\n        if (r.status === 409 && j) return { ok: true, default_address: j.default_address, default_address_rev: j.default_address_rev };\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-EDIT-STALE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-EDIT-STALE: ONE re-read after the 409"
+  ]
+ },
+ {
+  "id": "v10c-04",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the delete's 200 leaves the deleted address in the device book",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "S.book = { ...S.book, addresses: S.book.addresses.filter((x) => x.id !== id), sel: r.default_address, rev: r.default_address_rev };",
+  "to": "S.book = { ...S.book };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-QUOTE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-QUOTE: the deleted address still seeds the checkout"
+  ]
+ },
+ {
+  "id": "v10c-05",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the pencil is drawn but picks instead of editing",
+  "file": "../customer-app/capp-home.js",
+  "from": "data-act=\"addr-edit\" data-id=\"${esc(a.id)}\" aria-label=\"Editar ${esc(a.label)}\"",
+  "to": "data-act=\"addr-use\" data-id=\"${esc(a.id)}\" aria-label=\"Editar ${esc(a.label)}\"",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C-DIR-1 \\(v6 :2170\\)",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PENCIL: the pencil edits THIS address"
+  ]
+ },
+ {
+  "id": "v10c-06",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): «Guardar» live with nothing changed (Q2)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "return Object.keys(f).length > 0 && !!ok && ok(f); };",
+  "to": "return true; };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-PENCIL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PENCIL: «Guardar» disabled while nothing changed"
+  ]
+ },
+ {
+  "id": "v10c-07",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the sheet for the address in use drops the caution (8a)",
+  "file": "../customer-app/capp-home.js",
+  "from": "${d.inUse ? `<div class=\"sandline\" role=\"status\">${noOrphan('Es tu dirección en uso. Al eliminarla, usamos tu ubicación hasta que elijás otra.')}</div>` : ''}",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-DEL-DEFAULT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-DEL-DEFAULT: the in-use caution (8a)"
+  ]
+ },
+ {
+  "id": "v10c-08",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the empty book draws nothing (frame 9)",
+  "file": "../customer-app/capp-home.js",
+  "from": "const empty = !d.load && !d.rows.length ?",
+  "to": "const empty = false ?",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-EMPTY",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-EMPTY: the empty book"
+  ]
+ },
+ {
+  "id": "v10c-09",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): a delete 409 is shown as a plain failure (no «changed elsewhere» line)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (!o.gone) { d.busy = false; if (r.reason === 'stale' && o.b) { aeditAdopt(e, o.a); d.conflict = true; } else d.err = true;",
+  "to": "if (!o.gone) { d.busy = false; d.err = true;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-STALE-FORMS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-STALE-FORMS: the 409 is said calmly in the sheet"
+  ]
+ },
+ {
+  "id": "v10c-10",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the edit sends an unchanged reference too (not only the changed fields)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (details !== (e.a.details || '')) f.details = details;\n",
+  "to": "      f.details = details;\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-EDIT-STALE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-EDIT-STALE: ONLY the changed field is sent"
+  ]
+ },
+ {
+  "id": "v10c-11",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the client lets a 41-character name through (drifts from the handler's 1–40)",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "    if ('label' in f && !strIn(f.label, 1, 40)) return false;\n    if ('details' in f && !strIn(f.details, 3, 200)) return false;\n    return !pin",
+  "to": "    if ('label' in f && !strIn(f.label, 1, 41)) return false;\n    if ('details' in f && !strIn(f.details, 3, 200)) return false;\n    return !pin",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-FIELDS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-FIELDS: the client's rule drifted from the handler's"
+  ]
+ },
+ {
+  "id": "v10c-12",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the pin editor opens on the location in use, not the edited address's stored pin",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "pinDraft = S.pinFor === 'aedit' && S.aedit ? { lat: S.aedit.lat, lng: S.aedit.lng } : locNow()",
+  "to": "pinDraft = false ? null : locNow()",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-PIN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PIN: the editor opens on the STORED pin"
+  ]
+ },
+ {
+  "id": "v10c-13",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): a pin move sends lat / lng without the detected text (the pin unit broken)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "{ f.detected = e.a.detected; f.lat = e.lat; f.lng = e.lng; }",
+  "to": "{ f.lat = e.lat; f.lng = e.lng; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-PIN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PIN: «Guardar» live after a move"
+  ]
+ },
+ {
+  "id": "v10c-14",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit, owner 11-27): the back arrow stays live while the save is out (4a)",
+  "file": "../customer-app/capp-home.js",
+  "from": "<button class=\"iconbtn\" data-act=\"aedit-back\" aria-label=\"Volver\"${dis}>",
+  "to": "<button class=\"iconbtn\" data-act=\"aedit-back\" aria-label=\"Volver\">",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-SAVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-SAVE: 4a — every control inert while the save is out"
+  ]
+ },
+ {
+  "id": "v10c-15",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a tab leaves the step while its save is out (#2)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (a === 'tab' && ((S.del && S.del.busy) || aeditBusy())) return;",
+  "to": "if (a === 'tab' && ((S.del && S.del.busy))) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-LOCK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-LOCK: a tab waits for the save"
+  ]
+ },
+ {
+  "id": "v10c-16",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a device Back leaves the step while its save is out (#2)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (S.aedit.busy) return 'blocked'; if (S.pinFor === 'aedit'",
+  "to": "if (S.pinFor === 'aedit'",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-LOCK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-LOCK: a device Back waits for the save"
+  ]
+ },
+ {
+  "id": "v10c-17",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a device Back over the edit map leaves the step instead of returning to it (#3)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (S.pinFor === 'aedit' && S.layer === 'pin') { S.pinFor = null; closeLayer(); return 'closed'; } return 'none'; });",
+  "to": "return 'none'; });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-PIN-BACK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PIN-BACK: back on its step"
+  ]
+ },
+ {
+  "id": "v10c-18",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a 409 keeps the untouched reference as it was, so the retry re-sends it (#4)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (!('details' in mine)) e.details = a.details || '';\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-409",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-409: the typed label kept, the untouched reference refreshed from the re-read"
+  ]
+ },
+ {
+  "id": "v10c-19",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a short reference is not marked while typing (#5)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "f.classList.toggle('bad', bad);",
+  "to": "f.classList.toggle('bad', false);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-REF",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-REF: the field marked"
+  ]
+ },
+ {
+  "id": "v10c-20",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): a re-render draws a short reference as valid (#5)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "refBad: aeditRefBad(e),",
+  "to": "refBad: false,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-REF",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-REF: drawn again after a re-render"
+  ]
+ },
+ {
+  "id": "v10c-21",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): an editor whose write is out can be replaced by another open (#2)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (S.addrPick || aeditBusy() || !S.member",
+  "to": "if (S.addrPick || !S.member",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-LOCK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-LOCK: the save landed and left"
+  ],
+  "equivalent": true,
+  "why": "EQUIVALENT (advisor 11-28, ruling 3): the pencils that call aeditOpen live on «Direcciones», which is unreachable while the write is out — the step's ONE Back seam refuses a device Back (blocked), the tab line refuses a tab (aeditBusy), and the step's own arrow is disabled (4a). The refusal stays as the open's contract"
+ },
+ {
+  "id": "v10c-22",
+  "slice": "v10addr",
+  "label": "V-10 address edit/delete (Codex #481): the step's teardown leaves its edit map up (#3)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (S.pinFor === 'aedit') { S.pinFor = null; if (S.layer === 'pin') closeLayer(false); } }",
+  "to": "}",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V10-PIN-BACK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-PIN-BACK: the device Back closes the edit map"
+  ],
+  "equivalent": true,
+  "why": "EQUIVALENT (advisor 11-28, ruling 3): every teardown runs with the edit map already closed — a device Back over the map is answered by the step's seam (closes the map, stays), a tab sits under the map's modal layer, and an identity change restarts the app (leave). The ownership clear stays as hygiene; pin-done branches on the owner, so an orphaned answer never reaches setLoc"
+ },
+ {
+  "id": "v10c-23",
+  "slice": "v10addr",
+  "label": "SBS frame 4a: the back arrow locked while the save is out is drawn at full strength (not dimmed as the mockup)",
+  "file": "../customer-app/capp.css",
+  "from": ".edaddr .iconbtn[disabled]{opacity:.45;cursor:default}",
+  "to": ".edaddr .iconbtn[disabled]{cursor:default}",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=V10-LOCK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-BACK-DIM"
+  ]
+ },
+ {
+  "id": "v3-01",
+  "slice": "v3pedidos",
+  "label": "V-3a Pedidos read states (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): a failed read with nothing else shows a blank list (no error block)",
+  "file": "../customer-app/capp-home.js",
+  "from": "    const body = o.phase === 'error' && !act.length\n",
+  "to": "    const body = false\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-ERR ",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-ERR: a failed read draws no error state"
+  ]
+ },
+ {
+  "id": "v3-02",
+  "slice": "v3pedidos",
+  "label": "V-3a Pedidos read states (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): a failed read under the active card drops the sand line",
+  "file": "../customer-app/capp-home.js",
+  "from": "        ? `<div class=\"olist\">${act.map(card).join('')}</div><div class=\"sandline act\" role=\"status\"><span>No cargaron tus pedidos anteriores.</span><button class=\"retry\" data-act=\"orders-retry\">Reintentar</button></div>`",
+  "to": "        ? `<div class=\"olist\">${act.map(card).join('')}</div>`",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-ERR-ACTIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-ERR-ACTIVE: not the sand line under the card"
+  ]
+ },
+ {
+  "id": "v3-03",
+  "slice": "v3pedidos",
+  "label": "V-3a Pedidos read states (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): no loading line while the read is out",
+  "file": "../customer-app/capp-home.js",
+  "from": "<p class=\"note oload\" role=\"status\">Cargando tus pedidos…</p>",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-LOAD",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-LOAD: no loading line while the read is out"
+  ]
+ },
+ {
+  "id": "v3-04",
+  "slice": "v3pedidos",
+  "label": "V-3a Pedidos read states (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): «Reintentar» reads nothing",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (a === 'orders-retry') { loadOrders(); return renderNow(); }",
+  "to": "      if (a === 'orders-retry') { return renderNow(); }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-ERR ",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-ERR: «Reintentar» did not read again"
+  ]
+ },
+ {
+  "id": "v3-05",
+  "slice": "v3pedidos",
+  "label": "V-3 (c) guest «Los de este teléfono» (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): the placement never writes the guest's snapshot",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "saveActive(); guestSnap(S.order);   // V-3 (c): a guest's order joins its list",
+  "to": "saveActive();   // V-3 (c): a guest's order joins its list",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-GUEST ",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST: the placement wrote the phone's snapshot"
+  ]
+ },
+ {
+  "id": "v3-06",
+  "slice": "v3pedidos",
+  "label": "V-3 (c) guest «Los de este teléfono» (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): a non-final row the phone can no longer follow reads as finished (no «Sin seguimiento»)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "CappOrder.FINAL.has(g.last_status) || guestHeld(g.order_id) ? null : ['Sin seguimiento'",
+  "to": "true ? null : ['Sin seguimiento'",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-GUEST-EXPIRED",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST-EXPIRED: the exception line (Q2)"
+  ]
+ },
+ {
+  "id": "v3-07",
+  "slice": "v3pedidos",
+  "label": "V-3 (c) guest «Los de este teléfono» (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): a sign-in leaves the guest's list on the device",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (who && who.startsWith('u:')) { try { if (storage) storage.removeItem(GUEST_ORDERS_KEY); } catch (_) {} }",
+  "to": "      if (false) { try { if (storage) storage.removeItem(GUEST_ORDERS_KEY); } catch (_) {} }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-GUEST-WIPE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST-WIPE: the snapshot is gone from the device"
+  ]
+ },
+ {
+  "id": "v3-08",
+  "slice": "v3pedidos",
+  "label": "V-3 (c) guest «Los de este teléfono» (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): the snapshot keeps the tracking token",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const row = { order_id: od.order_id, rid: od.rid,",
+  "to": "      const row = { order_id: od.order_id, token: od.token, rid: od.rid,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-GUEST ",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST: no token, PIN or phone in the snapshot"
+  ]
+ },
+ {
+  "id": "v3-09",
+  "slice": "v3pedidos",
+  "label": "V-3 (c) guest «Los de este teléfono» (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): a past receipt's order line keeps «Te avisamos por WhatsApp» (no placement date, Q3)",
+  "file": "../customer-app/capp-order.js",
+  "from": "${c.past && o.placedText ? esc(o.placedText) : typeof c.pushLine",
+  "to": "${typeof c.pushLine",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-GUEST ",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST: Q3 — the order line ends with the placement date"
+  ]
+ },
+ {
+  "id": "v3-10",
+  "slice": "v3pedidos",
+  "label": "V-3 (c) guest «Los de este teléfono» (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states, owner 11-27): the expired receipt's segbar keeps its live look",
+  "file": "../customer-app/capp-order.js",
+  "from": "${gx ? ' frozen' : ''}",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-GUEST-EXPIRED",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST-EXPIRED: the segbar still, neither success nor danger"
+  ]
+ },
+ {
+  "id": "v3b-01",
+  "slice": "v3xdev",
+  "label": "V-3 (b) cross-device «Ver seguimiento» (PLAN-capp-v6-gaps-r4; design (A), advisor 11-28): a server card stays untrackable (no «Ver seguimiento»)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "trackable: !!(S.member && suApi && fbAuth) && (!CappOrder.PRE_LIVE.has(r.status) || r.status === 'pending_payment') });",
+  "to": "trackable: false });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-XDEV:",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV: the server card offers «Ver seguimiento»"
+  ]
+ },
+ {
+  "id": "v3b-02",
+  "slice": "v3xdev",
+  "label": "V-3 (b) cross-device «Ver seguimiento» (PLAN-capp-v6-gaps-r4; design (A), advisor 11-28): receiptOf drops the track_token",
+  "file": "../customer-app/capp-signup-api.js",
+  "from": "      ...(typeof x.track_token === 'string' && x.track_token.length <= 128 ? { track_token: x.track_token } : {}) };",
+  "to": "      };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-XDEV:",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV: its live tracker opens"
+  ]
+ },
+ {
+  "id": "v3b-03",
+  "slice": "v3xdev",
+  "label": "V-3 (b) cross-device «Ver seguimiento» (PLAN-capp-v6-gaps-r4; design (A), advisor 11-28): no final fallback: a token-less receipt still opens a tracker",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (!t) {   // final in the meantime",
+  "to": "      if (false) {   // final in the meantime",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-XDEV-FINAL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-FINAL: the receipt opens instead"
+  ]
+ },
+ {
+  "id": "v3b-04",
+  "slice": "v3xdev",
+  "label": "V-3 (b) cross-device «Ver seguimiento» (PLAN-capp-v6-gaps-r4; design (A), advisor 11-28): the identity check after the receipt read is removed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const r = tok ? await suApi.getReceipt({ idToken: tok, orderId: oid }) : { ok: false, reason: 'unauthenticated' };\n      if (!live()) return;",
+  "to": "      const r = tok ? await suApi.getReceipt({ idToken: tok, orderId: oid }) : { ok: false, reason: 'unauthenticated' };",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-SWITCH|REFUSED-RELOAD",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-SWITCH: a late answer opens no stream",
+   "REFUSED-RELOAD: never an in-place admission of Bob"
+  ],
+  "repointed": "2026-11-29 (#505 render gate): the view path is now also gated at render; this check is the ONLY guard of the late answer's receipt/cache effects (an in-place admission, #492) — V3-XDEV-INPLACE-FINAL"
+ },
+ {
+  "id": "v3b-05",
+  "slice": "v3xdev",
+  "label": "V-3 (b) cross-device «Ver seguimiento» (PLAN-capp-v6-gaps-r4; design (A), advisor 11-28): the cross-device stream ignores its own token (streams the wrong node)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      let es; try { es = new ES(`${base}/order_tracking/${encodeURIComponent(xo.token)}.json`); } catch (_) { return; }\n      xStream = es;",
+  "to": "      let es; try { es = new ES(`${base}/order_tracking/${encodeURIComponent(xo.oid)}.json`); } catch (_) { return; }\n      xStream = es;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^V3-XDEV:",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV: streamed from ITS token"
+  ]
+ },
+ {
+  "id": "v3x-r2-01",
+  "slice": "v3xdev",
+  "label": "Codex #494 #1 / #495 #1: the tracker trusts the admitted member alone (the SDK's user NOW never checked)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "const cur = fbAuth && typeof fbAuth.current === 'function' ? fbAuth.current() : null; return cur === uid; }",
+  "to": "return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=V3-XDEV-WITHHELD",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-WITHHELD: her answer opens no stream while the SDK holds Bob",
+   "V3-XDEV-WITHHELD: an update that draws nothing still closes her stream"
+  ]
+ },
+ {
+  "id": "v3x-r2-02",
+  "slice": "v3xdev",
+  "label": "Codex #494 #1: an auth change never ends a tracker whose identity diverged",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (S.xorder && !xLive(S.xorder.gen, S.xorder.uid)) { xDrop(); if (S.tab === 'xorder' && !S.store) nav.tab({ name: 'orders' }); }   // Codex #494 #1\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-AUTH-INTERLEAVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-AUTH-INTERLEAVE: the auth change closed her stream"
+  ]
+ },
+ {
+  "id": "v3x-r2-03",
+  "slice": "v3xdev",
+  "label": "Codex #494 #4: navigation ends only a POPULATED tracker (a pending read still pulls her back)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (entry.name !== 'xorder') xDrop();",
+  "to": "        if (entry.name !== 'xorder' && S.xorder) xDrop();",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-NAV",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-NAV: she stays where she went"
+  ]
+ },
+ {
+  "id": "v3x-r2-04",
+  "slice": "v3xdev",
+  "label": "Codex #494 #5: destroy() leaves the tracker stream open",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        dead = true; xDrop(); unguardCard();",
+  "to": "        dead = true; unguardCard();",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-DESTROY",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-DESTROY: destroy() closes the tracker stream"
+  ]
+ },
+ {
+  "id": "v3x-r2-05",
+  "slice": "v3xdev",
+  "label": "Codex #494 #2: «Tarjeta» only on a past receipt (a live card order reads «Efectivo»)",
+  "file": "../customer-app/capp-order.js",
+  "from": ": o.pay === 'card' ? 'Tarjeta' : 'Efectivo '",
+  "to": ": c.past && o.pay === 'card' ? 'Tarjeta' : 'Efectivo '",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-CARD",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-CARD: the tender is the receipt"
+  ]
+ },
+ {
+  "id": "v3x-r2-06",
+  "slice": "v3xdev",
+  "label": "Codex #494 #3: a pre-live row offers «Ver seguimiento»",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": " && (!CappOrder.PRE_LIVE.has(r.status) || r.status === 'pending_payment') });",
+  "to": "});",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-PRELIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "has no tracker to open"
+  ]
+ },
+ {
+  "id": "v3x-r2-07",
+  "slice": "v3xdev",
+  "label": "Codex #494 #3: a pre-live order opens a done receipt (a tapped push reads its receipt)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (!row || !S.member || CappOrder.PRE_LIVE.has(row.status)) return false;",
+  "to": "if (!row || !S.member) return false;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-PUSH-PRELIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-PUSH-PRELIVE"
+  ]
+ },
+ {
+  "id": "v3x-r2-08",
+  "slice": "v3xdev",
+  "label": "Codex #494 #3: a scheduled / releasing row loses «Pedido programado»",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "(r.status === 'pending_payment' ? CappOrder.PAYPEND.t : CappOrder.SCHED.C.t)",
+  "to": "(r.status === 'pending_payment' ? CappOrder.PAYPEND.t : '')",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-PRELIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "status line"
+  ]
+ },
+ {
+  "id": "v3g-r2-01",
+  "slice": "v3xdev",
+  "label": "Codex #494 #6: an expired local record drops its token without the one bounded read",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "&& CappOrder.TOKEN_RE.test(o2.token) && !CappOrder.FINAL.has(o2.status)) guestTrack = { od: o2, done: false, busy: false };",
+  "to": "&& CappOrder.TOKEN_RE.test(o2.token) && !CappOrder.FINAL.has(o2.status)) guestTrack = null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-GUEST",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST: ONE bounded read"
+  ]
+ },
+ {
+  "id": "v3g-r2-02",
+  "slice": "v3xdev",
+  "label": "Codex #494 #6: the observed status is read but never written to the row",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (v) guestSnap({ ...g.od, status: v.status });",
+  "to": "        void v;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-GUEST",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST: the completion it OBSERVED"
+  ]
+ },
+ {
+  "id": "v3g-r2-03",
+  "slice": "v3xdev",
+  "label": "Codex #494 #6 / rule 7: the row draws «Sin seguimiento» while its read is still out",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "const guestHeld = (oid) => !!(guestTrack && guestTrack.busy && guestTrack.od.order_id === oid);",
+  "to": "const guestHeld = (oid) => false;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-GUEST-HOLD",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST-HOLD: no «Sin seguimiento» while its read is out"
+  ]
+ },
+ {
+  "id": "v3x-r2-09",
+  "slice": "v3xdev",
+  "label": "Codex #495 #1: a stream update never re-checks the identity (a withheld switch keeps her tracker streaming)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (!xLive(xo.gen, xo.uid)) { xDrop(); if (S.tab === 'xorder' && !S.store) nav.tab({ name: 'orders' }); return; }   // Codex #495 #1: the SAME predicate, at every update\n",
+  "to": "        if (xo.gen !== xGen) return;\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-WITHHELD|V3-XDEV-NULLPUT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-WITHHELD: the stream checks the SDK",
+   "V3-XDEV-NULLPUT: the update closed her stream"
+  ]
+ },
+ {
+  "id": "v3x-r2-10",
+  "slice": "v3xdev",
+  "label": "Codex #495 #2: a card order on the live view claims «Se cobra al entregar»",
+  "file": "../customer-app/capp-order.js",
+  "from": "const estado = !c.past ? o.pay !== 'card' :",
+  "to": "const estado = !c.past ? true :",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-CARD",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-XDEV-CARD: no cash line and no payment status"
+  ]
+ },
+ {
+  "id": "v3g-r2-04",
+  "slice": "v3xdev",
+  "label": "Codex #495 #3: an unanswered read is not spent (reopening «Pedidos» reads again)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        g.busy = false; g.done = true; if (dead || guestTrack !== g || ownerNow() !== 'guest') return;",
+  "to": "        g.busy = false; if (rec !== undefined) g.done = true; if (dead || guestTrack !== g || ownerNow() !== 'guest') return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-GUEST-ABORT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST-ABORT: one attempt"
+  ]
+ },
+ {
+  "id": "v3g-r2-05",
+  "slice": "v3xdev",
+  "label": "Codex #495 #3: the 4 s bound only stops waiting — the request itself is never aborted",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (ac && rec === undefined) ac.abort();",
+  "to": "        void ac;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-GUEST-ABORT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V3-GUEST-ABORT: the request itself is aborted"
+  ]
+ },
+ {
+  "id": "v3g-r2-06",
+  "slice": "v3xdev",
+  "label": "Codex #496: the boot's readPublic drops the caller's abort signal (the real fetch and its body never abort)",
+  "file": "../customer-app/capp-boot.js",
+  "from": "...(init && init.signal ? { signal: init.signal } : {}) }),",
+  "to": "}),",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=Codex #496",
+   "../customer-app/capp-boot.test.mjs"
+  ],
+  "kills_with": [
+   "C496-SIGNAL"
+  ]
+ },
+ {
+  "id": "pp-01",
+  "slice": "v3xdev",
+  "label": "payment pending: the waiting screen titles itself «Pedido recibido»",
+  "file": "../customer-app/capp-order.js",
+  "from": "    const title = sc ? sc.t : pp ? pp.t : gx ?",
+  "to": "    const title = sc ? sc.t : gx ?",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=PAYPEND-DETAIL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PAYPEND-DETAIL: the waiting title"
+  ]
+ },
+ {
+  "id": "pp-02",
+  "slice": "v3xdev",
+  "label": "payment pending: the waiting screen lights the bar's first step",
+  "file": "../customer-app/capp-order.js",
+  "from": "    const segs = sc || pp ? (del ?",
+  "to": "    const segs = sc ? (del ?",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=PAYPEND-DETAIL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PAYPEND-DETAIL: nothing lit"
+  ]
+ },
+ {
+  "id": "pp-03",
+  "slice": "v3xdev",
+  "label": "payment pending: «Hacer otro pedido» offered while the first order is unresolved",
+  "file": "../customer-app/capp-order.js",
+  "from": "${share}${pp ? '' : '<button class=\"btn2 again\" data-act=\"order-again\">Hacer otro pedido</button>'}",
+  "to": "${share}<button class=\"btn2 again\" data-act=\"order-again\">Hacer otro pedido</button>",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=PAYPEND-DETAIL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PAYPEND-DETAIL: no «Hacer otro pedido»"
+  ]
+ },
+ {
+  "id": "pp-04",
+  "slice": "v3xdev",
+  "label": "payment pending: the payment row reads a plain «Tarjeta» (as if settled)",
+  "file": "../customer-app/capp-order.js",
+  "from": "    const payLines = pp ? `",
+  "to": "    const payLines = false ? `",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=PAYPEND-DETAIL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PAYPEND-DETAIL: the card, unconfirmed"
+  ]
+ },
+ {
+  "id": "pp-05",
+  "slice": "v3xdev",
+  "label": "payment pending: «Ver detalle» never opens the waiting screen",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (r.ok && r.receipt.status === 'pending_payment') { const { track_token: _t0, ...pd } = r.receipt;",
+  "to": "if (false) { const { track_token: _t0, ...pd } = r.receipt;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=PAYPEND-DETAIL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PAYPEND-DETAIL: «Ver detalle» opens the order screen"
+  ]
+ },
+ {
+  "id": "pp-06",
+  "slice": "v3xdev",
+  "label": "payment pending: the card loses «No hace falta pagar de nuevo.»",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "...(r.status === 'pending_payment' ? { payNote: CappOrder.PAYPEND.line } : {}), ",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-PRELIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PAYPEND-ROW: the approved line"
+  ]
+ },
+ {
+  "id": "pp-07",
+  "slice": "v3xdev",
+  "label": "payment pending: the card says «Ver seguimiento» instead of «Ver detalle»",
+  "file": "../customer-app/capp-home.js",
+  "from": "${c.payNote ? 'Ver detalle' : 'Ver seguimiento'}",
+  "to": "Ver seguimiento",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=V3-XDEV-PRELIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PAYPEND-ROW: the approved line"
+  ]
+ },
+ {
+  "id": "pp-10",
+  "slice": "v3xdev",
+  "label": "Codex #505 P2: an unknown amount in the waiting view reads «L 0»",
+  "file": "../customer-app/capp-order.js",
+  "from": "<span>${d.total == null && (c.past || pp) ? '' : money(d.total || 0)}</span>",
+  "to": "<span>${d.total == null && c.past ? '' : money(d.total || 0)}</span>",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=PAYPEND-UNPRICED",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PAYPEND-UNPRICED: an unknown amount is blank"
+  ]
+ },
+ {
+  "id": "mx-01",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): the device store writes a member record while the identity is mixed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "hidden(k) || (memberKey(k) && mixOut())) return; if (stale(k)) { staleLeave(); return; } rawStorage.setItem",
+  "to": "hidden(k)) return; if (stale(k)) { staleLeave(); return; } rawStorage.setItem",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD store|MIX-RELOAD order stream",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: her cart is never written",
+   "MIX-RELOAD: her active order is never rewritten"
+  ]
+ },
+ {
+  "id": "mx-02",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): the render draws while the identity is mixed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (dead || mixOut() || S.store) return;\n      const keep",
+  "to": "      if (dead || S.store) return;\n      const keep",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD render|MIX-RELOAD push late",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: the render saw the mixed identity",
+   "MIX-RELOAD: no live token of hers survives"
+  ]
+ },
+ {
+  "id": "mx-03",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): a tap acts while the identity is mixed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "    function onClick(ev) {\n      if (dead || mixOut()) return;",
+  "to": "    function onClick(ev) {\n      if (dead) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD card help|MIX-RELOAD reorder",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: no action of hers under another identity",
+   "MIX-RELOAD: her order is never loaded"
+  ]
+ },
+ {
+  "id": "mx-04",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): typing acts while the identity is mixed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (dead || mixOut() || S.store) return;\n      const el = ev.target;",
+  "to": "      if (dead || S.store) return;\n      const el = ev.target;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD typing",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: her comment is not changed"
+  ]
+ },
+ {
+  "id": "mx-05",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): a key acts while the identity is mixed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (dead || mixOut() || !MODAL.has(S.layer)) return;",
+  "to": "      if (dead || !MODAL.has(S.layer)) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD Escape",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: the key saw the mixed identity"
+  ]
+ },
+ {
+  "id": "mx-06",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): a link / push tap / store mount opens while the identity is mixed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (mixOut()) return;   // Codex #523: a link, a push tap or a store mount never opens under a mixed identity\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD receipt link|MIX-RELOAD store mount",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: her receipt never opens",
+   "MIX-RELOAD: no store mounts under a mixed identity"
+  ]
+ },
+ {
+  "id": "mx-07",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): a late completion opens a sheet while the identity is mixed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (mixOut()) return;   // Codex #523: a late completion (a rating menu, a push answer) opens no sheet of hers\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD rating pending",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: her rating sheet never opens"
+  ]
+ },
+ {
+  "id": "mx-08",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): a refused switch leaves the SDK on another user (the mixed screen returns)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (!ok && mixedNow()) { leaving = false; mixExit(); return true; }",
+  "to": "      if (false) { leaving = false; mixExit(); return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=G5-SWITCH|ID-MIX \\(Codex|MIX-RELOAD refused switch",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "G5-SWITCH: the switch reloads",
+   "ID-MIX: the restart goes on",
+   "MIX-RELOAD: the refused switch keeps the cover"
+  ]
+ },
+ {
+  "id": "mx-09",
+  "slice": "v3xdev",
+  "label": "Codex #523 (owner «Reload right away»): the mixed exit keeps her live push token (never handed to forget)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (pc.owed() || (h && h.live && h.owner !== nu)) { S.pushPrefs = null; S.pushReady = null; pc.forget().catch(() => {}); }",
+  "to": "if (false) { S.pushPrefs = null; S.pushReady = null; pc.forget().catch(() => {}); }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD push late|MIX-RELOAD push live",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: no live token of hers survives",
+   "MIX-RELOAD: the phone's invalidation was started",
+   "MIX-RELOAD: the live token's phone invalidation was started"
+  ]
+ },
+ {
+  "id": "mx-10",
+  "slice": "v3xdev",
+  "label": "Codex #531 P1-1: the mixed exit waits behind a pending ordinary leave (a hung unregister holds the reload)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (mixing || gate === 'sealed') return;",
+  "to": "      if (leaving || gate === 'sealed') return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD supersedes",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: the mixed exit supersedes the pending leave"
+  ]
+ },
+ {
+  "id": "mx-12",
+  "slice": "v3xdev",
+  "label": "advisor 11-30 (1a): the mixed exit runs again in a tab that already sealed and reloaded",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (mixing || gate === 'sealed') return;",
+  "to": "      if (mixing) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=#236 P2|Codex G6 r1",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C236-P2: an admission that resumes after the leave never repopulates the member"
+  ],
+  "equivalent": true,
+  "why": "EQUIVALENT (advisor 11-30 ruling 1(a); Codex r7 to confirm): a sealed tab has already called location.replace and no member can land after the seal (applyMember's sealed check + its post-token memberGen/uid check, the ONE guard — r3-rs-36 / g6-14); with them intact mixedNow() is false in a sealed tab, so the clause only keeps the mixed exit from acting as a second net when they are planted out"
+ },
+ {
+  "id": "idm-03",
+  "slice": "idmix",
+  "label": "Codex #549: a refused exit lifts the cover without repainting — Notificaciones keeps showing a state the push exit cleared",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "swap(null); schedule(); return false; }",
+  "to": "swap(null); return false; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=REFUSED-REPAINT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "REFUSED-REPAINT: the refusal never redrew her Notificaciones"
+  ]
+ },
+ {
+  "id": "mx-11",
+  "slice": "v3xdev",
+  "label": "Codex #531 P1-1: the superseded leave goes on after its push exit (lifts the cover)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (lg !== leaveGen) return true;   // Codex #531 P1-1: superseded — the mixed exit sealed, wiped and reloaded meanwhile\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=MIX-RELOAD supersedes",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "MIX-RELOAD: the superseded leave never lifts the cover"
+  ]
+ },
+ {
+  "id": "mx-08b",
+  "slice": "v3xdev",
+  "label": "Codex #531 C: a refused switch is taken as mixed without testing the current identity",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (!ok && mixedNow()) { leaving = false; mixExit(); return true; }",
+  "to": "      if (!ok) { leaving = false; mixExit(); return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=REFUSED-NOT-MIXED",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "REFUSED-NOT-MIXED: a refusal with the SDK back on her never reloads"
+  ]
+ },
+ {
+  "id": "owd-01",
+  "slice": "v3xdev",
+  "label": "Codex #531 P1-2: a different member is admitted while her phone invalidation is owed",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (owedHold(p)) return;   // Codex #531 P1-2: another member's phone invalidation is still owed ⇒ held under the cover\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=BOOT-OWED other",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "BOOT-OWED: Bob is never admitted while her phone invalidation is owed"
+  ]
+ },
+ {
+  "id": "owd-02",
+  "slice": "v3xdev",
+  "label": "Codex #531 P1-2: the same member returning is held too",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "c.owedTo().some((o) => o !== uid); }",
+  "to": "c.owedTo().length > 0; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=BOOT-OWED same",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "BOOT-OWED: the same member is never held"
+  ]
+ },
+ {
+  "id": "owd-03",
+  "slice": "v3xdev",
+  "label": "Codex #531 P1-2: the held boot retries with no backoff (a hot loop on the phone)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (owedOther(h.uid)) { step(Math.min(i + 1, OWED_RETRY_MS.length - 1)); return; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=BOOT-OWED other",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "BOOT-OWED: the held boot retries on its backoff"
+  ]
+ },
+ {
+  "id": "swp-01",
+  "slice": "v3xdev",
+  "label": "Codex #531 P2-3: the restart cover fades in from transparent (her screen shows through)",
+  "file": "../customer-app/capp.css",
+  "from": "padding:0 24px calc(env(safe-area-inset-bottom,0px) + 40px)}",
+  "to": "padding:0 24px calc(env(safe-area-inset-bottom,0px) + 40px);animation:swapIn .16s ease-out both}",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=SWAP-OPAQUE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "SWAP-OPAQUE: the cover never fades in"
+  ]
+ },
+ {
+  "id": "so-01",
+  "slice": "v3xdev",
+  "label": "Codex #534 #1: the sign-out's SDK step signs out whoever holds the SDK (Bob, after a superseded exit)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "try { await fbAuth.signOutIf(uid0); return true; }",
+  "to": "try { await fbAuth.signOut(); return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=SIGNOUT-SCOPED",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "SIGNOUT-SCOPED: her obsolete sign-out signed Bob out"
+  ]
+ },
+ {
+  "id": "so-02",
+  "slice": "v3xdev",
+  "label": "Codex #534 #1: the deletion's exit signs out whoever holds the SDK",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "await within(fbAuth.signOutIf(uid), 3000, false);",
+  "to": "await within(fbAuth.signOut(), 3000, false);",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=DEL-SIGNOUT-SCOPED",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "DEL-SIGNOUT-SCOPED: the deletion's exit signed Bob out"
+  ]
+ },
+ {
+  "id": "owd-04",
+  "slice": "v3xdev",
+  "label": "Codex #534 #2: a deleted account's server-done debt holds every later member",
+  "file": "../customer-app/capp-push.js",
+  "from": "pendingOf(read()).filter((p) => p.server !== true).map(",
+  "to": "pendingOf(read()).map(",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=BOOT-OWED deleted",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "BOOT-OWED: a deleted account's phone debt held the next member"
+  ]
+ },
+ {
+  "id": "v10c-24",
+  "slice": "v10addr",
+  "label": "desktop «Editar dirección» (owner option (b)): «Guardar» and the delete row fall back into the title column",
+  "file": "../customer-app/capp.css",
+  "from": ".app.desk .flow.edaddr>:not(.topbar){grid-column:2}",
+  "to": ".app.desk .flow.edaddr>.body{grid-column:2}",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=V10-DESK",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V10-DESK"
   ]
  }
 ]

@@ -17,7 +17,7 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 // DRIVER-gated onCall (must inline assertDriverCallerActive). submitDriverProfile joined this set in S1b.
 const DRIVER_CALLABLES = ['registerDriverPushToken', 'unregisterDriverPushToken', 'startDriverShift', 'endDriverShift', 'submitDriverProfile'];
 // DISPATCHER-ADMIN onCall (must inline assertDispatcherCaller). reactivate has NO "Driver" in its name.
-const DISPATCHER_ADMIN_CALLABLES = ['inviteDriver', 'approveDriver', 'setDriverSuspended', 'setDriverDeactivated', 'reactivate'];
+const DISPATCHER_ADMIN_CALLABLES = ['inviteDriver', 'approveDriver', 'setDriverSuspended', 'setDriverDeactivated', 'reactivate', 'setDriverFirstName'];   // setDriverFirstName: PLAN-3a-capp-member-reads (5)
 
 const bodyOf = (src, name) => {
   const start = src.indexOf(`exports.${name} = onCall(`);
@@ -31,7 +31,7 @@ const DISPATCHER_GUARD = /await adminOps\.assertDispatcherCaller\(uid, request\.
 // 1. COMPLETENESS of the "Driver"-named onCall set = the driver callables + the "Driver"-named dispatcher-admin
 //    ones (reactivate is onCall but unnamed by the heuristic, so it is checked explicitly in step 3).
 const foundDriverNamed = [...idx.matchAll(/exports\.(\w*[Dd]river\w*)\s*=\s*onCall\(/g)].map((m) => m[1]).sort();
-const expectedDriverNamed = [...DRIVER_CALLABLES, 'inviteDriver', 'approveDriver', 'setDriverSuspended', 'setDriverDeactivated'].sort();
+const expectedDriverNamed = [...DRIVER_CALLABLES, 'inviteDriver', 'approveDriver', 'setDriverSuspended', 'setDriverDeactivated', 'setDriverFirstName'].sort();
 assert.deepStrictEqual(foundDriverNamed, expectedDriverNamed,
   `🔴 the set of "Driver"-named onCall callables changed — update the coverage sets AND wrap each in the correct gate.\n  found:    ${foundDriverNamed.join(', ')}\n  expected: ${expectedDriverNamed.join(', ')}`);
 ok(`completeness: exactly the ${expectedDriverNamed.length} known "Driver"-named onCall callables exist`);

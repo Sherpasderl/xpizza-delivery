@@ -31,6 +31,11 @@ function liftFn(name) {
 }
 
 let passed = 0, failed = 0;
+// V-6/V-7: the shipped render() gained the phone-consent gate (contactConsentGiven / consentRequiredOverride /
+// needsContactConsent / renderContactConsent / companionHasHeldWork). These tests lift render() to exercise the
+// Ganancias-stay / nav logic; inject INERT stubs so the consent gate evaluates false (never fires) and render()
+// proceeds to the logic under test — exactly as when consent is already satisfied.
+const V7_GATE_STUBS = 'let contactConsentGiven = false, consentRequiredOverride = false; function needsContactConsent(){ return false; } function renderContactConsent(){} function companionHasHeldWork(){ return false; }\n';
 function t(name, fn) { try { fn(); passed++; console.log(`  ✓ ${name}`); } catch (e) { failed++; console.error(`  🔴 ${name}\n    ${e && e.message ? e.message : e}`); process.exitCode = 1; } }
 
 // ───────── cuadreEarnCardHtml (pure) ─────────
@@ -156,7 +161,7 @@ function renderWith({ board, optimisticShift = null, driverState = { active: fal
     renderStatusBar: () => {}, renderActiveAndQueue: () => {},
   };
   const names = Object.keys(scope);
-  new Function(...names, 'let companionSuspended, companionNeutralNotice, drv2NavHome = false;\n' + liftFn('render') + '\nreturn render;')(...Object.values(scope))();
+  new Function(...names, 'let companionSuspended, companionNeutralNotice, drv2NavHome = false;\n' + V7_GATE_STUBS + liftFn('render') + '\nreturn render;')(...Object.values(scope))();
   return calls;
 }
 t('(P2c) on Ganancias + an ordinary update (no work) → STAYS on Ganancias (re-renders in place, no navigation)', () => {
@@ -236,7 +241,7 @@ t('(P2c nav) tapping Inicio (REAL mountTabBar handler → render) LEAVES Gananci
     renderStatusBar: () => {}, renderActiveAndQueue: () => {},
   };
   const names = Object.keys(scope);
-  new Function(...names, 'let drv2NavHome = false, companionSuspended, companionNeutralNotice;\n' +
+  new Function(...names, 'let drv2NavHome = false, companionSuspended, companionNeutralNotice;\n' + V7_GATE_STUBS +
     liftFn('render') + '\n' + liftFn('mountTabBar') + '\n' +
     'mountTabBar(document.getElementById("screen-ganancias"), "ganancias", true); return null;')(...Object.values(scope));
   const inicio = gn.querySelector('[data-tab="inicio"]');
@@ -269,7 +274,7 @@ t('(P2c nav r3) an Inicio tap whose render EARLY-RETURNS (companion) must NOT le
     renderStatusBar: () => {}, renderActiveAndQueue: () => {},
   };
   const names = Object.keys(scope);
-  const h = new Function(...names, 'let drv2NavHome = false, companionSuspended, companionNeutralNotice;\n' +
+  const h = new Function(...names, 'let drv2NavHome = false, companionSuspended, companionNeutralNotice;\n' + V7_GATE_STUBS +
     liftFn('render') + '\n' + liftFn('mountTabBar') + '\n' +
     'mountTabBar(document.getElementById("screen-ganancias"), "ganancias", true); return { render, navHome: () => drv2NavHome };')(...Object.values(scope));
   // 1) tap Inicio: render() early-returns via companion 'deactivate' BEFORE the stay guard — the try/finally must still clear the intent.
