@@ -160,7 +160,7 @@ const unsaved = (d) => !!d && P.rawDirty(d);
 const edit = (patch) => { S.draft = P.editDraft(S.draft, patch); };   // the ONLY way a draft changes after the first edit: a user action
 function startEdit() { S.draft = P.newDraft(S.loaded); S.banner = null; S.gone = []; render(); if (S.loaded.stage !== 'dark') loadEntries(); }
 function discard() { S.draft = null; S.lost = null; S.picker = null; S.gone = []; render(); }
-function openConfirm() {
+function openPinConfirm() {
   if (!S.draft || !P.canSave(S.draft)) return;
   const { values } = fields(), base = S.draft.base;
   S.confirm = { attempt: P.startAttempt(base, values), draft: values, diff: P.confirmDiff(base, values, partsMap()) };
@@ -372,7 +372,7 @@ function bar() {
   const b = el('div', 'rbar show');   // .rbar is parked off-screen (translateY) until .show — the bar only exists while editing
   b.append(el('span', `ebdot${f.ok ? '' : ' ered'}`), el('span', 'rb-t', f.ok ? COPY.dirty : COPY.bad));
   const sp = el('div', 'rb-sp');
-  const save = button('btn accent', COPY.save, openConfirm); save.disabled = !P.canSave(S.draft);
+  const save = button('btn accent', COPY.save, openPinConfirm); save.disabled = !P.canSave(S.draft);
   sp.append(button('btn ghost', COPY.discard, discard), save);
   b.append(sp);
   return b;
