@@ -71,8 +71,10 @@ const cli = fs.readFileSync(path.join(__dirname, 'driver-phone-census.js'), 'utf
     const said = `${r.stdout}${r.stderr}`;
     assert.strictEqual(r.status, 2, `DPC-REFUSAL-NO-ECHO: ${argv.length} args must be refused with exit 2 (got ${r.status})`);
     assert.ok(/REFUSED/.test(said), 'DPC-REFUSAL-NO-ECHO: the refusal says so');
+    if (C.parseArgs(argv).ok) assert.ok(/project_guard_refused/.test(said), 'DPC-REFUSAL-MARKER: a project refusal carries the shared project_guard_refused marker');
     for (const leak of [PHONE, '99991234', '9999']) assert.ok(!said.includes(leak), 'DPC-REFUSAL-NO-ECHO: the refusal repeats the typed argument');
   }
+  assert.strictEqual([['--project', PHONE], [`--project=${PHONE}`], ['--project', PROJECT, '--project', PHONE]].filter((a) => C.parseArgs(a).ok).length, 3, 'DPC-REFUSAL-MARKER: non-vacuity — three of the runs above are refused by the project guard');
   for (const bad of [[PHONE], ['--x', PHONE], [`--phone=${PHONE}`]]) assert.ok(!JSON.stringify(C.parseArgs(bad)).includes('9999'), 'DPC-REFUSAL-NO-ECHO: parseArgs carries the argument');
   ok('a refused run (stray argument, wrong or repeated project) exits 2 and prints nothing that was typed');
 }
