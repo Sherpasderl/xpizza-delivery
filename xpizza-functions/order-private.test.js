@@ -86,18 +86,46 @@ async function guestWorld(order = {}, extra = {}) {
     const { db } = await memberWorld({ status: 'out_for_delivery' }, { ...task('drv_g'), ...tracked('drv_g'), driver_accounts: { drv_g: acct }, drivers: { drv_g: { name: 'Gus', phone: '+50488887777', contact_consent: true } } });
     assert.deepStrictEqual((await call(db, { tok: 't_mem' })).body.driver, { phone: '+50488887777', name: 'Gus', epoch: 4 }, `🔴 ${L}`);
   });
+  // V-7 E.164 (advisor 2026-11-30): the phone leaves in E.164 by the server's ONE phone parser (phone/intl.js), QUALIFIED input only — or not at all
+  const legacyWorld = async (phone) => (await memberWorld({ status: 'out_for_delivery' }, { ...task('drv_g'), ...tracked('drv_g'), drivers: { drv_g: { name: 'Gus', phone, contact_consent: true } } })).db;
+  await cell('V7-E164-TYPED: a number typed WITH its country code («+» or «00», with spaces / hyphens / dots / parentheses) ⇒ E.164', async (L) => {
+    for (const [typed, want] of [['+504 9999-1234', '+50499991234'], ['00504 8888 7777', '+50488887777'], ['+504.8888.7777', '+50488887777'], ['+1 (504) 555-1234', '+15045551234'], ['+52 55 1234 5678', '+525512345678'], ['  +34 612 345 678 ', '+34612345678']]) {
+      assert.deepStrictEqual((await call(await legacyWorld(typed), { tok: 't_mem' })).body.driver, { phone: want, name: 'Gus', epoch: 4 }, `🔴 ${L}: «${typed}»`);
+    }
+  });
+  await cell('V7-E164-AMBIGUOUS: no «+» / «00» (even with the country digits), an unsupported country, a wrong length or stray characters ⇒ NO driver contact (never a guess)', async (L) => {
+    for (const typed of ['9999-1234', '99991234', '504 8888 7777', '50488887777', '(504) 8888-7777', '(+504) 8888-7777', '5045551234', '+504 9999', '+504 9999 12345', '+44 20 7946 0958',
+      '9999-1234 ext 2', '+504 9999-12a4', '50+499991234', '++50499991234', 'llamar a Central', '+504 9999-1234 (trabajo)', 'cel +50499991234', '+504 9999-1234 x']) {
+      assert.strictEqual((await call(await legacyWorld(typed), { tok: 't_mem' })).body.driver, undefined, `🔴 ${L}: «${typed}»`);
+    }
+  });
+  await cell('V7-E164-PROFILE: a profile phone that cannot be normalized ⇒ no contact — the legacy record is NOT used in its place', async (L) => {
+    const { db } = await memberWorld({ status: 'out_for_delivery' }, { ...task('drv_a'), ...tracked('drv_a'), drivers: { drv_a: { name: 'Carlos', phone: '+50488887777', contact_consent: true } } });
+    await onboard(db, 'drv_a', '9999-1234');
+    assert.strictEqual((await call(db, { tok: 't_mem' })).body.driver, undefined, `🔴 ${L}`);
+  });
+  await cell('V7-E164-ONE-PARSER: toE164 is phone/intl.js parseSubmitted on qualified input and null on everything else, for every supported country', async (L) => {
+    const INTL = require('./phone/intl'); const { toE164 } = require('./phone/e164');
+    for (const c of INTL.SUPPORTED) {
+      const nat = '9'.repeat(c.len);
+      for (const q of [`+${c.cc}${nat}`, `00${c.cc}${nat}`, `+${c.cc} ${nat.slice(0, 4)}-${nat.slice(4)}`]) assert.deepStrictEqual([toE164(q), INTL.parseSubmitted(q).canonical], [`+${c.cc}${nat}`, `+${c.cc}${nat}`], `🔴 ${L}: «${q}»`);
+      for (const bare of [nat, c.cc + nat, `(${c.cc}) ${nat}`]) assert.strictEqual(toE164(bare), null, `🔴 ${L}: bare «${bare}» is never given a country`);
+    }
+    assert.ok(INTL.parseSubmitted('99991234') && toE164('99991234') === null, `🔴 ${L}: non-vacuity — the parser's bare-8 ⇒ +504 rule exists and is NOT applied to a driver's phone`);
+    for (const x of [null, undefined, 50499991234, '', '   ', {}, ['+50499991234']]) assert.strictEqual(toE164(x), null, `🔴 ${L}: ${JSON.stringify(x)}`);
+  });
   await cell('V7-NOCONSENT / unassigned ⇒ no driver', async (L) => {
-    const a = (await memberWorld({ status: 'out_for_delivery' }, { ...task('drv_a'), ...tracked('drv_a'), drivers: { drv_a: { name: 'C', phone: '+504111' } } })).db;
-    const b = (await memberWorld({ status: 'out_for_delivery' }, { ...tracked('drv_a'), drivers: { drv_a: { name: 'C', phone: '+504111', contact_consent: true } } })).db;
+    const a = (await memberWorld({ status: 'out_for_delivery' }, { ...task('drv_a'), ...tracked('drv_a'), drivers: { drv_a: { name: 'C', phone: '+50477776666' } } })).db;
+    const b = (await memberWorld({ status: 'out_for_delivery' }, { ...tracked('drv_a'), drivers: { drv_a: { name: 'C', phone: '+50477776666', contact_consent: true } } })).db;
     assert.deepStrictEqual([(await call(a, { tok: 't_mem' })).body.driver, (await call(b, { tok: 't_mem' })).body.driver], [undefined, undefined], `🔴 ${L}`);
   });
   await cell('V7-TRACKER-MISMATCH: the tracker names another owner (B) while the task still says A ⇒ no phone', async (L) => {
-    const { db } = await memberWorld({ status: 'out_for_delivery' }, { ...task('drv_a'), ...tracked('drv_b', 5), drivers: { drv_a: { name: 'A', phone: '+504AAA', contact_consent: true } } });
+    const { db } = await memberWorld({ status: 'out_for_delivery' }, { ...task('drv_a'), ...tracked('drv_b', 5), drivers: { drv_a: { name: 'A', phone: '+50477776666', contact_consent: true } } });
     assert.strictEqual((await call(db, { tok: 't_mem' })).body.driver, undefined, `🔴 ${L}`);
   });
   await cell('V7-REASSIGN-RACE: A → B between the reads ⇒ no phone (never A\'s phone with B\'s epoch)', async (L) => {
     let flipped = false;
-    const db = makeHonestDb(base({ customer_uid: 'u_mem_000001', status: 'out_for_delivery' }, { ...task('drv_a'), ...tracked('drv_a'), drivers: { drv_a: { name: 'A', phone: '+504AAA', contact_consent: true } } }),
+    const db = makeHonestDb(base({ customer_uid: 'u_mem_000001', status: 'out_for_delivery' }, { ...task('drv_a'), ...tracked('drv_a'), drivers: { drv_a: { name: 'A', phone: '+50477776666', contact_consent: true } } }),
       { beforeRead: async (p, api) => { if (!flipped && p === 'order_tracking/tt_public_1/mx') { flipped = true; await api.ref('tasks/o9_delivery/assigned_driver_id').set('drv_b'); await api.ref('order_tracking/tt_public_1/mx/epoch').set(5); } } });
     await DP.issuePinIfAbsent(db, 'o9', { owner_uid: 'u_mem_000001', now: NOW - H, checkOrder: false });
     const r = await call(db, { tok: 't_mem' });
@@ -106,7 +134,7 @@ async function guestWorld(order = {}, extra = {}) {
   await cell('P3-NOSTORE / P3-NOLOG: no-store; no log line carries the PIN, the phone, the key, the order id or a uid', async (L) => {
     const { db, key, rec } = await guestWorld(); const r = await call(db, { key }); await call(db, { key: 'zz' });
     assert.strictEqual(r.headers['cache-control'], 'no-store', `🔴 ${L}: no-store`);
-    assert.deepStrictEqual(LOGS.filter((l) => [rec.pin, key, 'o9', 'u_mem_000001', 'drv_a', '+50499991234', '+50488887777', '+504AAA'].some((x) => l.includes(x))), [], `🔴 ${L}: ${JSON.stringify(LOGS)}`);
+    assert.deepStrictEqual(LOGS.filter((l) => [rec.pin, key, 'o9', 'u_mem_000001', 'drv_a', '+50499991234', '+50488887777', '+50477776666'].some((x) => l.includes(x))), [], `🔴 ${L}: ${JSON.stringify(LOGS)}`);
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`order-private: OK (${n})`);

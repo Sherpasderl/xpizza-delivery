@@ -114,6 +114,8 @@ const D = {
     // core's transaction) and the READ-ONLY pre-deploy preflight (one read, classifications and counts only): each runs
     // requireProject({ requireFlag: true }) first, before any client
     'set-delivery-pin-rollout', 'delivery-pin-preflight',
+    // V-7 driver phone census — READ-ONLY, counts only (drivers the customer app can be given a dialable number for)
+    'driver-phone-census',
     // DISH PHOTOS A2 step 12b — the owner's one-time legacy backfill (dry run + contact sheet; --apply owner-only): requireProject({ requireFlag: true }) first
     'photos-legacy-backfill',
     // DISH PHOTOS E4 (3) — the owner's real-GCS create-only acceptance check (--yes writes ONE throwaway object, deletes only its own

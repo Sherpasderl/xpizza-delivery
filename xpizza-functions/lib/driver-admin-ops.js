@@ -49,6 +49,10 @@ function validateShape(cur, HttpsError) {
   return normalize(cur);
 }
 
+// A new driver phone is STORED in E.164 when it was typed with its country code (phone/e164.js — «+» / «00», the ONE parser); one that
+// cannot be normalized is stored as typed, exactly as before (no refusal: the read side, driver-contact.js, then serves no contact).
+const { toE164 } = require('../phone/e164');
+const storedPhone = (typed) => toE164(typed) || typed;
 function reqStr(v, label, HttpsError) {
   if (typeof v !== 'string' || !v.trim() || v.length > MAXLEN) {
     throw new HttpsError('invalid-argument', `${label} inválido.`);
@@ -241,7 +245,7 @@ async function inviteDriver(params, deps) {
 
   // NEW invite
   const name = reqStr(params.name, 'Nombre', HttpsError);
-  const phone = reqStr(params.phone, 'Teléfono', HttpsError);
+  const phone = storedPhone(reqStr(params.phone, 'Teléfono', HttpsError));
   const email = normEmail(params.email);
   if (!email || email.length > MAXLEN || email.indexOf('@') < 1) throw new HttpsError('invalid-argument', 'Email inválido.');
 
@@ -282,7 +286,7 @@ async function submitDriverProfile(params, deps) {
   const { HttpsError } = deps;
   const uid = params.uid;
   const name = reqStr(params.name, 'Nombre', HttpsError);
-  const phone = reqStr(params.phone, 'Teléfono', HttpsError);
+  const phone = storedPhone(reqStr(params.phone, 'Teléfono', HttpsError));
   const vehicle = reqStr(params.vehicle, 'Vehículo', HttpsError);
   const plate = reqStr(params.plate, 'Placa', HttpsError);
   await casTransition(uid, deps, (r) => {
