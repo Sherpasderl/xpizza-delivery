@@ -45,11 +45,13 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // CAPP_TIP → d3fbef261: the launch stack's last capp commit (the Codex #442 V-11 fix, feat/capp-launch-stack on asm14), a capp commit after the pin.
 // BASE → dceaa384c (launch-stack rebase, advisor 11-27): asm14 FINAL is dceaa384c (it contains the C-3 + C-7 member 685cfd5c9); the
 // launch stack is cut from it and pins its range from that new cut point, the same shape as the eb177fe58 re-pin above.
-const BASE = 'dceaa384c6ee496dfdfb91fec88090c5cb863521';
+// BASE → 7d63f41b3 (asm16 stack, advisor 12-01): asm15 is DEPLOYED as main 7d63f41b3; sdkpriv + v678 + MENU-FIT are cherry-picked onto it
+// (linear, no merge) and the lane pins its range from that new cut point, the same shape as the dceaa384c re-pin above.
+const BASE = '7d63f41b3ddec1280b8a6d108d3f4e3a2fb6ed9a';
 // CAPP_TIP → 150f49a75: the g6-12 cell recut (test-only, advisor 11-27), a capp commit after the launch stack's pin.
 // CAPP_TIP → 33453b67e: the asm15 capp union (2e, advisor 11-30): dead-API a095c2321 + paypend 7cf944522 + desk-edit 668a56dc0, all cut from
 // f6bdcab49, merged on the dead-API line (its first parent), so the lane line stays capp's own; asm15 then takes this union as one member.
-const CAPP_TIP = '33453b67e5d833b21d4ae382723027426e0b8f79';
+const CAPP_TIP = '17fcbfe2eea826cb7ce01e424dcbcf6298162146';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
@@ -297,9 +299,10 @@ test('the intake key: one builder in the app, no literal; each real-handler suit
 // reviewed, and an entry that no longer hits is stale and fails. The guard file's own pin conflicts are listed too, never exempt
 // (advisor 11-23 Q1: a hand-resolved guard is the weakest point). Git's CLEAN merges never hit, so they need no entry.
 const MERGE_ALLOW = {
+  // none above BASE 7d63f41b3 (asm16 stack re-pin, advisor 12-01; the «pruned to above BASE» precedent): the seven entries — the asm15 capp union
+  // ad2ebd5a2 / 33453b67e (capp-guards), V-10 merge-forward e0a4e55a7 (capp-guards), V-3 r2 merge-forward 7451c5d3b (capp-guards, capp-shell-ui.js,
+  // capp.css, capp-s7a2.test.mjs) — all sit below the lane's cut point now; their proofs stay in those commits' messages and main's history
   // asm15 capp union (2e, advisor 11-30): the three tips each re-pinned CAPP_TIP on their own branch; both union merges kept parent 1's pin
-  'ad2ebd5a2cdb8f16dffb69f91a05129fba21c8dd customer-app/capp-guards.test.mjs': "asm15 capp union 1/2 (paypend into dead-API): the CAPP_TIP pin conflict kept as parent 1 (39957afe2), byte for byte; re-pinned to the union after",
-  '33453b67e5d833b21d4ae382723027426e0b8f79 customer-app/capp-guards.test.mjs': "asm15 capp union 2/2 (desk-edit into the union): the CAPP_TIP pin conflict kept as parent 1 (39957afe2), byte for byte; re-pinned to this merge after",
   // none above BASE dceaa384c (launch-stack rebase re-pin, advisor 11-27; the «pruned to above BASE» precedent): the C-3 + C-7 merge 685cfd5c9's three
   // entries (capp-shell-ui.js / capp-s7a2.test.mjs / capp-guards.test.mjs) sit below the lane's cut point now; their proofs stay in e5dda6bde's message
   // and asm14's own assembly entries below the cut point, pruned the same way: 2cf232cea customer-app/capp-guards.test.mjs
@@ -307,11 +310,6 @@ const MERGE_ALLOW = {
   // in f995943d2, rebased as 44b3f867d (rider 6fe745ff ×2, dish-stats 0895a17c ×6, asm12 aa5cde11 / 45f1aebb / 520614c6 ×2 / 6dccdf27, asm13 5a9d5538 ×3, r3
   // d13a0bb7) all sit below the lane's cut point now; their proofs stay in that commit's message
   // asm14 assembly (2e, advisor 11-26): the capp member e5dda6bde merged onto cf794d905 (fix/capp-plant-harden), both cut from e748526db
-  'e0a4e55a73d738c6a0dc210bac3b07e62ec6efdc customer-app/capp-guards.test.mjs': "V-10 merge-forward of asm15 ef9562525 (2e, advisor 11-29): the lane's CAPP_TIP pin conflict resolved to asm15's side (= parent 2, byte for byte); the lane re-pinned after",
-  '7451c5d3b1c0a2cd16c9aa1b3424d13f8c50b9dc customer-app/capp-guards.test.mjs': "V-3 r2 merge-forward of asm15 8f5385aad (advisor 11-29): the CAPP_TIP pin conflict resolved to asm15's side (= parent 2, byte for byte); the lane re-pinned after",
-  '7451c5d3b1c0a2cd16c9aa1b3424d13f8c50b9dc customer-app/capp-shell-ui.js': "V-3 r2 merge-forward: both sides' additions over the base, 0 new lines — the route format's «xorder» (V-3) + «addredit» (V-10), the render chain's xorder branch (V-3) + addredit branch (V-10); asserted base + exactly those two branches",
-  '7451c5d3b1c0a2cd16c9aa1b3424d13f8c50b9dc customer-app/capp.css': "V-3 r2 merge-forward: V-3's Pedidos block + V-10's address-edit block, both parents' lines, 0 new (no selector in common)",
-  '7451c5d3b1c0a2cd16c9aa1b3424d13f8c50b9dc customer-app/capp-s7a2.test.mjs': "V-3 r2 merge-forward: the identical #492 block once; g7-25's cell ⇒ V-10's later ID-MIX (Codex #481 #1, advisor: V-10 wins); the appended cells ⇒ V-3's and V-10's (549 tests, no duplicate name) — every line from a parent",
 };
 // The walk + the criterion (PLAN-capp-guards-cell7 r0, advisor 11-23; Codex #288). The walk is EVERY merge reachable from the head and
 // not from BASE: the lane-line + after-the-pin walk never saw a train merge made BEFORE the lane came in (asm12 13–15). A shallow repository
