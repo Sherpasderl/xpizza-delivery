@@ -957,12 +957,15 @@ test('C3-13: a stale checkout list placing a card removed through the real remov
 // injected privateFields closure is asm15-pinned. The equivalence is established here, not claimed: since the rebase onto the deployed
 // main (asm15 7d63f41b3), EVERY server module the rig requires is blob-identical to asm15 0bccdef54 — no known difference is left
 // (0bccdef54 → 7d63f41b3 changed only an emulator test and the mutants catalogue under xpizza-functions/). A difference is red here.
-test('SDK-RIG-PIN (#557-9): the SDK rig\'s server closure = asm15 (every module blob-identical)', () => {
+test('SDK-RIG-PIN (#557-9): the SDK rig\'s server closure = asm15 (every module blob-identical, one exact asm16 blob)', () => {
   const { execFileSync } = require('node:child_process');
   const R = new URL('..', import.meta.url).pathname, blob = (ref, f) => { try { return execFileSync('git', ['rev-parse', `${ref}:${f}`], { cwd: R, encoding: 'utf8' }).trim(); } catch (_) { return null; } };
   const src = require('node:fs').readFileSync(new URL('./test/real-sdk-server.mjs', import.meta.url), 'utf8');
   const mods = [...new Set([...src.matchAll(/require\(`\$\{FN\}([^`]+)`\)/g)].map((m) => m[1]))];
   assert.ok(mods.length >= 15, `premise: the rig's server modules (${mods.length})`);
-  const diff = mods.filter((m) => { const h = blob('HEAD', `xpizza-functions/${m}`); return !h || h !== blob('0bccdef54199463c9858eea4d8cf3a4a47becf5c', `xpizza-functions/${m}`); });
-  assert.deepEqual(diff, [], '🔴 SDK-RIG-PIN: a rig server module differs from asm15');
+  // ONE exact known difference (advisor 12-02): asm16 moves the shared fake _honest-rtdb-model.js (5f 5bb3272a4, 3a S5/S8);
+  // it is allowed ONLY at asm16's final blob (2e/asm16 cb895797a). Any other blob of it, or of any module, stays red.
+  const KNOWN = { '_honest-rtdb-model.js': 'e56b300d45ced0aaf80649ba39cd3f55df6fb9b4' };
+  const diff = mods.filter((m) => { const h = blob('HEAD', `xpizza-functions/${m}`); return !h || (h !== blob('0bccdef54199463c9858eea4d8cf3a4a47becf5c', `xpizza-functions/${m}`) && h !== KNOWN[m]); });
+  assert.deepEqual(diff, [], '🔴 SDK-RIG-PIN: a rig server module differs from asm15 (and from its one known asm16 blob)');
 });
