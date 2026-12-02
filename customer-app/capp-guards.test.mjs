@@ -51,7 +51,7 @@ const BASE = '7d63f41b3ddec1280b8a6d108d3f4e3a2fb6ed9a';
 // CAPP_TIP → 150f49a75: the g6-12 cell recut (test-only, advisor 11-27), a capp commit after the launch stack's pin.
 // CAPP_TIP → 33453b67e: the asm15 capp union (2e, advisor 11-30): dead-API a095c2321 + paypend 7cf944522 + desk-edit 668a56dc0, all cut from
 // f6bdcab49, merged on the dead-API line (its first parent), so the lane line stays capp's own; asm15 then takes this union as one member.
-const CAPP_TIP = '17fcbfe2eea826cb7ce01e424dcbcf6298162146';
+const CAPP_TIP = 'd8a6d876c7ff0cf475fe904b46ee92e470a3348e';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
