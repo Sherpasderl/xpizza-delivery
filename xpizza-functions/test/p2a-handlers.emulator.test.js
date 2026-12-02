@@ -12,7 +12,7 @@
 //            application edges; tools/app-require-graph.js)
 // and, for catalogRequestPublish, a `--check` process that reads the written request. The writers never share the handler's process.
 // Asserted: each target's answers (pinned); the group marker exactly once, only in the isolated serve; COMPLETE bodies identical full vs
-// isolated, normalizing ONLY the named nondeterministic keys (NONDET); in the isolated serve, the loaded graph stays inside the group's
+// isolated, a run-to-run value replaced ONLY at its declared path after its own validation (see below); in the isolated serve, the loaded graph stays inside the group's
 // reviewed closure (test/p2a-closures.js) with no forbidden module or package — so a request-time require('googleapis') fails here.
 const assert = require('assert');
 const path = require('path');
@@ -34,16 +34,11 @@ const ADMIN = 'uP2aAdmin0001';   // platform_admins: the Envío gate
 const emailOf = (u) => (u === MGR ? 'm@p2a.hn' : `${u.toLowerCase()}@p2a.hn`);
 const SECRET = 'p2a-handlers-secret-'.padEnd(48, 'x');
 
-/* The keys whose VALUES differ run to run by construction (a clock or a fresh random id), never by load mode. Each is named with
-   why; everything else in every body is compared byte-for-byte. */
-const NONDET = Object.freeze({
-  created_at: (v) => Number.isSafeInteger(v),             // the server's clock at the write (Date.now in the core)
-  updated_at: (v) => Number.isSafeInteger(v),             // ditto
-  id: (v) => typeof v === 'string' && /^o_[a-z2-7]{12}$/.test(v),   // a NEW offer's id: crypto-random per create (OFFER_ID_RE)
-  activeVersionId: (v) => typeof v === 'string' && /^v-\d+-[0-9a-f]{12}$/.test(v),   // the seed publish's version id: its clock + random suffix
-  sourceUpdateTime: (v) => typeof v === 'string' && /^\d+\.\d{9}$/.test(v),      // Firestore's commit time of the draft (encodeUpdateTime)
-});
-
+/* Values that differ run to run BY CONSTRUCTION are validated and replaced in the SERVE, at exact response PATHS per step (step(...,
+   PATHS)) — never by key name anywhere: each value is checked on its own (a clock inside THAT request's [before, after] window; a NEW
+   offer's id only on the create response; the seed's version id equal to the one the seed published; a Firestore commit time inside
+   the window), a value already equal to its placeholder fails, and a declared path that is absent fails. Everything else in every
+   body is compared byte-for-byte. */
 if (!['--seed', '--check'].includes(process.argv[2])) {
   require('./_emulator-required')('firestore', 'database');
   const { EXPECTED, CONDITIONAL, FORBIDDEN_LOCAL, PURE_OK, FORBIDDEN_NPM } = require('./p2a-closures');
@@ -57,12 +52,6 @@ if (!['--seed', '--check'].includes(process.argv[2])) {
     return r.stdout || '';
   };
   const lineOf = (out, tag) => { const l = out.split('\n').find((x) => x.startsWith(tag + ' ')); assert.ok(l, `${tag} printed`); return JSON.parse(l.slice(tag.length + 1)); };
-  const normalize = (v, k) => {
-    if (k !== undefined && Object.prototype.hasOwnProperty.call(NONDET, k) && NONDET[k](v)) return `<${k}>`;
-    if (Array.isArray(v)) return v.map((x) => normalize(x));
-    if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((kk) => [kk, normalize(v[kk], kk)]));
-    return v;
-  };
   for (const t of Object.keys(GROUP_OF)) {
     const T = {}; const NOW = String(Date.now());   // ONE clock for both modes' request inputs (an offer's schedule start)
     for (const mode of ['full', 'isolated']) {
@@ -88,7 +77,7 @@ if (!['--seed', '--check'].includes(process.argv[2])) {
       T[mode] = tr;
     }
     assert.ok(T.full.find((s) => s.step === 'request_written') === undefined || T.full.find((s) => s.step === 'request_written').value === true, `🔴 ${t}: the publish request was written`);
-    assert.deepStrictEqual(normalize(T.isolated), normalize(T.full), `🔴 ${t}: the isolated load answers differently from the full load (complete bodies)`);
+    assert.deepStrictEqual(T.isolated, T.full, `🔴 ${t}: the isolated load answers differently from the full load (complete bodies)`);
     ok(`${t} (${GROUP_OF[t]}): ${T.full.map((s) => ('value' in s ? `${s.step} ${s.value}` : `${s.step} ${s.status}${s.body && s.body.error ? ' ' + s.body.error : ''}`)).join(' · ')} — complete bodies isolated == full; graph inside the reviewed closure`);
   }
   FINISHED = true;
@@ -140,7 +129,7 @@ if (process.argv[2] === '--seed') {
     const mirrored = (await db.ref(`catalog_snapshot/${RID}`).get()).val();
     const key = mirrored && mirrored.menu && Object.keys(mirrored.menu).sort()[0];
     assert.ok(key, 'premise: the published menu is mirrored (a real dish key for the offer)');
-    const seed = { key, rev: encodeUpdateTime((await sourceRefOf(fs, RID).get()).updateTime) };
+    const seed = { key, rev: encodeUpdateTime((await sourceRefOf(fs, RID).get()).updateTime), activeVersionId: await require('../catalog/catalog-firestore').getActiveVersionId(fs, RID) };
     if (TARGET === 'catalogRequestPublish') {
       // the lazy path's input: a REAL edit token from the real signer (the manager's own save through editCatalogCore; EDIT_TOKEN_SECRET shared)
       const { editCatalogCore } = require('../catalog/edit-catalog-handler');
@@ -240,8 +229,29 @@ function serve() {
     const app = require(path.join(FN, 'index.js'));
     assert.strictEqual(typeof app[TARGET], 'function', `${TARGET} is exported by this load`);
     const T = [];
-    const step = async (name, opts, expect) => {
+    // the run-to-run values, each validated on its OWN at its exact path, then replaced by its placeholder (see the header)
+    const KINDS = {
+      clock: (v, w) => Number.isSafeInteger(v) && v >= w.t0 && v <= w.t1,                                  // the server's clock during THIS request
+      new_offer_id: (v) => typeof v === 'string' && /^o_[a-z2-7]{12}$/.test(v),                            // crypto-random per create (OFFER_ID_RE)
+      seed_version: (v) => typeof v === 'string' && /^v-\d+-[0-9a-f]{12}$/.test(v) && v === SEED.activeVersionId,   // the version the seed published
+      commit_time: (v, w) => { const m = /^(\d+)\.(\d{9})$/.exec(typeof v === 'string' ? v : ''); if (!m) return false;
+        const ms = Number(m[1]) * 1000 + Math.floor(Number(m[2]) / 1e6); return ms >= w.t0 && ms <= w.t1; },   // Firestore's commit time of THIS request's write
+    };
+    const pin = (body, paths, w, name) => {
+      for (const [p, kind] of paths) {
+        let o = body; for (const k of p.slice(0, -1)) { assert.ok(o && typeof o === 'object' && k in o, `🔴 ${TARGET} ${name}: ${p.join('.')} absent`); o = o[k]; }
+        const last = p[p.length - 1];
+        assert.ok(o && typeof o === 'object' && last in o, `🔴 ${TARGET} ${name}: ${p.join('.')} absent`);
+        assert.notStrictEqual(o[last], `<${kind}>`, `🔴 ${TARGET} ${name}: ${p.join('.')} is already the placeholder`);
+        assert.ok(KINDS[kind](o[last], w), `🔴 ${TARGET} ${name}: ${p.join('.')} = ${JSON.stringify(o[last])} is not a valid ${kind} (window ${w.t0}..${w.t1})`);
+        o[last] = `<${kind}>`;
+      }
+    };
+    const step = async (name, opts, expect, paths = []) => {
+      const t0 = Date.now();
       const r = await call(app[TARGET], opts);
+      const t1 = Date.now();
+      if (paths.length) pin(r.json, paths, { t0, t1 }, name);
       assert.notStrictEqual(r.status, 500, `🔴 ${TARGET} ${name}: 500 (${r.text.slice(0, 200)})`);
       assert.ok(!/default.*app|no-app/i.test(r.text), `🔴 ${TARGET} ${name}: an Admin-app failure (${r.text.slice(0, 200)})`);
       if (expect !== undefined) assert.deepStrictEqual([r.status, r.json && r.json.error], expect, `🔴 ${TARGET} ${name}: ${r.text.slice(0, 300)}`);
@@ -272,7 +282,8 @@ function serve() {
         await step('no_token', post({ rid: RID }), NO_TOKEN);
         const NOW = Number(process.env.P2A_NOW);   // the parent's one clock: identical input in both modes
         await step('owner_create', post({ rid: RID, expected_rev: 0, offer: { name: 'Prueba', type: 'bogo', params: { items: [SEED.key], free_per_order: 1 }, audience: 'all', branches: [RID],
-          schedule: { start: NOW + 86400000, days: [5], window: { from: 1260, to: 0 } } } }, OWNER), [200, undefined]);
+          schedule: { start: NOW + 86400000, days: [5], window: { from: 1260, to: 0 } } } }, OWNER), [200, undefined],
+          [[['offer', 'id'], 'new_offer_id'], [['offer', 'created_at'], 'clock'], [['offer', 'updated_at'], 'clock']]);
         break;
       }
       case 'marketingOfferSetState':
@@ -335,7 +346,8 @@ function serve() {
       // ── Reset: the catalog-edit authorizer (RTDB) → the draft reset (Firestore) ──
       case 'resetDraftToLive':
         await step('no_token', post({ restaurantId: RID }), NO_TOKEN);
-        await step('owner', post({ restaurantId: RID, expectedRevision: SEED.rev }, OWNER), [200, undefined]);
+        await step('owner', post({ restaurantId: RID, expectedRevision: SEED.rev }, OWNER), [200, undefined],
+          [[['sourceUpdateTime'], 'commit_time'], [['activeVersionId'], 'seed_version']]);
         break;
       default: throw new Error(`no requests for ${TARGET}`);
     }
