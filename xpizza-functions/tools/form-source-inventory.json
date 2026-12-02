@@ -5689,7 +5689,8 @@
     {
      "file": "xpizza-functions/entry-mode-wiring.guard.test.js",
      "inverses": [
-      "tools/entrymode-module-inverse.js"
+      "tools/entrymode-module-inverse.js",
+      "tools/payouts-module-inverse.js"
      ]
     },
     {
@@ -7916,6 +7917,12 @@
      "file": "xpizza-functions/tools/p5a-inverse.js",
      "inverses": [
       "tools/p5a-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/payouts-module-inverse.js",
+     "inverses": [
+      "tools/payouts-module-inverse.js"
      ]
     },
     {
