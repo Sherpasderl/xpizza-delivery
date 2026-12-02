@@ -17,7 +17,7 @@ assert.ok(HUNKS[0].now.startsWith('exports.getRestaurantDirectory = onRequest(')
 {
   // asm11: the offer-audience layer (5f, disjoint index.js hunks, merged beside this one) is peeled on the raw read
   // asm11 15: the 3a capp push wiring (memberreads hunks marked after aaeb8f277, merged last) is peeled first
-  const raw = require('./tools/privacy-module-inverse').unapplyPrivacyModule('index.js', fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8'));   // fix/privacy-gaps-5f: the newest layer peels first, on the raw read
+  const raw = require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule('index.js', require('./tools/privacy-module-inverse').unapplyPrivacyModule('index.js', fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8')));   // fix/privacy-gaps-5f: the newest layer peels first, on the raw read
   const disk = require('./tools/audience-module-inverse').unapplyAudienceModule('index.js', require('./tools/memberreads-module-inverse').unapplyAfter('index.js', require('./tools/ledgers1-module-inverse').unapplyLedgerS1Module('index.js', require('./tools/cpark-module-inverse').unapplyCparkModule('index.js', require('./tools/ratt-module-inverse').unapplyRattModule('index.js', require('./tools/psweep-module-inverse').unapplyPsweepModule('index.js', require('./tools/bdisc-module-inverse').unapplyBdiscModule('index.js', /* #10 + bulk «Descartar» (5f, asm15): newer per-site layers, disjoint; peeled right after the raw read */ raw))))), 'aaeb8f277'));   // asm11 17: ledger S1 (newest) peeled first
   const base = git(['show', `${BASE}:xpizza-functions/index.js`]);
   assert.notStrictEqual(disk, base, 'DIRWIRE: non-vacuity — index.js carries the wiring');

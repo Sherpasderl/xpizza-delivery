@@ -2,6 +2,7 @@
 // PLAN-portal-membership (codex build r1 P1-1) — the deployable team endpoints: thin onRequest wrappers over the tested core
 // (access/team-http-core.js). CORS = the portal origins. index.js re-exports each by name in its /* membership:begin team */
 // block. Every write is DARK until platform_config/membership_writes_enabled === true.
+require('../lib/admin');   // the ONE Admin app — before any module that may touch it, as in index.js (P2a §2: team loads alone under its isolated entry)
 const crypto = require('crypto');
 const { onRequest } = require('firebase-functions/v2/https');
 const { getDatabase } = require('firebase-admin/database');

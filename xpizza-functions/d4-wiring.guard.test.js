@@ -13,7 +13,7 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 assert.strictEqual(BASE, 'fda8f0ed', 'D4-WIRING: the base is the train commit D4 merged onto');   // train asm7 (2e): the inverse was REGENERATED against the post-Envío train tip (was 53edc481, D4's branch point)
 assert.deepStrictEqual([...FILES].sort(), ['catalog/charge-inputs.js', 'index.js', 'pixelpay-hosted-charge.js', 'rewards-reserve.js'], 'D4-WIRING: the owned files');
 for (const f of FILES) {
-  const disk = require('./tools/privacy-module-inverse').unapplyPrivacyModule(f, fs.readFileSync(path.join(__dirname, f), 'utf8'));   // fix/privacy-gaps-5f: the newest layer peels first, on the raw read
+  const disk = require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule(f, require('./tools/privacy-module-inverse').unapplyPrivacyModule(f, fs.readFileSync(path.join(__dirname, f), 'utf8')));   // fix/privacy-gaps-5f: the newest layer peels first, on the raw read
   const src = require('./tools/s1srv-module-inverse').unapplyS1srvModule(f, require('./tools/memberreads-module-inverse').unapplyMemberReadsModule(f, require('./tools/s2bext-module-inverse').unapplyS2bextModule(f, require('./tools/s4sect-module-inverse').unapplyS4sectModule(f, require('./tools/mktprice-module-inverse').unapplyMktPriceModule(f, require('./tools/audience-module-inverse').unapplyAudienceModule(f, require('./tools/ledgers1-module-inverse').unapplyLedgerS1Module(f, require('./tools/dirwire-module-inverse').unapplyDirwireModule(f, require('./tools/cpark-module-inverse').unapplyCparkModule(f, require('./tools/ratt-module-inverse').unapplyRattModule(f, require('./tools/psweep-module-inverse').unapplyPsweepModule(f, require('./tools/bdisc-module-inverse').unapplyBdiscModule(f, /* #10 + bulk «Descartar» (5f, asm15): newer per-site layers, disjoint; peeled right after the raw read */ disk))))))))))));   // marketing price (5f, the newest layer) peeled on the raw read; train/portal-structure (5f): S2b's s2bext (merge 4) then S1-server's s1srv (disjoint index.js hunks), merged beside this lane, are peeled innermost
   const b = execFileSync('git', ['show', `${BASE}:xpizza-functions/${f}`], { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 27 });
   assert.notStrictEqual(src, b, `D4-WIRING: non-vacuity: ${f} differs from ${BASE}`);
@@ -61,7 +61,10 @@ ok(`${FILES.length} file(s) → ${BASE} byte-for-byte; inside / duplicate / outs
   const PRIV_IN_LS1_IN_AUD_IN_MKT_IN_D4 = /require\('[./]*(?:tools\/)?d4-intake-inverse'\)\.unapplyD4Module\(\w+, require\('[./]*(?:tools\/)?mktprice-module-inverse'\)\.unapplyMktPriceModule\(\w+, require\('[./]*(?:tools\/)?audience-module-inverse'\)\.unapplyAudienceModule\(\w+, require\('[./]*(?:tools\/)?ledgers1-module-inverse'\)\.unapplyLedgerS1Module\(\w+, require\('[./]*(?:tools\/)?privacy-module-inverse'\)\.unapplyPrivacyModule\(\w+, (?:fs|fsys)\.readFileSync\(/g;
   // S3 r1 (pending, the NEWEST layer; it owns no D4 / mktprice / audience / ledgers1 / privacy file): a layer guard's own raw read may peel it first
   const PEND_RAW_DEF = /const (?:raw|src|disk) = require\('[./]*(?:tools\/)?pending-module-inverse'\)\.unapplyPendingModule\(\w+, (?:fs|fsys)\.readFileSync\(/g;
-  const PRIV_RAW_DEF = /const (?:raw|disk) = require\('[./]*(?:tools\/)?privacy-module-inverse'\)\.unapplyPrivacyModule\(\w+, (?:fs|fsys)\.readFileSync\(/g;
+  // P2a Cut 2 (p2aiso, the NEWEST layer; it owns only index.js line 6, which D4 never touches): a layer guard's own raw read may peel it
+  // first — directly on the read, or just OUTSIDE the privacy peel where privacy must stay on the read
+  const P2A_RAW_DEF = /const (?:raw|src|disk) = require\('[./]*(?:tools\/)?p2aiso-module-inverse'\)\.unapplyP2aIsoModule\(\w+, (?:fs|fsys)\.readFileSync\(/g;
+  const PRIV_RAW_DEF = /const (?:raw|disk) = (?:require\('[./]*(?:tools\/)?p2aiso-module-inverse'\)\.unapplyP2aIsoModule\(\w+, )?require\('[./]*(?:tools\/)?privacy-module-inverse'\)\.unapplyPrivacyModule\(\w+, (?:fs|fsys)\.readFileSync\(/g;
   for (const f of files) {
     if (/^tools\/.*-inverse\.js$/.test(f)) continue;
     const s = fs.readFileSync(path.join(__dirname, f), 'utf8');
@@ -71,9 +74,10 @@ ok(`${FILES.length} file(s) → ${BASE} byte-for-byte; inside / duplicate / outs
     const audFed = new Set([...s.matchAll(AUD_IN_MKT_IN_D4)].map((m) => m.index + m[0].lastIndexOf('require(')));   // the audience call's own offset
     const ls1Fed = new Set([...s.matchAll(LS1_IN_AUD_IN_MKT_IN_D4)].map((m) => m.index + m[0].lastIndexOf('require(')));   // the ledgers1 call's own offset (asm11 17)
     const privFed = new Set([...s.matchAll(PRIV_IN_LS1_IN_AUD_IN_MKT_IN_D4)].map((m) => m.index + m[0].lastIndexOf('require(')));   // the privacy call's own offset
-    for (const m of s.matchAll(PRIV_RAW_DEF)) privFed.add(m.index + m[0].indexOf('require('));
+    for (const m of s.matchAll(PRIV_RAW_DEF)) privFed.add(m.index + m[0].lastIndexOf('require('));   // the privacy call's own offset (after an optional p2aiso peel)
+    const p2aFed = new Set([...s.matchAll(P2A_RAW_DEF)].map((m) => m.index + m[0].indexOf('require(')));
     const pendFed = new Set([...s.matchAll(PEND_RAW_DEF)].map((m) => m.index + m[0].indexOf('require(')));
-    const bad = [...s.matchAll(INNER)].filter((m) => m[1] !== 'd4-intake' && !(m[1] === 'mktprice-module' && fed.has(m.index)) && !(m[1] === 'audience-module' && audFed.has(m.index)) && !(m[1] === 'ledgers1-module' && ls1Fed.has(m.index)) && !(m[1] === 'privacy-module' && privFed.has(m.index)) && !(m[1] === 'pending-module' && pendFed.has(m.index)));
+    const bad = [...s.matchAll(INNER)].filter((m) => m[1] !== 'd4-intake' && !(m[1] === 'mktprice-module' && fed.has(m.index)) && !(m[1] === 'audience-module' && audFed.has(m.index)) && !(m[1] === 'ledgers1-module' && ls1Fed.has(m.index)) && !(m[1] === 'privacy-module' && privFed.has(m.index)) && !(m[1] === 'pending-module' && pendFed.has(m.index)) && !(m[1] === 'p2aiso-module' && p2aFed.has(m.index)));
     assert.strictEqual(bad.length, 0, `D4-WIRING: ${f}: ${bad.length} raw read(s) feed the ${bad.map((m) => m[1]).join(', ')} inverse WITHOUT the D4 layer innermost`);
   }
   ok(`the D4 layer sits innermost at all ${sites} raw-read sites that compose the older layers`);

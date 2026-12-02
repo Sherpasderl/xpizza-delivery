@@ -65,8 +65,8 @@ function inv(index, m = M_SRC) {
     assert.strictEqual(hits[0].category, D.classifyRuntime(SDK[k]).category, `🔴 DC-3 ${k} keeps its endpoint category`);
   }
   assert.deepStrictEqual(real.unclassified, [], `🔴 DC-3 index.js leaves nothing unclassified (got ${JSON.stringify(real.unclassified)})`);
-  assert.deepStrictEqual(real.isolated.map((x) => x.set).sort(), ['PHOTOS_TARGETS', 'PORTAL_ISOLATED_TARGETS', 'PORTAL_OPS_TARGETS'], '🔴 DC-3 index.js: the three FUNCTION_TARGET branches are the isolated entries');
-  ok(`index.js: all ${SDK.ENDPOINT_EXPORTS.length} ENDPOINT_EXPORTS discovered with their runtime category; 0 unclassified; 3 isolated entries`);
+  assert.deepStrictEqual(real.isolated.map((x) => x.set).sort(), ['ENVIO_TARGETS', 'MARKETING_TARGETS', 'PHOTOS_TARGETS', 'PORTAL_ISOLATED_TARGETS', 'PORTAL_OPS_TARGETS', 'RESET_TARGETS', 'TEAM_TARGETS'], '🔴 DC-3 index.js: the seven FUNCTION_TARGET branches are the isolated entries');   // P2a §2 (Cut 2): + ENVIO / MARKETING / TEAM / RESET
+  ok(`index.js: all ${SDK.ENDPOINT_EXPORTS.length} ENDPOINT_EXPORTS discovered with their runtime category; 0 unclassified; 7 isolated entries`);
 }
 
 // 4 — everything else is UNCLASSIFIED, ONE variable per case, the reason asserted (each guard is killed on its own case)
