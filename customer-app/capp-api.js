@@ -443,11 +443,19 @@
       && Number.isFinite(j.signup_grant.expires_at) ? { signup_grant: { token: j.signup_grant.token, expires_at: j.signup_grant.expires_at } } : {});
     // the grant THIS order's charge returned (its stash), read before the stash is cleared; anything stale or malformed is dropped
     function stashedGrant(id) { const s = readPay(); return s && s.order_id === id ? grantOf(s) : {}; }
+    // §P (asm15 order-private.js placementFields): the placement's PRIVATE fields — the delivery PIN and a guest's order key, returned
+    // ONCE (createOrder / the hosted pending write / the SDK finish); only their exact shapes are kept, anything else is dropped. The hosted
+    // ones ride THIS order's pay stash across the redirect (a member record: sealed, owner-tagged) and leave with it
+    const privOf = (j) => ({ ...(j && typeof j.pin === 'string' && /^\d{4}$/.test(j.pin) ? { pin: j.pin } : {}), ...(j && typeof j.order_key === 'string' && /^[0-9a-f]{64}$/.test(j.order_key) ? { order_key: j.order_key } : {}) });
+    function stashedPriv(id) { const s = readPay(); return s && s.order_id === id ? privOf(s) : {}; }
+    // Codex #557-6: an AUTHORITATIVE terminal payment outcome (cancelled / failed / refunded) drops the private fields from THIS order's stash;
+    // the rest of the record (the reconciliation evidence) stays exactly as each outcome's own rule keeps or clears it
+    function stripPayPriv(id) { const s = readPay(); if (!s || s.order_id !== id || !('pin' in s || 'order_key' in s)) return; const { pin: _p, order_key: _k, ...rest } = s; writeJSON(PAY_KEY, rest); }
     function outcomeOfState(id, st, j) {
       // Codex r1 P1-2: the stash (the recovery credentials) is cleared ONLY once the completion is durable
-      if (PAID_STATES.has(st)) { const g = stashedGrant(id); const ok = resolvePlace(id, 'placed'); if (ok) clearPayFor(id); return { ...g, kind: 'placed', order_id: id, scheduled: st === 'scheduled_paid', tracking_token: (j && j.tracking_token) || null, scheduled_for: (j && j.scheduled_for) || null, ...settledOf(ok) }; }
-      if (st === 'closed_refunded') { const ok = resolvePlace(id, 'released'); if (ok) clearPayFor(id); return { kind: 'refunded', order_id: id, refunded_total_cents: j && Number.isFinite(j.refunded_total_cents) ? j.refunded_total_cents : null, ...settledOf(ok) }; }
-      if (st === 'cancelled' || st === 'failed') { const ok = resolvePlace(id, 'released'); return { kind: 'payment_failed', order_id: id, state: st, ...settledOf(ok) }; }   // (S2): the next placement mints
+      if (PAID_STATES.has(st)) { const g = { ...stashedGrant(id), ...stashedPriv(id) }; const ok = resolvePlace(id, 'placed'); if (ok) clearPayFor(id); return { ...g, kind: 'placed', order_id: id, scheduled: st === 'scheduled_paid', tracking_token: (j && j.tracking_token) || null, scheduled_for: (j && j.scheduled_for) || null, ...settledOf(ok) }; }
+      if (st === 'closed_refunded') { stripPayPriv(id); const ok = resolvePlace(id, 'released'); if (ok) clearPayFor(id); return { kind: 'refunded', order_id: id, refunded_total_cents: j && Number.isFinite(j.refunded_total_cents) ? j.refunded_total_cents : null, ...settledOf(ok) }; }
+      if (st === 'cancelled' || st === 'failed') { stripPayPriv(id); const ok = resolvePlace(id, 'released'); return { kind: 'payment_failed', order_id: id, state: st, ...settledOf(ok) }; }   // (S2): the next placement mints
       // S4 r1 §3.5 (row 9, approved): `scheduled_review` = PAID, the slot under manual review — terminal, never «confirming with the
       // bank»; no re-send, no payment action (the record stays: paid means no new payment)
       if (st === 'scheduled_review' && cfg.schedulingLive === true) return { kind: 'scheduled_review', order_id: id };
@@ -752,7 +760,7 @@
         if (method === 'online' && r.status === 200) return cardIssued(id, body, j);   // settles only once the creds are stored
         if (method === 'online') settle(id);                                              // a cash answer never settles a charge
         if (method === 'cash') {
-          if (r.status === 200) { const ok = resolvePlace(id, 'placed'); return { ...grantOf(j), kind: 'placed', order_id: j.order_id || id, tracking_token: j.tracking_token || null, idempotent: !!j.idempotent, ...scheduledOf(j, body), ...settledOf(ok) }; }
+          if (r.status === 200) { const ok = resolvePlace(id, 'placed'); return { ...grantOf(j), ...privOf(j), kind: 'placed', order_id: j.order_id || id, tracking_token: j.tracking_token || null, idempotent: !!j.idempotent, ...scheduledOf(j, body), ...settledOf(ok) }; }
           // D4 F3 (payments/sdk/replaces.js): the replaced SDK order is not yet placed nor safe_to_switch — refused before any write; the
           // switch is not safe yet ⇒ back to THAT order's status (the poll), never an error. This cash identity is kept and re-sent once safe
           if (r.status === 409 && j.error === 'previous_payment_unresolved' && typeof body.replaces_order_id === 'string') {
@@ -832,7 +840,7 @@
     function cardIssued(id, body, j) {
       // Codex guest r1 #4: the contract's SIGNUP GRANT arrives with chargeOnlineOrder's success — kept WITH this order's recovery state
       // (the pay stash) across the redirect, and handed to the placed outcome from there
-      if (!writeJSON(PAY_KEY, { order_id: id, t: j.poll_token, order: body, form: null, ts: now(), ...grantOf(j), ...(HOSTED ? { rid: cfg.restaurantId, cart_gen: (readPlace() || {}).cart_gen || null } : {}) })) return { kind: 'stash_failed', order_id: id };   // the send stays unresolved
+      if (!writeJSON(PAY_KEY, { order_id: id, t: j.poll_token, order: body, form: null, ts: now(), ...grantOf(j), ...privOf(j), ...(HOSTED ? { rid: cfg.restaurantId, cart_gen: (readPlace() || {}).cart_gen || null } : {}) })) return { kind: 'stash_failed', order_id: id };   // the send stays unresolved
       const r = readPlace();
       const seenAt = r && r.order_id === id && r.checkout_url === j.checkout_url && Number.isFinite(r.checkout_at) ? r.checkout_at : now();
       try { patchPlace(id, { issued: true, checkout_url: j.checkout_url, checkout_at: seenAt, unresolved: false }); } catch (_) {}   // a reused checkout keeps the time it was first seen
@@ -903,7 +911,7 @@
     function sdkApply(id, out) {
       if ((out.outcome === 'declined' || out.outcome === 'bank_pending' || out.outcome === 'action_required') && staleAttempt(id, out)) return { kind: 'sdk_pending', order_id: id, stale: true };
       switch (out.outcome) {
-        case 'placed': { const ok = resolvePlace(id, 'placed'); dropRefusedReplacement(id); return { kind: 'placed', order_id: id, tracking_token: out.tracking_token, card: { ...out.card }, sdk: true, ...(typeof out.adjust_grant === 'string' ? { adjust_grant: out.adjust_grant } : {}), ...settledOf(ok) }; }
+        case 'placed': { const ok = resolvePlace(id, 'placed'); dropRefusedReplacement(id); return { kind: 'placed', order_id: id, tracking_token: out.tracking_token, card: { ...out.card }, sdk: true, ...(typeof out.adjust_grant === 'string' ? { adjust_grant: out.adjust_grant } : {}), ...privOf(out), ...settledOf(ok) }; }
         case 'declined': settleSdk(id, 'declined', out.attempt_id); return { kind: 'sdk_declined', order_id: id, bucket: out.decline };
         case 'action_required': return { kind: 'sdk_pending', order_id: id, challenge: out.challenge };
         case 'bank_pending': return { kind: 'sdk_pending', order_id: id };

@@ -212,7 +212,7 @@ export function memberRows() {
 const RECEIPT = (row) => ({ order_id: row.order_id, display_number: row.display_number, ts: row.ts, restaurant: row.restaurant, order_type: row.order_type, status: row.status,
   lines: row.items_text.split(' | ').map((t) => { const m = t.match(/^(\d+)x (.+) \(L(\d+)\)$/); return { qty: +m[1], description: m[2], line_cents: +m[1] * +m[3] * 100 }; }),
   items_text: row.items_text, totals: { subtotal_cents: Math.round(row.total * 100) - (row.order_type === 'delivery' ? 4500 : 0), ...(row.order_type === 'delivery' ? { delivery_cents: 4500 } : {}), total_cents: Math.round(row.total * 100) },
-  tender: { method: 'cash', cash_tendered_cents: 100000 }, ...(row.order_type === 'delivery' ? { address: { detected: 'Col. Trejo, 12 calle', details: 'Portón negro, segunda casa', area: 'Trejo' } } : {}) });
+  tender: row.tender || { method: 'cash', cash_tendered_cents: 100000 }, ...(row.order_type === 'delivery' ? { address: { detected: 'Col. Trejo, 12 calle', details: 'Portón negro, segunda casa', area: 'Trejo' } } : {}) });
 // opts.receiptDelay (ms): the receipt read is SLOW — a cold miss (the CLS scene). opts.active: one server-side ACTIVE order (on its way),
 // the row the Pedidos active card + its «Ayuda» sheet read (C-5) — no tracking stream needed (a server row is never trackable there)
 export function memberActive() {
@@ -230,15 +230,17 @@ export function memberActive() {
 let FAV_ = null;
 const FAV = () => FAV_ || (FAV_ = JSON.parse(fs.readFileSync(path.join(ROOT, 'customer-app/fixtures/c1b/favorites-contract.json'), 'utf8')).scenarios);
 const { RID_RE } = createRequire(path.join(ROOT, 'xpizza-functions/x.js'))('./platform-manifest.js');   // the handler's own rid rule
-export function memberExtra({ receiptDelay = 0, active = false, snapshots = null, lastTip = null, favorites = null } = {}) {
-  const rows = memberRows().map((r) => (snapshots && snapshots[r.order_id] ? { ...r, price_snapshot: snapshots[r.order_id] } : r)), live = active ? [memberActive()] : [], W = 7 * 24 * 3600e3;
+// activeRow: ONE given server-side active row instead of memberActive() (the payment-pending SBS: a pending_payment order); its receipt is
+// served too (a receipt read finds the past rows AND the active one), with the row's own tender
+export function memberExtra({ receiptDelay = 0, active = false, activeRow = null, snapshots = null, lastTip = null, favorites = null } = {}) {
+  const rows = memberRows().map((r) => (snapshots && snapshots[r.order_id] ? { ...r, price_snapshot: snapshots[r.order_id] } : r)), live = activeRow ? [activeRow] : active ? [memberActive()] : [], W = 7 * 24 * 3600e3;
   return (req, u) => {
     if (u.host === 'identitytoolkit.googleapis.com' && u.pathname.endsWith('/accounts:lookup')) return json({ kind: 'identitytoolkit#GetAccountInfoResponse', users: [{ localId: 'u_ana', email: 'ana.perez@gmail.com', emailVerified: true, providerUserInfo: [], validSince: '0', lastLoginAt: String(nowMs()), createdAt: '1' }] });
     if (u.host === 'securetoken.googleapis.com') { const t = memberToken(); return json({ access_token: t, id_token: t, expires_in: '3600', token_type: 'Bearer', refresh_token: 'sbs-refresh', user_id: 'u_ana', project_id: 'xpizza-delivery' }); }
     if (!u.host.endsWith('cloudfunctions.net')) return null;
     if (u.pathname.endsWith('/getMyOrders') && req.method === 'GET') {
       const oid = u.searchParams.get('order_id');
-      if (oid) { const row = rows.find((r) => r.order_id === oid); const res = row ? json({ ok: true, receipt: RECEIPT(row) }) : json({ ok: false, reason: 'not_found' }, 404); return receiptDelay ? { ...res, delay: receiptDelay } : res; }
+      if (oid) { const row = rows.concat(live).find((r) => r.order_id === oid); const res = row ? json({ ok: true, receipt: RECEIPT(row) }) : json({ ok: false, reason: 'not_found' }, 404); return receiptDelay ? { ...res, delay: receiptDelay } : res; }
       return json({ ok: true, active: live, past: rows, next_cursor: null });
     }
     if (u.pathname.endsWith('/getMyLastTip')) {   // my-last-tip.js @990cf8c4: GET ?context=platform only, the member token in the header

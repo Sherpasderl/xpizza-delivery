@@ -23930,8 +23930,8 @@
   "slice": "s2a",
   "label": "closed_refunded does not clear pending_place",
   "file": "../customer-app/capp-api.js",
-  "from": "      if (st === 'closed_refunded') { const ok = resolvePlace(id, 'released'); if (ok) clearPayFor(id);",
-  "to": "      if (st === 'closed_refunded') { const ok = true; if (ok) clearPayFor(id);",
+  "from": "      if (st === 'closed_refunded') { stripPayPriv(id); const ok = resolvePlace(id, 'released'); if (ok) clearPayFor(id);",
+  "to": "      if (st === 'closed_refunded') { stripPayPriv(id); const ok = true; if (ok) clearPayFor(id);",
   "command": [
    "node",
    "--test",
@@ -23995,8 +23995,8 @@
   "slice": "s2a",
   "label": "verifying treated as failure",
   "file": "../customer-app/capp-api.js",
-  "from": "      if (st === 'cancelled' || st === 'failed') { const ok = resolvePlace(id, 'released');",
-  "to": "      if (st === 'cancelled' || st === 'failed' || st === 'verifying') { const ok = resolvePlace(id, 'released');",
+  "from": "      if (st === 'cancelled' || st === 'failed') { stripPayPriv(id); const ok = resolvePlace(id, 'released');",
+  "to": "      if (st === 'cancelled' || st === 'failed' || st === 'verifying') { stripPayPriv(id); const ok = resolvePlace(id, 'released');",
   "command": [
    "node",
    "--test",
@@ -24011,8 +24011,8 @@
   "slice": "s2a",
   "label": "the card creds are not required before the redirect",
   "file": "../customer-app/capp-api.js",
-  "from": "if (!writeJSON(PAY_KEY, { order_id: id, t: j.poll_token, order: body, form: null, ts: now(), ...grantOf(j), ...(HOSTED ? { rid: cfg.restaurantId, cart_gen: (readPlace() || {}).cart_gen || null } : {}) })) return { kind: 'stash_failed', order_id: id };",
-  "to": "writeJSON(PAY_KEY, { order_id: id, t: j.poll_token, order: body, form: null, ts: now(), ...grantOf(j), ...(HOSTED ? { rid: cfg.restaurantId, cart_gen: (readPlace() || {}).cart_gen || null } : {}) });",
+  "from": "if (!writeJSON(PAY_KEY, { order_id: id, t: j.poll_token, order: body, form: null, ts: now(), ...grantOf(j), ...privOf(j), ...(HOSTED ? { rid: cfg.restaurantId, cart_gen: (readPlace() || {}).cart_gen || null } : {}) })) return { kind: 'stash_failed', order_id: id };",
+  "to": "writeJSON(PAY_KEY, { order_id: id, t: j.poll_token, order: body, form: null, ts: now(), ...grantOf(j), ...privOf(j), ...(HOSTED ? { rid: cfg.restaurantId, cart_gen: (readPlace() || {}).cart_gen || null } : {}) });",
   "command": [
    "node",
    "--test",
@@ -25328,8 +25328,8 @@
   "slice": "s7a1",
   "label": "P1-2: a paid end clears the stash although its marker failed",
   "file": "../customer-app/capp-api.js",
-  "from": "if (PAID_STATES.has(st)) { const g = stashedGrant(id); const ok = resolvePlace(id, 'placed'); if (ok) clearPayFor(id);",
-  "to": "if (PAID_STATES.has(st)) { const g = stashedGrant(id); const ok = resolvePlace(id, 'placed'); clearPayFor(id);",
+  "from": "if (PAID_STATES.has(st)) { const g = { ...stashedGrant(id), ...stashedPriv(id) }; const ok = resolvePlace(id, 'placed'); if (ok) clearPayFor(id);",
+  "to": "if (PAID_STATES.has(st)) { const g = { ...stashedGrant(id), ...stashedPriv(id) }; const ok = resolvePlace(id, 'placed'); clearPayFor(id);",
   "command": [
    "node",
    "--test",
@@ -42353,8 +42353,8 @@
   "slice": "r3-rs",
   "label": "r3 restart: the wipe skips the active order (her tracking token stays)",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "const MEMBER_REC = /^capp:(?:active_order|guest_orders|rate_nudge|",
-  "to": "const MEMBER_REC = /^capp:(?:guest_orders|rate_nudge|",
+  "from": "const MEMBER_REC = /^capp:(?:active_order|pin:[A-Za-z0-9_-]{1,64}|guest_orders|rate_nudge|",
+  "to": "const MEMBER_REC = /^capp:(?:pin:[A-Za-z0-9_-]{1,64}|guest_orders|rate_nudge|",
   "command": [
    "node",
    "--test",
@@ -47843,8 +47843,8 @@
   "slice": "v3xdev",
   "label": "Codex #494 #6: an expired local record drops its token without the one bounded read",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "&& CappOrder.TOKEN_RE.test(o2.token) && !CappOrder.FINAL.has(o2.status)) guestTrack = { od: o2, done: false, busy: false };",
-  "to": "&& CappOrder.TOKEN_RE.test(o2.token) && !CappOrder.FINAL.has(o2.status)) guestTrack = null;",
+  "from": "&& CappOrder.TOKEN_RE.test(o2.token) && !CappOrder.FINAL.has(o2.status)) { const { key: _k, ...ox } = o2; guestTrack = { od: ox, done: false, busy: false }; }",
+  "to": "&& CappOrder.TOKEN_RE.test(o2.token) && !CappOrder.FINAL.has(o2.status)) { guestTrack = null; }",
   "command": [
    "node",
    "--test",
@@ -49010,6 +49010,658 @@
   ],
   "kills_with": [
    "✗ 🔴 SEAL-JOB-BUDGET: every remaining overdue payee escalated"
+  ]
+ },
+ {
+  "id": "sdkp-01",
+  "slice": "sdkpriv",
+  "label": "asm15 §P: the SDK placed answer's order_key is not in the contract (rejected ⇒ status re-read ⇒ the guest key lost)",
+  "file": "../customer-app/capp-pay-card.js",
+  "from": ", order_key: (x) => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x) } };",
+  "to": " } };",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=SDK-PRIV",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "SDK-PRIV: the placed answer carrying the §P fields was rejected"
+  ]
+ },
+ {
+  "id": "sdkp-02",
+  "slice": "sdkpriv",
+  "label": "asm15 §P: the SDK placed answer's pin is not in the contract (rejected ⇒ status re-read ⇒ the PIN lost)",
+  "file": "../customer-app/capp-pay-card.js",
+  "from": "adjust_grant: str, pin: (x) => typeof x === 'string' && /^\\d{4}$/.test(x), order_key:",
+  "to": "adjust_grant: str, order_key:",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=SDK-PRIV",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "SDK-PRIV: the placed answer carrying the §P fields was rejected"
+  ]
+ },
+ {
+  "id": "sdkp-03",
+  "slice": "sdkpriv",
+  "label": "Codex #554 P2: the placed answer loses pin + order_key on the wire (the server's fields never reach the parser)",
+  "file": "../customer-app/test/real-sdk-server.mjs",
+  "from": "Object.assign(fin.body, await privateFields(",
+  "to": "((b, f) => b)(fin.body, await privateFields(",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=SDK-PRIV",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "SDK-PRIV-FIELDS: the parsed placed answer carries the minted pin and order_key"
+  ]
+ },
+ {
+  "id": "v8-01",
+  "slice": "v678",
+  "label": "V-8 «Llegando»: the client ignores the latched arriving (always «en camino»)",
+  "file": "../customer-app/capp-order.js",
+  "from": "(del ? (rec.arriving === true ? 'arriving' : 'out') : 'ready')",
+  "to": "(del ? 'out' : 'ready')",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=V8-ARR",
+   "../customer-app/capp-order.test.mjs"
+  ],
+  "kills_with": [
+   "V8-ARR: the latched arriving never reaches v6's «Llegando»"
+  ]
+ },
+ {
+  "id": "p2-01",
+  "slice": "p2priv",
+  "label": "§P: the cash placement drops the PIN createOrder returned once",
+  "file": "../customer-app/capp-api.js",
+  "from": "return { ...grantOf(j), ...privOf(j), kind: 'placed'",
+  "to": "return { ...grantOf(j), kind: 'placed'",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=P2-CASH",
+   "../customer-app/capp-api.test.mjs"
+  ],
+  "kills_with": [
+   "P2-CASH: the placed outcome carries the PIN the server returned"
+  ]
+ },
+ {
+  "id": "p2-02",
+  "slice": "p2priv",
+  "label": "§P: the hosted pay stash never keeps the pending write's PIN / key",
+  "file": "../customer-app/capp-api.js",
+  "from": "ts: now(), ...grantOf(j), ...privOf(j), ...(HOSTED",
+  "to": "ts: now(), ...grantOf(j), ...(HOSTED",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=P2-HOSTED",
+   "../customer-app/capp-api.test.mjs"
+  ],
+  "kills_with": [
+   "P2-HOSTED: the PIN rode the stash into the placed outcome"
+  ]
+ },
+ {
+  "id": "p2-03",
+  "slice": "p2priv",
+  "label": "§P: the paid outcome ignores the stashed PIN / key",
+  "file": "../customer-app/capp-api.js",
+  "from": "const g = { ...stashedGrant(id), ...stashedPriv(id) };",
+  "to": "const g = { ...stashedGrant(id) };",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=P2-HOSTED",
+   "../customer-app/capp-api.test.mjs"
+  ],
+  "kills_with": [
+   "P2-HOSTED: the PIN rode the stash into the placed outcome"
+  ]
+ },
+ {
+  "id": "p2-04",
+  "slice": "p2priv",
+  "label": "§P: the SDK placed outcome drops the pin / order_key the parser accepted (capp-api :899)",
+  "file": "../customer-app/capp-api.js",
+  "from": "{ adjust_grant: out.adjust_grant } : {}), ...privOf(out), ...settledOf(ok) }; }",
+  "to": "{ adjust_grant: out.adjust_grant } : {}), ...settledOf(ok) }; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=SDK-PRIV-CARRY",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "SDK-PRIV-CARRY: the outcome carries the PIN the server issued"
+  ]
+ },
+ {
+  "id": "sp-01",
+  "slice": "v678sp",
+  "label": "§P: the guest read is sent without its order key (no credential ⇒ no read)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      else if (typeof od.key === 'string' && OKEY_RE.test(od.key)) headers = { 'x-capp-order-key': od.key };\n",
+  "to": "      else if (false) headers = null;\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=P2-RETURN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "P2-RETURN: the private read was asked on entering «En camino»"
+  ]
+ },
+ {
+  "id": "sp-02",
+  "slice": "v678sp",
+  "label": "V-6: the PIN stays on the device after FINAL",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "rememberRateCandidate(od); dropPin(od.order_id); od.key = null; }",
+  "to": "rememberRateCandidate(od); od.key = null; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=P3-404-LIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "P3-FINAL: the PIN leaves the device at FINAL"
+  ]
+ },
+ {
+  "id": "sp-03",
+  "slice": "v678sp",
+  "label": "§P: a 404 on a LIVE order deletes the device PIN",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      else if (!me.again && S.order === od && headers && !(st >= 400 && st < 500) && i < PRIV_RETRY_MS.length) privT",
+  "to": "      else if (st >= 400 && st < 500) dropPin(od.order_id); else if (!me.again && S.order === od && headers && !(st >= 400 && st < 500) && i < PRIV_RETRY_MS.length) privT",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=P3-404-LIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "P3-404-LIVE: a 404 on a live order deletes nothing"
+  ]
+ },
+ {
+  "id": "sp-04",
+  "slice": "v678sp",
+  "label": "V-6: the placement's PIN is never kept",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (typeof d.pin === 'string') acceptPin(pinCap(), d.pin);",
+  "to": "      if (false) acceptPin(pinCap(), d.pin);",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=V6-PIN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#557-3 V6-PIN: the PIN shows from ORDER TIME"
+  ]
+ },
+ {
+  "id": "sp-05",
+  "slice": "v678sp",
+  "label": "V-6: the paint never reads the device PIN",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "CappOrder.orderHtml({ ...od, pin: pinFor(od) }, {",
+  "to": "CappOrder.orderHtml({ ...od }, {",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=V6-PIN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#557-3 V6-PIN: the PIN shows from ORDER TIME"
+  ]
+ },
+ {
+  "id": "sp-06",
+  "slice": "v678sp",
+  "label": "§P: a reload drops the guest's key from the restored order",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "key: o2.owner === 'guest' && typeof o2.key === 'string' && OKEY_RE.test(o2.key) ? o2.key : null };",
+  "to": "key: null };",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=P2-RETURN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "P2-RETURN: the private read was asked on entering «En camino»"
+  ]
+ },
+ {
+  "id": "sp-07",
+  "slice": "v678sp",
+  "label": "#433-1: a late PIN lands in a FINAL order",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "return lifeOk() && od && od === cap.od && cap.owner !== null && ownerNow() === cap.owner && od.owner === cap.owner && !CappOrder.FINAL.has(od.status) ? od : null; };",
+  "to": "return lifeOk() && od && od === cap.od && cap.owner !== null && ownerNow() === cap.owner && od.owner === cap.owner ? od : null; };",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=P3-LATE-TERMINAL",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "P3-LATE-TERMINAL: a PIN answered after FINAL was written"
+  ],
+  "equivalent": true,
+  "why": "EQUIVALENT (Codex #559, advisor 12-01 ruling A): the terminal stream handler invalidates the flight through dropPin → privStop before any async continuation can land (mine() refuses it), and placement initializes status 'new' — no path reaches the fence with a FINAL order"
+ },
+ {
+  "id": "sp-08",
+  "slice": "v678sp",
+  "label": "V-6: capp:pin:* is not a member record (the identity wipe skips it — her PIN outlives her sign-out)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "const MEMBER_REC = /^capp:(?:active_order|pin:[A-Za-z0-9_-]{1,64}|guest_orders|",
+  "to": "const MEMBER_REC = /^capp:(?:active_order|guest_orders|",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=P3-WIPE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "P3-WIPE: her PIN outlives her sign-out"
+  ]
+ },
+ {
+  "id": "sp-09",
+  "slice": "v678sp",
+  "label": "#433-1: a late PIN lands in ANOTHER live order (the fence keyed off the current order, not the one asked for)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "return lifeOk() && od && od === cap.od && cap.owner !== null && ownerNow() === cap.owner && od.owner === cap.owner && !CappOrder.FINAL.has(od.status) ? od : null; };",
+  "to": "return lifeOk() && od && cap.owner !== null && ownerNow() === cap.owner && od.owner === cap.owner && !CappOrder.FINAL.has(od.status) ? od : null; };",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=P3-FRESH",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "P3-FRESH: A's late PIN landed on another order"
+  ],
+  "equivalent": true,
+  "why": "EQUIVALENT (Codex #559, advisor 12-01 ruling A): a replacement / drop invalidates the flight (showOrder → stopOrder → privOff; dropActive → dropPin), mine() itself checks the order object, restore runs at boot, and placement captures the current object synchronously — no path reaches the fence with another order object"
+ },
+ {
+  "id": "v6-01",
+  "slice": "v678sp",
+  "label": "#557-3: the PIN shows only inside the driver card (never from order time)",
+  "file": "../customer-app/capp-order.js",
+  "from": "    const pinCard = !sc && del && !FINAL.has(st) && typeof o.pin === 'string'",
+  "to": "    const pinCard = !sc && del && !FINAL.has(st) && (st === 'out' || st === 'arriving') && !!o.driver && typeof o.pin === 'string'",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=V6-PIN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#557-3 V6-PIN: the PIN shows from ORDER TIME"
+  ]
+ },
+ {
+  "id": "v7-01",
+  "slice": "v678v7",
+  "label": "V-7: the contact is shown under ANOTHER assignment epoch (the same-name reassignment keeps the old phone)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "p.owner === ownerNow() && p.epoch === trackEpoch && privWanted(od) ? p : null;",
+  "to": "p.owner === ownerNow() && privWanted(od) ? p : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=V7-REASSIGN",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V7-REASSIGN: the previous driver's phone offered under the new assignment"
+  ]
+ },
+ {
+  "id": "v7-02",
+  "slice": "v678v7",
+  "label": "V-7 ruling A: a non-E.164 phone gets the actions (a guess / a half card)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "const ok = !!d && typeof d === 'object' && typeof d.phone === 'string' && E164_RE.test(d.phone) && Number.isFinite(d.epoch);",
+  "to": "const ok = !!d && typeof d === 'object' && typeof d.phone === 'string' && Number.isFinite(d.epoch);",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=V7-E164",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V7-E164: an action for a non-E.164 phone"
+  ]
+ },
+ {
+  "id": "v7-03",
+  "slice": "v678v7",
+  "label": "V-7: «Llamar» / WhatsApp open nothing",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (p) openExternal(a === 'order-call' ? `tel:${p.phone}` : `https://wa.me/${p.phone.slice(1)}`); return true; }",
+  "to": "return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=V7-ACTS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "V7-ACTS: tel: and wa.me with the served phone"
+  ]
+ },
+ {
+  "id": "f557-01",
+  "slice": "v678f557",
+  "label": "#557-1: a fenced answer with no / an invalid driver keeps the previous contact",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "S.priv = ok ? { od, owner: cap.owner, epoch: d.epoch, phone: d.phone } : null; return ok || had;",
+  "to": "if (ok) S.priv = { od, owner: cap.owner, epoch: d.epoch, phone: d.phone }; return ok || had;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=#557-1",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#557-1: a withdrawn contact is still offered"
+  ]
+ },
+ {
+  "id": "f557-02",
+  "slice": "v678f557",
+  "label": "#557-2 / #559: the §P fence ignores the lifecycle — a PIN write that finds a stale stamp seals the tab, and the contact still lands",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "const fenced = (cap) => { const od = S.order; return lifeOk() && od &&",
+  "to": "const fenced = (cap) => { const od = S.order; return !dead && od &&",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=^R3-STALE-ACCEPT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "R3-STALE-ACCEPT: the contact landed in a tab that had just sealed"
+  ]
+ },
+ {
+  "id": "f557-03",
+  "slice": "v678f557",
+  "label": "#557-5: an expired restore leaves its PIN on the device",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (o2 && typeof o2.order_id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(o2.order_id)) { try { if (storage) storage.removeItem(pinKey(o2.order_id)); } catch (_) {} }",
+  "to": "        if (false) { try { if (storage) storage.removeItem(pinKey(o2.order_id)); } catch (_) {} }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=#557-5 P3-RESTORE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#557-5: the expired order's PIN is left on the device"
+  ]
+ },
+ {
+  "id": "f557-04",
+  "slice": "v678f557",
+  "label": "#557-5: a claim keeps the guest-owned PIN record",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "{ dropPin(od.order_id); od.owner = who; od.key = null; saveActive(); }",
+  "to": "{ od.owner = who; od.key = null; saveActive(); }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=P3-CLAIM",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#557-5: the guest-owned PIN record survives the claim"
+  ]
+ },
+ {
+  "id": "f557-05",
+  "slice": "v678f557",
+  "label": "#557-7: a trigger during an in-flight read is dropped (the refresh lost)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (privFlight && privFlight.oid === od.order_id) { privFlight.again = true; return; }",
+  "to": "if (privFlight && privFlight.oid === od.order_id) { return; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=#557-7 P7-COALESCE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#557-7: the epoch-2 refresh was lost"
+  ]
+ },
+ {
+  "id": "f557-06",
+  "slice": "v678f557",
+  "label": "#557-7 / #558: the request identity ignores the flight (an older completion acts after a newer read started)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const mine = () => privFlight === me && lifeOk() && S.order === od && ownerNow() === cap.owner;",
+  "to": "      const mine = () => lifeOk() && S.order === od && ownerNow() === cap.owner;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=P7-OWN-FLIGHT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#557-7: A's completion cleared B's flight"
+  ]
+ },
+ {
+  "id": "f557-07",
+  "slice": "v678f557",
+  "label": "#557-8: a foreground resume asks no private read",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "const od = activeOrder(); if (od && privWanted(od)) privRead(od); if (S.tab === 'xorder'",
+  "to": "const od = activeOrder(); if (false) privRead(od); if (S.tab === 'xorder'",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=#557-8",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#557-8: no private read on a foreground resume"
+  ]
+ },
+ {
+  "id": "f557-08",
+  "slice": "v678f557",
+  "label": "#557-4: the cross-device tracker never asks the private read",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (S.xorder === xo) { xStreamStart(xo); xPrivRead(xo); }",
+  "to": "if (S.xorder === xo) { xStreamStart(xo); }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=#557-4",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#557-4: the cross-device tracker never asks the private read"
+  ]
+ },
+ {
+  "id": "f557-09",
+  "slice": "v678f557",
+  "label": "#557-4: the cross-device tracker's driver actions open nothing",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "{ const c = xContact(xo); if (c) openExternal(a === 'order-call' ? `tel:${c.phone}` : `https://wa.me/${c.phone.slice(1)}`); return; }   // #557-4",
+  "to": "{ return; }   // #557-4",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=#557-4",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#557-4: the driver's actions on the cross-device tracker"
+  ]
+ },
+ {
+  "id": "f557-10",
+  "slice": "v678f557",
+  "label": "#557 owner / #559: the fence ignores the owner — a placement while auth is unresolved writes an ownerless PIN",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "cap.owner !== null && ownerNow() === cap.owner && od.owner === cap.owner && !CappOrder.FINAL.has(od.status) ? od : null; };",
+  "to": "!CappOrder.FINAL.has(od.status) ? od : null; };",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=^R3-UNRESOLVED-PLACEMENT",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "R3-UNRESOLVED-PLACEMENT: the PIN was written with no resolved owner"
+  ]
+ },
+ {
+  "id": "f557-11",
+  "slice": "v678f557",
+  "label": "#557-6: a cancelled / failed hosted payment keeps the PIN and key in the pay stash",
+  "file": "../customer-app/capp-api.js",
+  "from": "      if (st === 'cancelled' || st === 'failed') { stripPayPriv(id); const ok",
+  "to": "      if (st === 'cancelled' || st === 'failed') { const ok",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=#557-6",
+   "../customer-app/capp-api.test.mjs"
+  ],
+  "kills_with": [
+   "#557-6: cancelled left the PIN / key in the pay stash"
+  ]
+ },
+ {
+  "id": "f558-01",
+  "slice": "v678f557",
+  "label": "#558-1: a stopped read's answer still lands (no identity check after the response)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (!mine()) return;   // stopped / sealed / another order or identity: nothing of it lands, nothing retries\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=#558-1",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#558-1: the stopped read A restored the withdrawn contact"
+  ]
+ },
+ {
+  "id": "f558-02",
+  "slice": "v678f557",
+  "label": "#558-3: a member's read is sent after a seal that came during the token wait",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "const tok = await ownedMemberToken(cap.owner.slice(2)); if (!mine()) return; headers",
+  "to": "const tok = await ownedMemberToken(cap.owner.slice(2)); headers",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=#558-3",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#558-3: a private request was dispatched after the seal"
+  ]
+ },
+ {
+  "id": "f558-03",
+  "slice": "v678f557",
+  "label": "#558-2: a replaced order's PIN is orphaned on the device",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const prev = S.order; if (prev && typeof prev.order_id === 'string' && prev.order_id !== (d.order_id || null)) dropPin(prev.order_id);",
+  "to": "      const prev = S.order;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=#558-2",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#558-2: the displaced order's PIN is orphaned on the device"
+  ]
+ },
+ {
+  "id": "f558-04",
+  "slice": "v678f557",
+  "label": "#558-4: the guest key survives FINAL in memory",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "rememberRateCandidate(od); dropPin(od.order_id); od.key = null; }",
+  "to": "rememberRateCandidate(od); dropPin(od.order_id); }",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=600000",
+   "--test-name-pattern=#558-4",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#558-4: the guest key survives the terminal state in memory"
   ]
  }
 ]

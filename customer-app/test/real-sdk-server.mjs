@@ -48,7 +48,9 @@ const { normalizePhone } = require(`${FN}whatsapp.js`);
 const NO_FLAGS = Object.freeze({ controlRefuseFresh: false, menuRefuseFresh: false, choiceRefuseFresh: false, extrasRefuseFresh: null, cartBlocked: [], refuseFresh: false, payerRefuseFresh: false });
 
 // members: { [idToken]: uid }; cards: { [uid]: { [card_id]: { token, brand, last4, exp_month, exp_year } } }; rids: the allowlist
-export function realSdkServer({ clock, members = {}, cards = {}, rids = [], pspScript = {} } = {}) {
+// privateFields (optional): index.js's step AFTER finishSdk (asm15 index.js:2256, 5f's §P placement fields) — on a 200 body, the REAL
+// order-private placementFields' answer is merged in, exactly as the handler does; a cell passes asm15's real module (refLoader)
+export function realSdkServer({ clock, members = {}, cards = {}, rids = [], pspScript = {}, privateFields = null } = {}) {
   const seedCards = {};
   for (const [uid, cs] of Object.entries(cards)) seedCards[uid] = { cards: Object.fromEntries(Object.entries(cs).map(([id, c]) => [id, { token_hash: `h_${id}`, ...c }])) };
   const db = makeHonestDb({ platform_config: { sdk_pay: { available: true, retry_after_s: 120, restaurants: Object.fromEntries(rids.map((r) => [r, true])) } }, customer_cards: seedCards }, { now: () => clock.t });
@@ -108,6 +110,7 @@ export function realSdkServer({ clock, members = {}, cards = {}, rids = [], pspS
       deliveryResume: (o) => DW.deliveryResumeRefusal(db, o, DW.loadPricing(db)),
       answerRefusal: (x) => ({ answer: refusalAnswer(x, body.order_id, flags) }),
     });
+    if (!fin.answer && privateFields && fin.status === 200 && fin.body && typeof fin.body === 'object') Object.assign(fin.body, await privateFields(db, { orderId: body.order_id, record: pendingOrderRecord, body, headers: r.headers, guest, now: clock.t }));
     return fin.answer || { status: fin.status, body: fin.body };
   }
   // index.js acquireRefusal, the outcomes a finish can hand it

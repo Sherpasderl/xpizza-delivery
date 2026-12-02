@@ -22,8 +22,8 @@ export function placeRealWith(RC, T0, db, orders, uid, id, { rid = 'x_pizza', ty
   if (pay === 'online') { const mz = RC.MZ.buildMaterializeUpdates({ orderId: id, order: { ...u[`orders/${id}`] }, trackingToken: 'tk_' + id, now: ts + 1, restaurant: rid, paymentMethod: 'online' });
     for (const [k, v] of Object.entries(mz)) { const m = k.match(/^orders\/([^/]+)\/([^/]+)$/); if (m && m[1] === id) u[`orders/${id}`][m[2]] = v; else if (k === `user_orders/${uid}/${id}`) u[k] = v; } }
   const o = u[`orders/${id}`], e = u[`user_orders/${uid}/${id}`];
-  o.status = status; e.status = status;   // the status trigger keeps the entry in step (P3)
+  o.status = status; if (e) e.status = status;   // the status trigger keeps the entry in step (P3); a GUEST (no uid) has no entry (attachCustomerAttribution)
   if (display_number) o.display_number = display_number;
-  (db[uid] = db[uid] || {})[id] = e; orders[id] = o;
+  if (e) (db[uid] = db[uid] || {})[id] = e; orders[id] = o;
   return { o, e, bd };
 }

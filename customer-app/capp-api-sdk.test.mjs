@@ -603,12 +603,14 @@ const SAVED20 = { kind: 'saved', card_id: CARD20 };
 const CARD20B = 'CB5555000000000000CD';
 const JWT_B = (() => { const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'); return `${b({ alg: 'RS256' })}.${b({ sub: 'u_bea', user_id: 'u_bea', exp: Math.floor(at(23) / 1000), b: 1 })}.sig`; })();
 const BEA = { uid: 'u_bea', idToken: null, getIdToken: async () => JWT_B };
-function realRig({ storage = memStorage(), member = ANA, guestCardOnly = false } = {}) {
+function realRig({ storage = memStorage(), member = ANA, guestCardOnly = false, privateFields = null } = {}) {
   const clock = { t: at(12) }; const who = { m: member };
-  const real = realSdkServer({ clock, members: { [JWT]: 'u_ana', [JWT_B]: 'u_bea' }, rids: ['rid_a'], cards: { u_ana: { [CARD20]: { token: 'tok_saved_1', brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2030 } }, u_bea: { [CARD20B]: { token: 'tok_saved_b', brand: 'visa', last4: '5555', exp_month: 12, exp_year: 2030 } } } });
+  const real = realSdkServer({ clock, privateFields, members: { [JWT]: 'u_ana', [JWT_B]: 'u_bea' }, rids: ['rid_a'], cards: { u_ana: { [CARD20]: { token: 'tok_saved_1', brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2030 } }, u_bea: { [CARD20B]: { token: 'tok_saved_b', brand: 'visa', last4: '5555', exp_month: 12, exp_year: 2030 } } } });
   const calls = [];
   const sdkFetch = real.fetchFor(E, async (url) => { throw new Error(`unscripted ${url}`); });
-  const fetch = async (url, init) => { calls.push({ url, body: init && init.body ? JSON.parse(init.body) : null }); return sdkFetch(url, init); };
+  // each answer's body is kept as the client read it (c.resp) — a cell can assert what the parser received, not only what it did
+  const fetch = async (url, init) => { const c = { url, body: init && init.body ? JSON.parse(init.body) : null }; calls.push(c); const r = await sdkFetch(url, init);
+    if (r && typeof r.json === 'function') { const j0 = r.json; r.json = async () => { const v = await j0.call(r); c.resp = v; return v; }; } return r; };
   const make = () => A.createApi({ config: { restaurantId: 'rid_a', orderIdPrefix: 'TA', pendingPayKey: 'ta_pending_pay', endpoints: E, hours: OPEN_ALL, sdkCheckout: true, ...(guestCardOnly ? { guestCardOnly: true } : {}) },
     fetch, storage, now: () => clock.t, sleep: async () => {}, randomBytes: (k) => Uint8Array.from({ length: k }, () => { RNG = (RNG * 1103515245 + 12345) >>> 0; return (RNG >>> 16) & 255; }),
     setInterval: () => 0, clearInterval: () => {}, member: () => who.m });
@@ -754,6 +756,43 @@ test('Codex r2 P2-4 (guest): an absent guest order answers 401 (the REAL status 
   const OE = require('../xpizza-functions/order-exists.js');
   assert.deepEqual([late.status, await late.json()], [409, OE.orderExistsBody('closed', id)], '🔴 R2-P2-4: the late original ⇒ 409 order_exists closed (the guest\'s fence)');
   assert.equal(s.real.authorizations(), 1, '🔴 R2-P2-4: one authorization');
+});
+
+// ── asm15 contract (advisor 11-30): 5f's §P placement fields ride the SDK placed answer (index.js:2256: Object.assign(fin.body,
+// placementFields(…))) — { pin? } for a capp delivery at / above the PIN threshold, { order_key? } for every capp GUEST order. The REAL
+// order-private module (with its whole require closure) and the handler's own mode / header readers are loaded from asm15's tip ──
+const { refLoader } = await import('./test/ref-require.mjs');
+const ROOT15 = new URL('..', import.meta.url).pathname, P15 = refLoader(ROOT15, '0bccdef54199463c9858eea4d8cf3a4a47becf5c');
+const PC = require('./capp-pay-card.js');
+const OP15 = P15.require('xpizza-functions/order-private.js'), LA15 = P15.require('xpizza-functions/ledger/alloc-snapshot.js'), CF15 = P15.require('xpizza-functions/client-floor.js');
+const privateFields15 = (db, { orderId, record, body, headers, guest, now }) => OP15.placementFields(db, { orderId, record, mode: LA15.modeOf({ sdk: true, body, clientHdr: CF15.readClientHeaders({ headers }) }), guest, now });
+test('SDK-PRIV (asm15 §P): a GUEST\'s high-value in-app card delivery through the REAL server + 5f\'s REAL placement fields — the placed answer carrying pin + order_key is ACCEPTED as sent (never rejected into a status re-read that loses them)', async () => {
+  const s = realRig({ member: null, guestCardOnly: true, privateFields: privateFields15 });
+  const flow = flowOf('online'), x = s.api.orderIdForCode({ flow, sdk: true }), b = C.orderBody(flow, { ...CTX, orderId: x });
+  const tk = { ticket: await s.real.issueTicket({ phone: b.customer_phone, orderId: x, body: b }), order_id: x, expires_at: at(12, 14), phone: b.customer_phone, phone_key: await s.api.phoneKeyOf(b.customer_phone) };
+  const out = await s.api.placeSdk(args(NEW, { flow, checkoutTicket: tk, expectedNetCents: 200000 }));   // food ≥ L 1,500 (the default threshold)
+  const keys = (await s.real.db.ref('order_guest_keys').once('value')).val() || {}, pin = (await s.real.db.ref(`delivery_pins/${x}`).once('value')).val();
+  assert.ok(Object.values(keys).some((k) => k && k.order_id === x) && pin && /^\d{4,6}$/.test(String(pin.pin)), `premise: the real server minted the guest key and issued a PIN for ${x} (both ride its 200 answer)`);
+  assert.equal(out.kind, 'placed', 'the order is placed');
+  // the answer must be ACCEPTED as sent: a rejected one falls back to placeSdkStatus (capp-api :1046), whose body has no §P fields — the
+  // once-only order_key and the PIN would be silently lost
+  const reread = s.calls.filter((c) => c.url.startsWith(E.placeSdkStatus)).length;
+  assert.equal(reread, 0, `🔴 SDK-PRIV: the placed answer carrying the §P fields was rejected — ${reread} status re-read(s); its order_key / pin are lost`);
+  // Codex #554 P2: the PARSED placed answer holds both fields, the very ones the server minted (an answer that lost them must fail here)
+  const got = s.calls.filter((c) => c.url.startsWith(E.placeSdkOrder) && c.resp).map((c) => PC.readPlacement(c.resp)).find((r) => r.outcome === 'placed') || {};
+  assert.ok(got.pin === pin.pin && typeof got.order_key === 'string' && Object.keys(keys).includes(OP15.keyHash(got.order_key)), '🔴 SDK-PRIV-FIELDS: the parsed placed answer carries the minted pin and order_key');
+  assert.equal(s.real.authorizations(), 1, 'one authorization');
+});
+
+test('SDK-PRIV-CARRY (asm15 §P, Codex #554 P1 → the §P slice): the SDK placed OUTCOME carries the minted pin + order_key to the shell (capp-api :899), exactly as sent', async () => {
+  const s = realRig({ member: null, guestCardOnly: true, privateFields: privateFields15 });
+  const flow = flowOf('online'), x = s.api.orderIdForCode({ flow, sdk: true }), b = C.orderBody(flow, { ...CTX, orderId: x });
+  const tk = { ticket: await s.real.issueTicket({ phone: b.customer_phone, orderId: x, body: b }), order_id: x, expires_at: at(12, 14), phone: b.customer_phone, phone_key: await s.api.phoneKeyOf(b.customer_phone) };
+  const out = await s.api.placeSdk(args(NEW, { flow, checkoutTicket: tk, expectedNetCents: 200000 }));
+  const keys = (await s.real.db.ref('order_guest_keys').once('value')).val() || {}, pin = (await s.real.db.ref(`delivery_pins/${x}`).once('value')).val();
+  assert.equal(out.kind, 'placed', 'premise: placed');
+  assert.equal(out.pin, pin && pin.pin, '🔴 SDK-PRIV-CARRY: the outcome carries the PIN the server issued');
+  assert.ok(typeof out.order_key === 'string' && Object.keys(keys).includes(OP15.keyHash(out.order_key)), '🔴 SDK-PRIV-CARRY: the outcome carries the minted guest key');
 });
 
 // ── Codex capp-d4-client r3 (advisor 11-13): a guest's principal is its ticket PHONE ──
@@ -912,4 +951,21 @@ test('C3-13: a stale checkout list placing a card removed through the real remov
   const out = await s.api.placeSdk(args(SAVED20));
   assert.equal(out.kind, 'sdk_card_unavailable', `🔴 C3-13: a removed saved card is not refused as unavailable (${JSON.stringify(out)})`);
   assert.equal(s.real.authorizations(), 0, '🔴 C3-13: a removed saved card was authorized');
+});
+
+// Codex #557-9: the SDK rig's server closure is the LANE BASE's tree (test/real-sdk-server.mjs requires the working tree); only its
+// injected privateFields closure is asm15-pinned. The equivalence is established here, not claimed: since the rebase onto the deployed
+// main (asm15 7d63f41b3), EVERY server module the rig requires is blob-identical to asm15 0bccdef54 — no known difference is left
+// (0bccdef54 → 7d63f41b3 changed only an emulator test and the mutants catalogue under xpizza-functions/). A difference is red here.
+test('SDK-RIG-PIN (#557-9): the SDK rig\'s server closure = asm15 (every module blob-identical, one exact asm16 blob)', () => {
+  const { execFileSync } = require('node:child_process');
+  const R = new URL('..', import.meta.url).pathname, blob = (ref, f) => { try { return execFileSync('git', ['rev-parse', `${ref}:${f}`], { cwd: R, encoding: 'utf8' }).trim(); } catch (_) { return null; } };
+  const src = require('node:fs').readFileSync(new URL('./test/real-sdk-server.mjs', import.meta.url), 'utf8');
+  const mods = [...new Set([...src.matchAll(/require\(`\$\{FN\}([^`]+)`\)/g)].map((m) => m[1]))];
+  assert.ok(mods.length >= 15, `premise: the rig's server modules (${mods.length})`);
+  // ONE exact known difference (advisor 12-02): asm16 moves the shared fake _honest-rtdb-model.js (5f 5bb3272a4, 3a S5/S8);
+  // it is allowed ONLY at asm16's final blob (2e/asm16 cb895797a). Any other blob of it, or of any module, stays red.
+  const KNOWN = { '_honest-rtdb-model.js': 'e56b300d45ced0aaf80649ba39cd3f55df6fb9b4' };
+  const diff = mods.filter((m) => { const h = blob('HEAD', `xpizza-functions/${m}`); return !h || (h !== blob('0bccdef54199463c9858eea4d8cf3a4a47becf5c', `xpizza-functions/${m}`) && h !== KNOWN[m]); });
+  assert.deepEqual(diff, [], '🔴 SDK-RIG-PIN: a rig server module differs from asm15 (and from its one known asm16 blob)');
 });

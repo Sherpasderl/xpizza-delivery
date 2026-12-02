@@ -84,8 +84,14 @@ const mock = (frameId, note) => (theme) => ({ file: MK, label: `MOCKUP-capp-addr
   clip: `(() => { const fr = document.querySelectorAll('#${frameId} .pair .mk')[${JSON.stringify(theme)} === 'dark' ? 1 : 0]; if (!fr) throw new Error('no frame ${frameId}');
   const d = fr.querySelector('.device'), f = fr.querySelector('.device .frame'); d.style.padding = '0'; d.style.borderRadius = '0'; d.style.boxShadow = 'none'; d.style.width = '390px'; d.style.height = '844px'; f.style.borderRadius = '0'; f.scrollIntoView();
   const r = f.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height }; })()` });
+// desktop (owner-approved 11-29, option (b), MOCKUP-capp-address-edit-desk): frame 2 at 1280 vs the mockup's (b) frame of THIS theme (its 1280
+// stage unscaled, cut to the scene's 800); the other desk rows stay probe + 16b
+const deskMock = (theme) => ({ file: 'MOCKUP-capp-address-edit-desk.html', label: `MOCKUP-capp-address-edit-desk · (b) · ${theme}`, vw: 1500, vh: 1100,
+  clip: `(() => { const fr = document.querySelectorAll('#fb .pair .mk')[${JSON.stringify(theme)} === 'dark' ? 1 : 0]; if (!fr) throw new Error('no frame fb');
+  const d = fr.querySelector('.desk'), f = d.querySelector('.frame'); f.style.transform = 'none'; f.style.height = '800px'; d.style.height = '800px'; d.style.width = '1280px'; d.style.borderRadius = '0'; d.style.boxShadow = 'none';
+  const r = f.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height }; })()` });
 const sc = (name, w, mode, steps, root, k, mk, note) => ({ name, width: w, height: w === 390 ? 844 : 800, seed: MEMBER_SEED(), geo: GEO, fixtures: v10Fx(mode), steps, probe: PROBE(root), verify: verify(k),
-  themes: ['light', 'dark'], mock: w === 390 ? mk : null, note: note || (w === 390 ? '' : 'desk: no mockup frame — the probe + 16b') });
+  themes: ['light', 'dark'], mock: w === 390 ? mk : k === 'f2' && !note ? deskMock : null, note: note || (w === 390 ? '' : k === 'f2' ? 'desk (b): vs the approved desktop frame' : 'desk: no mockup frame — the probe + 16b') });
 const toast = (txt) => [{ until: `document.querySelector('#toast.on') && document.querySelector('#toast').textContent.trim() === ${JSON.stringify(txt)}`, ms: 10000 }, { wait: 200 }];
 const steps = {
   f1: () => toDir,

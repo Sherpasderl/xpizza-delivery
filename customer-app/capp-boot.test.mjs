@@ -30,6 +30,12 @@ test('N2: the order endpoint list is EXACTLY capp-api.js\'s (one source) — the
   assert.ok(used.some((n) => sdk.has(n)), 'premise: capp-api calls the S2-checkout endpoints');
 });
 
+test('§P-EP (V-6/V-7): the private read is built by the boot on the ONE functions host — runtime.orderPrivate, apart from capp-api\'s endpoint list', () => {
+  const r = Boot.runtimeFor(RT(), CappSignupApi);
+  assert.equal(r.orderPrivate, `${RT0.functions_base}/getOrderPrivate`, '🔴 §P-EP: the shell\'s private read endpoint');
+  assert.equal('getOrderPrivate' in r.endpoints, false, 'never in capp-api\'s list (N2)');
+});
+
 test('N2: the runtime from the REAL manifest block — every endpoint on the ONE functions host; the keys passed through; every flag DARK when absent', () => {
   assert.ok(RT0 && typeof RT0.functions_base === 'string', 'premise: the manifest carries the app runtime (D3)');
   const r = Boot.runtimeFor(RT(), CappSignupApi);

@@ -32,7 +32,7 @@
   // (no uid in them); UID_REC = the per-uid ones (the uid in the key); the profile cache and the completion mark carry it in the value.
   // OWNER_KEY stamps whose the unkeyed records are: 'guest' or 'u:{uid}'
   const OWNER_KEY = 'capp:member_owner', COMPLETE_KEY = 'capp:member_complete', SNAPSHOT_KEY = 'sherpa_reload_snapshot';
-  const MEMBER_REC = /^capp:(?:active_order|guest_orders|rate_nudge|rate_done|return|guest_loc|recent|store_handoff|[^:]+:(?:pending_place|pending_pay|placed|cart|sent_order))$/;   // V-3 (c): guest_orders, the guest's own list
+  const MEMBER_REC = /^capp:(?:active_order|pin:[A-Za-z0-9_-]{1,64}|guest_orders|rate_nudge|rate_done|return|guest_loc|recent|store_handoff|[^:]+:(?:pending_place|pending_pay|placed|cart|sent_order))$/;   // V-3 (c): guest_orders, the guest's own list
   const UID_REC = /^capp:(?:addr|fav):(.+)$/;
   const pick = (opts, name, file) => opts[name] || g[name] || (typeof require === 'function' ? require(file) : null);
 
@@ -1256,15 +1256,18 @@
       const ES = o.EventSource || (win && win.EventSource), base = typeof runtime.rtdbBase === 'string' ? runtime.rtdbBase : null;
       if (typeof ES !== 'function' || !base || od.scheduled || typeof od.token !== 'string' || !CappOrder.TOKEN_RE.test(od.token)) return;
       let es; try { es = new ES(`${base}/order_tracking/${encodeURIComponent(od.token)}.json`); } catch (_) { return; }
-      orderStream = es; let rec = null; const gen = orderGen;
+      orderStream = es; let rec = null, epoch = null; const gen = orderGen;
       const apply = (ev) => {
         if (dead || gen !== orderGen || S.order !== od) return;
         let m = null; try { m = JSON.parse(ev.data); } catch (_) { return; }
         if (!m || typeof m !== 'object' || typeof m.path !== 'string') return;
         rec = applyRtdb(rec, ev.type, m.path, m.data);
         const v = CappOrder.fromTracking(rec, od.mode); if (!v) return;
+        const was = privWanted(od), ep = rec && rec.mx && Number.isFinite(rec.mx.epoch) ? rec.mx.epoch : null;
         Object.assign(od, v); saveActive(); guestSnap(od);   // V-3 (c): the OBSERVED status (and number) reach the guest's list
-        if (CappOrder.FINAL.has(v.status)) { closeStream(); rememberRateCandidate(od); }
+        if (CappOrder.FINAL.has(v.status)) { closeStream(); rememberRateCandidate(od); dropPin(od.order_id); od.key = null; }   // V-6: the PIN leaves at FINAL
+        else if (privWanted(od) && (!was || ep !== epoch)) privRead(od);   // §P: entering out / arriving, or another assignment
+        epoch = ep; trackEpoch = ep;   // V-7: contactFor shows a contact only under the epoch it was served with (the ONE binding)
         if ((S.tab === 'order' || S.tab === 'orders') && !S.store) renderNow();   // a final status also clears the Pedidos card (Codex r1)
       };
       es.addEventListener('put', apply); es.addEventListener('patch', apply);
@@ -1426,7 +1429,74 @@
     // claimed THIS order (the frame-7 offer); the 24 h bound is LIVE (checked on every read), derived from placedAt, never a stored exp
     const ownerNow = () => (S.member && S.member.uid ? `u:${S.member.uid}` : authNow() === 'unresolved' || authNow() === 'member' ? null : 'guest');
     const validAge = (od) => { const t = Number(nowMs()); return !!od && Number.isFinite(od.placedAt) && od.placedAt <= t + 5 * 60e3 && t - od.placedAt < ACTIVE_MS; };
-    function dropActive() { S.order = null; try { if (storage) storage.removeItem(ACTIVE_KEY); } catch (_) {} }
+    function dropActive() { const od = S.order; if (od) dropPin(od.order_id); S.order = null; try { if (storage) storage.removeItem(ACTIVE_KEY); } catch (_) {} }
+    // ── §P / V-6 (PLAN-capp-v6-gaps-r4 §P + V-6; server asm15 order-private.js): the delivery PIN and a guest's ORDER KEY, both returned
+    // ONCE by the placement. The KEY rides the active-order record (S.order.key, a guest's only: wiped with the record — terminal, expiry,
+    // another identity, a claim). The PIN lives OUTSIDE the order record, in capp:pin:{oid} = { pin, owner } (a member record: the storage
+    // shim seals it, owner-tags it and guards it in a mix), written ONLY by acceptPin and read only at paint time (S.order never holds it).
+    // The server sends no PIN while the feature is off ⇒ nothing is written or shown.
+    const PIN_RE = /^\d{4}$/, OKEY_RE = /^[0-9a-f]{64}$/;
+    const pinKey = (oid) => `capp:pin:${oid}`;
+    // #433-1: a PIN lands only in the live order OBJECT it was asked for (a dropped / restored / replaced record is another object), for the
+    // identity that asked — one fence; the plan's pinGen counter is subsumed (every bump site drops, finals or re-owns it). A sealed / leaving
+    // tab is the storage shim's ONE guard (capp:pin:* is a member record: refused while sealed, P3-SEAL), never re-checked here (6c)
+    const pinCap = () => ({ od: S.order, owner: ownerNow() });
+    // THE fence of every §P answer (the PIN and V-7's contact): the live, non-final order object it was asked for, of the identity that asked
+    // Codex #557 ruling 2: the LIFECYCLE boundary — a dead, leaving or sealed tab takes no §P answer, shows no contact, retries nothing
+    // (the storage shim still guards the device record; this guards memory, the paint and the timers)
+    const lifeOk = () => !dead && !leaving && gate !== 'sealed';
+    const fenced = (cap) => { const od = S.order; return lifeOk() && od && od === cap.od && cap.owner !== null && ownerNow() === cap.owner && od.owner === cap.owner && !CappOrder.FINAL.has(od.status) ? od : null; };
+    function acceptPin(cap, pin) {
+      const od = fenced(cap);
+      if (!od || typeof od.order_id !== 'string' || typeof pin !== 'string' || !PIN_RE.test(pin)) return false;
+      return writeJ(pinKey(od.order_id), { pin, owner: cap.owner });
+    }
+    function pinFor(od) { if (!od || typeof od.order_id !== 'string' || od.owner !== ownerNow()) return null; const r = readJ(pinKey(od.order_id)); return r && typeof r.pin === 'string' && PIN_RE.test(r.pin) && r.owner === od.owner ? r.pin : null; }
+    function dropPin(oid) { privStop(); S.priv = null; if (typeof oid === 'string') { try { if (storage) storage.removeItem(pinKey(oid)); } catch (_) {} } }
+    // §P the owner-checked private read (getOrderPrivate: GET, no-store): a member by its own token (ownedMemberToken, the one SDK token
+    // reader), a guest by its order KEY in x-capp-order-key — NEVER the tracking token, never in the URL. One in flight per order; asked on
+    // entering out / arriving, on an assignment-epoch change and on a resume; retries 3 s / 9 s, then the next trigger. 200 ⇒ the PIN through
+    // acceptPin (the driver: V-7). A 404 (not the owner, a lost key, not deployed, terminal) deletes NOTHING on a live order — the device's
+    // PIN goes only when the tracker shows FINAL (P3-404-LIVE); 5xx / offline ⇒ nothing.
+    const PRIV_RETRY_MS = [3000, 9000];
+    let privFlight = null, privT = null, trackEpoch = null;   // trackEpoch: the shown order's tracker mx.epoch (the stream's)
+    // V-7 (r4 §P.3; ruling A 11-30): the driver's contact — MEMORY only (S.priv), bound to the order object, its owner and the assignment
+    // EPOCH it was served with — contactFor is the ONE binding: another epoch hides it at once (the read is asked again). Shown only for an
+    // E.164 phone (nothing otherwise, no guess)
+    const E164_RE = /^\+[1-9]\d{7,14}$/;
+    // Codex #557 P1-1: a FENCED answer replaces the contact state — set by a valid one, CLEARED by an absent / invalid one (consent withdrawn)
+    function acceptPriv(cap, d) {
+      const od = fenced(cap); if (!od) return false;
+      const ok = !!d && typeof d === 'object' && typeof d.phone === 'string' && E164_RE.test(d.phone) && Number.isFinite(d.epoch);
+      const had = !!S.priv; S.priv = ok ? { od, owner: cap.owner, epoch: d.epoch, phone: d.phone } : null; return ok || had;
+    }
+    const contactFor = (od) => { const p = S.priv; return lifeOk() && p && p.od === od && p.owner === ownerNow() && p.epoch === trackEpoch && privWanted(od) ? p : null; };
+    const privEp = () => (typeof runtime.orderPrivate === 'string' && runtime.orderPrivate ? runtime.orderPrivate : null);
+    function privStop() { if (privT !== null) { T.clearTimeout(privT); privT = null; } privFlight = null; }
+    // Codex #557-2: memory and timers leave with the order screen's live work (seal, teardown, close, another identity); the device PIN stays
+    function privOff() { privStop(); S.priv = null; }
+    async function privRead(od, i = 0) {
+      const ep = privEp(), f = payFetchFn();
+      if (!ep || !f || !lifeOk() || !od || S.order !== od || typeof od.order_id !== 'string' || CappOrder.FINAL.has(od.status)) return;
+      if (privFlight && privFlight.oid === od.order_id) { privFlight.again = true; return; }   // #557-7: one in flight; the newer trigger is served after it
+      const cap = pinCap(); if (cap.owner === null || od.owner !== cap.owner) return;
+      if (i === 0 && privT !== null) { T.clearTimeout(privT); privT = null; }   // a new trigger replaces a pending retry
+      const me = privFlight = { oid: od.order_id, again: false };
+      // Codex #558: THE request identity — this flight (a stop / seal / close / newer start replaces it), the order object, its owner and the
+      // lifecycle; checked after the token wait (before anything is sent) and before acceptance, retry or refresh: a stopped read never lands
+      const mine = () => privFlight === me && lifeOk() && S.order === od && ownerNow() === cap.owner;
+      let headers = null, st = 0, j = null;
+      if (cap.owner.startsWith('u:')) { const tok = await ownedMemberToken(cap.owner.slice(2)); if (!mine()) return; headers = tok ? { 'x-firebase-id-token': tok } : null; }
+      else if (typeof od.key === 'string' && OKEY_RE.test(od.key)) headers = { 'x-capp-order-key': od.key };
+      if (headers) { try { const r = await f(`${ep}?order_id=${encodeURIComponent(od.order_id)}`, { method: 'GET', headers }); st = r.status; try { j = await r.json(); } catch (_) { j = null; } } catch (_) { st = 0; } }
+      if (!mine()) return;   // stopped / sealed / another order or identity: nothing of it lands, nothing retries
+      privFlight = null;
+      if (st === 200 && j && j.ok === true) { const x = acceptPin(cap, j.pin), y = acceptPriv(cap, j.driver); if ((x || y) && S.tab === 'order' && !S.store) renderNow(); }   // THE fence (#433-1)
+      // a 4xx is a refusal (nothing changes on a live order); nothing to ask with / another order now ⇒ no retry; a newer trigger supersedes it
+      else if (!me.again && S.order === od && headers && !(st >= 400 && st < 500) && i < PRIV_RETRY_MS.length) privT = T.setTimeout(() => { privT = null; privRead(od, i + 1); }, PRIV_RETRY_MS[i]);
+      if (me.again && S.order === od) privRead(od);   // #557-7: the trigger that arrived while this read was out
+    }
+    const privWanted = (od) => !!od && (od.status === 'out' || od.status === 'arriving');
     // the order THIS identity may see now, or null (an expired one is dropped on the spot)
     // C-3r G4 (v6 tabbar): the «Pedidos» dot = THIS device's active order — activeOrder()'s predicate WITHOUT its side effects (a
     // render never stops or drops a record)
@@ -1472,11 +1542,12 @@
         // Codex #494 #6: the LOCAL record expires 24 h after placement, tracking 24 h after the terminal state — a guest's non-final order
         // gets ONE bounded read of its tracking before the token is gone (memory only); what it observes is the row's last status
         if (o2 && typeof o2 === 'object' && o2.owner === 'guest' && ownerNow() === 'guest' && typeof o2.order_id === 'string' && typeof o2.token === 'string'
-          && CappOrder.TOKEN_RE.test(o2.token) && !CappOrder.FINAL.has(o2.status)) guestTrack = { od: o2, done: false, busy: false };
+          && CappOrder.TOKEN_RE.test(o2.token) && !CappOrder.FINAL.has(o2.status)) { const { key: _k, ...ox } = o2; guestTrack = { od: ox, done: false, busy: false }; }   // #558-4: never the key
         try { if (storage && r) storage.removeItem(ACTIVE_KEY); } catch (_) {}
+        if (o2 && typeof o2.order_id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(o2.order_id)) { try { if (storage) storage.removeItem(pinKey(o2.order_id)); } catch (_) {} }   // #557-5: no orphan PIN
         guestRefresh(); return;
       }
-      S.order = { ...o2, grant: null, offerDone: true, payAdj: null };   // shown only to its owner (activeOrder)
+      S.order = { ...o2, grant: null, offerDone: true, payAdj: null, key: o2.owner === 'guest' && typeof o2.key === 'string' && OKEY_RE.test(o2.key) ? o2.key : null };   // shown only to its owner (activeOrder)
     }
     // ONE attempt, ≤ 4 s, the tracking token only in the RTDB path (as the live stream; never an ID token, never logged). Started at the
     // restore (or, if it could not start then, on «Pedidos»): an observed status ⇒ guestSnap; a gone node (24 h after terminal), a timeout or
@@ -2002,6 +2073,7 @@
       if (S.tab === 'cards') nav.tab({ name: 'account' });
     }
     function identityChanged() {
+      privStop(); S.priv = null;   // V-6 / V-7: the previous identity's read is not retried, its driver contact gone
       bookIdentity();   // C-DIR-1: the previous member's book leaves the device and every surface
       cardsIdentity();   // C-3
       if (S.del) { S.del = null; unguardDel(); } if (S.tab === 'delacct') nav.tab({ name: 'account' });   // C-1: the step leaves with its member
@@ -2014,7 +2086,7 @@
       receiptGen++; prefetchGen++; S.receipt = null; receiptCache.clear(); receiptInflight.clear(); if (S.tab === 'receipt' && !S.store) nav.tab({ name: 'orders' });   // nor a receipt of hers
       const od = S.order, who = ownerNow();
       if (od && who !== null && od.owner !== who) {
-        if (od.owner === 'guest' && who && who.startsWith('u:') && od.claimedBy === who) { od.owner = who; saveActive(); }   // claimed via the offer
+        if (od.owner === 'guest' && who && who.startsWith('u:') && od.claimedBy === who) { dropPin(od.order_id); od.owner = who; od.key = null; saveActive(); }   // claimed via the offer (the server revokes its guest keys); #557-5: the guest-owned PIN record goes — the member's read brings it back
         else if (od.owner === 'guest' && who && who.startsWith('u:')) { stopOrder(); dropActive(); }                       // a different member
         else stopOrder();                                                                                                   // hidden, kept for its owner
       }
@@ -2032,10 +2104,11 @@
       if ((S.tab === 'orders' || S.tab === 'order') && activeOrder()) resumeOrder();
       if (S.tab === 'orders' && !S.store) { loadOrders(); renderNow(); }
     }
-    function resumeOrder() { const od = activeOrder(); if (od && orderStream) { repay(od); return; } if (!od || orderStream) return; if (!od.windowText) windowOrder(od); streamOrder(od); streamPay(od); if (od.payAdj) od.payAdj.seen = null; }
-    function stopOrder() { orderGen++; closeStream(); if (orderNum) { try { orderNum.stop(); } catch (_) {} } orderNum = null; if (orderFlipT !== null) { T.clearTimeout(orderFlipT); orderFlipT = null; } }
+    function resumeOrder() { const od = activeOrder(); if (od && privWanted(od)) privRead(od); if (od && orderStream) { repay(od); return; } if (!od || orderStream) return; if (!od.windowText) windowOrder(od); streamOrder(od); streamPay(od); if (od.payAdj) od.payAdj.seen = null; }
+    function stopOrder() { orderGen++; privOff(); closeStream(); if (orderNum) { try { orderNum.stop(); } catch (_) {} } orderNum = null; if (orderFlipT !== null) { T.clearTimeout(orderFlipT); orderFlipT = null; } }
     function showOrder(rid, d) {
       stopOrder();
+      const prev = S.order; if (prev && typeof prev.order_id === 'string' && prev.order_id !== (d.order_id || null)) dropPin(prev.order_id);   // #558-2: a replaced order's PIN goes with its record
       const row = dir.view().rows.find((r) => r.rid === rid), e = (row && row.entry) || {};
       S.order = { ...d.order, rid, order_id: d.order_id || null, token: typeof d.tracking_token === 'string' ? d.tracking_token : null, status: 'new',
         storeName: e.name || '', branch: e.branch || '', storeAddr: e.pickup_addr || '', display_number: null,
@@ -2043,7 +2116,9 @@
         grant: d.signup_grant && typeof d.signup_grant.token === 'string' ? { token: d.signup_grant.token, expires_at: d.signup_grant.expires_at } : null, offerDone: false,
         sdkCard: sdkCardOk(d.card) ? { brand: d.card.brand, last4: d.card.last4 } : null,   // S2-checkout 8: the placed card (display only)
         placedAt: Number(nowMs()), windowText: null, driver: null, stacked: false, doneAt: null, owner: ownerNow() || 'guest' };
+      S.order.key = S.order.owner === 'guest' && typeof d.order_key === 'string' && OKEY_RE.test(d.order_key) ? d.order_key : null;   // §P: a guest's only
       windowOrder(S.order); streamOrder(S.order); streamPay(S.order); saveActive(); guestSnap(S.order);   // V-3 (c): a guest's order joins its list
+      if (typeof d.pin === 'string') acceptPin(pinCap(), d.pin);   // V-6: the placement's PIN (returned once)
       const ON = OrderNumberMod(), base = typeof runtime.rtdbBase === 'string' ? runtime.rtdbBase : null;
       if (ON && base && typeof o.readPublic === 'function' && !S.order.scheduled) {
         const mine = S.order;
@@ -2061,7 +2136,7 @@
     const liveCtx = (v) => ({ entry: entryOf(), now: Number(nowMs()), dark: app.classList.contains('dark'), helpOk: !!supportWa(), desk: !!v.desk });
     function orderScreenHtml(v) {
       const od = S.order;
-      return CappHome.shellWrap(v, CappOrder.orderHtml(od, { ...liveCtx(v),
+      return CappHome.shellWrap(v, CappOrder.orderHtml({ ...od, pin: pinFor(od) }, { ...liveCtx(v), contact: !!contactFor(od),
         shareOk: !!(od.token && trackBaseOf(od.rid)), receiptOpen: !!S.orderReceipt, offerHtml: offerHtml(od), rateHtml: orderRateHtml(od), pay: payPieces(od), ...pushOrder(od) }));
     }
     // MOCKUP-capp-guest-checkout frame 7 (owner 10-27) in v6's .rw slot: a GUEST whose card order returned a live signup grant (the
@@ -2111,6 +2186,7 @@
       if (a === 'order-rate') { if (od.order_id) openRate(od.order_id); return true; }   // C-2: «Valorar tu pedido» / «Ver tu calificación»
       if (a === 'order-again') { stopOrder(); if (entryLink && od.rid) { enter(od.rid, null); return true; } nav.tab({ name: 'home' }); return true; }   // V-11 (v6 P:2117): the link's store
       if (a === 'order-receipt') { S.orderReceipt = !S.orderReceipt; renderNow(); return true; }
+      if (a === 'order-call' || a === 'order-wa-driver') { const p = contactFor(od); if (p) openExternal(a === 'order-call' ? `tel:${p.phone}` : `https://wa.me/${p.phone.slice(1)}`); return true; }   // V-7: built HERE (the wa.me CSP exemption is the shell's)
       if (a === 'order-help') { openHelp({ num: od.display_number, storeName: od.storeName, windowText: CappOrder.FINAL.has(od.status) ? null : od.windowText }); return true; }   // C-5
       if (a === 'order-share') {
         const b = trackBaseOf(od.rid); if (!b || !od.token) return true;
@@ -2443,7 +2519,32 @@
     // the same renderer; this phone's own S.order is never touched. No token (it went final meanwhile) ⇒ the receipt opens and the list
     // refreshes. An answer landing after an identity change / a leave is dropped (xGen + receiptGen + the uid)
     S.xorder = null; let xGen = 0, xStream = null;
-    function xDrop() { xGen++; if (xStream) { try { xStream.close(); } catch (_) {} } xStream = null; S.xorder = null; }
+    function xDrop() { xGen++; xPrivStop(); if (xStream) { try { xStream.close(); } catch (_) {} } xStream = null; S.xorder = null; }
+    // Codex #557-4: the cross-device tracker's §P — HER token only (a member's view), through THE same identity test (xLive) after every
+    // await and the shared lifecycle boundary; the PIN and the contact live on the memory-only view object (never saved, never in the
+    // receipt cache), the contact bound to the tracker epoch it was served with. Asked at open (the PIN from order time), on entering
+    // out / arriving, on an epoch change and on a foreground return; one in flight, a newer trigger served after it, retries 3 s / 9 s
+    let xPrivT = null, xFlight = null;
+    function xPrivStop() { if (xPrivT !== null) { T.clearTimeout(xPrivT); xPrivT = null; } xFlight = null; }
+    async function xPrivRead(xo, i = 0) {
+      const ep = privEp(), f = payFetchFn();
+      if (!ep || !f || !lifeOk() || !xo || S.xorder !== xo || !xLive(xo.gen, xo.uid) || CappOrder.FINAL.has(xo.status)) return;
+      if (xFlight && xFlight.xo === xo) { xFlight.again = true; return; }
+      if (i === 0 && xPrivT !== null) { T.clearTimeout(xPrivT); xPrivT = null; }
+      const me = xFlight = { xo, again: false }, here = () => xFlight === me && lifeOk() && S.xorder === xo && xLive(xo.gen, xo.uid);   // #558: the request identity
+      let st = 0, j = null;
+      const tok = await ownedMemberToken(xo.uid);
+      if (tok && here()) { try { const r = await f(`${ep}?order_id=${encodeURIComponent(xo.oid)}`, { method: 'GET', headers: { 'x-firebase-id-token': tok } }); st = r.status; try { j = await r.json(); } catch (_) { j = null; } } catch (_) { st = 0; } }
+      if (!here()) return;
+      xFlight = null;
+      if (st === 200 && j && j.ok === true && !CappOrder.FINAL.has(xo.status)) {
+        if (typeof j.pin === 'string' && PIN_RE.test(j.pin)) xo.pin = j.pin;
+        const d = j.driver; xo.contact = d && typeof d === 'object' && typeof d.phone === 'string' && E164_RE.test(d.phone) && Number.isFinite(d.epoch) ? { epoch: d.epoch, phone: d.phone } : null;   // replaced (#557-1)
+        if (S.tab === 'xorder' && !S.store) renderNow();
+      } else if (!me.again && tok && !(st >= 400 && st < 500) && i < PRIV_RETRY_MS.length) xPrivT = T.setTimeout(() => { xPrivT = null; xPrivRead(xo, i + 1); }, PRIV_RETRY_MS[i]);
+      if (me.again && S.xorder === xo) xPrivRead(xo);
+    }
+    const xContact = (xo) => { const c = xo && xo.contact; return lifeOk() && c && c.epoch === xo.ep && privWanted(xo) && xLive(xo.gen, xo.uid) ? c : null; };
     // Codex #494 #1 / #495 #1 (P1): THE one test — the same request, the same admitted member AND the SDK's user NOW (fbAuth.current(),
     // never the shell's cached auth state: a switch whose callback is withheld still counts) is that member. Read after every await, at
     // every stream update and at the auth change
@@ -2468,7 +2569,7 @@
       const xo = S.xorder = { ...receiptVm({ row, data }), oid, rid: row.restaurant, token: t, gen, uid };
       const lv = CappOrder.fromTracking({ status: data.status }, xo.mode); if (lv) Object.assign(xo, lv);
       nav.go({ name: 'xorder' });
-      if (S.xorder === xo) xStreamStart(xo);   // the render gate may have dropped it during the navigation: never stream a dropped view
+      if (S.xorder === xo) { xStreamStart(xo); xPrivRead(xo); }   // the render gate may have dropped it during the navigation: never stream a dropped view; #557-4: §P from order time
     }
     function xStreamStart(xo) {
       const ES = o.EventSource || (win && win.EventSource), base = typeof runtime.rtdbBase === 'string' ? runtime.rtdbBase : null;
@@ -2482,8 +2583,10 @@
         if (!m || typeof m !== 'object' || typeof m.path !== 'string') return;
         rec = applyRtdb(rec, ev.type, m.path, m.data);
         const v = CappOrder.fromTracking(rec, xo.mode); if (!v) return;
-        Object.assign(xo, v);
-        if (CappOrder.FINAL.has(v.status)) { try { es.close(); } catch (_) {} if (xStream === es) xStream = null; }   // its final state stays on screen
+        const was = privWanted(xo), ep0 = xo.ep, ep = rec && rec.mx && Number.isFinite(rec.mx.epoch) ? rec.mx.epoch : null;
+        Object.assign(xo, v); xo.ep = ep;
+        if (CappOrder.FINAL.has(v.status)) { try { es.close(); } catch (_) {} if (xStream === es) xStream = null; xPrivStop(); xo.pin = null; xo.contact = null; }   // its final state stays on screen (no PIN, no contact)
+        else if (privWanted(xo) && (!was || ep !== ep0)) xPrivRead(xo);   // #557-4: entering out / arriving, or another assignment
         if (S.tab === 'xorder' && !S.store) renderNow();
       };
       es.addEventListener('put', apply); es.addEventListener('patch', apply);
@@ -2491,13 +2594,14 @@
     }
     function xorderScreenHtml(v) {
       const xo = S.xorder;
-      return CappHome.shellWrap({ ...v, tab: 'orders' }, CappOrder.orderHtml(xo, { ...liveCtx(v), shareOk: false, receiptOpen: !!S.orderReceipt }));
+      return CappHome.shellWrap({ ...v, tab: 'orders' }, CappOrder.orderHtml(xo, { ...liveCtx(v), contact: !!xContact(xo), shareOk: false, receiptOpen: !!S.orderReceipt }));
     }
     function xorderAct(a) {
       const xo = S.xorder; if (!xo) return;
       if (a === 'order-close') { nav.tab({ name: 'orders' }); return; }
       if (a === 'order-again') { nav.tab({ name: 'home' }); return; }
       if (a === 'order-receipt') { S.orderReceipt = !S.orderReceipt; renderNow(); return; }
+      if (a === 'order-call' || a === 'order-wa-driver') { const c = xContact(xo); if (c) openExternal(a === 'order-call' ? `tel:${c.phone}` : `https://wa.me/${c.phone.slice(1)}`); return; }   // #557-4
       if (a === 'order-help') openHelp({ num: xo.display_number, storeName: xo.storeName, windowText: null });
     }
     // ── «Volver a pedir» (v6 Pedidos; advisor 11-01: enabled BY DATA, never by brand). A past row is reorderable when its recipe lines
@@ -2803,7 +2907,7 @@
       if (el.dataset.field !== 'q') return;
       S.q = el.value; renderNow();
     }
-    function onVisible() { if (doc.visibilityState === 'visible') repay(S.order); if (doc.visibilityState === 'visible' && !S.store) { dir.revalidate(); loadMenus(); } }   // S2 §1.4: re-anchor
+    function onVisible() { if (doc.visibilityState === 'visible') { repay(S.order); const od = activeOrder(); if (od && privWanted(od)) privRead(od); if (S.tab === 'xorder' && S.xorder) xPrivRead(S.xorder); } if (doc.visibilityState === 'visible' && !S.store) { dir.revalidate(); loadMenus(); } }   // S2 §1.4: re-anchor
     doc.addEventListener('click', onClick);
     doc.addEventListener('input', onInput);
     // C-2 / C-5: Escape dismisses the rating sheet («Ahora no») and the help sheet
