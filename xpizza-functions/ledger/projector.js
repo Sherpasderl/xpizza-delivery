@@ -42,6 +42,9 @@ const mirror = (family, key, date, j) => journal(family, key, date, j.lines.map(
 function quarantineOf(alloc, sdk, order) {
   if (!alloc || typeof alloc !== 'object') return 'no_snapshot';
   if (alloc.v !== 1 || !['sdk', 'app', 'direct'].includes(alloc.mode)) return 'snapshot_unparsed';
+  // no restaurant in the snapshot ⇒ no money is posted (Codex #521): the payee and the rate come from the snapshot's rid ONLY — the
+  // order record's restaurant_id is editable and never stands in for it
+  if (typeof alloc.rid !== 'string' || !alloc.rid) return 'snapshot_no_restaurant';
   if (alloc.mismatch === true) return 'mode_mismatch';
   if ((alloc.mode === 'app' || alloc.mode === 'sdk') && alloc.order_type === 'pickup' && alloc.payment_method !== 'online') return 'app_pickup_cash';
   // an ADJUSTED SDK order (r3 #2): a committed revision, or one committed on the order and not yet projected. Every refund obligation is
