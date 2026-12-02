@@ -251,6 +251,10 @@
   "xpizza-functions/catalog/identity-integrity-monitor.js:pace:sleep": {
    "class": "job-pacing",
    "reason": "rate-limits the identity-integrity monitor's Firestore reads to ≤ READS_PER_SECOND in every 1 s sliding window — a catalog maintenance job, never on an order path; REAL time, not a scheduler-virtualized application sleep (reviewed at the R3 P0 rebase onto 445d85d)"
+  },
+  "xpizza-functions/fiscal/sherpa-issuer.js:connected>anon:setTimeout": {
+   "class": "io-deadline",
+   "reason": "PAYOUTS S8 (Codex #537, OWNER ruling): connected() bounds the wait on .info/connected at CONNECT_WAIT_MS (5000) before issue() starts its transaction; on expiry it resolves false and issue() REFUSES (reason offline) — no transaction, no number, no alert; the timer is cleared and our own listener removed when the race settles (finish is idempotent). Never delays the owner job past 5 s per call; never writes — REAL"
   }
  },
  "clockReview": {
