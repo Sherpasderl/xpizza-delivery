@@ -5,6 +5,9 @@ const { withPath } = require('./test/_ref-path');
 //     refused, as RTDB rejects both;
 //   · null children are PRUNED (an object written with null fields stores none of them; an emptied object disappears);
 //   · snapshots are IMMUTABLE (deep-cloned when taken; later writes never show through);
+//   · what a read HANDS BACK is the Admin SDK's view (snapshot.val() on once / get / a query, and a transaction's current value):
+//     a map whose keys are dense non-negative integers is an ARRAY with its holes ({1: a} reads as [ , a]) — test/_rtdb-serialize.js;
+//     getAt() stays the test's own look at what is STORED, keys as written;
 //   · transactions follow the Admin SDK: the first call sees the cached value (null when uncached) and returning undefined
 //     there ABORTS; a value is sent and, if the server value differs from what the function saw, the function is RE-RUN with
 //     the server value — and a concurrent write landing while the function ran is a CONFLICT that re-runs it too (up to 25×).
@@ -56,7 +59,33 @@ function prune(v) {
   return Object.keys(out).length ? out : null;
 }
 const clone = (v) => (v == null ? null : JSON.parse(JSON.stringify(v)));
+// What the Admin SDK HANDS BACK for a stored value (DataSnapshot.val(), and a transaction's current value): a map whose keys are dense
+// non-negative integers is an ARRAY, holes kept. The rule is test/_rtdb-serialize.js — ONE source, proven against the real SDK.
+const { rtdb } = require('./test/_rtdb-serialize');
+const sdkView = (v) => { const x = rtdb(v); return x === undefined ? null : x; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// A transaction's WRITE-BACK (Codex #525 P2): the function was handed the SDK view, so a node STORED as a keyed map can come back as an
+// array (returned as it was, with a named child added, or with entries deleted). It is put back into keyed storage BEFORE anything is
+// cloned — named children kept, holes and null entries dropped — or JSON cloning would lose the named children and turn holes into
+// nulls. A node stored as an array keeps its array shape (its CHILDREN are restored the same way, Codex #527 #2); a node not stored at
+// all keeps the shape the function returned, exactly as set() would store it. The callback's ORIGINAL result is validated by the
+// caller BEFORE this runs (Codex #527 #1), so nothing RTDB refuses can be dropped here unseen.
+const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const own = (o, k, value) => Object.defineProperty(o, k, { value, enumerable: true, writable: true, configurable: true });   // an own key, whatever its name
+function keyedLike(v, stored) {
+  if (v === null || typeof v !== 'object') return v;
+  if (isServerValue(v)) return v;   // a sentinel is never reshaped (Codex #529): the write path resolves it, or refuses a malformed one, as on a plain set
+  const below = (k) => (stored !== null && typeof stored === 'object' ? stored[k] : undefined);
+  if (Array.isArray(v) && !isMap(stored)) {
+    if (!Array.isArray(stored)) return v;
+    const a = []; a.length = v.length;
+    for (const k of Object.keys(v)) own(a, k, keyedLike(v[k], below(k)));
+    return a;
+  }
+  const out = {};
+  for (const k of Object.keys(v)) { if (v[k] !== null) own(out, k, keyedLike(v[k], below(k))); }
+  return out;
+}
 
 function makeHonestDb(initial = {}, hooks = {}) {
   validateKeys(initial, '/', true);                            // a seed may spell "absent" as undefined; a WRITE may not
@@ -87,7 +116,7 @@ function makeHonestDb(initial = {}, hooks = {}) {
   const INT = /^-?(0|[1-9]\d*)$/;
   const isInt = (k) => INT.test(k) && Number(k) >= -2147483648 && Number(k) <= 2147483647;
   const keyCmp = (a, b) => (isInt(a) !== isInt(b) ? (isInt(a) ? -1 : 1) : isInt(a) ? Number(a) - Number(b) : (a < b ? -1 : a > b ? 1 : 0));
-  const snap = (v) => { const frozen = clone(v); return { val: () => clone(frozen), exists: () => frozen != null }; };
+  const snap = (v) => { const frozen = clone(v); return { val: () => sdkView(frozen), exists: () => frozen != null }; };   // sdkView builds a fresh value each call
   // RTDB value order (orderByValue / orderByChild): null < false < true < numbers < strings < objects
   const rank = (v) => (v === null || v === undefined ? 0 : v === false ? 1 : v === true ? 2 : typeof v === 'number' ? 3 : typeof v === 'string' ? 4 : 5);
   const cmpV = (a, b) => (rank(a) !== rank(b) ? rank(a) - rank(b) : rank(a) === 3 ? a - b : rank(a) === 4 ? (a < b ? -1 : a > b ? 1 : 0) : 0);
@@ -104,10 +133,11 @@ function makeHonestDb(initial = {}, hooks = {}) {
         for (let i = 0; i < 25; i++) {
           if (nx === undefined) return { committed: false, snapshot: snap(getAt(p)) };
           const server = getAt(p);
-          if (!same(server, seen)) { seen = server; nx = fn(clone(server)); continue; }   // mismatch → re-run with the server value
+          if (!same(server, seen)) { seen = server; nx = fn(sdkView(server)); continue; }   // mismatch → re-run with the server value
           await Promise.resolve();                                 // a write may land while the function's result is in flight
-          if (!same(getAt(p), seen)) { seen = getAt(p); nx = fn(clone(seen)); continue; }   // conflict → re-run
-          setAt(p, nx);
+          if (!same(getAt(p), seen)) { seen = getAt(p); nx = fn(sdkView(seen)); continue; }   // conflict → re-run
+          validateKeys(nx, p || '/');                              // the ORIGINAL result, before it is reshaped
+          setAt(p, keyedLike(nx, seen));
           return { committed: true, snapshot: snap(getAt(p)) };
         }
         throw new Error(`transaction on ${p} did not converge`);

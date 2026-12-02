@@ -164,5 +164,86 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
     assert.throws(() => db10.ref('p').orderByChild('o').equalTo('X').limitToFirst(0), /limitToFirst/, '🔴 HRM-LIMIT: a non-positive limit throws');
   }
   ok('limitToFirst after a child equalTo / startAt and after a key range (bounded reads)');
+  // HRM-ARRAY (Codex #512 P2-1, rule 29): what the model HANDS BACK is the Admin SDK's view of the stored value — a map whose keys are dense
+  // non-negative integers comes back as an ARRAY (holes kept), on every read surface and as a transaction's current value. The rule itself
+  // is test/_rtdb-serialize.js (ONE source, proven against the real SDK in test/rtdb-serialize-parity.emulator.test.js).
+  {
+    const { rtdb } = require('./test/_rtdb-serialize');
+    const dba = makeHonestDb({});
+    await dba.ref('n/pending').set({ 1: { rev: 1 } });
+    const one = (await dba.ref('n/pending').once('value')).val();
+    assert.deepStrictEqual([Array.isArray(one), one.length, 0 in one, one[1]], [true, 2, false, { rev: 1 }], '🔴 HRM-ARRAY: pending/{1} is read back as an array with a hole at 0');
+    assert.ok(Array.isArray((await dba.ref('n').get()).val().pending), '🔴 HRM-ARRAY: also inside a parent read, and through get()');
+    await dba.ref('n/pending/2').set({ rev: 2 });
+    assert.deepStrictEqual((await dba.ref('n/pending').once('value')).val(), rtdb({ 1: { rev: 1 }, 2: { rev: 2 } }), '🔴 HRM-ARRAY: a child write under an array-shaped node is kept; the read is the SDK view');
+    await dba.ref('far').set({ 100: 'a' }); await dba.ref('lead').set({ '01': 'a', '02': 'b' }); await dba.ref('mix').set({ 0: 'a', x: 'b' });
+    assert.deepStrictEqual([(await dba.ref('far').once('value')).val(), (await dba.ref('lead').once('value')).val(), (await dba.ref('mix').once('value')).val()], [{ 100: 'a' }, { '01': 'a', '02': 'b' }, { 0: 'a', x: 'b' }], '🔴 HRM-ARRAY: a far key, leading-zero keys and mixed keys stay objects');
+    let seen;
+    const t = await dba.ref('n/pending').transaction((cur) => { seen = cur; return cur === null ? null : { ...cur, 3: { rev: 3 } }; });
+    assert.deepStrictEqual([Array.isArray(seen), t.committed, Array.isArray(t.snapshot.val()), Object.keys(t.snapshot.val())], [true, true, true, ['1', '2', '3']], '🔴 HRM-ARRAY: a transaction sees the array as its current value, and its committed snapshot is the SDK view');
+    const q = (await dba.ref('n').orderByKey().limitToFirst(5).once('value')).val();
+    assert.ok(Array.isArray(q.pending), '🔴 HRM-ARRAY: a query snapshot is the SDK view too');
+    const snapA = await dba.ref('n/pending').once('value'); const got = snapA.val(); got[1].rev = 99;
+    assert.strictEqual(snapA.val()[1].rev, 1, '🔴 HRM-ARRAY: the snapshot stays immutable');
+    assert.deepStrictEqual(dba.getAt('n/pending'), { 1: { rev: 1 }, 2: { rev: 2 }, 3: { rev: 3 } }, 'getAt is the test\'s own look at what is STORED (keys as written), not an SDK read');
+  }
+  ok('dense integer-keyed maps are handed back as arrays, as the Admin SDK does (once / get / query / transaction)');
+  // HRM-ARRAY-WRITEBACK (Codex #525 P2): a transaction that RETURNS the array it was handed (as is, with a named child, or with its last
+  // entry deleted) leaves the node in keyed storage — later child writes, parent reads and removals behave as on a keyed map.
+  {
+    const dbw = makeHonestDb({ n: { 1: 'a' } });
+    let handed;
+    const t1 = await dbw.ref('n').transaction((cur) => { handed = cur; return cur; });
+    assert.deepStrictEqual([Array.isArray(handed), t1.committed, dbw.getAt('n')], [true, true, { 1: 'a' }], '🔴 HRM-ARRAY-WRITEBACK: returning the handed array stores the same keyed map (no hole stored as null)');
+    await dbw.ref('n/x').set('b');
+    assert.deepStrictEqual([(await dbw.ref('n').once('value')).val(), (await dbw.ref('n/x').once('value')).val()], [{ 1: 'a', x: 'b' }, 'b'], '🔴 HRM-ARRAY-WRITEBACK: a named child set after the transaction shows in the parent read');
+    const dbr = makeHonestDb({ n: { 1: 'a' }, keep: 1 });
+    await dbr.ref('n').transaction((cur) => cur);
+    await dbr.ref('n/1').remove();
+    const gone = await dbr.ref('n').once('value');
+    assert.deepStrictEqual([gone.val(), gone.exists(), dbr.root], [null, false, { keep: 1 }], '🔴 HRM-ARRAY-WRITEBACK: removing the only entry after the transaction leaves the node absent');
+    const dbn = makeHonestDb({ n: { 0: 'a', 1: 'b' } });
+    const t2 = await dbn.ref('n').transaction((cur) => { if (cur === null) return null; cur.x = 'c'; return cur; });
+    assert.deepStrictEqual([t2.committed, dbn.getAt('n'), t2.snapshot.val(), (await dbn.ref('n').once('value')).val()], [true, { 0: 'a', 1: 'b', x: 'c' }, { 0: 'a', 1: 'b', x: 'c' }, { 0: 'a', 1: 'b', x: 'c' }], '🔴 HRM-ARRAY-WRITEBACK: a named child added to the handed array is kept');
+    const dbd = makeHonestDb({ n: { 0: 'a', 1: 'b' }, keep: 1 });
+    await dbd.ref('n').transaction((cur) => { if (cur === null) return null; delete cur[1]; return cur; });
+    assert.deepStrictEqual(dbd.getAt('n'), { 0: 'a' }, '🔴 HRM-ARRAY-WRITEBACK: a deleted entry is not stored');
+    const t3 = await dbd.ref('n').transaction((cur) => { if (cur === null) return null; delete cur[0]; return cur; });
+    assert.deepStrictEqual([t3.committed, t3.snapshot.val(), t3.snapshot.exists(), dbd.root], [true, null, false, { keep: 1 }], '🔴 HRM-ARRAY-WRITEBACK: deleting the final entry removes the node');
+    const dbk = makeHonestDb({ o: { list: { 0: { q: 1 }, 1: { q: 2 } }, s: 'x' } });
+    await dbk.ref('o').transaction((cur) => (cur === null ? null : { ...cur, s: 'y' }));
+    await dbk.ref('o/list/tag').set(true);
+    assert.deepStrictEqual((await dbk.ref('o').once('value')).val(), { list: { 0: { q: 1 }, 1: { q: 2 }, tag: true }, s: 'y' }, '🔴 HRM-ARRAY-WRITEBACK: a NESTED keyed map handed back as an array is restored too');
+    const dbu = makeHonestDb({ n: { 0: 'a', 1: 'b' } });
+    await assert.rejects(dbu.ref('n').transaction((cur) => { if (cur === null) return null; cur[1] = undefined; return cur; }), /undefined value/, '🔴 HRM-ARRAY-WRITEBACK: an explicit undefined entry is still refused');
+    assert.deepStrictEqual(dbu.getAt('n'), { 0: 'a', 1: 'b' });
+    const dbs = makeHonestDb({});
+    await dbs.ref('arr').set(['a', 'b']);
+    await dbs.ref('arr').transaction((cur) => cur);
+    assert.deepStrictEqual(dbs.getAt('arr'), ['a', 'b'], 'a node the test stored as an array keeps that stored shape (unchanged behaviour)');
+  }
+  ok('a transaction that writes back the array it was handed keeps keyed storage (named children kept, deleted entries pruned)');
+  // HRM-ARRAY-WRITEBACK-VALIDATE / -NESTED (Codex #527): the callback's ORIGINAL result is validated before it is reshaped (a null
+  // under a reserved key and an explicit undefined are refused, as on a plain set), and a keyed map BELOW a stored array is restored too.
+  {
+    const dbv = makeHonestDb({ n: { 0: 'a', 1: 'b' } });
+    await assert.rejects(dbv.ref('n').transaction((cur) => (cur === null ? null : { 'bad.key': null, good: 1 })), /invalid RTDB key "bad\.key"/, '🔴 HRM-ARRAY-WRITEBACK-VALIDATE: a null under a reserved key is refused (not silently dropped)');
+    const own = (k, value) => Object.defineProperty({ good: 1 }, k, { value, enumerable: true, writable: true, configurable: true });
+    await assert.rejects(dbv.ref('n').transaction((cur) => (cur === null ? null : own('__proto__', undefined))), /undefined value/, '🔴 HRM-ARRAY-WRITEBACK-VALIDATE: an explicit own __proto__: undefined is refused');
+    await assert.rejects(dbv.ref('n').transaction((cur) => { if (cur === null) return null; cur['bad#key'] = null; return cur; }), /invalid RTDB key "bad#key"/, '🔴 HRM-ARRAY-WRITEBACK-VALIDATE: the same on the handed array');
+    assert.deepStrictEqual(dbv.getAt('n'), { 0: 'a', 1: 'b' }, '🔴 HRM-ARRAY-WRITEBACK-VALIDATE: every refused write-back changed nothing');
+    // Codex #529: a server-value sentinel is never reshaped — a malformed one is refused exactly as on a plain set
+    const dbsv = makeHonestDb({ n: 10 });
+    await assert.rejects(dbsv.ref('n').transaction((cur) => (cur === null ? null : { '.sv': { increment: 1, 'bad.key': null } })), /not modelled/, '🔴 HRM-ARRAY-WRITEBACK-SENTINEL: a sentinel with an extra (null) child is refused, not reshaped into a valid increment');
+    assert.strictEqual(dbsv.getAt('n'), 10, '🔴 HRM-ARRAY-WRITEBACK-SENTINEL: nothing written');
+    const tsv = await dbsv.ref('n').transaction((cur) => (cur === null ? null : { '.sv': { increment: 1 } }));
+    assert.deepStrictEqual([tsv.committed, dbsv.getAt('n')], [true, 11], 'a well-formed increment sentinel still resolves in a transaction');
+    const dbx = makeHonestDb({ n: [{ list: { 1: 'a' } }] });
+    assert.ok(Array.isArray(dbx.getAt('n')), 'premise: n is stored as an array');
+    await dbx.ref('n').transaction((cur) => cur);
+    await dbx.ref('n/0/list/x').set('b');
+    assert.deepStrictEqual([(await dbx.ref('n').once('value')).val(), Array.isArray(dbx.getAt('n')), dbx.getAt('n/0/list')], [[{ list: { 1: 'a', x: 'b' } }], true, { 1: 'a', x: 'b' }], '🔴 HRM-ARRAY-WRITEBACK-NESTED: a keyed map below a stored array is restored; the outer array keeps its stored shape');
+  }
+  ok('a transaction write-back is validated before it is reshaped; keyed maps below a stored array are restored');
   console.log(`\nhonest-rtdb-model: OK (${n})`);
 })().catch((e) => { console.error('TEST FAILED:', e && e.message); process.exit(1); });
