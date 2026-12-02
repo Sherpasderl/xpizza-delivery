@@ -342,7 +342,7 @@
   "marketing": "portal «Marketing» offers (PLAN-3a-marketing-server steps 1–2): the restaurant's ONE brand root (marketing_brand/{brandId}: offer records, their price-path mirror and op claims, PLAN-3a-marketing-brand-root r3) and the platform switches (platform_config/marketing) — never an /orders path read or written; 5f's price path reads the mirror",
   "marketing_price": "the marketing PRICE PATH (PLAN-5f-marketing-price r0): offerFor picks the ONE restaurant offer for a cart from the live mirror (marketing_brand/{brandId}/live/{rid}) and the server-priced cart (computeServerTotal per line, menu table prices); foodBreakdown is the ISV split of the paid food (+ the platform-factura rebaja); frozenOf is the order's frozen offer fact; withOffer reads platform_config/marketing, marketing_live/{rid} and, for a card retry, orders/{id}/offer (that order's own frozen offer) — never another order; offer-usage (step 2) counts marketing_usage/{offerId} by transaction and flags ONLY that order's own orders/{id}/offer/usage (held → released, set-once)",
   "ledger": "the SHADOW LEDGER (PLAN-5f-ledger-shadow-s1-r3, S3): the PURE per-order projector of the nightly rebuild — reads an order's status / created_at / active_attempt_id (and the server-only payment_commit marker) only to DATE and ROUTE journals computed from the PRIVATE ledger_alloc snapshot + provider-reported attempt facts; no customer, merchant or driver surface, nothing displayed or charged",
-  "payouts": "the PAYOUTS ledger (PLAN-payouts-golive r2 §2.1(b) / r4 R5; S1): ledger/ops.js validates an OPS op body (an order-linked family carries order_id) and the tip absorb reads the order's delivered_by_driver_uid — S8's driver entitlement — to absorb a refunded, already-entitled tip; it reads no other order field and writes only ledger/ops"
+  "payouts": "the PAYOUTS ledger (PLAN-payouts-golive r2 §2.1(b) / r4 R5; S1): ledger/ops.js validates an OPS op body (an order-linked family carries order_id) and the tip absorb reads the order's delivered_by_driver_uid — S8's driver entitlement — to absorb a refunded, already-entitled tip; it reads no other order field and writes only ledger/ops S3 (r5–r9, advisor 11-28 A/B/C): ledger/evidence.js derives the Sherpa-app cash and card-at-door evidence ops (cash_collection / cash_handoff / card_door_receipt) from an order's payment_method / status / order_type / delivered_at / delivered_by_driver_uid / total(_cents) and the frozen allocation; the payee is resolved AS OF the order's created_at; payouts/evidence-callables.js validates a Central cash handoff against the delivering driver's own cash orders and lists a driver's own unconfirmed card-at-door orders (display_number / total_cents shown to that driver only); Codex #488: an order's payment method is the FROZEN allocation's (methodOf), its cash routing (driver / HN partition / total) is frozen once in the server-only cash_due/{order_id} (routeOf / sameRoute / freezeDue — a later live edit is held, never re-routed), a handoff request is identified by digestOf (driver, sorted order ids, received, partition plan) and its handoff_id is bound to it create-once in the server-only cash_handoffs/{handoff_id} BEFORE any partition claim (Codex #497), and correctCardConfirm records Central's audited card-at-door correction in the server-only card_door_corrections/{order_id} (order_id + the snapshot total only) S5 (r3 §2.4, r7–r9): ledger/seal-core.js (pure) decides a payee's weekly statement — per order its eligibility (alloc.mode direct excluded; the payee frozen in order_payee, else the payee map AS OF the order's created_at; a final projection; S3's open item; the order's own evidence ops by order_id / payment_method / status), the checkpoint delta and the carried list; ledger/seal-run.js (I/O) reads orders by the created_at window and their projections / linked ops by deterministic id, and writes ONLY the server-only ledger/payout/* (attempts, bundles, head, the ckpt / order_payee caches, the ckpt_mark watermark, the job lease) — never an /orders path"
  },
  "serverFunctions": {
   "account-delete.js#blockingOrdersOf": "infra",
@@ -596,6 +596,34 @@
   "food-total.js#foodParts": "ledger",
   "ledger/ops.js#invalidReason": "payouts",
   "ledger/ops.js#tipAbsorbOf": "payouts",
+  "ledger/evidence.js#sherpaCollected": "payouts",
+  "ledger/evidence.js#saleLines": "payouts",
+  "ledger/evidence.js#cashCollectionOf": "payouts",
+  "ledger/evidence.js#cashHandoffOf": "payouts",
+  "ledger/evidence.js#cardDoorReceiptOf": "payouts",
+  "ledger/evidence.js#deriveOrder": "payouts",
+  "payouts/evidence-callables.js#recordCashHandoff": "payouts",
+  "payouts/evidence-callables.js#myPendingCardConfirms": "payouts",
+  "ledger/evidence.js#methodOf": "payouts",
+  "ledger/evidence.js#routeOf": "payouts",
+  "ledger/evidence.js#sameRoute": "payouts",
+  "ledger/evidence.js#freezeDue": "payouts",
+  "ledger/evidence.js#settleHandoff": "payouts",
+  "ledger/evidence.js#settleHandoff>anon": "payouts",
+  "ledger/seal-core.js#apply": "payouts",
+  "ledger/seal-core.js#eligibilityOf": "payouts",
+  "ledger/seal-core.js#planStatement": "payouts",
+  "ledger/seal-core.js#planStatement>anon": "payouts",
+  "ledger/seal-core.js#replayChain": "payouts",
+  "ledger/seal-run.js#discover": "payouts",
+  "ledger/seal-run.js#deliverAlerts": "payouts",
+  "ledger/seal-run.js#applyCaches": "payouts",
+  "ledger/seal-run.js#linkedOps>anon": "payouts",
+  "ledger/seal-run.js#sealAttempt": "payouts",
+  "ledger/seal-run.js#sealAttempt>anon": "payouts",
+  "ledger/seal-run.js#sealAttempt>anon>anon": "payouts",
+  "payouts/evidence-callables.js#correctCardConfirm": "payouts",
+  "payouts/evidence-callables.js#digestOf": "payouts",
   "ledger/rebuild.js#touchedSet": "ledger",
   "ledger/rebuild.js#readSources": "ledger",
   "ledger/rebuild.js#capped": "ledger",
@@ -2023,6 +2051,87 @@
  },
  "opaqueWriteResolutions": [
   {
+   "file": "xpizza-functions/ledger/evidence.js",
+   "fn": "handoffAlert",
+   "how": "computed-key-at-root",
+   "detail": "*/*/alerted/*",
+   "fields": [],
+   "reason": "PAYOUTS S3 (Codex #501): ONE atomic multi-path write of a handoff alert `dispatcher_alerts/{kind}_{handoff_id}` and its sent mark `cash_handoffs/{handoff_id}/alerted/{kind}` (server-only bind record) — never an /orders path",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/ledger/evidence.js",
+   "fn": "settleHandoff",
+   "how": "dynamic-root-path",
+   "detail": "*/*/status",
+   "fields": [],
+   "reason": "PAYOUTS S3 (Codex #498): `cash_handoffs/${handoff_id}/status` (HANDOFFS) — the server-only handoff bind record's complete / partial mark (rules: no client grant), never an /orders path",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/payouts/evidence-callables.js",
+   "fn": "recordCashHandoff",
+   "how": "unmodelled-member-base",
+   "detail": "parts.get(due.partition).expected",
+   "fields": [],
+   "reason": "PAYOUTS S3: an IN-MEMORY Map accumulator (the per-partition expected cash total of the handoff being validated) — never a database write",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/ledger/evidence.js",
+   "fn": "runDeriver",
+   "how": "dynamic-root-path",
+   "detail": "*/*",
+   "fields": [],
+   "reason": "PAYOUTS S3: `ledger/evidence_open/${id}` (OPEN) — the deriver's server-only open-items marker { reason, since } (rules: no client grant), never an /orders path",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/ledger/seal-run.js",
+   "fn": "applyCaches",
+   "how": "computed-key-at-root",
+   "detail": "*/ckpt/*/by_order/*/*",
+   "fields": [],
+   "reason": "PAYOUTS S5: ONE multi-path update of the seal checkpoint cache `ledger/payout/ckpt/{payee}/by_order/{order_id}/{journal_id}` (ROOT, server-only) from a COMMITTED bundle — never an /orders path",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/ledger/seal-run.js",
+   "fn": "applyCaches",
+   "how": "computed-key-at-root",
+   "detail": "*/ckpt/*/payee_ops/*",
+   "fields": [],
+   "reason": "PAYOUTS S5: the same update's payee-level op checkpoint `ledger/payout/ckpt/{payee}/payee_ops/{op_id}` (ROOT, server-only) — never an /orders path",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/ledger/seal-run.js",
+   "fn": "applyCaches",
+   "how": "dynamic-root-path",
+   "detail": "*/ckpt_mark/*",
+   "fields": [],
+   "reason": "PAYOUTS S5: the cache watermark `ledger/payout/ckpt_mark/{payee}` = the committed week, written LAST (ROOT, server-only) — never an /orders path",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/ledger/seal-core.js",
+   "fn": "buildBundle",
+   "how": "write-above-orders",
+   "detail": "orders: plan.orders",
+   "fields": [],
+   "reason": "PAYOUTS S5: an IN-MEMORY bundle object (`orders` = the in-scope order ids), written create-once under ledger/payout/bundles by seal-run — never an /orders path",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/ledger/seal-run.js",
+   "fn": "sealAttempt",
+   "how": "write-above-orders",
+   "detail": "orders: [] — unmodelled-ArrayExpression",
+   "fields": [],
+   "reason": "PAYOUTS S5: an IN-MEMORY planner input (`orders` = the per-order inputs read for seal-core.planStatement) — never a database write",
+   "count": 1
+  },
+  {
    "file": "xpizza-functions/payments/sdk/record-token.js",
    "fn": "enqueueAndDrop",
    "how": "computed-key-at-root",
@@ -2340,6 +2449,8 @@
   }
  ],
  "moneyPathNonFactReads": {
+  "created_at@xpizza-functions/ledger/evidence.js#deriveOrder": "PAYOUTS S3: the payee-map lookup date — the restaurant's payee is resolved AS OF the order's creation (the same authoritative date the projector dates every journal by); never an amount",
+  "created_at@xpizza-functions/ledger/seal-core.js#eligibilityOf": "PAYOUTS S5: the payee-map lookup date for an order with no frozen payee — the payee AS OF the order's creation (S3's rule, the same authoritative date the projector dates every journal by); never an amount",
   "DELIVERED@xpizza-driver/driver-complete.js#isDeliveredByMe": "V-6 lost-ack idempotency: a read of the DELIVERED member of the ORDER_STATUS enum CONSTANT (the terminal-status literal), compared against order.status in isDeliveredByMe — not a field read on an order and never an amount, a collector or a selector of money; it only decides whether an already-delivered, already-attributed order should be a no-op success on a lost-ack retry (driver-complete-lostack.test V6-D-* cases).",
   "customer_uid@xpizza-functions/payments/sdk/coordinator.js#placeOriginal": "card-cleanup r3: the customer the card token belongs to, stored WITH the token (payment_sdk_tokens {t, uid}) so the saved-card exclusion still has it after the order is purged — an identity key, never an amount; asserted by token-queue TQ-NO-UID-SAVED / TQ-NO-UID-RESUBMITTED-SAVED",
   "active_attempt_id@xpizza-functions/payments/review-attest.js#attestManualReview": "«Marcar como revisado»: a pointer read only to REFUSE the attestation while the active attempt has a reversal in flight (reversing / refund_pending); the attestation writes no money (review-attest.test RA-INFLIGHT)",

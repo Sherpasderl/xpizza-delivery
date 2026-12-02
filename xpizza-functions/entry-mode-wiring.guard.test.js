@@ -71,7 +71,7 @@ ok('no handler, gate or member check decides from the client deployment header; 
 { // the slice's inverse for index.js (consumed by the own pins of psweep / bdisc, which compare index.js with the assembly tip)
   const INV = require('./tools/entrymode-module-inverse'); const cp = require('child_process');
   const base = cp.execFileSync('git', ['show', `${INV.BASE}:xpizza-functions/index.js`], { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 27 });
-  const own = require('./tools/pinrollout-module-inverse').unapplyPinRollout('index.js', require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule('index.js', src));   // minus the pin-rollout slice (5f, newer; disjoint hunks): this pin is about the entry-mode edits only
+  const own = require('./tools/pinrollout-module-inverse').unapplyPinRollout('index.js', require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule('index.js', require('./tools/payouts-module-inverse').unapplyPayouts('index.js', src)));   // minus the pin-rollout slice (5f, newer; disjoint hunks): this pin is about the entry-mode edits only
   assert.notStrictEqual(own, base, 'non-vacuity — index.js carries the entry-mode edits');
   assert.strictEqual(INV.unapplyEntryMode('index.js', own), base, `🔴 index.js minus the entry-mode hunks is not ${INV.BASE}:index.js`);
   for (const h of INV.HUNKS) { const k = Math.floor(h.now.length / 2); assert.throws(() => INV.unapplyEntryMode('index.js', own.replace(h.now, h.now.slice(0, k) + '\u0000' + h.now.slice(k + 1))), /occurs 0 times/, '🔴 a byte inside a hunk is not noticed'); }

@@ -2202,6 +2202,9 @@
     "xpizza-functions/contract/timer-bounds.guard.test.js",
     "xpizza-functions/contract/token.guard.test.js",
     "xpizza-functions/contract/tracer.test.js",
+    "xpizza-functions/ledger/evidence.test.js",
+    "xpizza-functions/ledger/seal-core.test.js",
+    "xpizza-functions/ledger/seal-run.test.js",
     "xpizza-functions/order-control-wiring.guard.test.js",
     "xpizza-functions/pselfupdate-wrapper-lint.test.js",
     "xpizza-functions/test/driver-assignment-parity.emulator.test.js",
@@ -2384,7 +2387,10 @@
     "xpizza-functions/contract/tracer.test.js",
     "xpizza-functions/delivery/envio-consumers.test.mjs",
     "xpizza-functions/delivery/tip-consumers.test.mjs",
+    "xpizza-functions/ledger/evidence.test.js",
     "xpizza-functions/ledger/ops.test.js",
+    "xpizza-functions/ledger/seal-core.test.js",
+    "xpizza-functions/ledger/seal-run.test.js",
     "xpizza-functions/pay-rate.test.js",
     "xpizza-functions/ratings/rating-v2.test.js",
     "xpizza-functions/sequencing/tracker-parity.test.js",
@@ -2393,6 +2399,7 @@
     "xpizza-functions/test/driver-assignment-parity.emulator.test.js",
     "xpizza-functions/test/driver-cuadre-rules.emulator.test.js",
     "xpizza-functions/test/driver-eligibility-rules.emulator.test.js",
+    "xpizza-functions/test/evidence-rules.emulator.test.js",
     "xpizza-functions/test/f2-driver-feed-lifecycle.emulator.test.js",
     "xpizza-functions/test/kds-legacy-intake-parity.emulator.test.js",
     "xpizza-functions/test/rules-driver-terminal.emulator.test.mjs",
@@ -3253,13 +3260,18 @@
   "index.js",
   "ledger/alloc-snapshot.js",
   "ledger/capture-evidence.js",
+  "ledger/card-fee.js",
   "ledger/commission-rate.js",
+  "ledger/evidence.js",
   "ledger/functions.js",
   "ledger/ops.js",
+  "ledger/paged-scan.js",
   "ledger/payee-map.js",
   "ledger/payee-record.js",
   "ledger/projector.js",
   "ledger/rebuild.js",
+  "ledger/seal-core.js",
+  "ledger/seal-run.js",
   "lib/driver-admin-ops.js",
   "lib/driver-callable-guard.js",
   "lib/emulator-endpoint.js",
@@ -3356,6 +3368,9 @@
   "payments/sdk/token-queue.js",
   "payments/sdk/void-eligibility.js",
   "payments/sweep-exit.js",
+  "payouts/evidence-callables.js",
+  "payouts/functions.js",
+  "payouts/seal-function.js",
   "phone-countries.js",
   "phone/e164.js",
   "phone/flag.js",
@@ -5176,6 +5191,7 @@
       "tools/d4-intake-inverse.js",
       "tools/entrymode-module-inverse.js",
       "tools/p2aiso-module-inverse.js",
+      "tools/payouts-module-inverse.js",
       "tools/pinrollout-module-inverse.js",
       "tools/psweep-module-inverse.js"
      ]
@@ -5493,6 +5509,7 @@
      "file": "xpizza-functions/delivery-pin-decision.guard.test.js",
      "inverses": [
       "tools/p2aiso-module-inverse.js",
+      "tools/payouts-module-inverse.js",
       "tools/pinrollout-module-inverse.js"
      ]
     },
@@ -5764,6 +5781,7 @@
      "inverses": [
       "tools/entrymode-module-inverse.js",
       "tools/p2aiso-module-inverse.js",
+      "tools/payouts-module-inverse.js",
       "tools/pinrollout-module-inverse.js"
      ]
     },
@@ -8039,6 +8057,12 @@
      ]
     },
     {
+     "file": "xpizza-functions/tools/payouts-module-inverse.js",
+     "inverses": [
+      "tools/payouts-module-inverse.js"
+     ]
+    },
+    {
      "file": "xpizza-functions/tools/pinrollout-module-inverse.js",
      "inverses": [
       "tools/pinrollout-module-inverse.js"
@@ -8430,9 +8454,19 @@
     "xpizza-functions/ledger-writes.guard.test.js"
    ]
   },
+  "ledger/card-fee.js": {
+   "pins": [],
+   "lifts": []
+  },
   "ledger/commission-rate.js": {
    "pins": [],
    "lifts": []
+  },
+  "ledger/evidence.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/tools/rtdb-gate.guard.test.js"
+   ]
   },
   "ledger/functions.js": {
    "pins": [],
@@ -8440,27 +8474,35 @@
   },
   "ledger/ops.js": {
    "pins": [],
-   "lifts": [
-    "xpizza-functions/ledger-writes.guard.test.js"
-   ]
+   "lifts": []
+  },
+  "ledger/paged-scan.js": {
+   "pins": [],
+   "lifts": []
   },
   "ledger/payee-map.js": {
    "pins": [],
-   "lifts": [
-    "xpizza-functions/ledger-writes.guard.test.js"
-   ]
+   "lifts": []
   },
   "ledger/payee-record.js": {
    "pins": [],
-   "lifts": [
-    "xpizza-functions/ledger-writes.guard.test.js"
-   ]
+   "lifts": []
   },
   "ledger/projector.js": {
    "pins": [],
    "lifts": []
   },
   "ledger/rebuild.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/ledger-writes.guard.test.js"
+   ]
+  },
+  "ledger/seal-core.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "ledger/seal-run.js": {
    "pins": [],
    "lifts": [
     "xpizza-functions/ledger-writes.guard.test.js"
@@ -8986,6 +9028,18 @@
    "lifts": []
   },
   "payments/sweep-exit.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/evidence-callables.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/functions.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/seal-function.js": {
    "pins": [],
    "lifts": []
   },

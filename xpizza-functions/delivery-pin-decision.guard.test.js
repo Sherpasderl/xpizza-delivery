@@ -41,21 +41,23 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
 {
   const cp = require('child_process'); const root = path.join(__dirname, '..');
   const BASE = fs.readFileSync(path.join(__dirname, 'tools', 'pin-rollout-base.txt'), 'utf8').trim();
-  // asm16 assembly (advisor 12-02, cross-lane test fix): B7 d6a7f4ba1 (5f, reviewed) changes these three rules files; each is allowed
-  // ONLY at B7's exact blob. Any other rules change (or a different blob) stays red. Never re-based to «whatever HEAD has».
+  // asm16 assembly (advisor 12-02, cross-lane test fix): reviewed members change these three rules files; each is allowed ONLY at the
+  // exact blob of their PURE composition — git merge-file of (asm16 tip before the member, main 7d63f41b3, the member), proven by
+  // asm16-assembly/prove-rules.js (proofs/). Members composed here: B7 d6a7f4ba1 (5f) + payouts S5 bafe05163 (3a). One entry per file,
+  // REPLACED (never accumulated) when another member composes in. Any other rules change stays red; never re-based to «whatever HEAD has».
   const B7_RULES = {
-    'xpizza-reference/database.rules.json': '3cf6eeee0e081b1fbe6309b1f11c6e64b669c1c0',
-    'xpizza-reference/f2-narrow/N-full.rules.json': '211a029316cb40c6022c947f1309b21a9c24482f',
-    'xpizza-reference/f2-narrow/N-human.rules.json': 'b6e6f865980065ba1b554e5edb456854ea376d26',
+    'xpizza-reference/database.rules.json': 'cf2fbae39976488b6398778535a2d2fa26bcf313',
+    'xpizza-reference/f2-narrow/N-full.rules.json': '784655cdbc20e0d1a9427e8e4ecd3237913d695c',
+    'xpizza-reference/f2-narrow/N-human.rules.json': 'ef01fdcee4e5f2582d1342dc2e1104b77a7447c6',
   };
   for (const f of ['xpizza-reference/database.rules.json', 'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']) {
     const base = cp.execFileSync('git', ['show', `${BASE}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });
     const disk = fs.readFileSync(path.join(root, f), 'utf8');
     if (disk === base) continue;
     const blob = cp.execFileSync('git', ['hash-object', '--stdin'], { cwd: root, input: disk, encoding: 'utf8' }).trim();
-    assert.strictEqual(blob, B7_RULES[f], `🔴 ${f} differs from ${BASE} and is not B7's reviewed blob: this slice changes no rule`);
+    assert.strictEqual(blob, B7_RULES[f], `🔴 ${f} differs from ${BASE} and is not the reviewed members' composed blob: this slice changes no rule`);
   }
-  ok(`no rules change: the three rules files are byte-identical to ${BASE}, or exactly B7's reviewed blob`);
+  ok(`no rules change: the three rules files are byte-identical to ${BASE}, or exactly the reviewed members' composed blob`);
 }
 // the slice's inverse for index.js (consumed by the own pins of the per-site layers that landed before it: entry-mode, psweep, bdisc)
 {
@@ -63,7 +65,7 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
   const raw = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
   const base = cp.execFileSync('git', ['show', `${INV.BASE}:xpizza-functions/index.js`], { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 27 });
   assert.notStrictEqual(raw, base, 'non-vacuity — index.js carries the pin-rollout edits');
-  assert.strictEqual(INV.unapplyPinRollout('index.js', require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule('index.js', raw)), base, `🔴 index.js minus the pin-rollout hunks is not ${INV.BASE}:index.js`);
+  assert.strictEqual(INV.unapplyPinRollout('index.js', require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule('index.js', require('./tools/payouts-module-inverse').unapplyPayouts('index.js', raw))), base, `🔴 index.js minus the pin-rollout hunks is not ${INV.BASE}:index.js`);
   for (const h of INV.HUNKS) { const k = Math.floor(h.now.length / 2); assert.throws(() => INV.unapplyPinRollout('index.js', raw.replace(h.now, h.now.slice(0, k) + '\u0000' + h.now.slice(k + 1))), /occurs 0 times/, '🔴 a byte inside a hunk is not noticed'); }
   ok(`index.js minus the ${INV.HUNKS.length} pin-rollout hunks is ${INV.BASE}:index.js byte-for-byte; a changed byte is refused`);
 }
