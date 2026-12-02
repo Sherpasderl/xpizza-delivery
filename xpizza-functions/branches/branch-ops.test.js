@@ -17,7 +17,7 @@ const NOW = 1_800_000_000_000;
 assert.deepStrictEqual(O.draftErrors(DRAFT_IN), []);
 for (const [patch, code] of [
   [{ location_name: '' }, 'bad_name'], [{ location_name: ' Centro' }, 'bad_name'], [{ location_name: 'x'.repeat(61) }, 'bad_name'],
-  [{ phone: '9999' }, 'bad_phone'], [{ phone: 50499990000 }, 'bad_phone'],
+  [{ phone: '9999' }, 'bad_phone'], [{ phone: 50499990000 }, 'bad_phone'], [{ phone: '+15551234567' }, 'bad_phone'], [{ phone: '+50422223333' }, 'bad_phone'],   // B7 r0 §4: a Honduran mobile only (a landline is refused)
   [{ prep_default_min: 4 }, 'bad_prep'], [{ prep_default_min: 121 }, 'bad_prep'], [{ prep_default_min: 20.5 }, 'bad_prep'],
   [{ hours: { ...H7, sat: undefined } }, 'bad_hours'],                                   // all 7 days required (R2)
   [{ hours: { ...H7, fri: { open: true, start: '22:00', end: '01:00' } } }, 'bad_hours'], // same-day only: no past midnight
@@ -28,7 +28,7 @@ for (const [patch, code] of [
   [{ brand_id: 'Bad-Id' }, 'bad_brand'],
 ]) assert.ok(O.draftErrors({ ...DRAFT_IN, ...patch }).includes(code), `${JSON.stringify(patch)} → ${code}`);
 assert.deepStrictEqual(O.hours7Errors(H7), []);
-ok('draft input: name 1–60 unpadded, E.164 phone, prep 5–120 integer, hours ALL 7 days and SAME-DAY (no past-midnight), valid brand id');
+ok('draft input: name 1–60 unpadded, a Honduran-mobile phone, prep 5–120 integer, hours ALL 7 days and SAME-DAY (no past-midnight), valid brand id');
 
 // ── materialize (Sherpa admin): draft + location → the full identity ──
 const draft = { ...DRAFT_IN, created_at: 1, created_by: 'owner1', op_id: 'op1' };

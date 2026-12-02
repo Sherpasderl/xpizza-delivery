@@ -98,6 +98,8 @@ const D = {
     'ratings-config',
     // PLAN-3a-capp-member-reads (5) — the owner's rider first-name backfill (file input, counts-only output): requireProject({ requireFlag: true }) before any client
     'driver-first-name',
+    // B7 r1 §6 — the owner's READ-ONLY identity release preflight (names / counts only): requireProject({ requireFlag: true }) before any client
+    'identity-preflight',
     // PAYOUTS S2 — the owner's payee CLI (map log + record revisions; dry run unless --apply): requireProject({ requireFlag: true }), then
     // parseArgs, then the verified-owner gate (tools/payout-owner-gate.js), all before any client
     'payout-payee',

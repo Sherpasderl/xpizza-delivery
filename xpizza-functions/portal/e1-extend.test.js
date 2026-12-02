@@ -53,6 +53,8 @@ const seed = () => ({
 const adminOf = (fake) => ({ ref: (p) => { const r = fake.ref(p); return { ...r, get: () => r.once() }; } });
 const world = () => { const fake = createFakeDb(seed()); const db = adminOf(fake); db.fake = fake; return db; };
 const deps = (db) => ({ db, verifyIdToken: async (tok) => ({ uid: tok }), now: () => NOW, log: { warn() {}, log() {} } });
+// B7 r3 (owner 2026-11-30): readiness is the ACTIVATION affordance — a platform admin's only. The grant, as the CLI writes it.
+const asAdmin = (db, uid = 'ownerTB') => { db.fake.ref(`platform_admins/${uid}`).set(true); return db; };
 const get = (uid) => ({ method: 'GET', body: {}, get: (h) => (h === 'authorization' ? `Bearer ${uid}` : undefined) });
 const ROW_ADDED = ['lifecycle', 'profile', 'location', 'legacy', 'version', 'readiness', 'app_max_km', 'limit_invalid', 'has_pending'];   // + the envío limit (r5 §5) + S3 r1 «cambios sin publicar» (owner 11-23: a boolean, no count)
 const BRAND_ADDED = ['caps', 'activation', 'drafts'];
@@ -80,7 +82,9 @@ const strip = (body) => ({ ...body, brands: body.brands.map((b) => Object.fromEn
 
   // ── (2) the added fields per role ──
   {
-    const r = (await C.getMyBranchesCore(deps(world()), get('ownerTB'))).body;
+    const merchant = (await C.getMyBranchesCore(deps(world()), get('ownerTB'))).body;
+    assert.deepStrictEqual(merchant.branches.filter((b) => 'readiness' in b).map((b) => [b.rid, b.readiness]), [['tb_este', { unmet: ['identity_invalid'], identity_gaps: ['prep'] }]], 'E1-READINESS-RESTAURANT a merchant owner: only the never-opened STAGED branch carries readiness (the restaurant part)');
+    const r = (await C.getMyBranchesCore(deps(asAdmin(world())), get('ownerTB'))).body;
     const row = (rid) => r.branches.find((b) => b.rid === rid);
     assert.deepStrictEqual([row('tb_sur').lifecycle, row('tb_sur').version, row('tb_sur').profile, row('tb_sur').location],
       ['active', 3, { location_name: 'Sur', phone: '+50431234567', hours: H7, prep_default_min: 20 }, { address_line: 'Calle 1', address_reference: null, hub: { lat: 15.6, lng: -88.0 }, zone_radius_km: 5 }], 'E1-ROW active member');
@@ -92,15 +96,39 @@ const strip = (body) => ({ ...body, brands: body.brands.map((b) => Object.fromEn
     assert.deepStrictEqual(tb.drafts, [{ rid: 'tb_brand_plaza', brand_id: 'tb_brand', lifecycle: 'draft', profile: { location_name: 'Plaza', phone: '+50471234567', hours: H7, prep_default_min: 25 }, location: null, pending_location: true, version: 'd.opP.c1.0' }], 'E1-DRAFTS owner');
     const m = (await C.getMyBranchesCore(deps(world()), get('mgrSur'))).body;
     assert.deepStrictEqual(m.brands.map((b) => [b.brand_id, b.caps, 'drafts' in b]), [['tb_brand', [], false]], 'E1-MANAGER no brand caps, no drafts');
-    assert.ok(!('readiness' in m.branches[0]), 'a manager row carries no readiness');
+    assert.ok(!('readiness' in m.branches[0]), 'a manager row on an ACTIVE branch carries no readiness');
     const me = (await C.getMyBranchesCore(deps(world()), get('mgrEst'))).body.branches.find((b) => b.rid === 'tb_este');
-    assert.deepStrictEqual([me.lifecycle, 'readiness' in me], ['staged', false], 'a manager row carries no readiness — even on a STAGED branch');
-    ok('added fields: lifecycle / profile / location / version per row; owner readiness for staged / inactive (gaps, no address gap); legacy flagged; brand caps / activation / drafts owner-only');
+    assert.deepStrictEqual([me.lifecycle, me.readiness, me.caps.includes('location.activate')], ['staged', { unmet: ['identity_invalid'], identity_gaps: ['prep'] }, false], 'E1-READINESS-RESTAURANT the STAGED branch\'s own manager: the restaurant part of readiness, no activation capability');
+    assert.deepStrictEqual(merchant.brands.map((b) => [b.brand_id, b.caps, 'drafts' in b]).sort(), [['tb_brand', [], false], ['x_leg', [], false]], 'E1-DRAFTS-HIDDEN (B7 r3 §5b) a merchant owner: no drafts, no brand capability, and the draft-only brand tb_nueva is not listed');
+    ok('added fields: lifecycle / profile / location / version per row; readiness for staged / inactive (gaps, no address gap), drafts and the brand capability for a PLATFORM ADMIN only — never a merchant owner or manager; legacy flagged; brand caps / activation / drafts owner-only');
+  }
+
+  // ── (2b) B7 follow-up (G6-f «Para dejarla lista»): a merchant's own STAGED row carries the RESTAURANT part of readiness only ──
+  {
+    // Sherpa-side items unmet too: no pin (location), menu not published; restaurant-side: prep gap, no tablet online
+    const sherpaGaps = (db) => { const f = db.fake; f.ref('restaurants/tb_este/identity/hub_lat').set(null); f.ref('menus/tb_brand').set(null); f.ref('restaurants/tb_este/handhelds').set(null); return db; };
+    const este = async (db, uid) => (await C.getMyBranchesCore(deps(db), get(uid))).body.branches.find((b) => b.rid === 'tb_este');
+    const full = (await este(asAdmin(sherpaGaps(world())), 'ownerTB')).readiness;
+    assert.deepStrictEqual(full, { unmet: ['identity_invalid', 'no_handheld_online', 'menu_not_published'], identity_gaps: ['location', 'prep'] }, 'E1-READINESS-RESTAURANT non-vacuity: the admin sees Sherpa-side and restaurant-side items');
+    for (const uid of ['ownerTB', 'mgrEst']) {
+      assert.deepStrictEqual((await este(sherpaGaps(world()), uid)).readiness, { unmet: ['identity_invalid', 'no_handheld_online'], identity_gaps: ['prep'] }, `E1-READINESS-RESTAURANT ${uid}: the same evaluator, limited to hours / prep / tablet / team — no location, no menu`);
+    }
+    const fixed = sherpaGaps(world()); fixed.fake.ref('restaurants/tb_este/identity/prep_default_min').set(20);
+    assert.deepStrictEqual((await este(fixed, 'mgrEst')).readiness, { unmet: ['no_handheld_online'] }, 'E1-READINESS-RESTAURANT only a Sherpa-side identity gap left: no identity_invalid, no identity_gaps key');
+    const done = sherpaGaps(world()); done.fake.ref('restaurants/tb_este/identity/prep_default_min').set(20); done.fake.ref('restaurants/tb_este/handhelds').set({ h2: { kind: 'handheld', last_seen: NOW - 5 } });
+    assert.deepStrictEqual((await este(done, 'ownerTB')).readiness, { unmet: [] }, 'E1-READINESS-RESTAURANT the restaurant part done while Sherpa-side items remain: an empty list');
+    const closed = world(); closed.fake.ref('restaurants/tb_sur/identity/active').set(false);
+    const rows = async (db) => (await C.getMyBranchesCore(deps(db), get('ownerTB'))).body.branches;
+    assert.deepStrictEqual([(await rows(closed)).find((b) => b.rid === 'tb_sur').lifecycle, 'readiness' in (await rows(closed)).find((b) => b.rid === 'tb_sur'), 'readiness' in (await rows(asAdmin(closed))).find((b) => b.rid === 'tb_sur')],
+      ['inactive', false, true], 'E1-READINESS-RESTAURANT an OPENED-then-closed branch: nothing for the merchant (reopening is Sherpa\'s), the admin keeps it');
+    const down = world(); down.fake.failReads.add('menus');
+    assert.ok(!('readiness' in (await este(down, 'mgrEst'))), 'E1-READINESS-RESTAURANT a failed fact read: no readiness for the merchant either (never a guess)');
+    ok('a merchant\'s own STAGED row carries the restaurant part of readiness (hours / prep gaps, tablet, team) from the same evaluator; nothing Sherpa-side, nothing for an opened branch, nothing on a failed read');
   }
 
   // ── (3) E1 readiness == E8 not_ready for the same identity ──
   {
-    const db = world();
+    const db = asAdmin(world());   // the same admin on both sides
     const e1 = (await C.getMyBranchesCore(deps(db), get('ownerTB'))).body.branches.find((b) => b.rid === 'tb_este').readiness;
     const e8 = await L.setBranchActiveCore({ ...deps(db), clock: () => NOW }, { method: 'POST', body: { rid: 'tb_este', expectedVersion: 1, active: true }, get: (h) => (h === 'authorization' ? 'Bearer ownerTB' : undefined) });
     assert.deepStrictEqual(e8.body, { error: 'not_ready', ...e1 }, 'E1-E8-PARITY');
@@ -109,7 +137,7 @@ const strip = (body) => ({ ...body, brands: body.brands.map((b) => Object.fromEn
 
   // ── (4) a failed fact read omits that row's readiness, still 200 ──
   {
-    const db = world(); db.fake.failReads.add('menus');
+    const db = asAdmin(world()); db.fake.failReads.add('menus');
     const r = await C.getMyBranchesCore(deps(db), get('ownerTB'));
     assert.strictEqual(r.status, 200);
     assert.ok(!('readiness' in r.body.branches.find((b) => b.rid === 'tb_este')), 'E1-READINESS-DEGRADED no guess');
@@ -118,12 +146,13 @@ const strip = (body) => ({ ...body, brands: body.brands.map((b) => Object.fromEn
 
   // ── (5) a brand whose only branch is a draft ──
   {
-    const r = (await C.getMyBranchesCore(deps(world()), get('ownerTB'))).body;
+    assert.ok(!(await C.getMyBranchesCore(deps(world()), get('ownerTB'))).body.brands.some((b) => b.brand_id === 'tb_nueva'), 'E1-DRAFT-ONLY-BRAND hidden from a merchant owner (B7 r3 §5b)');
+    const r = (await C.getMyBranchesCore(deps(asAdmin(world())), get('ownerTB'))).body;
     const nueva = r.brands.find((b) => b.brand_id === 'tb_nueva');
     assert.ok(nueva, 'E1-DRAFT-ONLY-BRAND listed');
     assert.deepStrictEqual([nueva.name, nueva.caps, nueva.activation, nueva.drafts.map((d) => d.rid)], ['Nueva', ['brand.locations'], 'off', ['tb_nueva_centro']]);
     assert.ok(!r.branches.some((b) => b.rid === 'tb_nueva_centro'), 'the draft is not a branch row');
-    ok('an owned brand whose only branch is a draft is listed (caps, activation, its draft)');
+    ok('an owned brand whose only branch is a draft is listed (caps, activation, its draft) for a platform admin only — a merchant owner does not see it');
   }
 
   // ── G1 (delivery pricing, the portal «Envío» entry): `platform_admin: true` ONLY for platform_admins/{uid} === true — absent for
@@ -141,7 +170,10 @@ const strip = (body) => ({ ...body, brands: body.brands.map((b) => Object.fromEn
     const down = await C.getMyBranchesCore(deps(failing), get('ownerTB'));
     assert.deepStrictEqual([down.status, 'platform_admin' in down.body, down.body.branches.length > 0], [200, false, true], 'G1-PLATFORM-ADMIN: a failed read → absent, never an error');
     const { platform_admin: _pa, ...rest } = admin.body;
-    assert.deepStrictEqual(rest, plain.body, 'G1-PLATFORM-ADMIN: the flag is the only difference');
+    const noReadiness = (b) => ({ ...b, branches: b.branches.map(({ readiness: _r, ...row }) => row) });
+    assert.deepStrictEqual([noReadiness(rest).branches, rest.membership_writes_enabled], [noReadiness(plain.body).branches, plain.body.membership_writes_enabled], 'G1-PLATFORM-ADMIN: the branch rows differ only by readiness (full for the admin; the restaurant part on a merchant\'s own staged row)');
+    assert.deepStrictEqual([rest.brands.map((b) => b.brand_id).sort(), plain.body.brands.map((b) => b.brand_id).sort(), plain.body.brands.some((b) => 'drafts' in b || b.caps.length)], [['tb_brand', 'tb_nueva', 'x_leg'], ['tb_brand', 'x_leg'], false], 'G1-PLATFORM-ADMIN: drafts, the draft-only brand and the brand capability are the admin\'s (B7 r3 §5b)');
+    assert.deepStrictEqual(rest.branches.filter((b) => 'readiness' in b).map((b) => b.rid), ['tb_este'], 'G1-PLATFORM-ADMIN: the admin gets readiness on the non-legacy branch that is not active');
     ok('G1: platform_admin:true only for platform_admins/{uid} === true; absent otherwise and on a failed read (never an error); nothing else changes');
   }
 

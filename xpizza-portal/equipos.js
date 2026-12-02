@@ -17,7 +17,9 @@ export function mountEquipos(root, ctx) {
   const branchOf = (rid) => (ctx.sel ? ctx.sel.brand.branches.find((b) => b.rid === rid) : null);
   const nameOf = (rid) => { const b = branchOf(rid); return b ? b.name : rid; };
   const infoOf = (rid) => { const b = branchOf(rid); return { name: b ? b.name : rid, prep: b && b.editable ? b.editable.prep_default_min : null }; };
-  const listable = () => L.scopeBranches(ctx.sel).filter((b) => L.can(b, 'device.list') && (!V.only || b.rid === V.only));
+  // an explicit branch (a link from its page) is shown whatever the global scope, when this user may list its devices (codex #551-4:
+  // scope A ∩ requested B was empty → no request, a stuck skeleton); otherwise the page's scope
+  const listable = () => (V.only ? (ctx.sel ? ctx.sel.brand.branches : []).filter((b) => b.rid === V.only) : L.scopeBranches(ctx.sel)).filter((b) => L.can(b, 'device.list'));
   const rows = () => {
     const rids = new Set(listable().map((b) => b.rid));
     return ((V.data && V.data.branches) || []).filter((b) => rids.has(b.rid));

@@ -44,14 +44,14 @@ for (const node of ['brand_members', 'member_of', 'member_invites']) {
 const id = rules.restaurants.$restaurant_id.identity;
 assert.strictEqual(id.zone.type['.validate'], "newData.val() === 'circle'", 'FAIL: zone must be circle-only');
 assert.strictEqual(id.zone.$other['.validate'], false, 'FAIL: zone must deny extra keys');
-assert.ok(id['.write'].includes("(newData.exists() || !data.child('brand_id').exists())"), 'FAIL: identity .write must forbid deleting a branded identity');
+assert.strictEqual(id['.write'], false, 'FAIL: identity .write must be false — B7 §0: no client writes or deletes ANY identity, branded or not (was: a delete guard for a branded identity)');
 assert.ok(id['.validate'].includes("newData.child('brand_id').val() === data.child('brand_id').val()"), 'FAIL: identity .validate must preserve brand_id (no client create / change / remove)');
 
 // BRAND-AGNOSTIC SERVER (PLAN-brand-agnostic-server r3 §A / §F / r0 §1.1): the B1 flag is Admin-only, the chip mark is 1–2 chars,
 // and drivers/{uid}/return_restaurant_id is server-only with no client delete of a driver node. Appended terms; the substrings
 // above stay verbatim.
 assert.ok(id['.validate'].includes("newData.child('uses_platform_factura').val() === data.child('uses_platform_factura').val()"), 'FAIL: identity .validate must pin uses_platform_factura (no client create / change / remove)');
-assert.ok(id['.write'].includes("(newData.exists() || !data.child('uses_platform_factura').exists())"), 'FAIL: identity .write must forbid deleting an identity carrying uses_platform_factura');
+// (B7 §0: the uses_platform_factura delete guard is subsumed — `.write` is false, asserted above)
 assert.strictEqual(id.display_mark['.validate'], 'newData.isString() && newData.val().length >= 1 && newData.val().length <= 2', 'FAIL: identity.display_mark must be a 1–2 character string');
 const drv = rules.drivers.$driver_id;
 assert.ok(drv['.write'].endsWith(' && newData.exists()'), 'FAIL: drivers/$driver_id .write must deny a client delete of the whole driver node');

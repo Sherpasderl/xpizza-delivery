@@ -2052,7 +2052,29 @@
   .ops .sherpa1b svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:2}
   .ops .lock1b{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);font-weight:600}
   .ops .lock1b svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2}
-  .pillstaged1b{color:var(--sand-text);background:var(--sand-soft);border-color:var(--sand-line)}.pillstaged1b i{background:var(--sand-text)}
+  .pillstaged1b{color:var(--lav-text);background:var(--lav-soft);border-color:var(--lav-line)}.pillstaged1b i{background:var(--lav-text)}   /* G6-f «En preparación»: lavender (owner 11-30) */
+  /* G6-f frame 1: the calm line (Sherpa's WhatsApp as selectable text) · frame 2: «Para dejarla lista» (MOCKUP-g6f v3) */
+  .ops .calm1b{margin-top:16px;display:flex;align-items:center;gap:12px;padding:14px 18px;background:var(--card);border:1px solid var(--line);border-radius:14px;min-height:56px}
+  .ops .calm1b .ico{width:34px;height:34px;border-radius:9px;background:var(--board-2);border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;flex:none}
+  .ops .calm1b .ico svg{width:16px;height:16px;stroke:var(--mute);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .ops .calm1b .t{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+  .ops .calm1b b{font-size:14px;font-weight:650;color:var(--ink)}
+  .ops .calmsub1b{font-size:12.5px;color:var(--mute)}
+  .ops .calm1b .wa1b{user-select:all;-webkit-user-select:all;white-space:nowrap}
+  .ops .ck1b{display:flex;flex-direction:column}
+  .ops .ci1b{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line2);font-size:13.5px;min-height:42px}
+  .ops .ciok1b,.ops .cibad1b{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}
+  .ops .ciok1b svg,.ops .cibad1b svg{width:11px;height:11px;fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+  .ops .ciok1b{background:var(--mint-soft);border:1px solid var(--mint-line)}
+  .ops .ciok1b svg{stroke:var(--mint-text)}
+  .ops .cibad1b{background:var(--rose-soft);border:1px solid var(--rose-line)}
+  .ops .cibad1b svg{stroke:var(--rose-text)}
+  .ops .ci1b .l{min-width:0}
+  .ops .ci1b.bad .l{font-weight:650}
+  .ops .cisub1b{display:block;font-size:12.5px;color:var(--rose-text);font-weight:500;text-wrap:pretty}
+  .ops .fix1b{background:none;border:none;font:inherit;font-size:13.5px;font-weight:650;color:var(--accent);cursor:pointer;padding:0;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;min-height:32px}
+  .ops .fix1b svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  @media(max-width:560px){.ops .ci1b{grid-template-columns:20px minmax(0,1fr);gap:4px 12px}.ops .ciok1b,.ops .cibad1b{align-self:start;margin-top:1px}.ops .ci1b .fix1b{grid-column:2;justify-self:start}}
   .pillinactive1b{color:var(--mute);background:var(--board-2)}
   .rbdoterr1b{background:var(--red)}
   @media(max-width:920px){ .ops .herr1b{padding-left:0} }
@@ -2065,55 +2087,12 @@
   .ops .calloutquiet1b{border-color:var(--line);background:var(--board-2)}
   .ops .calloutquiet1b svg{stroke:var(--mute)}
   .ops .calloutquiet1b b{color:var(--ink)}
-  .ops .addcard1b{margin-top:16px;display:flex;align-items:center;gap:9px;justify-content:center;padding:16px;border:1.5px dashed var(--line);border-radius:14px;color:var(--mute);font-weight:650;font-size:13px;background:var(--card);width:100%;cursor:pointer;font-family:inherit;min-height:48px}
-  .ops .addcard1b:hover{border-color:var(--accent);color:var(--accent)}
-  .addcard1b{cursor:pointer}
-  .ops .addcard1b svg,.ops .topact .btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.2}
+  .ops .topact .btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.2}
   .ops .empty1b{margin-top:24px;padding:28px 0 8px;display:flex;flex-direction:column;gap:6px}
   .ops .emptyline1b{font-size:14px;line-height:1.5;color:var(--ink)}
-  .ops .emptynote1b{font-size:12.5px;line-height:1.45;color:var(--mute2)}
   .ops .legend1b{margin-top:18px;padding:13px 16px;border:1px dashed var(--line);border-radius:12px;font-size:12.5px;color:var(--mute);line-height:1.5}
   .ops .secwide1b{grid-column:1/-1}
-  .ops .actrow1b{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-  .ops .brows1b{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .ops .brow1b{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line2);border-radius:11px}
-  .ops .browmiss1b{border-color:var(--sand-line)}
-  .ops .browwait1b{border-style:dashed}
-  .ops .bt1b{flex:1;min-width:0}
-  .ops .bt1b b{display:block;font-weight:650}
-  .ops .bt1b span{font-size:12px;color:var(--mute)}
-  .pillok1b{color:var(--green-text);background:var(--green-soft);border-color:var(--green-line)}
-  .pillwarn1b{color:var(--sand-text);background:var(--sand-soft);border-color:var(--sand-line)}
-  .pillwait1b{color:var(--mute);background:var(--card);border-style:dashed}.pillwait1b i{background:transparent;border:1.5px dashed var(--mute2)}
   .pilldraft1b{color:var(--mute);background:var(--card);border-style:dashed}.pilldraft1b i{background:transparent;border:1.5px dashed var(--mute2)}
-  .cq1b{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line2)}
-  .cq1b:last-child{border-bottom:none}
-  .cqt1b{flex:1;min-width:0;font-size:13.5px;line-height:1.5}
-  .cqt1b b{display:block;font-weight:700}
-  .cqt1b span{color:var(--mute);font-size:12.5px}
-  .cqfoot1b{font-size:13px;line-height:1.5;color:var(--mute)}
-  .mtext1b{font-size:13.5px;line-height:1.5}
-  .frow1b{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  .nvin1b{background:var(--board-2);border:1px solid var(--line);border-radius:10px;padding:11px 13px;font-size:14px;color:var(--ink);width:100%;min-height:42px;font-family:inherit}
-  .nvin1b:focus{outline:none;border-color:var(--accent)}
-  .chipon1b{border-color:var(--accent);background:var(--tint);color:var(--accent)}
-  #sucmodal.sm{max-width:440px}
-  #sucmodal .mb{display:flex;flex-direction:column;gap:14px}
-  #sucmodal .tel1b{background:var(--board-2);border:1px solid var(--line);border-radius:10px;padding:11px 13px;font-size:14px;color:var(--ink);width:100%;min-height:42px;font-family:inherit}
-  #sucmodal .chips1b{display:flex;gap:8px;flex-wrap:wrap}
-  #sucmodal .chip1b{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:650;min-height:44px;display:inline-flex;align-items:center;color:var(--ink);cursor:pointer;font-family:inherit}
-  #sucmodal .chip1b.chipon1b{border-color:var(--accent);background:var(--tint);color:var(--accent)}
-  #sucmodal .ferr1b{display:flex;gap:7px;align-items:flex-start;color:var(--red-text);font-size:12px;line-height:1.45}
-  #sucmodal .ferr1b svg{width:14px;height:14px;stroke:var(--red-text);fill:none;stroke-width:2;flex:none;margin-top:2px}
-  #sucmodal .telbad1b{border-color:var(--red)}
-  #sucmodal .fld .lab{font-size:11px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
-  #sucmodal .fnote{font-size:12px;color:var(--mute);line-height:1.45}
-  #sucmodal .step{display:flex;align-items:center;gap:10px}
-  #sucmodal .step .val{font-family:var(--disp);font-size:30px;font-weight:800;letter-spacing:-.04em;min-width:88px;font-variant-numeric:tabular-nums}
-  #sucmodal .step .val span{font-family:var(--body);font-size:13px;font-weight:600;color:var(--mute);margin-left:6px;letter-spacing:0}
-  #sucmodal .stepb{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center;color:var(--ink);cursor:pointer}
-  #sucmodal .callout{display:flex;gap:11px;align-items:flex-start;padding:13px 14px;border-radius:12px;font-size:13px;line-height:1.5;color:var(--ink);border:1px solid var(--line);background:var(--board-2)}
-  #sucmodal .callout svg{width:17px;height:17px;stroke:var(--mute);fill:none;stroke-width:2;flex:none;margin-top:2px}
   /* side-by-side s2-empty / s2-onedraft at 390: a short ops page must not stretch the stacked shell rows (top bar, nav) */
   @media(max-width:920px){ .app.opsview{align-content:start} }
   /* shell-wait r5 (Codex r5: screen-isolated): the Menú view — neither ops nor Ventas — keeps its rows at content height too:

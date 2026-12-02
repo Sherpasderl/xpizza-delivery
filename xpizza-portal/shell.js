@@ -356,8 +356,8 @@ function renderChrome() {
   $('navsuc').classList.remove('hidden');
   $('navsuctext').textContent = nav.sucLabel;
   const cnt = $('navsuccount');
-  // PORTAL-UI 1b (frame S2): with W on, an owner's count is every card the list shows — the brand's drafts included
-  const sucCount = nav.sucCount === null ? null : nav.sucCount + (B.writesOn(S.e1) && B.ownsBrand(S.e1, sel.brand_id) ? B.draftsOf(S.e1, sel.brand_id).length : 0);
+  // the count is every card the list shows; G6-f (owner 11-30): a draft is never listed to the restaurant, so it is never counted
+  const sucCount = nav.sucCount;
   cnt.classList.toggle('hidden', sucCount === null);
   cnt.textContent = sucCount === null ? '' : String(sucCount);
   $('mnsuc').classList.remove('hidden');
@@ -377,7 +377,7 @@ function renderChrome() {
 }
 // PORTAL-UI 1b §3.4 (owner-approved frames s2-empty / s2-onedraft): the lifecycle-only shell — the brand in the switcher, the nav
 // = «Sucursales» only (section labels hidden), the ops chrome hidden, the brand line «N sucursal(es)» counting its drafts.
-const brandSize = (b) => (b.lifecycleOnly ? B.draftsOf(S.e1, b.brand_id).length : b.branches.length);
+const brandSize = (b) => (b.lifecycleOnly ? 0 : b.branches.length);   // G6-f: drafts are never counted (never listed)
 function renderLifecycleChrome(sel) {
   const brands = B.brandsOf1b(S.e1);
   const n = brandSize(sel.brand);
@@ -706,6 +706,7 @@ const ctx = {
   toast,
   select,
   goto,
+  offers: (id) => { const r = REG.find((x) => x.id === id); return !!r && canOffer(r); },   // G6-f (codex #551-3): is a registered view offered now
   canLeave,
   setBusy(key, on) { if (on) S.busy.add(key); else S.busy.delete(key); },
   setDirty(key, on) { if (on) S.dirty.add(key); else S.dirty.delete(key); if (!on && S.dirty.size === 0) showBlocked(false); },

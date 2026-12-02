@@ -195,7 +195,8 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
     // ORCHESTRATION O1b T8: E1+ is ADDITIVE — the 1a brand fields are unchanged; the slice-1b keys (caps / activation / drafts) ride along
     const O1B_BRAND = ['caps', 'activation', 'drafts'];
     assert.deepStrictEqual(t.json.brands.map((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !O1B_BRAND.includes(k)))), [{ brand_id: 'tencha', name: 'Marca de Prueba' }]);
-    assert.deepStrictEqual(t.json.brands.map((x) => [x.caps, x.activation, x.drafts]), [[['brand.locations'], 'on', []]], 'O1b: the owner holds brand.locations; no drafts');
+    // B7 r3 §5b: a merchant owner (no platform grant) gets NO brand capability and NO `drafts` key at all — drafts are Sherpa's
+    assert.deepStrictEqual(t.json.brands.map((x) => [x.caps, x.activation, 'drafts' in x]), [[[], 'on', false]], 'B7: a merchant owner holds no brand capability and sees no drafts key');
     const m = await call(ops.getMyBranches, { uid: MGR });
     assert.deepStrictEqual(m.json.branches.map((b) => [b.rid, b.role]), [['tencha_norte', 'manager']], 'a manager sees only their branch');
     assert.ok(m.json.branches[0].caps.includes('location.pause') && !m.json.branches[0].caps.includes('catalog.read_editor'));

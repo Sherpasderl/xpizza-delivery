@@ -10,6 +10,9 @@ const BASE = '468a2c1d1';
 // listDocuments, so the fake's base is 984c74199 (on main) and its one hunk (getAll) is unchanged; every other owned file keeps BASE.
 const FILE_BASE = Object.freeze({ 'catalog/firestore-fake.js': '984c74199' });
 const baseOf = (file) => FILE_BASE[file] || BASE;
+// B7 (PLAN-5f-B7-identity-ownership r1 §1): portal/ops-core.js + portal/ops-functions.js LEFT this layer — B7 restructures updateBranchCore (the
+// ONE identity writer), so their bytes can no longer be 468a2c1d1 + same-line hunks, and no older layer reads either file through a peel
+// chain (every other unapplyPendingModule site is a catalog guard). The has_pending behaviour keeps its own tests.
 const HUNKS = Object.freeze([
  {
   "file": "catalog/edit-catalog-handler.js",
@@ -25,26 +28,6 @@ const HUNKS = Object.freeze([
   "file": "catalog/publish-edited-handler.js",
   "now": "    if (preparedPhotos) await photos.markPublished(rid, preparedPhotos.pids); { const PS = { ...require('./pending-summary'), ...require('./pending-answer') }; await PS.recordAfter(db, rid, () => { const pub = { items: publishedInput.items, structure: publishedInput.structure, extras: publishedInput.extras }; return { pending: PS.pendingOf(require('./review-diff').reviewDiff({ rid, live: pub, liveExtraRecords: publishedInput.extraRecords, draftBuilt, draftExtraRecords, photos: photos ? { active: draftPhotos, draft: draftPhotos } : null, extrasCatalog: require('./platform-structure').structureCapabilities().extrasCatalog, removal: require('./catalog-edit').removalDiffOptions(pub, draft) }), PS.ctxOf(draft, pub.items)), sourceUpdateTime, baseActiveVersion: res && res.versionId }; }); }   // after the flip; best effort (the sweeper repairs) · S3 r1: the saved draft vs what was JUST published — the review model's answer, best effort\n",
   "was": "    if (preparedPhotos) await photos.markPublished(rid, preparedPhotos.pids);   // after the flip; best effort (the sweeper repairs)\n"
- },
- {
-  "file": "portal/ops-core.js",
-  "now": "const { hnDateISO } = require('../lib/hn-date'); const { readHasPending } = require('../catalog/pending-summary');   // S3 r1: getMyBranches' has_pending (self-contained; per catalog: 2 parallel RPCs, 3 documents, bounded)\n",
-  "was": "const { hnDateISO } = require('../lib/hn-date');\n"
- },
- {
-  "file": "portal/ops-core.js",
-  "now": "async function getMyBranchesCore({ db, verifyIdToken, now = () => Date.now(), log = console, fs = null }, req) {   const pendingBy = new Map(); const pendingOf = (cid) => { if (!pendingBy.has(cid)) pendingBy.set(cid, fs ? readHasPending(fs, cid) : Promise.resolve(null)); return pendingBy.get(cid); };   // S3 r1: ONE lookup per catalog id (the brand's), shared by its branches\n",
-  "was": "async function getMyBranchesCore({ db, verifyIdToken, now = () => Date.now(), log = console }, req) {\n"
- },
- {
-  "file": "portal/ops-core.js",
-  "now": "      if (OPS_CAPS.some((c) => can(a, c))) { Object.assign(row, await operationalOf(db, l.rid, nowMs)); const p = await policyP; if (p.ok) Object.assign(row, appLimitOf(p.v, l.rid)); } if (can(a, 'catalog.read_editor')) row.has_pending = await pendingOf(a.brandId);   // S3 r1 (owner 11-23, advisor 11-24): «cambios sin publicar» per CATALOG id = the brand's — fresh or null, never stale\n",
-  "was": "      if (OPS_CAPS.some((c) => can(a, c))) { Object.assign(row, await operationalOf(db, l.rid, nowMs)); const p = await policyP; if (p.ok) Object.assign(row, appLimitOf(p.v, l.rid)); }\n"
- },
- {
-  "file": "portal/ops-functions.js",
-  "now": "  () => ({ db: getDatabase(), verifyIdToken, fs: getFirestore() })));\n",
-  "was": "  () => ({ db: getDatabase(), verifyIdToken })));\n"
  },
  {
   "file": "catalog/firestore-fake.js",

@@ -273,6 +273,10 @@
    "count": 1,
    "disposition": "GATED-GET"
   },
+  "delivery/pricing-admin-core.js|admit|once|platform_admins/{}": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
   "delivery/pricing-admin-core.js|identityOf|once|restaurants/{}/identity": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -1243,6 +1247,7 @@
    "access/membership-admin-core.js|myRestaurants > catalog/portal-reads.js|getMyRestaurantsCore > access/membership.js|myLocations > access/membership.js|val",
    "access/membership-admin-core.js|runMembershipAdmin > access/membership-admin-core.js|backfill > access/roster.js|mutateRoster > access/roster.js|validateTarget > access/membership.js|resolveLocation > access/membership.js|val",
    "access/membership-admin-core.js|runMembershipAdmin > access/roster.js|mutateRoster > access/roster.js|validateTarget > access/membership.js|resolveLocation > access/membership.js|val",
+   "access/membership.js|resolveBrandAccess > access/membership.js|val",
    "access/team-core.js|(top) > access/team-core.js|asOwner > access/roster.js|mutateRoster > access/roster.js|validateTarget > access/membership.js|resolveLocation > access/membership.js|val",
    "access/team-core.js|teamAcceptInvite > access/invites.js|acceptInvite > access/roster.js|mutateRoster > access/roster.js|validateTarget > access/membership.js|resolveLocation > access/membership.js|val",
    "access/team-core.js|teamCancelInvite > access/invites.js|cancelInvite > access/roster.js|mutateRoster > access/roster.js|validateTarget > access/membership.js|resolveLocation > access/membership.js|val",
@@ -1278,13 +1283,9 @@
    "photos/functions.js|exports.photoProcess > photos/functions.js|handle > photos/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|val",
    "photos/functions.js|exports.photoUploadStart > photos/functions.js|handle > photos/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "photos/functions.js|exports.photoUploadStart > photos/functions.js|handle > photos/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|val",
-   "portal/branch-lifecycle-core.js|createBranchDraftCore > portal/branch-lifecycle-core.js|brandOwner > access/membership.js|resolveBrandAccess > access/membership.js|val",
-   "portal/branch-lifecycle-core.js|deleteBranchDraftCore > portal/branch-lifecycle-core.js|brandOwner > access/membership.js|resolveBrandAccess > access/membership.js|val",
    "portal/branch-lifecycle-core.js|setBranchActiveCore > access/membership.js|resolveLocation > access/membership.js|val",
-   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|brandOwner > access/membership.js|resolveBrandAccess > access/membership.js|val",
    "portal/branch-lifecycle-core.js|updateBranchProfileCore > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "portal/branch-lifecycle-core.js|updateBranchProfileCore > access/membership.js|resolveAccess > access/membership.js|val",
-   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/branch-lifecycle-core.js|brandOwner > access/membership.js|resolveBrandAccess > access/membership.js|val",
    "portal/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "portal/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|val",
    "portal/functions.js|exports.getMyRestaurants > catalog/portal-reads.js|getMyRestaurantsCore > access/membership.js|myLocations > access/membership.js|resolveLocation > access/membership.js|val",
@@ -1416,14 +1417,18 @@
    "brands/brands-admin-core.js|runBrandsAdmin > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
    "brands/brands-admin-core.js|runBrandsAdmin > brands/brand-store.js|readNode",
    "brands/brands-admin-core.js|runBrandsAdmin > brands/brands-admin-core.js|readBrandsRoot > brands/brand-store.js|readNode",
-   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
-   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
-   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
-   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode",
-   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/branch-lifecycle-core.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
-   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/branch-lifecycle-core.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
-   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/branch-lifecycle-core.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
-   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/branch-lifecycle-core.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode"
+   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
+   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
+   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
+   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode",
+   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
+   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
+   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
+   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode",
+   "portal/ops-core.js|updateBranchCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
+   "portal/ops-core.js|updateBranchCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
+   "portal/ops-core.js|updateBranchCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
+   "portal/ops-core.js|updateBranchCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode"
   ],
   "cancel-order-core.js|cancelOrderCore": [
    "index.js|bindCancelCore(cb) > cancel-order-core.js|cancelOrderCore",
@@ -1538,6 +1543,16 @@
   "delivery/delivery-wire.js|quoteDeliveryFor": [
    "index.js|exports.quoteOrder > delivery/delivery-wire.js|quoteDeliveryFor",
    "index.js|exports.quoteRedemption > delivery/delivery-wire.js|quoteDeliveryFor"
+  ],
+  "delivery/pricing-admin-core.js|admit": [
+   "delivery-pin-admin.js|getDeliveryPinConfig > delivery-pin-admin.js|gate > delivery/pricing-admin-core.js|admit",
+   "delivery-pin-admin.js|setDeliveryPinConfig > delivery-pin-admin.js|gate > delivery/pricing-admin-core.js|admit",
+   "delivery/pricing-admin-core.js|getDeliveryPricingCore > delivery/pricing-admin-core.js|admit",
+   "delivery/pricing-admin-core.js|setDeliveryPricingCore > delivery/pricing-admin-core.js|admit",
+   "portal/branch-lifecycle-core.js|createBranchDraftCore > portal/branch-lifecycle-core.js|gateAndAdmin > delivery/pricing-admin-core.js|admit",
+   "portal/branch-lifecycle-core.js|deleteBranchDraftCore > portal/branch-lifecycle-core.js|gateAndAdmin > delivery/pricing-admin-core.js|admit",
+   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|gateAndAdmin > delivery/pricing-admin-core.js|admit",
+   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/branch-lifecycle-core.js|gateAndAdmin > delivery/pricing-admin-core.js|admit"
   ],
   "delivery/pricing-admin-core.js|getDeliveryPricingCore": [
    "delivery/pricing-admin-core.js|getDeliveryPricingCore"

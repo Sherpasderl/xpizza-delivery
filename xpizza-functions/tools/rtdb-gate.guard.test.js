@@ -23,7 +23,9 @@ const ROOT = path.join(__dirname, '..');
 const MANIFEST = path.join(__dirname, 'rtdb-gate-manifest.json');
 
 // the gated path families (r9 §2): a row is in scope when its path is under one of these, or is an ANCESTOR of one
-const FAMILIES = ['orders/{}', 'payment_attempts/{}', 'deleted_uids/{}', 'restaurants/{}/identity/brand_id', 'user_rewards/{}/{}/reservations/{}', 'user_profiles/{}'];
+// + platform_admins/{} (B7 r3, Codex #538): the Sherpa-admin grant now decides branch create / open / close, so every read of it is a
+//   reviewed row (today: two `once` reads — the admit gate and E1's display flag — no get and no listener anywhere).
+const FAMILIES = ['orders/{}', 'payment_attempts/{}', 'deleted_uids/{}', 'restaurants/{}/identity/brand_id', 'user_rewards/{}/{}/reservations/{}', 'user_profiles/{}', 'platform_admins/{}'];
 const seg = (p) => String(p || '').split('/').filter(Boolean);
 const segEq = (a, b) => a === b || a === '{}' || b === '{}';
 const under = (q, p) => { const Q = seg(q), P = seg(p); if (Q.length < P.length) return false; for (let i = 0; i < P.length; i++) if (!segEq(Q[i], P[i])) return false; return true; };

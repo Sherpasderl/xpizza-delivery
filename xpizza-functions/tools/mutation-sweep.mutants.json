@@ -16730,28 +16730,25 @@
  {
   "slice": "brandsrv",
   "id": "bsrv-b1-pin",
-  "label": "B1: the identity .validate uses_platform_factura pin removed",
+  "label": "B1: the identity .validate uses_platform_factura pin removed (B7 re-point: no client reaches the validator since identity .write is false — its pinned text is the check)",
   "file": "../xpizza-reference/database.rules.json",
   "from": " && newData.child('uses_platform_factura').val() === data.child('uses_platform_factura').val() && (!data.exists()",
   "to": " && (!data.exists()",
   "kills_with": [
-   "Expected request to fail"
+   "FAIL: identity .validate must pin uses_platform_factura"
   ],
   "command": [
    "node",
-   "tools/emulator-run.js",
-   "--only",
-   "database",
-   "node test/brand-server-rules.emulator.test.js"
+   "brands-rules.guard.test.js"
   ]
  },
  {
   "slice": "brandsrv",
   "id": "bsrv-b1-del",
-  "label": "B1: the identity delete guard for a flagged identity removed",
+  "label": "B1 (B7 re-point): the identity is client-writable again by the pre-B7 dispatcher rule WITHOUT the delete guard for a flagged identity",
   "file": "../xpizza-reference/database.rules.json",
-  "from": " && (newData.exists() || !data.child('uses_platform_factura').exists()) && (!data.child('brand_id')",
-  "to": " && (!data.child('brand_id')",
+  "from": "\".write\": false,\n          \".validate\": \"newData.hasChildren(['name','hub_lat','hub_lng','phone','whatsapp_instance'",
+  "to": "\".write\": \"auth != null && auth.token.handheld !== true && root.child('dispatchers').child(auth.uid).exists() && (newData.exists() || !data.child('brand_id').exists()) && (!data.child('brand_id').exists() || root.child('brands').child($restaurant_id).child('activation').child('state').val() === 'legacy')\",\n          \".validate\": \"newData.hasChildren(['name','hub_lat','hub_lng','phone','whatsapp_instance'",
   "kills_with": [
    "Expected request to fail"
   ],
@@ -16802,19 +16799,16 @@
  {
   "slice": "brandsrv",
   "id": "bsrv-mark-len",
-  "label": "§F: the display_mark rule length bound removed",
+  "label": "§F: the display_mark rule length bound removed (B7 re-point: no client reaches the validator since identity .write is false — its pinned text is the check)",
   "file": "../xpizza-reference/database.rules.json",
   "from": "\"display_mark\": { \".validate\": \"newData.isString() && newData.val().length >= 1 && newData.val().length <= 2\" }",
   "to": "\"display_mark\": { \".validate\": \"newData.isString() && newData.val().length >= 1\" }",
   "kills_with": [
-   "Expected request to fail"
+   "FAIL: identity.display_mark must be a 1–2 character string"
   ],
   "command": [
    "node",
-   "tools/emulator-run.js",
-   "--only",
-   "database",
-   "node test/brand-server-rules.emulator.test.js"
+   "brands-rules.guard.test.js"
   ]
  },
  {
@@ -21636,10 +21630,10 @@
  {
   "slice": "orch-o1a",
   "id": "o1a-r-legacy-guard",
-  "label": "T6: a client may write a branch of a NON-legacy brand",
+  "label": "T6 (B7 re-point): the identity is client-writable again by the pre-B7 dispatcher rule WITHOUT the legacy-brand guard (a client may write a branch of a NON-legacy brand)",
   "file": "../xpizza-reference/database.rules.json",
-  "from": "&& (!data.child('brand_id').exists() || root.child('brands').child($restaurant_id).child('activation').child('state').val() === 'legacy')\",",
-  "to": "\",",
+  "from": "\".write\": false,\n          \".validate\": \"newData.hasChildren(['name','hub_lat','hub_lng','phone','whatsapp_instance'",
+  "to": "\".write\": \"auth != null && auth.token.handheld !== true && root.child('dispatchers').child(auth.uid).exists() && (newData.exists() || !data.child('brand_id').exists()) && (newData.exists() || !data.child('uses_platform_factura').exists())\",\n          \".validate\": \"newData.hasChildren(['name','hub_lat','hub_lng','phone','whatsapp_instance'",
   "kills_with": [
    "Expected request to fail"
   ],
@@ -21654,91 +21648,76 @@
  {
   "slice": "orch-o1a",
   "id": "o1a-r-version-bump",
-  "label": "T6: a non-admin identity write need not bump version",
+  "label": "T6: a non-admin identity write need not bump version (B7 re-point: no client reaches the validator since identity .write is false — its pinned text is the check)",
   "file": "../xpizza-reference/database.rules.json",
   "from": " && (!data.exists() || newData.child('version').val() === data.child('version').val() + 1)\",",
   "to": "\",",
   "kills_with": [
-   "Expected request to fail"
+   "FAIL: identity .validate must require version + 1 on every non-admin write"
   ],
   "command": [
    "node",
-   "tools/emulator-run.js",
-   "--only",
-   "database",
-   "node test/brands-rules.emulator.test.js"
+   "branches-rules.guard.test.js"
   ]
  },
  {
   "slice": "orch-o1a",
   "id": "o1a-r-hours-sameday",
-  "label": "T6: hours need not be same-day (start < end)",
+  "label": "T6: hours need not be same-day (start < end) (B7 re-point: no client reaches the validator since identity .write is false — its pinned text is the check)",
   "file": "../xpizza-reference/database.rules.json",
   "from": " && newData.child('start').val() < newData.child('end').val()))\",",
   "to": "))\",",
   "kills_with": [
-   "Expected request to fail"
+   "FAIL: hours are same-day (start < end)"
   ],
   "command": [
    "node",
-   "tools/emulator-run.js",
-   "--only",
-   "database",
-   "node test/branches-rules.emulator.test.js"
+   "branches-rules.guard.test.js"
   ]
  },
  {
   "slice": "orch-o1a",
   "id": "o1a-r-hours-closed",
-  "label": "T6: a closed day may carry times",
+  "label": "T6: a closed day may carry times (B7 re-point: no client reaches the validator since identity .write is false — its pinned text is the check)",
   "file": "../xpizza-reference/database.rules.json",
   "from": "(newData.child('open').val() === false ? !newData.hasChildren(['start']) && !newData.hasChildren(['end']) : (",
   "to": "(newData.child('open').val() === false ? true : (",
   "kills_with": [
-   "Expected request to fail"
+   "FAIL: a closed day carries no times"
   ],
   "command": [
    "node",
-   "tools/emulator-run.js",
-   "--only",
-   "database",
-   "node test/branches-rules.emulator.test.js"
+   "branches-rules.guard.test.js"
   ]
  },
  {
   "slice": "orch-o1a",
   "id": "o1a-r-hub-lat",
-  "label": "T6: identity hub_lat range dropped",
+  "label": "T6: identity hub_lat range dropped (B7 re-point: no client reaches the validator since identity .write is false — its pinned text is the check)",
   "file": "../xpizza-reference/database.rules.json",
   "from": "\"hub_lat\":  { \".validate\": \"newData.isNumber() && newData.val() >= -90 && newData.val() <= 90\" },",
   "to": "\"hub_lat\":  { \".validate\": \"newData.isNumber()\" },",
   "kills_with": [
-   "Expected request to fail"
+   "FAIL: hub_lat is a number in [-90, 90]"
   ],
   "command": [
    "node",
-   "tools/emulator-run.js",
-   "--only",
-   "database",
-   "node test/branches-rules.emulator.test.js"
+   "branches-rules.guard.test.js"
   ]
  },
  {
   "slice": "orch-o1a",
   "id": "o1a-r-address-cap",
-  "label": "T6: address_line length cap dropped",
+  "label": "T6: address_line length cap dropped (B7 re-point: no client reaches the validator since identity .write is false — its pinned text is the check)",
   "file": "../xpizza-reference/database.rules.json",
   "from": "\"address_line\":      { \".validate\": \"newData.isString() && newData.val().length >= 1 && newData.val().length <= 120\" },",
   "to": "\"address_line\":      { \".validate\": \"newData.isString() && newData.val().length >= 1\" },",
   "kills_with": [
-   "Expected request to fail"
+   "FAIL: address_line is 1–120 characters"
   ],
   "command": [
    "node",
-   "tools/emulator-run.js",
-   "--only",
-   "database",
-   "node test/branches-rules.emulator.test.js"
+   "branches-rules.guard.test.js"
   ]
  },
  {

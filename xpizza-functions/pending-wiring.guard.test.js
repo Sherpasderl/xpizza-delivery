@@ -11,7 +11,7 @@ const { BASE, baseOf, HUNKS, FILES, unapplyPendingModule } = require('./tools/pe
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const git = (a) => execFileSync('git', a, { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 27 });
 const disk = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
-assert.deepStrictEqual([...FILES].sort(), ['catalog/edit-catalog-handler.js', 'catalog/firestore-fake.js', 'catalog/publish-edited-handler.js', 'portal/ops-core.js', 'portal/ops-functions.js'], '🔴 PENDING: the owned files');
+assert.deepStrictEqual([...FILES].sort(), ['catalog/edit-catalog-handler.js', 'catalog/firestore-fake.js', 'catalog/publish-edited-handler.js'], '🔴 PENDING: the owned files (B7: the two portal ops files left the layer — see tools/pending-module-inverse.js)');
 for (const f of FILES) {
   const src = disk(f), base = git(['show', `${baseOf(f)}:xpizza-functions/${f}`]);
   assert.notStrictEqual(src, base, `non-vacuity: ${f} differs from ${baseOf(f)}`);

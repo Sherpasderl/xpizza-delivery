@@ -336,6 +336,8 @@
     "xpizza-functions/pickup-conflict-modal.test.js",
     "xpizza-functions/pin-save-prompt.test.js",
     "xpizza-functions/pmdisplay-wiring.guard.test.js",
+    "xpizza-functions/portal/b7-admin-lifecycle.test.js",
+    "xpizza-functions/portal/b7-profile-ownership.test.js",
     "xpizza-functions/portal/branch-lifecycle-core.test.js",
     "xpizza-functions/portal/e1-extend.test.js",
     "xpizza-functions/portal/ops-core.test.js",
@@ -562,7 +564,6 @@
     "xpizza-orders/form-serial-order.test.mjs",
     "xpizza-portal/anuncio-logic.test.mjs",
     "xpizza-portal/branch-1b-logic.test.mjs",
-    "xpizza-portal/branches-1b-life.test.mjs",
     "xpizza-portal/calificaciones2-view.test.mjs",
     "xpizza-portal/calificaciones2.test.mjs",
     "xpizza-portal/envio-limit.test.mjs",
@@ -815,6 +816,8 @@
     "xpizza-functions/photos/publish-wiring.test.js",
     "xpizza-functions/photos/reset-photos.test.js",
     "xpizza-functions/pmdisplay-wiring.guard.test.js",
+    "xpizza-functions/portal/b7-admin-lifecycle.test.js",
+    "xpizza-functions/portal/b7-profile-ownership.test.js",
     "xpizza-functions/portal/branch-lifecycle-core.test.js",
     "xpizza-functions/portal/e1-extend.test.js",
     "xpizza-functions/portal/ops-core.test.js",
@@ -1010,7 +1013,6 @@
     "xpizza-functions/wahealth-wiring.guard.test.js",
     "xpizza-portal/anuncio-logic.test.mjs",
     "xpizza-portal/branch-1b-logic.test.mjs",
-    "xpizza-portal/branches-1b-life.test.mjs",
     "xpizza-portal/calificaciones2-view.test.mjs",
     "xpizza-portal/calificaciones2.test.mjs",
     "xpizza-portal/envio-limit.test.mjs",
@@ -1361,6 +1363,8 @@
     "xpizza-functions/pickup-conflict-modal.test.js",
     "xpizza-functions/pin-save-prompt.test.js",
     "xpizza-functions/pmdisplay-wiring.guard.test.js",
+    "xpizza-functions/portal/b7-admin-lifecycle.test.js",
+    "xpizza-functions/portal/b7-profile-ownership.test.js",
     "xpizza-functions/portal/branch-lifecycle-core.test.js",
     "xpizza-functions/portal/e1-extend.test.js",
     "xpizza-functions/portal/ops-core.test.js",
@@ -1577,7 +1581,6 @@
     "xpizza-orders/form-serial-order.copy.test.mjs",
     "xpizza-portal/anuncio-logic.test.mjs",
     "xpizza-portal/branch-1b-logic.test.mjs",
-    "xpizza-portal/branches-1b-life.test.mjs",
     "xpizza-portal/calificaciones2-view.test.mjs",
     "xpizza-portal/calificaciones2.test.mjs",
     "xpizza-portal/envio-limit.test.mjs",
@@ -1838,6 +1841,8 @@
     "xpizza-functions/photos/publish-wiring.test.js",
     "xpizza-functions/photos/reset-photos.test.js",
     "xpizza-functions/pmdisplay-wiring.guard.test.js",
+    "xpizza-functions/portal/b7-admin-lifecycle.test.js",
+    "xpizza-functions/portal/b7-profile-ownership.test.js",
     "xpizza-functions/portal/branch-lifecycle-core.test.js",
     "xpizza-functions/portal/e1-extend.test.js",
     "xpizza-functions/portal/ops-core.test.js",
@@ -2035,7 +2040,6 @@
     "xpizza-groupless-golden.test.mjs",
     "xpizza-portal/anuncio-logic.test.mjs",
     "xpizza-portal/branch-1b-logic.test.mjs",
-    "xpizza-portal/branches-1b-life.test.mjs",
     "xpizza-portal/calificaciones2-view.test.mjs",
     "xpizza-portal/calificaciones2.test.mjs",
     "xpizza-portal/envio-limit.test.mjs",
@@ -2202,6 +2206,7 @@
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js",
     "xpizza-functions/tools/emulator-ports.guard.test.js",
+    "xpizza-functions/tools/identity-preflight.test.js",
     "xpizza-functions/tools/registry-writers.test.js",
     "xpizza-track/tracker-glide.guard.test.js"
    ],
@@ -2278,6 +2283,7 @@
     "xpizza-functions/test/unassign.emulator.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js",
+    "xpizza-functions/tools/identity-preflight.test.js",
     "xpizza-portal/envio-map-site.test.mjs"
    ],
    "via_helper": [
@@ -3081,6 +3087,7 @@
   "branches/branch-store.js",
   "branches/branches-admin-core.js",
   "branches/drafts.js",
+  "branches/identity-ownership.js",
   "branches/readiness-readers.js",
   "branches/rid-alloc.js",
   "brands/brand-model.js",
@@ -3399,6 +3406,7 @@
   "portal/ops-core.js",
   "portal/ops-functions.js",
   "portal/pause-reasons.js",
+  "portal/projection-publish.js",
   "portal/reset-draft.js",
   "portal/reset-list.js",
   "prep-stats.js",
@@ -3503,7 +3511,6 @@
   "access/membership.js": {
    "pins": [],
    "lifts": [
-    "xpizza-portal/branches-1b-focus.test.mjs",
     "xpizza-portal/shell-wait-writes.test.mjs",
     "xpizza-portal/shell-wait.test.mjs"
    ]
@@ -3589,6 +3596,10 @@
    "lifts": []
   },
   "branches/drafts.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "branches/identity-ownership.js": {
    "pins": [],
    "lifts": []
   },
@@ -3942,6 +3953,12 @@
       "tools/s2core-module-inverse.js",
       "tools/s3choice-module-inverse.js",
       "tools/s4sect-module-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/pending-module-inverse.js",
+     "inverses": [
+      "tools/pending-module-inverse.js"
      ]
     }
    ],
@@ -9218,28 +9235,18 @@
    ]
   },
   "portal/ops-core.js": {
-   "pins": [
-    {
-     "file": "xpizza-functions/pending-wiring.guard.test.js",
-     "inverses": [
-      "tools/pending-module-inverse.js"
-     ]
-    }
-   ],
+   "pins": [],
    "lifts": []
   },
   "portal/ops-functions.js": {
-   "pins": [
-    {
-     "file": "xpizza-functions/pending-wiring.guard.test.js",
-     "inverses": [
-      "tools/pending-module-inverse.js"
-     ]
-    }
-   ],
+   "pins": [],
    "lifts": []
   },
   "portal/pause-reasons.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "portal/projection-publish.js": {
    "pins": [],
    "lifts": []
   },

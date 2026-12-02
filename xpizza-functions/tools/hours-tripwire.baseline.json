@@ -187,6 +187,17 @@
     "reason": "R1 false positive: the draft key list (writer), no parser"
   },
   {
+    "file": "branches/branch-store.js",
+    "line_sha256": "74c6ca2acf97d9b26741b5d12490526c3656bf4936d8f95efabfaab45931616e",
+    "occurrence": 1,
+    "rules": [
+      "R4"
+    ],
+    "line": 624,
+    "text": "const tx = await db.ref(`restaurants/${rid}/identity`).transaction((cur) => {",
+    "reason": "R4: the ONE identity profile transaction (writeIdentityProfile, B7 r1 §1; moved from portal/ops-core.js) — writes validated fields, never interprets hours"
+  },
+  {
     "file": "branches/branches-admin-core.js",
     "line_sha256": "1467e112edaa9d0df9020413c3542913076eb9f50cd9374147a77acf89bb6b9f",
     "occurrence": 1,
@@ -451,6 +462,28 @@
     "reason": "E6 portal writer: hours key/capability plumbing; validated by the grammar via branch-ops"
   },
   {
+    "file": "portal/branch-lifecycle-core.js",
+    "line_sha256": "054d7332e0a662a8201caca033afe604a1e5db73d49c8b07c5c8f35a01449d2c",
+    "occurrence": 1,
+    "rules": [
+      "R1"
+    ],
+    "line": 71,
+    "text": "const shown = { phone: typeof id.phone === 'string' ? id.phone : null, hours: isObj(id.hours) ? id.hours : null, prep_default_min: Number.isInteger(id.prep_defa",
+    "reason": "R1: B7 r1 §2 stale reply echoes the stored identity hours verbatim to an authorized caller (no interpretation)"
+  },
+  {
+    "file": "portal/branch-lifecycle-core.js",
+    "line_sha256": "6f82c83d74cd61232e75dd50976021d299cdb3215f774ae94279c344a08209a8",
+    "occurrence": 1,
+    "rules": [
+      "R1"
+    ],
+    "line": 169,
+    "text": "return refuse('stale_branch', isObj(d) && d.brand_id === brandId ? { draft_token: P.draftToken(d), draft: { phone: typeof d.phone === 'string' ? d.phone : null,",
+    "reason": "R1: B7 r1 §2 stale reply echoes the stored draft hours verbatim to an authorized caller (no interpretation)"
+  },
+  {
     "file": "portal/branch-read-model.js",
     "line_sha256": "4f5d42d93579dd1e0ea1cfd56561280dc216a380ccf47d1cfb7a6f9e6c7ed43e",
     "occurrence": 1,
@@ -468,9 +501,20 @@
     "rules": [
       "R4"
     ],
-    "line": 47,
+    "line": 58,
     "text": "const identity = await val(db, `restaurants/${row.rid}/identity`);",
     "reason": "NOT IN L1-L12 (flagged to the advisor): portal branch read model passes identity.hours through for display (no parse); a HOURS-ONE-SOURCE candidate"
+  },
+  {
+    "file": "portal/branch-read-model.js",
+    "line_sha256": "759acd9ba322fab0bd09a38b06702dc77c29144a82ab7524221b9c3044faaf34",
+    "occurrence": 1,
+    "rules": [
+      "R1"
+    ],
+    "line": 46,
+    "text": "const RESTAURANT_GAPS = Object.freeze(['hours', 'prep']);",
+    "reason": "R1: B7 follow-up (G6-f «Para dejarla lista») — the NAMES of the two identity gaps a restaurant settles itself (a filter over branch-ops IDENTITY_GAPS); no hours value is read or interpreted"
   },
   {
     "file": "portal/location-name.js",
@@ -482,17 +526,6 @@
     "line": 7,
     "text": "const snap = await db.ref(`restaurants/${rid}/identity/name`).get();",
     "reason": "R4 false positive: identity/name read"
-  },
-  {
-    "file": "portal/ops-core.js",
-    "line_sha256": "1d3aad472b032ad33fde749ecd680cd30c2ef9b803e87f3181010604fd36f1fa",
-    "occurrence": 1,
-    "rules": [
-      "R4"
-    ],
-    "line": 203,
-    "text": "tx = await db.ref(`restaurants/${rid}/identity`).transaction((cur) => {",
-    "reason": "R4: the ops-core identity transaction (prep writer); the hours lines are G1-pinned (L9)"
   },
   {
     "file": "restaurant-config.js",

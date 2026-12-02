@@ -2118,7 +2118,7 @@ test('#196-3 / #201-3 every catalog sheet registers with the ONE registry as it 
   const mods = readdirSync(DIR).filter((f) => /\.js$/.test(f) && !f.includes('.test.')).map((f) => [f, readFileSync(join(DIR, f), 'utf8')]);
   const app = mods.find(([f]) => f === 'app.js')[1];
   const xv = mods.find(([f]) => f === 'extras-view.js')[1];
-  const NOT_CATALOG = new Set(['pausescrim', 'devscrim', 'sucscrim', 'scrim']);
+  const NOT_CATALOG = new Set(['pausescrim', 'devscrim', 'scrim']);
   // every backdrop in the markup — `.scrim` AND `.opsscrim` (Codex #201-3: the availability drawer's) — minus the branch page's three and #scrim
   const ids = [...html.matchAll(/class="[^"]*scrim[^"]*" id="([a-z]+)"/g)].map((m) => m[1]).filter((id) => !NOT_CATALOG.has(id));
   assert.ok(ids.includes('availscrim') && ids.length >= 7, `premise: the catalog backdrops are read from the markup (${ids})`);

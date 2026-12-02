@@ -190,66 +190,44 @@ const life = (lifecycle, readiness, extra = {}) => ({ rid: 'r_x', brand_id: 'mar
   profile: { location_name: 'Sucursal X', phone: '+50497952893', hours: WEEK(), prep_default_min: 20 }, editable: { prep_default_min: 20 },
   readonly: { radius_km: 5 }, app_max_km: 5, limit_invalid: false, devices: 0, last_order_today: null, control: { state: 'inactive' }, ...(readiness ? { readiness } : {}), ...extra });
 
-test('§2c orphan test: every server readiness code / gap maps to EXACTLY one S8 row or to the one S8c notice — no orphans either way', () => {
-  const rowFor = (unmet, gaps) => B.readinessRows(life('staged', { unmet, ...(gaps ? { identity_gaps: gaps } : {}) }));
+test('🔴 G6-f frame 2 orphan test: every server readiness code / gap the RESTAURANT owns maps to EXACTLY one «Para dejarla lista» row; every other one (Sherpa\'s) to none', () => {
+  const rowFor = (unmet, gaps) => B.prepRows(life('staged', { unmet, ...(gaps ? { identity_gaps: gaps } : {}) }));
   const owners = new Map();
-  for (const code of OPS.READINESS_CODES) {
-    if (code === 'identity_invalid') continue;
-    const r = rowFor([code]);
-    const target = r.kind === 'blocked' ? 'NOTICE' : r.rows.filter((x) => x.cls !== 'ok').map((x) => x.id).join(',');
-    assert.ok(target && !target.includes(','), `${code} → exactly one target (${target})`);
-    owners.set(code, target);
-  }
-  for (const gap of OPS.IDENTITY_GAPS) {
-    const r = rowFor(['identity_invalid'], [gap]);
-    const target = r.kind === 'blocked' ? 'NOTICE' : r.rows.filter((x) => x.cls !== 'ok').map((x) => x.id).join(',');
-    assert.ok(target && !target.includes(','), `gap ${gap} → exactly one target (${target})`);
-    owners.set(`gap:${gap}`, target);
-  }
+  const target = (r) => r.rows.filter((x) => !x.ok).map((x) => x.id).join(',') || 'NONE';
+  for (const code of OPS.READINESS_CODES) if (code !== 'identity_invalid') owners.set(code, target(rowFor([code])));
+  for (const gap of OPS.IDENTITY_GAPS) owners.set(`gap:${gap}`, target(rowFor(['identity_invalid'], [gap])));
   assert.deepEqual(Object.fromEntries(owners), {
-    not_a_branch: 'NOTICE', brand_not_on: 'NOTICE', no_handheld_online: 'device', no_owner_or_manager: 'team', menu_not_published: 'menu',
-    'gap:location': 'location', 'gap:zone': 'zone', 'gap:hours': 'hours', 'gap:prep': 'prep', 'gap:integrity': 'NOTICE',
-  });
-  const rowsUsed = new Set([...owners.values()].filter((t) => t !== 'NOTICE'));
-  assert.deepEqual([...rowsUsed].sort(), B.READY_ROWS.map((r) => r.id).sort(), 'every drawn row has a source (no orphan row)');
-  assert.equal(rowFor(['some_future_code']).kind, 'blocked', 'an unknown code fails closed to the notice');
-  assert.equal(rowFor(['identity_invalid'], ['some_future_gap']).kind, 'blocked');
-  assert.equal(rowFor(['identity_invalid']).kind, 'blocked', 'identity_invalid without gaps → notice');
+    not_a_branch: 'NONE', brand_not_on: 'NONE', no_handheld_online: 'device', no_owner_or_manager: 'team', menu_not_published: 'NONE',
+    'gap:location': 'NONE', 'gap:zone': 'NONE', 'gap:hours': 'hours', 'gap:prep': 'prep', 'gap:integrity': 'NONE',
+  }, 'MUT:g6f-orphan (the restaurant\'s four keys; Sherpa\'s are never listed)');
+  assert.deepEqual(B.PREP_ROWS.map((r) => r.id), ['hours', 'prep', 'device', 'team'], 'every drawn row has a source (no orphan row)');
+  assert.equal(rowFor(['some_future_code']).rows.every((x) => x.ok), true, 'an unknown code is never the restaurant\'s row');
+  assert.equal(rowFor(['no_handheld_online'], ['hours']).rows[0].ok, true, 'a gap counts only under identity_invalid');
 });
 
-test('S8 rows: met / unmet / Sherpa-pending states and the computable subs (B5); no sub without data', () => {
-  let r = B.readinessRows(life('staged', { unmet: [] }));
-  assert.equal(r.unmet, 0);
-  assert.deepEqual(r.rows.map((x) => [x.state, x.sub]), [['Lista', 'Calle 1, local 2'], ['Lista', '5 km a la redonda · la define Sherpa'], ['Listo', 'Los 7 días definidos'],
-    ['Listo', '20 min'], ['Listo', ''], ['Listo', ''], ['Listo', '']]);
+test('🔴 G6-f frame 2 rows: drawn names, subs and fix links; no readiness → unknown (never a guess)', () => {
   const h = WEEK(); delete h.sat; delete h.sun;
-  r = B.readinessRows(life('staged', { unmet: ['identity_invalid', 'no_handheld_online'], identity_gaps: ['location', 'zone', 'hours'] }, { profile: { location_name: 'X', hours: h, prep_default_min: 20 } }));
-  assert.deepEqual(r.rows.slice(0, 3).map((x) => [x.state, x.name, x.sub]), [['Pendiente', 'Ubicación · pendiente — Sherpa la configura', ''],
-    ['Pendiente', 'Zona de entrega · pendiente — Sherpa la configura', ''], ['Falta', 'Horario de los 7 días', 'Definí sábado y domingo, aunque sea «Cerrado»']]);
-  assert.deepEqual([r.rows[4].state, r.rows[4].sub], ['Falta', 'Vinculá un handheld desde el equipo y encendelo una vez']);
-  assert.equal(B.readyCountText(r), '4 de 7 pendientes');
-  r = B.readinessRows(life('staged', { unmet: ['no_owner_or_manager', 'menu_not_published'] }));
-  assert.deepEqual(r.rows.slice(5).map((x) => [x.state, x.sub]), [['Falta', ''], ['Falta', '']], 'undrawn unmet subs are omitted');
-  assert.equal(B.readinessRows(life('staged', null)).kind, 'unknown', 'G3: an omitted readiness is unknown (fail closed)');
+  let r = B.prepRows(life('staged', { unmet: ['identity_invalid', 'no_handheld_online', 'no_owner_or_manager'], identity_gaps: ['hours'] }, { profile: { location_name: 'X', hours: h, prep_default_min: 20 } }));
+  assert.deepEqual(r.rows.map((x) => [x.ok, x.name, x.sub, x.fix]), [
+    [false, 'Horario por día', 'Definí sábado y domingo, aunque sea «Cerrado»', 'Horario'],
+    [true, 'Tiempo de preparación', '', 'Preparación'],
+    [false, 'Falta una tablet conectada', '', 'Equipos'],
+    [false, 'Falta un dueño o gerente en la sucursal', '', 'Equipo de trabajo'],
+  ], 'MUT:g6f-rows (frame 2 copy, worded to the server facts — codex #551-2)');
+  r = B.prepRows(life('staged', { unmet: [] }));
+  assert.deepEqual(r.rows.map((x) => [x.ok, x.name, x.sub]), [[true, 'Horario por día', ''], [true, 'Tiempo de preparación', ''], [true, 'Tablet conectada', ''], [true, 'Dueño o gerente asignado', '']], 'met rows: the met wording, no sub');
+  assert.equal(B.prepRows(life('staged', null)).kind, 'unknown', 'MUT:g6f-unknown');
+  assert.equal(B.prepRows(life('staged', { unmet: 'no_handheld_online' })).kind, 'unknown', 'a malformed readiness is unknown');
 });
 
-test('B4: «Le falta: …» = the unmet row names (first letter lower-cased), « · », a final «.» — each code → exactly one name', () => {
-  const r = B.readinessRows(life('staged', { unmet: ['identity_invalid', 'no_handheld_online'], identity_gaps: ['hours'] }));
-  assert.equal(B.missingText(r), 'horario de los 7 días · al menos un equipo vinculado.');
-  const all = B.readinessRows(life('staged', { unmet: ['identity_invalid', 'no_handheld_online', 'no_owner_or_manager', 'menu_not_published'], identity_gaps: ['location', 'zone', 'hours', 'prep'] }));
-  assert.equal(B.missingText(all), 'ubicación definida por Sherpa · zona de entrega · horario de los 7 días · tiempo de preparación normal · al menos un equipo vinculado · alguien con acceso a la sucursal · menú de la marca publicado.');
-});
-
-test('S2 card model (B2 / B3): pills, subs, meta (no «Próximo»; drafts unnumbered), hints', () => {
+test('S2 card model (B2 / B3): pills, subs, meta (no «Próximo»; drafts unnumbered); G6-f: no activation hints', () => {
   const now = Date.parse('2026-10-26T18:00:00Z');
   let m = B.cardModel(life('inactive', { unmet: [] }), now);
   assert.deepEqual([m.pill.label, m.sub], ['Desactivada', 'Calle 1, local 2 · desactivada']);
   assert.deepEqual(m.meta, [['Zona', '5 km'], ['Preparación', '20 min'], ['Equipos', '0'], ['Último pedido de hoy', 'Sin pedidos hoy']]);
-  assert.deepEqual(m.hint, { kind: 'ok', bold: 'Lista para activar.', text: 'Horario, preparación y equipo en orden. Al activarla vuelve a recibir pedidos.' });
+  assert.equal(m.hint, null, 'G6-f: no activation hint on a card');
   m = B.cardModel(life('staged', { unmet: ['no_handheld_online'] }), now);
-  assert.deepEqual([m.pill.label, m.sub, m.hint.kind, m.hint.text], ['Por activar', 'Calle 1, local 2', 'warn', 'al menos un equipo vinculado.']);
-  m = B.cardModel(life('staged', null), now);
-  assert.equal(m.hint, null, 'G3: no readiness → no hint');
+  assert.deepEqual([m.pill.label, m.pill.cls, m.sub, m.hint], ['En preparación', 'pillstaged1b', 'Calle 1, local 2', null], 'MUT:g6f-staged-pill');
   m = B.cardModel({ rid: 'r_d', brand_id: 'marca_s', lifecycle: 'draft', profile: { location_name: 'Nueva', phone: '+50433905521', hours: WEEK(), prep_default_min: 25 }, location: null, version: 'd.op.1.1' }, now);
   assert.deepEqual([m.name, m.pill.label, m.sub, m.hint.text], ['Nueva', 'Borrador', 'Sherpa está configurando la ubicación', B.DRAFT_HINT]);
   assert.deepEqual(m.meta, [['Zona', '—'], ['Preparación', '25 min'], ['Equipos', '—']], 'a draft has no numbering');
@@ -305,7 +283,8 @@ const INTERNAL = ['taken'];
 // acquire's no_op / bad_op_record are returned only when `inputs` is absent (a resume); createDraft always passes inputs
 const UNREACHABLE = ['no_op', 'bad_op_record'];
 function serverE6Codes() {
-  const core = body(coreSrc, 'async function createBranchDraftCore', '\nasync function ') + body(coreSrc, 'async function gateAndToken', '\n}') + body(coreSrc, 'async function brandOwner', '\n}');
+  const core = body(coreSrc, 'async function createBranchDraftCore', '\nasync function ') + body(coreSrc, 'async function gateAndToken', '\n}') + body(coreSrc, 'async function gateAndAdmin', '\n}')
+    + body(src('delivery/pricing-admin-core.js'), 'async function admit', '\n}');   // B7 r3: E6 is Sherpa-admin only (the ONE admit gate)
   const auth = body(src('portal/ops-core.js'), 'async function verifiedContext', '\n}');
   const store = body(storeSrc, 'function draftInputs', '\n}') + body(storeSrc, 'async function createDraft(', '\n}') + body(storeSrc, 'async function runOp', '\n}')
     + body(storeSrc, 'async function acquire', '\n}') + body(storeSrc, 'async create_draft(', 'async edit_draft(');
@@ -341,6 +320,7 @@ function e6World(over = {}) {
     restaurants: { r_a: { identity: ident('Centro') } },
     brand_members: { marca_s: { owners: { uOwner: g } } },
     member_of: { uOwner: { brands: { marca_s: 'owner' } } },
+    platform_admins: { uOwner: true },   // B7 r3: E6 is Sherpa-admin only — the caller is a platform admin (who also owns the brand)
     ...over,
   });
 }

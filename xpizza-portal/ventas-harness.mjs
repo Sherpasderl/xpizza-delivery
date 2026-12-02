@@ -23,8 +23,8 @@ export const IDS = ['switcher', 'switchmenu', 'discard', 'review', 'pubback', 'p
   'viewsuc', 'viewpausas', 'sucbar', 'sucbartxt', 'sucdiscard', 'sucsave', 'pausescrim', 'pausemodal', 'availdrawer', 'availscrim', 'opstoast', 'whorole',
   // PORTAL-UI slice 2: Equipos
   'navequipos', 'navequiposcount', 'mnequipos', 'viewequipos', 'devscrim', 'devmodal',
-  // PORTAL-UI 1b: the Menú section label (hidden in the lifecycle-only shell) and the Sucursales confirm modal
-  'navmenulabel', 'sucscrim', 'sucmodal',
+  // PORTAL-UI 1b: the Menú section label (hidden in the lifecycle-only shell)
+  'navmenulabel',
   // ENVÍO: the Sherpa-admin group label (desktop) and its mobile chip anchor (shell.js 'Sherpa' group)
   'navadmlabel', 'mnadmanchor',
   // INICIO (PLAN-portal-inicio-r0): the home's nav items and its view host

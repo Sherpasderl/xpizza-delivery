@@ -92,6 +92,9 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
   const refused = async (p) => { try { await p; return null; } catch (e) { return { status: e.status, code: e.code }; } };
 
   // ── seed through the real writers ──
+  // B7 r3 (owner 2026-11-30): create / open / close / delete-draft are Sherpa-admin only. The portal user of this suite is a Sherpa
+  // admin who is ALSO on the brand's roster (E1 rows come from membership), granted as the owner's CLI grants it.
+  await db.ref(`platform_admins/${OWNER}`).set(true);
   await db.ref('platform_config').set({ membership_writes_enabled: true, handheld_pairing_enabled: true, service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } });
   assert.deepStrictEqual(await S.createBrandWithDraft(db, { brandId: 'marca_s', brandName: 'Marca S', input: { location_name: 'Centro', phone: '+50431234567', hours: H7, prep_default_min: 20 }, opId: 'create_marca_s', callerUid: 'sherpa', now: Date.now() }), { ok: true, rid: 'marca_s_centro' });
   const cli = { kind: 'cli', operator: 'portal-1b-test' };

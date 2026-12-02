@@ -96,6 +96,8 @@ const EXPECTED = [
   'delivery/delivery-pricing.js', 'delivery/limits.js', 'delivery/zones.js',   // envío restaurant limit r5 §5: Sucursales' effective app limit (pure readers of the one policy read)
   'delivery/zone-shape.js',   // Z2 §A (PLAN-portal-zones-protocol-v3-r4): zones.js's pure shape check, moved into a UMD-lite leaf (requires nothing)
   'catalog/pending-summary.js',   // S3 r1 (PLAN-5f-inicio-s3-pending-rebase-r0): getMyBranches' has_pending — self-contained (no review-lines, no source-store), three point reads per catalog
+  'delivery/pricing-admin-core.js', 'delivery/zones-lock.js', 'schedule/load-schedule.js',   // B7 r3: the ONE Sherpa-admin gate `admit` (E6 / E7-draft / E8 / E10) + what its module requires (reviewed: none forbidden)
+  'portal/projection-publish.js',   // B7 r1 §1: the ONE republish-after-commit step shared by E2 / E7 / E8 (requires brand-store only, already in the closure)
 ].sort();
 const CONDITIONAL = ['lib/emulator-endpoint.js'];   // reached via lib/admin.js only when an emulator env var is set
 const FORBIDDEN = /^(catalog\/catalog-publish\.js|catalog\/portal-reads\.js|stats\/.*|factura\/.*|index\.js|merchant\/merchant-location\.js|merchant\/merchant-orders\.js|portal\/functions\.js)$/;

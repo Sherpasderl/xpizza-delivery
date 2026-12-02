@@ -5,16 +5,18 @@
  *   npm run test:rules
  *     = firebase emulators:exec --only database "node test/restaurants-rules.emulator.test.js"
  *
- * Section A (Step 1): access control — identity authed-read + dispatcher-write; factura_config and
+ * Section A (Step 1): access control — identity authed-read, NO client write (B7 §0: server-only); factura_config and
  *   all ancestor/sibling/root paths locked; identity wrapper auto-covers new fields.
- * Section B (Step 2): .validate — completeness (hasChildren) + per-field types + monotonic version;
- *   distinguishes whole-node replacement vs child update; pins the parent-.validate recheck on a
- *   child write to an incomplete node.
+ * Section B: the identity is server-only (B7 §0) — every dispatcher write the old `.validate` contract admitted (whole-node,
+ *   child update with version + 1, version-only bump) is denied and the node stays byte-identical. No client reaches the
+ *   validators any more (their text stays pinned by branches-rules.guard / brands-rules.guard; the per-field matrix over all
+ *   three rules variants is test/b7-identity-server-only-rules).
  *
  * Plain-node style (no jest) to match the repo's existing `node *.test.js` tests.
  */
 require('./_emulator-required')('database');   // refuse if the emulator host vars are unset (would hit real infrastructure, or a foreign emulator)
 
+const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const {
@@ -43,8 +45,6 @@ const VALID = {
   whatsapp_instance: 'i1', whatsapp_enabled: true, delivery_radius_km: 7,
   hours: VALID_HOURS, active: true, version: 1,
 };
-const without = (k) => { const c = { ...VALID }; delete c[k]; return c; };
-const withField = (k, v) => ({ ...VALID, [k]: v });
 
 (async () => {
   const env = await initializeTestEnvironment({
@@ -52,7 +52,7 @@ const withField = (k, v) => ({ ...VALID, [k]: v });
     database: { rules: RULES }, // emulator host/port auto-detected from emulators:exec env
   });
 
-  // Seed /dispatchers/{DISP} (rules disabled) so the dispatcher-write rule can pass.
+  // Seed /dispatchers/{DISP} (rules disabled): a REAL dispatcher — the only client the pre-B7 identity rule admitted.
   await env.withSecurityRulesDisabled(async (ctx) => {
     await ctx.database().ref('dispatchers/' + DISP).set(true);
   });
@@ -78,7 +78,7 @@ const withField = (k, v) => ({ ...VALID, [k]: v });
   await ok('A: driver reads identity/name', get(drvDb, 'restaurants/x_pizza/identity/name'));
   await no('A: authed reads factura_config', get(drvDb, 'restaurants/x_pizza/factura_config'));
   await no('A: driver writes identity (auth)', set(drvDb, 'restaurants/awrite/identity', VALID));
-  await ok('A: dispatcher writes complete identity', set(dispDb, 'restaurants/awrite/identity', VALID));
+  await no('A: dispatcher writes complete identity (B7 §0: server-only)', set(dispDb, 'restaurants/awrite/identity', VALID));
   await no('A: dispatcher writes factura_config', set(dispDb, 'restaurants/awrite/factura_config', { cai: 'X' }));
   await no('A: unauth reads identity/name', get(anonDb, 'restaurants/x_pizza/identity/name'));
   await no('A: authed reads $rid parent', get(drvDb, 'restaurants/x_pizza'));
@@ -89,33 +89,17 @@ const withField = (k, v) => ({ ...VALID, [k]: v });
   await no('A: authed reads /restaurants root', get(drvDb, 'restaurants'));
   await no('A: unauth reads /restaurants root', get(anonDb, 'restaurants'));
 
-  // ── Section B — .validate (Step 2) ─────────────────────────────────────────
-  // Whole-node replacement: completeness (hasChildren) + per-field types.
-  await ok('B: whole-node set complete identity', set(dispDb, 'restaurants/wok/identity', VALID));
-  await no('B: whole-node missing version', set(dispDb, 'restaurants/wbad/identity', without('version')));
-  await no('B: whole-node missing delivery_radius_km', set(dispDb, 'restaurants/wbad/identity', without('delivery_radius_km')));
-  await no('B: whole-node hub_lat string', set(dispDb, 'restaurants/wbad/identity', withField('hub_lat', 'x')));
-  await no('B: whole-node active string', set(dispDb, 'restaurants/wbad/identity', withField('active', 'yes')));
-  await no('B: whole-node version string', set(dispDb, 'restaurants/wbad/identity', withField('version', '1')));
-  await no('B: whole-node whatsapp_enabled string', set(dispDb, 'restaurants/wbad/identity', withField('whatsapp_enabled', 'true')));
-  await no('B: whole-node delivery_radius_km string', set(dispDb, 'restaurants/wbad/identity', withField('delivery_radius_km', '7')));
-
-  // Child update on a COMPLETE node (cnode seeded with VALID, version 1).
-  // O1a T6 (advisor ruling): every non-admin identity write bumps version by EXACTLY 1 — so each child update carries it
-  await no('B: child update WITHOUT a version bump (active) → deny', set(dispDb, 'restaurants/cnode/identity/active', false));
-  await ok('B: child update active=false + version 1->2', upd(dispDb, 'restaurants/cnode/identity', { active: false, version: 2 }));
-  await ok('B: child update hub_lat=number in range + version 2->3', upd(dispDb, 'restaurants/cnode/identity', { hub_lat: 15.6, version: 3 }));
-  await no('B: hub_lat 99 (out of range) even with version + 1', upd(dispDb, 'restaurants/cnode/identity', { hub_lat: 99, version: 4 }));
-  await no('B: hub_lng 181 (out of range) even with version + 1', upd(dispDb, 'restaurants/cnode/identity', { hub_lng: 181, version: 4 }));
-  await ok('B: version-only bump 3->4', set(dispDb, 'restaurants/cnode/identity/version', 4));
-  await no('B: child update version 4->3 (decreasing)', set(dispDb, 'restaurants/cnode/identity/version', 3));
-  await no('B: child update version 4->6 (+2 jump)', set(dispDb, 'restaurants/cnode/identity/version', 6));
-  // phone has no type validator this step — number write is permitted (documents the rule surface).
-  await ok('B: child update phone=number (no validator) + version 4->5', upd(dispDb, 'restaurants/cnode/identity', { phone: 123, version: 5 }));
-
-  // Parent-recheck: a single child write onto an INCOMPLETE node. If the parent .validate
-  // re-evaluates the merged node (Firebase docs say it does), hasChildren fails -> deny.
-  await no('B: child write on incomplete node (parent recheck -> deny)', set(dispDb, 'restaurants/inode/identity/active', true));
+  // ── Section B — the identity is server-only (B7 §0): what the old contract admitted is denied, nothing moves ─────────
+  const raw = async (p) => { let v; await env.withSecurityRulesDisabled(async (ctx) => { v = (await ctx.database().ref(p).once('value')).val(); }); return v; };
+  await no('B: whole-node set of a complete identity at a fresh rid', set(dispDb, 'restaurants/wok/identity', VALID));
+  await no('B: child update active=false + version 1->2', upd(dispDb, 'restaurants/cnode/identity', { active: false, version: 2 }));
+  await no('B: child update hub_lat in range + version 1->2', upd(dispDb, 'restaurants/cnode/identity', { hub_lat: 15.6, version: 2 }));
+  await no('B: version-only bump 1->2', set(dispDb, 'restaurants/cnode/identity/version', 2));
+  await no('B: one leaf without a bump', set(dispDb, 'restaurants/cnode/identity/active', false));
+  await no('B: delete of the node', dispDb.ref('restaurants/cnode/identity').remove());
+  await no('B: child write on an incomplete node', set(dispDb, 'restaurants/inode/identity/active', true));
+  assert.deepStrictEqual([await raw('restaurants/cnode/identity'), await raw('restaurants/inode/identity'), await raw('restaurants/wok'), await raw('restaurants/awrite')], [VALID, { name: 'X' }, null, null]);
+  console.log(`  ✓ ${++n} B: every node byte-identical — no client write reaches the identity`);
 
   // ── D: driver-write regression (#6) — the new current_hub_task_id .validate (S1) is dispatcher-only.
   //    Confirm it does NOT break the driver client's own per-field writes (GPS/status), that a driver

@@ -32,6 +32,8 @@ const { pairingEnabled, surfaceOf } = require('../merchant/merchant-gate');   //
 const { authorizeManager } = require('../merchant/merchant-scope');   // E7: the H1 revoke's own gate, run before E7 writes
 const OCC = require('../tools/order-control-core');   // E7: order_control's version (a manual change voids an owed pause)
 const { extendE1 } = require('./branch-read-model');   // ORCHESTRATION O1b T8: E1+'s additive read model
+const { writeIdentityProfile } = require('../branches/branch-store');   // B7 r1 §1: the ONE identity profile writer (E2 + E7)
+const { publishAfterCommit } = require('./projection-publish');
 
 const reply = (status, body) => ({ status, body });
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -185,15 +187,22 @@ async function getMyBranchesCore({ db, verifyIdToken, now = () => Date.now(), lo
     return reply(503, { error: 'read_unavailable', retryable: true });
   }
   // ORCHESTRATION O1b T8: the ADDITIVE slice-1b read model (portal/branch-read-model.js) — every field above is unchanged
-  try { ({ brands } = await extendE1(db, v.ctx, { brands, branches })); } catch (e) {
+  // delivery pricing G1 + B7 r3: display-only (the admin endpoints enforce on their own); a failed read → not an admin
+  const platformAdmin = await val(db, `platform_admins/${v.ctx.uid}`).then((x) => x === true, () => false);
+  try { ({ brands } = await extendE1(db, v.ctx, { brands, branches, admin: platformAdmin })); } catch (e) {
     log.warn('portal_ops_unavailable', JSON.stringify({ fn: 'getMyBranches', error: String((e && e.message) || e).slice(0, 160) }));
     return reply(503, { error: 'read_unavailable', retryable: true });
   }
-  return reply(200, { brands, branches, membership_writes_enabled: (await writesFlag) === true, ...((await val(db, `platform_admins/${v.ctx.uid}`).then((x) => x === true, () => false)) ? { platform_admin: true } : {}) });   // delivery pricing G1: display-only (the pricing callables enforce on their own); a failed read → absent
+  return reply(200, { brands, branches, membership_writes_enabled: (await writesFlag) === true, ...(platformAdmin ? { platform_admin: true } : {}) });   // delivery pricing G1: display-only (the pricing callables enforce on their own); a failed read → absent
 }
 
 // ── E2 updateBranch (prep_default_min only) ───────────────────────────────────────────────────────────────────────────────
-async function updateBranchCore({ db, verifyIdToken, log = console }, req) {
+// B7 r1 §1: an ADAPTER over the one identity profile writer (branches/branch-store.js writeIdentityProfile) — the same transaction
+// E7 uses, so the version and the no-op are decided on the value the transaction read. E2 keeps its own answers (the routing-valid
+// refusal, version_overflow, the success / noop / stale shapes) and gains the best-effort projection publish after a committed write on a MEMBER branch (reply unchanged).
+// Rule 27 (advisor 2026-11-30): prep time is the one portal edit LIVE today, so E2 does NOT consult membership_writes_enabled.
+async function updateBranchCore(deps, req) {
+  const { db, verifyIdToken, log = console } = deps;
   if (!req || req.method !== 'POST') return reply(405, { error: 'method_not_allowed' });
   const body = isObj(req.body) ? req.body : {};
   const { rid, expectedVersion, patch } = body;
@@ -201,47 +210,35 @@ async function updateBranchCore({ db, verifyIdToken, log = console }, req) {
   if (!isObj(patch) || Object.keys(patch).length !== 1 || !Object.prototype.hasOwnProperty.call(patch, 'prep_default_min')) return reply(400, { error: 'bad_patch' });
   if (!okPrep(patch.prep_default_min)) return reply(400, { error: 'bad_prep' });
   if (!okVersion(expectedVersion)) return reply(400, { error: 'bad_version' });
-  const v = await verifiedContext({ verifyIdToken }, req);
+  const v = await verifiedContext({ verifyIdToken }, req);   // E2: no write-switch check (live path, rule 27)
   if (v.fail) return v.fail;
   const r = await accessFor(db, v.ctx, rid);
   if (r.fail) return r.fail;
   if (!can(r.access, 'location.prep')) return reply(403, { error: 'not_authorized' });
 
   const next = patch.prep_default_min;
-  let why = null;
-  let from = null;
-  let tx;
+  let w;
   try {
-    tx = await db.ref(`restaurants/${rid}/identity`).transaction((cur) => {
-      why = null;
-      if (cur === null) { why = 'missing'; return null; }   // null-first safe: an existing node makes the server re-run us
-      if (!isObj(cur) || !isRoutingValid(cur)) { why = 'malformed'; return undefined; }
-      if (!okVersion(cur.version)) { why = 'version_overflow'; return undefined; }   // before stale: an admissible request reaches it
-      if (cur.version !== expectedVersion) { why = 'stale'; return undefined; }
-      if (cur.prep_default_min === next) { why = 'noop'; return undefined; }
-      why = 'write';
-      from = cur.prep_default_min === undefined ? null : cur.prep_default_min;
-      // the node-level CAS: every other child — incl. server-owned flags and anything written concurrently (the
-      // transaction re-runs on a changed node) — is carried through from `cur` exactly as read INSIDE the transaction.
-      return { ...cur, prep_default_min: next, version: cur.version + 1 };
-    }, undefined, false);
+    w = await writeIdentityProfile(db, { rid, patch: { prep_default_min: next }, expectedVersion,
+      precheck: (cur) => (!isRoutingValid(cur) ? 'malformed' : (!okVersion(cur.version) ? 'version_overflow' : null)) });   // overflow before stale: an admissible request reaches it
   } catch (e) {
     log.warn('portal_ops_unavailable', JSON.stringify({ fn: 'updateBranch', rid, error: String((e && e.message) || e).slice(0, 160) }));
     return reply(503, { error: 'unavailable', retryable: true });
   }
-  const snap = tx && tx.snapshot;
-  if (!snap || !snap.exists()) return reply(404, { error: 'identity_missing' });   // incl. an absent→absent COMMITTED transaction
-  const s = snap.val();
+  if (w.why === 'missing') return reply(404, { error: 'identity_missing' });   // incl. an absent→absent COMMITTED transaction
+  const s = w.current;
   const current = { identity_version: versionOf(s), editable: editableOf(s) };
-  if (tx.committed && why === 'write' && isObj(s) && s.version === expectedVersion + 1 && s.prep_default_min === next) {
+  if (w.why === 'write' && s.prep_default_min === next) {
+    const from = isObj(w.prior) && w.prior.prep_default_min !== undefined ? w.prior.prep_default_min : null;
     log.log(JSON.stringify({ evt: 'branch_update', rid, uid: v.ctx.uid, field: 'prep_default_min', from, to: next, version: s.version }));
+    if (r.access.state === 'member') await publishAfterCommit({ ...deps, log }, r.access.brandId, rid);
     return reply(200, current);
   }
-  if (!tx.committed && why === 'noop') return reply(200, { noop: true, ...current });
-  if (why === 'stale') return reply(409, { error: 'stale_branch', ...current });
-  if (why === 'malformed') return reply(409, { error: 'identity_malformed' });
-  if (why === 'version_overflow') return reply(409, { error: 'version_overflow' });
-  log.warn('portal_ops_update_unverified', JSON.stringify({ rid, committed: !!tx.committed, why }));
+  if (w.why === 'noop') return reply(200, { noop: true, ...current });
+  if (w.why === 'stale') return reply(409, { error: 'stale_branch', ...current });
+  if (w.why === 'malformed') return reply(409, { error: 'identity_malformed' });
+  if (w.why === 'version_overflow') return reply(409, { error: 'version_overflow' });
+  log.warn('portal_ops_update_unverified', JSON.stringify({ rid, why: w.why }));
   return reply(500, { error: 'update_unverified' });
 }
 

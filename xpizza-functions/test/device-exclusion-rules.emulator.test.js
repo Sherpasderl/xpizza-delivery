@@ -101,7 +101,6 @@ const bind = (p) => p.split('/').map((s) => (s.startsWith('$') ? BIND[s] : s)).j
   //    attempt runs FIRST against the same state and the SAME value, then the control (human = the same uid without the claim,
   //    or the svc-assigner identity for its leaves) must succeed — so a device denial can only come from the exclusion.
   const T = (o) => ({ order_id: o.split('_')[0], type: o.endsWith('_pickup') ? 'pickup' : 'delivery', status: 'pending' });
-  const IDENT = { name: 'Centro', hub_lat: 15.5, hub_lng: -88, phone: '+504', whatsapp_instance: 'i', whatsapp_enabled: false, delivery_radius_km: 5, hours: { sun: { open: true, start: '12:00', end: '19:45' } }, active: true, version: 2 };
   const SVC = 'svc';
   const WRITE_CASES = {
     '/dispatchers/$uid/.write': ['dispatchers/zz_new', true],
@@ -148,7 +147,7 @@ const bind = (p) => p.split('/').map((s) => (s.startsWith('$') ? BIND[s] : s)).j
     // the device denial here is not attributable to this leaf alone (mutant q0b-m2). This leaf's exclusion is proven
     // STATICALLY by device-exclusion.guard (every alternative of every leaf).
     '/driver_tokens/$hash/.write': ['', { 'drivers/drv-t/ingest_token_hash': 'h2', 'driver_tokens/h2': { uid: 'drv-t', shift_id: 's1' } }, { svc: true, op: 'update' }],
-    '/restaurants/$restaurant_id/identity/.write': [`restaurants/${RID}/identity`, IDENT],
+    //   identity: no write case — B7 §0 made restaurants/$rid/identity .write false (server-only) in every rules variant
     '/restaurants/$restaurant_id/kitchen_staff/$uid/.write': [`restaurants/${RID}/kitchen_staff/zz_new`, true],
     '/restaurants/$restaurant_id/item_availability/$key/.write': [`restaurants/${RID}/item_availability/k2`, { available: true, updated_at: 1 }],
     '/restaurants/$restaurant_id/public/display_name/.write': [`restaurants/${RID}/public/display_name`, 'Centro'],   // S5 (dispatcher)
