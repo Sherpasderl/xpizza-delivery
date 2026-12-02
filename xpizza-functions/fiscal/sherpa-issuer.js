@@ -184,7 +184,7 @@ function issue(db, req, { clock = Date.now } = {}) {
     if (!plan) return { outcome: 'refused', reason: 'not_run' };
     if (plan.outcome === 'issued' || plan.outcome === 'retransmit' || plan.outcome === 'conflict') {
       if (plan.outcome === 'issued' && !res.committed) return { outcome: 'refused', reason: 'not_committed' };
-      const binding = (await db.ref(`${NODE}/bound/${req.doc_key}`).get()).val();   // the COMMITTED binding (a server read)
+      const binding = (await require('../lib/rtdb-gate').gatedGet(db.ref(`${NODE}/bound/${req.doc_key}`))).val();   // the COMMITTED binding (a server read), through the shared in-flight-get gate (GATED-GET)
       if (!isObj(binding)) return { outcome: 'refused', reason: 'not_committed' };
       if (plan.outcome === 'conflict') await alert(db, req, 'conflict', today);
       const same = binding.doc_type === req.doc_type && binding.input_digest === req.input_digest;

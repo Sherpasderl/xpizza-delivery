@@ -46899,8 +46899,8 @@
   "slice": "payouts-s8",
   "label": "S8 #524-1: an issued binding is taken from the callback's view, not read back",
   "file": "fiscal/sherpa-issuer.js",
-  "from": "      const binding = (await db.ref(`${NODE}/bound/${req.doc_key}`).get()).val();",
-  "to": "      const binding = plan.node ? plan.node.bound[req.doc_key] : (await db.ref(`${NODE}/bound/${req.doc_key}`).get()).val();",
+  "from": "      const binding = (await require('../lib/rtdb-gate').gatedGet(db.ref(`${NODE}/bound/${req.doc_key}`))).val();",
+  "to": "      const binding = plan.node ? plan.node.bound[req.doc_key] : (await require('../lib/rtdb-gate').gatedGet(db.ref(`${NODE}/bound/${req.doc_key}`))).val();",
   "command": [
    "node",
    "fiscal/sherpa-issuer.test.js"
@@ -46929,14 +46929,14 @@
   "slice": "payouts-s8",
   "label": "S8 #524-4: a well-formed project value disagreeing with the expected project is not refused value-free",
   "file": "tools/payout-payee-core.js",
-  "from": "  return vals.every((v) => v === undefined || v === '' || v === expected) ? null : 'project_mismatch';",
+  "from": "  return vals.every((v) => v === undefined || v === '' || v === expected) ? null : 'project_guard_refused (project_mismatch)';",
   "to": "  return null;",
   "command": [
    "node",
    "fiscal/sherpa-issuer.test.js"
   ],
   "kills_with": [
-   "✗ 🔴 CLI-EXEC: a well-formed pasted value as --project ⇒ exit 2 + project_mismatch"
+   "✗ 🔴 CLI-EXEC: a well-formed pasted value as --project ⇒ exit 2 + the shared marker project_guard_refused (project_mismatch)"
   ]
  },
  {
@@ -47029,6 +47029,36 @@
   ],
   "kills_with": [
    "off() without a callback"
+  ]
+ },
+ {
+  "id": "pay8-23",
+  "slice": "payouts-s8",
+  "label": "S8 rtdb-gate ruling: the committed-binding read-back bypasses the shared in-flight-get gate (a direct .get())",
+  "file": "fiscal/sherpa-issuer.js",
+  "from": "(await require('../lib/rtdb-gate').gatedGet(db.ref(`${NODE}/bound/${req.doc_key}`))).val()",
+  "to": "(await db.ref(`${NODE}/bound/${req.doc_key}`).get()).val()",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 ISS-GATED: every read of the committed binding is a gatedGet"
+  ]
+ },
+ {
+  "id": "pay8-24",
+  "slice": "payouts-s8",
+  "label": "S8 project-guard: the well-formed-mismatch pre-check refuses WITHOUT the shared project_guard_refused marker",
+  "file": "tools/payout-payee-core.js",
+  "from": "? null : 'project_guard_refused (project_mismatch)';",
+  "to": "? null : 'project_mismatch';",
+  "command": [
+   "node",
+   "fiscal/sherpa-issuer.test.js"
+  ],
+  "kills_with": [
+   "the shared marker project_guard_refused (project_mismatch)"
   ]
  },
  {

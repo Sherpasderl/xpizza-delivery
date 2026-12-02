@@ -235,6 +235,18 @@ const alerts = (db) => Object.keys(db.getAt('dispatcher_alerts') || {});
     db.ref = ref;
     assert.deepStrictEqual([a.outcome, a.binding.number, txs], ['issued', 1, 1], '🔴 ISS-OFFLINE: connected ⇒ issues');
   });
+  await cell('ISS-GATED (advisor ruling, rtdb-gate): the post-transaction read-back of the COMMITTED binding goes through the shared in-flight-get gate (lib/rtdb-gate gatedGet) — every get on {NODE}/bound/{doc_key} is a gated one, on issue AND retransmit', async () => {
+    const G = require('../lib/rtdb-gate'); const { c, db } = world(); await activate(db, c, 'factura', 'v001', VER());
+    const BOUND = `${ISS.NODE}/bound/${key('g1')}`;
+    let gets = 0; const gated = []; const ref = db.ref; const gg = G.gatedGet;
+    db.ref = (p) => { const r = ref(p); return p === BOUND ? Object.assign(Object.create(Object.getPrototypeOf(r)), r, { get: () => { gets += 1; return r.get(); } }) : r; };
+    G.gatedGet = (r) => { gated.push(G.pathOf(r)); return gg(r); };
+    try {
+      const a = await issue(db, c, F('g1')); const b = await issue(db, c, F('g1'));
+      assert.deepStrictEqual([a.outcome, b.outcome, a.binding.number, b.binding.number], ['issued', 'retransmit', 1, 1], 'premise: issue then retransmit, one number');
+    } finally { db.ref = ref; G.gatedGet = gg; }
+    assert.deepStrictEqual([gets, gated], [2, [BOUND, BOUND]], '🔴 ISS-GATED: every read of the committed binding is a gatedGet (no direct .get() on {NODE}/bound/{doc_key})');
+  });
 
   await cell('CLI-EXPIRY-WARN (advisor #533): the activation CLI warns, value-free, when the ACTIVE range\'s fecha límite is within 14 days (dry run and apply); 15 days ⇒ no warning; no date printed', async () => {
     for (const [fl, days] of [['2026-12-24', 10], ['2026-12-28', 14], ['2026-12-14', 0]]) {
@@ -296,7 +308,7 @@ const alerts = (db) => Object.keys(db.getAt('dispatcher_alerts') || {});
       for (const [why, args, env] of [['a well-formed pasted value as --project', ['activate', '--project', 'abcdef0123456789', '--type', 'factura', '--cv', 'v001', '--file', file], {}],
         ['a well-formed project variable that disagrees', ['activate', '--project', 'xpizza-delivery', '--type', 'factura', '--cv', 'v001', '--file', file], { GOOGLE_CLOUD_PROJECT: 'abcdef0123456789' }]]) {
         const r = exec(args, env);
-        assert.ok(r.code === 2 && /sherpa-cai: REFUSED — project_mismatch/.test(r.text), `🔴 CLI-EXEC: ${why} ⇒ exit 2 + project_mismatch`);
+        assert.ok(r.code === 2 && /sherpa-cai: REFUSED — project_guard_refused \(project_mismatch\)/.test(r.text), `🔴 CLI-EXEC: ${why} ⇒ exit 2 + the shared marker project_guard_refused (project_mismatch) (catalog/project-guard)`);
         for (const sec of SECRETS) assert.ok(!r.text.includes(sec), `🔴 CLI-EXEC: ${why} printed a value it must not`);
       }
       const r = exec(['activate', '--project', 'xpizza-delivery', '--type', 'factura', '--cv', 'v001', '--file', file, '--apply'], { FIREBASE_DATABASE_EMULATOR_HOST: '127.0.0.1:1' });

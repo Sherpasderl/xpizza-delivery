@@ -325,6 +325,10 @@
    "count": 2,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "fiscal/sherpa-issuer.js|issue|get|{}/bound/{}": {
+   "count": 1,
+   "disposition": "GATED-GET"
+  },
   "index.js|read|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -725,6 +729,10 @@
    "count": 1,
    "disposition": "GATED-LISTEN"
   },
+  "payments/bulk-discard.js|bulkDiscard|once|orders/{}": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
   "payments/review-attest.js|attestManualReview|once|orders/{}": {
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
@@ -798,6 +806,10 @@
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
   "payments/sdk/token-queue.js|drainProviderDeletes|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payments/sweep-exit.js|exitPastWindow|once|payment_attempts": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -1178,14 +1190,6 @@
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
   },
   "unassign-core.js|val|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "payments/bulk-discard.js|bulkDiscard|once|orders/{}": {
-   "count": 1,
-   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
-  },
-  "payments/sweep-exit.js|exitPastWindow|once|payment_attempts": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   }
@@ -1580,6 +1584,9 @@
   ],
   "factura/manual-core.js|voidManual": [
    "factura/manual-core.js|voidManual"
+  ],
+  "fiscal/sherpa-issuer.js|issue": [
+   "fiscal/sherpa-issuer.js|issue"
   ],
   "index.js|chargeOnlineApp.all": [
    "index.js|chargeOnlineApp.all"
