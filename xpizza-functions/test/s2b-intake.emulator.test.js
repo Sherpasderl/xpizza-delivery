@@ -164,14 +164,17 @@ async function wipe() {
     const TOKEN = { 'x-firebase-id-token': `u_${rid}` };
     const REDEEM = { redeem: { type: 'free_pizza_choice', item_id: 'Carnivora', name: 'Carnivora' } };
     const attempts = async () => Object.keys((await rtdb.ref('payment_attempts').get()).val() || {}).length;
-    const intakes = (dep, tag) => [
-      ['createOrder', () => post(app.createOrder, bodyOf(rid, `s2bi_${tag}_co`, 'cash', body, REDEEM), { ...stamp(dep), ...TOKEN }), `s2bi_${tag}_co`],
+    // entry-mode: a request stamped with an APP deployment IS an app order, and an app PICKUP is card only (owner 11-16) — so the app's
+    // cash intake is what the app sends, a DELIVERY to a confirmed pin (the Envío table is saved for those calls below)
+    const APP_DELIVERY = { order_type: 'delivery', lat: 14.1 + 1 / 111.195, lng: -87.2, pin_confirmed: true, address_details: 'casa azul' };
+    const intakes = (dep, tag, appDep = false) => [
+      ['createOrder', () => post(app.createOrder, bodyOf(rid, `s2bi_${tag}_co`, 'cash', body, { ...REDEEM, ...(appDep ? APP_DELIVERY : {}) }), { ...stamp(dep), ...TOKEN }), `s2bi_${tag}_co`],
       ['chargeOnlineOrder', () => post(app.chargeOnlineOrder, bodyOf(rid, `s2bi_${tag}_ch`, 'online', body, REDEEM), { ...stamp(dep), ...TOKEN }), `s2bi_${tag}_ch`],
-      ['quoteOrder', () => post(app.quoteOrder, { restaurant_id: rid, items: body.items, order_type: 'pickup' }, { ...stamp(dep), ...TOKEN }), null],
-      ['quoteRedemption', () => post(app.quoteRedemption, { restaurant_id: rid, items: body.items, ...REDEEM }, { ...stamp(dep), ...TOKEN }), null],
+      ['quoteOrder', () => post(app.quoteOrder, { restaurant_id: rid, items: body.items, order_type: 'pickup', ...(appDep ? { mode: 'pickup' } : {}) }, { ...stamp(dep), ...TOKEN }), null],   // the app's quote names its mode (capp-checkout quoteBody)
+      ['quoteRedemption', () => post(app.quoteRedemption, { restaurant_id: rid, items: body.items, ...REDEEM, ...(appDep ? { mode: 'pickup' } : {}) }, { ...stamp(dep), ...TOKEN }), null],
     ];
-    const positive = async (dep, tag, label) => {
-      for (const [ep, call, oid] of intakes(dep, tag)) {
+    const positive = async (dep, tag, label, appDep = false) => {
+      for (const [ep, call, oid] of intakes(dep, tag, appDep)) {
         await clean(); const r = await call();
         assert.strictEqual(r.status, 200, `${label} ${ep}: a valid authenticated request is admitted (${r.text.slice(0, 200)})`);
         if (ep === 'quoteOrder' || ep === 'quoteRedemption') assert.ok(r.json && r.json.ok === true, `${label} ${ep}: ok:true (${r.text.slice(0, 160)})`);
@@ -200,7 +203,8 @@ async function wipe() {
         const r = await post(app.createOrder, bodyOf(lm, 's2bi_adm_lm_minted', 'cash', formish), { ...stamp(dep), 'x-firebase-id-token': `u_${lm}` });
         assert.deepStrictEqual([r.status, r.json && r.json.error], [410, 'client_retired'], `🔴 ADMISSION la_musa form + minted id: ${r.text.slice(0, 160)}`);
         assert.strictEqual(await order('s2bi_adm_lm_minted'), null, '🔴 ADMISSION la_musa form + minted id: no order'); }
-      for (const id of [appDep.id, PLATFORM.nativeDeployment()]) await positive({ app: 'orders', id }, `ok_${id}`.replace(/[^A-Za-z0-9_]/g, '_'), `ADMISSION ON (${id})`);
+      await rtdb.ref('platform_config/delivery_pricing').set({ policy_version: 1, bands: [{ max_km: 2, cents: 3000 }], restaurants: { [rid]: { active: true, free_delivery: false } } });
+      for (const id of [appDep.id, PLATFORM.nativeDeployment()]) await positive({ app: 'orders', id }, `ok_${id}`.replace(/[^A-Za-z0-9_]/g, '_'), `ADMISSION ON (${id})`, true);
     } finally { SW.on = false; }
     ok('ADMISSION: OFF header-less is today on all 4 intakes; ON every stamped form deployment and a header-less request are 410 client_retired on all 4 (no order, no hold, no gateway call, no attempt), incl. La Musa\'s form with a minted id; the app + its native deployment are admitted on all 4');
   }

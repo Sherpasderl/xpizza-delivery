@@ -1,7 +1,7 @@
 'use strict';
 // ── PLAN-guest-checkout-server (r4) — the PURE core of the capp guest checkout. No I/O: the handlers (S1/S2) call these
 // inside their reads / RTDB transactions, and the unit tests exercise exactly the same functions.
-//   • isCappGuest(clientHdr, uid)            the S2 discriminator — deployment === 'orders-app' && uid === null, nothing else
+//   • (the guest discriminator is entry-mode.isAppGuest(mode, uid): the resolved mode + the verified uid)
 //   • budgetReserve(cur, now, signupSends)   the durable per-phone checkout send budget (otp_budget/{h}), a txn updater
 //   • ticketRecord(...) / ticketValid(...)   the order-id-bound checkout ticket (§1.3 / §2.3) — no state, a READ-ONLY check
 //   • signGrant / verifyGrant               the stateless signed SIGNUP GRANT (§2.5): HMAC(order_id ‖ phone_hash ‖ exp)
@@ -16,11 +16,8 @@ const ORDER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;   // the createOrder body rule (ind
 const HEX64_RE = /^[0-9a-f]{64}$/;
 const BUDGET = Object.freeze({ WINDOW: 10 * 60e3, MIN_GAP: 30e3, MAX_PER_WINDOW: 3 });   // the shared per-phone limits (otp-lib LIMITS)
 
-// S2 — keyed ONLY on the stamped deployment + an unresolved identity. An absent / malformed / unknown header is already null
-// from client-floor.readClientHeaders ⇒ false ⇒ today's behaviour exactly. Strict `=== null` (a member's uid is a string).
-function isCappGuest(clientHdr, uid) {
-  return !!clientHdr && clientHdr.deployment === CAPP_DEPLOYMENT && uid === null;
-}
+// The guest discriminator is entry-mode.isAppGuest(mode, uid): the RESOLVED entry mode + the verified uid (PLAN-5f-entry-mode-verified
+// r1 §1). The header-keyed isCappGuest that lived here is gone: a client header is never the authority.
 
 // S1 §1.2 — the checkout send budget, a PURE RTDB-transaction updater on otp_budget/{h} = {sends:[ts]}. `signupSends` is the
 // signup record's current otp/{h}.sends, read just before the txn (the ADVISOR-ACCEPTED union: non-durable, ≤1 overshoot).
@@ -36,7 +33,7 @@ function budgetReserve(cur, now, signupSends = []) {
 }
 
 // S2 §2.2 / §2.3 — the capp-guest gate's BODY refusals, in order (the ticket check is separate: it needs a read). Pure; the
-// gate calls it only when isCappGuest(…) is true, BEFORE any write. → a reason code | null.
+// gate calls it only when isAppGuest(…) is true, BEFORE any write. → a reason code | null.
 //   1. payment: anything but 'online' ⇒ guest_cash_not_allowed (guests are card-online only — D4 CLOSED, owner 10-27);
 //   2. scheduling requires an account (owner rule, S4 frame G = B): a body CARRYING scheduled_for (any non-empty value,
 //      even malformed) ⇒ guest_schedule_requires_account;
@@ -128,5 +125,5 @@ function verifyGrant(token, secret, nowMs) {
   } catch (_) { return bad('bad_format'); }
 }
 
-module.exports = { CAPP_DEPLOYMENT, TICKET_TTL_MS, GRANT_TTL_MS, BUDGET, ORDER_ID_RE, isCappGuest, guestBodyRefusal, budgetReserve, cartSigFieldsFromBody, cartFpFromBody,
+module.exports = { CAPP_DEPLOYMENT, TICKET_TTL_MS, GRANT_TTL_MS, BUDGET, ORDER_ID_RE, guestBodyRefusal, budgetReserve, cartSigFieldsFromBody, cartFpFromBody,
   ticketRecord, newTicketId, ticketKey, ticketValid, grantPayload, signGrant, verifyGrant };

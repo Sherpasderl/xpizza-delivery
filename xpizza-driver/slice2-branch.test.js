@@ -34,7 +34,7 @@ import { computeShiftCash } from './cash-helpers.js';
 // REAL displayOrderLabel — the observer's offer-expiry snapshot computes the banner's «#N» from it.
 import { displayOrderLabel } from './order-helpers.js';
 // Firebase-FREE real modules → imported REAL (not lifted): the writers' pure cores + the task/order constants.
-import { buildCompleteTaskUpdates, pickStackPointer, DRIVER_STATUS, ORDER_STATUS, TASK_STATUS, TASK_TYPE } from './driver-complete.js';
+import { buildCompleteTaskUpdates, pickStackPointer, isDeliveredByMe, orderIdFromTaskId, deliveryStillActionable, DRIVER_STATUS, ORDER_STATUS, TASK_STATUS, TASK_TYPE } from './driver-complete.js';   // V-6: lost-ack pre-read (isDeliveredByMe/orderIdFromTaskId) + the REAL post-gate revalidation (deliveryStillActionable)
 import { validPair } from './stack-validity.js';   // getDriverOrders (lifted below) references it for the stop_seq sort
 import { stackedTasksToAccept } from './stacking-helpers.js';
 
@@ -242,9 +242,10 @@ function buildRealSDK(fb) {
     + LIFTED.acceptSecondOrder + '\n' + LIFTED.completeTask + '\n' + LIFTED.pickupComplete + '\n'
     + 'return { getDriverOrders, acceptTask, acceptSecondOrder, completeTask, pickupComplete };';
   const names = ['db', 'ref', 'get', 'update', 'serverTimestamp', 'runTransaction', 'query', 'orderByChild', 'equalTo',
-    'stackedTasksToAccept', 'buildCompleteTaskUpdates', 'pickStackPointer', 'validPair', 'TASK_STATUS', 'TASK_TYPE', 'DRIVER_STATUS', 'ORDER_STATUS'];
+    'stackedTasksToAccept', 'buildCompleteTaskUpdates', 'pickStackPointer', 'validPair', 'isDeliveredByMe', 'orderIdFromTaskId', 'TASK_STATUS', 'TASK_TYPE', 'DRIVER_STATUS', 'ORDER_STATUS'];
   return (new Function(...names, body))(fb.db, fb.ref, fb.get, fb.update, fb.serverTimestamp, fb.runTransaction,
     fb.query, fb.orderByChild, fb.equalTo, stackedTasksToAccept, buildCompleteTaskUpdates, pickStackPointer, validPair,
+    isDeliveredByMe, orderIdFromTaskId,
     TASK_STATUS, TASK_TYPE, DRIVER_STATUS, ORDER_STATUS);
 }
 
@@ -316,6 +317,14 @@ function runReal({ seed: initial, driverState = { lat: 15.47, lng: -88.015, acti
     + DRV2_BLOCK + '\n'
     + EARN_INJECT + '\n'
     + 'let drv2SoloCancel = null; function drv2ClearReturnTarget(){} function drv2SessionTeardown(){} function drv2ArrivalAck(){ return false; } const DRV2_PAUSE_ENABLED = false;\n'
+    // V-6: the completion handler now consults the delivery-PIN gate + the post-gate revalidation before the money
+    // write. This harness tests the STACKED-BRANCH wiring (the drag reaches XPD.completeTask), not the gate internals
+    // (those are proven in delivery-pin-gate.host.test.js + driver-complete-lostack.test.js). Inject the PIN-OFF
+    // outcome: drv2DeliveryPinOk proceeds (no sheet), and the active, owned delivery is actionable — so the real
+    // handler falls straight through to completeTask exactly as before V-6. deliveryStillActionable is the REAL
+    // pure export (passed as a param below), so the stacked-branch cells exercise the real revalidation — a moved
+    // pointer / non-owned / non-actionable task still rejects (rule 29: a stub must never be laxer than production).
+    + 'async function drv2DeliveryPinOk(){ return true; }\n'
     + liftFn(MY_SCRIPT, 'shiftIdentity') + '\n'   // REAL shift-identity gate (reads driverState) — the resumen reuses it
     + 'let offerTakeoverGen=0,offerTakeoverTimer=null,offerTakeoverTaskId=null,offerConnHandler=null; function readyTimeLabel(){ return ""; } function mountOfferTakeover(){} function stopOfferTakeover(){} function applyOfflineBanner(){}\n'
     + liftConst(MY_SCRIPT, 'PAGOS_LIVE') + '\n' + liftConst(MY_SCRIPT, 'TAB_SHOW_PEDIDOS') + '\n' + liftConst(MY_SCRIPT, 'TAB_SHOW_GANANCIAS') + '\n'   // O6: the REAL production gating constants (lifted)
@@ -337,7 +346,7 @@ function runReal({ seed: initial, driverState = { lat: 15.47, lng: -88.015, acti
     'queueDetailHtml', 'phaseStripHtml', 'stopNavInfo', 'resolveVisibleLabels', 'overviewMapSvg', 'isStaleFix',
     'navBtnHtml', 'queuedPreviewHtml', 'coloniaOf', 'stopHeaderHtml', 'combinedPickupHtml', 'interludeHtml', 'cancelBannerHtml', 'offerScreenHtml', 'pickupSubLabel',
     'pickupToRestaurantHtml', 'pickupReviewHtml', 'soloPickupHeaderInfo', 'deliverySummaryHtml', 'readyTimeHHMM', 'computeShiftCash', 'contactRowHtml', 'waTemplatesHtml', 'offerExpiredBannerHtml', 'displayOrderLabel',
-    'renderIdleState', 'toast', 'resolveCompleteErrorMessage', 'CSS', '_driverState', '_rec', 'tabBarHtml'];
+    'renderIdleState', 'toast', 'resolveCompleteErrorMessage', 'CSS', '_driverState', '_rec', 'tabBarHtml', 'deliveryStillActionable'];
   const CSS = dom.window.CSS || { escape: (s) => String(s).replace(/[^\w-]/g, '\\$&') };
   const lsStore = {};   // per-harness in-memory localStorage (the real drv2ReadNavPref per-uid mirror)
   const localStorage = { getItem: (k) => (k in lsStore ? lsStore[k] : null), setItem: (k, v) => { lsStore[k] = String(v); }, removeItem: (k) => { delete lsStore[k]; } };
@@ -346,7 +355,7 @@ function runReal({ seed: initial, driverState = { lat: 15.47, lng: -88.015, acti
     queueDetailHtml, phaseStripHtml, stopNavInfo, resolveVisibleLabels, overviewMapSvg, isStaleFix,
     navBtnHtml, queuedPreviewHtml, coloniaOf, stopHeaderHtml, combinedPickupHtml, interludeHtml, cancelBannerHtml, offerScreenHtml, pickupSubLabel,
     pickupToRestaurantHtml, pickupReviewHtml, soloPickupHeaderInfo, deliverySummaryHtml, readyTimeHHMM, computeShiftCash, contactRowHtml, waTemplatesHtml, offerExpiredBannerHtml, displayOrderLabel,
-    renderIdleState, toast, resolveCompleteErrorMessage, CSS, driverState, rec, tabBarHtml);
+    renderIdleState, toast, resolveCompleteErrorMessage, CSS, driverState, rec, tabBarHtml, deliveryStillActionable);
   // Feed the observer the SAME live mock state getDriverOrders reads BEFORE every render (prod's allTasks/
   // allOrders are the live listener state; a captured ref would go stale when completeTask deletes the task legs).
   // Also merge the mock's drivers/{uid} record into driverState — in prod driverState IS that record, so
@@ -427,6 +436,14 @@ function run({ orders, driverState = null, dist = 999, latchInit = null, authGen
     + DRV2_BLOCK + '\n'
     + EARN_INJECT + '\n'
     + 'let drv2SoloCancel = null; function drv2ClearReturnTarget(){} function drv2SessionTeardown(){} function drv2ArrivalAck(){ return false; } const DRV2_PAUSE_ENABLED = false;\n'
+    // V-6: the completion handler now consults the delivery-PIN gate + the post-gate revalidation before the money
+    // write. This harness tests the STACKED-BRANCH wiring (the drag reaches XPD.completeTask), not the gate internals
+    // (those are proven in delivery-pin-gate.host.test.js + driver-complete-lostack.test.js). Inject the PIN-OFF
+    // outcome: drv2DeliveryPinOk proceeds (no sheet), and the active, owned delivery is actionable — so the real
+    // handler falls straight through to completeTask exactly as before V-6. deliveryStillActionable is the REAL
+    // pure export (passed as a param below), so the stacked-branch cells exercise the real revalidation — a moved
+    // pointer / non-owned / non-actionable task still rejects (rule 29: a stub must never be laxer than production).
+    + 'async function drv2DeliveryPinOk(){ return true; }\n'
     + liftFn(MY_SCRIPT, 'shiftIdentity') + '\n'   // REAL shift-identity gate the resumen reuses
     // REAL offer-takeover wiring so the cross-hub 2nd-order accept drives the REAL acceptSecondOrder over the mock;
     // only the 5 s repeat is stubbed (its own interval is tested in offer-takeover.test.js).
@@ -456,7 +473,7 @@ function run({ orders, driverState = null, dist = 999, latchInit = null, authGen
     'navBtnHtml', 'queuedPreviewHtml', 'coloniaOf', 'stopHeaderHtml', 'combinedPickupHtml', 'interludeHtml', 'cancelBannerHtml', 'offerScreenHtml', 'pickupSubLabel',
     'pickupToRestaurantHtml', 'pickupReviewHtml', 'soloPickupHeaderInfo', 'deliverySummaryHtml', 'readyTimeHHMM', 'computeShiftCash', 'contactRowHtml', 'waTemplatesHtml', 'offerExpiredBannerHtml', 'displayOrderLabel',
     'attachIncomingBannerHandlers', 'renderIdleState', 'toast', 'resolveCompleteErrorMessage', 'navigator', '_driverState', '_rec',
-    '_latchInit', '_authGen', 'tabBarHtml'];
+    '_latchInit', '_authGen', 'tabBarHtml', 'deliveryStillActionable'];
   const fn = new Function(...params, body);
   const api = fn(document, dom.window, $, XPD, { uid: 'drv' }, {}, {}, escapeHtml, ICONS,
     computeVuelto, scheduledBadge, singleOrderCardHtml, incomingBannerHtml, activeCardHtml, queueHtml,
@@ -464,7 +481,7 @@ function run({ orders, driverState = null, dist = 999, latchInit = null, authGen
     navBtnHtml, queuedPreviewHtml, coloniaOf, stopHeaderHtml, combinedPickupHtml, interludeHtml, cancelBannerHtml, offerScreenHtml, pickupSubLabel,
     pickupToRestaurantHtml, pickupReviewHtml, soloPickupHeaderInfo, deliverySummaryHtml, readyTimeHHMM, computeShiftCash, contactRowHtml, waTemplatesHtml, offerExpiredBannerHtml, displayOrderLabel,
     attachIncomingBannerHandlers, renderIdleState, toast, resolveCompleteErrorMessage, dom.window.navigator, driverState, rec,
-    latchInit, authGen, tabBarHtml);
+    latchInit, authGen, tabBarHtml, deliveryStillActionable);
 
   // Live observer state (Codex r1 P2-10): drv2Observe must see the SAME board state getDriverOrders reports, plus
   // the affirmative terminal status of any stop that LEFT the board. `terminal` persists a vanished order's

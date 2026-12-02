@@ -153,17 +153,19 @@ function textClipPage() {
 </script>`;
 }
 
-// ── Bounded Chrome: spawn (own group) + hard deadline that group-kills IMMEDIATELY (no pre-kill work). No profile
-//    deletion — only the test's own mkdtemp page dir is reaped (in finally). ──
+// ── Bounded Chrome: spawn (own group) + hard deadline that group-kills IMMEDIATELY (no pre-kill work). Its own mkdtemp
+//    profile is removed when Chrome closes; the test's own mkdtemp page dir is reaped (in finally). ──
 function runChrome(fileUrl) {
   return new Promise((resolve, reject) => {
-    const child = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--no-default-browser-check', '--window-size=1700,900', '--dump-dom', fileUrl], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    // its own per-run profile, removed when Chrome closes: two heavy slots side by side (emulator-ports.guard 2b)
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cashbar-chrome-'));
+    const child = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--window-size=1700,900', '--dump-dom', fileUrl], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
     let out = '', done = false;
     const finish = (fn, arg) => { if (done) return; done = true; clearTimeout(timer); fn(arg); };
     const timer = setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch (_) {} finish(reject, new Error(`Chrome exceeded the ${DEADLINE_MS}ms deadline (process group killed)`)); }, DEADLINE_MS);
     child.stdout.on('data', (d) => { out += d; });
-    child.on('error', (e) => finish(reject, e));
-    child.on('close', () => finish(resolve, out));
+    child.on('error', (e) => { fs.rmSync(profile, { recursive: true, force: true }); finish(reject, e); });
+    child.on('close', () => { fs.rmSync(profile, { recursive: true, force: true }); finish(resolve, out); });
   });
 }
 

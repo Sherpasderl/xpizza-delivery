@@ -195,7 +195,7 @@ function makeHonestDb(initial = {}, hooks = {}) {
         // An empty key throws, as the Admin SDK does (#371-1).
         return { startAt(x, key) { const b = prim(x, 'startAt'); if (key === undefined) return sel((y) => cmpV(y, b) >= 0);
           keyArg(key, 'startAt');
-          return sel((y, k) => { const c = cmpV(y, b); return c > 0 || (c === 0 && keyCmp(k, key) >= 0); }); }, equalTo(x) { const b = prim(x, 'equalTo'); return sel((y) => rank(y) === rank(b) && (b === null || y === b)); } };
+          return sel((y, k) => { const c = cmpV(y, b); return c > 0 || (c === 0 && keyCmp(k, key) >= 0); }); }, equalTo(x) { const b = prim(x, 'equalTo'); return sel((y) => rank(y) === rank(b) && (b === null || y === b)); }, endAt(x) { const b = prim(x, 'endAt'); return sel((y) => cmpV(y, b) <= 0); } };   // endAt: inclusive; an absent child (null) ranks first, so it is kept, as production
       },
       // a value-ordered page, as RTDB orders values: null < false < true < numbers < strings < objects, ties by key;
       // endAt is inclusive; a non-positive limit throws instead of returning everything

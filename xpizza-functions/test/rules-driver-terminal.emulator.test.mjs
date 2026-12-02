@@ -123,6 +123,7 @@ const driver = (rs, tag) => {
   return { uid, u: { [`drivers/${uid}`]: { name: tag, status: 'available', active: true } } };
 };
 // the REAL dispatcher cancel (cash; no provider call) — deps-injected exactly like test/cancel-order.emulator.test.js
+const G9B = {};   // per ruleset: the G9b order + account, for the closure's state evidence
 const realCancel = (rs, oid) => cancelOrderCore({ db: adb(rs), client: { voidTransaction: async () => ({ ok: true }) }, voidOrRefund, alert: async () => {}, serverTimestamp: now },
   { orderId: oid, actor: 'u_rh_dispatcher', reason: 'rh', now: Date.now(), claimId: `CID-${++seq}` });
 // fires `fn` ONCE, at the writer's first root multi-path update (after its reads, before submission)
@@ -228,11 +229,15 @@ const CASES = {
     const X = await client(rs, 'xpizza-driver', d.uid);
     return attempt('G9', () => X.completeTask(d.uid, `${o.oid}_delivery`));
   },
-  async G9b(rs) {  // kitchen+driver: the completion REPLAY over a real cancel stays EXEMPT (documented residual R-1)
+  // kitchen+driver: the completion REPLAY over a real cancel. Was residual R-1 («stays EXEMPT», plan r1.1 §8); CLOSED by V-6's rules
+  // (58f556129; DECISIONS 2026-11-27 «V-6 (b)»: cancelled is terminal for EVERY client writer, kitchen and dispatcher included).
+  // Asserted below as a declared closure: accepted on base, refused on cand, and the cancel's own state left intact.
+  async G9b(rs) {
     const d = driver(rs, 'g9b'); const o = order(rs, { status: 'out_for_delivery', pickupOwner: d.uid, deliveryOwner: d.uid, pickupStatus: 'completed', deliveryStatus: 'accepted' });
     await seed(rs, { ...d.u, ...o.u, [`kitchen/${d.uid}`]: true });
     const hooks = {}; const X = await client(rs, 'xpizza-driver', d.uid, hooks);
     onBatch(hooks, () => realCancel(rs, o.oid));
+    G9B[rs] = { oid: o.oid, uid: d.uid };
     return attempt('G9b', () => X.completeTask(d.uid, `${o.oid}_delivery`));
   },
   async G10(rs) {
@@ -367,7 +372,7 @@ const allRefused = (s) => String(s).split(',').every((x) => x.endsWith('refused'
 const allAccepted = (s) => String(s).split(',').every((x) => x.endsWith('accepted'));
 try {
   // ── GREEN: identical on base and cand ──
-  for (const g of ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G8', 'G9', 'G9b', 'G10', 'G10a', 'G11', 'G12']) {
+  for (const g of ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G8', 'G9', 'G10', 'G10a', 'G11', 'G12']) {
     const b = await CASES[g]('base'); const c = await CASES[g]('cand');
     results[g] = { base: b, cand: c };
     assert.strictEqual(c, b, `${g} GREEN: identical outcome on base and cand (base ${b}, cand ${c})`);
@@ -400,6 +405,19 @@ try {
     assert.ok(allAccepted(b), `${r} RED premise: ACCEPTED on base (${b})`);
     assert.ok(allRefused(c), `${r} RED: REFUSED on cand (${c})`);
     ok(`${r} RED — base ${b} · cand ${c}`);
+  }
+  { // ── R-1 CLOSED (V-6): the kitchen+driver completion replay over a REAL cancel — accepted on base (it reopened a cancelled order as
+    // delivered and stamped the money-grade delivered_by_driver_uid), refused whole on cand; the cancel's state stands ──
+    const b = await CASES.G9b('base'); const c = await CASES.G9b('cand');
+    results.G9b = { base: b, cand: c };
+    assert.ok(allAccepted(b), `G9b premise: ACCEPTED on base — the residual R-1 was real (${b})`);
+    assert.ok(allRefused(c), `G9b R-1 CLOSED: REFUSED on cand (${c})`);
+    const ev = async (rs) => { const { oid } = G9B[rs]; const o = (await adb(rs).ref(`orders/${oid}`).get()).val() || {}; const t = (await adb(rs).ref(`tasks/${oid}_delivery`).get()).val() || {};
+      return { status: o.status, stamped: o.delivered_by_driver_uid !== undefined, delivered_at: o.delivered_at !== undefined, task: t.status }; };
+    const eb = await ev('base'); const ec = await ev('cand');
+    assert.deepStrictEqual(ec, { status: 'cancelled', stamped: false, delivered_at: false, task: 'cancelled' }, `G9b cand: the order stays cancelled, no delivery stamp, the task stays cancelled (${JSON.stringify(ec)})`);
+    assert.ok(eb.status === 'delivered' && eb.stamped === true, `G9b base premise: the replay reopened the cancelled order as delivered WITH the driver stamp (${JSON.stringify(eb)})`);
+    ok(`G9b R-1 CLOSED — base ${b} (reopened: ${JSON.stringify(eb)}) · cand ${c} (${JSON.stringify(ec)})`);
   }
   assert.strictEqual(results.G13 && results.G13.cand, 'accepted', 'G13 the real refreshed pickupComplete recovers A on cand');
   ok('G13 recovery — cand accepted (A picked up, B stays cancelled)');

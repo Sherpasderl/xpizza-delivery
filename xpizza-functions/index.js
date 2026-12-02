@@ -797,7 +797,7 @@ createOrderApp.all('*', async (req, res) => {
   await restaurantRegistry().ready();
   const { restaurantId, error: ridError, defaulted: ridDefaulted } = resolveRestaurantId(body.restaurant_id, restaurantRegistry().known());
   if (ridError) return badRequest(res, ridError);
-  if (!ridDefaulted) console.log(`createOrder: restaurant_id=${restaurantId}`);
+  if (!ridDefaulted) console.log(`createOrder: restaurant_id=${restaurantId}`); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (createOrder), before the tip check and the guest gates
   const db = getDatabase(); const dpP = DW.loadPricing(db, restaurantId); if (TIP.refuse(res, body)) return;   // S2: a malformed tip / tip + reward → refused before any read, reserve or write · 1b-1: hoisted above validation (the RTDB alarm sink); S3a: the envío config read starts NOW, in parallel with the first reads
   const pricingTables = await resolvePricingTables(restaurantId);      // 2c: catalog-authoritative; null = fail-closed
   // 2c FAIL-CLOSED GUARD — the FIRST statement after the resolver, deliberately. Everything below can
@@ -863,14 +863,14 @@ createOrderApp.all('*', async (req, res) => {
       const dec = await getAuth().verifyIdToken(idTok);
       if (dec && dec.customer === true && dec.uid) {
         const tomb = await getDatabase().ref('deleted_uids/' + dec.uid).get();   // H10: a tombstoned account never re-accrues
-        customer_uid = attributionUid(dec, tomb.exists());
+        customer_uid = await require('./member-auth').cappMemberUid(getDatabase(), entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)
       }
     } catch (_) { /* malformed/expired/foreign/tomb-read-failure → ignore, treat as guest */ }
   }
   /* checkout:begin gate-create */
   // PLAN-guest-checkout-server r4 §2.3 INVARIANT: createOrder never places a capp-guest order — refused HERE, after identity and
   // BEFORE the existence read and every write. Forms + members: null with zero I/O (checkout-guest-gate.js).
-  const cappGuestRefusal = require('./checkout-guest-gate').createOrderRefusal(clientHdr, customer_uid, body);
+  const cappGuestRefusal = require('./checkout-guest-gate').createOrderRefusal(entryMode.mode, customer_uid, body);
   if (cappGuestRefusal) return res.status(400).json({ error: cappGuestRefusal });
   /* checkout:end gate-create */
 
@@ -1291,7 +1291,7 @@ createOrderApp.all('*', async (req, res) => {
        reason: bind what the order was agreed against to the order itself. */
     if (quoteProvenance) heldUpdates[`orders/${orderId}`].quote = quoteProvenance;
     require('./marketing/audience-place').stampCash(heldUpdates, orderId, dq, Date.now());   // offer-audience: the signed codes + the deadline index, same update
-    heldUpdates[LA().allocPath(orderId)] = LA().snapshotOf(heldUpdates[`orders/${orderId}`], LA().modeOf({ body, clientHdr }));   // LEDGER S1: rides the held order's own multi-path update
+    heldUpdates[LA().allocPath(orderId)] = LA().snapshotOf(heldUpdates[`orders/${orderId}`], LA().modeOf({ body, clientHdr })); Object.assign(heldUpdates, await require('./delivery-pin').pinUpdatesFor(db, orderId, heldUpdates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the held order's own multi-path update
     try {
       await db.ref().update(heldUpdates);
       console.log(`createOrder: HELD scheduled ${orderType} order ${orderId} for ${scheduledForRaw} (release ${releaseAt})`);
@@ -1340,7 +1340,7 @@ createOrderApp.all('*', async (req, res) => {
      reason: bind what the order was agreed against to the order itself. */
   if (quoteProvenance) updates[`orders/${orderId}`].quote = quoteProvenance;
   require('./marketing/audience-place').stampCash(updates, orderId, dq, Date.now());   // offer-audience: the signed codes + the deadline index, same update
-  updates[LA().allocPath(orderId)] = LA().snapshotOf(updates[`orders/${orderId}`], LA().modeOf({ body, clientHdr }));   // LEDGER S1: rides the order's own multi-path update
+  updates[LA().allocPath(orderId)] = LA().snapshotOf(updates[`orders/${orderId}`], LA().modeOf({ body, clientHdr })); Object.assign(updates, await require('./delivery-pin').pinUpdatesFor(db, orderId, updates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the order's own multi-path update
 
   try {
     await db.ref().update(updates);
@@ -1432,7 +1432,7 @@ createOrderApp.all('*', async (req, res) => {
     result: shadowResult,
   });
 
-  return res.status(200).json({ ok: true, order_id: orderId, tracking_token: trackingToken });
+  return res.status(200).json({ ok: true, order_id: orderId, tracking_token: trackingToken, ...(require('./order-private').noStore(res, await require('./order-private').placementFields(db, { orderId, record: updates[`orders/${orderId}`], mode: LA().modeOf({ body, clientHdr }), now: Date.now() }))) });
 });
 
 // Error middleware: catches SyntaxError / 'entity.parse.failed' from the
@@ -1548,7 +1548,7 @@ chargeOnlineApp.all('*', async (req, res) => {
   await restaurantRegistry().ready();
   const { restaurantId, error: ridError, defaulted: ridDefaulted } = resolveRestaurantId(body.restaurant_id, restaurantRegistry().known());
   if (ridError) return badRequest(res, ridError);
-  if (!ridDefaulted) console.log(`chargeOnlineOrder: restaurant_id=${restaurantId}`);
+  if (!ridDefaulted) console.log(`chargeOnlineOrder: restaurant_id=${restaurantId}`); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (chargeOnlineOrder), before the tip check and the guest gates
   const db = getDatabase(); const dpP = DW.loadPricing(db, restaurantId); if (TIP.refuse(res, body)) return;   // S2: a malformed tip / tip + reward → refused before any read, reserve or write · 1b-1: hoisted above validation (the RTDB alarm sink); S3a: the envío config read starts NOW, in parallel with the first reads
   const pricingTables = await resolvePricingTables(restaurantId);      // 2c: catalog-authoritative; null = fail-closed
   // 2c FAIL-CLOSED GUARD — first statement after the resolver, ahead of pending-order assembly, the
@@ -1587,8 +1587,8 @@ chargeOnlineApp.all('*', async (req, res) => {
   // PLAN-guest-checkout-server §2.2 (Codex r1 P2-4): a capp GUEST's non-online body is answered with its typed reason, not the
   // generic online-only 400 below. Only a request stamped orders-app pays the identity check here (the handler's own rules,
   // checkout-guest-gate.js chargeUidOf); forms do no I/O and members get the line below, byte-identical.
-  if (fields.payment_method !== 'online' && clientHdr.deployment === 'orders-app'
-    && (await require('./checkout-guest-gate').chargeUidOf(req, { getAuth, getDatabase, attributionUid })) === null) {
+  if (fields.payment_method !== 'online' && entryMode.mode === 'app'
+    && (await require('./checkout-guest-gate').chargeUidOf(req, { getAuth, getDatabase, attributionUid, mode: entryMode.mode })) === null) {
     return res.status(400).json({ error: 'guest_cash_not_allowed' });
   }
   /* checkout:end gate-method */
@@ -1622,7 +1622,7 @@ chargeOnlineApp.all('*', async (req, res) => {
           const dec = await getAuth().verifyIdToken(idTok);
           if (dec && dec.customer === true && dec.uid) {
             const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));
-            return attributionUid(dec, tomb.exists());
+            return require('./member-auth').cappMemberUid(getDatabase(), entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)
           }
           return null;
         })(),
@@ -1635,7 +1635,7 @@ chargeOnlineApp.all('*', async (req, res) => {
   // DIRECTLY, before any write. Forms + members: null with zero I/O. otp-lib loads lazily (guest path only).
   let cappGuest = null;
   try {
-    cappGuest = await require('./checkout-guest-gate').chargeGate({ clientHdr, uid: customer_uid, body, rid: restaurantId, orderId, db,
+    cappGuest = await require('./checkout-guest-gate').chargeGate({ mode: entryMode.mode, uid: customer_uid, body, rid: restaurantId, orderId, db,
       now: Date.now(), OTP: { phoneHash: (d) => require('./otp-lib').phoneHash(d) }, normalizePhone: require('./whatsapp').normalizePhone });
   } catch (e) {
     console.error(`chargeOnlineOrder: capp-guest gate failed for ${orderId}`, e.message);
@@ -2253,7 +2253,7 @@ chargeOnlineApp.all('*', async (req, res) => {
       deliveryResume: (o) => DW.deliveryResumeRefusal(db, o, dpP),   // asm7 gate P1: the stored order's delivery facts, Envío's ONE guard, the request's ONE pricing read
       answerRefusal: (r) => ({ respond: acquireRefusal(r) }),
     });
-    return fin.respond ? fin.respond(res) : res.status(fin.status).json(fin.body);
+    if (!fin.respond && fin.status === 200 && fin.body && typeof fin.body === 'object') Object.assign(fin.body, require('./order-private').noStore(res, await require('./order-private').placementFields(db, { orderId, record: pendingOrderRecord, mode: LA().modeOf({ sdk: true, body, clientHdr }), guest: cappGuest && cappGuest.guest, now: Date.now() }))); return fin.respond ? fin.respond(res) : res.status(fin.status).json(fin.body);
   }
 
   // Acquire the hosted-charge lock + attempt (create-claim state machine; HOSTED-PAYMENT-PLAN.md).
@@ -2288,7 +2288,7 @@ chargeOnlineApp.all('*', async (req, res) => {
     await releaseHoldIfOwned();
     return acquireRefusal(acq)(res);
   }
-  /* ── 1C TASK 5 — THE CARD-PATH MONEY DECISION, AS ONE RUNNABLE UNIT ─────────────────────────
+  await require('./delivery-pin').pinAfterAcquire(db, orderId, pendingOrderRecord, LA().modeOf({ body, clientHdr }), Date.now()); /* V-6: the PIN after a successful acquire (advisor 11-27) */ /* ── 1C TASK 5 — THE CARD-PATH MONEY DECISION, AS ONE RUNNABLE UNIT ─────────────────────────
      resolveAndIssueHostedCheckout owns: what to do about the acquire outcome, the confirmed-net gate,
      the gated-vs-outgoing amount binding, the gateway call, and every post-claim bailout. It is built
      here and invoked below, once the request fields exist.
@@ -2304,7 +2304,7 @@ chargeOnlineApp.all('*', async (req, res) => {
     acq, orderId, log: console, dropOwnStamps: () => DW.dropOwnStamps(db, fields.customer_phone ? rateLimitKey(fields.customer_phone) : null, orderId),   // envío limit r5 §2.4: the backstop's compensation
     totalCents: effBreakdown.total_cents,   // the SERVER total: gated against, and charged — one value, named once
     releaseHold: releaseHoldIfOwned,            // owned-only: a reused / in-progress hold is preserved
-    retireAttempt: (aid, reason) => retireUnissuedAttempt(db, aid, reason, Date.now()),
+    retireAttempt: (aid, reason, ev) => retireUnissuedAttempt(db, aid, reason, Date.now(), ev),   // + the create evidence (pending-sweep r3, Codex #203 P1-2)
     // 🔴 ONE number. The module passes back the very total it will charge, so the gate cannot be
     // checking a different figure from the one that travels to PixelPay.
     runGate: (recordedTotalCents) => runGate(recordedTotalCents, releaseHoldIfOwned),
@@ -2432,7 +2432,7 @@ chargeOnlineApp.all('*', async (req, res) => {
     poll_token: pollToken,
     checkout_url: hosted.url,
     /* checkout:begin gate-grant-field */
-    ...(cappGrant ? { signup_grant: cappGrant } : {}),
+    ...(cappGrant ? { signup_grant: cappGrant } : {}), ...(require('./order-private').noStore(res, await require('./order-private').placementFields(db, { orderId, record: pendingOrderRecord, mode: LA().modeOf({ body, clientHdr }), guest: cappGuest && cappGuest.guest, now: Date.now() }))),
     /* checkout:end gate-grant-field */
     payment_status: 'pending'
   });
@@ -2929,7 +2929,7 @@ exports.sweepStalePending = onSchedule(
   async () => {
     const db = getDatabase();
     const now = Date.now();
-    const GRACE_MS = 15 * 60 * 1000;   // PixelPay retries the callback 3x/15min after expiry
+    const GRACE_MS = 15 * 60 * 1000; const SX = require('./payments/sweep-exit');   // PixelPay retries the callback 3x/15min after expiry; SX = pending-sweep r3 (the window + the ONE exit: D1 discard or park; same line: index.js positions are pinned)
     const RESOLVE_STALE_MS = 10 * 60 * 1000;   // recover a CRASHED resolve: >> the 60s fn timeout so an in-flight resolve is never reverted
     const PAID_STRAND_GRACE_MS = 20 * 60 * 1000;   // N2: a paid order still unrecovered after 20min of re-drives → flag a human
     const snap = await db.ref('orders').orderByChild('status').equalTo('pending_payment').once('value');
@@ -2946,11 +2946,11 @@ exports.sweepStalePending = onSchedule(
         await recoverStaleResolve(resolveDeps(db), orderId, order, now, RESOLVE_STALE_MS); // [D] phase-aware CAS recovery
         continue;
       }
-      if (MR.isStatusChangeClosedToAutomation(order.payment_status)) continue; // skip terminal / manual_reconciliation
+      if (MR.isStatusChangeClosedToAutomation(order.payment_status)) { await require('./payments/manual-aging').noteManualAging(db, { orderId, order, now, alert: (k, d) => paymentAlert(db, k, d) }); continue; } // skip terminal / manual_reconciliation · R2 (pending-sweep): a person's queue ≥ 48 h ⇒ one dispatcher alert per HN day, never a change
       const attempt = order.active_attempt_id
         ? (await db.ref(`payment_attempts/${order.active_attempt_id}`).once('value')).val()
         : null;
-      if (!attempt) { left++; continue; } if (attempt.status === 'capturing' || attempt.status === 'capture_unverified') { if (await escalateStaleCapture(confirmDeps(db), { orderId, attemptId: order.active_attempt_id, now })) flagged++; else left++; continue; }   // a lost/crashed SDK capture → durable manual escalation (never re-captured, never declined)
+      const toPerson = async (reason) => { try { const r = await SX.exitPastWindow(db, { orderId, order, now, reason }); if (r === 'noop') left++; else flagged++; } catch (e) { console.error('sweep: exit failed', e && e.message); } }; if (!attempt) { if (SX.pastWindow(order, null, now)) await toPerson('sweep_unclassified', 'hosted_unclassified_pending', false); else left++; continue; } if (attempt.status === 'capturing' || attempt.status === 'capture_unverified') { if (await escalateStaleCapture(confirmDeps(db), { orderId, attemptId: order.active_attempt_id, now })) flagged++; else left++; continue; }   // a lost/crashed SDK capture → durable manual escalation (never re-captured, never declined)   // pending-sweep r3: toPerson = ONE exit (D1 discard, else park; no ids in the log)
       if (attempt.hosted_state === 'paid') {
         // N2: a paid hosted attempt whose ORDER is still pending_payment (not confirmed/materialized) is STRANDED
         // — the webhook captured the money but confirmAndMaterialize threw before the confirm-claim committed →
@@ -2988,15 +2988,15 @@ exports.sweepStalePending = onSchedule(
       if (attempt.hosted_state === 'creating' || attempt.hosted_state === 'created') {
         const expires = Number(attempt.hosted_expires_at) || 0;
         if (expires && now > expires + GRACE_MS) {
-          try {
-            await db.ref(`payment_attempts/${order.active_attempt_id}`).update({ hosted_state: 'manual_reconciliation', manual_reason: 'stale_no_callback', flagged_at: now });
-            await holdRedemptionForManual(db, { orderId, order, now, alert: (k, d) => paymentAlert(db, k, d) });   // [B] stale hosted (POSSIBLY paid + hold is EXPIRED → sweep-eligible): secure held_paid; if a release-sweep race already freed it, ALERT (reward_hold_lost_possibly_paid) — never a silent mint
-            await db.ref(`orders/${orderId}`).update({ payment_status: 'manual_reconciliation' });
-            await paymentAlert(db, 'hosted_stale_no_callback', { orderId, total: order.total || null });
-            flagged++;
-          } catch (e) { console.error(`sweep: flag failed ${orderId}`, e.message); }
-        } else { left++; }
-      } else { left++; }
+          // [B] stale hosted (an ISSUED checkout, POSSIBLY paid — D2) → a person: ONE guarded park (payments/sweep-exit.js parkForPerson):
+          // manual_reconciliation + sweep_park { reason }. The hold stays safe while parked (sweepStaleReservations never releases an ambiguous
+          // hold); Central lists it at once; reconcilePayments re-raises it daily. No PixelPay lookup can prove it unpaid today (PLAN r3 §2).
+          await toPerson('stale_no_callback', 'hosted_stale_no_callback', true);
+          // pending-sweep r3 (owner 11-19): L3 a creating/created attempt with NO expiry, and L4 any other state (failed_create, …), past the window:
+          // PROVABLY never issued over the order's FULL attempt history (D1) → discarded as «Descartar»; anything else → parked (rule 17).
+          // Inside the window they are left for the live flow, as before. L1 (no attempt record) takes the same exit on the line above.
+        } else if (!expires && SX.pastWindow(order, attempt, now)) { await toPerson('sweep_unclassified', 'hosted_unclassified_pending', true); } else { left++; }
+      } else if (SX.pastWindow(order, attempt, now)) { await toPerson('sweep_unclassified', 'hosted_unclassified_pending', true); } else { left++; }
     }
     // [A — ledger atomicity] heal any durable ledger-repair records (a cancel whose earn-clawback/redemption-
     // reversal failed): re-run both reversals (idempotent), clear when consistent. Fail-open — never breaks the sweep.
@@ -3309,6 +3309,7 @@ exports.resolveManualReconciliation = onRequest(
     return res.status(result.status).json(result.body);
   }
 );   exports.attestManualReview = require('./payments/review-attest').endpoint({ onRequest, authorize: authorizeDispatcherActionWithUid, getDatabase, sanitizeText }); exports.markReviewEpisodeOnPaymentStatus = onValueWritten({ ref: '/orders/{orderId}/payment_status', region: 'us-central1', retry: true, timeoutSeconds: 60 }, (event) => require('./payments/review-attest').onPaymentStatus(getDatabase(), { orderId: event.params.orderId, before: event.data.before.val(), after: event.data.after.val(), eventTime: Date.parse(event.time) }));   // «Marcar como revisado» (owner 11-19, option B): a recorded attestation only
+exports.bulkDiscardStaleCheckouts = require('./payments/bulk-discard').endpoint({ onRequest, authorize: authorizeDispatcherActionWithUid, getDatabase, resolveDeps, sanitizeText });   // bulk «Descartar» (PLAN-5f-bulk-descartar r0): a loop over the single «Descartar» core   (asm15: on its OWN line — main's «Marcar como revisado» export took the line the approved branch appended to, and its layer pins that line)
 
 // ============================================================
 // materializeOnConfirm — recovery trigger (crash between confirm-claim + materialize)
@@ -4458,7 +4459,7 @@ const ingestRate = new Map();                     // uid -> { count, windowStart
 exports.startDriverShift = onCall({ region: 'us-central1' }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Sign in required');
-  await assertDriverCallerActive(uid, request.auth?.token, { db: getDatabase(), auth: getAuth(), HttpsError });   // S1a §6
+  await assertDriverCallerActive(uid, request.auth?.token, { db: getDatabase(), auth: getAuth(), HttpsError }); await require('./driver-consent').assertContactConsent(getDatabase(), uid, HttpsError);   // S1a §6; V-7: the contact-consent gate (flagged)
   const crypto = require('crypto');
   const db = getDatabase();
   const svcDb = await pickHandle(db);   // S1a §3 — the shift-open write is rules-bound (new-shift transition gate)
@@ -4568,7 +4569,7 @@ exports.approveDriver = onCall({ region: 'us-central1' }, async (request) => {
   const uid = request.auth?.uid; const db = getDatabase(); const auth = getAuth();
   await adminOps.assertAdminEnabled(db, HttpsError);
   await adminOps.assertDispatcherCaller(uid, request.auth?.token, { db, auth, HttpsError });   // S1b §2.0 dispatcher gate
-  return adminOps.approveDriver({ uid: request.data?.uid, actorUid: uid }, { db, auth, HttpsError, now: Date.now() });
+  return adminOps.approveDriver({ uid: request.data?.uid, actorUid: uid, firstName: request.data?.first_name }, { db, auth, HttpsError, now: Date.now() });   // first_name OPTIONAL (PLAN-3a-capp-member-reads (5))
 });
 
 exports.setDriverSuspended = onCall({ region: 'us-central1' }, async (request) => {
@@ -4592,6 +4593,15 @@ exports.reactivate = onCall({ region: 'us-central1' }, async (request) => {
   await adminOps.assertAdminEnabled(db, HttpsError);
   await adminOps.assertDispatcherCaller(uid, request.auth?.token, { db, auth, HttpsError });   // S1b §2.0 dispatcher gate
   return adminOps.reactivate({ uid: request.data?.uid, actorUid: uid }, { db, auth, HttpsError, now: Date.now() });
+});
+
+// PLAN-3a-capp-member-reads (5): set / replace a driver's customer-facing FIRST NAME (driver_accounts/<uid>/first_name — what the
+// customer's rating sheet shows as «Tu repartidor, {Nombre}»). Dispatcher-gated like every S1b op.
+exports.setDriverFirstName = onCall({ region: 'us-central1' }, async (request) => {
+  const uid = request.auth?.uid; const db = getDatabase(); const auth = getAuth();
+  await adminOps.assertAdminEnabled(db, HttpsError);
+  await adminOps.assertDispatcherCaller(uid, request.auth?.token, { db, auth, HttpsError });   // S1b §2.0 dispatcher gate
+  return adminOps.setDriverFirstName({ uid: request.data?.uid, actorUid: uid, firstName: request.data?.first_name }, { db, auth, HttpsError, now: Date.now() });
 });
 
 // Auth-sync sweep — ALL accounts (small count), every 15 min, runs regardless of the kill switch so a crashed
@@ -5758,7 +5768,7 @@ exports.onIncomingWhatsApp = onRequest(
     }
 
     const event = req.body || {};
-    const data = event.data || {};
+    const data = await require('./inbound-redact').redactEventData(getDatabase(), event.data || {});   // #436 P2-8 (r4.2 §2.6): an active PIN never reaches a sink
 
     // Auto-mute SET: a HUMAN staff reply from the WhatsApp app arrives as message_create with
     // self:false (the bot's own API sends are self:true → skipped). Mark the CUSTOMER (data.to) muted
@@ -7385,7 +7395,7 @@ exports.quoteOrder = onRequest(
       if (CF.isBelowFloor(clientHdr, 'orders', ordersFloor)) return CF.updateRequired(res, 'orders', ordersFloor);
       const body = req.body || {};
       const { restaurantId, error: ridError } = resolveRestaurantId(body.restaurant_id, restaurantRegistry().known());
-      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError });
+      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError }); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ ok: false, error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (quoteOrder), before the tip check and the guest gates
 
       // Public + unauthenticated (a non-redemption cart's price is not user-specific), so it is
       // rate-limited like the other public endpoints.
@@ -7451,7 +7461,7 @@ exports.quoteRedemption = onRequest(
       if (CF.isBelowFloor(clientHdr, 'orders', ordersFloor)) return CF.updateRequired(res, 'orders', ordersFloor);
       const body = req.body || {};
       const { restaurantId, error: ridError } = resolveRestaurantId(body.restaurant_id, restaurantRegistry().known());
-      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError });
+      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError }); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ ok: false, error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (quoteRedemption), before the tip check and the guest gates
       const db = getDatabase(); const dpP = DW.loadPricing(db, restaurantId);   // S3a: envío config read in parallel with the auth reads
       // Verified non-guest uid — SAME as intake (customer:true + tombstone check); a client-supplied uid is never used.
       let customerUid = null;
@@ -7461,7 +7471,7 @@ exports.quoteRedemption = onRequest(
           const dec = await getAuth().verifyIdToken(idTok);
           if (dec && dec.customer === true && dec.uid) {
             const tomb = await db.ref('deleted_uids/' + dec.uid).get();
-            customerUid = attributionUid(dec, tomb.exists());
+            customerUid = await require('./member-auth').cappMemberUid(db, entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)
           }
         } catch (_) { customerUid = null; }   // malformed/expired/foreign/tomb-read-failure → guest
       }
@@ -7504,26 +7514,7 @@ const ACCOUNT = require('./account-lib');
 
 exports.deleteAccount = onRequest(
   { region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 },
-  async (req, res) => {
-    try {
-      if (req.method !== 'POST') return res.status(405).json({ ok: false });
-      const idTok = req.get('x-firebase-id-token');
-      if (!idTok) return res.status(401).json({ ok: false });
-      let dec;
-      try { dec = await getAuth().verifyIdToken(idTok); }
-      catch (_) { return res.status(401).json({ ok: false }); }
-      if (!dec || dec.customer !== true || !dec.uid) return res.status(403).json({ ok: false });
-      const uid = dec.uid;   // only ever the CALLER's own account — a client can't pass someone else's uid
-      const db = getDatabase();
-      const pHash = (await db.ref(`user_profiles/${uid}/phone_hash`).get()).val();
-      await SE.deleteAccountCore(db, ACCOUNT, { uid, phoneHash: pHash, now: Date.now() });   // signup BC2: tombstone first, today's removals, auth_links
-      console.log(`deleteAccount: cleared account ${uid}`);
-      return res.status(200).json({ ok: true });
-    } catch (e) {
-      console.error('deleteAccount', e);
-      return res.status(500).json({ ok: false });
-    }
-  }
+  require('./account-delete').makeDeleteAccountHandler({ getAuth, getDatabase }),   // S-3 (PLAN-capp-C1 r3 §4.4 / §4.8): POST refuses mid-order; GET = status
 );
 
 // Inactivity-aging sweep (H9) — a scheduled server-side prune of accounts dormant > ~6 months, so a
@@ -7544,10 +7535,10 @@ exports.pruneInactiveAccounts = onSchedule(
     const cutoff = Date.now() - ACCOUNT.INACTIVE_MS;
     /* signup:begin prune */
     // each account: its BC2 tombstone first — it aborts when a login refreshed last_active since the read above — then removal
-    let count = 0;
-    for (const c of ACCOUNT.pruneCandidates(snap.val(), cutoff)) {
-      if (await SE.deleteAccountCore(db, ACCOUNT, { uid: c.uid, phoneHash: c.phoneHash, now: Date.now(), sweepCutoff: cutoff })) count++;
-    }
+    // S-3 (r3 §4.6): every requested account completes once nothing blocks; an inactive account with an order in progress is skipped
+    const sw = await require('./account-delete').sweepAccounts(db, snap.val(), cutoff, Date.now());
+    const count = sw.removed;
+    if (sw.requestedDone || sw.skipped) console.log(`pruneInactiveAccounts: ${sw.requestedDone} requested deletion(s) completed, ${sw.skipped} skipped (order in progress)`);
     const resid = await SE.pruneResidual(db);   // links that raced a deletion (inert at login) + expired challenges / tickets
     if (resid.deadLinks || resid.expired) console.log(`pruneInactiveAccounts: residual ${resid.deadLinks} dead link(s), ${resid.expired} expired row(s)`);
     /* signup:end prune */
@@ -7914,6 +7905,18 @@ exports.useMyAddress = onRequest(
   { region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 },
   require('./my-address').makeMyAddress({ getDatabase, getAuth, checkRateLimit }).useMyAddress,
 );
+// V-10 (PLAN-capp-v6-gaps-r4): the capp removes ONE saved address — useMyAddress's CAS + parent transaction; deleting the selection
+// clears it and bumps the rev in the same write
+exports.deleteMyAddress = onRequest(
+  { region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 },
+  require('./my-address').makeDeleteMyAddress({ getDatabase, getAuth, checkRateLimit }).deleteMyAddress,
+);
+// V-10 (PLAN-capp-v6-gaps-r4; owner-approved mockup C9wiJNfW): the capp edits ONE saved address — {label, details} and the pin unit
+// {detected, lat, lng}; the same CAS + parent transaction; an edit of the selection bumps the rev
+exports.editMyAddress = onRequest(
+  { region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 },
+  require('./my-address').makeEditMyAddress({ getDatabase, getAuth, checkRateLimit }).editMyAddress,
+);
 // S-B (NOTE-S-B-aggregates-build): the INCREMENTAL public_stats producer — closes each complete HN day from rating_index (the
 // fulfilled-order log) into a server-only bucket, sums 30 / 90 days, publishes counts only; repeat-customer keys are HMAC'd under an
 // OTP_SALT-derived key (HKDF) and expire with their 90-day bucket. A per-rid failure is LOUD and never blocks the other restaurants.
@@ -7960,3 +7963,22 @@ exports.getCustomerPushPrefs = onRequest(
   CUSTOMER_PUSH.getCustomerPushPrefs,
 );
 /* checkout:end endpoints */
+
+// V-6 delivery PIN on high-value capp orders (PLAN-capp-v6-gaps-r4 V-6): the driver's verify / state reads, Central's audited override
+// (delivery-pin-endpoints.js over delivery-pin.js's cores), and the terminal purge of the PIN value (decision + audit kept)
+const PIN_EP = require('./delivery-pin-endpoints').makePinEndpoints({ getAuth, getDatabase, authorizeDispatcher: authorizeDispatcherActionWithUid });
+exports.verifyDeliveryPin = onRequest({ region: 'us-central1', cors: true, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, PIN_EP.verifyDeliveryPin);
+exports.deliveryPinState = onRequest({ region: 'us-central1', cors: true, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, PIN_EP.deliveryPinState);
+exports.overrideDeliveryPin = onRequest({ region: 'us-central1', cors: true, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, PIN_EP.overrideDeliveryPin);
+exports.projectDeliveryPin = onValueWritten({ ref: '/delivery_pins/{orderId}', region: 'us-central1', retry: true }, async (event) => { await require('./delivery-pin').projectPin(getDatabase(), event.params.orderId); });   // r4.2 §2.5 the audit / alert / active-index projector
+exports.pinOnOrderStatus = onValueWritten({ ref: '/orders/{orderId}/status', region: 'us-central1', retry: true }, async (event) => {
+  const status = event.data.after.val();
+  try { await require('./delivery-pin').pinOnOrderStatus(getDatabase(), event.params.orderId, status, Date.now()); if (require('./sweep-pending').HEAL_TERMINAL_STATUSES.has(status)) await require('./order-private').revokeGuestKeys(getDatabase(), event.params.orderId); } catch (e) { console.error('pinOnOrderStatus: purge failed', e && e.code ? e.code : 'error'); throw e; }
+});
+// the PIN setting in the portal's Sherpa-admin area (the Envío gate admit(), CAS on version; the portal field is portal-ui's)
+const PIN_ADMIN = require('./delivery-pin-admin').makePinAdmin({ verifyIdToken: (t) => getAuth().verifyIdToken(t), getDatabase });
+exports.getDeliveryPinConfig = onRequest({ region: 'us-central1', cors: require('./portal/origins').PORTAL_ORIGINS, timeoutSeconds: 30, memory: '256MiB', maxInstances: 2 }, PIN_ADMIN.getDeliveryPinConfig);
+exports.setDeliveryPinConfig = onRequest({ region: 'us-central1', cors: require('./portal/origins').PORTAL_ORIGINS, timeoutSeconds: 30, memory: '256MiB', maxInstances: 2 }, PIN_ADMIN.setDeliveryPinConfig);
+// §P the owner-checked private read (PLAN-capp-v6-gaps-r4 §P): the PIN + the consenting driver's phone, to the order's owner only
+const ORDER_PRIVATE = require('./order-private').makeOrderPrivate({ verifyIdToken: (t) => getAuth().verifyIdToken(t), getDatabase });
+exports.getOrderPrivate = onRequest({ region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, ORDER_PRIVATE.getOrderPrivate);

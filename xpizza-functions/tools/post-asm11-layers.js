@@ -13,8 +13,8 @@
 const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
 // (payouts-s3 is declared before the INNER layers it landed after: its ONE hunk is a pure insertion, so it is a HUNK — and every HUNK layer
-// precedes the INNER tail; its line sits after every older index.js hunk, so the per-file diff order still holds)
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'rtdb-gate', 'staff-push-s2', 'staff-push-b3']);
+// precedes the INNER tail; its line sits after every older index.js hunk and before v6-pin's, so the per-file diff order still holds)
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 'staff-push-s2', 'staff-push-b3']);
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -113,6 +113,55 @@ const HUNKS = Object.freeze([
   "file": "index.js",
   "now": "exports.recordCashHandoff = require('./payouts/functions').recordCashHandoff; exports.myPendingCardConfirms = require('./payouts/functions').myPendingCardConfirms; exports.correctCardConfirm = require('./payouts/functions').correctCardConfirm; exports.deriveEvidence = require('./payouts/functions').deriveEvidence;   // PAYOUTS S3: the evidence layer (payouts/functions.js)\n",
   "was": ""
+ },
+ {
+  "layer": "account-delete-s3-signup",
+  "label": "signup-endpoints.js — S-3 deleteAccount: the cleanup obligation in deleteAccountCore / the drains in pruneResidual (PLAN-capp-C1-account-deletion r3 §4.5, §4.7); a PLAIN layer (pure insertions cannot be INNER swaps)",
+  "file": "signup-endpoints.js",
+  "now": "async function deleteAccountCore(db, ACCOUNT, { uid, phoneHash, now, sweepCutoff = null, revoke = defaultRevoke, revokeDeadlineMs = REVOKE_DEADLINE_MS, owed = null }) {\n",
+  "was": "async function deleteAccountCore(db, ACCOUNT, { uid, phoneHash, now, sweepCutoff = null, revoke = defaultRevoke, revokeDeadlineMs = REVOKE_DEADLINE_MS }) {\n"
+ },
+ {
+  "layer": "account-delete-s3-signup",
+  "label": "signup-endpoints.js — S-3 deleteAccount: the cleanup obligation in deleteAccountCore / the drains in pruneResidual (PLAN-capp-C1-account-deletion r3 §4.5, §4.7); a PLAIN layer (pure insertions cannot be INNER swaps)",
+  "file": "signup-endpoints.js",
+  "now": "  // S-3 (PLAN-capp-C1 r3 §4.5): a user request carries its cleanup obligation (the phone hash read while the profile existed); its\n  // cleanup after the commit never fails the request — a failure leaves the obligation, and pruneResidual finishes it\n  if (owed) { try { await require('./account-delete').finishCleanup(db, uid, owed); } catch (e) { console.error(`deleteAccountCore: cleanup failed (${e && e.code ? e.code : 'error'}) — deletion_cleanup_owed keeps it open`); } }\n",
+  "was": ""
+ },
+ {
+  "layer": "account-delete-s3-signup",
+  "label": "signup-endpoints.js — S-3 deleteAccount: the cleanup obligation in deleteAccountCore / the drains in pruneResidual (PLAN-capp-C1-account-deletion r3 §4.5, §4.7); a PLAIN layer (pure insertions cannot be INNER swaps)",
+  "file": "signup-endpoints.js",
+  "now": "  if (!owed) await S.removeLinks(db, uid);\n",
+  "was": "  await S.removeLinks(db, uid);\n"
+ },
+ {
+  "layer": "account-delete-s3-signup",
+  "label": "signup-endpoints.js — S-3 deleteAccount: the cleanup obligation in deleteAccountCore / the drains in pruneResidual (PLAN-capp-C1-account-deletion r3 §4.5, §4.7); a PLAIN layer (pure insertions cannot be INNER swaps)",
+  "file": "signup-endpoints.js",
+  "now": "  // S-3 (PLAN-capp-C1 r3 §4.5 / §4.7): open cleanup obligations of committed deletions are finished, then the residue pass (isolated)\n  try { await require('./account-delete').drainCleanupOwed(db); } catch (e) { console.error('pruneResidual: cleanup drain failed', e && e.code ? e.code : 'error'); }\n  try { await require('./account-delete').residuePass(db, now); } catch (e) { console.error('pruneResidual: residue pass failed', e && e.code ? e.code : 'error'); }\n",
+  "was": ""
+ },
+ {
+  "layer": "account-delete-s3-signup",
+  "label": "signup-endpoints.js — S-3 deleteAccount: the cleanup obligation in deleteAccountCore / the drains in pruneResidual (PLAN-capp-C1-account-deletion r3 §4.5, §4.7); a PLAIN layer (pure insertions cannot be INNER swaps)",
+  "file": "signup-endpoints.js",
+  "now": "module.exports = { redactRatings, drainRatingRedactions, REDACT_RETAIN_MS, REDACT_GRACE_FLOOR_MS, makeSignup, bindOtpTicket, redeemOtpTicket, refreshActivity, deleteAccountCore, revokeSessions, defaultRevoke, claimPhoneUid, loginUid, backfillDeletedUids, REVOKE_DEADLINE_MS, REVOKE_REASON_CODES, pruneDeadLinks, pruneResidual, challengeIdOf, SIGNUP_RATE, ACTIVITY_DEADLINE_MS };\n",
+  "was": "module.exports = { redactRatings, drainRatingRedactions, REDACT_RETAIN_MS, REDACT_GRACE_FLOOR_MS, makeSignup, bindOtpTicket, redeemOtpTicket, refreshActivity, deleteAccountCore, revokeSessions, claimPhoneUid, loginUid, backfillDeletedUids, REVOKE_DEADLINE_MS, REVOKE_REASON_CODES, pruneDeadLinks, pruneResidual, challengeIdOf, SIGNUP_RATE, ACTIVITY_DEADLINE_MS };\n"
+ },
+ {
+  "layer": "v6-pin",
+  "label": "index.js:7962 — V-6 / V-7 / §P endpoints + triggers (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n// V-6 delivery PIN on high-value capp orders (PLAN-capp-v6-gaps-r4 V-6): the driver's verify / state reads, Central's audited override\n// (delivery-pin-endpoints.js over delivery-pin.js's cores), and the terminal purge of the PIN value (decision + audit kept)\nconst PIN_EP = require('./delivery-pin-endpoints').makePinEndpoints({ getAuth, getDatabase, authorizeDispatcher: authorizeDispatcherActionWithUid });\nexports.verifyDeliveryPin = onRequest({ region: 'us-central1', cors: true, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, PIN_EP.verifyDeliveryPin);\nexports.deliveryPinState = onRequest({ region: 'us-central1', cors: true, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, PIN_EP.deliveryPinState);\nexports.overrideDeliveryPin = onRequest({ region: 'us-central1', cors: true, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, PIN_EP.overrideDeliveryPin);\nexports.projectDeliveryPin = onValueWritten({ ref: '/delivery_pins/{orderId}', region: 'us-central1', retry: true }, async (event) => { await require('./delivery-pin').projectPin(getDatabase(), event.params.orderId); });   // r4.2 §2.5 the audit / alert / active-index projector\nexports.pinOnOrderStatus = onValueWritten({ ref: '/orders/{orderId}/status', region: 'us-central1', retry: true }, async (event) => {\n  const status = event.data.after.val();\n  try { await require('./delivery-pin').pinOnOrderStatus(getDatabase(), event.params.orderId, status, Date.now()); if (require('./sweep-pending').HEAL_TERMINAL_STATUSES.has(status)) await require('./order-private').revokeGuestKeys(getDatabase(), event.params.orderId); } catch (e) { console.error('pinOnOrderStatus: purge failed', e && e.code ? e.code : 'error'); throw e; }\n});\n// the PIN setting in the portal's Sherpa-admin area (the Envío gate admit(), CAS on version; the portal field is portal-ui's)\nconst PIN_ADMIN = require('./delivery-pin-admin').makePinAdmin({ verifyIdToken: (t) => getAuth().verifyIdToken(t), getDatabase });\nexports.getDeliveryPinConfig = onRequest({ region: 'us-central1', cors: require('./portal/origins').PORTAL_ORIGINS, timeoutSeconds: 30, memory: '256MiB', maxInstances: 2 }, PIN_ADMIN.getDeliveryPinConfig);\nexports.setDeliveryPinConfig = onRequest({ region: 'us-central1', cors: require('./portal/origins').PORTAL_ORIGINS, timeoutSeconds: 30, memory: '256MiB', maxInstances: 2 }, PIN_ADMIN.setDeliveryPinConfig);\n// §P the owner-checked private read (PLAN-capp-v6-gaps-r4 §P): the PIN + the consenting driver's phone, to the order's owner only\nconst ORDER_PRIVATE = require('./order-private').makeOrderPrivate({ verifyIdToken: (t) => getAuth().verifyIdToken(t), getDatabase });\nexports.getOrderPrivate = onRequest({ region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, ORDER_PRIVATE.getOrderPrivate);\n",
+  "was": ""
+ },
+ {
+  "layer": "v6-pin",
+  "label": "delivery/pricing-admin-core.js:311 — V-6 exports admit (the ONE Sherpa-admin gate)",
+  "file": "delivery/pricing-admin-core.js",
+  "now": "module.exports = { PATH, CAPS, LIMITS, HISTORY_MAX, READ_BYTES_AT_CAPS, validateWrite, historyOk, getDeliveryPricingCore, setDeliveryPricingCore, admit };   // admit: the ONE Sherpa-admin gate (V-6 reuses it)\n",
+  "was": "module.exports = { PATH, CAPS, LIMITS, HISTORY_MAX, READ_BYTES_AT_CAPS, validateWrite, historyOk, getDeliveryPricingCore, setDeliveryPricingCore };\n"
  }
 ]);
 // INNER (advisor ruling (A), 11-25): the NEWEST layer's exact-line swaps that interleave with, or sit inside, the HUNKS above (one
@@ -122,17 +171,136 @@ const HUNKS = Object.freeze([
 const INNER = Object.freeze([
  {
   "layer": "rtdb-gate",
+  "label": "pixelpay-hosted-charge.js:104 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
+  "file": "pixelpay-hosted-charge.js",
+  "now": "\n    const order = (await require('./lib/rtdb-gate').afterGets(orderRef, (r) => r.once('value'))).val();\n",
+  "was": "\n    const order = (await orderRef.once('value')).val();\n"
+ },
+ {
+  "layer": "rtdb-gate",
+  "label": "pixelpay-hosted-charge.js:126 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
+  "file": "pixelpay-hosted-charge.js",
+  "now": "\n      const att = (await require('./lib/rtdb-gate').afterGets(db.ref(`payment_attempts/${order.active_attempt_id}`), (r) => r.once('value'))).val();\n",
+  "was": "\n      const att = (await db.ref(`payment_attempts/${order.active_attempt_id}`).once('value')).val();\n"
+ },
+ {
+  "layer": "rtdb-gate",
+  "label": "pixelpay-hosted-charge.js:252 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
+  "file": "pixelpay-hosted-charge.js",
+  "now": "\n  const order = (await require('./lib/rtdb-gate').afterGets(db.ref(`orders/${orderId}`), (r) => r.once('value'))).val();\n",
+  "was": "\n  const order = (await db.ref(`orders/${orderId}`).once('value')).val();\n"
+ },
+ {
+  "layer": "rtdb-gate",
+  "label": "pixelpay-hosted-charge.js:285 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
+  "file": "pixelpay-hosted-charge.js",
+  "now": "\n  const att = (await require('./lib/rtdb-gate').afterGets(db.ref(`payment_attempts/${order.active_attempt_id}`), (r) => r.once('value'))).val();\n",
+  "was": "\n  const att = (await db.ref(`payment_attempts/${order.active_attempt_id}`).once('value')).val();\n"
+ },
+ {
+  "layer": "rtdb-gate",
+  "label": "rewards-reserve.js:59 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
+  "file": "rewards-reserve.js",
+  "now": "\n    const rec = (await require('./lib/rtdb-gate').gatedGet(db.ref(`user_rewards/${uid}/${rid}/reservations/${orderId}`))).val();\n",
+  "was": "\n    const rec = (await db.ref(`user_rewards/${uid}/${rid}/reservations/${orderId}`).get()).val();\n"
+ },
+ {
+  "layer": "rtdb-gate",
+  "label": "rewards-reserve.js:532 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
+  "file": "rewards-reserve.js",
+  "now": "\n          const order = (await require('./lib/rtdb-gate').gatedGet(db.ref(`orders/${orderId}`))).val();\n",
+  "was": "\n          const order = (await db.ref(`orders/${orderId}`).get()).val();\n"
+ },
+ {
+  "layer": "rtdb-gate",
+  "label": "pixelpay-confirm.js:238 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
+  "file": "pixelpay-confirm.js",
+  "now": "\n  const preOrder = (await require('./lib/rtdb-gate').afterGets(orderRef, (r) => r.once('value'))).val();\n",
+  "was": "\n  const preOrder = (await orderRef.once('value')).val();\n"
+ },
+ {
+  "layer": "rtdb-gate",
+  "label": "delivery/zone-resume.js:40 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
+  "file": "delivery/zone-resume.js",
+  "now": "\n  return deliveryResumeRefusal(db, (await require('../lib/rtdb-gate').gatedGet(db.ref(`orders/${orderId}`))).val(), pricingP);\n",
+  "was": "\n  return deliveryResumeRefusal(db, (await db.ref(`orders/${orderId}`).get()).val(), pricingP);\n"
+ },
+ {
+  "layer": "entry-mode",
+  "label": "index.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "index.js",
+  "now": "\n  if (!ridDefaulted) console.log(`createOrder: restaurant_id=${restaurantId}`); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (createOrder), before the tip check and the guest gates\n",
+  "was": "\n  if (!ridDefaulted) console.log(`createOrder: restaurant_id=${restaurantId}`);\n"
+ },
+ {
+  "layer": "account-delete-s3",
+  "label": "index.js:866 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4) · entry-mode r1: reads the RESOLVED mode, not the client header",
+  "file": "index.js",
+  "now": "\n        customer_uid = await require('./member-auth').cappMemberUid(getDatabase(), entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)\n",
+  "was": "\n        customer_uid = attributionUid(dec, tomb.exists());\n"
+ },
+ {
+  "layer": "entry-mode",
+  "label": "index.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "index.js",
+  "now": "\n  const cappGuestRefusal = require('./checkout-guest-gate').createOrderRefusal(entryMode.mode, customer_uid, body);\n",
+  "was": "\n  const cappGuestRefusal = require('./checkout-guest-gate').createOrderRefusal(clientHdr, customer_uid, body);\n"
+ },
+ {
+  "layer": "v6-pin-inner",
+  "label": "index.js:1294 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n    heldUpdates[LA().allocPath(orderId)] = LA().snapshotOf(heldUpdates[`orders/${orderId}`], LA().modeOf({ body, clientHdr })); Object.assign(heldUpdates, await require('./delivery-pin').pinUpdatesFor(db, orderId, heldUpdates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the held order's own multi-path update\n",
+  "was": "\n    heldUpdates[LA().allocPath(orderId)] = LA().snapshotOf(heldUpdates[`orders/${orderId}`], LA().modeOf({ body, clientHdr }));   // LEDGER S1: rides the held order's own multi-path update\n"
+ },
+ {
+  "layer": "v6-pin-inner",
+  "label": "index.js:1343 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n  updates[LA().allocPath(orderId)] = LA().snapshotOf(updates[`orders/${orderId}`], LA().modeOf({ body, clientHdr })); Object.assign(updates, await require('./delivery-pin').pinUpdatesFor(db, orderId, updates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the order's own multi-path update\n",
+  "was": "\n  updates[LA().allocPath(orderId)] = LA().snapshotOf(updates[`orders/${orderId}`], LA().modeOf({ body, clientHdr }));   // LEDGER S1: rides the order's own multi-path update\n"
+ },
+ {
+  "layer": "v6-pin-inner",
+  "label": "index.js:1435 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n  return res.status(200).json({ ok: true, order_id: orderId, tracking_token: trackingToken, ...(require('./order-private').noStore(res, await require('./order-private').placementFields(db, { orderId, record: updates[`orders/${orderId}`], mode: LA().modeOf({ body, clientHdr }), now: Date.now() }))) });\n",
+  "was": "\n  return res.status(200).json({ ok: true, order_id: orderId, tracking_token: trackingToken });\n"
+ },
+ {
+  "layer": "rtdb-gate",
   "label": "index.js:1511 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
   "file": "index.js",
   "now": "\n      verifyIdToken: (t) => getAuth().verifyIdToken(t), isTombstoned: async (uid) => (await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + uid))).exists(),\n",
   "was": "\n      verifyIdToken: (t) => getAuth().verifyIdToken(t), isTombstoned: async (uid) => (await getDatabase().ref('deleted_uids/' + uid).get()).exists(),\n"
  },
  {
-  "layer": "rtdb-gate",
-  "label": "index.js:1624 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
+  "layer": "entry-mode",
+  "label": "index.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
   "file": "index.js",
-  "now": "\n            const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));\n",
-  "was": "\n            const tomb = await getDatabase().ref('deleted_uids/' + dec.uid).get();\n"
+  "now": "\n  if (!ridDefaulted) console.log(`chargeOnlineOrder: restaurant_id=${restaurantId}`); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (chargeOnlineOrder), before the tip check and the guest gates\n",
+  "was": "\n  if (!ridDefaulted) console.log(`chargeOnlineOrder: restaurant_id=${restaurantId}`);\n"
+ },
+ {
+  "layer": "entry-mode",
+  "label": "index.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "index.js",
+  "now": "\n  if (fields.payment_method !== 'online' && entryMode.mode === 'app'\n    && (await require('./checkout-guest-gate').chargeUidOf(req, { getAuth, getDatabase, attributionUid, mode: entryMode.mode })) === null) {\n",
+  "was": "\n  if (fields.payment_method !== 'online' && clientHdr.deployment === 'orders-app'\n    && (await require('./checkout-guest-gate').chargeUidOf(req, { getAuth, getDatabase, attributionUid })) === null) {\n"
+ },
+ {
+  "layer": "account-delete-s3",
+  "label": "index.js:1625 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4) · entry-mode r1: reads the RESOLVED mode, not the client header",
+  "file": "index.js",
+  "now": "\n            const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));\n            return require('./member-auth').cappMemberUid(getDatabase(), entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)\n",
+  "was": "\n            const tomb = await getDatabase().ref('deleted_uids/' + dec.uid).get();\n            return attributionUid(dec, tomb.exists());\n"
+ },
+ {
+  "layer": "entry-mode",
+  "label": "index.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "index.js",
+  "now": "\n    cappGuest = await require('./checkout-guest-gate').chargeGate({ mode: entryMode.mode, uid: customer_uid, body, rid: restaurantId, orderId, db,\n",
+  "was": "\n    cappGuest = await require('./checkout-guest-gate').chargeGate({ clientHdr, uid: customer_uid, body, rid: restaurantId, orderId, db,\n"
  },
  {
   "layer": "rtdb-gate",
@@ -147,6 +315,27 @@ const INNER = Object.freeze([
   "file": "index.js",
   "now": "\n    returnBase = await resolveReturnBaseForCharge(restaurantId, process.env, { identity: s3bIdentity, entryMode: body.entry_mode, requestOrigin: req.get('origin'), readBrandId: () => require('./lib/rtdb-gate').gatedGet(db.ref(`restaurants/${restaurantId}/identity/brand_id`)).then((s) => s.val()) });\n",
   "was": "\n    returnBase = await resolveReturnBaseForCharge(restaurantId, process.env, { identity: s3bIdentity, entryMode: body.entry_mode, requestOrigin: req.get('origin'), readBrandId: () => db.ref(`restaurants/${restaurantId}/identity/brand_id`).get().then((s) => s.val()) });\n"
+ },
+ {
+  "layer": "v6-pin-inner",
+  "label": "index.js:2256 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n    if (!fin.respond && fin.status === 200 && fin.body && typeof fin.body === 'object') Object.assign(fin.body, require('./order-private').noStore(res, await require('./order-private').placementFields(db, { orderId, record: pendingOrderRecord, mode: LA().modeOf({ sdk: true, body, clientHdr }), guest: cappGuest && cappGuest.guest, now: Date.now() }))); return fin.respond ? fin.respond(res) : res.status(fin.status).json(fin.body);\n",
+  "was": "\n    return fin.respond ? fin.respond(res) : res.status(fin.status).json(fin.body);\n"
+ },
+ {
+  "layer": "v6-pin-inner",
+  "label": "index.js:2291 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n  await require('./delivery-pin').pinAfterAcquire(db, orderId, pendingOrderRecord, LA().modeOf({ body, clientHdr }), Date.now()); /* V-6: the PIN after a successful acquire (advisor 11-27) */ /* ── 1C TASK 5 — THE CARD-PATH MONEY DECISION, AS ONE RUNNABLE UNIT ─────────────────────────\n",
+  "was": "\n  /* ── 1C TASK 5 — THE CARD-PATH MONEY DECISION, AS ONE RUNNABLE UNIT ─────────────────────────\n"
+ },
+ {
+  "layer": "v6-pin-inner",
+  "label": "index.js:2435 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n    ...(cappGrant ? { signup_grant: cappGrant } : {}), ...(require('./order-private').noStore(res, await require('./order-private').placementFields(db, { orderId, record: pendingOrderRecord, mode: LA().modeOf({ body, clientHdr }), guest: cappGuest && cappGuest.guest, now: Date.now() }))),\n",
+  "was": "\n    ...(cappGrant ? { signup_grant: cappGrant } : {}),\n"
  },
  {
   "layer": "staff-push-s2",
@@ -226,6 +415,20 @@ const INNER = Object.freeze([
   "was": "\n        } catch (e) { console.error(`sweepStuckOrders: fanout failed for ${orderId}`, e.message); }\n"
  },
  {
+  "layer": "v6-pin-inner",
+  "label": "index.js:4461 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n  await assertDriverCallerActive(uid, request.auth?.token, { db: getDatabase(), auth: getAuth(), HttpsError }); await require('./driver-consent').assertContactConsent(getDatabase(), uid, HttpsError);   // S1a §6; V-7: the contact-consent gate (flagged)\n",
+  "was": "\n  await assertDriverCallerActive(uid, request.auth?.token, { db: getDatabase(), auth: getAuth(), HttpsError });   // S1a §6\n"
+ },
+ {
+  "layer": "v6-pin-inner",
+  "label": "index.js:5760 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "file": "index.js",
+  "now": "\n    const data = await require('./inbound-redact').redactEventData(getDatabase(), event.data || {});   // #436 P2-8 (r4.2 §2.6): an active PIN never reaches a sink\n",
+  "was": "\n    const data = event.data || {};\n"
+ },
+ {
   "layer": "rtdb-gate",
   "label": "index.js:7325 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
   "file": "index.js",
@@ -233,32 +436,39 @@ const INNER = Object.freeze([
   "was": "\n      const prof = (await profRef.get()).val();\n"
  },
  {
-  "layer": "rtdb-gate",
-  "label": "pixelpay-hosted-charge.js:104 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
-  "file": "pixelpay-hosted-charge.js",
-  "now": "\n    const order = (await require('./lib/rtdb-gate').afterGets(orderRef, (r) => r.once('value'))).val();\n",
-  "was": "\n    const order = (await orderRef.once('value')).val();\n"
+  "layer": "entry-mode",
+  "label": "index.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "index.js",
+  "now": "\n      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError }); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ ok: false, error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (quoteOrder), before the tip check and the guest gates\n",
+  "was": "\n      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError });\n"
  },
  {
-  "layer": "rtdb-gate",
-  "label": "pixelpay-hosted-charge.js:126 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
-  "file": "pixelpay-hosted-charge.js",
-  "now": "\n      const att = (await require('./lib/rtdb-gate').afterGets(db.ref(`payment_attempts/${order.active_attempt_id}`), (r) => r.once('value'))).val();\n",
-  "was": "\n      const att = (await db.ref(`payment_attempts/${order.active_attempt_id}`).once('value')).val();\n"
+  "layer": "entry-mode",
+  "label": "index.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "index.js",
+  "now": "\n      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError }); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ ok: false, error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (quoteRedemption), before the tip check and the guest gates\n",
+  "was": "\n      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError });\n"
  },
  {
-  "layer": "rtdb-gate",
-  "label": "pixelpay-hosted-charge.js:252 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
-  "file": "pixelpay-hosted-charge.js",
-  "now": "\n  const order = (await require('./lib/rtdb-gate').afterGets(db.ref(`orders/${orderId}`), (r) => r.once('value'))).val();\n",
-  "was": "\n  const order = (await db.ref(`orders/${orderId}`).once('value')).val();\n"
+  "layer": "account-delete-s3",
+  "label": "index.js:7463 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4) · entry-mode r1: reads the RESOLVED mode, not the client header",
+  "file": "index.js",
+  "now": "\n            customerUid = await require('./member-auth').cappMemberUid(db, entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)\n",
+  "was": "\n            customerUid = attributionUid(dec, tomb.exists());\n"
  },
  {
-  "layer": "rtdb-gate",
-  "label": "pixelpay-hosted-charge.js:285 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
-  "file": "pixelpay-hosted-charge.js",
-  "now": "\n  const att = (await require('./lib/rtdb-gate').afterGets(db.ref(`payment_attempts/${order.active_attempt_id}`), (r) => r.once('value'))).val();\n",
-  "was": "\n  const att = (await db.ref(`payment_attempts/${order.active_attempt_id}`).once('value')).val();\n"
+  "layer": "account-delete-s3",
+  "label": "index.js:7506 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4)",
+  "file": "index.js",
+  "now": "\n  require('./account-delete').makeDeleteAccountHandler({ getAuth, getDatabase }),   // S-3 (PLAN-capp-C1 r3 §4.4 / §4.8): POST refuses mid-order; GET = status\n",
+  "was": "\n  async (req, res) => {\n    try {\n      if (req.method !== 'POST') return res.status(405).json({ ok: false });\n      const idTok = req.get('x-firebase-id-token');\n      if (!idTok) return res.status(401).json({ ok: false });\n      let dec;\n      try { dec = await getAuth().verifyIdToken(idTok); }\n      catch (_) { return res.status(401).json({ ok: false }); }\n      if (!dec || dec.customer !== true || !dec.uid) return res.status(403).json({ ok: false });\n      const uid = dec.uid;   // only ever the CALLER's own account — a client can't pass someone else's uid\n      const db = getDatabase();\n      const pHash = (await db.ref(`user_profiles/${uid}/phone_hash`).get()).val();\n      await SE.deleteAccountCore(db, ACCOUNT, { uid, phoneHash: pHash, now: Date.now() });   // signup BC2: tombstone first, today's removals, auth_links\n      console.log(`deleteAccount: cleared account ${uid}`);\n      return res.status(200).json({ ok: true });\n    } catch (e) {\n      console.error('deleteAccount', e);\n      return res.status(500).json({ ok: false });\n    }\n  }\n"
+ },
+ {
+  "layer": "account-delete-s3",
+  "label": "index.js:7527 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4)",
+  "file": "index.js",
+  "now": "\n    // S-3 (r3 §4.6): every requested account completes once nothing blocks; an inactive account with an order in progress is skipped\n    const sw = await require('./account-delete').sweepAccounts(db, snap.val(), cutoff, Date.now());\n    const count = sw.removed;\n    if (sw.requestedDone || sw.skipped) console.log(`pruneInactiveAccounts: ${sw.requestedDone} requested deletion(s) completed, ${sw.skipped} skipped (order in progress)`);\n",
+  "was": "\n    let count = 0;\n    for (const c of ACCOUNT.pruneCandidates(snap.val(), cutoff)) {\n      if (await SE.deleteAccountCore(db, ACCOUNT, { uid: c.uid, phoneHash: c.phoneHash, now: Date.now(), sweepCutoff: cutoff })) count++;\n    }\n"
  },
  {
   "layer": "rtdb-gate",
@@ -275,39 +485,46 @@ const INNER = Object.freeze([
   "was": "\n    at = (await db.ref(`payment_attempts/${order.active_attempt_id}`).get()).val();\n"
  },
  {
-  "layer": "rtdb-gate",
-  "label": "delivery/delivery-wire.js:146 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
+  "layer": "account-delete-s3",
+  "label": "delivery/delivery-wire.js:146 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4) · entry-mode r1: reads the RESOLVED mode, not the client header",
   "file": "delivery/delivery-wire.js",
-  "now": "\n        if (dec && dec.customer === true && dec.uid) uid = attributionUid(dec, (await require('../lib/rtdb-gate').gatedGet(db.ref('deleted_uids/' + dec.uid))).exists());\n",
+  "now": "\n        if (dec && dec.customer === true && dec.uid) uid = await require('../member-auth').cappMemberUid(db, isApp(body) ? 'app' : 'direct', attributionUid(dec, (await require('../lib/rtdb-gate').gatedGet(db.ref('deleted_uids/' + dec.uid))).exists()));   // S-3: capp only\n",
   "was": "\n        if (dec && dec.customer === true && dec.uid) uid = attributionUid(dec, (await db.ref('deleted_uids/' + dec.uid).get()).exists());\n"
  },
  {
-  "layer": "rtdb-gate",
-  "label": "rewards-reserve.js:59 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
-  "file": "rewards-reserve.js",
-  "now": "\n    const rec = (await require('./lib/rtdb-gate').gatedGet(db.ref(`user_rewards/${uid}/${rid}/reservations/${orderId}`))).val();\n",
-  "was": "\n    const rec = (await db.ref(`user_rewards/${uid}/${rid}/reservations/${orderId}`).get()).val();\n"
+  "layer": "entry-mode",
+  "label": "checkout-guest-gate.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "checkout-guest-gate.js",
+  "now": "\nconst G = require('./checkout-guest-lib'); const { isAppGuest } = require('./entry-mode');   // entry-mode r1: the guest discriminator is the RESOLVED mode + the verified uid\n",
+  "was": "\nconst G = require('./checkout-guest-lib');\n"
  },
  {
-  "layer": "rtdb-gate",
-  "label": "rewards-reserve.js:532 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
-  "file": "rewards-reserve.js",
-  "now": "\n          const order = (await require('./lib/rtdb-gate').gatedGet(db.ref(`orders/${orderId}`))).val();\n",
-  "was": "\n          const order = (await db.ref(`orders/${orderId}`).get()).val();\n"
+  "layer": "entry-mode",
+  "label": "checkout-guest-gate.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "checkout-guest-gate.js",
+  "now": "\nfunction createOrderRefusal(mode, uid, raw) {   // mode: the handler's RESOLVED entry mode (entry-mode.js), never a client header\n  if (!isAppGuest(mode, uid)) return null;\n",
+  "was": "\nfunction createOrderRefusal(clientHdr, uid, raw) {\n  if (!G.isCappGuest(clientHdr, uid)) return null;\n"
  },
  {
-  "layer": "rtdb-gate",
-  "label": "pixelpay-confirm.js:238 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
-  "file": "pixelpay-confirm.js",
-  "now": "\n  const preOrder = (await require('./lib/rtdb-gate').afterGets(orderRef, (r) => r.once('value'))).val();\n",
-  "was": "\n  const preOrder = (await orderRef.once('value')).val();\n"
+  "layer": "entry-mode",
+  "label": "checkout-guest-gate.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "checkout-guest-gate.js",
+  "now": "\nasync function chargeGate({ mode, uid, body: raw, rid, orderId, db, now, OTP, normalizePhone }) {\n  if (!isAppGuest(mode, uid)) return null;                     // forms + members: nothing below runs\n",
+  "was": "\nasync function chargeGate({ clientHdr, uid, body: raw, rid, orderId, db, now, OTP, normalizePhone }) {\n  if (!G.isCappGuest(clientHdr, uid)) return null;                     // forms + members: nothing below runs\n"
  },
  {
-  "layer": "rtdb-gate",
-  "label": "delivery/zone-resume.js:40 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
-  "file": "delivery/zone-resume.js",
-  "now": "\n  return deliveryResumeRefusal(db, (await require('../lib/rtdb-gate').gatedGet(db.ref(`orders/${orderId}`))).val(), pricingP);\n",
-  "was": "\n  return deliveryResumeRefusal(db, (await db.ref(`orders/${orderId}`).get()).val(), pricingP);\n"
+  "layer": "entry-mode",
+  "label": "checkout-guest-gate.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
+  "file": "checkout-guest-gate.js",
+  "now": "\nasync function chargeUidOf(req, { getAuth, getDatabase, attributionUid, deadlineMs = 1500, mode }) {   // mode: the resolved entry mode of this request\n",
+  "was": "\nasync function chargeUidOf(req, { getAuth, getDatabase, attributionUid, deadlineMs = 1500 }) {\n"
+ },
+ {
+  "layer": "account-delete-s3",
+  "label": "checkout-guest-gate.js:88 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4) · entry-mode r1: reads the RESOLVED mode, not the client header",
+  "file": "checkout-guest-gate.js",
+  "now": "\n          return require('./member-auth').cappMemberUid(getDatabase(), mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)\n",
+  "was": "\n          return attributionUid(dec, tomb.exists());\n"
  }
 ]);
 // the files the HUNKS own (=== BASE after the peel) and the files INNER touches (a file outside FILES gets ONLY its INNER swaps peeled:

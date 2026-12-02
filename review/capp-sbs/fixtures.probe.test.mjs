@@ -104,3 +104,66 @@ test('quoteOrder (SBS): a MEMBER\'s delivery is priced by the real loadPricing �
   assert.equal(b.delivery.delivery_cents, 4500, 'the first band');
   assert.equal(b.delivery.promo_discount_cents, 0, '🔴 SBS-QUOTE-POLICY: no free delivery for a member — the order path forces it off (delivery-wire loadPricing)');
 });
+
+// Codex #138 r1 (both P2, stub laxer than prod): the favorites routes answer as the LIVE handler does (xpizza-functions/my-favorites.js,
+// with its member-auth and platform-manifest RID_RE), in the handler's own ORDER — method, then the payload, then the token, then (on
+// only) the restaurant's identity/name. The real side runs over an empty member world whose restaurants are the harness's provisioned
+// two (fixtures.mjs PROV: x_pizza, la_musa — their identity/name seeded), so the 200 bodies meet the read_empty / set_on / set_off scenarios.
+test('getMyFavorites / setFavorite: the fixture = the live handler over a method × payload × token × rid schedule (Codex #138)', async () => {
+  const { createRequire } = await import('node:module');
+  const req = createRequire(new URL('../../xpizza-functions/x.js', import.meta.url).pathname);
+  const H = req('./my-favorites.js');
+  // rule 29 (asm15, 2e): the fake refs carry the Admin SDK's PATH API (toString / root / key, and a Query's .ref) — the member-auth
+  // tombstone gate (lib/rtdb-gate pathOf) reads it exactly as in production; a laxer stub made the live handler answer 503
+  const { withPath } = req('./test/_ref-path.js');
+  const SEEDED = { x_pizza: 'X Pizza', la_musa: 'La Musa' };
+  const empty = { exists: () => false, val: () => null, forEach: () => false };
+  const db = { ref: (p) => { const r = withPath({
+    once: async () => { const m = /^restaurants\/([^/]+)\/identity\/name$/.exec(p); const v = m && Object.hasOwn(SEEDED, m[1]) ? SEEDED[m[1]] : null; return { exists: () => v != null, val: () => v, forEach: () => false }; },
+    orderByChild: () => ({ ref: r, limitToLast: () => ({ ref: r, once: async () => empty }) }),
+    transaction: async (fn) => { fn(null); return { committed: true }; } }, p); return r; } };
+  const { getMyFavorites, setFavorite } = H.makeMyFavorites({ getDatabase: () => db, checkRateLimit: async () => ({ allowed: true }),
+    getAuth: () => ({ verifyIdToken: async (t) => (t === memberToken() ? { uid: 'u_ana', customer: true } : Promise.reject(new Error('bad'))) }) });
+  const TOK = { member: memberToken(), none: undefined, foreign: 'nope' };
+  const real = async (ep, method, qs, postData, tok) => {
+    const u = new URL(CF + ep + qs), query = {};
+    for (const k of new Set(u.searchParams.keys())) { const all = u.searchParams.getAll(k); query[k] = all.length > 1 ? all : all[0]; }
+    let body; if (postData !== undefined) body = JSON.parse(postData);
+    let out = null; const res = { set() {}, status: (s) => ({ json: (b) => { out = { status: s, body: b }; } }) };
+    await (ep === 'getMyFavorites' ? getMyFavorites : setFavorite)({ method, query, body, rawBody: postData !== undefined ? Buffer.from(postData) : undefined,
+      get: (h) => (h === 'x-firebase-id-token' ? tok : undefined) }, res);
+    return out;
+  };
+  const fixture = (ep, method, qs, postData, tok, scenario) => {
+    const r = memberExtra({ favorites: scenario })({ method, headers: tok === undefined ? {} : { 'x-firebase-id-token': tok }, ...(postData !== undefined ? { postData } : {}) }, new URL(CF + ep + qs));
+    return r ? { status: r.status, body: typeof r.body === 'string' ? JSON.parse(r.body) : r.body } : 'unmapped';
+  };
+  let n = 0;
+  for (const method of ['GET', 'POST', 'PUT']) for (const qs of ['?context=platform', '', '?context=x_pizza', '?context=platform&x=1', '?context=platform&context=platform'])
+    for (const postData of [undefined, '{"a":1}']) for (const [tn, tok] of Object.entries(TOK)) {
+      n++; assert.deepEqual(fixture('getMyFavorites', method, qs, postData, tok, 'read_empty'), await real('getMyFavorites', method, qs, postData, tok), `🔴 FAV-ORDER get ${method} ${qs} body=${postData} token=${tn}`);
+    }
+  const bodies = [{ context: 'platform', rid: 'x_pizza', on: true }, { context: 'platform', rid: 'la_musa', on: false }, { context: 'platform', rid: 'missing_shop', on: true },
+    { context: 'platform', rid: 'missing_shop', on: false }, { context: 'platform', rid: '', on: true }, { context: 'platform', rid: '', on: false }, { context: 'platform', rid: 'X_PIZZA', on: true },
+    { context: 'platform', rid: 'a', on: true }, { context: 'platform', rid: 'x'.repeat(41), on: false }, { context: 'platform', rid: 'x_pizza', on: true, extra: 1 }, { context: 'platform', rid: 'x_pizza' },
+    { context: 'platform', rid: 'x_pizza', on: 'yes' }, { context: 'x_pizza', rid: 'x_pizza', on: true }, { rid: 'x_pizza', on: true }, [], 'x', null, {}];
+  for (const method of ['POST', 'GET', 'PUT']) for (const b of bodies) for (const [tn, tok] of Object.entries(TOK)) {
+    const pd = JSON.stringify(b); n++;
+    assert.deepEqual(fixture('setFavorite', method, '', pd, tok, 'read_empty'), await real('setFavorite', method, '', pd, tok), `🔴 FAV-SET setFavorite ${method} ${pd} token=${tn}`);
+  }
+  assert.ok(n > 200, `premise: the schedule ran (${n})`);
+});
+
+// slot 11-18 (advisor): OW-rider24 ran with getMyFavorites UNMAPPED — riderFx built a bare memberExtra(). Every MEMBER-seeded owed /
+// owed2 scene's own router answers the favorites read the signed-in app makes (a scene whose fixture is not on this tip is reported, not run).
+test('owed / owed2: every MEMBER-seeded scene\'s router answers getMyFavorites (slot 11-18, OW-rider24)', async () => {
+  const { OWED_SCENES } = await import('./scenes-owed.mjs'), { OWED2_SCENES } = await import('./scenes-owed2.mjs'), { MEMBER_SEED } = await import('./fixtures.mjs');
+  const seed = MEMBER_SEED(), gaps = [], off = [];
+  for (const sc of [...OWED_SCENES, ...OWED2_SCENES].filter((s) => s.seed === seed)) {
+    let r; try { r = router(typeof sc.fixtures === 'function' ? sc.fixtures() : (sc.fixtures || {})); } catch (e) { if (/is not on this tip/.test(e.message)) { off.push(sc.name); continue; } throw e; }
+    const res = await r({ method: 'GET', url: 'https://us-central1-xpizza-delivery.cloudfunctions.net/getMyFavorites?context=platform', headers: { 'x-firebase-id-token': memberToken() } });
+    if (!res) gaps.push(sc.name);
+  }
+  console.log(`# FAV-MAPPED off-tip (not run here): ${off.join(', ') || 'none'}`);
+  assert.deepEqual(gaps, [], '🔴 FAV-MAPPED: member scenes whose router leaves getMyFavorites unmapped');
+});

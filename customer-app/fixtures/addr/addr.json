@@ -1,25 +1,26 @@
 {
  "source": {
-  "commit": "805a5015411a63ecac62d1f54bac653b9ea1ddc0",
+  "commit": "0d09c0357c395e39c255fbd3cb7d2c0148689d5b",
   "blobs": {
    "xpizza-orders/account.js": "43df11e84a06abff6ee3e5f11816a507e22eea4c",
    "xpizza-functions/signup-platform.js": "6a4912f9823ffabac5a12b3f8c85595178cc5c06",
    "xpizza-functions/address-book.js": "2ed817e6d8e77a00d6a3b5497bfd382a78b34f9d",
-   "xpizza-functions/my-address.js": "52c53aeaa3327048198606b2833980a74ade516e",
-   "xpizza-functions/member-auth.js": "7f20b0df5b7f0ed7de78ddeb813b7d6a89539607"
+   "xpizza-functions/my-address.js": "7b99339e194b58e9f3bad7d8804d9144ff751539",
+   "xpizza-functions/member-auth.js": "03607ca2129a3b00d737885eca1104977e556644"
   },
   "fn_blobs": {
    "signup-platform.js": "6a4912f9823ffabac5a12b3f8c85595178cc5c06",
    "address-book.js": "2ed817e6d8e77a00d6a3b5497bfd382a78b34f9d",
-   "my-address.js": "52c53aeaa3327048198606b2833980a74ade516e",
-   "member-auth.js": "7f20b0df5b7f0ed7de78ddeb813b7d6a89539607"
+   "my-address.js": "7b99339e194b58e9f3bad7d8804d9144ff751539",
+   "member-auth.js": "03607ca2129a3b00d737885eca1104977e556644"
   }
  },
  "ids": {
   "casa": "a_b51af1ac8585",
   "trabajo": "a_67588898c418",
   "mama": "a_5f63349213b0",
-  "mama_samepin": "a_4d3c2b1a0f9e"
+  "mama_samepin": "a_4d3c2b1a0f9e",
+  "v10_mama": "a_3e2d1c0b9a8f"
  },
  "scenarios": {
   "profile_default_casa": {
@@ -523,7 +524,437 @@
     "default_address": "a_4d3c2b1a0f9e",
     "default_address_rev": 0
    }
+  },
+  "v10_del_trabajo": {
+   "req": {
+    "id": "a_67588898c418",
+    "expected_rev": 0,
+    "expected_default": "a_b51af1ac8585"
+   },
+   "status": 200,
+   "body": {
+    "ok": true,
+    "default_address": "a_b51af1ac8585",
+    "default_address_rev": 0
+   }
+  },
+  "v10_profile_no_trabajo": {
+   "status": 200,
+   "body": {
+    "ok": true,
+    "name": "Ana",
+    "email": null,
+    "phone": "50499990000",
+    "phone_last4": "0000",
+    "consent": {
+     "terms": false,
+     "terms_version": null,
+     "promos": false
+    },
+    "completion": "off",
+    "addresses": [
+     {
+      "id": "a_b51af1ac8585",
+      "label": "Casa",
+      "detected": "Col. Trejo, San Pedro Sula",
+      "details": "Casa azul, portón negro",
+      "lat": 15.52,
+      "lng": -88.03,
+      "last_used_at": 1795049932003
+     }
+    ],
+    "default_address": "a_b51af1ac8585",
+    "default_address_rev": 0
+   }
+  },
+  "v10_del_casa": {
+   "req": {
+    "id": "a_b51af1ac8585",
+    "expected_rev": 0,
+    "expected_default": "a_b51af1ac8585"
+   },
+   "status": 200,
+   "body": {
+    "ok": true,
+    "default_address": null,
+    "default_address_rev": 1
+   }
+  },
+  "v10_profile_no_casa": {
+   "status": 200,
+   "body": {
+    "ok": true,
+    "name": "Ana",
+    "email": null,
+    "phone": "50499990000",
+    "phone_last4": "0000",
+    "consent": {
+     "terms": false,
+     "terms_version": null,
+     "promos": false
+    },
+    "completion": "off",
+    "addresses": [
+     {
+      "id": "a_67588898c418",
+      "label": "Trabajo",
+      "detected": "Blvd. Morazán, Tegucigalpa",
+      "details": "Torre 2, piso 5",
+      "lat": 14.1003,
+      "lng": -87.1901,
+      "last_used_at": 1795049932006
+     }
+    ],
+    "default_address": null,
+    "default_address_rev": 1
+   }
+  },
+  "v10_del_last": {
+   "req": {
+    "id": "a_67588898c418",
+    "expected_rev": 1,
+    "expected_default": null
+   },
+   "status": 200,
+   "body": {
+    "ok": true,
+    "default_address": null,
+    "default_address_rev": 1
+   }
+  },
+  "v10_profile_empty": {
+   "status": 200,
+   "body": {
+    "ok": true,
+    "name": "Ana",
+    "email": null,
+    "phone": "50499990000",
+    "phone_last4": "0000",
+    "consent": {
+     "terms": false,
+     "terms_version": null,
+     "promos": false
+    },
+    "completion": "off",
+    "addresses": [],
+    "default_address": null,
+    "default_address_rev": 1
+   }
+  },
+  "v10_del_stale_rev": {
+   "req": {
+    "id": "a_67588898c418",
+    "expected_rev": 1,
+    "expected_default": "a_b51af1ac8585"
+   },
+   "status": 409,
+   "body": {
+    "ok": false,
+    "reason": "stale_address",
+    "default_address": "a_b51af1ac8585",
+    "default_address_rev": 0
+   }
+  },
+  "v10_profile_mama": {
+   "status": 200,
+   "body": {
+    "ok": true,
+    "name": "Ana",
+    "email": null,
+    "phone": "50499990000",
+    "phone_last4": "0000",
+    "consent": {
+     "terms": false,
+     "terms_version": null,
+     "promos": false
+    },
+    "completion": "off",
+    "addresses": [
+     {
+      "id": "a_3e2d1c0b9a8f",
+      "label": "Mamá",
+      "detected": "Col. Trejo, San Pedro Sula",
+      "details": "Casa verde, portón blanco",
+      "lat": 15.525,
+      "lng": -88.035,
+      "last_used_at": 1795049932021
+     },
+     {
+      "id": "a_67588898c418",
+      "label": "Trabajo",
+      "detected": "Blvd. Morazán, Tegucigalpa",
+      "details": "Torre 2, piso 5",
+      "lat": 14.1003,
+      "lng": -87.1901,
+      "last_used_at": 1795049932006
+     },
+     {
+      "id": "a_b51af1ac8585",
+      "label": "Casa",
+      "detected": "Col. Trejo, San Pedro Sula",
+      "details": "Casa azul, portón negro",
+      "lat": 15.52,
+      "lng": -88.03,
+      "last_used_at": 1795049932003
+     }
+    ],
+    "default_address": "a_3e2d1c0b9a8f",
+    "default_address_rev": 0
+   }
+  },
+  "v10_del_stale_forms": {
+   "req": {
+    "id": "a_67588898c418",
+    "expected_rev": 0,
+    "expected_default": "a_b51af1ac8585"
+   },
+   "status": 409,
+   "body": {
+    "ok": false,
+    "reason": "stale_address",
+    "default_address": "a_3e2d1c0b9a8f",
+    "default_address_rev": 0
+   }
+  },
+  "v10_del_after_reread": {
+   "req": {
+    "id": "a_67588898c418",
+    "expected_rev": 0,
+    "expected_default": "a_3e2d1c0b9a8f"
+   },
+   "status": 200,
+   "body": {
+    "ok": true,
+    "default_address": "a_3e2d1c0b9a8f",
+    "default_address_rev": 0
+   }
+  },
+  "v10_del_unknown": {
+   "req": {
+    "id": "a_000000000000",
+    "expected_rev": 0,
+    "expected_default": "a_3e2d1c0b9a8f"
+   },
+   "status": 404,
+   "body": {
+    "ok": false,
+    "reason": "not_found"
+   }
+  },
+  "v10_edit_trabajo": {
+   "req": {
+    "id": "a_67588898c418",
+    "fields": {
+     "label": "Oficina",
+     "details": "Torre 2, piso 6"
+    },
+    "expected_rev": 0,
+    "expected_default": "a_b51af1ac8585"
+   },
+   "status": 200,
+   "body": {
+    "ok": true,
+    "default_address": "a_b51af1ac8585",
+    "default_address_rev": 0
+   }
+  },
+  "v10_profile_edited_trabajo": {
+   "status": 200,
+   "body": {
+    "ok": true,
+    "name": "Ana",
+    "email": null,
+    "phone": "50499990000",
+    "phone_last4": "0000",
+    "consent": {
+     "terms": false,
+     "terms_version": null,
+     "promos": false
+    },
+    "completion": "off",
+    "addresses": [
+     {
+      "id": "a_67588898c418",
+      "label": "Oficina",
+      "detected": "Blvd. Morazán, Tegucigalpa",
+      "details": "Torre 2, piso 6",
+      "lat": 14.1003,
+      "lng": -87.1901,
+      "last_used_at": 1795049932006
+     },
+     {
+      "id": "a_b51af1ac8585",
+      "label": "Casa",
+      "detected": "Col. Trejo, San Pedro Sula",
+      "details": "Casa azul, portón negro",
+      "lat": 15.52,
+      "lng": -88.03,
+      "last_used_at": 1795049932003
+     }
+    ],
+    "default_address": "a_b51af1ac8585",
+    "default_address_rev": 0
+   }
+  },
+  "v10_edit_casa_pin": {
+   "req": {
+    "id": "a_b51af1ac8585",
+    "fields": {
+     "detected": "Col. Trejo, San Pedro Sula",
+     "lat": 15.5203,
+     "lng": -88.0301
+    },
+    "expected_rev": 0,
+    "expected_default": "a_b51af1ac8585"
+   },
+   "status": 200,
+   "body": {
+    "ok": true,
+    "default_address": "a_b51af1ac8585",
+    "default_address_rev": 1
+   }
+  },
+  "v10_profile_edited_casa": {
+   "status": 200,
+   "body": {
+    "ok": true,
+    "name": "Ana",
+    "email": null,
+    "phone": "50499990000",
+    "phone_last4": "0000",
+    "consent": {
+     "terms": false,
+     "terms_version": null,
+     "promos": false
+    },
+    "completion": "off",
+    "addresses": [
+     {
+      "id": "a_67588898c418",
+      "label": "Oficina",
+      "detected": "Blvd. Morazán, Tegucigalpa",
+      "details": "Torre 2, piso 6",
+      "lat": 14.1003,
+      "lng": -87.1901,
+      "last_used_at": 1795049932006
+     },
+     {
+      "id": "a_b51af1ac8585",
+      "label": "Casa",
+      "detected": "Col. Trejo, San Pedro Sula",
+      "details": "Casa azul, portón negro",
+      "lat": 15.5203,
+      "lng": -88.0301,
+      "last_used_at": 1795049932003
+     }
+    ],
+    "default_address": "a_b51af1ac8585",
+    "default_address_rev": 1
+   }
+  },
+  "v10_edit_stale": {
+   "req": {
+    "id": "a_67588898c418",
+    "fields": {
+     "label": "Trabajo"
+    },
+    "expected_rev": 0,
+    "expected_default": "a_b51af1ac8585"
+   },
+   "status": 409,
+   "body": {
+    "ok": false,
+    "reason": "stale_address",
+    "default_address": "a_b51af1ac8585",
+    "default_address_rev": 1
+   }
+  },
+  "v10_edit_bad": {
+   "req": {
+    "id": "a_67588898c418",
+    "fields": {
+     "details": "ab"
+    },
+    "expected_rev": 1,
+    "expected_default": "a_b51af1ac8585"
+   },
+   "status": 400,
+   "body": {
+    "ok": false,
+    "reason": "bad_request"
+   }
+  },
+  "v10_edit_stale_label": {
+   "req": {
+    "id": "a_67588898c418",
+    "fields": {
+     "label": "Mi trabajo"
+    },
+    "expected_rev": 0,
+    "expected_default": "a_b51af1ac8585"
+   },
+   "status": 409,
+   "body": {
+    "ok": false,
+    "reason": "stale_address",
+    "default_address": "a_b51af1ac8585",
+    "default_address_rev": 1
+   }
+  },
+  "v10_edit_retry_label": {
+   "req": {
+    "id": "a_67588898c418",
+    "fields": {
+     "label": "Mi trabajo"
+    },
+    "expected_rev": 1,
+    "expected_default": "a_b51af1ac8585"
+   },
+   "status": 200,
+   "body": {
+    "ok": true,
+    "default_address": "a_b51af1ac8585",
+    "default_address_rev": 1
+   }
+  },
+  "v10_profile_retry_label": {
+   "status": 200,
+   "body": {
+    "ok": true,
+    "name": "Ana",
+    "email": null,
+    "phone": "50499990000",
+    "phone_last4": "0000",
+    "consent": {
+     "terms": false,
+     "terms_version": null,
+     "promos": false
+    },
+    "completion": "off",
+    "addresses": [
+     {
+      "id": "a_67588898c418",
+      "label": "Mi trabajo",
+      "detected": "Blvd. Morazán, Tegucigalpa",
+      "details": "Torre 2, piso 6",
+      "lat": 14.1003,
+      "lng": -87.1901,
+      "last_used_at": 1795049932006
+     },
+     {
+      "id": "a_b51af1ac8585",
+      "label": "Casa",
+      "detected": "Col. Trejo, San Pedro Sula",
+      "details": "Casa azul, portón negro",
+      "lat": 15.5203,
+      "lng": -88.0301,
+      "last_used_at": 1795049932003
+     }
+    ],
+    "default_address": "a_b51af1ac8585",
+    "default_address_rev": 1
+   }
   }
  },
- "scenarios_sha256": "720eb3d6ad29007bb5fbfa901ed55b43b3d2f732455bf348c8194fe9cb264bb4"
+ "scenarios_sha256": "4ed46e2408ea5c762f80f0abe7610b8e75498b5e12e2358fca0d45aff05fc7c6"
 }

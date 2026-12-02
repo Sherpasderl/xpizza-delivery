@@ -13,7 +13,7 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const git = (args) => execFileSync('git', args, { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 27 });
 assert.deepStrictEqual([...FILES].sort(), ['catalog/catalog-publish.js'], 'RBREFS: the owned file');
 for (const F of FILES) {
-  const disk = fs.readFileSync(path.join(__dirname, F), 'utf8');
+  const disk = require('./tools/alertkind-module-inverse').unapplyAlertKindModule(F, /* fix/payment-alert-log-kind (asm15): newer, disjoint (catalog-publish.js) */ fs.readFileSync(path.join(__dirname, F), 'utf8'));
   const base = git(['show', `${BASE}:xpizza-functions/${F}`]);
   assert.notStrictEqual(disk, base, `RBREFS: non-vacuity — ${F} carries the rbrefs hunks`);
   assert.strictEqual(unapplyRbrefsModule(F, disk), base, `RBREFS: 🔴 ${F} minus the rbrefs hunks is not ${BASE}:${F}`);

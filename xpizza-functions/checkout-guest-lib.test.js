@@ -11,13 +11,16 @@ const PC = require('./phone-countries');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const H = (c) => c.repeat(64);
 
-// ── 1. the S2 discriminator: ONLY the stamped capp deployment with an unresolved identity ──
-assert.strictEqual(L.isCappGuest({ deployment: 'orders-app' }, null), true);
-for (const [hdr, uid, why] of [[{ deployment: 'orders-app' }, 'u_abc', 'a member'], [{ deployment: 'orders-xpizza' }, null, 'the x_pizza form'],
-  [{ deployment: 'orders-lamusa' }, null, 'the la_musa form'], [{ deployment: null }, null, 'an absent/malformed header (readClientHeaders → null)'],
-  [{ deployment: 'orders-app2' }, null, 'an unknown id'], [null, null, 'no header object'], [{ deployment: 'orders-app' }, undefined, 'uid undefined (not the resolved-null shape)'],
-  [{ deployment: 'ORDERS-APP' }, null, 'a case variant']]) assert.strictEqual(L.isCappGuest(hdr, uid), false, `🔴 ${why} must take today's path`);
-ok('isCappGuest: true ONLY for deployment === "orders-app" && uid === null — members, both forms, absent / unknown / malformed headers ⇒ false');
+// ── 1. the guest discriminator is entry-mode.isAppGuest(mode, uid): the RESOLVED mode + the verified uid, never a header ──
+{
+  const EM = require('./entry-mode');
+  assert.strictEqual(L.isCappGuest, undefined, '🔴 the header-keyed discriminator is gone (one predicate: entry-mode.isAppGuest)');
+  assert.strictEqual(EM.isAppGuest('app', null), true);
+  for (const [mode, uid, why] of [['app', 'u_abc', 'a member'], ['direct', null, 'a form request'], [undefined, null, 'no mode'], [null, null, 'a null mode'],
+    [{ deployment: 'orders-app' }, null, 'a header object (the old argument shape)'], ['APP', null, 'a case variant'], ['app', undefined, 'uid undefined (not the resolved-null shape)']])
+    assert.strictEqual(EM.isAppGuest(mode, uid), false, `🔴 ${why} must take today's path`);
+}
+ok('isAppGuest: true ONLY for mode === "app" && uid === null — members, form requests, header objects, absent modes ⇒ false');
 
 // ── 2. the durable checkout send budget (txn updater) ──
 {

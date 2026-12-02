@@ -40,13 +40,12 @@ function fakeDb() {
 // a db that FAILS on any access — proves "zero reads, zero writes" for the non-guest path
 const noTouchDb = { ref: (p) => { throw new Error(`🔴 the gate touched the database (${p}) for a non-guest`); } };
 
-// ── the capp's REAL writer: capp-checkout.js @ ed70fed8 (customer-app/capp-checkout.js), verbatim ──
-const CAPP_SRC = fs.readFileSync(path.join(FIX, 'capp-checkout.ed70fed8.js'));
-const CAPP_FIXTURE = require(path.join(FIX, 'capp-checkout.ed70fed8.js'));
-// ASSEMBLY OBLIGATION (ruling C): once the capp has LANDED, cell 3's real-writer equivalence ALSO runs on the landed module
+// ── the capp's REAL writer: the LANDED customer-app/capp-checkout.js, loaded directly (fixture refresh, 5f 11-28: the frozen ed70fed8
+// copy is retired — it predated «every app order carries entry_mode», so its cash body was no longer what the app sends) ──
 const CAPP_LANDED_PATH = path.join(__dirname, '..', 'customer-app', 'capp-checkout.js');
-const CAPP_WRITERS = [['ed70fed8 fixture', CAPP_FIXTURE], ...(fs.existsSync(CAPP_LANDED_PATH) ? [['the LANDED customer-app/capp-checkout.js', require(CAPP_LANDED_PATH)]] : [])];
-let CAPP = CAPP_FIXTURE;   // flow() / the later cells use the pinned fixture; cell 3 iterates every writer
+const CAPP_FIXTURE = require(CAPP_LANDED_PATH);   // name kept: the one writer every cell uses
+const CAPP_WRITERS = [['the LANDED customer-app/capp-checkout.js', CAPP_FIXTURE]];
+let CAPP = CAPP_FIXTURE;
 const subtle = globalThis.crypto.subtle;
 const RID = 'x_pizza';
 const ITEMS = [{ id: 33, name: 'NY Plain Slice - Combinada', qty: 2, price: 654, extras: [{ instance: 0, name: 'Salsa Roja', price: 39 }] }];
@@ -62,9 +61,14 @@ const ctxOf = (o = {}) => ({ restaurantId: RID, items: ITEMS, itemsText: '2x NY 
 const wire = (b) => JSON.parse(JSON.stringify(b));   // as the wire delivers it
 
 (async () => {
-  // ── 1. the capp writer fixture is the EXACT upstream bytes ──
-  assert.strictEqual(blobId(CAPP_SRC), '0a87683205829b1a089c4a55e650b44a6722491a', '🔴 the capp-checkout fixture drifted from ed70fed8:customer-app/capp-checkout.js');
-  ok('fixture pinned to its git blob: ed70fed8:customer-app/capp-checkout.js');
+  // ── 1. the writer is the LANDED app module (no frozen copy), and EVERY order body it builds says it is an app order ──
+  assert.ok(!fs.existsSync(path.join(FIX, 'capp-checkout.ed70fed8.js')), '🔴 the frozen ed70fed8 copy is retired: the suites read the landed writer');
+  assert.strictEqual(require.resolve(CAPP_LANDED_PATH), path.join(__dirname, '..', 'customer-app', 'capp-checkout.js'));
+  for (const pay of ['cash', 'online']) for (const mode of ['delivery', 'pickup']) {
+    const f0 = CAPP_FIXTURE.freshFlow(null); CAPP_FIXTURE.setMode(f0, mode); if (mode === 'delivery') CAPP_FIXTURE.setPin(f0, 14.08, -87.2, true); f0.pay = pay;
+    assert.strictEqual(wire(CAPP_FIXTURE.orderBody(f0, ctxOf())).entry_mode, 'app', `🔴 the app's ${pay} ${mode} order body carries entry_mode:app`);
+  }
+  ok('the writer is the landed customer-app/capp-checkout.js; its cash AND card, delivery AND pickup order bodies all carry entry_mode:app');
 
   // ── 2. the manifest premise: the REAL merged platform/sites.json through the REAL loader (ASSEMBLY OBLIGATION 2, ruling C:
   //    f838eaa7 has landed, so the frozen sites fixture is gone — the app's host lives in config only, platform-domain-swap
@@ -94,7 +98,9 @@ const wire = (b) => JSON.parse(JSON.stringify(b));   // as the wire delivers it
     assert.deepStrictEqual(P.ACCOUNT_ORIGINS.filter((o) => !entry.origins.includes(o) && !nativeOrigins.includes(o)), formsOrigins, 'the forms\' origins are unchanged');
     // the header the capp stamps from that id parses to exactly the discriminator's value
     const hdr = CF.readClientHeaders({ headers: { 'x-client-app': 'orders', 'x-client-deployment': entry.id } });
-    assert.strictEqual(G.isCappGuest(hdr, null), true);
+    const formRid = P.sites.deployments.find((d) => d.app === 'orders' && d.context !== PM.PLATFORM_CONTEXT).context;   // a restaurant with a legacy form, from the manifest
+    assert.deepStrictEqual(require('./entry-mode').resolveEntryMode({ rid: formRid, body: {}, clientHdr: hdr }), { mode: 'app' }, '🔴 the stamped header alone resolves to an app order, even for a restaurant that has a legacy form');
+    assert.strictEqual(require('./entry-mode').isAppGuest('app', null), true);
   }
   ok('manifest (the REAL merged sites.json, no frozen fixture) through the real loader: the app entry is THE platform orders deployment with exact https origins, its id is the discriminator, its origins join ACCOUNT_ORIGINS, form origins unchanged');
 
@@ -141,8 +147,8 @@ const wire = (b) => JSON.parse(JSON.stringify(b));   // as the wire delivers it
 
   // ── 4. createOrder: every capp guest refused, pure; everyone else untouched ──
   {
-    const APP = { deployment: 'orders-app' };
-    for (const [hdr, uid] of [[{ deployment: 'orders-xpizza' }, null], [{ deployment: 'orders-lamusa' }, null], [{ deployment: null }, null], [APP, 'u_member'], [null, null], [{ deployment: 'orders-app2' }, null]])
+    const APP = 'app';   // the RESOLVED mode (entry-mode.js), never a header
+    for (const [hdr, uid] of [['direct', null], [undefined, null], [null, null], [APP, 'u_member'], [{ deployment: 'orders-app' }, null]])   // the last: a HEADER object is not a mode (the old argument shape must not pass)
       assert.strictEqual(GATE.createOrderRefusal(hdr, uid, { payment_method: 'cash' }), null, `untouched: ${JSON.stringify(hdr)} / ${uid}`);
     assert.strictEqual(GATE.createOrderRefusal(APP, null, { payment_method: 'cash' }), 'guest_cash_not_allowed');
     assert.strictEqual(GATE.createOrderRefusal(APP, null, { payment_method: 'card_delivery' }), 'guest_cash_not_allowed', 'D4 closed: online only');
@@ -169,15 +175,15 @@ const wire = (b) => JSON.parse(JSON.stringify(b));   // as the wire delivers it
     assert.strictEqual(v.code, 200, JSON.stringify(v.body));
     return v.body.checkout_ticket;
   }
-  const APP = { deployment: 'orders-app' };
+  const APP = 'app';   // the RESOLVED mode (entry-mode.js), never a header
   const guestBody = (ticket, f = flow(), ctx = ctxOf()) => ({ ...wire(CAPP.orderBody(f, ctx)), checkout_ticket: ticket });
-  const gate = (body, o = {}) => GATE.chargeGate({ clientHdr: APP, uid: null, body, rid: RID, orderId: body.order_id, db, now: clock, OTP, normalizePhone, ...o });
+  const gate = (body, o = {}) => GATE.chargeGate({ mode: APP, uid: null, body, rid: RID, orderId: body.order_id, db, now: clock, OTP, normalizePhone, ...o });
 
   // ── 5. charge: non-guests never touch the database ──
   {
     const t = await ticketFor();
-    for (const [hdr, uid] of [[{ deployment: 'orders-xpizza' }, null], [{ deployment: 'orders-lamusa' }, null], [{ deployment: null }, null], [APP, 'u_member'], [{ deployment: 'orders-app2' }, null]])
-      assert.strictEqual(await gate(guestBody(t), { clientHdr: hdr, uid, db: noTouchDb }), null, `zero I/O: ${JSON.stringify(hdr)} / ${uid}`);
+    for (const [hdr, uid] of [['direct', null], [undefined, null], [null, null], [APP, 'u_member'], [{ deployment: 'orders-app' }, null]])
+      assert.strictEqual(await gate(guestBody(t), { mode: hdr, uid, db: noTouchDb }), null, `zero I/O: ${JSON.stringify(hdr)} / ${uid}`);
     const before = db.calls.length;
     assert.deepStrictEqual(await gate({ ...guestBody(t), payment_method: 'cash' }), { refuse: 'guest_cash_not_allowed' });
     assert.deepStrictEqual(await gate({ ...guestBody(t), scheduled_for: 1.9e12 }), { refuse: 'guest_schedule_requires_account' });
@@ -316,7 +322,7 @@ const wire = (b) => JSON.parse(JSON.stringify(b));   // as the wire delivers it
   {
     const { attributionUid } = require('./create-order-build');
     const tomb = new Set(['u_gone']);
-    const mk = (verify) => ({ getAuth: () => ({ verifyIdToken: verify }), getDatabase: () => ({ ref: (p) => (withPath({ get: async () => ({ exists: () => tomb.has(p.split('/')[1]) }) }, p)) }), attributionUid });
+    const mk = (verify) => ({ getAuth: () => ({ verifyIdToken: verify }), getDatabase: () => ({ ref: (p) => (withPath({ get: async () => ({ exists: () => tomb.has(p.split('/')[1]) }), once: async () => ({ exists: () => p.startsWith('deleted_uids/') && tomb.has(p.split('/')[1]) }) }, p)) }), attributionUid, mode: 'app' });   // mode: the early gate calls this only for a request RESOLVED as the app
     const req = (tok) => ({ get: (h) => (h === 'x-firebase-id-token' ? tok : undefined) });
     assert.strictEqual(await GATE.chargeUidOf(req(undefined), mk(async () => { throw new Error('never'); })), null, 'no token ⇒ guest');
     assert.strictEqual(await GATE.chargeUidOf(req('t'), mk(async () => ({ uid: 'u_a', customer: true }))), attributionUid({ uid: 'u_a', customer: true }, false), 'a verified customer ⇒ the handler\'s attribution');

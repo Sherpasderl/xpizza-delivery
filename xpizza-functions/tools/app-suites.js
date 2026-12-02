@@ -67,7 +67,8 @@ const ROOT = path.join(FUNCTIONS, '..');
 
 /* Each entry RUNS; its failure is reported and excused. Passing, or naming a file that is not in the
    plan, fails the run. */
-const KNOWN_RED = {};   // the rule-20 url-token guard's entry expired with the getMyLastTip swap (advisor 11-13)
+const KNOWN_RED = {};   // the rule-20 url-token guard's entry expired with the getMyLastTip swap (advisor 11-13); the two my-orders-3a v2-writer
+// entries (capp-signup / capp-s7a2, since 11-13) retired 11-28 by capp: the v1 RULE cells read the v1 writer at asm14 dceaa384c, the v2 cells this tree's
 
 /* A light-chain file that launches a browser, excused until its owner moves it to a heavy script. An entry whose file
    the light chain no longer runs, or that no longer launches one, fails the plan. */

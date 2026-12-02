@@ -18,7 +18,7 @@ const ROOT = path.join(__dirname, '..');
 const PORTAL_TARGETS = ['getMyRestaurants', 'getEditableCatalog', 'editCatalog', 'publishEdited', 'getSalesStats'];
 const REQUIRE_REWRITES = 12;   // the exact count of './' → '../' specifier rewrites in the three moved blocks (advisor Q1=A)
 
-const read = (root, f) => fs.readFileSync(path.join(root, f), 'utf8');
+const read = (root, f) => { const raw = fs.readFileSync(path.join(root, f), 'utf8'); return require('./alertkind-module-inverse').unapplyAlertKindModule(f, raw); };   // fix/payment-alert-log-kind: the moved paymentAlert minus its kind-only log edit (the ONE place every fold consumer reads it)
 
 function once(hay, needle, label) {
   const a = hay.indexOf(needle);

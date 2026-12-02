@@ -49,6 +49,34 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "account-delete.js|blockingOrdersOf|once|orders": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "account-delete.js|tombstoned|once|deleted_uids/{}": {
+   "count": 1,
+   "disposition": "GATED-LISTEN"
+  },
+  "account-delete.js|deletionStatus|once|user_profiles/{}/deletion_requested": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "account-delete.js|deletionStatus|once|user_profiles/{}/deleting_at": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "account-delete.js|requestDeletion|once|user_profiles/{}/deletion_requested": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "account-delete.js|requestDeletion|once|user_profiles/{}/phone_hash": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "account-delete.js|residuePass|once|user_rewards/{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "arrived-notify.js|read|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -204,6 +232,22 @@
   "customer-push.js|makeCustomerPush|once|{}/{}": {
    "count": 2,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "delivery-pin.js|issuePinIfAbsent|once|orders/{}": {
+   "count": 2,
+   "disposition": "GATED-LISTEN"
+  },
+  "delivery-pin.js|frozenSnapshot|once|orders/{}": {
+   "count": 1,
+   "disposition": "GATED-LISTEN"
+  },
+  "delivery-pin.js|frozenSnapshot|once|payment_attempts": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "delivery-pin.js|taskCtx|once|orders/{}": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
   },
   "delivery/delivery-wire.js|chargeContext|get|orders/{}": {
    "count": 1,
@@ -485,10 +529,6 @@
    "count": 1,
    "disposition": "RETAIN-GET: r3 audit RETAIN / dropped row (no listener overlap in its functions)"
   },
-  "index.js|exports.deleteAccount|get|user_profiles/{}/phone_hash": {
-   "count": 1,
-   "disposition": "RETAIN-GET: r3 audit RETAIN / dropped row (no listener overlap in its functions)"
-  },
   "index.js|exports.pruneInactiveAccounts|get|user_profiles": {
    "count": 1,
    "disposition": "ANCESTOR-GET: reviewed (r3 audit RETAIN / class P)"
@@ -665,9 +705,25 @@
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
   },
+  "my-orders.js|fnOf|once|orders/{}/customer_uid": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "my-orders.js|fnOf|once|orders/{}/delivered_by_first_name": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
   "order-dedup.js|readContentStampByKeys|once|{}/{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "order-private.js|getOrderPrivate|once|orders/{}": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "order-private.js|placementFields|once|orders/{}": {
+   "count": 1,
+   "disposition": "GATED-LISTEN"
   },
   "payments/review-attest.js|attestManualReview|once|orders/{}": {
    "count": 1,
@@ -1124,6 +1180,14 @@
   "unassign-core.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payments/bulk-discard.js|bulkDiscard|once|orders/{}": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "payments/sweep-exit.js|exitPastWindow|once|payment_attempts": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   }
  },
  "fingerprints": {
@@ -1267,6 +1331,23 @@
    "access/team-http.js|map(cb) > access/team-http.js|endpoint > access/team-http-core.js|handle > access/team-http-core.js|canAtBrand > access/team-http-core.js|val",
    "access/team-http.js|map(cb) > access/team-http.js|endpoint > access/team-http-core.js|handle > access/team-http-core.js|val"
   ],
+  "account-delete.js|blockingOrdersOf": [
+   "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|requestDeletion > account-delete.js|blockingOrdersOf",
+   "index.js|exports.pruneInactiveAccounts > account-delete.js|sweepAccounts > account-delete.js|blockingOrdersOf"
+  ],
+  "account-delete.js|deletionStatus": [
+   "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|deletionStatus"
+  ],
+  "account-delete.js|requestDeletion": [
+   "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|requestDeletion"
+  ],
+  "account-delete.js|residuePass": [
+   "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|pruneResidual > account-delete.js|residuePass"
+  ],
+  "account-delete.js|tombstoned": [
+   "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|deletionStatus > account-delete.js|tombstoned",
+   "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|pruneResidual > account-delete.js|drainCleanupOwed > account-delete.js|tombstoned"
+  ],
   "arrived-notify.js|read": [
    "index.js|exports.notifyArrivedOnTap > arrived-notify.js|notifyArrived > arrived-notify.js|eligible > arrived-notify.js|read",
    "index.js|exports.notifyArrivedOnTap > arrived-notify.js|notifyArrived > arrived-notify.js|routingOk > arrived-notify.js|read"
@@ -1409,8 +1490,9 @@
   ],
   "customer-push.js|devicesOf": [
    "index.js|(top) > customer-push.js|makeCustomerPush > customer-push.js|devicesOf",
-   "index.js|exports.deleteAccount > signup-endpoints.js|deleteAccountCore > customer-push.js|drainPushFor > customer-push.js|devicesOf",
-   "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|deleteAccountCore > customer-push.js|drainPushFor > customer-push.js|devicesOf",
+   "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|requestDeletion > account-delete.js|completeDeletion > signup-endpoints.js|deleteAccountCore > customer-push.js|drainPushFor > customer-push.js|devicesOf",
+   "index.js|exports.pruneInactiveAccounts > account-delete.js|sweepAccounts > account-delete.js|completeDeletion > signup-endpoints.js|deleteAccountCore > customer-push.js|drainPushFor > customer-push.js|devicesOf",
+   "index.js|exports.pruneInactiveAccounts > account-delete.js|sweepAccounts > signup-endpoints.js|deleteAccountCore > customer-push.js|drainPushFor > customer-push.js|devicesOf",
    "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|pruneResidual > customer-push.js|drainPending > customer-push.js|drainPushFor > customer-push.js|devicesOf"
   ],
   "customer-push.js|drainPending": [
@@ -1418,6 +1500,26 @@
   ],
   "customer-push.js|makeCustomerPush": [
    "index.js|(top) > customer-push.js|makeCustomerPush"
+  ],
+  "delivery-pin.js|frozenSnapshot": [
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|overrideCore > delivery-pin.js|ensurePin > delivery-pin.js|frozenSnapshot",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|stateCore > delivery-pin.js|ensurePin > delivery-pin.js|frozenSnapshot",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|verifyCore > delivery-pin.js|ensurePin > delivery-pin.js|frozenSnapshot",
+   "order-private.js|getOrderPrivate > delivery-pin.js|ensurePin > delivery-pin.js|frozenSnapshot"
+  ],
+  "delivery-pin.js|issuePinIfAbsent": [
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|overrideCore > delivery-pin.js|ensurePin > delivery-pin.js|issuePinIfAbsent",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|stateCore > delivery-pin.js|ensurePin > delivery-pin.js|issuePinIfAbsent",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|verifyCore > delivery-pin.js|ensurePin > delivery-pin.js|issuePinIfAbsent",
+   "index.js|chargeOnlineApp.all > delivery-pin.js|pinAfterAcquire > delivery-pin.js|issuePinIfAbsent",
+   "index.js|chargeOnlineApp.all > order-private.js|placementFields > delivery-pin.js|issuePinIfAbsent",
+   "index.js|createOrderApp.all > order-private.js|placementFields > delivery-pin.js|issuePinIfAbsent",
+   "order-private.js|getOrderPrivate > delivery-pin.js|ensurePin > delivery-pin.js|issuePinIfAbsent"
+  ],
+  "delivery-pin.js|taskCtx": [
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|overrideCore > delivery-pin.js|taskCtx",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|stateCore > delivery-pin.js|taskCtx",
+   "index.js|(top) > delivery-pin-endpoints.js|makePinEndpoints > delivery-pin.js|verifyCore > delivery-pin.js|taskCtx"
   ],
   "delivery/delivery-wire.js|chargeContext": [
    "index.js|chargeOnlineApp.all > delivery/delivery-wire.js|chargeContext"
@@ -1456,10 +1558,12 @@
   ],
   "factura/factura-helpers.js|allocateFacturaNumber": [
    "index.js|exports.allocateFacturaOnSale > factura/factura-helpers.js|allocateFacturaNumber",
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > factura/factura-helpers.js|allocateFacturaNumber",
    "index.js|exports.resolveManualReconciliation > resolve-manual.js|resolveManualReconciliationCore > factura/factura-helpers.js|allocateFacturaNumber"
   ],
   "factura/factura-helpers.js|voidFactura": [
    "index.js|exports.allocateFacturaOnSale > factura/factura-helpers.js|allocateFacturaNumber > factura/factura-helpers.js|voidFactura",
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > factura/factura-helpers.js|allocateFacturaNumber > factura/factura-helpers.js|voidFactura",
    "index.js|exports.resolveManualReconciliation > resolve-manual.js|resolveManualReconciliationCore > factura/factura-helpers.js|allocateFacturaNumber > factura/factura-helpers.js|voidFactura",
    "index.js|exports.voidFacturaOnCancel > factura/factura-helpers.js|voidFactura"
   ],
@@ -1494,9 +1598,6 @@
   ],
   "index.js|exports.clearTrackerMirrorOnDone": [
    "index.js|exports.clearTrackerMirrorOnDone"
-  ],
-  "index.js|exports.deleteAccount": [
-   "index.js|exports.deleteAccount"
   ],
   "index.js|exports.earnRewardsOnCompletion": [
    "index.js|exports.earnRewardsOnCompletion"
@@ -1611,6 +1712,7 @@
    "index.js|exports.inviteDriver > lib/driver-admin-ops.js|assertAdminEnabled",
    "index.js|exports.reactivate > lib/driver-admin-ops.js|assertAdminEnabled",
    "index.js|exports.setDriverDeactivated > lib/driver-admin-ops.js|assertAdminEnabled",
+   "index.js|exports.setDriverFirstName > lib/driver-admin-ops.js|assertAdminEnabled",
    "index.js|exports.setDriverSuspended > lib/driver-admin-ops.js|assertAdminEnabled",
    "index.js|exports.submitDriverProfile > lib/driver-admin-ops.js|assertAdminEnabled"
   ],
@@ -1727,11 +1829,21 @@
   "member-auth.js|isMemberTombstoned": [
    "index.js|(top) > customer-push.js|makeCustomerPush > customer-push.js|admit > member-auth.js|isMemberTombstoned",
    "index.js|(top) > customer-push.js|makeCustomerPush > member-auth.js|isMemberTombstoned",
+   "index.js|chargeOnlineApp.all > checkout-guest-gate.js|chargeUidOf > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
+   "index.js|chargeOnlineApp.all > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
+   "index.js|chargeOnlineApp.all > payments/sdk/intake.js|authorize > member-auth.js|isMemberTombstoned",
+   "index.js|createOrderApp.all > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
+   "index.js|exports.quoteOrder > delivery/delivery-wire.js|quoteDeliveryFor > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
+   "index.js|exports.quoteRedemption > delivery/delivery-wire.js|quoteDeliveryFor > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
+   "index.js|exports.quoteRedemption > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
+   "my-address.js|deleteMyAddress > member-auth.js|isMemberTombstoned",
+   "my-address.js|editMyAddress > member-auth.js|isMemberTombstoned",
    "my-address.js|useMyAddress > member-auth.js|isMemberTombstoned",
    "my-favorites.js|getMyFavorites > my-favorites.js|admit > member-auth.js|isMemberTombstoned",
    "my-favorites.js|setFavorite > my-favorites.js|admit > member-auth.js|isMemberTombstoned",
    "my-last-tip.js|getMyLastTip > member-auth.js|isMemberTombstoned",
    "my-orders.js|getMyOrders > member-auth.js|isMemberTombstoned",
+   "order-private.js|getOrderPrivate > order-private.js|ownerOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
    "ratings/my-rating.js|getMyRating > ratings/my-rating.js|myRatingCore > ratings/rate-order.js|customerUidOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
    "ratings/rate-order.js|rateOrder > ratings/rate-order.js|rateOrderCore > ratings/rate-order.js|customerUidOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
    "signup-platform.js|getMyProfile > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
@@ -1798,6 +1910,9 @@
   "my-orders.js|dnOf": [
    "my-orders.js|getMyOrders > my-orders.js|dnOf"
   ],
+  "my-orders.js|fnOf": [
+   "my-orders.js|fnOf"
+  ],
   "my-orders.js|getMyOrders": [
    "my-orders.js|getMyOrders"
   ],
@@ -1808,6 +1923,16 @@
    "index.js|exports.sweepStalePending > pixelpay-confirm.js|confirmAndMaterialize > materialize-guard.js|holdIfDuplicateSibling > materialize-guard.js|newPathSibling > order-dedup.js|readContentStampByKeys",
    "index.js|runConfirm > pixelpay-confirm.js|confirmOnlinePayment > pixelpay-confirm.js|confirmAndMaterialize > materialize-guard.js|holdIfDuplicateSibling > materialize-guard.js|newPathSibling > order-dedup.js|readContentStampByKeys",
    "index.js|setSdkGoLive(cb) > pixelpay-confirm.js|confirmAndMaterialize > materialize-guard.js|holdIfDuplicateSibling > materialize-guard.js|newPathSibling > order-dedup.js|readContentStampByKeys"
+  ],
+  "order-private.js|getOrderPrivate": [
+   "order-private.js|getOrderPrivate"
+  ],
+  "order-private.js|placementFields": [
+   "index.js|chargeOnlineApp.all > order-private.js|placementFields",
+   "index.js|createOrderApp.all > order-private.js|placementFields"
+  ],
+  "payments/bulk-discard.js|bulkDiscard": [
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard"
   ],
   "payments/review-attest.js|attestManualReview": [
    "index.js|exports.attestManualReview > payments/review-attest.js|endpoint > payments/review-attest.js|attestManualReview"
@@ -1853,6 +1978,8 @@
    "index.js|createOrderApp.all > payments/sdk/replaces.js|replacesRefusal > payments/sdk/replaces.js|resolvedOrder > payments/sdk/coordinator.js|readOrder",
    "index.js|exports.cancelPaidOrder > cancel-order-core.js|cancelOrderCore > payments/sdk/coordinator.js|cancelSdkOrder > payments/sdk/coordinator.js|readOrder",
    "index.js|exports.cancelPaidOrder > cancel-order-core.js|cancelOrderCore > payments/sdk/coordinator.js|cancelSdkOrder > payments/sdk/coordinator.js|settleTerminal > payments/sdk/coordinator.js|readOrder",
+   "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|requestDeletion > account-delete.js|blockingOrdersOf > account-delete.js|paymentUnresolved > payments/sdk/replaces.js|resolvedOrder > payments/sdk/coordinator.js|readOrder",
+   "index.js|exports.pruneInactiveAccounts > account-delete.js|sweepAccounts > account-delete.js|blockingOrdersOf > account-delete.js|paymentUnresolved > payments/sdk/replaces.js|resolvedOrder > payments/sdk/coordinator.js|readOrder",
    "payments/sdk/coordinator.js|applyIncrease > payments/sdk/coordinator.js|decideProposal > payments/sdk/coordinator.js|readOrder",
    "payments/sdk/coordinator.js|applyIncrease > payments/sdk/coordinator.js|readOrder",
    "payments/sdk/coordinator.js|recordConsent > payments/sdk/coordinator.js|readOrder",
@@ -1919,6 +2046,9 @@
   "payments/sdk/token-queue.js|page": [
    "payments/sdk/functions.js|exports.sweepSdkPayments > payments/sdk/sweeper.js|sweepSdkPayments > payments/sdk/token-queue.js|drainProviderDeletes > payments/sdk/token-queue.js|page"
   ],
+  "payments/sweep-exit.js|exitPastWindow": [
+   "index.js|exports.sweepStalePending > index.js|toPerson > payments/sweep-exit.js|exitPastWindow"
+  ],
   "phone/flag.js|phoneWireStrict": [
    "index.js|chargeOnlineApp.all > phone/flag.js|phoneWireStrictNow > phone/flag.js|phoneWireStrict",
    "index.js|createOrderApp.all > phone/flag.js|phoneWireStrictNow > phone/flag.js|phoneWireStrict",
@@ -1932,6 +2062,7 @@
    "photos/functions.js|exports.photoUploadStart > photos/functions.js|handle > photos/flag.js|photosUploadsEnabled"
   ],
   "pickup-label.js|readLiveBrand": [
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > resolve-manual.js|confirmAndMaterializeFromManualClaim > pickup-label.js|readLiveBrand",
    "index.js|exports.releaseScheduledOrder > scheduled-release-core.js|releaseOne > scheduled-release-core.js|finalizeRelease > scheduled-release-core.js|liveBrandFor > pickup-label.js|readLiveBrand",
    "index.js|exports.resolveManualReconciliation > resolve-manual.js|resolveManualReconciliationCore > resolve-manual.js|confirmAndMaterializeFromManualClaim > pickup-label.js|readLiveBrand",
    "index.js|exports.sweepScheduledReleases > scheduled-release-core.js|recoverStaleReleasing > scheduled-release-core.js|finalizeRelease > scheduled-release-core.js|liveBrandFor > pickup-label.js|readLiveBrand",
@@ -2026,10 +2157,11 @@
    "index.js|exports.stampRatingFulfilment > ratings/rating-fulfilment.js|stampRatingFulfilment"
   ],
   "ratings/rating-v2.js|ownedRatingIds": [
-   "index.js|exports.deleteAccount > signup-endpoints.js|deleteAccountCore > signup-endpoints.js|redactRatings > ratings/rating-v2.js|ownedRatingIds",
+   "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|requestDeletion > account-delete.js|completeDeletion > signup-endpoints.js|deleteAccountCore > signup-endpoints.js|redactRatings > ratings/rating-v2.js|ownedRatingIds",
    "index.js|exports.drainRatingRedactions > signup-endpoints.js|drainRatingRedactions > ratings/rating-v2.js|ownedRatingIds",
    "index.js|exports.drainRatingRedactions > signup-endpoints.js|drainRatingRedactions > signup-endpoints.js|redactRatings > ratings/rating-v2.js|ownedRatingIds",
-   "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|deleteAccountCore > signup-endpoints.js|redactRatings > ratings/rating-v2.js|ownedRatingIds",
+   "index.js|exports.pruneInactiveAccounts > account-delete.js|sweepAccounts > account-delete.js|completeDeletion > signup-endpoints.js|deleteAccountCore > signup-endpoints.js|redactRatings > ratings/rating-v2.js|ownedRatingIds",
+   "index.js|exports.pruneInactiveAccounts > account-delete.js|sweepAccounts > signup-endpoints.js|deleteAccountCore > signup-endpoints.js|redactRatings > ratings/rating-v2.js|ownedRatingIds",
    "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|pruneResidual > signup-endpoints.js|drainRatingRedactions > ratings/rating-v2.js|ownedRatingIds",
    "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|pruneResidual > signup-endpoints.js|drainRatingRedactions > signup-endpoints.js|redactRatings > ratings/rating-v2.js|ownedRatingIds"
   ],
@@ -2053,6 +2185,7 @@
    "ready-time-quality-run.js|(top) > ready-time-quality-run.js|main > ready-time-quality-run.js|readJoin"
   ],
   "resolve-manual.js|resolveManualReconciliationCore": [
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore",
    "index.js|exports.resolveManualReconciliation > resolve-manual.js|resolveManualReconciliationCore"
   ],
   "restaurant-config.js|getIdentity": [
@@ -2093,6 +2226,9 @@
    "index.js|bindCancelCore(cb) > cancel-order-core.js|cancelOrderCore > rewards-reserve.js|reverseRedemptionForOrder > rewards-reserve.js|reverseRedemptionForRefund > rewards-reserve.js|alertIfUndercollateralized",
    "index.js|chargeOnlineApp.all > payments/sdk/finish.js|finishSdk > payments/sdk/coordinator.js|cancelSdkOrder > payments/sdk/coordinator.js|settleTerminal > payments/sdk/coordinator.js|consumeFulfilledRedemption > rewards-reserve.js|settleRedemptionAtConfirm > rewards-reserve.js|consumeRedemption > rewards-reserve.js|alertIfUndercollateralized",
    "index.js|chargeOnlineApp.all > payments/sdk/finish.js|finishSdk > payments/sdk/coordinator.js|cancelSdkOrder > payments/sdk/release.js|releaseSdkOrder > rewards-reserve.js|reverseRedemptionForOrder > rewards-reserve.js|reverseRedemptionForRefund > rewards-reserve.js|alertIfUndercollateralized",
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > rewards-reserve.js|holdRedemptionForManual > rewards-reserve.js|settleRedemptionAtConfirm > rewards-reserve.js|consumeRedemption > rewards-reserve.js|alertIfUndercollateralized",
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > rewards-reserve.js|reverseRedemptionForOrder > rewards-reserve.js|reverseRedemptionForRefund > rewards-reserve.js|alertIfUndercollateralized",
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > rewards-reserve.js|settleRedemptionAtConfirm > rewards-reserve.js|consumeRedemption > rewards-reserve.js|alertIfUndercollateralized",
    "index.js|exports.cancelPaidOrder > cancel-order-core.js|cancelOrderCore > payments/sdk/coordinator.js|cancelSdkOrder > payments/sdk/coordinator.js|settleTerminal > payments/sdk/coordinator.js|consumeFulfilledRedemption > rewards-reserve.js|settleRedemptionAtConfirm > rewards-reserve.js|consumeRedemption > rewards-reserve.js|alertIfUndercollateralized",
    "index.js|exports.cancelPaidOrder > cancel-order-core.js|cancelOrderCore > payments/sdk/coordinator.js|cancelSdkOrder > payments/sdk/release.js|releaseSdkOrder > rewards-reserve.js|reverseRedemptionForOrder > rewards-reserve.js|reverseRedemptionForRefund > rewards-reserve.js|alertIfUndercollateralized",
    "index.js|exports.cancelPaidOrder > cancel-order-core.js|cancelOrderCore > rewards-reserve.js|holdRedemptionForManual > rewards-reserve.js|settleRedemptionAtConfirm > rewards-reserve.js|consumeRedemption > rewards-reserve.js|alertIfUndercollateralized",
@@ -2255,6 +2391,7 @@
    "index.js|exports.detectSupersededCaptures > superseded-capture.js|frequentPass > superseded-capture.js|pagedPass"
   ],
   "superseded-capture.js|readRefAttempt": [
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > superseded-capture.js|unresolvedEvidenceOnOrder > superseded-capture.js|readRefAttempt",
    "index.js|exports.detectSupersededCaptures > superseded-capture.js|frequentPass > superseded-capture.js|pagedPass > superseded-capture.js|recordEvidence > superseded-capture.js|underLease > superseded-capture.js|readRefAttempt",
    "index.js|exports.detectSupersededCaptures > superseded-capture.js|frequentPass > superseded-capture.js|workItemPass > superseded-capture.js|recordEvidence > superseded-capture.js|underLease > superseded-capture.js|readRefAttempt",
    "index.js|exports.reconcilePayments > superseded-capture.js|dailyPass > superseded-capture.js|recordEvidence > superseded-capture.js|underLease > superseded-capture.js|readRefAttempt",
@@ -2271,6 +2408,7 @@
    "index.js|exports.reconcilePayments > superseded-capture.js|dailyPass > superseded-capture.js|recordEvidence > superseded-capture.js|underLease"
   ],
   "superseded-capture.js|unresolvedEvidenceOnOrder": [
+   "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > superseded-capture.js|unresolvedEvidenceOnOrder",
    "index.js|exports.resolveManualReconciliation > resolve-manual.js|resolveManualReconciliationCore > superseded-capture.js|unresolvedEvidenceOnOrder"
   ],
   "superseded-capture.js|unresolvedMoneyOnOrder": [

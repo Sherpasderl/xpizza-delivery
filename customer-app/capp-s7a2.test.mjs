@@ -102,7 +102,7 @@ function memStorage(init = {}) { const m = new Map(Object.entries(init)); return
 // C2 (PLAN-capp-multitab-gate-r7): the shell's façade stores each UNKEYED member record WITH its writer — { o: <stamp>, v: <value> } — and
 // reads it back only under that stamp. Seeds carry the stamp of the identity they belong to; recOf() reads a stored record's value back
 // (whoever wrote it) for the cells that inspect the device. MEMBER_RE is the shell's own MEMBER_REC (pinned equal by C2-RE below)
-const MEMBER_RE = /^capp:(?:active_order|rate_nudge|rate_done|return|guest_loc|recent|store_handoff|[^:]+:(?:pending_place|pending_pay|placed|cart|sent_order))$/;
+const MEMBER_RE = /^capp:(?:active_order|guest_orders|rate_nudge|rate_done|return|guest_loc|recent|store_handoff|[^:]+:(?:pending_place|pending_pay|placed|cart|sent_order))$/;
 const tagRec = (owner, v) => JSON.stringify({ o: owner, v: String(v) });
 const tagAll = (init, owner) => Object.fromEntries(Object.entries(init).map(([k, v]) => [k, MEMBER_RE.test(k) ? tagRec(owner, v) : v]));
 const recOf = (raw) => { if (raw == null) return null; try { const r = JSON.parse(raw); return r && typeof r === 'object' && 'o' in r && typeof r.v === 'string' ? r.v : null; } catch (_) { return null; } };
@@ -662,10 +662,10 @@ test('G2 frame 5b: a guest\'s Cuenta tab = ONE «Entrá o creá tu cuenta» + th
   const S = bootShell({ auth: 'guest', runtime: GR }); await flush();
   S.click('.tabbar [data-tab="account"]'); await flush();
   assert.equal(txt(S.q('.flowbar h1')), 'Cuenta');
-  assert.deepEqual(S.qa('.guestcard li').map((l) => txt(l)), ['Opción de pago en efectivo y tarjeta', 'Recompensas y promos', 'Programá pedidos y guardá tu dirección'], '🔴 PICKUP-CARD-BENEFIT: the first benefit (owner 11-16, final wording)');
+  assert.deepEqual(S.qa('.guestcard li').map((l) => txt(l)), ['Opción de pago en efectivo y tarjeta', 'Programá pedidos y guardá tu dirección'], '🔴 PICKUP-CARD-BENEFIT: the first benefit (owner 11-16, final wording; V-5 11-27: no rewards promise)');
   assert.equal(S.qa('.guestcard button.primary').length, 1); assert.equal(txt(S.q('.guestcard .primary')), 'Entrá o creá tu cuenta');
   // owner 2026-11-01: «Pedidos» IS in launch scope (ORDERS_SCREEN on) ⇒ the guest card keeps v6's «Pedidos · Los de este teléfono» row
-  assert.deepEqual(S.qa('.rows .rowbtn').map((b) => txt(b)), ['Pedidos Los de este teléfono', 'Ayuda']);
+  assert.deepEqual(S.qa('.rows .rowbtn').map((b) => txt(b)), ['Pedidos Los de este teléfono', 'Ayuda', 'Privacidad y términos']);   // + C-2's legal row (MOCKUP-capp-privacy-row frame 2)
   assert.equal(S.q('.tabbar [data-tab="account"]').getAttribute('aria-current'), 'true');
   const U = bootShell({ auth: 'unresolved', runtime: GR }); await flush();
   U.click('.tabbar [data-tab="account"]'); await flush();
@@ -860,7 +860,9 @@ test('Codex G6 r1 #1: a sign-out — and a close mid-completion — reaches the 
   assert.equal(quotes[quotes.length - 1], TOK('u_ana'), 'premise: the member\'s quote carries the member token');
   await fb.loadSdk().then(({ authMod }) => authMod.signOut()); await flush(); await flush();
   const n = quotes.length; S.click('#app [data-act="type"][data-val="delivery"]'); await flush(); S.click('#app [data-act="type"][data-val="pickup"]'); await flush(); await flush();   // pickup as a guest: never quoted yet
-  assert.ok(quotes.length > n, 'premise: a new send'); assert.equal(quotes[quotes.length - 1], null, '🔴 after a sign-out the mounted checkout sends no member token');
+  // g6-12 follow-up (advisor 11-27): NO new send here IS the defect — the mounted checkout kept the member and re-used her (member-priced)
+  // quote — so it fails at this cell's own claim, never at a premise
+  assert.ok(quotes.length > n, '🔴 after a sign-out the mounted checkout sends no member token — it re-used the member\'s quote (no new send)'); assert.equal(quotes[quotes.length - 1], null, '🔴 after a sign-out the mounted checkout sends no member token');
   // a close MID-completion: never a member in the checkout — before or after the close
   const q2 = []; const fb2 = fakeFirebase();
   const M = bootShell({ auth: 'unresolved', runtime: SU_RUNTIME, apiFetch: (u, i) => { if (u.startsWith('/x/q')) { q2.push(i.headers['x-firebase-id-token'] || null); return quoteOk(u, i); } return new Promise(() => {}); },
@@ -894,6 +896,26 @@ test('Codex G6 r2 #2 — the ALLOW-list: a restored uid is a member ONLY with it
   assert.deepEqual(JSON.parse(st4.getItem('capp:member_complete')), { v: 1, uid: 'u_ana' }, 'written at «Listo»');
   await (await fb4.loadSdk()).authMod.signOut(); await flush();
   assert.equal(st4.getItem('capp:member_complete'), null, 'cleared by the confirmed sign-out');
+});
+test('G6 storage fault: another tab\'s sign-in loses its completion mark to a full storage but keeps the profile ⇒ this guest tab never admits the shared session, signs it out and restarts, and no cached profile survives', async () => {
+  // g6-07 (advisor 11-28): the REAL writer (signedIn at «Listo», tab A) under a real failure — setItem throws QuotaExceeded on the mark's key
+  // only. The guest tab's own removal is refused (A's sign-in re-stamped the device: the stale-writer check) ⇒ it restarts, and the restart's
+  // first 'guest' settle drops the uid-keyed records
+  const st = memStorage(); const set = st.setItem;
+  st.setItem = (k, v) => { if (k === 'capp:member_complete') { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return set(k, v); };
+  const boot = (fb) => bootShell({ auth: 'unresolved', storage: st, runtime: SU_RUNTIME, mountExtra: { loadSdk: fb.loadSdk, signupFetch: signupServer(ANA).fetch } });
+  const fbB = fakeFirebase(); const B = boot(fbB); await flush(); await flush();   // tab B: open first, settled as a guest
+  assert.equal(B.ui.state.member, null);
+  const A = boot(fakeFirebase()); await flush(); await flush();   // tab A: the sign-in (then closed — its own exit never runs)
+  await signInViaSheet(A); A.click(suHost(A).querySelector('[data-su="finish"]')); await flush();
+  assert.equal(st.getItem('capp:member_complete'), null, 'premise: the mark was lost to the full storage');
+  assert.equal(JSON.parse(st.getItem('capp:member_profile')).uid, 'u_ana', 'premise: the profile was written');
+  // the SDK shares A's session with tab B (its auth state syncs across tabs): no mark ⇒ never admitted there, signed out
+  await (await fbB.loadSdk()).authMod.signInWithCustomToken(null, 'ct:u_ana'); await flush(); await flush(); await flush();
+  assert.equal(B.ui.state.member, null, 'premise: never admitted'); assert.equal(fbB.calls.out, 1, 'premise: signed out');
+  assert.equal(B.replaced.length, 1, 'premise: the stale tab restarted');
+  boot(fakeFirebase()); await flush(); await flush(); await flush();   // the restart: the SDK has no session now
+  assert.equal(st.getItem('capp:member_profile'), null, '🔴 the sign-out of a never-admitted session leaves no cached profile');
 });
 test('Codex G6 r2 #2 — a REJECTED sign-out admits nothing: still not a member at the next restore, and the sign-out is retried', async () => {
   const storage = memStorage(); const fb = fakeFirebase({ persisted: 'u_new', failSignOut: 1 });
@@ -1073,7 +1095,7 @@ test('G7 frame 1 / 4a: the member\'s Cuenta from the cached profile — the init
   // owner 11-01: «Pedidos» in scope ⇒ its row first (v6)
   // book-state (PLAN-capp-book-state r0 §3, owner 11-23): the cached-first Cuenta paints before the book is read ⇒ «Direcciones» carries no
   // sub-line while the book LOADS (a KNOWN empty book keeps the approved «Agregá tu dirección» — BOOK-LOAD-4)
-  assert.deepEqual(g7Rows(S), ['Pedidos', 'Direcciones', 'Notificaciones Pedidos y ofertas', 'Ayuda', 'Cerrar sesión', 'Olvidar este teléfono Cierra tu sesión y deja de recordar tu número'], '🔴 NOTIFS-ONE-ROW: the web member\'s Cuenta — ONE «Notificaciones» row, no «Promociones»');   // + «Direcciones» (C-6a, D-3 r3 DECIDED)
+  assert.deepEqual(g7Rows(S), ['Pedidos', 'Direcciones', 'Notificaciones Pedidos y ofertas', 'Ayuda', 'Privacidad y términos', 'Cerrar sesión', 'Olvidar este teléfono Cierra tu sesión y deja de recordar tu número'], '🔴 NOTIFS-ONE-ROW: the web member\'s Cuenta — ONE «Notificaciones» row, no «Promociones»');   // + «Direcciones» (C-6a, D-3 r3 DECIDED)
   assert.equal(S.qa('.flow [data-act="sub-notifs"]').length, 1, '🔴 NOTIFS-ONE-ROW: one row'); assert.equal(S.q('.flow [data-act="promos"], .flow [data-row="promos"]'), null, '🔴 NOTIFS-ONE-ROW: the consent is not on the Cuenta');
   assert.equal(S.qa('.flow .rows').length, 2); assert.ok(S.q('.flow .rows.sess'));
   const pref = S.q('.flow').textContent;
@@ -1204,6 +1226,8 @@ test('G7 Codex r1 #5: auth says member, the ID token still pending — the Cuent
   S.click('.tabbar [data-tab="account"]'); await flush();
   assert.equal(S.q('.guestcard'), null, '🔴 G7-pending: never the guest card for a member whose token is pending');
   assert.equal(S.q('.acct-hero .t b') && S.q('.acct-hero .t b').textContent, 'Ana Pérez', '🔴 G7-pending: the uid-validated cache at once');
+  // g7-25 (advisor 11-28): her cached consent is not hers to claim until she is applied — the row says nothing of offers before
+  assert.ok(!/ofertas/.test(txt(S.q('.flow [data-act="sub-notifs"]'))), '🔴 G7-applied: the switch waits for the applied member (no offers on its row before)');
   S.click('[data-act="sub-notifs"]'); await flush(); assert.equal(S.q('[data-row="promos"]'), null, 'the consent waits for the applied member (the screen does not open)');
   const hero0 = S.q('.acct-hero');
   hold.on = false; hold.q.splice(0).forEach((f) => f()); await flush(); await flush();
@@ -1977,12 +2001,12 @@ const subOf = (t) => { try { return t ? JSON.parse(Buffer.from(t.split('.')[1], 
 async function notifierRace(queue) {
   const dispatches = []; let S = null;
   const fb = fakeFirebase({ persisted: 'u_ana', rotate: true });
-  const apiFetch = (u, i) => { if (u.startsWith('/x/q')) { const m = S.ui.state.member; dispatches.push({ sub: subOf(i.headers['x-firebase-id-token']), current: m ? m.uid : null }); return quoteOk(u, i); } return new Promise(() => {}); };
+  const apiFetch = (u, i) => { if (u.startsWith('/x/q')) { const m = S.ui.state.member; dispatches.push({ sub: subOf(i.headers['x-firebase-id-token']), current: m ? m.uid : null, mounted: !!S.ui.store() }); return quoteOk(u, i); } return new Promise(() => {}); };
   S = memberBoot({ fb, apiFetch });
   await until(() => S.q('.rlist .rcard[data-rid="x_pizza"]') && S.ui.state.member); await flush();
   await toShellCheckout(S);
   const m = S.ui.state.member, orig = m.onTokenChange, { authMod } = await fb.loadSdk();
-  m.onTokenChange = (x) => { orig(x); queueMicrotask(() => queue(authMod)); };   // queued FROM the notifier, inside the quote's token await
+  m.onTokenChange = (x) => { orig(x); queueMicrotask(() => queue(authMod, S)); };   // queued FROM the notifier, inside the quote's token await
   S.click('#app [data-act="type"][data-val="pickup"]'); await until(() => dispatches.length >= 1); await flush(); await flush();
   return { S, dispatches };
 }
@@ -1997,6 +2021,35 @@ test('store promo r5: a UID SWITCH queued from the token notifier — no quote d
   assert.ok(dispatches.length >= 1, 'premise: the quote was dispatched'); assert.notEqual(S.ui.state.member && S.ui.state.member.uid, 'u_ana', 'premise: Ana is no longer the identity');
   const bad = dispatches.filter((d) => d.sub === 'u_ana' && d.current !== 'u_ana');
   assert.deepEqual(bad, [], `🔴 store promo r5: Ana's token went out after the switch: ${JSON.stringify(dispatches)}`);
+});
+test('store promo r6b (Codex #489): a TEARDOWN queued from the token notifier — nav.tab to Cuenta after the token resolved — the unmounted store\'s quote carries no member token', async () => {
+  const { S, dispatches } = await notifierRace((A, X) => X.ui.nav.tab({ name: 'account' }));
+  assert.equal(S.ui.store(), null, 'premise: the store was unmounted'); assert.equal(S.ui.state.member && S.ui.state.member.uid, 'u_ana', 'premise: Ana is still the member (only the store left)');
+  const bad = dispatches.filter((d) => d.sub === 'u_ana' && !d.mounted);
+  assert.deepEqual(bad, [], `🔴 store promo r6b: the unmounted store's quote went out with Ana's token: ${JSON.stringify(dispatches)}`);
+});
+test('store promo r6: an UNMOUNTED store\'s in-flight quote never carries the member\'s token after her account is deleted (the deletion\'s SDK sign-out failed: the SDK still holds her)', async () => {
+  // the real writers: C-1's recorded deleteAccount answer (post_deleted), the shell's teardown; the fault: the SDK sign-out rejects
+  // (delTeardown's bounded sign-out fails the same way when its 3 s expire). The quote waits on a token REFRESH across it all
+  const hold = { on: false, q: [] }, quotes = [];
+  const st = g7Store(G7_PROFILE({ promos: true })); st.setItem('capp:legal', JSON.stringify({ terms: 'https://legal.test/terminos', privacy: PRIVACY }));
+  const del = delScript('post_deleted');
+  const { S } = await pedidosBoot({}, { runtime: C1_RUNTIME, storage: st, del, apiFetch: quoteLog(quotes), fbOpts: { hold, failSignOut: 1, rotate: true } });
+  try {
+    await until(() => S.q('.rlist .rcard[data-rid="x_pizza"]') && S.ui.state.member); await flush();
+    await toShellCheckout(S);
+    const n0 = quotes.length;
+    hold.on = true; S.click('#app [data-act="type"][data-val="pickup"]'); await flush();
+    assert.equal(hold.q.length, 1, 'premise: the quote waits on the token');
+    for (let i = 0; i < 4 && !S.q('.tabbar [data-tab="account"]'); i++) { const b = S.q('[data-act="back"]'); if (b) S.click(b); else S.w.history.back(); await flush(); await flush(); }
+    await openDel(S);
+    assert.equal(S.ui.store(), null, 'premise: the store is unmounted');
+    await tapDelete(S);
+    for (const r of hold.q.splice(1)) r(); await flush(3_100); await flush();   // the deletion's own token read, then its answer
+    assert.deepEqual([del.calls.length, S.replaced.length, S.ui.state.member ?? null], [1, 1, null], 'premise: deleted, the member gone, the restart called');
+    for (const r of hold.q.splice(0)) r(); await flush(); await flush(2_100); await flush();   // the held refresh lands now
+    assert.deepEqual(quotes.slice(n0).filter((t) => t !== null), [], '🔴 store promo r6: the deleted member\'s token went out from an unmounted store');
+  } finally { S.w.close(); }
 });
 // ── «PEDIDO RECIBIDO» (v6 row 42, owner 2026-11-01: a launch gap; build what v6 draws): a placed order leaves «Enviando» for the SHELL's
 // order screen (CappOrder) — the store mount left, the sent lines / totals / details on it, close ⇒ Inicio. Never back to «Enviando».
@@ -2544,7 +2597,8 @@ function userOrderEntry(uid, orderId, { ts, total, orderType = 'delivery', items
 // the RECEIPT detail mode = 3a's REAL projector (advisor 11-14): my-orders.js projectReceipt, loaded from the PINNED 3a ref with every
 // file it requires from that same commit (test/ref-require.mjs) — not yet in this base. The ref is the ONE 3a ref that also produced
 // fixtures/c3r-v2 (its handler's receipts) — feat/my-orders-3a = snapshot-v2-3a + rider-first-name-3a: the pin cell («C-3r v2 RCPT-PIN») holds both to the same blob. Replaces the hand-copied replica
-const MO3A_REF = '544732baa6ab200cd70892d4f3ffe0dc6948278a', MO3A_BLOB = '534c0b1b5785a9179605ba6ff07e2692a1d26aa5';
+// V-3 (advisor 11-27 ruling A): re-pinned to 3a's single V-3 pin fb308456f (feat/my-orders-3a-asm15 = my-orders-3a landed on asm14 + track_token)
+const MO3A_REF = 'fb308456f275f11fdb6c188b732781359ba362be', MO3A_BLOB = '05f21f11636bf6846e85a8d78345a038170a3c92';
 const MO3A = refLoader(ROOT, MO3A_REF);
 const MOL = MO3A.require('xpizza-functions/my-orders.js'), { projectReceipt } = MOL;   // ONE 3a ref (feat/my-orders-3a): the receipt AND the list handler
 // «Volver a pedir» (getMyOrders' approved delta): each recipe line gains dish_id = the store's canonical dish id for its stored key,
@@ -2556,9 +2610,10 @@ function servedCtx(rid, { drop = [] } = {}) {
   return { availability: 'available', attached: true, usableAsIdentity: true,
     objects: m.dishes.filter((d) => d.dish_id && !drop.includes(MPRC.itemPricingKey(d, rid))).map((d) => ({ kind: 'dish', legacyKey: MPRC.itemPricingKey(d, rid), canonicalId: String(d.dish_id) })) };
 }
-function myOrdersServer(db, { deleted = new Set(), gate = null, orders = {}, rgate = null, rdelay = 0, contextFor = () => null, claimless = false, receipts = {} } = {}) {
+function myOrdersServer(db, { deleted = new Set(), gate = null, orders = {}, rgate = null, rdelay = 0, contextFor = () => null, claimless = false, receipts = {}, down = null } = {}) {
   const calls = [], rx = { inflight: 0, max: 0 };
   const handler = (u, i = {}) => {
+    if (down && down.on) { calls.push({ url: String(u), down: true }); return Promise.reject(new TypeError('Failed to fetch')); }   // V-3: the transport fails (never a made-up body)
     const url = new URL(u, 'https://fn.test'); calls.push({ url: url.toString(), headers: i.headers || {}, method: i.method || 'GET', body: i.body });
     const out = (status, json) => ({ status, json: async () => json });
     if ((i.method || 'GET') !== 'GET' || i.body != null) return out(400, { ok: false, reason: 'bad_request' });
@@ -2613,12 +2668,14 @@ async function pedidosBoot(db, opts = {}) {
   const g = g7Server();
   const fetch = async (u, i) => { const pth = u.split('?')[0];   // C-2: the rating endpoints go to the test's rating server (opts.rate)
     if (opts.rate && (pth.endsWith('/getMyRating') || pth.endsWith('/rateOrder'))) return opts.rate.handler(u, i);
-    if (opts.addr && (pth.endsWith('/getMyProfile') || pth.endsWith('/useMyAddress'))) return opts.addr.handler(u, i);   // C-DIR-1
+    if (opts.addr && (pth.endsWith('/getMyProfile') || pth.endsWith('/useMyAddress') || pth.endsWith('/deleteMyAddress') || pth.endsWith('/editMyAddress'))) return opts.addr.handler(u, i);   // C-DIR-1 + V-10
     if (opts.fav && (pth.endsWith('/getMyFavorites') || pth.endsWith('/setFavorite'))) return opts.fav.handler(u, i);   // C-1b
+    if (opts.del && pth.endsWith('/deleteAccount')) return opts.del.handler(u, i);   // C-1: the account deletion (S-3's handler bodies)
+    if (opts.legal && pth.endsWith('/getSignupConfig')) return opts.legal.handler(u, i);   // C-2: the platform's legal URLs (the REAL getSignupConfig)
     if (opts.push && /CustomerPush/.test(pth)) return opts.push.handler(u, i);   // push stage 2: 3a's REAL customer-push handlers
     return pth.endsWith('/getMyOrders') ? mo.handler(u, i) : g.fetch(u, i); };
   const fb = fakeFirebase({ persisted: 'u_ana', tokExp: T0 + 3600e3, ...(opts.fbOpts || {}) });
-  const S = bootShell({ auth: 'unresolved', storage: opts.storage || g7Store(G7_PROFILE({ promos: true })), runtime: opts.runtime || G7_RUNTIME, now: opts.now, url: opts.url, readPublic: opts.readPublic, mountExtra: { loadSdk: fb.loadSdk, signupFetch: fetch, ...(opts.mountExtra || {}), ...(opts.routing ? { routing: true } : {}), ...(opts.mountExtra || {}) }, apiFetch: opts.apiFetch, geolocation: opts.geolocation, ...(opts.search ? { search: opts.search } : {}), ...(opts.envelope ? { envelope: opts.envelope } : {}), ...(opts.preMount ? { preMount: opts.preMount } : {}), ...(opts.dirScript ? { dirScript: opts.dirScript } : {}), ...(opts.media ? { media: opts.media } : {}) });
+  const S = bootShell({ auth: 'unresolved', storage: opts.storage || g7Store(G7_PROFILE({ promos: true })), runtime: opts.runtime || G7_RUNTIME, now: opts.now, url: opts.url, readPublic: opts.readPublic, ...(opts.preMount ? { preMount: opts.preMount } : {}), mountExtra: { loadSdk: fb.loadSdk, signupFetch: fetch, ...(opts.mountExtra || {}), ...(opts.routing ? { routing: true } : {}), ...(opts.mountExtra || {}) }, apiFetch: opts.apiFetch, geolocation: opts.geolocation, ...(opts.search ? { search: opts.search } : {}), ...(opts.envelope ? { envelope: opts.envelope } : {}), ...(opts.preMount ? { preMount: opts.preMount } : {}), ...(opts.dirScript ? { dirScript: opts.dirScript } : {}), ...(opts.media ? { media: opts.media } : {}) });
   if (!opts.noFlush) { await flush(); await flush(); }
   return { S, mo, fb, g };
 }
@@ -2639,7 +2696,9 @@ test('Pedidos (member): the rows from getMyOrders (the real writer\'s entries) �
     const card = S.q('.ocard.active');
     assert.equal(txt(card.querySelector('.t b')), NAME('x_pizza')); assert.equal(txt(card.querySelector('.st')), 'Tu pedido se está preparando', 'the v6 status words');
     assert.ok(!/Orden #/.test(txt(card.querySelector('.t span'))), 'no number on the row ⇒ no «Orden #»');
-    assert.equal(card.querySelector('[data-act="go-order"]'), null, 'no token on a server row ⇒ no «Ver seguimiento» (nothing to track)');
+    // V-3 (b), design (A) approved: a member's live server row IS trackable from any device — «Ver seguimiento» reads the receipt ONCE for its
+    // token (V3-XDEV / V3-XDEV-FINAL); the list itself still carries none
+    assert.ok(card.querySelector('[data-act="go-order"]'), 'a member\'s live server row ⇒ «Ver seguimiento» (cross-device, V-3 b)');
     assert.equal(txt(card.querySelector('.items')), '1x Carnivora (L340), 1x Crispy Bacon (L210)', '🔴 PED-1: items_text as given');
     const rows = S.qa('.orows .orow').map((r) => [txt(r.querySelector('.t b')), txt(r.querySelector('.t .m'))]);
     assert.deepEqual(rows, [[NAME('x_pizza'), 'Dom 11 oct · L 370'], [NAME('la_musa'), 'Sáb 3 oct · L 455']], '🔴 PED-1: the past rows, newest first, v6\'s date');
@@ -2954,7 +3013,12 @@ test('Pedidos r3 P2 (Codex r3): the deferred /r/{rid}/pago is a held intent — 
 // factura lines) → buildCreateOrderUpdates → attachCustomerAttribution
 const RC = { P: FN_REQ('./delivery/delivery-pricing'), DW: FN_REQ('./delivery/delivery-wire'), FP: FN_REQ('./factura/pricing'), MP: FN_REQ('./menu-pricing'), CB: FN_REQ('./create-order-build'), MZ: FN_REQ('./materialize') };
 // the real placement — test/place-real.mjs (one source with the C-3r v2 fixture generator); this file's functions tree
-function placeReal(db, orders, uid, id, o) { return placeRealWith(RC, T0, db, orders, uid, id, o); }
+function placeReal(db, orders, uid, id, o) { return placeRealWith(o && o.rc ? o.rc : RC, T0, db, orders, uid, id, o); }
+// the v1 WRITER (3a's my-orders-3a landing, 11-28: this tree's writer stores price_snapshot v2): the SAME real pieces at asm14 dceaa384c —
+// the last main whose createOrder wrote v1, so every v1 snapshot still on a member's history is that writer's own output (rule 29)
+const V1_REF = 'dceaa384c6ee496dfdfb91fec88090c5cb863521';
+const RC_V1 = (() => { const R = refLoader(ROOT, V1_REF), q = (m) => R.require(`xpizza-functions/${m}.js`);
+  return { P: q('delivery/delivery-pricing'), DW: q('delivery/delivery-wire'), FP: q('factura/pricing'), MP: q('menu-pricing'), CB: q('create-order-build'), MZ: q('materialize') }; })();
 const rrows = (R) => R.qa('.receipt .rbody .rrow, .receipt2 .rrow').map(txt);
 async function openPastReceipt(S, oid) {
   S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
@@ -2971,7 +3035,7 @@ test('Receipt (x_pizza delivery, cash): the past row is v6\'s «Ver el recibo» 
     assert.deepEqual([...url.searchParams.entries()], [['context', 'platform'], ['order_id', 'XP-R1']], '🔴 RC-1: exactly the detail query');
     assert.ok((row.headers['x-firebase-id-token'] || '').split('.').length === 3 && !row.url.includes('eyJ'), '🔴 RC-1: the token in its header, never the URL');
     assert.equal(txt(S.q('.mk-title')), '¡Pedido entregado!', '🔴 RC-2: v6\'s past state (the done title)');
-    assert.equal(txt(S.q('.mk-num')), 'Orden #47 · Te avisamos por WhatsApp');
+    assert.equal(txt(S.q('.mk-num')), 'Orden #47 · Lun 19 oct, 7:05 p.m.');   // V-3 Q3 (approved): a past receipt says WHEN it was placed, never the live screen's WhatsApp line
     const tg = S.q('.receipt .toggle[data-act="order-receipt"]'); assert.equal(tg && tg.getAttribute('aria-expanded'), 'true', '🔴 RC-2: «Resumen del pedido» OPEN on a past order (v6)');
     assert.equal(S.q('.receipt .rbody[hidden]'), null);
     const L = o.items[0];
@@ -3158,7 +3222,7 @@ const AGAIN_CTX = (rid) => (rid === 'x_pizza' ? servedCtx('x_pizza') : null);
 const cartOfSt = (st, rid) => { try { return JSON.parse(recOf(st.getItem(`capp:${rid}:cart`))); } catch (_) { return null; } };
 async function againBoot(extra = {}) {
   const db = {}, orders = {};
-  placeReal(db, orders, 'u_ana', 'XP-V1', { ts: T0 - 86400e3 });   // 2× Margherita, Mozzarella on one (the real recipe)
+  placeReal(db, orders, 'u_ana', 'XP-V1', { ts: T0 - 86400e3, ...(extra.writer === 'v1' ? { rc: RC_V1 } : {}) });   // 2× Margherita, Mozzarella on one (the real recipe); writer 'v1': the pre-v2 main's
   placeReal(db, orders, 'u_ana', 'LM-V2', { rid: 'la_musa', type: 'pickup', pay: 'card_delivery', ts: T0 - 2 * 86400e3, items_text: '1x Pad Thai (L210)' });
   const st = extra.storage || g7Store(G7_PROFILE({ promos: true }));
   if (extra.seed) { st.setItem('capp:member_owner', 'u:u_ana'); extra.seed(tagView(st, 'u:u_ana')); }   // r3: her records on her device (the stamp her admission wrote)
@@ -3410,10 +3474,13 @@ test('Volver a pedir r2 (Codex VP r1 #6): the rebuilt cart records the prices ON
 // change ⇒ no note (extras are compared at the live price — the v1 rule; v2 extras_cents upgrades it); no snapshot ⇒ no note.
 // The cart always shows and charges the live price; the note is the courtesy disclosure, never an invented past price.
 const G1_PRICE = (patch) => { const env = J(PROV.x_pizza.envelope); patch(env.menu); return env; };
-async function g1Reorder(patch, { dropSnapshot = false, receipts } = {}) {
-  const { S, st, db } = await againBoot({ envelope: (rid) => (rid === 'x_pizza' ? 'hold' : 'ok'), ...(receipts ? { receipts } : {}) });
+// writer: 'v1' — the order as the pre-v2 main stored it (RC_V1, the v1 RULE cells); 'v2' — as THIS tree's writer stores it now (the C-3r v2
+// cells, whose receipts are 3a's fixture from the same writer). Each premise is that writer's own output, never a hand-built shape
+async function g1Reorder(patch, { dropSnapshot = false, receipts, writer = 'v1' } = {}) {
+  const { S, st, db } = await againBoot({ ...(writer === 'v1' ? { writer: 'v1' } : {}), envelope: (rid) => (rid === 'x_pizza' ? 'hold' : 'ok'), ...(receipts ? { receipts } : {}) });
   const e = db.u_ana['XP-V1'];
-  assert.deepEqual(J(e.price_snapshot), { v: 1, lines: [{ unit_cents: 29900, line_cents: 64800 }] }, 'premise: the real writer\'s v1 snapshot (2× Margherita L 299, Mozzarella once)');
+  if (writer === 'v1') assert.deepEqual(J(e.price_snapshot), { v: 1, lines: [{ unit_cents: 29900, line_cents: 64800 }] }, 'premise: the v1 writer\'s snapshot (2× Margherita L 299, Mozzarella once)');
+  else assert.deepEqual(J(e.price_snapshot), J(C3V2.price_snapshot), 'premise: this tree\'s writer stores the SAME v2 snapshot 3a\'s receipt fixture serves');
   if (dropSnapshot) delete e.price_snapshot;   // an entry written before S-D (the base writer) — the row carries no snapshot
   S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
   S.click('.orow [data-act="reorder"][data-oid="XP-V1"]'); await flush();
@@ -3794,7 +3861,8 @@ test('C-6b r2 promo: while auth is UNRESOLVED (sign-up on) the guest card\'s foo
   assert.equal(u.style.visibility, 'hidden', '🔴 PR-1: invisible'); assert.equal(u.getAttribute('aria-hidden'), 'true', 'and out of the a11y tree');
   assert.ok(g && g.style.visibility === '' && !g.hasAttribute('aria-hidden'), '🔴 PR-1: the guest sees it');
   assert.equal(u.innerHTML, g.innerHTML, '🔴 PR-1: the SAME content ⇒ the same footprint (resolving to guest never moves the row)');
-  assert.equal(g.querySelector('.t span').textContent, 'Recompensas y promos', '🔴 COPY-ENVIO (owner 11-18, rule 10): no «envío gratis» promise on the guest card — the customer may not get it');
+  assert.ok(!/envío gratis/i.test(g.textContent), '🔴 COPY-ENVIO (owner 11-18, rule 10): no «envío gratis» promise on the guest card — the customer may not get it');
+  assert.equal(g.querySelector('.t span'), null, 'V-5 (owner 11-27): the card is its title alone (no rewards sub-line)');
   assert.equal(m, null, 'a member: no card');
   assert.equal(dom(CappHome.homeHtml(VM({ desk: true, signupOn: false, auth: 'unresolved' }))).querySelector('.h1row .promo'), null, 'no sign-up ⇒ no slot at all');
 });
@@ -3908,7 +3976,7 @@ test('C-6c aside: «Tu pedido» · «{store}» (+ « · N …» with lines); the
   const { S: G } = await deskStoreAt({ auth: 'guest', runtime: { ...RUNTIME, guestCardOnly: true } });
   try {
     G.click('.qty-add-btn'); await flush();
-    assert.equal(txt(G.q('.deskcart .cnote')), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo y sumar recompensas.', '🔴 SP-7: the guest\'s card-only note under the guest rules');
+    assert.equal(txt(G.q('.deskcart .cnote')), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo.', '🔴 SP-7: the guest\'s card-only note under the guest rules');
     assert.ok(G.q('.deskcart .cnote').nextElementSibling.classList.contains('ctot'), 'before the totals');
   } finally { G.w.close(); }
   const { S: U } = await deskStoreAt({ auth: 'unresolved', runtime: { ...RUNTIME, guestCardOnly: true } });
@@ -4051,7 +4119,7 @@ test('C-6c r2 auth → the aside: the guest\'s card-only note appears when auth 
     assert.equal(S.q('.deskcart .cnote'), null, 'premise: unresolved ⇒ no claim');
     const info = S.q('.sinfo'), sc = S.q('#scroller');
     la.set('guest'); await flush();
-    assert.equal(txt(S.q('.deskcart .cnote')), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo y sumar recompensas.', '🔴 AN-1: the note follows the auth');
+    assert.equal(txt(S.q('.deskcart .cnote')), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo.', '🔴 AN-1: the note follows the auth');
     assert.equal(S.q('.sinfo'), info, 'no store re-render'); assert.equal(S.q('#scroller'), sc);
   } finally { S.w.close(); }
 });
@@ -4210,6 +4278,7 @@ test('phone house row: a sold house dish shows «Agotado» in the price slot wit
 const RATE_W = 604800000;
 function ratingServer({ now = () => T0, delay = 5 } = {}) {
   const orders = {}, nodes = {}, purchased = {}, calls = [], rx = { inflight: 0, max: 0 }, tomb = new Set(), unresolvable = new Set();
+  let held = null;   // holdNext(): the NEXT getMyRating answer waits for the returned release (a pending «Valorar», Codex #523)
   const GEN = { ok: false, error: 'not_allowed' };
   const out = (status, json) => ({ status, ok: status === 200, json: async () => JSON.parse(JSON.stringify(json)) });
   // rate-order.customerUidOf: a verified CUSTOMER token, never a handheld, the uid not tombstoned (deleted_uids) — else the generic 403
@@ -4229,6 +4298,7 @@ function ratingServer({ now = () => T0, delay = 5 } = {}) {
   async function handler(u, i = {}) {
     const url = new URL(u, 'https://fn.test'), pth = url.pathname, method = i.method || 'GET';
     calls.push({ path: pth.split('/').pop(), url: url.toString(), method, headers: i.headers || {}, body: i.body == null ? null : JSON.parse(i.body) });
+    if (held && pth.endsWith('/getMyRating')) { const h = held; held = null; await h; }
     rx.inflight++; rx.max = Math.max(rx.max, rx.inflight); if (delay) await new Promise((r) => VC.setTimeout(r, delay)); rx.inflight--;   // the latency runs on the cell's virtual clock; delay 0 = no clock needed (a direct handler call)
     const uid = uidOf((i.headers || {})['x-firebase-id-token']);
     if (pth.endsWith('/getMyRating')) {
@@ -4259,7 +4329,7 @@ function ratingServer({ now = () => T0, delay = 5 } = {}) {
     nodes[req.orderId] = { ...cur, ...req.fields, ...(req.fields.dishes ? { dishes: req.fields.dishes } : {}), state: 'live', rated_at: cur.rated_at ?? now(), ...(first ? {} : { edited_at: now() }), owner_uid: cur.owner_uid ?? uid };
     return out(200, { ok: true, ...(dishesUnavailable ? { dishes: 'unavailable' } : {}) });
   }
-  return { handler, calls, rx, nodes, tombstone: (uid) => tomb.add(uid), unresolvable: (oid) => unresolvable.add(oid),
+  return { handler, calls, rx, nodes, holdNext: () => { let r; held = new Promise((x) => { r = x; }); return r; }, tombstone: (uid) => tomb.add(uid), unresolvable: (oid) => unresolvable.add(oid),
     own: (oid, uid, dishIds = []) => { orders[oid] = { customer_uid: uid }; purchased[oid] = new Set(dishIds); },
     fulfil: (oid, at = now()) => { const n = nodes[oid]; if (n && (n.state === 'deleted' || Number.isFinite(n.fulfilled_at))) return; nodes[oid] = { ...(n || { store: null, dishes: {}, delivery: null, comment: null, legacy_thumb: null, rated_at: null, state: 'live', owner_uid: null }), fulfilled_at: at }; } };
 }
@@ -5382,11 +5452,13 @@ test('dish-stats (1) F3: a stats-only revalidation during the visit adopts NOTHI
 // ── C-DIR-1 (PLAN-capp-direcciones r0 + rulings; v6 P:2170 / :2179-2184 / :2162 / :1507 / :2264): the member's address book — 3a's getMyProfile
 // (S-ADDR-1) read once after paint, cached per member; «en uso» = default_address, persisted through useMyAddress (S-ADDR-2). The pencil
 // is INERT, «Agregar dirección» is v6's pin-only step. The served bodies are the REAL writer + 3a's REAL handlers (fixtures/addr) ──
-// ADDR_REF = feat/addr-rev-3a @805a5015 (PLAN-3a-addr-rev, APPROVED 11-18): S-ADDR-1 + S-ADDR-2 on main 31f05c8a4 + the selection CAS
+// ADDR_REF (until V-10) = feat/addr-rev-3a @805a5015 (PLAN-3a-addr-rev, APPROVED 11-18): S-ADDR-1 + S-ADDR-2 on main 31f05c8a4 + the selection CAS
 // (expected_rev + expected_default, 409 stale_address — the client trusts only «stale» and re-reads) — the ONE server ref
+// V-10 (11-27): re-pinned to 3a's edit commit 0d09c0357 (feat/capp-v6-3a-addr on asm14: deleteMyAddress 6cf7bfe92 + editMyAddress) — the
+// fixture regenerated from it; every recorded C-DIR-1 scenario is byte-identical to the 805a5015 run (only the V-10 rows are new)
 // PROVENANCE-PIN:BEGIN addr
 const ADX = JSON.parse(readFileSync(join(HERE, 'fixtures/addr/addr.json'), 'utf8'));
-const ADDR_REF = '805a5015411a63ecac62d1f54bac653b9ea1ddc0';
+const ADDR_REF = '0d09c0357c395e39c255fbd3cb7d2c0148689d5b';
 test('C-DIR-1 ADDR-PIN: the address fixture was produced by 3a\'s REAL handlers at the ONE approved server ref — every recorded blob is that ref\'s', () => {
   assert.equal(ADX.source.commit, ADDR_REF, '🔴 ADDR-PIN: the fixture was generated at the approved 3a ref');
   const files = Object.keys(ADX.source.blobs);
@@ -5395,6 +5467,7 @@ test('C-DIR-1 ADDR-PIN: the address fixture was produced by 3a\'s REAL handlers 
 });
 // PROVENANCE-PIN:END addr
 const AID = ADX.ids;
+const MYA = refLoader(ROOT, ADDR_REF).require('xpizza-functions/my-address.js');   // V-10: 3a's REAL fieldsOk — the stub's edit rule is the handler's
 // THE ADDRESS SERVER STUB (r3; PLAN-3a-addr-rev @805a5015) — never laxer than 3a's handler:
 //   · getMyProfile answers the CALLER's own book (the token's uid): u_ana ⇒ the next scenario of `reads` (the last one sticks; default
 //     [profile]), anyone else ⇒ the empty book;
@@ -5406,8 +5479,8 @@ const AID = ADX.ids;
 const ADDR_RE = /^a_[a-f0-9]{6,32}$/;
 const addrBodyOk = (b) => !!b && typeof b === 'object' && !Array.isArray(b) && Object.keys(b).length === 3 && typeof b.id === 'string' && ADDR_RE.test(b.id)
   && Number.isSafeInteger(b.expected_rev) && b.expected_rev >= 0 && 'expected_default' in b && (b.expected_default === null || (typeof b.expected_default === 'string' && ADDR_RE.test(b.expected_default)));
-function addrServer({ profile = 'profile_default_casa', reads = null, uses = ['use_trabajo'], pgate = null, ugate = null } = {}) {
-  const calls = [], problems = []; let prof = profile; const rq = reads ? [...reads] : null, uq = [...uses]; let wn = 0, rn = 0;
+function addrServer({ profile = 'profile_default_casa', reads = null, uses = ['use_trabajo'], dels = [], edits = [], pgate = null, ugate = null } = {}) {
+  const calls = [], problems = []; let prof = profile; const rq = reads ? [...reads] : null, uq = [...uses], dq = [...dels], eq = [...edits]; let wn = 0, rn = 0;
   const whoOf = (i) => { const tk = (i.headers || {})['x-firebase-id-token'] || ''; try { return JSON.parse(Buffer.from(tk.split('.')[1], 'base64url').toString()).sub; } catch (_) { return null; } };
   const reply = (sc) => ({ status: sc.status, json: async () => J(sc.body) });
   const handler = async (u, i = {}) => {
@@ -5419,11 +5492,15 @@ function addrServer({ profile = 'profile_default_casa', reads = null, uses = ['u
       return reply(ADX.scenarios[rq ? (rq.length > 1 ? rq.shift() : rq[0]) : prof]);
     }
     const n = wn++;
-    if (!addrBodyOk(body)) return reply(ADX.scenarios.use_bad_shape);
+    // V-10: deleteMyAddress — the selection CAS's exact body; editMyAddress — EXACTLY { id, fields, expected_rev, expected_default } with
+    // 3a's REAL fieldsOk (the recorded 400 otherwise). Each answers its own recorded queue, byte for byte like useMyAddress
+    const isEdit = ep === 'editMyAddress', isDel = ep === 'deleteMyAddress';
+    if (isEdit) { const { fields, ...cas } = body || {}; if (!body || Object.keys(body).length !== 4 || !('fields' in body) || !MYA.fieldsOk(fields) || !addrBodyOk(cas)) return reply(ADX.scenarios.v10_edit_bad); }
+    else if (!addrBodyOk(body)) return reply(ADX.scenarios.use_bad_shape);
     const g = ugate ? ugate(body, n) : null;
     if (g === 'OFFLINE') throw new Error('offline');
     if (g) await g;
-    const name = uq.shift();
+    const name = isEdit ? eq.shift() : isDel ? dq.shift() : uq.shift();
     if (!name) { problems.push(`write ${n} ${JSON.stringify(body)}: no scenario left`); return reply(ADX.scenarios.use_bad_shape); }
     const sc = ADX.scenarios[name];
     if (JSON.stringify(sc.req) !== JSON.stringify(body)) problems.push(`write ${n}: sent ${JSON.stringify(body)}, ${name} was recorded for ${JSON.stringify(sc.req)}`);
@@ -5438,7 +5515,7 @@ const dirRows = (S) => S.qa('.addrlist .rowbtn').map((b) => [b.dataset.act, b.da
 async function dirBoot(o = {}) {
   const addr = addrServer(o);
   const st = o.storage || g7Store(G7_PROFILE({ promos: true }));
-  const b = await pedidosBoot({}, { storage: st, addr, ...(o.fbOpts ? { fbOpts: o.fbOpts } : {}), ...(o.apiFetch ? { apiFetch: o.apiFetch } : {}), ...(o.url ? { url: o.url } : {}) });
+  const b = await pedidosBoot({}, { storage: st, addr, ...(o.fbOpts ? { fbOpts: o.fbOpts } : {}), ...(o.apiFetch ? { apiFetch: o.apiFetch } : {}), ...(o.url ? { url: o.url } : {}), ...(o.runtime ? { runtime: o.runtime } : {}), ...(o.media ? { media: o.media } : {}) });
   await flush(); await flush();
   return { ...b, addr, st };
 }
@@ -5465,7 +5542,9 @@ test('C-DIR-1 (v6 :2170): «Direcciones» — one row per address «{label}» (+
       ['addr-use', AID.trabajo, 'Trabajo', 'Blvd. Morazán, Tegucigalpa · Torre 2, piso 5'],
       ['addr-new', null, 'Agregar dirección Poné el pin en tu puerta y describí la referencia', 'Poné el pin en tu puerta y describí la referencia'],
     ], '🔴 DIR-2: exact to v6 :2170');
-    for (const r of S.qa('.addrlist [data-act="addr-use"]')) { const pen = r.querySelector('svg.chev'); assert.ok(pen, '🔴 DIR-2: the pencil'); assert.equal(pen.closest('[data-act]'), r, '🔴 DIR-2: the pencil is INERT (no action of its own)'); }
+    // V-10 (owner 11-26/11-27, MOCKUP-capp-address-edit frame 1; supersedes the 11-13 inert ruling): the pencil is its OWN 44 px control
+    // beside the row — the row still picks (confirm-first), the pencil edits that same address
+    for (const r of S.qa('.addrlist [data-act="addr-use"]')) { const pen = r.parentElement.querySelector('.edbtn'); assert.ok(pen && r.parentElement.classList.contains('addrrow'), '🔴 DIR-2: the pencil beside the row'); assert.deepEqual([pen.dataset.act, pen.dataset.id], ['addr-edit', r.dataset.id], '🔴 V10-PENCIL: the pencil edits THIS address'); assert.equal(r.querySelector('svg.chev'), null, 'no pencil inside the row button'); }
     S.click('.topbar [data-act="addresses-back"]'); await flush();
     assert.ok(S.q('.rows [data-act="addresses"]'), 'back ⇒ Cuenta');
   } finally { S.w.close(); }
@@ -5714,14 +5793,14 @@ test('C-3r v2 la_musa (id-keyed k): the DISH dimsum_02 248→258 and the extra u
   } finally { S.w.close(); }
 });
 test('C-3r v2 §4.3 (3a\'s real v2 receipt): an EXTRA\'s price changed since the order ⇒ the frame-13 note for the configuration WITH it, exact (299 + 50 → 299 + 60); the plain one unchanged', async () => {
-  const { S } = await g1Reorder((m) => { m.extras.find((x) => x.name === 'Mozzarella').price = 60; }, { receipts: V2R });
+  const { S } = await g1Reorder((m) => { m.extras.find((x) => x.name === 'Mozzarella').price = 60; }, { receipts: V2R, writer: 'v2' });
   try {
     assert.deepEqual(g1Changes(S), [['Margherita', 'extra', 34900, 35900]], '🔴 C3R-V2-EXTRA: the configured unit from the receipt\'s committed prices');
     assert.deepEqual(pvNotes(S), ['Cambió el precio de Margherita + Mozzarella: antes L 349, ahora L 359.'], '🔴 C3R-V2-EXTRA: the one frame-13 line, exact');
   } finally { S.w.close(); }
 });
 test('C-3r v2 §4.3 — the Codex C-3r r1 P2 case, now PROVABLE: Margherita 299→309 AND Mozzarella 50→60 ⇒ BOTH configurations noted, each exact (L 349 → L 369; L 299 → L 309)', async () => {
-  const { S, db } = await g1Reorder((m) => { m.dishes.find((d) => d.name === 'Margherita').price = 309; m.extras.find((x) => x.name === 'Mozzarella').price = 60; }, { receipts: V2R });
+  const { S, db } = await g1Reorder((m) => { m.dishes.find((d) => d.name === 'Margherita').price = 309; m.extras.find((x) => x.name === 'Mozzarella').price = 60; }, { receipts: V2R, writer: 'v2' });
   try {
     assert.deepEqual(recipeOfEntry(db.u_ana['XP-V1']), recipeOfEntry(C3V2), 'premise: the receipt\'s snapshot is aligned with THIS row\'s recipe (same order, same lines)');
     assert.deepEqual(g1Changes(S), [['Margherita', 'extra', 34900, 36900], ['Margherita', 'plain', 29900, 30900]], '🔴 C3R-V2-BOTH: both configurations, each from its committed components');
@@ -6213,31 +6292,33 @@ const { refLoader: pushRef } = await import('./test/ref-require.mjs');
 const { createFakePushPlugin } = await import('./test/fake-push-plugin.mjs');
 const PUSH_3A = refLoader3a();
 function refLoader3a() { const R = pushRef(join(HERE, '..'), '4721774431f6c93dd51b7bf3d523e4ac791dc126'); return { CP: R.require('xpizza-functions/customer-push.js'), fakeRtdb: R.require('xpizza-functions/test/_fake-rtdb-sdk.js').fakeRtdb }; }
-function pushServer3a({ failSet = false, policy = null } = {}) {
+function pushServer3a({ failSet = false, failUnreg = () => false, policy = null } = {}) {
   const db = PUSH_3A.fakeRtdb({ ...(policy ? { platform_config: { push: policy } } : {}), user_profiles: { u_ana: { phone: '50496123344', phone_hash: 'ph_a', created_at: 1, last_login: 1 } } }, { strict: true });
   const sub = (t) => { try { return JSON.parse(Buffer.from(String(t).split('.')[1], 'base64url').toString('utf8')).sub; } catch (_) { return null; } };
   const auth = { verifyIdToken: async (t) => { const u = sub(t); if (!u) throw new Error('bad token'); return { uid: u, customer: true }; } };
   const h = PUSH_3A.CP.makeCustomerPush({ getDatabase: () => db, getAuth: () => auth, now: () => T0, checkRateLimit: async () => ({ allowed: true }) });
-  const calls = [];
+  const calls = []; let held = null;   // holdNext(name): that call's ANSWER (the server already acted) waits for the release (Codex #523 #4)
   const handler = async (url, init = {}) => {
     const u = new URL(url), name = u.pathname.split('/').pop(), headers = Object.fromEntries(Object.entries(init.headers || {}).map(([k, v]) => [k.toLowerCase(), v]));
     const body = init.body ? JSON.parse(init.body) : undefined; calls.push({ name, url, headers, body });
     if (failSet && name === 'setCustomerPushPrefs') return { status: 503, json: async () => ({ ok: false, reason: 'unavailable' }) };
+    if (name === 'unregisterCustomerPushToken' && failUnreg()) return { status: 503, json: async () => ({ ok: false, reason: 'unavailable' }) };
     const req = { method: init.method || 'GET', query: Object.fromEntries(u.searchParams), body, headers, get: (x) => headers[String(x).toLowerCase()] };
     const res = { code: 200, body: null, set() { return res; }, status(c) { res.code = c; return res; }, json(b) { res.body = b; return res; } };
     const e = console.error; console.error = () => {}; try { await h[name](req, res); } finally { console.error = e; }
+    if (held && held.name === name) { const x = held; held = null; await x.p; }
     return { status: res.code, json: async () => res.body };
   };
   // another of the person's devices, straight to 3a (same session identity)
   const other = async (name, body) => { const r = await handler(`https://fn.test/${name}?context=platform`, { method: 'POST', headers: { 'x-firebase-id-token': TOK('u_ana') }, body: JSON.stringify(body) }); calls.pop(); return r.json(); };
-  return { db, calls, handler, other, prefs: () => { const p = db.get(`${PUSH_3A.CP.PREFS}/u_ana`) || {}; return [p.pedidos, p.promociones, p.rev]; }, tokens: () => Object.keys(db.get(PUSH_3A.CP.TOKENS) || {}).length };
+  return { db, calls, handler, other, holdNext: (name) => { let r; held = { name, p: new Promise((x) => { r = x; }) }; return r; }, prefs: () => { const p = db.get(`${PUSH_3A.CP.PREFS}/u_ana`) || {}; return [p.pedidos, p.promociones, p.rev]; }, tokens: () => Object.keys(db.get(PUSH_3A.CP.TOKENS) || {}).length };
 }
 const PUSH_RT = { ...G7_RUNTIME, guestCardOnly: undefined, push: true, rtdbBase: 'https://rtdb.test' };
-async function pushBoot({ fake = {}, platform = 'android', runtime = PUSH_RT, storage, srv = pushServer3a(), noBridge = false, fbOpts, db = { u_ana: {} }, orders } = {}) {
+async function pushBoot({ fake = {}, platform = 'android', runtime = PUSH_RT, storage, srv = pushServer3a(), noBridge = false, fbOpts, db = { u_ana: {} }, orders, del } = {}) {
   const f = createFakePushPlugin(fake);
   const { ES, made } = fakeES();
   const pre = noBridge ? null : (w) => { w.Capacitor = { getPlatform: () => platform, Plugins: { PushNotifications: f.plugin } }; };
-  const r = await pedidosBoot(db, { ...(orders ? { orders } : {}), storage: storage || g7Store(G7_PROFILE({ promos: true })), runtime, push: srv, apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh56' })), geolocation: GEO_OK2,
+  const r = await pedidosBoot(db, { ...(orders ? { orders } : {}), ...(del ? { del } : {}), storage: storage || g7Store(G7_PROFILE({ promos: true })), runtime, push: srv, apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh56' })), geolocation: GEO_OK2,
     readPublic: async (u) => ({ ok: true, json: async () => (u.includes('/display_number') ? 47 : null) }), mountExtra: { EventSource: ES }, ...(pre ? { preMount: pre } : {}), ...(fbOpts ? { fbOpts } : {}) });
   return { ...r, f, srv, made };
 }
@@ -6436,6 +6517,67 @@ const pushHeld = (st) => JSON.parse(st.getItem('capp:push:v1') || '{}');
 const flushN = async (n = 8) => { for (let i = 0; i < n; i++) await flush(); };
 const toNotifs = async (S) => { S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush(); await flush(); };
 const optIn = async (S, srv) => { await toNotifs(S); S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); };
+// ── Codex #492 (identity audit, 11-28): a member CAN change IN PLACE — a native switch REFUSED (its push invalidation owed: the device
+// unregister fails) takes no restart, and the checkout's re-authentication «Listo» then admits the new person in this same mount
+// (restarts 0, the stamp his). The favourites book of the previous person must not survive that admission, and her in-flight heart
+// taps and late answers must never act in the later session. Real writers: the sheet the checkout's «Volver a entrar» opens (ctx
+// 'reauth'), 3a's push handlers, the favourites server; the fault is the device's unregister failing ──
+async function inPlaceBoot({ hold = null, oldReply = null, success = false, db = {}, orders = undefined, rgate = undefined } = {}) {
+  const st = g7Store(G7_PROFILE({ promos: true }));
+  const fa = favServer({ favs: ['x_pizza'], recent: [{ rid: 'la_musa', last_at: T0 - DAY_MS }], refuse: success ? null : 'set_too_many', gate: (ep) => (ep === 'setFavorite' && oldReply ? oldReply.p : null) });
+  const fbFav = favServer({ favs: success ? ['x_pizza'] : [], recent: [] });
+  const f = createFakePushPlugin({ permission: 'granted', unregisterFails: () => true }), srv = pushServer3a(), g = g7Server();
+  let sheet = null, W = null, target = 'u_bob';
+  const mo = Object.keys(db).length ? myOrdersServer(db, { orders: orders || {}, rgate: rgate || null }) : null;   // Codex #518: her orders + the held receipt read
+  const api = async (u, i) => {
+    const ep = u.split('?')[0].split('/').pop();
+    if (ep === 'getMyOrders' && mo) return mo.handler(u, i);
+    if (ep === 'getMyFavorites' || ep === 'setFavorite') return (subOf(i.headers['x-firebase-id-token']) === 'u_ana' ? fa : fbFav).handler(u, i);
+    if (/CustomerPush/.test(ep)) return srv.handler(u, i);
+    if (['getSignupConfig', 'sendOtp', 'verifyOtp'].includes(ep)) return signupServer({ ...ANA, token: 'ct:' + target }).fetch(u, i);
+    return g.fetch(u, i);
+  };
+  const { S, fb } = await pedidosBoot(db, { storage: st, runtime: { ...PUSH_RT, native: true },
+    apiFetch: (u, i) => (u.startsWith('/x/q') ? quoteOk(u, i) : Promise.resolve({ status: 400, ok: false, json: async () => ({ ok: false, error: 'guest_cash_not_allowed' }) })),
+    geolocation: GEO_OK2, fbOpts: { hold },
+    preMount: (w) => { W = w; w.Capacitor = { getPlatform: () => 'android', Plugins: { PushNotifications: f.plugin } }; },
+    mountExtra: { signupFetch: api, CappSignup: { createSignup: (o) => { sheet = W.CappSignup.createSignup(o); return sheet; } } } });
+  await optIn(S, srv); await flush();
+  // the re-authentication as `uid` through the real sheet ('reauth'), ending at «Listo»; viaUi: opened by the checkout's own button
+  async function signAs(uid, { viaUi = false } = {}) {
+    target = uid;
+    if (viaUi) { S.ui.nav.tab({ name: 'home' }); await flush(); await shellPlaceTolerant(S); assert.ok(S.q('[data-act="reauth"]'), 'premise: the checkout offers «Volver a entrar»'); S.click('[data-act="reauth"]'); }
+    else sheet.open({ ctx: 'reauth' });
+    await flush();
+    const h = suHost(S), ph = h.querySelector('#su-phone'); ph.value = '99990000'; ph.dispatchEvent(new S.w.Event('input', { bubbles: true }));
+    S.click(h.querySelector('[data-su="phone-go"]')); await flush();
+    const b = h.querySelector('[data-su-otp="0"]'); b.value = '482913'; b.dispatchEvent(new S.w.Event('input', { bubbles: true })); await flush();
+    S.click(h.querySelector('[data-su="verify"]')); await flush(); await flush(4000);
+    assert.ok(h.querySelector('[data-su="finish"]'), 'premise: the sheet waits on «Listo»');
+    assert.equal(S.q('#swap'), null, 'premise: the native switch was refused (no restart overlay)');
+    S.click(h.querySelector('[data-su="finish"]')); await flush(); await flush();
+    assert.equal(S.ui.state.member && S.ui.state.member.uid, uid, 'premise: this same mount admitted ' + uid);
+    assert.equal(S.replaced.length, 0, 'premise: no restart');
+  }
+  return { S, fb, st, fa, fbFav, signAs };
+}
+test('REFUSED-RELOAD (Codex #523, replaces the C-1b in-place / V3-XDEV-REFUSED cells): the checkout\'s «Volver a entrar» as Bob while Ana is applied ⇒ the refused native switch ends in the reload — the overlay, nothing of hers left, never an in-place admission', async () => {
+  const { S, st } = await inPlaceBoot();
+  try {
+    assert.ok(st.getItem('capp:fav:u_ana'), 'premise: Ana\'s book is on the device');
+    S.ui.nav.tab({ name: 'home' }); await flush(); await shellPlaceTolerant(S); assert.ok(S.q('[data-act="reauth"]'), 'premise: the checkout offers «Volver a entrar»'); S.click('[data-act="reauth"]'); await flush();
+    const h = suHost(S), ph = h.querySelector('#su-phone'); ph.value = '99990000'; ph.dispatchEvent(new S.w.Event('input', { bubbles: true }));
+    S.click(h.querySelector('[data-su="phone-go"]')); await flush();
+    const b = h.querySelector('[data-su-otp="0"]'); b.value = '482913'; b.dispatchEvent(new S.w.Event('input', { bubbles: true })); await flush();
+    S.click(h.querySelector('[data-su="verify"]')); await flush(); await flush(4000);
+    const fin = h.querySelector('[data-su="finish"]'); if (fin) { S.click(fin); await flush(); await flush(); }   // «Listo», if still offered, admits nothing
+    assert.ok(S.q('#swap'), '🔴 REFUSED-RELOAD: the refused switch shows the restart overlay');
+    assert.equal(S.replaced.length, 1, '🔴 REFUSED-RELOAD: the page reloads at once');
+    assert.notEqual(S.ui.state.member && S.ui.state.member.uid, 'u_bob', '🔴 REFUSED-RELOAD: never an in-place admission of Bob');
+    assert.equal(st.getItem('capp:fav:u_ana'), null, '🔴 REFUSED-RELOAD: her book leaves the device');
+    assert.notEqual(st.getItem(OWNER), 'u:u_ana', '🔴 REFUSED-RELOAD: her stamp leaves the device');
+  } finally { S.w.close(); }
+});
 test('PUSH-SHELL-11 (Codex r1 P1-1): the uid switches WHILE an opt-in waits on the OS ⇒ nothing is sent under the new person\'s token (no register, no consent, no prefs of theirs); the token minted for A meanwhile is invalidated', async () => {
   const st = g7Store(G7_PROFILE({ promos: true }));
   const { S, f, srv, fb } = await pushBoot({ storage: st });
@@ -6596,6 +6738,19 @@ test('PUSH-SHELL-13d (Codex r2 P2-6): only the CURRENT visit\'s reads count — 
     assert.ok(inert(), '🔴 PUSH-SHELL-13d: visit 1\'s late read never frees visit 2\'s switches');
     ctl.hold = null; open2(); await until(() => !inert());
   } finally { S.w.close(); }
+});
+test('V3-PUSH-PRELIVE (Codex #494 #3): a tapped push for a PRE-LIVE order (pending_payment / scheduled / releasing) reads its receipt but never opens it as done — «Pedidos»', async () => {
+  for (const st of ['pending_payment', 'scheduled', 'releasing']) {
+    const db = { u_ana: {} }, orders = {};
+    placeReal(db, orders, 'u_ana', 'XP-PRE', { display_number: 53, status: st, ts: T0 - 10 * 60e3 });
+    const { S, f } = await pushBoot({ db, orders });
+    try {
+      await flushN(4);
+      f.tap({ order_id: 'XP-PRE' }); await until(() => S.q('.mk-title') || (S.q('.pagehead h1') && txt(S.q('.pagehead h1')) === 'Pedidos'), 6000).catch(() => {});
+      assert.ok(!S.q('.mk-title') || !/¡Pedido (entregado|recogido)!/.test(txt(S.q('.mk-title'))), `🔴 V3-PUSH-PRELIVE: ${st} never opens a done receipt`);
+      assert.equal(S.ui.state.tab, 'orders', `${st}: «Pedidos» instead`);
+    } finally { S.w.close(); }
+  }
 });
 test('PUSH-SHELL-15 (Codex r1 P2-8): a tapped push for a past order NOT in «Pedidos»\' cache opens ITS receipt by its own detail read; a refused read ⇒ «Pedidos»', async () => {
   const db = { u_ana: {} }, orders = {};
@@ -7116,12 +7271,24 @@ for (const who of [null, 'u_bob']) {
     } finally { S.w.close(); }
   });
 }
+test('r3 GATE-UNSTAMPED (upgrade, delayed auth — Codex #494 #7): an unstamped cart while the session is still settling ⇒ a store tap is HELD, then DROPPED at the settle (a missing stamp is a mismatch), and the cart is wiped', async () => {
+  const st = memStorage(cartOf('x_pizza', anyDish().key));
+  const g = gateQ(); const { S } = await relaunch(st, null, { fbOpts: { persisted: null, authGate: g } });
+  try {
+    await until(() => S.q('.rlist .rcard[data-rid="x_pizza"]')); S.click('.rlist .rcard[data-rid="x_pizza"]'); await flush();
+    assert.equal(S.ui.store(), null, 'premise: the tap is held until the session settles');
+    await release(g);
+    assert.equal(st.getItem('capp:x_pizza:cart'), null, 'the unstamped cart is wiped');
+    assert.equal(S.ui.store(), null, '🔴 R3-GATE-UNSTAMPED: the held tap is dropped (never replayed into nobody\'s records)');
+    assert.equal(st.getItem(OWNER), 'guest', 'then stamped');
+  } finally { S.w.close(); }
+});
 test('r3 GATE-UNSTAMPED (upgrade): records with NO stamp are nobody\'s — the settling guest gets none of them', async () => {
   const st = memStorage(cartOf('x_pizza', anyDish().key));
   const { S } = await relaunch(st, null);
   try {
     await flush(); await flush();
-    assert.equal(recOf(st.getItem('capp:x_pizza:cart')), null, '🔴 R3-GATE-UNSTAMPED: an unstamped record is wiped at settle (a missing stamp is a mismatch)');
+    assert.equal(st.getItem('capp:x_pizza:cart'), null, '🔴 R3-GATE-UNSTAMPED: an unstamped record is wiped at settle (a missing stamp is a mismatch)');   // the RAW key (Codex #492: recOf reads null for any untagged record)
     assert.equal(st.getItem(OWNER), 'guest', 'then stamped');
   } finally { S.w.close(); }
 });
@@ -7950,9 +8117,9 @@ test('C4-CANCEL / C4-STALE: B cancels ⇒ only B undoes its own sign-in and the 
     assert.equal(storage.getItem(PENDING), null, 'its marker is cleaned');
   } finally { S.w.close(); }
 });
-// Codex #427 #6: after a REFUSED exit the live token is gone but the debt is owed — a uid switch (the SDK became Bob) must still wait
-// for the phone's invalidation of the owed token; it never reloads into Bob with Ana's token possibly still on the phone
-test('G5-SWITCH: a refused exit leaves the invalidation owed (no live token) — a uid switch then does not reload while it is still owed', async () => {
+// Codex #427 #6 → #523 (owner 11-29 «Reload right away»): after a REFUSED exit the debt is owed — a uid switch (the SDK became Bob)
+// still RETRIES the owed invalidation first, and then reloads whatever its answer: the debt stays owed for the next boot
+test('G5-SWITCH: a refused exit leaves the invalidation owed (no live token) — a uid switch retries it, then reloads; a failed retry stays owed', async () => {
   const storage = g7Store(G7_PROFILE({ promos: true }));
   const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' }, storage });
   try {
@@ -7966,8 +8133,30 @@ test('G5-SWITCH: a refused exit leaves the invalidation owed (no live token) —
     const c0 = calls; const { authMod } = await fb.loadSdk();
     await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush(); await flush(); await flush(4000); await flush();   // the SDK's user switched (another tab)
     assert.ok(calls > c0, '🔴 G5-SWITCH: the switch did not retry the owed invalidation');
-    assert.equal(S.replaced.length, 0, '🔴 G5-SWITCH: the switch reloaded while Ana\'s invalidation is still owed');
+    assert.equal(S.replaced.length, 1, '🔴 G5-SWITCH: the switch reloads (never a mixed identity)');
+    assert.ok(JSON.parse(storage.getItem('capp:push:v1')).owed, '🔴 G5-SWITCH: the failed retry stays owed for the next boot');
     f.plugin.unregister = un;
+  } finally { S.w.close(); }
+});
+// Codex #481 #1 → #523 (owner 11-29 «Reload right away»): another tab's «Listo» as Bob while Ana's restart would be refused (her
+// invalidation owed) ⇒ the restart is NOT refused any more: the page reloads at once, the debt stays owed for the next boot
+test('ID-MIX (Codex #481 #1 → #523): the SDK\'s user becomes Bob while Ana\'s invalidation is owed ⇒ the app reloads at once (never a screen with neither person), the invalidation still owed for the next boot', async () => {
+  const storage = g7Store(G7_PROFILE({ promos: true }));
+  const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' }, storage });
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1);
+    S.click('[data-act="notifs-back"]'); await flush();
+    f.plugin.unregister = async () => { throw new Error('fcm down'); };
+    S.click('[data-act="signout"]'); await flush(); await flush(); await flush(4000); await flush();
+    assert.ok(JSON.parse(storage.getItem('capp:push:v1')).owed, 'premise: the invalidation is owed');
+    assert.equal(S.replaced.length, 0, 'premise: the sign-out was refused (the SDK is still hers)');
+    storage.setItem('capp:member_complete', JSON.stringify({ v: 1, uid: 'u_bob' }));
+    DA.rememberProfile(storage, { uid: 'u_bob', name: 'Bob Ruiz', phone: '+50495551234', email: 'bob.ruiz@gmail.com', promos: false });
+    const { authMod } = await fb.loadSdk();
+    await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush(); await flush(); await flush(4000); await flush();
+    assert.equal(S.replaced.length, 1, '🔴 ID-MIX: the restart goes on — the page reloads');
+    assert.ok(JSON.parse(storage.getItem('capp:push:v1')).owed, '🔴 ID-MIX: the invalidation stays owed for the next boot');
   } finally { S.w.close(); }
 });
 // G5 (PLAN-capp-multitab-gate-r7 §4 G5): the phone's invalidation GATES the exit — it fails ⇒ «Cerrar sesión» is refused (the SDK never
@@ -8428,4 +8617,1655 @@ test('C3-34: the «La casa recomienda» carousel (.cards) and the other empty st
   assert.deepEqual(b.carousel, a.carousel, '🔴 C3-34: the carousel (.cards) computes differently');
   assert.deepEqual(b.empty, a.empty, '🔴 C3-34: another screen\'s empty state computes differently');
   assert.ok(/^\d+(\.\d+)?px$/.test(b.scoped['max-width']) && b.scoped['max-width'] !== b.empty['max-width'], `premise: the step's own empty line is capped (${b.scoped['max-width']})`);
+});
+
+// ── C-1 «Eliminar mi cuenta» (PLAN-capp-C1-account-deletion r0 §1/§3 + r1 §3 + r3 §3; MOCKUP-capp-account-delete Bh3hojNd, owner-approved
+// 11-24). DARK behind runtime.accountDelete (package-capp ACCOUNT_DELETE_GATE). These cells need no server answer: the row, the step and
+// its strings, the dark route, the privacy link. The outcome cells (C1-ok / -409 / -unk / -403 / -401 / -pts) answer in S-3's REAL
+// handler bodies (fixtures/c1del/capp-del-responses.json, generated by S-3's emulator cell) ──
+const C1_RUNTIME = { ...G7_RUNTIME, accountDelete: true };
+const PRIVACY = 'https://legal.test/privacidad';
+// del: every deleteAccount request is recorded; none is answered here (a request in these cells is itself the failure)
+const delRec = () => { const calls = []; return { calls, handler: async (u, i = {}) => { calls.push({ url: u, method: i.method || 'GET', body: i.body || null, tok: (i.headers || {})['x-firebase-id-token'] || null }); return new Promise(() => {}); } }; };
+async function delBoot({ runtime = C1_RUNTIME, legal = true, storage, fbOpts, del: delIn, addr } = {}) {
+  const st = storage || g7Store(G7_PROFILE({ promos: true }));
+  if (legal) st.setItem('capp:legal', JSON.stringify({ terms: 'https://legal.test/terminos', privacy: PRIVACY }));
+  const del = delIn || delRec(), b = await pedidosBoot({}, { runtime, storage: st, del, ...(addr ? { addr } : {}), ...(fbOpts ? { fbOpts } : {}) });
+  return { ...b, del, st };
+}
+const openDel = async (S) => { await toCuenta(S); S.click('.rows.sess [data-act="del-acct"]'); await flush(); await flush(); };
+
+test('C1-01 / C1-02: the member Cuenta row «Eliminar mi cuenta» is the LAST session row (.rowbtn.danger, the trash glyph, no sub-line, no chevron), zero requests on the paint; without the flag, for a guest, and on the dark route there is no row and no step', async () => {
+  const D = await delBoot();
+  try {
+    await toCuenta(D.S);
+    const sess = D.S.qa('.rows.sess .rowbtn');
+    assert.deepEqual(sess.map((b) => b.dataset.act), ['signout', 'forget', 'del-acct'], `🔴 C1-01: the session rows (${sess.map((b) => b.dataset.act).join(' · ')})`);
+    const row = sess[2];
+    assert.ok(row.classList.contains('danger'), '🔴 C1-01: the row is not the shell\'s destructive row (.rowbtn.danger)');
+    assert.equal(txt(row), 'Eliminar mi cuenta', '🔴 C1-01: the row\'s words');
+    assert.equal(row.querySelector('.t span'), null, '🔴 C1-01: the row carries a sub-line');
+    assert.deepEqual([...row.children].map((c) => c.tagName.toLowerCase()), ['svg', 'span'], '🔴 C1-01: the row is glyph + label only (no chevron)');
+    assert.ok(/M6 7l1 13h10l1-13/.test(row.querySelector('svg').innerHTML), '🔴 C1-01: the glyph is not the mockup\'s trash');
+    assert.equal(D.del.calls.length, 0, '🔴 C1-01: the Cuenta paint sent a deletion request');
+  } finally { D.S.w.close(); }
+  const N = await delBoot({ runtime: G7_RUNTIME });
+  try {
+    await toCuenta(N.S);
+    assert.deepEqual(N.S.qa('.rows.sess .rowbtn').map((b) => b.dataset.act), ['signout', 'forget'], '🔴 C1-02: the row shows without runtime.accountDelete');
+    assert.equal(N.S.q('[data-act="del-acct"]'), null, '🔴 C1-02: deletion markup without the flag');
+    N.S.ui.nav.go({ name: 'delacct' }); await flush(); await flush();
+    assert.equal(N.S.q('.del'), null, '🔴 C1-02: the dark route opened the deletion step');
+    assert.ok(N.S.q('.rows .rowbtn[data-act="signout"]'), '🔴 C1-02: the dark route did not bounce to Cuenta');
+    assert.equal(N.del.calls.length, 0, '🔴 C1-02: the dark route sent a deletion request');
+  } finally { N.S.w.close(); }
+  const fb = fakeFirebase();
+  const G = bootShell({ auth: 'guest', runtime: C1_RUNTIME, mountExtra: { loadSdk: fb.loadSdk } }); await flush();
+  try { G.click('.tabbar [data-tab="account"]'); await flush(); assert.equal(G.q('[data-act="del-acct"]'), null, '🔴 C1-02: a guest sees the row (members only)'); } finally { G.w.close(); }
+});
+
+test('C1-03: the confirm step (frame 2) — every string verbatim and in order, the fallback points line while rewards_held is unknown, the red pill + «Cancelar»; opening sends ZERO requests; the back arrow and «Cancelar» both return to Cuenta', async () => {
+  const D = await delBoot();
+  try {
+    await openDel(D.S);
+    assert.equal(txt(D.S.q('.del .topbar h1')), 'Eliminar mi cuenta', '🔴 C1-03: the top bar');
+    assert.equal(txt(D.S.q('.del .lead h2')), '¿Eliminar tu cuenta?', '🔴 C1-03: the heading');
+    assert.equal(txt(D.S.q('.del .lead p')), 'Es permanente: no se puede deshacer.', '🔴 C1-03: the lead line');
+    assert.deepEqual(D.S.qa('.del .gh').map(txt), ['Se elimina', 'Se conserva'], '🔴 C1-03: the group headings');
+    const lines = (i) => [...D.S.qa('.del .fl')[i].querySelectorAll('li')].map((li) => txt(li));
+    assert.deepEqual(lines(0), ['Tu nombre, teléfono y correo', 'Tu historial de pedidos en la app', 'Tus favoritos y tarjetas guardadas', 'Tus notificaciones y preferencias', 'Perdés los puntos que tengas acumulados'], '🔴 C1-03: «Se elimina» (the fallback points line last)');
+    assert.ok(D.S.qa('.del .fl')[0].lastElementChild.classList.contains('pts'), '🔴 C1-03: the points line is not the .pts line');
+    assert.deepEqual(lines(1), ['El registro de tus pedidos en el restaurante Por sus obligaciones contables y legales', 'Que ya usaste el descuento de bienvenida', 'Tus calificaciones, ya sin tu nombre'], '🔴 C1-03: «Se conserva» (one sub-line)');
+    assert.equal(D.S.qa('.del .fl li svg').length, 8, 'every line carries its goes / stays mark');
+    assert.equal(txt(D.S.q('.del .lnk')), 'Más detalles en la Política de privacidad', '🔴 C1-03: the privacy link');
+    const pill = D.S.q('.del .acts .primary.danger');
+    assert.ok(pill && txt(pill) === 'Eliminar mi cuenta' && !pill.disabled, '🔴 C1-03: the live red pill «Eliminar mi cuenta»');
+    assert.equal(txt(D.S.q('.del .acts .btn2')), 'Cancelar', '🔴 C1-03: «Cancelar»');
+    assert.equal(D.S.q('.del .err'), null, 'no failure line'); assert.equal(D.S.q('.del .sandline'), null, 'no order-in-progress line');
+    assert.equal(D.del.calls.length, 0, '🔴 C1-03: opening the step sent a deletion request');
+    D.S.click('.del .topbar [aria-label="Volver"]'); await flush(); await flush();
+    assert.equal(D.S.q('.del'), null, '🔴 C1-03: the back arrow did not leave the step'); assert.ok(D.S.q('.rows.sess [data-act="del-acct"]'), 'back on Cuenta');
+    await openDel(D.S);
+    D.S.click('.del .acts .btn2'); await flush(); await flush();
+    assert.equal(D.S.q('.del'), null, '🔴 C1-03: «Cancelar» did not leave the step'); assert.ok(D.S.q('.rows.sess [data-act="del-acct"]'), 'back on Cuenta');
+    assert.equal(D.del.calls.length, 0, 'no request either way');
+  } finally { D.S.w.close(); }
+});
+
+test('C1-04: the privacy link opens the platform\'s privacy URL through the shell\'s ONE openDocument (web: a new tab, noopener) — and is never drawn dead: no known https privacy URL ⇒ no link', async () => {
+  const D = await delBoot();
+  try {
+    const opened = []; D.S.w.open = (...a) => { opened.push(a); return null; };
+    await openDel(D.S);
+    D.S.click('.del .lnk'); await flush();
+    assert.deepEqual(opened, [[PRIVACY, '_blank', 'noopener']], '🔴 C1-04: the link did not open the privacy URL in a new tab');
+    assert.ok(D.S.q('.del'), 'the step stays');
+  } finally { D.S.w.close(); }
+  const N = await delBoot({ legal: false });
+  try {
+    await openDel(N.S);
+    assert.ok(N.S.q('.del .lead'), 'premise: the step is open');
+    assert.equal(N.S.q('.del .lnk'), null, '🔴 C1-04: a dead privacy link is drawn (no known URL)');
+  } finally { N.S.w.close(); }
+});
+
+test('C1-05 (C1-busy): ONE request under a tap burst; frame 4a (the ring, «Eliminando…», back + «Cancelar» disabled, aria-busy); a device Back (real popstate), a tab tap, the back arrow and «Cancelar» change nothing while it is in flight', async () => {
+  const D = await delBoot();
+  try {
+    await openDel(D.S);
+    const pill = () => D.S.q('.del .acts .primary.danger');
+    pill().click(); pill().click(); await flush(); await flush(); pill().click(); await flush(); await flush();
+    assert.equal(D.del.calls.filter((c) => c.method === 'POST').length, 1, '🔴 C1-05: a tap burst sent more than one deletion');
+    const c = D.del.calls[0];
+    assert.deepEqual([c.method, c.body, c.url], ['POST', '{}', 'https://fn.test/deleteAccount'], '🔴 C1-05: POST, body {}, no query');
+    assert.ok(c.tok && c.tok.split('.').length === 3 && !c.url.includes(c.tok.split('.')[1]), '🔴 C1-05: the owned ID token rides the header only (rule 20)');
+    const p = pill();
+    assert.ok(p.classList.contains('busy') && p.disabled && p.getAttribute('aria-busy') === 'true' && p.querySelector('.ring') && txt(p) === 'Eliminando…', '🔴 C1-05: not frame 4a');
+    assert.ok(D.S.q('.del [data-act="del-back"]').disabled && D.S.q('.del [data-act="del-cancel"]').disabled, '🔴 C1-05: back / «Cancelar» live while busy');
+    await backKey(D.S);
+    assert.ok(D.S.q('.del .primary.busy'), '🔴 C1-05: a device Back left the step mid-call');
+    D.S.click('.tabbar [data-tab="home"]'); await flush(); await flush();
+    assert.ok(D.S.q('.del .primary.busy'), '🔴 C1-05: a tab tap left the step mid-call');
+    for (const sel of ['.del [data-act="del-back"]', '.del [data-act="del-cancel"]']) { D.S.q(sel).dispatchEvent(new D.S.w.MouseEvent('click', { bubbles: true })); await flush(); }
+    assert.ok(D.S.q('.del .primary.busy'), '🔴 C1-05: the back arrow / «Cancelar» left the step mid-call');
+    assert.equal(D.del.calls.length, 1, 'still exactly one request');
+  } finally { D.S.w.close(); }
+});
+
+test('C1-06 (C1-hang, no server answer needed): a token that never settles ⇒ frame 5 at 12 s and NOTHING sent (its late answer sends nothing); a POST that never settles ⇒ ONE status read at 25 s, which never settles ⇒ frame 5 at 12 s; the pill is live again, no automatic re-send', async () => {
+  const hold = { on: false, q: [] };
+  const H = await delBoot({ fbOpts: { hold } });
+  try {
+    await openDel(H.S);
+    hold.on = true; H.S.click('.del .acts .primary.danger'); await flush();
+    assert.ok(H.S.q('.del .primary.busy'), 'premise: busy while the token waits');
+    await flush(12_000); await flush();
+    assert.equal(txt(H.S.q('.del .err')), 'No pudimos eliminar tu cuenta. Probá de nuevo.', '🔴 C1-06: the token wait is not bounded at 12 s (no frame 5)');
+    hold.on = false; for (const f of hold.q.splice(0)) f(); await flush(); await flush();
+    assert.equal(H.del.calls.length, 0, '🔴 C1-06: a token that outlived its bound sent a deletion');
+    assert.ok(!H.S.q('.del .acts .primary.danger').disabled, 'frame 5: the pill is live again');
+  } finally { H.S.w.close(); }
+  const P = await delBoot();
+  try {
+    await openDel(P.S);
+    P.S.click('.del .acts .primary.danger'); await flush(); await flush();
+    await flush(24_000);
+    assert.deepEqual(P.del.calls.map((c) => c.method), ['POST'], 'premise: no status read before the POST\'s 25 s bound');
+    await flush(1_100); await flush(); await flush();
+    assert.deepEqual(P.del.calls.map((c) => c.method), ['POST', 'GET'], '🔴 C1-06: the POST\'s 25 s bound did not lead to ONE status read');
+    assert.ok(P.del.calls[1].tok && !P.del.calls[1].url.includes('?'), 'the status read: the token in its header, no query');
+    assert.ok(P.S.q('.del .primary.busy'), 'still busy while the status read is out');
+    await flush(12_000); await flush();
+    assert.equal(txt(P.S.q('.del .err')), 'No pudimos eliminar tu cuenta. Probá de nuevo.', '🔴 C1-06: an unanswered status read is not frame 5 at 12 s');
+    await flush(60_000);
+    assert.equal(P.del.calls.length, 2, '🔴 C1-06: an automatic re-send');
+  } finally { P.S.w.close(); }
+});
+
+test('C1-07 (C1-moved): the SDK turns another member\'s while the deletion waits on its token ⇒ ZERO deletion requests (never under Bob\'s token), and the proven switch leaves ONCE («Cambiando de cuenta…»), never the deletion\'s exit', async () => {
+  const hold = { on: false, q: [] }, gate = { on: false, q: [] };
+  const D = await delBoot({ fbOpts: { hold, notifyGate: gate } });
+  try {
+    await openDel(D.S);
+    hold.on = true; D.S.click('.del .acts .primary.danger'); await flush();
+    assert.ok(hold.q.length >= 1, 'premise: the deletion waits on its token');
+    hold.on = false; gate.on = true;
+    const { authMod } = await D.fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush();   // the SDK is Bob's; the shell not told yet
+    for (const r of hold.q.splice(0)) r(); await flush(); await flush(); await flush();
+    assert.equal(D.del.calls.length, 0, '🔴 C1-07: a deletion was sent once the SDK was no longer hers (owned token)');
+    gate.on = false; for (const e of gate.q.splice(0)) e(); await flush(); await flush();
+    assert.deepEqual([D.S.replaced.length, txt(D.S.q('#swap p'))], [1, 'Cambiando de cuenta…'], '🔴 C1-07: not ONE switch leave');
+    assert.equal(D.del.calls.length, 0, 'still no deletion request');
+  } finally { D.S.w.close(); }
+  // (b) the SDK is ALREADY Bob's when she taps (the shell not told yet): the owned accessor answers Bob ⇒ nothing is sent under his token
+  const gate2 = { on: false, q: [] };
+  const B = await delBoot({ fbOpts: { notifyGate: gate2 } });
+  try {
+    await openDel(B.S);
+    gate2.on = true;
+    const { authMod } = await B.fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush();
+    B.S.click('.del .acts .primary.danger'); await flush(); await flush(); await flush();
+    assert.equal(B.del.calls.length, 0, '🔴 C1-07: a deletion was sent under another member\'s token');
+    gate2.on = false; for (const e of gate2.q.splice(0)) e(); await flush(); await flush();
+    assert.equal(B.del.calls.length, 0, 'still no deletion request');
+  } finally { B.S.w.close(); }
+  // (c) Codex #531 D: the tap passes as Ana (not mixed yet); the SDK turns Bob's before the token is SAMPLED (inside the adapter's await) ⇒
+  // the owned accessor answers Bob: nothing is sent (a raw SDK read would send the deletion under his token)
+  const C = await delBoot();
+  try {
+    await openDel(C.S);
+    C.S.click('.del .acts .primary.danger'); C.fb.flip('u_bob'); await flush(); await flush(); await flush();
+    assert.equal(C.del.calls.length, 0, '🔴 C1-07: the tap passed as Ana, the token read sampled Bob — nothing is sent');
+  } finally { C.S.w.close(); }
+});
+
+// ── C-2 «Privacidad y términos», web part (BUILD-ORDER C-2; MOCKUP-capp-privacy-row EXxoPKA6 v2, owner decisions 11-24, nothing open). The
+// URLs are the platform's (platform_config/legal) served by the REAL getSignupConfig handler (signup-endpoints makeSignup) over the
+// suite's fakeRtdb — never a hand-made body; the native in-app browser sheet rides C-4 (@capacitor/browser) at the shell's ONE openDocument ──
+const SIGNUP_EP = createRequire(import.meta.url)('../xpizza-functions/signup-endpoints.js');
+const LEGAL_DOC = { terms_url: 'https://legal.test/terminos', privacy_url: 'https://legal.test/privacidad', terms_version: 't1', privacy_version: 'p1', promos_copy_version: 'c1' };
+// legal: the platform node (null ⇒ not configured: legal_ready false); down: the handler's database throws (500); gate: the answer waits
+function legalSrv({ legal = LEGAL_DOC, down = false, gate = null } = {}) {
+  const world = { ...(legal ? { platform_config: { legal } } : {}) }, calls = [];
+  const db = () => { if (C.down) throw new Error('database unavailable'); return fakeRtdb(world); };
+  const h = SIGNUP_EP.makeSignup({ getDatabase: () => db(), getAuth: () => { throw new Error('getSignupConfig reads no auth'); }, resolveRid: () => null, checkRateLimit: async () => true, env: {} }).getSignupConfig;
+  const C = { calls, down, world, gate, handler: async (u, i = {}) => {
+    const url = new URL(u); calls.push(url.toString());
+    if (C.gate) await C.gate;
+    const out = { status: 0, body: null, headers: {} }, res = { set: (k, v) => { out.headers[k] = v; return res; }, status: (n) => { out.status = n; return res; }, json: (b) => { out.body = b; return res; } };
+    await h({ method: i.method || 'GET', query: Object.fromEntries(url.searchParams), headers: {} }, res);
+    return { status: out.status, json: async () => JSON.parse(JSON.stringify(out.body)) };
+  } };
+  return C;
+}
+async function legalBoot({ legal = LEGAL_DOC, down = false, gate = null, cached = false, runtime = C1_RUNTIME } = {}) {
+  const st = g7Store(G7_PROFILE({ promos: true }));
+  if (cached) st.setItem('capp:legal', JSON.stringify({ terms: LEGAL_DOC.terms_url, privacy: LEGAL_DOC.privacy_url }));
+  const L = legalSrv({ legal, down, gate }), b = await pedidosBoot({}, { runtime, storage: st, legal: L, del: delRec() });
+  return { ...b, L, st };
+}
+const legalRows = (S) => S.qa('.legal .rows .rowbtn');
+const openLegal = async (S) => { await toCuenta(S); S.click('.rows [data-act="legal"]'); await flush(); await flush(); };
+
+test('PRIV-01: «Privacidad y términos» closes the FIRST group of BOTH Cuentas (member: after Ayuda / the last row; guest: after «Ayuda») — the shield glyph, the chevron, no sub-line; the member\'s session group is unchanged (the red row stays last)', async () => {
+  const M = await legalBoot({ cached: true });
+  try {
+    await toCuenta(M.S);
+    const first = M.S.qa('.flow > .rows:not(.sess) .rowbtn');
+    const row = first[first.length - 1];
+    assert.equal(row.dataset.act, 'legal', `🔴 PRIV-01: the member's first group does not end with the legal row (${first.map((b) => b.dataset.act).join(' · ')})`);
+    assert.equal(txt(row), 'Privacidad y términos', '🔴 PRIV-01: the row\'s words');
+    assert.equal(row.querySelector('.t span'), null, 'no sub-line');
+    assert.ok(/M12 3l8 3v6c0 4\.6/.test(row.firstElementChild.innerHTML), '🔴 PRIV-01: the shield glyph');
+    assert.equal(row.lastElementChild.outerHTML, M.S.q('.rowbtn[data-act="addresses"]').lastElementChild.outerHTML, '🔴 PRIV-01: the chevron, as its neighbours\'');
+    assert.deepEqual(M.S.qa('.rows.sess .rowbtn').map((b) => b.dataset.act), ['signout', 'forget', 'del-acct'], 'the session group unchanged, the red row last');
+  } finally { M.S.w.close(); }
+  const fb = fakeFirebase();
+  const G = bootShell({ auth: 'guest', runtime: { ...C1_RUNTIME, support_whatsapp: undefined }, mountExtra: { loadSdk: fb.loadSdk } }); await flush();
+  try {
+    G.click('.tabbar [data-tab="account"]'); await flush(); await flush();
+    const rows = G.qa('.flow > .rows .rowbtn');
+    assert.equal(rows[rows.length - 1].dataset.act, 'legal', `🔴 PRIV-01: the guest Cuenta does not end with the legal row (${rows.map((b) => b.dataset.act).join(' · ')})`);
+    assert.equal(txt(rows[rows.length - 1]), 'Privacidad y términos', 'the guest row\'s words');
+  } finally { G.w.close(); }
+});
+
+test('PRIV-02: the legal step (frame 3) — the top bar «Privacidad y términos», TWO rows «Política de privacidad» / «Términos y condiciones» (chevrons, live), each opening its platform URL through openDocument (web: a new tab); the title stays «Cuenta · Sherpa»; back returns to Cuenta', async () => {
+  const D = await legalBoot({ cached: true });
+  try {
+    const opened = []; D.S.w.open = (...a) => { opened.push(a); return null; };
+    await openLegal(D.S);
+    assert.equal(txt(D.S.q('.legal .topbar h1')), 'Privacidad y términos', '🔴 PRIV-02: the top bar');
+    assert.deepEqual(legalRows(D.S).map(txt), ['Política de privacidad', 'Términos y condiciones'], '🔴 PRIV-02: the two rows');
+    assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === null && /M9 6l6 6-6 6/.test(r.lastElementChild.innerHTML)), '🔴 PRIV-02: the rows are live, with the chevron');
+    assert.equal(D.S.q('.legal .sandline'), null, 'no failure line');
+    assert.equal(D.S.w.document.title, 'Cuenta · Sherpa', 'a Cuenta step: no title of its own');
+    legalRows(D.S)[0].click(); await flush(); legalRows(D.S)[1].click(); await flush();
+    assert.deepEqual(opened, [[LEGAL_DOC.privacy_url, '_blank', 'noopener'], [LEGAL_DOC.terms_url, '_blank', 'noopener']], '🔴 PRIV-02: the rows did not open their documents in a new tab');
+    D.S.click('.legal .topbar [aria-label="Volver"]'); await flush(); await flush();
+    assert.equal(D.S.q('.legal'), null, '🔴 PRIV-02: back did not leave the step'); assert.ok(D.S.q('.rows [data-act="legal"]'), 'back on Cuenta');
+  } finally { D.S.w.close(); }
+});
+
+test('PRIV-03: the phone Cuenta asks the platform\'s legal config ONCE (askLegal widened to «Cuenta showing»), never awaited by the paint; the answer is cached (capp:legal) and the step\'s rows are live from it', async () => {
+  const gate = { release: null }, g = new Promise((r) => { gate.release = r; });
+  const D = await legalBoot({ gate: g });
+  try {
+    assert.equal(D.L.calls.length, 0, 'premise: Inicio on the phone asks nothing');
+    await toCuenta(D.S);
+    assert.ok(D.S.q('.rows [data-act="legal"]'), 'the row is painted while the read is out (never awaited)');
+    await flush(2_500);
+    assert.equal(D.L.calls.length, 1, '🔴 PRIV-03: the phone Cuenta did not ask the legal config');
+    assert.equal(new URL(D.L.calls[0]).searchParams.get('context'), 'platform', 'the platform scope');
+    gate.release(); await flush(); await flush();
+    assert.deepEqual(JSON.parse(D.st.getItem('capp:legal')), { terms: LEGAL_DOC.terms_url, privacy: LEGAL_DOC.privacy_url }, '🔴 PRIV-03: the answer is not cached');
+    D.S.click('.rows [data-act="legal"]'); await flush(); await flush();
+    assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === null), '🔴 PRIV-03: the rows are not live from the answer');
+    D.S.click('.legal .topbar [aria-label="Volver"]'); await flush(); await toCuenta(D.S); await flush(2_500);
+    assert.equal(D.L.calls.length, 1, '🔴 PRIV-03: asked again in the same session');
+  } finally { D.S.w.close(); }
+});
+
+test('PRIV-04: documents NOT loaded (frame 3b) — legal not configured (legal_ready:false) and a failed read (500) keep both rows but INERT (aria-disabled; a tap opens nothing) under the sand line «No pudimos cargar los documentos.» + «Reintentar», which asks again and brings the rows live', async () => {
+  for (const [label, o] of [['legal_ready:false', { legal: null }], ['500', { down: true }]]) {
+    const D = await legalBoot(o);
+    try {
+      const opened = []; D.S.w.open = (...a) => { opened.push(a); return null; };
+      await toCuenta(D.S); await flush(2_500); await flush();
+      await openLegal(D.S);
+      assert.equal(txt(D.S.q('.legal .sandline.act span')), 'No pudimos cargar los documentos.', `🔴 PRIV-04: ${label}: not frame 3b`);
+      assert.deepEqual(legalRows(D.S).map(txt), ['Política de privacidad', 'Términos y condiciones'], `${label}: the rows stay`);
+      assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === 'true'), `🔴 PRIV-04: ${label}: the rows are not inert`);
+      legalRows(D.S)[0].click(); await flush();
+      assert.deepEqual(opened, [], `🔴 PRIV-04: ${label}: an inert row opened something`);
+      if (o.legal === null) D.L.world.platform_config = { legal: LEGAL_DOC }; else D.L.down = false;
+      D.S.click('.legal [data-act="legal-retry"]'); await flush(2_500); await flush(); await flush();
+      assert.equal(D.L.calls.length, 2, `🔴 PRIV-04: ${label}: «Reintentar» did not ask again`);
+      assert.equal(D.S.q('.legal .sandline'), null, `${label}: the line leaves`);
+      assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === null), `🔴 PRIV-04: ${label}: the rows are not live after the retry`);
+    } finally { D.S.w.close(); }
+  }
+});
+
+test('PRIV-05: while the first read is out (nothing cached) the step\'s rows are inert under the one quiet line «Cargando…»; the answer brings them live in place', async () => {
+  const gate = { release: null }, g = new Promise((r) => { gate.release = r; });
+  const D = await legalBoot({ gate: g });
+  try {
+    await openLegal(D.S); await flush(2_500);
+    assert.equal(txt(D.S.q('.legal .note.aload')), 'Cargando…', '🔴 PRIV-05: no loading line while the read is out');
+    assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === 'true'), '🔴 PRIV-05: the rows are live before the URLs are known');
+    gate.release(); await flush(); await flush();
+    assert.equal(D.S.q('.legal .note.aload'), null, 'the line leaves');
+    assert.ok(legalRows(D.S).every((r) => r.getAttribute('aria-disabled') === null), '🔴 PRIV-05: the answer did not bring the rows live');
+  } finally { D.S.w.close(); }
+});
+
+test('PRIV-06: a legal answer landing AFTER the page entered the bfcache (pagehide, persisted) writes nothing — the sealed page stays frozen (C-7 C3); an ask not yet sent is never sent', async () => {
+  const gate = { release: null }, g = new Promise((r) => { gate.release = r; });
+  const D = await legalBoot({ gate: g });
+  try {
+    await toCuenta(D.S); await flush(2_500);
+    assert.equal(D.L.calls.length, 1, 'premise: the ask is out');
+    const before = D.st.getItem('capp:legal');
+    D.S.w.dispatchEvent(pageEv(D.S.w, 'pagehide', true)); await flush();
+    gate.release(); await flush(); await flush(); await flush(60_000);
+    assert.equal(D.st.getItem('capp:legal'), before, '🔴 PRIV-06: a legal answer was written into the sealed page');
+  } finally { D.S.w.close(); }
+  const N = await legalBoot();
+  try {
+    await toCuenta(N.S);
+    N.S.w.dispatchEvent(pageEv(N.S.w, 'pagehide', true)); await flush(); await flush(60_000);
+    assert.equal(N.L.calls.length, 0, '🔴 PRIV-06: the legal ask was sent from the sealed page');
+  } finally { N.S.w.close(); }
+});
+
+test('C1-CSS (Codex #430 #2 / #3): with the flag OFF the deletion CSS changes nothing else — a menu badge (.marks .mark) computes the same as at the C-1 base, light AND dark; the step itself reserves the mockup\'s 104 px above the floating bar', () => {
+  const { JSDOM: JD } = createRequire(new URL('../xpizza-functions/x.js', import.meta.url))('jsdom');
+  const before = execFileSync('git', ['show', 'e5dda6bde:customer-app/capp.css'], { cwd: join(HERE, '..'), encoding: 'utf8', maxBuffer: 1 << 26 });
+  const now = readFileSync(join(HERE, 'capp.css'), 'utf8');
+  assert.ok(!before.includes('.del .fl{') && now.includes('.del .fl{'), 'premise: the baseline predates C-1\'s CSS');
+  const probe = (css, dark) => { const w = new JD(`<!doctype html><style>${css}</style><div class="app${dark ? ' dark' : ''}"><div class="screen"><div class="flow del"><div class="acts"></div></div><nav class="tabbar"></nav><div class="icard"><span class="marks"><span class="mark" style="color:#123456">Nuevo</span></span></div></div></div>`).window;
+    const cs = (sel) => w.getComputedStyle(w.document.querySelector(sel));
+    const out = { mark: Object.fromEntries(['width', 'height', 'font-size', 'font-weight', 'letter-spacing', 'text-transform', 'display'].map((p) => [p, cs('.marks .mark').getPropertyValue(p)])), pad: cs('.flow.del').getPropertyValue('padding-bottom') };
+    w.close(); return out; };
+  for (const dark of [false, true]) assert.deepEqual(probe(now, dark).mark, probe(before, dark).mark, `🔴 C1-CSS: a menu badge computes differently (${dark ? 'dark' : 'light'})`);
+  assert.equal(probe(now, false).pad, '104px', '🔴 C1-CSS: the deletion step reserves no 104 px above the floating bar');
+});
+
+test('PRIV-07 (Codex #430 #4): the sign-up sheet\'s «Términos» / «Política de privacidad» go through the shell\'s ONE openDocument — the anchor\'s own navigation is prevented, the document opens once (web: a new tab, noopener)', async () => {
+  const fb = fakeFirebase(); const srv = signupServer({ ok: true, token: 'ct:u_new', is_new: true, name: null, completion: 'needed', profile: null });
+  const S = bootShell({ auth: 'unresolved', storage: memStorage(), runtime: SU_RUNTIME, mountExtra: { loadSdk: fb.loadSdk, signupFetch: srv.fetch } }); await flush(); await flush();
+  try {
+    const opened = []; S.w.open = (...a) => { opened.push(a); return null; };
+    await signInViaSheet(S);
+    const h = suHost(S);
+    const em = h.querySelector('#su-email'); em.value = 'ana@gmail.com'; em.dispatchEvent(new S.w.Event('input', { bubbles: true })); await flush();
+    S.click(h.querySelector('[data-su="email-go"]')); await flush();
+    const links = [...h.querySelectorAll('.checks a')];
+    assert.deepEqual(links.map((a) => a.getAttribute('href')), ['https://legal.test/t', 'https://legal.test/p'], 'premise: the name pane\'s two legal links');
+    const prevented = links.map((a) => { const e = new S.w.MouseEvent('click', { bubbles: true, cancelable: true }); a.dispatchEvent(e); return e.defaultPrevented; });
+    await flush();
+    assert.deepEqual(prevented, [true, true], '🔴 PRIV-07: a sign-up legal link navigated on its own (not through openDocument)');
+    assert.deepEqual(opened, [['https://legal.test/t', '_blank', 'noopener'], ['https://legal.test/p', '_blank', 'noopener']], '🔴 PRIV-07: the sign-up documents did not open through openDocument');
+    assert.equal(h.querySelector('#su-terms').checked, false, 'opening a document never ticks the consent');
+  } finally { S.w.close(); }
+});
+
+// V-5 (PLAN-capp-v6-gaps-r4; owner 11-27): NO general «recompensas» promise anywhere — the guest Cuenta card, the desktop promo card and the
+// sign-in welcome speak for no restaurant, so they never promise rewards, in ANY configuration (every listed restaurant on included)
+test('V5-GENERAL: the guest Cuenta card and the desktop promo card never promise rewards — even when every listed restaurant has them on', async () => {
+  const H = require('./capp-home.js');
+  for (const allOn of [false, true]) {
+    const vm = { tab: 'account', auth: 'guest', signupOn: true, desk: true, helpOk: true, rows: allOn ? [{ entry: { rewards: true } }] : [] };
+    const guest = H.accountGuestHtml(vm);
+    assert.ok(guest.includes('Opción de pago en efectivo y tarjeta') && guest.includes('Programá pedidos y guardá tu dirección'), 'premise: the guest card\'s benefits');
+    assert.ok(!/ecompensa/.test(guest), `🔴 V5-GENERAL: the guest Cuenta card promises rewards (allOn=${allOn})`);
+  }
+  const fb = fakeFirebase();
+  const G = bootShell({ auth: 'guest', runtime: { ...SU_RUNTIME }, media: fakeMedia(true), mountExtra: { loadSdk: fb.loadSdk } }); await flush(); await flush(DESK_SETTLE); await flush();
+  try {
+    const promo = G.q('.promo');
+    assert.ok(promo, 'premise: the desktop Inicio draws the guest promo card');
+    { assert.equal(txt(promo.querySelector('.t b')), 'Creá tu cuenta y pagá en efectivo', 'the title stays'); assert.ok(!/ecompensa/.test(txt(promo)), '🔴 V5-GENERAL: the desktop promo card promises rewards'); }
+    assert.ok(!/ecompensa/.test(G.q('.app').textContent), '🔴 V5-GENERAL: a general screen promises rewards');
+  } finally { G.w.close(); }
+});
+
+// V-9 (PLAN-capp-v6-gaps-r4): the order screen's store coordinates are THAT store's directory row's hub_lat / hub_lng (the shell is the
+// only reader of the directory) — the pickup card's «Cómo llegar · Maps · Waze» (capp-order.js, V9-LNK) draws from them
+test('V9-WIRE: a placed order carries its store\'s directory hub coordinates', async () => {
+  const S = bootShell({ apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh12' })), geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: 15.52, longitude: -88.04 } }) } });
+  try {
+    await flush(); await placeShellCash(S);
+    const row = SC.complete.body.restaurants.find((r) => r.restaurant_id === S.ui.state.order.rid);
+    assert.ok(row && Number.isFinite(row.hub_lat) && Number.isFinite(row.hub_lng), 'premise: the directory row (the real writer\'s) carries hub coordinates');
+    assert.deepEqual([S.ui.state.order.hubLat, S.ui.state.order.hubLng], [row.hub_lat, row.hub_lng], '🔴 V9-WIRE: the order does not carry its store\'s hub coordinates');
+  } finally { S.w.close(); }
+});
+
+// V-11 (PLAN-capp-v6-gaps-r4; v6 P:1491-1500, P:2104, P:2117, decision «Crédito Enviado por Sherpa» 2026-10-21): a customer who ARRIVES on a
+// restaurant's direct link (/r/{rid}) stays in that store's world for the tab — no tab bar / desktop nav, the credit «Enviado por Sherpa»
+// once at the foot of the order screen (never on the store), «Hacer otro pedido» returns to THAT store. Every restaurant the same (rule 1)
+const LINK_FETCH = () => ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh12' }));
+async function linkBoot(path = '/r/x_pizza', x = {}) {
+  const S = routeShell(path, { apiFetch: LINK_FETCH(), geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: 15.52, longitude: -88.04 } }) }, ...x });
+  for (let i = 0; i < 6 && !S.ui.store(); i++) await flush();
+  return S;
+}
+async function placeInStore(S) {
+  const ui = S.ui.store().ui; const plain = ui.menu.dishes.find((d) => !d.launcher && !d.variantOf && !ui.menu.pickupOnlyCats.has(String(d.cat)));
+  ui.cart.inc(plain.key); ui.render(); S.click('#cart-bar'); S.click('[data-act="checkout"]'); await flush(); await flush();
+  const type = (sel, v) => { const el = S.q(sel); assert.ok(el, `premise: ${sel}`); el.value = v; el.dispatchEvent(new S.w.Event('input', { bubbles: true })); };
+  S.click('[data-act="pin"]'); await flush(); S.click('[data-act="pin-done"]'); await flush();
+  type('#f-details', 'Portón negro'); type('#f-name', 'Ana'); type('#f-phone', '9999 0000'); await flush();
+  S.click('[data-act="pay"][data-val="cash"]'); await flush();
+  S.click('#cta'); await flush(); S.click('#layer [data-act="placing-go"]'); await flush(); await flush(); await flush(700);
+}
+test('V11-TABS: arriving on /r/{rid} ⇒ no tab bar and no desktop nav on the store AND on the order screen; an app-entry order keeps them', async () => {
+  const S = await linkBoot();
+  try {
+    assert.ok(S.ui.store() && S.ui.store().rid === 'x_pizza', 'premise: the link opened its store');
+    assert.equal(S.q('.tabbar'), null, '🔴 V11-TABS: the link entry shows the tab bar on the store');
+    await placeInStore(S);
+    assert.equal(txt(S.q('.mk-title')), 'Pedido recibido', 'premise: the order screen');
+    assert.equal(S.q('.tabbar'), null, '🔴 V11-TABS: the link entry shows the tab bar on the order screen');
+    assert.equal(S.q('.desknav'), null, '🔴 V11-TABS: the link entry shows the desktop nav');
+  } finally { S.w.close(); }
+  const A = bootShell({ apiFetch: LINK_FETCH(), geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: 15.52, longitude: -88.04 } }) } });
+  try { await flush(); await placeShellCash(A); assert.ok(A.q('.tabbar'), '🔴 V11-TABS: an app-entry order lost its tab bar'); } finally { A.w.close(); }
+});
+test('V11-CREDIT: the link world\'s order screen carries «Enviado por Sherpa» ONCE at its foot; the store never does; an app-entry order never does', async () => {
+  const S = await linkBoot();
+  try {
+    assert.equal(S.qa('.credit').filter((c) => /Enviado por/.test(c.textContent)).length, 0, '🔴 V11-CREDIT: the credit on the store');
+    await placeInStore(S);
+    const c = S.qa('.credit').filter((x) => /Enviado por/.test(x.textContent));
+    assert.deepEqual(c.map(txt), ['Enviado por Sherpa'], '🔴 V11-CREDIT: the link world\'s order screen does not carry the credit once');
+    assert.equal(c[0].querySelector('b') && c[0].querySelector('b').textContent, 'Sherpa', 'v6: «Sherpa» in bold');
+  } finally { S.w.close(); }
+  const A = bootShell({ apiFetch: LINK_FETCH(), geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: 15.52, longitude: -88.04 } }) } });
+  try { await flush(); await placeShellCash(A); assert.equal(A.qa('.credit').filter((x) => /Enviado por/.test(x.textContent)).length, 0, '🔴 V11-CREDIT: an app-entry order carries the credit'); } finally { A.w.close(); }
+});
+test('V11-AGAIN: «Hacer otro pedido» in the link world returns to THAT store (still no tab bar; v6 draws no close there); leaving the store (a device Back ⇒ Inicio) brings the app chrome back', async () => {
+  const S = await linkBoot();
+  try {
+    await placeInStore(S);
+    S.click('[data-act="order-again"]'); await flush(); await flush();
+    assert.ok(S.ui.store() && S.ui.store().rid === 'x_pizza', '🔴 V11-AGAIN: «Hacer otro pedido» did not return to the link\'s store');
+    assert.equal(S.q('.tabbar'), null, 'still the link world');
+  } finally { S.w.close(); }
+  const L = await linkBoot();
+  try {
+    assert.equal(L.q('[data-act="order-close"]'), null, 'premise: no close in the link world (v6)');
+    L.w.history.back(); await flush(); await flush(); await flush();
+    assert.equal(L.ui.store(), null, 'premise: the device Back left the store');
+    assert.ok(L.q('.tabbar'), '🔴 V11-AGAIN: leaving the link world (Back to Inicio) did not bring the tab bar back');
+  } finally { L.w.close(); }
+});
+test('V11-GONE: a direct link to a store the directory does not list lands on Inicio WITH the app chrome (never a chrome-less dead end)', async () => {
+  const S = routeShell('/r/tb_nolisted');
+  try {
+    for (let i = 0; i < 8; i++) await flush();
+    assert.equal(S.ui.store(), null, 'premise: no store opened');
+    assert.equal(where(S), '/', 'premise: back on Inicio');
+    assert.ok(S.q('.tabbar'), '🔴 V11-GONE: the gone link left Inicio without the tab bar');
+  } finally { S.w.close(); }
+});
+
+// ── C-1 outcomes: every server answer is S-3's REAL handler's (fixtures/c1del/capp-del-responses.json, recorded by 5f's S-3 emulator suite
+// @58550c64f from account-delete.makeDeleteAccountHandler + signup-platform.makeSignupPlatform; the file's own sha256 is checked). The
+// stub answers the scripted scenarios IN ORDER and refuses a request whose method is not the scenario's (never laxer than the handler) ──
+const DELFX = JSON.parse(readFileSync(join(HERE, 'fixtures/c1del/capp-del-responses.json'), 'utf8'));
+const DELF = DELFX.scenarios;
+function delScript(...names) {
+  const calls = [], q = [...names];
+  return { calls, handler: async (u, i = {}) => {
+    const method = i.method || 'GET'; calls.push({ url: u, method, body: i.body || null, tok: (i.headers || {})['x-firebase-id-token'] || null });
+    const n = q.shift(); if (!n) return new Promise(() => {});   // nothing scripted ⇒ never answers
+    if ((n.startsWith('post_') ? 'POST' : 'GET') !== method) throw new Error(`delScript: ${method} for scenario ${n}`);
+    return { status: DELF[n].status, json: async () => JSON.parse(JSON.stringify(DELF[n].body)) };
+  } };
+}
+// the profile read (getMyProfile) answered in S-3's bodies — the points flag (rewards_held) rides it
+const profileSrv = (name) => ({ handler: async (u) => (u.split('?')[0].endsWith('/getMyProfile') ? { status: DELF[name].status, json: async () => JSON.parse(JSON.stringify(DELF[name].body)) } : new Promise(() => {})) });
+const tapDelete = async (S) => { S.click('.del .acts .primary.danger'); await flush(); await flush(); await flush(); };
+const leftFlag = (S) => { try { return S.w.sessionStorage.getItem('capp:left'); } catch (_) { return null; } };
+// the next boot on the same storage, in the same tab: the one-shot flag carried as the browser carries sessionStorage across location.replace
+async function nextBoot(st, left) {
+  const fb = fakeFirebase();
+  const N = bootShell({ auth: 'guest', storage: st, runtime: C1_RUNTIME, preMount: (w) => { if (left !== null) w.sessionStorage.setItem('capp:left', left); }, mountExtra: { loadSdk: fb.loadSdk } });
+  await flush(); await flush(); await flush();
+  return N;
+}
+
+test('C1-DELFX: the fixture is S-3\'s recorded file, intact (its sha256 over the scenarios) and complete (the 15 scenarios C-1 reads)', () => {
+  assert.equal(createHash('sha256').update(JSON.stringify(DELF, null, 1)).digest('hex'), DELFX.sha256, '🔴 C1-DELFX: the fixture was edited after S-3 recorded it');
+  assert.deepEqual(Object.keys(DELF).sort(), ['get_active', 'get_deleted', 'get_pending', 'get_requested', 'post_401', 'post_403', 'post_405', 'post_409', 'post_500', 'post_503', 'post_deleted', 'post_requested', 'profile_held_false', 'profile_held_null', 'profile_held_true'], 'the scenarios');
+  for (const v of Object.values(DELF)) assert.ok(typeof v.producer === 'string' && v.producer.length > 0, 'every scenario names its producer');
+});
+
+test('C1-OK: 200 deleted ⇒ the overlay «Eliminando tu cuenta…», the device marker forgotten, ONE restart, the one-shot flag «deleted»; the next boot toasts «Tu cuenta fue eliminada.» ONCE, a second boot never', async () => {
+  const del = delScript('post_deleted'), D = await delBoot({ del });
+  try {
+    assert.ok(DA.read(D.st), 'premise: the device remembers her number');
+    await openDel(D.S); await tapDelete(D.S); await flush(3_100); await flush();
+    assert.deepEqual(del.calls.map((c) => c.method), ['POST'], 'ONE deletion, no status read');
+    assert.equal(txt(D.S.q('#swap p')), 'Eliminando tu cuenta…', '🔴 C1-OK: not the deletion overlay');
+    assert.equal(D.S.replaced.length, 1, '🔴 C1-OK: not ONE restart');
+    assert.equal(DA.read(D.st), null, '🔴 C1-OK: the device marker survived the deletion');
+    assert.equal(leftFlag(D.S), 'deleted', '🔴 C1-OK: no one-shot «deleted» flag');
+  } finally { D.S.w.close(); }
+  const N = await nextBoot(D.st, 'deleted');
+  try {
+    await flush(50);
+    assert.equal(txt(N.q('#toast')), 'Tu cuenta fue eliminada.', '🔴 C1-OK: the next boot did not toast the deletion');
+    assert.equal(leftFlag(N), null, 'the flag is consumed');
+  } finally { N.w.close(); }
+  const M = await nextBoot(D.st, null);
+  try { await flush(50); assert.notEqual(txt(M.q('#toast')), 'Tu cuenta fue eliminada.', '🔴 C1-OK: a second boot toasted again'); } finally { M.w.close(); }
+});
+
+test('C1-REQ: 200 requested ⇒ the SAME teardown, and the next boot toasts «Estamos eliminando tu cuenta.» (never the deleted line)', async () => {
+  const del = delScript('post_requested'), D = await delBoot({ del });
+  try {
+    await openDel(D.S); await tapDelete(D.S); await flush(3_100); await flush();
+    assert.equal(txt(D.S.q('#swap p')), 'Eliminando tu cuenta…', 'the overlay');
+    assert.equal(D.S.replaced.length, 1, 'ONE restart'); assert.equal(DA.read(D.st), null, 'the device marker forgotten');
+    assert.equal(leftFlag(D.S), 'requested', '🔴 C1-REQ: the flag does not carry «requested»');
+  } finally { D.S.w.close(); }
+  const N = await nextBoot(D.st, 'requested');
+  try { await flush(50); assert.equal(txt(N.q('#toast')), 'Estamos eliminando tu cuenta.', '🔴 C1-REQ: a requested deletion toasted as deleted (or not at all)'); } finally { N.w.close(); }
+});
+
+test('C1-409: order_in_progress ⇒ frame 3 (the sand line, the pill disabled for this open), nothing else changes; re-opening asks the server again', async () => {
+  const del = delScript('post_409', 'post_409'), D = await delBoot({ del });
+  try {
+    await openDel(D.S); await tapDelete(D.S);
+    assert.equal(txt(D.S.q('.del .sandline')), 'Podés eliminar tu cuenta cuando termine tu pedido en curso.', '🔴 C1-409: not frame 3');
+    assert.ok(D.S.q('.del .acts .primary.danger').disabled, '🔴 C1-409: the pill is live after the refusal');
+    assert.equal(D.S.replaced.length, 0, 'no restart'); assert.ok(DA.read(D.st), 'the device marker kept');
+    D.S.click('.del [data-act="del-back"]'); await flush(); await openDel(D.S);
+    assert.ok(!D.S.q('.del .acts .primary.danger').disabled && !D.S.q('.del .sandline'), 'a re-open asks again (no client pre-check)');
+    await tapDelete(D.S); assert.equal(del.calls.length, 2, 'the second tap asked the server again');
+  } finally { D.S.w.close(); }
+});
+
+test('C1-401: unauthenticated ⇒ the identity ended: the sign-out leave («Cerrando sesión…»), NO deletion flag', async () => {
+  const del = delScript('post_401'), D = await delBoot({ del });
+  try {
+    await openDel(D.S); await tapDelete(D.S); await flush(3_100); await flush();
+    assert.equal(txt(D.S.q('#swap p')), 'Cerrando sesión…', '🔴 C1-401: not the sign-out leave');
+    assert.equal(leftFlag(D.S), null, '🔴 C1-401: a deletion flag after a 401');
+  } finally { D.S.w.close(); }
+});
+
+test('C1-403 / C1-UNK: an unclear answer is resolved by ONE status read — deleted / requested ⇒ their teardown; active / pending ⇒ frame 5 (no toast, nothing changed); a 403 is NEVER «deleted» by itself; a retry after a pending status that answers deleted ⇒ the teardown', async () => {
+  const run = async (names, expect) => {
+    const del = delScript(...names), D = await delBoot({ del });
+    try {
+      await openDel(D.S); await tapDelete(D.S); await flush(3_100); await flush();
+      return { del, D, swap: D.S.q('#swap p') ? txt(D.S.q('#swap p')) : null, err: D.S.q('.del .err') ? txt(D.S.q('.del .err')) : null, left: leftFlag(D.S), marker: !!DA.read(D.st) };
+    } finally { if (!expect || !expect.keep) D.S.w.close(); }
+  };
+  const a = await run(['post_403', 'get_active']);
+  assert.deepEqual([a.swap, a.err, a.left, a.marker], [null, 'No pudimos eliminar tu cuenta. Probá de nuevo.', null, true], '🔴 C1-403: a 403 + an active account is not frame 5 (or deleted something)');
+  assert.deepEqual(a.del.calls.map((c) => c.method), ['POST', 'GET'], 'ONE status read after the 403');
+  const b = await run(['post_500', 'get_deleted']);
+  assert.deepEqual([b.swap, b.left, b.marker], ['Eliminando tu cuenta…', 'deleted', false], '🔴 C1-UNK(a): a 500 then status deleted is not the teardown');
+  const c = await run(['post_503', 'get_requested']);
+  assert.deepEqual([c.swap, c.left], ['Eliminando tu cuenta…', 'requested'], '🔴 C1-UNK: a 503 then status requested is not the requested teardown');
+  const d = await run(['post_500', 'get_pending']);
+  assert.deepEqual([d.swap, d.err, d.left], [null, 'No pudimos eliminar tu cuenta. Probá de nuevo.', null], '🔴 C1-UNK(c): a pending status is not frame 5');
+  const e = await run(['post_405', 'get_active']);
+  assert.deepEqual([e.swap, e.err], [null, 'No pudimos eliminar tu cuenta. Probá de nuevo.'], 'C1-UNK: a 405 ⇒ frame 5');
+  // (e) the delayed commit: POST 500, status pending ⇒ frame 5; the customer taps again ⇒ 200 deleted ⇒ the teardown
+  const del = delScript('post_500', 'get_pending', 'post_deleted'), D = await delBoot({ del });
+  try {
+    await openDel(D.S); await tapDelete(D.S); await flush();
+    assert.ok(D.S.q('.del .err'), 'premise: frame 5 after the pending status');
+    await tapDelete(D.S); await flush(3_100); await flush();
+    assert.deepEqual([txt(D.S.q('#swap p')), leftFlag(D.S)], ['Eliminando tu cuenta…', 'deleted'], '🔴 C1-UNK(e): the retry did not reach the teardown');
+    assert.deepEqual(del.calls.map((c) => c.method), ['POST', 'GET', 'POST'], 'no automatic re-send: the second POST is the customer\'s tap');
+  } finally { D.S.w.close(); }
+});
+
+test('C1-PTS: rewards_held (the owned profile read) is frozen into the step at open — true ⇒ the fallback points line, false ⇒ no line, unknown ⇒ the fallback; a read landing while the step is open leaves the DOM byte-identical', async () => {
+  const ptsLine = (S) => { const l = S.q('.del .fl li.pts'); return l ? txt(l) : null; };
+  for (const [name, want] of [['profile_held_true', 'Perdés los puntos que tengas acumulados'], ['profile_held_false', null], ['profile_held_null', 'Perdés los puntos que tengas acumulados']]) {
+    const D = await delBoot({ addr: profileSrv(name) });
+    try {
+      await toCuenta(D.S); await flush(); await flush();
+      await openDel(D.S);
+      assert.equal(ptsLine(D.S), want, `🔴 C1-PTS: ${name} draws the wrong points line`);
+    } finally { D.S.w.close(); }
+  }
+  // the reflow: the step opened before the read answered (unknown ⇒ the fallback); the answer (false) lands — the step is unchanged
+  const gate = { r: null }, g = new Promise((r) => { gate.r = r; });
+  const D = await delBoot({ addr: { handler: async (u) => { if (!u.split('?')[0].endsWith('/getMyProfile')) return new Promise(() => {}); await g; return { status: DELF.profile_held_false.status, json: async () => JSON.parse(JSON.stringify(DELF.profile_held_false.body)) }; } } });
+  try {
+    await openDel(D.S);
+    const before = D.S.q('.del').outerHTML;
+    assert.equal(ptsLine(D.S), 'Perdés los puntos que tengas acumulados', 'premise: unknown at open ⇒ the fallback');
+    gate.r(); await flush(); await flush(); await flush();
+    assert.equal(D.S.q('.del').outerHTML, before, '🔴 C1-PTS: a read landing while the step is open reflowed it');
+  } finally { D.S.w.close(); }
+});
+
+test('C1-SIGNOUT-HANG: a sign-out that never settles never holds the teardown — the restart happens on its 3 s bound', async () => {
+  const del = delScript('post_deleted'), D = await delBoot({ del });
+  try {
+    const { authMod } = await D.fb.loadSdk(); authMod.signOut = () => new Promise(() => {});
+    await openDel(D.S); await tapDelete(D.S);
+    assert.equal(D.S.replaced.length, 0, 'premise: the teardown waits on the sign-out');
+    await flush(3_100); await flush();
+    assert.equal(D.S.replaced.length, 1, '🔴 C1-SIGNOUT-HANG: an unsettled sign-out held the deletion\'s restart');
+  } finally { D.S.w.close(); }
+});
+test('V11-RELOAD (Codex #442 #2): a reload of the link world\'s /r/{rid}/pago onto the member\'s order — the DEFERRED path (her identity resolving) — keeps the link world: no tab bar, the credit once', async () => {
+  const db = { u_ana: {} }; const st = g7Store(G7_PROFILE({ promos: true }));
+  const { S } = await pedidosBoot(db, { storage: st, runtime: { ...G7_RUNTIME, guestCardOnly: undefined }, apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh12' })), geolocation: GEO_OK2 });
+  try { await shellPlaceTolerant(S); assert.equal(JSON.parse(recOf(st.getItem('capp:active_order'))).order.owner, 'u:u_ana', 'premise: Ana owns it'); } finally { S.w.close(); }
+  const hold = { on: true, q: [] };
+  const { S: R } = await pedidosBoot(db, { storage: st, url: 'https://app.test/r/x_pizza/pago', routing: true, noFlush: true, fbOpts: { hold }, preMount: (w) => w.sessionStorage.setItem('capp:entry', 'link') });
+  try {
+    await flush(); await flush(); await flush();
+    assert.equal(R.q('.mk-title'), null, 'premise: the admission is held (the DEFERRED intent)');
+    hold.on = false; for (const f of hold.q.splice(0)) f(); await flush(); await flush(); await flush();
+    assert.equal(R.q('.mk-title') && txt(R.q('.mk-title')), 'Pedido recibido', 'premise: the deferred intent landed on her order');
+    assert.equal(R.q('.tabbar'), null, '🔴 V11-RELOAD: the deferred reload lost the link world (the tab bar is back)');
+    assert.deepEqual(R.qa('.credit').filter((c) => /Enviado por/.test(c.textContent)).map(txt), ['Enviado por Sherpa'], '🔴 V11-RELOAD: the credit is not drawn once after the deferred reload');
+  } finally { R.w.close(); }
+});
+
+// ── V-3 (PLAN-capp-v6-gaps-r4; MOCKUP-capp-pedidos-states WuMnBqtR, owner-approved 11-27): the Pedidos history read — 1a loading (the quiet
+// line in the rows' place), 1b failed with nothing else (the approved Inicio error block + «Reintentar»), 1c failed while this phone's
+// active card shows (the card stays; the sand line + «Reintentar» under it). Today «loading» / «error» drew an empty list ──
+test('V3-LOAD (frame 1a): while the member\'s history read is out, Pedidos shows the one line «Cargando tus pedidos…» in the rows\' place', async () => {
+  const g = { r: null }, gate = new Promise((r) => { g.r = r; });
+  const db = { u_ana: { 'XP-OLD1': userOrderEntry('u_ana', 'XP-OLD1', { ts: Date.UTC(2026, 9, 12, 1, 42), total: 370, status: 'delivered' }) } };
+  const { S } = await pedidosBoot(db, { gate });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    assert.equal(txt(S.q('.olist .note.oload')), 'Cargando tus pedidos…', '🔴 V3-LOAD: no loading line while the read is out');
+    assert.equal(S.q('.oempty'), null, 'never the empty state while loading');
+    g.r(); await flush(); await flush(); await flush();
+    assert.equal(S.q('.oload'), null, 'the line leaves with the answer');
+  } finally { S.w.close(); }
+});
+test('V3-ERR (frame 1b): a failed history read with nothing else to show ⇒ the approved error block «No pudimos cargar tus pedidos» + «Revisá tu conexión e intentá de nuevo.» + «Reintentar», which reads again', async () => {
+  const down = { on: true };
+  const db = { u_ana: { 'XP-OLD1': userOrderEntry('u_ana', 'XP-OLD1', { ts: Date.UTC(2026, 9, 12, 1, 42), total: 370, status: 'delivered' }) } };
+  const { S, mo } = await pedidosBoot(db, { down });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush(); await flush();
+    const e = S.q('.scroller .empty');
+    assert.ok(e, '🔴 V3-ERR: a failed read draws no error state (a blank Pedidos)');
+    assert.equal(txt(e.querySelector('b')), 'No pudimos cargar tus pedidos', '🔴 V3-ERR: the heading');
+    assert.equal(txt(e.querySelector('span')), 'Revisá tu conexión e intentá de nuevo.', '🔴 V3-ERR: the line');
+    assert.ok(e.querySelector('svg'), 'the alert glyph');
+    assert.equal(S.q('.oempty'), null, '🔴 V3-ERR: a failure shown as «Todavía no tenés pedidos»');
+    down.on = false; S.click('.scroller .empty [data-act="orders-retry"]'); await flush(); await flush(); await flush();
+    assert.equal(S.qa('.orows .orow').length, 1, '🔴 V3-ERR: «Reintentar» did not read again');
+    assert.equal(mo.calls.filter((c) => c.down).length, 1, 'ONE failed read, then the retry');
+  } finally { S.w.close(); }
+});
+test('V3-ERR-ACTIVE (frame 1c): the history read fails while this phone has a live order of its own ⇒ the active card STAYS, the sand line «No cargaron tus pedidos anteriores.» + «Reintentar» under it', async () => {
+  const down = { on: false };
+  const { S, mo } = await pedidosBoot({ u_ana: {} }, { down, runtime: { ...G7_RUNTIME, guestCardOnly: undefined }, apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh12' })), geolocation: GEO_OK2 });
+  try {
+    await shellPlaceTolerant(S);
+    down.on = true;
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush(); await flush();
+    assert.equal(S.qa('.olist .ocard.active').length, 1, '🔴 V3-ERR-ACTIVE: the phone\'s own active card is gone on a failed read');
+    assert.equal(txt(S.q('.sandline.act span')), 'No cargaron tus pedidos anteriores.', '🔴 V3-ERR-ACTIVE: not the sand line under the card');
+    assert.equal(S.q('.scroller .empty'), null, 'not the full error block (the card is there)');
+    down.on = false; S.click('.sandline.act [data-act="orders-retry"]'); await flush(); await flush(); await flush();
+    assert.equal(S.q('.sandline.act'), null, '🔴 V3-ERR-ACTIVE: «Reintentar» did not read again');
+    assert.ok(mo.calls.some((c) => c.down) && mo.calls.some((c) => !c.down), 'the failed read, then the retry');
+  } finally { S.w.close(); }
+});
+
+// ── V-3 (c) (MOCKUP-capp-pedidos-states frames 3 / 4 / 5, owner-approved 11-27): the GUEST's «Los de este teléfono» — this phone's snapshot of
+// the orders it placed as a guest, written only by the real placement and the live tracker's OBSERVED values; never a token, PIN or phone ──
+const guestRows = (st) => { const r = recOf(st.getItem('capp:guest_orders')); return r ? JSON.parse(r).rows : []; };
+async function guestPlaced(storage, after) {   // a REAL guest cash placement, then the tracker stream says what `after` emits
+  const { ES, made } = fakeES(); const TOKEN = 'tok_abcdefgh12';
+  let numGo; const numHeld = new Promise((r) => { numGo = r; });   // the number answers only AFTER the placement's own write is read
+  const readPublic = async (u) => { if (u.includes('/display_number')) await numHeld; return { ok: true, json: async () => (u.includes('/display_number') ? 47 : null) }; };
+  const S = bootShell({ storage, now: { t: T0 }, runtime: { ...RUNTIME, rtdbBase: 'https://rtdb.test' }, readPublic, mountExtra: { EventSource: ES }, apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: TOKEN })), geolocation: GEO_OK2 });
+  let atPlace = null;
+  try { await flush(); await placeShellCash(S); await flush(900); atPlace = guestRows(storage); numGo(); await flush(); made[0].emit('put', '/', trackingRecordOf(TOKEN)); await flush(); await after(made[0]); await flush(); } finally { S.w.close(); }
+  return atPlace;   // the snapshot as the PLACEMENT left it — before any tracker event
+}
+test('V3-GUEST (frames 3 / 4): an order the guest placed finished while the app was closed ⇒ after a reload it is listed under «Los de este teléfono» (no tabs, no pill, the closing fact); its receipt is the phone\'s snapshot — the delivered copy, the placement date on the order line, «Cuándo» / «Entrega», no address card', async () => {
+  const storage = memStorage();
+  const atPlace = await guestPlaced(storage, async () => {});   // the app is CLOSED while the order still says «recibido»
+  assert.deepEqual(atPlace.map((r) => r.last_status), ['new'], '🔴 V3-GUEST: the placement wrote the phone\'s snapshot (no tracker event needed)');
+  const rows = guestRows(storage);
+  assert.deepEqual([rows[0].last_status, rows[0].display_number, rows[0].type], ['new', 47, 'delivery'], 'premise: the phone last saw «recibido» (and the number)');
+  assert.ok(!JSON.stringify(rows[0]).includes('tok_abcdefgh12') && !/pin|phone/i.test(Object.keys(rows[0]).join()), '🔴 V3-GUEST: no token, PIN or phone in the snapshot');
+  // Codex #494 #6: it is delivered WHILE CLOSED; reopened 25 h after placement (the local record has expired, the tracking node has not)
+  const reads = []; const readPublic = async (u) => { reads.push(u); return { ok: true, json: async () => (u.includes('/order_tracking/') ? { ...trackingRecordOf('tok_abcdefgh12'), status: 'delivered' } : null) }; };
+  const R = bootShell({ storage, now: { t: T0 + 25 * 3600e3 }, runtime: { ...RUNTIME, rtdbBase: 'https://rtdb.test' }, readPublic });
+  try {
+    await flush(); R.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    assert.deepEqual(reads.filter((u) => u.includes('/order_tracking/')), ['https://rtdb.test/order_tracking/tok_abcdefgh12.json'], '🔴 V3-GUEST: ONE bounded read of its tracking (the tracking token in the path only — no auth parameter)');
+    assert.equal(guestRows(storage)[0].last_status, 'delivered', '🔴 V3-GUEST: the completion it OBSERVED while closed is the row\'s status');
+    assert.equal(txt(R.q('.olist h2.gh')), 'Los de este teléfono', '🔴 V3-GUEST: the guest list (frame 3)');
+    assert.equal(R.qa('.orows .orow').length, 1, '🔴 V3-GUEST: the finished order is listed after a reload');
+    assert.equal(R.q('.orows .orow .x'), null, 'a plain delivered row has no exception line');
+    assert.deepEqual([R.q('.otabs'), R.q('[data-act="reorder"]')], [null, null], 'no tabs, no «Volver a pedir» (member-only)');
+    assert.equal(txt(R.q('.olist .onote')), 'Se guardan solo en este teléfono.', 'the closing fact (Q1)');
+    R.click('.orows .orow [data-act="go-receipt"]'); await flush();
+    assert.equal(txt(R.q('.mk-title')), '¡Pedido entregado!', '🔴 V3-GUEST: the receipt (frame 4)');
+    assert.match(txt(R.q('.mk-num')), /^Orden #47 · \S+ \d{1,2} \S+, \d{1,2}:\d{2} [ap]\.m\.$/, '🔴 V3-GUEST: Q3 — the order line ends with the placement date');
+    assert.deepEqual(R.qa('.receipt .rrow .k').map(txt).filter((k) => k === 'Cuándo' || k === 'Entrega'), ['Cuándo', 'Entrega'], '🔴 V3-GUEST: «Pago y entrega» = when + how (Q4)');
+    assert.equal(R.q('.mk-card'), null, 'no address card (the snapshot holds none)');
+  } finally { R.w.close(); }
+});
+test('V3-GUEST-HOLD (Codex #494 #6, rule 7): while the ONE bounded read is out, the row draws no «Sin seguimiento» it may have to take back; the observed completion then lands', async () => {
+  const storage = memStorage();
+  await guestPlaced(storage, async () => {});
+  let go; const held = new Promise((r) => { go = r; });
+  const readPublic = async (u) => { if (u.includes('/order_tracking/')) await held; return { ok: true, json: async () => (u.includes('/order_tracking/') ? { ...trackingRecordOf('tok_abcdefgh12'), status: 'delivered' } : null) }; };
+  const R = bootShell({ storage, now: { t: T0 + 25 * 3600e3 }, runtime: { ...RUNTIME, rtdbBase: 'https://rtdb.test' }, readPublic });
+  try {
+    await flush(); R.click('.tabbar [data-tab="orders"]'); await flush();
+    assert.equal(R.qa('.orows .orow').length, 1, 'premise: her row is listed');
+    assert.equal(R.q('.orows .orow .x'), null, '🔴 V3-GUEST-HOLD: no «Sin seguimiento» while its read is out');
+    go(); await flush(); await flush();
+    assert.equal(guestRows(storage)[0].last_status, 'delivered', 'the observed completion');
+    assert.equal(R.q('.orows .orow .x'), null, 'a plain delivered row');
+  } finally { R.w.close(); }
+});
+test('V3-GUEST-ABORT (Codex #495 #3): its tracking read never answers ⇒ the REQUEST is aborted at 4 s, the row says «Sin seguimiento», and reopening «Pedidos» starts no second read (one attempt)', async () => {
+  const storage = memStorage();
+  await guestPlaced(storage, async () => {});
+  // the transport: a fetch-like read that never answers on its own and REJECTS when its signal aborts (as fetch does) — it records what it saw
+  const reads = [], sawAbort = []; const readPublic = (u, init) => { if (u.includes('/order_tracking/')) { const sig = init && init.signal; reads.push(sig);
+    return new Promise((_, rej) => { if (sig) sig.addEventListener('abort', () => { sawAbort.push(u); const e = new Error('aborted'); e.name = 'AbortError'; rej(e); }); }); } return Promise.resolve({ ok: true, json: async () => null }); };
+  const R = bootShell({ storage, now: { t: T0 + 25 * 3600e3 }, runtime: { ...RUNTIME, rtdbBase: 'https://rtdb.test' }, readPublic });
+  try {
+    await flush(); R.click('.tabbar [data-tab="orders"]'); await flush();
+    assert.equal(reads.length, 1, 'premise: its one read is out'); assert.ok(reads[0] && reads[0].aborted === false, 'premise: with an abort signal');
+    await flush(4100); await flush();
+    assert.equal(reads[0].aborted, true, '🔴 V3-GUEST-ABORT: the request itself is aborted at 4 s');
+    assert.deepEqual(sawAbort, ['https://rtdb.test/order_tracking/tok_abcdefgh12.json'], '🔴 V3-GUEST-ABORT: the TRANSPORT saw the abort (its request rejected)');
+    assert.deepEqual(R.qa('.orows .orow .x > *').map(txt).slice(0, 1), ['Sin seguimiento'], 'unanswered ⇒ «Sin seguimiento»');
+    R.click('.tabbar [data-tab="home"]'); await flush(); R.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    assert.equal(reads.length, 1, '🔴 V3-GUEST-ABORT: one attempt — reopening «Pedidos» starts no second read');
+  } finally { R.w.close(); }
+});
+test('V3-GUEST-EXPIRED (frame 5, Q2): the phone last saw «en camino», then could no longer follow the order ⇒ the row says «Sin seguimiento · Iba en camino» and the receipt «Sin seguimiento» with the segbar still and the last status — never «Entregado»', async () => {
+  const storage = memStorage();
+  await guestPlaced(storage, async (es) => { es.emit('put', '/status', 'out_for_delivery'); });
+  assert.equal(guestRows(storage)[0].last_status, 'out', 'premise: the phone OBSERVED «en camino»');
+  // Codex #494 #6: the ONE bounded read finds the tracking node GONE (24 h after its terminal state) — only then «Sin seguimiento»
+  const reads = []; const readPublic = async (u) => { reads.push(u); return { ok: true, json: async () => null }; };
+  const R = bootShell({ storage, now: { t: T0 + 25 * 3600e3 }, runtime: { ...RUNTIME, rtdbBase: 'https://rtdb.test' }, readPublic });   // the 24 h active record is gone
+  try {
+    await flush(); R.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    assert.equal(R.q('.ocard.active'), null, 'premise: no live card');
+    assert.equal(reads.filter((u) => u.includes('/order_tracking/')).length, 1, 'premise: its tracking was read once (and is gone)');
+    assert.equal(guestRows(storage)[0].last_status, 'out', '🔴 V3-GUEST-EXPIRED: a gone node writes nothing (never «entregado» from an expiry)');
+    assert.deepEqual(R.qa('.orows .orow .x > *').map(txt), ['Sin seguimiento', 'Iba en camino'], '🔴 V3-GUEST-EXPIRED: the exception line (Q2)');
+    assert.ok(!/Entregad/.test(txt(R.q('.orows'))), '🔴 V3-GUEST-EXPIRED: never «Entregado» from an expiry');
+    R.click('.orows .orow [data-act="go-receipt"]'); await flush();
+    assert.equal(txt(R.q('.mk-title')), 'Sin seguimiento', '🔴 V3-GUEST-EXPIRED: the plain-ink title (frame 5)');
+    assert.ok(R.q('.segbar.frozen') && !R.q('.mk-title.success') && !R.q('.mk-title.danger'), '🔴 V3-GUEST-EXPIRED: the segbar still, neither success nor danger');
+    assert.match(txt(R.q('.statusrow .ssub')), /^Último estado: iba en camino · \d{1,2}:\d{2} [ap]\.m\.$/, '🔴 V3-GUEST-EXPIRED: the last observed status + when');
+  } finally { R.w.close(); }
+});
+test('V3-GUEST-WIPE: a member signing in on the phone never sees the guest\'s list — the guest-tagged snapshot is dropped by the new stamp', async () => {
+  const RT_SU = { ...RUNTIME, signup: SU_RUNTIME.signup }, st = memStorage(), fb = fakeFirebase();   // guest cash allowed, the shell's own sign-in
+  const G = bootShell({ storage: st, runtime: RT_SU, apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh12' })), geolocation: GEO_OK2, mountExtra: { loadSdk: fb.loadSdk, signupFetch: signupServer(ANA).fetch } });
+  try {
+    await flush(); await shellPlaceTolerant(G);
+    assert.equal(guestRows(st).length, 1, 'premise: the guest\'s list');
+    G.click('[data-act="order-close"]'); await flush();
+    await signInViaSheet(G); G.click(suHost(G).querySelector('[data-su="finish"]')); await flush(); await flush(); await flush();
+    assert.ok(st.getItem('capp:member_complete'), 'premise: Ana is now the member');
+    G.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    assert.equal(G.q('.olist h2.gh'), null, '🔴 V3-GUEST-WIPE: the member sees no guest list');
+    assert.equal(guestRows(st).length, 0, '🔴 V3-GUEST-WIPE: the snapshot is gone from the device');
+  } finally { G.w.close(); }
+});
+
+// ── V-3 (b) (design (A), advisor 11-28; 3a fb308456f): a member's order placed on ANOTHER device — its server card's «Ver seguimiento»
+// reads the receipt ONCE (3a's REAL projector at MO3A_REF adds track_token only for her own live order); a token ⇒ a MEMORY-ONLY tracker ──
+async function xdevBoot(o = {}) {
+  const db = {}, orders = {};
+  placeReal(db, orders, 'u_ana', 'XP-LIVE', { ts: T0 - 10 * 60e3, status: o.status || 'preparing', ...(o.pay ? { pay: o.pay } : {}), ...(o.rid ? { rid: o.rid } : {}) });   // placed on her OTHER phone
+  if (o.listStatus) db.u_ana['XP-LIVE'].status = o.listStatus;   // the list row lags the canonical order
+  const { ES, made } = fakeES(), storage = g7Store(G7_PROFILE({ promos: true }));
+  // o.native: Ana opted in to push on a native device whose unregister FAILS ⇒ a switch to another account is REFUSED (no restart; the
+  // SDK holds the new person while S.member stays Ana — Codex #494 #1's state)
+  const f = o.native ? createFakePushPlugin({ permission: 'granted', unregisterFails: () => true }) : null, srv = o.native ? pushServer3a() : null;
+  const b = await pedidosBoot(db, { orders, storage, runtime: { ...(o.native ? { ...PUSH_RT, native: true } : G7_RUNTIME), rtdbBase: 'https://rtdb.test', ...(o.support ? { supportWhatsapp: '50497952893' } : {}) }, mountExtra: { EventSource: ES }, ...(o.rgate ? { rgate: o.rgate } : {}), ...(o.fbOpts ? { fbOpts: o.fbOpts } : {}),
+    ...(o.native ? { push: srv, preMount: (w) => { w.Capacitor = { getPlatform: () => 'android', Plugins: { PushNotifications: f.plugin } }; } } : {}) });
+  if (o.native) { await optIn(b.S, srv); await flush(); }
+  return { ...b, made, db, orders, storage };
+}
+test('V3-XDEV: her live order from another device — «Ver seguimiento» reads the receipt ONCE, opens its tracker from order_tracking/{token} through the same screen, streams its status; nothing of it is saved on this phone', async () => {
+  const { S, mo, made, storage } = await xdevBoot();
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    const btn = S.q('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]');
+    assert.ok(btn, '🔴 V3-XDEV: the server card offers «Ver seguimiento»');
+    const before = mo.calls.filter((c) => c.url.includes('order_id=')).length;
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    assert.equal(mo.calls.filter((c) => c.url.includes('order_id=')).length, before + 1, 'ONE receipt read');
+    assert.equal(txt(S.q('.mk-title')), 'Tu pedido se está preparando', '🔴 V3-XDEV: its live status');
+    assert.equal(S.q('[data-act="order-receipt"]').getAttribute('aria-expanded'), 'false', '🔴 V3-XDEV: its live tracker opens (the summary folded — never the past receipt)');
+    const es = made.at(-1); assert.ok(es && es.url.endsWith('/order_tracking/tk_XP-LIVE.json'), `🔴 V3-XDEV: streamed from ITS token (${es && es.url})`);
+    es.emit('put', '/', trackingRecordOf('tk_XP-LIVE')); es.emit('put', '/status', 'delivered'); await flush();
+    assert.equal(txt(S.q('.mk-title')), '¡Pedido entregado!', '🔴 V3-XDEV: the stream drives it');
+    const vals = []; for (let i = 0; i < storage.length; i++) vals.push(String(storage.getItem(storage.key(i))));
+    assert.ok(!vals.some((v) => v.includes('tk_XP-LIVE')), '🔴 V3-XDEV: the token is never stored (memory-only)');
+  } finally { S.w.close(); }
+});
+test('V3-XDEV-FINAL: the list still says «preparando» but the order went final ⇒ no token in the receipt ⇒ the RECEIPT opens (never a tracker) and the list refreshes', async () => {
+  const { S, mo, made } = await xdevBoot({ status: 'delivered', listStatus: 'preparing' });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    const lists = mo.calls.filter((c) => !c.url.includes('order_id=')).length;
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    assert.equal(made.length, 0, '🔴 V3-XDEV-FINAL: no tracker stream without a live token');
+    assert.equal(S.q('[data-act="order-receipt"]').getAttribute('aria-expanded'), 'true', '🔴 V3-XDEV-FINAL: the receipt opens instead (its summary open)');
+    assert.equal(txt(S.q('.mk-title')), '¡Pedido entregado!', '🔴 V3-XDEV-FINAL: its final status');
+    assert.ok(mo.calls.filter((c) => !c.url.includes('order_id=')).length > lists, '🔴 V3-XDEV-FINAL: the list re-read');
+  } finally { S.w.close(); }
+});
+test('V3-XDEV-SWITCH: a sign-out while the receipt read is out ⇒ its answer is dropped — no tracker, no stream, Pedidos is not left for her order', async () => {
+  let go; const held = new Promise((r) => { go = r; });
+  const { S, fb, made } = await xdevBoot({ rgate: () => held });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush();
+    await fb.loadSdk().then(({ authMod }) => authMod.signOut()); await flush(); await flush();
+    go(); await flush(); await flush(); await flush();
+    assert.equal(made.length, 0, '🔴 V3-XDEV-SWITCH: a late answer opens no stream');
+    assert.equal(S.q('.mk-title'), null, '🔴 V3-XDEV-SWITCH: no tracker for the next person');
+  } finally { S.w.close(); }
+});
+// ── Codex #494 (V-3 round 1) ──
+test('V3-XDEV-WITHHELD (Codex #495 #1, P1): the SDK switches to Bob but its callback is WITHHELD (the shell still thinks Ana) ⇒ her receipt answer opens nothing, and an open tracker ends at its next update', async () => {
+  { let go; const held = new Promise((r) => { go = r; }); const gate = { on: false, q: [] };
+    const { S, fb, made } = await xdevBoot({ rgate: () => held, fbOpts: { notifyGate: gate } });
+    try {
+      S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+      S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush();
+      gate.on = true; await fb.loadSdk().then(({ authMod }) => authMod.signInWithCustomToken(null, 'ct:u_bob')); await flush();
+      assert.deepEqual([S.ui.state.member && S.ui.state.member.uid, fb.user], ['u_ana', 'u_bob'], 'premise: the shell has not heard (the SDK holds Bob)');
+      go(); await flush(); await flush(); await flush();
+      assert.equal(made.length, 0, '🔴 V3-XDEV-WITHHELD: her answer opens no stream while the SDK holds Bob');
+      assert.notEqual(S.ui.state.tab, 'xorder', '🔴 V3-XDEV-WITHHELD: no tracker of hers');
+    } finally { S.w.close(); } }
+  { const gate = { on: false, q: [] }; const { S, fb, made } = await xdevBoot({ fbOpts: { notifyGate: gate } });
+    try {
+      S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+      S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+      const es = made.at(-1); assert.ok(es && !es.closed && S.ui.state.tab === 'xorder', 'premise: her tracker streams');
+      gate.on = true; await fb.loadSdk().then(({ authMod }) => authMod.signInWithCustomToken(null, 'ct:u_bob')); await flush();
+      es.emit('put', '/', trackingRecordOf('tk_XP-LIVE')); await flush();
+      assert.ok(es.closed, '🔴 V3-XDEV-WITHHELD: the stream checks the SDK\'s user at its update ⇒ closed');
+      assert.notEqual(S.ui.state.tab, 'xorder', '🔴 V3-XDEV-WITHHELD: her tracker is gone');
+    } finally { S.w.close(); } }
+  // Codex #531 A: an update that draws nothing (put / null) reaches neither a render nor the device store — the stream's own test closes it
+  { const gate = { on: false, q: [] }; const { S, fb, made } = await xdevBoot({ fbOpts: { notifyGate: gate } });
+    try {
+      S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+      S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+      const es = made.at(-1); assert.ok(es && !es.closed && S.ui.state.tab === 'xorder', 'premise: her tracker streams');
+      gate.on = true; await fb.loadSdk().then(({ authMod }) => authMod.signInWithCustomToken(null, 'ct:u_bob')); await flush();
+      es.emit('put', '/', null); await flush();
+      assert.ok(es.closed, '🔴 V3-XDEV-WITHHELD: an update that draws nothing still closes her stream');
+    } finally { S.w.close(); } }
+});
+test('V3-XDEV-CARD (Codex #494 #2): a CARD order from another device — the tracker says «Tarjeta», never «Efectivo al entregar»', async () => {
+  const { S } = await xdevBoot({ pay: 'online' });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    assert.equal(S.ui.state.tab, 'xorder', 'premise: its tracker');
+    const rows = S.qa('.rrow').map((r) => [txt(r.querySelector('.k')), txt(r.lastElementChild)]), pay = rows.find((r) => r[0] === 'Pago');
+    assert.deepEqual(pay, ['Pago', 'Tarjeta'], `🔴 V3-XDEV-CARD: the tender is the receipt's (${JSON.stringify(rows)})`);
+    assert.ok(!rows.some((r) => /Efectivo|Se cobra/.test(r[1])), `🔴 V3-XDEV-CARD: no cash line and no payment status it cannot know (${JSON.stringify(rows)})`);
+  } finally { S.w.close(); }
+});
+test('V3-XDEV-PRELIVE (Codex #494 #3 + MOCKUP-capp-payment-pending): every server PRE-LIVE state — never a done receipt; scheduled and releasing read «Pedido programado» with no tracker; pending_payment reads «Confirmando tu pago» + «No hace falta pagar de nuevo.» with «Ver detalle»', async () => {
+  for (const st of ['pending_payment', 'scheduled', 'releasing']) {
+    const { S } = await xdevBoot({ status: st });
+    try {
+      S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+      const card = S.q('.ocard.active'); assert.ok(card, `premise: ${st} is an active row`);
+      const btn = S.q('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]');
+      if (st === 'pending_payment') {
+        assert.deepEqual([txt(card.querySelector('.st')), txt(card.querySelector('.note.under')), btn && txt(btn)], ['Confirmando tu pago', 'No hace falta pagar de nuevo.', 'Ver detalle'], '🔴 PAYPEND-ROW: the approved line, note and «Ver detalle»');
+        assert.ok(!/preparando|pagado|entregad|recogid/i.test(txt(card)), '🔴 PAYPEND-ROW: never «preparando», «pagado» or done');
+      } else {
+        assert.equal(btn, null, `🔴 V3-XDEV-PRELIVE: ${st} has no tracker to open`);
+        assert.ok(/Pedido programado/.test(txt(card)), `🔴 V3-XDEV-PRELIVE: ${st}'s status line`);
+      }
+      assert.ok(!/entregad|recogid/i.test(txt(card)), `🔴 V3-XDEV-PRELIVE: ${st} is never shown as done`);
+      S.ui.nav.go({ name: 'receipt', oid: 'XP-LIVE' }); await flush(); await flush();
+      assert.ok(!/¡Pedido entregado!|¡Pedido recogido!/.test(txt(S.q('#app'))), `🔴 V3-XDEV-PRELIVE: ${st} never opens a done receipt`);
+    } finally { S.w.close(); }
+  }
+});
+test('PAYPEND-DETAIL (MOCKUP-capp-payment-pending, owner Q1 B): «Ver detalle» reads its receipt ONCE and opens the order screen in its WAITING state — «Confirmando tu pago», the bar unlit, the bank sentence, «Tarjeta · en confirmación», no «Hacer otro pedido», no stream, never a done claim', async () => {
+  const { S, mo, made } = await xdevBoot({ status: 'pending_payment', pay: 'online' });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    const before = mo.calls.filter((c) => c.url.includes('order_id=')).length;
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    assert.equal(mo.calls.filter((c) => c.url.includes('order_id=')).length, before + 1, 'ONE receipt read');
+    assert.equal(S.ui.state.tab, 'xorder', '🔴 PAYPEND-DETAIL: «Ver detalle» opens the order screen (its waiting state)');
+    assert.equal(txt(S.q('.mk-title')), 'Confirmando tu pago', '🔴 PAYPEND-DETAIL: the waiting title');
+    assert.equal(S.qa('.segbar .sg.done, .segbar .sg.active').length, 0, '🔴 PAYPEND-DETAIL: nothing lit on the bar');
+    assert.ok(/Estamos confirmando tu pago con tu banco\. No hace falta pagar de nuevo\./.test(txt(S.q('.mk-sheet'))), '🔴 PAYPEND-DETAIL: the approved sentence');
+    const rows = S.qa('.rrow').map((r) => [txt(r.querySelector('.k')), txt(r.lastElementChild)]);
+    assert.deepEqual(rows.find((r) => r[0] === 'Pago'), ['Pago', 'Tarjeta · en confirmación'], '🔴 PAYPEND-DETAIL: the card, unconfirmed');
+    assert.equal(S.q('[data-act="order-again"]'), null, '🔴 PAYPEND-DETAIL: no «Hacer otro pedido» while the first is unresolved');
+    assert.ok(!/preparando|Pagado|entregad|recogid|Confirmado/i.test(txt(S.q('.mk-sheet'))), '🔴 PAYPEND-DETAIL: never preparing, paid or done');
+    assert.equal(made.length, 0, '🔴 PAYPEND-DETAIL: no tracking stream (there is no tracking yet)');
+    S.click('[data-act="order-close"]'); await flush();
+    assert.equal(S.ui.state.tab, 'orders', 'its close ⇒ «Pedidos»');
+  } finally { S.w.close(); }
+});
+// Codex #505 P1 / #506: the waiting view has no stream ⇒ the identity test runs at RENDER and at every ACTION — two fresh scenarios so each
+// guard is proven on its own (an action first would drop the view before any render)
+async function paypendWithheld() {
+  const gate = { on: false, q: [] };
+  const b = await xdevBoot({ status: 'pending_payment', pay: 'online', support: true, fbOpts: { notifyGate: gate } });
+  const { S, fb } = b;
+  S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+  S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+  assert.equal(txt(S.q('.mk-title')), 'Confirmando tu pago', 'premise: her waiting view');
+  assert.ok(S.q('[data-act="order-help"]'), 'premise: «Ayuda» is offered (the runtime carries the support number)');
+  gate.on = true; await fb.loadSdk().then(({ authMod }) => authMod.signInWithCustomToken(null, 'ct:u_bob'));
+  assert.deepEqual([S.ui.state.member && S.ui.state.member.uid, fb.user], ['u_ana', 'u_bob'], 'premise: the shell has not heard (the SDK holds Bob)');
+  return b;
+}
+test('PAYPEND-WITHHELD render (Codex #505 P1): a withheld switch to Bob, then a RENDER (no action) ⇒ the waiting view is dropped and nothing of hers is drawn', async () => {
+  const { S } = await paypendWithheld();
+  try {
+    S.ui.render(); await flush(); await flush();
+    assert.notEqual(S.ui.state.tab, 'xorder', '🔴 PAYPEND-WITHHELD: the waiting view is gone');
+    assert.ok(!/Col\. Palmira|casa azul|Margherita|Confirmando tu pago/.test(txt(S.q('#app'))), '🔴 PAYPEND-WITHHELD: nothing of hers is drawn under Bob\'s session');
+  } finally { S.w.close(); }
+});
+test('PAYPEND-WITHHELD action (Codex #505 P1): a withheld switch to Bob, then her «Ayuda» BEFORE any render ⇒ refused — no help sheet of her order', async () => {
+  const { S } = await paypendWithheld();
+  try {
+    S.click('[data-act="order-help"]'); await flush();
+    assert.equal(S.q('.helpsheet'), null, '🔴 PAYPEND-WITHHELD: an action of hers is refused (no help sheet of her order)');
+    assert.notEqual(S.ui.state.tab, 'xorder', 'and the view is dropped');
+  } finally { S.w.close(); }
+});
+test('PAYPEND-UNPRICED (Codex #505 P2): a receipt with no priced lines ⇒ the waiting view leaves unknown amounts blank — never «L 0»', async () => {
+  const { S } = await xdevBoot({ status: 'pending_payment', pay: 'online', rid: 'la_musa' });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    const b = S.q('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); assert.ok(b, 'premise: her pending card');
+    S.click(b); await flush(); await flush(); await flush();
+    assert.equal(txt(S.q('.mk-title')), 'Confirmando tu pago', 'premise: the waiting view');
+    const amounts = S.qa('.mk-sheet .rrow > span:last-child').map(txt);
+    assert.ok(!amounts.includes('L 0'), `🔴 PAYPEND-UNPRICED: an unknown amount is blank, never «L 0» (${JSON.stringify(amounts)})`);
+  } finally { S.w.close(); }
+});
+test('V3-XDEV-AUTH-INTERLEAVE (Codex #518, v3x-r2-02): her tracker is open; Ana→Bob (refused) and Bob→Ana land back to back BEFORE any render ⇒ the auth change ended her view at the Bob moment (stream closed) — the return to Ana never revives it', async () => {
+  const { S, fb, made } = await xdevBoot({ native: true });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    const es = made.at(-1); assert.ok(es && !es.closed && S.ui.state.tab === 'xorder', 'premise: her tracker streams');
+    const { authMod } = await fb.loadSdk();
+    authMod.signInWithCustomToken(null, 'ct:u_bob'); authMod.signInWithCustomToken(null, 'ct:u_ana');   // both before any render
+    await flush(); await flush(4000);
+    assert.equal(fb.user, 'u_ana', 'premise: the SDK is Ana again');
+    assert.ok(es.closed, '🔴 V3-XDEV-AUTH-INTERLEAVE: the auth change closed her stream at the Bob moment');
+    assert.notEqual(S.ui.state.tab, 'xorder', '🔴 V3-XDEV-AUTH-INTERLEAVE: her view is not revived');
+  } finally { S.w.close(); }
+});
+test('V3-XDEV-NULLPUT (Codex #518, v3x-r2-09): her tracker is open, the SDK switches to Bob (callback withheld), then the stream puts null ⇒ the update itself ends her view (an update that draws nothing still checks the identity)', async () => {
+  const gate = { on: false, q: [] }; const { S, fb, made } = await xdevBoot({ fbOpts: { notifyGate: gate } });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    const es = made.at(-1); assert.ok(es && !es.closed, 'premise: her tracker streams');
+    gate.on = true; await fb.loadSdk().then(({ authMod }) => authMod.signInWithCustomToken(null, 'ct:u_bob'));
+    es.emit('put', '/', null); await flush(); await flush();
+    assert.ok(es.closed, '🔴 V3-XDEV-NULLPUT: the update closed her stream');
+    assert.notEqual(S.ui.state.tab, 'xorder', '🔴 V3-XDEV-NULLPUT: her view is gone');
+  } finally { S.w.close(); }
+});
+// Codex #518: an OPEN help sheet of her cross-device order is bound to that view — two fresh scenarios (render-only / action-only)
+async function xdevHelpOpen() {
+  const gate = { on: false, q: [] }, opened = [];
+  const b = await xdevBoot({ support: true, fbOpts: { notifyGate: gate } }); const { S, fb } = b;
+  S.w.open = (u) => { opened.push(u); return null; };
+  S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+  S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+  S.click('[data-act="order-help"]'); await flush();
+  assert.ok(S.q('#layer .helpsheet'), 'premise: her help sheet is open');
+  gate.on = true; await fb.loadSdk().then(({ authMod }) => authMod.signInWithCustomToken(null, 'ct:u_bob'));
+  return { ...b, opened };
+}
+test('V3-XDEV-HELP action (Codex #518): her help sheet is open, a withheld switch to Bob, then «Escribinos por WhatsApp» BEFORE any render ⇒ refused — nothing of her order is opened', async () => {
+  const { S, opened } = await xdevHelpOpen();
+  try {
+    S.click('#layer [data-act="help-wa"]'); await flush();
+    assert.deepEqual(opened, [], '🔴 V3-XDEV-HELP: her help link is never opened under Bob\'s session');
+  } finally { S.w.close(); }
+});
+// ── Codex #519 / #523 → OWNER 11-29 «Reload right away» (his 11-24 rule: one browser = one person): the moment ANY check sees a MIXED
+// identity (the SDK's user NOW ≠ the applied member) the page ends — sealed (no member record lands), her memory gone, her records wiped,
+// a hard reload at the root; a pending push invalidation stays OWED for the next boot. One rig: Ana's real orders, the switch to Bob with
+// its callback WITHHELD (the shell has not heard), every member write after that moment recorded on the device itself ──
+const armWrites = (st) => { const log = []; let on = false; const set = st.setItem; st.setItem = (k, v) => { if (on) log.push(String(k)); return set(k, v); };
+  return { arm: () => { on = true; }, wrote: (rx) => log.filter((k) => rx.test(k)) }; };
+async function mixWithhold(b, gate) { gate.on = true; await b.fb.loadSdk().then(({ authMod }) => authMod.signInWithCustomToken(null, 'ct:u_bob'));
+  assert.deepEqual([b.S.ui.state.member && b.S.ui.state.member.uid, b.fb.user], ['u_ana', 'u_bob'], 'premise: the shell has not heard (the SDK holds Bob)'); }
+async function mixBoot() {
+  const db = {}, orders = {}, rate = ratingServer(), gate = { on: false, q: [] }, opened = [], st = g7Store(G7_PROFILE({ promos: true }));
+  placeReal(db, orders, 'u_ana', 'XP-V1', { ts: T0 - 3600e3, display_number: 61 });
+  placeReal(db, orders, 'u_ana', 'XP-ACT', { ts: T0 - 10 * 60e3, status: 'preparing', display_number: 62 });
+  const marg = String(PROV.x_pizza.envelope.menu.dishes.find((d) => d.name === 'Margherita').dish_id);
+  rate.own('XP-V1', 'u_ana', [marg]); rate.fulfil('XP-V1', T0 - 3600e3);
+  const w = armWrites(st);
+  const b = await pedidosBoot(db, { orders, rate, storage: st, contextFor: AGAIN_CTX, runtime: RATE_RT({ supportWhatsapp: '50497952893' }), fbOpts: { notifyGate: gate } });
+  b.S.w.open = (u) => { opened.push(u); return null; };
+  const withhold = async () => { w.arm(); await mixWithhold(b, gate); };
+  const toOrders = async () => { b.S.click('.tabbar [data-tab="orders"]'); await flush(); await flush(); await until(() => b.S.q('.orow [data-oid="XP-V1"]'), 6000); await flush(300); };
+  return { ...b, st, rate, opened, w, withhold, toOrders };
+}
+const hersShown = (S) => /Orden #6[12]|Margherita|Col\. (?:Palmira|Trejo)|Trabajo|Casa ·|Ana /.test(txt(S.q('#app')) + txt(S.q('#layer')));
+const reloadedOnce = (S, m) => assert.equal(S.replaced.length, 1, `🔴 MIX-RELOAD: ${m} — the page reloads at once`);
+test('MIX-RELOAD render (Codex #519 / #523 #2): Pedidos shows her orders; a withheld switch to Bob, then a RENDER ⇒ the page reloads — nothing of hers drawn, no neutral Cuenta built from her view', async () => {
+  const { S, toOrders, withhold } = await mixBoot();
+  try {
+    await toOrders(); assert.ok(hersShown(S), 'premise: her orders are on screen');
+    await withhold(); S.ui.render(); await flush(); await flush();
+    reloadedOnce(S, 'the render saw the mixed identity');
+    assert.ok(!hersShown(S), '🔴 MIX-RELOAD: nothing of hers is drawn');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD store (Codex #523 #1): a store is mounted; a withheld switch, then «+» in the store ⇒ her cart is never written, the page reloads', async () => {
+  const { S, w, withhold } = await mixBoot();
+  try {
+    S.click('.tabbar [data-tab="home"]'); await flush(); S.click('.rlist .rcard[data-rid="x_pizza"]'); await flush(); await flush();
+    await until(() => S.qa('.qty-add-btn[data-act="inc"]').some((x) => !x.disabled), 6000);
+    await withhold(); S.click(S.qa('.qty-add-btn[data-act="inc"]').find((x) => !x.disabled)); await flush(); await flush();
+    assert.deepEqual(w.wrote(/:cart$/), [], '🔴 MIX-RELOAD: her cart is never written under another identity');
+    reloadedOnce(S, 'the store\'s write saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD rating pending (Codex #523 #3): the next open\'s «Valorar» nudge has its read out; a withheld switch, then the read lands (no render between) ⇒ no sheet of hers, the page reloads', async () => {
+  // the in-flight window is the nudge's (a Pedidos «Valorar» is drawn only once its read has landed)
+  const st = g7Store(G7_PROFILE({ promos: true })), rate = ratingServer(), gate = { on: false, q: [] };
+  const A = await memberDelivered({ storage: st, rate }); A.S.w.close();
+  const rel = rate.holdNext(), before = rate.calls.filter((c) => c.path === 'getMyRating').length;
+  const b = await pedidosBoot({}, { runtime: RATE_RT(), rate, storage: st, fbOpts: { notifyGate: gate } }), { S } = b;
+  try {
+    await until(() => rate.calls.filter((c) => c.path === 'getMyRating').length > before, 6000);
+    assert.equal(S.q('#layer .rate'), null, 'premise: the nudge waits on its read');
+    await mixWithhold(b, gate); rel(); await flush(); await flush(); await flush(400);
+    assert.equal(S.q('#layer .rate'), null, '🔴 MIX-RELOAD: her rating sheet never opens under another identity');
+    reloadedOnce(S, 'the late sheet saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD typing (Codex #523 #6 / #531 B; mx-04): her rating sheet is open; a withheld switch, then typing and nothing else ⇒ her comment unchanged, the page reloads', async () => {
+  const { S, toOrders, withhold } = await mixBoot();
+  try {
+    await toOrders(); S.click('.orow [data-act="rate-open"][data-oid="XP-V1"]'); await until(() => S.q('#rate-comment'), 6000);
+    await withhold(); S.w.requestAnimationFrame = () => 0;   // no frame (a later render would clean up and mask the typing)
+    const ta = S.q('#rate-comment'); ta.value = 'Muy rica'; ta.dispatchEvent(new S.w.Event('input', { bubbles: true })); await flush();
+    assert.ok(!S.ui.state.rate || S.ui.state.rate.value.comment !== 'Muy rica', '🔴 MIX-RELOAD: her comment is not changed under another identity');
+    reloadedOnce(S, 'the typing saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD Escape (Codex #523 #6 / #531 B; mx-05): her help sheet is open; a withheld switch, then Escape and nothing else ⇒ the page reloads (the key never acts for her)', async () => {
+  const { S, toOrders, withhold } = await mixBoot();
+  try {
+    await toOrders(); S.click('.ocard.active [data-act="orders-help"]'); await flush(); assert.ok(S.q('#layer .helpsheet'), 'premise: her help sheet');
+    await withhold(); S.w.requestAnimationFrame = () => 0;
+    S.w.document.dispatchEvent(new S.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await flush();
+    reloadedOnce(S, 'the key saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD store mount (Codex #531 B; mx-06): a withheld switch, then a navigation to a store ⇒ no store mounts with her applied, the page reloads', async () => {
+  const { S, withhold } = await mixBoot();
+  try {
+    S.click('.tabbar [data-tab="home"]'); await flush(); await withhold();
+    S.ui.nav.go({ name: 'store', rid: 'x_pizza', dish: null }); await flush(); await flush();
+    assert.equal(S.ui.store(), null, '🔴 MIX-RELOAD: no store mounts under a mixed identity');
+    reloadedOnce(S, 'the navigation saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD card help (Codex #519 surface 1): her active card\'s «Ayuda» sheet; a withheld switch, then «Escribinos por WhatsApp» ⇒ never opened, the page reloads', async () => {
+  const { S, opened, toOrders, withhold } = await mixBoot();
+  try {
+    await toOrders(); S.click('.ocard.active [data-act="orders-help"]'); await flush(); assert.ok(S.q('#layer .helpsheet'), 'premise: her help sheet');
+    await withhold(); S.click('#layer [data-act="help-wa"]'); await flush();
+    assert.deepEqual(opened, [], '🔴 MIX-RELOAD: no action of hers under another identity');
+    reloadedOnce(S, 'the tap saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD receipt link (Codex #519 surface 2): a withheld switch, then a link / push tap to her receipt ⇒ never opened, the page reloads', async () => {
+  const { S, toOrders, withhold } = await mixBoot();
+  try {
+    await toOrders(); await withhold();
+    S.ui.nav.go({ name: 'receipt', oid: 'XP-V1' }); await flush(); await flush();
+    assert.notEqual(S.ui.state.tab, 'receipt', '🔴 MIX-RELOAD: her receipt never opens under another identity'); assert.ok(!hersShown(S), 'nothing of hers');
+    reloadedOnce(S, 'the navigation saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD reorder (Codex #519 surface 4): a withheld switch, then «Volver a pedir» on her order ⇒ nothing loaded, no store, the page reloads', async () => {
+  const { S, toOrders, withhold } = await mixBoot();
+  try {
+    await toOrders(); await withhold(); S.click('.orow [data-act="reorder"][data-oid="XP-V1"]'); await flush(); await flush(); await flush();
+    assert.equal(S.ui.store(), null, '🔴 MIX-RELOAD: her order is never loaded under another identity');
+    reloadedOnce(S, 'the tap saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD push late (Codex #523 #4): her Pedidos opt-in answer is out; a withheld switch, a render, then the answer lands ⇒ no live token of hers acknowledged, the phone\'s unregister ran, the invalidation owed for the next boot, the page reloaded', async () => {
+  const gate = { on: false, q: [] }, st = g7Store(G7_PROFILE({ promos: true }));
+  const b = await pushBoot({ fake: { permission: 'granted' }, storage: st, fbOpts: { notifyGate: gate } }), { S, f, srv } = b;
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    const rel = srv.holdNext('registerCustomerPushToken');
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.calls.some((c) => c.name === 'registerCustomerPushToken'), 6000); await flush();
+    await mixWithhold(b, gate); S.ui.render(); await flush();
+    rel(); await flush(); await flush(); await flush(4000); await flush();
+    const rec = JSON.parse(st.getItem('capp:push:v1') || '{}');
+    assert.ok(!(rec.token && rec.owner === 'u_ana'), '🔴 MIX-RELOAD: no live token of hers survives the switch');
+    assert.ok(f.of('unregister').length >= 1, '🔴 MIX-RELOAD: the phone\'s invalidation was started');
+    assert.ok((rec.pending || []).some((x) => x.owner === 'u_ana'), 'her token is held for the next boot\'s server step');
+    reloadedOnce(S, 'the render saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD store pick (Codex #523 / #531 E; r3-b-05 / r3-rs-29): the store\'s «Entregar en» sheet is open over its checkout; the SDK turns Bob\'s AFTER the tap passed as Ana, before the token is sampled ⇒ no useMyAddress under Bob\'s token, the page leaves', async () => {
+  // the tap's checks pass (not mixed yet); the switch lands in the adapter's await, before it reads the SDK's user: only the owned accessor stands between the pick and Bob's token
+  const b = await seedCheckout(), { S, addr, ui, fb } = b;
+  try {
+    S.click('[data-act="co-addr"]'); await flush();
+    assert.equal(ui.state.layerKind, 'addrpick', 'premise: the store\'s «Entregar en» sheet is open');
+    const n0 = addr.calls.length;
+    S.w.requestAnimationFrame = () => 0;   // no frame between the tap and the token read (the adapter answers within microtasks; a frame is 16 ms)
+    S.click(`#layer [data-act="addr-use"][data-id="${AID.trabajo}"]`); fb.flip('u_bob'); await flush(); await flush(); await flush(400);
+    assert.ok(!addr.calls.slice(n0).some((c) => c.ep === 'useMyAddress' && c.who === 'u_bob'), '🔴 MIX-RELOAD: her pick never writes under Bob\'s token');
+    reloadedOnce(S, 'the pick\'s token read named Bob');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD push live (Codex #523 #4; mx-09): her Pedidos opt-in is registered and live; a withheld switch, then a render ⇒ the reload hands her token to forget — the phone\'s unregister ran, no live token of hers left', async () => {
+  // the in-flight case is «push late»; this is the live one: only the mixed exit's forget can start the phone's invalidation (the auth hook is withheld)
+  const gate = { on: false, q: [] }, st = g7Store(G7_PROFILE({ promos: true }));
+  const b = await pushBoot({ fake: { permission: 'granted' }, storage: st, fbOpts: { notifyGate: gate } }), { S, f, srv } = b;
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); S.click('[data-act="notifs-back"]'); await flush();
+    const r0 = JSON.parse(st.getItem('capp:push:v1') || '{}');
+    assert.ok(r0.token && r0.owner === 'u_ana', 'premise: her token is registered and live');
+    const u0 = f.of('unregister').length;
+    await mixWithhold(b, gate); S.ui.render(); await flush(); await flush(); await flush(400);
+    assert.ok(f.of('unregister').length > u0, '🔴 MIX-RELOAD: the live token\'s phone invalidation was started');
+    const rec = JSON.parse(st.getItem('capp:push:v1') || '{}');
+    assert.ok(!(rec.token && rec.owner === 'u_ana'), '🔴 MIX-RELOAD: no live token of hers is left on the device');
+    reloadedOnce(S, 'the render saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD supersedes (Codex #531 P1-1): the auth callback\'s switch waits on a HUNG phone unregister; a render sees Bob ⇒ the page reloads at once (never after the 3 s bound), and the superseded leave does nothing more', async () => {
+  const st = g7Store(G7_PROFILE({ promos: true }));
+  const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' }, storage: st });
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); S.click('[data-act="notifs-back"]'); await flush();
+    f.plugin.unregister = () => new Promise(() => {});   // the phone's invalidation hangs
+    const { authMod } = await fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush();
+    assert.ok(S.q('#swap'), 'premise: her switch leave is under way (the cover)');
+    S.ui.render(); await flush();
+    assert.equal(S.replaced.length, 1, '🔴 MIX-RELOAD: the mixed exit supersedes the pending leave — the page reloads at once');
+    assert.equal(S.ui.state.member, null, '🔴 MIX-RELOAD: her memory goes at once');
+    await flush(3500); await flush();
+    assert.equal(S.replaced.length, 1, '🔴 MIX-RELOAD: the superseded leave never reloads again');
+    assert.ok(S.q('#swap'), '🔴 MIX-RELOAD: the superseded leave never lifts the cover');
+  } finally { S.w.close(); }
+});
+test('MIX-RELOAD refused switch (Codex #531 C; mx-08): the switch\'s phone unregister FAILS while the SDK holds Bob, and no frame is drawn ⇒ the refusal itself reloads at once (never her screen without the cover)', async () => {
+  const st = g7Store(G7_PROFILE({ promos: true }));
+  const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' }, storage: st });
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); S.click('[data-act="notifs-back"]'); await flush();
+    await flush(400);   // Cuenta's idle legal read settles first (its answer renders directly — that render alone would reload)
+    f.plugin.unregister = async () => { throw new Error('fcm down'); };
+    S.w.requestAnimationFrame = () => 0;   // no frame is drawn from here (a busy or hidden page)
+    const { authMod } = await fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush(); await flush(); await flush(400);
+    assert.ok(S.q('#swap'), '🔴 MIX-RELOAD: the refused switch keeps the cover');
+    reloadedOnce(S, 'the refused switch left the SDK on Bob');
+  } finally { S.w.close(); }
+});
+test('REFUSED-NOT-MIXED (Codex #531 C): the switch\'s phone unregister fails, but the SDK is back on HER before the refusal lands ⇒ not mixed: no reload, she stays, the cover lifts', async () => {
+  const st = g7Store(G7_PROFILE({ promos: true }));
+  const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' }, storage: st });
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); S.click('[data-act="notifs-back"]'); await flush();
+    let fail = null; f.plugin.unregister = () => new Promise((_, rej) => { fail = () => rej(new Error('fcm down')); });
+    const frames = []; S.w.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };   // nothing drawn while the SDK is Bob's
+    const { authMod } = await fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush(); await flush();
+    assert.ok(fail && S.q('#swap'), 'premise: her switch leave waits on the phone');
+    fb.flip('u_ana'); fail(); await flush(); await flush();
+    for (const fn of frames.splice(0)) fn(0); await flush(400);
+    assert.equal(S.replaced.length, 0, '🔴 REFUSED-NOT-MIXED: a refusal with the SDK back on her never reloads');
+    assert.equal(S.ui.state.member && S.ui.state.member.uid, 'u_ana', 'she stays the member');
+    assert.equal(S.q('#swap'), null, 'the cover lifts');
+  } finally { S.w.close(); }
+});
+// Codex #531 P1-2: ONE rule at admission — a DIFFERENT member is never admitted while a previous member's phone invalidation is owed
+async function owedAna(st) {   // session 1: Ana opts in; the phone's AND the server's unregister fail, so her sign-out is refused ⇒ owed { owner: u_ana }, her registration live
+  const { S, f, srv } = await pushBoot({ fake: { permission: 'granted' }, storage: st, srv: pushServer3a({ failUnreg: () => true }) });
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); S.click('[data-act="notifs-back"]'); await flush();
+    f.plugin.unregister = async () => { throw new Error('fcm down'); };
+    S.click('[data-act="signout"]'); await flush(); await flush(); await flush(4000); await flush();
+    const rec = JSON.parse(st.getItem('capp:push:v1'));
+    assert.ok(rec.owed && rec.owed.owner === 'u_ana' && S.replaced.length === 0, 'premise: her sign-out was refused, her invalidation owed');
+    assert.ok(rec.pending.some((p) => p.owner === 'u_ana' && p.server !== true), 'premise: her server registration is still owed');
+  } finally { S.w.close(); }
+}
+// Codex #549 (idm-03): the refused switch's push exit cleared her Notificaciones state (pushPrefs / pushReady) under the cover ⇒ the refusal repaints
+test('REFUSED-REPAINT (Codex #549; idm-03): Notificaciones open, her Pedidos on; the switch\'s phone unregister waits, the SDK is back on her when it fails ⇒ the cover lifts AND the screen is redrawn (the switch is no longer shown on and enabled)', async () => {
+  const st = g7Store(G7_PROFILE({ promos: true }));
+  const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' }, storage: st });
+  try {
+    S.click('.tabbar [data-tab="account"]'); await flush(); S.click('[data-act="sub-notifs"]'); await flush();
+    S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); await flush(400);
+    const sw = () => S.q('.switch[data-k="pedidos"]');
+    assert.ok(sw() && sw().getAttribute('aria-checked') === 'true' && sw().getAttribute('aria-disabled') === null, 'premise: Notificaciones shows her Pedidos on and enabled');
+    let fail = null; f.plugin.unregister = () => new Promise((_, rej) => { fail = () => rej(new Error('fcm down')); });
+    const frames = []; S.w.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };   // a frame drawn while the SDK is Bob's would reload (#531 P1-1)
+    const { authMod } = await fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush(); await flush();
+    assert.ok(fail && S.q('#swap'), 'premise: her switch leave waits on the phone');
+    frames.splice(0); fb.flip('u_ana'); fail(); await flush(); await flush();
+    assert.equal(S.q('#swap'), null, 'premise: the refusal lifted the cover (the SDK is hers: not mixed)');
+    for (const fn of frames.splice(0)) fn(0); await flush();
+    assert.ok(!(sw() && sw().getAttribute('aria-checked') === 'true' && sw().getAttribute('aria-disabled') === null), '🔴 REFUSED-REPAINT: the refusal never redrew her Notificaciones (still shown on and enabled)');
+    assert.equal(S.replaced.length, 0, 'no reload (not mixed)');
+  } finally { S.w.close(); }
+});
+test('BOOT-OWED other (Codex #531 P1-2): her phone invalidation is owed; the next boot restores BOB ⇒ he is not admitted (the restart cover) until the phone\'s unregister succeeds — then admitted, nothing owed', async () => {
+  const st = g7Store(G7_PROFILE({ promos: true })); await owedAna(st);
+  st.setItem('capp:member_complete', JSON.stringify({ v: 1, uid: 'u_bob' }));
+  DA.rememberProfile(st, { uid: 'u_bob', name: 'Bob Ruiz', phone: '+50495551234', email: 'bob.ruiz@gmail.com', promos: false });
+  let fail = true;
+  const b = await pushBoot({ fake: { permission: 'granted', unregisterFails: () => fail }, storage: st, fbOpts: { persisted: 'u_bob' }, db: { u_bob: {} } })
+    .catch((e) => { if (/not quiet/.test(e && e.message)) return null; throw e; });   // the boot's own drain: a timer re-arming at the same instant
+  assert.ok(b, '🔴 BOOT-OWED: the held boot retries on its backoff (never a hot retry loop on the phone)');
+  const { S, f } = b;
+  try {
+    await flush(); await flush(400);
+    assert.ok(f.of('unregister').length >= 1, 'premise: the boot retried her phone invalidation (it failed)');
+    assert.ok(!S.ui.state.member, '🔴 BOOT-OWED: Bob is never admitted while her phone invalidation is owed');
+    assert.ok(S.q('#swap'), '🔴 BOOT-OWED: the restart cover stays while it is owed');
+    fail = false; await flush(2500); await flush(); await flush();
+    assert.equal(S.ui.state.member && S.ui.state.member.uid, 'u_bob', '🔴 BOOT-OWED: admitted once the phone\'s step succeeded');
+    assert.equal(S.q('#swap'), null, 'the cover lifts');
+    assert.ok(!JSON.parse(st.getItem('capp:push:v1')).owed, 'nothing owed');
+  } finally { S.w.close(); }
+});
+test('BOOT-OWED same (Codex #531 P1-2): her phone invalidation is owed; the next boot restores HER ⇒ she resumes at once (the debt retried in the background)', async () => {
+  const st = g7Store(G7_PROFILE({ promos: true })); await owedAna(st);
+  const { S } = await pushBoot({ fake: { permission: 'granted', unregisterFails: () => true }, storage: st, srv: pushServer3a({ failUnreg: () => true }) });   // both halves still owed: only HER debt
+  try {
+    await flush(); await flush(400);
+    assert.ok(JSON.parse(st.getItem('capp:push:v1')).pending.some((p) => p.owner === 'u_ana' && p.server !== true), 'premise: her server half is still owed');
+    assert.equal(S.ui.state.member && S.ui.state.member.uid, 'u_ana', '🔴 BOOT-OWED: the same member is never held');
+    assert.equal(S.q('#swap'), null, 'no cover');
+  } finally { S.w.close(); }
+});
+// Codex #534 #1: a sign-out's SDK step is scoped to the member who asked — an exit superseded meanwhile never signs the NEXT user out
+const optInPedidos = async (S, srv) => {
+  await toCuenta(S); S.click('[data-act="sub-notifs"]'); await flush();
+  S.click('.switch[data-k="pedidos"]'); await until(() => srv.tokens() === 1); S.click('[data-act="notifs-back"]'); await flush(); await flush(400);
+};
+test('SIGNOUT-SCOPED (Codex #534 #1): her sign-out waits on the phone; the SDK turns Bob\'s and a render reloads (the mixed exit); then the phone answers ⇒ the obsolete sign-out never signs BOB out', async () => {
+  const { S, f, srv, fb } = await pushBoot({ fake: { permission: 'granted' } });
+  try {
+    await optInPedidos(S, srv);
+    const waits = []; f.plugin.unregister = () => new Promise((r) => { waits.push(r); });   // every unregister (hers, then the reload's forget) waits
+    S.click('[data-act="signout"]'); await flush(); await flush();
+    assert.ok(waits.length === 1 && S.q('#swap'), 'premise: her sign-out waits on the phone');
+    const { authMod } = await fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush();
+    S.ui.render(); await flush();
+    assert.equal(S.replaced.length, 1, 'premise: the mixed exit reloaded');
+    for (const r of waits.splice(0)) r(); await flush(); await flush(); await flush(4000); await flush();
+    assert.equal(fb.user, 'u_bob', '🔴 SIGNOUT-SCOPED: her obsolete sign-out signed Bob out');
+    assert.equal(S.replaced.length, 1, 'still ONE reload');
+  } finally { S.w.close(); }
+});
+// the same for the deletion's exit: its bounded phone step, then the SDK sign-out — scoped to the deleted account
+const DEL_PUSH_RT = { ...PUSH_RT, accountDelete: true };
+const delPushBoot = (o = {}) => { const st = o.storage || g7Store(G7_PROFILE({ promos: true })); st.setItem('capp:legal', JSON.stringify({ terms: 'https://legal.test/terminos', privacy: PRIVACY }));
+  return pushBoot({ fake: { permission: 'granted' }, runtime: DEL_PUSH_RT, del: delScript('post_deleted'), ...o, storage: st }); };
+test('DEL-SIGNOUT-SCOPED (Codex #534 #1, the class): her deletion is done and its exit waits on the phone; the SDK turns Bob\'s meanwhile ⇒ the deletion\'s SDK step never signs BOB out', async () => {
+  const { S, f, srv, fb } = await delPushBoot();
+  try {
+    await optInPedidos(S, srv);
+    f.plugin.unregister = () => new Promise(() => {});   // the phone never answers (the exit bounds it at 3 s)
+    await openDel(S); await tapDelete(S);
+    assert.equal(txt(S.q('#swap p')), 'Eliminando tu cuenta…', 'premise: the deletion\'s exit is under way');
+    const { authMod } = await fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_bob'); await flush();
+    await flush(3_100); await flush(3_100); await flush();
+    assert.equal(fb.user, 'u_bob', '🔴 DEL-SIGNOUT-SCOPED: the deletion\'s exit signed Bob out');
+    assert.equal(S.replaced.length, 1, 'ONE reload');
+  } finally { S.w.close(); }
+});
+// Codex #534 #2: a deleted account's debt (owner gone, its server half DONE — the deletion removed her registrations) owes only the phone's
+// step: it can deliver nothing of hers, so it never holds the next member; the phone step is still retried
+test('BOOT-OWED deleted (Codex #534 #2): her account was deleted while the phone\'s unregister failed (the real forgetDeleted: ownerless, server done); the next boot restores BOB ⇒ he is admitted at once, the phone step still retried', async () => {
+  const st = g7Store(G7_PROFILE({ promos: true }));
+  const A = await delPushBoot({ storage: st });
+  try {
+    await optInPedidos(A.S, A.srv);
+    A.f.plugin.unregister = async () => { throw new Error('fcm down'); };
+    await openDel(A.S); await tapDelete(A.S); await flush(3_100); await flush(3_100); await flush();
+    const rec = JSON.parse(st.getItem('capp:push:v1'));
+    assert.ok(A.S.replaced.length === 1 && rec.owed && rec.owed.owner === null, 'premise: her account is gone, the phone\'s step owed (ownerless)');
+    assert.ok(rec.pending.length >= 1 && rec.pending.every((p) => p.owner === null && p.server === true), 'premise: the real forgetDeleted marked every record server-done');
+  } finally { A.S.w.close(); }
+  st.setItem('capp:member_complete', JSON.stringify({ v: 1, uid: 'u_bob' }));
+  DA.rememberProfile(st, { uid: 'u_bob', name: 'Bob Ruiz', phone: '+50495551234', email: 'bob.ruiz@gmail.com', promos: false });
+  const { S, f } = await pushBoot({ fake: { permission: 'granted', unregisterFails: () => true }, storage: st, fbOpts: { persisted: 'u_bob' }, db: { u_bob: {} } });
+  try {
+    await flush(); await flush(400);
+    assert.equal(S.ui.state.member && S.ui.state.member.uid, 'u_bob', '🔴 BOOT-OWED: a deleted account\'s phone debt held the next member');
+    assert.equal(S.q('#swap'), null, 'no cover');
+    assert.ok(f.of('unregister').length >= 1 && JSON.parse(st.getItem('capp:push:v1')).owed, 'the phone step is still retried (still owed)');
+  } finally { S.w.close(); }
+});
+test('SWAP-OPAQUE (Codex #531 P2-3): the restart cover is opaque from its first frame — the cover never fades in (only its line may)', () => {
+  const css = readFileSync(join(HERE, 'capp.css'), 'utf8'), rule = css.match(/(?:^|\})\.swap\{([^}]*)\}/m);
+  assert.ok(rule && /background:var\(--bg\)/.test(rule[1]), 'premise: the cover\'s rule, its opaque background');
+  assert.doesNotMatch(rule[1], /animation|transition|opacity/, '🔴 SWAP-OPAQUE: the cover never fades in (her screen would show through)');
+});
+test('MIX-RELOAD order stream (Codex #523 #5): this device\'s own order is followed; a withheld switch, then a tracking event ⇒ active_order never rewritten, the page reloads', async () => {
+  const gate = { on: false, q: [] }, st = g7Store(G7_PROFILE({ promos: true })), w = armWrites(st);
+  const b = await pushBoot({ storage: st, fbOpts: { notifyGate: gate } }), { S, made } = b;
+  try {
+    await shellPlaceTolerant(S); await until(() => S.q('.mk-num') && made.length >= 1, 8000); await flush();
+    w.arm(); await mixWithhold(b, gate);
+    made.at(-1).emit('put', '/status', 'preparing'); await flush(); await flush();
+    assert.deepEqual(w.wrote(/^capp:active_order$/), [], '🔴 MIX-RELOAD: her active order is never rewritten under another identity');
+    reloadedOnce(S, 'the stream\'s write saw the mixed identity');
+  } finally { S.w.close(); }
+});
+test('PAYPEND-LAG: the list still says pending_payment but the payment was confirmed meanwhile ⇒ «Ver detalle» opens the LIVE tracker from the fresh receipt (never the waiting screen)', async () => {
+  const { S, made } = await xdevBoot({ status: 'preparing', listStatus: 'pending_payment', pay: 'online' });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    assert.equal(txt(S.q('.ocard.active [data-act="go-order"]')), 'Ver detalle', 'premise: the list lags (pending)');
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    assert.equal(txt(S.q('.mk-title')), 'Tu pedido se está preparando', '🔴 PAYPEND-LAG: the fresh receipt decides — its live tracker');
+    assert.ok(made.length === 1 && made[0].url.endsWith('/order_tracking/tk_XP-LIVE.json'), '🔴 PAYPEND-LAG: streamed from its token');
+  } finally { S.w.close(); }
+});
+test('V3-XDEV-NAV (Codex #494 #4): «Ver seguimiento», then Cuenta while the receipt read is out ⇒ its answer never pulls her back into the tracker; back on Pedidos the list is there', async () => {
+  let go; const held = new Promise((r) => { go = r; });
+  const { S, made } = await xdevBoot({ rgate: () => held });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush();
+    S.click('.tabbar [data-tab="account"]'); await flush();
+    go(); await flush(); await flush(); await flush();
+    assert.equal(S.ui.state.tab, 'account', '🔴 V3-XDEV-NAV: she stays where she went');
+    assert.equal(made.length, 0, '🔴 V3-XDEV-NAV: no stream for a request she left');
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    assert.ok(S.q('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'), 'back on Pedidos: her order, trackable again');
+  } finally { S.w.close(); }
+});
+test('V3-XDEV-DESTROY (Codex #494 #5): the shell torn down while her tracker streams ⇒ the stream is closed', async () => {
+  const { S, made } = await xdevBoot();
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    const es = made.at(-1); assert.ok(es && !es.closed, 'premise: her tracker streams');
+    S.ui.destroy(); await flush();
+    assert.ok(es.closed, '🔴 V3-XDEV-DESTROY: destroy() closes the tracker stream');
+  } finally { S.w.close(); }
+});
+test('V3-NOSECRET (GREEN guard): 3a\'s real receipt for her order out for delivery carries NO pin and NO phone key (premise: the same body DOES carry track_token)', () => {
+  const db = {}, orders = {};
+  placeReal(db, orders, 'u_ana', 'XP-OUT', { ts: T0 - 10 * 60e3, status: 'out_for_delivery' });
+  const r = J(projectReceipt('XP-OUT', db.u_ana['XP-OUT'], orders['XP-OUT']));
+  assert.equal(r.track_token, 'tk_XP-OUT', 'premise: the live order\'s receipt carries its token');
+  assert.deepEqual(Object.keys(r).filter((k) => /pin|phone/i.test(k)), [], '🔴 V3-NOSECRET: never the PIN or a phone beside the token');
+});
+
+// ── V-10 (PLAN-capp-v6-gaps-r4; MOCKUP-capp-address-edit C9wiJNfW, owner-approved 11-27; 3a editMyAddress / deleteMyAddress @ ADDR_REF):
+// edit / delete ONE saved address. Every served body is 3a's REAL handler's (fixtures/addr), answered only for the exact recorded request ──
+const aeOpen = async (S, id) => { await toDirecciones(S); S.click(`.addrlist [data-act="addr-edit"][data-id="${id}"]`); await flush(); };
+const typeIn = (S, sel, v) => { const el = S.q(sel); el.value = v; el.dispatchEvent(new S.w.Event('input', { bubbles: true })); };
+const dirLabels = (S) => S.qa('.addrlist [data-act="addr-use"] .t b').map(txt);
+test('V10-PENCIL (frame 2): the pencil opens «Editar dirección» for THAT address — the detected line, «Nombre» / «Referencia» filled, «Guardar» disabled until a change (Q2), «Eliminar dirección» last', async () => {
+  const { S, addr } = await dirBoot();
+  try {
+    await aeOpen(S, AID.trabajo);
+    assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', '🔴 V10-PENCIL: the edit step');
+    assert.deepEqual([S.q('#aedit-label').value, S.q('#aedit-ref').value, txt(S.q('.edaddr .where'))], ['Trabajo', 'Torre 2, piso 5', 'Blvd. Morazán, Tegucigalpa'], '🔴 V10-PENCIL: this address\'s own fields');
+    assert.ok(S.q('[data-act="aedit-save"]').disabled, '🔴 V10-PENCIL: «Guardar» disabled while nothing changed');
+    typeIn(S, '#aedit-label', 'Oficina'); assert.equal(S.q('[data-act="aedit-save"]').disabled, false, '🔴 V10-PENCIL: a change enables «Guardar»');
+    typeIn(S, '#aedit-label', ''); assert.ok(S.q('[data-act="aedit-save"]').disabled, 'an empty name is no valid change (the server\'s 1–40)');
+    assert.equal(txt(S.q('.edaddr .rowbtn.danger')), 'Eliminar dirección', 'the destructive row last');
+    assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+test('V10-EDIT (frames 4a / 4b): a changed name + reference ⇒ ONE editMyAddress with ONLY the changed fields and the pair last SEEN; on the 200 back on «Direcciones», the row renamed in place, ONE toast «Dirección guardada.», the device copy updated', async () => {
+  const { S, addr, st } = await dirBoot({ edits: ['v10_edit_trabajo'] });
+  try {
+    await aeOpen(S, AID.trabajo);
+    typeIn(S, '#aedit-label', 'Oficina'); typeIn(S, '#aedit-ref', 'Torre 2, piso 6');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush(); await flush();
+    const w = addr.calls.filter((c) => c.ep === 'editMyAddress');
+    assert.equal(w.length, 1, '🔴 V10-EDIT: ONE edit sent'); assert.deepEqual(w[0].body, ADX.scenarios.v10_edit_trabajo.req, '🔴 V10-EDIT: exactly the recorded request');
+    assert.equal(txt(S.q('.topbar h1')), 'Direcciones', '🔴 V10-EDIT: back on the list');
+    assert.deepEqual(dirLabels(S), ['Casa · en uso', 'Oficina'], '🔴 V10-EDIT: the row renamed in place');
+    assert.equal(txt(S.q('#toast')), 'Dirección guardada.', '🔴 V10-EDIT: one toast');
+    const c = addrStored(st); assert.equal(c.addresses.find((a) => a.id === AID.trabajo).details, 'Torre 2, piso 6', 'the device copy follows'); assert.deepEqual([c.default_address, c.default_address_rev], [AID.casa, 0], 'not the selection ⇒ the pair unchanged');
+    assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+test('V10-EDIT-STALE (frame 6, Q6): a 409 ⇒ ONE owned re-read, the RE-READ pair adopted (never the 409 body), the sand line, the typed value KEPT and «Guardar» live', async () => {
+  const { S, addr, st } = await dirBoot({ reads: ['v10_profile_edited_trabajo', 'v10_profile_edited_casa'], edits: ['v10_edit_stale'] });
+  try {
+    await aeOpen(S, AID.trabajo);
+    assert.equal(S.q('#aedit-label').value, 'Oficina', 'premise: the device saw «Oficina» (Casa, rev 0)');
+    typeIn(S, '#aedit-label', 'Trabajo');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush(); await flush(); await flush();
+    assert.deepEqual(addr.calls.filter((c) => c.ep === 'editMyAddress').map((c) => c.body), [ADX.scenarios.v10_edit_stale.req], '🔴 V10-EDIT-STALE: ONLY the changed field is sent, with the pair last SEEN');
+    assert.equal(addrReads(addr).length, 2, '🔴 V10-EDIT-STALE: ONE re-read after the 409');
+    assert.match(txt(S.q('.edaddr .sandline')), /^Esta dirección cambió en otro dispositivo\./, '🔴 V10-EDIT-STALE: the sand line');
+    assert.equal(S.q('#aedit-label').value, 'Trabajo', '🔴 V10-EDIT-STALE: the typed value kept');
+    assert.equal(S.q('[data-act="aedit-save"]').disabled, false, 'one more tap saves');
+    const c = addrStored(st); assert.deepEqual([c.default_address, c.default_address_rev], [AID.casa, 1], '🔴 V10-REREAD: the re-read pair (rev 1), never the 409 body\'s');
+    assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+test('V10-DEL (frame 7 → 8b-like): «Eliminar dirección» ⇒ the confirm sheet (no in-use caution for Trabajo); confirm ⇒ ONE deleteMyAddress with the pair last SEEN; back on the list without it, Casa still in use, ONE toast «Dirección eliminada.»', async () => {
+  const { S, addr, st } = await dirBoot({ dels: ['v10_del_trabajo'] });
+  try {
+    await aeOpen(S, AID.trabajo);
+    S.click('[data-act="aedit-del"]'); await flush();
+    assert.equal(txt(S.q('#layer .errsheet h2')), '¿Eliminar esta dirección?', '🔴 V10-DEL: the confirm sheet');
+    assert.equal(S.q('#layer .errsheet .sandline'), null, 'not the address in use: no caution');
+    assert.equal(addr.calls.filter((c) => c.ep === 'deleteMyAddress').length, 0, 'nothing sent before the confirm');
+    S.click('#layer [data-act="adel-confirm"]'); await flush(); await flush(); await flush();
+    assert.deepEqual(addr.calls.filter((c) => c.ep === 'deleteMyAddress').map((c) => c.body), [ADX.scenarios.v10_del_trabajo.req], '🔴 V10-DEL: ONE delete, the recorded request');
+    assert.deepEqual(dirLabels(S), ['Casa · en uso'], '🔴 V10-DEL: the row left the list');
+    assert.equal(txt(S.q('#toast')), 'Dirección eliminada.', '🔴 V10-DEL: one toast');
+    const c = addrStored(st); assert.deepEqual([c.addresses.map((a) => a.id), c.default_address, c.default_address_rev], [[AID.casa], AID.casa, 0], 'the device copy: Casa alone, the pair unchanged');
+    assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+test('V10-DEL-DEFAULT (frames 8a / 8b / 8c, Q3): the address IN USE — the sheet adds the caution; on the 200 no row says «en uso», nothing is picked for the person, the pair is the server\'s (null, rev 1), Inicio reads «Tu ubicación»', async () => {
+  const { S, addr, st } = await dirBoot({ dels: ['v10_del_casa'] });
+  try {
+    await aeOpen(S, AID.casa);
+    S.click('[data-act="aedit-del"]'); await flush();
+    assert.match(txt(S.q('#layer .errsheet .sandline')), /^Es tu dirección en uso\./, '🔴 V10-DEL-DEFAULT: the in-use caution (8a)');
+    S.click('#layer [data-act="adel-confirm"]'); await flush(); await flush(); await flush();
+    assert.deepEqual(addr.calls.filter((c) => c.ep === 'deleteMyAddress').map((c) => c.body), [ADX.scenarios.v10_del_casa.req], 'the recorded request');
+    assert.deepEqual(dirLabels(S), ['Trabajo'], '🔴 V10-DEL-DEFAULT: no row says «en uso» (8b)');
+    const c = addrStored(st); assert.deepEqual([c.default_address, c.default_address_rev], [null, 1], '🔴 V10-DEL-DEFAULT: the server\'s pair — the selection cleared, the rev bumped');
+    S.click('.tabbar [data-tab="home"]'); await flush();
+    assert.doesNotMatch(txt(S.q('.addr-btn')), /Casa|Trabajo/, '🔴 V10-DEL-DEFAULT: Inicio never names a deleted or auto-picked address (8c)');
+    assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+test('V10-STALE-FORMS: a forms-side selection change with NO rev bump (Mamá) ⇒ the delete is refused 409, ONE re-read, the sand line in the sheet; one more tap sends the RE-READ pair and lands (premise: the fresh pair succeeds)', async () => {
+  const { S, addr } = await dirBoot({ reads: ['profile_default_casa', 'v10_profile_mama'], dels: ['v10_del_stale_forms', 'v10_del_after_reread'] });
+  try {
+    await aeOpen(S, AID.trabajo);
+    S.click('[data-act="aedit-del"]'); await flush();
+    S.click('#layer [data-act="adel-confirm"]'); await flush(); await flush(); await flush(); await flush();
+    assert.match(txt(S.q('#layer .errsheet .sandline')), /^Esta dirección cambió en otro dispositivo\./, '🔴 V10-STALE-FORMS: the 409 is said calmly in the sheet');
+    assert.equal(addrReads(addr).length, 2, 'ONE re-read');
+    S.click('#layer [data-act="adel-confirm"]'); await flush(); await flush(); await flush();
+    assert.deepEqual(addr.calls.filter((c) => c.ep === 'deleteMyAddress').map((c) => c.body), [ADX.scenarios.v10_del_stale_forms.req, ADX.scenarios.v10_del_after_reread.req], '🔴 V10-STALE-FORMS: the second send carries the re-read pair (Mamá)');
+    assert.equal(txt(S.q('#toast')), 'Dirección eliminada.', 'premise: the fresh pair succeeds');
+    assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+test('V10-QUOTE: after deleting the address IN USE, a store\'s checkout is never seeded from it — the device location (or nothing) seeds, never the deleted pin', async () => {
+  const { S } = await dirBoot({ dels: ['v10_del_casa'] });
+  try {
+    await aeOpen(S, AID.casa);
+    S.click('[data-act="aedit-del"]'); await flush(); S.click('#layer [data-act="adel-confirm"]'); await flush(); await flush(); await flush();
+    S.click('.tabbar [data-tab="home"]'); await flush();
+    S.click('.rlist .rcard[data-rid="x_pizza"]'); await flush();
+    const ui = S.ui.store().ui; ui.cart.inc(ui.menu.dishes.find((d) => !d.launcher && !d.variantOf && !ui.menu.pickupOnlyCats.has(String(d.cat))).key); ui.render();
+    S.click('#cart-bar'); S.click('[data-act="checkout"]'); await flush(); await flush();
+    const c = casaOf(), p = ui.state.flow.pin;
+    assert.ok(!(p && p.lat === c.lat && p.lng === c.lng && p.confirmed), '🔴 V10-QUOTE: the deleted address still seeds the checkout');
+    assert.notEqual(addrBold(S), 'Casa · Col. Trejo, San Pedro Sula', '🔴 V10-QUOTE: the checkout row names the deleted address');
+  } finally { S.w.close(); }
+});
+test('V10-EMPTY (frame 9): the last address deleted ⇒ «Direcciones» draws the empty block «Sin direcciones guardadas» above «Agregar dirección»', async () => {
+  const { S } = await dirBoot({ reads: ['v10_profile_no_casa'], dels: ['v10_del_last'] });
+  try {
+    await aeOpen(S, AID.trabajo);
+    S.click('[data-act="aedit-del"]'); await flush(); S.click('#layer [data-act="adel-confirm"]'); await flush(); await flush(); await flush();
+    assert.equal(txt(S.q('.empty.book b')), 'Sin direcciones guardadas', '🔴 V10-EMPTY: the empty book');
+    assert.ok(S.q('.addrlist [data-act="addr-new"]'), '«Agregar dirección» stays');
+  } finally { S.w.close(); }
+});
+test('V10-FIELDS parity: the client\'s editFieldsOk (a malformed edit never leaves the device) answers EXACTLY as 3a\'s REAL fieldsOk at ADDR_REF over every boundary', () => {
+  const { editFieldsOk } = require('./capp-signup-api.js');
+  const cases = [null, [], 'x', {}, { label: 'A' }, { label: '' }, { label: 'x'.repeat(40) }, { label: 'x'.repeat(41) }, { label: 7 }, { details: 'abc' }, { details: 'ab' }, { details: 'x'.repeat(200) }, { details: 'x'.repeat(201) },
+    { detected: 'D', lat: 0, lng: 0 }, { detected: '', lat: 0, lng: 0 }, { detected: 'D', lat: 90, lng: 180 }, { detected: 'D', lat: 90.1, lng: 0 }, { detected: 'D', lat: 0, lng: -180.1 }, { detected: 'D', lat: NaN, lng: 0 },
+    { lat: 1, lng: 1 }, { detected: 'D' }, { detected: 'D', lat: '1', lng: 1 }, { label: 'A', details: 'abc', detected: 'D', lat: 1, lng: 1 }, { label: 'A', other: 1 }, { id: 'a_abcdef' }];
+  const drift = cases.filter((f) => editFieldsOk(f) !== MYA.fieldsOk(f));
+  assert.ok(cases.some((f) => MYA.fieldsOk(f)) && cases.some((f) => !MYA.fieldsOk(f)), 'premise: the table has both answers');
+  assert.deepEqual(drift, [], '🔴 V10-FIELDS: the client\'s rule drifted from the handler\'s');
+});
+test('V10-PIN (frame 3, Q4): «Mover el pin» opens the existing pin editor ON the stored pin; «Listo» hands the new centre back to the step («Guardar» live); the save sends the pin unit WHOLE with the stored detected text — the address IN USE, so the rev bumps', async () => {
+  const { S, addr, st } = await dirBoot({ runtime: { ...G7_RUNTIME, mapsKey: 'k_test' }, edits: ['v10_edit_casa_pin'] });
+  try {
+    const made = [], to = ADX.scenarios.v10_edit_casa_pin.req.fields;
+    S.w.google = { maps: { Map: class { constructor(el, o) { this.c = o.center; made.push(this); } addListener() {} getCenter() { const c = this.c; return { lat: () => c.lat, lng: () => c.lng }; } setOptions() {} } } };
+    await aeOpen(S, AID.trabajo);   // NOT the address in use: the editor must open on ITS pin, never the location in use (Casa)
+    S.click('[data-act="aedit-pin"]'); await flush(); await flush();
+    assert.deepEqual([made.at(-1).c.lat, made.at(-1).c.lng], [trabajoOf().lat, trabajoOf().lng], '🔴 V10-PIN: the editor opens on the STORED pin');
+    S.click('#layer [data-act="lclose"]'); await flush(); S.click('[data-act="aedit-back"]'); await flush();
+    assert.equal(S.q('[data-act="aedit-save"]'), null, 'premise: «Cancelar» changed nothing and back left the step');
+    await aeOpen(S, AID.casa);
+    S.click('[data-act="aedit-pin"]'); await flush(); await flush();
+    const m = made.at(-1); assert.ok(m, 'premise: the pin editor\'s map');
+    assert.deepEqual([m.c.lat, m.c.lng], [casaOf().lat, casaOf().lng], 'and on Casa\'s own pin');
+    m.c = { lat: to.lat, lng: to.lng };   // the person drags the map
+    S.click('#layer [data-act="pin-done"]'); await flush();
+    assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', '🔴 V10-PIN: «Listo» returns to the step');
+    assert.equal(S.q('[data-act="aedit-save"]').disabled, false, '🔴 V10-PIN: «Guardar» live after a move');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush(); await flush();
+    assert.deepEqual(addr.calls.filter((c) => c.ep === 'editMyAddress').map((c) => c.body), [ADX.scenarios.v10_edit_casa_pin.req], '🔴 V10-PIN: the pin unit whole, the stored detected text (Q4), nothing else');
+    const c = addrStored(st), casa = c.addresses.find((a) => a.id === AID.casa);
+    assert.deepEqual([casa.lat, casa.lng, c.default_address_rev], [to.lat, to.lng, 1], '🔴 V10-PIN: the device copy moved; the address in use ⇒ the server\'s bumped rev');
+    assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+test('V10-SAVE (frames 4a / 5): while the save is out every control is inert («Guardando…», the back arrow disabled, the delete row inert); a failed save ⇒ ONE re-read, the calm line «No pudimos guardar los cambios. Probá de nuevo.», the typed value kept, «Guardar» live again', async () => {
+  let fail; const held = new Promise((_, rej) => { fail = rej; }); held.catch(() => {});
+  const { S, addr } = await dirBoot({ ugate: () => held });
+  try {
+    await aeOpen(S, AID.trabajo);
+    typeIn(S, '#aedit-label', 'Oficina');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush();
+    const pill = S.q('[data-act="aedit-save"]');
+    assert.deepEqual([txt(pill), pill.disabled, S.q('[data-act="aedit-back"]').disabled, S.q('[data-act="aedit-del"]').getAttribute('aria-disabled'), S.q('#aedit-label').disabled], ['Guardando…', true, true, 'true', true], '🔴 V10-SAVE: 4a — every control inert while the save is out');
+    const before = addrReads(addr).length;
+    fail(new Error('offline')); await flush(); await flush(); await flush(); await flush();
+    assert.equal(addrReads(addr).length, before + 1, '🔴 V10-SAVE: ONE re-read after the failure');
+    assert.equal(txt(S.q('.edaddr .err span')), 'No pudimos guardar los cambios. Probá de nuevo.', '🔴 V10-SAVE: 5 — the calm line');
+    assert.deepEqual([S.q('#aedit-label').value, S.q('[data-act="aedit-save"]').disabled], ['Oficina', false], '🔴 V10-SAVE: the typed value kept, «Guardar» live');
+  } finally { S.w.close(); }
+});
+// Codex #481 #2: EVERY exit waits for the save — the device Back and a tab too (the shell's own arrow already did, 4a)
+// Codex #505 (B): jsdom may report grid-column-start «auto» and keep the declared value only on the shorthand — ONE reader for both views
+const gridCol = (w, el) => { const cs = w.getComputedStyle(el), st = cs.getPropertyValue('grid-column-start').trim(); return st && st !== 'auto' ? st : cs.getPropertyValue('grid-column').trim(); };
+test('V10-DESK (owner 11-29, option (b), mockup 9BYv8T4V): on desktop the edit step keeps only the back arrow + title in the left column — the map, the fields, «Guardar» and «Eliminar dirección» read top to bottom in the right column; the phone layout is untouched', async () => {
+  const { S } = await dirBoot({ media: fakeMedia(true) });
+  try {
+    assert.ok(S.q('.app.desk') || S.w.document.querySelector('.app.desk'), 'premise: the desktop view');
+    S.ui.nav.tab({ name: 'account' }); await flush(); S.click('[data-act="addresses"]'); await flush();
+    S.click(`.addrlist [data-act="addr-edit"][data-id="${AID.trabajo}"]`); await flush(); await flush();
+    assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', 'premise: the edit step');
+    assert.match(gridCol(S.w, S.q('.edaddr > .topbar')), /^1\b/, 'the title column holds the back arrow + title');
+    for (const sel of ['.edaddr > .body', '.edaddr > .acts', '.edaddr > .rows.sess']) assert.match(gridCol(S.w, S.q(sel)), /^2\b/, `🔴 V10-DESK: ${sel} sits in the right column with the form`);
+  } finally { S.w.close(); }
+  const { S: P } = await dirBoot({ media: fakeMedia(false) });
+  try {
+    await aeOpen(P, AID.trabajo);
+    assert.equal(P.q('.app.desk'), null, 'premise: the phone view');
+    assert.ok(!/^[12]\b/.test(gridCol(P.w, P.q('.edaddr > .acts'))), 'the phone layout places nothing in a grid column');
+  } finally { P.w.close(); }
+});
+test('V10-LOCK (Codex #481 #2): while the save is out a device Back and a tab tap change nothing; the save lands on ITS address and leaves with «Dirección guardada.»', async () => {
+  let go; const held = new Promise((r) => { go = r; });
+  const { S, addr, st } = await dirBoot({ edits: ['v10_edit_trabajo'], ugate: () => held });
+  try {
+    await aeOpen(S, AID.trabajo);
+    typeIn(S, '#aedit-label', 'Oficina'); typeIn(S, '#aedit-ref', 'Torre 2, piso 6');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush();
+    assert.equal(txt(S.q('[data-act="aedit-save"]')), 'Guardando…', 'premise: the save is out');
+    { const b = S.q('[data-act="aedit-back"]'); assert.ok(b && b.disabled, 'premise: the back arrow is locked');   // frame 4a draws it dimmed (MOCKUP .iconbtn[disabled])
+      assert.equal(S.w.getComputedStyle(b).opacity, '0.45', '🔴 V10-BACK-DIM: frame 4a — the locked back arrow is drawn dimmed, as the mockup'); }
+    S.w.history.back(); await flush(); await flush();
+    assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', '🔴 V10-LOCK: a device Back waits for the save');
+    S.click('.tabbar [data-tab="home"]'); await flush();
+    assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', '🔴 V10-LOCK: a tab waits for the save');
+    go(); await flush(); await flush(); await flush(); await flush();
+    assert.match(txt(S.q('#toast')), /Dirección guardada\./, '🔴 V10-LOCK: the save landed and left');
+    const t = addrStored(st).addresses.find((a) => a.id === AID.trabajo);
+    assert.deepEqual([t.label, t.details], ['Oficina', 'Torre 2, piso 6'], '🔴 V10-LOCK: the device keeps what the server saved');
+    assert.equal(addr.calls.filter((c) => c.ep === 'editMyAddress').length, 1); assert.deepEqual(addr.problems, []);
+  } finally { S.w.close(); }
+});
+// Codex #481 #3: the edit map is the step's own sheet — a device Back closes it (back on the step), and its «Listo» never becomes the
+// device's delivery location
+test('V10-PIN-BACK (Codex #481 #3): a device Back on the edit map closes it and returns to the step — nothing moved, the delivery location untouched; the next Back leaves the step', async () => {
+  const { S, st } = await dirBoot({ runtime: { ...G7_RUNTIME, mapsKey: 'k_test' } });
+  try {
+    S.w.google = { maps: { Map: class { constructor(el, o) { this.c = o.center; } addListener() {} getCenter() { const c = this.c; return { lat: () => c.lat, lng: () => c.lng }; } setOptions() {} } } };
+    await aeOpen(S, AID.trabajo);
+    const loc0 = st.getItem('capp:guest_loc');
+    S.click('[data-act="aedit-pin"]'); await flush(); await flush();
+    assert.ok(S.q('#layer [data-act="pin-done"]'), 'premise: the edit map is up');
+    S.w.history.back(); await flush(); await flush();
+    assert.equal(S.q('#layer [data-act="pin-done"]'), null, '🔴 V10-PIN-BACK: the device Back closes the edit map');
+    assert.equal(txt(S.q('.edaddr .topbar h1')), 'Editar dirección', '🔴 V10-PIN-BACK: back on its step');
+    assert.equal(S.q('[data-act="aedit-save"]').disabled, true, 'nothing moved');
+    assert.equal(st.getItem('capp:guest_loc'), loc0, '🔴 V10-PIN-BACK: the delivery location untouched');
+    S.w.history.back(); await flush(); await flush();
+    assert.equal(S.q('.edaddr'), null, 'the next Back leaves the step'); assert.ok(S.q('.addrlist'), 'on «Direcciones»');
+    assert.equal(st.getItem('capp:guest_loc'), loc0, 'still untouched');
+  } finally { S.w.close(); }
+});
+// Codex #481 #4: a 409 keeps what the person CHANGED and refreshes what they did not from the re-read — the retry never re-sends an
+// untouched field (it would revert another device's edit)
+test('V10-409-UNTOUCHED (Codex #481 #4): after a 409 the untouched reference shows the re-read «Torre 2, piso 6» (another device\'s), the typed label stays; the retry sends ONLY the label with the re-read pair', async () => {
+  const { S, addr, st } = await dirBoot({ reads: ['profile_default_casa', 'v10_profile_edited_casa'], edits: ['v10_edit_stale_label', 'v10_edit_retry_label'] });
+  try {
+    await aeOpen(S, AID.trabajo);
+    assert.equal(S.q('#aedit-ref').value, 'Torre 2, piso 5', 'premise: this device saw «piso 5» (rev 0)');
+    typeIn(S, '#aedit-label', 'Mi trabajo');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush(); await flush(); await flush();
+    assert.match(txt(S.q('.edaddr .sandline')), /^Esta dirección cambió en otro dispositivo\./, 'premise: the 409');
+    assert.deepEqual([S.q('#aedit-label').value, S.q('#aedit-ref').value], ['Mi trabajo', 'Torre 2, piso 6'], '🔴 V10-409: the typed label kept, the untouched reference refreshed from the re-read');
+    S.click('[data-act="aedit-save"]'); await flush(); await flush(); await flush(); await flush();
+    assert.deepEqual(addr.calls.filter((c) => c.ep === 'editMyAddress').map((c) => c.body), [ADX.scenarios.v10_edit_stale_label.req, ADX.scenarios.v10_edit_retry_label.req], '🔴 V10-409: the retry sends ONLY the changed field');
+    assert.deepEqual(addr.problems, []);
+    const t = addrStored(st).addresses.find((a) => a.id === AID.trabajo);
+    assert.deepEqual([t.label, t.details], ['Mi trabajo', 'Torre 2, piso 6'], '🔴 V10-409: the other device\'s reference survives');
+  } finally { S.w.close(); }
+});
+// Codex #481 #5 (MOCKUP-capp-address-edit B3): the shell's field-error idiom on the reference
+test('V10-REF (Codex #481 #5, B3): a reference under 3 letters marks its field (.fld.bad) with «Escribí una referencia de al menos 3 letras.» and «Guardar» waits — drawn again after a re-render; 3 letters clear both', async () => {
+  const { S } = await dirBoot({ runtime: { ...G7_RUNTIME, mapsKey: 'k_test' } });
+  try {
+    S.w.google = { maps: { Map: class { constructor(el, o) { this.c = o.center; } addListener() {} getCenter() { const c = this.c; return { lat: () => c.lat, lng: () => c.lng }; } setOptions() {} } } };
+    await aeOpen(S, AID.trabajo);
+    const fld = () => S.q('#aedit-ref').closest('.fld');
+    assert.equal(fld().classList.contains('bad'), false, 'premise: the stored reference is valid');
+    typeIn(S, '#aedit-ref', 'ab');
+    assert.ok(fld().classList.contains('bad'), '🔴 V10-REF: the field marked');
+    assert.equal(txt(fld().querySelector('.err')), 'Escribí una referencia de al menos 3 letras.', '🔴 V10-REF: the inline line');
+    assert.equal(S.q('[data-act="aedit-save"]').disabled, true, '«Guardar» waits');
+    S.click('[data-act="aedit-pin"]'); await flush(); await flush(); S.click('#layer [data-act="pin-done"]'); await flush();
+    assert.deepEqual([S.q('#aedit-ref').value, fld().classList.contains('bad'), txt(fld().querySelector('.err'))], ['ab', true, 'Escribí una referencia de al menos 3 letras.'], '🔴 V10-REF: drawn again after a re-render');
+    typeIn(S, '#aedit-ref', 'abc');
+    assert.deepEqual([fld().classList.contains('bad'), fld().querySelector('.err')], [false, null], '🔴 V10-REF: cleared at 3 letters');
+    assert.equal(S.q('[data-act="aedit-save"]').disabled, false, '«Guardar» live');
+  } finally { S.w.close(); }
 });

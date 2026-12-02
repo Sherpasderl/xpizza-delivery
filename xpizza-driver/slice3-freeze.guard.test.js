@@ -43,8 +43,8 @@ const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 // `process.exit(0)` appended to it cannot short-circuit this guard (Codex r2 P1). A tampered contract (widened/
 // dropped restore, added/removed/shrunk region, changed kind) is caught even though the file is editable.
 const SLICE3_PINS = {
-  names: ['PRESENTATION-3', 'IMPORT-3', 'LOGIC-3', 'IDLE-3', 'OFFLINE-INIT-3', 'OFFLINE-TEARDOWN-3', 'GPSOFF-RESUME-3', 'GPSOFF-DENIED-3', 'OFFLINE-START-GEN-3', 'RENDER-OFFLINE-3', 'RENDER-BOARD-3', 'HELP-HANDLER', 'CUADRE-CSS', 'CUADRE-DOM', 'CUADRE-RENDER', 'CUADRE-SUBMIT', 'CHIME-FRESH', 'OFFER-TAKEOVER', 'PRESENTATION-INICIO', 'INICIO-LOGIN', 'INICIO-ESPERANDO', 'INICIO-CHECKLIST-FLAG', 'INICIO-POSTACT-ROUTE', 'INICIO-PERFIL', 'INICIO-CHECKLIST', 'INICIO-PRACTICA', 'INICIO-DEMO', 'INICIO-DEMO-TEARDOWN', 'TABBAR-SHOW', 'TABBAR-BOARD', 'DISP-HEADER', 'RETURN-TARGET-CAPTURE', 'SOLO-CANCEL', 'ARRIVAL-ACTION', 'PAUSE-BOARD', 'PRESENTATION-REVERIFY', 'CUENTA-CARD', 'INICIO-DESACTIVADA', 'MONEY-VUELTO', 'MONEY-TERMINAR', 'MONEY-CERRADO', 'MONEY-FINALIZE-RET', 'MONEY-RATE', 'MONEY-RATE-SUB', 'PAYRATE-SCRIPT', 'GANANCIAS-CSS', 'GANANCIAS-DOM', 'GANANCIAS-SHOW', 'GANANCIAS-REFRESH', 'GANANCIAS-STAY', 'ENDSHIFT-REENTRY-GUARD', 'ACCEPT-INC-LABEL', 'SLIDE-COMMIT-CALL', 'TAP-NUDGE', 'SLIDE-A11Y', 'NUDGE-BANNER-CSS', 'NOTIF-TITLE', 'NOTIF-BTN'],
-  kinds: ['insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'replace', 'replace', 'replace', 'replace', 'replace', 'replace', 'replace', 'insert', 'replace', 'replace', 'insert', 'replace', 'replace', 'replace', 'replace', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'replace', 'replace', 'replace', 'insert', 'replace', 'insert', 'replace', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'replace', 'replace', 'replace', 'replace', 'replace', 'insert', 'replace', 'replace'],
+  names: ['PRESENTATION-3', 'IMPORT-3', 'LOGIC-3', 'IDLE-3', 'OFFLINE-INIT-3', 'OFFLINE-TEARDOWN-3', 'GPSOFF-RESUME-3', 'GPSOFF-DENIED-3', 'OFFLINE-START-GEN-3', 'RENDER-OFFLINE-3', 'RENDER-BOARD-3', 'HELP-HANDLER', 'CUADRE-CSS', 'CUADRE-DOM', 'CUADRE-RENDER', 'CUADRE-SUBMIT', 'CHIME-FRESH', 'OFFER-TAKEOVER', 'PRESENTATION-INICIO', 'INICIO-LOGIN', 'INICIO-ESPERANDO', 'INICIO-CHECKLIST-FLAG', 'INICIO-POSTACT-ROUTE', 'INICIO-PERFIL', 'INICIO-CHECKLIST', 'INICIO-PRACTICA', 'INICIO-DEMO', 'INICIO-DEMO-TEARDOWN', 'TABBAR-SHOW', 'TABBAR-BOARD', 'DISP-HEADER', 'RETURN-TARGET-CAPTURE', 'SOLO-CANCEL', 'ARRIVAL-ACTION', 'PAUSE-BOARD', 'PRESENTATION-REVERIFY', 'CUENTA-CARD', 'INICIO-DESACTIVADA', 'MONEY-VUELTO', 'MONEY-TERMINAR', 'MONEY-CERRADO', 'MONEY-FINALIZE-RET', 'MONEY-RATE', 'MONEY-RATE-SUB', 'PAYRATE-SCRIPT', 'GANANCIAS-CSS', 'GANANCIAS-DOM', 'GANANCIAS-SHOW', 'GANANCIAS-REFRESH', 'GANANCIAS-STAY', 'ENDSHIFT-REENTRY-GUARD', 'ACCEPT-INC-LABEL', 'SLIDE-COMMIT-CALL', 'TAP-NUDGE', 'SLIDE-A11Y', 'NUDGE-BANNER-CSS', 'NOTIF-TITLE', 'NOTIF-BTN', 'V6V7-IMPORT-CASH', 'V6V7-IMPORT-ONB', 'V6V7-STATE', 'V7-CONSENT-SCREEN', 'V6V7-AUTH-RESET', 'V7-SHIFT-BACKSTOP', 'V7-CONSENT-GATE', 'V6-MONEY-PINGATE', 'V6-PIN-DENIAL'],
+  kinds: ['insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'replace', 'replace', 'replace', 'replace', 'replace', 'replace', 'replace', 'insert', 'replace', 'replace', 'insert', 'replace', 'replace', 'replace', 'replace', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'replace', 'replace', 'replace', 'insert', 'replace', 'insert', 'replace', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'replace', 'replace', 'replace', 'replace', 'replace', 'insert', 'replace', 'replace', 'replace', 'replace', 'insert', 'insert', 'insert', 'insert', 'insert', 'insert', 'replace'],
   restoreSha: {
     'MONEY-RATE-SUB': 'bfcbeacaa4e570679a4e0adfb7657042c6eeb08cb514359942411c9ab00a17b7',
     'MONEY-FINALIZE-RET': '33ab550ff1959a13738616ffca3ba50824b94b949a1179b1978e8e89124ed333',
@@ -71,8 +71,11 @@ const SLICE3_PINS = {
     'SLIDE-A11Y': '10c8cc65d399c5f104303393ea4c3d7718146dc2bf2ccf97cae88bceb144dc76',
     'NOTIF-TITLE': 'd97bc59d42d169fcbead3466f4da568a8cf3ef715230ceb11702065b3d60b9f7',
     'NOTIF-BTN': 'b073b6f9efa43c3f78955eacb9abe50d662c8c1034f14a27e4246265b21a7983',
+    'V6V7-IMPORT-CASH': 'd5e770637a3ddc0ebe409ab680c6541052a13e8ba45775b2a03c68fe79abce05',
+    'V6V7-IMPORT-ONB': 'dfc4cfdef1633453c654295f3faff4585e332e6081cf907e6fb04a61f24e2f34',
+    'V6-PIN-DENIAL': 'ed94d4c2794a0d0e8640e812a2b5593cb08d132b25ee24af1bb3fe33d579c528',
   },
-  fileSha: 'ee9570f84e294b44f2dfc5a0917fa2e2541d2435dba54fb02e46e6e488bc8b37',
+  fileSha: '0b021278c8b16fc381f67b6e32c59adf137e211cb075a5b8290f06287fcb08a0',
 };
 // SLICE3DEPS carve-outs (advisor 2026-10-26): a REGISTERED exception to the non-nesting rule — a tiny span that MAY
 // live inside its declared SLICE2 parent, so slice 3 can edit slice-2-added host code (the fresh-offer deps object)
@@ -113,7 +116,7 @@ const SLICE3_DEPS = CONTRACT.deps;
 // The approved coexistence revision of slice2-freeze (Codex r1 P3): its WHOLE file is pinned, so unrelated slice2
 // protections (e.g. the stacked-view.js purity check) cannot be silently removed under the coexistence exemption.
 const SLICE2_GUARD = 'slice2-freeze.guard.test.js';
-const SLICE2_GUARD_SHA = 'b211f3e0677aa58d7eb3d904907bf0dba4700203f899bffb2a7f79c115891345';
+const SLICE2_GUARD_SHA = '7ab8f8fe3f6832dbdb709203dde4a3b48c979f1f2d84e763e9dd86901aaf9608';
 const SLICE2_GUARD_CHECKS = 18;   // a removed check drops this count (Codex P3: removing the purity check ⇒ 16). Re-pinned 16→18: the #962+stacked-seq re-gate ADDED 2 exact-pin sensitivity cells, never removed one.
 
 function assertContract(regions) {   // the names/kinds/restore-bytes half — reusable by the NEG cells on tampered inputs
@@ -175,8 +178,8 @@ const SLICE3_COEXIST_MODIFY = new Set(['xpizza-driver/slice2-freeze.guard.test.j
 // #co-ck-nav / #co-ck-perms / #co-ck-cash). It is byte-EXEMPT from the 07e5ab38 frozen-files check, but PINNED here
 // to the reviewed revision so the exemption stays BOUNDED (any later edit re-opens this guard at HIGH effort). One
 // file only; nothing else is exempted.
-const SLICE3_TEST_MODIFY = new Set(['xpizza-driver/onboarding-host.test.js', 'xpizza-driver/slice1-font-resolution.test.js']);
-const SLICE3_TEST_MODIFY_SHA = { 'xpizza-driver/onboarding-host.test.js': '98e7576dbc502274e86bc726081619302f5a141825763fb4d4eed2f1a20dc157', 'xpizza-driver/slice1-font-resolution.test.js': '9e7cc99cb9f115ef7c2c65bc543c46f27eaabfc20b413723eda856cc4e2fce0e' };
+const SLICE3_TEST_MODIFY = new Set(['xpizza-driver/onboarding-host.test.js', 'xpizza-driver/slice1-font-resolution.test.js', 'xpizza-driver/onboarding-helpers.test.js']);
+const SLICE3_TEST_MODIFY_SHA = { 'xpizza-driver/onboarding-host.test.js': 'a1a8122b4edeb3886d5c00b40cc6e1d90894d981886ddf29db8c103baa2e73d1', 'xpizza-driver/slice1-font-resolution.test.js': '9e7cc99cb9f115ef7c2c65bc543c46f27eaabfc20b413723eda856cc4e2fce0e', 'xpizza-driver/onboarding-helpers.test.js': '2c95dd027af9c98d164f000fad5f5037cf7038e4f453305a28115b62819eb9f9' };
 // Everything slice 3 is allowed to ADD under xpizza-driver/.
 const ALLOWED_ADDS = new Set([
   'xpizza-driver/slice3-regions.json',          // the shared SLICE3 region contract (non-executable data)
@@ -225,6 +228,11 @@ const ALLOWED_ADDS = new Set([
   'xpizza-driver/fonts-figtree/OFL.txt',
   'xpizza-driver/fonts-figtree/figtree-latin.8330490a01.woff2',
   'xpizza-driver/fonts-figtree/figtree-latin-ext.f153aa07c1.woff2',
+  // V-6/V-7 (OWNER 11-27): the one new pure V-6 module + the V-6/V-7 pure-logic unit tests.
+  'xpizza-driver/delivery-pin.js',                 // V-6: pure delivery-PIN decisions (URL/validity/response classify)
+  'xpizza-driver/delivery-pin.test.js',            // V-6: delivery-pin.js spec
+  'xpizza-driver/driver-complete-lostack.test.js', // V-6: lost-ack idempotency (isDeliveredByMe/orderIdFromTaskId/deliveryStillActionable)
+  'xpizza-driver/delivery-pin-gate.host.test.js',  // V-6 #491: handler-level OFF-state money-gate regression (lifts the real gate slice)
 ]);
 
 const REPO = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: __dir }).toString('utf8').trim();
@@ -382,6 +390,10 @@ t('SLICE3 contract is byte-frozen + matches the independently-pinned names/kinds
 // SYSTEM_VERSION out-of-region allow (2.5.2→2.6.0), and the two #962/stacked-seq EXACT sha-pin freeze allows plus their
 // 2 sensitivity cells (the +2 to the check count). NO protection was removed or weakened — EXPECTED_CHECKS went UP, not
 // down. Any FURTHER drift re-reds this cell (re-gate at HIGH effort).
+// RE-PINNED 2026-11-28 (V-6/V-7, advisor Slot B): slice2-freeze.guard.test.js was revised to carry the V-6/V-7
+// freeze allows (driver-complete.js/xpizza-delivery.js re-pinned + onboarding-helpers.js added to the exact-sha allow;
+// onboarding-helpers.test.js added to SLICE2_TEST_MODIFY; the 4 V-6/V-7 ADDs; the mirrored SLICE3 contract pins) so
+// its sha moved b211f3e6…→d3301bcb… and the check count is UNCHANGED at 18 (no check removed — ADDITIVE allows only).
 t('coexistence pin: slice2-freeze.guard.test.js is the approved revision + still reports its exact check count', () => {
   assert.equal(sha256(readFileSync(join(__dir, SLICE2_GUARD))), SLICE2_GUARD_SHA,
     'slice2-freeze.guard.test.js changed from the approved coexistence revision — its content is NOT free under the exemption; re-gate at HIGH effort');
@@ -414,9 +426,14 @@ t('each SLICE3 replace span is byte-identical in BOTH e2266b24 and 07e5ab38 (so 
 // #962 pickup-pointer hotfix + stacked-seq consumption changed driver-complete.js and xpizza-delivery.js to their
 // advisor-approved content — the IDENTICAL exact-sha allow slice2-freeze already carries (DRIVER_COMPLETE_HOTFIX_SHA /
 // XPIZZA_DELIVERY_SHA). Permitted ONLY at that exact sha; any further byte drift still reds (the Buffer.compare below).
+// V-6/V-7 (OWNER 11-27) re-pins these three to their advisor-approved V-6/V-7 content (ADDITIVE only — driver-complete.js
+// +isDeliveredByMe/orderIdFromTaskId/deliveryStillActionable; xpizza-delivery.js +setContactConsent/deliveryPinState/
+// verifyDeliveryPin/_pinFetch + completeTask lost-ack; onboarding-helpers.js +classifyConsent/needsContactConsent) and
+// ADDS onboarding-helpers.js to the same exact-sha allow. Re-gated at HIGH effort; any FURTHER byte drift still reds.
 const FREEZE_APPROVED = {
-  'xpizza-driver/driver-complete.js': '6cbedd2bbf56ef5948d7b0f10ef59a25333af59920eaaf1a507c07e7d235cd6a',
-  'xpizza-driver/xpizza-delivery.js': '1df84cbfc62c5bfd5c39b6070524c67f01d98b86436a0c4c35bd55061c27128e',
+  'xpizza-driver/driver-complete.js': 'ea06234f930ff151cf2c7f3b11ea8a5228b33ad9f2847c956ff11a749774477f',
+  'xpizza-driver/xpizza-delivery.js': '416de235d98cd8dd4589db52df50e2da1c0f1c2613d877c42a001ca305e4f1bb',
+  'xpizza-driver/onboarding-helpers.js': '298c35f589a2f6f92835ca832d2f9420daf62450bc21b4c68843a1c0d0050a8d',
 };
 t('frozen: every file tracked at 07e5ab38 is byte-identical, except index.html, the editable set, and the coexistence guard', () => {
   const baseFiles = gitStr('ls-tree', '-r', '--name-only', BASELINE, '--', 'xpizza-driver')

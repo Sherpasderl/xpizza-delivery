@@ -46,6 +46,11 @@
     bell: I('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>'),   // G7 (the approved mockup's)
     out: I('<path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5"/><path d="M14 16l4-4-4-4"/><path d="M18 12H9"/>'),
     phone: I('<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17h2"/>'),
+    // C-1 (MOCKUP-capp-account-delete, owner-approved 11-24): the trash of «Eliminar mi cuenta» and the step's goes / stays marks
+    trash: I('<path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>'),
+    goes: I('<path d="M6 6l12 12"/><path d="M18 6L6 18"/>', 'i mark'), stays: I('<path d="m5 12.5 4.5 4.5L19 7.5"/>', 'i mark'),
+    // C-2 (MOCKUP-capp-privacy-row v2, owner 11-24): the legal row's shield and the terms row's document
+    shield: I('<path d="M12 3l8 3v6c0 4.6-3.4 7.9-8 9-4.6-1.1-8-4.4-8-9V6z"/>'), doc: I('<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6"/><path d="M10 17h6"/>'),
     check: I('<path d="m5 12.5 4.5 4.5L19 7.5"/>'), help: I('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7"/><path d="M12 17h.01"/>'),
     pinfill: '<svg width="38" height="38" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>',
   };
@@ -226,10 +231,10 @@
   function ordersHtml(vm) {
     const o = vm.orders || { phase: 'loading', active: [], past: [] }, again = o.againReady === true;
     const card = (c) => `<div class="ocard active"><div class="hd">${logoChip(c.store, 'lg')}<div class="t"><b>${esc(c.store.name)}</b><span>${[c.numText, c.whenText, c.total != null ? money(c.total) : null].filter(Boolean).map(esc).join(' · ')}</span></div></div>${c.itemsLine ? `<div class="items">${esc(c.itemsLine)}</div>` : ''}
-      <div class="st"><span class="dot"></span>${esc(c.statusText)}</div><div class="acts">${c.trackable ? `<button class="btn2 dark" data-act="go-order" data-oid="${esc(c.oid)}">Ver seguimiento</button>` : ''}${vm.helpOk ? `<button class="btn2" data-act="orders-help" data-oid="${esc(c.oid)}">${IC.wa}Ayuda</button>` : ''}</div></div>`;
+      <div class="st"><span class="dot"></span>${esc(c.statusText)}</div>${c.payNote ? `<p class="note under">${esc(c.payNote)}</p>` : ''}<div class="acts">${c.trackable ? `<button class="btn2 dark" data-act="go-order" data-oid="${esc(c.oid)}">${c.payNote ? 'Ver detalle' : 'Ver seguimiento'}</button>` : ''}${vm.helpOk ? `<button class="btn2" data-act="orders-help" data-oid="${esc(c.oid)}">${IC.wa}Ayuda</button>` : ''}</div></div>`;
     // v6's row opens its receipt (the receipt read, NOTE-getMyOrders-receipt) — a control only where the shell can read it (vm.receiptOk:
     // a member with the sign-in API); otherwise the row body is NOT a control (Codex Pedidos r1 #6: never a button without effect)
-    const rowBody = (r) => `${logoChip(r.store, 'lg big')}<span class="t"><b>${esc(r.store.name)}</b><span class="m">${esc(r.dateText)}${r.total != null ? ' · ' + money(r.total) : ''}</span>${r.itemsLine ? `<span class="s">${esc(r.itemsLine)}</span>` : ''}</span>`;
+    const rowBody = (r) => `${logoChip(r.store, 'lg big')}<span class="t"><b>${esc(r.store.name)}</b><span class="m">${esc(r.dateText)}${r.total != null ? ' · ' + money(r.total) : ''}</span>${r.itemsLine ? `<span class="s">${esc(r.itemsLine)}</span>` : ''}${r.x ? `<span class="x"><span class="pill new">${esc(r.x[0])}</span>${r.x[1] ? `<span>${esc(r.x[1])}</span>` : ''}</span>` : ''}</span>`;   // V-3 (c): the exception line (frame 3)
     const row = (r) => `<div class="orow">${vm.receiptOk ? `<button class="orow-main" data-act="go-receipt" data-oid="${esc(r.oid)}" aria-label="Ver el recibo de ${esc(r.store.name)} · ${esc(r.dateText)}">${rowBody(r)}</button>` : `<div class="orow-main">${rowBody(r)}</div>`}${r.rateHtml || ''}${again && r.again ? `<button class="btn2 again-pill" data-act="reorder" data-oid="${esc(r.oid)}">Volver a pedir</button>` : ''}</div>`;
     const tabKey = again ? (vm.ordersTab || 'past') : 'past';
     const tabs = again ? `<div class="otabs" role="tablist"><button role="tab" aria-selected="${tabKey === 'past'}" data-act="otab" data-val="past">Pedidos anteriores</button><button role="tab" aria-selected="${tabKey === 'again'}" data-act="otab" data-val="again">Volver a pedir</button></div>` : '';
@@ -240,13 +245,25 @@
     // whose recipe carries no canonical dish has no section (advisor 11-01: by data)
     const againSec = (g) => { const r = g.store; return `<section class="again-sec" aria-label="${esc(r.name)}"><button class="urow" data-act="open-store" data-rid="${esc(r.id)}">${logoChip(r, 'lg big')}<span class="t"><b>${esc(r.name)}</b><span>${isOpen(r.cfg, vm.now) ? (r.etaDel ? `${r.etaDel[0]}–${r.etaDel[1]} min` : '') : 'Cerrado · ' + esc(opensText(r.cfg, vm.now))}</span></span>${IC.chev.replace('class="i"', 'class="i chev"')}</button>
     <div class="hrow">${g.items.map((it) => `<div class="dcard"><div class="ph"><button class="openimg" data-act="open-dish" data-rid="${esc(r.id)}" data-id="${esc(it.id)}" aria-label="Ver ${esc(it.n)}" tabindex="-1">${it.img ? `<img src="${esc(it.img)}" alt="" loading="lazy">` : `<span class="noph">${esc(it.n[0] || '')}</span>`}</button><div class="qty-overlay"><button class="qty-add-btn" data-act="add-past" data-rid="${esc(r.id)}" data-id="${esc(it.id)}" aria-label="Agregar ${esc(it.n)}">+</button></div></div><button class="txtbtn" data-act="open-dish" data-rid="${esc(r.id)}" data-id="${esc(it.id)}"><span class="nm">${esc(it.n)}</span><span class="prrow"><span class="pr">${esc(dishPrice(it))}</span></span></button></div>`).join('')}</div></section>`; };
-    const body = settled && !act.length && !past.length ? empty
-      : `<div class="olist">${act.map(card).join('')}${past.length ? tabs + (tabKey === 'again' ? `<div class="agains">${(o.again || []).map(againSec).join('')}</div>` : `<div class="orows">${past.map(row).join('')}</div>`) : ''}</div>`;
+    // V-3 (MOCKUP-capp-pedidos-states, owner-approved 11-27): 1a the read is out — the quiet line in the rows' place (this phone's own active
+    // card above it, local); 1b it failed with nothing else — the approved Inicio error block; 1c it failed under an active card — the card
+    // stays, the sand line + «Reintentar» under it. Never the empty state for a read that did not answer
+    const RETRY = '<button class="btn2" data-act="orders-retry">Reintentar</button>';
+    const body = o.phase === 'error' && !act.length
+      ? `<div class="empty" role="status">${IC.alert}<b>No pudimos cargar tus pedidos</b><span>Revisá tu conexión e intentá de nuevo.</span>${RETRY}</div>`
+      : o.phase === 'error'
+        ? `<div class="olist">${act.map(card).join('')}</div><div class="sandline act" role="status"><span>No cargaron tus pedidos anteriores.</span><button class="retry" data-act="orders-retry">Reintentar</button></div>`
+        : o.phase === 'loading' && !past.length
+          ? `<div class="olist">${act.map(card).join('')}<p class="note oload" role="status">Cargando tus pedidos…</p></div>`
+          : settled && !act.length && !past.length ? empty
+            : o.guest && past.length ? `<div class="olist">${act.map(card).join('')}<h2 class="gh">Los de este teléfono</h2><div class="orows">${past.map(row).join('')}</div><p class="note onote">Se guardan solo en este teléfono.</p></div>`   // V-3 (c) frame 3: named, no tabs, one closing fact (Q1)
+            : `<div class="olist">${act.map(card).join('')}${past.length ? tabs + (tabKey === 'again' ? `<div class="agains">${(o.again || []).map(againSec).join('')}</div>` : `<div class="orows">${past.map(row).join('')}</div>`) : ''}</div>`;
     return shellWrap(vm, `<div class="scroller"><div class="pagehead"><h1>Pedidos</h1></div>${body}</div>`);
   }
 
   // ── the shell chrome (P tabbarHtml / desknavHtml; entry 'app') ──
   function tabbarHtml(vm) {
+    if (vm.entry === 'link') return '';   // V-11 (v6 P:1491): a direct-link visit has no tab bar
     const cur = (id) => vm.tab === id;
     const t = (id, label, ic, extra = '') => `<button data-act="tab" data-tab="${id}" aria-current="${cur(id)}" aria-label="${label}">${ic}<span>${label}</span>${extra}</button>`;
     const badge = vm.cartN ? `<i class="badge" aria-hidden="true">${vm.cartN}</i>` : vm.live ? '<i class="badge dot" aria-hidden="true"></i>' : '';
@@ -255,6 +272,7 @@
   // C-6b (MOCKUP-capp-desktop-D3 r3 frames f1a/f1b, approved): the desktop top bar — brand · the «Entregar en» address pill (the
   // location sheet, like the phone addr-btn) · a centred search field that IS Buscar · Inicio · Pedidos · Cuenta (the member's initial)
   function desknavHtml(vm) {
+    if (vm.entry === 'link') return '';   // V-11 (v6 P:1497): nor the desktop nav
     const t = (id, label) => `<button class="nb" data-act="tab" data-tab="${id}" aria-current="${vm.tab === id}">${label}</button>`;
     const short = vm.addr && vm.addr.short ? vm.addr.short : 'Tu ubicación', line = vm.addr && vm.addr.line ? vm.addr.line : 'Agregá tu dirección';
     const q = vm.tab === 'search' && vm.q ? vm.q : '';
@@ -318,7 +336,7 @@
     // C-6b (f1a/f1b): the page heading Google indexes + the guest's approved promo card (only where sign-up exists; the member's
     // sample card has no data ⇒ absent). Desktop only (CSS)
     // Codex C-6b r1 #3: while auth is unresolved its footprint is RESERVED (invisible) — the H1 row never shifts when a guest resolves
-    const promo = vm.signupOn && vm.auth !== 'member' ? `<div class="promo"${vm.auth === 'guest' ? '' : ' style="visibility:hidden" aria-hidden="true"'}><span class="ic">${IC.user}</span><span class="t"><b>Creá tu cuenta y pagá en efectivo</b><span>Recompensas y promos</span></span></div>` : '';
+    const promo = vm.signupOn && vm.auth !== 'member' ? `<div class="promo"${vm.auth === 'guest' ? '' : ' style="visibility:hidden" aria-hidden="true"'}><span class="ic">${IC.user}</span><span class="t"><b>Creá tu cuenta y pagá en efectivo</b></span></div>` : '';
     const h1row = !vm.desk ? '' : `<div class="h1row"><div><h1>${c ? `Pedí a domicilio en ${esc(c)}` : 'Pedí a domicilio'}</h1><p>Restaurantes de tu zona, con envío por Sherpa. Entregamos solo en Honduras.</p></div>${promo}</div>`;
     const page = (body, credit) => shellWrap(vm, `<div class="scroller">${head}${h1row}<div class="home-body">${body}${footHtml(vm)}</div>${credit || ''}</div>`);   // the footer on EVERY Inicio state (Codex C-6a r1 #5)
     if (!all.length) {
@@ -466,9 +484,9 @@
     const known = vm.auth === 'guest';
     return shellWrap(vm, `<div class="flow"><div class="flowbar plain"><h1>Cuenta</h1></div>
     <div class="guestcard"${known ? '' : ' style="visibility:hidden" aria-hidden="true"'}><h2>Tu cuenta</h2>
-      <ul><li>${IC.check}<span>Opción de pago en efectivo y tarjeta</span></li><li>${IC.check}<span>Recompensas y promos</span></li><li>${IC.check}<span>Programá pedidos y guardá tu dirección</span></li></ul>
+      <ul><li>${IC.check}<span>Opción de pago en efectivo y tarjeta</span></li><li>${IC.check}<span>Programá pedidos y guardá tu dirección</span></li></ul>
       ${known ? '<button class="primary" data-act="signin" data-ctx="account">Entrá o creá tu cuenta</button>' : '<span class="primary" aria-hidden="true">Entrá o creá tu cuenta</span>'}</div>
-    <div class="rows">${ORDERS_SCREEN ? `<button class="rowbtn" data-act="tab" data-tab="orders">${IC.bag}<span class="t">Pedidos<span>${noOrphan('Los de este teléfono')}</span></span>${IC.chev}</button>` : ''}${vm.helpOk ? `<button class="rowbtn" data-act="site-help">${IC.help}<span class="t">Ayuda</span>${IC.chev}</button>` : ''}</div></div>`);
+    <div class="rows">${ORDERS_SCREEN ? `<button class="rowbtn" data-act="tab" data-tab="orders">${IC.bag}<span class="t">Pedidos<span>${noOrphan('Los de este teléfono')}</span></span>${IC.chev}</button>` : ''}${vm.helpOk ? `<button class="rowbtn" data-act="site-help">${IC.help}<span class="t">Ayuda</span>${IC.chev}</button>` : ''}${LEGAL_ROW}</div></div>`);
   }
 
   // G7 (MOCKUP-capp-member-cuenta-APPROVED-2026-10-27, frames 1 / 4a / 4b): the MEMBER's Cuenta — .acct-hero (name, phone and
@@ -524,20 +542,89 @@
       ${vm.cardsRow ? `<button class="rowbtn" data-act="cards">${payCheckout().cardGlyph}<span class="t">Tarjetas guardadas</span>${IC.chev}</button>` : ''}
       ${vm.notifRow && vm.notifRow.title ? `<button class="rowbtn" data-act="sub-notifs">${IC.bell}<span class="t">${esc(vm.notifRow.title)}<span>${noOrphan(esc(vm.notifRow.sub))}</span></span>${IC.chev}</button>` : ''}
       ${vm.helpOk ? `<button class="rowbtn" data-act="site-help">${IC.help}<span class="t">Ayuda</span>${IC.chev}</button>` : ''}
-      ${vm.updateRow ? `<button class="rowbtn" data-act="app-update-row">${IC.update}<span class="t">Actualizar la app<span>${noOrphan(`Hay una versión nueva en ${esc(vm.updateRow)}`)}</span></span>${IC.chev}</button>` : ''}</div>
+      ${vm.updateRow ? `<button class="rowbtn" data-act="app-update-row">${IC.update}<span class="t">Actualizar la app<span>${noOrphan(`Hay una versión nueva en ${esc(vm.updateRow)}`)}</span></span>${IC.chev}</button>` : ''}${LEGAL_ROW}</div>
     <div class="rows sess">
       <button class="rowbtn" data-act="signout">${IC.out}<span class="t">Cerrar sesión</span></button>
-      <button class="rowbtn" data-act="forget">${IC.phone}<span class="t">Olvidar este teléfono<span>${noOrphan('Cierra tu sesión y deja de recordar tu número')}</span></span></button></div>
+      <button class="rowbtn" data-act="forget">${IC.phone}<span class="t">Olvidar este teléfono<span>${noOrphan('Cierra tu sesión y deja de recordar tu número')}</span></span></button>${vm.delRow ? `<button class="rowbtn danger" data-act="del-acct">${IC.trash}<span class="t">Eliminar mi cuenta</span></button>` : ''}</div>
     <div class="credit ver">v${esc(a.version || '')}</div></div>`);
   }
   // C-DIR-1 (v6 :2170, rulings 11-13): «Direcciones» — a step of Cuenta: v6's top bar, one row per saved address «{label}» (+ « · en uso»
-  // on the address in use) / «{detected} · {details}», v6's pencil in the chevron slot (INERT: no action of its own), then «Agregar
-  // dirección» (v6's pin-only step). dir: { rows, sel } — the shell's per-open frozen book (no row inserted while it shows)
+  // on the address in use) / «{detected} · {details}», then «Agregar dirección» (v6's pin-only step). dir: { rows, sel } — the shell's
+  // per-open frozen book (no row inserted while it shows). V-10 (MOCKUP-capp-address-edit frame 1, B1): v6's pencil is LIVE — the row
+  // (use, confirm-first) and a 44 px pencil (edit) in one line, the pencil inert while a pick is in flight; frame 9: a KNOWN empty book
+  // draws the shell's empty block above «Agregar dirección»
   function addressesHtml(vm) {
     const d = vm.dir || { rows: [], sel: null };
-    const rows = d.rows.map((a) => `<button class="rowbtn" data-act="addr-use" data-id="${esc(a.id)}"${pickAttr(d, a.id)}>${IC.pin}<span class="t"><b>${esc(a.label)}${d.sel === a.id ? ' · en uso' : ''}</b><span>${noOrphan(esc(a.details ? `${a.detected} · ${a.details}` : a.detected))}</span></span>${d.pend === a.id ? SPIN : IC.edit.replace('class="i"', 'class="i chev"')}</button>`).join('');
+    const rows = d.rows.map((a) => `<div class="addrrow"><button class="rowbtn" data-act="addr-use" data-id="${esc(a.id)}"${pickAttr(d, a.id)}>${IC.pin}<span class="t"><b>${esc(a.label)}${d.sel === a.id ? ' · en uso' : ''}</b><span>${noOrphan(esc(a.details ? `${a.detected} · ${a.details}` : a.detected))}</span></span>${d.pend === a.id ? SPIN : ''}</button><button class="edbtn" data-act="addr-edit" data-id="${esc(a.id)}" aria-label="Editar ${esc(a.label)}"${d.pend ? ' disabled' : ''}>${IC.edit}</button></div>`).join('');
+    const empty = !d.load && !d.rows.length ? `<div class="empty book">${IC.pin}<b>Sin direcciones guardadas</b><span>${noOrphan('Agregá una y la usamos para revisar la zona de cada restaurante.')}</span></div>` : '';
     return shellWrap(vm, `<div class="flow"><div class="topbar"><button class="iconbtn" data-act="addresses-back" aria-label="Volver">${IC.back}</button><h1>Direcciones</h1><span class="sp"></span></div>
-    ${d.err ? SANDLINE : d.load === 'failed' ? BOOKFAIL : ''}<div class="rows addrlist">${d.load === 'pending' ? LOADLINE : rows}<button class="rowbtn" data-act="addr-new"${addAttr(d)}>${IC.plus}<span class="t">Agregar dirección<span>${noOrphan('Poné el pin en tu puerta y describí la referencia')}</span></span></button></div></div>`);
+    ${d.err ? SANDLINE : d.load === 'failed' ? BOOKFAIL : ''}${empty}<div class="rows addrlist">${d.load === 'pending' ? LOADLINE : rows}<button class="rowbtn" data-act="addr-new"${addAttr(d)}>${IC.plus}<span class="t">Agregar dirección<span>${noOrphan('Poné el pin en tu puerta y describí la referencia')}</span></span></button></div></div>`);
+  }
+  // V-10 frames 2 / 4a / 5 / 6 (MOCKUP-capp-address-edit, owner-approved 11-27): «Editar dirección» — a step of Cuenta, one job: this
+  // address. The map preview (the checkout's .map card + «Mover el pin» pill), the detected line (read-only, Q4), «Nombre», «Referencia» +
+  // its hint, «Guardar» (disabled until something differs, Q2), the destructive row last. e: { label, details, detected, dirty, busy, err,
+  // conflict, mapSvg } — busy locks every control and the back arrow (4a); err = frame 5, conflict = frame 6 (the typed values stay, Q6)
+  // B3 (Codex #481 #5): the shell's field-error idiom (capp-pay-checkout fieldHtml) — ONE markup, drawn here and marked in place
+  const addrRefErrHtml = () => `<div class="err" id="aedit-ref-err" role="alert">${IC.alert}<span>Escribí una referencia de al menos 3 letras.</span></div>`;
+  function addrEditHtml(e) {
+    const lock = !!e.busy, dis = lock ? ' disabled' : '';
+    const pill = lock ? '<button class="primary busy" data-act="aedit-save" disabled aria-busy="true"><span class="ring" aria-hidden="true"></span>Guardando…</button>'
+      : `<button class="primary" data-act="aedit-save"${e.dirty ? '' : ' disabled'}>Guardar</button>`;
+    const before = e.conflict ? `<div class="sandline" role="status">${noOrphan('Esta dirección cambió en otro dispositivo. Revisá los datos y confirmá de nuevo.')}</div>`
+      : e.err ? `<p class="err" role="alert">${IC.alert}<span>${noOrphan('No pudimos guardar los cambios. Probá de nuevo.')}</span></p>` : '';
+    return `<div class="flow edaddr"><div class="topbar"><button class="iconbtn" data-act="aedit-back" aria-label="Volver"${dis}>${IC.back}</button><h1>Editar dirección</h1><span class="sp"></span></div>
+      <div class="body">
+        <button class="map" data-act="aedit-pin" aria-label="Mover el pin"${dis}>${e.mapSvg || ''}<span class="pin">${IC.pinfill}</span><span class="adj">Mover el pin</span></button>
+        <p class="where">${IC.pin}<span>${noOrphan(esc(e.detected))}</span></p>
+        <div class="fld"><label for="aedit-label">Nombre</label><input id="aedit-label" data-field="aedit-label" value="${esc(e.label)}" placeholder="Casa, Oficina, Donde mamá" maxlength="40" autocomplete="off"${dis}></div>
+        <div class="fld${e.refBad ? ' bad' : ''}"><label for="aedit-ref">Referencia</label><textarea id="aedit-ref" data-field="aedit-ref" placeholder="Casa blanca con portón negro, frente a la pulpería" maxlength="200"${dis}>${esc(e.details)}</textarea><span class="note">${noOrphan('Ayudá al repartidor a encontrar tu puerta.')}</span>${e.refBad ? addrRefErrHtml() : ''}</div>
+      </div>
+      ${before}
+      <div class="acts">${pill}</div>
+      <div class="rows sess"><button class="rowbtn danger" data-act="aedit-del"${lock ? ' aria-disabled="true"' : ''}>${IC.trash}<span class="t">Eliminar dirección</span></button></div>
+    </div>`;
+  }
+  // V-10 frames 7 / 8a: the confirm sheet — the approved «Olvidar este teléfono» idiom + the deletion mockup's red pill that repeats the
+  // action. d: { label, detected, inUse, busy, err, conflict } — inUse adds the sand caution (8a); every exit is inert while busy
+  function addrDelSheetHtml(d) {
+    const pill = d.busy ? '<button class="primary danger busy" data-act="adel-confirm" disabled aria-busy="true"><span class="ring" aria-hidden="true"></span>Eliminando…</button>'
+      : '<button class="primary danger" data-act="adel-confirm">Eliminar dirección</button>';
+    return `<div class="scrim" data-act="adel-cancel"></div><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="adel-h"><div class="grab" data-act="adel-cancel"></div>
+    <div class="errsheet"><div class="icon calm">${IC.trash}</div><h2 id="adel-h" tabindex="-1">¿Eliminar esta dirección?</h2>
+      <p><b>${esc(d.label)}</b> · ${noOrphan(`${esc(d.detected)}. Tus pedidos anteriores no cambian.`)}</p>
+      ${d.inUse ? `<div class="sandline" role="status">${noOrphan('Es tu dirección en uso. Al eliminarla, usamos tu ubicación hasta que elijás otra.')}</div>` : ''}
+      ${d.conflict ? `<div class="sandline" role="status">${noOrphan('Esta dirección cambió en otro dispositivo. Revisá los datos y confirmá de nuevo.')}</div>`
+        : d.err ? `<p class="err" role="alert">${IC.alert}<span>${noOrphan('No pudimos eliminar la dirección. Probá de nuevo.')}</span></p>` : ''}
+      <div class="acts">${pill}<button class="btn2 wide" data-act="adel-cancel"${d.busy ? ' disabled' : ''}>Cancelar</button></div></div></div>`;
+  }
+  // C-2 (MOCKUP-capp-privacy-row v2, owner decisions 11-24): ONE row «Privacidad y términos» closing the first group of BOTH Cuentas
+  // (unconditional: every member and guest, every restaurant) and its step — frame 3 (two live rows), 3b (not loaded: the rows inert under
+  // the sand line + «Reintentar»), the in-flight note «Cargando…». l: { state: 'ready' | 'pending' | 'failed' } (the shell's ONE legal state)
+  const LEGAL_ROW = `<button class="rowbtn" data-act="legal">${IC.shield}<span class="t">Privacidad y términos</span>${IC.chev}</button>`;
+  function legalStepHtml(l) {
+    const dis = l.state === 'ready' ? '' : ' aria-disabled="true"';
+    return `<div class="flow legal"><div class="topbar"><button class="iconbtn" data-act="legal-back" aria-label="Volver">${IC.back}</button><h1>Privacidad y términos</h1><span class="sp"></span></div>
+    ${l.state === 'failed' ? '<div class="sandline act" role="status"><span>No pudimos cargar los documentos.</span><button class="retry" data-act="legal-retry">Reintentar</button></div>' : l.state === 'pending' ? '<p class="note aload" role="status">Cargando…</p>' : ''}<div class="rows">
+      <button class="rowbtn" data-act="legal-doc" data-doc="privacy"${dis}>${IC.shield}<span class="t">Política de privacidad</span>${IC.chev}</button>
+      <button class="rowbtn" data-act="legal-doc" data-doc="terms"${dis}>${IC.doc}<span class="t">Términos y condiciones</span>${IC.chev}</button></div></div>`;
+  }
+  // C-1 frames 2 / 3 / 4a / 5 (MOCKUP-capp-account-delete): ONE renderer for the confirm step. d: { points, refused, busy, error, privacy }
+  // points: false ⇒ no line; true or unknown (null) ⇒ the fallback line (advisor Q1: never a number). privacy: the https URL frozen at
+  // open, or null ⇒ no link (never a dead link, mockup Q3). refused: the server's 409 for this open (frame 3, the pill disabled)
+  function deleteStepHtml(d) {
+    const li = (mark, text, sub, cls) => `<li${cls ? ` class="${cls}"` : ''}>${mark}<span class="t">${text}${sub ? `<span>${noOrphan(sub)}</span>` : ''}</span></li>`;
+    const pill = d.busy ? '<button class="primary danger busy" data-act="del-confirm" disabled aria-busy="true"><span class="ring" aria-hidden="true"></span>Eliminando…</button>'
+      : `<button class="primary danger" data-act="del-confirm"${d.refused ? ' disabled' : ''}>Eliminar mi cuenta</button>`;
+    const before = d.refused ? `<div class="sandline" role="status">${noOrphan('Podés eliminar tu cuenta cuando termine tu pedido en curso.')}</div>`
+      : d.error ? `<p class="err" role="alert">${IC.alert}<span>${noOrphan('No pudimos eliminar tu cuenta. Probá de nuevo.')}</span></p>` : '';
+    return `<div class="flow del"><div class="topbar"><button class="iconbtn" data-act="del-back" aria-label="Volver"${d.busy ? ' disabled' : ''}>${IC.back}</button><h1>Eliminar mi cuenta</h1><span class="sp"></span></div>
+    <div class="lead"><h2>¿Eliminar tu cuenta?</h2><p>Es permanente: no se puede deshacer.</p></div>
+    <h3 class="gh">Se elimina</h3>
+    <ul class="fl">${li(IC.goes, 'Tu nombre, teléfono y correo')}${li(IC.goes, 'Tu historial de pedidos en la app')}${li(IC.goes, 'Tus favoritos y tarjetas guardadas')}${li(IC.goes, 'Tus notificaciones y preferencias')}${d.points === false ? '' : li(IC.goes, 'Perdés los puntos que tengas acumulados', '', 'pts')}</ul>
+    <h3 class="gh">Se conserva</h3>
+    <ul class="fl">${li(IC.stays, 'El registro de tus pedidos en el restaurante', 'Por sus obligaciones contables y legales')}${li(IC.stays, 'Que ya usaste el descuento de bienvenida')}${li(IC.stays, 'Tus calificaciones, ya sin tu nombre')}</ul>
+    ${legalUrl(d.privacy) ? '<button class="lnk" data-act="del-privacy">Más detalles en la Política de privacidad</button>' : ''}
+    ${before}<div class="acts">${pill}<button class="btn2 wide" data-act="del-cancel"${d.busy ? ' disabled' : ''}>Cancelar</button></div></div>`;
   }
   // G7 frame 2: «Olvidar este teléfono» — the shell's .errsheet, the calm icon, two exits
   const forgetSheetHtml = () => `<div class="scrim"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="Olvidar este teléfono"><div class="grab"></div>
@@ -551,5 +638,5 @@
   // frame 4 only when EVERY listed store answers «outside» (an unknown coverage is never counted as outside)
   const allOutOfZone = (rows, loc) => { const live = (rows || []).filter((r) => !r.gone); return !!loc && live.length > 0 && live.every((r) => covers(r.entry, loc) === false); };
 
-  return { bookOrder, homeHtml, titleOf, footHtml, legalUrl, brandLockHtml, searchHtml, ordersHtml, tabbarHtml, desknavHtml, shellWrap, neutralReturnHtml, accountGuestHtml, accountMemberHtml, forgetSheetHtml, addressesHtml, addrSheetHtml, softaskHtml, pinEditorHtml, searchModel, storeOf, ratingHtml, logoFallback, isOpen, opensText, closesText, houseDishes, mealDishes, isValue, feeHtml, covers, allOutOfZone, kmBetween, CUIS, IC, norm };
+  return { bookOrder, homeHtml, titleOf, footHtml, legalUrl, brandLockHtml, searchHtml, ordersHtml, tabbarHtml, desknavHtml, shellWrap, neutralReturnHtml, accountGuestHtml, accountMemberHtml, deleteStepHtml, legalStepHtml, forgetSheetHtml, addressesHtml, addrEditHtml, addrRefErrHtml, addrDelSheetHtml, addrSheetHtml, softaskHtml, pinEditorHtml, searchModel, storeOf, ratingHtml, logoFallback, isOpen, opensText, closesText, houseDishes, mealDishes, isValue, feeHtml, covers, allOutOfZone, kmBetween, CUIS, IC, norm };
 });

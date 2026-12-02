@@ -33,6 +33,9 @@ const stub = (rel, exportsOf) => { const p = require.resolve(rel); const real = 
 const CHARGED = [];   // the hosted stub below answers in the REAL provider shape { ok, url } (as capp-s2a's)
 stub('../whatsapp', (r) => ({ ...r, isEnabledForRestaurant: async () => false, sendMessage: async () => ({ ok: true }) }));
 stub('../pixelpay-hosted', (r) => ({ ...r, createHostedCharge: async (q) => { CHARGED.push(Number(q.amountLempiras)); return { ok: true, url: `https://pay.example/${q.pixelpayOrderId}` }; } }));
+// entry-mode r1: the member is SIGNED IN (an app order with no verified identity is a guest: cash refused, card needs a ticket). The app sends
+// its own id token; the server verifies it through test/_id-token-fixture.js (the suite has no Auth emulator)
+stub('firebase-admin/auth', (r) => require('./_id-token-fixture').authStub(r));   // the STRICT shared fixture verifier (expiry, project, the token's own claims)
 
 const app = require('../index.js');
 const admin = require('firebase-admin');
@@ -111,10 +114,11 @@ async function serve(rid) { const m = await buildPublicMenu(fs, rid, { known: ne
 const dishOf = (m) => m.dishes.filter((d) => !d.launcher && !(m.weekendOnlyCats.has(String(d.cat)) || m.pickupOnlyCats.has(String(d.cat))))[0];
 function memStorage() { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), _m: m }; }
 let PH = 0;
-const S4_MEMBER = { uid: 'u_s4' };
+// a usable id token in the app's own shape (capp-api tokenUsable reads only `exp`): header.payload.signature, exp one hour ahead
+const S4_MEMBER = { uid: 'u_s4', idToken: require('./_id-token-fixture').issue('u_s4') };
 function page(rid, storage = memStorage()) {
-  // G=B (Codex S4 r1 #1): scheduling requires an account — a member WITHOUT an id token: the app's account rule passes, and no
-  // token is sent (the server sees a guest; its own scheduled-order account check is 3a's, not here)
+  // G=B (Codex S4 r1 #1): scheduling requires an account — a signed-in member: the app's account rule passes and the transport attaches the id
+  // token (entry-mode r1: without it the server sees an app GUEST, who cannot pay cash)
   const api = A.createApi({ member: () => S4_MEMBER, config: { restaurantId: rid, orderIdPrefix: 'TS', pendingPayKey: `${rid}_s4_pending_pay`, hours: APP_HOURS, schedulingLive: true,
     endpoints: Object.fromEntries(Object.keys(ROUTES).map((k) => [k, `${BASE}/${k}`])) }, fetch: (u, i) => sherpa.fetch(u, i), storage, sleep: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 50))) });
   return { api, storage, rid, reload: () => page(rid, storage) };

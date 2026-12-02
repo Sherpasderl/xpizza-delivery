@@ -40,6 +40,45 @@ export const ORDER_STATUS = {
   CANCELLED: 'cancelled'
 };
 
+// V-6 lost-acknowledgement (#432-2): a delivered commit that landed but whose client ACK was lost must be an
+// idempotent success on retry — never an error (the server deletes both task legs on the delivered edge) and never
+// a denied rewrite of the write-once `delivered_by_driver_uid`. This predicate is the proof the completion already
+// happened: the order is in a delivered-terminal state AND attributed to THIS driver. Fail-safe — any missing piece
+// (no order, no attribution, no driverId, a non-terminal/foreign status) is NOT "me", so a real completion proceeds
+// and another driver's delivery (V6-D-FOREIGN) still errors. 5f's contract: status ∈ {delivered, completed}.
+export function isDeliveredByMe(order, driverId) {
+  if (!order || !driverId) return false;
+  if (order.status !== ORDER_STATUS.DELIVERED && order.status !== 'completed') return false;
+  return order.delivered_by_driver_uid === driverId;
+}
+
+// Recover the order id from a task id once the server deleted the task (the lost-ack retry has only the id). A task
+// leg id is `{oid}_delivery` / `{oid}_pickup`; the oid itself may contain underscores, so strip ONLY the trailing
+// leg suffix. Returns null for an unrecognized shape (then there is no order to check and today's error stands).
+export function orderIdFromTaskId(taskId) {
+  if (typeof taskId !== 'string') return null;
+  const m = taskId.match(/^(.+)_(?:delivery|pickup)$/);
+  return m ? m[1] : null;
+}
+
+// V-6 completion revalidation (Codex #446 P1-2 + #491 P2): the PIN gate can be open a long time, during which the
+// delivery may be cancelled, reassigned or deleted, or the client's active pointer may move. This decides whether the
+// SAME delivery is still safe to complete RIGHT before the money write: the task must EXIST, be owned by this driver,
+// be ACTIONABLE (accepted/in_progress — never a cancelled/completed/reassigned/deleted leg), AND the active pointer
+// must still select THIS delivery. #491 P2: the pointer check MATCHES the pre-existing render/swipe fallback
+// drv2PointerStillBound (`!ptr || ptr === taskId`) — a null / absent pointer is the steady-state "this active
+// delivery is selected" and MUST pass (rejecting it silently blocked the PIN-OFF completion that works today, a
+// rule-27 regression). A pointer naming a DIFFERENT task (moved) is rejected here; a pointer that was CLEARED during
+// the wait (taskId → null) is caught by the caller's before/after pointer snapshot, not here (this function only sees
+// the current pointer). `task` = the current /tasks/{taskId} record (undefined when deleted), `pointer` =
+// current_task_id. Statuses are the 5f/app literals.
+export function deliveryStillActionable(task, driverId, pointer, taskId) {
+  if (!task || !driverId || !taskId) return false;
+  if (task.assigned_driver_id !== driverId) return false;
+  if (task.status !== 'accepted' && task.status !== 'in_progress') return false;
+  return pointer == null || pointer === taskId;
+}
+
 /**
  * PURE builder for completeTask's atomic multi-path update — the single delivery writer. `now` is the value
  * for the time fields (serverTimestamp() in production; a number in tests). For DELIVERY tasks it marks the
