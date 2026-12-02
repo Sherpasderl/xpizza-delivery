@@ -2188,7 +2188,7 @@
   .nlabel#navadmlabel.hidden{display:none}
   .adm-tag{font-size:11px;letter-spacing:.06em;font-weight:700;color:var(--mint-text);background:var(--mint-soft);border:1px solid var(--mint-line);border-radius:999px;padding:2px 7px;text-transform:none}   /* mint = Sherpa-only (pastel chips 11-12) */
   .nav.adm.on{box-shadow:inset 3px 0 0 var(--mint-text)}
-  .mn .adm-tag{font-size:8.5px}
+  .mn .adm-tag{font-size:8.5px;margin-left:6px}
   .envio h1{display:flex;align-items:center;flex-wrap:wrap}
   .envio h1:focus{outline:none}
   .envio .epill{display:inline-flex;align-items:center;gap:6px;font-weight:750;padding:3px 9px;border-radius:999px;border:1px solid var(--mint-line);white-space:nowrap;font-family:var(--body);color:var(--mint-text);background:var(--mint-soft);border-color:var(--mint-line);margin-left:14px;font-size:12px;letter-spacing:.02em}

@@ -1087,3 +1087,11 @@ test('Codex HIGH r1 P2: the session boundary clears ALL v3 state — a dirty lim
   assert.ok(P.mods.envio._envioState.loaded, 'the next admin\'s GET is adopted (no keepDraft from the previous session)');
   assert.equal(maxIn(P).value, '5', 'the stored value — never the previous admin\'s edit');
 });
+
+test('16b (owner 11-12; SBS 11-30): the mobile chip\'s «Admin» pill keeps a gap from its label — .mnav .mn is flex, so the " " text node collapses', () => {
+  const css = readFileSync(join(DIR, 'styles.css'), 'utf8');
+  assert.match(css, /\.mnav \.mn\{[^}]*display:flex/, 'premise: the chip is a flex row (a whitespace text node is no gap there)');
+  const rule = css.match(/\n\s*\.mn \.adm-tag\{([^}]*)\}/);
+  assert.ok(rule, 'the chip pill rule exists');
+  assert.match(rule[1], /margin-left:6px/, '«Envío» never touches «Admin» at 390 px');
+});
