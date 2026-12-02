@@ -72,7 +72,7 @@ ok('no handler, gate or member check decides from the client deployment header; 
   const INV = require('./tools/entrymode-module-inverse'); const cp = require('child_process');
   const base = cp.execFileSync('git', ['show', `${INV.BASE}:xpizza-functions/index.js`], { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 27 });
   assert.notStrictEqual(src, base, 'non-vacuity — index.js carries the entry-mode edits');
-  assert.strictEqual(INV.unapplyEntryMode('index.js', src), base, `🔴 index.js minus the entry-mode hunks is not ${INV.BASE}:index.js`);
+  assert.strictEqual(INV.unapplyEntryMode('index.js', require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule('index.js', src)), base, `🔴 index.js minus the entry-mode hunks is not ${INV.BASE}:index.js`);
   for (const h of INV.HUNKS) { const k = Math.floor(h.now.length / 2); assert.throws(() => INV.unapplyEntryMode('index.js', src.replace(h.now, h.now.slice(0, k) + '\u0000' + h.now.slice(k + 1))), /occurs 0 times/, '🔴 a byte inside a hunk is not noticed'); }
   ok(`tools/entrymode-module-inverse: ${INV.HUNKS.length} hunks return index.js to ${INV.BASE} byte-for-byte; a tampered hunk is refused`);
 }

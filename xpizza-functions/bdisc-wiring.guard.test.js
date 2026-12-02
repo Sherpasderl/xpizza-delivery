@@ -12,7 +12,7 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const git = (args) => execFileSync('git', args, { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 27 });
 assert.deepStrictEqual([...FILES].sort(), ['index.js'], 'BDISC: the owned files');
 for (const F of FILES) {
-  const raw = fs.readFileSync(path.join(__dirname, F), 'utf8');
+  const raw = require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule(F, fs.readFileSync(path.join(__dirname, F), 'utf8'));
   const disk = require('./tools/psweep-module-inverse').unapplyPsweepModule(F, require('./tools/entrymode-module-inverse').unapplyEntryMode(F, raw));   // asm15: psweep shares index.js and both layers sit on the assembly tip (BASE), so the pin peels psweep first (disjoint hunks)
   const base = git(['show', `${BASE}:xpizza-functions/${F}`]);
   assert.notStrictEqual(disk, base, `BDISC: non-vacuity — ${F} carries the bdisc hunks`);

@@ -17,7 +17,7 @@ assert.ok(FILES.length >= 1 && HUNKS.length >= 1, 'PRIVACY: non-vacuity — the 
 // shape). The privacy hunks, MANIFEST and inverse are unchanged; a planted privacy-hunk change still goes RED (proof in the merge message).
 const laterLayers = (F, src) => require('./tools/post-asm11-layers').stripPostAsm11(F, require('./tools/psweep-module-inverse').unapplyPsweepModule(F, require('./tools/bdisc-module-inverse').unapplyBdiscModule(F, /* #10 + bulk «Descartar» (5f, asm15) */ require('./tools/memberreads-module-inverse').unapplyAfter(F, require('./tools/mrr-module-inverse').unapplyMrrModule(F, require('./tools/cpark-module-inverse').unapplyCparkModule(F, require('./tools/ratt-module-inverse').unapplyRattModule(F, src))), '099c280e4'))));   // asm13: + 5f review's mrr / cpark / ratt (disjoint on index.js)   // + step 07: the post-asm11 hook (order-owner)
 for (const F of FILES) {
-  const disk = fs.readFileSync(path.join(__dirname, F), 'utf8');
+  const disk = require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule(F, fs.readFileSync(path.join(__dirname, F), 'utf8'));
   const base = git(['show', `${baseOf(F)}:xpizza-functions/${F}`]);   // asm12 step 04 (RULING A): cards.js = BASE + cardclean (c41b29ce6)
   assert.notStrictEqual(disk, base, `PRIVACY: non-vacuity — ${F} carries the privacy hunks`);
   assert.strictEqual(laterLayers(F, unapplyPrivacyModule(F, disk)), base, `PRIVACY: 🔴 ${F} minus the privacy hunks (and the later train layers) is not ${baseOf(F)}:${F}`);
