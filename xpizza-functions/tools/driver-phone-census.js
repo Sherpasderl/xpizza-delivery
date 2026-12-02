@@ -17,7 +17,7 @@ const parsed = C.parseArgs(process.argv.slice(2));
 if (!parsed.ok) { console.error(`driver-phone-census: REFUSED — ${parsed.error}`); process.exit(2); }
 const PROJECT_REFUSAL = 'driver-phone-census: REFUSED — state the project once, as this repo\'s own (.firebaserc): --project <id>';
 try { resolveProject({ requireFlag: true }); }
-catch (e) { console.error(PROJECT_REFUSAL); process.exit(2); }
+catch (e) { console.error(PROJECT_REFUSAL); console.error('project_guard_refused: nothing was read and nothing was written.'); process.exit(2); }   // the shared marker every owner CLI's project refusal carries (catalog/project-guard.test.js)
 const PROJECT_ID = requireProject({ requireFlag: true });   // --project mandatory, before any client
 const { RTDB_URL } = require('../catalog/mirror-rtdb');
 
