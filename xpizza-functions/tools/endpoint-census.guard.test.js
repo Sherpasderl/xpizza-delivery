@@ -27,7 +27,8 @@ const SIG = {
   // constructs the Admin app TRANSITIVELY: loads index.js / lib/admin.js (the default app is created at require time)
   index: /require\(\s*['"`](?:\.\.?\/)+(?:index(?:\.js)?|lib\/admin(?:\.js)?)['"`]\s*\)/,
   env: /_EMULATOR_HOST|_EMULATOR_ADDRESS|FIREBASE_EMULATOR_HUB|FUNCTIONS_EMULATOR\b|FB_DATABASE_URL/,
-  http: (s) => /CREATEORDER_URL|INGEST_URL|cloudfunctions\.net|us-central1\//.test(s) && /fetch\(|request\(|\.post\(/.test(s),
+  // a fetch call by ANY name: an injected client (`fetchFn(`, P2a probe) is still an HTTP executable
+  http: (s) => /CREATEORDER_URL|INGEST_URL|cloudfunctions\.net|us-central1\//.test(s) && /fetch[A-Za-z0-9_]*\(|request\(|\.post\(/.test(s),
 };
 function discover() {
   const out = new Map();
@@ -183,6 +184,7 @@ const D = {
   [F('tools/deploy-env-guard.js')]: 'lib: reads deploy env KEY NAMES only, no client',
   [F('tools/secret-env.js')]: 'lib: R3 credential scrub — names env KEYS (and reads .env KEY NAMES only) to DELETE them from a test process env; no client, no value read or printed',
   [F('tools/portal-latency-probe.js')]: 'prod-measurement: HTTP to the DEPLOYED functions by design (token-authenticated); no Admin client, emulator vars do not reach it',
+  [F('tools/portal-latency-probe.test.js')]: 'unit: the probe over an INJECTED fetch that forwards to its own 127.0.0.1 server (the pinned destination is only an asserted string); its probe-run CLI children run under tools/egress-guard.js (loopback-only) and only into pre-request refusals; summarize / warm-guard children have no request path (local files + the fake gcloud) — no request leaves loopback, no credential',
   // tests that never contact a database (fakes / stubs / text), each verified
   [F('rtdb-init.test.js')]: 'unit: proven loopback-only, off-band (emulator-endpoint.test cell 8)',
   // INTL codex r1 #2 — the real requestOtp in-process over a STUBBED getDatabase (every read hangs; the first reservation throws), no send reached
