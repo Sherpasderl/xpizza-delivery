@@ -1,0 +1,60 @@
+'use strict';
+// delivery-pin-decision.guard.test.js — the static guard the rollout CLI ships behind (PLAN-5f-pin-config-validator-rollout r1 §3):
+// `canary_ok` cannot exist in a tree where the PIN decision still trusts a client header. The decision's two modules read the order
+// snapshot's RESOLVED mode (entry-mode.js normalizes the body the snapshot is built from) and never the deployment evidence; and the
+// setting has ONE validator (no second domain anywhere). Run: node delivery-pin-decision.guard.test.js
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
+const read = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
+const code = (f) => read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');   // comments may name the old evidence
+
+for (const f of ['delivery-pin.js', 'order-private.js', 'delivery-pin-config.js', 'delivery-pin-admin.js']) {
+  assert.ok(!/client_deployment|clientHdr|x-client-deployment|CAPP_DEPLOYMENT|isAppDeployment/.test(code(f)), `🔴 ${f} reads the client's deployment evidence again`);
+}
+const dp = code('delivery-pin.js');
+assert.ok(/const appDelivery = \(snap\) => !!snap && typeof snap === 'object' && snap\.mode !== 'direct' && snap\.order_type === 'delivery';/.test(dp), '🔴 appDelivery is the resolved-mode predicate');
+assert.ok(/const decide = \(snapshot, cfg\) => appDelivery\(snapshot\) && /.test(dp), '🔴 decide() starts from appDelivery');
+assert.ok(/DP\.appDelivery\(snap\)/.test(code('order-private.js')), '🔴 placementFields takes the same predicate');
+ok('the PIN decision (delivery-pin.js, order-private.js) reads the snapshot\'s resolved mode, never a client header');
+
+// ONE validator: the domain's numbers live in delivery-pin-config.js only
+assert.ok(/PC\.effective\(raw\)/.test(dp) && !/isSafeInteger\(x\) && x >= 3 && x <= 10/.test(dp) && !/okCents/.test(dp), '🔴 the readers go through delivery-pin-config (no second copy of a domain check)');
+for (const f of ['delivery-pin.js', 'delivery-pin-admin.js', 'order-private.js', 'delivery-pin-endpoints.js']) {
+  assert.ok(!/\b(150000|2000000)\b/.test(code(f)) && !/>= ?3\b[^\n]*<= ?10\b/.test(code(f)), `🔴 ${f} restates the setting's domain`);
+}
+const admin = code('delivery-pin-admin.js');
+assert.ok(!/function validate\(/.test(admin) && /PC\.parseRequest\(req\.body\)/.test(admin), '🔴 the writer has its own validator again');
+ok('one validator: the writers and the readers take the domain from delivery-pin-config.js');
+
+// the rollout node has exactly two writers, and the callable is not one of them
+assert.ok(!/rollout:/.test(admin.slice(admin.indexOf('async function setDeliveryPinConfig'), admin.indexOf('return { getDeliveryPinConfig, setDeliveryPinConfig }'))), '🔴 setDeliveryPinConfig writes the rollout');
+assert.ok(/next = \{[^\n]*rollout: \{ stage,/.test(admin.slice(admin.indexOf('async function setRolloutCore'))), '🔴 the stage is written by setRolloutCore');
+const idx = code('index.js');
+assert.ok(!/setRolloutCore/.test(idx), '🔴 the stage move is exported as a function: it is the owner\'s CLI only');
+assert.ok(/makePinAdmin\(\{ verifyIdToken: \(t\) => getAuth\(\)\.verifyIdToken\(t\), getDatabase, readRegistry: \(\) => restaurantRegistry\(\)\.readNow\(\) \}\)/.test(idx), '🔴 the callable is wired with the FRESH registry read');
+assert.ok(/await require\('\.\/delivery-pin-config-audit'\)\.projectPending\(db\);/.test(idx), '🔴 the daily sweep projects the pending audit payloads');
+ok('the stage has one writer (the owner\'s CLI core), never an export; the callable gets the fresh registry; the sweep projects pending audit');
+
+// no rules change: the three rules files this slice could touch are byte-identical to the base it was built on
+{
+  const cp = require('child_process'); const root = path.join(__dirname, '..');
+  const BASE = fs.readFileSync(path.join(__dirname, 'tools', 'pin-rollout-base.txt'), 'utf8').trim();
+  for (const f of ['xpizza-reference/database.rules.json', 'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']) {
+    const base = cp.execFileSync('git', ['show', `${BASE}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });
+    assert.strictEqual(fs.readFileSync(path.join(root, f), 'utf8'), base, `🔴 ${f} differs from ${BASE}: this slice changes no rule`);
+  }
+  ok(`no rules change: the three rules files are byte-identical to ${BASE}`);
+}
+// the slice's inverse for index.js (consumed by the own pins of the per-site layers that landed before it: entry-mode, psweep, bdisc)
+{
+  const INV = require('./tools/pinrollout-module-inverse'); const cp = require('child_process');
+  const raw = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+  const base = cp.execFileSync('git', ['show', `${INV.BASE}:xpizza-functions/index.js`], { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 27 });
+  assert.notStrictEqual(raw, base, 'non-vacuity — index.js carries the pin-rollout edits');
+  assert.strictEqual(INV.unapplyPinRollout('index.js', raw), base, `🔴 index.js minus the pin-rollout hunks is not ${INV.BASE}:index.js`);
+  for (const h of INV.HUNKS) { const k = Math.floor(h.now.length / 2); assert.throws(() => INV.unapplyPinRollout('index.js', raw.replace(h.now, h.now.slice(0, k) + '\u0000' + h.now.slice(k + 1))), /occurs 0 times/, '🔴 a byte inside a hunk is not noticed'); }
+  ok(`index.js minus the ${INV.HUNKS.length} pin-rollout hunks is ${INV.BASE}:index.js byte-for-byte; a changed byte is refused`);
+}
+console.log(`delivery-pin-decision.guard: OK (${n})`);

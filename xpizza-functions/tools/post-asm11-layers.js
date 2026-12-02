@@ -12,7 +12,7 @@
 // always peels first (innermost of all), so per-site layers see a raw read minus only the post-asm11 hunks.
 const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 'staff-push-s2', 'staff-push-b3']);
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 'staff-push-s2', 'staff-push-b3', 'pin-rollout']);
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -455,11 +455,25 @@ const INNER = Object.freeze([
   "was": "\n  async (req, res) => {\n    try {\n      if (req.method !== 'POST') return res.status(405).json({ ok: false });\n      const idTok = req.get('x-firebase-id-token');\n      if (!idTok) return res.status(401).json({ ok: false });\n      let dec;\n      try { dec = await getAuth().verifyIdToken(idTok); }\n      catch (_) { return res.status(401).json({ ok: false }); }\n      if (!dec || dec.customer !== true || !dec.uid) return res.status(403).json({ ok: false });\n      const uid = dec.uid;   // only ever the CALLER's own account — a client can't pass someone else's uid\n      const db = getDatabase();\n      const pHash = (await db.ref(`user_profiles/${uid}/phone_hash`).get()).val();\n      await SE.deleteAccountCore(db, ACCOUNT, { uid, phoneHash: pHash, now: Date.now() });   // signup BC2: tombstone first, today's removals, auth_links\n      console.log(`deleteAccount: cleared account ${uid}`);\n      return res.status(200).json({ ok: true });\n    } catch (e) {\n      console.error('deleteAccount', e);\n      return res.status(500).json({ ok: false });\n    }\n  }\n"
  },
  {
+  "layer": "pin-rollout",
+  "label": "index.js — pin-rollout (PLAN-5f-pin-config-validator-rollout): the daily sweep projects the pending PIN audit payloads",
+  "file": "index.js",
+  "now": "\n    const db = getDatabase(); await require('./delivery-pin-config-audit').projectPending(db);   // the PIN setting's audit records a failed projection left pending (never throws)\n",
+  "was": "\n    const db = getDatabase();\n"
+ },
+ {
   "layer": "account-delete-s3",
   "label": "index.js:7527 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4)",
   "file": "index.js",
   "now": "\n    // S-3 (r3 §4.6): every requested account completes once nothing blocks; an inactive account with an order in progress is skipped\n    const sw = await require('./account-delete').sweepAccounts(db, snap.val(), cutoff, Date.now());\n    const count = sw.removed;\n    if (sw.requestedDone || sw.skipped) console.log(`pruneInactiveAccounts: ${sw.requestedDone} requested deletion(s) completed, ${sw.skipped} skipped (order in progress)`);\n",
   "was": "\n    let count = 0;\n    for (const c of ACCOUNT.pruneCandidates(snap.val(), cutoff)) {\n      if (await SE.deleteAccountCore(db, ACCOUNT, { uid: c.uid, phoneHash: c.phoneHash, now: Date.now(), sweepCutoff: cutoff })) count++;\n    }\n"
+ },
+ {
+  "layer": "pin-rollout",
+  "label": "index.js — pin-rollout (PLAN-5f-pin-config-validator-rollout): the daily sweep projects the pending PIN audit payloads",
+  "file": "index.js",
+  "now": "\nconst PIN_ADMIN = require('./delivery-pin-admin').makePinAdmin({ verifyIdToken: (t) => getAuth().verifyIdToken(t), getDatabase, readRegistry: () => restaurantRegistry().readNow() });\n",
+  "was": "\nconst PIN_ADMIN = require('./delivery-pin-admin').makePinAdmin({ verifyIdToken: (t) => getAuth().verifyIdToken(t), getDatabase });\n"
  },
  {
   "layer": "rtdb-gate",

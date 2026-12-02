@@ -7522,7 +7522,7 @@ exports.deleteAccount = onRequest(
 exports.pruneInactiveAccounts = onSchedule(
   { schedule: 'every 24 hours', timeZone: 'America/Tegucigalpa', region: 'us-central1', timeoutSeconds: 120, memory: '256MiB' },
   async () => {
-    const db = getDatabase();
+    const db = getDatabase(); await require('./delivery-pin-config-audit').projectPending(db);   // the PIN setting's audit records a failed projection left pending (never throws)
     const snap = await db.ref('user_profiles').get();
     /* signup:begin prune-residual */
     if (!snap.exists()) {   // codex build r1 P2-10: the residual cleanup runs even when no profiles remain
@@ -7975,7 +7975,7 @@ exports.pinOnOrderStatus = onValueWritten({ ref: '/orders/{orderId}/status', reg
   try { await require('./delivery-pin').pinOnOrderStatus(getDatabase(), event.params.orderId, status, Date.now()); if (require('./sweep-pending').HEAL_TERMINAL_STATUSES.has(status)) await require('./order-private').revokeGuestKeys(getDatabase(), event.params.orderId); } catch (e) { console.error('pinOnOrderStatus: purge failed', e && e.code ? e.code : 'error'); throw e; }
 });
 // the PIN setting in the portal's Sherpa-admin area (the Envío gate admit(), CAS on version; the portal field is portal-ui's)
-const PIN_ADMIN = require('./delivery-pin-admin').makePinAdmin({ verifyIdToken: (t) => getAuth().verifyIdToken(t), getDatabase });
+const PIN_ADMIN = require('./delivery-pin-admin').makePinAdmin({ verifyIdToken: (t) => getAuth().verifyIdToken(t), getDatabase, readRegistry: () => restaurantRegistry().readNow() });
 exports.getDeliveryPinConfig = onRequest({ region: 'us-central1', cors: require('./portal/origins').PORTAL_ORIGINS, timeoutSeconds: 30, memory: '256MiB', maxInstances: 2 }, PIN_ADMIN.getDeliveryPinConfig);
 exports.setDeliveryPinConfig = onRequest({ region: 'us-central1', cors: require('./portal/origins').PORTAL_ORIGINS, timeoutSeconds: 30, memory: '256MiB', maxInstances: 2 }, PIN_ADMIN.setDeliveryPinConfig);
 // §P the owner-checked private read (PLAN-capp-v6-gaps-r4 §P): the PIN + the consenting driver's phone, to the order's owner only

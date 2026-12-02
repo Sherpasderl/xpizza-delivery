@@ -107,6 +107,10 @@ const D = {
     'extras-export-live',
     // INTL PHONE S-core step 3 — the READ-ONLY phone census (counts only) the owner runs before flipping config/phone_wire_strict
     'phone-census',
+    // PIN ROLLOUT (PLAN-5f-pin-config-validator-rollout) — the owner's rollout-stage CLI (dry run unless --apply; its one write is the
+    // core's transaction) and the READ-ONLY pre-deploy preflight (one read, classifications and counts only): each runs
+    // requireProject({ requireFlag: true }) first, before any client
+    'set-delivery-pin-rollout', 'delivery-pin-preflight',
     // DISH PHOTOS A2 step 12b — the owner's one-time legacy backfill (dry run + contact sheet; --apply owner-only): requireProject({ requireFlag: true }) first
     'photos-legacy-backfill',
     // DISH PHOTOS E4 (3) — the owner's real-GCS create-only acceptance check (--yes writes ONE throwaway object, deletes only its own

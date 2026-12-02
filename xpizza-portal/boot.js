@@ -12,6 +12,7 @@
   import './team.js';     // PLAN-portal-team-invites T-b: «Equipo de trabajo», registered on the shell (after shell.js, before the first nav render)
   import './marketing.js';   // MOCKUP-portal-marketing v5 (owner 11-14): «Marketing» › Ofertas, registered on the shell's 'Negocio' group
   import './envio.js';    // ENVÍO (PLAN-portal-envio-step1 r2): the Sherpa-admin delivery-fee screen, registered on the shell's 'Sherpa' group
+  import './pin.js';      // G6 «Entrega con PIN» (PLAN-portal-g6-sherpa-admin r1 §2.8): the platform-wide delivery-PIN setting, after «Envío»
   import './pubreq.js';   // PLAN-portal-team-invites T-d: the owner's publish-request banner + Productos badge, and the manager's «Enviado» toast
 
   const $ = (id) => document.getElementById(id);
