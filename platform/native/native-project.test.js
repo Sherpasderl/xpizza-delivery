@@ -55,6 +55,14 @@ const boolOf = (d) => (fs.readFileSync(path.join(NA, 'android', 'res', d, 'bools
 assert.deepStrictEqual([boolOf('values'), boolOf('values-night')], ['true', 'false'], '🔴 the bars\' icons: dark on light, light on dark (values-night)');
 ok('Android colours: page_bg = capp.css --page-bg and splash_bg = Celeste / Noche, each with its values-night pair; light_bars true / false');
 
+// C-4 (the first Gradle build, 12-02): aapt2 refuses «--» inside an XML comment (XML 1.0 §2.5), and no static read caught it.
+const xmlFiles = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? xmlFiles(path.join(d, e.name)) : /\.(xml|xcprivacy|svg|storyboard|plist)$/.test(e.name) ? [path.join(d, e.name)] : []);
+const shipped = xmlFiles(NA);
+assert.ok(shipped.filter((f) => f.endsWith('colors.xml')).length === 2 && shipped.some((f) => f.endsWith('.svg')), 'premise: the scan reaches the colour resources and the brand art');
+const badComments = shipped.flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(/<!--([\s\S]*?)-->/g)].filter((m) => m[1].includes('--') || m[1].endsWith('-')).map(() => path.relative(NA, f)));
+assert.deepStrictEqual(badComments, [], '🔴 no shipped XML comment contains «--» (aapt2: "The string \\"--\\" is not permitted within comments")');
+ok(`every shipped XML resource (${shipped.length} files) is comment-legal: no «--» inside a comment`);
+
 const st = A.patchStyles(T('android/styles.xml'));
 const styleOf = (name) => (st.match(new RegExp(`<style name="${name.replace(/\./g, '\\.')}" parent="([^"]+)">([\\s\\S]*?)</style>`)) || []);
 const [, appParent, appBody] = styleOf('AppTheme.NoActionBar'), [, launchParent, launchBody] = styleOf('AppTheme.NoActionBarLaunch');

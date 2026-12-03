@@ -49932,5 +49932,20 @@
   "kills_with": [
    "PUSH-CHANNELS: a failing createChannel never blocks the registration"
   ]
+ },
+ {
+  "id": "c4n-18",
+  "slice": "c4native",
+  "label": "C-4 (first Gradle build): a colour resource's comment carries «--» (aapt2 refuses the file)",
+  "file": "../customer-app-native/native-assets/android/res/values-night/colors.xml",
+  "from": "capp.css page-bg token (dark)",
+  "to": "capp.css --page-bg (dark)",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "no shipped XML comment contains «--»"
+  ]
  }
 ]
