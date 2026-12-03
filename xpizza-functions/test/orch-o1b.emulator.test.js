@@ -85,6 +85,7 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
   // ── seed through the real writers ──
   await db.ref(`platform_admins/${ADMIN}`).set(true);   // as the owner's CLI grants it
   await db.ref('platform_config').set({ membership_writes_enabled: true, handheld_pairing_enabled: true, service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } });
+  await require('./_seed-id-claims').seedIdClaims(db, require('firebase-admin/firestore').getFirestore());   // G7a A0: the owner's REAL id-claim seed (RTDB + the Firestore restaurants ids), before the first create
   const cb = await S.createBrandWithDraft(db, { brandId: 'tb_nuevo', brandName: 'Nuevo', input: { location_name: 'Centro', phone: '+50431234567', hours: H7, prep_default_min: 20 }, opId: 'create_tb_nuevo', callerUid: 'sherpa', now: Date.now() });
   assert.deepStrictEqual(cb, { ok: true, rid: 'tb_nuevo_centro' });
   const cli = { kind: 'cli', operator: 'orch-o1b-test' };   // the roster's CLI actor shape (as test/portal-ops.emulator.test.js)

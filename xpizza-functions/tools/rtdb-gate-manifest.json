@@ -101,6 +101,18 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "branches/id-claims.js|seeded|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "branches/id-claims.js|ownsClaim|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "branches/id-claims.js|releaseClaim|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "branches/readiness-readers.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -1421,6 +1433,17 @@
    "portal/branch-lifecycle-core.js|deleteBranchDraftCore > branches/drafts.js|draftBinding > branches/drafts.js|val",
    "portal/ops-core.js|getMyBranchesCore > portal/branch-read-model.js|extendE1 > branches/drafts.js|draftsOfBrand > branches/drafts.js|draftBinding > branches/drafts.js|val",
    "portal/ops-core.js|getMyBranchesCore > portal/branch-read-model.js|extendE1 > branches/drafts.js|draftsOfBrand > branches/drafts.js|val"
+  ],
+  "branches/id-claims.js|ownsClaim": [
+   "branches/branch-store.js|create_draft > branches/id-claims.js|ownsClaim"
+  ],
+  "branches/id-claims.js|releaseClaim": [
+   "branches/branch-store.js|create_draft > branches/id-claims.js|releaseClaim",
+   "branches/branch-store.js|delete_draft > branches/id-claims.js|releaseClaim"
+  ],
+  "branches/id-claims.js|seeded": [
+   "branches/branch-store.js|create_draft > branches/id-claims.js|claimId > branches/id-claims.js|seeded",
+   "branches/branch-store.js|create_draft > branches/id-claims.js|seeded"
   ],
   "branches/readiness-readers.js|val": [
    "branches/readiness-readers.js|teamCount > branches/readiness-readers.js|val"

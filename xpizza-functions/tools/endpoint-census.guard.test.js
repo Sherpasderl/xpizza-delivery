@@ -119,6 +119,9 @@ const D = {
     'set-delivery-pin-rollout', 'delivery-pin-preflight',
     // V-7 driver phone census — READ-ONLY, counts only (drivers the customer app can be given a dialable number for)
     'driver-phone-census',
+    // G7a A0 — the owner's one-time id-claim seed (dry run unless --apply; create-once claims, then the marker):
+    // requireProject({ requireFlag: true }) first, before any client
+    'id-claims-seed',
     // DISH PHOTOS A2 step 12b — the owner's one-time legacy backfill (dry run + contact sheet; --apply owner-only): requireProject({ requireFlag: true }) first
     'photos-legacy-backfill',
     // DISH PHOTOS E4 (3) — the owner's real-GCS create-only acceptance check (--yes writes ONE throwaway object, deletes only its own

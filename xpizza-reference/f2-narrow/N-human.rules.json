@@ -338,6 +338,14 @@
       ".read": false,
       ".write": false
     },
+    "id_claims": {
+      ".read": false,
+      ".write": false
+    },
+    "id_claims_meta": {
+      ".read": false,
+      ".write": false
+    },
     "brand_branch_names": {
       ".read": false,
       ".write": false
