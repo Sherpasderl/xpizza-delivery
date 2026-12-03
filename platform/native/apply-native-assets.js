@@ -73,6 +73,11 @@ const TEMPLATE_SPLASH_PNGS = ['splash-2732x2732.png', 'splash-2732x2732-1.png', 
 const ICON_BG = require('./brand-assets.js').COLORS.icon_background;
 const patchAdaptive = (what) => (xml) => once(xml, '</adaptive-icon>', '    <monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>\n</adaptive-icon>', what);
 const patchIconBg = (xml) => once(xml, '<color name="ic_launcher_background">#FFFFFF</color>', `<color name="ic_launcher_background">${ICON_BG}</color>`, 'ic_launcher_background.xml');
+// Codex #596 P2-2: Firebase's «prevent auto-initialization» — no token until register() (the push flag on + the member's consent)
+// turns auto-init on; no analytics (no plan collects any)
+const patchManifest = (xml) => once(xml, '        android:theme="@style/AppTheme">\n', '        android:theme="@style/AppTheme">\n\n        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />\n        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />\n', 'AndroidManifest.xml');
+// Codex #596 P3: the template's instrumented test asserts Capacitor's sample package — this app's id instead
+const patchExampleTest = (appId) => (java) => once(java, 'assertEquals("com.getcapacitor.app", appContext.getPackageName());', `assertEquals("${validAppId(appId)}", appContext.getPackageName());`, 'ExampleInstrumentedTest.java');
 const ICON_DENSITIES = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi'];   // the template's lower densities (xxxhdpi is replaced, not removed)
 const APP_ICONS = [['AppIcon-1024.png', 'ios-icon-1024.png', null], ['AppIcon-dark-1024.png', 'ios-icon-dark-1024.png', 'dark'], ['AppIcon-tinted-1024.png', 'ios-icon-tinted-1024.png', 'tinted']];
 function appIconContents() {
@@ -93,6 +98,8 @@ function planFor({ appId, android, ios, png }) {
     if (png) out.push({ rel: `${res}/drawable-xxxhdpi/splash_icon.png`, put: need('android-splash-icon-light-960.png') }, { rel: `${res}/drawable-night-xxxhdpi/splash_icon.png`, put: need('android-splash-icon-dark-960.png') });
     out.push({ rel: `android/app/src/main/java/${validAppId(appId).split('.').join('/')}/MainActivity.java`, edit: () => mainActivity(appId), accept: [generatedMainActivity(appId)] });
     out.push({ rel: `android/app/src/main/java/${validAppId(appId).split('.').join('/')}/AppSettingsPlugin.java`, put: appSettingsPlugin(appId) });
+    out.push({ rel: 'android/app/src/main/AndroidManifest.xml', edit: patchManifest, accept: [tpl('android/AndroidManifest.xml')] });
+    out.push({ rel: 'android/app/src/androidTest/java/com/getcapacitor/myapp/ExampleInstrumentedTest.java', edit: patchExampleTest(appId), accept: [tpl('android/ExampleInstrumentedTest.java')] });
     for (const x of ['ic_launcher.xml', 'ic_launcher_round.xml']) out.push({ rel: `${res}/mipmap-anydpi-v26/${x}`, edit: patchAdaptive(x), accept: [tpl(`android/${x}`)] });
     out.push({ rel: `${res}/values/ic_launcher_background.xml`, edit: patchIconBg, accept: [tpl('android/ic_launcher_background.xml')] });
     if (png) {

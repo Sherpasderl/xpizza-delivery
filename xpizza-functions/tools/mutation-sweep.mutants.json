@@ -49947,5 +49947,95 @@
   "kills_with": [
    "no shipped XML comment contains «--»"
   ]
+ },
+ {
+  "id": "c4n-19",
+  "slice": "c4native",
+  "label": "Codex #596 P2-1: push is put on the bridge whatever Firebase's state (no google-services.json ⇒ register() crashes natively)",
+  "file": "../customer-app-native/native-assets/android/java/MainActivity.java.tmpl",
+  "from": "getIdentifier(\"google_app_id\", \"string\", getPackageName()) != 0;",
+  "to": "getIdentifier(\"google_app_id\", \"string\", getPackageName()) >= 0;",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "PUSH-GATE: Firebase readiness"
+  ]
+ },
+ {
+  "id": "c4n-20",
+  "slice": "c4native",
+  "label": "Codex #596 P2-1: the unconfigured build keeps PushNotifications in the plugin list",
+  "file": "../customer-app-native/native-assets/android/java/MainActivity.java.tmpl",
+  "from": "if (a == null || !\"PushNotifications\".equals(a.name())) keep.add(c);",
+  "to": "keep.add(c);",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "PUSH-GATE: every loaded plugin kept EXCEPT"
+  ]
+ },
+ {
+  "id": "c4n-21",
+  "slice": "c4native",
+  "label": "Codex #596 P2-1: the plugin list is swapped after the bridge exists (super.load() first)",
+  "file": "../customer-app-native/native-assets/android/java/MainActivity.java.tmpl",
+  "from": "    protected void load() {\n        if (!firebaseReady()) {",
+  "to": "    protected void load() {\n        super.load();\n        if (!firebaseReady()) {",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "PUSH-GATE: MainActivity.load() swaps the plugin list BEFORE"
+  ]
+ },
+ {
+  "id": "c4n-22",
+  "slice": "c4native",
+  "label": "Codex #596 P2-2: FCM auto-init stays on (a configured flag-off launch mints a token)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "<meta-data android:name=\"firebase_messaging_auto_init_enabled\" android:value=\"false\" />\\n        ",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "AUTOINIT: FCM auto-init off"
+  ]
+ },
+ {
+  "id": "c4n-23",
+  "slice": "c4native",
+  "label": "Codex #596 P2-2: analytics collection left on",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "\\n        <meta-data android:name=\"firebase_analytics_collection_deactivated\" android:value=\"true\" />",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "AUTOINIT: analytics collection deactivated"
+  ]
+ },
+ {
+  "id": "c4n-24",
+  "slice": "c4native",
+  "label": "Codex #596 P3: the instrumented test keeps Capacitor's sample package",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "    out.push({ rel: 'android/app/src/androidTest/java/com/getcapacitor/myapp/ExampleInstrumentedTest.java', edit: patchExampleTest(appId), accept: [tpl('android/ExampleInstrumentedTest.java')] });\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "EXAMPLE-TEST: the instrumented test expects the bundle id"
+  ]
  }
 ]

@@ -42,6 +42,10 @@
     "ios/AppIcon.appiconset.Contents.json": {
       "from": "App/App/Assets.xcassets/AppIcon.appiconset/Contents.json",
       "sha256": "5c09bec6eede599b14fa9e4c44b03e7febebc930615a0cd70f02981c09dfe48a"
+    },
+    "android/ExampleInstrumentedTest.java": {
+      "from": "app/src/androidTest/java/com/getcapacitor/myapp/ExampleInstrumentedTest.java",
+      "sha256": "ff50b4c110a7434312f9af54171f9e8523b015836f707c9b387b76d4c38a97f8"
     }
   }
 }

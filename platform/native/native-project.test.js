@@ -86,6 +86,23 @@ assert.ok(/getBridge\(\)\.getWebView\(\)\.setBackgroundColor\(ContextCompat\.get
 assert.throws(() => A.mainActivity('Bad Id'), /appId/);
 ok('MainActivity (the bundle id\'s package): the WebView painted with R.color.page_bg in onCreate, onConfigurationChanged and onResume — after super');
 
+// Codex #596 P2-1: with no google-services.json the Gradle plugin is skipped (app/build.gradle), so no Firebase app exists — and the
+// pinned PushNotifications plugin's register() calls FirebaseMessaging.getInstance() uncaught (a native crash). Gate it NATIVELY:
+// no `google_app_id` resource (what google-services generates and FirebaseOptions.fromResource reads) ⇒ the plugin is never put on
+// the bridge ⇒ window.Capacitor.Plugins.PushNotifications is absent (JSExport writes only bridged plugins) ⇒ capp-push «unavailable»
+const PUSH_SRC = fs.readFileSync(path.join(P, 'node_modules', '@capacitor', 'push-notifications', 'android', 'src', 'main', 'java', 'com', 'capacitorjs', 'plugins', 'pushnotifications', 'PushNotificationsPlugin.java'), 'utf8');
+const PUSH_NAME = (PUSH_SRC.match(/@CapacitorPlugin\(\s*name = "([^"]+)"/) || [])[1];
+assert.strictEqual(PUSH_NAME, 'PushNotifications', 'premise: the pinned plugin\'s bridge name');
+assert.ok(/apply plugin: 'com\.google\.gms\.google-services'/.test(fs.readFileSync(path.join(P, 'android', 'app', 'build.gradle'), 'utf8')) && /google-services\.json/.test(fs.readFileSync(path.join(P, 'android', 'app', 'build.gradle'), 'utf8')), 'premise: the Gradle google-services step runs only with google-services.json');
+const loadBody = (ma.match(/protected void load\(\) \{([\s\S]*?)\n    \}/) || [])[1] || '';
+assert.ok(/getResources\(\)\.getIdentifier\("google_app_id", "string", getPackageName\(\)\) != 0/.test(ma), '🔴 PUSH-GATE: Firebase readiness = the google_app_id resource exists');
+assert.ok(loadBody.includes('firebaseReady()') && loadBody.includes('bridgeBuilder.setPlugins(') && loadBody.split('super.load()').length - 1 === 1 && loadBody.indexOf('super.load()') > loadBody.indexOf('bridgeBuilder.setPlugins(') && /super\.load\(\);\s*$/.test(loadBody), '🔴 PUSH-GATE: MainActivity.load() swaps the plugin list BEFORE the bridge is created (super.load() last)');
+assert.ok(ma.includes(`"${PUSH_NAME}".equals(`) && /new PluginManager\(getAssets\(\)\)\.loadPluginClasses\(\)/.test(ma) && /keep\.add\(AppSettingsPlugin\.class\)/.test(ma), '🔴 PUSH-GATE: every loaded plugin kept EXCEPT PushNotifications; AppSettings kept');
+// the token is minted ONLY by register() (the pinned source): with the plugin off the bridge nothing can mint one
+const regBody = (PUSH_SRC.match(/public void register\(PluginCall call\) \{([\s\S]*?)\n    \}/) || [])[1] || '';
+assert.ok(/setAutoInitEnabled\(true\)/.test(regBody) && /getToken\(\)/.test(regBody) && PUSH_SRC.split('getToken()').length - 1 === 1 && PUSH_SRC.split('setAutoInitEnabled(true)').length - 1 === 1, 'premise: only register() turns auto-init on and asks for a token');
+ok(`PUSH-GATE (Codex #596 P2-1): no google_app_id ⇒ MainActivity keeps «${PUSH_NAME}» off the bridge (no Firebase call can run); only register() ever mints a token`);
+
 // «Abrir Ajustes» (MOCKUP-capp-push r1 F2c; Codex r1 P2-9, advisor ruling (a)): the first-party AppSettings plugin on both platforms.
 // Each platform is its own cell (a failure is recorded, the other still runs; both reported at the end) — so each RED is its own
 const settingsReds = [];
@@ -130,12 +147,14 @@ ok('iOS: PageBackground (= --page-bg) and SplashBackground (Celeste / Noche) Any
 
 // apply() — onto a scratch project laid out EXACTLY as `cap add` generates it (the vendored template files at their real paths)
 const MAIN_REL = `android/app/src/main/java/${cfg.appId.split('.').join('/')}/MainActivity.java`;
+const EXAMPLE_REL = 'android/app/src/androidTest/java/com/getcapacitor/myapp/ExampleInstrumentedTest.java';
 const ICON_DENSITIES = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
 function scratch() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capp-native-'));
   const put = (rel, src) => { const p = path.join(dir, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, src); };
   put('android/app/src/main/res/values/styles.xml', T('android/styles.xml')); put('android/app/src/main/AndroidManifest.xml', T('android/AndroidManifest.xml'));
   put(MAIN_REL, A.generatedMainActivity(cfg.appId));
+  put(EXAMPLE_REL, T('android/ExampleInstrumentedTest.java'));   // Codex #596 P3: the template's instrumented test
   put('ios/App/App/Base.lproj/Main.storyboard', T('ios/Main.storyboard')); put('ios/App/App/Base.lproj/LaunchScreen.storyboard', T('ios/LaunchScreen.storyboard'));
   put('ios/App/App/Assets.xcassets/Splash.imageset/Contents.json', T('ios/Splash.imageset.Contents.json'));
   for (const f of ['splash-2732x2732.png', 'splash-2732x2732-1.png', 'splash-2732x2732-2.png']) put(`ios/App/App/Assets.xcassets/Splash.imageset/${f}`, 'png');
@@ -218,6 +237,14 @@ for (const [label, spoil, re] of [
     assert.ok(!(`${AI}/AppIcon-512@2x.png` in t), '🔴 ICON-IOS: the template icon is removed');
     for (const [f, b] of [['AppIcon-1024.png', 'ios-icon-1024.png'], ['AppIcon-dark-1024.png', 'ios-icon-dark-1024.png'], ['AppIcon-tinted-1024.png', 'ios-icon-tinted-1024.png']]) assert.ok(raw(`${AI}/${f}`).equals(brand(b)), `🔴 ICON-IOS: ${f} = ${b}`);
     assert.ok(raw('ios/App/App/PrivacyInfo.xcprivacy').equals(fs.readFileSync(path.join(NA, 'ios', 'PrivacyInfo.xcprivacy'))), '🔴 PRIVACY-IOS: the privacy manifest is placed in the App folder at apply time');
+    // Codex #596 P2-2: a configured (google-services.json) build with the push flag OFF mints no token — FCM auto-init is off in the
+    // manifest (Firebase «prevent auto-initialization»), so only register() (flag on + consent: PUSH-DARK) turns it on; no analytics
+    const mf = t['android/app/src/main/AndroidManifest.xml'], appEl = (mf.match(/<application[\s\S]*?<\/application>/) || [''])[0];
+    assert.ok(appEl.includes('<meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />'), '🔴 AUTOINIT: FCM auto-init off in <application>');
+    assert.ok(appEl.includes('<meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />'), '🔴 AUTOINIT: analytics collection deactivated');
+    assert.strictEqual(mf.split('firebase_messaging_auto_init_enabled').length - 1, 1, 'once');
+    // Codex #596 P3: the template's instrumented test asserts THIS app's package
+    assert.ok(t[EXAMPLE_REL].includes(`assertEquals("${cfg.appId}", appContext.getPackageName());`) && !t[EXAMPLE_REL].includes('com.getcapacitor.app'), '🔴 EXAMPLE-TEST: the instrumented test expects the bundle id');
     A.apply(dir, { ...RUN, png: true }); assert.deepStrictEqual(tree(dir), t, 'idempotent with the icons');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   const dir2 = scratch();
