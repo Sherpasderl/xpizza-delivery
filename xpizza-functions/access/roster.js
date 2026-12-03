@@ -57,6 +57,8 @@ async function validateTarget(db, brandId, op) {
   if (op.type === 'update_manager') {   // the owner's «Editar»: the FULL new branch set + the menu permission, one transaction
     if (!Array.isArray(op.rids) || !op.rids.length || op.rids.length > MAX_BRANCHES || new Set(op.rids).size !== op.rids.length) return fail('bad_rids');
     if (typeof op.can_edit_menu !== 'boolean') return fail('bad_perms');
+    // PAYOUTS S11 C1 (PLAN-payouts-s11 r1 (a')): the owner's payouts.read toggle rides «Editar» — OPTIONAL; absent = keep the current value
+    if (op.can_read_payouts !== undefined && typeof op.can_read_payouts !== 'boolean') return fail('bad_perms');
     // codex build r1 P2: only the branches being ADDED must be current members; a RETAINED grant (even of a since-retired
     // branch) passes, so a menu-permission-only change never fails on a retired branch. The added set is re-checked against
     // the roster INSIDE the transaction (applyOp: an add that was not validated here → location_not_member).
@@ -154,12 +156,14 @@ function applyOp(cur, actor, op, now) {
           m[op.uid] = { granted_at: now, granted_by: by }; managers[rid] = m; touched.added.push(rid); changed = true;
         }
       }
-      if (!isObj(perms[op.uid]) || perms[op.uid].can_edit_menu !== op.can_edit_menu) { perms[op.uid] = { can_edit_menu: op.can_edit_menu }; changed = true; }
+      // MERGE, never replace (PAYOUTS S11 C1): a per-manager setting this op does not name is kept as it is
+      if (!isObj(perms[op.uid]) || perms[op.uid].can_edit_menu !== op.can_edit_menu) { perms[op.uid] = { ...(isObj(perms[op.uid]) ? perms[op.uid] : {}), can_edit_menu: op.can_edit_menu }; changed = true; }
+      if (op.can_read_payouts !== undefined && perms[op.uid].can_read_payouts !== op.can_read_payouts) { perms[op.uid] = { ...perms[op.uid], can_read_payouts: op.can_read_payouts }; changed = true; }
       break;
     }
     case 'set_manager_perms': {
       if (!Object.values(managers).some((m) => isObj(m) && isObj(m[op.uid]))) return { code: 'not_a_manager' };
-      if (!isObj(perms[op.uid]) || perms[op.uid].can_edit_menu !== op.can_edit_menu) { perms[op.uid] = { can_edit_menu: op.can_edit_menu }; changed = true; }
+      if (!isObj(perms[op.uid]) || perms[op.uid].can_edit_menu !== op.can_edit_menu) { perms[op.uid] = { ...(isObj(perms[op.uid]) ? perms[op.uid] : {}), can_edit_menu: op.can_edit_menu }; changed = true; }   // merge (S11 C1)
       break;
     }
     case 'set_invite_current':   // a new / reissued invite becomes THE current one for that email (any predecessor is superseded)

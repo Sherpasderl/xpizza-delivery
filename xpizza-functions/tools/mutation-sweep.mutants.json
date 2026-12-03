@@ -49663,5 +49663,192 @@
   "kills_with": [
    "#558-4: the guest key survives the terminal state in memory"
   ]
+ },
+ {
+  "id": "pay11-01",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: update_manager REPLACES the per-manager setting (the payouts key is wiped by a menu change)",
+  "file": "access/roster.js",
+  "from": "perms[op.uid] = { ...(isObj(perms[op.uid]) ? perms[op.uid] : {}), can_edit_menu: op.can_edit_menu }; changed = true; }\n      if (op.can_read_payouts",
+  "to": "perms[op.uid] = { can_edit_menu: op.can_edit_menu }; changed = true; }\n      if (op.can_read_payouts",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-ABSENT:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-ABSENT:"
+  ]
+ },
+ {
+  "id": "pay11-02",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: set_manager_perms REPLACES the per-manager setting (the menu toggle wipes payouts.read)",
+  "file": "access/roster.js",
+  "from": "perms[op.uid] = { ...(isObj(perms[op.uid]) ? perms[op.uid] : {}), can_edit_menu: op.can_edit_menu }; changed = true; }   // merge (S11 C1)",
+  "to": "perms[op.uid] = { can_edit_menu: op.can_edit_menu }; changed = true; }   // merge (S11 C1)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-MERGE:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-MERGE:"
+  ]
+ },
+ {
+  "id": "pay11-03",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: an ABSENT can_read_payouts is written (absent ≠ keep: a true value is dropped)",
+  "file": "access/roster.js",
+  "from": "if (op.can_read_payouts !== undefined && perms[op.uid].can_read_payouts !== op.can_read_payouts)",
+  "to": "if (perms[op.uid].can_read_payouts !== op.can_read_payouts)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-ABSENT:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-ABSENT:"
+  ]
+ },
+ {
+  "id": "pay11-04",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: a non-boolean can_read_payouts is accepted",
+  "file": "access/roster.js",
+  "from": "    if (op.can_read_payouts !== undefined && typeof op.can_read_payouts !== 'boolean') return fail('bad_perms');\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-NONBOOL:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-NONBOOL:"
+  ]
+ },
+ {
+  "id": "pay11-05",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: an ABSENT key reads as held (default true)",
+  "file": "payouts/pagos-access.js",
+  "from": "/can_read_payouts`).once('value')).val() === true;",
+  "to": "/can_read_payouts`).once('value')).val() !== false;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-DEFAULT:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-DEFAULT:"
+  ]
+ },
+ {
+  "id": "pay11-06",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: a manager of a RETIRED / staged branch keeps payouts.read",
+  "file": "payouts/pagos-access.js",
+  "from": "facts.manager === true && state === 'member' && key === true",
+  "to": "facts.manager === true && key === true",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-TABLE:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-TABLE:"
+  ]
+ },
+ {
+  "id": "pay11-07",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: the retired owner loses history",
+  "file": "payouts/pagos-access.js",
+  "from": "facts.owner === true && (state === 'member' || state === 'retired')",
+  "to": "facts.owner === true && state === 'member'",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-TABLE:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-TABLE:"
+  ]
+ },
+ {
+  "id": "pay11-08",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: «Editar» drops the payouts toggle (the owner cannot grant)",
+  "file": "access/team-core.js",
+  "from": "can_edit_menu: b.can_edit_menu, ...(b.can_read_payouts !== undefined ? { can_read_payouts: b.can_read_payouts } : {}) }));",
+  "to": "can_edit_menu: b.can_edit_menu }));",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-GRANT:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-GRANT:"
+  ]
+ },
+ {
+  "id": "pay11-09",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: a failed key read is answered as «not held» instead of unavailable",
+  "file": "payouts/pagos-access.js",
+  "from": "catch (_) { return { ok: false, code: 'unavailable' }; }",
+  "to": "catch (_) { key = false; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-503:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-503:"
+  ]
+ },
+ {
+  "id": "pay11-10",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: the team list shows payouts.read for every manager (an existing list body changes)",
+  "file": "access/team-core.js",
+  "from": "...(isObj(perms[uid]) && perms[uid].can_read_payouts === true ? { can_read_payouts: true } : {}) };",
+  "to": "can_read_payouts: isObj(perms[uid]) && perms[uid].can_read_payouts === true };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-LIST:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-LIST:"
+  ]
+ },
+ {
+  "id": "pay11-11",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: the key is read from the manager grant instead of the per-manager setting (never written there)",
+  "file": "payouts/pagos-access.js",
+  "from": "manager_perms/${a.uid}/can_read_payouts",
+  "to": "managers/${rid}/${a.uid}/can_read_payouts",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-GRANT:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-GRANT:"
+  ]
  }
 ]

@@ -3371,6 +3371,7 @@
   "payments/sweep-exit.js",
   "payouts/evidence-callables.js",
   "payouts/functions.js",
+  "payouts/pagos-access.js",
   "payouts/seal-function.js",
   "phone-countries.js",
   "phone/e164.js",
@@ -9041,6 +9042,10 @@
    "lifts": []
   },
   "payouts/functions.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/pagos-access.js": {
    "pins": [],
    "lifts": []
   },

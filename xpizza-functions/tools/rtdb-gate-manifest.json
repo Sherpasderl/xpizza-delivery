@@ -1299,6 +1299,8 @@
    "marketing/offers-core.js|marketingOfferSetStateCore > marketing/offers-core.js|authorizeBranches > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|val",
    "marketing/offers-core.js|marketingOfferSetStateCore > marketing/offers-core.js|writeHead > marketing/offers-core.js|admit > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "marketing/offers-core.js|marketingOfferSetStateCore > marketing/offers-core.js|writeHead > marketing/offers-core.js|admit > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|val",
+   "payouts/pagos-access.js|payoutsReadAt > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
+   "payouts/pagos-access.js|payoutsReadAt > access/membership.js|resolveAccess > access/membership.js|val",
    "photos/functions.js|exports.photoProcess > photos/functions.js|handle > photos/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "photos/functions.js|exports.photoProcess > photos/functions.js|handle > photos/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|val",
    "photos/functions.js|exports.photoUploadStart > photos/functions.js|handle > photos/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
