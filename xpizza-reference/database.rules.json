@@ -424,7 +424,7 @@
     "ledger": {
       "ops":    { ".read": false, ".write": false, ".indexOn": ["recorded_at"] },
       "orders": { ".read": false, ".write": false, ".indexOn": ["computed_at"] },
-      "payout": { ".read": false, ".write": false }
+      "payout": { ".read": false, ".write": false, "fiscal_queue": { ".indexOn": ["tried_at"] } }
     },
     "fiscal": { ".read": false, ".write": false },
     "payment_attempts": { ".read": false, ".write": false, ".indexOn": ["paid_at", "uncertain_at", "order_id", "refunded_at", "voided_at", "failed_at", "flagged_at"] },

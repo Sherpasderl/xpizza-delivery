@@ -3254,6 +3254,8 @@
   "factura/manual-core.js",
   "factura/pricing.js",
   "factura/print-recovery.js",
+  "fiscal/binding-verify.js",
+  "fiscal/render/version.js",
   "fiscal/sherpa-issuer.js",
   "food-total.js",
   "form-signal.js",
@@ -3261,6 +3263,7 @@
   "inbound-redact.js",
   "index.js",
   "ledger/alloc-snapshot.js",
+  "ledger/bundle-verify.js",
   "ledger/capture-evidence.js",
   "ledger/card-fee.js",
   "ledger/commission-rate.js",
@@ -3372,6 +3375,8 @@
   "payments/sdk/void-eligibility.js",
   "payments/sweep-exit.js",
   "payouts/evidence-callables.js",
+  "payouts/fiscal-function.js",
+  "payouts/fiscal-worker.js",
   "payouts/functions.js",
   "payouts/pagos-access.js",
   "payouts/pagos-core.js",
@@ -4879,6 +4884,14 @@
    "lifts": []
   },
   "factura/print-recovery.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "fiscal/binding-verify.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "fiscal/render/version.js": {
    "pins": [],
    "lifts": []
   },
@@ -8458,6 +8471,12 @@
    "pins": [],
    "lifts": []
   },
+  "ledger/bundle-verify.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/ledger-writes.guard.test.js"
+   ]
+  },
   "ledger/capture-evidence.js": {
    "pins": [],
    "lifts": [
@@ -9046,6 +9065,16 @@
   "payouts/evidence-callables.js": {
    "pins": [],
    "lifts": []
+  },
+  "payouts/fiscal-function.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/fiscal-worker.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/ledger-writes.guard.test.js"
+   ]
   },
   "payouts/functions.js": {
    "pins": [],

@@ -619,6 +619,9 @@
   "ledger/seal-core.js#planStatement": "payouts",
   "ledger/seal-core.js#planStatement>anon": "payouts",
   "ledger/seal-core.js#replayChain": "payouts",
+  "ledger/seal-core.js#planManifest": "payouts",
+  "ledger/seal-core.js#saleOf": "payouts",
+  "ledger/seal-core.js#statedOf": "payouts",
   "ledger/seal-run.js#discover": "payouts",
   "ledger/seal-run.js#deliverAlerts": "payouts",
   "ledger/seal-run.js#applyCaches": "payouts",
@@ -628,6 +631,7 @@
   "payouts/pagos-core.js#statedOrders": "payouts",
   "payouts/pagos-core.js#adjustmentsOf>anon": "payouts",
   "payouts/pagos-core.js#adjRows>anon": "payouts",
+  "payouts/pagos-core.js#summaryOf": "payouts",
   "payouts/pagos-core.js#<top>>anon": "payouts",
   "payouts/pagos-functions.js#handler>anon": "payouts",
   "ledger/seal-run.js#sealAttempt>anon>anon": "payouts",
@@ -2129,6 +2133,51 @@
    "detail": "orders: plan.orders",
    "fields": [],
    "reason": "PAYOUTS S5: an IN-MEMORY bundle object (`orders` = the in-scope order ids), written create-once under ledger/payout/bundles by seal-run — never an /orders path",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/ledger/seal-core.js",
+   "fn": "buildBundle",
+   "how": "write-above-orders",
+   "detail": "orders: Object.fromEntries(Object.entries(orders || {}).map(([oid, h]) => [oid, { ...h, ",
+   "fields": [],
+   "reason": "PAYOUTS S8b (r5 §3): the same IN-MEMORY bundle's `orders` through withSale (each stated order's history + its frozen `sale` from the seal's own snapshot), written create-once under ledger/payout/bundle by seal-run — never an /orders path",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/ledger/seal-run.js",
+   "fn": "applyCaches",
+   "how": "computed-key-at-root",
+   "detail": "*/fis/*/*",
+   "fields": [],
+   "reason": "PAYOUTS S8b (r5 §2.2): the same multi-path update's per-ORDER fiscal record `ledger/payout/fis/{payee}/{order_id}` (ROOT, server-only) from a COMMITTED bundle's fis_after — never an /orders path",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/payouts/fiscal-worker.js",
+   "fn": "publishPayee",
+   "how": "computed-key-at-root",
+   "detail": "*/*",
+   "fields": [],
+   "reason": "PAYOUTS S8b (r5 §5.1): ONE atomic multi-path update of the fiscal queue page `ledger/payout/fiscal_queue/{doc_key}` + the publication progress `ledger/payout/fiscal_pub/{payee}` (ROOT, server-only) — never an /orders path",
+   "count": 2
+  },
+  {
+   "file": "xpizza-functions/payouts/fiscal-worker.js",
+   "fn": "issuePage",
+   "how": "dynamic-root-path",
+   "detail": "*/*",
+   "fields": [],
+   "reason": "PAYOUTS S8b (r5 §5.1): the queue entry's stamp `ledger/payout/fiscal_queue/{doc_key}` { tried_at, hold, step } (ROOT, server-only) — never an /orders path",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/payouts/pagos-core.js",
+   "fn": "<top>>anon",
+   "how": "write-above-orders",
+   "detail": "orders: d.orders += 1 — unmodelled-assign-+=",
+   "fields": [],
+   "reason": "PAYOUTS S8b (r5 §3): getStatementOrders' IN-MEMORY day group { day, orders, food_cents } (a count in a response) — no database write at all",
    "count": 1
   },
   {

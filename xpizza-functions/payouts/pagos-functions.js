@@ -19,3 +19,4 @@ exports.getPagos = onRequest(OPTS, handler('getPagos', C.getPagosCore));
 exports.getStatement = onRequest(OPTS, handler('getStatement', C.getStatementCore));
 exports.getStatementOrders = onRequest(OPTS, handler('getStatementOrders', C.getStatementOrdersCore));
 exports.getPagosOrder = onRequest(OPTS, handler('getPagosOrder', C.getPagosOrderCore));
+exports.getFiscalDoc = onRequest(OPTS, handler('getFiscalDoc', C.getFiscalDocCore));   // PAYOUTS S8b (r5 §6.2)

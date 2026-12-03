@@ -353,5 +353,35 @@ const seal = (db, c, week, at) => { c.t = at; return SR.sealAttempt({ db, clock:
     assert.deepStrictEqual([Object.keys(payeeOps).sort(), want.size], [made.sort(), 0], '🔴 SEAL-DISCOVERY-TIES-3: every tied payee op once, never another payee\'s');
   });
 
+  // ── PAYOUTS S8b (PLAN-payouts-s8b r5 §1.2; advisor 12-03): the SAME-WEEK charge + reversal. Only a reversed CARD collection makes the
+  // projector emit commission AND commission_reversal for one order in one week, and a card order cannot pass the seal SHELL's BAC gate
+  // until S4's import writer exists (ledger/bac_imports has no writer yet) — so this cell runs the REAL writers + the seal's REAL pure
+  // chain (orderInput ⇒ planStatement ⇒ planManifest ⇒ buildBundle), skipping only the shell's BAC gate. OWED: its seal-level twin when
+  // S4's BAC import writer lands.
+  await cell('MAN-CHARGE-THEN-REVERSAL (S8b r5 §1.2, pure chain from the real writers): a hosted order paid (REAL webhook) then voided (REAL voidOrRefund) in W ⇒ the factura invoices the CHARGE only (never netted) and ONE NC credits that same-week factura; nothing uncovered', async () => {
+    const { c, db } = await world(); settle(db); goLive(db);
+    await hostedPaid(db, c, 'H1'); await deliver(db, 'H1', T0 + H);
+    const HA = db.getAt('orders/H1/active_attempt_id');
+    c.t = T0 + 2 * H;
+    await require('../pixelpay-cancel').voidOrRefund({ db, client: { voidTransaction: async () => ({ ok: true }) }, alert: () => {} },
+      { orderId: 'H1', attemptId: HA, pixelpayOrderId: `H1-${HA}`, paymentUuid: 'P-H1', reason: 'cancel', now: c.t });
+    await nightly(db, c, END);
+    const J = Object.values(db.getAt('ledger/orders/H1/journals') || {}).map((j) => j.family).sort();
+    assert.ok(J.includes('commission') && J.includes('commission_reversal'), `premise: the REAL projector emits the commission AND its reversal (${J})`);
+    const cut = END + 5 * H;
+    const x = await SR.orderInput(db, 'H1', { cut, extraIds: [], frozenPayee: null });
+    const plan = SC.planStatement({ payee: PAYEE, week: W, cut, log: db.getAt(MAP.NODE), orders: [x], payeeOps: {}, ckpt: {}, prevCarried: {}, liveFrom: DL.weekBounds(W).start });
+    const fiscal = SC.planManifest({ plan, ckpt: {}, fisPrev: {}, recipient: null, payee: PAYEE, week: W });
+    const k = PJ.commissionOf(PJ.foodParts(x.alloc).food, 1000);
+    const FAC = SC.docKeyOf('factura', PAYEE, W);
+    const m = fiscal.manifest;
+    assert.deepStrictEqual(m.factura && m.factura.totals, { commission_cents: k.commission, isv_cents: k.isv, total_cents: k.commission + k.isv }, '🔴 MAN-CHARGE-THEN-REVERSAL: factura = the CHARGE only (gross, never netted)');   // kills_with: s8b-man-ctr-factura
+    assert.deepStrictEqual(Object.keys(m.ncs), [FAC], '🔴 MAN-CHARGE-THEN-REVERSAL: one NC against the same-week factura');   // kills_with: s8b-man-ctr-nc
+    assert.deepStrictEqual([m.ncs[FAC].totals, m.ncs[FAC].original_week, m.ncs[FAC].original_input_digest], [m.factura.totals, W, m.factura.input_digest]);
+    assert.deepStrictEqual([fiscal.fis_after.H1.uncovered, fiscal.fis_after.H1.credited, fiscal.alerts], [{ commission: 0, isv: 0 }, { commission: k.commission, isv: k.isv }, []], '🔴 MAN-CHARGE-THEN-REVERSAL: uncovered stays 0');   // kills_with: s8b-man-ctr-uncovered
+    const b = SC.buildBundle({ payee: PAYEE, week: W, attemptRef: { attempt_id: 'a1', sealed_at: cut }, inputs: SC.inputsOf({ payee: PAYEE, week: W, cut, orders: [x], fisPrev: {}, recipient: null }), plan, prior: null, fiscal });
+    assert.strictEqual(SC.rootDigestOf(stored(b)), b.digest, 'the bundle with its manifest re-hashes from its stored form');
+  });
+
   console.log(`\nledger/seal-run: OK (${n})`);
 })().catch((e) => { process.stderr.write(`  ✗ ${(e && e.message) || e}\nledger/seal-run: FAILED — ${(e && e.stack) || e}\n`); process.exit(1); });

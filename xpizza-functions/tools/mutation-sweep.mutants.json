@@ -49905,10 +49905,10 @@
  {
   "id": "pay11-23",
   "slice": "payouts-s11-c2",
-  "label": "S11 C2: the root digest is not recomputed (a changed body is served)",
-  "file": "payouts/pagos-core.js",
-  "from": " || SC.rootDigestOf(b) !== b.digest) throw err(503, 'bundle_mismatch');",
-  "to": ") throw err(503, 'bundle_mismatch');",
+  "label": "S11 C2: the root digest is not recomputed (a changed body is served) [S8b: re-pointed to the shared ledger/bundle-verify.js]",
+  "file": "ledger/bundle-verify.js",
+  "from": " || SC.rootDigestOf(b) !== b.digest) return { ok: false, code: 'bundle_mismatch' };",
+  "to": ") return { ok: false, code: 'bundle_mismatch' };",
   "command": [
    "node",
    "--test",
@@ -49922,8 +49922,8 @@
  {
   "id": "pay11-24",
   "slice": "payouts-s11-c2",
-  "label": "S11 C2: the bundle is not compared with the CHAIN (a body + re-computed digest is served)",
-  "file": "payouts/pagos-core.js",
+  "label": "S11 C2: the bundle is not compared with the CHAIN (a body + re-computed digest is served) [S8b: re-pointed to the shared ledger/bundle-verify.js]",
+  "file": "ledger/bundle-verify.js",
   "from": "b.digest !== entry.digest || SC.rootDigestOf",
   "to": "SC.rootDigestOf",
   "command": [
@@ -49973,10 +49973,10 @@
  {
   "id": "pay11-27",
   "slice": "payouts-s11-c2",
-  "label": "S11 C2: the orders cursor re-serves its own row (overlap)",
+  "label": "S11 C2: the orders cursor re-serves its own row (overlap) [S8b: re-pointed to the offset cursor]",
   "file": "payouts/pagos-core.js",
-  "from": "all.filter(([id]) => id > cursor)",
-  "to": "all.filter(([id]) => id >= cursor)",
+  "from": "  const pg = pageOf(all, offsetOf(query.cursor, all.length), limit);",
+  "to": "  const pg = pageOf(all, Math.max(0, offsetOf(query.cursor, all.length) - 1), limit);",
   "command": [
    "node",
    "--test",
@@ -50255,6 +50255,563 @@
   ],
   "kills_with": [
    "not ok 1 - PA-JOINED-COMMITTED"
+  ]
+ },
+ {
+  "id": "pay8b-01",
+  "slice": "payouts-s8b",
+  "label": "S8b: sign not flipped: a charge is read as a reduction",
+  "file": "ledger/seal-core.js",
+  "from": "const f = { commission: -(d.commission || 0), isv: -(d.isv || 0) };",
+  "to": "const f = { commission: (d.commission || 0), isv: (d.isv || 0) };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^MAN-SIGN",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - MAN-SIGN"
+  ]
+ },
+ {
+  "id": "pay8b-02",
+  "slice": "payouts-s8b",
+  "label": "S8b: reductions before charges: the same-week factura is not yet there",
+  "file": "ledger/seal-core.js",
+  "from": "    for (const w of Object.keys(rec.inv).sort().reverse()) {",
+  "to": "    for (const w of Object.keys(prev && isObj(prev.inv) ? prev.inv : {}).sort().reverse()) {",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MAN-CHARGE-THEN-REVERSAL: one NC against the same-week factura"
+  ]
+ },
+ {
+  "id": "pay8b-03",
+  "slice": "payouts-s8b",
+  "label": "S8b: rem not decremented on a credit",
+  "file": "ledger/seal-core.js",
+  "from": "      for (const k of FISCAL) { e[`rem_${k}`] -= take[k]; left[k] -= take[k]; rec.credited[k] += take[k]; }",
+  "to": "      for (const k of FISCAL) { left[k] -= take[k]; rec.credited[k] += take[k]; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NC-MULTIWEEK",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - NC-MULTIWEEK"
+  ]
+ },
+ {
+  "id": "pay8b-04",
+  "slice": "payouts-s8b",
+  "label": "S8b: a reduction beyond capacity is dropped, not recorded as uncovered",
+  "file": "ledger/seal-core.js",
+  "from": "    if (left.commission || left.isv) { for (const k of FISCAL) rec.uncovered[k] += left[k]; alerts.push({ type: 'payout_nc_uncovered', order_id: oid }); }",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NC-CAPACITY",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - NC-CAPACITY"
+  ]
+ },
+ {
+  "id": "pay8b-05",
+  "slice": "payouts-s8b",
+  "label": "S8b: the fiscal record is not cached by applyCaches",
+  "file": "ledger/seal-run.js",
+  "from": "  for (const [oid, f] of Object.entries(isObj(bundle.fis_after) ? bundle.fis_after : {})) u[`${ROOT}/fis/${payee}/${oid}`] = f;\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NC-MULTIWEEK",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - NC-MULTIWEEK"
+  ]
+ },
+ {
+  "id": "pay8b-06",
+  "slice": "payouts-s8b",
+  "label": "S8b: the manifest loses its persisted discriminator",
+  "file": "ledger/seal-core.js",
+  "from": "  return { manifest: { v: MANIFEST_V, complete: true, factura, ncs }, fis_after: fisAfter, alerts };",
+  "to": "  return { manifest: { factura, ncs }, fis_after: fisAfter, alerts };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^MAN-EMPTY-PERSISTED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - MAN-EMPTY-PERSISTED"
+  ]
+ },
+ {
+  "id": "pay8b-07",
+  "slice": "payouts-s8b",
+  "label": "S8b: the recipient ignores the seal cut (a later revision enters)",
+  "file": "ledger/payee-record.js",
+  "from": "Number.isSafeInteger(cut) && r.recorded_at < cut);",
+  "to": "Number.isSafeInteger(cut));",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REC-CONCURRENT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - REC-CONCURRENT"
+  ]
+ },
+ {
+  "id": "pay8b-08",
+  "slice": "payouts-s8b",
+  "label": "S8b: the frozen recipient carries the bank",
+  "file": "ledger/payee-record.js",
+  "from": "  return r ? { rev: r.key, razon_social: r.razon_social, rtn: r.rtn, address: r.address } : null;",
+  "to": "  return r ? { rev: r.key, razon_social: r.razon_social, rtn: r.rtn, address: r.address, bank: r.bank } : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REC-CONCURRENT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - REC-CONCURRENT"
+  ]
+ },
+ {
+  "id": "pay8b-09",
+  "slice": "payouts-s8b",
+  "label": "S8b: a missing recipient is not held",
+  "file": "ledger/seal-core.js",
+  "from": "      ...(recipient ? { recipient } : { hold: 'recipient_missing' }), lines: ls, totals: totalsOf(ls),",
+  "to": "      ...(recipient ? { recipient } : {}), lines: ls, totals: totalsOf(ls),",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REC-MISSING",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - REC-MISSING"
+  ]
+ },
+ {
+  "id": "pay8b-10",
+  "slice": "payouts-s8b",
+  "label": "S8b: the shared verifier skips the root digest recompute",
+  "file": "ledger/bundle-verify.js",
+  "from": "b.digest !== entry.digest || SC.rootDigestOf(b) !== b.digest) return { ok: false, code: 'bundle_mismatch' };",
+  "to": "b.digest !== entry.digest) return { ok: false, code: 'bundle_mismatch' };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^WORKER-TAMPER",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - WORKER-TAMPER"
+  ]
+ },
+ {
+  "id": "pay8b-11",
+  "slice": "payouts-s8b",
+  "label": "S8b: the worker takes any build_id (no chain selection)",
+  "file": "payouts/fiscal-worker.js",
+  "from": "  if (!isObj(entry) || entry.build_id !== q.build_id) return { hold: 'stale_build', step: 1 };",
+  "to": "  if (!isObj(entry)) return { hold: 'stale_build', step: 1 };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^WORKER-STALE-REF",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - WORKER-STALE-REF"
+  ]
+ },
+ {
+  "id": "pay8b-12",
+  "slice": "payouts-s8b",
+  "label": "S8b: an NC original is not re-derived from (payee, original week)",
+  "file": "ledger/bundle-verify.js",
+  "from": "    if (doc.original !== SC.docKeyOf('factura', payee, doc.original_week)) return 'original';\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^WORKER-ORIGINAL",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - WORKER-ORIGINAL"
+  ]
+ },
+ {
+  "id": "pay8b-13",
+  "slice": "payouts-s8b",
+  "label": "S8b: the worker calls the issuer with RENDERER_V null",
+  "file": "payouts/fiscal-worker.js",
+  "from": "      if (rendererV === null) out = { hold: 'renderer_not_ready', step: 'renderer' };",
+  "to": "      if (false) out = { hold: 'renderer_not_ready', step: 'renderer' };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RENDERER-HOLD",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - RENDERER-HOLD"
+  ]
+ },
+ {
+  "id": "pay8b-14",
+  "slice": "payouts-s8b",
+  "label": "S8b: the worker raises its own alert on a hold",
+  "file": "payouts/fiscal-worker.js",
+  "from": "    results.push({ key, outcome: 'held', hold: out.hold, step: out.step });",
+  "to": "    await db.ref(`dispatcher_alerts/fiscal_worker_held_${key}`).set({ hold: out.hold }); results.push({ key, outcome: 'held', hold: out.hold, step: out.step });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ALERT-ONE-PER-DAY",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - ALERT-ONE-PER-DAY"
+  ]
+ },
+ {
+  "id": "pay8b-15",
+  "slice": "payouts-s8b",
+  "label": "S8b: a hold does not stamp tried_at (no rotation)",
+  "file": "payouts/fiscal-worker.js",
+  "from": "    await db.ref(`${QUEUE}/${key}`).update({ tried_at: clock(), hold: out.hold, step: out.step });",
+  "to": "    await db.ref(`${QUEUE}/${key}`).update({ hold: out.hold, step: out.step });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^WORKER-FAIR",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - WORKER-FAIR"
+  ]
+ },
+ {
+  "id": "pay8b-16",
+  "slice": "payouts-s8b",
+  "label": "S8b: binding existence = issued (input_digest not compared)",
+  "file": "fiscal/binding-verify.js",
+  "from": "  if (binding.doc_type !== doc.doc_type || binding.input_digest !== doc.input_digest || typeof binding.renderer_v",
+  "to": "  if (binding.doc_type !== doc.doc_type || typeof binding.renderer_v",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NC-ORIGINAL-CONFLICT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - NC-ORIGINAL-CONFLICT"
+  ]
+ },
+ {
+  "id": "pay8b-17",
+  "slice": "payouts-s8b",
+  "label": "S8b: the CAI details come from the ACTIVE version, not the binding's cv",
+  "file": "fiscal/binding-verify.js",
+  "from": "  const version = (type, cv) => { const k = `${type}|${cv}`; if (!versions.has(k)) versions.set(k, val(`${ISS.NODE}/types/${type}/versions/${cv}`)); return versions.get(k); };",
+  "to": "  const version = async (type) => { const a = ISS.activeOf(await val(ISS.NODE), type); return a ? a.version : null; };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^READ-CV",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - READ-CV"
+  ]
+ },
+ {
+  "id": "pay8b-18",
+  "slice": "payouts-s8b",
+  "label": "S8b: versions cached by doc_type only",
+  "file": "fiscal/binding-verify.js",
+  "from": "const k = `${type}|${cv}`;",
+  "to": "const k = type;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^READ-MIXED-VERSIONS",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - READ-MIXED-VERSIONS"
+  ]
+ },
+ {
+  "id": "pay8b-19",
+  "slice": "payouts-s8b",
+  "label": "S8b: formatNumber called with the prefix string",
+  "file": "fiscal/binding-verify.js",
+  "from": "  return { status: 'issued', number: ISS.formatNumber(v, b.number),",
+  "to": "  return { status: 'issued', number: ISS.formatNumber(v.prefix, b.number),",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ISSUE-ENABLED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - ISSUE-ENABLED"
+  ]
+ },
+ {
+  "id": "pay8b-20",
+  "slice": "payouts-s8b",
+  "label": "S8b: an NC's original formatted with the NC's own version",
+  "file": "fiscal/binding-verify.js",
+  "from": "    const ov = await rd.version('factura', b.original.cv);",
+  "to": "    const ov = v;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NC-ISSUED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - NC-ISSUED"
+  ]
+ },
+ {
+  "id": "pay8b-21",
+  "slice": "payouts-s8b",
+  "label": "S8b: an NC shown issued without checking its original's binding digest",
+  "file": "fiscal/binding-verify.js",
+  "from": "    if (!isObj(ob) || ob.doc_type !== 'factura' || ob.input_digest !== doc.original_input_digest) return PENDING;",
+  "to": "    if (!isObj(ob)) return PENDING;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^READ-NC-ORIGINAL",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - READ-NC-ORIGINAL"
+  ]
+ },
+ {
+  "id": "pay8b-22",
+  "slice": "payouts-s8b",
+  "label": "S8b: the worker does not verify an NC original's binding",
+  "file": "payouts/fiscal-worker.js",
+  "from": "    if (!FV.matches(fac, ob)) return { hold: 'original_unverified', step: 7 };\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NC-ORIGINAL-CONFLICT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - NC-ORIGINAL-CONFLICT"
+  ]
+ },
+ {
+  "id": "pay8b-23",
+  "slice": "payouts-s8b",
+  "label": "S8b: getPagosOrder reads the method from the dispatcher-writable order",
+  "file": "payouts/pagos-core.js",
+  "from": "  const s = saleIn(b, ref);",
+  "to": "  const s = { method: await val(db, `orders/${ref}/payment_method`) };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^FREEZE-CASH-DISPATCHER-EDIT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - FREEZE-CASH-DISPATCHER-EDIT"
+  ]
+ },
+ {
+  "id": "pay8b-24",
+  "slice": "payouts-s8b",
+  "label": "S8b: getFiscalDoc reads the fiscal node before admission",
+  "file": "payouts/pagos-core.js",
+  "from": "  if (typeof query.doc_ref !== 'string' || !DOC_REF_RE.test(query.doc_ref)) throw err(400, 'bad_query');",
+  "to": "  if (typeof query.doc_ref !== 'string' || !DOC_REF_RE.test(query.doc_ref)) throw err(400, 'bad_query');\n  await val(db, `fiscal/sherpa/issuer/bound/${query.doc_ref}`);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^FD-ADMIT-FIRST",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - FD-ADMIT-FIRST"
+  ]
+ },
+ {
+  "id": "pay8b-25",
+  "slice": "payouts-s8b",
+  "label": "S8b: the seal publishes into the fiscal queue (publication inside applyCaches)",
+  "file": "ledger/seal-run.js",
+  "from": "  for (const [oid, f] of Object.entries(isObj(bundle.fis_after) ? bundle.fis_after : {})) u[`${ROOT}/fis/${payee}/${oid}`] = f;\n",
+  "to": "  for (const [oid, f] of Object.entries(isObj(bundle.fis_after) ? bundle.fis_after : {})) u[`${ROOT}/fis/${payee}/${oid}`] = f;\n  u[`${ROOT}/fiscal_pub/${payee}`] = { week, at: 0 };\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^QUEUE-WRITE-FAIL",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - QUEUE-WRITE-FAIL"
+  ]
+ },
+ {
+  "id": "pay8b-26",
+  "slice": "payouts-s8b",
+  "label": "S8b: two workers run concurrently (the lease ignored)",
+  "file": "payouts/fiscal-worker.js",
+  "from": "    if (isObj(cur) && int(cur.until) && cur.until > now && cur.invocation_id !== invocationId) { mine = false; return undefined; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^WORKER-LEASE",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - WORKER-LEASE"
+  ]
+ },
+ {
+  "id": "pay8b-27",
+  "slice": "payouts-s8b",
+  "label": "S8b: the page entries and the progress in separate writes",
+  "file": "payouts/fiscal-worker.js",
+  "from": "  await db.ref().update(u);   // the page's entries AND the progress: ONE atomic multi-path update (exactly once)",
+  "to": "  const pk = `${PUB}/${payee}`; const pv = u[pk]; delete u[pk]; await db.ref(pk).set(pv); if (Object.keys(u).length) await db.ref().update(u);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUB-PARTIAL",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PUB-PARTIAL"
+  ]
+ },
+ {
+  "id": "pay8b-28",
+  "slice": "payouts-s8b",
+  "label": "S8b: the publication cursor `after` ignored",
+  "file": "payouts/fiscal-worker.js",
+  "from": "    const list = docs ? pubOrder(docs).filter((d) => after === null || d.doc_key > after) : [];",
+  "to": "    const list = docs ? pubOrder(docs) : [];",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^QUEUE-LARGE",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - QUEUE-LARGE"
+  ]
+ },
+ {
+  "id": "pay8b-29",
+  "slice": "payouts-s8b",
+  "label": "S8b: an abandoned / unverified bundle still published",
+  "file": "payouts/fiscal-worker.js",
+  "from": "    if (!v.ok) throw Object.assign(new Error('fiscal: a committed bundle failed verification'), { code: v.code });\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUB-UNVERIFIED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PUB-UNVERIFIED"
+  ]
+ },
+ {
+  "id": "pay8b-30",
+  "slice": "payouts-s8b",
+  "label": "S8b: the sale freeze dropped (sale always null)",
+  "file": "ledger/seal-core.js",
+  "from": "  if (at === null && method === null) return null;\n  return { day: at === null ? null : hnDay(at), at, method };",
+  "to": "  return null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SO-PAGES",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - SO-PAGES"
+  ]
+ },
+ {
+  "id": "pay8b-31",
+  "slice": "payouts-s8b",
+  "label": "S8b: a fiscal invariant violation commits anyway",
+  "file": "ledger/seal-core.js",
+  "from": "    if (why) throw Object.assign(new Error(`seal: fiscal invariant (${why})`), { code: 'fis_invariant', order_id: oid });\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^FIS-INVARIANT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - FIS-INVARIANT"
+  ]
+ },
+ {
+  "id": "pay8b-32",
+  "slice": "payouts-s8b",
+  "label": "S8b: a client .read grant on ledger/payout/fiscal_queue",
+  "file": "../xpizza-reference/database.rules.json",
+  "from": "\"fiscal_queue\": { \".indexOn\": [\"tried_at\"] }",
+  "to": "\"fiscal_queue\": { \".indexOn\": [\"tried_at\"], \".read\": true }",
+  "command": [
+   "node",
+   "payouts/payout-rules.guard.test.js"
+  ],
+  "kills_with": [
+   "🔴 PAYOUT-RULES database.rules.json"
+  ]
+ },
+ {
+  "id": "pay8b-33",
+  "slice": "payouts-s8b",
+  "label": "S8b: the seal reads the fiscal publication progress (fiscal work on the seal path)",
+  "file": "ledger/seal-run.js",
+  "from": "  const node0 = await val(db, `${ROOT}/payees/${payee}`);\n  if (isObj(node0) && isObj(node0.chain) && node0.chain[week]) return { outcome: 'committed_already' };",
+  "to": "  const node0 = await val(db, `${ROOT}/payees/${payee}`);\n  if (isObj(node0) && isObj(node0.chain) && node0.chain[week]) return { outcome: 'committed_already' };\n  await val(db, `${ROOT}/fiscal_pub/${payee}`);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SEAL-UNBLOCKED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - SEAL-UNBLOCKED"
   ]
  }
 ]
