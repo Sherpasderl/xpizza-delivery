@@ -224,5 +224,86 @@ const cfgOf = (db) => db.getAt(`restaurants/${RID}/factura_config`);
     assert.deepStrictEqual([manual, app.reserved, cfgOf(db).seq.last_reserved], [42, 43, 43], `🔴 MF-APP-SEQ: distinct números (manual ${manual}, app ${app.reserved})`);
     ok('MF-APP-SEQ: an app allocation and a manual issue interleave ⇒ distinct números, one counter');
   }
+  {
+    // ===== MF-LINES: multi-line manual factura (owner brief 12-03) — through the REAL core =====
+    const { layoutFactura } = require('../../xpizza-factura/src/renderer');
+    const LN = (qty, description, unit_cents) => ({ qty, description, unit_cents });
+    const PO = [LN(20, 'Pizza Pepperoni Congelada', 20924), LN(10, 'Pizza Margarita Congelada', 21967)];   // Grupo Acre PO122563
+    const PO_TOTAL = 733873;   // base 638150 (= 20×20924 + 10×21967) + ISV 95723 (round-half-up of 15%)
+    const LPAY = (over = {}) => ({ concept: '', customer_name: '', rtn: '', total_cents: PO_TOTAL, lines: PO, ...over });
+    const OPL = 'mf_cccccccccccccccc';
+    const issueL = (db, payload = LPAY()) => MF.issueManual(db, { rid: RID, opId: OPL, payload, issuedBy: 'owner-uid', now: NOW });
+
+    assert.deepStrictEqual([20 * 20924 + 10 * 21967, MF.roundHalfUpPct15(638150), priceBreakdown(PO_TOTAL).subtotal_cents, priceBreakdown(PO_TOTAL).isv_cents],
+      [638150, 95723, 638150, 95723], 'MF-LINES premise: PO122563 reconciles under BOTH the sum and the canonical split');
+
+    // the exact PO case issues; the printed items carry EXACT per-line bases that foot to subtotal; the lines are stored
+    const db = world();
+    const r = await issueL(db);
+    assert.deepStrictEqual([r.ok, r.numero, r.factura_number], [true, 42, '000-001-01-00000042'], `🔴 MF-LINES: the PO122563 case issues (${JSON.stringify(r)})`);
+    const rec = cfgOf(db).manual[OPL].record;
+    assert.deepStrictEqual(rec.items.map((it) => [it.qty, it.description, it.desc_pct, it.base_cents]),
+      [[20, 'Pizza Pepperoni Congelada', 0, 418480], [10, 'Pizza Margarita Congelada', 0, 219670]], '🔴 MF-LINES: the printed items carry the EXACT per-line bases (qty × unit), not gross-reconciled ones');
+    assert.deepStrictEqual([rec.items.reduce((a, it) => a + it.base_cents, 0), rec.subtotal_cents, rec.isv_total_cents, rec.total_cents],
+      [638150, 638150, 95723, 733873], '🔴 MF-LINES: the per-line bases foot to SUB TOTAL; ISV + total are the true-15% split');
+    assert.deepStrictEqual(cfgOf(db).manual[OPL].payload.lines, PO.map((l) => ({ ...l, base_cents: l.qty * l.unit_cents })), '🔴 MF-LINES: the payload stores the lines (with exact per-line base) ⇒ the idempotency fingerprint covers them');
+    assert.deepStrictEqual(db.getAt(`facturas/${RID}/${MF.COPY_PREFIX}${OPL}`).items, rec.items, '🔴 MF-LINES: the print copy carries the same multi-line items');
+    ok('MF-LINES: PO122563 issues; items carry exact per-line bases footing to subtotal; lines stored in payload + copy');
+
+    // idempotent on identical lines; a CHANGED line (even just a description) ⇒ op_reused
+    const again = await issueL(db);
+    assert.deepStrictEqual([again.ok, again.idempotent, again.numero], [true, true, 42], '🔴 MF-LINES: same op + same lines ⇒ idempotent');
+    const reuse = await issueL(db, LPAY({ lines: [LN(20, 'Pizza Pepperoni Cong.', 20924), LN(10, 'Pizza Margarita Congelada', 21967)] }));
+    assert.deepStrictEqual([reuse.ok, reuse.code], [false, 'op_reused'], '🔴 MF-LINES: same op + a CHANGED line (different description, same money) ⇒ op_reused');
+    ok('MF-LINES: idempotent on identical lines; op_reused when ANY line changes (the fingerprint covers the lines)');
+
+    // the two reconciliation guards, each independently reachable
+    const tm = MF.normalizePayload(LPAY({ total_cents: PO_TOTAL + 100 }));
+    assert.deepStrictEqual([tm.code, tm.detail.line_sum, tm.detail.total], ['lines_total_mismatch', 638150, PO_TOTAL + 100], '🔴 MF-LINES: lines that do not foot to the total\'s canonical base ⇒ lines_total_mismatch (with the numbers)');
+    // a REAL cents case the SECOND guard catches ALONE (the first passes): the lines foot to the canonical base, but the
+    // total is not round-half-up-15%-clean. Smallest such total = 0.04 (canonical base 0.03 / ISV 0.01, yet 15% of 0.03 → 0.00).
+    assert.deepStrictEqual([priceBreakdown(4).subtotal_cents, priceBreakdown(4).isv_cents, MF.roundHalfUpPct15(3)], [3, 1, 0], 'MF-LINES premise: total 0.04 splits canonically to base 0.03 / ISV 0.01, but round-half-up(15% of 0.03) = 0.00');
+    const dm = MF.normalizePayload({ concept: '', customer_name: '', rtn: '', total_cents: 4, lines: [LN(1, 'Articulo', 3)] });
+    assert.deepStrictEqual([dm.code, dm.detail.isv_true, dm.detail.canon_isv], ['lines_canonical_mismatch', 0, 1], '🔴 MF-LINES: lines foot to the canonical base but the total is not true-15%-clean ⇒ lines_canonical_mismatch');
+    ok('MF-LINES: both reconciliation guards enforced and EACH reachable — a wrong base ⇒ total_mismatch; a non-15%-clean total ⇒ canonical_mismatch');
+
+    // per-line field refusals (direct on normalizeLines — the single source the portal will reuse)
+    for (const [line, code] of [[LN(0, 'X', 100), 'bad_line_qty'], [LN(1.5, 'X', 100), 'bad_line_qty'], [LN(-1, 'X', 100), 'bad_line_qty'],
+      [LN(2, 'X', 0), 'bad_line_price'], [LN(2, 'X', -5), 'bad_line_price'], [LN(2, '', 100), 'bad_line_desc'], [LN(2, 'a\tb', 100), 'bad_line_desc']]) {
+      assert.strictEqual(MF.normalizeLines([line]).code, code, `🔴 MF-LINES: ${JSON.stringify(line)} ⇒ ${code}`);
+    }
+    assert.strictEqual(MF.normalizeLines([]).code, 'bad_line', '🔴 MF-LINES: no lines ⇒ bad_line');
+    assert.strictEqual(MF.normalizeLines([null]).code, 'bad_line', '🔴 MF-LINES: a malformed (null) line ⇒ bad_line');
+    assert.strictEqual(MF.normalizePayload(LPAY({ concept: 'algo extra' })).code, 'concept_with_lines', '🔴 MF-LINES: --concept together with lines ⇒ concept_with_lines');
+    const many = Array.from({ length: MF.MAX_LINES + 1 }, () => LN(1, 'X', 100));
+    assert.deepStrictEqual([MF.normalizeLines(many).code, MF.normalizeLines(many).detail.max], ['too_many_lines', MF.MAX_LINES], '🔴 MF-LINES: more than the cap ⇒ too_many_lines');
+    assert.ok(MF.normalizeLines(many.slice(0, MF.MAX_LINES)).lines, `MF-LINES: exactly ${MF.MAX_LINES} lines is allowed`);
+    ok('MF-LINES: qty/price/description refusals; empty/null/too-many lines; --concept+lines refused; the cap is stated');
+
+    // the description limit is MEASURED from the real renderer: a description at the limit prints whole; one char over truncates
+    const measRec = (qty, description) => MF.buildManualRecord(CFG(), { concept: '', customer_name: '', rtn: '', base_cents: qty * 100, isv_cents: MF.roundHalfUpPct15(qty * 100), total_cents: qty * 100 + MF.roundHalfUpPct15(qty * 100), lines: [{ qty, description, unit_cents: 100, base_cents: qty * 100 }] }, 42, { now: NOW, opId: 'mf_dddddddddddddddd' });
+    const itemLineHas = (rec2, s) => layoutFactura(rec2).some((ln) => ln.includes(s));
+    for (const qty of [1, 9, 20]) {
+      const max = MF.lineDescMax(qty); const fit = 'A'.repeat(max); const over = 'A'.repeat(max + 1);
+      assert.strictEqual(MF.normalizeLines([{ qty, description: over, unit_cents: 100 }]).code, 'line_desc_too_long', `🔴 MF-LINES: a description over ${max} (qty ${qty}) ⇒ line_desc_too_long`);
+      assert.ok(MF.normalizeLines([{ qty, description: fit, unit_cents: 100 }]).lines, `MF-LINES: exactly ${max} chars (qty ${qty}) is allowed`);
+      assert.ok(itemLineHas(measRec(qty, fit), `${qty} ${fit}`), `🔴 MF-LINES: the real renderer prints "${qty} <${max} chars>" in full (limit measured, not asserted)`);
+      assert.ok(!itemLineHas(measRec(qty, over), `${qty} ${over}`), `🔴 MF-LINES: one char over DOES truncate in the real renderer (qty ${qty})`);
+    }
+    assert.strictEqual(MF.lineDescMax(1), MF.CONCEPT_MAX, '🔴 MF-LINES: the qty-1 budget equals CONCEPT_MAX (the single-line path is the same cell)');
+    ok('MF-LINES: the per-line description limit is the real renderer cell (30 − «{qty} »); over-limit truncates mid-word ⇒ refused');
+
+    // void / status act on a multi-line record
+    const vdb = world(); await issueL(vdb);
+    const v = await MF.voidManual(vdb, { rid: RID, opId: OPL, reason: 'PO cancelado', voidedBy: 'owner-uid', now: NOW + 10 });
+    const st = await MF.statusManual(vdb, { rid: RID, key: OPL });
+    assert.deepStrictEqual([v.ok, st.found, st.state, st.total_cents, vdb.getAt(`facturas/${RID}/${MF.COPY_PREFIX}${OPL}/void`)], [true, true, 'voided', PO_TOTAL, true], '🔴 MF-LINES: void + status work on a multi-line record; the copy follows');
+    ok('MF-LINES: void and status operate on a multi-line record (copy voided, total reported)');
+
+    // single-line path is byte-identical: no `lines` key in the payload or the record
+    const single = MF.normalizePayload({ concept: 'Servicio', customer_name: '', rtn: '', base_cents: 10000, isv_cents: 1500, total_cents: 11500 });
+    assert.deepStrictEqual([single.payload.lines, Object.prototype.hasOwnProperty.call(single.payload, 'lines')], [undefined, false], '🔴 MF-LINES: a single-line payload carries NO lines key (idempotency hash unchanged from today)');
+    ok('MF-LINES: the single-line path is unchanged — no lines key, so its fingerprint and render stay byte-identical');
+  }
   console.log(`manual-core: OK (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });
