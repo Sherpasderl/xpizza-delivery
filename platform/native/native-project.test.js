@@ -13,10 +13,10 @@ const readme = fs.readFileSync(path.join(P, 'README.md'), 'utf8');
 
 assert.deepStrictEqual(Object.keys(cfg).sort(), ['appId', 'appName', 'webDir']);
 assert.strictEqual(cfg.webDir, 'www'); assert.match(cfg.appId, /^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/);
-assert.ok(readme.includes('## OWNER-PENDING') && readme.includes(`\`${cfg.appId}\``), '🔴 the bundle id must stay marked OWNER-PENDING until the owner confirms');
+assert.ok(/## OWNER-CONFIRMED\n\n- \*\*Bundle id \/ package name `([^`]+)`\*\* \(owner 2026-11-24/.test(readme) && readme.includes(`\`${cfg.appId}\`** (owner 2026-11-24`), '🔴 the bundle id is the OWNER-CONFIRMED one (2026-11-24) — the README names exactly the config\'s appId');
 assert.ok(!(cfg.server && 'appStartPath' in cfg.server), 'the start path is Capacitor\'s default /index.html — the packaged shell (appStartPath would APPEND a path)');
 assert.strictEqual(require('./package-capp').ENTRY, 'index.html', 'the packager writes the entry Capacitor starts at');
-ok(`capacitor.config: webDir www, appId ${cfg.appId} (OWNER-PENDING in the README), no extra keys; the start = the default /index.html = the packaged shell`);
+ok(`capacitor.config: webDir www, appId ${cfg.appId} (owner-confirmed 2026-11-24, in the README), no extra keys; the start = the default /index.html = the packaged shell`);
 
 const ign = fs.readFileSync(path.join(P, '.gitignore'), 'utf8').split('\n');
 assert.ok(ign.includes('www/'), '🔴 www/ must never be committed (it is generated)');
@@ -122,6 +122,7 @@ ok('iOS: PageBackground (= --page-bg) and SplashBackground (Celeste / Noche) Any
 
 // apply() — onto a scratch project laid out EXACTLY as `cap add` generates it (the vendored template files at their real paths)
 const MAIN_REL = `android/app/src/main/java/${cfg.appId.split('.').join('/')}/MainActivity.java`;
+const ICON_DENSITIES = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
 function scratch() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capp-native-'));
   const put = (rel, src) => { const p = path.join(dir, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, src); };
@@ -130,6 +131,13 @@ function scratch() {
   put('ios/App/App/Base.lproj/Main.storyboard', T('ios/Main.storyboard')); put('ios/App/App/Base.lproj/LaunchScreen.storyboard', T('ios/LaunchScreen.storyboard'));
   put('ios/App/App/Assets.xcassets/Splash.imageset/Contents.json', T('ios/Splash.imageset.Contents.json'));
   for (const f of ['splash-2732x2732.png', 'splash-2732x2732-1.png', 'splash-2732x2732-2.png']) put(`ios/App/App/Assets.xcassets/Splash.imageset/${f}`, 'png');
+  // C-4 launcher icons: the template's adaptive XML + background colour, its icon PNGs at every density, iOS's one AppIcon
+  put('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml', T('android/ic_launcher.xml')); put('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml', T('android/ic_launcher_round.xml'));
+  put('android/app/src/main/res/values/ic_launcher_background.xml', T('android/ic_launcher_background.xml'));
+  for (const d of ICON_DENSITIES) for (const f of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) put(`android/app/src/main/res/mipmap-${d}/${f}`, 'template png');
+  for (const o of ['port', 'land']) for (const d of ICON_DENSITIES) put(`android/app/src/main/res/drawable-${o}-${d}/splash.png`, 'template png');
+  put('android/app/src/main/res/drawable/splash.png', 'template png'); put('android/app/src/main/res/drawable/ic_launcher_background.xml', '<vector/>'); put('android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml', '<vector/>');
+  put('ios/App/App/Assets.xcassets/AppIcon.appiconset/Contents.json', T('ios/AppIcon.appiconset.Contents.json')); put('ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png', 'template png');
   return dir;
 }
 const tree = (dir) => { const out = {}; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isSymbolicLink()) out[path.relative(dir, p)] = 'link'; else if (e.isDirectory()) walk(p); else out[path.relative(dir, p)] = fs.readFileSync(p, 'utf8'); } }; walk(dir); return out; };
@@ -178,6 +186,39 @@ for (const [label, spoil, re] of [
     assert.ok(!fs.existsSync(dangling), '🔴 its outside target is NOT created'); assert.deepStrictEqual(tree(dir), before2, '🔴 nothing written');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(out, { recursive: true, force: true }); }
 }
+// ── C-4: the launcher icons (MOCKUP-capp-native-icon-splash, option A «Celeste», owner 11-01) + the iOS privacy manifest, applied at `cap add` ──
+{
+  const dir = scratch(), RES = 'android/app/src/main/res', AI = 'ios/App/App/Assets.xcassets/AppIcon.appiconset', brand = (f) => fs.readFileSync(path.join(NA, 'brand', f));
+  try {
+    A.apply(dir, { ...RUN, png: true });
+    const t = tree(dir), raw = (rel) => (fs.existsSync(path.join(dir, rel)) ? fs.readFileSync(path.join(dir, rel)) : Buffer.alloc(0));   // absent ⇒ empty: the cell's own assertion reports it
+    for (const x of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
+      const xml = t[`${RES}/mipmap-anydpi-v26/${x}`];
+      assert.strictEqual(xml.split('<monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>').length - 1, 1, `🔴 ICON-ANDROID: ${x} declares the themed (monochrome) layer once`);
+      assert.ok(xml.includes('<background android:drawable="@color/ic_launcher_background"/>') && xml.includes('<foreground android:drawable="@mipmap/ic_launcher_foreground"/>'), `${x}: the template's two layers kept`);
+    }
+    assert.strictEqual((t[`${RES}/values/ic_launcher_background.xml`].match(/<color name="ic_launcher_background">(#[0-9A-F]{6})<\/color>/) || [])[1], BA.COLORS.icon_background, '🔴 ICON-ANDROID: the icon background = Celeste (brand-assets COLORS.icon_background), never the template white');
+    for (const d of ICON_DENSITIES.filter((x) => x !== 'xxxhdpi')) for (const f of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) assert.ok(!(`${RES}/mipmap-${d}/${f}` in t), `🔴 ICON-ANDROID: the template's ${d}/${f} is removed (no density keeps Capacitor's icon)`);
+    for (const [f, b] of [['ic_launcher.png', 'android-legacy-192.png'], ['ic_launcher_round.png', 'android-legacy-192.png'], ['ic_launcher_foreground.png', 'android-foreground-432.png'], ['ic_launcher_monochrome.png', 'android-monochrome-432.png']]) assert.ok(raw(`${RES}/mipmap-xxxhdpi/${f}`).equals(brand(b)), `🔴 ICON-ANDROID: xxxhdpi/${f} = ${b}`);
+    // the pre-12 launch window (the launch theme's android:background = @drawable/splash): the derived Celeste / Noche splash, never Capacitor's
+    assert.ok(raw(`${RES}/drawable/splash.png`).equals(brand('splash-2732.png')), '🔴 SPLASH-ANDROID: drawable/splash.png = the Celeste splash (splash-2732)');
+    assert.ok(raw(`${RES}/drawable-night/splash.png`).equals(brand('splash-dark-2732.png')), '🔴 SPLASH-ANDROID: drawable-night/splash.png = the Noche splash (splash-dark-2732)');
+    for (const o of ['port', 'land']) for (const d of ICON_DENSITIES) assert.ok(!(`${RES}/drawable-${o}-${d}/splash.png` in t), `🔴 SPLASH-ANDROID: the template's drawable-${o}-${d}/splash.png is removed (it would win over ours)`);
+    for (const f of ['drawable/ic_launcher_background.xml', 'drawable-v24/ic_launcher_foreground.xml']) assert.ok(!(`${RES}/${f}` in t), `🔴 ICON-ANDROID: the template's unused ${f} (Capacitor's art) is removed`);
+    const ic = JSON.parse(t[`${AI}/Contents.json`]);
+    assert.deepStrictEqual(ic.images.map((i) => [i.filename, i.size, i.platform, i.idiom, (i.appearances || []).map((a) => `${a.appearance}:${a.value}`).join()]), [['AppIcon-1024.png', '1024x1024', 'ios', 'universal', ''], ['AppIcon-dark-1024.png', '1024x1024', 'ios', 'universal', 'luminosity:dark'], ['AppIcon-tinted-1024.png', '1024x1024', 'ios', 'universal', 'luminosity:tinted']], '🔴 ICON-IOS: one 1024 icon per appearance (Any, Dark, Tinted)');
+    assert.ok(!(`${AI}/AppIcon-512@2x.png` in t), '🔴 ICON-IOS: the template icon is removed');
+    for (const [f, b] of [['AppIcon-1024.png', 'ios-icon-1024.png'], ['AppIcon-dark-1024.png', 'ios-icon-dark-1024.png'], ['AppIcon-tinted-1024.png', 'ios-icon-tinted-1024.png']]) assert.ok(raw(`${AI}/${f}`).equals(brand(b)), `🔴 ICON-IOS: ${f} = ${b}`);
+    assert.ok(raw('ios/App/App/PrivacyInfo.xcprivacy').equals(fs.readFileSync(path.join(NA, 'ios', 'PrivacyInfo.xcprivacy'))), '🔴 PRIVACY-IOS: the privacy manifest is placed in the App folder at apply time');
+    A.apply(dir, { ...RUN, png: true }); assert.deepStrictEqual(tree(dir), t, 'idempotent with the icons');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const dir2 = scratch();
+  try {
+    const p = path.join(dir2, 'android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml'); fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace('@mipmap/ic_launcher_foreground', '@drawable/hand_made'));
+    const before = tree(dir2); assert.throws(() => A.apply(dir2, RUN), /ic_launcher\.xml: neither/, '🔴 ICON-ANDROID: a customized adaptive icon is refused'); assert.deepStrictEqual(tree(dir2), before, 'nothing written');
+  } finally { fs.rmSync(dir2, { recursive: true, force: true }); }
+}
+ok('C-4 icons: Android adaptive (Celeste background, the mark foreground, the themed monochrome layer) + the legacy xxxhdpi icon, no template density left; iOS AppIcon Any/Dark/Tinted at 1024; PrivacyInfo.xcprivacy placed; a customized icon refused');
 assert.throws(() => A.apply(fs.mkdtempSync(path.join(os.tmpdir(), 'capp-empty-')), RUN), /absent — run `npx cap add` first/, 'nothing is applied onto a project that does not exist');
 assert.strictEqual(deps['@capacitor/status-bar'] && deps['@capacitor/status-bar'].split('.')[0], deps['@capacitor/core'].split('.')[0], '🔴 @capacitor/status-bar on the core\'s major (style only — §4)');
 ok('apply() onto the REAL template layout: all-or-nothing preflight (a re-parented theme, a missing / customized file ⇒ refused, NO file changed), containment (a symlink escape ⇒ refused, the outside untouched), idempotent; status-bar pinned');

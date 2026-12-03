@@ -67,10 +67,23 @@ function splashContents() {
 }
 const TEMPLATE_SPLASH_PNGS = ['splash-2732x2732.png', 'splash-2732x2732-1.png', 'splash-2732x2732-2.png'];
 
+// ── C-4 launcher icons (MOCKUP-capp-native-icon-splash, option A «Celeste», owner 11-01): Android adaptive = the template's two layers +
+// the themed (monochrome) layer, its background Celeste; the legacy icon from the one xxxhdpi PNG (no template density is left, so none
+// keeps Capacitor's icon). iOS = one 1024 icon per appearance (Any / Dark / Tinted) ──
+const ICON_BG = require('./brand-assets.js').COLORS.icon_background;
+const patchAdaptive = (what) => (xml) => once(xml, '</adaptive-icon>', '    <monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>\n</adaptive-icon>', what);
+const patchIconBg = (xml) => once(xml, '<color name="ic_launcher_background">#FFFFFF</color>', `<color name="ic_launcher_background">${ICON_BG}</color>`, 'ic_launcher_background.xml');
+const ICON_DENSITIES = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi'];   // the template's lower densities (xxxhdpi is replaced, not removed)
+const APP_ICONS = [['AppIcon-1024.png', 'ios-icon-1024.png', null], ['AppIcon-dark-1024.png', 'ios-icon-dark-1024.png', 'dark'], ['AppIcon-tinted-1024.png', 'ios-icon-tinted-1024.png', 'tinted']];
+function appIconContents() {
+  return { images: APP_ICONS.map(([filename, , look]) => ({ ...(look ? { appearances: [{ appearance: 'luminosity', value: look }] } : {}), filename, idiom: 'universal', platform: 'ios', size: '1024x1024' })), info: { author: 'xcode', version: 1 } };
+}
+
 // the plan — every step names the bytes it may find there before it runs:
 //   { rel, edit: (cur) => next, accept: [original bytes] }   an edit of a generated file (cur must be an accepted original or ours)
 //   { rel, put: content }                                     a file cap add does not create (absent, or already ours)
 //   { rel, remove: true }                                     a template file the new set replaces (absent, or any bytes)
+//   { rel, replace: content }                                 a template binary at the same path, replaced (any bytes, or absent)
 function planFor({ appId, android, ios, png }) {
   const out = [], need = (f) => { const p = path.join(BRAND, f); if (!fs.existsSync(p)) fail(`${f} missing — render the brand PNGs first (platform/native/render-brand-assets.mjs, the Chrome slot)`); return fs.readFileSync(p); };
   if (android) {
@@ -80,6 +93,20 @@ function planFor({ appId, android, ios, png }) {
     if (png) out.push({ rel: `${res}/drawable-xxxhdpi/splash_icon.png`, put: need('android-splash-icon-light-960.png') }, { rel: `${res}/drawable-night-xxxhdpi/splash_icon.png`, put: need('android-splash-icon-dark-960.png') });
     out.push({ rel: `android/app/src/main/java/${validAppId(appId).split('.').join('/')}/MainActivity.java`, edit: () => mainActivity(appId), accept: [generatedMainActivity(appId)] });
     out.push({ rel: `android/app/src/main/java/${validAppId(appId).split('.').join('/')}/AppSettingsPlugin.java`, put: appSettingsPlugin(appId) });
+    for (const x of ['ic_launcher.xml', 'ic_launcher_round.xml']) out.push({ rel: `${res}/mipmap-anydpi-v26/${x}`, edit: patchAdaptive(x), accept: [tpl(`android/${x}`)] });
+    out.push({ rel: `${res}/values/ic_launcher_background.xml`, edit: patchIconBg, accept: [tpl('android/ic_launcher_background.xml')] });
+    if (png) {
+      for (const d of ICON_DENSITIES) for (const f of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) out.push({ rel: `${res}/mipmap-${d}/${f}`, remove: true });
+      const mm = `${res}/mipmap-xxxhdpi`;
+      out.push({ rel: `${mm}/ic_launcher.png`, replace: need('android-legacy-192.png') }, { rel: `${mm}/ic_launcher_round.png`, replace: need('android-legacy-192.png') },
+        { rel: `${mm}/ic_launcher_foreground.png`, replace: need('android-foreground-432.png') }, { rel: `${mm}/ic_launcher_monochrome.png`, put: need('android-monochrome-432.png') });
+      // the template's vector launcher art, unused once the adaptive icon points at our layers
+      out.push({ rel: `${res}/drawable/ic_launcher_background.xml`, remove: true }, { rel: `${res}/drawable-v24/ic_launcher_foreground.xml`, remove: true });
+      // the pre-12 launch window (the launch theme's android:background = @drawable/splash): the derived Celeste / Noche splash; the
+      // template's orientation × density copies are removed so none of them wins over it
+      for (const o of ['port', 'land']) for (const d of [...ICON_DENSITIES, 'xxxhdpi']) out.push({ rel: `${res}/drawable-${o}-${d}/splash.png`, remove: true });
+      out.push({ rel: `${res}/drawable/splash.png`, replace: need('splash-2732.png') }, { rel: `${res}/drawable-night/splash.png`, put: need('splash-dark-2732.png') });
+    }
   }
   if (ios) {
     const app = 'ios/App/App';
@@ -90,6 +117,11 @@ function planFor({ appId, android, ios, png }) {
     out.push({ rel: `${app}/Base.lproj/LaunchScreen.storyboard`, edit: patchLaunchScreen, accept: [tpl('ios/LaunchScreen.storyboard')] });
     out.push({ rel: `${app}/Assets.xcassets/Splash.imageset/Contents.json`, edit: () => JSON.stringify(splashContents(), null, 2) + '\n', accept: [tpl('ios/Splash.imageset.Contents.json')] });
     if (png) for (const f of [...MARKS.light, ...MARKS.dark]) out.push({ rel: `${app}/Assets.xcassets/Splash.imageset/${f}`, put: need(f.replace(/\.png$/, '.png')) });
+    // the Apple privacy manifest (Preferences ⇒ UserDefaults CA92.1): placed in the App folder; adding it to the App target is an Xcode step
+    out.push({ rel: `${app}/PrivacyInfo.xcprivacy`, put: fs.readFileSync(path.join(SRC, 'ios', 'PrivacyInfo.xcprivacy')) });
+    const ai = `${app}/Assets.xcassets/AppIcon.appiconset`;
+    out.push({ rel: `${ai}/Contents.json`, edit: () => JSON.stringify(appIconContents(), null, 2) + '\n', accept: [tpl('ios/AppIcon.appiconset.Contents.json')] });
+    if (png) { out.push({ rel: `${ai}/AppIcon-512@2x.png`, remove: true }); for (const [f, b] of APP_ICONS) out.push({ rel: `${ai}/${f}`, put: need(b) }); }
   }
   return out;
 }
@@ -118,6 +150,7 @@ function apply(dir, opts) {
     const p = path.join(dir, st.rel); contained(dir, p);
     const cur = fs.existsSync(p) ? fs.readFileSync(p) : null;
     if (st.remove) { if (cur !== null) writes.push({ st, p, del: true }); continue; }
+    if (st.replace) { if (cur === null || !same(cur, st.replace)) writes.push({ st, p, next: st.replace }); continue; }
     if (st.edit) {
       if (cur === null) fail(`${st.rel} absent — run \`npx cap add\` first`);
       const orig = st.accept.find((a) => same(cur, a));
@@ -132,7 +165,7 @@ function apply(dir, opts) {
   return writes.map((w) => (w.del ? `- ${w.st.rel}` : w.st.rel));
 }
 
-module.exports = { patchStyles, patchStoryboard, patchLaunchScreen, mainActivity, appSettingsPlugin, generatedMainActivity, splashContents, planFor, apply, MARKS };
+module.exports = { patchStyles, patchStoryboard, patchLaunchScreen, mainActivity, appSettingsPlugin, generatedMainActivity, splashContents, appIconContents, planFor, apply, MARKS };
 
 if (require.main === module) {
   const cfg = JSON.parse(fs.readFileSync(path.join(PROJ, 'capacitor.config.json'), 'utf8'));

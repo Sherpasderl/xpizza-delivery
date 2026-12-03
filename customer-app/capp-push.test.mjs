@@ -37,6 +37,21 @@ test('PUSH-PIN: the fake is @capacitor/push-notifications 8.1.1 EXACTLY — the 
   assert.match(readFileSync(join(HERE, 'test/vendor/capacitor-push-notifications-8.1.1/LICENSE'), 'utf8'), /MIT License/, 'the licence travels with it');
 });
 
+test('PUSH-CHANNELS (C-4, PLAN-capp-push-r1 §1): on Android the two channels exist before the token is asked — «pedidos» (default importance 3) and «promociones» (low, 2), named from the screen\'s own copy; iOS creates none; a failing channel call never blocks the registration', async () => {
+  const CH = [{ id: 'pedidos', name: 'Pedidos', description: 'Cuando cambie el estado', importance: 3 }, { id: 'promociones', name: 'Ofertas', description: 'Promociones de los restaurantes', importance: 2 }];
+  { const { push, f } = mk({ platform: 'android' }); const r = await push.enable({ pedidos: true }, { owner: 'u1' });
+    assert.equal(r.ok, true, 'enabled');
+    assert.deepEqual(f.calls.filter(([m]) => m === 'createChannel').map(([, c]) => c), CH, '🔴 PUSH-CHANNELS: Android gets exactly the two channels');
+    const i = f.calls.findIndex(([m]) => m === 'register'), j = f.calls.map(([m]) => m).lastIndexOf('createChannel');
+    assert.ok(j >= 0 && j < i, '🔴 PUSH-CHANNELS: the channels exist before register() (a first message never lands in a default channel)'); }
+  { const { push, f } = mk({ platform: 'ios' }); await push.enable({}, { owner: 'u1' });
+    assert.deepEqual(f.calls.filter(([m]) => m === 'createChannel'), [], '🔴 PUSH-CHANNELS: iOS has no channels'); }
+  { const { push, f } = mk({ platform: 'android', fake: { channelFails: true } }); const r = await push.enable({}, { owner: 'u1' }).catch((e) => ({ ok: false, threw: e.message }));
+    assert.equal(r.ok, true, '🔴 PUSH-CHANNELS: a failing createChannel never blocks the registration'); assert.ok(f.calls.some(([m]) => m === 'register'), 'registered'); }
+  { const { push, f } = mk({ platform: 'android', fake: { permission: 'denied', onRequest: 'denied' } }); await push.enable({}, {});
+    assert.deepEqual(f.calls.filter(([m]) => m === 'createChannel'), [], 'no permission ⇒ no channels made'); }
+});
+
 test('PUSH-DARK: off unless enabled, native (ios / android) and the plugin present — no plugin call at all when off', async () => {
   for (const [what, o] of [['flag off', { enabled: false }], ['web platform', { platform: 'web' }], ['no plugin', { plugin: null }]]) {
     const { push, f } = mk(o);

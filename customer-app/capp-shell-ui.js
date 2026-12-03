@@ -2729,8 +2729,13 @@
     }
     function openExternal(url) { try { if (win && typeof win.open === 'function') win.open(url, '_blank', 'noopener'); } catch (_) {} }
     // the shell's ONE document opener (BUILD-ORDER C-1 / C-2): a platform legal URL, https only (never a dead or unsafe link). Web: a new
-    // tab. C-2 routes the native shell through the in-app browser sheet (@capacitor/browser, C-4) at this one seam
-    function openDocument(url) { if (CappHome.legalUrl(url)) openExternal(url); }
+    // tab. The native app (C-4): the in-app browser sheet (@capacitor/browser); the plugin absent or refusing ⇒ the system opener
+    function openDocument(url) {
+      if (!CappHome.legalUrl(url)) return;
+      let B = null; try { B = runtime.native === true && win && win.Capacitor && win.Capacitor.Plugins ? win.Capacitor.Plugins.Browser || null : null; } catch (_) { B = null; }
+      if (!B || typeof B.open !== 'function') return void openExternal(url);
+      try { Promise.resolve(B.open({ url })).catch(() => openExternal(url)); } catch (_) { openExternal(url); }
+    }
     // ── the location layers ──
     let pinGen = 0, pinMap = null, pinDraft = null;
     pinMapRef = () => pinMap;

@@ -49663,5 +49663,274 @@
   "kills_with": [
    "#558-4: the guest key survives the terminal state in memory"
   ]
+ },
+ {
+  "id": "c4n-01",
+  "slice": "c4native",
+  "label": "C-4 (C-2 native): openDocument never uses the in-app browser sheet (always the system opener)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (!B || typeof B.open !== 'function') return void openExternal(url);",
+  "to": "      return void openExternal(url);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-NATIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-NATIVE (native + the plugin): the in-app sheet"
+  ]
+ },
+ {
+  "id": "c4n-02",
+  "slice": "c4native",
+  "label": "C-4: a refusing Browser plugin leaves the document unopened (no system fallback ⇒ a dead link)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": ".catch(() => openExternal(url));",
+  "to": ".catch(() => {});",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-NATIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-NATIVE (native, the plugin refuses): window.open"
+  ]
+ },
+ {
+  "id": "c4n-03",
+  "slice": "c4native",
+  "label": "C-4: the web shell uses the native sheet when a Capacitor object is present (the web must stay a new tab)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "B = runtime.native === true && win && win.Capacitor",
+  "to": "B = win && win.Capacitor",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-NATIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-NATIVE (the web (a plugin object present)): the in-app sheet"
+  ]
+ },
+ {
+  "id": "c4n-04",
+  "slice": "c4native",
+  "label": "C-4 icons: the adaptive icon loses its themed (monochrome) layer",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "'    <monochrome android:drawable=\"@mipmap/ic_launcher_monochrome\"/>\\n</adaptive-icon>'",
+  "to": "'</adaptive-icon>'",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "ICON-ANDROID: ic_launcher.xml declares the themed (monochrome) layer once"
+  ]
+ },
+ {
+  "id": "c4n-05",
+  "slice": "c4native",
+  "label": "C-4 icons: the adaptive icon background stays the template white",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "const patchIconBg = (xml) => once(",
+  "to": "const patchIconBg = (xml) => xml || once(",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "ICON-ANDROID: the icon background = Celeste"
+  ]
+ },
+ {
+  "id": "c4n-06",
+  "slice": "c4native",
+  "label": "C-4 icons: the template's lower-density launcher PNGs are kept (Capacitor's icon on mdpi–xxhdpi devices)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "for (const d of ICON_DENSITIES) for (const f of",
+  "to": "for (const d of []) for (const f of",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "(no density keeps Capacitor's icon)"
+  ]
+ },
+ {
+  "id": "c4n-07",
+  "slice": "c4native",
+  "label": "C-4 icons: iOS loses the Dark / Tinted appearances (one Any icon only)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "appearances: [{ appearance: 'luminosity', value: look }]",
+  "to": "appearances: []",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "ICON-IOS: one 1024 icon per appearance"
+  ]
+ },
+ {
+  "id": "c4n-08",
+  "slice": "c4native",
+  "label": "C-4: the Apple privacy manifest is never placed in the App folder",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "    out.push({ rel: `${app}/PrivacyInfo.xcprivacy`, put:",
+  "to": "    if (0) out.push({ rel: `${app}/PrivacyInfo.xcprivacy`, put:",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "PRIVACY-IOS: the privacy manifest is placed"
+  ]
+ },
+ {
+  "id": "c4n-09",
+  "slice": "c4native",
+  "label": "C-4 icons: iOS keeps Capacitor's template AppIcon-512@2x.png",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "if (png) { out.push({ rel: `${ai}/AppIcon-512@2x.png`, remove: true }); for",
+  "to": "if (png) { for",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "ICON-IOS: the template icon is removed"
+  ]
+ },
+ {
+  "id": "c4n-10",
+  "slice": "c4native",
+  "label": "C-4 icons: a `replace` step never overwrites the template binary (Capacitor's icon stays at xxxhdpi)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "    if (st.replace) { if (cur === null || !same(cur, st.replace)) writes.push",
+  "to": "    if (st.replace) { if (cur === null) writes.push",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "ICON-ANDROID: xxxhdpi/ic_launcher.png = android-legacy-192.png"
+  ]
+ },
+ {
+  "id": "c4n-11",
+  "slice": "c4native",
+  "label": "C-4 splash: Android < 12's launch window keeps Capacitor's splash.png (the Celeste splash never placed)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "out.push({ rel: `${res}/drawable/splash.png`, replace: need('splash-2732.png') },",
+  "to": "out.push(",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "SPLASH-ANDROID: drawable/splash.png = the Celeste splash"
+  ]
+ },
+ {
+  "id": "c4n-12",
+  "slice": "c4native",
+  "label": "C-4 splash: the template's orientation × density splash.png copies are kept (they win over ours)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "for (const o of ['port', 'land']) for (const d of [...ICON_DENSITIES, 'xxxhdpi'])",
+  "to": "for (const o of []) for (const d of [...ICON_DENSITIES, 'xxxhdpi'])",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "SPLASH-ANDROID: the template's drawable-port-mdpi/splash.png is removed"
+  ]
+ },
+ {
+  "id": "c4n-13",
+  "slice": "c4native",
+  "label": "C-4 splash: no dark (Noche) splash for Android < 12",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": ", { rel: `${res}/drawable-night/splash.png`, put: need('splash-dark-2732.png') });",
+  "to": ");",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "SPLASH-ANDROID: drawable-night/splash.png = the Noche splash"
+  ]
+ },
+ {
+  "id": "c4n-14",
+  "slice": "c4native",
+  "label": "C-4 push: Android never creates its channels (every message lands in the default channel)",
+  "file": "../customer-app/capp-push.js",
+  "from": "      if (platform === 'android') for (const c of CHANNELS())",
+  "to": "      if (false) for (const c of CHANNELS())",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUSH-CHANNELS",
+   "../customer-app/capp-push.test.mjs"
+  ],
+  "kills_with": [
+   "PUSH-CHANNELS: Android gets exactly the two channels"
+  ]
+ },
+ {
+  "id": "c4n-15",
+  "slice": "c4native",
+  "label": "C-4 push: «promociones» gets the default importance (offers as loud as order updates)",
+  "file": "../customer-app/capp-push.js",
+  "from": "description: COPY.offersSub, importance: 2 }",
+  "to": "description: COPY.offersSub, importance: 3 }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUSH-CHANNELS",
+   "../customer-app/capp-push.test.mjs"
+  ],
+  "kills_with": [
+   "PUSH-CHANNELS: Android gets exactly the two channels"
+  ]
+ },
+ {
+  "id": "c4n-16",
+  "slice": "c4native",
+  "label": "C-4 push: the channels are made AFTER register() (a first message can land in the default channel)",
+  "file": "../customer-app/capp-push.js",
+  "from": "      if (platform === 'android') for (const c of CHANNELS()) { try { await plugin.createChannel(c); } catch (_) {} }\n      const token = await tokenOnce();",
+  "to": "      const token = await tokenOnce();\n      if (platform === 'android') for (const c of CHANNELS()) { try { await plugin.createChannel(c); } catch (_) {} }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUSH-CHANNELS",
+   "../customer-app/capp-push.test.mjs"
+  ],
+  "kills_with": [
+   "PUSH-CHANNELS: the channels exist before register()"
+  ]
+ },
+ {
+  "id": "c4n-17",
+  "slice": "c4native",
+  "label": "C-4 push: a failing createChannel aborts the registration",
+  "file": "../customer-app/capp-push.js",
+  "from": "for (const c of CHANNELS()) { try { await plugin.createChannel(c); } catch (_) {} }\n      const token",
+  "to": "for (const c of CHANNELS()) { await plugin.createChannel(c); }\n      const token",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUSH-CHANNELS",
+   "../customer-app/capp-push.test.mjs"
+  ],
+  "kills_with": [
+   "PUSH-CHANNELS: a failing createChannel never blocks the registration"
+  ]
  }
 ]
