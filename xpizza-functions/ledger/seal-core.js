@@ -21,6 +21,7 @@
 const crypto = require('crypto');
 const DL = require('../driver-ledger/ledger-core');   // THE HN week (Mon 00:00 … Sun 23:59:59.999, "W2026-10-19")
 const MAP = require('./payee-map');
+const { stored } = require('./rtdb-stored');   // S11 C2 (r3 §2): the bundle digests are over the RTDB STORED form
 
 const OVERLAP_MS = 10 * 60000;          // r8 §2: the seal window starts 10 min before the previous seal (deltas make it harmless)
 const CARRY_ALERT_AFTER = 2;            // r7 §2: carried longer than 2 statements ⇒ alert
@@ -223,16 +224,21 @@ const digestOf = (v) => crypto.createHash('sha256').update(canon(v)).digest('hex
 // a projection read for the digest: absent reasons → [], journals → {} (r6)
 const normProjection = (p) => (isObj(p) ? { ...p, reasons: Array.isArray(p.reasons) ? p.reasons : [], journals: isObj(p.journals) ? p.journals : {} } : null);
 
-// the immutable bundle (r3 §2.4) — `prior` names the committed head it extends (null ⇔ the chain is empty)
+// the immutable bundle (r3 §2.4) — `prior` names the committed head it extends (null ⇔ the chain is empty). PAYOUTS S11 C2 (PLAN-payouts-s11
+// r3 §2, Codex #586-2): the statement and root digests hash the RTDB STORED form (nulls + empty containers dropped, as RTDB stores them),
+// so a reader can recompute the root digest from the PERSISTED bundle: digestOf(stored(persisted minus digest)) = digest. input_digest is
+// unchanged (the inputs are never stored).
 function buildBundle({ payee, week, attemptRef, inputs, plan, prior }) {
   const statement = { payee, week, branches: plan.branches, totals: plan.totals, review: plan.review, obligation_cents: plan.obligation_cents };
-  const body = { attempt_ref: attemptRef, input_digest: digestOf(inputs), prior: prior || null, statement: { ...statement, digest: digestOf(statement) },
+  const body = { attempt_ref: attemptRef, input_digest: digestOf(inputs), prior: prior || null, statement: { ...statement, digest: digestOf(stored(statement)) },
     applications: plan.applications, ckpt_after: plan.ckpt_after, order_payee: plan.order_payee, carried: plan.carried, orders: plan.orders,
     // the alert intents travel WITH the committed bundle, so a crash after the commit re-delivers them (Codex #520 #4); the pre-live
     // journals excluded by the cutover boundary are recorded for the audit (never stated)
     alerts: plan.alerts, pre_live: plan.pre_live, obligation_cents: plan.obligation_cents };
-  return { ...body, digest: digestOf(body) };
+  return { ...body, digest: digestOf(stored(body)) };
 }
+// the root digest recomputed from a PERSISTED bundle (S11's reads verify it against the chain before serving any money)
+const rootDigestOf = (persisted) => { const { digest: _d, ...body } = isObj(persisted) ? persisted : {}; return digestOf(stored(body)); };
 const inputsOf = (inp) => ({ payee: inp.payee, week: inp.week, cut: inp.cut,
   orders: (inp.orders || []).map((x) => ({ id: x.orderId, proj: normProjection(x.proj), alloc: x.alloc || null, ops: (x.ops || []).map((o) => o.id).sort(), open: !!x.open, frozen: x.frozenPayee || null }))
     .sort((a, b) => (a.id < b.id ? -1 : 1)),
@@ -283,4 +289,4 @@ function replayChain(bundles) {
 }
 
 module.exports = { OVERLAP_MS, CARRY_ALERT_AFTER, LEASE_MS, RP_COMPS, INFO_COMPS, CARRY, compsOf, minus, plus, rpOf, sealWindow, daysOf, bacReady,
-  runQualifies, sameRun, liveGate, expectedWeek, overdue, eligibilityOf, planStatement, norm, canon, digestOf, normProjection, buildBundle, inputsOf, lastOf, priorOf, claimTx, commitTx, replayChain };
+  runQualifies, sameRun, liveGate, expectedWeek, overdue, eligibilityOf, planStatement, norm, canon, digestOf, normProjection, buildBundle, rootDigestOf, inputsOf, lastOf, priorOf, claimTx, commitTx, replayChain };

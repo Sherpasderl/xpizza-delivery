@@ -4830,6 +4830,7 @@ exports.clearTrackerMirrorOnDone = onValueWritten(
     });
   }
 );
+const PAGOS = require('./payouts/pagos-functions'); exports.pagosAccess = PAGOS.pagosAccess; exports.getPagos = PAGOS.getPagos; exports.getStatement = PAGOS.getStatement; exports.getStatementOrders = PAGOS.getStatementOrders; exports.getPagosOrder = PAGOS.getPagosOrder;   // PAYOUTS S11: the portal Pagos reads (payouts/pagos-functions.js)
 
 // deleteTasksOnOrderTerminal (RTDB egress Stage 1 — /tasks retention). When an order first enters a DELIVERED or
 // COMPLETED status, delete its two operational task rows in real time. /tasks had no retention → 438 bloated keys

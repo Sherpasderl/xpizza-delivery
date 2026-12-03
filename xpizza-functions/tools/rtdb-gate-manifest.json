@@ -833,6 +833,10 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "payouts/pagos-core.js|val|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "phone/flag.js|phoneWireStrict|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -1299,8 +1303,8 @@
    "marketing/offers-core.js|marketingOfferSetStateCore > marketing/offers-core.js|authorizeBranches > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|val",
    "marketing/offers-core.js|marketingOfferSetStateCore > marketing/offers-core.js|writeHead > marketing/offers-core.js|admit > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "marketing/offers-core.js|marketingOfferSetStateCore > marketing/offers-core.js|writeHead > marketing/offers-core.js|admit > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|val",
-   "payouts/pagos-access.js|payoutsReadAt > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
-   "payouts/pagos-access.js|payoutsReadAt > access/membership.js|resolveAccess > access/membership.js|val",
+   "payouts/pagos-core.js|admit > payouts/pagos-core.js|holds > payouts/pagos-access.js|payoutsReadAt > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
+   "payouts/pagos-core.js|admit > payouts/pagos-core.js|holds > payouts/pagos-access.js|payoutsReadAt > access/membership.js|resolveAccess > access/membership.js|val",
    "photos/functions.js|exports.photoProcess > photos/functions.js|handle > photos/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "photos/functions.js|exports.photoProcess > photos/functions.js|handle > photos/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|val",
    "photos/functions.js|exports.photoUploadStart > photos/functions.js|handle > photos/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
@@ -2111,6 +2115,27 @@
   ],
   "payments/sweep-exit.js|exitPastWindow": [
    "index.js|exports.sweepStalePending > index.js|toPerson > payments/sweep-exit.js|exitPastWindow"
+  ],
+  "payouts/pagos-core.js|val": [
+   "payouts/pagos-core.js|admit > payouts/pagos-core.js|log > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|chainOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|chainOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|verifiedBundle > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|chainOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|chainOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getStatementOrdersCore > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getStatementOrdersCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|chainOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getStatementOrdersCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|candidates > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|chainOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|razonOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|val"
   ],
   "phone/flag.js|phoneWireStrict": [
    "index.js|chargeOnlineApp.all > phone/flag.js|phoneWireStrictNow > phone/flag.js|phoneWireStrict",

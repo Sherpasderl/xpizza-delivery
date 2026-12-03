@@ -1,0 +1,259 @@
+'use strict';
+// PAYOUTS S11 C2 (PLAN-payouts-s11 r1 §2 + r2 + r3; Codex #585/#586/#587 APPROVED) — the five portal Pagos READS, each `(deps, req) ⇒
+// { status, body }` in the portal core pattern (portal/ops-core.js): GET, ID token in the Authorization header, authorize BEFORE any money
+// read. Thin HTTPS wrappers: payouts/pagos-functions.js.
+//
+// WHO (r2 §A + r3 §1; Ruling A, DECISIONS 2026-11-28: ONE payouts.read, the WHOLE-payee statement, bank masked):
+//   rids(P, ≤W) = every rid the payee-map log EVER mapped to P with from ≤ W.end — an order keeps its FIRST payee for later applications
+//   (seal-core frozen order_payee), so this set covers every branch that can have money (or a carried order) in P's W bundle.
+//   admit(actor, P, W) ⇔ rids(P, ≤W) ≠ ∅ AND for EVERY brand among them the actor holds payouts.read (payouts/pagos-access.js) at some rid
+//   of that brand in the set. Cross-brand ⇒ REFUSE (never a brand-filtered statement: its total would not be the obligation). Recomputed
+//   on EVERY read (a revoke takes effect on the next call). History is per week: a retired owner keeps exactly the weeks their branch
+//   belonged to P.
+// MONEY (r2 §B + r3 §2): ONLY a VERIFIED bundle — the chain-selected bundle, read whole, its root digest RECOMPUTED over the stored form
+//   (seal-core.rootDigestOf) = bundle.digest = chain.digest, else 503 bundle_mismatch; every rid it attributes ∈ rids(P, ≤W), else 503
+//   bundle_rid_unknown. Never served otherwise.
+// NOT FROZEN YET ⇒ null, never a placeholder (r2 §D, r3 §3): payment (S7), documents + factura_no (S8b), dates other than the week bounds +
+//   published_at (days, at, times), items, method (S8b's per-order freeze), charge (S10).
+// Responses carry codes and numbers only; no customer PII is ever read (order leaves read: display_number only; a branch: identity/name).
+const MAP = require('../ledger/payee-map');
+const REC = require('../ledger/payee-record');
+const SC = require('../ledger/seal-core');
+const DL = require('../driver-ledger/ledger-core');
+const F1 = require('../brands/brand-model');
+const { payoutsReadAt } = require('./pagos-access');
+
+const ROOT = 'ledger/payout';
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const MAX_WEEKS = 6;
+const MAX_ROWS = 50;
+const BASE_FAMILIES = new Set(['collection', 'cash_collection', 'card_door_receipt', 'commission', 'bac_settlement', 'envio_promo']);   // the statement's own lines
+const KIND = { reversal: 'refund_charge', commission_reversal: 'commission_reversal', dispute_credit: 'dispute_credit', vanished: 'vanished' };   // else 'other'
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const reply = (status, body) => ({ status, body });
+const err = (status, error) => Object.assign(new Error(error), { reply: reply(status, { error }) });
+const val = async (db, p) => (await db.ref(p).once('value')).val();
+const rp = (c) => SC.rpOf(isObj(c) ? c : {});
+
+async function verifiedContext({ verifyIdToken }, req) {
+  const header = (req && typeof req.get === 'function' && req.get('authorization')) || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token) throw err(401, 'missing_bearer_token');
+  let d; try { d = await verifyIdToken(token); } catch (_) { throw err(401, 'invalid_credentials'); }
+  if (!d || typeof d.uid !== 'string' || !d.uid) throw err(401, 'invalid_credentials');
+  if (d.customer === true || d.handheld === true) throw err(403, 'not_authorized');
+  return { uid: d.uid, token: d };
+}
+const q = (req) => (req && isObj(req.query) ? req.query : {});
+const payeeOf = (x) => { if (typeof x !== 'string' || !MAP.PAYEE_RE.test(x)) throw err(400, 'bad_query'); return x; };
+const weekOf = (x) => {
+  if (typeof x !== 'string') throw err(400, 'bad_query');
+  let ok = false; try { ok = DL.weekOf(DL.weekBounds(x).start) === x; } catch (_) { ok = false; }
+  if (!ok) throw err(400, 'bad_query');
+  return x;
+};
+const intOf = (x, dflt, max) => { if (x === undefined) return dflt; const n = Number(x); if (!/^\d{1,3}$/.test(String(x)) || n < 1 || n > max) throw err(400, 'bad_query'); return n; };
+const refOf = (x) => { if (typeof x !== 'string' || !ID_RE.test(x)) throw err(400, 'bad_query'); return x; };
+
+// ── admission ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// every rid the log ever mapped to P with from ≤ upTo (entries recorded before `now`)
+function ridsOfPayee(log, payee, upTo, now) {
+  const out = new Set();
+  for (const e of MAP.entriesOf(log)) if (e.payee === payee && e.from <= upTo && e.recorded_at < now) out.add(e.rid);
+  return out;
+}
+// the per-request admission context: the log once, payoutsReadAt per rid once (a failed read ⇒ 503, never a lower answer)
+function admission(db, ctx, now) {
+  let logP = null; const at = new Map();
+  const log = () => (logP || (logP = val(db, MAP.NODE)));
+  const holds = async (rid) => {
+    if (!at.has(rid)) at.set(rid, payoutsReadAt({ db }, ctx, rid));
+    const r = await at.get(rid);
+    if (!r.ok) throw r.code === 'unavailable' ? err(503, 'unavailable') : err(403, 'not_authorized');
+    return r;
+  };
+  // ⇒ { ok, role, brandIds } for (P, upTo)
+  const admit = async (payee, upTo) => {
+    const rids = [...ridsOfPayee(await log(), payee, upTo, now)].sort();
+    if (!rids.length) return { ok: false };
+    const byBrand = new Map(); let owner = false;
+    for (const rid of rids) {
+      const r = await holds(rid);
+      const b = r.brandId === F1.UNKNOWN ? `?${rid}` : r.brandId;   // an unresolvable branch is its own brand: never held
+      if (!byBrand.has(b)) byBrand.set(b, false);
+      if (r.holds) { byBrand.set(b, true); if (r.role === 'owner') owner = true; }
+    }
+    if ([...byBrand.values()].some((h) => !h)) return { ok: false };
+    return { ok: true, role: owner ? 'owner' : 'manager', brandIds: [...byBrand.keys()].sort(), rids: new Set(rids) };
+  };
+  return { log, admit };
+}
+
+// ── the verified bundle ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+async function chainOf(db, payee) { const n = await val(db, `${ROOT}/payees/${payee}/chain`); return isObj(n) ? n : {}; }
+async function verifiedBundle(db, payee, week, entry, rids) {
+  if (!isObj(entry) || typeof entry.build_id !== 'string' || !ID_RE.test(entry.build_id)) throw err(404, 'not_found');
+  const b = await val(db, `${ROOT}/bundle/${payee}/${week}/${entry.build_id}`);
+  if (!isObj(b) || typeof b.digest !== 'string' || b.digest !== entry.digest || SC.rootDigestOf(b) !== b.digest) throw err(503, 'bundle_mismatch');
+  const st = isObj(b.statement) ? b.statement : {};
+  const attributed = [...Object.keys(isObj(st.branches) ? st.branches : {}),
+    ...Object.values(isObj(b.applications) ? b.applications : {}).map((a) => a && a.rid).filter((r) => r !== undefined),
+    ...Object.values(isObj(b.orders) ? b.orders : {}).map((o) => o && o.attribution && o.attribution.rid)];
+  if (attributed.some((r) => !rids.has(r))) throw err(503, 'bundle_rid_unknown');
+  return b;
+}
+// stated orders of a bundle: order id ⇒ { rid, food, apps: [application] }
+function statedOrders(b) {
+  const out = new Map();
+  for (const a of Object.values(isObj(b.applications) ? b.applications : {})) {
+    if (!isObj(a) || typeof a.order_id !== 'string') continue;
+    const o = out.get(a.order_id) || { rid: a.rid, food: 0, apps: [] };
+    o.food += (isObj(a.delta) && Number.isSafeInteger(a.delta.food)) ? a.delta.food : 0; o.apps.push(a); out.set(a.order_id, o);
+  }
+  return out;
+}
+const adjustmentsOf = (apps) => apps.filter((a) => !BASE_FAMILIES.has(a.family))
+  .sort((x, y) => (`${x.order_id || ''}|${x.family}` < `${y.order_id || ''}|${y.family}` ? -1 : 1));
+const orderNo = async (db, id) => { const n = await val(db, `orders/${id}/display_number`); return Number.isFinite(n) ? n : null; };
+
+// one guarded entry point: method, token, then the core; every thrown `reply` is the answer; anything else is 503 (codes only)
+const core = (fn) => async (deps, req) => {
+  try {
+    if (!req || req.method !== 'GET') return reply(405, { error: 'method_not_allowed' });
+    const ctx = await verifiedContext(deps, req);
+    return await fn(deps, ctx, q(req), (deps.now || Date.now)());
+  } catch (e) {
+    if (e && e.reply) return e.reply;
+    if (deps.log && deps.log.error) deps.log.error('pagos_read_failed', (e && e.code) || 'error');
+    return reply(503, { error: 'unavailable' });
+  }
+};
+
+// ── 1. pagosAccess() ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// the candidate payees: every payee ever mapped to a rid the caller is discovered at (member_of — discovery only, never authorizes);
+// a payee is listed iff admitted NOW (its whole map so far) or in some committed week
+async function candidates(db, uid, log) {
+  const idx = await val(db, `member_of/${uid}`);
+  const rids = new Set(Object.keys(isObj(idx) && isObj(idx.locations) ? idx.locations : {}));
+  for (const b of Object.keys(isObj(idx) && isObj(idx.brands) ? idx.brands : {})) {
+    const rec = await val(db, `brands/${b}/locations`);
+    for (const [rid, st] of Object.entries(isObj(rec) ? rec : {})) if (st === 'member' || st === 'retired') rids.add(rid);
+  }
+  const payees = new Set();
+  for (const e of MAP.entriesOf(log)) if (rids.has(e.rid) && e.payee) payees.add(e.payee);
+  return [...payees].sort();
+}
+const razonOf = async (db, payee) => { const r = REC.currentRev(await val(db, `${REC.NODE}/${payee}/revs`)); return r ? r.razon_social : null; };
+async function listable(A, db, payee, now) {
+  const a = await A.admit(payee, now);
+  if (a.ok) return a;
+  for (const w of Object.keys(await chainOf(db, payee)).sort().reverse()) { const x = await A.admit(payee, DL.weekBounds(w).end); if (x.ok) return x; }
+  return { ok: false };
+}
+const pagosAccessCore = core(async ({ db }, ctx, _q, now) => {
+  const A = admission(db, ctx, now);
+  const cands = await candidates(db, ctx.uid, await A.log());
+  const payees = [];
+  for (const p of cands) {
+    const a = await listable(A, db, p, now);
+    if (!a.ok) continue;
+    const name = await val(db, `brands/${a.brandIds[0]}/name`);
+    payees.push({ payee_id: p, razon_social: await razonOf(db, p), brand_name: typeof name === 'string' ? name : null, role: a.role });
+  }
+  if (!payees.length) return reply(403, { error: 'no_access', razon_social: cands.length ? await razonOf(db, cands[0]) : null });
+  return reply(200, { payees });
+});
+
+// ── 2. getPagos({ payee_id, before_week?, limit ≤ 6 }) ────────────────────────────────────────────────────────────────────────────
+const getPagosCore = core(async ({ db }, ctx, query, now) => {
+  const payee = payeeOf(query.payee_id);
+  const before = query.before_week === undefined ? null : weekOf(query.before_week);
+  const limit = intOf(query.limit, MAX_WEEKS, MAX_WEEKS);
+  const A = admission(db, ctx, now);
+  if (!(await listable(A, db, payee, now)).ok) throw err(403, 'no_access');
+  const chain = await chainOf(db, payee);
+  const weeks = [];
+  let more = false;
+  for (const w of Object.keys(chain).sort().reverse()) {
+    if (before && !(w < before)) continue;
+    const a = await A.admit(payee, DL.weekBounds(w).end);
+    if (!a.ok) continue;   // a cross-brand / pre-history week is not this caller's
+    if (weeks.length === limit) { more = true; break; }
+    const b = await verifiedBundle(db, payee, w, chain[w], a.rids);
+    const st = isObj(b.statement) ? b.statement : {};
+    const { start, end } = DL.weekBounds(w);
+    weeks.push({ week_id: w, range_from: start, range_to: end, total_cents: b.obligation_cents,
+      orders: Object.values(isObj(st.branches) ? st.branches : {}).reduce((s, x) => s + ((x && x.orders) || 0), 0),
+      carried_count: Object.keys(isObj(b.carried) ? b.carried : {}).length });
+  }
+  const rec = REC.currentRev(await val(db, `${REC.NODE}/${payee}/revs`));
+  const m = REC.masked(rec);
+  return reply(200, { header: { razon_social: m ? m.razon_social : null, bank: m ? m.bank : null }, weeks,
+    next_before_week: more ? weeks[weeks.length - 1].week_id : null, payment: null });
+});
+
+// the admitted, verified bundle of (P, W) ⇒ { b, entry } — 403 before any ledger/payout read, 404 when W is not committed
+async function weekBundle(db, ctx, payee, week, now) {
+  const a = await admission(db, ctx, now).admit(payee, DL.weekBounds(week).end);
+  if (!a.ok) throw err(403, 'no_access');
+  const entry = (await chainOf(db, payee))[week];
+  if (!entry) throw err(404, 'not_found');
+  return { b: await verifiedBundle(db, payee, week, entry, a.rids), entry };
+}
+
+// ── 3. getStatement({ payee_id, week_id }) ────────────────────────────────────────────────────────────────────────────────────────
+const getStatementCore = core(async ({ db }, ctx, query, now) => {
+  const payee = payeeOf(query.payee_id); const week = weekOf(query.week_id);
+  const { b, entry } = await weekBundle(db, ctx, payee, week, now);
+  const st = isObj(b.statement) ? b.statement : {}; const t = isObj(st.totals) ? st.totals : {};
+  if (rp(t) !== b.obligation_cents) throw err(503, 'bundle_mismatch');
+  const branchesIn = isObj(st.branches) ? st.branches : {};
+  const branches = [];
+  for (const rid of Object.keys(branchesIn).sort()) {
+    const name = await val(db, `restaurants/${rid}/identity/name`);
+    const c = isObj(branchesIn[rid].comp) ? branchesIn[rid].comp : {};
+    branches.push({ rid, name: typeof name === 'string' ? name : null, orders: branchesIn[rid].orders || 0, food_cents: c.food || 0, total_cents: rp(c) });
+  }
+  const adj = adjustmentsOf(Object.values(isObj(b.applications) ? b.applications : {}).filter(isObj));
+  const adjustments = [];
+  for (const a of adj) adjustments.push({ kind: KIND[a.family] || 'other', order_ref: a.order_id || null, order_no: a.order_id ? await orderNo(db, a.order_id) : null,
+    rid: a.rid || null, amount_cents: rp(a.delta), at: null, charge: null });
+  const carriedIn = isObj(b.carried) ? b.carried : {};
+  const carried = { count: Object.keys(carriedIn).length, food_cents: null, to_week_id: DL.nextWeek(week), orders: [] };
+  for (const id of Object.keys(carriedIn).sort()) carried.orders.push({ order_ref: id, order_no: await orderNo(db, id), reason: carriedIn[id].reason });
+  const summary = { food_cents: t.food || 0, orders: branches.reduce((s, x) => s + x.orders, 0), branches: branches.length, commission_cents: t.commission || 0,
+    isv_cents: t.isv || 0, card_fee_cents: t.fee || 0, offer_credit_cents: t.offer_credit || 0, adjustments_cents: (t.dispute_credit || 0) + (t.other || 0),
+    adjustments_count: adjustments.length, total_cents: b.obligation_cents, factura_no: null };
+  const { start, end } = DL.weekBounds(week);
+  return reply(200, { week_id: week, range_from: start, range_to: end, published_at: Number.isSafeInteger(entry.committed_at) ? entry.committed_at : null,
+    summary, branches, adjustments, carried, documents: null, payment: null });
+});
+
+// ── 4. getStatementOrders({ payee_id, week_id, rid, cursor?, limit ≤ 50 }) ────────────────────────────────────────────────────────
+const getStatementOrdersCore = core(async ({ db }, ctx, query, now) => {
+  const payee = payeeOf(query.payee_id); const week = weekOf(query.week_id); const rid = refOf(query.rid);
+  const cursor = query.cursor === undefined ? null : refOf(query.cursor);
+  const limit = intOf(query.limit, MAX_ROWS, MAX_ROWS);
+  const { b } = await weekBundle(db, ctx, payee, week, now);
+  const st = isObj(b.statement) ? b.statement : {};
+  if (!isObj(st.branches) || !isObj(st.branches[rid])) throw err(404, 'not_found');
+  const all = [...statedOrders(b).entries()].filter(([, o]) => o.rid === rid).sort(([x], [y]) => (x < y ? -1 : 1));
+  const after = cursor === null ? all : all.filter(([id]) => id > cursor);
+  const page = after.slice(0, limit);
+  const rows = [];
+  for (const [id, o] of page) rows.push({ order_ref: id, order_no: await orderNo(db, id), at: null, method: null, food_cents: o.food });
+  return reply(200, { total_orders: all.length, total_food_cents: all.reduce((s, [, o]) => s + o.food, 0), days: null, rows,
+    next_cursor: after.length > page.length ? page[page.length - 1][0] : null });
+});
+
+// ── 5. getPagosOrder({ payee_id, week_id, order_ref }) ────────────────────────────────────────────────────────────────────────────
+const getPagosOrderCore = core(async ({ db }, ctx, query, now) => {
+  const payee = payeeOf(query.payee_id); const week = weekOf(query.week_id); const ref = refOf(query.order_ref);
+  const { b } = await weekBundle(db, ctx, payee, week, now);
+  const o = statedOrders(b).get(ref);
+  if (!o) throw err(404, 'not_found');   // not stated in THIS verified week (carried, another week, another payee, unknown)
+  return reply(200, { order_ref: ref, order_no: await orderNo(db, ref), items: null, food_cents: o.food, method: null, times: null,
+    adjustments: adjustmentsOf(o.apps).map((a) => ({ kind: KIND[a.family] || 'other', amount_cents: rp(a.delta), week_id: week, charge: null })) });
+});
+
+module.exports = { pagosAccessCore, getPagosCore, getStatementCore, getStatementOrdersCore, getPagosOrderCore, ridsOfPayee, BASE_FAMILIES };

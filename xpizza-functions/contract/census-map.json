@@ -625,6 +625,10 @@
   "ledger/seal-run.js#linkedOps>anon": "payouts",
   "ledger/seal-run.js#sealAttempt": "payouts",
   "ledger/seal-run.js#sealAttempt>anon": "payouts",
+  "payouts/pagos-core.js#statedOrders": "payouts",
+  "payouts/pagos-core.js#adjustmentsOf>anon": "payouts",
+  "payouts/pagos-core.js#<top>>anon": "payouts",
+  "payouts/pagos-functions.js#handler>anon": "payouts",
   "ledger/seal-run.js#sealAttempt>anon>anon": "payouts",
   "payouts/evidence-callables.js#correctCardConfirm": "payouts",
   "payouts/evidence-callables.js#digestOf": "payouts",
@@ -2133,6 +2137,24 @@
    "detail": "orders: [] — unmodelled-ArrayExpression",
    "fields": [],
    "reason": "PAYOUTS S5: an IN-MEMORY planner input (`orders` = the per-order inputs read for seal-core.planStatement) — never a database write",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/payouts/pagos-core.js",
+   "fn": "<top>>anon",
+   "how": "write-above-orders",
+   "detail": "orders: [] — unmodelled-ArrayExpression",
+   "fields": [],
+   "reason": "PAYOUTS S11: an IN-MEMORY response object (getStatement's carried block: the carried order refs) built from the verified bundle — never a database write",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/payouts/pagos-core.js",
+   "fn": "<top>>anon",
+   "how": "write-above-orders",
+   "detail": "orders: branches.reduce((s, x) => s + x.orders, 0)",
+   "fields": [],
+   "reason": "PAYOUTS S11: an IN-MEMORY response object (getStatement's summary: the stated-order COUNT) — never a database write",
    "count": 1
   },
   {

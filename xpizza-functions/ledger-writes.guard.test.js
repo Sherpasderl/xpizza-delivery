@@ -36,6 +36,7 @@ const ALLOW = {   // file → reviewed sites (S1)
   // ledger/orders (projection + the computed_at window scan), ledger/run (today + tomorrow, twice: precondition and stability),
   // ledger/bac_imports and S4's order claims (BAC_CLAIMS, until the rebase onto S4 makes it require('./bac').CLAIMS)
   'ledger/seal-run.js': 9,
+  'payouts/pagos-core.js': 1,             // PAYOUTS S11 (PLAN-payouts-s11 r3): the ROOT constant 'ledger/payout' — the Pagos reads READ the chain + the committed bundle only; never a write
 };
 const found = {};
 for (const f of files) {

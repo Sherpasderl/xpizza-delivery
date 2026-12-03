@@ -179,6 +179,7 @@ const D = {
   [F('index.js')]: 'lib: the deployed entry — its Admin app is lib/admin.js (guarded)', [F('portal/functions.js')]: 'lib: the deployed portal entry — lib/admin.js',
   [F('portal/reset-draft.js')]: 'lib: deployed portal module — lib/admin.js',
   [F('portal/ops-functions.js')]: 'lib: the deployed portal branch-ops entry (PORTAL-UI 1a) — lib/admin.js',
+  [F('payouts/pagos-functions.js')]: 'lib: the deployed portal «Pagos» read entry (PAYOUTS S11) — lib/admin.js',
   [F('photos/functions.js')]: 'lib: the deployed dish-photos entry (DISH PHOTOS A1, isolated group) — lib/admin.js',
   [F('delivery/pricing-admin-functions.js')]: 'lib: the deployed owner-only «Envío» pricing entry (delivery pricing app-only) — lib/admin.js',
   [F('marketing/functions.js')]: 'lib: the deployed portal «Marketing» offer entry (PLAN-3a-marketing-server steps 1–2) — lib/admin.js', [F('access/team-http.js')]: 'lib: the deployed portal «Equipo» team entry (PLAN-portal-membership; its own isolated group since P2a §2) — lib/admin.js',
