@@ -56,7 +56,7 @@
   },
   "sendSites": 24,
   "fieldsWritten": 129,
-  "opaqueWrites": 52,
+  "opaqueWrites": 49,
   "opaque": 198,
   "projections": 166,
   "sentinel": 44,
@@ -18531,7 +18531,7 @@
   },
   {
    "id": "xpizza-functions/ledger/projector.js#quarantineOf#order_type#0",
-   "line": 49,
+   "line": 50,
    "kind": "member",
    "facts": [
     "FULFIL"
@@ -18541,7 +18541,7 @@
   },
   {
    "id": "xpizza-functions/ledger/projector.js#quarantineOf#payment_method#0",
-   "line": 49,
+   "line": 50,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -18554,7 +18554,7 @@
   },
   {
    "id": "xpizza-functions/ledger/projector.js#attemptFacts#status#0",
-   "line": 62,
+   "line": 63,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -18567,7 +18567,7 @@
   },
   {
    "id": "xpizza-functions/ledger/projector.js#attemptFacts#status#1",
-   "line": 63,
+   "line": 64,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -18580,7 +18580,7 @@
   },
   {
    "id": "xpizza-functions/ledger/projector.js#attemptFacts#status#2",
-   "line": 63,
+   "line": 64,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -18593,19 +18593,6 @@
   },
   {
    "id": "xpizza-functions/ledger/projector.js#attemptFacts#status#3",
-   "line": 68,
-   "kind": "member",
-   "facts": [
-    "STATUS",
-    "PAYLIFE",
-    "ACCT",
-    "FACTELIG"
-   ],
-   "rule": "server:ledger",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-functions/ledger/projector.js#attemptFacts#status#4",
    "line": 69,
    "kind": "member",
    "facts": [
@@ -18618,8 +18605,21 @@
    "exempt": true
   },
   {
-   "id": "xpizza-functions/ledger/projector.js#attemptFacts#status#5",
+   "id": "xpizza-functions/ledger/projector.js#attemptFacts#status#4",
    "line": 70,
+   "kind": "member",
+   "facts": [
+    "STATUS",
+    "PAYLIFE",
+    "ACCT",
+    "FACTELIG"
+   ],
+   "rule": "server:ledger",
+   "exempt": true
+  },
+  {
+   "id": "xpizza-functions/ledger/projector.js#attemptFacts#status#5",
+   "line": 71,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -18632,7 +18632,7 @@
   },
   {
    "id": "xpizza-functions/ledger/projector.js#attemptFacts#status#6",
-   "line": 70,
+   "line": 71,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -18645,7 +18645,7 @@
   },
   {
    "id": "xpizza-functions/ledger/projector.js#attemptFacts#status#7",
-   "line": 71,
+   "line": 72,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -18658,7 +18658,7 @@
   },
   {
    "id": "xpizza-functions/ledger/projector.js#attemptFacts#status#8",
-   "line": 71,
+   "line": 72,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -18671,7 +18671,7 @@
   },
   {
    "id": "xpizza-functions/ledger/projector.js#projectOrder#total#0",
-   "line": 96,
+   "line": 97,
    "kind": "destructure",
    "facts": [
     "MONEY",
@@ -18683,7 +18683,7 @@
   },
   {
    "id": "xpizza-functions/ledger/projector.js#projectOrder#status#0",
-   "line": 104,
+   "line": 105,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -18696,7 +18696,7 @@
   },
   {
    "id": "xpizza-functions/ledger/projector.js#projectOrder#payment_method#0",
-   "line": 105,
+   "line": 106,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -18709,7 +18709,7 @@
   },
   {
    "id": "xpizza-functions/ledger/projector.js#projectOrder#fulfilled_offline_at#0",
-   "line": 109,
+   "line": 110,
    "kind": "member",
    "facts": [
     "DRIVER"
@@ -18719,7 +18719,7 @@
   },
   {
    "id": "xpizza-functions/ledger/projector.js#projectOrder#status#1",
-   "line": 156,
+   "line": 157,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -65540,7 +65540,7 @@
    "file": "xpizza-functions/ledger/projector.js",
    "fn": "projectOrder",
    "key": "tip",
-   "line": 96,
+   "line": 97,
    "how": "object-key",
    "exempt": true
   },
@@ -69811,30 +69811,6 @@
    "fn": "drainProviderDeletes",
    "how": "dynamic-root-path",
    "line": 64,
-   "detail": "*/*",
-   "resolved": []
-  },
-  {
-   "file": "xpizza-functions/payouts/fiscal-worker.js",
-   "fn": "publishPayee",
-   "how": "computed-key-at-root",
-   "line": 72,
-   "detail": "*/*",
-   "resolved": []
-  },
-  {
-   "file": "xpizza-functions/payouts/fiscal-worker.js",
-   "fn": "publishPayee",
-   "how": "computed-key-at-root",
-   "line": 72,
-   "detail": "*/*",
-   "resolved": []
-  },
-  {
-   "file": "xpizza-functions/payouts/fiscal-worker.js",
-   "fn": "issuePage",
-   "how": "dynamic-root-path",
-   "line": 151,
    "detail": "*/*",
    "resolved": []
   },

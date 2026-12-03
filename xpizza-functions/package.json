@@ -200,6 +200,7 @@
     "test:c2a-evidence-rules": "node tools/emulator-run.js --only firestore --project demo-xpizza \"node test/c2a-evidence-rules.emulator.test.js\"",
     "test:c2a-addressing": "node tools/emulator-run.js --only firestore --project demo-xpizza \"node test/c2a-addressing.emulator.test.js\"",
     "test:delivery-pin-rules": "npm run sync:rules && node tools/emulator-run.js --only database --project demo-xpizza-pin \"node test/delivery-pin-rules.emulator.test.js\"",
+    "test:payouts-fiscal-rules": "npm run sync:rules && node tools/emulator-run.js --only database --project demo-xpizza-fiscal \"node test/payouts-fiscal-rules.emulator.test.js\"",
     "test:delivery-pin-handlers": "node tools/emulator-run.js --only firestore,database --project demo-xpizza \"node test/delivery-pin-handlers.emulator.test.js\"",
     "test:delivery-pin-sdk": "node tools/emulator-run.js --only firestore,database --project demo-xpizza \"node test/delivery-pin-sdk.emulator.test.js\"",
     "test:entry-mode-exports": "node tools/emulator-run.js --only firestore,database --project demo-xpizza \"node test/entry-mode-exports.emulator.test.js\"",

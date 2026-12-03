@@ -83,7 +83,7 @@ const seal = (db, c, week, at, { s8b = true, payee = PAYEE } = {}) => { c.t = at
 
 // THE world: X. Pizza's brand (legacy record) with its owner (CLI bootstrap) + a manager WITH the payouts key + one WITHOUT; the payee
 // map + record (S2); two evidenced cash orders on two days + one carried (no handoff); the nightly run; ONE committed seal of W.
-async function world({ readFail = () => false, setup = null, brands = null, s8b = true, onRead = null, onWrite = null, onTx = null, pre = null } = {}) {
+async function world({ readFail = () => false, setup = null, brands = null, s8b = true, onRead = null, onWrite = null, onTx = null, pre = null, tolerant = false } = {}) {
   const c = { t: T0 - 31 * DAY };
   const db = makeHonestDb({ dispatchers: { [CENTRAL]: true },
     brands: (brands && brands.brands) || { x_pizza: { name: 'X. Pizza', active: true, locations: { x_pizza: 'member' }, activation: { state: 'legacy', since: 1 } } },
@@ -110,8 +110,9 @@ async function world({ readFail = () => false, setup = null, brands = null, s8b 
   await cashOrder(db, c, 'C3', { at: T0 + DAY, handoff: false });
   await nightly(db, c, END);
   const s = await seal(db, c, W, END + 5 * H, { s8b });
-  assert.strictEqual(s.outcome, 'committed', 'premise: W committed by the REAL seal');
-  return { c, db, obligation: s.obligation_cents };
+  // tolerant: the cell asserts the seal's outcome itself, under its own marker (#621-8: a mutant dies at the cell's assertion, not here)
+  if (!tolerant) assert.strictEqual(s.outcome, 'committed', 'premise: W committed by the REAL seal');
+  return { c, db, obligation: s.obligation_cents, sealed: s };
 }
 const TOKENS = { ownerX1: { uid: 'ownerX1' }, mgrPay1: { uid: 'mgrPay1' }, mgrNo01: { uid: 'mgrNo01' }, mgrLate: { uid: 'mgrLate' }, stranger: { uid: 'strang01' }, customer: { uid: 'cust0001', customer: true } };
 const verifyIdToken = async (t) => { if (!TOKENS[t]) throw new Error('bad'); return TOKENS[t]; };
@@ -464,9 +465,9 @@ test('SO-PAGES: rows page by cursor without overlap or loss, newest frozen sale 
   assert.strictEqual(p2.body.next_cursor, null);
   const rows = [...p1.body.rows, ...p2.body.rows];
   // S8b (r5 §3, brief O-11; additive): newest frozen sale first — C2 (T0 + 1 day) before C1 (T0); the carried one is not a row
-  assert.deepStrictEqual(rows.map((x) => x.order_ref), ['C2', 'C1'], 'every stated order once, newest sale first; the carried one is not a row');   // kills_with: pay11-so-pages
+  assert.deepStrictEqual(rows.map((x) => x.order_ref), ['C2', 'C1'], '🔴 SO-PAGES: every stated order once, newest frozen sale first; the carried one is not a row');   // kills_with: pay11-so-pages
   const at = (id) => db.getAt(`ledger_alloc/${id}/created_at`);   // the REAL cash writer's snapshot time
-  for (const x of rows) assert.deepStrictEqual(x, { order_ref: x.order_ref, order_no: db.getAt(`orders/${x.order_ref}/display_number`), at: at(x.order_ref), method: 'cash', food_cents: foodOf(db, x.order_ref) });
+  for (const x of rows) assert.deepStrictEqual(x, { order_ref: x.order_ref, order_no: db.getAt(`orders/${x.order_ref}/display_number`), at: at(x.order_ref), method: 'cash', food_cents: foodOf(db, x.order_ref) }, '🔴 SO-PAGES: at / method from the frozen sale');
   const day = (id) => new Date(at(id) - DL.HN_OFFSET_MS).toISOString().slice(0, 10);
   assert.notStrictEqual(day('C1'), day('C2'), 'premise: two HN days');
   assert.deepStrictEqual([p1.body.total_orders, p1.body.total_food_cents, p1.body.days], [2, foodOf(db, 'C1') + foodOf(db, 'C2'),
@@ -531,10 +532,11 @@ const noLeakFiscal = (body, label) => { const s = JSON.stringify(body); for (con
 const zeroFis = { commission: 0, isv: 0 };
 
 test('MAN-SIGN (r5 §1.2, Codex #612-1): the week\'s commission + ISV are invoiced as POSITIVE Sherpa-side amounts on ONE factura (the projector\'s per-order rounding, never re-taxed); food never enters it; each order\'s fiscal record names that factura', async () => {
-  const { c, db } = await W0();
+  const { c, db, sealed } = await world({ tolerant: true });
   const k1 = PJ.commissionOf(foodOf(db, 'C1'), 1000); const k2 = PJ.commissionOf(foodOf(db, 'C2'), 1000);
   const kc = k1.commission + k2.commission; const ki = k1.isv + k2.isv;
-  assert.ok(kc > 0 && ki > 0, 'premise: a real commission');
+  // the seal itself is the first observer of the sign: a charge read as a reduction has no capacity and breaks the replay invariant
+  assert.deepStrictEqual([sealed.outcome, kc > 0 && ki > 0, bundleOf(db, W) && bundleOf(db, W).manifest.factura.totals], ['committed', true, { commission_cents: kc, isv_cents: ki, total_cents: kc + ki }], '🔴 MAN-SIGN: the charge is invoiced POSITIVE on the factura');   // pay8b-01
   const r = await call(db, c, 'getFiscalDocCore', 'ownerX1', { payee_id: PAYEE, week_id: W, doc_ref: FAC(W) });
   const { start, end } = DL.weekBounds(W);
   assert.deepStrictEqual(r, { status: 200, body: { doc_ref: FAC(W), doc_type: 'factura', ...PENDING_FISCAL, recipient: RECIPIENT, period: { week_id: W, from: start, to: end },
@@ -552,7 +554,7 @@ test('MAN-EMPTY-PERSISTED (r5 §1.1, Codex #612-3): a week with NO commission mo
   const { c, db } = await world();
   const W1 = DL.nextWeek(W); const E1 = DL.weekBounds(W1).end;
   await nightly(db, c, E1); assert.strictEqual((await seal(db, c, W1, E1 + 5 * H)).outcome, 'committed', 'premise: W+1 committed');
-  assert.deepStrictEqual(bundleOf(db, W1).manifest, { v: SC.MANIFEST_V, complete: true }, 'the persisted discriminator');
+  assert.deepStrictEqual(bundleOf(db, W1).manifest, { v: SC.MANIFEST_V, complete: true }, '🔴 MAN-EMPTY-PERSISTED: the persisted discriminator');
   const r = await call(db, c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W1 });
   assert.deepStrictEqual([r.status, r.body.documents, r.body.summary.factura_no], [200, { factura: null, ncs: [], ncs_next_cursor: null }, null]);   // kills_with: s8b-man-empty
 });
@@ -592,25 +594,26 @@ test('FREEZE-CASH-DISPATCHER-EDIT (r5 §3, Codex #612-10): a dispatcher edit of 
   assert.strictEqual(bundleOf(db, W).orders.C1.sale.at, db.getAt('ledger_alloc/C1/created_at'));
 });
 
-// NC-MULTIWEEK (r5 §2.6 as amended by the advisor 12-03): from the REAL writers an order is charged ONCE per appearance and every reduction is
-// the WHOLE charge (one commission journal per order, a fixed value: projector.js commission(), commission-rate.js never retro), so the
-// reachable multi-week sequence is: delivered (charge W) → cancelled (vanished ⇒ NC vs W) → delivered again (charge W+2) → cancelled again
-// (NC vs W+2) — the dispatcher's status edits, the nightly projection and the seal all REAL. The invariant is checked by every seal.
-test('NC-MULTIWEEK (r5 §2.6, real-writer form): charge W → NC W+1 vs W → charge W+2 → NC W+3 vs W+2; the spent W entry is never credited twice; every week commits (the replay invariant held)', async () => {
+// NC-WHOLE (#621 fold, replacing NC-MULTIWEEK): from the REAL writers an order is charged ONCE and its reduction is the WHOLE charge — the rate
+// and the date are FROZEN in the snapshot (S8b created_at fix), a cancel is permanent, a card reversal is total. Each NC credits the ONE
+// entry that has capacity; the fiscal record is cached by the seal and its remaining capacity spent.
+test('NC-WHOLE (r5 §2.6, real-writer form): C1 cancelled in W+1 ⇒ ONE NC vs W for its whole charge, the record cached and its W entry spent; D1 charged in W+2 and cancelled in W+3 ⇒ the NC vs W+2', async () => {
+  // inline (not multiweek): W+1's seal is part of the property — a broken fiscal record abandons it, and that must die HERE, not at a premise
   const { c, db } = await world();
-  const k1 = PJ.commissionOf(foodOf(db, 'C1'), 1000);
   const W1 = DL.nextWeek(W); const W2 = DL.nextWeek(W1); const W3 = DL.nextWeek(W2);
-  const setStatus = async (wk, status) => { c.t = DL.weekBounds(wk).start + DAY; await db.ref('orders/C1').update({ status, [`${status}_at`]: c.t }); };
-  const sealWeek = async (wk) => { const e = DL.weekBounds(wk).end; await nightly(db, c, e); const s = await seal(db, c, wk, e + 5 * H); assert.strictEqual(s.outcome, 'committed', `premise: ${wk} committed (${s.reason || ''})`); return bundleOf(db, wk).manifest; };
-  await setStatus(W1, 'cancelled'); const m1 = await sealWeek(W1);
-  assert.deepStrictEqual([m1.factura, Object.keys(m1.ncs || {})], [undefined, [FAC(W)]], 'W+1: one NC, against W\'s factura');
-  assert.deepStrictEqual(m1.ncs[FAC(W)].totals, { commission_cents: k1.commission, isv_cents: k1.isv, total_cents: k1.commission + k1.isv });
-  await setStatus(W2, 'delivered'); const m2 = await sealWeek(W2);
-  assert.deepStrictEqual([m2.factura && m2.factura.totals.commission_cents, m2.ncs], [k1.commission, undefined], 'W+2: the re-delivered order is charged again on W+2\'s factura');
-  await setStatus(W3, 'cancelled'); const m3 = await sealWeek(W3);
-  assert.deepStrictEqual(Object.keys(m3.ncs || {}), [FAC(W2)], '🔴 NC-MULTIWEEK: the second reduction credits W+2 (the entry with capacity), never W again');   // kills_with: s8b-nc-multiweek
+  const k1 = PJ.commissionOf(foodOf(db, 'C1'), 1000);
+  await cancel(db, c, 'C1', W1); const e1 = DL.weekBounds(W1).end; await nightly(db, c, e1);
+  const s1 = await seal(db, c, W1, e1 + 5 * H);
   const f = db.getAt(`${SR.ROOT}/fis/${PAYEE}/C1`);
-  assert.deepStrictEqual([f.inv[W].rem_commission, f.inv[W2].rem_commission, f.credited, f.uncovered], [0, 0, { commission: 2 * k1.commission, isv: 2 * k1.isv }, zeroFis]);
+  assert.ok(f && f.inv && f.inv[W], '🔴 NC-WHOLE: the fiscal record is cached by the seal');   // pay8b-05
+  assert.deepStrictEqual([s1.outcome, f.inv[W].rem_commission, f.inv[W].rem_isv, f.credited, f.uncovered], ['committed', 0, 0, { commission: k1.commission, isv: k1.isv }, zeroFis], '🔴 NC-WHOLE: the credited entry is spent');   // pay8b-03
+  const sealWeek = async (wk) => { const e = DL.weekBounds(wk).end; await nightly(db, c, e); assert.strictEqual((await seal(db, c, wk, e + 5 * H)).outcome, 'committed', `premise: ${wk}`); };
+  await cashOrder(db, c, 'D1', { at: DL.weekBounds(W2).start + DAY }); await sealWeek(W2);
+  await cancel(db, c, 'D1', W3); await sealWeek(W3);
+  const kd = PJ.commissionOf(foodOf(db, 'D1'), 1000);
+  const m1 = bundleOf(db, W1).manifest;
+  assert.deepStrictEqual([m1.factura, Object.keys(m1.ncs || {}), m1.ncs[FAC(W)].totals], [undefined, [FAC(W)], { commission_cents: k1.commission, isv_cents: k1.isv, total_cents: k1.commission + k1.isv }], 'W+1: one NC against W\'s factura, the whole charge');
+  assert.deepStrictEqual([bundleOf(db, W2).manifest.factura.totals.commission_cents, Object.keys(bundleOf(db, W3).manifest.ncs || {})], [kd.commission, [FAC(W2)]], 'D1: charged in W+2, its NC in W+3 against W+2');
   const st = await call(db, c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W3 });
   assert.deepStrictEqual(st.body.documents.ncs.map((d) => [d.doc_type, d.status, d.original]), [['nc', 'pending', FAC(W2)]]);
 });
@@ -692,18 +695,23 @@ const online = (db) => { const ref = db.ref.bind(db); db.ref = (p) => (p === '.i
 const activateCai = (db, c, docType, cv, version) => CAI.activate(db, { docType, cv, version }, OWNER, () => c.t);
 // ONE scheduled worker: the same invocation renews its own lease pass after pass (WORKER-LEASE drives a foreign one explicitly)
 const job = (db, c, o = {}) => FW.runFiscalJob({ db, clock: () => c.t, invocationId: 'inv-test', ...o });
-const queue = (db) => db.getAt(FW.QUEUE) || {};
+const queueAll = (db) => db.getAt(FW.QUEUE) || {};
+// the LIVE queue: a tombstone { done, inc, tried_at: −1 } is the worker's own fence record (#621-3), never a queued document
+const queue = (db) => Object.fromEntries(Object.entries(queueAll(db)).filter(([, q]) => !(q && q.done === true)));
 const bound = (db) => db.getAt(`${ISS.NODE}/bound`) || {};
 const nextOf = (db, type, cv) => db.getAt(`${ISS.NODE}/types/${type}/versions/${cv}/next`);
 const fiscalAlerts = (db) => Object.keys(db.getAt('dispatcher_alerts') || {}).filter((k) => k.startsWith('fiscal_issue_')).sort();
-// the four-week real-writer sequence of NC-MULTIWEEK: factura W, NC W+1 (vs W), factura W+2, NC W+3 (vs W+2)
+// the four-document real-writer sequence (#621 fold): factura W (C1, C2) → NC W+1 vs W (C1 CANCELLED from delivered — a dispatcher write the
+// canonical rules permit for a cash order: test:payouts-fiscal-rules R1) → factura W+2 (D1, a new cash order) → NC W+3 vs W+2 (D1 cancelled).
+// Every order is charged ONCE and every reduction is its WHOLE charge (a cancel is permanent: R2) — no rule is bypassed.
+const cancel = async (db, c, id, wk) => { c.t = DL.weekBounds(wk).start + DAY; await db.ref(`orders/${id}`).update({ status: 'cancelled', cancelled_at: c.t }); };
 async function multiweek(o = {}) {
   const w = await world(o); const { c, db } = w;
   const W1 = DL.nextWeek(W); const W2 = DL.nextWeek(W1); const W3 = DL.nextWeek(W2);
-  for (const [wk, status] of [[W1, 'cancelled'], [W2, 'delivered'], [W3, 'cancelled']]) {
-    c.t = DL.weekBounds(wk).start + DAY; await db.ref('orders/C1').update({ status, [`${status}_at`]: c.t });
-    const e = DL.weekBounds(wk).end; await nightly(db, c, e); assert.strictEqual((await seal(db, c, wk, e + 5 * H)).outcome, 'committed', `premise: ${wk}`);
-  }
+  const sealWeek = async (wk) => { const e = DL.weekBounds(wk).end; await nightly(db, c, e); assert.strictEqual((await seal(db, c, wk, e + 5 * H)).outcome, 'committed', `premise: ${wk}`); };
+  await cancel(db, c, 'C1', W1); await sealWeek(W1);
+  await cashOrder(db, c, 'D1', { at: DL.weekBounds(W2).start + DAY }); await sealWeek(W2);
+  await cancel(db, c, 'D1', W3); if (o.extraW3) await o.extraW3(db, c, W3); await sealWeek(W3);
   return { ...w, W1, W2, W3 };
 }
 
@@ -715,7 +723,7 @@ test('RENDERER-HOLD (r5 §5.3, advisor ruling #612-7): production RENDERER_V is 
   assert.deepStrictEqual(r.issued, [{ key: FAC(W), outcome: 'held', hold: 'renderer_not_ready', step: 'renderer' }], '🔴 RENDERER-HOLD');   // kills_with: s8b-renderer-hold
   assert.deepStrictEqual([bound(db), nextOf(db, 'factura', 'v001'), fiscalAlerts(db)], [{}, 1, []], 'no binding, no number, no alert');
   assert.deepStrictEqual([queue(db)[FAC(W)].hold, queue(db)[FAC(W)].tried_at], ['renderer_not_ready', c.t]);
-  assert.deepStrictEqual(db.getAt(`${FW.PUB}/${PAYEE}`), { week: DL.nextWeek(W), at: c.t }, 'the progress waits at the first uncommitted week');
+  assert.deepStrictEqual(db.getAt(`${FW.PUB}/${PAYEE}`), { week: DL.nextWeek(W), at: c.t, inc: 1 }, 'the progress waits at the first uncommitted week (fenced by the lease incarnation)');
   const st = await call(db, c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W });
   assert.deepStrictEqual([st.body.documents.factura.status, st.body.documents.factura.number, st.body.summary.factura_no], ['pending', null, null]);
 });
@@ -871,7 +879,7 @@ const FACB = () => SC.docKeyOf('factura', PB, W);
 
 test('QUEUE-WRITE-FAIL (#613-2): the queue writes fail for payee A ⇒ the SEALS of A and B still committed with NO queue node written by the seal job; B is published in the same pass; A resumes from its unchanged progress, no doc lost or doubled', async () => {
   let failA = true;
-  const { c, db } = await twoPayees({ onWrite: (p, v) => failA && p === '' && Object.keys(v || {}).some((k) => k === `${FW.QUEUE}/${FAC(W)}`) });
+  const { c, db } = await twoPayees({ onTx: (p) => failA && p === `${FW.QUEUE}/${FAC(W)}` });   // A's queue create (a fenced transaction) fails
   assert.ok(!db.getAt(FW.QUEUE) && !db.getAt(FW.PUB), '🔴 QUEUE-WRITE-FAIL: the seals wrote no queue / progress node');   // kills_with: s8b-queue-seal
   const r1 = await job(db, c);
   assert.deepStrictEqual([Object.keys(queue(db)), db.getAt(`${FW.PUB}/${PAYEE}`)], [[FACB()], null], '🔴 QUEUE-WRITE-FAIL: B published, A untouched');   // kills_with: s8b-queue-fail
@@ -880,28 +888,31 @@ test('QUEUE-WRITE-FAIL (#613-2): the queue writes fail for payee A ⇒ the SEALS
   assert.deepStrictEqual(Object.keys(queue(db)).sort(), [FAC(W), FACB()].sort(), 'A resumes: each doc exactly once');
 });
 
-test('QUEUE-LARGE (#613-2): with PUB_PAGE = 1 the four documents of four real weeks — two of them NCs in the SAME week, so a page ends inside that week and the cursor `after` decides — publish one per pass, each exactly once; a fifth pass publishes nothing', async () => {
+test('QUEUE-LARGE (#613-2, #621-2 units): with a pass budget of 2 units (each week walked costs 1, each entry 1) the four documents of four real weeks — two NCs in the SAME week, so a page ends inside that week and the saved position decides — publish across passes, each exactly once; the last pass publishes nothing', async () => {
   const { c, db, W2, N1, N2 } = await twoNcWorld();
   const all = [FAC(W), FAC(W2), N1, N2].sort();
   const n = (r) => r.published.reduce((sum, x) => sum + (x.published || 0), 0);
   const got = [];
-  for (let i = 0; i < 5; i++) { got.push(n(await job(db, c, { pubPage: 1 }))); c.t += 60000; }
-  assert.deepStrictEqual([got, Object.keys(queue(db)).sort()], [[1, 1, 1, 1, 0], all], '🔴 QUEUE-LARGE: each document exactly once, across the in-week page boundary');   // kills_with: s8b-queue-large
+  // W: 1 + FAC(W) | W+1 (empty) 1 + W+2 1 (nothing fits: the position stays) | W+2 1 + FAC(W+2) | W+3 1 + NC | W+3 1 + NC | W+4 uncommitted
+  for (let i = 0; i < 6; i++) { got.push(n(await job(db, c, { pubPage: 2 }))); c.t += 60000; }
+  assert.deepStrictEqual([got, Object.keys(queue(db)).sort()], [[1, 0, 1, 1, 1, 0], all], '🔴 QUEUE-LARGE: each document exactly once, across the in-week page boundary');   // pay8b-28
 });
 
+// #621-3 fold: publication is no longer ONE multi-path update. Exactly once comes from CREATE-ONCE entries (an existing entry or tombstone is a
+// no-op) and a FORWARD-ONLY progress: a write that fails leaves the progress where it was, and the replay re-runs the same no-op creates.
 for (const [label, keyOf] of [['PUB-PARTIAL', () => `${FW.QUEUE}/${FAC(W)}`], ['PUB-PROGRESS-FAIL', () => `${FW.PUB}/${PAYEE}`]]) {
-  test(`${label} (#614-1): the page's ONE atomic update fails (${label === 'PUB-PARTIAL' ? 'a queue entry' : 'the progress'}) ⇒ nothing of the page exists; an ENABLED phase B issues nothing; the replay publishes once; each document is issued exactly once; a third pass publishes nothing`, async () => {
+  test(`${label} (#614-1 / #621-3): ${label === 'PUB-PARTIAL' ? 'a queue create' : 'the progress checkpoint'} fails ⇒ the progress does not move; the replays publish every document once and issue each exactly once (create-once over the issued tombstone); a last pass publishes nothing`, async () => {
     let fail = true;
-    const { c, db, W1 } = await multiweek({ onWrite: (p, v) => fail && p === '' && Object.keys(v || {}).includes(keyOf()) }); online(db);
+    const { c, db, W1 } = await multiweek({ onTx: (p) => fail && p === keyOf() }); online(db);
     await activateCai(db, c, 'factura', 'v001', SAR()); await activateCai(db, c, 'nc', 'v001', SAR_NC());
-    const r1 = await job(db, c, { rendererV: 'v1' });
-    assert.deepStrictEqual([queue(db), db.getAt(`${FW.PUB}/${PAYEE}`), r1.issued, bound(db)], [{}, null, [], {}], `🔴 ${label}: all or nothing`);   // kills_with: s8b-pub-atomic
-    fail = false; c.t += 60000; await job(db, c, { rendererV: 'v1' });
-    c.t += 60000; await job(db, c, { rendererV: 'v1' });
-    c.t += 60000; const r4 = await job(db, c, { rendererV: 'v1' });
+    const pubs = []; const pubOf = (r) => r.published.reduce((s, x) => s + (x.published || 0), 0);
+    const r1 = await job(db, c, { rendererV: 'v1' }); pubs.push(Object.keys(queueAll(db)).length);   // a failed payee reports 0: count its created entries
+    assert.deepStrictEqual([db.getAt(`${FW.PUB}/${PAYEE}`), r1.issued.map((x) => x.key)], [null, label === 'PUB-PARTIAL' ? [] : [FAC(W)]], `🔴 ${label}: the progress did not move past the failed write`);   // pay8b-27
+    fail = false;
+    for (let i = 0; i < 3; i++) { c.t += 60000; pubs.push(pubOf(await job(db, c, { rendererV: 'v1' }))); }
     const docs = [FAC(W), SC.docKeyOf('nc', PAYEE, W1, FAC(W)), FAC(DL.nextWeek(W1)), SC.docKeyOf('nc', PAYEE, DL.nextWeek(DL.nextWeek(W1)), FAC(DL.nextWeek(W1)))];
-    assert.deepStrictEqual([docs.every((d) => bound(db)[d]), nextOf(db, 'factura', 'v001'), nextOf(db, 'nc', 'v001'), queue(db), r4.published.reduce((s, x) => s + (x.published || 0), 0)],
-      [true, 3, 3, {}, 0], `🔴 ${label}: each document issued exactly once`);   // kills_with: s8b-pub-once
+    assert.deepStrictEqual([docs.every((d) => bound(db)[d]), nextOf(db, 'factura', 'v001'), nextOf(db, 'nc', 'v001'), queue(db), pubs.reduce((a, b) => a + b, 0), pubs[pubs.length - 1]],
+      [true, 3, 3, {}, 4, 0], `🔴 ${label}: each document published and issued exactly once`);   // pay8b-34 (create-once)
   });
 }
 
@@ -912,7 +923,7 @@ test('ALERT-ONE-PER-DAY + ALERT-TYPES + ALERT-PAYEES (#612-8, advisor ruling): t
   assert.deepStrictEqual(fiscalAlerts(db), [`fiscal_issue_factura_no_active_version_${d1}`], '🔴 ALERT-PAYEES / ONE-PER-DAY: two payees, two passes, ONE alert');   // kills_with: s8b-alert-one
   c.t += DAY; await job(db, c, { rendererV: 'v1' });
   assert.deepStrictEqual(fiscalAlerts(db), [`fiscal_issue_factura_no_active_version_${d1}`, `fiscal_issue_factura_no_active_version_${ISS.hnDate(c.t)}`].sort(), 'after midnight: the next day\'s alert');
-  assert.deepStrictEqual(Object.keys(db.getAt('dispatcher_alerts') || {}).filter((k) => /fiscal|nc_/.test(k) && !k.startsWith('fiscal_issue_')), [], 'the worker itself alerts nothing');
+  assert.deepStrictEqual(Object.keys(db.getAt('dispatcher_alerts') || {}).filter((k) => /fiscal|nc_/.test(k) && !k.startsWith('fiscal_issue_')), [], '🔴 ALERT-ONE-PER-DAY: the worker itself alerts nothing');   // pay8b-14
 });
 
 test('ALERT-TYPES: an NC refused for its own type raises the NC alert beside the factura\'s, on the same day', async () => {
@@ -925,9 +936,9 @@ test('ALERT-TYPES: an NC refused for its own type raises the NC alert beside the
 
 test('WORKER-FAIR: held documents rotate — with a page of 1, the next pass takes the OTHER document, never the same one twice in a row', async () => {
   const { c, db } = await twoPayees();
-  await job(db, c, { page: 1 }); const firstKey = Object.entries(queue(db)).find(([, q]) => q.tried_at > 0)[0];
+  const r1 = await job(db, c, { page: 1 }); const firstKey = r1.issued.length === 1 ? r1.issued[0].key : null;   // #621-8: no TypeError on a mutant
   c.t += 60000; const r = await job(db, c, { page: 1 });
-  assert.deepStrictEqual(r.issued.map((x) => x.key), [[FAC(W), FACB()].find((k) => k !== firstKey)], '🔴 WORKER-FAIR');   // kills_with: s8b-worker-fair
+  assert.deepStrictEqual([firstKey !== null, r.issued.map((x) => x.key)], [true, [[FAC(W), FACB()].find((k) => k !== firstKey)]], '🔴 WORKER-FAIR: the next pass takes the other document');   // pay8b-15
 });
 
 test('WORKER-LEASE: a second invocation inside the lease exits without reading; one issuer call per document', async () => {
@@ -964,9 +975,9 @@ test('NC-CAPACITY (r5 §2.4, real-writer form): a commission stated in a PRE-S8b
   assert.strictEqual(db.getAt(`${SR.ROOT}/fis/${PAYEE}/C1`), null, 'premise: no fiscal record before S8b');
   const W1 = DL.nextWeek(W); c.t = DL.weekBounds(W1).start + DAY; await db.ref('orders/C1').update({ status: 'cancelled', cancelled_at: c.t });
   const e = DL.weekBounds(W1).end; await nightly(db, c, e);
-  assert.strictEqual((await seal(db, c, W1, e + 5 * H)).outcome, 'committed', 'premise: W+1 committed');
-  assert.deepStrictEqual([bundleOf(db, W1).manifest, db.getAt(`${SR.ROOT}/fis/${PAYEE}/C1`)],
-    [{ v: SC.MANIFEST_V, complete: true }, { base: { commission: k1.commission, isv: k1.isv }, credited: zeroFis, uncovered: { commission: k1.commission, isv: k1.isv } }], '🔴 NC-CAPACITY: no NC, uncovered recorded');   // kills_with: s8b-nc-capacity
+  const s1 = await seal(db, c, W1, e + 5 * H);   // the seal outcome is part of the property: a dropped reduction breaks the invariant (abandoned)
+  assert.deepStrictEqual([s1.outcome, bundleOf(db, W1) && bundleOf(db, W1).manifest, db.getAt(`${SR.ROOT}/fis/${PAYEE}/C1`)],
+    ['committed', { v: SC.MANIFEST_V, complete: true }, { base: { commission: k1.commission, isv: k1.isv }, credited: zeroFis, uncovered: { commission: k1.commission, isv: k1.isv } }], '🔴 NC-CAPACITY: no NC, uncovered recorded, the week commits');   // pay8b-04
   assert.ok(db.getAt(`dispatcher_alerts/payout_payout_nc_uncovered_${PAYEE}_C1`), 'ONE alert for the accountant, keyed by order');
 });
 
@@ -1012,4 +1023,169 @@ test('FIS-INVARIANT (r5 §2.5): a corrupted fiscal record (credited ≠ what its
   const e = DL.weekBounds(W1).end; await nightly(db, c, e);
   const s = await seal(db, c, W1, e + 5 * H);
   assert.deepStrictEqual([s.outcome, s.reason, db.getAt(`${SR.ROOT}/payees/${PAYEE}/chain/${W1}`)], ['abandoned', 'fis_invariant', null], '🔴 FIS-INVARIANT');   // kills_with: s8b-fis-invariant
+});
+
+// ── #621 fold: the publication order, the pass budget, the fence, the issuance isolation, the original's version, the frozen order time ──
+
+test('PUB-ORDER (#621-1): a page that ends on a factura whose doc_key sorts AFTER the same week\'s NC resumes at the NC — the position is (week, kind rank, doc_key), never doc_key alone', async () => {
+  // W+3 also cancels C2 (charged in W) and sells E1 ⇒ W+3 holds its factura AND an NC against W
+  const { c, db, W3 } = await multiweek({ extraW3: async (db2, c2, wk) => { await db2.ref('orders/C2').update({ status: 'cancelled', cancelled_at: c2.t }); await cashOrder(db2, c2, 'E1', { at: DL.weekBounds(wk).start + 2 * DAY }); } });
+  const NC3 = SC.docKeyOf('nc', PAYEE, W3, FAC(W));
+  assert.ok(FAC(W3) > NC3 && bundleOf(db, W3).manifest.factura && bundleOf(db, W3).manifest.ncs[FAC(W)], 'premise (Codex\'s W2026-12-28): W+3 holds a factura AND an NC, the factura\'s key the greater');
+  // 8 units: W 1+1, W+1 1+1, W+2 1+1, W+3 1 + its factura ⇒ the page ends ON W+3's factura
+  await job(db, c, { pubPage: 8 }); c.t += 60000; await job(db, c, { pubPage: 8 });
+  assert.ok(queue(db)[NC3], '🔴 PUB-ORDER: the NC after a greater-keyed factura is published on the next pass');   // pay8b-35
+  assert.strictEqual(Object.keys(queue(db)).length, 6, 'every document of the four weeks, once');
+});
+
+async function emptyWeeks(n) {
+  const w = await world(); const { c, db } = w; const weeks = [];
+  let wk = W;
+  for (let i = 0; i < n; i++) { wk = DL.nextWeek(wk); weeks.push(wk); const e = DL.weekBounds(wk).end; await nightly(db, c, e); assert.strictEqual((await seal(db, c, wk, e + 5 * H)).outcome, 'committed', `premise: ${wk}`); }
+  return { ...w, weeks };
+}
+
+test('PUB-EMPTY-WEEKS (#621-2): ten committed EMPTY weeks — every week walked costs a unit, so a 5-unit pass stops after W (1 + its factura) and three empty weeks, its progress checkpointed there', async () => {
+  const { c, db, weeks } = await emptyWeeks(10);
+  const r = await job(db, c, { pubPage: 5 });
+  assert.deepStrictEqual([r.published, db.getAt(`${FW.PUB}/${PAYEE}/week`)], [[{ payee: PAYEE, published: 1 }], weeks[3]], '🔴 PUB-EMPTY-WEEKS: every week walked costs a unit');   // pay8b-36
+});
+
+test('PUB-DEADLINE (#621-2): slow reads — the deadline is checked per WEEK and each page is checkpointed, so a pass that runs out of time keeps the weeks it walked', async () => {
+  const { c, db, weeks } = await emptyWeeks(10);
+  // each chain read now costs 20 s of the 60 s publication budget
+  let slow = false; const ref = db.ref.bind(db);
+  db.ref = (p) => { const r = ref(p); if (slow && typeof p === 'string' && /\/chain\//.test(p)) { const once = r.once.bind(r); r.once = async (...a) => { c.t += 20000; return once(...a); }; } return r; };
+  slow = true; const r = await job(db, c, { pubPage: 50 }); slow = false;
+  const at = db.getAt(`${FW.PUB}/${PAYEE}/week`);
+  assert.ok(r.outcome === 'done' && typeof at === 'string' && at > W && at < weeks[9], `🔴 PUB-DEADLINE: stopped by the clock and checkpointed mid-walk (at ${at})`);
+});
+
+test('PUB-RR (#621-2, the round-robin discovery that replaces r5 §5.1\'s least-recently-published order): live payees are taken in key order after the durable cursor — a 2-unit pass serves one payee, the next pass the other', async () => {
+  const { c, db } = await twoPayees();
+  const who = (r) => r.published.filter((x) => x.published).map((x) => x.payee);
+  const a = who(await job(db, c, { pubPage: 2 })); c.t += 60000; const b = who(await job(db, c, { pubPage: 2 }));
+  assert.deepStrictEqual([a, b, db.getAt(`${FW.RR}/after`)], [[PAYEE], [PB], PB], '🔴 PUB-RR: one payee per pass, in turn');
+});
+
+test('LEASE-INC (#621-3): the takeover is ONE transaction that bumps the incarnation; a live lease held by another invocation refuses', async () => {
+  const { c, db } = await W0();
+  const t = c.t + 10 * DAY;
+  const i1 = await FW.takeLease(db, 'A', t); const no = await FW.takeLease(db, 'B', t + 1000); const i2 = await FW.takeLease(db, 'B', t + FW.LEASE_MS + 1);
+  assert.deepStrictEqual([no, i2 - i1, db.getAt(`${FW.LEASE}/inc`)], [null, 1, i2], '🔴 LEASE-INC: the takeover bumps the incarnation');
+});
+
+// worker A is paused at its n-th read of W's chain entry; B takes the lease after A's expires and runs to the end; then A resumes
+async function staleAB({ n, rendererV = null, cai = false }) {
+  let armed = false; let seen = 0; let release = null;
+  const chainW = `${SR.ROOT}/payees/${PAYEE}/chain/${W}`;
+  const { c, db } = await world({ onRead: async (p) => { if (armed && p === chainW && ++seen === n) { armed = false; await new Promise((r) => { release = r; }); } } });
+  online(db); if (cai) await activateCai(db, c, 'factura', 'v001', SAR());
+  armed = true; const pA = job(db, c, { invocationId: 'A', rendererV });
+  for (let i = 0; !release; i++) { if (i > 5000) throw new Error('premise: worker A never reached its pause point'); await new Promise((r) => setImmediate(r)); }
+  c.t += FW.LEASE_MS + 1; const rB = await job(db, c, { invocationId: 'B', rendererV });
+  const afterB = { entry: queueAll(db)[FAC(W)], pub: db.getAt(`${FW.PUB}/${PAYEE}`) };
+  release(); const rA = await pA;
+  return { c, db, rA, rB, afterB };
+}
+
+test('STALE-HOLD (#621-3): A, paused after stamping, resumes after B stamped and held the same entry under a higher incarnation ⇒ A\'s hold write ABORTS (stale) — B\'s entry stands', async () => {
+  const { db, rA, afterB } = await staleAB({ n: 2 });   // read 1: A's publication; read 2: A's step 1 on the stamped entry
+  assert.ok(afterB.entry && afterB.entry.inc === 2 && afterB.entry.hold === 'renderer_not_ready', 'premise: B stamped and held the entry under inc 2');
+  assert.deepStrictEqual([rA.outcome, queueAll(db)[FAC(W)]], ['stale', afterB.entry], '🔴 STALE-HOLD: a stale owner never overwrites a newer incarnation\'s write');   // pay8b-37
+});
+
+test('STALE-RESURRECT (#621-3): A, paused before its queue create, resumes after B issued the document ⇒ the TOMBSTONE refuses A (stale): no live entry comes back, the progress stays B\'s, one number', async () => {
+  const { db, rA, afterB } = await staleAB({ n: 1, rendererV: 'v1', cai: true });
+  assert.ok(bound(db)[FAC(W)], 'premise: B issued the document');   // what B left behind (tombstone or not) is the property, asserted below
+  assert.deepStrictEqual([rA.outcome, queue(db), db.getAt(`${FW.PUB}/${PAYEE}`), nextOf(db, 'factura', 'v001')], ['stale', {}, afterB.pub, 2], '🔴 STALE-RESURRECT: an issued entry is never resurrected');   // pay8b-38
+});
+
+test('TOMBSTONE-INVISIBLE (#621-3): an issued document\'s tombstone is never taken by issuance and never changes a read — the statement and getFiscalDoc show it ISSUED', async () => {
+  const { c, db } = await world(); online(db);
+  await activateCai(db, c, 'factura', 'v001', SAR());
+  await job(db, c, { rendererV: 'v1' });
+  assert.deepStrictEqual(queueAll(db)[FAC(W)] && [queueAll(db)[FAC(W)].done, queueAll(db)[FAC(W)].tried_at], [true, -1], 'premise: the tombstone');
+  c.t += 60000; const r = await job(db, c, { rendererV: 'v1' });
+  const st = await call(db, c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W });
+  const fd = await call(db, c, 'getFiscalDocCore', 'ownerX1', { payee_id: PAYEE, week_id: W, doc_ref: FAC(W) });
+  assert.deepStrictEqual([r.issued, st.body.documents.factura.status, fd.status, fd.body.status, nextOf(db, 'factura', 'v001')], [[], 'issued', 200, 'issued', 2], '🔴 TOMBSTONE-INVISIBLE');
+});
+
+// two payees' facturas; the document whose verification READ fails is the first one the page takes
+async function failingPair() {
+  let armed = false; let dbr = null;
+  const first = [FAC(W), FACB()].sort()[0]; const failPayee = first === FAC(W) ? PAYEE : PB; const healthy = first === FAC(W) ? FACB() : FAC(W);
+  const chainF = `${SR.ROOT}/payees/${failPayee}/chain/${W}`;
+  const w = await twoPayees({ readFail: (p) => armed && p === chainF && !!dbr.getAt(`${FW.QUEUE}/${first}`) });
+  dbr = w.db;
+  return { ...w, first, healthy, arm: () => { armed = true; } };
+}
+
+test('STARVATION (#621-4): a document whose verification keeps failing never starves the queue — its attempt is recorded BEFORE it is processed, so over three passes of one the healthy document is processed', async () => {
+  const { c, db, first, healthy, arm } = await failingPair();
+  arm();
+  const keys = [];
+  for (let i = 0; i < 3; i++) { const r = await job(db, c, { page: 1 }).catch((e) => ({ issued: [{ key: 'THROWN', hold: e.code }] })); keys.push(r.issued.map((x) => x.key)[0]); c.t += 60000; }
+  assert.deepStrictEqual([keys.includes(healthy), queue(db)[first] && queue(db)[first].hold], [true, 'error'], '🔴 STARVATION: the healthy document progresses');   // covered by pay8b-15 (the stamp)
+});
+
+test('STARVATION-PAGE (#621-4): a failing document is handled ALONE — the healthy one behind it in the same page is still processed in that pass', async () => {
+  const { c, db, first, healthy, arm } = await failingPair();
+  await job(db, c, { page: 1 }); c.t += 60000;   // publish both; the first is tried once
+  arm();
+  const r = await job(db, c, { page: 2 }).catch((e) => ({ thrown: e.code, issued: [] }));
+  assert.deepStrictEqual(r.issued.map((x) => [x.key, x.hold]).sort(), [[first, 'error'], [healthy, 'renderer_not_ready']].sort(), '🔴 STARVATION-PAGE: one failing document never aborts the page');   // pay8b-39
+});
+
+test('WORKER-ORIGINAL-VERSION (#621-5): an NC whose original factura is bound but whose CAI VERSION is gone is held original_unverified — the read side\'s own originalBound decides; no NC number is consumed', async () => {
+  const { c, db } = await multiweek(); online(db);
+  await activateCai(db, c, 'factura', 'v001', SAR());
+  await job(db, c, { rendererV: 'v1' });   // the facturas are numbered; the NCs refused (no NC version yet)
+  assert.ok(bound(db)[FAC(W)] && bound(db)[FAC(DL.nextWeek(DL.nextWeek(W)))], 'premise: both facturas bound');
+  db.setAt(`${ISS.NODE}/types/factura/versions/v001`, null);   // the original's immutable version is gone
+  await activateCai(db, c, 'nc', 'v001', SAR_NC()); c.t += 60000;
+  const r = await job(db, c, { rendererV: 'v1' });
+  assert.deepStrictEqual([r.issued.filter((x) => x.hold === 'original_unverified').length, nextOf(db, 'nc', 'v001')], [2, 1], '🔴 WORKER-ORIGINAL-VERSION: no NC on an original without its version');   // pay8b-40
+});
+
+test('REOPEN-CARRIED (#621-7): a dispatcher reopens a delivered cash order (permitted for an order without payment_flow: test:payouts-fiscal-rules R4) ⇒ its projection is not final ⇒ the seal CARRIES it (not_final) — no NC, no vanish', async () => {
+  const { c, db } = await world();
+  const W1 = DL.nextWeek(W); c.t = DL.weekBounds(W1).start + DAY; await db.ref('orders/C1').update({ status: 'preparing' });
+  const e = DL.weekBounds(W1).end; await nightly(db, c, e);
+  assert.strictEqual((await seal(db, c, W1, e + 5 * H)).outcome, 'committed', 'premise: W+1 committed');
+  const b = bundleOf(db, W1);
+  assert.deepStrictEqual([b.carried && b.carried.C1 && b.carried.C1.reason, b.manifest], [SC.CARRY ? SC.CARRY.not_final : 'not_final', { v: SC.MANIFEST_V, complete: true }], '🔴 REOPEN-CARRIED: carried, no NC');
+});
+
+// CREATED-AT-EDIT (S8b created_at fix, advisor 12-03): the rate, the order date (pre-live split), the payee as-of and the evidence routing key
+// on the FROZEN snapshot time. A twin world without the edit is the oracle.
+async function editWorld(edit) {
+  const w = await world(); const { c, db } = w;
+  const { appendRate } = require('../tools/set-commission-rate-core');
+  await appendRate(db, '_default', { bp: 1200, effective_from: T0 + 3 * DAY }, () => 'r2', () => T0 + 3 * DAY - 2 * H);   // the REAL appender
+  const W1 = DL.nextWeek(W); const at = DL.weekBounds(W1).start + DAY;
+  placed(db, 'E1', { at }); await stamp(db, 'E1', at);
+  if (edit) await db.ref('orders/E1').update({ created_at: T0 - 40 * DAY });   // the dispatcher's edit (permitted: test:payouts-fiscal-rules R5)
+  await deliver(db, 'E1', at + H); c.t = at + 2 * H; await handoff(db, c, 'E1'); await EV.runDeriver({ db, clock: () => c.t });
+  const e = DL.weekBounds(W1).end; await nightly(db, c, e);
+  const s = await seal(db, c, W1, e + 5 * H);
+  return { ...w, W1, s };
+}
+const opsOf = (db, id) => Object.values(db.getAt(OPS.NODE) || {}).filter((o) => o && o.order_id === id).map((o) => [o.family, o.payee_id]).sort();
+const bundleW = (db, wk) => db.getAt(`${SR.ROOT}/bundle/${PAYEE}/${wk}/${db.getAt(`${SR.ROOT}/payees/${PAYEE}/chain/${wk}/build_id`)}`);
+
+test('CREATED-AT-EDIT (S8b created_at fix): a dispatcher edit of orders/{id}/created_at moves NOTHING on the payouts path — the evidence routing, the rate, the journal date (pre-live split) and the statement equal the unedited twin\'s', async () => {
+  const a = await editWorld(true); const b = await editWorld(false);
+  assert.ok(a.db.getAt('orders/E1/created_at') === T0 - 40 * DAY && a.db.getAt('ledger_alloc/E1/created_at') === b.db.getAt('ledger_alloc/E1/created_at'), 'premise: the order field edited, the snapshot untouched');
+  assert.deepStrictEqual([opsOf(a.db, 'E1'), a.db.getAt('ledger/evidence_open/E1')], [opsOf(b.db, 'E1'), b.db.getAt('ledger/evidence_open/E1')], '🔴 CREATED-AT-EDIT: the evidence routing');   // pay8b-41 (evidence.js)
+  const j = (db) => db.getAt('ledger/orders/E1/journals') || {};
+  const lines = (db) => Object.fromEntries(Object.entries(j(db)).map(([k, x]) => [k, x.lines]));
+  const dates = (db) => Object.fromEntries(Object.entries(j(db)).map(([k, x]) => [k, x.date]));
+  assert.deepStrictEqual(lines(a.db), lines(b.db), '🔴 CREATED-AT-EDIT: the rate');   // pay8b-42 (rebuild.js:89)
+  assert.deepStrictEqual(dates(a.db), dates(b.db), '🔴 CREATED-AT-EDIT: the order date');   // pay8b-43 (projector.js)
+  // inputs_hash covers the RAW sources (the edited order record included), so it alone may differ; everything stated must not
+  const noHash = (v) => (v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'inputs_hash').map(([k, x]) => [k, noHash(x)])) : v);
+  const stated = (w) => { const o = bundleW(w.db, w.W1); return [w.s.outcome, noHash(o && o.orders && o.orders.E1), o && o.obligation_cents]; };
+  assert.deepStrictEqual(stated(a), stated(b), '🔴 CREATED-AT-EDIT: the payee and the statement');   // pay8b-44 (seal-core)
 });

@@ -5,7 +5,7 @@
 //                paid_at / refunded_at / voided_at / failed_at / uncertain_at / flagged_at ≥ now − 21 d (⇒ order_id), the OPEN set
 //                ledger/open, and orders extra_payment_review == true — every query on a declared .indexOn (S4); a numeric startAt also
 //                returns string / object values (RTDB value order), so each hit is re-checked as a safe-integer time
-//   per order    its sources (readSources) ⇒ S3 projectOrder at the S4 rate in effect at orders.created_at ⇒ REPLACE ledger/orders/{id}
+//   per order    its sources (readSources) ⇒ S3 projectOrder at the S4 rate in effect at alloc.created_at (the FROZEN snapshot time; S8b #621) ⇒ REPLACE ledger/orders/{id}
 //                whole + set / clear ledger/open/{id} in ONE multi-path update — skipped when inputs_hash is unchanged
 //   run record   ledger/run/{HN date} = { started_at, finished_at, attempt, stopped, counts } — counts and codes only
 //   cap          400 s of wall time, checked before each order ⇒ stopped: 'time_cap'; the 03:30 slot restarts FROM SCRATCH (the
@@ -86,7 +86,7 @@ async function rebuildOrder(db, orderId, { settings, now }) {
   const src = await readSources(db, orderId);
   // the restaurant is the SNAPSHOT's (ruling 11-29, Codex #511): orders/{id}.restaurant_id is editable and never picks a rate. No snapshot
   // restaurant ⇒ no rate — such an order is quarantined with zero journals (rateAt refuses a non-id)
-  const rate = src.order ? CR.rateAt(settings, src.alloc && src.alloc.rid, src.order.created_at) : null;
+  const rate = src.order ? CR.rateAt(settings, src.alloc && src.alloc.rid, src.alloc && src.alloc.created_at) : null;
   const rateBp = rate ? rate.bp : null;
   const hash = crypto.createHash('sha256').update(canon({ code: CODE_HASH, src, rateBp })).digest('hex');
   const r = PJ.projectOrder(src, { rateBp });

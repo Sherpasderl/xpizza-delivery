@@ -136,6 +136,19 @@ const proj = async (id) => { const v = await read(`ledger/orders/${id}`); return
   }
   ok('LR-ORACLE: one run ⇒ every touched order = projectOrder of its real-writer sources, the open set, a finished run record');
 
+  {   // LR-CREATED-AT-EQUIV (PAYOUTS S8b created_at fix, advisor 12-03, rule 27): the rate and the journal date now key on the SNAPSHOT's frozen
+      // time. For every real writer here — app cash (the createOrder update: the order AND ledger_alloc in ONE write, one server timestamp) and
+      // hosted card (withCommittedCreatedAt: the committed order's own value) — that time IS the order's, so an unedited order re-rates and
+      // re-dates to exactly what it was (the SDK writer: payments/sdk/d4-finish SDK-D4-LEDGER-TIME-EQUIV)
+    for (const id of IDS) {
+      const src = await RB.readSources(rtdb, id);
+      assert.ok(Number.isSafeInteger(src.order && src.order.created_at), `premise: ${id} has a server created_at`);
+      assert.strictEqual(src.alloc && src.alloc.created_at, src.order.created_at, `🔴 LR-CREATED-AT-EQUIV: ${id} — the frozen snapshot time = the order's`);
+      for (const j of Object.values((await proj(id) || {}).journals || {})) assert.strictEqual(j.date, src.order.created_at, `🔴 LR-CREATED-AT-EQUIV: ${id} journal ${j.family} dated as before`);
+    }
+  }
+  ok('LR-CREATED-AT-EQUIV: for every real writer (cash, hosted) the frozen snapshot time equals the order\'s created_at, so the re-keyed rate and dates are unchanged');
+
   {   // LR-NOOP
     const before = await read('ledger/orders');
     await rtdb.ref(`ledger/run/${RB.hnDate(NOW)}`).remove();

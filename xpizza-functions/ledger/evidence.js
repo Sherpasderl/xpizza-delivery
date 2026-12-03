@@ -177,7 +177,7 @@ async function deriveOrder(db, orderId, { log, now }) {
   if (mo.changed) { await alertOnce(db, `method_changed_${orderId}`, { type: 'method_changed', created_at: now, order_id: orderId }); return { open: 'method_changed', made: [] }; }
   if (!mo.method) return { open: null, made: [] };
   if (typeof alloc.rid !== 'string' || !alloc.rid) return { open: 'no_payee', made: [] };
-  const hit = MAP.payeeAt(log, alloc.rid, order.created_at);   // the snapshot's rid, as of the order's authoritative creation
+  const hit = MAP.payeeAt(log, alloc.rid, alloc.created_at);   // the snapshot's rid, as of the snapshot's FROZEN creation time (S8b: never the editable order field)
   if (!hit) return { open: 'no_payee', made: [] };
   const made = []; const payeeId = hit.payee;
   if (mo.method === 'cash') {

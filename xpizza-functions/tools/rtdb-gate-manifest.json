@@ -845,6 +845,10 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "payouts/fiscal-worker.js|discoverPayees|once|{}/live_from": {
+   "count": 2,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "payouts/fiscal-worker.js|issuePage|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -2149,14 +2153,17 @@
   "payments/sweep-exit.js|exitPastWindow": [
    "index.js|exports.sweepStalePending > index.js|toPerson > payments/sweep-exit.js|exitPastWindow"
   ],
+  "payouts/fiscal-worker.js|discoverPayees": [
+   "payouts/fiscal-function.js|exports.payoutFiscalIssue > payouts/fiscal-worker.js|runFiscalJob > payouts/fiscal-worker.js|publish > payouts/fiscal-worker.js|discoverPayees"
+  ],
   "payouts/fiscal-worker.js|issuePage": [
    "payouts/fiscal-function.js|exports.payoutFiscalIssue > payouts/fiscal-worker.js|runFiscalJob > payouts/fiscal-worker.js|issuePage"
   ],
   "payouts/fiscal-worker.js|val": [
    "payouts/fiscal-function.js|exports.payoutFiscalIssue > payouts/fiscal-worker.js|runFiscalJob > payouts/fiscal-worker.js|issuePage > payouts/fiscal-worker.js|verifyQueued > payouts/fiscal-worker.js|bundleOf > payouts/fiscal-worker.js|val",
    "payouts/fiscal-function.js|exports.payoutFiscalIssue > payouts/fiscal-worker.js|runFiscalJob > payouts/fiscal-worker.js|issuePage > payouts/fiscal-worker.js|verifyQueued > payouts/fiscal-worker.js|val",
-   "payouts/fiscal-function.js|exports.payoutFiscalIssue > payouts/fiscal-worker.js|runFiscalJob > payouts/fiscal-worker.js|publish > payouts/fiscal-worker.js|publishPayee > payouts/fiscal-worker.js|val",
-   "payouts/fiscal-function.js|exports.payoutFiscalIssue > payouts/fiscal-worker.js|runFiscalJob > payouts/fiscal-worker.js|publish > payouts/fiscal-worker.js|val"
+   "payouts/fiscal-function.js|exports.payoutFiscalIssue > payouts/fiscal-worker.js|runFiscalJob > payouts/fiscal-worker.js|publish > payouts/fiscal-worker.js|discoverPayees > payouts/fiscal-worker.js|val",
+   "payouts/fiscal-function.js|exports.payoutFiscalIssue > payouts/fiscal-worker.js|runFiscalJob > payouts/fiscal-worker.js|publish > payouts/fiscal-worker.js|publishPayee > payouts/fiscal-worker.js|val"
   ],
   "payouts/pagos-core.js|logBy": [
    "payouts/pagos-core.js|admit > payouts/pagos-core.js|epochsOf > payouts/pagos-core.js|logBy",

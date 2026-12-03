@@ -113,7 +113,7 @@ function eligibilityOf(x, { payee, log, cut }) {
   const rid = isObj(alloc) && typeof alloc.rid === 'string' ? alloc.rid : null;
   // the payee FIRST: another payee's order is never carried here
   let p = typeof frozenPayee === 'string' ? frozenPayee : null;
-  if (!p && rid && isObj(order) && int(order.created_at)) { const m = MAP.payeeAt(log, rid, order.created_at, { before: cut }); p = m ? m.payee : null; }
+  if (!p && rid && int(alloc.created_at)) { const m = MAP.payeeAt(log, rid, alloc.created_at, { before: cut }); p = m ? m.payee : null; }   // the FROZEN time (S8b)
   if (p && p !== payee) return { outcome: 'other_payee', payee: p };
   const carried = (reason, detail, anomaly = false) => ({ outcome: 'carried', reason, ...(detail ? { detail } : {}), ...(anomaly ? { anomaly: true } : {}), payee: p, rid });
   if (!isObj(order) || !isObj(proj)) return carried(CARRY.projection_absent);

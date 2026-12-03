@@ -29,6 +29,17 @@ function reader(db) {
   return { binding, version };
 }
 
+// an NC's ORIGINAL factura, verified IN FULL (r5 §5.2 step 7 / §6.1; Codex #621-5): its binding is a factura binding of the NC's
+// frozen original_input_digest with an integer number, and its IMMUTABLE version (types/factura/versions/{cv}) exists. THE one check, shared
+// by the read side (viewOf) and the issuer side (the worker's step 7) — never a second copy. ⇒ { binding, version } | null
+async function originalBound(rd, nc) {
+  if (!isObj(nc) || nc.doc_type !== 'nc' || typeof nc.original !== 'string') return null;
+  const ob = await rd.binding(nc.original);
+  if (!isObj(ob) || ob.doc_type !== 'factura' || ob.input_digest !== nc.original_input_digest || ob.original !== undefined || typeof ob.renderer_v !== 'string' || !int(ob.number) || typeof ob.cv !== 'string') return null;
+  const ov = await rd.version('factura', ob.cv);
+  return versionOk(ov) ? { binding: ob, version: ov } : null;
+}
+
 // ONE document ⇒ its fiscal view: PENDING, or { status: 'issued', number, issued_at, cai, range, fecha_limite, issuer, original }
 async function viewOf(rd, doc) {
   if (!isObj(doc) || doc.hold !== undefined) return PENDING;
@@ -38,14 +49,12 @@ async function viewOf(rd, doc) {
   if (!versionOk(v)) return PENDING;
   let original = null;
   if (doc.doc_type === 'nc') {
-    const ob = await rd.binding(doc.original);
-    if (!isObj(ob) || ob.doc_type !== 'factura' || ob.input_digest !== doc.original_input_digest) return PENDING;
-    const ov = await rd.version('factura', b.original.cv);
-    if (!versionOk(ov)) return PENDING;
-    original = { doc_ref: doc.original, number: ISS.formatNumber(ov, b.original.number) };
+    const o = await originalBound(rd, doc);
+    if (!o || o.binding.cv !== b.original.cv || o.binding.number !== b.original.number) return PENDING;   // the NC's binding names THIS original
+    original = { doc_ref: doc.original, number: ISS.formatNumber(o.version, o.binding.number) };
   }
   return { status: 'issued', number: ISS.formatNumber(v, b.number), issued_at: int(b.issued_at) ? b.issued_at : null, cai: v.cai,
     range: { from: ISS.formatNumber(v, v.range_start), to: ISS.formatNumber(v, v.range_end) }, fecha_limite: v.fecha_limite, issuer: issuerOf(v), original };
 }
 
-module.exports = { PENDING, matches, reader, viewOf };
+module.exports = { PENDING, matches, reader, originalBound, viewOf };
