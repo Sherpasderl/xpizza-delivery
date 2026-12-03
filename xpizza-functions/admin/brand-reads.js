@@ -1,0 +1,120 @@
+'use strict';
+// THE «RESTAURANTES» ADMIN READS (G6 S1, PLAN-5f-G6-B13-admin-cores r0 §3 + advisor D3 / D5 2026-12-02). Read-only; admitted and
+// shaped by admin/endpoint.js.
+//
+//   adminListBrands({ after? })  → 200 { brands: [row], next }      one page of ≤ 50 brands by key; `next` = the `after` of the next page | null
+//     row = { brand_id, name, chip, activation_state, ever_activated, generation, branches: { draft, staged, member }, owners }
+//           | { brand_id, invalid: true }                            (a record the brand validator refuses: listed, never interpreted)
+//     `owners` is a COUNT (rule 20). No readiness here: the summary arrives with the activation evaluator (S5).
+//   adminGetBrand({ brand_id })  → 200 { brand, branches, team } | 404 not_found | 409 brand_invalid
+//     brand    { brand_id, name, chip, activation_state, ever_activated, generation }
+//     branches [{ rid, lifecycle: 'draft', name, draft_token, config }
+//               | { rid, lifecycle: 'staged' | 'inactive' | 'active', name, identity_version, location, off_since, live_orders, config }
+//               | { rid, lifecycle: 'retired', name }]                 sorted by rid
+//     config   { whatsapp_copy, ready_time, source_rev, drift }       per branch; never the rewards section (economics: the brand's, B6)
+//     team     { owners, managers, people }                            COUNTS; people = distinct persons (an owner may also manage); no name or contact
+//
+// THE CHIP (owner-approved drawing G6-a v5, frames 8–9; advisor ruling 2026-12-02) — derived HERE so no client computes it:
+//   active  = activation 'on' | 'legacy'            off     = 'off' and ever activated
+//   pending = 'off', never activated, ≥ 1 MATERIALIZED branch (an identity exists; owner acceptance is a checklist item, not an input)
+//   draft   = anything else
+// A new brand's record lists its first branch as `staged` from creation, while it is still only a draft — so «materialized» is
+// «staged in the brand record AND not a bound draft», never the record's word alone.
+const F1 = require('../brands/brand-model');
+const P = require('../branches/branch-ops');
+const S = require('../branches/branch-store');
+const { draftsOfBrand } = require('../branches/drafts');
+const { locationOf } = require('../portal/branch-read-model');
+const { readPlatformSource } = require('../platform-config/source');
+const { checkDrift } = require('../platform-config/drift');
+const { exactBody, reply } = require('./endpoint');
+
+const PAGE = 50;
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const val = async (db, p) => (await db.ref(p).once('value')).val();
+const text = (v) => (typeof v === 'string' && v.trim() ? v : null);
+const people = (m) => (isObj(m) ? Object.keys(m).filter((uid) => isObj(m[uid])) : []);
+
+function chipOf(rec, materialized) {
+  const state = rec.activation.state;
+  if (state === 'on' || state === 'legacy') return 'active';
+  if (rec.ever_activated === true) return 'off';
+  return materialized > 0 ? 'pending' : 'draft';
+}
+
+// the brand facts both reads share: the counts and the chip, from the record + its bound drafts
+async function brandFacts(db, brandId, rec) {
+  const drafts = await draftsOfBrand(db, brandId);
+  const draftRids = new Set(drafts.map((d) => d.rid));
+  const by = (st) => Object.keys(rec.locations).filter((rid) => rec.locations[rid] === st);
+  const staged = by('staged').filter((rid) => !draftRids.has(rid));
+  const head = { brand_id: brandId, name: rec.name, chip: chipOf(rec, staged.length), activation_state: rec.activation.state,
+    ever_activated: rec.ever_activated === true, generation: Number.isInteger(rec.projection_gen) ? rec.projection_gen : 0 };
+  return { head, drafts, staged, members: by('member'), retired: by('retired') };
+}
+
+const parseList = (body) => {
+  if (!exactBody(body, [], ['after'])) return { ok: false };
+  if (body.after !== undefined && !F1.isBrandId(body.after)) return { ok: false, field: 'after' };
+  return { ok: true, args: { after: body.after === undefined ? null : body.after } };
+};
+
+async function listBrandsCore({ db }, { after }) {
+  // two whole chains (not a query built up in a variable): each read names its node, so the database-read scan resolves it
+  const snap = after === null
+    ? await db.ref('brands').orderByKey().limitToFirst(PAGE + 1).once('value')
+    : await db.ref('brands').orderByKey().startAfter(after).limitToFirst(PAGE + 1).once('value');
+  const found = [];
+  snap.forEach((c) => { found.push([c.key, c.val()]); });
+  const page = found.slice(0, PAGE);
+  const brands = await Promise.all(page.map(async ([brandId, rec]) => {
+    if (!F1.validateBrand(brandId, rec).ok) return { brand_id: brandId, invalid: true };
+    const [f, owners] = await Promise.all([brandFacts(db, brandId, rec), val(db, `brand_members/${brandId}/owners`)]);
+    return { ...f.head, branches: { draft: f.drafts.length, staged: f.staged.length, member: f.members.length }, owners: people(owners).length };
+  }));
+  return reply(200, { brands, next: found.length > PAGE ? page[page.length - 1][0] : null });
+}
+
+const parseGet = (body) => (exactBody(body, ['brand_id']) && F1.isBrandId(body.brand_id) ? { ok: true, args: { brandId: body.brand_id } } : { ok: false, field: 'brand_id' });
+
+// one branch's platform-config view: the two Sherpa-edited sections of its SOURCE + where its projection stands
+async function configOf({ db, fs }, rid) {
+  const drift = (await checkDrift({ fs, db }, rid)).state;
+  let src = null;
+  if (drift !== 'source_invalid') { try { src = await readPlatformSource(fs, rid); } catch (_) { return { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'source_invalid' }; } }
+  return { whatsapp_copy: src ? src.fields.whatsapp_copy : null, ready_time: src ? src.fields.ready_time : null, source_rev: src ? src.version : null, drift };
+}
+
+async function getBrandCore({ db, fs }, { brandId }) {
+  const rec = await val(db, `brands/${brandId}`);
+  if (rec === null) return reply(404, { error: 'not_found' });
+  if (!F1.validateBrand(brandId, rec).ok) return reply(409, { error: 'brand_invalid' });
+  const f = await brandFacts(db, brandId, rec);
+  const branches = [];
+  for (const { rid, draft } of f.drafts) {
+    branches.push({ rid, lifecycle: 'draft', name: text(draft.location_name), draft_token: P.draftToken(draft), config: await configOf({ db, fs }, rid) });
+  }
+  for (const rid of [...f.staged, ...f.members]) {
+    const identity = await val(db, `restaurants/${rid}/identity`);
+    if (!isObj(identity)) { const e = new Error('identity_missing'); e.code = 'identity_missing'; throw e; }   // a listed branch with no identity: an outage, never a guessed row
+    const staged = rec.locations[rid] === 'staged';
+    branches.push({ rid, lifecycle: staged ? 'staged' : (identity.active === true ? 'active' : 'inactive'), name: text(identity.location_name),
+      identity_version: Number.isInteger(identity.version) ? identity.version : null, location: locationOf(identity),
+      off_since: !staged && identity.active !== true && Number.isFinite(identity.active_changed_at) ? identity.active_changed_at : null,
+      live_orders: (await S.liveOrders(db, rid)).length, config: await configOf({ db, fs }, rid) });
+  }
+  for (const rid of f.retired) branches.push({ rid, lifecycle: 'retired', name: text(await val(db, `restaurants/${rid}/identity/location_name`)) });
+  branches.sort((a, z) => (a.rid < z.rid ? -1 : a.rid > z.rid ? 1 : 0));
+  const roster = await val(db, `brand_members/${brandId}`);
+  const managers = new Set();
+  for (const m of Object.values(isObj(roster) && isObj(roster.managers) ? roster.managers : {})) for (const uid of people(m)) managers.add(uid);
+  const owners = people(isObj(roster) ? roster.owners : null);
+  return reply(200, { brand: f.head, branches, team: { owners: owners.length, managers: managers.size, people: new Set([...owners, ...managers]).size } });
+}
+
+const ENDPOINTS = Object.freeze({
+  adminListBrands: { name: 'adminListBrands', kind: 'read', parse: parseList, core: listBrandsCore },
+  adminGetBrand: { name: 'adminGetBrand', kind: 'read', parse: parseGet, core: getBrandCore },
+});
+
+module.exports = { ENDPOINTS, PAGE, chipOf, listBrandsCore, getBrandCore };

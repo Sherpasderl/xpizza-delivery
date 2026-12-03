@@ -15,7 +15,7 @@
 // deps = { verifyIdToken, getDatabase, readRegistry: async () => ({ ok, ids }), now? }
 const PC = require('./delivery-pin-config');
 const AUD = require('./delivery-pin-config-audit');
-const { admit } = require('./delivery/pricing-admin-core');
+const { admit } = require('./access/platform-admin');
 const NODE = 'platform_config/delivery_pin';
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 

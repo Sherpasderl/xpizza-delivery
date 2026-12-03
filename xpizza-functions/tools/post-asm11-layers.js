@@ -14,7 +14,7 @@ const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
 // (payouts-s3 and payouts-s5 are declared before the INNER layers they landed after: each ONE hunk is a pure insertion, so it is a HUNK — and every HUNK layer
 // precedes the INNER tail; its line sits after every older index.js hunk and before v6-pin's, so the per-file diff order still holds)
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 'staff-push-s2', 'staff-push-b3', 'pin-rollout']);
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'g6-s1']);
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -492,6 +492,13 @@ const INNER = Object.freeze([
   "was": "\nconst PIN_ADMIN = require('./delivery-pin-admin').makePinAdmin({ verifyIdToken: (t) => getAuth().verifyIdToken(t), getDatabase });\n"
  },
  {
+  "layer": "g6-s1",
+  "label": "index.js — g6-s1 (PLAN-5f-G6-B13-admin-cores S1): the ONE Sherpa-admin gate moved to access/platform-admin.js; the admin reads + getSherpaSettings exported",
+  "file": "index.js",
+  "now": "\nexports.getOrderPrivate = onRequest({ region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, ORDER_PRIVATE.getOrderPrivate); exports.adminListBrands = require('./admin/functions').adminListBrands; exports.adminGetBrand = require('./admin/functions').adminGetBrand; exports.getSherpaSettings = require('./admin/functions').getSherpaSettings;   // G6 S1 (PLAN-5f-G6-B13-admin-cores): the «Restaurantes» Sherpa-admin reads + the merchant's read-only Sherpa settings\n",
+  "was": "\nexports.getOrderPrivate = onRequest({ region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, ORDER_PRIVATE.getOrderPrivate);\n"
+ },
+ {
   "layer": "rtdb-gate",
   "label": "delivery/delivery-wire.js:57 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
   "file": "delivery/delivery-wire.js",
@@ -546,6 +553,27 @@ const INNER = Object.freeze([
   "file": "checkout-guest-gate.js",
   "now": "\n          return require('./member-auth').cappMemberUid(getDatabase(), mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)\n",
   "was": "\n          return attributionUid(dec, tomb.exists());\n"
+ },
+ {
+  "layer": "g6-s1",
+  "label": "delivery/pricing-admin-core.js — g6-s1 (PLAN-5f-G6-B13-admin-cores S1): the ONE Sherpa-admin gate moved to access/platform-admin.js; the admin reads + getSherpaSettings exported",
+  "file": "delivery/pricing-admin-core.js",
+  "now": "\nconst { okVersion } = require('../portal/ops-core');\nconst { admit } = require('../access/platform-admin');   // the ONE Sherpa-admin gate (G6 S1 D-1: it lives there now, unchanged)\n",
+  "was": "\nconst { verifiedContext, okVersion } = require('../portal/ops-core');\n"
+ },
+ {
+  "layer": "g6-s1",
+  "label": "delivery/pricing-admin-core.js — g6-s1 (PLAN-5f-G6-B13-admin-cores S1): the ONE Sherpa-admin gate moved to access/platform-admin.js; the admin reads + getSherpaSettings exported",
+  "file": "delivery/pricing-admin-core.js",
+  "now": "\n// auth: `admit` (→ { uid } | { fail }) is the ONE Sherpa-admin gate, access/platform-admin.js (G6 S1 D-1: moved there unchanged)\n",
+  "was": "\n// auth → { uid } | { fail }\nasync function admit(deps, req) {\n  const v = await verifiedContext({ verifyIdToken: deps.verifyIdToken }, req);\n  if (v.fail) return { fail: v.fail };\n  const uid = v.ctx.uid;\n  if (!require('../access/membership').isPathUid(uid)) return { fail: reply(403, { error: 'not_authorized' }) };   // Codex C 11-23: the ONE path-safe uid rule — a '/'-bearing verified uid aliased platform_admins/<admin>\n  let admin;\n  try { admin = (await deps.db.ref(`platform_admins/${uid}`).once('value')).val(); } catch (_) { return { fail: UNAVAILABLE() }; }\n  if (admin !== true) return { fail: reply(403, { error: 'not_authorized' }) };\n  return { uid };\n}\n"
+ },
+ {
+  "layer": "g6-s1",
+  "label": "delivery/pricing-admin-core.js — g6-s1 (PLAN-5f-G6-B13-admin-cores S1): the ONE Sherpa-admin gate moved to access/platform-admin.js; the admin reads + getSherpaSettings exported",
+  "file": "delivery/pricing-admin-core.js",
+  "now": "\nmodule.exports = { PATH, CAPS, LIMITS, HISTORY_MAX, READ_BYTES_AT_CAPS, validateWrite, historyOk, getDeliveryPricingCore, setDeliveryPricingCore };\n",
+  "was": "\nmodule.exports = { PATH, CAPS, LIMITS, HISTORY_MAX, READ_BYTES_AT_CAPS, validateWrite, historyOk, getDeliveryPricingCore, setDeliveryPricingCore, admit };   // admit: the ONE Sherpa-admin gate (V-6 reuses it)\n"
  }
 ]);
 // the files the HUNKS own (=== BASE after the peel) and the files INNER touches (a file outside FILES gets ONLY its INNER swaps peeled:

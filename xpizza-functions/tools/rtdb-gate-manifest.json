@@ -41,6 +41,10 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "access/platform-admin.js|admit|once|platform_admins/{}": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
   "access/team-core.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -74,6 +78,10 @@
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
   },
   "account-delete.js|residuePass|once|user_rewards/{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "admin/brand-reads.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -272,10 +280,6 @@
   "delivery/delivery-wire.js|quoteDeliveryFor|get|deleted_uids/{}": {
    "count": 1,
    "disposition": "GATED-GET"
-  },
-  "delivery/pricing-admin-core.js|admit|once|platform_admins/{}": {
-   "count": 1,
-   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
   },
   "delivery/pricing-admin-core.js|identityOf|once|restaurants/{}/identity": {
    "count": 1,
@@ -1339,10 +1343,24 @@
    "portal/ops-core.js|updateBranchCore > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|val",
    "portal/reset-draft.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "portal/reset-draft.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|val",
+   "portal/sherpa-settings-core.js|getSherpaSettingsCore > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
+   "portal/sherpa-settings-core.js|getSherpaSettingsCore > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|val",
    "ratings/merchant-comments.js|getMerchantRatingComments > ratings/merchant-comments.js|merchantRatingCommentsCore > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "ratings/merchant-comments.js|getMerchantRatingComments > ratings/merchant-comments.js|merchantRatingCommentsCore > access/membership.js|resolveAccess > access/membership.js|val",
    "ratings/merchant-reviews.js|getMerchantReviews > ratings/merchant-reviews.js|merchantReviewsCore > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "ratings/merchant-reviews.js|getMerchantReviews > ratings/merchant-reviews.js|merchantReviewsCore > access/membership.js|resolveAccess > access/membership.js|val"
+  ],
+  "access/platform-admin.js|admit": [
+   "admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
+   "admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
+   "delivery-pin-admin.js|getDeliveryPinConfig > delivery-pin-admin.js|gate > access/platform-admin.js|admit",
+   "delivery-pin-admin.js|setDeliveryPinConfig > delivery-pin-admin.js|gate > access/platform-admin.js|admit",
+   "delivery/pricing-admin-core.js|getDeliveryPricingCore > access/platform-admin.js|admit",
+   "delivery/pricing-admin-core.js|setDeliveryPricingCore > access/platform-admin.js|admit",
+   "portal/branch-lifecycle-core.js|createBranchDraftCore > portal/branch-lifecycle-core.js|gateAndAdmin > access/platform-admin.js|admit",
+   "portal/branch-lifecycle-core.js|deleteBranchDraftCore > portal/branch-lifecycle-core.js|gateAndAdmin > access/platform-admin.js|admit",
+   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|gateAndAdmin > access/platform-admin.js|admit",
+   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/branch-lifecycle-core.js|gateAndAdmin > access/platform-admin.js|admit"
   ],
   "access/team-core.js|val": [
    "access/team-core.js|teamAcceptInvite > access/team-core.js|val",
@@ -1369,6 +1387,10 @@
    "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|deletionStatus > account-delete.js|tombstoned",
    "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|pruneResidual > account-delete.js|drainCleanupOwed > account-delete.js|tombstoned"
   ],
+  "admin/brand-reads.js|val": [
+   "admin/brand-reads.js|getBrandCore > admin/brand-reads.js|val",
+   "admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|val"
+  ],
   "arrived-notify.js|read": [
    "index.js|exports.notifyArrivedOnTap > arrived-notify.js|notifyArrived > arrived-notify.js|eligible > arrived-notify.js|read",
    "index.js|exports.notifyArrivedOnTap > arrived-notify.js|notifyArrived > arrived-notify.js|routingOk > arrived-notify.js|read"
@@ -1390,6 +1412,7 @@
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-check.js|checkBrand > branches/branch-check.js|val"
   ],
   "branches/branch-store.js|liveOrders": [
+   "admin/brand-reads.js|getBrandCore > branches/branch-store.js|liveOrders",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|liveOrders",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|setBranchLocation > branches/branch-store.js|liveOrders",
    "portal/branch-lifecycle-core.js|setBranchActiveCore > branches/branch-store.js|setBranchActive > branches/branch-store.js|liveOrders"
@@ -1418,6 +1441,10 @@
    "portal/ops-core.js|getMyBranchesCore > portal/branch-read-model.js|extendE1 > portal/branch-read-model.js|readinessOfRow > branches/branch-store.js|readinessFacts > branches/branch-store.js|val"
   ],
   "branches/drafts.js|val": [
+   "admin/brand-reads.js|getBrandCore > admin/brand-reads.js|brandFacts > branches/drafts.js|draftsOfBrand > branches/drafts.js|draftBinding > branches/drafts.js|val",
+   "admin/brand-reads.js|getBrandCore > admin/brand-reads.js|brandFacts > branches/drafts.js|draftsOfBrand > branches/drafts.js|val",
+   "admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|brandFacts > branches/drafts.js|draftsOfBrand > branches/drafts.js|draftBinding > branches/drafts.js|val",
+   "admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|brandFacts > branches/drafts.js|draftsOfBrand > branches/drafts.js|val",
    "portal/branch-lifecycle-core.js|deleteBranchDraftCore > branches/drafts.js|draftBinding > branches/drafts.js|val",
    "portal/ops-core.js|getMyBranchesCore > portal/branch-read-model.js|extendE1 > branches/drafts.js|draftsOfBrand > branches/drafts.js|draftBinding > branches/drafts.js|val",
    "portal/ops-core.js|getMyBranchesCore > portal/branch-read-model.js|extendE1 > branches/drafts.js|draftsOfBrand > branches/drafts.js|val"
@@ -1563,16 +1590,6 @@
   "delivery/delivery-wire.js|quoteDeliveryFor": [
    "index.js|exports.quoteOrder > delivery/delivery-wire.js|quoteDeliveryFor",
    "index.js|exports.quoteRedemption > delivery/delivery-wire.js|quoteDeliveryFor"
-  ],
-  "delivery/pricing-admin-core.js|admit": [
-   "delivery-pin-admin.js|getDeliveryPinConfig > delivery-pin-admin.js|gate > delivery/pricing-admin-core.js|admit",
-   "delivery-pin-admin.js|setDeliveryPinConfig > delivery-pin-admin.js|gate > delivery/pricing-admin-core.js|admit",
-   "delivery/pricing-admin-core.js|getDeliveryPricingCore > delivery/pricing-admin-core.js|admit",
-   "delivery/pricing-admin-core.js|setDeliveryPricingCore > delivery/pricing-admin-core.js|admit",
-   "portal/branch-lifecycle-core.js|createBranchDraftCore > portal/branch-lifecycle-core.js|gateAndAdmin > delivery/pricing-admin-core.js|admit",
-   "portal/branch-lifecycle-core.js|deleteBranchDraftCore > portal/branch-lifecycle-core.js|gateAndAdmin > delivery/pricing-admin-core.js|admit",
-   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|gateAndAdmin > delivery/pricing-admin-core.js|admit",
-   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/branch-lifecycle-core.js|gateAndAdmin > delivery/pricing-admin-core.js|admit"
   ],
   "delivery/pricing-admin-core.js|getDeliveryPricingCore": [
    "delivery/pricing-admin-core.js|getDeliveryPricingCore"

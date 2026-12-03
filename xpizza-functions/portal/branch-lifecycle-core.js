@@ -18,7 +18,7 @@ const { resolveAccess, resolveLocation, can } = require('../access/membership');
 const { isBrandId } = require('../brands/brand-model');
 const { writesEnabled } = require('../access/writes-flag');
 const { verifiedContext } = require('./ops-core');
-const { admit } = require('../delivery/pricing-admin-core');   // the ONE Sherpa-admin gate (platform_admins/{uid} === true)
+const { admit } = require('../access/platform-admin');   // the ONE Sherpa-admin gate (platform_admins/{uid} === true)
 const { isHnMobile } = require('./branch-phone');
 const S = require('../branches/branch-store');
 const P = require('../branches/branch-ops');
