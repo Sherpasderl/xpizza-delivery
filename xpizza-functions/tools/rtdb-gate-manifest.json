@@ -1389,6 +1389,7 @@
   ],
   "admin/brand-reads.js|val": [
    "admin/brand-reads.js|getBrandCore > admin/brand-reads.js|val",
+   "admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|materializedForChip > admin/brand-reads.js|val",
    "admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|val"
   ],
   "arrived-notify.js|read": [
@@ -1412,7 +1413,6 @@
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-check.js|checkBrand > branches/branch-check.js|val"
   ],
   "branches/branch-store.js|liveOrders": [
-   "admin/brand-reads.js|getBrandCore > branches/branch-store.js|liveOrders",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|liveOrders",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|setBranchLocation > branches/branch-store.js|liveOrders",
    "portal/branch-lifecycle-core.js|setBranchActiveCore > branches/branch-store.js|setBranchActive > branches/branch-store.js|liveOrders"
@@ -1441,10 +1441,8 @@
    "portal/ops-core.js|getMyBranchesCore > portal/branch-read-model.js|extendE1 > portal/branch-read-model.js|readinessOfRow > branches/branch-store.js|readinessFacts > branches/branch-store.js|val"
   ],
   "branches/drafts.js|val": [
-   "admin/brand-reads.js|getBrandCore > admin/brand-reads.js|brandFacts > branches/drafts.js|draftsOfBrand > branches/drafts.js|draftBinding > branches/drafts.js|val",
-   "admin/brand-reads.js|getBrandCore > admin/brand-reads.js|brandFacts > branches/drafts.js|draftsOfBrand > branches/drafts.js|val",
-   "admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|brandFacts > branches/drafts.js|draftsOfBrand > branches/drafts.js|draftBinding > branches/drafts.js|val",
-   "admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|brandFacts > branches/drafts.js|draftsOfBrand > branches/drafts.js|val",
+   "admin/brand-reads.js|getBrandCore > branches/drafts.js|draftsOfBrand > branches/drafts.js|draftBinding > branches/drafts.js|val",
+   "admin/brand-reads.js|getBrandCore > branches/drafts.js|draftsOfBrand > branches/drafts.js|val",
    "portal/branch-lifecycle-core.js|deleteBranchDraftCore > branches/drafts.js|draftBinding > branches/drafts.js|val",
    "portal/ops-core.js|getMyBranchesCore > portal/branch-read-model.js|extendE1 > branches/drafts.js|draftsOfBrand > branches/drafts.js|draftBinding > branches/drafts.js|val",
    "portal/ops-core.js|getMyBranchesCore > portal/branch-read-model.js|extendE1 > branches/drafts.js|draftsOfBrand > branches/drafts.js|val"

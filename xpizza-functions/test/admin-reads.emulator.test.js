@@ -63,20 +63,20 @@ const get = adminEndpoint(READS.ENDPOINTS.adminGetBrand);
     assert.deepStrictEqual(sizes, [50, 50, 4], 'EMU-PAGE: 104 brands ⇒ pages of 50, 50, 4');
     assert.deepStrictEqual(seen, [...ids, 'tb_zeta'], 'EMU-PAGE: every brand exactly once, in key order');
     const first = (await list(deps(), req('t_admin', {}))).body.brands[0];
-    assert.deepStrictEqual(first, { brand_id: 'tb_f000', name: 'F tb_f000', chip: 'active', activation_state: 'legacy', ever_activated: false, generation: 0, branches: { draft: 0, staged: 0, member: 1 }, owners: 0 }, 'EMU-PAGE: a founder row');
+    assert.deepStrictEqual(first, { brand_id: 'tb_f000', name: 'F tb_f000', chip: 'active', activation_state: 'legacy', ever_activated: false, generation: 0, branches: { total: 1, staged: 0, member: 1 }, owners: 0 }, 'EMU-PAGE: a founder row');
   }
   ok('adminListBrands pages 104 brands by key on the real SDK: 50 / 50 / 4, each once, next = the last key');
 
   {
     let r = await list(deps(), req('t_admin', { after: 'tb_f102' }));
-    assert.deepStrictEqual(r.body, { brands: [{ brand_id: 'tb_zeta', name: 'Zeta', chip: 'draft', activation_state: 'off', ever_activated: false, generation: 1, branches: { draft: 1, staged: 0, member: 0 }, owners: 0 }], next: null }, 'EMU-NEW: a draft-only brand');
+    assert.deepStrictEqual(r.body, { brands: [{ brand_id: 'tb_zeta', name: 'Zeta', chip: 'draft', activation_state: 'off', ever_activated: false, generation: 1, branches: { total: 1, staged: 1, member: 0 }, owners: 0 }], next: null }, 'EMU-NEW: a draft-only brand');
     r = await get(deps(), req('t_admin', { brand_id: 'tb_zeta' }));
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
     assert.deepStrictEqual(r.body.branches.map((b) => [b.rid, b.lifecycle, b.name, typeof b.draft_token, b.config]), [[c.rid, 'draft', 'Centro', 'string', { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'unconfigured' }]], 'EMU-NEW: the draft row');
     const m = await S.materializeBranch(db, { rid: c.rid, location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: Date.now() });
     assert.ok(m.ok, `materialize: ${JSON.stringify(m)}`);
     r = await get(deps(), req('t_admin', { brand_id: 'tb_zeta' }));
-    assert.deepStrictEqual([r.body.brand.chip, r.body.branches.map((b) => [b.lifecycle, b.identity_version, b.live_orders, b.location.hub]), r.body.team], ['pending', [['staged', (await db.ref(`restaurants/${c.rid}/identity/version`).once('value')).val(), 0, { lat: 15.51, lng: -88.03 }]], { owners: 0, managers: 0, people: 0 }], 'EMU-NEW: materialized ⇒ pending, a staged row');
+    assert.deepStrictEqual([r.body.brand.chip, r.body.branches.map((b) => [b.lifecycle, b.identity_version, b.location.hub]), r.body.team], ['pending', [['staged', (await db.ref(`restaurants/${c.rid}/identity/version`).once('value')).val(), { lat: 15.51, lng: -88.03 }]], { owners: 0, managers: 0, people: 0 }], 'EMU-NEW: materialized ⇒ pending, a staged row');
     assert.deepStrictEqual(await get(deps(), req('t_admin', { brand_id: 'tb_nadie' })), { status: 404, body: { error: 'not_found' } }, 'EMU-NEW: 404');
   }
   ok('a new brand on the real SDK: draft ⇒ «draft» with its token; materialized ⇒ «pending» with a staged row; an unknown brand ⇒ 404');

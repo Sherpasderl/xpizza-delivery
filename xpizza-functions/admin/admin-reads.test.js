@@ -36,9 +36,11 @@ const req = (tok, body, method = 'POST') => ({ method, get: (h) => (String(h).to
 
 // the three key-ordered query calls the list makes, on the in-memory handle (RTDB key order for non-integer keys = UTF-16 code units)
 function withKeyQuery(db) {
-  const ref = db.ref; db.pages = [];
+  const ref = db.ref; db.pages = []; db.reads = []; db.onRead = null;   // reads: every once() by path; onRead: an interleaving seam
   db.ref = (p) => {
     const r = ref(p);
+    const once = r.once.bind(r);
+    r.once = async (...a) => { db.reads.push(String(p)); if (db.onRead) await db.onRead(String(p)); return once(...a); };
     r.orderByKey = () => {
       const q = { after: null, n: Infinity };
       const api = { startAfter(k) { q.after = k; return api; }, limitToFirst(m) { q.n = m; return api; },
@@ -127,7 +129,8 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
   });
   await cell('ADM-OUTAGE: a core that throws (a failed read) ⇒ 503 unavailable; the log line carries the endpoint and a code, never data', async (L) => {
     const db = mk(); await newBrand(db, 'tb_alfa', 'Marca Secreta');
-    const ref = db.ref; db.ref = (p) => (String(p).startsWith('branch_op_ids') ? { once: async () => { const e = new Error('Marca Secreta tb_alfa down'); e.code = 'unavailable'; throw e; } } : ref(p));
+    const down = { once: async () => { const e = new Error('Marca Secreta tb_alfa down'); e.code = 'unavailable'; throw e; } };   // the read itself fails, however it is asked
+    const ref = db.ref; db.ref = (p) => (String(p).startsWith('branch_op_ids') ? { ...down, orderByKey: () => ({ limitToFirst: () => down }) } : ref(p));
     for (const [ep, body, name] of [[list, {}, 'adminListBrands'], [get, { brand_id: 'tb_alfa' }, 'adminGetBrand']]) {
       const [r, lines] = await quiet(() => ep(deps(db), req('t_admin', body)));
       assert.deepStrictEqual(r, { status: 503, body: { error: 'unavailable', retryable: true } }, `🔴 ${L}: ${name}`);
@@ -143,7 +146,7 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
   });
 
   // ═══ 3. adminListBrands ═══
-  const ROW_KEYS = ['activation_state', 'branches', 'branches.draft', 'branches.member', 'branches.staged', 'brand_id', 'chip', 'ever_activated', 'generation', 'name', 'owners'];
+  const ROW_KEYS = ['activation_state', 'branches', 'branches.member', 'branches.staged', 'branches.total', 'brand_id', 'chip', 'ever_activated', 'generation', 'name', 'owners'];
   await cell('ADM-LIST: one row per brand from the real writers — draft-only, materialized (pending, with and without an owner), activated, a founder — counts, chip and the owner COUNT; exactly the row keys', async (L) => {
     const db = mk();
     await newBrand(db, 'tb_alfa', 'Alfa');                                                   // a draft only
@@ -157,11 +160,11 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
     const by = Object.fromEntries(r.body.brands.map((b) => [b.brand_id, b]));
     assert.deepStrictEqual(r.body.brands.map((b) => b.brand_id), ['tb_alfa', 'tb_beta', 'tb_delta', 'tb_fund', 'tb_gama'], `🔴 ${L}: key order`);
     const view = (b) => [b.name, b.chip, b.activation_state, b.ever_activated, b.branches, b.owners];
-    assert.deepStrictEqual(view(by.tb_alfa), ['Alfa', 'draft', 'off', false, { draft: 1, staged: 0, member: 0 }, 0], `🔴 ${L}: a draft-only brand is «draft» although its record lists the branch as staged`);
-    assert.deepStrictEqual(view(by.tb_beta), ['Beta', 'pending', 'off', false, { draft: 0, staged: 1, member: 0 }, 0], `🔴 ${L}: materialized with NO owner yet is «pending» (frames 8–9)`);
-    assert.deepStrictEqual(view(by.tb_gama), ['Gama', 'pending', 'off', false, { draft: 0, staged: 1, member: 0 }, 1], `🔴 ${L}: materialized + owner`);
-    assert.deepStrictEqual(view(by.tb_delta), ['Delta', 'active', 'on', false, { draft: 0, staged: 0, member: 1 }, 1], `🔴 ${L}: activated`);
-    assert.deepStrictEqual(view(by.tb_fund), ['Fundadora', 'active', 'legacy', false, { draft: 0, staged: 0, member: 1 }, 0], `🔴 ${L}: a founder shows active`);
+    assert.deepStrictEqual(view(by.tb_alfa), ['Alfa', 'draft', 'off', false, { total: 1, staged: 1, member: 0 }, 0], `🔴 ${L}: a draft-only brand is «draft» although its record lists the branch as staged`);
+    assert.deepStrictEqual(view(by.tb_beta), ['Beta', 'pending', 'off', false, { total: 1, staged: 1, member: 0 }, 0], `🔴 ${L}: materialized with NO owner yet is «pending» (frames 8–9)`);
+    assert.deepStrictEqual(view(by.tb_gama), ['Gama', 'pending', 'off', false, { total: 1, staged: 1, member: 0 }, 1], `🔴 ${L}: materialized + owner`);
+    assert.deepStrictEqual(view(by.tb_delta), ['Delta', 'active', 'on', false, { total: 1, staged: 0, member: 1 }, 1], `🔴 ${L}: activated`);
+    assert.deepStrictEqual(view(by.tb_fund), ['Fundadora', 'active', 'legacy', false, { total: 1, staged: 0, member: 1 }, 0], `🔴 ${L}: a founder shows active and counts as ONE branch (it has no op-id mapping)`);
     for (const b of r.body.brands) { assert.deepStrictEqual(uniq(keysDeep(b)), ROW_KEYS, `🔴 ${L}: ${b.brand_id} row keys`); assert.ok(Number.isInteger(b.generation) && b.generation >= 0, `🔴 ${L}: generation`); }
     assert.strictEqual(by.tb_delta.generation, db.get('brands/tb_delta/projection_gen'), `🔴 ${L}: generation is the brand's projection_gen`);
     const flat = JSON.stringify(r.body);
@@ -186,10 +189,75 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
       after = r.body.next; assert.ok(pages < 10, `🔴 ${L}: paging terminates`);
     }
     assert.deepStrictEqual([sizes, seen], [[50, 50, 3], ids], `🔴 ${L}`);
-    assert.deepStrictEqual(db.pages.map((p) => p.rows), [51, 51, 3], `🔴 ${L}: each page asks the database for 51 rows at most — never the whole node`);
+    assert.deepStrictEqual(db.pages.filter((p) => p.path === 'brands').map((p) => p.rows), [51, 51, 3], `🔴 ${L}: each page asks the database for 51 rows at most — never the whole node`);
     const exact = mk(); for (let i = 0; i < 50; i++) await founder(exact, `tb_f${String(i).padStart(3, '0')}`);
     assert.strictEqual((await list(deps(exact), req('t_admin', {}))).body.next, null, `🔴 ${L}: exactly 50 ⇒ no next page`);
     assert.deepStrictEqual((await list(deps(mk()), req('t_admin', {}))).body, { brands: [], next: null }, `🔴 ${L}: no brands`);
+  });
+
+  const draftOf = async (db, brandId, name, opId) => must(await S.createDraft(db, { input: draftIn(brandId, name), opId, callerUid: 'tbadmin', now: ++T, clock: () => T }), `draft ${name}`).rid;
+  const rowOf = async (db, brandId) => (await list(deps(db), req('t_admin', {}))).body.brands.find((b) => b.brand_id === brandId);
+  await cell('ADM-LIST-TOTAL: the «N sucursales» total counts every non-retired branch, drafts included — a 2nd draft from the real create_draft counts, a deleted draft does not, a materialized branch is counted once', async (L) => {
+    const db = mk();
+    const centro = await newBrand(db, 'tb_gama', 'Gama', 'Centro');
+    assert.deepStrictEqual((await rowOf(db, 'tb_gama')).branches, { total: 1, staged: 1, member: 0 }, `🔴 ${L}: a new brand's only branch, still a draft`);
+    await materialize(db, centro); await owner(db, 'tb_gama', 'ownerAA'); await activate(db, 'tb_gama', centro);
+    const norte = await draftOf(db, 'tb_gama', 'Norte', 'op_norte');
+    assert.deepStrictEqual((await rowOf(db, 'tb_gama')).branches, { total: 2, staged: 0, member: 1 }, `🔴 ${L}: the open branch + a draft the record does not list (frame 1: «2 sucursales»)`);
+    const sur = await draftOf(db, 'tb_gama', 'Sur', 'op_sur');
+    assert.strictEqual((await rowOf(db, 'tb_gama')).branches.total, 3, `🔴 ${L}: a third`);
+    must(await S.deleteBranchDraft(db, { rid: sur, brandId: 'tb_gama', now: ++T, clock: () => T }), 'delete sur');
+    assert.strictEqual((await rowOf(db, 'tb_gama')).branches.total, 2, `🔴 ${L}: a deleted draft is not counted`);
+    await materialize(db, norte);
+    assert.deepStrictEqual((await rowOf(db, 'tb_gama')).branches, { total: 2, staged: 1, member: 1 }, `🔴 ${L}: a materialized branch (in the record AND in the mappings) is counted once`);
+    // a retired branch is not counted. No writer retires a branch yet: the record is stamped with the brand model's own state, the
+    // way that writer will leave it (its mapping stays), and the model's validator must accept the result.
+    await db.ref(`brands/tb_gama/locations/${norte}`).set('retired');
+    assert.ok(require('../brands/brand-model').validateBrand('tb_gama', db.get('brands/tb_gama')).ok, 'setup — a valid brand record');
+    assert.deepStrictEqual((await rowOf(db, 'tb_gama')).branches, { total: 1, staged: 0, member: 1 }, `🔴 ${L}: a retired branch — listed in the record and still mapped — is not counted`);
+    // the chip with TWO staged entries: the first branch still a draft + a second one materialized ⇒ pending (one identity exists)
+    const d2 = mk(); await newBrand(d2, 'tb_beta', 'Beta', 'Centro');
+    await materialize(d2, await draftOf(d2, 'tb_beta', 'Norte', 'op_norte'));
+    const row = await rowOf(d2, 'tb_beta');
+    assert.deepStrictEqual([row.branches, row.chip], [{ total: 2, staged: 2, member: 0 }, 'pending'], `🔴 ${L}: two staged entries, one of them materialized`);
+  });
+  await cell('ADM-READS-BOUNDED: the list reads at most 3 nodes per brand whatever its size — never a draft, an order or a per-branch node; the detail reads the mappings ONCE, no order, and nothing for a mapping the record lists as member', async (L) => {
+    const perBrand = async (extraDrafts) => {
+      const db = mk(); await newBrand(db, 'tb_gama', 'Gama', 'Centro');
+      for (let i = 0; i < extraDrafts; i++) await draftOf(db, 'tb_gama', `Rama ${i}`, `op_r${i}`);
+      db.reads.length = 0;
+      const r = await list(deps(db), req('t_admin', {})); assert.strictEqual(r.body.brands[0].branches.total, 1 + extraDrafts, `🔴 ${L}: non-vacuity — ${extraDrafts} drafts counted`);
+      return db.reads.filter((p) => p !== 'brands' && !p.startsWith('platform_admins')).sort();
+    };
+    const [one, many] = [await perBrand(1), await perBrand(30)];
+    assert.deepStrictEqual(many, one, `🔴 ${L}: 30 drafts cost the list exactly the reads 1 draft costs`);
+    assert.ok(one.length <= 3 && one.includes('branch_op_ids/tb_gama') && one.includes('brand_members/tb_gama/owners') && !one.some((p) => /\/draft$|^orders/.test(p)), `🔴 ${L}: ≤ 3 reads per brand: ${JSON.stringify(one)}`);
+    // the detail
+    const db = mk(); const fs = makeFs();
+    const centro = await newBrand(db, 'tb_gama', 'Gama', 'Centro'); await materialize(db, centro); await owner(db, 'tb_gama', 'ownerAA'); await activate(db, 'tb_gama', centro);
+    const norte = await draftOf(db, 'tb_gama', 'Norte', 'op_norte');
+    await db.ref('orders').update({ o1: { restaurant_id: centro, status: 'preparing' } });   // a live order: the read must not look
+    db.reads.length = 0;
+    const r = await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }));
+    assert.deepStrictEqual([r.status, r.body.branches.map((b) => [b.rid, b.lifecycle])], [200, [[centro, 'active'], [norte, 'draft']].sort((a, z) => (a[0] < z[0] ? -1 : 1))], `🔴 ${L}: non-vacuity — both rows`);
+    assert.strictEqual(db.reads.filter((p) => p === 'branch_op_ids/tb_gama').length, 1, `🔴 ${L}: the mappings are read once`);
+    assert.deepStrictEqual(db.reads.filter((p) => p.startsWith('orders') || p === `restaurants/${centro}/draft` || p.startsWith('branch_op_ids/tb_gama/op_tb_gama')), [], `🔴 ${L}: no order read; no draft probe for the member branch's mapping`);
+    assert.deepStrictEqual(db.pages.filter((p) => p.path === 'branch_op_ids/tb_gama').map((p) => p.rows <= READS.CAP + 1), [true], `🔴 ${L}: the mappings read is limited`);
+  });
+  await cell('ADM-CAP: a brand at the cap (100 branch records) is served; one more ⇒ the list row says total: null (never a wrong number) and the detail refuses brand_too_large', async (L) => {
+    const db = mk(); await newBrand(db, 'tb_gama', 'Gama', 'Centro');
+    for (let i = 1; i < READS.CAP; i++) await draftOf(db, 'tb_gama', `Rama ${i}`, `op_r${i}`);
+    assert.strictEqual(Object.keys(db.get('branch_op_ids/tb_gama')).length, READS.CAP, 'setup — exactly CAP mappings');
+    assert.strictEqual((await rowOf(db, 'tb_gama')).branches.total, READS.CAP, `🔴 ${L}: at the cap the total is exact`);
+    const at = await get(deps(db), req('t_admin', { brand_id: 'tb_gama' }));
+    assert.deepStrictEqual([at.status, at.body.branches.length], [200, READS.CAP], `🔴 ${L}: at the cap the detail lists every branch`);
+    await draftOf(db, 'tb_gama', 'Una más', 'op_over');
+    const row = await rowOf(db, 'tb_gama');
+    assert.deepStrictEqual([row.branches, row.chip, row.name], [{ total: null, staged: 1, member: 0 }, 'draft', 'Gama'], `🔴 ${L}: over the cap the row is still listed, total null`);
+    assert.deepStrictEqual(await get(deps(db), req('t_admin', { brand_id: 'tb_gama' })), { status: 409, body: { error: 'brand_too_large' } }, `🔴 ${L}: the detail refuses`);
+    await draftOf(db, 'tb_gama', 'Y otra', 'op_over2');   // CAP + 2 mappings stored
+    assert.strictEqual((await rowOf(db, 'tb_gama')).branches.total, null, `🔴 ${L}: still null`);
+    assert.deepStrictEqual(db.pages.filter((p) => p.path === 'branch_op_ids/tb_gama').map((p) => p.rows).slice(-1), [READS.CAP + 1], `🔴 ${L}: never more than CAP + 1 mappings are asked for, however many are stored`);
   });
 
   // ═══ 4. adminGetBrand ═══
@@ -201,7 +269,6 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
     const norte = must(await S.createDraft(db, { input: draftIn('tb_gama', 'Norte'), opId: 'op_norte', callerUid: 'tbadmin', now: ++T, clock: () => T }), 'draft norte').rid; await materialize(db, norte);
     const sur = must(await S.createDraft(db, { input: draftIn('tb_gama', 'Sur'), opId: 'op_sur', callerUid: 'tbadmin', now: ++T, clock: () => T }), 'draft sur').rid;
     await manager(db, 'tb_gama', 'ownerAA', 'mgr001', [centro]); await manager(db, 'tb_gama', 'ownerAA', 'mgr002', [centro]); await manager(db, 'tb_gama', 'ownerAA', 'ownerAA', [centro]);
-    await db.ref('orders').update({ o1: { restaurant_id: centro, status: 'preparing' }, o2: { restaurant_id: centro, status: 'delivered' }, o3: { restaurant_id: centro, status: 'accepted' }, o4: { restaurant_id: norte, status: 'cancelled' } });
     const r = await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }));
     assert.strictEqual(r.status, 200, `🔴 ${L}: ${JSON.stringify(r.body)}`);
     assert.deepStrictEqual(r.body.brand, { brand_id: 'tb_gama', name: 'Gama', chip: 'active', activation_state: 'on', ever_activated: false, generation: db.get('brands/tb_gama/projection_gen') }, `🔴 ${L}: brand`);
@@ -209,12 +276,12 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
     const rows = Object.fromEntries(r.body.branches.map((b) => [b.rid, b]));
     assert.deepStrictEqual(r.body.branches.map((b) => b.rid), [centro, norte, sur].sort(), `🔴 ${L}: sorted by rid`);
     const C = rows[centro], N = rows[norte], D = rows[sur];
-    assert.deepStrictEqual([C.lifecycle, C.name, C.identity_version, C.off_since, C.live_orders], ['active', 'Centro', db.get(`restaurants/${centro}/identity/version`), null, 2], `🔴 ${L}: the open branch (2 non-terminal orders)`);
+    assert.deepStrictEqual([C.lifecycle, C.name, C.identity_version, C.off_since], ['active', 'Centro', db.get(`restaurants/${centro}/identity/version`), null], `🔴 ${L}: the open branch`);
     assert.deepStrictEqual(C.location, { address_line: 'Blvd 1', address_reference: null, hub: { lat: 15.51, lng: -88.03 }, zone_radius_km: db.get(`restaurants/${centro}/identity/delivery_radius_km`) }, `🔴 ${L}: location`);
-    assert.deepStrictEqual([N.lifecycle, N.name, N.identity_version, N.off_since, N.live_orders], ['staged', 'Norte', db.get(`restaurants/${norte}/identity/version`), null, 0], `🔴 ${L}: the materialized branch`);
+    assert.deepStrictEqual([N.lifecycle, N.name, N.identity_version, N.off_since], ['staged', 'Norte', db.get(`restaurants/${norte}/identity/version`), null], `🔴 ${L}: the materialized branch`);
     assert.deepStrictEqual([D.lifecycle, D.name, D.draft_token], ['draft', 'Sur', require('../branches/branch-ops').draftToken(db.get(`restaurants/${sur}/draft`))], `🔴 ${L}: the draft carries its token`);
     assert.deepStrictEqual(uniq(keysDeep(D)), uniq(['rid', 'lifecycle', 'name', 'draft_token', ...CONFIG_KEYS]), `🔴 ${L}: a draft row's keys`);
-    for (const b of [C, N]) assert.deepStrictEqual(uniq(keysDeep(b)), uniq(['rid', 'lifecycle', 'name', 'identity_version', 'off_since', 'live_orders', ...LOC_KEYS, ...CONFIG_KEYS]), `🔴 ${L}: ${b.rid} row keys`);
+    for (const b of [C, N]) assert.deepStrictEqual(uniq(keysDeep(b)), uniq(['rid', 'lifecycle', 'name', 'identity_version', 'off_since', ...LOC_KEYS, ...CONFIG_KEYS]), `🔴 ${L}: ${b.rid} row keys (no live-order count: the writes refuse branch_has_live_orders themselves)`);
     assert.deepStrictEqual(uniq(Object.keys(r.body)), ['branches', 'brand', 'team'], `🔴 ${L}: no owner_invite / rewards / last_change key yet — absent, not null`);
     const flat = JSON.stringify(r.body);
     for (const leak of ['Dueña Uno', 'ownerAA', 'mgr001', '@tb.example', '+50499990000']) assert.ok(!flat.includes(leak), `🔴 ${L}: no person, contact or phone («${leak}»)`);
@@ -244,6 +311,20 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
     for (const leak of ['rewards', 'earn', 'redemption', 'pizza individual gratis']) assert.ok(!whole.includes(leak), `🔴 ${L}: no rewards economics in the admin brand read («${leak}»)`);
     await SRC.sourceRef(fs, norte).set({ schema_version: 1, version: 1, fields: { whatsapp_copy: 7 } });   // a source the schema refuses
     assert.deepStrictEqual(await cfgOf(norte), { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'source_invalid' }, `🔴 ${L}: an invalid source is named, never served`);
+  });
+  await cell('ADM-GET-CONFIG-ONE-SNAPSHOT: a config edit landing while the brand is being read never yields fields of one revision with the drift of another', async (L) => {
+    const db = mk(); const fs = makeFs();
+    const centro = await newBrand(db, 'tb_gama', 'Gama', 'Centro'); await materialize(db, centro);
+    await configure(db, fs, centro, CFG());
+    // the real config writer saves revision 2 (not yet projected) at the moment the read reaches the projection — after its source read
+    let fired = 0;
+    db.onRead = async (p) => { if (p === `restaurants/${centro}/platform_config` && !fired) { fired = 1; await configure(db, fs, centro, CFG({ ready_time: { cold_start_min: 25, has_items_schema: true } }), { generate: false, expectedVersion: 1 }); } };
+    const cfg = (await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }))).body.branches[0].config;
+    db.onRead = null;
+    assert.strictEqual(fired, 1, 'setup — the edit landed mid-read');
+    assert.deepStrictEqual(cfg, { whatsapp_copy: CFG().whatsapp_copy, ready_time: CFG().ready_time, source_rev: 1, drift: 'in_sync' }, `🔴 ${L}: revision 1's fields with revision 1's state`);
+    const next = (await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }))).body.branches[0].config;
+    assert.deepStrictEqual([next.source_rev, next.drift], [2, 'behind'], `🔴 ${L}: the next read shows revision 2, behind`);
   });
   await cell('ADM-GET-REFUSALS: an unknown brand ⇒ 404 not_found; a record the validator refuses ⇒ 409 brand_invalid; a listed branch with no identity ⇒ 503, never a guessed row', async (L) => {
     const db = mk(); const centro = await newBrand(db, 'tb_gama', 'Gama'); await materialize(db, centro);

@@ -25,14 +25,17 @@ async function draftBinding(db, brandId, rid) {
 
 // every bound draft of a brand, discovered from its op-id mappings (a mapping without a rid, or one whose draft is gone /
 // materialized / foreign, is skipped). Sorted by rid. A read failure throws.
-async function draftsOfBrand(db, brandId, { onSkip = () => {} } = {}) {
-  const maps = (await val(db, `branch_op_ids/${brandId}`)) || {};
+// `maps` = the brand's mappings when the caller has already read them (a bounded read); `skip(rid)` = a rid the caller already
+// knows is not a draft (the brand record lists it member / retired) — skipped with NO read.
+async function draftsOfBrand(db, brandId, { onSkip = () => {}, maps: given, skip = () => false } = {}) {
+  const maps = given !== undefined ? given : ((await val(db, `branch_op_ids/${brandId}`)) || {});
   const out = [];
   const seen = new Set();
   // the mapping ENTRIES (Codex build r1 #7): a draft is listed only from the mapping whose KEY is its own op_id — a stale alias
   // mapping pointing at a valid draft is skipped and reported, never a second row
   for (const [opId, mp] of Object.entries(isObj(maps) ? maps : {})) {
     if (!isObj(mp) || typeof mp.rid !== 'string' || !isBrandId(mp.rid)) continue;
+    if (skip(mp.rid)) continue;
     const b = await draftBinding(db, brandId, mp.rid);
     if (!b.ok) continue;
     if (b.draft.op_id !== opId) { onSkip({ kind: 'alias_mapping', op_id: opId, rid: mp.rid }); continue; }
