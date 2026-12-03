@@ -24,6 +24,7 @@ const { priceBreakdown } = require('./money');
 const { buildFacturaRecord, hnDateISO } = require('./build-record');
 const { usesPlatformFactura } = require('./eligibility');
 const { printedAckFailed } = require('./print-recovery');   // the print agent's own marker test (byte-synced, factura/sync.test.js)
+const { unsupportedChars } = require('./printable');   // the frozen encoder's faithful-character rule (escpos.js:51, pinned) — no printed free text may misencode (Codex #623 P2)
 
 const OP_ID_RE = /^mf_[0-9a-f]{16}$/;   // ONE strict format, disjoint from a short ref (M- + UPPERCASE hex) — Codex #252-3
 const RID_RE = /^[a-z0-9_]{1,40}$/;
@@ -42,6 +43,11 @@ const roundHalfUpPct15 = (baseCents) => Math.floor((baseCents * 15 + 50) / 100);
 const NAME_MAX = 80;
 const REASON_MAX = 120;
 const CTRL_RE = /[\u0000-\u001f\u007f]/;
+// A safe monetary ceiling — L 10,000,000.00 (Codex #623 P3). With total bounded here, the itemized base (≤ total) keeps
+// base × 15 far inside Number.MAX_SAFE_INTEGER, so the exact round-half-up stays exact without BigInt.
+const MAX_TOTAL_CENTS = 1000000000;
+// The first character of `str` the printer cannot reproduce, with its code point — or null if every character prints.
+const firstBadChar = (str) => { const bad = unsupportedChars(str); return bad.length ? { char: bad[0], cp: bad[0].codePointAt(0) } : null; };
 
 const configPath = (rid) => `restaurants/${rid}/factura_config`;
 const manualPath = (rid, opId) => `${configPath(rid)}/manual/${opId}`;
@@ -67,6 +73,8 @@ function normalizeLines(lines) {
     if (!isSafeCents(unit) || unit <= 0) return { code: 'bad_line_price' };
     if (description === null || description === '' || CTRL_RE.test(description)) return { code: 'bad_line_desc' };
     if (description.length > lineDescMax(qty)) return { code: 'line_desc_too_long', detail: { description, qty, max: lineDescMax(qty) } };
+    const bc = firstBadChar(description);
+    if (bc) return { code: 'bad_line_char', detail: { description, char: bc.char, cp: bc.cp } };   // would misprint — refuse BEFORE any número is reserved
     const lineBase = qty * unit;
     if (!isSafeCents(lineBase) || !isSafeCents(base + lineBase)) return { code: 'bad_line_price' };
     base += lineBase;
@@ -89,10 +97,12 @@ function normalizePayload(p) {
     if (concept !== '') return { code: 'concept_with_lines' };   // --line defines the document; --concept would be ambiguous
   } else if (concept === null || concept.length > CONCEPT_MAX || CTRL_RE.test(concept)) return { code: 'bad_concept' };
   if (name === null || name.length > NAME_MAX || CTRL_RE.test(name)) return { code: 'bad_name' };
+  { const bn = firstBadChar(name); if (bn) return { code: 'bad_name_char', detail: { field: 'customer_name', char: bn.char, cp: bn.cp } }; }   // CLIENTE prints in both paths
   if (rtn === null || (rtn !== '' && !/^\d{14}$/.test(rtn))) return { code: 'bad_rtn' };
   if (rtn !== '' && name === '') return { code: 'name_required_with_rtn' };
   const total = p.total_cents;
   if (!isSafeCents(total) || total <= 0) return { code: 'bad_amount' };
+  if (total > MAX_TOTAL_CENTS) return { code: 'total_too_large', detail: { total, max: MAX_TOTAL_CENTS } };
 
   if (multi) {
     const nl = normalizeLines(p.lines);
@@ -111,6 +121,7 @@ function normalizePayload(p) {
     return { payload: { concept: '', customer_name: name, rtn, base_cents: base, isv_cents: canon.isv_cents, total_cents: total, lines: nl.lines } };
   }
 
+  { const bc = firstBadChar(concept); if (bc) return { code: 'bad_concept_char', detail: { field: 'concept', char: bc.char, cp: bc.cp } }; }   // the concept prints only on the single-line path
   const base = p.base_cents; const isv = p.isv_cents;
   if (!isSafeCents(base) || !isSafeCents(isv)) return { code: 'bad_amount' };
   const canon = priceBreakdown(total);   // cents, tax-inclusive 15%
@@ -261,4 +272,4 @@ async function statusManual(db, { rid, key }) {
     issued_at: auth.issued_at, voided_at: auth.voided_at || null, copy: !!copy, print: printClass(copy), copy_void: !!(copy && copy.void) };
 }
 
-module.exports = { COPY_PREFIX, issueManual, repairCopy, voidManual, statusManual, resolveOp, normalizePayload, normalizeLines, buildManualRecord, configRefusal, shortRefOf, roundHalfUpPct15, lineDescMax, OP_ID_RE, SHORT_REF_RE, DEFAULT_CONCEPT, CONCEPT_MAX, MAX_LINES, ITEM_LEFT };
+module.exports = { COPY_PREFIX, issueManual, repairCopy, voidManual, statusManual, resolveOp, normalizePayload, normalizeLines, buildManualRecord, configRefusal, shortRefOf, roundHalfUpPct15, lineDescMax, OP_ID_RE, SHORT_REF_RE, DEFAULT_CONCEPT, CONCEPT_MAX, MAX_LINES, ITEM_LEFT, MAX_TOTAL_CENTS };

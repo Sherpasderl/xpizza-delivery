@@ -259,12 +259,14 @@ const cfgOf = (db) => db.getAt(`restaurants/${RID}/factura_config`);
 
     // the two reconciliation guards, each independently reachable
     const tm = MF.normalizePayload(LPAY({ total_cents: PO_TOTAL + 100 }));
-    assert.deepStrictEqual([tm.code, tm.detail.line_sum, tm.detail.total], ['lines_total_mismatch', 638150, PO_TOTAL + 100], '🔴 MF-LINES: lines that do not foot to the total\'s canonical base ⇒ lines_total_mismatch (with the numbers)');
+    assert.strictEqual(tm.code, 'lines_total_mismatch', '🔴 MF-LINES: lines that do not foot to the total\'s canonical base ⇒ lines_total_mismatch');   // code BEFORE detail (a removed guard must not TypeError)
+    assert.deepStrictEqual([tm.detail.line_sum, tm.detail.total], [638150, PO_TOTAL + 100], '🔴 MF-LINES: the total_mismatch refusal carries the compared numbers');
     // a REAL cents case the SECOND guard catches ALONE (the first passes): the lines foot to the canonical base, but the
     // total is not round-half-up-15%-clean. Smallest such total = 0.04 (canonical base 0.03 / ISV 0.01, yet 15% of 0.03 → 0.00).
     assert.deepStrictEqual([priceBreakdown(4).subtotal_cents, priceBreakdown(4).isv_cents, MF.roundHalfUpPct15(3)], [3, 1, 0], 'MF-LINES premise: total 0.04 splits canonically to base 0.03 / ISV 0.01, but round-half-up(15% of 0.03) = 0.00');
     const dm = MF.normalizePayload({ concept: '', customer_name: '', rtn: '', total_cents: 4, lines: [LN(1, 'Articulo', 3)] });
-    assert.deepStrictEqual([dm.code, dm.detail.isv_true, dm.detail.canon_isv], ['lines_canonical_mismatch', 0, 1], '🔴 MF-LINES: lines foot to the canonical base but the total is not true-15%-clean ⇒ lines_canonical_mismatch');
+    assert.strictEqual(dm.code, 'lines_canonical_mismatch', '🔴 MF-LINES: lines foot to the canonical base but the total is not true-15%-clean ⇒ lines_canonical_mismatch');   // code BEFORE detail
+    assert.deepStrictEqual([dm.detail.isv_true, dm.detail.canon_isv], [0, 1], '🔴 MF-LINES: the canonical_mismatch refusal carries the computed ISVs');
     ok('MF-LINES: both reconciliation guards enforced and EACH reachable — a wrong base ⇒ total_mismatch; a non-15%-clean total ⇒ canonical_mismatch');
 
     // per-line field refusals (direct on normalizeLines — the single source the portal will reuse)
@@ -276,7 +278,8 @@ const cfgOf = (db) => db.getAt(`restaurants/${RID}/factura_config`);
     assert.strictEqual(MF.normalizeLines([null]).code, 'bad_line', '🔴 MF-LINES: a malformed (null) line ⇒ bad_line');
     assert.strictEqual(MF.normalizePayload(LPAY({ concept: 'algo extra' })).code, 'concept_with_lines', '🔴 MF-LINES: --concept together with lines ⇒ concept_with_lines');
     const many = Array.from({ length: MF.MAX_LINES + 1 }, () => LN(1, 'X', 100));
-    assert.deepStrictEqual([MF.normalizeLines(many).code, MF.normalizeLines(many).detail.max], ['too_many_lines', MF.MAX_LINES], '🔴 MF-LINES: more than the cap ⇒ too_many_lines');
+    assert.strictEqual(MF.normalizeLines(many).code, 'too_many_lines', '🔴 MF-LINES: more than the cap ⇒ too_many_lines');   // code BEFORE detail
+    assert.strictEqual(MF.normalizeLines(many).detail.max, MF.MAX_LINES, '🔴 MF-LINES: the cap is stated in the detail');
     assert.ok(MF.normalizeLines(many.slice(0, MF.MAX_LINES)).lines, `MF-LINES: exactly ${MF.MAX_LINES} lines is allowed`);
     ok('MF-LINES: qty/price/description refusals; empty/null/too-many lines; --concept+lines refused; the cap is stated');
 
@@ -304,6 +307,58 @@ const cfgOf = (db) => db.getAt(`restaurants/${RID}/factura_config`);
     const single = MF.normalizePayload({ concept: 'Servicio', customer_name: '', rtn: '', base_cents: 10000, isv_cents: 1500, total_cents: 11500 });
     assert.deepStrictEqual([single.payload.lines, Object.prototype.hasOwnProperty.call(single.payload, 'lines')], [undefined, false], '🔴 MF-LINES: a single-line payload carries NO lines key (idempotency hash unchanged from today)');
     ok('MF-LINES: the single-line path is unchanged — no lines key, so its fingerprint and render stay byte-identical');
+
+    // ===== MF-CHAR: no printed free-text field may carry a character the thermal printer can't encode (Codex #623 P2) =====
+    const { buildFacturaRecord } = require('./build-record');
+    const curly = MF.normalizePayload(LPAY({ lines: [LN(1, 'Pizza “Especial”', 10000)], total_cents: 11500 }));
+    assert.strictEqual(curly.code, 'bad_line_char', '🔴 MF-CHAR: a curly quote in a line description ⇒ bad_line_char (code before detail)');
+    assert.deepStrictEqual([curly.detail.char, curly.detail.cp], ['“', 0x201c], '🔴 MF-CHAR: the refusal names the offending character and its code point');
+    const badName = MF.normalizePayload({ concept: 'Servicio', customer_name: 'Juan Perez', rtn: '', base_cents: 10000, isv_cents: 1500, total_cents: 11500 });
+    assert.strictEqual(badName.code, 'bad_name_char', '🔴 MF-CHAR: a line separator in the customer name ⇒ bad_name_char');
+    assert.strictEqual(badName.detail.cp, 0x2028, '🔴 MF-CHAR: names U+2028');
+    const badCon = MF.normalizePayload({ concept: 'CaféĊ', customer_name: '', rtn: '', base_cents: 10000, isv_cents: 1500, total_cents: 11500 });
+    assert.strictEqual(badCon.code, 'bad_concept_char', '🔴 MF-CHAR: Ċ (U+010A, an embedded newline) in the concept ⇒ bad_concept_char');
+    assert.strictEqual(badCon.detail.cp, 0x010a, '🔴 MF-CHAR: names U+010A');
+    // accents print: a manual line + name with accents issues, and the item line encodes to the SAME PC858 bytes the app path emits
+    const accent = 'Pizza ñoña';   // "Pizza ñoña"
+    const accDb = world();
+    const accR = await MF.issueManual(accDb, { rid: RID, opId: 'mf_acacacacacacacac', payload: { concept: '', customer_name: 'José Álvarez', rtn: '', total_cents: 11500, lines: [LN(1, accent, 10000)] }, issuedBy: 'owner-uid', now: NOW });
+    assert.strictEqual(accR.ok, true, `🔴 MF-CHAR: accents in a description and name are accepted (${JSON.stringify(accR)})`);
+    const manLine = layoutFactura(cfgOf(accDb).manual.mf_acacacacacacacac.record).find((ln) => ln.includes(accent));
+    const appRec = buildFacturaRecord({ order: { orderId: 'A1', items: [{ qty: 1, description: accent, line_gross_cents: 11500 }], subtotal_cents: 10000, tax_cents: 1500, total_cents: 11500, customer_name: 'x', payment_method: 'cash' }, config: CFG(), reserved: 7, now: NOW });
+    const appLine = layoutFactura(appRec).find((ln) => ln.includes(accent));
+    const accBytes = (s) => Buffer.from(s.slice(s.indexOf(accent), s.indexOf(accent) + accent.length), 'latin1');
+    assert.ok(manLine && appLine, 'MF-CHAR premise: both the manual and the app item line carry the accented description');
+    assert.deepStrictEqual([...accBytes(manLine)], [...Buffer.from(accent, 'latin1')], '🔴 MF-CHAR: the manual path emits the latin1/PC858 bytes for the accents');
+    assert.deepStrictEqual([...accBytes(manLine)], [...accBytes(appLine)], '🔴 MF-CHAR: and those are the SAME bytes the app path emits for the same text');
+    ok('MF-CHAR: unprintable characters (curly quotes, line separator, Ċ) are refused naming the character; accents print as the SAME bytes as the app path');
+
+    // ===== MF-CEIL: a safe monetary ceiling keeps the exact-15% intermediate inside safe-integer range (Codex #623 P3) =====
+    const MAXT = MF.MAX_TOTAL_CENTS;   // L 10,000,000.00
+    const atCanon = priceBreakdown(MAXT);
+    const atCeil = MF.normalizePayload({ concept: 'Servicio', customer_name: '', rtn: '', base_cents: atCanon.subtotal_cents, isv_cents: atCanon.isv_cents, total_cents: MAXT });
+    assert.ok(atCeil.payload && atCeil.payload.total_cents === MAXT, `🔴 MF-CEIL: a total exactly at the ceiling is accepted (${JSON.stringify(atCeil)})`);
+    const over = MF.normalizePayload({ concept: 'Servicio', customer_name: '', rtn: '', base_cents: 1, isv_cents: 0, total_cents: MAXT + 1 });
+    assert.strictEqual(over.code, 'total_too_large', '🔴 MF-CEIL: one cent over the ceiling ⇒ total_too_large (code before detail)');
+    assert.deepStrictEqual([over.detail.total, over.detail.max], [MAXT + 1, MAXT], '🔴 MF-CEIL: the refusal states the total and the max');
+    const huge = MF.normalizePayload({ concept: '', customer_name: '', rtn: '', total_cents: 8050000000000011, lines: [LN(1, 'X', 7000000000000010)] });
+    assert.strictEqual(huge.code, 'total_too_large', '🔴 MF-CEIL: the overflow example (base 7e15) is refused at the ceiling — round-half-up never leaves safe range, no silent mis-split');
+    ok('MF-CEIL: a total at the ceiling issues; over it ⇒ total_too_large; the exact-15% overflow example is unreachable');
+
+    // ===== MF-REFUSE-WRITER: refusals go through the REAL writer and reserve NOTHING (Codex #623 P3) =====
+    for (const [label, payload, code] of [
+      ['a line the printer can\'t encode', LPAY({ lines: [LN(1, 'Pizza “x”', 10000)], total_cents: 11500 }), 'bad_line_char'],
+      ['a total over the ceiling', LPAY({ total_cents: MF.MAX_TOTAL_CENTS + 1 }), 'total_too_large'],
+      ['lines that do not foot the total', LPAY({ total_cents: PO_TOTAL + 100 }), 'lines_total_mismatch'],
+    ]) {
+      const rdb = world();
+      const before = snap(rdb);
+      const rr = await MF.issueManual(rdb, { rid: RID, opId: 'mf_bbbbbbbbbbbbbbbb', payload, issuedBy: 'owner-uid', now: NOW });
+      assert.strictEqual(rr.ok, false, `🔴 MF-REFUSE-WRITER: ${label} ⇒ the writer refuses`);   // code BEFORE any detail read
+      assert.strictEqual(rr.code, code, `🔴 MF-REFUSE-WRITER: ${label} ⇒ ${code}`);
+      assert.deepStrictEqual(snap(rdb), before, `🔴 MF-REFUSE-WRITER: ${label} reserves NO número and writes NO record`);
+    }
+    ok('MF-REFUSE-WRITER: char / ceiling / footing refusals pass through issueManual and leave the counter and records untouched');
   }
   console.log(`manual-core: OK (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });

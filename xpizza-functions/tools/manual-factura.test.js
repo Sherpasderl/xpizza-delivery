@@ -158,6 +158,16 @@ const ISSUE = { rid: RID, concept: '', total: '115', name: '', rtn: '', by: 'own
     assert.ok(CLI.describeRefusal(tl).includes('máximo 27'), `🔴 MFC-LINES: the too-long refusal reports the exact limit for that qty (${CLI.describeRefusal(tl)})`);
     ok('MFC-LINES: preview refusals show the numbers; --concept+--line, sum mismatch and over-limit descriptions refused with the exact limit');
 
+    // MFC-CHAR / MFC-CEIL: unprintable text and an over-ceiling total are refused at preview, with a Spanish message (Codex #623 P2/P3)
+    const bc = await CLI.preview(world(), { ...args, lineArgs: ['20|Pizza “Especial”|209.24', '10|Pizza Margarita Congelada|219.67'] });
+    assert.strictEqual(bc.code, 'bad_line_char', '🔴 MFC-CHAR: a curly quote in a --line description is refused at preview');
+    const bcMsg = CLI.describeRefusal(bc);
+    assert.ok(bcMsg.includes('U+201C') && bcMsg.includes('“'), `🔴 MFC-CHAR: the message names the offending character and its code point (${bcMsg})`);
+    const oc = await CLI.preview(world(), { ...args, total: '10000000.01' });
+    assert.strictEqual(oc.code, 'total_too_large', '🔴 MFC-CEIL: a total over L 10,000,000.00 is refused at preview');
+    assert.ok(CLI.describeRefusal(oc).includes('10000000.00'), `🔴 MFC-CEIL: the message states the maximum (${CLI.describeRefusal(oc)})`);
+    ok('MFC-CHAR/CEIL: unprintable characters (named) and an over-ceiling total are refused at preview with a Spanish message');
+
     // apply issues a multi-line record; a re-run is idempotent; status reports it
     const adb = world();
     const a = await CLI.apply(adb, { ...args, op: 'mf_0123456789abcdef' });

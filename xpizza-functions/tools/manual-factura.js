@@ -78,6 +78,10 @@ const MESSAGES = {
   too_many_lines: `Demasiadas líneas: el máximo es ${MF.MAX_LINES}.`,
   lines_total_mismatch: 'Las líneas no suman exactamente el total.',
   lines_canonical_mismatch: 'El 15% de las líneas no coincide con el 15% del total.',
+  bad_line_char: 'Una descripción tiene un carácter que la impresora no puede imprimir.',
+  bad_name_char: 'El nombre tiene un carácter que la impresora no puede imprimir.',
+  bad_concept_char: 'El concepto tiene un carácter que la impresora no puede imprimir.',
+  total_too_large: 'El total supera el máximo permitido para una factura manual.',
 };
 const messageOf = (code) => MESSAGES[code] || code;
 
@@ -92,6 +96,11 @@ function describeRefusal(r) {
   if (r.code === 'too_many_lines') return `${base} (recibí ${d.count}).`;
   if (r.code === 'lines_total_mismatch') return `${base} las líneas suman ${Lm(d.line_sum)}, pero el total ${Lm(d.total)} corresponde a una base de ${Lm(d.canon_base)} (ISV ${Lm(d.canon_isv)}).`;
   if (r.code === 'lines_canonical_mismatch') return `${base} el 15% de la base ${Lm(d.base)} da ${Lm(d.isv_true)}, pero el total ${Lm(d.total)} implica un ISV de ${Lm(d.canon_isv)}.`;
+  if (r.code === 'bad_line_char' || r.code === 'bad_name_char' || r.code === 'bad_concept_char') {
+    const u = `U+${d.cp.toString(16).toUpperCase().padStart(4, '0')}`;
+    return `${base} Quitá «${d.char}» (${u}); usá solo letras, números, acentos y signos corrientes.`;
+  }
+  if (r.code === 'total_too_large') return `${base} El total ${Lm(d.total)} supera el máximo de ${Lm(d.max)}.`;
   return base;
 }
 
