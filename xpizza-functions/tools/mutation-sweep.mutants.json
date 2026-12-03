@@ -49890,8 +49890,8 @@
   "slice": "payouts-s11-c2",
   "label": "S11 C2: rids(P) = only branches still mapped to P at the week end (a moved-away branch escapes the cross-brand check)",
   "file": "payouts/pagos-core.js",
-  "from": "if (e.payee === payee && e.from <= upTo && e.recorded_at < now) out.add(e.rid);",
-  "to": "if (e.payee === payee && e.from <= upTo && e.recorded_at < now && (MAP.payeeAt(log, e.rid, upTo) || {}).payee === payee) out.add(e.rid);",
+  "from": "      const es = await logBy(db, 'payee', payee, now);",
+  "to": "      const es0 = await logBy(db, 'payee', payee, now); const es = []; for (const e of es0) { const cur = MAP.payeeAt(Object.fromEntries((await logBy(db, 'rid', e.rid, now)).map(({ key, ...x }) => [key, x])), e.rid, now); if (cur && cur.payee === payee) es.push(e); }",
   "command": [
    "node",
    "--test",
@@ -49992,8 +49992,8 @@
   "slice": "payouts-s11-c2",
   "label": "S11 C2: a week read serves the LATEST committed week, not the asked one",
   "file": "payouts/pagos-core.js",
-  "from": "const entry = (await chainOf(db, payee))[week];",
-  "to": "const entry = Object.values(await chainOf(db, payee)).pop();",
+  "from": "  const entry = await entryOf(db, payee, week);\n  if (!entry) throw err(404, 'not_found');",
+  "to": "  const r0 = await rangeOf(db, payee); const entry = r0 ? await entryOf(db, payee, r0.head) : null;\n  if (!entry) throw err(404, 'not_found');",
   "command": [
    "node",
    "--test",
@@ -50043,8 +50043,8 @@
   "slice": "payouts-s11-c2",
   "label": "S11 C2: pagosAccess / getPagos admit only the payee NOW (a week the caller alone made up is lost once a foreign branch joins)",
   "file": "payouts/pagos-core.js",
-  "from": "  for (const w of Object.keys(await chainOf(db, payee)).sort().reverse()) { const x = await A.admit(payee, DL.weekBounds(w).end); if (x.ok) return x; }\n",
-  "to": "",
+  "from": "  return spans.length ? spans[0].adm : { ok: false };",
+  "to": "  return { ok: false };",
   "command": [
    "node",
    "--test",
@@ -50060,8 +50060,8 @@
   "slice": "payouts-s11-c2",
   "label": "S11 C2: getPagos pages past the limit (before_week ignored)",
   "file": "payouts/pagos-core.js",
-  "from": "    if (before && !(w < before)) continue;\n",
-  "to": "",
+  "from": "    const top = before && DL.prevWeek(before) < span.hi ? DL.prevWeek(before) : span.hi;",
+  "to": "    const top = span.hi;",
   "command": [
    "node",
    "--test",
@@ -50077,8 +50077,8 @@
   "slice": "payouts-s11-c2",
   "label": "S11 C2: the carried list leaks the internal S3 detail",
   "file": "payouts/pagos-core.js",
-  "from": "reason: carriedIn[id].reason });",
-  "to": "reason: carriedIn[id].reason, detail: carriedIn[id].detail || carriedIn[id].reason });",
+  "from": "reason: carriedIn[id].reason })));",
+  "to": "reason: carriedIn[id].reason, detail: carriedIn[id].detail || carriedIn[id].reason })));",
   "command": [
    "node",
    "--test",
@@ -50128,8 +50128,8 @@
   "slice": "payouts-s11-c2",
   "label": "S11 C2: admission is cached across requests (a revoke is not seen on the next read)",
   "file": "payouts/pagos-core.js",
-  "from": "  let logP = null; const at = new Map();",
-  "to": "  let logP = null; const at = (globalThis.__pagosAt || (globalThis.__pagosAt = new Map()));",
+  "from": "  const at = new Map(); const epochs = new Map();",
+  "to": "  const at = (globalThis.__pagosAt || (globalThis.__pagosAt = new Map())); const epochs = new Map();",
   "command": [
    "node",
    "--test",
@@ -50138,6 +50138,123 @@
   ],
   "kills_with": [
    "not ok 1 - PA-REVOKE-ALL"
+  ]
+ },
+ {
+  "id": "pay11-40",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P1: the week cutoff is INCLUSIVE (a branch starting exactly at W.end is admitted to W)",
+  "file": "payouts/pagos-core.js",
+  "from": "const inForce = (from, t) => from < t;",
+  "to": "const inForce = (from, t) => from <= t;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PA-JOINED-AT-END",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PA-JOINED-AT-END"
+  ]
+ },
+ {
+  "id": "pay11-41",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P2: the payee-map log is downloaded whole",
+  "file": "payouts/pagos-core.js",
+  "from": "  const v = (await db.ref(MAP.NODE).orderByChild(child).equalTo(value).once('value')).val();\n  return MAP.entriesOf(v)",
+  "to": "  const v = (await db.ref(MAP.NODE).once('value')).val();\n  return MAP.entriesOf(v).filter((e) => e[child] === value)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^READS-BOUNDED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - READS-BOUNDED"
+  ]
+ },
+ {
+  "id": "pay11-42",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P2: a chain entry is read through the whole chain",
+  "file": "payouts/pagos-core.js",
+  "from": "const entryOf = async (db, payee, week) => { const e = await val(db, `${ROOT}/payees/${payee}/chain/${week}`);",
+  "to": "const entryOf = async (db, payee, week) => { const e = ((await val(db, `${ROOT}/payees/${payee}/chain`)) || {})[week];",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^READS-BOUNDED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - READS-BOUNDED"
+  ]
+ },
+ {
+  "id": "pay11-43",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P3: getStatement serves the WHOLE carried list (unbounded label reads)",
+  "file": "payouts/pagos-core.js",
+  "from": "const ap = pageOf(adj, 0, limit); const cp = pageOf(carriedIds, 0, limit);",
+  "to": "const ap = pageOf(adj, 0, limit); const cp = pageOf(carriedIds, 0, carriedIds.length);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ST-CAP",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - ST-CAP"
+  ]
+ },
+ {
+  "id": "pay11-44",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P3: the page cursor overlaps (re-serves the last row)",
+  "file": "payouts/pagos-core.js",
+  "from": "next_cursor: off + rows.length < list.length ? String(off + rows.length) : null",
+  "to": "next_cursor: off + rows.length < list.length ? String(Math.max(off + 1, off + rows.length - 1)) : null",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ST-PAGES",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - ST-PAGES"
+  ]
+ },
+ {
+  "id": "pay11-45",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P2: the index change also opens client reads of the payee-map log",
+  "file": "../xpizza-reference/database.rules.json",
+  "from": "\"log\": { \".indexOn\": [\"payee\", \"rid\"] }",
+  "to": "\"log\": { \".read\": \"auth != null\", \".indexOn\": [\"payee\", \"rid\"] }",
+  "command": [
+   "node",
+   "payouts/payee-log-rules.guard.test.js"
+  ],
+  "kills_with": [
+   "🔴 PAYEE-LOG-RULES database.rules.json"
+  ]
+ },
+ {
+  "id": "pay11-46",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P2: refused epochs are not dropped from the spans ⇒ listable takes the newest (REFUSED) span and a payee the caller was admitted to in history is no longer listed (rid sets only grow, so a refused epoch is always newer)",
+  "file": "payouts/pagos-core.js",
+  "from": "    if (!eps[i].ok) continue;\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PA-JOINED-COMMITTED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PA-JOINED-COMMITTED"
   ]
  }
 ]

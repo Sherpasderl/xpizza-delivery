@@ -45,10 +45,12 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
   // exact blob of their PURE composition — git merge-file of (asm16 tip before the member, main 7d63f41b3, the member), proven by
   // asm16-assembly/prove-rules.js (proofs/). Members composed here: B7 d6a7f4ba1 (5f) + payouts S5+S8 7f7052d4c (3a, one tip; proofs/rules-B7-S5-S8.json). One entry per file,
   // REPLACED (never accumulated) when another member composes in. Any other rules change stays red; never re-based to «whatever HEAD has».
+  // REPLACED (advisor 12-03) by 3a payouts S11 #599 fold: the asm16 composition (4d8b46a6b / 68a796bc4 / a86683101) + ONLY the index-only
+  // node ledger_settings/payees/log .indexOn ["payee","rid"] (proof: D4c-grill/NOTE-payouts-s11-fold-rules-pin.diff); 2e re-proves at compose.
   const B7_RULES = {
-    'xpizza-reference/database.rules.json': '4d8b46a6bf2070900419831baf9d05d147604afa',
-    'xpizza-reference/f2-narrow/N-full.rules.json': '68a796bc4c951f4925b1225c4d684040aad69cc1',
-    'xpizza-reference/f2-narrow/N-human.rules.json': 'a86683101af8c31d8f8fa40ddac5bbdeb8ae4270',
+    'xpizza-reference/database.rules.json': 'fff47833e6070c30852fc19b4c130c904b4414f3',
+    'xpizza-reference/f2-narrow/N-full.rules.json': '01beec61b886b6adad0bb155aa564f353acd41e6',
+    'xpizza-reference/f2-narrow/N-human.rules.json': '6611fdc57a5d450911d4f9b33d211d42a86368e4',
   };
   for (const f of ['xpizza-reference/database.rules.json', 'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']) {
     const base = cp.execFileSync('git', ['show', `${BASE}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });

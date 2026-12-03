@@ -25162,7 +25162,7 @@
   },
   {
    "id": "xpizza-functions/payouts/pagos-core.js#statedOrders#order_id#0",
-   "line": 109,
+   "line": 148,
    "kind": "member",
    "facts": [
     "NUM"
@@ -25172,7 +25172,7 @@
   },
   {
    "id": "xpizza-functions/payouts/pagos-core.js#statedOrders#order_id#1",
-   "line": 110,
+   "line": 149,
    "kind": "member",
    "facts": [
     "NUM"
@@ -25182,7 +25182,7 @@
   },
   {
    "id": "xpizza-functions/payouts/pagos-core.js#statedOrders#order_id#2",
-   "line": 111,
+   "line": 150,
    "kind": "member",
    "facts": [
     "NUM"
@@ -25192,7 +25192,7 @@
   },
   {
    "id": "xpizza-functions/payouts/pagos-core.js#adjustmentsOf>anon#order_id#0",
-   "line": 116,
+   "line": 155,
    "kind": "member",
    "facts": [
     "NUM"
@@ -25202,7 +25202,37 @@
   },
   {
    "id": "xpizza-functions/payouts/pagos-core.js#adjustmentsOf>anon#order_id#1",
-   "line": 116,
+   "line": 155,
+   "kind": "member",
+   "facts": [
+    "NUM"
+   ],
+   "rule": "server:payouts",
+   "exempt": true
+  },
+  {
+   "id": "xpizza-functions/payouts/pagos-core.js#adjRows>anon#order_id#0",
+   "line": 267,
+   "kind": "member",
+   "facts": [
+    "NUM"
+   ],
+   "rule": "server:payouts",
+   "exempt": true
+  },
+  {
+   "id": "xpizza-functions/payouts/pagos-core.js#adjRows>anon#order_id#1",
+   "line": 268,
+   "kind": "member",
+   "facts": [
+    "NUM"
+   ],
+   "rule": "server:payouts",
+   "exempt": true
+  },
+  {
+   "id": "xpizza-functions/payouts/pagos-core.js#adjRows>anon#order_id#2",
+   "line": 268,
    "kind": "member",
    "facts": [
     "NUM"
@@ -25212,37 +25242,7 @@
   },
   {
    "id": "xpizza-functions/payouts/pagos-core.js#<top>>anon#order_id#0",
-   "line": 219,
-   "kind": "member",
-   "facts": [
-    "NUM"
-   ],
-   "rule": "server:payouts",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-functions/payouts/pagos-core.js#<top>>anon#order_id#1",
-   "line": 219,
-   "kind": "member",
-   "facts": [
-    "NUM"
-   ],
-   "rule": "server:payouts",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-functions/payouts/pagos-core.js#<top>>anon#order_id#2",
-   "line": 219,
-   "kind": "member",
-   "facts": [
-    "NUM"
-   ],
-   "rule": "server:payouts",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-functions/payouts/pagos-core.js#<top>>anon#order_id#3",
-   "line": 251,
+   "line": 310,
    "kind": "projection",
    "facts": [
     "NUM"
@@ -64494,7 +64494,7 @@
    "file": "xpizza-functions/payouts/pagos-core.js",
    "alias": "order_ref",
    "field": "order_id",
-   "line": 219,
+   "line": 267,
    "round": 1
   },
   {
@@ -69740,15 +69740,15 @@
    "file": "xpizza-functions/payouts/pagos-core.js",
    "fn": "<top>>anon",
    "how": "write-above-orders",
-   "line": 222,
-   "detail": "orders: [] — unmodelled-ArrayExpression",
+   "line": 283,
+   "detail": "orders: carriedOrders — unmodelled-declaration-pattern",
    "resolved": []
   },
   {
    "file": "xpizza-functions/payouts/pagos-core.js",
    "fn": "<top>>anon",
    "how": "write-above-orders",
-   "line": 224,
+   "line": 284,
    "detail": "orders: branches.reduce((s, x) => s + x.orders, 0)",
    "resolved": []
   },

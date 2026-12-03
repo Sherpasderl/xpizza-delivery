@@ -78,7 +78,9 @@ ok('the cash held + ASAP snapshots ride their multi-path updates; the hosted one
 
 const R = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'xpizza-reference', 'database.rules.json'), 'utf8')).rules;
 assert.ok(!('.read' in R) && !('.write' in R) && !Object.keys(R).some((k) => k.startsWith('$')), 'premise: the root grants nothing, no root wildcard');
-for (const node of ['ledger_alloc', 'ledger_settings']) assert.ok(!(node in R), `🔴 ${node} must stay rule-less (server-only by default deny)`);
+assert.ok(!('ledger_alloc' in R), '🔴 ledger_alloc must stay rule-less (server-only by default deny)');
+// PAYOUTS S11 C2 fold (Codex #599 P2, advisor 12-03): ledger_settings gains ONLY the payee-map log's index — no grant, still default deny
+assert.deepStrictEqual(R.ledger_settings, { payees: { log: { '.indexOn': ['payee', 'rid'] } } }, '🔴 ledger_settings must stay grant-less: only the payee log index (server-only by default deny)');
 // PAYOUTS S1 (r8/r9 §2, advisor 11-28): `ledger` carries EXACTLY the OPS store's index — server-only, no grant; PAYOUTS S5 adds the
 // seal's window index on ledger/orders (computed_at) and its own ledger/payout, both server-only — and nothing else
 assert.deepStrictEqual(R.ledger, {

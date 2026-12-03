@@ -862,6 +862,16 @@
         "at"
       ]
     },
+    "ledger_settings": {
+      "payees": {
+        "log": {
+          ".indexOn": [
+            "payee",
+            "rid"
+          ]
+        }
+      }
+    },
     "ledger": {
       "ops": {
         ".read": false,

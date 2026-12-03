@@ -627,6 +627,7 @@
   "ledger/seal-run.js#sealAttempt>anon": "payouts",
   "payouts/pagos-core.js#statedOrders": "payouts",
   "payouts/pagos-core.js#adjustmentsOf>anon": "payouts",
+  "payouts/pagos-core.js#adjRows>anon": "payouts",
   "payouts/pagos-core.js#<top>>anon": "payouts",
   "payouts/pagos-functions.js#handler>anon": "payouts",
   "ledger/seal-run.js#sealAttempt>anon>anon": "payouts",
@@ -2143,9 +2144,9 @@
    "file": "xpizza-functions/payouts/pagos-core.js",
    "fn": "<top>>anon",
    "how": "write-above-orders",
-   "detail": "orders: [] — unmodelled-ArrayExpression",
+   "detail": "orders: carriedOrders — unmodelled-declaration-pattern",
    "fields": [],
-   "reason": "PAYOUTS S11: an IN-MEMORY response object (getStatement's carried block: the carried order refs) built from the verified bundle — never a database write",
+   "reason": "PAYOUTS S11 (#599 fold): an IN-MEMORY response object (getStatement's carried block: the FIRST page of carried order refs) built from the verified bundle — never a database write",
    "count": 1
   },
   {

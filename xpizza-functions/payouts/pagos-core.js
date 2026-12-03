@@ -55,26 +55,31 @@ const weekOf = (x) => {
 const intOf = (x, dflt, max) => { if (x === undefined) return dflt; const n = Number(x); if (!/^\d{1,3}$/.test(String(x)) || n < 1 || n > max) throw err(400, 'bad_query'); return n; };
 const refOf = (x) => { if (typeof x !== 'string' || !ID_RE.test(x)) throw err(400, 'bad_query'); return x; };
 
-// ── admission ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-// every rid the log ever mapped to P with from ≤ upTo (entries recorded before `now`)
-function ridsOfPayee(log, payee, upTo, now) {
-  const out = new Set();
-  for (const e of MAP.entriesOf(log)) if (e.payee === payee && e.from <= upTo && e.recorded_at < now) out.add(e.rid);
-  return out;
+// ── admission (Codex #599: BOUNDED, indexed reads) ──────────────────────────────────────────────────────────────────────────────
+// ONE payee's map entries, through the log's INDEXED child (database.rules.json ledger_settings/payees/log .indexOn ["payee","rid"]) —
+// never the whole global log; entries recorded before `now` only
+async function logBy(db, child, value, now) {
+  const v = (await db.ref(MAP.NODE).orderByChild(child).equalTo(value).once('value')).val();
+  return MAP.entriesOf(v).filter((e) => e.recorded_at < now);
 }
-// the per-request admission context: the log once, payoutsReadAt per rid once (a failed read ⇒ 503, never a lower answer)
+// rids(P, < t): every rid an entry ever mapped to P with from < t. t is EXCLUSIVE (Codex #599 P1): a week's bound is W.end, the NEXT
+// week's first instant, so a branch whose entry starts exactly at W.end is not in W. `inForce` is the ONE comparison of the cutoff
+// (the rid sets AND the epoch in force at t both use it).
+const inForce = (from, t) => from < t;
+const ridsBefore = (entries, t) => new Set(entries.filter((e) => inForce(e.from, t)).map((e) => e.rid));
+// the per-request admission context. A payee's rid set only changes at its entries' `from` instants, so admission is decided ONCE per
+// EPOCH (from_i, from_i+1] — bounded by P's own entries, never by weeks — and payoutsReadAt once per rid (a failed read ⇒ 503)
 function admission(db, ctx, now) {
-  let logP = null; const at = new Map();
-  const log = () => (logP || (logP = val(db, MAP.NODE)));
+  const at = new Map(); const epochs = new Map();
   const holds = async (rid) => {
     if (!at.has(rid)) at.set(rid, payoutsReadAt({ db }, ctx, rid));
     const r = await at.get(rid);
     if (!r.ok) throw r.code === 'unavailable' ? err(503, 'unavailable') : err(403, 'not_authorized');
     return r;
   };
-  // ⇒ { ok, role, brandIds } for (P, upTo)
-  const admit = async (payee, upTo) => {
-    const rids = [...ridsOfPayee(await log(), payee, upTo, now)].sort();
+  // ⇒ { ok, role, brandIds, rids } for one rid set: payouts.read on EVERY brand among them (cross-brand ⇒ refuse)
+  const decide = async (ridSet) => {
+    const rids = [...ridSet].sort();
     if (!rids.length) return { ok: false };
     const byBrand = new Map(); let owner = false;
     for (const rid of rids) {
@@ -86,11 +91,45 @@ function admission(db, ctx, now) {
     if ([...byBrand.values()].some((h) => !h)) return { ok: false };
     return { ok: true, role: owner ? 'owner' : 'manager', brandIds: [...byBrand.keys()].sort(), rids: new Set(rids) };
   };
-  return { log, admit };
+  // P's epochs, oldest first: [{ from, ok, role, brandIds, rids }]; epoch i covers every t with from_i < t ≤ from_i+1
+  const epochsOf = (payee) => {
+    if (!epochs.has(payee)) epochs.set(payee, (async () => {
+      const es = await logBy(db, 'payee', payee, now);
+      const out = [];
+      for (const f of [...new Set(es.map((e) => e.from))].sort((a, b) => a - b)) out.push({ from: f, ...(await decide(ridsBefore(es, f + 1))) });
+      return out;
+    })());
+    return epochs.get(payee);
+  };
+  // admit(P, t): the epoch in force just before t (t exclusive)
+  const admit = async (payee, t) => { let e = null; for (const x of await epochsOf(payee)) if (inForce(x.from, t)) e = x; return e || { ok: false }; };
+  return { admit, epochsOf };
 }
 
 // ── the verified bundle ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-async function chainOf(db, payee) { const n = await val(db, `${ROOT}/payees/${payee}/chain`); return isObj(n) ? n : {}; }
+// the chain, read ENTRY BY ENTRY (Codex #599 P2): the committed weeks are contiguous [first, head] — first = live_from's week (the
+// claim's firstWeek), head = the catch-up mark (ckpt_mark, set after every commit) probed forward over a lagging mark
+const entryOf = async (db, payee, week) => { const e = await val(db, `${ROOT}/payees/${payee}/chain/${week}`); return isObj(e) ? e : null; };
+async function rangeOf(db, payee) {
+  const lf = await val(db, `${ROOT}/live_from/${payee}`);
+  if (!Number.isSafeInteger(lf)) return null;
+  const first = DL.weekOf(lf);
+  const mark = await val(db, `${ROOT}/ckpt_mark/${payee}`);
+  let head = typeof mark === 'string' && mark >= first ? mark : DL.prevWeek(first);
+  while (await entryOf(db, payee, DL.nextWeek(head))) head = DL.nextWeek(head);
+  return head >= first ? { first, head } : null;
+}
+// the admitted week intervals of P inside [first, head], newest first: epoch i ⇒ weeks [weekOf(from_i), prevWeek(weekOf(from_i+1))]
+async function admittedSpans(A, payee, range) {
+  const eps = await A.epochsOf(payee); const out = [];
+  for (let i = 0; i < eps.length; i++) {
+    if (!eps[i].ok) continue;
+    const lo = DL.weekOf(eps[i].from); const hi = i + 1 < eps.length ? DL.prevWeek(DL.weekOf(eps[i + 1].from)) : range.head;
+    const a = lo > range.first ? lo : range.first; const b = hi < range.head ? hi : range.head;
+    if (a <= b) out.push({ lo: a, hi: b, adm: eps[i] });
+  }
+  return out.reverse();
+}
 async function verifiedBundle(db, payee, week, entry, rids) {
   if (!isObj(entry) || typeof entry.build_id !== 'string' || !ID_RE.test(entry.build_id)) throw err(404, 'not_found');
   const b = await val(db, `${ROOT}/bundle/${payee}/${week}/${entry.build_id}`);
@@ -130,9 +169,9 @@ const core = (fn) => async (deps, req) => {
 };
 
 // ── 1. pagosAccess() ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-// the candidate payees: every payee ever mapped to a rid the caller is discovered at (member_of — discovery only, never authorizes);
-// a payee is listed iff admitted NOW (its whole map so far) or in some committed week
-async function candidates(db, uid, log) {
+// the candidate payees: every payee ever mapped to a rid the caller is discovered at (member_of — discovery only, never authorizes),
+// read per rid through the log's indexed `rid` child; a payee is listed iff admitted NOW or in some committed week
+async function candidates(db, uid, now) {
   const idx = await val(db, `member_of/${uid}`);
   const rids = new Set(Object.keys(isObj(idx) && isObj(idx.locations) ? idx.locations : {}));
   for (const b of Object.keys(isObj(idx) && isObj(idx.brands) ? idx.brands : {})) {
@@ -140,19 +179,21 @@ async function candidates(db, uid, log) {
     for (const [rid, st] of Object.entries(isObj(rec) ? rec : {})) if (st === 'member' || st === 'retired') rids.add(rid);
   }
   const payees = new Set();
-  for (const e of MAP.entriesOf(log)) if (rids.has(e.rid) && e.payee) payees.add(e.payee);
+  for (const es of await Promise.all([...rids].sort().map((rid) => logBy(db, 'rid', rid, now)))) for (const e of es) if (e.payee) payees.add(e.payee);
   return [...payees].sort();
 }
 const razonOf = async (db, payee) => { const r = REC.currentRev(await val(db, `${REC.NODE}/${payee}/revs`)); return r ? r.razon_social : null; };
+// admitted NOW, else in some committed week (no per-week reads: the admitted epochs ∩ [first, head])
 async function listable(A, db, payee, now) {
   const a = await A.admit(payee, now);
   if (a.ok) return a;
-  for (const w of Object.keys(await chainOf(db, payee)).sort().reverse()) { const x = await A.admit(payee, DL.weekBounds(w).end); if (x.ok) return x; }
-  return { ok: false };
+  const range = await rangeOf(db, payee);
+  const spans = range ? await admittedSpans(A, payee, range) : [];
+  return spans.length ? spans[0].adm : { ok: false };
 }
 const pagosAccessCore = core(async ({ db }, ctx, _q, now) => {
   const A = admission(db, ctx, now);
-  const cands = await candidates(db, ctx.uid, await A.log());
+  const cands = await candidates(db, ctx.uid, now);
   const payees = [];
   for (const p of cands) {
     const a = await listable(A, db, p, now);
@@ -165,26 +206,30 @@ const pagosAccessCore = core(async ({ db }, ctx, _q, now) => {
 });
 
 // ── 2. getPagos({ payee_id, before_week?, limit ≤ 6 }) ────────────────────────────────────────────────────────────────────────────
+// walks the ADMITTED spans newest first: ≤ limit chain entries + bundles read, whatever the history
 const getPagosCore = core(async ({ db }, ctx, query, now) => {
   const payee = payeeOf(query.payee_id);
   const before = query.before_week === undefined ? null : weekOf(query.before_week);
   const limit = intOf(query.limit, MAX_WEEKS, MAX_WEEKS);
   const A = admission(db, ctx, now);
   if (!(await listable(A, db, payee, now)).ok) throw err(403, 'no_access');
-  const chain = await chainOf(db, payee);
+  const range = await rangeOf(db, payee);
   const weeks = [];
   let more = false;
-  for (const w of Object.keys(chain).sort().reverse()) {
-    if (before && !(w < before)) continue;
-    const a = await A.admit(payee, DL.weekBounds(w).end);
-    if (!a.ok) continue;   // a cross-brand / pre-history week is not this caller's
-    if (weeks.length === limit) { more = true; break; }
-    const b = await verifiedBundle(db, payee, w, chain[w], a.rids);
-    const st = isObj(b.statement) ? b.statement : {};
-    const { start, end } = DL.weekBounds(w);
-    weeks.push({ week_id: w, range_from: start, range_to: end, total_cents: b.obligation_cents,
-      orders: Object.values(isObj(st.branches) ? st.branches : {}).reduce((s, x) => s + ((x && x.orders) || 0), 0),
-      carried_count: Object.keys(isObj(b.carried) ? b.carried : {}).length });
+  for (const span of range ? await admittedSpans(A, payee, range) : []) {
+    const top = before && DL.prevWeek(before) < span.hi ? DL.prevWeek(before) : span.hi;   // before_week: strictly older weeks only
+    for (let w = top; w >= span.lo; w = DL.prevWeek(w)) {
+      if (weeks.length === limit) { more = true; break; }
+      const entry = await entryOf(db, payee, w);
+      if (!entry) throw err(503, 'unavailable');   // inside [first, head] the chain is contiguous: a gap is never guessed past
+      const b = await verifiedBundle(db, payee, w, entry, span.adm.rids);
+      const st = isObj(b.statement) ? b.statement : {};
+      const { start, end } = DL.weekBounds(w);
+      weeks.push({ week_id: w, range_from: start, range_to: end, total_cents: b.obligation_cents,
+        orders: Object.values(isObj(st.branches) ? st.branches : {}).reduce((s, x) => s + ((x && x.orders) || 0), 0),
+        carried_count: Object.keys(isObj(b.carried) ? b.carried : {}).length });
+    }
+    if (more) break;
   }
   const rec = REC.currentRev(await val(db, `${REC.NODE}/${payee}/revs`));
   const m = REC.masked(rec);
@@ -196,37 +241,52 @@ const getPagosCore = core(async ({ db }, ctx, query, now) => {
 async function weekBundle(db, ctx, payee, week, now) {
   const a = await admission(db, ctx, now).admit(payee, DL.weekBounds(week).end);
   if (!a.ok) throw err(403, 'no_access');
-  const entry = (await chainOf(db, payee))[week];
+  const entry = await entryOf(db, payee, week);
   if (!entry) throw err(404, 'not_found');
   return { b: await verifiedBundle(db, payee, week, entry, a.rids), entry };
 }
 
-// ── 3. getStatement({ payee_id, week_id }) ────────────────────────────────────────────────────────────────────────────────────────
+// a page of an IMMUTABLE list (the verified bundle never changes) by offset cursor (Codex #599 P3)
+const offsetOf = (x, len) => { if (x === undefined) return 0; if (typeof x !== 'string' || !/^\d{1,6}$/.test(x) || Number(x) > len) throw err(400, 'bad_query'); return Number(x); };
+const pageOf = (list, off, limit) => { const rows = list.slice(off, off + limit); return { rows, next_cursor: off + rows.length < list.length ? String(off + rows.length) : null }; };
+const PARTS = new Set(['adjustments', 'carried']);
+
+// ── 3. getStatement({ payee_id, week_id, part?, cursor?, limit ≤ 50 }) ───────────────────────────────────────────────────────────
+// without `part`: the summary (whole) + the FIRST page of adjustments and carried orders; with `part`: one more page of that list
 const getStatementCore = core(async ({ db }, ctx, query, now) => {
   const payee = payeeOf(query.payee_id); const week = weekOf(query.week_id);
+  const part = query.part === undefined ? null : query.part;
+  if (part !== null && !PARTS.has(part)) throw err(400, 'bad_query');
+  const limit = part === null ? MAX_ROWS : intOf(query.limit, MAX_ROWS, MAX_ROWS);
+  if (part === null && (query.cursor !== undefined || query.limit !== undefined)) throw err(400, 'bad_query');
   const { b, entry } = await weekBundle(db, ctx, payee, week, now);
   const st = isObj(b.statement) ? b.statement : {}; const t = isObj(st.totals) ? st.totals : {};
   if (rp(t) !== b.obligation_cents) throw err(503, 'bundle_mismatch');
+  const adj = adjustmentsOf(Object.values(isObj(b.applications) ? b.applications : {}).filter(isObj));
+  const carriedIn = isObj(b.carried) ? b.carried : {}; const carriedIds = Object.keys(carriedIn).sort();
+  const adjRows = (page) => Promise.all(page.map(async (a) => ({ kind: KIND[a.family] || 'other', order_ref: a.order_id || null,
+    order_no: a.order_id ? await orderNo(db, a.order_id) : null, rid: a.rid || null, amount_cents: rp(a.delta), at: null, charge: null })));
+  const carriedRows = (page) => Promise.all(page.map(async (id) => ({ order_ref: id, order_no: await orderNo(db, id), reason: carriedIn[id].reason })));
+  if (part !== null) {
+    const list = part === 'adjustments' ? adj : carriedIds;
+    const pg = pageOf(list, offsetOf(query.cursor, list.length), limit);
+    return reply(200, { part, rows: part === 'adjustments' ? await adjRows(pg.rows) : await carriedRows(pg.rows), next_cursor: pg.next_cursor });
+  }
   const branchesIn = isObj(st.branches) ? st.branches : {};
-  const branches = [];
-  for (const rid of Object.keys(branchesIn).sort()) {
+  const branches = await Promise.all(Object.keys(branchesIn).sort().map(async (rid) => {
     const name = await val(db, `restaurants/${rid}/identity/name`);
     const c = isObj(branchesIn[rid].comp) ? branchesIn[rid].comp : {};
-    branches.push({ rid, name: typeof name === 'string' ? name : null, orders: branchesIn[rid].orders || 0, food_cents: c.food || 0, total_cents: rp(c) });
-  }
-  const adj = adjustmentsOf(Object.values(isObj(b.applications) ? b.applications : {}).filter(isObj));
-  const adjustments = [];
-  for (const a of adj) adjustments.push({ kind: KIND[a.family] || 'other', order_ref: a.order_id || null, order_no: a.order_id ? await orderNo(db, a.order_id) : null,
-    rid: a.rid || null, amount_cents: rp(a.delta), at: null, charge: null });
-  const carriedIn = isObj(b.carried) ? b.carried : {};
-  const carried = { count: Object.keys(carriedIn).length, food_cents: null, to_week_id: DL.nextWeek(week), orders: [] };
-  for (const id of Object.keys(carriedIn).sort()) carried.orders.push({ order_ref: id, order_no: await orderNo(db, id), reason: carriedIn[id].reason });
+    return { rid, name: typeof name === 'string' ? name : null, orders: branchesIn[rid].orders || 0, food_cents: c.food || 0, total_cents: rp(c) };
+  }));
+  const ap = pageOf(adj, 0, limit); const cp = pageOf(carriedIds, 0, limit);
+  const [adjustments, carriedOrders] = await Promise.all([adjRows(ap.rows), carriedRows(cp.rows)]);
+  const carried = { count: carriedIds.length, food_cents: null, to_week_id: DL.nextWeek(week), orders: carriedOrders, next_cursor: cp.next_cursor };
   const summary = { food_cents: t.food || 0, orders: branches.reduce((s, x) => s + x.orders, 0), branches: branches.length, commission_cents: t.commission || 0,
     isv_cents: t.isv || 0, card_fee_cents: t.fee || 0, offer_credit_cents: t.offer_credit || 0, adjustments_cents: (t.dispute_credit || 0) + (t.other || 0),
-    adjustments_count: adjustments.length, total_cents: b.obligation_cents, factura_no: null };
+    adjustments_count: adj.length, total_cents: b.obligation_cents, factura_no: null };
   const { start, end } = DL.weekBounds(week);
   return reply(200, { week_id: week, range_from: start, range_to: end, published_at: Number.isSafeInteger(entry.committed_at) ? entry.committed_at : null,
-    summary, branches, adjustments, carried, documents: null, payment: null });
+    summary, branches, adjustments, adjustments_next_cursor: ap.next_cursor, carried, documents: null, payment: null });
 });
 
 // ── 4. getStatementOrders({ payee_id, week_id, rid, cursor?, limit ≤ 50 }) ────────────────────────────────────────────────────────
@@ -240,8 +300,7 @@ const getStatementOrdersCore = core(async ({ db }, ctx, query, now) => {
   const all = [...statedOrders(b).entries()].filter(([, o]) => o.rid === rid).sort(([x], [y]) => (x < y ? -1 : 1));
   const after = cursor === null ? all : all.filter(([id]) => id > cursor);
   const page = after.slice(0, limit);
-  const rows = [];
-  for (const [id, o] of page) rows.push({ order_ref: id, order_no: await orderNo(db, id), at: null, method: null, food_cents: o.food });
+  const rows = await Promise.all(page.map(async ([id, o]) => ({ order_ref: id, order_no: await orderNo(db, id), at: null, method: null, food_cents: o.food })));
   return reply(200, { total_orders: all.length, total_food_cents: all.reduce((s, [, o]) => s + o.food, 0), days: null, rows,
     next_cursor: after.length > page.length ? page[page.length - 1][0] : null });
 });
@@ -256,4 +315,4 @@ const getPagosOrderCore = core(async ({ db }, ctx, query, now) => {
     adjustments: adjustmentsOf(o.apps).map((a) => ({ kind: KIND[a.family] || 'other', amount_cents: rp(a.delta), week_id: week, charge: null })) });
 });
 
-module.exports = { pagosAccessCore, getPagosCore, getStatementCore, getStatementOrdersCore, getPagosOrderCore, ridsOfPayee, BASE_FAMILIES };
+module.exports = { pagosAccessCore, getPagosCore, getStatementCore, getStatementOrdersCore, getPagosOrderCore, BASE_FAMILIES };
