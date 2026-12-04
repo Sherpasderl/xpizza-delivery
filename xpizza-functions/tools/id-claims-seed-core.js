@@ -13,14 +13,28 @@
 //   · an id two DIFFERENT brands want, or an existing claim that differs from the plan → a CONFLICT: reported, nothing written for it
 //   · a Firestore restaurants/{id} (catalog / config / statistics subtree, parent present or not) no planned claim covers
 //                                                       → UNCOVERED: reported; the seed does not guess its tenant
-//   runSeed({ db, fs }, { apply, now }) → { plan, result }   read → plan → apply; the ONE path the CLI and the test worlds use
-//   applySeed(db, plan, { now }) → { written, kept, conflicts }   create-once per id; id_claims_meta/seeded is written ONLY when the plan
-//     has no conflict and nothing uncovered and every claim landed.
+//   runSeed({ db, fs, keys }, { apply, now }) → { plan, result, writes_on, refused? }   read ONCE → plan → apply; the ONE path the CLI
+//     and the test worlds use. `keys(path)` = the SHALLOW key list of an RTDB node (tools/rtdb-shallow.js in production).
+//   applySeed(db, plan, { now, writesOn }) → { written, kept, conflicts, seeded }   create-once per id; id_claims_meta/seeded is written
+//     ONLY when the plan has no conflict and nothing uncovered and every claim landed.
+//
+// NO WRITER RUNS WHILE THE SEED DOES (Codex #620 P1-2, advisor 2026-12-03) — enforced HERE, the one place: --apply is refused unless
+// the branch-write switch (platform_config/membership_writes_enabled, access/writes-flag.js) is OFF, and the switch is read again
+// right before the marker is written. Runbook order: deploy A0 (every branch-writing function together) → the switch is OFF → dry
+// run → --apply → enable. So the one discovery below is complete: nothing can allocate an id between it and the marker.
+//
+// BOUNDED DISCOVERY (Codex #620 P2-6). No root is downloaded. Each of the five RTDB roots (brands, branch_op_ids, rid_reservations,
+// id_claims, restaurants) is listed SHALLOW (keys only), at most MAX_KEYS keys each — more ⇒ the run stops, nothing written. Then
+// narrow reads by key: brands/{b}, branch_op_ids/{b}, rid_reservations/{rid}, id_claims/{id}, and for a restaurant ONLY
+// restaurants/{rid}/draft and restaurants/{rid}/identity (never its orders, menu or config). Firestore: the restaurants document
+// REFERENCES only (ids; parents present or not), at most MAX_KEYS. Work ≤ 5 listings + 6 × MAX_KEYS small reads, once per run.
 // Names and counts only leave this module's callers (the CLI prints counts; ids are restaurant ids, never personal data).
 const { claimPath, SEEDED_PATH, owns } = require('../branches/id-claims');
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string' && v.length > 0;
 const SEED_OP = 'seed';
+const MAX_KEYS = 5000;
+const WRITES_SWITCH = 'platform_config/membership_writes_enabled';
 
 function planSeed({ brands, restaurants, reservations, opMaps, fsIds, claims }) {
   const B = isObj(brands) ? brands : {}; const R = isObj(restaurants) ? restaurants : {}; const RES = isObj(reservations) ? reservations : {};
@@ -56,7 +70,7 @@ function planSeed({ brands, restaurants, reservations, opMaps, fsIds, claims }) 
     if (owners.some((o) => o.kind === 'location' && o.op_id !== SEED_OP && o.op_id !== owner.op_id && owner.kind === 'location')) { out.conflicts.push({ id, why: 'two_ops' }); continue; }
     const cur = C[id];
     if (cur != null) { if (owns(cur, owner)) { out.already += 1; continue; } out.conflicts.push({ id, why: 'claim_differs' }); continue; }
-    out.claims[id] = { kind: owner.kind, brand_id: owner.brand_id, op_id: owner.op_id };
+    out.claims[id] = { kind: owner.kind, brand_id: owner.brand_id, op_id: owner.op_id, inc: SEED_OP };   // inc: the seed's incarnation (id-claims.js)
   }
   const covered = new Set([...want.keys()]);
   for (const id of Array.isArray(fsIds) ? fsIds : []) if (isStr(id) && !covered.has(id)) out.uncovered.push(id);
@@ -65,7 +79,7 @@ function planSeed({ brands, restaurants, reservations, opMaps, fsIds, claims }) 
   return out;
 }
 
-async function applySeed(db, plan, { now = Date.now } = {}) {
+async function applySeed(db, plan, { now = Date.now, writesOn = null } = {}) {
   const res = { written: 0, kept: 0, conflicts: 0, seeded: false };
   for (const [id, owner] of Object.entries(plan.claims)) {
     const r = await db.ref(claimPath(id)).transaction((cur) => (cur === null ? owner : undefined));   // create-once
@@ -74,26 +88,38 @@ async function applySeed(db, plan, { now = Date.now } = {}) {
     if (r.committed) res.written += 1; else res.kept += 1;
   }
   if (!plan.conflicts.length && !plan.uncovered.length && res.conflicts === 0) {
+    if (writesOn && (await writesOn())) { res.refused = 'writes_enabled'; return res; }   // a writer was enabled mid-run: the discovery may be stale — no marker
     await db.ref(SEEDED_PATH).transaction((cur) => (cur === null ? { at: now(), claims: plan.already + res.written + res.kept } : undefined));
     res.seeded = true;
   }
   return res;
 }
 
-// what the seed reads, in one place (the CLI and every test world go through it): RTDB brands, restaurants, rid_reservations,
-// branch_op_ids, id_claims; the Firestore restaurants ids (parents present or not).
-async function readInputs({ db, fs }) {
-  const val = async (p) => (await db.ref(p).once('value')).val();
-  const [brands, restaurants, reservations, opMaps, claims] = [await val('brands'), await val('restaurants'), await val('rid_reservations'), await val('branch_op_ids'), await val('id_claims')];
-  const fsIds = (await fs.collection('restaurants').listDocuments()).map((r) => r.id);
-  return { brands, restaurants, reservations, opMaps, fsIds, claims };
+// what the seed reads, in one place (the CLI and every test world go through it) — bounded, see the header
+const tooMany = (root) => { const e = new Error(`id-claims-seed: more than ${MAX_KEYS} keys under ${root}`); e.code = 'seed_too_large'; return e; };
+async function readInputs({ db, fs, keys }) {
+  if (typeof keys !== 'function') throw new Error('id-claims-seed: a shallow key lister is required');
+  const get = async (p) => (await db.ref(p).once('value')).val();
+  const list = async (root) => { const k = await keys(root); if (!Array.isArray(k)) throw new Error(`id-claims-seed: no key list for ${root}`); if (k.length > MAX_KEYS) throw tooMany(root); return k; };
+  const each = async (root) => { const out = {}; for (const k of await list(root)) out[k] = await get(`${root}/${k}`); return out; };
+  const [brands, opMaps, reservations, claims] = [await each('brands'), await each('branch_op_ids'), await each('rid_reservations'), await each('id_claims')];
+  const restaurants = {};
+  for (const rid of await list('restaurants')) restaurants[rid] = { draft: await get(`restaurants/${rid}/draft`), identity: await get(`restaurants/${rid}/identity`) };
+  const refs = await fs.collection('restaurants').listDocuments();
+  if (refs.length > MAX_KEYS) throw tooMany('firestore restaurants');
+  return { brands, restaurants, reservations, opMaps, fsIds: refs.map((r) => r.id), claims };
 }
 
-// the whole run: read → plan → (only with apply, and only when the plan is clean) write. → { plan, result: null | applySeed's }
-async function runSeed({ db, fs }, { apply = false, now = Date.now } = {}) {
-  const plan = planSeed(await readInputs({ db, fs }));
-  if (!apply || plan.conflicts.length || plan.uncovered.length) return { plan, result: null };
-  return { plan, result: await applySeed(db, plan, { now }) };
+// the whole run: read ONCE → plan → (only with apply, only when the plan is clean, only with the write switch OFF) write.
+// → { plan, result: null | applySeed's, writes_on, refused? }
+async function runSeed({ db, fs, keys }, { apply = false, now = Date.now } = {}) {
+  const writesOn = async () => (await db.ref(WRITES_SWITCH).once('value')).val() === true;
+  const on = await writesOn();
+  const plan = planSeed(await readInputs({ db, fs, keys }));
+  if (!apply || plan.conflicts.length || plan.uncovered.length) return { plan, result: null, writes_on: on };
+  if (on) return { plan, result: null, writes_on: true, refused: 'writes_enabled' };
+  const result = await applySeed(db, plan, { now, writesOn });
+  return { plan, result, writes_on: false, ...(result.refused ? { refused: result.refused } : {}) };
 }
 
 // counts only — what the CLI prints
@@ -112,4 +138,4 @@ const parseArgs = (argv) => {
   return { ok: true, apply };
 };
 
-module.exports = { planSeed, applySeed, readInputs, runSeed, summary, parseArgs, SEED_OP };
+module.exports = { planSeed, applySeed, readInputs, runSeed, summary, parseArgs, SEED_OP, MAX_KEYS, WRITES_SWITCH };

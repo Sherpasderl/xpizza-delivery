@@ -5,11 +5,15 @@
 // restaurants/{id}, RTDB restaurants/{id}, …). Two absence checks — «no brand has this id», «no branch has this id» — can both pass
 // before either write is visible, and two tenants would then share one id. So both kinds of id are claimed in ONE node space:
 //
-//   id_claims/{id} = { kind: 'brand' | 'location', brand_id, op_id }        (server-only; written ONLY by a create-once transaction)
+//   id_claims/{id} = { kind: 'brand' | 'location', brand_id, op_id, inc }   (server-only; written ONLY by a create-once transaction)
 //   id_claims_meta/seeded = { at, claims }                                  (the owner's seed has reconciled every id already in use)
 //
 // The transaction on id_claims/{id} is the exclusion: exactly one claimant wins, whichever kind it is. A claim is owned by the exact
 // triple (kind, brand_id, op_id): a resumed or replayed op re-claims its own id as a no-op; anything else is `id_taken`.
+// `inc` is the claim's ALLOCATION INCARNATION (Codex #620 P1-1) — the same stamp every record an op owns carries (branch-store.js:
+// the random call id of the lease holder that allocated it; a takeover re-stamps it; the seed writes 'seed'). A claim is RELEASED
+// only as the exact value its releaser observed or stamped, incarnation included — so a stale delete, or a stale creator's
+// rollback, never removes the claim of a later allocation of the same id by the same (brand, op).
 // Until the seed has run, NOTHING can be claimed (`claims_not_seeded`): no new id is allocated against an unreconciled namespace.
 // The marker lives outside id_claims because `_seeded` is itself a well-formed id.
 const KINDS = Object.freeze(['brand', 'location']);
@@ -26,16 +30,21 @@ async function seeded(db) {
   return isObj(s) && Number.isFinite(s.at);
 }
 
-// claim `id` for exactly this owner. → { ok: true, fresh } | { ok: false, error: 'claims_not_seeded' | 'id_taken' }
+// claim `id` for exactly this owner, stamped with the caller's incarnation `inc`.
+//   → { ok: true, fresh } | { ok: false, error: 'claims_not_seeded' | 'id_taken' }
+// `seeded: true` = the caller has ALREADY read the marker in this operation (a create reads it once, before its first write);
+// anyone else gets the guard here. `restamp: true` = a TAKEOVER of an interrupted op: a claim the op already owns takes the new
+// holder's incarnation, like every other record the op owns.
 // NULL-FIRST SAFE (the Admin SDK runs the update on a cached null first): a refusal answers null over null, never `undefined`.
-async function claimId(db, id, owner) {
-  if (!isStr(id) || !okOwner(owner)) throw new Error('id-claims: a well-formed id and owner are required');
-  if (!(await seeded(db))) return { ok: false, error: 'claims_not_seeded' };
+async function claimId(db, id, owner, { inc, seeded: known = false, restamp = false } = {}) {
+  if (!isStr(id) || !okOwner(owner) || !isStr(inc)) throw new Error('id-claims: a well-formed id, owner and incarnation are required');
+  if (known !== true && !(await seeded(db))) return { ok: false, error: 'claims_not_seeded' };
   let verdict = null;
   const r = await db.ref(claimPath(id)).transaction((cur) => {
-    if (cur === null) { verdict = 'fresh'; return { kind: owner.kind, brand_id: owner.brand_id, op_id: owner.op_id }; }
+    if (cur === null) { verdict = 'fresh'; return { kind: owner.kind, brand_id: owner.brand_id, op_id: owner.op_id, inc }; }
     verdict = owns(cur, owner) ? 'owned' : 'taken';
-    return undefined;   // an existing claim is never rewritten here (owned: a no-op; taken: refused)
+    if (verdict === 'owned' && restamp && cur.inc !== inc) return { ...cur, inc };
+    return undefined;   // an existing claim is otherwise never rewritten here (owned: a no-op; taken: refused)
   });
   const held = r.snapshot.val();
   if (!owns(held, owner)) return { ok: false, error: 'id_taken' };   // decided on the COMMITTED value, never on the callback's last guess
@@ -48,11 +57,15 @@ async function ownsClaim(db, id, owner) {
   return owns((await db.ref(claimPath(id)).once('value')).val(), owner);
 }
 
-// release a claim this exact owner holds (the id is freed together with the reservation it guards). → true when removed or absent
-async function releaseClaim(db, id, owner) {
-  if (!isStr(id) || !okOwner(owner)) return false;
-  await db.ref(claimPath(id)).transaction((cur) => (cur !== null && owns(cur, owner) ? null : (cur === null ? null : undefined)));
-  return !owns((await db.ref(claimPath(id)).once('value')).val(), owner);
+// release EXACTLY the claim `held` = { kind, brand_id, op_id, inc } — the value its releaser observed under the brand lock, or
+// stamped itself. Decided at commit: a claim of another incarnation (the id was released and allocated again since) is left alone.
+// → true when that claim was removed
+const sameClaim = (cur, held) => owns(cur, held) && cur.inc === held.inc;
+async function releaseClaim(db, id, held) {
+  if (!isStr(id) || !okOwner(held) || !isStr(held.inc)) return false;
+  let removed = false;
+  const r = await db.ref(claimPath(id)).transaction((cur) => { removed = cur !== null && sameClaim(cur, held); return cur === null || removed ? null : undefined; });
+  return removed && r.committed === true;
 }
 
-module.exports = { KINDS, claimPath, SEEDED_PATH, seeded, claimId, ownsClaim, releaseClaim, owns };
+module.exports = { KINDS, claimPath, SEEDED_PATH, seeded, claimId, ownsClaim, releaseClaim, owns, sameClaim };

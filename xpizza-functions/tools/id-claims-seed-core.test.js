@@ -11,6 +11,7 @@ const S = require('../branches/branch-store');
 const { ridCandidates } = require('../branches/rid-alloc');
 const BS = require('../brands/brand-store');
 const C = require('./id-claims-seed-core');
+const { keysOf } = require('../test/_seed-id-claims');
 
 process.on('unhandledRejection', (e) => { const m = /(SEED-[A-Z0-9-]+)/.exec(String((e && e.message) || '')); if (m) console.error(`✗ ${m[1]}`); console.error(e); process.exit(1); });
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
@@ -20,6 +21,9 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
 const input = (b, name) => ({ brand_id: b, location_name: name, phone: '+50499990000', hours: H7, prep_default_min: 20 });
 const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009', hours: H7, prep_default_min: 20, hub_lat: 15.5, hub_lng: -88.0, address_line: 'Calle 9',
   zone: { type: 'circle', radius_km: 5 }, delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false, active: true, active_changed_at: 1, version: 4 };
+// who owns each id, without the incarnation (the seed stamps its own: 'seed')
+const bare = (m) => Object.fromEntries(Object.entries(m || {}).map(([id, c]) => [id, { kind: c.kind, brand_id: c.brand_id, op_id: c.op_id }]));
+const seedInc = (m) => Object.fromEntries(Object.entries(bare(m)).map(([id, c]) => [id, { ...c, inc: 'seed' }]));
 const planOf = (db, fsIds = []) => C.planSeed({ brands: db.get('brands'), restaurants: db.get('restaurants'), reservations: db.get('rid_reservations'), opMaps: db.get('branch_op_ids'), fsIds, claims: db.get('id_claims') });
 
 (async () => {
@@ -47,7 +51,7 @@ const planOf = (db, fsIds = []) => C.planSeed({ brands: db.get('brands'), restau
   await db.ref('id_claims').set(null); await db.ref('id_claims_meta').set(null);
   const FS = ['tb_fund1', 'tb_fund2', 'tb_alfa', 'tb_beta'];
   // the one difference the seed is allowed: a brand with several ops is claimed under the seed op (its creating op is not recoverable)
-  const expected = { ...writersClaims, tb_beta: { kind: 'brand', brand_id: 'tb_beta', op_id: 'seed' } };
+  const expected = seedInc({ ...writersClaims, tb_beta: { kind: 'brand', brand_id: 'tb_beta', op_id: 'seed' } });
 
   // ── 1. the plan ──
   {
@@ -55,7 +59,9 @@ const planOf = (db, fsIds = []) => C.planSeed({ brands: db.get('brands'), restau
     assert.deepStrictEqual([plan.conflicts, plan.uncovered, plan.already], [[], [], 0], 'SEED-PLAN: clean');
     assert.deepStrictEqual(plan.claims, expected, 'SEED-SAME-AS-WRITERS: the seed claims what the real writers hold — every rid for its own op, a single-op brand for its creating op');
     assert.deepStrictEqual([writersClaims.tb_beta.op_id, plan.claims.tb_beta.op_id], ['op1', 'seed'], 'SEED-PLAN: a brand whose creating op cannot be told apart is claimed under the seed op (its old create op then replays as refused — never guessed)');
-    assert.deepStrictEqual([plan.claims.tb_fund1, plan.claims.tb_alfa, plan.claims[a.rid], plan.claims[b1.rid], plan.claims[b.rid], plan.claims[crashRid]],
+    const pc = bare(plan.claims);
+    assert.deepStrictEqual([...new Set(Object.values(plan.claims).map((c) => c.inc))], ['seed'], 'SEED-PLAN: every seeded claim carries the seed\'s own incarnation');
+    assert.deepStrictEqual([pc.tb_fund1, pc.tb_alfa, pc[a.rid], pc[b1.rid], pc[b.rid], pc[crashRid]],
       [{ kind: 'brand', brand_id: 'tb_fund1', op_id: 'seed' }, { kind: 'brand', brand_id: 'tb_alfa', op_id: 'op1' }, { kind: 'location', brand_id: 'tb_alfa', op_id: 'op1' }, { kind: 'location', brand_id: 'tb_beta', op_id: 'op1' }, { kind: 'location', brand_id: 'tb_beta', op_id: 'op2' }, { kind: 'location', brand_id: 'tb_beta', op_id: 'op9' }], 'SEED-PLAN: a founder is ONE claim (brand); a materialized rid, each draft-only rid and a rid held by a reservation alone are claimed for their op');
     assert.deepStrictEqual(C.summary(plan), { to_claim: 8, brands: 4, locations: 4, already_claimed: 0, conflicts: 0, uncovered: 0 }, 'SEED-PLAN: the counts the CLI prints (4 brands — two founders, each ONE claim — and 4 non-legacy rids)');
   }
@@ -106,7 +112,7 @@ const planOf = (db, fsIds = []) => C.planSeed({ brands: db.get('brands'), restau
     const nb = await S.createBrandWithDraft(w, { brandId: b.rid, brandName: 'Otra', input: input(b.rid, 'Centro'), opId: 'opN', callerUid: 'tbadmin', now: ++T, clock: () => T }); assert.ok(nb.ok, `setup — the id becomes a brand: ${JSON.stringify(nb)}`);
     const holder = { kind: 'brand', brand_id: b.rid, op_id: 'opN' };
     const r = await C.applySeed(w, stalePlan, { now: () => 2 });
-    assert.deepStrictEqual([w.get(`id_claims/${b.rid}`), r.conflicts, r.seeded], [holder, 1, false], 'SEED-STALE-PLAN: a claim that exists is never overwritten — the stale plan reports a conflict and the id stays with its holder');
+    assert.deepStrictEqual([bare({ x: w.get(`id_claims/${b.rid}`) }).x, r.conflicts, r.seeded], [holder, 1, false], 'SEED-STALE-PLAN: a claim that exists is never overwritten — the stale plan reports a conflict and the id stays with its holder');
   }
   ok('a stale plan applied after the world moved never overwrites a claim');
 
@@ -116,19 +122,61 @@ const planOf = (db, fsIds = []) => C.planSeed({ brands: db.get('brands'), restau
   const cli = fs.readFileSync(path.join(__dirname, 'id-claims-seed.js'), 'utf8');
   assert.ok(cli.indexOf('requireProject({ requireFlag: true })') > 0 && cli.indexOf('requireProject({ requireFlag: true })') < cli.indexOf('initializeApp'), 'SEED-PROJECT-FIRST');
   assert.deepStrictEqual(cli.match(/\.(set|update|remove|push|transaction)\(/g), null, 'SEED-CLI-NO-WRITE: the CLI itself writes nothing — only applySeed does, behind --apply');
-  assert.ok(/if \(!parsed\.apply\) \{[^}]*process\.exit\(0\)/.test(cli) && (cli.match(/apply: true/g) || []).length === 1 && cli.indexOf('if (!parsed.apply)') < cli.indexOf('apply: true'), 'SEED-DRY-RUN-DEFAULT: without --apply it exits before the one applying run');
+  assert.ok((cli.match(/runSeed\(/g) || []).length === 1 && cli.includes('{ apply: parsed.apply }') && !/apply: true/.test(cli), 'SEED-DRY-RUN-DEFAULT: ONE run, applying only when --apply was parsed');
+  assert.ok(cli.includes("refused === 'writes_enabled'") && cli.includes('keys: shallowKeys(app)'), 'SEED-CLI-SWITCH: the CLI reports the switch refusal and lists keys shallow');
   {
     // the ONE path the CLI and the test worlds share: read → plan → apply
     const FSOF = (ids) => ({ collection: (c) => { assert.strictEqual(c, 'restaurants'); return { listDocuments: async () => ids.map((id) => ({ id })) }; } });
     const fresh = () => { const w = fakeRtdb(JSON.parse(JSON.stringify(db.get(''))), { strict: true }); return w; };
     const held = JSON.parse(JSON.stringify(db.get('id_claims'))); const HN = Object.keys(held).length;   // what the seed + the real writers hold by now
     const dry = fresh(); await dry.ref('id_claims').remove(); await dry.ref('id_claims_meta').remove(); const before = JSON.stringify(dry.get(''));
-    const d = await C.runSeed({ db: dry, fs: FSOF(FS) });
+    const d = await C.runSeed({ db: dry, fs: FSOF(FS), keys: keysOf(dry) });
     assert.deepStrictEqual([d.result, C.summary(d.plan).to_claim, JSON.stringify(dry.get(''))], [null, HN, before], 'SEED-RUN-DRY: the default run plans and writes nothing');
-    const dirty = await C.runSeed({ db: dry, fs: FSOF([...FS, 'tb_huerfano']) }, { apply: true });
+    const dirty = await C.runSeed({ db: dry, fs: FSOF([...FS, 'tb_huerfano']), keys: keysOf(dry) }, { apply: true });
     assert.deepStrictEqual([dirty.result, dirty.plan.uncovered, JSON.stringify(dry.get(''))], [null, ['tb_huerfano'], before], 'SEED-RUN-NOT-CLEAN: an applying run with an uncovered id writes NOTHING — not even the clean claims');
-    const done = await C.runSeed({ db: dry, fs: FSOF(FS) }, { apply: true, now: () => 555 });
-    assert.deepStrictEqual([done.result, dry.get('id_claims'), dry.get('id_claims_meta/seeded')], [{ written: HN, kept: 0, conflicts: 0, seeded: true }, held, { at: 555, claims: HN }], 'SEED-RUN-APPLY: re-seeding from nothing reproduces exactly the claims the seed and the real writers held');
+    // ── the write switch: no writer may run while the seed does (Codex #620 P1-2) ──
+    await dry.ref(C.WRITES_SWITCH).set(true); const onBefore = JSON.stringify(dry.get(''));
+    const onDry = await C.runSeed({ db: dry, fs: FSOF(FS), keys: keysOf(dry) });
+    assert.deepStrictEqual([onDry.writes_on, onDry.result, C.summary(onDry.plan).to_claim], [true, null, HN], 'SEED-SWITCH-ON: a dry run still plans, and says the switch is ON');
+    const onApply = await C.runSeed({ db: dry, fs: FSOF(FS), keys: keysOf(dry) }, { apply: true });
+    assert.deepStrictEqual([onApply.refused, onApply.result, JSON.stringify(dry.get(''))], ['writes_enabled', null, onBefore], 'SEED-SWITCH-ON: --apply with the write switch ON is refused — not one claim, no marker');
+    await dry.ref(C.WRITES_SWITCH).set(false);
+    {
+      // the switch is turned ON while the claims are being written: the discovery may be stale — the marker is NOT written
+      const mid = fakeRtdb(JSON.parse(JSON.stringify(dry.get(''))), { strict: true });
+      mid.hooks[`id_claims/${FS[0]}`] = async () => { await mid.ref(C.WRITES_SWITCH).set(true); };
+      const m = await C.runSeed({ db: mid, fs: FSOF(FS), keys: keysOf(mid) }, { apply: true });
+      assert.deepStrictEqual([m.refused, m.result.seeded, mid.get('id_claims_meta')], ['writes_enabled', false, null], 'SEED-SWITCH-MID: a writer enabled mid-run — no marker (creation stays closed; run again with the switch OFF)');
+    }
+    // ── bounded discovery, once, and still complete (Codex #620 P2-6) ──
+    {
+      const w = fakeRtdb(JSON.parse(JSON.stringify(dry.get(''))), { strict: true });
+      const ROOTS = ['brands', 'branch_op_ids', 'rid_reservations', 'id_claims', 'restaurants'];
+      const listed = []; const read = []; const ref0 = w.ref; const k0 = keysOf(w);
+      const keys = async (p) => { const out = await k0(p); listed.push(p); return out; };
+      let counting = true; w.ref = (p) => { if (counting) read.push(p); return ref0(p); };
+      const r = await C.runSeed({ db: w, fs: FSOF(FS), keys }, { apply: true, now: () => 556 });
+      counting = false;
+      assert.ok(r.result && r.result.seeded, `SEED-BOUNDED: setup — the run seeds: ${JSON.stringify(r.result)}`);
+      assert.deepStrictEqual(listed.slice().sort(), ROOTS.slice().sort(), 'SEED-ONCE: each root is listed exactly once per run (keys only)');
+      assert.deepStrictEqual(read.filter((p) => ROOTS.includes(p)).length, ROOTS.length, 'SEED-BOUNDED: a root is touched only by its one key listing — never downloaded');
+      assert.deepStrictEqual(read.filter((p) => p.startsWith('restaurants/') && !/^restaurants\/[^/]+\/(draft|identity)$/.test(p)), [], 'SEED-BOUNDED: of a restaurant, only its draft and its identity are read');
+      assert.deepStrictEqual(read.filter((p) => !ROOTS.includes(p) && !/^(brands|branch_op_ids|rid_reservations|id_claims)\/[^/]+$/.test(p) && !/^restaurants\/[^/]+\/(draft|identity)$/.test(p) && p !== C.WRITES_SWITCH && p !== 'id_claims_meta/seeded'), [], 'SEED-BOUNDED: every other read is one small record by key');
+      assert.deepStrictEqual(d.plan, planOf(dry, FS), 'SEED-COMPLETE: the bounded discovery plans exactly what reading the whole roots would');
+      // more keys than the bound under any root (or in Firestore): the run stops before anything is planned or written
+      for (const root of ROOTS) {
+        const big = fakeRtdb(JSON.parse(JSON.stringify(dry.get(''))), { strict: true }); const bigBefore = JSON.stringify(big.get(''));
+        const many = async (p) => (p === root ? Array.from({ length: C.MAX_KEYS + 1 }, (_, i) => `k${i}`) : keysOf(big)(p));
+        await assert.rejects(C.runSeed({ db: big, fs: FSOF(FS), keys: many }, { apply: true }), (e) => e.code === 'seed_too_large', `SEED-TOO-LARGE: ${root}`);
+        assert.strictEqual(JSON.stringify(big.get('')), bigBefore, `SEED-TOO-LARGE: nothing written (${root})`);
+      }
+      const bigFs = fakeRtdb(JSON.parse(JSON.stringify(dry.get(''))), { strict: true });
+      await assert.rejects(C.runSeed({ db: bigFs, fs: FSOF(Array.from({ length: C.MAX_KEYS + 1 }, (_, i) => `k${i}`)), keys: keysOf(bigFs) }, { apply: true }), (e) => e.code === 'seed_too_large', 'SEED-TOO-LARGE: Firestore ids');
+      assert.strictEqual(bigFs.get('id_claims'), null, 'SEED-TOO-LARGE: nothing written (Firestore)');
+      await assert.rejects(C.runSeed({ db: bigFs, fs: FSOF(FS) }, { apply: true }), /shallow key lister/, 'SEED-BOUNDED: no key lister, no run (never a whole-root fallback)');
+    }
+    const done = await C.runSeed({ db: dry, fs: FSOF(FS), keys: keysOf(dry) }, { apply: true, now: () => 555 });
+    assert.deepStrictEqual([done.result, dry.get('id_claims'), dry.get('id_claims_meta/seeded'), done.writes_on], [{ written: HN, kept: 0, conflicts: 0, seeded: true }, seedInc(held), { at: 555, claims: HN }, false], 'SEED-RUN-APPLY: re-seeding from nothing reproduces exactly the claims the seed and the real writers held');
   }
   ok('the CLI: only --project and --apply; the project guard before any client; a dry run by default');
 
