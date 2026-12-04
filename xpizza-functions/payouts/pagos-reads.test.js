@@ -31,6 +31,7 @@ const { assertDispatcherCaller } = require('../lib/driver-admin-ops');
 const PC = require('./pagos-core');
 const OPS = require('../ledger/ops');
 const MAP = require('../ledger/payee-map');
+const RC = require('../test/_payouts-recreate');   // the shared re-create transition (Codex #629)
 
 const stored = (v) => { if (v === null || typeof v !== 'object') return v; const o = {}; for (const [k, x] of Object.entries(v)) { const y = stored(x); if (y !== null && !(typeof y === 'object' && !Object.keys(y).length)) o[k] = y; } return o; };
 const T0 = Date.UTC(2026, 11, 7, 18); const H = 3600000; const DAY = 24 * H;
@@ -1211,11 +1212,12 @@ test('NC-ALLOC-ORDER (#625): delete + re-create of the same cash order across ra
   // scheduled, then finds the routing unchanged and holds nothing.
   const orig = { delivered_at: db.getAt('orders/C1/delivered_at'), driver: db.getAt('orders/C1/delivered_by_driver_uid') };
   const recreate = async (wk) => {
-    c.t = DL.weekBounds(wk).start + DAY; await db.ref('orders/C1').remove();
-    placed(db, 'C1', { at: c.t }); await stamp(db, 'C1', c.t);
-    await deliver(db, 'C1', c.t + H);   // the assigned driver's REAL completion batch (status, delivered_at, delivered_by_driver_uid)
-    assert.strictEqual(db.getAt('orders/C1/delivered_by_driver_uid'), orig.driver, 'premise: the same driver completed it');
-    await db.ref('orders/C1/delivered_at').set(orig.delivered_at);   // R7: the dispatcher's overwrite of the now-existing field
+    c.t = DL.weekBounds(wk).start + DAY;
+    // THE shared transition (test/_payouts-recreate.js, Codex #629): the SAME helper test:payouts-fiscal-rules R7 runs under the canonical
+    // rules — delete + re-create, ASSIGN the task, the driver's FULL real completion batch, the dispatcher's delivered_at overwrite
+    await RC.recreateDelivered({ recreate: async () => { await db.ref('orders/C1').remove(); placed(db, 'C1', { at: c.t }); await stamp(db, 'C1', c.t); },
+      dispatcherDb: db, driverDb: db, orderId: 'C1', driverUid: orig.driver, assignedAt: c.t, completedAt: c.t + H, originalDeliveredAt: orig.delivered_at });
+    assert.deepStrictEqual([db.getAt('orders/C1/status'), db.getAt('orders/C1/delivered_by_driver_uid'), db.getAt('orders/C1/delivered_at')], ['delivered', orig.driver, orig.delivered_at], 'premise: delivered by the same driver, at the original time');
     c.t += 2 * H; await EV.runDeriver({ db, clock: () => c.t });
     assert.strictEqual(db.getAt('ledger/evidence_open/C1'), null, `premise: ${wk}: the routing matches the frozen one, nothing held`);
   };
