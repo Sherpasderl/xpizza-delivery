@@ -1205,12 +1205,17 @@ test('NC-ALLOC-ORDER (#625): delete + re-create of the same cash order across ra
   for (const wk of [W1, W2]) await sealWeek(wk);   // quiet weeks
   // the dispatcher's delete (R6), then createOrder's builder + snapshot writer re-create the SAME id (a NEW frozen time ⇒ the rate of that
   // time). The cash evidence froze the order's routing ONCE (cash_due: driver, partition, delivered_at, total), so the dispatcher writes the
-  // ORIGINAL delivery fields back (R7) — the deriver, running as scheduled, then finds the routing unchanged and holds nothing.
-  const orig = { status: db.getAt('orders/C1/status'), delivered_at: db.getAt('orders/C1/delivered_at'), delivered_by_driver_uid: db.getAt('orders/C1/delivered_by_driver_uid') };
+  // ORIGINAL delivery time back (R7, Codex #628: the REAL transition under the canonical rules) — the re-created order is 'new' with no
+  // driver, so the SAME driver is assigned and completes it through the REAL completion batch (delivered_by_driver_uid created by the
+  // driver, as the rules require), then the dispatcher overwrites delivered_at (now existing) with the original. The deriver, running as
+  // scheduled, then finds the routing unchanged and holds nothing.
+  const orig = { delivered_at: db.getAt('orders/C1/delivered_at'), driver: db.getAt('orders/C1/delivered_by_driver_uid') };
   const recreate = async (wk) => {
     c.t = DL.weekBounds(wk).start + DAY; await db.ref('orders/C1').remove();
     placed(db, 'C1', { at: c.t }); await stamp(db, 'C1', c.t);
-    await db.ref('orders/C1').update(orig);   // R7: the dispatcher's edit of the delivery fields
+    await deliver(db, 'C1', c.t + H);   // the assigned driver's REAL completion batch (status, delivered_at, delivered_by_driver_uid)
+    assert.strictEqual(db.getAt('orders/C1/delivered_by_driver_uid'), orig.driver, 'premise: the same driver completed it');
+    await db.ref('orders/C1/delivered_at').set(orig.delivered_at);   // R7: the dispatcher's overwrite of the now-existing field
     c.t += 2 * H; await EV.runDeriver({ db, clock: () => c.t });
     assert.strictEqual(db.getAt('ledger/evidence_open/C1'), null, `premise: ${wk}: the routing matches the frozen one, nothing held`);
   };
