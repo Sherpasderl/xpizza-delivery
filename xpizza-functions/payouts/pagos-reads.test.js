@@ -1189,3 +1189,36 @@ test('CREATED-AT-EDIT (S8b created_at fix): a dispatcher edit of orders/{id}/cre
   const stated = (w) => { const o = bundleW(w.db, w.W1); return [w.s.outcome, noHash(o && o.orders && o.orders.E1), o && o.obligation_cents]; };
   assert.deepStrictEqual(stated(a), stated(b), '🔴 CREATED-AT-EDIT: the payee and the statement');   // pay8b-44 (seal-core)
 });
+
+// NC-ALLOC-ORDER (Codex #625, P2-6; advisor ruling 12-03): two outstanding capacities ARE reachable with the real writers. A dispatcher may
+// DELETE a delivered, offer-free cash order (canonical rules; test:payouts-fiscal-rules R6), and createOrder re-creates the SAME id, so its
+// builder overwrites ledger_alloc/{id} and its frozen time (index.js createOrder, the live path, unchanged: rule 27). Rates by the REAL
+// appender: 10 % ⇒ 20 % from W+3 ⇒ 10 % from W+4. Charged 10 % in W, re-created at 20 % in W+3 (a second charge), re-created at 10 % in
+// W+4 (a reduction) ⇒ newest-first (THE specified allocation) credits W+3; oldest-first or doc_key order would credit W. Pinned here.
+test('NC-ALLOC-ORDER (#625): delete + re-create of the same cash order across rate changes ⇒ two outstanding capacities; the reduction credits the NEWEST invoiced week', async () => {
+  const { c, db } = await world();
+  const { appendRate } = require('../tools/set-commission-rate-core');
+  const W1 = DL.nextWeek(W); const W2 = DL.nextWeek(W1); const W3 = DL.nextWeek(W2); const W4 = DL.nextWeek(W3);
+  await appendRate(db, '_default', { bp: 2000, effective_from: DL.weekBounds(W3).start }, () => 'r20', () => DL.weekBounds(W3).start - 2 * H);
+  await appendRate(db, '_default', { bp: 1000, effective_from: DL.weekBounds(W4).start }, () => 'r10b', () => DL.weekBounds(W4).start - 2 * H);
+  const sealWeek = async (wk) => { const e = DL.weekBounds(wk).end; await nightly(db, c, e); const s = await seal(db, c, wk, e + 5 * H); assert.strictEqual(s.outcome, 'committed', `premise: ${wk} (${s.reason || ''})`); };
+  for (const wk of [W1, W2]) await sealWeek(wk);   // quiet weeks
+  // the dispatcher's delete (R6), then createOrder's builder + snapshot writer re-create the SAME id (a NEW frozen time ⇒ the rate of that
+  // time). The cash evidence froze the order's routing ONCE (cash_due: driver, partition, delivered_at, total), so the dispatcher writes the
+  // ORIGINAL delivery fields back (R7) — the deriver, running as scheduled, then finds the routing unchanged and holds nothing.
+  const orig = { status: db.getAt('orders/C1/status'), delivered_at: db.getAt('orders/C1/delivered_at'), delivered_by_driver_uid: db.getAt('orders/C1/delivered_by_driver_uid') };
+  const recreate = async (wk) => {
+    c.t = DL.weekBounds(wk).start + DAY; await db.ref('orders/C1').remove();
+    placed(db, 'C1', { at: c.t }); await stamp(db, 'C1', c.t);
+    await db.ref('orders/C1').update(orig);   // R7: the dispatcher's edit of the delivery fields
+    c.t += 2 * H; await EV.runDeriver({ db, clock: () => c.t });
+    assert.strictEqual(db.getAt('ledger/evidence_open/C1'), null, `premise: ${wk}: the routing matches the frozen one, nothing held`);
+  };
+  await recreate(W3); await sealWeek(W3);
+  await recreate(W4); await sealWeek(W4);
+  const f = db.getAt(`${SR.ROOT}/fis/${PAYEE}/C1`);
+  assert.ok(f && f.inv && f.inv[W] && f.inv[W3] && f.inv[W3].commission > 0, 'premise: two invoiced weeks for one order (W at 10 %, W+3 the 20 % increment)');
+  const m4 = bundleOf(db, W4).manifest;
+  assert.deepStrictEqual(Object.keys((m4 && m4.ncs) || {}), [FAC(W3)], '🔴 NC-ALLOC-ORDER: the reduction credits the NEWEST invoiced week');
+  assert.deepStrictEqual([f.inv[W3].rem_commission, f.inv[W].rem_commission > 0], [0, true], 'the newest entry spent first, the oldest untouched');
+});

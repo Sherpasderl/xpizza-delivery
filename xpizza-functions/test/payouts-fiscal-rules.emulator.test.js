@@ -7,6 +7,10 @@
  *   R2  a cancelled order can never be re-opened or re-delivered, by anyone (the vanish is permanent: no stated "reappear")
  *   R3  an in-app card (payment_flow) order can never leave delivered (no reopen on the SDK flow)
  *   R4  a dispatcher may REOPEN a delivered cash order (delivered → preparing) — permitted, and the seal CARRIES it (REOPEN-CARRIED)
+ *   R6  a dispatcher may DELETE a delivered, offer-free cash order (never a cancelled or an SDK one): the delete + re-create sequence
+ *       of pagos-reads NC-ALLOC-ORDER (Codex #625)
+ *   R7  a dispatcher may write a delivered cash order's delivered_at / delivered_by_driver_uid (the re-created order's delivery fields
+ *       written back to the originals, so the cash routing freeze holds nothing: NC-ALLOC-ORDER)
  *   R5  orders/{id}/created_at: a dispatcher may edit it (the reason the ledger keys on the FROZEN snapshot time: CREATED-AT-EDIT);
  *       a customer, a driver and a kitchen account may not
  * Run: npm run test:payouts-fiscal-rules
@@ -36,6 +40,7 @@ const T = 1797000000000;
     await db.ref('orders').set({
       tb_cash_cx: order(), tb_cash_re: order(), tb_cash_at: order(), tb_cancelled: order({ status: 'cancelled', cancelled_at: T + 7200000 }),
       tb_sdk: order({ payment_method: 'online', payment_flow: 'sdk_auth_v1', payment_status: 'captured' }),
+      tb_route: order({ delivered_by_driver_uid: 'u_tbfisdrvb000000000000' }),       tb_del: order(), tb_del_cx: order({ status: 'cancelled', cancelled_at: T + 7200000 }), tb_del_sdk: order({ payment_method: 'online', payment_flow: 'sdk_auth_v1', payment_status: 'captured' }),
     });
   });
   const disp = env.authenticatedContext(DISP).database();
@@ -57,6 +62,12 @@ const T = 1797000000000;
   await no('R5: a customer may not', env.authenticatedContext(CUST, { customer: true }).database().ref('orders/tb_cash_at/created_at').set(T));
   await no('R5: a driver may not', env.authenticatedContext(DRV).database().ref('orders/tb_cash_at/created_at').set(T));
   await no('R5: a kitchen account may not', env.authenticatedContext(KIT).database().ref('orders/tb_cash_at/created_at').set(T));
+  // ═══ R6 (Codex #625) ═══ the delete half of the delete + re-create sequence (pagos-reads NC-ALLOC-ORDER): createOrder re-creates the same id
+  await ok('R6: a dispatcher may DELETE a delivered, offer-free cash order', disp.ref('orders/tb_del').remove());
+  await no('R6: … never a cancelled one', disp.ref('orders/tb_del_cx').remove());
+  await no('R6: … never an in-app card (payment_flow) order', disp.ref('orders/tb_del_sdk').remove());
+  // ═══ R7 (Codex #625) ═══ the re-created order's delivery fields written back to the ORIGINAL ones, so the cash routing freeze holds nothing
+  await ok('R7: a dispatcher may write a delivered cash order\'s delivered_at and delivered_by_driver_uid', disp.ref('orders/tb_route').update({ delivered_at: T + 1800000, delivered_by_driver_uid: 'u_tbfisdrva000000000000' }));
 
   await env.cleanup();
   FINISHED = true;

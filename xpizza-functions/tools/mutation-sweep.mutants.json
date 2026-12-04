@@ -51001,5 +51001,39 @@
   "kills_with": [
    "🔴 CREATED-AT-EDIT: the payee and the statement"
   ]
+ },
+ {
+  "id": "pay8b-45",
+  "label": "S8b #625 (restored): the NC allocation runs OLDEST invoiced week first",
+  "slice": "payouts-s8b",
+  "file": "ledger/seal-core.js",
+  "from": "for (const w of Object.keys(rec.inv).sort().reverse()) {",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NC-ALLOC-ORDER",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 NC-ALLOC-ORDER: the reduction credits the NEWEST invoiced week"
+  ],
+  "to": "for (const w of Object.keys(rec.inv).sort()) {"
+ },
+ {
+  "id": "pay8b-46",
+  "label": "S8b #625 (restored): the NC allocation runs in doc_key order",
+  "slice": "payouts-s8b",
+  "file": "ledger/seal-core.js",
+  "from": "for (const w of Object.keys(rec.inv).sort().reverse()) {",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NC-ALLOC-ORDER",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 NC-ALLOC-ORDER: the reduction credits the NEWEST invoiced week"
+  ],
+  "to": "for (const w of Object.keys(rec.inv).sort((a, b) => (rec.inv[a].doc_key < rec.inv[b].doc_key ? -1 : 1))) {"
  }
 ]
