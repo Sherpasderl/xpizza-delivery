@@ -245,6 +245,47 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
     assert.deepStrictEqual(db.reads.filter((p) => p.startsWith('orders') || p === `restaurants/${centro}/draft` || p.startsWith('branch_op_ids/tb_gama/op_tb_gama')), [], `🔴 ${L}: no order read; no draft probe for the member branch's mapping`);
     assert.deepStrictEqual(db.pages.filter((p) => p.path === 'branch_op_ids/tb_gama').map((p) => p.rows <= READS.CAP + 1), [true], `🔴 ${L}: the mappings read is limited`);
   });
+  await cell('ADM-DRAFT-DELETED-MIDWAY: a draft the real deleteBranchDraft removes while the detail is being read — after the mappings snapshot, before that draft is validated — is never listed (Codex #626)', async (L) => {
+    for (const at of ['identity', 'draft']) {   // the delete lands right before the detail's read of the draft's identity / of the draft itself
+      const db = mk(); const fs = makeFs();
+      const centro = await newBrand(db, 'tb_gama', 'Gama', 'Centro'); await materialize(db, centro); await owner(db, 'tb_gama', 'ownerAA'); await activate(db, 'tb_gama', centro);
+      const norte = await draftOf(db, 'tb_gama', 'Norte', 'op_norte'); const sur = await draftOf(db, 'tb_gama', 'Sur', 'op_sur');
+      const before = []; let ran = 0;
+      db.onRead = async (p) => {
+        if (p !== `restaurants/${norte}/${at}`) { before.push(p); return; }
+        db.onRead = null; ran += 1;
+        must(await S.deleteBranchDraft(db, { rid: norte, brandId: 'tb_gama', now: ++T, clock: () => T }), 'delete norte');
+      };
+      const r = await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }));
+      assert.ok(ran === 1 && before.includes('branch_op_ids/tb_gama') && db.get(`restaurants/${norte}`) === null && db.get('branch_op_ids/tb_gama/op_norte') === null,
+        `setup (${at}) — the real delete ran once, AFTER the mappings snapshot, and removed the draft and its mapping`);
+      assert.deepStrictEqual([r.status, r.body.branches.map((b) => [b.rid, b.lifecycle])], [200, [[centro, 'active'], [sur, 'draft']].sort((a, z) => (a[0] < z[0] ? -1 : 1))],
+        `🔴 ${L}: deleted before the ${at} read ⇒ not listed`);
+    }
+  });
+  await cell('ADM-MATERIALIZE-MIDWAY: a draft the real materialize turns into a branch while the detail is being read — after its identity read (absent), before its draft read (now absent) — is never listed as a draft and never twice; a later draft is missing from that ONE response and is there on the next', async (L) => {
+    const rows = (r) => [r.status, r.body.branches.map((b) => [b.rid, b.lifecycle])];
+    const sorted = (a) => a.sort((x, z) => (x[0] < z[0] ? -1 : 1));
+    // (1) a 2nd draft (the brand record does not list it yet)
+    const db = mk(); const fs = makeFs();
+    const centro = await newBrand(db, 'tb_gama', 'Gama', 'Centro'); await materialize(db, centro); await owner(db, 'tb_gama', 'ownerAA'); await activate(db, 'tb_gama', centro);
+    const norte = await draftOf(db, 'tb_gama', 'Norte', 'op_norte'); const sur = await draftOf(db, 'tb_gama', 'Sur', 'op_sur');
+    let ran = 0; const before = [];
+    db.onRead = async (p) => { if (p !== `restaurants/${norte}/draft`) { before.push(p); return; } db.onRead = null; ran += 1; await materialize(db, norte); };
+    const r = await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }));
+    assert.ok(ran === 1 && before.includes(`restaurants/${norte}/identity`) && db.get(`restaurants/${norte}/draft`) == null && db.get(`restaurants/${norte}/identity`) != null,
+      'setup — the real materialize ran once, between the identity read and the draft read');
+    assert.deepStrictEqual(rows(r), [200, sorted([[centro, 'active'], [sur, 'draft']])], `🔴 ${L}: not a draft any more, and not listed from a record read before it was staged — absent from this one response`);
+    assert.deepStrictEqual(rows(await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }))), [200, sorted([[centro, 'active'], [norte, 'staged'], [sur, 'draft']])], `🔴 ${L}: the next load lists it, once, as staged`);
+    // (2) a new brand's FIRST branch (the record lists it staged while it is still a draft)
+    const d2 = mk(); const f2 = makeFs();
+    const uno = await newBrand(d2, 'tb_gama', 'Gama', 'Centro');
+    let ran2 = 0;
+    d2.onRead = async (p) => { if (p !== `restaurants/${uno}/draft`) return; d2.onRead = null; ran2 += 1; await materialize(d2, uno); };
+    const r2 = await get(deps(d2, f2), req('t_admin', { brand_id: 'tb_gama' }));
+    assert.strictEqual(ran2, 1, 'setup — materialize ran between the two reads');
+    assert.deepStrictEqual(rows(r2), [200, [[uno, 'staged']]], `🔴 ${L}: a first branch materialized midway is listed ONCE, as staged`);
+  });
   await cell('ADM-CAP: a brand at the cap (100 branch records) is served; one more ⇒ the list row says total: null (never a wrong number) and the detail refuses brand_too_large', async (L) => {
     const db = mk(); await newBrand(db, 'tb_gama', 'Gama', 'Centro');
     for (let i = 1; i < READS.CAP; i++) await draftOf(db, 'tb_gama', `Rama ${i}`, `op_r${i}`);

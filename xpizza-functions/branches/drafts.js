@@ -19,7 +19,14 @@ function boundDraft(brandId, rid, draft, identity, mapping) {
 // snapshot, with no further mapping read (Codex #622: the detail read is ONE mappings read per brand, whatever its drafts).
 async function draftBinding(db, brandId, rid, maps) {
   if (!isBrandId(brandId) || !isBrandId(rid)) return { ok: false };
-  const [draft, identity] = [await val(db, `restaurants/${rid}/draft`), await val(db, `restaurants/${rid}/identity`)];
+  // READ ORDER. Without a snapshot: draft, identity, then the mapping — the mapping is the last thing a delete removes, so it is
+  // the freshest witness. WITH a snapshot the mapping was read earlier, so the DRAFT is read last instead (identity before it):
+  // deleteBranchDraft removes the draft BEFORE the mapping, and materialize removes it as the identity lands, so a draft still
+  // there at the last read was bound for the whole span since the snapshot — a draft deleted meanwhile is never listed (Codex #626).
+  const snap = maps !== undefined;
+  const early = snap ? await val(db, `restaurants/${rid}/identity`) : undefined;
+  const draft = await val(db, `restaurants/${rid}/draft`);
+  const identity = snap ? early : await val(db, `restaurants/${rid}/identity`);
   if (!isObj(draft) || typeof draft.op_id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(draft.op_id)) return { ok: false };
   const mapping = maps === undefined ? await val(db, `branch_op_ids/${brandId}/${draft.op_id}`)
     : (isObj(maps) && Object.prototype.hasOwnProperty.call(maps, draft.op_id) ? maps[draft.op_id] : null);
