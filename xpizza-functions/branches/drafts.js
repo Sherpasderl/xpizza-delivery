@@ -15,11 +15,14 @@ function boundDraft(brandId, rid, draft, identity, mapping) {
     && isObj(mapping) && mapping.rid === rid;
 }
 
-async function draftBinding(db, brandId, rid) {
+// `maps` = the brand's op-id mappings when the caller has ALREADY read them: the binding is then checked against that one
+// snapshot, with no further mapping read (Codex #622: the detail read is ONE mappings read per brand, whatever its drafts).
+async function draftBinding(db, brandId, rid, maps) {
   if (!isBrandId(brandId) || !isBrandId(rid)) return { ok: false };
   const [draft, identity] = [await val(db, `restaurants/${rid}/draft`), await val(db, `restaurants/${rid}/identity`)];
   if (!isObj(draft) || typeof draft.op_id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(draft.op_id)) return { ok: false };
-  const mapping = await val(db, `branch_op_ids/${brandId}/${draft.op_id}`);
+  const mapping = maps === undefined ? await val(db, `branch_op_ids/${brandId}/${draft.op_id}`)
+    : (isObj(maps) && Object.prototype.hasOwnProperty.call(maps, draft.op_id) ? maps[draft.op_id] : null);
   return boundDraft(brandId, rid, draft, identity, mapping) ? { ok: true, draft, mapping } : { ok: false };
 }
 
@@ -36,7 +39,7 @@ async function draftsOfBrand(db, brandId, { onSkip = () => {}, maps: given, skip
   for (const [opId, mp] of Object.entries(isObj(maps) ? maps : {})) {
     if (!isObj(mp) || typeof mp.rid !== 'string' || !isBrandId(mp.rid)) continue;
     if (skip(mp.rid)) continue;
-    const b = await draftBinding(db, brandId, mp.rid);
+    const b = await draftBinding(db, brandId, mp.rid, given);   // only a caller-supplied snapshot replaces the per-draft mapping read; every other caller is unchanged
     if (!b.ok) continue;
     if (b.draft.op_id !== opId) { onSkip({ kind: 'alias_mapping', op_id: opId, rid: mp.rid }); continue; }
     if (seen.has(mp.rid)) continue;

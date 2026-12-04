@@ -236,11 +236,12 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
     const db = mk(); const fs = makeFs();
     const centro = await newBrand(db, 'tb_gama', 'Gama', 'Centro'); await materialize(db, centro); await owner(db, 'tb_gama', 'ownerAA'); await activate(db, 'tb_gama', centro);
     const norte = await draftOf(db, 'tb_gama', 'Norte', 'op_norte');
+    const more = []; for (let i = 0; i < 9; i++) more.push(await draftOf(db, 'tb_gama', `Rama ${i}`, `op_r${i}`));   // 10 drafts in all
     await db.ref('orders').update({ o1: { restaurant_id: centro, status: 'preparing' } });   // a live order: the read must not look
     db.reads.length = 0;
     const r = await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }));
-    assert.deepStrictEqual([r.status, r.body.branches.map((b) => [b.rid, b.lifecycle])], [200, [[centro, 'active'], [norte, 'draft']].sort((a, z) => (a[0] < z[0] ? -1 : 1))], `🔴 ${L}: non-vacuity — both rows`);
-    assert.strictEqual(db.reads.filter((p) => p === 'branch_op_ids/tb_gama').length, 1, `🔴 ${L}: the mappings are read once`);
+    assert.deepStrictEqual([r.status, r.body.branches.map((b) => [b.rid, b.lifecycle])], [200, [[centro, 'active'], [norte, 'draft'], ...more.map((rid) => [rid, 'draft'])].sort((a, z) => (a[0] < z[0] ? -1 : 1))], `🔴 ${L}: non-vacuity — the member and all 10 drafts`);
+    assert.deepStrictEqual(db.reads.filter((p) => p.startsWith('branch_op_ids/')), ['branch_op_ids/tb_gama'], `🔴 ${L}: ONE mappings read for the whole brand — no per-draft mapping read (10 drafts)`);
     assert.deepStrictEqual(db.reads.filter((p) => p.startsWith('orders') || p === `restaurants/${centro}/draft` || p.startsWith('branch_op_ids/tb_gama/op_tb_gama')), [], `🔴 ${L}: no order read; no draft probe for the member branch's mapping`);
     assert.deepStrictEqual(db.pages.filter((p) => p.path === 'branch_op_ids/tb_gama').map((p) => p.rows <= READS.CAP + 1), [true], `🔴 ${L}: the mappings read is limited`);
   });
