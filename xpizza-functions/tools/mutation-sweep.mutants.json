@@ -51004,35 +51004,33 @@
  },
  {
   "id": "pay8b-45",
-  "label": "S8b #625 (restored): the NC allocation runs OLDEST invoiced week first",
+  "label": "S8b #625 (restored): the NC allocation runs OLDEST invoiced week first [#630: killed under the canonical rules, test:payouts-fiscal-rules A1]",
   "slice": "payouts-s8b",
   "file": "ledger/seal-core.js",
   "from": "for (const w of Object.keys(rec.inv).sort().reverse()) {",
   "command": [
-   "node",
-   "--test",
-   "--test-name-pattern=^NC-ALLOC-ORDER",
-   "payouts/pagos-reads.test.js"
+   "npm",
+   "run",
+   "test:payouts-fiscal-rules"
   ],
   "kills_with": [
-   "🔴 NC-ALLOC-ORDER: the reduction credits the NEWEST invoiced week"
+   "🔴 NC-ALLOC-ORDER (rules): the reduction credits the NEWEST invoiced week"
   ],
   "to": "for (const w of Object.keys(rec.inv).sort()) {"
  },
  {
   "id": "pay8b-46",
-  "label": "S8b #625 (restored): the NC allocation runs in doc_key order",
+  "label": "S8b #625 (restored): the NC allocation runs in doc_key order [#630: killed under the canonical rules, test:payouts-fiscal-rules A1]",
   "slice": "payouts-s8b",
   "file": "ledger/seal-core.js",
   "from": "for (const w of Object.keys(rec.inv).sort().reverse()) {",
   "command": [
-   "node",
-   "--test",
-   "--test-name-pattern=^NC-ALLOC-ORDER",
-   "payouts/pagos-reads.test.js"
+   "npm",
+   "run",
+   "test:payouts-fiscal-rules"
   ],
   "kills_with": [
-   "🔴 NC-ALLOC-ORDER: the reduction credits the NEWEST invoiced week"
+   "🔴 NC-ALLOC-ORDER (rules): the reduction credits the NEWEST invoiced week"
   ],
   "to": "for (const w of Object.keys(rec.inv).sort((a, b) => (rec.inv[a].doc_key < rec.inv[b].doc_key ? -1 : 1))) {"
  }

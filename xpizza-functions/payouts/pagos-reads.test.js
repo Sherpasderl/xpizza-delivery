@@ -55,16 +55,18 @@ function placed(db, id, { method = 'cash', at = T0, mode = 'app', rid = 'x_pizza
   for (const [p, v] of Object.entries(u)) if (p.startsWith('orders/') || p.startsWith('ledger_alloc/')) db.setAt(p, stored(v));
   return rec;
 }
-async function deliver(db, id, at) {
-  const DC = await import('../../xpizza-driver/driver-complete.js');
-  const u = DC.buildCompleteTaskUpdates({ driverId: DRIVER, taskId: `${id}_delivery`, task: { type: DC.TASK_TYPE.DELIVERY, status: 'accepted', order_id: id }, allTasks: {}, now: at });
-  for (const [p, v] of Object.entries(u)) if (p.startsWith(`orders/${id}/`)) db.setAt(p, v);
+// every delivery is the REAL transition (Codex #630): the dispatcher-maintained driver record (Central writes it, with its name — the
+// canonical drivers/$uid validator), then the shared completeDelivery: the dispatcher ASSIGNS the task and the driver applies the FULL real
+// completion batch (test/_payouts-recreate.js — the SAME helper test:payouts-fiscal-rules runs under the canonical rules). No partial batch.
+async function delivered(db, id, at) {
+  if (!db.getAt(`drivers/${DRIVER}/name`)) await db.ref(`drivers/${DRIVER}`).update({ name: 'Repartidor Uno', status: 'available' });
+  await RC.completeDelivery({ dispatcherDb: db, driverDb: db, orderId: id, driverUid: DRIVER, assignedAt: at - H / 2, completedAt: at });
 }
 const callables = (db, c) => makeEvidenceCallables({ getDatabase: () => db, getAuth: () => ({ getUser: async () => ({ disabled: false }) }), HttpsError, assertDispatcherCaller, clock: () => c.t });
 const asCentral = { auth: { uid: CENTRAL, token: {} } };
 const project = async (db, c, id, bp = 1000) => { await RB.rebuildOrder(db, id, { settings: RATE(bp), now: c.t }); return db.getAt(`ledger/orders/${id}`); };
 async function cashOrder(db, c, id, { at = T0, handoff = true, rid = 'x_pizza' } = {}) {
-  placed(db, id, { at, rid }); await stamp(db, id, at, rid); await deliver(db, id, at + H); c.t = at + 2 * H;
+  placed(db, id, { at, rid }); await stamp(db, id, at, rid); await delivered(db, id, at + H); c.t = at + 2 * H;
   const total = PJ.foodParts(db.getAt(`ledger_alloc/${id}`)).total;
   if (handoff) await callables(db, c).recordCashHandoff({ ...asCentral, data: { driver_uid: DRIVER, order_ids: [id], received_cents: total, handoff_id: `ho_${id}_000001` } });
   await EV.runDeriver({ db, clock: () => c.t });
@@ -439,7 +441,7 @@ test('ST-PAGES (Codex #599 P3): adjustments and carried orders page over the IMM
 
 test('ST-CAP (Codex #599 P3): 52 carried orders ⇒ getStatement serves the first 50 with a cursor, reads ≤ 50 labels, and the count stays 52', async () => {
   const { c, db } = await world({ setup: async (db2, c2) => {
-    for (let i = 0; i < 51; i++) { const id = `K${String(i).padStart(2, '0')}`; placed(db2, id, { at: T0 + 3 * DAY }); await stamp(db2, id, T0 + 3 * DAY); await deliver(db2, id, T0 + 3 * DAY + H); }
+    for (let i = 0; i < 51; i++) { const id = `K${String(i).padStart(2, '0')}`; placed(db2, id, { at: T0 + 3 * DAY }); await stamp(db2, id, T0 + 3 * DAY); await delivered(db2, id, T0 + 3 * DAY + H); }
     c2.t = T0;
   } });
   const k = counted(db);
@@ -1168,7 +1170,7 @@ async function editWorld(edit) {
   const W1 = DL.nextWeek(W); const at = DL.weekBounds(W1).start + DAY;
   placed(db, 'E1', { at }); await stamp(db, 'E1', at);
   if (edit) await db.ref('orders/E1').update({ created_at: T0 - 40 * DAY });   // the dispatcher's edit (permitted: test:payouts-fiscal-rules R5)
-  await deliver(db, 'E1', at + H); c.t = at + 2 * H; await handoff(db, c, 'E1'); await EV.runDeriver({ db, clock: () => c.t });
+  await delivered(db, 'E1', at + H); c.t = at + 2 * H; await handoff(db, c, 'E1'); await EV.runDeriver({ db, clock: () => c.t });
   const e = DL.weekBounds(W1).end; await nightly(db, c, e);
   const s = await seal(db, c, W1, e + 5 * H);
   return { ...w, W1, s };

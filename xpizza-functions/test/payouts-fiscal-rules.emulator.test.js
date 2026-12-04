@@ -85,6 +85,93 @@ const T = 1797000000000;
   if (!(after && after.status === 'delivered' && after.delivered_by_driver_uid === DRV && after.delivered_at === T + 1800000)) throw new Error('🔴 R7: the re-created order did not end delivered by the driver at the original time');
   console.log(`  ok ${++n} R7: the re-created order ends delivered, by the assigned driver, at the original time`);
 
+  // ═══ A1 NC-ALLOC-ORDER — STATE TRANSFER under the canonical rules (Codex #625 → #630, advisor ruling: THE proof of the allocation order) ═══
+  // The emulator runs on the REAL server clock, and two server guarantees need SIMULATED time: S2's payee appender takes an entry only after
+  // its own recording (payout-payee-core: from > recorded_at) and the seal stamps its cut with the server time (seal-run: sealed_at TS). So
+  // every SERVER step runs the real server writers in the honest in-memory model on controlled time — createOrder's builder + the
+  // allocation snapshot, the payee + rate appenders, S3's handoff callable + deriver, the nightly rebuild, the seal — and EVERY CLIENT step
+  // goes through asClient(): the WHOLE in-memory root is copied into the emulator, the steps run there AS their actors under the canonical
+  // rules (a rejected write fails the scenario), the WHOLE root is copied back. Client steps: Central's driver record (the dispatcher-
+  // maintained drivers/{uid} with its name), the dispatcher's task assignment, the driver's FULL completion batch, the dispatcher's delete
+  // and delivered_at restore — through test/_payouts-recreate.js, the SAME helper the in-memory smoke cell uses.
+  // 10 % in W, re-created at 20 % in W+3, re-created at 10 % in W+4 ⇒ the W+4 NC credits W+3 (newest first).
+  {
+    const { makeHonestDb } = require('../_honest-rtdb-model');
+    const DL = require('../driver-ledger/ledger-core'); const SC = require('../ledger/seal-core'); const SR = require('../ledger/seal-run');
+    const RB = require('../ledger/rebuild'); const EV = require('../ledger/evidence'); const PJ = require('../ledger/projector'); const LA = require('../ledger/alloc-snapshot');
+    const P = require('../delivery/delivery-pricing'); const DW = require('../delivery/delivery-wire'); const { buildCreateOrderUpdates } = require('../create-order-build');
+    const MAPCORE = require('../tools/payout-payee-core'); const { appendRate } = require('../tools/set-commission-rate-core');
+    const { makeEvidenceCallables } = require('../payouts/evidence-callables'); const { assertDispatcherCaller } = require('../lib/driver-admin-ops');
+    class HttpsError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+    const H = 3600000; const DAY = 24 * H; const T0 = Date.UTC(2026, 11, 7, 18); const OWNER = 'owner@example.com'; const PAYEE = 'p_xpizza'; const OID = 'tb_alloc_c1';
+    const W = DL.weekOf(T0); const W1 = DL.nextWeek(W); const W2 = DL.nextWeek(W1); const W3 = DL.nextWeek(W2); const W4 = DL.nextWeek(W3);
+    const FAC = (wk) => SC.docKeyOf('factura', PAYEE, wk);
+    const c = { t: T0 - 31 * DAY }; const clock = () => c.t;
+    const mem = makeHonestDb({ dispatchers: { [DISP]: { name: 'Central' } } }, { now: clock });   // the server world, on controlled time
+    const stored = (v) => { if (v === null || typeof v !== 'object') return v; const o = {}; for (const [k, x] of Object.entries(v)) { const y = stored(x); if (y !== null && !(typeof y === 'object' && !Object.keys(y).length)) o[k] = y; } return o; };
+    // THE transfer: the WHOLE in-memory root into the emulator, the client steps AS their actors under the canonical rules, the WHOLE root back
+    const asClient = async (steps) => {
+      await asAdmin((db) => db.ref('/').set(mem.root));
+      await steps();
+      const back = await asAdmin(async (db) => (await db.ref('/').once('value')).val());
+      mem.setAt('', back || {});
+    };
+    const builderUpdates = (at) => {   // createOrder's REAL builder + its allocation snapshot, as index.js composes them
+      const ctx = P.storedCtx({ delivery_snapshot: { mode: 'delivery', policy_version: 1, km: 3.2, band: 1, promo: null }, delivery_cents: 4000, promo_discount_cents: 0, tip_cents: 1000 });
+      const bd = DW.withDelivery({ ctx }, { total_cents: 30000, subtotal_cents: 26087, tax_cents: 3913 });
+      const u = buildCreateOrderUpdates({ orderId: OID, orderType: 'delivery', now: at, trackingToken: `tk${OID}`, total: bd.total_cents / 100, lat: 14.07, lng: -87.19,
+        fields: { customer_name: 'Cli', customer_phone: '50411112222', items_text: '2x Margherita', notes: '', payment_method: 'cash', address_detected: 'Col. Centro', address_details: 'casa', address_area: 'Centro' },
+        hubSnap: { hub_lat: 1, hub_lng: 2, restaurant_name: 'R', restaurant_phone: '1' }, restaurantId: 'x_pizza', priceBreakdown: bd, facturaPriced: { items: null }, cashTenderedCents: 50000 });
+      u[LA.allocPath(OID)] = stored(LA.snapshotOf(u[`orders/${OID}`], LA.modeOf({ body: { entry_mode: 'app' }, clientHdr: { app: 'capp', deployment: 'orders-app' } })));
+      const w = {}; for (const [p, v] of Object.entries(u)) if (p.startsWith('orders/') || p.startsWith('ledger_alloc/')) w[p] = stored(v);
+      return w;
+    };
+    const drvDb = env.authenticatedContext(DRV).database();
+    const sealWeek = async (wk) => {
+      const e = DL.weekBounds(wk).end; c.t = e + 3 * H; await RB.runNightly({ db: mem, clock }, { slot: 'run' });
+      c.t = e + 5 * H; const s = await SR.sealAttempt({ db: mem, clock }, { payee: PAYEE, week: wk });
+      if (s.outcome !== 'committed') throw new Error(`🔴 A1 premise: ${wk} sealed ${s.outcome} ${s.reason || ''}`);
+    };
+    // server: the payee map + record (S2's REAL appenders), the rates (the REAL appender), live_from
+    await MAPCORE.appendMap(mem, { rid: 'x_pizza', payee: PAYEE, from: T0 - 30 * DAY }, OWNER, clock);
+    await MAPCORE.appendRev(mem, PAYEE, { razon_social: 'Pizzas S.A.', rtn: '08011999123456', address: 'Col. Centro', billing_email: 'pagos@x.hn', bank: { bank_name: 'BAC', account_type: 'ahorro', account_number: '000123456789', holder: 'X' } }, OWNER);
+    await appendRate(mem, '_default', { bp: 1000, effective_from: T0 - 20 * DAY }, () => 'r10', () => T0 - 25 * DAY);
+    await appendRate(mem, '_default', { bp: 2000, effective_from: DL.weekBounds(W3).start }, () => 'r20', () => DL.weekBounds(W3).start - 2 * H);
+    await appendRate(mem, '_default', { bp: 1000, effective_from: DL.weekBounds(W4).start }, () => 'r10b', () => DL.weekBounds(W4).start - 2 * H);
+    mem.setAt(`${SR.ROOT}/live_from/${PAYEE}`, DL.weekBounds(W).start);
+    // client: Central writes the driver's record WITH its name (the dispatcher-maintained drivers/{uid} node)
+    await asClient(() => ok('A1: Central writes the driver\'s record with its name (canonical rules)', disp.ref(`drivers/${DRV}`).update({ name: 'Repartidor Uno', status: 'available' })));
+    // W: server places the order; client: assign + the FULL completion batch; server: the handoff, the deriver; seals W..W+2
+    c.t = T0; await mem.ref().update(builderUpdates(T0));
+    await asClient(() => ok('A1: W — the dispatcher assigns, the driver completes with the FULL batch (canonical rules)',
+      RC.completeDelivery({ dispatcherDb: disp, driverDb: drvDb, orderId: OID, driverUid: DRV, assignedAt: T0 + H / 2, completedAt: T0 + H })));
+    const orig = mem.getAt(`orders/${OID}/delivered_at`);
+    c.t = T0 + 2 * H;
+    const CB = makeEvidenceCallables({ getDatabase: () => mem, getAuth: () => ({ getUser: async () => ({ disabled: false }) }), HttpsError, assertDispatcherCaller, clock });
+    await CB.recordCashHandoff({ auth: { uid: DISP, token: {} }, data: { driver_uid: DRV, order_ids: [OID], received_cents: PJ.foodParts(mem.getAt(`ledger_alloc/${OID}`)).total, handoff_id: `ho_${OID}_000001` } });
+    await EV.runDeriver({ db: mem, clock }); await sealWeek(W); await sealWeek(W1); await sealWeek(W2);
+    // W+3 and W+4: client delete; server re-create (the builder); client: the NEGATIVE step, then assign + full batch + delivered_at restore
+    for (const wk of [W3, W4]) {
+      c.t = DL.weekBounds(wk).start + DAY; const at = c.t;
+      await asClient(() => ok(`A1: ${wk} — the dispatcher deletes the delivered cash order (canonical rules)`, disp.ref(`orders/${OID}`).remove()));
+      await mem.ref().update(builderUpdates(at));   // createOrder re-creates the SAME id (server)
+      await asClient(async () => {
+        await no(`A1: ${wk} — the transfer ENFORCES the rules: a dispatcher cannot put a driver on the re-created order`, disp.ref(`orders/${OID}/delivered_by_driver_uid`).set(DRV));
+        await ok(`A1: ${wk} — assign + the FULL batch + the delivered_at restore (canonical rules)`, RC.recreateDelivered({ recreate: async () => {}, dispatcherDb: disp, driverDb: drvDb,
+          orderId: OID, driverUid: DRV, assignedAt: at + H / 2, completedAt: at + H, originalDeliveredAt: orig }));
+      });
+      c.t = at + 2 * H; await EV.runDeriver({ db: mem, clock });
+      if (mem.getAt(`ledger/evidence_open/${OID}`) !== null) throw new Error(`🔴 A1 premise: ${wk}: the cash routing must match the frozen one (held ${JSON.stringify(mem.getAt(`ledger/evidence_open/${OID}`))})`);
+      await sealWeek(wk);
+    }
+    const f = mem.getAt(`${SR.ROOT}/fis/${PAYEE}/${OID}`);
+    const m4 = mem.getAt(`${SR.ROOT}/bundle/${PAYEE}/${W4}/${mem.getAt(`${SR.ROOT}/payees/${PAYEE}/chain/${W4}/build_id`)}/manifest`);
+    if (!(f && f.inv && f.inv[W] && f.inv[W3] && f.inv[W3].commission > 0 && FAC(W) < FAC(W3))) throw new Error(`🔴 A1 premise: two invoiced weeks for one order, FAC(W) < FAC(W3) (${JSON.stringify(f && f.inv && Object.keys(f.inv))})`);
+    const credited = Object.keys((m4 && m4.ncs) || {});
+    if (JSON.stringify(credited) !== JSON.stringify([FAC(W3)])) throw new Error(`🔴 NC-ALLOC-ORDER (rules): the reduction credits the NEWEST invoiced week (got ${JSON.stringify(credited)})`);
+    console.log(`  ok ${++n} NC-ALLOC-ORDER (rules): two outstanding capacities from the real writers, every client write under the canonical rules; the W+4 NC credits W+3, the newest invoiced week`);
+  }
+
   await env.cleanup();
   FINISHED = true;
   console.log(`\npayouts-fiscal-rules: OK (${n})`);
