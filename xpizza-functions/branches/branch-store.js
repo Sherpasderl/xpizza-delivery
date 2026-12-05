@@ -55,6 +55,15 @@ const newCallId = (p) => `${p}_${crypto.randomUUID()}`;
 // a writer's optional AUDIT participant (G6 S2): { state(node) → 'void' | 'proved' | 'none', stamp(next, node, { prior_rev, new_rev }) → next
 // carrying the proof }, built by admin/audit.js for ONE attempt. This module only gives it a place in the writer's own transaction.
 const proofOf = (ctx) => (isObj(ctx) && isObj(ctx.proof) && typeof ctx.proof.state === 'function' && typeof ctx.proof.stamp === 'function' ? ctx.proof : null);
+// THE BINDING (Codex #636 P1): an op a Sherpa-admin attempt runs carries that attempt's audit key in its durable record
+// (brand_ops/{brand}/audit_key — beside the inputs, never in them: a joining attempt replaces it with its own). Whoever finishes
+// the op later WITHOUT a participant of its own — the CLI's resume, a CLI retry — acts as that attempt: a void there refuses
+// `audit_voided` with nothing written, otherwise the attempt's proof is written with the change. A record with no binding (an op
+// the CLI started, or one from before S2) runs unaudited, as before.
+const AUDIT_KEY_RE = /^[a-z0-9]{20}$/;
+const auditKeyOf = (ctx) => { const p = proofOf(ctx); return p && typeof p.key === 'string' && AUDIT_KEY_RE.test(p.key) ? p.key : null; };
+const AUDIT_PROOF = require('../admin/audit-proof');   // a leaf
+const boundProof = (ctx, op) => proofOf(ctx) || (typeof op.audit_key === 'string' ? AUDIT_PROOF.proofFor(op.audit_key) : null);
 
 // ── the brand lock (durable op record) ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -63,14 +72,14 @@ const clockOf = (now, clock) => { if (typeof clock === 'function') return clock;
 
 // take brand_ops/{brand}: create it (a new op, with inputs), take over THIS op after its holder's lease expired (same kind + inputs,
 // or a resume), else brand_busy (another op — live, or interrupted and waiting for `resume`)
-async function acquire(db, brandId, { kind, inputs, at }, callId, clk) {
+async function acquire(db, brandId, { kind, inputs, at }, callId, clk, auditKey = null) {
   const hash = hashOf(inputs);
   const now = clk();
   const lease = { call_id: callId, until: now + LEASE_MS };
   let holder = null; let takeover = false;
   const r = await txn(db, lockPath(brandId), (cur, stop) => {
     holder = null; takeover = false;
-    if (cur == null) return inputs ? { kind, op_id: callId, brand_id: brandId, inputs, payload_hash: hash, at, lease, step: 'start', started_at: now, updated_at: now } : stop('no_op');
+    if (cur == null) return inputs ? { kind, op_id: callId, brand_id: brandId, inputs, payload_hash: hash, at, lease, step: 'start', started_at: now, updated_at: now, ...(auditKey ? { audit_key: auditKey } : {}) } : stop('no_op');
     // a record no op wrote (e.g. a manual console edit) fails CLOSED: never run, never overwritten — the brand stays busy for a human
     if (!validRecord(cur, brandId)) {
       if (!inputs) return stop('bad_op_record');
@@ -79,7 +88,7 @@ async function acquire(db, brandId, { kind, inputs, at }, callId, clk) {
     const live = isObj(cur.lease) && cur.lease.call_id !== callId && Number.isFinite(cur.lease.until) && cur.lease.until > now;
     if (live || (inputs && (cur.kind !== kind || cur.payload_hash !== hash))) { holder = { kind: cur.kind, interrupted: !live }; return stop('brand_busy'); }
     takeover = true;   // re-entering an interrupted op: an earlier holder of it may still be alive
-    return { ...cur, lease, updated_at: now };
+    return { ...cur, lease, updated_at: now, ...(auditKey ? { audit_key: auditKey } : {}) };   // a joining admin attempt binds the op to ITS key
   });
   if (r.stop === 'brand_busy') return { error: { ok: false, error: 'brand_busy', brand: brandId, holder: holder ? holder.kind : null, interrupted: !!(holder && holder.interrupted) } };
   if (r.stop === 'bad_op_record') return { error: { ok: false, error: 'bad_op_record', brand: brandId } };
@@ -107,6 +116,7 @@ function validRecord(cur, brandId) {
   if (!isObj(cur) || !isStr(cur.op_id) || cur.brand_id !== brandId || !isStr(cur.payload_hash) || !isStr(cur.step)) return false;
   if (!Object.prototype.hasOwnProperty.call(STEPS, cur.kind) || !Object.prototype.hasOwnProperty.call(INPUTS_OK, cur.kind)) return false;
   if (cur.kind === 'create_draft' && cur.inputs && cur.inputs.draft && cur.inputs.draft.brand_id !== brandId) return false;
+  if (cur.audit_key !== undefined && !(typeof cur.audit_key === 'string' && AUDIT_KEY_RE.test(cur.audit_key))) return false;   // a binding no writer wrote: fail closed
   return INPUTS_OK[cur.kind](cur.inputs);
 }
 // the fence: the record is still THIS op (op_id) and THIS caller still holds its lease
@@ -139,7 +149,7 @@ const removeOwned = (db, path, mine) => txn(db, path, (cur) => (cur != null && m
 async function runOp(db, brandId, spec, callId, now, clock, ctx = {}) {
   if (typeof brandId !== 'string' || !brandId) return { ok: false, error: 'not_a_branch' };
   const clk = clockOf(now, clock);
-  const a = await acquire(db, brandId, spec, callId, clk);
+  const a = await acquire(db, brandId, spec, callId, clk, auditKeyOf(ctx));
   if (a.error) return a.error;
   return STEPS[a.op.kind](db, a.op, callId, clk, { ...ctx, takeover: a.takeover });
 }
@@ -257,7 +267,7 @@ const STEPS = {
 
     // (4b) a NEW brand: its record, create-only, born OFF and listing this first branch (already matching → done)
     if (newBrand) {
-      const rec = { name: brandName, active: true, locations: { [rid]: 'staged' }, activation: { state: 'off', since: op.at }, projection_gen: 1 };
+      const rec = { name: brandName, active: true, locations: { [rid]: 'staged' }, activation: { state: 'off', since: op.at }, projection_gen: 1, founding_rid: rid };   // founding_rid: brand-model.js
       if (!validateBrand(brandId, rec).ok) return fail(db, op, callId, 'brand_invalid');
       if (!(await guard())) return LOST;
       const b = await txn(db, `brands/${brandId}`, (cur, stop) => (cur == null ? rec : (onlyStaged(cur, rid) ? undefined : stop('brand_exists'))));
@@ -376,7 +386,7 @@ const STEPS = {
   // `audit_voided` and nothing is written; so every later step runs only for an attempt whose proof is on the first target.
   async materialize(db, op, callId, clk, ctx = {}) {
     const brandId = op.brand_id; const { rid, location, token } = op.inputs || {};
-    const proof = proofOf(ctx);
+    const proof = boundProof(ctx, op);
     if (!(await renew(db, op, callId, clk))) return LOST;
     let plan = op.plan;
     if (!plan) {
@@ -401,7 +411,10 @@ const STEPS = {
       if (proof && proof.state(c) === 'void') return stop('audit_voided');
       const stamp = (n) => (proof && proof.state(c) !== 'proved' ? proof.stamp(n, c, { prior_rev: null, new_rev: plan.identity.version }) : n);
       if (c.identity != null) {
-        if (!same(c.identity, plan.identity)) return stop('identity_conflict');
+        // the BUSINESS identity: audit_keys (another attempt's proof or void on the identity, admin/audit.js) is bookkeeping, never
+        // part of the plan — and it is left exactly as it is, since nothing below rewrites the identity (Codex #636 P2-3)
+        const biz = isObj(c.identity) ? (() => { const i = { ...c.identity }; delete i.audit_keys; return i; })() : c.identity;
+        if (!same(biz, plan.identity)) return stop('identity_conflict');
         if (c.draft == null) return proof && proof.state(c) !== 'proved' ? stamp({ ...c }) : undefined;
         return same(c.draft, plan.draft) ? (() => { const n = { ...c }; delete n.draft; return stamp(n); })() : stop('draft_changed');
       }
@@ -422,7 +435,7 @@ const STEPS = {
       if (st === 'staged' || st === 'member') return undefined;
       if (st !== undefined) return stop('membership_conflict');
       const next = { ...cur, locations: { ...cur.locations, [rid]: 'staged' }, projection_gen: (cur.projection_gen || 0) + 1 };
-      return validateBrand(brandId, next).ok ? next : stop('brand_invalid');
+      return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');
     });
     if (b.stop) return fail(db, op, callId, b.stop);
     if (!(await renew(db, op, callId, clk, 'staged'))) return LOST;
@@ -451,7 +464,7 @@ const STEPS = {
         if (st === 'member') return undefined;
         if (st !== 'staged') return stop('membership_conflict');
         const next = { ...cur, locations: { ...cur.locations, [rid]: 'member' }, projection_gen: (cur.projection_gen || 0) + 1 };
-        return validateBrand(brandId, next).ok ? next : stop('brand_invalid');
+        return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');
       });
       if (b.stop) return fail(db, op, callId, b.stop);
       if (!(await renew(db, op, callId, clk, 'member'))) return LOST;
@@ -492,13 +505,13 @@ const STEPS = {
         return done ? undefined : stop('stale_brand');
       }
       const next = { ...cur, locations: { ...cur.locations } }; let changed = false;
-      if (!(isObj(cur.activation) && cur.activation.state === 'on')) { next.activation = { state: 'on', since: now }; changed = true; }
+      if (!(isObj(cur.activation) && cur.activation.state === 'on')) { next.activation = { state: 'on', since: now }; delete next.founding_rid; changed = true; }   // the first activation ends «primera sucursal»
       for (const rid of open) {
         if (next.locations[rid] === 'staged') { next.locations[rid] = 'member'; changed = true; } else if (next.locations[rid] !== 'member') return stop('not_staged');
       }
       if (!changed) return undefined;
       next.projection_gen = (cur.projection_gen || 0) + 1;
-      return validateBrand(brandId, next).ok ? next : stop('brand_invalid');
+      return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');
     });
     if (b.stop) return fail(db, op, callId, b.stop);
     if (!(await renew(db, op, callId, clk, 'brand_on'))) return LOST;
@@ -538,7 +551,7 @@ const STEPS = {
       }
       if (!(isObj(cur.activation) && cur.activation.state === 'on')) return stop('not_on');
       const next = { ...cur, activation: { state: 'off', since: now }, projection_gen: g + 1 };
-      return validateBrand(brandId, next).ok ? next : stop('brand_invalid');
+      return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');
     });
     if (b.stop) return fail(db, op, callId, b.stop);
     return (await finish(db, op, callId)) ? { ok: true } : LOST;
@@ -582,7 +595,7 @@ async function materializeBranch(db, { rid, location, token, now, callId = newCa
   if (typeof token !== 'string' || !token) return { ok: false, error: 'token_required' };
   const brandId = await brandOfRid(db, rid);
   if (!brandId) return { ok: false, error: 'not_a_draft' };
-  return runOp(db, brandId, { kind: 'materialize', inputs: { rid, location, token }, at: now }, callId, now, clock, { live: true, proof });
+  return runOp(db, brandId, { kind: 'materialize', inputs: { rid, location, ...(typeof token === 'string' ? { token } : {}) }, at: now }, callId, now, clock, { live: true, proof });
 }
 
 // finish an interrupted op from its durable record (any later call, or the admin `resume <brand|rid>`)

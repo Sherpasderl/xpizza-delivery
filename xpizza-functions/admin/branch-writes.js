@@ -99,7 +99,7 @@ const ENDPOINTS = {
   adminMaterialize: { name: 'adminMaterialize', kind: 'write', parse: parseMaterialize, core: materializeCore,
     audit: { store: 'rtdb', target, targetPath: ({ rid }) => `restaurants/${rid}`, summary: ({ location }) => ({ fields: fields(location) }) } },
   adminSetLocation: { name: 'adminSetLocation', kind: 'write', parse: parseSetLocation, core: setLocationCore,
-    audit: { store: 'rtdb', target, targetPath: ({ rid }) => `restaurants/${rid}/identity`, summary: ({ location, expectedVersion }) => ({ fields: fields(location), expected_version: expectedVersion }) } },
+    audit: { store: 'rtdb', target, targetPath: ({ rid }) => `restaurants/${rid}/identity`, present: async (ctx, { rid }) => Number.isSafeInteger(await val(ctx.db, `restaurants/${rid}/identity/version`)), summary: ({ location, expectedVersion }) => ({ fields: fields(location), expected_version: expectedVersion }) } },
 };
 
 module.exports = { ENDPOINTS };

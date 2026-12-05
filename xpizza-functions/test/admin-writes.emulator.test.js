@@ -52,7 +52,7 @@ const draftIn = (brandId) => ({ brand_id: brandId, location_name: 'Centro', phon
   assert.deepStrictEqual(await call('adminSetConfigSection', { rid, section: 'ready_time', value: { cold_start_min: 40, has_items_schema: true }, expected_rev: 1 }, NOW + 2), { status: 200, body: { ok: true, source_rev: 2, outcome: 'committed' } }, 'EMU-CFG-SECTION');
   assert.deepStrictEqual(await call('adminSetConfigSection', { rid, section: 'ready_time', value: READY, expected_rev: 1 }, NOW + 3), { status: 409, body: { error: 'stale' } }, 'EMU-CFG-STALE');
   assert.deepStrictEqual(await call('adminPublishConfig', { rid, expected_rev: 2 }, NOW + 4), { status: 200, body: { ok: true, source_rev: 2, outcome: 'committed' } }, 'EMU-CFG-PUBLISH');
-  assert.deepStrictEqual((await branch()).config, { whatsapp_copy: COPY, ready_time: { cold_start_min: 40, has_items_schema: true }, source_rev: 2, drift: 'in_sync', published_at: NOW + 2 }, 'EMU-CFG-READ (a publish of an unchanged revision keeps the projection, and its time)');
+  assert.deepStrictEqual((await branch()).config, { whatsapp_copy: COPY, ready_time: { cold_start_min: 40, has_items_schema: true }, source_rev: 2, drift: 'in_sync', published_at: NOW + 2, saved_at: NOW + 2, saved_by: null }, 'EMU-CFG-READ (a publish of an unchanged revision keeps the projection, and its time)');
   assert.deepStrictEqual((await AUDIT.proofDoc(fs, keys[0]).get()).data(), { state: 'proof', prior_rev: null, new_rev: 1 }, 'EMU-CFG-PROOF: the companion document, written with the source');
   ok('config init / section / stale / publish through the real Firestore transaction, each with its companion proof');
 
@@ -102,6 +102,9 @@ const draftIn = (brandId) => ({ brand_id: brandId, location_name: 'Centro', phon
   const idBefore = await val(`restaurants/${rid}/identity`);
   const pr = await AUDIT.sweepAudit({ db, fs, now: () => later + AUDIT.PRUNE_AFTER_MS + AUDIT.SWEEP_AFTER_MS });
   assert.ok(pr.pruned >= 6, `EMU-PRUNE: ${JSON.stringify(pr)}`);
+  // the two rows that pass itself finished are pruned a day after THEIR record (done_at), by the next pass
+  const pr2 = await AUDIT.sweepAudit({ db, fs, now: () => later + 2 * AUDIT.PRUNE_AFTER_MS + AUDIT.SWEEP_AFTER_MS });
+  assert.deepStrictEqual(pr2, { finished: 0, pruned: 2 }, `EMU-PRUNE-DONE-AT: ${JSON.stringify(pr2)}`);
   const idAfter = await val(`restaurants/${rid}/identity`);
   assert.deepStrictEqual([idAfter.version, idAfter.audit_keys, { ...idBefore, audit_keys: undefined }], [idBefore.version, undefined, { ...idAfter, audit_keys: undefined }], 'EMU-PRUNE: the identity minus its proof, same version');
   assert.deepStrictEqual([await val(`restaurants/${rid}/audit_keys`), await val(`restaurants/${rid2}/audit_keys`), (await AUDIT.proofDoc(fs, keys[0]).get()).exists, await val('admin_audit_done')], [null, null, false, null], 'EMU-PRUNE: every proof and void gone, the prune list empty');

@@ -22,7 +22,12 @@ async function runBrandsAdmin({ rtdb, op, id, apply, nowMs, log }) {
       const st = brands[b] && brands[b].activation && brands[b].activation.state;
       return [b, { state: st === undefined ? null : st, valid: validateBrand(b, brands[b]).ok }];
     }));
-    log(JSON.stringify({ brands: summary, findings }, null, 2));
+    // G6 S2 (advisor 2026-12-04) — a COUNT only, never a finding: brands that are OFF and carry no founding_rid (brand-model.js).
+    // A brand created since S2 always has one until its first activation; a count above 0 means brands created BEFORE S2 that
+    // are off — either never activated (their «primera sucursal» is unmarked) or activated once and turned off (nothing to mark;
+    // the record cannot tell the two apart, so it is the owner who decides, never a guess).
+    const foundingUnmarked = Object.keys(brands).filter((b) => validateBrand(b, brands[b]).ok && brands[b].activation.state === 'off' && brands[b].founding_rid === undefined).length;
+    log(JSON.stringify({ brands: summary, founding_unmarked: foundingUnmarked, findings }, null, 2));
     return findings.length ? 1 : 0;
   }
   if (op === 'resolution') {

@@ -16,6 +16,7 @@ const acorn = require('acorn');
 // ratings-reader-contract)
 const OUT_OF_SCOPE = '(out-of-scope)';
 const RULINGS = {
+  'admin/config-writes.js|AUDIT.proofDoc(ctx.fs, ctx.audit.key)': { firestore: true },   // G6 S2: the audit proof document (admin_audit_proofs/{key})
   'catalog/catalog-publish.js|sourceRefOf(db, rid)': { firestore: true },
   'catalog/context-source.js|contextRefOf(rtdb, rid)': { path: 'catalog_snapshot_ctx/{}' },
   'catalog/context-writer.js|activePointerRef(db, rid)': { firestore: true },

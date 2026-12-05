@@ -335,7 +335,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     assert.strictEqual(db.get('brands/tb_nueva'), null, 'no brand yet');
     assert.strictEqual((await S.createBrandWithDraft(db, args)).error, 'brand_busy', 'a re-run inside the crashed op\'s lease waits');
     assert.deepStrictEqual(await S.createBrandWithDraft(db, { ...args, now: NOW + S.LEASE_MS + 1 }), { ok: true, rid: 'tb_nueva_centro' }, 'a re-run after the lease resumes the same op (its original time kept)');
-    assert.deepStrictEqual(db.get('brands/tb_nueva'), { name: 'Nueva', active: true, locations: { tb_nueva_centro: 'staged' }, activation: { state: 'off', since: NOW }, projection_gen: 1 },
+    assert.deepStrictEqual(db.get('brands/tb_nueva'), { name: 'Nueva', active: true, locations: { tb_nueva_centro: 'staged' }, activation: { state: 'off', since: NOW }, projection_gen: 1, founding_rid: 'tb_nueva_centro' },
       'the brand is born OFF, listing its first branch — never empty');
     assert.deepStrictEqual(noInc(db.get('restaurants/tb_nueva_centro/draft')), { ...first, brand_id: 'tb_nueva', created_at: NOW, created_by: 'sherpa', op_id: 'create_tb_nueva' });
     const n0 = dataWrites(db).length;

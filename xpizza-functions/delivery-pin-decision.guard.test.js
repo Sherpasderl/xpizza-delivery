@@ -49,9 +49,9 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
     // + G6 S2 (5f): the five server-only audit nodes (admin_audit, admin_audit_outbox, admin_audit_last, admin_audit_done,
     // restaurants/$rid/audit_keys) on top of the composition above; the narrow files regenerated (tools/f2-narrow-rules.js --write).
     // LANE blob — the assembly re-proves and replaces it when S2 composes in.
-    'xpizza-reference/database.rules.json': '13176503908e12a5eb3251ec808f0a763ca0db57',
-    'xpizza-reference/f2-narrow/N-full.rules.json': '12165c92149621b0592f43e27bd715688fac7a7b',
-    'xpizza-reference/f2-narrow/N-human.rules.json': '42832e96d9f335ab63e2347b73005f3326924388',
+    'xpizza-reference/database.rules.json': '6df0208389d8da5124090d1236e5e185adb5b7bb',
+    'xpizza-reference/f2-narrow/N-full.rules.json': '468a2c00345975486fc1b7fc3e77e00cc38f2233',
+    'xpizza-reference/f2-narrow/N-human.rules.json': '91493085746dceaf465fb15d0276ad2e53b3ecde',
   };
   for (const f of ['xpizza-reference/database.rules.json', 'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']) {
     const base = cp.execFileSync('git', ['show', `${BASE}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });

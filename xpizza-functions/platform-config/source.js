@@ -1,6 +1,7 @@
 'use strict';
 // CONVERGENCE §1 — the PORTAL SOURCE STORE for platform config: Firestore restaurants/{rid}/meta/platform_source
-//   { schema_version, version, fields, updated_at, updated_by }   (server-only: firestore.rules meta/* is default-deny)
+//   { schema_version, version, fields, updated_at, updated_by, updated_by_name }   (server-only: firestore.rules meta/* is default-deny)
+//   updated_by_name (G6 S2): the saving Sherpa admin's DISPLAY NAME, or null — stamped with the save, in its transaction. A name only.
 // writePlatformSource is the ONE shared source writer — whichever authoring surface owner Q1 picks (a Sherpa-admin portal area or an
 // owner-run tool) calls it. A compare-and-set on `version` (create ⇔ expectedVersion null), every field validated BEFORE the write,
 // version + 1 per accepted write (the projection's monotonic source_version). readPlatformSource validates on the way out too.
@@ -27,7 +28,8 @@ async function auditGate(tx, audit) {
 }
 const auditProof = (tx, audit, prior, next) => { if (audit) tx.set(audit.ref, { state: 'proof', prior_rev: prior, new_rev: next }); };
 
-async function writePlatformSource(fs, rid, fields, { expectedVersion, by, now = Date.now(), audit } = {}) {
+const nameOf = (n) => (typeof n === 'string' && n ? n : null);
+async function writePlatformSource(fs, rid, fields, { expectedVersion, by, byName, now = Date.now(), audit } = {}) {
   const clean = S.validateFields(fields);                       // throws platform_config_invalid — nothing written
   if (typeof by !== 'string' || !by) throw new Error('platform_source: author required');
   const ref = sourceRef(fs, rid);
@@ -37,7 +39,7 @@ async function writePlatformSource(fs, rid, fields, { expectedVersion, by, now =
     const cur = snap.exists ? snap.data() : null;
     const curV = cur && Number.isSafeInteger(cur.version) ? cur.version : null;
     if ((expectedVersion ?? null) !== curV) { const e = new Error(`platform_source_conflict: expected ${expectedVersion ?? null}, found ${curV}`); e.code = 'platform_source_conflict'; throw e; }
-    const next = { schema_version: S.SCHEMA_VERSION, version: (curV || 0) + 1, fields: clean, updated_at: now, updated_by: by };
+    const next = { schema_version: S.SCHEMA_VERSION, version: (curV || 0) + 1, fields: clean, updated_at: now, updated_by: by, updated_by_name: nameOf(byName) };
     tx.set(ref, next);
     auditProof(tx, audit, curV, next.version);
     return { version: next.version };
@@ -48,7 +50,7 @@ async function writePlatformSource(fs, rid, fields, { expectedVersion, by, now =
 // the WHOLE document with the schema, write with the version compare-and-set. The sibling sections are written back exactly as
 // read. No source ⇒ `platform_source_missing` (the admin initialises first); a moved version ⇒ `platform_source_conflict`; an
 // invalid value or a stored document that no longer validates ⇒ `platform_config_invalid` — nothing written in any of them.
-async function mergePlatformSection(fs, rid, section, value, { expectedVersion, by, now = Date.now(), audit } = {}) {
+async function mergePlatformSection(fs, rid, section, value, { expectedVersion, by, byName, now = Date.now(), audit } = {}) {
   if (!S.SECTIONS.includes(section)) throw conflict('platform_config_invalid', 'platform_config_invalid: section');
   if (typeof by !== 'string' || !by) throw new Error('platform_source: author required');
   const ref = sourceRef(fs, rid);
@@ -60,20 +62,21 @@ async function mergePlatformSection(fs, rid, section, value, { expectedVersion, 
     if (!cur || cur.schema_version !== S.SCHEMA_VERSION || !Number.isSafeInteger(cur.version) || cur.version < 1) throw conflict('platform_config_invalid', 'platform_source_invalid');
     if (expectedVersion !== cur.version) throw conflict('platform_source_conflict', `platform_source_conflict: expected ${expectedVersion ?? null}, found ${cur.version}`);
     const clean = S.validateFields({ ...cur.fields, [section]: value });   // throws platform_config_invalid: <path>
-    const next = { schema_version: S.SCHEMA_VERSION, version: cur.version + 1, fields: clean, updated_at: now, updated_by: by };
+    const next = { schema_version: S.SCHEMA_VERSION, version: cur.version + 1, fields: clean, updated_at: now, updated_by: by, updated_by_name: nameOf(byName) };
     tx.set(ref, next);
     auditProof(tx, audit, cur.version, next.version);
     return { version: next.version };
   });
 }
 
-// → { rid, version, fields } | null (absent). A present-but-invalid source THROWS (fail-closed).
+// → { rid, version, fields, saved_at, saved_by } | null (absent). saved_at / saved_by = the stamp of the save that wrote this version.
+// A present-but-invalid source THROWS (fail-closed).
 async function readPlatformSource(fs, rid) {
   const snap = await sourceRef(fs, rid).get();
   if (!snap.exists) return null;
   const d = snap.data();
   if (!d || d.schema_version !== S.SCHEMA_VERSION || !Number.isSafeInteger(d.version) || d.version < 1) { const e = new Error('platform_source_invalid'); e.code = 'platform_config_invalid'; throw e; }
-  return { rid, version: d.version, fields: S.validateFields(d.fields) };
+  return { rid, version: d.version, fields: S.validateFields(d.fields), saved_at: Number.isFinite(d.updated_at) ? d.updated_at : null, saved_by: nameOf(d.updated_by_name) };
 }
 
 module.exports = { writePlatformSource, mergePlatformSection, readPlatformSource, sourceRef, RID_RE };

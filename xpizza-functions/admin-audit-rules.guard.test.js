@@ -16,7 +16,7 @@ const closed = (extra = {}) => ({ '.read': false, '.write': false, ...extra });
 assert.deepStrictEqual(rules.admin_audit, closed(), '🔴 AAR-NODES: admin_audit');
 assert.deepStrictEqual(rules.admin_audit_outbox, closed({ '.indexOn': ['at'] }), '🔴 AAR-NODES: admin_audit_outbox');
 assert.deepStrictEqual(rules.admin_audit_last, closed(), '🔴 AAR-NODES: admin_audit_last');
-assert.deepStrictEqual(rules.admin_audit_done, closed({ '.indexOn': ['at'] }), '🔴 AAR-NODES: admin_audit_done');
+assert.deepStrictEqual(rules.admin_audit_done, closed({ '.indexOn': ['done_at'] }), '🔴 AAR-NODES: admin_audit_done');
 const rest = rules.restaurants.$restaurant_id;
 assert.deepStrictEqual(rest.audit_keys, closed(), '🔴 AAR-NODES: restaurants/$restaurant_id/audit_keys');
 console.log('  ✓ 1 the five audit nodes are closed to every client (the two swept lists indexed on `at`)');

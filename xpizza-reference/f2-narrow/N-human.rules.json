@@ -220,7 +220,7 @@
       ".read": false,
       ".write": false,
       ".indexOn": [
-        "at"
+        "done_at"
       ]
     },
     "order_guest_keys": {

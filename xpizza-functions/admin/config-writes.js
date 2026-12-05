@@ -68,7 +68,7 @@ async function initCore(ctx, { rid, value }) {
   let r;
   try {
     r = await SRC.writePlatformSource(ctx.fs, rid, { whatsapp_copy: value.whatsapp_copy, rewards: null, ready_time: value.ready_time },
-      { expectedVersion: null, by: BY, now: ctx.now(), audit: { ref: AUDIT.proofDoc(ctx.fs, ctx.audit.key) } });
+      { expectedVersion: null, by: BY, byName: ctx.actorName, now: ctx.now(), audit: { ref: AUDIT.proofDoc(ctx.fs, ctx.audit.key) } });
   } catch (e) { return sourceRefusal(e); }
   return done(r.version, await publish(ctx, rid, r.version), null);
 }
@@ -86,15 +86,18 @@ async function sectionCore(ctx, { rid, section, value, expectedRev }) {
   if (!(await isBranch(ctx.db, rid))) return refuse(404, 'not_found');
   let r;
   try {
-    r = await SRC.mergePlatformSection(ctx.fs, rid, section, value, { expectedVersion: expectedRev, by: BY, now: ctx.now(), audit: { ref: AUDIT.proofDoc(ctx.fs, ctx.audit.key) } });
+    r = await SRC.mergePlatformSection(ctx.fs, rid, section, value, { expectedVersion: expectedRev, by: BY, byName: ctx.actorName, now: ctx.now(), audit: { ref: AUDIT.proofDoc(ctx.fs, ctx.audit.key) } });
   } catch (e) { return sourceRefusal(e); }
   return done(r.version, await publish(ctx, rid, r.version), expectedRev);
 }
 
 // ── adminPublishConfig ──────────────────────────────────────────────────────────────────────────────────────────────────────
-// The source is not changed, so there is no source transaction to carry a proof: the attempt's own companion document is
-// created FIRST (a void there ⇒ audit_voided), and it is this op's first durable write. The generator then runs; it is
-// monotonic and idempotent, so a run finished by nobody is finished by the next «Publicar ahora».
+// The source is not changed, so there is no source transaction to carry a proof. The proof must prove the PUBLICATION (Codex #636
+// P2-2): the generator runs FIRST, and the attempt's companion document is created only after the projection carries the source's
+// revision (written, or already equal). A generator failure, a 503 or a dead worker ⇒ no proof ⇒ the sweep voids the attempt and
+// records it refused. A projection conflict, or a projection that did not reach the revision, is REFUSED — never committed.
+// A void already there when the proof is due ⇒ audit_voided (the sweep closed this attempt first; the generator is idempotent, the
+// next «Publicar ahora» is recorded as itself).
 function parsePublish(body) {
   if (!exactBody(body, ['rid', 'expected_rev'])) return { ok: false };
   if (typeof body.rid !== 'string' || !SRC.RID_RE.test(body.rid)) return { ok: false, field: 'rid' };
@@ -107,6 +110,10 @@ async function publishCore(ctx, { rid, expectedRev }) {
   try { src = await SRC.readPlatformSource(ctx.fs, rid); } catch (e) { if (e && e.code === 'platform_config_invalid') return refuse(409, 'source_invalid'); throw e; }
   if (!src) return refuse(409, 'init_required');
   if (src.version !== expectedRev) return refuse(409, 'stale');
+  if ((await AUDIT.proofDoc(ctx.fs, ctx.audit.key).get()).exists) return voided();   // the sweep already closed this attempt: project NOTHING (its record says refused)
+  const r = await G.generatePlatformConfig({ fs: ctx.fs, db: ctx.db, now: ctx.now() }, rid);   // a throw ⇒ 503 with NO proof: the sweep voids and records refused
+  if (r.outcome === 'conflict') return refuse(409, 'projection_conflict');
+  if (!((r.outcome === 'written' || r.outcome === 'unchanged') && r.source_version >= src.version)) return refuse(409, 'stale');   // the projection is not at this revision
   const ref = AUDIT.proofDoc(ctx.fs, ctx.audit.key);
   const mine = await ctx.fs.runTransaction(async (tx) => {
     const p = await tx.get(ref);
@@ -115,8 +122,6 @@ async function publishCore(ctx, { rid, expectedRev }) {
     return true;
   });
   if (!mine) return voided();
-  const r = await G.generatePlatformConfig({ fs: ctx.fs, db: ctx.db, now: ctx.now() }, rid);   // a throw ⇒ 503; the proof stands and the sweep records the attempt
-  if (r.outcome === 'conflict') return { status: 409, body: { error: 'projection_conflict' }, audit: { committed: true, priorRev: src.version, newRev: src.version } };
   return { status: 200, body: { ok: true, source_rev: r.source_version, outcome: 'committed' }, audit: { committed: true, priorRev: src.version, newRev: src.version } };
 }
 
@@ -131,7 +136,7 @@ const ENDPOINTS = {
   adminSetConfigSection: { name: 'adminSetConfigSection', kind: 'write', parse: parseSection, core: sectionCore,
     audit: audit(({ section, value, expectedRev }) => ({ fields: fieldNames(section, value), expected_rev: expectedRev })) },
   adminPublishConfig: { name: 'adminPublishConfig', kind: 'write', parse: parsePublish, core: publishCore,
-    audit: audit(({ expectedRev }) => ({ expected_rev: expectedRev })) },
+    audit: { ...audit(({ expectedRev }) => ({ expected_rev: expectedRev })), projection: ({ rid, expectedRev }) => ({ rid, rev: expectedRev }) } },
 };
 
 module.exports = { ENDPOINTS, ADMIN_SECTIONS };

@@ -13,7 +13,7 @@ const ID = /^[a-z0-9_]{1,40}$/;
 const STATES = new Set(['legacy', 'off', 'on']);
 const LOCATION_STATES = ['member', 'retired', 'staged'];
 const LOC_STATES = new Set(LOCATION_STATES);
-const BRAND_KEYS = ['activation', 'active', 'locations', 'name', 'projection_gen'];
+const BRAND_KEYS = ['activation', 'active', 'founding_rid', 'locations', 'name', 'projection_gen'];
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -26,8 +26,21 @@ const own = (o, k) => isObj(o) && Object.prototype.hasOwnProperty.call(o, k);
 const isTime = (v) => typeof v === 'string' && HHMM.test(v);   // the type FIRST: a regex coerces an array to a string
 const res = (errors) => (errors.length ? { ok: false, errors } : { ok: true });
 
-function validateBrand(brandId, rec) {
+// founding_rid (G6 S2, advisor 2026-12-04): the rid of the branch a NEW brand was created with — «Primera sucursal · siempre
+// incluida». Written ONCE, by the brand's creation; never set later and never changed; REMOVED by the brand's first activation (the
+// only thing it is for is the time before that). A legacy brand has none. `prev` = the stored record a writer is replacing
+// (inside its transaction): with it the validator also enforces that history.
+function validateBrand(brandId, rec, prev) {
   const e = [];
+  if (isObj(rec) && own(rec, 'founding_rid')) {
+    if (!isBrandId(rec.founding_rid)) e.push('founding_rid must be a location id');
+    if (isObj(rec.activation) && rec.activation.state !== 'off') e.push('founding_rid lives only while the brand has never been activated');
+  }
+  if (prev !== undefined && isObj(rec)) {
+    const [was, is] = [isObj(prev) && own(prev, 'founding_rid') ? prev.founding_rid : undefined, own(rec, 'founding_rid') ? rec.founding_rid : undefined];
+    if (is !== undefined && is !== was) e.push('founding_rid is written once, at creation');
+    if (is === undefined && was !== undefined && !(isObj(rec.activation) && rec.activation.state === 'on')) e.push('founding_rid is removed only by the first activation');
+  }
   if (!isBrandId(brandId)) e.push(`bad brand id ${JSON.stringify(brandId)}`);
   if (!isObj(rec)) return res(e.concat('brand record is not an object'));
   const extra = Object.keys(rec).filter((k) => !BRAND_KEYS.includes(k));

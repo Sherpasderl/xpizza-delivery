@@ -1405,7 +1405,8 @@
    "admin/audit.js|lastChange"
   ],
   "admin/branch-writes.js|val": [
-   "admin/branch-writes.js|materializeCore > admin/branch-writes.js|val"
+   "admin/branch-writes.js|materializeCore > admin/branch-writes.js|val",
+   "admin/branch-writes.js|present > admin/branch-writes.js|val"
   ],
   "admin/brand-reads.js|val": [
    "admin/brand-reads.js|getBrandCore > admin/brand-reads.js|val",

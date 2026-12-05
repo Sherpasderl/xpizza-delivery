@@ -12,7 +12,10 @@
 //   audit = { store: 'rtdb' | 'firestore',
 //             target(ctx, args)     → { brand_id?, rid? }      whom the change is about (ids only)
 //             targetPath(args)      → the node / document of the op's FIRST durable write (where its proof and a void compete)
-//             summary(args)         → field NAMES and numbers only (never the body) }
+//             summary(args)         → field NAMES and numbers only (never the body)
+//             projection(args)?     → { rid, rev }: the op's whole effect is «the projection carries this revision» (publish)
+//             present(ctx, args)?   → false ⇒ 404 not_found BEFORE the intent: an op whose proof target must already exist
+//                                     (Codex #636 P2-4: a void needs a node to land on; see admin/audit.js) }
 //   3b intent  admin_audit_outbox/{key} is written BEFORE the core runs; a failure to write it ⇒ 503, the core never runs
 //   4  core    spec.core({ db, fs, uid, now, audit: { key } }, args) → { status, body, audit: { committed: true, priorRev, newRev }
 //                                                                                        | { committed: false, code } }
@@ -39,7 +42,8 @@ function adminEndpoint(spec) {
   const write = spec.kind === 'write';
   return async function endpoint(deps, req) {
     if (!req || req.method !== 'POST') return reply(405, { error: 'method_not_allowed' });
-    const a = await admit({ verifyIdToken: deps.verifyIdToken, db: deps.db }, req);
+    let claims = null;   // the verified token, kept only for the caller's display name (below)
+    const a = await admit({ verifyIdToken: async (t) => { claims = await deps.verifyIdToken(t); return claims; }, db: deps.db }, req);
     if (a.fail) return a.fail;
     const body = req.body === undefined || req.body === null ? {} : req.body;
     if (!isObj(body)) return reply(400, { error: 'bad_request' });
@@ -47,16 +51,20 @@ function adminEndpoint(spec) {
     try { p = parse(body); } catch (_) { p = null; }
     if (!isObj(p) || p.ok !== true) return reply(400, { error: 'bad_request', ...(isObj(p) && typeof p.field === 'string' ? { field: p.field } : {}) });
     const now = deps.now || (() => Date.now());
-    const ctx = { db: deps.db, fs: deps.fs, uid: a.uid, now };
-    let key = null; let row = null;
+    const ctx = { db: deps.db, fs: deps.fs, uid: a.uid, now, actorName: displayName(claims) };
+    let key = null; let row = null; let missing = false;
     if (write) {
       try {
+        if (typeof au.present === 'function' && (await au.present(ctx, p.args)) !== true) missing = true;
+        else {
         key = (deps.newAuditKey || AUDIT.newKey)();
-        row = await AUDIT.openIntent(deps.db, { key, actorUid: a.uid, op: name, target: await au.target(ctx, p.args), summary: au.summary(p.args), store: au.store, targetPath: au.targetPath(p.args), at: now() });
+        row = await AUDIT.openIntent(deps.db, { key, actorUid: a.uid, op: name, target: await au.target(ctx, p.args), summary: au.summary(p.args), store: au.store, targetPath: au.targetPath(p.args), at: now(), ...(typeof au.projection === 'function' ? { projection: au.projection(p.args) } : {}) });
+        }
       } catch (e) {
         try { console.error(`${name}: intent failed`, e && typeof e.code === 'string' ? e.code : 'error'); } catch (_) { /* a log never blocks */ }
         return UNAVAILABLE();   // no intent ⇒ the core never runs: nothing can commit unaudited
       }
+      if (missing) return reply(404, { error: 'not_found' });   // nothing attempted: no intent, no core
     }
     try {
       const out = await core(write ? { ...ctx, audit: { key } } : ctx, p.args);
@@ -64,7 +72,7 @@ function adminEndpoint(spec) {
       if (!write) return out;
       const verdict = out.audit;
       if (!isObj(verdict) || typeof verdict.committed !== 'boolean') throw new Error('bad_core_reply');   // an unaudited answer is an outage; the sweep decides from the proof
-      try { await AUDIT.closeIntent(deps.db, key, row, verdict); } catch (e) {
+      try { await AUDIT.closeIntent(deps.db, key, row, verdict, now()); } catch (e) {
         try { console.error(`${name}: audit record deferred`, e && typeof e.code === 'string' ? e.code : 'error'); } catch (_) { /* a log never blocks */ }
       }
       return reply(out.status, out.body);
@@ -75,10 +83,17 @@ function adminEndpoint(spec) {
   };
 }
 
+// the admin's DISPLAY NAME from the verified token's `name` claim — what «guardada por …» prints (advisor 2026-12-04). A name only:
+// anything that looks like an email, or is not a short printable line, is no name ⇒ null (the UI prints «Sherpa»). Never the uid.
+function displayName(claims) {
+  const n = isObj(claims) && typeof claims.name === 'string' ? claims.name.trim() : '';
+  return n.length >= 1 && n.length <= 80 && !n.includes('@') && !/[\u0000-\u001f\u007f]/.test(n) ? n : null;
+}
+
 // body has exactly these keys (required ⊆ keys ⊆ required ∪ optional)
 function exactBody(body, required, optional = []) {
   const keys = Object.keys(body);
   return required.every((k) => Object.prototype.hasOwnProperty.call(body, k)) && keys.every((k) => required.includes(k) || optional.includes(k));
 }
 
-module.exports = { adminEndpoint, exactBody, reply, UNAVAILABLE };
+module.exports = { displayName, adminEndpoint, exactBody, reply, UNAVAILABLE };

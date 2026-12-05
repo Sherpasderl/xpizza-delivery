@@ -3215,6 +3215,7 @@
   "account-lib.js",
   "address-area.js",
   "address-book.js",
+  "admin/audit-proof.js",
   "admin/audit.js",
   "admin/branch-writes.js",
   "admin/brand-reads.js",
@@ -3714,6 +3715,10 @@
    "lifts": []
   },
   "address-book.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/audit-proof.js": {
    "pins": [],
    "lifts": []
   },
