@@ -51281,5 +51281,37 @@
   "kills_with": [
    "🔴 sdk delivery + PIN: the CANDIDATE"
   ]
+ },
+ {
+  "id": "pay8bl-17",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #644 P2-1): the harness matches a copied server timestamp within 5 s instead of EXACTLY — a candidate-only timestamp shift would be masked",
+  "file": "test/_graph-parity.js",
+  "from": "typeof x === 'number' && R.has(x)) v[k] = R.get(x); else fix(x); } return v; };",
+  "to": "typeof x === 'number' && [...R.keys()].some((t) => Math.abs(t - x) <= 5000)) v[k] = R.get([...R.keys()].find((t) => Math.abs(t - x) <= 5000)); else fix(x); } return v; };",
+  "command": [
+   "npm",
+   "run",
+   "test:s8bl-parity"
+  ],
+  "kills_with": [
+   "🔴 HARNESS-TS: a candidate-only timestamp shift (T+10 vs T+1010) must DIFFER"
+  ]
+ },
+ {
+  "id": "pay8bl-18",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #644 P2-2): the read trace drops the query — equalTo / limitTo* changes would be invisible",
+  "file": "test/_graph-parity.js",
+  "from": "query: this.__gpq || [],",
+  "to": "query: [],",
+  "command": [
+   "npm",
+   "run",
+   "test:s8bl-parity"
+  ],
+  "kills_with": [
+   "🔴 HARNESS-READ: the read records method, event, the full query and the value"
+  ]
  }
 ]

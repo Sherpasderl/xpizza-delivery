@@ -6,7 +6,12 @@
 //                                (the one firebase-admin app). A stub is (exports, loadRel) ⇒ exports, keyed by repo-relative path;
 //                                `loadRel` loads another module of the SAME graph.
 //   recorder(rtdb, { reads })    every RTDB write (set / update / remove / push / transaction / setWithPriority), in order, with its
-//                                CLIENT-side value (a server timestamp stays the {'.sv'} sentinel); with `reads`, every get / once too
+//                                CLIENT-side value (a server timestamp stays the {'.sv'} sentinel); a transaction also keeps its
+//                                COMMITTED value (non-enumerable `resolved`: never compared, only used to identify server timestamps).
+//                                With `reads` (Codex #644 P2-2), every get / once: its method, event, the FULL query (every orderBy* /
+//                                equalTo / startAt / startAfter / endAt / endBefore / limitTo* with its arguments, in order) and the
+//                                RETURNED value — all compared
+//   markRequestEchoes(...)       a server timestamp resolved INSIDE the request, canonicalised only where a field EQUALS it exactly
 //   post(handler, body, headers) the response status, body and every header except date / connection / keep-alive (the ETag validated
 //                                against the raw body)
 //   wipe(rtdb, fs)               the emulator, refusing any non-local handle
@@ -49,6 +54,10 @@ function makeLoader({ repo, base, shared = new Set(), stubs = {} }) {
   return { loadGraph, readSrc };
 }
 
+const QUERY_METHODS = ['orderByChild', 'orderByKey', 'orderByValue', 'orderByPriority', 'equalTo', 'startAt', 'startAfter', 'endAt', 'endBefore', 'limitToFirst', 'limitToLast'];
+// a transaction entry's COMMITTED value, kept off the compared shape
+function withResolved(entry, v) { Object.defineProperty(entry, 'resolved', { value: v, enumerable: false, configurable: true, writable: true }); return entry; }
+
 // the ORDERED recorder (client-side values; the same SDK serves both graphs). One per process.
 function recorder(rtdb, { reads = false } = {}) {
   const rec = { on: null };
@@ -63,7 +72,11 @@ function recorder(rtdb, { reads = false } = {}) {
       if (op === 'transaction') {   // the CLIENT value: the update function's last return (the server resolves {'.sv'} on commit — real time)
         rec.on.push(entry); const fn = a[0]; let last;
         const wrapped = (cur) => { const v = fn(cur); last = v === undefined ? '<abort>' : JSON.parse(JSON.stringify(v === null ? null : v)); return v; };
-        return orig.apply(this, [wrapped, ...a.slice(1)]).then((res) => { entry.committed = !!(res && res.committed); entry.value = last === undefined ? null : last; return res; });
+        return orig.apply(this, [wrapped, ...a.slice(1)]).then((res) => {
+          entry.committed = !!(res && res.committed); entry.value = last === undefined ? null : last;
+          withResolved(entry, res && res.snapshot ? JSON.parse(JSON.stringify(res.snapshot.val() === undefined ? null : res.snapshot.val())) : null);
+          return res;
+        });
       }
       entry.value = a[0] === undefined ? null : JSON.parse(JSON.stringify(a[0]));
       rec.on.push(entry);
@@ -71,9 +84,24 @@ function recorder(rtdb, { reads = false } = {}) {
     };
   }
   if (reads) {
+    // the query a read runs: every builder call is tagged on the query it returns (non-enumerable), so the read sees the whole chain
+    for (const qm of QUERY_METHODS) {
+      const p = protoWith(qm); const orig = p && p[qm]; if (typeof orig !== 'function') continue;
+      p[qm] = function (...a) {
+        const q = orig.apply(this, a);
+        try { Object.defineProperty(q, '__gpq', { value: [...(this.__gpq || []), [qm, ...a.map((x) => (x === undefined ? null : x))]], enumerable: false, configurable: true }); } catch (_) {}
+        return q;
+      };
+    }
     for (const op of ['get', 'once']) {
       const p = protoWith(op); const orig = p && p[op]; if (typeof orig !== 'function') continue;
-      p[op] = function (...a) { if (rec.on) rec.on.push({ op: 'read', path: pathOf(this) }); return orig.apply(this, a); };
+      p[op] = function (...a) {
+        if (!rec.on) return orig.apply(this, a);
+        const entry = { op: 'read', method: op, ...(op === 'once' ? { event: typeof a[0] === 'string' ? a[0] : null } : {}), path: pathOf(this), query: this.__gpq || [], value: '<pending>' };
+        rec.on.push(entry);
+        const pr = orig.apply(this, a);
+        return pr && typeof pr.then === 'function' ? pr.then((snap) => { entry.value = snap && typeof snap.val === 'function' ? JSON.parse(JSON.stringify(snap.val() === undefined ? null : snap.val())) : '<no-snapshot>'; return snap; }) : pr;
+      };
     }
   }
   return { start: () => { rec.on = []; }, stop: () => { const w = rec.on || []; rec.on = null; return w; }, pause: () => { const w = rec.on; rec.on = null; return w; }, resume: (w) => { rec.on = w; } };
@@ -144,4 +172,35 @@ function markEchoes(writes, before) {
   return writes;
 }
 
-module.exports = { makeLoader, recorder, post, wipe, canon, markEchoes, at };
+// Codex #644 P2-1: a server timestamp resolved INSIDE this request is real wall-clock time, so a field that COPIES it differs per run.
+// The resolved values are read EXACTLY: at each path a write's client value held {'.sv'}, the value stored there after the request,
+// and for a transaction also its own committed value (`resolved`; the SDK resolves it locally, a few ms off the stored one). A number under an `at` / *_at key is replaced
+// ONLY when it EQUALS one of them (→ <server-ts@path>), on each side separately; anything else (T+1010 where the server said T+10)
+// stays a number and is compared. Applied to the writes, the read values and the response body.
+function markRequestEchoes(writes, after, body) {
+  const R = new Map();
+  const isSv = (v) => !!v && typeof v === 'object' && v['.sv'] === 'timestamp' && Object.keys(v).length === 1;
+  for (const e of writes) {
+    if (e.op === 'read') continue;
+    const visit = (v, rel, resolvedRoot, absPath) => {
+      if (isSv(v)) {
+        // a transaction: BOTH exact values produced for this one sentinel — the SDK's committed (local) value AND the value stored
+        for (const x of [resolvedRoot !== undefined ? at(resolvedRoot, rel) : undefined, at(after, absPath)]) if (typeof x === 'number') R.set(x, `<server-ts@${absPath}>`);
+        return;
+      }
+      if (!v || typeof v !== 'object') return;
+      for (const [k, x] of Object.entries(v)) visit(x, `${rel}/${k}`, resolvedRoot, `${absPath}/${k}`);
+    };
+    if (e.op === 'transaction') visit(e.value, '', e.resolved == null ? null : e.resolved, e.path);
+    else visit(e.value, '', undefined, e.path);
+  }
+  const fix = (v) => { if (!v || typeof v !== 'object') return v; for (const [k, x] of Object.entries(v)) { if (/(^|_)at$/.test(k) && typeof x === 'number' && R.has(x)) v[k] = R.get(x); else fix(x); } return v; };
+  for (const e of writes) {
+    // a read of the timestamp LEAF itself (tip-pref reads orders/{id}/created_at): the same exact rule on its path's last segment
+    if (e.op === 'read' && typeof e.value === 'number' && /(^|_)at$/.test(e.path.split('/').pop()) && R.has(e.value)) e.value = R.get(e.value);
+    else fix(e.value);
+  }
+  return { writes, body: fix(body) };
+}
+
+module.exports = { makeLoader, recorder, post, wipe, canon, markEchoes, markRequestEchoes, withResolved, at };

@@ -86,7 +86,7 @@ function toBaseForm(t, mode, label, count) {
     }
   };
   for (const o of t.out) for (const e of o.writes) {
-    if (e.op === 'read' || !e.value || typeof e.value !== 'object') continue;
+    if (!e.value || typeof e.value !== 'object') continue;   // a READ of the candidate's own snapshot carries the same declared delta (Codex #644: reads now carry values)
     if ((/(^|\/)ledger_alloc\/[^/]+$/.test(e.path) || /\/ledger$/.test(e.path)) && isSnap(e.value)) fix(e.value, e.path);
     else walk(e.value, e.path);
   }
@@ -115,29 +115,6 @@ function cappDelivery(oid, pay) {
 }
 const slotFrom = (now) => { const d = new Date(now + 3 * 3600e3); d.setMinutes(0, 0, 0); return d.getTime(); };
 
-// A server timestamp resolved INSIDE this request (a recorded {'.sv'} write) is real wall-clock time, so a later write that COPIES it
-// (the hosted claim's snapshot.created_at = the committed order's created_at, alloc-snapshot.js) differs per run. Identified, not lax:
-// only a number under an `at` / *_at key (tip-pref last_tip.at included) that EQUALS the value the server resolved at a recorded sentinel path becomes <server-ts@that path>;
-// the same rule runs on both sides, so WHERE the echo lands (and that it is one) is still compared exactly.
-function markRequestEchoes(bodyJson, writes, after, isBody = false) {
-  const R = new Map();
-  for (const e of writes) {
-    if (e.op === 'read') continue;
-    const visit = (v, p) => {
-      if (!v || typeof v !== 'object') return;
-      if (v['.sv'] === 'timestamp' && Object.keys(v).length === 1) { const x = GP.at(after, p); if (typeof x === 'number') R.set(x, `<server-ts@${p}>`); return; }
-      for (const [k, x] of Object.entries(v)) visit(x, `${p}/${k}`);
-    };
-    visit(e.value, e.path);
-  }
-  // the HOSTED claim's snapshot.created_at is the transaction's COMMITTED value as the SDK resolves it locally (alloc-snapshot
-  // withCommittedCreatedAt), a few ms off the stored one: that ONE field (ledger.created_at) matches an in-request server timestamp within 5 s
-  const near = (x) => { for (const [t, l] of R) if (Math.abs(t - x) <= 5000) return `${l}~`; return null; };
-  const fix = (v, k0) => { if (!v || typeof v !== 'object') return v; for (const [k, x] of Object.entries(v)) { if (/(^|_)at$/.test(k) && typeof x === 'number' && R.has(x)) v[k] = R.get(x); else if (k0 === 'ledger' && k === 'created_at' && typeof x === 'number' && near(x)) v[k] = near(x); else fix(x, k); } return v; };
-  if (isBody) return fix(bodyJson);
-  for (const e of writes) if (e.op !== 'read') fix(e.value);
-  return writes;
-}
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
@@ -146,6 +123,30 @@ process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('s8bl-pari
 (async () => {
   try {
     await GP.wipe(rtdb, fs);
+    // ── HARNESS SELF-TESTS (Codex #644): the comparison must SEE what it claims to compare ──
+    {   // P2-1: a copied server timestamp is canonicalised ONLY at its exact value; a candidate-only shift (T+10 vs T+1010) fails
+      const T = 1796400000000;
+      const side = (copied) => {
+        const order = GP.withResolved({ op: 'transaction', path: 'orders/o1', committed: true, value: { created_at: { '.sv': 'timestamp' } } }, { created_at: T + 10 });
+        const claim = { op: 'transaction', path: 'payment_attempts/a1', committed: true, value: { ledger: { created_at: copied } } };
+        return GP.markRequestEchoes([order, claim], {}, { at: copied }).writes.concat([]);
+      };
+      const exact = side(T + 10);
+      assert.strictEqual(exact[1].value.ledger.created_at, '<server-ts@orders/o1/created_at>', '🔴 HARNESS-TS: the exact copied server timestamp is identified');
+      assert.notDeepStrictEqual(side(T + 1010), exact, '🔴 HARNESS-TS: a candidate-only timestamp shift (T+10 vs T+1010) must DIFFER');
+      assert.strictEqual(side(T + 1010)[1].value.ledger.created_at, T + 1010, '🔴 HARNESS-TS: a non-matching number stays a number');
+      ok('HARNESS-TS: an exact server-timestamp copy is canonicalised; T+10 vs T+1010 differs');
+    }
+    {   // P2-2: reads keep method + full query + returned value
+      const q = async (oid, n) => { REC.start(); await rtdb.ref('payment_attempts').orderByChild('order_id').equalTo(oid).limitToFirst(n).once('value'); return REC.stop(); };
+      const a = await q('o1', 20); const b = await q('o2', 1);
+      assert.deepStrictEqual(a, [{ op: 'read', method: 'once', event: 'value', path: 'payment_attempts', query: [['orderByChild', 'order_id'], ['equalTo', 'o1'], ['limitToFirst', 20]], value: null }], '🔴 HARNESS-READ: the read records method, event, the full query and the value');
+      assert.notDeepStrictEqual(a, b, '🔴 HARNESS-READ: equalTo(o1).limitToFirst(20) vs equalTo(o2).limitToFirst(1) must DIFFER');
+      await rtdb.ref('payment_attempts/x1').set({ order_id: 'o1' });
+      const c = await q('o1', 20); await rtdb.ref('payment_attempts').remove();
+      assert.notDeepStrictEqual(c, a, '🔴 HARNESS-READ: a different RETURNED value must DIFFER');
+      ok('HARNESS-READ: method / query / returned value are all compared');
+    }
     const { publishVersion } = require('../catalog/catalog-publish');
     const { buildPublishCandidate } = require('../tools/publish-version');
     const { makeRtdbMirror } = require('../catalog/mirror-rtdb');
@@ -192,7 +193,8 @@ process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('s8bl-pari
         await new Promise((res) => setTimeout(res, 400));   // fire-and-forget writes settle
         const writes = GP.markEchoes(REC.stop(), before);
         const after = (await rtdb.ref().get()).val() || {};
-        out.push({ status: r.status, headers: r.headers, body: markRequestEchoes(r.json, writes, after, true), writes: markRequestEchoes(null, writes, after) });
+        const m = GP.markRequestEchoes(writes, after, r.json);   // EXACT server-resolved values only (Codex #644 P2-1)
+        out.push({ status: r.status, headers: r.headers, body: m.body, writes: m.writes });
       }
       return GP.canon({ out });
     };
