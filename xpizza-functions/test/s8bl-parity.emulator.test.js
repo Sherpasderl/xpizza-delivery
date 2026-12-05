@@ -68,27 +68,35 @@ const INJECT = {
 
 // the ONE accepted difference: every allocation snapshot in the candidate's I/O → the base's form (counted, validated)
 const isSnap = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && typeof v.v === 'number' && typeof v.mode === 'string';
+// Codex #647 P2-2: the declared delta applies to a WRITE's snapshot (counted, validated) and, on a READ, ONLY at a location whose
+// absolute path EXACTLY equals a snapshot path the candidate WROTE EARLIER in the same scenario (its own write read back). Every
+// other read value is compared raw; the counter counts real writes only.
 function toBaseForm(t, mode, label, count) {
-  const fix = (s, where) => {
+  const written = new Set();
+  const fix = (s, where, isRead) => {
     if (s.mode === 'unknown') { assert.strictEqual(s.v, 1, `🔴 ${label}: the FALLBACK snapshot stays v1 (${where})`); return; }
     assert.strictEqual(s.v, 2, `🔴 ${label}: the candidate writes a v2 snapshot (${where})`);
     if (mode === 'normal') {
       assert.ok(Array.isArray(s.lines) && s.lines.length > 0, `🔴 ${label}: the snapshot carries the order's lines (${where})`);
       const { lines, ...rest } = s; LD.withWrittenLines(rest, { lines }, `${label} ${where}`);   // THE validator + the L3 binding
     } else assert.strictEqual(s.lines, undefined, `🔴 ${label}: an injected ${mode} run writes NO lines (${where}; never FALLBACK, never a refusal)`);
-    delete s.lines; s.v = 1; count.n += 1;
+    delete s.lines; s.v = 1;
+    if (!isRead) { count.n += 1; written.add(where); }
   };
-  const walk = (v, where) => {
+  const declared = (k) => k === 'ledger' || /(^|\/)ledger$/.test(k) || /(^|\/)ledger_alloc\/[^/]+$/.test(k);
+  const walkWrite = (v, where) => {
     if (!v || typeof v !== 'object') return;
-    for (const [k, x] of Object.entries(v)) {
-      if ((k === 'ledger' || /(^|\/)ledger$/.test(k) || /(^|\/)ledger_alloc\/[^/]+$/.test(k)) && isSnap(x)) fix(x, `${where}/${k}`);
-      else walk(x, `${where}/${k}`);
-    }
+    for (const [k, x] of Object.entries(v)) { if (declared(k) && isSnap(x)) fix(x, `${where}/${k}`, false); else walkWrite(x, `${where}/${k}`); }
+  };
+  const walkRead = (v, where) => {
+    if (!v || typeof v !== 'object') return;
+    for (const [k, x] of Object.entries(v)) { const p = `${where}/${k}`; if (written.has(p) && isSnap(x)) fix(x, p, true); else walkRead(x, p); }
   };
   for (const o of t.out) for (const e of o.writes) {
-    if (!e.value || typeof e.value !== 'object') continue;   // a READ of the candidate's own snapshot carries the same declared delta (Codex #644: reads now carry values)
-    if ((/(^|\/)ledger_alloc\/[^/]+$/.test(e.path) || /\/ledger$/.test(e.path)) && isSnap(e.value)) fix(e.value, e.path);
-    else walk(e.value, e.path);
+    if (!e.value || typeof e.value !== 'object') continue;
+    if (e.op === 'read') { if (written.has(e.path) && isSnap(e.value)) fix(e.value, e.path, true); else walkRead(e.value, e.path); continue; }
+    if ((/(^|\/)ledger_alloc\/[^/]+$/.test(e.path) || /\/ledger$/.test(e.path)) && isSnap(e.value)) fix(e.value, e.path, false);
+    else walkWrite(e.value, e.path);
   }
   return t;
 }
@@ -132,10 +140,20 @@ process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('s8bl-pari
         return GP.markRequestEchoes([order, claim], {}, { at: copied }).writes.concat([]);
       };
       const exact = side(T + 10);
-      assert.strictEqual(exact[1].value.ledger.created_at, '<server-ts@orders/o1/created_at>', '🔴 HARNESS-TS: the exact copied server timestamp is identified');
+      assert.strictEqual(exact[1].value.ledger.created_at, '<TS:commit:1>', '🔴 HARNESS-TS: the exact copied server timestamp is identified');
       assert.notDeepStrictEqual(side(T + 1010), exact, '🔴 HARNESS-TS: a candidate-only timestamp shift (T+10 vs T+1010) must DIFFER');
       assert.strictEqual(side(T + 1010)[1].value.ledger.created_at, T + 1010, '🔴 HARNESS-TS: a non-matching number stays a number');
       ok('HARNESS-TS: an exact server-timestamp copy is canonicalised; T+10 vs T+1010 differs');
+      // Codex #647 P2-1: committed T+10, stored T+60 — a copy moved from the commit value to the stored value MUST differ
+      const two = (copied) => {
+        const order = GP.withResolved({ op: 'transaction', path: 'orders/o1', committed: true, value: { created_at: { '.sv': 'timestamp' } } }, { created_at: T + 10 });
+        const claim = { op: 'transaction', path: 'payment_attempts/a1', committed: true, value: { ledger: { created_at: copied } } };
+        return GP.markRequestEchoes([order, claim], { orders: { o1: { created_at: T + 60 } } }, null).writes;
+      };
+      assert.strictEqual(two(T + 10)[1].value.ledger.created_at, '<TS:commit:1>', '🔴 HARNESS-TS2: the commit copy gets the COMMIT marker');
+      assert.strictEqual(two(T + 60)[1].value.ledger.created_at, '<TS:stored:1>', '🔴 HARNESS-TS2: the stored copy gets the STORED marker');
+      assert.notDeepStrictEqual(two(T + 60), two(T + 10), '🔴 HARNESS-TS2: a copy moved from the commit value (T+10) to the stored value (T+60) must DIFFER');
+      ok('HARNESS-TS2: commit and stored timestamps carry distinct markers');
     }
     {   // P2-2: reads keep method + full query + returned value
       const q = async (oid, n) => { REC.start(); await rtdb.ref('payment_attempts').orderByChild('order_id').equalTo(oid).limitToFirst(n).once('value'); return REC.stop(); };
@@ -146,6 +164,19 @@ process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('s8bl-pari
       const c = await q('o1', 20); await rtdb.ref('payment_attempts').remove();
       assert.notDeepStrictEqual(c, a, '🔴 HARNESS-READ: a different RETURNED value must DIFFER');
       ok('HARNESS-READ: method / query / returned value are all compared');
+    }
+    {   // Codex #647 P2-2: the read-back delta is ONLY for the candidate's own earlier snapshot write; anything else is compared raw
+      const snap = (v) => ({ v, mode: 'app', mismatch: false, rid: 'x_pizza', total_cents: 100 });   // no lines: the injected-mode branch
+      const tr = (ents) => ({ out: [{ status: 200, headers: {}, body: null, writes: ents }] });
+      const wr = (v) => ({ op: 'set', path: 'payment_sdk/o9/ledger', value: snap(v) });
+      const rd = (v) => ({ op: 'read', method: 'once', event: 'value', path: 'payment_sdk/o9', query: [], value: { ledger: snap(v) } });
+      const c1 = { n: 0 };   // positive control: the candidate WROTE the snapshot, then read it back ⇒ equal to the base
+      assert.deepStrictEqual(toBaseForm(tr([wr(2), rd(2)]), 'throws', 'HARNESS-READBACK', c1), tr([wr(1), rd(1)]), '🔴 HARNESS-READBACK: the candidate\'s own snapshot read back takes the declared delta');
+      assert.strictEqual(c1.n, 1, '🔴 HARNESS-READBACK: the counter counts the WRITE only, never the read');
+      const c2 = { n: 0 };   // the SAME v2 read with NO preceding write ⇒ compared raw ⇒ differs
+      assert.notDeepStrictEqual(toBaseForm(tr([rd(2)]), 'throws', 'HARNESS-READBACK', c2), tr([rd(1)]), '🔴 HARNESS-READBACK: a v1→v2 snapshot READ with no preceding candidate write must DIFFER');
+      assert.strictEqual(c2.n, 0, '🔴 HARNESS-READBACK: a read alone counts nothing');
+      ok('HARNESS-READBACK: the delta needs the candidate\'s own earlier write; an unrelated snapshot read is compared raw');
     }
     const { publishVersion } = require('../catalog/catalog-publish');
     const { buildPublishCandidate } = require('../tools/publish-version');

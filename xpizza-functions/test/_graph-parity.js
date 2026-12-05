@@ -173,19 +173,25 @@ function markEchoes(writes, before) {
 }
 
 // Codex #644 P2-1: a server timestamp resolved INSIDE this request is real wall-clock time, so a field that COPIES it differs per run.
-// The resolved values are read EXACTLY: at each path a write's client value held {'.sv'}, the value stored there after the request,
-// and for a transaction also its own committed value (`resolved`; the SDK resolves it locally, a few ms off the stored one). A number under an `at` / *_at key is replaced
-// ONLY when it EQUALS one of them (→ <server-ts@path>), on each side separately; anything else (T+1010 where the server said T+10)
+// The resolved values are read EXACTLY: at each path a write's client value held {'.sv'} (the N-th such sentinel), the value stored
+// there after the request (<TS:stored:N>), and for a transaction also its own committed value (`resolved`; the SDK resolves it
+// locally, a few ms off the stored one: <TS:commit:N>). A number under an `at` / *_at key is replaced
+// ONLY when it EQUALS one of them (→ <TS:commit:N> or <TS:stored:N>), on each side separately; anything else (T+1010 where the server said T+10)
 // stays a number and is compared. Applied to the writes, the read values and the response body.
 function markRequestEchoes(writes, after, body) {
-  const R = new Map();
+  const R = new Map(); let N = 0;
   const isSv = (v) => !!v && typeof v === 'object' && v['.sv'] === 'timestamp' && Object.keys(v).length === 1;
   for (const e of writes) {
     if (e.op === 'read') continue;
     const visit = (v, rel, resolvedRoot, absPath) => {
       if (isSv(v)) {
-        // a transaction: BOTH exact values produced for this one sentinel — the SDK's committed (local) value AND the value stored
-        for (const x of [resolvedRoot !== undefined ? at(resolvedRoot, rel) : undefined, at(after, absPath)]) if (typeof x === 'number') R.set(x, `<server-ts@${absPath}>`);
+        // Codex #647 P2-1: each sentinel N gets TWO distinct markers — <TS:commit:N> (a transaction's committed, SDK-local value) and
+        // <TS:stored:N> (the value stored) — so a field copying the commit value never equals one copying the stored value. Where the
+        // two numbers coincide, the stored marker is the one used (set last).
+        N += 1;
+        const c = resolvedRoot !== undefined ? at(resolvedRoot, rel) : undefined; const st = at(after, absPath);
+        if (typeof c === 'number') R.set(c, `<TS:commit:${N}>`);
+        if (typeof st === 'number') R.set(st, `<TS:stored:${N}>`);
         return;
       }
       if (!v || typeof v !== 'object') return;

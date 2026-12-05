@@ -51313,5 +51313,37 @@
   "kills_with": [
    "🔴 HARNESS-READ: the read records method, event, the full query and the value"
   ]
+ },
+ {
+  "id": "pay8bl-19",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #647 P2-1): the commit-side server timestamp gets the STORED marker — a copy moved between the commit and the stored value would be masked (dies at the first commit-marker assertion: HARNESS-TS expects <TS:commit:1>)",
+  "file": "test/_graph-parity.js",
+  "from": "if (typeof c === 'number') R.set(c, `<TS:commit:${N}>`);",
+  "to": "if (typeof c === 'number') R.set(c, `<TS:stored:${N}>`);",
+  "command": [
+   "npm",
+   "run",
+   "test:s8bl-parity"
+  ],
+  "kills_with": [
+   "🔴 HARNESS-TS: the exact copied server timestamp is identified"
+  ]
+ },
+ {
+  "id": "pay8bl-20",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #647 P2-2): the read-back delta applies to ANY snapshot read, not only the candidate's own earlier write",
+  "file": "test/s8bl-parity.emulator.test.js",
+  "from": "const p = `${where}/${k}`; if (written.has(p) && isSnap(x)) fix(x, p, true); else walkRead(x, p);",
+  "to": "const p = `${where}/${k}`; if (isSnap(x)) fix(x, p, true); else walkRead(x, p);",
+  "command": [
+   "npm",
+   "run",
+   "test:s8bl-parity"
+  ],
+  "kills_with": [
+   "🔴 HARNESS-READBACK: a v1→v2 snapshot READ with no preceding candidate write must DIFFER"
+  ]
  }
 ]
