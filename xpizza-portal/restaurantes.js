@@ -73,7 +73,9 @@ const S = {
   create: null,                 // { draft, shownErr: Set(step), fieldErr: { field: code }, phase: null|sending|unknown|offline|resolved, refusal, result }
   detail: null,                 // { brandId, status, data, ready, ticked: Set, confirm, phase, refusal, banner, deleteOp, prevRows, inviteToast, inviteErr }
 };
-function bump() { S.gen += 1; }
+// a new generation makes every request in flight obsolete: a list page that was out dies with it, so its cursor is released here —
+// the ONE place, for every path (remount, a restaurant, «Crear restaurante», leaving the list; codex #641/#646)
+function bump() { S.gen += 1; if (S.list && S.list.more) S.list.more.busy = false; }
 function snap() {
   const g = { gen: S.gen, uid: S.uid };
   g.alive = () => g.gen === S.gen && g.uid === S.uid && !!S.root;
@@ -1162,7 +1164,6 @@ registerView({
     const cached = S.uid ? store.get(CACHE(S.uid)) : null;
     if (!S.list.rows && cached && Array.isArray(cached.rows)) { S.list.rows = cached.rows; S.list.status = 'ready'; }   // cached-first (rule 7)
     render();
-    if (S.list.more) S.list.more.busy = false;   // a page that was out died with the previous mount: its cursor resumes (codex #641)
     if (S.page === 'detail' && S.detail) loadDetail();
     else if (S.page === 'list') loadList();
     else if (S.page === 'rename' && S.rename && S.rename.phase === 'sending') recoverRename(snap(), S.rename, S.rename.sent);   // codex #635-2

@@ -825,6 +825,31 @@ test('#641: a first load left between pages resumes from its cursor on return (n
   assert.deepEqual(P.n('adminListBrands').slice(-1)[0].body, { after: 'b049' }, 'resumed from the cursor');
   assert.ok(P.text().includes('No pudimos cargar todos los restaurantes'), 'its failure shows the box');
 });
+for (const [path, go] of [
+  ['open a restaurant', async (P) => { [...P.host().querySelectorAll('.rs .rs-q')][0].click(); await settle(60); assert.equal(P.state().page, 'detail', 'premise: the detail is open'); }],
+  ['«Crear restaurante»', async (P) => { P.btn('Crear restaurante').click(); await settle(10); assert.equal(P.state().page, 'create', 'premise: the create flow is open'); }],
+]) {
+  test(`#646: ${path} during a pending retry, then back to Restaurantes ⇒ resumes from the cursor ⇒ 51 rows`, async () => {
+    const w = realWorld();
+    for (let i = 0; i < 51; i++) await w.brand(`b${String(i).padStart(3, '0')}`, `Marca ${i}`);
+    const srv = server(null, { real: w }); const G = gate();
+    srv.fault.adminListBrands = ['pass', 'drop'];
+    const P = await page({ srv });
+    await P.signIn(); await P.open(); await settle(80);
+    assert.ok(P.text().includes('No pudimos cargar todos los restaurantes'), 'premise: page 2 failed');
+    srv.fault.adminListBrands = [() => G.wait()];
+    [...P.host().querySelectorAll('.rs .rs-refuse button')].find((b) => b.textContent.includes('Reintentar')).click(); await settle(10);
+    const before = P.n('adminListBrands').length;
+    await go(P);
+    P.host().querySelector('.rs-back').click(); await settle(80);
+    assert.equal(P.state().page, 'list', 'premise: back on Restaurantes');
+    assert.deepEqual(P.n('adminListBrands').slice(before).map((c) => c.body), [{ after: 'b049' }], 'the return resumed from the cursor: ONE new read');
+    assert.equal(P.host().querySelectorAll('.rs .rs-q').length, 51);
+    assert.equal(P.host().querySelector('.rs .rs-sect .rs-cnt').textContent, '51 restaurantes');
+    G.open(); await settle(30);   // the obsolete retry's answer changes nothing
+    assert.equal(P.host().querySelectorAll('.rs .rs-q').length, 51);
+  });
+}
 test('#637-3: a failed FIRST load shows «No pudimos cargar los restaurantes» with the same body — no «escribinos» (the reader is Sherpa)', async () => {
   const srv = server(seedThree); srv.fault.adminListBrands = ['drop'];
   const P = await page({ srv });
