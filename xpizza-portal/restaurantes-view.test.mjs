@@ -802,6 +802,25 @@ test('#637-3: no G6 admin copy says «escribinos» (advisor 12-04: the reader IS
   for (const f of ['restaurantes.js', 'restaurantes-logic.js', 'restaurantes-config-logic.js']) assert.ok(!/escribinos/i.test(readFileSync(join(DIR, f), 'utf8')), f);
 });
 
+test('#637-3 SBS: the list error boxes breathe like the crop — a gap above (after the lede or the last row) and before the legend', async () => {
+  const css = readFileSync(join(DIR, 'styles.css'), 'utf8');
+  const px = (e, p) => parseFloat(e.ownerDocument.defaultView.getComputedStyle(e)[p]) || 0;
+  { const srv = server(seedThree); srv.fault.adminListBrands = ['drop'];
+    const P = await page({ srv }); await P.signIn(); await P.open(); await settle(40);
+    const st = P.d.createElement('style'); st.textContent = css; P.d.head.append(st);
+    const box = P.host().querySelector('.rs > .rs-refuse');
+    assert.ok(box && box.previousElementSibling.classList.contains('rs-top'), 'premise: the box follows the header');
+    assert.ok(px(box, 'marginTop') >= 12, `first load: a gap under the lede (${px(box, 'marginTop')}px)`); }
+  { const w = realWorld();
+    for (let i = 0; i < 51; i++) await w.brand(`b${String(i).padStart(3, '0')}`, `Marca ${i}`);
+    const srv = server(null, { real: w }); srv.fault.adminListBrands = ['pass', 'drop'];
+    const P = await page({ srv }); await P.signIn(); await P.open(); await settle(80);
+    const st = P.d.createElement('style'); st.textContent = css; P.d.head.append(st);
+    const box = P.host().querySelector('.rs > .rs-refuse');
+    assert.ok(box && box.previousElementSibling.classList.contains('rs-q'), 'premise: the box follows the last row');
+    assert.ok(px(box, 'marginTop') >= 12, `partial: a gap under the last row (${px(box, 'marginTop')}px)`);
+    assert.ok(px(box.nextElementSibling, 'marginTop') >= 20, `partial: the legend keeps its distance (${px(box.nextElementSibling, 'marginTop')}px)`); }
+});
 test('#637-4: later pages are APPENDED — a focused page-1 row keeps focus when page 2 arrives', async () => {
   const w = realWorld();
   for (let i = 0; i < 51; i++) await w.brand(`b${String(i).padStart(3, '0')}`, `Marca ${i}`);

@@ -2870,6 +2870,7 @@
   .rs .rs-confirm p b{font-weight:750}
   .rs .rs-confirm .rs-acts{display:flex;gap:9px;justify-content:flex-end;flex-wrap:wrap}
   .rs .rs-refuse{display:flex;gap:12px;align-items:flex-start;padding:13px 15px;border:1px solid var(--rose-line);background:var(--rose-soft);border-radius:12px;font-size:13.5px;line-height:1.5;text-wrap:pretty}
+.rs>.rs-top+.rs-refuse,.rs>.rs-q+.rs-refuse{margin-top:14px}.rs>.rs-refuse+.rs-legend{margin-top:24px}   /* codex #637-3: the list error boxes breathe (owner crop W4W2U8Jd) */
   .rs .rs-refuse svg{width:18px;height:18px;flex:none;stroke:var(--rose-text);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-top:1px}
   .rs .rs-refuse b{display:block;color:var(--rose-text);font-weight:750}
   .rs .rs-refuse .rs-acts{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap}
