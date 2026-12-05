@@ -51054,8 +51054,8 @@
   "slice": "payouts-s8b-l",
   "label": "S8b-L: L4-CLIENT-NAME: a comped line takes the client's display name",
   "file": "ledger/alloc-lines.js",
-  "from": "      const description = labelOf(key);",
-  "to": "      const description = (f && f.name) || labelOf(key);",
+  "from": "      const description = rewardLabelOf(key);",
+  "to": "      const description = (f && f.name) || rewardLabelOf(key);",
   "command": [
    "node",
    "ledger/alloc-lines.test.js"
@@ -51249,6 +51249,37 @@
   ],
   "kills_with": [
    "🔴 PO-ITEMS: the frozen lines are served as items"
+  ]
+ },
+ {
+  "id": "pay8bl-15",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #638 P2-1): a redeemed item is labelled ONLY by labels[key] — a renamed catalog extra (x: namespace) loses the whole order's lines",
+  "file": "ledger/alloc-lines.js",
+  "from": "return x != null ? okLabel(x) : labelOf(key);",
+  "to": "return labelOf(key);",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 REWARD-EXTRA-LABEL: the lines survive a redeemed renamed extra"
+  ]
+ },
+ {
+  "id": "pay8bl-16",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #638 P2-2): the SDK payment deadline drifts +60 s — a live payment-path change the rule-27 base-vs-candidate harness must catch",
+  "file": "payments/sdk/finish.js",
+  "from": "pay_deadline_at: c.nowTs + R.TTL_MS,",
+  "to": "pay_deadline_at: c.nowTs + R.TTL_MS + 60000,",
+  "command": [
+   "npm",
+   "run",
+   "test:s8bl-parity"
+  ],
+  "kills_with": [
+   "🔴 sdk delivery + PIN: the CANDIDATE"
   ]
  }
 ]

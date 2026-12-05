@@ -66,6 +66,29 @@ function recordFor(totalLempiras, extra = {}) {
       if (t) { const l = AL.pricedLinesOf(cart, rid, t, null); assert.strictEqual(l.lines && l.lines.reduce((a, x) => a + x.line_gross_cents, 0), whole.total * 100, `🔴 PRICE-SUM: Σ the priced lines = the cart total (${rid}, ${MP.keyModeOfTables(t)})`); }
     }
   });
+  await cell('REWARD-EXTRA-LABEL (Codex #638 P2-1): a REDEEMED catalog extra that was RENAMED (La Musa rice_white), published and read through the REAL catalog publish / reader / pricing resolver, keeps the order\'s lines — its comped line labelled by THE intake\'s resolver (freeLineLabel, the x: namespace)', async () => {
+    const { makeDb } = require('../catalog/firestore-fake'); const { publishVersion } = require('../catalog/catalog-publish');
+    const { buildSourceCandidate } = require('../catalog/candidate-validate'); const { buildSourceFromCode } = require('../tools/seed-source-store');
+    const { createCatalogReader } = require('../catalog/catalog'); const { createPricingResolver } = require('../catalog/pricing-tables'); const CF = require('../catalog/catalog-firestore');
+    const quiet = async (fn) => { const l = console.log; console.log = () => {}; try { return await fn(); } finally { console.log = l; } };
+    const src = JSON.parse(JSON.stringify(buildSourceFromCode('la_musa'))); const rw = src.extras.find((x) => x.key === 'rice_white');
+    assert.ok(rw && (src.structure.redeem_eligible_extras || []).includes('rice_white'), 'premise: rice_white is a La Musa reward-eligible extra');
+    rw.display.name = 'Arroz Blanco de la casa'; src.frozen_extra_keys = { rice_white: { display_id: String(rw.display.id), field: 'name' } };
+    const { inputs, built } = buildSourceCandidate('la_musa', src);
+    const input = { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'p21', ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }), ...(built.frozen_extra_keys == null ? {} : { frozen_extra_keys: built.frozen_extra_keys }) };
+    const db = makeDb(); await quiet(() => publishVersion(db, 'la_musa', input, { expected: { activeVersionId: null } }));
+    const T = await quiet(() => createPricingResolver({ reader: createCatalogReader({ getRestaurantDocs: (r) => CF.getRestaurantDocs(db, r) }), alarm: () => {} }).getPricingTables('la_musa'));
+    const PT = require('../catalog/paid-text');
+    assert.strictEqual(PT.freeLineLabel(T, 'rice_white'), 'Arroz Blanco de la casa', 'premise: the published tables carry the renamed extra\'s server label (x: namespace)');
+    const dish = Object.keys(T.menu).find((k) => (MP.labelsOfTables(T) || {})[k]); assert.ok(dish, 'premise: a labelled La Musa dish');
+    const cart = [{ id: dish, name: dish, qty: 1 }];
+    for (const red of [{ model: 'add_free', free_item_key: 'rice_white' }, { model: 'add_free', items: [{ free_item_key: 'rice_white', qty: 2 }] }]) {
+      const r = AL.pricedLinesOf(cart, 'la_musa', T, red);
+      assert.ok(r.lines, `🔴 REWARD-EXTRA-LABEL: the lines survive a redeemed renamed extra (why=${r.why})`);
+      const comp = r.lines.find((l) => l.comped === true);
+      assert.deepStrictEqual(comp && [comp.description, comp.item_key, comp.line_gross_cents], [PT.freeLineLabel(T, 'rice_white'), 'rice_white', 0], '🔴 REWARD-EXTRA-LABEL: the comped line carries freeLineLabel\'s label');
+    }
+  });
   await cell('LINES-ID-EXTRAS (L1): each line is priced by THE unchanged computeServerTotal over that one item — an id-keyed la_musa cart with an extra of qty 3 prices its line at the same cents computeServerTotal charges', async () => {
     const t = tablesOf('la_musa', 'id'); const r = AL.pricedLinesOf(cart('id', 3), 'la_musa', t, null);
     assert.deepStrictEqual(r.lines, [{ qty: 2, description: 'Pizza Uno', line_gross_cents: 23000, item_key: 'm1' }, { qty: 1, description: 'Pizza Dos', line_gross_cents: 8000, item_key: 'm2' }], '🔴 LINES-ID-EXTRAS: the shared pricer\'s line cents');

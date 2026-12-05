@@ -43,78 +43,11 @@ require('../lib/admin');
 const admin = require('firebase-admin');
 const rtdb = admin.database();
 const fs = admin.firestore();
-const baseList = new Set(execFileSync('git', ['ls-tree', '-r', '--name-only', BASE], { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n'));
-const readSrc = (side, repoRel) => (side === 'base' ? execFileSync('git', ['show', `${BASE}:${repoRel}`], { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 28 }) : fsys.readFileSync(path.join(REPO, repoRel), 'utf8'));
-const exists = (side, repoRel) => (side === 'base' ? baseList.has(repoRel) : fsys.existsSync(path.join(REPO, repoRel)) && fsys.statSync(path.join(REPO, repoRel)).isFile());
-function loadGraph(side) {
-  const mods = new Map();
-  const resolveRel = (fromRepoRel, id) => {
-    const abs = path.resolve(path.dirname(path.join(REPO, fromRepoRel)), id);
-    const rel = path.relative(REPO, abs).replace(/\\/g, '/');
-    for (const c of [rel, `${rel}.js`, `${rel}.json`, `${rel}/index.js`]) if (exists(side, c)) return c;
-    throw new Error(`${side}: cannot resolve ${id} from ${fromRepoRel}`);
-  };
-  const load = (repoRel) => {
-    if (SHARED.has(repoRel)) return require(path.join(REPO, repoRel));
-    if (mods.has(repoRel)) return mods.get(repoRel).exports;
-    const filename = path.join(REPO, repoRel);
-    const m = new Module(filename, module); m.filename = filename; m.paths = Module._nodeModulePaths(path.dirname(filename));
-    mods.set(repoRel, m);
-    if (repoRel.endsWith('.json')) { m.exports = JSON.parse(readSrc(side, repoRel)); return m.exports; }
-    const real = m.require.bind(m);
-    m.require = (id) => (id.startsWith('.') ? load(resolveRel(repoRel, id)) : real(id));
-    m._compile(readSrc(side, repoRel), filename);
-    const base = path.basename(repoRel);
-    if (repoRel.startsWith('xpizza-functions/') && STUBS[base] && repoRel === `xpizza-functions/${base}`) m.exports = STUBS[base](m.exports);
-    return m.exports;
-  };
-  return load('xpizza-functions/index.js');
-}
+const GP = require('./_graph-parity');   // THE base-vs-candidate trace harness (moved here → test/_graph-parity.js; rule 4)
+const { loadGraph, readSrc } = GP.makeLoader({ repo: REPO, base: BASE, shared: SHARED, stubs: Object.fromEntries(Object.entries(STUBS).map(([b, fn]) => [`xpizza-functions/${b}`, fn])) });
 assert.strictEqual(readSrc('base', 'xpizza-functions/lib/admin.js'), readSrc('tip', 'xpizza-functions/lib/admin.js'), 'premise — the shared admin module is byte-identical at base and tip');
-
-// (b) the ORDERED write recorder (client-side values; the same SDK serves both graphs)
-const refProto = (() => { let p = Object.getPrototypeOf(rtdb.ref('x')); while (p && !Object.prototype.hasOwnProperty.call(p, 'update')) p = Object.getPrototypeOf(p); return p; })();
-let REC = null;
-const pathOf = (r) => { try { return decodeURIComponent(new URL(r.toString()).pathname).replace(/^\//, ''); } catch (_) { return '?'; } };
-for (const op of ['set', 'update', 'remove', 'push', 'transaction', 'setWithPriority']) {
-  const orig = refProto[op]; if (typeof orig !== 'function') continue;
-  refProto[op] = function (...a) {
-    if (!REC) return orig.apply(this, a);
-    const entry = { op, path: pathOf(this) };
-    if (op === 'transaction') {   // the CLIENT value: the update function's last return (the server resolves {'.sv'} on commit — real time)
-      REC.push(entry); const fn = a[0]; let last;
-      const wrapped = (cur) => { const v = fn(cur); last = v === undefined ? '<abort>' : JSON.parse(JSON.stringify(v === null ? null : v)); return v; };
-      return orig.apply(this, [wrapped, ...a.slice(1)]).then((res) => { entry.committed = !!(res && res.committed); entry.value = last === undefined ? null : last; return res; });
-    }
-    entry.value = a[0] === undefined ? null : JSON.parse(JSON.stringify(a[0]));
-    REC.push(entry);
-    return orig.apply(this, a);
-  };
-}
-function post(handler, body, headers = {}) {
-  return new Promise((resolve, reject) => {
-    const w = express(); w.use(express.json({ limit: '1mb' })); w.use(handler);
-    const s = http.createServer(w).listen(0, '127.0.0.1', async () => {
-      try {
-        const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
-        const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_) {}
-        const hdr = {}; r.headers.forEach((v, k) => { if (!['date', 'connection', 'keep-alive', 'etag'].includes(k)) hdr[k] = v; });
-        // Codex r3 P2-2: the ETag is a hash of the RAW body (random ids), so its VALUE differs per run; it is VALIDATED here against
-        // this response's own raw body with the same library Express uses, and its presence + weak/strong semantics are compared
-        const tag = r.headers.get('etag');
-        if (tag != null) { const weak = tag.startsWith('W/'); hdr.etag = { present: true, weak, matchesBody: tag === require('etag')(t, { weak }) }; }
-        s.close(() => resolve({ status: r.status, json: j, text: t, headers: hdr }));
-      } catch (e) { s.close(() => reject(e)); }
-    });
-  });
-}
-async function wipe() {
-  const url = rtdb.ref().toString();
-  assert.match(url, /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+\//, `🔴 refusing to wipe: the RTDB handle resolves to ${url}`);
-  assert.match(String(process.env.FIRESTORE_EMULATOR_HOST || ''), /^(127\.0\.0\.1|localhost|\[::1\]):\d+$/, '🔴 refusing to wipe: Firestore is not the local emulator');
-  for (const c of await fs.listCollections()) await fs.recursiveDelete(c);
-  await rtdb.ref().remove();
-}
+const REC = GP.recorder(rtdb);   // (b) the ORDERED write recorder
+const { post, canon, markEchoes } = GP; const wipe = () => GP.wipe(rtdb, fs);
 // random ids renamed in first-appearance order (type-preserving otherwise)
 // LEDGER S1 (cb008ac98): the TIP's DECLARED snapshot writes — the ledger_alloc/<oid> key of the cash create update and the `ledger` field
 // of the hosted claim transaction. EACH removed write's OWN payload (Codex #120 #2) is checked against the real writer (test/_ledger-
@@ -144,41 +77,6 @@ async function declareLedger(writes, body, hdr) {
     }
   }
   return n;
-}
-function canon(x) {
-  const seen = new Map(); const rename = (s) => { if (!seen.has(s)) seen.set(s, `<id${seen.size + 1}>`); return seen.get(s); };
-  const TOKEN_KEY = /(attempt_id|poll_token|tracking_token|claim_id|hosted_order_id|active_attempt_id)$/;
-  const toks = new Set();
-  (function scan(v, k) { if (v && typeof v === 'object') { for (const [kk, vv] of Object.entries(v)) { if (/^(payment_attempts|order_tracking)\//.test(String(kk)) || /^-[A-Za-z0-9_-]{19}$/.test(kk)) toks.add(kk.split('/')[1] || kk); scan(vv, kk); } } else if (typeof v === 'string' && TOKEN_KEY.test(String(k || ''))) toks.add(v); })(x);
-  for (const e of (x.writes || [])) { const m = e.path.match(/^(?:payment_attempts|order_tracking)\/([^/]+)/); if (m) toks.add(m[1]); const p = e.path.match(/\/(-[A-Za-z0-9_-]{19})/); if (p) toks.add(p[1]); }
-  const sorted = [...toks].filter(Boolean).sort((p, q) => q.length - p.length);
-  const fix = (s) => { let o = s; for (const t of sorted) if (o.includes(t)) o = o.split(t).join(rename(t)); return o; };
-  return JSON.parse(fix(JSON.stringify(x)));
-}
-// Codex r3 P2-1: a numeric created_at is canonicalised ONLY when it is an IDENTIFIED server-timestamp echo — the database held that
-// EXACT value at that path BEFORE the request (a server-resolved {'.sv'} from an earlier write) and this write PRESERVES it.
-// Every other number (application-clock timestamps included, e.g. rewards-reserve's) is compared EXACTLY.
-const at = (root, p) => p.split('/').filter(Boolean).reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), root);
-function markEchoes(writes, before) {
-  for (const e of writes) {
-    const visit = (v, p) => {
-      if (!v || typeof v !== 'object') return v;
-      for (const [k, x] of Object.entries(v)) {
-        const q = `${p}/${k}`;
-        if (k === 'created_at' && typeof x === 'number') { if (at(before, q) === x) v[k] = '<server-ts-echo>'; }
-        else visit(x, q);
-      }
-      return v;
-    };
-    if (e.op === 'update' && e.value && typeof e.value === 'object') {   // a multi-path patch: each key is a path below e.path
-      for (const [k, x] of Object.entries(e.value)) {
-        const q = `${e.path}/${k}`;
-        if (/(^|\/)created_at$/.test(k) && typeof x === 'number') { if (at(before, q) === x) e.value[k] = '<server-ts-echo>'; }
-        else visit(x, q);
-      }
-    } else visit(e.value, e.path);
-  }
-  return writes;
 }
 const OPENH = { open: true, start: '00:00', end: '24:00' };
 const HOURS = { sun: OPENH, mon: OPENH, tue: OPENH, wed: OPENH, thu: OPENH, fri: OPENH, sat: OPENH };
@@ -296,22 +194,21 @@ process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('sdk-hoste
       let TIP_DECL = 0;
       const runOn = async (side) => {
         CLOCK = T0 + k * 3600e3;   // the SAME instant on both sides
-        REC = null; await rtdb.ref().set(S0); if (setup) await setup();
+        REC.stop(); await rtdb.ref().set(S0); if (setup) await setup();
         const h = loadGraph(side);
         const out = [];
         for (const st of steps) {
-          REC = null; await rtdb.ref('rate_limits').remove(); await rtdb.ref('recent_order_content').remove();
+          REC.stop(); await rtdb.ref('rate_limits').remove(); await rtdb.ref('recent_order_content').remove();
           const req = typeof st === 'function' ? await st(h) : st;
           if (!req) continue;   // a state step (unrecorded)
           const [kind, b, hdr] = req;
           const before = (await rtdb.ref().get()).val() || {};   // unrecorded: the state the echo test compares against
-          REC = [];
+          REC.start();
           const r = await post(kind === 'cash' ? h.createOrder : h.chargeOnlineOrder, b, hdr);
           await new Promise((res) => setTimeout(res, 400));   // fire-and-forget writes settle
-          const writes = markEchoes(REC, before);
+          const writes = markEchoes(REC.stop(), before);
           if (side === 'tip') TIP_DECL += await declareLedger(writes, b, hdr);   // LEDGER S1: the declared snapshot, verified then removed
           out.push({ status: r.status, headers: r.headers, body: r.json, writes });
-          REC = null;
         }
         return canon({ out });
       };

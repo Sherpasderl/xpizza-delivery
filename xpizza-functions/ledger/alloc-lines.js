@@ -11,6 +11,7 @@
 //     ONE count-only diagnostic line { rid, n, why } (no PII, no values).
 // It is synchronous (no I/O, no await): the writer's own awaits are unchanged.
 const MP = require('../menu-pricing');
+const PT = require('../catalog/paid-text');
 const LA = require('./alloc-snapshot');
 const { foodParts } = require('../food-total');
 
@@ -27,7 +28,11 @@ function pricedLinesOf(items, restaurantId, tables = null, redemption = null) {
   const { menu, keyMode } = MP.resolvePriceTables(restaurantId, tables);
   if (!menu || !Array.isArray(items) || items.length === 0) return { lines: null, why: 'no_cart' };
   const labels = MP.labelsOfTables(tables) || {};
-  const labelOf = (key) => { const l = Object.prototype.hasOwnProperty.call(labels, key) ? labels[key] : null; return typeof l === 'string' && l.trim() && l.length <= 120 ? l : null; };
+  const okLabel = (l) => (typeof l === 'string' && l.trim() && l.length <= 120 ? l : null);
+  const labelOf = (key) => okLabel(Object.prototype.hasOwnProperty.call(labels, key) ? labels[key] : null);
+  // a redeemed item's label: THE intake's own server chain (rewards-redeem-intake) — an affected (renamed / minted) extra through
+  // freeLineLabel (its `x:` namespace), otherwise the catalog label of its key; never the client's name (L4). Codex #638 P2-1.
+  const rewardLabelOf = (key) => { const x = PT.freeLineLabel(tables, key); return x != null ? okLabel(x) : labelOf(key); };
   const lines = [];
   for (const it of items) {
     const line = MP.computeServerTotal([it], restaurantId, tables);
@@ -42,7 +47,7 @@ function pricedLinesOf(items, restaurantId, tables = null, redemption = null) {
     for (const f of free) {
       const key = f && typeof f.free_item_key === 'string' && f.free_item_key ? f.free_item_key : null; const qty = Number(f && f.qty);
       if (key === null || !Number.isInteger(qty) || qty < 1 || qty > 50) return { lines: null, why: 'reward_line' };
-      const description = labelOf(key);
+      const description = rewardLabelOf(key);
       if (description === null) return { lines: null, why: 'label_gap' };
       lines.push({ qty, description, line_gross_cents: 0, item_key: key, comped: true });
     }

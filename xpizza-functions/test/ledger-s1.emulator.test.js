@@ -127,12 +127,7 @@ const stored = (v) => { if (v === null || typeof v !== 'object') return v; if (A
   const tablesNow = async () => require('../catalog/pricing-tables').createPricingResolver({ reader: require('../catalog/catalog').createCatalogReader({ getRestaurantDocs: (r) => require('../catalog/catalog-firestore').getRestaurantDocs(fs, r) }), alarm: () => {} }).getPricingTables(RID);
   const ALN = require('../ledger/alloc-lines');   // pricedLinesOf lives here (advisor 12-04); linesFor reads the export at call time
   const slotAt = () => { const now = Date.now(); for (let k = 2; k < 400; k += 1) { const t = Math.ceil((now + k * 15 * 60000) / (15 * 60000)) * 15 * 60000; if (require('../scheduled-orders').validateScheduledFor(HOURS, t, now, 'pickup').valid) return t; } throw new Error('no valid slot'); };
-  // the stored RTDB root with times (≥ 2020 epoch ms) normalised and every ledger snapshot's `lines` removed: the ONLY permitted difference
-  const norm = (v) => JSON.parse(JSON.stringify(v, (k, x) => {
-    if (typeof x === 'number' && x > 1.5e12) return 'T';
-    if (x && typeof x === 'object' && !Array.isArray(x) && x.ledger_alloc) { const la = {}; for (const [id, s] of Object.entries(x.ledger_alloc)) { const { lines, ...r } = s; la[id] = r; } return { ...x, ledger_alloc: la }; }   // eslint-disable-line no-unused-vars
-    return x;
-  }));
+
   {   // S8b-L S1-LINES: a cash ASAP order and a cash HELD (scheduled) order freeze the priced, catalog-labelled lines
     const label = MPR.labelsOfTables(await tablesNow())[LINE.name];
     assert.ok(typeof label === 'string' && label, 'premise: the seeded catalog labels the item');
@@ -158,28 +153,8 @@ const stored = (v) => { if (v === null || typeof v !== 'object') return v; if (A
   }
   ok('LINES-BIND-DRIFT: a drifted line (+100) through the real cash writer ⇒ the snapshot keeps no lines (the order is written as always)');
 
-  {   // LINES-FAIL-EQUIV (cash ASAP + held, R3): a throwing pricer vs the real one, SAME request from the SAME starting root ⇒ the COMPLETE
-      // RTDB root and the HTTP body identical, except the snapshot's `lines` (never FALLBACK, never a refusal)
-    for (const held of [false, true]) {
-      await clean(); const b = { ...body({ qty: 2 }), ...(held ? { scheduled_for: slotAt() } : {}) };
-      const R0 = (await rtdb.ref().get()).val();
-      const ra = await withPricer(() => { throw new Error('boom'); }, () => post(app.createOrder, b));
-      const A = (await rtdb.ref().get()).val();
-      await rtdb.ref().set(R0);
-      const rb = await post(app.createOrder, b);
-      const B = (await rtdb.ref().get()).val();
-      assert.ok(A.ledger_alloc[b.order_id].lines === undefined && Array.isArray(B.ledger_alloc[b.order_id].lines) && A.ledger_alloc[b.order_id].mode !== 'unknown', `premise (${held ? 'held' : 'asap'}): one run without lines (not FALLBACK), one with`);
-      // each run mints its OWN random tracking token (the one legitimate per-request difference): that run's token — from its own
-      // stored order — is replaced by one placeholder wherever it occurs (values AND keys); every other byte stays compared. A held
-      // (scheduled) order carries no token at all (index.js: scheduled orders have no tracking_token) ⇒ nothing is replaced for it
-      const tokOf = (root) => (root && root.orders && root.orders[b.order_id] && root.orders[b.order_id].tracking_token) || null;
-      const tokA = tokOf(A); const tokB = tokOf(B);
-      assert.ok(tokA === null && tokB === null ? held : (typeof tokA === 'string' && tokA.length >= 8 && typeof tokB === 'string' && tokB.length >= 8 && tokA !== tokB), `premise (${held ? 'held' : 'asap'}): each run has its own tracking token (asap), or neither has one (held)`);
-      const untok = (v, t) => (t === null ? v : JSON.parse(JSON.stringify(v).split(t).join('<TOKEN>')));
-      assert.deepStrictEqual([norm(untok(A, tokA)), ra.status, norm(untok(ra.json, tokA))], [norm(untok(B, tokB)), rb.status, norm(untok(rb.json, tokB))], `🔴 LINES-FAIL-EQUIV: never FALLBACK — the ${held ? 'held' : 'asap'} cash writes identical`);
-    }
-  }
-  ok('LINES-FAIL-EQUIV (cash ASAP + held): a lines failure changes nothing but the snapshot\'s lines — the whole RTDB root and the answer identical');
+  // LINES-FAIL-EQUIV (cash ASAP + held) RETIRED (Codex #638 P2-2): a self-comparison; the base-vs-candidate proof with the failure
+  // injections is test/s8bl-parity.emulator.test.js
 
   {   // S1-RULES
     const { initializeTestEnvironment, assertFails } = require('@firebase/rules-unit-testing');
