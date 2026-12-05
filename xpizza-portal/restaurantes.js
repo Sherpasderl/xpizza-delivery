@@ -159,7 +159,7 @@ function renderList(rs) {
   } else {
     const qh = el('div', 'rs-qh'); for (const c of [...COPY.cols, '']) qh.append(el('span', null, c)); rs.append(qh);
     for (const r of rows) rs.append(rowEl(r));
-    if (st.more) rs.append(refuseBox(COPY.partialB, COPY.unavailS, [btn('', COPY.retry, loadList, 'refresh')]));   // codex #637-3: below the rows
+    if (st.more && !st.more.busy) rs.append(refuseBox(COPY.partialB, COPY.unavailS, [btn('', COPY.retry, loadList, 'refresh')]));   // codex #637-3: below the rows
     const lg = el('p', 'rs-legend', 'Estados: ');
     L.LEGEND.forEach(([name, what], i) => lg.append(...(i ? [document.createTextNode(' · ')] : []), el('b', null, name), document.createTextNode(` ${what}`)));
     rs.append(lg);
@@ -191,12 +191,15 @@ const sameRows = (a, b) => a.length <= b.length && a.every((x, i) => JSON.string
 // S1 answers ≤ 50 brands a page plus `next` (codex #635-4): every page is read in order. A first load shows page 1 at once and
 // appends the rest in place; a cached list is replaced once the last page is in (appended in place when the cache is a prefix of it).
 // S1 sends no brand total, so the header count is drawn only for a complete list — never a partial number. A failed continuation
-// keeps its cursor: the box under the rows, and «Reintentar» resumes there (codex #637-3).
+// keeps its cursor: the box under the rows, and «Reintentar» resumes there (codex #637-3). An incomplete list ALWAYS carries its cursor
+// (`more`, busy while a page is out) until the last page is applied — a page left mid-read resumes there on return (codex #641).
 async function loadList() {
-  const g = snap(); const st = S.list;
+  const st = S.list;
+  if (st.more && st.more.busy) return;   // a page is already out for this list
+  const g = snap();
   const resume = st.more ? st.more.after : null;
   const live = !st.rows || resume !== null;   // the rows on screen are this read's own pages, not a cached copy
-  if (!st.rows) { st.status = 'loading'; render(); } else if (resume !== null) { st.more = null; render(); }
+  if (!st.rows) { st.status = 'loading'; render(); } else if (resume !== null) { st.more.busy = true; render(); }   // the box steps aside; the cursor stays
   const acc = resume !== null ? st.rows.slice() : []; let after = resume;
   for (let n = 0; n < 1000; n++) {
     let res; try { res = await call('adminListBrands', g, { body: after === null ? {} : { after } }); } catch (_) { return; }
@@ -206,7 +209,7 @@ async function loadList() {
     const page = k.kind === 'committed' ? L.parseListPage(k.body) : null;
     if (!page) {
       if (!S.list.rows) S.list.status = 'unavailable';
-      else if (live && after !== null) { S.list.more = { after }; S.list.complete = false; }   // the cursor is kept
+      else if (live && after !== null) { S.list.more = { after, busy: false }; S.list.complete = false; }   // the cursor is kept
       render(); return;   // a failed revalidation of a cached list keeps what was shown
     }
     const was = S.list.rows; acc.push(...page.rows);
@@ -214,7 +217,7 @@ async function loadList() {
     if (!done) after = page.next;
     if (!live && !done) continue;   // a cached list stays as it is until the last page is in
     const add = live && was ? page.rows : (!live && sameRows(was, acc) ? acc.slice(was.length) : null);
-    S.list.rows = acc.slice(); S.list.status = 'ready'; S.list.complete = done; S.list.more = null;
+    S.list.rows = acc.slice(); S.list.status = 'ready'; S.list.complete = done; S.list.more = done ? null : { after, busy: true };
     if (done && S.uid) store.set(CACHE(S.uid), { rows: acc });
     if (!(add && appendRows(add, done))) render();
     if (done) return;
@@ -1159,6 +1162,7 @@ registerView({
     const cached = S.uid ? store.get(CACHE(S.uid)) : null;
     if (!S.list.rows && cached && Array.isArray(cached.rows)) { S.list.rows = cached.rows; S.list.status = 'ready'; }   // cached-first (rule 7)
     render();
+    if (S.list.more) S.list.more.busy = false;   // a page that was out died with the previous mount: its cursor resumes (codex #641)
     if (S.page === 'detail' && S.detail) loadDetail();
     else if (S.page === 'list') loadList();
     else if (S.page === 'rename' && S.rename && S.rename.phase === 'sending') recoverRename(snap(), S.rename, S.rename.sent);   // codex #635-2

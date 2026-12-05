@@ -788,6 +788,43 @@ test('#637-3: a dropped continuation keeps its cursor — the box under the rows
   assert.equal(P.host().querySelector('.rs .rs-sect .rs-cnt').textContent, '51 restaurantes');
   assert.ok(!P.text().includes('No pudimos cargar'), 'the box is gone');
 });
+test('#641: an interrupted retry keeps its cursor — page 2 fails → retry → leave mid-request → return → fails again → error + retry → 51 rows', async () => {
+  const w = realWorld();
+  for (let i = 0; i < 51; i++) await w.brand(`b${String(i).padStart(3, '0')}`, `Marca ${i}`);
+  const srv = server(null, { real: w }); const G = gate();
+  srv.fault.adminListBrands = ['pass', 'drop'];
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await settle(80);
+  assert.ok(P.text().includes('No pudimos cargar todos los restaurantes'), 'premise: page 2 failed');
+  srv.fault.adminListBrands = [() => G.wait()];
+  [...P.host().querySelectorAll('.rs .rs-refuse button')].find((b) => b.textContent.includes('Reintentar')).click(); await settle(10);
+  await leaveView(P);
+  G.open(); await settle(30);   // the interrupted retry's answer is dropped
+  srv.fault.adminListBrands = ['drop'];   // and page 2 fails again on return
+  await P.open(); await settle(80);
+  assert.deepEqual(P.n('adminListBrands').slice(-1)[0].body, { after: 'b049' }, 'the return resumes from the kept cursor, never page 1');
+  assert.ok(P.text().includes('No pudimos cargar todos los restaurantes'), 'the failure on return shows the box');
+  assert.equal(P.host().querySelector('.rs .rs-sect .rs-cnt').textContent, '', 'still no partial count');
+  [...P.host().querySelectorAll('.rs .rs-refuse button')].find((b) => b.textContent.includes('Reintentar')).click(); await settle(80);
+  assert.equal(P.host().querySelectorAll('.rs .rs-q').length, 51);
+  assert.equal(P.host().querySelector('.rs .rs-sect .rs-cnt').textContent, '51 restaurantes');
+  assert.ok(!P.text().includes('No pudimos cargar'), 'the box is gone');
+});
+test('#641: a first load left between pages resumes from its cursor on return (never a silent re-read from page 1)', async () => {
+  const w = realWorld();
+  for (let i = 0; i < 51; i++) await w.brand(`b${String(i).padStart(3, '0')}`, `Marca ${i}`);
+  const srv = server(null, { real: w }); const G = gate();
+  srv.fault.adminListBrands = ['pass', () => G.wait()];
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await settle(60);
+  assert.equal(P.host().querySelectorAll('.rs .rs-q').length, 50, 'premise: page 1 drawn, page 2 out');
+  await leaveView(P);
+  G.open(); await settle(30);
+  srv.fault.adminListBrands = ['drop'];
+  await P.open(); await settle(80);
+  assert.deepEqual(P.n('adminListBrands').slice(-1)[0].body, { after: 'b049' }, 'resumed from the cursor');
+  assert.ok(P.text().includes('No pudimos cargar todos los restaurantes'), 'its failure shows the box');
+});
 test('#637-3: a failed FIRST load shows «No pudimos cargar los restaurantes» with the same body — no «escribinos» (the reader is Sherpa)', async () => {
   const srv = server(seedThree); srv.fault.adminListBrands = ['drop'];
   const P = await page({ srv });
