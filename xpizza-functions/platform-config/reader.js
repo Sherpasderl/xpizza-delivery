@@ -7,7 +7,7 @@
 // Each consumer then applies its plan §3-A row: money / fiscal call requireFresh (no LKG); display / WhatsApp accept LKG.
 // B1 (r9 §3-A rollback rule): UNKNOWN sections are ignored (known ones stay strict) and their NAMES are logged — names only.
 const S = require('./schema');
-const { projectionRef } = require('./projection');
+const { projectionRef, hasProjection } = require('./projection');
 const { decodeFields } = require('./rtdb-encoding');   // Codex run 5 P1: the projection is RTDB-encoded (null / [] omitted)
 
 const DEFAULT_TTL_MS = 10 * 60 * 1000;
@@ -27,7 +27,7 @@ function createPlatformConfigReader({ now = () => Date.now(), ttlMs = DEFAULT_TT
   async function read(db, rid) {
     let raw;
     try { raw = (await projectionRef(db, rid).once('value')).val(); } catch (_) { return fromLkg(rid); }
-    if (raw == null) return { ok: false, reason: 'absent' };
+    if (!hasProjection(raw)) return { ok: false, reason: 'absent' };
     let fields; let unknown = [];
     try {
       if (raw.schema_version !== S.SCHEMA_VERSION || !Number.isSafeInteger(raw.source_version) || raw.source_version < 1) throw new Error('x');

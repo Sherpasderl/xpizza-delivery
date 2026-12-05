@@ -53,7 +53,7 @@ function parseMaterialize(body) {
 }
 async function materializeCore(ctx, { rid, token, location }) {
   const key = ctx.audit.key;
-  const r = await S.materializeBranch(ctx.db, { rid, location, token, now: ctx.now(), proof: AUDIT.proofFor(key) });
+  const r = await S.materializeBranch(ctx.db, { rid, location, token, now: ctx.now(), proof: AUDIT.proofFor(key, ctx.audit.month) });
   // the attempt committed exactly when its proof is on the first target (read AFTER the writer returned: this attempt is over)
   const stored = await val(ctx.db, `restaurants/${rid}/audit_keys/${key}`);   // one leaf, never the restaurant's whole node
   const proof = isObj(stored) ? stored : null;
@@ -79,7 +79,7 @@ function parseSetLocation(body) {
   return { ok: true, args: { rid: body.rid, expectedVersion: body.expected_version, location: body.location } };
 }
 async function setLocationCore(ctx, { rid, expectedVersion, location }) {
-  const r = await S.setBranchLocation(ctx.db, { rid, input: location, expectedVersion, now: ctx.now(), proof: AUDIT.proofFor(ctx.audit.key) });
+  const r = await S.setBranchLocation(ctx.db, { rid, input: location, expectedVersion, now: ctx.now(), proof: AUDIT.proofFor(ctx.audit.key, ctx.audit.month) });
   if (r.ok !== true) {
     if (r.error === 'audit_voided') return VOIDED();
     if (r.error === 'not_a_branch') return refuse(404, 'not_found');

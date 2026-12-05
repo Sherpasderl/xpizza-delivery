@@ -54,6 +54,7 @@ const draftIn = (brandId) => ({ brand_id: brandId, location_name: 'Centro', phon
   assert.deepStrictEqual(await call('adminPublishConfig', { rid, expected_rev: 2 }, NOW + 4), { status: 200, body: { ok: true, source_rev: 2, outcome: 'committed' } }, 'EMU-CFG-PUBLISH');
   assert.deepStrictEqual((await branch()).config, { whatsapp_copy: COPY, ready_time: { cold_start_min: 40, has_items_schema: true }, source_rev: 2, drift: 'in_sync', published_at: NOW + 2, saved_at: NOW + 2, saved_by: null }, 'EMU-CFG-READ (a publish of an unchanged revision keeps the projection, and its time)');
   assert.deepStrictEqual((await AUDIT.proofDoc(fs, keys[0]).get()).data(), { state: 'proof', prior_rev: null, new_rev: 1 }, 'EMU-CFG-PROOF: the companion document, written with the source');
+  assert.deepStrictEqual(Object.values(await val(`restaurants/${rid}/platform_config/audit_keys`)), [{ prior_rev: 2, new_rev: 2 }], 'EMU-CFG-PUBLISH-PROOF: the publish proof is IN the projection node, stamped by the generator\'s own transaction');
   ok('config init / section / stale / publish through the real Firestore transaction, each with its companion proof');
 
   const tok = (await branch()).draft_token;
@@ -88,12 +89,12 @@ const draftIn = (brandId) => ({ brand_id: brandId, location_name: 'Centro', phon
   assert.strictEqual(await val(`restaurants/${rid2}/audit_keys/${vKey}`), 'void', 'EMU-SWEEP-VOID-RTDB: the void on the draft\'s node (an uncached node: the transaction re-ran on the server value)');
   const P = require('../branches/branch-ops');
   const tok2 = P.draftToken(await val(`restaurants/${rid2}/draft`));
-  assert.deepStrictEqual(await S.materializeBranch(db, { rid: rid2, location: LOC, token: tok2, now: Date.now(), proof: AUDIT.proofFor(vKey) }), { ok: false, error: 'audit_voided' }, 'EMU-VOID-RTDB: the writer refuses the voided attempt');
+  assert.deepStrictEqual(await S.materializeBranch(db, { rid: rid2, location: LOC, token: tok2, now: Date.now(), proof: AUDIT.proofFor(vKey, month) }), { ok: false, error: 'audit_voided' }, 'EMU-VOID-RTDB: the writer refuses the voided attempt');
   assert.deepStrictEqual([await val(`restaurants/${rid2}/identity`), await val(`brands/tb_emub/locations/${rid2}`), await val('brand_ops/tb_emub')], [null, 'staged', null], 'EMU-VOID-RTDB: no identity written (a new brand\'s first branch is listed staged from its creation), the lock released');
   // the other order: the proof first, then the sweep
   const pKey = 'proof000000000000001';
   await AUDIT.openIntent(db, { key: pKey, actorUid: 'tbEmuAdmin2', op: 'adminMaterialize', target: { rid: rid2, brand_id: 'tb_emub' }, summary: { fields: ['hub'] }, store: 'rtdb', targetPath: `restaurants/${rid2}`, at: NOW });
-  assert.deepStrictEqual(await S.materializeBranch(db, { rid: rid2, location: LOC, token: tok2, now: Date.now(), proof: AUDIT.proofFor(pKey) }), { ok: true, rid: rid2, state: 'staged' }, 'EMU-PROOF-RTDB: a fresh key materializes');
+  assert.deepStrictEqual(await S.materializeBranch(db, { rid: rid2, location: LOC, token: tok2, now: Date.now(), proof: AUDIT.proofFor(pKey, month) }), { ok: true, rid: rid2, state: 'staged' }, 'EMU-PROOF-RTDB: a fresh key materializes');
   assert.deepStrictEqual(await AUDIT.sweepAudit({ db, fs, now: () => NOW + AUDIT.SWEEP_AFTER_MS }), { finished: 1, pruned: 0 }, 'EMU-PROOF-RTDB');
   assert.deepStrictEqual([await val(`restaurants/${rid2}/audit_keys/${pKey}`), (await val(`admin_audit/${month}/${pKey}`)).outcome], [{ new_rev: 1 }, 'committed'], 'EMU-PROOF-RTDB: the sweep found the proof — committed, never voided');
   ok('void-then-write refuses, write-then-sweep records committed — inside real RTDB transactions');
@@ -109,7 +110,20 @@ const draftIn = (brandId) => ({ brand_id: brandId, location_name: 'Centro', phon
   assert.deepStrictEqual([idAfter.version, idAfter.audit_keys, { ...idBefore, audit_keys: undefined }], [idBefore.version, undefined, { ...idAfter, audit_keys: undefined }], 'EMU-PRUNE: the identity minus its proof, same version');
   assert.deepStrictEqual([await val(`restaurants/${rid}/audit_keys`), await val(`restaurants/${rid2}/audit_keys`), (await AUDIT.proofDoc(fs, keys[0]).get()).exists, await val('admin_audit_done')], [null, null, false, null], 'EMU-PRUNE: every proof and void gone, the prune list empty');
   assert.strictEqual((await val(`admin_audit/${month}/${keys[0]}`)).outcome, 'committed', 'EMU-PRUNE: the records stay');
+  assert.strictEqual(await val(`restaurants/${rid}/platform_config/audit_keys`), null, 'EMU-PRUNE: the projection node carries no audit key either');
   ok('the prune removes proofs and voids from RTDB and Firestore; records stay');
+
+  // ── the publish fence on the real SDK (Codex #643 P2): a void lands on an ABSENT projection node and is read inside the generator's transaction ──
+  const G = require('../platform-config/generate');
+  const fKey = 'fence000000000000001'; const projPath = `restaurants/${rid2}/platform_config`; const now0 = later + 3 * AUDIT.PRUNE_AFTER_MS;
+  await AUDIT.openIntent(db, { key: fKey, actorUid: 'tbEmuAdmin2', op: 'adminPublishConfig', target: { rid: rid2, brand_id: 'tb_emub' }, summary: { expected_rev: 1 }, store: 'rtdb', targetPath: projPath, fenceAbsent: true, at: now0 });
+  assert.deepStrictEqual(await AUDIT.sweepAudit({ db, fs, now: () => now0 + AUDIT.SWEEP_AFTER_MS }), { finished: 1, pruned: 0 }, 'EMU-FENCE-ABSENT');
+  assert.deepStrictEqual(await val(projPath), { audit_keys: { [fKey]: 'void' } }, 'EMU-FENCE-ABSENT: the void is the node\'s only content');
+  await SRC.writePlatformSource(fs, rid2, { whatsapp_copy: COPY, rewards: null, ready_time: READY }, { expectedVersion: null, by: 'sherpa-admin', now: now0 });
+  assert.deepStrictEqual([(await G.generatePlatformConfig({ fs, db, now: now0, proof: AUDIT.proofFor(fKey, AUDIT.monthOf(now0)) }, rid2)).outcome, await val(projPath)], ['voided', { audit_keys: { [fKey]: 'void' } }], 'EMU-FENCE-ABSENT: the voided attempt projects NOTHING');
+  assert.deepStrictEqual([(await G.generatePlatformConfig({ fs, db, now: now0 }, rid2)).outcome, await val(`${projPath}/source_version`), await val(`${projPath}/audit_keys/${fKey}`)], ['written', 1, 'void'], 'EMU-FENCE-ABSENT: another generation writes over it as over nothing and keeps the void');
+  assert.deepStrictEqual([await AUDIT.sweepAudit({ db, fs, now: () => now0 + AUDIT.SWEEP_AFTER_MS + AUDIT.PRUNE_AFTER_MS }), await val(`${projPath}/audit_keys`), await val(`${projPath}/source_version`)], [{ finished: 0, pruned: 1 }, null, 1], 'EMU-FENCE-ABSENT: pruned, the projection stays');
+  ok('a publish void on an absent projection node fences the generator inside its real transaction');
 
   console.log(`\nadmin-writes (emulator): OK (${n})`);
   process.exit(0);

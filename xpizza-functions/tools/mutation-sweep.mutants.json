@@ -33791,8 +33791,8 @@
   "slice": "pc",
   "label": "config plane: the generator overwrites a same-version conflict",
   "file": "platform-config/generate.js",
-  "from": "'unchanged' : 'conflict';\n      return raw;",
-  "to": "'unchanged' : 'conflict';\n      return next;",
+  "from": "return out.outcome === 'unchanged' ? stamp(raw) : raw;",
+  "to": "return out.outcome === 'unchanged' ? stamp(raw) : next;",
   "command": [
    "node",
    "platform-config/platform-config.test.js"

@@ -60,10 +60,16 @@ const proofOf = (ctx) => (isObj(ctx) && isObj(ctx.proof) && typeof ctx.proof.sta
 // the op later WITHOUT a participant of its own — the CLI's resume, a CLI retry — acts as that attempt: a void there refuses
 // `audit_voided` with nothing written, otherwise the attempt's proof is written with the change. A record with no binding (an op
 // the CLI started, or one from before S2) runs unaudited, as before.
+// THE DURABLE SETTLEMENT (Codex #643 P1): a void is pruned a day after its record, the record never. So a caller with no
+// participant of its own first reads the bound attempt's RECORD (boundOf, in the step): `refused` ⇒ that attempt may never produce
+// the op's first write, however old it is (the writer refuses audit_voided exactly as on a void); `committed` ⇒ its proof was
+// written and recorded — the op is finished with no further stamp; not settled yet ⇒ the proof / void in the target decides.
 const AUDIT_KEY_RE = /^[a-z0-9]{20}$/;
-const auditKeyOf = (ctx) => { const p = proofOf(ctx); return p && typeof p.key === 'string' && AUDIT_KEY_RE.test(p.key) ? p.key : null; };
+const AUDIT_MONTH_RE = /^\d{6}$/;
+const auditOf = (ctx) => { const p = proofOf(ctx); return p && typeof p.key === 'string' && AUDIT_KEY_RE.test(p.key) && typeof p.month === 'string' && AUDIT_MONTH_RE.test(p.month) ? { key: p.key, month: p.month } : null; };
 const AUDIT_PROOF = require('../admin/audit-proof');   // a leaf
-const boundProof = (ctx, op) => proofOf(ctx) || (typeof op.audit_key === 'string' ? AUDIT_PROOF.proofFor(op.audit_key) : null);
+const boundOf = async (db, ctx, op) => (!proofOf(ctx) && typeof op.audit_key === 'string' ? AUDIT_PROOF.settlementOf(db, op.audit_key, op.audit_month) : null);
+const boundProof = (ctx, op, bound) => proofOf(ctx) || (typeof op.audit_key === 'string' && bound == null ? AUDIT_PROOF.proofFor(op.audit_key, op.audit_month) : null);
 
 // ── the brand lock (durable op record) ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -72,14 +78,15 @@ const clockOf = (now, clock) => { if (typeof clock === 'function') return clock;
 
 // take brand_ops/{brand}: create it (a new op, with inputs), take over THIS op after its holder's lease expired (same kind + inputs,
 // or a resume), else brand_busy (another op — live, or interrupted and waiting for `resume`)
-async function acquire(db, brandId, { kind, inputs, at }, callId, clk, auditKey = null) {
+async function acquire(db, brandId, { kind, inputs, at }, callId, clk, audit = null) {
+  const binding = audit ? { audit_key: audit.key, audit_month: audit.month } : {};
   const hash = hashOf(inputs);
   const now = clk();
   const lease = { call_id: callId, until: now + LEASE_MS };
   let holder = null; let takeover = false;
   const r = await txn(db, lockPath(brandId), (cur, stop) => {
     holder = null; takeover = false;
-    if (cur == null) return inputs ? { kind, op_id: callId, brand_id: brandId, inputs, payload_hash: hash, at, lease, step: 'start', started_at: now, updated_at: now, ...(auditKey ? { audit_key: auditKey } : {}) } : stop('no_op');
+    if (cur == null) return inputs ? { kind, op_id: callId, brand_id: brandId, inputs, payload_hash: hash, at, lease, step: 'start', started_at: now, updated_at: now, ...binding } : stop('no_op');
     // a record no op wrote (e.g. a manual console edit) fails CLOSED: never run, never overwritten — the brand stays busy for a human
     if (!validRecord(cur, brandId)) {
       if (!inputs) return stop('bad_op_record');
@@ -88,7 +95,7 @@ async function acquire(db, brandId, { kind, inputs, at }, callId, clk, auditKey 
     const live = isObj(cur.lease) && cur.lease.call_id !== callId && Number.isFinite(cur.lease.until) && cur.lease.until > now;
     if (live || (inputs && (cur.kind !== kind || cur.payload_hash !== hash))) { holder = { kind: cur.kind, interrupted: !live }; return stop('brand_busy'); }
     takeover = true;   // re-entering an interrupted op: an earlier holder of it may still be alive
-    return { ...cur, lease, updated_at: now, ...(auditKey ? { audit_key: auditKey } : {}) };   // a joining admin attempt binds the op to ITS key
+    return { ...cur, lease, updated_at: now, ...binding };   // a joining admin attempt binds the op to ITS key
   });
   if (r.stop === 'brand_busy') return { error: { ok: false, error: 'brand_busy', brand: brandId, holder: holder ? holder.kind : null, interrupted: !!(holder && holder.interrupted) } };
   if (r.stop === 'bad_op_record') return { error: { ok: false, error: 'bad_op_record', brand: brandId } };
@@ -116,7 +123,7 @@ function validRecord(cur, brandId) {
   if (!isObj(cur) || !isStr(cur.op_id) || cur.brand_id !== brandId || !isStr(cur.payload_hash) || !isStr(cur.step)) return false;
   if (!Object.prototype.hasOwnProperty.call(STEPS, cur.kind) || !Object.prototype.hasOwnProperty.call(INPUTS_OK, cur.kind)) return false;
   if (cur.kind === 'create_draft' && cur.inputs && cur.inputs.draft && cur.inputs.draft.brand_id !== brandId) return false;
-  if (cur.audit_key !== undefined && !(typeof cur.audit_key === 'string' && AUDIT_KEY_RE.test(cur.audit_key))) return false;   // a binding no writer wrote: fail closed
+  if ((cur.audit_key !== undefined || cur.audit_month !== undefined) && !(typeof cur.audit_key === 'string' && AUDIT_KEY_RE.test(cur.audit_key) && typeof cur.audit_month === 'string' && AUDIT_MONTH_RE.test(cur.audit_month))) return false;   // a binding no writer wrote: fail closed
   return INPUTS_OK[cur.kind](cur.inputs);
 }
 // the fence: the record is still THIS op (op_id) and THIS caller still holds its lease
@@ -149,7 +156,8 @@ const removeOwned = (db, path, mine) => txn(db, path, (cur) => (cur != null && m
 async function runOp(db, brandId, spec, callId, now, clock, ctx = {}) {
   if (typeof brandId !== 'string' || !brandId) return { ok: false, error: 'not_a_branch' };
   const clk = clockOf(now, clock);
-  const a = await acquire(db, brandId, spec, callId, clk, auditKeyOf(ctx));
+  if (proofOf(ctx) && !auditOf(ctx)) throw new Error('branch-store: an audit participant needs its key and month');   // never an unbound audited op
+  const a = await acquire(db, brandId, spec, callId, clk, auditOf(ctx));
   if (a.error) return a.error;
   return STEPS[a.op.kind](db, a.op, callId, clk, { ...ctx, takeover: a.takeover });
 }
@@ -382,11 +390,15 @@ const STEPS = {
   // restaurants/{rid} writes the identity and removes the draft (draft == observed), then the brand lists it `staged`
   // G6 S2 D-5: the caller's draft `token` binds the op to the draft the caller read: it is checked against the draft the plan is
   // built from, and the restaurants/{rid} transaction writes only over that exact draft (draft_changed otherwise). ctx.proof (a Sherpa-admin call only, see proofOf): THIS attempt's audit proof is written in
-  // that same first transaction — also when it joins an op whose identity is already written. A void there refuses
-  // `audit_voided` and nothing is written; so every later step runs only for an attempt whose proof is on the first target.
+  // that same first transaction — also when it joins an op whose identity is already written. A void there — or, for a caller
+  // acting as the op's bound attempt, that attempt's recorded refusal (boundOf) — refuses `audit_voided` and nothing is written;
+  // so every later step runs only for an attempt whose proof is on the first target (or, for the CLI's resume of an op whose
+  // identity an earlier attempt already wrote, as the completion of that committed change).
   async materialize(db, op, callId, clk, ctx = {}) {
     const brandId = op.brand_id; const { rid, location, token } = op.inputs || {};
-    const proof = boundProof(ctx, op);
+    // no participant of its own (the CLI's resume / retry) on an op an admin attempt is bound to: that attempt's durable settlement
+    const bound = await boundOf(db, ctx, op);
+    const proof = boundProof(ctx, op, bound);
     if (!(await renew(db, op, callId, clk))) return LOST;
     let plan = op.plan;
     if (!plan) {
@@ -406,9 +418,12 @@ const STEPS = {
       plan = { draft, identity: p.identity };
       if (!(await renew(db, op, callId, clk, 'planned', plan))) return LOST;
     }
+    let joined = false;   // refused over an identity that is ALREADY written (an earlier attempt's)
     const w = await txn(db, `restaurants/${rid}`, (cur, stop) => {
-      const c = isObj(cur) ? cur : {};
-      if (proof && proof.state(c) === 'void') return stop('audit_voided');
+      const c = isObj(cur) ? cur : {}; joined = false;
+      const voidHere = !!proof && proof.state(c) === 'void';
+      if (c.identity == null && (bound === 'refused' || voidHere)) return stop('audit_voided');   // nothing written yet: this attempt never writes it
+      if (voidHere) { joined = true; return stop('audit_voided'); }   // a voided attempt that JOINED: no later step by it
       const stamp = (n) => (proof && proof.state(c) !== 'proved' ? proof.stamp(n, c, { prior_rev: null, new_rev: plan.identity.version }) : n);
       if (c.identity != null) {
         // the BUSINESS identity: audit_keys (another attempt's proof or void on the identity, admin/audit.js) is bookkeeping, never
@@ -427,6 +442,10 @@ const STEPS = {
       await db.ref(`dispatcher_alerts/branch_identity_conflict_${rid}`).transaction((cur) => (cur == null ? { type: 'branch_identity_conflict', rid, created_at: clk() } : undefined));
       return fail(db, op, callId, 'identity_conflict');
     }
+    // …and the op is NOT failed (Codex #643 round, advisor 12-05): the identity stands, so releasing the lock here would leave a
+    // branch with an identity the brand does not list. The op stays for a resume — a new admin attempt, or the CLI (which
+    // completes it as the committed change it is, with no stamp for the refused attempt).
+    if (w.stop === 'audit_voided' && joined) return { ok: false, error: 'audit_voided' };
     if (w.stop) return fail(db, op, callId, w.stop);
     if (!(await renew(db, op, callId, clk, 'identity'))) return LOST;
     const b = await txn(db, `brands/${brandId}`, (cur, stop) => {

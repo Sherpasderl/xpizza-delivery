@@ -81,6 +81,10 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "admin/audit-proof.js|settlementOf|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "admin/audit.js|lastChange|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -1400,6 +1404,9 @@
   "account-delete.js|tombstoned": [
    "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|deletionStatus > account-delete.js|tombstoned",
    "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|pruneResidual > account-delete.js|drainCleanupOwed > account-delete.js|tombstoned"
+  ],
+  "admin/audit-proof.js|settlementOf": [
+   "branches/branch-store.js|materialize > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf"
   ],
   "admin/audit.js|lastChange": [
    "admin/audit.js|lastChange"

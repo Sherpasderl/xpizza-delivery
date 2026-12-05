@@ -19,6 +19,7 @@ const WI = require('../whatsapp_inbound');
 const AUDIT = require('./audit');
 const { adminEndpoint } = require('./endpoint');
 const READS = require('./brand-reads');
+const { createPlatformConfigReader } = require('../platform-config/reader');
 const CFGW = require('./config-writes');
 const BRW = require('./branch-writes');
 const PREV = require('./preview-messages');
@@ -41,7 +42,8 @@ const BOUNDS = { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 };
 const LOC = { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' };
 const CLI = { kind: 'cli', operator: 'tb-operator' };
 const TOKENS = { t_admin: { uid: 'tbadmin' }, t_staff: { uid: 'tbstaff' }, t_ownA: { uid: 'ownerAA' },
-  t_named: { uid: 'tbadmin', name: ' Daniel R. ', email: 'daniel@tb.example' }, t_mailname: { uid: 'tbadmin', name: 'daniel@tb.example' } };
+  t_named: { uid: 'tbadmin', name: ' Daniel R. ', email: 'daniel@tb.example' }, t_mailname: { uid: 'tbadmin', name: 'daniel@tb.example' },
+  t_phone: { uid: 'tbadmin', name: '+504 9999-1234' }, t_namephone: { uid: 'tbadmin', name: 'Ana 9999 1234' }, t_digits: { uid: 'tbadmin', name: '2026 12' }, t_shortnum: { uid: 'tbadmin', name: 'Ana 2' } };
 const verifyIdToken = async (t) => { if (!TOKENS[t]) throw new Error('bad'); return TOKENS[t]; };
 const req = (tok, body, method = 'POST') => ({ method, get: (h) => (String(h).toLowerCase() === 'authorization' && tok ? `Bearer ${tok}` : null), body });
 const isObjT = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -139,7 +141,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     assert.throws(() => adminEndpoint({ ...base, kind: 'read', audit: au }), /is a read/, `🔴 ${L}: a read with an audit spec`);
     assert.strictEqual(typeof adminEndpoint({ ...base, kind: 'write', audit: au }), 'function', `🔴 ${L}: a complete writer registers`);
     assert.deepStrictEqual(Object.values({ ...CFGW.ENDPOINTS, ...BRW.ENDPOINTS }).map((e) => [e.name, e.kind, e.audit.store]),
-      [['adminInitConfig', 'write', 'firestore'], ['adminSetConfigSection', 'write', 'firestore'], ['adminPublishConfig', 'write', 'firestore'], ['adminMaterialize', 'write', 'rtdb'], ['adminSetLocation', 'write', 'rtdb']], `🔴 ${L}: the writers`);
+      [['adminInitConfig', 'write', 'firestore'], ['adminSetConfigSection', 'write', 'firestore'], ['adminPublishConfig', 'write', 'rtdb'], ['adminMaterialize', 'write', 'rtdb'], ['adminSetLocation', 'write', 'rtdb']], `🔴 ${L}: the writers`);
     assert.deepStrictEqual(Object.values(PREV.ENDPOINTS).map((e) => [e.name, e.kind, e.audit]), [['adminPreviewMessages', 'read', undefined]], `🔴 ${L}: the preview is a read`);
   });
 
@@ -295,18 +297,17 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
       const before = clone(await sourceOf(w.fs, rid)); const projBefore = clone(w.db.get(`restaurants/${rid}/platform_config`));
       const at = ++T; let swept = null;
       const stall = async () => { swept = await w.sweep(at + AUDIT.SWEEP_AFTER_MS); };
-      const realRead = SRC.readPlatformSource;
-      // a save stalls right before its transaction. A publish has no source transaction: it stalls before it projects (at its source
-      // read) — a stall AFTER the projection commit is CFG-PUBLISH-PROOF's case (recorded committed, from the projection)
-      if (name === 'adminPublishConfig') SRC.readPlatformSource = async (...a) => { SRC.readPlatformSource = realRead; await stall(); return realRead(...a); };
+      // a save stalls right before its transaction. A publish has no source transaction: it stalls right before its PROJECTION
+      // transaction — after every check it makes (Codex #643 P2); the void is found inside that transaction
+      const pub = name === 'adminPublishConfig';
+      if (pub) w.db.hooks[`restaurants/${rid}/platform_config`] = stall;
       else w.fs.beforeTxn = stall;
       const r = await w.call(name, body(rid), at);
-      SRC.readPlatformSource = realRead;
       assert.deepStrictEqual(swept, { finished: 1, pruned: 0 }, `🔴 ${L} ${name}: the sweep closed the attempt`);
       assert.deepStrictEqual(r, { status: 503, body: { error: 'audit_voided', retryable: true } }, `🔴 ${L} ${name}: the stalled save refuses`);
-      assert.deepStrictEqual([clone(await sourceOf(w.fs, rid)), clone(w.db.get(`restaurants/${rid}/platform_config`))], [before, projBefore], `🔴 ${L} ${name}: neither the source nor the projection changed`);
+      assert.deepStrictEqual([clone(await sourceOf(w.fs, rid)), clone(w.db.get(`restaurants/${rid}/platform_config`))], [before, pub ? { audit_keys: { [w.lastKey()]: 'void' } } : projBefore], `🔴 ${L} ${name}: neither the source nor the projection changed (a publish: NOTHING projected — the node holds the void alone)`);
       assert.deepStrictEqual(records(w.db).map((x) => [x.op, x.outcome]), [[name, 'refused:not_committed']], `🔴 ${L} ${name}: exactly one record`);
-      assert.deepStrictEqual([outbox(w.db), await proofOf(w.fs, w.lastKey())], [[], { state: 'void' }], `🔴 ${L} ${name}: no row; the void stands`);
+      assert.deepStrictEqual([outbox(w.db), await proofOf(w.fs, w.lastKey())], [[], pub ? null : { state: 'void' }], `🔴 ${L} ${name}: no row; the void stands`);
       assert.strictEqual(await AUDIT.lastChange(w.db, 'branch', rid), null, `🔴 ${L} ${name}: a refusal is not a «last change»`);
     }
   });
@@ -413,7 +414,8 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     assert.deepStrictEqual(records(w.db).map((x) => x.outcome).sort(), ['committed', 'committed', 'refused:brand_busy'], `🔴 ${L}: three attempts, three records`);
   });
 
-  await cell('MAT-JOIN-GATED: an attempt that joins an op after its first write gets no later step without its own proof — the sweep voids it while it stalls, it refuses audit_voided and the brand is NOT staged by it', async (L) => {
+  await cell('MAT-JOIN-GATED: an attempt that joins an op after its first write gets no later step without its own proof — the sweep voids it while it stalls, it refuses audit_voided and the brand is NOT staged by it; the op stays LOCKED (the identity is written) until a new admin attempt or the CLI resume finishes it', async (L) => {
+    for (const resumeBy of ['admin', 'cli']) {
     const w = world(); await firstStaged(w.db, 'tb_alfa', 'Alfa'); const rid = await secondDraft(w.db, 'tb_alfa');
     const tok = (await branchOf(w, 'tb_alfa', rid)).draft_token;
     const at = ++T;
@@ -427,6 +429,18 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     assert.deepStrictEqual(r, { status: 503, body: { error: 'audit_voided', retryable: true } }, `🔴 ${L}: the stalled attempt refuses`);
     assert.strictEqual(w.db.get(`brands/tb_alfa/locations/${rid}`), null, `🔴 ${L}: a voided attempt ran no later step — the brand does not list the branch`);
     assert.deepStrictEqual([w.db.get(`restaurants/${rid}/audit_keys/${k2}`), recordOf(w.db, k2).outcome], ['void', 'refused:not_committed'], `🔴 ${L}: its void and its one record`);
+    // the identity IS written (the first attempt's, recorded committed): the op is never released half-way — it stays locked for a resume
+    assert.deepStrictEqual([w.db.get(`restaurants/${rid}/identity/version`), w.db.get('brand_ops/tb_alfa/kind'), w.db.get('brand_ops/tb_alfa/step')], [1, 'materialize', 'planned'], `🔴 ${L}: identity written, brand not listing it ⇒ the lock is KEPT`);
+    const t3 = t2 + S.LEASE_MS + 5 * MIN;
+    if (resumeBy === 'admin') {
+      assert.deepStrictEqual(await w.call('adminMaterialize', { rid, draft_token: tok, location: LOC }, t3), { status: 200, body: { ok: true, rid, state: 'staged', outcome: 'committed' } }, `🔴 ${L}: a new admin attempt finishes the op`);
+      assert.deepStrictEqual([typeof w.db.get(`restaurants/${rid}/audit_keys/${w.lastKey()}`), recordOf(w.db, w.lastKey()).outcome], ['object', 'committed'], `🔴 ${L}: …with its own proof and record`);
+    } else {
+      const res = await S.resumeBranchOp(w.db, { brandId: 'tb_alfa', now: t3, callId: 'resume_cli', clock: () => t3 });
+      assert.deepStrictEqual([res.ok, Object.keys(w.db.get(`restaurants/${rid}/audit_keys`)).length], [true, 2], `🔴 ${L}: the CLI resume completes the committed change — and stamps nothing for the refused attempt: ${JSON.stringify(res)}`);
+    }
+    assert.deepStrictEqual([w.db.get(`brands/tb_alfa/locations/${rid}`), w.db.get('brand_ops'), w.db.get(`restaurants/${rid}/draft`)], ['staged', null, null], `🔴 ${L} ${resumeBy}: staged, the lock free — never an identity the brand does not list`);
+    }
   });
 
   await cell('MAT-SIBLING-DRAFT: materializing a branch while the brand\'s FIRST branch is still a draft commits, but the brand projection cannot be built yet — committed_publication_deferred and the ONE stale-projection alert, cleared by the publish that follows the sibling\'s materialize', async (L) => {
@@ -540,7 +554,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
       w.db.failAfter['brand_ops/tb_alfa'] = 2;   // the worker dies BEFORE its identity transaction (right after its first lease renewal)
       const [r] = await quiet(() => w.call('adminMaterialize', { rid, draft_token: tok, location: LOC }, at));
       const k1 = w.lastKey();
-      assert.deepStrictEqual([r.status, w.db.get(`restaurants/${rid}/identity`), w.db.get('brand_ops/tb_alfa/audit_key')], [503, null, k1], `🔴 ${L}: setup — died before the identity; the op record is bound to the attempt`);
+      assert.deepStrictEqual([r.status, w.db.get(`restaurants/${rid}/identity`), w.db.get('brand_ops/tb_alfa/audit_key'), w.db.get('brand_ops/tb_alfa/audit_month')], [503, null, k1, AUDIT.monthOf(at)], `🔴 ${L}: setup — died before the identity; the op record is bound to the attempt (its key and record month)`);
       assert.deepStrictEqual(await w.sweep(at + AUDIT.SWEEP_AFTER_MS), { finished: 1, pruned: 0 }, L);
       assert.deepStrictEqual([recordOf(w.db, k1).outcome, w.db.get(`restaurants/${rid}/audit_keys/${k1}`)], ['refused:not_committed', 'void'], `🔴 ${L}: setup — the sweep voided and recorded the attempt refused`);
       const t2 = at + S.LEASE_MS + 5 * MIN;
@@ -550,6 +564,36 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
         [null, null, true, null, 'refused:not_committed'], `🔴 ${L}: nothing materialized, the draft intact, the lock released, the refusal record true`);
       const again = await S.materializeBranch(w.db, { rid, token: await draftTokenOf(w.db, rid), location: LOC, now: t2 + 1, clock: () => t2 + 1 });
       assert.deepStrictEqual([again.ok, w.db.get(`brands/tb_alfa/locations/${rid}`)], [true, 'staged'], `🔴 ${L}: a NEW CLI materialize (its own op, no binding) still works: ${JSON.stringify(again)}`);
+    }
+    {
+      // Codex #643 P1: the same refused attempt a DAY later — its void has been pruned, its record has not. The resume reads the
+      // RECORD: refused, nothing materialized.
+      const w = world(); await firstStaged(w.db, 'tb_alfa', 'Alfa'); const rid = await secondDraft(w.db, 'tb_alfa');
+      const tok = (await branchOf(w, 'tb_alfa', rid)).draft_token; const at = ++T;
+      w.db.failAfter['brand_ops/tb_alfa'] = 2;
+      await quiet(() => w.call('adminMaterialize', { rid, draft_token: tok, location: LOC }, at));
+      const k1 = w.lastKey();
+      await w.sweep(at + AUDIT.SWEEP_AFTER_MS);
+      const t2 = at + AUDIT.SWEEP_AFTER_MS + AUDIT.PRUNE_AFTER_MS;
+      assert.deepStrictEqual([await w.sweep(t2), w.db.get(`restaurants/${rid}/audit_keys`), w.db.get('admin_audit_done'), recordOf(w.db, k1).outcome, w.db.get('brand_ops/tb_alfa/audit_key')],
+        [{ finished: 0, pruned: 1 }, null, null, 'refused:not_committed', k1], `🔴 ${L}: setup — 24 h later the void is pruned; the record and the interrupted op remain`);
+      const res = await S.resumeBranchOp(w.db, { brandId: 'tb_alfa', now: t2 + 1, callId: 'resume_cli', clock: () => t2 + 1 });
+      assert.deepStrictEqual(res, { ok: false, error: 'audit_voided' }, `🔴 ${L}: the CLI resume is refused from the durable record`);
+      assert.deepStrictEqual([w.db.get(`restaurants/${rid}/identity`), w.db.get(`brands/tb_alfa/locations/${rid}`), w.db.get(`restaurants/${rid}/draft`) != null, w.db.get('brand_ops'), w.db.get(`restaurants/${rid}/audit_keys`)],
+        [null, null, true, null, null], `🔴 ${L}: nothing materialized, the draft intact, the lock released, nothing stamped`);
+    }
+    {
+      // an attempt that COMMITTED its first write and died, resumed after its proof was pruned: finished with no new stamp
+      const w = world(); await firstStaged(w.db, 'tb_alfa', 'Alfa'); const rid = await secondDraft(w.db, 'tb_alfa');
+      const tok = (await branchOf(w, 'tb_alfa', rid)).draft_token; const at = ++T;
+      w.db.failAfter[`restaurants/${rid}`] = true;
+      await quiet(() => w.call('adminMaterialize', { rid, draft_token: tok, location: LOC }, at));
+      const k1 = w.lastKey();
+      await w.sweep(at + AUDIT.SWEEP_AFTER_MS);
+      const t2 = at + AUDIT.SWEEP_AFTER_MS + AUDIT.PRUNE_AFTER_MS;
+      assert.deepStrictEqual([await w.sweep(t2), recordOf(w.db, k1).outcome, w.db.get(`restaurants/${rid}/audit_keys`), w.db.get(`brands/tb_alfa/locations/${rid}`)], [{ finished: 0, pruned: 1 }, 'committed', null, null], 'setup — committed, proof pruned, not yet staged');
+      const res = await S.resumeBranchOp(w.db, { brandId: 'tb_alfa', now: t2 + 1, callId: 'resume_cli', clock: () => t2 + 1 });
+      assert.deepStrictEqual([res.ok, w.db.get(`brands/tb_alfa/locations/${rid}`), w.db.get(`restaurants/${rid}/audit_keys`), w.db.get('brand_ops')], [true, 'staged', null, null], `🔴 ${L}: the resume completes the committed op and stamps NO new proof (none would ever be pruned): ${JSON.stringify(res)}`);
     }
     {
       const w = world(); await firstStaged(w.db, 'tb_alfa', 'Alfa'); const rid = await secondDraft(w.db, 'tb_alfa');
@@ -564,40 +608,113 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
       assert.deepStrictEqual([recordOf(w.db, k1).outcome, recordOf(w.db, k1).actor_uid], ['committed', 'tbadmin'], `🔴 ${L}: …so the sweep records the admin's attempt committed`);
     }
   });
-  await cell('CFG-PUBLISH-PROOF: a publish is committed only when the projection carries the revision — a failed projection is refused and moves no «last change»; a conflict is refused; a worker that died between the projection commit and its proof is recorded committed from the projection (Codex #636 P2-2)', async (L) => {
+  await cell('CFG-PUBLISH-PROOF: a publish is committed exactly when its proof is in the projection node, stamped by the projection\'s own transaction — a failed projection is refused and stays refused when a later save publishes a newer revision; one that projected and died is committed even after a newer revision replaced it; a conflict is refused, also when its record write failed (Codex #636 P2-2, #643 P2)', async (L) => {
     const w = world(); const rid = await newBrand(w.db, 'tb_alfa', 'Alfa');
     assert.strictEqual((await w.call('adminInitConfig', { rid, expected_rev: null, value: { whatsapp_copy: COPY, ready_time: READY } })).status, 200, L);
     const real = w.db.ref; const proj = `restaurants/${rid}/platform_config`;
     const down = () => { w.db.ref = (p) => { const r = real(p); if (String(p) === proj) r.transaction = async () => { throw new Error('down'); }; return r; }; };
+    const save = async (rev, min) => (await w.call('adminSetConfigSection', { rid, section: 'ready_time', value: { cold_start_min: min, has_items_schema: false }, expected_rev: rev })).body.outcome;
     down();
-    assert.strictEqual((await w.call('adminSetConfigSection', { rid, section: 'ready_time', value: { cold_start_min: 35, has_items_schema: false }, expected_rev: 1 })).body.outcome, 'committed_publication_deferred', 'setup — source 2, projection 1');
+    assert.strictEqual(await save(1, 35), 'committed_publication_deferred', 'setup — source 2, projection 1');
     const last0 = await AUDIT.lastChange(w.db, 'branch', rid); const at = ++T;
     const [r] = await quiet(() => w.call('adminPublishConfig', { rid, expected_rev: 2 }, at));
     w.db.ref = real;
     const k1 = w.lastKey();
-    assert.deepStrictEqual([r.status, await proofOf(w.fs, k1), w.db.get(`${proj}/source_version`)], [503, null, 1], `🔴 ${L}: the projection failed — an outage, and NO proof`);
+    assert.deepStrictEqual([r.status, w.db.get(`${proj}/audit_keys`), w.db.get(`${proj}/source_version`)], [503, null, 1], `🔴 ${L}: the projection failed — an outage, and NO proof`);
+    // …and BEFORE the sweep looks, another save publishes revision 3: revision 2 was never projected by anyone
+    assert.strictEqual(await save(2, 36), 'committed', 'setup — a later save publishes revision 3');
+    const last1 = await AUDIT.lastChange(w.db, 'branch', rid);
     assert.deepStrictEqual(await w.sweep(at + AUDIT.SWEEP_AFTER_MS), { finished: 1, pruned: 0 }, L);
-    assert.deepStrictEqual([recordOf(w.db, k1).outcome, await AUDIT.lastChange(w.db, 'branch', rid), w.db.get(`${proj}/source_version`)], ['refused:not_committed', last0, 1], `🔴 ${L}: recorded refused; «last change» did not move; the projection is still at 1`);
-    // the worker dies AFTER the projection commit, before its proof
+    assert.deepStrictEqual([recordOf(w.db, k1).outcome, await AUDIT.lastChange(w.db, 'branch', rid), w.db.get(`${proj}/source_version`), w.db.get(`${proj}/audit_keys/${k1}`)], ['refused:not_committed', last1, 3, 'void'],
+      `🔴 ${L}: recorded refused although the projection is now PAST its revision; «last change» is the save's; its void is in the node`);
+    assert.notDeepStrictEqual(last0, last1, 'premise — the save moved «last change»');
+    // the worker dies AFTER its projection commit (the proof is in that same commit), before it answers or records
     const at2 = ++T;
-    w.fs.beforeTxn = async () => { throw new Error('down'); };   // the proof transaction (the publish core's only Firestore transaction)
-    const [r2] = await quiet(() => w.call('adminPublishConfig', { rid, expected_rev: 2 }, at2));
+    w.db.failAfter[proj] = true;
+    const [r2] = await quiet(() => w.call('adminPublishConfig', { rid, expected_rev: 3 }, at2));
     const k2 = w.lastKey();
-    assert.deepStrictEqual([r2.status, await proofOf(w.fs, k2), w.db.get(`${proj}/source_version`)], [503, null, 2], `🔴 ${L}: setup — published, the proof never written`);
+    assert.deepStrictEqual([r2.status, w.db.get(`${proj}/audit_keys/${k2}`), outbox(w.db)], [503, { prior_rev: 3, new_rev: 3 }, [k2]], `🔴 ${L}: setup — projected (already at 3: unchanged) and PROVED in one commit; no record yet`);
+    assert.strictEqual(await save(3, 37), 'committed', 'setup — a newer revision replaces the projection before the sweep');
+    assert.deepStrictEqual([w.db.get(`${proj}/source_version`), w.db.get(`${proj}/audit_keys/${k2}`)], [4, { prior_rev: 3, new_rev: 3 }], `🔴 ${L}: the generator carries the node's audit keys across a newer write`);
     assert.deepStrictEqual(await w.sweep(at2 + AUDIT.SWEEP_AFTER_MS), { finished: 1, pruned: 0 }, L);
-    assert.deepStrictEqual([recordOf(w.db, k2).outcome, recordOf(w.db, k2).new_rev, (await AUDIT.lastChange(w.db, 'branch', rid)).at, (await proofOf(w.fs, k2)).state], ['committed', 2, at2, 'void'], `🔴 ${L}: the projection carries revision 2 ⇒ the stalled attempt is recorded committed (its late proof can no longer be written)`);
-    // the sweep closes a LIVE attempt between its projection and its proof: the void stands (the late proof never replaces it), the
-    // worker answers «retry», and the record — decided from the projection — says committed, once
-    const at3 = ++T; let swept = null;
-    w.fs.beforeTxn = async () => { swept = await w.sweep(at3 + AUDIT.SWEEP_AFTER_MS); };
-    const r3 = await w.call('adminPublishConfig', { rid, expected_rev: 2 }, at3);
-    const k3 = w.lastKey();
-    assert.deepStrictEqual([swept, r3, await proofOf(w.fs, k3), records(w.db).filter((x) => x.key === k3 || x.op === 'adminPublishConfig').map((x) => x.outcome)],
-      [{ finished: 1, pruned: 0 }, { status: 503, body: { error: 'audit_voided', retryable: true } }, { state: 'void' }, ['refused:not_committed', 'committed', 'committed']], `🔴 ${L}: a void is never overwritten by a late proof`);
+    assert.deepStrictEqual([recordOf(w.db, k2).outcome, recordOf(w.db, k2).prior_rev, recordOf(w.db, k2).new_rev], ['committed', 3, 3], `🔴 ${L}: recorded committed at ITS revision although the projection has moved on`);
+    // a publish over a projection already at the revision: nothing to write, still this attempt's outcome — committed, proved
+    const ok = await w.call('adminPublishConfig', { rid, expected_rev: 4 });
+    assert.deepStrictEqual([ok, w.db.get(`${proj}/audit_keys/${w.lastKey()}`), recordOf(w.db, w.lastKey()).outcome], [{ status: 200, body: { ok: true, source_rev: 4, outcome: 'committed' } }, { prior_rev: 4, new_rev: 4 }, 'committed'], `🔴 ${L}: unchanged ⇒ committed`);
+    // the reader and the drift check see the projection, never the bookkeeping
+    const read = await createPlatformConfigReader().read(w.db, rid);
+    assert.deepStrictEqual([read.ok, read.source_version, (await branchOf(w, 'tb_alfa', rid)).config.drift], [true, 4, 'in_sync'], `🔴 ${L}: a projection carrying audit keys reads as before`);
     // FAULT: something other than the generator rewrote the projection at the same revision ⇒ conflict ⇒ REFUSED
     await w.db.ref(`${proj}/fields/ready_time/cold_start_min`).set(99);
-    assert.deepStrictEqual(await w.call('adminPublishConfig', { rid, expected_rev: 2 }), { status: 409, body: { error: 'projection_conflict' } }, `🔴 ${L}: a projection conflict`);
-    assert.deepStrictEqual([recordOf(w.db, w.lastKey()).outcome, await proofOf(w.fs, w.lastKey())], ['refused:projection_conflict', null], `🔴 ${L}: …is recorded refused, with no proof`);
+    assert.deepStrictEqual(await w.call('adminPublishConfig', { rid, expected_rev: 4 }), { status: 409, body: { error: 'projection_conflict' } }, `🔴 ${L}: a projection conflict`);
+    assert.deepStrictEqual([recordOf(w.db, w.lastKey()).outcome, w.db.get(`${proj}/audit_keys/${w.lastKey()}`)], ['refused:projection_conflict', null], `🔴 ${L}: …is recorded refused, with no proof`);
+    // …and the same conflict whose RECORD write failed: the sweep finds no proof ⇒ still refused, «last change» untouched
+    const last2 = await AUDIT.lastChange(w.db, 'branch', rid); const at3 = ++T;
+    w.db.ref = (p) => { const r0 = real(p); if (String(p).startsWith('admin_audit/')) r0.transaction = async () => { throw new Error('down'); }; return r0; };
+    const [r3] = await quiet(() => w.call('adminPublishConfig', { rid, expected_rev: 4 }, at3));
+    w.db.ref = real;
+    const k3 = w.lastKey();
+    assert.deepStrictEqual([r3, recordOf(w.db, k3), outbox(w.db)], [{ status: 409, body: { error: 'projection_conflict' } }, null, [k3]], `🔴 ${L}: setup — refused, its record not written`);
+    assert.deepStrictEqual(await w.sweep(at3 + AUDIT.SWEEP_AFTER_MS), { finished: 1, pruned: 0 }, L);
+    assert.deepStrictEqual([recordOf(w.db, k3).outcome, await AUDIT.lastChange(w.db, 'branch', rid)], ['refused:not_committed', last2], `🔴 ${L}: a refused conflict never becomes committed in the sweep`);
+  });
+  await cell('CFG-PUBLISH-FENCED: the sweep\'s void is read INSIDE the projection transaction — a publish paused after all its checks, closed by the sweep, projects NOTHING (existing projection: untouched at its revision; no projection yet: still none for every reader); a source that moved since the publish read it is refused with nothing projected; the void is pruned a day later (Codex #643 P2)', async (L) => {
+    {
+      const w = world(); const rid = await newBrand(w.db, 'tb_alfa', 'Alfa'); const proj = `restaurants/${rid}/platform_config`;
+      assert.strictEqual((await w.call('adminInitConfig', { rid, expected_rev: null, value: { whatsapp_copy: COPY, ready_time: READY } })).status, 200, L);
+      const real = w.db.ref;
+      w.db.ref = (p) => { const r = real(p); if (String(p) === proj) r.transaction = async () => { throw new Error('down'); }; return r; };
+      await w.call('adminSetConfigSection', { rid, section: 'ready_time', value: { cold_start_min: 35, has_items_schema: false }, expected_rev: 1 });
+      w.db.ref = real;
+      const before = clone(w.db.get(proj)); const at = ++T; let swept = null;
+      assert.strictEqual(before.source_version, 1, 'setup — source 2, projection 1');
+      w.db.hooks[proj] = async () => { swept = await w.sweep(at + AUDIT.SWEEP_AFTER_MS); };   // paused between the checks and the projection
+      const r = await w.call('adminPublishConfig', { rid, expected_rev: 2 }, at);
+      const k = w.lastKey();
+      assert.deepStrictEqual([swept, r], [{ finished: 1, pruned: 0 }, { status: 503, body: { error: 'audit_voided', retryable: true } }], `🔴 ${L}: closed by the sweep, then refused`);
+      assert.deepStrictEqual(clone(w.db.get(proj)), { ...before, audit_keys: { [k]: 'void' } }, `🔴 ${L}: the projection is still revision 1, byte for byte — only the void was added`);
+      assert.deepStrictEqual([records(w.db).filter((x) => x.op === 'adminPublishConfig').map((x) => x.outcome), (await branchOf(w, 'tb_alfa', rid)).config.drift], [['refused:not_committed'], 'behind'], `🔴 ${L}: ONE record, refused — and it is true`);
+      assert.deepStrictEqual(await w.call('adminPublishConfig', { rid, expected_rev: 2 }), { status: 200, body: { ok: true, source_rev: 2, outcome: 'committed' } }, `🔴 ${L}: a new attempt publishes`);
+      assert.deepStrictEqual([w.db.get(`${proj}/source_version`), w.db.get(`${proj}/audit_keys/${k}`), w.db.get(`${proj}/audit_keys/${w.lastKey()}`)], [2, 'void', { prior_rev: 2, new_rev: 2 }], `🔴 ${L}: …the earlier void is kept through the write, and the new attempt's proof is in the SAME node (one commit with its projection)`);
+      // the source moves between the publish's read and the generator's: nothing is projected by this attempt
+      const realRead = SRC.readPlatformSource; let n = 0;
+      SRC.readPlatformSource = async (...a) => { const v = await realRead(...a); n += 1; if (n === 1) await SRC.mergePlatformSection(w.fs, rid, 'ready_time', { cold_start_min: 41, has_items_schema: false }, { expectedVersion: 2, by: 'tb-operator', now: ++T }); return v; };
+      const moved = await w.call('adminPublishConfig', { rid, expected_rev: 2 });
+      SRC.readPlatformSource = realRead;
+      assert.deepStrictEqual([moved, w.db.get(`${proj}/source_version`), w.db.get(`${proj}/audit_keys/${w.lastKey()}`), recordOf(w.db, w.lastKey()).outcome], [{ status: 409, body: { error: 'stale' } }, 2, null, 'refused:stale'], `🔴 ${L}: a moved source ⇒ stale, the projection untouched, no proof`);
+      await w.sweep(T + AUDIT.PRUNE_AFTER_MS + AUDIT.SWEEP_AFTER_MS + 1);
+      assert.deepStrictEqual([w.db.get(`${proj}/audit_keys`), w.db.get(`${proj}/source_version`)], [null, 2], `🔴 ${L}: voids and proofs are pruned from the projection node; the projection stays`);
+    }
+    {
+      const w = world(); const rid = await newBrand(w.db, 'tb_alfa', 'Alfa'); const proj = `restaurants/${rid}/platform_config`;
+      await SRC.writePlatformSource(w.fs, rid, { whatsapp_copy: COPY, rewards: null, ready_time: READY }, { expectedVersion: null, by: 'tb-operator', now: ++T });
+      const at = ++T; let swept = null;
+      w.db.hooks[proj] = async () => { swept = await w.sweep(at + AUDIT.SWEEP_AFTER_MS); };
+      const r = await w.call('adminPublishConfig', { rid, expected_rev: 1 }, at);
+      const k = w.lastKey();
+      assert.deepStrictEqual([swept, r, clone(w.db.get(proj))], [{ finished: 1, pruned: 0 }, { status: 503, body: { error: 'audit_voided', retryable: true } }, { audit_keys: { [k]: 'void' } }], `🔴 ${L}: no projection yet — the void lands anyway and nothing is projected`);
+      const c = (await branchOf(w, 'tb_alfa', rid)).config;
+      assert.deepStrictEqual([await createPlatformConfigReader().read(w.db, rid), c.drift, c.published_at, (await require('../platform-config/drift').checkDrift({ fs: w.fs, db: w.db }, rid)).state],
+        [{ ok: false, reason: 'absent' }, 'not_projected', null, 'not_projected'], `🔴 ${L}: for every reader there is still NO projection (never «unavailable», never drift)`);
+      const out = {}; const kept = G.projectionUpdater({ schema_version: 1, source_version: 1, generated_at: 5, fields: {} }, out)(clone(w.db.get(proj)));
+      assert.deepStrictEqual([out.outcome, kept.audit_keys], ['written', { [k]: 'void' }], `🔴 ${L}: ANY generator run (a save's, the CLI's) writes over it as over nothing and keeps the void`);
+      assert.strictEqual((await w.call('adminPublishConfig', { rid, expected_rev: 1 })).status, 200, `🔴 ${L}: a new attempt publishes the first projection`);
+      await w.sweep(T + AUDIT.PRUNE_AFTER_MS + AUDIT.SWEEP_AFTER_MS + 1);
+      assert.deepStrictEqual([w.db.get(`${proj}/audit_keys`), w.db.get(`${proj}/source_version`)], [null, 1], `🔴 ${L}: pruned`);
+    }
+    {
+      // a void that was the node's ONLY content goes with its prune: the node is absent again
+      const w = world(); const rid = await newBrand(w.db, 'tb_alfa', 'Alfa'); const proj = `restaurants/${rid}/platform_config`;
+      await SRC.writePlatformSource(w.fs, rid, { whatsapp_copy: COPY, rewards: null, ready_time: READY }, { expectedVersion: null, by: 'tb-operator', now: ++T });
+      const real = w.db.ref; const at = ++T;
+      w.db.ref = (p) => { const r = real(p); if (String(p) === proj) r.transaction = async () => { throw new Error('down'); }; return r; };
+      await quiet(() => w.call('adminPublishConfig', { rid, expected_rev: 1 }, at));
+      w.db.ref = real;
+      await w.sweep(at + AUDIT.SWEEP_AFTER_MS);
+      assert.deepStrictEqual(w.db.get(proj), { audit_keys: { [w.lastKey()]: 'void' } }, 'setup — the void alone');
+      await w.sweep(at + AUDIT.SWEEP_AFTER_MS + AUDIT.PRUNE_AFTER_MS);
+      assert.strictEqual(w.db.get(proj), null, `🔴 ${L}: nothing left behind`);
+    }
   });
   await cell('MAT-HOUSEKEEPING: an audit void that lands on the identity between a materialize\'s identity write and its retry does not strand the op — the retry stages the branch and the void is kept (Codex #636 P2-3)', async (L) => {
     const w = world(); await firstStaged(w.db, 'tb_alfa', 'Alfa'); const rid = await secondDraft(w.db, 'tb_alfa');
@@ -669,6 +786,17 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     assert.strictEqual((await w.call('adminSetConfigSection', { rid, section: 'ready_time', value: { cold_start_min: 40, has_items_schema: false }, expected_rev: 2 }, t3, 't_mailname')).status, 200, L);
     c = (await branchOf(w, 'tb_alfa', rid)).config;
     assert.deepStrictEqual([c.saved_at, c.saved_by, (await sourceOf(w.fs, rid)).updated_by_name], [t3, null, null], `🔴 ${L}: a «name» that is an email address is not a name`);
+    // a phone number is not a name (Codex #643 P2): through the REAL writer, nothing of it is stored or returned
+    let rev = 3;
+    for (const tok of ['t_phone', 't_namephone', 't_digits']) {
+      const t4 = ++T;
+      assert.strictEqual((await w.call('adminSetConfigSection', { rid, section: 'ready_time', value: { cold_start_min: 40 + rev, has_items_schema: false }, expected_rev: rev }, t4, tok)).status, 200, L);
+      rev += 1; c = (await branchOf(w, 'tb_alfa', rid)).config;
+      const stored = JSON.stringify(await sourceOf(w.fs, rid));
+      assert.deepStrictEqual([c.saved_at, c.saved_by, (await sourceOf(w.fs, rid)).updated_by_name, /9999|1234|2026/.test(stored + JSON.stringify(c))], [t4, null, null, false], `🔴 ${L}: ${tok} — a «name» carrying a phone number, or no letter, is not a name; no digit of it is stored`);
+    }
+    assert.strictEqual((await w.call('adminSetConfigSection', { rid, section: 'ready_time', value: { cold_start_min: 59, has_items_schema: false }, expected_rev: rev }, ++T, 't_shortnum')).status, 200, L);
+    assert.strictEqual((await branchOf(w, 'tb_alfa', rid)).config.saved_by, 'Ana 2', `🔴 ${L}: a name with a short number is still a name`);
     assert.ok(!JSON.stringify(w.db.get('admin_audit')).includes('Daniel'), `🔴 ${L}: the audit records carry no name`);
   });
   await cell('FOUNDING: the brand record names its founding branch (written once, at creation) and the detail read marks it — not creation order, not list position; it holds through materialize and is gone at the first activation', async (L) => {
@@ -690,7 +818,8 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     await owner(w.db, 'tb_marca', 'ownerMM');
     await w.db.ref(`restaurants/${zeta}/handhelds/h1`).set({ kind: 'handheld', last_seen: T });
     await w.db.ref('menus/tb_marca').set({ published: true });
-    must(await S.activateBrand(w.db, { brandId: 'tb_marca', open: [zeta], now: ++T, clock: () => T, readers: portalReaders(w.db, 'tb_marca') }), 'activate');
+    const act = await S.activateBrand(w.db, { brandId: 'tb_marca', open: [zeta], now: ++T, clock: () => T, readers: portalReaders(w.db, 'tb_marca') });
+    assert.strictEqual(act.ok, true, `🔴 ${L}: the first activation of a brand carrying the marker SUCCEEDS (the marker is removed in the activation's own write): ${JSON.stringify(act)}`);
     assert.deepStrictEqual([w.db.get('brands/tb_marca/founding_rid'), (await marks()).map((m) => m[2])], [null, [false, false]], `🔴 ${L}: gone at the first activation`);
     // the owner's read-only count (brands-admin status): a brand the PRE-S2 writer created (the real one, from git) is off and unmarked
     const status = async () => { const out = []; await require('../brands/brands-admin-core').runBrandsAdmin({ rtdb: w.db, op: 'status', apply: false, nowMs: T, log: (l) => out.push(l) }); return JSON.parse(out.join('\n')).founding_unmarked; };
@@ -716,7 +845,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
       await w.call('adminSetConfigSection', { rid, section: 'whatsapp_copy', value: { ...SECRET.whatsapp_copy, ready_line: 'OtraFraseSecreta' }, expected_rev: 1 });
       await w.call('adminSetConfigSection', { rid, section: 'whatsapp_copy', value: { ...SECRET.whatsapp_copy, ready_line: 'x'.repeat(200) }, expected_rev: 2 });
       await w.call('adminMaterialize', { rid, draft_token: tok, location: { hub: { lat: 15.4321, lng: -88.1234 }, address_line: 'CalleSecreta 99', address_reference: 'PortonSecreto' } });
-      w.fs.beforeTxn = async () => { throw new Error('FraseSecretaDelAdmin en el error'); };
+      w.db.hooks[`restaurants/${rid}/platform_config`] = async () => { throw new Error('FraseSecretaDelAdmin en el error'); };   // the publish's projection transaction fails with the admin's words in the error
       await w.call('adminPublishConfig', { rid, expected_rev: 2 });
     });
     w.db.ref = real;

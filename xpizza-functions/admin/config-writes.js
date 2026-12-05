@@ -19,6 +19,7 @@
 const SRC = require('../platform-config/source');
 const SCH = require('../platform-config/schema');
 const G = require('../platform-config/generate');
+const { projectionPath } = require('../platform-config/projection');
 const AUDIT = require('./audit');
 const { brandOfRid } = require('../branches/branch-store');
 const { exactBody, reply } = require('./endpoint');
@@ -92,12 +93,12 @@ async function sectionCore(ctx, { rid, section, value, expectedRev }) {
 }
 
 // ── adminPublishConfig ──────────────────────────────────────────────────────────────────────────────────────────────────────
-// The source is not changed, so there is no source transaction to carry a proof. The proof must prove the PUBLICATION (Codex #636
-// P2-2): the generator runs FIRST, and the attempt's companion document is created only after the projection carries the source's
-// revision (written, or already equal). A generator failure, a 503 or a dead worker ⇒ no proof ⇒ the sweep voids the attempt and
-// records it refused. A projection conflict, or a projection that did not reach the revision, is REFUSED — never committed.
-// A void already there when the proof is due ⇒ audit_voided (the sweep closed this attempt first; the generator is idempotent, the
-// next «Publicar ahora» is recorded as itself).
+// The source is not changed, so the proof must prove the PUBLICATION — and be one commit with it (Codex #643 P2): the attempt's
+// audit participant rides INSIDE the generator's own transaction on the projection node. There, a void (the sweep closed this
+// attempt) ⇒ nothing is projected, audit_voided; otherwise the projection is written at exactly the revision asked for (or already
+// carries it, unchanged) and the proof is stamped in that same commit. So an attempt is `committed` exactly when its proof is in the
+// projection node: a conflict, a source that moved, a generator failure or a dead worker leave none ⇒ refused — whatever any later
+// save publishes (never inferred from the projection's revision).
 function parsePublish(body) {
   if (!exactBody(body, ['rid', 'expected_rev'])) return { ok: false };
   if (typeof body.rid !== 'string' || !SRC.RID_RE.test(body.rid)) return { ok: false, field: 'rid' };
@@ -110,18 +111,11 @@ async function publishCore(ctx, { rid, expectedRev }) {
   try { src = await SRC.readPlatformSource(ctx.fs, rid); } catch (e) { if (e && e.code === 'platform_config_invalid') return refuse(409, 'source_invalid'); throw e; }
   if (!src) return refuse(409, 'init_required');
   if (src.version !== expectedRev) return refuse(409, 'stale');
-  if ((await AUDIT.proofDoc(ctx.fs, ctx.audit.key).get()).exists) return voided();   // the sweep already closed this attempt: project NOTHING (its record says refused)
-  const r = await G.generatePlatformConfig({ fs: ctx.fs, db: ctx.db, now: ctx.now() }, rid);   // a throw ⇒ 503 with NO proof: the sweep voids and records refused
+  // a throw ⇒ 503 with NO proof: the sweep voids and records refused
+  const r = await G.generatePlatformConfig({ fs: ctx.fs, db: ctx.db, now: ctx.now(), proof: AUDIT.proofFor(ctx.audit.key, ctx.audit.month), expectVersion: src.version }, rid);
+  if (r.outcome === 'voided') return voided();
   if (r.outcome === 'conflict') return refuse(409, 'projection_conflict');
-  if (!((r.outcome === 'written' || r.outcome === 'unchanged') && r.source_version >= src.version)) return refuse(409, 'stale');   // the projection is not at this revision
-  const ref = AUDIT.proofDoc(ctx.fs, ctx.audit.key);
-  const mine = await ctx.fs.runTransaction(async (tx) => {
-    const p = await tx.get(ref);
-    if (p.exists) return false;
-    tx.set(ref, { state: 'proof', prior_rev: src.version, new_rev: src.version });
-    return true;
-  });
-  if (!mine) return voided();
+  if (!(r.outcome === 'written' || r.outcome === 'unchanged')) return refuse(409, 'stale');   // the source moved since the read, or the projection is ahead of it: nothing projected by this attempt
   return { status: 200, body: { ok: true, source_rev: r.source_version, outcome: 'committed' }, audit: { committed: true, priorRev: src.version, newRev: src.version } };
 }
 
@@ -129,6 +123,8 @@ async function publishCore(ctx, { rid, expectedRev }) {
 const fieldNames = (section, value) => SCH.SECTION_FIELDS[section].filter((k) => isObj(value) && Object.prototype.hasOwnProperty.call(value, k)).map((k) => `${section}.${k}`);   // the schema's own names — never a key the request invented
 async function target(ctx, { rid }) { const b = await brandOfRid(ctx.db, rid); return b && SRC.RID_RE.test(b) ? { rid, brand_id: b } : { rid }; }
 const audit = (summary) => ({ store: 'firestore', target, targetPath: () => 'admin_audit_proofs', summary });
+// «Publicar ahora» changes no source: its proof target is the PROJECTION node, and its void lands there even before a first projection
+const publishAudit = (summary) => ({ store: 'rtdb', target, targetPath: ({ rid }) => projectionPath(rid), fenceAbsent: true, summary });
 
 const ENDPOINTS = {
   adminInitConfig: { name: 'adminInitConfig', kind: 'write', parse: parseInit, core: initCore,
@@ -136,7 +132,7 @@ const ENDPOINTS = {
   adminSetConfigSection: { name: 'adminSetConfigSection', kind: 'write', parse: parseSection, core: sectionCore,
     audit: audit(({ section, value, expectedRev }) => ({ fields: fieldNames(section, value), expected_rev: expectedRev })) },
   adminPublishConfig: { name: 'adminPublishConfig', kind: 'write', parse: parsePublish, core: publishCore,
-    audit: { ...audit(({ expectedRev }) => ({ expected_rev: expectedRev })), projection: ({ rid, expectedRev }) => ({ rid, rev: expectedRev }) } },
+    audit: publishAudit(({ expectedRev }) => ({ expected_rev: expectedRev })) },
 };
 
 module.exports = { ENDPOINTS, ADMIN_SECTIONS };

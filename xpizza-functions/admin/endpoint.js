@@ -13,11 +13,12 @@
 //             target(ctx, args)     → { brand_id?, rid? }      whom the change is about (ids only)
 //             targetPath(args)      → the node / document of the op's FIRST durable write (where its proof and a void compete)
 //             summary(args)         → field NAMES and numbers only (never the body)
-//             projection(args)?     → { rid, rev }: the op's whole effect is «the projection carries this revision» (publish)
+//             fenceAbsent?          → true: the target node may not exist yet and the attempt itself can create it (publish: the
+//                                     first projection) — the sweep's void then lands on the absent node too
 //             present(ctx, args)?   → false ⇒ 404 not_found BEFORE the intent: an op whose proof target must already exist
 //                                     (Codex #636 P2-4: a void needs a node to land on; see admin/audit.js) }
 //   3b intent  admin_audit_outbox/{key} is written BEFORE the core runs; a failure to write it ⇒ 503, the core never runs
-//   4  core    spec.core({ db, fs, uid, now, audit: { key } }, args) → { status, body, audit: { committed: true, priorRev, newRev }
+//   4  core    spec.core({ db, fs, uid, now, audit: { key, month } }, args) → { status, body, audit: { committed: true, priorRev, newRev }
 //                                                                                        | { committed: false, code } }
 //              the core writes the proof for `key` in the SAME transaction as its change, and refuses `audit_voided` on a void
 //   5  record  the wrapper closes the intent with what the core answered. A core that THREW is an outage (503) and its row
@@ -58,7 +59,7 @@ function adminEndpoint(spec) {
         if (typeof au.present === 'function' && (await au.present(ctx, p.args)) !== true) missing = true;
         else {
         key = (deps.newAuditKey || AUDIT.newKey)();
-        row = await AUDIT.openIntent(deps.db, { key, actorUid: a.uid, op: name, target: await au.target(ctx, p.args), summary: au.summary(p.args), store: au.store, targetPath: au.targetPath(p.args), at: now(), ...(typeof au.projection === 'function' ? { projection: au.projection(p.args) } : {}) });
+        row = await AUDIT.openIntent(deps.db, { key, actorUid: a.uid, op: name, target: await au.target(ctx, p.args), summary: au.summary(p.args), store: au.store, targetPath: au.targetPath(p.args), at: now(), ...(au.fenceAbsent === true ? { fenceAbsent: true } : {}) });
         }
       } catch (e) {
         try { console.error(`${name}: intent failed`, e && typeof e.code === 'string' ? e.code : 'error'); } catch (_) { /* a log never blocks */ }
@@ -67,7 +68,7 @@ function adminEndpoint(spec) {
       if (missing) return reply(404, { error: 'not_found' });   // nothing attempted: no intent, no core
     }
     try {
-      const out = await core(write ? { ...ctx, audit: { key } } : ctx, p.args);
+      const out = await core(write ? { ...ctx, audit: { key, month: row ? row.month : undefined } } : ctx, p.args);
       if (!isObj(out) || !Number.isInteger(out.status) || !isObj(out.body)) throw new Error('bad_core_reply');
       if (!write) return out;
       const verdict = out.audit;
@@ -84,10 +85,12 @@ function adminEndpoint(spec) {
 }
 
 // the admin's DISPLAY NAME from the verified token's `name` claim — what «guardada por …» prints (advisor 2026-12-04). A name only:
-// anything that looks like an email, or is not a short printable line, is no name ⇒ null (the UI prints «Sherpa»). Never the uid.
+// anything that looks like an email or carries a phone number, has no letter, or is not a short printable line, is no name ⇒ null (the UI prints «Sherpa»). Never the uid.
 function displayName(claims) {
   const n = isObj(claims) && typeof claims.name === 'string' ? claims.name.trim() : '';
-  return n.length >= 1 && n.length <= 80 && !n.includes('@') && !/[\u0000-\u001f\u007f]/.test(n) ? n : null;
+  // a NAME: it has a letter, and carries no phone number — fewer than 7 digits in all, however they are grouped («+504 9999-1234»,
+  // «Ana 9999 1234»: Codex #643 P2) — and no email
+  return n.length >= 1 && n.length <= 80 && !n.includes('@') && !/[\u0000-\u001f\u007f]/.test(n) && /\p{L}/u.test(n) && (n.match(/\d/g) || []).length < 7 ? n : null;
 }
 
 // body has exactly these keys (required ⊆ keys ⊆ required ∪ optional)

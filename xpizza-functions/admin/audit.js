@@ -3,13 +3,14 @@
 // one record, whichever process finishes it, and a committed change is never unaudited.
 //
 //   admin_audit_outbox/{key}       the INTENT, written by the wrapper BEFORE the core runs (server-only; indexed on `at`)
-//       { actor_uid, op, target: { brand_id?, rid? }, at, month, summary, state: 'intent', store: 'rtdb' | 'firestore', target_path }
+//       { actor_uid, op, target: { brand_id?, rid? }, at, month, summary, state: 'intent', store: 'rtdb' | 'firestore', target_path, fence_absent? }
 //   <target>/audit_keys/{key}      the PROOF = { prior_rev, new_rev }, written by the core in the SAME transaction as its change —
 //                                  or the VOID = 'void', written by the sweep on that same node only while no proof is there.
 //                                  Same node, two transactions: exactly one of them wins.
 //                                  (Firestore writers: the document admin_audit_proofs/{key} = { state: 'proof', … } | { state: 'void' },
 //                                  written in the writer's own Firestore transaction / created by the sweep's.)
 //   admin_audit/{yyyymm}/{key}     the RECORD, create-once: { actor_uid, op, target, at, outcome, prior_rev, new_rev, summary }
+//                                  NEVER pruned: the durable settlement a resumed multi-step op consults (audit-proof.js settlementOf)
 //                                  outcome = 'committed' | 'refused:<code>'
 //   admin_audit_last/{target}      { key, at, op } of the newest COMMITTED record for a brand / a branch («who changed it last»)
 //   admin_audit_done/{key}         { at, done_at, store, target_path } — what the sweep prunes 24 h after done_at, the time the
@@ -20,7 +21,11 @@
 //   sweep (rows older than SWEEP_AFTER_MS): one transaction on the target — a proof there ⇒ `committed`, with the original actor,
 //   time, month and summary; none ⇒ it writes the void (so that attempt can never commit: the writer's transaction refuses
 //   `audit_voided` on a void) and only THEN records `refused:not_committed`.
-//   A target that does not exist cannot take a void. Two cases, both closed (Codex #636 P2-4):
+//   A target that does not exist cannot take a void. Three cases, all closed (Codex #636 P2-4, #643 P2):
+//   · the PROJECTION node (adminPublishConfig — whose proof the generator stamps inside its own projection transaction): the row
+//     says `fence_absent`, so on an absent node the sweep writes the void as the node's only content. Every reader of the
+//     projection treats audit bookkeeping alone as «no projection» (platform-config/projection.js hasProjection); the prune removes
+//     a node that held nothing else.
 //   · an IDENTITY target (adminSetLocation): the op's spec declares `present` — the wrapper refuses 404 BEFORE the intent unless
 //     the identity exists. No writer deletes an identity, so every attempt that has an intent has a node its void can land on.
 //   · a restaurants/{rid} target (adminMaterialize): the writer requires the draft with the caller's token, and a draft's token
@@ -28,7 +33,6 @@
 // `summary` is built by a per-op allowlist function from the PARSED arguments: field NAMES and numbers only — never the body.
 // No name, email, phone or invite id is ever stored in an outbox row, a proof, a record or a log line.
 const crypto = require('crypto');
-const { readProjection } = require('../platform-config/drift');
 
 const SWEEP_AFTER_MS = 2 * 60 * 1000;
 const PRUNE_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -41,7 +45,6 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const rev = (v) => (Number.isSafeInteger(v) ? v : null);
 
 const outboxPath = (key) => `admin_audit_outbox/${key}`;
-const recordPath = (month, key) => `admin_audit/${month}/${key}`;
 const donePath = (key) => `admin_audit_done/${key}`;
 const lastPath = (kind, id) => `admin_audit_last/${kind}_${id}`;
 const proofDoc = (fs, key) => fs.collection('admin_audit_proofs').doc(key);
@@ -71,21 +74,19 @@ function cleanSummary(s) {
 }
 
 // ── the PROOF, inside a writer's RTDB transaction: admin/audit-proof.js (a leaf, so a writer can take it alone) ──────────────
-const { voided, proved, withProof, proofFor } = require('./audit-proof');
+const { voided, proved, withProof, proofFor, recordPath } = require('./audit-proof');
 
 // ── the wrapper's two calls ─────────────────────────────────────────────────────────────────────────────────────────────────
 // write the intent → the row (what closeIntent and the sweep need). `store` / `target_path` = where this op's first durable
 // write lands (the op's spec says: admin/endpoint.js).
-async function openIntent(db, { key, actorUid, op, target, summary, store, targetPath, at, projection }) {
+async function openIntent(db, { key, actorUid, op, target, summary, store, targetPath, at, fenceAbsent }) {
   if (!KEY_RE.test(key) || !OP_RE.test(op) || typeof actorUid !== 'string' || !actorUid) throw new Error('admin-audit: a key, an op and an actor are required');
   if (!(store === 'rtdb' || store === 'firestore') || typeof targetPath !== 'string' || !targetPath) throw new Error('admin-audit: the proof target is required');
   const row = { actor_uid: actorUid, op, target: cleanTarget(target), at, month: monthOf(at), summary: cleanSummary(summary), state: 'intent', store, target_path: targetPath };
-  // an op whose whole effect is «the projection carries revision N» (adminPublishConfig) says so: the sweep then decides a stalled
-  // attempt from the projection itself (Codex #636 P2-2, advisor 2026-12-04)
-  if (projection !== undefined) {
-    if (!(isObj(projection) && typeof projection.rid === 'string' && ID_RE.test(projection.rid) && Number.isSafeInteger(projection.rev))) throw new Error('admin-audit: a projection claim needs its rid and revision');
-    row.projection = { rid: projection.rid, rev: projection.rev };
-  }
+  // an op whose target node may not exist yet AND can be created by the attempt itself (adminPublishConfig: the first projection)
+  // says so: the sweep's void then lands on the absent node too, so the paused attempt finds it inside its own transaction
+  // (Codex #643 P2). Only for a node whose readers treat audit bookkeeping alone as «nothing there».
+  if (fenceAbsent === true) { if (store !== 'rtdb') throw new Error('admin-audit: an absent-node fence is an RTDB fence'); row.fence_absent = true; }
   const r = await db.ref(outboxPath(key)).transaction((cur) => (cur === null ? row : undefined));
   if (!(r.committed && isObj(r.snapshot.val()))) throw new Error('admin-audit: the intent was not written');
   return row;
@@ -117,11 +118,14 @@ async function closeIntent(db, key, row, { committed, code, priorRev, newRev }, 
 
 // ── the sweep ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // did the attempt commit? ONE transaction on its target: a proof ⇒ { committed: true, revs }; otherwise the void is written
-// there (when the node exists) and ⇒ { committed: false }.
-async function settleRtdb(db, key, targetPath) {
+// there (when the node exists — or, for a fence_absent row, as the node's only content) and ⇒ { committed: false }.
+// EXACT by construction (Codex #643 P2): the proof is written by the attempt's own transaction with its change, so nothing is
+// inferred from what the target looks like now — a refused attempt stays refused whatever others wrote since, and a committed one
+// stays committed.
+async function settleRtdb(db, key, targetPath, fenceAbsent = false) {
   let seen = null;
   await db.ref(targetPath).transaction((cur) => {
-    if (cur === null) { seen = 'absent'; return null; }   // null-first safe: an existing node makes the server re-run us
+    if (cur === null) { seen = 'absent'; return fenceAbsent ? { audit_keys: { [key]: 'void' } } : null; }   // null-first safe: an existing node makes the server re-run us
     const p = proved(cur, key);
     if (p) { seen = p; return cur; }
     seen = 'void';
@@ -138,7 +142,7 @@ async function settleFirestore(fs, key) {
     return { committed: false };
   });
 }
-async function settle({ db, fs }, key, row) { return row.store === 'firestore' ? settleFirestore(fs, key) : settleRtdb(db, key, row.target_path); }
+async function settle({ db, fs }, key, row) { return row.store === 'firestore' ? settleFirestore(fs, key) : settleRtdb(db, key, row.target_path, row.fence_absent === true); }
 
 // → { finished, pruned }. Bounded: SWEEP_BATCH rows per pass, oldest first.
 async function sweepAudit({ db, fs, now = () => Date.now() }) {
@@ -147,14 +151,7 @@ async function sweepAudit({ db, fs, now = () => Date.now() }) {
   const rows = []; due.forEach((c) => { rows.push([c.key, c.val()]); });
   for (const [key, row] of rows) {
     if (!KEY_RE.test(key) || !isObj(row) || row.state !== 'intent' || !isObj(row.target) || typeof row.target_path !== 'string') continue;   // not a row of ours: left for a person
-    let s = await settle({ db, fs }, key, row);
-    // no proof (the void is now in place, so the attempt can no longer write one): a PUBLISH attempt is still committed when the
-    // projection already carries its revision — read AFTER the void. Publishing authors nothing; the projection at that
-    // revision IS its outcome, whichever worker's write put it there.
-    if (!s.committed && isObj(row.projection)) {
-      const proj = await readProjection(db, row.projection.rid);
-      if (isObj(proj) && Number.isSafeInteger(proj.source_version) && proj.source_version >= row.projection.rev) s = { committed: true, revs: { prior_rev: row.projection.rev, new_rev: row.projection.rev } };
-    }
+    const s = await settle({ db, fs }, key, row);
     await writeRecord(db, key, row, s.committed ? 'committed' : 'refused:not_committed', s.committed ? s.revs : null, now());
     out.finished += 1;
   }
@@ -169,7 +166,7 @@ async function sweepAudit({ db, fs, now = () => Date.now() }) {
         if (!isObj(cur) || !isObj(cur.audit_keys) || !(key in cur.audit_keys)) return cur;
         const keys = { ...cur.audit_keys }; delete keys[key];
         const next = { ...cur }; if (Object.keys(keys).length) next.audit_keys = keys; else delete next.audit_keys;
-        return next;
+        return Object.keys(next).length ? next : null;   // a node that held only this void (fence_absent) goes with it
       });
     }
     await db.ref(donePath(key)).remove();

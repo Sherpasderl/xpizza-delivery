@@ -680,7 +680,7 @@
   },
   {
    "id": "xpizza-functions/admin/endpoint.js#endpoint#status#0",
-   "line": 71,
+   "line": 72,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -693,7 +693,7 @@
   },
   {
    "id": "xpizza-functions/admin/endpoint.js#endpoint#status#1",
-   "line": 78,
+   "line": 79,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -1288,7 +1288,7 @@
   },
   {
    "id": "xpizza-functions/branches/branch-store.js#setBranchActive>anon#status#0",
-   "line": 727,
+   "line": 746,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -65871,17 +65871,17 @@
   },
   {
    "key": "xpizza-functions/admin/audit.js:monthOf:new Date()",
-   "line": 50,
+   "line": 53,
    "class": "display"
   },
   {
    "key": "xpizza-functions/admin/audit.js:sweepAudit>anon:Date.now()",
-   "line": 144,
+   "line": 148,
    "class": "business-sample"
   },
   {
    "key": "xpizza-functions/admin/endpoint.js:endpoint>anon:Date.now()",
-   "line": 53,
+   "line": 54,
    "class": "business-sample"
   },
   {
@@ -65916,17 +65916,17 @@
   },
   {
    "key": "xpizza-functions/branches/branch-store.js:clockOf:Date.now()",
-   "line": 71,
+   "line": 77,
    "class": "business-sample"
   },
   {
    "key": "xpizza-functions/branches/branch-store.js:clockOf>anon:Date.now()",
-   "line": 71,
+   "line": 77,
    "class": "business-comparison"
   },
   {
    "key": "xpizza-functions/branches/branch-store.js:deleteBranchDraft:Date.now()",
-   "line": 586,
+   "line": 605,
    "class": "business-sample"
   },
   {
@@ -67371,7 +67371,7 @@
   },
   {
    "key": "xpizza-functions/platform-config/generate.js:generatePlatformConfig:Date.now()",
-   "line": 27,
+   "line": 36,
    "class": "business-sample"
   },
   {
