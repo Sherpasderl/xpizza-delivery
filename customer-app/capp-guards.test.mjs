@@ -60,6 +60,7 @@ const CAPP_TIP = 'd8a6d876c7ff0cf475fe904b46ee92e470a3348e';
 // Lanes cut from 31f05c8a4 each carry their own BASE / CAPP_TIP: at the train their pins collide — assembly resolves them here, per
 // ASSEMBLY_STEPS, and the NEWEST lane tip wins the pin (advisor 11-18).
 const ASSEMBLY_STEPS = {
+  'af646124624b863369ca6efe335709f74be8ae13': ['customer-app/capp-api-sdk.test.mjs'],   // S8b-L RIG-PIN known blob (advisor 12-05)
   '792a3dde73e0bff5181c4082c0e0a6a291afbd02': ['customer-app/capp-s7a2.test.mjs', 'customer-app/fixtures/s7a2/directory.json', 'customer-app/fixtures/s7a2/gen-directory.mjs', 'review/capp-sbs/scenes-fx.mjs'],
   '275dcaf2668dd980f8ef15dd11382524c746f7b8': ['customer-app/capp-ui.test.mjs', 'customer-app/capp.css', 'xpizza-functions/tools/mutation-sweep.mutants.json'],   // pay labels (MOCKUP-capp-pay-labels r0)
   'b1a95926a59c50fd3a79e9b39f2dd5198d5e2602': ['customer-app/capp-s7a2.test.mjs', 'customer-app/fixtures/s7a2/directory.json', 'customer-app/fixtures/s7a2/gen-directory.mjs'],   // s7a2 alignment (the real pricing writer + view)
