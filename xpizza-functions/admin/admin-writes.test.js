@@ -43,7 +43,8 @@ const LOC = { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' };
 const CLI = { kind: 'cli', operator: 'tb-operator' };
 const TOKENS = { t_admin: { uid: 'tbadmin' }, t_staff: { uid: 'tbstaff' }, t_ownA: { uid: 'ownerAA' },
   t_named: { uid: 'tbadmin', name: ' Daniel R. ', email: 'daniel@tb.example' }, t_mailname: { uid: 'tbadmin', name: 'daniel@tb.example' },
-  t_phone: { uid: 'tbadmin', name: '+504 9999-1234' }, t_namephone: { uid: 'tbadmin', name: 'Ana 9999 1234' }, t_digits: { uid: 'tbadmin', name: '2026 12' }, t_shortnum: { uid: 'tbadmin', name: 'Ana 2' } };
+  t_phone: { uid: 'tbadmin', name: '+504 9999-1234' }, t_namephone: { uid: 'tbadmin', name: 'Ana 9999 1234' }, t_digits: { uid: 'tbadmin', name: '2026 12' }, t_shortnum: { uid: 'tbadmin', name: 'Ana 2' },
+  t_fullwidth: { uid: 'tbadmin', name: 'Ana +５０４ ９９９９-１２３４' }, t_arabic: { uid: 'tbadmin', name: 'Ana +٥٠٤ ٩٩٩٩-١٢٣٤' }, t_wide: { uid: 'tbadmin', name: ' Ａｎａ Ｒ. ' } };
 const verifyIdToken = async (t) => { if (!TOKENS[t]) throw new Error('bad'); return TOKENS[t]; };
 const req = (tok, body, method = 'POST') => ({ method, get: (h) => (String(h).toLowerCase() === 'authorization' && tok ? `Bearer ${tok}` : null), body });
 const isObjT = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -788,15 +789,17 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     assert.deepStrictEqual([c.saved_at, c.saved_by, (await sourceOf(w.fs, rid)).updated_by_name], [t3, null, null], `🔴 ${L}: a «name» that is an email address is not a name`);
     // a phone number is not a name (Codex #643 P2): through the REAL writer, nothing of it is stored or returned
     let rev = 3;
-    for (const tok of ['t_phone', 't_namephone', 't_digits']) {
+    for (const tok of ['t_phone', 't_namephone', 't_digits', 't_fullwidth', 't_arabic']) {   // (fullwidth and Arabic-Indic digits: Codex #659)
       const t4 = ++T;
       assert.strictEqual((await w.call('adminSetConfigSection', { rid, section: 'ready_time', value: { cold_start_min: 40 + rev, has_items_schema: false }, expected_rev: rev }, t4, tok)).status, 200, L);
       rev += 1; c = (await branchOf(w, 'tb_alfa', rid)).config;
       const stored = JSON.stringify(await sourceOf(w.fs, rid));
-      assert.deepStrictEqual([c.saved_at, c.saved_by, (await sourceOf(w.fs, rid)).updated_by_name, /9999|1234|2026/.test(stored + JSON.stringify(c))], [t4, null, null, false], `🔴 ${L}: ${tok} — a «name» carrying a phone number, or no letter, is not a name; no digit of it is stored`);
+      assert.deepStrictEqual([c.saved_at, c.saved_by, (await sourceOf(w.fs, rid)).updated_by_name, /9999|1234|2026|９９９９|١٢٣٤|٩٩٩٩/.test(stored + JSON.stringify(c))], [t4, null, null, false], `🔴 ${L}: ${tok} — a «name» carrying a phone number, or no letter, is not a name; no digit of it is stored`);
     }
     assert.strictEqual((await w.call('adminSetConfigSection', { rid, section: 'ready_time', value: { cold_start_min: 59, has_items_schema: false }, expected_rev: rev }, ++T, 't_shortnum')).status, 200, L);
     assert.strictEqual((await branchOf(w, 'tb_alfa', rid)).config.saved_by, 'Ana 2', `🔴 ${L}: a name with a short number is still a name`);
+    assert.strictEqual((await w.call('adminSetConfigSection', { rid, section: 'ready_time', value: { cold_start_min: 58, has_items_schema: false }, expected_rev: rev + 1 }, ++T, 't_wide')).status, 200, L);
+    assert.deepStrictEqual([(await branchOf(w, 'tb_alfa', rid)).config.saved_by, (await sourceOf(w.fs, rid)).updated_by_name], ['Ana R.', 'Ana R.'], `🔴 ${L}: the NORMALIZED form is what is stored and shown`);
     assert.ok(!JSON.stringify(w.db.get('admin_audit')).includes('Daniel'), `🔴 ${L}: the audit records carry no name`);
   });
   await cell('FOUNDING: the brand record names its founding branch (written once, at creation) and the detail read marks it — not creation order, not list position; it holds through materialize and is gone at the first activation', async (L) => {

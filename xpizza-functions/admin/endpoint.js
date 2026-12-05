@@ -87,10 +87,12 @@ function adminEndpoint(spec) {
 // the admin's DISPLAY NAME from the verified token's `name` claim — what «guardada por …» prints (advisor 2026-12-04). A name only:
 // anything that looks like an email or carries a phone number, has no letter, or is not a short printable line, is no name ⇒ null (the UI prints «Sherpa»). Never the uid.
 function displayName(claims) {
-  const n = isObj(claims) && typeof claims.name === 'string' ? claims.name.trim() : '';
-  // a NAME: it has a letter, and carries no phone number — fewer than 7 digits in all, however they are grouped («+504 9999-1234»,
-  // «Ana 9999 1234»: Codex #643 P2) — and no email
-  return n.length >= 1 && n.length <= 80 && !n.includes('@') && !/[\u0000-\u001f\u007f]/.test(n) && /\p{L}/u.test(n) && (n.match(/\d/g) || []).length < 7 ? n : null;
+  // NFKC first (Codex #659): compatibility forms — fullwidth digits and letters — become their plain ones, and that normalized
+  // form is what is stored
+  const n = isObj(claims) && typeof claims.name === 'string' ? claims.name.normalize('NFKC').trim() : '';
+  // a NAME: it has a letter, and carries no phone number — fewer than 7 decimal digits of ANY script in all, however they are
+  // grouped («+504 9999-1234», «Ana 9999 1234», Arabic-Indic digits: Codex #643 P2, #659) — and no email
+  return n.length >= 1 && n.length <= 80 && !n.includes('@') && !/[\u0000-\u001f\u007f]/.test(n) && /\p{L}/u.test(n) && (n.match(/\p{Nd}/gu) || []).length < 7 ? n : null;
 }
 
 // body has exactly these keys (required ⊆ keys ⊆ required ∪ optional)
