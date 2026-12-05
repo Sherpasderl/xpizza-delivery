@@ -11,17 +11,58 @@ const sourceRef = (fs, rid) => {
   return fs.collection('restaurants').doc(rid).collection('meta').doc('platform_source');
 };
 
-async function writePlatformSource(fs, rid, fields, { expectedVersion, by, now = Date.now() } = {}) {
+// The AUDIT companion (G6 S2, admin/audit.js): a Sherpa-admin write passes `audit: { ref }`, a Firestore document of its own. In
+// the SAME transaction as the source write that document becomes the commit proof { state: 'proof', prior_rev, new_rev }; if the
+// audit sweep has already voided the attempt ({ state: 'void' }) the write is refused `audit_voided` and nothing is written. A
+// caller that passes no `audit` (the owner CLI) runs exactly the transaction it ran before.
+const conflict = (code, msg) => { const e = new Error(msg || code); e.code = code; return e; };
+async function auditGate(tx, audit) {
+  if (!audit) return;
+  const p = await tx.get(audit.ref);
+  if (!p.exists) return;
+  const d = p.data();
+  // a VOID: the sweep closed this attempt as not committed — refuse. Anything else under this key (a proof: the key already
+  // committed once) is not a refusal the caller may report: it throws un-coded, and the sweep settles the attempt from the proof.
+  throw d && d.state === 'void' ? conflict('audit_voided') : new Error('platform_source: audit key already used');
+}
+const auditProof = (tx, audit, prior, next) => { if (audit) tx.set(audit.ref, { state: 'proof', prior_rev: prior, new_rev: next }); };
+
+async function writePlatformSource(fs, rid, fields, { expectedVersion, by, now = Date.now(), audit } = {}) {
   const clean = S.validateFields(fields);                       // throws platform_config_invalid — nothing written
   if (typeof by !== 'string' || !by) throw new Error('platform_source: author required');
   const ref = sourceRef(fs, rid);
   return fs.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
+    await auditGate(tx, audit);
     const cur = snap.exists ? snap.data() : null;
     const curV = cur && Number.isSafeInteger(cur.version) ? cur.version : null;
     if ((expectedVersion ?? null) !== curV) { const e = new Error(`platform_source_conflict: expected ${expectedVersion ?? null}, found ${curV}`); e.code = 'platform_source_conflict'; throw e; }
     const next = { schema_version: S.SCHEMA_VERSION, version: (curV || 0) + 1, fields: clean, updated_at: now, updated_by: by };
     tx.set(ref, next);
+    auditProof(tx, audit, curV, next.version);
+    return { version: next.version };
+  });
+}
+
+// G6 S2 D-11 — replace ONE section of an EXISTING source. ONE transaction: read the document, swap only that section, re-validate
+// the WHOLE document with the schema, write with the version compare-and-set. The sibling sections are written back exactly as
+// read. No source ⇒ `platform_source_missing` (the admin initialises first); a moved version ⇒ `platform_source_conflict`; an
+// invalid value or a stored document that no longer validates ⇒ `platform_config_invalid` — nothing written in any of them.
+async function mergePlatformSection(fs, rid, section, value, { expectedVersion, by, now = Date.now(), audit } = {}) {
+  if (!S.SECTIONS.includes(section)) throw conflict('platform_config_invalid', 'platform_config_invalid: section');
+  if (typeof by !== 'string' || !by) throw new Error('platform_source: author required');
+  const ref = sourceRef(fs, rid);
+  return fs.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    await auditGate(tx, audit);
+    if (!snap.exists) throw conflict('platform_source_missing');
+    const cur = snap.data();
+    if (!cur || cur.schema_version !== S.SCHEMA_VERSION || !Number.isSafeInteger(cur.version) || cur.version < 1) throw conflict('platform_config_invalid', 'platform_source_invalid');
+    if (expectedVersion !== cur.version) throw conflict('platform_source_conflict', `platform_source_conflict: expected ${expectedVersion ?? null}, found ${cur.version}`);
+    const clean = S.validateFields({ ...cur.fields, [section]: value });   // throws platform_config_invalid: <path>
+    const next = { schema_version: S.SCHEMA_VERSION, version: cur.version + 1, fields: clean, updated_at: now, updated_by: by };
+    tx.set(ref, next);
+    auditProof(tx, audit, cur.version, next.version);
     return { version: next.version };
   });
 }
@@ -35,4 +76,4 @@ async function readPlatformSource(fs, rid) {
   return { rid, version: d.version, fields: S.validateFields(d.fields) };
 }
 
-module.exports = { writePlatformSource, readPlatformSource, sourceRef, RID_RE };
+module.exports = { writePlatformSource, mergePlatformSection, readPlatformSource, sourceRef, RID_RE };

@@ -13,7 +13,7 @@
 //     branches [{ rid, lifecycle: 'draft', name, draft_token, config }
 //               | { rid, lifecycle: 'staged' | 'inactive' | 'active', name, identity_version, location, off_since, config }
 //               | { rid, lifecycle: 'retired', name }]                 sorted by rid
-//     config   { whatsapp_copy, ready_time, source_rev, drift }       per branch; never the rewards section (economics: the brand's, B6)
+//     config   { whatsapp_copy, ready_time, source_rev, drift, published_at }       per branch; never the rewards section (economics: the brand's, B6)
 //     team     { owners, managers, people }                            COUNTS; people = distinct persons (an owner may also manage); no name or contact
 //
 // THE CHIP (owner-approved drawing G6-a v5, frames 8–9; advisor ruling 2026-12-02) — derived HERE so no client computes it:
@@ -113,9 +113,13 @@ const parseGet = (body) => (exactBody(body, ['brand_id']) && F1.isBrandId(body.b
 // and one projection read; the state is derived from that same source snapshot, so the fields and `drift` never describe two revisions.
 async function configOf({ db, fs }, rid) {
   let src;
-  try { src = await readPlatformSource(fs, rid); } catch (_) { return { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'source_invalid' }; }
-  const drift = driftState(src, await readProjection(db, rid));
-  return { whatsapp_copy: src ? src.fields.whatsapp_copy : null, ready_time: src ? src.fields.ready_time : null, source_rev: src ? src.version : null, drift };
+  let invalid = false;
+  try { src = await readPlatformSource(fs, rid); } catch (_) { invalid = true; }
+  const proj = await readProjection(db, rid);   // AFTER the source, as before S2: the one projection read both `drift` and `published_at` come from
+  const published_at = proj !== null && typeof proj === 'object' && Number.isFinite(proj.generated_at) ? proj.generated_at : null;   // when the generator last wrote the projection; null = not projected
+  if (invalid) return { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'source_invalid', published_at };
+  const drift = driftState(src, proj);
+  return { whatsapp_copy: src ? src.fields.whatsapp_copy : null, ready_time: src ? src.fields.ready_time : null, source_rev: src ? src.version : null, drift, published_at };
 }
 
 async function getBrandCore({ db, fs }, { brandId }) {

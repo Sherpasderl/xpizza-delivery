@@ -201,6 +201,28 @@
       ".read": false,
       ".write": false
     },
+    "admin_audit": {
+      ".read": false,
+      ".write": false
+    },
+    "admin_audit_outbox": {
+      ".read": false,
+      ".write": false,
+      ".indexOn": [
+        "at"
+      ]
+    },
+    "admin_audit_last": {
+      ".read": false,
+      ".write": false
+    },
+    "admin_audit_done": {
+      ".read": false,
+      ".write": false,
+      ".indexOn": [
+        "at"
+      ]
+    },
     "order_guest_keys": {
       ".read": false,
       ".write": false,
@@ -1020,6 +1042,10 @@
           ".write": false
         },
         "legal": {
+          ".read": false,
+          ".write": false
+        },
+        "audit_keys": {
           ".read": false,
           ".write": false
         },

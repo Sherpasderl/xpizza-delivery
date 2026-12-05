@@ -81,6 +81,14 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "admin/audit.js|lastChange|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "admin/branch-writes.js|val|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "admin/brand-reads.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -1352,7 +1360,13 @@
   ],
   "access/platform-admin.js|admit": [
    "admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
+   "admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
+   "admin/functions.js|exports.adminMaterialize > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
+   "admin/functions.js|exports.adminPreviewMessages > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
+   "admin/functions.js|exports.adminPublishConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
+   "admin/functions.js|exports.adminSetConfigSection > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
+   "admin/functions.js|exports.adminSetLocation > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "delivery-pin-admin.js|getDeliveryPinConfig > delivery-pin-admin.js|gate > access/platform-admin.js|admit",
    "delivery-pin-admin.js|setDeliveryPinConfig > delivery-pin-admin.js|gate > access/platform-admin.js|admit",
    "delivery/pricing-admin-core.js|getDeliveryPricingCore > access/platform-admin.js|admit",
@@ -1387,6 +1401,12 @@
    "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|deletionStatus > account-delete.js|tombstoned",
    "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|pruneResidual > account-delete.js|drainCleanupOwed > account-delete.js|tombstoned"
   ],
+  "admin/audit.js|lastChange": [
+   "admin/audit.js|lastChange"
+  ],
+  "admin/branch-writes.js|val": [
+   "admin/branch-writes.js|materializeCore > admin/branch-writes.js|val"
+  ],
   "admin/brand-reads.js|val": [
    "admin/brand-reads.js|getBrandCore > admin/brand-reads.js|val",
    "admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|materializedForChip > admin/brand-reads.js|val",
@@ -1413,11 +1433,22 @@
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-check.js|checkBrand > branches/branch-check.js|val"
   ],
   "branches/branch-store.js|liveOrders": [
+   "admin/branch-writes.js|setLocationCore > branches/branch-store.js|setBranchLocation > branches/branch-store.js|liveOrders",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|liveOrders",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|setBranchLocation > branches/branch-store.js|liveOrders",
    "portal/branch-lifecycle-core.js|setBranchActiveCore > branches/branch-store.js|setBranchActive > branches/branch-store.js|liveOrders"
   ],
   "branches/branch-store.js|val": [
+   "admin/branch-writes.js|materializeCore > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
+   "admin/branch-writes.js|materializeCore > branches/branch-store.js|materializeBranch > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
+   "admin/branch-writes.js|setLocationCore > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
+   "admin/branch-writes.js|setLocationCore > branches/branch-store.js|setBranchLocation > branches/branch-store.js|val",
+   "admin/branch-writes.js|target > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
+   "admin/config-writes.js|initCore > admin/config-writes.js|isBranch > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
+   "admin/config-writes.js|publishCore > admin/config-writes.js|isBranch > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
+   "admin/config-writes.js|sectionCore > admin/config-writes.js|isBranch > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
+   "admin/config-writes.js|target > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
+   "admin/preview-messages.js|core > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "branches/branch-store.js|activate > branches/branch-store.js|readinessFacts > branches/branch-store.js|val",
    "branches/branch-store.js|activate > branches/branch-store.js|val",
    "branches/branch-store.js|activate_brand > branches/branch-store.js|activationReadiness > branches/branch-store.js|readinessFacts > branches/branch-store.js|val",
@@ -1451,6 +1482,14 @@
    "branches/readiness-readers.js|teamCount > branches/readiness-readers.js|val"
   ],
   "brands/brand-store.js|readNode": [
+   "admin/branch-writes.js|materializeCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
+   "admin/branch-writes.js|materializeCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
+   "admin/branch-writes.js|materializeCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
+   "admin/branch-writes.js|materializeCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode",
+   "admin/branch-writes.js|setLocationCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
+   "admin/branch-writes.js|setLocationCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
+   "admin/branch-writes.js|setLocationCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
+   "admin/branch-writes.js|setLocationCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branches-admin-core.js|publishAfter > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branches-admin-core.js|publishAfter > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branches-admin-core.js|publishAfter > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
@@ -2138,6 +2177,7 @@
    "photos/functions.js|exports.photoUploadStart > photos/functions.js|handle > photos/flag.js|photosUploadsEnabled"
   ],
   "pickup-label.js|readLiveBrand": [
+   "admin/preview-messages.js|readBrand > pickup-label.js|readLiveBrand",
    "index.js|exports.bulkDiscardStaleCheckouts > payments/bulk-discard.js|endpoint > payments/bulk-discard.js|bulkDiscard > resolve-manual.js|resolveManualReconciliationCore > resolve-manual.js|confirmAndMaterializeFromManualClaim > pickup-label.js|readLiveBrand",
    "index.js|exports.releaseScheduledOrder > scheduled-release-core.js|releaseOne > scheduled-release-core.js|finalizeRelease > scheduled-release-core.js|liveBrandFor > pickup-label.js|readLiveBrand",
    "index.js|exports.resolveManualReconciliation > resolve-manual.js|resolveManualReconciliationCore > resolve-manual.js|confirmAndMaterializeFromManualClaim > pickup-label.js|readLiveBrand",

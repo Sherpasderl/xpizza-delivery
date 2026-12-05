@@ -10,6 +10,7 @@
  */
 require('./_emulator-required')('database');
 
+const { draftTokenOf } = require('./_draft-token');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -80,7 +81,7 @@ const NOW = 1_800_000_000_000;
     const input = { brand_id: 'tb_brand', location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20 };
     out = { draft: await S.createDraft(db, { input, opId: 'w1', callerUid: 'own', now: NOW }) };
     out.again = await S.createDraft(db, { input, opId: 'w1', callerUid: 'own', now: NOW + 1 });
-    out.mat = await S.materializeBranch(db, { rid: 'tb_brand_centro', location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW, callId: 'c1' });
+    out.mat = await S.materializeBranch(db, { rid: 'tb_brand_centro', token: await draftTokenOf(db, 'tb_brand_centro'), location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW, callId: 'c1' });
     out.not = await S.activateBrand(db, { brandId: 'tb_brand', open: ['tb_brand_centro'], now: NOW, readers: { teamCount: async () => 1 } });
     await db.ref('restaurants/tb_brand_centro/handhelds/h1').set({ revoked: false, last_seen: 5 });
     await db.ref('menus/tb_brand').set({ v: 1 });

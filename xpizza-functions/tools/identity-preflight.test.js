@@ -2,6 +2,7 @@
 // B7 r1 §6 — the release preflight core. The identities are produced by the REAL writers (materialize over a real draft; the
 // profile writer); the dispatch literals are read from the REAL dispatch client sources of this tree.
 // Run: node tools/identity-preflight.test.js
+const { draftTokenOf } = require('../test/_draft-token');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -51,7 +52,7 @@ const codes = (r) => r.findings.map((f) => `${f.code}${f.rid ? `:${f.rid}` : ''}
       const c = await S.createDraft(db, { input: { brand_id: 'tb_brand', location_name: name, phone: '+50471234567', hours: H7, prep_default_min: 25 }, opId: op, callerUid: 'own1', now: NOW, clock: () => NOW });
       assert.strictEqual(c.ok, true, JSON.stringify(c));
     }
-    const m = await S.materializeBranch(db, { rid: 'tb_brand_centro', location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW, clock: () => NOW });
+    const m = await S.materializeBranch(db, { rid: 'tb_brand_centro', token: await draftTokenOf(db, 'tb_brand_centro'), location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW, clock: () => NOW });
     assert.strictEqual(m.ok, true, JSON.stringify(m));
     assert.strictEqual((await S.updateBranchProfile(db, { rid: 'tb_sur', patch: { prep_default_min: 30 }, expected: 3, now: NOW })).ok, true);
     db.root.restaurants.tb_brand_centro.identity.display_mark = 'T';   // the display-name tool's field (owner-run, see the runbook)

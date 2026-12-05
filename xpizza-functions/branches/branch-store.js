@@ -52,6 +52,9 @@ async function liveOrders(db, rid) {
 const onlyStaged = (brand, rid) => isObj(brand) && isObj(brand.locations) && Object.keys(brand.locations).length === 1 && brand.locations[rid] === 'staged';
 const same = (a, b) => stable(a === undefined ? null : a) === stable(b === undefined ? null : b);
 const newCallId = (p) => `${p}_${crypto.randomUUID()}`;
+// a writer's optional AUDIT participant (G6 S2): { state(node) → 'void' | 'proved' | 'none', stamp(next, node, { prior_rev, new_rev }) → next
+// carrying the proof }, built by admin/audit.js for ONE attempt. This module only gives it a place in the writer's own transaction.
+const proofOf = (ctx) => (isObj(ctx) && isObj(ctx.proof) && typeof ctx.proof.state === 'function' && typeof ctx.proof.stamp === 'function' ? ctx.proof : null);
 
 // ── the brand lock (durable op record) ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -93,7 +96,9 @@ const INPUTS_OK = {
     && (i.brand_name == null || validBrandName(i.brand_name)),
   delete_draft: (i) => isObj(i) && isStr(i.rid),
   edit_draft: (i) => isObj(i) && isStr(i.rid) && isObj(i.patch) && isStr(i.token),   // O1b T3c
-  materialize: (i) => isObj(i) && isStr(i.rid) && isObj(i.location),
+  // token: every call since G6 S2 carries one (materializeBranch refuses a call with none). A stored record WITHOUT one is an op the
+  // pre-S2 writer left interrupted: it stays resumable exactly as before (rule 27) — it is never a fresh call's shape.
+  materialize: (i) => isObj(i) && isStr(i.rid) && isObj(i.location) && (i.token == null || isStr(i.token)),
   activate: (i) => isObj(i) && isStr(i.rid) && Number.isFinite(i.expected_version),
   activate_brand: (i) => i == null || (isObj(i) && (i.open == null || (Array.isArray(i.open) && i.open.every(isStr)))),
   deactivate_brand: (i) => i == null || isObj(i),
@@ -365,8 +370,13 @@ const STEPS = {
   // ── Sherpa admin: materialize a draft with its location (§4), under the brand lock ──
   // re-validates the draft and its allocation under the lock (Codex r2 #1), plans the identity there, then ONE transaction on
   // restaurants/{rid} writes the identity and removes the draft (draft == observed), then the brand lists it `staged`
-  async materialize(db, op, callId, clk) {
-    const brandId = op.brand_id; const { rid, location } = op.inputs || {};
+  // G6 S2 D-5: the caller's draft `token` binds the op to the draft the caller read: it is checked against the draft the plan is
+  // built from, and the restaurants/{rid} transaction writes only over that exact draft (draft_changed otherwise). ctx.proof (a Sherpa-admin call only, see proofOf): THIS attempt's audit proof is written in
+  // that same first transaction — also when it joins an op whose identity is already written. A void there refuses
+  // `audit_voided` and nothing is written; so every later step runs only for an attempt whose proof is on the first target.
+  async materialize(db, op, callId, clk, ctx = {}) {
+    const brandId = op.brand_id; const { rid, location, token } = op.inputs || {};
+    const proof = proofOf(ctx);
     if (!(await renew(db, op, callId, clk))) return LOST;
     let plan = op.plan;
     if (!plan) {
@@ -377,6 +387,7 @@ const STEPS = {
         return fail(db, op, callId, 'not_a_draft');
       }
       if (draft.brand_id !== brandId) return fail(db, op, callId, 'not_a_draft');
+      if (token != null && P.draftToken(draft) !== token) return fail(db, op, callId, 'stale_branch');   // (no token: a pre-S2 interrupted op — INPUTS_OK)
       if (!isObj(brand)) return fail(db, op, callId, 'brand_not_found');
       const p = P.planMaterialize({ draft, location, brandName: brand.name, bounds: await val(db, 'platform_config/service_bounds'), now: op.at });
       if (!p.ok) return fail(db, op, callId, 'bad_location', { errors: p.errors });
@@ -387,13 +398,16 @@ const STEPS = {
     }
     const w = await txn(db, `restaurants/${rid}`, (cur, stop) => {
       const c = isObj(cur) ? cur : {};
+      if (proof && proof.state(c) === 'void') return stop('audit_voided');
+      const stamp = (n) => (proof && proof.state(c) !== 'proved' ? proof.stamp(n, c, { prior_rev: null, new_rev: plan.identity.version }) : n);
       if (c.identity != null) {
         if (!same(c.identity, plan.identity)) return stop('identity_conflict');
-        return c.draft == null ? undefined : (same(c.draft, plan.draft) ? (() => { const n = { ...c }; delete n.draft; return n; })() : stop('draft_changed'));
+        if (c.draft == null) return proof && proof.state(c) !== 'proved' ? stamp({ ...c }) : undefined;
+        return same(c.draft, plan.draft) ? (() => { const n = { ...c }; delete n.draft; return stamp(n); })() : stop('draft_changed');
       }
       if (!same(c.draft, plan.draft)) return stop('draft_changed');
       const n = { ...c, identity: plan.identity }; delete n.draft;
-      return n;
+      return stamp(n);
     });
     if (w.stop === 'identity_conflict') {
       if (!(await renew(db, op, callId, clk))) return LOST;   // a worker that lost its lease raises no alert
@@ -562,10 +576,13 @@ async function deleteBranchDraft(db, { rid, brandId, now = Date.now(), callId = 
 }
 
 // Sherpa admin: materialize a draft with its location (§4)
-async function materializeBranch(db, { rid, location, now, callId = newCallId('materialize'), clock }) {   // O1b: default like its siblings (emulator: an undefined op_id)
+// `token` (G6 S2 D-5) = the draft token the caller read (P.draftToken): REQUIRED — a call with none is refused, the CLI passes the
+// one its `status` printed. `proof` = a Sherpa-admin call's audit participant (admin/audit.js proofFor); the CLI passes none.
+async function materializeBranch(db, { rid, location, token, now, callId = newCallId('materialize'), clock, proof }) {   // O1b: default like its siblings (emulator: an undefined op_id)
+  if (typeof token !== 'string' || !token) return { ok: false, error: 'token_required' };
   const brandId = await brandOfRid(db, rid);
   if (!brandId) return { ok: false, error: 'not_a_draft' };
-  return runOp(db, brandId, { kind: 'materialize', inputs: { rid, location }, at: now }, callId, now, clock, { live: true });
+  return runOp(db, brandId, { kind: 'materialize', inputs: { rid, location, token }, at: now }, callId, now, clock, { live: true, proof });
 }
 
 // finish an interrupted op from its durable record (any later call, or the admin `resume <brand|rid>`)
@@ -585,12 +602,13 @@ async function opBrandOf(db, id) {
 
 const refusal = (errors) => (errors.length === 1 && errors[0] === 'stale_branch' ? { ok: false, error: 'stale_branch' } : { ok: false, error: 'refused', errors });
 
-async function casIdentity(db, rid, expectedVersion, patch) {
+async function casIdentity(db, rid, expectedVersion, patch, proof = null) {
   const r = await txn(db, `restaurants/${rid}/identity`, (cur, stop) => {
+    if (proof && proof.state(cur) === 'void') return stop('audit_voided');
     if (!isObj(cur) || cur.version !== expectedVersion) return stop('stale_branch');
     const next = { ...cur };
     for (const [k, v] of Object.entries(patch)) { if (v === null) delete next[k]; else next[k] = v; }
-    return next;
+    return proof ? proof.stamp(next, cur, { prior_rev: expectedVersion, new_rev: patch.version }) : next;
   });
   return r.stop ? { ok: false, error: r.stop } : { ok: true, version: patch.version };
 }
@@ -644,13 +662,13 @@ async function writeIdentityProfile(db, { rid, patch, expectedVersion, precheck 
 }
 
 // Sherpa admin: move pin / address (OFF ≥ 10 min, zero live orders) or change the radius
-async function setBranchLocation(db, { rid, input, expectedVersion, now }) {
+async function setBranchLocation(db, { rid, input, expectedVersion, now, proof }) {
   const identity = await val(db, `restaurants/${rid}/identity`);
   if (!isObj(identity)) return { ok: false, error: 'not_a_branch' };
   const [bounds, live] = [await val(db, 'platform_config/service_bounds'), await liveOrders(db, rid)];
   const plan = P.planSetLocation({ identity, input, bounds, liveOrders: live.length, now, expectedVersion });
   if (!plan.ok) return refusal(plan.errors);
-  return casIdentity(db, rid, expectedVersion, plan.patch);
+  return casIdentity(db, rid, expectedVersion, plan.patch, proofOf({ proof }));
 }
 
 // Sherpa admin, before a legacy brand's cutover: additive branch fields on the legacy branch's own identity
@@ -742,4 +760,4 @@ async function deactivateBrand(db, { brandId, now, callId = newCallId('deactivat
 // projection resync (advisor ruling): a version-only identity bump, so the fenced publish carries an unversioned earlier write
 const bumpIdentityVersion = (db, { rid, expectedVersion }) => casIdentity(db, rid, expectedVersion, { version: expectedVersion + 1 });
 
-module.exports = { readinessFacts, unrevoked, updateBranchProfile, writeIdentityProfile, createBrandWithDraft, liveOrders, activateBrand, deactivateBrand, bumpIdentityVersion, createDraft, deleteBranchDraft, materializeBranch, resumeBranchOp, setBranchLocation, setBranchActive, enrichLegacyIdentity, LEASE_MS, opBrandOf };
+module.exports = { readinessFacts, unrevoked, updateBranchProfile, writeIdentityProfile, createBrandWithDraft, liveOrders, activateBrand, deactivateBrand, bumpIdentityVersion, createDraft, deleteBranchDraft, materializeBranch, resumeBranchOp, setBranchLocation, setBranchActive, enrichLegacyIdentity, LEASE_MS, opBrandOf, brandOfRid };
