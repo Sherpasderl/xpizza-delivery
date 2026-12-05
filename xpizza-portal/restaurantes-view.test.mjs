@@ -710,6 +710,114 @@ test('#635-8: the rendered contrast sweep — every G6 text on the ground it sit
   assert.deepEqual(bad, []);
 });
 
+// ── Codex #637 fold (advisor 12-04 rulings 1–4) ─────────────────────────────────────────────────────────────────────────────
+const cfgOf = async (srv, brandId, rid) => { const r = await srv.f.call('adminGetBrand', { body: { brand_id: brandId } }); return r.body.branches.find((b) => b.rid === rid).config; };
+
+test('#637-1: a recovery whose save did NOT land never resubmits the old draft over a newer rev — Codex\'s ready_line repro shows «Alguien más guardó antes»', async () => {
+  const srv = server(seedCfg); const G = gate();
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await openConfigOf(P);
+  [...P.host().querySelectorAll('.rs .rs-crow')][0].click(); await settle(5);
+  typeIn(P, 'cfg-items_emoji', '🍕🔥'); await settle(2);
+  P.host().querySelector('#cfg-next').click(); await settle(5);
+  srv.fault.adminSetConfigSection = [async () => {   // held; then ANOTHER writer changes the hidden ready_line, and ours is lost on the way
+    await G.wait();
+    const cur = await cfgOf(srv, 'pdv', 'pdv_c');
+    const w = await srv.f.call('adminSetConfigSection', { body: { rid: 'pdv_c', section: 'whatsapp_copy', value: { ...WA, ready_line: 'Lista para retirar' }, expected_rev: cur.source_rev } });
+    assert.equal(w.status, 200, 'premise: the other writer landed');
+    throw new TypeError('Failed to fetch');
+  }];
+  byText(P, '.rs .btn', 'Guardar').click(); await settle(5);
+  await leaveView(P);
+  G.open(); await settle(30);
+  const G2 = gate(); srv.fault.adminGetBrand = [() => G2.wait()];   // the recovery read is held: the page stays held until it is applied
+  await P.open(); await settle(10);
+  assert.equal(P.reg().canLeave(), false, 'config: still held while the recovery read is out');
+  G2.open(); await settle(80);
+  const c = P.state().config;
+  assert.equal(c.refusal, 'stale', 'the rev moved: stale, never a resubmittable draft');
+  assert.equal(c.draft, null, 'the old draft is gone: re-edit on the fresh version');
+  assert.ok(P.text().includes('Alguien más guardó antes'));
+  assert.equal(P.n('adminSetConfigSection').length, 1, 'nothing was resent');
+  assert.equal((await cfgOf(srv, 'pdv', 'pdv_c')).whatsapp_copy.ready_line, 'Lista para retirar', 'the other writer\'s change stands');
+});
+
+test('#637-2: the page stays held until the recovery is APPLIED — leave twice during the rename recovery, return, edit ⇒ no op_conflict', async () => {
+  const srv = server(seedThree); const G1 = gate(); const G2 = gate();
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await openRenameOf(P);
+  await renameToReview(P, 'Pizzería Del Valle SPS');
+  const op0 = P.state().rename.opId;
+  srv.fault.adminRename = [() => G1.wait()];
+  saveName(P); await settle(5);
+  await leaveView(P);
+  G1.open(); await settle(30);   // the rename lands while the page is away
+  srv.fault.adminGetBrand = [() => G2.wait()];   // the recovery read is held
+  await P.open(); await settle(10);
+  assert.equal(P.reg().canLeave(), false, 'still held while the recovery read is out');
+  assert.equal(P.reg().pending(), true);
+  await leaveView(P);   // left again mid-recovery
+  G2.open(); await settle(30);
+  await P.open(); await settle(60);   // the recovery restarts
+  const r = P.state().rename;
+  assert.ok(r.phase !== 'sending', 'applied');
+  assert.notEqual(r.opId, op0, 'the restarted recovery saw the commit and rotated the key');
+  assert.equal(P.reg().canLeave(), true);
+  await renameToReview(P, 'Pizzería Del Valle Norte');
+  saveName(P); await settle(60);
+  assert.equal(P.host().querySelector('.rn .rn-errbox'), null, 'no op_conflict');
+  assert.equal(P.state().rename.targets[P.state().rename.at].name, 'Pizzería Del Valle Norte');
+});
+
+test('#637-3: a dropped continuation keeps its cursor — the box under the rows, the count blank, «Reintentar» resumes from the cursor ⇒ all 51', async () => {
+  const w = realWorld();
+  for (let i = 0; i < 51; i++) await w.brand(`b${String(i).padStart(3, '0')}`, `Marca ${i}`);
+  const srv = server(null, { real: w });
+  srv.fault.adminListBrands = ['pass', 'drop'];
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await settle(80);
+  assert.equal(P.host().querySelectorAll('.rs .rs-q').length, 50);
+  assert.ok(P.text().includes('No pudimos cargar todos los restaurantes'), 'the partial box');
+  assert.ok(P.text().includes('Revisá tu internet y volvé a intentar.'));
+  assert.equal(P.host().querySelector('.rs .rs-sect .rs-cnt').textContent, '', 'never a partial count');
+  const box = P.host().querySelector('.rs .rs-refuse'); const rows = [...P.host().querySelectorAll('.rs .rs-q')];
+  assert.ok(rows[rows.length - 1].compareDocumentPosition(box) & 4, 'the box sits below the rows');
+  [...box.querySelectorAll('button')].find((b) => b.textContent.includes('Reintentar')).click(); await settle(80);
+  assert.deepEqual(P.n('adminListBrands').map((c) => c.body), [{}, { after: 'b049' }, { after: 'b049' }], 'resumed from the kept cursor: one read, no restart');
+  assert.equal(P.host().querySelectorAll('.rs .rs-q').length, 51);
+  assert.equal(P.host().querySelector('.rs .rs-sect .rs-cnt').textContent, '51 restaurantes');
+  assert.ok(!P.text().includes('No pudimos cargar'), 'the box is gone');
+});
+test('#637-3: a failed FIRST load shows «No pudimos cargar los restaurantes» with the same body — no «escribinos» (the reader is Sherpa)', async () => {
+  const srv = server(seedThree); srv.fault.adminListBrands = ['drop'];
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await settle(40);
+  const box = P.host().querySelector('.rs .rs-refuse');
+  assert.ok(box, 'the rose refuse box');
+  assert.equal(box.querySelector('b').textContent, 'No pudimos cargar los restaurantes');
+  assert.ok(box.textContent.includes('Revisá tu internet y volvé a intentar.'));
+  assert.ok(!/escribinos/i.test(P.text()));
+});
+test('#637-3: no G6 admin copy says «escribinos» (advisor 12-04: the reader IS Sherpa)', () => {
+  for (const f of ['restaurantes.js', 'restaurantes-logic.js', 'restaurantes-config-logic.js']) assert.ok(!/escribinos/i.test(readFileSync(join(DIR, f), 'utf8')), f);
+});
+
+test('#637-4: later pages are APPENDED — a focused page-1 row keeps focus when page 2 arrives', async () => {
+  const w = realWorld();
+  for (let i = 0; i < 51; i++) await w.brand(`b${String(i).padStart(3, '0')}`, `Marca ${i}`);
+  const srv = server(null, { real: w }); const G = gate();
+  srv.fault.adminListBrands = ['pass', () => G.wait()];
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await settle(60);
+  const first = P.host().querySelector('.rs .rs-q'); first.focus();
+  assert.equal(P.d.activeElement, first, 'premise: focused');
+  G.open(); await settle(80);
+  assert.equal(P.host().querySelectorAll('.rs .rs-q').length, 51, 'premise: page 2 is in');
+  assert.ok(first.isConnected, 'the row was kept, not rebuilt');
+  assert.equal(P.d.activeElement, first, 'focus is unchanged');
+  assert.equal(P.host().querySelector('.rs .rs-sect .rs-cnt').textContent, '51 restaurantes');
+});
+
 test('16b: at 390 px the target choice is a list, never a crammed row (the stylesheet rule)', () => {
   const css = readFileSync(join(DIR, 'styles.css'), 'utf8');
   assert.match(css, /@media\(max-width:920px\)\{[^]*?\.rn \.rn-pick\{display:flex;flex-direction:column;width:100%\}/, 'the phone rule turns the choice into a column');

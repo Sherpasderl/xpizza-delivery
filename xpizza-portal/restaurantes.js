@@ -59,7 +59,8 @@ const COPY = Object.freeze({
   cols: ['Restaurante', 'Estado', 'Sucursales', 'Siguiente paso'],
   emptyB: 'Todavía no hay restaurantes.', emptyS: 'Creá el primero: nombre de la marca, su primera sucursal y el dueño. Queda en borrador hasta que lo activés.',
   cLede: 'Cuatro pasos y una revisión. El restaurante se crea en borrador: no recibe pedidos hasta que lo activés.',
-  unavailB: 'No pudimos cargar los restaurantes', unavailS: 'Revisá tu internet y volvé a intentar. Si sigue igual, escribinos.', retry: 'Reintentar',
+  unavailB: 'No pudimos cargar los restaurantes', unavailS: 'Revisá tu internet y volvé a intentar.', retry: 'Reintentar',
+  partialB: 'No pudimos cargar todos los restaurantes',
   forbidden: 'No tenés acceso a esta sección.',
 });
 
@@ -157,48 +158,66 @@ function renderList(rs) {
     rs.append(e);
   } else {
     const qh = el('div', 'rs-qh'); for (const c of [...COPY.cols, '']) qh.append(el('span', null, c)); rs.append(qh);
-    for (const r of rows) {
-      if (r.invalid) {   // undrawn; advisor-ruled 12-02: a plain row, the brand id, no chip, never clickable
-        const q = el('div', 'rs-q invalid'); q.append(el('span', 'rs-who rs-mono', r.brand_id), el('span', 'rs-st'), el('span', 'rs-n', ''), el('span', 'rs-hint', L.INVALID_HINT), el('span', 'rs-meta', L.INVALID_HINT), el('span', 'rs-cv'));
-        rs.append(q); continue;
-      }
-      const q = button('rs-q', null, () => openDetail(r.brand_id));
-      const n = L.listCount(r); const hint = L.listHint(r);
-      const stc = el('span', 'rs-st'); const c = chip(L.chipOf(r.chip)); if (c) stc.append(c);
-      const cv = el('span', 'rs-cv'); cv.append(ic('chev'));
-      q.append(el('span', 'rs-who', r.name), stc, el('span', 'rs-n', n), el('span', `rs-hint ${hint.ok ? ' rs-ok' : ''}`, hint.text), el('span', `rs-meta ${hint.ok ? ' rs-ok' : ''}`, `${n} · ${hint.text}`), cv);
-      rs.append(q);
-    }
+    for (const r of rows) rs.append(rowEl(r));
+    if (st.more) rs.append(refuseBox(COPY.partialB, COPY.unavailS, [btn('', COPY.retry, loadList, 'refresh')]));   // codex #637-3: below the rows
     const lg = el('p', 'rs-legend', 'Estados: ');
     L.LEGEND.forEach(([name, what], i) => lg.append(...(i ? [document.createTextNode(' · ')] : []), el('b', null, name), document.createTextNode(` ${what}`)));
     rs.append(lg);
   }
   if (st.foot) { const f = el('div', 'rs-listfoot'); const t = el('div', 'toast rs-toast'); t.append(ic('check'), document.createTextNode(st.foot.toast)); f.append(t); const w = who(st.foot.who); if (w) f.append(w); rs.append(f); }
 }
-// S1 answers ≤ 50 brands a page plus `next` (codex #635-4): every page is read in order. A first load shows page 1 at once and appends
-// the rest; a cached list is swapped ONCE when the last page is in (no reflow). S1 sends no brand total, so the header count is drawn
-// only for a complete list — never a partial number.
+function rowEl(r) {
+  if (r.invalid) {   // undrawn; advisor-ruled 12-02: a plain row, the brand id, no chip, never clickable
+    const q = el('div', 'rs-q invalid'); q.append(el('span', 'rs-who rs-mono', r.brand_id), el('span', 'rs-st'), el('span', 'rs-n', ''), el('span', 'rs-hint', L.INVALID_HINT), el('span', 'rs-meta', L.INVALID_HINT), el('span', 'rs-cv'));
+    return q;
+  }
+  const q = button('rs-q', null, () => openDetail(r.brand_id));
+  const n = L.listCount(r); const hint = L.listHint(r);
+  const stc = el('span', 'rs-st'); const c = chip(L.chipOf(r.chip)); if (c) stc.append(c);
+  const cv = el('span', 'rs-cv'); cv.append(ic('chev'));
+  q.append(el('span', 'rs-who', r.name), stc, el('span', 'rs-n', n), el('span', `rs-hint ${hint.ok ? ' rs-ok' : ''}`, hint.text), el('span', `rs-meta ${hint.ok ? ' rs-ok' : ''}`, `${n} · ${hint.text}`), cv);
+  return q;
+}
+// codex #637-4: later rows go INTO the drawn list (before the legend) — the rows already there are never rebuilt, so focus stays.
+// false ⇒ the list is not on screen as drawn (another page, or no row yet): the caller renders instead.
+function appendRows(rows, done) {
+  const rs = S.root && S.page === 'list' ? S.root.querySelector('.rs') : null;   // a forbid() bumps the generation: loadList never gets here
+  const lg = rs && rs.querySelector(':scope > .rs-legend'); if (!lg || rs.querySelector(':scope > .rs-refuse')) return false;
+  for (const r of rows) lg.before(rowEl(r));
+  if (done) { const cnt = rs.querySelector('.rs-sect .rs-cnt'); if (cnt) cnt.textContent = L.brandsCount(S.list.rows.length); }
+  return true;
+}
+const sameRows = (a, b) => a.length <= b.length && a.every((x, i) => JSON.stringify(x) === JSON.stringify(b[i]));
+// S1 answers ≤ 50 brands a page plus `next` (codex #635-4): every page is read in order. A first load shows page 1 at once and
+// appends the rest in place; a cached list is replaced once the last page is in (appended in place when the cache is a prefix of it).
+// S1 sends no brand total, so the header count is drawn only for a complete list — never a partial number. A failed continuation
+// keeps its cursor: the box under the rows, and «Reintentar» resumes there (codex #637-3).
 async function loadList() {
-  const g = snap();
-  const fresh = !S.list.rows;
-  if (fresh) { S.list.status = 'loading'; render(); }
-  const acc = []; let after = null;
+  const g = snap(); const st = S.list;
+  const resume = st.more ? st.more.after : null;
+  const live = !st.rows || resume !== null;   // the rows on screen are this read's own pages, not a cached copy
+  if (!st.rows) { st.status = 'loading'; render(); } else if (resume !== null) { st.more = null; render(); }
+  const acc = resume !== null ? st.rows.slice() : []; let after = resume;
   for (let n = 0; n < 1000; n++) {
     let res; try { res = await call('adminListBrands', g, { body: after === null ? {} : { after } }); } catch (_) { return; }
     if (!g.alive()) return;
     const k = L.classify(res);
     if (k.kind === 'forbidden') { forbid(); return; }
     const page = k.kind === 'committed' ? L.parseListPage(k.body) : null;
-    if (!page) { if (!S.list.rows) S.list.status = 'unavailable'; render(); return; }   // a failed read keeps what was shown
-    acc.push(...page.rows);
-    if (page.next && page.next !== after) {
-      after = page.next;
-      if (fresh) { S.list.rows = acc.slice(); S.list.status = 'ready'; S.list.complete = false; render(); }
-      continue;
+    if (!page) {
+      if (!S.list.rows) S.list.status = 'unavailable';
+      else if (live && after !== null) { S.list.more = { after }; S.list.complete = false; }   // the cursor is kept
+      render(); return;   // a failed revalidation of a cached list keeps what was shown
     }
-    S.list.rows = acc; S.list.status = 'ready'; S.list.complete = true;
-    if (S.uid) store.set(CACHE(S.uid), { rows: acc });
-    render(); return;
+    const was = S.list.rows; acc.push(...page.rows);
+    const done = !(page.next && page.next !== after);
+    if (!done) after = page.next;
+    if (!live && !done) continue;   // a cached list stays as it is until the last page is in
+    const add = live && was ? page.rows : (!live && sameRows(was, acc) ? acc.slice(was.length) : null);
+    S.list.rows = acc.slice(); S.list.status = 'ready'; S.list.complete = done; S.list.more = null;
+    if (done && S.uid) store.set(CACHE(S.uid), { rows: acc });
+    if (!(add && appendRows(add, done))) render();
+    if (done) return;
   }
 }
 
@@ -812,10 +831,12 @@ async function rereadTargets(g, r) {
 // codex #635-2/3: an op-keyed rename whose answer never arrived (three losses, or the page was left mid-write) — the read decides.
 // Landed ⇒ saved, and the key ROTATES (the next proposal is a new operation). Not landed ⇒ the editor is usable again with the SAME
 // key (a resend can only replay or apply the same proposal).
+// codex #637-2: the phase stays «sending» (the page is held) until the read's answer is APPLIED; a page left mid-read restarts it.
 async function recoverRename(g, r, proposal) {
+  const ok = await rereadTargets(g, r);
+  if (!g.alive() || S.rename !== r) return;
   r.phase = null; r.confirm = false; r.refusal = null;
-  if (!(await rereadTargets(g, r))) return;
-  if (r.targets[r.at].name === proposal) { r.opId = opId(); r.value = proposal; savedToast(r); }
+  if (ok && r.targets[r.at].name === proposal) { r.opId = opId(); r.value = proposal; savedToast(r); }
   render();
 }
 // frame 3c: committed but the projection republish is pending — re-read a few times; mint once the read says published (PROVISIONAL field)
@@ -904,9 +925,9 @@ function renderConfig(rs) {
     if (!READY_LINE_SHOWN) rs.append(el('p', 'rs-cgate', 'Disponible cuando se defina la frase de «en camino».'));
     const f = el('div', 'rs-cfoot'); f.append(el('span', 'rs-cfn', 'Hasta que la configurés, esta sucursal no se puede activar: el punto «Configuración de plataforma al día» de su lista queda pendiente.')); rs.append(f);
   } else if (st.kind === 'invalid') {
-    rs.append(refuseBox('La configuración guardada no es válida', 'Escribinos para revisarla; desde acá no se puede editar.'));
+    rs.append(refuseBox('La configuración guardada no es válida', 'Desde acá no se puede editar.'));
   } else if (st.kind === 'unknown') {
-    rs.append(refuseBox('No pudimos leer la configuración de esta sucursal', 'Volvé a intentar. Si sigue igual, escribinos.', [btn('', COPY.retry, () => { const g = snap(); rereadConfig(g, c).then((ok) => { if (ok) render(); }); }, 'refresh')]));
+    rs.append(refuseBox('No pudimos leer la configuración de esta sucursal', 'Volvé a intentar.', [btn('', COPY.retry, () => { const g = snap(); rereadConfig(g, c).then((ok) => { if (ok) render(); }); }, 'refresh')]));
   } else {
     const s = el('div', `rs-cstatus ${st.kind === 'published' ? 'rs-mint' : 'rs-lav'}`); s.append(ic(st.kind === 'published' ? 'check' : 'clock'));
     const x = el('div'); x.append(el('b', null, st.kind === 'published' ? `Publicado · Versión ${st.rev}` : `Cambios sin publicar · Versión ${st.rev}`), el('span', 'rs-sub', st.kind === 'published' ? 'La app usa esta versión.' : 'La app todavía usa la versión anterior.'));
@@ -1035,19 +1056,26 @@ async function saveSection() {
     }
     await rereadConfig(g, c); cfgSaved(c, 'Cambios guardados'); return;   // committed or committed_publication_deferred: the read shows which
   }
-  if (g.alive() && S.config === c) { await rereadConfig(g, c); c.phase = null; c.confirm = false; render(); }
+  if (g.alive() && S.config === c) await settleConfig(g, c, c.sent);
 }
 function cfgSaved(c, text) { c.phase = null; c.mode = 'overview'; c.confirm = false; c.draft = null; c.refusal = null; c.toast = text; render(); setTimeout(() => { if (S.config === c) { c.toast = null; render(); } }, 4000); }
-// codex #635-2: the page was left while a config write was in flight (its answer was dropped). The read decides: ours landed ⇒ saved;
-// otherwise the editor comes back usable with the draft kept (expected_rev still guards a resend).
-async function recoverConfig(g, c) {
-  const sent = c.sent; c.phase = null; c.confirm = false;
-  if (!(await rereadConfig(g, c))) { render(); return; }
-  const now = sent ? c.branches.find((x) => x.rid === sent.body.rid) : null;
-  const landed = !!(now && sent && (sent.kind === 'section' ? CL.sectionLanded(now.config, sent.section, sent.body.value) : CL.initLanded(now.config, sent.body.value)));
-  if (landed) { cfgSaved(c, sent.kind === 'section' ? 'Cambios guardados' : 'Configuración guardada'); return; }
-  render();
+// codex #635-2 / #637-1/2: a config write whose answer never arrived (lost, or the page was left mid-write). The page stays held until
+// the read's answer is applied: ours landed ⇒ saved; the rev moved ⇒ someone else saved — stale, the old draft is dropped and NEVER
+// resent over the newer version; the rev unchanged ⇒ nothing happened, the draft stays (a resend carries the same expected_rev).
+async function settleConfig(g, c, sent) {
+  const read = await rereadConfig(g, c);
+  if (!g.alive() || S.config !== c) return;
+  const now = read && sent ? c.branches.find((x) => x.rid === sent.body.rid) : null;
+  if (now && sent.kind === 'section') {
+    if (CL.sectionLanded(now.config, sent.section, sent.body.value)) { cfgSaved(c, 'Cambios guardados'); return; }
+    if (!now.config || now.config.source_rev !== sent.body.expected_rev) { cfgStale(c, 'stale'); return; }
+  } else if (now) {
+    if (CL.initLanded(now.config, sent.body.value)) { cfgSaved(c, 'Configuración guardada'); return; }
+    if (CL.configStateOf(now.config).kind !== 'first') { cfgStale(c, 'stale_init'); return; }
+  }
+  c.phase = null; c.confirm = false; render();
 }
+const recoverConfig = (g, c) => settleConfig(g, c, c.sent);
 function cfgStale(c, kind) { c.phase = null; c.mode = 'overview'; c.confirm = false; c.draft = null; c.refusal = kind; render(); }
 // G6-e E5: the first time — WhatsApp → Tiempo listo → Revisá → ONE create-only write
 const INIT_STEPS = ['Mensajes de WhatsApp', 'Tiempo listo', 'Revisá'];

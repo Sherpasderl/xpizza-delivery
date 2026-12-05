@@ -198,12 +198,12 @@ export const REFUSAL_COPY = Object.freeze({
   already_accepted: ['La invitación ya fue aceptada.', 'Volvé a revisar: la página se actualizó con lo que hay ahora.'],
   not_found: ['Este restaurante ya no existe.', 'Volvé a la lista de restaurantes.'],
   brand_closing: ['Este restaurante se está eliminando.', 'Volvé a la lista de restaurantes.'],
-  family: ['No se pudo completar.', 'Volvé a revisar y probá de nuevo. Si sigue igual, escribinos.'],
+  family: ['No se pudo completar.', 'Volvé a revisar y probá de nuevo.'],
 });
 export const refusalCopy = (code) => (own(REFUSAL_COPY, code) ? REFUSAL_COPY[code] : REFUSAL_COPY.family);
 // a config SAVE refusal (codex #635-6): a code with its own truthful copy keeps it; anything else says plainly that nothing was saved
 const SAVE_OWN = Object.freeze(['brand_closing']);
-export const saveRefusalCopy = (code) => (SAVE_OWN.includes(code) ? REFUSAL_COPY[code] : ['No se pudo guardar.', 'Volvé a revisar y probá de nuevo. Si sigue igual, escribinos.']);
+export const saveRefusalCopy = (code) => (SAVE_OWN.includes(code) ? REFUSAL_COPY[code] : ['No se pudo guardar.', 'Volvé a revisar y probá de nuevo.']);
 // refusals that end in a re-read of the page (never a retry loop)
 export const REREADS = Object.freeze(['stale', 'not_ready', 'brand_already_on', 'not_a_draft', 'already_accepted', 'stale_branch', 'open_required', 'op_conflict']);
 
