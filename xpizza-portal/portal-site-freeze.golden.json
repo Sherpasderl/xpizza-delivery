@@ -253,8 +253,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "e63a8d234edeb2c4fac33f7b075450a9c75663205d379c09fa003111ea14bd31",
-   "bytes": 300069
+   "sha256": "f378239ed50eb312e6cb6947d021ac9ff38ca55643f7383f14fb6f622022fb59",
+   "bytes": 300068
   }
  },
  "diff_aid": {
@@ -7512,7 +7512,7 @@
     "",
     ".rs .rs-aud",
     "color",
-    "var(--mute2)"
+    "var(--mute)"
    ],
    [
     "",

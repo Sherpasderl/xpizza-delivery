@@ -109,7 +109,8 @@ test('readiness: one row per key in the drawn order; hints → reason + link; pe
   const missing = L.checklist([], 'Centro');
   assert.equal(missing.length, 7, 'no closing row unless the server sends one');
   assert.ok(missing.every((r) => r.state === 'unknown'), 'a key the server did not answer is never shown as met');
-  assert.deepEqual(L.openSet('r1', ['r2', 'r1', 'r2']), ['r1', 'r2'], 'the first branch is always in open, exactly once');
+  assert.deepEqual(L.openSet(['r2', 'r1', 'r2']), ['r2', 'r1'], 'each chosen branch once, in the order chosen; none implied (codex #635-5)');
+  assert.deepEqual(L.openSet([]), [], 'nothing chosen, nothing open');
   assert.equal(L.parseReadiness({ generation: 3, branches: [{ rid: 'r', items: 'x' }] }), null);
 });
 
@@ -124,9 +125,10 @@ test('detail: invite chip/note, resend availability, team line, delete only on a
   assert.equal(L.canResend({ status: 'sent', invite_rev: 1 }), true);
   assert.equal(L.canResend({ status: 'accepted', invite_rev: 1 }), false);
   assert.equal(L.canResend({ status: 'failed' }), false, 'no invite_rev ⇒ nothing to bind the resend to');
-  assert.equal(L.teamLine({ owners: 2, managers: 1 }), '3 personas · 1 gerente');
-  assert.equal(L.teamLine({ owners: 1, managers: 0 }), '1 persona');
-  assert.equal(L.teamLine({ owners: 0, managers: 0 }), 'Sin equipo todavía');
+  assert.equal(L.teamLine({ owners: 2, managers: 1, people: 3 }), '3 personas · 1 gerente');
+  assert.equal(L.teamLine({ owners: 1, managers: 1, people: 1 }), '1 persona · 1 gerente', 'one person, both roles (codex #635-7)');
+  assert.equal(L.teamLine({ owners: 1, managers: 0, people: 1 }), '1 persona');
+  assert.equal(L.teamLine({ owners: 0, managers: 0, people: 0 }), 'Sin equipo todavía');
   assert.equal(L.teamLine(null), 'Sin equipo todavía');
   assert.equal(L.canDeleteDraft({ chip: 'draft', ever_activated: false }), true);
   assert.equal(L.canDeleteDraft({ chip: 'off', ever_activated: true }), false);
@@ -153,7 +155,7 @@ test('[PROVISIONAL] activation: not_ready carries the re-checked list; stale bin
   const f = makeContractFake();
   f.seed.brand({ id: 'pdv', name: 'Pizzería Del Valle', branches: [{ rid: 'pdv_c', name: 'Centro', lifecycle: 'staged' }, { rid: 'pdv_t', name: 'Col. Trejo', lifecycle: 'draft' }], owners: 1 });
   f.seed.unmet('pdv', 'pdv_c', { handheld: 'no_handheld_online' });
-  const pre = L.parseReadiness(f.call('adminGetReadiness', { body: { brand_id: 'pdv', open: L.openSet('pdv_c', []), expected_generation: 1 } }).body);
+  const pre = L.parseReadiness(f.call('adminGetReadiness', { body: { brand_id: 'pdv', open: L.openSet(['pdv_c']), expected_generation: 1 } }).body);
   assert.equal(L.unmetCount(L.checklist(pre.branches[0].items, 'Centro')), 1);
   const r = L.classify(f.call('adminActivateBrand', { body: { brand_id: 'pdv', open: ['pdv_c'], expected_generation: 1 } }));
   assert.deepEqual([r.kind, r.code], ['refused', 'not_ready']);

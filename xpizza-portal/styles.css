@@ -2796,7 +2796,7 @@
   
   
   
-  .rs .rs-aud{font-size:12.5px;color:var(--mute2);display:flex;align-items:center;gap:7px;line-height:1.45;flex-wrap:wrap}
+  .rs .rs-aud{font-size:12.5px;color:var(--mute);display:flex;align-items:center;gap:7px;line-height:1.45;flex-wrap:wrap}
   .rs .rs-aud svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
   .rs .rs-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line2);min-height:50px}
   .rs .rs-row:first-of-type{border-top:none}

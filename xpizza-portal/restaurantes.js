@@ -151,7 +151,7 @@ function renderList(rs) {
   if (!st.rows) { rs.append(headList(true), refuseBox(COPY.unavailB, COPY.unavailS, [btn('', COPY.retry, loadList, 'refresh')])); return; }
   const rows = st.rows;
   rs.append(headList(rows.length === 0));   // the empty card's button is the screen's ONE primary action (owner 11-29)
-  const sect = el('div', 'rs-sect'); sect.append(el('h2', null, COPY.marcas), el('span', 'rs-cnt', L.brandsCount(rows.length))); rs.append(sect);
+  const sect = el('div', 'rs-sect'); sect.append(el('h2', null, COPY.marcas), el('span', 'rs-cnt', st.complete === false ? '' : L.brandsCount(rows.length))); rs.append(sect);
   if (!rows.length) {
     const e = el('div', 'rs-empty'); e.append(ic('store'), el('b', null, COPY.emptyB), el('span', null, COPY.emptyS), btn('accent', COPY.create, openCreate, 'plus'));
     rs.append(e);
@@ -175,17 +175,31 @@ function renderList(rs) {
   }
   if (st.foot) { const f = el('div', 'rs-listfoot'); const t = el('div', 'toast rs-toast'); t.append(ic('check'), document.createTextNode(st.foot.toast)); f.append(t); const w = who(st.foot.who); if (w) f.append(w); rs.append(f); }
 }
+// S1 answers ≤ 50 brands a page plus `next` (codex #635-4): every page is read in order. A first load shows page 1 at once and appends
+// the rest; a cached list is swapped ONCE when the last page is in (no reflow). S1 sends no brand total, so the header count is drawn
+// only for a complete list — never a partial number.
 async function loadList() {
   const g = snap();
-  if (!S.list.rows) { S.list.status = 'loading'; render(); }
-  let res; try { res = await call('adminListBrands', g, { body: {} }); } catch (_) { return; }
-  if (!g.alive()) return;
-  const k = L.classify(res);
-  if (k.kind === 'forbidden') { forbid(); return; }
-  const page = k.kind === 'committed' ? L.parseListPage(k.body) : null;
-  if (page) { S.list.rows = page.rows; S.list.status = 'ready'; if (S.uid) store.set(CACHE(S.uid), { rows: page.rows }); }
-  else if (!S.list.rows) S.list.status = 'unavailable';   // a failed revalidation keeps what was shown
-  render();
+  const fresh = !S.list.rows;
+  if (fresh) { S.list.status = 'loading'; render(); }
+  const acc = []; let after = null;
+  for (let n = 0; n < 1000; n++) {
+    let res; try { res = await call('adminListBrands', g, { body: after === null ? {} : { after } }); } catch (_) { return; }
+    if (!g.alive()) return;
+    const k = L.classify(res);
+    if (k.kind === 'forbidden') { forbid(); return; }
+    const page = k.kind === 'committed' ? L.parseListPage(k.body) : null;
+    if (!page) { if (!S.list.rows) S.list.status = 'unavailable'; render(); return; }   // a failed read keeps what was shown
+    acc.push(...page.rows);
+    if (page.next && page.next !== after) {
+      after = page.next;
+      if (fresh) { S.list.rows = acc.slice(); S.list.status = 'ready'; S.list.complete = false; render(); }
+      continue;
+    }
+    S.list.rows = acc; S.list.status = 'ready'; S.list.complete = true;
+    if (S.uid) store.set(CACHE(S.uid), { rows: acc });
+    render(); return;
+  }
 }
 
 // frames 3–7: the stepped create
@@ -387,14 +401,18 @@ async function loadDetail({ keepRefusal = false } = {}) {
   const data = k.kind === 'committed' ? L.parseDetail(k.body) : null;
   if (!data) { if (!d.data) d.status = 'unavailable'; render(); return; }
   d.data = data; d.status = 'ready'; if (!keepRefusal) d.refusal = null;
+  if (!d.ticked.size) { const o = data.branches.filter(openable); if (o.length === 1) d.ticked.add(o[0].rid); }
   render();
   if (data.brand.chip !== 'active') loadReadiness();
 }
-const firstRid = (data) => (data && data.branches.length ? data.branches[0].rid : null);
+// codex #635-5: S1 sorts branches by rid, so array order says nothing about which branch came first. No branch is locked or labelled
+// «Primera sucursal» until 5f exposes an authoritative field; a brand with exactly ONE openable branch has it pre-ticked (nothing to choose).
+const openable = (b) => b.lifecycle === 'staged' || b.lifecycle === 'inactive' || b.lifecycle === 'active';
 async function loadReadiness(prevRows = null) {
   const d = S.detail; if (!d || !d.data) return;
   const g = snap();
-  const open = L.openSet(firstRid(d.data), [...d.ticked]);
+  const open = L.openSet([...d.ticked]);
+  if (!open.length) { d.ready = null; d.readyFailed = false; d.changed = new Set(); render(); return; }   // nothing chosen yet: nothing to check
   let res; try { res = await call('adminGetReadiness', g, { body: { brand_id: d.brandId, open, expected_generation: d.data.brand.generation } }); } catch (_) { return; }
   if (!g.alive() || S.detail !== d) return;
   const k = L.classify(res);
@@ -500,13 +518,13 @@ async function resend() {
 function ticks(data) {
   const d = S.detail; const w = el('div', 'rs-ticks');
   data.branches.forEach((b, i) => {
-    const first = i === 0; const can = first || b.lifecycle === 'staged' || b.lifecycle === 'inactive' || b.lifecycle === 'active';
-    const on = first || d.ticked.has(b.rid);
+    const can = openable(b);
+    const on = can && d.ticked.has(b.rid);
     const row = el('div', 'rs-tick');
-    const cb = button(`rs-cb ${on ? ' rs-on' : ''}${first ? ' rs-lock' : ''}`, null, first || !can ? null : () => { if (d.ticked.has(b.rid)) d.ticked.delete(b.rid); else d.ticked.add(b.rid); d.confirm = null; d.ready = null; render(); loadReadiness(); });
+    const cb = button(`rs-cb${on ? ' rs-on' : ''}`, null, !can ? null : () => { if (d.ticked.has(b.rid)) d.ticked.delete(b.rid); else d.ticked.add(b.rid); d.confirm = null; d.ready = null; render(); loadReadiness(); });
     const box2 = el('i'); if (on) box2.append(ic('check')); cb.append(box2); cb.setAttribute('aria-pressed', String(on)); cb.setAttribute('aria-label', b.name);
-    if (first || !can) cb.disabled = true;
-    const t = el('span', 'rs-t'); t.append(el('b', null, b.name), el('s', null, first ? 'Primera sucursal · siempre incluida' : on ? 'Se abre con la marca' : can ? 'Se puede abrir con la marca' : 'Sin ubicación · se puede abrir después'));
+    if (!can) cb.disabled = true;
+    const t = el('span', 'rs-t'); t.append(el('b', null, b.name), el('s', null, on ? 'Se abre con la marca' : can ? 'Se puede abrir con la marca' : 'Sin ubicación · se puede abrir después'));
     row.append(cb, t); w.append(row);
   });
   return w;
@@ -759,7 +777,7 @@ async function doRename() {
   const r = S.rename; if (!r || r.phase === 'sending') return;
   const t = r.targets[r.at]; const proposal = r.value.trim();
   const body = L.renameBody({ opId: r.opId, kind: t.kind, id: t.id, name: proposal, expected: t.expected });
-  r.phase = 'sending'; render();
+  r.phase = 'sending'; r.sent = proposal; render();
   const g = snap();
   for (let attempt = 0; attempt < 3; attempt++) {
     let res; try { res = await call('adminRename', g, { body }); } catch (_) { return; }
@@ -780,13 +798,24 @@ async function doRename() {
     if (k.kind === 'deferred') watchPublication(r, t); else savedToast(r);   // crop frame 3c: «Nombre guardado» survives the re-read's render
     await rereadTargets(g, r); return;
   }
-  if (g.alive() && S.rename === r) { r.phase = null; r.confirm = false; r.refusal = null; await rereadTargets(g, r); }   // still unknown: the fresh read decides
+  if (g.alive() && S.rename === r) await recoverRename(g, r, proposal);   // still unknown: the fresh read decides
 }
 async function rereadTargets(g, r) {
-  let res; try { res = await call('adminGetBrand', g, { body: { brand_id: r.brandId } }); } catch (_) { return; }
-  if (!g.alive() || S.rename !== r) return;
-  const k = L.classify(res); const data = k.kind === 'committed' ? L.parseDetail(k.body) : null;
+  let res; try { res = await call('adminGetBrand', g, { body: { brand_id: r.brandId } }); } catch (_) { return false; }
+  if (!g.alive() || S.rename !== r) return false;
+  const k = L.classify(res);
+  if (k.kind === 'forbidden') { forbid(); return false; }   // codex #635-1: access revoked between the write and its re-read
+  const data = k.kind === 'committed' ? L.parseDetail(k.body) : null;
   if (data) { const cur = r.targets[r.at]; r.targets = targetsOf(data); const i = r.targets.findIndex((x) => x.kind === cur.kind && x.id === cur.id); r.at = i < 0 ? 0 : i; if (!r.taken) r.value = r.targets[r.at].name; r.brandName = data.brand.name; }
+  render(); return !!data;
+}
+// codex #635-2/3: an op-keyed rename whose answer never arrived (three losses, or the page was left mid-write) — the read decides.
+// Landed ⇒ saved, and the key ROTATES (the next proposal is a new operation). Not landed ⇒ the editor is usable again with the SAME
+// key (a resend can only replay or apply the same proposal).
+async function recoverRename(g, r, proposal) {
+  r.phase = null; r.confirm = false; r.refusal = null;
+  if (!(await rereadTargets(g, r))) return;
+  if (r.targets[r.at].name === proposal) { r.opId = opId(); r.value = proposal; savedToast(r); }
   render();
 }
 // frame 3c: committed but the projection republish is pending — re-read a few times; mint once the read says published (PROVISIONAL field)
@@ -797,7 +826,9 @@ function watchPublication(r, t) {
     n += 1;
     let res; try { res = await call('adminGetBrand', g, { body: { brand_id: r.brandId } }); } catch (_) { return; }
     if (!g.alive() || S.rename !== r) return;
-    const k = L.classify(res); const data = k.kind === 'committed' ? L.parseDetail(k.body) : null;
+    const k = L.classify(res);
+    if (k.kind === 'forbidden') { forbid(); return; }   // codex #635-1: no further poll
+    const data = k.kind === 'committed' ? L.parseDetail(k.body) : null;
     const pub = data ? L.publishedAt(data) : null;
     if (pub) { r.status = L.renameStatus('published', pub.at); render(); return; }
     if (n >= 12) { r.status = L.renameStatus('late'); render(); return; }
@@ -858,6 +889,7 @@ function renderConfig(rs) {
   rs.append(...cfgHead('Configuración de plataforma', lede));
   if (c.refusal === 'stale_init') rs.append(refuseBox('Alguien más configuró esta sucursal antes', 'Tus valores no se guardaron. La página volvió a leer y muestra lo que quedó guardado. Si querés cambiar algo, editá cada sección.'));
   else if (c.refusal === 'stale') rs.append(refuseBox('Alguien más guardó antes', 'Tus cambios no se guardaron. La página volvió a leer y muestra la versión actual; volvé a editar sobre ella.'));
+  else if (c.refusal) { const [t, s] = L.saveRefusalCopy(c.refusal); rs.append(refuseBox(t, s)); }
   const sect = el('div', 'rs-sect'); sect.append(el('h2', null, 'Por sucursal'), el('span', 'rs-cnt', L.countText(c.branches.length))); rs.append(sect);
   const seg = el('div', 'rs-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Sucursal');
   c.branches.forEach((b, i) => { const x = button(i === c.at ? 'rs-segon' : null, b.name, () => { if (c.phase === 'sending') return; c.at = i; c.refusal = null; render(); }); x.setAttribute('aria-pressed', String(i === c.at)); seg.append(x); });
@@ -978,7 +1010,7 @@ async function saveSection() {
   const c = S.config; if (!c || c.phase === 'sending') return;
   const b = c.branches[c.at]; const section = c.mode === 'wa' ? 'whatsapp_copy' : 'ready_time';
   const body = CL.sectionBody(b.rid, section, c.draft, b.config.source_rev);
-  c.phase = 'sending'; render();
+  c.phase = 'sending'; c.sent = { kind: 'section', section, body }; render();
   const g = snap();
   for (let attempt = 0; attempt < 3; attempt++) {
     let res; try { res = await call('adminSetConfigSection', g, { body }); } catch (_) { return; }
@@ -999,13 +1031,23 @@ async function saveSection() {
       if (k.code === 'committed_publication_deferred') { await rereadConfig(g, c); cfgSaved(c, 'Cambios guardados'); return; }   // saved; the read shows «sin publicar»
       if (k.code === 'stale') { await rereadConfig(g, c); cfgStale(c, 'stale'); return; }
       if (k.code === 'init_required') { await rereadConfig(g, c); c.phase = null; cfgMode('overview'); return; }
-      c.phase = null; c.confirm = false; await rereadConfig(g, c); cfgStale(c, 'stale'); return;
+      c.phase = null; c.confirm = false; await rereadConfig(g, c); cfgStale(c, k.code); return;   // codex #635-6: the code is kept, never relabelled «stale»
     }
     await rereadConfig(g, c); cfgSaved(c, 'Cambios guardados'); return;   // committed or committed_publication_deferred: the read shows which
   }
   if (g.alive() && S.config === c) { await rereadConfig(g, c); c.phase = null; c.confirm = false; render(); }
 }
 function cfgSaved(c, text) { c.phase = null; c.mode = 'overview'; c.confirm = false; c.draft = null; c.refusal = null; c.toast = text; render(); setTimeout(() => { if (S.config === c) { c.toast = null; render(); } }, 4000); }
+// codex #635-2: the page was left while a config write was in flight (its answer was dropped). The read decides: ours landed ⇒ saved;
+// otherwise the editor comes back usable with the draft kept (expected_rev still guards a resend).
+async function recoverConfig(g, c) {
+  const sent = c.sent; c.phase = null; c.confirm = false;
+  if (!(await rereadConfig(g, c))) { render(); return; }
+  const now = sent ? c.branches.find((x) => x.rid === sent.body.rid) : null;
+  const landed = !!(now && sent && (sent.kind === 'section' ? CL.sectionLanded(now.config, sent.section, sent.body.value) : CL.initLanded(now.config, sent.body.value)));
+  if (landed) { cfgSaved(c, sent.kind === 'section' ? 'Cambios guardados' : 'Configuración guardada'); return; }
+  render();
+}
 function cfgStale(c, kind) { c.phase = null; c.mode = 'overview'; c.confirm = false; c.draft = null; c.refusal = kind; render(); }
 // G6-e E5: the first time — WhatsApp → Tiempo listo → Revisá → ONE create-only write
 const INIT_STEPS = ['Mensajes de WhatsApp', 'Tiempo listo', 'Revisá'];
@@ -1048,7 +1090,7 @@ function renderInit(rs) {
 async function saveInit() {
   const c = S.config; if (!c || c.phase === 'sending') return;
   const b = c.branches[c.at]; const body = CL.initBody(b.rid, c.draft.whatsapp_copy, c.draft.ready_time);
-  c.phase = 'sending'; render();
+  c.phase = 'sending'; c.sent = { kind: 'init', body }; render();
   const g = snap();
   for (let attempt = 0; attempt < 3; attempt++) {
     let res; try { res = await call('adminInitConfig', g, { body }); } catch (_) { return; }
@@ -1091,14 +1133,17 @@ registerView({
     render();
     if (S.page === 'detail' && S.detail) loadDetail();
     else if (S.page === 'list') loadList();
+    else if (S.page === 'rename' && S.rename && S.rename.phase === 'sending') recoverRename(snap(), S.rename, S.rename.sent);   // codex #635-2
+    else if (S.page === 'config' && S.config && S.config.phase === 'sending') recoverConfig(snap(), S.config);
   },
   unmount() {
     bump();
     if (S.host) S.host.replaceChildren();
     S.host = null; S.root = null;
   },
-  canLeave: () => !(S.create && (S.create.phase === 'sending' || S.create.phase === 'unknown')) && !(S.detail && S.detail.phase === 'sending'),
-  pending: () => !!(S.create && (S.create.phase === 'sending' || S.create.phase === 'unknown')),
+  canLeave: () => !(S.create && (S.create.phase === 'sending' || S.create.phase === 'unknown')) && !(S.detail && S.detail.phase === 'sending')
+    && !(S.rename && S.rename.phase === 'sending') && !(S.config && S.config.phase === 'sending'),
+  pending: () => !!(S.create && (S.create.phase === 'sending' || S.create.phase === 'unknown')) || !!(S.rename && S.rename.phase === 'sending') || !!(S.config && S.config.phase === 'sending'),
 });
 
 export const _restaurantesState = S;   // test-only view of the state (never read by the page)

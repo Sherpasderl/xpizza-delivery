@@ -28,7 +28,10 @@ function server(setup, { real = null } = {}) {
   const srv = { f, fault: {}, uid: null, real, token: 'TK-test' };
   const callAny = async (fn, params, body) => (real && real.FNS.includes(fn) ? real.call(fn, body || {}, srv.token) : f.call(fn, { params, body: body || {} }));
   srv.handle = async (fn, params, body) => {
-    const fault = srv.fault[fn]; if (fault && fault.length) { const x = fault.shift(); if (x === 'drop') throw new TypeError('Failed to fetch'); if (x === 'void') return { ok: false, status: 503, json: async () => ({ error: 'audit_voided' }), text: async () => '', headers: { get: () => null } };
+    const fault = srv.fault[fn]; if (fault && fault.length) { const x = fault.shift();
+      if (typeof x === 'function') await x();   // a held request: it reaches the server when the cell opens the gate
+      else if (x && typeof x === 'object') return { ok: false, status: x.status, json: async () => x.body, text: async () => JSON.stringify(x.body), headers: { get: () => null } };   // a server answer, as sent
+      if (x === 'drop') throw new TypeError('Failed to fetch'); if (x === 'void') return { ok: false, status: 503, json: async () => ({ error: 'audit_voided' }), text: async () => '', headers: { get: () => null } };
       if (x === 'afterDrop') { await callAny(fn, params, body); throw new TypeError('Failed to fetch'); } }
     const r = await callAny(fn, params, body);
     if (!r) return null;
@@ -235,7 +238,8 @@ test('[PROVISIONAL] frames 9 → 12: per-branch checklist; «Activar» stays off
   P.host().querySelector('.rs-q').click(); await settle(60);
   assert.ok(P.text().includes('Faltan 2 puntos'));
   assert.equal(P.btn('Activar restaurante').disabled, true);
-  assert.ok(P.text().includes('Primera sucursal · siempre incluida'));
+  assert.ok(!P.text().includes('Primera sucursal'), 'no founding branch is inferred (codex #635-5)');
+  assert.equal(P.host().querySelector('.rs .rs-tick .rs-cb').getAttribute('aria-pressed'), 'true', 'the ONE openable branch is pre-ticked');
   srv.f.seed.unmet('pdv', 'pdv_c', {});
   P.host().querySelector('.rs-back').click(); await settle(30); P.host().querySelector('.rs-q').click(); await settle(60);
   assert.equal(P.btn('Activar restaurante').disabled, false, 'every item passes');
@@ -504,6 +508,206 @@ test('G6-c frames 2–4: the scope line reads «Pizzería Del Valle · Centro. <
   const P = await page({ srv: server(seedCfg) }); await P.signIn(); await P.open(); await openConfigOf(P);
   [...P.host().querySelectorAll('.rs .rs-crow')][0].click(); await settle(5);
   assert.match(P.host().querySelector('.rs .rs-lede').textContent, /^Pizzería Del Valle · Centro\. \S/);
+});
+
+// ── Codex #635 fold (advisor 12-04 rulings 1–8) ─────────────────────────────────────────────────────────────────────────────
+const holdTimers = () => {   // the 5 s publication poll: hold its ticks so a cell can run them one at a time
+  const held = []; const real = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...a) => (ms === 5000 ? (held.push(fn), 0) : real(fn, ms, ...a));
+  return { held, restore: () => { globalThis.setTimeout = real; } };
+};
+const FORBID = { status: 403, body: { error: 'forbidden' } };
+async function renameToReview(P, name) { typeName(P, name); await settle(2); barBtn(P, 'Revisar cambio').click(); await settle(5); }
+const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { wait: () => p, open }; };
+const leaveView = async (P) => { P.d.getElementById('navprod').click(); await settle(10); assert.equal(P.reg().mounted, false, 'premise: the shell left the view'); };
+
+test('#635-1: a 403 on the rename re-read ⇒ forbid(): the admin data, the controls and «Nombre guardado» are gone', async () => {
+  const srv = server(seedThree);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await openRenameOf(P);
+  await renameToReview(P, 'Pizzería Del Valle SPS');
+  srv.fault.adminGetBrand = [FORBID];
+  saveName(P); await settle(60);
+  assert.equal(P.state().list.status, 'forbidden');
+  assert.equal(P.state().rename, null, 'no rename state survives');
+  assert.ok(P.text().includes('No tenés acceso a esta sección.'));
+  assert.ok(!P.text().includes('Nombre guardado') && !P.text().includes('Pizzería Del Valle'), 'nothing of the brand stays on screen');
+});
+test('#635-1: a 403 on the publication poll ⇒ forbid() and the poll stops', async () => {
+  const srv = server(seedThree); srv.f.seed.publishNow(false);
+  const T = holdTimers();
+  try {
+    const P = await page({ srv });
+    await P.signIn(); await P.open(); await openRenameOf(P);
+    await renameToReview(P, 'Pizzería Del Valle SPS');
+    saveName(P); await settle(60);
+    assert.equal(T.held.length, 1, 'premise: the poll is scheduled');
+    srv.fault.adminGetBrand = [FORBID];
+    T.held.shift()(); await settle(40);
+    assert.equal(P.state().list.status, 'forbidden');
+    assert.ok(P.text().includes('No tenés acceso a esta sección.'));
+    assert.equal(T.held.length, 0, 'no further poll is scheduled');
+  } finally { T.restore(); }
+});
+
+test('#635-2: a rename in flight holds the page (canLeave false, pending true); leaving and coming back recovers — never a stuck «sending»', async () => {
+  const srv = server(seedThree); const G = gate();
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await openRenameOf(P);
+  await renameToReview(P, 'Pizzería Del Valle SPS');
+  const op0 = P.state().rename.opId;
+  srv.fault.adminRename = [() => G.wait()];
+  saveName(P); await settle(5);
+  assert.equal(P.reg().canLeave(), false, 'the view refuses to be left mid-write');
+  assert.equal(P.reg().pending(), true);
+  await leaveView(P);
+  G.open(); await settle(30);   // the write lands while the page is away: its answer is dropped
+  await P.open(); await settle(60);
+  const r = P.state().rename;
+  assert.ok(r && r.phase !== 'sending', 'the editor is not stuck');
+  assert.equal(r.targets[r.at].name, 'Pizzería Del Valle SPS', 'the read says the rename landed');
+  assert.notEqual(r.opId, op0, 'a confirmed commit rotates the key');
+  assert.ok(P.text().includes('Nombre guardado'));
+  assert.equal(P.reg().canLeave(), true); assert.equal(P.reg().pending(), false);
+});
+test('#635-2: a config save in flight holds the page; coming back re-reads — the landed section shows saved', async () => {
+  const srv = server(seedCfg); const G = gate();
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await openConfigOf(P);
+  [...P.host().querySelectorAll('.rs .rs-crow')][1].click(); await settle(5);
+  byText(P, '.rs .step button', '+').click(); await settle(2);
+  P.host().querySelector('#cfg-next').click(); await settle(5);
+  srv.fault.adminSetConfigSection = [() => G.wait()];
+  byText(P, '.rs .btn', 'Guardar').click(); await settle(5);
+  assert.equal(P.reg().canLeave(), false); assert.equal(P.reg().pending(), true);
+  await leaveView(P);
+  G.open(); await settle(30);
+  await P.open(); await settle(60);
+  const c = P.state().config;
+  assert.ok(c && c.phase !== 'sending', 'the editor is not stuck');
+  assert.equal(c.mode, 'overview');
+  assert.ok(P.text().includes('19 min de base'), 'the re-read shows what landed');
+  assert.equal(P.reg().canLeave(), true);
+});
+
+test('#635-3: three lost answers after the commit, then a new edit ⇒ a NEW op_id, never op_conflict', async () => {
+  const srv = server(seedThree);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await openRenameOf(P);
+  await renameToReview(P, 'Pizzería Del Valle SPS');
+  srv.fault.adminRename = ['afterDrop', 'drop', 'drop'];
+  saveName(P); await settle(80);
+  const first = P.n('adminRename')[0].body.op_id;
+  assert.equal(P.state().rename.targets[P.state().rename.at].name, 'Pizzería Del Valle SPS', 'premise: the recovery read saw the commit');
+  await renameToReview(P, 'Pizzería Del Valle Norte');
+  saveName(P); await settle(60);
+  const last = P.n('adminRename').slice(-1)[0];
+  assert.notEqual(last.body.op_id, first);
+  assert.equal(P.host().querySelector('.rn .rn-errbox'), null, 'no op_conflict box');
+  assert.equal(P.state().rename.targets[P.state().rename.at].name, 'Pizzería Del Valle Norte');
+});
+
+test('#635-4: 51 brands from the REAL writer ⇒ both S1 pages are read in order, all 51 rows listed, the count reads 51', async () => {
+  const w = realWorld();
+  for (let i = 0; i < 51; i++) await w.brand(`b${String(i).padStart(3, '0')}`, `Marca ${i}`);
+  const srv = server(null, { real: w }); const G = gate();
+  srv.fault.adminListBrands = ['pass', () => G.wait()];   // page 2 held: the list as it stands between the two reads
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await settle(60);
+  assert.deepEqual(P.n('adminListBrands').map((c) => c.body), [{}, { after: 'b049' }], 'the first page, then the cursor');
+  assert.equal(P.host().querySelectorAll('.rs .rs-q').length, 50, 'page 1 is drawn at once');
+  assert.equal(P.host().querySelector('.rs .rs-sect .rs-cnt').textContent, '', 'no partial count while a page is still coming');
+  G.open(); await settle(80);
+  const calls = P.n('adminListBrands');
+  assert.equal(calls.length, 2, 'the first page, then the cursor');
+  assert.deepEqual(calls[0].body, {});
+  assert.deepEqual(calls[1].body, { after: 'b049' });
+  assert.equal(P.host().querySelectorAll('.rs .rs-q').length, 51);
+  assert.equal(P.host().querySelector('.rs .rs-sect .rs-cnt').textContent, '51 restaurantes');
+});
+
+test('#635-5: the founding branch is never inferred from order — «Zeta» created first, then «Alfa»: no lock, no «Primera sucursal», Alfa can be ticked', async () => {
+  const w = realWorld();
+  const z = await w.brand('zf', 'Zeta Foods', 'Zeta'); await w.materialize(z);
+  const a = await w.draft('zf', 'Alfa'); await w.materialize(a);
+  const P = await page({ srv: server(null, { real: w }) });
+  await P.signIn(); await P.open(); await settle(60);
+  [...P.host().querySelectorAll('.rs-q')][0].click(); await settle(80);
+  assert.ok(!P.text().includes('Primera sucursal'), 'no «Primera sucursal» anywhere');
+  assert.equal(P.host().querySelector('.rs .rs-cb.rs-lock'), null, 'no locked branch');
+  const alfa = [...P.host().querySelectorAll('.rs .rs-tick')].find((t) => t.textContent.includes('Alfa'));
+  assert.ok(alfa, 'premise: Alfa is listed'); const cb = alfa.querySelector('.rs-cb');
+  assert.equal(cb.disabled, false, 'Alfa is a normal choice'); assert.equal(cb.getAttribute('aria-pressed'), 'false');
+});
+
+test('#635-6: a config refusal keeps its code — brand_closing shows its own copy, an unknown code the family «No se pudo guardar», never «Alguien más guardó antes»', async () => {
+  for (const [code, title] of [['brand_closing', 'Este restaurante se está eliminando.'], ['something_new', 'No se pudo guardar.']]) {
+    const srv = server(seedCfg);
+    const P = await page({ srv });
+    await P.signIn(); await P.open(); await openConfigOf(P);
+    [...P.host().querySelectorAll('.rs .rs-crow')][1].click(); await settle(5);
+    byText(P, '.rs .step button', '+').click(); await settle(2);
+    P.host().querySelector('#cfg-next').click(); await settle(5);
+    srv.fault.adminSetConfigSection = [{ status: 409, body: { error: code } }];
+    byText(P, '.rs .btn', 'Guardar').click(); await settle(60);
+    assert.equal(P.state().config.refusal, code, `${code}: the code is kept`);
+    assert.ok(P.text().includes(title), `${code}: «${title}»`);
+    assert.ok(!P.text().includes('Alguien más guardó antes'), `${code}: never the stale copy`);
+  }
+});
+
+test('#635-7: one person holding both roles (REAL roster writer) ⇒ «1 persona · 1 gerente» from team.people', async () => {
+  const w = realWorld();
+  const c = await w.brand('cm', 'Casa Mía', 'Centro'); await w.materialize(c);
+  await w.owner('cm', 'bothAA'); await w.manager('cm', 'bothAA', 'bothAA', [c]);
+  const P = await page({ srv: server(null, { real: w }) });
+  await P.signIn(); await P.open(); await settle(60);
+  [...P.host().querySelectorAll('.rs-q')][0].click(); await settle(80);
+  assert.deepEqual(P.n('adminGetBrand').length >= 1, true);
+  assert.ok(P.text().includes('1 persona · 1 gerente'), P.text().slice(P.text().indexOf('Equipo'), P.text().indexOf('Equipo') + 60));
+});
+
+// #635-8: the RENDERED contrast sweep — every text element of the G6 screens against the ground it actually sits on (the nearest
+// ancestor that paints a background), both themes, through the real stylesheet. Catches nesting the static CSS pairs cannot see.
+const TOKENS = (() => {
+  const css = readFileSync(join(DIR, 'styles.css'), 'utf8');
+  const block = (re) => { const m = css.match(re); const out = {}; if (m) for (const d of m[1].matchAll(/--([\w-]+):\s*([^;]+);/g)) out[d[1]] = d[2].trim(); return out; };
+  const light = block(/:root, :root\[data-theme="light"\]\{([^}]*)\}/); const dark = { ...light, ...block(/:root\[data-theme="dark"\]\{([^}]*)\}/) };
+  return { light, dark };
+})();
+const hex = (v) => { const m = /^#([0-9a-f]{6})$/i.exec(v || ''); return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255) : null; };
+const lum = (c) => { const [r, g, b] = c.map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+function resolve(v, T, depth = 0) {
+  if (!v || depth > 6) return null;
+  const m = /^var\(--([\w-]+)\)$/.exec(v.trim()); if (m) return resolve(T[m[1]], T, depth + 1);
+  return hex(v.trim());
+}
+function contrastSweep(P, where, theme) {
+  const T = TOKENS[theme]; const w = P.w; const bad = [];
+  P.d.documentElement.setAttribute('data-theme', theme);
+  for (const e of P.host().querySelectorAll('.rs *, .rn *')) {
+    if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    if (e.closest('[disabled], .skel, [aria-hidden="true"]')) continue;
+    const fgV = w.getComputedStyle(e).color; const fg = resolve(fgV, T); if (!fg) continue;   // a literal / inherited colour: the static sweep owns it
+    let bg = null, bgV = null;
+    for (let a = e; a && a !== P.d.documentElement; a = a.parentElement) { const cs = w.getComputedStyle(a); for (const v of [cs.backgroundColor, cs.getPropertyValue('background')]) { const c = resolve(v, T); if (c) { bg = c; bgV = v; break; } } if (bg) break; }   // jsdom keeps «background: var(--x)» in the shorthand
+    if (!bg) { bg = resolve('var(--board)', T) || resolve('var(--card)', T); bgV = 'page'; }
+    const fs = parseFloat(w.getComputedStyle(e).fontSize) || 14; const fw = parseInt(w.getComputedStyle(e).fontWeight, 10) || 400;
+    const need = fs >= 24 || (fs >= 18.66 && fw >= 700) ? 3 : 4.5;
+    const r = ratio(fg, bg); if (r < need) bad.push(`${where}/${theme}: <${e.tagName.toLowerCase()} class="${e.className}"> ${fgV} on ${bgV} = ${r.toFixed(3)}`);
+  }
+  return bad;
+}
+test('#635-8: the rendered contrast sweep — every G6 text on the ground it sits on passes AA, light and dark (the audit line in the mint banner was 4.42)', async () => {
+  const P = await page(); await P.signIn(); await P.open();
+  const st = P.d.createElement('style'); st.textContent = readFileSync(join(DIR, 'styles.css'), 'utf8'); P.d.head.append(st);
+  const bad = [];
+  bad.push(...contrastSweep(P, 'list', 'light'), ...contrastSweep(P, 'list', 'dark'));
+  await fillCreate(P); P.btn('Crear restaurante').click(); await settle(60);
+  assert.ok(P.text().includes('Restaurante creado'), 'premise: the mint creation banner');
+  bad.push(...contrastSweep(P, 'created', 'light'), ...contrastSweep(P, 'created', 'dark'));
+  assert.deepEqual(bad, []);
 });
 
 test('16b: at 390 px the target choice is a list, never a crammed row (the stylesheet rule)', () => {

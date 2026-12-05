@@ -201,6 +201,9 @@ export const REFUSAL_COPY = Object.freeze({
   family: ['No se pudo completar.', 'Volvé a revisar y probá de nuevo. Si sigue igual, escribinos.'],
 });
 export const refusalCopy = (code) => (own(REFUSAL_COPY, code) ? REFUSAL_COPY[code] : REFUSAL_COPY.family);
+// a config SAVE refusal (codex #635-6): a code with its own truthful copy keeps it; anything else says plainly that nothing was saved
+const SAVE_OWN = Object.freeze(['brand_closing']);
+export const saveRefusalCopy = (code) => (SAVE_OWN.includes(code) ? REFUSAL_COPY[code] : ['No se pudo guardar.', 'Volvé a revisar y probá de nuevo. Si sigue igual, escribinos.']);
 // refusals that end in a re-read of the page (never a retry loop)
 export const REREADS = Object.freeze(['stale', 'not_ready', 'brand_already_on', 'not_a_draft', 'already_accepted', 'stale_branch', 'open_required', 'op_conflict']);
 
@@ -256,9 +259,10 @@ export function parseReadiness(body) {
   return { generation: body.generation, branches, closes };
 }
 // the activation ticks: the FIRST branch is always in `open` and cannot be unticked (r1 §2.7)
-export function openSet(firstRid, ticked) {
-  const out = [firstRid];
-  for (const r of ticked || []) if (r !== firstRid && !out.includes(r)) out.push(r);
+// the branches the admin chose to open, each once (codex #635-5: no branch is implied — S1 gives no founding-branch field yet)
+export function openSet(ticked) {
+  const out = [];
+  for (const r of ticked || []) if (typeof r === 'string' && r && !out.includes(r)) out.push(r);
   return out;
 }
 
@@ -300,10 +304,11 @@ export function inviteNote(inv) {
   return null;
 }
 export const canResend = (inv) => isObj(inv) && (inv.status === 'sent' || inv.status === 'failed') && int(inv.invite_rev);
-// team = { owners, managers }: counts of distinct people (5f S1). «3 personas · 1 gerente» (frame 8) = owners + managers, then managers.
+// team = { owners, managers, people } (5f S1). «3 personas · 1 gerente» (frame 8): `people` = DISTINCT people — one person may hold both
+// roles (codex #635-7), so it is never owners + managers.
 export function teamLine(team) {
-  if (!isObj(team) || !int(team.owners) || !int(team.managers)) return 'Sin equipo todavía';
-  const people = team.owners + team.managers, m = team.managers;
+  if (!isObj(team) || !int(team.people) || !int(team.managers)) return 'Sin equipo todavía';
+  const people = team.people, m = team.managers;
   if (people === 0) return 'Sin equipo todavía';
   return `${people} ${people === 1 ? 'persona' : 'personas'}${m ? ` · ${m} ${m === 1 ? 'gerente' : 'gerentes'}` : ''}`;
 }
