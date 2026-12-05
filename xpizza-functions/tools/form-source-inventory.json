@@ -3266,6 +3266,8 @@
   "hosted-charge-flow.js",
   "inbound-redact.js",
   "index.js",
+  "ledger/_io-trace.js",
+  "ledger/alloc-lines.js",
   "ledger/alloc-snapshot.js",
   "ledger/bundle-verify.js",
   "ledger/capture-evidence.js",
@@ -8470,6 +8472,14 @@
     "xpizza-functions/tracker-hold-inertness.guard.test.js",
     "xpizza-functions/whatsapp-brand.test.js"
    ]
+  },
+  "ledger/_io-trace.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "ledger/alloc-lines.js": {
+   "pins": [],
+   "lifts": []
   },
   "ledger/alloc-snapshot.js": {
    "pins": [],

@@ -60,7 +60,7 @@ const body = ({ type = 'pickup', app: isApp = false, id = null, qty = 1, method 
 const APP_HDR = { 'x-client-app': 'capp', 'x-client-deployment': 'orders-app', 'x-client-build': '1', 'x-client-compat': '1' };
 const read = async (p) => (await rtdb.ref(p).get()).val();
 // RTDB keeps no null leaf (and no empty object): the stored form of a snapshot
-const stored = (v) => { if (v === null || typeof v !== 'object') return v; const o = {}; for (const [k, x] of Object.entries(v)) { const y = stored(x); if (y !== null && !(typeof y === 'object' && !Object.keys(y).length)) o[k] = y; } return o; };
+const stored = (v) => { if (v === null || typeof v !== 'object') return v; if (Array.isArray(v)) return v.map(stored); const o = {}; for (const [k, x] of Object.entries(v)) { const y = stored(x); if (y !== null && !(typeof y === 'object' && !Object.keys(y).length)) o[k] = y; } return o; };
 
 (async () => {
   await wipe();
@@ -75,7 +75,7 @@ const stored = (v) => { if (v === null || typeof v !== 'object') return v; const
     assert.strictEqual(r.status, 200, `🔴 S1-FORMS-ABSENT: the plain form order succeeds (${r.text.slice(0, 200)})`);
     const o = await read(`orders/${b.order_id}`); const a = await read(`ledger_alloc/${b.order_id}`);
     assert.ok(o && a, '🔴 S1-FORMS-ABSENT: order and snapshot both written');
-    assert.deepStrictEqual(a, stored(LA.snapshotOf(o, LA.modeOf({ body: b, clientHdr: {} }))), '🔴 S1-FORMS-ABSENT: the snapshot is the stored order\'s');
+    assert.deepStrictEqual(a, stored(LA.snapshotOf(o, LA.modeOf({ body: b, clientHdr: {} }), a.lines || null)), '🔴 S1-FORMS-ABSENT: the snapshot is the stored order\'s');
     assert.deepStrictEqual([a.mode, a.mismatch, a.order_type, a.payment_method, 'tip_cents' in a, 'offer' in a], ['direct', false, 'pickup', 'cash', false, false]);
   }
   ok('S1-FORMS-ABSENT: a plain form pickup in cash is accepted as today and carries ledger_alloc (absent optionals not stored)');
@@ -87,7 +87,7 @@ const stored = (v) => { if (v === null || typeof v !== 'object') return v; const
     const r = await post(app.createOrder, b, { ...APP_HDR, 'x-firebase-id-token': 'ls1member' });
     assert.strictEqual(r.status, 200, `🔴 S1-CASH (${r.text.slice(0, 200)})`);
     const o = await read(`orders/${b.order_id}`); const a = await read(`ledger_alloc/${b.order_id}`);
-    assert.deepStrictEqual(a, stored(LA.snapshotOf(o, LA.modeOf({ body: b, clientHdr: { app: 'capp', deployment: 'orders-app' } }))), '🔴 S1-CASH: the snapshot is the stored order\'s');
+    assert.deepStrictEqual(a, stored(LA.snapshotOf(o, LA.modeOf({ body: b, clientHdr: { app: 'capp', deployment: 'orders-app' } }), a.lines || null)), '🔴 S1-CASH: the snapshot is the stored order\'s');
     assert.deepStrictEqual([a.mode, a.mismatch, a.envio.delivery_cents, a.total_cents, a.evidence.client_deployment], ['app', false, 3000, o.total_cents, 'orders-app']);
     await rtdb.ref('platform_config/delivery_pricing').remove();
   }
@@ -120,6 +120,66 @@ const stored = (v) => { if (v === null || typeof v !== 'object') return v; const
     await rtdb.ref('platform_config/delivery_pricing').remove();
   }
   ok('S1-MISMATCH: an app-header request is priced as the app (a cash pickup refused, nothing stored); app pricing under a form deployment header is marked mismatch (the ledger quarantines it)');
+
+  // ── PAYOUTS S8b-L (PLAN r5): the CASH writers' lines, through the REAL createOrder ──
+  const MPR = require('../menu-pricing');
+  // the tables the handler prices from: the REAL catalog reader + pricing resolver over the seeded catalog (as item-s3-rename / keymode-publish)
+  const tablesNow = async () => require('../catalog/pricing-tables').createPricingResolver({ reader: require('../catalog/catalog').createCatalogReader({ getRestaurantDocs: (r) => require('../catalog/catalog-firestore').getRestaurantDocs(fs, r) }), alarm: () => {} }).getPricingTables(RID);
+  const ALN = require('../ledger/alloc-lines');   // pricedLinesOf lives here (advisor 12-04); linesFor reads the export at call time
+  const slotAt = () => { const now = Date.now(); for (let k = 2; k < 400; k += 1) { const t = Math.ceil((now + k * 15 * 60000) / (15 * 60000)) * 15 * 60000; if (require('../scheduled-orders').validateScheduledFor(HOURS, t, now, 'pickup').valid) return t; } throw new Error('no valid slot'); };
+  // the stored RTDB root with times (≥ 2020 epoch ms) normalised and every ledger snapshot's `lines` removed: the ONLY permitted difference
+  const norm = (v) => JSON.parse(JSON.stringify(v, (k, x) => {
+    if (typeof x === 'number' && x > 1.5e12) return 'T';
+    if (x && typeof x === 'object' && !Array.isArray(x) && x.ledger_alloc) { const la = {}; for (const [id, s] of Object.entries(x.ledger_alloc)) { const { lines, ...r } = s; la[id] = r; } return { ...x, ledger_alloc: la }; }   // eslint-disable-line no-unused-vars
+    return x;
+  }));
+  {   // S8b-L S1-LINES: a cash ASAP order and a cash HELD (scheduled) order freeze the priced, catalog-labelled lines
+    const label = MPR.labelsOfTables(await tablesNow())[LINE.name];
+    assert.ok(typeof label === 'string' && label, 'premise: the seeded catalog labels the item');
+    for (const held of [false, true]) {
+      await clean(); const b = { ...body({ qty: 2 }), ...(held ? { scheduled_for: slotAt() } : {}) };
+      const r = await post(app.createOrder, b);
+      assert.strictEqual(r.status, 200, `S1-LINES premise (${held ? 'held' : 'asap'}): ${r.text.slice(0, 200)}`);
+      const o = await read(`orders/${b.order_id}`); const a = await read(`ledger_alloc/${b.order_id}`);
+      assert.ok(!held || o.status === 'scheduled' || o.scheduled_for, 'premise: the held path wrote a scheduled order');
+      assert.deepStrictEqual([a.v, a.lines], [2, [{ qty: 2, description: label, line_gross_cents: o.total_cents, item_key: LINE.name }]], `🔴 S1-LINES: the ${held ? 'held' : 'asap'} cash order freezes its priced, catalog-labelled lines`);
+    }
+  }
+  ok('S1-LINES: a cash ASAP and a cash HELD order freeze v2 snapshots with the priced, catalog-labelled lines');
+
+  const real = ALN.pricedLinesOf;
+  const withPricer = async (fake, fn) => { ALN.pricedLinesOf = fake; try { return await fn(); } finally { ALN.pricedLinesOf = real; } };
+  {   // LINES-BIND-DRIFT (L3, #617-1): an INJECTED pricer drift — schema-valid, labelled lines, ONE line +100 cents ⇒ the binding nulls them
+    await clean(); const b = body({ qty: 2 });
+    const r = await withPricer((...a) => { const p = real(...a); return p.lines ? { lines: p.lines.map((l, i) => (i === 0 ? { ...l, line_gross_cents: l.line_gross_cents + 100 } : l)), why: null } : p; }, () => post(app.createOrder, b));
+    assert.strictEqual(r.status, 200, `LINES-BIND-DRIFT premise: ${r.text.slice(0, 200)}`);
+    const a = await read(`ledger_alloc/${b.order_id}`);
+    assert.deepStrictEqual([a.v, a.mode !== 'unknown', a.lines], [2, true, undefined], '🔴 LINES-BIND-DRIFT: Σ disagrees ⇒ lines null');
+  }
+  ok('LINES-BIND-DRIFT: a drifted line (+100) through the real cash writer ⇒ the snapshot keeps no lines (the order is written as always)');
+
+  {   // LINES-FAIL-EQUIV (cash ASAP + held, R3): a throwing pricer vs the real one, SAME request from the SAME starting root ⇒ the COMPLETE
+      // RTDB root and the HTTP body identical, except the snapshot's `lines` (never FALLBACK, never a refusal)
+    for (const held of [false, true]) {
+      await clean(); const b = { ...body({ qty: 2 }), ...(held ? { scheduled_for: slotAt() } : {}) };
+      const R0 = (await rtdb.ref().get()).val();
+      const ra = await withPricer(() => { throw new Error('boom'); }, () => post(app.createOrder, b));
+      const A = (await rtdb.ref().get()).val();
+      await rtdb.ref().set(R0);
+      const rb = await post(app.createOrder, b);
+      const B = (await rtdb.ref().get()).val();
+      assert.ok(A.ledger_alloc[b.order_id].lines === undefined && Array.isArray(B.ledger_alloc[b.order_id].lines) && A.ledger_alloc[b.order_id].mode !== 'unknown', `premise (${held ? 'held' : 'asap'}): one run without lines (not FALLBACK), one with`);
+      // each run mints its OWN random tracking token (the one legitimate per-request difference): that run's token — from its own
+      // stored order — is replaced by one placeholder wherever it occurs (values AND keys); every other byte stays compared. A held
+      // (scheduled) order carries no token at all (index.js: scheduled orders have no tracking_token) ⇒ nothing is replaced for it
+      const tokOf = (root) => (root && root.orders && root.orders[b.order_id] && root.orders[b.order_id].tracking_token) || null;
+      const tokA = tokOf(A); const tokB = tokOf(B);
+      assert.ok(tokA === null && tokB === null ? held : (typeof tokA === 'string' && tokA.length >= 8 && typeof tokB === 'string' && tokB.length >= 8 && tokA !== tokB), `premise (${held ? 'held' : 'asap'}): each run has its own tracking token (asap), or neither has one (held)`);
+      const untok = (v, t) => (t === null ? v : JSON.parse(JSON.stringify(v).split(t).join('<TOKEN>')));
+      assert.deepStrictEqual([norm(untok(A, tokA)), ra.status, norm(untok(ra.json, tokA))], [norm(untok(B, tokB)), rb.status, norm(untok(rb.json, tokB))], `🔴 LINES-FAIL-EQUIV: never FALLBACK — the ${held ? 'held' : 'asap'} cash writes identical`);
+    }
+  }
+  ok('LINES-FAIL-EQUIV (cash ASAP + held): a lines failure changes nothing but the snapshot\'s lines — the whole RTDB root and the answer identical');
 
   {   // S1-RULES
     const { initializeTestEnvironment, assertFails } = require('@firebase/rules-unit-testing');

@@ -61,8 +61,18 @@ function snapshotOf(alloc, sdk, order, attempts) {
   if (sdk && sdk.ledger) return sdk.ledger;
   const act = order && attempts[order.active_attempt_id];
   if (act && act.ledger) return act.ledger;
-  const all = [...new Map(Object.values(attempts).filter((a) => a && a.ledger).map((a) => [canon(a.ledger), a.ledger])).values()];
-  return all.length === 1 ? all[0] : null;
+  // S8b-L (PLAN r5 §2 R6, the ONE lifted rebuild.js hunk): attempts dedupe on their v1 ECONOMICS (`v` and `lines` stripped), so a v1 and a
+  // v2 attempt of the same money are ONE; the resolved snapshot keeps `lines` only when every deduped attempt carries the SAME lines —
+  // otherwise none (never an arbitrary pick). Different economics stay ambiguous ⇒ null.
+  const econ = (l) => { const { v, lines, ...rest } = l; return canon(rest); };   // eslint-disable-line no-unused-vars
+  const groups = Object.create(null);
+  for (const a of Object.values(attempts)) if (a && a.ledger) (groups[econ(a.ledger)] = groups[econ(a.ledger)] || []).push(a.ledger);
+  const keys = Object.keys(groups);
+  if (keys.length !== 1) return null;
+  const snaps = groups[keys[0]];
+  if (new Set(snaps.map((s) => canon(s.lines === undefined ? null : s.lines))).size === 1) return snaps[0];
+  const { lines, ...noLines } = snaps[0];   // eslint-disable-line no-unused-vars
+  return noLines;
 }
 
 async function readSources(db, orderId) {

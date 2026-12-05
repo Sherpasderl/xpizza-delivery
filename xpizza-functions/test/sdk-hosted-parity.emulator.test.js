@@ -132,7 +132,8 @@ async function declareLedger(writes, body, hdr) {
         const payload = e.value[k]; const expected = LD.expectedSnapshot(order, { body, headers: hdr });
         assert.deepStrictEqual(payload && payload.created_at, { '.sv': 'timestamp' }, `🔴 parity ${k}: the written created_at is the server-timestamp sentinel`);
         const { created_at: _p, ...pRest } = payload; const { created_at: _e, ...eRest } = expected;
-        assert.deepStrictEqual(LD.stored(pRest), eRest, `🔴 parity ${k}: the WRITTEN payload is exactly the real writer's (alloc-snapshot of the stored order)`);
+        const wRest = LD.stored(pRest);   // S8b-L: written lines are checked by THE shared helper (validator + L3 binding), then compared like every key
+        assert.deepStrictEqual(wRest, LD.withWrittenLines(eRest, wRest, `parity ${k}`), `🔴 parity ${k}: the WRITTEN payload is exactly the real writer's (alloc-snapshot of the stored order)`);
         delete e.value[k]; n += 1;
       }
     }

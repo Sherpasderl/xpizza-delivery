@@ -1291,7 +1291,7 @@ createOrderApp.all('*', async (req, res) => {
        reason: bind what the order was agreed against to the order itself. */
     if (quoteProvenance) heldUpdates[`orders/${orderId}`].quote = quoteProvenance;
     require('./marketing/audience-place').stampCash(heldUpdates, orderId, dq, Date.now());   // offer-audience: the signed codes + the deadline index, same update
-    heldUpdates[LA().allocPath(orderId)] = LA().snapshotOf(heldUpdates[`orders/${orderId}`], LA().modeOf({ body, clientHdr })); Object.assign(heldUpdates, await require('./delivery-pin').pinUpdatesFor(db, orderId, heldUpdates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the held order's own multi-path update
+    heldUpdates[LA().allocPath(orderId)] = LA().snapshotOf(heldUpdates[`orders/${orderId}`], LA().modeOf({ body, clientHdr }), require('./ledger/alloc-lines').linesFor({ record: heldUpdates[`orders/${orderId}`], body, restaurantId, tables: pricingTables })); Object.assign(heldUpdates, await require('./delivery-pin').pinUpdatesFor(db, orderId, heldUpdates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the held order's own multi-path update
     try {
       await db.ref().update(heldUpdates);
       console.log(`createOrder: HELD scheduled ${orderType} order ${orderId} for ${scheduledForRaw} (release ${releaseAt})`);
@@ -1340,7 +1340,7 @@ createOrderApp.all('*', async (req, res) => {
      reason: bind what the order was agreed against to the order itself. */
   if (quoteProvenance) updates[`orders/${orderId}`].quote = quoteProvenance;
   require('./marketing/audience-place').stampCash(updates, orderId, dq, Date.now());   // offer-audience: the signed codes + the deadline index, same update
-  updates[LA().allocPath(orderId)] = LA().snapshotOf(updates[`orders/${orderId}`], LA().modeOf({ body, clientHdr })); Object.assign(updates, await require('./delivery-pin').pinUpdatesFor(db, orderId, updates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the order's own multi-path update
+  updates[LA().allocPath(orderId)] = LA().snapshotOf(updates[`orders/${orderId}`], LA().modeOf({ body, clientHdr }), require('./ledger/alloc-lines').linesFor({ record: updates[`orders/${orderId}`], body, restaurantId, tables: pricingTables })); Object.assign(updates, await require('./delivery-pin').pinUpdatesFor(db, orderId, updates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the order's own multi-path update
 
   try {
     await db.ref().update(updates);
@@ -2247,7 +2247,7 @@ chargeOnlineApp.all('*', async (req, res) => {
     const fin = await require('./payments/sdk/finish').finishSdk(require('./payments/sdk/deps').productionDeps(db), {
       orderId, kind: customer_uid ? 'member' : 'guest', uid: customer_uid, guestPhoneHash: cappGuest && cappGuest.guest ? cappGuest.guest.phone_hash : null,
       attemptId: body.attempt_id, card: body.card, replacesOrderId: body.replaces_order_id == null ? null : body.replaces_order_id,
-      pendingOrderRecord, fingerprint, tipCents: TIP.ofBody(body), nowTs,
+      pendingOrderRecord, fingerprint, tipCents: TIP.ofBody(body), nowTs, lines: require('./ledger/alloc-lines').linesFor({ record: pendingOrderRecord, body, restaurantId, tables: pricingTables }),   // S8b-L: THIS request's priced lines
       flags: { controlRefuseFresh: controlArmed !== null, menuRefuseFresh: menuArmed, choiceRefuseFresh: choiceArmed, extrasRefuseFresh: extrasArmed, cartBlocked, refuseFresh: floorBelow, payerRefuseFresh: false },
       runGate: (recordedTotalCents) => runGate(recordedTotalCents, async () => {}),   // no hold to release (§A00)
       deliveryResume: (o) => DW.deliveryResumeRefusal(db, o, dpP),   // asm7 gate P1: the stored order's delivery facts, Envío's ONE guard, the request's ONE pricing read
@@ -2264,7 +2264,7 @@ chargeOnlineApp.all('*', async (req, res) => {
       /* a1:begin card-acquire-binding */
       { a8Fp: () => a8FingerprintC, fresh: cardTextVersion }, TIP.ofBody(body), PE.unconfigured(body, process.env), (o) => DW.deliveryResumeRefusal(db, o, dpP),   // PLAN-A A8a: the a8 candidate (compared only against an 'a8' record) + this request's fresh version
       /* a1:end card-acquire-binding */
-      LA().snapshotOf(pendingOrderRecord, LA().modeOf({ body, clientHdr })),   // LEDGER S1: rides the exclusive payment_attempts claim
+      LA().snapshotOf(pendingOrderRecord, LA().modeOf({ body, clientHdr }), require('./ledger/alloc-lines').linesFor({ record: pendingOrderRecord, body, restaurantId, tables: pricingTables })),   // LEDGER S1: rides the exclusive payment_attempts claim (+ S8b-L lines)
     );   // P-SELFUPDATE §5 (2): refuseFresh; D4-c4: the race guard; add-product A: the menu guard; per-product extras: the extras guard
     /* extras:end card-acquire */
   } catch (e) {

@@ -135,7 +135,7 @@ const originalEnded = (l) => l.kind !== 'original' || l.state === 'declined' || 
 const deadlineOf = (order, rec) => (order && Number.isFinite(order.pay_deadline_at) ? order.pay_deadline_at : rec && Number.isFinite(rec.ttl_at) ? rec.ttl_at : null);
 const payerOf = (order) => ({ name: typeof order.customer_name === 'string' && order.customer_name ? order.customer_name : 'Cliente', email: typeof order.customer_email === 'string' && order.customer_email ? order.customer_email : null });
 
-async function placeOriginal(deps, { orderId, attempt_id, token, amount_cents, authentication_identifier = null, card = null }) {
+async function placeOriginal(deps, { orderId, attempt_id, token, amount_cents, authentication_identifier = null, card = null, lines = null }) {
   const now = deps.clock();
   if (!R.isCentsInt(amount_cents) || amount_cents <= 0 || typeof token !== 'string' || !token) return { outcome: 'refused', reason: 'bad_input' };
   if (typeof attempt_id !== 'string' || !ATTEMPT_RE.test(attempt_id)) return { outcome: 'refused', reason: 'bad_attempt' };
@@ -165,7 +165,7 @@ async function placeOriginal(deps, { orderId, attempt_id, token, amount_cents, a
   // — no added sequential round trip on checkout (token-null TN-LATENCY) — after enrol (an orphan always has a due entry to sweep it).
   // The stash is STARTED before the create and awaited after it; a failure of either stops the claim (its error is captured, never lost)
   const stashed = T.stashToken(deps.db, orderId, attempt_id, token, order.customer_uid).then((r) => ({ r }), (err) => ({ err }));   // started now, awaited after the create
-  await R.createRecord(deps.db, orderId, { flow: 'sdk_auth_v1', phase: 'open', committed_revision: 0, fulfillment_total_cents: amount_cents, created_at: now, ttl_at: deadline != null ? deadline : now + R.TTL_MS, ledger: require('../../ledger/alloc-snapshot').snapshotOf(order, require('../../ledger/alloc-snapshot').modeOf({ sdk: true, clientHdr: { app: null, deployment: 'orders-app' } })) });
+  await R.createRecord(deps.db, orderId, { flow: 'sdk_auth_v1', phase: 'open', committed_revision: 0, fulfillment_total_cents: amount_cents, created_at: now, ttl_at: deadline != null ? deadline : now + R.TTL_MS, ledger: require('../../ledger/alloc-snapshot').snapshotOf(order, require('../../ledger/alloc-snapshot').modeOf({ sdk: true, clientHdr: { app: null, deployment: 'orders-app' } }), lines) });
   { const st = await stashed; if (st.err) throw st.err; if (st.r === 'conflict') return { outcome: 'refused', reason: 'attempt_token_conflict' }; }   // the write-ahead has landed before the claim CAS (or the claim never runs); a same-id request with a DIFFERENT token never claims (Codex #158 F1)
 
   const ref = ppRef(deps.ppNamespace || 'unconfigured', orderId, attempt_id);
