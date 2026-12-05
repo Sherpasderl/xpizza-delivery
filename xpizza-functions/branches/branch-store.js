@@ -184,7 +184,13 @@ const STEPS = {
     const claim = async (id, owner) => {
       const prev = ctx.takeover ? await CLAIMS.incOf(db, id) : null;
       if (!(await guard())) return { ok: false, error: 'lease_lost' };
-      return CLAIMS.claimId(db, id, owner, { ...claimAs, prev });
+      const c = await CLAIMS.claimId(db, id, owner, { ...claimAs, prev });
+      // a FRESH claim has no earlier incarnation to be fenced on (Codex #642, advisor 12-05): a holder that lost its lease while it
+      // waited — the first holder, or a takeover that never read a claim — may have allocated after a later holder finished and a
+      // delete released the id. So the lease is verified AGAIN right after the allocation, and a holder that lost it takes back
+      // exactly its own incarnation's claim (never another's) and ends lease_lost.
+      if (c.ok && c.fresh && !(await guard())) { await CLAIMS.releaseClaim(db, id, { ...owner, inc }); return { ok: false, error: 'lease_lost' }; }
+      return c;
     };
     const refused = (c) => (c.error === 'lease_lost' ? LOST : fail(db, op, callId, c.error));
     if (newBrand) {

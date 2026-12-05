@@ -37,14 +37,20 @@ async function seeded(db) {
 // holder's incarnation, like every other record the op owns — FENCED on `prev` (Codex #633 P2): the incarnation this holder read
 // on the claim BEFORE its last lease renewal. The re-stamp commits only over exactly that incarnation; a claim that has moved on
 // since (a later holder took the op over and re-stamped it while this one stalled) is left alone ⇒ `lease_lost`, nothing written.
-// So a superseded holder can never put its stale incarnation back over the one a delete is about to release.
+// So a superseded holder can never put its stale incarnation back over the one a delete is about to release — nor, when the delete
+// has ALREADY released it, allocate the claim again (the `cur === null` branch is fenced on the same observation).
 // NULL-FIRST SAFE (the Admin SDK runs the update on a cached null first): a refusal answers null over null, never `undefined`.
 async function claimId(db, id, owner, { inc, seeded: known = false, restamp = false, prev = null } = {}) {
   if (!isStr(id) || !okOwner(owner) || !isStr(inc)) throw new Error('id-claims: a well-formed id, owner and incarnation are required');
   if (known !== true && !(await seeded(db))) return { ok: false, error: 'claims_not_seeded' };
   let verdict = null;
   const r = await db.ref(claimPath(id)).transaction((cur) => {
-    if (cur === null) { verdict = 'fresh'; return { kind: owner.kind, brand_id: owner.brand_id, op_id: owner.op_id, inc }; }
+    if (cur === null) {
+      // a takeover that READ a claim here before its last renewal and finds none now was superseded: a later holder finished the op
+      // and a delete released the claim since (Codex #642). It allocates nothing — null over null — and ends lease_lost.
+      if (restamp && prev !== null) { verdict = 'gone'; return null; }
+      verdict = 'fresh'; return { kind: owner.kind, brand_id: owner.brand_id, op_id: owner.op_id, inc };
+    }
     verdict = owns(cur, owner) ? 'owned' : 'taken';
     if (verdict === 'owned' && restamp && cur.inc !== inc) {
       if (cur.inc !== prev) { verdict = 'superseded'; return undefined; }   // not the incarnation this holder took over from
@@ -53,6 +59,7 @@ async function claimId(db, id, owner, { inc, seeded: known = false, restamp = fa
     return undefined;   // an existing claim is otherwise never rewritten here (owned: a no-op; taken: refused)
   });
   const held = r.snapshot.val();
+  if (held === null && restamp && prev !== null) return { ok: false, error: 'lease_lost' };   // the claim this holder took over from is gone (decided on the committed value)
   if (!owns(held, owner)) return { ok: false, error: 'id_taken' };   // decided on the COMMITTED value, never on the callback's last guess
   if (restamp && held.inc !== inc) return { ok: false, error: 'lease_lost' };   // the committed claim is another holder's incarnation
   return { ok: true, fresh: verdict === 'fresh' && r.committed === true };
