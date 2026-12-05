@@ -23,18 +23,38 @@
 // right before the marker is written. Runbook order: deploy A0 (every branch-writing function together) → the switch is OFF → dry
 // run → --apply → enable. So the one discovery below is complete: nothing can allocate an id between it and the marker.
 //
+// NO OLD WRITER IS STILL RUNNING EITHER (Codex #633 P1, advisor 2026-12-04). Turning the switch OFF stops NEW admissions only: a
+// request admitted a moment before can still be on its way to allocate an id. Every branch writer, old or new, works under its
+// brand's lease (brand_ops/{brand}, branch-store.js runOp; the lease is taken within the function's 30 s life and lasts LEASE_MS),
+// so the drain is verified here, not assumed:
+//   · the dry run AND --apply REFUSE (`writer_active`) while ANY brand_ops lease is unexpired — read before the discovery;
+//   · --apply also refuses (`drain_wait`) until the switch has been OFF for DRAIN_MS = LEASE_MS + a margin. The switch node is a
+//     bare boolean, so the time it went OFF is the time the seed FIRST saw it OFF: the first --apply with the switch OFF records
+//     id_claims_meta/writes_off = { at } (create-once) and answers `drain_wait`; a seed run that sees the switch ON removes it.
+//     Keep the switch OFF from that first --apply until the seed is done: an ON → OFF flip the seed never saw is not visible
+//     to it (the lease check still catches every writer that reached its lease).
+// Runbook: deploy A0 → switch OFF → `--apply` (arms the drain, answers drain_wait) → wait DRAIN_MS → dry run → `--apply` → enable.
+//
 // BOUNDED DISCOVERY (Codex #620 P2-6). No root is downloaded. Each of the five RTDB roots (brands, branch_op_ids, rid_reservations,
 // id_claims, restaurants) is listed SHALLOW (keys only), at most MAX_KEYS keys each — more ⇒ the run stops, nothing written. Then
 // narrow reads by key: brands/{b}, branch_op_ids/{b}, rid_reservations/{rid}, id_claims/{id}, and for a restaurant ONLY
 // restaurants/{rid}/draft and restaurants/{rid}/identity (never its orders, menu or config). Firestore: the restaurants document
-// REFERENCES only (ids; parents present or not), at most MAX_KEYS. Work ≤ 5 listings + 6 × MAX_KEYS small reads, once per run.
+// IDS only (parents present or not), fetched in PAGES of FS_PAGE through `fsPage(pageToken) → { ids, next }` (tools/firestore-ids.js
+// in production) and stopped at the page where id MAX_KEYS + 1 appears (Codex #633 P2) — never the whole collection first.
+// Work ≤ 6 listings + 6 × MAX_KEYS small reads, once per run.
 // Names and counts only leave this module's callers (the CLI prints counts; ids are restaurant ids, never personal data).
 const { claimPath, SEEDED_PATH, owns } = require('../branches/id-claims');
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string' && v.length > 0;
 const SEED_OP = 'seed';
 const MAX_KEYS = 5000;
+const FS_PAGE = 500;
 const WRITES_SWITCH = 'platform_config/membership_writes_enabled';
+const WRITES_OFF_PATH = 'id_claims_meta/writes_off';
+const OPS_ROOT = 'brand_ops';
+const LEASE_MS = 10 * 60 * 1000;         // branch-store.js LEASE_MS (pinned equal by the seed test)
+const DRAIN_MARGIN_MS = 2 * 60 * 1000;   // above the 30 s function life of every branch writer, with slack for clock skew
+const DRAIN_MS = LEASE_MS + DRAIN_MARGIN_MS;
 
 function planSeed({ brands, restaurants, reservations, opMaps, fsIds, claims }) {
   const B = isObj(brands) ? brands : {}; const R = isObj(restaurants) ? restaurants : {}; const RES = isObj(reservations) ? reservations : {};
@@ -97,7 +117,7 @@ async function applySeed(db, plan, { now = Date.now, writesOn = null } = {}) {
 
 // what the seed reads, in one place (the CLI and every test world go through it) — bounded, see the header
 const tooMany = (root) => { const e = new Error(`id-claims-seed: more than ${MAX_KEYS} keys under ${root}`); e.code = 'seed_too_large'; return e; };
-async function readInputs({ db, fs, keys }) {
+async function readInputs({ db, fsPage, keys }) {
   if (typeof keys !== 'function') throw new Error('id-claims-seed: a shallow key lister is required');
   const get = async (p) => (await db.ref(p).once('value')).val();
   const list = async (root) => { const k = await keys(root); if (!Array.isArray(k)) throw new Error(`id-claims-seed: no key list for ${root}`); if (k.length > MAX_KEYS) throw tooMany(root); return k; };
@@ -105,19 +125,52 @@ async function readInputs({ db, fs, keys }) {
   const [brands, opMaps, reservations, claims] = [await each('brands'), await each('branch_op_ids'), await each('rid_reservations'), await each('id_claims')];
   const restaurants = {};
   for (const rid of await list('restaurants')) restaurants[rid] = { draft: await get(`restaurants/${rid}/draft`), identity: await get(`restaurants/${rid}/identity`) };
-  const refs = await fs.collection('restaurants').listDocuments();
-  if (refs.length > MAX_KEYS) throw tooMany('firestore restaurants');
-  return { brands, restaurants, reservations, opMaps, fsIds: refs.map((r) => r.id), claims };
+  return { brands, restaurants, reservations, opMaps, fsIds: await fsIdsOf(fsPage), claims };
+}
+// the Firestore restaurants ids, page by page; stops at the page that brings the count over the bound
+async function fsIdsOf(fsPage) {
+  if (typeof fsPage !== 'function') throw new Error('id-claims-seed: a Firestore id pager is required');
+  const ids = []; let token = null;
+  for (;;) {
+    const page = await fsPage(token);
+    if (!isObj(page) || !Array.isArray(page.ids)) throw new Error('id-claims-seed: no id page for firestore restaurants');
+    ids.push(...page.ids);
+    if (ids.length > MAX_KEYS) throw tooMany('firestore restaurants');
+    if (!isStr(page.next)) return ids;
+    token = page.next;
+  }
 }
 
-// the whole run: read ONCE → plan → (only with apply, only when the plan is clean, only with the write switch OFF) write.
-// → { plan, result: null | applySeed's, writes_on, refused? }
-async function runSeed({ db, fs, keys }, { apply = false, now = Date.now } = {}) {
+// is any branch writer still at work? → the number of brand_ops records whose lease has not expired (bounded: keys, then one leaf each)
+async function activeWriters({ db, keys }, now) {
+  if (typeof keys !== 'function') throw new Error('id-claims-seed: a shallow key lister is required');
+  const k = await keys(OPS_ROOT);
+  if (!Array.isArray(k)) throw new Error(`id-claims-seed: no key list for ${OPS_ROOT}`);
+  if (k.length > MAX_KEYS) throw tooMany(OPS_ROOT);
+  let active = 0;
+  for (const b of k) { const until = (await db.ref(`${OPS_ROOT}/${b}/lease/until`).once('value')).val(); if (!(Number.isFinite(until) && until <= now)) active += 1; }   // a record with no readable lease counts as active (fail closed)
+  return active;
+}
+
+// the whole run: no writer at work → read ONCE → plan → (only with apply, only when the plan is clean, only with the write switch
+// OFF for DRAIN_MS) write.
+// → { plan: null | planSeed's, result: null | applySeed's, writes_on, refused?, active?, wait_ms? }
+//   refused: 'writer_active' (a lease is unexpired — dry run and apply alike; no discovery is made) | 'writes_enabled' |
+//            'drain_wait' (the switch has not been OFF long enough; wait_ms says how long is left)
+async function runSeed({ db, fsPage, keys }, { apply = false, now = Date.now } = {}) {
   const writesOn = async () => (await db.ref(WRITES_SWITCH).once('value')).val() === true;
   const on = await writesOn();
-  const plan = planSeed(await readInputs({ db, fs, keys }));
-  if (!apply || plan.conflicts.length || plan.uncovered.length) return { plan, result: null, writes_on: on };
-  if (on) return { plan, result: null, writes_on: true, refused: 'writes_enabled' };
+  const active = await activeWriters({ db, keys }, now());
+  if (active > 0) return { plan: null, result: null, writes_on: on, refused: 'writer_active', active };
+  const plan = planSeed(await readInputs({ db, fsPage, keys }));
+  if (!apply) return { plan, result: null, writes_on: on };
+  if (on) { await db.ref(WRITES_OFF_PATH).remove(); return { plan, result: null, writes_on: true, refused: 'writes_enabled' }; }
+  // the switch is OFF: since when? (create-once — the FIRST --apply that saw it OFF)
+  const off = await db.ref(WRITES_OFF_PATH).transaction((cur) => (cur === null ? { at: now() } : undefined));
+  const since = off.snapshot.val();
+  const waited = isObj(since) && Number.isFinite(since.at) ? now() - since.at : -1;
+  if (!(waited >= DRAIN_MS)) return { plan, result: null, writes_on: false, refused: 'drain_wait', wait_ms: DRAIN_MS - Math.max(waited, 0) };
+  if (plan.conflicts.length || plan.uncovered.length) return { plan, result: null, writes_on: false };
   const result = await applySeed(db, plan, { now, writesOn });
   return { plan, result, writes_on: false, ...(result.refused ? { refused: result.refused } : {}) };
 }
@@ -138,4 +191,4 @@ const parseArgs = (argv) => {
   return { ok: true, apply };
 };
 
-module.exports = { planSeed, applySeed, readInputs, runSeed, summary, parseArgs, SEED_OP, MAX_KEYS, WRITES_SWITCH };
+module.exports = { planSeed, applySeed, readInputs, runSeed, activeWriters, summary, parseArgs, SEED_OP, MAX_KEYS, FS_PAGE, WRITES_SWITCH, WRITES_OFF_PATH, LEASE_MS, DRAIN_MS };

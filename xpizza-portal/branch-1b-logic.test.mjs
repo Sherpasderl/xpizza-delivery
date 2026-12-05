@@ -343,9 +343,10 @@ test('r3 #2 behaviour: the REAL core produces each reachable refusal; the client
     ['name_taken', e6World({ brand_branch_names: { marca_s: { [RID.nameKey('Norte')]: { op_id: 'op_other', inc: 'c0' } } } }), 'uOwner', E6B()],
     ['op_conflict', e6World({ branch_op_ids: { marca_s: { op_1: { payload_hash: 'another', inc: 'c0' } } } }), 'uOwner', E6B()],
     // Codex r3: another op (here: our own original E6, still inside its lease) holds the brand lock
-    ['brand_busy', e6World({ brand_ops: { marca_s: { kind: 'create_draft', op_id: 'call_orig', brand_id: 'marca_s', payload_hash: 'h0', step: 'start', at: 1,
+    // (the lock lands AFTER the seed: the seed itself refuses while a brand lease is live — Codex #633 P1)
+    ['brand_busy', e6World(), 'uOwner', E6B(), (db) => db.ref('brand_ops/marca_s').set({ kind: 'create_draft', op_id: 'call_orig', brand_id: 'marca_s', payload_hash: 'h0', step: 'start', at: 1,
       inputs: { draft: { brand_id: 'marca_s', location_name: 'Norte', phone: '+50433905521', hours: WEEK(), prep_default_min: 20 }, op_id: 'op_1', brand_name: null, caller_uid: 'uOwner' },
-      lease: { call_id: 'call_orig', until: NOWS + 10 * 60 * 1000 }, started_at: 1, updated_at: 1 } } }), 'uOwner', E6B()],
+      lease: { call_id: 'call_orig', until: NOWS + 10 * 60 * 1000 }, started_at: 1, updated_at: 1 })],
     // Codex r3: a stray draft sits at the rid this op allocates → draft_conflict, and fail() releases the lock. G7a A0: the stray lands
     // AFTER the seed (a draft the seed saw holds a claim, and the op simply walks to the next candidate) — the last backstop.
     ['draft_conflict', e6World(), 'uOwner', E6B(), (db) => db.ref(`restaurants/${cand}/draft`).set({ brand_id: 'marca_s', location_name: 'Otra', phone: '+50433905521', hours: WEEK(), prep_default_min: 20, op_id: 'op_stray', inc: 'c0', created_at: 1, created_by: 'x' })],

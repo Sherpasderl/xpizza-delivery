@@ -9,22 +9,39 @@
 // the switch ON is seeded with it OFF and gets it back, in that order. Its key listing is the in-memory handle's own keys for a
 // fake (and for a rules-test handle, which carries no database URL of its own), and the REAL shallow REST read
 // (tools/rtdb-shallow.js) for an Admin emulator handle.
-const { runSeed, WRITES_SWITCH } = require('../tools/id-claims-seed-core');
+const { runSeed, WRITES_SWITCH, FS_PAGE, DRAIN_MS } = require('../tools/id-claims-seed-core');
 const { shallowKeys } = require('../tools/rtdb-shallow');
+const { idPager } = require('../tools/firestore-ids');
 const keysOf = (db) => (db.app && db.app.options && typeof db.app.options.databaseURL === 'string'
   ? shallowKeys(db.app)
   : async (path) => { const v = (await db.ref(path).once('value')).val(); return v !== null && typeof v === 'object' ? Object.keys(v) : []; });
 
 const NO_FIRESTORE = { collection: () => ({ listDocuments: async () => [] }) };
+// the Firestore restaurants ids, PAGED as production pages them: the real REST pager (tools/firestore-ids.js) for an Admin
+// emulator handle; for an in-memory fake, its own listing served FS_PAGE ids at a time behind page tokens.
+const fsPagerOf = (fs) => {
+  if (process.env.FIRESTORE_EMULATOR_HOST && fs && typeof fs.listCollections === 'function') return idPager({ options: { projectId: process.env.GCLOUD_PROJECT || 'demo-xpizza' } }, 'restaurants', FS_PAGE);
+  return async (token) => {
+    const all = (await fs.collection('restaurants').listDocuments()).map((r) => r.id).sort();
+    const from = token ? Number(token) : 0;
+    return { ids: all.slice(from, from + FS_PAGE), next: from + FS_PAGE < all.length ? String(from + FS_PAGE) : null };
+  };
+};
 
-// `now` stamps only the marker's `at`; a test world runs on logical time (several suites trap Date.now), so the default is a fixed 1.
+// `now` stamps the marker's `at`; a test world runs on logical time (several suites trap Date.now), so the default is a fixed 1.
+// The runbook's two --apply runs (Codex #633 P1): the first, DRAIN_MS earlier on the world's clock, arms the drain and must answer
+// drain_wait; the second, at `now`, seeds. A world with an unexpired brand lease at `now` is refused by the seed, as in production.
 async function seedIdClaims(db, fs = NO_FIRESTORE, { now = () => 1 } = {}) {
   const was = (await db.ref(WRITES_SWITCH).once('value')).val();
   if (was === true) await db.ref(WRITES_SWITCH).set(false);
-  const { plan, result } = await runSeed({ db, fs, keys: keysOf(db) }, { apply: true, now });
+  const io = { db, fsPage: fsPagerOf(fs), keys: keysOf(db) };
+  const t = now();
+  const armed = await runSeed(io, { apply: true, now: () => t - DRAIN_MS });
+  if (armed.refused !== 'drain_wait') throw new Error(`seedIdClaims: the first --apply must arm the drain, got ${JSON.stringify({ refused: armed.refused, active: armed.active })}`);
+  const { plan, result, refused } = await runSeed(io, { apply: true, now: () => t });
   if (was === true) await db.ref(WRITES_SWITCH).set(true);
   if (!result || !result.seeded) {
-    throw new Error(`seedIdClaims: the test world did not seed cleanly — conflicts ${JSON.stringify(plan.conflicts)}, uncovered ${JSON.stringify(plan.uncovered)}`);
+    throw new Error(`seedIdClaims: the test world did not seed cleanly — ${refused ? `refused ${refused}` : `conflicts ${JSON.stringify(plan.conflicts)}, uncovered ${JSON.stringify(plan.uncovered)}`}`);
   }
   return result;
 }
@@ -32,4 +49,4 @@ async function seedIdClaims(db, fs = NO_FIRESTORE, { now = () => 1 } = {}) {
 // the same, returning the world — for `const db = await seeded(fakeRtdb({...}))`
 const seeded = async (db, fs, opts) => { await seedIdClaims(db, fs, opts); return db; };
 
-module.exports = { seedIdClaims, seeded, keysOf, NO_FIRESTORE };
+module.exports = { seedIdClaims, seeded, keysOf, fsPagerOf, NO_FIRESTORE };

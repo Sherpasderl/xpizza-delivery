@@ -178,10 +178,18 @@ const STEPS = {
     const ridClaim = { kind: 'location', brand_id: brandId, op_id: opId };
     // every claim carries THIS call's incarnation (a takeover re-stamps the ones the op already owns); the marker was read above, once
     const claimAs = { inc, seeded: true, restamp: ctx.takeover === true };
+    // a TAKEOVER's claim call (Codex #633 P2): read the claim's incarnation, THEN renew the lease, then claim fenced on that
+    // incarnation. A holder superseded since its renewal finds another incarnation there and gets lease_lost — nothing written,
+    // the op record untouched (its current holder, or the next takeover, carries on).
+    const claim = async (id, owner) => {
+      const prev = ctx.takeover ? await CLAIMS.incOf(db, id) : null;
+      if (!(await guard())) return { ok: false, error: 'lease_lost' };
+      return CLAIMS.claimId(db, id, owner, { ...claimAs, prev });
+    };
+    const refused = (c) => (c.error === 'lease_lost' ? LOST : fail(db, op, callId, c.error));
     if (newBrand) {
-      if (!(await guard())) return LOST;
-      const bc = await CLAIMS.claimId(db, brandId, brandClaim, claimAs);
-      if (!bc.ok) return fail(db, op, callId, bc.error);
+      const bc = await claim(brandId, brandClaim);
+      if (!bc.ok) return refused(bc);
     }
     // A DEFINITIVE refusal of an op that has produced nothing durable (name_taken, rid_exhausted, brand_invalid) leaves NO residue
     // (Codex #620 P2-5): everything THIS call stamped is removed — the rid reservation and its claim, the name, the mapping, and a
@@ -231,8 +239,8 @@ const STEPS = {
             if (!(await guard())) return LOST;
             await txn(db, path, (cur) => (cur != null && mine(cur) ? restamp(cur) : undefined));
           }
-          if (!(await guard())) return LOST;
-          await CLAIMS.claimId(db, doneRid, ridClaim, claimAs);   // the rid's claim takes this holder's incarnation too
+          const dc = await claim(doneRid, ridClaim);   // the rid's claim takes this holder's incarnation too
+          if (!dc.ok && dc.error === 'lease_lost') return LOST;
         }
         return (await finish(db, op, callId)) ? { ok: true, rid: doneRid } : LOST;
       }
@@ -255,9 +263,8 @@ const STEPS = {
     if (rid && ctx.takeover) {   // taking over a completed allocation: re-stamp the reservation this op owns
       if (!(await guard())) return LOST;
       await txn(db, `rid_reservations/${rid}`, (cur) => (cur != null && cur.op_id === opId && cur.brand_id === brandId ? restamp(cur) : undefined));
-      if (!(await guard())) return LOST;
-      const tc = await CLAIMS.claimId(db, rid, ridClaim, claimAs);   // …and its claim, so a later refusal of THIS call releases exactly it
-      if (!tc.ok) return fail(db, op, callId, tc.error);
+      const tc = await claim(rid, ridClaim);   // …and its claim, so a later refusal of THIS call releases exactly it
+      if (!tc.ok) return refused(tc);
     }
     for (let tries = 0; !rid; tries += 1) {
       if (tries > seq.length) { if (!(await undoCreate({ nk }))) return LOST; return fail(db, op, callId, 'rid_exhausted'); }   // fail closed: the walk only ever moves forward
@@ -268,8 +275,8 @@ const STEPS = {
       let owned = false;
       const held = await val(db, `rid_reservations/${cand}`);
       if (held && held.op_id === opId && held.brand_id === brandId) {
-        if (!(await guard())) return LOST;
-        const cc = await CLAIMS.claimId(db, cand, ridClaim, claimAs);   // G7a A0: the reservation this op holds is its only with the claim
+        const cc = await claim(cand, ridClaim);   // G7a A0: the reservation this op holds is its only with the claim
+        if (cc.error === 'lease_lost') return LOST;
         if (cc.ok) {
           await txn(db, `rid_reservations/${cand}`, (cur) => (cur != null && cur.op_id === opId && cur.brand_id === brandId ? restamp(cur) : undefined));
           owned = true;
@@ -278,7 +285,8 @@ const STEPS = {
         if (!(await guard())) return LOST;
         // G7a A0: the CLAIM first — the transaction on id_claims/{cand} is the exclusion against a brand taking the same id in
         // the same instant (the two absence reads above cannot see a write that has not landed). Taken ⇒ the next candidate.
-        const cc = await CLAIMS.claimId(db, cand, ridClaim, claimAs);
+        const cc = await claim(cand, ridClaim);
+        if (cc.error === 'lease_lost') return LOST;
         if (cc.ok) {
           if (!(await guard())) return LOST;
           const rv = await txn(db, `rid_reservations/${cand}`, (cur, stop) => (cur == null ? { op_id: opId, brand_id: brandId, inc } : (cur.op_id === opId && cur.brand_id === brandId ? restamp(cur) : stop('taken'))));

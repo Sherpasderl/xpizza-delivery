@@ -31,23 +31,30 @@ async function seeded(db) {
 }
 
 // claim `id` for exactly this owner, stamped with the caller's incarnation `inc`.
-//   → { ok: true, fresh } | { ok: false, error: 'claims_not_seeded' | 'id_taken' }
+//   → { ok: true, fresh } | { ok: false, error: 'claims_not_seeded' | 'id_taken' | 'lease_lost' }
 // `seeded: true` = the caller has ALREADY read the marker in this operation (a create reads it once, before its first write);
 // anyone else gets the guard here. `restamp: true` = a TAKEOVER of an interrupted op: a claim the op already owns takes the new
-// holder's incarnation, like every other record the op owns.
+// holder's incarnation, like every other record the op owns — FENCED on `prev` (Codex #633 P2): the incarnation this holder read
+// on the claim BEFORE its last lease renewal. The re-stamp commits only over exactly that incarnation; a claim that has moved on
+// since (a later holder took the op over and re-stamped it while this one stalled) is left alone ⇒ `lease_lost`, nothing written.
+// So a superseded holder can never put its stale incarnation back over the one a delete is about to release.
 // NULL-FIRST SAFE (the Admin SDK runs the update on a cached null first): a refusal answers null over null, never `undefined`.
-async function claimId(db, id, owner, { inc, seeded: known = false, restamp = false } = {}) {
+async function claimId(db, id, owner, { inc, seeded: known = false, restamp = false, prev = null } = {}) {
   if (!isStr(id) || !okOwner(owner) || !isStr(inc)) throw new Error('id-claims: a well-formed id, owner and incarnation are required');
   if (known !== true && !(await seeded(db))) return { ok: false, error: 'claims_not_seeded' };
   let verdict = null;
   const r = await db.ref(claimPath(id)).transaction((cur) => {
     if (cur === null) { verdict = 'fresh'; return { kind: owner.kind, brand_id: owner.brand_id, op_id: owner.op_id, inc }; }
     verdict = owns(cur, owner) ? 'owned' : 'taken';
-    if (verdict === 'owned' && restamp && cur.inc !== inc) return { ...cur, inc };
+    if (verdict === 'owned' && restamp && cur.inc !== inc) {
+      if (cur.inc !== prev) { verdict = 'superseded'; return undefined; }   // not the incarnation this holder took over from
+      return { ...cur, inc };
+    }
     return undefined;   // an existing claim is otherwise never rewritten here (owned: a no-op; taken: refused)
   });
   const held = r.snapshot.val();
   if (!owns(held, owner)) return { ok: false, error: 'id_taken' };   // decided on the COMMITTED value, never on the callback's last guess
+  if (restamp && held.inc !== inc) return { ok: false, error: 'lease_lost' };   // the committed claim is another holder's incarnation
   return { ok: true, fresh: verdict === 'fresh' && r.committed === true };
 }
 
@@ -68,4 +75,7 @@ async function releaseClaim(db, id, held) {
   return removed && r.committed === true;
 }
 
-module.exports = { KINDS, claimPath, SEEDED_PATH, seeded, claimId, ownsClaim, releaseClaim, owns, sameClaim };
+// the incarnation now on a claim (null: none) — what a takeover reads BEFORE its lease renewal and passes back as `prev`
+async function incOf(db, id) { const c = (await db.ref(claimPath(id)).once('value')).val(); return isObj(c) && isStr(c.inc) ? c.inc : null; }
+
+module.exports = { KINDS, claimPath, SEEDED_PATH, seeded, claimId, ownsClaim, releaseClaim, owns, sameClaim, incOf };
