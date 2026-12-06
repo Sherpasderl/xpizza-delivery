@@ -8,6 +8,7 @@
 //   STALE  r1 §2 + r2 §1: authorization first; the exact stale shapes (identity / draft / materialized-meanwhile / the Sherpa loser)
 //   PHONE  r0 §4: one phone rule (the Honduran mobile) on the draft path too
 // Run: node portal/b7-profile-ownership.test.js
+const { draftTokenOf } = require('../test/_draft-token');
 const assert = require('assert');
 const C = require('./branch-lifecycle-core');
 const O = require('./ops-core');
@@ -262,7 +263,7 @@ async function refused(label, db, call, expected) {
     assert.ok(!('identity_version' in b) && !('editable' in b), 'B7-STALE-DRAFT a draft stale never carries an identity version');
     // materialized meanwhile: the bare stale (the portal re-reads the branch)
     db = world();
-    const m = await S.materializeBranch(db, { rid: 'tb_brand_plaza', location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW + 500, clock: () => NOW + 500 });
+    const m = await S.materializeBranch(db, { rid: 'tb_brand_plaza', token: await draftTokenOf(db, 'tb_brand_plaza'), location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW + 500, clock: () => NOW + 500 });
     assert.strictEqual(m.ok, true, JSON.stringify(m));
     await refused('B7-STALE-MATERIALIZED', db, () => e7(db, 'sherpaAdm', 'tb_brand_plaza', P.draftToken(DRAFT), { prep_default_min: 30 }), { status: 409, body: { error: 'stale_branch' } });
     for (const who of ['ownerOT', 'ownerTB']) await refused(`B7-STALE-MATERIALIZED ${who} (a merchant)`, db, () => e7(db, who, 'tb_brand_plaza', P.draftToken(DRAFT), { prep_default_min: 30 }), DENIED);
@@ -304,7 +305,7 @@ async function refused(label, db, call, expected) {
     }
     // a stored draft with a foreign number cannot be materialized (the preflight lists such drafts before the release)
     const db = world(); db.root.restaurants.tb_brand_plaza.draft.phone = '+15551234567';
-    const m = await S.materializeBranch(db, { rid: 'tb_brand_plaza', location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW + 500, clock: () => NOW + 500 });
+    const m = await S.materializeBranch(db, { rid: 'tb_brand_plaza', token: await draftTokenOf(db, 'tb_brand_plaza'), location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW + 500, clock: () => NOW + 500 });
     assert.strictEqual(m.ok, false, 'B7-PHONE materialize'); assert.ok(JSON.stringify(m).includes('bad_phone'), JSON.stringify(m));
     assert.strictEqual(db.get('restaurants/tb_brand_plaza/identity'), null);
     // the identity patch planner: the same rule

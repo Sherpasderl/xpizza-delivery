@@ -99,6 +99,10 @@
     "delivery_pins": { ".read": false, ".write": false, ".indexOn": ["final"] },
     "delivery_pin_decisions": { ".read": false, ".write": false },
     "delivery_pin_audit": { ".read": false, ".write": false },
+    "admin_audit": { ".read": false, ".write": false },
+    "admin_audit_outbox": { ".read": false, ".write": false, ".indexOn": ["at"] },
+    "admin_audit_last": { ".read": false, ".write": false },
+    "admin_audit_done": { ".read": false, ".write": false, ".indexOn": ["done_at"] },
     "order_guest_keys": { ".read": false, ".write": false, ".indexOn": ["order_id"] },
     "orders": {
       ".read": "auth != null && auth.token.handheld !== true && auth.token.customer !== true && root.child('driver_accounts').child(auth.uid).child('deactivated').val() !== true",
@@ -460,6 +464,7 @@
         "factura_config": { ".read": false, ".write": false },
         "platform_config": { ".read": false, ".write": false },
         "legal": { ".read": false, ".write": false },
+        "audit_keys": { ".read": false, ".write": false },
         "identity": {
           ".read": "auth != null && auth.token.handheld !== true && auth.token.customer !== true",
           ".write": false,

@@ -2,6 +2,7 @@
 // ORCHESTRATION O1b (PLAN-orch-o1b r3) — the WRITER-level cells: T6 readiness propagation through the real activate writers.
 // Logical time only (the wall clock is disabled for the whole file, as in branch-store.test.js).
 // Run: node branches/o1b-store.test.js
+const { draftTokenOf } = require('../test/_draft-token');
 const assert = require('assert');
 const S = require('./branch-store');
 const { fakeRtdb } = require('../test/_fake-rtdb-sdk');   // faithful Admin-SDK transaction semantics (cached-null first pass)
@@ -105,7 +106,7 @@ const world = (sur = SUR, brandState = 'on') => fakeRtdb({
     assert.deepStrictEqual(await S.updateBranchProfile(db, { rid: 'tb_brand_centro', patch: { prep_default_min: 40 }, expected: 1, now: NOW + 6 }), { ok: false, error: 'stale_branch' }, 'TOKEN-(c) an identity integer against a draft');
     // (a) Sherpa materializes the draft → the identity starts at version 1; the draft screen's token (…​.1) must NOT edit it
     db.root.platform_config = { service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } };
-    const m = await S.materializeBranch(db, { rid: 'tb_brand_centro', location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW + 7, callId: 'cm' });
+    const m = await S.materializeBranch(db, { rid: 'tb_brand_centro', token: await draftTokenOf(db, 'tb_brand_centro'), location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW + 7, callId: 'cm' });
     assert.strictEqual(m.ok, true, JSON.stringify(m));
     assert.strictEqual(db.get('restaurants/tb_brand_centro/identity/version'), 1);
     assert.strictEqual(db.get('restaurants/tb_brand_centro/identity/prep_default_min'), 25, 'materialize carried the edited draft');
@@ -147,7 +148,7 @@ const world = (sur = SUR, brandState = 'on') => fakeRtdb({
     const db2 = strictWorld();
     await S.createDraft(db2, { input: { brand_id: 'tb_brand', location_name: 'Centro', phone: '+50431234567', hours: H7, prep_default_min: 20 }, opId: 'opM', callerUid: 'ownerTB', now: NOW, clock: () => NOW });
     db2.root.platform_config = { service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } };
-    const m = await S.materializeBranch(db2, { rid: 'tb_brand_centro', location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW + 1, clock: () => NOW + 1 });
+    const m = await S.materializeBranch(db2, { rid: 'tb_brand_centro', token: await draftTokenOf(db2, 'tb_brand_centro'), location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW + 1, clock: () => NOW + 1 });
     assert.strictEqual(m.ok, true, `CALLID-DEFAULT materializeBranch with NO callId commits on a strict RTDB (${JSON.stringify(m)})`);
     ok('locked ops without a callId (setBranchActive activate, materializeBranch) default one — no undefined op_id on a strict (real-RTDB-like) store');
   }

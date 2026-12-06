@@ -4,6 +4,7 @@
 // the PERSISTED allocation candidate (incl. the exact Codex r3 interleaving and its variant), name reservation, draft delete cleanup,
 // materialize with durable inputs + lease + match-existing steps + resume, set-location guard incl. live orders, activation
 // (staged → member + identity, resumable) and deactivation consequences, legacy enrichment. Run: node branches/branch-store.test.js
+const { draftTokenOf } = require('../test/_draft-token');
 const assert = require('assert');
 const S = require('./branch-store');
 // LOGICAL TIME (Codex flakefix r1; standing rule: lease / TTL tests never read the wall clock): every lifecycle call made here runs
@@ -136,13 +137,13 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     const db = base();
     await S.createDraft(db, { input: INPUT, opId: 'op1', callerUid: 'own1', now: NOW });
     db.failAfter['brands/tb_brand'] = true;   // crash after identity (+ draft removed, one transaction) and the staged entry
-    await assert.rejects(S.materializeBranch(db, { rid: 'tb_brand_centro', location: LOC, now: NOW, callId: 'c1' }));
+    await assert.rejects(S.materializeBranch(db, { rid: 'tb_brand_centro', token: await draftTokenOf(db, 'tb_brand_centro'), location: LOC, now: NOW, callId: 'c1' }));
     const rec = db.get('brand_ops/tb_brand');
     assert.deepStrictEqual([rec.kind, rec.inputs.location, rec.step], ['materialize', LOC, 'identity'], 'durable inputs + the planned step recorded on the BRAND lock');
     assert.ok(rec.plan && rec.plan.identity && rec.plan.draft, 'the identity was planned under the lock and persisted before any write');
     assert.ok(db.get('restaurants/tb_brand_centro/identity'), 'identity committed before the crash');
     assert.strictEqual(db.get('restaurants/tb_brand_centro/draft'), null, 'the draft left in the SAME transaction as the identity was written');
-    const busy = await S.materializeBranch(db, { rid: 'tb_brand_centro', location: LOC, now: NOW + 1000, callId: 'c2' });
+    const busy = await S.materializeBranch(db, { rid: 'tb_brand_centro', token: await draftTokenOf(db, 'tb_brand_centro'), location: LOC, now: NOW + 1000, callId: 'c2' });
     assert.deepStrictEqual(busy, { ok: false, error: 'brand_busy', brand: 'tb_brand', holder: 'materialize', interrupted: false }, 'another call cannot take an unexpired lease');
     assert.deepStrictEqual((await S.createDraft(db, { input: { ...INPUT, location_name: 'Sur' }, opId: 'op9', callerUid: 'own1', now: NOW + 1000 })).error, 'brand_busy', 'ANY lifecycle op on the brand waits');
     const resumed = await S.resumeBranchOp(db, { rid: 'tb_brand_centro', now: NOW + S.LEASE_MS + 1000, callId: 'c3' });   // lease expired
@@ -152,22 +153,23 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     assert.strictEqual(db.get('restaurants/tb_brand_centro/draft'), null, 'draft deleted');
     assert.strictEqual(db.get('restaurants/tb_brand_centro/identity').active, false);
     assert.strictEqual(db.get('brand_ops/tb_brand'), null, 'finished op record cleared (the brand lock is free)');
-    assert.deepStrictEqual(await S.materializeBranch(db, { rid: 'tb_brand_centro', location: LOC, now: NOW, callId: 'c4' }), { ok: true, rid: 'tb_brand_centro', state: 'staged' }, 'a repeat is a no-op success (already matching)');
+    assert.deepStrictEqual(await S.materializeBranch(db, { rid: 'tb_brand_centro', token: await draftTokenOf(db, 'tb_brand_centro'), location: LOC, now: NOW, callId: 'c4' }), { ok: true, rid: 'tb_brand_centro', state: 'staged' }, 'a repeat is a no-op success (already matching)');
   }
   {
     const db = base();
     await S.createDraft(db, { input: INPUT, opId: 'op1', callerUid: 'own1', now: NOW });
     db.root.restaurants.tb_brand_centro.identity = { ...NORTE, location_name: 'Otro' };   // a foreign identity appeared
-    const r = await S.materializeBranch(db, { rid: 'tb_brand_centro', location: LOC, now: NOW, callId: 'c1' });
+    const r = await S.materializeBranch(db, { rid: 'tb_brand_centro', token: await draftTokenOf(db, 'tb_brand_centro'), location: LOC, now: NOW, callId: 'c1' });
     assert.deepStrictEqual(r, { ok: false, error: 'identity_conflict' }, 'never overwrites a different identity');
     assert.strictEqual(db.get('restaurants/tb_brand_centro/identity').location_name, 'Otro');
     const alert = db.get('dispatcher_alerts/branch_identity_conflict_tb_brand_centro');
     assert.deepStrictEqual({ ...alert, created_at: 0 }, { type: 'branch_identity_conflict', rid: 'tb_brand_centro', created_at: 0 });
     assert.ok(alert.created_at >= NOW && alert.created_at < NOW + 60000, 'stamped on the op\'s fresh clock (now + elapsed; Codex r1 P2-1)');
-    assert.deepStrictEqual(await S.materializeBranch(db, { rid: 'tb_brand_centro', location: LOC, now: NOW + 5, callId: 'c9' }), { ok: false, error: 'identity_conflict' });
+    assert.deepStrictEqual(await S.materializeBranch(db, { rid: 'tb_brand_centro', token: await draftTokenOf(db, 'tb_brand_centro'), location: LOC, now: NOW + 5, callId: 'c9' }), { ok: false, error: 'identity_conflict' });
     assert.strictEqual(db.get('dispatcher_alerts/branch_identity_conflict_tb_brand_centro').created_at, alert.created_at, 'alert is create-only (the first stamp is kept)');
-    assert.deepStrictEqual(await S.materializeBranch(db, { rid: 'tb_nothing', location: LOC, now: NOW, callId: 'c1' }), { ok: false, error: 'not_a_draft' });
-    const bad = await S.materializeBranch(fakeRtdb({ brands: { tb_brand: BRAND }, restaurants: { x: { draft: { ...INPUT, op_id: 'o' } } } }), { rid: 'x', location: LOC, now: NOW, callId: 'c1' });
+    assert.deepStrictEqual(await S.materializeBranch(db, { rid: 'tb_nothing', token: await draftTokenOf(db, 'tb_nothing'), location: LOC, now: NOW, callId: 'c1' }), { ok: false, error: 'not_a_draft' });
+    const badDb = fakeRtdb({ brands: { tb_brand: BRAND }, restaurants: { x: { draft: { ...INPUT, op_id: 'o' } } } });
+    const bad = await S.materializeBranch(badDb, { rid: 'x', token: await draftTokenOf(badDb, 'x'), location: LOC, now: NOW, callId: 'c1' });
     assert.deepStrictEqual(bad, { ok: false, error: 'bad_location', errors: ['service_bounds_unset'] }, 'no service bounds → refused');
   }
   // a malformed lock record (not written by any op — e.g. a manual console edit) fails CLOSED: the brand stays busy; resume refuses it
@@ -333,7 +335,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     assert.strictEqual(db.get('brands/tb_nueva'), null, 'no brand yet');
     assert.strictEqual((await S.createBrandWithDraft(db, args)).error, 'brand_busy', 'a re-run inside the crashed op\'s lease waits');
     assert.deepStrictEqual(await S.createBrandWithDraft(db, { ...args, now: NOW + S.LEASE_MS + 1 }), { ok: true, rid: 'tb_nueva_centro' }, 'a re-run after the lease resumes the same op (its original time kept)');
-    assert.deepStrictEqual(db.get('brands/tb_nueva'), { name: 'Nueva', active: true, locations: { tb_nueva_centro: 'staged' }, activation: { state: 'off', since: NOW }, projection_gen: 1 },
+    assert.deepStrictEqual(db.get('brands/tb_nueva'), { name: 'Nueva', active: true, locations: { tb_nueva_centro: 'staged' }, activation: { state: 'off', since: NOW }, projection_gen: 1, founding_rid: 'tb_nueva_centro' },
       'the brand is born OFF, listing its first branch — never empty');
     assert.deepStrictEqual(noInc(db.get('restaurants/tb_nueva_centro/draft')), { ...first, brand_id: 'tb_nueva', created_at: NOW, created_by: 'sherpa', op_id: 'create_tb_nueva' });
     const n0 = dataWrites(db).length;
@@ -342,7 +344,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     assert.deepStrictEqual(await S.createBrandWithDraft(db, { ...args, brandName: 'Otra' }), { ok: false, error: 'op_conflict' }, 'same op id, different payload');
     assert.deepStrictEqual(await S.createBrandWithDraft(db, { ...args, opId: 'other_op' }), { ok: false, error: 'brand_exists' }, 'another op cannot claim the new brand');
     assert.deepStrictEqual(checkMembership({ tb_nueva: db.get('brands/tb_nueva') }, {}).map((f) => f.code), ['identity_missing'], 'until materialized the draft rid has no identity (honest finding)');
-    const m = await S.materializeBranch(db, { rid: 'tb_nueva_centro', location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW, callId: 'c1' });
+    const m = await S.materializeBranch(db, { rid: 'tb_nueva_centro', token: await draftTokenOf(db, 'tb_nueva_centro'), location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW, callId: 'c1' });
     assert.deepStrictEqual(m, { ok: true, rid: 'tb_nueva_centro', state: 'staged' }, 'materialize: the brand step is already matching');
     assert.strictEqual(db.get('brands/tb_nueva/projection_gen'), 1, 'no second bump (already staged)');
     assert.deepStrictEqual(checkMembership({ tb_nueva: db.get('brands/tb_nueva') }, { tb_nueva_centro: db.get('restaurants/tb_nueva_centro/identity') }), [], 'consistent once materialized');

@@ -50,9 +50,13 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
   // REPLACED (3a payouts S8b, r5 §8 / Codex #613-6): the S11 FINAL blobs (fff47833 / 01beec61 / 6611fdc5) + ONLY the index-only node
   // ledger/payout/fiscal_queue .indexOn ["tried_at"] (proof: D4c-grill/NOTE-payouts-s8b-rules-pin.diff); 2e re-proves at compose.
   const B7_RULES = {
-    'xpizza-reference/database.rules.json': 'ad812ed26a74c8be9c5b697b082157c7ae64d00f',
-    'xpizza-reference/f2-narrow/N-full.rules.json': 'b5b97204f652d3b7829f0a71433637a31225381c',
-    'xpizza-reference/f2-narrow/N-human.rules.json': '36b03b155f005d6159d5afe25bb8f81b93211a7d',
+    // REPLACED (asm17, 2e): the asm17 composition (3a S11 + S8b index-only nodes over asm16) + G6 S2 (5f): the five server-only audit
+    // nodes (admin_audit, admin_audit_outbox, admin_audit_last, admin_audit_done, restaurants/$rid/audit_keys). Proven the PURE
+    // merge-file(ours 289756075, base e6ba1065e, S2 13a55a2ed) == staged: D4c-grill/asm17-assembly/proofs/rules-asm17-S2.json;
+    // the narrow files equal tools/f2-narrow-rules.js --write. S2 LANE blobs (6df02083 / 468a2c00 / 91493085) retired.
+    'xpizza-reference/database.rules.json': '2e68068504d9f3465bc532b10613f52ee5b81824',
+    'xpizza-reference/f2-narrow/N-full.rules.json': '675107f0880ad25bdee90c2ea88cf055eeb7f9bb',
+    'xpizza-reference/f2-narrow/N-human.rules.json': '3782060b83383cc8244eed4d13112b6edfaee943',
   };
   for (const f of ['xpizza-reference/database.rules.json', 'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']) {
     const base = cp.execFileSync('git', ['show', `${BASE}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });
