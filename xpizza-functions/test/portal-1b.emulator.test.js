@@ -16,6 +16,7 @@
 //   P3  a manager's three-group patch (phone + hours + prep) → ONE 200, ONE version bump; a STAFF caller (a real read-only role)
 //       through the same builder → 403 not_authorized, nothing written
 //   P4  W off → every portal write builder → 503 writes_disabled, nothing written
+const { draftTokenOf } = require('./_draft-token');
 const assert = require('assert');
 const http = require('http');
 const crypto = require('crypto');
@@ -124,7 +125,7 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
 
   // ── P2 E8 from the portal ──
   {
-    assert.strictEqual((await S.materializeBranch(db, { rid: 'marca_s_centro', location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: Date.now(), callId: 'materialize_p1b' })).ok, true);
+    assert.strictEqual((await S.materializeBranch(db, { rid: 'marca_s_centro', token: await draftTokenOf(db, 'marca_s_centro'), location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: Date.now(), callId: 'materialize_p1b' })).ok, true);
     await db.ref('menus/marca_s').set({ published: true });
     assert.ok((await S.activateBrand(db, { brandId: 'marca_s', open: [], now: Date.now(), readers: {} })).ok);
     class HttpsError extends Error { constructor(code, msg) { super(msg); this.code = code; } }

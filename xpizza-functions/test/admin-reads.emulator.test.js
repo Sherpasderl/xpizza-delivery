@@ -7,6 +7,7 @@
 require('./_emulator-required')('database', 'firestore');   // BEFORE any Admin import — refuses a production target
 process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-xpizza';
 
+const { draftTokenOf } = require('./_draft-token');
 const assert = require('assert');
 require('../lib/admin');
 const admin = require('firebase-admin');
@@ -72,8 +73,8 @@ const get = adminEndpoint(READS.ENDPOINTS.adminGetBrand);
     assert.deepStrictEqual(r.body, { brands: [{ brand_id: 'tb_zeta', name: 'Zeta', chip: 'draft', activation_state: 'off', ever_activated: false, generation: 1, branches: { total: 1, staged: 1, member: 0 }, owners: 0 }], next: null }, 'EMU-NEW: a draft-only brand');
     r = await get(deps(), req('t_admin', { brand_id: 'tb_zeta' }));
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
-    assert.deepStrictEqual(r.body.branches.map((b) => [b.rid, b.lifecycle, b.name, typeof b.draft_token, b.config]), [[c.rid, 'draft', 'Centro', 'string', { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'unconfigured' }]], 'EMU-NEW: the draft row');
-    const m = await S.materializeBranch(db, { rid: c.rid, location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: Date.now() });
+    assert.deepStrictEqual(r.body.branches.map((b) => [b.rid, b.lifecycle, b.name, typeof b.draft_token, b.config]), [[c.rid, 'draft', 'Centro', 'string', { whatsapp_copy: null, ready_time: null, source_rev: null, published_at: null, published_rev: null, saved_at: null, saved_by: null, drift: 'unconfigured' }]], 'EMU-NEW: the draft row');
+    const m = await S.materializeBranch(db, { rid: c.rid, token: await draftTokenOf(db, c.rid), location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: Date.now() });
     assert.ok(m.ok, `materialize: ${JSON.stringify(m)}`);
     r = await get(deps(), req('t_admin', { brand_id: 'tb_zeta' }));
     assert.deepStrictEqual([r.body.brand.chip, r.body.branches.map((b) => [b.lifecycle, b.identity_version, b.location.hub]), r.body.team], ['pending', [['staged', (await db.ref(`restaurants/${c.rid}/identity/version`).once('value')).val(), { lat: 15.51, lng: -88.03 }]], { owners: 0, managers: 0, people: 0 }], 'EMU-NEW: materialized ⇒ pending, a staged row');

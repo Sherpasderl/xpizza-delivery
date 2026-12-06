@@ -52,12 +52,30 @@ test('[PROVISIONAL] the exact write bodies: init carries both whole sections and
   assert.deepEqual(C.initBody('r1', { ...WA, ready_line: '  ¡Lista!  ' }, RT).value.whatsapp_copy.ready_line, '¡Lista!', 'trimmed');
 });
 
-test('[PROVISIONAL] a refused field lands on its step and field, whichever wire form the code takes', () => {
-  assert.deepEqual(C.invalidField({ error: 'platform_config_invalid:whatsapp_copy.ready_line' }), { step: 1, section: 'whatsapp_copy', field: 'ready_line' });
+test('[S2 PIN] a refused field is S2\'s { error: platform_config_invalid, field } and lands on its step and field; the provisional «code:field» form is gone', () => {
+  assert.deepEqual(C.invalidField({ error: 'platform_config_invalid', field: 'whatsapp_copy.ready_line' }), { step: 1, section: 'whatsapp_copy', field: 'ready_line' });
   assert.deepEqual(C.invalidField({ error: 'platform_config_invalid', field: 'ready_time.has_items_schema' }), { step: 2, section: 'ready_time', field: 'has_items_schema' });
-  assert.deepEqual(C.invalidField({ error: 'platform_config_invalid:ready_time' }), { step: 2, section: 'ready_time', field: null }, 'a whole-section refusal points at the step');
-  assert.equal(C.invalidField({ error: 'platform_config_invalid:rewards.goal' }), null, 'never a rewards field here');
+  assert.deepEqual(C.invalidField({ error: 'platform_config_invalid', field: 'ready_time' }), { step: 2, section: 'ready_time', field: null }, 'a whole-section refusal points at the step');
+  assert.equal(C.invalidField({ error: 'platform_config_invalid', field: 'rewards.goal' }), null, 'never a rewards field here');
+  assert.equal(C.invalidField({ error: 'platform_config_invalid:whatsapp_copy.ready_line' }), null, 'the provisional wire form is no longer read (5f S2 13a55a2ed)');
   assert.equal(C.invalidField({ error: 'stale' }), null);
+});
+
+// G6-c frame 1 + crop: the status line, drawn literally (advisor 12-05): Publicado ⇒ «· guardada por X <when> · la app usa esta versión»;
+// Cambios sin publicar ⇒ «· guardada <when> · la app sigue usando la versión M» (no «por»; M = published_rev; no clause if never projected)
+const SAVED = Date.UTC(2026, 10, 27, 22, 12);   // vie 27 nov 2026, 4:12 p. m. (Honduras)
+const TODAY = Date.UTC(2026, 11, 5, 16, 31);    // vie 5 dic, 10:31 a. m.
+test('[S2 REAL] the status line: chip, «Versión N» and the drawn sub-line from saved_at / saved_by / published_rev', () => {
+  const NBS = '\u00a0';
+  assert.deepEqual(C.statusLine(cfg({ source_rev: 4, saved_at: SAVED, saved_by: 'Daniel R.', published_rev: 4 }), TODAY),
+    { kind: 'published', chip: ['mint', 'Publicado'], version: `Versión${NBS}4`, sub: `· guardada por Daniel R. el vie${NBS}27${NBS}nov, 4:12${NBS}p.${NBS}m. · la app usa esta versión` });
+  assert.equal(C.statusLine(cfg({ source_rev: 5, saved_at: TODAY, saved_by: 'Daniel R.' }), TODAY + 3600e3).sub, `· guardada por Daniel R. hoy a las 10:31${NBS}a.${NBS}m. · la app usa esta versión`, 'the same Honduras day ⇒ «hoy a las»');
+  assert.equal(C.statusLine(cfg({ saved_at: SAVED, saved_by: null }), TODAY).sub, `· guardada por Sherpa el vie${NBS}27${NBS}nov, 4:12${NBS}p.${NBS}m. · la app usa esta versión`, 'no name ⇒ «Sherpa»');
+  assert.deepEqual(C.statusLine(cfg({ source_rev: 5, drift: 'behind', saved_at: TODAY, saved_by: 'Ana M.', published_rev: 4 }), TODAY + 60e3),
+    { kind: 'unpublished', chip: ['lav', 'Cambios sin publicar'], version: `Versión${NBS}5`, sub: `· guardada hoy a las 10:31${NBS}a.${NBS}m. · la app sigue usando la versión${NBS}4` });
+  assert.equal(C.statusLine(cfg({ source_rev: 1, drift: 'not_projected', saved_at: TODAY, saved_by: 'Ana M.', published_rev: null }), TODAY).sub, `· guardada hoy a las 10:31${NBS}a.${NBS}m.`, 'never projected ⇒ no «la app sigue usando» clause (advisor 12-05)');
+  assert.equal(C.statusLine(cfg({ saved_at: null, saved_by: null }), TODAY).sub, '· la app usa esta versión', 'no stamp ⇒ no «guardada» phrase, nothing guessed');
+  assert.equal(C.statusLine(cfg({ drift: 'source_invalid' }), TODAY), null, 'only the two drawn states have a line');
 });
 
 test('[PROVISIONAL] first-time steps: «Continuar» needs all three phrases; «Revisar» needs the minutes AND a chosen option', () => {

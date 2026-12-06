@@ -3,6 +3,7 @@
 // a synthetic brand `tb_brand` (ON: tb_sur member + tb_este staged + a draft), a LEGACY brand `x_leg`, and a second brand `tb_otra`.
 // Logical time only (the wall clock is disabled for the whole file).
 // Run: node portal/branch-lifecycle-core.test.js
+const { draftTokenOf } = require('../test/_draft-token');
 const assert = require('assert');
 const C = require('./branch-lifecycle-core');
 const S = require('../branches/branch-store');
@@ -254,7 +255,7 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
     db = world(); db.root.platform_config.service_bounds = { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 };
     const c1 = await C.createBranchDraftCore(deps(db), req('sherpaAdm', createBody()));
     assert.strictEqual(c1.body.state, 'draft');
-    const m = await S.materializeBranch(db, { rid: c1.body.rid, location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW + 500, clock: () => NOW + 500 });
+    const m = await S.materializeBranch(db, { rid: c1.body.rid, token: await draftTokenOf(db, c1.body.rid), location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW + 500, clock: () => NOW + 500 });
     assert.strictEqual(m.ok, true, JSON.stringify(m));
     r = await C.createBranchDraftCore(deps(db), req('sherpaAdm', createBody()));
     assert.deepStrictEqual(r, { status: 200, body: { rid: c1.body.rid, state: 'staged', version: 1 } }, 'R4-REPLAY-MATERIALIZED the current lifecycle + the identity token');

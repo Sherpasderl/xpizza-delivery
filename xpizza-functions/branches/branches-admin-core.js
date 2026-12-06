@@ -118,7 +118,7 @@ async function runBranchesAdmin({ rtdb, op, id, opts = {}, apply, nowMs: now, ca
     if (!plan.ok) { log(refusedLine({ error: 'bad_location', errors: plan.errors })); return 1; }
     log(show(`materialize ${id}`, apply, plan.identity));
     if (!apply) { log('(dry run — nothing written; add --apply)'); return 0; }
-    const r = await S.materializeBranch(rtdb, { rid: id, location, now, callId });
+    const r = await S.materializeBranch(rtdb, { rid: id, location, token: P.draftToken(draft), now, callId });   // G6 S2 D-5: bound to the draft just read (and shown) above
     if (!r.ok) { log(refusedLine(r)); return 1; }
     log(`branches-admin: ${id} is ${r.state}`);
     return publishAfter(rtdb, draft.brand_id, now, log);

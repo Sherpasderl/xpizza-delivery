@@ -7,6 +7,7 @@
 // identity) are seeded as the documents they are. The key-ordered page query runs against the real SDK in
 // test/admin-reads.emulator.test.js; here a shim gives the in-memory handle the same three query calls.
 // Run: node admin/admin-reads.test.js
+const { draftTokenOf } = require('../test/_draft-token');
 const assert = require('assert');
 const { fakeRtdb } = require('../test/_fake-rtdb-sdk');
 const { makeDb: makeFs } = require('../catalog/firestore-fake');
@@ -63,7 +64,7 @@ const must = (r, what) => { assert.ok(r && r.ok === true, `setup — ${what}: ${
 // the real writers, in the order an onboarding runs them
 let T = NOW;
 async function newBrand(db, brandId, name, branch = 'Centro') { return must(await S.createBrandWithDraft(db, { brandId, brandName: name, input: draftIn(brandId, branch), opId: `op_${brandId}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `create ${brandId}`).rid; }
-async function materialize(db, rid) { must(await S.materializeBranch(db, { rid, location: LOC, now: ++T, clock: () => T }), `materialize ${rid}`); }
+async function materialize(db, rid) { must(await S.materializeBranch(db, { rid, token: await draftTokenOf(db, rid), location: LOC, now: ++T, clock: () => T }), `materialize ${rid}`); }
 async function owner(db, brandId, uid, name = 'Dueña Uno') { must(await R.mutateRoster({ db, now: () => ++T }, brandId, CLI, { type: 'bootstrap_owner', uid, profile: { name, email: `${uid}@tb.example` } }), `owner ${uid}`); }
 async function manager(db, brandId, ownerUid, uid, rids) { must(await R.mutateRoster({ db, now: () => ++T }, brandId, { kind: 'owner', uid: ownerUid }, { type: 'grant_manager', uid, rids }), `manager ${uid}`); }
 async function activate(db, brandId, rid) {
@@ -95,16 +96,16 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
 
 (async () => {
   // ═══ 1. the wrapper ═══
-  await cell('ADM-WRITER-REFUSED: a writer cannot be registered — with or without an audit spec — until the audit step exists; a spec with no kind, name, parse or core is refused', async (L) => {
+  await cell('ADM-WRITER-REFUSED: a writer cannot be registered without its audit spec (the audited path: admin/admin-writes.test.js); a spec with no kind, name, parse or core is refused', async (L) => {
     const base = { name: 'adminSetThing', parse: () => ({ ok: true, args: {} }), core: async () => ({ status: 200, body: {} }) };
     assert.throws(() => adminEndpoint({ ...base, kind: 'write' }), /is a writer/, `🔴 ${L}: no audit spec`);
-    assert.throws(() => adminEndpoint({ ...base, kind: 'write', audit: { op: 'x', target: () => ({}), summary: () => ({}) } }), /is a writer/, `🔴 ${L}: an audit spec does not admit it either — the step is not built`);
+    assert.throws(() => adminEndpoint({ ...base, kind: 'write', audit: { op: 'x', target: () => ({}), summary: () => ({}) } }), /is a writer/, `🔴 ${L}: an incomplete audit spec (no proof store, no target path) does not admit it`);
     assert.throws(() => adminEndpoint({ ...base }), /must declare kind/, `🔴 ${L}: no kind`);
     assert.throws(() => adminEndpoint({ ...base, kind: 'read', name: '' }), /a name is required/, `🔴 ${L}: no name`);
     assert.throws(() => adminEndpoint({ ...base, kind: 'read', core: null }), /needs parse and core/, `🔴 ${L}: no core`);
     assert.throws(() => adminEndpoint({ ...base, kind: 'read', parse: null }), /needs parse and core/, `🔴 ${L}: no parse`);
     assert.strictEqual(typeof adminEndpoint({ ...base, kind: 'read' }), 'function', `🔴 ${L}: a read registers`);
-    assert.deepStrictEqual(Object.values(READS.ENDPOINTS).map((e) => e.kind), ['read', 'read'], `🔴 ${L}: this slice registers reads only`);
+    assert.deepStrictEqual(Object.values(READS.ENDPOINTS).map((e) => e.kind), ['read', 'read'], `🔴 ${L}: the two «Restaurantes» reads are reads`);
   });
   await cell('ADM-ORDER: method, then the gate, then the body, then the core — each answers before the next step reads anything', async (L) => {
     for (const ep of [list, get]) {
@@ -303,7 +304,7 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
   });
 
   // ═══ 4. adminGetBrand ═══
-  const CONFIG_KEYS = ['config', 'config.drift', 'config.ready_time', 'config.source_rev', 'config.whatsapp_copy'];
+  const CONFIG_KEYS = ['config', 'config.drift', 'config.published_at', 'config.published_rev', 'config.ready_time', 'config.saved_at', 'config.saved_by', 'config.source_rev', 'config.whatsapp_copy'];
   const LOC_KEYS = ['location', 'location.address_line', 'location.address_reference', 'location.hub', 'location.hub.lat', 'location.hub.lng', 'location.zone_radius_km'];
   await cell('ADM-GET: a brand with a draft, a materialized branch and an open one — each branch row by lifecycle, the tokens the writes will bind to, the counts of the team', async (L) => {
     const db = mk(); const fs = makeFs();
@@ -322,8 +323,8 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
     assert.deepStrictEqual(C.location, { address_line: 'Blvd 1', address_reference: null, hub: { lat: 15.51, lng: -88.03 }, zone_radius_km: db.get(`restaurants/${centro}/identity/delivery_radius_km`) }, `🔴 ${L}: location`);
     assert.deepStrictEqual([N.lifecycle, N.name, N.identity_version, N.off_since], ['staged', 'Norte', db.get(`restaurants/${norte}/identity/version`), null], `🔴 ${L}: the materialized branch`);
     assert.deepStrictEqual([D.lifecycle, D.name, D.draft_token], ['draft', 'Sur', require('../branches/branch-ops').draftToken(db.get(`restaurants/${sur}/draft`))], `🔴 ${L}: the draft carries its token`);
-    assert.deepStrictEqual(uniq(keysDeep(D)), uniq(['rid', 'lifecycle', 'name', 'draft_token', ...CONFIG_KEYS]), `🔴 ${L}: a draft row's keys`);
-    for (const b of [C, N]) assert.deepStrictEqual(uniq(keysDeep(b)), uniq(['rid', 'lifecycle', 'name', 'identity_version', 'off_since', ...LOC_KEYS, ...CONFIG_KEYS]), `🔴 ${L}: ${b.rid} row keys (no live-order count: the writes refuse branch_has_live_orders themselves)`);
+    assert.deepStrictEqual(uniq(keysDeep(D)), uniq(['rid', 'lifecycle', 'name', 'draft_token', 'is_founding', ...CONFIG_KEYS]), `🔴 ${L}: a draft row's keys`);
+    for (const b of [C, N]) assert.deepStrictEqual(uniq(keysDeep(b)), uniq(['rid', 'lifecycle', 'name', 'identity_version', 'off_since', 'is_founding', ...LOC_KEYS, ...CONFIG_KEYS]), `🔴 ${L}: ${b.rid} row keys (no live-order count: the writes refuse branch_has_live_orders themselves)`);
     assert.deepStrictEqual(uniq(Object.keys(r.body)), ['branches', 'brand', 'team'], `🔴 ${L}: no owner_invite / rewards / last_change key yet — absent, not null`);
     const flat = JSON.stringify(r.body);
     for (const leak of ['Dueña Uno', 'ownerAA', 'mgr001', '@tb.example', '+50499990000']) assert.ok(!flat.includes(leak), `🔴 ${L}: no person, contact or phone («${leak}»)`);
@@ -343,16 +344,16 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
     const centro = await newBrand(db, 'tb_gama', 'Gama', 'Centro'); await materialize(db, centro);
     const norte = must(await S.createDraft(db, { input: draftIn('tb_gama', 'Norte'), opId: 'op_norte', callerUid: 'tbadmin', now: ++T, clock: () => T }), 'draft').rid; await materialize(db, norte);
     const cfgOf = async (rid) => (await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }))).body.branches.find((b) => b.rid === rid).config;
-    assert.deepStrictEqual(await cfgOf(centro), { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'unconfigured' }, `🔴 ${L}: no source yet`);
+    assert.deepStrictEqual(await cfgOf(centro), { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'unconfigured', published_at: null, published_rev: null, saved_at: null, saved_by: null }, `🔴 ${L}: no source yet`);
     await configure(db, fs, centro, CFG({ rewards: PUNCH }));
-    assert.deepStrictEqual(await cfgOf(centro), { whatsapp_copy: CFG().whatsapp_copy, ready_time: CFG().ready_time, source_rev: 1, drift: 'in_sync' }, `🔴 ${L}: in sync at rev 1`);
-    assert.deepStrictEqual(await cfgOf(norte), { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'unconfigured' }, `🔴 ${L}: the sibling branch has its OWN config`);
+    assert.deepStrictEqual(await cfgOf(centro), { whatsapp_copy: CFG().whatsapp_copy, ready_time: CFG().ready_time, source_rev: 1, drift: 'in_sync', published_at: T, published_rev: 1, saved_at: T - 1, saved_by: null }, `🔴 ${L}: in sync at rev 1 (published when the generator ran — S2)`);
+    assert.deepStrictEqual(await cfgOf(norte), { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'unconfigured', published_at: null, published_rev: null, saved_at: null, saved_by: null }, `🔴 ${L}: the sibling branch has its OWN config`);
     await configure(db, fs, centro, CFG({ rewards: PUNCH, ready_time: { cold_start_min: 25, has_items_schema: true } }), { generate: false, expectedVersion: 1 });
-    assert.deepStrictEqual(await cfgOf(centro), { whatsapp_copy: CFG().whatsapp_copy, ready_time: { cold_start_min: 25, has_items_schema: true }, source_rev: 2, drift: 'behind' }, `🔴 ${L}: saved, not yet projected`);
+    assert.deepStrictEqual(await cfgOf(centro), { whatsapp_copy: CFG().whatsapp_copy, ready_time: { cold_start_min: 25, has_items_schema: true }, source_rev: 2, drift: 'behind', published_at: T - 1, published_rev: 1, saved_at: T, saved_by: null }, `🔴 ${L}: saved, not yet projected (last published at rev 1)`);
     const whole = JSON.stringify((await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }))).body);
     for (const leak of ['rewards', 'earn', 'redemption', 'pizza individual gratis']) assert.ok(!whole.includes(leak), `🔴 ${L}: no rewards economics in the admin brand read («${leak}»)`);
     await SRC.sourceRef(fs, norte).set({ schema_version: 1, version: 1, fields: { whatsapp_copy: 7 } });   // a source the schema refuses
-    assert.deepStrictEqual(await cfgOf(norte), { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'source_invalid' }, `🔴 ${L}: an invalid source is named, never served`);
+    assert.deepStrictEqual(await cfgOf(norte), { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'source_invalid', published_at: null, published_rev: null, saved_at: null, saved_by: null }, `🔴 ${L}: an invalid source is named, never served`);
   });
   await cell('ADM-GET-CONFIG-ONE-SNAPSHOT: a config edit landing while the brand is being read never yields fields of one revision with the drift of another', async (L) => {
     const db = mk(); const fs = makeFs();
@@ -364,7 +365,9 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
     const cfg = (await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }))).body.branches[0].config;
     db.onRead = null;
     assert.strictEqual(fired, 1, 'setup — the edit landed mid-read');
-    assert.deepStrictEqual(cfg, { whatsapp_copy: CFG().whatsapp_copy, ready_time: CFG().ready_time, source_rev: 1, drift: 'in_sync' }, `🔴 ${L}: revision 1's fields with revision 1's state`);
+    assert.strictEqual(typeof cfg.published_at, 'number', `🔴 ${L}: published (S2)`);
+    assert.strictEqual(typeof cfg.saved_at, 'number', `🔴 ${L}: saved`);
+    assert.deepStrictEqual({ ...cfg, published_at: undefined, saved_at: undefined }, { whatsapp_copy: CFG().whatsapp_copy, ready_time: CFG().ready_time, source_rev: 1, drift: 'in_sync', published_at: undefined, published_rev: 1, saved_at: undefined, saved_by: null }, `🔴 ${L}: revision 1's fields with revision 1's state`);
     const next = (await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }))).body.branches[0].config;
     assert.deepStrictEqual([next.source_rev, next.drift], [2, 'behind'], `🔴 ${L}: the next read shows revision 2, behind`);
   });

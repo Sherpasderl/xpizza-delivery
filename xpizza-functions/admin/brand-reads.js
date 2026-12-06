@@ -10,10 +10,10 @@
 //     `owners` is a COUNT (rule 20). No readiness here: the summary arrives with the activation evaluator (S5).
 //   adminGetBrand({ brand_id })  → 200 { brand, branches, team } | 404 not_found | 409 brand_invalid | 409 brand_too_large
 //     brand    { brand_id, name, chip, activation_state, ever_activated, generation }
-//     branches [{ rid, lifecycle: 'draft', name, draft_token, config }
-//               | { rid, lifecycle: 'staged' | 'inactive' | 'active', name, identity_version, location, off_since, config }
+//     branches [{ rid, lifecycle: 'draft', name, is_founding, draft_token, config }
+//               | { rid, lifecycle: 'staged' | 'inactive' | 'active', name, is_founding, identity_version, location, off_since, config }
 //               | { rid, lifecycle: 'retired', name }]                 sorted by rid
-//     config   { whatsapp_copy, ready_time, source_rev, drift }       per branch; never the rewards section (economics: the brand's, B6)
+//     config   { whatsapp_copy, ready_time, source_rev, saved_at, saved_by, drift, published_at, published_rev }       per branch; never the rewards section (economics: the brand's, B6)
 //     team     { owners, managers, people }                            COUNTS; people = distinct persons (an owner may also manage); no name or contact
 //
 // THE CHIP (owner-approved drawing G6-a v5, frames 8–9; advisor ruling 2026-12-02) — derived HERE so no client computes it:
@@ -113,9 +113,17 @@ const parseGet = (body) => (exactBody(body, ['brand_id']) && F1.isBrandId(body.b
 // and one projection read; the state is derived from that same source snapshot, so the fields and `drift` never describe two revisions.
 async function configOf({ db, fs }, rid) {
   let src;
-  try { src = await readPlatformSource(fs, rid); } catch (_) { return { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'source_invalid' }; }
-  const drift = driftState(src, await readProjection(db, rid));
-  return { whatsapp_copy: src ? src.fields.whatsapp_copy : null, ready_time: src ? src.fields.ready_time : null, source_rev: src ? src.version : null, drift };
+  let invalid = false;
+  try { src = await readPlatformSource(fs, rid); } catch (_) { invalid = true; }
+  const proj = await readProjection(db, rid);   // AFTER the source, as before S2: the one projection read `drift`, `published_at` and `published_rev` come from
+  const published_at = proj !== null && typeof proj === 'object' && Number.isFinite(proj.generated_at) ? proj.generated_at : null;   // when the generator last wrote the projection; null = not projected
+  // the source revision the app is running on («… la app sigue usando la versión N»); null = not projected (a node holding only audit keys included: it has no revision)
+  const published_rev = proj !== null && typeof proj === 'object' && Number.isSafeInteger(proj.source_version) ? proj.source_version : null;
+  if (invalid) return { whatsapp_copy: null, ready_time: null, source_rev: null, saved_at: null, saved_by: null, drift: 'source_invalid', published_at, published_rev };
+  const drift = driftState(src, proj);
+  return { whatsapp_copy: src ? src.fields.whatsapp_copy : null, ready_time: src ? src.fields.ready_time : null, source_rev: src ? src.version : null,
+    saved_at: src ? src.saved_at : null, saved_by: src ? src.saved_by : null,   // «Versión N · guardada por … el …»: the stamp of the save that wrote source_rev (saved_by: a display name or null ⇒ «Sherpa»)
+    drift, published_at, published_rev };
 }
 
 async function getBrandCore({ db, fs }, { brandId }) {
@@ -129,14 +137,17 @@ async function getBrandCore({ db, fs }, { brandId }) {
   const staged = by(rec, 'staged').filter((rid) => !draftRids.has(rid));
   const f = { head: headOf(brandId, rec, staged.length), drafts, staged, members: by(rec, 'member'), retired: by(rec, 'retired') };
   const branches = [];
+  // «Primera sucursal · siempre incluida»: the brand record's own founding_rid — present only until the brand's first activation
+  // (brands/brand-model.js). Never creation order, never the position in this list.
+  const founding = (rid) => typeof rec.founding_rid === 'string' && rec.founding_rid === rid;
   for (const { rid, draft } of f.drafts) {
-    branches.push({ rid, lifecycle: 'draft', name: text(draft.location_name), draft_token: P.draftToken(draft), config: await configOf({ db, fs }, rid) });
+    branches.push({ rid, lifecycle: 'draft', name: text(draft.location_name), is_founding: founding(rid), draft_token: P.draftToken(draft), config: await configOf({ db, fs }, rid) });
   }
   for (const rid of [...f.staged, ...f.members]) {
     const identity = await val(db, `restaurants/${rid}/identity`);
     if (!isObj(identity)) { const e = new Error('identity_missing'); e.code = 'identity_missing'; throw e; }   // a listed branch with no identity: an outage, never a guessed row
     const staged = rec.locations[rid] === 'staged';
-    branches.push({ rid, lifecycle: staged ? 'staged' : (identity.active === true ? 'active' : 'inactive'), name: text(identity.location_name),
+    branches.push({ rid, lifecycle: staged ? 'staged' : (identity.active === true ? 'active' : 'inactive'), name: text(identity.location_name), is_founding: founding(rid),
       identity_version: Number.isInteger(identity.version) ? identity.version : null, location: locationOf(identity),
       off_since: !staged && identity.active !== true && Number.isFinite(identity.active_changed_at) ? identity.active_changed_at : null,
       config: await configOf({ db, fs }, rid) });

@@ -1,10 +1,17 @@
-// «Configuración de plataforma» (G6-c frames 1, 3, 4 + G6-e E5) — the pure decisions. PROVISIONAL wire (5f 12-02):
-// read = adminGetBrand branches[i].config = { whatsapp_copy, ready_time, source_rev, drift } (S1, firm);
-// writes = adminInitConfig / adminSetConfigSection (S2, bodies + refusals firm, success body NOT: always re-read after a write).
+// «Configuración de plataforma» (G6-c frames 1, 3, 4 + G6-e E5) — the pure decisions. Wire = 5f S2 (13a55a2ed):
+// read = adminGetBrand branches[i].config = { whatsapp_copy, ready_time, source_rev, saved_at, saved_by, drift, published_at, published_rev };
+// writes = adminInitConfig / adminSetConfigSection / adminPublishConfig → { ok, source_rev, outcome }; the page always re-reads after a write.
 // Field rules mirror xpizza-functions/platform-config/schema.js exactly: JS .length (UTF-16 units), refused < > U+0000–U+001F U+007F.
 // Rewards is NOT here: B6 is undecided, so the portal builds nothing for it.
 
+import { dateText } from './restaurantes-logic.js';
+import { clock12 } from './portal-time.js';
+
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const NB = '\u00a0';
+const HN_OFFSET_MS = 6 * 3600 * 1000;
+const hnDay = (ms) => Math.floor((ms - HN_OFFSET_MS) / 86400000);
+const isMs = (v) => Number.isSafeInteger(v) && v > 0;
 
 // ── the overview state (frame 1 note 2; E5 note 1) — from the server's drift, never computed ───────────────────────────
 const PUBLISHED = new Set(['in_sync']);
@@ -20,6 +27,26 @@ export function configStateOf(config) {
   if (PUBLISHED.has(d)) return { kind: 'published', rev: config.source_rev };
   if (UNPUBLISHED.has(d)) return { kind: 'unpublished', rev: config.source_rev };
   return { kind: 'unknown' };
+}
+
+// ── the status line (G6-c frame 1 + crop, drawn literally — advisor 12-05) ─────────────────────────────────────────────
+// Publicado:            «Versión N» «· guardada por X <when> · la app usa esta versión»      (saved_by null ⇒ «Sherpa»)
+// Cambios sin publicar: «Versión N» «· guardada <when> · la app sigue usando la versión M»   (M = published_rev; never projected ⇒ no clause)
+// <when> = «hoy a las 10:31 a. m.» on the same Honduras day as `now`, else «el jue 27 nov, 4:12 p. m.»; no saved_at ⇒ no «guardada» phrase.
+export function statusLine(config, now) {
+  const st = configStateOf(config);
+  if (st.kind !== 'published' && st.kind !== 'unpublished') return null;
+  const at = isMs(config.saved_at) ? config.saved_at : null;
+  const when = at === null ? null : isMs(now) && hnDay(at) === hnDay(now) ? `hoy a las ${clock12(at)}` : `el ${dateText(at)}`;
+  const parts = [];
+  if (st.kind === 'published') {
+    if (when) parts.push(`guardada por ${typeof config.saved_by === 'string' && config.saved_by ? config.saved_by : 'Sherpa'} ${when}`);
+    parts.push('la app usa esta versión');
+  } else {
+    if (when) parts.push(`guardada ${when}`);
+    if (Number.isSafeInteger(config.published_rev) && config.published_rev >= 1) parts.push(`la app sigue usando la versión${NB}${config.published_rev}`);
+  }
+  return { kind: st.kind, chip: st.kind === 'published' ? ['mint', 'Publicado'] : ['lav', 'Cambios sin publicar'], version: `Versión${NB}${st.rev}`, sub: parts.length ? `· ${parts.join(' · ')}` : '' };
 }
 
 // ── the row values, as data ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -67,13 +94,10 @@ export function sectionBody(rid, section, value, expectedRev) {
   return { rid, section, value: section === 'whatsapp_copy' ? waValue(value) : rtValue(value), expected_rev: expectedRev };
 }
 
-// ── a refused field → its step and field (both wire forms until S2 pins one) ────────────────────────────────────────────
+// ── a refused field → its step and field: S2's 400 { error: 'platform_config_invalid', field } ───────────────────────────
 export function invalidField(body) {
-  if (!isObj(body) || typeof body.error !== 'string') return null;
-  let path = null;
-  if (body.error.startsWith('platform_config_invalid:')) path = body.error.slice('platform_config_invalid:'.length);
-  else if (body.error === 'platform_config_invalid' && typeof body.field === 'string') path = body.field;
-  if (!path) return null;
+  if (!isObj(body) || body.error !== 'platform_config_invalid' || typeof body.field !== 'string') return null;
+  const path = body.field;
   const [section, field = null] = path.split('.');
   if (!SECTIONS.includes(section)) return null;
   return { step: section === 'whatsapp_copy' ? 1 : 2, section, field };

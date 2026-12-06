@@ -3128,13 +3128,13 @@
 .rs .rs-seg button{padding:9px 16px;border:none;background:none;font:inherit;font-size:13px;font-weight:650;color:var(--mute);cursor:pointer;min-height:40px;white-space:nowrap}
 .rs .rs-seg button+button{border-left:1px solid var(--line)}
 .rs .rs-seg button.rs-segon{background:var(--tint2);color:var(--accent)}
-.rs .rs-cstatus{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;border:1px solid;font-size:13px;margin-top:16px;flex-wrap:wrap}
-.rs .rs-cstatus svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.rs .rs-cstatus>div{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+/* the published-state line (G6-c frame 1 + crop, drawn literally) */
+.rs .rs-cstatus{display:inline-flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;border:1px solid var(--line2);background:var(--board-2);font-size:13px;margin-top:14px;max-width:100%;flex-wrap:wrap}
 .rs .rs-cstatus b{font-weight:750}
-.rs .rs-cstatus .rs-sub{color:var(--mute);font-size:12.5px}
-.rs .rs-cstatus.rs-mint{border-color:var(--mint-line);background:var(--mint-soft);color:var(--mint-text)}
-.rs .rs-cstatus.rs-lav{border-color:var(--lav-line);background:var(--lav-soft);color:var(--lav-text)}
+.rs .rs-cstatus .rs-sub{color:var(--mute);font-size:12.5px;font-variant-numeric:tabular-nums}
+.rs .rs-cstatus.rs-drift{background:var(--lav-soft);border-color:var(--lav-line)}
+.rs .rs-cstatus .rs-act{margin-left:4px}
+.rs .rs-cstatus+.rs-refuse{margin-top:14px}
 .rs .rs-crow{display:grid;grid-template-columns:200px minmax(0,1fr) auto;gap:16px;align-items:center;width:100%;padding:16px 0;border:none;border-bottom:1px solid var(--line2);background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer;min-height:60px}
 .rs .rs-crow .rs-t{min-width:0;display:flex;flex-direction:column;gap:2px}
 .rs .rs-crow .rs-t b{font-size:14.5px;font-weight:700;letter-spacing:-.01em}
@@ -3186,6 +3186,7 @@
   .rs .rs-steps.rs-three{display:flex;flex-wrap:wrap}
   .rs .rs-steps.rs-three .rs-step{flex:1 1 40%}
   .rs .rs-choice{grid-template-columns:1fr}
-  .rs .rs-cstatus .rs-btn{width:100%;justify-content:center}
+  .rs .rs-cstatus{flex-direction:column;align-items:flex-start;gap:4px}
+  .rs .rs-cstatus .rs-act{margin-left:0}
 }
 .rs .rs-cgate{font-size:12.5px;color:var(--mute);margin-top:8px;line-height:1.5;text-wrap:pretty}

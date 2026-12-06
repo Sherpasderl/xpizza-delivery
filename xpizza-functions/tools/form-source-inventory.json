@@ -90,6 +90,7 @@
     "xpizza-functions/addproduct-wiring.guard.test.js",
     "xpizza-functions/address-autofill-recheckout.test.js",
     "xpizza-functions/admin/admin-reads.test.js",
+    "xpizza-functions/admin/admin-writes.test.js",
     "xpizza-functions/alertsan-wiring.guard.test.js",
     "xpizza-functions/area-wiring.guard.test.js",
     "xpizza-functions/audience-wiring.guard.test.js",
@@ -421,6 +422,7 @@
     "xpizza-functions/test/add-product.emulator.test.js",
     "xpizza-functions/test/address-area.emulator.test.js",
     "xpizza-functions/test/admin-reads.emulator.test.js",
+    "xpizza-functions/test/admin-writes.emulator.test.js",
     "xpizza-functions/test/availability-reset.emulator.test.js",
     "xpizza-functions/test/backfill-identities.emulator.test.js",
     "xpizza-functions/test/brand-hub-assign.emulator.test.js",
@@ -634,6 +636,7 @@
     "xpizza-functions/addproduct-b-wiring.guard.test.js",
     "xpizza-functions/addproduct-wiring.guard.test.js",
     "xpizza-functions/admin/admin-reads.test.js",
+    "xpizza-functions/admin/admin-writes.test.js",
     "xpizza-functions/alertsan-wiring.guard.test.js",
     "xpizza-functions/area-wiring.guard.test.js",
     "xpizza-functions/audience-wiring.guard.test.js",
@@ -921,6 +924,7 @@
     "xpizza-functions/test/add-product.emulator.test.js",
     "xpizza-functions/test/address-area.emulator.test.js",
     "xpizza-functions/test/admin-reads.emulator.test.js",
+    "xpizza-functions/test/admin-writes.emulator.test.js",
     "xpizza-functions/test/backfill-identities.emulator.test.js",
     "xpizza-functions/test/brand-hub-assign.emulator.test.js",
     "xpizza-functions/test/c2a-addressing.emulator.test.js",
@@ -1174,6 +1178,7 @@
     "xpizza-functions/addproduct-wiring.guard.test.js",
     "xpizza-functions/address-autofill-recheckout.test.js",
     "xpizza-functions/admin/admin-reads.test.js",
+    "xpizza-functions/admin/admin-writes.test.js",
     "xpizza-functions/alertsan-wiring.guard.test.js",
     "xpizza-functions/area-wiring.guard.test.js",
     "xpizza-functions/audience-wiring.guard.test.js",
@@ -1503,6 +1508,7 @@
     "xpizza-functions/test/add-product.emulator.test.js",
     "xpizza-functions/test/address-area.emulator.test.js",
     "xpizza-functions/test/admin-reads.emulator.test.js",
+    "xpizza-functions/test/admin-writes.emulator.test.js",
     "xpizza-functions/test/backfill-identities.emulator.test.js",
     "xpizza-functions/test/brand-hub-assign.emulator.test.js",
     "xpizza-functions/test/c2a-addressing.emulator.test.js",
@@ -1710,6 +1716,7 @@
     "xpizza-functions/addproduct-b-wiring.guard.test.js",
     "xpizza-functions/addproduct-wiring.guard.test.js",
     "xpizza-functions/admin/admin-reads.test.js",
+    "xpizza-functions/admin/admin-writes.test.js",
     "xpizza-functions/alertsan-wiring.guard.test.js",
     "xpizza-functions/area-wiring.guard.test.js",
     "xpizza-functions/audience-wiring.guard.test.js",
@@ -2002,6 +2009,7 @@
     "xpizza-functions/test/add-product.emulator.test.js",
     "xpizza-functions/test/address-area.emulator.test.js",
     "xpizza-functions/test/admin-reads.emulator.test.js",
+    "xpizza-functions/test/admin-writes.emulator.test.js",
     "xpizza-functions/test/backfill-identities.emulator.test.js",
     "xpizza-functions/test/brand-hub-assign.emulator.test.js",
     "xpizza-functions/test/c2a-addressing.emulator.test.js",
@@ -2681,8 +2689,11 @@
   "xpizza-functions/access/platform-admin.js",
   "xpizza-functions/access/team-http-core.js",
   "xpizza-functions/access/team-http.js",
+  "xpizza-functions/admin/branch-writes.js",
   "xpizza-functions/admin/brand-reads.js",
+  "xpizza-functions/admin/config-writes.js",
   "xpizza-functions/admin/endpoint.js",
+  "xpizza-functions/admin/preview-messages.js",
   "xpizza-functions/catalog/add-product-io.js",
   "xpizza-functions/catalog/candidate-validate.js",
   "xpizza-functions/catalog/catalog-context.js",
@@ -3204,9 +3215,14 @@
   "account-lib.js",
   "address-area.js",
   "address-book.js",
+  "admin/audit-proof.js",
+  "admin/audit.js",
+  "admin/branch-writes.js",
   "admin/brand-reads.js",
+  "admin/config-writes.js",
   "admin/endpoint.js",
   "admin/functions.js",
+  "admin/preview-messages.js",
   "alert-prune.js",
   "arrived-notify.js",
   "assign-hub.js",
@@ -3702,7 +3718,23 @@
    "pins": [],
    "lifts": []
   },
+  "admin/audit-proof.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/audit.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/branch-writes.js": {
+   "pins": [],
+   "lifts": []
+  },
   "admin/brand-reads.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/config-writes.js": {
    "pins": [],
    "lifts": []
   },
@@ -3711,6 +3743,10 @@
    "lifts": []
   },
   "admin/functions.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/preview-messages.js": {
    "pins": [],
    "lifts": []
   },

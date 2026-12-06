@@ -46,9 +46,12 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
   // asm16-assembly/prove-rules.js (proofs/). Members composed here: B7 d6a7f4ba1 (5f) + payouts S5+S8 7f7052d4c (3a, one tip; proofs/rules-B7-S5-S8.json). One entry per file,
   // REPLACED (never accumulated) when another member composes in. Any other rules change stays red; never re-based to «whatever HEAD has».
   const B7_RULES = {
-    'xpizza-reference/database.rules.json': '4d8b46a6bf2070900419831baf9d05d147604afa',
-    'xpizza-reference/f2-narrow/N-full.rules.json': '68a796bc4c951f4925b1225c4d684040aad69cc1',
-    'xpizza-reference/f2-narrow/N-human.rules.json': 'a86683101af8c31d8f8fa40ddac5bbdeb8ae4270',
+    // + G6 S2 (5f): the five server-only audit nodes (admin_audit, admin_audit_outbox, admin_audit_last, admin_audit_done,
+    // restaurants/$rid/audit_keys) on top of the composition above; the narrow files regenerated (tools/f2-narrow-rules.js --write).
+    // LANE blob — the assembly re-proves and replaces it when S2 composes in.
+    'xpizza-reference/database.rules.json': '6df0208389d8da5124090d1236e5e185adb5b7bb',
+    'xpizza-reference/f2-narrow/N-full.rules.json': '468a2c00345975486fc1b7fc3e77e00cc38f2233',
+    'xpizza-reference/f2-narrow/N-human.rules.json': '91493085746dceaf465fb15d0276ad2e53b3ecde',
   };
   for (const f of ['xpizza-reference/database.rules.json', 'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']) {
     const base = cp.execFileSync('git', ['show', `${BASE}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });
