@@ -40,13 +40,13 @@ function counted(db) {
 }
 // ONE CLI run ⇒ { code, out: [lines], err: [lines] }
 let seq = 0;
-async function run(db, c, cmd, argv, { ref = REF, line = null, owner = OWNER, holder = null } = {}) {
+async function run(db, c, cmd, argv, { ref = REF, line = null, owner = OWNER, holder = null, onLine = null, owners = [OWNER] } = {}) {
   const out = []; const err = [];
   const code = await CLI[cmd === 'batch' ? 'runBatchCli' : 'runConfirmCli']({
     argv: ['--project', 'xpizza-delivery', '--payee', PAYEE, ...argv],
-    resolvePrincipalInfo: async () => ({ email: owner, source: 'user_token' }), owners: [OWNER],
+    resolvePrincipalInfo: async () => ({ email: owner, source: 'user_token' }), owners,
     getDb: () => db, clock: () => c.t, holder: holder || `h${++seq}`,
-    readSecret: async () => ref, readLine: async () => line,
+    readSecret: async () => ref, readLine: async (q) => { if (onLine) await onLine(q); return line; },
     out: (s) => out.push(s), err: (s) => err.push(s) });
   return { code, out, err };
 }
@@ -1219,4 +1219,122 @@ test('BANK-MISSING: no current payee record with a bank ⇒ blocked bank_missing
   const dry = await run(db, c, 'batch', []);
   assert.ok(dry.out.some((x) => x.includes('blocked bank_missing')), `🔴 BANK-MISSING (${dry.out.join(' | ')} ${dry.err.join(' | ')})`);
   assert.strictEqual(state(db), null, 'nothing written');
+});
+
+// ══ CODEX #679 FOLD (advisor 12-05) ══════════════════════════════════════════════════════════════════════════════════════════
+// P1 (rule 17): a pending claim's frozen op instruction must BE the frozen batch's disbursement (amount, accounts, payee, batch, its own
+// claim time after the paid weeks) — checked BEFORE the op is created or paid_through moves; a mismatch is HELD + alerted, never paid
+const TAMPER = [
+  ['AMOUNT', (o) => { o.lines = [{ account: 'restaurant_payable', dr: 1 }, { account: 'bank', cr: 1 }]; }],
+  ['ACCOUNTS', (o) => { const x = o.lines[0].dr; o.lines = [{ account: 'restaurant_payable', dr: x }, { account: 'cash_at_sherpa', cr: x }]; }],
+  ['PAYEE', (o) => { o.payee_id = 'p_' + 'b'.repeat(16); }],
+  ['BATCH', (o) => { o.source_ref = 'f'.repeat(32); o.links = { batch_id: 'f'.repeat(32) }; }],
+  ['TIME', (o) => { o.recognized_at -= 1; }],                                                   // still after the weeks; ≠ the claim time
+  ['BEFORE-WEEKS', (o, cl) => { o.recognized_at = DL.weekBounds(W).start; cl.at = o.recognized_at; }],   // claim time and op agree, before W ended
+  ['RID', (o) => { o.rid = 'zz_not_mapped'; }],
+];
+for (const [name, edit] of TAMPER) {
+  test(`CLAIM-INSTRUCTION-BOUND ${name}: a pending claim whose frozen instruction no longer matches the frozen batch ⇒ held instruction_mismatch + alert; no op, paid_through and totals unchanged`, async () => {
+    const { c, db } = await confirming();
+    const a = state(db).active; const cp = `${PC.ROOT}/${PAYEE}/claims/${a.batch_id}/${a.claim.claim_id}`;
+    const cl = db.getAt(cp); edit(cl.op, cl); db.setAt(cp, cl);
+    const r = await confirm(db, c); const s = state(db); const h = s.active && s.active.hold;
+    const got = [r.code, s.active && s.active.state, h && h.code, db.getAt(`${OPS.NODE}/${a.claim.op_id}`) ?? null, s.paid_through ?? null,
+      (s.totals || {}).disbursed_cents || 0, !!db.getAt(`dispatcher_alerts/payout_batch_held_${PAYEE}_${a.batch_id}`)];
+    assert.deepStrictEqual(got, [1, 'held', 'instruction_mismatch', null, null, 0, true], `🔴 CLAIM-INSTRUCTION-BOUND ${name} (${JSON.stringify(got)})`);
+  });
+}
+
+// P2 (§2.8): the merchant reads run the SAME bounded proof inside their version window and answer 503 on any violation
+test('READ-CHECK-503: a paid batch whose disbursement op is missing (paid_op_missing) ⇒ getPagos and getStatement answer 503, never paid / sent', async () => {
+  const { c, db } = await reserved(); assert.strictEqual((await confirm(db, c)).code, 0, 'premise: paid');
+  const before = [(await pagos(db, c)).status, (await stmt(db, c, W)).status];
+  db.setAt(`${OPS.NODE}/${state(db).last_paid.op_id}`, null);
+  assert.deepStrictEqual(await PC.checkOf(db, PAYEE, state(db)), { ok: false, code: 'paid_op_missing' }, 'premise: the proof sees it');
+  const after = [(await pagos(db, c)).status, (await stmt(db, c, W)).status];
+  assert.deepStrictEqual([before, after], [[200, 200], [503, 503]], '🔴 READ-CHECK-503');
+});
+
+// P2: the claim time and its rid are sampled AFTER the owner's affirmation, immediately before the claim is frozen
+test('CLAIM-FRESH-CLOCK-RID: a lower rid becomes effective while the owner answers the prompt ⇒ plan_changed, nothing claimed; with only the clock moved, the claim and its op carry the FRESH time', async () => {
+  const { c, db } = await reserved();
+  const line = `SENT TO ${state(db).active.bank.last4}`;
+  const rec = REC.currentRev(db.getAt(`${REC.NODE}/${PAYEE}/revs`));
+  await MAPCORE.appendRev(db, PAYEE, { ...fieldsOf(rec), bank: { ...rec.bank, account_number: '99887766554433' } }, OWNER);
+  await MAPCORE.appendMap(db, { rid: 'a_rest', payee: PAYEE, from: c.t + H }, OWNER, () => c.t);   // scheduled: effective in an hour
+  const moved = await confirm(db, c, ['--original-account'], { line, onLine: async () => { c.t += 3 * H; } });
+  const s1 = state(db);
+  const got1 = [moved.code, moved.err.some((l) => l.includes('plan_changed')), s1.active ? s1.active.state : (s1.last_terminal || {}).outcome, s1.active ? s1.active.claim ?? null : 'no active'];
+  assert.deepStrictEqual(got1, [1, true, 'reserved', null], `🔴 CLAIM-FRESH-RID (${JSON.stringify(got1)})`);
+  let t1 = null;
+  const ok = await confirm(db, c, ['--original-account'], { line, onLine: async () => { c.t += H; t1 = c.t; } });
+  const lp = state(db).last_paid; const cl = lp ? db.getAt(`${PC.ROOT}/${PAYEE}/claims/${lp.batch_id}/${lp.claim_id}`) : null;
+  const got2 = [ok.code, cl && cl.at, cl && cl.op.recognized_at, cl && cl.op.rid];
+  assert.deepStrictEqual(got2, [0, t1, t1, 'a_rest'], `🔴 CLAIM-FRESH-CLOCK (${JSON.stringify(got2)})`);
+});
+
+// P2: a terminal transition persists its own event (kind, actor, affirmation), so crash recovery writes EXACTLY it
+test('RESOLVE-EVENT-RECOVERY: the resolve commits but its event write dies ⇒ the next command (by ANOTHER owner) writes exactly the resolved_not_sent event, with the affirmation and the ORIGINAL actor', async () => {
+  let killEv = false;
+  const { c, db } = await confirmingWith({ onTx: (p) => killEv && p.startsWith(`${PC.ROOT}/${PAYEE}/events/`) });
+  const a = state(db).active;
+  killEv = true; await resolve(db, c); killEv = false;
+  const lt = state(db).last_terminal; const evPath = `${PC.ROOT}/${PAYEE}/events/${PC.eventKey(lt.ver)}`;
+  assert.deepStrictEqual([lt.outcome, db.getAt(evPath) ?? null], ['not_sent', null], 'premise: resolved, its event lost');
+  const OTHER = 'otra.duena@example.com'; const o = { owner: OTHER, owners: [OWNER, OTHER] };
+  await run(db, c, 'batch', ['--apply', '--plan', planOf(await run(db, c, 'batch', [], o))], o);
+  const { at: _at, ...ev } = db.getAt(evPath) || {};
+  assert.deepStrictEqual(ev, { kind: 'resolved_not_sent', batch_id: a.batch_id, actor: OWNER.toLowerCase(), affirmation: true }, `🔴 RESOLVE-EVENT-RECOVERY (${JSON.stringify(ev)})`);
+});
+
+// §2.7 the DAILY reminder (Codex #679 P2; advisor ruling 12-05, Option A): payouts/held-reminder.js
+const HR = require('./held-reminder');
+const { hnDate } = require('./pay-calendar');
+const MIN = 60000;
+const remind = (db, c) => HR.runHeldReminder({ db, clock: () => c.t });
+const alertKeys = (db, pre) => Object.keys(db.getAt('dispatcher_alerts') || {}).filter((k) => k.startsWith(pre)).sort();
+async function heldWorld() {
+  const w = await confirming();
+  const r = await confirm(w.db, w.c, [], { ref: 'bac 9999-000.111/2' });
+  assert.deepStrictEqual([r.code, state(w.db).active.state, state(w.db).active.hold.code], [1, 'held', 'ref_mismatch'], 'premise: held ref_mismatch');
+  return w;
+}
+for (const [name, make] of [['CONFIRMING', confirming], ['HELD', heldWorld]]) {
+  test(`REMINDER-${name}: a ${name.toLowerCase()} batch alerts ONCE per HN day (the op-write failure's own alert shares the id; twice the same day ⇒ one; the next day ⇒ a new one); the run writes only alerts and leaves the state byte-equal; codes and ids only`, async () => {
+    const { c, db } = await make();
+    const U = `payout_batch_unresolved_${PAYEE}_`;
+    const before = JSON.stringify(state(db)); const a = state(db).active;
+    const pre = alertKeys(db, U);
+    const writes = counted(db);
+    await remind(db, c); const day1 = alertKeys(db, U); const first = db.getAt(`dispatcher_alerts/${day1[0]}`);
+    c.t += MIN; await remind(db, c); const same = alertKeys(db, U);
+    c.t += DAY; await remind(db, c); const next = alertKeys(db, U);
+    const last = db.getAt(`dispatcher_alerts/${next[next.length - 1]}`) || {};
+    const got = { pre: pre.length, day1: day1.length, same: same.length, firstKept: JSON.stringify(db.getAt(`dispatcher_alerts/${day1[0]}`)) === JSON.stringify(first),
+      next: next.length, ids: next.every((k) => k.startsWith(`${U}${a.batch_id}_`)), untouched: JSON.stringify(state(db)) === before,
+      onlyAlerts: writes.every((x) => x.startsWith('transaction:dispatcher_alerts/')), keys: Object.keys(first || {}).sort(), code: last.code };
+    assert.deepStrictEqual(got, { pre: 1, day1: 1, same: 1, firstKept: true, next: 2, ids: true, untouched: true, onlyAlerts: true,
+      keys: ['code', 'created_at', 'payee', 'type'], code: name === 'HELD' ? 'held:ref_mismatch' : 'confirming' }, `🔴 REMINDER-${name} (${JSON.stringify(got)})`);
+  });
+}
+test('REMINDER-CLEAN: a reserved batch, a paid payee and a payee with no batch ⇒ no alert at all; the reads are the stated pages + N (1 page + 1 state)', async () => {
+  const worlds = [['reserved', () => reserved()], ['paid', async () => { const w = await reserved(); assert.strictEqual((await confirm(w.db, w.c)).code, 0, 'premise: paid'); return w; }], ['none', () => issued()]];
+  const got = [];
+  for (const [name, make] of worlds) {
+    const { c, db } = await make();
+    const reads = []; const ref0 = db.ref.bind(db);
+    db.ref = (p) => { const wrap = (q) => new Proxy(q, { get: (t, k) => { const v = t[k]; if (typeof v !== 'function') return v;
+      if (k === 'once') return (...x) => { reads.push(p); return v.apply(t, x); }; return (...x) => wrap(v.apply(t, x)); } }); return wrap(ref0(p)); };
+    const r = await remind(db, c); db.ref = ref0;
+    got.push([name, r.alerted.length, alertKeys(db, 'payout_batch_unresolved_').length + alertKeys(db, 'payout_reminder_').length, reads]);
+  }
+  const want = worlds.map(([n]) => [n, 0, 0, ['ledger/payout/live_from', `${PC.ROOT}/${PAYEE}/state/active`]]);
+  assert.deepStrictEqual(got, want, `🔴 REMINDER-CLEAN (${JSON.stringify(got)})`);
+});
+test('REMINDER-UNREADABLE: an unreadable state ⇒ its own alert for the day, never silence', async () => {
+  let fail = false;
+  const { c, db } = await reserved({ readFail: (p) => fail && p === `${PC.ROOT}/${PAYEE}/state/active` });
+  fail = true; const r = await remind(db, c); fail = false;
+  const al = db.getAt(`dispatcher_alerts/payout_reminder_unreadable_${PAYEE}_${hnDate(c.t)}`) || {};
+  assert.deepStrictEqual([r.unreadable, al.code, al.payee], [[PAYEE], 'state_unreadable', PAYEE], '🔴 REMINDER-UNREADABLE');
 });

@@ -146,11 +146,13 @@ async function verifiedBundle(db, payee, week, entry, rids) {
 }
 // ── S7 (PLAN-payouts-s7-FINAL §2.11): the pay state, read as ONE consistent version ────────────────────────────────────────────
 // 1. state (ver v1) · 2. the archives it references for the asked weeks · 3. state.ver again: equal ⇒ answer; moved ⇒ redo ONCE; moved
-// again ⇒ 503 busy_retry. Only S7's accounting transactions move ver, so an answer never mixes two versions.
+// again ⇒ 503 busy_retry. Only S7's accounting transactions move ver, so an answer never mixes two versions. Inside the window the SAME bounded
+// consistency proof the commands run (pay-core checkOf, §2.8) must hold, else 503 — never a paid / sent the records do not prove (Codex #679 P2).
 async function paySnapshot(db, payee, readWith) {
   for (let i = 0; i < 2; i++) {
     const s = await val(db, `${PC.P(payee)}/state`);
     const v1 = isObj(s) && Number.isSafeInteger(s.ver) ? s.ver : 0;
+    if (!(await PC.checkOf(db, payee, s)).ok) throw err(503, 'unavailable');
     const out = await readWith(isObj(s) ? s : {});
     const v2 = await val(db, `${PC.P(payee)}/state/ver`);
     if ((Number.isSafeInteger(v2) ? v2 : 0) === v1) return out;

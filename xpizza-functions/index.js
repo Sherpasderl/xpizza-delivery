@@ -4802,6 +4802,7 @@ exports.recordCashHandoff = require('./payouts/functions').recordCashHandoff; ex
 
 exports.payoutSealRun = require('./payouts/seal-function').payoutSealRun;   // PAYOUTS S5: the weekly seal (payouts/seal-function.js)
 exports.payoutFiscalIssue = require('./payouts/fiscal-function').payoutFiscalIssue;   // PAYOUTS S8b: the fiscal issue worker (payouts/fiscal-function.js; inert until S8c)
+exports.payoutHeldReminder = require('./payouts/held-reminder-function').payoutHeldReminder;   // PAYOUTS S7 §2.7: the daily held/confirming batch reminder (payouts/held-reminder-function.js)
 // clearTrackerMirrorOnDone (Phase A) — when an order leaves 'out_for_delivery' (delivered/cancelled/etc.),
 // null its public tracking node's live-driver fields so no stale location lingers (privacy + hygiene). The
 // ingest mirror only WRITES while out_for_delivery; this is the paired CLEAR. Idempotent, best-effort.

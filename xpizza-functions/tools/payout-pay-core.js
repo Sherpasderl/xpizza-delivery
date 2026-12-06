@@ -96,9 +96,10 @@ async function planOf(db, req, s, now, ctx) {
     if (!a || a.state !== 'reserved' || a.claim) throw refused('not_reserved');
     return { payload: payloadOf(req, s, { options: {}, weeks: a.weeks, bank_rev: a.bank.rev }), show: [`cancel batch ${a.batch_id} · ${lempiras(a.amount_cents)}`],
       act: async (L) => {
-        const r = await L.run(PC.cancelTx, { batchId: a.batch_id });
+        const ev = { kind: 'cancelled', actor: ctx.actor };
+        const r = await L.run(PC.cancelTx, { batchId: a.batch_id, ev });
         if (r.outcome !== 'ok') throw refused(r.outcome);
-        await PC.event(db, req.payee, r.ver, { kind: 'cancelled', batch_id: a.batch_id, actor: ctx.actor });
+        await PC.event(db, req.payee, r.ver, { ...ev, batch_id: a.batch_id });
         ctx.out(`payout-batch: cancelled batch ${a.batch_id}`);
         return 0;
       } };
@@ -114,16 +115,18 @@ async function planOf(db, req, s, now, ctx) {
         if (said !== `NO TRANSFER ${a.bank.last4}`) throw refused('affirmation_required');
         // TOMBSTONE FIRST, at the claim's fixed op id (create-once; an own tombstone ⇒ a resumed resolve; anything else ⇒ refused)
         let t = null;
-        const tomb = PC.tombstoneOf({ batchId: a.batch_id, refHash: a.claim.ref_hash, payee: req.payee, at: now, actor: ctx.actor });
+        const tomb = PC.tombstoneOf({ batchId: a.batch_id, refHash: a.claim.ref_hash, payee: req.payee, at: ctx.clock(), actor: ctx.actor });   // sampled after the affirmation
         await db.ref(`${OPS.NODE}/${a.claim.op_id}`).transaction((cur) => {
           if (cur === null) { t = 'created'; return tomb; }
           t = PC.isOwnTombstone(cur, a, req.payee) ? 'own' : 'op_exists'; return undefined;
         });
         if (t === 'op_exists') throw refused('op_exists — confirm with the claimed ref');
         await L.refresh();
-        const r = await L.run(PC.resolveTx, { batchId: a.batch_id, opId: a.claim.op_id });
+        // the event body is persisted IN the transaction (Codex #679 P2): a lost event write is recovered exactly, affirmation + actor included
+        const ev = { kind: 'resolved_not_sent', actor: ctx.actor, affirmation: true };
+        const r = await L.run(PC.resolveTx, { batchId: a.batch_id, opId: a.claim.op_id, ev });
         if (r.outcome !== 'ok') throw refused(r.outcome);
-        await PC.event(db, req.payee, r.ver, { kind: 'resolved_not_sent', batch_id: a.batch_id, actor: ctx.actor, affirmation: true });
+        await PC.event(db, req.payee, r.ver, { ...ev, batch_id: a.batch_id });
         ctx.out(`payout-batch: batch ${a.batch_id} resolved NOT SENT; its weeks are open again`);
         return 0;
       } };
@@ -153,17 +156,21 @@ async function planOf(db, req, s, now, ctx) {
         const said = await ctx.readLine(`Type SENT TO ${a.bank.last4} to confirm the transfer went to the ORIGINAL account: `);
         if (said !== `SENT TO ${a.bank.last4}`) throw refused('affirmation_required');
       }
-      const instr = PC.instructionOf({ payee: req.payee, rid, amount: a.amount_cents, recognizedAt: now, batchId: a.batch_id });
+      // Codex #679 P2: the claim's time and rid are sampled HERE, after the affirmation (the owner may take hours to answer), from the
+      // server clock; a bound rid that changed since the plan ⇒ plan_changed, nothing claimed
+      const t = ctx.clock();
+      if (PC.ridOf(await val(db, MAP.NODE), req.payee, t) !== rid) throw refused('plan_changed');
+      const instr = PC.instructionOf({ payee: req.payee, rid, amount: a.amount_cents, recognizedAt: t, batchId: a.batch_id });
       const why = OPS.invalidReason({ ...instr, family: 'disbursement' });
       if (why) throw refused(`invalid_instruction:${why}`);
       const claimId = rnd(); const opId = idOf('disbursement', refHash);
       await db.ref(`${PC.P(req.payee)}/claims/${a.batch_id}/${claimId}`).transaction((cur) => (cur === null
-        ? { ref_hash: refHash, op_id: opId, op: instr, at: now, actor: ctx.actor, ...(req.originalAccount ? { original_account: true } : {}) } : undefined));
+        ? { ref_hash: refHash, op_id: opId, op: instr, at: t, actor: ctx.actor, ...(req.originalAccount ? { original_account: true } : {}) } : undefined));
       await L.refresh();
       const r = await L.run(PC.claimTx, { batchId: a.batch_id, claim: { claim_id: claimId, ref_hash: refHash, op_id: opId } });
       if (r.outcome !== 'ok') throw refused(r.outcome);
       await PC.event(db, req.payee, r.ver, { kind: 'claimed', batch_id: a.batch_id, actor: ctx.actor, ...(req.originalAccount ? { original_account: true } : {}) });
-      return finish(db, req, ctx, L, { ...a, state: 'confirming', claim: { claim_id: claimId, ref_hash: refHash, op_id: opId } }, now);
+      return finish(db, req, ctx, L, { ...a, state: 'confirming', claim: { claim_id: claimId, ref_hash: refHash, op_id: opId } });
     } };
   }
   // confirming / held: the SAME claimed ref resumes; a different one holds it (ref_mismatch)
@@ -177,25 +184,37 @@ async function planOf(db, req, s, now, ctx) {
       } };
   }
   return { payload: payloadOf(req, s, { options: { original_account: req.originalAccount, ref_hash: refHash }, weeks: a.weeks, bank_rev: a.bank.rev }),
-    show: [`resume batch ${a.batch_id} (${a.state}) · ${lempiras(a.amount_cents)}`], act: (L) => finish(db, req, ctx, L, a, now) };
+    show: [`resume batch ${a.batch_id} (${a.state}) · ${lempiras(a.amount_cents)}`], act: (L) => finish(db, req, ctx, L, a) };
 }
 
-// confirm steps 4–5: the op from the REFERENCED claim's frozen instruction, then the paid transaction (or held on a conflict)
-async function finish(db, req, ctx, L, a, now) {
+// confirm steps 4–5: the op from the REFERENCED claim's frozen instruction — first bound to the frozen batch (Codex #679 P1) — then the paid
+// transaction (or held on a mismatch / conflict). Times are sampled when used, from the server clock.
+async function finish(db, req, ctx, L, a) {
   const c = await val(db, `${PC.P(req.payee)}/claims/${a.batch_id}/${a.claim.claim_id}`);
   if (!isObj(c) || !isObj(c.op)) throw refused('claim_missing');
+  const bad = PC.instructionProblem(c, a, req.payee, await val(db, MAP.NODE));
+  if (bad) {   // never posted, never paid: held for the owner (rule 17); its two exits stay confirm / resolve-held
+    await L.run(PC.holdTx, { batchId: a.batch_id, code: bad, at: ctx.clock() });
+    await PC.alert(db, `payout_batch_held_${req.payee}_${a.batch_id}`, req.payee, bad);
+    ctx.err(`payout-confirm: REFUSED — ${bad} (held)`);
+    return 1;
+  }
   let res;
-  try { res = await OPS.createOp(db, 'disbursement', c.ref_hash, c.op); } catch (e) { ctx.err('payout-confirm: the op write FAILED — the batch stays confirming; re-run the same confirm'); return 1; }
+  try { res = await OPS.createOp(db, 'disbursement', c.ref_hash, c.op); } catch (e) {
+    // §2.7: the batch is now UNCERTAIN — the durable owner alert of the day (the daily reminder shares its id), then the stderr hint
+    await PC.alert(db, PC.unresolvedAlertId(req.payee, a.batch_id, ctx.clock()), req.payee, 'confirming');
+    ctx.err('payout-confirm: the op write FAILED — the batch stays confirming; re-run the same confirm'); return 1;
+  }
   if (res.outcome === 'conflict') {
-    await L.run(PC.holdTx, { batchId: a.batch_id, code: 'deposit_ref_conflict', at: now });
+    await L.run(PC.holdTx, { batchId: a.batch_id, code: 'deposit_ref_conflict', at: ctx.clock() });
     await PC.alert(db, `payout_batch_held_${req.payee}_${a.batch_id}`, req.payee, 'deposit_ref_conflict');
     ctx.err('payout-confirm: REFUSED — deposit_ref_conflict (held)');
     return 1;
   }
   await L.refresh();
   const weeks = Object.keys(a.weeks).sort();
-  const r = await L.run(PC.paidTx, { batchId: a.batch_id, claimId: a.claim.claim_id, lastWeek: weeks[weeks.length - 1], amount: a.amount_cents,
-    lastPaid: { batch_id: a.batch_id, claim_id: a.claim.claim_id, first_week: weeks[0], last_week: weeks[weeks.length - 1], paid_at: now, op_id: res.id } });
+  const r = await L.run(PC.paidTx, { batchId: a.batch_id, claimId: a.claim.claim_id, lastWeek: weeks[weeks.length - 1], amount: a.amount_cents, ev: { kind: 'paid', actor: ctx.actor },
+    lastPaid: { batch_id: a.batch_id, claim_id: a.claim.claim_id, first_week: weeks[0], last_week: weeks[weeks.length - 1], paid_at: ctx.clock(), op_id: res.id } });
   if (r.outcome !== 'ok') throw refused(r.outcome);
   await PC.completeDerived(db, req.payee, await val(db, `${PC.P(req.payee)}/state`), ctx.actor);
   ctx.out(`payout-confirm: batch ${a.batch_id} PAID · ${lempiras(a.amount_cents)} · weeks ${weeks.join(' ')}`);
@@ -212,7 +231,7 @@ async function runCli(kind, { argv, resolvePrincipalInfo, getDb, clock = null, h
   if (gate.refusal) { err(`${name}: REFUSED — ${gate.refusal}`); return 2; }
   const db = getDb();
   const now = clock || await serverClock(db);
-  const ctx = { db, actor: gate.actor, out, err, apply: req.apply, readLine: readLine || (async () => null), ref: null };
+  const ctx = { db, actor: gate.actor, out, err, apply: req.apply, readLine: readLine || (async () => null), ref: null, clock: now };
   if (kind === 'confirm') ctx.ref = await readSecret('Deposit reference (not shown): ');
   const S = `${PC.P(req.payee)}/state`;
   try {

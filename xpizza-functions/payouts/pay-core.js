@@ -12,7 +12,7 @@
 //     the only not-sent exit is the tombstone-first resolve (§2.7).
 //   · The deposit reference is read from stdin or a no-echo prompt, normalised and HASHED; the raw value is never stored, logged or
 //     echoed (§2.10). Output is whitelisted: payee, weeks, amounts, batch id, state, codes, bank_name, last4.
-// The seal, its commit and the bundles are never written here (the source-hash gate pins them: payouts/s7-boundary.guard.test.js).
+// The seal, its commit and the bundles are never written here (Option B, advisor 12-05: the hand-back shows the 11 seal files unchanged).
 const crypto = require('crypto');
 const SC = require('../ledger/seal-core');
 const BV = require('../ledger/bundle-verify');
@@ -22,6 +22,7 @@ const MAP = require('../ledger/payee-map');
 const REC = require('../ledger/payee-record');
 const { idOf } = require('../ledger/projector');
 const DL = require('../driver-ledger/ledger-core');
+const { hnDate } = require('./pay-calendar');
 
 const ROOT = 'ledger/payout/pay';
 const CHAIN = (payee) => `${BV.ROOT}/payees/${payee}/chain`;
@@ -98,6 +99,21 @@ function ridOf(log, payee, at) {
   const rids = [...new Set(MAP.entriesOf(log).map((e) => e.rid))].filter((rid) => { const p = MAP.payeeAt(log, rid, at); return p && p.payee === payee; });
   return rids.sort()[0] || null;
 }
+// Codex #679 P1 (rule 17): a claim's frozen instruction must BE the frozen batch's disbursement — the batch amount on both lines, the two
+// accounts, the payee, the batch id, its own claim time (after the batch's last week) and a rid mapped to the payee at that time — else it
+// is never posted and the batch is held. `log` = the payee-map node. ⇒ null | 'instruction_mismatch'
+function instructionProblem(c, a, payee, log) {
+  const o = isObj(c) && isObj(c.op) ? c.op : null;
+  if (!o || typeof o.rid !== 'string' || !int(o.recognized_at) || o.recognized_at !== c.at) return 'instruction_mismatch';
+  const last = Object.keys(isObj(a.weeks) ? a.weeks : {}).sort().pop();
+  if (!last || !(o.recognized_at >= DL.weekBounds(last).end)) return 'instruction_mismatch';
+  const mapped = MAP.payeeAt(log, o.rid, o.recognized_at);
+  if (!mapped || mapped.payee !== payee) return 'instruction_mismatch';
+  const want = instructionOf({ payee, rid: o.rid, amount: a.amount_cents, recognizedAt: o.recognized_at, batchId: a.batch_id });
+  return SC.canon(o) === SC.canon(want) && !OPS.invalidReason({ ...o, family: 'disbursement' }) ? null : 'instruction_mismatch';
+}
+// §2.7: the ONE owner alert id of a confirming / held (uncertain) batch, per HN day — the immediate alert and the daily reminder share it
+const unresolvedAlertId = (payee, batchId, at) => `payout_batch_unresolved_${payee}_${batchId}_${hnDate(at)}`;
 const tombstoneOf = ({ batchId, refHash, payee, at, actor }) => ({ tombstone: TOMBSTONE, batch_id: batchId, ref_hash: refHash, payee_key: sha(payee), tombstoned_at: at, actor });
 const isOwnTombstone = (op, active, payee) => isObj(op) && op.tombstone === TOMBSTONE && isObj(active) && isObj(active.claim)
   && op.batch_id === active.batch_id && op.ref_hash === active.claim.ref_hash && op.payee_key === sha(payee);
@@ -151,7 +167,7 @@ const reserveTx = (me, { expectPaidThrough, active }, out) => accountingTx(me,
 const claimTx = (me, { batchId, claim }, out) => accountingTx(me,
   (cur) => { const a = activeOf(cur); return !a || a.batch_id !== batchId ? 'batch_moved' : a.state !== 'reserved' ? 'state_moved' : null; },
   (cur) => ({ ...cur, active: { ...cur.active, state: 'confirming', claim } }), out);
-const paidTx = (me, { batchId, claimId, lastWeek, amount, lastPaid }, out) => accountingTx(me,
+const paidTx = (me, { batchId, claimId, lastWeek, amount, lastPaid, ev }, out) => accountingTx(me,
   (cur) => {
     const a = activeOf(cur);
     if (!a || a.batch_id !== batchId) return 'batch_moved';
@@ -164,16 +180,16 @@ const paidTx = (me, { batchId, claimId, lastWeek, amount, lastPaid }, out) => ac
   (cur, ver) => { const t = isObj(cur.totals) ? cur.totals : {};
     return { ...cur, active: null, paid_through: lastWeek,
       totals: { paid_obligations_cents: (t.paid_obligations_cents || 0) + amount, disbursed_cents: (t.disbursed_cents || 0) + amount },
-      last_paid: lastPaid, last_terminal: { batch_id: batchId, outcome: 'paid', ver } }; }, out);
-const cancelTx = (me, { batchId }, out) => accountingTx(me,
+      last_paid: lastPaid, last_terminal: { batch_id: batchId, outcome: 'paid', ver, ...(isObj(ev) ? { event: ev } : {}) } }; }, out);
+const cancelTx = (me, { batchId, ev }, out) => accountingTx(me,
   (cur) => { const a = activeOf(cur); return !a || a.batch_id !== batchId ? 'batch_moved' : a.state !== 'reserved' || a.claim ? 'state_moved' : null; },
-  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'cancelled', ver } }), out);
-const resolveTx = (me, { batchId, opId }, out) => accountingTx(me,
+  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'cancelled', ver, ...(isObj(ev) ? { event: ev } : {}) } }), out);
+const resolveTx = (me, { batchId, opId, ev }, out) => accountingTx(me,
   (cur) => { const a = activeOf(cur);
     if (!a || a.batch_id !== batchId) return 'batch_moved';
     if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';
     return !isObj(a.claim) || a.claim.op_id !== opId ? 'claim_moved' : null; },
-  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'not_sent', ver, op_id: opId } }), out);
+  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'not_sent', ver, op_id: opId, ...(isObj(ev) ? { event: ev } : {}) } }), out);
 // a hold is not an accounting mutation (§2.2 lists the five): the lease + batch fence, `ver` unchanged
 function holdTx(me, { batchId, code, at }, out) {
   return (cur) => {
@@ -262,7 +278,8 @@ async function checkOf(db, payee, state) {
   return { ok: true };
 }
 
-// the derived records of the LAST transition (idempotent; apply only): last_paid's week marks + the last terminal's event
+// the derived records of the LAST transition (idempotent; apply only): last_paid's week marks + the last terminal's event — EXACTLY the body
+// its transaction persisted (kind, actor, affirmation; Codex #679 P2), never one rebuilt from the recovering command
 async function completeDerived(db, payee, state, actor) {
   if (!isObj(state)) return;
   const lp = isObj(state.last_paid) ? state.last_paid : null;
@@ -273,7 +290,7 @@ async function completeDerived(db, payee, state, actor) {
     }
   }
   const lt = isObj(state.last_terminal) ? state.last_terminal : null;
-  if (lt) await event(db, payee, lt.ver, { kind: lt.outcome, batch_id: lt.batch_id, actor });
+  if (lt) await event(db, payee, lt.ver, isObj(lt.event) ? { ...lt.event, batch_id: lt.batch_id } : { kind: lt.outcome, batch_id: lt.batch_id, actor });
 }
 const eventKey = (ver, suffix = '') => `e${String(ver).padStart(7, '0')}${suffix}`;
 async function event(db, payee, ver, body, suffix = '') {
@@ -314,7 +331,7 @@ async function planBatch(db, payee, state) {
 
 module.exports = {
   ROOT, CHAIN, LEASE_MS, MAX_UNPAID, TOMBSTONE, ID_RE, ACTIVE_STATES,
-  normRef, refHashOf, bankBinding, manifestProblem, weekGate, planHashOf, instructionOf, ridOf, tombstoneOf, isOwnTombstone, sameOp,
+  normRef, refHashOf, bankBinding, manifestProblem, weekGate, planHashOf, instructionOf, instructionProblem, unresolvedAlertId, ridOf, tombstoneOf, isOwnTombstone, sameOp,
   acquireTx, refreshTx, releaseTx, reserveTx, claimTx, paidTx, cancelTx, resolveTx, holdTx,
   lease, acquire, chainAfter, verifiedWeek, checkOf, completeDerived, event, eventKey, alert, planBatch, activeOf, P,
 };

@@ -3395,6 +3395,8 @@
   "payouts/fiscal-function.js",
   "payouts/fiscal-worker.js",
   "payouts/functions.js",
+  "payouts/held-reminder-function.js",
+  "payouts/held-reminder.js",
   "payouts/pagos-access.js",
   "payouts/pagos-core.js",
   "payouts/pagos-functions.js",
@@ -9100,6 +9102,14 @@
    "lifts": []
   },
   "payouts/functions.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/held-reminder-function.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/held-reminder.js": {
    "pins": [],
    "lifts": []
   },

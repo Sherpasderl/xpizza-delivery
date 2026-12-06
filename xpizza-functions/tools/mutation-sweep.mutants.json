@@ -51691,8 +51691,8 @@
   "slice": "payouts-s7",
   "label": "S7: reopen before the tombstone",
   "file": "tools/payout-pay-core.js",
-  "from": "        let t = null;\n        const tomb = PC.tombstoneOf({ batchId: a.batch_id, refHash: a.claim.ref_hash, payee: req.payee, at: now, actor: ctx.actor });\n        await db.ref(`${OPS.NODE}/${a.claim.op_id}`).transaction((cur) => {\n          if (cur === null) { t = 'created'; return tomb; }\n          t = PC.isOwnTombstone(cur, a, req.payee) ? 'own' : 'op_exists'; return undefined;\n        });\n        if (t === 'op_exists') throw refused('op_exists — confirm with the claimed ref');\n        await L.refresh();\n        const r = await L.run(PC.resolveTx, { batchId: a.batch_id, opId: a.claim.op_id });\n",
-  "to": "        await L.refresh();\n        const r = await L.run(PC.resolveTx, { batchId: a.batch_id, opId: a.claim.op_id });\n        let t = null;\n        const tomb = PC.tombstoneOf({ batchId: a.batch_id, refHash: a.claim.ref_hash, payee: req.payee, at: now, actor: ctx.actor });\n        await db.ref(`${OPS.NODE}/${a.claim.op_id}`).transaction((cur) => {\n          if (cur === null) { t = 'created'; return tomb; }\n          t = PC.isOwnTombstone(cur, a, req.payee) ? 'own' : 'op_exists'; return undefined;\n        });\n        if (t === 'op_exists') throw refused('op_exists — confirm with the claimed ref');\n",
+  "from": "        let t = null;\n        const tomb = PC.tombstoneOf({ batchId: a.batch_id, refHash: a.claim.ref_hash, payee: req.payee, at: ctx.clock(), actor: ctx.actor });   // sampled after the affirmation\n        await db.ref(`${OPS.NODE}/${a.claim.op_id}`).transaction((cur) => {\n          if (cur === null) { t = 'created'; return tomb; }\n          t = PC.isOwnTombstone(cur, a, req.payee) ? 'own' : 'op_exists'; return undefined;\n        });\n        if (t === 'op_exists') throw refused('op_exists — confirm with the claimed ref');\n        await L.refresh();\n        // the event body is persisted IN the transaction (Codex #679 P2): a lost event write is recovered exactly, affirmation + actor included\n        const ev = { kind: 'resolved_not_sent', actor: ctx.actor, affirmation: true };\n        const r = await L.run(PC.resolveTx, { batchId: a.batch_id, opId: a.claim.op_id, ev });\n",
+  "to": "        await L.refresh();\n        // the event body is persisted IN the transaction (Codex #679 P2): a lost event write is recovered exactly, affirmation + actor included\n        const ev = { kind: 'resolved_not_sent', actor: ctx.actor, affirmation: true };\n        const r = await L.run(PC.resolveTx, { batchId: a.batch_id, opId: a.claim.op_id, ev });\n        let t = null;\n        const tomb = PC.tombstoneOf({ batchId: a.batch_id, refHash: a.claim.ref_hash, payee: req.payee, at: ctx.clock(), actor: ctx.actor });   // sampled after the affirmation\n        await db.ref(`${OPS.NODE}/${a.claim.op_id}`).transaction((cur) => {\n          if (cur === null) { t = 'created'; return tomb; }\n          t = PC.isOwnTombstone(cur, a, req.payee) ? 'own' : 'op_exists'; return undefined;\n        });\n        if (t === 'op_exists') throw refused('op_exists — confirm with the claimed ref');\n",
   "command": [
    "node",
    "--test",
@@ -51811,8 +51811,8 @@
   "slice": "payouts-s7",
   "label": "S7: resolve transaction without the inc check",
   "file": "payouts/pay-core.js",
-  "from": "const resolveTx = (me, { batchId, opId }, out) => accountingTx(me,\n  (cur) => { const a = activeOf(cur);\n    if (!a || a.batch_id !== batchId) return 'batch_moved';\n    if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    return !isObj(a.claim) || a.claim.op_id !== opId ? 'claim_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'not_sent', ver, op_id: opId } }), out);",
-  "to": "const resolveTx = (me, { batchId, opId }, out) => (cur) => accountingTx({ ...me, inc: isObj(cur) && isObj(cur.lease) ? cur.lease.inc : me.inc },\n  (cur) => { const a = activeOf(cur);\n    if (!a || a.batch_id !== batchId) return 'batch_moved';\n    if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    return !isObj(a.claim) || a.claim.op_id !== opId ? 'claim_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'not_sent', ver, op_id: opId } }), out)(cur);",
+  "from": "const resolveTx = (me, { batchId, opId, ev }, out) => accountingTx(me,\n  (cur) => { const a = activeOf(cur);\n    if (!a || a.batch_id !== batchId) return 'batch_moved';\n    if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    return !isObj(a.claim) || a.claim.op_id !== opId ? 'claim_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'not_sent', ver, op_id: opId, ...(isObj(ev) ? { event: ev } : {}) } }), out);",
+  "to": "const resolveTx = (me, { batchId, opId, ev }, out) => (cur) => accountingTx({ ...me, inc: isObj(cur) && isObj(cur.lease) ? cur.lease.inc : me.inc },\n  (cur) => { const a = activeOf(cur);\n    if (!a || a.batch_id !== batchId) return 'batch_moved';\n    if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    return !isObj(a.claim) || a.claim.op_id !== opId ? 'claim_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'not_sent', ver, op_id: opId, ...(isObj(ev) ? { event: ev } : {}) } }), out)(cur);",
   "command": [
    "node",
    "--test",
@@ -52425,8 +52425,8 @@
   "slice": "payouts-s7",
   "label": "S7: paid transaction without the inc check",
   "file": "payouts/pay-core.js",
-  "from": "const paidTx = (me, { batchId, claimId, lastWeek, amount, lastPaid }, out) => accountingTx(me,\n  (cur) => {\n    const a = activeOf(cur);\n    if (!a || a.batch_id !== batchId) return 'batch_moved';\n    if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    if (!isObj(a.claim) || a.claim.claim_id !== claimId) return 'claim_moved';\n    const t = isObj(cur.totals) ? cur.totals : {};\n    if (!int((t.paid_obligations_cents || 0) + amount) || !int((t.disbursed_cents || 0) + amount)) return 'unsafe_integer';\n    return null;\n  },\n  (cur, ver) => { const t = isObj(cur.totals) ? cur.totals : {};\n    return { ...cur, active: null, paid_through: lastWeek,\n      totals: { paid_obligations_cents: (t.paid_obligations_cents || 0) + amount, disbursed_cents: (t.disbursed_cents || 0) + amount },\n      last_paid: lastPaid, last_terminal: { batch_id: batchId, outcome: 'paid', ver } }; }, out);",
-  "to": "const paidTx = (me, { batchId, claimId, lastWeek, amount, lastPaid }, out) => (cur) => accountingTx({ ...me, inc: isObj(cur) && isObj(cur.lease) ? cur.lease.inc : me.inc },\n  (cur) => {\n    const a = activeOf(cur);\n    if (!a || a.batch_id !== batchId) return 'batch_moved';\n    if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    if (!isObj(a.claim) || a.claim.claim_id !== claimId) return 'claim_moved';\n    const t = isObj(cur.totals) ? cur.totals : {};\n    if (!int((t.paid_obligations_cents || 0) + amount) || !int((t.disbursed_cents || 0) + amount)) return 'unsafe_integer';\n    return null;\n  },\n  (cur, ver) => { const t = isObj(cur.totals) ? cur.totals : {};\n    return { ...cur, active: null, paid_through: lastWeek,\n      totals: { paid_obligations_cents: (t.paid_obligations_cents || 0) + amount, disbursed_cents: (t.disbursed_cents || 0) + amount },\n      last_paid: lastPaid, last_terminal: { batch_id: batchId, outcome: 'paid', ver } }; }, out)(cur);",
+  "from": "const paidTx = (me, { batchId, claimId, lastWeek, amount, lastPaid, ev }, out) => accountingTx(me,\n  (cur) => {\n    const a = activeOf(cur);\n    if (!a || a.batch_id !== batchId) return 'batch_moved';\n    if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    if (!isObj(a.claim) || a.claim.claim_id !== claimId) return 'claim_moved';\n    const t = isObj(cur.totals) ? cur.totals : {};\n    if (!int((t.paid_obligations_cents || 0) + amount) || !int((t.disbursed_cents || 0) + amount)) return 'unsafe_integer';\n    return null;\n  },\n  (cur, ver) => { const t = isObj(cur.totals) ? cur.totals : {};\n    return { ...cur, active: null, paid_through: lastWeek,\n      totals: { paid_obligations_cents: (t.paid_obligations_cents || 0) + amount, disbursed_cents: (t.disbursed_cents || 0) + amount },\n      last_paid: lastPaid, last_terminal: { batch_id: batchId, outcome: 'paid', ver, ...(isObj(ev) ? { event: ev } : {}) } }; }, out);",
+  "to": "const paidTx = (me, { batchId, claimId, lastWeek, amount, lastPaid, ev }, out) => (cur) => accountingTx({ ...me, inc: isObj(cur) && isObj(cur.lease) ? cur.lease.inc : me.inc },\n  (cur) => {\n    const a = activeOf(cur);\n    if (!a || a.batch_id !== batchId) return 'batch_moved';\n    if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    if (!isObj(a.claim) || a.claim.claim_id !== claimId) return 'claim_moved';\n    const t = isObj(cur.totals) ? cur.totals : {};\n    if (!int((t.paid_obligations_cents || 0) + amount) || !int((t.disbursed_cents || 0) + amount)) return 'unsafe_integer';\n    return null;\n  },\n  (cur, ver) => { const t = isObj(cur.totals) ? cur.totals : {};\n    return { ...cur, active: null, paid_through: lastWeek,\n      totals: { paid_obligations_cents: (t.paid_obligations_cents || 0) + amount, disbursed_cents: (t.disbursed_cents || 0) + amount },\n      last_paid: lastPaid, last_terminal: { batch_id: batchId, outcome: 'paid', ver, ...(isObj(ev) ? { event: ev } : {}) } }; }, out)(cur);",
   "command": [
    "node",
    "--test",
@@ -52442,8 +52442,8 @@
   "slice": "payouts-s7",
   "label": "S7: cancel transaction without the inc check",
   "file": "payouts/pay-core.js",
-  "from": "const cancelTx = (me, { batchId }, out) => accountingTx(me,\n  (cur) => { const a = activeOf(cur); return !a || a.batch_id !== batchId ? 'batch_moved' : a.state !== 'reserved' || a.claim ? 'state_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'cancelled', ver } }), out);",
-  "to": "const cancelTx = (me, { batchId }, out) => (cur) => accountingTx({ ...me, inc: isObj(cur) && isObj(cur.lease) ? cur.lease.inc : me.inc },\n  (cur) => { const a = activeOf(cur); return !a || a.batch_id !== batchId ? 'batch_moved' : a.state !== 'reserved' || a.claim ? 'state_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'cancelled', ver } }), out)(cur);",
+  "from": "const cancelTx = (me, { batchId, ev }, out) => accountingTx(me,\n  (cur) => { const a = activeOf(cur); return !a || a.batch_id !== batchId ? 'batch_moved' : a.state !== 'reserved' || a.claim ? 'state_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'cancelled', ver, ...(isObj(ev) ? { event: ev } : {}) } }), out);",
+  "to": "const cancelTx = (me, { batchId, ev }, out) => (cur) => accountingTx({ ...me, inc: isObj(cur) && isObj(cur.lease) ? cur.lease.inc : me.inc },\n  (cur) => { const a = activeOf(cur); return !a || a.batch_id !== batchId ? 'batch_moved' : a.state !== 'reserved' || a.claim ? 'state_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'cancelled', ver, ...(isObj(ev) ? { event: ev } : {}) } }), out)(cur);",
   "command": [
    "node",
    "--test",
@@ -52486,6 +52486,261 @@
   ],
   "kills_with": [
    "🔴 GO-LIVE-FIRST-BATCH"
+  ]
+ },
+ {
+  "id": "pay7-ib",
+  "slice": "payouts-s7",
+  "label": "S7 #679 P1: the claim instruction is not bound to the frozen batch",
+  "file": "tools/payout-pay-core.js",
+  "from": "  const bad = PC.instructionProblem(c, a, req.payee, await val(db, MAP.NODE));\n",
+  "to": "  const bad = null;\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CLAIM-INSTRUCTION-BOUND AMOUNT",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CLAIM-INSTRUCTION-BOUND AMOUNT"
+  ]
+ },
+ {
+  "id": "pay7-ib2",
+  "slice": "payouts-s7",
+  "label": "S7 #679 P1: the instruction time is not bound to the claim time",
+  "file": "payouts/pay-core.js",
+  "from": " || o.recognized_at !== c.at) return 'instruction_mismatch';\n",
+  "to": ") return 'instruction_mismatch';\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CLAIM-INSTRUCTION-BOUND TIME",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CLAIM-INSTRUCTION-BOUND TIME"
+  ]
+ },
+ {
+  "id": "pay7-ib3",
+  "slice": "payouts-s7",
+  "label": "S7 #679 P1: the instruction rid is not checked against the payee map",
+  "file": "payouts/pay-core.js",
+  "from": "  if (!mapped || mapped.payee !== payee) return 'instruction_mismatch';\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CLAIM-INSTRUCTION-BOUND RID",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CLAIM-INSTRUCTION-BOUND RID"
+  ]
+ },
+ {
+  "id": "pay7-ib4",
+  "slice": "payouts-s7",
+  "label": "S7 #679 P1: an instruction timed before the paid weeks ended is accepted",
+  "file": "payouts/pay-core.js",
+  "from": "  if (!last || !(o.recognized_at >= DL.weekBounds(last).end)) return 'instruction_mismatch';\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CLAIM-INSTRUCTION-BOUND BEFORE-WEEKS",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CLAIM-INSTRUCTION-BOUND BEFORE-WEEKS"
+  ]
+ },
+ {
+  "id": "pay7-rc",
+  "slice": "payouts-s7",
+  "label": "S7 #679 P2: the merchant reads skip the consistency proof",
+  "file": "payouts/pagos-core.js",
+  "from": "    if (!(await PC.checkOf(db, payee, s)).ok) throw err(503, 'unavailable');\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^READ-CHECK-503",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 READ-CHECK-503"
+  ]
+ },
+ {
+  "id": "pay7-fr",
+  "slice": "payouts-s7",
+  "label": "S7 #679 P2: the rid is not re-validated after the affirmation",
+  "file": "tools/payout-pay-core.js",
+  "from": "      if (PC.ridOf(await val(db, MAP.NODE), req.payee, t) !== rid) throw refused('plan_changed');\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CLAIM-FRESH-CLOCK-RID",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CLAIM-FRESH-RID"
+  ]
+ },
+ {
+  "id": "pay7-fc",
+  "slice": "payouts-s7",
+  "label": "S7 #679 P2: the instruction keeps the planning time",
+  "file": "tools/payout-pay-core.js",
+  "from": "amount: a.amount_cents, recognizedAt: t, batchId: a.batch_id });\n",
+  "to": "amount: a.amount_cents, recognizedAt: now, batchId: a.batch_id });\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CLAIM-FRESH-CLOCK-RID",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CLAIM-FRESH-CLOCK"
+  ]
+ },
+ {
+  "id": "pay7-ev",
+  "slice": "payouts-s7",
+  "label": "S7 #679 P2: recovery rebuilds the terminal event instead of the persisted one",
+  "file": "payouts/pay-core.js",
+  "from": "  if (lt) await event(db, payee, lt.ver, isObj(lt.event) ?",
+  "to": "  if (lt) await event(db, payee, lt.ver, false ?",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESOLVE-EVENT-RECOVERY",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 RESOLVE-EVENT-RECOVERY"
+  ]
+ },
+ {
+  "id": "pay7-rm1",
+  "slice": "payouts-s7",
+  "label": "S7 §2.7 reminder: a held batch is not reminded",
+  "file": "payouts/held-reminder.js",
+  "from": "const UNRESOLVED = new Set(['confirming', 'held']);\n",
+  "to": "const UNRESOLVED = new Set(['confirming']);\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMINDER-HELD",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 REMINDER-HELD"
+  ]
+ },
+ {
+  "id": "pay7-rm2",
+  "slice": "payouts-s7",
+  "label": "S7 §2.7 reminder: a confirming batch is not reminded",
+  "file": "payouts/held-reminder.js",
+  "from": "const UNRESOLVED = new Set(['confirming', 'held']);\n",
+  "to": "const UNRESOLVED = new Set(['held']);\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMINDER-CONFIRMING",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 REMINDER-CONFIRMING"
+  ]
+ },
+ {
+  "id": "pay7-rm3",
+  "slice": "payouts-s7",
+  "label": "S7 §2.7 reminder: the alert id carries no day (one alert forever)",
+  "file": "payouts/pay-core.js",
+  "from": "`payout_batch_unresolved_${payee}_${batchId}_${hnDate(at)}`",
+  "to": "`payout_batch_unresolved_${payee}_${batchId}_`",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMINDER-CONFIRMING",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 REMINDER-CONFIRMING"
+  ]
+ },
+ {
+  "id": "pay7-rm4",
+  "slice": "payouts-s7",
+  "label": "S7 §2.7 reminder: an unreadable state is skipped silently",
+  "file": "payouts/held-reminder.js",
+  "from": "        await PC.alert(db, `payout_reminder_unreadable_${payee}_${day}`, payee, 'state_unreadable');\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMINDER-UNREADABLE",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 REMINDER-UNREADABLE"
+  ]
+ },
+ {
+  "id": "pay7-rm5",
+  "slice": "payouts-s7",
+  "label": "S7 §2.7 reminder: any active batch (reserved too) is reminded",
+  "file": "payouts/held-reminder.js",
+  "from": "if (isObj(a) && UNRESOLVED.has(a.state) && typeof a.batch_id === 'string') {",
+  "to": "if (isObj(a) && typeof a.batch_id === 'string') {",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMINDER-CLEAN",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 REMINDER-CLEAN"
+  ]
+ },
+ {
+  "id": "pay7-rm6",
+  "slice": "payouts-s7",
+  "label": "S7 §2.7 reminder: the alert is not create-once (a same-day rerun rewrites it)",
+  "file": "payouts/pay-core.js",
+  "from": "transaction((cur) => (cur === null ? { type: 'payout', payee, code, created_at: { '.sv': 'timestamp' } } : undefined));",
+  "to": "transaction(() => ({ type: 'payout', payee, code, created_at: { '.sv': 'timestamp' } }));",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMINDER-CONFIRMING",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 REMINDER-CONFIRMING"
+  ]
+ },
+ {
+  "id": "pay7-rm7",
+  "slice": "payouts-s7",
+  "label": "S7 §2.7: the op-write failure raises no durable alert",
+  "file": "tools/payout-pay-core.js",
+  "from": "    await PC.alert(db, PC.unresolvedAlertId(req.payee, a.batch_id, ctx.clock()), req.payee, 'confirming');\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMINDER-CONFIRMING",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 REMINDER-CONFIRMING"
   ]
  }
 ]
