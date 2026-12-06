@@ -9,9 +9,9 @@
  *
  * SCOPE (advisor ruling 2026-12-06): the money JS modules — cash-helpers.js (the pure money math) and every file
  * that imports it: single-order-view.js, stacked-view.js, driver-complete.js, xpizza-delivery.js (the SDK).
- *   • index.html's money (inline <script>, <style>, cuadre DOM) is NOT hashed here — it is covered by money-html.js,
- *     which raw-byte hashes the FULL inline module <script> and ALL <style> blocks (owner decision 2026-12-06, whole-
- *     file). index.html is an ALLOWED importer here.
+ *   • index.html's money is NOT hashed here — it is covered by money-html.js, which raw-byte hashes the ENTIRE bytes
+ *     of every tracked xpizza-driver/*.html (owner decision 2026-12-06, whole-file taken literally; Codex #689).
+ *     index.html is an ALLOWED importer here.
  *   • pay-rate.js (money, loaded as a UMD <script>, not an ES import) is pinned by the C vendored-sha (money-purity.js).
  *
  * FAIL CLOSED: a pinned module missing on disk; a NEW file importing a money module (directly OR transitively, so a
@@ -39,7 +39,7 @@ const MONEY_MODULES = [
 ];
 const MONEY_BASENAMES = new Set(MONEY_MODULES);
 
-// index.html imports money modules but its money is covered by the KEPT slice freeze → ALLOWED, not hashed here.
+// index.html imports money modules but its money is covered by money-html.js (whole-file) → ALLOWED, not hashed here.
 const ALLOWED_IMPORTERS = new Set(['index.html']);
 // Non-production importers: tracked driver source that imports a money module but never ships / is never loaded by
 // the app, so it cannot change production money behaviour. Each carries a reason; a NEW importer not listed fails.

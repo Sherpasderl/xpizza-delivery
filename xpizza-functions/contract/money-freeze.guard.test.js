@@ -9,16 +9,16 @@
  *     unreviewed importer or a dynamic import of a money module).
  *   • money-purity.js — the SOUND file inventory (incl .mjs, on-disk existence, unknown-extension fail-closed) + the
  *     pure-view purity check + the byte-vendored pay-rate.js sha (money, a UMD <script>, not an ES import).
- *   • money-html.js — WHOLE-FILE index.html lock (owner decision 2026-12-06, after region selection missed an edge
- *     three rounds; #676/#678/#683): raw-byte hash of the FULL inline <script type=module> and ALL <style> blocks,
- *     with a structure gate (exactly one module script; every external script in the allow-set; no other executable
- *     <script>; a <style> present). Any byte change anywhere in the script or style — including code glued to a marker
- *     line, and the money spans no region list reached — is caught. The slice2/slice3 freezes still run beside this.
+ *   • money-html.js — WHOLE-FILE html lock (owner decision 2026-12-06, taken literally after SELECTION missed edges
+ *     four rounds — region hashing #676/#678/#683, then element-structure parsing #689): raw-byte sha256 of the ENTIRE
+ *     bytes of every tracked xpizza-driver/*.html (the native-www-shipped set, git-derived). No parse, no AST, no
+ *     normalization — nothing to classify and so nothing to bypass; ANY byte change (whitespace included) trips. The
+ *     slice2/slice3 freezes still run beside this.
  *
- * RED on: any byte change to a money module OR in index.html's module <script> / <style>; a new executable or
- * disallowed <script> in index.html; a new unreviewed / dynamic importer; a deleted/renamed/added/absent production
- * file; an unclassified driver extension; an impurity or rewired pure-view import; a changed pay mirror; or any
- * guard-integrity failure (empty set, a no-op importer scan, a no-op html hash, an early exit).
+ * RED on: any byte change to a money module OR to any tracked driver *.html (whole file); a new unreviewed / dynamic
+ * importer; a deleted/renamed/added/absent production file; an unclassified driver extension; an impurity or rewired
+ * pure-view import; a changed pay mirror; a driver html added/removed; or any guard-integrity failure (empty set, a
+ * no-op importer scan, a no-op html hash, an early exit).
  * Pins load from money-freeze.pins.json as DATA, sha-verified by the inline PINS_SHA BEFORE use.
  */
 'use strict';
@@ -34,19 +34,19 @@ const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 // The pins snapshot (the 5 raw-byte module shas), loaded as DATA and sha-verified FIRST — a tampered or
 // code-bearing pins file fails the sha before JSON.parse (same posture as the slice freezes' loadContract).
-const PINS_SHA = 'e498ab6fca64a939fc7ec880dc4013f80786e90f77a661f0015174b8b31e9385';
+const PINS_SHA = '071ac8a38ed8f6c3904c374001b42fc26d70b8dc1e3d8b7ad16ab0c164656fde';
 function loadPins() {
   const bytes = fs.readFileSync(path.join(__dirname, 'money-freeze.pins.json'));
   assert.equal(sha256(bytes), PINS_SHA, 'money-freeze.pins.json byte-changed — the money freeze is pinned; re-pin + re-gate at HIGH effort');
   const data = JSON.parse(bytes);
   assert.ok(data && data.modules && typeof data.modules === 'object', 'money-freeze.pins.json missing the modules map');
-  assert.ok(data.indexBlocks && typeof data.indexBlocks === 'object', 'money-freeze.pins.json missing the indexBlocks map');
+  assert.ok(data.htmlFiles && typeof data.htmlFiles === 'object', 'money-freeze.pins.json missing the htmlFiles map');
   return data;
 }
 const PINS = loadPins();
 
 let passed = 0;
-const EXPECTED_CHECKS = 10;
+const EXPECTED_CHECKS = 9;
 // Belt-and-braces (mirror the slice freezes): force RED on ANY early exit / skipped check.
 process.on('exit', () => {
   if (passed !== EXPECTED_CHECKS) {
@@ -89,19 +89,17 @@ t('each money module raw-byte hash equals the pin (ANY byte edit → RED)', () =
   assert.deepEqual(moved, [], `money module content changed (raw bytes): ${moved.join(', ')}`);
 });
 
-// ---------- the index.html WHOLE-FILE money lock (raw-byte full module <script> + all <style>; owner decision) ----------
-t('index.html structure is clean (exactly one inline module <script>, no other executable script, a <style> present)', () => {
+// ---------- the WHOLE-FILE html money lock (raw-byte sha of every driver *.html; owner decision, Codex #689 final) ----------
+t('html discovery is live and clean (≥1 driver *.html found, each hashed, none missing — guard-integrity vs a broken glob)', () => {
   assert.deepEqual(H.problems, [], `money-html problems:\n  ${H.problems.join('\n  ')}`);
+  assert.ok(H.count > 0, 'no driver *.html discovered — the git/glob broke (a no-op pass)');
+  for (const f of Object.keys(H.files)) assert.ok(typeof H.files[f] === 'string' && H.files[f].length === 64, `html sha for ${f} is not 64-hex — the whole-file hash is a no-op`);
 });
-t('index.html block hashes equal the pins (ANY byte edit in the module script or any <style> → RED)', () => {
-  assert.equal(H.scriptSha, PINS.indexBlocks.scriptSha, 'index.html inline module <script> content changed (raw bytes) — re-pin via re-gate');
-  assert.equal(H.styleSha, PINS.indexBlocks.styleSha, 'index.html <style> content changed (raw bytes) — re-pin via re-gate');
-  assert.equal(H.styleCount, PINS.indexBlocks.styleCount, `index.html <style> block count changed (${H.styleCount} vs pinned ${PINS.indexBlocks.styleCount})`);
-});
-t('index.html block hashes are present and 64-hex (guard-integrity against a no-op hash)', () => {
-  assert.ok(typeof H.scriptSha === 'string' && H.scriptSha.length === 64, 'module script sha missing — the whole-file hash is a no-op');
-  assert.ok(typeof H.styleSha === 'string' && H.styleSha.length === 64, 'style sha missing — the whole-file hash is a no-op');
-  assert.ok(H.styleCount > 0, 'no <style> blocks hashed — the whole-file hash is a no-op');
+t('every driver *.html whole-file sha equals the pin, and the discovered set matches (ANY byte edit → RED)', () => {
+  assert.deepEqual(sortedKeys(H.files), sortedKeys(PINS.htmlFiles),
+    'the set of tracked driver *.html changed (added/removed) — re-pin via a reviewed re-gate');
+  const moved = Object.keys(H.files).filter((f) => H.files[f] !== PINS.htmlFiles[f]);
+  assert.deepEqual(moved, [], `driver html content changed (raw whole-file bytes): ${moved.join(', ')} — re-pin via re-gate`);
 });
 
 // ---------- C: sound inventory + purity + vendored pay mirror ----------
@@ -125,4 +123,4 @@ t('importer scan is live (parsed the driver tree and resolved real money edges �
   assert.ok(F.moneyEdgeCount > 0, 'no money import edges resolved by acorn — the parse/taint is a silent no-op');
 });
 
-console.log(`✓ money-freeze.guard: ${passed} checks passed (modules ${F.modules.length} raw-byte · index.html script+style ${H.styleCount} styles · parsed ${F.parsed}, money-edges ${F.moneyEdgeCount}, importers ${F.importers.length} · C inv ${C.inventory.count}/${PINNED_PRODUCTION.length} + vendored ${Object.keys(VENDORED_SHA).length})`);
+console.log(`✓ money-freeze.guard: ${passed} checks passed (modules ${F.modules.length} raw-byte · driver html ${H.count} whole-file · parsed ${F.parsed}, money-edges ${F.moneyEdgeCount}, importers ${F.importers.length} · C inv ${C.inventory.count}/${PINNED_PRODUCTION.length} + vendored ${Object.keys(VENDORED_SHA).length})`);
