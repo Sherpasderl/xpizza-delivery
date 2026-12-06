@@ -119,9 +119,7 @@ const planOf = (db, fsIds = []) => C.planSeed({ brands: db.get('brands'), restau
 
   // ── 4. the CLI: strict args, the project first, and what it reads / writes ──
   assert.deepStrictEqual([C.parseArgs([]), C.parseArgs(['--project', 'p', '--apply']), C.parseArgs(['--project=p'])], [{ ok: true, apply: false, repair: false }, { ok: true, apply: true, repair: false }, { ok: true, apply: false, repair: false }], 'SEED-ARGS');
-  assert.deepStrictEqual([C.parseArgs(['--repair']), C.parseArgs(['--project', 'p', '--repair', '--apply'])], [{ ok: true, apply: false, repair: true }, { ok: true, apply: true, repair: true }], 'SEED-ARGS-REPAIR: the repair is its own flag, a dry run unless --apply');
-  assert.deepStrictEqual(C.parseArgs(['--project', 'p', '--repair', '--cancel']), { ok: true, apply: false, repair: true, cancel: true }, 'SEED-ARGS-CANCEL: cancel is a repair flag');
-  for (const bad of [['--cancel'], ['--repair', '--cancel', '--apply'], ['--cancel', '--apply']]) assert.strictEqual(C.parseArgs(bad).ok, false, `SEED-ARGS-CANCEL: ${bad.join(' ')} is refused — a cancel never rides with an apply or without --repair`);
+  assert.deepStrictEqual([C.parseArgs(['--repair']), C.parseArgs(['--project', 'p', '--repair', '--apply']).ok, C.parseArgs(['--apply', '--repair']).ok], [{ ok: true, apply: false, repair: true }, false, false], 'SEED-ARGS-REPAIR: --repair only lists — it never takes --apply');
   for (const bad of [['--force'], ['+50499991234'], ['--apply', 'x']]) { const r = C.parseArgs(bad); assert.ok(r.ok === false && !JSON.stringify(r).includes('9999') && !JSON.stringify(r).includes('force'), 'SEED-ARGS-REFUSED: refused with a fixed text'); }
   const cli = fs.readFileSync(path.join(__dirname, 'id-claims-seed.js'), 'utf8');
   assert.ok(cli.indexOf('requireProject({ requireFlag: true })') > 0 && cli.indexOf('requireProject({ requireFlag: true })') < cli.indexOf('initializeApp'), 'SEED-PROJECT-FIRST');

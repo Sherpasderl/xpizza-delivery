@@ -170,10 +170,8 @@ const STEPS = {
     if (!newBrand && !isObj(brand0)) return fail(db, op, callId, 'brand_not_found');
     if (newBrand && brand0 != null && !(isObj(m0) && m0.rid && onlyStaged(brand0, m0.rid))) return fail(db, op, callId, 'brand_exists');
     // G7a A0: before the owner's seed no id can be claimed, so the create is refused HERE — before the mapping, the name or any
-    // reservation exists (the marker is written once and never removed, so the claims below never meet an unseeded store). The
-    // same read refuses while the owner's id repair holds allocation (`id_repair_in_progress`).
-    const claimable = await CLAIMS.seedState(db);
-    if (claimable !== 'seeded') return fail(db, op, callId, CLAIMS.NOT_CLAIMABLE[claimable]);
+    // reservation exists (the marker is written once and never removed, so the claims below never meet an unseeded store).
+    if (!(await CLAIMS.seeded(db))) return fail(db, op, callId, 'claims_not_seeded');
     // A NEW brand claims its id FIRST, in the namespace it shares with every location rid. A replay / resume of THIS op re-claims as
     // a no-op; any other holder ⇒ id_taken, nothing written.
     const brandClaim = { kind: 'brand', brand_id: brandId, op_id: opId };

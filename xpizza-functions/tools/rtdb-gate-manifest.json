@@ -101,7 +101,7 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
-  "branches/id-claims.js|seedState|once|{}": {
+  "branches/id-claims.js|seeded|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -1440,10 +1440,9 @@
   "branches/id-claims.js|ownsClaim": [
    "branches/branch-store.js|create_draft > branches/id-claims.js|ownsClaim"
   ],
-  "branches/id-claims.js|seedState": [
-   "branches/branch-store.js|create_draft > branches/branch-store.js|claim > branches/id-claims.js|claimId > branches/id-claims.js|seedState",
-   "branches/branch-store.js|create_draft > branches/id-claims.js|seedState",
-   "branches/id-claims.js|seeded > branches/id-claims.js|seedState"
+  "branches/id-claims.js|seeded": [
+   "branches/branch-store.js|create_draft > branches/branch-store.js|claim > branches/id-claims.js|claimId > branches/id-claims.js|seeded",
+   "branches/branch-store.js|create_draft > branches/id-claims.js|seeded"
   ],
   "branches/readiness-readers.js|val": [
    "branches/readiness-readers.js|teamCount > branches/readiness-readers.js|val"

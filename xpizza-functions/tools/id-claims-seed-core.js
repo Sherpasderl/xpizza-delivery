@@ -43,7 +43,7 @@
 // in production) and stopped at the page where id MAX_KEYS + 1 appears (Codex #633 P2) — never the whole collection first.
 // Work ≤ 6 listings + 6 × MAX_KEYS small reads, once per run.
 // Names and counts only leave this module's callers (the CLI prints counts; ids are restaurant ids, never personal data).
-const { claimPath, SEEDED_PATH, owns, markerState } = require('../branches/id-claims');
+const { claimPath, SEEDED_PATH, owns } = require('../branches/id-claims');
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string' && v.length > 0;
 const SEED_OP = 'seed';
@@ -175,68 +175,36 @@ async function runSeed({ db, fsPage, keys }, { apply = false, now = Date.now } =
   return { plan, result, writes_on: false, ...(result.refused ? { refused: result.refused } : {}) };
 }
 
-// ── the REPAIR (owner 2026-12-05, Codex #658 P2) ─────────────────────────────────────────────────────────────────────────────
-// A STRAND is a claim nothing owns: no brand record, no listed / reserved / drafted / materialized location, no Firestore
-// restaurants subtree under that id. It can be left by a writer that lost its lease and allocated late, then stopped. It is fail
-// closed (the id just cannot be given out again) and no writer removes it: a claim is only ever released by the incarnation that
-// wrote it. This is the ONE supported way to clear one — the owner's, by hand, with every writer drained.
-//   runRepair({ db, fsPage, keys }, { apply, cancel, now }) → { strands: [{ id, kind, brand_id, op_id, inc }], kept_fs: [id], writes_on,
-//                                     hold: null | { at, age_ms }, refused?, active?, wait_ms?, removed?, changed?, cancelled? }
-//   · refused `writer_active` while any brand lease is unexpired (dry run too).
-//   · THE HOLD (Codex #675, advisor 2026-12-05): the repair never infers «no writer is allocating» from the write switch or from
-//     the seed's old stamp. Its first --apply ARMS a hold in ONE transaction on the seeded marker (`repair_at`): from then on no
-//     id can be claimed by anyone (branches/id-claims.js → `id_repair_in_progress`), whatever the switch does. It removes strands
-//     only once the hold is DRAIN_MS old (`drain_wait` before): the creates that read the marker before the hold have ended by
-//     then. A completed --apply clears the hold; `cancel` clears it without removing anything. `hold` in every answer says
-//     whether one is set and since when — a hold left by a crashed run is visible in the dry run.
-//     Brand / branch CREATION is refused from the arming until the apply completes or the hold is cancelled.
-//   · a claim whose id has a Firestore restaurants subtree is NEVER removed (`kept_fs`: data lives under that id)
-//   · --apply: per strand, FIRST the create-once record id_claims_meta/repairs/{id}~{inc} = { id, kind, brand_id, op_id, inc, at }
-//     (ids only), THEN one transaction that removes the claim only while it is still EXACTLY the listed incarnation; the record
-//     is then closed with `removed`. A claim that changed since the listing is left alone (`changed`).
-const REPAIRS_ROOT = 'id_claims_meta/repairs';
+// ── the STRAND LISTING (owner 2026-12-06: LIST ONLY) ──────────────────────────────────────────────────────────────────────────
+// A STRAND is a claim nothing owns and nothing can still complete: no brand record, no listed / reserved / drafted / materialized
+// location, no Firestore restaurants subtree under that id — AND no operation on record for it: neither the brand's lock record
+// (brand_ops/{brand}: an interrupted create is still resumable, whatever its lease says) nor its op mapping
+// (branch_op_ids/{brand}/{op}). It can be left by a writer that lost its lease and allocated late, then stopped. It is fail closed
+// (that one id cannot be given out again) and no writer removes it: a claim is only ever released by the incarnation that wrote it.
+// This tool only LISTS strands — it writes NOTHING, ever. Removing one is a reviewed, manual owner step (the runbook in
+// tools/id-claims-seed.js): three review rounds found a different gap each time an automated removal was tried (Codex #674,
+// #675, #680), and a strand costs nothing but one unusable id.
+//   listStrands({ db, fsPage, keys }, { now }) → { strands: [{ id, kind, brand_id, op_id, inc }], kept_fs: [id], in_progress: [id],
+//                                                   malformed, writes_on, refused?, active? }
+//   · refused `writer_active` (nothing read) while any brand lease is unexpired: a listing beside a running writer proves nothing
+//   · kept_fs: a claim nothing in RTDB owns whose id has a Firestore restaurants subtree (data lives under that id)
+//   · in_progress: a claim nothing owns YET whose operation is still on record — never a strand
 const SAFE_KEY = /^[A-Za-z0-9_-]{1,200}$/;
-const repairPath = (c) => `${REPAIRS_ROOT}/${c.id}~${c.inc}`;
-const holdOf = (marker, t) => (markerState(marker) === 'repair' && Number.isFinite(marker.repair_at) ? { at: marker.repair_at, age_ms: t - marker.repair_at } : (markerState(marker) === 'repair' ? { at: null, age_ms: null } : null));
-const withoutHold = (cur) => { const { repair_at: _drop, ...rest } = cur; return rest; };
-async function runRepair({ db, fsPage, keys }, { apply = false, cancel = false, now = Date.now } = {}) {
-  const on = (await db.ref(WRITES_SWITCH).once('value')).val() === true;   // reported only: the hold, not the switch, is what stops allocation
-  const marker0 = (await db.ref(SEEDED_PATH).once('value')).val();
-  if (cancel) {   // ONE transaction: the hold goes, the marker stays
-    // (a no-op answers `cur`, never undefined: the SDK's first run sees a cached null, and undefined would abort unseen)
-    let had = false;
-    await db.ref(SEEDED_PATH).transaction((cur) => { had = markerState(cur) === 'repair'; return had ? withoutHold(cur) : cur; });
-    return { strands: [], kept_fs: [], writes_on: on, hold: null, cancelled: had };
-  }
+async function listStrands({ db, fsPage, keys }, { now = Date.now } = {}) {
+  const on = (await db.ref(WRITES_SWITCH).once('value')).val() === true;   // reported only
   const active = await activeWriters({ db, keys }, now());
-  if (active > 0) return { strands: [], kept_fs: [], writes_on: on, hold: holdOf(marker0, now()), refused: 'writer_active', active };
+  if (active > 0) return { strands: [], kept_fs: [], in_progress: [], writes_on: on, refused: 'writer_active', active };
   const inputs = await readInputs({ db, fsPage, keys });
   const plan = planSeed(inputs);
   const inFs = new Set(inputs.fsIds);
+  const ops = new Set(await keys(OPS_ROOT));   // every brand with an operation record, expired lease or not
+  const onRecord = (c) => ops.has(c.brand_id) || (isObj(inputs.opMaps[c.brand_id]) && inputs.opMaps[c.brand_id][c.op_id] != null);
   const loose = plan.conflicts.filter((c) => c.why === 'claim_without_owner').map((c) => ({ id: c.id, ...inputs.claims[c.id] }));
   const ok = (c) => isStr(c.kind) && isStr(c.brand_id) && isStr(c.op_id) && isStr(c.inc) && SAFE_KEY.test(c.id) && SAFE_KEY.test(c.inc);
-  const strands = loose.filter((c) => !inFs.has(c.id) && ok(c)).map((c) => ({ id: c.id, kind: c.kind, brand_id: c.brand_id, op_id: c.op_id, inc: c.inc }));
-  const out = { strands, kept_fs: loose.filter((c) => inFs.has(c.id)).map((c) => c.id), malformed: loose.filter((c) => !inFs.has(c.id) && !ok(c)).length, writes_on: on, hold: holdOf(marker0, now()) };
-  if (!apply) return out;
-  // arm, or find the hold already armed — ONE transaction on the marker; the drain counts from the hold
-  const t = now();
-  const armed = await db.ref(SEEDED_PATH).transaction((cur) => (markerState(cur) === 'seeded' ? { ...cur, repair_at: t } : cur));
-  const marker = armed.snapshot.val();
-  if (markerState(marker) !== 'repair') return { ...out, hold: null, refused: 'claims_not_seeded' };   // nothing to repair against: the seed has not run
-  const held = Number.isFinite(marker.repair_at) ? marker.repair_at : null;
-  const waited = held === null ? -1 : t - held;
-  if (!(waited >= DRAIN_MS)) return { ...out, hold: holdOf(marker, t), refused: 'drain_wait', wait_ms: DRAIN_MS - Math.max(waited, 0) };
-  let removed = 0; let changed = 0;
-  for (const c of strands) {
-    if ((await activeWriters({ db, keys }, now())) > 0) return { ...out, hold: holdOf(marker, now()), removed, changed, refused: 'writer_active' };   // a writer appeared mid-run: stop, the hold stays
-    await db.ref(repairPath(c)).transaction((cur) => (cur === null ? { ...c, at: now() } : undefined));   // the record FIRST, create-once
-    let gone = false;
-    await db.ref(claimPath(c.id)).transaction((cur) => { gone = isObj(cur) && owns(cur, c) && cur.inc === c.inc; return gone || cur === null ? null : undefined; });
-    await db.ref(`${repairPath(c)}/removed`).set(gone);
-    if (gone) removed += 1; else changed += 1;
-  }
-  await db.ref(SEEDED_PATH).transaction((cur) => (markerState(cur) === 'repair' && cur.repair_at === held ? withoutHold(cur) : cur));   // done: allocation is released
-  return { ...out, hold: null, removed, changed };
+  const free = loose.filter((c) => !inFs.has(c.id) && !onRecord(c));
+  return { strands: free.filter(ok).map((c) => ({ id: c.id, kind: c.kind, brand_id: c.brand_id, op_id: c.op_id, inc: c.inc })),
+    kept_fs: loose.filter((c) => inFs.has(c.id)).map((c) => c.id), in_progress: loose.filter((c) => !inFs.has(c.id) && onRecord(c)).map((c) => c.id),
+    malformed: free.filter((c) => !ok(c)).length, writes_on: on };
 }
 
 // counts only — what the CLI prints
@@ -244,18 +212,17 @@ const summary = (plan) => ({ to_claim: Object.keys(plan.claims).length, brands: 
   locations: Object.values(plan.claims).filter((o) => o.kind === 'location').length, already_claimed: plan.already, conflicts: plan.conflicts.length, uncovered: plan.uncovered.length });
 
 const parseArgs = (argv) => {
-  let apply = false; let repair = false; let cancel = false;
+  let apply = false; let repair = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--project') { i++; continue; }
     if (a.startsWith('--project=')) continue;
     if (a === '--apply') { apply = true; continue; }
     if (a === '--repair') { repair = true; continue; }
-    if (a === '--cancel') { cancel = true; continue; }
-    return { ok: false, error: 'unknown argument (only --project <id>, --repair, --cancel and --apply are accepted)' };
+    return { ok: false, error: 'unknown argument (only --project <id>, --repair and --apply are accepted)' };
   }
-  if (cancel && (!repair || apply)) return { ok: false, error: '--cancel goes with --repair alone' };
-  return cancel ? { ok: true, apply, repair, cancel } : { ok: true, apply, repair };
+  if (repair && apply) return { ok: false, error: '--repair only lists; it takes no --apply (removing a strand is a reviewed manual step)' };
+  return { ok: true, apply, repair };
 };
 
-module.exports = { planSeed, applySeed, readInputs, runSeed, runRepair, REPAIRS_ROOT, activeWriters, summary, parseArgs, SEED_OP, MAX_KEYS, FS_PAGE, WRITES_SWITCH, WRITES_OFF_PATH, LEASE_MS, DRAIN_MS };
+module.exports = { planSeed, applySeed, readInputs, runSeed, listStrands, activeWriters, summary, parseArgs, SEED_OP, MAX_KEYS, FS_PAGE, WRITES_SWITCH, WRITES_OFF_PATH, LEASE_MS, DRAIN_MS };

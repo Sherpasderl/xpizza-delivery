@@ -6,8 +6,7 @@
 // before either write is visible, and two tenants would then share one id. So both kinds of id are claimed in ONE node space:
 //
 //   id_claims/{id} = { kind: 'brand' | 'location', brand_id, op_id, inc }   (server-only; written ONLY by a create-once transaction)
-//   id_claims_meta/seeded = { at, claims[, repair_at] }                      (the owner's seed has reconciled every id already in use;
-//                                                                             repair_at = the owner's id REPAIR holds allocation — below)
+//   id_claims_meta/seeded = { at, claims }                                  (the owner's seed has reconciled every id already in use)
 //
 // The transaction on id_claims/{id} is the exclusion: exactly one claimant wins, whichever kind it is. A claim is owned by the exact
 // triple (kind, brand_id, op_id): a resumed or replayed op re-claims its own id as a no-op; anything else is `id_taken`.
@@ -17,9 +16,6 @@
 // rollback, never removes the claim of a later allocation of the same id by the same (brand, op).
 // Until the seed has run, NOTHING can be claimed (`claims_not_seeded`): no new id is allocated against an unreconciled namespace.
 // The marker lives outside id_claims because `_seeded` is itself a well-formed id.
-// THE REPAIR HOLD (Codex #675, advisor 2026-12-05): while the owner's strand repair is armed (tools/id-claims-seed-core.js) the marker
-// carries `repair_at`, and NOTHING can be claimed (`id_repair_in_progress`) — the same single read every create already makes. The
-// repair therefore never infers «no writer is allocating» from a switch or a clock alone: allocation itself is held.
 const KINDS = Object.freeze(['brand', 'location']);
 const claimPath = (id) => `id_claims/${id}`;
 const SEEDED_PATH = 'id_claims_meta/seeded';
@@ -29,14 +25,13 @@ const isStr = (v) => typeof v === 'string' && v.length > 0;
 const okOwner = (o) => isObj(o) && KINDS.includes(o.kind) && isStr(o.brand_id) && isStr(o.op_id);
 const owns = (cur, o) => isObj(cur) && cur.kind === o.kind && cur.brand_id === o.brand_id && cur.op_id === o.op_id;
 
-// the marker's state from ONE read: 'seeded' | 'repair' (seeded, allocation held by the owner's repair) | 'none'
-const markerState = (s) => (!(isObj(s) && Number.isFinite(s.at)) ? 'none' : (s.repair_at === undefined ? 'seeded' : 'repair'));
-const NOT_CLAIMABLE = Object.freeze({ none: 'claims_not_seeded', repair: 'id_repair_in_progress' });
-async function seedState(db) { return markerState((await db.ref(SEEDED_PATH).once('value')).val()); }
-async function seeded(db) { return (await seedState(db)) === 'seeded'; }
+async function seeded(db) {
+  const s = (await db.ref(SEEDED_PATH).once('value')).val();
+  return isObj(s) && Number.isFinite(s.at);
+}
 
 // claim `id` for exactly this owner, stamped with the caller's incarnation `inc`.
-//   → { ok: true, fresh } | { ok: false, error: 'claims_not_seeded' | 'id_repair_in_progress' | 'id_taken' | 'lease_lost' }
+//   → { ok: true, fresh } | { ok: false, error: 'claims_not_seeded' | 'id_taken' | 'lease_lost' }
 // `seeded: true` = the caller has ALREADY read the marker in this operation (a create reads it once, before its first write);
 // anyone else gets the guard here. `restamp: true` = a TAKEOVER of an interrupted op: a claim the op already owns takes the new
 // holder's incarnation, like every other record the op owns — FENCED on `prev` (Codex #633 P2): the incarnation this holder read
@@ -47,7 +42,7 @@ async function seeded(db) { return (await seedState(db)) === 'seeded'; }
 // NULL-FIRST SAFE (the Admin SDK runs the update on a cached null first): a refusal answers null over null, never `undefined`.
 async function claimId(db, id, owner, { inc, seeded: known = false, restamp = false, prev = null } = {}) {
   if (!isStr(id) || !okOwner(owner) || !isStr(inc)) throw new Error('id-claims: a well-formed id, owner and incarnation are required');
-  if (known !== true) { const st = await seedState(db); if (st !== 'seeded') return { ok: false, error: NOT_CLAIMABLE[st] }; }
+  if (known !== true && !(await seeded(db))) return { ok: false, error: 'claims_not_seeded' };
   let verdict = null;
   const r = await db.ref(claimPath(id)).transaction((cur) => {
     if (cur === null) {
@@ -92,4 +87,4 @@ async function releaseClaim(db, id, held) {
 // the incarnation now on a claim (null: none) — what a takeover reads BEFORE its lease renewal and passes back as `prev`
 async function incOf(db, id) { const c = (await db.ref(claimPath(id)).once('value')).val(); return isObj(c) && isStr(c.inc) ? c.inc : null; }
 
-module.exports = { KINDS, claimPath, SEEDED_PATH, seeded, seedState, markerState, NOT_CLAIMABLE, claimId, ownsClaim, releaseClaim, owns, sameClaim, incOf };
+module.exports = { KINDS, claimPath, SEEDED_PATH, seeded, claimId, ownsClaim, releaseClaim, owns, sameClaim, incOf };
