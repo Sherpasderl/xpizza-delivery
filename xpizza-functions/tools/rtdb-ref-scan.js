@@ -69,7 +69,7 @@ const RULINGS = {
   "payments/sdk/cards.js|page|q.limitToFirst(batch)": { path: OUT_OF_SCOPE, note: "not a gated family" },
   "payments/sdk/record-token.js|page|after ? q.startAt(after).limitToFirst(batch + 1) : q.limitToFirst(batch)": { path: OUT_OF_SCOPE, note: "not a gated family" },
   "payments/sdk/token-queue.js|get|after ? q.startAt(after).limitToFirst(batch + 1) : q.limitToFirst(batch)": { path: OUT_OF_SCOPE, note: "not a gated family" },
-  "platform-config/drift.js|checkDrift|projectionRef(db, rid)": { path: OUT_OF_SCOPE, note: "not a gated family" },
+  "platform-config/drift.js|readProjection|projectionRef(db, rid)": { path: OUT_OF_SCOPE, note: "not a gated family" },
   "platform-config/reader.js|read|projectionRef(db, rid)": { path: OUT_OF_SCOPE, note: "not a gated family" },
   "prep-stats.js|read|q": { path: "orders/{}/restaurant_id", note: "runPrepStats (its own scheduled export, index.js:7640); SAFE: no gated orders get in that function" },
   "ratings/aggregate-producer.js|fulfilledOn|V2.indexRef(db, rid).orderByKey().startAt(lo).endAt(hi).limitToFirst(DAY_BUDGET + 1)": { path: OUT_OF_SCOPE, note: "not a gated family" },

@@ -16,7 +16,7 @@ for (const F of FILES) {
   const disk = fs.readFileSync(path.join(__dirname, F), 'utf8');
   const base = git(['show', `${BASE}:xpizza-functions/${F}`]);
   assert.notStrictEqual(disk, base, `P2AISO: non-vacuity — ${F} carries the p2aiso hunk`);
-  assert.strictEqual(unapplyP2aIsoModule(F, require('./tools/pinrollout-module-inverse').unapplyPinRollout(F, require('./tools/payouts-module-inverse').unapplyPayouts(F, disk))), base, `P2AISO: 🔴 ${F} minus the p2aiso hunk is not ${BASE}:${F}`);
+  assert.strictEqual(unapplyP2aIsoModule(F, require('./tools/pinrollout-module-inverse').unapplyPinRollout(F, require('./tools/payouts-module-inverse').unapplyPayouts(F, require('./tools/g6s1-module-inverse').unapplyG6S1(F, disk)))), base, `P2AISO: 🔴 ${F} minus the p2aiso hunk is not ${BASE}:${F}`);
   for (const h of HUNKS.filter((x) => x.file === F)) {
     const k = h.now.lastIndexOf('RESET_TARGETS');
     assert.throws(() => unapplyP2aIsoModule(F, disk.replace(h.now, h.now.slice(0, k) + '\u0000' + h.now.slice(k + 1))), /occurs 0 times/, `P2AISO: ${F}: a byte inside the hunk`);

@@ -15,25 +15,38 @@ function boundDraft(brandId, rid, draft, identity, mapping) {
     && isObj(mapping) && mapping.rid === rid;
 }
 
-async function draftBinding(db, brandId, rid) {
+// `maps` = the brand's op-id mappings when the caller has ALREADY read them: the binding is then checked against that one
+// snapshot, with no further mapping read (Codex #622: the detail read is ONE mappings read per brand, whatever its drafts).
+async function draftBinding(db, brandId, rid, maps) {
   if (!isBrandId(brandId) || !isBrandId(rid)) return { ok: false };
-  const [draft, identity] = [await val(db, `restaurants/${rid}/draft`), await val(db, `restaurants/${rid}/identity`)];
+  // READ ORDER. Without a snapshot: draft, identity, then the mapping — the mapping is the last thing a delete removes, so it is
+  // the freshest witness. WITH a snapshot the mapping was read earlier, so the DRAFT is read last instead (identity before it):
+  // deleteBranchDraft removes the draft BEFORE the mapping, and materialize removes it as the identity lands, so a draft still
+  // there at the last read was bound for the whole span since the snapshot — a draft deleted meanwhile is never listed (Codex #626).
+  const snap = maps !== undefined;
+  const early = snap ? await val(db, `restaurants/${rid}/identity`) : undefined;
+  const draft = await val(db, `restaurants/${rid}/draft`);
+  const identity = snap ? early : await val(db, `restaurants/${rid}/identity`);
   if (!isObj(draft) || typeof draft.op_id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(draft.op_id)) return { ok: false };
-  const mapping = await val(db, `branch_op_ids/${brandId}/${draft.op_id}`);
+  const mapping = maps === undefined ? await val(db, `branch_op_ids/${brandId}/${draft.op_id}`)
+    : (isObj(maps) && Object.prototype.hasOwnProperty.call(maps, draft.op_id) ? maps[draft.op_id] : null);
   return boundDraft(brandId, rid, draft, identity, mapping) ? { ok: true, draft, mapping } : { ok: false };
 }
 
 // every bound draft of a brand, discovered from its op-id mappings (a mapping without a rid, or one whose draft is gone /
 // materialized / foreign, is skipped). Sorted by rid. A read failure throws.
-async function draftsOfBrand(db, brandId, { onSkip = () => {} } = {}) {
-  const maps = (await val(db, `branch_op_ids/${brandId}`)) || {};
+// `maps` = the brand's mappings when the caller has already read them (a bounded read); `skip(rid)` = a rid the caller already
+// knows is not a draft (the brand record lists it member / retired) — skipped with NO read.
+async function draftsOfBrand(db, brandId, { onSkip = () => {}, maps: given, skip = () => false } = {}) {
+  const maps = given !== undefined ? given : ((await val(db, `branch_op_ids/${brandId}`)) || {});
   const out = [];
   const seen = new Set();
   // the mapping ENTRIES (Codex build r1 #7): a draft is listed only from the mapping whose KEY is its own op_id — a stale alias
   // mapping pointing at a valid draft is skipped and reported, never a second row
   for (const [opId, mp] of Object.entries(isObj(maps) ? maps : {})) {
     if (!isObj(mp) || typeof mp.rid !== 'string' || !isBrandId(mp.rid)) continue;
-    const b = await draftBinding(db, brandId, mp.rid);
+    if (skip(mp.rid)) continue;
+    const b = await draftBinding(db, brandId, mp.rid, given);   // only a caller-supplied snapshot replaces the per-draft mapping read; every other caller is unchanged
     if (!b.ok) continue;
     if (b.draft.op_id !== opId) { onSkip({ kind: 'alias_mapping', op_id: opId, rid: mp.rid }); continue; }
     if (seen.has(mp.rid)) continue;

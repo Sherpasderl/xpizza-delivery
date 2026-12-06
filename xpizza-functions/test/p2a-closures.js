@@ -6,6 +6,7 @@
 const EXPECTED = {
   envio: [
     'access/membership.js',
+    'access/platform-admin.js',   // G6 S1: the ONE Sherpa-admin gate `admit`, moved out of delivery/pricing-admin-core.js unchanged (requires membership + writes-flag only, both already here)
     'access/writes-flag.js',
     'avail-key.js',
     'availability-reset.js',

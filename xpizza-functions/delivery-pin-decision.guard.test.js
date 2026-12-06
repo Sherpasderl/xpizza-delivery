@@ -69,7 +69,7 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
   const raw = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
   const base = cp.execFileSync('git', ['show', `${INV.BASE}:xpizza-functions/index.js`], { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 27 });
   assert.notStrictEqual(raw, base, 'non-vacuity — index.js carries the pin-rollout edits');
-  assert.strictEqual(INV.unapplyPinRollout('index.js', require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule('index.js', require('./tools/payouts-module-inverse').unapplyPayouts('index.js', raw))), base, `🔴 index.js minus the pin-rollout hunks is not ${INV.BASE}:index.js`);
+  assert.strictEqual(INV.unapplyPinRollout('index.js', require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule('index.js', require('./tools/payouts-module-inverse').unapplyPayouts('index.js', require('./tools/g6s1-module-inverse').unapplyG6S1('index.js', raw)))), base, `🔴 index.js minus the pin-rollout hunks is not ${INV.BASE}:index.js`);
   for (const h of INV.HUNKS) { const k = Math.floor(h.now.length / 2); assert.throws(() => INV.unapplyPinRollout('index.js', raw.replace(h.now, h.now.slice(0, k) + '\u0000' + h.now.slice(k + 1))), /occurs 0 times/, '🔴 a byte inside a hunk is not noticed'); }
   ok(`index.js minus the ${INV.HUNKS.length} pin-rollout hunks is ${INV.BASE}:index.js byte-for-byte; a changed byte is refused`);
 }

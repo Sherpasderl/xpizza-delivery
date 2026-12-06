@@ -12,7 +12,8 @@
 // are one value: atomic by construction. Success is reported only from the last callback's decision AND the committed snapshot.
 // The ORDER PATH's reader (delivery-wire.js loadPricing over readPricing) reads every node this writer accepts back exactly.
 const { isDeepStrictEqual } = require('util');
-const { verifiedContext, okVersion } = require('../portal/ops-core');
+const { okVersion } = require('../portal/ops-core');
+const { admit } = require('../access/platform-admin');   // the ONE Sherpa-admin gate (G6 S1 D-1: it lives there now, unchanged)
 const Z = require('./zones');            // envío step 2: drawn no-delivery zones (PLAN-envio-zones-step2-r2)
 const ZL = require('./zones-lock');      // envío step 2: zones change only while every restaurant is closed (owner D1)
 const DP = require('./delivery-pricing'); // envío restaurant limit (PLAN-envio-restaurant-limit-r5): the ONE per-branch entry reader
@@ -118,17 +119,7 @@ function historyOk(h) {
   return true;
 }
 
-// auth → { uid } | { fail }
-async function admit(deps, req) {
-  const v = await verifiedContext({ verifyIdToken: deps.verifyIdToken }, req);
-  if (v.fail) return { fail: v.fail };
-  const uid = v.ctx.uid;
-  if (!require('../access/membership').isPathUid(uid)) return { fail: reply(403, { error: 'not_authorized' }) };   // Codex C 11-23: the ONE path-safe uid rule — a '/'-bearing verified uid aliased platform_admins/<admin>
-  let admin;
-  try { admin = (await deps.db.ref(`platform_admins/${uid}`).once('value')).val(); } catch (_) { return { fail: UNAVAILABLE() }; }
-  if (admin !== true) return { fail: reply(403, { error: 'not_authorized' }) };
-  return { uid };
-}
+// auth: `admit` (→ { uid } | { fail }) is the ONE Sherpa-admin gate, access/platform-admin.js (G6 S1 D-1: moved there unchanged)
 
 // G2 (advisor 2026-11-10): EVERY registry branch for the admin picker — { rid, brand_id, brand_name, location_name, hub } and nothing
 // else (no phone, no address). The registry must be FRESH (readNow) and every read must succeed; otherwise null (the caller says
@@ -308,4 +299,4 @@ async function setDeliveryPricingCore(deps, req) {
   return reply(200, { ok: true, policy_version: want });
 }
 
-module.exports = { PATH, CAPS, LIMITS, HISTORY_MAX, READ_BYTES_AT_CAPS, validateWrite, historyOk, getDeliveryPricingCore, setDeliveryPricingCore, admit };   // admit: the ONE Sherpa-admin gate (V-6 reuses it)
+module.exports = { PATH, CAPS, LIMITS, HISTORY_MAX, READ_BYTES_AT_CAPS, validateWrite, historyOk, getDeliveryPricingCore, setDeliveryPricingCore };
