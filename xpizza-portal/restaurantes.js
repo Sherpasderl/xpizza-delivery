@@ -950,6 +950,8 @@ function renderConfig(rs) {
     const wa = CL.waRowParts(b.config.whatsapp_copy);
     const v1 = el('span', 'rs-crv'); v1.append(document.createTextNode('Emoji de los productos '), el('em', null, wa.items)); if (READY_LINE_SHOWN) v1.append(document.createTextNode(' · '), el('q', null, wa.ready)); if (wa.ack) v1.append(document.createTextNode(' · respuesta '), el('em', null, wa.ack));
     rs.append(cfgRow('Mensajes de WhatsApp', 'Lo que lee el cliente', v1, () => cfgMode('wa')), cfgRow('Tiempo listo', `Base del «listo en N${NB}min»`, el('span', 'rs-crv', CL.rtRowText(b.config.ready_time)), () => cfgMode('rt')));
+    // G6-c frame 1: the drawn footnote under the rows (missed at G6-a; advisor 12-06, rule 14) — the same quiet foot as the unset branch
+    const foot = el('div', 'rs-cfoot'); foot.append(el('span', 'rs-cfn', 'Cada cambio se guarda como una versión nueva y se publica a la app en el mismo paso. Si algo queda sin publicar, acá lo ves y lo publicás.')); rs.append(foot);
   }
   if (c.toast) { const t = el('div', 'toast rs-toast show'); t.setAttribute('role', 'status'); t.append(ic('check'), document.createTextNode(c.toast)); rs.append(t); }
 }

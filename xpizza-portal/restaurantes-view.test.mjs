@@ -1208,6 +1208,16 @@ test('[S2 PARITY] a refused config field: the fake answers exactly S2\'s real { 
   assert.deepEqual([fake.status, fake.body.error, fake.body.field], [real.status, real.body.error, real.body.field]);
 });
 
+test('[G6-c f1 FOOTNOTE] the drawn footnote sits under the rows, word for word (missed at G6-a; advisor 12-06, rule 14)', async () => {
+  const { P } = await realConfig();
+  const FOOT = 'Cada cambio se guarda como una versión nueva y se publica a la app en el mismo paso. Si algo queda sin publicar, acá lo ves y lo publicás.';
+  const f = P.host().querySelector('.rs .rs-cfoot .rs-cfn');
+  assert.ok(f, 'the footnote is drawn');
+  assert.equal(f.textContent, FOOT);
+  const rows = [...P.host().querySelectorAll('.rs .rs-crow')];
+  assert.ok(rows.length && rows[rows.length - 1].compareDocumentPosition(f) & 4, 'under the last row');
+});
+
 test('[#682-2 PARITY] a publish then a DEFERRED save: the fake keeps published_rev / published_at exactly as the real read does (values, not keys)', async () => {
   const w = realWorld();
   const c = await w.brand('pdv', 'Pizzería Del Valle', 'Centro'); await w.materialize(c);
