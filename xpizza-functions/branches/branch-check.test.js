@@ -5,6 +5,7 @@ const assert = require('assert');
 const { checkBrand } = require('./branch-check');
 const S = require('./branch-store');
 const { fakeRtdb } = require('../test/_fake-rtdb-sdk');
+const { seeded: seeded_base } = require('../test/_seed-id-claims');   // G7a A0: a world runs the owner's REAL id-claim seed before its first create
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const NOW = 1_800_000_000_000;
@@ -15,7 +16,7 @@ const codes = (r) => r.findings.map((f) => `${f.code}${f.rid ? `:${f.rid}` : ''}
 
 (async () => {
   // a consistent brand: a listed first draft + a sibling draft; the check writes NOTHING
-  const db = fakeRtdb({ platform_config: { service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } } });
+  const db = (await seeded_base(fakeRtdb({ platform_config: { service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } } })));
   const r1 = await S.createBrandWithDraft(db, { brandId: 'tb_k', brandName: 'K', input: input('tb_k', 'Centro'), opId: 'o1', callerUid: 'own', now: NOW });
   const r2 = await S.createDraft(db, { input: input('tb_k', 'Norte'), opId: 'o2', callerUid: 'own', now: NOW });
   const w0 = db.writes.length;

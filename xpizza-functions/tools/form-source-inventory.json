@@ -3233,6 +3233,7 @@
   "branches/branch-store.js",
   "branches/branches-admin-core.js",
   "branches/drafts.js",
+  "branches/id-claims.js",
   "branches/identity-ownership.js",
   "branches/readiness-readers.js",
   "branches/rid-alloc.js",
@@ -3794,6 +3795,10 @@
    "pins": [],
    "lifts": []
   },
+  "branches/id-claims.js": {
+   "pins": [],
+   "lifts": []
+  },
   "branches/identity-ownership.js": {
    "pins": [],
    "lifts": []
@@ -3804,9 +3809,7 @@
   },
   "branches/rid-alloc.js": {
    "pins": [],
-   "lifts": [
-    "xpizza-portal/branch-1b-logic.test.mjs"
-   ]
+   "lifts": []
   },
   "brands/brand-model.js": {
    "pins": [],

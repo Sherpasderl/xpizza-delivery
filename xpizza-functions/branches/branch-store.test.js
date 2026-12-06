@@ -30,7 +30,9 @@ const NORTE = { name: 'Third', brand_id: 'tb_brand', location_name: 'Norte', pho
   hub_lng: -88.0, address_line: 'Calle 1', zone: { type: 'circle', radius_km: 5 }, delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false,
   active: true, active_changed_at: 1, version: 3 };
 const BOUNDS = { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 };
-const base = () => fakeRtdb({ brands: { tb_brand: BRAND }, restaurants: { tb_norte: { identity: NORTE } }, platform_config: { service_bounds: BOUNDS } });
+const { seeded: seeded_base } = require('../test/_seed-id-claims');   // G7a A0: the world runs the owner's REAL id-claim seed before its first create
+const base = async (...a) => seeded_base(base0(...a));
+const base0 = () => fakeRtdb({ brands: { tb_brand: BRAND }, restaurants: { tb_norte: { identity: NORTE } }, platform_config: { service_bounds: BOUNDS } });
 const NOW = 1_800_000_000_000;
 // every record an op creates carries inc = its brand-lock op_id (Codex r2: deletes remove only the incarnation they observed)
 // writes outside the brand lock (a refused / no-op lifecycle op only takes and releases brand_ops/{brand})
@@ -40,7 +42,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
 (async () => {
   // ── createDraft: allocation + idempotency ──
   {
-    const db = base();
+    const db = (await base());
     const r = await S.createDraft(db, { input: INPUT, opId: 'op1', callerUid: 'own1', now: NOW });
     assert.deepStrictEqual(r, { ok: true, rid: 'tb_brand_centro' });
     assert.deepStrictEqual(noInc(db.get('restaurants/tb_brand_centro/draft')), { ...INPUT, created_at: NOW, created_by: 'own1', op_id: 'op1' });
@@ -65,8 +67,8 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
 
   // ── a candidate already used by an identity / brand id is TAKEN even without a reservation ──
   {
-    const db = fakeRtdb({ brands: { tb_brand: BRAND, tb_brand_norte: { name: 'L', active: true, locations: { tb_brand_norte: 'member' }, activation: { state: 'legacy', since: 1 } } },
-      restaurants: { tb_brand_norte: { identity: NORTE } }, platform_config: { service_bounds: BOUNDS } });
+    const db = (await seeded_base(fakeRtdb({ brands: { tb_brand: BRAND, tb_brand_norte: { name: 'L', active: true, locations: { tb_brand_norte: 'member' }, activation: { state: 'legacy', since: 1 } } },
+      restaurants: { tb_brand_norte: { identity: { ...NORTE, brand_id: 'tb_brand_norte' } } }, platform_config: { service_bounds: BOUNDS } })));   // G7a A0: the legacy brand's own identity names IT (the seed refuses a world where one id belongs to two brands)
     const r = await S.createDraft(db, { input: { ...INPUT, location_name: 'Norte' }, opId: 'op1', callerUid: 'own1', now: NOW });
     assert.deepStrictEqual(r, { ok: true, rid: 'tb_brand_norte_2' }, 'an existing identity / brand at the first candidate → next');
   }
@@ -74,7 +76,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
 
   // ── the exact Codex r3 interleaving + its variant ──
   {
-    const db = base();
+    const db = (await base());
     assert.deepStrictEqual(await S.createDraft(db, { input: { ...INPUT, location_name: 'Plaza Comercial Norte' }, opId: 'A', callerUid: 'own1', now: NOW }), { ok: true, rid: 'tb_brand_plaza_comercial' });
     // B (a different name with the SAME 15-char slug) persists candidate=…_2, reserves it, then crashes before recording its rid
     db.failAfter['rid_reservations/tb_brand_plaza_comercial_2'] = true;
@@ -101,7 +103,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
   {
     // variant: B crashes right after PERSISTING the candidate (the mapping's 2nd write), before reserving it; C takes that exact
     // candidate → B resumes (after its lease) from its persisted value and advances FORWARD from it
-    const db = base();
+    const db = (await base());
     db.failAfter['branch_op_ids/tb_brand/B'] = 2;
     await assert.rejects(S.createDraft(db, { input: { ...INPUT, location_name: 'Plaza' }, opId: 'B', callerUid: 'own1', now: NOW }), /crash after branch_op_ids/);
     assert.strictEqual(db.get('branch_op_ids/tb_brand/B').candidate, 'tb_brand_plaza');
@@ -116,7 +118,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
 
   // ── deleteBranchDraft cleans every reservation of the draft ──
   {
-    const db = base();
+    const db = (await base());
     await S.createDraft(db, { input: INPUT, opId: 'op1', callerUid: 'own1', now: NOW });
     assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: 'tb_brand_centro', brandId: 'tb_brand', now: NOW + 1 }), { ok: true });
     for (const p of ['restaurants/tb_brand_centro', 'rid_reservations/tb_brand_centro', 'branch_op_ids/tb_brand/op1']) assert.strictEqual(db.get(p), null, `${p} removed`);
@@ -134,7 +136,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
   // ── materialize: durable inputs, lease, match-existing steps, resume, identity_conflict ──
   const LOC = { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' };
   {
-    const db = base();
+    const db = (await base());
     await S.createDraft(db, { input: INPUT, opId: 'op1', callerUid: 'own1', now: NOW });
     db.failAfter['brands/tb_brand'] = true;   // crash after identity (+ draft removed, one transaction) and the staged entry
     await assert.rejects(S.materializeBranch(db, { rid: 'tb_brand_centro', token: await draftTokenOf(db, 'tb_brand_centro'), location: LOC, now: NOW, callId: 'c1' }));
@@ -156,7 +158,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     assert.deepStrictEqual(await S.materializeBranch(db, { rid: 'tb_brand_centro', token: await draftTokenOf(db, 'tb_brand_centro'), location: LOC, now: NOW, callId: 'c4' }), { ok: true, rid: 'tb_brand_centro', state: 'staged' }, 'a repeat is a no-op success (already matching)');
   }
   {
-    const db = base();
+    const db = (await base());
     await S.createDraft(db, { input: INPUT, opId: 'op1', callerUid: 'own1', now: NOW });
     db.root.restaurants.tb_brand_centro.identity = { ...NORTE, location_name: 'Otro' };   // a foreign identity appeared
     const r = await S.materializeBranch(db, { rid: 'tb_brand_centro', token: await draftTokenOf(db, 'tb_brand_centro'), location: LOC, now: NOW, callId: 'c1' });
@@ -324,7 +326,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
   // ── createBrandWithDraft (advisor ruling): a NEW brand is seeded together with its first draft — never an empty brand ──
   {
     const { checkMembership } = require('../brands/brand-model');
-    const db = fakeRtdb({ platform_config: { service_bounds: BOUNDS }, brands: { tb_brand: BRAND } });
+    const db = (await seeded_base(fakeRtdb({ platform_config: { service_bounds: BOUNDS }, brands: { tb_brand: BRAND } })));
     const first = { location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20 };
     const args = { brandId: 'tb_nueva', brandName: 'Nueva', input: first, opId: 'create_tb_nueva', callerUid: 'sherpa', now: NOW };
     assert.deepStrictEqual(await S.createBrandWithDraft(db, { ...args, brandId: 'tb_brand' }), { ok: false, error: 'brand_exists' }, 'an existing brand is refused');
@@ -350,7 +352,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     assert.deepStrictEqual(checkMembership({ tb_nueva: db.get('brands/tb_nueva') }, { tb_nueva_centro: db.get('restaurants/tb_nueva_centro/identity') }), [], 'consistent once materialized');
   }
   {
-    const db = fakeRtdb({ brands: { tb_brand: BRAND } });
+    const db = (await seeded_base(fakeRtdb({ brands: { tb_brand: BRAND } })));
     const first = { location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20 };
     await S.createBrandWithDraft(db, { brandId: 'tb_nueva', brandName: 'Nueva', input: first, opId: 'create_tb_nueva', callerUid: 'sherpa', now: NOW });
     assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: 'tb_nueva_centro', brandId: 'tb_nueva', now: NOW + 1 }), { ok: true });

@@ -23,7 +23,9 @@ const g = { granted_at: 1, granted_by: 'x' };
 const ident = (brand, name, over = {}) => ({ name: 'Third', brand_id: brand, location_name: name, phone: '+50431234567', hours: H7, prep_default_min: 20, hub_lat: 15.6, hub_lng: -88.0,
   zone: { type: 'circle', radius_km: 5 }, delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false, active: true, active_changed_at: 1, version: 3, ...over });
 const DRAFT = { brand_id: 'tb_brand', location_name: 'Plaza', phone: '+50431234567', hours: H7, prep_default_min: 20, created_at: 1, created_by: 'ownerTB', op_id: 'opP', inc: 'c1' };
-function world(over = {}) {
+const { seeded: seeded_world } = require('../test/_seed-id-claims');   // G7a A0: the world runs the owner's REAL id-claim seed before its first create
+const world = async (...a) => seeded_world(world0(...a));
+function world0(over = {}) {
   return fakeRtdb({
     platform_config: { membership_writes_enabled: true, service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } },
     brands: {
@@ -64,23 +66,23 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
   // ── E6: the WHOLE-request allowlist, Q10, the gate, a Sherpa admin ──
   {
     for (const extra of [{ hub: { lat: 1, lng: 2 } }, { delivery_fee: 50 }, { rid: 'tb_x' }, { address_line: 'x' }]) {
-      const db = world(); const before = snap(db);
+      const db = (await world()); const before = snap(db);
       const r = await C.createBranchDraftCore(deps(db), req('sherpaAdm', createBody(extra)));
       assert.deepStrictEqual(r, { status: 403, body: { error: 'forbidden_field' } }, `E6-ALLOWLIST ${Object.keys(extra)[0]}`);
       assert.strictEqual(snap(db), before, 'E6-ALLOWLIST nothing written: reservations, names, mappings, the lock, drafts byte-identical');
     }
-    const db0 = world(); const b = createBody(); delete b.hours;
+    const db0 = (await world()); const b = createBody(); delete b.hours;
     assert.strictEqual((await C.createBranchDraftCore(deps(db0), req('sherpaAdm', b))).status, 400, 'a missing key');
     for (const [phone, good] of [['+50431234567', true], ['+50471234567', true], ['+50481234567', true], ['+50491234567', true], ['+50421234567', false], ['+5043123456', false],
       ['+504312345678', false], ['50431234567', false], [' +50431234567', false], ['+504 3123 4567', false], ['+15551234567', false], [50431234567, false]]) {
-      const db = world(); const r = await C.createBranchDraftCore(deps(db), req('sherpaAdm', createBody({ phone, op_id: `op${String(phone).replace(/\W/g, '')}`, location_name: `N${String(phone).replace(/\W/g, '').slice(-4)}` })));
+      const db = (await world()); const r = await C.createBranchDraftCore(deps(db), req('sherpaAdm', createBody({ phone, op_id: `op${String(phone).replace(/\W/g, '')}`, location_name: `N${String(phone).replace(/\W/g, '').slice(-4)}` })));
       if (good) assert.strictEqual(r.status, 200, `Q10-ACCEPT ${phone} ${JSON.stringify(r.body)}`); else assert.deepStrictEqual(r, { status: 400, body: { error: 'bad_phone' } }, `Q10-REFUSE ${JSON.stringify(phone)}`);
     }
     for (const who of ['ownerTB', 'mgrSur', 'ownerOT', 'disp01', 'sherpaAdmCust']) {   // B7 r3: the brand's own owner too; an admin uid on a customer token
-      const db = world(); const before = snap(db);
+      const db = (await world()); const before = snap(db);
       assert.deepStrictEqual((await C.createBranchDraftCore(deps(db), req(who, createBody()))).status, 403, `E6-AUTH ${who}`); assert.strictEqual(snap(db), before);
     }
-    const db = world();
+    const db = (await world());
     const r = await C.createBranchDraftCore(deps(db), req('sherpaAdm', createBody()));
     assert.strictEqual(r.status, 200); assert.strictEqual(r.body.rid, 'tb_brand_norte'); assert.strictEqual(r.body.state, 'draft');
     assert.strictEqual(r.body.version, P.draftToken(db.get('restaurants/tb_brand_norte/draft')), 'E6 returns the draft token');
@@ -97,8 +99,8 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
       (d, db) => C.setBranchActiveCore(d, req('sherpaAdm', { rid: 'tb_sur', expectedVersion: 3, active: false })),
       (d, db) => C.deleteBranchDraftCore(d, req('sherpaAdm', { rid: 'tb_brand_plaza', expectedVersion: P.draftToken(DRAFT) })),
     ];
-    for (const [label, mk] of [['missing', () => { const db = world(); db.root.platform_config = { service_bounds: {} }; return db; }], ['false', () => { const db = world(); db.root.platform_config.membership_writes_enabled = false; return db; }],
-      ['read failure', () => { const db = world(); const ref = db.ref; db.ref = (p) => (p === 'platform_config/membership_writes_enabled' ? { once: async () => { throw new Error('down'); } } : ref(p)); return db; }]]) {
+    for (const [label, mk] of [['missing', () => { const db = world0(); db.root.platform_config = { service_bounds: {} }; return db; }], ['false', () => { const db = world0(); db.root.platform_config.membership_writes_enabled = false; return db; }],
+      ['read failure', () => { const db = world0(); const ref = db.ref; db.ref = (p) => (p === 'platform_config/membership_writes_enabled' ? { once: async () => { throw new Error('down'); } } : ref(p)); return db; }]]) {
       for (const call of calls) {
         const db = mk(); const before = snap(db);
         assert.deepStrictEqual(await call(deps(db), db), { status: 503, body: { error: 'writes_disabled' } }, `GATE ${label}`);
@@ -112,12 +114,12 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
   {
     for (const [who, rid, ver, patch] of [['ownerTB', 'tb_sur', 3, { location_name: 'Sur 2' }], ['ownerTB', 'tb_sur', 3, { location_name: 'Sur', hours: H7 }], ['mgrSur', 'tb_sur', 3, { location_name: 'X' }],
       ['ownerTB', 'tb_brand_plaza', P.draftToken(DRAFT), { location_name: 'Plaza 2' }]]) {
-      const db = world(); const before = snap(db);
+      const db = (await world()); const before = snap(db);
       assert.deepStrictEqual(await C.updateBranchProfileCore(deps(db), req(who, { rid, expectedVersion: ver, patch })), { status: 409, body: { error: 'rename_cli_only' } }, `RENAME-CLI-ONLY ${who} ${Object.keys(patch)}`);
       assert.strictEqual(snap(db), before, 'RENAME-CLI-ONLY nothing written');
     }
     const e7 = (db, who, rid, ver, patch, extra) => C.updateBranchProfileCore(deps(db, extra), req(who, { rid, expectedVersion: ver, patch }));
-    let db = world(); let before = snap(db);
+    let db = (await world()); let before = snap(db);
     assert.deepStrictEqual(await e7(db, 'mgrSur', 'tb_sur', 3, { hours: H7, hub_lat: 1 }), { status: 403, body: { error: 'forbidden_field' } }, 'GROUP manager {hours, hub}');
     assert.strictEqual(snap(db), before);
     assert.deepStrictEqual(await e7(db, 'mgrSur', 'tb_otra', 3, { hours: H7 }), { status: 403, body: { error: 'not_authorized' } }, 'a manager on another brand\'s branch');
@@ -133,7 +135,7 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
     const r2 = await e7(db, 'ownerLG', 'x_leg', 3, { hours: { ...H7, mon: DAY } });
     assert.strictEqual(r2.status, 200, JSON.stringify(r2.body));
     // drafts: a Sherpa admin only (B7 r3 §5b: a draft is hidden from the restaurant)
-    db = world();
+    db = (await world());
     assert.deepStrictEqual(await e7(db, 'mgrSur', 'tb_brand_plaza', P.draftToken(DRAFT), { prep_default_min: 30 }), { status: 403, body: { error: 'not_authorized' } }, 'DRAFT a manager');
     assert.deepStrictEqual(await e7(db, 'ownerOT', 'tb_brand_plaza', P.draftToken(DRAFT), { prep_default_min: 30 }), { status: 403, body: { error: 'not_authorized' } }, 'DRAFT another brand\'s owner');
     before = snap(db);
@@ -148,7 +150,7 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
 
   // ── E8: R-LEGACY both directions; OFF / ON brands; readiness with gaps; a Sherpa admin only ──
   {
-    let db = world(); let before = snap(db);
+    let db = (await world()); let before = snap(db);
     const e8 = (db, who, rid, ver, active) => C.setBranchActiveCore(deps(db), req(who, { rid, expectedVersion: ver, active }));
     assert.deepStrictEqual(await e8(db, 'sherpaAdm', 'x_leg', 3, false), { status: 409, body: { error: 'legacy_branch' } }, 'LEGACY deactivate');
     assert.deepStrictEqual(await e8(db, 'sherpaAdm', 'x_leg', 3, true), { status: 409, body: { error: 'legacy_branch' } }, 'LEGACY reactivate (already active)');
@@ -156,12 +158,12 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
     assert.deepStrictEqual(await e8(db, 'sherpaAdm', 'x_leg', 3, true), { status: 409, body: { error: 'legacy_branch' } }, 'LEGACY reactivate a CLI-deactivated one');
     assert.strictEqual(snap(db), before, 'LEGACY nothing written (identity, brand, projection)');
     for (const who of ['mgrSur', 'ownerTB', 'ownerOT']) for (const [rid, ver, active] of [['tb_sur', 3, false], ['tb_este', 1, true]]) {
-      const d2 = world(); const b2 = snap(d2);
+      const d2 = (await world()); const b2 = snap(d2);
       assert.deepStrictEqual(await e8(d2, who, rid, ver, active), { status: 403, body: { error: 'not_authorized' } }, `E8-AUTH ${who} ${rid} active:${active} (B7 r3: no merchant role opens or closes a branch)`);
       assert.strictEqual(snap(d2), b2, 'E8-AUTH nothing written');
     }
     // ON brand: deactivate → activate round trip (reversible), version + 1 each, published each time
-    db = world();
+    db = (await world());
     const off = await e8(db, 'sherpaAdm', 'tb_sur', 3, false);
     assert.deepStrictEqual(off, { status: 200, body: { ok: true, state: 'inactive', consequences: { live_orders: 0, scheduled_bound: 0, devices: 1 }, projection: 'published' } }, 'ON deactivate');
     assert.strictEqual(db.get('public/brands/tb_brand/locations/tb_sur/active'), false);
@@ -170,13 +172,13 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
     assert.deepStrictEqual([db.get('restaurants/tb_sur/identity/version'), db.get('public/brands/tb_brand/locations/tb_sur/active')], [5, true]);
     assert.deepStrictEqual(await e8(db, 'sherpaAdm', 'tb_sur', 5, true), { status: 200, body: { noop: true } }, 'noop');
     // a staged branch with gaps → not_ready + identity_gaps; fixed → activates and becomes a member
-    db = world(); db.root.restaurants.tb_este.identity.prep_default_min = 2;
+    db = (await world()); db.root.restaurants.tb_este.identity.prep_default_min = 2;
     assert.deepStrictEqual(await e8(db, 'sherpaAdm', 'tb_este', 1, true), { status: 409, body: { error: 'not_ready', unmet: ['identity_invalid'], identity_gaps: ['prep'] } }, 'E8-GAPS');
     db.root.restaurants.tb_este.identity.prep_default_min = 20;
     assert.deepStrictEqual((await e8(db, 'sherpaAdm', 'tb_este', 1, true)).body, { ok: true, state: 'active', projection: 'published' });
     assert.strictEqual(db.get('brands/tb_brand/locations/tb_este'), 'member');
     // OFF brand's staged branch → not_ready brand_not_on; deactivating an inactive one → noop
-    db = world(); db.root.brands.tb_brand.activation.state = 'off';
+    db = (await world()); db.root.brands.tb_brand.activation.state = 'off';
     assert.deepStrictEqual(await e8(db, 'sherpaAdm', 'tb_este', 1, true), { status: 409, body: { error: 'not_ready', unmet: ['brand_not_on'] } }, 'OFF brand');
     assert.deepStrictEqual(await e8(db, 'sherpaAdm', 'tb_este', 1, false), { status: 200, body: { noop: true } });
     ok('E8: legacy refused both ways before any write; ON round trip reversible + published; not_ready with identity_gaps; OFF brand → brand_not_on; a Sherpa admin only (owner / manager 403, nothing written)');
@@ -184,7 +186,7 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
 
   // ── E10: a Sherpa admin only, re-bound, token under the lock ──
   {
-    let db = world();
+    let db = (await world());
     const e10 = (db, who, rid, ver) => C.deleteBranchDraftCore(deps(db), req(who, { rid, expectedVersion: ver }));
     assert.deepStrictEqual(await e10(db, 'mgrSur', 'tb_brand_plaza', P.draftToken(DRAFT)), { status: 403, body: { error: 'not_authorized' } });
     assert.deepStrictEqual(await e10(db, 'ownerOT', 'tb_brand_plaza', P.draftToken(DRAFT)), { status: 403, body: { error: 'not_authorized' } });
@@ -195,7 +197,7 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
     assert.ok(db.get('restaurants/tb_brand_plaza/draft'));
     assert.deepStrictEqual(await e10(db, 'sherpaAdm', 'tb_brand_plaza', 'd.opP.c1.1'), { status: 200, body: { ok: true } });
     assert.deepStrictEqual([db.get('restaurants/tb_brand_plaza'), db.get('rid_reservations/tb_brand_plaza'), db.get('brand_branch_names/tb_brand')], [null, null, null]);
-    db = world(); db.root.branch_op_ids.tb_brand.opP.rid = 'tb_elsewhere';
+    db = (await world()); db.root.branch_op_ids.tb_brand.opP.rid = 'tb_elsewhere';
     assert.deepStrictEqual(await e10(db, 'sherpaAdm', 'tb_brand_plaza', P.draftToken(DRAFT)), { status: 409, body: { error: 'not_a_draft' } }, 'E10-REBIND');
     assert.deepStrictEqual(await e10(db, 'sherpaAdm', 'tb_sur', 'd.x.y.0'), { status: 409, body: { error: 'not_a_draft' } }, 'an identity is not a draft');
     ok('E10: a Sherpa admin only (the brand owner is 403); the token is checked under the lock (an intervening edit → stale_branch); re-bound; deletes the draft + its reservations');
@@ -205,7 +207,7 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
   {
     const alert = (db) => db.get('dispatcher_alerts/projection_stale_tb_brand');
     // refusal: a sibling member with a malformed identity makes the publish refuse
-    let db = world(); db.root.brands.tb_brand.locations.tb_mal = 'member'; db.root.restaurants.tb_mal = { identity: ident('tb_brand', 'Mal', { zone: 'x' }) };
+    let db = (await world()); db.root.brands.tb_brand.locations.tb_mal = 'member'; db.root.restaurants.tb_mal = { identity: ident('tb_brand', 'Mal', { zone: 'x' }) };
     let r = await C.updateBranchProfileCore(deps(db), req('ownerTB', { rid: 'tb_sur', expectedVersion: 3, patch: { prep_default_min: 30 } }));
     assert.deepStrictEqual(r.body, { version: 4, lifecycle: 'identity', projection: 'deferred' }, 'PUBLISH-REFUSED the mutation stands');
     assert.strictEqual(db.get('restaurants/tb_sur/identity/prep_default_min'), 30);
@@ -213,17 +215,17 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
     r = await C.updateBranchProfileCore(deps(db), req('ownerTB', { rid: 'tb_sur', expectedVersion: 4, patch: { prep_default_min: 31 } }));
     assert.strictEqual(alert(db).count, 2, 'a second failure → still ONE record, count 2');
     // exception
-    db = world(); const ref = db.ref; db.ref = (p) => (String(p).startsWith('public/') ? { once: async () => { throw new Error('boom'); }, transaction: async () => { throw new Error('boom'); } } : ref(p));
+    db = (await world()); const ref = db.ref; db.ref = (p) => (String(p).startsWith('public/') ? { once: async () => { throw new Error('boom'); }, transaction: async () => { throw new Error('boom'); } } : ref(p));
     r = await C.updateBranchProfileCore(deps(db), req('ownerTB', { rid: 'tb_sur', expectedVersion: 3, patch: { prep_default_min: 30 } }));
     assert.ok(alert(db), 'PUBLISH-EXCEPTION an exception writes the alert');
     assert.deepStrictEqual([r.status, r.body.projection, alert(db).reason], [200, 'deferred', 'exception'], 'PUBLISH-EXCEPTION');
     // timeout: the publish transaction hangs
-    db = world(); db.hooks['public/brands/tb_brand'] = () => new Promise(() => {});
+    db = (await world()); db.hooks['public/brands/tb_brand'] = () => new Promise(() => {});
     r = await C.updateBranchProfileCore(deps(db, { publishTimeoutMs: 30 }), req('ownerTB', { rid: 'tb_sur', expectedVersion: 3, patch: { prep_default_min: 30 } }));
     assert.ok(alert(db), 'PUBLISH-TIMEOUT a timeout writes the alert');
     assert.deepStrictEqual([r.status, r.body.projection, alert(db).reason], [200, 'deferred', 'timeout'], 'PUBLISH-TIMEOUT');
     // concurrent mutations: both commit, fencing keeps the newer source
-    db = world();
+    db = (await world());
     const [a, b] = await Promise.all([
       C.updateBranchProfileCore(deps(db), req('ownerTB', { rid: 'tb_sur', expectedVersion: 3, patch: { prep_default_min: 30 } })),
       C.setBranchActiveCore(deps(db), req('sherpaAdm', { rid: 'tb_este', expectedVersion: 1, active: true })),
@@ -238,13 +240,13 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
   //    materialize; #5 an UNENRICHED legacy singleton ──
   {
     // #1
-    let db = world(); const ref1 = db.ref;
+    let db = (await world()); const ref1 = db.ref;
     db.ref = (p) => (p === 'restaurants/tb_sur/handhelds' ? { once: async () => { throw new Error('reads down'); } } : ref1(p));
     let r = await C.setBranchActiveCore(deps(db), req('sherpaAdm', { rid: 'tb_sur', expectedVersion: 3, active: false }));
     assert.deepStrictEqual(r, { status: 200, body: { ok: true, state: 'inactive', consequences: null, projection: 'published' } }, 'R1-COMMITTED-PUBLISHED a failed consequence read keeps the committed outcome and still publishes');
     assert.deepStrictEqual([db.get('restaurants/tb_sur/identity/active'), db.get('public/brands/tb_brand/locations/tb_sur/active')], [false, false], 'identity AND projection inactive');
     // #3: the publish refuses (a malformed sibling member) AND the alert transaction stalls → the reply still comes, deferred
-    db = world(); db.root.brands.tb_brand.locations.tb_mal = 'member'; db.root.restaurants.tb_mal = { identity: ident('tb_brand', 'Mal', { zone: 'x' }) };
+    db = (await world()); db.root.brands.tb_brand.locations.tb_mal = 'member'; db.root.restaurants.tb_mal = { identity: ident('tb_brand', 'Mal', { zone: 'x' }) };
     db.hooks['dispatcher_alerts/projection_stale_tb_brand'] = () => new Promise(() => {});
     const t3 = Promise.race([C.updateBranchProfileCore(deps(db, { publishTimeoutMs: 30 }), req('ownerTB', { rid: 'tb_sur', expectedVersion: 3, patch: { prep_default_min: 30 } })),
       new Promise((resolve) => setTimeout(() => resolve('HUNG'), 1000))]);
@@ -252,7 +254,7 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
     assert.notStrictEqual(r, 'HUNG', 'R3-ALERT-BOUNDED a stalled alert transaction never holds the reply');
     assert.deepStrictEqual(r.body, { version: 4, lifecycle: 'identity', projection: 'deferred' });
     // #4: create → Sherpa materializes → the IDENTICAL create replayed
-    db = world(); db.root.platform_config.service_bounds = { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 };
+    db = (await world()); db.root.platform_config.service_bounds = { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 };
     const c1 = await C.createBranchDraftCore(deps(db), req('sherpaAdm', createBody()));
     assert.strictEqual(c1.body.state, 'draft');
     const m = await S.materializeBranch(db, { rid: c1.body.rid, token: await draftTokenOf(db, c1.body.rid), location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW + 500, clock: () => NOW + 500 });
@@ -260,7 +262,7 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
     r = await C.createBranchDraftCore(deps(db), req('sherpaAdm', createBody()));
     assert.deepStrictEqual(r, { status: 200, body: { rid: c1.body.rid, state: 'staged', version: 1 } }, 'R4-REPLAY-MATERIALIZED the current lifecycle + the identity token');
     // #5: an UNENRICHED legacy singleton (no identity.brand_id; resolved through brands/{rid})
-    db = world(); delete db.root.restaurants.x_leg.identity.brand_id; db.root.restaurants.x_leg.identity.location_name = undefined; delete db.root.restaurants.x_leg.identity.location_name;
+    db = (await world()); delete db.root.restaurants.x_leg.identity.brand_id; db.root.restaurants.x_leg.identity.location_name = undefined; delete db.root.restaurants.x_leg.identity.location_name;
     const before = snap(db);
     for (const active of [false, true]) {
       assert.deepStrictEqual(await C.setBranchActiveCore(deps(db), req('sherpaAdm', { rid: 'x_leg', expectedVersion: 3, active })), { status: 409, body: { error: 'legacy_branch' } }, `R5-LEGACY-UNENRICHED active:${active}`);

@@ -97,6 +97,7 @@ const EXPECTED = [
   'delivery/zone-shape.js',   // Z2 §A (PLAN-portal-zones-protocol-v3-r4): zones.js's pure shape check, moved into a UMD-lite leaf (requires nothing)
   'catalog/pending-summary.js',   // S3 r1 (PLAN-5f-inicio-s3-pending-rebase-r0): getMyBranches' has_pending — self-contained (no review-lines, no source-store), three point reads per catalog
   'access/platform-admin.js',   // B7 r3 → G6 S1: the ONE Sherpa-admin gate `admit` (E6 / E7-draft / E8 / E10), now its own module — the ops group no longer loads the pricing core, the zones lock or the schedule loader
+  'branches/id-claims.js',   // G7a A0: the one id claim (brand ids and rids in one namespace) the draft writer takes before it allocates — requires nothing
   'portal/projection-publish.js',   // B7 r1 §1: the ONE republish-after-commit step shared by E2 / E7 / E8 (requires brand-store only, already in the closure)
 ].sort();
 const CONDITIONAL = ['lib/emulator-endpoint.js'];   // reached via lib/admin.js only when an emulator env var is set

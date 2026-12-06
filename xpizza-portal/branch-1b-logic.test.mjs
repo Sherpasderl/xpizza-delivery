@@ -272,6 +272,7 @@ test('S9: the name rule mirrors the server isText(…, 60); the hours chips have
 //       draft_conflict), and the REAL api.js readResponse turns it into the client's error; the rest use the core's own statusOf.
 const FN = require('../xpizza-functions/test/_fake-rtdb-sdk.js');
 const RID = require('../xpizza-functions/branches/rid-alloc.js');
+const { seedIdClaims } = require('../xpizza-functions/test/_seed-id-claims.js');   // G7a A0: a world gets its id claims from the owner's REAL seed
 const src = (rel) => readFileSync(new URL(`../xpizza-functions/${rel}`, import.meta.url), 'utf8');
 const body = (text, head, next) => { const i = text.indexOf(head); assert.ok(i >= 0, `server function ${head}`); const j = text.indexOf(next, i + head.length); return text.slice(i, j < 0 ? undefined : j); };
 const codes = (text, re) => [...text.matchAll(re)].map((m) => m[1]);
@@ -337,18 +338,26 @@ test('r3 #2 behaviour: the REAL core produces each reachable refusal; the client
     ['missing_bearer_token', e6World(), null, E6B()], ['not_authorized', e6World(), 'uStranger', E6B()],
     ['bad_name', e6World(), 'uOwner', E6B({ location_name: ' Norte' })], ['bad_prep', e6World(), 'uOwner', E6B({ prep_default_min: 500 })],
     ['bad_op_id', e6World(), 'uOwner', E6B({ op_id: 'no spaces' })],
+    // G7a A0: the world between the A0 deploy and the owner's seed — refused, and (asserted below) nothing written
+    ['claims_not_seeded', e6World(), 'uOwner', E6B()],
     ['name_taken', e6World({ brand_branch_names: { marca_s: { [RID.nameKey('Norte')]: { op_id: 'op_other', inc: 'c0' } } } }), 'uOwner', E6B()],
     ['op_conflict', e6World({ branch_op_ids: { marca_s: { op_1: { payload_hash: 'another', inc: 'c0' } } } }), 'uOwner', E6B()],
     // Codex r3: another op (here: our own original E6, still inside its lease) holds the brand lock
-    ['brand_busy', e6World({ brand_ops: { marca_s: { kind: 'create_draft', op_id: 'call_orig', brand_id: 'marca_s', payload_hash: 'h0', step: 'start', at: 1,
+    // (the lock lands AFTER the seed: the seed itself refuses while a brand lease is live — Codex #633 P1)
+    ['brand_busy', e6World(), 'uOwner', E6B(), (db) => db.ref('brand_ops/marca_s').set({ kind: 'create_draft', op_id: 'call_orig', brand_id: 'marca_s', payload_hash: 'h0', step: 'start', at: 1,
       inputs: { draft: { brand_id: 'marca_s', location_name: 'Norte', phone: '+50433905521', hours: WEEK(), prep_default_min: 20 }, op_id: 'op_1', brand_name: null, caller_uid: 'uOwner' },
-      lease: { call_id: 'call_orig', until: NOWS + 10 * 60 * 1000 }, started_at: 1, updated_at: 1 } } }), 'uOwner', E6B()],
-    // Codex r3: a stray draft sits at the rid this op allocates → draft_conflict, and fail() releases the lock
-    ['draft_conflict', e6World({ restaurants: { r_a: { identity: ident('Centro') }, [cand]: { draft: { brand_id: 'marca_s', location_name: 'Otra', phone: '+50433905521', hours: WEEK(), prep_default_min: 20, op_id: 'op_stray', inc: 'c0', created_at: 1, created_by: 'x' } } } }), 'uOwner', E6B()],
+      lease: { call_id: 'call_orig', until: NOWS + 10 * 60 * 1000 }, started_at: 1, updated_at: 1 })],
+    // Codex r3: a stray draft sits at the rid this op allocates → draft_conflict, and fail() releases the lock. G7a A0: the stray lands
+    // AFTER the seed (a draft the seed saw holds a claim, and the op simply walks to the next candidate) — the last backstop.
+    ['draft_conflict', e6World(), 'uOwner', E6B(), (db) => db.ref(`restaurants/${cand}/draft`).set({ brand_id: 'marca_s', location_name: 'Otra', phone: '+50433905521', hours: WEEK(), prep_default_min: 20, op_id: 'op_stray', inc: 'c0', created_at: 1, created_by: 'x' })],
   ];
   const seen = [];
-  for (const [code, db, uid, b] of cases) {
+  for (const [code, db, uid, b, afterSeed] of cases) {
+    if (code !== 'claims_not_seeded') await seedIdClaims(db);
+    if (afterSeed) await afterSeed(db);
+    const before = JSON.stringify(db.get(''));
     const r = await CORE.createBranchDraftCore(coreDeps(db), coreReq(uid, b));
+    if (code === 'claims_not_seeded') assert.equal(JSON.stringify(db.get('')), before, 'claims_not_seeded: no mapping, no name, no lock left behind');
     assert.equal(r.body && r.body.error, code, `non-vacuity: the real core answers ${code} (got ${JSON.stringify(r.body)})`);
     const e = await asClientError(r);
     assert.equal(B.e6Definitive(e), code !== 'writes_disabled' && B.E6_OUTCOME[code] === 'definitive', `${code} (${r.status}, ${e.kind})`);
