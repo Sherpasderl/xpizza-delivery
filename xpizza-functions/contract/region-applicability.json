@@ -5175,6 +5175,7 @@
       "xpizza-kitchen/xpizza-delivery.js#xpizza-kitchen": 1,
       "xpizza-orders/status-view.js#xpizza-orders": 5,
       "xpizza-portal/disputas-logic.js#xpizza-portal": 1,
+      "xpizza-portal/disputas.js#xpizza-portal": 1,
       "xpizza-track/status-view.js#xpizza-track": 5
      }
     },
@@ -6945,6 +6946,7 @@
       "xpizza-kitchen/xpizza-delivery.js#xpizza-kitchen": 1,
       "xpizza-orders/status-view.js#xpizza-orders": 5,
       "xpizza-portal/disputas-logic.js#xpizza-portal": 1,
+      "xpizza-portal/disputas.js#xpizza-portal": 1,
       "xpizza-track/status-view.js#xpizza-track": 5
      }
     },

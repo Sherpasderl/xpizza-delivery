@@ -262,8 +262,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "6fd3a42de13a7fb4a176eb4ddbbdee21f62b07f337a56aa8bb627d0a84c9e258",
-   "bytes": 318860
+   "sha256": "54c263ee22130d9b56485f07fc1360efede3cf0cba8c0eba670b244364a63fd6",
+   "bytes": 318881
   }
  },
  "diff_aid": {
@@ -1651,6 +1651,24 @@
    ],
    [
     "",
+    ".ds .ds-chip.ds-rose",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-rose",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-rose",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
     ".ds .ds-chip.ds-sky",
     "background",
     "var(--sky-soft)"
@@ -1666,24 +1684,6 @@
     ".ds .ds-chip.ds-sky",
     "color",
     "var(--sky-text)"
-   ],
-   [
-    "",
-    ".ds .ds-chip.rose",
-    "background",
-    "var(--rose-soft)"
-   ],
-   [
-    "",
-    ".ds .ds-chip.rose",
-    "border-color",
-    "var(--rose-line)"
-   ],
-   [
-    "",
-    ".ds .ds-chip.rose",
-    "color",
-    "var(--rose-text)"
    ],
    [
     "",

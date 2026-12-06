@@ -3213,7 +3213,7 @@
 .ds .ds-chip svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .ds .ds-chip.ds-mint{color:var(--mint-text);background:var(--mint-soft);border-color:var(--mint-line)}
 .ds .ds-chip.ds-lav{color:var(--lav-text);background:var(--lav-soft);border-color:var(--lav-line)}
-.ds .ds-chip.rose{color:var(--rose-text);background:var(--rose-soft);border-color:var(--rose-line)}
+.ds .ds-chip.ds-rose{color:var(--rose-text);background:var(--rose-soft);border-color:var(--rose-line)}
 .ds .ds-chip.ds-sky{color:var(--sky-text);background:var(--sky-soft);border-color:var(--sky-line)}
 .ds .ds-chip.ds-neu{color:var(--mute);background:var(--card);border-color:var(--line)}
 .ds .ds-chip.ds-big{font-size:12px;padding:5px 11px;letter-spacing:.02em}
@@ -3355,7 +3355,7 @@
   .ds .ds-kv{grid-template-columns:1fr;gap:3px}
   .ds .ds-kv s{margin-top:9px}
   .ds .ds-kv s:first-child{margin-top:0}
-  .ds .ds-tl{grid-template-columns:1fr;gap:0}
+  .ds .ds-tl,.ds .ds-tl.ds-tl7{grid-template-columns:1fr;gap:0}
   .ds .ds-tl .ds-s{flex-direction:row;align-items:baseline;justify-content:space-between;gap:12px;padding:7px 0 7px 24px}
   .ds .ds-tl .ds-dot{position:absolute;left:0;top:10px}
   .ds .ds-tl .ds-ln{top:23px;bottom:-9px;left:5px;right:auto;width:1.5px;height:auto}

@@ -39,13 +39,13 @@ const COPY = {
   head: { pending: 'Vence en', review: 'En revisión desde', resolved: 'Resuelta' },
   foot: {
     pending: `Si una disputa llega a las 48${NB}h sin decisión, el restaurante gana automáticamente.`,
-    review: 'A estas disputas les falta la constancia de entrega. No tienen plazo ni resultado automático: las decide una persona de Sherpa.',
+    review: 'No tienen plazo ni resultado automático: las decide una persona de Sherpa.',   // CHANGED FROM DRAWN (Codex #696 P2-7): a review can also be the G9 money move, so the footer no longer claims every one lacks delivery proof
     resolved: 'Se guardan acá 30 días; después quedan en el estado de cuenta del restaurante.',
   },
   more: { resolved: 'Ver más resueltas', pending: 'Ver más pendientes', review: 'Ver más en revisión' },   // NOT DRAWN: pending / review
   empty: {
     pending: ['No hay disputas pendientes.', `Cuando un restaurante dispute un cargo, aparece acá con su plazo de 48${NB}h.`],
-    review: ['No hay disputas en revisión.', 'Cuando a una disputa le falte la constancia de entrega, aparece acá.'],   // NOT DRAWN
+    review: ['No hay disputas en revisión.', 'Cuando una disputa necesite que la revise una persona, aparece acá.'],   // NOT DRAWN
     resolved: ['No hay disputas resueltas en los últimos 30 días.', 'Cuando Sherpa decida una disputa, aparece acá.'],   // NOT DRAWN
   },
   loadErr: ['No pudimos cargar las disputas', 'Revisá tu internet y volvé a intentar.'],   // NOT DRAWN: the portal's list-error pattern
@@ -60,6 +60,12 @@ const COPY = {
   unknown: ['No pudimos confirmar tu decisión', 'Revisá tu internet y volvé a intentar.'],   // NOT DRAWN: an uncertain decide, read back and still pending
   refused: ['No se registró tu decisión', 'Sherpa no aceptó estos datos. Volvé a la disputa y probá de nuevo.'],   // NOT DRAWN: 400
   review: ['Falta la constancia de entrega', `Este pedido no tiene registro de quién lo entregó. Por eso no corre el plazo de 48${NB}h ni hay resultado automático: decidís cuando la evidencia esté clara.`],
+  // NOT DRAWN (Codex #696 P2-7): in review, but the evidence DOES show the delivery (e.g. the G9 money move) — no claim it is missing
+  reviewOther: ['En revisión', `Esta disputa no tiene plazo de 48${NB}h ni resultado automático: la decide una persona de Sherpa cuando la evidencia esté clara.`],
+  // NOT DRAWN (Codex #696 P1-2): the deadline passed but nothing is stored yet — never announce an outcome the server has not stored
+  expiredOpen: (day, t) => `El plazo de 48${NB}h terminó el ${day} a las ${t}`,
+  // NOT DRAWN (Codex #696 P2-3): a decision was answered but reading its stored result back failed — still locked, nothing assumed
+  readFail: ['No pudimos leer cómo quedó la disputa', 'Reintentá para ver el resultado guardado. Mientras tanto no se puede volver a decidir.'],
   deliveryNote: 'Sin foto de entrega' + ' (aún no disponible)',   // split at «(»: portal-wiring reads «word (» in a string as a call
   noTickets: 'El cliente no abrió tickets en este pedido.',   // NOT DRAWN
   moreTickets: 'Se muestran los 5 más recientes.',   // NOT DRAWN
@@ -67,7 +73,7 @@ const COPY = {
 const MAX_NOTE = 500;
 
 // ── state ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-const S = { gen: 0, uid: null, host: null, root: null, tab: 'pending', lists: {}, page: 'list', case: null, tick: null, dotUid: null };
+const S = { gen: 0, uid: null, host: null, root: null, tab: 'pending', lists: {}, page: 'list', case: null, tick: null, dotUid: null, dotSeq: 0, pend: new Map() };
 const emptyLists = () => ({ pending: blank(), review: blank(), resolved: blank() });
 const blank = () => ({ status: 'idle', rows: null, next: null, busy: false });
 S.lists = emptyLists();
@@ -83,8 +89,9 @@ const call = async (fn, args, g) => { try { return await fn({ ...args, token, as
 // ── the menu dot (frames 1, 2, 14): getDisputes?view=nav — never a number ──────────────────────────────────────────────────
 async function refreshDot() {
   const uid = S.dotUid; if (!uid) return;
+  const n = ++S.dotSeq;   // latest wins (Codex #696 P2-8): an older answer never repaints over a newer read
   let raw; try { raw = await getDisputesRaw({ view: 'nav', token }); } catch (_) { return; }
-  if (uid !== S.dotUid || !raw || raw.status !== 200) return;   // a failed read leaves the dot as it was (never invents one)
+  if (n !== S.dotSeq || uid !== S.dotUid || !raw || raw.status !== 200) return;   // a failed read leaves the dot as it was (never invents one)
   const dot = W.navDot(raw.body);
   if (dot !== null || (raw.body && raw.body.has_pending === false)) setNavDot('disputas', dot);
 }
@@ -203,7 +210,7 @@ async function loadList(v, more = false) {
 function openCase(row) {
   bump();
   S.page = 'case';
-  S.case = { row, ev: null, status: 'loading', step: 'start', outcome: null, code: null, note: '', evOpen: false, phase: null, refusal: null, sent: null };
+  S.case = { row, ev: null, status: 'loading', step: 'start', outcome: null, code: null, note: '', evOpen: false, refusal: null };
   render(); loadCase();
   try { window.scrollTo(0, 0); } catch (_) { /* not in a browser */ }
 }
@@ -218,7 +225,7 @@ async function loadCase() {
   if (raw.status === 403) { forbid(); return null; }
   if (raw.status === 404) { backToList(); return null; }
   const ev = raw.status === 200 ? W.parseEvidence(raw.body) : null;
-  if (!ev || ev.id !== c.row.id) { c.status = 'error'; render(); return null; }
+  if (!ev || ev.id !== c.row.id) { c.ev = null; c.status = 'error'; render(); return null; }   // never stale evidence under a failed read (Codex #696 P2-3)
   c.ev = ev; c.status = 'ready';
   render();
   return ev;
@@ -263,16 +270,21 @@ function drawCase(page) {
     return;
   }
   const out = W.outcomeOf(ev);
-  if (out) { drawOutcome(cards, ev, out); return; }
+  // frame 10 stays on its step until «Ver la disputa», and only over a STORED award (settle sets kind 'expired' only then)
+  if (out && !(c.refusal && c.refusal.kind === 'expired')) { drawOutcome(cards, ev, out); return; }
   const mode = W.decideMode(ev, Date.now());
-  const deciding = !!c.refusal || (mode === 'decide' && c.step === 'code');   // a refusal stays on the step even once the deadline has passed (frame 10)
-  if (ev.review && !deciding) cards.append(banner('rev', 'info', COPY.review[0], COPY.review[1]));
+  // a decision in flight (any mount, any navigation) or a refusal stays on the step, locked, even past the deadline (frame 10)
+  const deciding = !!pendOf(ev.id) || !!c.refusal || (mode === 'decide' && c.step === 'code');
+  if (ev.review && !deciding) { const [rt, rd] = lacksDelivery(ev) ? COPY.review : COPY.reviewOther; cards.append(banner('rev', 'info', rt, rd)); }
   if (deciding) { cards.append(eviToggle()); if (c.evOpen) evidence(cards, ev); cards.append(decideCard(ev)); return; }
   evidence(cards, ev);
   if (mode === 'none') return;
   cards.append(startCard(ev, mode));
 }
 
+// MK-7 draws «En revisión» for a missing delivery stamp or an order that never reached delivered / completed; only then is
+// «Falta la constancia de entrega» true (Codex #696 P2-7)
+const lacksDelivery = (ev) => !ev.delivery.by || !(ev.timeline && (ev.timeline.delivered_at || ev.timeline.completed_at));
 // the evidence (frames 4, 7): two(charge, restaurant) · timeline · two(tickets, delivery)
 function evidence(cards, ev) {
   const two1 = E('div', 'two'); two1.append(chargeCard(ev), restaurantCard(ev)); cards.append(two1, timelineCard(ev));
@@ -370,22 +382,24 @@ function startCard(ev, mode) {
 
 // step 2 (frames 5, 6, 9, 10): the sentence, the private note, then confirm in the page
 function decideCard(ev) {
-  const c = S.case; const won = c.outcome === 'won';
-  const locked = !!c.refusal || c.phase === 'sending';
+  const c = S.case; const p = pendOf(ev.id);
+  const sel = p || c.refusal || c;   // what was SUBMITTED while it is out or refused; the live form only while composing
+  const won = sel.outcome === 'won';
+  const locked = !!p || !!c.refusal;
   const cd = E('div', 'card'); const h = el('h3', null, `Decisión: ${won ? 'Ganada' : 'No aprobada'}`);
-  if (!c.refusal) { const hint = E('span', 'hint'); const ch = button(P('act'), 'Cambiar', () => { c.step = 'start'; c.code = null; render(); }); ch.disabled = c.phase === 'sending'; hint.append(ch); h.append(hint); }
+  if (!locked) { const hint = E('span', 'hint'); const ch = button(P('act'), 'Cambiar', () => { c.step = 'start'; c.code = null; render(); }); hint.append(ch); h.append(hint); }
   cd.append(h);
   const f1 = E('div', 'fld'); f1.append(E('span', 'lb', 'Motivo'), E('span', 'sub', COPY.motivoSub));
   const codes = E('div', 'codes');
-  for (const code of D.CODES[c.outcome]) {
-    const b = button(P(`opt${won ? '' : ' rej'}${c.code === code ? ' opton' : ''}`), null, () => { c.code = code; render(); });
-    b.disabled = locked; b.setAttribute('aria-pressed', String(c.code === code)); b.append(radio(c.code === code, !won), el('span', null, D.sentence(code))); codes.append(b);
+  for (const code of D.CODES[sel.outcome] || []) {
+    const b = button(P(`opt${won ? '' : ' rej'}${sel.code === code ? ' opton' : ''}`), null, () => { c.code = code; render(); });
+    b.disabled = locked; b.setAttribute('aria-pressed', String(sel.code === code)); b.append(radio(sel.code === code, !won), el('span', null, D.sentence(code))); codes.append(b);
   }
   f1.append(codes); cd.append(f1);
   const f2 = E('div', 'fld'); const lb = E('span', 'lb', 'Nota interna '); lb.append(E('span', 'req', '(opcional)'));
   const only = chip(['lav', '']); only.textContent = ''; only.append(ic('lock'), document.createTextNode('Solo Sherpa')); lb.append(only);
-  const ta = el('textarea', P(`ta${locked ? ' dis' : ''}`)); ta.value = c.note; ta.maxLength = MAX_NOTE; ta.disabled = locked; ta.setAttribute('aria-label', 'Nota interna');
-  const count = el('i', null, `${c.note.length} / ${MAX_NOTE}`);
+  const ta = el('textarea', P(`ta${locked ? ' dis' : ''}`)); ta.value = sel.note; ta.maxLength = MAX_NOTE; ta.disabled = locked; ta.setAttribute('aria-label', 'Nota interna');
+  const count = el('i', null, `${sel.note.length} / ${MAX_NOTE}`);
   ta.addEventListener('input', () => { c.note = ta.value.slice(0, MAX_NOTE); count.textContent = `${c.note.length} / ${MAX_NOTE}`; });
   const under = E('span', 'under'); under.append(el('span', null, COPY.noteNever), count);
   f2.append(lb, ta, under); cd.append(f2);
@@ -393,59 +407,76 @@ function decideCard(ev) {
   return cd;
 }
 function tail(ev) {
-  const c = S.case;
-  if (c.refusal === 'not_independent') return [textBox('refuse', 'alert', COPY.notIndep[0], COPY.notIndep[1])];
-  if (c.refusal === 'expired') {
+  const c = S.case; const p = pendOf(ev.id); const r = c.refusal ? c.refusal.kind : null;
+  const seeCase = () => { const f = E('div', 'dfoot'); f.append(E('span', 'help', ''), btn('', 'Ver la disputa', () => { c.step = 'start'; c.refusal = null; render(); loadCase(); })); return f; };
+  if (p && p.phase === 'read_failed') return [errorBox(COPY.readFail, () => settle(p))];
+  if (r === 'not_independent') return [textBox('refuse', 'alert', COPY.notIndep[0], COPY.notIndep[1])];
+  if (r === 'expired' || r === 'expired_open') {
+    // frame 10's words only once the SLA's award is STORED; before that, only the deadline (Codex #696 P1-2)
     const day = D.day(ev.decideBy), t = D.time(ev.decideBy);
-    const b = textBox('refuse', 'alert', 'No se registró tu decisión', `Vencida: ganada por el restaurante. El plazo de 48${NB}h terminó el ${day} a las ${endDot(t)}`);
-    const f = E('div', 'dfoot'); f.append(E('span', 'help', ''), btn('', 'Ver la disputa', () => { c.step = 'start'; c.refusal = null; render(); loadCase(); }));
-    return [b, f];
+    const detail = r === 'expired' ? `Vencida: ganada por el restaurante. El plazo de 48${NB}h terminó el ${day} a las ${endDot(t)}` : endDot(COPY.expiredOpen(day, t));
+    return [textBox('refuse', 'alert', 'No se registró tu decisión', detail), seeCase()];
   }
-  if (c.refusal === 'unknown' || c.refusal === 'refused') {
-    const [t, d] = c.refusal === 'unknown' ? COPY.unknown : COPY.refused;
-    const b = textBox('refuse', 'alert', t, d);
-    const f = E('div', 'dfoot'); f.append(E('span', 'help', ''), btn('', 'Ver la disputa', () => { c.step = 'start'; c.refusal = null; render(); loadCase(); }));
-    return [b, f];
-  }
-  const won = c.outcome === 'won'; const amt = money(ev.charge.amount); const place = placeText(ev);
-  const box = E('div', `confirm${won ? '' : ' rej'}`); const p = el('p');
-  if (won) p.append(el('b', null, 'Vas a marcar la disputa como ganada.'), document.createTextNode(` ${place} recupera `), el('b', null, amt),
+  if (r === 'unknown' || r === 'refused') { const [t, d] = r === 'unknown' ? COPY.unknown : COPY.refused; return [textBox('refuse', 'alert', t, d), seeCase()]; }
+  const sel = p || c; const sending = !!p;
+  const won = sel.outcome === 'won'; const amt = money(ev.charge.amount); const place = placeText(ev);
+  const box = E('div', `confirm${won ? '' : ' rej'}`); const para = el('p');
+  if (won) para.append(el('b', null, 'Vas a marcar la disputa como ganada.'), document.createTextNode(` ${place} recupera `), el('b', null, amt),
     document.createTextNode('. Se acredita en su próximo estado de cuenta. Queda registrado a tu nombre y no se puede deshacer.'));
-  else p.append(el('b', null, 'Vas a marcar la disputa como no aprobada.'), document.createTextNode(' El cargo de '), el('b', null, amt),
+  else para.append(el('b', null, 'Vas a marcar la disputa como no aprobada.'), document.createTextNode(' El cargo de '), el('b', null, amt),
     document.createTextNode(` a ${place} se mantiene. Es definitiva: el restaurante no puede volver a disputar este cargo.`));
   const acts = E('div', 'acts');
-  const back = btn('ghost', 'Volver', () => { c.step = 'start'; render(); }); back.disabled = c.phase === 'sending';
+  const back = btn('ghost', 'Volver', () => { c.step = 'start'; render(); }); back.disabled = sending;
   const go = btn(won ? 'accent' : 'rose', `Confirmar: ${won ? 'Ganada' : 'No aprobada'}`, decide, won ? 'check' : null);
-  go.disabled = !c.code || c.phase === 'sending';
-  acts.append(back, go); box.append(p, acts);
+  go.disabled = !sel.code || sending;
+  acts.append(back, go); box.append(para, acts);
   return [box];
 }
 
+// ── the decision in flight (Codex #696 P2-3..P2-6): ONE module-level record per dispute, so it outlives Back, the sidebar and a
+// remount. While it is there the dispute is locked wherever it is opened and shows what was submitted; it settles ONLY from a fresh
+// evidence read (rule 17). phase: 'sending' (the POST is out) · 'reading' (reading the stored state back) · 'read_failed' (that read
+// failed: still locked, the error and «Reintentar»). An auth change clears every record (revoke), and its answers then belong to nobody.
+const pendOf = (id) => S.pend.get(id) || null;
+const liveFor = (p) => () => { if (S.pend.get(p.id) !== p) throw Object.assign(new Error('obsolete'), { kind: 'obsolete' }); };
 async function decide() {
-  const c = S.case; if (!c || !c.ev || !c.code || c.phase === 'sending') return;
-  const g = snap();
-  const sent = { outcome: c.outcome, code: c.code, note: c.note.trim() };
-  c.phase = 'sending'; c.sent = sent; render();
-  const raw = await call(decideDisputeRaw, { disputeId: c.ev.id, outcome: sent.outcome, code: sent.code, note: sent.note }, g);
-  if (!g.alive() || raw.obsolete || S.case !== c) return;
-  let r = W.classifyDecide(raw);
-  if (r.kind === 'unknown') {   // rule 17: an uncertain answer is read back, never assumed either way; a stored decision
-    // (ours or another admin's) is what the page then draws, so only «is one stored?» matters
-    const ev = await loadCase(); if (!g.alive() || S.case !== c) return;
-    r = { kind: ev && ev.decision ? 'read_back' : 'unknown' };
+  const c = S.case; if (!c || !c.ev || !c.code || pendOf(c.ev.id)) return;
+  const p = { id: c.ev.id, outcome: c.outcome, code: c.code, note: c.note.trim(), phase: 'sending', kind: null };
+  S.pend.set(p.id, p); render();
+  let raw;
+  try { raw = await decideDisputeRaw({ disputeId: p.id, outcome: p.outcome, code: p.code, note: p.note, token, assertLive: liveFor(p) }); } catch (e) { raw = e && e.kind === 'obsolete' ? null : { transport: true }; }
+  if (!raw || S.pend.get(p.id) !== p) return;
+  const r = W.classifyDecide(raw);
+  if (r.kind === 'forbidden') { revoke(); return; }
+  if (r.kind === 'not_independent' || r.kind === 'refused') { finish(p, null, { kind: r.kind }); return; }   // certain: nothing was saved
+  p.kind = r.kind; await settle(p);
+}
+// read the stored state back, then draw ONLY what is stored — never what was sent, never what a status implies
+async function settle(p) {
+  p.phase = 'reading'; render();
+  let raw;
+  try { raw = await getDisputeEvidenceRaw({ disputeId: p.id, token, assertLive: liveFor(p) }); } catch (e) { raw = e && e.kind === 'obsolete' ? null : { transport: true }; }
+  if (!raw || S.pend.get(p.id) !== p) return;
+  if (raw.status === 403) { revoke(); return; }
+  if (raw.status === 404) { S.pend.delete(p.id); afterDecision(); if (S.case && S.case.row.id === p.id) backToList(); else render(); return; }
+  const ev = raw.status === 200 ? W.parseEvidence(raw.body) : null;
+  if (!ev || ev.id !== p.id) { p.phase = 'read_failed'; render(); return; }
+  const stored = !!W.outcomeOf(ev);
+  if (p.kind === 'expired') { finish(p, ev, { kind: stored ? 'expired' : 'expired_open' }); return; }   // frame 10, told truthfully
+  if (stored) { finish(p, ev, null); return; }   // ours, the race's winner, a lost answer that landed: the stored outcome draws
+  if (p.kind === 'committed' || p.kind === 'already_decided') { p.phase = 'read_failed'; render(); return; }   // said stored, reads not: stay locked
+  finish(p, ev, p.kind === 'unknown' ? { kind: 'unknown' } : null);   // unknown + still pending ⇒ «No pudimos confirmar»; preparing ⇒ step 1
+}
+function finish(p, ev, refusal) {
+  S.pend.delete(p.id); afterDecision();
+  const c = S.case;
+  if (c && c.row.id === p.id) {
+    if (ev) { c.ev = ev; c.status = 'ready'; }
+    c.step = 'start'; c.refusal = refusal ? { ...refusal, outcome: p.outcome, code: p.code, note: p.note } : null;
   }
-  c.phase = null;
-  if (r.kind === 'forbidden') { forbid(); return; }
-  if (r.kind === 'not_found') { backToList(); return; }
-  if (r.kind === 'committed' || r.kind === 'already_decided' || r.kind === 'read_back') {
-    c.step = 'start'; c.refusal = null; invalidateLists(); refreshDot();   // the queues and the menu dot no longer hold this dispute
-    if (r.kind === 'read_back') render(); else await loadCase();
-    return;
-  }
-  if (r.kind === 'preparing') { c.step = 'start'; c.refusal = null; await loadCase(); return; }
-  c.refusal = r.kind === 'not_independent' || r.kind === 'expired' || r.kind === 'refused' ? r.kind : 'unknown';
   render();
 }
+function afterDecision() { invalidateLists(); refreshDot(); }   // the queues and the menu dot no longer hold what they did
 function invalidateLists() { for (const k of Object.keys(S.lists)) S.lists[k] = blank(); }
 
 // the outcome (frames 11–13)
@@ -474,10 +505,19 @@ function drawOutcome(cards, ev, out) {
   if (S.case.evOpen) evidence(cards, ev);
 }
 
+const inFlight = () => [...S.pend.values()].some((p) => p.phase === 'sending' || p.phase === 'reading');
 // ── lifecycle ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 function reset() { S.tab = 'pending'; S.lists = emptyLists(); S.page = 'list'; S.case = null; }
-function revoke() { bump(); if (S.tick) globalThis.clearInterval(S.tick); S.tick = null; reset(); S.dotUid = null; setNavDot('disputas', null); if (S.host) S.host.replaceChildren(); }
+// revoke = the ONE clear-out: every request answer dropped (gen), every decision record forgotten, the case, evidence and dot gone
+function revoke() { bump(); S.pend.clear(); if (S.tick) globalThis.clearInterval(S.tick); S.tick = null; reset(); S.dotUid = null; S.dotSeq += 1; setNavDot('disputas', null); if (S.host) S.host.replaceChildren(); }
 function forbid() { revoke(); }
+// an auth change (Codex #696 P1-1): another account or a sign-out clears everything AT ONCE — even while the shell holds its reload;
+// the same account signing in again only drops the answers in flight (the Envío / team pattern)
+document.addEventListener('portal:auth', (e) => {
+  const uid = e && e.detail ? e.detail.uid : null;
+  if (uid !== S.uid || uid === null) revoke(); else bump();
+  S.uid = uid;
+});
 
 registerView({
   id: 'disputas',
@@ -494,13 +534,15 @@ registerView({
   revoke,
   mount(host, sel) {
     bump();
-    if (sel.uid !== S.uid) reset();
+    if (sel.uid !== S.uid) { reset(); S.pend.clear(); }
     S.uid = sel.uid; S.host = host; S.root = el('div'); host.replaceChildren(S.root);
     render();
     if (S.page === 'case' && S.case) loadCase(); else loadList(S.tab);
     // the countdowns move; never while the admin is on the decision step (the note field keeps its focus) or a decide is out
-    S.tick = globalThis.setInterval(() => { if (S.root && !(S.case && (S.case.step === 'code' || S.case.phase === 'sending'))) render(); }, 30e3);
+    S.tick = globalThis.setInterval(() => { if (S.root && !(S.case && (S.case.step === 'code' || pendOf(S.case.row.id)))) render(); }, 30e3);
   },
   unmount() { bump(); if (S.tick) globalThis.clearInterval(S.tick); S.tick = null; S.root = null; S.host = null; },
-  canLeave() { return !(S.case && S.case.phase === 'sending'); },
+  // a decision still being sent or read back holds the shell's reload, mounted or not (a reload would lose its answer)
+  canLeave() { return !inFlight(); },
+  pending: () => inFlight(),
 });

@@ -32,10 +32,11 @@ function server(setup) {
     const fault = srv.fault[fn]; if (fault && fault.length) { const x = fault.shift();
       if (typeof x === 'function') await x();
       if (x === 'drop') throw new TypeError('Failed to fetch');
-      if (x === 'afterDrop') { await f.call(fn, { method: body ? 'POST' : 'GET', params, body }); throw new TypeError('Failed to fetch'); } }
-    const r = await f.call(fn, { method: body ? 'POST' : 'GET', params, body });
-    return r.status === 200 ? okJson(r.body) : { ok: false, status: r.status, json: async () => r.body, text: async () => JSON.stringify(r.body), headers: { get: () => null } };
+      if (x === 'afterDrop') { await f.call(fn, { method: body ? 'POST' : 'GET', params, body }); throw new TypeError('Failed to fetch'); }
+      if (x && x.late) { const r0 = await f.call(fn, { method: body ? 'POST' : 'GET', params, body }); await x.late; return wrap(r0); } }
+    return wrap(await f.call(fn, { method: body ? 'POST' : 'GET', params, body }));
   };
+  const wrap = (r) => (r.status === 200 ? okJson(r.body) : { ok: false, status: r.status, json: async () => r.body, text: async () => JSON.stringify(r.body), headers: { get: () => null } });
   return srv;
 }
 async function loadAll({ live = true } = {}) {
@@ -86,6 +87,10 @@ async function page({ srv = server(), live = true, uid = 'uAdmin', now = T0 } = 
   const P = { w, d, mods, srv, calls, reg, host, q, qa, text, btn, n, signIn, open, tab, row };
   lastPage = P; return P;
 }
+// a request held open until the cell lets it go
+const hold = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open, fn: () => p }; };
+// frames 4→5 to the confirm: outcome i (0 «Ganada», 1 «No aprobada»), sentence j
+async function compose(P, i = 0, j = 0) { P.qa('.ds-choice .ds-opt')[i].click(); await settle(5); P.btn('Continuar').click(); await settle(5); P.qa('.ds-codes .ds-opt')[j].click(); await settle(5); }
 // the drawing's row: each name held together (nbsp), «brand ·branch» — nbsp(d.r)+' <span>· '+nbsp(d.b)
 const who = (r, b) => `${r.replace(/ /g, NB)} · ${b.replace(/ /g, NB)}`;
 const t = (el) => (el ? el.textContent.replace(/[ \t\n\r\f]+/g, ' ').trim() : null);
@@ -142,7 +147,8 @@ test('[PROVISIONAL] frame 2: «En revisión» — no countdown, the day it moved
     [['#509', `vie${NB}27${NB}nov`, `#509 · Desde vie${NB}27${NB}nov`, 'En revisión'], ['#514', `lun${NB}30${NB}nov`, `#514 · Desde lun${NB}30${NB}nov`, 'En revisión']]);
   assert.equal(P.q('.ds-st .ds-chip').className, 'ds-chip ds-sky');
   assert.deepEqual(P.qa('.ds-qh span').map((x) => x.textContent)[2], 'En revisión desde');
-  assert.ok(P.text().includes('A estas disputas les falta la constancia de entrega. No tienen plazo ni resultado automático: las decide una persona de Sherpa.'));
+  assert.equal(t(P.q('.ds-foot .ds-n')), 'No tienen plazo ni resultado automático: las decide una persona de Sherpa.', 'Codex #696 P2-7: the footer claims no cause');
+  assert.ok(!P.text().includes('les falta la constancia'), 'a review can be the G9 money move: no blanket «missing proof» claim');
 });
 
 test('[PROVISIONAL] frame 3: «Resueltas» — newest first; «Ganada» / «No aprobada» / «Vencida» chips; «Ver más resueltas» follows the cursor', async () => {
@@ -280,17 +286,31 @@ test('[PROVISIONAL] frame 9: refused at submit (403 not_independent) — nothing
   assert.equal(srv.f.st.disputes.get(srv.ids.k).state, 'pending', 'nothing saved');
 });
 
-test('[PROVISIONAL] frame 10: the 48 h ran out while deciding (409 expired) — nothing saved; «Ver la disputa» shows «Vencida»', async () => {
+test('[PROVISIONAL] frame 10 (Codex #696 P1-2): 409 expired, the award NOT stored yet — the deadline only, never «ganada por el restaurante»', async () => {
   const srv = server(seedPending);
   const P = await page({ srv });
   await P.signIn(); await P.open(); await P.row(0);
-  P.qa('.ds-choice .ds-opt')[1].click(); await settle(5); P.btn('Continuar').click(); await settle(5);
-  P.qa('.ds-codes .ds-opt')[0].click(); await settle(5);
-  Date.now = () => T0 + 3 * H + 11 * 60e3;   // 2:33 p. m.: one minute past the deadline
-  P.btn('Confirmar: No aprobada').click(); await settle(40);
-  assert.equal(t(P.q('.ds-refuse')), `No se registró tu decisiónVencida: ganada por el restaurante. El plazo de 48${NB}h terminó el mié${NB}2${NB}dic a las 2:32${NB}p.${NB}m.`);
+  await compose(P, 1, 0);
+  Date.now = () => T0 + 3 * H + 11 * 60e3;   // 2:33 p. m.: one minute past the deadline; the SLA worker has not run
+  P.btn('Confirmar: No aprobada').click(); await settle(60);
+  assert.equal(t(P.q('.ds-refuse')), `No se registró tu decisiónEl plazo de 48${NB}h terminó el mié${NB}2${NB}dic a las 2:32${NB}p.${NB}m.`);
+  assert.ok(!P.text().includes('ganada por el restaurante'), 'nothing stored ⇒ no outcome announced');
+  assert.equal(P.q('.ds-result'), null);
+  assert.equal(srv.f.st.disputes.get(srv.ids.k).state, 'pending');
+  P.btn('Ver la disputa').click(); await settle(40);
+  assert.equal(t(P.q('h1 .ds-chip')), 'Pendiente', 'the stored state: still pending');
   assert.equal(t(P.q('.ds-due b')), `Venció a las 2:32${NB}p.${NB}m.`);
-  srv.f.expire(srv.ids.k);
+});
+
+test('[PROVISIONAL] frame 10: 409 expired and the SLA award IS stored on the read-back — the drawn words, then «Ver la disputa» shows «Vencida»', async () => {
+  const srv = server(seedPending);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await P.row(0);
+  await compose(P, 1, 0);
+  Date.now = () => T0 + 3 * H + 11 * 60e3;
+  srv.fault.getDisputeEvidence = [() => srv.f.expire(srv.ids.k)];   // the worker awards it between the 409 and the read-back
+  P.btn('Confirmar: No aprobada').click(); await settle(60);
+  assert.equal(t(P.q('.ds-refuse')), `No se registró tu decisiónVencida: ganada por el restaurante. El plazo de 48${NB}h terminó el mié${NB}2${NB}dic a las 2:32${NB}p.${NB}m.`);
   P.btn('Ver la disputa').click(); await settle(40);
   assert.equal(t(P.q('h1 .ds-chip')), 'Vencida');
   assert.equal(t(P.q('.ds-result .ds-rb b')), 'Vencida: ganada por el restaurante');
@@ -357,6 +377,132 @@ test('[PROVISIONAL] frame 7: a dispute in review — «Sin plazo», the sky bann
   assert.deepEqual([...del.querySelectorAll('.ds-kv > *')].map(t), ['Entregó', 'Sin registro', 'Asignado antes', 'Repartidor'], 'G7: null = no stamp «Sin registro»; G6 names');
   assert.equal(t(P.qa('.ds-card')[1].querySelector('.ds-nophoto')), 'El restaurante no adjuntó foto');
   assert.ok(P.btn('Continuar'), 'a person decides it');
+});
+
+test('[PROVISIONAL] Codex #696 P1-1: an auth change during a decide clears the case AT ONCE; the old answer lands for nobody', async () => {
+  const srv = server(seedPending); const h = hold(); srv.fault.decideDispute = [h.fn];
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await P.row(0);
+  await compose(P, 0, 0);
+  P.btn('Confirmar: Ganada').click(); await settle(10);
+  assert.equal(P.reg().pending(), true, 'the decide is out');
+  P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid: 'uMerchant' } })); await settle(5);
+  assert.equal(P.host().querySelector('.ds'), null, 'the case is gone the moment the account changes');
+  assert.ok(!P.text().includes('Me llegó solo una pizza'), 'no customer ticket stays on screen');
+  assert.equal(P.reg().pending(), false, 'the old decision holds nothing'); assert.equal(P.reg().canLeave(), true);
+  h.open(); await settle(40);
+  assert.equal(P.host().querySelector('.ds'), null, 'the old answer redraws nothing');
+  assert.equal(P.n('getDisputeEvidence').length, 1, 'and reads nothing back for the new account');
+});
+
+test('[PROVISIONAL] Codex #696 P2-8: the menu dot — latest read wins; an older answer never repaints over it', async () => {
+  const srv = server(seedPending); const h = hold(); srv.fault.getDisputes = [{ late: h.p }];
+  const P = await page({ srv });
+  await P.signIn();   // the first nav read is computed now (one under 6 h ⇒ urgent) and held
+  srv.f.users.set('uAna', { admin: true, driver: false, name: 'Ana M.' }); srv.f.decideAs('uAna', srv.ids.k, 'won', 'other_won');
+  await P.open();    // the queue load re-reads the dot: three left, none urgent
+  assert.equal(dot(P), 'on');
+  h.open(); await settle(20);
+  assert.equal(dot(P), 'on', 'the older urgent answer is dropped');
+});
+
+test('[PROVISIONAL] Codex #696 P2-3: decided, but the read-back fails — locked, the error and «Reintentar»; never the stale controls', async () => {
+  const srv = server(seedPending);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await P.row(0);
+  await compose(P, 0, 0);
+  srv.fault.getDisputeEvidence = ['drop'];
+  P.btn('Confirmar: Ganada').click(); await settle(60);
+  assert.equal(srv.f.st.disputes.get(srv.ids.k).state, 'won', 'premise: stored');
+  assert.equal(t(P.q('.ds-refuse b')), 'No pudimos leer cómo quedó la disputa');
+  assert.ok(P.qa('.ds-codes .ds-opt').every((b) => b.disabled)); assert.equal(P.q('textarea.ds-ta').disabled, true);
+  assert.equal(P.btn('Continuar'), undefined); assert.equal(P.btn('Cambiar'), undefined);
+  assert.equal(t(P.q('h1 .ds-chip')), 'Pendiente', 'the header keeps the last READ state, it announces nothing');
+  P.btn('Reintentar').click(); await settle(40);
+  assert.equal(t(P.q('h1 .ds-chip')), 'Ganada');
+  assert.equal(P.n('decideDispute').length, 1);
+});
+
+test('[PROVISIONAL] Codex #696 P2-3: a failed case re-read never leaves the old evidence and controls on screen', async () => {
+  const srv = server(seedPending); srv.fault.decideDispute = ['drop'];
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await P.row(0);
+  await compose(P, 0, 0);
+  P.btn('Confirmar: Ganada').click(); await settle(60);   // never reached the server ⇒ «No pudimos confirmar…» + «Ver la disputa»
+  assert.equal(t(P.q('.ds-refuse b')), 'No pudimos confirmar tu decisión');
+  srv.fault.getDisputeEvidence = ['drop'];
+  P.btn('Ver la disputa').click(); await settle(40);
+  assert.equal(t(P.q('.ds-refuse b')), 'No pudimos cargar la disputa');
+  assert.equal(P.btn('Continuar'), undefined, 'no decision controls under a failed read');
+  assert.equal(P.q('.ds-two'), null, 'no stale evidence');
+  P.btn('Reintentar').click(); await settle(40);
+  assert.ok(P.btn('Continuar'), 'a good read brings the case back');
+});
+
+test('[PROVISIONAL] Codex #696 P2-4: Back during a decide, then reopen — the same dispute is LOCKED with what was submitted; ONE decide', async () => {
+  const srv = server(seedPending); const h = hold(); srv.fault.decideDispute = [h.fn];
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await P.row(0);
+  await compose(P, 0, 1);
+  P.btn('Confirmar: Ganada').click(); await settle(10);
+  P.q('.ds-back').click(); await settle(30);
+  await P.row(0);
+  assert.equal(P.btn('Continuar'), undefined, 'no fresh step 1');
+  assert.deepEqual(P.qa('.ds-codes .ds-opt').map((b) => [b.disabled, b.getAttribute('aria-pressed')]), [[true, 'false'], [true, 'true'], [true, 'false']], 'the submitted sentence, locked');
+  assert.equal(P.btn('Confirmar: Ganada').disabled, true);
+  h.open(); await settle(60);
+  assert.equal(P.n('decideDispute').length, 1);
+  assert.equal(t(P.q('h1 .ds-chip')), 'Ganada');
+});
+
+test('[PROVISIONAL] Codex #696 P2-5: leaving by the sidebar during a decide — pending() holds the reload; it settles; returning shows the stored outcome', async () => {
+  const srv = server(seedPending); const h = hold(); srv.fault.decideDispute = [h.fn];
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await P.row(0);
+  await compose(P, 0, 0);
+  P.btn('Confirmar: Ganada').click(); await settle(10);
+  P.mods.shell.goto('menu'); await settle(20);
+  assert.equal(P.reg().mounted, false, 'premise: unmounted');
+  assert.equal(P.reg().pending(), true, 'the unmounted view still holds the reload');
+  h.open(); await settle(60);
+  assert.equal(P.reg().pending(), false, 'settled from the read-back while away');
+  await P.open();
+  assert.equal(t(P.q('h1 .ds-chip')), 'Ganada');
+  assert.equal(P.reg().canLeave(), true);
+});
+
+test('[PROVISIONAL] Codex #696 P2-6: a lost decide, the case reopened meanwhile, the read-back shows the money unverified — no crash; the SUBMITTED selection stays', async () => {
+  const srv = server(seedPending); const h = hold();
+  srv.fault.decideDispute = [async () => { await h.p; throw new TypeError('Failed to fetch'); }];   // held, then lost on the wire
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await P.row(0);
+  await compose(P, 1, 2);
+  P.btn('Confirmar: No aprobada').click(); await settle(10);
+  P.q('.ds-back').click(); await settle(30); await P.row(0);   // a fresh case object: its own form has no selection
+  srv.fault.getDisputeEvidence = [() => { srv.f.st.disputes.get(srv.ids.k).charge.verified = false; }];
+  h.open(); await settle(60);
+  assert.equal(t(P.q('.ds-refuse b')), 'No pudimos confirmar tu decisión');
+  assert.equal(t(P.qa('.ds-card h3').pop()), 'Decisión: No aprobada');
+  assert.deepEqual(P.qa('.ds-codes .ds-opt').map((b) => b.getAttribute('aria-pressed')), ['false', 'false', 'true'], 'the submitted sentence');
+});
+
+test('[PROVISIONAL] Codex #696 P2-7: a review whose evidence SHOWS the delivery (the G9 money move) — neutral copy, never «Falta la constancia»', async () => {
+  const srv = server(seedPending); srv.f.slaToReview(srv.ids.k);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await P.tab('En revisión'); await P.row(0);
+  assert.equal(t(P.q('.ds-result .ds-rb b')), 'En revisión');
+  assert.ok(!P.text().includes('Falta la constancia de entrega'));
+  const del = P.qa('.ds-card').find((c) => t(c.querySelector('h3')).startsWith('Entrega'));
+  assert.equal(t(del.querySelectorAll('.ds-kv > *')[1]), 'Carlos', 'premise: delivered by Carlos');
+});
+
+test('[PROVISIONAL] Codex #696 P2-9 + P3: the 7-step timeline goes vertical on the phone; the «No aprobada» chip has its rose styling', () => {
+  const css = readFileSync(join(DIR, 'styles.css'), 'utf8');
+  const i = css.indexOf('.ds .ds-tl .ds-s{flex-direction:row'); const mq = css.lastIndexOf('@media', i);
+  assert.ok(i > 0 && mq > 0 && css.slice(mq, i).includes('max-width:920px'), 'premise: the phone block');
+  assert.ok(/\.ds \.ds-tl\.ds-tl7[^{]*\{grid-template-columns:1fr/.test(css.slice(mq, i + 200)), 'the seven-step selector is overridden at the breakpoint');
+  assert.ok(css.includes('.ds .ds-chip.ds-rose{color:var(--rose-text)'), 'the rose chip selector matches what the view emits');
+  assert.ok(!/\.ds-chip\.rose\b/.test(css));
 });
 
 test('[PROVISIONAL] a cancelled order: «Cancelado» is a seventh step, so the timeline lays out seven columns (a fixed class, never a style write)', async () => {
