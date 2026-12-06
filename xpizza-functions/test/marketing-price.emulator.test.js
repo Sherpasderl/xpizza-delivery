@@ -181,6 +181,11 @@ const offerCaches = () => require('../marketing/offer-wire')._resetCaches();   /
     const o = await order(cb.order_id);
     assert.strictEqual(o.total_cents, q.json.net_total_cents, `🔴 E2 ${rid}: the STORED total = the quoted net`);
     assert.deepStrictEqual([o.offer.type, o.offer.discount_cents, o.offer.funded_by, o.offer.waived_envio_cents], ['pct', d, 'restaurant', 0], `E2 ${rid}: order.offer frozen`);
+    // PAYOUTS S8b-L LINES-OFFER (PLAN r5 §4): a FOOD offer through the real cash writer — the frozen snapshot's lines are the GROSS
+    // priced lines, and Σ paid − the snapshot's OWN offer discount = the snapshot's food (the equation the writer binds)
+    { const la = (await rtdb.ref(`ledger_alloc/${cb.order_id}`).get()).val(); const paidL = (la && Array.isArray(la.lines) ? la.lines : []).filter((l) => l.comped !== true).reduce((x, l) => x + l.line_gross_cents, 0);
+      assert.ok(la && Array.isArray(la.lines) && la.lines.length > 0, `premise LINES-OFFER ${rid}: the snapshot carries lines`);
+      assert.deepStrictEqual([paidL, paidL - la.offer.discount_cents], [gross, require('../food-total').foodParts(la).food], `🔴 LINES-OFFER: Σ paid − the snapshot's offer = its food (${rid})`); }
     const paid = orderBreakdownCents((gross - d) / 100, rid), full = orderBreakdownCents(gross / 100, rid);
     assert.deepStrictEqual([o.subtotal_cents, o.tax_cents], [paid.subtotal_cents, paid.tax_cents], `E2 ${rid}: the ISV split of the PAID food`);
     if (rid === 'x_pizza') assert.strictEqual(o.desc_rebaja_cents, full.subtotal_cents - paid.subtotal_cents, 'E2 x_pizza: the rebaja (platform factura)');
@@ -238,6 +243,8 @@ const offerCaches = () => require('../marketing/offer-wire')._resetCaches();   /
     await clean(); assert.strictEqual((await post(app.createOrder, cb)).status, 200, 'E4: placed');
     const o = await order(cb.order_id);
     assert.deepStrictEqual([o.offer || null, o.total_cents, o.delivery_cents, o.promo_discount_cents || 0, o.delivery_discount_funder || null], [null, cart.subtotalCents() + FEE, FEE, 0, null], '🔴 E4: the order charges the full fee, no offer, no restaurant funder');
+    { const la = (await rtdb.ref(`ledger_alloc/${cb.order_id}`).get()).val(); const paidL = (la && Array.isArray(la.lines) ? la.lines : []).reduce((x, l) => x + (l.comped ? 0 : l.line_gross_cents), 0);   // PAYOUTS S8b-L OFFER-ENVIO-REFUSED
+      assert.deepStrictEqual([la.offer || null, paidL, require('../food-total').foodParts(la).food], [null, cart.subtotalCents(), cart.subtotalCents()], '🔴 OFFER-ENVIO-REFUSED: no offer frozen; the lines bind to the full food'); }
     await pauseOffer(THIRD, BRAND[THIRD], pid);
   }
   ok('E4 envío (v1): 3a\'s core refuses the type; an envío entry in the mirror anyway is never priced — the full fee charged');

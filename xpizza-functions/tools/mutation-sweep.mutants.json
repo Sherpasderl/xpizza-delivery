@@ -40784,8 +40784,8 @@
   "slice": "ledger-s5",
   "label": "ledger S5 nightly rebuild: ambiguous snapshots ⇒ none",
   "file": "ledger/rebuild.js",
-  "from": "return all.length === 1 ? all[0] : null;",
-  "to": "return all.length >= 1 ? all[0] : null;",
+  "from": "if (keys.length !== 1) return null;",
+  "to": "if (keys.length < 1) return null;",
   "command": [
    "node",
    "ledger/rebuild.test.js"
@@ -51033,5 +51033,317 @@
    "🔴 NC-ALLOC-ORDER (rules): the reduction credits the NEWEST invoiced week"
   ],
   "to": "for (const w of Object.keys(rec.inv).sort((a, b) => (rec.inv[a].doc_key < rec.inv[b].doc_key ? -1 : 1))) {"
+ },
+ {
+  "id": "pay8bl-01",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: L2-HALF-DRAWN: an unlabelled comped line is DROPPED instead of nulling the order",
+  "file": "ledger/alloc-lines.js",
+  "from": "      if (description === null) return { lines: null, why: 'label_gap' };",
+  "to": "      if (description === null) continue;",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 LINES-LABEL-GAP: lines null for the whole order"
+  ]
+ },
+ {
+  "id": "pay8bl-02",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: L4-CLIENT-NAME: a comped line takes the client's display name",
+  "file": "ledger/alloc-lines.js",
+  "from": "      const description = rewardLabelOf(key);",
+  "to": "      const description = (f && f.name) || rewardLabelOf(key);",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 LINES-REDEMPTION: the catalog label"
+  ]
+ },
+ {
+  "id": "pay8bl-03",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: L1-PER-ITEM: a line is priced WITHOUT its extras (the one-item cart drops them) — the line is no longer its share of the cart total",
+  "file": "ledger/alloc-lines.js",
+  "from": "MP.computeServerTotal([it], restaurantId, tables)",
+  "to": "MP.computeServerTotal([{ ...it, extras: [] }], restaurantId, tables)",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 PRICE-SUM: Σ the priced lines = the cart total",
+   "✗ 🔴 LINES-ID-EXTRAS: the shared pricer's line cents"
+  ]
+ },
+ {
+  "id": "pay8bl-04",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: R3-FALLBACK: invalid lines throw into snapshotOf's catch (FALLBACK)",
+  "file": "ledger/alloc-snapshot.js",
+  "from": "try { validateLines(lines); snap.lines = lines; } catch (_) { /* lines absent; the snapshot stands */ }",
+  "to": "validateLines(lines); snap.lines = lines;",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 LINES-FAIL-EQUIV: never FALLBACK (snapshotOf given invalid lines)"
+  ]
+ },
+ {
+  "id": "pay8bl-05",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: R1-V-ANY: the projector accepts any snapshot version",
+  "file": "ledger/projector.js",
+  "from": "!allocVersionKnown(alloc.v)",
+  "to": "false",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 PROJ-V-UNKNOWN: v3 refused"
+  ]
+ },
+ {
+  "id": "pay8bl-06",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: R6-ARBITRARY: conflicting attempt lines — the first attempt's lines are kept",
+  "file": "ledger/rebuild.js",
+  "from": "  return noLines;\n}",
+  "to": "  return snaps[0];\n}",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 RB-DEDUPE-LINES-CONFLICT: lines null on a conflict"
+  ]
+ },
+ {
+  "id": "pay8bl-07",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: L3-UNBOUND: the binding equation removed (a drifted cart's lines are frozen)",
+  "file": "ledger/alloc-lines.js",
+  "from": "    if (paid - offer !== foodParts(snap).food) { linesDiag(restaurantId, n, 'unbound'); return null; }",
+  "to": "",
+  "command": [
+   "npm",
+   "run",
+   "test:ledger-s1"
+  ],
+  "kills_with": [
+   "🔴 LINES-BIND-DRIFT: Σ disagrees ⇒ lines null"
+  ]
+ },
+ {
+  "id": "pay8bl-08",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: OFFER-UNBOUND: the binding ignores the snapshot's offer",
+  "file": "ledger/alloc-lines.js",
+  "from": "if (paid - offer !== foodParts(snap).food)",
+  "to": "if (paid !== foodParts(snap).food)",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 LINES-OFFER: Σ paid − the snapshot's offer = its food"
+  ]
+ },
+ {
+  "id": "pay8bl-09",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: EV-V2: S3's evidence reader accepts only v1 again",
+  "file": "ledger/evidence.js",
+  "from": "LA.allocVersionKnown(alloc.v)",
+  "to": "alloc.v === 1",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 EV-V2: a v2 snapshot is Sherpa-collected"
+  ]
+ },
+ {
+  "id": "pay8bl-10",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: SDK-REUSE-LINES: a new record on an EXISTING order freezes the retry's lines",
+  "file": "payments/sdk/finish.js",
+  "from": "lines: reused ? null : (c.lines || null)",
+  "to": "lines: c.lines || null",
+  "command": [
+   "node",
+   "ledger/alloc-lines-sites.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SDK-AMOUNT-MISMATCH: lines null on a new record for an existing order",
+   "✗ 🔴 SDK-EQUAL-TOTAL: lines null on a new record for an existing order"
+  ]
+ },
+ {
+  "id": "pay8bl-11",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: LINES-CAP: the 100-line cap removed (validateLines, the one place it lives)",
+  "file": "ledger/alloc-snapshot.js",
+  "from": "!lines.length || lines.length > MAX_ALLOC_LINES)",
+  "to": "!lines.length)",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 LINES-CAP-BOUNDARY: 100 kept, 101 null"
+  ]
+ },
+ {
+  "id": "pay8bl-12",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: LINES-BYTES: the byte budget made exclusive",
+  "file": "ledger/alloc-lines.js",
+  "from": "> MAX_LINES_BYTES)",
+  "to": ">= MAX_LINES_BYTES)",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 LINES-BYTES-BOUNDARY: over 32,768 bytes ⇒ null"
+  ]
+ },
+ {
+  "id": "pay8bl-13",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: getPagosOrder never serves the frozen lines",
+  "file": "payouts/pagos-core.js",
+  "from": "items: itemsIn(b, ref),",
+  "to": "items: null,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PO-ITEMS",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 PO-ITEMS: the frozen lines are served as items"
+  ]
+ },
+ {
+  "id": "pay8bl-14",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: the seal freezes the sale but drops the snapshot's lines",
+  "file": "ledger/seal-core.js",
+  "from": "...(l ? { lines: l } : {})",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PO-ITEMS",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 PO-ITEMS: the frozen lines are served as items"
+  ]
+ },
+ {
+  "id": "pay8bl-15",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #638 P2-1): a redeemed item is labelled ONLY by labels[key] — a renamed catalog extra (x: namespace) loses the whole order's lines",
+  "file": "ledger/alloc-lines.js",
+  "from": "return x != null ? okLabel(x) : labelOf(key);",
+  "to": "return labelOf(key);",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 REWARD-EXTRA-LABEL: the lines survive a redeemed renamed extra"
+  ]
+ },
+ {
+  "id": "pay8bl-16",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #638 P2-2): the SDK payment deadline drifts +60 s — a live payment-path change the rule-27 base-vs-candidate harness must catch",
+  "file": "payments/sdk/finish.js",
+  "from": "pay_deadline_at: c.nowTs + R.TTL_MS,",
+  "to": "pay_deadline_at: c.nowTs + R.TTL_MS + 60000,",
+  "command": [
+   "npm",
+   "run",
+   "test:s8bl-parity"
+  ],
+  "kills_with": [
+   "🔴 sdk delivery + PIN: the CANDIDATE"
+  ]
+ },
+ {
+  "id": "pay8bl-17",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #644 P2-1): the harness matches a copied server timestamp within 5 s instead of EXACTLY — a candidate-only timestamp shift would be masked",
+  "file": "test/_graph-parity.js",
+  "from": "typeof x === 'number' && R.has(x)) v[k] = R.get(x); else fix(x); } return v; };",
+  "to": "typeof x === 'number' && [...R.keys()].some((t) => Math.abs(t - x) <= 5000)) v[k] = R.get([...R.keys()].find((t) => Math.abs(t - x) <= 5000)); else fix(x); } return v; };",
+  "command": [
+   "npm",
+   "run",
+   "test:s8bl-parity"
+  ],
+  "kills_with": [
+   "🔴 HARNESS-TS: a candidate-only timestamp shift (T+10 vs T+1010) must DIFFER"
+  ]
+ },
+ {
+  "id": "pay8bl-18",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #644 P2-2): the read trace drops the query — equalTo / limitTo* changes would be invisible",
+  "file": "test/_graph-parity.js",
+  "from": "query: this.__gpq || [],",
+  "to": "query: [],",
+  "command": [
+   "npm",
+   "run",
+   "test:s8bl-parity"
+  ],
+  "kills_with": [
+   "🔴 HARNESS-READ: the read records method, event, the full query and the value"
+  ]
+ },
+ {
+  "id": "pay8bl-19",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #647 P2-1): the commit-side server timestamp gets the STORED marker — a copy moved between the commit and the stored value would be masked (dies at the first commit-marker assertion: HARNESS-TS expects <TS:commit:1>)",
+  "file": "test/_graph-parity.js",
+  "from": "if (typeof c === 'number') R.set(c, `<TS:commit:${N}>`);",
+  "to": "if (typeof c === 'number') R.set(c, `<TS:stored:${N}>`);",
+  "command": [
+   "npm",
+   "run",
+   "test:s8bl-parity"
+  ],
+  "kills_with": [
+   "🔴 HARNESS-TS: the exact copied server timestamp is identified"
+  ]
+ },
+ {
+  "id": "pay8bl-20",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #647 P2-2): the read-back delta applies to ANY snapshot read, not only the candidate's own earlier write",
+  "file": "test/s8bl-parity.emulator.test.js",
+  "from": "const p = `${where}/${k}`; if (written.has(p) && isSnap(x)) fix(x, p, true); else walkRead(x, p);",
+  "to": "const p = `${where}/${k}`; if (isSnap(x)) fix(x, p, true); else walkRead(x, p);",
+  "command": [
+   "npm",
+   "run",
+   "test:s8bl-parity"
+  ],
+  "kills_with": [
+   "🔴 HARNESS-READBACK: a v1→v2 snapshot READ with no preceding candidate write must DIFFER"
+  ]
  }
 ]

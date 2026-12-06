@@ -576,6 +576,7 @@
   "ledger/alloc-snapshot.js#snapshotOf": "intake",
   "ledger/alloc-snapshot.js#offerOf": "intake",
   "ledger/alloc-snapshot.js#withCommittedCreatedAt": "intake",
+  "ledger/alloc-lines.js#linesFor": "intake",
   "ledger/projector.js#quarantineOf": "ledger",
   "ledger/projector.js#attemptFacts": "ledger",
   "ledger/projector.js#projectOrder": "ledger",
@@ -732,6 +733,7 @@
   "materialize.js#buildMaterializeUpdates": "payment",
   "materialize.js#materializeRestaurant": "payment",
   "menu-pricing.js#summaryLines": "catalog",
+  "ledger/alloc-lines.js#pricedLinesOf": "catalog",
   "n2-paid-strand-decision.js#isPaidStranded": "payment",
   "payments/manual-aging.js#noteManualAging": "payment",
   "payments/sweep-exit.js#judged": "payment",
@@ -2139,9 +2141,9 @@
    "file": "xpizza-functions/ledger/seal-core.js",
    "fn": "buildBundle",
    "how": "write-above-orders",
-   "detail": "orders: Object.fromEntries(Object.entries(orders || {}).map(([oid, h]) => [oid, { ...h, ",
+   "detail": "orders: Object.fromEntries(Object.entries(orders || {}).map(([oid, h]) => { const l = al",
    "fields": [],
-   "reason": "PAYOUTS S8b (r5 §3): the same IN-MEMORY bundle's `orders` through withSale (each stated order's history + its frozen `sale` from the seal's own snapshot), written create-once under ledger/payout/bundle by seal-run — never an /orders path",
+   "reason": "PAYOUTS S8b (r5 §3): the same IN-MEMORY bundle's `orders` through withSale (each stated order's history + its frozen `sale` from the seal's own snapshot; S8b-L: + the snapshot's priced `lines` when it has them), written create-once under ledger/payout/bundle by seal-run — never an /orders path",
    "count": 1
   },
   {

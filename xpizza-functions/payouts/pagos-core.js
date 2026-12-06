@@ -325,6 +325,10 @@ const getStatementOrdersCore = core(async ({ db }, ctx, query, now) => {
   return reply(200, { total_orders: all.length, total_food_cents: all.reduce((sum, x) => sum + x.o.food, 0), days, rows, next_cursor: pg.next_cursor });
 });
 
+// S8b-L: the order's priced item lines as the VERIFIED bundle froze them (the snapshot's catalog-labelled lines, comped reward lines
+// at 0), else null (no lines frozen: a v1 snapshot, a label gap, an unbound cart — the honest state the screen already handles)
+const itemsIn = (b, ref) => { const h = b && b.orders && b.orders[ref]; const l = h && Array.isArray(h.lines) ? h.lines : null;
+  return l ? l.map((x) => ({ qty: x.qty, description: typeof x.description === 'string' ? x.description : null, line_gross_cents: x.line_gross_cents, comped: x.comped === true })) : null; };
 // ── 5. getPagosOrder({ payee_id, week_id, order_ref }) ────────────────────────────────────────────────────────────────────────────
 const getPagosOrderCore = core(async ({ db }, ctx, query, now) => {
   const payee = payeeOf(query.payee_id); const week = weekOf(query.week_id); const ref = refOf(query.order_ref);
@@ -332,7 +336,7 @@ const getPagosOrderCore = core(async ({ db }, ctx, query, now) => {
   const o = statedOrders(b).get(ref);
   if (!o) throw err(404, 'not_found');   // not stated in THIS verified week (carried, another week, another payee, unknown)
   const s = saleIn(b, ref);
-  return reply(200, { order_ref: ref, order_no: await orderNo(db, ref), items: null, food_cents: o.food, method: s && typeof s.method === 'string' ? s.method : null, times: null,
+  return reply(200, { order_ref: ref, order_no: await orderNo(db, ref), items: itemsIn(b, ref), food_cents: o.food, method: s && typeof s.method === 'string' ? s.method : null, times: null,
     adjustments: adjustmentsOf(o.apps).map((a) => ({ kind: KIND[a.family] || 'other', amount_cents: rp(a.delta), week_id: week, charge: null })) });
 });
 

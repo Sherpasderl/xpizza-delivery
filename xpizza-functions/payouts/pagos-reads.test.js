@@ -44,16 +44,27 @@ const ACCOUNT = '000123456789';   // the full account: must NEVER leave the serv
 const PII = ['Ana', '50499990000', 'Palmira', 'casa azul', 'tkC1', ACCOUNT];
 
 // ── the world (seal-run.test.js helpers, verbatim) ───────────────────────────────────────────────────────────────────────────
-function placed(db, id, { method = 'cash', at = T0, mode = 'app', rid = 'x_pizza' } = {}) {
+function placed(db, id, { method = 'cash', at = T0, mode = 'app', rid = 'x_pizza', lines = false } = {}) {
   const ctx = P.storedCtx({ delivery_snapshot: { mode: 'delivery', policy_version: 1, km: 3.2, band: 1, promo: null }, delivery_cents: 4000, promo_discount_cents: 0, tip_cents: 1000 });
   const bd = DW.withDelivery({ ctx }, { total_cents: 30000, subtotal_cents: 26087, tax_cents: 3913 });
   const u = buildCreateOrderUpdates({ orderId: id, orderType: 'delivery', now: at, trackingToken: `tk${id}`, total: bd.total_cents / 100, lat: 14.07, lng: -87.19,
     fields: { customer_name: 'Ana', customer_phone: '50499990000', items_text: '2x Margherita', notes: '', payment_method: method, address_detected: 'Col. Palmira', address_details: 'casa azul', address_area: 'Palmira' },
     hubSnap: { hub_lat: 1, hub_lng: 2, restaurant_name: 'R', restaurant_phone: '1' }, restaurantId: rid, priceBreakdown: bd, facturaPriced: { items: null }, cashTenderedCents: method === 'cash' ? 50000 : null });
   const rec = u[`orders/${id}`];
-  u[LA.allocPath(id)] = stored(LA.snapshotOf(rec, LA.modeOf(mode === 'direct' ? { body: {}, clientHdr: {} } : { body: { entry_mode: 'app' }, clientHdr: { app: 'capp', deployment: 'orders-app' } })));
-  for (const [p, v] of Object.entries(u)) if (p.startsWith('orders/') || p.startsWith('ledger_alloc/')) db.setAt(p, stored(v));
+  const m = LA.modeOf(mode === 'direct' ? { body: {}, clientHdr: {} } : { body: { entry_mode: 'app' }, clientHdr: { app: 'capp', deployment: 'orders-app' } });
+  const snap = LA.snapshotOf(rec, m, lines ? placedLinesOf(rec, rid, m) : null);
+  u[LA.allocPath(id)] = snap.lines ? { ...stored({ ...snap, lines: null }), lines: snap.lines } : stored(snap);   // RTDB keeps a dense array an array (this file's stored() maps objects only)
+  for (const [p, v] of Object.entries(u)) if (p.startsWith('orders/') || p.startsWith('ledger_alloc/')) db.setAt(p, p.startsWith('ledger_alloc/') && v.lines ? v : stored(v));
   return rec;
+}
+// S8b-L: the order's priced lines through the REAL linesFor + pricedLinesOf over catalog-shaped tables (2 × Margherita, labelled), priced so
+// the cart equals the frozen food (the writer's binding)
+function placedLinesOf(rec, rid, m) {
+  const MP = require('../menu-pricing'); const food = PJ.foodParts(LA.snapshotOf(rec, m)).food; const price = food / 200;
+  assert.ok(Number.isInteger(price) && price > 0, 'premise: the frozen food prices two equal items');
+  const t = MP.attachTablesLabels(MP.attachTablesKeyMode({ restaurantId: rid, menu: { Margherita: price }, extras: {} }, 'name'), { Margherita: 'Pizza Margherita' });
+  const l = require('../ledger/alloc-lines').linesFor({ record: rec, items: [{ name: 'Margherita', qty: 2 }], restaurantId: rid, tables: t });
+  assert.ok(Array.isArray(l), 'premise: the real writer produced lines'); return l;
 }
 // every delivery is the REAL transition (Codex #630): the dispatcher-maintained driver record (Central writes it, with its name — the
 // canonical drivers/$uid validator), then the shared completeDelivery: the dispatcher ASSIGNS the task and the driver applies the FULL real
@@ -65,8 +76,8 @@ async function delivered(db, id, at) {
 const callables = (db, c) => makeEvidenceCallables({ getDatabase: () => db, getAuth: () => ({ getUser: async () => ({ disabled: false }) }), HttpsError, assertDispatcherCaller, clock: () => c.t });
 const asCentral = { auth: { uid: CENTRAL, token: {} } };
 const project = async (db, c, id, bp = 1000) => { await RB.rebuildOrder(db, id, { settings: RATE(bp), now: c.t }); return db.getAt(`ledger/orders/${id}`); };
-async function cashOrder(db, c, id, { at = T0, handoff = true, rid = 'x_pizza' } = {}) {
-  placed(db, id, { at, rid }); await stamp(db, id, at, rid); await delivered(db, id, at + H); c.t = at + 2 * H;
+async function cashOrder(db, c, id, { at = T0, handoff = true, rid = 'x_pizza', lines = false } = {}) {
+  placed(db, id, { at, rid, lines }); await stamp(db, id, at, rid); await delivered(db, id, at + H); c.t = at + 2 * H;
   const total = PJ.foodParts(db.getAt(`ledger_alloc/${id}`)).total;
   if (handoff) await callables(db, c).recordCashHandoff({ ...asCentral, data: { driver_uid: DRIVER, order_ids: [id], received_cents: total, handoff_id: `ho_${id}_000001` } });
   await EV.runDeriver({ db, clock: () => c.t });
@@ -86,7 +97,7 @@ const seal = (db, c, week, at, { s8b = true, payee = PAYEE } = {}) => { c.t = at
 
 // THE world: X. Pizza's brand (legacy record) with its owner (CLI bootstrap) + a manager WITH the payouts key + one WITHOUT; the payee
 // map + record (S2); two evidenced cash orders on two days + one carried (no handoff); the nightly run; ONE committed seal of W.
-async function world({ readFail = () => false, setup = null, brands = null, s8b = true, onRead = null, onWrite = null, onTx = null, pre = null, tolerant = false } = {}) {
+async function world({ readFail = () => false, setup = null, brands = null, s8b = true, onRead = null, onWrite = null, onTx = null, pre = null, tolerant = false, lines = false } = {}) {
   const c = { t: T0 - 31 * DAY };
   const db = makeHonestDb({ dispatchers: { [CENTRAL]: true },
     brands: (brands && brands.brands) || { x_pizza: { name: 'X. Pizza', active: true, locations: { x_pizza: 'member' }, activation: { state: 'legacy', since: 1 } } },
@@ -108,7 +119,7 @@ async function world({ readFail = () => false, setup = null, brands = null, s8b 
   if (setup) await setup(db, c, deps);   // #599 fold: extra REAL-writer state before the week's orders
   db.setAt('ledger_settings/commission', RATE(1000));
   db.setAt(`${SR.ROOT}/live_from/${PAYEE}`, DL.weekBounds(W).start);
-  await cashOrder(db, c, 'C1', { at: T0 });
+  await cashOrder(db, c, 'C1', { at: T0, lines });
   await cashOrder(db, c, 'C2', { at: T0 + DAY });
   await cashOrder(db, c, 'C3', { at: T0 + DAY, handoff: false });
   await nightly(db, c, END);
@@ -504,6 +515,15 @@ test('PO-ORDER: an order stated in THAT verified week ⇒ its number, stated foo
   const r = await call(db, c, 'getPagosOrderCore', 'ownerX1', { payee_id: PAYEE, week_id: W, order_ref: 'C1' });
   assert.deepStrictEqual(r, { status: 200, body: { order_ref: 'C1', order_no: db.getAt('orders/C1/display_number'), items: null, food_cents: foodOf(db, 'C1'), method: 'cash', times: null, adjustments: [] } });   // kills_with: pay11-po-order
   noLeak(r.body, 'getPagosOrder');
+});
+
+test('PO-ITEMS (S8b-L): an order whose frozen snapshot carries priced lines ⇒ getPagosOrder serves them as items, from the VERIFIED bundle (qty, the catalog label, the line cents, comped false); the rest of the answer as PO-ORDER', async () => {
+  const { c, db } = await world({ lines: true });
+  assert.ok(Array.isArray(db.getAt('ledger_alloc/C1/lines')), 'premise: C1 snapshot carries lines');
+  const r = await call(db, c, 'getPagosOrderCore', 'ownerX1', { payee_id: PAYEE, week_id: W, order_ref: 'C1' });
+  assert.deepStrictEqual(r.body.items, [{ qty: 2, description: 'Pizza Margherita', line_gross_cents: foodOf(db, 'C1'), comped: false }], '🔴 PO-ITEMS: the frozen lines are served as items');
+  assert.deepStrictEqual([r.status, r.body.method, r.body.food_cents, r.body.times], [200, 'cash', foodOf(db, 'C1'), null]);
+  noLeak(r.body, 'getPagosOrder items');
 });
 
 test('OLD-PO-ORDER (S8b r5 §7.1: a PRE-S8b bundle keeps the S11 contract): an order stated in THAT verified week ⇒ its number and stated food; items / method / times null (S8b); adjustments of that week only, charge null (S10)', async () => {

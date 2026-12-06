@@ -299,6 +299,7 @@
     "xpizza-functions/kds-manifest-writer.test.mjs",
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
+    "xpizza-functions/ledger/alloc-lines.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
     "xpizza-functions/marketing/audience-deletion.test.js",
@@ -516,6 +517,7 @@
     "xpizza-functions/test/s4-schedule-only.emulator.test.js",
     "xpizza-functions/test/s4-sections.emulator.test.js",
     "xpizza-functions/test/s5-backend.emulator.test.js",
+    "xpizza-functions/test/s8bl-parity.emulator.test.js",
     "xpizza-functions/test/sdk-envlim.emulator.test.js",
     "xpizza-functions/test/sdk-fence.emulator.test.js",
     "xpizza-functions/test/sdk-hosted-parity.emulator.test.js",
@@ -789,6 +791,7 @@
     "xpizza-functions/kds-manifest-writer.test.mjs",
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
+    "xpizza-functions/ledger/alloc-lines.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
     "xpizza-functions/marketing/audience-deletion.test.js",
@@ -982,6 +985,7 @@
     "xpizza-functions/test/s4-schedule-only.emulator.test.js",
     "xpizza-functions/test/s4-sections.emulator.test.js",
     "xpizza-functions/test/s5-backend.emulator.test.js",
+    "xpizza-functions/test/s8bl-parity.emulator.test.js",
     "xpizza-functions/test/sdk-envlim.emulator.test.js",
     "xpizza-functions/test/sdk-fence.emulator.test.js",
     "xpizza-functions/test/sdk-hosted-parity.emulator.test.js",
@@ -1331,6 +1335,7 @@
     "xpizza-functions/kds-manifest-writer.test.mjs",
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
+    "xpizza-functions/ledger/alloc-lines.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
     "xpizza-functions/marketing/audience-deletion.test.js",
@@ -1544,6 +1549,7 @@
     "xpizza-functions/test/s4-schedule-only.emulator.test.js",
     "xpizza-functions/test/s4-sections.emulator.test.js",
     "xpizza-functions/test/s5-backend.emulator.test.js",
+    "xpizza-functions/test/s8bl-parity.emulator.test.js",
     "xpizza-functions/test/sdk-envlim.emulator.test.js",
     "xpizza-functions/test/sdk-fence.emulator.test.js",
     "xpizza-functions/test/sdk-hosted-parity.emulator.test.js",
@@ -1818,6 +1824,7 @@
     "xpizza-functions/kds-manifest-writer.test.mjs",
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
+    "xpizza-functions/ledger/alloc-lines.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
     "xpizza-functions/marketing/audience-deletion.test.js",
@@ -2012,6 +2019,7 @@
     "xpizza-functions/test/s4-schedule-only.emulator.test.js",
     "xpizza-functions/test/s4-sections.emulator.test.js",
     "xpizza-functions/test/s5-backend.emulator.test.js",
+    "xpizza-functions/test/s8bl-parity.emulator.test.js",
     "xpizza-functions/test/sdk-envlim.emulator.test.js",
     "xpizza-functions/test/sdk-fence.emulator.test.js",
     "xpizza-functions/test/sdk-hosted-parity.emulator.test.js",
@@ -3266,6 +3274,8 @@
   "hosted-charge-flow.js",
   "inbound-redact.js",
   "index.js",
+  "ledger/_io-trace.js",
+  "ledger/alloc-lines.js",
   "ledger/alloc-snapshot.js",
   "ledger/bundle-verify.js",
   "ledger/capture-evidence.js",
@@ -8470,6 +8480,14 @@
     "xpizza-functions/tracker-hold-inertness.guard.test.js",
     "xpizza-functions/whatsapp-brand.test.js"
    ]
+  },
+  "ledger/_io-trace.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "ledger/alloc-lines.js": {
+   "pins": [],
+   "lifts": []
   },
   "ledger/alloc-snapshot.js": {
    "pins": [],

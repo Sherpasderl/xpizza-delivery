@@ -360,7 +360,9 @@ function planManifest({ plan, ckpt = {}, fisPrev = {}, recipient = null, payee, 
 // the bundle's frozen history + the sale freeze: each stated order's `sale` from its own input snapshot (inputs.orders[].alloc)
 function withSale(orders, inputs) {
   const alloc = new Map(((inputs && inputs.orders) || []).map((o) => [o.id, o.alloc]));
-  return Object.fromEntries(Object.entries(orders || {}).map(([oid, h]) => [oid, { ...h, sale: saleOf(alloc.get(oid)) }]));
+  // S8b-L: the snapshot's priced item lines are frozen beside the sale (from the SAME resolved snapshot), when it has them
+  const allocLinesOf = (a) => (isObj(a) && Array.isArray(a.lines) && a.lines.length ? a.lines : null);
+  return Object.fromEntries(Object.entries(orders || {}).map(([oid, h]) => { const l = allocLinesOf(alloc.get(oid)); return [oid, { ...h, sale: saleOf(alloc.get(oid)), ...(l ? { lines: l } : {}) }]; }));
 }
 
 // the root digest recomputed from a PERSISTED bundle (S11's reads verify it against the chain before serving any money)

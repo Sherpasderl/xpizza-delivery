@@ -95,7 +95,9 @@ async function finishSdk(deps, c) {
     return { status: CARDS.SAVED_CARD_UNAVAILABLE.status, body: { ...CARDS.SAVED_CARD_UNAVAILABLE.body } };
   }
   // 8. the attempt, at the STORED total (row 20)  9. the §2.4 answer for THIS attempt
-  await C.placeOriginal(deps, { orderId: c.orderId, attempt_id: c.attemptId, token, amount_cents: stored.total_cents, authentication_identifier: authenticationIdentifier, card });
+  // S8b-L (PLAN r5 §3, advisor ruling 12-03): the snapshot's lines are THIS request's ONLY when THIS request created the order (the create-once
+  // txn above saw no order); a reuse (a new record on an existing order: cases c and d) freezes NO lines — never another request's cart
+  await C.placeOriginal(deps, { orderId: c.orderId, attempt_id: c.attemptId, token, amount_cents: stored.total_cents, authentication_identifier: authenticationIdentifier, card, lines: reused ? null : (c.lines || null) });
   const order = await C.readOrder(deps.db, c.orderId);
   const answer = await answerOrder(deps, c.orderId, order, { attempt_id: c.attemptId });
   if (await resolvedOrder(deps, c.orderId)) await SUB.releaseSubject(deps, subject, c.orderId);

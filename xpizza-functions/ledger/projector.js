@@ -42,7 +42,7 @@ const mirror = (family, key, date, j) => journal(family, key, date, j.lines.map(
 
 function quarantineOf(alloc, sdk, order) {
   if (!alloc || typeof alloc !== 'object') return 'no_snapshot';
-  if (alloc.v !== 1 || !['sdk', 'app', 'direct'].includes(alloc.mode)) return 'snapshot_unparsed';
+  if (!allocVersionKnown(alloc.v) || !['sdk', 'app', 'direct'].includes(alloc.mode)) return 'snapshot_unparsed';   // v1 | v2 (S8b-L R1)
   // no restaurant in the snapshot ⇒ no money is posted (Codex #521): the payee and the rate come from the snapshot's rid ONLY — the
   // order record's restaurant_id is editable and never stands in for it
   if (typeof alloc.rid !== 'string' || !alloc.rid) return 'snapshot_no_restaurant';
@@ -84,6 +84,7 @@ function attemptFacts(aid, a, refunds) {
 // the snapshot's money parts — the food the customer paid = total − NET envío − tip (S6's report uses this ONE formula; it lives in
 // food-total.js, shared with the delivery-PIN decision)
 const { foodParts } = require('../food-total');
+const { allocVersionKnown } = require('./alloc-snapshot');
 function projectOrder(src, { rateBp } = {}) {
   const { orderId, order, alloc, attempts, sdk, refunds, rewardState } = src || {};
   const reasons = new Set(); const out = [];

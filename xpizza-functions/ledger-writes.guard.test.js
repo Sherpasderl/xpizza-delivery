@@ -69,11 +69,12 @@ ok(`ledger writes only at the ${Object.values(ALLOW).reduce((a, b) => a + b, 0)}
 
 const IDX = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
 const lineOf = (re) => { const m = IDX.match(re); assert.ok(m, `🔴 LEDGER-WRITES: missing ${re}`); return m.index; };
-const held = lineOf(/heldUpdates\[LA\(\)\.allocPath\(orderId\)\] = LA\(\)\.snapshotOf\(heldUpdates\[`orders\/\$\{orderId\}`\], LA\(\)\.modeOf\(\{ body, clientHdr \}\)\);/);
-assert.ok(held < IDX.indexOf('await db.ref().update(heldUpdates);', held) && IDX.indexOf('await db.ref().update(heldUpdates);', held) - held < 400, '🔴 the held snapshot rides the held multi-path update (just before it)');
-const live = lineOf(/updates\[LA\(\)\.allocPath\(orderId\)\] = LA\(\)\.snapshotOf\(updates\[`orders\/\$\{orderId\}`\], LA\(\)\.modeOf\(\{ body, clientHdr \}\)\);/);
-assert.ok(IDX.indexOf('await db.ref().update(updates);', live) - live < 400 && IDX.indexOf('await db.ref().update(updates);', live) > live, '🔴 the ASAP snapshot rides the order\'s multi-path update (just before it)');
-lineOf(/LA\(\)\.snapshotOf\(pendingOrderRecord, LA\(\)\.modeOf\(\{ body, clientHdr \}\)\)/);
+// (S8b-L: the writer line grew by its 144-char lines argument ⇒ the «just before the update» bound is 550, was 400)
+const held = lineOf(/heldUpdates\[LA\(\)\.allocPath\(orderId\)\] = LA\(\)\.snapshotOf\(heldUpdates\[`orders\/\$\{orderId\}`\], LA\(\)\.modeOf\(\{ body, clientHdr \}\), require\('\.\/ledger\/alloc-lines'\)\.linesFor\(\{ record: heldUpdates\[`orders\/\$\{orderId\}`\], body, restaurantId, tables: pricingTables \}\)\);/);   // S8b-L: the lines of the SAME record
+assert.ok(held < IDX.indexOf('await db.ref().update(heldUpdates);', held) && IDX.indexOf('await db.ref().update(heldUpdates);', held) - held < 550, '🔴 the held snapshot rides the held multi-path update (just before it)');
+const live = lineOf(/updates\[LA\(\)\.allocPath\(orderId\)\] = LA\(\)\.snapshotOf\(updates\[`orders\/\$\{orderId\}`\], LA\(\)\.modeOf\(\{ body, clientHdr \}\), require\('\.\/ledger\/alloc-lines'\)\.linesFor\(\{ record: updates\[`orders\/\$\{orderId\}`\], body, restaurantId, tables: pricingTables \}\)\);/);   // S8b-L: the lines of the SAME record
+assert.ok(IDX.indexOf('await db.ref().update(updates);', live) - live < 550 && IDX.indexOf('await db.ref().update(updates);', live) > live, '🔴 the ASAP snapshot rides the order\'s multi-path update (just before it)');
+lineOf(/LA\(\)\.snapshotOf\(pendingOrderRecord, LA\(\)\.modeOf\(\{ body, clientHdr \}\), require\('\.\/ledger\/alloc-lines'\)\.linesFor\(\{ record: pendingOrderRecord, body, restaurantId, tables: pricingTables \}\)\)/);   // S8b-L: the lines of the SAME record
 const HC = fs.readFileSync(path.join(__dirname, 'pixelpay-hosted-charge.js'), 'utf8');
 const claim = HC.indexOf("const claim = await db.ref(`payment_attempts/${attemptId}`).transaction((cur) => {");
 assert.ok(claim > 0 && HC.indexOf("...(ledgerSnap ? { ledger: require('./ledger/alloc-snapshot').withCommittedCreatedAt(ledgerSnap, committed.created_at) } : {})", claim) > claim && HC.indexOf("...(ledgerSnap ? { ledger: require('./ledger/alloc-snapshot').withCommittedCreatedAt(ledgerSnap, committed.created_at) } : {})", claim) - claim < 900, '🔴 the hosted snapshot rides the exclusive claim');
