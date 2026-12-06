@@ -420,6 +420,7 @@
       ".write": false,
       ".indexOn": ["at"]
     },
+    "ledger_settings": { "payees": { "log": { ".indexOn": ["payee", "rid"] } } },
     "ledger": {
       "ops":    { ".read": false, ".write": false, ".indexOn": ["recorded_at"] },
       "orders": { ".read": false, ".write": false, ".indexOn": ["computed_at"] },

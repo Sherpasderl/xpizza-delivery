@@ -49663,5 +49663,598 @@
   "kills_with": [
    "#558-4: the guest key survives the terminal state in memory"
   ]
+ },
+ {
+  "id": "pay11-01",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: update_manager REPLACES the per-manager setting (the payouts key is wiped by a menu change)",
+  "file": "access/roster.js",
+  "from": "perms[op.uid] = { ...(isObj(perms[op.uid]) ? perms[op.uid] : {}), can_edit_menu: op.can_edit_menu }; changed = true; }\n      if (op.can_read_payouts",
+  "to": "perms[op.uid] = { can_edit_menu: op.can_edit_menu }; changed = true; }\n      if (op.can_read_payouts",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-ABSENT:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-ABSENT:"
+  ]
+ },
+ {
+  "id": "pay11-02",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: set_manager_perms REPLACES the per-manager setting (the menu toggle wipes payouts.read)",
+  "file": "access/roster.js",
+  "from": "perms[op.uid] = { ...(isObj(perms[op.uid]) ? perms[op.uid] : {}), can_edit_menu: op.can_edit_menu }; changed = true; }   // merge (S11 C1)",
+  "to": "perms[op.uid] = { can_edit_menu: op.can_edit_menu }; changed = true; }   // merge (S11 C1)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-MERGE:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-MERGE:"
+  ]
+ },
+ {
+  "id": "pay11-03",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: an ABSENT can_read_payouts is written (absent ≠ keep: a true value is dropped)",
+  "file": "access/roster.js",
+  "from": "if (op.can_read_payouts !== undefined && perms[op.uid].can_read_payouts !== op.can_read_payouts)",
+  "to": "if (perms[op.uid].can_read_payouts !== op.can_read_payouts)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-ABSENT:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-ABSENT:"
+  ]
+ },
+ {
+  "id": "pay11-04",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: a non-boolean can_read_payouts is accepted",
+  "file": "access/roster.js",
+  "from": "    if (op.can_read_payouts !== undefined && typeof op.can_read_payouts !== 'boolean') return fail('bad_perms');\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-NONBOOL:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-NONBOOL:"
+  ]
+ },
+ {
+  "id": "pay11-05",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: an ABSENT key reads as held (default true)",
+  "file": "payouts/pagos-access.js",
+  "from": "/can_read_payouts`).once('value')).val() === true;",
+  "to": "/can_read_payouts`).once('value')).val() !== false;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-DEFAULT:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-DEFAULT:"
+  ]
+ },
+ {
+  "id": "pay11-06",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: a manager of a RETIRED / staged branch keeps payouts.read",
+  "file": "payouts/pagos-access.js",
+  "from": "facts.manager === true && state === 'member' && key === true",
+  "to": "facts.manager === true && key === true",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-TABLE:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-TABLE:"
+  ]
+ },
+ {
+  "id": "pay11-07",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: the retired owner loses history",
+  "file": "payouts/pagos-access.js",
+  "from": "facts.owner === true && (state === 'member' || state === 'retired')",
+  "to": "facts.owner === true && state === 'member'",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-TABLE:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-TABLE:"
+  ]
+ },
+ {
+  "id": "pay11-08",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: «Editar» drops the payouts toggle (the owner cannot grant)",
+  "file": "access/team-core.js",
+  "from": "can_edit_menu: b.can_edit_menu, ...(b.can_read_payouts !== undefined ? { can_read_payouts: b.can_read_payouts } : {}) }));",
+  "to": "can_edit_menu: b.can_edit_menu }));",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-GRANT:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-GRANT:"
+  ]
+ },
+ {
+  "id": "pay11-09",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: a failed key read is answered as «not held» instead of unavailable",
+  "file": "payouts/pagos-access.js",
+  "from": "catch (_) { return { ok: false, code: 'unavailable' }; }",
+  "to": "catch (_) { key = false; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-503:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-503:"
+  ]
+ },
+ {
+  "id": "pay11-10",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: the team list shows payouts.read for every manager (an existing list body changes)",
+  "file": "access/team-core.js",
+  "from": "...(isObj(perms[uid]) && perms[uid].can_read_payouts === true ? { can_read_payouts: true } : {}) };",
+  "to": "can_read_payouts: isObj(perms[uid]) && perms[uid].can_read_payouts === true };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-LIST:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-LIST:"
+  ]
+ },
+ {
+  "id": "pay11-11",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: the key is read from the manager grant instead of the per-manager setting (never written there)",
+  "file": "payouts/pagos-access.js",
+  "from": "manager_perms/${a.uid}/can_read_payouts",
+  "to": "managers/${rid}/${a.uid}/can_read_payouts",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-GRANT:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-GRANT:"
+  ]
+ },
+ {
+  "id": "pay11-20",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: a week read skips admission (no payouts.read still served)",
+  "file": "payouts/pagos-core.js",
+  "from": "  if (!a.ok) throw err(403, 'no_access');\n  const entry",
+  "to": "  const entry",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ADMIT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - ADMIT"
+  ]
+ },
+ {
+  "id": "pay11-21",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: cross-brand is not refused (one held brand admits the whole payee)",
+  "file": "payouts/pagos-core.js",
+  "from": "    if ([...byBrand.values()].some((h) => !h)) return { ok: false };\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PA-CROSS-BRAND",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PA-CROSS-BRAND"
+  ]
+ },
+ {
+  "id": "pay11-22",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: rids(P) = only branches still mapped to P at the week end (a moved-away branch escapes the cross-brand check)",
+  "file": "payouts/pagos-core.js",
+  "from": "      const es = await logBy(db, 'payee', payee, now);",
+  "to": "      const es0 = await logBy(db, 'payee', payee, now); const es = []; for (const e of es0) { const cur = MAP.payeeAt(Object.fromEntries((await logBy(db, 'rid', e.rid, now)).map(({ key, ...x }) => [key, x])), e.rid, now); if (cur && cur.payee === payee) es.push(e); }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PA-CROSS-BRAND",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PA-CROSS-BRAND"
+  ]
+ },
+ {
+  "id": "pay11-23",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: the root digest is not recomputed (a changed body is served)",
+  "file": "payouts/pagos-core.js",
+  "from": " || SC.rootDigestOf(b) !== b.digest) throw err(503, 'bundle_mismatch');",
+  "to": ") throw err(503, 'bundle_mismatch');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DIGEST-BODY",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - DIGEST-BODY"
+  ]
+ },
+ {
+  "id": "pay11-24",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: the bundle is not compared with the CHAIN (a body + re-computed digest is served)",
+  "file": "payouts/pagos-core.js",
+  "from": "b.digest !== entry.digest || SC.rootDigestOf",
+  "to": "SC.rootDigestOf",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DIGEST-BODY",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - DIGEST-BODY"
+  ]
+ },
+ {
+  "id": "pay11-25",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: buildBundle hashes norm(body), not the stored form (a persisted bundle never re-hashes)",
+  "file": "ledger/seal-core.js",
+  "from": "return { ...body, digest: digestOf(stored(body)) };",
+  "to": "return { ...body, digest: digestOf(body) };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DIGEST-PERSISTED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - DIGEST-PERSISTED"
+  ]
+ },
+ {
+  "id": "pay11-26",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: the header carries the UNMASKED bank (the full account leaves the server)",
+  "file": "payouts/pagos-core.js",
+  "from": "bank: m ? m.bank : null }",
+  "to": "bank: rec ? rec.bank : null }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GP-WEEKS",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - GP-WEEKS"
+  ]
+ },
+ {
+  "id": "pay11-27",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: the orders cursor re-serves its own row (overlap)",
+  "file": "payouts/pagos-core.js",
+  "from": "all.filter(([id]) => id > cursor)",
+  "to": "all.filter(([id]) => id >= cursor)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SO-PAGES",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - SO-PAGES"
+  ]
+ },
+ {
+  "id": "pay11-28",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: a week read serves the LATEST committed week, not the asked one",
+  "file": "payouts/pagos-core.js",
+  "from": "  const entry = await entryOf(db, payee, week);\n  if (!entry) throw err(404, 'not_found');",
+  "to": "  const r0 = await rangeOf(db, payee); const entry = r0 ? await entryOf(db, payee, r0.head) : null;\n  if (!entry) throw err(404, 'not_found');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PO-WEEK",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PO-WEEK"
+  ]
+ },
+ {
+  "id": "pay11-29",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: a derived payment state is served before S7 (6b)",
+  "file": "payouts/pagos-core.js",
+  "from": "next_before_week: more ? weeks[weeks.length - 1].week_id : null, payment: null });",
+  "to": "next_before_week: more ? weeks[weeks.length - 1].week_id : null, payment: { state: 'pending' } });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GP-WEEKS",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - GP-WEEKS"
+  ]
+ },
+ {
+  "id": "pay11-30",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: a failed authorization read becomes «not held» (a lower answer instead of 503)",
+  "file": "payouts/pagos-core.js",
+  "from": "throw r.code === 'unavailable' ? err(503, 'unavailable') : err(403, 'not_authorized');",
+  "to": "return { holds: false, brandId: rid };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PA-503",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PA-503"
+  ]
+ },
+ {
+  "id": "pay11-31",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: pagosAccess / getPagos admit only the payee NOW (a week the caller alone made up is lost once a foreign branch joins)",
+  "file": "payouts/pagos-core.js",
+  "from": "  return spans.length ? spans[0].adm : { ok: false };",
+  "to": "  return { ok: false };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PA-JOINED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PA-JOINED"
+  ]
+ },
+ {
+  "id": "pay11-32",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: getPagos pages past the limit (before_week ignored)",
+  "file": "payouts/pagos-core.js",
+  "from": "    const top = before && DL.prevWeek(before) < span.hi ? DL.prevWeek(before) : span.hi;",
+  "to": "    const top = span.hi;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GP-PAGE",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - GP-PAGE"
+  ]
+ },
+ {
+  "id": "pay11-33",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: the carried list leaks the internal S3 detail",
+  "file": "payouts/pagos-core.js",
+  "from": "reason: carriedIn[id].reason })));",
+  "to": "reason: carriedIn[id].reason, detail: carriedIn[id].detail || carriedIn[id].reason })));",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ST-SUMMARY",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - ST-SUMMARY"
+  ]
+ },
+ {
+  "id": "pay11-34",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: an uncommitted week answers an empty statement instead of 404",
+  "file": "payouts/pagos-core.js",
+  "from": "  if (!entry) throw err(404, 'not_found');\n",
+  "to": "  if (!entry) return { b: { statement: {}, obligation_cents: 0 }, entry: {} };\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ST-404",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - ST-404"
+  ]
+ },
+ {
+  "id": "pay11-35",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: a carried / other-week order is answered from the order node (not week-scoped)",
+  "file": "payouts/pagos-core.js",
+  "from": "  if (!o) throw err(404, 'not_found');   // not stated",
+  "to": "  if (!o && !(isObj(b.carried) && b.carried[ref])) throw err(404, 'not_found');   // not stated",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PO-WEEK",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PO-WEEK"
+  ]
+ },
+ {
+  "id": "pay11-36",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: admission is cached across requests (a revoke is not seen on the next read)",
+  "file": "payouts/pagos-core.js",
+  "from": "  const at = new Map(); const epochs = new Map();",
+  "to": "  const at = (globalThis.__pagosAt || (globalThis.__pagosAt = new Map())); const epochs = new Map();",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PA-REVOKE-ALL",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PA-REVOKE-ALL"
+  ]
+ },
+ {
+  "id": "pay11-40",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P1: the week cutoff is INCLUSIVE (a branch starting exactly at W.end is admitted to W)",
+  "file": "payouts/pagos-core.js",
+  "from": "const inForce = (from, t) => from < t;",
+  "to": "const inForce = (from, t) => from <= t;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PA-JOINED-AT-END",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PA-JOINED-AT-END"
+  ]
+ },
+ {
+  "id": "pay11-41",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P2: the payee-map log is downloaded whole",
+  "file": "payouts/pagos-core.js",
+  "from": "  const v = (await db.ref(MAP.NODE).orderByChild(child).equalTo(value).once('value')).val();\n  return MAP.entriesOf(v)",
+  "to": "  const v = (await db.ref(MAP.NODE).once('value')).val();\n  return MAP.entriesOf(v).filter((e) => e[child] === value)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^READS-BOUNDED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - READS-BOUNDED"
+  ]
+ },
+ {
+  "id": "pay11-42",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P2: a chain entry is read through the whole chain",
+  "file": "payouts/pagos-core.js",
+  "from": "const entryOf = async (db, payee, week) => { const e = await val(db, `${ROOT}/payees/${payee}/chain/${week}`);",
+  "to": "const entryOf = async (db, payee, week) => { const e = ((await val(db, `${ROOT}/payees/${payee}/chain`)) || {})[week];",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^READS-BOUNDED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - READS-BOUNDED"
+  ]
+ },
+ {
+  "id": "pay11-43",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P3: getStatement serves the WHOLE carried list (unbounded label reads)",
+  "file": "payouts/pagos-core.js",
+  "from": "const ap = pageOf(adj, 0, limit); const cp = pageOf(carriedIds, 0, limit);",
+  "to": "const ap = pageOf(adj, 0, limit); const cp = pageOf(carriedIds, 0, carriedIds.length);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ST-CAP",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - ST-CAP"
+  ]
+ },
+ {
+  "id": "pay11-44",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P3: the page cursor overlaps (re-serves the last row)",
+  "file": "payouts/pagos-core.js",
+  "from": "next_cursor: off + rows.length < list.length ? String(off + rows.length) : null",
+  "to": "next_cursor: off + rows.length < list.length ? String(Math.max(off + 1, off + rows.length - 1)) : null",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ST-PAGES",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - ST-PAGES"
+  ]
+ },
+ {
+  "id": "pay11-45",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P2: the index change also opens client reads of the payee-map log",
+  "file": "../xpizza-reference/database.rules.json",
+  "from": "\"log\": { \".indexOn\": [\"payee\", \"rid\"] }",
+  "to": "\"log\": { \".read\": \"auth != null\", \".indexOn\": [\"payee\", \"rid\"] }",
+  "command": [
+   "node",
+   "payouts/payee-log-rules.guard.test.js"
+  ],
+  "kills_with": [
+   "🔴 PAYEE-LOG-RULES database.rules.json"
+  ]
+ },
+ {
+  "id": "pay11-46",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P2: refused epochs are not dropped from the spans ⇒ listable takes the newest (REFUSED) span and a payee the caller was admitted to in history is no longer listed (rid sets only grow, so a refused epoch is always newer)",
+  "file": "payouts/pagos-core.js",
+  "from": "    if (!eps[i].ok) continue;\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PA-JOINED-COMMITTED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PA-JOINED-COMMITTED"
+  ]
  }
 ]

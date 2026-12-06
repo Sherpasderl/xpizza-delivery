@@ -36,6 +36,7 @@ const ALLOW = {   // file → reviewed sites (S1)
   // ledger/orders (projection + the computed_at window scan), ledger/run (today + tomorrow, twice: precondition and stability),
   // ledger/bac_imports and S4's order claims (BAC_CLAIMS, until the rebase onto S4 makes it require('./bac').CLAIMS)
   'ledger/seal-run.js': 9,
+  'payouts/pagos-core.js': 1,             // PAYOUTS S11 (PLAN-payouts-s11 r3): the ROOT constant 'ledger/payout' — the Pagos reads READ the chain + the committed bundle only; never a write
 };
 const found = {};
 for (const f of files) {
@@ -77,7 +78,9 @@ ok('the cash held + ASAP snapshots ride their multi-path updates; the hosted one
 
 const R = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'xpizza-reference', 'database.rules.json'), 'utf8')).rules;
 assert.ok(!('.read' in R) && !('.write' in R) && !Object.keys(R).some((k) => k.startsWith('$')), 'premise: the root grants nothing, no root wildcard');
-for (const node of ['ledger_alloc', 'ledger_settings']) assert.ok(!(node in R), `🔴 ${node} must stay rule-less (server-only by default deny)`);
+assert.ok(!('ledger_alloc' in R), '🔴 ledger_alloc must stay rule-less (server-only by default deny)');
+// PAYOUTS S11 C2 fold (Codex #599 P2, advisor 12-03): ledger_settings gains ONLY the payee-map log's index — no grant, still default deny
+assert.deepStrictEqual(R.ledger_settings, { payees: { log: { '.indexOn': ['payee', 'rid'] } } }, '🔴 ledger_settings must stay grant-less: only the payee log index (server-only by default deny)');
 // PAYOUTS S1 (r8/r9 §2, advisor 11-28): `ledger` carries EXACTLY the OPS store's index — server-only, no grant; PAYOUTS S5 adds the
 // seal's window index on ledger/orders (computed_at) and its own ledger/payout, both server-only — and nothing else
 assert.deepStrictEqual(R.ledger, {

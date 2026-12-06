@@ -2392,6 +2392,7 @@
     "xpizza-functions/ledger/seal-core.test.js",
     "xpizza-functions/ledger/seal-run.test.js",
     "xpizza-functions/pay-rate.test.js",
+    "xpizza-functions/payouts/pagos-reads.test.js",
     "xpizza-functions/ratings/rating-v2.test.js",
     "xpizza-functions/sequencing/tracker-parity.test.js",
     "xpizza-functions/test/brands-rules.emulator.test.js",
@@ -3271,6 +3272,7 @@
   "ledger/payee-record.js",
   "ledger/projector.js",
   "ledger/rebuild.js",
+  "ledger/rtdb-stored.js",
   "ledger/seal-core.js",
   "ledger/seal-run.js",
   "lib/driver-admin-ops.js",
@@ -3371,6 +3373,9 @@
   "payments/sweep-exit.js",
   "payouts/evidence-callables.js",
   "payouts/functions.js",
+  "payouts/pagos-access.js",
+  "payouts/pagos-core.js",
+  "payouts/pagos-functions.js",
   "payouts/seal-function.js",
   "phone-countries.js",
   "phone/e164.js",
@@ -8503,15 +8508,17 @@
     "xpizza-functions/ledger-writes.guard.test.js"
    ]
   },
+  "ledger/rtdb-stored.js": {
+   "pins": [],
+   "lifts": []
+  },
   "ledger/seal-core.js": {
    "pins": [],
    "lifts": []
   },
   "ledger/seal-run.js": {
    "pins": [],
-   "lifts": [
-    "xpizza-functions/ledger-writes.guard.test.js"
-   ]
+   "lifts": []
   },
   "lib/driver-admin-ops.js": {
    "pins": [],
@@ -9041,6 +9048,18 @@
    "lifts": []
   },
   "payouts/functions.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/pagos-access.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/pagos-core.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/pagos-functions.js": {
    "pins": [],
    "lifts": []
   },
