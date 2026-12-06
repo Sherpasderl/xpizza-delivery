@@ -99,6 +99,7 @@ function purityProblems(file) {
 const PINNED_PRODUCTION = [
   'xpizza-driver/brand-helpers.js',
   'xpizza-driver/cash-helpers.js',
+  'xpizza-driver/delivery-pin.js',
   'xpizza-driver/driver-complete.js',
   'xpizza-driver/driver-feed.js',
   'xpizza-driver/index.html',

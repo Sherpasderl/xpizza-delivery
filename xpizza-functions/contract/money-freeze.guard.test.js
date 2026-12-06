@@ -28,7 +28,7 @@ const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 // The pins snapshot, loaded as DATA (never required as code) and sha-verified FIRST — a tampered or code-bearing
 // pins file fails the sha before JSON.parse (same posture as slice2-freeze's loadContract).
-const PINS_SHA = '3ff26db20351a1e34f29cb32ceda3b87c008e71acd39652e4c240e6e25f85303';
+const PINS_SHA = '643ee12b6c8f3d34a52a7cd63364a8d46eec0ed004da1b0efdbbb344e069a75f';
 function loadPins() {
   const bytes = fs.readFileSync(path.join(__dirname, 'money-freeze.pins.json'));
   assert.equal(sha256(bytes), PINS_SHA, 'money-freeze.pins.json byte-changed — the money freeze is pinned; re-pin + re-gate at HIGH effort');
