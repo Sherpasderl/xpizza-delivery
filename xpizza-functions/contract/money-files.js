@@ -9,10 +9,9 @@
  *
  * SCOPE (advisor ruling 2026-12-06): the money JS modules — cash-helpers.js (the pure money math) and every file
  * that imports it: single-order-view.js, stacked-view.js, driver-complete.js, xpizza-delivery.js (the SDK).
- *   • index.html's money (inline <script>, <style>, cuadre DOM) is NOT hashed here — it is covered OUTSIDE this
- *     module: code outside all SLICE regions is byte-frozen by the kept slice freeze, and money INSIDE marker regions
- *     is covered by a region-content hash (see money-index.js — pending the P1 scope decision raised on Codex #678,
- *     because money also lives in generic regions like LOGIC-3). index.html is an ALLOWED importer here.
+ *   • index.html's money (inline <script>, <style>, cuadre DOM) is NOT hashed here — it is covered by money-html.js,
+ *     which raw-byte hashes the FULL inline module <script> and ALL <style> blocks (owner decision 2026-12-06, whole-
+ *     file). index.html is an ALLOWED importer here.
  *   • pay-rate.js (money, loaded as a UMD <script>, not an ES import) is pinned by the C vendored-sha (money-purity.js).
  *
  * FAIL CLOSED: a pinned module missing on disk; a NEW file importing a money module (directly OR transitively, so a

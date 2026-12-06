@@ -1,5 +1,5 @@
 {
-  "_comment": "money-freeze pins. `modules`: raw-byte sha256 of each driver money JS module (money-files.js). `indexRegions`: raw-byte sha256 of each money marker-region's inner contents in xpizza-driver/index.html (money-index.js, added per Codex #678 — the slice freeze does not protect region CONTENTS). index.html code OUTSIDE all regions stays byte-frozen by the kept slice2/slice3 freeze; pay-rate.js by the C vendored-sha; the file inventory + importer allowlist live in money-purity.js / money-files.js. Loaded as DATA, sha-verified by money-freeze.guard.test.js's inline PINS_SHA before use. Re-pin only via a reviewed HIGH re-gate (an edit inside a money region is the expected re-pin trigger).",
+  "_comment": "money-freeze pins. `modules`: raw-byte sha256 of each driver money JS module (money-files.js). `indexBlocks`: raw-byte sha256 of index.html's FULL inline module <script> and its concatenated <style> blocks (money-html.js, owner decision 2026-12-06 — WHOLE-FILE, after region selection missed edges three rounds; #676/#678/#683). pay-rate.js is pinned by the C vendored-sha; the file inventory + importer allowlist live in money-purity.js / money-files.js. Loaded as DATA, sha-verified by money-freeze.guard.test.js's inline PINS_SHA before use. Re-pin only via a reviewed HIGH re-gate; a re-pin rides each driver change's normal review (the extraction slice will cut that cost).",
   "modules": {
     "cash-helpers.js": "5e615329d84b1984e055ad1b5ce903298778988bd79328a582a31f70cf70e74e",
     "single-order-view.js": "46042eff9ec54f6b9a624631964e8094cc1c75195ff5486d06ac05b0d1060de1",
@@ -7,27 +7,9 @@
     "driver-complete.js": "ea06234f930ff151cf2c7f3b11ea8a5228b33ad9f2847c956ff11a749774477f",
     "xpizza-delivery.js": "416de235d98cd8dd4589db52df50e2da1c0f1c2613d877c42a001ca305e4f1bb"
   },
-  "indexRegions": {
-    "SLICE3:LOGIC-3": "0dae533a8ffdba4f1dc335c9c3fafb53351a5c6f5a2816cd695ef26afbd37996",
-    "SLICE2:IMPORT": "87e0b1d79cbd548847c213f9eb3ab47a4cc7572c9aae97db444c6a2ea74bdcba",
-    "SLICE3:CUADRE-CSS": "c12e22c4e29e37a59e94eb69c4d1ed447d1738c876a7bca185e98a22ee07386c",
-    "SLICE3:CUADRE-DOM": "687456876d67208d376f2dd3f7a178d1c76058bdb7c6fbfae0a3646d4baa3225",
-    "SLICE3:CUADRE-RENDER": "d910c216f4eff8c2eab0b226026bdfbc58dac026e9b12d20419296c0a8795a64",
-    "SLICE3:CUADRE-SUBMIT": "73228aa39e498d253a7ddded62bca311d2e5e788c4a27e3a90af325c47935551",
-    "SLICE3:MONEY-VUELTO": "f612be3ccaa92b21ed04f2a06b8437363c6c55eef5bfb78246069627bcab2055",
-    "SLICE3:MONEY-TERMINAR": "778a74e67637f5152684ad4a707b9170588820d5cd1e9f2f8224e96ff79a871c",
-    "SLICE3:MONEY-CERRADO": "edf617e66957af1c686fa5c3dd25b00490e35e27cef7f8ca7f585c44b3bd8453",
-    "SLICE3:MONEY-FINALIZE-RET": "93d00c6cd69b38b8ab6c9b2ae590671387385c18bded2a7679e86e9d907b2f81",
-    "SLICE3:MONEY-RATE": "889484601dbd3101cba15c6fe1a69f5e39a1d4b0d39aa5994cc7ac3eb6b68e9d",
-    "SLICE3:MONEY-RATE-SUB": "e39ad80548f06516d2e93d0f7cc89c6524f28f894183f084791f0dfc26e366d0",
-    "SLICE3:PAYRATE-SCRIPT": "17cc4e9bd0e9ed5b196d28c0f1ea3cf6850c96a93665b9fcb53d25a68eb6ffe1",
-    "SLICE3:V6V7-IMPORT-CASH": "56b254456f1c3a4401e483863d75a141a53787148d6c2b154d56e4f3c992b971",
-    "SLICE3:GANANCIAS-CSS": "8284139206e8f65eb9548c4b93a66073677b2f04b77ff7aad627efeb0b07991d",
-    "SLICE3:GANANCIAS-DOM": "a87eb58946c1670d460e78cd09f2df19958592ddbd730b0bf930ef3b1bc7e7b7",
-    "SLICE3:GANANCIAS-SHOW": "bc30eebc2951a3d70afe364f4e1d6da249223c7a27059ea4dee95a15ba8c6b21",
-    "SLICE3:GANANCIAS-REFRESH": "57112c3869141a47e3d8c7d6c2f77f22711dc6b86ac034cb3a92cb9bed3ed93f",
-    "SLICE3:GANANCIAS-STAY": "8ed6e58ba39a0d7e94c6dc6a21e60908ddf775e3a63d54ea3f2771c233564a71",
-    "SLICE3:V6-MONEY-PINGATE": "814b93cbfdbeced6d3df86ba6299f3f63bc9cb00f00aa3e5df4ab5a8fe4b87d7",
-    "SLICE3:V6-PIN-DENIAL": "b558599faa22173ee38ffc9572f1dadfaebf5cf25b1748daf8d688edfaff559f"
+  "indexBlocks": {
+    "scriptSha": "07b4896f281f80ee92e185bbd65740af206abe4343bae6082edb3076e3726031",
+    "styleSha": "03338d36f5e3f3f13944a232b12f21cf50a679b2ebb6b7ffd217070f33316c9e",
+    "styleCount": 6
   }
 }

@@ -9,15 +9,16 @@
  *     unreviewed importer or a dynamic import of a money module).
  *   • money-purity.js — the SOUND file inventory (incl .mjs, on-disk existence, unknown-extension fail-closed) + the
  *     pure-view purity check + the byte-vendored pay-rate.js sha (money, a UMD <script>, not an ES import).
- *   • money-index.js — raw-byte hash of each money marker-region's CONTENTS in index.html (added per Codex #678: the
- *     slice freeze strips INSERT regions and splices baseline into REPLACE regions, so it does NOT protect region
- *     contents). Covers the money-named regions (both kinds) + the generic LOGIC-3 / SLICE2:IMPORT money. index.html
- *     code OUTSIDE all regions stays byte-frozen by the KEPT slice2/slice3 freeze, which runs beside this in the chain.
+ *   • money-html.js — WHOLE-FILE index.html lock (owner decision 2026-12-06, after region selection missed an edge
+ *     three rounds; #676/#678/#683): raw-byte hash of the FULL inline <script type=module> and ALL <style> blocks,
+ *     with a structure gate (exactly one module script; every external script in the allow-set; no other executable
+ *     <script>; a <style> present). Any byte change anywhere in the script or style — including code glued to a marker
+ *     line, and the money spans no region list reached — is caught. The slice2/slice3 freezes still run beside this.
  *
- * RED on: any byte change to a money module OR inside a money index-region; a new unreviewed / dynamic importer; a
- * deleted/renamed/added/absent production file; an unclassified driver extension; an impurity or rewired pure-view
- * import; a changed pay mirror; a missing/duplicated money-region marker; or any guard-integrity failure (empty set,
- * a no-op importer scan, an early exit).
+ * RED on: any byte change to a money module OR in index.html's module <script> / <style>; a new executable or
+ * disallowed <script> in index.html; a new unreviewed / dynamic importer; a deleted/renamed/added/absent production
+ * file; an unclassified driver extension; an impurity or rewired pure-view import; a changed pay mirror; or any
+ * guard-integrity failure (empty set, a no-op importer scan, a no-op html hash, an early exit).
  * Pins load from money-freeze.pins.json as DATA, sha-verified by the inline PINS_SHA BEFORE use.
  */
 'use strict';
@@ -26,20 +27,20 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { buildMoneyFilesLock } = require('./money-files.js');
-const { buildMoneyIndexLock } = require('./money-index.js');
+const { buildMoneyHtmlLock } = require('./money-html.js');
 const { buildPurityReport, PINNED_PRODUCTION, VENDORED_SHA } = require('./money-purity.js');
 
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 // The pins snapshot (the 5 raw-byte module shas), loaded as DATA and sha-verified FIRST — a tampered or
 // code-bearing pins file fails the sha before JSON.parse (same posture as the slice freezes' loadContract).
-const PINS_SHA = '470751039770a898ae70b2b8492f891446425e808ed090a12c16731d5778dd78';
+const PINS_SHA = 'e498ab6fca64a939fc7ec880dc4013f80786e90f77a661f0015174b8b31e9385';
 function loadPins() {
   const bytes = fs.readFileSync(path.join(__dirname, 'money-freeze.pins.json'));
   assert.equal(sha256(bytes), PINS_SHA, 'money-freeze.pins.json byte-changed — the money freeze is pinned; re-pin + re-gate at HIGH effort');
   const data = JSON.parse(bytes);
   assert.ok(data && data.modules && typeof data.modules === 'object', 'money-freeze.pins.json missing the modules map');
-  assert.ok(data.indexRegions && typeof data.indexRegions === 'object', 'money-freeze.pins.json missing the indexRegions map');
+  assert.ok(data.indexBlocks && typeof data.indexBlocks === 'object', 'money-freeze.pins.json missing the indexBlocks map');
   return data;
 }
 const PINS = loadPins();
@@ -63,7 +64,7 @@ const sortedKeys = (o) => Object.keys(o).sort();
 
 // Recompute once; the checks compare against the pins.
 const F = buildMoneyFilesLock();
-const I = buildMoneyIndexLock();
+const H = buildMoneyHtmlLock();
 const C = buildPurityReport();
 
 // ---------- pins integrity ----------
@@ -88,20 +89,19 @@ t('each money module raw-byte hash equals the pin (ANY byte edit → RED)', () =
   assert.deepEqual(moved, [], `money module content changed (raw bytes): ${moved.join(', ')}`);
 });
 
-// ---------- the index.html money-region content lock (raw-byte; covers region CONTENTS the slice freeze discards) ----------
-t('index money regions are clean (every marker present exactly once, in order)', () => {
-  assert.deepEqual(I.problems, [], `money-index problems:\n  ${I.problems.join('\n  ')}`);
+// ---------- the index.html WHOLE-FILE money lock (raw-byte full module <script> + all <style>; owner decision) ----------
+t('index.html structure is clean (exactly one inline module <script>, no other executable script, a <style> present)', () => {
+  assert.deepEqual(H.problems, [], `money-html problems:\n  ${H.problems.join('\n  ')}`);
 });
-t('index money-region set is non-empty and the pin covers exactly it (guard-integrity)', () => {
-  assert.ok(I.regions.length > 0, 'money index-region set is empty — scope broke');
-  assert.deepEqual(I.regions.slice().sort(), sortedKeys(PINS.indexRegions),
-    'the pinned index-region set and MONEY_INDEX_REGIONS disagree — a region added/removed; re-gate');
-  assert.deepEqual(sortedKeys(I.hashes), I.regions.slice().sort(),
-    'an index-region hash is missing — a marker problem should have been reported');
+t('index.html block hashes equal the pins (ANY byte edit in the module script or any <style> → RED)', () => {
+  assert.equal(H.scriptSha, PINS.indexBlocks.scriptSha, 'index.html inline module <script> content changed (raw bytes) — re-pin via re-gate');
+  assert.equal(H.styleSha, PINS.indexBlocks.styleSha, 'index.html <style> content changed (raw bytes) — re-pin via re-gate');
+  assert.equal(H.styleCount, PINS.indexBlocks.styleCount, `index.html <style> block count changed (${H.styleCount} vs pinned ${PINS.indexBlocks.styleCount})`);
 });
-t('each index money-region raw-byte hash equals the pin (ANY byte edit inside a money region → RED)', () => {
-  const moved = I.regions.filter((r) => I.hashes[r] !== PINS.indexRegions[r]);
-  assert.deepEqual(moved, [], `index money-region content changed (raw bytes): ${moved.join(', ')}`);
+t('index.html block hashes are present and 64-hex (guard-integrity against a no-op hash)', () => {
+  assert.ok(typeof H.scriptSha === 'string' && H.scriptSha.length === 64, 'module script sha missing — the whole-file hash is a no-op');
+  assert.ok(typeof H.styleSha === 'string' && H.styleSha.length === 64, 'style sha missing — the whole-file hash is a no-op');
+  assert.ok(H.styleCount > 0, 'no <style> blocks hashed — the whole-file hash is a no-op');
 });
 
 // ---------- C: sound inventory + purity + vendored pay mirror ----------
@@ -125,4 +125,4 @@ t('importer scan is live (parsed the driver tree and resolved real money edges �
   assert.ok(F.moneyEdgeCount > 0, 'no money import edges resolved by acorn — the parse/taint is a silent no-op');
 });
 
-console.log(`✓ money-freeze.guard: ${passed} checks passed (modules ${F.modules.length} raw-byte · index-regions ${I.regions.length} · parsed ${F.parsed}, money-edges ${F.moneyEdgeCount}, importers ${F.importers.length} · C inv ${C.inventory.count}/${PINNED_PRODUCTION.length} + vendored ${Object.keys(VENDORED_SHA).length})`);
+console.log(`✓ money-freeze.guard: ${passed} checks passed (modules ${F.modules.length} raw-byte · index.html script+style ${H.styleCount} styles · parsed ${F.parsed}, money-edges ${F.moneyEdgeCount}, importers ${F.importers.length} · C inv ${C.inventory.count}/${PINNED_PRODUCTION.length} + vendored ${Object.keys(VENDORED_SHA).length})`);
