@@ -350,19 +350,30 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
       const fsIds = []; const run = (apply) => SEED.runRepair({ db, fsPage: async () => ({ ids: fsIds, next: null }), keys: keysOf(db) }, { apply, now: () => T });
       const meta0 = JSON.stringify(db.get('id_claims_meta'));
       await db.ref('brand_ops/tb_otra').set({ lease: { call_id: 'x', until: T + 1000 } });
-      for (const apply of [false, true]) assert.deepStrictEqual([await run(apply), db.get('id_claims/tb_alfa')], [{ strands: [], kept_fs: [], writes_on: false, refused: 'writer_active', active: 1 }, strand], `🔴 ${L} ${who}: a live brand lease ⇒ refused, nothing read or written (apply ${apply})`);
+      for (const apply of [false, true]) assert.deepStrictEqual([await run(apply), db.get('id_claims/tb_alfa')], [{ strands: [], kept_fs: [], writes_on: false, hold: null, refused: 'writer_active', active: 1 }, strand], `🔴 ${L} ${who}: a live brand lease ⇒ refused, nothing read or written (apply ${apply})`);
       await db.ref('brand_ops/tb_otra').remove();
-      assert.deepStrictEqual([await run(false), db.get('id_claims/tb_alfa'), JSON.stringify(db.get('id_claims_meta'))], [{ strands: [{ id: 'tb_alfa', ...strand }], kept_fs: [], malformed: 0, writes_on: false }, strand, meta0], `🔴 ${L} ${who}: the dry run lists the strand (ids only) and writes NOTHING`);
-      await db.ref(SEED.WRITES_SWITCH).set(true);
-      assert.deepStrictEqual([(await run(true)).refused, db.get('id_claims/tb_alfa')], ['writes_enabled', strand], `🔴 ${L} ${who}: the write switch is ON`);
-      await db.ref(SEED.WRITES_SWITCH).remove();
+      assert.deepStrictEqual([await run(false), db.get('id_claims/tb_alfa'), JSON.stringify(db.get('id_claims_meta'))], [{ strands: [{ id: 'tb_alfa', ...strand }], kept_fs: [], malformed: 0, writes_on: false, hold: null }, strand, meta0], `🔴 ${L} ${who}: the dry run lists the strand (ids only) and writes NOTHING`);
+      // (Codex #675) the seed's drain stamp is old and proves nothing now: the first --apply ARMS a hold on allocation and removes nothing
+      const oldSeed = await SEED.runSeed({ db, fsPage: async () => ({ ids: fsIds, next: null }), keys: keysOf(db) }, { apply: true, now: () => T - 3 * SEED.DRAIN_MS });   // the seed's own --apply, long ago: it left its drain stamp
+      const marker0 = db.get(CLAIMS.SEEDED_PATH); const seedStamp = db.get(SEED.WRITES_OFF_PATH); const tArm = T;
+      assert.ok(oldSeed.refused === 'drain_wait' && seedStamp && T - seedStamp.at >= SEED.DRAIN_MS, 'setup — the seed left its own stamp, older than the drain');
       const armed = await run(true);
-      assert.deepStrictEqual([armed.refused, armed.wait_ms, db.get('id_claims/tb_alfa')], ['drain_wait', SEED.DRAIN_MS, strand], `🔴 ${L} ${who}: the first --apply only arms the drain`);
-      T += SEED.DRAIN_MS - 1;
-      assert.deepStrictEqual([(await run(true)).refused, db.get('id_claims/tb_alfa')], ['drain_wait', strand], `🔴 ${L} ${who}: one millisecond short`);
+      assert.deepStrictEqual([armed.refused, armed.wait_ms, armed.hold, db.get('id_claims/tb_alfa'), db.get(CLAIMS.SEEDED_PATH)], ['drain_wait', SEED.DRAIN_MS, { at: tArm, age_ms: 0 }, strand, { ...marker0, repair_at: tArm }],
+        `🔴 ${L} ${who}: an old seed stamp never lets a repair apply at once — the first --apply only arms the hold (one write, on the marker)`);
+      // while held, NOTHING is allocated — with the write switch ON too: the create is refused before any record, naming the repair
+      await db.ref(SEED.WRITES_SWITCH).set(true);
+      const world1 = JSON.stringify([db.get('id_claims'), db.get('brands'), db.get('restaurants'), db.get('rid_reservations'), db.get('branch_op_ids')]);
+      assert.deepStrictEqual([await newBrand(db, 'tb_nueva', 'opN', 'Centro'), await CLAIMS.claimId(db, 'tb_suelta', { kind: 'brand', brand_id: 'tb_suelta', op_id: 'opS' }, { inc: 'i9' }), JSON.stringify([db.get('id_claims'), db.get('brands'), db.get('restaurants'), db.get('rid_reservations'), db.get('branch_op_ids')]), db.get('brand_ops')],
+        [{ ok: false, error: 'id_repair_in_progress' }, { ok: false, error: 'id_repair_in_progress' }, world1, null], `🔴 ${L} ${who}: a create during the hold is refused id_repair_in_progress — nothing allocated, no lock left`);
+      T += SEED.DRAIN_MS - 1 - (T - tArm);
+      const short = await run(true);
+      assert.deepStrictEqual([short.refused, short.wait_ms, db.get('id_claims/tb_alfa')], ['drain_wait', 1, strand], `🔴 ${L} ${who}: one millisecond short — counted from the HOLD`);
+      assert.deepStrictEqual((await run(false)).hold, { at: tArm, age_ms: SEED.DRAIN_MS - 1 }, `🔴 ${L} ${who}: the dry run shows the hold and its age (a hold left by an interrupted run is visible)`);
       T += 1;
       const done = await run(true);
-      assert.deepStrictEqual([done.removed, done.changed, done.refused, db.get('id_claims'), db.get(`${SEED.REPAIRS_ROOT}/tb_alfa~create_c2`)], [1, 0, undefined, null, { id: 'tb_alfa', ...strand, at: T, removed: true }], `🔴 ${L} ${who}: drained ⇒ exactly that claim removed, with its record`);
+      assert.deepStrictEqual([done.removed, done.changed, done.refused, done.hold, db.get('id_claims'), db.get(`${SEED.REPAIRS_ROOT}/tb_alfa~create_c2`), db.get(CLAIMS.SEEDED_PATH)], [1, 0, undefined, null, null, { id: 'tb_alfa', ...strand, at: T, removed: true }, marker0],
+        `🔴 ${L} ${who}: the hold is 12 minutes old ⇒ exactly that claim removed, with its record — and the hold is cleared (the marker as it was)`);
+      await db.ref(SEED.WRITES_SWITCH).remove();
       assert.ok((await newBrand(db, 'tb_alfa', 'op2', 'Centro')).ok, `🔴 ${L} ${who}: the id can be created again`);
     }
     // what the repair NEVER removes: a claim a live brand / draft / reservation owns, one whose id has a Firestore subtree, one that changed since the listing
@@ -373,10 +384,24 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
     const run = (apply) => SEED.runRepair({ db, fsPage: async () => ({ ids: ['tb_datos'], next: null }), keys: keysOf(db) }, { apply, now: () => T });
     const dry = await run(false);
     assert.deepStrictEqual([dry.strands.map((c) => c.id), dry.kept_fs], [['tb_suelta'], ['tb_datos']], `🔴 ${L}: only the claim nothing owns is a strand — never the live brand's, its draft's rid, or one with Firestore data under its id`);
-    await run(true); T += SEED.DRAIN_MS;
+    // cancel: ONE transaction releases the hold and removes nothing; a cancel with no hold writes nothing
+    const marker0 = db.get(CLAIMS.SEEDED_PATH); const claims0 = JSON.stringify(db.get('id_claims'));
+    const cancelRun = () => SEED.runRepair({ db, fsPage: async () => ({ ids: ['tb_datos'], next: null }), keys: keysOf(db) }, { cancel: true, now: () => T });
+    assert.deepStrictEqual([(await cancelRun()).cancelled, db.get(CLAIMS.SEEDED_PATH)], [false, marker0], `🔴 ${L}: nothing to cancel`);
+    assert.strictEqual((await run(true)).refused, 'drain_wait', 'setup — armed');
+    assert.strictEqual((await newBrand(db, 'tb_otra2', 'opX', 'Centro')).error, 'id_repair_in_progress', `🔴 ${L}: held`);
+    assert.deepStrictEqual([(await cancelRun()).cancelled, db.get(CLAIMS.SEEDED_PATH), JSON.stringify(db.get('id_claims')), (await run(false)).hold], [true, marker0, claims0, null], `🔴 ${L}: cancel releases the hold — the marker as it was, no claim removed`);
+    T += SEED.DRAIN_MS;
+    assert.strictEqual((await run(true)).refused, 'drain_wait', `🔴 ${L}: a cancelled hold counts for nothing — a new --apply arms and waits again`);
+    T += SEED.DRAIN_MS;
     db.hooks['id_claims/tb_suelta'] = async () => { await db.ref('id_claims/tb_suelta/inc').set('i2'); };   // the claim changes between the listing and its removal
     const r = await run(true);
     assert.deepStrictEqual([r.removed, r.changed, db.get('id_claims/tb_suelta/inc'), db.get(`${SEED.REPAIRS_ROOT}/tb_suelta~i1/removed`), Object.keys(db.get('id_claims')).sort()], [0, 1, 'i2', false, ['tb_datos', 'tb_suelta', 'tb_viva', a.rid].sort()], `🔴 ${L}: a claim that changed since the listing is left alone; every other claim stands`);
+    assert.deepStrictEqual([r.hold, db.get(CLAIMS.SEEDED_PATH)], [null, marker0], `🔴 ${L}: a completed --apply clears the hold whatever it removed`);
+    // a repair in a project the seed never ran in arms nothing
+    const bare = fakeRtdb({}, { strict: true });
+    const rb = await SEED.runRepair({ db: bare, fsPage: async () => ({ ids: [], next: null }), keys: keysOf(bare) }, { apply: true, now: () => T });
+    assert.deepStrictEqual([rb.refused, bare.get('id_claims_meta')], ['claims_not_seeded', null], `🔴 ${L}: no marker ⇒ refused, nothing written`);
   });
   await cell('IC-HELD-BY-ANOTHER: a candidate whose reservation ANOTHER writer holds with no claim (the pre-A0 writer, run after the seed — the rollout forbids it) is never taken or claimed: not by another op of the same brand, not by the same op id of another brand', async (L) => {
     const OLD = preA0Store();
