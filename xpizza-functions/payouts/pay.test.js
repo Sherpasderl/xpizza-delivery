@@ -13,6 +13,8 @@ const CLI = require('../tools/payout-pay-core');
 const OPS = require('../ledger/ops');
 const DL = require('../driver-ledger/ledger-core');
 const { idOf } = require('../ledger/projector');
+const PJ = require('../ledger/projector');
+const EV = require('../ledger/evidence');
 
 const { PAYEE, OWNER, W, H, DAY, T0 } = PW;
 const REF = 'bac 2026-001.234/9';          // a raw deposit reference (normalised: BAC20260012349)
@@ -500,6 +502,31 @@ test('BOUNDED-READ: after W is paid, the next batch reads the chain only AFTER p
   const rows = chainRows(db);
   await run(db, c, 'batch', []);
   assert.ok(rows.length > 0 && rows.every((r) => !r.includes(W) && r.every((k) => k > W)), `🔴 BOUNDED-READ: no chain row at or before paid_through (${JSON.stringify(rows)})`);   // kills_with: s7-18
+});
+
+// advisor 12-05 (go-live): live_from = the CURRENT (go-live) week ⇒ the FIRST batch reads ≤ 1 week and carries no backlog — a cash order
+// delivered and handed off BEFORE go-live (the restaurant was already trading), whose evidence ops the deriver records only AFTER the cutover
+// (go-live day catch-up, so the seal DOES discover it), never reaches the first batch. GO-LIVE CHECKLIST: live_from is the go-live week,
+// never backdated.
+test('GO-LIVE-FIRST-BATCH: live_from = the current week ⇒ the first batch reads only that week, no backlog; a pre-go-live order is never paid', async () => {
+  const pre = async (db, c) => {   // precedent: seal-run.test SEAL-PRE-LIVE (the same REAL writers, the same order of events)
+    const at = DL.weekBounds(W).start - 2 * DAY;
+    PW.placed(db, 'P0', { at }); await PW.stamp(db, 'P0', at); await PW.delivered(db, 'P0', at + H); c.t = at + 2 * H;
+    await PW.callables(db, c).recordCashHandoff({ ...PW.asCentral, data: { driver_uid: PW.DRIVER, order_ids: ['P0'], received_cents: PJ.foodParts(db.getAt('ledger_alloc/P0')).total, handoff_id: 'ho_P0_000001' } });
+    c.t = T0; await EV.runDeriver({ db, clock: () => c.t }); await PW.project(db, c, 'P0');
+  };
+  const base = await issued(); const w = await issued({ setup: pre });
+  const P0ops = Object.values(w.db.getAt(OPS.NODE) || {}).filter((o) => o.order_id === 'P0');
+  assert.ok(P0ops.some((o) => o.recognized_at < DL.weekBounds(W).start) && P0ops.every((o) => o.recorded_at >= DL.weekBounds(W).start),
+    'premise: P0 recognized BEFORE live_from, its ops recorded AFTER it (so the seal discovers them)');
+  const rows = chainRows(w.db);
+  const dry = await run(w.db, w.c, 'batch', []);
+  const ap = await run(w.db, w.c, 'batch', ['--apply', '--plan', planOf(dry)]);
+  assert.strictEqual((await run(base.db, base.c, 'batch', ['--apply', '--plan', planOf(await run(base.db, base.c, 'batch', []))])).code, 0, 'premise: the twin reserves');
+  const got = { rows, backlog: dry.out.some((s) => s.includes('backlog')), code: ap.code, weeks: Object.keys(state(w.db).active.weeks), amount: state(w.db).active.amount_cents };
+  assert.deepStrictEqual(got, { rows: rows.map(() => [W]), backlog: false, code: 0, weeks: [W], amount: state(base.db).active.amount_cents },
+    `🔴 GO-LIVE-FIRST-BATCH: one week read, no backlog, the pre-go-live order not paid (${JSON.stringify(got)})`);   // kills_with: s7-golive
+  assert.ok(rows.length > 0, 'premise: the chain was read');
 });
 
 // ══ FISCAL GATE (§2.4): fail closed ═══════════════════════════════════════════════════════════════════════════════════════════

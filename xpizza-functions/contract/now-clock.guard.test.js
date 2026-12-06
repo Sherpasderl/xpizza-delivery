@@ -25,6 +25,8 @@ const C = require('./census');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 const REVIEWED = Object.freeze({
+  'xpizza-functions/payouts/pay-core.js::positional clock@acquireTx': 'the acceptance clock (PLAN-payouts-s7-FINAL §2.4): its callers (acquire, via tools/payout-pay-core.js runCli) pass serverClock(db) (the RTDB server offset + monotonic elapsed) or a test clock; it is CALLED inside each transaction attempt on purpose, so every retry re-reads the instant',
+  'xpizza-functions/payouts/pay-core.js::positional clock@refreshTx': 'the same acceptance clock as acquireTx (the lease object forwards it unchanged); called inside each attempt to re-arm the lease expiry',
   'xpizza-functions/delivery-pin.js::positional now@pinAfterAcquire': 'a timestamp: its only caller (index.js, the charge handler right after a successful acquire) passes Date.now(); it is forwarded as data to decideOnce and into the issued PIN record, never called',
   'xpizza-functions/delivery-pin.js::positional now@ensurePin': 'a timestamp: its callers (the three PIN operations of this file, forwarding their own timestamp, and order-private.js with the request time) pass a number; it is forwarded as data to the recovery decision and the issued record, never called',
   'xpizza-functions/branches/branch-store.js::clk()': 'clk is the injected clock of branch-store (a timestamp value)',

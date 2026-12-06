@@ -52470,5 +52470,22 @@
   "kills_with": [
    "🔴 BANK-MISSING"
   ]
+ },
+ {
+  "id": "pay7-golive",
+  "slice": "payouts-s7",
+  "label": "S7 go-live: a pre-go-live journal (no baseline checkpoint) reaches the first batch",
+  "file": "ledger/seal-core.js",
+  "from": "      if (!ckpt[jid] && int(at) && at < liveFrom) { preLive.push(jid); continue; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GO-LIVE-FIRST-BATCH",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 GO-LIVE-FIRST-BATCH"
+  ]
  }
 ]
