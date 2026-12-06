@@ -52,6 +52,7 @@ function clearPersisted(uid) {
     for (let i = sessionStorage.length - 1; i >= 0; i--) { const k = sessionStorage.key(i); if (k && k.startsWith(`sherpa.portal.editor.${uid}.`)) sessionStorage.removeItem(k); }
     sessionStorage.removeItem(`sherpa.portal.envio.${uid}`);   // ENVÍO (Codex r1 F4): the admin pricing cache never outlives its session
     sessionStorage.removeItem(`sherpa.portal.pin.${uid}`);     // G6 «Entrega con PIN»: the admin PIN-setting cache, the same rule
+    sessionStorage.removeItem(`sherpa.portal.restaurantes.${uid}`);   // G6-a «Restaurantes»: the admin brand-list cache, the same rule
   } catch (_) { /* nothing to do */ }
 }
 

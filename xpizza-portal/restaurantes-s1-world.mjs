@@ -1,0 +1,78 @@
+// TEST-ONLY — 5f's REAL G6 S1 reads (adminListBrands / adminGetBrand, 77d805fa4 + the #610 fold 969e7b6ba) over the faithful in-memory RTDB + Firestore fakes,
+// every world built by the REAL writers in onboarding order (createBrandWithDraft, materializeBranch, the roster writer, the
+// platform-config source writer + generator). The portal's S1-backed cells call these instead of the provisional contract fake
+// (advisor 12-03: re-pin before any slot). Mirrors xpizza-functions/admin/admin-reads.test.js's setup; never laxer.
+import { createRequire } from 'node:module';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const FN = join(dirname(fileURLToPath(import.meta.url)), '..', 'xpizza-functions');
+const require = createRequire(join(FN, 'package.json'));
+const { fakeRtdb } = require('./test/_fake-rtdb-sdk');
+const { makeDb: makeFs } = require('./catalog/firestore-fake');
+const S = require('./branches/branch-store');
+const R = require('./access/roster');
+const SRC = require('./platform-config/source');
+const G = require('./platform-config/generate');
+const { adminEndpoint } = require('./admin/endpoint');
+const READS = require('./admin/brand-reads');
+
+const NOW = 1_800_000_000_000;
+const DAY = { open: true, start: '11:00', end: '22:00' };
+const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: DAY, sat: DAY };
+const BOUNDS = { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 };
+const LOC = { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' };
+const CLI = { kind: 'cli', operator: 'tb-operator' };
+const TOKENS = { 'TK-test': { uid: 'tbadmin' }, 'TK-merchant': { uid: 'ownerAA' } };
+const verifyIdToken = async (t) => { if (!TOKENS[t]) throw new Error('bad'); return TOKENS[t]; };
+const must = (r, what) => { if (!r || r.ok !== true) throw new Error(`world setup — ${what}: ${JSON.stringify(r)}`); return r; };
+
+// the key-ordered page query the list makes, on the in-memory handle (the shim admin-reads.test.js uses)
+function withKeyQuery(db) {
+  const ref = db.ref;
+  db.ref = (p) => {
+    const r = ref(p);
+    r.orderByKey = () => {
+      const q = { after: null, n: Infinity };
+      const api = { startAfter(k) { q.after = k; return api; }, limitToFirst(m) { q.n = m; return api; },
+        async once() {
+          const all = (await r.once('value')).val() || {};
+          const keys = Object.keys(all).sort().filter((k) => q.after === null || k > q.after).slice(0, q.n);
+          return { forEach(fn) { for (const key of keys) fn({ key, val: () => JSON.parse(JSON.stringify(all[key])) }); } };
+        } };
+      return api;
+    };
+    return r;
+  };
+  return db;
+}
+
+export function realWorld() {
+  const db = withKeyQuery(fakeRtdb({ platform_admins: { tbadmin: true }, platform_config: { service_bounds: BOUNDS } }, { strict: true }));
+  const fs = makeFs();
+  let T = NOW; let D = 0;
+  const draftIn = (brandId, name) => ({ brand_id: brandId, location_name: name, phone: '+50499990000', hours: H7, prep_default_min: 20 });
+  const eps = { adminListBrands: adminEndpoint(READS.ENDPOINTS.adminListBrands), adminGetBrand: adminEndpoint(READS.ENDPOINTS.adminGetBrand) };
+  const w = {
+    db, fs, FNS: Object.keys(eps),
+    async brand(brandId, name, branch = 'Centro') { return must(await S.createBrandWithDraft(db, { brandId, brandName: name, input: draftIn(brandId, branch), opId: `op_${brandId}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `create ${brandId}`).rid; },
+    CAP: READS.CAP,
+    // a further branch of an existing brand, from the REAL create_draft (it counts in branches.total; its op-id mapping is what the cap bounds)
+    async draft(brandId, name) { return must(await S.createDraft(db, { input: draftIn(brandId, name), opId: `op_${brandId}_d${++D}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `draft ${name}`).rid; },
+    async materialize(rid) { must(await S.materializeBranch(db, { rid, location: LOC, now: ++T, clock: () => T }), `materialize ${rid}`); },
+    async owner(brandId, uid, name = 'Dueña Uno') { must(await R.mutateRoster({ db, now: () => ++T }, brandId, CLI, { type: 'bootstrap_owner', uid, profile: { name, email: `${uid}@tb.example` } }), `owner ${uid}`); },
+    async manager(brandId, ownerUid, uid, rids) { must(await R.mutateRoster({ db, now: () => ++T }, brandId, { kind: 'owner', uid: ownerUid }, { type: 'grant_manager', uid, rids }), `manager ${uid}`); },
+    async configure(rid, { whatsapp_copy, ready_time }, { generate = true } = {}) {
+      await SRC.writePlatformSource(fs, rid, { whatsapp_copy, rewards: null, ready_time }, { expectedVersion: null, by: 'tb-operator', now: ++T });
+      if (generate) { const g = await G.generatePlatformConfig({ fs, db, now: ++T }, rid); if (g.outcome !== 'written') throw new Error(`world setup — generate ${rid}`); }
+    },
+    async invalid(brandId) { await db.ref(`brands/${brandId}`).set({ name: 7 }); },   // a record the brand validator refuses
+    // the portal's transport: (fn, body, token) → { status, body } from the REAL endpoint wrapper (POST, Bearer, strict body)
+    async call(fn, body, token = 'TK-test') {
+      const ep = eps[fn]; if (!ep) return null;
+      const req = { method: 'POST', get: (h) => (String(h).toLowerCase() === 'authorization' ? `Bearer ${token}` : null), body };
+      return ep({ db, fs, verifyIdToken, now: () => NOW }, req);
+    },
+  };
+  return w;
+}
