@@ -36,9 +36,10 @@ const app = admin.initializeApp({ projectId: PROJECT_ID, credential: admin.crede
 const repairMain = async () => {
   const r = await C.listStrands({ db: admin.database(), fsPage: idPager(app, 'restaurants', C.FS_PAGE), keys: shallowKeys(app) });
   if (r.refused === 'writer_active') { console.log(`REFUSED — ${r.active} branch operation(s) still hold a brand lease. Nothing was read or written. Run it again when they have finished.`); process.exit(1); }
-  console.log(JSON.stringify({ project: PROJECT_ID, mode: 'strand_listing', write_switch: r.writes_on ? 'ON' : 'OFF', strands: r.strands.length, in_progress: r.in_progress.length, kept_firestore: r.kept_fs.length, malformed: r.malformed }, null, 2));
+  console.log(JSON.stringify({ project: PROJECT_ID, mode: 'strand_listing', write_switch: r.writes_on ? 'ON' : 'OFF', strands: r.strands.length, in_progress: r.in_progress.length, changed_while_reading: r.changed.length, kept_firestore: r.kept_fs.length, malformed: r.malformed }, null, 2));
   for (const c of r.strands) console.log(`STRAND ${c.id}: ${c.kind} claim of brand ${c.brand_id} (incarnation ${c.inc}) — nothing owns it and no operation is on record for it`);
   for (const id of r.in_progress) console.log(`IN PROGRESS ${id}: an interrupted operation is still on record for this id — not a strand; it can be resumed`);
+  for (const id of r.changed) console.log(`CHANGED ${id}: this claim changed while it was being read — not a strand; run the listing again`);
   for (const id of r.kept_fs) console.log(`KEPT ${id}: a Firestore restaurants subtree exists under this id`);
   console.log(r.strands.length ? 'READ-ONLY — nothing written. Send this listing to the advisor: removing a strand is a reviewed, manual owner step.' : 'READ-ONLY — nothing written. No strand.');
   process.exit(0);

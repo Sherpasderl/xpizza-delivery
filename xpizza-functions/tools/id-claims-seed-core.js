@@ -185,15 +185,19 @@ async function runSeed({ db, fsPage, keys }, { apply = false, now = Date.now } =
 // tools/id-claims-seed.js): three review rounds found a different gap each time an automated removal was tried (Codex #674,
 // #675, #680), and a strand costs nothing but one unusable id.
 //   listStrands({ db, fsPage, keys }, { now }) → { strands: [{ id, kind, brand_id, op_id, inc }], kept_fs: [id], in_progress: [id],
-//                                                   malformed, writes_on, refused?, active? }
+//                                                   changed: [id], malformed, writes_on, refused?, active? }
 //   · refused `writer_active` (nothing read) while any brand lease is unexpired: a listing beside a running writer proves nothing
 //   · kept_fs: a claim nothing in RTDB owns whose id has a Firestore restaurants subtree (data lives under that id)
 //   · in_progress: a claim nothing owns YET whose operation is still on record — never a strand
+//   · THE SECOND READ (Codex #684): the discovery reads brands and mappings BEFORE claims, so a create that completes in between
+//     would look like a claim with no owner. Every candidate is therefore classified on a second read of ITS OWN claim, operation
+//     record, mapping and owning records, taken after the discovery: evidence now ⇒ in_progress; a claim that is no longer the
+//     incarnation first read ⇒ `changed`; a strand only when both reads agree that nothing owns it.
 const SAFE_KEY = /^[A-Za-z0-9_-]{1,200}$/;
 async function listStrands({ db, fsPage, keys }, { now = Date.now } = {}) {
   const on = (await db.ref(WRITES_SWITCH).once('value')).val() === true;   // reported only
   const active = await activeWriters({ db, keys }, now());
-  if (active > 0) return { strands: [], kept_fs: [], in_progress: [], writes_on: on, refused: 'writer_active', active };
+  if (active > 0) return { strands: [], kept_fs: [], in_progress: [], changed: [], writes_on: on, refused: 'writer_active', active };
   const inputs = await readInputs({ db, fsPage, keys });
   const plan = planSeed(inputs);
   const inFs = new Set(inputs.fsIds);
@@ -202,9 +206,19 @@ async function listStrands({ db, fsPage, keys }, { now = Date.now } = {}) {
   const loose = plan.conflicts.filter((c) => c.why === 'claim_without_owner').map((c) => ({ id: c.id, ...inputs.claims[c.id] }));
   const ok = (c) => isStr(c.kind) && isStr(c.brand_id) && isStr(c.op_id) && isStr(c.inc) && SAFE_KEY.test(c.id) && SAFE_KEY.test(c.inc);
   const free = loose.filter((c) => !inFs.has(c.id) && !onRecord(c));
-  return { strands: free.filter(ok).map((c) => ({ id: c.id, kind: c.kind, brand_id: c.brand_id, op_id: c.op_id, inc: c.inc })),
-    kept_fs: loose.filter((c) => inFs.has(c.id)).map((c) => c.id), in_progress: loose.filter((c) => !inFs.has(c.id) && onRecord(c)).map((c) => c.id),
-    malformed: free.filter((c) => !ok(c)).length, writes_on: on };
+  // the second read, per candidate: the operation record FIRST (a create still running holds it), then what it would have written
+  const get = async (p) => (await db.ref(p).once('value')).val();
+  const strands = []; const later = []; const changed = [];
+  for (const c of free.filter(ok)) {
+    const evidence = [await get(`${OPS_ROOT}/${c.brand_id}/kind`), await get(`branch_op_ids/${c.brand_id}/${c.op_id}`), await get(`brands/${c.id}/name`), await get(`brands/${c.brand_id}/locations/${c.id}`),
+      await get(`rid_reservations/${c.id}`), await get(`restaurants/${c.id}/draft`), await get(`restaurants/${c.id}/identity`)];
+    const cur = await get(claimPath(c.id));
+    if (!(owns(cur, c) && cur.inc === c.inc)) changed.push(c.id);
+    else if (evidence.some((v) => v != null)) later.push(c.id);
+    else strands.push({ id: c.id, kind: c.kind, brand_id: c.brand_id, op_id: c.op_id, inc: c.inc });
+  }
+  return { strands, kept_fs: loose.filter((c) => inFs.has(c.id)).map((c) => c.id), in_progress: [...loose.filter((c) => !inFs.has(c.id) && onRecord(c)).map((c) => c.id), ...later].sort(),
+    changed, malformed: free.filter((c) => !ok(c)).length, writes_on: on };
 }
 
 // counts only — what the CLI prints

@@ -350,10 +350,10 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
       const io = { db, fsPage: async () => ({ ids: [], next: null }), keys: keysOf(db) };
       const whole = () => JSON.stringify([db.get('id_claims'), db.get('id_claims_meta'), db.get('brands'), db.get('restaurants'), db.get('rid_reservations'), db.get('branch_op_ids'), db.get('brand_ops')]);
       await db.ref('brand_ops/tb_otra').set({ lease: { call_id: 'x', until: T + 1000 } });
-      assert.deepStrictEqual(await SEED.listStrands(io, { now: () => T }), { strands: [], kept_fs: [], in_progress: [], writes_on: false, refused: 'writer_active', active: 1 }, `🔴 ${L} ${who}: a live brand lease ⇒ refused, nothing read`);
+      assert.deepStrictEqual(await SEED.listStrands(io, { now: () => T }), { strands: [], kept_fs: [], in_progress: [], changed: [], writes_on: false, refused: 'writer_active', active: 1 }, `🔴 ${L} ${who}: a live brand lease ⇒ refused, nothing read`);
       await db.ref('brand_ops/tb_otra').remove();
       const w0 = whole();
-      assert.deepStrictEqual([await SEED.listStrands(io, { now: () => T }), whole()], [{ strands: [{ id: 'tb_alfa', ...strand }], kept_fs: [], in_progress: [], malformed: 0, writes_on: false }, w0], `🔴 ${L} ${who}: the listing names the strand (ids only) and writes NOTHING`);
+      assert.deepStrictEqual([await SEED.listStrands(io, { now: () => T }), whole()], [{ strands: [{ id: 'tb_alfa', ...strand }], kept_fs: [], in_progress: [], changed: [], malformed: 0, writes_on: false }, w0], `🔴 ${L} ${who}: the listing names the strand (ids only) and writes NOTHING`);
     }
     // what is never listed as a strand: a claim a live brand / draft / reservation owns, one whose id has a Firestore subtree
     const db = await seededWorld();
@@ -383,6 +383,21 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
     const done = await newBrand(db, 'tb_alfa', 'op1', 'Centro', { callId: 'create_c2' });
     assert.ok(done.ok, `🔴 ${L}: the resume completes: ${JSON.stringify(done)}`);
     assert.deepStrictEqual((await SEED.listStrands(io, { now: () => T })).in_progress, [], `🔴 ${L}: completed — owned, nothing loose`);
+  });
+  await cell('IC-STRAND-SECOND-READ: a create that COMPLETES while the listing is reading (its brand not there when brands were read, its claim there when claims were read) is never called a strand — every candidate is classified on a second read of its own claim and evidence (Codex #684)', async (L) => {
+    const db = await seededWorld();
+    const base = keysOf(db); let made = null;
+    const keys = async (root) => { if (root === 'id_claims' && !made) made = await newBrand(db, 'tb_nueva', 'opN', 'Centro'); return base(root); };   // brands, mappings and reservations are already read
+    const r = await SEED.listStrands({ db, fsPage: async () => ({ ids: [], next: null }), keys }, { now: () => T });
+    assert.ok(made && made.ok, 'setup — the create completed between the reads');
+    assert.deepStrictEqual([r.strands, r.in_progress, r.changed], [[], ['tb_nueva'], []], `🔴 ${L}: the brand that appeared meanwhile is not a strand`);
+    // a claim that is released between the first read and the second is reported as changed, never as a strand
+    const db2 = await seededWorld();
+    await db2.ref('id_claims/tb_suelta').set({ kind: 'location', brand_id: 'tb_x', op_id: 'op9', inc: 'i1' });
+    const base2 = keysOf(db2); let opsReads = 0;
+    const keys2 = async (root) => { const k = await base2(root); if (root === 'brand_ops' && ++opsReads === 2) await db2.ref('id_claims/tb_suelta/inc').set('i2'); return k; };   // the SECOND read of the op records: after the discovery
+    const r2 = await SEED.listStrands({ db: db2, fsPage: async () => ({ ids: [], next: null }), keys: keys2 }, { now: () => T });
+    assert.deepStrictEqual([r2.strands, r2.in_progress, r2.changed], [[], [], ['tb_suelta']], `🔴 ${L}: a claim that changed since it was read is «changed»`);
   });
   await cell('IC-HELD-BY-ANOTHER: a candidate whose reservation ANOTHER writer holds with no claim (the pre-A0 writer, run after the seed — the rollout forbids it) is never taken or claimed: not by another op of the same brand, not by the same op id of another brand', async (L) => {
     const OLD = preA0Store();
