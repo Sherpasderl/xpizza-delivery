@@ -90,9 +90,10 @@ function displayName(claims) {
   // NFKC first (Codex #659): compatibility forms — fullwidth digits and letters — become their plain ones, and that normalized
   // form is what is stored
   const n = isObj(claims) && typeof claims.name === 'string' ? claims.name.normalize('NFKC').trim() : '';
-  // a NAME: it has a letter, and carries no phone number — fewer than 7 decimal digits of ANY script in all, however they are
-  // grouped («+504 9999-1234», «Ana 9999 1234», Arabic-Indic digits: Codex #643 P2, #659) — and no email
-  return n.length >= 1 && n.length <= 80 && !n.includes('@') && !/[\u0000-\u001f\u007f]/.test(n) && /\p{L}/u.test(n) && (n.match(/\p{Nd}/gu) || []).length < 7 ? n : null;
+  // a NAME: it has a letter, and carries no phone number — fewer than 7 NUMERIC characters of any kind in all (decimal digits of any
+  // script, and circled / dingbat digits, which survive NFKC), however they are grouped («+504 9999-1234», «Ana 9999 1234»:
+  // Codex #643 P2, #659, #660) — and no email
+  return n.length >= 1 && n.length <= 80 && !n.includes('@') && !/[\u0000-\u001f\u007f]/.test(n) && /\p{L}/u.test(n) && (n.match(/\p{N}/gu) || []).length < 7 ? n : null;
 }
 
 // body has exactly these keys (required ⊆ keys ⊆ required ∪ optional)
