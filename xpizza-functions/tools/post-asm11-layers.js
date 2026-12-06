@@ -116,16 +116,16 @@ const HUNKS = Object.freeze([
  },
  {
   "layer": "payouts-s5",
-  "label": "PAYOUTS S5: the weekly seal's scheduled export (ONE index.js line after the S3 evidence exports and their blank line)",
+  "label": "PAYOUTS S5 (+ S8b): the weekly seal's scheduled export and, on the next line, the fiscal issue worker's (after the S3 evidence exports and their blank line)",
   "file": "index.js",
-  "now": "exports.payoutSealRun = require('./payouts/seal-function').payoutSealRun;   // PAYOUTS S5: the weekly seal (payouts/seal-function.js)\n",
+  "now": "exports.payoutSealRun = require('./payouts/seal-function').payoutSealRun;   // PAYOUTS S5: the weekly seal (payouts/seal-function.js)\nexports.payoutFiscalIssue = require('./payouts/fiscal-function').payoutFiscalIssue;   // PAYOUTS S8b: the fiscal issue worker (payouts/fiscal-function.js; inert until S8c)\n",
   "was": ""
  },
  {
   "layer": "payouts-s11",
-  "label": "PAYOUTS S11: the five portal Pagos read exports (ONE index.js line after clearTrackerMirrorOnDone — its own diff hunk, never adjacent to the S3 / S5 lines)",
+  "label": "PAYOUTS S11 (+ S8b getFiscalDoc): the portal Pagos read exports (ONE index.js line after clearTrackerMirrorOnDone — its own diff hunk, never adjacent to the S3 / S5 lines)",
   "file": "index.js",
-  "now": "const PAGOS = require('./payouts/pagos-functions'); exports.pagosAccess = PAGOS.pagosAccess; exports.getPagos = PAGOS.getPagos; exports.getStatement = PAGOS.getStatement; exports.getStatementOrders = PAGOS.getStatementOrders; exports.getPagosOrder = PAGOS.getPagosOrder;   // PAYOUTS S11: the portal Pagos reads (payouts/pagos-functions.js)\n",
+  "now": "const PAGOS = require('./payouts/pagos-functions'); exports.pagosAccess = PAGOS.pagosAccess; exports.getPagos = PAGOS.getPagos; exports.getStatement = PAGOS.getStatement; exports.getStatementOrders = PAGOS.getStatementOrders; exports.getPagosOrder = PAGOS.getPagosOrder; exports.getFiscalDoc = PAGOS.getFiscalDoc;   // PAYOUTS S11 + S8b: the portal Pagos reads (payouts/pagos-functions.js)\n",
   "was": ""
  },
  {

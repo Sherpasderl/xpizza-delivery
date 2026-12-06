@@ -2403,6 +2403,7 @@
     "xpizza-functions/test/evidence-rules.emulator.test.js",
     "xpizza-functions/test/f2-driver-feed-lifecycle.emulator.test.js",
     "xpizza-functions/test/kds-legacy-intake-parity.emulator.test.js",
+    "xpizza-functions/test/payouts-fiscal-rules.emulator.test.js",
     "xpizza-functions/test/rules-driver-terminal.emulator.test.mjs",
     "xpizza-functions/test/web-sdk-loader.emulator.test.mjs",
     "xpizza-functions/tools/brand-census.test.js",
@@ -2428,6 +2429,8 @@
     "xpizza-functions/contract/timer-bounds.guard.test.js",
     "xpizza-functions/contract/token.guard.test.js",
     "xpizza-functions/contract/tracer.test.js",
+    "xpizza-functions/payouts/pagos-reads.test.js",
+    "xpizza-functions/test/payouts-fiscal-rules.emulator.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js"
    ]
@@ -2653,6 +2656,7 @@
   "xpizza-functions/test/_c2b-fixture.js",
   "xpizza-functions/test/_kds-sdk-loader.mjs",
   "xpizza-functions/test/_marketing-price-seed.js",
+  "xpizza-functions/test/_payouts-recreate.js",
   "xpizza-functions/test/_rtdb-race-harness.js",
   "xpizza-functions/test/_s2core-harness.js",
   "xpizza-functions/test/_s2core-scale.js",
@@ -3254,6 +3258,8 @@
   "factura/manual-core.js",
   "factura/pricing.js",
   "factura/print-recovery.js",
+  "fiscal/binding-verify.js",
+  "fiscal/render/version.js",
   "fiscal/sherpa-issuer.js",
   "food-total.js",
   "form-signal.js",
@@ -3261,6 +3267,7 @@
   "inbound-redact.js",
   "index.js",
   "ledger/alloc-snapshot.js",
+  "ledger/bundle-verify.js",
   "ledger/capture-evidence.js",
   "ledger/card-fee.js",
   "ledger/commission-rate.js",
@@ -3372,6 +3379,8 @@
   "payments/sdk/void-eligibility.js",
   "payments/sweep-exit.js",
   "payouts/evidence-callables.js",
+  "payouts/fiscal-function.js",
+  "payouts/fiscal-worker.js",
   "payouts/functions.js",
   "payouts/pagos-access.js",
   "payouts/pagos-core.js",
@@ -4879,6 +4888,14 @@
    "lifts": []
   },
   "factura/print-recovery.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "fiscal/binding-verify.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "fiscal/render/version.js": {
    "pins": [],
    "lifts": []
   },
@@ -8458,6 +8475,12 @@
    "pins": [],
    "lifts": []
   },
+  "ledger/bundle-verify.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/ledger-writes.guard.test.js"
+   ]
+  },
   "ledger/capture-evidence.js": {
    "pins": [],
    "lifts": [
@@ -9046,6 +9069,16 @@
   "payouts/evidence-callables.js": {
    "pins": [],
    "lifts": []
+  },
+  "payouts/fiscal-function.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/fiscal-worker.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/ledger-writes.guard.test.js"
+   ]
   },
   "payouts/functions.js": {
    "pins": [],

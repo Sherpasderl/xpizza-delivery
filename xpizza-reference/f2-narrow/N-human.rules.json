@@ -889,7 +889,12 @@
       },
       "payout": {
         ".read": false,
-        ".write": false
+        ".write": false,
+        "fiscal_queue": {
+          ".indexOn": [
+            "tried_at"
+          ]
+        }
       }
     },
     "fiscal": {

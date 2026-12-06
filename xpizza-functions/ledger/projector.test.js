@@ -131,10 +131,13 @@ const CARD_REC = { payment_method: 'online', order_type: 'delivery', total_cents
     assert.deepStrictEqual([amt(m, 'processor_receivable', 'dr'), amt(m, 'customer_refund_suspense', 'cr'), byFamily(out, 'reversal').length, byFamily(out, 'collection').length, byFamily(out, 'commission').length], [10000, 10000, 1, 0, 0], '🔴 PR-MISMATCH');
   });
 
-  await cell('PR-DATE (Codex #110 r2 condition): every journal is dated by orders/{id}.created_at — never by the snapshot\'s informational created_at', async () => {
+  // PAYOUTS S8b (Codex #621 fold, advisor 12-03) supersedes Codex #110 r2: every statable writer freezes the server time in the snapshot
+  // (cash in the order's own update, hosted via withCommittedCreatedAt, SDK from the pending record) and orders/{id}.created_at is
+  // dispatcher-editable — so the snapshot's time dates every journal, never the order field
+  await cell('PR-DATE (S8b created_at fix): every journal is dated by the SNAPSHOT\'s frozen created_at — never by the editable orders/{id}.created_at', async () => {
     const h = await hosted({ cancel: true });
     const out = PJ.projectOrder({ orderId: 'O1', order: h.order, alloc: allocOf(CARD_REC), attempts: h.attempts }, { rateBp: RATE });
-    for (const j of Object.values(out.journals)) assert.strictEqual(j.date, h.order.created_at, `🔴 PR-DATE: ${j.family}`);
+    for (const j of Object.values(out.journals)) assert.strictEqual(j.date, allocOf(CARD_REC).created_at, `🔴 PR-DATE: ${j.family}`);
     assert.notStrictEqual(allocOf(CARD_REC).created_at, h.order.created_at, 'premise: the two differ');
   });
 

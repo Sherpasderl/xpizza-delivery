@@ -37,6 +37,11 @@ const ALLOW = {   // file → reviewed sites (S1)
   // ledger/bac_imports and S4's order claims (BAC_CLAIMS, until the rebase onto S4 makes it require('./bac').CLAIMS)
   'ledger/seal-run.js': 9,
   'payouts/pagos-core.js': 1,             // PAYOUTS S11 (PLAN-payouts-s11 r3): the ROOT constant 'ledger/payout' — the Pagos reads READ the chain + the committed bundle only; never a write
+  // PAYOUTS S8b (PLAN-payouts-s8b r5 §5; #621 fold): the shared verified-bundle reader's ROOT constant (READS the chain + bundles only), and
+  // the fiscal worker's ROOT constant; the worker writes ONLY ledger/payout/{fiscal_queue, fiscal_pub, fiscal_rr, fiscal_lease}, each through
+  // ONE fenced transaction on that node (the lease incarnation, Codex #621-3)
+  'ledger/bundle-verify.js': 1,
+  'payouts/fiscal-worker.js': 1,
 };
 const found = {};
 for (const f of files) {
@@ -86,8 +91,8 @@ assert.deepStrictEqual(R.ledger_settings, { payees: { log: { '.indexOn': ['payee
 assert.deepStrictEqual(R.ledger, {
   ops: { '.read': false, '.write': false, '.indexOn': ['recorded_at'] },
   orders: { '.read': false, '.write': false, '.indexOn': ['computed_at'] },
-  payout: { '.read': false, '.write': false },
-}, '🔴 ledger carries ONLY ledger/ops (recorded_at), ledger/orders (computed_at) and ledger/payout, each { .read false, .write false }');
+  payout: { '.read': false, '.write': false, fiscal_queue: { '.indexOn': ['tried_at'] } },   // S8b (r5 §8): ONLY the worker queue's index
+}, '🔴 ledger carries ONLY ledger/ops (recorded_at), ledger/orders (computed_at) and ledger/payout (+ its fiscal_queue tried_at index), each { .read false, .write false }');
 ok('ledger_alloc / ledger_settings: no rule; ledger: ONLY ops (recorded_at), orders (computed_at) and payout, all server-only; no root grant, no root wildcard ⇒ every client denied');
 // LEDGER S4: ledger_settings is written ONLY by the owner's append-only CLI (tools/ is outside the scan above, so it is pinned here)
 {
