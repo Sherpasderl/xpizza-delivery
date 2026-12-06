@@ -1,0 +1,148 @@
+// ⚠ PROVISIONAL CONTRACT FAKE — NOT a production writer and NEVER the final proof (rule 29; advisor 12-05).
+// «Disputas» (U3) is built dark BEFORE 3a's S10 is committed. This module answers the three S10 admin endpoints exactly as
+// D4c-grill/BRIEF-disputes-u3-shapes-r3.md (3a, self-contained, from its S10 code; G1–G9 ruled + review_since) specifies them. At S10 FINAL
+// every cell that uses it is RE-PINNED to the REAL handlers (RED on the provisional-only code first).
+//
+// Not laxer than the brief: Sherpa-admin gate; the independence predicate at READ (can_decide) AND at submit (403 not_independent);
+// strict decide body (G5); a code outside the outcome's set ⇒ 400; note ≤ 500; one decision per dispute (409 already_decided);
+// past decide_by ⇒ 409 expired; init not done ⇒ 409 not_initialized; no uid ever leaves the fake.
+//
+// The wire (onRequest + Bearer):
+//   GET  getDisputes?view=pending|review|resolved[&cursor]  → { view, rows: Row[], next_cursor }     ≤ 50 rows
+//   GET  getDisputes?view=nav                               → { has_pending, urgent }
+//   GET  getDisputeEvidence?dispute_id=<64-hex>             → { dispute, charge, timeline, tickets, truncated, driver_first_name,
+//                                                              previous_first_names, previous_truncated, photo, photo_missing, delivery_photo,
+//                                                              delivery_photo_note, can_decide }
+//   POST decideDispute { dispute_id, outcome, code, note? } → { dispute_id, state, decided_at }
+// Row = { dispute_id, payee, order_id, order_ref, order_no: number|null, rid, brand_name|null, branch_name|null, amount_cents, state, eligibility, review_since|null,
+//         opened_at, decide_by, decided_at, code }                       (G1)
+// G9 (advisor 12-05, brief r2): an UNVERIFIED charge ⇒ 409 money_unverified (its own code; the client shows the G10 notice for it too).
+// The ORDER of the 409 checks below is provisional until S10 FINAL; the client treats not_initialized and money_unverified alike.
+const PAGE = 50, URGENT_MS = 6 * 3600e3, RESOLVED_MS = 30 * 86400e3;
+const WON = ['evidence_supports_restaurant', 'customer_unresponsive', 'other_won'];
+const LOST = ['missing_item_confirmed', 'quality_issue_confirmed', 'other_lost'];
+const HEX64 = /^[0-9a-f]{64}$/;
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const no = (status, error) => ({ status, body: { error } });
+const yes = (body) => ({ status: 200, body });
+
+export function makeDisputesFake({ now = () => Date.UTC(2026, 11, 2, 17, 22) } = {}) {
+  // uid → { admin, driver, name }; a read failure of the driver records is { driver: 'unreadable' }
+  const st = { uid: 'uAdmin', users: new Map([['uAdmin', { admin: true, driver: false, name: 'Daniel R.' }]]), disputes: new Map(), calls: [] };
+  let seq = 0;
+  const id = () => (++seq).toString(16).padStart(64, '0');
+
+  // seed(d): every field the server owns; defaults are an eligible, pending, fully-evidenced dispute
+  function seed(d = {}) {
+    const opened = d.opened_at ?? now() - 3600e3;
+    const x = {
+      dispute_id: d.dispute_id || id(), payee: d.payee || 'brand_a', order_id: d.order_id || `ord_${seq}`, order_no: d.order_no !== undefined ? d.order_no : 500 + seq,
+      rid: d.rid || 'rid_a', brand_name: d.brand_name !== undefined ? d.brand_name : 'Brasa Norte', branch_name: d.branch_name !== undefined ? d.branch_name : 'Altara', amount_cents: d.amount_cents ?? 42000,
+      state: d.state || 'pending', eligibility: d.eligibility || 'ok', reason_code: d.reason_code || 'delivered_complete', note: d.note ?? null,
+      opened_at: opened, opened_role: d.opened_role || 'owner', init_done: d.init_done ?? true, held_conflict: d.held_conflict ?? false,
+      decide_by: d.decide_by !== undefined ? d.decide_by : (d.eligibility === 'review' ? null : opened + 48 * 3600e3),
+      decision: d.decision || null, posted_at: d.posted_at ?? null,
+      charge: d.charge || { verified: true, amount_cents: d.amount_cents ?? 42000, statement_cents: -(d.amount_cents ?? 42000), week_id: '2026-W48',
+        week_from: Date.UTC(2026, 10, 23, 6), week_to: Date.UTC(2026, 10, 30, 6), committed_at: opened - 4 * 86400e3 },   // week_to: [from, to) as payouts weekBounds returns it (end = next Monday 00:00 HN)
+      timeline: d.timeline || {}, tickets: d.tickets || [], driver: d.driver === undefined ? 'Carlos' : d.driver, previous: d.previous || [],
+      review_since: d.review_since !== undefined ? d.review_since : (d.eligibility === 'review' ? opened : null), photo: d.photo === undefined ? null : d.photo, photo_missing: d.photo_missing ?? false,
+    };
+    st.disputes.set(x.dispute_id, x);
+    return x.dispute_id;
+  }
+
+  const gate = () => { const u = st.users.get(st.uid); return u && u.admin === true; };
+  // r2 §6: can_decide = independent (a driver record OR an unreadable check ⇒ not) AND the money verifies; it does NOT look at state,
+  // init or the deadline (the client hides the controls for those itself)
+  const independent = () => { const u = st.users.get(st.uid); return !!u && u.driver === false; };
+  const decidable = (x) => independent() && x.charge.verified === true;
+  const isSla = (x) => !!x.decision && x.decision.by === 'sla_expired';
+  const row = (x) => ({ dispute_id: x.dispute_id, payee: x.payee, order_id: x.order_id, order_ref: x.order_id, order_no: x.order_no, rid: x.rid,
+    brand_name: x.brand_name, branch_name: x.branch_name, amount_cents: x.amount_cents, state: x.state, eligibility: x.eligibility,
+    opened_at: x.opened_at, decide_by: x.decide_by, review_since: x.state === 'pending' && x.eligibility === 'review' ? x.review_since : null, decided_at: x.decision ? x.decision.at : null, code: x.decision ? x.decision.code : null });
+  // G3: by_name = the decider's display name (S2 saved_by rule), null for an SLA award or an unnamed decider; the uid never leaves
+  const byName = (x) => { if (isSla(x)) return null; const u = st.users.get(x.decision.by); return u && typeof u.name === 'string' && u.name ? u.name : null; };
+
+  function list(view, cursor) {
+    const all = [...st.disputes.values()];
+    let rows;
+    if (view === 'pending') rows = all.filter((x) => x.state === 'pending' && x.eligibility === 'ok').sort((a, b) => a.decide_by - b.decide_by || (a.dispute_id < b.dispute_id ? -1 : 1));
+    else if (view === 'review') rows = all.filter((x) => x.state === 'pending' && x.eligibility === 'review').sort((a, b) => a.review_since - b.review_since || (a.dispute_id < b.dispute_id ? -1 : 1));
+    else rows = all.filter((x) => x.decision && x.decision.at >= now() - RESOLVED_MS).sort((a, b) => b.decision.at - a.decision.at || (a.dispute_id < b.dispute_id ? 1 : -1));
+    const start = cursor ? Number(String(cursor).replace(/^c/, '')) : 0;   // OPAQUE to the client
+    const page = rows.slice(start, start + PAGE);
+    return yes({ view, rows: page.map(row), next_cursor: start + PAGE < rows.length ? `c${start + PAGE}` : null });
+  }
+
+  function evidence(dispute_id) {
+    if (typeof dispute_id !== 'string' || !HEX64.test(dispute_id)) return no(400, 'bad_request');
+    const x = st.disputes.get(dispute_id);
+    if (!x) return no(404, 'not_found');
+    const c = x.charge.verified ? { ...x.charge } : { verified: false, amount_cents: x.charge.amount_cents, week_id: x.charge.week_id, week_from: x.charge.week_from, week_to: x.charge.week_to };
+    return yes({
+      dispute: { dispute_id: x.dispute_id, payee: x.payee, order_id: x.order_id, order_ref: x.order_id, order_no: x.order_no, rid: x.rid,
+        brand_name: x.brand_name, branch_name: x.branch_name, order_at: Number.isSafeInteger(x.timeline.new_at) ? x.timeline.new_at : null,
+        amount_cents: x.amount_cents, state: x.state, eligibility: x.eligibility, reason_code: x.reason_code, note: x.note,
+        opened_at: x.opened_at, opened_role: x.opened_role, decide_by: x.decide_by, init_done: x.init_done,
+        decision: x.decision ? { by_sla: isSla(x), at: x.decision.at, code: x.decision.code, note: x.decision.note ?? null, by_name: byName(x) } : null,
+        posted_at: x.posted_at, held_conflict: x.held_conflict },
+      charge: c,
+      timeline: Object.fromEntries(Object.entries(x.timeline).filter(([, v]) => Number.isSafeInteger(v))),
+      tickets: x.tickets.slice(0, 5).map((t, i) => ({ ticket_id: t.ticket_id || `t${i}`, reason: t.reason ?? null, text: t.text ?? null, created_at: t.created_at ?? null })),
+      truncated: x.tickets.length > 5,
+      driver_first_name: x.driver,                               // G7: null = no delivery stamp; «Repartidor» = stamped but unresolved
+      previous_first_names: x.previous.slice(0, 20),             // G6
+      previous_truncated: x.previous.length > 20,
+      photo: x.photo ? { url: x.photo.url, type: x.photo.type || 'image/jpeg', uploaded_at: Number.isSafeInteger(x.photo.uploaded_at) ? x.photo.uploaded_at : null } : null,   // G4
+      photo_missing: x.photo_missing,
+      delivery_photo: null, delivery_photo_note: 'Sin foto de entrega (aún no disponible)',
+      can_decide: decidable(x),
+    });
+  }
+
+  function decide(body) {
+    if (!isObj(body) || Object.keys(body).some((k) => !['dispute_id', 'outcome', 'code', 'note'].includes(k))) return no(400, 'bad_request');   // G5
+    const { dispute_id, outcome, code, note } = body;
+    if (typeof dispute_id !== 'string' || !HEX64.test(dispute_id)) return no(400, 'bad_request');
+    const set = outcome === 'won' ? WON : outcome === 'lost' ? LOST : null;
+    if (!set || !set.includes(code)) return no(400, 'bad_request');
+    if (note !== undefined && note !== null && (typeof note !== 'string' || note.length > 500)) return no(400, 'bad_request');
+    const x = st.disputes.get(dispute_id);
+    if (!x) return no(404, 'not_found');
+    if (!independent()) return no(403, 'not_independent');
+    if (x.decision) return no(409, 'already_decided');
+    if (!x.init_done || x.held_conflict) return no(409, 'not_initialized');
+    if (x.charge.verified !== true) return no(409, 'money_unverified');
+    if (x.eligibility === 'ok' && Number.isSafeInteger(x.decide_by) && now() > x.decide_by) return no(409, 'expired');
+    const at = now();
+    x.state = outcome; x.decision = { by: st.uid, at, code, note: typeof note === 'string' && note ? note : null };
+    return yes({ dispute_id, state: outcome, decided_at: at });
+  }
+
+  // the worker's SLA award (cells use it to reach «Vencida»)
+  function expire(dispute_id) { const x = st.disputes.get(dispute_id); x.state = 'won'; x.decision = { by: 'sla_expired', at: x.decide_by, code: 'sla_expired', note: null }; }
+  // r2 §5: at the deadline the worker finds the money unverified ⇒ the dispute MOVES to review (no award, decide_by removed)
+  function slaToReview(dispute_id) { const x = st.disputes.get(dispute_id); x.eligibility = 'review'; x.decide_by = null; x.review_since = now(); }
+  // another admin decides first (the race loser's 409 already_decided)
+  function decideAs(uid, dispute_id, outcome, code, note = null) { const x = st.disputes.get(dispute_id); x.state = outcome; x.decision = { by: uid, at: now(), code, note }; }
+
+  async function call(fn, { method = 'GET', params = {}, body } = {}) {
+    st.calls.push({ fn, method, params: { ...params }, body: body === undefined ? undefined : JSON.parse(JSON.stringify(body)) });
+    if (!gate()) return no(403, 'not_authorized');
+    if (fn === 'getDisputes') {
+      if (method !== 'GET') return no(405, 'method_not_allowed');
+      const v = params.view;
+      if (v === 'nav') {
+        const p = [...st.disputes.values()].filter((x) => x.state === 'pending');
+        return yes({ has_pending: p.length > 0, urgent: p.some((x) => x.eligibility === 'ok' && Number.isSafeInteger(x.decide_by) && x.decide_by < now() + URGENT_MS) });
+      }
+      if (!['pending', 'review', 'resolved'].includes(v)) return no(400, 'bad_request');
+      return list(v, params.cursor);
+    }
+    if (fn === 'getDisputeEvidence') return method !== 'GET' ? no(405, 'method_not_allowed') : evidence(params.dispute_id);
+    if (fn === 'decideDispute') return method !== 'POST' ? no(405, 'method_not_allowed') : decide(body);
+    return no(404, 'not_found');
+  }
+
+  return { st, seed, call, expire, slaToReview, decideAs, users: st.users, as(uid) { st.uid = uid; } };
+}

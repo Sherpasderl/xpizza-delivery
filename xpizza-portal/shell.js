@@ -375,6 +375,7 @@ function renderChrome() {
   for (const id of ['navinicio', 'mninicio']) { const n = $(id); if (n) n.classList.toggle('hidden', !HOME); }   // INICIO: first in the nav (map order)
   renderRegistered();
   for (const id of badges.keys()) paintBadge(id);   // codex follow-up r1: a label rewrite above (mnsuc) drops its badge → re-apply
+  for (const id of dots.keys()) paintDot(id);       // … and its «Disputas» dot
 }
 // PORTAL-UI 1b §3.4 (owner-approved frames s2-empty / s2-onedraft): the lifecycle-only shell — the brand in the switcher, the nav
 // = «Sucursales» only (section labels hidden), the ops chrome hidden, the brand line «N sucursal(es)» counting its drafts.
@@ -415,6 +416,7 @@ function renderLifecycleChrome(sel) {
   $('mnav').classList.add('show');
   renderRegistered();
   for (const id of badges.keys()) paintBadge(id);
+  for (const id of dots.keys()) paintDot(id);
 }
 function spanIcon(name) { const s = el('span', 'lk'); s.append(icon(name)); return s; }
 function dotFor(b) {
@@ -573,6 +575,7 @@ const MGROUPS = Object.freeze({ 'Menú': 'mnprod', 'Operación': 'mnsuc', 'Negoc
 const BUILTIN = Object.freeze({ inicio: ['navinicio', 'mninicio'], menu: ['navprod', 'mnprod'], ventas: ['navventas', 'mnventas'], suc: ['navsuc', 'mnsuc'] });
 const REG = [];
 const badges = new Map();   // viewId → text | null
+const dots = new Map();     // viewId → 'on' | 'urgent' | null — U3 «Disputas» (MK-7 v4): a boolean dot, never a count
 let navRendered = false;
 const placeAfter = (ref, node) => { if (ref && typeof ref.after === 'function') ref.after(node); };
 
@@ -614,6 +617,7 @@ export function registerView(def) {
   mn.addEventListener('click', () => goto(r.id));
   REG.push(r);
   paintBadge(r.id);
+  paintDot(r.id);
 }
 
 const knownView = (viewId) => Object.prototype.hasOwnProperty.call(BUILTIN, viewId) || REG.some((r) => r.id === viewId);
@@ -633,6 +637,29 @@ function paintBadge(viewId) {
     if (!b) { b = el('span', 'ncount'); b.dataset.navbadge = '1'; n.append(b); }
     b.textContent = text === null ? '' : text;   // textContent only
     b.classList.toggle('hidden', text === null);
+  }
+}
+
+// U3 (MK-7 v4 frames 1, 2, 14): a quiet lavender dot when something waits, a rose ringed dot when a deadline is < 6 h away, nothing
+// otherwise. It carries an accessible label (the dot alone is not read); state is 'on' | 'urgent' | null; anything else clears it.
+const DOT_LABEL = Object.freeze({ on: 'Hay disputas pendientes', urgent: 'Hay una disputa por vencer' });
+export function setNavDot(viewId, state) {
+  if (!knownView(viewId)) return;
+  dots.set(viewId, state === 'on' || state === 'urgent' ? state : null);
+  paintDot(viewId);
+}
+function paintDot(viewId) {
+  const reg = REG.find((r) => r.id === viewId);
+  const targets = reg ? [reg.nav, reg.mn] : (Object.prototype.hasOwnProperty.call(BUILTIN, viewId) ? BUILTIN[viewId] : []).map((id) => $(id));
+  const state = dots.has(viewId) ? dots.get(viewId) : null;
+  for (const n of targets) {
+    if (!n) continue;
+    let d = Array.from(n.children || []).find((c) => c && c.dataset && c.dataset.navdot === '1');
+    if (!d && state === null) continue;
+    if (!d) { d = el('span', 'ndot'); d.dataset.navdot = '1'; d.setAttribute('role', 'img'); n.append(d); }
+    d.classList.toggle('hidden', state === null);
+    d.classList.toggle('urgent', state === 'urgent');
+    if (state === null) d.removeAttribute('aria-label'); else d.setAttribute('aria-label', DOT_LABEL[state]);
   }
 }
 
