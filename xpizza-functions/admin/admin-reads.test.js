@@ -304,7 +304,7 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
   });
 
   // ═══ 4. adminGetBrand ═══
-  const CONFIG_KEYS = ['config', 'config.drift', 'config.published_at', 'config.ready_time', 'config.saved_at', 'config.saved_by', 'config.source_rev', 'config.whatsapp_copy'];
+  const CONFIG_KEYS = ['config', 'config.drift', 'config.published_at', 'config.published_rev', 'config.ready_time', 'config.saved_at', 'config.saved_by', 'config.source_rev', 'config.whatsapp_copy'];
   const LOC_KEYS = ['location', 'location.address_line', 'location.address_reference', 'location.hub', 'location.hub.lat', 'location.hub.lng', 'location.zone_radius_km'];
   await cell('ADM-GET: a brand with a draft, a materialized branch and an open one — each branch row by lifecycle, the tokens the writes will bind to, the counts of the team', async (L) => {
     const db = mk(); const fs = makeFs();
@@ -344,16 +344,16 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
     const centro = await newBrand(db, 'tb_gama', 'Gama', 'Centro'); await materialize(db, centro);
     const norte = must(await S.createDraft(db, { input: draftIn('tb_gama', 'Norte'), opId: 'op_norte', callerUid: 'tbadmin', now: ++T, clock: () => T }), 'draft').rid; await materialize(db, norte);
     const cfgOf = async (rid) => (await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }))).body.branches.find((b) => b.rid === rid).config;
-    assert.deepStrictEqual(await cfgOf(centro), { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'unconfigured', published_at: null, saved_at: null, saved_by: null }, `🔴 ${L}: no source yet`);
+    assert.deepStrictEqual(await cfgOf(centro), { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'unconfigured', published_at: null, published_rev: null, saved_at: null, saved_by: null }, `🔴 ${L}: no source yet`);
     await configure(db, fs, centro, CFG({ rewards: PUNCH }));
-    assert.deepStrictEqual(await cfgOf(centro), { whatsapp_copy: CFG().whatsapp_copy, ready_time: CFG().ready_time, source_rev: 1, drift: 'in_sync', published_at: T, saved_at: T - 1, saved_by: null }, `🔴 ${L}: in sync at rev 1 (published when the generator ran — S2)`);
-    assert.deepStrictEqual(await cfgOf(norte), { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'unconfigured', published_at: null, saved_at: null, saved_by: null }, `🔴 ${L}: the sibling branch has its OWN config`);
+    assert.deepStrictEqual(await cfgOf(centro), { whatsapp_copy: CFG().whatsapp_copy, ready_time: CFG().ready_time, source_rev: 1, drift: 'in_sync', published_at: T, published_rev: 1, saved_at: T - 1, saved_by: null }, `🔴 ${L}: in sync at rev 1 (published when the generator ran — S2)`);
+    assert.deepStrictEqual(await cfgOf(norte), { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'unconfigured', published_at: null, published_rev: null, saved_at: null, saved_by: null }, `🔴 ${L}: the sibling branch has its OWN config`);
     await configure(db, fs, centro, CFG({ rewards: PUNCH, ready_time: { cold_start_min: 25, has_items_schema: true } }), { generate: false, expectedVersion: 1 });
-    assert.deepStrictEqual(await cfgOf(centro), { whatsapp_copy: CFG().whatsapp_copy, ready_time: { cold_start_min: 25, has_items_schema: true }, source_rev: 2, drift: 'behind', published_at: T - 1, saved_at: T, saved_by: null }, `🔴 ${L}: saved, not yet projected (last published at rev 1)`);
+    assert.deepStrictEqual(await cfgOf(centro), { whatsapp_copy: CFG().whatsapp_copy, ready_time: { cold_start_min: 25, has_items_schema: true }, source_rev: 2, drift: 'behind', published_at: T - 1, published_rev: 1, saved_at: T, saved_by: null }, `🔴 ${L}: saved, not yet projected (last published at rev 1)`);
     const whole = JSON.stringify((await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }))).body);
     for (const leak of ['rewards', 'earn', 'redemption', 'pizza individual gratis']) assert.ok(!whole.includes(leak), `🔴 ${L}: no rewards economics in the admin brand read («${leak}»)`);
     await SRC.sourceRef(fs, norte).set({ schema_version: 1, version: 1, fields: { whatsapp_copy: 7 } });   // a source the schema refuses
-    assert.deepStrictEqual(await cfgOf(norte), { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'source_invalid', published_at: null, saved_at: null, saved_by: null }, `🔴 ${L}: an invalid source is named, never served`);
+    assert.deepStrictEqual(await cfgOf(norte), { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'source_invalid', published_at: null, published_rev: null, saved_at: null, saved_by: null }, `🔴 ${L}: an invalid source is named, never served`);
   });
   await cell('ADM-GET-CONFIG-ONE-SNAPSHOT: a config edit landing while the brand is being read never yields fields of one revision with the drift of another', async (L) => {
     const db = mk(); const fs = makeFs();
@@ -367,7 +367,7 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
     assert.strictEqual(fired, 1, 'setup — the edit landed mid-read');
     assert.strictEqual(typeof cfg.published_at, 'number', `🔴 ${L}: published (S2)`);
     assert.strictEqual(typeof cfg.saved_at, 'number', `🔴 ${L}: saved`);
-    assert.deepStrictEqual({ ...cfg, published_at: undefined, saved_at: undefined }, { whatsapp_copy: CFG().whatsapp_copy, ready_time: CFG().ready_time, source_rev: 1, drift: 'in_sync', published_at: undefined, saved_at: undefined, saved_by: null }, `🔴 ${L}: revision 1's fields with revision 1's state`);
+    assert.deepStrictEqual({ ...cfg, published_at: undefined, saved_at: undefined }, { whatsapp_copy: CFG().whatsapp_copy, ready_time: CFG().ready_time, source_rev: 1, drift: 'in_sync', published_at: undefined, published_rev: 1, saved_at: undefined, saved_by: null }, `🔴 ${L}: revision 1's fields with revision 1's state`);
     const next = (await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }))).body.branches[0].config;
     assert.deepStrictEqual([next.source_rev, next.drift], [2, 'behind'], `🔴 ${L}: the next read shows revision 2, behind`);
   });

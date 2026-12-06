@@ -176,14 +176,14 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
   // ═══ 2. platform config: init, one section, publish ═══
   await cell('CFG-INIT: the first save creates the source (rewards null, set by the server), publishes it, and leaves ONE committed record, a «last change» for the branch and its brand, and no outbox row', async (L) => {
     const w = world(); const rid = await newBrand(w.db, 'tb_alfa', 'Alfa');
-    assert.deepStrictEqual((await branchOf(w, 'tb_alfa', rid)).config, { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'unconfigured', published_at: null, saved_at: null, saved_by: null }, `🔴 ${L}: before — unconfigured, never published`);
+    assert.deepStrictEqual((await branchOf(w, 'tb_alfa', rid)).config, { whatsapp_copy: null, ready_time: null, source_rev: null, drift: 'unconfigured', published_at: null, published_rev: null, saved_at: null, saved_by: null }, `🔴 ${L}: before — unconfigured, never published`);
     const at = ++T;
     const r = await w.call('adminInitConfig', { rid, expected_rev: null, value: { whatsapp_copy: COPY, ready_time: READY } }, at);
     assert.deepStrictEqual(r, { status: 200, body: { ok: true, source_rev: 1, outcome: 'committed' } }, `🔴 ${L}: the reply (and no audit detail in it)`);
     const src = await sourceOf(w.fs, rid);
     assert.deepStrictEqual(src.fields, { whatsapp_copy: COPY, rewards: null, ready_time: READY }, `🔴 ${L}: the source — both sections as sent, rewards null`);
     assert.deepStrictEqual([src.version, src.updated_by, src.updated_at], [1, 'sherpa-admin', at], `🔴 ${L}: version 1, authored by the role (never a uid)`);
-    assert.deepStrictEqual((await branchOf(w, 'tb_alfa', rid)).config, { whatsapp_copy: COPY, ready_time: READY, source_rev: 1, drift: 'in_sync', published_at: at, saved_at: at, saved_by: null }, `🔴 ${L}: the read — in sync, published at the save`);
+    assert.deepStrictEqual((await branchOf(w, 'tb_alfa', rid)).config, { whatsapp_copy: COPY, ready_time: READY, source_rev: 1, drift: 'in_sync', published_at: at, published_rev: 1, saved_at: at, saved_by: null }, `🔴 ${L}: the read — in sync, published at the save`);
     const key = w.lastKey();
     assert.deepStrictEqual(recordOf(w.db, 'key00000000000000001'), { actor_uid: 'tbadmin', op: 'adminInitConfig', target: { rid, brand_id: 'tb_alfa' }, at, outcome: 'committed', new_rev: 1,
       summary: { fields: ['ready_time.cold_start_min', 'ready_time.has_items_schema', 'whatsapp_copy.ack_emoji', 'whatsapp_copy.items_emoji', 'whatsapp_copy.ready_line'] } }, `🔴 ${L}: the record (prior_rev null is not stored by RTDB)`);
@@ -227,7 +227,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     assert.strictEqual(JSON.stringify(after.fields.whatsapp_copy), JSON.stringify(before.fields.whatsapp_copy), `🔴 ${L}: whatsapp_copy byte-for-byte`);
     assert.strictEqual(JSON.stringify(after.fields.rewards), JSON.stringify(before.fields.rewards), `🔴 ${L}: rewards byte-for-byte`);
     assert.deepStrictEqual([after.fields.ready_time, after.version, after.updated_by], [{ cold_start_min: 40, has_items_schema: true }, 2, 'sherpa-admin'], `🔴 ${L}: the section, the revision`);
-    assert.deepStrictEqual((await branchOf(w, 'tb_alfa', rid)).config, { whatsapp_copy: COPY, ready_time: { cold_start_min: 40, has_items_schema: true }, source_rev: 2, drift: 'in_sync', published_at: at, saved_at: at, saved_by: null }, `🔴 ${L}: published`);
+    assert.deepStrictEqual((await branchOf(w, 'tb_alfa', rid)).config, { whatsapp_copy: COPY, ready_time: { cold_start_min: 40, has_items_schema: true }, source_rev: 2, drift: 'in_sync', published_at: at, published_rev: 2, saved_at: at, saved_by: null }, `🔴 ${L}: published`);
     assert.deepStrictEqual(await w.call('adminSetConfigSection', { rid, section: 'whatsapp_copy', value: { ...COPY, ack_emoji: '' }, expected_rev: 1 }), { status: 409, body: { error: 'stale' } }, `🔴 ${L}: a moved revision`);
     assert.deepStrictEqual(await w.call('adminSetConfigSection', { rid, section: 'ready_time', value: { cold_start_min: 0, has_items_schema: true }, expected_rev: 2 }), { status: 400, body: { error: 'platform_config_invalid', field: 'ready_time.cold_start_min' } }, `🔴 ${L}: an invalid value`);
     assert.deepStrictEqual((await w.call('adminSetConfigSection', { rid, section: 'rewards', value: REWARDS, expected_rev: 2 })).body, { error: 'bad_request', field: 'section' }, `🔴 ${L}: rewards is not a section here`);
@@ -247,13 +247,13 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     const r = await w.call('adminSetConfigSection', { rid, section: 'ready_time', value: { cold_start_min: 35, has_items_schema: false }, expected_rev: 1 }, ts);
     w.db.ref = real;
     assert.deepStrictEqual(r, { status: 200, body: { ok: true, source_rev: 2, outcome: 'committed_publication_deferred' } }, `🔴 ${L}: the save stands, its publication is deferred`);
-    assert.deepStrictEqual((await branchOf(w, 'tb_alfa', rid)).config, { whatsapp_copy: COPY, ready_time: { cold_start_min: 35, has_items_schema: false }, source_rev: 2, drift: 'behind', published_at: t0, saved_at: ts, saved_by: null }, `🔴 ${L}: the read shows which — behind, last published at the first save`);
+    assert.deepStrictEqual((await branchOf(w, 'tb_alfa', rid)).config, { whatsapp_copy: COPY, ready_time: { cold_start_min: 35, has_items_schema: false }, source_rev: 2, drift: 'behind', published_at: t0, published_rev: 1, saved_at: ts, saved_by: null }, `🔴 ${L}: the read shows which — behind, last published at the first save`);
     assert.deepStrictEqual(records(w.db).filter((x) => x.op === 'adminSetConfigSection').map((x) => [x.outcome, x.prior_rev, x.new_rev]), [['committed', 1, 2]], `🔴 ${L}: a deferred publication is a COMMITTED change`);
     assert.deepStrictEqual(await w.call('adminPublishConfig', { rid, expected_rev: 1 }), { status: 409, body: { error: 'stale' } }, `🔴 ${L}: publish with the old revision`);
     assert.strictEqual((await branchOf(w, 'tb_alfa', rid)).config.drift, 'behind', `🔴 ${L}: a refused publish projected nothing`);
     const t1 = ++T;
     assert.deepStrictEqual(await w.call('adminPublishConfig', { rid, expected_rev: 2 }, t1), { status: 200, body: { ok: true, source_rev: 2, outcome: 'committed' } }, `🔴 ${L}: «Publicar ahora»`);
-    assert.deepStrictEqual((await branchOf(w, 'tb_alfa', rid)).config, { whatsapp_copy: COPY, ready_time: { cold_start_min: 35, has_items_schema: false }, source_rev: 2, drift: 'in_sync', published_at: t1, saved_at: ts, saved_by: null }, `🔴 ${L}: in sync, published now (a publish is not a save: saved_at stays)`);
+    assert.deepStrictEqual((await branchOf(w, 'tb_alfa', rid)).config, { whatsapp_copy: COPY, ready_time: { cold_start_min: 35, has_items_schema: false }, source_rev: 2, drift: 'in_sync', published_at: t1, published_rev: 2, saved_at: ts, saved_by: null }, `🔴 ${L}: in sync, published now (a publish is not a save: saved_at stays)`);
     assert.strictEqual((await sourceOf(w.fs, rid)).version, 2, `🔴 ${L}: publishing never changes the source`);
     assert.deepStrictEqual(records(w.db).filter((x) => x.op === 'adminPublishConfig').map((x) => [x.outcome, x.prior_rev, x.new_rev]).sort(), [['committed', 2, 2], ['refused:init_required', undefined, undefined], ['refused:stale', undefined, undefined]], `🔴 ${L}: every publish attempt is recorded`);
   });
@@ -659,6 +659,29 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     assert.deepStrictEqual([r3, recordOf(w.db, k3), outbox(w.db)], [{ status: 409, body: { error: 'projection_conflict' } }, null, [k3]], `🔴 ${L}: setup — refused, its record not written`);
     assert.deepStrictEqual(await w.sweep(at3 + AUDIT.SWEEP_AFTER_MS), { finished: 1, pruned: 0 }, L);
     assert.deepStrictEqual([recordOf(w.db, k3).outcome, await AUDIT.lastChange(w.db, 'branch', rid)], ['refused:not_committed', last2], `🔴 ${L}: a refused conflict never becomes committed in the sweep`);
+  });
+  await cell('CFG-PUBLISHED-REV: the read names the revision the app is running on — published_rev is the projection\'s own source revision (a save whose publication was deferred: source 4, published 3), null while nothing is projected, and null for a node that holds only an audit void', async (L) => {
+    const w = world(); const rid = await newBrand(w.db, 'tb_alfa', 'Alfa'); const proj = `restaurants/${rid}/platform_config`;
+    const cfg = async () => { const c = (await branchOf(w, 'tb_alfa', rid)).config; return [c.source_rev, c.published_rev, c.drift]; };
+    assert.deepStrictEqual(await cfg(), [null, null, 'unconfigured'], `🔴 ${L}: nothing yet`);
+    assert.strictEqual((await w.call('adminInitConfig', { rid, expected_rev: null, value: { whatsapp_copy: COPY, ready_time: READY } })).status, 200, L);
+    for (const [rev, min] of [[1, 31], [2, 32]]) assert.strictEqual((await w.call('adminSetConfigSection', { rid, section: 'ready_time', value: { cold_start_min: min, has_items_schema: false }, expected_rev: rev })).status, 200, L);
+    assert.deepStrictEqual(await cfg(), [3, 3, 'in_sync'], `🔴 ${L}: revision 3 published`);
+    const real = w.db.ref;
+    w.db.ref = (p) => { const r = real(p); if (String(p) === proj) r.transaction = async () => { throw new Error('down'); }; return r; };
+    const r = await w.call('adminSetConfigSection', { rid, section: 'ready_time', value: { cold_start_min: 34, has_items_schema: false }, expected_rev: 3 });
+    w.db.ref = real;
+    assert.deepStrictEqual([r.body, await cfg()], [{ ok: true, source_rev: 4, outcome: 'committed_publication_deferred' }, [4, 3, 'behind']], `🔴 ${L}: saved 4, the app still runs 3`);
+    assert.deepStrictEqual([(await w.call('adminPublishConfig', { rid, expected_rev: 4 })).status, await cfg()], [200, [4, 4, 'in_sync']], `🔴 ${L}: published — 4`);
+    // never projected, then a node holding only a void: no revision
+    const w2 = world(); const rid2 = await newBrand(w2.db, 'tb_alfa', 'Alfa'); const proj2 = `restaurants/${rid2}/platform_config`;
+    await SRC.writePlatformSource(w2.fs, rid2, { whatsapp_copy: COPY, rewards: null, ready_time: READY }, { expectedVersion: null, by: 'tb-operator', now: ++T });
+    const cfg2 = async () => { const c = (await branchOf(w2, 'tb_alfa', rid2)).config; return [c.source_rev, c.published_rev, c.published_at, c.drift]; };
+    assert.deepStrictEqual(await cfg2(), [1, null, null, 'not_projected'], `🔴 ${L}: a source, never projected`);
+    const at = ++T;
+    w2.db.hooks[proj2] = async () => { await w2.sweep(at + AUDIT.SWEEP_AFTER_MS); };
+    assert.strictEqual((await w2.call('adminPublishConfig', { rid: rid2, expected_rev: 1 }, at)).status, 503, L);
+    assert.deepStrictEqual([Object.keys(w2.db.get(proj2)), await cfg2()], [['audit_keys'], [1, null, null, 'not_projected']], `🔴 ${L}: a void-only node is no projection`);
   });
   await cell('CFG-PUBLISH-FENCED: the sweep\'s void is read INSIDE the projection transaction — a publish paused after all its checks, closed by the sweep, projects NOTHING (existing projection: untouched at its revision; no projection yet: still none for every reader); a source that moved since the publish read it is refused with nothing projected; the void is pruned a day later (Codex #643 P2)', async (L) => {
     {

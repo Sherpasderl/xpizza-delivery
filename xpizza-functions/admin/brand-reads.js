@@ -13,7 +13,7 @@
 //     branches [{ rid, lifecycle: 'draft', name, is_founding, draft_token, config }
 //               | { rid, lifecycle: 'staged' | 'inactive' | 'active', name, is_founding, identity_version, location, off_since, config }
 //               | { rid, lifecycle: 'retired', name }]                 sorted by rid
-//     config   { whatsapp_copy, ready_time, source_rev, saved_at, saved_by, drift, published_at }       per branch; never the rewards section (economics: the brand's, B6)
+//     config   { whatsapp_copy, ready_time, source_rev, saved_at, saved_by, drift, published_at, published_rev }       per branch; never the rewards section (economics: the brand's, B6)
 //     team     { owners, managers, people }                            COUNTS; people = distinct persons (an owner may also manage); no name or contact
 //
 // THE CHIP (owner-approved drawing G6-a v5, frames 8–9; advisor ruling 2026-12-02) — derived HERE so no client computes it:
@@ -115,13 +115,15 @@ async function configOf({ db, fs }, rid) {
   let src;
   let invalid = false;
   try { src = await readPlatformSource(fs, rid); } catch (_) { invalid = true; }
-  const proj = await readProjection(db, rid);   // AFTER the source, as before S2: the one projection read both `drift` and `published_at` come from
+  const proj = await readProjection(db, rid);   // AFTER the source, as before S2: the one projection read `drift`, `published_at` and `published_rev` come from
   const published_at = proj !== null && typeof proj === 'object' && Number.isFinite(proj.generated_at) ? proj.generated_at : null;   // when the generator last wrote the projection; null = not projected
-  if (invalid) return { whatsapp_copy: null, ready_time: null, source_rev: null, saved_at: null, saved_by: null, drift: 'source_invalid', published_at };
+  // the source revision the app is running on («… la app sigue usando la versión N»); null = not projected (a node holding only audit keys included: it has no revision)
+  const published_rev = proj !== null && typeof proj === 'object' && Number.isSafeInteger(proj.source_version) ? proj.source_version : null;
+  if (invalid) return { whatsapp_copy: null, ready_time: null, source_rev: null, saved_at: null, saved_by: null, drift: 'source_invalid', published_at, published_rev };
   const drift = driftState(src, proj);
   return { whatsapp_copy: src ? src.fields.whatsapp_copy : null, ready_time: src ? src.fields.ready_time : null, source_rev: src ? src.version : null,
     saved_at: src ? src.saved_at : null, saved_by: src ? src.saved_by : null,   // «Versión N · guardada por … el …»: the stamp of the save that wrote source_rev (saved_by: a display name or null ⇒ «Sherpa»)
-    drift, published_at };
+    drift, published_at, published_rev };
 }
 
 async function getBrandCore({ db, fs }, { brandId }) {
