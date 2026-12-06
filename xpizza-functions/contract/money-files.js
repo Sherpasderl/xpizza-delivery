@@ -95,8 +95,10 @@ function parseImports(code) {
 // import or an unparseable file is a fail-closed problem.
 function scanImporters() {
   const repo = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: DRV }).toString('utf8').trim();
-  const files = execFileSync('git', ['ls-files', 'xpizza-driver/'], { cwd: repo, maxBuffer: 64 * 1024 * 1024 })
-    .toString('utf8').split('\n').map((s) => s.trim()).filter(Boolean)
+  // -z: NUL-delimited, names VERBATIM (git octal-quotes non-ASCII / special names without it, so a module named
+  // e.g. envío.js would be mis-read). Split on NUL, NO trimming — byte-exact names.
+  const files = execFileSync('git', ['ls-files', '-z', 'xpizza-driver/'], { cwd: repo, maxBuffer: 64 * 1024 * 1024 })
+    .toString('utf8').split('\u0000').filter(Boolean)
     .filter((p) => /\.(js|mjs)$/.test(p) && !/\.test\.js$/.test(p));
   const graph = new Map();   // basename -> { name, sources:Set<basename> }
   const dynamicProblems = []; const parseProblems = [];

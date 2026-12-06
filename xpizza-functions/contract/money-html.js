@@ -32,8 +32,10 @@ const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 // hand list that can go stale. git ls-files is byte-exact and ignores untracked scratch files.
 function htmlFiles() {
   const repo = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: DRV }).toString('utf8').trim();
-  return execFileSync('git', ['ls-files', 'xpizza-driver/'], { cwd: repo, maxBuffer: 64 * 1024 * 1024 })
-    .toString('utf8').split('\n').map((s) => s.trim()).filter(Boolean)
+  // -z: NUL-delimited and names VERBATIM (git does not octal-quote non-ASCII / special names, which a plain
+  // `ls-files` would — e.g. ganancias-año.html). Split on NUL, NO trimming, so a name is matched byte-exact.
+  return execFileSync('git', ['ls-files', '-z', 'xpizza-driver/'], { cwd: repo, maxBuffer: 64 * 1024 * 1024 })
+    .toString('utf8').split('\u0000').filter(Boolean)
     .filter((p) => /\.html$/.test(p))
     .map((p) => p.replace(/^xpizza-driver\//, ''))
     .sort();
