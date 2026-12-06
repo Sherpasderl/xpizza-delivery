@@ -2874,6 +2874,8 @@
   .rs .rs-refuse svg{width:18px;height:18px;flex:none;stroke:var(--rose-text);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-top:1px}
   .rs .rs-refuse b{display:block;color:var(--rose-text);font-weight:750}
   .rs .rs-refuse .rs-acts{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap}
+  .rs .rs-refuse.rs-beside>span{flex:1 1 auto;min-width:0}
+  .rs .rs-refuse.rs-beside>.rs-acts{margin:0 0 0 auto;flex:none}   /* crop W4W2U8Jd frame A: beside the text (D2) */
   .rs .rs-result{display:flex;gap:12px;align-items:flex-start;border-radius:16px;padding:16px 18px;background:var(--mint-soft);border:1px solid var(--mint-line);color:var(--mint-text)}
   .rs .rs-result svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-top:2px}
   .rs .rs-result .rs-rb{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -2991,6 +2993,8 @@
     .rs .rs-ci .rs-fix{grid-area:fix;justify-self:start}
     .rs .rs-ci.rs-ok .rs-fix{display:none}
     .rs .rs-refuse .rs-acts .rs-btn,.rs .rs-result .rs-acts .rs-btn{flex:1;justify-content:center}
+    .rs .rs-refuse.rs-beside{flex-wrap:wrap}.rs .rs-refuse.rs-beside>span{flex:1 1 calc(100% - 30px)}.rs .rs-refuse.rs-beside>.rs-acts{margin-left:30px}
+    .rs .rs-refuse.rs-beside>.rs-acts .rs-btn{flex:none}   /* crop A: indented, natural width */
     .rs .rs-toast{display:flex;white-space:normal;text-wrap:pretty}
     .rs .rs-pfoot{flex-direction:column;align-items:stretch}
     .rs .rs-pfoot>.rs-btn{width:100%;justify-content:center}
@@ -3131,6 +3135,9 @@
 /* the published-state line (G6-c frame 1 + crop, drawn literally) */
 .rs .rs-cstatus{display:inline-flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;border:1px solid var(--line2);background:var(--board-2);font-size:13px;margin-top:14px;max-width:100%;flex-wrap:wrap}
 .rs .rs-cstatus b{font-weight:750}
+.rs .rs-chip .rs-cdot{width:7px;height:7px;border-radius:50%;display:block;opacity:.85;flex:none}   /* G6-c frame 1 (D1): the chip's own text colour */
+.rs .rs-cdot-mint{background:var(--mint-text)}
+.rs .rs-cdot-lav{background:var(--lav-text)}
 .rs .rs-cstatus .rs-sub{color:var(--mute);font-size:12.5px;font-variant-numeric:tabular-nums}
 .rs .rs-cstatus.rs-drift{background:var(--lav-soft);border-color:var(--lav-line)}
 .rs .rs-cstatus .rs-act{margin-left:4px}

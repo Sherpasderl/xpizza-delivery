@@ -253,8 +253,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "df0803eb243c9ceb0acc997889f28d2e193489f18d6deb9a32e5a39a737158fd",
-   "bytes": 300193
+   "sha256": "a205c99c195fb3896ee3e4c5a45907e87a4f9b3c7149712151a5cae23e58c125",
+   "bytes": 300863
   }
  },
  "diff_aid": {
@@ -7627,6 +7627,18 @@
     ".rs .rs-cb.rs-on i",
     "border-color",
     "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-cdot-lav",
+    "background",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".rs .rs-cdot-mint",
+    "background",
+    "var(--mint-text)"
    ],
    [
     "",

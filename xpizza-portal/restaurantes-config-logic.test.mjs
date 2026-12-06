@@ -8,7 +8,7 @@ import * as C from './restaurantes-config-logic.js';
 
 const WA = { items_emoji: 'P', ready_line: '¡Tu pizza está lista!', ack_emoji: 'P' };
 const RT = { cold_start_min: 18, has_items_schema: true };
-const cfg = (o) => ({ whatsapp_copy: WA, ready_time: RT, source_rev: 4, drift: 'in_sync', ...o });
+const cfg = (o) => ({ whatsapp_copy: WA, ready_time: RT, source_rev: 4, drift: 'in_sync', published_rev: 4, ...o });   // a consistent in_sync read (Codex #682-1)
 
 test('[PROVISIONAL] the overview state comes from the read\'s drift; the portal never computes it', () => {
   assert.equal(C.configStateOf(cfg()).kind, 'published');
@@ -65,12 +65,25 @@ test('[S2 PIN] a refused field is S2\'s { error: platform_config_invalid, field 
 // Cambios sin publicar ⇒ «· guardada <when> · la app sigue usando la versión M» (no «por»; M = published_rev; no clause if never projected)
 const SAVED = Date.UTC(2026, 10, 27, 22, 12);   // vie 27 nov 2026, 4:12 p. m. (Honduras)
 const TODAY = Date.UTC(2026, 11, 5, 16, 31);    // vie 5 dic, 10:31 a. m.
+test('[#682-1] «Publicado» only when drift is in_sync AND published_rev is the SAME valid revision; anything else is the honest pending line', () => {
+  const NBS = '\u00a0';
+  const k = (o) => { const l = C.statusLine(cfg({ source_rev: 4, saved_at: SAVED, saved_by: 'Daniel R.', ...o }), TODAY); return [l.kind, l.chip[1], l.sub.endsWith('la app usa esta versión')]; };
+  assert.deepEqual(k({ published_rev: 4 }), ['published', 'Publicado', true], 'premise: matching revisions');
+  assert.deepEqual(k({ published_rev: null }), ['unpublished', 'Cambios sin publicar', false], 'in_sync with a null published_rev is not a success');
+  assert.deepEqual(k({ published_rev: 3 }), ['unpublished', 'Cambios sin publicar', false], 'an older published_rev is not a success');
+  assert.equal(C.statusLine(cfg({ source_rev: 4, saved_at: SAVED, published_rev: 3 }), TODAY).sub, `· guardada el vie${NBS}27${NBS}nov, 4:12${NBS}p.${NBS}m. · la app sigue usando la versión${NBS}3`);
+  const missing = cfg({ source_rev: 4, saved_at: SAVED }); delete missing.published_rev;
+  assert.equal(C.statusLine(missing, TODAY).kind, 'unpublished', 'a missing published_rev is not a success');
+  assert.deepEqual(k({ published_rev: '4' }), ['unpublished', 'Cambios sin publicar', false], 'not a number ⇒ not a success');
+  assert.equal(C.configStateOf(missing).kind, 'unpublished', 'the one state function decides it (every reader agrees)');
+});
+
 test('[S2 REAL] the status line: chip, «Versión N» and the drawn sub-line from saved_at / saved_by / published_rev', () => {
   const NBS = '\u00a0';
   assert.deepEqual(C.statusLine(cfg({ source_rev: 4, saved_at: SAVED, saved_by: 'Daniel R.', published_rev: 4 }), TODAY),
     { kind: 'published', chip: ['mint', 'Publicado'], version: `Versión${NBS}4`, sub: `· guardada por Daniel R. el vie${NBS}27${NBS}nov, 4:12${NBS}p.${NBS}m. · la app usa esta versión` });
-  assert.equal(C.statusLine(cfg({ source_rev: 5, saved_at: TODAY, saved_by: 'Daniel R.' }), TODAY + 3600e3).sub, `· guardada por Daniel R. hoy a las 10:31${NBS}a.${NBS}m. · la app usa esta versión`, 'the same Honduras day ⇒ «hoy a las»');
-  assert.equal(C.statusLine(cfg({ saved_at: SAVED, saved_by: null }), TODAY).sub, `· guardada por Sherpa el vie${NBS}27${NBS}nov, 4:12${NBS}p.${NBS}m. · la app usa esta versión`, 'no name ⇒ «Sherpa»');
+  assert.equal(C.statusLine(cfg({ source_rev: 5, saved_at: TODAY, saved_by: 'Daniel R.', published_rev: 5 }), TODAY + 3600e3).sub, `· guardada por Daniel R. hoy a las 10:31${NBS}a.${NBS}m. · la app usa esta versión`, 'the same Honduras day ⇒ «hoy a las»');
+  assert.equal(C.statusLine(cfg({ saved_at: SAVED, saved_by: null, published_rev: 4 }), TODAY).sub, `· guardada por Sherpa el vie${NBS}27${NBS}nov, 4:12${NBS}p.${NBS}m. · la app usa esta versión`, 'no name ⇒ «Sherpa»');
   assert.deepEqual(C.statusLine(cfg({ source_rev: 5, drift: 'behind', saved_at: TODAY, saved_by: 'Ana M.', published_rev: 4 }), TODAY + 60e3),
     { kind: 'unpublished', chip: ['lav', 'Cambios sin publicar'], version: `Versión${NBS}5`, sub: `· guardada hoy a las 10:31${NBS}a.${NBS}m. · la app sigue usando la versión${NBS}4` });
   assert.equal(C.statusLine(cfg({ source_rev: 1, drift: 'not_projected', saved_at: TODAY, saved_by: 'Ana M.', published_rev: null }), TODAY).sub, `· guardada hoy a las 10:31${NBS}a.${NBS}m.`, 'never projected ⇒ no «la app sigue usando» clause (advisor 12-05)');

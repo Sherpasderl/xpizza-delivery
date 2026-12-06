@@ -24,7 +24,9 @@ export function configStateOf(config) {
   if (INVALID.has(d)) return { kind: 'invalid' };
   const sourced = Number.isSafeInteger(config.source_rev) && config.source_rev >= 1 && isObj(config.whatsapp_copy) && isObj(config.ready_time);
   if (!sourced) return { kind: 'unknown' };
-  if (PUBLISHED.has(d)) return { kind: 'published', rev: config.source_rev };
+  // Codex #682-1: in_sync alone never claims success — the app must run THIS revision (published_rev === source_rev); a null, missing,
+  // older or non-integer published_rev with in_sync is an inconsistent read, drawn as the honest pending state
+  if (PUBLISHED.has(d)) return config.published_rev === config.source_rev ? { kind: 'published', rev: config.source_rev } : { kind: 'unpublished', rev: config.source_rev };
   if (UNPUBLISHED.has(d)) return { kind: 'unpublished', rev: config.source_rev };
   return { kind: 'unknown' };
 }

@@ -867,6 +867,8 @@ test('#637-3: a failed FIRST load shows «No pudimos cargar los restaurantes» w
   const box = P.host().querySelector('.rs .rs-refuse');
   assert.ok(box, 'the rose refuse box');
   assert.equal(box.querySelector('b').textContent, 'No pudimos cargar los restaurantes');
+  assert.ok(!box.classList.contains('rs-beside') && !box.querySelector(':scope > svg circle'), 'crop frame B: the triangle form, not frame A\'s');
+  assert.ok(box.querySelector(':scope > span > .rs-acts'), 'crop frame B: «Reintentar» sits BELOW the text, inside it');
   assert.ok(box.textContent.includes('Revisá tu internet y volvé a intentar.'));
   assert.ok(!/escribinos/i.test(P.text()));
 });
@@ -1076,6 +1078,10 @@ test('[S2 REAL] publish 409 projection_conflict ⇒ crop W4W2U8Jd frame A under 
   assert.equal(box.querySelector('b').textContent, `No se pudo publicar la versión${NB}1`);
   assert.ok(box.textContent.includes('Los cambios están guardados, pero la app no usa esta versión. Probá de nuevo.'), 'the approved body (owner 12-05)');
   assert.ok(P.host().querySelector('.rs .rs-cstatus').compareDocumentPosition(box) & 4, 'the box sits under the status line');
+  assert.ok(box.querySelector(':scope > svg circle'), 'D2: the drawn alert-circle icon');
+  assert.deepEqual([...box.children].map((k) => k.tagName.toLowerCase() + (k.className && typeof k.className === 'string' ? '.' + k.className : '')), ['svg', 'span', 'div.rs-acts'], 'D2: the action sits BESIDE the text (right at desktop, indented on a phone), not inside it');
+  const dot = P.host().querySelector('.rs .rs-cstatus .rs-chip > i.rs-cdot');
+  assert.ok(dot && dot === P.host().querySelector('.rs .rs-cstatus .rs-chip').firstChild, 'D1: the chip leads with its drawn dot');
   byText(P, '.rs .rs-refuse .btn', 'Volver a intentar').click(); await settle(80);
   assert.deepEqual(P.n('adminPublishConfig').map((x) => x.body), [{ rid: c, expected_rev: 1 }, { rid: c, expected_rev: 1 }]);
   assert.ok(P.host().querySelector('.rs .rs-refuse'), 'still refused: the box stays until a retry works');
@@ -1200,6 +1206,26 @@ test('[S2 PARITY] a refused config field: the fake answers exactly S2\'s real { 
   const fake = f.call('adminSetConfigSection', { body: bad });
   assert.deepEqual([real.status, real.body.error, real.body.field], [400, 'platform_config_invalid', 'whatsapp_copy.items_emoji'], 'premise: the real refusal');
   assert.deepEqual([fake.status, fake.body.error, fake.body.field], [real.status, real.body.error, real.body.field]);
+});
+
+test('[#682-2 PARITY] a publish then a DEFERRED save: the fake keeps published_rev / published_at exactly as the real read does (values, not keys)', async () => {
+  const w = realWorld();
+  const c = await w.brand('pdv', 'Pizzería Del Valle', 'Centro'); await w.materialize(c);
+  await w.configure(c, { whatsapp_copy: WA, ready_time: RT });
+  const rowOf = (r) => r.body.branches.find((b) => b.rid === c).config;
+  const realBefore = rowOf(await w.call('adminGetBrand', { brand_id: 'pdv' }));
+  await w.save(c, 'ready_time', { cold_start_min: 25, has_items_schema: true });
+  const real = rowOf(await w.call('adminGetBrand', { brand_id: 'pdv' }));
+  const f = makeContractFake(); f.seed.brand({ id: 'pdv', name: 'Pizzería Del Valle', branches: [{ rid: c, name: 'Centro', lifecycle: 'staged' }] });
+  assert.equal(f.call('adminInitConfig', { body: { rid: c, expected_rev: null, value: { whatsapp_copy: WA, ready_time: RT } } }).status, 200);
+  const fakeRow = () => f.call('adminGetBrand', { body: { brand_id: 'pdv' } }).body.branches.find((b) => b.rid === c).config;
+  const fakeBefore = fakeRow();
+  f.seed.publishNow(false);
+  assert.equal(f.call('adminSetConfigSection', { body: { rid: c, section: 'ready_time', value: { cold_start_min: 25, has_items_schema: true }, expected_rev: 1 } }).status, 200);
+  const fake = fakeRow();
+  const view = (x, before) => [x.source_rev, x.drift, x.published_rev, typeof x.published_at, x.published_at === before.published_at];
+  assert.deepEqual(view(real, realBefore), [2, 'behind', 1, 'number', true], 'premise: the real read after a deferred save');
+  assert.deepEqual(view(fake, fakeBefore), view(real, realBefore), 'the fake answers the same VALUES');
 });
 
 test('[S1 PARITY] the provisional fake answers the S1 reads in the REAL key shapes (never laxer); its extras are exactly the named later-slice keys', async () => {

@@ -45,6 +45,7 @@ const I = Object.freeze({
   tag: ['M20 12l-8 8-9-9V4h7l10 8z', { tag: 'circle', cx: 7.5, cy: 7.5, r: 1.5 }],
   cog: [{ tag: 'circle', cx: 12, cy: 12, r: 3 }, 'M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1'],
   alert: ['M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z', 'M12 9v4M12 17h.01'],
+  alertc: [{ tag: 'circle', cx: 12, cy: 12, r: 9 }, 'M12 8v5M12 16h.01'],
   clock: [{ tag: 'circle', cx: 12, cy: 12, r: 10 }, 'M12 6v6l4 2'],
   phone: [{ tag: 'rect', x: 7, y: 2, width: 10, height: 20, rx: 2 }, 'M12 18h.01'],
   link: ['M10 14a4 4 0 0 1 0-5.6l2.4-2.4a4 4 0 0 1 5.6 5.6L17 12.6', 'M14 10a4 4 0 0 1 0 5.6l-2.4 2.4a4 4 0 0 1-5.6-5.6L7 11.4'],
@@ -116,11 +117,13 @@ function box(cls, iconKey, title, detail, actions) {
   if (actions && actions.length) { const a = el('div', 'rs-acts'); a.append(...actions); t.append(a); }
   b.append(t); return b;
 }
-function refuseBox(title, detail, actions) {
-  const b = el('div', 'rs-refuse'); b.append(ic('alert'));
-  const s = el('span'); s.append(el('b', null, title), document.createTextNode(detail || ''));
-  if (actions && actions.length) { const a = el('div', 'rs-acts'); a.append(...actions); s.append(a); }
-  b.append(s); return b;
+// crop W4W2U8Jd draws two forms: frames B/C (lists) — the triangle, the actions BELOW the text; frame A (publish failed, `beside`) —
+// alert-circle, the actions BESIDE the text (right at desktop, indented at their natural width on a phone). D2, advisor 12-06.
+function refuseBox(title, detail, actions, beside = false) {
+  const b = el('div', `rs-refuse${beside ? ' rs-beside' : ''}`); b.append(ic(beside ? 'alertc' : 'alert'));
+  const s = el('span'); s.append(el('b', null, title), document.createTextNode(detail || '')); b.append(s);
+  if (actions && actions.length) { const a = el('div', 'rs-acts'); a.append(...actions); (beside ? b : s).append(a); }
+  return b;
 }
 function backLink(onClick) { const b = button('rs-back', null, onClick); b.append(ic('back'), document.createTextNode('Restaurantes')); return b; }
 function card(title, hint, ...kids) {
@@ -938,12 +941,12 @@ function renderConfig(rs) {
   } else {
     const line = CL.statusLine(b.config, Date.now());   // G6-c frame 1 + crop, drawn literally (advisor 12-05)
     const s = el('div', `rs-cstatus${line.kind === 'unpublished' ? ' rs-drift' : ''}`);
-    const cs = el('span'); cs.append(chip({ cls: line.chip[0], label: line.chip[1] }));
+    const cs = el('span'); const ch = chip({ cls: line.chip[0], label: line.chip[1] }); ch.prepend(el('i', `rs-cdot rs-cdot-${line.chip[0]}`)); cs.append(ch);   // the drawn dot (D1)
     const v = el('span'); v.append(el('b', null, line.version)); if (line.sub) v.append(document.createTextNode(' '), el('span', 'rs-sub', line.sub));
     s.append(cs, v);
     if (line.kind === 'unpublished') { const sending = c.phase === 'sending' && c.sent && c.sent.kind === 'publish'; const p = button('rs-act', null, sending ? null : publishNow); p.append(document.createTextNode('Publicar ahora '), ic('chev')); p.disabled = sending; s.append(p); }
     rs.append(s);
-    if (c.pubFail === b.rid && line.kind === 'unpublished') rs.append(refuseBox(`No se pudo publicar la versión${NB}${st.rev}`, 'Los cambios están guardados, pero la app no usa esta versión. Probá de nuevo.', [btn('', 'Volver a intentar', publishNow, 'refresh')]));
+    if (c.pubFail === b.rid && line.kind === 'unpublished') rs.append(refuseBox(`No se pudo publicar la versión${NB}${st.rev}`, 'Los cambios están guardados, pero la app no usa esta versión. Probá de nuevo.', [btn('', 'Volver a intentar', publishNow, 'refresh')], true));
     const wa = CL.waRowParts(b.config.whatsapp_copy);
     const v1 = el('span', 'rs-crv'); v1.append(document.createTextNode('Emoji de los productos '), el('em', null, wa.items)); if (READY_LINE_SHOWN) v1.append(document.createTextNode(' · '), el('q', null, wa.ready)); if (wa.ack) v1.append(document.createTextNode(' · respuesta '), el('em', null, wa.ack));
     rs.append(cfgRow('Mensajes de WhatsApp', 'Lo que lee el cliente', v1, () => cfgMode('wa')), cfgRow('Tiempo listo', `Base del «listo en N${NB}min»`, el('span', 'rs-crv', CL.rtRowText(b.config.ready_time)), () => cfgMode('rt')));
