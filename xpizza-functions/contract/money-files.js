@@ -9,20 +9,26 @@
  *
  * SCOPE (advisor ruling 2026-12-06): the money JS modules — cash-helpers.js (the pure money math) and every file
  * that imports it: single-order-view.js, stacked-view.js, driver-complete.js, xpizza-delivery.js (the SDK).
- *   • index.html's money (its inline <script>, full <style> and cuadre DOM) is NOT hashed here — it stays protected
- *     by the KEPT slice2/slice3 marker-region freeze (whole-file byte restoration — the sound original, which Codex
- *     confirmed catches the CSS-outside-markers and history/cutover cases). index.html is an ALLOWED importer.
+ *   • index.html's money (inline <script>, <style>, cuadre DOM) is NOT hashed here — it is covered OUTSIDE this
+ *     module: code outside all SLICE regions is byte-frozen by the kept slice freeze, and money INSIDE marker regions
+ *     is covered by a region-content hash (see money-index.js — pending the P1 scope decision raised on Codex #678,
+ *     because money also lives in generic regions like LOGIC-3). index.html is an ALLOWED importer here.
  *   • pay-rate.js (money, loaded as a UMD <script>, not an ES import) is pinned by the C vendored-sha (money-purity.js).
  *
- * FAIL CLOSED: a pinned module missing on disk; a NEW file importing a money module that is neither pinned nor an
- * excused non-production tool; a DYNAMIC import() whose target can't be verified statically.
+ * FAIL CLOSED: a pinned module missing on disk; a NEW file importing a money module (directly OR transitively, so a
+ * barrel re-export is caught) that is neither pinned nor an excused non-production tool; a DYNAMIC import() with a
+ * non-literal source; a driver source file that cannot be parsed (its imports can't be verified).
  *
- * Pure byte/text analysis of source on disk + `git ls-files`; no acorn/parse5, no DOM, no network.
+ * IMPORT DISCOVERY uses a real parse (acorn): ImportDeclaration, Export…From, ExportAll…From, and ImportExpression.
+ * Sources are compared by DECODED basename (acorn resolves `.` etc.), so comment-in-specifier, quoted import
+ * names, export-from, and escaped spellings are all recognized — the regex forms Codex #678 bypassed. Module hashing
+ * is still raw-byte (no AST), the one sound way to freeze content.
  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const acorn = require('acorn');
 const { execFileSync } = require('child_process');
 
 const DRV = path.join(__dirname, '..', '..', 'xpizza-driver');
@@ -56,45 +62,76 @@ function moduleHashes() {
 
 const basename = (src) => src.replace(/[?#].*$/, '').replace(/^.*\//, '');   // strip ?query/#hash and any path prefix
 
-// Every tracked driver source file (.js/.mjs/.html, minus tests) that imports a money module — static `… from '…'`,
-// side-effect `import '…'`, or dynamic `import('…')` — matched by SOURCE BASENAME (conservative: query strings and
-// relative prefixes stripped, so an alias or a different path to the same file still matches). A dynamic import with
-// a NON-literal argument is recorded as a fail-closed problem (its target can't be verified statically).
+// Parse one driver source file and return the DECODED basenames it imports (static import/export-from/export-all-from
+// + dynamic import() with a literal source), whether it has a non-literal dynamic import (fail-closed), and whether it
+// failed to parse at all (fail-closed — an unparseable file's imports can't be verified). acorn resolves `.` and
+// any other escapes in the source string, so escaped spellings resolve to the same basename.
+function parseImports(code) {
+  let ast = null; let parseError = null;
+  for (const sourceType of ['module', 'script']) {
+    try {
+      ast = acorn.parse(code, { ecmaVersion: 'latest', sourceType, allowHashBang: true, allowReturnOutsideFunction: true });
+      parseError = null; break;
+    } catch (e) { parseError = e.message; }
+  }
+  const sources = new Set();
+  let dynamicNonLiteral = false;
+  if (ast) (function walk(n) {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { for (const c of n) walk(c); return; }
+    if (n.type === 'ImportDeclaration' || n.type === 'ExportNamedDeclaration' || n.type === 'ExportAllDeclaration') {
+      if (n.source && typeof n.source.value === 'string') sources.add(basename(n.source.value));
+    } else if (n.type === 'ImportExpression') {
+      if (n.source && n.source.type === 'Literal' && typeof n.source.value === 'string') sources.add(basename(n.source.value));
+      else dynamicNonLiteral = true;   // import(expr) — can't verify the target statically
+    }
+    for (const k in n) if (k !== 'type') walk(n[k]);
+  })(ast);
+  return { sources, dynamicNonLiteral, parseError };
+}
+
+// Every tracked driver .js/.mjs (minus tests) whose imports reach a money module — DIRECTLY or TRANSITIVELY, so a
+// barrel that re-exports a money module (and anything importing that barrel) is caught. index.html (.html) is handled
+// OUTSIDE this scan (the slice freeze + the region-content hash) and is an ALLOWED importer. A non-literal dynamic
+// import or an unparseable file is a fail-closed problem.
 function scanImporters() {
   const repo = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: DRV }).toString('utf8').trim();
   const files = execFileSync('git', ['ls-files', 'xpizza-driver/'], { cwd: repo, maxBuffer: 64 * 1024 * 1024 })
     .toString('utf8').split('\n').map((s) => s.trim()).filter(Boolean)
-    .filter((p) => /\.(js|mjs|html)$/.test(p) && !/\.test\.js$/.test(p));
-  const importers = new Set();
-  const dynamicProblems = [];
-  const staticRe = /(?:^|[\s;])(?:import|export)\b[^'"]*?\bfrom\s*['"]([^'"]+)['"]/g;   // import/export … from '…'
-  const sideEffectRe = /(?:^|[\s;])import\s*['"]([^'"]+)['"]/g;                          // import '…' (side-effect)
-  const dynLiteralRe = /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;                         // import('…')
-  const dynAnyRe = /\bimport\s*\(/g;                                                     // any dynamic import(
+    .filter((p) => /\.(js|mjs)$/.test(p) && !/\.test\.js$/.test(p));
+  const graph = new Map();   // basename -> { name, sources:Set<basename> }
+  const dynamicProblems = []; const parseProblems = [];
+  let moneyEdgeCount = 0;    // real import edges whose source is a money module — liveness proof (not a no-op scan)
   for (const rel of files) {
     const name = rel.replace(/^xpizza-driver\//, '');
-    const code = fs.readFileSync(path.join(DRV, name), 'utf8');
-    for (const re of [staticRe, sideEffectRe, dynLiteralRe]) {
-      re.lastIndex = 0;
-      let m;
-      while ((m = re.exec(code)) !== null) if (MONEY_BASENAMES.has(basename(m[1]))) importers.add(name);
-    }
-    const litCount = (code.match(dynLiteralRe) || []).length;
-    const anyCount = (code.match(dynAnyRe) || []).length;
-    if (anyCount > litCount) dynamicProblems.push(`${name}: a dynamic import() with a non-literal argument — can't statically verify it is not a money module (fail closed)`);
+    const { sources, dynamicNonLiteral, parseError } = parseImports(fs.readFileSync(path.join(DRV, name), 'utf8'));
+    if (parseError) parseProblems.push(`${name}: could not be parsed as a module or script (${parseError}) — its imports can't be verified (fail closed)`);
+    if (dynamicNonLiteral) dynamicProblems.push(`${name}: a dynamic import() with a non-literal source — can't statically verify it is not a money module (fail closed)`);
+    for (const s of sources) if (MONEY_BASENAMES.has(s)) moneyEdgeCount += 1;
+    graph.set(basename(name), { name, sources });   // flat driver tree; a basename collision only over-taints
   }
-  return { importers: [...importers].sort(), dynamicProblems };
+  // Transitive taint: seed with the money modules, then add any file importing something already tainted, to fixpoint.
+  const tainted = new Set(MONEY_MODULES);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const [bn, { sources }] of graph) {
+      if (tainted.has(bn)) continue;
+      for (const s of sources) if (tainted.has(s)) { tainted.add(bn); changed = true; break; }
+    }
+  }
+  const importers = [...tainted].filter((bn) => !MONEY_BASENAMES.has(bn)).sort();   // tainted files beyond the seed
+  return { importers, dynamicProblems, parseProblems, parsed: files.length, moneyEdgeCount };
 }
 
 // The live importer set must be a SUBSET of {money modules} ∪ {allowed: index.html} ∪ {excused non-production}.
 function importerProblems() {
-  const { importers, dynamicProblems } = scanImporters();
+  const { importers, dynamicProblems, parseProblems, parsed, moneyEdgeCount } = scanImporters();
   const allowed = new Set([...MONEY_BASENAMES, ...ALLOWED_IMPORTERS, ...Object.keys(EXCUSED_IMPORTERS)]);
-  const problems = [...dynamicProblems];
+  const problems = [...dynamicProblems, ...parseProblems];
   for (const f of importers) if (!allowed.has(f)) {
-    problems.push(`${f} imports a money module but is neither pinned (add it to MONEY_MODULES) nor excused (non-production) — a new money importer must be reviewed`);
+    problems.push(`${f} imports a money module (directly or transitively via a re-export) but is neither pinned (add it to MONEY_MODULES) nor excused (non-production) — a new money importer must be reviewed`);
   }
-  return { importers, problems };
+  return { importers, problems, parsed, moneyEdgeCount };
 }
 
 function buildMoneyFilesLock() {
@@ -104,7 +141,7 @@ function buildMoneyFilesLock() {
     ...missing.map((m) => `money module missing on disk (deleted/renamed?): ${m}`),
     ...imp.problems,
   ];
-  return { modules: MONEY_MODULES, hashes, importers: imp.importers, problems };
+  return { modules: MONEY_MODULES, hashes, importers: imp.importers, problems, parsed: imp.parsed, moneyEdgeCount: imp.moneyEdgeCount };
 }
 
 module.exports = {
