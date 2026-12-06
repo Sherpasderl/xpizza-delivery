@@ -184,18 +184,15 @@ const STEPS = {
     const claim = async (id, owner) => {
       const prev = ctx.takeover ? await CLAIMS.incOf(db, id) : null;
       if (!(await guard())) return { ok: false, error: 'lease_lost' };
-      const c = await CLAIMS.claimId(db, id, owner, { ...claimAs, prev });
-      // a FRESH claim has no earlier incarnation to be fenced on (Codex #642, advisor 12-05): a holder that lost its lease while it
-      // waited — the first holder, or a takeover that never read a claim — may have allocated after a later holder finished and a
-      // delete released the id. So the lease is verified AGAIN right after the allocation, and a holder that lost it takes back
-      // exactly its own incarnation's claim (never another's) and ends lease_lost.
-      if (c.ok && c.fresh && !(await guard())) { await CLAIMS.releaseClaim(db, id, { ...owner, inc }); return { ok: false, error: 'lease_lost' }; }
-      return c;
+      return CLAIMS.claimId(db, id, owner, { ...claimAs, prev });
     };
     const refused = (c) => (c.error === 'lease_lost' ? LOST : fail(db, op, callId, c.error));
+    // (owner 2026-12-05, Codex #658) A claim belongs to the INCARNATION that wrote it: a new call of the same op never adopts
+    // another incarnation's claim (id_taken, fail closed) — only a TAKEOVER re-stamps, fenced on the incarnation it read. A replay
+    // of the op whose brand record already exists claims nothing: it only verifies the op still owns the id.
     if (newBrand) {
-      const bc = await claim(brandId, brandClaim);
-      if (!bc.ok) return refused(bc);
+      if (brand0 != null && !ctx.takeover) { if (!(await CLAIMS.ownsClaim(db, brandId, brandClaim))) return fail(db, op, callId, 'id_taken'); }
+      else { const bc = await claim(brandId, brandClaim); if (!bc.ok) return refused(bc); }
     }
     // A DEFINITIVE refusal of an op that has produced nothing durable (name_taken, rid_exhausted, brand_invalid) leaves NO residue
     // (Codex #620 P2-5): everything THIS call stamped is removed — the rid reservation and its claim, the name, the mapping, and a

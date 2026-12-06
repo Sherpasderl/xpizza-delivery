@@ -175,20 +175,67 @@ async function runSeed({ db, fsPage, keys }, { apply = false, now = Date.now } =
   return { plan, result, writes_on: false, ...(result.refused ? { refused: result.refused } : {}) };
 }
 
+// ── the REPAIR (owner 2026-12-05, Codex #658 P2) ─────────────────────────────────────────────────────────────────────────────
+// A STRAND is a claim nothing owns: no brand record, no listed / reserved / drafted / materialized location, no Firestore
+// restaurants subtree under that id. It can be left by a writer that lost its lease and allocated late, then stopped. It is fail
+// closed (the id just cannot be given out again) and no writer removes it: a claim is only ever released by the incarnation that
+// wrote it. This is the ONE supported way to clear one — the owner's, by hand, with every writer drained.
+//   runRepair({ db, fsPage, keys }, { apply, now }) → { strands: [{ id, kind, brand_id, op_id, inc }], kept_fs: [id], writes_on,
+//                                                       refused?, active?, wait_ms?, removed?, changed? }
+//   · the SAME drain rule as the seed: refused `writer_active` while any brand lease is unexpired (dry run too); --apply refused
+//     with the switch ON (`writes_enabled`) or OFF for less than DRAIN_MS (`drain_wait`, armed by the same create-once stamp)
+//   · a claim whose id has a Firestore restaurants subtree is NEVER removed (`kept_fs`: data lives under that id)
+//   · --apply: per strand, FIRST the create-once record id_claims_meta/repairs/{id}~{inc} = { id, kind, brand_id, op_id, inc, at }
+//     (ids only), THEN one transaction that removes the claim only while it is still EXACTLY the listed incarnation; the record
+//     is then closed with `removed`. A claim that changed since the listing is left alone (`changed`).
+const REPAIRS_ROOT = 'id_claims_meta/repairs';
+const SAFE_KEY = /^[A-Za-z0-9_-]{1,200}$/;
+const repairPath = (c) => `${REPAIRS_ROOT}/${c.id}~${c.inc}`;
+async function runRepair({ db, fsPage, keys }, { apply = false, now = Date.now } = {}) {
+  const writesOn = async () => (await db.ref(WRITES_SWITCH).once('value')).val() === true;
+  const on = await writesOn();
+  const active = await activeWriters({ db, keys }, now());
+  if (active > 0) return { strands: [], kept_fs: [], writes_on: on, refused: 'writer_active', active };
+  const inputs = await readInputs({ db, fsPage, keys });
+  const plan = planSeed(inputs);
+  const inFs = new Set(inputs.fsIds);
+  const loose = plan.conflicts.filter((c) => c.why === 'claim_without_owner').map((c) => ({ id: c.id, ...inputs.claims[c.id] }));
+  const ok = (c) => isStr(c.kind) && isStr(c.brand_id) && isStr(c.op_id) && isStr(c.inc) && SAFE_KEY.test(c.id) && SAFE_KEY.test(c.inc);
+  const strands = loose.filter((c) => !inFs.has(c.id) && ok(c)).map((c) => ({ id: c.id, kind: c.kind, brand_id: c.brand_id, op_id: c.op_id, inc: c.inc }));
+  const out = { strands, kept_fs: loose.filter((c) => inFs.has(c.id)).map((c) => c.id), malformed: loose.filter((c) => !inFs.has(c.id) && !ok(c)).length, writes_on: on };
+  if (!apply) return out;
+  if (on) { await db.ref(WRITES_OFF_PATH).remove(); return { ...out, refused: 'writes_enabled' }; }
+  const off = await db.ref(WRITES_OFF_PATH).transaction((cur) => (cur === null ? { at: now() } : undefined));
+  const since = off.snapshot.val();
+  const waited = isObj(since) && Number.isFinite(since.at) ? now() - since.at : -1;
+  if (!(waited >= DRAIN_MS)) return { ...out, refused: 'drain_wait', wait_ms: DRAIN_MS - Math.max(waited, 0) };
+  let removed = 0; let changed = 0;
+  for (const c of strands) {
+    if ((await writesOn()) || (await activeWriters({ db, keys }, now())) > 0) return { ...out, removed, changed, refused: 'writes_enabled' };   // a writer appeared mid-run: stop
+    await db.ref(repairPath(c)).transaction((cur) => (cur === null ? { ...c, at: now() } : undefined));   // the record FIRST, create-once
+    let gone = false;
+    await db.ref(claimPath(c.id)).transaction((cur) => { gone = isObj(cur) && owns(cur, c) && cur.inc === c.inc; return gone || cur === null ? null : undefined; });
+    await db.ref(`${repairPath(c)}/removed`).set(gone);
+    if (gone) removed += 1; else changed += 1;
+  }
+  return { ...out, removed, changed };
+}
+
 // counts only — what the CLI prints
 const summary = (plan) => ({ to_claim: Object.keys(plan.claims).length, brands: Object.values(plan.claims).filter((o) => o.kind === 'brand').length,
   locations: Object.values(plan.claims).filter((o) => o.kind === 'location').length, already_claimed: plan.already, conflicts: plan.conflicts.length, uncovered: plan.uncovered.length });
 
 const parseArgs = (argv) => {
-  let apply = false;
+  let apply = false; let repair = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--project') { i++; continue; }
     if (a.startsWith('--project=')) continue;
     if (a === '--apply') { apply = true; continue; }
-    return { ok: false, error: 'unknown argument (only --project <id> and --apply are accepted)' };
+    if (a === '--repair') { repair = true; continue; }
+    return { ok: false, error: 'unknown argument (only --project <id>, --repair and --apply are accepted)' };
   }
-  return { ok: true, apply };
+  return { ok: true, apply, repair };
 };
 
-module.exports = { planSeed, applySeed, readInputs, runSeed, activeWriters, summary, parseArgs, SEED_OP, MAX_KEYS, FS_PAGE, WRITES_SWITCH, WRITES_OFF_PATH, LEASE_MS, DRAIN_MS };
+module.exports = { planSeed, applySeed, readInputs, runSeed, runRepair, REPAIRS_ROOT, activeWriters, summary, parseArgs, SEED_OP, MAX_KEYS, FS_PAGE, WRITES_SWITCH, WRITES_OFF_PATH, LEASE_MS, DRAIN_MS };

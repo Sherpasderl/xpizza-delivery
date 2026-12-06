@@ -52,16 +52,18 @@ async function claimId(db, id, owner, { inc, seeded: known = false, restamp = fa
       verdict = 'fresh'; return { kind: owner.kind, brand_id: owner.brand_id, op_id: owner.op_id, inc };
     }
     verdict = owns(cur, owner) ? 'owned' : 'taken';
-    if (verdict === 'owned' && restamp && cur.inc !== inc) {
-      if (cur.inc !== prev) { verdict = 'superseded'; return undefined; }   // not the incarnation this holder took over from
-      return { ...cur, inc };
+    if (verdict === 'owned' && cur.inc !== inc) {
+      // another incarnation's claim of the same op. Only a TAKEOVER may take it, and only over exactly the incarnation it read;
+      // anyone else NEVER adopts it (owner 2026-12-05, Codex #658): a claim is owned by the incarnation that wrote it.
+      if (restamp && cur.inc === prev) return { ...cur, inc };
+      verdict = restamp ? 'superseded' : 'foreign';
     }
-    return undefined;   // an existing claim is otherwise never rewritten here (owned: a no-op; taken: refused)
+    return undefined;   // an existing claim is otherwise never rewritten here (this incarnation's: a no-op; anything else: refused)
   });
   const held = r.snapshot.val();
   if (held === null && restamp && prev !== null) return { ok: false, error: 'lease_lost' };   // the claim this holder took over from is gone (decided on the committed value)
   if (!owns(held, owner)) return { ok: false, error: 'id_taken' };   // decided on the COMMITTED value, never on the callback's last guess
-  if (restamp && held.inc !== inc) return { ok: false, error: 'lease_lost' };   // the committed claim is another holder's incarnation
+  if (held.inc !== inc) return { ok: false, error: restamp ? 'lease_lost' : 'id_taken' };   // the committed claim is another incarnation's: a superseded takeover / a new call that may not adopt it
   return { ok: true, fresh: verdict === 'fresh' && r.committed === true };
 }
 
