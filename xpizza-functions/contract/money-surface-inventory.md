@@ -46,6 +46,16 @@ Modules in scope (all under `xpizza-driver/`): `index.html` (inline module scrip
 
 ---
 
+> ⚠️ **SUPERSEDED by the Codex #676 rebuild (2026-12-06).** The selective A (surface list) + B (binding closure)
+> design described in this "AS-BUILT" section was proven unsound by Codex #676 (a hand-picked surface list / binding
+> graph always leaves an edge). It is replaced by **whole-content raw-byte hashing**: `contract/money-files.js` pins
+> the raw bytes of the driver money JS modules (cash-helpers.js + its importers single-order-view / stacked-view /
+> driver-complete / xpizza-delivery) + importer completeness (fail closed on a new/dynamic importer); `money-purity.js`
+> keeps the SOUND file inventory (incl .mjs, on-disk, unknown-extension) + purity + the vendored pay-rate.js sha;
+> **index.html** money (inline `<script>`, full `<style>`, cuadre DOM) stays covered by the KEPT slice2/slice3 region
+> freeze. The ⬤/▢/⟲ coverage below remains the authoritative map of WHAT must be covered; only the HOW changed (whole
+> files + the kept region freeze, not per-surface AST). See `DESIGN-NOTE-2f-money-guard-r0.md`.
+
 ## AS-BUILT reconciliation (implementation at `71166b82e`; the tables above are the pre-build design intent)
 
 The implementation split the locks differently from the intent's "Lock" column, for a sound reason, and widened A per the advisor ruling 2026-11-24. The guard (`contract/money-freeze.guard.test.js`) pins all of it in `money-freeze.pins.json` (sha-verified).

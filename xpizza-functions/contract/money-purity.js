@@ -20,7 +20,7 @@
  *      NEW *.test.js files stay free (not production source). Mirrors slice2's ALLOWED_ADDS posture without any
  *      marker/restore/offset machinery.
  *
- * Analysis module (like money-closure.js / money-content.js): it REPORTS; the guard (money-freeze.guard.test.js)
+ * Analysis module (like money-files.js): it REPORTS; the guard (money-freeze.guard.test.js)
  * asserts the report is clean and pins it. `node contract/money-purity.js` prints a human summary.
  */
 'use strict';
@@ -98,6 +98,7 @@ function purityProblems(file) {
 // relative paths exactly as `git ls-files` prints them.
 const PINNED_PRODUCTION = [
   'xpizza-driver/brand-helpers.js',
+  'xpizza-driver/capture-earnings.mjs',
   'xpizza-driver/cash-helpers.js',
   'xpizza-driver/delivery-pin.js',
   'xpizza-driver/driver-complete.js',
@@ -122,21 +123,40 @@ const PINNED_PRODUCTION = [
   'xpizza-driver/xpizza-delivery.js',
 ];
 
-function liveProductionSet() {
+// Known tracked-file extensions under xpizza-driver/ (code/markup + assets). A NEW extension outside this set could
+// carry money code unclassified, so the inventory fails closed on it (Codex #676: the inventory missed .mjs).
+const KNOWN_EXT = new Set(['js', 'mjs', 'html', 'css', 'woff2', 'png', 'svg', 'wav', 'json', 'sh', 'md', 'txt']);
+// production SOURCE = code/markup that can carry money logic: .js/.mjs/.html (css is visual-only; a money .css would
+// be an ADD → caught as a stray extension review). Codex #676: .mjs was missing (capture-earnings.mjs).
+const SOURCE_RE = /\.(js|mjs|html)$/;
+
+function tracked() {
   const repo = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: DRV }).toString('utf8').trim();
   const out = execFileSync('git', ['ls-files', 'xpizza-driver/'], { cwd: repo, maxBuffer: 64 * 1024 * 1024 })
     .toString('utf8').split('\n').map((s) => s.trim()).filter(Boolean);
-  // production source = tracked .js/.html under xpizza-driver/, excluding test files.
-  return out.filter((p) => /\.(js|html)$/.test(p) && !/\.test\.js$/.test(p)).sort();
+  return { repo, out };
+}
+function liveProductionSet() {
+  return tracked().out.filter((p) => SOURCE_RE.test(p) && !/\.test\.js$/.test(p)).sort();
 }
 
 function inventoryProblems() {
-  const live = liveProductionSet();
+  const { repo, out } = tracked();
+  const live = out.filter((p) => SOURCE_RE.test(p) && !/\.test\.js$/.test(p)).sort();
   const pinned = new Set(PINNED_PRODUCTION);
   const liveSet = new Set(live);
-  const missing = PINNED_PRODUCTION.filter((p) => !liveSet.has(p));   // deleted or renamed-away
+  const missing = PINNED_PRODUCTION.filter((p) => !liveSet.has(p));   // deleted or renamed-away (git view)
   const stray = live.filter((p) => !pinned.has(p));                   // added (or renamed-to) — needs re-review
-  return { missing, stray, count: live.length };
+  // on-disk existence (Codex #676): a pinned file tracked by git but absent from the worktree must fail, not pass.
+  const absent = PINNED_PRODUCTION.filter((p) => !fs.existsSync(path.join(repo, p)));
+  // unknown extension (Codex #676): any tracked driver file whose extension is outside KNOWN_EXT — classify first.
+  const unknownExt = out.filter((p) => {
+    const b = p.replace(/^.*\//, '');
+    if (b.startsWith('.')) return false;                             // dotfiles (.gitignore) are known
+    const dot = b.lastIndexOf('.');
+    return !KNOWN_EXT.has(dot === -1 ? '' : b.slice(dot + 1));
+  });
+  return { missing, stray, absent, unknownExt, count: live.length };
 }
 
 // Byte-vendored money mirrors: each pinned file's current sha must equal its pin.
@@ -162,6 +182,8 @@ function buildPurityReport() {
     ...PURE_MODULES.flatMap((f) => impurity[f]),
     ...inv.missing.map((p) => `inventory: pinned production file missing (deleted/renamed): ${p}`),
     ...inv.stray.map((p) => `inventory: production file not on the pinned allowlist (new/renamed → re-review): ${p}`),
+    ...inv.absent.map((p) => `inventory: pinned production file not on disk (worktree deletion?): ${p}`),
+    ...inv.unknownExt.map((p) => `inventory: tracked driver file with an unclassified extension (classify before it ships unguarded): ${p}`),
     ...vendored,
   ];
   return { pureModules: PURE_MODULES, impurity, inventory: inv, vendored, problems };
@@ -174,7 +196,7 @@ if (require.main === module) {   // `node contract/money-purity.js` → a human 
   console.log(JSON.stringify({
     pureModules: r.pureModules,
     impurityProblems: r.pureModules.flatMap((f) => r.impurity[f]),
-    inventory: { tracked: r.inventory.count, pinned: PINNED_PRODUCTION.length, missing: r.inventory.missing, stray: r.inventory.stray },
+    inventory: { tracked: r.inventory.count, pinned: PINNED_PRODUCTION.length, missing: r.inventory.missing, stray: r.inventory.stray, absent: r.inventory.absent, unknownExt: r.inventory.unknownExt },
     vendored: { pinned: Object.keys(VENDORED_SHA), problems: r.vendored },
     problems: r.problems,
   }, null, 2));
