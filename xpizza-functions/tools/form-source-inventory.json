@@ -3381,6 +3381,7 @@
   "factura/manual-core.js",
   "factura/pricing.js",
   "factura/print-recovery.js",
+  "factura/printable.js",
   "fiscal/binding-verify.js",
   "fiscal/render/version.js",
   "fiscal/sherpa-issuer.js",
@@ -5040,6 +5041,10 @@
    "lifts": []
   },
   "factura/print-recovery.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "factura/printable.js": {
    "pins": [],
    "lifts": []
   },
