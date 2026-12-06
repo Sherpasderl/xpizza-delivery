@@ -596,6 +596,101 @@ test('F5: a placement «unavailable» flips ONLY that restaurant\'s cache, until
   assert.equal(a.api.sdkPayCached(), null, '🔴 F5-FLIP: past retry_after_s the cached «false» no longer decides');
 });
 
+// ── C-9a (BUILD-capp-C9 r3 §3.1–3.4, advisor split 12-05): the card path's cached availability belongs to the IDENTITY that asked —
+// keyed by its stamp (`capp:{rid}:sdk_pay:{guest | u:<uid>}`), written only while that identity (stamp + the shell's generation) is
+// still the one that asked, by the TWO writers (the status read and a placement's «unavailable»). Answers from the REAL sdkPayStatusCore
+const C9_BEA_JWT = (() => { const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'); return `${b({ alg: 'RS256' })}.${b({ sub: 'u_bea', user_id: 'u_bea', exp: Math.floor(at(23) / 1000) })}.sig`; })();
+const C9_BEA = { uid: 'u_bea', idToken: null, getIdToken: async () => C9_BEA_JWT };
+function rigWho({ script, storage = memStorage(), who = { m: ANA, gen: 0 }, rid = 'rid_a', guestCardOnly = false } = {}) {
+  const srv = server(script, storage); const clock = { t: at(12) };
+  const make = () => A.createApi({ config: { restaurantId: rid, orderIdPrefix: 'TA', pendingPayKey: 'ta_pending_pay', endpoints: E, hours: OPEN_ALL, sdkCheckout: true, ...(guestCardOnly ? { guestCardOnly: true } : {}) },
+    fetch: srv.fetch, storage, now: () => clock.t, sleep: async () => {}, randomBytes: (k) => Uint8Array.from({ length: k }, () => { RNG = (RNG * 1103515245 + 12345) >>> 0; return (RNG >>> 16) & 255; }),
+    setInterval: () => 0, clearInterval: () => {}, member: () => who.m, identityGen: () => who.gen });
+  return { api: make(), reload: make, srv, storage, clock, who };
+}
+const sdkPayKeys = (storage) => [...storage._m.keys()].filter((k) => /:sdk_pay/.test(k)).sort();
+const deferred = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; };
+const deferAnswer = (d, answer) => async (c) => { await d.p; return answer(c); };
+
+test('C9-6: each identity reads and writes ONLY its own stamped entry — a guest\'s answer is never a member\'s, nor the reverse', async () => {
+  const storage = memStorage(), who = { m: null, gen: 0 };
+  const s = rigWho({ storage, who, script: { sdkPayStatus: [payFlag({ rid_a: false })] } });
+  assert.equal((await s.api.sdkPayStatus()).available, false, 'premise: the real core answers «false» for this restaurant');
+  assert.deepEqual(sdkPayKeys(storage), ['capp:rid_a:sdk_pay:guest'], '🔴 C9-6: the guest\'s answer is stored under the guest stamp');
+  who.m = ANA; who.gen++;
+  assert.equal(s.api.sdkPayCached(), null, '🔴 C9-6: a stamp\'s entry is never read by another stamp (the member sees no cached answer)');
+  assert.equal(s.reload().sdkPayCached(), null, '🔴 C9-6: …nor after a reload');
+  who.m = null;
+  assert.equal(s.reload().sdkPayCached().available, false, 'the guest still reads her own entry');
+});
+
+test('C9-7: a DEFERRED answer for member A that lands after a switch to B writes nothing — the status read AND a placement «unavailable»', async () => {
+  { // the status read
+    const storage = memStorage(), who = { m: ANA, gen: 1 }, d = deferred();
+    const s = rigWho({ storage, who, script: { sdkPayStatus: [deferAnswer(d, payFlag({ rid_a: false }))] } });
+    const pending = s.api.sdkPayStatus();
+    await new Promise((r) => setImmediate(r));
+    who.m = C9_BEA; who.gen++;   // the switch (the shell bumps memberGen at every switch)
+    d.open(); const out = await pending;
+    assert.equal(out, null, '🔴 C9-7: the late answer is not this identity\'s (returned as no answer: the UI keeps what it has)');
+    assert.deepEqual(sdkPayKeys(storage), [], '🔴 C9-7: a late A answer never writes under B (nor under A)');
+    assert.equal(s.api.sdkPayCached(), null, 'B\'s seed is unchanged (unknown)');
+  }
+  { // a placement whose answer is «unavailable» (sdkAnswer → sdkApply)
+    const storage = memStorage(), who = { m: ANA, gen: 1 }, d = deferred();
+    const s = rigWho({ storage, who, script: { placeSdkOrder: [deferAnswer(d, () => R('unavailable', { retry_after_s: 60 }))] } });
+    const pending = s.api.placeSdk(args(SAVED));
+    for (let i = 0; i < 5 && !s.srv.of('placeSdkOrder').length; i++) await new Promise((r) => setImmediate(r));
+    assert.equal(s.srv.of('placeSdkOrder').length, 1, 'premise: A\'s placement is in flight');
+    who.m = C9_BEA; who.gen++;
+    d.open(); assert.equal((await pending).kind, 'sdk_unavailable', 'premise: the server said «unavailable»');
+    assert.deepEqual(sdkPayKeys(storage), [], '🔴 C9-7: a late A answer never writes under B — the placement\'s «unavailable» included');
+  }
+  { // control: with no identity change, the placement's «unavailable» IS stored, under the member's stamp
+    const storage = memStorage(), who = { m: ANA, gen: 1 };
+    const s = rigWho({ storage, who, script: { placeSdkOrder: [() => R('unavailable', { retry_after_s: 60 })] } });
+    assert.equal((await s.api.placeSdk(args(SAVED))).kind, 'sdk_unavailable');
+    assert.deepEqual(sdkPayKeys(storage), ['capp:rid_a:sdk_pay:u:u_ana'], '🔴 C9-7: the asking member\'s own answer is stored under her stamp');
+    assert.equal(s.api.sdkPayCached().available, false);
+  }
+});
+
+test('C9-8: guest → member → guest during ONE await — the stamp is «guest» again, but the generation moved: the answer is dropped', async () => {
+  const storage = memStorage(), who = { m: null, gen: 0 }, d = deferred();
+  const s = rigWho({ storage, who, script: { sdkPayStatus: [deferAnswer(d, payFlag({ rid_a: false }))] } });
+  const pending = s.api.sdkPayStatus();
+  await new Promise((r) => setImmediate(r));
+  who.m = ANA; who.gen++; who.m = null; who.gen++;   // admitted, then gone
+  d.open();
+  assert.equal(await pending, null, '🔴 C9-8: a round-trip identity change drops the answer');
+  assert.deepEqual(sdkPayKeys(storage), [], '🔴 C9-8: nothing written');
+});
+
+test('C9-12: a guest under card-only (cfg.guestCardOnly) — her read sends no credentials, and her seed reads only `…:sdk_pay:guest`', async () => {
+  const storage = memStorage(), who = { m: null, gen: 0 };
+  const s = rigWho({ storage, who, guestCardOnly: true, script: { sdkPayStatus: [payFlag({ rid_a: false })] } });
+  await s.api.sdkPayStatus();
+  const call = s.srv.of('sdkPayStatus')[0];
+  assert.equal(Object.keys(call.headers).filter((h) => /^authorization$/i.test(h)).length, 0, '🔴 C9-12: a guest\'s read carries no Authorization');
+  assert.doesNotMatch(call.url, /token|Bearer|eyJ/, 'no credential in the URL');
+  assert.deepEqual(sdkPayKeys(storage), ['capp:rid_a:sdk_pay:guest'], '🔴 C9-12: a guest reads only the guest entry (written there)');
+  // a member's entry on the same device (written by the real writer as that member) is never her seed
+  const m = rigWho({ storage, who: { m: ANA, gen: 0 }, script: { sdkPayStatus: [payFlag({ rid_a: true })] } });
+  await m.api.sdkPayStatus();
+  assert.deepEqual([s.reload().sdkPayCached().available, m.reload().sdkPayCached().available], [false, true], '🔴 C9-12: each seed reads its own stamp');
+});
+
+test('C9-15: the availability has exactly TWO writers — sdkPayStatus and sdkApply — and both pass the identity they captured', () => {
+  const src = require('node:fs').readFileSync(new URL('./capp-api.js', import.meta.url), 'utf8');
+  const fnRe = /(?:async\s+)?function\s+(\w+)\s*\(/g, fns = []; for (let m; (m = fnRe.exec(src));) fns.push({ at: m.index, name: m[1] });
+  const calls = []; const callRe = /memoSdkPay\(([^)]*)\)/g;
+  for (let m; (m = callRe.exec(src));) { const before = src.slice(Math.max(0, m.index - 30), m.index); if (/const\s+$/.test(before) || /=\s*$/.test(before)) continue; const f = fns.filter((x) => x.at < m.index).pop(); calls.push({ fn: f && f.name, args: m[1] }); }
+  assert.deepEqual(calls.map((c) => c.fn).sort(), ['sdkApply', 'sdkPayStatus'], '🔴 C9-15: two writers, both bound');
+  for (const c of calls) assert.match(c.args, /,\s*ident0\s*$/, `🔴 C9-15: ${c.fn} passes the identity captured at its request's start`);
+  assert.match(src, /SDK_PAY_RE\s*=\s*\/\^capp:\[\^:\]\+:sdk_pay/, 'ONE exported pattern');
+  assert.ok(A.SDK_PAY_RE instanceof RegExp && A.SDK_PAY_RE.test('capp:r:sdk_pay') && A.SDK_PAY_RE.test('capp:r:sdk_pay:guest') && A.SDK_PAY_RE.test('capp:r:sdk_pay:u:x') && !A.SDK_PAY_RE.test('capp:r:sdk_pay_x'), '🔴 C9-15: SDK_PAY_RE matches every stamp and the pre-C-9 key');
+});
+
 // ── Codex capp-d4-client r1 P2-7: placement through the REAL server — intake (exact envelope, a production 20-char card_id), replay,
 // admit, finishSdk + the coordinator, the status / cancel cores — with a fake PSP that COUNTS authorizations, and 3a's fence modelled ──
 const CARD20 = 'CV4242000000000000AB';

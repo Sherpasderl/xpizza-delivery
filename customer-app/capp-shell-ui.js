@@ -288,7 +288,7 @@
       // or STALE body mounts BROWSE-ONLY, its revalidation is started, and the fresh one turns it live in place
       const orderable = e.state === 'fresh';
       if (!orderable) cache.get(entry.rid);
-      const apiOpts = { storage, ...(uo.apiOpts || {}) };
+      const apiOpts = { storage, ...(uo.apiOpts || {}), identityGen: () => memberGen };   // C-9a: the ONE identity generation (every admission, seal, drop, switch)
       const updOpts = { appUpdated: () => appUpdated, onAppUpdatedSeen: () => { appUpdated = false; } };   // the store's records live in the shell's storage (one device store)
       // a mount NEVER reads location.search itself: only the store that OWNS a hosted-checkout return gets it, once
       const ret = S.ret && S.ret.rid === entry.rid && !freshBody ? S.ret : null; if (ret) S.ret = null;
@@ -426,7 +426,14 @@
         if (!keep || !v || v.uid !== keep) rawDel(k);
       }
     }
+    // C-9a (BUILD-capp-C9 r3 §3.2): the card path's cached availability is an identity's answer — purged with it, across EVERY restaurant
+    // (mounted or not), synchronously inside the transition: all of it on a wipe, every other stamp's (and the pre-C-9 key) on a stamp
+    function purgeSdkPay(keep) {
+      const A = pick(o, 'CappApi', './capp-api.js'), re = A && A.SDK_PAY_RE; if (!re) return;   // pick, not apiMod: the boot's first stamp runs before apiMod exists
+      for (const k of rawKeys()) { const m = re.exec(k); if (m && (!keep || m[1] !== keep)) rawDel(k); }
+    }
     function wipeIdentity(keep) {
+      purgeSdkPay(null);
       for (const k of rawKeys()) if (MEMBER_REC.test(k)) rawDel(k);
       dropUidKeyed(keep); rawDel(OWNER_KEY);
       try { const ss = win && win.sessionStorage; if (ss) ss.removeItem(SNAPSHOT_KEY); } catch (_) {}   // a self-update snapshot (cart + flow) never outlives her
@@ -456,6 +463,7 @@
       try { rawStorage.setItem(OWNER_KEY, id); } catch (_) {}
       // Codex #189 P2-3: only a stamp the device HOLDS is this mount's; a failed write keeps the device's own (no stale ⇒ no restart)
       const held = rawGet(OWNER_KEY); unstamped = held !== id; myStamp = unstamped ? held : id;
+      purgeSdkPay(id);   // C-9a: no other stamp's availability survives a stamp (guest → member included, which does not wipe)
       // C2 adoption (as today: a guest who signs in keeps her cart and location): THIS tab's guest records become the member's — only
       // the ones tagged 'guest' at this moment; a guest record a stale tab writes later stays a guest's (invisible to her)
       if (!unstamped && prev === 'guest' && /^u:/.test(id)) {
