@@ -51345,5 +51345,1130 @@
   "kills_with": [
    "🔴 HARNESS-READBACK: a v1→v2 snapshot READ with no preceding candidate write must DIFFER"
   ]
+ },
+ {
+  "id": "pay7-01",
+  "slice": "payouts-s7",
+  "label": "S7: lease not taken (any command, confirm included)",
+  "file": "tools/payout-pay-core.js",
+  "from": "const L = await PC.acquire(db, req.payee, now, holder || rnd());",
+  "to": "const L = PC.lease(db, req.payee, now, holder || rnd());",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^LEASE overlap",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 LEASE overlap"
+  ]
+ },
+ {
+  "id": "pay7-03",
+  "slice": "payouts-s7",
+  "label": "S7: cancel allowed from confirming",
+  "file": "tools/payout-pay-core.js",
+  "from": "if (!a || a.state !== 'reserved' || a.claim) throw refused('not_reserved');",
+  "to": "if (!a) throw refused('not_reserved');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CANCEL",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CONFIRMING-REFUSED"
+  ]
+ },
+ {
+  "id": "pay7-04",
+  "slice": "payouts-s7",
+  "label": "S7: cancel allowed from held (plan site)",
+  "file": "tools/payout-pay-core.js",
+  "from": "if (!a || a.state !== 'reserved' || a.claim) throw refused('not_reserved');",
+  "to": "if (!a || a.state === 'confirming') throw refused('not_reserved');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CANCEL HELD-REFUSED",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CANCEL HELD-REFUSED"
+  ]
+ },
+ {
+  "id": "pay7-04b",
+  "slice": "payouts-s7",
+  "label": "S7: cancel allowed from held (transaction site)",
+  "file": "payouts/pay-core.js",
+  "from": "a.state !== 'reserved' || a.claim ? 'state_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'cancelled'",
+  "to": "a.state === 'confirming' ? 'state_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'cancelled'",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ISOLATION state/cancel-held",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 isolation (active.state) cancel-held"
+  ]
+ },
+ {
+  "id": "pay7-05",
+  "slice": "payouts-s7",
+  "label": "S7: op created before the claim",
+  "file": "tools/payout-pay-core.js",
+  "from": "\n      await L.refresh();\n      const r = await L.run(PC.claimTx",
+  "to": "\n      await OPS.createOp(db, 'disbursement', refHash, instr);\n      await L.refresh();\n      const r = await L.run(PC.claimTx",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CRASH-AFTER-CLAIM",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CRASH-AFTER-CLAIM"
+  ]
+ },
+ {
+  "id": "pay7-06",
+  "slice": "payouts-s7",
+  "label": "S7: instruction rebuilt at retry (current rid)",
+  "file": "tools/payout-pay-core.js",
+  "from": "res = await OPS.createOp(db, 'disbursement', c.ref_hash, c.op);",
+  "to": "res = await OPS.createOp(db, 'disbursement', c.ref_hash, { ...c.op, rid: PC.ridOf(await val(db, MAP.NODE), req.payee, now) });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMAP-BEFORE-RETRY",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 REMAP-BEFORE-RETRY"
+  ]
+ },
+ {
+  "id": "pay7-06b",
+  "slice": "payouts-s7",
+  "label": "S7: the highest mapped rid frozen",
+  "file": "payouts/pay-core.js",
+  "from": "return rids.sort()[0] || null;",
+  "to": "return rids.sort().reverse()[0] || null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMAP-BEFORE-RETRY",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 RID-LOWEST-FROZEN"
+  ]
+ },
+ {
+  "id": "pay7-07",
+  "slice": "payouts-s7",
+  "label": "S7: links not { batch_id }",
+  "file": "payouts/pay-core.js",
+  "from": "links: { batch_id: batchId } };",
+  "to": "links: { batch: batchId } };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^LINKS-VALID",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 LINKS-VALID"
+  ]
+ },
+ {
+  "id": "pay7-08",
+  "slice": "payouts-s7",
+  "label": "S7: same ref after paid refused",
+  "file": "tools/payout-pay-core.js",
+  "from": "if (c && c.ref_hash === refHash) { ctx.out(",
+  "to": "if (false) { ctx.out(",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SAME-REF-AFTER-PAID",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 SAME-REF-AFTER-PAID"
+  ]
+ },
+ {
+  "id": "pay7-09",
+  "slice": "payouts-s7",
+  "label": "S7: different ref after paid accepted",
+  "file": "tools/payout-pay-core.js",
+  "from": "    throw refused(c ? 'different_ref_after_paid' : 'no_active_batch');",
+  "to": "    if (c) return { done: 0 };\n    throw refused('no_active_batch');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SAME-REF-AFTER-PAID",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 DIFFERENT-REF-AFTER-PAID"
+  ]
+ },
+ {
+  "id": "pay7-10",
+  "slice": "payouts-s7",
+  "label": "S7: the paid state split across two writes",
+  "file": "tools/payout-pay-core.js",
+  "from": "\n  const r = await L.run(PC.paidTx",
+  "to": "\n  await db.ref(`${PC.P(req.payee)}/state`).transaction((cur) => (cur ? { ...cur, totals: { ...(cur.totals || {}), disbursed_cents: ((cur.totals || {}).disbursed_cents || 0) + a.amount_cents } } : cur));\n  const r = await L.run(PC.paidTx",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ATOMIC-PAID",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 ATOMIC-PAID"
+  ]
+ },
+ {
+  "id": "pay7-11",
+  "slice": "payouts-s7",
+  "label": "S7: negative after the gap allowed",
+  "file": "payouts/pay-core.js",
+  "from": "if (negative) return { outcome: 'blocked', code: 'negative_left_out', week: negative.week, cutoff_week: cutoff };",
+  "to": "if (negative && false) return null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NEG-AFTER-GAP-HOLDS",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 NEG-AFTER-GAP-HOLDS"
+  ]
+ },
+ {
+  "id": "pay7-12",
+  "slice": "payouts-s7",
+  "label": "S7: amount ≤ 0 makes a batch",
+  "file": "payouts/pay-core.js",
+  "from": "if (amount <= 0) return { outcome: 'nothing_to_pay',",
+  "to": "if (amount < 0) return { outcome: 'nothing_to_pay',",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^EXACT-ZERO",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 EXACT-ZERO"
+  ]
+ },
+ {
+  "id": "pay7-14",
+  "slice": "payouts-s7",
+  "label": "S7: malformed factura passes",
+  "file": "payouts/pay-core.js",
+  "from": "  if ('factura' in m && !isObj(m.factura)) return 'doc_manifest_invalid';\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GATE MALFORMED-FACTURA",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 GATE MALFORMED-FACTURA"
+  ]
+ },
+ {
+  "id": "pay7-15",
+  "slice": "payouts-s7",
+  "label": "S7: malformed ncs passes",
+  "file": "payouts/pay-core.js",
+  "from": "  if ('ncs' in m && !(isObj(m.ncs) && Object.values(m.ncs).every(isObj))) return 'doc_manifest_invalid';\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GATE MALFORMED-NCS",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 GATE MALFORMED-NCS"
+  ]
+ },
+ {
+  "id": "pay7-17",
+  "slice": "payouts-s7",
+  "label": "S7: pending counted as issued",
+  "file": "payouts/pay-core.js",
+  "from": "if ((await FV.viewOf(rd, doc)).status !== 'issued') return 'doc_pending';",
+  "to": "void 0;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BLOCK-ALERTS",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 BLOCK-ALERTS"
+  ]
+ },
+ {
+  "id": "pay7-19",
+  "slice": "payouts-s7",
+  "label": "S7: bank binding = rev key",
+  "file": "tools/payout-pay-core.js",
+  "from": "const changed = !bank || bank.digest !== a.bank.digest;",
+  "to": "const changed = !bank || bank.rev !== a.bank.rev;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BANK-CHANGED",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 BANK-CHANGED"
+  ]
+ },
+ {
+  "id": "pay7-20",
+  "slice": "payouts-s7",
+  "label": "S7: paid op not read by id",
+  "file": "payouts/pay-core.js",
+  "from": "val(db, `${OPS.NODE}/${lp.op_id}`)]);",
+  "to": "val(db, `${P(payee)}/claims/${lp.batch_id}/${lp.claim_id}/op`)]);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CHECK PAID-OP-MISSING",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CHECK PAID-OP-MISSING"
+  ]
+ },
+ {
+  "id": "pay7-21",
+  "slice": "payouts-s7",
+  "label": "S7: sent = the batch amount",
+  "file": "payouts/pagos-core.js",
+  "from": "[{ amount_cents: obligation, paid_at: pay.paid_at }]",
+  "to": "[{ amount_cents: (isObj(s.totals) && s.totals.disbursed_cents) || obligation, paid_at: pay.paid_at }]",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PER-WEEK",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 PER-WEEK"
+  ]
+ },
+ {
+  "id": "pay7-22",
+  "slice": "payouts-s7",
+  "label": "S7: opening includes week W itself",
+  "file": "payouts/pagos-core.js",
+  "from": "    const before = DL.prevWeek(week);\n",
+  "to": "    const before = week;\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CROSS-BRAND-JOIN",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CROSS-BRAND-JOIN"
+  ]
+ },
+ {
+  "id": "pay7-26",
+  "slice": "payouts-s7",
+  "label": "S7: reopen before the tombstone",
+  "file": "tools/payout-pay-core.js",
+  "from": "        let t = null;\n        const tomb = PC.tombstoneOf({ batchId: a.batch_id, refHash: a.claim.ref_hash, payee: req.payee, at: now, actor: ctx.actor });\n        await db.ref(`${OPS.NODE}/${a.claim.op_id}`).transaction((cur) => {\n          if (cur === null) { t = 'created'; return tomb; }\n          t = PC.isOwnTombstone(cur, a, req.payee) ? 'own' : 'op_exists'; return undefined;\n        });\n        if (t === 'op_exists') throw refused('op_exists — confirm with the claimed ref');\n        await L.refresh();\n        const r = await L.run(PC.resolveTx, { batchId: a.batch_id, opId: a.claim.op_id });\n",
+  "to": "        await L.refresh();\n        const r = await L.run(PC.resolveTx, { batchId: a.batch_id, opId: a.claim.op_id });\n        let t = null;\n        const tomb = PC.tombstoneOf({ batchId: a.batch_id, refHash: a.claim.ref_hash, payee: req.payee, at: now, actor: ctx.actor });\n        await db.ref(`${OPS.NODE}/${a.claim.op_id}`).transaction((cur) => {\n          if (cur === null) { t = 'created'; return tomb; }\n          t = PC.isOwnTombstone(cur, a, req.payee) ? 'own' : 'op_exists'; return undefined;\n        });\n        if (t === 'op_exists') throw refused('op_exists — confirm with the claimed ref');\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PAUSED-CONFIRMER-AFTER-RESOLVE",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 PAUSED-CONFIRMER-AFTER-RESOLVE"
+  ]
+ },
+ {
+  "id": "pay7-27",
+  "slice": "payouts-s7",
+  "label": "S7: tombstone overwrites an existing op",
+  "file": "tools/payout-pay-core.js",
+  "from": "if (cur === null) { t = 'created'; return tomb; }",
+  "to": "{ t = 'created'; return tomb; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OP-PRESENT-REFUSED",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 OP-PRESENT-REFUSED"
+  ]
+ },
+ {
+  "id": "pay7-28",
+  "slice": "payouts-s7",
+  "label": "S7: resolve without the affirmation",
+  "file": "tools/payout-pay-core.js",
+  "from": "if (said !== `NO TRANSFER ${a.bank.last4}`) throw refused('affirmation_required');",
+  "to": "void said;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^AFFIRMATION-REQUIRED",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 AFFIRMATION-REQUIRED"
+  ]
+ },
+ {
+  "id": "pay7-29",
+  "slice": "payouts-s7",
+  "label": "S7: resolve allowed from reserved",
+  "file": "tools/payout-pay-core.js",
+  "from": "if (!a || (a.state !== 'confirming' && a.state !== 'held') || !isObj(a.claim)) throw refused('not_confirming_or_held');",
+  "to": "if (!a) throw refused('not_confirming_or_held');\n    if (!isObj(a.claim)) a.claim = { op_id: 'r' + a.batch_id, ref_hash: 'x', claim_id: 'x' };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESERVED-REFUSED",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 RESERVED-REFUSED"
+  ]
+ },
+ {
+  "id": "pay7-30",
+  "slice": "payouts-s7",
+  "label": "S7: resolve not under the lease",
+  "file": "tools/payout-pay-core.js",
+  "from": "const L = await PC.acquire(db, req.payee, now, holder || rnd());",
+  "to": "const L = req.cmd === 'resolve-held' ? PC.lease(db, req.payee, now, holder || rnd()) : await PC.acquire(db, req.payee, now, holder || rnd());",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^LOCK",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 LOCK (resolve)"
+  ]
+ },
+ {
+  "id": "pay7-31p",
+  "slice": "payouts-s7",
+  "label": "S7: tombstone carries recorded_at",
+  "file": "payouts/pay-core.js",
+  "from": "payee_key: sha(payee), tombstoned_at: at, actor });",
+  "to": "payee_key: sha(payee), tombstoned_at: at, recorded_at: at, actor });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESOLVE-HAPPY",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 TOMBSTONE-INVISIBLE"
+  ],
+  "why": "TOMBSTONE-INVISIBLE (advisor 12-05): across two worlds the bundle is compared WITHOUT attempt_ref/input_digest/prior/digest (they carry random attempt ids: two identical worlds differ there, measured); within ONE world the seal's own discovery (SR.discover) is equal with and without the tombstone; this mutant dies at the REAL pagedScan window rows."
+ },
+ {
+  "id": "pay7-32",
+  "slice": "payouts-s7",
+  "label": "S7: the check accepts a not_sent batch with no tombstone",
+  "file": "payouts/pay-core.js",
+  "from": "if (lt && lt.outcome === 'not_sent') {",
+  "to": "if (false) {",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CHECK-NOT-SENT",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CHECK-NOT-SENT"
+  ]
+ },
+ {
+  "id": "pay7-35",
+  "slice": "payouts-s7",
+  "label": "S7: resolve transaction without the inc check",
+  "file": "payouts/pay-core.js",
+  "from": "const resolveTx = (me, { batchId, opId }, out) => accountingTx(me,\n  (cur) => { const a = activeOf(cur);\n    if (!a || a.batch_id !== batchId) return 'batch_moved';\n    if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    return !isObj(a.claim) || a.claim.op_id !== opId ? 'claim_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'not_sent', ver, op_id: opId } }), out);",
+  "to": "const resolveTx = (me, { batchId, opId }, out) => (cur) => accountingTx({ ...me, inc: isObj(cur) && isObj(cur.lease) ? cur.lease.inc : me.inc },\n  (cur) => { const a = activeOf(cur);\n    if (!a || a.batch_id !== batchId) return 'batch_moved';\n    if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    return !isObj(a.claim) || a.claim.op_id !== opId ? 'claim_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'not_sent', ver, op_id: opId } }), out)(cur);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^STALE resolve",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 STALE resolve"
+  ]
+ },
+ {
+  "id": "pay7-38",
+  "slice": "payouts-s7",
+  "label": "S7: reader trusts an unreferenced archive",
+  "file": "payouts/pagos-core.js",
+  "from": "  if (pt && week <= pt) {\n    const m = await val",
+  "to": "  const m0 = await val(db, `${PC.P(payee)}/weeks/${week}`);\n  if (isObj(m0) && Number.isSafeInteger(m0.paid_at)) return { state: 'paid', obligation_cents: obligation, pay_on: PCAL.payOn(week), paid_at: m0.paid_at };\n  if (pt && week <= pt) {\n    const m = await val",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ORPHAN-ARCHIVE",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 ORPHAN-ARCHIVE"
+  ]
+ },
+ {
+  "id": "pay7-39",
+  "slice": "payouts-s7",
+  "label": "S7: no cutoff_week (re-planned at the reserve)",
+  "file": "tools/payout-pay-core.js",
+  "from": "      const r = await L.run(PC.reserveTx, { expectPaidThrough: payload.paid_through, active });",
+  "to": "      const q = await PC.planBatch(db, req.payee, (await db.ref(`${PC.P(req.payee)}/state`).once('value')).val());\n      if (q.outcome !== 'batch') return 1;\n      const r = await L.run(PC.reserveTx, { expectPaidThrough: payload.paid_through, active: { ...active, cutoff_week: q.cutoff_week, weeks: q.weeks, amount_cents: q.amount } });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NEW-NEGATIVE-AFTER-PREP",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 NEW-NEGATIVE-AFTER-PREP"
+  ]
+ },
+ {
+  "id": "pay7-40",
+  "slice": "payouts-s7",
+  "label": "S7: negative after the gap ignored (threshold)",
+  "file": "payouts/pay-core.js",
+  "from": "const negative = after.find((w) => w.obligation < 0);",
+  "to": "const negative = after.find((w) => w.obligation < -1e12);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NEG-AFTER-GAP-HOLDS",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 NEG-AFTER-GAP-HOLDS"
+  ]
+ },
+ {
+  "id": "pay7-41",
+  "slice": "payouts-s7",
+  "label": "S7: chain query looser than limitToFirst(13) (the honest model has no unlimited ordered query: advisor 12-05 accepted the 1000 substitute)",
+  "file": "payouts/pay-core.js",
+  "from": "limitToFirst(MAX_UNPAID + 1)",
+  "to": "limitToFirst(1000)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BACKLOG-13",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 BACKLOG-13"
+  ]
+ },
+ {
+  "id": "pay7-42",
+  "slice": "payouts-s7",
+  "label": "S7: startup check rejects own tombstone",
+  "file": "payouts/pay-core.js",
+  "from": "if (op !== null && !sameOp(op, c.op) && !isOwnTombstone(op, a, payee) && !foreignOk)",
+  "to": "if (op !== null && !sameOp(op, c.op) && !foreignOk)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESOLVE-RESUME",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 RESOLVE-RESUME"
+  ]
+ },
+ {
+  "id": "pay7-43",
+  "slice": "payouts-s7",
+  "label": "S7: reader skips the version re-read",
+  "file": "payouts/pagos-core.js",
+  "from": "    if ((Number.isSafeInteger(v2) ? v2 : 0) === v1) return out;",
+  "to": "    void v2; return out;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PAY-BETWEEN-READS",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 PAY-BETWEEN-READS"
+  ]
+ },
+ {
+  "id": "pay7-44",
+  "slice": "payouts-s7",
+  "label": "S7: held + same ref refused",
+  "file": "payouts/pay-core.js",
+  "from": "if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    if (!isObj(a.claim) || a.claim.claim_id !== claimId)",
+  "to": "if (a.state !== 'confirming') return 'state_moved';\n    if (!isObj(a.claim) || a.claim.claim_id !== claimId)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DIFFERENT-REF-CONFIRMING",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 HELD-SAME-REF-PAID"
+  ]
+ },
+ {
+  "id": "pay7-45",
+  "slice": "payouts-s7",
+  "label": "S7: original-account not recorded in the event",
+  "file": "tools/payout-pay-core.js",
+  "from": "await PC.event(db, req.payee, r.ver, { kind: 'claimed', batch_id: a.batch_id, actor: ctx.actor, ...(req.originalAccount ? { original_account: true } : {}) });",
+  "to": "await PC.event(db, req.payee, r.ver, { kind: 'claimed', batch_id: a.batch_id, actor: ctx.actor });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ORIGINAL-ACCOUNT",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 ORIGINAL-ACCOUNT"
+  ]
+ },
+ {
+  "id": "pay7-46",
+  "slice": "payouts-s7",
+  "label": "S7: dry run takes the lease",
+  "file": "tools/payout-pay-core.js",
+  "from": "    if (!req.apply) {\n      const p = await planOf",
+  "to": "    if (!req.apply) {\n      await PC.acquire(db, req.payee, now, rnd());\n      const p = await planOf",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DRY-RUN ZERO WRITES",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 dry-run zero writes"
+  ]
+ },
+ {
+  "id": "pay7-24",
+  "slice": "payouts-s7",
+  "label": "S7: dry run writes (an alert)",
+  "file": "tools/payout-pay-core.js",
+  "from": "    if (!req.apply) {\n      const p = await planOf",
+  "to": "    if (!req.apply) {\n      await PC.alert(db, `payout_dry_${req.payee}`, req.payee, 'dry');\n      const p = await planOf",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DRY-RUN ZERO WRITES",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 dry-run zero writes"
+  ]
+ },
+ {
+  "id": "pay7-47",
+  "slice": "payouts-s7",
+  "label": "S7: apply ignores --plan",
+  "file": "tools/payout-pay-core.js",
+  "from": "if (PC.planHashOf(p.payload) !== req.plan) throw refused('plan_changed');",
+  "to": "void 0;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PLAN-CHANGED",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 PLAN-CHANGED"
+  ]
+ },
+ {
+  "id": "pay7-48",
+  "slice": "payouts-s7",
+  "label": "S7: marks not completed at startup",
+  "file": "tools/payout-pay-core.js",
+  "from": "      s = await val(db, S);\n      await PC.completeDerived(db, req.payee, s, gate.actor);\n",
+  "to": "      s = await val(db, S);\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CRASH-AFTER-OP",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 MARKS-COMPLETED-BY-NEXT-COMMAND"
+  ]
+ },
+ {
+  "id": "pay7-49",
+  "slice": "payouts-s7",
+  "label": "S7: state transaction without the holder check",
+  "file": "payouts/pay-core.js",
+  "from": "cur.lease.holder === me.holder && cur.lease.inc === me.inc;",
+  "to": "cur.lease.inc === me.inc;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ISOLATION lease.holder",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 isolation (lease.holder)"
+  ]
+ },
+ {
+  "id": "pay7-50",
+  "slice": "payouts-s7",
+  "label": "S7: paid allowed on reserved",
+  "file": "payouts/pay-core.js",
+  "from": "if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    if (!isObj(a.claim) || a.claim.claim_id !== claimId)",
+  "to": "if (false) return 'state_moved';\n    if (!isObj(a.claim) || a.claim.claim_id !== claimId)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ISOLATION state/paid",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 isolation (active.state) paid"
+  ]
+ },
+ {
+  "id": "pay7-51",
+  "slice": "payouts-s7",
+  "label": "S7: paid without the claim-id check",
+  "file": "payouts/pay-core.js",
+  "from": "if (!isObj(a.claim) || a.claim.claim_id !== claimId) return 'claim_moved';",
+  "to": "void 0;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ISOLATION claim_id/paid",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 isolation (active.claim.claim_id) paid"
+  ]
+ },
+ {
+  "id": "pay7-52",
+  "slice": "payouts-s7",
+  "label": "S7: reserve without the paid_through check",
+  "file": "payouts/pay-core.js",
+  "from": "(activeOf(cur) ? 'batch_active' : (cur.paid_through || null) !== expectPaidThrough ? 'paid_through_moved' : null)",
+  "to": "(activeOf(cur) ? 'batch_active' : null)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESERVE-FENCE",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 isolation (reserve)"
+  ]
+ },
+ {
+  "id": "pay7-54",
+  "slice": "payouts-s7",
+  "label": "S7: reader trusts an unreferenced claim",
+  "file": "tools/payout-pay-core.js",
+  "from": "const c = await val(db, `${PC.P(req.payee)}/claims/${a.batch_id}/${a.claim.claim_id}`);\n  if (!isObj(c) || !isObj(c.op)) throw refused('claim_missing');",
+  "to": "const c = Object.values((await val(db, `${PC.P(req.payee)}/claims/${a.batch_id}`)) || {}).sort((x, y) => x.at - y.at)[0];\n  if (!isObj(c) || !isObj(c.op)) throw refused('claim_missing');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CLAIM-PREPUB-CRASH-TAKEOVER",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CLAIM-PREPUB-CRASH-TAKEOVER"
+  ]
+ },
+ {
+  "id": "pay7-55",
+  "slice": "payouts-s7",
+  "label": "S7: acquire increments ver",
+  "file": "payouts/pay-core.js",
+  "from": "return { ...base, inc, lease: { holder, inc, expires_at: now + LEASE_MS } };",
+  "to": "return { ...base, inc, ver: (int(base.ver) ? base.ver : 0) + 1, lease: { holder, inc, expires_at: now + LEASE_MS } };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PLAN-UNCHANGED-APPLIES",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 PLAN-UNCHANGED-APPLIES"
+  ]
+ },
+ {
+  "id": "pay7-hr",
+  "slice": "payouts-s7",
+  "label": "S7: held row money fields 0 instead of null (advisor 12-05)",
+  "file": "payouts/pagos-core.js",
+  "from": "held: true, total_cents: null, orders: null, carried_count: null, payment: null }",
+  "to": "held: true, total_cents: 0, orders: 0, carried_count: 0, payment: null }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^HELD-ROW",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 HELD-ROW"
+  ]
+ },
+ {
+  "id": "pay7-res",
+  "slice": "payouts-s7",
+  "label": "S7: held/confirming shown as open",
+  "file": "payouts/pagos-core.js",
+  "from": "if (a && isObj(a.weeks) && Object.prototype.hasOwnProperty.call(a.weeks, week)) state = 'reserved';",
+  "to": "if (a && a.state === 'reserved' && isObj(a.weeks) && Object.prototype.hasOwnProperty.call(a.weeks, week)) state = 'reserved';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^HELD-SHOWS-RESERVED",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 HELD-SHOWS-RESERVED"
+  ]
+ },
+ {
+  "id": "pay7-unm",
+  "slice": "payouts-s7",
+  "label": "S7: reader ignores last_paid for unmarked weeks",
+  "file": "payouts/pagos-core.js",
+  "from": "    else if (lp && typeof lp.first_week === 'string'",
+  "to": "    else if (false && lp && typeof lp.first_week === 'string'",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^UNMARKED-LAST-PAID",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 UNMARKED-LAST-PAID"
+  ]
+ },
+ {
+  "id": "pay7-b503",
+  "slice": "payouts-s7",
+  "label": "S7: Conciliación sums a > 12-week backlog",
+  "file": "payouts/pagos-core.js",
+  "from": "    if (rows.length > PC.MAX_UNPAID) throw err(503, 'unavailable');\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BACKLOG-503",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 BACKLOG-503"
+  ]
+ },
+ {
+  "id": "pay7-mv2",
+  "slice": "payouts-s7",
+  "label": "S7: reader retries a third time",
+  "file": "payouts/pagos-core.js",
+  "from": "  for (let i = 0; i < 2; i++) {\n    const s = await val(db, `${PC.P(payee)}/state`);",
+  "to": "  for (let i = 0; i < 3; i++) {\n    const s = await val(db, `${PC.P(payee)}/state`);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^MOVED-TWICE",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 MOVED-TWICE"
+  ]
+ },
+ {
+  "id": "pay7-bdr",
+  "slice": "payouts-s7",
+  "label": "S7: a history-wide read in the reader",
+  "file": "payouts/pagos-core.js",
+  "from": "async function paymentOf(db, payee, s, week, obligation) {\n",
+  "to": "async function paymentOf(db, payee, s, week, obligation) {\n  await val(db, `${PC.P(payee)}/weeks`);\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BUDGET-READ",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 BUDGET-READ"
+  ]
+ },
+ {
+  "id": "pay7-bdc",
+  "slice": "payouts-s7",
+  "label": "S7: a history-wide read in the check",
+  "file": "payouts/pay-core.js",
+  "from": "  if (lp) {\n    const [rec, c, op] = await Promise.all(",
+  "to": "  if (lp) {\n    await val(db, `${P(payee)}/batches`);\n    const [rec, c, op] = await Promise.all(",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BUDGET-COMMAND",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 BUDGET-COMMAND"
+  ]
+ },
+ {
+  "id": "pay7-nul",
+  "slice": "payouts-s7",
+  "label": "S7: an updater aborts on the cached null",
+  "file": "payouts/pay-core.js",
+  "from": "function refreshTx(me, clock, out) {\n  return (cur) => {\n    if (cur === null) { out.outcome = 'lease_lost'; return null; }",
+  "to": "function refreshTx(me, clock, out) {\n  return (cur) => {\n    if (cur === null) { out.outcome = 'lease_lost'; return undefined; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NULL FIRST CALLBACK",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 NULL-FIRST"
+  ]
+ },
+ {
+  "id": "pay7-fri",
+  "slice": "payouts-s7",
+  "label": "S7: pay day Thursday",
+  "file": "payouts/pay-calendar.js",
+  "from": "const PAY_WEEKDAY = 5;",
+  "to": "const PAY_WEEKDAY = 4;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^HN FRIDAY",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 HN FRIDAY"
+  ]
+ },
+ {
+  "id": "pay7-fri2",
+  "slice": "payouts-s7",
+  "label": "S7: pay day not strictly after W.end (EQUIVALENT)",
+  "file": "payouts/pay-calendar.js",
+  "from": "if (day <= end) day += DAY_MS;",
+  "to": "void 0;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^HN FRIDAY",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 HN FRIDAY"
+  ],
+  "equivalent": true,
+  "why": "a week's end is Sunday 23:59:59.999 HN, never a Friday's local midnight, so the «strictly after» step cannot change which Friday is found (advisor 12-05 accepted)"
+ },
+ {
+  "id": "pay7-13",
+  "slice": "payouts-s7",
+  "label": "S7: second active batch allowed (transaction)",
+  "file": "payouts/pay-core.js",
+  "from": "(activeOf(cur) ? 'batch_active' : (cur.paid_through || null)",
+  "to": "(false ? 'batch_active' : (cur.paid_through || null)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESERVE-FENCE",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 ONE-ACTIVE (tx)"
+  ]
+ },
+ {
+  "id": "pay7-18",
+  "slice": "payouts-s7",
+  "label": "S7: chain read from the start",
+  "file": "payouts/pay-core.js",
+  "from": "  const start = paidThrough ? DL.nextWeek(paidThrough) : 'W';\n",
+  "to": "  const start = 'W';\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BOUNDED-READ",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 BOUNDED-READ"
+  ]
+ },
+ {
+  "id": "pay7-23",
+  "slice": "payouts-s7",
+  "label": "S7: raw ref logged",
+  "file": "tools/payout-pay-core.js",
+  "from": "  const refNorm = PC.normRef(ctx.ref);",
+  "to": "  ctx.out(`ref ${ctx.ref}`);\n  const refNorm = PC.normRef(ctx.ref);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CONFIRM-HAPPY",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 privacy"
+  ]
+ },
+ {
+  "id": "pay7-36",
+  "slice": "payouts-s7",
+  "label": "S7: state transaction without the batch-id check (claim)",
+  "file": "payouts/pay-core.js",
+  "from": "(cur) => { const a = activeOf(cur); return !a || a.batch_id !== batchId ? 'batch_moved' : a.state !== 'reserved' ? 'state_moved' : null; },",
+  "to": "(cur) => { const a = activeOf(cur); return !a ? 'batch_moved' : a.state !== 'reserved' ? 'state_moved' : null; },",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ISOLATION batch_id/claim",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 isolation (active.batch_id) claim"
+  ]
+ },
+ {
+  "id": "pay7-37",
+  "slice": "payouts-s7",
+  "label": "S7: refresh without the holder check",
+  "file": "payouts/pay-core.js",
+  "from": "    if (!held(cur, me)) { out.outcome = 'lease_lost'; return undefined; }\n    out.outcome = 'ok'; return { ...cur, lease: { ...cur.lease, expires_at: clock() + LEASE_MS } };",
+  "to": "    if (!(isObj(cur.lease) && cur.lease.inc === me.inc)) { out.outcome = 'lease_lost'; return undefined; }\n    out.outcome = 'ok'; return { ...cur, lease: { ...cur.lease, expires_at: clock() + LEASE_MS } };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^LEASE: STALE-REFRESH",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 STALE-REFRESH-HOLDER"
+  ]
+ },
+ {
+  "id": "pay7-53",
+  "slice": "payouts-s7",
+  "label": "S7: plan payload without state_ver",
+  "file": "tools/payout-pay-core.js",
+  "from": "state_ver: isObj(s) && Number.isSafeInteger(s.ver) ? s.ver : 0,",
+  "to": "state_ver: 0,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PLAN-REPLAY-RESERVE-CANCEL",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 PLAN-REPLAY-RESERVE-CANCEL"
+  ]
+ },
+ {
+  "id": "pay7-16",
+  "slice": "payouts-s7",
+  "label": "S7: «no manifest» treated as no documents",
+  "file": "payouts/pay-core.js",
+  "from": "  if (!isObj(b) || b.manifest === undefined) return 'doc_manifest_absent';\n  const m = b.manifest;\n  if (!isObj(m) || m.v !== SC.MANIFEST_V || m.complete !== true) return 'doc_manifest_invalid';\n  if (Object.keys(m).some((k) => !['v', 'complete', 'factura', 'ncs'].includes(k))) return 'doc_manifest_invalid';\n  if ('factura' in m && !isObj(m.factura)) return 'doc_manifest_invalid';\n  if ('ncs' in m && !(isObj(m.ncs) && Object.values(m.ncs).every(isObj))) return 'doc_manifest_invalid';\n  return null;\n}\n// §2.4 — the whole fiscal gate for ONE verified week ⇒ null (eligible) | code\nasync function weekGate(rd, b, payee, week) {\n  const mp = manifestProblem(b);\n  if (mp) return mp;\n  const d = BV.documentsOf(b);\n  if (d === null) return 'doc_manifest_absent';",
+  "to": "  if (!isObj(b)) return 'doc_manifest_absent';\n  const m = b.manifest;\n  if (!isObj(m) || m.v !== SC.MANIFEST_V || m.complete !== true) return 'doc_manifest_invalid';\n  if (Object.keys(m).some((k) => !['v', 'complete', 'factura', 'ncs'].includes(k))) return 'doc_manifest_invalid';\n  if ('factura' in m && !isObj(m.factura)) return 'doc_manifest_invalid';\n  if ('ncs' in m && !(isObj(m.ncs) && Object.values(m.ncs).every(isObj))) return 'doc_manifest_invalid';\n  return null;\n}\n// §2.4 — the whole fiscal gate for ONE verified week ⇒ null (eligible) | code\nasync function weekGate(rd, b, payee, week) {\n  const mp = manifestProblem(b);\n  if (mp) return mp;\n  const d = BV.documentsOf(b);\n  if (d === null) return null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GATE PRE-S8B",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 GATE PRE-S8B"
+  ]
+ },
+ {
+  "id": "pay7-33",
+  "slice": "payouts-s7",
+  "label": "S7: paid transaction without the inc check",
+  "file": "payouts/pay-core.js",
+  "from": "const paidTx = (me, { batchId, claimId, lastWeek, amount, lastPaid }, out) => accountingTx(me,\n  (cur) => {\n    const a = activeOf(cur);\n    if (!a || a.batch_id !== batchId) return 'batch_moved';\n    if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    if (!isObj(a.claim) || a.claim.claim_id !== claimId) return 'claim_moved';\n    const t = isObj(cur.totals) ? cur.totals : {};\n    if (!int((t.paid_obligations_cents || 0) + amount) || !int((t.disbursed_cents || 0) + amount)) return 'unsafe_integer';\n    return null;\n  },\n  (cur, ver) => { const t = isObj(cur.totals) ? cur.totals : {};\n    return { ...cur, active: null, paid_through: lastWeek,\n      totals: { paid_obligations_cents: (t.paid_obligations_cents || 0) + amount, disbursed_cents: (t.disbursed_cents || 0) + amount },\n      last_paid: lastPaid, last_terminal: { batch_id: batchId, outcome: 'paid', ver } }; }, out);",
+  "to": "const paidTx = (me, { batchId, claimId, lastWeek, amount, lastPaid }, out) => (cur) => accountingTx({ ...me, inc: isObj(cur) && isObj(cur.lease) ? cur.lease.inc : me.inc },\n  (cur) => {\n    const a = activeOf(cur);\n    if (!a || a.batch_id !== batchId) return 'batch_moved';\n    if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    if (!isObj(a.claim) || a.claim.claim_id !== claimId) return 'claim_moved';\n    const t = isObj(cur.totals) ? cur.totals : {};\n    if (!int((t.paid_obligations_cents || 0) + amount) || !int((t.disbursed_cents || 0) + amount)) return 'unsafe_integer';\n    return null;\n  },\n  (cur, ver) => { const t = isObj(cur.totals) ? cur.totals : {};\n    return { ...cur, active: null, paid_through: lastWeek,\n      totals: { paid_obligations_cents: (t.paid_obligations_cents || 0) + amount, disbursed_cents: (t.disbursed_cents || 0) + amount },\n      last_paid: lastPaid, last_terminal: { batch_id: batchId, outcome: 'paid', ver } }; }, out)(cur);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^STALE paid",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 STALE paid"
+  ]
+ },
+ {
+  "id": "pay7-34",
+  "slice": "payouts-s7",
+  "label": "S7: cancel transaction without the inc check",
+  "file": "payouts/pay-core.js",
+  "from": "const cancelTx = (me, { batchId }, out) => accountingTx(me,\n  (cur) => { const a = activeOf(cur); return !a || a.batch_id !== batchId ? 'batch_moved' : a.state !== 'reserved' || a.claim ? 'state_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'cancelled', ver } }), out);",
+  "to": "const cancelTx = (me, { batchId }, out) => (cur) => accountingTx({ ...me, inc: isObj(cur) && isObj(cur.lease) ? cur.lease.inc : me.inc },\n  (cur) => { const a = activeOf(cur); return !a || a.batch_id !== batchId ? 'batch_moved' : a.state !== 'reserved' || a.claim ? 'state_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'cancelled', ver } }), out)(cur);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^STALE cancel",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 STALE cancel"
+  ]
+ },
+ {
+  "id": "pay7-bnk",
+  "slice": "payouts-s7",
+  "label": "S7: a batch without a bound bank",
+  "file": "payouts/pay-core.js",
+  "from": "  if (!bank) return { outcome: 'blocked', code: 'bank_missing' };\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BANK-MISSING",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 BANK-MISSING"
+  ]
  }
 ]

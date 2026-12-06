@@ -634,6 +634,8 @@
   "payouts/pagos-core.js#adjRows>anon": "payouts",
   "payouts/pagos-core.js#summaryOf": "payouts",
   "payouts/pagos-core.js#<top>>anon": "payouts",
+  "payouts/pagos-core.js#<top>>anon>anon>anon": "payouts",
+  "payouts/pay-core.js#weekGate": "payouts",
   "payouts/pagos-functions.js#handler>anon": "payouts",
   "ledger/seal-run.js#sealAttempt>anon>anon": "payouts",
   "payouts/evidence-callables.js#correctCardConfirm": "payouts",

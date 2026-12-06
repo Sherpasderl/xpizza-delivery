@@ -33,107 +33,8 @@ const OPS = require('../ledger/ops');
 const MAP = require('../ledger/payee-map');
 const RC = require('../test/_payouts-recreate');   // the shared re-create transition (Codex #629)
 
-const stored = (v) => { if (v === null || typeof v !== 'object') return v; const o = {}; for (const [k, x] of Object.entries(v)) { const y = stored(x); if (y !== null && !(typeof y === 'object' && !Object.keys(y).length)) o[k] = y; } return o; };
-const T0 = Date.UTC(2026, 11, 7, 18); const H = 3600000; const DAY = 24 * H;
-const DRIVER = 'drv_ana'; const CENTRAL = 'disp_1'; const OWNER = 'owner@example.com';
-class HttpsError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
-const PAYEE = 'p_xpizza';
-const W = DL.weekOf(T0); const END = DL.weekBounds(W).end;
-const RATE = (bp) => ({ _default: { r1: { bp, effective_from: T0 - 60 * DAY } } });
-const ACCOUNT = '000123456789';   // the full account: must NEVER leave the server
-const PII = ['Ana', '50499990000', 'Palmira', 'casa azul', 'tkC1', ACCOUNT];
-
-// ── the world (seal-run.test.js helpers, verbatim) ───────────────────────────────────────────────────────────────────────────
-function placed(db, id, { method = 'cash', at = T0, mode = 'app', rid = 'x_pizza', lines = false } = {}) {
-  const ctx = P.storedCtx({ delivery_snapshot: { mode: 'delivery', policy_version: 1, km: 3.2, band: 1, promo: null }, delivery_cents: 4000, promo_discount_cents: 0, tip_cents: 1000 });
-  const bd = DW.withDelivery({ ctx }, { total_cents: 30000, subtotal_cents: 26087, tax_cents: 3913 });
-  const u = buildCreateOrderUpdates({ orderId: id, orderType: 'delivery', now: at, trackingToken: `tk${id}`, total: bd.total_cents / 100, lat: 14.07, lng: -87.19,
-    fields: { customer_name: 'Ana', customer_phone: '50499990000', items_text: '2x Margherita', notes: '', payment_method: method, address_detected: 'Col. Palmira', address_details: 'casa azul', address_area: 'Palmira' },
-    hubSnap: { hub_lat: 1, hub_lng: 2, restaurant_name: 'R', restaurant_phone: '1' }, restaurantId: rid, priceBreakdown: bd, facturaPriced: { items: null }, cashTenderedCents: method === 'cash' ? 50000 : null });
-  const rec = u[`orders/${id}`];
-  const m = LA.modeOf(mode === 'direct' ? { body: {}, clientHdr: {} } : { body: { entry_mode: 'app' }, clientHdr: { app: 'capp', deployment: 'orders-app' } });
-  const snap = LA.snapshotOf(rec, m, lines ? placedLinesOf(rec, rid, m) : null);
-  u[LA.allocPath(id)] = snap.lines ? { ...stored({ ...snap, lines: null }), lines: snap.lines } : stored(snap);   // RTDB keeps a dense array an array (this file's stored() maps objects only)
-  for (const [p, v] of Object.entries(u)) if (p.startsWith('orders/') || p.startsWith('ledger_alloc/')) db.setAt(p, p.startsWith('ledger_alloc/') && v.lines ? v : stored(v));
-  return rec;
-}
-// S8b-L: the order's priced lines through the REAL linesFor + pricedLinesOf over catalog-shaped tables (2 × Margherita, labelled), priced so
-// the cart equals the frozen food (the writer's binding)
-function placedLinesOf(rec, rid, m) {
-  const MP = require('../menu-pricing'); const food = PJ.foodParts(LA.snapshotOf(rec, m)).food; const price = food / 200;
-  assert.ok(Number.isInteger(price) && price > 0, 'premise: the frozen food prices two equal items');
-  const t = MP.attachTablesLabels(MP.attachTablesKeyMode({ restaurantId: rid, menu: { Margherita: price }, extras: {} }, 'name'), { Margherita: 'Pizza Margherita' });
-  const l = require('../ledger/alloc-lines').linesFor({ record: rec, items: [{ name: 'Margherita', qty: 2 }], restaurantId: rid, tables: t });
-  assert.ok(Array.isArray(l), 'premise: the real writer produced lines'); return l;
-}
-// every delivery is the REAL transition (Codex #630): the dispatcher-maintained driver record (Central writes it, with its name — the
-// canonical drivers/$uid validator), then the shared completeDelivery: the dispatcher ASSIGNS the task and the driver applies the FULL real
-// completion batch (test/_payouts-recreate.js — the SAME helper test:payouts-fiscal-rules runs under the canonical rules). No partial batch.
-async function delivered(db, id, at) {
-  if (!db.getAt(`drivers/${DRIVER}/name`)) await db.ref(`drivers/${DRIVER}`).update({ name: 'Repartidor Uno', status: 'available' });
-  await RC.completeDelivery({ dispatcherDb: db, driverDb: db, orderId: id, driverUid: DRIVER, assignedAt: at - H / 2, completedAt: at });
-}
-const callables = (db, c) => makeEvidenceCallables({ getDatabase: () => db, getAuth: () => ({ getUser: async () => ({ disabled: false }) }), HttpsError, assertDispatcherCaller, clock: () => c.t });
-const asCentral = { auth: { uid: CENTRAL, token: {} } };
-const project = async (db, c, id, bp = 1000) => { await RB.rebuildOrder(db, id, { settings: RATE(bp), now: c.t }); return db.getAt(`ledger/orders/${id}`); };
-async function cashOrder(db, c, id, { at = T0, handoff = true, rid = 'x_pizza', lines = false } = {}) {
-  placed(db, id, { at, rid, lines }); await stamp(db, id, at, rid); await delivered(db, id, at + H); c.t = at + 2 * H;
-  const total = PJ.foodParts(db.getAt(`ledger_alloc/${id}`)).total;
-  if (handoff) await callables(db, c).recordCashHandoff({ ...asCentral, data: { driver_uid: DRIVER, order_ids: [id], received_cents: total, handoff_id: `ho_${id}_000001` } });
-  await EV.runDeriver({ db, clock: () => c.t });
-  return project(db, c, id);
-}
-// the kitchen's daily #N, as allocateDisplayNumberOnSale composes it (index.js: decideDisplayNumber in the counter transaction, then the stamp)
-let draw = 100;
-async function stamp(db, id, at, rid = 'x_pizza') {
-  let n = null;
-  await db.ref(`counters/order_display_seq/${rid}/${hnDateISO(at)}`).transaction((cur) => { const d = decideDisplayNumber(cur, id, () => ++draw); n = d.number; return d.next === undefined ? undefined : d.next; });
-  await db.ref().update({ [`orders/${id}/display_number`]: n });
-}
-const handoff = async (db, c, id) => { const total = PJ.foodParts(db.getAt(`ledger_alloc/${id}`)).total; await callables(db, c).recordCashHandoff({ ...asCentral, data: { driver_uid: DRIVER, order_ids: [id], received_cents: total, handoff_id: `ho_${id}_000001` } }); await EV.runDeriver({ db, clock: () => c.t }); };
-const nightly = async (db, c, weekEnd) => { c.t = weekEnd + 3 * H; return RB.runNightly({ db, clock: () => c.t }, { slot: 'run' }); };
-// s8b: false = the ONE old-bundle seam (PLAN-payouts-s8b r5 §4) — the OLD-* cells keep their S11 expectations on a REAL pre-S8b seal
-const seal = (db, c, week, at, { s8b = true, payee = PAYEE } = {}) => { c.t = at; return SR.sealAttempt({ db, clock: () => c.t, s8b }, { payee, week }); };
-
-// THE world: X. Pizza's brand (legacy record) with its owner (CLI bootstrap) + a manager WITH the payouts key + one WITHOUT; the payee
-// map + record (S2); two evidenced cash orders on two days + one carried (no handoff); the nightly run; ONE committed seal of W.
-async function world({ readFail = () => false, setup = null, brands = null, s8b = true, onRead = null, onWrite = null, onTx = null, pre = null, tolerant = false, lines = false } = {}) {
-  const c = { t: T0 - 31 * DAY };
-  const db = makeHonestDb({ dispatchers: { [CENTRAL]: true },
-    brands: (brands && brands.brands) || { x_pizza: { name: 'X. Pizza', active: true, locations: { x_pizza: 'member' }, activation: { state: 'legacy', since: 1 } } },
-    restaurants: (brands && brands.restaurants) || { x_pizza: { identity: { name: 'X. Pizza' } } } },
-  { now: () => c.t, beforeRead: async (p) => { if (onRead) await onRead(p, db, c); if (readFail(p)) throw Object.assign(new Error('unavailable'), { code: 'unavailable' }); },
-    beforeWrite: async (p, v) => { if (onWrite && onWrite(p, v)) throw Object.assign(new Error('killed'), { code: 'killed' }); },
-    beforeTx: async (p) => { if (onTx && onTx(p)) throw Object.assign(new Error('killed'), { code: 'killed' }); } });
-  await MAPCORE.appendMap(db, { rid: 'x_pizza', payee: PAYEE, from: T0 - 30 * DAY }, OWNER, () => c.t);
-  if (pre) await pre(db, c);   // S8b: extra REAL-writer state recorded a month early (a second payee's map entry)
-  await MAPCORE.appendRev(db, PAYEE, { razon_social: 'Pizzas del Valle S. de R.L.', rtn: '08011999123456', address: 'Col. Palmira, Tegucigalpa', billing_email: 'pagos@xpizza.hn',
-    bank: { bank_name: 'BAC', account_type: 'ahorro', account_number: ACCOUNT, holder: 'Pizzas del Valle' } }, OWNER);
-  const cli = { kind: 'cli', operator: 'op' }; const deps = { db, now: () => c.t };
-  assert.deepStrictEqual(await R.mutateRoster(deps, 'x_pizza', cli, { type: 'bootstrap_owner', uid: 'ownerX1', profile: { name: 'Dueña', email: 'd@x.hn' } }), { ok: true, outcome: 'applied' });
-  const owner = { kind: 'owner', uid: 'ownerX1' };
-  await R.mutateRoster(deps, 'x_pizza', owner, { type: 'grant_manager', uid: 'mgrPay1', rids: ['x_pizza'] });
-  await R.mutateRoster(deps, 'x_pizza', owner, { type: 'update_manager', uid: 'mgrPay1', rids: ['x_pizza'], can_edit_menu: false, can_read_payouts: true });   // C1's writer
-  await R.mutateRoster(deps, 'x_pizza', owner, { type: 'grant_manager', uid: 'mgrNo01', rids: ['x_pizza'] });
-  c.t = T0;
-  if (setup) await setup(db, c, deps);   // #599 fold: extra REAL-writer state before the week's orders
-  db.setAt('ledger_settings/commission', RATE(1000));
-  db.setAt(`${SR.ROOT}/live_from/${PAYEE}`, DL.weekBounds(W).start);
-  await cashOrder(db, c, 'C1', { at: T0, lines });
-  await cashOrder(db, c, 'C2', { at: T0 + DAY });
-  await cashOrder(db, c, 'C3', { at: T0 + DAY, handoff: false });
-  await nightly(db, c, END);
-  const s = await seal(db, c, W, END + 5 * H, { s8b });
-  // tolerant: the cell asserts the seal's outcome itself, under its own marker (#621-8: a mutant dies at the cell's assertion, not here)
-  if (!tolerant) assert.strictEqual(s.outcome, 'committed', 'premise: W committed by the REAL seal');
-  return { c, db, obligation: s.obligation_cents, sealed: s };
-}
-const TOKENS = { ownerX1: { uid: 'ownerX1' }, mgrPay1: { uid: 'mgrPay1' }, mgrNo01: { uid: 'mgrNo01' }, mgrLate: { uid: 'mgrLate' }, stranger: { uid: 'strang01' }, customer: { uid: 'cust0001', customer: true } };
-const verifyIdToken = async (t) => { if (!TOKENS[t]) throw new Error('bad'); return TOKENS[t]; };
-const req = (who, query = {}) => ({ method: 'GET', query, get: (h) => (h.toLowerCase() === 'authorization' && who ? `Bearer ${who}` : undefined) });
-const call = (db, c, core, who, query) => PC[core]({ db, verifyIdToken, now: () => c.t, log: { error() {}, warn() {}, log() {} } }, req(who, query));
-const foodOf = (db, id) => PJ.foodParts(db.getAt(`ledger_alloc/${id}`)).food;
-const noLeak = (body, label) => { const s = JSON.stringify(body); for (const p of PII) assert.ok(!s.includes(p), `${label}: «${p}» leaked`); };
+// the shared payouts world (MOVED to test/_payouts-world.js for S7 — rule 4; the helpers are unchanged)
+const { stored, T0, H, DAY, DRIVER, CENTRAL, OWNER, HttpsError, PAYEE, W, END, RATE, ACCOUNT, PII, placed, placedLinesOf, delivered, callables, asCentral, project, cashOrder, stamp, handoff, nightly, seal, world, TOKENS, verifyIdToken, req, call, foodOf, noLeak, FW, ISS, CAI, RENDERER_V, SAR, SAR_NC, online, activateCai, job, queueAll, queue, bound, nextOf, fiscalAlerts, cancel, multiweek } = require('../test/_payouts-world');
 
 let shared = null;
 const W0 = async () => (shared || (shared = await world()));
@@ -356,12 +257,13 @@ test('DIGEST-STABLE: the stored form is idempotent and the build-time digest IS 
 });
 
 // ── getPagos ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-test('GP-WEEKS: the committed week, total = the verified obligation; the header bank MASKED; payment null (S7); no PII', async () => {
+test('GP-WEEKS: the committed week, total = the verified obligation; the header bank MASKED; each week\'s OWN payment (S7: open, its Friday); top-level payment null (Q3); no PII', async () => {
   const { c, db, obligation } = await W0();
   const r = await call(db, c, 'getPagosCore', 'ownerX1', { payee_id: PAYEE });
   assert.strictEqual(r.status, 200);
   const { start, end } = DL.weekBounds(W);
-  assert.deepStrictEqual(r.body.weeks, [{ week_id: W, range_from: start, range_to: end, total_cents: obligation, orders: 2, carried_count: 1 }]);   // kills_with: pay11-gp-weeks
+  assert.deepStrictEqual(r.body.weeks, [{ week_id: W, range_from: start, range_to: end, held: false, total_cents: obligation, orders: 2, carried_count: 1,
+    payment: { state: 'open', obligation_cents: obligation, pay_on: require('./pay-calendar').payOn(W), paid_at: null } }]);   // kills_with: pay11-gp-weeks
   assert.deepStrictEqual(r.body.header, { razon_social: 'Pizzas del Valle S. de R.L.', bank: { bank_name: 'BAC', account_type: 'ahorro', account_last4: '6789', holder: 'Pizzas del Valle' } });
   assert.deepStrictEqual([r.body.payment, r.body.next_before_week], [null, null]);
   noLeak(r.body, 'getPagos');   // kills_with: pay11-gp-mask
@@ -397,7 +299,7 @@ test('ST-SUMMARY: the summary = the verified statement components; total = oblig
   assert.deepStrictEqual(r.body.carried, { count: 1, food_cents: null, to_week_id: DL.nextWeek(W), orders: [{ order_ref: 'C3', order_no: db.getAt('orders/C3/display_number'), reason: 'evidence_held' }], next_cursor: null });   // kills_with: pay11-st-carried
   // S8b (r5 §7.1, additive): the week's commission is invoiced on ONE factura, PENDING (RENDERER_V null ⇒ never numbered); no NC
   const factura = { doc_ref: SC.docKeyOf('factura', PAYEE, W), doc_type: 'factura', status: 'pending', number: null, total_cents: k1.commission + k1.isv + k2.commission + k2.isv, issued_at: null, original: null };
-  assert.deepStrictEqual([r.body.adjustments, r.body.adjustments_next_cursor, r.body.documents, r.body.payment], [[], null, { factura, ncs: [], ncs_next_cursor: null }, null]);
+  assert.deepStrictEqual([r.body.adjustments, r.body.adjustments_next_cursor, r.body.documents, r.body.payment], [[], null, { factura, ncs: [], ncs_next_cursor: null }, { opening_cents: 0, opening_week_id: null, movements_cents: obligation, sent: [], closing_cents: obligation }]);   // S7: the Conciliación card
   assert.strictEqual(r.body.published_at, db.getAt(`${SR.ROOT}/payees/${PAYEE}/chain/${W}/committed_at`));
   noLeak(r.body, 'getStatement');
   assert.ok(JSON.stringify(r.body).length <= 10240, '≤ ~10 KB');
@@ -418,7 +320,7 @@ test('OLD-ST-SUMMARY (S8b r5 §7.1: a PRE-S8b bundle keeps the S11 contract): th
   const sealed = db.getAt(`${SR.ROOT}/bundle/${PAYEE}/${W}/${db.getAt(`${SR.ROOT}/payees/${PAYEE}/chain/${W}/build_id`)}/carried/C3`);
   assert.deepStrictEqual([sealed.reason, typeof sealed.detail], ['evidence_held', 'string'], 'premise: the seal carried C3 with a reason AND an internal detail');
   assert.deepStrictEqual(r.body.carried, { count: 1, food_cents: null, to_week_id: DL.nextWeek(W), orders: [{ order_ref: 'C3', order_no: db.getAt('orders/C3/display_number'), reason: 'evidence_held' }], next_cursor: null });   // kills_with: pay11-st-carried
-  assert.deepStrictEqual([r.body.adjustments, r.body.adjustments_next_cursor, r.body.documents, r.body.payment], [[], null, null, null]);
+  assert.deepStrictEqual([r.body.adjustments, r.body.adjustments_next_cursor, r.body.documents, r.body.payment], [[], null, null, { opening_cents: 0, opening_week_id: null, movements_cents: obligation, sent: [], closing_cents: obligation }]);   // S7: the Conciliación card (pre-S8b bundles too)
   assert.strictEqual(r.body.published_at, db.getAt(`${SR.ROOT}/payees/${PAYEE}/chain/${W}/committed_at`));
   noLeak(r.body, 'getStatement');
   assert.ok(JSON.stringify(r.body).length <= 10240, '≤ ~10 KB');
@@ -704,39 +606,6 @@ test('FD-404: a document of another week, an unknown key, and any key on a pre-S
 });
 
 // ══ PAYOUTS S8b — the fiscal issue worker (payouts/fiscal-worker.js, r5 §5) ══════════════════════════════════════════════════════════
-// The enabled path (`rendererV: 'v1'`, the issuer's real RENDERER_RE) is what S8c switches on; it runs here through the REAL issuer and an
-// ACTIVE CAI version made by the owner's REAL activation core (tools/sherpa-cai-core.activate). Production passes RENDERER_V = null.
-const FW = require('./fiscal-worker');
-const ISS = require('../fiscal/sherpa-issuer');
-const CAI = require('../tools/sherpa-cai-core');
-const { RENDERER_V } = require('../fiscal/render/version');
-const SAR = (o = {}) => ({ cai: 'A1B2C3-D4E5F6-A1B2C3-D4E5F6-A1B2C3-D4', prefix: '000-001-01', range_start: 1, range_end: 500, fecha_limite: '2027-06-30',
-  issuer: { razon_social: 'Sherpa Test S. de R.L.', rtn: '08019999999999', address: 'Tegucigalpa' }, ...o });   // shape-valid test SAR data
-const SAR_NC = (o = {}) => SAR({ prefix: '000-001-03', ...o });
-// the SDK's .info/connected (the issuer never STARTS a transaction offline): connected, as sherpa-issuer.test's world
-const online = (db) => { const ref = db.ref.bind(db); db.ref = (p) => (p === '.info/connected' ? { on: (ev, cb) => { cb({ val: () => true }); return cb; }, off: () => {} } : ref(p)); return db; };
-const activateCai = (db, c, docType, cv, version) => CAI.activate(db, { docType, cv, version }, OWNER, () => c.t);
-// ONE scheduled worker: the same invocation renews its own lease pass after pass (WORKER-LEASE drives a foreign one explicitly)
-const job = (db, c, o = {}) => FW.runFiscalJob({ db, clock: () => c.t, invocationId: 'inv-test', ...o });
-const queueAll = (db) => db.getAt(FW.QUEUE) || {};
-// the LIVE queue: a tombstone { done, inc, tried_at: −1 } is the worker's own fence record (#621-3), never a queued document
-const queue = (db) => Object.fromEntries(Object.entries(queueAll(db)).filter(([, q]) => !(q && q.done === true)));
-const bound = (db) => db.getAt(`${ISS.NODE}/bound`) || {};
-const nextOf = (db, type, cv) => db.getAt(`${ISS.NODE}/types/${type}/versions/${cv}/next`);
-const fiscalAlerts = (db) => Object.keys(db.getAt('dispatcher_alerts') || {}).filter((k) => k.startsWith('fiscal_issue_')).sort();
-// the four-document real-writer sequence (#621 fold): factura W (C1, C2) → NC W+1 vs W (C1 CANCELLED from delivered — a dispatcher write the
-// canonical rules permit for a cash order: test:payouts-fiscal-rules R1) → factura W+2 (D1, a new cash order) → NC W+3 vs W+2 (D1 cancelled).
-// Every order is charged ONCE and every reduction is its WHOLE charge (a cancel is permanent: R2) — no rule is bypassed.
-const cancel = async (db, c, id, wk) => { c.t = DL.weekBounds(wk).start + DAY; await db.ref(`orders/${id}`).update({ status: 'cancelled', cancelled_at: c.t }); };
-async function multiweek(o = {}) {
-  const w = await world(o); const { c, db } = w;
-  const W1 = DL.nextWeek(W); const W2 = DL.nextWeek(W1); const W3 = DL.nextWeek(W2);
-  const sealWeek = async (wk) => { const e = DL.weekBounds(wk).end; await nightly(db, c, e); assert.strictEqual((await seal(db, c, wk, e + 5 * H)).outcome, 'committed', `premise: ${wk}`); };
-  await cancel(db, c, 'C1', W1); await sealWeek(W1);
-  await cashOrder(db, c, 'D1', { at: DL.weekBounds(W2).start + DAY }); await sealWeek(W2);
-  await cancel(db, c, 'D1', W3); if (o.extraW3) await o.extraW3(db, c, W3); await sealWeek(W3);
-  return { ...w, W1, W2, W3 };
-}
 
 test('RENDERER-HOLD (r5 §5.3, advisor ruling #612-7): production RENDERER_V is null ⇒ the worker publishes, VERIFIES and holds every document renderer_not_ready — no issuer call, no number, no alert', async () => {
   assert.strictEqual(RENDERER_V, null, 'premise: S8b ships with no renderer version');

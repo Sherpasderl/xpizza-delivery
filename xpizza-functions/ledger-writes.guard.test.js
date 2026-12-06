@@ -42,6 +42,9 @@ const ALLOW = {   // file → reviewed sites (S1)
   // ONE fenced transaction on that node (the lease incarnation, Codex #621-3)
   'ledger/bundle-verify.js': 1,
   'payouts/fiscal-worker.js': 1,
+  // PAYOUTS S7 (PLAN-payouts-s7-FINAL §2.1): the pay ROOT constant 'ledger/payout/pay' + its header comment; every write is ONE fenced
+  // transaction on ledger/payout/pay/{payee}/state, or an op through ops.createOp (the disbursement writer is tools/payout-pay-core.js)
+  'payouts/pay-core.js': 2,
 };
 const found = {};
 for (const f of files) {

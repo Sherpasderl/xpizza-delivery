@@ -26,6 +26,8 @@ const F1 = require('../brands/brand-model');
 const { payoutsReadAt } = require('./pagos-access');
 const BV = require('../ledger/bundle-verify');
 const FV = require('../fiscal/binding-verify');
+const PC = require('./pay-core');
+const PCAL = require('./pay-calendar');
 
 const ROOT = 'ledger/payout';
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -142,6 +144,38 @@ async function verifiedBundle(db, payee, week, entry, rids) {
   if (BV.documentsOf(v.bundle) === 'bad') throw err(503, 'bundle_mismatch');   // an unknown manifest version: fail closed
   return v.bundle;
 }
+// ── S7 (PLAN-payouts-s7-FINAL §2.11): the pay state, read as ONE consistent version ────────────────────────────────────────────
+// 1. state (ver v1) · 2. the archives it references for the asked weeks · 3. state.ver again: equal ⇒ answer; moved ⇒ redo ONCE; moved
+// again ⇒ 503 busy_retry. Only S7's accounting transactions move ver, so an answer never mixes two versions.
+async function paySnapshot(db, payee, readWith) {
+  for (let i = 0; i < 2; i++) {
+    const s = await val(db, `${PC.P(payee)}/state`);
+    const v1 = isObj(s) && Number.isSafeInteger(s.ver) ? s.ver : 0;
+    const out = await readWith(isObj(s) ? s : {});
+    const v2 = await val(db, `${PC.P(payee)}/state/ver`);
+    if ((Number.isSafeInteger(v2) ? v2 : 0) === v1) return out;
+  }
+  throw err(503, 'busy_retry');
+}
+// week W's OWN payment under state s: paid (W ≤ paid_through: its mark, or the last batch whose marks may still be pending), reserved
+// (in the active batch, whatever its state: confirming and held show as reserved), else open. A mark is trusted ONLY under paid_through.
+async function paymentOf(db, payee, s, week, obligation) {
+  const pt = typeof s.paid_through === 'string' ? s.paid_through : null;
+  let state = 'open'; let paidAt = null;
+  if (pt && week <= pt) {
+    const m = await val(db, `${PC.P(payee)}/weeks/${week}`);
+    const lp = isObj(s.last_paid) ? s.last_paid : null;
+    if (isObj(m) && Number.isSafeInteger(m.paid_at)) paidAt = m.paid_at;
+    else if (lp && typeof lp.first_week === 'string' && lp.first_week <= week && week <= lp.last_week && Number.isSafeInteger(lp.paid_at)) paidAt = lp.paid_at;
+    else throw err(503, 'unavailable');   // paid, but neither its mark nor the last batch names it: never guessed
+    state = 'paid';
+  } else {
+    const a = PC.activeOf(s);
+    if (a && isObj(a.weeks) && Object.prototype.hasOwnProperty.call(a.weeks, week)) state = 'reserved';
+  }
+  return { state, obligation_cents: obligation, pay_on: PCAL.payOn(week), paid_at: paidAt };
+}
+
 // S8b: a stated order's frozen sale (r5 §3) ⇒ { day, at, method } | null
 const saleIn = (b, id) => { const o = isObj(b.orders) && isObj(b.orders[id]) ? b.orders[id] : null; return o && isObj(o.sale) ? o.sale : null; };
 const atOf = (s) => (s && Number.isSafeInteger(s.at) ? s.at : null);
@@ -235,11 +269,23 @@ const getPagosCore = core(async ({ db }, ctx, query, now) => {
       const b = await verifiedBundle(db, payee, w, entry, span.adm.rids);
       const st = isObj(b.statement) ? b.statement : {};
       const { start, end } = DL.weekBounds(w);
-      weeks.push({ week_id: w, range_from: start, range_to: end, total_cents: b.obligation_cents,
+      weeks.push({ week_id: w, range_from: start, range_to: end, held: false, total_cents: b.obligation_cents, payment: null,
         orders: Object.values(isObj(st.branches) ? st.branches : {}).reduce((s, x) => s + ((x && x.orders) || 0), 0),
         carried_count: Object.keys(isObj(b.carried) ? b.carried : {}).length });
     }
     if (more) break;
+  }
+  const pays = await paySnapshot(db, payee, (s) => Promise.all(weeks.map((x) => paymentOf(db, payee, s, x.week_id, x.total_cents))));
+  weeks.forEach((x, i) => { x.payment = pays[i]; });
+  // the HELD row (O-2; advisor 12-05): the week right after the chain head, overdue and not committed, admitted like any week (its own
+  // W.end), first page only. Every money field is null — never 0: nothing about that week is known yet.
+  if (before === null) {
+    const lf = await val(db, `${ROOT}/live_from/${payee}`);
+    const next = range ? DL.nextWeek(range.head) : (Number.isSafeInteger(lf) ? DL.weekOf(lf) : null);
+    if (next && SC.overdue(next, now) && !(await entryOf(db, payee, next)) && (await A.admit(payee, DL.weekBounds(next).end)).ok) {
+      const { start, end } = DL.weekBounds(next);
+      weeks.unshift({ week_id: next, range_from: start, range_to: end, held: true, total_cents: null, orders: null, carried_count: null, payment: null });
+    }
   }
   const rec = REC.currentRev(await val(db, `${REC.NODE}/${payee}/revs`));
   const m = REC.masked(rec);
@@ -253,13 +299,34 @@ async function weekBundle(db, ctx, payee, week, now) {
   if (!a.ok) throw err(403, 'no_access');
   const entry = await entryOf(db, payee, week);
   if (!entry) throw err(404, 'not_found');
-  return { b: await verifiedBundle(db, payee, week, entry, a.rids), entry };
+  return { b: await verifiedBundle(db, payee, week, entry, a.rids), entry, rids: a.rids };
 }
 
 // a page of an IMMUTABLE list (the verified bundle never changes) by offset cursor (Codex #599 P3)
 const offsetOf = (x, len) => { if (x === undefined) return 0; if (typeof x !== 'string' || !/^\d{1,6}$/.test(x) || Number(x) > len) throw err(400, 'bad_query'); return Number(x); };
 const pageOf = (list, off, limit) => { const rows = list.slice(off, off + limit); return { rows, next_cursor: off + rows.length < list.length ? String(off + rows.length) : null }; };
 const PARTS = new Set(['adjustments', 'carried', 'ncs']);
+
+// the «Conciliación» card of W (§2.11): opening = Σ the obligations of the UNPAID weeks < W (the chain between paid_through and W,
+// limitToFirst(13); > 12 ⇒ 503), each through its own verified bundle under W's admitted rids; movements = W's obligation; sent = W's own
+// obligation when W is paid; closing = opening + movements − sent, so closing(W) = opening(next week).
+async function conciliacion(db, payee, week, obligation, rids) {
+  return paySnapshot(db, payee, async (s) => {
+    const pt = typeof s.paid_through === 'string' ? s.paid_through : null;
+    const before = DL.prevWeek(week);
+    const rows = pt && pt >= before ? [] : await PC.chainAfter(db, payee, pt, before);
+    if (rows.length > PC.MAX_UNPAID) throw err(503, 'unavailable');
+    let opening = 0; const contributing = [];
+    for (const { week: w, entry } of rows) {
+      const ob = await verifiedBundle(db, payee, w, entry, rids);
+      opening += ob.obligation_cents; contributing.push(w);
+    }
+    const pay = await paymentOf(db, payee, s, week, obligation);
+    const sent = pay.state === 'paid' ? [{ amount_cents: obligation, paid_at: pay.paid_at }] : [];
+    return { opening_cents: opening, opening_week_id: contributing.length === 1 ? contributing[0] : null, movements_cents: obligation, sent,
+      closing_cents: opening + obligation - sent.reduce((t, x) => t + x.amount_cents, 0) };
+  });
+}
 
 // ── 3. getStatement({ payee_id, week_id, part?, cursor?, limit ≤ 50 }) ───────────────────────────────────────────────────────────
 // without `part`: the summary (whole) + the FIRST page of adjustments and carried orders; with `part`: one more page of that list
@@ -269,7 +336,7 @@ const getStatementCore = core(async ({ db }, ctx, query, now) => {
   if (part !== null && !PARTS.has(part)) throw err(400, 'bad_query');
   const limit = part === null ? MAX_ROWS : intOf(query.limit, MAX_ROWS, MAX_ROWS);
   if (part === null && (query.cursor !== undefined || query.limit !== undefined)) throw err(400, 'bad_query');
-  const { b, entry } = await weekBundle(db, ctx, payee, week, now);
+  const { b, entry, rids } = await weekBundle(db, ctx, payee, week, now);
   const st = isObj(b.statement) ? b.statement : {}; const t = isObj(st.totals) ? st.totals : {};
   if (rp(t) !== b.obligation_cents) throw err(503, 'bundle_mismatch');
   const adj = adjustmentsOf(Object.values(isObj(b.applications) ? b.applications : {}).filter(isObj));
@@ -300,9 +367,10 @@ const getStatementCore = core(async ({ db }, ctx, query, now) => {
   const summary = { food_cents: t.food || 0, orders: branches.reduce((s, x) => s + x.orders, 0), branches: branches.length, commission_cents: t.commission || 0,
     isv_cents: t.isv || 0, card_fee_cents: t.fee || 0, offer_credit_cents: t.offer_credit || 0, adjustments_cents: (t.dispute_credit || 0) + (t.other || 0),
     adjustments_count: adj.length, total_cents: b.obligation_cents, factura_no: factura && factura.status === 'issued' ? factura.number : null };
+  const payment = await conciliacion(db, payee, week, b.obligation_cents, rids);
   const { start, end } = DL.weekBounds(week);
   return reply(200, { week_id: week, range_from: start, range_to: end, published_at: Number.isSafeInteger(entry.committed_at) ? entry.committed_at : null,
-    summary, branches, adjustments, adjustments_next_cursor: ap.next_cursor, carried, documents, payment: null });
+    summary, branches, adjustments, adjustments_next_cursor: ap.next_cursor, carried, documents, payment });
 });
 
 // ── 4. getStatementOrders({ payee_id, week_id, rid, cursor?, limit ≤ 50 }) ────────────────────────────────────────────────────────

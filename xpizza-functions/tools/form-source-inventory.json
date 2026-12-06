@@ -2401,6 +2401,7 @@
     "xpizza-functions/ledger/seal-run.test.js",
     "xpizza-functions/pay-rate.test.js",
     "xpizza-functions/payouts/pagos-reads.test.js",
+    "xpizza-functions/payouts/pay.test.js",
     "xpizza-functions/ratings/rating-v2.test.js",
     "xpizza-functions/sequencing/tracker-parity.test.js",
     "xpizza-functions/test/brands-rules.emulator.test.js",
@@ -2438,6 +2439,7 @@
     "xpizza-functions/contract/token.guard.test.js",
     "xpizza-functions/contract/tracer.test.js",
     "xpizza-functions/payouts/pagos-reads.test.js",
+    "xpizza-functions/payouts/pay.test.js",
     "xpizza-functions/test/payouts-fiscal-rules.emulator.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js"
@@ -2665,6 +2667,7 @@
   "xpizza-functions/test/_kds-sdk-loader.mjs",
   "xpizza-functions/test/_marketing-price-seed.js",
   "xpizza-functions/test/_payouts-recreate.js",
+  "xpizza-functions/test/_payouts-world.js",
   "xpizza-functions/test/_rtdb-race-harness.js",
   "xpizza-functions/test/_s2core-harness.js",
   "xpizza-functions/test/_s2core-scale.js",
@@ -3395,6 +3398,8 @@
   "payouts/pagos-access.js",
   "payouts/pagos-core.js",
   "payouts/pagos-functions.js",
+  "payouts/pay-calendar.js",
+  "payouts/pay-core.js",
   "payouts/seal-function.js",
   "phone-countries.js",
   "phone/e164.js",
@@ -8495,9 +8500,7 @@
   },
   "ledger/bundle-verify.js": {
    "pins": [],
-   "lifts": [
-    "xpizza-functions/ledger-writes.guard.test.js"
-   ]
+   "lifts": []
   },
   "ledger/capture-evidence.js": {
    "pins": [],
@@ -9094,9 +9097,7 @@
   },
   "payouts/fiscal-worker.js": {
    "pins": [],
-   "lifts": [
-    "xpizza-functions/ledger-writes.guard.test.js"
-   ]
+   "lifts": []
   },
   "payouts/functions.js": {
    "pins": [],
@@ -9113,6 +9114,16 @@
   "payouts/pagos-functions.js": {
    "pins": [],
    "lifts": []
+  },
+  "payouts/pay-calendar.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/pay-core.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/ledger-writes.guard.test.js"
+   ]
   },
   "payouts/seal-function.js": {
    "pins": [],

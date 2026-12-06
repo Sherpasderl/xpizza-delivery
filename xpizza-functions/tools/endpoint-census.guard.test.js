@@ -107,6 +107,9 @@ const D = {
     // PAYOUTS S8 — the owner's CAI activation CLI (dry run unless --apply): requireProject({ requireFlag: true }), then parseArgs, then the
     // verified-owner gate (tools/payout-owner-gate.js), all before any client
     'sherpa-cai',
+    // PAYOUTS S7 — the owner's payout CLIs (dry run unless --apply --plan): the stated-project check, requireProject({ requireFlag: true }),
+    // then parseArgs, then the verified-owner gate (tools/payout-owner-gate.js), all before any client (tools/payout-pay-core.js runCli)
+    'payout-batch', 'payout-confirm',
     // D4-c2b operator CLIs — requireProject({ requireFlag: true }): --project mandatory, an inherited project variable alone refuses
     'ack-identity-finding', 'record-evidence-boundary',
     // per-product extras gate 0: the READ-ONLY live export (active version + public menu) for the advisor's parity run
