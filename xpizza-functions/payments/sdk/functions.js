@@ -25,6 +25,8 @@ const depsFor = (name) => {
   const db = getDatabase();
   const verifyIdToken = (t) => require('firebase-admin/auth').getAuth().verifyIdToken(t);
   if (PSP_HANDLERS.has(name)) return { ...require('./deps').productionDeps(db), verifyIdToken };
+  // S-1 (Codex #698 P2-3): readiness gets SECRET-FREE deps — it reads SDK_PP_CONFIG itself, only after its admin check
+  if (name === 'sdkConfigReadiness') return { db, verifyIdToken };
   const EP = require('./endpoints');
   let sender = null; try { sender = EP.parseSender(SDK_OTP_SENDER.value()); } catch (_) { sender = null; }
   return { db, clock: () => Date.now(), verifyIdToken, senderConfig: () => sender };

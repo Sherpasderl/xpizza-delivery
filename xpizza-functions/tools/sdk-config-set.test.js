@@ -101,16 +101,25 @@ const ADC = (rt) => ({ type: 'authorized_user', client_id: 'cid.apps.googleuserc
       await assert.rejects(p, (e) => e.code === 'cancelled', `S1-14: ${label} cancels`);
       assert.deepStrictEqual([t.raw, t.isRaw, o.text], [[true, false], false, 's: \n'], `S1-14: the terminal is always restored (${label})`);
     }
+    // Codex #698 P3: a failure DURING setup (after raw mode is on) still restores the terminal and removes every listener
+    for (const [label, over] of [['resume() throws', (t) => { t.resume = () => { throw new Error('boom'); }; }], ['a listener cannot be added', (t) => { t.on = () => { throw new Error('boom'); }; }]]) {
+      const t = fake(); over(t); const o = sink();
+      await assert.rejects(hiddenPrompt('s: ', { input: t, output: o }), (e) => e && e.code === 'failed', `S1-14: a setup failure rejects as failed (${label})`);
+      assert.deepStrictEqual([t.raw, t.isRaw, t.listenerCount('data'), t.listenerCount('end'), process.listenerCount('SIGINT')], [[true, false], false, 0, 0, 0], `S1-14: the terminal is restored on a thrown setup (${label})`);
+    }
     assert.strictEqual(process.listenerCount('SIGINT'), 0, 'S1-14: no SIGINT listener left behind');
   });
 
   // ═══ S1-13d: every unsafe launch is refused before any input (a FIXED literal list) ═══
   await cell('S1-13d: unsafe diagnostics fail before secret input', async () => {
-    const ENV_CASES = [['NODE_DEBUG', 'https'], ['NODE_DEBUG', ''], ['NODE_OPTIONS', '--no-warnings'], ['DEBUG', '*'], ['GOOGLE_SDK_NODE_LOGGING', '*'], ['GAXIOS_DEBUG', '1'], ['SSLKEYLOGFILE', 'KEYLOGFILE_PATH'], ['NODE_V8_COVERAGE', 'COVDIR']];
+    const ENV_CASES = [['NODE_DEBUG', 'https'], ['NODE_DEBUG', ''], ['NODE_OPTIONS', '--no-warnings'], ['DEBUG', '*'], ['GOOGLE_SDK_NODE_LOGGING', '*'], ['GAXIOS_DEBUG', '1'], ['SSLKEYLOGFILE', 'KEYLOGFILE_PATH'], ['NODE_V8_COVERAGE', 'COVDIR'],
+      ['GOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES', '1']];   // Codex #698 P2-2: a credential helper may never be executed
     const FLAG_CASES = [['--inspect=0', '--inspect'], ['--inspect-brk=0', '--inspect-brk'], ['--heapsnapshot-signal=SIGUSR2', '--heapsnapshot-signal'], ['--heapsnapshot_signal=SIGUSR2', '--heapsnapshot-signal'],
       ['--heapsnapshot-near-heap-limit=1', '--heapsnapshot-near-heap-limit'], ['--abort-on-uncaught-exception', '--abort-on-uncaught-exception'], ['--abort_on_uncaught_exception', '--abort-on-uncaught-exception'],
       ['--report-on-signal', '--report-on-signal'], ['--report-uncaught-exception', '--report-uncaught-exception'], ['--prof', '--prof'], ['--trace-warnings', '--trace-warnings'], ['--trace_uncaught', '--trace-uncaught'],
-      ['--tls-keylog=KEYLOG', '--tls-keylog'], ['--diagnostic-dir=DIAG', '--diagnostic-dir'], ['--heap-prof', '--heap-prof'], ['--cpu-prof', '--cpu-prof']];
+      ['--tls-keylog=KEYLOG', '--tls-keylog'], ['--diagnostic-dir=DIAG', '--diagnostic-dir'], ['--heap-prof', '--heap-prof'], ['--cpu-prof', '--cpu-prof'],
+      // Codex #698 P1: the heap-snapshot family the old prefix list missed, both spellings — and a harmless flag: the tool accepts NO flag at all
+      ['--heap-snapshot-on-oom', '--heap-snapshot-on-oom'], ['--heap_snapshot_on_gc=1', '--heap-snapshot-on-gc'], ['--no-deprecation', '--no-deprecation']];
     const S = SENT(); const keys = answers(S);
     const check = (r, name, label) => {
       assert.strictEqual(r.status, 2, `S1-13d: unsafe diagnostics fail before secret input (${label}: exit ${r.status}; ${r.stderr.slice(0, 160)})`);
@@ -137,7 +146,8 @@ const ADC = (rt) => ({ type: 'authorized_user', client_id: 'cid.apps.googleuserc
     const sh = path.join(FN, 'tools', 'sdk-config-set.sh');
     const on = spawnSync('/bin/sh', ['-c', `ulimit -c unlimited 2>/dev/null || exit 9; exec /bin/sh '${sh}'`], { encoding: 'utf8', env: SAFE_ENV(), input: '' });
     if (on.status !== 9) assert.deepStrictEqual([on.status, /core dumps are on/.test(on.stderr), /mode: |terminal/.test(on.stderr)], [2, true, false], `S1-13d: unsafe diagnostics fail before secret input (core dumps on: ${on.stderr.slice(0, 120)})`);
-    const off = spawnSync('/bin/sh', ['-c', `ulimit -c 0; exec /bin/sh '${sh}'`], { encoding: 'utf8', env: SAFE_ENV(), input: '' });
+    const cbox = sandbox(); const cpath = path.join(cbox.home, 'adc.json'); fs.writeFileSync(cpath, JSON.stringify(ADC('r_sh')));   // an allowed source (#698 P2-2)
+    const off = spawnSync('/bin/sh', ['-c', `ulimit -c 0; exec /bin/sh '${sh}'`], { encoding: 'utf8', env: { ...SAFE_ENV(), GOOGLE_APPLICATION_CREDENTIALS: cpath }, input: '' });
     assert.deepStrictEqual([off.status, /run this in your own terminal/.test(off.stderr)], [2, true], `S1-13d: core dumps off ⇒ the tool runs (and, with no terminal, refuses there: ${off.stderr.slice(0, 120)})`);
   });
 
@@ -162,6 +172,29 @@ const ADC = (rt) => ({ type: 'authorized_user', client_id: 'cid.apps.googleuserc
       if (label === 'a validation refusal') assert.ok(/\nrefused: malformed\n$/.test(r.stderr), `S1-13: the refusal names only its reason (${JSON.stringify(r.stderr.slice(-80))})`);
       scan([['stdout', r.stdout], ['stderr', r.stderr], ...r.files], [S, payloadOf(keys.length === 9 ? keys : good), AT, RT], `S1-13: the secret appears nowhere (${label})`);
       assert.strictEqual(r.report && r.report.unhandled, 0, `S1-13b: SDK diagnostics disclose no payload (no unhandled rejection, ${label})`);
+    }
+    // Codex #698 P2-2: the credential SOURCE is allowlisted before the first prompt (authorized_user | service_account) — an executable
+    // external account (its helper is a child process) never runs, with or without GOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES
+    const EXT = { type: 'external_account', audience: '//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/p/providers/q', subject_token_type: 'urn:ietf:params:oauth:token-type:jwt', token_url: 'https://sts.googleapis.com/v1/token', credential_source: { executable: { command: '/bin/echo S1EXEC', timeout_millis: 5000 } } };
+    for (const [label, adc, env, re] of [
+      ['an executable external account, executables allowed', EXT, { GOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES: '1' }, /GOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES/],
+      ['an executable external account', EXT, {}, /^credentials: /m],
+      ['no credential source at all', null, {}, /^credentials: /m],
+      ['a credentials file that is not an object', 'NOT AN OBJECT', {}, /^credentials: /m],
+    ]) {
+      const r = await launch({ keys: good, net: 'adapter:ok', adc, env: { S1_RUNNER_ATOKEN: AT, ...env } });
+      assert.ok(r.report && r.report.spawned.length === 0, `S1-13: no child process — checked first: a spawn also fails the exit code (${label})`);
+      assert.strictEqual(r.status, 2, `S1-13: an unvetted credential source is refused before the prompt (${label}: exit ${r.status}; ${r.stderr.slice(-160)})`);
+      assert.ok(re.test(r.stderr) && !/mode: /.test(r.stderr) && r.report.rawCalls.length === 0 && !r.report.loaded.some((m) => /google-auth-library|hidden-prompt/.test(m)), `S1-13: an unvetted credential source is refused before the prompt (${label}: ${JSON.stringify(r.stderr.slice(-120))})`);
+      scan([['stdout', r.stdout], ['stderr', r.stderr], ...r.files], [S, AT], `S1-13: the secret appears nowhere (${label})`);
+    }
+    { // the other allowed source: a service account key (signed JWT) writes like a user login — no child process
+      const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }); const PK = privateKey.export({ type: 'pkcs8', format: 'pem' });
+      const SA = { type: 'service_account', project_id: 'xpizza-delivery', private_key_id: 'k1', private_key: PK, client_email: 's1-test@xpizza-delivery.iam.gserviceaccount.com', token_uri: 'https://oauth2.googleapis.com/token' };
+      const r = await launch({ keys: good, net: 'adapter:ok', adc: SA, env: { S1_RUNNER_ATOKEN: AT } });
+      assert.ok(r.report && r.report.spawned.length === 0, 'S1-13: no child process — checked first: a spawn also fails the exit code (a service account)');
+      assert.strictEqual(r.status, 0, `S1-13: a service account key is an allowed source (exit ${r.status}; ${r.stderr.slice(-160)})`);
+      scan([['stdout', r.stdout], ['stderr', r.stderr], ...r.files], [S, payloadOf(good), AT, PK.split('\n')[1]], 'S1-13: the secret appears nowhere (a service account)');
     }
   });
 

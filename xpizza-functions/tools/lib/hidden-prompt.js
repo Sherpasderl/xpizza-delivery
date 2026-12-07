@@ -19,7 +19,7 @@ function hiddenPrompt(label, { input = process.stdin, output = process.stderr } 
       process.removeListener('SIGINT', onSigint);
       try { input.setRawMode(wasRaw); } catch (_) { /* the terminal is gone */ }
       if (typeof input.pause === 'function') input.pause();
-      output.write('\n');
+      try { output.write('\n'); } catch (_) { /* the output is gone */ }
       if (err) { buf = ''; reject(err); } else { const v = buf; buf = ''; resolve(v); }
     };
     const cancelled = () => Object.assign(new Error('cancelled'), { code: 'cancelled' });
@@ -36,12 +36,15 @@ function hiddenPrompt(label, { input = process.stdin, output = process.stderr } 
     }
     const onEnd = () => finish(cancelled());
     const onSigint = () => finish(cancelled());
-    output.write(label);
-    input.setRawMode(true);
-    input.on('data', onData);
-    input.on('end', onEnd);
-    process.on('SIGINT', onSigint);
-    if (typeof input.resume === 'function') input.resume();
+    // Codex #698 P3: the setup is INSIDE the cleanup boundary — a throw after raw mode is on still restores the terminal and every listener
+    try {
+      output.write(label);
+      input.setRawMode(true);
+      input.on('data', onData);
+      input.on('end', onEnd);
+      process.on('SIGINT', onSigint);
+      if (typeof input.resume === 'function') input.resume();
+    } catch (_) { finish(Object.assign(new Error('failed'), { code: 'failed' })); }
   });
 }
 module.exports = { hiddenPrompt };

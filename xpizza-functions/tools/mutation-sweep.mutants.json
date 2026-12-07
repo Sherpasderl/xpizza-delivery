@@ -50028,6 +50028,21 @@
   ]
  },
  {
+  "id": "s1cfg-14",
+  "slice": "s1cfg",
+  "label": "readiness gets the shared deps again (a secret is read before the admin check, Codex #698 P2-3)",
+  "file": "payments/sdk/functions.js",
+  "from": "  if (name === 'sdkConfigReadiness') return { db, verifyIdToken };\n",
+  "to": "",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-12x: the REAL export refuses before any secret read"
+  ]
+ },
+ {
   "id": "s1tool-01",
   "slice": "s1tool",
   "label": "NODE_DEBUG is not refused",
@@ -50062,8 +50077,8 @@
   "slice": "s1tool",
   "label": "--tls-keylog is not refused",
   "file": "tools/sdk-config-set.js",
-  "from": "'--trace', '--tls-keylog', ",
-  "to": "'--trace', ",
+  "from": "  if (execArgv.length) return",
+  "to": "  if (execArgv.some((a) => !/^--tls[-_]keylog/.test(a))) return",
   "command": [
    "node",
    "tools/sdk-config-set.test.js"
@@ -50212,8 +50227,8 @@
   "slice": "s1tool",
   "label": "the tool lets google-auth-library look the project up (it spawns gcloud)",
   "file": "tools/sdk-config-set.js",
-  "from": "{ ...authOptions, projectId: PROJECT, scopes:",
-  "to": "{ ...authOptions, scopes:",
+  "from": "credentials: vet.credentials, projectId: PROJECT, scopes:",
+  "to": "credentials: vet.credentials, scopes:",
   "command": [
    "node",
    "tools/sdk-config-set.test.js"
@@ -50250,6 +50265,51 @@
   ],
   "kills_with": [
    "a .sh file must be SCANNED"
+  ]
+ },
+ {
+  "id": "s1tool-16",
+  "slice": "s1tool",
+  "label": "the launch guard goes back to a flag denylist (the heap-snapshot family slips through, Codex #698 P1)",
+  "file": "tools/sdk-config-set.js",
+  "from": "  if (execArgv.length) return `run without ${normalizeOption(execArgv[0])}`;",
+  "to": "  for (const a of execArgv) { const n = normalizeOption(a); if (/^--(inspect|heapsnapshot|abort-on-uncaught-exception|report|prof|trace|tls-keylog|diagnostic-dir|heap-prof|cpu-prof)/.test(n)) return `run without ${n}`; }",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13d: unsafe diagnostics fail before secret input"
+  ]
+ },
+ {
+  "id": "s1tool-17",
+  "slice": "s1tool",
+  "label": "any credential type is accepted (an executable external account reaches google-auth, Codex #698 P2-2)",
+  "file": "tools/sdk-config-set.js",
+  "from": "CRED_TYPES.includes(j.type) ? { credentials: j }",
+  "to": "j.type ? { credentials: j }",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13: an unvetted credential source is refused before the prompt"
+  ]
+ },
+ {
+  "id": "s1tool-18",
+  "slice": "s1tool",
+  "label": "a prompt setup failure escapes the cleanup boundary (Codex #698 P3)",
+  "file": "tools/lib/hidden-prompt.js",
+  "from": "    } catch (_) { finish(Object.assign(new Error('failed'), { code: 'failed' })); }\n",
+  "to": "    } catch (e) { throw e; }\n",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-14: a setup failure rejects as failed"
   ]
  },
  {

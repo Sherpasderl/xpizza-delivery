@@ -153,6 +153,30 @@ const T0 = 1_700_000_000_000;
       assert.deepStrictEqual([r.json.parsed, r.json.reason, r.json.mode, r.json.namespace], [false, 'malformed', null, null], 'S1-12: unparsed ⇒ no mode / namespace');
     });
   });
+  // Codex #698 P2-3: the REAL exported function (functions.js → its own deps → endpoints), NO injected handler deps. Only the platform
+  // boundary is replaced: the database (the same honest world) and Auth (the SAME token table as S1-12: an unknown token is rejected).
+  // Every secret read is counted: a SecretParam's value() (any secret) and the readiness classifier's read of SDK_PP_CONFIG
+  await cell('S1-12x: the REAL export refuses before any secret read', async () => {
+    const H = require('./config-health'); const SP = Object.getPrototypeOf(require('./secrets').SDK_PP_CONFIG);
+    const realValue = SP.value; const realRead = H.readSecretResult; let reads = [];
+    SP.value = function value() { reads.push(this.name); return realValue.call(this); };
+    H.readSecretResult = (p) => { reads.push(`classify:${p && p.name}`); return realRead(p); };
+    const ADB = require('firebase-admin/database'); const AAU = require('firebase-admin/auth'); const gd = ADB.getDatabase; const ga = AAU.getAuth;
+    const world = readyWorld(); ADB.getDatabase = () => world; AAU.getAuth = () => ({ verifyIdToken });
+    try {
+      await withEnv('SDK_PP_CONFIG', J(GOOD), () => withEnv('SDK_OTP_SENDER', J({ instance_id: 'i1', token: 't1' }), async () => {
+        reads = []; require('./secrets').SDK_OTP_SENDER.value(); H.readSecretResult(require('./secrets').SDK_PP_CONFIG);
+        assert.deepStrictEqual(reads, ['SDK_OTP_SENDER', 'classify:SDK_PP_CONFIG'], 'premise: the counter sees both kinds of secret read');
+        const fn = fresh('./functions').sdkConfigReadiness;
+        for (const [label, headers, st] of [['no credential', {}, 401], ['a bad token', { authorization: 'Bearer nope' }, 401], ['a customer token', { authorization: 'Bearer tk_customer' }, 403], ['not an admin', { authorization: 'Bearer tk_staff' }, 403]]) {
+          reads = [];
+          const r = await httpCall(fn, { headers });
+          assert.strictEqual(r.status, st, `S1-12x: the REAL export answers ${st} (${label})`);
+          assert.deepStrictEqual(reads, [], `S1-12x: the REAL export refuses before any secret read (${label}: read ${reads.join(', ')})`);
+        }
+      }));
+    } finally { SP.value = realValue; H.readSecretResult = realRead; ADB.getDatabase = gd; AAU.getAuth = ga; }
+  });
   await cell('S1-12b: readiness requires parsed config and the printed version', async () => {
     const { readinessGate } = require('./config-health');
     const A = { parsed: true, reason: 'ok', mode: 'production', namespace: 'prod', latest_version: 7, latest_state: 'ENABLED', admission: 'operator_only' };
