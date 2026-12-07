@@ -198,6 +198,25 @@ const ADC = (rt) => ({ type: 'authorized_user', client_id: 'cid.apps.googleuserc
     }
   });
 
+  // ═══ S1-13f (Codex #701 P2): google-auth-library also honours a lowercase google_application_credentials — any case variant of
+  // the name other than the exact uppercase one is refused at launch, so the selector and the library can never pick different files ═══
+  await cell('S1-13f: a case-variant credentials variable is refused before the prompt', async () => {
+    const S = SENT(); const AT = `S1AUTHSENTINEL${crypto.randomBytes(6).toString('hex')}`; const RT = `S1REFRESH${crypto.randomBytes(6).toString('hex')}`;
+    const EXT = { type: 'external_account', audience: '//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/p/providers/q', subject_token_type: 'urn:ietf:params:oauth:token-type:jwt', token_url: 'https://sts.googleapis.com/v1/token', credential_source: { executable: { command: '/bin/echo S1EXEC', timeout_millis: 5000 } } };
+    for (const name of ['google_application_credentials', 'Google_Application_Credentials']) {
+      const box = sandbox();
+      fs.mkdirSync(path.join(box.home, '.config', 'gcloud'), { recursive: true });
+      fs.writeFileSync(path.join(box.home, '.config', 'gcloud', 'application_default_credentials.json'), JSON.stringify(ADC(RT)));   // a well-known user ADC exists
+      const other = path.join(box.home, 'other.json'); fs.writeFileSync(other, JSON.stringify(EXT));   // the file the variant names
+      const r = await launch({ keys: answers(S), net: 'adapter:ok', box, env: { S1_RUNNER_ATOKEN: AT, [name]: other } });
+      assert.ok(r.report && r.report.spawned.length === 0, `S1-13: no child process — checked first: a spawn also fails the exit code (${name})`);
+      assert.strictEqual(r.status, 2, `S1-13f: a case-variant credentials variable is refused before the prompt (${name}: exit ${r.status}; ${r.stderr.slice(-120)})`);
+      assert.ok(r.stderr.includes(`unset ${name} and run again`) && !/mode: /.test(r.stderr) && r.report.rawCalls.length === 0 && !r.report.loaded.some((m) => /google-auth-library|hidden-prompt/.test(m)), `S1-13f: a case-variant credentials variable is refused before the prompt (${name}: ${JSON.stringify(r.stderr.slice(-120))})`);
+      assert.ok(!r.stderr.includes(other), `S1-13f: never the value (${name})`);
+      scan([['stdout', r.stdout], ['stderr', r.stderr], ...r.files], [S, AT, RT], `S1-13: the secret appears nowhere (${name})`);
+    }
+  });
+
   // ═══ S1-13c: the real default transport, a synthetic ADC token ═══
   await cell('S1-13c: transport diagnostics disclose no credentials', async () => {
     const S = SENT(); const AT = `S1AUTHSENTINEL${crypto.randomBytes(6).toString('hex')}`; const RT = `S1REFRESH${crypto.randomBytes(6).toString('hex')}`;

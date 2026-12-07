@@ -50313,6 +50313,21 @@
   ]
  },
  {
+  "id": "s1tool-19",
+  "slice": "s1tool",
+  "label": "a lowercase google_application_credentials is not refused (the selector and google-auth pick different files, Codex #701)",
+  "file": "tools/sdk-config-set.js",
+  "from": "  for (const k of Object.keys(env)) if (k !== CRED_ENV && k.toUpperCase() === CRED_ENV) return `unset ${k} and run again`;\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13f: a case-variant credentials variable is refused before the prompt"
+  ]
+ },
+ {
   "id": "s1a-12",
   "slice": "s1a",
   "label": "the S-1 inverse restores a different line",

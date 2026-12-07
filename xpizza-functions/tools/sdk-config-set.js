@@ -16,8 +16,12 @@ const UNSAFE = Object.freeze({
   env: Object.freeze(['NODE_DEBUG', 'NODE_OPTIONS', 'DEBUG', 'GOOGLE_SDK_NODE_LOGGING', 'GAXIOS_DEBUG', 'SSLKEYLOGFILE', 'NODE_V8_COVERAGE', 'GOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES']),
 });
 const normalizeOption = (a) => String(a).split('=')[0].replace(/_/g, '-');
+const CRED_ENV = 'GOOGLE_APPLICATION_CREDENTIALS';
 function launchRefusal(env = process.env, execArgv = process.execArgv) {
   for (const k of UNSAFE.env) if (Object.prototype.hasOwnProperty.call(env, k)) return `unset ${k} and run again`;
+  // Codex #701: google-auth-library also honours a lowercase google_application_credentials — any case variant other than the exact
+  // uppercase name is refused, so the credential selector (0b) and the library can never pick different files
+  for (const k of Object.keys(env)) if (k !== CRED_ENV && k.toUpperCase() === CRED_ENV) return `unset ${k} and run again`;
   if (execArgv.length) return `run without ${normalizeOption(execArgv[0])}`;   // no flag is allowed: the next diagnostic spelling cannot slip through
   return null;
 }
