@@ -907,6 +907,26 @@
       ".read": false,
       ".write": false
     },
+    "disputes": {
+      ".read": false,
+      ".write": false,
+      ".indexOn": [
+        "pending_by",
+        "review_since",
+        "init_pending_since",
+        "init_held_since",
+        "unposted_since",
+        "held_conflict_since",
+        "decided_at"
+      ]
+    },
+    "dispute_uploads": {
+      ".read": false,
+      ".write": false,
+      ".indexOn": [
+        "sweep_due_at"
+      ]
+    },
     "payment_attempts": {
       ".read": false,
       ".write": false,

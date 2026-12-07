@@ -45,4 +45,5 @@ function makeGcsSigner(storage) {
   };
 }
 
-module.exports = { buildUploadGrant, makeGcsSigner, uploadObjectPath, UPLOAD_MAX_BYTES, UPLOAD_URL_TTL_MS, ALLOWED_CONTENT_TYPES };
+// extensionHeadersFor: PAYOUTS S10 (dispute photos, PLAN-payouts-s10-FINAL §2.8) signs its create-only PUT with the SAME headers
+module.exports = { buildUploadGrant, makeGcsSigner, uploadObjectPath, extensionHeadersFor, UPLOAD_MAX_BYTES, UPLOAD_URL_TTL_MS, ALLOWED_CONTENT_TYPES };

@@ -82,6 +82,9 @@ const RULINGS = {
   "stats/stats-api.js|ordersCsv|q.endBefore(toMs).limitToFirst(ORDERS_CSV_PAGE)": { path: "", note: "orders ROOT query (ancestor), clean (RG-ANC)" },
   "stats/stats-job.js|readOrdersBounded|q": { path: "", note: "orders ROOT query (ancestor), clean (RG-ANC)" },
   "superseded-capture.js|pagedPass|q.limitToFirst(PAGE + 1)": { path: "", note: "payment_attempts ROOT query (ancestor), clean (RG-ANC)" },
+  "payouts/dispute-core.js|anyRow|q.limitToFirst(1)": { path: OUT_OF_SCOPE, note: "disputes ROOT query (PAYOUTS S10, DM.ROOT): not a gated family" },
+  "payouts/dispute-core.js|(top)|qq.limitToLast(CAP.page + 1)": { path: OUT_OF_SCOPE, note: "disputes ROOT query (PAYOUTS S10, DM.ROOT): not a gated family" },
+  "payouts/dispute-core.js|(top)|qq.limitToFirst(CAP.page + 2)": { path: OUT_OF_SCOPE, note: "disputes ROOT query (PAYOUTS S10, DM.ROOT): not a gated family" },
   // readCursor(ref): one of the four cursor refs (catalog_ctx_cursor/{rid}, catalog_ctx_restaurant_cursor, catalog_ctx_verify_cursor/{rid},
   // catalog_ctx_verify_restaurant_cursor) — audit row 8 / plan row 17
   'catalog/identity-record-writer.js|readCursor|ref': { path: 'catalog_ctx_cursor/{}' },

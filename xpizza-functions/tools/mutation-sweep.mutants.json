@@ -52742,5 +52742,1024 @@
   "kills_with": [
    "🔴 REMINDER-CONFIRMING"
   ]
+ },
+ {
+  "id": "s10-01",
+  "slice": "payouts-s10",
+  "label": "window + 15 d",
+  "file": "payouts/dispute-model.js",
+  "from": "const WINDOW_MS = 14 * DAY;",
+  "to": "const WINDOW_MS = 15 * DAY;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-WINDOW:",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 the 14 d edge"
+ },
+ {
+  "id": "s10-02",
+  "slice": "payouts-s10",
+  "label": "window instant captured before the transaction",
+  "file": "payouts/dispute-core.js",
+  "from": "  let out = { code: 'unavailable' };\n  await db.ref(pathOf(id)).transaction((cur) => {\n    const t = clock();",
+  "to": "  let out = { code: 'unavailable' };\n  const t0 = clock();\n  await db.ref(pathOf(id)).transaction((cur) => {\n    const t = t0;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-WINDOW-RETRY",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 OPEN-WINDOW-RETRY"
+ },
+ {
+  "id": "s10-03",
+  "slice": "payouts-s10",
+  "label": "positive delta accepted",
+  "file": "payouts/dispute-model.js",
+  "from": "  if (!(SC.rpOf(a.delta) < 0)) return null;\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-NOT-REVERSAL",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 OPEN-POSITIVE-DELTA"
+ },
+ {
+  "id": "s10-04",
+  "slice": "payouts-s10",
+  "label": "non-reversal accepted",
+  "file": "payouts/dispute-model.js",
+  "from": "a.family !== 'reversal' || ",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-NOT-REVERSAL",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 OPEN-NOT-REVERSAL"
+ },
+ {
+  "id": "s10-05",
+  "slice": "payouts-s10",
+  "label": "bundle verification bypassed",
+  "file": "payouts/pagos-core.js",
+  "from": "  if (!v.ok) throw v.code === 'not_found' ? err(404, 'not_found') : err(503, 'bundle_mismatch');",
+  "to": "  if (!v.ok && v.code === 'not_found') throw err(404, 'not_found');\n  if (!v.ok) v.bundle = (await db.ref(`${ROOT}/bundle/${payee}/${week}/${entry.build_id}`).once('value')).val();",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-UNVERIFIED-BUNDLE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 OPEN-UNVERIFIED-BUNDLE"
+ },
+ {
+  "id": "s10-06",
+  "slice": "payouts-s10",
+  "label": "attributed-rid check dropped",
+  "file": "payouts/dispute-model.js",
+  "from": " || typeof a.rid !== 'string' || !rids.has(a.rid)) return null;",
+  "to": " || typeof a.rid !== 'string') return null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-RID-UNADMITTED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 OPEN-RID-UNADMITTED"
+ },
+ {
+  "id": "s10-07",
+  "slice": "payouts-s10",
+  "label": "admission after the bundle read",
+  "file": "payouts/pagos-core.js",
+  "from": "  const a = await admission(db, ctx, now).admit(payee, DL.weekBounds(week).end);\n  if (!a.ok) throw err(403, 'no_access');\n  const entry = await entryOf(db, payee, week);",
+  "to": "  const entry = await entryOf(db, payee, week);\n  if (entry) await BV.readVerified(db, payee, week, entry);\n  const a = await admission(db, ctx, now).admit(payee, DL.weekBounds(week).end);\n  if (!a.ok) throw err(403, 'no_access');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-ADMISSION",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 no read before admission"
+ },
+ {
+  "id": "s10-08",
+  "slice": "payouts-s10",
+  "label": "create overwrites",
+  "file": "payouts/dispute-core.js",
+  "from": "    if (cur !== null) { out = { code: 'already_disputed'",
+  "to": "    if (false) { out = { code: 'already_disputed'",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-ONCE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 OPEN-ONCE"
+ },
+ {
+  "id": "s10-09",
+  "slice": "payouts-s10",
+  "label": "cancelled without a stamp RETURNS 404",
+  "file": "payouts/dispute-core.js",
+  "from": "  const eligibility = DM.eligibilityOf(ev);\n",
+  "to": "  const eligibility = DM.eligibilityOf(ev);\n  if (ev.status === 'cancelled' && !ev.stamp) throw PG.err(404, 'not_disputable');\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CANCELLED-NO-STAMP-REVIEW",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 CANCELLED-NO-STAMP-REVIEW"
+ },
+ {
+  "id": "s10-10",
+  "slice": "payouts-s10",
+  "label": "missing stamp ⇒ 404 (not review)",
+  "file": "payouts/dispute-core.js",
+  "from": "  const eligibility = DM.eligibilityOf(ev);\n",
+  "to": "  const eligibility = DM.eligibilityOf(ev);\n  if (!ev.stamp && ev.status !== 'cancelled') throw PG.err(404, 'not_disputable');\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^MISSING-EVIDENCE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 MISSING-EVIDENCE"
+ },
+ {
+  "id": "s10-11",
+  "slice": "payouts-s10",
+  "label": "contradictory ⇒ ok",
+  "file": "payouts/dispute-model.js",
+  "from": "stamp !== '' && FULFILLED.has(status) ? 'ok' : 'review';",
+  "to": "stamp !== '' && (FULFILLED.has(status) || status === 'cancelled') ? 'ok' : 'review';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CONTRADICTORY",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 CONTRADICTORY"
+ },
+ {
+  "id": "s10-12",
+  "slice": "payouts-s10",
+  "label": "the attribution lock removed from the rules",
+  "file": "../xpizza-reference/database.rules.json",
+  "from": "\"delivered_by_uid\": {\n          \".validate\": \"newData.val() === data.val()\"",
+  "to": "\"delivered_by_uid\": {\n          \".validate\": \"true\"",
+  "command": [
+   "npm",
+   "run",
+   "test:dispute-rules"
+  ],
+  "kills_with": "🔴 RULE-CREATE-REFUSED: a dispatcher cannot create the stamp"
+ },
+ {
+  "id": "s10-13",
+  "slice": "payouts-s10",
+  "label": "admin deadline check removed",
+  "file": "payouts/dispute-core.js",
+  "from": "      if (cur.eligibility === 'ok' && !(Number.isSafeInteger(cur.decide_by) && t <= cur.decide_by)) { res = { status: 409, error: 'expired' }; return undefined; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ADMIN-AFTER-DEADLINE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 ADMIN-AFTER-DEADLINE"
+ },
+ {
+  "id": "s10-14",
+  "slice": "payouts-s10",
+  "label": "admin instant captured before the transaction",
+  "file": "payouts/dispute-core.js",
+  "from": "  let res = { status: 503, error: 'unavailable' };\n  await db.ref(pathOf(id)).transaction((cur) => {\n    if (cur === null) { res = { status: 404, error: 'not_found' }; return null; }\n    const t = clock();",
+  "to": "  let res = { status: 503, error: 'unavailable' };\n  const t0 = clock();\n  await db.ref(pathOf(id)).transaction((cur) => {\n    if (cur === null) { res = { status: 404, error: 'not_found' }; return null; }\n    const t = t0;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ADMIN-PAUSED-ACROSS-DEADLINE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 ADMIN-PAUSED-ACROSS-DEADLINE"
+ },
+ {
+  "id": "s10-15",
+  "slice": "payouts-s10",
+  "label": "`state === pending` check removed (deadline predicates passing)",
+  "file": "payouts/dispute-core.js",
+  "from": "    if (cur.state !== 'pending') { res = { status: 409, error: 'already_decided' }; return undefined; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ADMIN-CONCURRENT",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 ADMIN-CONCURRENT"
+ },
+ {
+  "id": "s10-16",
+  "slice": "payouts-s10",
+  "label": "the driver-record check removed",
+  "file": "payouts/dispute-core.js",
+  "from": "    return acc.val() === null && drv.val() === null;",
+  "to": "    return true;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^INDEPENDENT-DELIVERING-ADMIN",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 INDEPENDENT-DELIVERING-ADMIN"
+ },
+ {
+  "id": "s10-17",
+  "slice": "payouts-s10",
+  "label": "admin gate bypassed",
+  "file": "payouts/dispute-core.js",
+  "from": "    const a = await GATE.admit({ verifyIdToken: deps.verifyIdToken, db: deps.db }, req);\n    if (a.fail) return a.fail;",
+  "to": "    const a = { uid: (await deps.verifyIdToken(String(req.get('authorization')).slice(7))).uid };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NON-ADMIN",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 NON-ADMIN"
+ },
+ {
+  "id": "s10-18",
+  "slice": "payouts-s10",
+  "label": "gate copied instead of forwarded",
+  "file": "delivery/pricing-admin-core.js",
+  "from": "const { admit } = require('../lib/platform-admin-gate');",
+  "to": "const admit = (...a) => require('../lib/platform-admin-gate').admit(...a);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GATE-SHARED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 GATE-BYTE-EQUAL"
+ },
+ {
+  "id": "s10-19",
+  "slice": "payouts-s10",
+  "label": "SLA `recognized_at` = run time",
+  "file": "payouts/dispute-core.js",
+  "from": "const recognizedAt = mode === 'sla' ? cur.decide_by : t;",
+  "to": "const recognizedAt = t;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SLA-WON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SLA-WON"
+ },
+ {
+  "id": "s10-20",
+  "slice": "payouts-s10",
+  "label": "SLA margin dropped",
+  "file": "payouts/dispute-core.js",
+  "from": "const MARGIN_MS = 5 * MIN;",
+  "to": "const MARGIN_MS = 0;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SLA-WON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SLA-MARGIN: + 4 min nothing"
+ },
+ {
+  "id": "s10-21",
+  "slice": "payouts-s10",
+  "label": "SLA query without `startAt(1)`",
+  "file": "payouts/dispute-core.js",
+  "from": "orderByChild('pending_by').startAt(1).endBefore(clock()",
+  "to": "orderByChild('pending_by').startAt(null).endBefore(clock()",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SLA-STARVATION",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SLA-STARVATION"
+ },
+ {
+  "id": "s10-23",
+  "slice": "payouts-s10",
+  "label": "`pending_by` kept after a decision",
+  "file": "payouts/dispute-core.js",
+  "from": "    delete n.pending_by; delete n.review_since;",
+  "to": "    delete n.review_since;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SLA-STALE-CANDIDATE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SLA-STALE-CANDIDATE: pending_by removed with the decision"
+ },
+ {
+  "id": "s10-24",
+  "slice": "payouts-s10",
+  "label": "SLA query limit dropped",
+  "file": "payouts/dispute-core.js",
+  "from": ".endBefore(clock() - MARGIN_MS + 1).limitToFirst(CAP.sla)",
+  "to": ".endBefore(clock() - MARGIN_MS + 1)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SLA-STARVATION",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SLA-STARVATION"
+ },
+ {
+  "id": "s10-25",
+  "slice": "payouts-s10",
+  "label": "repair query without the index",
+  "file": "payouts/dispute-core.js",
+  "from": "orderByChild('init_pending_since').startAt(1).limitToFirst(CAP.repair)",
+  "to": "orderByKey().limitToFirst(CAP.repair)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REPAIR-PAGE-2",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 REPAIR-PAGE-2"
+ },
+ {
+  "id": "s10-26",
+  "slice": "payouts-s10",
+  "label": "poster re-derives the instruction",
+  "file": "payouts/dispute-core.js",
+  "from": "  const { family: _f, ...body } = rec.credit.instruction;",
+  "to": "  const { family: _f, ...body } = instructionOf(id, rec, rec.decided_at);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SLA-WON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 POST-FROZEN"
+ },
+ {
+  "id": "s10-27",
+  "slice": "payouts-s10",
+  "label": "poster marks before the op",
+  "file": "payouts/dispute-core.js",
+  "from": "  const r = await OPS.createOp(db, 'dispute_credit', id, body);\n  await markPosted(db, id, r.outcome, clock);",
+  "to": "  await markPosted(db, id, 'created', clock);\n  const r = await OPS.createOp(db, 'dispute_credit', id, body);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^POST-CRASH-OP-LOST",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 POST-CRASH: a mark never precedes the op"
+ },
+ {
+  "id": "s10-28",
+  "slice": "payouts-s10",
+  "label": "conflict acknowledged as posted",
+  "file": "payouts/dispute-core.js",
+  "from": "    conflict = opOutcome === 'conflict';",
+  "to": "    conflict = false;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^POST-CONFLICT",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 POST-CONFLICT"
+ },
+ {
+  "id": "s10-29",
+  "slice": "payouts-s10",
+  "label": "conflict stays in the unposted index",
+  "file": "payouts/dispute-core.js",
+  "from": "    const n = { ...cur }; delete n.unposted_since;",
+  "to": "    const n = { ...cur }; if (opOutcome !== 'conflict') delete n.unposted_since;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^POST-CONFLICT",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 POST-CONFLICT"
+ },
+ {
+  "id": "s10-30",
+  "slice": "payouts-s10",
+  "label": "loser invokes the poster",
+  "file": "payouts/dispute-core.js",
+  "from": "  if (r.status !== 200) return reply(r.status, { error: r.error });\n  if (r.won)",
+  "to": "  if (r.status !== 200) { const d0 = await val(db, pathOf(id)); if (d0) await OPS.createOp(db, 'dispute_credit', id, (({ family: _x, ...q }) => q)(instructionOf(id, d0, clock()))); return reply(r.status, { error: r.error }); }\n  if (r.won)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^LOSER-NO-POST",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 LOSER-NO-POST"
+ },
+ {
+  "id": "s10-31",
+  "slice": "payouts-s10",
+  "label": "credit from the live order, not the bundle delta",
+  "file": "payouts/dispute-core.js",
+  "from": "  const ev = await DM.readDeliveryEvidence(db, ch.order_id);",
+  "to": "  ch.amount_cents = Math.round(Number((await db.ref(`orders/${ch.order_id}/total`).once('value')).val() || 0) * 100);\n  const ev = await DM.readDeliveryEvidence(db, ch.order_id);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ADMIN-WON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 ADMIN-WON amount (the bundle delta)"
+ },
+ {
+  "id": "s10-32",
+  "slice": "payouts-s10",
+  "label": "lost writes a credit",
+  "file": "payouts/dispute-core.js",
+  "from": "    if (outcome === 'won') {\n      const recognizedAt",
+  "to": "    if (outcome === 'won' || outcome === 'lost') {\n      const recognizedAt",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ADMIN-LOST",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 LOST-NOTHING"
+ },
+ {
+  "id": "s10-33",
+  "slice": "payouts-s10",
+  "label": "the admin note in the merchant read",
+  "file": "payouts/dispute-core.js",
+  "from": "code: isObj(d.decision) && typeof d.decision.code === 'string' ? d.decision.code : null, photo });",
+  "to": "code: isObj(d.decision) && typeof d.decision.code === 'string' ? d.decision.code : null, photo, admin_note: isObj(d.decision) ? d.decision.note : null });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CHARGE-FIELD",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 MERCHANT-NO-NOTE"
+ },
+ {
+  "id": "s10-34",
+  "slice": "payouts-s10",
+  "label": "evidence field outside the whitelist (customer phone)",
+  "file": "payouts/dispute-core.js",
+  "from": "    charge, timeline, tickets, driver_first_name, previous_first_names:",
+  "to": "    charge, timeline, tickets, customer_phone: await val(db, `orders/${d.order_id}/customer_phone`), driver_first_name, previous_first_names:",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^EVIDENCE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 Privacy: the whitelist"
+ },
+ {
+  "id": "s10-36",
+  "slice": "payouts-s10",
+  "label": "`decided_at` not written with `decision`",
+  "file": "payouts/dispute-core.js",
+  "from": "decision: { by, at: t, code, ...(note ? { note } : {}) }, decided_at: t };",
+  "to": "decision: { by, at: t, code, ...(note ? { note } : {}) } };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ADMIN-WON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 RESOLVED-30D: decided_at with the decision"
+ },
+ {
+  "id": "s10-37",
+  "slice": "payouts-s10",
+  "label": "photo bound without the payee check",
+  "file": "payouts/dispute-photo.js",
+  "from": "u.dispute_id === w.disputeId && u.payee === w.payee && u.charge_id",
+  "to": "u.dispute_id === w.disputeId && u.charge_id",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PHOTO-OTHER-PAYEE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 PHOTO-OTHER-PAYEE"
+ },
+ {
+  "id": "s10-38",
+  "slice": "payouts-s10",
+  "label": "photo bound without the sniff",
+  "file": "payouts/dispute-photo.js",
+  "from": "  if (sniffed !== u.type) return { ok: false, code: 'photo_type_mismatch' };\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PHOTO-OTHER-PAYEE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 PHOTO-TYPE-MISMATCH"
+ },
+ {
+  "id": "s10-40",
+  "slice": "payouts-s10",
+  "label": "a driver-record read failure treated as no record",
+  "file": "payouts/dispute-core.js",
+  "from": "    return acc.val() === null && drv.val() === null;\n  } catch (_) { return false; }",
+  "to": "    return acc.val() === null && drv.val() === null;\n  } catch (_) { return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^INDEPENDENT-READ-FAIL",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 INDEPENDENT-READ-FAIL"
+ },
+ {
+  "id": "s10-41a",
+  "slice": "payouts-s10",
+  "label": "the READ of a bound object without the stored generation",
+  "file": "payouts/dispute-photo.js",
+  "from": "{ path: photo.object, generation: photo.generation, expiresMs",
+  "to": "{ path: photo.object, expiresMs",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PATH-RECREATION-READ",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 PATH-RECREATION-READ"
+ },
+ {
+  "id": "s10-43",
+  "slice": "payouts-s10",
+  "label": "no reconcile before `photo_missing`",
+  "file": "payouts/dispute-core.js",
+  "from": "photo = bnd.ok ? bnd.meta : await PH.boundFor(db, rec.photo_upload_id, want);",
+  "to": "photo = bnd.ok ? bnd.meta : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CONCURRENT-COMPLETION",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 CRASH-AFTER-BIND: the reconcile before photo_missing"
+ },
+ {
+  "id": "s10-44",
+  "slice": "payouts-s10",
+  "label": "decide without the `init_done` check",
+  "file": "payouts/dispute-core.js",
+  "from": "    if (cur.init_done !== true) { res = { status: 409, error: 'not_initialized' }; return undefined; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^HELD-NOT-DECIDABLE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 PENDING-NOT-DECIDABLE"
+ },
+ {
+  "id": "s10-45",
+  "slice": "payouts-s10",
+  "label": "the sweep retry reads the current generation",
+  "file": "payouts/dispute-photo.js",
+  "from": "  const r = await store.del(objectOf(armed.dispute_id, id), armed.generation);",
+  "to": "  const r = await store.del(objectOf(armed.dispute_id, id), ((await store.stat(objectOf(armed.dispute_id, id))) || {}).generation);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SWEEP-RECREATED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SWEEP-RECREATED: held"
+ },
+ {
+  "id": "s10-47",
+  "slice": "payouts-s10",
+  "label": "the signed PUT without `ifGenerationMatch=0` (nothing else changed)",
+  "file": "photos/signer.js",
+  "from": ", 'x-goog-if-generation-match': '0' });",
+  "to": " });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PHOTO-HAPPY",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SECOND-PUT-REFUSED"
+ },
+ {
+  "id": "s10-48",
+  "slice": "payouts-s10",
+  "label": "one attempt leaf read added back",
+  "file": "payouts/dispute-core.js",
+  "from": "  const committed = await val(db, `support_ticket_counts/${d.order_id}/committed`);",
+  "to": "  await val(db, `payment_attempts/${d.order_id}`);\n  const committed = await val(db, `support_ticket_counts/${d.order_id}/committed`);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^EVIDENCE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 NO-PAYMENT-READS"
+ },
+ {
+  "id": "s10-49",
+  "slice": "payouts-s10",
+  "label": "bind keeps `sweep_due_at`",
+  "file": "payouts/dispute-photo.js",
+  "from": "    delete next.sweep_due_at;",
+  "to": "    // sweep_due_at kept",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PHOTO-HAPPY",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 BIND-REMOVES-INDEX"
+ },
+ {
+  "id": "s10-50",
+  "slice": "payouts-s10",
+  "label": "a held row keeps `sweep_due_at`",
+  "file": "payouts/dispute-photo.js",
+  "from": "const held = (cur, now) => { const n = { ...cur, sweep_held_since: now }; delete n.sweep_due_at; return n; };",
+  "to": "const held = (cur, now) => ({ ...cur, sweep_held_since: now });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SWEEP-RECREATED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SWEEP-RECREATED: a held row leaves the index"
+ },
+ {
+  "id": "s10-39",
+  "slice": "payouts-s10",
+  "label": "inclusion dedupe broken (a second op id)",
+  "file": "payouts/dispute-core.js",
+  "from": "  const r = await OPS.createOp(db, 'dispute_credit', id, body);",
+  "to": "  const r = await OPS.createOp(db, 'dispute_credit', `${id}_${clock()}`, body);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^STATED-ONCE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 STATED-ONCE"
+ },
+ {
+  "id": "s10-42",
+  "slice": "payouts-s10",
+  "label": "sweep claim without the state check (claims a row a bind just won)",
+  "file": "payouts/dispute-photo.js",
+  "from": "      if (cur.state !== 'issued' || !(Number.isSafeInteger(cur.sweep_due_at) && cur.sweep_due_at <= now)) { claimed = false; return undefined; }",
+  "to": "      if (false) { claimed = false; return undefined; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BIND-VS-SWEEP \\(interleaved\\)",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 BIND-VS-SWEEP: a bound object is never deleted"
+ },
+ {
+  "id": "s10-51",
+  "slice": "payouts-s10",
+  "label": "the delete issued without the re-arm (no slot move, no attempt count)",
+  "file": "payouts/dispute-photo.js",
+  "from": "    return { ...cur, sweep_attempts: n, sweep_due_at: now + RETRY_SLOT_MS };",
+  "to": "    return cur;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SWEEP-RETRY-BOUND",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SWEEP-RETRY-BOUND: held"
+ },
+ {
+  "id": "s10-52",
+  "slice": "payouts-s10",
+  "label": "photo start bypasses the shared bucket",
+  "file": "payouts/dispute-core.js",
+  "from": "  if (await limited(deps, A.payee)) return reply(429, { error: 'rate_limited' });   // the SAME bucket",
+  "to": "  if (false) return reply(429, { error: 'rate_limited' });   // the SAME bucket",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PHOTO-RATE-SHARED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 PHOTO-RATE-SHARED: photo start over the shared limit"
+ },
+ {
+  "id": "s10-53",
+  "slice": "payouts-s10",
+  "label": "the resume CLI applies on a dry run",
+  "file": "tools/dispute-resume-held-core.js",
+  "from": "  if (!req.apply) { out(",
+  "to": "  if (false) { out(",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESUME-HELD",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 RESUME-HELD: a dry run changes nothing"
+ },
+ {
+  "id": "s10-54",
+  "slice": "payouts-s10",
+  "label": "the resolved view oldest-first (limitToFirst)",
+  "file": "payouts/dispute-core.js",
+  "from": "    const v = (await qq.limitToLast(CAP.page + 1).once('value')).val();",
+  "to": "    const v = (await qq.limitToFirst(CAP.page + 1).once('value')).val();",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESOLVED-30D",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 RESOLVED-30D: newest first, every row once, ties by key, nothing older than 30 days"
+ },
+ {
+  "id": "s10-35",
+  "slice": "payouts-s10",
+  "label": "getPagosOrder unbounded (the ORDER_ADJ_MAX slice dropped)",
+  "file": "payouts/pagos-core.js",
+  "from": "adjustmentsOf(o.apps).slice(0, ORDER_ADJ_MAX).map(",
+  "to": "adjustmentsOf(o.apps).map(",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PAGOS-ORDER-CAP",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 PAGOS-ORDER-CAP: 20 + more"
+ },
+ {
+  "id": "s10-56",
+  "slice": "payouts-s10",
+  "label": "decideDispute without the money re-verification",
+  "file": "payouts/dispute-core.js",
+  "from": "    if (!money.verified) return reply(409, { error: 'money_unverified' });",
+  "to": "    if (false) return reply(409, { error: 'money_unverified' });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DECIDE-MONEY-UNVERIFIED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 DECIDE-MONEY-UNVERIFIED: refused with its own code"
+ },
+ {
+  "id": "s10-57",
+  "slice": "payouts-s10",
+  "label": "inclusion before eligibility: a carried order's dispute_credit applied",
+  "file": "ledger/seal-core.js",
+  "from": "carry(x.orderId, e.reason, e.detail, e.anomaly); continue; }",
+  "to": "carry(x.orderId, e.reason, e.detail, e.anomaly); if (!(x.ops || []).some((op) => op && op.family === 'dispute_credit')) continue; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CARRIED-ORDER",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 CARRIED-ORDER: carried, the credit NOT stated"
+ },
+ {
+  "id": "s10-58",
+  "slice": "payouts-s10",
+  "label": "the SLA skips the re-verification and awards",
+  "file": "payouts/dispute-core.js",
+  "from": "    if (!money.verified) {                                                                     // a VERIFICATION failure",
+  "to": "    if (false) {                                                                     // a VERIFICATION failure",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SLA-MONEY-UNVERIFIED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SLA-MONEY-UNVERIFIED: moved to review, no award"
+ },
+ {
+  "id": "s10-59",
+  "slice": "payouts-s10",
+  "label": "can_decide ignores the money check",
+  "file": "payouts/dispute-core.js",
+  "from": "  const can_decide = money.verified && await independentOf(db, uid);",
+  "to": "  const can_decide = await independentOf(db, uid);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DECIDE-MONEY-UNVERIFIED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 DECIDE-MONEY-UNVERIFIED: readable, not decidable"
+ },
+ {
+  "id": "s10-60",
+  "slice": "payouts-s10",
+  "label": "order_at from opened_at",
+  "file": "payouts/dispute-core.js",
+  "from": "order_at: Number.isSafeInteger(timeline.new_at) ? timeline.new_at : null",
+  "to": "order_at: d.opened_at",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NAMES-ROWS-HEADER",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 NAMES-ROWS-HEADER: the header"
+ },
+ {
+  "id": "s10-61",
+  "slice": "payouts-s10",
+  "label": "a lax body (unknown keys accepted)",
+  "file": "payouts/dispute-core.js",
+  "from": "  if (!isObj(b) || Object.keys(b).some((k) => !keys.has(k))) throw PG.err(400, 'bad_request');",
+  "to": "  if (!isObj(b)) throw PG.err(400, 'bad_request');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^STRICT-BODY",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 STRICT-BODY: open"
+ },
+ {
+  "id": "s10-62",
+  "slice": "payouts-s10",
+  "label": "«no stamp» folded into «Repartidor»",
+  "file": "payouts/dispute-core.js",
+  "from": "((await readFirstName(db, d.driver_uid)) || DRIVER_FALLBACK) : null;",
+  "to": "((await readFirstName(db, d.driver_uid)) || DRIVER_FALLBACK) : DRIVER_FALLBACK;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DRIVER-NAME-3",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 DRIVER-NAME-3: no stamp ⇒ null, never «Repartidor»"
+ },
+ {
+  "id": "s10-63",
+  "slice": "payouts-s10",
+  "label": "the previous names include the stamp",
+  "file": "payouts/dispute-core.js",
+  "from": "u !== d.driver_uid && !uids.includes(u)",
+  "to": "!uids.includes(u)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PREVIOUS-NAMES",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 PREVIOUS-NAMES: deduped, the stamp excluded"
+ },
+ {
+  "id": "s10-64",
+  "slice": "payouts-s10",
+  "label": "the bind time not carried into the photo",
+  "file": "payouts/dispute-photo.js",
+  "from": "\n  ...(Number.isSafeInteger(u.bound_at) ? { bound_at: u.bound_at } : {}) });",
+  "to": " });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^UPLOADED-AT",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 UPLOADED-AT: the completion copies bound_at into photo"
+ },
+ {
+  "id": "s10-65",
+  "slice": "payouts-s10",
+  "label": "the row without the names",
+  "file": "payouts/dispute-core.js",
+  "from": "rid: d.rid, amount_cents: d.amount_cents, state: d.state, eligibility: d.eligibility,\n  review_since:",
+  "to": "rid: d.rid, amount_cents: d.amount_cents, state: d.state, eligibility: d.eligibility, order_no: null,\n  review_since:",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NAMES-ROWS-HEADER",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 NAMES-ROWS-HEADER: the row"
+ },
+ {
+  "id": "s10-66",
+  "slice": "payouts-s10",
+  "label": "the brand resolved per row (no per-call memo)",
+  "file": "payouts/dispute-core.js",
+  "from": "    if (!m.has(rid)) {",
+  "to": "    if (true) {",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NAMES-ROWS-HEADER",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 ROW-BUDGET: the brand once per rid"
+ },
+ {
+  "id": "s10-67",
+  "slice": "payouts-s10",
+  "label": "brand_name not served",
+  "file": "payouts/dispute-core.js",
+  "from": "brand_name: await brandName(d.rid),",
+  "to": "brand_name: null,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NAMES-ROWS-HEADER",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 NAMES-ROWS-HEADER: the row"
+ },
+ {
+  "id": "s10-68",
+  "slice": "payouts-s10",
+  "label": "a brand failure refuses (no fail-soft)",
+  "file": "payouts/dispute-core.js",
+  "from": "return b ? await PG.brandNameOf(db, b) : null; } catch (_) { return null; }",
+  "to": "if (!b) throw new Error('no_brand'); return await PG.brandNameOf(db, b); } catch (e) { throw e; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NAMES-ROWS-HEADER",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 NAMES-ROWS-HEADER: brand fail-soft"
+ },
+ {
+  "id": "s10-69",
+  "slice": "payouts-s10",
+  "label": "the row review_since taken from opened_at",
+  "file": "payouts/dispute-core.js",
+  "from": "  review_since: Number.isSafeInteger(d.review_since) ? d.review_since : null,",
+  "to": "  review_since: d.eligibility === 'review' ? d.opened_at : null,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ROW-REVIEW-SINCE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 ROW-REVIEW-SINCE: (b) the move time, not opened_at"
+ },
+ {
+  "id": "s10-ops",
+  "slice": "payouts-s10",
+  "label": "the dispute expense account not allowed (ops.js, the one seal-file change)",
+  "file": "ledger/ops.js",
+  "from": "  'dispute_expense_sherpa']);\n",
+  "to": "  ]);\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^STATED-NEXT",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 STATED-NEXT"
+ },
+ {
+  "id": "s10-70",
+  "slice": "payouts-s10",
+  "label": "the poster query reads no unposted row",
+  "file": "payouts/dispute-core.js",
+  "from": "orderByChild('unposted_since').startAt(1).limitToFirst(CAP.post)",
+  "to": "orderByChild('unposted_since').startAt(Number.MAX_SAFE_INTEGER).limitToFirst(CAP.post)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^POST-FAILED-STATED-ONCE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 POST-FAILED-STATED-ONCE"
  }
 ]

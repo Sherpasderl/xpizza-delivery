@@ -76,7 +76,7 @@ ok('unset / empty / wrong-case / padded / prefix / unknown / Object.prototype na
 // ── 2. CLOSURE ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 const EXPECTED = [
   'portal/ops-functions.js', 'portal/ops-core.js', 'portal/origins.js', 'portal/preflight-max-age.js', 'portal/pause-reasons.js', 'portal/location-name.js', 'portal/reset-list.js',
-  'lib/admin.js', 'lib/hn-date.js', 'lib/emulator-endpoint.js',
+  'lib/admin.js', 'lib/hn-date.js', 'lib/emulator-endpoint.js', 'lib/platform-admin-gate.js',   // + PAYOUTS S10: admit moved to lib/platform-admin-gate.js
   'access/membership.js', 'access/writes-flag.js', 'brands/brand-model.js',
   'merchant/merchant-devices.js', 'merchant/merchant-validate.js', 'merchant/merchant-gate.js', 'merchant/merchant-scope.js',   /* slice 2 (E7 revoke core) */
   'restaurant-config.js', 'pickup-label.js',

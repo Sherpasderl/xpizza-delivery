@@ -45,8 +45,8 @@ const T = 1797000000000;
   const disp = env.authenticatedContext(DISP).database();
   const leaf = (id) => asAdmin(async (db) => (await db.ref(`orders/${id}/delivered_by_uid`).once('value')).val());
 
-  await no('RULE-CREATE-REFUSED: a dispatcher cannot create the stamp', disp.ref('orders/tb_nostamp/delivered_by_uid').set(DRV));
-  await no('RULE-OVERWRITE-REFUSED: a dispatcher cannot overwrite the stamp', disp.ref('orders/tb_stamped/delivered_by_uid').set(DRV2));   // kills_with: s10-12
+  await no('RULE-CREATE-REFUSED: a dispatcher cannot create the stamp', disp.ref('orders/tb_nostamp/delivered_by_uid').set(DRV));   // kills_with: s10-12 (create and overwrite are ONE predicate; this assertion runs first)
+  await no('RULE-OVERWRITE-REFUSED: a dispatcher cannot overwrite the stamp', disp.ref('orders/tb_stamped/delivered_by_uid').set(DRV2));
   eq('RULE-OVERWRITE-REFUSED: the stamp is unchanged', await leaf('tb_stamped'), DRV);
   await no('RULE-MULTIPATH-PARENT: a parent multipath update carrying a different stamp is refused', disp.ref('orders/tb_multi').update({ delivered_by_uid: DRV2, total: 301 }));
   await no('RULE-MULTIPATH-PARENT: … nor through a root multipath update', disp.ref().update({ 'orders/tb_multi/delivered_by_uid': DRV2 }));

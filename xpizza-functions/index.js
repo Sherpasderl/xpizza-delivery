@@ -4833,6 +4833,15 @@ exports.clearTrackerMirrorOnDone = onValueWritten(
   }
 );
 const PAGOS = require('./payouts/pagos-functions'); exports.pagosAccess = PAGOS.pagosAccess; exports.getPagos = PAGOS.getPagos; exports.getStatement = PAGOS.getStatement; exports.getStatementOrders = PAGOS.getStatementOrders; exports.getPagosOrder = PAGOS.getPagosOrder; exports.getFiscalDoc = PAGOS.getFiscalDoc;   // PAYOUTS S11 + S8b: the portal Pagos reads (payouts/pagos-functions.js)
+// PAYOUTS S10 (PLAN-payouts-s10-FINAL): the disputes endpoints + the 10-min worker (payouts/dispute-functions.js; deploy AFTER the rules)
+const DISPUTES = require('./payouts/dispute-functions').makeDisputeHandlers({ checkRateLimit }); const DISPUTE_OPTS = require('./payouts/dispute-functions').OPTS;
+exports.openDispute = onRequest(DISPUTE_OPTS, DISPUTES.openDispute);
+exports.disputePhotoStart = onRequest(DISPUTE_OPTS, DISPUTES.disputePhotoStart);
+exports.getDisputeMine = onRequest(DISPUTE_OPTS, DISPUTES.getDisputeMine);
+exports.decideDispute = onRequest(DISPUTE_OPTS, DISPUTES.decideDispute);
+exports.getDisputes = onRequest(DISPUTE_OPTS, DISPUTES.getDisputes);
+exports.getDisputeEvidence = onRequest(DISPUTE_OPTS, DISPUTES.getDisputeEvidence);
+exports.payoutDisputeWorker = require('./payouts/dispute-functions').payoutDisputeWorker;   // PAYOUTS S10: the disputes worker (repair, SLA, poster, photo sweep)
 
 // deleteTasksOnOrderTerminal (RTDB egress Stage 1 — /tasks retention). When an order first enters a DELIVERED or
 // COMPLETED status, delete its two operational task rows in real time. /tasks had no retention → 438 bloated keys

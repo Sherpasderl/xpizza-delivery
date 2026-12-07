@@ -273,10 +273,6 @@
    "count": 1,
    "disposition": "GATED-GET"
   },
-  "delivery/pricing-admin-core.js|admit|once|platform_admins/{}": {
-   "count": 1,
-   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
-  },
   "delivery/pricing-admin-core.js|identityOf|once|restaurants/{}/identity": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -605,6 +601,10 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "lib/platform-admin-gate.js|admit|once|platform_admins/{}": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
   "lib/svc-handle.js|svcHandleEnabled|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -838,6 +838,38 @@
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
   "payments/sweep-exit.js|exitPastWindow|once|payment_attempts": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payouts/dispute-core.js|val|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payouts/dispute-core.js|runDisputeWorker|once|{}": {
+   "count": 3,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payouts/dispute-model.js|readDeliveryEvidence|once|orders/{}/delivered_by_uid": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "payouts/dispute-model.js|readDeliveryEvidence|once|orders/{}/status": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "payouts/dispute-photo.js|bindUpload|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payouts/dispute-photo.js|boundFor|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payouts/dispute-photo.js|sweepPhase|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payouts/dispute-photo.js|sweepOne|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -1610,16 +1642,6 @@
    "index.js|exports.quoteOrder > delivery/delivery-wire.js|quoteDeliveryFor",
    "index.js|exports.quoteRedemption > delivery/delivery-wire.js|quoteDeliveryFor"
   ],
-  "delivery/pricing-admin-core.js|admit": [
-   "delivery-pin-admin.js|getDeliveryPinConfig > delivery-pin-admin.js|gate > delivery/pricing-admin-core.js|admit",
-   "delivery-pin-admin.js|setDeliveryPinConfig > delivery-pin-admin.js|gate > delivery/pricing-admin-core.js|admit",
-   "delivery/pricing-admin-core.js|getDeliveryPricingCore > delivery/pricing-admin-core.js|admit",
-   "delivery/pricing-admin-core.js|setDeliveryPricingCore > delivery/pricing-admin-core.js|admit",
-   "portal/branch-lifecycle-core.js|createBranchDraftCore > portal/branch-lifecycle-core.js|gateAndAdmin > delivery/pricing-admin-core.js|admit",
-   "portal/branch-lifecycle-core.js|deleteBranchDraftCore > portal/branch-lifecycle-core.js|gateAndAdmin > delivery/pricing-admin-core.js|admit",
-   "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|gateAndAdmin > delivery/pricing-admin-core.js|admit",
-   "portal/branch-lifecycle-core.js|updateBranchProfileCore > portal/branch-lifecycle-core.js|gateAndAdmin > delivery/pricing-admin-core.js|admit"
-  ],
   "delivery/pricing-admin-core.js|getDeliveryPricingCore": [
    "delivery/pricing-admin-core.js|getDeliveryPricingCore"
   ],
@@ -1780,6 +1802,12 @@
    "index.js|exports.monitorAssignmentTimeout > index.js|releaseAndAlert"
   ],
   "ledger/bundle-verify.js|val": [
+   "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|moneyOf > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
+   "payouts/dispute-core.js|disputePhotoStartCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|moneyOf > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
+   "payouts/dispute-core.js|getDisputeMineCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
+   "payouts/dispute-core.js|openDisputeCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-core.js|moneyOf > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
    "payouts/fiscal-function.js|exports.payoutFiscalIssue > payouts/fiscal-worker.js|runFiscalJob > payouts/fiscal-worker.js|issuePage > payouts/fiscal-worker.js|verifyQueued > payouts/fiscal-worker.js|bundleOf > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
    "payouts/fiscal-function.js|exports.payoutFiscalIssue > payouts/fiscal-worker.js|runFiscalJob > payouts/fiscal-worker.js|publish > payouts/fiscal-worker.js|publishPayee > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
    "payouts/pagos-core.js|getFiscalDocCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
@@ -1842,6 +1870,11 @@
    "index.js|exports.setDriverDeactivated > lib/driver-admin-ops.js|setDriverDeactivated > lib/driver-admin-ops.js|isSharedIdentity",
    "index.js|exports.setDriverSuspended > lib/driver-admin-ops.js|setDriverSuspended > lib/driver-admin-ops.js|isSharedIdentity"
   ],
+  "lib/platform-admin-gate.js|admit": [
+   "delivery/pricing-admin-core.js|getDeliveryPricingCore > lib/platform-admin-gate.js|admit",
+   "delivery/pricing-admin-core.js|setDeliveryPricingCore > lib/platform-admin-gate.js|admit",
+   "payouts/dispute-core.js|(top) > payouts/dispute-core.js|admin > lib/platform-admin-gate.js|admit"
+  ],
   "lib/svc-handle.js|svcHandleEnabled": [
    "index.js|exports.autoAssignOnOrderCreate > lib/svc-handle.js|pickHandle > lib/svc-handle.js|svcHandleEnabled",
    "index.js|exports.monitorAssignmentTimeout > lib/svc-handle.js|pickHandle > lib/svc-handle.js|svcHandleEnabled",
@@ -1885,7 +1918,9 @@
    "index.js|createOrderApp.all > marketing/offer-wire.js|withOffer > marketing/offer-wire.js|mirrorOf > marketing/brand-of.js|brandOf > marketing/brand-of.js|resolve",
    "index.js|exports.markAudienceOnStatus > marketing/audience-writer.js|onOrderStatus > marketing/brand-of.js|brandOf > marketing/brand-of.js|resolve",
    "index.js|exports.quoteOrder > marketing/offer-wire.js|withOffer > marketing/audience-read.js|resolveAudience > marketing/brand-of.js|brandOf > marketing/brand-of.js|resolve",
-   "index.js|exports.quoteOrder > marketing/offer-wire.js|withOffer > marketing/offer-wire.js|mirrorOf > marketing/brand-of.js|brandOf > marketing/brand-of.js|resolve"
+   "index.js|exports.quoteOrder > marketing/offer-wire.js|withOffer > marketing/offer-wire.js|mirrorOf > marketing/brand-of.js|brandOf > marketing/brand-of.js|resolve",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|brandMemo > marketing/brand-of.js|brandOf > marketing/brand-of.js|resolve",
+   "payouts/dispute-core.js|getDisputesCore > payouts/dispute-core.js|brandMemo > marketing/brand-of.js|brandOf > marketing/brand-of.js|resolve"
   ],
   "marketing/config.js|readMarketingConfig": [
    "catalog/offers-serve.js|readOffers > marketing/config.js|readMarketingConfig",
@@ -2171,6 +2206,39 @@
   "payments/sweep-exit.js|exitPastWindow": [
    "index.js|exports.sweepStalePending > index.js|toPerson > payments/sweep-exit.js|exitPastWindow"
   ],
+  "payouts/dispute-core.js|runDisputeWorker": [
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker"
+  ],
+  "payouts/dispute-core.js|val": [
+   "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|postOne > payouts/dispute-core.js|val",
+   "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|val",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|previousNamesOf > payouts/dispute-core.js|val",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|val",
+   "payouts/dispute-core.js|getDisputeMineCore > payouts/dispute-core.js|val",
+   "payouts/dispute-core.js|map(cb) > payouts/dispute-core.js|val",
+   "payouts/dispute-core.js|openDisputeCore > payouts/dispute-core.js|finishOpen > payouts/dispute-core.js|val",
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-core.js|finishOpen > payouts/dispute-core.js|val",
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-core.js|postOne > payouts/dispute-core.js|val"
+  ],
+  "payouts/dispute-model.js|readDeliveryEvidence": [
+   "payouts/dispute-core.js|openDisputeCore > payouts/dispute-model.js|readDeliveryEvidence",
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|adjRows > payouts/pagos-core.js|chargeField > payouts/dispute-model.js|readDeliveryEvidence",
+   "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|chargeField > payouts/dispute-model.js|readDeliveryEvidence"
+  ],
+  "payouts/dispute-photo.js|bindUpload": [
+   "payouts/dispute-core.js|openDisputeCore > payouts/dispute-core.js|finishOpen > payouts/dispute-photo.js|bindUpload",
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-core.js|finishOpen > payouts/dispute-photo.js|bindUpload"
+  ],
+  "payouts/dispute-photo.js|boundFor": [
+   "payouts/dispute-core.js|openDisputeCore > payouts/dispute-core.js|finishOpen > payouts/dispute-photo.js|boundFor",
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-core.js|finishOpen > payouts/dispute-photo.js|boundFor"
+  ],
+  "payouts/dispute-photo.js|sweepOne": [
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-photo.js|sweepPhase > payouts/dispute-photo.js|sweepOne"
+  ],
+  "payouts/dispute-photo.js|sweepPhase": [
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-photo.js|sweepPhase"
+  ],
   "payouts/fiscal-worker.js|discoverPayees": [
    "payouts/fiscal-function.js|exports.payoutFiscalIssue > payouts/fiscal-worker.js|runFiscalJob > payouts/fiscal-worker.js|publish > payouts/fiscal-worker.js|discoverPayees"
   ],
@@ -2194,6 +2262,18 @@
    "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|candidates > payouts/pagos-core.js|logBy"
   ],
   "payouts/pagos-core.js|val": [
+   "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|disputePhotoStartCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|brandMemo > payouts/pagos-core.js|brandNameOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|branchNameOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|getDisputeMineCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|getDisputesCore > payouts/dispute-core.js|brandMemo > payouts/pagos-core.js|brandNameOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|map(cb) > payouts/dispute-core.js|rowOf > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|branchNameOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|map(cb) > payouts/dispute-core.js|rowOf > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|openDisputeCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getFiscalDocCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
@@ -2204,20 +2284,22 @@
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|adjRows > payouts/pagos-core.js|chargeField > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|adjRows > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|carriedRows > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|conciliacion > payouts/pagos-core.js|paySnapshot > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|conciliacion > payouts/pagos-core.js|paymentOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementOrdersCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|branchNameOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|chargeField > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|paymentOf > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|brandNameOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|candidates > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|razonOf > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|val"
+   "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|razonOf > payouts/pagos-core.js|val"
   ],
   "payouts/pay-core.js|chainAfter": [
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|conciliacion > payouts/pay-core.js|chainAfter",

@@ -45,6 +45,7 @@ const EXPECTED = {
     'lib/admin.js',
     'lib/emulator-endpoint.js',
     'lib/hn-date.js',
+    'lib/platform-admin-gate.js',   // PAYOUTS S10: pricing-admin-core's admit moved here (the SAME function object)
     'menu-pricing.js',
     'merchant/merchant-control.js',
     'merchant/merchant-devices.js',

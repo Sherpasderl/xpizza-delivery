@@ -118,17 +118,8 @@ function historyOk(h) {
   return true;
 }
 
-// auth → { uid } | { fail }
-async function admit(deps, req) {
-  const v = await verifiedContext({ verifyIdToken: deps.verifyIdToken }, req);
-  if (v.fail) return { fail: v.fail };
-  const uid = v.ctx.uid;
-  if (!require('../access/membership').isPathUid(uid)) return { fail: reply(403, { error: 'not_authorized' }) };   // Codex C 11-23: the ONE path-safe uid rule — a '/'-bearing verified uid aliased platform_admins/<admin>
-  let admin;
-  try { admin = (await deps.db.ref(`platform_admins/${uid}`).once('value')).val(); } catch (_) { return { fail: UNAVAILABLE() }; }
-  if (admin !== true) return { fail: reply(403, { error: 'not_authorized' }) };
-  return { uid };
-}
+// auth → { uid } | { fail } — PAYOUTS S10 (PLAN-payouts-s10-FINAL §2.5): MOVED to lib/platform-admin-gate.js; this is the SAME function object
+const { admit } = require('../lib/platform-admin-gate');
 
 // G2 (advisor 2026-11-10): EVERY registry branch for the admin picker — { rid, brand_id, brand_name, location_name, hub } and nothing
 // else (no phone, no address). The registry must be FRESH (readNow) and every read must succeed; otherwise null (the caller says

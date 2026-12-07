@@ -284,7 +284,7 @@ const INTERNAL = ['taken'];
 const UNREACHABLE = ['no_op', 'bad_op_record'];
 function serverE6Codes() {
   const core = body(coreSrc, 'async function createBranchDraftCore', '\nasync function ') + body(coreSrc, 'async function gateAndToken', '\n}') + body(coreSrc, 'async function gateAndAdmin', '\n}')
-    + body(src('delivery/pricing-admin-core.js'), 'async function admit', '\n}');   // B7 r3: E6 is Sherpa-admin only (the ONE admit gate)
+    + body(src('lib/platform-admin-gate.js'), 'async function admit', '\n}');   // B7 r3: E6 is Sherpa-admin only (the ONE admit gate; PAYOUTS S10 moved it to lib/platform-admin-gate.js)
   const auth = body(src('portal/ops-core.js'), 'async function verifiedContext', '\n}');
   const store = body(storeSrc, 'function draftInputs', '\n}') + body(storeSrc, 'async function createDraft(', '\n}') + body(storeSrc, 'async function runOp', '\n}')
     + body(storeSrc, 'async function acquire', '\n}') + body(storeSrc, 'async create_draft(', 'async edit_draft(');

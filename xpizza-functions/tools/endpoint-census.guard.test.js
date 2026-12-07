@@ -110,6 +110,9 @@ const D = {
     // PAYOUTS S7 — the owner's payout CLIs (dry run unless --apply --plan): the stated-project check, requireProject({ requireFlag: true }),
     // then parseArgs, then the verified-owner gate (tools/payout-owner-gate.js), all before any client (tools/payout-pay-core.js runCli)
     'payout-batch', 'payout-confirm',
+    // PAYOUTS S10 — the owner's disputes CLIs: the admin count (read-only) and the held-init resume (dry run unless --apply; finishOpen only):
+    // requireProject({ requireFlag: true }), then parseArgs, then the verified-owner gate (tools/payout-owner-gate.js), all before any client
+    'dispute-admin-count', 'dispute-resume-held',
     // D4-c2b operator CLIs — requireProject({ requireFlag: true }): --project mandatory, an inherited project variable alone refuses
     'ack-identity-finding', 'record-evidence-boundary',
     // per-product extras gate 0: the READ-ONLY live export (active version + public menu) for the advisor's parity run
@@ -184,6 +187,7 @@ const D = {
   [F('portal/reset-draft.js')]: 'lib: deployed portal module — lib/admin.js',
   [F('portal/ops-functions.js')]: 'lib: the deployed portal branch-ops entry (PORTAL-UI 1a) — lib/admin.js',
   [F('payouts/pagos-functions.js')]: 'lib: the deployed portal «Pagos» read entry (PAYOUTS S11) — lib/admin.js',
+  [F('payouts/dispute-functions.js')]: 'lib: the deployed disputes handlers + worker (PAYOUTS S10), wrapped by index.js — lib/admin.js',
   [F('photos/functions.js')]: 'lib: the deployed dish-photos entry (DISH PHOTOS A1, isolated group) — lib/admin.js',
   [F('delivery/pricing-admin-functions.js')]: 'lib: the deployed owner-only «Envío» pricing entry (delivery pricing app-only) — lib/admin.js',
   [F('marketing/functions.js')]: 'lib: the deployed portal «Marketing» offer entry (PLAN-3a-marketing-server steps 1–2) — lib/admin.js', [F('access/team-http.js')]: 'lib: the deployed portal «Equipo» team entry (PLAN-portal-membership; its own isolated group since P2a §2) — lib/admin.js',

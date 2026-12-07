@@ -14,7 +14,7 @@ const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
 // (payouts-s3, payouts-s5 and payouts-s11 are declared before the INNER layers they landed after: each ONE hunk is a pure insertion, so it is a HUNK — and every HUNK layer
 // precedes the INNER tail; its line sits after every older index.js hunk and before v6-pin's, so the per-file diff order still holds)
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l']);
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'payouts-s10']);
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -125,7 +125,7 @@ const HUNKS = Object.freeze([
   "layer": "payouts-s11",
   "label": "PAYOUTS S11 (+ S8b getFiscalDoc): the portal Pagos read exports (ONE index.js line after clearTrackerMirrorOnDone — its own diff hunk, never adjacent to the S3 / S5 lines)",
   "file": "index.js",
-  "now": "const PAGOS = require('./payouts/pagos-functions'); exports.pagosAccess = PAGOS.pagosAccess; exports.getPagos = PAGOS.getPagos; exports.getStatement = PAGOS.getStatement; exports.getStatementOrders = PAGOS.getStatementOrders; exports.getPagosOrder = PAGOS.getPagosOrder; exports.getFiscalDoc = PAGOS.getFiscalDoc;   // PAYOUTS S11 + S8b: the portal Pagos reads (payouts/pagos-functions.js)\n",
+  "now": "const PAGOS = require('./payouts/pagos-functions'); exports.pagosAccess = PAGOS.pagosAccess; exports.getPagos = PAGOS.getPagos; exports.getStatement = PAGOS.getStatement; exports.getStatementOrders = PAGOS.getStatementOrders; exports.getPagosOrder = PAGOS.getPagosOrder; exports.getFiscalDoc = PAGOS.getFiscalDoc;   // PAYOUTS S11 + S8b: the portal Pagos reads (payouts/pagos-functions.js)\n// PAYOUTS S10 (PLAN-payouts-s10-FINAL): the disputes endpoints + the 10-min worker (payouts/dispute-functions.js; deploy AFTER the rules)\nconst DISPUTES = require('./payouts/dispute-functions').makeDisputeHandlers({ checkRateLimit }); const DISPUTE_OPTS = require('./payouts/dispute-functions').OPTS;\nexports.openDispute = onRequest(DISPUTE_OPTS, DISPUTES.openDispute);\nexports.disputePhotoStart = onRequest(DISPUTE_OPTS, DISPUTES.disputePhotoStart);\nexports.getDisputeMine = onRequest(DISPUTE_OPTS, DISPUTES.getDisputeMine);\nexports.decideDispute = onRequest(DISPUTE_OPTS, DISPUTES.decideDispute);\nexports.getDisputes = onRequest(DISPUTE_OPTS, DISPUTES.getDisputes);\nexports.getDisputeEvidence = onRequest(DISPUTE_OPTS, DISPUTES.getDisputeEvidence);\nexports.payoutDisputeWorker = require('./payouts/dispute-functions').payoutDisputeWorker;   // PAYOUTS S10: the disputes worker (repair, SLA, poster, photo sweep)\n",
   "was": ""
  },
  {
@@ -567,6 +567,13 @@ const INNER = Object.freeze([
   "file": "checkout-guest-gate.js",
   "now": "\n          return require('./member-auth').cappMemberUid(getDatabase(), mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)\n",
   "was": "\n          return attributionUid(dec, tomb.exists());\n"
+ },
+ {
+  "layer": "payouts-s10",
+  "label": "delivery/pricing-admin-core.js — S10 (PLAN-payouts-s10-FINAL §2.5): admit MOVED to lib/platform-admin-gate.js (the SAME function object)",
+  "file": "delivery/pricing-admin-core.js",
+  "now": "\n// auth → { uid } | { fail } — PAYOUTS S10 (PLAN-payouts-s10-FINAL §2.5): MOVED to lib/platform-admin-gate.js; this is the SAME function object\nconst { admit } = require('../lib/platform-admin-gate');\n",
+  "was": "\n// auth → { uid } | { fail }\nasync function admit(deps, req) {\n  const v = await verifiedContext({ verifyIdToken: deps.verifyIdToken }, req);\n  if (v.fail) return { fail: v.fail };\n  const uid = v.ctx.uid;\n  if (!require('../access/membership').isPathUid(uid)) return { fail: reply(403, { error: 'not_authorized' }) };   // Codex C 11-23: the ONE path-safe uid rule — a '/'-bearing verified uid aliased platform_admins/<admin>\n  let admin;\n  try { admin = (await deps.db.ref(`platform_admins/${uid}`).once('value')).val(); } catch (_) { return { fail: UNAVAILABLE() }; }\n  if (admin !== true) return { fail: reply(403, { error: 'not_authorized' }) };\n  return { uid };\n}\n"
  }
 ]);
 // the files the HUNKS own (=== BASE after the peel) and the files INNER touches (a file outside FILES gets ONLY its INNER swaps peeled:

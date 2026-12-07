@@ -13,7 +13,8 @@
 // MONEY (r2 §B + r3 §2): ONLY a VERIFIED bundle — the chain-selected bundle, read whole, its root digest RECOMPUTED over the stored form
 //   (seal-core.rootDigestOf) = bundle.digest = chain.digest, else 503 bundle_mismatch; every rid it attributes ∈ rids(P, ≤W), else 503
 //   bundle_rid_unknown. Never served otherwise.
-// NOT FROZEN YET ⇒ null, never a placeholder (r2 §D, r3 §3): payment (S7), times (owner question O-12), items (S8b-L), charge (S10).
+// NOT FROZEN YET ⇒ null, never a placeholder (r2 §D, r3 §3): payment (S7), times (owner question O-12), items (S8b-L).
+// S10 (PLAN-payouts-s10-FINAL §2.7): a DISPUTABLE refund charge row carries `charge`; every other row keeps charge: null.
 // S8b (PLAN-payouts-s8b r5 §3, §6): documents + factura_no from the verified manifest through ONE fail-closed binding verifier
 //   (fiscal/binding-verify.js) — every document is `pending` until S8c numbers it; getFiscalDoc; days / at / method from each stated
 //   order's frozen `sale` (null on a pre-S8b bundle). The verified-bundle path is ledger/bundle-verify.js, shared with the fiscal worker.
@@ -28,11 +29,13 @@ const BV = require('../ledger/bundle-verify');
 const FV = require('../fiscal/binding-verify');
 const PC = require('./pay-core');
 const PCAL = require('./pay-calendar');
+const DM = require('./dispute-model');   // PAYOUTS S10: the charge field (PLAN-payouts-s10-FINAL §2.7 + Appendix B 4)
 
 const ROOT = 'ledger/payout';
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_WEEKS = 6;
 const MAX_ROWS = 50;
+const ORDER_ADJ_MAX = 20;   // S10 (PLAN-payouts-s10-FINAL §2.7): getPagosOrder's adjustment rows
 const BASE_FAMILIES = new Set(['collection', 'cash_collection', 'card_door_receipt', 'commission', 'bac_settlement', 'envio_promo']);   // the statement's own lines
 const KIND = { reversal: 'refund_charge', commission_reversal: 'commission_reversal', dispute_credit: 'dispute_credit', vanished: 'vanished' };   // else 'other'
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -190,16 +193,35 @@ const summaryOf = async (rd, doc) => {
 // stated orders of a bundle: order id ⇒ { rid, food, apps: [application] }
 function statedOrders(b) {
   const out = new Map();
-  for (const a of Object.values(isObj(b.applications) ? b.applications : {})) {
+  for (const [jid, a] of Object.entries(isObj(b.applications) ? b.applications : {})) {
     if (!isObj(a) || typeof a.order_id !== 'string') continue;
     const o = out.get(a.order_id) || { rid: a.rid, food: 0, apps: [] };
-    o.food += (isObj(a.delta) && Number.isSafeInteger(a.delta.food)) ? a.delta.food : 0; o.apps.push(a); out.set(a.order_id, o);
+    o.food += (isObj(a.delta) && Number.isSafeInteger(a.delta.food)) ? a.delta.food : 0; o.apps.push({ ...a, jid }); out.set(a.order_id, o);
   }
   return out;
 }
 const adjustmentsOf = (apps) => apps.filter((a) => !BASE_FAMILIES.has(a.family))
   .sort((x, y) => (`${x.order_id || ''}|${x.family}` < `${y.order_id || ''}|${y.family}` ? -1 : 1));
 const orderNo = async (db, id) => { const n = await val(db, `orders/${id}/display_number`); return Number.isFinite(n) ? n : null; };
+// the ONE branch-name leaf read (S10 G1 reuses it: one read site, never a second `identity` line)
+const branchNameOf = async (db, rid) => { const n = await val(db, `restaurants/${rid}/identity/name`); return typeof n === 'string' ? n : null; };
+// the ONE brand-name leaf read (pagosAccess + S10 Q15 reuse it)
+const brandNameOf = async (db, brandId) => { const n = await val(db, `brands/${brandId}/name`); return typeof n === 'string' ? n : null; };
+
+// S10 (PLAN-payouts-s10-FINAL §2.7 + Appendix B 4): a refund row's `charge` — only when the row is a DISPUTABLE charge by the SAME money
+// predicate the open uses (dispute-model chargeOf); its dispute read BY ID (≤ 1 read); while disputable with no dispute yet, review_bound by
+// the SAME §2.1 predicate the open uses (≤ 2 leaf reads; only the boolean is returned — never the stamp, a uid or the status). The admin
+// note, the evidence and the driver are never read into this answer.
+async function chargeField(db, payee, b, rids, entry, a, now) {
+  if (!DM.chargeOf(b, a.jid, rids)) return null;
+  const until = DM.disputableUntil(entry);
+  const d = await val(db, `${DM.ROOT}/${DM.disputeIdOf(payee, a.jid)}`);
+  const dispute = isObj(d) ? { state: d.state, eligibility_review: d.eligibility === 'review',
+    ...(Number.isSafeInteger(d.decided_at) ? { decided_at: d.decided_at } : {}), ...(isObj(d.decision) && typeof d.decision.code === 'string' ? { code: d.decision.code } : {}) } : null;
+  const out = { charge_id: a.jid, disputable_until: until, dispute };
+  if (!dispute && until !== null && now <= until) out.review_bound = DM.eligibilityOf(await DM.readDeliveryEvidence(db, a.order_id)) === 'review';
+  return out;
+}
 
 // one guarded entry point: method, token, then the core; every thrown `reply` is the answer; anything else is 503 (codes only)
 const core = (fn) => async (deps, req) => {
@@ -244,8 +266,8 @@ const pagosAccessCore = core(async ({ db }, ctx, _q, now) => {
   for (const p of cands) {
     const a = await listable(A, db, p, now);
     if (!a.ok) continue;
-    const name = await val(db, `brands/${a.brandIds[0]}/name`);
-    payees.push({ payee_id: p, razon_social: await razonOf(db, p), brand_name: typeof name === 'string' ? name : null, role: a.role });
+    const name = await brandNameOf(db, a.brandIds[0]);   // the same read, in the same order as before
+    payees.push({ payee_id: p, razon_social: await razonOf(db, p), brand_name: name, role: a.role });
   }
   if (!payees.length) return reply(403, { error: 'no_access', razon_social: cands.length ? await razonOf(db, cands[0]) : null });
   return reply(200, { payees });
@@ -301,7 +323,7 @@ async function weekBundle(db, ctx, payee, week, now) {
   if (!a.ok) throw err(403, 'no_access');
   const entry = await entryOf(db, payee, week);
   if (!entry) throw err(404, 'not_found');
-  return { b: await verifiedBundle(db, payee, week, entry, a.rids), entry, rids: a.rids };
+  return { b: await verifiedBundle(db, payee, week, entry, a.rids), entry, rids: a.rids, role: a.role };
 }
 
 // a page of an IMMUTABLE list (the verified bundle never changes) by offset cursor (Codex #599 P3)
@@ -341,10 +363,10 @@ const getStatementCore = core(async ({ db }, ctx, query, now) => {
   const { b, entry, rids } = await weekBundle(db, ctx, payee, week, now);
   const st = isObj(b.statement) ? b.statement : {}; const t = isObj(st.totals) ? st.totals : {};
   if (rp(t) !== b.obligation_cents) throw err(503, 'bundle_mismatch');
-  const adj = adjustmentsOf(Object.values(isObj(b.applications) ? b.applications : {}).filter(isObj));
+  const adj = adjustmentsOf(Object.entries(isObj(b.applications) ? b.applications : {}).filter(([, a]) => isObj(a)).map(([jid, a]) => ({ ...a, jid })));
   const carriedIn = isObj(b.carried) ? b.carried : {}; const carriedIds = Object.keys(carriedIn).sort();
   const adjRows = (page) => Promise.all(page.map(async (a) => ({ kind: KIND[a.family] || 'other', order_ref: a.order_id || null,
-    order_no: a.order_id ? await orderNo(db, a.order_id) : null, rid: a.rid || null, amount_cents: rp(a.delta), at: null, charge: null })));
+    order_no: a.order_id ? await orderNo(db, a.order_id) : null, rid: a.rid || null, amount_cents: rp(a.delta), at: null, charge: await chargeField(db, payee, b, rids, entry, a, now) })));
   const carriedRows = (page) => Promise.all(page.map(async (id) => ({ order_ref: id, order_no: await orderNo(db, id), reason: carriedIn[id].reason })));
   const docs = BV.documentsOf(b);   // null ⇔ a pre-S8b bundle
   const rd = FV.reader(db);
@@ -357,9 +379,9 @@ const getStatementCore = core(async ({ db }, ctx, query, now) => {
   }
   const branchesIn = isObj(st.branches) ? st.branches : {};
   const branches = await Promise.all(Object.keys(branchesIn).sort().map(async (rid) => {
-    const name = await val(db, `restaurants/${rid}/identity/name`);
+    const name = await branchNameOf(db, rid);
     const c = isObj(branchesIn[rid].comp) ? branchesIn[rid].comp : {};
-    return { rid, name: typeof name === 'string' ? name : null, orders: branchesIn[rid].orders || 0, food_cents: c.food || 0, total_cents: rp(c) };
+    return { rid, name, orders: branchesIn[rid].orders || 0, food_cents: c.food || 0, total_cents: rp(c) };
   }));
   const ap = pageOf(adj, 0, limit); const cp = pageOf(carriedIds, 0, limit);
   const np = pageOf(docs ? docs.ncs : [], 0, limit);
@@ -402,12 +424,15 @@ const itemsIn = (b, ref) => { const h = b && b.orders && b.orders[ref]; const l 
 // ── 5. getPagosOrder({ payee_id, week_id, order_ref }) ────────────────────────────────────────────────────────────────────────────
 const getPagosOrderCore = core(async ({ db }, ctx, query, now) => {
   const payee = payeeOf(query.payee_id); const week = weekOf(query.week_id); const ref = refOf(query.order_ref);
-  const { b } = await weekBundle(db, ctx, payee, week, now);
+  const { b, entry, rids } = await weekBundle(db, ctx, payee, week, now);
   const o = statedOrders(b).get(ref);
   if (!o) throw err(404, 'not_found');   // not stated in THIS verified week (carried, another week, another payee, unknown)
   const s = saleIn(b, ref);
   return reply(200, { order_ref: ref, order_no: await orderNo(db, ref), items: itemsIn(b, ref), food_cents: o.food, method: s && typeof s.method === 'string' ? s.method : null, times: null,
-    adjustments: adjustmentsOf(o.apps).map((a) => ({ kind: KIND[a.family] || 'other', amount_cents: rp(a.delta), week_id: week, charge: null })) });
+    // S10 (§2.7): ≤ ORDER_ADJ_MAX adjustment rows + `more` (never unbounded); each disputable refund row carries its charge field
+    adjustments: await Promise.all(adjustmentsOf(o.apps).slice(0, ORDER_ADJ_MAX).map(async (a) => ({ kind: KIND[a.family] || 'other', amount_cents: rp(a.delta), week_id: week,
+      charge: await chargeField(db, payee, b, rids, entry, a, now) }))),
+    more: adjustmentsOf(o.apps).length > ORDER_ADJ_MAX });
 });
 
 // ── 6. getFiscalDoc({ payee_id, week_id, doc_ref }) — S8b (r5 §6.2) ────────────────────────────────────────────────────────────────
@@ -425,8 +450,8 @@ const getFiscalDocCore = core(async ({ db }, ctx, query, now) => {
   const v = await FV.viewOf(FV.reader(db), doc);
   const r = isObj(doc.recipient) ? doc.recipient : null;
   const lines = await Promise.all((Array.isArray(doc.lines) ? doc.lines : []).map(async (l) => {
-    const name = await val(db, `restaurants/${l.rid}/identity/name`);
-    return { rid: l.rid, name: typeof name === 'string' ? name : null, commission_cents: l.commission_cents, isv_cents: l.isv_cents, orders: l.orders };
+    const name = await branchNameOf(db, l.rid);
+    return { rid: l.rid, name, commission_cents: l.commission_cents, isv_cents: l.isv_cents, orders: l.orders };
   }));
   const { start, end } = DL.weekBounds(week);
   return reply(200, { doc_ref: doc.doc_key, doc_type: doc.doc_type, status: v.status, number: v.number, issued_at: v.issued_at, cai: v.cai, range: v.range,
@@ -435,4 +460,6 @@ const getFiscalDocCore = core(async ({ db }, ctx, query, now) => {
     original: doc.doc_type === 'nc' ? (v.original || { doc_ref: doc.original, number: null }) : null, pdf: null });
 });
 
-module.exports = { pagosAccessCore, getPagosCore, getStatementCore, getStatementOrdersCore, getPagosOrderCore, getFiscalDocCore, BASE_FAMILIES };
+// S10 (PLAN-payouts-s10-FINAL §2.3 step 1, §2.8): the disputes core reuses S11's complete verified-week path (never a copy)
+module.exports = { pagosAccessCore, getPagosCore, getStatementCore, getStatementOrdersCore, getPagosOrderCore, getFiscalDocCore, BASE_FAMILIES,
+  verifiedContext, err, reply, payeeOf, weekOf, weekBundle, entryOf, ORDER_ADJ_MAX, orderNo, branchNameOf, brandNameOf, verifiedBundle };

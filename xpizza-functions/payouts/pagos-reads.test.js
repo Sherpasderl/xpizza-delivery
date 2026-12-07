@@ -415,7 +415,7 @@ test('SO-BAD: limit > 50 ⇒ 400; a branch the statement does not carry ⇒ 404'
 test('PO-ORDER: an order stated in THAT verified week ⇒ its number, stated food and FROZEN method (S8b); items null (S8b-L), times null (owner O-12); adjustments of that week only, charge null (S10)', async () => {
   const { c, db } = await W0();
   const r = await call(db, c, 'getPagosOrderCore', 'ownerX1', { payee_id: PAYEE, week_id: W, order_ref: 'C1' });
-  assert.deepStrictEqual(r, { status: 200, body: { order_ref: 'C1', order_no: db.getAt('orders/C1/display_number'), items: null, food_cents: foodOf(db, 'C1'), method: 'cash', times: null, adjustments: [] } });   // kills_with: pay11-po-order
+  assert.deepStrictEqual(r, { status: 200, body: { order_ref: 'C1', order_no: db.getAt('orders/C1/display_number'), items: null, food_cents: foodOf(db, 'C1'), method: 'cash', times: null, adjustments: [], more: false } });   // kills_with: pay11-po-order (S10: + more, the ≤ 20 adjustments cap)
   noLeak(r.body, 'getPagosOrder');
 });
 
@@ -431,7 +431,7 @@ test('PO-ITEMS (S8b-L): an order whose frozen snapshot carries priced lines ⇒ 
 test('OLD-PO-ORDER (S8b r5 §7.1: a PRE-S8b bundle keeps the S11 contract): an order stated in THAT verified week ⇒ its number and stated food; items / method / times null (S8b); adjustments of that week only, charge null (S10)', async () => {
   const { c, db } = await world({ s8b: false });
   const r = await call(db, c, 'getPagosOrderCore', 'ownerX1', { payee_id: PAYEE, week_id: W, order_ref: 'C1' });
-  assert.deepStrictEqual(r, { status: 200, body: { order_ref: 'C1', order_no: db.getAt('orders/C1/display_number'), items: null, food_cents: foodOf(db, 'C1'), method: null, times: null, adjustments: [] } });   // kills_with: pay11-po-order
+  assert.deepStrictEqual(r, { status: 200, body: { order_ref: 'C1', order_no: db.getAt('orders/C1/display_number'), items: null, food_cents: foodOf(db, 'C1'), method: null, times: null, adjustments: [], more: false } });   // kills_with: pay11-po-order (S10: + more, the ≤ 20 adjustments cap)
   noLeak(r.body, 'getPagosOrder');
 });
 
