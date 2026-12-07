@@ -146,7 +146,7 @@ async function runBranchesAdmin({ rtdb, op, id, opts = {}, apply, nowMs: now, ca
     log(show(`${op} ${id}`, apply, plan.patch));
     if (!apply) { log('(dry run — nothing written; add --apply)'); return 0; }
     const r = op === 'set-location' ? await S.setBranchLocation(rtdb, { rid: id, input: locationInput(opts), expectedVersion: ev, now })
-      : op === 'enrich-legacy' ? await S.enrichLegacyIdentity(rtdb, { rid: id, input: { location_name: opts.locationName, prep_default_min: opts.prep, ...(opts.address !== undefined ? { address_line: opts.address } : {}) }, expectedVersion: ev })
+      : op === 'enrich-legacy' ? await S.enrichLegacyIdentity(rtdb, { rid: id, input: { location_name: opts.locationName, prep_default_min: opts.prep, ...(opts.address !== undefined ? { address_line: opts.address } : {}) }, expectedVersion: ev, now })
         : await S.bumpIdentityVersion(rtdb, { rid: id, expectedVersion: ev });
     if (!r.ok) { log(refusedLine(r)); return 1; }
     log(`branches-admin: ${id} written (version ${r.version})`);

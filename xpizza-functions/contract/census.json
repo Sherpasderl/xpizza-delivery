@@ -67,7 +67,7 @@
    "application-sleep": 2
   },
   "clocks": {
-   "business-sample": 255,
+   "business-sample": 256,
    "display": 56,
    "persisted-stamp": 62,
    "business-comparison": 15,
@@ -1288,7 +1288,7 @@
   },
   {
    "id": "xpizza-functions/branches/branch-store.js#setBranchActive>anon#status#0",
-   "line": 1080,
+   "line": 1119,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -65926,7 +65926,12 @@
   },
   {
    "key": "xpizza-functions/branches/branch-store.js:deleteBranchDraft:Date.now()",
-   "line": 899,
+   "line": 945,
+   "class": "business-sample"
+  },
+  {
+   "key": "xpizza-functions/branches/branch-store.js:enrichLegacyIdentity:Date.now()",
+   "line": 1079,
    "class": "business-sample"
   },
   {

@@ -265,11 +265,11 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
   {
     const legId = { ...NORTE, brand_id: undefined, location_name: undefined, zone: undefined, prep_default_min: undefined, display_name: 'X', uses_platform_factura: true, version: 1 };
     const db = fakeRtdb({ brands: { tb_leg: { name: 'L', active: true, locations: { tb_leg: 'member' }, activation: { state: 'legacy', since: 1 } } }, restaurants: { tb_leg: { identity: clone(legId) } } });
-    const r = await S.enrichLegacyIdentity(db, { rid: 'tb_leg', input: { location_name: 'Centro', prep_default_min: 20 }, expectedVersion: 1 });
+    const r = await S.enrichLegacyIdentity(db, { rid: 'tb_leg', input: { location_name: 'Centro', prep_default_min: 20 }, expectedVersion: 1, now: NOW, clock: () => NOW });
     assert.deepStrictEqual(r, { ok: true, version: 2 });
     const id = db.get('restaurants/tb_leg/identity');
     assert.deepStrictEqual([id.brand_id, id.location_name, id.zone, id.prep_default_min, id.uses_platform_factura, id.display_name], ['tb_leg', 'Centro', { type: 'circle', radius_km: 5 }, 20, true, 'X'], 'additive; existing fields kept');
-    assert.deepStrictEqual(await S.enrichLegacyIdentity(db, { rid: 'tb_leg', input: { location_name: 'Centro', prep_default_min: 20 }, expectedVersion: 2 }), { ok: false, error: 'refused', errors: ['already_enriched'] });
+    assert.deepStrictEqual(await S.enrichLegacyIdentity(db, { rid: 'tb_leg', input: { location_name: 'Centro', prep_default_min: 20 }, expectedVersion: 2, now: NOW, clock: () => NOW }), { ok: false, error: 'refused', errors: ['already_enriched'] });
   }
   ok('enrichLegacyIdentity: additive CAS write on the legacy branch (foreign fields kept); a second run refused');
 

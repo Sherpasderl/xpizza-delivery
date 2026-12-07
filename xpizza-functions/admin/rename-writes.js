@@ -11,7 +11,8 @@
 //         membership_conflict (a listed branch identity does not resolve to this brand: refused before any write)
 //     both: 404 not_found (no materialized branch / no brand at that id — answered BEFORE any attempt is recorded)
 //           409 name_taken | noop | op_conflict (the same op_id with another request, kind or target) | brand_busy { interrupted } |
-//               names_not_seeded
+//               names_not_seeded | reservation_lost (an interrupted rename whose own name reservation is gone: it is ended, nothing
+//               renamed — send the rename again)
 //           503 audit_voided, retryable · 503 unavailable
 //   A retry with the SAME op_id and request after a lost reply answers 200 with the same version / generation (the retained
 //   receipt, admin_ops/{op_id}) — never stale.

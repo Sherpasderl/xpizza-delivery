@@ -124,6 +124,7 @@ const INPUTS_OK = {
   activate_brand: (i) => i == null || (isObj(i) && (i.open == null || (Array.isArray(i.open) && i.open.every(isStr)))),
   deactivate_brand: (i) => i == null || isObj(i),
   rename_brand: (i) => isObj(i) && validBrandName(i.name) && Number.isSafeInteger(i.expected_gen) && i.expected_gen >= 0 && typeof i.op_id === 'string' && OP_ID_RE.test(i.op_id),
+  enrich_legacy: (i) => isObj(i) && isObj(i.input) && Number.isSafeInteger(i.expected_version),
   rename_branch: (i) => isObj(i) && isStr(i.rid) && P.isBranchName(i.name) && Number.isSafeInteger(i.expected_version) && i.expected_version >= 1 && typeof i.op_id === 'string' && OP_ID_RE.test(i.op_id),
 };
 function validRecord(cur, brandId) {
@@ -158,18 +159,31 @@ async function finish(db, op, callId) {
 // remove a node only while it still holds EXACTLY the value observed under the lock (absent → nothing to do)
 const removeIfSame = (db, path, observed) => txn(db, path, (cur) => (cur != null && same(cur, observed) ? null : undefined));
 // remove a node only while it still belongs to this op (the predicate is checked at commit)
-// G6 S3 (Codex #702) — ONE fence for a rename's own name reservation, as A0's claims: the entry carries inc = the call holding the
-// lease. Absent ⇒ reserved. This op's, same inc ⇒ nothing. This op's under ANOTHER inc ⇒ re-stamped only by a takeover, and only
-// from the inc it observed as it re-entered (an expired holder, or a takeover that was itself superseded, gets lease_lost and
-// writes nothing). Anyone else's ⇒ name_taken.
-async function reserveFenced(db, path, entry, isMine, takeover) {
-  const prev = takeover ? await val(db, `${path}/inc`) : undefined;
-  return txn(db, path, (cur, stop) => {
-    if (cur == null) return entry;
-    if (!(isObj(cur) && isMine(cur))) return stop('name_taken');
-    if (cur.inc === entry.inc) return undefined;
-    return takeover && cur.inc === prev ? { ...cur, inc: entry.inc } : stop('lease_lost');
+// G6 S3 (Codex #705) — WHO OWNS A NAME RESERVATION: one mechanism.
+//   · the ALLOCATOR's entry (create_draft) is { op_id, inc } and nothing else: an entry carrying a `rid` or a `kind` (a rename's, the
+//     seed's, an enrichment's) is never the allocator's, whatever its op_id.
+//   · every OTHER writer's entry is { kind, <owner>, op_id, tok } — tok = a random token of the ONE attempt (lease holder) that wrote
+//     it. Before an attempt writes its token it records it on the op record (plan.toks, fenced by the lease). Then, in ONE
+//     transaction on the entry: absent ⇒ created, but only by the op's FIRST reservation (step `planned`) — once the op is past it
+//     an absent entry is never recreated (reservation_lost); present ⇒ swapped to this attempt's token only when it holds a token
+//     this op recorded (and the same kind / owner / op_id), else name_taken.
+//   · every removal compares the FULL entry of the attempt that removes it: an expired holder, or a superseded takeover, removes
+//     and re-stamps nothing a later holder owns. An attempt that CREATED the entry and then finds its lease gone removes exactly
+//     that entry (nobody else can hold its token).
+const isAllocEntry = (v, opId) => isObj(v) && v.op_id === opId && v.rid === undefined && v.kind === undefined;
+async function holdName(db, op, callId, clk, path, owner) {
+  const known = Array.isArray(op.plan.toks) ? op.plan.toks : [];
+  const entry = { ...owner, tok: crypto.randomUUID() };
+  if (!(await renew(db, op, callId, clk, undefined, { ...op.plan, toks: [...known, entry.tok] }))) return { lost: true };
+  const first = op.step === 'planned'; let created = false;
+  const r = await txn(db, path, (cur, stop) => {
+    created = false;
+    if (cur == null) { if (!first) return stop('reservation_lost'); created = true; return entry; }
+    return isObj(cur) && known.includes(cur.tok) && same({ ...cur, tok: entry.tok }, entry) ? entry : stop('name_taken');
   });
+  if (r.stop) return { stop: r.stop };
+  if (first && !(await renew(db, op, callId, clk, 'reserved'))) { if (created) await removeIfSame(db, path, entry); return { lost: true }; }
+  return { entry };
 }
 const removeOwned = (db, path, mine) => txn(db, path, (cur) => (cur != null && mine(cur) ? null : undefined));
 
@@ -297,7 +311,7 @@ const STEPS = {
     // (2) the name, reserved before any rid (owned when op_id matches)
     const nk = nameKey(draft.location_name);
     if (!(await guard())) return LOST;
-    const nm = await txn(db, `brand_branch_names/${brandId}/${nk}`, (cur, stop) => (cur == null ? { op_id: opId, inc } : (cur.op_id === opId ? restamp(cur) : stop('name_taken'))));
+    const nm = await txn(db, `brand_branch_names/${brandId}/${nk}`, (cur, stop) => (cur == null ? { op_id: opId, inc } : (isAllocEntry(cur, opId) ? restamp(cur) : stop('name_taken'))));   // only the allocator's own entry (Codex #705 P1-1)
     if (nm.stop) {
       // a candidate-less mapping is released with a new brand's claim (a retry may reuse the op id) — only while still this call's
       if (!mapping.candidate) { if (!(await undoCreate())) return LOST; return fail(db, op, callId, 'name_taken'); }
@@ -614,21 +628,22 @@ const STEPS = {
     }
     const moves = plan.new_key !== plan.old_key;
     const newPath = `brand_branch_names/${brandId}/${plan.new_key}`;
-    // THE FENCE (Codex #702, as A0's claims): this op's reservation carries (op_id, inc = the call holding the lease). A takeover
-    // re-stamps it as it re-enters, so an expired holder's cleanup (its own inc) removes nothing.
-    const entry = { rid, op_id: opId, inc: callId };
+    let held = null;   // THIS attempt's own reservation entry (holdName), once it has one
     const renamed = async () => (await val(db, `restaurants/${rid}/identity/location_name`)) === name;
-    // a refusal before the identity write: this op's reservation goes, then the lock
+    // a refusal before the identity write: this attempt's reservation goes, then the lock
     const refuse = async (error) => {
+      if (!(await renew(db, op, callId, clk))) return LOST;   // an attempt that no longer holds the op refuses nothing and removes nothing
       if (await renamed()) return { ok: false, error };   // the rename is IN: never undone, never unlocked half-way (a resume finishes it)
-      if (moves) { if (!(await renew(db, op, callId, clk))) return LOST; await removeIfSame(db, newPath, entry); }
+      if (held) await removeIfSame(db, newPath, held);
       return fail(db, op, callId, error);
     };
-    if (moves && (op.step === 'planned' || op.step === 'reserved')) {   // reserve, or (a takeover) re-stamp this op's own reservation
-      if (!(await renew(db, op, callId, clk))) return LOST;
-      const nm = await reserveFenced(db, newPath, entry, (v) => v.rid === rid && v.op_id === opId, ctx.takeover === true);
-      if (nm.stop) return nm.stop === 'lease_lost' ? LOST : refuse(nm.stop);
-      if (op.step === 'planned' && !(await renew(db, op, callId, clk, 'reserved'))) return LOST;
+    // (B) the gate lives HERE, in the resumable step, before the op's first name write (Codex #705 P2-4): a resume passes it too
+    if (op.step === 'planned' && !isObj(await val(db, BRAND_NAMES_SEEDED))) return refuse('names_not_seeded');
+    if (moves && (op.step === 'planned' || op.step === 'reserved')) {   // reserve, or (a takeover) take the op's reservation over
+      const h = await holdName(db, op, callId, clk, newPath, { kind: 'rename', rid, op_id: opId });
+      if (h.lost) return LOST;
+      if (h.stop) return refuse(h.stop);
+      held = h.entry;
     }
     if (op.step === 'planned' || op.step === 'reserved') {
       if (!(await renew(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write
@@ -696,19 +711,21 @@ const STEPS = {
       if (!(await renew(db, op, callId, clk, 'planned', plan))) return LOST;
     }
     const moves = plan.new_key !== plan.old_key;
-    const entry = { brand_id: brandId, op_id: opId, inc: callId };   // THE FENCE (as rename_branch): a takeover re-stamps it
     const newPath = `brand_names/${plan.new_key}`;
+    let held = null;   // THIS attempt's own reservation entry (as rename_branch)
     const renamed = async () => (await val(db, `brands/${brandId}/name`)) === name;
     const refuse = async (error) => {
+      if (!(await renew(db, op, callId, clk))) return LOST;   // (as rename_branch)
       if (await renamed()) return { ok: false, error };   // the rename is IN: never undone, never unlocked half-way
-      if (moves) { if (!(await renew(db, op, callId, clk))) return LOST; await removeIfSame(db, newPath, entry); }
+      if (held) await removeIfSame(db, newPath, held);
       return fail(db, op, callId, error);
     };
+    if (op.step === 'planned' && !isObj(await val(db, BRAND_NAMES_SEEDED))) return refuse('names_not_seeded');   // the gate, inside the resumable step
     if (moves && (op.step === 'planned' || op.step === 'reserved')) {
-      if (!(await renew(db, op, callId, clk))) return LOST;
-      const nm = await reserveFenced(db, newPath, entry, (v) => v.brand_id === brandId && v.op_id === opId, ctx.takeover === true);
-      if (nm.stop) return nm.stop === 'lease_lost' ? LOST : refuse(nm.stop);
-      if (op.step === 'planned' && !(await renew(db, op, callId, clk, 'reserved'))) return LOST;
+      const h = await holdName(db, op, callId, clk, newPath, { kind: 'rename', brand_id: brandId, op_id: opId });
+      if (h.lost) return LOST;
+      if (h.stop) return refuse(h.stop);
+      held = h.entry;
     }
     if (op.step === 'planned' || op.step === 'reserved') {
       if (!(await renew(db, op, callId, clk))) return LOST;
@@ -753,6 +770,35 @@ const STEPS = {
     const result = { ok: true, brand_id: brandId, generation: expected + 1 };
     await txn(db, `admin_ops/${opId}`, (cur) => (isObj(cur) && cur.payload_hash === op.payload_hash && cur.result === undefined ? { ...cur, result } : undefined));
     return (await finish(db, op, callId)) ? result : LOST;
+  },
+
+  // ── enrich a LEGACY founder's identity (Sherpa admin, before a legacy cutover), under its brand's lock (the brand is the rid) ──
+  // plan (the additive patch, planned under the lock) → reserved (the name it gives, by holdName) → the identity, one CAS on the
+  // expected version (already carrying this patch ⇒ this op's own earlier write). A refusal releases this attempt's reservation.
+  async enrich_legacy(db, op, callId, clk) {
+    const rid = op.brand_id; const { input, expected_version: expected } = op.inputs || {};
+    if (!(await renew(db, op, callId, clk))) return LOST;
+    if (!op.plan) {
+      const p = P.planEnrichLegacy({ rid, identity: await val(db, `restaurants/${rid}/identity`), brand: await val(db, `brands/${rid}`), input, expectedVersion: expected });
+      if (!p.ok) { const rf = refusal(p.errors); return fail(db, op, callId, rf.error, rf.errors ? { errors: rf.errors } : {}); }
+      if (!(await renew(db, op, callId, clk, 'planned', { new_key: nameKey(p.patch.location_name), patch: p.patch }))) return LOST;
+    }
+    const path = `brand_branch_names/${rid}/${op.plan.new_key}`; const patch = op.plan.patch;
+    const h = await holdName(db, op, callId, clk, path, { kind: 'enrich', rid, op_id: 'enrich' });
+    if (h.lost) return LOST;
+    if (h.stop) return fail(db, op, callId, h.stop);
+    if (!(await renew(db, op, callId, clk))) return LOST;
+    const w = await txn(db, `restaurants/${rid}/identity`, (cur, stop) => {
+      if (!isObj(cur)) return stop('stale_branch');
+      if (cur.version === patch.version && cur.brand_id === rid && cur.location_name === patch.location_name) return undefined;   // this op's own earlier write
+      return cur.version === expected ? { ...cur, ...patch } : stop('stale_branch');
+    });
+    if (w.stop) {
+      if (!(await renew(db, op, callId, clk))) return LOST;
+      await removeIfSame(db, path, h.entry);
+      return fail(db, op, callId, w.stop);
+    }
+    return (await finish(db, op, callId)) ? { ok: true, version: patch.version } : LOST;
   },
 
   // ── one branch's activation (readiness §5, staged → member), under the brand lock ──
@@ -931,7 +977,6 @@ async function renameBranch(db, { rid, name, expectedVersion, opId, now, callId 
   if (!(Number.isSafeInteger(expectedVersion) && expectedVersion >= 1)) return { ok: false, error: 'stale_branch' };
   const brandId = await val(db, `restaurants/${rid}/identity/brand_id`);
   if (typeof brandId !== 'string' || !brandId) return { ok: false, error: 'not_a_branch' };
-  if (!isObj(await val(db, BRAND_NAMES_SEEDED))) return { ok: false, error: 'names_not_seeded' };   // (B) one complete namespace: brand AND branch names
   return receiptedOp(db, brandId, 'rename_branch', { rid, name, expected_version: expectedVersion, op_id: opId }, { opId, now, callId, clock, proof });
 }
 // rename a brand. Refused `names_not_seeded` until the owner's seed has given every older brand its reservation (the marker): before
@@ -941,7 +986,6 @@ async function renameBrand(db, { brandId, name, expectedGen, opId, now, callId =
   if (!validBrandName(name)) return { ok: false, error: 'bad_name' };
   if (!(Number.isSafeInteger(expectedGen) && expectedGen >= 0)) return { ok: false, error: 'stale' };
   if (!isObj(await val(db, `brands/${brandId}`))) return { ok: false, error: 'brand_not_found' };
-  if (!isObj(await val(db, BRAND_NAMES_SEEDED))) return { ok: false, error: 'names_not_seeded' };
   return receiptedOp(db, brandId, 'rename_brand', { name, expected_gen: expectedGen, op_id: opId }, { opId, now, callId, clock, proof });
 }
 
@@ -1031,19 +1075,14 @@ async function setBranchLocation(db, { rid, input, expectedVersion, now, proof }
 }
 
 // Sherpa admin, before a legacy brand's cutover: additive branch fields on the legacy branch's own identity
-async function enrichLegacyIdentity(db, { rid, input, expectedVersion }) {
+// Under the brand lock like every other writer of a branch name (Codex #705 P1-2; a legacy brand is its own rid) — STEPS.enrich_legacy.
+async function enrichLegacyIdentity(db, { rid, input, expectedVersion, now = Date.now(), callId = newCallId('enrich'), clock }) {
   const [identity, brand] = [await val(db, `restaurants/${rid}/identity`), await val(db, `brands/${rid}`)];
   if (!isObj(identity)) return { ok: false, error: 'not_a_branch' };
-  const plan = P.planEnrichLegacy({ rid, identity, brand, input, expectedVersion });
-  if (!plan.ok) return refusal(plan.errors);
-  // (B) the legacy branch's NEW name joins the brand's namespace (a legacy brand is its own rid): reserved create-once before the
-  // write, released if the write does not land
-  const namePath = `brand_branch_names/${rid}/${nameKey(plan.patch.location_name)}`; const entry = { rid, op_id: 'enrich' };
-  const nm = await txn(db, namePath, (cur, stop) => (cur == null ? entry : (same(cur, entry) ? undefined : stop('name_taken'))));
-  if (nm.stop) return { ok: false, error: nm.stop };
-  const r = await casIdentity(db, rid, expectedVersion, plan.patch);
-  if (r.ok !== true) await removeIfSame(db, namePath, entry);
-  return r;
+  const pre = P.planEnrichLegacy({ rid, identity, brand, input, expectedVersion });   // a request that cannot run takes no lock
+  if (!pre.ok) return refusal(pre.errors);
+  const given = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
+  return runOp(db, rid, { kind: 'enrich_legacy', inputs: { input: given, expected_version: expectedVersion }, at: now }, callId, now, clock);
 }
 
 // ── activate (readiness §5, staged → member) / deactivate (consequence counts) ──────────────────────────────────────────────

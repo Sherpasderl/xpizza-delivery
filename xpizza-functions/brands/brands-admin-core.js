@@ -15,8 +15,8 @@ async function readBrandsRoot(rtdb) {
 
 // ── G6 S3: the one-time NAME seed (`seed-names`) ────────────────────────────────────────────────────────────────────────────
 // ONE complete namespace (Codex #702): since S3 every creation and every rename reserves the name it uses —
-//   brand_names/{nameKey(brand name)}                      = { brand_id, op_id, inc }
-//   brand_branch_names/{brand}/{nameKey(location_name)}    = the allocator's { op_id, inc } | a rename's { rid, op_id, inc }
+//   brand_names/{nameKey(brand name)}                      = a creation's { brand_id, op_id, inc } | a rename's { kind, brand_id, op_id, tok }
+//   brand_branch_names/{brand}/{nameKey(location_name)}    = the allocator's { op_id, inc } | a rename's / an enrichment's { kind, rid, op_id, tok }
 // and trusts a free key. Brands and branches that predate it (legacy founders included) hold none: this gives EACH existing brand
 // and EACH existing branch identity with a name its reservation ({ …, op_id: 'seed' }), then writes the marker
 // brand_names_meta/seeded. Until the marker is there every creation and every rename answers names_not_seeded.
