@@ -54,7 +54,8 @@ const BASE = 'e6ba1065e5e7987200f7d3b842033f3256b29127';
 // CAPP_TIP → 33453b67e: the asm15 capp union (2e, advisor 11-30): dead-API a095c2321 + paypend 7cf944522 + desk-edit 668a56dc0, all cut from
 // f6bdcab49, merged on the dead-API line (its first parent), so the lane line stays capp's own; asm15 then takes this union as one member.
 // CAPP_TIP → 9ba49e109: C-9a, the identity-scoped availability cache (PLAN C-9 r3, Codex #609), a capp commit after the pin.
-const CAPP_TIP = '9ba49e109c7820c3bbf52d27b26062195664ada4';
+// CAPP_TIP → d818fbb91: the C-9a Codex #687 fold (sdk_pay cache in the ownership fence, destroyed transport, X-PRIV fixture), a capp commit after the pin.
+const CAPP_TIP = 'd818fbb91742e23cfedfb15e3481c88be55420b6';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
