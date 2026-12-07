@@ -42,7 +42,12 @@ function nameKey(locationName) {
 // A rid whose draft was deleted keeps a small RESIDUE at restaurants/{rid}: `draft_seq` (the count of drafts deleted there — the
 // fence a stalled creator is refused by, branch-store create_draft / delete_draft) and, for a day, audit proofs. It is NOT a
 // restaurant. A reader that lists `restaurants` and acts on every key skips it with this ONE predicate.
+// RTDB hands a map whose keys are all small integers back as an ARRAY (Codex #708: op ids may be numbers — a brand's op-id mappings
+// «0», «1», … arrive as [m0, m1]). Every reader of a map keyed by op id takes it through this ONE function: array → { index: value }
+// without its holes, a map as it is, anything else → {}.
+const keyedMap = (v) => (Array.isArray(v) ? Object.fromEntries(v.map((x, i) => [String(i), x]).filter(([, x]) => x !== null && x !== undefined))
+  : (v !== null && typeof v === 'object' ? v : {}));
 const RESIDUE_KEYS = ['draft_seq', 'audit_keys'];
 const isRidResidue = (node) => node !== null && typeof node === 'object' && !Array.isArray(node) && Number.isSafeInteger(node.draft_seq) && Object.keys(node).every((k) => RESIDUE_KEYS.includes(k));
 
-module.exports = { ridCandidates, ridBase, ridSlug, nameKey, isRidResidue, BASE_MAX, SLUG_MAX, SUFFIX_MAX };
+module.exports = { ridCandidates, ridBase, ridSlug, nameKey, isRidResidue, keyedMap, BASE_MAX, SLUG_MAX, SUFFIX_MAX };

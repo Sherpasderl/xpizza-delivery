@@ -11,13 +11,14 @@
 //                           at all — an incomplete or stray create — is an orphan_mapping too, keyed by op id)
 // The brand's lifecycle lock is reported alongside: while one is held, findings may be its unfinished work (resume it first).
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const { keyedMap } = require('./rid-alloc');
 const val = async (db, p) => (await db.ref(p).once('value')).val();
 
 async function checkBrand(db, brandId, { now = Date.now() } = {}) {
   const [brand, lock, restaurants, reservations, maps] = await Promise.all([val(db, `brands/${brandId}`), val(db, `brand_ops/${brandId}`), val(db, 'restaurants'),
     val(db, 'rid_reservations'), val(db, `branch_op_ids/${brandId}`)]);
   const R = isObj(restaurants) ? restaurants : {}; const RES = isObj(reservations) ? reservations : {};
-  const MAPS = isObj(maps) ? maps : {};
+  const MAPS = keyedMap(maps);   // (an array when the op ids are numbers)
   const locs = isObj(brand) && isObj(brand.locations) ? brand.locations : {};
   const node = (rid) => (isObj(R[rid]) ? R[rid] : {});
   const findings = [];

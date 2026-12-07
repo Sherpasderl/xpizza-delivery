@@ -1494,7 +1494,6 @@
    "branches/branch-store.js|delete_draft > branches/branch-store.js|val",
    "branches/branch-store.js|edit_draft > branches/branch-store.js|val",
    "branches/branch-store.js|enrich_legacy > branches/branch-store.js|branchNameTaken > branches/branch-store.js|val",
-   "branches/branch-store.js|enrich_legacy > branches/branch-store.js|done > branches/branch-store.js|val",
    "branches/branch-store.js|enrich_legacy > branches/branch-store.js|val",
    "branches/branch-store.js|materialize > branches/branch-store.js|val",
    "branches/branch-store.js|rename_branch > branches/branch-store.js|branchNameTaken > branches/branch-store.js|val",

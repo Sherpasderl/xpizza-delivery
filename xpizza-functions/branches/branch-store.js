@@ -15,7 +15,7 @@
 // No Firestore write in any lifecycle op. A branch becomes `member` only at activation, after its identity exists and validates.
 const crypto = require('crypto');
 const { validateBrand, brandIdOf } = require('../brands/brand-model');
-const { ridCandidates, nameKey } = require('./rid-alloc');
+const { ridCandidates, nameKey, keyedMap } = require('./rid-alloc');
 const CLAIMS = require('./id-claims');   // G7a A0: the ONE atomic exclusion shared by brand ids and location rids
 const { boundDraft } = require('./drafts');   // O1b T1b
 const P = require('./branch-ops');
@@ -163,7 +163,7 @@ const removeIfSame = (db, path, observed) => txn(db, path, (cur) => (cur != null
 async function branchNameTaken(db, brandId, key, exceptRid) {
   const [brand, maps] = [await val(db, `brands/${brandId}`), await val(db, `branch_op_ids/${brandId}`)];
   const rids = new Set(isObj(brand) && isObj(brand.locations) ? Object.keys(brand.locations) : []);
-  for (const m of Object.values(isObj(maps) ? maps : {})) if (isObj(m) && typeof m.rid === 'string') rids.add(m.rid);
+  for (const m of Object.values(keyedMap(maps))) if (isObj(m) && typeof m.rid === 'string') rids.add(m.rid);
   for (const r of rids) {
     if (r === exceptRid) continue;
     const n = (await val(db, `restaurants/${r}/identity/location_name`)) || (await val(db, `restaurants/${r}/draft/location_name`));
@@ -444,7 +444,7 @@ const STEPS = {
       if (!isObj(d) || d.brand_id !== brandId) return fail(db, op, callId, 'not_a_draft');
       if ((await val(db, `restaurants/${rid}/identity`)) != null) return fail(db, op, callId, 'not_a_draft');
       const res = await val(db, `rid_reservations/${rid}`);
-      const maps = (await val(db, `branch_op_ids/${brandId}`)) || {};
+      const maps = keyedMap(await val(db, `branch_op_ids/${brandId}`));
       // O1b T1b: a PORTAL delete (inputs.bind) re-binds under the lock — the brand's op-id mapping for this draft's op must point
       // back to this rid. The Sherpa CLI (no bind) keeps O1a's behaviour so it can still remove an orphan draft `check` reports.
       if (op.inputs.bind === true && !boundDraft(brandId, rid, d, null, typeof d.op_id === 'string' ? maps[d.op_id] : null)) return fail(db, op, callId, 'not_a_draft');
@@ -590,7 +590,8 @@ const STEPS = {
   //   identity  the receipt: admin_ops/{op_id} gains the outcome (renameBranch reads it: a retry after a lost reply gets the same answer)
   // THE FENCE for a late holder is the identity write itself: a CAS on expected_version. If the op was finished by a takeover the
   // name is already in (no-op); if it was ended by a refusal the version has moved (refused). It never lands after the op ended.
-  // A refusal BEFORE the identity write releases the lock. After it nothing is ever undone and the lock is never released
+  // A refusal BEFORE the identity write releases the lock — a TAKEOVER's refusal first moves the identity's version (the fence of a
+  // refusal, below). After the identity write nothing is ever undone and the lock is never released
   // half-way: an attempt that cannot go on (lease lost, voided joiner) leaves the op for a resume.
   // An op an EARLIER format left (steps `reserved` / `released`, a plan with reservation fields) resumes here unchanged: `reserved`
   // runs as `planned`, `released` as `identity`; whatever reservation it wrote is inert.
@@ -612,6 +613,14 @@ const STEPS = {
     const refuse = async (error) => {
       if (!(await renew(db, op, callId, clk))) return LOST;   // an attempt that no longer holds the op refuses nothing
       if (await renamed()) return { ok: false, error };   // the rename is IN: never undone, never unlocked half-way (a resume finishes it)
+      // THE FENCE OF A REFUSAL (Codex #708 P1-2): a TAKEOVER that ends the op may leave an EARLIER holder standing at its identity
+      // transaction — past its last lease check. That transaction compares the identity's version, so the refusal moves exactly
+      // that, on the identity, BEFORE the lock is released: the earlier write can then never land. If the earlier write got in
+      // first, the rename is IN (the op stays for a resume). A first holder has no earlier holder: nothing is touched.
+      if (ctx.takeover) {
+        await txn(db, `restaurants/${rid}/identity`, (cur) => (isObj(cur) && cur.location_name !== name && cur.version === expected ? { ...cur, version: expected + 1 } : undefined));
+        if (await renamed()) return { ok: false, error };
+      }
       return fail(db, op, callId, error);
     };
     if (op.step === 'planned' || op.step === 'reserved') {
@@ -731,17 +740,14 @@ const STEPS = {
       if (!(await renew(db, op, callId, clk, 'planned', { patch: p.patch }))) return LOST;
     }
     const patch = op.plan.patch;
-    const done = async () => (await val(db, `restaurants/${rid}/identity/brand_id`)) === rid;
-    if (!(await done())) {
-      if (await branchNameTaken(db, rid, nameKey(patch.location_name), rid)) return fail(db, op, callId, 'name_taken');
-      if (!(await renew(db, op, callId, clk))) return LOST;
-      const w = await txn(db, `restaurants/${rid}/identity`, (cur, stop) => {
-        if (!isObj(cur)) return stop('stale_branch');
-        if (cur.brand_id === rid) return undefined;   // this op's own earlier write
-        return cur.version === expected ? { ...cur, ...patch } : stop('stale_branch');
-      });
-      if (w.stop) return fail(db, op, callId, w.stop);
-    }
+    if (await branchNameTaken(db, rid, nameKey(patch.location_name), rid)) return fail(db, op, callId, 'name_taken');
+    if (!(await renew(db, op, callId, clk))) return LOST;
+    const w = await txn(db, `restaurants/${rid}/identity`, (cur, stop) => {
+      if (!isObj(cur)) return stop('stale_branch');
+      if (cur.brand_id === rid) return undefined;   // this op's own earlier write — the ONE place it is recognised
+      return cur.version === expected ? { ...cur, ...patch } : stop('stale_branch');
+    });
+    if (w.stop) return fail(db, op, callId, w.stop);
     return (await finish(db, op, callId)) ? { ok: true, version: patch.version } : LOST;
   },
 

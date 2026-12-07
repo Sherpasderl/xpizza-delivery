@@ -24,7 +24,18 @@ function fakeRtdb(init = {}, { strict = false } = {}) {
   const hooks = {};
   const failAfter = {};
   const crash = (p) => { if (!(p in failAfter)) return false; const v = failAfter[p]; if (v === true || v <= 1) { delete failAfter[p]; return true; } failAfter[p] = v - 1; return false; };
-  const snap = (v) => ({ val: () => clone(v), exists: () => v != null });
+  // AS THE SDK SERIALIZES (Codex #708): a map whose keys are all non-negative integers, dense enough (more than half of 0..max
+  // present), comes back from val() — and into a transaction's update function — as an ARRAY, holes as null. `get` / `root` (the
+  // test's own view) stay the stored map.
+  const shape = (v) => {
+    if (v === null || typeof v !== 'object') return v;
+    const ks = Object.keys(v);
+    const ints = ks.length > 0 && ks.every((k) => /^(0|[1-9][0-9]*)$/.test(k));
+    const max = ints ? Math.max(...ks.map(Number)) : -1;
+    if (ints && ks.length * 2 > max + 1) { const out = []; for (let i = 0; i <= max; i += 1) out.push(Object.prototype.hasOwnProperty.call(v, String(i)) ? shape(v[String(i)]) : null); return out; }
+    const o = {}; for (const k of ks) o[k] = shape(v[k]); return o;
+  };
+  const snap = (v) => ({ val: () => shape(clone(v)), exists: () => v != null });
   // OPT-IN strict mode (O1b): refuse an `undefined` leaf on set / update / transaction, as the real RTDB does ("Data returned
   // contains undefined in property …") — default off, so no existing suite shifts.
   const noUndefined = (v, where) => {
@@ -48,7 +59,7 @@ function fakeRtdb(init = {}, { strict = false } = {}) {
       const real = clone(get(p));
       let next = fn(null);
       if (next === undefined) return { committed: false, snapshot: snap(null) };
-      if (real !== null) next = fn(clone(real));
+      if (real !== null) next = fn(shape(clone(real)));
       if (next === undefined) return { committed: false, snapshot: snap(real) };
       noUndefined(next, p);
       set(p, next); writes.push(['txn', p, clone(next)]);

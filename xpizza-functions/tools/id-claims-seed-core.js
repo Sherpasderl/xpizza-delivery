@@ -44,6 +44,7 @@
 // Work ≤ 6 listings + 6 × MAX_KEYS small reads, once per run.
 // Names and counts only leave this module's callers (the CLI prints counts; ids are restaurant ids, never personal data).
 const { claimPath, SEEDED_PATH, owns } = require('../branches/id-claims');
+const { keyedMap } = require('../branches/rid-alloc');
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string' && v.length > 0;
 const SEED_OP = 'seed';
@@ -65,12 +66,12 @@ function planSeed({ brands, restaurants, reservations, opMaps, fsIds, claims }) 
   const opOf = (brandId, rid) => {
     const r = RES[rid]; if (isObj(r) && r.brand_id === brandId && isStr(r.op_id)) return r.op_id;
     const d = isObj(R[rid]) ? R[rid].draft : null; if (isObj(d) && d.brand_id === brandId && isStr(d.op_id)) return d.op_id;
-    for (const [opId, mp] of Object.entries(isObj(M[brandId]) ? M[brandId] : {})) if (isObj(mp) && mp.rid === rid) return opId;
+    for (const [opId, mp] of Object.entries(keyedMap(M[brandId]))) if (isObj(mp) && mp.rid === rid) return opId;
     return SEED_OP;
   };
   // the op that created a brand: known only when the brand has exactly ONE op-id mapping that allocated a rid (its first draft's);
   // otherwise 'seed' — a replay of an unidentifiable old create op is then refused (the safe direction), never guessed
-  const brandOpOf = (b) => { const ops = Object.entries(isObj(M[b]) ? M[b] : {}).filter(([, mp]) => isObj(mp) && isStr(mp.rid)); return ops.length === 1 && isObj(B[b].activation) && B[b].activation.state !== 'legacy' ? ops[0][0] : SEED_OP; };
+  const brandOpOf = (b) => { const ops = Object.entries(keyedMap(M[b])).filter(([, mp]) => isObj(mp) && isStr(mp.rid)); return ops.length === 1 && isObj(B[b].activation) && B[b].activation.state !== 'legacy' ? ops[0][0] : SEED_OP; };
   for (const b of Object.keys(B)) {
     add(b, { kind: 'brand', brand_id: b, op_id: isObj(B[b]) ? brandOpOf(b) : SEED_OP });
     for (const rid of Object.keys(isObj(B[b]) && isObj(B[b].locations) ? B[b].locations : {})) add(rid, { kind: 'location', brand_id: b, op_id: opOf(b, rid) });
