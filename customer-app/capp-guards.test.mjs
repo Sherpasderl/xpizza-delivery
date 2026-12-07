@@ -56,7 +56,7 @@ const BASE = 'e6ba1065e5e7987200f7d3b842033f3256b29127';
 // CAPP_TIP → 1bf4aa9e5: S-1 card-payment admission 1d9d5ec84 + its SDK-RIG-PIN blob pin (PLAN-capp-S1-admission r4), capp commits after the pin.
 // CAPP_TIP → aaed6588b: the S-1 Codex #698 fold (launch + credential allowlists, secret-free readiness, prompt cleanup), a capp commit after the pin.
 // CAPP_TIP → 247faac45: the S-1 Codex #701 fix (a case-variant credentials variable refused), a capp commit after the pin.
-const CAPP_TIP = '247faac45ce7c290eed2630f1f4a8fef0e44c744';
+const CAPP_TIP = '379218e1dc7038a8d4148fb67e50ef4eb31cc8e2';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
