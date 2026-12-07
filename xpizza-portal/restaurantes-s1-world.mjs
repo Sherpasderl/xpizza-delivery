@@ -20,6 +20,9 @@ const CONFIG = require('./admin/config-writes');   // G6 S2 (5f 13a55a2ed): the 
 const BRANCH = require('./admin/branch-writes');   // G6 S2: materialize / set-location
 const { draftTokenOf } = require('./test/_draft-token');
 const { projectionRef } = require('./platform-config/projection');
+// G7a A0 composed in (asm17, 2e): the world runs the owner's REAL id-claim seed (test/_seed-id-claims) before its first create, as
+// admin-reads.test.js / admin-writes.test.js do since A0 (never laxer: without it every real create answers claims_not_seeded)
+const { seedIdClaims } = require('./test/_seed-id-claims');
 
 const NOW = 1_800_000_000_000;
 const DAY = { open: true, start: '11:00', end: '22:00' };
@@ -59,13 +62,14 @@ export function realWorld() {
   const draftIn = (brandId, name) => ({ brand_id: brandId, location_name: name, phone: '+50499990000', hours: H7, prep_default_min: 20 });
   const eps = { adminListBrands: adminEndpoint(READS.ENDPOINTS.adminListBrands), adminGetBrand: adminEndpoint(READS.ENDPOINTS.adminGetBrand) };
   for (const e of [...Object.values(CONFIG.ENDPOINTS), ...Object.values(BRANCH.ENDPOINTS)]) eps[e.name] = adminEndpoint(e);
+  const ensureSeeded = async () => { if ((await db.ref('id_claims_meta/seeded').once('value')).val() == null) await seedIdClaims(db, fs); };
   let K = 0; const newAuditKey = () => `key${String(++K).padStart(17, '0')}`;   // deterministic audit keys per world (as admin-writes.test.js)
   const w = {
     db, fs, FNS: Object.keys(eps),
-    async brand(brandId, name, branch = 'Centro') { return must(await S.createBrandWithDraft(db, { brandId, brandName: name, input: draftIn(brandId, branch), opId: `op_${brandId}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `create ${brandId}`).rid; },
+    async brand(brandId, name, branch = 'Centro') { await ensureSeeded(); return must(await S.createBrandWithDraft(db, { brandId, brandName: name, input: draftIn(brandId, branch), opId: `op_${brandId}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `create ${brandId}`).rid; },
     CAP: READS.CAP,
     // a further branch of an existing brand, from the REAL create_draft (it counts in branches.total; its op-id mapping is what the cap bounds)
-    async draft(brandId, name) { return must(await S.createDraft(db, { input: draftIn(brandId, name), opId: `op_${brandId}_d${++D}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `draft ${name}`).rid; },
+    async draft(brandId, name) { await ensureSeeded(); return must(await S.createDraft(db, { input: draftIn(brandId, name), opId: `op_${brandId}_d${++D}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `draft ${name}`).rid; },
     async materialize(rid) { must(await S.materializeBranch(db, { rid, token: await draftTokenOf(db, rid), location: LOC, now: ++T, clock: () => T }), `materialize ${rid}`); },
     async owner(brandId, uid, name = 'Dueña Uno') { must(await R.mutateRoster({ db, now: () => ++T }, brandId, CLI, { type: 'bootstrap_owner', uid, profile: { name, email: `${uid}@tb.example` } }), `owner ${uid}`); },
     async manager(brandId, ownerUid, uid, rids) { must(await R.mutateRoster({ db, now: () => ++T }, brandId, { kind: 'owner', uid: ownerUid }, { type: 'grant_manager', uid, rids }), `manager ${uid}`); },
