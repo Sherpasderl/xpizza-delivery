@@ -421,7 +421,7 @@ const COLLECTOR = [
   { re: /\.html?$/, name: 'html', fn: collectHtml },
   { re: /\.css$/, name: 'css', fn: (src, file) => ({ occ: collectCss(src, file, '<css>'), unresolved: [], errors: [] }) },
   { re: /\.(json|webmanifest)$/, name: 'json', fn: collectJson },
-  { re: /(^|\/)(netlify\.toml|_redirects|_headers)$/, name: 'config', fn: collectText },
+  { re: /(^|\/)(netlify\.toml|_redirects|_headers)$|\.sh$/, name: 'config', fn: collectText },
 ];
 
 /* ── MATCHING ───────────────────────────────────────────────────────────────────────────────────── */

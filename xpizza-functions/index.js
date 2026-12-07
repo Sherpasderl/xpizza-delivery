@@ -1620,11 +1620,7 @@ chargeOnlineApp.all('*', async (req, res) => {
       customer_uid = await Promise.race([
         (async () => {
           const dec = await getAuth().verifyIdToken(idTok);
-          if (dec && dec.customer === true && dec.uid) {
-            const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));
-            return require('./member-auth').cappMemberUid(getDatabase(), entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)
-          }
-          return null;
+          return require('./member-auth').cappEligibleUid(getDatabase(), entryMode.mode, dec);   // S-1: THE eligibility step (S-3: app orders only, the RESOLVED mode)
         })(),
         new Promise((resolve) => setTimeout(() => resolve(null), 1500)),   // deadline → guest; never delay/fail a payment
       ]);
@@ -1667,7 +1663,7 @@ chargeOnlineApp.all('*', async (req, res) => {
   if (SDK_MODE) {   // D4 §A2 B2: the bound-reuse probe is never an SDK path (B1 refused redeem); a KNOWN attempt of THIS caller answers and returns, before any gate, reserve or claim; then the pre-write admit (scheduled / the card flag)
     const sdkDeps = require('./payments/sdk/deps').productionDeps(db); const SDKI = require('./payments/sdk/intake'); const sf = SCHED.normalizeScheduledFor(body.scheduled_for);
     const b2 = (await SDKI.replay(sdkDeps, { orderId, attemptId: body.attempt_id, uid: customer_uid, guestPhoneHash: cappGuest && cappGuest.guest ? cappGuest.guest.phone_hash : null }))
-      || (await SDKI.admit(sdkDeps, { restaurantId, scheduledFor: Number.isFinite(sf) ? sf : null }));
+      || (await SDKI.admit(sdkDeps, { restaurantId, scheduledFor: Number.isFinite(sf) ? sf : null, uid: customer_uid }));   // S-1: the SAME eligible identity
     if (b2) return res.status(b2.status).json(b2.body);
   }
   // Read-only reuse probe (#3): config is read ONLY when creating a fresh pending order, so a

@@ -361,10 +361,6 @@
    "count": 1,
    "disposition": "GATED-GET"
   },
-  "index.js|chargeOnlineApp.all|get|deleted_uids/{}": {
-   "count": 1,
-   "disposition": "GATED-GET"
-  },
   "index.js|chargeOnlineApp.all|once|orders/{}": {
    "count": 1,
    "disposition": "GATED-LISTEN"
@@ -672,6 +668,10 @@
   "materialize-guard.js|newPathSibling|once|orders/{}": {
    "count": 1,
    "disposition": "GATED-LISTEN"
+  },
+  "member-auth.js|cappEligibleUid|get|deleted_uids/{}": {
+   "count": 1,
+   "disposition": "GATED-GET"
   },
   "member-auth.js|isMemberTombstoned|once|deleted_uids/{}": {
    "count": 1,
@@ -1569,6 +1569,7 @@
    "delivery-pin-admin.js|setDeliveryPinConfig > delivery-pin-admin.js|gate > delivery/pricing-admin-core.js|admit",
    "delivery/pricing-admin-core.js|getDeliveryPricingCore > delivery/pricing-admin-core.js|admit",
    "delivery/pricing-admin-core.js|setDeliveryPricingCore > delivery/pricing-admin-core.js|admit",
+   "payments/sdk/functions.js|exports.sdkConfigReadiness > payments/sdk/endpoints.js|sdkConfigReadiness > payments/sdk/readiness.js|sdkConfigReadinessCore > delivery/pricing-admin-core.js|admit",
    "portal/branch-lifecycle-core.js|createBranchDraftCore > portal/branch-lifecycle-core.js|gateAndAdmin > delivery/pricing-admin-core.js|admit",
    "portal/branch-lifecycle-core.js|deleteBranchDraftCore > portal/branch-lifecycle-core.js|gateAndAdmin > delivery/pricing-admin-core.js|admit",
    "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|gateAndAdmin > delivery/pricing-admin-core.js|admit",
@@ -1887,11 +1888,15 @@
    "index.js|runConfirm > pixelpay-confirm.js|confirmOnlinePayment > pixelpay-confirm.js|confirmAndMaterialize > materialize-guard.js|holdIfDuplicateSibling > materialize-guard.js|newPathSibling",
    "index.js|setSdkGoLive(cb) > pixelpay-confirm.js|confirmAndMaterialize > materialize-guard.js|holdIfDuplicateSibling > materialize-guard.js|newPathSibling"
   ],
+  "member-auth.js|cappEligibleUid": [
+   "index.js|chargeOnlineApp.all > member-auth.js|cappEligibleUid",
+   "payments/sdk/functions.js|exports.sdkPayStatus > payments/sdk/endpoints.js|sdkPayStatus > payments/sdk/endpoints.js|sdkPayStatusHttp > payments/sdk/endpoints.js|statusIdentity > member-auth.js|cappEligibleUid"
+  ],
   "member-auth.js|isMemberTombstoned": [
    "index.js|(top) > customer-push.js|makeCustomerPush > customer-push.js|admit > member-auth.js|isMemberTombstoned",
    "index.js|(top) > customer-push.js|makeCustomerPush > member-auth.js|isMemberTombstoned",
    "index.js|chargeOnlineApp.all > checkout-guest-gate.js|chargeUidOf > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
-   "index.js|chargeOnlineApp.all > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
+   "index.js|chargeOnlineApp.all > member-auth.js|cappEligibleUid > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
    "index.js|chargeOnlineApp.all > payments/sdk/intake.js|authorize > member-auth.js|isMemberTombstoned",
    "index.js|createOrderApp.all > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
    "index.js|exports.quoteOrder > delivery/delivery-wire.js|quoteDeliveryFor > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
@@ -1905,6 +1910,7 @@
    "my-last-tip.js|getMyLastTip > member-auth.js|isMemberTombstoned",
    "my-orders.js|getMyOrders > member-auth.js|isMemberTombstoned",
    "order-private.js|getOrderPrivate > order-private.js|ownerOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
+   "payments/sdk/functions.js|exports.sdkPayStatus > payments/sdk/endpoints.js|sdkPayStatus > payments/sdk/endpoints.js|sdkPayStatusHttp > payments/sdk/endpoints.js|statusIdentity > member-auth.js|cappEligibleUid > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
    "ratings/my-rating.js|getMyRating > ratings/my-rating.js|myRatingCore > ratings/rate-order.js|customerUidOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
    "ratings/rate-order.js|rateOrder > ratings/rate-order.js|rateOrderCore > ratings/rate-order.js|customerUidOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
    "signup-platform.js|getMyProfile > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",

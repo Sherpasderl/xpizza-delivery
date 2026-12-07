@@ -49663,5 +49663,623 @@
   "kills_with": [
    "#558-4: the guest key survives the terminal state in memory"
   ]
+ },
+ {
+  "id": "s1a-01",
+  "slice": "s1a",
+  "label": "a restriction whose list vanished reads as open",
+  "file": "payments/sdk/sdk-pay-flag.js",
+  "from": "  const l = v.admit_uids;\n",
+  "to": "  const l = v.admit_uids; if (l == null) return { kind: 'open' };\n",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-1: a restriction with no list denies everyone"
+  ]
+ },
+ {
+  "id": "s1a-02",
+  "slice": "s1a",
+  "label": "the shared rid grammar removed from the decision",
+  "file": "payments/sdk/sdk-pay-flag.js",
+  "from": "if (!(typeof rid === 'string' && RID_RE.test(rid) && allowedIn(v, rid))) return 'off';",
+  "to": "if (!allowedIn(v, rid)) return 'off';",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-1b: malformed RID with an exact-true entry is off"
+  ]
+ },
+ {
+  "id": "s1a-03",
+  "slice": "s1a",
+  "label": "status decides on the legacy allowedIn (ignores admit_*)",
+  "file": "payments/sdk/sdk-pay-flag.js",
+  "from": "return { available: admits(d.decision), retry_after_s: d.retry_after_s, admission: ADMISSION_OF[d.decision] };",
+  "to": "return { available: allowedIn(await read(db), rid), retry_after_s: d.retry_after_s, admission: ADMISSION_OF[d.decision] };",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-2: status and intake decide together"
+  ]
+ },
+ {
+  "id": "s1a-04",
+  "slice": "s1a",
+  "label": "the admission key omitted when open",
+  "file": "payments/sdk/sdk-pay-flag.js",
+  "from": "const ADMISSION_OF = { open: 'open',",
+  "to": "const ADMISSION_OF = { open: undefined,",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-3: every status shape"
+  ]
+ },
+ {
+  "id": "s1a-05",
+  "slice": "s1a",
+  "label": "the status read skips the eligibility step (any verified uid)",
+  "file": "payments/sdk/endpoints.js",
+  "from": "return dec ? require('../../member-auth').cappEligibleUid(d.db, 'app', dec) : null;",
+  "to": "return dec ? dec.uid : null;",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-4: a non-customer operator token is public"
+  ]
+ },
+ {
+  "id": "s1a-06",
+  "slice": "s1a",
+  "label": "the status body goes through send() (ETag / 304)",
+  "file": "payments/sdk/endpoints.js",
+  "from": "const endStatusJson = (status, body) => res.status(status).type('application/json').end(JSON.stringify(body));",
+  "to": "const endStatusJson = (status, body) => res.status(status).json(body);",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-5: a conditional read never 304s"
+  ]
+ },
+ {
+  "id": "s1a-07",
+  "slice": "s1a",
+  "label": "the cache headers lost on the 405 exit",
+  "file": "payments/sdk/endpoints.js",
+  "from": "if (req.method !== 'GET') { res.set('Allow', 'GET');",
+  "to": "if (req.method !== 'GET') { res.removeHeader('Cache-Control'); res.set('Allow', 'GET');",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-5: headers set before the 405"
+  ]
+ },
+ {
+  "id": "s1a-08",
+  "slice": "s1a",
+  "label": "intake ignores the identity it is given",
+  "file": "payments/sdk/intake.js",
+  "from": "const d = await FLAG.admitDecision(deps.db, restaurantId, uid);",
+  "to": "const d = await FLAG.admitDecision(deps.db, restaurantId, null);",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-7: the operator's own order is admitted"
+  ]
+ },
+ {
+  "id": "s1a-09",
+  "slice": "s1a",
+  "label": "a refusal reads the flag a second time for its retry hint",
+  "file": "payments/sdk/intake.js",
+  "from": "return { status: 200, body: { outcome: 'unavailable', retry_after_s: d.retry_after_s } };",
+  "to": "return { status: 200, body: { outcome: 'unavailable', retry_after_s: (await FLAG.sdkPayStatusCore(deps.db)).retry_after_s } };",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-7: ONE flag read per refusal"
+  ]
+ },
+ {
+  "id": "s1a-10",
+  "slice": "s1a",
+  "label": "the extracted step resolves null outside the app",
+  "file": "member-auth.js",
+  "from": "  return cappMemberUid(db, mode, require('./create-order-build').attributionUid(decoded, tomb.exists()));",
+  "to": "  return mode === 'app' ? cappMemberUid(db, mode, require('./create-order-build').attributionUid(decoded, tomb.exists())) : null;",
+  "command": [
+   "npm",
+   "run",
+   "test:s1-eligibility"
+  ],
+  "kills_with": [
+   "S1-15: hosted attribution remains unchanged"
+  ]
+ },
+ {
+  "id": "s1a-11",
+  "slice": "s1a",
+  "label": "the harness keeps UID-only member credentials",
+  "file": "../customer-app/test/real-sdk-server.mjs",
+  "from": "const decodedOf = (m) => (typeof m === 'string' ? { uid: m, customer: true } : { ...m });",
+  "to": "const decodedOf = (m) => (typeof m === 'string' ? { uid: m } : { ...m });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=S1-4b",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "S1-4b: identical credentials produce identical eligibility"
+  ]
+ },
+ {
+  "id": "s1cfg-01",
+  "slice": "s1cfg",
+  "label": "the mode/namespace pairing is not checked",
+  "file": "payments/sdk/pixelpay-adapter.js",
+  "from": "  if (!(PAIRS[c.mode] || []).includes(c.namespace)) return null;",
+  "to": "  if (false) return null;",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-9: production only with prod"
+  ]
+ },
+ {
+  "id": "s1cfg-02",
+  "slice": "s1cfg",
+  "label": "any object with mode off is the silent placeholder",
+  "file": "payments/sdk/config-health.js",
+  "from": "Object.keys(v).length === 1 && v.mode === 'off'",
+  "to": "v.mode === 'off'",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-10: only the exact placeholder is silent"
+  ]
+ },
+ {
+  "id": "s1cfg-03",
+  "slice": "s1cfg",
+  "label": "the reader goes through runtimeValue (absence collapses to empty)",
+  "file": "payments/sdk/config-health.js",
+  "from": "    const v = process.env[name];\n",
+  "to": "    const v = param.value();\n",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-10b: absence survives the reader"
+  ]
+ },
+ {
+  "id": "s1cfg-04",
+  "slice": "s1cfg",
+  "label": "the runtime reports an unusable config as ok",
+  "file": "payments/sdk/deps.js",
+  "from": "ppMode: 'off', configReason: reason };",
+  "to": "ppMode: 'off', configReason: 'ok' };",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-10c: missing"
+  ]
+ },
+ {
+  "id": "s1cfg-05",
+  "slice": "s1cfg",
+  "label": "the alert is raised only once an order is due (after the empty-queue exit)",
+  "file": "payments/sdk/sweeper.js",
+  "from": "  await require('./config-health').raiseConfigAlert(deps);   // S-1 (advisor 12-05): FIRST, before any read or early exit — the ONE place the misconfiguration alert is raised\n  const now = deps.clock();\n  const snap = await deps.db.ref('payment_sdk_due').orderByValue().endAt(now).limitToFirst(PAGE).once('value');\n  const page = (snap && snap.val()) || {};\n  const out = { visited: 0, closed: 0, failed: 0 };\n  for (const [orderId, at] of Object.entries(page)) {\n",
+  "to": "  const now = deps.clock();\n  const snap = await deps.db.ref('payment_sdk_due').orderByValue().endAt(now).limitToFirst(PAGE).once('value');\n  const page = (snap && snap.val()) || {};\n  const out = { visited: 0, closed: 0, failed: 0 };\n  for (const [orderId, at] of Object.entries(page)) {\n    await require('./config-health').raiseConfigAlert(deps);   // S-1 (advisor 12-05): FIRST, before any read or early exit — the ONE place the misconfiguration alert is raised\n",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-11b: a bad config alerts on a sweep with nothing due"
+  ]
+ },
+ {
+  "id": "s1cfg-06",
+  "slice": "s1cfg",
+  "label": "the runtime deps also raise the alert (outside the sweeper)",
+  "file": "payments/sdk/deps.js",
+  "from": "  const { psp, ppNamespace, ppMode, configReason } = sdkPsp();\n",
+  "to": "  const { psp, ppNamespace, ppMode, configReason } = sdkPsp();\n  require('./config-health').raiseConfigAlert({ db, configReason, clock: () => Date.now() });\n",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-11c: no alert outside the sweeper"
+  ]
+ },
+ {
+  "id": "s1cfg-07",
+  "slice": "s1cfg",
+  "label": "the config alert carries more than its reason",
+  "file": "payments/sdk/config-health.js",
+  "from": "'config_unparsed', reason, { reason });",
+  "to": "'config_unparsed', reason, { reason, mode: deps.ppMode });",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-11: the config alert carries the reason only"
+  ]
+ },
+ {
+  "id": "s1cfg-08",
+  "slice": "s1cfg",
+  "label": "the off placeholder alerts",
+  "file": "payments/sdk/config-health.js",
+  "from": "new Set(['ok', 'off'])",
+  "to": "new Set(['ok'])",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-11: off writes nothing"
+  ]
+ },
+ {
+  "id": "s1cfg-09",
+  "slice": "s1cfg",
+  "label": "alertOnce drops its suffix from the key",
+  "file": "payments/sdk/coordinator.js",
+  "from": "`${orderId}${suffix ? `_${suffix}` : ''}`",
+  "to": "`${orderId}`",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-11d: alertOnce keeps its keys and records"
+  ]
+ },
+ {
+  "id": "s1cfg-10",
+  "slice": "s1cfg",
+  "label": "readiness reads the secret before the admin gate",
+  "file": "payments/sdk/readiness.js",
+  "from": "  if (a.fail) return a.fail;\n  const H = require('./config-health');\n  const { reason, cfg } = H.classifyConfig(H.readSecretResult(require('./secrets').SDK_PP_CONFIG));\n",
+  "to": "  const H = require('./config-health');\n  const { reason, cfg } = H.classifyConfig(H.readSecretResult(require('./secrets').SDK_PP_CONFIG));\n  if (a.fail) return a.fail;\n",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-12: refused before any secret read"
+  ]
+ },
+ {
+  "id": "s1cfg-11",
+  "slice": "s1cfg",
+  "label": "readiness answer is cacheable",
+  "file": "payments/sdk/readiness.js",
+  "from": "status: 200, noStore: true, body:",
+  "to": "status: 200, body:",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-12: no-store"
+  ]
+ },
+ {
+  "id": "s1cfg-12",
+  "slice": "s1cfg",
+  "label": "the gate ignores the printed version",
+  "file": "payments/sdk/config-health.js",
+  "from": "\n    && Number.isInteger(answer.latest_version) && Number.isInteger(printedVersion) && answer.latest_version === printedVersion;",
+  "to": ";",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-12b: readiness requires parsed config and the printed version"
+  ]
+ },
+ {
+  "id": "s1cfg-13",
+  "slice": "s1cfg",
+  "label": "the metadata reader accepts any secret",
+  "file": "payments/sdk/readiness.js",
+  "from": "secrets\\/SDK_PP_CONFIG\\/versions",
+  "to": "secrets\\/[^/]+\\/versions",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-12c:"
+  ]
+ },
+ {
+  "id": "s1tool-01",
+  "slice": "s1tool",
+  "label": "NODE_DEBUG is not refused",
+  "file": "tools/sdk-config-set.js",
+  "from": "env: Object.freeze(['NODE_DEBUG', ",
+  "to": "env: Object.freeze([",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13d: unsafe diagnostics fail before secret input"
+  ]
+ },
+ {
+  "id": "s1tool-02",
+  "slice": "s1tool",
+  "label": "underscore option spellings are not normalized",
+  "file": "tools/sdk-config-set.js",
+  "from": "String(a).split('=')[0].replace(/_/g, '-')",
+  "to": "String(a).split('=')[0]",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13d: unsafe diagnostics fail before secret input"
+  ]
+ },
+ {
+  "id": "s1tool-03",
+  "slice": "s1tool",
+  "label": "--tls-keylog is not refused",
+  "file": "tools/sdk-config-set.js",
+  "from": "'--trace', '--tls-keylog', ",
+  "to": "'--trace', ",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13d: unsafe diagnostics fail before secret input"
+  ]
+ },
+ {
+  "id": "s1tool-04",
+  "slice": "s1tool",
+  "label": "the launch guard does not run at start",
+  "file": "tools/sdk-config-set.js",
+  "from": "  const refusal = launchRefusal();\n  if (refusal) { process.stderr.write(`${refusal}\\n`); process.exit(2); }\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13d: unsafe diagnostics fail before secret input"
+  ]
+ },
+ {
+  "id": "s1tool-05",
+  "slice": "s1tool",
+  "label": "the write failure prints the request",
+  "file": "tools/sdk-config-set.js",
+  "from": "    output.write(`${writeFailure(e)}\\n`);",
+  "to": "    output.write(`${writeFailure(e)} ${JSON.stringify(e && e.config && e.config.data)}\\n`);",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13b: SDK diagnostics disclose no payload"
+  ]
+ },
+ {
+  "id": "s1tool-06",
+  "slice": "s1tool",
+  "label": "the redeploy line names every function",
+  "file": "tools/sdk-config-set.js",
+  "from": "firebase deploy --only ${fns.map((n) => `functions:${n}`).join(',')} --project",
+  "to": "firebase deploy --only functions --project",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13: success prints exactly its lines"
+  ]
+ },
+ {
+  "id": "s1tool-07",
+  "slice": "s1tool",
+  "label": "the wrong CRC polynomial",
+  "file": "tools/sdk-config-set.js",
+  "from": "0x82f63b78",
+  "to": "0xedb88320",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13e: crc32c matches the reference"
+  ]
+ },
+ {
+  "id": "s1tool-08",
+  "slice": "s1tool",
+  "label": "the prompt echoes what is typed",
+  "file": "tools/lib/hidden-prompt.js",
+  "from": "          if (ch >= ' ') buf += ch;",
+  "to": "          if (ch >= ' ') { buf += ch; output.write(ch); }",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-14: no echo; the terminal is always restored"
+  ]
+ },
+ {
+  "id": "s1tool-09",
+  "slice": "s1tool",
+  "label": "a cancel leaves the terminal raw",
+  "file": "tools/lib/hidden-prompt.js",
+  "from": "      try { input.setRawMode(wasRaw); }",
+  "to": "      try { if (!err) input.setRawMode(wasRaw); }",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-14: the terminal is always restored (Ctrl-C)"
+  ]
+ },
+ {
+  "id": "s1tool-10",
+  "slice": "s1tool",
+  "label": "an unreviewed export (sdkPayStatus) also binds SDK_PP_CONFIG",
+  "file": "payments/sdk/functions.js",
+  "from": "exports.sdkPayStatus = onRequest(HTTP, handlerOf('sdkPayStatus'));",
+  "to": "exports.sdkPayStatus = onRequest({ ...HTTP, secrets: [SDK_PP_CONFIG] }, handlerOf('sdkPayStatus'));",
+  "command": [
+   "node",
+   "sdk-config-bindings.guard.test.js"
+  ],
+  "kills_with": [
+   "SCB-PP the exports declaring SDK_PP_CONFIG must EQUAL"
+  ]
+ },
+ {
+  "id": "s1tool-11",
+  "slice": "s1tool",
+  "label": "a second config reader is reviewed in",
+  "file": "tools/sdk-config-reach.js",
+  "from": "Object.freeze(['sdkConfigReadiness'])",
+  "to": "Object.freeze(['sdkConfigReadiness', 'sdkPayStatus'])",
+  "command": [
+   "node",
+   "sdk-config-bindings.guard.test.js"
+  ],
+  "kills_with": [
+   "SCB-READER exactly one reviewed config reader"
+  ]
+ },
+ {
+  "id": "s1tool-12",
+  "slice": "s1tool",
+  "label": "the readiness core builds the provider deps",
+  "file": "payments/sdk/readiness.js",
+  "from": "  const H = require('./config-health');\n  const { reason, cfg }",
+  "to": "  const H = require('./config-health'); void require('./deps').productionDeps;\n  const { reason, cfg }",
+  "command": [
+   "node",
+   "sdk-config-bindings.guard.test.js"
+  ],
+  "kills_with": [
+   "SCB-READER sdkConfigReadiness: readiness.js never reaches the provider"
+  ]
+ },
+ {
+  "id": "s1tool-13",
+  "slice": "s1tool",
+  "label": "the tool lets google-auth-library look the project up (it spawns gcloud)",
+  "file": "tools/sdk-config-set.js",
+  "from": "{ ...authOptions, projectId: PROJECT, scopes:",
+  "to": "{ ...authOptions, scopes:",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13: no child process"
+  ]
+ },
+ {
+  "id": "s1tool-14",
+  "slice": "s1tool",
+  "label": "the reviewed config reader list is emptied",
+  "file": "tools/sdk-config-reach.js",
+  "from": "Object.freeze(['sdkConfigReadiness'])",
+  "to": "Object.freeze([])",
+  "command": [
+   "node",
+   "sdk-config-bindings.guard.test.js"
+  ],
+  "kills_with": [
+   "SCB-READER exactly one reviewed config reader"
+  ]
+ },
+ {
+  "id": "s1tool-15",
+  "slice": "s1tool",
+  "label": "the census stops reading .sh (a shell script is a blind spot again)",
+  "file": "tools/brand-census.js",
+  "from": "_headers)$|\\.sh$/, name:",
+  "to": "_headers)$/, name:",
+  "command": [
+   "node",
+   "tools/brand-census.test.js"
+  ],
+  "kills_with": [
+   "a .sh file must be SCANNED"
+  ]
+ },
+ {
+  "id": "s1a-12",
+  "slice": "s1a",
+  "label": "the S-1 inverse restores a different line",
+  "file": "tools/s1-module-inverse.js",
+  "from": "scheduledFor: Number.isFinite(sf) ? sf : null }));\\n\"",
+  "to": "scheduledFor: Number.isFinite(sf) ? sf : null });\\n\"",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-PEEL: index.js minus the S-1 hunks is"
+  ]
+ },
+ {
+  "id": "s1a-13",
+  "slice": "s1a",
+  "label": "the eligibility step decides on a fixed mode",
+  "file": "member-auth.js",
+  "from": "  return cappMemberUid(db, mode, require('./create-order-build').attributionUid(decoded, tomb.exists()));",
+  "to": "  return cappMemberUid(db, 'app', require('./create-order-build').attributionUid(decoded, tomb.exists()));",
+  "command": [
+   "node",
+   "entry-mode-wiring.guard.test.js"
+  ],
+  "kills_with": [
+   "member-auth.cappEligibleUid passes the RESOLVED mode through to cappMemberUid"
+  ]
  }
 ]

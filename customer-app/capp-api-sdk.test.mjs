@@ -603,9 +603,9 @@ const SAVED20 = { kind: 'saved', card_id: CARD20 };
 const CARD20B = 'CB5555000000000000CD';
 const JWT_B = (() => { const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'); return `${b({ alg: 'RS256' })}.${b({ sub: 'u_bea', user_id: 'u_bea', exp: Math.floor(at(23) / 1000), b: 1 })}.sig`; })();
 const BEA = { uid: 'u_bea', idToken: null, getIdToken: async () => JWT_B };
-function realRig({ storage = memStorage(), member = ANA, guestCardOnly = false, privateFields = null } = {}) {
+function realRig({ storage = memStorage(), member = ANA, guestCardOnly = false, privateFields = null, members = { [JWT]: 'u_ana', [JWT_B]: 'u_bea' } } = {}) {
   const clock = { t: at(12) }; const who = { m: member };
-  const real = realSdkServer({ clock, privateFields, members: { [JWT]: 'u_ana', [JWT_B]: 'u_bea' }, rids: ['rid_a'], cards: { u_ana: { [CARD20]: { token: 'tok_saved_1', brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2030 } }, u_bea: { [CARD20B]: { token: 'tok_saved_b', brand: 'visa', last4: '5555', exp_month: 12, exp_year: 2030 } } } });
+  const real = realSdkServer({ clock, privateFields, members, rids: ['rid_a'], cards: { u_ana: { [CARD20]: { token: 'tok_saved_1', brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2030 } }, u_bea: { [CARD20B]: { token: 'tok_saved_b', brand: 'visa', last4: '5555', exp_month: 12, exp_year: 2030 } } } });
   const calls = [];
   const sdkFetch = real.fetchFor(E, async (url) => { throw new Error(`unscripted ${url}`); });
   // each answer's body is kept as the client read it (c.resp) — a cell can assert what the parser received, not only what it did
@@ -957,6 +957,30 @@ test('C3-13: a stale checkout list placing a card removed through the real remov
 // injected privateFields closure is asm15-pinned. The equivalence is established here, not claimed: since the rebase onto the deployed
 // main (asm15 7d63f41b3), EVERY server module the rig requires is blob-identical to asm15 0bccdef54 — no known difference is left
 // (0bccdef54 → 7d63f41b3 changed only an emulator test and the mutants catalogue under xpizza-functions/). A difference is red here.
+// ── S-1 (PLAN-capp-S1-admission r4 §2.2 / §3 harness, #666-3): the SAME decoded credentials through the status read (the REAL endpoints.js
+// wrapper: memberToken → cappEligibleUid) and the placement (B1 authorize with the REAL attributionUid, then index.js's own customer_uid
+// resolution through cappEligibleUid → admit). Under a restriction to u_ana, «eligible» must mean the same thing on both paths.
+test('S1-4b: identical credentials produce identical eligibility (status read ≡ placement, per decoded state)', async () => {
+  const rows = [
+    ['a valid member (customer claim)', { [JWT]: 'u_ana' }, null, true],
+    ['a non-customer token for the same uid', { [JWT]: { uid: 'u_ana' } }, null, false],
+    ['a handheld token for the same uid', { [JWT]: { uid: 'u_ana', customer: true, handheld: true } }, null, null],
+    ['a deleted account (deleted_uids)', { [JWT]: 'u_ana' }, 'deleted_uids/u_ana', false],
+    ['a pending deletion (deleting_at)', { [JWT]: 'u_ana' }, 'user_profiles/u_ana/deleting_at', false],
+  ];
+  for (const [label, members, tomb, want] of rows) {
+    const s = realRig({ members });
+    await s.real.db.ref('platform_config/sdk_pay').update({ admit_mode: 'restricted', admit_uids: ['u_ana'] });
+    if (tomb) await s.real.db.ref(tomb).set(1);
+    const sdkFetch = s.real.fetchFor(E, async (url) => { throw new Error(`unscripted ${url}`); });
+    const st = await sdkFetch(`${E.sdkPayStatus}?restaurant_id=rid_a`, { method: 'GET', headers: { Authorization: `Bearer ${JWT}` } });
+    const available = (await st.json()).available;
+    await s.api.placeSdk(args(SAVED20));
+    const placed = s.real.authorizations() > 0;
+    if (want !== null) assert.equal(available, want, `S1-4b: the status read for ${label}`);
+    assert.equal(placed, available, `S1-4b: identical credentials produce identical eligibility (${label}: status ${available}, placed ${placed})`);
+  }
+});
 test('SDK-RIG-PIN (#557-9): the SDK rig\'s server closure = asm15 (every module blob-identical, one exact asm16 blob)', () => {
   const { execFileSync } = require('node:child_process');
   const R = new URL('..', import.meta.url).pathname, blob = (ref, f) => { try { return execFileSync('git', ['rev-parse', `${ref}:${f}`], { cwd: R, encoding: 'utf8' }).trim(); } catch (_) { return null; } };

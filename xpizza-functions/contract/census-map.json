@@ -1140,6 +1140,8 @@
   "payments/sdk/finish.js#finishSdk": "intake",
   "payments/sdk/endpoints.js#http>anon": "payment",
   "payments/sdk/endpoints.js#makeHandlers>anon": "payment",
+  "payments/sdk/endpoints.js#endStatusJson": "payment",
+  "payments/sdk/endpoints.js#sdkPayStatusHttp": "payment",
   "payments/sdk/replaces.js#replacesRefusal": "payment",
   "index.js#acquireRefusal>anon": "intake",
   "payments/sdk/fence.js#guestOwnerForAbsent": "payment",

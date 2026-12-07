@@ -36,10 +36,13 @@ exports.cancelSdkPending = onRequest({ ...HTTP, secrets: [SDK_PP_CONFIG] }, hand
 exports.listCards = onRequest(HTTP, handlerOf('listCards'));
 exports.removeCard = onRequest(HTTP, handlerOf('removeCard'));
 exports.sdkPayStatus = onRequest(HTTP, handlerOf('sdkPayStatus'));
+// S-1 (PLAN-capp-S1-admission r4 §2.5.4): the Sherpa-admin readiness read — it CLASSIFIES SDK_PP_CONFIG (so it binds it) but never
+// reaches the provider (sdk-config-bindings.guard: a reviewed config reader)
+exports.sdkConfigReadiness = onRequest({ ...HTTP, secrets: [SDK_PP_CONFIG] }, handlerOf('sdkConfigReadiness'));
 exports.recoverOrderAccess = onRequest({ ...HTTP, secrets: [SDK_OTP_SENDER, OTP_SALT] }, handlerOf('recoverOrderAccess'));
 exports.processSdkRecovery = onValueCreated({ ref: '/sdk_recovery_queue/{id}', region: 'us-central1', memory: '256MiB', secrets: [SDK_OTP_SENDER, OTP_SALT] }, (event) => handlerOf('processSdkRecovery')(event));
 exports.sweepSdkRecovery = onSchedule({ schedule: 'every 10 minutes', region: 'us-central1', timeoutSeconds: 120, memory: '256MiB', secrets: [SDK_OTP_SENDER, OTP_SALT] }, () => handlerOf('sweepSdkRecovery')());
-exports.ENDPOINT_EXPORTS = Object.freeze(['placeSdkStatus', 'cancelSdkPending', 'listCards', 'removeCard', 'sdkPayStatus', 'recoverOrderAccess', 'processSdkRecovery', 'sweepSdkRecovery']);
+exports.ENDPOINT_EXPORTS = Object.freeze(['placeSdkStatus', 'cancelSdkPending', 'listCards', 'removeCard', 'sdkPayStatus', 'recoverOrderAccess', 'processSdkRecovery', 'sweepSdkRecovery', 'sdkConfigReadiness']);
 
 exports.settleSdkOnStatus = onValueWritten({ ref: '/orders/{orderId}/status', region: 'us-central1', memory: '256MiB', secrets: [SDK_PP_CONFIG] }, async (event) => {
   const after = event.data.after.val();
