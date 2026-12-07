@@ -50229,6 +50229,8 @@
   "file": "tools/sdk-config-set.js",
   "from": "credentials: vet.credentials, projectId: PROJECT, scopes:",
   "to": "credentials: vet.credentials, scopes:",
+  "equivalent": true,
+  "why": "since the Codex #698 fold the tool passes the vetted ADC object as `credentials` (jsonContent): google-auth-library 9.15.1 getClient → #determineClient returns _cacheClientFromJSON (googleauth.js:819) and never reaches #prepareAndCacheClient → getProjectIdOptional (googleauth.js:812), the only path to the gcloud lookup — so dropping projectId spawns nothing; projectId stays as a belt against a future library path change (advisor ruling 12-07), and the S1-13 no-child-process cells pin the behaviour",
   "command": [
    "node",
    "tools/sdk-config-set.test.js"
