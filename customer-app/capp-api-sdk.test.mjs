@@ -680,6 +680,32 @@ test('C9-12: a guest under card-only (cfg.guestCardOnly) — her read sends no c
   assert.deepEqual([s.reload().sdkPayCached().available, m.reload().sdkPayCached().available], [false, true], '🔴 C9-12: each seed reads its own stamp');
 });
 
+test('C9-17 (Codex #687 P2-2, r3 §3.3): a DESTROYED transport never writes nor answers — its late «false» never replaces a newer mount\'s «true»', async () => {
+  { // the status read: the old store unmounts (destroy) while its read is in flight; the NEW mount (same identity, same generation) caches «true»
+    const storage = memStorage(), who = { m: ANA, gen: 1 }, d = deferred();
+    const old = rigWho({ storage, who, script: { sdkPayStatus: [deferAnswer(d, payFlag({ rid_a: false })), payFlag({ rid_a: true })] } });
+    const pending = old.api.sdkPayStatus();
+    await new Promise((r) => setImmediate(r));
+    old.api.destroy();
+    const nu = old.reload();
+    assert.equal((await nu.sdkPayStatus()).available, true, 'premise: the new mount\'s real answer is «true», cached');
+    d.open();
+    assert.equal(await pending, null, '🔴 C9-17: a destroyed instance answers nothing');
+    assert.equal(nu.sdkPayCached().available, true, '🔴 C9-17: the destroyed instance\'s late «false» never replaces the new mount\'s «true»');
+    assert.deepEqual(sdkPayKeys(storage), ['capp:rid_a:sdk_pay:u:u_ana'], 'one entry, the member\'s');
+  }
+  { // a placement whose «unavailable» lands after its store was destroyed
+    const storage = memStorage(), who = { m: ANA, gen: 1 }, d = deferred();
+    const s = rigWho({ storage, who, script: { placeSdkOrder: [deferAnswer(d, () => R('unavailable', { retry_after_s: 60 }))] } });
+    const pending = s.api.placeSdk(args(SAVED));
+    for (let i = 0; i < 5 && !s.srv.of('placeSdkOrder').length; i++) await new Promise((r) => setImmediate(r));
+    assert.equal(s.srv.of('placeSdkOrder').length, 1, 'premise: the placement is in flight');
+    s.api.destroy();
+    d.open(); await pending.catch(() => null);
+    assert.deepEqual(sdkPayKeys(storage), [], '🔴 C9-17: a destroyed instance never writes — the placement\'s «unavailable» included');
+  }
+});
+
 test('C9-15: the availability has exactly TWO writers — sdkPayStatus and sdkApply — and both pass the identity they captured', () => {
   const src = require('node:fs').readFileSync(new URL('./capp-api.js', import.meta.url), 'utf8');
   const fnRe = /(?:async\s+)?function\s+(\w+)\s*\(/g, fns = []; for (let m; (m = fnRe.exec(src));) fns.push({ at: m.index, name: m[1] });

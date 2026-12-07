@@ -10625,6 +10625,18 @@ test('#557-4 X-PRIV: her live order from ANOTHER device — the cross-device tra
   try {
     const out = opened(S);
     S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    // the FIXTURE (advisor 12-06, the 1-in-18 flake on main: PIN 8321 inside the cached menu's etag): the PIN — 4 random digits from the REAL
+    // writer — and the driver's phone appear in NO value stored before the private read; a colliding PIN is re-issued by the same writer
+    // (its record removed, the order placed again). The strict scan of EVERY stored value below is unchanged
+    const storedNow = () => { const v = []; for (let i = 0; i < storage.length; i++) v.push(String(storage.getItem(storage.key(i)))); return v; };
+    assert.equal(w.reads.filter((r) => r.url.startsWith(PRIV_EP)).length, 0, 'fixture premise: no private read yet');
+    for (let n = 0; storedNow().some((v) => v.includes(w.fields.pin)); n++) {
+      assert.ok(n < 50, 'fixture: a PIN that collides with no stored value');
+      await w.db.ref('delivery_pins/XP-LIVE').remove();
+      await w.reply({ order_id: 'XP-LIVE', entry_mode: 'app', restaurant_id: 'x_pizza', mode: 'delivery' });
+      assert.ok(/^\d{4}$/.test(String(w.fields.pin)), 'fixture: the writer re-issued a PIN');
+    }
+    assert.ok(!storedNow().some((v) => v.includes('96001122')), 'fixture: the driver\'s phone collides with no stored value');
     S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
     const n0 = w.answers.length; await waitAnswer(w, n0 - 1);
     const priv = w.reads.filter((r) => r.url.startsWith(PRIV_EP) && r.url.includes('XP-LIVE'));
@@ -10811,5 +10823,36 @@ test('C9-8 (shell): every store transport gets the shell\'s identity GENERATION 
   { const { authMod } = await fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_ana'); } await flush(); await flush();
   assert.equal(S.ui.state.member && S.ui.state.member.uid, 'u_ana', 'premise: admitted');
   assert.notEqual(o.identityGen(), g0, '🔴 C9-8: the generation moves at an admission (an answer asked before it is dropped)');
+  } finally { for (const u of undo) u(); S.w.close(); }
+});
+
+// Codex #687 P2-1: the cached availability sits inside the shell's ownership fence (memberKey) — another tab makes the device B's (no storage
+// event here yet); this guest tab's delayed answer, through the REAL shell storage wrapper, is refused and the tab restarts, like every member record
+test('C9-16 (shell, Codex #687 P2-1): a stale tab\'s late guest answer never recreates `sdk_pay:guest` on a device another identity owns — it restarts', async () => {
+  const fb = fakeFirebase(); const storage = memStorage();
+  const S = bootShell({ auth: 'unresolved', storage, runtime: SU_RUNTIME, mountExtra: { loadSdk: fb.loadSdk, signupFetch: signupServer(ANA).fetch } }); await flush(); await flush();
+  const seen = [], undo = [];
+  for (const mod of [S.w.CappApi, C9A]) { if (!mod) continue; const orig = mod.createApi; mod.createApi = (x) => { seen.push(x); return orig(x); }; undo.push(() => { mod.createApi = orig; }); }
+  try {
+    S.click('.rlist .rcard[data-rid="x_pizza"]'); await flush(); await flush();
+    { const ui = S.ui.store().ui; const plain = ui.menu.dishes.find((d) => !d.launcher && !d.variantOf && !ui.menu.pickupOnlyCats.has(String(d.cat))); S.click(`.qty-add-btn[data-id="${plain.key}"]`); await flush(); }
+    const o = seen[seen.length - 1];
+    assert.ok(o && o.storage && o.storage !== storage && typeof o.identityGen === 'function', 'premise: the store\'s transport has the shell\'s storage WRAPPER and generation');
+    assert.equal(storage.getItem(OWNER), 'guest', 'premise: the device is the guest\'s');
+    const db = c9Db({ platform_config: { sdk_pay: { available: true, retry_after_s: 120, restaurants: { x_pizza: false } } } });
+    let hold = null;
+    const fetch = async (url) => { if (hold) await hold; const q = new URL(url).searchParams.get('restaurant_id'); const json = await c9Core(db, q === null ? undefined : q); return { status: 200, ok: true, json: async () => json }; };
+    const api = C9A.createApi({ config: { restaurantId: 'x_pizza', orderIdPrefix: 'TA', endpoints: { sdkPayStatus: 'https://fn.test/sdkPayStatus' } }, fetch, storage: o.storage, member: () => null, identityGen: o.identityGen });
+    assert.equal((await api.sdkPayStatus()).available, false, 'premise (control): the real core answers «false»');
+    assert.deepEqual(c9Keys(storage), ['capp:x_pizza:sdk_pay:guest'], 'control: while the device is hers, the guest\'s answer IS stored through the wrapper');
+    storage.removeItem('capp:x_pizza:sdk_pay:guest');
+    let release = null; hold = new Promise((r) => { release = r; });
+    const pending = api.sdkPayStatus(); await flush();
+    storage.setItem(OWNER, 'u:u_bea');   // another tab: the device is B's now (raw store — no storage event reaches this tab yet)
+    assert.equal(S.replaced.length, 0, 'premise: this tab has NOT heard of the change');
+    release(); await pending.catch(() => null); await flush(); await flush();
+    assert.deepEqual(c9Keys(storage), [], '🔴 C9-16: the stale guest answer recreated `sdk_pay:guest` on B\'s device');
+    assert.equal(S.replaced.length, 1, '🔴 C9-16: the stale writer restarts (the ownership fence), as for every member record');
+    assert.equal(storage.getItem(OWNER), 'u:u_bea', 'B\'s stamp is untouched');
   } finally { for (const u of undo) u(); S.w.close(); }
 });

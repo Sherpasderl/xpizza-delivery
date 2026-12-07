@@ -1113,7 +1113,9 @@
     const stampOf = () => { const u = uidNow(); return u ? 'u:' + u : 'guest'; };
     const identGen = typeof o.identityGen === 'function' ? o.identityGen : () => 0;
     const identNow = () => ({ stamp: stampOf(), gen: identGen() });
-    const sameIdent = (a, b) => !!a && !!b && a.stamp === b.stamp && a.gen === b.gen;
+    // Codex #687 P2-2 (r3 §3.3): a DESTROYED instance (its store unmounted; the shell's generation does not move) is never the identity that
+    // asked — no cache write and no status answer after destroy(). ONE check: both writers (memoSdkPay) and the status return read it
+    const sameIdent = (a, b) => !dead && !!a && !!b && a.stamp === b.stamp && a.gen === b.gen;
     const sdkPayKey = (stamp) => `capp:${cfg.restaurantId}:sdk_pay:${stamp}`;
     const memoSdkPay = (a, ident0) => { if (!sameIdent(ident0, identNow())) return; writeJSON(sdkPayKey(ident0.stamp), { available: a.available, retry_after_s: a.retry_after_s, at: now() }); };
     function sdkPayCached() {

@@ -73,7 +73,10 @@
     let gate = 'open', myStamp = null, unstamped = false, leaving = false;   // gate: 'held' | 'open' | 'sealed' · myStamp: the stamp THIS mount owns (set by the boot / settle / admission)
     // unstamped (Codex #189 P2-3): this mount's stamp could not be PERSISTED (quota) — member records fail closed; never an ownership change
     const hidden = (k) => gate === 'held' && MEMBER_REC.test(String(k));
-    const memberKey = (k) => MEMBER_REC.test(k) || UID_REC.test(k) || k === 'capp:member_profile' || k === COMPLETE_KEY || k === OWNER_KEY;
+    // Codex #687 P2-1: the card path's cached availability (capp-api SDK_PAY_RE, every restaurant) is an identity's record — inside the SAME
+    // ownership fence (a stale tab's late answer is refused and the tab restarts), never written after another identity owns the device
+    const sdkPayRec = (k) => { const A = pick(o, 'CappApi', './capp-api.js'), re = A && A.SDK_PAY_RE; return !!re && re.test(k); };
+    const memberKey = (k) => MEMBER_REC.test(k) || UID_REC.test(k) || sdkPayRec(k) || k === 'capp:member_profile' || k === COMPLETE_KEY || k === OWNER_KEY;
     // Codex #178 #1 (P1, the cross-tab stale writer): a member record is written / removed ONLY while the device's stamp is still THIS
     // mount's — another tab left (its wipe removed the stamp) or another identity owns the device now ⇒ refused, and this tab seals itself
     // and restarts (staleLeave). ONE check, here

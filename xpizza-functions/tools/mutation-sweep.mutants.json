@@ -49756,8 +49756,8 @@
   "slice": "c9a",
   "label": "the generation ignored (stamp only)",
   "file": "../customer-app/capp-api.js",
-  "from": "const sameIdent = (a, b) => !!a && !!b && a.stamp === b.stamp && a.gen === b.gen;",
-  "to": "const sameIdent = (a, b) => !!a && !!b && a.stamp === b.stamp;",
+  "from": "const sameIdent = (a, b) => !dead && !!a && !!b && a.stamp === b.stamp && a.gen === b.gen;",
+  "to": "const sameIdent = (a, b) => !dead && !!a && !!b && a.stamp === b.stamp;",
   "command": [
    "node",
    "--test",
@@ -49868,6 +49868,57 @@
   ],
   "kills_with": [
    "C9-7: the late answer is not this identity's"
+  ]
+ },
+ {
+  "id": "c9a-13",
+  "slice": "c9a",
+  "label": "the sdk_pay cache outside the ownership fence (Codex #687 P2-1)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "const memberKey = (k) => MEMBER_REC.test(k) || UID_REC.test(k) || sdkPayRec(k) || k === 'capp:member_profile'",
+  "to": "const memberKey = (k) => MEMBER_REC.test(k) || UID_REC.test(k) || k === 'capp:member_profile'",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C9-16: the stale guest answer recreated"
+  ]
+ },
+ {
+  "id": "c9a-14",
+  "slice": "c9a",
+  "label": "a destroyed transport still writes and answers (Codex #687 P2-2)",
+  "file": "../customer-app/capp-api.js",
+  "from": "const sameIdent = (a, b) => !dead && !!a && !!b && a.stamp === b.stamp && a.gen === b.gen;",
+  "to": "const sameIdent = (a, b) => !!a && !!b && a.stamp === b.stamp && a.gen === b.gen;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-17: a destroyed instance answers nothing"
+  ]
+ },
+ {
+  "id": "c9a-15",
+  "slice": "c9a",
+  "label": "the cross-device private read stores the PIN on this phone (#557-4 X-PRIV, advisor 12-06)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (typeof j.pin === 'string' && PIN_RE.test(j.pin)) xo.pin = j.pin;",
+  "to": "        if (typeof j.pin === 'string' && PIN_RE.test(j.pin)) { xo.pin = j.pin; storage.setItem('capp:xorder_pin', JSON.stringify({ pin: j.pin })); }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^#557-4 X-PRIV",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#557-4: nothing private of the cross-device order stored on this phone"
   ]
  }
 ]
