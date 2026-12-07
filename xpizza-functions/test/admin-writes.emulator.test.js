@@ -132,10 +132,10 @@ const draftIn = (brandId) => ({ brand_id: brandId, location_name: 'Centro', phon
   // transaction; the brand-name reservation and the one-time seed ──
   const tR = now0 + 4 * AUDIT.PRUNE_AFTER_MS;
   const id0 = await val(`restaurants/${rid}/identity`); const gen0 = (await val('brands/tb_emua/projection_gen')) || 0;
-  assert.deepStrictEqual(await call('adminRename', { kind: 'brand', id: 'tb_emua', name: 'Emu Uno', expected: gen0, op_id: 'op-emu-brand-00' }, tR), { status: 409, body: { error: 'names_not_seeded' } }, 'EMU-REN-UNSEEDED: no brand rename before the one-time seed');
+  // (the world ran the name seed with the id seed, before its first create — the runbook's order; here it is run AGAIN: idempotent)
   const seedOut = [];
   assert.strictEqual(await runBrandsAdmin({ rtdb: db, op: 'seed-names', apply: true, nowMs: tR, log: (l) => seedOut.push(l) }), 0, `EMU-REN-SEED: ${seedOut.join(' ')}`);
-  assert.deepStrictEqual([Object.keys(await val('brand_names')).length, (await val('brand_names_meta/seeded')) !== null], [2, true], 'EMU-REN-SEED: both brands hold their name, the marker is written');
+  assert.deepStrictEqual([Object.keys(await val('brand_names')).length, (await val('brand_names_meta/seeded')) !== null, (await val(`brand_names/emu_a/inc`)) === (await val('id_claims/tb_emua/inc'))], [2, true, true], 'EMU-REN-SEED: both brands hold their name (reserved by their creation, under the incarnation of their id claim), the marker stands');
   const rb = await call('adminRename', { kind: 'branch', id: rid, name: 'Plaza Emu', expected: id0.version, op_id: 'op-emu-branch-01' }, tR + 1);
   const kb = keys[keys.length - 1]; const id1 = await val(`restaurants/${rid}/identity`);
   assert.deepStrictEqual([rb, id1.location_name, id1.version, id1.audit_keys[kb], await val('brand_ops/tb_emua')],

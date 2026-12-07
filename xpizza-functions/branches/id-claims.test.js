@@ -35,6 +35,7 @@ async function seededWorld(init = {}) {
   const plan = SEED.planSeed({ brands: db.get('brands'), restaurants: db.get('restaurants'), reservations: db.get('rid_reservations'), opMaps: db.get('branch_op_ids'), fsIds: [], claims: db.get('id_claims') });
   const r = await SEED.applySeed(db, plan, { now: () => ++T });
   assert.ok(r.seeded, `setup — seed: ${JSON.stringify(r)}`);
+  await require('../test/_seed-id-claims').seedNames(db, T);   // G6 S3: the runbook's next step — the name seed
   return db;
 }
 const claim = (db, id) => db.get(`id_claims/${id}`);
@@ -271,6 +272,7 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
     const done = await run(true);
     assert.ok(done.result && done.result.seeded, `🔴 ${L}: after the drain the seed applies: ${JSON.stringify([done.refused, done.result, done.plan && done.plan.conflicts])}`);
     assert.deepStrictEqual(owner(db, cand), { kind: 'location', brand_id: 'tb_vieja', op_id: 'opOld' }, `🔴 ${L}: the id the overlapping old writer took is claimed for its own op`);
+    await require('../test/_seed-id-claims').seedNames(db, T);   // the runbook's next step (G6 S3)
     assert.deepStrictEqual(await newBrand(db, cand, 'opX', 'Dos'), { ok: false, error: 'id_taken' }, `🔴 ${L}: an A0 brand can never be created at that id`);
     assert.deepStrictEqual(await S.createDraft(db, { input: input('tb_vieja', 'Norte'), opId: 'opOld', callerUid: 'tbadmin', now: ++T, clock: () => T }), { ok: true, rid: cand }, `🔴 ${L}: the old op replays under A0 as the owner of its rid`);
   });

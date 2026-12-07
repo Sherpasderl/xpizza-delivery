@@ -7,13 +7,16 @@
 //       → 200 { ok, kind, id, version, outcome }                    409 … | stale_branch
 //     kind 'brand':  id = the brand id · expected = the brand's generation the screen read · name ≤ 80
 //       → 200 { ok, kind, id, generation, outcome }                 409 … | stale | names_not_seeded (the owner's one-time
-//         brand-name seed has not run: until then a «free» name proves nothing) | brand_invalid
+//         NAME seed has not run: until then a «free» name proves nothing — a BRANCH rename answers it too) | brand_invalid |
+//         membership_conflict (a listed branch identity does not resolve to this brand: refused before any write)
 //     both: 404 not_found (no materialized branch / no brand at that id — answered BEFORE any attempt is recorded)
-//           409 name_taken | noop | op_conflict (the same op_id with another request) | brand_busy { interrupted }
+//           409 name_taken | noop | op_conflict (the same op_id with another request, kind or target) | brand_busy { interrupted } |
+//               names_not_seeded
 //           503 audit_voided, retryable · 503 unavailable
 //   A retry with the SAME op_id and request after a lost reply answers 200 with the same version / generation (the retained
 //   receipt, admin_ops/{op_id}) — never stale.
-//   A brand rename also rewrites `name` on every branch identity of the brand (each version + 1): a screen holding an older
+//   A brand rename also rewrites `name` on every branch identity of the brand (each version + 1, stamped brand_name_gen = the brand
+//   generation the name came from — the fence that keeps an older rename's late worker out): a screen holding an older
 //   identity version refetches.
 //   outcome = 'committed' | 'committed_publication_deferred' (the brand's public projection is republished after the commit; deferred
 //   = the rename stands and the existing stale-projection alert + resync complete it).

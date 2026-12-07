@@ -49,7 +49,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     assert.deepStrictEqual(noInc(db.get('rid_reservations/tb_brand_centro')), { op_id: 'op1', brand_id: 'tb_brand' });
     const inc = db.get('restaurants/tb_brand_centro/draft').inc;
     assert.ok(typeof inc === 'string' && inc.length > 0, 'the draft carries its creating op\'s incarnation');
-    assert.deepStrictEqual([db.get('rid_reservations/tb_brand_centro').inc, db.get('branch_op_ids/tb_brand/op1').inc, Object.values(db.get('brand_branch_names/tb_brand'))[0].inc], [inc, inc, inc], 'draft, rid / name reservations and mapping share ONE incarnation');
+    assert.deepStrictEqual([db.get('rid_reservations/tb_brand_centro').inc, db.get('branch_op_ids/tb_brand/op1').inc, db.get('brand_branch_names/tb_brand/centro').inc], [inc, inc, inc], 'draft, rid / name reservations and mapping share ONE incarnation');
     assert.strictEqual(db.get('brand_ops/tb_brand'), null, 'the brand lock is released after the op');
     assert.strictEqual(db.get('branch_op_ids/tb_brand/op1').rid, 'tb_brand_centro');
     assert.deepStrictEqual(await S.createDraft(db, { input: INPUT, opId: 'op1', callerUid: 'own1', now: NOW + 5 }), { ok: true, rid: 'tb_brand_centro' }, 'same op_id + payload → the SAME rid');
@@ -122,7 +122,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     await S.createDraft(db, { input: INPUT, opId: 'op1', callerUid: 'own1', now: NOW });
     assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: 'tb_brand_centro', brandId: 'tb_brand', now: NOW + 1 }), { ok: true });
     for (const p of ['restaurants/tb_brand_centro', 'rid_reservations/tb_brand_centro', 'branch_op_ids/tb_brand/op1']) assert.strictEqual(db.get(p), null, `${p} removed`);
-    assert.deepStrictEqual(db.get('brand_branch_names/tb_brand'), null, 'name reservation released');
+    assert.deepStrictEqual(Object.keys(db.get('brand_branch_names/tb_brand') || {}), ['norte'], 'name reservation released (the name seed\'s entry for the existing branch stays)');
     assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: 'tb_norte', brandId: 'tb_brand', now: NOW + 1 }), { ok: false, error: 'not_a_draft' });
     await S.createDraft(db, { input: { ...INPUT, location_name: 'Este' }, opId: 'op5', callerUid: 'own1', now: NOW });
     db.root.rid_reservations.tb_brand_este = { op_id: 'other', brand_id: 'tb_brand' };   // a reservation this draft's op does not own
