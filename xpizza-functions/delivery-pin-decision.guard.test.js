@@ -49,10 +49,12 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
   // node ledger_settings/payees/log .indexOn ["payee","rid"] (proof: D4c-grill/NOTE-payouts-s11-fold-rules-pin.diff); 2e re-proves at compose.
   // REPLACED (3a payouts S8b, r5 §8 / Codex #613-6): the S11 FINAL blobs (fff47833 / 01beec61 / 6611fdc5) + ONLY the index-only node
   // ledger/payout/fiscal_queue .indexOn ["tried_at"] (proof: D4c-grill/NOTE-payouts-s8b-rules-pin.diff); 2e re-proves at compose.
+  // REPLACED (3a payouts S10, the attribution lock commit): the S8b FINAL blobs (ad812ed2 / b5b97204 / 36b03b15) + ONLY the
+  // orders/{id}/delivered_by_uid .validate lock (proof: D4c-grill/NOTE-payouts-s10-rules-pin.diff part 1); 2e re-proves at compose.
   const B7_RULES = {
-    'xpizza-reference/database.rules.json': 'ad812ed26a74c8be9c5b697b082157c7ae64d00f',
-    'xpizza-reference/f2-narrow/N-full.rules.json': 'b5b97204f652d3b7829f0a71433637a31225381c',
-    'xpizza-reference/f2-narrow/N-human.rules.json': '36b03b155f005d6159d5afe25bb8f81b93211a7d',
+    'xpizza-reference/database.rules.json': '9b4df3f791ca299e1bae3b18089e6a442d59a9ce',
+    'xpizza-reference/f2-narrow/N-full.rules.json': '43ba25f9c754b2f2a2759fbc3204575ff32b2a61',
+    'xpizza-reference/f2-narrow/N-human.rules.json': '02c770068fc36299b00558fa3036ad6de27fde2a',
   };
   for (const f of ['xpizza-reference/database.rules.json', 'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']) {
     const base = cp.execFileSync('git', ['show', `${BASE}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });
