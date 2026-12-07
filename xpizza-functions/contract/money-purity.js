@@ -3,7 +3,7 @@
  * Migrates (does NOT drop) the two offset-independent checks the old slice2 region freeze carried that are
  * unrelated to the region apparatus (PLAN-2f-retire-driver-freezes-r1 §"Keep"):
  *
- *   1. NEW-MODULE PURITY — the FULL slice2-freeze.guard.test.js:633 `assertPure` logic, verbatim: the two pure
+ *   1. NEW-MODULE PURITY — the FULL `assertPure` logic from the retired slice2-freeze.guard (2f removal), verbatim: the two pure
  *      view modules may use ONLY allowlisted named imports (no default/namespace/side-effect/dynamic import, no
  *      require) and must carry NO DOM / Firebase / global / IO / nondeterminism token in their code. These
  *      modules import cash-helpers money renderers (collectionFor/paymentRowHtml/queuePayHtml), so a rewiring or
@@ -43,7 +43,7 @@ const VENDORED_SHA = {
   'xpizza-driver/pay-rate.js': 'd2cbcc84a6847d0931c9d5ae900847e4d93c8152985003b2fda4eb41df979420',
 };
 
-// ── Part 1: purity, ported VERBATIM from slice2-freeze.guard.test.js (IMPORT_ALLOWLIST + IMPURITY + assertPure).
+// ── Part 1: purity, ported VERBATIM from the retired slice2-freeze.guard (IMPORT_ALLOWLIST + IMPURITY + assertPure).
 // The allowlist is a permission SUPERSET (e.g. driverGreeting stays permitted though currently unused) — kept
 // identical to the old freeze so the proof gate can show the new guard is equivalent, not stricter, first.
 const IMPORT_ALLOWLIST = {

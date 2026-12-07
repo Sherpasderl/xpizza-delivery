@@ -794,27 +794,6 @@
    "count": 1
   },
   {
-   "file": "xpizza-driver/slice1-freeze.proof.sh",
-   "kind": "unscanned",
-   "brand": "-",
-   "snippet": "unsupported",
-   "count": 1
-  },
-  {
-   "file": "xpizza-driver/slice2-freeze.proof.sh",
-   "kind": "unscanned",
-   "brand": "-",
-   "snippet": "unsupported",
-   "count": 1
-  },
-  {
-   "file": "xpizza-driver/slice3-regions.json",
-   "kind": "name",
-   "brand": "x_pizza",
-   "snippet": "<div class=\"brand-mark\"><img src=\"icon-transparent.svg\" alt=\"x pizza\"></div>",
-   "count": 1
-  },
-  {
    "file": "xpizza-driver/stacking-helpers.js",
    "kind": "rid",
    "brand": "la_musa",
