@@ -505,6 +505,63 @@ test('[PROVISIONAL] Codex #696 P2-9 + P3: the 7-step timeline goes vertical on t
   assert.ok(!/\.ds-chip\.rose\b/.test(css));
 });
 
+test('[PROVISIONAL] Codex #697-1: 409 expired, but a PERSON decided first — that stored outcome draws; never «ganada por el restaurante»', async () => {
+  const srv = server(seedPending); srv.f.users.set('uAna', { admin: true, driver: false, name: 'Ana M.' });
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await P.row(0);
+  await compose(P, 0, 0);
+  Date.now = () => T0 + 3 * H + 11 * 60e3;
+  srv.fault.getDisputeEvidence = [() => srv.f.decideAs('uAna', srv.ids.k, 'lost', 'other_lost')];
+  P.btn('Confirmar: Ganada').click(); await settle(60);
+  assert.equal(t(P.q('h1 .ds-chip')), 'No aprobada');
+  assert.ok(!P.text().includes('ganada por el restaurante'), 'no SLA words over a person\'s outcome');
+  assert.ok(t(P.q('.ds-result .ds-rb s')).startsWith(`Decidida por Ana${NB}M.`));
+});
+
+test('[PROVISIONAL] Codex #697-1: 409 expired and the dispute MOVED to review — nothing saved, review words, no deadline text (never «null»)', async () => {
+  const srv = server(seedPending);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await P.row(0);
+  await compose(P, 1, 0);
+  Date.now = () => T0 + 3 * H + 11 * 60e3;
+  srv.fault.getDisputeEvidence = [() => srv.f.slaToReview(srv.ids.k)];
+  P.btn('Confirmar: No aprobada').click(); await settle(60);
+  assert.equal(t(P.q('.ds-refuse b')), 'No se registró tu decisión');
+  assert.ok(t(P.q('.ds-refuse')).includes('pasó a revisión'));
+  assert.ok(!P.text().includes('null'), 'no missing value printed');
+  assert.ok(!P.text().includes('ganada por el restaurante') && !P.text().includes('terminó el'), 'no outcome, no deadline');
+  assert.equal(t(P.q('.ds-due b')), 'Sin plazo');
+});
+
+test('[PROVISIONAL] Codex #697-2: an OLDER case read landing after the settlement never undoes it (one read sequence per dispute)', async () => {
+  const srv = server(seedPending); const hp = hold(), he = hold(); srv.fault.decideDispute = [hp.fn];
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await P.row(0);
+  await compose(P, 0, 0);
+  P.btn('Confirmar: Ganada').click(); await settle(10);
+  P.q('.ds-back').click(); await settle(30);
+  srv.fault.getDisputeEvidence = [{ late: he.p }];   // the reopen's read: computed now (still pending), delivered last
+  await P.row(0);
+  hp.open(); await settle(60);                        // the POST lands; the settlement read (newer) draws «Ganada»
+  assert.equal(t(P.q('h1 .ds-chip')), 'Ganada');
+  he.open(); await settle(40);                        // the older read arrives
+  assert.equal(t(P.q('h1 .ds-chip')), 'Ganada', 'the older read is dropped');
+  assert.equal(P.btn('Continuar'), undefined, 'no decision controls come back');
+});
+
+test('[PROVISIONAL] Codex #697-3: a decision settling while the queue is shown RELOADS that queue (never a stranded skeleton)', async () => {
+  const srv = server(seedPending); const hp = hold(); srv.fault.decideDispute = [hp.fn];
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await P.row(0);
+  await compose(P, 0, 0);
+  P.btn('Confirmar: Ganada').click(); await settle(10);
+  P.q('.ds-back').click(); await settle(30);
+  const before = P.n('getDisputes').filter((c) => c.query && c.query.view === 'pending').length;
+  hp.open(); await settle(60);
+  assert.ok(P.n('getDisputes').filter((c) => c.query && c.query.view === 'pending').length > before, 'the pending queue is read again');
+  assert.deepEqual(P.qa('.ds-q .ds-id').map(t), ['#497', '#463', '#441'], 'three still wait; the decided one is gone');
+});
+
 test('[PROVISIONAL] a cancelled order: «Cancelado» is a seventh step, so the timeline lays out seven columns (a fixed class, never a style write)', async () => {
   const srv = server((f, ids) => { ids.c = f.seed({ order_no: 520, brand_name: 'Casa Mía', branch_name: 'Altara', amount_cents: 30000,
     timeline: { new_at: Date.UTC(2026, 10, 26, 1, 21), preparing_at: Date.UTC(2026, 10, 26, 1, 24), cancelled_at: Date.UTC(2026, 10, 26, 1, 40) } }); });

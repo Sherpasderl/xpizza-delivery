@@ -59035,7 +59035,7 @@
   },
   {
    "id": "xpizza-portal/disputas.js#refreshDot#status#0",
-   "line": 94,
+   "line": 96,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -59048,7 +59048,7 @@
   },
   {
    "id": "xpizza-portal/disputas.js#drawQueue#status#0",
-   "line": 150,
+   "line": 152,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -59061,19 +59061,6 @@
   },
   {
    "id": "xpizza-portal/disputas.js#drawQueue#status#1",
-   "line": 160,
-   "kind": "member",
-   "facts": [
-    "STATUS",
-    "PAYLIFE",
-    "ACCT",
-    "FACTELIG"
-   ],
-   "rule": "page-fn",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-portal/disputas.js#drawQueue#status#2",
    "line": 162,
    "kind": "member",
    "facts": [
@@ -59086,8 +59073,21 @@
    "exempt": true
   },
   {
+   "id": "xpizza-portal/disputas.js#drawQueue#status#2",
+   "line": 164,
+   "kind": "member",
+   "facts": [
+    "STATUS",
+    "PAYLIFE",
+    "ACCT",
+    "FACTELIG"
+   ],
+   "rule": "page-fn",
+   "exempt": true
+  },
+  {
    "id": "xpizza-portal/disputas.js#loadList#status#0",
-   "line": 201,
+   "line": 203,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -59100,7 +59100,33 @@
   },
   {
    "id": "xpizza-portal/disputas.js#loadList#status#1",
-   "line": 202,
+   "line": 204,
+   "kind": "member",
+   "facts": [
+    "STATUS",
+    "PAYLIFE",
+    "ACCT",
+    "FACTELIG"
+   ],
+   "rule": "page-fn",
+   "exempt": true
+  },
+  {
+   "id": "xpizza-portal/disputas.js#readCase#status#0",
+   "line": 229,
+   "kind": "member",
+   "facts": [
+    "STATUS",
+    "PAYLIFE",
+    "ACCT",
+    "FACTELIG"
+   ],
+   "rule": "page-fn",
+   "exempt": true
+  },
+  {
+   "id": "xpizza-portal/disputas.js#readCase#status#1",
+   "line": 230,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -59113,7 +59139,7 @@
   },
   {
    "id": "xpizza-portal/disputas.js#loadCase#status#0",
-   "line": 225,
+   "line": 240,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -59126,20 +59152,7 @@
   },
   {
    "id": "xpizza-portal/disputas.js#loadCase#status#1",
-   "line": 226,
-   "kind": "member",
-   "facts": [
-    "STATUS",
-    "PAYLIFE",
-    "ACCT",
-    "FACTELIG"
-   ],
-   "rule": "page-fn",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-portal/disputas.js#loadCase#status#2",
-   "line": 227,
+   "line": 241,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -59152,7 +59165,7 @@
   },
   {
    "id": "xpizza-portal/disputas.js#drawCase#status#0",
-   "line": 268,
+   "line": 282,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -59165,7 +59178,7 @@
   },
   {
    "id": "xpizza-portal/disputas.js#lacksDelivery#delivered_at#0",
-   "line": 287,
+   "line": 301,
    "kind": "member",
    "facts": [
     "DRIVER",
@@ -59175,8 +59188,8 @@
    "exempt": true
   },
   {
-   "id": "xpizza-portal/disputas.js#settle#status#0",
-   "line": 460,
+   "id": "xpizza-portal/disputas.js#resolve#status#0",
+   "line": 472,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -59188,21 +59201,8 @@
    "exempt": true
   },
   {
-   "id": "xpizza-portal/disputas.js#settle#status#1",
-   "line": 461,
-   "kind": "member",
-   "facts": [
-    "STATUS",
-    "PAYLIFE",
-    "ACCT",
-    "FACTELIG"
-   ],
-   "rule": "page-fn",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-portal/disputas.js#settle#status#2",
-   "line": 462,
+   "id": "xpizza-portal/disputas.js#resolve#status#1",
+   "line": 473,
    "kind": "member",
    "facts": [
     "STATUS",

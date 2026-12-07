@@ -65,6 +65,8 @@ const COPY = {
   // NOT DRAWN (Codex #696 P1-2): the deadline passed but nothing is stored yet — never announce an outcome the server has not stored
   expiredOpen: (day, t) => `El plazo de 48${NB}h terminó el ${day} a las ${t}`,
   // NOT DRAWN (Codex #696 P2-3): a decision was answered but reading its stored result back failed — still locked, nothing assumed
+  // NOT DRAWN (Codex #697-1): the deadline passed and the dispute moved to review (no deadline exists any more)
+  moved: ['No se registró tu decisión', 'La disputa pasó a revisión: no tiene plazo ni resultado automático. Volvé a la disputa para decidirla.'],
   readFail: ['No pudimos leer cómo quedó la disputa', 'Reintentá para ver el resultado guardado. Mientras tanto no se puede volver a decidir.'],
   deliveryNote: 'Sin foto de entrega' + ' (aún no disponible)',   // split at «(»: portal-wiring reads «word (» in a string as a call
   noTickets: 'El cliente no abrió tickets en este pedido.',   // NOT DRAWN
@@ -73,7 +75,7 @@ const COPY = {
 const MAX_NOTE = 500;
 
 // ── state ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-const S = { gen: 0, uid: null, host: null, root: null, tab: 'pending', lists: {}, page: 'list', case: null, tick: null, dotUid: null, dotSeq: 0, pend: new Map() };
+const S = { gen: 0, uid: null, host: null, root: null, tab: 'pending', lists: {}, page: 'list', case: null, tick: null, dotUid: null, dotSeq: 0, pend: new Map(), reads: new Map() };
 const emptyLists = () => ({ pending: blank(), review: blank(), resolved: blank() });
 const blank = () => ({ status: 'idle', rows: null, next: null, busy: false });
 S.lists = emptyLists();
@@ -216,19 +218,31 @@ function openCase(row) {
 }
 function backToList() { bump(); S.page = 'list'; S.case = null; render(); loadList(S.tab); }
 
+// ONE read sequence per dispute (Codex #697-2): the case load and the settlement read go through readCase, and only the NEWEST read
+// for a dispute may draw or settle — an older answer (a reopen's slow read) never undoes a settlement
+async function readCase(id) {
+  const n = (S.reads.get(id) || 0) + 1; S.reads.set(id, n);
+  const live = () => S.reads.get(id) === n;
+  let raw;
+  try { raw = await getDisputeEvidenceRaw({ disputeId: id, token, assertLive: () => { if (!live()) throw Object.assign(new Error('obsolete'), { kind: 'obsolete' }); } }); } catch (e) { raw = e && e.kind === 'obsolete' ? null : { transport: true }; }
+  if (!raw || !live()) return null;
+  const ev = raw.status === 200 ? W.parseEvidence(raw.body) : null;
+  const res = { status: raw.status, ev: ev && ev.id === id ? ev : null };
+  const p = pendOf(id); if (p && p.phase !== 'sending') resolve(p, res);   // whichever newest read lands settles a waiting decision
+  return res;
+}
 async function loadCase() {
-  const c = S.case; if (!c) return;
+  const c = S.case; if (!c) return null;
   const g = snap();
   c.status = 'loading';
-  const raw = await call(getDisputeEvidenceRaw, { disputeId: c.row.id }, g);
-  if (!g.alive() || raw.obsolete || S.case !== c) return null;
-  if (raw.status === 403) { forbid(); return null; }
-  if (raw.status === 404) { backToList(); return null; }
-  const ev = raw.status === 200 ? W.parseEvidence(raw.body) : null;
-  if (!ev || ev.id !== c.row.id) { c.ev = null; c.status = 'error'; render(); return null; }   // never stale evidence under a failed read (Codex #696 P2-3)
-  c.ev = ev; c.status = 'ready';
+  const res = await readCase(c.row.id);
+  if (!res || !g.alive() || S.case !== c) return null;
+  if (res.status === 403) { forbid(); return null; }
+  if (res.status === 404) { backToList(); return null; }
+  if (!res.ev) { c.ev = null; c.status = 'error'; render(); return null; }   // never stale evidence under a failed read (Codex #696 P2-3)
+  c.ev = res.ev; c.status = 'ready';
   render();
-  return ev;
+  return res.ev;
 }
 
 function dueOf(ev, row, now) {
@@ -417,6 +431,7 @@ function tail(ev) {
     const detail = r === 'expired' ? `Vencida: ganada por el restaurante. El plazo de 48${NB}h terminó el ${day} a las ${endDot(t)}` : endDot(COPY.expiredOpen(day, t));
     return [textBox('refuse', 'alert', 'No se registró tu decisión', detail), seeCase()];
   }
+  if (r === 'moved') return [textBox('refuse', 'alert', COPY.moved[0], COPY.moved[1]), seeCase()];
   if (r === 'unknown' || r === 'refused') { const [t, d] = r === 'unknown' ? COPY.unknown : COPY.refused; return [textBox('refuse', 'alert', t, d), seeCase()]; }
   const sel = p || c; const sending = !!p;
   const won = sel.outcome === 'won'; const amt = money(ev.charge.amount); const place = placeText(ev);
@@ -452,18 +467,20 @@ async function decide() {
   p.kind = r.kind; await settle(p);
 }
 // read the stored state back, then draw ONLY what is stored — never what was sent, never what a status implies
-async function settle(p) {
-  p.phase = 'reading'; render();
-  let raw;
-  try { raw = await getDisputeEvidenceRaw({ disputeId: p.id, token, assertLive: liveFor(p) }); } catch (e) { raw = e && e.kind === 'obsolete' ? null : { transport: true }; }
-  if (!raw || S.pend.get(p.id) !== p) return;
-  if (raw.status === 403) { revoke(); return; }
-  if (raw.status === 404) { S.pend.delete(p.id); afterDecision(); if (S.case && S.case.row.id === p.id) backToList(); else render(); return; }
-  const ev = raw.status === 200 ? W.parseEvidence(raw.body) : null;
-  if (!ev || ev.id !== p.id) { p.phase = 'read_failed'; render(); return; }
-  const stored = !!W.outcomeOf(ev);
-  if (p.kind === 'expired') { finish(p, ev, { kind: stored ? 'expired' : 'expired_open' }); return; }   // frame 10, told truthfully
-  if (stored) { finish(p, ev, null); return; }   // ours, the race's winner, a lost answer that landed: the stored outcome draws
+async function settle(p) { p.phase = 'reading'; render(); await readCase(p.id); }
+function resolve(p, res) {
+  if (res.status === 403) { revoke(); return; }
+  if (res.status === 404) { S.pend.delete(p.id); afterDecision(); if (S.case && S.case.row.id === p.id) backToList(); else render(); return; }
+  const ev = res.ev;
+  if (!ev) { p.phase = 'read_failed'; render(); return; }
+  const out = W.outcomeOf(ev);
+  if (p.kind === 'expired') {   // Codex #697-1: branch on what is ACTUALLY stored
+    if (out && out.kind === 'expired') { finish(p, ev, { kind: 'expired' }); return; }   // the SLA's award: frame 10's words
+    if (out) { finish(p, ev, null); return; }                                             // a person decided first: that outcome draws
+    if (ev.review) { finish(p, ev, { kind: 'moved' }); return; }                          // moved to review: no deadline exists
+    finish(p, ev, Number.isSafeInteger(ev.decideBy) ? { kind: 'expired_open' } : null); return;
+  }
+  if (out) { finish(p, ev, null); return; }   // ours, the race's winner, a lost answer that landed: the stored outcome draws
   if (p.kind === 'committed' || p.kind === 'already_decided') { p.phase = 'read_failed'; render(); return; }   // said stored, reads not: stay locked
   finish(p, ev, p.kind === 'unknown' ? { kind: 'unknown' } : null);   // unknown + still pending ⇒ «No pudimos confirmar»; preparing ⇒ step 1
 }
@@ -476,7 +493,7 @@ function finish(p, ev, refusal) {
   }
   render();
 }
-function afterDecision() { invalidateLists(); refreshDot(); }   // the queues and the menu dot no longer hold what they did
+function afterDecision() { invalidateLists(); if (S.root && S.page === 'list') loadList(S.tab); refreshDot(); }   // Codex #697-3: the shown queue is re-read, never left on its skeleton   // the queues and the menu dot no longer hold what they did
 function invalidateLists() { for (const k of Object.keys(S.lists)) S.lists[k] = blank(); }
 
 // the outcome (frames 11–13)
@@ -509,7 +526,7 @@ const inFlight = () => [...S.pend.values()].some((p) => p.phase === 'sending' ||
 // ── lifecycle ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 function reset() { S.tab = 'pending'; S.lists = emptyLists(); S.page = 'list'; S.case = null; }
 // revoke = the ONE clear-out: every request answer dropped (gen), every decision record forgotten, the case, evidence and dot gone
-function revoke() { bump(); S.pend.clear(); if (S.tick) globalThis.clearInterval(S.tick); S.tick = null; reset(); S.dotUid = null; S.dotSeq += 1; setNavDot('disputas', null); if (S.host) S.host.replaceChildren(); }
+function revoke() { bump(); S.pend.clear(); S.reads.clear(); if (S.tick) globalThis.clearInterval(S.tick); S.tick = null; reset(); S.dotUid = null; S.dotSeq += 1; setNavDot('disputas', null); if (S.host) S.host.replaceChildren(); }
 function forbid() { revoke(); }
 // an auth change (Codex #696 P1-1): another account or a sign-out clears everything AT ONCE — even while the shell holds its reload;
 // the same account signing in again only drops the answers in flight (the Envío / team pattern)
