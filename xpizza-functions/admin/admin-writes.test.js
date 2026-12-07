@@ -1103,6 +1103,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     for (const nm of ['Beta Foods', 'BETA FOODS']) { assert.deepStrictEqual(await renB(w, 'tb_alfa', nm, g, 'op-brand-taken'), { status: 409, body: { error: 'name_taken' } }, `🔴 ${L}: «${nm}»`); same(nm); }
     assert.deepStrictEqual(await renB(w, 'tb_alfa', 'Gama', g + 5, 'op-brand-stale'), { status: 409, body: { error: 'stale' } }, `🔴 ${L}: an old generation`); same('stale');
     assert.deepStrictEqual(await renB(w, 'tb_alfa', 'Beta Foods', g + 5, 'op-brand-stale'), { status: 409, body: { error: 'stale' } }, `🔴 ${L}: stale before name_taken`); same('stale + taken');
+    assert.deepStrictEqual(await renB(w, 'tb_alfa', 'Alfa', g + 5, 'op-brand-stale'), { status: 409, body: { error: 'stale' } }, `🔴 ${L}: stale before noop`); same('stale + the same name');
     assert.deepStrictEqual(await renB(w, 'tb_alfa', 'Alfa', g, 'op-brand-noop0'), { status: 409, body: { error: 'noop' } }, `🔴 ${L}: the same name`); same('noop');
     // the brand moves BETWEEN the plan and the brand write (another writer bumped its generation): stale at the write's own check
     w.db.hooks.brands = async () => { await w.db.ref('brands/tb_alfa/projection_gen').set(g + 1); };
@@ -1295,6 +1296,50 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
       assert.deepStrictEqual([stale.error, w.db.get(`restaurants/${rid}/identity/location_name`), w.db.get(`restaurants/${rid}/identity/version`), names(w.db, 'tb_alfa'), w.db.get('brand_ops')], ['lease_lost', 'Centro', v0 + 2, [nameKey('Centro')], null], `🔴 ${L}: the branch keeps the name it took back; one bump per rename`);
       assert.deepStrictEqual(await draftAs(w.db, 'tb_alfa', 'CENTRO', 'op_dup'), { ok: false, error: 'name_taken' }, `🔴 ${L}: no second branch under that name`);
       assert.ok((await draftAs(w.db, 'tb_alfa', 'Plaza', 'op_free')).ok, `🔴 ${L}: the name it left is free`);
+    }
+  });
+
+  await cell('REFUSAL-RACE: a takeover that is refusing while the EARLIER holder’s write lands — after the refusal began, before its fence — keeps the lock and leaves the rename in; the next attempt finishes it (branch and brand; owner 2026-12-07)', async (L) => {
+    {   // c1 (no audit participant) stands at its identity write; c2 joins past c1's lease, is voided, and starts to refuse
+      const w = world(); const rid = await stagedBranch(w); const v0 = w.db.get(`restaurants/${rid}/identity/version`);
+      const idPath = `restaurants/${rid}/identity`; let c2 = null; let release; const held = new Promise((r) => { release = r; }); let atFence = null; let k = 0; let t2 = 0;
+      const hb = async () => {
+        k += 1;
+        if (k === 1) { await w.sweep(t2 + AUDIT.SWEEP_AFTER_MS); w.db.hooks[idPath] = hb; return; }   // c2's own write: voided first ⇒ it refuses
+        atFence([w.db.get(`${idPath}/location_name`), w.db.get('brand_ops/tb_alfa/lease/call_id') !== 'rename_c1']); await held;   // c2 is at its fence: c1's write lands now
+      };
+      w.db.hooks[idPath] = async () => {   // c1 is about to write «Plaza Norte»
+        t2 = T + S.LEASE_MS + 5 * MIN; const reached = new Promise((r) => { atFence = r; });
+        w.db.hooks[idPath] = hb; c2 = ren(w, rid, 'Plaza Norte', v0, 'op-refrace-001', t2);
+        assert.deepStrictEqual(await reached, ['Centro', true], `setup — the takeover is refusing, at its fence, and the rename is not in yet`);
+      };
+      const r1 = await renameBranchDirect(w.db, rid, 'Plaza Norte', 'op-refrace-001', { callId: 'rename_c1' });
+      assert.deepStrictEqual([r1.error, w.db.get(`${idPath}/location_name`), w.db.get(`${idPath}/version`)], ['lease_lost', 'Plaza Norte', v0 + 1], 'setup — the earlier holder\'s write landed, then it found its lease gone');
+      release(); const r2 = await c2;
+      assert.deepStrictEqual([r2, w.db.get(`${idPath}/location_name`), w.db.get(`${idPath}/version`), names(w.db, 'tb_alfa'), w.db.get('brand_ops/tb_alfa/kind')],
+        [{ status: 503, body: { error: 'audit_voided', retryable: true } }, 'Plaza Norte', v0 + 1, [nameKey('Plaza Norte')], 'rename_branch'], `🔴 ${L} branch: refused, the rename stays IN (one bump), the brand stays LOCKED for a resume`);
+      assert.deepStrictEqual((await ren(w, rid, 'Plaza Norte', v0, 'op-refrace-001', t2 + S.LEASE_MS + 5 * MIN)).body, { ok: true, kind: 'branch', id: rid, version: v0 + 1, outcome: 'committed' }, `🔴 ${L} branch: the next attempt finishes it`);
+      assert.deepStrictEqual([names(w.db, 'tb_alfa'), w.db.get('brand_ops')], [[nameKey('Plaza Norte')], null], `🔴 ${L} branch: finished, unlocked`);
+    }
+    {   // the same on a brand: the write is on `brands`, the fence on the brand's own record
+      const w = world(); await stagedBranch(w); const g = genOf(w.db, 'tb_alfa');
+      let c2 = null; let release; const held = new Promise((r) => { release = r; }); let atFence = null; let t2 = 0;
+      w.db.hooks.brands = async () => {   // c1 is about to write «Beta Foods»
+        t2 = T + S.LEASE_MS + 5 * MIN; const reached = new Promise((r) => { atFence = r; });
+        w.db.hooks.brands = async () => {   // c2's own write: voided first ⇒ it refuses; its fence is the next transaction on the brand
+          await w.sweep(t2 + AUDIT.SWEEP_AFTER_MS);
+          w.db.hooks['brands/tb_alfa'] = async () => { atFence([w.db.get('brands/tb_alfa/name'), w.db.get('brand_ops/tb_alfa/lease/call_id') !== 'rename_c1']); await held; };
+        };
+        c2 = renB(w, 'tb_alfa', 'Beta Foods', g, 'op-refrace-002', t2);
+        assert.deepStrictEqual(await reached, ['Alfa', true], 'setup — the takeover is refusing, at its fence, and the rename is not in yet');
+      };
+      const r1 = await renameBrandDirect(w.db, 'tb_alfa', 'Beta Foods', 'op-refrace-002', { callId: 'rename_c1' });
+      assert.deepStrictEqual([r1.error, w.db.get('brands/tb_alfa/name'), genOf(w.db, 'tb_alfa')], ['lease_lost', 'Beta Foods', g + 1], 'setup — the earlier holder\'s write landed, then it found its lease gone');
+      release(); const r2 = await c2;
+      assert.deepStrictEqual([r2, w.db.get('brands/tb_alfa/name'), genOf(w.db, 'tb_alfa'), bnames(w.db), w.db.get('brand_ops/tb_alfa/kind')],
+        [{ status: 503, body: { error: 'audit_voided', retryable: true } }, 'Beta Foods', g + 1, [nameKey('Beta Foods')], 'rename_brand'], `🔴 ${L} brand: refused, the rename stays IN (one generation), the brand stays LOCKED for a resume`);
+      assert.strictEqual((await renB(w, 'tb_alfa', 'Beta Foods', g, 'op-refrace-002', t2 + S.LEASE_MS + 5 * MIN)).status, 200, `🔴 ${L} brand: the next attempt finishes it`);
+      assert.deepStrictEqual([w.db.get('brands/tb_alfa/name'), genOf(w.db, 'tb_alfa'), w.db.get('brand_ops')], ['Beta Foods', g + 1, null], `🔴 ${L} brand: finished, unlocked`);
     }
   });
 

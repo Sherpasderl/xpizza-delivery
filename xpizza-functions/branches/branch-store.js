@@ -626,7 +626,6 @@ const STEPS = {
     // a refusal before the identity write releases the lock
     const refuse = async (error) => {
       if (!(await fresh(db, op, callId, clk))) return LOST;   // an attempt that no longer holds the op refuses nothing
-      if (await renamed()) return { ok: false, error };   // the rename is IN: never undone, never unlocked half-way (a resume finishes it)
       // THE FENCE OF A REFUSAL (Codex #708 P1-2): a TAKEOVER that ends the op may leave an EARLIER holder standing at its identity
       // transaction — past its last lease check. That transaction compares the identity's version, so the refusal moves exactly
       // that, on the identity, BEFORE the lock is released: the earlier write can then never land. If the earlier write got in
@@ -634,8 +633,10 @@ const STEPS = {
       if (ctx.takeover) {
         if (!(await fresh(db, op, callId, clk))) return LOST;
         await txn(db, `restaurants/${rid}/identity`, (cur) => (isObj(cur) && cur.location_name !== name && Number.isSafeInteger(cur.version) ? { ...cur, version: cur.version + 1 } : undefined));
-        if (await renamed()) return { ok: false, error };
       }
+      // the rename is IN (this op's write, or an earlier holder's that got in before the fence): never undone, never unlocked
+      // half-way — a resume finishes it. Checked ONCE, after the fence.
+      if (await renamed()) return { ok: false, error };
       return fail(db, op, callId, error);
     };
     if (op.step === 'planned' || op.step === 'reserved') {
@@ -701,15 +702,16 @@ const STEPS = {
     const renamed = async () => (await val(db, `brands/${brandId}/name`)) === name;
     const refuse = async (error) => {
       if (!(await fresh(db, op, callId, clk))) return LOST;   // (as rename_branch)
-      if (await renamed()) return { ok: false, error };   // the rename is IN: never undone, never unlocked half-way
       // the fence of a refusal (as rename_branch, Codex #709 P1-1): an earlier holder may stand at the `brands` transaction, which
       // compares the brand's generation — so a TAKEOVER's refusal moves exactly that, on the brand record, before the lock goes.
       // (The public projection carries the generation it was built from and is only ever replaced by a newer one: nothing to redo.)
       if (ctx.takeover) {
         if (!(await fresh(db, op, callId, clk))) return LOST;
         await txn(db, `brands/${brandId}`, (cur) => (isObj(cur) && cur.name !== name ? { ...cur, projection_gen: (cur.projection_gen || 0) + 1 } : undefined));
-        if (await renamed()) return { ok: false, error };
       }
+      // the rename is IN (this op's write, or an earlier holder's that got in before the fence): never undone, never unlocked
+      // half-way — a resume finishes it. Checked ONCE, after the fence.
+      if (await renamed()) return { ok: false, error };
       return fail(db, op, callId, error);
     };
     if (op.step === 'planned' || op.step === 'reserved') {
