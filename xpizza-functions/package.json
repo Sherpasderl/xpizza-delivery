@@ -38,6 +38,7 @@
     "test:item-s3-rename": "node tools/emulator-run.js --only firestore,database --project demo-xpizza \"node test/item-s3-rename.emulator.test.js\"",
     "test:intake-availability": "node tools/emulator-run.js --only firestore,database --project demo-xpizza \"node test/intake-availability.emulator.test.js\"",
     "test:paged-scan": "node tools/emulator-run.js --only database --project demo-xpizza \"node test/paged-scan.emulator.test.js\"",
+    "test:honest-model-ltl": "node tools/emulator-run.js --only database --project demo-xpizza \"node test/honest-model-limittolast-parity.emulator.test.js\"",
     "test:sherpa-issuer": "node tools/emulator-run.js --only database --project demo-xpizza \"node test/sherpa-issuer.emulator.test.js\"",
     "test:evidence-rules": "npm run sync:rules && node tools/emulator-run.js --only database --project demo-xpizza-evidence \"node test/evidence-rules.emulator.test.js\"",
     "test:rtdb-serialize-parity": "node tools/emulator-run.js --only database --project demo-xpizza \"node test/rtdb-serialize-parity.emulator.test.js\"",

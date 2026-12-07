@@ -208,19 +208,23 @@ function makeHonestDb(initial = {}, hooks = {}) {
         };
         // a cursor key the SDK accepts (Codex #488 #9): a non-empty string with no . # $ [ ] / or control character, ≤ 768 UTF-8 bytes
         const keyArg = (k, w) => { if (typeof k !== 'string' || !k || /[.#$\[\]\/\x00-\x1f\x7f]/.test(k) || Buffer.byteLength(k) > 768) throw new Error(`${w}: invalid key "${k}"`); return k; };
-        const sel = (keep, n, ended = false) => ({ async once() {
+        // PAYOUTS S10 (PLAN-payouts-s10-FINAL §2.7; advisor ruling 12-05): limitToLast(m) keeps the LAST m children of the query order (the SDK
+        // still hands them back ascending); ONE limit per query, as the SDK refuses a second (differential: test/honest-model-limittolast-parity.emulator.test.js)
+        const sel = (keep, n, ended = false, last = false) => ({ async once() {
           if (hooks.beforeRead) await hooks.beforeRead(p, api);
           const v = getAt(p);
           if (v == null || typeof v !== 'object') return snap(null);
-          const keys = Object.keys(v).filter((k) => keep(cv(v[k]), k)).sort((a, b) => cmpV(cv(v[a]), cv(v[b])) || keyCmp(a, b)).slice(0, n);
+          const all = Object.keys(v).filter((k) => keep(cv(v[k]), k)).sort((a, b) => cmpV(cv(v[a]), cv(v[b])) || keyCmp(a, b));
+          const keys = last ? all.slice(Math.max(0, all.length - n)) : all.slice(0, n);
           const out = {}; for (const k of keys) out[k] = v[k];
           return snap(keys.length ? out : null, keys);
-        }, limitToFirst(m) { if (!Number.isInteger(m) || m < 1) throw new Error(`limitToFirst: invalid limit ${m}`); return sel(keep, m, ended); },
+        }, limitToFirst(m) { if (last) throw new Error('limitToFirst: a limit was already set'); if (!Number.isInteger(m) || m < 1) throw new Error(`limitToFirst: invalid limit ${m}`); return sel(keep, m, ended); },
+          limitToLast(m) { if (last || n !== undefined) throw new Error('limitToLast: a limit was already set'); if (!Number.isInteger(m) || m < 1) throw new Error(`limitToLast: invalid limit ${m}`); return sel(keep, m, ended, true); },
           // PAYOUTS (r9 §3): endBefore(x) keeps values ranking strictly below x (an upper bound chained after startAt)
           // endBefore(x[, key]) — ONCE (the SDK refuses a second ending point); a key bounds the tie group strictly below (x, key)
           endBefore(x, key) { if (ended) throw new Error('endBefore: the ending point was already set'); const b = prim(x, 'endBefore');
-            if (key === undefined) return sel((y, k) => keep(y, k) && cmpV(y, b) < 0, n, true);
-            keyArg(key, 'endBefore'); return sel((y, k) => { const c = cmpV(y, b); return keep(y, k) && (c < 0 || (c === 0 && keyCmp(k, key) < 0)); }, n, true); } });
+            if (key === undefined) return sel((y, k) => keep(y, k) && cmpV(y, b) < 0, n, true, last);
+            keyArg(key, 'endBefore'); return sel((y, k) => { const c = cmpV(y, b); return keep(y, k) && (c < 0 || (c === 0 && keyCmp(k, key) < 0)); }, n, true, last); } });
         // startAt(x) — and startAt(x, key): the (value, key) cursor of a paged scan (r9 §3; ties broken by key, as RTDB orders them).
         // An empty key throws, as the Admin SDK does (#371-1).
         return { startAt(x, key) { const b = prim(x, 'startAt'); if (key === undefined) return sel((y) => cmpV(y, b) >= 0);
