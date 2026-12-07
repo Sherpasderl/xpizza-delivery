@@ -24,6 +24,7 @@ const LC = require(path.join(FN, 'order-lifecycle'));
 const REL = require(path.join(FN, 'scheduled-release-core'));
 const { confirmAndMaterialize } = require(path.join(FN, 'pixelpay-confirm'));
 const { buildMaterializeUpdates } = require(path.join(FN, 'materialize'));
+const { accountDeleteUpdates } = require(path.join(FN, 'account-lib'));
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
@@ -282,7 +283,7 @@ const PUBLISH_GOLDEN = 'f3412cf7713d3f555d5d9e67d78d905c839f3246324efb420111dc6e
     assert.strictEqual(a.db.get(`anuncio_bookings/tb_centro/${a.id}/days`) ?? null, null, 'premise: the Anuncio step really failed (no day recorded)');
     assert.ok(ar.errs.some((l) => /^anuncio days tb_centro /.test(l)), 'the Anuncio failure is logged');
 
-    const m = await booked(); failing(m.db, (p) => p === 'stats_agg/tb_centro/merit_ratings');
+    const m = await booked(); failing(m.db, (p) => p === 'stats_agg/tb_centro' || p.startsWith('stats_agg/tb_centro/merit_ratings'));   // every merit write (today: ONE update of both tallies)
     const mr = await runQuiet(m.db).catch((e) => assert.fail(`🔴 MERIT-ANUNCIO-ISOLATION: a merit_ratings failure must not fail the run (${e.message})`));
     assert.deepStrictEqual(m.db.get(`anuncio_bookings/tb_centro/${m.id}/days`), days0, '🔴 MERIT-ANUNCIO-ISOLATION: a merit_ratings failure still records the Anuncio day');
     assert.strictEqual(mr.out.anuncio_days, 1, 'the run still reports the recorded day');
@@ -290,6 +291,185 @@ const PUBLISH_GOLDEN = 'f3412cf7713d3f555d5d9e67d78d905c839f3246324efb420111dc6e
     assert.ok(mr.errs.some((l) => /^merit ratings tb_centro /.test(l)), 'the merit failure is logged (rid only)');
   }
   ok('merit_ratings and the Anuncio hidden-day recorder each run in their own try: either failing leaves the other intact, public_stats unchanged, the run completes and logs it');
+
+  // ── 8. PLAN-3a-merit-ratings-month r0 (advisor GO + Codex #276): stats_agg/{rid}/merit_ratings_month = { <this HN month>, <the one
+  //       before> } each { sum, count, as_of } — the SAME walk, ONE update with merit_ratings. Real writers: intake + fulfilment stamp,
+  //       rateOrderCore (rate / edit / withdraw / re-rate, injected now), account-lib.accountDeleteUpdates (the tombstone) via db.update. ──
+  {
+    const at = (day, h) => P.dayRange(day)[0] + h * 3600e3;
+    const monthStart = (m) => P.dayRange(`${m}-01`)[0];
+    const nextMonth = (m) => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`; };
+    const complete = (doc, m) => !!(doc && doc[m] && doc[m].as_of >= monthStart(nextMonth(m)));   // 5f's read (r3 §C fold)
+    const verifyIdToken = async (t) => ({ uid: t.slice(4), customer: true });
+    let u = 100; const uidNext = () => `u_${String(++u).padStart(24, 'b')}`;
+    // a fulfilled order of `rid` at `ful` whose owner rates it `store` at `ratedAt` (the REAL writers) → { id, uid }
+    const rated = async (db, { ful, ratedAt, store, rid = R }) => {
+      const uid = uidNext();
+      const id = await order(db, { created: ful - 5 * MIN, steps: [['preparing', MIN], ['completed', 5 * MIN]], uid, rid });
+      if (store != null) { const r = await rateOrderCore(db, { body: { order_id: id, store }, idToken: `tok-${uid}`, now: ratedAt, verifyIdToken }); assert.strictEqual(r.httpStatus, 200, JSON.stringify(r.body)); }
+      return { id, uid };
+    };
+    const rate = async (db, x, body, now) => { const r = await rateOrderCore(db, { body: { order_id: x.id, ...body }, idToken: `tok-${x.uid}`, now, verifyIdToken }); assert.strictEqual(r.httpStatus, 200, JSON.stringify(r.body)); };
+    let run = 0; const produce = (db, nowMs) => P.aggregateRestaurant(deps(db, { nowMs, runId: `m${++run}` }), R);
+    const MONTHS = (db) => db.get(`stats_agg/${R}/merit_ratings_month`);
+
+    // MRM-SHAPE: 9 Feb stars, run 2027-03-02 04:30 HN ⇒ exactly two keys (an empty March included), UNTHRESHOLDED, one as_of
+    {
+      const db = fakeDb();
+      for (let i = 0; i < 9; i++) await rated(db, { ful: at('2027-02-05', 10 + i), ratedAt: at('2027-02-05', 20), store: 5 });
+      const NOW2 = at('2027-03-02', 4.5);
+      await produce(db, NOW2);
+      const M = MONTHS(db) || {};
+      assert.deepStrictEqual(Object.keys(M).sort(), ['2027-02', '2027-03'], '🔴 MRM-SHAPE-KEYS: exactly { this HN month, the one before } — an empty month included (absent ≠ zero)');
+      assert.deepStrictEqual({ sum: M['2027-02'].sum, count: M['2027-02'].count }, { sum: 45, count: 9 }, '🔴 MRM-UNTHRESHOLDED: 9 stars ⇒ 45 / 9 (the ≥ 10 rule is 5f\'s read)');
+      assert.deepStrictEqual({ sum: M['2027-03'].sum, count: M['2027-03'].count }, { sum: 0, count: 0 }, '🔴 MRM-SCOPE (empty month): no February star lands in March; written { 0, 0 }');
+      assert.deepStrictEqual([M['2027-02'].as_of, M['2027-03'].as_of, db.get(`stats_agg/${R}/merit_ratings`).as_of], [NOW2, NOW2, NOW2], '🔴 MRM-SHAPE-ASOF: every month\'s as_of = merit_ratings.as_of = the run\'s nowMs');
+      assert.deepStrictEqual(M, { '2027-03': { sum: 0, count: 0, as_of: NOW2 }, '2027-02': { sum: 45, count: 9, as_of: NOW2 } }, 'MRM-SHAPE: the whole node');
+      assert.ok(!JSON.stringify(db.get(`public_stats/${R}`)).includes('merit'), 'nothing merit is published');
+    }
+    // MRM-SCOPE: stars in Jan (P−1), Feb (P), Mar (P+1), plus an unrated order; run on 2027-03-02 ⇒ each month counts only its own
+    {
+      const db = fakeDb();
+      await rated(db, { ful: at('2027-01-30', 12), ratedAt: at('2027-01-30', 20), store: 5 });                     // P−1
+      await rated(db, { ful: at('2027-02-10', 12), ratedAt: at('2027-02-10', 20), store: 4 });                     // P
+      await rated(db, { ful: at('2027-02-11', 12), ratedAt: at('2027-02-11', 20), store: 2 });                     // P
+      await rated(db, { ful: at('2027-03-01', 12), ratedAt: at('2027-03-01', 17), store: 3 });                     // P+1
+      await rated(db, { ful: at('2027-02-14', 12), ratedAt: null, store: null });                                  // fulfilled, never rated
+      const NOW2 = at('2027-03-02', 4.5);
+      await produce(db, NOW2);
+      assert.deepStrictEqual(MONTHS(db), { '2027-03': { sum: 3, count: 1, as_of: NOW2 }, '2027-02': { sum: 6, count: 2, as_of: NOW2 } },
+        '🔴 MRM-SCOPE: prev (Feb) counts only Feb\'s stars, cur (Mar) only Mar\'s; January in no key; an unrated order never counted');
+      assert.deepStrictEqual(db.get(`stats_agg/${R}/merit_ratings`), { sum: 14, count: 4, as_of: NOW2 }, 'merit_ratings stays ALL-TIME');
+      const star = (o) => ({ state: 'live', restaurant_id: R, store: 4, rated_at: at('2027-02-10', 20), ...o });
+      assert.deepStrictEqual(AG.meritRatingMonths(R, [star(), star({ restaurant_id: 'la_musa' }), star({ store: 0 }), star({ store: 4.5 }), star({ rated_at: null })], NOW2)['2027-02'], { sum: 4, count: 1 },
+        '🔴 MRM-ONE-RULE: storeStars\' own rule per month — another rid, a store outside 1..5 and a star without rated_at never count');
+    }
+    // MRM-HN-EDGE: HN 23:59:59 on Feb 28 is February; HN 00:00:00 on Mar 1 is March (never the UTC month)
+    {
+      const db = fakeDb();
+      await rated(db, { ful: at('2027-02-27', 12), ratedAt: at('2027-03-01', 0) - 1000, store: 2 });
+      await rated(db, { ful: at('2027-02-28', 12), ratedAt: at('2027-03-01', 0), store: 1 });
+      const NOW2 = at('2027-03-02', 4.5);
+      await produce(db, NOW2);
+      assert.deepStrictEqual(MONTHS(db), { '2027-03': { sum: 1, count: 1, as_of: NOW2 }, '2027-02': { sum: 2, count: 1, as_of: NOW2 } }, '🔴 MRM-HN-EDGE: HN 23:59:59 on Feb 28 is February, HN 00:00:00 on Mar 1 is March');
+    }
+    // MRM-JAN: a January run ⇒ the previous month is December of the year before
+    {
+      assert.strictEqual(AG.prevMonth('2027-01'), '2026-12', '🔴 MRM-JAN: prevMonth(January) = December of the year before');
+      assert.strictEqual(AG.prevMonth('2027-10'), '2027-09', 'MRM-JAN: an ordinary month');
+      const db = fakeDb(); const NJ = at('2027-01-03', 4.5);
+      await rated(db, { ful: at('2026-12-30', 12), ratedAt: at('2026-12-30', 20), store: 4 });
+      await produce(db, NJ);
+      assert.deepStrictEqual(MONTHS(db), { '2027-01': { sum: 0, count: 0, as_of: NJ }, '2026-12': { sum: 4, count: 1, as_of: NJ } }, '🔴 MRM-JAN: keys 2027-01 and 2026-12');
+    }
+    // MRM-LATE / MRM-BOUNDED / MRM-COMPLETE: P = Feb rebuilt whole through March as late changes land; gone on Apr 1
+    {
+      const db = fakeDb();
+      const a = await rated(db, { ful: at('2027-02-28', 10), ratedAt: null, store: null });                    // rated Feb 28 20:00 (after that day's run), EDITED in March
+      const b = await rated(db, { ful: at('2027-02-27', 10), ratedAt: at('2027-02-27', 20), store: 4 });     // WITHDRAWN in March, then RE-RATED
+      const c = await rated(db, { ful: at('2027-02-26', 10), ratedAt: at('2027-02-26', 20), store: 3 });     // its owner DELETED in March
+      await rated(db, { ful: at('2027-02-20', 10), ratedAt: at('2027-02-20', 20), store: 2 });
+      const lastDay = at('2027-02-28', 4.5);
+      await produce(db, lastDay);
+      assert.deepStrictEqual(MONTHS(db)['2027-02'], { sum: 2 + 3 + 4, count: 3, as_of: lastDay }, 'premise: on Feb 28 04:30, Feb is the CURRENT month (a\'s star came later that day)');
+      assert.strictEqual(complete(MONTHS(db), '2027-02'), false, '🔴 MRM-COMPLETE: the run on P\'s last day leaves P INCOMPLETE (as_of < the HN start of P+1)');
+      await rate(db, a, { store: 5 }, at('2027-02-28', 20));
+      const first = at('2027-03-01', 4.5);
+      await produce(db, first);
+      const T1 = MONTHS(db)['2027-02'];
+      assert.deepStrictEqual(T1, { sum: 14, count: 4, as_of: first }, 'the 1st-of-month run: Feb whole as the PREVIOUS month');
+      assert.strictEqual(complete(MONTHS(db), '2027-02'), true, '🔴 MRM-COMPLETE: the 1st-of-month run marks P complete (as_of ≥ the HN start of P+1)');
+      assert.deepStrictEqual(Object.keys(MONTHS(db)).sort(), ['2027-02', '2027-03'], '🔴 MRM-BOUNDED: on Mar 1 exactly { Mar, Feb } — January is gone (whole-node replace)');
+      await rate(db, a, { store: 1 }, at('2027-03-03', 9));                                                     // edit 5 → 1 (within 7 d)
+      await rate(db, b, { action: 'withdraw' }, at('2027-03-03', 9));
+      const del = accountDeleteUpdates(c.uid, null, at('2027-03-03', 10)); assert.ok(del[`deleted_uids/${c.uid}`], 'premise: the real deletion map carries the tombstone');
+      await db.ref().update(del);
+      await rated(db, { ful: at('2027-03-03', 10), ratedAt: at('2027-03-03', 12), store: 5 });              // a March star
+      const N4 = at('2027-03-04', 4.5);
+      await produce(db, N4);
+      assert.deepStrictEqual(MONTHS(db)['2027-02'], { sum: 1 + 2, count: 2, as_of: N4 }, '🔴 MRM-LATE: Feb rebuilt WHOLE — the edit stays in Feb (rated_at never moves), the withdrawn and the tombstoned owner\'s stars leave it');
+      assert.deepStrictEqual(MONTHS(db)['2027-03'], { sum: 5, count: 1, as_of: N4 }, 'MRM-LATE: the late changes never touch March; March\'s own star stays in March');
+      const ratingsNow = []; for (const [, id] of Object.entries(db.get(`rating_index/${R}`) || {})) { const nd = await require('./rating-v2').readCountable(db, id); if (nd) ratingsNow.push(nd); }
+      const fresh = AG.meritRatingMonths(R, ratingsNow, N4);
+      assert.deepStrictEqual({ sum: MONTHS(db)['2027-02'].sum, count: MONTHS(db)['2027-02'].count }, fresh['2027-02'], 'MRM-LATE: = a fresh compute over the surviving countable set');
+      const N5 = at('2027-03-05', 4.5); const before = clone(MONTHS(db));
+      await produce(db, N5);
+      assert.deepStrictEqual(MONTHS(db), Object.fromEntries(Object.entries(before).map(([m, t]) => [m, { ...t, as_of: N5 }])), '🔴 MRM-LATE: nothing changed ⇒ byte-equal but as_of (idempotent)');
+      await rate(db, b, { store: 4 }, at('2027-03-05', 9));                                                     // re-rate after the withdrawal
+      const N6 = at('2027-03-06', 4.5);
+      await produce(db, N6);
+      assert.deepStrictEqual(MONTHS(db)['2027-02'], { sum: 1 + 2 + 4, count: 3, as_of: N6 }, '🔴 MRM-LATE: the re-rating brings the star back into FEB (its first rated_at)');
+      const apr = at('2027-04-01', 4.5);
+      await produce(db, apr);
+      assert.deepStrictEqual(Object.keys(MONTHS(db)).sort(), ['2027-03', '2027-04'], '🔴 MRM-BOUNDED: on Apr 1 exactly { Apr, Mar } — Feb is gone (whole-node replace)');
+    }
+    // P3 (Codex #276) FAILED-FIRST-DAY: the 1st-of-month update fails ⇒ the stored marker keeps P's last-day as_of ⇒ P stays INCOMPLETE
+    {
+      const db = fakeDb();
+      await rated(db, { ful: at('2027-02-20', 10), ratedAt: at('2027-02-20', 20), store: 4 });
+      const lastDay = at('2027-02-28', 4.5);
+      await produce(db, lastDay);
+      const stored0 = clone(db.get(`stats_agg/${R}`)); const months0 = clone(MONTHS(db));
+      await rated(db, { ful: at('2027-02-28', 10), ratedAt: at('2027-02-28', 20), store: 5 });
+      const real = db.ref; db.ref = (p) => { const r = real(p); const boom = async () => { throw new Error('down'); }; return p === `stats_agg/${R}` || String(p).startsWith(`stats_agg/${R}/merit_ratings_month`) ? { ...r, set: boom, update: boom } : r; };   // the month tally cannot land
+      const errs = []; const ce = console.error; console.error = (...x) => errs.push(x.join(' '));
+      try { await produce(db, at('2027-03-01', 4.5)); } finally { console.error = ce; db.ref = real; }
+      assert.deepStrictEqual(MONTHS(db), months0, '🔴 FAILED-FIRST-DAY: a failed 1st-of-month update leaves the stored months untouched (atomic: nothing half-lands)');
+      assert.deepStrictEqual(db.get(`stats_agg/${R}/merit_ratings`), stored0.merit_ratings, '🔴 MRM-ATOMIC: … and merit_ratings with them (one update: the two never half-land)');
+      assert.strictEqual(complete(MONTHS(db), '2027-02'), false, '🔴 FAILED-FIRST-DAY: the stored marker stays INCOMPLETE for Feb (as_of from Feb 28)');
+      assert.ok(errs.some((l) => /^merit ratings x_pizza /.test(l)), 'the failure is logged (rid only)');
+      await produce(db, at('2027-03-02', 4.5));
+      assert.strictEqual(complete(MONTHS(db), '2027-02'), true, 'the next run completes Feb');
+      assert.deepStrictEqual(MONTHS(db)['2027-02'].count, 2, '… with the last day\'s star');
+    }
+    // P3 (Codex #276) STARTED-BEFORE-MIDNIGHT / COMMITTED-AFTER: as_of is the run's nowMs (taken BEFORE the reads), never the commit time; a
+    // star rated between the walk and the commit is missing, and the marker says so (P stays INCOMPLETE)
+    {
+      const db = fakeDb();
+      await rated(db, { ful: at('2027-02-20', 10), ratedAt: at('2027-02-20', 20), store: 4 });
+      const late = await rated(db, { ful: at('2027-02-28', 10), ratedAt: null, store: null });
+      const start = at('2027-03-01', 0) - MIN;                                    // 23:59 HN on Feb 28
+      const real = db.ref; db.ref = (p) => { const r = real(p); if (p !== `stats_agg/${R}`) return r;
+        return { ...r, update: async (m) => { await rate(db, late, { store: 5 }, at('2027-03-01', 0) - 1000); return r.update(m); } };   // rated 23:59:59 Feb, committed after midnight
+      };
+      try { await produce(db, start); } finally { db.ref = real; }
+      assert.deepStrictEqual(MONTHS(db)['2027-02'], { sum: 4, count: 1, as_of: start }, '🔴 STARTED-BEFORE-MIDNIGHT: as_of = the run\'s start (never the commit time); the star rated after the walk is not in it');
+      assert.strictEqual(complete(MONTHS(db), '2027-02'), false, '🔴 STARTED-BEFORE-MIDNIGHT: committed after midnight, the stored marker stays INCOMPLETE');
+      await produce(db, at('2027-03-01', 4.5));
+      assert.deepStrictEqual(MONTHS(db)['2027-02'].count, 2, 'the 1st-of-month run picks the late star up, complete');
+    }
+    // MRM-ALLTIME-SAME: merit_ratings and public_stats byte-equal to the a8206492a producer (composed from that ref) over one fixture
+    {
+      const { execFileSync } = require('child_process');
+      const BASE = 'a8206492a';
+      const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mrm-base-'));
+      try {
+        fs.mkdirSync(path.join(tmp, 'ratings')); fs.mkdirSync(path.join(tmp, 'lib'));
+        for (const f of ['ratings/aggregate.js', 'ratings/aggregate-producer.js']) fs.writeFileSync(path.join(tmp, f), execFileSync('git', ['show', `${BASE}:xpizza-functions/${f}`], { cwd: FN }));
+        for (const f of ['ratings/rating-v2.js', 'ratings/review-buckets.js', 'lib/hn-date.js']) fs.writeFileSync(path.join(tmp, f), `module.exports = require(${JSON.stringify(path.join(FN, f))});\n`);
+        fs.mkdirSync(path.join(tmp, 'marketing')); fs.writeFileSync(path.join(tmp, 'marketing/anuncio-core.js'), `module.exports = require(${JSON.stringify(path.join(FN, 'marketing/anuncio-core.js'))});\n`);
+        const PB = require(path.join(tmp, 'ratings/aggregate-producer.js'));
+        const build = async () => { const db = fakeDb(); u = 500; for (let i = 0; i < 12; i++) await rated(db, { ful: at('2027-02-0' + (1 + (i % 9)), 10 + i), ratedAt: at('2027-02-0' + (1 + (i % 9)), 20), store: 1 + (i % 5) }); return db; };
+        seq = 9000; const dbNew = await build(); seq = 9000; const dbOld = await build();
+        const NA = at('2027-03-02', 4.5);
+        await P.aggregateRestaurant(deps(dbNew, { nowMs: NA, runId: 'new' }), R);
+        await PB.aggregateRestaurant(deps(dbOld, { nowMs: NA, runId: 'old' }), R);
+        assert.deepStrictEqual(dbNew.get(`stats_agg/${R}/merit_ratings`), dbOld.get(`stats_agg/${R}/merit_ratings`), '🔴 MRM-ALLTIME-SAME: merit_ratings byte-equal to a8206492a');
+        assert.deepStrictEqual(dbNew.get(`public_stats/${R}`), dbOld.get(`public_stats/${R}`), '🔴 MRM-ALLTIME-SAME: public_stats byte-equal to a8206492a');
+        assert.strictEqual(dbOld.get(`stats_agg/${R}/merit_ratings_month`) ?? null, null, 'premise: the base writes no month tally');
+      } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+    }
+    // MRM-RULES: stats_agg denies read and write, and NO descendant rule grants either (an RTDB child grant overrides a parent false)
+    {
+      const rules = JSON.parse(fs.readFileSync(path.join(FN, '..', 'xpizza-reference', 'database.rules.json'), 'utf8')).rules;
+      assert.deepStrictEqual([rules.stats_agg['.read'], rules.stats_agg['.write']], [false, false], '🔴 MRM-RULES: stats_agg is server-only');
+      const grants = []; const walk = (o, at2) => { for (const [k, v] of Object.entries(o || {})) { if ((k === '.read' || k === '.write') && v !== false) grants.push(`${at2}/${k}`); else if (v && typeof v === 'object') walk(v, `${at2}/${k}`); } };
+      walk(Object.fromEntries(Object.entries(rules.stats_agg).filter(([k]) => !k.startsWith('.'))), 'stats_agg');
+      assert.deepStrictEqual(grants, [], '🔴 MRM-RULES: no rule under stats_agg grants a client read or write');
+      assert.ok(rules['.read'] === undefined || rules['.read'] === false, 'MRM-RULES: no root grant either');
+    }
+  }
+  ok('merit_ratings_month: { this HN month, the one before } each { sum, count, as_of } in ONE update with merit_ratings — HN months, January → December, late edits / withdrawals / tombstones / re-ratings rebuilt whole, older months gone, completeness = as_of ≥ the next month\'s start (incomplete after a failed 1st or a pre-midnight start), all-time byte-equal to a8206492a, server-only');
 
   FINISHED = true;
   console.log(`\nmerit-facts: OK (${n})`);

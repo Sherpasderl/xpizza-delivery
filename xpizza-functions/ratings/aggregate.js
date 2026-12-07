@@ -91,6 +91,22 @@ function storeStars(rid, ratings, nowMs) {
   }
   return { sum, count, count30 };
 }
+// PLAN-3a-merit-ratings-month r0 (Codex #276) — the merit program's MONTH-scoped star tally: the run's HN month and the one before it,
+// each through storeStars (the ONE star rule). A rating's month is the HN month of its rated_at (set at the first rating, never moved
+// by an edit / withdrawal / re-rating); a star without a finite rated_at lands in no month, never guessed. → { [cur]: { sum, count }, [prev]: … }
+function prevMonth(m) {
+  const [y, mo] = m.split('-').map(Number);
+  return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
+}
+function meritRatingMonths(rid, ratings, nowMs) {
+  const cur = hnDateISO(nowMs).slice(0, 7);
+  const out = {};
+  for (const m of [cur, prevMonth(cur)]) {
+    const { sum, count } = storeStars(rid, (ratings || []).filter((r) => isObj(r) && Number.isFinite(r.rated_at) && hnDateISO(r.rated_at).slice(0, 7) === m), nowMs);
+    out[m] = { sum, count };
+  }
+  return out;
+}
 function publish({ rid, nowMs, buckets, ratings, priceOf, firstServedAt }) {
   const doc = { v: STATS_VERSION };
   const dish = {};
@@ -149,4 +165,4 @@ function buildPublicStats({ rid, nowMs, orders, ratings, priceOf, firstServedAt 
   return publish({ rid, nowMs, buckets, ratings, priceOf, firstServedAt });
 }
 
-module.exports = { STATS_VERSION, BUCKET_VERSION, T, W, DAY_MS, FULFILLED, PAIR_SEP, normPhone, bucketFromOrders, windowDays, sumBuckets, publish, buildPublicStats, meritDay, storeStars, ACCEPT_MAX_S };
+module.exports = { STATS_VERSION, BUCKET_VERSION, T, W, DAY_MS, FULFILLED, PAIR_SEP, normPhone, bucketFromOrders, windowDays, sumBuckets, publish, buildPublicStats, meritDay, storeStars, ACCEPT_MAX_S, prevMonth, meritRatingMonths };
