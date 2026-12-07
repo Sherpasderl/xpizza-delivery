@@ -42175,5 +42175,185 @@
   "kills_with": [
    "🔴 PAY-LABELS-rec"
   ]
+ },
+ {
+  "id": "ap-ge",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: ≤ 4 h becomes < 4 h (> → >=)",
+  "file": "marketing/anuncio-core.js",
+  "from": "> thresholds.paused_max_h_30d * 3600;",
+  "to": ">= thresholds.paused_max_h_30d * 3600;",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-ELIG-EDGE:"
+  ]
+ },
+ {
+  "id": "ap-hours-x60",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: the bar read as minutes",
+  "file": "marketing/anuncio-core.js",
+  "from": "thresholds.paused_max_h_30d * 3600;",
+  "to": "thresholds.paused_max_h_30d * 60;",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-ELIG-EDGE:"
+  ]
+ },
+ {
+  "id": "ap-own-loop",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: a pause sum of anuncio-core's own (closed hours counted)",
+  "file": "marketing/anuncio-core.js",
+  "from": "pausedOpenSeconds({ events: inputs.events, hours: inputs.hours, from, to })",
+  "to": "require('../merit/paused').pauseIntervals(inputs.events, to).reduce((sum, [a, b]) => sum + Math.max(0, Math.min(b, to) - Math.max(a, from)) / 1000, 0)",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-ONE-SOURCE:"
+  ]
+ },
+ {
+  "id": "ap-elig-window-31",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: eligibility window 31 days",
+  "file": "marketing/anuncio-core.js",
+  "from": "pausedHeavy(pause, t, today - 30 * DAY_MS, today)",
+  "to": "pausedHeavy(pause, t, today - 31 * DAY_MS, today)",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-ELIG-WINDOW:"
+  ]
+ },
+ {
+  "id": "ap-elig-window-now",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: eligibility window ends now (today counted)",
+  "file": "marketing/anuncio-core.js",
+  "from": "pausedHeavy(pause, t, today - 30 * DAY_MS, today)",
+  "to": "pausedHeavy(pause, t, today - 30 * DAY_MS, nowMs)",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-ELIG-WINDOW:"
+  ]
+ },
+ {
+  "id": "ap-cached-ok",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: a cached schedule accepted",
+  "file": "marketing/anuncio-core.js",
+  "from": "if (!(sched && sched.valid && sched.source === 'fresh'))",
+  "to": "if (!(sched && sched.valid))",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-UNKNOWN:"
+  ]
+ },
+ {
+  "id": "ap-readfail-eligible",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: a failed pause read ⇒ eligible",
+  "file": "marketing/anuncio-core.js",
+  "from": "isObj(t) ? pauseInputs(db, rid) : null",
+  "to": "isObj(t) ? pauseInputs(db, rid).catch(() => null) : null",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-UNKNOWN:"
+  ]
+ },
+ {
+  "id": "ap-day-dropped",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: the recorder drops the pause term",
+  "file": "marketing/anuncio-core.js",
+  "from": "pausedHeavy(pauseIn, thresholds, end - 30 * DAY_MS, end) ? { state: 'hidden', reason: 'paused' } : { state: 'shown' };",
+  "to": "{ state: 'shown' };",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-DAY-PAUSED:"
+  ]
+ },
+ {
+  "id": "ap-day-window-31",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: the recorder window 31 days",
+  "file": "marketing/anuncio-core.js",
+  "from": "pausedHeavy(pauseIn, thresholds, end - 30 * DAY_MS, end)",
+  "to": "pausedHeavy(pauseIn, thresholds, end - 31 * DAY_MS, end)",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-DAY-WINDOW:"
+  ]
+ },
+ {
+  "id": "ap-unknown-shown",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: unknown pause data ⇒ shown",
+  "file": "marketing/anuncio-core.js",
+  "from": "entry = pauseIn === null ? { state: 'hidden', reason: 'unknown' }",
+  "to": "entry = pauseIn === null ? { state: 'shown' }",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-DAY-PRECEDENCE:"
+  ]
+ },
+ {
+  "id": "ap-read-per-day",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: the pause inputs read per day",
+  "file": "marketing/anuncio-core.js",
+  "from": "if (pauseIn === undefined) { try",
+  "to": "if (true) { try",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-DAY-READS:"
+  ]
+ },
+ {
+  "id": "ap-read-unbooked",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: the pause inputs read with no booked day",
+  "file": "marketing/anuncio-core.js",
+  "from": "  for (const day of closedDays) {\n    const week",
+  "to": "  if (closedDays.length) { try { pauseIn = await pauseInputs(db, rid); } catch (_) { pauseIn = null; } }\n  for (const day of closedDays) {\n    const week",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-DAY-READS:"
+  ]
  }
 ]
