@@ -220,8 +220,11 @@ function backToList() { bump(); S.page = 'list'; S.case = null; render(); loadLi
 
 // ONE read sequence per dispute (Codex #697-2): the case load and the settlement read go through readCase, and only the NEWEST read
 // for a dispute may draw or settle — an older answer (a reopen's slow read) never undoes a settlement
+// Codex #700: read numbers come from ONE module-level counter that only ever increases and is NEVER reset — revoke clears only
+// the per-dispute «latest» map, so an old account's read can never match a new account's
+let readSeq = 0;
 async function readCase(id) {
-  const n = (S.reads.get(id) || 0) + 1; S.reads.set(id, n);
+  const n = ++readSeq; S.reads.set(id, n);
   const live = () => S.reads.get(id) === n;
   let raw;
   try { raw = await getDisputeEvidenceRaw({ disputeId: id, token, assertLive: () => { if (!live()) throw Object.assign(new Error('obsolete'), { kind: 'obsolete' }); } }); } catch (e) { raw = e && e.kind === 'obsolete' ? null : { transport: true }; }

@@ -562,6 +562,28 @@ test('[PROVISIONAL] Codex #697-3: a decision settling while the queue is shown R
   assert.deepEqual(P.qa('.ds-q .ds-id').map(t), ['#497', '#463', '#441'], 'three still wait; the decided one is gone');
 });
 
+test('[PROVISIONAL] Codex #700: account A\'s stale read-back, landing after a switch to B, never settles B\'s decision (read numbers never repeat)', async () => {
+  const srv = server(seedPending); srv.f.users.set('uB', { admin: true, driver: false, name: 'Bea L.' });
+  const hA = hold(), hB = hold();
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await P.row(0);
+  await compose(P, 0, 0);
+  srv.fault.decideDispute = ['drop']; srv.fault.getDisputeEvidence = [{ late: hA.p }];   // A: never reached; A's read-back computed now (pending), held
+  P.btn('Confirmar: Ganada').click(); await settle(20);
+  srv.f.as('uB'); P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid: 'uB' } })); await settle(5);   // the account changes
+  P.mods.shell.goto('menu'); await settle(20); await P.open(); await P.row(0);
+  await compose(P, 1, 0);
+  srv.fault.decideDispute = ['afterDrop']; srv.fault.getDisputeEvidence = [{ late: hB.p }];   // B: stored, answer lost; B's read-back (stored «lost») held
+  P.btn('Confirmar: No aprobada').click(); await settle(20);
+  assert.equal(P.reg().pending(), true, 'premise: B\'s decision waits for its read-back');
+  hA.open(); await settle(40);                                                              // A's stale read lands
+  assert.equal(P.reg().pending(), true, 'A\'s read settles nothing of B\'s');
+  assert.ok(!P.text().includes('No pudimos confirmar'), 'no verdict drawn from A\'s read');
+  hB.open(); await settle(40);
+  assert.equal(t(P.q('h1 .ds-chip')), 'No aprobada', 'B\'s own read-back draws the stored outcome');
+  assert.equal(P.reg().pending(), false);
+});
+
 test('[PROVISIONAL] a cancelled order: «Cancelado» is a seventh step, so the timeline lays out seven columns (a fixed class, never a style write)', async () => {
   const srv = server((f, ids) => { ids.c = f.seed({ order_no: 520, brand_name: 'Casa Mía', branch_name: 'Altara', amount_cents: 30000,
     timeline: { new_at: Date.UTC(2026, 10, 26, 1, 21), preparing_at: Date.UTC(2026, 10, 26, 1, 24), cancelled_at: Date.UTC(2026, 10, 26, 1, 40) } }); });
