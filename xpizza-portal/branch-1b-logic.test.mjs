@@ -340,9 +340,8 @@ test('r3 #2 behaviour: the REAL core produces each reachable refusal; the client
     ['bad_op_id', e6World(), 'uOwner', E6B({ op_id: 'no spaces' })],
     // G7a A0: the world between the A0 deploy and the owner's seed — refused, and (asserted below) nothing written
     ['claims_not_seeded', e6World(), 'uOwner', E6B()],
-    // G6 S3: the id seed has run, the NAME seed has not — refused the same way, nothing written
-    ['names_not_seeded', e6World(), 'uOwner', E6B()],
-    ['name_taken', e6World({ brand_branch_names: { marca_s: { [RID.nameKey('Norte')]: { op_id: 'op_other', inc: 'c0' } } } }), 'uOwner', E6B()],
+    // G6 S3 (r-simplify): a name is taken when an ACTUAL branch of the brand carries it — here a draft the REAL core created (another op, another case)
+    ['name_taken', e6World(), 'uOwner', E6B(), async (db) => { const o = await CORE.createBranchDraftCore(coreDeps(db), coreReq('uOwner', E6B({ op_id: 'op_other', location_name: 'NORTE' }))); assert.ok(o.body && !o.body.error, `setup — the other draft: ${JSON.stringify(o.body)}`); }],
     ['op_conflict', e6World({ branch_op_ids: { marca_s: { op_1: { payload_hash: 'another', inc: 'c0' } } } }), 'uOwner', E6B()],
     // Codex r3: another op (here: our own original E6, still inside its lease) holds the brand lock
     // (the lock lands AFTER the seed: the seed itself refuses while a brand lease is live — Codex #633 P1)
@@ -355,11 +354,11 @@ test('r3 #2 behaviour: the REAL core produces each reachable refusal; the client
   ];
   const seen = [];
   for (const [code, db, uid, b, afterSeed] of cases) {
-    if (code !== 'claims_not_seeded') await seedIdClaims(db, undefined, { names: code !== 'names_not_seeded' });
+    if (code !== 'claims_not_seeded') await seedIdClaims(db);
     if (afterSeed) await afterSeed(db);
     const before = JSON.stringify(db.get(''));
     const r = await CORE.createBranchDraftCore(coreDeps(db), coreReq(uid, b));
-    if (code === 'claims_not_seeded' || code === 'names_not_seeded') assert.equal(JSON.stringify(db.get('')), before, `${code}: no mapping, no name, no lock left behind`);
+    if (code === 'claims_not_seeded') assert.equal(JSON.stringify(db.get('')), before, `${code}: no mapping, no lock left behind`);
     assert.equal(r.body && r.body.error, code, `non-vacuity: the real core answers ${code} (got ${JSON.stringify(r.body)})`);
     const e = await asClientError(r);
     assert.equal(B.e6Definitive(e), code !== 'writes_disabled' && B.E6_OUTCOME[code] === 'definitive', `${code} (${r.status}, ${e.kind})`);
