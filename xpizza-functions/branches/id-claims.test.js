@@ -380,6 +380,12 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
     const r2 = await SEED.listStrands(io, { now: () => T });
     assert.deepStrictEqual([r2.strands, r2.in_progress], [[], ['tb_alfa']], `🔴 ${L}: the op's mapping alone keeps it off the strand list`);
     await db.ref('brand_ops/tb_alfa').set(op);
+    // the mirror — the mapping gone and the op record left (where a refusal's undo stops if it crashes after releasing the mapping): the
+    // operation record alone keeps it off the strand list
+    const map = db.get('branch_op_ids/tb_alfa'); await db.ref('branch_op_ids/tb_alfa').remove();
+    const r3 = await SEED.listStrands(io, { now: () => T });
+    assert.deepStrictEqual([r3.strands, r3.in_progress], [[], ['tb_alfa']], `🔴 ${L}: the operation record alone keeps it off the strand list`);
+    await db.ref('branch_op_ids/tb_alfa').set(map);
     const done = await newBrand(db, 'tb_alfa', 'op1', 'Centro', { callId: 'create_c2' });
     assert.ok(done.ok, `🔴 ${L}: the resume completes: ${JSON.stringify(done)}`);
     assert.deepStrictEqual((await SEED.listStrands(io, { now: () => T })).in_progress, [], `🔴 ${L}: completed — owned, nothing loose`);
@@ -394,28 +400,10 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
     // a claim that is released between the first read and the second is reported as changed, never as a strand
     const db2 = await seededWorld();
     await db2.ref('id_claims/tb_suelta').set({ kind: 'location', brand_id: 'tb_x', op_id: 'op9', inc: 'i1' });
-    const base2 = keysOf(db2); let opsReads = 0;
-    const keys2 = async (root) => { const k = await base2(root); if (root === 'brand_ops' && ++opsReads === 2) await db2.ref('id_claims/tb_suelta/inc').set('i2'); return k; };   // the SECOND read of the op records: after the discovery
+    const keys2 = keysOf(db2); const ref2 = db2.ref.bind(db2); let did = false;
+    db2.ref = (pth) => { if (pth === 'brand_ops/tb_x' && !did) { did = true; ref2('id_claims/tb_suelta/inc').set('i2'); } return ref2(pth); };   // the candidate's second read has begun: after the discovery
     const r2 = await SEED.listStrands({ db: db2, fsPage: async () => ({ ids: [], next: null }), keys: keys2 }, { now: () => T });
     assert.deepStrictEqual([r2.strands, r2.in_progress, r2.changed], [[], [], ['tb_suelta']], `🔴 ${L}: a claim that changed since it was read is «changed»`);
-  });
-  await cell('IC-BRAND-INVALID-UNDONE: a new brand whose record the validator refuses (the record already carries founding_rid, S2) is undone completely — no claim, reservation, name, mapping, brand or draft is left, and the same ids are free for the next create (A0 composed onto S2)', async (L) => {
-    // the refusal cannot be reached with real inputs (every generated rid is a valid id), so the validator here is the REAL one made STRICTER
-    const bm = require.resolve('../brands/brand-model'); const bs = require.resolve('./branch-store');
-    const real = require(bm); const keptBs = require.cache[bs]; const seen = [];
-    require.cache[bm].exports = { ...real, validateBrand: (id, rec, prev) => { seen.push(rec); return rec && rec.name === 'Marca tb_rota' ? { ok: false, errors: ['refused by the test'] } : real.validateBrand(id, rec, prev); } };
-    delete require.cache[bs];
-    let r; const db = await seededWorld();
-    try {
-      r = await require(bs).createBrandWithDraft(db, { brandId: 'tb_rota', brandName: 'Marca tb_rota', input: input('tb_rota', 'Centro'), opId: 'opR', callerUid: 'tbadmin', now: ++T, clock: () => T });
-    } finally { require.cache[bm].exports = real; require.cache[bs] = keptBs; }
-    assert.deepStrictEqual([r.ok, r.error], [false, 'brand_invalid'], `setup — refused: ${JSON.stringify(r)}`);
-    assert.strictEqual(seen.length && seen[seen.length - 1].founding_rid, 'tb_rota_centro', 'setup — the refused record carried founding_rid');
-    const left = {}; for (const pth of ['id_claims/tb_rota', 'id_claims/tb_rota_centro', 'rid_reservations/tb_rota_centro', 'brand_branch_names/tb_rota', 'branch_op_ids/tb_rota', 'brands/tb_rota', 'restaurants/tb_rota_centro']) { const v = (await db.ref(pth).once('value')).val(); if (v != null) left[pth] = v; }
-    assert.deepStrictEqual(left, {}, `🔴 ${L}: everything the create took is released`);
-    const again = await newBrand(db, 'tb_rota', 'opR2', 'Centro');
-    assert.deepStrictEqual([again.ok, again.rid], [true, 'tb_rota_centro'], `🔴 ${L}: the ids are free again: ${JSON.stringify(again)}`);
-    assert.strictEqual((await db.ref('brands/tb_rota/founding_rid').once('value')).val(), 'tb_rota_centro', `🔴 ${L}: and the new brand records its founding branch`);
   });
   await cell('IC-HELD-BY-ANOTHER: a candidate whose reservation ANOTHER writer holds with no claim (the pre-A0 writer, run after the seed — the rollout forbids it) is never taken or claimed: not by another op of the same brand, not by the same op id of another brand', async (L) => {
     const OLD = preA0Store();
@@ -511,6 +499,25 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
     assert.deepStrictEqual([a.ok, Object.keys(db.get('id_claims')).length, reads], [true, 2, 1], `🔴 ${L}: two claims, one marker read`);
     assert.ok((await CLAIMS.claimId(db, 'tb_suelta', { kind: 'brand', brand_id: 'tb_suelta', op_id: 'opS' }, { inc: 'c1' })).ok, `🔴 ${L}: a standalone claim`);
     assert.strictEqual(reads, 2, `🔴 ${L}: …reads the marker itself`);
+  });
+
+  await cell('IC-BRAND-INVALID-UNDONE: a new brand whose record the validator refuses (the record already carries founding_rid, S2) is undone completely — no claim, reservation, name, mapping, brand or draft is left, and the same ids are free for the next create (A0 composed onto S2)', async (L) => {
+    // the refusal cannot be reached with real inputs (every generated rid is a valid id), so the validator here is the REAL one made STRICTER
+    const bm = require.resolve('../brands/brand-model'); const bs = require.resolve('./branch-store');
+    const real = require(bm); const keptBs = require.cache[bs]; const seen = [];
+    require.cache[bm].exports = { ...real, validateBrand: (id, rec, prev) => { seen.push(rec); return rec && rec.name === 'Marca tb_rota' ? { ok: false, errors: ['refused by the test'] } : real.validateBrand(id, rec, prev); } };
+    delete require.cache[bs];
+    let r; const db = await seededWorld();
+    try {
+      r = await require(bs).createBrandWithDraft(db, { brandId: 'tb_rota', brandName: 'Marca tb_rota', input: input('tb_rota', 'Centro'), opId: 'opR', callerUid: 'tbadmin', now: ++T, clock: () => T });
+    } finally { require.cache[bm].exports = real; require.cache[bs] = keptBs; }
+    assert.deepStrictEqual([r.ok, r.error], [false, 'brand_invalid'], `setup — refused: ${JSON.stringify(r)}`);
+    assert.strictEqual(seen.length && seen[seen.length - 1].founding_rid, 'tb_rota_centro', 'setup — the refused record carried founding_rid');
+    const left = {}; for (const pth of ['id_claims/tb_rota', 'id_claims/tb_rota_centro', 'rid_reservations/tb_rota_centro', 'brand_branch_names/tb_rota', 'branch_op_ids/tb_rota', 'brands/tb_rota', 'restaurants/tb_rota_centro']) { const v = (await db.ref(pth).once('value')).val(); if (v != null) left[pth] = v; }
+    assert.deepStrictEqual(left, {}, `🔴 ${L}: everything the create took is released`);
+    const again = await newBrand(db, 'tb_rota', 'opR2', 'Centro');
+    assert.deepStrictEqual([again.ok, again.rid], [true, 'tb_rota_centro'], `🔴 ${L}: the ids are free again: ${JSON.stringify(again)}`);
+    assert.strictEqual((await db.ref('brands/tb_rota/founding_rid').once('value')).val(), 'tb_rota_centro', `🔴 ${L}: and the new brand records its founding branch`);
   });
 
   finished = true;
