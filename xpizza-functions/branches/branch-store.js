@@ -69,6 +69,10 @@ const AUDIT_KEY_RE = /^[a-z0-9]{20}$/;
 const AUDIT_MONTH_RE = /^\d{6}$/;
 const auditOf = (ctx) => { const p = proofOf(ctx); return p && typeof p.key === 'string' && AUDIT_KEY_RE.test(p.key) && typeof p.month === 'string' && AUDIT_MONTH_RE.test(p.month) ? { key: p.key, month: p.month } : null; };
 const AUDIT_PROOF = require('../admin/audit-proof');   // a leaf
+// G6 S3 — brand names: brand_names/{nameKey(name)} = { brand_id, op_id } (the SAME normalization as branch names); the seed marker
+// brand_names_meta/seeded says every brand that predates the reservation holds one (brands-admin `seed-names`).
+const brandNamePath = (name) => `brand_names/${nameKey(name)}`;
+const BRAND_NAMES_SEEDED = 'brand_names_meta/seeded';
 const boundOf = async (db, ctx, op) => (!proofOf(ctx) && typeof op.audit_key === 'string' ? AUDIT_PROOF.settlementOf(db, op.audit_key, op.audit_month) : null);
 const boundProof = (ctx, op, bound) => proofOf(ctx) || (typeof op.audit_key === 'string' && bound == null ? AUDIT_PROOF.proofFor(op.audit_key, op.audit_month) : null);
 
@@ -119,6 +123,8 @@ const INPUTS_OK = {
   activate: (i) => isObj(i) && isStr(i.rid) && Number.isFinite(i.expected_version),
   activate_brand: (i) => i == null || (isObj(i) && (i.open == null || (Array.isArray(i.open) && i.open.every(isStr)))),
   deactivate_brand: (i) => i == null || isObj(i),
+  rename_brand: (i) => isObj(i) && validBrandName(i.name) && Number.isSafeInteger(i.expected_gen) && i.expected_gen >= 0 && typeof i.op_id === 'string' && OP_ID_RE.test(i.op_id),
+  rename_branch: (i) => isObj(i) && isStr(i.rid) && P.isBranchName(i.name) && Number.isSafeInteger(i.expected_version) && i.expected_version >= 1 && typeof i.op_id === 'string' && OP_ID_RE.test(i.op_id),
 };
 function validRecord(cur, brandId) {
   if (!isObj(cur) || !isStr(cur.op_id) || cur.brand_id !== brandId || !isStr(cur.payload_hash) || !isStr(cur.step)) return false;
@@ -338,8 +344,18 @@ const STEPS = {
 
     // (4b) a NEW brand: its record, create-only, born OFF and listing this first branch (already matching → done)
     if (newBrand) {
+      // G6 S3 (D-2): a brand NAME is unique across the platform — brand_names/{nameKey} = { brand_id, op_id }, create-once, reserved
+      // HERE (the one creator every path uses) before the record exists. A name another brand holds ⇒ brand_name_taken, and exactly
+      // what THIS call holds is released (as for a taken brand id, below).
+      // (composed onto G7a A0: the release is A0's undoCreate — reservation, branch name, mapping and both id claims; the brand NAME this
+      // op reserved goes with it wherever it was already taken)
+      const bnPath = brandNamePath(brandName);
+      const dropBrandName = async () => { if (!(await guard())) return false; await removeOwned(db, bnPath, (v) => isObj(v) && v.brand_id === brandId && v.op_id === opId); return true; };   // the name THIS op reserved (never the existing brand's own)
+      if (!(await guard())) return LOST;
+      const bn = await txn(db, bnPath, (cur, stop) => (cur == null ? { brand_id: brandId, op_id: opId } : (isObj(cur) && cur.brand_id === brandId ? undefined : stop('brand_name_taken'))));
+      if (bn.stop) { if (!(await undoCreate({ rid, nk }))) return LOST; return fail(db, op, callId, bn.stop); }
       const rec = { name: brandName, active: true, locations: { [rid]: 'staged' }, activation: { state: 'off', since: op.at }, projection_gen: 1, founding_rid: rid };   // founding_rid: brand-model.js
-      if (!validateBrand(brandId, rec).ok) { if (!(await undoCreate({ rid, nk }))) return LOST; return fail(db, op, callId, 'brand_invalid'); }
+      if (!validateBrand(brandId, rec).ok) { if (!(await undoCreate({ rid, nk })) || !(await dropBrandName())) return LOST; return fail(db, op, callId, 'brand_invalid'); }
       if (!(await guard())) return LOST;
       const b = await txn(db, `brands/${brandId}`, (cur, stop) => (cur == null ? rec : (onlyStaged(cur, rid) ? undefined : stop('brand_exists'))));
       if (b.stop) {   // the brand id is taken: release exactly what THIS call holds (inc), each delete right after a renewal, then refuse
@@ -350,6 +366,7 @@ const STEPS = {
         }
         if (!(await guard())) return LOST;
         await CLAIMS.releaseClaim(db, rid, { ...ridClaim, inc });   // G7a A0: the rid's claim goes with its reservation (this incarnation's only)
+        if (!(await dropBrandName())) return LOST;
         return fail(db, op, callId, b.stop);
       }
     }
@@ -429,9 +446,11 @@ const STEPS = {
       const resMine = !!(res && res.op_id === d.op_id && res.brand_id === brandId);
       const ridClaim0 = await val(db, CLAIMS.claimPath(rid));
       const brandClaim0 = closing ? await val(db, CLAIMS.claimPath(brandId)) : null;
+      const bname = closing && typeof brand.name === 'string' ? await val(db, brandNamePath(brand.name)) : null;
       plan = { draft: d, nk, closing, brand: closing ? brand : null,
         rid_claim: (resMine || res == null) && isObj(ridClaim0) && ridClaim0.kind === 'location' && ridClaim0.brand_id === brandId ? ridClaim0 : null,
         brand_claim: isObj(brandClaim0) && brandClaim0.kind === 'brand' && brandClaim0.brand_id === brandId ? brandClaim0 : null,
+        ...(closing && isObj(bname) && bname.brand_id === brandId ? { bname: { path: brandNamePath(brand.name), value: bname } } : {}),
         res: resMine ? res : null,
         name: nm && nm.op_id === d.op_id ? nm : null,
         mapping: typeof d.op_id === 'string' && isObj(maps[d.op_id]) ? { op_id: d.op_id, value: maps[d.op_id] } : null };
@@ -441,6 +460,7 @@ const STEPS = {
       const b = await txn(db, `brands/${brandId}`, (cur, stop) => (cur == null ? undefined : (same(cur, plan.brand) ? null : stop('brand_changed'))));
       if (b.stop) return fail(db, op, callId, b.stop);
       if (!(await renew(db, op, callId, clk, 'brand_removed'))) return LOST;
+      if (plan.bname) { if (!(await renew(db, op, callId, clk))) return LOST; await removeIfSame(db, plan.bname.path, plan.bname.value); }   // G6 S3: the removed brand's name is free again
     }
     const dr = await txn(db, `restaurants/${rid}`, (cur, stop) => {
       if (!isObj(cur) || cur.draft == null) return undefined;   // already removed (a resumed delete)
@@ -541,6 +561,161 @@ const STEPS = {
     if (b.stop) return fail(db, op, callId, b.stop);
     if (!(await renew(db, op, callId, clk, 'staged'))) return LOST;
     return (await finish(db, op, callId)) ? { ok: true, rid, state: 'staged' } : LOST;
+  },
+
+  // ── G6 S3 D-9: rename ONE materialized branch, under the brand lock — a lifecycle op, never a field edit ──
+  // inputs { rid, name, expected_version, op_id }. Order (each step resumable through `step`):
+  //   plan      the identity is this brand's, at expected_version, under another name; the name's OWNER is found once — the op-id
+  //             mapping that allocated this rid (branch_op_ids/{brand}/{op}.rid), or none for a branch older than the allocator
+  //   reserved  the NEW name key, create-once (taken ⇒ name_taken, nothing else written). A change that keeps the key (case /
+  //             spacing only) reserves and releases nothing.
+  //   identity  ONE transaction on the identity — the op's audit target: a void there ⇒ audit_voided; otherwise location_name +
+  //             version + 1, with this attempt's proof. Only this op renames (the lock), so «the identity already carries the new
+  //             name» is this op's own earlier write: a resume (or a joining attempt) stamps its proof and writes nothing else.
+  //   released  the OLD key, removed only while this branch still owns it
+  //   receipt   admin_ops/{op_id} gains the outcome (renameBranch reads it: a retry after a lost reply gets the same answer)
+  // A refusal BEFORE the identity write releases the op's own new-key reservation and the lock. After it nothing is ever undone and
+  // the lock is never released half-way: an attempt that cannot go on (lease lost, voided joiner) leaves the op for a resume.
+  // No order document is read or written: past orders keep the name they were placed under.
+  async rename_branch(db, op, callId, clk, ctx = {}) {
+    const brandId = op.brand_id; const { rid, name, expected_version: expected, op_id: opId } = op.inputs || {};
+    const bound = await boundOf(db, ctx, op);   // a caller with no participant: the bound attempt's durable settlement (S2)
+    const proof = boundProof(ctx, op, bound);
+    if (!(await renew(db, op, callId, clk))) return LOST;
+    let plan = op.plan;
+    if (!plan) {
+      const id = await val(db, `restaurants/${rid}/identity`);
+      if (!(isObj(id) && id.brand_id === brandId)) return fail(db, op, callId, 'not_a_branch');
+      if (id.version !== expected) return fail(db, op, callId, 'stale_branch');
+      if (id.location_name === name) return fail(db, op, callId, 'noop');
+      const maps = (await val(db, `branch_op_ids/${brandId}`)) || {};
+      const own = Object.keys(maps).sort().find((k) => isObj(maps[k]) && maps[k].rid === rid);
+      const owner = own !== undefined ? { op_id: own, ...(typeof maps[own].inc === 'string' ? { inc: maps[own].inc } : {}) } : null;
+      plan = { old_key: nameKey(id.location_name), new_key: nameKey(name), entry: owner || { rid, op_id: opId } };
+      if (!(await renew(db, op, callId, clk, 'planned', plan))) return LOST;
+    }
+    const moves = plan.new_key !== plan.old_key;
+    const newPath = `brand_branch_names/${brandId}/${plan.new_key}`;
+    // the OLD key is this branch's when its allocator's op owns it, or when an earlier rename of this (allocator-less) branch wrote it
+    const mine = (v) => isObj(v) && (v.rid === rid || (plan.entry.rid === undefined && v.op_id === plan.entry.op_id));
+    const renamed = async () => (await val(db, `restaurants/${rid}/identity/location_name`)) === name;
+    // a refusal before the identity write: this op's reservation goes, then the lock
+    const refuse = async (error) => {
+      if (await renamed()) return { ok: false, error };   // the rename is IN: never undone, never unlocked half-way (a resume finishes it)
+      if (moves) { if (!(await renew(db, op, callId, clk))) return LOST; await removeIfSame(db, newPath, plan.entry); }
+      return fail(db, op, callId, error);
+    };
+    if (moves && op.step === 'planned') {
+      const nm = await txn(db, newPath, (cur, stop) => (cur == null ? plan.entry : (same(cur, plan.entry) ? undefined : stop('name_taken'))));
+      if (nm.stop) return fail(db, op, callId, nm.stop);
+      if (!(await renew(db, op, callId, clk, 'reserved'))) return LOST;
+    }
+    if (op.step === 'planned' || op.step === 'reserved') {
+      if (!(await renew(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write
+      const w = await txn(db, `restaurants/${rid}/identity`, (cur, stop) => {
+        if (proof && proof.state(cur) === 'void') return stop('audit_voided');
+        if (bound === 'refused' && !(isObj(cur) && cur.location_name === name)) return stop('audit_voided');   // the bound attempt was recorded refused and its write is not in: it never is (S2 durable settlement)
+        if (!isObj(cur)) return stop('stale_branch');
+        const stamp = (n) => (proof && proof.state(cur) !== 'proved' ? proof.stamp(n, cur, { prior_rev: expected, new_rev: expected + 1 }) : n);
+        if (cur.location_name === name) return proof && proof.state(cur) !== 'proved' ? stamp({ ...cur }) : undefined;   // this op's own earlier write
+        if (cur.version !== expected) return stop('stale_branch');
+        return stamp({ ...cur, location_name: name, version: expected + 1 });
+      });
+      if (w.stop) return refuse(w.stop);
+      if (!(await renew(db, op, callId, clk, 'identity'))) return LOST;
+    } else if (proof) {
+      // a joining admin attempt, the identity already renamed: its proof goes on the SAME target, or it is refused there
+      const w = await txn(db, `restaurants/${rid}/identity`, (cur, stop) => {
+        if (proof.state(cur) === 'void') return stop('audit_voided');
+        return isObj(cur) && proof.state(cur) !== 'proved' ? proof.stamp({ ...cur }, cur, { prior_rev: expected, new_rev: expected + 1 }) : undefined;
+      });
+      if (w.stop) return { ok: false, error: w.stop };   // the op stays for a resume
+    }
+    if (op.step === 'identity') {
+      if (moves) {
+        if (!(await renew(db, op, callId, clk))) return LOST;
+        await removeOwned(db, `brand_branch_names/${brandId}/${plan.old_key}`, mine);
+      }
+      if (!(await renew(db, op, callId, clk, 'released'))) return LOST;
+    }
+    const result = { ok: true, rid, version: expected + 1 };
+    await txn(db, `admin_ops/${opId}`, (cur) => (isObj(cur) && cur.payload_hash === op.payload_hash && cur.result === undefined ? { ...cur, result } : undefined));
+    return (await finish(db, op, callId)) ? result : LOST;
+  },
+
+  // ── G6 S3 D-9: rename a BRAND, under its lock ──
+  // inputs { name, expected_gen, op_id }. plan → reserved (the new brand_names key, create-once: another brand's ⇒ name_taken) →
+  // brand (ONE transaction on the brand record — the op's audit target: a void ⇒ audit_voided; otherwise name + projection_gen + 1
+  // with this attempt's proof; CAS on expected_gen) → identities (every branch identity of the brand: `name` + version + 1, each its
+  // own transaction, skipped when already carrying the name) → released (the old key, only while this brand's) → receipt.
+  // The same rules as rename_branch: a refusal before the brand write releases this op's reservation and the lock; after it nothing
+  // is undone and the lock is never released half-way. No order is touched; drafts carry no brand name (materialize reads it then).
+  async rename_brand(db, op, callId, clk, ctx = {}) {
+    const brandId = op.brand_id; const { name, expected_gen: expected, op_id: opId } = op.inputs || {};
+    const bound = await boundOf(db, ctx, op);   // a caller with no participant: the bound attempt's durable settlement (S2)
+    const proof = boundProof(ctx, op, bound);
+    if (!(await renew(db, op, callId, clk))) return LOST;
+    let plan = op.plan;
+    if (!plan) {
+      const b = await val(db, `brands/${brandId}`);
+      if (!isObj(b) || !validateBrand(brandId, b).ok) return fail(db, op, callId, 'brand_not_found');
+      if ((b.projection_gen || 0) !== expected) return fail(db, op, callId, 'stale');
+      if (b.name === name) return fail(db, op, callId, 'noop');
+      plan = { old_key: nameKey(b.name), new_key: nameKey(name), rids: Object.keys(b.locations).sort() };
+      if (!(await renew(db, op, callId, clk, 'planned', plan))) return LOST;
+    }
+    const moves = plan.new_key !== plan.old_key;
+    const entry = { brand_id: brandId, op_id: opId };
+    const newPath = `brand_names/${plan.new_key}`;
+    const renamed = async () => (await val(db, `brands/${brandId}/name`)) === name;
+    const refuse = async (error) => {
+      if (await renamed()) return { ok: false, error };   // the rename is IN: never undone, never unlocked half-way
+      if (moves) { if (!(await renew(db, op, callId, clk))) return LOST; await removeIfSame(db, newPath, entry); }
+      return fail(db, op, callId, error);
+    };
+    if (moves && op.step === 'planned') {
+      const nm = await txn(db, newPath, (cur, stop) => (cur == null ? entry : (same(cur, entry) ? undefined : stop('name_taken'))));
+      if (nm.stop) return fail(db, op, callId, nm.stop);
+      if (!(await renew(db, op, callId, clk, 'reserved'))) return LOST;
+    }
+    if (op.step === 'planned' || op.step === 'reserved') {
+      if (!(await renew(db, op, callId, clk))) return LOST;
+      const w = await txn(db, `brands/${brandId}`, (cur, stop) => {
+        if (proof && proof.state(cur) === 'void') return stop('audit_voided');
+        if (bound === 'refused' && !(isObj(cur) && cur.name === name)) return stop('audit_voided');   // (as rename_branch)
+        if (!isObj(cur)) return stop('brand_not_found');
+        const stamp = (n) => (proof && proof.state(cur) !== 'proved' ? proof.stamp(n, cur, { prior_rev: expected, new_rev: expected + 1 }) : n);
+        if (cur.name === name) return proof && proof.state(cur) !== 'proved' ? stamp({ ...cur }) : undefined;   // this op's own earlier write
+        if ((cur.projection_gen || 0) !== expected) return stop('stale');
+        const next = { ...cur, name, projection_gen: expected + 1 };
+        return validateBrand(brandId, next, cur).ok ? stamp(next) : stop('brand_invalid');
+      });
+      if (w.stop) return refuse(w.stop);
+      if (!(await renew(db, op, callId, clk, 'brand'))) return LOST;
+    } else if (proof) {
+      const w = await txn(db, `brands/${brandId}`, (cur, stop) => {
+        if (proof.state(cur) === 'void') return stop('audit_voided');
+        return isObj(cur) && proof.state(cur) !== 'proved' ? proof.stamp({ ...cur }, cur, { prior_rev: expected, new_rev: expected + 1 }) : undefined;
+      });
+      if (w.stop) return { ok: false, error: w.stop };   // the op stays for a resume
+    }
+    if (op.step === 'brand') {
+      for (const rid of plan.rids) {
+        if (!(await renew(db, op, callId, clk))) return LOST;
+        await txn(db, `restaurants/${rid}/identity`, (cur) => (isObj(cur) && cur.brand_id === brandId && cur.name !== name && Number.isSafeInteger(cur.version) ? { ...cur, name, version: cur.version + 1 } : undefined));
+      }
+      if (!(await renew(db, op, callId, clk, 'identities'))) return LOST;
+    }
+    if (op.step === 'identities') {
+      if (moves) {
+        if (!(await renew(db, op, callId, clk))) return LOST;
+        await removeOwned(db, `brand_names/${plan.old_key}`, (v) => isObj(v) && v.brand_id === brandId);
+      }
+      if (!(await renew(db, op, callId, clk, 'released'))) return LOST;
+    }
+    const result = { ok: true, brand_id: brandId, generation: expected + 1 };
+    await txn(db, `admin_ops/${opId}`, (cur) => (isObj(cur) && cur.payload_hash === op.payload_hash && cur.result === undefined ? { ...cur, result } : undefined));
+    return (await finish(db, op, callId)) ? result : LOST;
   },
 
   // ── one branch's activation (readiness §5, staged → member), under the brand lock ──
@@ -700,6 +875,38 @@ async function materializeBranch(db, { rid, location, token, now, callId = newCa
 }
 
 // finish an interrupted op from its durable record (any later call, or the admin `resume <brand|rid>`)
+// G6 S3 D-9 — the rename receipt. `opId` is the CLIENT's op id: admin_ops/{opId} is payload-bound (the same id with another
+// request ⇒ op_conflict) and RETAINED with the outcome, so a retry after a lost reply returns that outcome — never `stale`.
+// A refused op leaves no receipt (a retry is evaluated afresh); one left for a resume keeps it.
+async function receiptedOp(db, brandId, kind, inputs, { opId, now, callId, clock, proof }) {
+  const hash = hashOf(inputs);
+  const rc = await txn(db, `admin_ops/${opId}`, (cur, stop) => (cur == null ? { kind, brand_id: brandId, payload_hash: hash, at: now } : (isObj(cur) && cur.payload_hash === hash ? undefined : stop('op_conflict'))));
+  if (rc.stop) return { ok: false, error: rc.stop };
+  if (isObj(rc.value) && isObj(rc.value.result)) return { ...rc.value.result, replayed: true };
+  const r = await runOp(db, brandId, { kind, inputs, at: now }, callId, now, clock, { live: true, proof });
+  if (r.ok !== true && !['lease_lost', 'brand_busy', 'audit_voided'].includes(r.error)) await removeOwned(db, `admin_ops/${opId}`, (v) => isObj(v) && v.payload_hash === hash && v.result === undefined);
+  return r;
+}
+// rename a materialized branch (its identity's location_name)
+async function renameBranch(db, { rid, name, expectedVersion, opId, now, callId = newCallId('rename'), clock, proof }) {
+  if (!(typeof opId === 'string' && OP_ID_RE.test(opId))) return { ok: false, error: 'bad_op_id' };
+  if (!P.isBranchName(name)) return { ok: false, error: 'bad_name' };
+  if (!(Number.isSafeInteger(expectedVersion) && expectedVersion >= 1)) return { ok: false, error: 'stale_branch' };
+  const brandId = await val(db, `restaurants/${rid}/identity/brand_id`);
+  if (typeof brandId !== 'string' || !brandId) return { ok: false, error: 'not_a_branch' };
+  return receiptedOp(db, brandId, 'rename_branch', { rid, name, expected_version: expectedVersion, op_id: opId }, { opId, now, callId, clock, proof });
+}
+// rename a brand. Refused `names_not_seeded` until the owner's seed has given every older brand its reservation (the marker): before
+// that a «free» name proves nothing.
+async function renameBrand(db, { brandId, name, expectedGen, opId, now, callId = newCallId('rename'), clock, proof }) {
+  if (!(typeof opId === 'string' && OP_ID_RE.test(opId))) return { ok: false, error: 'bad_op_id' };
+  if (!validBrandName(name)) return { ok: false, error: 'bad_name' };
+  if (!(Number.isSafeInteger(expectedGen) && expectedGen >= 0)) return { ok: false, error: 'stale' };
+  if (!isObj(await val(db, `brands/${brandId}`))) return { ok: false, error: 'brand_not_found' };
+  if (!isObj(await val(db, BRAND_NAMES_SEEDED))) return { ok: false, error: 'names_not_seeded' };
+  return receiptedOp(db, brandId, 'rename_brand', { name, expected_gen: expectedGen, op_id: opId }, { opId, now, callId, clock, proof });
+}
+
 async function resumeBranchOp(db, { brandId, rid, now, callId, clock }) {
   const b = brandId || (rid ? await brandOfRid(db, rid) : null);
   if (!b) return { ok: false, error: 'no_op' };
@@ -874,4 +1081,4 @@ async function deactivateBrand(db, { brandId, now, callId = newCallId('deactivat
 // projection resync (advisor ruling): a version-only identity bump, so the fenced publish carries an unversioned earlier write
 const bumpIdentityVersion = (db, { rid, expectedVersion }) => casIdentity(db, rid, expectedVersion, { version: expectedVersion + 1 });
 
-module.exports = { readinessFacts, unrevoked, updateBranchProfile, writeIdentityProfile, createBrandWithDraft, liveOrders, activateBrand, deactivateBrand, bumpIdentityVersion, createDraft, deleteBranchDraft, materializeBranch, resumeBranchOp, setBranchLocation, setBranchActive, enrichLegacyIdentity, LEASE_MS, opBrandOf, brandOfRid };
+module.exports = { renameBranch, renameBrand, brandNamePath, BRAND_NAMES_SEEDED, validBrandName, readinessFacts, unrevoked, updateBranchProfile, writeIdentityProfile, createBrandWithDraft, liveOrders, activateBrand, deactivateBrand, bumpIdentityVersion, createDraft, deleteBranchDraft, materializeBranch, resumeBranchOp, setBranchLocation, setBranchActive, enrichLegacyIdentity, LEASE_MS, opBrandOf, brandOfRid };

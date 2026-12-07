@@ -481,6 +481,7 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
     assert.deepStrictEqual(await newBrand(db, 'tb_delta', 'op1', 'Centro', { callId: 'create_c1' }), { ok: false, error: 'brand_exists' }, `🔴 ${L}`);
     assert.deepStrictEqual([db.get(`rid_reservations/${cand}`), claim(db, cand), db.get('branch_op_ids/tb_delta/op1'), db.get('brand_branch_names/tb_delta/centro'), db.get(`restaurants/${cand}`)], [null, null, null, null, null], `🔴 ${L}: nothing of the rid side is left`);
     assert.deepStrictEqual(owner(db, 'tb_delta'), { kind: 'brand', brand_id: 'tb_delta', op_id: 'op1' }, `🔴 ${L}: the brand id IS in use — its claim is not released`);
+    assert.strictEqual(db.get(S.brandNamePath('Marca tb_delta')), null, `🔴 ${L}: the brand NAME this create reserved is released too (G6 S3 composed)`);
   });
   await cell('IC-CONTRADICTION-KEEPS: a refusal that found ANOTHER writer\'s record where this op\'s ownership says none can be removes nothing — the occupied id stays protected', async (L) => {
     const db = await seededWorld();
@@ -513,7 +514,7 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
     } finally { require.cache[bm].exports = real; require.cache[bs] = keptBs; }
     assert.deepStrictEqual([r.ok, r.error], [false, 'brand_invalid'], `setup — refused: ${JSON.stringify(r)}`);
     assert.strictEqual(seen.length && seen[seen.length - 1].founding_rid, 'tb_rota_centro', 'setup — the refused record carried founding_rid');
-    const left = {}; for (const pth of ['id_claims/tb_rota', 'id_claims/tb_rota_centro', 'rid_reservations/tb_rota_centro', 'brand_branch_names/tb_rota', 'branch_op_ids/tb_rota', 'brands/tb_rota', 'restaurants/tb_rota_centro']) { const v = (await db.ref(pth).once('value')).val(); if (v != null) left[pth] = v; }
+    const left = {}; for (const pth of ['id_claims/tb_rota', 'id_claims/tb_rota_centro', 'rid_reservations/tb_rota_centro', 'brand_branch_names/tb_rota', 'branch_op_ids/tb_rota', 'brands/tb_rota', 'restaurants/tb_rota_centro', S.brandNamePath('Marca tb_rota')]) { const v = (await db.ref(pth).once('value')).val(); if (v != null) left[pth] = v; }
     assert.deepStrictEqual(left, {}, `🔴 ${L}: everything the create took is released`);
     const again = await newBrand(db, 'tb_rota', 'opR2', 'Centro');
     assert.deepStrictEqual([again.ok, again.rid], [true, 'tb_rota_centro'], `🔴 ${L}: the ids are free again: ${JSON.stringify(again)}`);

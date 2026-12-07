@@ -21,6 +21,8 @@ const { adminEndpoint } = require('../admin/endpoint');
 const READS = require('../admin/brand-reads');
 const CFGW = require('../admin/config-writes');
 const BRW = require('../admin/branch-writes');
+const RENW = require('../admin/rename-writes');
+const { runBrandsAdmin } = require('../brands/brands-admin-core');
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const DAY = { open: true, start: '11:00', end: '22:00' };
@@ -30,7 +32,7 @@ const COPY = { items_emoji: '🌮', ready_line: 'Pasá por tu pedido', ack_emoji
 const READY = { cold_start_min: 25, has_items_schema: false };
 const verifyIdToken = async (t) => { if (t !== 't_admin') throw new Error('bad'); return { uid: 'tbEmuAdmin2' }; };
 const req = (body) => ({ method: 'POST', get: (h) => (String(h).toLowerCase() === 'authorization' ? 'Bearer t_admin' : null), body });
-const EP = Object.fromEntries(Object.values({ ...CFGW.ENDPOINTS, ...BRW.ENDPOINTS, ...READS.ENDPOINTS }).map((e) => [e.name, adminEndpoint(e)]));
+const EP = Object.fromEntries(Object.values({ ...CFGW.ENDPOINTS, ...BRW.ENDPOINTS, ...RENW.ENDPOINTS, ...READS.ENDPOINTS }).map((e) => [e.name, adminEndpoint(e)]));
 let k = 0; const keys = [];
 const newAuditKey = () => { const key = `emu${String(++k).padStart(17, '0')}`; keys.push(key); return key; };
 const call = (name, body, at = Date.now()) => EP[name]({ db, fs, verifyIdToken, now: () => at, newAuditKey }, req(body));
@@ -125,6 +127,26 @@ const draftIn = (brandId) => ({ brand_id: brandId, location_name: 'Centro', phon
   assert.deepStrictEqual([(await G.generatePlatformConfig({ fs, db, now: now0 }, rid2)).outcome, await val(`${projPath}/source_version`), await val(`${projPath}/audit_keys/${fKey}`)], ['written', 1, 'void'], 'EMU-FENCE-ABSENT: another generation writes over it as over nothing and keeps the void');
   assert.deepStrictEqual([await AUDIT.sweepAudit({ db, fs, now: () => now0 + AUDIT.SWEEP_AFTER_MS + AUDIT.PRUNE_AFTER_MS }), await val(`${projPath}/audit_keys`), await val(`${projPath}/source_version`)], [{ finished: 0, pruned: 1 }, null, 1], 'EMU-FENCE-ABSENT: pruned, the projection stays');
   ok('a publish void on an absent projection node fences the generator inside its real transaction');
+
+  // ── G6 S3 on the real SDK: the rename of a branch and of a brand, each ONE audited op whose proof is written by the writer's own
+  // transaction; the brand-name reservation and the one-time seed ──
+  const tR = now0 + 4 * AUDIT.PRUNE_AFTER_MS;
+  const id0 = await val(`restaurants/${rid}/identity`); const gen0 = (await val('brands/tb_emua/projection_gen')) || 0;
+  assert.deepStrictEqual(await call('adminRename', { kind: 'brand', id: 'tb_emua', name: 'Emu Uno', expected: gen0, op_id: 'op-emu-brand-00' }, tR), { status: 409, body: { error: 'names_not_seeded' } }, 'EMU-REN-UNSEEDED: no brand rename before the one-time seed');
+  const seedOut = [];
+  assert.strictEqual(await runBrandsAdmin({ rtdb: db, op: 'seed-names', apply: true, nowMs: tR, log: (l) => seedOut.push(l) }), 0, `EMU-REN-SEED: ${seedOut.join(' ')}`);
+  assert.deepStrictEqual([Object.keys(await val('brand_names')).length, (await val('brand_names_meta/seeded')) !== null], [2, true], 'EMU-REN-SEED: both brands hold their name, the marker is written');
+  const rb = await call('adminRename', { kind: 'branch', id: rid, name: 'Plaza Emu', expected: id0.version, op_id: 'op-emu-branch-01' }, tR + 1);
+  const kb = keys[keys.length - 1]; const id1 = await val(`restaurants/${rid}/identity`);
+  assert.deepStrictEqual([rb, id1.location_name, id1.version, id1.audit_keys[kb], await val('brand_ops/tb_emua')],
+    [{ status: 200, body: { ok: true, kind: 'branch', id: rid, version: id0.version + 1, outcome: 'committed' } }, 'Plaza Emu', id0.version + 1, { prior_rev: id0.version, new_rev: id0.version + 1 }, null], 'EMU-REN-BRANCH: name + version + proof in one real transaction, the lock released');
+  assert.deepStrictEqual([(await call('adminRename', { kind: 'branch', id: rid, name: 'Plaza Emu', expected: id0.version, op_id: 'op-emu-branch-01' }, tR + 2)).body.version, (await val(`restaurants/${rid}/identity/version`))], [id0.version + 1, id0.version + 1], 'EMU-REN-REPLAY: the same op again answers the same version and writes nothing');
+  const rB = await call('adminRename', { kind: 'brand', id: 'tb_emua', name: 'Emu Uno', expected: gen0, op_id: 'op-emu-brand-01' }, tR + 3);
+  const kB = keys[keys.length - 1]; const br = await val('brands/tb_emua'); const id2 = await val(`restaurants/${rid}/identity`);
+  assert.deepStrictEqual([rB, br.name, br.projection_gen, br.audit_keys[kB], id2.name, id2.version, Object.values(await val('brand_names')).filter((v) => v.brand_id === 'tb_emua').length],
+    [{ status: 200, body: { ok: true, kind: 'brand', id: 'tb_emua', generation: gen0 + 1, outcome: 'committed' } }, 'Emu Uno', gen0 + 1, { prior_rev: gen0, new_rev: gen0 + 1 }, 'Emu Uno', id1.version + 1, 1], 'EMU-REN-BRAND: the brand, its identity (version + 1) and ONE name reservation (the old key released)');
+  assert.deepStrictEqual([(await val(`admin_audit/${AUDIT.monthOf(tR + 1)}/${kb}`)).outcome, (await val(`admin_audit/${AUDIT.monthOf(tR + 3)}/${kB}`)).outcome], ['committed', 'committed'], 'EMU-REN-AUDIT: both renames are recorded committed');
+  ok('rename of a branch and of a brand on the real SDK: proof in the writer\'s transaction, replay, seed gate, one reservation');
 
   console.log(`\nadmin-writes (emulator): OK (${n})`);
   process.exit(0);

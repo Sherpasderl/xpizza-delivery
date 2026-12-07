@@ -9,7 +9,8 @@
 //   identity_not_listed     an identity of this brand its brand does not list
 //   orphan_reservation / orphan_mapping   allocation records of this brand whose rid has no draft and no identity (a mapping with no rid
 //                           at all — an incomplete or stray create — is an orphan_mapping too, keyed by op id)
-//   orphan_name             a name reservation of this brand no op-id mapping owns
+//   orphan_name             a name reservation of this brand that neither an op-id mapping owns nor (G6 S3: a rename of a branch
+//                           older than the allocator) names an identity of this brand by its `rid`
 // The brand's lifecycle lock is reported alongside: while one is held, findings may be its unfinished work (resume it first).
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const val = async (db, p) => (await db.ref(p).once('value')).val();
@@ -45,7 +46,8 @@ async function checkBrand(db, brandId, { now = Date.now() } = {}) {
     const rid = isObj(mp) && typeof mp.rid === 'string' ? mp.rid : null;
     if (rid === null || (node(rid).draft == null && node(rid).identity == null)) findings.push({ code: 'orphan_mapping', op_id: opId, rid });
   }
-  for (const [nk, nm] of Object.entries(NAMES)) if (!(isObj(nm) && typeof nm.op_id === 'string' && isObj(MAPS[nm.op_id]))) findings.push({ code: 'orphan_name', name: nk });
+  const ownsName = (nm) => isObj(nm) && typeof nm.op_id === 'string' && (isObj(MAPS[nm.op_id]) || (typeof nm.rid === 'string' && isObj(node(nm.rid).identity) && node(nm.rid).identity.brand_id === brandId));
+  for (const [nk, nm] of Object.entries(NAMES)) if (!ownsName(nm)) findings.push({ code: 'orphan_name', name: nk });
   const held = isObj(lock) ? { kind: lock.kind || null, step: lock.step || null, rid: (isObj(lock.inputs) && lock.inputs.rid) || null,
     interrupted: !(isObj(lock.lease) && Number.isFinite(lock.lease.until) && lock.lease.until > now) } : null;
   return { brand: brandId, findings, lock: held };

@@ -37,7 +37,7 @@ const NOW = 1_800_000_000_000;
     await db.ref('restaurants/leg_x/identity').set(IDENT);
     await db.ref('restaurants/tb_c/draft').set({ brand_id: 'tb_brand', location_name: 'C', phone: '+50499990000', hours: H7, prep_default_min: 20, op_id: 'o' });
     // brand_ops/tb_n: a brand the W section never uses (a probe value there would be a malformed lock → that brand fails closed)
-    for (const k of ['brand_ops/tb_n', 'branch_op_ids/tb_brand/o', 'rid_reservations/tb_c', 'brand_branch_names/tb_brand/c', 'route_pins/k1']) await db.ref(k).set({ x: 1 });
+    for (const k of ['brand_ops/tb_n', 'branch_op_ids/tb_brand/o', 'rid_reservations/tb_c', 'brand_branch_names/tb_brand/c', 'route_pins/k1', 'admin_ops/op_probe', 'brand_names/probe', 'brand_names_meta/seeded']) await db.ref(k).set({ x: 1 });
   });
   const roles = [
     ['dispatcher', env.authenticatedContext(DISP).database()], ['kitchen', env.authenticatedContext(KIT).database()],
@@ -51,7 +51,7 @@ const NOW = 1_800_000_000_000;
   const pass = (l) => console.log(`  ✓ ${++n} ${l}`);
 
   // ── N: server-only nodes ──
-  const NODES = ['brand_ops/tb_n', 'branch_op_ids/tb_brand/o', 'rid_reservations/tb_c', 'brand_branch_names/tb_brand/c', 'route_pins/k1', 'restaurants/tb_c/draft'];
+  const NODES = ['brand_ops/tb_n', 'branch_op_ids/tb_brand/o', 'rid_reservations/tb_c', 'brand_branch_names/tb_brand/c', 'route_pins/k1', 'admin_ops/op_probe', 'brand_names/probe', 'brand_names_meta/seeded', 'restaurants/tb_c/draft'];
   for (const [who, db] of roles) {
     for (const p of NODES) {
       await no(`N: ${who} cannot read ${p}`, db.ref(p).get());
