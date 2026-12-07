@@ -1311,7 +1311,9 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
       w.db.hooks[idPath] = async () => {   // c1 is about to write «Plaza Norte»
         t2 = T + S.LEASE_MS + 5 * MIN; const reached = new Promise((r) => { atFence = r; });
         w.db.hooks[idPath] = hb; c2 = ren(w, rid, 'Plaza Norte', v0, 'op-refrace-001', t2);
-        assert.deepStrictEqual(await reached, ['Centro', true], `setup — the takeover is refusing, at its fence, and the rename is not in yet`);
+        const at = await Promise.race([reached, c2.then(() => null)]);   // the fence, or the takeover ended without one — never a hang
+        assert.ok(at, `🔴 ${L} branch: the refusal never reached its fence`);
+        assert.deepStrictEqual(at, ['Centro', true], `setup — the takeover is refusing, at its fence, and the rename is not in yet`);
       };
       const r1 = await renameBranchDirect(w.db, rid, 'Plaza Norte', 'op-refrace-001', { callId: 'rename_c1' });
       assert.deepStrictEqual([r1.error, w.db.get(`${idPath}/location_name`), w.db.get(`${idPath}/version`)], ['lease_lost', 'Plaza Norte', v0 + 1], 'setup — the earlier holder\'s write landed, then it found its lease gone');
@@ -1331,7 +1333,9 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
           w.db.hooks['brands/tb_alfa'] = async () => { atFence([w.db.get('brands/tb_alfa/name'), w.db.get('brand_ops/tb_alfa/lease/call_id') !== 'rename_c1']); await held; };
         };
         c2 = renB(w, 'tb_alfa', 'Beta Foods', g, 'op-refrace-002', t2);
-        assert.deepStrictEqual(await reached, ['Alfa', true], 'setup — the takeover is refusing, at its fence, and the rename is not in yet');
+        const at = await Promise.race([reached, c2.then(() => null)]);   // the fence, or the takeover ended without one — never a hang
+        assert.ok(at, `🔴 ${L} brand: the refusal never reached its fence`);
+        assert.deepStrictEqual(at, ['Alfa', true], 'setup — the takeover is refusing, at its fence, and the rename is not in yet');
       };
       const r1 = await renameBrandDirect(w.db, 'tb_alfa', 'Beta Foods', 'op-refrace-002', { callId: 'rename_c1' });
       assert.deepStrictEqual([r1.error, w.db.get('brands/tb_alfa/name'), genOf(w.db, 'tb_alfa')], ['lease_lost', 'Beta Foods', g + 1], 'setup — the earlier holder\'s write landed, then it found its lease gone');
