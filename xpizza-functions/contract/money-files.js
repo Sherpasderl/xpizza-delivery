@@ -34,8 +34,14 @@ const DRV = path.join(__dirname, '..', '..', 'xpizza-driver');
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 // The money JS modules, pinned by RAW-BYTE sha (the pins live in money-freeze.pins.json, sha-verified by the guard).
+// cash-helpers.js = the pure money math; single-order-view/stacked-view/driver-complete/xpizza-delivery = its importers.
+// driver-feed.js is NOT an importer — it is the runtime money PRODUCER: its buildAllOrders() builds the ordersMap and
+// computeReadiness() the readiness gate that cash-helpers.computeShiftCash/collectionFor consume, so a change to its
+// output changes cashOwed without touching any importer (Codex #703/#704: a `publish()→{}` mutant moved cashOwed
+// 350→0 while every other lock stayed green). Whole-content hashing it closes that producer gap.
 const MONEY_MODULES = [
   'cash-helpers.js', 'single-order-view.js', 'stacked-view.js', 'driver-complete.js', 'xpizza-delivery.js',
+  'driver-feed.js',
 ];
 const MONEY_BASENAMES = new Set(MONEY_MODULES);
 

@@ -175,4 +175,55 @@ ok(`every hashing site of an edited module names a registered inverse (${Object.
   ok('provenance pins (reviewed content pins): the 2 registry rows reported with both hashes; an unregistered site (extracted or live tree) exits 1; a registered pin is accepted, a stale one only flagged live_differs; the consumer is pinned by its PROVENANCE-PIN region (edits outside it stay ok; an edit inside, a missing / malformed / duplicated / reversed marker, a region overlapping any comment (acorn) or with no top-level test( call, an unparseable consumer are refused); the real registry\'s verdict is 0; a non-40-hex fixture sha is refused before git runs; an edited generator and a wrong fixture blob are refused; Codex r1\'s 4 bypasses are refused');
 }
 
+{
+  // SCOPED-REFERENCE EXCLUSION (Codex #707, narrowest per 6c): the scanner matches module references textually (the old
+  // resolver, reverted byte-for-byte) and excludes ONLY a literal explicitly scoped to the driver app (starts with
+  // `xpizza-driver/`). Four acceptance cells: the 5 createRequire provenance pins stay DETECTED; a quote-prefixed server
+  // pin stays detected; the driver prefix is excluded (while a functions-scoped ./ pin is not); the basename-only mutant dies.
+  const { verdict } = require('./tools/form-source-inventory');
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, 'tools/provenance-pins.json'), 'utf8'));
+
+  // (1) NON-VACUITY — each of the 5 createRequire provenance pins is still SEEN: drop its registration ⇒ its generator
+  //     site is reported unregistered ⇒ verdict 1. If detection had been dropped, removing the row would change nothing.
+  for (const M of ['my-orders.js', 'my-address.js', 'signup-platform.js', 'menu-pricing.js', 'ratings/dish-qty.js']) {
+    const row = real.rows.find((r) => r.module === M);
+    assert.ok(row, `premise: ${M} has a provenance registration`);
+    const w = build({ provenance: { rows: real.rows.filter((r) => r.module !== M) }, only: [M] });
+    assert.ok(w.unregistered.some((u) => u.module === M && u.site === row.site) && verdict(w) === 1,
+      `🔴 createRequire pin for ${M} (${row.site}) must stay DETECTED — removing its registration ⇒ unregistered ⇒ verdict 1`);
+  }
+
+  // (2) QUOTE-PREFIX — a server pin whose line also holds a different quote char is still detected (Codex #707 P2: the
+  //     interim literal regex hid it behind the quote; the reverted textual matcher finds it).
+  const qp = build({ only: ['rewards-reserve.js'], extra: { 'xpizza-functions/zz-quote-prefix.guard.test.js': "const note = \"driver's money\";\nconst sha=(s)=>require('crypto').createHash('sha256').update(s).digest('hex');\nassert.strictEqual(sha(read('rewards-reserve.js')), 'x');" } });
+  assert.ok(qp.unregistered.some((u) => u.module === 'rewards-reserve.js' && /zz-quote-prefix/.test(u.site)),
+    '🔴 a server pin behind a different quote char on the same line must still be detected (Codex #707 quote-prefix)');
+
+  // (3) DRIVER PREFIX EXCLUDED — money-purity.js's vendored 'xpizza-driver/pay-rate.js' is NOT mis-scoped onto the server
+  //     pay-rate.js (the #704 bug the exclusion fixes). The exclusion is prefix-specific: a functions-scoped ./ literal
+  //     of the same edited module IS still detected (so it is not a blunt basename drop).
+  assert.ok(!inv.unregistered.some((u) => u.module === 'pay-rate.js' && /contract\/money-purity\.js$/.test(u.site)),
+    '🔴 money-purity.js driver pay-rate pin must be EXCLUDED, not mis-scoped onto the server pay-rate.js');
+  const drv = build({ only: ['rewards-reserve.js'], extra: { 'xpizza-functions/zz-drv.guard.test.js': "const sha=(s)=>require('crypto').createHash('sha256').update(s).digest('hex');\nsha(read('xpizza-driver/rewards-reserve.js'));" } });
+  assert.ok(!drv.unregistered.some((u) => u.module === 'rewards-reserve.js' && /zz-drv/.test(u.site)),
+    '🔴 a xpizza-driver/-scoped literal must be excluded (a driver file, not a functions-registry reference)');
+  const fns = build({ only: ['rewards-reserve.js'], extra: { 'xpizza-functions/zz-fns.guard.test.js': "const sha=(s)=>require('crypto').createHash('sha256').update(s).digest('hex');\nassert.strictEqual(sha(read('./rewards-reserve.js')), 'x');" } });
+  assert.ok(fns.unregistered.some((u) => u.module === 'rewards-reserve.js' && /zz-fns/.test(u.site)),
+    '🔴 a functions-scoped ./ literal of an edited module is still detected (the exclusion is driver-prefix only, not basename-only)');
+
+  // BOUNDED WALK (advisor tightening): the exclusion's backward walk stops at the newline and at the literal boundary, so a
+  // server pin on the SAME LINE after a driver literal — and on the next line — is NOT swallowed by the earlier driver quote.
+  const mixed = build({ only: ['rewards-reserve.js'], extra: { 'xpizza-functions/zz-mixed.guard.test.js': "const sha=(s)=>require('crypto').createHash('sha256').update(s).digest('hex');\nconst d = 'xpizza-driver/rewards-reserve.js'; assert.strictEqual(sha(read('./rewards-reserve.js')), 'x');\n" } });
+  assert.ok(mixed.unregistered.some((u) => u.module === 'rewards-reserve.js' && /zz-mixed/.test(u.site)),
+    '🔴 a server pin on the same line after a driver literal must stay detected (the exclusion walk is line- and literal-bounded)');
+
+  // (4) BASENAME MUTANT — dropping the xpizza-driver/ prefix check (reverting to a pure basename match, the pre-#704 bug)
+  //     re-mis-scopes the driver pin → money-purity.js reports an unregistered server pay-rate.js pin → verdict 1; the
+  //     over-broad direction (drop ANY basename match) loses the fns ./ pin. Cells (3) are the twin killers; pin the
+  //     whole-inventory invariant both protect.
+  assert.strictEqual(verdict(inv), 0, '🔴 the live inventory is clean (verdict 0) — no mis-scoped driver pin, no dropped server pin');
+
+  ok('scoped-reference exclusion (Codex #707): the 5 createRequire provenance pins stay detected (drop-registration ⇒ verdict 1); a quote-prefixed server pin stays detected; the driver xpizza-driver/ prefix is excluded while a functions-scoped ./ pin is not (basename-only mutant dies); the exclusion walk is line- and literal-bounded (a server pin after a driver literal stays detected); live inventory clean (verdict 0)');
+}
+
 console.log(`\nform-source-inventory.guard: OK (${n})`);

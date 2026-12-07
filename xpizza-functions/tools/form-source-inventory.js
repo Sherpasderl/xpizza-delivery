@@ -57,6 +57,18 @@ function walk(dir, out = []) {
   return out;
 }
 const isTest = (f) => /\.test\.m?js$/.test(f);
+// ONE exclusion (Codex #707, narrowest per 6c): a reference whose quoted literal is explicitly repo-scoped to the
+// DRIVER app — it starts with `xpizza-driver/` — names a driver file, not the xpizza-functions module that shares the
+// basename (e.g. money-purity.js's vendored 'xpizza-driver/pay-rate.js' is NOT the server pay-rate.js). Every other
+// reference the textual scanner below matches — a createRequire './…' pin, a name behind any quote char — is kept.
+const driverScoped = (s, matchIdx) => {
+  let q = matchIdx;
+  while (q >= 0 && s[q] !== '\n' && s[q] !== '"' && s[q] !== "'" && s[q] !== '`') q -= 1;   // back to the opening quote, never past the line
+  if (q < 0 || s[q] === '\n') return false;                              // no opening quote before the match on this line
+  const qc = s[q];
+  for (let i = q + 1; i < matchIdx; i += 1) if (s[i] === qc) return false; // the literal already closed ⇒ the match is not inside it
+  return s.startsWith('xpizza-driver/', q + 1);
+};
 const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (_) { return ''; } };
 
 // which surfaces a source names directly
@@ -205,7 +217,8 @@ function build({ extra = {}, provenance: provRows, revParse = gitRevParse, only 
       // a read of it (readFileSync / a read helper) = a LIFT. A file that hashes something else and merely names M is not a pin.
       const near = [];
       const reName = new RegExp(`['"\`/]${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}['"\`]`, 'g');
-      let mm; while ((mm = reName.exec(s))) near.push(s.slice(Math.max(0, mm.index - 160), mm.index + name.length + 160));
+      // ONE exclusion (Codex #707): skip a match whose quoted literal is driver-scoped (xpizza-driver/…) — a foreign file.
+      let mm; while ((mm = reName.exec(s))) { if (driverScoped(s, mm.index)) continue; near.push(s.slice(Math.max(0, mm.index - 160), mm.index + name.length + 160)); }
       // a pin compares the CURRENT bytes: a sha over it, a pinned 64-hex digest beside its name, or a base-equality
       // proof (baseOf / an unapply inverse). A `git show <historical rev>` census of the name alone is not a pin.
       const hashes = near.some((w) => /createHash|sha256|\bsha\(|[0-9a-f]{64}|baseOf\(|unapply/.test(w));

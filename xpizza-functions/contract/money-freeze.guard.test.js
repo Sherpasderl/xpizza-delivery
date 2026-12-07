@@ -5,7 +5,8 @@
  * surface set or binding graph leaves an edge (a missed dep/caller/gate, a top-level statement the binding walk
  * ignores, an import alias / basename collision / re-export the resolver mis-maps). The sound replacement:
  *   • money-files.js — WHOLE-CONTENT raw-byte hash of the driver money JS modules (cash-helpers.js + its importers
- *     single-order-view/stacked-view/driver-complete/xpizza-delivery) + importer completeness (fail closed on a new
+ *     single-order-view/stacked-view/driver-complete/xpizza-delivery, and driver-feed.js — the runtime money PRODUCER
+ *     whose ordersMap/readiness feed computeShiftCash, Codex #704) + importer completeness (fail closed on a new
  *     unreviewed importer or a dynamic import of a money module).
  *   • money-purity.js — the SOUND file inventory (incl .mjs, on-disk existence, unknown-extension fail-closed) + the
  *     pure-view purity check + the byte-vendored pay-rate.js sha (money, a UMD <script>, not an ES import).
@@ -32,9 +33,9 @@ const { buildPurityReport, PINNED_PRODUCTION, VENDORED_SHA } = require('./money-
 
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
-// The pins snapshot (the 5 raw-byte module shas), loaded as DATA and sha-verified FIRST — a tampered or
+// The pins snapshot (the raw-byte money-module shas), loaded as DATA and sha-verified FIRST — a tampered or
 // code-bearing pins file fails the sha before JSON.parse (same posture as the slice freezes' loadContract).
-const PINS_SHA = '071ac8a38ed8f6c3904c374001b42fc26d70b8dc1e3d8b7ad16ab0c164656fde';
+const PINS_SHA = '663fdf7681feb02e722caba524682cf01e51f13ccdbb7db8d7002c1b1f554dec';
 function loadPins() {
   const bytes = fs.readFileSync(path.join(__dirname, 'money-freeze.pins.json'));
   assert.equal(sha256(bytes), PINS_SHA, 'money-freeze.pins.json byte-changed — the money freeze is pinned; re-pin + re-gate at HIGH effort');
