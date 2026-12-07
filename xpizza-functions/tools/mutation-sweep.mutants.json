@@ -21196,8 +21196,8 @@
   "id": "o1a-name-unique",
   "label": "T4: a taken branch name is accepted",
   "file": "branches/branch-store.js",
-  "from": "if (nm.stop) {",
-  "to": "if (false) {",
+  "from": "    if (await branchNameTaken(db, brandId, nameKey(draft.location_name), mapping.rid || null)) {",
+  "to": "    if (false) {",
   "kills_with": [
    "name unique within the brand"
   ],
@@ -21846,7 +21846,7 @@
   "id": "o1a-cli-resume-delete",
   "label": "CLI: resuming a draft delete reports a state of undefined and publishes",
   "file": "branches/branches-admin-core.js",
-  "from": "    if (rec.kind === 'delete_draft') { log(`branches-admin: ${id} resumed → draft deleted (its rid / name reservations released)`); return 0; }   // nothing to publish\n",
+  "from": "    if (rec.kind === 'delete_draft') { log(`branches-admin: ${id} resumed → draft deleted (its rid reservation released)`); return 0; }   // nothing to publish\n",
   "to": "",
   "kills_with": [
    "CLI-RESUME-DELETE"
@@ -21984,7 +21984,7 @@
   "id": "o1a-r3-guard-draft",
   "label": "r3 #1: no renew-and-verify right before the draft create (a stale creator resurrects a deleted draft)",
   "file": "branches/branch-store.js",
-  "from": "    if (!(await guard())) return LOST;   // RIGHT before the create (Codex r3 #1: a stale creator never resurrects a deleted draft)\n",
+  "from": "    if (!(await guard())) return LOST;   // RIGHT before the create\n",
   "to": "",
   "kills_with": [
    "RACE-R3-1B"
