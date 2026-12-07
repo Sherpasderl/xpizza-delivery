@@ -148,7 +148,8 @@ const openDisputeCore = merchant('openDispute', 'POST', async (deps, ctx, b, now
     return { payee: A.payee, charge_id: ch.charge_id, charge_week: A.week, order_id: ch.order_id, rid: ch.rid, amount_cents: ch.amount_cents,
       state: 'pending', eligibility, ...(typeof ev.stamp === 'string' && ev.stamp ? { driver_uid: ev.stamp } : {}),
       opened_at: t, opened_by: ctx.uid, opened_role: A.role, reason_code: inp.reason_code, ...(inp.note ? { note: inp.note } : {}),
-      ...(inp.photo_upload_id ? { photo_upload_id: inp.photo_upload_id } : {}), init_pending_since: t };
+      ...(inp.photo_upload_id ? { photo_upload_id: inp.photo_upload_id } : {}), init_pending_since: t,
+      review_since: t };   // Codex #710 P2: an INCOMPLETE dispute is in the admin review queue (init_done false) until completed
   });
   if (!out.created) return reply(409, { error: out.code === 'window_closed' ? 'window_closed' : 'already_disputed', ...(out.code === 'already_disputed' ? { state: out.state } : {}) });
   try { await finishOpen({ ...deps, clock }, id, false); } catch (e) { logCode(deps, 'dispute_complete_failed', e); try { await noteInitFailure(db, id, clock); } catch (e2) { logCode(deps, 'dispute_note_failed', e2); } }   // the worker repairs it; the dispute EXISTS, so the open still answers 200
@@ -179,7 +180,7 @@ async function completeTx(db, id, photo, resumed = null, repairClock = null) {
     if (cur === null) { outcome = 'not_found'; return null; }
     if (cur.state !== 'pending' || !(Number.isSafeInteger(cur.init_pending_since) || Number.isSafeInteger(cur.init_held_since))) { outcome = 'not_needed'; return undefined; }
     const n = { ...cur };
-    if (cur.eligibility === 'ok') { n.decide_by = (repairClock ? repairClock() : cur.opened_at) + SLA_MS; n.pending_by = n.decide_by; } else n.review_since = cur.opened_at;
+    if (cur.eligibility === 'ok') { n.decide_by = (repairClock ? repairClock() : cur.opened_at) + SLA_MS; n.pending_by = n.decide_by; delete n.review_since; } else n.review_since = cur.opened_at;
     n.init_done = true;
     if (cur.photo_upload_id && !isObj(cur.photo) && cur.photo_missing !== true) { if (photo) n.photo = photo; else n.photo_missing = true; }   // create-once
     if (resumed && Number.isSafeInteger(cur.init_held_since)) n.init_resumed = resumed;   // the owner who resumed it (the gate's verified actor)
@@ -189,18 +190,26 @@ async function completeTx(db, id, photo, resumed = null, repairClock = null) {
   });
   return outcome;
 }
-// a failed completion: the second failure moves the row OUT of init_pending_since into init_held_since (+ one alert)
+// a failed completion: the second failure moves the row OUT of init_pending_since into init_held_since (+ one alert).
+// rule 17 (Codex #710 P2): the create-once alert is written FIRST and only then does the row leave the retry index, so a crash or a failed
+// alert write leaves it in init_pending_since: the next failure re-alerts (idempotent) before the move. Never held without its alert.
 async function noteInitFailure(db, id, clock) {
-  let heldNow = false;
+  let due = false;
   await db.ref(pathOf(id)).transaction((cur) => {
     if (cur === null) return null;
-    if (cur.state !== 'pending' || !Number.isSafeInteger(cur.init_pending_since)) { heldNow = false; return undefined; }
+    if (cur.state !== 'pending' || !Number.isSafeInteger(cur.init_pending_since)) { due = false; return undefined; }
     const n = { ...cur, init_attempts: (Number.isSafeInteger(cur.init_attempts) ? cur.init_attempts : 0) + 1 };
-    heldNow = n.init_attempts >= 2;
-    if (heldNow) { delete n.init_pending_since; n.init_held_since = clock(); }
+    due = n.init_attempts >= 2;
     return n;
   });
-  if (heldNow) await alertOnce(db, `dispute_init_held_${id}`, { code: 'init_held', dispute_id: id, resume_with: RESUME_CLI }, clock());
+  if (!due) return;
+  await alertOnce(db, `dispute_init_held_${id}`, { code: 'init_held', dispute_id: id, resume_with: RESUME_CLI }, clock());
+  await db.ref(pathOf(id)).transaction((cur) => {
+    if (cur === null) return null;
+    if (cur.state !== 'pending' || !Number.isSafeInteger(cur.init_pending_since) || !(cur.init_attempts >= 2)) return undefined;
+    const n = { ...cur, init_held_since: clock() }; delete n.init_pending_since;
+    return n;
+  });
 }
 
 // ── disputePhotoStart (§2.8) — the SAME admission as the open (step 1), then ONE single-use signed create-only PUT ──
@@ -298,7 +307,6 @@ async function markPosted(db, id, opOutcome, clock) {
     if (conflict) n.held_conflict_since = clock(); else n.posted_at = clock();
     return n;
   });
-  if (conflict) await alertOnce(db, `dispute_credit_conflict_${id}`, { code: 'credit_conflict', dispute_id: id }, clock());
 }
 async function postOne({ db, clock }, id) {
   const rec = await val(db, pathOf(id));
@@ -306,6 +314,8 @@ async function postOne({ db, clock }, id) {
   if (clock() - rec.unposted_since > UNPOSTED_ALERT_MS) await alertOnce(db, `dispute_credit_unposted_${id}`, { code: 'credit_unposted', dispute_id: id }, clock());
   const { family: _f, ...body } = rec.credit.instruction;   // replayed from the FROZEN instruction, never re-derived
   const r = await OPS.createOp(db, 'dispute_credit', id, body);
+  // rule 17 (Codex #710 P2): a conflict's create-once alert FIRST; only then does markPosted clear unposted_since (a lost alert ⇒ retried next run)
+  if (r.outcome === 'conflict') await alertOnce(db, `dispute_credit_conflict_${id}`, { code: 'credit_conflict', dispute_id: id }, clock());
   await markPosted(db, id, r.outcome, clock);
   return r.outcome;
 }
@@ -380,6 +390,7 @@ const namesOf = async (db, d, brandName) => ({ order_ref: d.order_id, order_no: 
   branch_name: await PG.branchNameOf(db, d.rid) });
 const rowOf = async (db, id, d, brandName) => ({ dispute_id: id, payee: d.payee, order_id: d.order_id, ...(await namesOf(db, d, brandName)), rid: d.rid, amount_cents: d.amount_cents, state: d.state, eligibility: d.eligibility,
   review_since: Number.isSafeInteger(d.review_since) ? d.review_since : null,   // the review queue's own key (opened_at, or the SLA move time); decided ⇒ removed ⇒ null
+  init_done: d.init_done === true,   // false ⇒ an incomplete / held open in the review queue: not decidable until completed (Codex #710 P2)
   opened_at: d.opened_at, decide_by: Number.isSafeInteger(d.decide_by) ? d.decide_by : null, decided_at: Number.isSafeInteger(d.decided_at) ? d.decided_at : null,
   code: isObj(d.decision) && typeof d.decision.code === 'string' ? d.decision.code : null });
 const anyRow = async (q) => { const v = (await q.limitToFirst(1).once('value')).val(); return isObj(v) && Object.keys(v).length > 0; };

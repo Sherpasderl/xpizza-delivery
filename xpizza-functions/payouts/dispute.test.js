@@ -243,6 +243,35 @@ test('HELD-NOT-DECIDABLE + PENDING-NOT-DECIDABLE: an incomplete or held init ref
   assert.strictEqual(await DC.finishOpen(w.wdeps(), id), 'completed');
   assert.strictEqual((await decide(w, 'admin', id, 'lost', 'missing_item_confirmed')).status, 200, '🔴 HELD-NOT-DECIDABLE: decidable after the repair');
 });
+// Codex #710 P2: a REAL write failure on one alert leaf only (a db wrapper, the NAMES-ROWS-HEADER injection style)
+const alertFails = (db, prefix) => new Proxy(db, { get: (t, k) => (k === 'ref'
+  ? (p) => (typeof p === 'string' && p.startsWith(`dispatcher_alerts/${prefix}`) ? { transaction: async () => { throw Object.assign(new Error('unavailable'), { code: 'unavailable' }); } } : t.ref(p))
+  : (typeof t[k] === 'function' ? t[k].bind(t) : t[k])) });
+test('HELD-ALERT-DURABLE (rule 17, Codex #710 P2): the init_held alert is written BEFORE the row leaves the retry index; a lost alert write is retried by the next failure, never lost', async () => {
+  const k = killExisting();
+  const w = k.w = await dworld({ onTx: k.onTx });
+  k.on = true; const id = (await open(w, 'ownerX1', w.chargeOf('H1'))).body.dispute_id; k.on = false;   // the completion dies AND its note dies: attempts 0
+  await DC.noteInitFailure(w.db, id, () => w.c.t);   // failure 1
+  const alertId = `dispatcher_alerts/dispute_init_held_${id}`;
+  await assert.rejects(DC.noteInitFailure(alertFails(w.db, 'dispute_init_held_'), id, () => w.c.t));   // failure 2: the alert write fails
+  assert.deepStrictEqual([w.db.getAt(alertId), Number.isSafeInteger(row(w, id).init_pending_since), row(w, id).init_held_since],
+    [null, true, undefined], '🔴 HELD-ALERT-DURABLE: no alert ⇒ the row stays in the retry index (never held silently)');
+  await DC.noteInitFailure(w.db, id, () => w.c.t);   // the next failure (the worker repair fails again)
+  assert.ok(w.db.getAt(alertId) && Number.isSafeInteger(row(w, id).init_held_since) && row(w, id).init_pending_since === undefined, '🔴 HELD-ALERT-DURABLE: alerted, then held');
+});
+test('INCOMPLETE-IN-QUEUE (Codex #710 P2): an incomplete or held dispute is in the admin review queue (init_done false) and counts for has_pending; once repaired an ok dispute moves to pending', async () => {
+  const k = killExisting();
+  const w = k.w = await dworld({ onTx: k.onTx }); admins(w.db);
+  k.on = true; const id = (await open(w, 'ownerX1', w.chargeOf('H1'))).body.dispute_id; k.on = false;
+  const view = async (v) => (await DC.getDisputesCore(w.deps(), get('admin', { view: v }))).body;
+  const rv = await view('review');
+  assert.deepStrictEqual([(rv.rows || []).map((r) => [r.dispute_id, r.init_done]), (await view('nav')).has_pending], [[[id, false]], true], '🔴 INCOMPLETE-IN-QUEUE: in the review queue, not decidable yet');
+  await DC.noteInitFailure(w.db, id, () => w.c.t); await DC.noteInitFailure(w.db, id, () => w.c.t);
+  assert.deepStrictEqual((await view('review')).rows.map((r) => [r.dispute_id, r.init_done]), [[id, false]], '🔴 INCOMPLETE-IN-QUEUE: a held init stays in the queue');
+  assert.strictEqual(await DC.finishOpen(w.wdeps(), id), 'completed');
+  assert.deepStrictEqual([(await view('review')).rows.length, (await view('pending')).rows.map((r) => [r.dispute_id, r.init_done]), row(w, id).review_since],
+    [0, [[id, true]], undefined], '🔴 INCOMPLETE-IN-QUEUE: repaired ok ⇒ pending, out of review');
+});
 test('REPAIR-PAGE-2: 60 completed rows + 30 incomplete ⇒ all completed over runs (the index, never a full scan)', async () => {
   const w = await dworld();
   const base = (await opened(w)); const tmpl = row(w, base);
@@ -421,6 +450,20 @@ test('POST-CONFLICT + POST-CONFLICT-NO-STARVE: a conflicting op ⇒ held_conflic
   for (const k of conflicts) assert.ok(Number.isSafeInteger(row(w, k).held_conflict_since) && row(w, k).unposted_since === undefined && row(w, k).posted_at === undefined, `🔴 POST-CONFLICT ${k.slice(-2)}`);
   assert.ok(w.db.getAt(`dispatcher_alerts/dispute_credit_conflict_${conflicts[0]}`), 'one alert each');
   assert.strictEqual(typeof row(w, valid).posted_at, 'number', '🔴 POST-CONFLICT-NO-STARVE');
+});
+test('CONFLICT-ALERT-DURABLE (rule 17, Codex #710 P2): the credit_conflict alert is written BEFORE unposted_since is cleared; a lost alert write leaves the row in the poster index, the next run alerts and holds', async () => {
+  const w = await dworld(); admins(w.db);
+  const id = await opened(w);
+  w.c.t += H;
+  assert.strictEqual((await decide(w, 'admin', id, 'won', 'other_won', 'n')).status, 200);
+  // a won row whose deterministic op id already holds a DIFFERENT body (the POST-CONFLICT seed)
+  const k = `${'0'.repeat(62)}99`; const t = { ...row(w, id), unposted_since: row(w, id).decided_at }; delete t.posted_at; w.db.setAt(`${DM.ROOT}/${k}`, t);
+  await OPS.createOp(w.db, 'dispute_credit', k, { ...t.credit.instruction, family: undefined, source_ref: 'other' });
+  const alertId = `dispatcher_alerts/dispute_credit_conflict_${k}`;
+  await assert.rejects(DC.postOne({ db: alertFails(w.db, 'dispute_credit_conflict_'), clock: () => w.c.t }, k));
+  assert.deepStrictEqual([w.db.getAt(alertId), row(w, k).unposted_since, row(w, k).held_conflict_since], [null, t.unposted_since, undefined], '🔴 CONFLICT-ALERT-DURABLE: no alert ⇒ still unposted (in the poster index)');
+  await DC.runDisputeWorker(w.wdeps());
+  assert.ok(w.db.getAt(alertId) && Number.isSafeInteger(row(w, k).held_conflict_since) && row(w, k).unposted_since === undefined, '🔴 CONFLICT-ALERT-DURABLE: the next run alerts, then holds');
 });
 test('POST-ALERT-1H: unposted for more than an hour ⇒ one create-once alert', async () => {
   const w = await dworld(); admins(w.db);

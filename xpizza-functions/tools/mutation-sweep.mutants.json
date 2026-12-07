@@ -53122,7 +53122,7 @@
   "slice": "payouts-s10",
   "label": "poster marks before the op",
   "file": "payouts/dispute-core.js",
-  "from": "  const r = await OPS.createOp(db, 'dispute_credit', id, body);\n  await markPosted(db, id, r.outcome, clock);",
+  "from": "  const r = await OPS.createOp(db, 'dispute_credit', id, body);",
   "to": "  await markPosted(db, id, 'created', clock);\n  const r = await OPS.createOp(db, 'dispute_credit', id, body);",
   "command": [
    "node",
@@ -53791,5 +53791,80 @@
    "payouts/dispute.test.js"
   ],
   "kills_with": "🔴 RESUME-HELD: completed through finishOpen"
+ },
+ {
+  "id": "s10-73",
+  "slice": "payouts-s10",
+  "label": "the init hold moves the row out of the retry index BEFORE the alert",
+  "file": "payouts/dispute-core.js",
+  "from": "  if (!due) return;\n",
+  "to": "  if (!due) return;\n  await db.ref(pathOf(id)).update({ init_pending_since: null, init_held_since: clock() });\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^HELD-ALERT-DURABLE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 HELD-ALERT-DURABLE: no alert ⇒ the row stays in the retry index"
+ },
+ {
+  "id": "s10-74",
+  "slice": "payouts-s10",
+  "label": "the conflict clears unposted_since BEFORE the alert",
+  "file": "payouts/dispute-core.js",
+  "from": "  if (r.outcome === 'conflict') await alertOnce(db, `dispute_credit_conflict_${id}`, { code: 'credit_conflict', dispute_id: id }, clock());\n  await markPosted(db, id, r.outcome, clock);",
+  "to": "  await markPosted(db, id, r.outcome, clock);\n  if (r.outcome === 'conflict') await alertOnce(db, `dispute_credit_conflict_${id}`, { code: 'credit_conflict', dispute_id: id }, clock());",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CONFLICT-ALERT-DURABLE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 CONFLICT-ALERT-DURABLE: no alert ⇒ still unposted"
+ },
+ {
+  "id": "s10-75",
+  "slice": "payouts-s10",
+  "label": "an incomplete open is not in the review queue",
+  "file": "payouts/dispute-core.js",
+  "from": "init_pending_since: t,\n      review_since: t };",
+  "to": "init_pending_since: t };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^INCOMPLETE-IN-QUEUE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 INCOMPLETE-IN-QUEUE: in the review queue, not decidable yet"
+ },
+ {
+  "id": "s10-76",
+  "slice": "payouts-s10",
+  "label": "a completed ok dispute stays in the review queue",
+  "file": "payouts/dispute-core.js",
+  "from": "n.pending_by = n.decide_by; delete n.review_since; }",
+  "to": "n.pending_by = n.decide_by; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^INCOMPLETE-IN-QUEUE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 INCOMPLETE-IN-QUEUE: repaired ok ⇒ pending, out of review"
+ },
+ {
+  "id": "s10-77",
+  "slice": "payouts-s10",
+  "label": "the queue row hides that the open is incomplete",
+  "file": "payouts/dispute-core.js",
+  "from": "  init_done: d.init_done === true,   // false ⇒",
+  "to": "  init_done: true,   // false ⇒",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^INCOMPLETE-IN-QUEUE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 INCOMPLETE-IN-QUEUE: in the review queue, not decidable yet"
  }
 ]
