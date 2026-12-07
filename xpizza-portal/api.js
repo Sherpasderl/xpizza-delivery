@@ -117,10 +117,10 @@ export const getDeliveryPricingRaw = ({ token, assertLive }) => rawCall('getDeli
 export const setDeliveryPricingRaw = ({ token, assertLive, body }) => rawCall('setDeliveryPricing', { body, token, assertLive });
 // «Entrega con PIN» (G6 r1 §2.8; 5f V-6 delivery-pin-admin.js) — RAW outcomes, as Envío: pin-logic.js classifyPost / classifyRecovery decide
 // «Restaurantes» (G6-a; PLAN-portal-g6-sherpa-admin r1–r3) — 5f's admin cores, RAW outcomes like Envío / PIN: restaurantes-logic.js
-// classify decides. The names are ONE fixed list (the write boundary); the wire is PROVISIONAL until 5f's S1/S4/S5 land.
+// classify decides. The names are ONE fixed list (the write boundary); S1 reads + S2 config writes are 5f's (13a55a2ed); S3–S5 PROVISIONAL.
 const ADMIN_FNS = Object.freeze(['adminListBrands', 'adminGetBrand', 'adminGetReadiness', 'adminCreateBrand', 'adminMarkOwnerInviteSent',
   'adminResendOwnerInvite', 'adminActivateBrand', 'adminDeactivateBrand', 'adminDeleteDraftBrand', 'adminRename',
-  'adminInitConfig', 'adminSetConfigSection']);
+  'adminInitConfig', 'adminSetConfigSection', 'adminPublishConfig']);
 export function adminRaw(fn, { params, body, token, assertLive } = {}) {
   if (!ADMIN_FNS.includes(fn)) throw new Error('bad_admin_function');
   return rawCall(fn, { params, body, token, assertLive });

@@ -45,6 +45,7 @@ const I = Object.freeze({
   tag: ['M20 12l-8 8-9-9V4h7l10 8z', { tag: 'circle', cx: 7.5, cy: 7.5, r: 1.5 }],
   cog: [{ tag: 'circle', cx: 12, cy: 12, r: 3 }, 'M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1'],
   alert: ['M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z', 'M12 9v4M12 17h.01'],
+  alertc: [{ tag: 'circle', cx: 12, cy: 12, r: 9 }, 'M12 8v5M12 16h.01'],
   clock: [{ tag: 'circle', cx: 12, cy: 12, r: 10 }, 'M12 6v6l4 2'],
   phone: [{ tag: 'rect', x: 7, y: 2, width: 10, height: 20, rx: 2 }, 'M12 18h.01'],
   link: ['M10 14a4 4 0 0 1 0-5.6l2.4-2.4a4 4 0 0 1 5.6 5.6L17 12.6', 'M14 10a4 4 0 0 1 0 5.6l-2.4 2.4a4 4 0 0 1-5.6-5.6L7 11.4'],
@@ -116,11 +117,13 @@ function box(cls, iconKey, title, detail, actions) {
   if (actions && actions.length) { const a = el('div', 'rs-acts'); a.append(...actions); t.append(a); }
   b.append(t); return b;
 }
-function refuseBox(title, detail, actions) {
-  const b = el('div', 'rs-refuse'); b.append(ic('alert'));
-  const s = el('span'); s.append(el('b', null, title), document.createTextNode(detail || ''));
-  if (actions && actions.length) { const a = el('div', 'rs-acts'); a.append(...actions); s.append(a); }
-  b.append(s); return b;
+// crop W4W2U8Jd draws two forms: frames B/C (lists) — the triangle, the actions BELOW the text; frame A (publish failed, `beside`) —
+// alert-circle, the actions BESIDE the text (right at desktop, indented at their natural width on a phone). D2, advisor 12-06.
+function refuseBox(title, detail, actions, beside = false) {
+  const b = el('div', `rs-refuse${beside ? ' rs-beside' : ''}`); b.append(ic(beside ? 'alertc' : 'alert'));
+  const s = el('span'); s.append(el('b', null, title), document.createTextNode(detail || '')); b.append(s);
+  if (actions && actions.length) { const a = el('div', 'rs-acts'); a.append(...actions); (beside ? b : s).append(a); }
+  return b;
 }
 function backLink(onClick) { const b = button('rs-back', null, onClick); b.append(ic('back'), document.createTextNode('Restaurantes')); return b; }
 function card(title, hint, ...kids) {
@@ -425,13 +428,16 @@ async function loadDetail({ keepRefusal = false } = {}) {
   const data = k.kind === 'committed' ? L.parseDetail(k.body) : null;
   if (!data) { if (!d.data) d.status = 'unavailable'; render(); return; }
   d.data = data; d.status = 'ready'; if (!keepRefusal) d.refusal = null;
+  for (const b of data.branches) if (founding(b)) d.ticked.add(b.rid);   // «Primera sucursal · siempre incluida»: always in the open set
   if (!d.ticked.size) { const o = data.branches.filter(openable); if (o.length === 1) d.ticked.add(o[0].rid); }
   render();
   if (data.brand.chip !== 'active') loadReadiness();
 }
-// codex #635-5: S1 sorts branches by rid, so array order says nothing about which branch came first. No branch is locked or labelled
-// «Primera sucursal» until 5f exposes an authoritative field; a brand with exactly ONE openable branch has it pre-ticked (nothing to choose).
+// codex #635-5: S1 sorts branches by rid, so array order says nothing about which branch came first. The founding branch is the
+// server's is_founding (5f S2: the brand record's founding_rid, until the first activation) — locked and ticked (frames 9/10/12) once
+// it can open; a brand with exactly ONE openable branch has it pre-ticked (nothing to choose).
 const openable = (b) => b.lifecycle === 'staged' || b.lifecycle === 'inactive' || b.lifecycle === 'active';
+const founding = (b) => b.is_founding === true && openable(b);
 async function loadReadiness(prevRows = null) {
   const d = S.detail; if (!d || !d.data) return;
   const g = snap();
@@ -542,13 +548,13 @@ async function resend() {
 function ticks(data) {
   const d = S.detail; const w = el('div', 'rs-ticks');
   data.branches.forEach((b, i) => {
-    const can = openable(b);
-    const on = can && d.ticked.has(b.rid);
+    const can = openable(b); const lock = founding(b);
+    const on = can && (lock || d.ticked.has(b.rid));
     const row = el('div', 'rs-tick');
-    const cb = button(`rs-cb${on ? ' rs-on' : ''}`, null, !can ? null : () => { if (d.ticked.has(b.rid)) d.ticked.delete(b.rid); else d.ticked.add(b.rid); d.confirm = null; d.ready = null; render(); loadReadiness(); });
+    const cb = button(`rs-cb${on ? ' rs-on' : ''}${lock ? ' rs-lock' : ''}`, null, !can || lock ? null : () => { if (d.ticked.has(b.rid)) d.ticked.delete(b.rid); else d.ticked.add(b.rid); d.confirm = null; d.ready = null; render(); loadReadiness(); });
     const box2 = el('i'); if (on) box2.append(ic('check')); cb.append(box2); cb.setAttribute('aria-pressed', String(on)); cb.setAttribute('aria-label', b.name);
-    if (!can) cb.disabled = true;
-    const t = el('span', 'rs-t'); t.append(el('b', null, b.name), el('s', null, on ? 'Se abre con la marca' : can ? 'Se puede abrir con la marca' : 'Sin ubicación · se puede abrir después'));
+    if (!can || lock) cb.disabled = true;
+    const t = el('span', 'rs-t'); t.append(el('b', null, b.name), el('s', null, lock ? 'Primera sucursal · siempre incluida' : on ? 'Se abre con la marca' : can ? 'Se puede abrir con la marca' : 'Sin ubicación · se puede abrir después'));
     row.append(cb, t); w.append(row);
   });
   return w;
@@ -863,10 +869,9 @@ function watchPublication(r, t) {
   setTimeout(tick, 5000);
 }
 
-// ── «Configuración de plataforma» (G6-c frames 1, 3, 4 + G6-e E5) — PROVISIONAL wire (5f S1 read firm; S2 writers firm on body +
-// refusals, never on the success body: every write is followed by a re-read). Rewards is B6 and undecided: no row is drawn for it
-// in the dark build (no value exists to show; rule 8). The live WhatsApp preview lands with the shared-bodies slice (advisor 12-02).
-// «Publicar ahora» is inert until 5f's adminPublishConfig shapes arrive (advisor 12-03).
+// ── «Configuración de plataforma» (G6-c frames 1, 3, 4 + G6-e E5) — wire = 5f S2 (13a55a2ed): every write is followed by a re-read.
+// Rewards is B6 and undecided: no row is drawn for it in the dark build (no value exists to show; rule 8). The live WhatsApp preview
+// stays PARKED (advisor 12-04). «Publicar ahora» = adminPublishConfig; its projection_conflict box is crop W4W2U8Jd frame A (owner 12-05).
 function openConfig() {
   const d = S.detail; if (!d || !d.data) return;
   bump();
@@ -918,7 +923,7 @@ function renderConfig(rs) {
   else if (c.refusal) { const [t, s] = L.saveRefusalCopy(c.refusal); rs.append(refuseBox(t, s)); }
   const sect = el('div', 'rs-sect'); sect.append(el('h2', null, 'Por sucursal'), el('span', 'rs-cnt', L.countText(c.branches.length))); rs.append(sect);
   const seg = el('div', 'rs-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Sucursal');
-  c.branches.forEach((b, i) => { const x = button(i === c.at ? 'rs-segon' : null, b.name, () => { if (c.phase === 'sending') return; c.at = i; c.refusal = null; render(); }); x.setAttribute('aria-pressed', String(i === c.at)); seg.append(x); });
+  c.branches.forEach((b, i) => { const x = button(i === c.at ? 'rs-segon' : null, b.name, () => { if (c.phase === 'sending') return; c.at = i; c.refusal = null; c.pubFail = null; render(); }); x.setAttribute('aria-pressed', String(i === c.at)); seg.append(x); });
   const sw = el('div', 'rs-segwrap'); sw.append(el('span', 'rs-lab', 'Sucursal'), seg); rs.append(sw);
   const b = c.branches[c.at]; const st = CL.configStateOf(b && b.config);
   if (st.kind === 'first') {
@@ -934,14 +939,19 @@ function renderConfig(rs) {
   } else if (st.kind === 'unknown') {
     rs.append(refuseBox('No pudimos leer la configuración de esta sucursal', 'Volvé a intentar.', [btn('', COPY.retry, () => { const g = snap(); rereadConfig(g, c).then((ok) => { if (ok) render(); }); }, 'refresh')]));
   } else {
-    const s = el('div', `rs-cstatus ${st.kind === 'published' ? 'rs-mint' : 'rs-lav'}`); s.append(ic(st.kind === 'published' ? 'check' : 'clock'));
-    const x = el('div'); x.append(el('b', null, st.kind === 'published' ? `Publicado · Versión ${st.rev}` : `Cambios sin publicar · Versión ${st.rev}`), el('span', 'rs-sub', st.kind === 'published' ? 'La app usa esta versión.' : 'La app todavía usa la versión anterior.'));
-    s.append(x);
-    if (st.kind === 'unpublished') { const p = btn('', 'Publicar ahora', null, 'refresh'); p.disabled = true; s.append(p); }   // inert until adminPublishConfig (5f S2)
+    const line = CL.statusLine(b.config, Date.now());   // G6-c frame 1 + crop, drawn literally (advisor 12-05)
+    const s = el('div', `rs-cstatus${line.kind === 'unpublished' ? ' rs-drift' : ''}`);
+    const cs = el('span'); const ch = chip({ cls: line.chip[0], label: line.chip[1] }); ch.prepend(el('i', `rs-cdot rs-cdot-${line.chip[0]}`)); cs.append(ch);   // the drawn dot (D1)
+    const v = el('span'); v.append(el('b', null, line.version)); if (line.sub) v.append(document.createTextNode(' '), el('span', 'rs-sub', line.sub));
+    s.append(cs, v);
+    if (line.kind === 'unpublished') { const sending = c.phase === 'sending' && c.sent && c.sent.kind === 'publish'; const p = button('rs-act', null, sending ? null : publishNow); p.append(document.createTextNode('Publicar ahora '), ic('chev')); p.disabled = sending; s.append(p); }
     rs.append(s);
+    if (c.pubFail === b.rid && line.kind === 'unpublished') rs.append(refuseBox(`No se pudo publicar la versión${NB}${st.rev}`, 'Los cambios están guardados, pero la app no usa esta versión. Probá de nuevo.', [btn('', 'Volver a intentar', publishNow, 'refresh')], true));
     const wa = CL.waRowParts(b.config.whatsapp_copy);
     const v1 = el('span', 'rs-crv'); v1.append(document.createTextNode('Emoji de los productos '), el('em', null, wa.items)); if (READY_LINE_SHOWN) v1.append(document.createTextNode(' · '), el('q', null, wa.ready)); if (wa.ack) v1.append(document.createTextNode(' · respuesta '), el('em', null, wa.ack));
     rs.append(cfgRow('Mensajes de WhatsApp', 'Lo que lee el cliente', v1, () => cfgMode('wa')), cfgRow('Tiempo listo', `Base del «listo en N${NB}min»`, el('span', 'rs-crv', CL.rtRowText(b.config.ready_time)), () => cfgMode('rt')));
+    // G6-c frame 1: the drawn footnote under the rows (missed at G6-a; advisor 12-06, rule 14) — the same quiet foot as the unset branch
+    const foot = el('div', 'rs-cfoot'); foot.append(el('span', 'rs-cfn', 'Cada cambio se guarda como una versión nueva y se publica a la app en el mismo paso. Si algo queda sin publicar, acá lo ves y lo publicás.')); rs.append(foot);
   }
   if (c.toast) { const t = el('div', 'toast rs-toast show'); t.setAttribute('role', 'status'); t.append(ic('check'), document.createTextNode(c.toast)); rs.append(t); }
 }
@@ -1063,6 +1073,36 @@ async function saveSection() {
   }
   if (g.alive() && S.config === c) await settleConfig(g, c, c.sent);
 }
+// «Publicar ahora» (5f S2 adminPublishConfig { rid, expected_rev } → 200 | 409 stale | projection_conflict | init_required | source_invalid
+// | 404 not_found | 503 audit_voided). The source is not changed; the page re-reads after every answer. stale (someone saved after the read,
+// or the source moved mid-publish) ⇒ the approved stale box; projection_conflict ⇒ crop W4W2U8Jd frame A, «Volver a intentar» re-sends
+// with the re-read rev; a lost answer ⇒ the read decides (settleConfig), never a blind resend.
+async function publishNow() {
+  const c = S.config; if (!c || c.phase === 'sending') return;
+  const b = c.branches[c.at]; if (!b || !b.config) return;
+  const body = { rid: b.rid, expected_rev: b.config.source_rev };
+  c.phase = 'sending'; c.sent = { kind: 'publish', body }; c.refusal = null; c.pubFail = null; render();
+  const g = snap();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let res; try { res = await call('adminPublishConfig', g, { body }); } catch (_) { return; }
+    if (!g.alive() || S.config !== c) return;
+    const k = L.classify(res);
+    if (k.kind === 'forbidden') { forbid(); return; }
+    if (k.kind === 'retry') continue;   // audit_voided: nothing projected; the SAME request
+    if (k.kind === 'unknown') break;    // the read decides
+    if (k.kind === 'refused' && k.code === 'not_found') { c.phase = null; leaveConfig(); return; }
+    await rereadConfig(g, c);
+    if (!g.alive() || S.config !== c) return;
+    if (k.kind === 'refused') {   // stale ⇒ the approved stale box (its code); init_required / source_invalid ⇒ the re-read shows the state
+      c.phase = null; c.confirm = false;
+      if (k.code === 'projection_conflict') c.pubFail = body.rid;
+      else if (k.code !== 'init_required' && k.code !== 'source_invalid') c.refusal = k.code;
+      render(); return;
+    }
+    c.phase = null; render(); return;   // committed: the read shows «Publicado»
+  }
+  if (g.alive() && S.config === c) await settleConfig(g, c, c.sent);
+}
 function cfgSaved(c, text) { c.phase = null; c.mode = 'overview'; c.confirm = false; c.draft = null; c.refusal = null; c.toast = text; render(); setTimeout(() => { if (S.config === c) { c.toast = null; render(); } }, 4000); }
 // codex #635-2 / #637-1/2: a config write whose answer never arrived (lost, or the page was left mid-write). The page stays held until
 // the read's answer is applied: ours landed ⇒ saved; the rev moved ⇒ someone else saved — stale, the old draft is dropped and NEVER
@@ -1071,7 +1111,9 @@ async function settleConfig(g, c, sent) {
   const read = await rereadConfig(g, c);
   if (!g.alive() || S.config !== c) return;
   const now = read && sent ? c.branches.find((x) => x.rid === sent.body.rid) : null;
-  if (now && sent.kind === 'section') {
+  if (now && sent.kind === 'publish') {
+    if (!now.config || now.config.source_rev !== sent.body.expected_rev) { cfgStale(c, 'stale'); return; }   // the source moved: never resent
+  } else if (now && sent.kind === 'section') {
     if (CL.sectionLanded(now.config, sent.section, sent.body.value)) { cfgSaved(c, 'Cambios guardados'); return; }
     if (!now.config || now.config.source_rev !== sent.body.expected_rev) { cfgStale(c, 'stale'); return; }
   } else if (now) {

@@ -16,6 +16,10 @@ const SRC = require('./platform-config/source');
 const G = require('./platform-config/generate');
 const { adminEndpoint } = require('./admin/endpoint');
 const READS = require('./admin/brand-reads');
+const CONFIG = require('./admin/config-writes');   // G6 S2 (5f 13a55a2ed): the config writes and «Publicar ahora»
+const BRANCH = require('./admin/branch-writes');   // G6 S2: materialize / set-location
+const { draftTokenOf } = require('./test/_draft-token');
+const { projectionRef } = require('./platform-config/projection');
 
 const NOW = 1_800_000_000_000;
 const DAY = { open: true, start: '11:00', end: '22:00' };
@@ -23,7 +27,8 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
 const BOUNDS = { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 };
 const LOC = { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' };
 const CLI = { kind: 'cli', operator: 'tb-operator' };
-const TOKENS = { 'TK-test': { uid: 'tbadmin' }, 'TK-merchant': { uid: 'ownerAA' } };
+// the admin's token carries a display name: S2 stamps it on a save (config.saved_by, NFKC-normalized by the endpoint)
+const TOKENS = { 'TK-test': { uid: 'tbadmin', name: 'Daniel R.' }, 'TK-merchant': { uid: 'ownerAA' } };
 const verifyIdToken = async (t) => { if (!TOKENS[t]) throw new Error('bad'); return TOKENS[t]; };
 const must = (r, what) => { if (!r || r.ok !== true) throw new Error(`world setup — ${what}: ${JSON.stringify(r)}`); return r; };
 
@@ -53,25 +58,36 @@ export function realWorld() {
   let T = NOW; let D = 0;
   const draftIn = (brandId, name) => ({ brand_id: brandId, location_name: name, phone: '+50499990000', hours: H7, prep_default_min: 20 });
   const eps = { adminListBrands: adminEndpoint(READS.ENDPOINTS.adminListBrands), adminGetBrand: adminEndpoint(READS.ENDPOINTS.adminGetBrand) };
+  for (const e of [...Object.values(CONFIG.ENDPOINTS), ...Object.values(BRANCH.ENDPOINTS)]) eps[e.name] = adminEndpoint(e);
+  let K = 0; const newAuditKey = () => `key${String(++K).padStart(17, '0')}`;   // deterministic audit keys per world (as admin-writes.test.js)
   const w = {
     db, fs, FNS: Object.keys(eps),
     async brand(brandId, name, branch = 'Centro') { return must(await S.createBrandWithDraft(db, { brandId, brandName: name, input: draftIn(brandId, branch), opId: `op_${brandId}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `create ${brandId}`).rid; },
     CAP: READS.CAP,
     // a further branch of an existing brand, from the REAL create_draft (it counts in branches.total; its op-id mapping is what the cap bounds)
     async draft(brandId, name) { return must(await S.createDraft(db, { input: draftIn(brandId, name), opId: `op_${brandId}_d${++D}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `draft ${name}`).rid; },
-    async materialize(rid) { must(await S.materializeBranch(db, { rid, location: LOC, now: ++T, clock: () => T }), `materialize ${rid}`); },
+    async materialize(rid) { must(await S.materializeBranch(db, { rid, token: await draftTokenOf(db, rid), location: LOC, now: ++T, clock: () => T }), `materialize ${rid}`); },
     async owner(brandId, uid, name = 'Dueña Uno') { must(await R.mutateRoster({ db, now: () => ++T }, brandId, CLI, { type: 'bootstrap_owner', uid, profile: { name, email: `${uid}@tb.example` } }), `owner ${uid}`); },
     async manager(brandId, ownerUid, uid, rids) { must(await R.mutateRoster({ db, now: () => ++T }, brandId, { kind: 'owner', uid: ownerUid }, { type: 'grant_manager', uid, rids }), `manager ${uid}`); },
     async configure(rid, { whatsapp_copy, ready_time }, { generate = true } = {}) {
       await SRC.writePlatformSource(fs, rid, { whatsapp_copy, rewards: null, ready_time }, { expectedVersion: null, by: 'tb-operator', now: ++T });
       if (generate) { const g = await G.generatePlatformConfig({ fs, db, now: ++T }, rid); if (g.outcome !== 'written') throw new Error(`world setup — generate ${rid}`); }
     },
+    // another admin's save of one section, by the REAL source writer (S2's merge), unpublished unless asked
+    async save(rid, section, value, { generate = false, byName = 'Ana M.' } = {}) {
+      const cur = await SRC.readPlatformSource(fs, rid);
+      const r = await SRC.mergePlatformSection(fs, rid, section, value, { expectedVersion: cur.version, by: 'sherpa-admin', byName, now: ++T });
+      if (generate) await G.generatePlatformConfig({ fs, db, now: ++T }, rid);
+      return r.version;
+    },
+    // something wrote the projection OUTSIDE the generator: the same version, other fields (the generator's own `conflict` case)
+    async tamperProjection(rid) { const p = (await projectionRef(db, rid).once('value')).val(); await projectionRef(db, rid).set({ ...p, fields: { ...p.fields, ready_time: { cold_start_min: 99, has_items_schema: true } } }); },
     async invalid(brandId) { await db.ref(`brands/${brandId}`).set({ name: 7 }); },   // a record the brand validator refuses
     // the portal's transport: (fn, body, token) → { status, body } from the REAL endpoint wrapper (POST, Bearer, strict body)
     async call(fn, body, token = 'TK-test') {
       const ep = eps[fn]; if (!ep) return null;
       const req = { method: 'POST', get: (h) => (String(h).toLowerCase() === 'authorization' ? `Bearer ${token}` : null), body };
-      return ep({ db, fs, verifyIdToken, now: () => NOW }, req);
+      return ep({ db, fs, verifyIdToken, now: () => NOW, newAuditKey }, req);
     },
   };
   return w;

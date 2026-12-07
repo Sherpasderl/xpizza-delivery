@@ -626,18 +626,28 @@ test('#635-4: 51 brands from the REAL writer ⇒ both S1 pages are read in order
   assert.equal(P.host().querySelector('.rs .rs-sect .rs-cnt').textContent, '51 restaurantes');
 });
 
-test('#635-5: the founding branch is never inferred from order — «Zeta» created first, then «Alfa»: no lock, no «Primera sucursal», Alfa can be ticked', async () => {
+test('#635-5 → S2 is_founding: the founding branch comes from the server, never from order — «Zeta» created first, «Alfa» sorts first: Zeta is locked «Primera sucursal · siempre incluida» and always opens; Alfa is a normal choice', async () => {
   const w = realWorld();
   const z = await w.brand('zf', 'Zeta Foods', 'Zeta'); await w.materialize(z);
   const a = await w.draft('zf', 'Alfa'); await w.materialize(a);
   const P = await page({ srv: server(null, { real: w }) });
   await P.signIn(); await P.open(); await settle(60);
   [...P.host().querySelectorAll('.rs-q')][0].click(); await settle(80);
-  assert.ok(!P.text().includes('Primera sucursal'), 'no «Primera sucursal» anywhere');
-  assert.equal(P.host().querySelector('.rs .rs-cb.rs-lock'), null, 'no locked branch');
-  const alfa = [...P.host().querySelectorAll('.rs .rs-tick')].find((t) => t.textContent.includes('Alfa'));
-  assert.ok(alfa, 'premise: Alfa is listed'); const cb = alfa.querySelector('.rs-cb');
-  assert.equal(cb.disabled, false, 'Alfa is a normal choice'); assert.equal(cb.getAttribute('aria-pressed'), 'false');
+  const row = (n) => [...P.host().querySelectorAll('.rs .rs-tick')].find((t) => t.textContent.includes(n));
+  const zeta = row('Zeta'); const alfa = row('Alfa');
+  assert.ok(zeta && alfa, 'premise: both listed');
+  assert.ok(P.host().querySelectorAll('.rs .rs-tick')[0] === alfa, 'premise: S1 sorts by rid, so Alfa is drawn first');
+  const zc = zeta.querySelector('.rs-cb');
+  assert.ok(zc.classList.contains('rs-lock') && zc.classList.contains('rs-on'), 'Zeta: locked and ticked (frames 9/10/12)');
+  assert.equal(zc.disabled, true); assert.equal(zc.getAttribute('aria-pressed'), 'true');
+  assert.equal(zeta.querySelector('s').textContent, 'Primera sucursal · siempre incluida');
+  zc.click(); await settle(20);
+  assert.equal(zeta.isConnected ? zeta.querySelector('.rs-cb').getAttribute('aria-pressed') : row('Zeta').querySelector('.rs-cb').getAttribute('aria-pressed'), 'true', 'a click never unticks it');
+  const ac = row('Alfa').querySelector('.rs-cb');
+  assert.equal(ac.disabled, false, 'Alfa is a normal choice'); assert.equal(ac.getAttribute('aria-pressed'), 'false'); assert.ok(!ac.classList.contains('rs-lock'));
+  assert.equal(P.host().querySelectorAll('.rs .rs-cb.rs-lock').length, 1, 'one founding branch');
+  const last = P.n('adminGetReadiness').at(-1);
+  assert.deepEqual(last ? last.body.open : null, [z], 'the readiness check carries the founding branch');
 });
 
 test('#635-6: a config refusal keeps its code — brand_closing shows its own copy, an unknown code the family «No se pudo guardar», never «Alguien más guardó antes»', async () => {
@@ -857,6 +867,8 @@ test('#637-3: a failed FIRST load shows «No pudimos cargar los restaurantes» w
   const box = P.host().querySelector('.rs .rs-refuse');
   assert.ok(box, 'the rose refuse box');
   assert.equal(box.querySelector('b').textContent, 'No pudimos cargar los restaurantes');
+  assert.ok(!box.classList.contains('rs-beside') && !box.querySelector(':scope > svg circle'), 'crop frame B: the triangle form, not frame A\'s');
+  assert.ok(box.querySelector(':scope > span > .rs-acts'), 'crop frame B: «Reintentar» sits BELOW the text, inside it');
   assert.ok(box.textContent.includes('Revisá tu internet y volvé a intentar.'));
   assert.ok(!/escribinos/i.test(P.text()));
 });
@@ -951,7 +963,7 @@ test('[PROVISIONAL] frame 1: a configured branch shows «Publicado · Versión N
   const P = await page({ srv: server(seedCfg) });
   await P.signIn(); await P.open(); await openConfigOf(P);
   assert.deepEqual(segBtns(P).map((b) => b.textContent), ['Centro', 'Col. Trejo']);
-  assert.ok(P.text().includes('Publicado · Versión 1'));
+  assert.deepEqual([statusOf(P).chip, statusOf(P).version], ['Publicado', `Versión${NB}1`]);
   assert.ok(P.text().includes('18 min de base · predicción por producto activada'));
   assert.equal(P.host().querySelectorAll('.rs .rs-crow').length, 2);
   segBtns(P)[1].click(); await settle(5);
@@ -985,7 +997,7 @@ test('[PROVISIONAL] frame 3: a section save sends ONE whole section bound to the
   assert.ok(P.host().querySelector('.rs .rs-dchip.rs-chg'), 'the changed phrase is marked');
   byText(P, '.rs .btn', 'Guardar').click(); await settle(60);
   assert.deepEqual(P.n('adminSetConfigSection')[0].body, { rid: 'pdv_c', section: 'whatsapp_copy', value: { ...WA, items_emoji: '🍕🔥' }, expected_rev: 1 });   // ready_line passes through unchanged
-  assert.ok(P.text().includes('Publicado · Versión 2'));
+  assert.deepEqual([statusOf(P).chip, statusOf(P).version], ['Publicado', `Versión${NB}2`]);
   [...P.host().querySelectorAll('.rs .rs-crow')][1].click(); await settle(5);
   byText(P, '.rs .step button', '+').click(); await settle(2);
   P.host().querySelector('#cfg-next').click(); await settle(5);
@@ -996,17 +1008,117 @@ test('[PROVISIONAL] frame 3: a section save sends ONE whole section bound to the
   assert.ok(P.text().includes('25 min de base'), 'the fresh version shows; the draft is not kept');
 });
 
-test('[PROVISIONAL] committed_publication_deferred ⇒ saved, the overview reads «Cambios sin publicar» and «Publicar ahora» is inert (no callable yet)', async () => {
-  const srv = server(seedCfg); srv.f.seed.publishNow(false);
+// ── G6 S2 wire (5f 13a55a2ed, advisor 12-05): «Publicar ahora», the status line, the founding branch — on 5f's REAL endpoints ──────
+// the status line as drawn (G6-c frame 1): the chip, «Versión N», the sub-line, and «Publicar ahora» only on the drift line
+function statusOf(P) {
+  const s = P.host().querySelector('.rs .rs-cstatus'); if (!s) return null;
+  const chipEl = s.querySelector('.rs-chip'); const v = s.querySelector('b'); const sub = s.querySelector('.rs-sub'); const pub = byText(P, '.rs .rs-cstatus .rs-act', 'Publicar ahora');
+  return { chip: chipEl ? chipEl.textContent.trim() : null, version: v ? v.textContent : null, sub: sub ? sub.textContent : null, drift: s.classList.contains('rs-drift'), pub };
+}
+async function realConfig({ generate = true, before = null } = {}) {
+  const w = realWorld();
+  const c = await w.brand('pdv', 'Pizzería Del Valle', 'Centro'); await w.materialize(c);
+  await w.configure(c, { whatsapp_copy: WA, ready_time: RT }, { generate });
+  if (before) await before(w, c);
+  const srv = server(null, { real: w });
   const P = await page({ srv });
-  await P.signIn(); await P.open(); await openConfigOf(P);
-  [...P.host().querySelectorAll('.rs .rs-crow')][1].click(); await settle(5);
-  byText(P, '.rs .step button', '−').click(); await settle(2);
+  await P.signIn(); await P.open(); await settle(60); await openConfigOf(P); await settle(30);
+  return { w, c, srv, P };
+}
+test('[S2 REAL] a source never projected: the drift line «Cambios sin publicar · Versión 1 · guardada …» (no «la app sigue usando»); «Publicar ahora» sends ONE write bound to the rev read ⇒ «Publicado»', async () => {
+  const { c, srv, P } = await realConfig({ generate: false });
+  const s = statusOf(P);
+  assert.deepEqual([s.chip, s.version, s.drift], ['Cambios sin publicar', `Versión${NB}1`, true]);
+  const G = gate(); srv.fault.adminPublishConfig = [() => G.wait()];
+  assert.match(s.sub, /^· guardada el [^·]+$/, 'never projected ⇒ only the «guardada» phrase (advisor 12-05); the drift line names nobody (drawn literally)');
+  assert.ok(s.pub && !s.pub.disabled, '«Publicar ahora» is live');
+  s.pub.click(); await settle(2);
+  assert.equal(P.reg().canLeave(), false, 'the page is held while the publish is out');
+  assert.equal(statusOf(P).pub.disabled, true, 'no second publish while one is out');
+  G.open(); await settle(60);
+  assert.deepEqual(P.n('adminPublishConfig').map((x) => x.body), [{ rid: c, expected_rev: 1 }]);
+  const t = statusOf(P);
+  assert.deepEqual([t.chip, t.version, t.drift, t.pub], ['Publicado', `Versión${NB}1`, false, undefined]);
+  assert.match(t.sub, /^· guardada por Sherpa el .+ · la app usa esta versión$/, 'no saved_by (the CLI writer) ⇒ «Sherpa»');
+  assert.equal(P.reg().canLeave(), true);
+});
+test('[S2 REAL] published_rev (5f 13a55a2ed): another admin\'s unpublished save ⇒ «Versión 2 · guardada … · la app sigue usando la versión 1», no name on the drift line', async () => {
+  const { P } = await realConfig({ before: (w, rid) => w.save(rid, 'ready_time', { cold_start_min: 25, has_items_schema: true }) });
+  const s = statusOf(P);
+  assert.deepEqual([s.chip, s.version, s.drift], ['Cambios sin publicar', `Versión${NB}2`, true]);
+  assert.match(s.sub, new RegExp(`^· guardada el [^·]+ · la app sigue usando la versión${NB}1$`));
+  assert.ok(!s.sub.includes('Ana'), 'the drift line names nobody (drawn literally)');
+});
+test('[S2 REAL] a page save stamps the admin: «Versión 2 · guardada por Daniel R. el … · la app usa esta versión» (saved_by from the token name)', async () => {
+  const { P } = await realConfig();
+  [...P.host().querySelectorAll('.rs .rs-crow')][0].click(); await settle(5);
+  typeIn(P, 'cfg-items_emoji', '🍕🔥'); await settle(2);
   P.host().querySelector('#cfg-next').click(); await settle(5);
-  byText(P, '.rs .btn', 'Guardar').click(); await settle(60);
-  assert.ok(P.text().includes('Cambios sin publicar · Versión 2'));
-  const pub = byText(P, '.rs .rs-cstatus .btn', 'Publicar ahora');
-  assert.ok(pub && pub.disabled, 'drawn, inert until 5f\'s adminPublishConfig');
+  byText(P, '.rs .btn', 'Guardar').click(); await settle(80);
+  const s = statusOf(P);
+  assert.deepEqual([s.chip, s.version], ['Publicado', `Versión${NB}2`]);
+  assert.match(s.sub, /^· guardada por Daniel R\. el .+ · la app usa esta versión$/);
+});
+test('[S2 REAL] publish 409 stale (another admin saved after the read) ⇒ the approved stale box, the fresh «Versión 2», nothing projected, no resend', async () => {
+  const { w, c, P } = await realConfig({ generate: false });
+  await w.save(c, 'ready_time', { cold_start_min: 25, has_items_schema: true });   // Ana's save, after the page read rev 1
+  statusOf(P).pub.click(); await settle(80);
+  assert.equal(P.n('adminPublishConfig').length, 1, 'never resent over the newer version');
+  assert.ok(P.text().includes('Alguien más guardó antes'));
+  const s = statusOf(P);
+  assert.deepEqual([s.chip, s.version], ['Cambios sin publicar', `Versión${NB}2`]);
+  assert.ok(P.text().includes('25 min de base'));
+});
+test('[S2 REAL] publish 409 projection_conflict ⇒ crop W4W2U8Jd frame A under the drift line; «Volver a intentar» re-sends with the re-read rev', async () => {
+  const { c, P } = await realConfig({ before: (w, rid) => w.tamperProjection(rid) });   // the projection carries v1 with other fields: written outside the generator
+  assert.equal(statusOf(P).chip, 'Cambios sin publicar', 'premise: the checker reports the drift');
+  statusOf(P).pub.click(); await settle(80);
+  const box = P.host().querySelector('.rs .rs-refuse');
+  assert.ok(box, 'the rose box');
+  assert.equal(box.querySelector('b').textContent, `No se pudo publicar la versión${NB}1`);
+  assert.ok(box.textContent.includes('Los cambios están guardados, pero la app no usa esta versión. Probá de nuevo.'), 'the approved body (owner 12-05)');
+  assert.ok(P.host().querySelector('.rs .rs-cstatus').compareDocumentPosition(box) & 4, 'the box sits under the status line');
+  assert.ok(box.querySelector(':scope > svg circle'), 'D2: the drawn alert-circle icon');
+  assert.deepEqual([...box.children].map((k) => k.tagName.toLowerCase() + (k.className && typeof k.className === 'string' ? '.' + k.className : '')), ['svg', 'span', 'div.rs-acts'], 'D2: the action sits BESIDE the text (right at desktop, indented on a phone), not inside it');
+  const dot = P.host().querySelector('.rs .rs-cstatus .rs-chip > i.rs-cdot');
+  assert.ok(dot && dot === P.host().querySelector('.rs .rs-cstatus .rs-chip').firstChild, 'D1: the chip leads with its drawn dot');
+  byText(P, '.rs .rs-refuse .btn', 'Volver a intentar').click(); await settle(80);
+  assert.deepEqual(P.n('adminPublishConfig').map((x) => x.body), [{ rid: c, expected_rev: 1 }, { rid: c, expected_rev: 1 }]);
+  assert.ok(P.host().querySelector('.rs .rs-refuse'), 'still refused: the box stays until a retry works');
+});
+test('[S2 REAL] publish audit_voided ⇒ the SAME request again; a lost answer ⇒ the read decides (published, never resent)', async () => {
+  const a = await realConfig({ generate: false });
+  a.srv.fault.adminPublishConfig = ['void'];
+  statusOf(a.P).pub.click(); await settle(80);
+  assert.deepEqual(a.P.n('adminPublishConfig').map((x) => x.body), [{ rid: a.c, expected_rev: 1 }, { rid: a.c, expected_rev: 1 }]);
+  assert.equal(statusOf(a.P).chip, 'Publicado');
+  const b = await realConfig({ generate: false });
+  b.srv.fault.adminPublishConfig = ['afterDrop'];
+  statusOf(b.P).pub.click(); await settle(80);
+  assert.equal(b.P.n('adminPublishConfig').length, 1, 'the commit landed: nothing resent');
+  assert.equal(statusOf(b.P).chip, 'Publicado');
+  assert.equal(b.P.reg().canLeave(), true);
+});
+test('[S2 REAL] a publish answer lost while another admin saved ⇒ the read decides: the source moved ⇒ the stale box, never a resend', async () => {
+  const { w, c, srv, P } = await realConfig({ generate: false });
+  srv.fault.adminPublishConfig = [async () => { await w.save(c, 'ready_time', { cold_start_min: 25, has_items_schema: true }); throw new TypeError('Failed to fetch'); }];   // lost on the way; Ana saves meanwhile
+  statusOf(P).pub.click(); await settle(80);
+  assert.equal(P.n('adminPublishConfig').length, 1, 'never resent over the newer version');
+  assert.ok(P.text().includes('Alguien más guardó antes'), 'the approved stale box');
+  assert.deepEqual([statusOf(P).chip, statusOf(P).version], ['Cambios sin publicar', `Versión${NB}2`]);
+  assert.equal(P.reg().canLeave(), true);
+});
+test('[S2 REAL] publish refusals keep their meaning: init_required ⇒ the first-time row; not_found ⇒ back to the brand', async () => {
+  const a = await realConfig({ generate: false });
+  a.srv.fault.adminPublishConfig = [{ status: 409, body: { error: 'init_required' } }];
+  statusOf(a.P).pub.click(); await settle(80);
+  assert.equal(a.P.host().querySelector('.rs .rs-refuse'), null, 'no box: the re-read shows the state');
+  assert.equal(a.P.state().config.phase, null);
+  const b = await realConfig({ generate: false });
+  b.srv.fault.adminPublishConfig = [{ status: 404, body: { error: 'not_found' } }];
+  statusOf(b.P).pub.click(); await settle(80);
+  assert.equal(b.P.state().config, null, 'the config page is left');
+  assert.ok(b.P.host().querySelector('.rs .rs-entry'), 'the brand detail is back');
 });
 
 test('16b: at 390 px the branch segment fills the width and a config row stacks title/value (the stylesheet rule)', () => {
@@ -1062,7 +1174,7 @@ test('[S1 REAL] the config overview reads the real per-branch config: generated 
   await P.signIn(); await P.open(); await settle(60);
   [...P.host().querySelectorAll('.rs-q')][0].click(); await settle(80);
   [...P.host().querySelectorAll('.rs-entry')].find((b) => b.textContent.includes('Configuración de plataforma')).click(); await settle(10);
-  assert.ok(P.text().includes('Publicado · Versión 1'), 'drift in_sync from the real checker');
+  assert.deepEqual([statusOf(P).chip, statusOf(P).version], ['Publicado', `Versión${NB}1`], 'drift in_sync from the real checker');
   assert.ok(P.text().includes('18 min de base · predicción por producto activada'));
   const w2 = realWorld(); await w2.brand('bv', 'Brasas del Valle', 'Centro');
   const P2 = await page({ srv: server(null, { real: w2 }) });
@@ -1084,6 +1196,48 @@ test('[S1 REAL] a brand over the cap: the list shows «—» (total null, never 
   assert.ok(P.text().includes('No se pudo completar.'), 'the generic family refusal (advisor: no new copy)');
   assert.equal([...P.host().querySelectorAll('.rs button')].some((b) => b.textContent.includes('Reintentar')), false, 'definitive: no retry');
 });
+test('[S2 PARITY] a refused config field: the fake answers exactly S2\'s real { error: platform_config_invalid, field } (never the provisional «code:field»)', async () => {
+  const w = realWorld();
+  const c = await w.brand('pdv', 'Pizzería Del Valle', 'Centro'); await w.materialize(c);
+  await w.configure(c, { whatsapp_copy: WA, ready_time: RT });
+  const bad = { rid: c, section: 'whatsapp_copy', value: { ...WA, items_emoji: '' }, expected_rev: 1 };
+  const real = await w.call('adminSetConfigSection', bad);
+  const f = makeContractFake(); f.seed.brand({ id: 'pdv', name: 'Pizzería Del Valle', branches: [{ rid: c, name: 'Centro', lifecycle: 'staged' }] }); f.seed.config(c, { whatsapp_copy: WA, ready_time: RT });
+  const fake = f.call('adminSetConfigSection', { body: bad });
+  assert.deepEqual([real.status, real.body.error, real.body.field], [400, 'platform_config_invalid', 'whatsapp_copy.items_emoji'], 'premise: the real refusal');
+  assert.deepEqual([fake.status, fake.body.error, fake.body.field], [real.status, real.body.error, real.body.field]);
+});
+
+test('[G6-c f1 FOOTNOTE] the drawn footnote sits under the rows, word for word (missed at G6-a; advisor 12-06, rule 14)', async () => {
+  const { P } = await realConfig();
+  const FOOT = 'Cada cambio se guarda como una versión nueva y se publica a la app en el mismo paso. Si algo queda sin publicar, acá lo ves y lo publicás.';
+  const f = P.host().querySelector('.rs .rs-cfoot .rs-cfn');
+  assert.ok(f, 'the footnote is drawn');
+  assert.equal(f.textContent, FOOT);
+  const rows = [...P.host().querySelectorAll('.rs .rs-crow')];
+  assert.ok(rows.length && rows[rows.length - 1].compareDocumentPosition(f) & 4, 'under the last row');
+});
+
+test('[#682-2 PARITY] a publish then a DEFERRED save: the fake keeps published_rev / published_at exactly as the real read does (values, not keys)', async () => {
+  const w = realWorld();
+  const c = await w.brand('pdv', 'Pizzería Del Valle', 'Centro'); await w.materialize(c);
+  await w.configure(c, { whatsapp_copy: WA, ready_time: RT });
+  const rowOf = (r) => r.body.branches.find((b) => b.rid === c).config;
+  const realBefore = rowOf(await w.call('adminGetBrand', { brand_id: 'pdv' }));
+  await w.save(c, 'ready_time', { cold_start_min: 25, has_items_schema: true });
+  const real = rowOf(await w.call('adminGetBrand', { brand_id: 'pdv' }));
+  const f = makeContractFake(); f.seed.brand({ id: 'pdv', name: 'Pizzería Del Valle', branches: [{ rid: c, name: 'Centro', lifecycle: 'staged' }] });
+  assert.equal(f.call('adminInitConfig', { body: { rid: c, expected_rev: null, value: { whatsapp_copy: WA, ready_time: RT } } }).status, 200);
+  const fakeRow = () => f.call('adminGetBrand', { body: { brand_id: 'pdv' } }).body.branches.find((b) => b.rid === c).config;
+  const fakeBefore = fakeRow();
+  f.seed.publishNow(false);
+  assert.equal(f.call('adminSetConfigSection', { body: { rid: c, section: 'ready_time', value: { cold_start_min: 25, has_items_schema: true }, expected_rev: 1 } }).status, 200);
+  const fake = fakeRow();
+  const view = (x, before) => [x.source_rev, x.drift, x.published_rev, typeof x.published_at, x.published_at === before.published_at];
+  assert.deepEqual(view(real, realBefore), [2, 'behind', 1, 'number', true], 'premise: the real read after a deferred save');
+  assert.deepEqual(view(fake, fakeBefore), view(real, realBefore), 'the fake answers the same VALUES');
+});
+
 test('[S1 PARITY] the provisional fake answers the S1 reads in the REAL key shapes (never laxer); its extras are exactly the named later-slice keys', async () => {
   const { w, c } = await worldThree();
   const real = await w.call('adminGetBrand', { brand_id: 'pdv' }); const realList = await w.call('adminListBrands', {});
@@ -1102,7 +1256,8 @@ test('[S1 PARITY] the provisional fake answers the S1 reads in the REAL key shap
   assert.deepEqual(missing(keys(fRow('draft')), keys(rRow('draft'))), [], 'draft row');
   assert.deepEqual(missing(keys(fRow('staged')), keys(rRow('staged'))), [], 'staged row');
   assert.deepEqual([extra(keys(fRow('draft')), keys(rRow('draft'))), extra(keys(fRow('staged')), keys(rRow('staged')))], [[], []], 'no row key the real read lacks (#610: no live_orders)');
-  assert.deepEqual(missing(keys(fRow('staged').config), keys(rRow('staged').config)), [], 'config');
+  assert.deepEqual([missing(keys(fRow('staged').config), keys(rRow('staged').config)), extra(keys(fRow('staged').config), keys(rRow('staged').config))], [[], []], 'config (S2: saved_at, saved_by, published_at, published_rev — 5f 13a55a2ed)');
+  assert.deepEqual([typeof fRow('draft').is_founding, typeof fRow('staged').is_founding], ['boolean', 'boolean'], 'is_founding on every row (S2)');
   const rList = realList.body.brands.find((b) => b.brand_id === 'pdv'); const fList = fakeList.body.brands[0];
   assert.deepEqual([missing(keys(fList), keys(rList)), extra(keys(fList), keys(rList))], [[], []], 'list row');
   assert.deepEqual([keys(fList.branches), fList.branches.total, rList.branches.total], [keys(rList.branches), 2, 2], 'the list counts: the same keys, the same total for the same brand');

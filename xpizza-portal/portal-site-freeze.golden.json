@@ -253,8 +253,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "1f72a604e68f2f954a5f18c68aa1742c52738ad01415c77fb7d0a642b28c702d",
-   "bytes": 300244
+   "sha256": "a205c99c195fb3896ee3e4c5a45907e87a4f9b3c7149712151a5cae23e58c125",
+   "bytes": 300863
   }
  },
  "diff_aid": {
@@ -7630,6 +7630,18 @@
    ],
    [
     "",
+    ".rs .rs-cdot-lav",
+    "background",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".rs .rs-cdot-mint",
+    "background",
+    "var(--mint-text)"
+   ],
+   [
+    "",
     ".rs .rs-cfoot .rs-cfn",
     "color",
     "var(--mute)"
@@ -7870,39 +7882,21 @@
    ],
    [
     "",
-    ".rs .rs-cstatus.rs-lav",
+    ".rs .rs-cstatus",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".rs .rs-cstatus.rs-drift",
     "background",
     "var(--lav-soft)"
    ],
    [
     "",
-    ".rs .rs-cstatus.rs-lav",
+    ".rs .rs-cstatus.rs-drift",
     "border-color",
     "var(--lav-line)"
-   ],
-   [
-    "",
-    ".rs .rs-cstatus.rs-lav",
-    "color",
-    "var(--lav-text)"
-   ],
-   [
-    "",
-    ".rs .rs-cstatus.rs-mint",
-    "background",
-    "var(--mint-soft)"
-   ],
-   [
-    "",
-    ".rs .rs-cstatus.rs-mint",
-    "border-color",
-    "var(--mint-line)"
-   ],
-   [
-    "",
-    ".rs .rs-cstatus.rs-mint",
-    "color",
-    "var(--mint-text)"
    ],
    [
     "",

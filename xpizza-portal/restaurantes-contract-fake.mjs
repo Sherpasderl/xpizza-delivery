@@ -38,8 +38,10 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
     owners: b.owners, ...(b.ready_summary !== undefined ? { ready_summary: b.ready_summary } : {}) });
   const itemsFor = (b, rid) => { const set = st.readiness.get(`${b.id}/${rid}`) || {}; return KEYS.map((key) => (set[key] ? { key, ok: false, fix_hint: set[key] } : { key, ok: true, fix_hint: null })); };
   // PROVISIONAL (5f 12-02, S1 read firm): branches[i].config; drift is the checker's state, seeded by the cells
-  const cfgOut = (x) => (x.cfg ? { whatsapp_copy: { ...x.cfg.whatsapp_copy }, ready_time: { ...x.cfg.ready_time }, source_rev: x.cfg.rev, drift: x.cfg.drift }
-    : { whatsapp_copy: null, ready_time: null, source_rev: null, drift: x.cfgDrift || 'unconfigured' });
+  // 5f S2 (13a55a2ed): + saved_at / saved_by (the stamp of the save that wrote source_rev), published_at (the projection's generated_at)
+  // and published_rev (the version the app runs on: the projection's source_version, null when never projected)
+  const cfgOut = (x) => (x.cfg ? { whatsapp_copy: { ...x.cfg.whatsapp_copy }, ready_time: { ...x.cfg.ready_time }, source_rev: x.cfg.rev, saved_at: x.cfg.saved_at || null, saved_by: x.cfg.saved_by || null, drift: x.cfg.drift, published_at: x.cfg.pub ? x.cfg.pub.at : null, published_rev: x.cfg.pub ? x.cfg.pub.rev : null }
+    : { whatsapp_copy: null, ready_time: null, source_rev: null, saved_at: null, saved_by: null, drift: x.cfgDrift || 'unconfigured', published_at: null, published_rev: null });
   // platform-config/schema.js (5f 12-02, firm): exact key sets; JS .length; < > U+0000–U+001F U+007F refused; integer minutes; boolean
   // eslint-disable-next-line no-control-regex
   const BAD = /[<>\u0000-\u001F\u007F]/;
@@ -69,7 +71,7 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
     adminListBrands() { return ok({ brands: [...st.brands.values()].map((b) => (b.invalid ? { brand_id: b.id, invalid: true } : row(b))), next: null }); },
     adminGetBrand({ brand_id }) {
       const b = st.brands.get(brand_id); if (!b) return no(404, 'not_found');
-      return { status: 200, body: { brand: brandOut(b), branches: b.branches.map((x) => (x.lifecycle === 'retired' ? { rid: x.rid, lifecycle: 'retired', name: x.name === undefined ? null : x.name } : { rid: x.rid, name: x.name, lifecycle: x.lifecycle, ...(x.lifecycle === 'draft' ? { draft_token: `dt_${x.rid}` } : { identity_version: x.identity_version || 1, location: x.location || { address_line: null, address_reference: null, hub: null, zone_radius_km: null }, off_since: x.off_since || null }), config: cfgOut(x) })),
+      return { status: 200, body: { brand: brandOut(b), branches: b.branches.map((x) => (x.lifecycle === 'retired' ? { rid: x.rid, lifecycle: 'retired', name: x.name === undefined ? null : x.name } : { rid: x.rid, name: x.name, lifecycle: x.lifecycle, is_founding: !b.ever_activated && b.founding === x.rid, ...(x.lifecycle === 'draft' ? { draft_token: `dt_${x.rid}` } : { identity_version: x.identity_version || 1, location: x.location || { address_line: null, address_reference: null, hub: null, zone_radius_km: null }, off_since: x.off_since || null }), config: cfgOut(x) })),
         ...(b.invite ? { owner_invite: { name: b.invite.name, email_masked: mask(b.invite.email), status: b.invite.status, sent_at: b.invite.sent_at, accepted_at: b.invite.accepted_at || null, invite_rev: b.invite.rev } } : {}),
         team: { owners: b.owners, managers: b.managers, people: b.owners + b.managers }, ...(b.last_change ? { last_change: b.last_change } : {}) } };
     },
@@ -92,7 +94,7 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
       let id = slug(name), n = 2; while (st.brands.has(id)) id = `${slug(name)}_${n++}`;
       const rid = `${id}_${slug(body.first_branch.name)}`;
       const b = { id, name, activation: 'off', ever_activated: false, generation: 1, owners: 0, members: 0, managers: 0,
-        branches: [{ rid, name: body.first_branch.name, lifecycle: 'draft' }],
+        branches: [{ rid, name: body.first_branch.name, lifecycle: 'draft' }], founding: rid,
         invite: { id: `inv_${++st.invites}`, rev: 1, name: body.owner.name, email: body.owner.email, status: 'sent', sent_at: null },
         last_change: { by_name: null, at: now(), op: 'create_brand' } };
       st.brands.set(id, b);
@@ -139,9 +141,9 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
       if (!keysAre(body, ['rid', 'expected_rev', 'value']) || body.expected_rev !== null) return no(400, 'bad_request');
       const x = branchOf(body.rid); if (!x) return no(404, 'not_found');
       if (x.cfg) return no(409, 'stale');
-      if (!keysAre(body.value, ['whatsapp_copy', 'ready_time'])) return no(400, 'platform_config_invalid:value');
-      for (const s of ['whatsapp_copy', 'ready_time']) { const bad = sectionInvalid(s, body.value[s]); if (bad) return no(400, `platform_config_invalid:${bad}`); }
-      x.cfg = { whatsapp_copy: { ...body.value.whatsapp_copy }, ready_time: { ...body.value.ready_time }, rev: 1, drift: st.publishNow ? 'in_sync' : 'behind' };
+      if (!keysAre(body.value, ['whatsapp_copy', 'ready_time'])) return no(400, 'bad_request', { field: 'value' });
+      for (const s of ['whatsapp_copy', 'ready_time']) { const bad = sectionInvalid(s, body.value[s]); if (bad) return no(400, 'platform_config_invalid', { field: bad }); }
+      x.cfg = { whatsapp_copy: { ...body.value.whatsapp_copy }, ready_time: { ...body.value.ready_time }, rev: 1, drift: st.publishNow ? 'in_sync' : 'behind', pub: st.publishNow ? { rev: 1, at: now() } : null };
       return { status: 200, body: { outcome: st.publishNow ? 'committed' : 'committed_publication_deferred' } };
     },
     adminSetConfigSection(body) {
@@ -150,8 +152,9 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
       const x = branchOf(body.rid); if (!x) return no(404, 'not_found');
       if (!x.cfg) return no(409, 'init_required');
       if (body.expected_rev !== x.cfg.rev) return no(409, 'stale');
-      const bad = sectionInvalid(body.section, body.value); if (bad) return no(400, `platform_config_invalid:${bad}`);
+      const bad = sectionInvalid(body.section, body.value); if (bad) return no(400, 'platform_config_invalid', { field: bad });
       x.cfg = { ...x.cfg, [body.section]: { ...body.value }, rev: x.cfg.rev + 1, drift: st.publishNow ? 'in_sync' : 'behind' };
+      if (st.publishNow) x.cfg.pub = { rev: x.cfg.rev, at: now() };   // a deferred save keeps the last projection (Codex #682-2)
       return { status: 200, body: { outcome: st.publishNow ? 'committed' : 'committed_publication_deferred' } };
     },
     // PROVISIONAL (5f S2 not built): adminRename({ op_id, kind, id, name, expected }) — expected = brand generation | branch identity_version
@@ -198,8 +201,8 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
   }
   // test seams (state the cells set up; never reachable from the page)
   const seed = {
-    brand({ id, name, activation = 'off', ever_activated = false, branches = [], owners = 0, members = 0, managers = 0, invite = null, generation = 1, ready_summary, invalid = false }) {
-      st.brands.set(id, { id, name, invalid, activation, ever_activated, generation, owners, members, managers, branches: branches.map((x) => ({ ...x })),
+    brand({ id, name, activation = 'off', ever_activated = false, branches = [], owners = 0, members = 0, managers = 0, invite = null, generation = 1, ready_summary, invalid = false, founding = null }) {
+      st.brands.set(id, { id, name, invalid, activation, ever_activated, generation, owners, members, managers, founding, branches: branches.map((x) => ({ ...x })),
         invite: invite ? { id: invite.id || 'inv_s', rev: invite.rev || 1, name: invite.name, email: invite.email, status: invite.status || 'sent', sent_at: invite.sent_at || null, accepted_at: invite.accepted_at || null } : null,
         ...(ready_summary !== undefined ? { ready_summary } : {}), last_change: null });
     },
@@ -208,7 +211,8 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
     as(uid) { st.uid = uid; },
     publishNow(v) { st.publishNow = v; },
     closing(brandId) { st.brands.get(brandId).closing = true; },
-    config(rid, cfg) { const x = branchOf(rid); if (cfg && !cfg.whatsapp_copy) { x.cfg = null; x.cfgDrift = cfg.drift || 'unconfigured'; } else x.cfg = cfg ? { rev: 1, drift: 'in_sync', ...cfg } : null; },
+    config(rid, cfg) { const x = branchOf(rid); if (cfg && !cfg.whatsapp_copy) { x.cfg = null; x.cfgDrift = cfg.drift || 'unconfigured'; } else if (!cfg) x.cfg = null; else { const c = { rev: 1, drift: 'in_sync', ...cfg }; const pr = 'published_rev' in cfg ? cfg.published_rev : c.drift === 'in_sync' ? c.rev : null;
+      delete c.published_rev; delete c.published_at; c.pub = pr ? { rev: pr, at: cfg.published_at || now() } : null; x.cfg = c; } },
     publish(brandId, { at = true } = {}) { const b = st.brands.get(brandId); b.projection = at ? { published: true, at: now() } : { published: true }; },
   };
   return { call, seed, state: st };
