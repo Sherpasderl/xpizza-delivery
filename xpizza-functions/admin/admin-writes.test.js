@@ -1610,7 +1610,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
 
   await cell('DEADLINE-CHECK: a write that CREATES a node where nothing is — a new brand\'s id claim, the op-id mapping, the rid\'s claim, the rid reservation, the brand record — is made only in the first half of the lease: a holder whose clock passes the margin right before any of the five is refused (lease_lost) with that node and every later one unwritten, and a retry after the lease completes the creation cleanly (owner 2026-12-07, Codex #709 P1-2)', async (L) => {
     const cand = ridCandidates('tb_dl', 'Centro', 1)[0];
-    const ROWS = [['the brand-id claim', 'id_claims/tb_dl'], ['the op-id mapping', 'branch_op_ids/tb_dl/op_dl'], ['the rid claim', `id_claims/${cand}`], ['the rid reservation', `rid_reservations/${cand}`], ['the brand record', 'brands/tb_dl']];
+    const ROWS = [['the brand-id claim', 'id_claims/tb_dl'], ['the op-id mapping', 'branch_op_ids/tb_dl/op_dl'], ['the rid claim', `id_claims/${cand}`], ['the rid reservation', `rid_reservations/${cand}`], ['the brand record', 'brands/tb_dl'], ['the draft', `restaurants/${cand}/draft`]];
     const create = (db, clock) => S.createBrandWithDraft(db, { brandId: 'tb_dl', brandName: 'Deadline', input: draftIn('tb_dl', 'Centro'), opId: 'op_dl', callerUid: 'tbadmin', now: ++T, clock });
     const refusedAt = new Set();
     // the real creator, once per lease write k: its clock passes the margin right after its k-th write of the lock (a freeze
@@ -1623,7 +1623,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
       const late = []; const made = new Set(); const push = w.db.writes.push.bind(w.db.writes);
       w.db.writes.push = (e) => {
         for (const [what, path] of ROWS) {
-          if (made.has(path) || w.db.get(path) == null || !(e[1] === path || (e[1] === 'brands' && path === 'brands/tb_dl'))) continue;
+          if (made.has(path) || w.db.get(path) == null || !(e[1] === path || path.startsWith(`${e[1]}/`))) continue;
           made.add(path);
           if (!(T <= w.db.get('brand_ops/tb_dl/lease/until') - S.MARGIN_MS)) late.push(what);
         }
@@ -1642,12 +1642,65 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
       assert.deepStrictEqual([await create(w.db, () => T), w.db.get('brands/tb_dl/name'), (await checkBrand(w.db, 'tb_dl', { now: T })).findings, w.db.get('brand_ops')], [{ ok: true, rid: cand }, 'Deadline', [], null],
         `🔴 ${L} (k=${k}): a retry after the lease completes the creation; the check is clean; the lock is released`);
     }
-    assert.deepStrictEqual([...refusedAt], ROWS.map(([what]) => what), `🔴 ${L}: each of the five creates is refused when the margin passes right before it`);
+    assert.deepStrictEqual([...refusedAt], ROWS.map(([what]) => what), `🔴 ${L}: each create — and the draft — is refused when the margin passes right before it`);
     // the margin counts from the LAST renewal, not from the start of the op: a slow holder that keeps renewing (a minute per
     // lease write, well over the margin in all) is never refused
     const w = world(); await ensureSeeded(w.db); let slow = 0; const push = w.db.writes.push.bind(w.db.writes);
     w.db.writes.push = (e) => { if (e[1] === 'brand_ops/tb_dl') { T += 60 * 1000; slow += 60 * 1000; } return push(e); };
     assert.deepStrictEqual([await create(w.db, () => T), slow > S.MARGIN_MS, w.db.get('brand_ops')], [{ ok: true, rid: cand }, true, null], `🔴 ${L}: a slow creation that keeps renewing completes`);
+  });
+
+  await cell('DEADLINE-EVERY-OP: the deadline check stands before EVERY write of EVERY op kind (owner 2026-12-07, Codex #712) — the real writer of each kind, run once per write it makes (lease renewals and data writes alike) with its clock passing the margin right after it: it is refused (lease_lost) with NOTHING written from that instant on, or it had already renewed and ends exactly as an undisturbed run; no write of any kind ever commits past the margin', async (L) => {
+    const PATHS = ['brands', 'restaurants', 'branch_op_ids', 'rid_reservations', 'id_claims', 'admin_ops', 'dispatcher_alerts'];
+    const snapOf = (db) => JSON.stringify(PATHS.map((x) => db.get(x)));
+    const ready = async (db, brandId, rid) => { await owner(db, brandId, 'ownerDK'); await db.ref(`restaurants/${rid}/handhelds/h1`).set({ kind: 'handheld', last_seen: T }); await db.ref(`menus/${brandId}`).set({ published: true }); };
+    const on = async (db, brandId) => { const rid = await firstStaged(db, brandId, 'Marca'); await ready(db, brandId, rid); must(await S.activateBrand(db, { brandId, open: [rid], now: ++T, clock: () => T, readers: portalReaders(db, brandId) }), 'setup — on'); return rid; };
+    const B = 'tb_dk';
+    // each: a fresh world prepared by the real writers, and the ONE call under test (its clock injected)
+    const KINDS = {
+      edit_draft: async (db) => { const rid = await newBrand(db, B, 'Marca'); const token = await draftTokenOf(db, rid); return (clock) => S.updateBranchProfile(db, { rid, patch: { prep_default_min: 30 }, expected: token, now: ++T, clock }); },
+      delete_draft: async (db) => { const rid = await newBrand(db, B, 'Marca'); return (clock) => S.deleteBranchDraft(db, { rid, brandId: B, now: ++T, clock }); },
+      materialize: async (db) => { const rid = await newBrand(db, B, 'Marca'); const token = await draftTokenOf(db, rid); return (clock) => S.materializeBranch(db, { rid, token, location: LOC, now: ++T, clock }); },
+      rename_branch: async (db) => { const rid = await firstStaged(db, B, 'Marca'); return (clock) => S.renameBranch(db, { rid, name: 'Plaza', expectedVersion: db.get(`restaurants/${rid}/identity/version`), opId: 'op-dk-0000001', now: ++T, clock }); },
+      rename_brand: async (db) => { await firstStaged(db, B, 'Marca'); return (clock) => S.renameBrand(db, { brandId: B, name: 'Otra Marca', expectedGen: db.get(`brands/${B}/projection_gen`), opId: 'op-dk-0000002', now: ++T, clock }); },
+      enrich_legacy: async (db) => {
+        const BS = require('../brands/brand-store');
+        const pre = { name: 'Fundadora', phone: '+50499990009', hours: H7, hub_lat: 15.5, hub_lng: -88.0, address_line: 'Calle 9', delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false, active: true, active_changed_at: 1, version: 4 };
+        await db.ref(`restaurants/${B}/identity`).set(pre);
+        must(await BS.applySeedLegacy(db, must(BS.planSeedLegacy({ rid: B, identity: pre, existing: null, nowMs: ++T }), 'seed plan')), 'seed'); await ensureSeeded(db);
+        return (clock) => S.enrichLegacyIdentity(db, { rid: B, input: { location_name: 'Casa', prep_default_min: 20 }, expectedVersion: 4, now: ++T, clock });
+      },
+      activate_brand: async (db) => { const rid = await firstStaged(db, B, 'Marca'); await ready(db, B, rid); return (clock) => S.activateBrand(db, { brandId: B, open: [rid], now: ++T, clock, readers: portalReaders(db, B) }); },
+      deactivate_brand: async (db) => { await on(db, B); return (clock) => S.deactivateBrand(db, { brandId: B, now: ++T, clock }); },
+      activate: async (db) => {
+        await on(db, B); const rid = await secondDraft(db, B);
+        must(await S.materializeBranch(db, { rid, token: await draftTokenOf(db, rid), location: LOC, now: ++T, clock: () => T }), 'setup — the second branch is staged');
+        await db.ref(`restaurants/${rid}/handhelds/h1`).set({ kind: 'handheld', last_seen: T });
+        return (clock) => S.setBranchActive(db, { rid, active: true, expectedVersion: db.get(`restaurants/${rid}/identity/version`), now: ++T, clock, readers: portalReaders(db, B) });
+      },
+    };
+    const refusals = {};
+    for (const [kind, build] of Object.entries(KINDS)) {
+      const w0 = world(); const want = await (await build(w0.db))(() => T);
+      assert.ok(want && want.ok === true && w0.db.get('brand_ops') == null, `setup — an undisturbed ${kind} succeeds: ${JSON.stringify(want)}`);
+      refusals[kind] = 0;
+      for (let k = 1; ; k += 1) {
+        const w = world(); const run = await build(w.db);
+        let locks = 0; let jumped = false; let atJump = null; const late = []; const push = w.db.writes.push.bind(w.db.writes);
+        w.db.writes.push = (e) => {
+          const r = push(e); const lease = w.db.get(`brand_ops/${B}/lease`);
+          if (e[1] !== `brand_ops/${B}` && lease && !(T <= lease.until - S.MARGIN_MS)) late.push(e[1]);
+          if ((locks += 1) === k) { T += S.MARGIN_MS + 1; jumped = true; atJump = snapOf(w.db); }   // the freeze: right after the k-th write, whichever it is
+          return r;
+        };
+        const r = await run(() => T);
+        assert.deepStrictEqual(late, [], `🔴 ${L} (${kind}, k=${k}): no write lands past the margin`);
+        if (!jumped) break;
+        if (r && r.error === 'lease_lost') { refusals[kind] += 1; assert.strictEqual(snapOf(w.db), atJump, `🔴 ${L} (${kind}, k=${k}): a refused holder wrote nothing after the margin passed`); } else assert.deepStrictEqual([r && r.ok, Object.keys(r || {}).sort(), w.db.get('brand_ops')], [true, Object.keys(want).sort(), null], `🔴 ${L} (${kind}, k=${k}): a holder that had renewed ends as an undisturbed run — done, lock released`);
+      }
+    }
+    assert.deepStrictEqual(Object.entries(refusals).filter(([, n]) => n < 1).map(([kind]) => kind), [], `🔴 ${L}: every op kind is refused at its deadline at least once`);
+    assert.deepStrictEqual(Object.keys(KINDS).concat('create_draft').sort(), ['activate', 'activate_brand', 'create_draft', 'deactivate_brand', 'delete_draft', 'edit_draft', 'enrich_legacy', 'materialize', 'rename_branch', 'rename_brand'], `🔴 ${L}: all ten op kinds are covered (create_draft: DEADLINE-CHECK)`);
   });
 
   await cell('DEADLINE-ACCEPTED-LEFTOVER: the one case the owner accepted (2026-12-07) — a creator that passed the deadline check and then froze AT its brand-record write for longer than the whole lease, whose op a takeover refused (brand_name_taken) and undid, whose rival was then renamed away — leaves a brand record with nothing behind it, and the consistency check REPORTS it (Codex #709 P1-2 reproduction)', async (L) => {
@@ -1663,6 +1716,82 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     assert.deepStrictEqual([refused, stale, w.db.get('id_claims/tb_orfa'), w.db.get('branch_op_ids/tb_orfa'), w.db.get(`restaurants/${rid}`), w.db.get('brand_ops/tb_orfa')],
       [{ ok: false, error: 'brand_name_taken' }, { ok: false, error: 'lease_lost' }, null, null, null, null], 'setup — the accepted case: the late brand record landed after the undo; the frozen creator wrote nothing more');
     assert.deepStrictEqual((await checkBrand(w.db, 'tb_orfa', { now: T })).findings, [{ code: 'listed_without_branch', rid }], `🔴 ${L}: the check reports the leftover brand`);
+  });
+
+  await cell('STALE-HOLDER-712: Codex #712, the three late writes — a brand rename on a brand deleted and created again (its generation starts over), a materialize whose takeover was refused, a mapping update on an allocation made again. A holder whose clock passed the margin before the write is REFUSED there and the rest of the story ends clean; the one accepted case (frozen AT the write for longer than the whole lease) lands, and the consistency check REPORTS what it leaves', async (L) => {
+    // the number of lease writes `run` makes before its n-th write of `target` (a dry run in its own world)
+    const locksBefore = async (build, brand, target, nth = 1) => {
+      const w = world(); const run = await build(w); let locks = 0; let seen = 0; let at = null; const push = w.db.writes.push.bind(w.db.writes);
+      w.db.writes.push = (e) => { if (e[1] === `brand_ops/${brand}`) locks += 1; else if (e[1] === target && (seen += 1) === nth && at === null) at = locks; return push(e); };
+      await run(); assert.ok(at > 0, `setup — the dry run reached ${target}`); return at;
+    };
+    // the freeze BEFORE the check: the holder's clock passes the margin right after its n-th lease write
+    const freezeAfterLock = (db, brand, n) => { let c = 0; const push = db.writes.push.bind(db.writes); db.writes.push = (e) => { const r = push(e); if (e[1] === `brand_ops/${brand}` && (c += 1) === n) T += S.MARGIN_MS + 1; return r; }; };
+    const findings = async (db, b) => (await checkBrand(db, b, { now: T })).findings;
+
+    // (1) a brand rename; its brand is deleted and created again under the same id
+    {
+      const build = async (w) => { await newBrand(w.db, 'tb_gen', 'Alfa'); return () => renameBrandDirect(w.db, 'tb_gen', 'Beta', 'op-gen-000001'); };
+      const after = async (w) => {   // the takeover finishes the rename; the founding draft goes with its brand; the same id is created again and staged
+        T += S.LEASE_MS + 1;
+        must(await resume(w.db, 'tb_gen'), 'setup — the takeover finishes the rename');
+        must(await S.deleteBranchDraft(w.db, { rid: Object.keys(w.db.get('brands/tb_gen/locations'))[0], brandId: 'tb_gen', now: ++T, clock: () => T }), 'setup — the draft and its never-opened brand are deleted');
+        return firstStaged(w.db, 'tb_gen', 'Gamma');
+      };
+      const n = await locksBefore(build, 'tb_gen', 'brands');
+      const w = world(); const run = await build(w); freezeAfterLock(w.db, 'tb_gen', n);
+      const refused = await run(); const b0 = w.db.get('brands/tb_gen/name'); const rid = await after(w);
+      assert.deepStrictEqual([refused, b0, w.db.get('brands/tb_gen/name'), w.db.get(`restaurants/${rid}/identity/name`), genOf(w.db, 'tb_gen'), await findings(w.db, 'tb_gen'), w.db.get('brand_ops')],
+        [{ ok: false, error: 'lease_lost' }, 'Alfa', 'Gamma', 'Gamma', 1, [], null], `🔴 ${L} (1): past the margin the rename is refused before its write; the brand created again is untouched`);
+      const v = world(); const stale0 = await build(v); let rid2;
+      v.db.hooks.brands = async () => { rid2 = await after(v); };   // the accepted case: frozen AT the `brands` transaction
+      assert.deepStrictEqual([await stale0(), v.db.get('brands/tb_gen/name'), v.db.get(`restaurants/${rid2}/identity/name`), await findings(v.db, 'tb_gen')], [{ ok: false, error: 'lease_lost' }, 'Beta', 'Gamma', [{ code: 'brand_name_mismatch', rid: rid2 }]],
+        `🔴 ${L} (1): the accepted case lands (the generation started over) — and the check reports the brand / identity name mismatch`);
+    }
+    // (2) a materialize whose audited takeover is swept and refused
+    {
+      const build = async (w) => { await stagedBranch(w); const rid = await secondDraft(w.db, 'tb_alfa'); const token = await draftTokenOf(w.db, rid); return Object.assign(() => S.materializeBranch(w.db, { rid, token, location: LOC, now: ++T, clock: () => T }), { rid, token }); };
+      const takeover = async (w, run) => {   // an audited attempt joins the op after the lease, is swept before its write and refused
+        T += S.LEASE_MS + 1; const at = ++T;
+        w.db.hooks[`restaurants/${run.rid}`] = async () => { await w.sweep(at + AUDIT.SWEEP_AFTER_MS); };
+        const r = await w.call('adminMaterialize', { rid: run.rid, draft_token: run.token, location: LOC }, at);
+        assert.deepStrictEqual([r, w.db.get('brand_ops')], [{ status: 503, body: { error: 'audit_voided', retryable: true } }, null], 'setup — the takeover is refused and the lock released');
+      };
+      const probe = await build(world()); const n = await locksBefore(build, 'tb_alfa', `restaurants/${probe.rid}`);
+      const w = world(); const run = await build(w); freezeAfterLock(w.db, 'tb_alfa', n);
+      const refused = await run(); await takeover(w, run);
+      assert.deepStrictEqual([refused, w.db.get(`restaurants/${run.rid}/identity`), isObjT(w.db.get(`restaurants/${run.rid}/draft`)), await findings(w.db, 'tb_alfa')], [{ ok: false, error: 'lease_lost' }, null, true, []],
+        `🔴 ${L} (2): past the margin the materialize is refused before its write; the draft stays a draft`);
+      const v = world(); const stale0 = await build(v);
+      v.db.hooks[`restaurants/${stale0.rid}`] = async () => { await takeover(v, stale0); };   // the accepted case: frozen AT the identity transaction
+      assert.deepStrictEqual([await stale0(), isObjT(v.db.get(`restaurants/${stale0.rid}/identity`)), await findings(v.db, 'tb_alfa')], [{ ok: false, error: 'lease_lost' }, true, [{ code: 'identity_not_listed', rid: stale0.rid }]],
+        `🔴 ${L} (2): the accepted case lands — and the check reports the identity its brand does not list`);
+    }
+    // (3) the mapping's rid update; the allocation is finished, deleted, its candidate taken by a brand, and the op id used again
+    {
+      const [cand, cand2] = ridCandidates('tb_alfa', 'Norte'); const MP = 'branch_op_ids/tb_alfa/op_map';
+      const build = async (w) => { await stagedBranch(w); return () => draftAs(w.db, 'tb_alfa', 'Norte', 'op_map'); };
+      const freed = async (w) => {   // the takeover finishes the creation; the draft is deleted; a brand takes the candidate as its id
+        T += S.LEASE_MS + 1;
+        assert.deepStrictEqual(await resume(w.db, 'tb_alfa'), { ok: true, rid: cand }, 'setup — the takeover finishes the creation');
+        must(await S.deleteBranchDraft(w.db, { rid: cand, brandId: 'tb_alfa', now: ++T, clock: () => T }), 'setup — the draft is deleted');
+        must(await brandAs(w.db, cand, 'Rival'), 'setup — a brand takes the candidate as its id');
+      };
+      const n = await locksBefore(build, 'tb_alfa', MP, 3);   // create, candidate, rid
+      const w = world(); const run = await build(w); freezeAfterLock(w.db, 'tb_alfa', n);
+      const refused = await run(); const rid0 = w.db.get(`${MP}/rid`); await freed(w);
+      assert.deepStrictEqual([refused, rid0 == null, await draftAs(w.db, 'tb_alfa', 'Norte', 'op_map'), w.db.get(`${MP}/rid`), await findings(w.db, 'tb_alfa')], [{ ok: false, error: 'lease_lost' }, true, { ok: true, rid: cand2 }, cand2, []],
+        `🔴 ${L} (3): past the margin the mapping update is refused; the op id used again gets its own rid`);
+      const v = world(); const stale0 = await build(v); let again; let release; const gate = new Promise((res) => { release = res; });
+      let n3 = 0; const arm = () => { v.db.hooks[MP] = async () => { n3 += 1; if (n3 < 3) { arm(); return; }   // the accepted case: frozen AT its third write of the mapping (the rid)
+        await freed(v);
+        await new Promise((atGate) => { v.db.hooks[`rid_reservations/${cand2}`] = async () => { atGate(); await gate; }; again = draftAs(v.db, 'tb_alfa', 'Norte', 'op_map'); });   // the op id used again, standing before its own reservation
+      }; };
+      arm();
+      const stale = await stale0(); release();
+      assert.deepStrictEqual([stale, await again, v.db.get(`${MP}/rid`), (await findings(v.db, 'tb_alfa')).map((f) => f.code).sort()], [{ ok: false, error: 'lease_lost' }, { ok: false, error: 'op_lost' }, cand, ['orphan_mapping', 'orphan_reservation']],
+        `🔴 ${L} (3): the accepted case lands on the new allocation — and the check reports the orphan mapping and reservation`);
+    }
   });
 
   finished = true;

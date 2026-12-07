@@ -7,6 +7,8 @@
 //   draft_without_reservation / draft_without_mapping   a draft its (brand, op) allocation does not back
 //   draft_and_identity      a rid holding both (materialize writes one and removes the other atomically)
 //   identity_not_listed     an identity of this brand its brand does not list
+//   brand_name_mismatch     a listed identity of this brand that carries another brand name than the brand record (a brand rename
+//                           writes the record, then every identity — outside one in flight they are equal)
 //   orphan_reservation / orphan_mapping   allocation records of this brand whose rid has no draft and no identity (a mapping with no rid
 //                           at all — an incomplete or stray create — is an orphan_mapping too, keyed by op id)
 // The brand's lifecycle lock is reported alongside: while one is held, findings may be its unfinished work (resume it first).
@@ -25,6 +27,7 @@ async function checkBrand(db, brandId, { now = Date.now() } = {}) {
   for (const [rid, st] of Object.entries(locs)) {
     const { draft, identity } = node(rid);
     if (st === 'staged') { if (draft == null && identity == null) findings.push({ code: 'listed_without_branch', rid }); } else if (identity == null) findings.push({ code: 'listed_without_identity', rid });
+    if (isObj(identity) && typeof identity.name === 'string' && identity.name !== brand.name) findings.push({ code: 'brand_name_mismatch', rid });
   }
   for (const [rid, r] of Object.entries(R)) {
     if (!isObj(r)) continue;

@@ -144,12 +144,15 @@ async function renew(db, op, callId, clk, step, plan) {
   if (!r.stop) { op.lease = r.value.lease; if (step) op.step = step; if (plan) op.plan = plan; }
   return !r.stop;
 }
-// THE DEADLINE CHECK (owner 2026-12-07, Codex #709 P1-2): a write that CREATES a node where nothing is — a new brand's record, an
-// id claim, an op-id mapping, a rid reservation — has no value a later holder's refusal could move to fence it. So the holder
-// makes it only in the first half of its lease: past `until − MARGIN_MS` on its own fresh clock it refuses (lease_lost, nothing
-// written; the op stays for a resume). A takeover needs the lease expired, so such a write can land late only if the holder
-// freezes for more than MARGIN_MS between this check and the commit — accepted by the owner; branch-check reports any leftover.
+// THE DEADLINE CHECK (owner 2026-12-07; Codex #709 P1-2, #712) — ONE mechanism for every late write, whatever it compares: a
+// holder writes only in the first half of its lease. `fresh` renews the lease (verifying this caller still holds the op) and
+// then reads the holder's own clock: past `until − MARGIN_MS` it refuses (lease_lost, nothing written; the op stays for a
+// resume). EVERY write of EVERY op step is made on the line right after `fresh` (branch-store-fresh.guard.test.js pins that —
+// no step can write around it). A takeover needs the lease expired, so a write can land after its op ended only if the holder
+// freezes for more than MARGIN_MS between this check and the commit — accepted by the owner; branch-check reports what such a
+// write can leave behind.
 const inTime = (op, clk) => clk() <= op.lease.until - MARGIN_MS;
+const fresh = async (db, op, callId, clk, step, plan) => (await renew(db, op, callId, clk, step, plan)) && inTime(op, clk);
 // a refusal is terminal: release the lock (fenced) and report
 async function fail(db, op, callId, error, extra = {}) {
   const r = await txn(db, lockPath(op.brand_id), (cur, stop) => (owns(cur, op, callId) ? null : stop('lease_lost')));
@@ -213,8 +216,7 @@ const STEPS = {
     const newBrand = brandName != null;
     const hash = hashOf(newBrand ? { ...draft, brand_name: brandName } : draft);
     const mapPath = `branch_op_ids/${brandId}/${opId}`;
-    const guard = () => renew(db, op, callId, clk);   // renew-and-verify IMMEDIATELY before every write (lease_lost → no write)
-    const fresh = async () => (await guard()) && inTime(op, clk);   // …and, before a write that CREATES a node, the deadline check
+    const guard = () => fresh(db, op, callId, clk);   // renew-and-verify + the deadline check, IMMEDIATELY before every write (lease_lost → no write)
     const restamp = (cur) => (!ctx.takeover || cur.inc === inc ? undefined : { ...cur, inc });
     if (!(await guard())) return LOST;
     const [brand0, m0] = [await val(db, `brands/${brandId}`), await val(db, mapPath)];
@@ -235,7 +237,7 @@ const STEPS = {
     // the op record untouched (its current holder, or the next takeover, carries on).
     const claim = async (id, owner) => {
       const prev = ctx.takeover ? await CLAIMS.incOf(db, id) : null;
-      if (!(await fresh())) return { ok: false, error: 'lease_lost' };
+      if (!(await guard())) return { ok: false, error: 'lease_lost' };
       return CLAIMS.claimId(db, id, owner, { ...claimAs, prev });
     };
     const refused = (c) => (c.error === 'lease_lost' ? LOST : fail(db, op, callId, c.error));
@@ -268,7 +270,7 @@ const STEPS = {
     };
 
     // (1) the op-id mapping, create-only and payload-bound
-    if (!(await fresh())) return LOST;
+    if (!(await guard())) return LOST;
     const m = await txn(db, mapPath, (cur, stop) => (cur == null ? { payload_hash: hash, inc } : (cur.payload_hash === hash ? restamp(cur) : stop('op_conflict'))));
     if (m.stop) return fail(db, op, callId, m.stop);
     let mapping = m.value || {};
@@ -329,6 +331,7 @@ const STEPS = {
         const cc = await claim(cand, ridClaim);   // G7a A0: the reservation this op holds is its only with the claim
         if (cc.error === 'lease_lost') return LOST;
         if (cc.ok) {
+          if (!(await guard())) return LOST;
           await txn(db, `rid_reservations/${cand}`, (cur) => (cur != null && cur.op_id === opId && cur.brand_id === brandId ? restamp(cur) : undefined));
           owned = true;
         }
@@ -339,7 +342,7 @@ const STEPS = {
         const cc = await claim(cand, ridClaim);
         if (cc.error === 'lease_lost') return LOST;
         if (cc.ok) {
-          if (!(await fresh())) return LOST;
+          if (!(await guard())) return LOST;
           const rv = await txn(db, `rid_reservations/${cand}`, (cur, stop) => (cur == null ? { op_id: opId, brand_id: brandId, inc } : (cur.op_id === opId && cur.brand_id === brandId ? restamp(cur) : stop('taken'))));
           // Claimed, yet another writer's reservation is there: after the seed (which claims every reservation, and runs only with
           // the write switch OFF) no such reservation can exist. If one does, the id IS occupied — the claim is KEPT, so no brand
@@ -359,7 +362,7 @@ const STEPS = {
     if (!(await guard())) return LOST;
     const sr = await txn(db, mapPath, (cur, stop) => (cur && cur.payload_hash === hash ? (cur.rid == null ? { ...cur, rid } : (cur.rid === rid ? undefined : stop('op_lost'))) : stop('op_lost')));
     if (sr.stop) return fail(db, op, callId, sr.stop);
-    if (!(await renew(db, op, callId, clk, 'reserved'))) return LOST;
+    if (!(await fresh(db, op, callId, clk, 'reserved'))) return LOST;
 
     // (4b) a NEW brand: its record, create-only, born OFF and listing this first branch (already matching → done)
     if (newBrand) {
@@ -368,7 +371,7 @@ const STEPS = {
       // is released (as for a taken brand id, below).
       const rec = { name: brandName, active: true, locations: { [rid]: 'staged' }, activation: { state: 'off', since: op.at }, projection_gen: 1, founding_rid: rid };   // founding_rid: brand-model.js
       if (!validateBrand(brandId, rec).ok) { if (!(await undoCreate({ rid }))) return LOST; return fail(db, op, callId, 'brand_invalid'); }
-      if (!(await fresh())) return LOST;
+      if (!(await guard())) return LOST;
       const b = await txn(db, 'brands', (all, stop) => {
         const B = isObj(all) ? all : {}; const cur = B[brandId];
         if (cur != null) return onlyStaged(cur, rid) ? undefined : stop('brand_exists');
@@ -420,7 +423,7 @@ const STEPS = {
   // CAS on the WHOLE draft token, ONE write (version + 1). A resume never re-plans (interrupted: the UI refetches).
   async edit_draft(db, op, callId, clk, ctx) {
     const brandId = op.brand_id; const { rid, patch, token } = op.inputs || {};
-    if (!(await renew(db, op, callId, clk))) return LOST;
+    if (!(await fresh(db, op, callId, clk))) return LOST;
     if (!ctx.live) return fail(db, op, callId, 'interrupted');
     const d = await val(db, `restaurants/${rid}/draft`);
     if ((await val(db, `restaurants/${rid}/identity`)) != null) return fail(db, op, callId, 'stale_branch');   // materialized since
@@ -430,7 +433,7 @@ const STEPS = {
     const v = P.draftVersion(d);
     const plan = P.planProfilePatch({ current: { ...d, version: v }, patch, expectedVersion: v });
     if (!plan.ok) return fail(db, op, callId, plan.errors[0]);
-    if (!(await renew(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write
+    if (!(await fresh(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write
     const w = await txn(db, `restaurants/${rid}/draft`, (cur, stop) => (same(cur, d) ? { ...cur, ...plan.patch } : stop('stale_branch')));
     if (w.stop) return fail(db, op, callId, w.stop);
     return (await finish(db, op, callId)) ? { ok: true, lifecycle: 'draft', version: P.draftToken({ ...d, ...plan.patch }) } : LOST;
@@ -445,7 +448,7 @@ const STEPS = {
   // otherwise is refused (brand_lists_draft).
   async delete_draft(db, op, callId, clk) {
     const brandId = op.brand_id; const { rid } = op.inputs || {};
-    if (!(await renew(db, op, callId, clk))) return LOST;
+    if (!(await fresh(db, op, callId, clk))) return LOST;
     let plan = op.plan;
     if (!plan) {
       const d = await val(db, `restaurants/${rid}/draft`);
@@ -480,13 +483,15 @@ const STEPS = {
         brand_claim: isObj(brandClaim0) && brandClaim0.kind === 'brand' && brandClaim0.brand_id === brandId ? brandClaim0 : null,
         res: resMine ? res : null,
         mapping: typeof d.op_id === 'string' && isObj(maps[d.op_id]) ? { op_id: d.op_id, value: maps[d.op_id] } : null };
-      if (!(await renew(db, op, callId, clk, 'planned', plan))) return LOST;
+      if (!(await fresh(db, op, callId, clk, 'planned', plan))) return LOST;
     }
     if (plan.closing) {
+      if (!(await fresh(db, op, callId, clk))) return LOST;
       const b = await txn(db, `brands/${brandId}`, (cur, stop) => (cur == null ? undefined : (same(cur, plan.brand) ? null : stop('brand_changed'))));
       if (b.stop) return fail(db, op, callId, b.stop);
-      if (!(await renew(db, op, callId, clk, 'brand_removed'))) return LOST;
+      if (!(await fresh(db, op, callId, clk, 'brand_removed'))) return LOST;
     }
+    if (!(await fresh(db, op, callId, clk))) return LOST;
     const dr = await txn(db, `restaurants/${rid}`, (cur, stop) => {
       if (!isObj(cur) || cur.draft == null) return undefined;   // already removed (a resumed delete)
       if (!same(cur.draft, plan.draft) || cur.identity != null) return stop('draft_changed');
@@ -494,11 +499,11 @@ const STEPS = {
       return next;
     });
     if (dr.stop) return fail(db, op, callId, dr.stop);
-    if (!(await renew(db, op, callId, clk, 'draft_removed'))) return LOST;
+    if (!(await fresh(db, op, callId, clk, 'draft_removed'))) return LOST;
     for (const [path, observed] of [[`rid_reservations/${rid}`, plan.res],
       [plan.mapping && `branch_op_ids/${brandId}/${plan.mapping.op_id}`, plan.mapping && plan.mapping.value]]) {
       if (!observed) continue;
-      if (!(await renew(db, op, callId, clk))) return LOST;   // renew-and-verify right before each destructive write
+      if (!(await fresh(db, op, callId, clk))) return LOST;   // renew-and-verify right before each destructive write
       await removeIfSame(db, path, observed);
     }
     // G7a A0: the claims go with what was actually deleted — the rid's with the draft, a never-opened brand's with its record.
@@ -506,7 +511,7 @@ const STEPS = {
     // delete never touches the claims of a draft created again since.
     for (const [id, held] of [[rid, plan.rid_claim], [brandId, plan.closing ? plan.brand_claim : null]]) {
       if (!held) continue;
-      if (!(await renew(db, op, callId, clk))) return LOST;
+      if (!(await fresh(db, op, callId, clk))) return LOST;
       await CLAIMS.releaseClaim(db, id, held);
     }
     return (await finish(db, op, callId)) ? { ok: true } : LOST;
@@ -526,7 +531,7 @@ const STEPS = {
     // no participant of its own (the CLI's resume / retry) on an op an admin attempt is bound to: that attempt's durable settlement
     const bound = await boundOf(db, ctx, op);
     const proof = boundProof(ctx, op, bound);
-    if (!(await renew(db, op, callId, clk))) return LOST;
+    if (!(await fresh(db, op, callId, clk))) return LOST;
     let plan = op.plan;
     if (!plan) {
       const [draft, identity, brand] = [await val(db, `restaurants/${rid}/draft`), await val(db, `restaurants/${rid}/identity`), await val(db, `brands/${brandId}`)];
@@ -543,9 +548,10 @@ const STEPS = {
       const res = await val(db, `rid_reservations/${rid}`);
       if (!(isObj(res) && res.op_id === draft.op_id && res.brand_id === brandId)) return fail(db, op, callId, 'allocation_lost');
       plan = { draft, identity: p.identity };
-      if (!(await renew(db, op, callId, clk, 'planned', plan))) return LOST;
+      if (!(await fresh(db, op, callId, clk, 'planned', plan))) return LOST;
     }
     let joined = false;   // refused over an identity that is ALREADY written (an earlier attempt's)
+    if (!(await fresh(db, op, callId, clk))) return LOST;
     const w = await txn(db, `restaurants/${rid}`, (cur, stop) => {
       const c = isObj(cur) ? cur : {}; joined = false;
       const voidHere = !!proof && proof.state(c) === 'void';
@@ -565,7 +571,7 @@ const STEPS = {
       return stamp(n);
     });
     if (w.stop === 'identity_conflict') {
-      if (!(await renew(db, op, callId, clk))) return LOST;   // a worker that lost its lease raises no alert
+      if (!(await fresh(db, op, callId, clk))) return LOST;   // a worker that lost its lease raises no alert
       await db.ref(`dispatcher_alerts/branch_identity_conflict_${rid}`).transaction((cur) => (cur == null ? { type: 'branch_identity_conflict', rid, created_at: clk() } : undefined));
       return fail(db, op, callId, 'identity_conflict');
     }
@@ -574,7 +580,7 @@ const STEPS = {
     // completes it as the committed change it is, with no stamp for the refused attempt).
     if (w.stop === 'audit_voided' && joined) return { ok: false, error: 'audit_voided' };
     if (w.stop) return fail(db, op, callId, w.stop);
-    if (!(await renew(db, op, callId, clk, 'identity'))) return LOST;
+    if (!(await fresh(db, op, callId, clk, 'identity'))) return LOST;
     const b = await txn(db, `brands/${brandId}`, (cur, stop) => {
       if (!isObj(cur)) return stop('brand_not_found');
       const st = isObj(cur.locations) ? cur.locations[rid] : undefined;
@@ -584,7 +590,7 @@ const STEPS = {
       return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');
     });
     if (b.stop) return fail(db, op, callId, b.stop);
-    if (!(await renew(db, op, callId, clk, 'staged'))) return LOST;
+    if (!(await fresh(db, op, callId, clk, 'staged'))) return LOST;
     return (await finish(db, op, callId)) ? { ok: true, rid, state: 'staged' } : LOST;
   },
 
@@ -608,24 +614,25 @@ const STEPS = {
     const brandId = op.brand_id; const { rid, name, expected_version: expected, op_id: opId } = op.inputs || {};
     const bound = await boundOf(db, ctx, op);   // a caller with no participant: the bound attempt's durable settlement (S2)
     const proof = boundProof(ctx, op, bound);
-    if (!(await renew(db, op, callId, clk))) return LOST;
+    if (!(await fresh(db, op, callId, clk))) return LOST;
     if (op.step === 'start') {
       const id = await val(db, `restaurants/${rid}/identity`);
       if (!(isObj(id) && id.brand_id === brandId)) return fail(db, op, callId, 'not_a_branch');
       if (id.version !== expected) return fail(db, op, callId, 'stale_branch');
       if (id.location_name === name) return fail(db, op, callId, 'noop');
-      if (!(await renew(db, op, callId, clk, 'planned'))) return LOST;
+      if (!(await fresh(db, op, callId, clk, 'planned'))) return LOST;
     }
     const renamed = async () => (await val(db, `restaurants/${rid}/identity/location_name`)) === name;
     // a refusal before the identity write releases the lock
     const refuse = async (error) => {
-      if (!(await renew(db, op, callId, clk))) return LOST;   // an attempt that no longer holds the op refuses nothing
+      if (!(await fresh(db, op, callId, clk))) return LOST;   // an attempt that no longer holds the op refuses nothing
       if (await renamed()) return { ok: false, error };   // the rename is IN: never undone, never unlocked half-way (a resume finishes it)
       // THE FENCE OF A REFUSAL (Codex #708 P1-2): a TAKEOVER that ends the op may leave an EARLIER holder standing at its identity
       // transaction — past its last lease check. That transaction compares the identity's version, so the refusal moves exactly
       // that, on the identity, BEFORE the lock is released: the earlier write can then never land. If the earlier write got in
       // first, the rename is IN (the op stays for a resume). A first holder has no earlier holder: nothing is touched.
       if (ctx.takeover) {
+        if (!(await fresh(db, op, callId, clk))) return LOST;
         await txn(db, `restaurants/${rid}/identity`, (cur) => (isObj(cur) && cur.location_name !== name && Number.isSafeInteger(cur.version) ? { ...cur, version: cur.version + 1 } : undefined));
         if (await renamed()) return { ok: false, error };
       }
@@ -633,7 +640,7 @@ const STEPS = {
     };
     if (op.step === 'planned' || op.step === 'reserved') {
       if (!(await renamed()) && (await branchNameTaken(db, brandId, nameKey(name), rid))) return refuse('name_taken');
-      if (!(await renew(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write
+      if (!(await fresh(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write
       const w = await txn(db, `restaurants/${rid}/identity`, (cur, stop) => {
         if (proof && proof.state(cur) === 'void') return stop('audit_voided');
         if (bound === 'refused' && !(isObj(cur) && cur.location_name === name)) return stop('audit_voided');   // the bound attempt was recorded refused and its write is not in: it never is (S2 durable settlement)
@@ -644,9 +651,10 @@ const STEPS = {
         return stamp({ ...cur, location_name: name, version: expected + 1 });
       });
       if (w.stop) return refuse(w.stop);
-      if (!(await renew(db, op, callId, clk, 'identity'))) return LOST;
+      if (!(await fresh(db, op, callId, clk, 'identity'))) return LOST;
     } else if (proof) {
       // a joining admin attempt, the identity already renamed: its proof goes on the SAME target, or it is refused there
+      if (!(await fresh(db, op, callId, clk))) return LOST;
       const w = await txn(db, `restaurants/${rid}/identity`, (cur, stop) => {
         if (proof.state(cur) === 'void') return stop('audit_voided');
         return isObj(cur) && proof.state(cur) !== 'proved' ? proof.stamp({ ...cur }, cur, { prior_rev: expected, new_rev: expected + 1 }) : undefined;
@@ -654,6 +662,7 @@ const STEPS = {
       if (w.stop) return { ok: false, error: w.stop };   // the op stays for a resume
     }
     const result = { ok: true, rid, version: expected + 1 };
+    if (!(await fresh(db, op, callId, clk))) return LOST;
     await txn(db, `admin_ops/${opId}`, (cur) => (isObj(cur) && cur.payload_hash === op.payload_hash && cur.result === undefined ? { ...cur, result } : undefined));
     return (await finish(db, op, callId)) ? result : LOST;
   },
@@ -671,7 +680,7 @@ const STEPS = {
     const brandId = op.brand_id; const { name, expected_gen: expected, op_id: opId } = op.inputs || {};
     const bound = await boundOf(db, ctx, op);   // a caller with no participant: the bound attempt's durable settlement (S2)
     const proof = boundProof(ctx, op, bound);
-    if (!(await renew(db, op, callId, clk))) return LOST;
+    if (!(await fresh(db, op, callId, clk))) return LOST;
     if (op.step === 'start') {
       const b = await val(db, `brands/${brandId}`);
       if (!isObj(b) || !validateBrand(brandId, b).ok) return fail(db, op, callId, 'brand_not_found');
@@ -687,23 +696,24 @@ const STEPS = {
         if (!(isObj(idn) && brandIdOf(r, idn, { [brandId]: b }) === brandId && Number.isSafeInteger(idn.version))) return fail(db, op, callId, 'membership_conflict');
         rids.push(r);
       }
-      if (!(await renew(db, op, callId, clk, 'planned', { rids }))) return LOST;
+      if (!(await fresh(db, op, callId, clk, 'planned', { rids }))) return LOST;
     }
     const renamed = async () => (await val(db, `brands/${brandId}/name`)) === name;
     const refuse = async (error) => {
-      if (!(await renew(db, op, callId, clk))) return LOST;   // (as rename_branch)
+      if (!(await fresh(db, op, callId, clk))) return LOST;   // (as rename_branch)
       if (await renamed()) return { ok: false, error };   // the rename is IN: never undone, never unlocked half-way
       // the fence of a refusal (as rename_branch, Codex #709 P1-1): an earlier holder may stand at the `brands` transaction, which
       // compares the brand's generation — so a TAKEOVER's refusal moves exactly that, on the brand record, before the lock goes.
       // (The public projection carries the generation it was built from and is only ever replaced by a newer one: nothing to redo.)
       if (ctx.takeover) {
+        if (!(await fresh(db, op, callId, clk))) return LOST;
         await txn(db, `brands/${brandId}`, (cur) => (isObj(cur) && cur.name !== name ? { ...cur, projection_gen: (cur.projection_gen || 0) + 1 } : undefined));
         if (await renamed()) return { ok: false, error };
       }
       return fail(db, op, callId, error);
     };
     if (op.step === 'planned' || op.step === 'reserved') {
-      if (!(await renew(db, op, callId, clk))) return LOST;
+      if (!(await fresh(db, op, callId, clk))) return LOST;
       const w = await txn(db, 'brands', (all, stop) => {
         const B = isObj(all) ? all : {}; const cur = B[brandId];
         if (proof && proof.state(cur) === 'void') return stop('audit_voided');
@@ -717,8 +727,9 @@ const STEPS = {
         return validateBrand(brandId, next, cur).ok ? stamp(next) : stop('brand_invalid');
       });
       if (w.stop) return refuse(w.stop);
-      if (!(await renew(db, op, callId, clk, 'brand'))) return LOST;
+      if (!(await fresh(db, op, callId, clk, 'brand'))) return LOST;
     } else if (proof) {
+      if (!(await fresh(db, op, callId, clk))) return LOST;
       const w = await txn(db, `brands/${brandId}`, (cur, stop) => {
         if (proof.state(cur) === 'void') return stop('audit_voided');
         return isObj(cur) && proof.state(cur) !== 'proved' ? proof.stamp({ ...cur }, cur, { prior_rev: expected, new_rev: expected + 1 }) : undefined;
@@ -731,13 +742,14 @@ const STEPS = {
       // finished, writes nothing (and a resume never bumps a version twice).
       const gen = expected + 1; const bNow = await val(db, `brands/${brandId}`);
       for (const rid of (op.plan && op.plan.rids) || []) {
-        if (!(await renew(db, op, callId, clk))) return LOST;
+        if (!(await fresh(db, op, callId, clk))) return LOST;
         await txn(db, `restaurants/${rid}/identity`, (cur) => (isObj(cur) && brandIdOf(rid, cur, { [brandId]: bNow }) === brandId && Number.isSafeInteger(cur.version) && !(Number.isSafeInteger(cur.brand_name_gen) && cur.brand_name_gen >= gen)
           ? { ...cur, name, brand_name_gen: gen, version: cur.version + 1 } : undefined));
       }
-      if (!(await renew(db, op, callId, clk, 'identities'))) return LOST;
+      if (!(await fresh(db, op, callId, clk, 'identities'))) return LOST;
     }
     const result = { ok: true, brand_id: brandId, generation: expected + 1 };
+    if (!(await fresh(db, op, callId, clk))) return LOST;
     await txn(db, `admin_ops/${opId}`, (cur) => (isObj(cur) && cur.payload_hash === op.payload_hash && cur.result === undefined ? { ...cur, result } : undefined));
     return (await finish(db, op, callId)) ? result : LOST;
   },
@@ -748,15 +760,15 @@ const STEPS = {
   // only this op enriches under the lock — whatever edits moved its version since (Codex #706-1): a resume finishes.
   async enrich_legacy(db, op, callId, clk) {
     const rid = op.brand_id; const { input, expected_version: expected } = op.inputs || {};
-    if (!(await renew(db, op, callId, clk))) return LOST;
+    if (!(await fresh(db, op, callId, clk))) return LOST;
     if (op.step === 'start') {
       const p = P.planEnrichLegacy({ rid, identity: await val(db, `restaurants/${rid}/identity`), brand: await val(db, `brands/${rid}`), input, expectedVersion: expected });
       if (!p.ok) { const rf = refusal(p.errors); return fail(db, op, callId, rf.error, rf.errors ? { errors: rf.errors } : {}); }
-      if (!(await renew(db, op, callId, clk, 'planned', { patch: p.patch }))) return LOST;
+      if (!(await fresh(db, op, callId, clk, 'planned', { patch: p.patch }))) return LOST;
     }
     const patch = op.plan.patch;
     if (await branchNameTaken(db, rid, nameKey(patch.location_name), rid)) return fail(db, op, callId, 'name_taken');
-    if (!(await renew(db, op, callId, clk))) return LOST;
+    if (!(await fresh(db, op, callId, clk))) return LOST;
     const w = await txn(db, `restaurants/${rid}/identity`, (cur, stop) => {
       if (!isObj(cur)) return stop('stale_branch');
       if (cur.brand_id === rid) return undefined;   // this op's own earlier write — the ONE place it is recognised
@@ -769,7 +781,7 @@ const STEPS = {
   // ── one branch's activation (readiness §5, staged → member), under the brand lock ──
   async activate(db, op, callId, clk, ctx) {
     const brandId = op.brand_id; const { rid, expected_version: ev } = op.inputs || {};
-    if (!(await renew(db, op, callId, clk))) return LOST;
+    if (!(await fresh(db, op, callId, clk))) return LOST;
     let plan = op.plan;
     if (!plan) {
       if (!ctx.live) return fail(db, op, callId, 'interrupted');   // a resume before any write: nothing to finish — run it again
@@ -780,9 +792,10 @@ const STEPS = {
       const p = P.planSetActive({ identity, active: true, facts, now: op.at, expectedVersion: ev });
       if (!p.ok) return fail(db, op, callId, p.error, p.unmet ? { unmet: p.unmet, ...(p.identity_gaps ? { identity_gaps: p.identity_gaps } : {}) } : {});   // O1b T6: + identity_gaps
       plan = { patch: p.patch, membership_to: p.membershipTo || 'none' };
-      if (!(await renew(db, op, callId, clk, 'planned', plan))) return LOST;
+      if (!(await fresh(db, op, callId, clk, 'planned', plan))) return LOST;
     }
     if (plan.membership_to === 'member') {
+      if (!(await fresh(db, op, callId, clk))) return LOST;
       const b = await txn(db, `brands/${brandId}`, (cur, stop) => {
         const st = isObj(cur) && isObj(cur.locations) ? cur.locations[rid] : undefined;
         if (st === 'member') return undefined;
@@ -791,8 +804,9 @@ const STEPS = {
         return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');
       });
       if (b.stop) return fail(db, op, callId, b.stop);
-      if (!(await renew(db, op, callId, clk, 'member'))) return LOST;
+      if (!(await fresh(db, op, callId, clk, 'member'))) return LOST;
     }
+    if (!(await fresh(db, op, callId, clk))) return LOST;
     const id = await txn(db, `restaurants/${rid}/identity`, (cur, stop) => {
       if (!isObj(cur)) return stop('identity_missing');
       if (cur.version === plan.patch.version && cur.active === plan.patch.active) return undefined;
@@ -808,16 +822,16 @@ const STEPS = {
   async activate_brand(db, op, callId, clk, ctx) {
     const brandId = op.brand_id; const now = op.at;
     const open = Array.isArray(op.inputs && op.inputs.open) ? op.inputs.open : [];   // RTDB stores an empty list as nothing
-    if (!(await renew(db, op, callId, clk))) return LOST;
+    if (!(await fresh(db, op, callId, clk))) return LOST;
     let plan = op.plan;
     if (!plan) {
       if (!ctx.live) return fail(db, op, callId, 'interrupted');
       const r = await activationReadiness(db, brandId, open, now, ctx.readers || {});
       if (!r.ok) return fail(db, op, callId, r.error, r.extra || {});
       plan = { seen: r.seen, gen: r.gen };   // gen (always a number) keeps the plan non-empty — RTDB drops an empty seen map
-      if (!(await renew(db, op, callId, clk, 'ready', plan))) return LOST;
+      if (!(await fresh(db, op, callId, clk, 'ready', plan))) return LOST;
     }
-    if (!(await renew(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write
+    if (!(await fresh(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write
     // committed only on the projection_gen observed under the lock (Codex r3 #2) — or recognised as this op's own completed write —
     // so a stale activation can never undo a later deactivation (stale_brand)
     const b = await txn(db, `brands/${brandId}`, (cur, stop) => {
@@ -838,9 +852,9 @@ const STEPS = {
       return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');
     });
     if (b.stop) return fail(db, op, callId, b.stop);
-    if (!(await renew(db, op, callId, clk, 'brand_on'))) return LOST;
+    if (!(await fresh(db, op, callId, clk, 'brand_on'))) return LOST;
     for (const rid of open) {
-      if (!(await renew(db, op, callId, clk))) return LOST;
+      if (!(await fresh(db, op, callId, clk))) return LOST;
       const id = await txn(db, `restaurants/${rid}/identity`, (cur, stop) => {
         if (!isObj(cur) || !Number.isFinite(cur.version)) return stop('identity_invalid');
         const seen = (plan.seen || {})[rid];
@@ -857,16 +871,16 @@ const STEPS = {
   // ── Sherpa admin: brand deactivation (on → off), under the brand lock like every lifecycle op (Codex r3 #2) ──
   async deactivate_brand(db, op, callId, clk) {
     const brandId = op.brand_id; const now = op.at;
-    if (!(await renew(db, op, callId, clk))) return LOST;
+    if (!(await fresh(db, op, callId, clk))) return LOST;
     let plan = op.plan;
     if (!plan) {
       const brand = await val(db, `brands/${brandId}`);
       if (!isObj(brand)) return fail(db, op, callId, 'brand_not_found');
       if (!(isObj(brand.activation) && brand.activation.state === 'on')) return fail(db, op, callId, 'not_on');
       plan = { gen: brand.projection_gen || 0 };
-      if (!(await renew(db, op, callId, clk, 'planned', plan))) return LOST;
+      if (!(await fresh(db, op, callId, clk, 'planned', plan))) return LOST;
     }
-    if (!(await renew(db, op, callId, clk))) return LOST;
+    if (!(await fresh(db, op, callId, clk))) return LOST;
     const b = await txn(db, `brands/${brandId}`, (cur, stop) => {
       if (!isObj(cur)) return stop('brand_not_found');
       const g = cur.projection_gen || 0;
