@@ -21137,11 +21137,11 @@
   "from": "held && held.op_id === opId",
   "to": "held",
   "kills_with": [
-   "B must skip A's reservation and crash right after reserving the NEXT candidate"
+   "IC-HELD-BY-ANOTHER"
   ],
   "command": [
    "node",
-   "branches/branch-store.test.js"
+   "branches/id-claims.test.js"
   ]
  },
  {
@@ -21271,7 +21271,7 @@
   "id": "o1a-delete-foreign",
   "label": "T4: deleteBranchDraft frees a reservation another op owns",
   "file": "branches/branch-store.js",
-  "from": "res: res && res.op_id === d.op_id && res.brand_id === brandId ? res : null,",
+  "from": "res: resMine ? res : null,",
   "to": "res: res,",
   "kills_with": [
    "never frees a reservation another op owns"
@@ -21819,11 +21819,11 @@
   "from": "      if (held && held.op_id === opId && held.brand_id === brandId) {",
   "to": "      if (held && held.op_id === opId) {",
   "kills_with": [
-   "RACE-F3-OWNER"
+   "IC-HELD-BY-ANOTHER"
   ],
   "command": [
    "node",
-   "branches/branch-races.test.js"
+   "branches/id-claims.test.js"
   ]
  },
  {

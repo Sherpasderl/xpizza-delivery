@@ -44,6 +44,7 @@ const get = adminEndpoint(READS.ENDPOINTS.adminGetBrand);
     const plan = BS.planSeedLegacy({ rid, identity, existing: null, nowMs: NOW });
     assert.ok(plan.ok && (await BS.applySeedLegacy(db, plan)).ok, `seed ${rid}`);
   }
+  await require('./_seed-id-claims').seedIdClaims(db, fs);   // G7a A0 composed in: the owner's REAL id-claim seed (RTDB + the Firestore restaurants ids), before the first create
   // one NEW brand: a draft, then materialized
   const c = await S.createBrandWithDraft(db, { brandId: 'tb_zeta', brandName: 'Zeta', input: { brand_id: 'tb_zeta', location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20 }, opId: 'op_zeta', callerUid: 'tbEmuAdmin1', now: NOW });
   assert.ok(c.ok, `create: ${JSON.stringify(c)}`);

@@ -281,6 +281,8 @@ export const E6_OUTCOME = Object.freeze({
   // after the lock, through fail() — the lock is released, terminal
   op_conflict: 'definitive', brand_not_found: 'definitive', brand_exists: 'definitive', name_taken: 'definitive', rid_conflict: 'definitive',
   rid_exhausted: 'definitive', op_lost: 'definitive', brand_invalid: 'definitive', draft_conflict: 'definitive',
+  claims_not_seeded: 'definitive',   // G7a A0: the id claims are not seeded yet — refused before the mapping or the name, nothing written
+  id_taken: 'definitive',   // G7a A0: the id (brand id or rid) is claimed by another brand / op
   // the op may still be running or complete
   brand_busy: 'unresolved',   // acquire: another op — possibly OUR original E6 — holds the brand lease (live, or interrupted)
   lease_lost: 'unresolved',   // LOST: another call took this op over; it may still finish it

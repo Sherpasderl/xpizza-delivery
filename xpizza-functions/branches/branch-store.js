@@ -16,6 +16,7 @@
 const crypto = require('crypto');
 const { validateBrand } = require('../brands/brand-model');
 const { ridCandidates, nameKey } = require('./rid-alloc');
+const CLAIMS = require('./id-claims');   // G7a A0: the ONE atomic exclusion shared by brand ids and location rids
 const { boundDraft } = require('./drafts');   // O1b T1b
 const P = require('./branch-ops');
 const { HEAL_TERMINAL_STATUSES } = require('../sweep-pending');   // every terminal status incl. cancelled — anything else is live
@@ -191,6 +192,51 @@ const STEPS = {
     if (isObj(m0) && m0.payload_hash !== hash) return fail(db, op, callId, 'op_conflict');
     if (!newBrand && !isObj(brand0)) return fail(db, op, callId, 'brand_not_found');
     if (newBrand && brand0 != null && !(isObj(m0) && m0.rid && onlyStaged(brand0, m0.rid))) return fail(db, op, callId, 'brand_exists');
+    // G7a A0: before the owner's seed no id can be claimed, so the create is refused HERE — before the mapping, the name or any
+    // reservation exists (the marker is written once and never removed, so the claims below never meet an unseeded store).
+    if (!(await CLAIMS.seeded(db))) return fail(db, op, callId, 'claims_not_seeded');
+    // A NEW brand claims its id FIRST, in the namespace it shares with every location rid. A replay / resume of THIS op re-claims as
+    // a no-op; any other holder ⇒ id_taken, nothing written.
+    const brandClaim = { kind: 'brand', brand_id: brandId, op_id: opId };
+    const ridClaim = { kind: 'location', brand_id: brandId, op_id: opId };
+    // every claim carries THIS call's incarnation (a takeover re-stamps the ones the op already owns); the marker was read above, once
+    const claimAs = { inc, seeded: true, restamp: ctx.takeover === true };
+    // a TAKEOVER's claim call (Codex #633 P2): read the claim's incarnation, THEN renew the lease, then claim fenced on that
+    // incarnation. A holder superseded since its renewal finds another incarnation there and gets lease_lost — nothing written,
+    // the op record untouched (its current holder, or the next takeover, carries on).
+    const claim = async (id, owner) => {
+      const prev = ctx.takeover ? await CLAIMS.incOf(db, id) : null;
+      if (!(await guard())) return { ok: false, error: 'lease_lost' };
+      return CLAIMS.claimId(db, id, owner, { ...claimAs, prev });
+    };
+    const refused = (c) => (c.error === 'lease_lost' ? LOST : fail(db, op, callId, c.error));
+    // (owner 2026-12-05, Codex #658) A claim belongs to the INCARNATION that wrote it: a new call of the same op never adopts
+    // another incarnation's claim (id_taken, fail closed) — only a TAKEOVER re-stamps, fenced on the incarnation it read. A replay
+    // of the op whose brand record already exists claims nothing: it only verifies the op still owns the id.
+    if (newBrand) {
+      if (brand0 != null && !ctx.takeover) { if (!(await CLAIMS.ownsClaim(db, brandId, brandClaim))) return fail(db, op, callId, 'id_taken'); }
+      else { const bc = await claim(brandId, brandClaim); if (!bc.ok) return refused(bc); }
+    }
+    // A DEFINITIVE refusal of an op that has produced nothing durable (name_taken, rid_exhausted, brand_invalid) leaves NO residue
+    // (Codex #620 P2-5): everything THIS call stamped is removed — the rid reservation and its claim, the name, the mapping, and a
+    // new brand's claim while its record does not exist — each right after a renewal, each only as this incarnation's. A retry
+    // then starts clean. (The CONTRADICTION refusals — rid_conflict, id_taken on a replay, draft_conflict, op_lost — are the
+    // opposite case: a record of another writer sits where this op's ownership says none can. They remove nothing: releasing a
+    // claim there would un-protect an id that IS occupied; `check` reports them and a person resolves.)
+    const undoCreate = async ({ rid: heldRid = null, nk: heldNk = null } = {}) => {
+      for (const [path, mine] of [[heldRid && `rid_reservations/${heldRid}`, (v) => v.op_id === opId && v.brand_id === brandId && v.inc === inc],
+        [heldNk && `brand_branch_names/${brandId}/${heldNk}`, (v) => v.op_id === opId && v.inc === inc], [mapPath, (v) => v.payload_hash === hash && v.inc === inc]]) {
+        if (!path) continue;
+        if (!(await guard())) return false;
+        await removeOwned(db, path, mine);
+      }
+      for (const [id, held] of [[heldRid, { ...ridClaim, inc }], [newBrand && brand0 == null ? brandId : null, { ...brandClaim, inc }]]) {
+        if (!id) continue;
+        if (!(await guard())) return false;
+        await CLAIMS.releaseClaim(db, id, held);
+      }
+      return true;
+    };
 
     // (1) the op-id mapping, create-only and payload-bound
     if (!(await guard())) return LOST;
@@ -206,10 +252,12 @@ const STEPS = {
       const idDone = await val(db, `restaurants/${doneRid}/identity`);
       if (idDone != null) {
         if (!(isObj(idDone) && idDone.brand_id === brandId)) return fail(db, op, callId, 'rid_conflict');
+        if (!(await CLAIMS.ownsClaim(db, doneRid, ridClaim))) return fail(db, op, callId, 'id_taken');   // G7a A0: a replay succeeds only on its OWN claim
         return (await finish(db, op, callId)) ? { ok: true, rid: doneRid } : LOST;
       }
       const dDone = await val(db, `restaurants/${doneRid}/draft`);
       if (isObj(dDone) && dDone.op_id === opId && dDone.brand_id === brandId) {
+        if (!(await CLAIMS.ownsClaim(db, doneRid, ridClaim))) return fail(db, op, callId, 'id_taken');   // G7a A0
         if (ctx.takeover) {
           for (const [path, mine] of [[`rid_reservations/${doneRid}`, (c) => c.op_id === opId && c.brand_id === brandId],
             [`restaurants/${doneRid}/draft`, (c) => c.op_id === opId && c.brand_id === brandId],
@@ -217,6 +265,8 @@ const STEPS = {
             if (!(await guard())) return LOST;
             await txn(db, path, (cur) => (cur != null && mine(cur) ? restamp(cur) : undefined));
           }
+          const dc = await claim(doneRid, ridClaim);   // the rid's claim takes this holder's incarnation too
+          if (!dc.ok && dc.error === 'lease_lost') return LOST;
         }
         return (await finish(db, op, callId)) ? { ok: true, rid: doneRid } : LOST;
       }
@@ -227,10 +277,8 @@ const STEPS = {
     if (!(await guard())) return LOST;
     const nm = await txn(db, `brand_branch_names/${brandId}/${nk}`, (cur, stop) => (cur == null ? { op_id: opId, inc } : (cur.op_id === opId ? restamp(cur) : stop('name_taken'))));
     if (nm.stop) {
-      if (!mapping.candidate) {   // release a candidate-less mapping (a retry may reuse the op id) — only while still ours
-        if (!(await guard())) return LOST;
-        await removeOwned(db, mapPath, (v) => v.payload_hash === hash && v.inc === inc && !v.candidate);
-      }
+      // a candidate-less mapping is released with a new brand's claim (a retry may reuse the op id) — only while still this call's
+      if (!mapping.candidate) { if (!(await undoCreate())) return LOST; return fail(db, op, callId, 'name_taken'); }
       return fail(db, op, callId, 'name_taken');
     }
 
@@ -241,9 +289,11 @@ const STEPS = {
     if (rid && ctx.takeover) {   // taking over a completed allocation: re-stamp the reservation this op owns
       if (!(await guard())) return LOST;
       await txn(db, `rid_reservations/${rid}`, (cur) => (cur != null && cur.op_id === opId && cur.brand_id === brandId ? restamp(cur) : undefined));
+      const tc = await claim(rid, ridClaim);   // …and its claim, so a later refusal of THIS call releases exactly it
+      if (!tc.ok) return refused(tc);
     }
     for (let tries = 0; !rid; tries += 1) {
-      if (tries > seq.length) return fail(db, op, callId, 'rid_exhausted');   // fail closed: the walk only ever moves forward
+      if (tries > seq.length) { if (!(await undoCreate({ nk }))) return LOST; return fail(db, op, callId, 'rid_exhausted'); }   // fail closed: the walk only ever moves forward
       if (!(await guard())) return LOST;
       const pc = await txn(db, mapPath, (cur, stop) => (cur == null || cur.payload_hash !== hash ? stop('op_lost') : (cur.candidate ? undefined : { ...cur, candidate: seq[0] })));
       if (pc.stop) return fail(db, op, callId, pc.stop);
@@ -251,17 +301,30 @@ const STEPS = {
       let owned = false;
       const held = await val(db, `rid_reservations/${cand}`);
       if (held && held.op_id === opId && held.brand_id === brandId) {
-        if (!(await guard())) return LOST;
-        await txn(db, `rid_reservations/${cand}`, (cur) => (cur != null && cur.op_id === opId && cur.brand_id === brandId ? restamp(cur) : undefined));
-        owned = true;
+        const cc = await claim(cand, ridClaim);   // G7a A0: the reservation this op holds is its only with the claim
+        if (cc.error === 'lease_lost') return LOST;
+        if (cc.ok) {
+          await txn(db, `rid_reservations/${cand}`, (cur) => (cur != null && cur.op_id === opId && cur.brand_id === brandId ? restamp(cur) : undefined));
+          owned = true;
+        }
       } else if (!held && (await val(db, `restaurants/${cand}/identity`)) == null && (await val(db, `brands/${cand}`)) == null) {
         if (!(await guard())) return LOST;
-        const rv = await txn(db, `rid_reservations/${cand}`, (cur, stop) => (cur == null ? { op_id: opId, brand_id: brandId, inc } : (cur.op_id === opId && cur.brand_id === brandId ? restamp(cur) : stop('taken'))));
-        owned = !rv.stop;
+        // G7a A0: the CLAIM first — the transaction on id_claims/{cand} is the exclusion against a brand taking the same id in
+        // the same instant (the two absence reads above cannot see a write that has not landed). Taken ⇒ the next candidate.
+        const cc = await claim(cand, ridClaim);
+        if (cc.error === 'lease_lost') return LOST;
+        if (cc.ok) {
+          if (!(await guard())) return LOST;
+          const rv = await txn(db, `rid_reservations/${cand}`, (cur, stop) => (cur == null ? { op_id: opId, brand_id: brandId, inc } : (cur.op_id === opId && cur.brand_id === brandId ? restamp(cur) : stop('taken'))));
+          // Claimed, yet another writer's reservation is there: after the seed (which claims every reservation, and runs only with
+          // the write switch OFF) no such reservation can exist. If one does, the id IS occupied — the claim is KEPT, so no brand
+          // is ever given it (Codex #620 P1-2), and the walk moves on.
+          owned = !rv.stop;
+        }
       }
       if (owned) { rid = cand; break; }
       const i = seq.indexOf(cand);
-      if (i < 0 || i + 1 >= seq.length) return fail(db, op, callId, 'rid_exhausted');
+      if (i < 0 || i + 1 >= seq.length) { if (!(await undoCreate({ nk }))) return LOST; return fail(db, op, callId, 'rid_exhausted'); }
       if (!(await guard())) return LOST;
       const adv = await txn(db, mapPath, (cur, stop) => (cur && cur.payload_hash === hash ? (cur.candidate === cand ? { ...cur, candidate: seq[i + 1] } : undefined) : stop('op_lost')));
       if (adv.stop) return fail(db, op, callId, adv.stop);
@@ -276,7 +339,7 @@ const STEPS = {
     // (4b) a NEW brand: its record, create-only, born OFF and listing this first branch (already matching → done)
     if (newBrand) {
       const rec = { name: brandName, active: true, locations: { [rid]: 'staged' }, activation: { state: 'off', since: op.at }, projection_gen: 1, founding_rid: rid };   // founding_rid: brand-model.js
-      if (!validateBrand(brandId, rec).ok) return fail(db, op, callId, 'brand_invalid');
+      if (!validateBrand(brandId, rec).ok) { if (!(await undoCreate({ rid, nk }))) return LOST; return fail(db, op, callId, 'brand_invalid'); }
       if (!(await guard())) return LOST;
       const b = await txn(db, `brands/${brandId}`, (cur, stop) => (cur == null ? rec : (onlyStaged(cur, rid) ? undefined : stop('brand_exists'))));
       if (b.stop) {   // the brand id is taken: release exactly what THIS call holds (inc), each delete right after a renewal, then refuse
@@ -285,6 +348,8 @@ const STEPS = {
           if (!(await guard())) return LOST;
           await removeOwned(db, path, mine);
         }
+        if (!(await guard())) return LOST;
+        await CLAIMS.releaseClaim(db, rid, { ...ridClaim, inc });   // G7a A0: the rid's claim goes with its reservation (this incarnation's only)
         return fail(db, op, callId, b.stop);
       }
     }
@@ -294,6 +359,7 @@ const STEPS = {
     const idNow = await val(db, `restaurants/${rid}/identity`);
     if (idNow != null) {
       if (!(isObj(idNow) && idNow.brand_id === brandId)) return fail(db, op, callId, 'rid_conflict');
+      if (!(await CLAIMS.ownsClaim(db, rid, ridClaim))) return fail(db, op, callId, 'id_taken');   // G7a A0
       return (await finish(db, op, callId)) ? { ok: true, rid } : LOST;
     }
     if (!(await guard())) return LOST;   // RIGHT before the create (Codex r3 #1: a stale creator never resurrects a deleted draft)
@@ -357,8 +423,16 @@ const STEPS = {
           if ((await val(db, `restaurants/${mp.rid}/draft`)) != null || (await val(db, `restaurants/${mp.rid}/identity`)) != null) return fail(db, op, callId, 'brand_has_drafts');
         }
       }
+      // G7a A0 (Codex #620 P1-1 / P2-3 / P2-4): the claims this delete will release, OBSERVED here under the lock — whoever wrote
+      // them (a create op, or the seed). The rid's: this brand's location claim, unless another writer's reservation still holds
+      // the rid. The brand's, when the brand itself goes: this brand's brand claim.
+      const resMine = !!(res && res.op_id === d.op_id && res.brand_id === brandId);
+      const ridClaim0 = await val(db, CLAIMS.claimPath(rid));
+      const brandClaim0 = closing ? await val(db, CLAIMS.claimPath(brandId)) : null;
       plan = { draft: d, nk, closing, brand: closing ? brand : null,
-        res: res && res.op_id === d.op_id && res.brand_id === brandId ? res : null,
+        rid_claim: (resMine || res == null) && isObj(ridClaim0) && ridClaim0.kind === 'location' && ridClaim0.brand_id === brandId ? ridClaim0 : null,
+        brand_claim: isObj(brandClaim0) && brandClaim0.kind === 'brand' && brandClaim0.brand_id === brandId ? brandClaim0 : null,
+        res: resMine ? res : null,
         name: nm && nm.op_id === d.op_id ? nm : null,
         mapping: typeof d.op_id === 'string' && isObj(maps[d.op_id]) ? { op_id: d.op_id, value: maps[d.op_id] } : null };
       if (!(await renew(db, op, callId, clk, 'planned', plan))) return LOST;
@@ -381,6 +455,14 @@ const STEPS = {
       if (!observed) continue;
       if (!(await renew(db, op, callId, clk))) return LOST;   // renew-and-verify right before each destructive write
       await removeIfSame(db, path, observed);
+    }
+    // G7a A0: the claims go with what was actually deleted — the rid's with the draft, a never-opened brand's with its record.
+    // Each is released only as the EXACT value planned (its incarnation included): a resumed delete is a no-op, and a stale
+    // delete never touches the claims of a draft created again since.
+    for (const [id, held] of [[rid, plan.rid_claim], [brandId, plan.closing ? plan.brand_claim : null]]) {
+      if (!held) continue;
+      if (!(await renew(db, op, callId, clk))) return LOST;
+      await CLAIMS.releaseClaim(db, id, held);
     }
     return (await finish(db, op, callId)) ? { ok: true } : LOST;
   },

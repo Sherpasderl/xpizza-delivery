@@ -51,12 +51,14 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
   // ledger/payout/fiscal_queue .indexOn ["tried_at"] (proof: D4c-grill/NOTE-payouts-s8b-rules-pin.diff); 2e re-proves at compose.
   const B7_RULES = {
     // REPLACED (asm17, 2e): the asm17 composition (3a S11 + S8b index-only nodes over asm16) + G6 S2 (5f): the five server-only audit
-    // nodes (admin_audit, admin_audit_outbox, admin_audit_last, admin_audit_done, restaurants/$rid/audit_keys). Proven the PURE
-    // merge-file(ours 289756075, base e6ba1065e, S2 13a55a2ed) == staged: D4c-grill/asm17-assembly/proofs/rules-asm17-S2.json;
-    // the narrow files equal tools/f2-narrow-rules.js --write. S2 LANE blobs (6df02083 / 468a2c00 / 91493085) retired.
-    'xpizza-reference/database.rules.json': '2e68068504d9f3465bc532b10613f52ee5b81824',
-    'xpizza-reference/f2-narrow/N-full.rules.json': '675107f0880ad25bdee90c2ea88cf055eeb7f9bb',
-    'xpizza-reference/f2-narrow/N-human.rules.json': '3782060b83383cc8244eed4d13112b6edfaee943',
+    // nodes (admin_audit, admin_audit_outbox, admin_audit_last, admin_audit_done, restaurants/$rid/audit_keys) + G7a A0 (5f, composed
+    // on S2): the two server-only nodes id_claims and id_claims_meta. Proven the PURE merge-file(ours 77389612a, base S2 13a55a2ed = the
+    // true merge-base, A0 0ba19b623) == staged: D4c-grill/asm17-assembly/proofs/rules-asm17-A0.json (S2 step: rules-asm17-S2.json);
+    // the narrow files equal tools/f2-narrow-rules.js --write. The asm17-S2 blobs (2e680685 / 675107f0 / 3782060b) and A0's LANE blobs
+    // (3292450d / e9375052 / 574fbb78) are retired.
+    'xpizza-reference/database.rules.json': 'a728a06c6cb002e0d488a6f1553b82984509946f',
+    'xpizza-reference/f2-narrow/N-full.rules.json': '98bc9f1f4f66796f2f349e3dc4608e07867e64e8',
+    'xpizza-reference/f2-narrow/N-human.rules.json': '5b1239aa1a4b9f68053f48cc8edbfcf8f20f2c8a',
   };
   for (const f of ['xpizza-reference/database.rules.json', 'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']) {
     const base = cp.execFileSync('git', ['show', `${BASE}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });

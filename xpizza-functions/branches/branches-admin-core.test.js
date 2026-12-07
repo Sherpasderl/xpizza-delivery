@@ -6,6 +6,7 @@
 const assert = require('assert');
 const { runBranchesAdmin, parseOpts } = require('./branches-admin-core');
 const { fakeRtdb } = require('../test/_fake-rtdb-sdk');
+const { seeded: seeded_base } = require('../test/_seed-id-claims');   // G7a A0: a world runs the owner's REAL id-claim seed before its first create
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const NOW = 1_800_000_000_000;
@@ -151,7 +152,7 @@ const run = async (db, op, id, opts = {}, apply = false) => {
 
   // create-brand (advisor ruling): the brand + its first draft in ONE op — dry run ZERO writes; apply + read-back; re-run resumes
   {
-    const db = fakeRtdb(state());
+    const db = (await seeded_base(fakeRtdb(state()))); db.writes.length = 0;   // the seed is the world, not the command under test
     const o = { name: 'Nueva', firstBranch: 'Centro', phone: '+50499990000', prep: 20, hours: H7 };
     let r = await run(db, 'create-brand', 'tb_nueva', o);
     assert.strictEqual(r.code, 0, r.out); assert.match(r.out, /"state": "off"/); assert.match(r.out, /tb_nueva_centro/); assert.deepStrictEqual(db.writes, [], 'create-brand dry run: ZERO writes');

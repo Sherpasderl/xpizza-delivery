@@ -119,6 +119,9 @@ const D = {
     'set-delivery-pin-rollout', 'delivery-pin-preflight',
     // V-7 driver phone census — READ-ONLY, counts only (drivers the customer app can be given a dialable number for)
     'driver-phone-census',
+    // G7a A0 — the owner's one-time id-claim seed (dry run unless --apply; create-once claims, then the marker):
+    // requireProject({ requireFlag: true }) first, before any client
+    'id-claims-seed',
     // DISH PHOTOS A2 step 12b — the owner's one-time legacy backfill (dry run + contact sheet; --apply owner-only): requireProject({ requireFlag: true }) first
     'photos-legacy-backfill',
     // DISH PHOTOS E4 (3) — the owner's real-GCS create-only acceptance check (--yes writes ONE throwaway object, deletes only its own
@@ -176,6 +179,9 @@ const D = {
   [F('tools/payout-payee.test.js')]: 'lib: PAYOUTS S2 unit test — its CLI-EXEC cell SPAWNS tools/payout-payee.js with FIREBASE_DATABASE_EMULATOR_HOST set to an unreachable 127.0.0.1:1 to prove the owner gate refuses the emulator principal BEFORE any client; the test itself opens no client (an in-memory model only)',
   [F('fiscal/sherpa-issuer.test.js')]: 'lib: PAYOUTS S8 unit test — its CLI-EXEC cell SPAWNS tools/sherpa-cai.js with FIREBASE_DATABASE_EMULATOR_HOST set to an unreachable 127.0.0.1:1 to prove the project guard + owner gate refuse before any client (no data I/O); every other cell runs over the honest in-memory RTDB model',
   [F('tools/principal.js')]: 'lib: the owner CLIs\' credential identity (moved from order-control; PAYOUTS S2) — reads FIREBASE_DATABASE_EMULATOR_HOST only to report the emulator source, which the payout owner gate refuses; never a client',
+  [F('tools/rtdb-shallow.js')]: 'lib: G7a A0 shallow key lister (READ-ONLY REST `shallow=true`, keys only) — never executed directly; it takes the caller\'s already-initialised app (the id-claims seed CLI, after requireProject) and reads FIREBASE_DATABASE_EMULATOR_HOST only to address the emulator exactly as the SDK does; driven against the real emulator by the suites that seed through test/_seed-id-claims.js',
+  [F('tools/firestore-ids.js')]: 'lib: G7a A0 paged Firestore id lister (READ-ONLY REST documents.list: pageSize, showMissing, an id-only mask) — never executed directly; it takes the caller\'s already-initialised app (the id-claims seed CLI, after requireProject) and reads FIRESTORE_EMULATOR_HOST only to address the emulator exactly as the SDK does; driven against the real emulator by the suites that seed through test/_seed-id-claims.js',
+  [F('test/_seed-id-claims.js')]: 'lib: G7a A0 test-world seeding helper, required only by test suites — it reads FIRESTORE_EMULATOR_HOST only to choose the real REST pager for an emulator handle over the in-memory one; it opens no client of its own and is never executed directly',
   [F('tools/emu-cmd-wrapper.js')]: 'lib: the marked suite wrapper — spawned only by the launcher; reads the run\'s own Firestore host to load its rules (emu-alloc.test cell 10 + the real proof)',
   [F('index.js')]: 'lib: the deployed entry — its Admin app is lib/admin.js (guarded)', [F('portal/functions.js')]: 'lib: the deployed portal entry — lib/admin.js',
   [F('portal/reset-draft.js')]: 'lib: deployed portal module — lib/admin.js',
