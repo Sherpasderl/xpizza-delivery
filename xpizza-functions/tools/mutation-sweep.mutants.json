@@ -53761,5 +53761,35 @@
    "payouts/dispute.test.js"
   ],
   "kills_with": "🔴 POST-FAILED-STATED-ONCE"
+ },
+ {
+  "id": "s10-71",
+  "slice": "payouts-s10",
+  "label": "a repair keeps decide_by = opened_at + 48 h (no restart)",
+  "file": "payouts/dispute-core.js",
+  "from": "n.decide_by = (repairClock ? repairClock() : cur.opened_at) + SLA_MS;",
+  "to": "n.decide_by = cur.opened_at + SLA_MS;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-CRASH",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 REPAIR-SLA-RESTART: decide_by = repaired_at + 48 h"
+ },
+ {
+  "id": "s10-72",
+  "slice": "payouts-s10",
+  "label": "the owner resume is not treated as a repair",
+  "file": "tools/dispute-resume-held-core.js",
+  "from": "const r = await DC.finishOpen(deps, id);",
+  "to": "const r = await DC.finishOpen(deps, id, false);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESUME-HELD",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 RESUME-HELD: completed through finishOpen"
  }
 ]

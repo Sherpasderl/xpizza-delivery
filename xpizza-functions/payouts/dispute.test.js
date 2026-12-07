@@ -198,7 +198,7 @@ test('OPEN-INPUTS: reason_code, note bounds (≤ 500, trimmed, no control chars)
 // ══ REPAIR / INIT (§2.3 steps 6–7, §2.6 phase 1) ═══════════════════════════════════════════════════════════════════════════════
 // a killed transaction on an EXISTING dispute row: the create (row absent) passes; the completion and the failure count die
 const killExisting = () => { const k = { on: false, w: null }; k.onTx = (p) => k.on && p.startsWith(`${DM.ROOT}/`) && !!k.w.db.getAt(p); return k; };
-test('OPEN-CRASH: create done, completion lost ⇒ the worker completes it; the SLA never sees an incomplete row', async () => {
+test('OPEN-CRASH + REPAIR-SLA-RESTART: create done, completion lost ⇒ the worker completes it; the SLA never sees an incomplete row; decide_by restarts at the repair (repaired_at + 48 h), never an award in the repair run', async () => {
   const k = killExisting();
   const w = k.w = await dworld({ onTx: k.onTx });
   k.on = true;
@@ -211,9 +211,16 @@ test('OPEN-CRASH: create done, completion lost ⇒ the worker completes it; the 
   const dead = await DC.runDisputeWorker(w.wdeps());
   assert.deepStrictEqual([dead.repaired, dead.sla_won, row(w, id).pending_by, row(w, id).init_done], [0, 0, undefined, undefined], '🔴 OPEN-CRASH: the SLA could not see it while incomplete');
   k.on = false;
+  w.c.t += H; const repairedAt = w.c.t;   // > 48 h after the open: the old rule (opened_at + 48 h) would award it in this very run
   const out = await DC.runDisputeWorker(w.wdeps());
   assert.strictEqual(out.repaired, 1, '🔴 OPEN-CRASH: repaired');
   assert.deepStrictEqual([row(w, id).init_done, row(w, id).init_pending_since], [true, undefined]);
+  // advisor 12-07 ruling: decide_by = repaired_at + 48 h, so no award in the repair run, nor before an admin had 48 h with the complete row
+  assert.deepStrictEqual([out.sla_won, row(w, id).state, row(w, id).decide_by, row(w, id).pending_by], [0, 'pending', repairedAt + DC.SLA_MS, repairedAt + DC.SLA_MS], '🔴 REPAIR-SLA-RESTART: decide_by = repaired_at + 48 h, no award in the repair run');
+  w.c.t = repairedAt + DC.SLA_MS + DC.MARGIN_MS - MIN;
+  assert.deepStrictEqual([(await DC.runDisputeWorker(w.wdeps())).sla_won, row(w, id).state], [0, 'pending'], '🔴 REPAIR-SLA-RESTART: not due before the restarted deadline');
+  w.c.t = repairedAt + DC.SLA_MS + DC.MARGIN_MS;
+  assert.deepStrictEqual([(await DC.runDisputeWorker(w.wdeps())).sla_won, row(w, id).state, row(w, id).credit.instruction.recognized_at], [1, 'won', repairedAt + DC.SLA_MS], 'REPAIR-SLA-RESTART: awarded at the restarted deadline (recognized at decide_by)');
 });
 test('HELD-NOT-DECIDABLE + PENDING-NOT-DECIDABLE: an incomplete or held init refuses both outcomes; decidable once repaired', async () => {
   const k = killExisting();
@@ -651,10 +658,11 @@ test('RESUME-HELD: the alert names the CLI; a dry run changes nothing; --apply c
   const before = JSON.stringify(w.db.root);
   const dry = await resume(w, []);
   assert.deepStrictEqual([dry.code, JSON.stringify(w.db.root) === before], [0, true], '🔴 RESUME-HELD: a dry run changes nothing');
+  w.c.t += 3 * H;   // the owner resumes it later: the resume is a REPAIR ⇒ decide_by restarts at the resume instant (advisor 12-07)
   const ap = await resume(w, ['--apply']);
   assert.strictEqual(ap.code, 0);
   const d = row(w, id);
-  assert.deepStrictEqual([d.init_done, d.init_held_since, d.decide_by, d.init_resumed && d.init_resumed.by], [true, undefined, d.opened_at + DC.SLA_MS, PW.OWNER.toLowerCase()], '🔴 RESUME-HELD: completed through finishOpen');
+  assert.deepStrictEqual([d.init_done, d.init_held_since, d.decide_by, d.init_resumed && d.init_resumed.by], [true, undefined, w.c.t + DC.SLA_MS, PW.OWNER.toLowerCase()], '🔴 RESUME-HELD: completed through finishOpen');
   const snap = JSON.stringify(w.db.root);
   const again = await resume(w, ['--apply']);
   assert.deepStrictEqual([again.code, JSON.stringify(w.db.root) === snap], [0, true], '🔴 RESUME-HELD: a second apply is a no-op');

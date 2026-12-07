@@ -26,7 +26,7 @@ const DL = require('../driver-ledger/ledger-core');
 const BO = require('../marketing/brand-of');
 
 const H = 3600 * 1000; const MIN = 60 * 1000; const DAY = DM.DAY;
-const SLA_MS = 48 * H;                   // §2.4: decide_by = opened_at + 48 h (eligibility ok)
+const SLA_MS = 48 * H;                   // §2.4: decide_by = opened_at + 48 h (eligibility ok); a REPAIRED open restarts it: repaired_at + 48 h (advisor 12-07)
 const MARGIN_MS = 5 * MIN;               // §2.4: the SLA acts at decide_by + 5 min (mutually exclusive with the admin by the pending check)
 const URGENT_MS = 6 * H;                 // §2.7: the nav's urgent flag
 const RESOLVED_MS = 30 * DAY;            // §2.7: the resolved view
@@ -151,13 +151,14 @@ const openDisputeCore = merchant('openDispute', 'POST', async (deps, ctx, b, now
       ...(inp.photo_upload_id ? { photo_upload_id: inp.photo_upload_id } : {}), init_pending_since: t };
   });
   if (!out.created) return reply(409, { error: out.code === 'window_closed' ? 'window_closed' : 'already_disputed', ...(out.code === 'already_disputed' ? { state: out.state } : {}) });
-  try { await finishOpen({ ...deps, clock }, id); } catch (e) { logCode(deps, 'dispute_complete_failed', e); try { await noteInitFailure(db, id, clock); } catch (e2) { logCode(deps, 'dispute_note_failed', e2); } }   // the worker repairs it; the dispute EXISTS, so the open still answers 200
+  try { await finishOpen({ ...deps, clock }, id, false); } catch (e) { logCode(deps, 'dispute_complete_failed', e); try { await noteInitFailure(db, id, clock); } catch (e2) { logCode(deps, 'dispute_note_failed', e2); } }   // the worker repairs it; the dispute EXISTS, so the open still answers 200
   return reply(200, { dispute_id: id, state: 'pending', eligibility_review: eligibility === 'review' });
 }, KEYS.open);
 
 // steps 6–7: BIND the reserved photo (the upload node only), then the guarded COMPLETION. Accepts init_pending_since OR init_held_since while
 // pending. A definite photo failure never blocks; a thrown storage / db error throws (the open or the repair counts it).
-async function finishOpen(deps, id) {
+// repair: true for every completion OUTSIDE the open itself (the worker, the owner resume CLI) ⇒ decide_by restarts at the repair instant
+async function finishOpen(deps, id, repair = true) {
   const { db, clock } = deps;
   const rec = await val(db, pathOf(id));
   if (!isObj(rec) || rec.state !== 'pending' || !(Number.isSafeInteger(rec.init_pending_since) || Number.isSafeInteger(rec.init_held_since))) return 'not_needed';
@@ -167,16 +168,18 @@ async function finishOpen(deps, id) {
     const bnd = await PH.bindUpload(deps, want);
     photo = bnd.ok ? bnd.meta : await PH.boundFor(db, rec.photo_upload_id, want);   // the reconcile: never photo_missing over a committed bind
   }
-  return completeTx(db, id, photo, deps.resumedBy ? { by: deps.resumedBy, at: clock() } : null);
+  return completeTx(db, id, photo, deps.resumedBy ? { by: deps.resumedBy, at: clock() } : null, repair ? clock : null);
 }
 // resumed: { by, at } only from the owner CLI (tools/dispute-resume-held.js) — recorded ONLY when a HELD init is completed
-async function completeTx(db, id, photo, resumed = null) {
+// repairClock: set for a REPAIR (advisor 12-07 OPEN-CRASH ruling): decide_by = the repair instant (read INSIDE the attempt) + 48 h, so the SLA
+// never awards in the repair run, nor a row no admin could have seen complete for 48 h. null only for the completion inside the open.
+async function completeTx(db, id, photo, resumed = null, repairClock = null) {
   let outcome = 'not_needed';
   await db.ref(pathOf(id)).transaction((cur) => {
     if (cur === null) { outcome = 'not_found'; return null; }
     if (cur.state !== 'pending' || !(Number.isSafeInteger(cur.init_pending_since) || Number.isSafeInteger(cur.init_held_since))) { outcome = 'not_needed'; return undefined; }
     const n = { ...cur };
-    if (cur.eligibility === 'ok') { n.decide_by = cur.opened_at + SLA_MS; n.pending_by = n.decide_by; } else n.review_since = cur.opened_at;
+    if (cur.eligibility === 'ok') { n.decide_by = (repairClock ? repairClock() : cur.opened_at) + SLA_MS; n.pending_by = n.decide_by; } else n.review_since = cur.opened_at;
     n.init_done = true;
     if (cur.photo_upload_id && !isObj(cur.photo) && cur.photo_missing !== true) { if (photo) n.photo = photo; else n.photo_missing = true; }   // create-once
     if (resumed && Number.isSafeInteger(cur.init_held_since)) n.init_resumed = resumed;   // the owner who resumed it (the gate's verified actor)
