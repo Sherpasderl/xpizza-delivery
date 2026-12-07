@@ -4,13 +4,10 @@
 //
 //   node tools/brands-admin.js --project <id> status                      ← every brand: validity + membership findings (read-only)
 //   node tools/brands-admin.js --project <id> resolution                  ← ML E2 gate: every restaurant → its brand; founders → self (read-only)
-//   node tools/brands-admin.js --project <id> seed-names [--apply]         ← G6 S3, ONE TIME per project: every existing brand's name reservation + the seeded marker.
-//                                                                           Runbook: deploy → write switch OFF → seed-names (dry run: counts) → seed-names --apply → switch back.
-//                                                                           Run no other admin CLI meanwhile. Brand rename answers names_not_seeded until it has run.
 //   node tools/brands-admin.js --project <id> seed-legacy <rid> [--apply]  ← /brands/<rid> = legacy singleton of an existing restaurant
 //   node tools/brands-admin.js --project <id> publish <brandId> [--apply]  ← /public/brands/<brandId> from the brand + member identities
 //
-// Writes ONLY brands/<rid> (create-only), public/brands/<brandId> (each read back), or — seed-names — brand_names/* (create-only) and brand_names_meta/seeded. RTDB only. No brand literal: ids are arguments.
+// Writes ONLY brands/<rid> (create-only) or public/brands/<brandId>, each read back. RTDB only. No brand literal: ids are arguments.
 // --project must be the explicit flag: an inherited GOOGLE_CLOUD_PROJECT is refused, for status and writes alike.
 const admin = require('firebase-admin');
 const { requireProject } = require('./require-project');

@@ -64,7 +64,7 @@ const must = (r, what) => { assert.ok(r && r.ok === true, `setup — ${what}: ${
 // the real writers, in the order an onboarding runs them
 let T = NOW;
 // G7a A0 composed in: the world runs the owner's REAL id-claim seed (test/_seed-id-claims) before its first create
-const ensureSeeded = async (db) => { if ((await db.ref('id_claims_meta/seeded').once('value')).val() == null) await require('../test/_seed-id-claims').seedIdClaims(db); };   // + the name seed (G6 S3): the runbook's order
+const ensureSeeded = async (db) => { if ((await db.ref('id_claims_meta/seeded').once('value')).val() == null) await require('../test/_seed-id-claims').seedIdClaims(db); };
 async function newBrand(db, brandId, name, branch = 'Centro') { await ensureSeeded(db); return must(await S.createBrandWithDraft(db, { brandId, brandName: name, input: draftIn(brandId, branch), opId: `op_${brandId}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `create ${brandId}`).rid; }
 async function materialize(db, rid) { must(await S.materializeBranch(db, { rid, token: await draftTokenOf(db, rid), location: LOC, now: ++T, clock: () => T }), `materialize ${rid}`); }
 async function owner(db, brandId, uid, name = 'Dueña Uno') { must(await R.mutateRoster({ db, now: () => ++T }, brandId, CLI, { type: 'bootstrap_owner', uid, profile: { name, email: `${uid}@tb.example` } }), `owner ${uid}`); }
@@ -260,7 +260,7 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
         must(await S.deleteBranchDraft(db, { rid: norte, brandId: 'tb_gama', now: ++T, clock: () => T }), 'delete norte');
       };
       const r = await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }));
-      assert.ok(ran === 1 && before.includes('branch_op_ids/tb_gama') && db.get(`restaurants/${norte}`) === null && db.get('branch_op_ids/tb_gama/op_norte') === null,
+      assert.ok(ran === 1 && before.includes('branch_op_ids/tb_gama') && db.get(`restaurants/${norte}/draft`) === null && db.get('branch_op_ids/tb_gama/op_norte') === null,
         `setup (${at}) — the real delete ran once, AFTER the mappings snapshot, and removed the draft and its mapping`);
       assert.deepStrictEqual([r.status, r.body.branches.map((b) => [b.rid, b.lifecycle])], [200, [[centro, 'active'], [sur, 'draft']].sort((a, z) => (a[0] < z[0] ? -1 : 1))],
         `🔴 ${L}: deleted before the ${at} read ⇒ not listed`);

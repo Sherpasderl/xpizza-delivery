@@ -162,7 +162,7 @@ async function runBranchesAdmin({ rtdb, op, id, opts = {}, apply, nowMs: now, ca
     if (!apply) { log('(dry run — nothing written; add --apply)'); return 0; }
     const r = await S.resumeBranchOp(rtdb, { brandId, now, callId });
     if (!r.ok) { log(refusedLine(r)); return 1; }
-    if (rec.kind === 'delete_draft') { log(`branches-admin: ${id} resumed → draft deleted (its rid / name reservations released)`); return 0; }   // nothing to publish
+    if (rec.kind === 'delete_draft') { log(`branches-admin: ${id} resumed → draft deleted (its rid reservation released)`); return 0; }   // nothing to publish
     if (rec.kind === 'create_draft') { log(`branches-admin: ${id} resumed → draft ${r.rid} created`); return 0; }   // a draft is not published
     log(`branches-admin: ${id} resumed → ${r.state || (r.opened ? `opened ${r.opened.join(', ') || '(no branch)'}` : 'done')}`);
     return publishAfter(rtdb, brandId, now, log);
@@ -175,7 +175,7 @@ async function runBranchesAdmin({ rtdb, op, id, opts = {}, apply, nowMs: now, ca
     if (!apply) { log('(dry run — nothing written; add --apply)'); return 0; }
     const r = await S.deleteBranchDraft(rtdb, { rid: id, brandId: draft.brand_id, now, callId });
     if (!r.ok) { log(refusedLine(r)); return 1; }
-    log(`branches-admin: draft ${id} deleted (its rid / name reservations released)`);
+    log(`branches-admin: draft ${id} deleted (its rid reservation released)`);
     return 0;
   }
 

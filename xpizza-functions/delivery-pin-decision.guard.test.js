@@ -52,10 +52,10 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
     // restaurants/$rid/audit_keys) on top of the composition above; the narrow files regenerated (tools/f2-narrow-rules.js --write).
     // LANE blob — the assembly re-proves and replaces it when S2 composes in.
     // + G7a A0 (5f) composed onto S2: the id_claims / id_claims_meta server-only nodes; the narrow files regenerated on the composed rules.
-    // + G6 S3 (5f) on top: brand_names / brand_names_meta, server-only; narrow files regenerated.
-    'xpizza-reference/database.rules.json': 'bba8bb047c2381e73bf12d197ba59827950d2add',
-    'xpizza-reference/f2-narrow/N-full.rules.json': 'd5e0cd9b57ad00878498bb64403dffb3cc03eb01',
-    'xpizza-reference/f2-narrow/N-human.rules.json': '764e36e2e8a348c29f5f4ecce04aa102aaec6b5d',
+    // + G6 S3 (5f) on top: admin_ops, server-only; narrow files regenerated. (r-simplify: no name store, so no rule for one.)
+    'xpizza-reference/database.rules.json': '09685d35d364ffdc6d241ce11eb9d15df9de3494',
+    'xpizza-reference/f2-narrow/N-full.rules.json': '4abb2a513c7d848e4f902c6a3699b993959afcca',
+    'xpizza-reference/f2-narrow/N-human.rules.json': 'ef52ddd697f1a7aba871af6aba06ee1b4b3884ec',
   };
   for (const f of ['xpizza-reference/database.rules.json', 'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']) {
     const base = cp.execFileSync('git', ['show', `${BASE}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });

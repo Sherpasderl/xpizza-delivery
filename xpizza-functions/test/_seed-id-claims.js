@@ -31,7 +31,7 @@ const fsPagerOf = (fs) => {
 // `now` stamps the marker's `at`; a test world runs on logical time (several suites trap Date.now), so the default is a fixed 1.
 // The runbook's two --apply runs (Codex #633 P1): the first, DRAIN_MS earlier on the world's clock, arms the drain and must answer
 // drain_wait; the second, at `now`, seeds. A world with an unexpired brand lease at `now` is refused by the seed, as in production.
-async function seedIdClaims(db, fs = NO_FIRESTORE, { now = () => 1, names = true } = {}) {
+async function seedIdClaims(db, fs = NO_FIRESTORE, { now = () => 1 } = {}) {
   const was = (await db.ref(WRITES_SWITCH).once('value')).val();
   if (was === true) await db.ref(WRITES_SWITCH).set(false);
   const io = { db, fsPage: fsPagerOf(fs), keys: keysOf(db) };
@@ -39,27 +39,14 @@ async function seedIdClaims(db, fs = NO_FIRESTORE, { now = () => 1, names = true
   const armed = await runSeed(io, { apply: true, now: () => t - DRAIN_MS });
   if (armed.refused !== 'drain_wait') throw new Error(`seedIdClaims: the first --apply must arm the drain, got ${JSON.stringify({ refused: armed.refused, active: armed.active })}`);
   const { plan, result, refused } = await runSeed(io, { apply: true, now: () => t });
+  if (was === true) await db.ref(WRITES_SWITCH).set(true);
   if (!result || !result.seeded) {
     throw new Error(`seedIdClaims: the test world did not seed cleanly — ${refused ? `refused ${refused}` : `conflicts ${JSON.stringify(plan.conflicts)}, uncovered ${JSON.stringify(plan.uncovered)}`}`);
   }
-  // G6 S3 (Codex #702): the runbook's NEXT step inside the same window — the owner's REAL name seed (every existing brand and branch
-  // name gets its reservation; until its marker no create and no rename runs). `names: false` leaves a world name-UNSEEDED.
-  if (names) await seedNames(db, t, { switchHandled: true });
-  if (was === true) await db.ref(WRITES_SWITCH).set(true);
   return result;
-}
-
-// the owner's REAL name seed alone (`brands-admin seed-names --apply`), with the write switch off as the runbook has it
-async function seedNames(db, nowMs = 1, { switchHandled = false } = {}) {
-  const was = switchHandled ? null : (await db.ref(WRITES_SWITCH).once('value')).val();
-  if (was === true) await db.ref(WRITES_SWITCH).set(false);
-  const lines = [];
-  const rc = await require('../brands/brands-admin-core').runBrandsAdmin({ rtdb: db, op: 'seed-names', apply: true, nowMs, log: (l) => lines.push(l) });
-  if (was === true) await db.ref(WRITES_SWITCH).set(true);
-  if (rc !== 0) throw new Error(`seedNames: the name seed refused this test world — ${lines.join(' ')}`);
 }
 
 // the same, returning the world — for `const db = await seeded(fakeRtdb({...}))`
 const seeded = async (db, fs, opts) => { await seedIdClaims(db, fs, opts); return db; };
 
-module.exports = { seedIdClaims, seedNames, seeded, keysOf, fsPagerOf, NO_FIRESTORE };
+module.exports = { seedIdClaims, seeded, keysOf, fsPagerOf, NO_FIRESTORE };

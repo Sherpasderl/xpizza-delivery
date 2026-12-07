@@ -32,12 +32,10 @@ const planOf = (db, fsIds = []) => C.planSeed({ brands: db.get('brands'), restau
   // second draft (the real lifecycle writers, run on a seeded copy), then the claims and the marker stripped away
   const db = fakeRtdb({ platform_config: { service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } } }, { strict: true });
   for (const rid of ['tb_fund1', 'tb_fund2']) {
-    const founder = { ...FOUNDER, name: `Fundadora ${rid}` };   // each founder its own brand name (the name seed refuses two brands under one)
-    await db.ref(`restaurants/${rid}/identity`).set(founder);
-    const p = BS.planSeedLegacy({ rid, identity: founder, existing: null, nowMs: ++T }); assert.ok(p.ok && (await BS.applySeedLegacy(db, p)).ok, 'setup founder');
+    await db.ref(`restaurants/${rid}/identity`).set(FOUNDER);
+    const p = BS.planSeedLegacy({ rid, identity: FOUNDER, existing: null, nowMs: ++T }); assert.ok(p.ok && (await BS.applySeedLegacy(db, p)).ok, 'setup founder');
   }
   assert.ok((await C.applySeed(db, planOf(db), { now: () => ++T })).seeded, 'setup seed');
-  await require('../test/_seed-id-claims').seedNames(db, T);   // G6 S3: the runbook's next step — the name seed (a create needs both)
   const a = await S.createBrandWithDraft(db, { brandId: 'tb_alfa', brandName: 'Alfa', input: input('tb_alfa', 'Centro'), opId: 'op1', callerUid: 'tbadmin', now: ++T, clock: () => T });
   assert.ok(a.ok && (await S.materializeBranch(db, { rid: a.rid, token: await require('../test/_draft-token').draftTokenOf(db, a.rid), location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: ++T, clock: () => T })).ok, 'setup alfa');
   // a second brand with TWO ops (two draft-only reserved rids): which op created the brand can no longer be told from the records

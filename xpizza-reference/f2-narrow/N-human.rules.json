@@ -376,14 +376,6 @@
       ".read": false,
       ".write": false
     },
-    "brand_names": {
-      ".read": false,
-      ".write": false
-    },
-    "brand_names_meta": {
-      ".read": false,
-      ".write": false
-    },
     "route_pins": {
       ".read": false,
       ".write": false

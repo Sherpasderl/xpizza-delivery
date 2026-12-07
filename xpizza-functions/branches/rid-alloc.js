@@ -4,7 +4,7 @@
 //   the writer (branch-store) persists the candidate it is about to reserve and walks this sequence only forward (§2.2).
 //   Every candidate is valid under BOTH id grammars: F1 `isBrandId` (/^[a-z0-9_]{1,40}$/, not all digits, not reserved) and the
 //   registry / portal RID_RE (/^[a-z0-9][a-z0-9_-]{1,39}$/).
-//   nameKey(locationName) → the RTDB key under brand_branch_names/{brand}/ that makes a branch name unique within its brand:
+//   nameKey(locationName) → the comparison key that makes a branch name unique within its brand (branch-store branchNameTaken):
 //   case-, accent- and spacing-insensitive; a symbol-only name is keyed by a hash (never collides with another symbol name).
 const crypto = require('crypto');
 
@@ -39,4 +39,10 @@ function nameKey(locationName) {
   return `n_${crypto.createHash('sha256').update(String(locationName == null ? '' : locationName).normalize('NFC').trim().toLowerCase()).digest('hex').slice(0, 24)}`;
 }
 
-module.exports = { ridCandidates, ridBase, ridSlug, nameKey, BASE_MAX, SLUG_MAX, SUFFIX_MAX };
+// A rid whose draft was deleted keeps a small RESIDUE at restaurants/{rid}: `draft_seq` (the count of drafts deleted there — the
+// fence a stalled creator is refused by, branch-store create_draft / delete_draft) and, for a day, audit proofs. It is NOT a
+// restaurant. A reader that lists `restaurants` and acts on every key skips it with this ONE predicate.
+const RESIDUE_KEYS = ['draft_seq', 'audit_keys'];
+const isRidResidue = (node) => node !== null && typeof node === 'object' && !Array.isArray(node) && Number.isSafeInteger(node.draft_seq) && Object.keys(node).every((k) => RESIDUE_KEYS.includes(k));
+
+module.exports = { ridCandidates, ridBase, ridSlug, nameKey, isRidResidue, BASE_MAX, SLUG_MAX, SUFFIX_MAX };

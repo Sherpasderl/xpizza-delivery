@@ -6,13 +6,11 @@
 //     kind 'branch': id = the rid · expected = the identity version the screen read · name ≤ 60
 //       → 200 { ok, kind, id, version, outcome }                    409 … | stale_branch
 //     kind 'brand':  id = the brand id · expected = the brand's generation the screen read · name ≤ 80
-//       → 200 { ok, kind, id, generation, outcome }                 409 … | stale | names_not_seeded (the owner's one-time
-//         NAME seed has not run: until then a «free» name proves nothing — a BRANCH rename answers it too) | brand_invalid |
+//       → 200 { ok, kind, id, generation, outcome }                 409 … | stale | brand_invalid |
 //         membership_conflict (a listed branch identity does not resolve to this brand: refused before any write)
 //     both: 404 not_found (no materialized branch / no brand at that id — answered BEFORE any attempt is recorded)
 //           409 name_taken | noop | op_conflict (the same op_id with another request, kind or target) | brand_busy { interrupted } |
-//               names_not_seeded | reservation_lost (an interrupted rename whose own name reservation is gone: it is ended, nothing
-//               renamed — send the rename again)
+//               (name_taken: an ACTUAL branch of the brand / another brand carries the name — nothing else records a name)
 //           503 audit_voided, retryable · 503 unavailable
 //   A retry with the SAME op_id and request after a lost reply answers 200 with the same version / generation (the retained
 //   receipt, admin_ops/{op_id}) — never stale.
