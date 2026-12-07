@@ -118,7 +118,7 @@ const HUNKS = Object.freeze([
   "layer": "payouts-s5",
   "label": "PAYOUTS S5 (+ S8b): the weekly seal's scheduled export and, on the next line, the fiscal issue worker's (after the S3 evidence exports and their blank line)",
   "file": "index.js",
-  "now": "exports.payoutSealRun = require('./payouts/seal-function').payoutSealRun;   // PAYOUTS S5: the weekly seal (payouts/seal-function.js)\nexports.payoutFiscalIssue = require('./payouts/fiscal-function').payoutFiscalIssue;   // PAYOUTS S8b: the fiscal issue worker (payouts/fiscal-function.js; inert until S8c)\n",
+  "now": "exports.payoutSealRun = require('./payouts/seal-function').payoutSealRun;   // PAYOUTS S5: the weekly seal (payouts/seal-function.js)\nexports.payoutFiscalIssue = require('./payouts/fiscal-function').payoutFiscalIssue;   // PAYOUTS S8b: the fiscal issue worker (payouts/fiscal-function.js; inert until S8c)\nexports.payoutHeldReminder = require('./payouts/held-reminder-function').payoutHeldReminder;   // PAYOUTS S7 §2.7: the daily held/confirming batch reminder (payouts/held-reminder-function.js)\n",
   "was": ""
  },
  {

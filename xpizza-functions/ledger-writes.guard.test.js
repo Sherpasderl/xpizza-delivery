@@ -36,6 +36,9 @@ const ALLOW = {   // file → reviewed sites (S1)
   // ledger/orders (projection + the computed_at window scan), ledger/run (today + tomorrow, twice: precondition and stability),
   // ledger/bac_imports and S4's order claims (BAC_CLAIMS, until the rebase onto S4 makes it require('./bac').CLAIMS)
   'ledger/seal-run.js': 9,
+  // PAYOUTS S7 §2.7 (Codex #679 P2, advisor Option A): the held reminder's ROOT constant 'ledger/payout' — it READS live_from keys + each
+  // pay/{payee}/state/active; its ONLY write is the create-once owner alert on dispatcher_alerts (pay-core alert), never the ledger
+  'payouts/held-reminder.js': 1,
   'payouts/pagos-core.js': 1,             // PAYOUTS S11 (PLAN-payouts-s11 r3): the ROOT constant 'ledger/payout' — the Pagos reads READ the chain + the committed bundle only; never a write
   // PAYOUTS S8b (PLAN-payouts-s8b r5 §5; #621 fold): the shared verified-bundle reader's ROOT constant (READS the chain + bundles only), and
   // the fiscal worker's ROOT constant; the worker writes ONLY ledger/payout/{fiscal_queue, fiscal_pub, fiscal_rr, fiscal_lease}, each through

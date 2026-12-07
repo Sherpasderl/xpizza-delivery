@@ -51437,7 +51437,7 @@
   "label": "S7: instruction rebuilt at retry (current rid)",
   "file": "tools/payout-pay-core.js",
   "from": "res = await OPS.createOp(db, 'disbursement', c.ref_hash, c.op);",
-  "to": "res = await OPS.createOp(db, 'disbursement', c.ref_hash, { ...c.op, rid: PC.ridOf(await val(db, MAP.NODE), req.payee, now) });",
+  "to": "res = await OPS.createOp(db, 'disbursement', c.ref_hash, { ...c.op, rid: PC.ridOf(await val(db, MAP.NODE), req.payee, ctx.clock()) });",
   "command": [
    "node",
    "--test",
