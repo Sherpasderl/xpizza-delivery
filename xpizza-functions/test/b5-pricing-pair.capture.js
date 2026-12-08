@@ -15,6 +15,25 @@
 // request (tip only — the base logs none), the request's duration, the public menu body, and weekend cells (a weekend-only
 // dish scheduled for a weekday / a weekend day, cash and card).
 require('./_emulator-required').harness(['firestore', 'database']);
+// ONE FRESH PROCESS PER STATE. The handlers cache the active-version pointer and the priced tables in the process (a 45 s pointer
+// TTL, last-good, the gate reader), so a second state captured in the same process is priced from the FIRST state's menu — the
+// first full verdict (12-07) found every state reporting the first state's version. A state is a cold instance, as in production
+// after a deploy: with several states this file re-runs ITSELF once per state (same emulators, same preloads) and merges the files.
+if (String(process.env.KM_STATES || 'today').split(',').filter(Boolean).length > 1) {
+  const cpx = require('child_process'); const fsx = require('fs'); const outFile = process.env.CAPTURE_OUT;
+  require('assert').ok(outFile, 'CAPTURE_OUT is required');
+  const merged = { fn: null, states: {} };
+  for (const st of String(process.env.KM_STATES).split(',').filter(Boolean)) {
+    const part = `${outFile}.${st}.part`;
+    const r = cpx.spawnSync(process.execPath, [...process.execArgv, __filename], { stdio: 'inherit', env: { ...process.env, KM_STATES: st, CAPTURE_OUT: part } });
+    if (r.status !== 0) { console.error(`b5-pricing-pair capture FAILED: state ${st} exited ${r.status}`); process.exit(1); }
+    const one = JSON.parse(fsx.readFileSync(part, 'utf8')); fsx.unlinkSync(part);
+    merged.fn = one.fn; Object.assign(merged.states, one.states);
+  }
+  fsx.writeFileSync(outFile, JSON.stringify(merged, null, 1));
+  console.log(`b5-pricing-pair capture: OK (${Object.keys(merged.states).join(', ')}; one process each) → ${outFile}`);
+  process.exit(0);
+}
 const assert = require('assert');
 const http = require('http');
 const path = require('path');
@@ -255,6 +274,10 @@ async function captureState(state) {
   const versions = await seed(state);
   assertRealRandom();
   const out = { meta: { random: 'real outside the seed publish' }, cells: {} };
+  // a version id is `v-<server millis>-<nonce>`: its millis move with the clock. In the capture each is named by its POSITION in
+  // the restaurant's publications (`<x_pizza:v1>`), so the leaf that says WHICH version priced an order is compared exactly.
+  const VTOK = []; for (const rid of ['x_pizza', 'la_musa']) versions[rid].forEach((vid, i) => VTOK.push([vid, `<${rid}:v${i + 1}>`]));
+  const named = (v) => { let j = JSON.stringify(v); for (const [vid, tok] of VTOK) j = j.split(vid).join(tok); return JSON.parse(j); };
   for (const rid of ['x_pizza', 'la_musa']) {
     const active = (await getActivePointer(fs, rid)).version;
     const vdoc = (await fs.collection('restaurants').doc(rid).collection('versions').doc(active).get()).data() || {};
@@ -262,7 +285,7 @@ async function captureState(state) {
     const mir = (await rtdb.ref(`catalog_snapshot/${rid}`).get()).val() || {};
     const prof = (await fs.collection('restaurants').doc(rid).get()).data() || {};
     const carrier = (d) => ({ key_mode: d.key_mode === undefined ? null : d.key_mode, extras_model: d.extras_model === undefined ? null : d.extras_model, weekend_policy: d.weekend_policy === undefined ? null : { authored: d.weekend_policy.authored, keys: (d.weekend_policy.keys || []).length } });
-    out.meta[rid] = { record: carrier(vdoc), snapshot: carrier(snap), mirror: carrier(mir), profile: { pricing_key_mode: prof.pricing_key_mode || null, pricing_extras_model: prof.pricing_extras_model || null },
+    out.meta[rid] = { active_version: `<${rid}:v${versions[rid].indexOf(active) + 1}>`, record: carrier(vdoc), snapshot: carrier(snap), mirror: carrier(mir), profile: { pricing_key_mode: prof.pricing_key_mode || null, pricing_extras_model: prof.pricing_extras_model || null },
       active_is_first: active === versions[rid][0], versions: versions[rid].length };
     { const pm = await get(app.getPublicMenu, `/menu/${rid}`);
       assert.strictEqual(pm.status, 200, `premise ${rid}: the public-menu ENDPOINT of the tree under test serves the active version (${JSON.stringify(pm.json).slice(0, 160)})`);
@@ -362,11 +385,14 @@ async function captureState(state) {
       out.cells[`${rid} | unknown line | cash`] = { res: await post(app.createOrder, bad, member()), ...(await stored(bad.order_id)) };
     }
   }
+  out.cells = named(out.cells);
+  assert.ok(!/"v-\d{10,}-[0-9a-f]{12}"/.test(JSON.stringify(out.cells)), 'premise: every version id in the capture is one this state published (an unknown one would be a stale cache)');
   return out;
 }
 
 (async () => {
   const result = { fn: FN, states: {} };
+  assert.strictEqual(STATES.length, 1, 'one state per process (the parent above splits a list)');
   for (const st of STATES) { result.states[st] = await captureState(st); console.log(`  captured ${st}: ${Object.keys(result.states[st].cells).length} cells`); }
   fsys.writeFileSync(OUT, JSON.stringify(result, null, 1));
   console.log(`b5-pricing-pair capture: OK (${STATES.join(', ')}) → ${OUT}`);

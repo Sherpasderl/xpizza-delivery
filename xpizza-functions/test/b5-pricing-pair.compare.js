@@ -25,7 +25,8 @@ function leaves(v, p = '', out = new Map()) {
   return out;
 }
 // array positions and the ids this harness mints per cell (an order id used as a database key) are folded; nothing else is
-const shape = (p) => p.replace(/\/\d+(?=\/|$)/g, '/#').replace(/\/(rsv_)?(b5_[a-z_]+_\d+|sdk_\d{6}-\d{6}-[0-9A-Z]{8})(_\d+)?(?=\/|$)/g, '/<id>');
+// (an in-app card operation is keyed `<order id>:L1:auth:1`, an attempt by the attempt id this harness sends)
+const shape = (p) => p.replace(/\/\d+(?=\/|$)/g, '/#').replace(/\/(rsv_)?(b5_[a-z_]+_\d+|sdk_\d{6}-\d{6}-[0-9A-Z]{8})(_\d+)?(?=\/|:|$)/g, '/<id>').replace(/\/att_b5pair_\d{10}(?=\/|$)/g, '/<att>');
 // what a capture holds BESIDE the compared answer — the shadow's events and the request's duration (parts 2 and 3) — by EXACT
 // position in a cell, never by a name anywhere in a path (r4 §1)
 const BESIDE = ['/res/shadow', '/res/ms', '/again/shadow', '/again/ms', '/shadow', '/ms'];
@@ -94,8 +95,12 @@ for (const rid of ['x_pizza', 'la_musa']) {
     assert.ok(hits.length >= 1, `premise ${rid}: an SDK ${tag} cell holds its payment_sdk record (${orderCells.filter((c) => c.startsWith(rid) && c.includes('sdk')).join(' ; ')})`);
     for (const c of hits) { const r = cells[c].sdk; assert.ok(Number.isSafeInteger(r.fulfillment_total_cents) && r.fulfillment_total_cents > 0 && r.ledger && typeof r.ledger === 'object' && Array.isArray(r.ledger.lines) && r.ledger.lines.length >= 1, `premise ${rid} | ${c}: the SDK record carries its amount and its frozen allocation with lines (${JSON.stringify(r).slice(0, 300)})`); } }
 }
-{ const wk = base.states.today.cells['x_pizza | weekend-only scheduled weekday | cash']; assert.ok(wk && wk.res.status === 400 && wk.res.json.error === 'weekend_only', 'premise: a weekend-only dish scheduled for a weekday is refused weekend_only today');
-  assert.strictEqual(statusOf(base.states.today.cells['x_pizza | weekend-only scheduled weekend | cash']), 200, 'premise: …and accepted for a weekend day'); }
+// the weekend gate, through the handlers: the weekend-only dishes are pickup dishes, and app pickup is card only — so the CARD cells
+// carry the gate's decision (the cash cells are refused `pickup_card_only` before it, and stay in the matrix as that refusal)
+{ const cells = base.states.today.cells; const wk = cells['x_pizza | weekend-only scheduled weekday | online'];
+  assert.ok(wk && wk.res.status === 400 && wk.res.json.error === 'weekend_only', 'premise: a weekend-only dish scheduled for a weekday is refused weekend_only today');
+  assert.strictEqual(statusOf(cells['x_pizza | weekend-only scheduled weekend | online']), 200, 'premise: …and accepted for a weekend day');
+  for (const c of ['x_pizza | weekend-only scheduled weekday | cash', 'x_pizza | weekend-only scheduled weekend | cash']) assert.deepStrictEqual([statusOf(cells[c]), cells[c].res.json.error], [400, 'pickup_card_only'], `premise: ${c} is the app's pickup-card-only refusal`); }
 // r4 §6 / r5 §1 / Codex #738 P2-7 — THE ROLLBACK PREMISE: the BASE handlers on a version THIS TIP published (the pair and the
 // policy on the record, the snapshot and the mirror) answer exactly as they do today — the public-menu endpoint included.
 { const BM = strip(base.states.migrated.cells);
@@ -112,6 +117,16 @@ for (const st of ['today', 'populated', 'migrated', 'rolled_back']) {
 }
 
 // ── the state each run was really in ──
+// …and the version each order was really PRICED from: the state's ACTIVE version, in every state of both captures (a stale
+// in-process cache would stamp another state's version — the 12-07 finding)
+for (const [who, cap] of [['base', base], ['tip', tip]]) for (const [st, S] of Object.entries(cap.states)) for (const rid of ['x_pizza', 'la_musa']) {
+  const want = S.meta[rid].active_version; assert.ok(/^<[a-z_]+:v[12]>$/.test(want), `premise ${who} ${st} ${rid}: the active version is one this state published (${want})`);
+  const stamped = Object.entries(S.cells).filter(([c, v]) => c.startsWith(`${rid} |`) && v.order && v.order.menu_version_id !== undefined);
+  assert.ok(stamped.length >= 5, `premise ${who} ${st} ${rid}: orders carry the version that priced them (${stamped.length})`);
+  for (const [c, v] of stamped) assert.strictEqual(v.order.menu_version_id, want, `🔴 DIFF-PRICED-FROM-ACTIVE ${who} ${st} | ${c}: the order was priced from ${v.order.menu_version_id}, the state's active version is ${want}`);
+  assert.strictEqual(want, st === 'migrated' ? `<${rid}:v2>` : `<${rid}:v1>`, `🔴 DIFF-PRICED-FROM-ACTIVE ${who} ${st} ${rid}: the active version`);
+}
+ok('every stored order, in every state of both captures, was priced from that state\'s active version (v2 only in migrated)');
 const MODE = { x_pizza: 'name', la_musa: 'id' }; const MODEL = { x_pizza: 'count_once', la_musa: 'qty' };
 for (const rid of ['x_pizza', 'la_musa']) {
   const legacy = { key_mode: MODE[rid], extras_model: null, weekend_policy: null };

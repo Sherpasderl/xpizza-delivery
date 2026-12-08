@@ -58,6 +58,7 @@ const PLANTS = [
   ['an identity id that differs between two captures', 'DIFF-NONDETERMINISM', (base, tip) => each(cellsOf(tip, 'today_again')['la_musa | public menu'], 'dish_id', (o) => { o.dish_id = `${o.dish_id}x`; })],
   ['the order endpoints\' randomness pinned (every tracking token equal across two captures)', 'DIFF-STALE-ENTRY', (base, tip) => { const a = cellsOf(tip, 'today'); const b = cellsOf(tip, 'today_again'); let k = 0;
     for (const c of Object.keys(a)) { const pa = []; each(a[c], 'tracking_token', (o) => pa.push(o.tracking_token)); let i = 0; k += each(b[c], 'tracking_token', (o) => { o.tracking_token = pa[i]; i += 1; }); } return k; }],
+  ['an order priced from another state\'s cached version', 'DIFF-PRICED-FROM-ACTIVE', (base, tip) => { let k = 0; each(cellsOf(tip, 'migrated'), 'order', (o) => { if (k === 0 && o.order && o.order.menu_version_id === '<x_pizza:v2>') { o.order.menu_version_id = '<x_pizza:v1>'; k = 1; } }); return k; }],
   ['a comparison that failed is counted as fine', 'DIFF-NO-FAILED', (base, tip) => { let k = 0; each(cellsOf(tip, 'migrated'), 'shadow', (o) => { if (k === 0 && Array.isArray(o.shadow) && o.shadow[0]) { o.shadow[0].outcome = 'failed'; k = 1; } }); return k; }],
   ['a mismatch after the migration', 'DIFF-SHADOW-MIGRATED', (base, tip) => { let k = 0; each(cellsOf(tip, 'migrated'), 'shadow', (o) => { if (k === 0 && Array.isArray(o.shadow) && o.shadow[0]) { o.shadow[0].outcome = 'mismatch'; o.shadow[0].path = 'total:number>number'; k = 1; } }); return k; }],
 ];

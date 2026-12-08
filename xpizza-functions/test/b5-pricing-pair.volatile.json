@@ -116,6 +116,38 @@
   {
    "path": "/wallet/reservations/<id>/updated_at",
    "reason": "the reservation's last write time: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/sdk/attempts/<att>/at",
+   "reason": "when the in-app card attempt was recorded: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/sdk/created_at",
+   "reason": "when the in-app card record was created: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/sdk/ledger/created_at",
+   "reason": "the in-app card record's frozen allocation creation time: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/sdk/legs/L1/created_at",
+   "reason": "when the authorization leg was opened: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/sdk/legs/L1/hold_expires_at",
+   "reason": "the leg's creation time plus the fixed hold window, so it moves with the clock"
+  },
+  {
+   "path": "/sdk/ops/<id>:L1:auth:1/dispatched_at",
+   "reason": "when the authorization was sent to the processor: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/sdk/ops/<id>:L1:auth:1/result/at",
+   "reason": "when the processor's answer was recorded: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/sdk/ttl_at",
+   "reason": "the record's creation time (or the payment deadline) plus a fixed lifetime, so it moves with the clock"
   }
  ],
  "must_compare": [
@@ -233,6 +265,24 @@
   "/res/json/error",
   "/res/json/payment_status",
   "/res/status",
+  "/sdk/attempts/<att>/amount_cents",
+  "/sdk/derived/captured_total",
+  "/sdk/derived/committed_auth_total",
+  "/sdk/derived/delta_needed",
+  "/sdk/fulfillment_total_cents",
+  "/sdk/ledger/envio/delivery_cents",
+  "/sdk/ledger/envio/promo_discount_cents",
+  "/sdk/ledger/food/subtotal_cents",
+  "/sdk/ledger/food/tax_cents",
+  "/sdk/ledger/lines/#/description",
+  "/sdk/ledger/lines/#/item_key",
+  "/sdk/ledger/lines/#/line_gross_cents",
+  "/sdk/ledger/lines/#/qty",
+  "/sdk/ledger/order_type",
+  "/sdk/ledger/total_cents",
+  "/sdk/legs/L1/amount_cents",
+  "/sdk/legs/L1/state",
+  "/sdk/ops/<id>:L1:auth:1/amount_cents",
   "/status",
   "/wallet/balance",
   "/wallet/ledger/<id>/cost",
