@@ -52,6 +52,12 @@ const app = req('index.js');
 const admin = require(require.resolve('firebase-admin', { paths: [FN] }));
 const rtdb = admin.database();
 const fs = admin.firestore();
+// THIS TIP's data tools write through THIS TIP's own firebase-admin (its FieldValue classes are its own): under a base run the
+// handlers' admin is another installed copy, and a transform built by one copy cannot be written through the other. Same
+// emulators, same project, same database — two clients of one store. On a tip run both are the same module.
+const tipAdmin = require(require.resolve('firebase-admin', { paths: [path.join(__dirname, '..')] }));
+if (tipAdmin !== admin && !tipAdmin.apps.length) tipAdmin.initializeApp({ ...admin.app().options });
+const tipFs = tipAdmin === admin ? fs : tipAdmin.firestore(); const tipRtdb = tipAdmin === admin ? rtdb : tipAdmin.database();
 const { adaptMenu } = require(path.join(ROOT, 'customer-app/capp-menu.js'));
 const { createCart } = require(path.join(ROOT, 'customer-app/capp-cart.js'));
 const { serialize } = require(path.join(ROOT, 'customer-app/capp-serialize.js'));
@@ -220,16 +226,16 @@ async function seed(state) {
       // the DATA steps, by this tip's real tools: the source as the seed tool stores it, then the owner's populate tool
       const T = (rel) => require(path.join(TIP, rel));
       const { sourceRefOf, canonicalize } = T('catalog/source-store'); const { buildSourceFromCode } = T('tools/seed-source-store');
-      await sourceRefOf(fs, rid).set(canonicalize(buildSourceFromCode(rid)));
-      const pop = await T('tools/populate-pricing-pair').run({ fs, rid, extrasModel: EXTRAS_MODEL[rid], apply: true });
+      await sourceRefOf(tipFs, rid).set(canonicalize(buildSourceFromCode(rid)));
+      const pop = await T('tools/populate-pricing-pair').run({ fs: tipFs, rid, extrasModel: EXTRAS_MODEL[rid], apply: true });
       assert.deepStrictEqual([pop.ok, pop.changes], [true, ['source.extras_model', 'source.structure.weekend_policy']], `premise ${rid}: the populate tool wrote its two source fields`);
       if (state !== 'populated') {
         const { buildSourceCandidate } = T('catalog/candidate-validate'); const tipPublish = T('catalog/catalog-publish');
-        const src = (await sourceRefOf(fs, rid).get()).data(); const { inputs, built } = buildSourceCandidate(rid, src);
-        const v2 = await withSeededRandom(`${rid}|v2`, () => tipPublish.publishVersion(fs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'b5-migrate', key_mode: built.key_mode, extras_model: built.extras_model },
-          { expected: { activeVersionId: v1.versionId }, mirror: T('catalog/mirror-rtdb').makeRtdbMirror(rtdb) }));
+        const src = (await sourceRefOf(tipFs, rid).get()).data(); const { inputs, built } = buildSourceCandidate(rid, src);
+        const v2 = await withSeededRandom(`${rid}|v2`, () => tipPublish.publishVersion(tipFs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'b5-migrate', key_mode: built.key_mode, extras_model: built.extras_model },
+          { expected: { activeVersionId: v1.versionId }, mirror: T('catalog/mirror-rtdb').makeRtdbMirror(tipRtdb) }));
         versions[rid].push(v2.versionId);
-        if (state === 'rolled_back') await tipPublish.rollbackVersion(fs, rid, v1.versionId, { mirror: T('catalog/mirror-rtdb').makeRtdbMirror(rtdb), expected: { activeVersionId: v2.versionId } });
+        if (state === 'rolled_back') await tipPublish.rollbackVersion(tipFs, rid, v1.versionId, { mirror: T('catalog/mirror-rtdb').makeRtdbMirror(tipRtdb), expected: { activeVersionId: v2.versionId } });
       }
     }
     await rtdb.ref(`restaurants/${rid}/identity`).set({ name: rid, phone: '+504', active: true, hub_lat: HUB.lat, hub_lng: HUB.lng, delivery_radius_km: 8, version: 1, hours: HOURS });
