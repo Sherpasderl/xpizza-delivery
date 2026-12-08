@@ -3,12 +3,14 @@
 //   node test/b5-pricing-pair.compare.js <base.json> <tip.json>
 // base.json: the BASE handlers, state today. tip.json: this tip, states today, today_again, populated, migrated, rolled_back.
 //  1. NO-OP: in EVERY state the tip's responses, stored orders / attempts / ledger lines and the PUBLIC MENU BODY equal the base's
-//     on every non-volatile leaf (volatile = differs between two captures of the same state; never a money or decision field).
+//     on every leaf outside the literal volatile table (test/b5-pricing-pair.volatile.json — exact paths with reasons; PLAN r4 §1).
+//     `--propose` (after the two files) prints what the table and the must-compare list still lack, and exits.
 //  2. SHADOW: one event per priced request, of the right class; `migrated` is equal everywhere; `today` names the missing pair;
 //     `populated` / `rolled_back` are equal except where the legacy version states no weekend policy (a weekday order).
 //  3. LATENCY: the tip's p95 per endpoint against the base's (advisor 12-07: report it; above 5 ms ⇒ stop and report).
 const assert = require('assert');
 const fs = require('fs');
+const path = require('path');
 const [baseFile, tipFile] = process.argv.slice(2);
 assert.ok(baseFile && tipFile, 'usage: b5-pricing-pair.compare.js <base.json> <tip.json>');
 const base = JSON.parse(fs.readFileSync(baseFile, 'utf8'));
@@ -21,22 +23,45 @@ function leaves(v, p = '', out = new Map()) {
   else out.set(p, JSON.stringify(v));
   return out;
 }
-const shape = (p) => p.replace(/\/\d+(?=\/|$)/g, '/#');
+// array positions and the ids this harness mints per cell (an order id used as a database key) are folded; nothing else is
+const shape = (p) => p.replace(/\/\d+(?=\/|$)/g, '/#').replace(/\/(rsv_)?(b5_[a-z_]+_\d+|sdk_\d{6}-\d{6}-[0-9A-Z]{8})(_\d+)?(?=\/|$)/g, '/<id>');
 const TIP_ONLY = /(^|\/)(shadow|ms)(\/|$)/;   // the shadow's events and the duration: what the tip adds to a capture, judged in parts 2 and 3
-const MONEY = /total|cents|price|amount|charged|items|factura|subtotal|tax|discount|redemption|balance|reserved|status|error|blocked|key|qty|gross|comped|lines/i;
+// PLAN r4 §1 [ruled]: volatility is a LITERAL table of exact leaf paths, each with its reason — never learned, never a name
+// expression. MUST_COMPARE names every money / binding leaf by exact path. Both live in test/b5-pricing-pair.volatile.json.
+const TABLE = JSON.parse(fs.readFileSync(path.join(__dirname, 'b5-pricing-pair.volatile.json'), 'utf8'));
+const VOLATILE = new Map(TABLE.volatile.map((e) => [e.path, e.reason])); const MUST_COMPARE = new Set(TABLE.must_compare);
+assert.ok(TABLE.volatile.every((e) => typeof e.path === 'string' && e.path.startsWith('/') && typeof e.reason === 'string' && e.reason.length >= 12) && VOLATILE.size === TABLE.volatile.length, 'the volatile table: exact paths, each once, each with its reason');
+// a leaf whose NAME says money, quantity, key, fingerprint or decision must be classified: in MUST_COMPARE, never silently outside both lists
+const BINDING_NAME = /cents|total|price|amount|charged|subtotal|tax|discount|cost|balance|reserved|delta|qty|count|key|fingerprint|^fp$|^k$|^c$|status|state|error|blocked|comped|redeemed|description|name$|items_text|lifetime_ms|net|model|type$/i;
 
 assert.ok(base.states && base.states.today, 'premise: the base capture has state today');
 for (const st of TIP_STATES) assert.ok(tip.states && tip.states[st], `premise: the tip capture has state ${st}`);
 assert.notStrictEqual(base.fn, tip.fn, 'premise: the two captures ran different handler trees');
 
 // ── 1. NO-OP ──
+const cellShape = (k) => shape(k.replace(/^\/[^/]+/, ''));
 const a = leaves(tip.states.today.cells); const b = leaves(tip.states.today_again.cells);
 const keysOf = (m) => [...m.keys()].filter((k) => !TIP_ONLY.test(k)).sort();
-assert.deepStrictEqual(keysOf(a), keysOf(b), 'two captures of the same state have the same leaves');
-const volatile = new Set(keysOf(a).filter((k) => a.get(k) !== b.get(k)).map((k) => shape(k.replace(/^\/[^/]+/, ''))));
-const moneyVolatile = [...volatile].filter((p) => MONEY.test(p.split('/').pop()) && !/_at$|^\/res\/json\/quote_token$|token|expires|hosted_order_id|poll|attempt_id|idempotency|ck$|_id$|scheduled_for$/.test(p));
-assert.deepStrictEqual(moneyVolatile, [], '🔴 DIFF-DETERMINISTIC: a money / decision field differs between two identical captures — the capture is not deterministic there');
-ok(`volatile leaves derived from two captures of the same state (${volatile.size} shapes); none is a money or decision field`);
+assert.deepStrictEqual(keysOf(a).map(shape), keysOf(b).map(shape), '🔴 DIFF-SAME-LEAVES: two captures of the same state have the same leaves');
+const ka = keysOf(a); const kb = keysOf(b);
+const differing = new Set(ka.filter((k, i) => a.get(k) !== b.get(kb[i])).map(cellShape));
+const allShapes = new Set(ka.map(cellShape));
+const unexpected = [...differing].filter((p) => !VOLATILE.has(p)).sort();
+const stale = [...VOLATILE.keys()].filter((p) => !differing.has(p)).sort();
+const bound = [...VOLATILE.keys()].filter((p) => MUST_COMPARE.has(p) || BINDING_NAME.test(p.split('/').pop())).sort();
+// (the public-menu cell is the endpoint's whole answer: every leaf of it is compared unless the table names it, so it needs no list)
+const unclassified = [...allShapes].filter((p) => !p.startsWith('/endpoint/') && BINDING_NAME.test(p.split('/').pop()) && !MUST_COMPARE.has(p) && !VOLATILE.has(p)).sort();
+const absent = [...MUST_COMPARE].filter((p) => !allShapes.has(p)).sort();
+if (process.argv.includes('--propose')) { console.log(JSON.stringify({ differing_not_in_table: unexpected, table_entries_that_did_not_differ: stale, binding_leaves_unclassified: unclassified, must_compare_absent: absent }, null, 1)); process.exit(0); }
+assert.deepStrictEqual(unexpected, [], '🔴 DIFF-NONDETERMINISM (a): a leaf differs between two captures of one state and is not in the volatile table — the cause is found and fixed, it is never absorbed');
+assert.deepStrictEqual(stale, [], '🔴 DIFF-STALE-ENTRY (b): a volatile-table entry did not differ between the two captures');
+assert.deepStrictEqual(bound, [], '🔴 DIFF-MONEY-IN-TABLE (c): a money / binding leaf is in the volatile table');
+assert.deepStrictEqual(unclassified, [], '🔴 DIFF-UNCLASSIFIED: a money / binding-named leaf is in neither list');
+assert.deepStrictEqual(absent, [], '🔴 DIFF-MUST-COMPARE-PRESENT: a must-compare leaf occurs in no cell');
+for (const need of ['/order/payment_fingerprint', '/wallet/reservations/<id>/fp', '/wallet/reservations/<id>/order_fingerprint', '/quote_token_fields/cart_fingerprint', '/quote_token_fields/net_total_cents', '/quote_token_fields/lifetime_ms', '/alloc/lines/#/line_gross_cents', '/alloc/lines/#/comped'])
+  assert.ok(MUST_COMPARE.has(need), `🔴 DIFF-MUST-COMPARE: ${need} is compared (the three fingerprints, the token's bound fields, the ledger lines)`);
+const volatile = new Set(VOLATILE.keys());
+ok(`volatility is the literal table (${VOLATILE.size} exact paths, each differed); ${MUST_COMPARE.size} money / binding leaves are compared, none is in the table, none is unclassified`);
 
 const strip = (cells) => { const out = {}; for (const [cell, v] of Object.entries(cells)) { const kept = {}; for (const [p, val] of leaves(v)) if (!TIP_ONLY.test(p) && !volatile.has(shape(p))) kept[p] = val; out[cell] = kept; } return out; };
 const B = strip(base.states.today.cells);
@@ -50,7 +75,7 @@ for (const rid of ['x_pizza', 'la_musa']) {
   assert.ok(allocs.length >= 2, `premise ${rid}: stored ledger lines are in the capture (${allocs.length})`);
   assert.ok(cells[`${rid} | reward | cash`] && statusOf(cells[`${rid} | reward | cash`]) === 200, `premise ${rid}: a redeemed order was placed`);
   assert.ok(cells[`${rid} | plain | cash`].order && cells[`${rid} | plain | cash`].order.summary_lines, `premise ${rid}: an order WITHOUT a redemption stores its reward stamp too`);
-  assert.ok(cells[`${rid} | public menu`] && cells[`${rid} | public menu`].body, `premise ${rid}: the public menu body is in the capture`);
+  assert.ok(cells[`${rid} | public menu`] && cells[`${rid} | public menu`].endpoint, `premise ${rid}: the public-menu ENDPOINT's answer is in the capture`);
 }
 { const wk = base.states.today.cells['x_pizza | weekend-only scheduled weekday | cash']; assert.ok(wk && wk.res.status === 400 && wk.res.json.error === 'weekend_only', 'premise: a weekend-only dish scheduled for a weekday is refused weekend_only today');
   assert.strictEqual(statusOf(base.states.today.cells['x_pizza | weekend-only scheduled weekend | cash']), 200, 'premise: …and accepted for a weekend day'); }

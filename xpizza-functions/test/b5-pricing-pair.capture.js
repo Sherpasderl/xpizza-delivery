@@ -123,10 +123,33 @@ function carts(rid) {
   if (g) { const c = createCart(m); c.add(g.choices[0], [], 1); c.add(g.choices[1], [], 2); out.push(['launcher choices', c]); }
   return out;
 }
+// WHOLE bodies from the app's REAL builders (PLAN r4 §8): capp-checkout's orderBody / quoteBody over a checkout flow — so entry_mode
+// and every other field the app sends reach the handlers. `extra` carries only what the app's send step adds AFTER orderBody (the quote
+// token and its ceiling) and, for the reward cells, the redemption (its payload is the constant above — no app writer emits one).
+const CK = require(path.join(ROOT, 'customer-app/capp-checkout.js'));
+const flowOf = (method, o = {}) => ({ mode: o.order_type || 'delivery', pin: { ...PIN, confirmed: true }, name: 'B5 Pair', phone: `9966${String(PH += 1).padStart(4, '0')}`, notes: '',
+  pay: method, details: 'portón', email: 'km@example.com', time: o.scheduled_for ? 'schedule' : 'asap', ...(o.scheduled_for ? { slot: o.scheduled_for } : {}) });
 function bodyOf(rid, method, items, itemsText, extra = {}) {
-  return { restaurant_id: rid, order_id: `b5_${rid}_${method}_${OID += 1}`, customer_name: 'B5 Pair', customer_phone: `9966${String(PH += 1).padStart(4, '0')}`,
-    customer_email: 'km@example.com', order_type: 'delivery', payment_method: method, lat: PIN.lat, lng: PIN.lng, pin_confirmed: true,
-    address_detected: 'Calle Principal', address_details: 'portón', items, items_text: itemsText, ...extra };
+  const { order_type, scheduled_for, ...added } = extra;
+  const b = CK.orderBody(flowOf(method, { order_type, scheduled_for }), { restaurantId: rid, items, itemsText, orderId: `b5_${rid}_${method}_${OID += 1}` });
+  assert.strictEqual(b.entry_mode, CK.ENTRY_MODE, 'premise: the body is the app\'s own (it carries the app\'s entry mode)');
+  return { ...b, ...added };
+}
+const quoteBodyOf = (rid, items, extra = {}) => ({ ...CK.quoteBody(flowOf('cash'), { restaurantId: rid, items }), ...extra });
+// the fields a signed quote token carries, compared in the token's place (r4 §1): the token itself is the one opaque blob
+function withTokenFields(r) {
+  const t = r && r.json && r.json.quote_token; if (typeof t !== 'string') return r;
+  const pl = JSON.parse(Buffer.from(t.split('.')[0], 'base64url').toString('utf8'));
+  const { issued_at, expires_at, quote_id: _q, ...bound } = pl;
+  return { ...r, quote_token_fields: { ...bound, lifetime_ms: expires_at - issued_at } };
+}
+function get(handler, urlPath) {
+  return new Promise((resolve, reject) => {
+    const w = express(); w.use(handler);
+    const s = http.createServer(w).listen(0, '127.0.0.1', async () => {
+      try { const r = await fetch(`http://127.0.0.1:${s.address().port}${urlPath}`); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_) {} s.close(() => resolve({ status: r.status, json: j })); } catch (e) { s.close(() => reject(e)); }
+    });
+  });
 }
 let HARNESS = null;
 async function oldBody(rid, build) {
@@ -134,9 +157,15 @@ async function oldBody(rid, build) {
   const { w } = await HARNESS.cap.boot(rid === 'x_pizza' ? 'xpizza-orders' : 'la-musa-orders', ENV[rid]);
   try {
     await build(w, HARNESS.fh.settle);
+    w.document.getElementById('cname').value = 'B5 Pair'; w.document.getElementById('cphone').value = `9966${String(PH += 1).padStart(4, '0')}`;
+    { const d = w.document.getElementById('address-details'); if (d) d.value = 'portón'; }
+    w.eval(`lat = ${PIN.lat}; lng = ${PIN.lng}; selectedPayment = 'cash'; orderType = 'delivery';`);
     assert.strictEqual(w.buildOrder(), true, 'premise: the live page built the order');
-    const b = w.eval('currentOrder');
-    return JSON.parse(JSON.stringify({ items: b.items, items_text: b.items_text }));
+    // the page's COMPLETE order object (r4 §8), with the customer's fields typed into the page. Two leaves are replaced, both minted by
+    // the page per load and opaque to the handlers: the random order id and the client clock's timestamp.
+    const b = JSON.parse(JSON.stringify(w.eval('currentOrder')));
+    assert.ok(b.customer_name && b.customer_phone && b.payment_method === 'cash' && Array.isArray(b.items) && b.items.length, `premise: the page's order is complete (${Object.keys(b).join(',')})`);
+    return { ...b, order_id: `b5_${rid}_form_${OID += 1}`, timestamp: '2026-12-07T00:00:00.000Z' };
   } finally { HARNESS.fh.closeAll(); }
 }
 async function stored(orderId) {
@@ -175,6 +204,9 @@ async function seed(state) {
     await serve(rid);
   }
   await rtdb.ref('config/redemption_enabled').set(true);
+  await rtdb.ref('platform_admins/adminowner').set(true);
+  { const r = await post(app.setDeliveryPricing, { expected_policy_version: 0, bands: [{ max_km: 2, cents: 3000 }, { max_km: 5.5, cents: 5000 }, { max_km: 7, cents: 7000 }], limits: [{ rid: 'x_pizza', km: 7 }, { rid: 'la_musa', km: 7 }] }, { Authorization: 'Bearer adminowner' });
+    assert.deepStrictEqual([r.status, r.json && r.json.ok], [200, true], `premise: the real delivery-pricing writer saved (${JSON.stringify(r.json).slice(0, 200)})`); }
   await rtdb.ref('platform_config/sdk_pay').set({ available: true, restaurants: { x_pizza: true, la_musa: true } });   // the SDK switch, ON for both (data)
   SDKN = 0;
   for (const rid of ['x_pizza', 'la_musa']) await rtdb.ref(`user_rewards/${UID}/${rid}`).set({ balance: BALANCE[rid], reserved: 0 });
@@ -193,12 +225,14 @@ async function captureState(state) {
     const carrier = (d) => ({ key_mode: d.key_mode === undefined ? null : d.key_mode, extras_model: d.extras_model === undefined ? null : d.extras_model, weekend_policy: d.weekend_policy === undefined ? null : { authored: d.weekend_policy.authored, keys: (d.weekend_policy.keys || []).length } });
     out.meta[rid] = { record: carrier(vdoc), snapshot: carrier(snap), mirror: carrier(mir), profile: { pricing_key_mode: prof.pricing_key_mode || null, pricing_extras_model: prof.pricing_extras_model || null },
       active_is_first: active === versions[rid][0], versions: versions[rid].length };
-    out.cells[`${rid} | public menu`] = { body: ENV[rid].menu, representation_version: ENV[rid].representation_version };
+    { const pm = await get(app.getPublicMenu, `/menu/${rid}`);
+      assert.strictEqual(pm.status, 200, `premise ${rid}: the public-menu ENDPOINT of the tree under test serves the active version (${JSON.stringify(pm.json).slice(0, 160)})`);
+      out.cells[`${rid} | public menu`] = { endpoint: pm.json }; }
     const m = MENU[rid];
     for (const [label, cart] of carts(rid)) {
       const s = serialize(cart, m);
       await clean();
-      const q = await post(app.quoteOrder, { restaurant_id: rid, items: s.items, mode: 'delivery', pin: { ...PIN, confirmed: true } });
+      const q = withTokenFields(await post(app.quoteOrder, quoteBodyOf(rid, s.items)));
       out.cells[`${rid} | ${label} | quoteOrder`] = q;
       await clean();
       const cb = bodyOf(rid, 'cash', s.items, s.items_text);
@@ -245,7 +279,7 @@ async function captureState(state) {
       for (const method of ['cash', 'online']) {
         await rtdb.ref(`user_rewards/${UID}/${rid}`).set({ balance: BALANCE[rid], reserved: 0 });
         await clean();
-        const qr = await post(app.quoteRedemption, { restaurant_id: rid, items: s.items, redeem: REWARD[rid], mode: 'delivery', pin: { ...PIN, confirmed: true } }, auth);
+        const qr = withTokenFields(await post(app.quoteRedemption, quoteBodyOf(rid, s.items, { redeem: REWARD[rid] }), auth));
         out.cells[`${rid} | reward | quoteRedemption | ${method}`] = qr;
         const b = bodyOf(rid, method, s.items, s.items_text, { redeem: REWARD[rid], customer_uid: UID,
           ...(qr.json && qr.json.quote_token ? { quote_token: qr.json.quote_token, expected_net_cents: qr.json.net_total_cents } : {}) });
@@ -265,8 +299,7 @@ async function captureState(state) {
         }
       });
       await clean();
-      const b = bodyOf(rid, 'cash', ob.items, ob.items_text);
-      out.cells[`${rid} | old form | cash`] = { res: await post(app.createOrder, b), ...(await stored(b.order_id)) };
+      out.cells[`${rid} | old form | cash`] = { res: await post(app.createOrder, ob), ...(await stored(ob.order_id)) };
     }
     // an 86'd item (its availability key is the PRICED key), and a line no table knows
     {
