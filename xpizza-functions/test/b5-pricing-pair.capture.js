@@ -102,6 +102,14 @@ const WARNED = {}; { const real = console.warn; console.warn = (...a) => { if (t
 const REAL_NOW = Date.now;
 const daysTo = (dow) => { for (let d = 0; d < 7; d += 1) if (new Date(REAL_NOW() + d * 86400000 - 6 * 3600000).getUTCDay() === dow) return d; throw new Error('no such weekday'); };
 async function onDay(dow, f) { const shift = daysTo(dow) * 86400000; if (!shift) return f(); Date.now = () => REAL_NOW() + shift; try { return await f(); } finally { Date.now = REAL_NOW; } }
+// the self-check (advisor 12-07): outside such a request the clock is the real one — the function itself, and its reading against
+// the monotonic clock this process started with
+const MONO0 = process.hrtime.bigint(); const WALL0 = REAL_NOW();
+function assertRealClock(where) {
+  assert.strictEqual(Date.now, REAL_NOW, `🔴 CLOCK ${where}: the real clock is in force outside a now-on-a-day request`);
+  const drift = Math.abs(Date.now() - (WALL0 + Number(process.hrtime.bigint() - MONO0) / 1e6));
+  assert.ok(drift < 5000, `🔴 CLOCK ${where}: the wall clock reads real time (${Math.round(drift)} ms from the monotonic clock)`);
+}
 const { adaptMenu } = require(path.join(ROOT, 'customer-app/capp-menu.js'));
 const { createCart } = require(path.join(ROOT, 'customer-app/capp-cart.js'));
 const { serialize } = require(path.join(ROOT, 'customer-app/capp-serialize.js'));
@@ -313,6 +321,7 @@ async function matrix(out, rid) {
     await clean();
     const nowBody = bodyOf(rid, method, s.items, s.items_text, { ...pickup });
     const res = await onDay(dow, () => post(method === 'cash' ? app.createOrder : app.chargeOnlineOrder, nowBody, member()));
+    assertRealClock(`after ${rid} | ${dl} now on a ${wl} | ${method}`);   // the NEXT request sees real time
     out.cells[`${rid} | ${dl} now on a ${wl} | ${method}`] = { res, ...(await stored(nowBody.order_id)) };
   }
 }
@@ -475,6 +484,7 @@ async function captureState(state) {
       out.meta[rid].draft_save = { status: r.status, error: (r.body && r.body.error) || null };
     }
   }
+  assertRealClock('at the end of the state'); out.meta.clock = 'real outside a now-on-a-day request';
   out.cells = named(out.cells);
   assert.ok(!/"v-\d{10,}-[0-9a-f]{12}"/.test(JSON.stringify(out.cells)), 'premise: every version id in the capture is one this state published (an unknown one would be a stale cache)');
   return out;

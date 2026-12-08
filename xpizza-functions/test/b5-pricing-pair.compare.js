@@ -48,6 +48,7 @@ const BINDING_NAME = /cents|total|price|amount|charged|subtotal|tax|discount|cos
 
 assert.ok(base.states && base.states.today && base.states.migrated, 'premise: the base capture has states today and migrated');
 for (const cap of [base, tip]) for (const [st, v] of Object.entries(cap.states)) assert.strictEqual(v.meta && v.meta.random, 'real outside the seed publish', `premise ${st}: the capture ran its requests on the real random source`);
+for (const cap of [base, tip]) for (const [st, v] of Object.entries(cap.states)) assert.strictEqual(v.meta && v.meta.clock, 'real outside a now-on-a-day request', `premise ${st}: the capture's clock was moved for single requests only and checked real after each`);
 for (const st of [...TIP_STATES, ...HEALTHS.flatMap((h) => [`today@${h}`, `migrated@${h}`])]) assert.ok(tip.states && tip.states[st], `premise: the tip capture has state ${st}`);
 for (const h of HEALTHS) assert.ok(base.states[`today@${h}`], `premise: the base capture has the outage state today@${h}`);
 assert.notStrictEqual(base.fn, tip.fn, 'premise: the two captures ran different handler trees');
