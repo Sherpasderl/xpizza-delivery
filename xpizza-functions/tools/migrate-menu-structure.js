@@ -59,7 +59,7 @@ async function readLiveSource(db, rid) {
   const versionId = await getActiveVersionId(db, rid);
   if (versionId == null) return null;
   const p = await previewVersion(db, rid, versionId);
-  return candidateSource(rid, { items: p.items, extras: p.extras, structure: p.structure });
+  return candidateSource(rid, { items: p.items, extras: p.extras, structure: p.structure, key_mode: p.record && p.record.key_mode, extras_model: p.record && p.record.extras_model });   // B5: the live version's own pair (a source states its key mode)
 }
 
 // One restaurant: read → plan → (write in a revision-checked transaction). Re-plans on a concurrent save.
@@ -125,7 +125,7 @@ async function captureLiveSource(db, rid) {
   const preview = await previewVersion(db, rid, versionId);
   // the source document «Volver al menú publicado» would write (reset-draft.js:46) — it is ALSO the published payload, unrebuilt:
   // previewVersion's items / extras / structure ARE the publish input of the live version, canonically (verified on both brands)
-  const source = canonicalize(candidateSource(rid, { items: preview.items, extras: preview.extras, structure: preview.structure }));
+  const source = canonicalize(candidateSource(rid, { items: preview.items, extras: preview.extras, structure: preview.structure, key_mode: preview.record && preview.record.key_mode, extras_model: preview.record && preview.record.extras_model }));   // B5: the live version's own pair
   validateSource(source, rid);
   return { versionId, source, live: payloadOf(source) };
 }
@@ -135,7 +135,7 @@ async function captureLiveSource(db, rid) {
 // adds, nothing else). The extras price table is the live records' own key → price.
 function payloadOf(source) {
   const extras = {}; for (const e of source.extras || []) extras[e.key] = e.price;
-  return { items: source.items, structure: source.structure, extras, extraRecords: source.extras, source_sha: PUBLISH_SHA };
+  return { items: source.items, structure: source.structure, extras, extraRecords: source.extras, source_sha: PUBLISH_SHA, ...(source.key_mode == null ? {} : { key_mode: source.key_mode }), ...(source.extras_model == null ? {} : { extras_model: source.extras_model }) };   // B5: republished with the pair the live version states
 }
 // The candidate may differ from the CAPTURED LIVE payload ONLY by the added fields: strip exactly them and the two must be canonically
 // EQUAL — prices, keys, order, categories, gates, has_photo, every other field. Anything else refuses before a write.

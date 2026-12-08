@@ -9,8 +9,13 @@ const assert = require('assert');
 const { readFileSync } = require('fs');
 const { join } = require('path');
 const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('./menu-pricing');
-const { buildCatalogV2, rebuildFormMenu, formSource, readLiteral, readSetLiteral, pricingKeyOf } = require('./catalog/form-menu-source');
+const { rebuildFormMenu, formSource, readLiteral, readSetLiteral } = require('./catalog/form-menu-source');
 const { catalogDocsForRestaurant } = require('./catalog/seed-catalog-core');
+// B5: a key is derived by the STATED key mode — no restaurant default. These wrappers supply the code seed's own (seed data)
+// where a cell written before B5 states none; the build's output is unchanged.
+const __KM = (rid) => require('./catalog/form-menu-source').codeSeedPairOf(rid).key_mode;
+const buildCatalogV2 = (rid, opts = {}) => { if (!opts.formData || opts.keyMode != null) return require('./catalog/form-menu-source').buildCatalogV2(rid, opts); const { key_mode: _km, ...built } = require('./catalog/form-menu-source').buildCatalogV2(rid, { ...opts, keyMode: __KM(rid) }); return built; };
+const pricingKeyOf = (rid, d, km = __KM(rid)) => require('./catalog/form-menu-source').pricingKeyOf(rid, d, km);
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 const V2 = { x_pizza: buildCatalogV2('x_pizza'), la_musa: buildCatalogV2('la_musa') };

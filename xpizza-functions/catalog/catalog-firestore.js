@@ -165,9 +165,9 @@ function keyModeField(value, where) {
 }
 
 // B5 — the rest of the pricing metadata, as ONE bundle beside the key mode (`meta`), present only when the version RECORD has
-// something to carry: its extras_model and its weekend_policy (the published wrapper, catalog/weekend-policy.js). COMMIT A SERVES
-// EXACTLY AS BEFORE (rule 27; Codex #738 P1-1): the values are carried AS STORED — never validated here, never a reason to refuse
-// a read — and NOTHING else is read for them (no profile, no extra document). Only the shadow interprets them (pricing-shadow.js).
+// something to carry: its extras_model and its weekend_policy (the published wrapper, catalog/weekend-policy.js). The values are
+// carried AS STORED — never validated here, and NOTHING else is read for them (no profile, no extra document). The pricing
+// resolver (catalog/pricing-tables.js) is the one place that refuses to serve tables whose pair is missing or invalid.
 function recordMeta(record) {
   const out = {};
   if (record.extras_model !== undefined && record.extras_model !== null) out.extras_model = record.extras_model;

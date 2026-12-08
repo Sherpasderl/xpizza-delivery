@@ -3,7 +3,7 @@
 // summaryLines cents MUST foot to computeServerTotal (never drift from the charged total). v2 is ADD-FREE for
 // both brands: every redeemed item is a 0-cents line, so Σ === the (unchanged) total. Run: node reward-preview.test.js
 const assert = require('assert');
-const { computeServerTotal, summaryLines } = require('./menu-pricing');
+const { computeServerTotal, summaryLines } = require('./test/_code-tables').seeded;   // B5: pricing takes tables that state their pair — «no tables» here = the code seed's tables with its pair
 const { earnPreview, computeEarn, REWARDS_CONFIG } = require('./rewards-core');
 const { REDEMPTION_CONFIG } = require('./rewards-redeem-config');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);

@@ -194,7 +194,7 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
   // A new merchant has no bespoke renderer yet. That is not a broken deployment, so its menu may be
   // valid — but its supported badge set is EMPTY, never "whatever this document declares".
   const base = () => ({
-    restaurant_id: 'merch_new', schema_version: 2,
+    restaurant_id: 'merch_new', schema_version: 2, key_mode: 'name',   // B5: a source states its key mode
     items: [{ key: 'Plato', price: 250, display: { id: 1, cat: 'principales', name: 'Plato', price: 250 } }],
     extras: [],
     structure: { categories: [{ id: 'principales' }], item_order: ['Plato'] },

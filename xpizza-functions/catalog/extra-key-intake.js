@@ -11,7 +11,7 @@ const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 function extraKeyRefusal(rid, body, tables) {
   const items = isObj(body) && Array.isArray(body.items) ? body.items : [];
   const xt = isObj(tables) && isObj(tables.extras) ? tables.extras : {};
-  const mode = require('../menu-pricing').effectiveKeyMode(rid, keyModeOfTables(tables));   // the legacy field pricing would read
+  const mode = require('../menu-pricing').effectiveKeyMode(keyModeOfTables(tables));   // the legacy field pricing would read
   for (let i = 0; i < items.length; i++) {
     const exs = isObj(items[i]) && Array.isArray(items[i].extras) ? items[i].extras : [];
     for (let j = 0; j < exs.length; j++) {
@@ -32,7 +32,7 @@ function extraKeyRefusal(rid, body, tables) {
 function resolvedExtraKey(ex, rid, keyMode) {
   if (!isObj(ex)) return undefined;
   if (own(ex, 'extra_key') && typeof ex.extra_key === 'string' && ex.extra_key) return ex.extra_key;
-  return require('../menu-pricing').effectiveKeyMode(rid, keyMode) === 'id' ? ex.id : ex.name;
+  return require('../menu-pricing').effectiveKeyMode(keyMode) === 'id' ? ex.id : ex.name;
 }
 
 module.exports = { extraKeyRefusal, resolvedExtraKey };

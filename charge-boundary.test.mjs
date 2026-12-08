@@ -21,7 +21,7 @@ import { createRequire } from 'node:module';
 import { counter, settle, envelope, loadForm, res, BRAND, closeAll } from './form-harness.mjs';
 
 const require = createRequire(new URL('./xpizza-functions/x.js', import.meta.url));
-const { computeServerTotal } = require('./menu-pricing');
+const { computeServerTotal } = require('./test/_code-tables').seeded;   // B5: «no tables» = the code seed's tables, stating their pair
 const { readFileSync } = require('node:fs');
 
 const { ok, count } = counter();
@@ -207,13 +207,13 @@ for (const dir of Object.keys(BRAND)) {
   for (const dir of Object.keys(BRAND)) {
     const B = BRAND[dir];
     const base = await realPayload(dir);
-    const tables = { restaurantId: B.rid, menu: MENU_BY_RESTAURANT[B.rid], extras: EXTRAS_BY_RESTAURANT[B.rid] };
+    const tables = require('./test/_code-tables').codeTables(B.rid);   // B5: the code seed's tables, stating their pair
     const items = base.body.items;
     const honest = computeServerNet({ items, rid: B.rid, tables }).net_total_cents;
     assert.ok(honest > 0, `${dir}: premise — the real payload prices to a real net (${honest})`);
 
     const mint = (netCents, cart = items, reward = null) => {
-      const norm = normalizeCartForFingerprint(cart, B.rid);
+      const norm = normalizeCartForFingerprint(cart, B.rid, require('./menu-pricing').keyModeOfTables(tables));
       return signQuoteToken({
         quote_id: 'cb1', rid: B.rid, net_total_cents: netCents,
         cart_fingerprint: cartFingerprint(norm, reward),
@@ -285,7 +285,7 @@ for (const dir of Object.keys(BRAND)) {
       assert.ok(cardNet > 0, `${dir}: premise — the card payload prices to a real net (${cardNet})`);
       const cardTok = (cart, reward = null) => signQuoteToken({
         quote_id: 'cb-card', rid: B.rid, net_total_cents: cardNet + 50_000,
-        cart_fingerprint: cartFingerprint(normalizeCartForFingerprint(cart, B.rid), reward),
+        cart_fingerprint: cartFingerprint(normalizeCartForFingerprint(cart, B.rid, require('./menu-pricing').keyModeOfTables(tables)), reward),
         issued_at: Date.now(), expires_at: Date.now() + 900000,
       }, SECRET);
 
@@ -337,7 +337,7 @@ for (const dir of Object.keys(BRAND)) {
       const raw = dir === 'la-musa-orders'
         ? { type: 'points_ala_carte', items: [{ id: 'dimsum_01', qty: 1 }] }
         : { type: 'free_pizza_choice', item_id: cardItems[0].name };
-      const rr = computeRedemption({ redeem: raw, items: cardItems, restaurantId: B.rid });
+      const rr = computeRedemption({ redeem: raw, items: cardItems, restaurantId: B.rid, tables });
       /* ASSERTED, NOT CONDITIONAL. `if (rr && rr.ok)` silently skipped this whole check whenever the
          fixture stopped resolving — the cell would keep passing while testing nothing. */
       assert.ok(rr && rr.ok, `${dir}/card: premise — the reward resolves (${rr && rr.reason})`);

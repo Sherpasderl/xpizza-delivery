@@ -41,8 +41,9 @@ const activityWithSource = (rtdb) => async (rid) => {
   ],
 };
 
-function unapplyDirectoryModule(name, src) {
-  const hunks = HUNKS[name];
+function unapplyDirectoryModule(file, src) {
+  src = require('./b5-module-inverse').peelB5(file, src);   // B5: the newest layer, peeled FIRST
+  const name = file; const hunks = HUNKS[name];
   if (!hunks) throw new Error(`no directory hunks for ${name}`);
   let out = src;
   for (const [now, was] of hunks) {

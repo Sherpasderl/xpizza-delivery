@@ -21,7 +21,8 @@ async function cell(label, fn) { try { await fn(); console.log(`  ✓ ${++n} ${l
 const stored = (v) => { if (v === null || typeof v !== 'object') return v; if (Array.isArray(v)) return v.map(stored); const o = {}; for (const [k, x] of Object.entries(v)) { const y = stored(x); if (y !== null && !(typeof y === 'object' && !Array.isArray(y) && !Object.keys(y).length)) o[k] = y; } return o; };
 
 // pricing tables in the catalog's own shape (menu / extras + the attached key mode and labels)
-const tablesOf = (rid, km, labels = { m1: 'Pizza Uno', m2: 'Pizza Dos', r1: 'Pizza Regalo' }) => { const t = { restaurantId: rid, menu: { m1: 100, m2: 80, r1: 120 }, extras: { e1: 10, e2: 20 } }; MP.attachTablesKeyMode(t, km); MP.attachTablesLabels(t, labels); return t; };
+// B5: tables state their PAIR (key mode + extras model) — pricing reads both from them, never from the restaurant id
+const tablesOf = (rid, km, labels = { m1: 'Pizza Uno', m2: 'Pizza Dos', r1: 'Pizza Regalo' }, model = 'count_once') => { const t = { restaurantId: rid, menu: { m1: 100, m2: 80, r1: 120 }, extras: { e1: 10, e2: 20 } }; MP.withPair(t, { key_mode: km, extras_model: model }); MP.attachTablesLabels(t, labels); return t; };
 const cart = (km, eq) => [{ [km]: 'm1', qty: 2, extras: [{ [km]: 'e1', qty: eq }] }, { [km]: 'm2', qty: 1 }];
 // an order record shaped as createOrder's builder writes it, whose food equals the cart's priced total (L3 binds them)
 function recordFor(totalLempiras, extra = {}) {
@@ -30,40 +31,44 @@ function recordFor(totalLempiras, extra = {}) {
 }
 
 (async () => {
-  // ── L1 (advisor 12-04): computeServerTotal UNTOUCHED — byte-identical to the d9c4d90bf pricer (an INDEPENDENT recorded baseline) ──
-  await cell('PRICE-CROSS (L1): restaurant (la_musa / another) × keyMode (id / name), extras of qty 1 and 3 — computeServerTotal\'s { total, error } equals the RECORDED d9c4d90bf baseline, errors included', async () => {
-    const BASE = { 'la_musa/id/1': 290, 'la_musa/id/3': 310, 'la_musa/name/1': 290, 'la_musa/name/3': 310, 'tb_rest/id/1': 290, 'tb_rest/id/3': 290, 'tb_rest/name/1': 290, 'tb_rest/name/3': 290 };
-    for (const [k, total] of Object.entries(BASE)) { const [rid, km, eq] = k.split('/'); assert.deepStrictEqual(MP.computeServerTotal(cart(km, Number(eq)), rid, tablesOf(rid, km)), { total, error: null }, `🔴 PRICE-CROSS: computeServerTotal unchanged (${k})`); }
-    // the #616 probe: ANOTHER restaurant, id-keyed tables, one item + an extra of qty 3 prices 110 (the extra counted once), not 130
-    assert.deepStrictEqual(MP.computeServerTotal([{ id: 'm1', qty: 1, extras: [{ id: 'e1', qty: 3 }] }], 'tb_rest', tablesOf('tb_rest', 'id')), { total: 110, error: null }, '🔴 PRICE-CROSS: computeServerTotal unchanged (#616 probe 110)');
+  // ── L1 (advisor 12-04; B5 commit B): computeServerTotal against an INDEPENDENT recorded baseline (the d9c4d90bf pricer's totals and errors).
+  //    What selected a column there was the restaurant id; since B5 it is the PAIR the tables state — the id decides nothing. ──
+  await cell('PRICE-CROSS (L1): pair (id + qty / id + count_once / name + count_once) × two restaurant ids, extras of qty 1 and 3 — computeServerTotal\'s { total, error } equals the RECORDED d9c4d90bf baseline for that pair, errors included, whatever the restaurant id', async () => {
+    const PAIRS = { 'id/qty': { 1: 290, 3: 310 }, 'id/count_once': { 1: 290, 3: 290 }, 'name/count_once': { 1: 290, 3: 290 } };
+    const of = (rid, km, model) => tablesOf(rid, km, undefined, model);
+    for (const rid of ['la_musa', 'tb_rest']) for (const [k, byEq] of Object.entries(PAIRS)) { const [km, model] = k.split('/');
+      for (const eq of [1, 3]) assert.deepStrictEqual(MP.computeServerTotal(cart(km, eq), rid, of(rid, km, model)), { total: byEq[eq], error: null }, `🔴 PRICE-CROSS: the recorded total for the pair (${rid}/${k}/${eq})`); }
+    assert.throws(() => of('la_musa', 'name', 'qty'), /pricing_pair_invalid/, '🔴 PRICE-CROSS: name + qty is not a pair (qty requires id)');
+    // the #616 probe: id-keyed count-once tables, one item + an extra of qty 3 prices 110 (the extra counted once), not 130
+    assert.deepStrictEqual(MP.computeServerTotal([{ id: 'm1', qty: 1, extras: [{ id: 'e1', qty: 3 }] }], 'tb_rest', of('tb_rest', 'id', 'count_once')), { total: 110, error: null }, '🔴 PRICE-CROSS: computeServerTotal unchanged (#616 probe 110)');
     const ERR = { unknown: [[{ x: 'zz', qty: 1 }], 'unknown menu item: zz', 'unknown menu item: zz'], qty: [[{ x: 'm1', qty: 0 }], 'invalid quantity for m1', 'invalid quantity for m1'],
       dup: [[{ x: 'm1', qty: 1, extras: [{ x: 'e1', qty: 1 }, { x: 'e1', qty: 1 }] }], 'duplicate extra e1', null], uextra: [[{ x: 'm1', qty: 1, extras: [{ x: 'zz', qty: 1 }] }], 'unknown extra: zz', 'unknown extra: zz'],
       eqty: [[{ x: 'm1', qty: 1, extras: [{ x: 'e1', qty: 99 }] }], 'invalid quantity for extra e1', null], nonarr: [[{ x: 'm1', qty: 1, extras: 'x' }], 'invalid extras for m1', null] };
-    for (const rid of ['la_musa', 'tb_rest']) for (const km of ['id', 'name']) for (const [k, [c, lm, other]] of Object.entries(ERR)) {
+    for (const rid of ['la_musa', 'tb_rest']) for (const pk of Object.keys(PAIRS)) for (const [k, [c, qtyErr, onceErr]] of Object.entries(ERR)) {
+      const [km, model] = pk.split('/');
       const items = JSON.parse(JSON.stringify(c).replace(/"x"/g, JSON.stringify(km)));
-      const want = rid === 'la_musa' ? lm : other; const got = MP.computeServerTotal(items, rid, tablesOf(rid, km));
-      assert.strictEqual(got.error, want, `🔴 PRICE-CROSS: computeServerTotal unchanged (${rid}/${km}/${k})`);
-      if (want) assert.ok(Number.isNaN(got.total), `🔴 PRICE-CROSS: computeServerTotal unchanged (${rid}/${km}/${k} NaN)`);
+      const want = model === 'qty' ? qtyErr : onceErr; const got = MP.computeServerTotal(items, rid, of(rid, km, model));
+      assert.strictEqual(got.error, want, `🔴 PRICE-CROSS: the recorded error for the pair (${rid}/${pk}/${k})`);
+      if (want) assert.ok(Number.isNaN(got.total), `🔴 PRICE-CROSS: computeServerTotal unchanged (${rid}/${pk}/${k} NaN)`);
     }
   });
-  await cell('PRICE-SUM (L1, advisor 12-04): over the REAL menu tables (x_pizza name-keyed, la_musa id-keyed with qty extras — static and catalog-shaped, id and name key modes), Σ computeServerTotal([item]) === computeServerTotal(cart), and Σ the priced lines === the cart total — computeServerTotal is purely per item (any future cross-item logic turns THIS red)', async () => {
+  await cell('PRICE-SUM (L1, advisor 12-04): over the REAL menu tables (both code-seeded restaurants, each of the three valid pairs), Σ computeServerTotal([item]) === computeServerTotal(cart), and Σ the priced lines === the cart total — computeServerTotal is purely per item (any future cross-item logic turns THIS red)', async () => {
     const carts = [];
     for (const rid of ['x_pizza', 'la_musa']) {
       const menu = MP.MENU_BY_RESTAURANT[rid]; const extras = MP.EXTRAS_BY_RESTAURANT[rid] || {};
       const keys = Object.keys(menu); const ex = Object.keys(extras);
       assert.ok(keys.length >= 3 && ex.length >= 2, `premise: ${rid} has real items and extras`);
       const mk = (f) => [{ [f]: keys[0], qty: 2, extras: [{ [f]: ex[0], qty: 3 }, { [f]: ex[1], qty: 1 }] }, { [f]: keys[1], qty: 1 }, { [f]: keys[2], qty: 3, extras: [{ [f]: ex[1], qty: 2 }] }];
-      carts.push([rid, null, mk(MP.availIdentityField(rid, undefined))]);   // the static tables, as the forms price
-      for (const km of ['id', 'name']) {   // the same REAL prices in the catalog's table shape, each key mode, labelled
-        const t = MP.attachTablesLabels(MP.attachTablesKeyMode({ restaurantId: rid, menu, extras }, km), Object.fromEntries(keys.map((k) => [k, `L ${k}`.slice(0, 120)])));
-        carts.push([rid, t, mk(MP.availIdentityField(rid, km))]);
+      for (const [km, model] of [['id', 'qty'], ['id', 'count_once'], ['name', 'count_once']]) {   // the REAL prices in the catalog's table shape, each valid pair, labelled
+        const t = MP.attachTablesLabels(MP.withPair({ restaurantId: rid, menu, extras }, { key_mode: km, extras_model: model }), Object.fromEntries(keys.map((k) => [k, `L ${k}`.slice(0, 120)])));
+        carts.push([rid, t, mk(km)]);
       }
     }
     for (const [rid, t, cart] of carts) {
       const whole = MP.computeServerTotal(cart, rid, t); assert.ok(whole.error === null && whole.total > 0, `premise: ${rid} cart prices (${whole.error})`);
       const sum = cart.reduce((a, it) => a + MP.computeServerTotal([it], rid, t).total, 0);
-      assert.strictEqual(sum, whole.total, `🔴 PRICE-SUM: Σ per-item = the cart total (${rid}, ${t ? MP.keyModeOfTables(t) : 'static'})`);
-      if (t) { const l = AL.pricedLinesOf(cart, rid, t, null); assert.strictEqual(l.lines && l.lines.reduce((a, x) => a + x.line_gross_cents, 0), whole.total * 100, `🔴 PRICE-SUM: Σ the priced lines = the cart total (${rid}, ${MP.keyModeOfTables(t)})`); }
+      assert.strictEqual(sum, whole.total, `🔴 PRICE-SUM: Σ per-item = the cart total (${rid}, ${JSON.stringify(MP.pairOfTables(t))})`);
+      { const l = AL.pricedLinesOf(cart, rid, t, null); assert.strictEqual(l.lines && l.lines.reduce((a, x) => a + x.line_gross_cents, 0), whole.total * 100, `🔴 PRICE-SUM: Σ the priced lines = the cart total (${rid}, ${MP.keyModeOfTables(t)})`); }
     }
   });
   await cell('REWARD-EXTRA-LABEL (Codex #638 P2-1): a REDEEMED catalog extra that was RENAMED (La Musa rice_white), published and read through the REAL catalog publish / reader / pricing resolver, keeps the order\'s lines — its comped line labelled by THE intake\'s resolver (freeLineLabel, the x: namespace)', async () => {
@@ -75,7 +80,7 @@ function recordFor(totalLempiras, extra = {}) {
     assert.ok(rw && (src.structure.redeem_eligible_extras || []).includes('rice_white'), 'premise: rice_white is a La Musa reward-eligible extra');
     rw.display.name = 'Arroz Blanco de la casa'; src.frozen_extra_keys = { rice_white: { display_id: String(rw.display.id), field: 'name' } };
     const { inputs, built } = buildSourceCandidate('la_musa', src);
-    const input = { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'p21', ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }), ...(built.frozen_extra_keys == null ? {} : { frozen_extra_keys: built.frozen_extra_keys }) };
+    const input = { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'p21', ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.extras_model == null ? {} : { extras_model: built.extras_model }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }), ...(built.frozen_extra_keys == null ? {} : { frozen_extra_keys: built.frozen_extra_keys }) };
     const db = makeDb(); await quiet(() => publishVersion(db, 'la_musa', input, { expected: { activeVersionId: null } }));
     const T = await quiet(() => createPricingResolver({ reader: createCatalogReader({ getRestaurantDocs: (r) => CF.getRestaurantDocs(db, r) }), alarm: () => {} }).getPricingTables('la_musa'));
     const PT = require('../catalog/paid-text');
@@ -90,7 +95,7 @@ function recordFor(totalLempiras, extra = {}) {
     }
   });
   await cell('LINES-ID-EXTRAS (L1): each line is priced by THE unchanged computeServerTotal over that one item — an id-keyed la_musa cart with an extra of qty 3 prices its line at the same cents computeServerTotal charges', async () => {
-    const t = tablesOf('la_musa', 'id'); const r = AL.pricedLinesOf(cart('id', 3), 'la_musa', t, null);
+    const t = tablesOf('la_musa', 'id', undefined, 'qty'); const r = AL.pricedLinesOf(cart('id', 3), 'la_musa', t, null);
     assert.deepStrictEqual(r.lines, [{ qty: 2, description: 'Pizza Uno', line_gross_cents: 23000, item_key: 'm1' }, { qty: 1, description: 'Pizza Dos', line_gross_cents: 8000, item_key: 'm2' }], '🔴 LINES-ID-EXTRAS: the shared pricer\'s line cents');
     assert.strictEqual(r.lines.reduce((s, l) => s + l.line_gross_cents, 0), MP.computeServerTotal(cart('id', 3), 'la_musa', t).total * 100, 'Σ lines = the charged total');
   });

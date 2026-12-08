@@ -3,6 +3,10 @@
 // Run: node catalog/seed-catalog-core.test.js
 const assert = require('assert');
 const { catalogDocsForRestaurant, docId, PROFILE_FIELDS } = require('./seed-catalog-core');
+// B5: a key is read by the STATED key mode and a cart is priced from tables that state their pair — no restaurant default.
+// These wrappers supply the code seed's own (seed data) where a cell written before B5 passes none.
+const __KM = (rid) => require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode;
+const itemPricingKey = (o, rid, km = __KM(rid)) => require('../menu-pricing').itemPricingKey(o, rid, km);
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 const d = catalogDocsForRestaurant({ Margherita: 299 }, { 'Extra Cheese': 40 });
@@ -23,7 +27,7 @@ for (const k of ['Sweet Corn & Calabrian Chili', 'Jamón', 'Pistaccio Mortadella
 ok('doc ids are Firestore-safe hex, never derived-from/equal-to the pricing key');
 
 // ── Codex F10: pricing_key_mode written by the seed MUST match the live itemPricingKey resolver. ──
-const { itemPricingKey } = require('../menu-pricing');
+/* B5: see the seeded wrappers below */
 const probe = { name: 'THE_NAME', id: 'the_id' };
 for (const [rid, mode] of [['x_pizza', 'name'], ['la_musa', 'id']]) {
   assert.strictEqual(itemPricingKey(probe, rid), probe[mode], `${rid} resolver keys by ${mode}`);

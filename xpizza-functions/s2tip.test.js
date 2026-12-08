@@ -29,7 +29,7 @@ const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('./menu-pricing');
 const { CARTS } = require('./parity-carts.fixture');
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
-const T = (rid) => ({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid] }, extras: { ...EXTRAS_BY_RESTAURANT[rid] } });
+const T = (rid) => require('./test/_code-tables').tablesWith({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid] }, extras: { ...EXTRAS_BY_RESTAURANT[rid] } }, require('./catalog/form-menu-source').codeSeedPairOf(rid));   // B5: tables state their pair
 const RID = 'x_pizza';
 const ITEMS = CARTS[RID][0];
 const TABLES = T(RID);
@@ -46,7 +46,15 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 's2tip-core-'));
 function loadBase(rel) {
   const src = execFileSync('git', ['show', `276ed944:xpizza-functions/${rel}`], { cwd: __dirname, encoding: 'utf8' });
   const dir = path.dirname(path.join(__dirname, rel));
-  const fixed = src.replace(/require\((['"])([^'"]+)\1\)/g, (m, q, spec) => `require(${JSON.stringify(spec.startsWith('.') ? path.join(dir, spec) : require.resolve(spec, { paths: [dir] }))})`);
+  // B5: the base modules predate the key mode as an argument (the mode was the restaurant's, in code — deleted in commit B). Their
+  // calls into quote-token are given the mode the old rule gave this restaurant: the mode its tables state.
+  const shim = path.join(TMP, 'quote-token.b5-shim.js');
+  if (!fs.existsSync(shim)) fs.writeFileSync(shim, `const QT = require(${JSON.stringify(path.join(__dirname, 'quote-token'))}); const MP = require(${JSON.stringify(path.join(__dirname, 'menu-pricing'))}); const T = require(${JSON.stringify(path.join(__dirname, 'test/_code-tables'))});\nmodule.exports = { ...QT, normalizeCartForFingerprint: (items, rid, keyMode) => QT.normalizeCartForFingerprint(items, rid, keyMode || MP.keyModeOfTables(T.codeTables(rid))) };\n`);
+  const shimCB = path.join(TMP, 'canonical-binding.b5-shim.js');
+  if (!fs.existsSync(shimCB)) fs.writeFileSync(shimCB, `const CB = require(${JSON.stringify(path.join(__dirname, 'catalog/canonical-binding'))}); const MP = require(${JSON.stringify(path.join(__dirname, 'menu-pricing'))}); const T = require(${JSON.stringify(path.join(__dirname, 'test/_code-tables'))});\nmodule.exports = { ...CB, canonicalOrderFingerprint: (o) => CB.canonicalOrderFingerprint({ keyMode: MP.keyModeOfTables(T.codeTables(o.rid)), ...o }) };\n`);
+  const abs = (spec) => (spec.startsWith('.') ? path.join(dir, spec) : null);
+  const target = (spec) => (abs(spec) === path.join(__dirname, 'quote-token') ? shim : abs(spec) === path.join(__dirname, 'catalog/canonical-binding') ? shimCB : spec.startsWith('.') ? path.join(dir, spec) : require.resolve(spec, { paths: [dir] }));
+  const fixed = src.replace(/require\((['"])([^'"]+)\1\)/g, (m, q, spec) => `require(${JSON.stringify(target(spec))})`);
   const f = path.join(TMP, rel.replace(/[/]/g, '__'));
   fs.writeFileSync(f, fixed);
   return require(f);

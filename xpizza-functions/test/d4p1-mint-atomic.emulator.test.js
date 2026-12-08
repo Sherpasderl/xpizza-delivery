@@ -63,7 +63,7 @@ const DOOMED_DISH = `Zz Doomed Mint ${STAMP}`;
 async function candidateFromSource() {
   const src = (await sourceRefOf(db, RID).get()).data();
   const inputs = sourceToBuildInputs(src);
-  const built = buildCatalogV2(RID, { formData: inputs.formData, priceTable: inputs.priceTable });
+  const built = buildCatalogV2(RID, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode });
   return { items: built.items, structure: built.structure, extras: inputs.extras,
     extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })) };
 }
@@ -284,7 +284,7 @@ async function addDishToSource(name) {
     const musaCandidate = async () => {
       const src = (await musaSrc.get()).data();
       const inputs = sourceToBuildInputs(src);
-      const built = buildCatalogV2(MUSA, { formData: inputs.formData, priceTable: inputs.priceTable });
+      const built = buildCatalogV2(MUSA, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode });
       return { items: built.items, structure: built.structure, extras: inputs.extras,
         extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })) };
     };
@@ -348,7 +348,7 @@ async function addDishToSource(name) {
     const musaCandidate = async () => {
       const src = (await musaSrc.get()).data();
       const inputs = sourceToBuildInputs(src);
-      const built = buildCatalogV2(MUSA, { formData: inputs.formData, priceTable: inputs.priceTable });
+      const built = buildCatalogV2(MUSA, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode });
       return { items: built.items, structure: built.structure, extras: inputs.extras,
         extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })) };
     };

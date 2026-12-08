@@ -34,9 +34,9 @@ function withGroup(base) {
   m.variant_items = { [String(L)]: { label: 'Salsa', basePrice: 624, variantIds: [31, VODKA, COMB] } };
   return m;
 }
-const tablesOf = (menu) => ({ restaurantId: 'x_pizza',
+const tablesOf = (menu) => require('./test/_code-tables').seedPair({ restaurantId: 'x_pizza',
   menu: Object.fromEntries(menu.dishes.filter((d) => d.price > 0).map((d) => [d.name, d.price])),
-  extras: Object.fromEntries(menu.extras.map((e) => [e.name, e.price])) });
+  extras: Object.fromEntries(menu.extras.map((e) => [e.name, e.price])) });   // B5: the code seed's pair on the served tables
 
 // the server's RTDB, in memory: redemption on, a balance that covers the reward, no item 86'd
 const DB_VALUES = { 'config/redemption_enabled': true, [`user_rewards/${UID}/x_pizza`]: { balance: 100000, reserved: 0 } };

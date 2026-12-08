@@ -31,8 +31,8 @@ const owner = async () => ({ ok: true, uid: 'u_owner', role: 'owner', actor: 'o@
 const clone = (x) => JSON.parse(JSON.stringify(x));
 // certified rows (identity stamps) in the live AND the stored draft, so a removal can be declared
 const base = (rid) => { const s = clone(buildSourceFromCode(rid)); for (const it of s.items) it.display.identity_id = `id_${String(it.key).replace(/[^A-Za-z0-9]/g, '_')}`; return s; };
-const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }), extras: i.extras }; };
-const liveRead = (rid, shape = (b) => b) => async () => { const src = base(rid); const i = sourceToBuildInputs(src); return { built: shape(builtOf(src, rid)), versionId: ACTIVE, generation: 0, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }).extras }; };
+const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }), extras: i.extras }; };
+const liveRead = (rid, shape = (b) => b) => async () => { const src = base(rid); const i = sourceToBuildInputs(src); return { built: shape(builtOf(src, rid)), versionId: ACTIVE, generation: 0, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }).extras }; };
 function saveDb(rid) {
   const state = { source: { data: base(rid), updateTime: T0 } };
   const doc = (path) => ({
@@ -150,7 +150,7 @@ function formPrepare(rid, inForce) {
     const rid = 'la_musa'; const src = removed(base(rid), 'rice_03');
     const db = saveDb(rid); db.state.source.data = clone(src);
     const ed = clone(src); ed.items.find((i) => i.key === 'noodle_02').display.desc = 'Otra';
-    const r = await editCatalogCore({ db, authorize: owner, readActiveBuilt: async () => { const i = sourceToBuildInputs(src); const b = builtOf(src, rid); b.structure.extras_by_item = {}; return { built: b, versionId: ACTIVE, generation: 0, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }).extras }; } },
+    const r = await editCatalogCore({ db, authorize: owner, readActiveBuilt: async () => { const i = sourceToBuildInputs(src); const b = builtOf(src, rid); b.structure.extras_by_item = {}; return { built: b, versionId: ACTIVE, generation: 0, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }).extras }; } },
       { restaurantId: rid, source: ed, baseSourceUpdateTime: T0 }, {});
     assert.strictEqual(r.status, 200, `RDR-CLEAR-NEXT: an edit over an active {} saves (${show(r)})`);
     ok('an edit over a version whose extras_by_item is {} saves (the clear is sticky, never structure_changed)');

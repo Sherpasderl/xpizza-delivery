@@ -15,6 +15,7 @@ const EXPECTED = {
     'branches/branch-store.js',
     'branches/drafts.js',
     'branches/id-claims.js',
+    'branches/pricing-admit.js',   // B5 commit B: the activation gate's one node (pure; requires nothing), loaded with branch-store
     'branches/readiness-readers.js',
     'branches/rid-alloc.js',
     'brands/brand-model.js',
@@ -39,6 +40,7 @@ const EXPECTED = {
     'catalog/pricing-meta.js',
     'catalog/redeem-source.js',
     'catalog/restaurant-registry.js',
+    'catalog/weekend-policy.js',   // B5 commit B: the weekend verdict's pure rule (requires nothing), loaded with menu-pricing
     'delivery/delivery-pricing.js',
     'delivery/limits.js',
     'delivery/pricing-admin-core.js',
@@ -86,6 +88,7 @@ const EXPECTED = {
     'branches/branch-store.js',
     'branches/drafts.js',
     'branches/id-claims.js',
+    'branches/pricing-admit.js',   // B5 commit B: the activation gate's one node (pure; requires nothing), loaded with branch-store
     'branches/readiness-readers.js',
     'branches/rid-alloc.js',
     'brands/brand-model.js',
@@ -111,6 +114,7 @@ const EXPECTED = {
     'catalog/pricing-meta.js',
     'catalog/redeem-source.js',
     'catalog/snapshot-fallback.js',
+    'catalog/weekend-policy.js',   // B5 commit B: the weekend verdict's pure rule (requires nothing), loaded with menu-pricing
     'delivery/delivery-pricing.js',
     'delivery/limits.js',
     'delivery/zone-shape.js',

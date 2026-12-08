@@ -54,7 +54,7 @@ const readActiveBuilt = async () => {
   const menu = await getRestaurantMenu(db, RID);
   const inputs = sourceToBuildInputs({ items: menu.items.map((i) => ({ key: i.key, price: i.price, display: i.display })),
     extras: menu.extras.map((e) => ({ key: e.key, price: e.price, display: e.display })), structure: menu.structure });
-  const built = buildCatalogV2(RID, { formData: inputs.formData, priceTable: inputs.priceTable });
+  const built = buildCatalogV2(RID, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode });
   const live = await getActivePointer(db, RID);
   return { built: { ...built, extras: inputs.extras }, versionId: live.version, extraRecords: built.extras };   // 1D add-product A: + the extras' records (the structural comparison)
 };

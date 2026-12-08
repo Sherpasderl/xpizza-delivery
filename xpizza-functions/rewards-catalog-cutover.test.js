@@ -13,14 +13,15 @@ const { applyRedemptionToPricing } = require('./rewards-redeem-pricing');
 const { requireTables } = require('./catalog/pricing-tables');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
-const T = (rid, over = {}) => ({
+const { seedPair, codeTables } = require('./test/_code-tables');   // B5: tables state their pair; «code-fed» = the code seed's tables
+const T = (rid, over = {}) => seedPair({
   restaurantId: rid,
   menu: { ...MENU_BY_RESTAURANT[rid], ...(over.menu || {}) },
   extras: { ...EXTRAS_BY_RESTAURANT[rid], ...(over.extras || {}) },
 });
 const XP = T('x_pizza'), LM = T('la_musa');
-const XKEY = Object.keys(MENU_BY_RESTAURANT.x_pizza).find((k) => isRedeemEligible('x_pizza', k));
-const LKEY = Object.keys(MENU_BY_RESTAURANT.la_musa).find((k) => isLaMusaEligible(k));
+const XKEY = Object.keys(MENU_BY_RESTAURANT.x_pizza).find((k) => isRedeemEligible('x_pizza', k, codeTables('x_pizza')));
+const LKEY = Object.keys(MENU_BY_RESTAURANT.la_musa).find((k) => isLaMusaEligible(k, codeTables('la_musa')));
 const paidX = [{ name: 'Ham', qty: 1 }];
 const redeemX = { type: 'free_pizza_choice', item_id: XKEY };
 const redeemL = { type: 'points_ala_carte', items: [{ id: LKEY, qty: 2 }] };
@@ -28,25 +29,25 @@ const redeemL = { type: 'points_ala_carte', items: [{ id: LKEY, qty: 2 }] };
 // ── 1. PARITY: catalog-fed == code-fed, byte-identical, every cut site ──────────────────────────
 {
   const a = computeRedemption({ redeem: redeemX, items: paidX, restaurantId: 'x_pizza', tables: XP });
-  const b = computeRedemption({ redeem: redeemX, items: paidX, restaurantId: 'x_pizza' });
+  const b = computeRedemption({ redeem: redeemX, items: paidX, restaurantId: 'x_pizza', tables: codeTables('x_pizza') });
   assert.deepStrictEqual(a, b); ok('parity: computeRedemption x_pizza — catalog-fed == code-fed');
 }
 {
   const items = [{ id: LKEY, qty: 1 }];
   const a = computeRedemption({ redeem: redeemL, items, restaurantId: 'la_musa', tables: LM });
-  const b = computeRedemption({ redeem: redeemL, items, restaurantId: 'la_musa' });
+  const b = computeRedemption({ redeem: redeemL, items, restaurantId: 'la_musa', tables: codeTables('la_musa') });
   assert.deepStrictEqual(a, b); ok('parity: computeRedemption la_musa (multiset, cost_pts) — catalog-fed == code-fed');
 }
-assert.strictEqual(laMusaPriceCents(LKEY, LM), laMusaPriceCents(LKEY)); ok('parity: laMusaPriceCents');
-assert.strictEqual(isLaMusaEligible(LKEY, LM), isLaMusaEligible(LKEY)); ok('parity: isLaMusaEligible membership');
-assert.deepStrictEqual(eligibleKeys('la_musa', LM), eligibleKeys('la_musa')); ok('parity: eligibleKeys');
+assert.strictEqual(laMusaPriceCents(LKEY, LM), laMusaPriceCents(LKEY, codeTables('la_musa'))); ok('parity: laMusaPriceCents');
+assert.strictEqual(isLaMusaEligible(LKEY, LM), isLaMusaEligible(LKEY, codeTables('la_musa'))); ok('parity: isLaMusaEligible membership');
+assert.deepStrictEqual(eligibleKeys('la_musa', LM), eligibleKeys('la_musa', codeTables('la_musa'))); ok('parity: eligibleKeys');
 
 // ── 2. FISCAL PARITY (owner-approved cut): the REDEEMED X. Pizza factura value is byte-identical ──
 {
   const redemption = computeRedemption({ redeem: redeemX, items: paidX, restaurantId: 'x_pizza', tables: XP });
   const total = MENU_BY_RESTAURANT.x_pizza.Ham;
   const cat = applyRedemptionToPricing({ items: paidX, restaurantId: 'x_pizza', redemption, totalLempiras: total, tables: XP });
-  const code = applyRedemptionToPricing({ items: paidX, restaurantId: 'x_pizza', redemption, totalLempiras: total });
+  const code = applyRedemptionToPricing({ items: paidX, restaurantId: 'x_pizza', redemption, totalLempiras: total, tables: codeTables('x_pizza') });
   assert.strictEqual(cat.ok, true, 'the redeemed pricing must succeed');
   assert.deepStrictEqual(cat, code, 'the WHOLE redeemed pricing result is byte-identical');
   assert.deepStrictEqual(cat.factura_items, code.factura_items, 'factura_items byte-identical (SAR document lines)');
@@ -88,7 +89,7 @@ assert.deepStrictEqual(eligibleKeys('la_musa', LM), eligibleKeys('la_musa')); ok
 {
   const t = T('la_musa', { menu: { sentinel_only_dish: 500 } });
   assert.ok(eligibleKeys('la_musa', t).includes('sentinel_only_dish'), 'eligibleKeys must enumerate the TABLES');
-  assert.ok(!eligibleKeys('la_musa').includes('sentinel_only_dish'));
+  assert.ok(!eligibleKeys('la_musa', codeTables('la_musa')).includes('sentinel_only_dish'));
   ok('non-vacuity #5 eligibleKeys: enumerates the TABLES');
 }
 
@@ -118,12 +119,18 @@ for (const [seam, rid] of [['prepareRedemption', 'x_pizza'], ['resolveRedemption
 }
 ok('HARD CONTRACT: all 4 production seams throw on absent/mistagged tables (never a silent code fallback)');
 
-// ── 6. BACKWARD COMPAT (pure calculators only): tables omitted → today's exact values ────────────
+// ── 6. NO IN-CODE PATH (B5 commit B): the pricing calculators THROW without tables — there is no default to fall to ──
 {
-  const r = computeRedemption({ redeem: redeemX, items: paidX, restaurantId: 'x_pizza' });
-  assert.strictEqual(r.ok, true);
-  assert.strictEqual(r.freeItems[0].price_cents, MENU_BY_RESTAURANT.x_pizza[XKEY] * 100, 'no tables → the in-code price');
-  ok('backward compat: the pure calculators still work with tables omitted (legacy unit tests protected)');
+  { const w = console.warn; console.warn = () => {}; try {
+    assert.deepStrictEqual(computeRedemption({ redeem: redeemX, items: paidX, restaurantId: 'x_pizza' }), { ok: false, reason: 'bad_request' }, '🔴 computeRedemption without tables must refuse, never price');
+    assert.deepStrictEqual(computeRedemption({ redeem: redeemX, items: paidX, restaurantId: 'x_pizza', tables: { restaurantId: 'x_pizza', menu: { ...MENU_BY_RESTAURANT.x_pizza }, extras: {} } }), { ok: false, reason: 'bad_request' }, '🔴 tables without a pair must refuse, never price');
+  } finally { console.warn = w; } }
+  assert.throws(() => laMusaPriceCents(LKEY), /pricing_tables_required/, '🔴 laMusaPriceCents without tables must throw');
+  { const w = console.warn, e = console.error; console.warn = () => {}; console.error = () => {}; try {
+    assert.strictEqual(applyRedemptionToPricing({ items: paidX, restaurantId: 'x_pizza', redemption: computeRedemption({ redeem: redeemX, items: paidX, restaurantId: 'x_pizza', tables: XP }), totalLempiras: MENU_BY_RESTAURANT.x_pizza.Ham }).ok, false, '🔴 applyRedemptionToPricing without tables must refuse, never value');
+  } finally { console.warn = w; console.error = e; } }
+  assert.throws(() => laMusaPriceCents(LKEY, { restaurantId: 'la_musa', menu: { ...MENU_BY_RESTAURANT.la_musa }, extras: {} }), /pricing_pair_missing/, '🔴 tables without a pair must throw');
+  ok('no in-code path: the redemption calculators refuse or throw without tables, and on tables that state no pair');
 }
 // An unsettled await inside this IIFE would drain the event loop and exit 0 mid-file — a hang reading as
 // a pass. The guard turns "exited before the end" into a failure.
@@ -193,12 +200,13 @@ process.on('exit', (c) => { if (c === 0 && !finished) { console.error('FATAL: re
        ledger/alloc-lines linesFor from the handler's ONE resolved table set — the same tables the order itself was priced from. Enumerated and pinned. */
     assert.strictEqual((SRC.match(/require\('\.\/ledger\/alloc-lines'\)\.linesFor\(\{ record: [^;]{0,120}?, body, restaurantId, tables: pricingTables \}\)/g) || []).length, 4,
       'the 4 order writers price the snapshot lines from the SAME resolved pricingTables (payouts S8b-L)');
-    /* B5 commit A added the SIXTEENTH and SEVENTEENTH: each order handler hands the pricing SHADOW (pricing-shadow.js begin) the handler's ONE
-       resolved table set — the shadow compares from the same tables the order is priced from, and never prices the order. Enumerated and pinned. */
-    assert.strictEqual((SRC.match(/require\('\.\/pricing-shadow'\)\.begin\(res, \{ endpoint: '(createOrder|chargeOnlineOrder)',[^;]{0,60}? restaurantId, body, tables: pricingTables \}\);/g) || []).length, 2,
-      'BOTH order handlers hand the pricing shadow the SAME resolved pricingTables (B5 commit A)');
-    assert.strictEqual((SRC.match(/tables: pricingTables/g) || []).length, 17,
-      "the 2 shadow hand-overs + the 3 redemption seams + the 2 reorder-attribution sites + the 2 confirmed-net gates + the 1 canonical + the 1 'a8' createOrder recompute + the 2 offer pricings + the 4 snapshot-lines writers share the ONE resolved pricingTables");
+    /* B5 commit B: the shadow and its two hand-overs are gone. Each order handler now hands the weekend verdict the handler's ONE resolved
+       table set (the policy of the tables that priced the request, when this request's gate read knows nothing). Enumerated and pinned. */
+    assert.strictEqual((SRC.match(/const weekendBad = weekendOnlyViolation\(body\.items, restaurantId, fMs, weekendKeys, pricingTables\);/g) || []).length, 2,
+      'BOTH order handlers hand the weekend verdict the SAME resolved pricingTables (B5 commit B)');
+    assert.ok(!/pricing-shadow/.test(SRC), 'the pricing shadow is retired (B5 commit B)');
+    assert.strictEqual((SRC.match(/tables: pricingTables/g) || []).length, 15,
+      "the 3 redemption seams + the 2 reorder-attribution sites + the 2 confirmed-net gates + the 1 canonical + the 1 'a8' createOrder recompute + the 2 offer pricings + the 4 snapshot-lines writers share the ONE resolved pricingTables");
     assert.strictEqual((SRC.match(/attachCustomerAttribution\([^;]*?tables: pricingTables[^;]*?\);/g) || []).length, 2,
       'and 2 of the 5 are the attribution sites (reorder recipe), not extra redemption seams');
     // THE invariant: each order handler resolves the tables exactly once. Two resolves in one handler

@@ -8,9 +8,14 @@
  * /restaurants/{rid}/item_availability (never N per-item reads).
  */
 const assert = require('assert');
-const { checkItemAvailability } = require('./availability-gate');
+// B5: the caller states the key mode of the tables that price the request (index.js: keyModeOfTables) — here the code seed's
+const checkItemAvailability = (db, items, rid, km = require('./catalog/form-menu-source').codeSeedPairOf(rid).key_mode) => require('./availability-gate').checkItemAvailability(db, items, rid, km);
 const { availKey } = require('./avail-key');
-const { itemPricingKey } = require('./menu-pricing');
+// B5: a key is read by the STATED key mode and a cart is priced from tables that state their pair — no restaurant default.
+// These wrappers supply the code seed's own (seed data) where a cell written before B5 passes none.
+const __KM = (rid) => require('./catalog/form-menu-source').codeSeedPairOf(rid).key_mode;
+const itemPricingKey = (o, rid, km = __KM(rid)) => require('./menu-pricing').itemPricingKey(o, rid, km);
+/* B5: see the seeded wrappers below */
 
 // Mock db. `throwOnRead` makes .once() reject (simulates a Firebase hiccup). Counts reads so we can
 // assert exactly ONE read of the item_availability node.

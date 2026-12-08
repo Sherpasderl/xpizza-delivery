@@ -18,7 +18,7 @@
 // The cache is keyed by VERSION, not by time: published versions are immutable, so one read serves
 // every order on that version and a new version re-reads by construction.
 // ---------------------------------------------------------------------------
-const { X_PIZZA_WEEKEND_ONLY, MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT, itemPricingKey } = require('../menu-pricing');   // FALLBACK ONLY — never the live authority
+const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT, itemPricingKey } = require('../menu-pricing');   // FALLBACK ONLY — never the live authority
 const { weekendRule, pickupRule, redeemRule, untypedUnion } = require('./policy-primitive');
 const { groupIndexFrom } = require('./group-index');   // 1D add-product B (rev 6): bare launchers + variant parents, every brand
 
@@ -103,9 +103,9 @@ function createGateReader({ getMenu, getVersionId = null, deadlineMs = GATE_READ
     } catch (e) {
       // FALLBACK TO TODAY — the static set. Not cached, so the next order retries the catalog.
       console.warn('menu_gates_read_failed', JSON.stringify({ restaurantId, versionId: versionId || null, error: String((e && e.message) || e).slice(0, 160) }));
-      return { weekend: staticWeekendFallback(restaurantId), pickup: null, redeem: null, fallback: true, readFailed: true, known: staticKnownFallback(restaurantId), knownExtras: staticKnownExtrasFallback(restaurantId), groups: staticGroupsFallback(restaurantId) };
+      return { weekend: null, pickup: null, redeem: null, fallback: true, readFailed: true, known: staticKnownFallback(restaurantId), knownExtras: staticKnownExtrasFallback(restaurantId), groups: staticGroupsFallback(restaurantId) };
     }
-    if (!built || !built.structure) return { weekend: staticWeekendFallback(restaurantId), pickup: null, redeem: null, fallback: true, readFailed: true, known: staticKnownFallback(restaurantId), knownExtras: staticKnownExtrasFallback(restaurantId), groups: staticGroupsFallback(restaurantId) };
+    if (!built || !built.structure) return { weekend: null, pickup: null, redeem: null, fallback: true, readFailed: true, known: staticKnownFallback(restaurantId), knownExtras: staticKnownExtrasFallback(restaurantId), groups: staticGroupsFallback(restaurantId) };
     // 1D add-product B (rev 6, §0b.4): the group index comes from the SAME snapshot as `known`. A variant map that cannot
     // be read is NEVER "no launchers": it is reported as groups:null (UNCLASSIFIABLE), and the group rules — which run
     // only once the platform RENDER capability is on — refuse retryably on it. Every other gate is untouched, so a
@@ -119,17 +119,12 @@ function createGateReader({ getMenu, getVersionId = null, deadlineMs = GATE_READ
     // eligibility permanently on the code denylist in production while every unit test passed.
     const weekendAuthored = gateAuthored(built, 'weekend_only_cats');
     const weekendStated = require('./weekend-policy').isStatement(built.structure.weekend_policy) && built.structure.weekend_only_cats === undefined;   // B5: a stated policy with no list = «none», known
-    if (!weekendAuthored && restaurantId === 'x_pizza') {
-      // Only worth reporting where a weekend gate is expected; la_musa legitimately has none.
-      console.warn('menu_gates_unauthored', JSON.stringify({ restaurantId, versionId: versionId || null, field: 'weekend_only_cats' }));
-    }
     const gates = {
-      /* B5 (PLAN r4 §4): what THIS healthy read knows of the weekend policy, apart from the static fallback below — the
-         authored list's keys, or a stated «none»; null = this version says nothing (unknown). Additive: in commit A only the
-         pricing shadow reads it; `weekend` below is untouched. */
-      weekendPolicy: weekendAuthored ? { known: true, keys: weekendOnlyKeysFrom(restaurantId, built) } : (weekendStated ? { known: true, keys: new Set() } : null),
-      // Unknown ⇒ today's static restriction. Never an open gate.
-      weekend: weekendAuthored ? weekendOnlyKeysFrom(restaurantId, built) : staticWeekendFallback(restaurantId),
+      /* B5 (PLAN r4 §4): what THIS healthy read knows of the weekend policy — the authored list's keys, or a stated «none»
+         (an empty set); null = this version says nothing: UNKNOWN, never «no restriction». The order handler then takes the
+         policy from the tables that priced the request, and refuses a weekday order when those know nothing either
+         (menu-pricing weekendOnlyViolation). No fallback keyed on a restaurant. */
+      weekend: weekendAuthored ? weekendOnlyKeysFrom(restaurantId, built) : (weekendStated ? new Set() : null),
       pickup: gateAuthored(built, 'pickup_only_cats') ? pickupOnlyKeysFrom(restaurantId, built) : null,
       // UNAUTHORED ⇒ null ⇒ the caller falls back to the static allowlist. Never an empty set: on the
       // redemption gate an empty set means "nothing is redeemable", which wrongly REJECTS every
@@ -179,7 +174,7 @@ function createGateReader({ getMenu, getVersionId = null, deadlineMs = GATE_READ
      classify (a product added since this snapshot, or any portal addition while the read fails) is refused by
      the caller with a retryable "menu updating". */
   async function intakeGatesFor(restaurantId) {
-    const fallback = () => ({ weekend: staticWeekendFallback(restaurantId), known: staticKnownFallback(restaurantId), knownExtras: staticKnownExtrasFallback(restaurantId), groups: staticGroupsFallback(restaurantId), fallback: true });
+    const fallback = () => ({ weekend: null, known: staticKnownFallback(restaurantId), knownExtras: staticKnownExtrasFallback(restaurantId), groups: staticGroupsFallback(restaurantId), fallback: true });
     if (!getVersionId) return fallback();
     let versionId;
     try {
@@ -191,7 +186,7 @@ function createGateReader({ getMenu, getVersionId = null, deadlineMs = GATE_READ
     if (versionId == null) return fallback();
     try {
       const g = await gatesFor(restaurantId, versionId);
-      return { weekend: g.weekend, weekendPolicy: g.weekendPolicy || null, known: g.known || staticKnownFallback(restaurantId), knownExtras: g.knownExtras || staticKnownExtrasFallback(restaurantId),
+      return { weekend: g.weekend instanceof Set ? g.weekend : null, known: g.known || staticKnownFallback(restaurantId), knownExtras: g.knownExtras || staticKnownExtrasFallback(restaurantId),
         groups: g.groups === undefined ? staticGroupsFallback(restaurantId) : g.groups, fallback: !!g.fallback, version: g.readFailed ? undefined : String(versionId), livePointer: () => withDeadline(Promise.resolve().then(() => getVersionId(restaurantId)), deadlineMs, 'gate_pointer_live') };   // S3 D3: the snapshot's version + ONE fresh pointer read (no TTL), bounded
     } catch (e) {
       console.error('menu_gates_unexpected', JSON.stringify({ restaurantId, error: String((e && e.message) || e).slice(0, 160) }));
@@ -201,19 +196,19 @@ function createGateReader({ getMenu, getVersionId = null, deadlineMs = GATE_READ
 
   // NEVER THROWS. Every failure path lands on the static set = today's behaviour.
   async function weekendOnlyKeysFor(restaurantId) {
-    if (!getVersionId) return staticWeekendFallback(restaurantId);
+    if (!getVersionId) return null;
     let versionId;
     try {
       versionId = await activeVersionOf(restaurantId);
     } catch (e) {
       console.warn('menu_gates_pointer_failed', JSON.stringify({ restaurantId, error: String((e && e.message) || e).slice(0, 160) }));
-      return staticWeekendFallback(restaurantId);
+      return null;
     }
-    if (versionId == null) return staticWeekendFallback(restaurantId);   // flat layout — no published version
+    if (versionId == null) return null;   // flat layout — no published version
     try { return (await gatesFor(restaurantId, versionId)).weekend; }
     catch (e) {   // defence in depth: gatesFor already catches, so reaching here is a bug, not an outage
       console.error('menu_gates_unexpected', JSON.stringify({ restaurantId, error: String((e && e.message) || e).slice(0, 160) }));
-      return staticWeekendFallback(restaurantId);
+      return null;
     }
   }
 
@@ -281,9 +276,4 @@ function absentFromMenu(items, restaurantId, known, keyMode) {
 }
 const MENU_UPDATING = Object.freeze({ error: 'menu_updating', detail: 'El menú se está actualizando — probá de nuevo en un momento', retryable: true });
 
-// The pre-portal behaviour, preserved exactly: only x_pizza has weekend-only items today.
-function staticWeekendFallback(restaurantId) {
-  return restaurantId === 'x_pizza' ? new Set(X_PIZZA_WEEKEND_ONLY) : new Set();
-}
-
-module.exports = { createGateReader, weekendOnlyKeysFrom, pickupOnlyKeysFrom, redeemEligibleFrom, gateAuthored, staticWeekendFallback, staticKnownFallback, staticKnownExtrasFallback, staticGroupsFallback, absentFromMenu, MENU_UPDATING, GATE_READ_DEADLINE_MS, POINTER_TTL_MS };
+module.exports = { createGateReader, weekendOnlyKeysFrom, pickupOnlyKeysFrom, redeemEligibleFrom, gateAuthored, staticKnownFallback, staticKnownExtrasFallback, staticGroupsFallback, absentFromMenu, MENU_UPDATING, GATE_READ_DEADLINE_MS, POINTER_TTL_MS };

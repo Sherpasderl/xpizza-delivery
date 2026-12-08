@@ -20,7 +20,7 @@ const quiet = { warn() {}, log() {}, error() {} };
 
 const RID = 'tb_centro';
 const MENU = { Pepperoni: 220, Hawaiana: 190, Refresco: 40 };
-const TABLES = { restaurantId: RID, menu: MENU, extras: {} };
+const TABLES = require('./_code-tables').tablesWith({ restaurantId: RID, menu: MENU, extras: {} }, { key_mode: 'name', extras_model: 'count_once' });   // B5: this world's own three-price menu, stating its pair
 const KEY = 'a'.repeat(48);
 const SEC = process.env.QUOTE_TOKEN_SECRET;
 const PHONE = '+504 8888-4444';
@@ -43,7 +43,7 @@ async function placeOrder(w, uid, { at = T0, guestPhone = null } = {}) {
   const updates = buildCreateOrderUpdates({ orderId, orderType: 'pickup', now: at + 1000, trackingToken: `tk${seq}`, total, lat: null, lng: null,
     fields: { customer_name: 'C', customer_phone: '88884444', items_text: 'x', notes: '', payment_method: 'cash', pickup_time: 'asap' },
     hubSnap: { hub_lat: 1, hub_lng: 1, restaurant_name: 'R', restaurant_phone: '1' }, restaurantId: RID, priceBreakdown: OP.foodBreakdown(total, RID, OW.offerOf(dq)), facturaPriced: {}, cashTenderedCents: null, freeOrder: false, rewardStamp: null });
-  if (uid) attachCustomerAttribution(updates, orderId, uid, { now: at + 1000, total, orderType: 'pickup', items_text: 'x', restaurantId: RID, status: 'new', items: [], tables: null });
+  if (uid) attachCustomerAttribution(updates, orderId, uid, { now: at + 1000, total, orderType: 'pickup', items_text: 'x', restaurantId: RID, status: 'new', items: [], tables: TABLES });
   if (OW.offerOf(dq)) updates[`orders/${orderId}`].offer = OP.frozenOf(OW.offerOf(dq));
   if (guestPhone) updates[`orders/${orderId}`].guest_verified = { phone: OTP.normalizePhone(guestPhone), phone_hash: OTP.phoneHash(guestPhone) };   // the card-guest CAS field (index.js:2047)
   AP.stampCash(updates, orderId, dq, at + 1000);

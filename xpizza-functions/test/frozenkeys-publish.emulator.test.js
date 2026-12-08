@@ -31,7 +31,7 @@ const source = (dish1Name, frozen) => ({ restaurant_id: RID, schema_version: 2, 
   extras: [{ key: 'Extra X', price: 15, display: { id: 'e1', name: 'Extra X', cat: 'Adicionales', price: 15 } }],
   structure: { schema_version: 1, categories: [{ id: 'c1', name: 'Cat One' }], item_order: [KEY, 'Dish Two'], extra_categories: ['Adicionales'],
     exposure: { category_allow: { c1: ['Adicionales'] }, item_overrides: {} }, extras_by_category: { c1: ['Adicionales'] }, pickup_only_cats: [], weekend_only_cats: [] } });
-const inputOf = (src, sha) => { const { inputs, built } = buildSourceCandidate(RID, src); return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: sha, key_mode: built.key_mode, ...(built.frozen_keys ? { frozen_keys: built.frozen_keys } : {}) }; };
+const inputOf = (src, sha) => { const { inputs, built } = buildSourceCandidate(RID, src); return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: sha, key_mode: built.key_mode, extras_model: built.extras_model, ...(built.frozen_keys ? { frozen_keys: built.frozen_keys } : {}) }; };
 const recordOf = async (v) => (await fs.collection('restaurants').doc(RID).collection('versions').doc(v).get()).data() || {};
 const MAP = { 2: KEY };
 

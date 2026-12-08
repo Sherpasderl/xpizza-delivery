@@ -448,8 +448,8 @@ process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('evidence-
     await sourceRefOf(db, rid).set(canonicalize(buildSourceFromCode(rid)));
     const publish = async (expectedActive, tag) => {
       const snap = await sourceRefOf(db, rid).get(); const src = snap.data(); const inputs = sourceToBuildInputs(src);
-      const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable });
-      const r = await publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })), source_sha: tag },
+      const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode, extrasModel: inputs.extrasModel });
+      const r = await publishVersion(db, rid, { key_mode: built.key_mode, extras_model: built.extras_model, items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })), source_sha: tag },
         { expected: { activeVersionId: expectedActive, draftRevision: encodeUpdateTime(snap.updateTime) } });
       return r.versionId;
     };

@@ -12,9 +12,9 @@
 const assert = require('assert');
 const { applyIdentityToServedBody } = require('./identity-overlay');
 const { catalogSnapshot, generateFormBundle } = require('./generate-form-bundle');
-const { computeServerTotal, MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT, itemPricingKey } = require('../menu-pricing');
+const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('../menu-pricing');
 const { computeRedemption } = require('../rewards-redeem');
-const { cartFingerprint, normalizeCartForFingerprint } = require('../quote-token');
+const { cartFingerprint } = require('../quote-token');
 const { fullRegistry, partialRegistry, registryStub, availabilityStub } = require('./identity-fixture');
 const { getActivePointer } = require('./catalog-firestore');
 
@@ -45,7 +45,13 @@ const ran = (what) => { RAN[what] = (RAN[what] || 0) + 1; };
 const ranCount = (what) => RAN[what] || 0;
 
 const RIDS = ['x_pizza', 'la_musa'];
-const tablesOf = (rid) => ({ restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] });
+const tablesOf = (rid) => require('../test/_code-tables').codeTables(rid);   // B5: tables state their pair (the code seed's)
+// B5: a key is read by the STATED key mode and a cart is priced from tables that state their pair — no restaurant default.
+// These wrappers supply the code seed's own (seed data) where a cell written before B5 passes none.
+const __KM = (rid) => require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode;
+const computeServerTotal = (items, rid, tables) => require('../menu-pricing').computeServerTotal(items, rid, require('../test/_code-tables').seedTables(rid, tables));
+const itemPricingKey = (o, rid, km = __KM(rid)) => require('../menu-pricing').itemPricingKey(o, rid, km);
+const normalizeCartForFingerprint = (items, rid, km = __KM(rid)) => require('../quote-token').normalizeCartForFingerprint(items, rid, km);
 
 /* Build a real cart out of a served body, so the payloads below are the shape the form actually
    produces rather than one composed to make a point. */
@@ -88,7 +94,7 @@ function businessOutputs(rid, body, withIds, { redeemRaw }) {
   const t = tablesOf(rid);
   return {
     price: computeServerTotal(items, rid, t),
-    reward: computeRedemption({ redeem: redeemRaw, items, restaurantId: rid }),
+    reward: computeRedemption({ redeem: redeemRaw, items, restaurantId: rid, tables: tablesOf(rid) }),
     fingerprint: cartFingerprint(normalizeCartForFingerprint(items, rid), null),
     /* 🔴 THE FACTURA SKIP IS AN ASSERTION, NOT A BRANCH. `if (!usesPlatformFactura(rid))` on its own
        is a test that disappears the moment the predicate changes its mind: flip it to false for
@@ -102,10 +108,11 @@ function businessOutputs(rid, body, withIds, { redeemRaw }) {
 }
 const PLATFORM_FACTURA = { x_pizza: true, la_musa: false };   // asserted below, per brand
 
+const KM = (rid) => require('./form-menu-source').codeSeedPairOf(rid).key_mode;   // B5: the key mode the restaurant's version states (seed data)
 (async () => {
   for (const rid of RIDS) {
     const plain = generateFormBundle(rid, catalogSnapshot(rid));
-    const enriched = (await applyIdentityToServedBody(fullRegistry(rid), rid, plain)).body;
+    const enriched = (await applyIdentityToServedBody(fullRegistry(rid), rid, plain, { keyMode: KM(rid) })).body;
 
     // ── 0. NON-VACUITY: identity really is present on the enriched side ─────────────────────────
     assert.ok(enriched.dishes.every((d) => typeof d.dish_id === 'string' && d.dish_id),
@@ -143,8 +150,8 @@ const PLATFORM_FACTURA = { x_pizza: true, la_musa: false };   // asserted below,
       // The shared stub: path-checked, .once()-shaped and event-checked. See identity-fixture.
       const db = availabilityStub(rid, node, assert);
 
-      const withIds = await checkItemAvailability(db, cartFrom(rid, enriched, true), rid);
-      const without = await checkItemAvailability(db, cartFrom(rid, plain, false), rid);
+      const withIds = await checkItemAvailability(db, cartFrom(rid, enriched, true), rid, __KM(rid));
+      const without = await checkItemAvailability(db, cartFrom(rid, plain, false), rid, __KM(rid));
       assert.deepStrictEqual(withIds, without, `${rid}: 🔴 identity changed which lines the 86 gate BLOCKS`);
       assert.deepStrictEqual(without.blocked.length ? true : false, true,
         `${rid}: non-vacuity — the gate really did block something (${JSON.stringify(without.blocked)})`);
@@ -205,8 +212,8 @@ const PLATFORM_FACTURA = { x_pizza: true, la_musa: false };   // asserted below,
       const raw = rid === 'la_musa'
         ? { type: 'points_ala_carte', items: [{ id: 'dimsum_01', qty: 1 }] }
         : { type: 'free_pizza_choice', item_id: itemsPlain[0].name };
-      const a = computeRedemption({ redeem: raw, items, restaurantId: rid });
-      const b = computeRedemption({ redeem: raw, items: itemsPlain, restaurantId: rid });
+      const a = computeRedemption({ redeem: raw, items, restaurantId: rid, tables: tablesOf(rid) });
+      const b = computeRedemption({ redeem: raw, items: itemsPlain, restaurantId: rid, tables: tablesOf(rid) });
       assert.ok(b && b.ok, `${rid}: premise — the reward resolves without identity (${b && b.reason})`);
       assert.deepStrictEqual(a, b, `${rid}: 🔴 identity changed the REWARD resolution`);
       /* And the canonical — the thing a reservation is bound to — must not have grown a field.
@@ -247,7 +254,7 @@ const PLATFORM_FACTURA = { x_pizza: true, la_musa: false };   // asserted below,
       const blockedKey5 = blockedKeyFor(rid, plain);
       const avail5 = availDbFor(rid, blockedKey5);
       const { checkItemAvailability: checkAvail5 } = require('../availability-gate');
-      const checkItemAvailability5 = (body, withIds) => checkAvail5(avail5, cartFrom(rid, body, withIds), rid);
+      const checkItemAvailability5 = (body, withIds) => checkAvail5(avail5, cartFrom(rid, body, withIds), rid, __KM(rid));
 
       const ok5Baseline = businessOutputs(rid, enriched, true, { redeemRaw });
       const ok5Blocked = await checkItemAvailability5(enriched, true);
@@ -269,7 +276,7 @@ const PLATFORM_FACTURA = { x_pizza: true, la_musa: false };   // asserted below,
              but it is also not one that tells you what broke. The bound is generous next to the
              overlay's own 60ms, so this fails only when the overlay has no bound at all. */
           out = await Promise.race([
-            applyIdentityToServedBody(badDb, rid, plain, { timeoutMs: 60 }),
+            applyIdentityToServedBody(badDb, rid, plain, { timeoutMs: 60, keyMode: KM(rid) }),
             new Promise((_, rej) => setTimeout(() => rej(new Error('__test_bound__')), 2000)),
           ]);
         } catch (e) {
@@ -311,7 +318,7 @@ const PLATFORM_FACTURA = { x_pizza: true, la_musa: false };   // asserted below,
     {
       const { createSnapshotFallback } = require('./snapshot-fallback');
       const tables = tablesOf(rid);
-      const mirror = { version: 'v9', seq: 9, rid, menu: tables.menu, extras: tables.extras };
+      const mirror = { version: 'v9', seq: 9, rid, menu: tables.menu, extras: tables.extras, ...require('./form-menu-source').codeSeedPairOf(rid) };   // B5: a mirror states its pair
       const fb = createSnapshotFallback({ mirrorReader: async () => mirror, alarm: () => {} });
       /* 🔴 THREE ARGUMENTS, NOT AN OBJECT. recordActive(rid, versionId, seq) ignores a non-integer
          seq, so passing { versionId, seq } recorded NOTHING: the ladder never learned the active
@@ -345,7 +352,7 @@ const PLATFORM_FACTURA = { x_pizza: true, la_musa: false };   // asserted below,
     // ── 6. 🔴 IDENTITY NEVER ENTERS A NUMERIC TABLE ────────────────────────────────────────────
     {
       const tables = tablesOf(rid);
-      await applyIdentityToServedBody(fullRegistry(rid), rid, plain);
+      await applyIdentityToServedBody(fullRegistry(rid), rid, plain, { keyMode: KM(rid) });
       for (const [label, table] of [['menu', tables.menu], ['extras', tables.extras]]) {
         assert.ok(Object.values(table).every((v) => typeof v === 'number'),
           `${rid}: 🔴 the ${label} price table must stay numbers only — identity is metadata, never money data`);
@@ -467,7 +474,7 @@ const PLATFORM_FACTURA = { x_pizza: true, la_musa: false };   // asserted below,
       const { createPricingResolver } = require('./pricing-tables');
       const { createSnapshotFallback } = require('./snapshot-fallback');
       const tables = tablesOf(rid);
-      const mirror = { version: 'v9', seq: 9, rid, menu: tables.menu, extras: tables.extras };
+      const mirror = { version: 'v9', seq: 9, rid, menu: tables.menu, extras: tables.extras, ...require('./form-menu-source').codeSeedPairOf(rid) };   // B5: a mirror states its pair
 
       const alarms = [];
       const warm = createSnapshotFallback({ mirrorReader: async () => mirror, alarm: (k) => alarms.push(k) });
@@ -525,7 +532,7 @@ const PLATFORM_FACTURA = { x_pizza: true, la_musa: false };   // asserted below,
          wrong id because one was. Tolerance has to be PER RECORD. */
       {
         const half = dishKeys.slice(0, Math.max(1, Math.floor(dishKeys.length / 2)));
-        const out = await applyIdentityToServedBody(partialRegistry({ dish: half, extra: [] }, rid), rid, plain);
+        const out = await applyIdentityToServedBody(partialRegistry({ dish: half, extra: [] }, rid), rid, plain, { keyMode: KM(rid) });
         const withId = out.body.dishes.filter((d) => d.dish_id);
         const withoutId = out.body.dishes.filter((d) => !d.dish_id);
         assert.strictEqual(withId.length, half.length, `${rid}/interrupted: exactly the registered dishes carry an id`);
@@ -575,7 +582,7 @@ const PLATFORM_FACTURA = { x_pizza: true, la_musa: false };   // asserted below,
          such a reader effectively does. */
       {
         const { stripIdentity } = require('../../xpizza-orders/form-identity-strip');
-        const applied = await applyIdentityToServedBody(fullRegistry(rid), rid, plain);
+        const applied = await applyIdentityToServedBody(fullRegistry(rid), rid, plain, { keyMode: KM(rid) });
         const enrichedFull = applied.body;
         /* 🔴 THE PRECONDITION, ASSERTED. This whole row is "strip the field back off and you get the
            pre-D1 menu" — which is trivially true if the field was never applied. An overlay that

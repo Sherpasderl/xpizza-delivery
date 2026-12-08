@@ -8,12 +8,14 @@
 // for the moment the catalog becomes authoritative (Stage 2), when a portal fat-finger of a 0 must
 // reject the order instead of silently charging a wrong total or misvaluing a Void-only SAR factura.
 const assert = require('assert');
-const { computeServerTotal, summaryLines, MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('./menu-pricing');
+const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('./menu-pricing');
+const { computeServerTotal, summaryLines } = require('./test/_code-tables').seeded;   // B5: pricing takes tables that state their pair — «no tables» here = the code seed's tables with its pair
 const { pricedLineItems } = require('./factura/pricing');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 const CORRUPT = [['zero', 0], ['negative', -5], ['NaN', NaN], ['non-integer', 12.5], ['undefined', undefined], ['string', '299'], ['Infinity', Infinity]];
-const T = (rid, over = {}) => ({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid], ...(over.menu || {}) }, extras: { ...EXTRAS_BY_RESTAURANT[rid], ...(over.extras || {}) } });
+const { seedPair, codeTables } = require('./test/_code-tables');
+const T = (rid, over = {}) => seedPair({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid], ...(over.menu || {}) }, extras: { ...EXTRAS_BY_RESTAURANT[rid], ...(over.extras || {}) } });   // B5: tables state their pair
 
 // ── 1. INERT ON CURRENT DATA — the whole point. Real menus price byte-identically. ─────────────
 {
@@ -168,14 +170,14 @@ ok(`summaryLines: a corrupt menu OR extra price → null — ${CORRUPT.length} s
   ok(`reward FISCAL: a corrupt free-item price → bad_free_item — ${CORRUPT.length} shapes (the comped factura line is never valued from it)`);
   // INERT: a real redemption values identically and every reconciliation invariant still foots.
   const good = applyRedemptionToPricing({ items: [{ name: 'Ham', qty: 1 }], restaurantId: 'x_pizza', redemption, totalLempiras: MENU_BY_RESTAURANT.x_pizza.Ham, tables: T('x_pizza') });
-  const codeFed = applyRedemptionToPricing({ items: [{ name: 'Ham', qty: 1 }], restaurantId: 'x_pizza', redemption, totalLempiras: MENU_BY_RESTAURANT.x_pizza.Ham });
+  const codeFed = applyRedemptionToPricing({ items: [{ name: 'Ham', qty: 1 }], restaurantId: 'x_pizza', redemption, totalLempiras: MENU_BY_RESTAURANT.x_pizza.Ham, tables: codeTables('x_pizza') });
   assert.strictEqual(good.ok, true, 'a real redemption still values');
-  assert.deepStrictEqual(good, codeFed, 'catalog-fed and code-fed valuations remain identical');
+  assert.deepStrictEqual(good, codeFed, 'a copy of the tables and the seed tables value identically');
   assert.strictEqual(good.factura_items.reduce((s, l) => s + l.line_gross_cents, 0) - good.desc_rebaja_cents,
     good.subtotal_cents + good.tax_cents - 0 + (good.factura_items.reduce((s, l) => s + l.line_gross_cents, 0) - good.total_cents - good.desc_rebaja_cents), 'reconciliation still internally consistent');
   ok(`reward INERT: a real X. Pizza redemption values identically (rebaja ${good.desc_rebaja_cents}) and still foots`);
   const lgood = computeRedemption({ redeem: { type: 'points_ala_carte', items: [{ id: LKEY, qty: 2 }] }, items: [{ id: LKEY, qty: 1 }], restaurantId: 'la_musa', tables: T('la_musa') });
-  assert.deepStrictEqual(lgood, computeRedemption({ redeem: { type: 'points_ala_carte', items: [{ id: LKEY, qty: 2 }] }, items: [{ id: LKEY, qty: 1 }], restaurantId: 'la_musa' }));
+  assert.deepStrictEqual(lgood, computeRedemption({ redeem: { type: 'points_ala_carte', items: [{ id: LKEY, qty: 2 }] }, items: [{ id: LKEY, qty: 1 }], restaurantId: 'la_musa', tables: codeTables('la_musa') }));
   assert.strictEqual(lgood.ok, true);
   ok(`reward INERT: a real La Musa points redemption values identically (cost ${lgood.cost} pts)`);
 }

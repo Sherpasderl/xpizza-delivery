@@ -83,7 +83,7 @@ const priced = (P, items) => { const b = JSON.parse(JSON.stringify({ items })); 
   await sourceRefOf(db, RID).set(seeded);
   const { inputs, built } = buildSourceCandidate(RID, seeded);
   await quiet(() => publishVersion(db, RID, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 's3-rename-seed',
-    ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }) }, { expected: { activeVersionId: null } }));
+    ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.extras_model == null ? {} : { extras_model: built.extras_model }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }) }, { expected: { activeVersionId: null } }));
   await flagRefOf(db, RID).set({ [FLAG_FIELD]: true });
   const v1 = await getActiveVersionId(db, RID);
   const P0 = await served();

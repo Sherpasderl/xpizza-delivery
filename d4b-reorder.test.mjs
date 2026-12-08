@@ -111,7 +111,7 @@ try {
   // ── 5. (codex D4-b r1 S3) the cash path's DORMANT canonical normalizer: allowlist → ONLY the keys substituted ──
   for (const rid of ['x_pizza', 'la_musa']) {
     const s = catalogSnapshot(rid);
-    const tables = { restaurantId: rid, menu: Object.fromEntries(s.items.map((i) => [i.key, i.price])), extras: Object.fromEntries(s.extras.map((e) => [e.key, e.price])) };
+    const tables = require('./test/_code-tables').seedPair({ restaurantId: rid, menu: Object.fromEntries(s.items.map((i) => [i.key, i.price])), extras: Object.fromEntries(s.extras.map((e) => [e.key, e.price])) });   // B5: the code seed's pair
     const ctx = { usableAsIdentity: true, objects: [...s.items.map((i, k) => ({ kind: 'dish', legacyKey: i.key, canonicalId: `CC-D-${rid}-${k}` })), ...s.extras.map((e, k) => ({ kind: 'extra', legacyKey: e.key, canonicalId: `CC-E-${rid}-${k}` }))] };
     const [d0, d1] = s.items, [e0, e1] = s.extras;
     const body = rid === 'x_pizza'

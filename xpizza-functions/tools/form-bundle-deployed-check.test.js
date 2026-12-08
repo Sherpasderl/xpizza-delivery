@@ -65,7 +65,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
       for (const f of Object.keys(rows.structure || {})) { assert.ok(m[f] !== undefined, `${rid} committed bundle carries ${f}`); delete m[f]; removed++; }
       for (const [coll, keyOf, bodyColl] of [['items', pricingKeyOf, 'dishes'], ['extras', extrasKeyOf, 'extras']]) {
         for (const [key, row] of Object.entries(rows[coll] || {})) {
-          const rec = m[bodyColl].find((r) => String(keyOf(rid, r)) === key);
+          const rec = m[bodyColl].find((r) => String(keyOf(rid, r, require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode)) === key);
           assert.ok(rec, `${rid} ${bodyColl}[${key}] is in the committed bundle`);
           for (const f of Object.keys(row.display || {})) { delete rec[f]; removed++; }
         }

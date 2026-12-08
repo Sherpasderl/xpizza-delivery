@@ -491,7 +491,7 @@ test('C-3r v2 rowOf (R3.2, receipt-only): a list row NEVER carries price_snapsho
   const FN = createRequire(join(ROOT, 'xpizza-functions/x.js'));
   const CB = FN('./create-order-build.js'), MO = FN('./my-orders.js');
   const u = { 'orders/XP-1': { status: 'new' } };
-  CB.attachCustomerAttribution(u, 'XP-1', 'u_ana', { now: 1000, total: 648, orderType: 'pickup', items_text: '2x Margherita', restaurantId: 'x_pizza', items: [{ name: 'Margherita', qty: 2, extras: [{ name: 'Mozzarella' }] }] });
+  CB.attachCustomerAttribution(u, 'XP-1', 'u_ana', { now: 1000, total: 648, orderType: 'pickup', items_text: '2x Margherita', restaurantId: 'x_pizza', items: [{ name: 'Margherita', qty: 2, extras: [{ name: 'Mozzarella' }] }], tables: await FN('./test/_published-tables.js').publishedTables('x_pizza') });
   const entry = u['user_orders/u_ana/XP-1'];
   assert.ok(entry.price_snapshot && entry.price_snapshot.v === 2 && entry.price_snapshot.lines.length === 1, `premise: the real writer stores a snapshot on the entry (v2 since my-orders-3a, 11-28) — ${JSON.stringify(entry.price_snapshot)}`);
   const { createSignupApi } = require('./capp-signup-api.js');

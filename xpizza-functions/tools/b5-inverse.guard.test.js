@@ -65,4 +65,27 @@ ok(`${B.FILES.length} files, ${B.HUNKS.length} hunks: each file minus the B5 hun
   assert.deepStrictEqual(missing, [], '🔴 B5-INV-COVERAGE: a pin tool that owns a hunk in a B5 file does not call peelB5 first');
   ok(`coverage: all ${owners.length} pin tools that own a hunk in a B5 file call the hook first (derived from the registry)`);
 }
+
+// ── the layer AUTHORS no brand literal (advisor 12-08) ──
+// Every brand-literal baseline key of this file (tools/brand-literal.baseline.json) is text the layer COPIED: a hunk's «was» text,
+// present verbatim in that file at the layer's base revision, or a hunk's «now» text, present verbatim in today's file. The layer
+// stores removed source lines (comments included) as string data; it never adds a brand literal of its own.
+{
+  const G = require('./brand-literal-guard');
+  const INV = 'xpizza-functions/tools/b5-module-inverse.js';
+  const norm = (v) => String(v).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const keys = [...G.readBaseline().values()].filter((e) => e.file === INV);
+  assert.ok(keys.length >= 10, `premise: the baseline carries this layer's keys (${keys.length})`);
+  const atBase = new Map(); const baseOf = (rel) => { if (!atBase.has(rel)) atBase.set(rel, cp.execFileSync('git', ['show', `${B.BASE}:xpizza-functions/${rel}`], { cwd: path.join(__dirname, '..', '..'), encoding: 'utf8', maxBuffer: 1 << 28 })); return atBase.get(rel); };
+  let was = 0, now = 0;
+  for (const e of keys) {
+    const w = B.HUNKS.find((h) => norm(h.was).includes(e.snippet) && baseOf(h.file).includes(h.was));
+    const t = w ? null : B.HUNKS.find((h) => norm(h.now).includes(e.snippet) && fs.readFileSync(path.join(__dirname, '..', h.file), 'utf8').includes(h.now));
+    assert.ok(w || t, `🔴 B5-INV-NO-NEW-LITERAL: «${e.snippet.slice(0, 80)}» (${e.kind} ${e.brand}) is in no hunk text copied from a real file — the layer must not author a brand literal`);
+    if (w) was += 1; else now += 1;
+  }
+  // sensitivity: a key whose text is in no hunk is refused by the same lookup
+  assert.ok(!B.HUNKS.some((h) => norm(h.was).includes('zz_brand_authored_here') || norm(h.now).includes('zz_brand_authored_here')), 'sensitivity: an authored literal maps to no hunk');
+  ok(`the layer authors no brand literal: all ${keys.length} baseline keys are copied text (${was} removed lines at ${B.BASE}, ${now} lines present in today's files)`);
+}
 console.log(`\nb5-inverse guard: OK (${n})`);

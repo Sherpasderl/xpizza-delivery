@@ -101,7 +101,7 @@ const refuses = (fn, re, label) => assert.throws(fn, (e) => re.test(String(e && 
   const publish = async (rid, source) => {
     const db = makeDb();
     const { inputs, built } = buildSourceCandidate(rid, source);
-    await publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'plan4' }, { expected: { activeVersionId: null } });
+    await publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'plan4', key_mode: built.key_mode, extras_model: built.extras_model }, { expected: { activeVersionId: null } });
     return db;
   };
   const deps = { known: new Set(['x_pizza', 'la_musa']), isActive: async () => true };
@@ -138,7 +138,7 @@ const refuses = (fn, re, label) => assert.throws(fn, (e) => re.test(String(e && 
   // ── 6. assertWholeBody refuses a body whose new facts would render nothing ──
   {
     const menu = { structure: { badges: {}, badge_priority: [] }, items: [] };
-    const base = () => ({ dishes: [{ id: 1, name: 'A', cat: 'c', price: 1 }], extras: [], categories: [{ id: 'c' }], badges: { a: { cls: 'x', label: 'A' } }, badge_priority: ['a'], avail_identity: { field: require('../menu-pricing').availIdentityField('r') } });   // DRYRUN composition (2e): PLAN-avail-identity's BODY_CONTRACT requires avail_identity — set from the server's ONE rule
+    const base = () => ({ dishes: [{ id: 1, name: 'A', cat: 'c', price: 1 }], extras: [], categories: [{ id: 'c' }], badges: { a: { cls: 'x', label: 'A' } }, badge_priority: ['a'], avail_identity: { field: require('../menu-pricing').availIdentityField('name') } });   // DRYRUN composition (2e): PLAN-avail-identity's BODY_CONTRACT requires avail_identity — set from the server's ONE rule
     assertWholeBody('r', base(), menu);
     const refused = (mut, re) => { const b = base(); mut(b); refuses(() => assertWholeBody('r', b, menu), re, String(re)); };
     refused((b) => { b.badge_priority = ['a', 'ghost']; }, /badge_priority names 1 key/);

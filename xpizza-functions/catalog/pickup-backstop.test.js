@@ -31,7 +31,7 @@ const readerOf = (byVersion, failing = new Set()) => {
   const r = createGateReader({ getMenu: async (rid, v) => { reads.push(v); if (failing.has(v)) throw new Error('boom'); return byVersion[v] || null; }, getVersionId: async () => 'v2' });
   return { r, reads };
 };
-const decide = (o) => pickupRefusal({ restaurantId: 'x_pizza', versionId: 'v1', ...o });
+const decide = (o) => pickupRefusal({ restaurantId: 'x_pizza', versionId: 'v1', keyMode: 'name', ...o });   // B5: the key mode of the tables that price the request
 
 (async () => {
   // ── binding endpoints ──
@@ -80,7 +80,7 @@ const decide = (o) => pickupRefusal({ restaurantId: 'x_pizza', versionId: 'v1', 
     assert.deepStrictEqual(u.body.error, 'menu_updating', 'S2P-UNAVAILABLE menu_updating (retryable), never a silent waiver');
     assert.strictEqual(u.body.retryable, true, 'S2P-UNAVAILABLE retryable');
     const flat = readerOf({ v1: XB });
-    assert.strictEqual(await pickupRefusal({ restaurantId: 'x_pizza', versionId: null, kind: 'binding', body: { order_type: 'delivery', items: [stamped({ name: NY, qty: 1 }, NY)] }, gates: flat.r }), null, 'S2P-FLAT the flat route (no version) → unauthored');
+    assert.strictEqual(await pickupRefusal({ restaurantId: 'x_pizza', versionId: null, keyMode: 'name', kind: 'binding', body: { order_type: 'delivery', items: [stamped({ name: NY, qty: 1 }, NY)] }, gates: flat.r }), null, 'S2P-FLAT the flat route (no version) → unauthored');
     assert.deepStrictEqual(flat.reads, [], 'S2P-FLAT and reads nothing');
     ok('unauthored → no check; a read failure → 503 menu_updating; the flat route → no check, no read');
   }
@@ -100,7 +100,7 @@ const decide = (o) => pickupRefusal({ restaurantId: 'x_pizza', versionId: 'v1', 
     await decide({ kind: 'binding', body: body(), gates: r });
     assert.deepStrictEqual(reads, ['v1'], 'S2P-READS a repeat of the same version reads once (cached)');
     await r.intakeGatesFor('x_pizza');
-    await pickupRefusal({ restaurantId: 'x_pizza', versionId: 'v2', kind: 'binding', body: body(), gates: r });
+    await pickupRefusal({ restaurantId: 'x_pizza', versionId: 'v2', keyMode: 'name', kind: 'binding', body: body(), gates: r });
     assert.deepStrictEqual(reads, ['v1', 'v2'], 'S2P-READS served = active: the intake warm-up\'s read serves the backstop (no new read)');
     ok('the gate is read once per version per instance; served = active adds no read');
   }
@@ -108,10 +108,10 @@ const decide = (o) => pickupRefusal({ restaurantId: 'x_pizza', versionId: 'v1', 
   {
     const { r } = readerOf({ v1: XB });
     let released = 0; const rel = async () => { released += 1; };
-    const g = await pickupGateRefusal({ restaurantId: 'x_pizza', versionId: 'v1', kind: 'binding', body: { order_type: 'delivery', items: [stamped({ name: NY, qty: 1 }, NY)] }, gates: r }, rel);
+    const g = await pickupGateRefusal({ restaurantId: 'x_pizza', versionId: 'v1', keyMode: 'name', kind: 'binding', body: { order_type: 'delivery', items: [stamped({ name: NY, qty: 1 }, NY)] }, gates: r }, rel);
     assert.deepStrictEqual(g, { refuse: { status: 409, body: { ok: false, error: 'pickup_only_item', item_key: NY } } }, 'S2P-CARD-REFUSE the gate shape');
     assert.strictEqual(released, 1, 'S2P-CARD-RELEASE the owned-only release runs on a refusal');
-    const p = await pickupGateRefusal({ restaurantId: 'x_pizza', versionId: 'v1', kind: 'binding', body: { order_type: 'pickup', items: [stamped({ name: NY, qty: 1 }, NY)] }, gates: r }, rel);
+    const p = await pickupGateRefusal({ restaurantId: 'x_pizza', versionId: 'v1', keyMode: 'name', kind: 'binding', body: { order_type: 'pickup', items: [stamped({ name: NY, qty: 1 }, NY)] }, gates: r }, rel);
     assert.strictEqual(p, null, 'S2P-CARD-PASS a pickup charge passes');
     assert.strictEqual(released, 1, 'S2P-CARD-PASS and releases nothing');
     ok('card fresh gate: refusal in the gate shape with the owned-only release; a pass releases nothing');

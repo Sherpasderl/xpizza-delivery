@@ -133,6 +133,10 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "branches/pricing-admit.js|read|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "branches/readiness-readers.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -1537,6 +1541,9 @@
   "branches/id-claims.js|seeded": [
    "branches/branch-store.js|create_draft > branches/branch-store.js|claim > branches/id-claims.js|claimId > branches/id-claims.js|seeded",
    "branches/branch-store.js|create_draft > branches/id-claims.js|seeded"
+  ],
+  "branches/pricing-admit.js|read": [
+   "branches/pricing-admit.js|read"
   ],
   "branches/readiness-readers.js|val": [
    "branches/readiness-readers.js|teamCount > branches/readiness-readers.js|val"

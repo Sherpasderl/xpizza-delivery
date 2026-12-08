@@ -7,8 +7,12 @@
 // {items, structure} byte for byte — including the verbatim display records, has_photo, item_order and
 // every aux structure. If they can differ at all, the "byte-identical no-op" claim is hollow.
 const assert = require('assert');
-const { buildCatalogV2, formSource, readLiteral, readSetLiteral } = require('./form-menu-source');
+const { formSource, readLiteral, readSetLiteral } = require('../catalog/form-menu-source');
 const { MENU_BY_RESTAURANT } = require('../menu-pricing');
+// B5: a key is derived by the STATED key mode — no restaurant default. These wrappers supply the code seed's own (seed data)
+// where a cell written before B5 states none; the build's output is unchanged.
+const __KM = (rid) => require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode;
+const buildCatalogV2 = (rid, opts = {}) => { if (!opts.formData || opts.keyMode != null) return require('../catalog/form-menu-source').buildCatalogV2(rid, opts); const { key_mode: _km, ...built } = require('../catalog/form-menu-source').buildCatalogV2(rid, { ...opts, keyMode: __KM(rid) }); return built; };
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 // Derive formData from the CURRENT form via the existing text parse — so this compares the two paths
@@ -21,6 +25,7 @@ function formDataFromText(rid) {
   // them, so the formData path must be given them too or it is comparing a complete catalog against
   // an incomplete one. Read from the SAME form, which is what keeps this a real-data comparison.
   fd.extras_display = readLiteral(src, 'EXTRAS');
+  fd.weekend_policy = { authored: true };   // B5: the code seed states its weekend policy (the text path does) — the formData path is handed the same statement
   if (rid === 'la_musa') {
     fd.categories = readLiteral(src, 'CATEGORIES');
     fd.variant_items = readLiteral(src, 'VARIANT_ITEMS', '{', '}');
@@ -36,8 +41,8 @@ function formDataFromText(rid) {
   }
   // PLAN 4 GATED (G1): the post-migration rows, from the ONE reviewed data file, exactly as the bootstrap and the seed apply them
   const { applyBootstrapRows } = require('./menu-structure-rows');
-  const { pricingKeyOf, extrasKeyOf } = require('./form-menu-source');
-  const st = applyBootstrapRows(rid, { items: dishes.map((d) => ({ key: pricingKeyOf(rid, d), display: d })), extras: fd.extras_display.map((e) => ({ key: extrasKeyOf(rid, e), display: e })) });
+  const { pricingKeyOf, extrasKeyOf, codeSeedPairOf } = require('./form-menu-source'); const km = codeSeedPairOf(rid).key_mode;   // B5: the key mode is stated (the code seed's)
+  const st = applyBootstrapRows(rid, { items: dishes.map((d) => ({ key: pricingKeyOf(rid, d, km), display: d })), extras: fd.extras_display.map((e) => ({ key: extrasKeyOf(rid, e, km), display: e })) });
   if (st.badge_priority) fd.badge_priority = st.badge_priority;
   return fd;
 }

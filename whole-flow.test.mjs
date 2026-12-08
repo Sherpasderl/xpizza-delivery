@@ -34,6 +34,8 @@ import { counter, settle, stageSettle, envelope, loadForm, res, loadAvail, BRAND
 
 import { createRequire } from 'node:module';
 const require = createRequire(new URL('./xpizza-functions/x.js', import.meta.url));
+const B5T = (rid) => require('./test/_code-tables').codeTables(rid);   // B5: the code seed's tables, stating their pricing pair
+const B5K = (rid) => require('./menu-pricing').keyModeOfTables(B5T(rid));
 /* 🔴 1C: THE REAL SIGNING AND THE REAL FINGERPRINT, over this suite's own pricing oracle.
    gateConfirmedNet is deliberately NOT used here: it reprices through the real catalog tables, while
    every cell in this suite moves a SYNTHETIC menu around to create the states under test — the two
@@ -56,7 +58,7 @@ const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('./menu-pricing');
 function resolveReward(redeem, items, rid) {
   if (!redeem) return null;
   try {
-    const r = computeRedemption({ redeem, items, restaurantId: rid });
+    const r = computeRedemption({ redeem, items, restaurantId: rid, tables: B5T(rid) });
     return r && r.ok ? r : null;
   } catch (_) { return null; }
 }
@@ -90,7 +92,7 @@ function judgeToken(body, rid, reward) {
     }
     return { ceiling: stated, signed: false };          // expired / unclocked → the ceiling stands in
   }
-  const norm = normalizeCartForFingerprint(body.items || [], rid);
+  const norm = normalizeCartForFingerprint(body.items || [], rid, B5K(rid));
   if (!norm || cartFingerprint(norm, reward) !== v.payload.cart_fingerprint) {
     return { refuse: { error: 'quote_invalid', reason: 'cart_mismatch' } };
   }
@@ -173,7 +175,7 @@ async function boot(dir) {
       const items = body.items || [];
       const cents = rewardNetCents(dir, st.menuNow, items);
       if (cents === null) return res({ ok: false, error: 'reward_unavailable' });
-      const norm = normalizeCartForFingerprint(items, B.rid);
+      const norm = normalizeCartForFingerprint(items, B.rid, B5K(B.rid));
       const token = norm ? signQuoteToken({
         quote_id: 'rq' + st.redeemQuotes, rid: B.rid, net_total_cents: cents,
         cart_fingerprint: cartFingerprint(norm, resolveReward(body.redeem || st.rewardPayload || null, items, B.rid)),
@@ -188,7 +190,7 @@ async function boot(dir) {
       const cents = serverTotalCents(dir, st.menuNow, items);
       if (cents === null) return res({ ok: false });
       // 1C: sign the quote the way the server does, over the cart as submitted and the price in force.
-      const norm = normalizeCartForFingerprint(items, B.rid);
+      const norm = normalizeCartForFingerprint(items, B.rid, B5K(B.rid));
       const token = norm ? signQuoteToken({
         quote_id: 'q' + (st.quotes), rid: B.rid, net_total_cents: cents,
         cart_fingerprint: cartFingerprint(norm, null),
@@ -969,7 +971,7 @@ for (const dir of Object.keys(BRAND)) {
     const d = plainDish(ctx.w);
     await addToCart(ctx, d);
     const items = ctx.w.redeemCartItems();
-    const norm = normalizeCartForFingerprint(items, BRAND[dir].rid);
+    const norm = normalizeCartForFingerprint(items, BRAND[dir].rid, B5K(BRAND[dir].rid));
 
     const raw = BRAND[dir].config.rewards.kind === 'points'
       ? { type: 'points_ala_carte', items: [{ id: 'dimsum_01', qty: 1 }] }
@@ -987,8 +989,7 @@ for (const dir of Object.keys(BRAND)) {
        wearing the clothes of a premise: it would have held just as well if the reward halved the bill.
        Priced through the real computeServerNet, once with the RESOLVED reward and once without, so the
        equality is a fact about add_free and not about my arithmetic. */
-    const realTables = { restaurantId: BRAND[dir].rid,
-      menu: MENU_BY_RESTAURANT[BRAND[dir].rid], extras: EXTRAS_BY_RESTAURANT[BRAND[dir].rid] };
+    const realTables = B5T(BRAND[dir].rid);
     const netWithReward = computeServerNet({ items, reward: resolved, rid: BRAND[dir].rid, tables: realTables });
     const netWithout = computeServerNet({ items, reward: null, rid: BRAND[dir].rid, tables: realTables });
     assert.ok(!netWithReward.error && !netWithout.error,

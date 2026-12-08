@@ -83,7 +83,7 @@ async function publishFromSource(rid, sha, { mutate = null, dataRid = rid } = {}
   const src = (await sourceRefOf(fs, rid).get()).data();
   if (mutate) mutate(src);
   const inputs = sourceToBuildInputs(src);
-  const built = buildCatalogV2(dataRid, { formData: inputs.formData, priceTable: inputs.priceTable });
+  const built = buildCatalogV2(dataRid, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode });
   const input = { items: built.items, structure: built.structure, extras: inputs.extras,
     extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })), source_sha: sha };
   const cur = await getActivePointer(fs, rid);

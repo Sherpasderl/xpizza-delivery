@@ -32,7 +32,8 @@ const RIDS = ['x_pizza', 'la_musa'];
 const sum = (s) => s.lines.reduce((k, l) => k + l.line_cents, 0);
 
 // a restaurant-TAGGED catalog-tables variant whose every price differs from the code's (×3 + 7): the committed tables are proven used
-const tagged = (rid) => ({ restaurantId: rid,
+const { seedPair, codeTables } = require('./test/_code-tables');   // B5: tables state their pair; «no tables» in a cell below = the code seed's tables
+const tagged = (rid) => seedPair({ restaurantId: rid,
   menu: Object.fromEntries(Object.entries(MENU_BY_RESTAURANT[rid]).map(([k, p]) => [k, p * 3 + 7])),
   extras: Object.fromEntries(Object.entries(EXTRAS_BY_RESTAURANT[rid] || {}).map(([k, p]) => [k, p * 3 + 7])) });
 
@@ -44,6 +45,7 @@ function keysSafe(v, why, at = 'snapshot') {
   if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { assert.ok(SAFE_KEYS.has(k), `🔴 ${why}: ${at} has the key ${JSON.stringify(k)} — only fixed RTDB-safe keys (a value is never a key)`); keysSafe(x, why, `${at}.${k}`); }
 }
 function check(cart, rid, tables, why) {
+  if (tables == null) tables = codeTables(rid);
   const charged = computeServerTotal(cart, rid, tables);
   assert.strictEqual(charged.error, null, `premise (${why}): the cart charges — ${charged.error}`);
   const r = RN.normalizeReorderItemsWithPrices(cart, rid, tables);
@@ -87,7 +89,7 @@ for (const b of bodies) {
   const r = check(b.items, b.restaurant_id, null, `golden ${b.restaurant_id}`);
   // client prices are never read: zero / inflate every client price field ⇒ the same snapshot
   const forged = b.items.map((it) => ({ ...it, price: 1, subtotal: 1, extrasTotal: 1, extras: (it.extras || []).map((e) => ({ ...e, price: 99999 })) }));
-  assert.deepStrictEqual(RN.normalizeReorderItemsWithPrices(forged, b.restaurant_id).snapshot, r.snapshot, '🔴 the snapshot never reads the body\'s client prices');
+  assert.deepStrictEqual(RN.normalizeReorderItemsWithPrices(forged, b.restaurant_id, codeTables(b.restaurant_id)).snapshot, r.snapshot, '🔴 the snapshot never reads the body\'s client prices');
   check(b.items, b.restaurant_id, tagged(b.restaurant_id), `golden ${b.restaurant_id} on catalog tables`);
 }
 ok(`the REAL form corpus (${bodies.length} captured request bodies, both brands): Σ line_cents === the charged subtotal, aligned, unit = dish price, on the code AND tagged catalog tables; forged client prices change nothing`);
@@ -121,24 +123,24 @@ ok(`a seeded generated corpus (${carts} carts — every dish, every extra, then 
 // ── 2. alignment + refusal edges ──
 {
   const x = Object.keys(MENU_BY_RESTAURANT.x_pizza); const xe = Object.keys(EXTRAS_BY_RESTAURANT.x_pizza);
-  const r = RN.normalizeReorderItemsWithPrices([{ name: x[0], qty: 1 }, { name: 'NO SUCH DISH', qty: 1 }, { name: x[1], qty: 0 }, { name: x[1], qty: 2 }], 'x_pizza');
+  const r = RN.normalizeReorderItemsWithPrices([{ name: x[0], qty: 1 }, { name: 'NO SUCH DISH', qty: 1 }, { name: x[1], qty: 0 }, { name: x[1], qty: 2 }], 'x_pizza', codeTables('x_pizza'));
   assert.deepStrictEqual(r.items.map((l) => l.key), [x[0], x[1]], 'unknown dish + invalid qty dropped from the recipe');
   assert.deepStrictEqual(r.snapshot.lines.map((l) => l.unit_cents), [MENU_BY_RESTAURANT.x_pizza[x[0]] * 100, MENU_BY_RESTAURANT.x_pizza[x[1]] * 100], '🔴 … and from the snapshot, in the same order');
   // a line the normalizer KEEPS but the pricer refuses (an unknown extra is dropped from the recipe, rejected by the charge) ⇒ no snapshot
-  assert.strictEqual(RN.normalizeReorderItemsWithPrices([{ name: x[0], qty: 1, extras: [{ name: xe[0] }, { name: 'NOPE' }] }], 'x_pizza').snapshot, null, '🔴 a refused line ⇒ NO snapshot (never partial)');
+  assert.strictEqual(RN.normalizeReorderItemsWithPrices([{ name: x[0], qty: 1, extras: [{ name: xe[0] }, { name: 'NOPE' }] }], 'x_pizza', codeTables('x_pizza')).snapshot, null, '🔴 a refused line ⇒ NO snapshot (never partial)');
   const l = Object.keys(MENU_BY_RESTAURANT.la_musa)[0]; const le = Object.keys(EXTRAS_BY_RESTAURANT.la_musa)[0];
-  assert.strictEqual(RN.normalizeReorderItemsWithPrices([{ id: l, qty: 1, extras: [{ id: le, qty: 1 }, { id: le, qty: 1 }] }], 'la_musa').snapshot, null, 'a la_musa duplicate extra (deduped by the recipe, refused by the charge) ⇒ no snapshot');
-  for (const bad of [null, undefined, 'x', {}, []]) assert.deepStrictEqual(RN.normalizeReorderItemsWithPrices(bad, 'x_pizza'), { items: [], snapshot: null }, `${JSON.stringify(bad)} ⇒ no recipe, no snapshot`);
+  assert.strictEqual(RN.normalizeReorderItemsWithPrices([{ id: l, qty: 1, extras: [{ id: le, qty: 1 }, { id: le, qty: 1 }] }], 'la_musa', codeTables('la_musa')).snapshot, null, 'a la_musa duplicate extra (deduped by the recipe, refused by the charge) ⇒ no snapshot');
+  for (const bad of [null, undefined, 'x', {}, []]) assert.deepStrictEqual(RN.normalizeReorderItemsWithPrices(bad, 'x_pizza', codeTables('x_pizza')), { items: [], snapshot: null }, `${JSON.stringify(bad)} ⇒ no recipe, no snapshot`);
   const big = Array.from({ length: 101 }, () => ({ name: x[0], qty: 1 }));
-  const rb = RN.normalizeReorderItemsWithPrices(big, 'x_pizza');
+  const rb = RN.normalizeReorderItemsWithPrices(big, 'x_pizza', codeTables('x_pizza'));
   assert.strictEqual(rb.items.length, 100, 'the recipe keeps its MAX_LINES cap (placement unchanged)');
   assert.strictEqual(rb.snapshot, null, '🔴 Codex S-D r1: 101 charged lines vs a 100-line recipe ⇒ NO snapshot (Σ line_cents would not equal the charge)');
-  assert.strictEqual(RN.reorderPriceSnapshot(big, 'x_pizza'), null);
-  const exact = RN.normalizeReorderItemsWithPrices(big.slice(0, 100), 'x_pizza');
+  assert.strictEqual(RN.reorderPriceSnapshot(big, 'x_pizza', codeTables('x_pizza')), null);
+  const exact = RN.normalizeReorderItemsWithPrices(big.slice(0, 100), 'x_pizza', codeTables('x_pizza'));
   assert.ok(exact.snapshot && exact.snapshot.lines.length === 100, 'exactly 100 lines (no truncation) still snapshots');
-  const dropped = RN.normalizeReorderItemsWithPrices([...big.slice(0, 100), { name: 'NOT ON MENU', qty: 1 }], 'x_pizza');
+  const dropped = RN.normalizeReorderItemsWithPrices([...big.slice(0, 100), { name: 'NOT ON MENU', qty: 1 }], 'x_pizza', codeTables('x_pizza'));
   assert.ok(dropped.snapshot && dropped.snapshot.lines.length === 100, 'a 101st line the recipe DROPS anyway is not a truncation');
-  assert.deepStrictEqual(RN.reorderPriceSnapshot([{ name: x[0], qty: 2 }], 'x_pizza'), RN.normalizeReorderItemsWithPrices([{ name: x[0], qty: 2 }], 'x_pizza').snapshot, 'reorderPriceSnapshot = the snapshot half');
+  assert.deepStrictEqual(RN.reorderPriceSnapshot([{ name: x[0], qty: 2 }], 'x_pizza', codeTables('x_pizza')), RN.normalizeReorderItemsWithPrices([{ name: x[0], qty: 2 }], 'x_pizza', codeTables('x_pizza')).snapshot, 'reorderPriceSnapshot = the snapshot half');
   assert.throws(() => RN.normalizeReorderItemsWithPrices([{ name: x[0], qty: 1 }], 'x_pizza', tagged('la_musa')), /pricing_tables_restaurant_mismatch/, 'PIN B: mismatched tables throw');
 }
 ok('alignment: a dropped line drops from both, in order; a line the charge refuses ⇒ NO snapshot; malformed input ⇒ none; a TRUNCATED recipe (> MAX_LINES charged lines) ⇒ NO snapshot; PIN B holds');
@@ -146,7 +148,7 @@ ok('alignment: a dropped line drops from both, in order; a line the charge refus
 // ── 2b. PLAN-3a-capp-member-reads (4) R2.7 / R3.2: v2 specifics ──
 const UNSAFE = ['Salsa BBQ.', 'Queso/Cheddar', 'a#b', 'x$y', '[z]'];   // catalog-valid extra names that are NOT valid RTDB keys
 // a restaurant-tagged x_pizza catalog whose extras are the unsafe names (committed prices that are NOT the code's)
-const unsafeTables = () => ({ restaurantId: 'x_pizza', menu: { ...MENU_BY_RESTAURANT.x_pizza }, extras: Object.fromEntries(UNSAFE.map((nm, i) => [nm, 11 + i * 4])) });
+const unsafeTables = () => seedPair({ restaurantId: 'x_pizza', menu: { ...MENU_BY_RESTAURANT.x_pizza }, extras: Object.fromEntries(UNSAFE.map((nm, i) => [nm, 11 + i * 4])) });
 {
   const dish = Object.keys(MENU_BY_RESTAURANT.x_pizza)[0]; const T = unsafeTables();
   const cart = [{ name: dish, qty: 3, extras: UNSAFE.map((name) => ({ name })) }, { name: dish, qty: 1 }, { name: dish, qty: 2, extras: [{ name: 'x$y' }, { name: 'x$y' }] }];
@@ -161,7 +163,7 @@ const unsafeTables = () => ({ restaurantId: 'x_pizza', menu: { ...MENU_BY_RESTAU
   assert.notStrictEqual(rc.snapshot.lines[0].extras[0].c, EXTRAS_BY_RESTAURANT.x_pizza[live] * 100, 'premise: the code price differs');
   // la_musa: c is PER UNIT (never × the extra's qty)
   const l = Object.keys(MENU_BY_RESTAURANT.la_musa)[0]; const le = Object.keys(EXTRAS_BY_RESTAURANT.la_musa)[0];
-  const rl = RN.normalizeReorderItemsWithPrices([{ id: l, qty: 2, extras: [{ id: le, qty: 4 }] }], 'la_musa');
+  const rl = RN.normalizeReorderItemsWithPrices([{ id: l, qty: 2, extras: [{ id: le, qty: 4 }] }], 'la_musa', codeTables('la_musa'));
   assert.deepStrictEqual(rl.snapshot.lines[0].extras, [{ k: le, c: EXTRAS_BY_RESTAURANT.la_musa[le] * 100 }], '🔴 la_musa: c is the per-unit price, never × the extra qty');
   // an INVALID committed extra price ⇒ NO snapshot (never a partial or a guessed one)
   for (const bad of [-1, 1.5, NaN, '20', null, undefined]) {
@@ -185,7 +187,7 @@ const shippedCheck = (async () => {
   const { makeMyOrders } = require('./my-orders');
   const x = Object.keys(MENU_BY_RESTAURANT.x_pizza); const xe = Object.keys(EXTRAS_BY_RESTAURANT.x_pizza);
   const items = [{ name: x[0], qty: 2, extras: [{ name: xe[0] }] }, { name: x[1], qty: 1 }];
-  const u = { 'orders/XPZ-v2': { status: 'new' } }; attachCustomerAttribution(u, 'XPZ-v2', A0, { now: 1, total: 1, orderType: 'delivery', items_text: 'x', restaurantId: 'x_pizza', items });
+  const u = { 'orders/XPZ-v2': { status: 'new' } }; attachCustomerAttribution(u, 'XPZ-v2', A0, { now: 1, total: 1, orderType: 'delivery', items_text: 'x', restaurantId: 'x_pizza', items, tables: codeTables('x_pizza') });
   const entry = u[`user_orders/${A0}/XPZ-v2`];
   assert.strictEqual(entry.price_snapshot.v, 2, 'premise: the real writer stores v2');
   const db = memDb({ user_orders: { [A0]: { 'XPZ-v2': entry } } });
@@ -231,7 +233,7 @@ for (const rid of RIDS) {
   const u = buildMaterializeUpdates({ orderId: 'XPZ-o', order: clone(pending), trackingToken: 'trk123', now: 5, restaurant: rid, paymentMethod: 'online' });
   const entry = u[`user_orders/${A}/XPZ-o`];
   assert.deepStrictEqual(entry.price_snapshot, pending.reorder_price_snapshot, `🔴 ${rid}: materialize copies the snapshot VERBATIM`);
-  assert.notDeepStrictEqual(entry.price_snapshot, RN.reorderPriceSnapshot(body.items, rid), `premise ${rid}: a re-price from the code tables would differ`);
+  assert.notDeepStrictEqual(entry.price_snapshot, RN.reorderPriceSnapshot(body.items, rid, codeTables(rid)), `premise ${rid}: a re-price from the code tables would differ`);
   assert.deepStrictEqual(entry.items, pending.reorder_items, 'the recipe beside it');
   const legacy = clone(pending); delete legacy.reorder_price_snapshot;
   const le = buildMaterializeUpdates({ orderId: 'XPZ-o', order: legacy, trackingToken: 'trk123', now: 5, restaurant: rid, paymentMethod: 'online' })[`user_orders/${A}/XPZ-o`];

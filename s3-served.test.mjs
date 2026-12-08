@@ -38,7 +38,7 @@ const allocate = (rid, src, live) => AP.allocateAdditions({ incoming: src, store
 async function publish(db, rid, source, expected) {
   const { inputs, built } = buildSourceCandidate(rid, source);
   return (await quiet(() => publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 's3s',
-    ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }) }, { expected: { activeVersionId: expected } }))).versionId;
+    ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.extras_model == null ? {} : { extras_model: built.extras_model }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }) }, { expected: { activeVersionId: expected } }))).versionId;
 }
 const served = async (db, rid) => { const m = await quiet(() => buildPublicMenu(db, rid, { known: KNOWN, isActive: async () => true })); return { rid: m.rid, representation_version: m.representation_version, menu: clone(m.body) }; };
 const hasField = (env) => Object.prototype.hasOwnProperty.call(env.menu, 'variant_items');

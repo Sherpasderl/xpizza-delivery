@@ -25,11 +25,12 @@ function xpWithGroup() {
 }
 const BUILT = { x_pizza: xpWithGroup(), la_musa: buildCatalogV2('la_musa') };
 // the handlers' PRICING TABLES in their production shape ({ restaurantId, menu, extras }), from the same built catalogs
-const tablesOf = (rid, b) => ({ restaurantId: rid, menu: Object.fromEntries(b.items.map((it) => [it.key, it.price])),
-  extras: Object.fromEntries((b.extras || []).map((e) => [e.key, e.price])) });
+const tablesOf = (rid, b) => require('../test/_code-tables').seedPair({ restaurantId: rid, menu: Object.fromEntries(b.items.map((it) => [it.key, it.price])),
+  extras: Object.fromEntries((b.extras || []).map((e) => [e.key, e.price])) });   // B5: tables state their pair (the code seed's)
 const NS = { x_pizza: GI.rewardNamespaceIn('x_pizza', tablesOf('x_pizza', BUILT.x_pizza)), la_musa: GI.rewardNamespaceIn('la_musa', tablesOf('la_musa', BUILT.la_musa)) };
 // every call below resolves reward namespaces as the handler does, unless a cell overrides it
-const GIs = (o) => GI.groupIssues({ rewardNamespace: NS[o.restaurantId], ...o });
+const KMODE = (rid) => require('./form-menu-source').codeSeedPairOf(rid).key_mode;   // B5: the caller states the key mode of the tables that price the request — here the code seed's
+const GIs = (o) => GI.groupIssues({ rewardNamespace: NS[o.restaurantId], keyMode: KMODE(o.restaurantId), ...o });
 const READER = createGateReader({ getMenu: async (rid) => BUILT[rid], getVersionId: async (rid) => `v-${rid}` });
 const SNAP = {};
 // the same order, written in each brand's line shape
@@ -101,21 +102,21 @@ const node86 = (key) => ({ [availKey(key)]: { available: false } });
     shadow.structure.variant_items = { ...shadow.structure.variant_items, rice_white: { label: 'Opción', variantIds: ['rice_white_a', 'rice_white_b'] } };
     const nsShadow = GI.rewardNamespaceIn('la_musa', tablesOf('la_musa', shadow));
     assert.strictEqual(nsShadow('rice_white'), 'dish', 'premise: the calculator would resolve rice_white to the DISH (menu before extras)');
-    assert.deepStrictEqual(await GI.groupIssues({ caps: ON, gates: fb, items: [LINE.la_musa(PLAIN.la_musa)], restaurantId: 'la_musa', rewardKeys: ['rice_white'], rewardNamespace: nsShadow }), { unclassifiable: true },
+    assert.deepStrictEqual(await GI.groupIssues({ keyMode: KMODE('la_musa'), caps: ON, gates: fb, items: [LINE.la_musa(PLAIN.la_musa)], restaurantId: 'la_musa', rewardKeys: ['rice_white'], rewardNamespace: nsShadow }), { unclassifiable: true },
       '🔴 codex r2 repro: fallback snapshot + a dish key shadowing an extra → the extra\'s membership does NOT admit the dish → unclassifiable');
     const healthy = await createGateReader({ getMenu: async () => shadow, getVersionId: async () => 'v-shadow' }).intakeGatesFor('la_musa');
-    assert.deepStrictEqual(await GI.groupIssues({ caps: ON, gates: healthy, items: [LINE.la_musa(PLAIN.la_musa)], restaurantId: 'la_musa', rewardKeys: ['rice_white'], rewardNamespace: nsShadow }), { bare: [], rewardBare: ['rice_white'], parentBlocked: [] },
+    assert.deepStrictEqual(await GI.groupIssues({ keyMode: KMODE('la_musa'), caps: ON, gates: healthy, items: [LINE.la_musa(PLAIN.la_musa)], restaurantId: 'la_musa', rewardKeys: ['rice_white'], rewardNamespace: nsShadow }), { bare: [], rewardBare: ['rice_white'], parentBlocked: [] },
       '🔴 a healthy snapshot that knows the dish: the shadowing key is classified as the DISH — a bare launcher reward');
-    assert.strictEqual(await GI.groupIssues({ caps: ON, gates: healthy, items: [LINE.la_musa(PLAIN.la_musa)], restaurantId: 'la_musa', rewardKeys: ['rice_white'], rewardNamespace: NS.la_musa }), null,
+    assert.strictEqual(await GI.groupIssues({ keyMode: KMODE('la_musa'), caps: ON, gates: healthy, items: [LINE.la_musa(PLAIN.la_musa)], restaurantId: 'la_musa', rewardKeys: ['rice_white'], rewardNamespace: NS.la_musa }), null,
       'a snapshot NEWER than the pricing tables (it knows the shadowing launcher; the tables still price rice_white as the EXTRA): the reward is what the calculator charges — the extra — never refused as a launcher');
-    assert.strictEqual(await GI.groupIssues({ caps: ON, gates: SNAP.la_musa, items: [LINE.la_musa(PLAIN.la_musa)], restaurantId: 'la_musa', rewardKeys: ['rice_white'], rewardNamespace: NS.la_musa }), null,
+    assert.strictEqual(await GI.groupIssues({ keyMode: KMODE('la_musa'), caps: ON, gates: SNAP.la_musa, items: [LINE.la_musa(PLAIN.la_musa)], restaurantId: 'la_musa', rewardKeys: ['rice_white'], rewardNamespace: NS.la_musa }), null,
       'without the shadowing dish, rice_white is the EXTRA and stays a legitimate reward');
-    assert.deepStrictEqual(await GI.groupIssues({ caps: ON, gates: SNAP.la_musa, items: [LINE.la_musa(PLAIN.la_musa)], restaurantId: 'la_musa', rewardKeys: ['rice_white'] }), { unclassifiable: true },
+    assert.deepStrictEqual(await GI.groupIssues({ keyMode: KMODE('la_musa'), caps: ON, gates: SNAP.la_musa, items: [LINE.la_musa(PLAIN.la_musa)], restaurantId: 'la_musa', rewardKeys: ['rice_white'] }), { unclassifiable: true },
       'no namespace resolver supplied → a reward is unclassifiable (fail closed)');
     // codex PB-1 r3 NOTE — tables that cannot be RESOLVED fail closed (no resolver), never the union-membership fallback
     assert.strictEqual(GI.rewardNamespaceIn('la_musa', tablesOf('x_pizza', BUILT.x_pizza)), null, 'a restaurant-mismatched table (resolvePriceTables THROWS) → no resolver');
     assert.strictEqual(GI.rewardNamespaceIn('la_musa', { restaurantId: 'la_musa', menu: null, extras: {} }), null, 'tables without a dish table → no resolver');
-    assert.deepStrictEqual(await GI.groupIssues({ caps: ON, gates: SNAP.la_musa, items: [LINE.la_musa(PLAIN.la_musa)], restaurantId: 'la_musa', rewardKeys: ['rice_white'],
+    assert.deepStrictEqual(await GI.groupIssues({ keyMode: KMODE('la_musa'), caps: ON, gates: SNAP.la_musa, items: [LINE.la_musa(PLAIN.la_musa)], restaurantId: 'la_musa', rewardKeys: ['rice_white'],
       rewardNamespace: GI.rewardNamespaceIn('la_musa', tablesOf('x_pizza', BUILT.x_pizza)) }), { unclassifiable: true },
       '🔴 a THROWN table resolution → the reward is unclassifiable (menu_updating), not admitted by union membership');
     ok('rewards are classified by the same snapshot: an unknown reward key (incl. a portal launcher under the read-failure fallback) or a snapshot without extra membership is unclassifiable; known extras and choices stay legitimate');
@@ -142,10 +143,10 @@ const node86 = (key) => ({ [availKey(key)]: { available: false } });
     const gV = await createGateReader({ getMenu: async () => shadowV, getVersionId: async () => 'v-shadowV' }).intakeGatesFor('la_musa');
     assert.strictEqual(gV.groups.parentOf.get('rice_white'), 'rice_combo', 'premise: the newer snapshot indexes rice_white as a dish VARIANT');
     assert.strictEqual(NS.la_musa('rice_white'), 'extra', 'premise: the pricing tables resolve rice_white to the EXTRA');
-    assert.strictEqual(await GI.groupIssues({ caps: ON, gates: gV, items: [LINE.la_musa(PLAIN.la_musa)], restaurantId: 'la_musa', rewardKeys: ['rice_white'],
+    assert.strictEqual(await GI.groupIssues({ keyMode: KMODE('la_musa'), caps: ON, gates: gV, items: [LINE.la_musa(PLAIN.la_musa)], restaurantId: 'la_musa', rewardKeys: ['rice_white'],
       rewardNamespace: NS.la_musa, readAvailability: async () => node86('rice_combo') }), null,
       '🔴 codex r3 repro: an EXTRA reward is never blocked by a same-key dish variant\'s 86\'d launcher (no false item_unavailable)');
-    assert.deepStrictEqual((await GI.groupIssues({ caps: ON, gates: gV, items: [LINE.la_musa(PLAIN.la_musa)], restaurantId: 'la_musa', rewardKeys: ['rice_white'],
+    assert.deepStrictEqual((await GI.groupIssues({ keyMode: KMODE('la_musa'), caps: ON, gates: gV, items: [LINE.la_musa(PLAIN.la_musa)], restaurantId: 'la_musa', rewardKeys: ['rice_white'],
       rewardNamespace: GI.rewardNamespaceIn('la_musa', tablesOf('la_musa', shadowV)), readAvailability: async () => node86('rice_combo') })).parentBlocked, ['rice_white'],
       'sensitivity: once the tables resolve rice_white to the DISH variant, its 86\'d launcher blocks it');
     let reads = 0;

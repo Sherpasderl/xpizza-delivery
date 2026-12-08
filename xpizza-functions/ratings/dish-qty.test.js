@@ -2,7 +2,8 @@
 // S-B step 3 — dishQtyOf: the canonical dish-identity snapshot from the charged body lines, both brands, via the ONE resolver.
 // Run: node ratings/dish-qty.test.js
 const assert = require('assert');
-const { dishQtyOf } = require('./dish-qty');
+// B5: the caller states the key mode of the tables that price the request (index.js: keyModeOfTables) — here the code seed's
+const dishQtyOf = (items, rid, ctx, km = require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode) => require('./dish-qty').dishQtyOf(items, rid, ctx, km);
 const { MENU_BY_RESTAURANT } = require('../menu-pricing');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const ctx = (rid, o = {}) => ({ usableAsIdentity: true, objects: Object.keys(MENU_BY_RESTAURANT[rid]).map((k, i) => ({ kind: 'dish', legacyKey: k, canonicalId: `${rid}-c${i}` })), ...o });

@@ -43,7 +43,7 @@ async function published(rid, mutateSource = null) {
   if (mutateSource) mutateSource(source);
   const db = makeDb();
   const { inputs, built } = buildSourceCandidate(rid, source);
-  await publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'artifact' }, { expected: { activeVersionId: null } });
+  await publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'artifact', key_mode: built.key_mode, extras_model: built.extras_model }, { expected: { activeVersionId: null } });
   const m = await buildPublicMenu(db, rid, { known: new Set(['x_pizza', 'la_musa']), isActive: async () => true });
   const menu = clone(m.body);
   menu.dishes.forEach((d, i) => { d.dish_id = `d${i}`; });            // identity as production overlays it

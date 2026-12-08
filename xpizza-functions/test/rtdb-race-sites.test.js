@@ -294,10 +294,10 @@ const settle = (db) => require('../payments/sdk/coordinator').settleTerminal({ d
   const FS = require('../catalog/firestore-fake').makeDb();
   const X = H.indexApp({ firestore: FS });
   const CATALOG = (() => { const { buildSourceCandidate } = require('../catalog/candidate-validate'); const { inputs, built } = buildSourceCandidate('x_pizza', require('../tools/seed-source-store').buildSourceFromCode('x_pizza')); return { inputs, built }; })();
-  await quiet(() => require('../catalog/catalog-publish').publishVersion(FS, 'x_pizza', { items: CATALOG.built.items, structure: CATALOG.built.structure, extras: CATALOG.inputs.extras, extraRecords: CATALOG.built.extras, source_sha: 'rg0', ...(CATALOG.built.key_mode == null ? {} : { key_mode: CATALOG.built.key_mode }) }, { expected: { activeVersionId: null } }));
+  await quiet(() => require('../catalog/catalog-publish').publishVersion(FS, 'x_pizza', { items: CATALOG.built.items, structure: CATALOG.built.structure, extras: CATALOG.inputs.extras, extraRecords: CATALOG.built.extras, source_sha: 'rg0', key_mode: CATALOG.built.key_mode, extras_model: CATALOG.built.extras_model }, { expected: { activeVersionId: null } }));
   const CARNIVORA = CATALOG.built.items.find((i) => i.key === 'Carnivora');
   // the branch xp_sur (row 9) is published HERE, before any handler loads the restaurant registry (a cached, TTL'd id list)
-  const pub = await quiet(() => require('../catalog/catalog-publish').publishVersion(FS, 'xp_sur', { items: CATALOG.built.items, structure: CATALOG.built.structure, extras: CATALOG.inputs.extras, extraRecords: CATALOG.built.extras, source_sha: 'rg9', ...(CATALOG.built.key_mode == null ? {} : { key_mode: CATALOG.built.key_mode }) }, { expected: { activeVersionId: null } }));
+  const pub = await quiet(() => require('../catalog/catalog-publish').publishVersion(FS, 'xp_sur', { items: CATALOG.built.items, structure: CATALOG.built.structure, extras: CATALOG.inputs.extras, extraRecords: CATALOG.built.extras, source_sha: 'rg9', key_mode: CATALOG.built.key_mode, extras_model: CATALOG.built.extras_model }, { expected: { activeVersionId: null } }));
   assert.ok(pub && pub.versionId, 'premise: the branch catalog published');
   const OPEN = { open: true, start: '00:00', end: '24:00' };
   const IDENTITY = { name: 'X', phone: '+50400000000', active: true, hub_lat: 14.1, hub_lng: -87.2, delivery_radius_km: 8, version: 1, hours: { sun: OPEN, mon: OPEN, tue: OPEN, wed: OPEN, thu: OPEN, fri: OPEN, sat: OPEN } };

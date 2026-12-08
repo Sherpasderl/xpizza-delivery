@@ -30,9 +30,10 @@ const RETIRED = {
 // The ONLY legitimate readers, each with the reason it is legitimate. `null` = the whole file.
 // Deliberately keyed per (file, identifier): a file allowed one constant is not thereby allowed another.
 const ALLOWED = {
-  'menu-pricing.js': { why: 'DEFINES them. Its own resolvePriceTables(rid, null) is the documented fallback.', ids: null },
+  'menu-pricing.js': { why: 'DEFINES them (the two form-seeded restaurants\' seed tables). B5: no pricing path reads them — resolvePriceTables(rid, null) throws; they feed the code build and the seed only.', ids: null },
+  'test/_code-tables.js': { why: 'TEST FIXTURE, loaded by no request path: the code seed\'s tables WITH their pair, for unit tests that price a cart (B5: pricing takes tables that state their pair, never a code default).', ids: ['MENU_BY_RESTAURANT', 'EXTRAS_BY_RESTAURANT'] },
   'restaurant-id.js': { why: 'the KNOWN_RESTAURANTS FLOOR — the registry may only add to it, never subtract (Task 8).', ids: ['MENU_BY_RESTAURANT'] },
-  'catalog/menu-gates.js': { why: 'the static weekend fallback, used only when the catalog is unreadable or unauthored (Task 5); and (1D add-product A §0b.1) the fallback MEMBERSHIP — the code-known dish KEYS (never a price) — so a portal-added key the gate cannot classify is refused while existing keys behave as today; and (1D add-product B, codex PB-1 r1 P1-1) the same fallback membership for EXTRA keys (never a price), so a reward naming an extra stays classifiable while the catalog is unreadable.', ids: ['X_PIZZA_WEEKEND_ONLY', 'MENU_BY_RESTAURANT', 'EXTRAS_BY_RESTAURANT'] },
+  'catalog/menu-gates.js': { why: '(B5: the static weekend fallback is deleted — the weekend policy is the version\'s own.) (1D add-product A §0b.1) the fallback MEMBERSHIP — the code-known dish KEYS (never a price) — so a portal-added key the gate cannot classify is refused while existing keys behave as today; and (1D add-product B, codex PB-1 r1 P1-1) the same fallback membership for EXTRA keys (never a price), so a reward naming an extra stays classifiable while the catalog is unreadable.', ids: ['MENU_BY_RESTAURANT', 'EXTRAS_BY_RESTAURANT'] },
   'rewards-redeem-config.js': { why: 'the static redemption fallback, used only when the catalog is unreadable or unauthored (Task 6).', ids: ['X_PIZZA_REDEEM_ELIGIBLE', 'LA_MUSA_ACOMP'] },
   'catalog/redeem-source.js': { why: 'AUTHORS the store FROM the code allowlists at seed time — the one-way derivation, verified as a no-op (Task 6/6b).', ids: ['X_PIZZA_REDEEM_ELIGIBLE', 'LA_MUSA_ACOMP'] },
   'catalog/form-menu-source.js': { why: 'the code-side build the pre-flip parity gate compares the store against — bootstrap, never a serving path.', ids: ['MENU_BY_RESTAURANT', 'EXTRAS_BY_RESTAURANT'] },
@@ -316,8 +317,13 @@ ok(`the scanner sees ${FILES.length} production files (tests and the seed/publis
     needles.filter((x) => !docText.includes(x) || !srcText.includes(wrap ? wrap(x) : x));
 
   const emitted = productionFiles().map((f) => readFileSync(f, 'utf8')).join('\n');
-  const TAGS = ['menu_gates_read_failed', 'menu_gates_unauthored', 'redeem_eligibility_read_failed',
-    'redeem_eligible_malformed_set', 'restaurant_registry_read_failed', 'weekend_gate_malformed_set'];
+  const TAGS = ['menu_gates_read_failed', 'redeem_eligibility_read_failed',
+    'redeem_eligible_malformed_set', 'restaurant_registry_read_failed'];
+  // B5 commit B: the weekend gate's two fallback lines are gone with the fallback — neither the code nor the watch list may name them
+  for (const gone of ['menu_gates_unauthored', 'weekend_gate_malformed_set']) {
+    assert.ok(!emitted.includes(`'${gone}'`), `🔴 a retired fallback line is emitted again: ${gone}`);
+    assert.ok(!doc.split('\n').some((l) => l.startsWith('- ') && l.includes(gone)), `🔴 the watch list still names the retired line ${gone}`);
+  }
   assert.deepStrictEqual(unbacked(doc, emitted, TAGS, (t) => `'${t}'`), [],
     'every log line the runbook tells the owner to watch for must actually be emitted by the code');
 

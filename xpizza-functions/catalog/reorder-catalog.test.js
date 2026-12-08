@@ -14,7 +14,9 @@ const { normalizeReorderItems } = require('../reorder-normalize');
 const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('../menu-pricing');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
-const T = (rid, menu, extras) => ({ restaurantId: rid, menu: menu || MENU_BY_RESTAURANT[rid], extras: extras || EXTRAS_BY_RESTAURANT[rid] });
+// B5: the recipe is built from tables that state their pair — there is no in-code path. T(rid) alone = the code seed's tables (the
+// «menu before the edit»); with a menu / extras argument = the same restaurant after a store edit.
+const T = (rid, menu, extras) => require('../test/_code-tables').seedPair({ restaurantId: rid, menu: menu || MENU_BY_RESTAURANT[rid], extras: extras || EXTRAS_BY_RESTAURANT[rid] });
 
 // ── (1) STORE == CODE: byte-identical recipes for both brands ──────────────────────────────────
 {
@@ -23,14 +25,14 @@ const T = (rid, menu, extras) => ({ restaurantId: rid, menu: menu || MENU_BY_RES
     { name: 'Pepperoni', qty: 1 },
     { name: 'Not On The Menu', qty: 1 },                      // must still be dropped
   ];
-  assert.deepStrictEqual(normalizeReorderItems(xCart, 'x_pizza', T('x_pizza')), normalizeReorderItems(xCart, 'x_pizza'),
-    'x_pizza: the catalog tables must reproduce the code recipe byte-identically');
+  assert.deepStrictEqual(normalizeReorderItems(xCart, 'x_pizza', T('x_pizza')), normalizeReorderItems(xCart, 'x_pizza', T('x_pizza')),
+    'x_pizza: the same tables give the same recipe (deterministic)');
   const lCart = [
     { id: 'dimsum_01', qty: 2, extras: [{ id: 'rice_white', qty: 2 }, { id: 'nope', qty: 1 }] },
     { id: 'soft_01', qty: 1 },
     { id: 'ghost_99', qty: 1 },
   ];
-  assert.deepStrictEqual(normalizeReorderItems(lCart, 'la_musa', T('la_musa')), normalizeReorderItems(lCart, 'la_musa'),
+  assert.deepStrictEqual(normalizeReorderItems(lCart, 'la_musa', T('la_musa')), normalizeReorderItems(lCart, 'la_musa', T('la_musa')),
     'la_musa: same');
   // non-vacuity — the comparisons above would pass just as happily on two empty arrays
   const x = normalizeReorderItems(xCart, 'x_pizza', T('x_pizza'));
@@ -46,8 +48,8 @@ const T = (rid, menu, extras) => ({ restaurantId: rid, menu: menu || MENU_BY_RES
   const cart = [{ name: 'Truffle Funghi', qty: 1 }];
   assert.deepStrictEqual(normalizeReorderItems(cart, 'x_pizza', T('x_pizza', menu)), [{ key: 'Truffle Funghi', qty: 1 }],
     'a dish the merchant added must survive into the reorder recipe');
-  assert.deepStrictEqual(normalizeReorderItems(cart, 'x_pizza'), [],
-    'while the code-static allowlist silently DROPS it — the line vanishes from every reorder (the drift)');
+  assert.deepStrictEqual(normalizeReorderItems(cart, 'x_pizza', T('x_pizza')), [],
+    'while the tables from BEFORE the edit drop it — the recipe follows the tables it is handed');
   ok('a store-added item survives the recipe; the code-static allowlist drops it silently');
 }
 {
@@ -55,8 +57,8 @@ const T = (rid, menu, extras) => ({ restaurantId: rid, menu: menu || MENU_BY_RES
   const cart = [{ id: 'dimsum_01', qty: 1, extras: [{ id: 'rice_saffron', qty: 1 }] }];
   assert.deepStrictEqual(normalizeReorderItems(cart, 'la_musa', T('la_musa', null, extras)),
     [{ key: 'dimsum_01', qty: 1, options: [{ id: 'rice_saffron', qty: 1 }] }], 'a store-added EXTRA survives too');
-  assert.deepStrictEqual(normalizeReorderItems(cart, 'la_musa'), [{ key: 'dimsum_01', qty: 1 }],
-    'while code-static drops the option and keeps a recipe that no longer matches what was ordered');
+  assert.deepStrictEqual(normalizeReorderItems(cart, 'la_musa', T('la_musa')), [{ key: 'dimsum_01', qty: 1 }],
+    'while the tables from before the edit drop the option');
   ok('a store-added extra survives; code-static silently strips the option off the line');
 }
 
@@ -67,8 +69,8 @@ const T = (rid, menu, extras) => ({ restaurantId: rid, menu: menu || MENU_BY_RES
   const cart = [{ name: 'Margherita', qty: 2, extras: [{ name: 'Trufa' }, { name: 'Trufa' }] }];
   assert.deepStrictEqual(normalizeReorderItems(cart, 'x_pizza', T('x_pizza', null, extras)),
     [{ key: 'Margherita', qty: 2, options: [{ name: 'Trufa', count: 2 }] }], 'a store-added x_pizza extra survives, multiplicity intact');
-  assert.deepStrictEqual(normalizeReorderItems(cart, 'x_pizza'), [{ key: 'Margherita', qty: 2 }],
-    'while code-static strips it — the reorder silently loses the topping the customer paid for');
+  assert.deepStrictEqual(normalizeReorderItems(cart, 'x_pizza', T('x_pizza')), [{ key: 'Margherita', qty: 2 }],
+    'while the tables from before the edit strip it');
   // and removal follows too
   const fewer = { ...EXTRAS_BY_RESTAURANT.x_pizza }; delete fewer.Mozzarella;
   assert.deepStrictEqual(normalizeReorderItems([{ name: 'Margherita', qty: 1, extras: [{ name: 'Mozzarella' }] }], 'x_pizza', T('x_pizza', null, fewer)),
@@ -82,8 +84,8 @@ const T = (rid, menu, extras) => ({ restaurantId: rid, menu: menu || MENU_BY_RES
   delete menu.Margherita;                                        // the merchant retires a pizza
   assert.deepStrictEqual(normalizeReorderItems([{ name: 'Margherita', qty: 1 }], 'x_pizza', T('x_pizza', menu)), [],
     'a retired dish must stop entering new recipes');
-  assert.strictEqual(normalizeReorderItems([{ name: 'Margherita', qty: 1 }], 'x_pizza').length, 1,
-    'while code-static would keep minting recipes for a dish that no longer exists');
+  assert.strictEqual(normalizeReorderItems([{ name: 'Margherita', qty: 1 }], 'x_pizza', T('x_pizza')).length, 1,
+    'while the tables from before the edit still accept it');
   ok('a store-removed item stops entering recipes (the allowlist follows the store both ways)');
 }
 
@@ -104,16 +106,20 @@ const T = (rid, menu, extras) => ({ restaurantId: rid, menu: menu || MENU_BY_RES
   ok('the trust boundary is unchanged: hostile names/prices dropped, qty bounds and the line cap enforced');
 }
 
-// ── (5) FAIL-SAFE + PIN B ──────────────────────────────────────────────────────────────────────
+// ── (5) NO IN-CODE PATH (B5) + PIN B ───────────────────────────────────────────────────────────
 {
-  // Omitted tables ⇒ the code menu ⇒ today's exact behaviour. A recipe is not worth failing an order for.
-  assert.deepStrictEqual(normalizeReorderItems([{ name: 'Margherita', qty: 1 }], 'x_pizza', null), [{ key: 'Margherita', qty: 1 }],
-    'omitted tables fall back to the code menu (today)');
+  // Omitted tables ⇒ a loud refusal. Both producers hand in the request's resolved tables (section 6), so this is a wiring
+  // bug caught at once — never a recipe silently built from a menu in code.
+  for (const none of [null, undefined]) assert.throws(() => normalizeReorderItems([{ name: 'Margherita', qty: 1 }], 'x_pizza', none), /pricing_tables_required/,
+    '🔴 omitted tables are refused — there is no code menu to fall back to');
+  assert.throws(() => normalizeReorderItems([{ name: 'Margherita', qty: 1 }], 'x_pizza', { restaurantId: 'x_pizza', menu: MENU_BY_RESTAURANT.x_pizza, extras: {} }), /pricing_pair_missing/,
+    '🔴 tables that state no pair are refused — the recipe form is never guessed');
   assert.throws(() => normalizeReorderItems([{ name: 'Margherita', qty: 1 }], 'x_pizza', T('la_musa')),
     /pricing_tables_restaurant_mismatch/, 'PIN B: la_musa tables must never be applied to an x_pizza cart');
-  // an unknown restaurant is still an empty recipe, not a throw
-  assert.deepStrictEqual(normalizeReorderItems([{ name: 'Margherita', qty: 1 }], 'nobody'), [], 'an unknown restaurant yields no recipe');
-  ok('fail-safe to the code menu when tables are omitted; PIN B rejects cross-brand tables');
+  // a restaurant whose tables know nothing yields an empty recipe, not a throw
+  const empty = require('../menu-pricing').withPair({ restaurantId: 'nobody', menu: {}, extras: {} }, { key_mode: 'id', extras_model: 'qty' });
+  assert.deepStrictEqual(normalizeReorderItems([{ id: 'margherita', name: 'Margherita', qty: 1 }], 'nobody', empty), [], 'an empty menu yields no recipe');
+  ok('no in-code path: omitted or pair-less tables are refused; PIN B rejects cross-brand tables; an empty menu yields an empty recipe');
 }
 
 // ── (6) WIRING — both producers must pass the resolved tables ──────────────────────────────────

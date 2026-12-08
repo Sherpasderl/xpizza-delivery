@@ -25,7 +25,8 @@ const M = fnRequire('./platform-manifest.js');
 // the server's ONE identity rule (5f): the live export when assembled, else the approved commit's line, verbatim
 const availIdentityField = (() => {
   const live = fnRequire('./menu-pricing.js').availIdentityField;
-  if (typeof live === 'function') return live;
+  // B5 commit B: the rule is a function of the KEY MODE the restaurant's version states (no restaurant default) — here the code seed's own
+  if (typeof live === 'function') return (rid) => live(fnRequire('./catalog/form-menu-source.js').codeSeedPairOf(rid).key_mode);
   const src = execFileSync('git', ['show', 'e024dc6f:xpizza-functions/menu-pricing.js'], { cwd: ROOT, encoding: 'utf8' });
   // INTERIM (until menu-pricing exports it at assembly — then this branch is dead and is removed): the line must occur EXACTLY
   // once, else RED with a label — a re-anchor or a merge can never turn the equality cells vacuous through a silent default (5f)

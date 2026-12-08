@@ -1533,6 +1533,12 @@ async function publishVersion(db, rid, input, { mirror, alarm, expected } = {}) 
   // path anyone adds later.
   assertCandidateValid(rid, candidateSource(rid, { items: input && input.items, extras: input && input.extraRecords, structure: input && input.structure, key_mode: input && input.key_mode, extras_model: input && input.extras_model, frozen_keys: input && input.frozen_keys, frozen_extra_keys: input && input.frozen_extra_keys }), `${rid} (pre-publish)`);
   const weekendPolicy = publishedWeekendPolicy(input);   // B5: derived ONCE, before any write (throws on a malformed statement)
+  /* B5 — STRICT FOR EVERY NEW PUBLICATION: a version is published only WITH its pricing pair and its weekend policy, because
+     pricing serves a version by nothing else (catalog/pricing-tables.js) — a version without them could be activated and
+     then never priced. Before the lease and before a single write. */
+  { const shape = require('./pricing-meta').sourceShape({ key_mode: input && input.key_mode, extras_model: input && input.extras_model }, { strict: true });
+    if (!shape.ok) throw new Error(`${shape.error}: ${rid} — a version is published only with its pricing pair (key_mode + extras_model)`);
+    if (weekendPolicy === undefined) throw new Error(`weekend_policy_required: ${rid} — a version is published only with its weekend policy stated`); }
 
   // §3.3 — the whole draft accounts for the active certified set before anything is minted or moved.
   /* …and it hands back the stamp map it validated, plus the pointer pair it validated AGAINST. Both
@@ -1727,6 +1733,12 @@ async function rollbackVersion(db, rid, targetVersionId, { mirror, alarm, expect
     // verify (a missing / torn target keeps its own refusal), and before the pointer moves
     await require('./extras-rollback').assertRollbackTargetEligible(db, rid, targetVersionId, readExtrasMode); await require('./choice-rollback').assertActivationChoices(db, rid, targetVersionId, expected);   // S3 §1c: a rollback is an activation
     const targetPricing = targetDocs.meta || {};   // B5: the TARGET record's extras model + weekend policy — never the replaced version's
+    /* B5 (PLAN r7 §1): a rollback target must ITSELF carry the pair and the weekend policy — on its version RECORD, which is
+       what healthy pricing reads. A version published before the pricing migration has neither and could not be priced once
+       active, so it is refused here, nothing changed: no pointer flip, no snapshot or mirror write. Nothing is regenerated. */
+    if (require('./pricing-meta').resolvePricingMeta({ record: { key_mode: targetDocs.keyMode, extras_model: targetPricing.extras_model } }).missing || !require('./weekend-policy').readPublished(targetPricing.weekend_policy)) {
+      throw new Error(`rollback_target_pre_migration: ${rid}/${targetVersionId} — this version was published before the pricing migration and cannot be restored`);
+    }
     const snapshot = snapshotOf(rid, targetVersionId, seq, menuTable, extraTable, targetDocs.keyMode, require('./extra-labels').extraEntriesOfLabels(targetDocs.itemLabels), targetPricing);
     await flipPointer(db, rid, token, targetVersionId, snapshot, expected, { rollback: true });
     const mirrorResult = await writeMirror(mirror, alarm, rid, { version: targetVersionId, seq, rid, menu: menuTable, extras: extraTable, ...(targetDocs.keyMode != null ? { keyMode: targetDocs.keyMode } : {}), ...(targetPricing.extras_model == null ? {} : { extrasModel: targetPricing.extras_model }), ...(targetPricing.weekend_policy == null ? {} : { weekendPolicy: targetPricing.weekend_policy }), labels: targetDocs.itemLabels || null });

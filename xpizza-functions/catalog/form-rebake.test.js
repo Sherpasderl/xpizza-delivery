@@ -279,7 +279,7 @@ const state = (w, rid) => clone(w.deps.db.data.form_rebake && w.deps.db.data.for
         const src = clone(buildSourceFromCode(rid)); if (mut) mut(src);
         const { inputs, built } = buildSourceCandidate(rid, src);
         const ptr = await getActivePointer(fs2, rid);
-        return publishVersion(fs2, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'rb' }, { expected: { activeVersionId: ptr.version } });
+        return publishVersion(fs2, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'rb', key_mode: built.key_mode, extras_model: built.extras_model }, { expected: { activeVersionId: ptr.version } });
       };
       const A = await publish(null);
       const B = await publish((src) => { src.items[0].price += 7; src.items[0].display.price += 7; });

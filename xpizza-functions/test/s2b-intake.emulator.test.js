@@ -83,7 +83,7 @@ function recorded(rid) {
 async function publish(rid, src) {
   const { inputs, built } = buildSourceCandidate(rid, src);
   await quiet(() => publishVersion(fs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 's2bi',
-    ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }), ...(built.frozen_extra_keys == null ? {} : { frozen_extra_keys: built.frozen_extra_keys }) },
+    ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.extras_model == null ? {} : { extras_model: built.extras_model }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }), ...(built.frozen_extra_keys == null ? {} : { frozen_extra_keys: built.frozen_extra_keys }) },
   { mirror: makeRtdbMirror(rtdb), expected: { activeVersionId: null } }));
   await sourceRefOf(fs, rid).set(canonicalize(src));
 }

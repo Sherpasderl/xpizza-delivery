@@ -233,7 +233,7 @@ const TWO = {
   // found. That hardcoded key strategy is the known prerequisite the relay flags for the WRITE slices;
   // a name-keyed fixture is what any new merchant gets by default, so it is also the honest one.
   const realSource = (rid) => ({
-    restaurant_id: rid, schema_version: 2,   // 1A Task 2: the complete display schema
+    restaurant_id: rid, schema_version: 2, key_mode: 'name',   // 1A Task 2: the complete display schema; B5: a source states its key mode (these fixtures are name-keyed)
     items: [
       { key: 'Plato Uno', price: 250, display: { id: 1, cat: 'principales', name: 'Plato Uno', price: 250, desc: 'a dish' } },
       { key: 'Plato Dos', price: 310, display: { id: 2, cat: 'principales', name: 'Plato Dos', price: 310, desc: 'another' } },
@@ -427,7 +427,7 @@ const TWO = {
     const asOwner2 = async () => ({ ok: true, uid: 'u1', role: 'owner', actor: 'o@m.hn' });
     const gReq2 = (rid) => ({ method: 'GET', query: { restaurantId: rid }, get: () => 'Bearer tok' });
     const nameKeyed = (rid) => ({
-      restaurant_id: rid, schema_version: 2,   // 1A Task 2: the complete display schema
+      restaurant_id: rid, schema_version: 2, key_mode: 'name',   // 1A Task 2: the complete display schema; B5: a source states its key mode (these fixtures are name-keyed)
       items: [{ key: 'Plato Uno', price: 250, display: { id: 1, cat: 'principales', name: 'Plato Uno', price: 250 } }],
       extras: [{ key: 'Queso', price: 40, display: { id: 'e1', cat: 'Quesos', name: 'Queso', price: 40 } }],
       structure: { schema_version: 2, item_order: ['Plato Uno'], categories: [{ id: 'principales' }], extra_categories: ['Quesos'],
@@ -436,7 +436,7 @@ const TWO = {
     // la_musa keys by id, so its fixture must too — otherwise validateSource rejects it and this would
     // be measuring the validator rather than the flag.
     const idKeyed = (rid) => ({
-      restaurant_id: rid, schema_version: 2,   // 1A Task 2: the complete display schema
+      restaurant_id: rid, schema_version: 2, key_mode: 'id',   // 1A Task 2: the complete display schema; B5: a source states its key mode (this fixture is id-keyed)
       items: [{ key: 'plato_01', price: 250, display: { id: 'plato_01', cat: 'principales', name: 'Plato Uno', price: 250 } }],
       extras: [{ key: 'queso', price: 40, display: { id: 'queso', cat: 'Quesos', name: 'Queso', price: 40 } }],
       structure: { schema_version: 2, item_order: ['plato_01'], categories: [{ id: 'principales', name: 'Principales' }], extra_categories: ['Quesos'],
@@ -648,7 +648,7 @@ const TWO = {
     const { canonicalize, sourceToBuildInputs } = require('./source-store');
     const { buildCatalogV2 } = require('./form-menu-source');
     const asOwner3 = async () => ({ ok: true, uid: 'u1', role: 'owner', actor: 'o@m.hn' });
-    const activeOf = (rid, src) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable });
+    const activeOf = (rid, src) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode });
       return { built: { items: b.items, structure: b.structure, extras: i.extras }, versionId: 'v-9', extraRecords: b.extras }; };
     const rtdbName = (name) => ({ ref: () => ({ get: async () => ({ val: () => name }) }) });
     const call = (rid, src, extra = {}) => getEditableCatalogCore({ db: rtdbName('X. Pizza'), fsdb: NO_STAMP, authorize: asOwner3,
@@ -698,7 +698,7 @@ const TWO = {
     const { canonicalize, sourceToBuildInputs } = require('./source-store');
     const { buildCatalogV2 } = require('./form-menu-source');
     const asOwner4 = async () => ({ ok: true, uid: 'u1', role: 'owner', actor: 'o@m.hn' });
-    const activeOf = (rid, src) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable });
+    const activeOf = (rid, src) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode });
       return { built: { items: b.items, structure: b.structure, extras: i.extras }, versionId: 'v-9', extraRecords: b.extras }; };
     const call = (rid, src, active) => getEditableCatalogCore({ db: { ref: () => ({ get: async () => ({ val: () => 'Marca' }) }) }, fsdb: NO_STAMP, authorize: asOwner4,
       readActiveVersionId: async () => 'v-9', readActiveBuilt: active, ...mkFs(src) }, { method: 'GET', query: { restaurantId: rid }, get: () => 'Bearer tok' });

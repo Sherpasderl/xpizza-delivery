@@ -13,7 +13,9 @@ process.on('exit', (code) => {
 const CODE = { x_pizza: { menu: { Margherita: 299, Pepperoni: 307 }, extras: { Mozzarella: 50 } },
                la_musa: { menu: { dimsum_01: 223 }, extras: { rice_white: 50 } } };
 const codeFor = (rid) => ({ menu: CODE[rid].menu, extras: CODE[rid].extras });
-const clone = (rid) => JSON.parse(JSON.stringify(CODE[rid]));
+// B5: a reader's tables state the version's pricing pair (key mode + extras model) — tables without one are never served
+const PAIR = { x_pizza: { keyMode: 'name', meta: { extras_model: 'count_once' } }, la_musa: { keyMode: 'id', meta: { extras_model: 'qty' } } };
+const clone = (rid) => ({ ...JSON.parse(JSON.stringify(CODE[rid])), ...PAIR[rid] });
 const mk = (getTables, opts = {}) => { const seen = []; return { resolver: createPricingResolver({ reader: { getTables }, alarm: async (k, d) => { seen.push([k, d]); }, ...opts }), seen }; };
 
 (async () => {
@@ -72,7 +74,7 @@ const mk = (getTables, opts = {}) => { const seen = []; return { resolver: creat
   }
   {
     // The code tables are no longer consulted at all — codeFor is not even a parameter now.
-    const resolver = createPricingResolver({ reader: { getTables: async () => ({ menu: { Only: 42 }, extras: {}, versionId: 'v', seq: 1 }) }, alarm: () => {}, ladder: mkLadder() });
+    const resolver = createPricingResolver({ reader: { getTables: async () => ({ menu: { Only: 42 }, extras: {}, versionId: 'v', seq: 1, ...PAIR.x_pizza }) }, alarm: () => {}, ladder: mkLadder() });
     const t = await resolver.getPricingTables('x_pizza');
     assert.deepStrictEqual(t, { restaurantId: 'x_pizza', menu: { Only: 42 }, extras: {} }, 'served purely from the catalog');
     ok('FLIP: the resolver takes no codeFor — the in-code tables are not consulted on the serve path');
@@ -81,7 +83,7 @@ const mk = (getTables, opts = {}) => { const seen = []; return { resolver: creat
   // ── READ FAILURE now falls to the LADDER, not to code ──────────────────────────────────────────
   {
     let asked = null;
-    const ladder = mkLadder({ snapshotFor: async (rid) => { asked = rid; return { source: 'last_good', menu: { Margherita: 111 }, extras: { E: 1 } }; } });
+    const ladder = mkLadder({ snapshotFor: async (rid) => { asked = rid; return { source: 'last_good', menu: { Margherita: 111 }, extras: { E: 1 }, ...PAIR.x_pizza }; } });
     const { resolver, seen } = mk(async () => { throw new Error('firestore down'); }, { ladder });
     const t = await resolver.getPricingTables('x_pizza');
     assert.strictEqual(asked, 'x_pizza', 'the ladder was consulted');
@@ -91,7 +93,7 @@ const mk = (getTables, opts = {}) => { const seen = []; return { resolver: creat
     ok('FLIP: a catalog read failure falls to the LADDER (not to the code tables) + still alarms');
   }
   {
-    const ladder = mkLadder({ snapshotFor: async () => ({ menu: { M: 7 }, extras: {} }) });
+    const ladder = mkLadder({ snapshotFor: async () => ({ menu: { M: 7 }, extras: {}, ...PAIR.x_pizza }) });
     const { resolver, seen } = mk(() => new Promise(() => {}), { ladder, deadlineMs: 20 });
     const t = await resolver.getPricingTables('x_pizza');
     assert.deepStrictEqual(t.menu, { M: 7 }, 'a HANG also falls to the ladder');
@@ -121,7 +123,7 @@ const mk = (getTables, opts = {}) => { const seen = []; return { resolver: creat
       // A FRESH restaurant id: the fingerprint/heartbeat throttles are module-level maps, so a rid an
       // earlier case already stamped with a real Date.now() would suppress a synthetic-clock emit here.
       let t = 0;
-      const resolver = createPricingResolver({ reader: { getTables: async () => ({ menu: { A: 1, B: 2 }, extras: { E: 3 }, versionId: 'v-9', seq: 4 }) },
+      const resolver = createPricingResolver({ reader: { getTables: async () => ({ menu: { A: 1, B: 2 }, extras: { E: 3 }, versionId: 'v-9', seq: 4, ...PAIR.x_pizza }) },
         alarm: () => {}, now: () => (t += 120000), ladder: mkLadder() });
       await resolver.getPricingTables('fp_shop_a');
       const fp = logs.find((l) => l.startsWith('catalog_serve_fingerprint'));
@@ -139,7 +141,7 @@ const mk = (getTables, opts = {}) => { const seen = []; return { resolver: creat
     const orig = console.log; console.log = (...a) => { logs.push(a.join(' ')); };
     try {
       let t = 1000;
-      const resolver = createPricingResolver({ reader: { getTables: async () => ({ menu: { A: 1 }, extras: {}, versionId: 'v', seq: 1 }) }, alarm: () => {}, now: () => t, ladder: mkLadder() });
+      const resolver = createPricingResolver({ reader: { getTables: async () => ({ menu: { A: 1 }, extras: {}, versionId: 'v', seq: 1, ...PAIR.x_pizza }) }, alarm: () => {}, now: () => t, ladder: mkLadder() });
       for (let i = 0; i < 5; i++) await resolver.getPricingTables('fp_shop_b');
       assert.strictEqual(logs.filter((l) => l.startsWith('catalog_serve_fingerprint')).length, 1, 'throttled within the window');
       t += 120000;

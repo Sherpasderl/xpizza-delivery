@@ -31,7 +31,7 @@ const NORTE = { name: 'Third', brand_id: 'tb_brand', location_name: 'Norte', pho
   active: true, active_changed_at: 1, version: 3 };
 const BOUNDS = { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 };
 const { seeded: seeded_base } = require('../test/_seed-id-claims');   // G7a A0: the world runs the owner's REAL id-claim seed before its first create
-const base = async (...a) => seeded_base(base0(...a));
+const base = async (...a) => require('../test/_pricing-live').live(await seeded_base(base0(...a)));   // B5: after the pricing migration — the activation flag is set (the real writer)
 const base0 = () => fakeRtdb({ brands: { tb_brand: BRAND }, restaurants: { tb_norte: { identity: NORTE } }, platform_config: { service_bounds: BOUNDS } });
 const NOW = 1_800_000_000_000;
 // every record an op creates carries inc = its brand-lock op_id (Codex r2: deletes remove only the incarnation they observed)
@@ -241,6 +241,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     const db = fakeRtdb({ brands: { tb_brand: { ...BRAND, activation: { state: 'on', since: 2 }, locations: { tb_norte: 'staged' } } },
       restaurants: { tb_norte: { identity: off, handhelds: { h1: { revoked: false, last_seen: 5 }, h2: { revoked: true, last_seen: 9 } } } }, menus: { tb_brand: { v: 1 } },
       orders: { o1: { restaurant_id: 'tb_norte', status: 'preparing' }, o2: { restaurant_id: 'tb_norte', status: 'scheduled' }, o3: { restaurant_id: 'tb_norte', status: 'delivered' } } });
+    await require('../test/_pricing-live').live(db);   // B5: after the pricing migration — the activation flag is set
     db.failAfter['brands/tb_brand'] = true;   // crash after the brand step (staged → member), before the identity CAS
     const readers = { teamCount: async (rid) => (rid === 'tb_norte' ? 1 : 0) };
     await assert.rejects(S.setBranchActive(db, { rid: 'tb_norte', active: true, expectedVersion: 3, now: NOW, callId: 'c1', readers }));
@@ -284,6 +285,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     assert.deepStrictEqual(dataWrites(db), [], 'nothing written but the brand lock');
     assert.strictEqual(db.get('brand_ops/tb_brand'), null, 'a refusal releases the brand lock');
     assert.deepStrictEqual(await S.activateBrand(db, { brandId: 'tb_brand', open: ['tb_otro'], now: NOW, readers }), { ok: false, error: 'not_staged', rids: ['tb_otro'] });
+    await require('../test/_pricing-live').live(db);   // B5: after the pricing migration — the activation flag is set
     db.failAfter['brands/tb_brand'] = true;   // crash after the brand transaction
     await assert.rejects(S.activateBrand(db, { brandId: 'tb_brand', open: ['tb_norte'], now: NOW, readers }));
     assert.deepStrictEqual([db.get('brands/tb_brand/activation'), db.get('brands/tb_brand/locations/tb_norte'), db.get('brands/tb_brand/projection_gen')], [{ state: 'on', since: NOW }, 'member', 1]);
@@ -294,15 +296,17 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     assert.deepStrictEqual([db.get('brands/tb_brand/activation/since'), db.get('brands/tb_brand/projection_gen')], [NOW, 1], 'no second brand write');
     assert.deepStrictEqual([db.get('restaurants/tb_norte/identity/active'), db.get('restaurants/tb_norte/identity/version')], [true, 4]);
     assert.strictEqual(db.get('restaurants/tb_norte/identity/active_changed_at'), NOW, 'the resumed op keeps its original time');
-    const n0 = dataWrites(db).length;
+    const GATE = require('./pricing-admit').NODE; const effects = (d) => dataWrites(d).filter(([, p]) => String(p) !== GATE);   // B5: the gate's own node — every run decides on the server's value (an identity write)
+    const n0 = effects(db).length; const gate0 = JSON.stringify(db.get(GATE));
     assert.deepStrictEqual(await S.activateBrand(db, { brandId: 'tb_brand', open: ['tb_norte'], now: NOW + S.LEASE_MS + 20, readers }), { ok: true, opened: ['tb_norte'] }, 'a third run is a no-op');
-    assert.strictEqual(dataWrites(db).length, n0, 'and writes nothing but its lock');
+    assert.strictEqual(effects(db).length, n0, 'and writes nothing but its lock');
+    assert.strictEqual(JSON.stringify(db.get(GATE)), gate0, 'B5: the activation gate\'s node is unchanged by the no-op run (flag and floor as they were)');
     assert.deepStrictEqual(await S.deactivateBrand(db, { brandId: 'tb_brand', now: NOW + 30 }), { ok: true });
     assert.deepStrictEqual([db.get('brands/tb_brand/activation'), db.get('brands/tb_brand/projection_gen'), db.get('brands/tb_brand/locations/tb_norte')], [{ state: 'off', since: NOW + 30 }, 2, 'member']);
     assert.deepStrictEqual(await S.deactivateBrand(db, { brandId: 'tb_brand', now: NOW + 40 }), { ok: false, error: 'not_on' });
     {   // a brand switched on with NO branch opened (open: []): RTDB stores the empty list / seen map as nothing — the persisted plan
       // must still survive a crash, so the resume completes instead of reading as interrupted
-      const d0 = init();
+      const d0 = await require('../test/_pricing-live').live(init());
       d0.failAfter['brands/tb_brand'] = true;
       await assert.rejects(S.activateBrand(d0, { brandId: 'tb_brand', open: [], now: NOW, readers }));
       assert.deepStrictEqual(await S.resumeBranchOp(d0, { brandId: 'tb_brand', now: NOW + S.LEASE_MS + 1, callId: 'r1' }), { ok: true, opened: [] }, 'PLAN-EMPTY-RESUME an empty-open activation resumes to completion');

@@ -87,7 +87,7 @@ function buildPublishCandidate(rid, baseline, { source_sha = 'unknown' } = {}) {
     return { input: { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha, ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.extras_model == null ? {} : { extras_model: built.extras_model }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }), ...(built.frozen_extra_keys == null ? {} : { frozen_extra_keys: built.frozen_extra_keys }) }, expected };
   }
   const built = buildCatalogV2(rid);   // schema-v2 items + EXTRAS display records + structure
-  return { input: { items: built.items, structure: built.structure, extras: EXTRAS_BY_RESTAURANT[rid] || {}, extraRecords: built.extras, source_sha, key_mode: require('../menu-pricing').defaultKeyMode(rid) }, expected };   // S0: the code path IS the seed — the same default mode
+  return { input: { items: built.items, structure: built.structure, extras: EXTRAS_BY_RESTAURANT[rid] || {}, extraRecords: built.extras, source_sha, ...require('../catalog/form-menu-source').codeSeedPairOf(rid) }, expected };   // S0: the code path IS the seed — the same default mode
 }
 
 module.exports = { readPublishBaseline, buildPublishCandidate };

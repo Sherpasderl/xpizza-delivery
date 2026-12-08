@@ -19,6 +19,7 @@ const { ridCandidates, nameKey } = require('./rid-alloc');
 const CLAIMS = require('./id-claims');   // G7a A0: the ONE atomic exclusion shared by brand ids and location rids
 const { boundDraft } = require('./drafts');   // O1b T1b
 const P = require('./branch-ops');
+const PRICING_ADMIT = require('./pricing-admit');   // B5: the activation gate's one node (admit = flag check + floor stamp, one transaction)
 const { HEAL_TERMINAL_STATUSES } = require('../sweep-pending');   // every terminal status incl. cancelled — anything else is live
 
 const LEASE_MS = 10 * 60 * 1000;   // generous (Codex r3 #1 ruling): a holder must stall > 10 min mid-op to lose the brand
@@ -144,6 +145,28 @@ async function renew(db, op, callId, clk, step, plan) {
 async function fail(db, op, callId, error, extra = {}) {
   const r = await txn(db, lockPath(op.brand_id), (cur, stop) => (owns(cur, op, callId) ? null : stop('lease_lost')));
   return r.stop ? LOST : { ok: false, error, ...extra };
+}
+/* B5 (PLAN r5 §2, r6 §1) — ADMISSION, ONCE PER ACTIVATION OP, right before its first effect write. The plan is saved with
+   admit:'pending'; the admit transaction (branches/pricing-admit.js) runs; its success is checkpointed on the op as
+   admit:'done' BEFORE any effect. So:
+   · an effect write is only ever reached through a committed admit of the same op;
+   · a pass that finds 'done' never admits again and runs to completion whatever the flag says now — the floor stamp is
+     already durable, and releasing the op here would abandon effects an earlier pass committed;
+   · only a never-admitted op can be refused, and it has no effect by construction, so fail() is the same clean release;
+   · a plan with NO admit field was saved by a revision that had no gate: its effects are unknown — refused, NEVER released
+     (the record stays for a human), one code-only alert.
+   ⇒ null = admitted, go on | a result to return. */
+async function admitOnce(db, op, callId, clk) {
+  const plan = op.plan;
+  if (plan.admit === 'done') return null;
+  if (plan.admit !== 'pending') {
+    console.error('activation_plan_without_admit', JSON.stringify({ kind: op.kind, step: op.step }));
+    return { ok: false, error: 'activation_plan_unadmitted' };
+  }
+  if (!(await renew(db, op, callId, clk))) return LOST;
+  if (!(await PRICING_ADMIT.admit(db, clk()))) { console.warn('pricing_meta_not_live', JSON.stringify({ kind: op.kind })); return fail(db, op, callId, 'pricing_meta_not_live', { retryable: true }); }
+  if (!(await renew(db, op, callId, clk, null, { ...plan, admit: 'done' }))) return LOST;
+  return null;
 }
 async function finish(db, op, callId) {
   const r = await txn(db, lockPath(op.brand_id), (cur, stop) => (owns(cur, op, callId) ? null : stop('lease_lost')));
@@ -556,9 +579,10 @@ const STEPS = {
       const facts = await readinessFacts(db, rid, brandId, brand, unrevoked(handhelds), ctx.readers || {});
       const p = P.planSetActive({ identity, active: true, facts, now: op.at, expectedVersion: ev });
       if (!p.ok) return fail(db, op, callId, p.error, p.unmet ? { unmet: p.unmet, ...(p.identity_gaps ? { identity_gaps: p.identity_gaps } : {}) } : {});   // O1b T6: + identity_gaps
-      plan = { patch: p.patch, membership_to: p.membershipTo || 'none' };
+      plan = { patch: p.patch, membership_to: p.membershipTo || 'none', admit: 'pending' };
       if (!(await renew(db, op, callId, clk, 'planned', plan))) return LOST;
     }
+    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write
     if (plan.membership_to === 'member') {
       const b = await txn(db, `brands/${brandId}`, (cur, stop) => {
         const st = isObj(cur) && isObj(cur.locations) ? cur.locations[rid] : undefined;
@@ -591,9 +615,10 @@ const STEPS = {
       if (!ctx.live) return fail(db, op, callId, 'interrupted');
       const r = await activationReadiness(db, brandId, open, now, ctx.readers || {});
       if (!r.ok) return fail(db, op, callId, r.error, r.extra || {});
-      plan = { seen: r.seen, gen: r.gen };   // gen (always a number) keeps the plan non-empty — RTDB drops an empty seen map
+      plan = { seen: r.seen, gen: r.gen, admit: 'pending' };   // gen (always a number) keeps the plan non-empty — RTDB drops an empty seen map
       if (!(await renew(db, op, callId, clk, 'ready', plan))) return LOST;
     }
+    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write
     if (!(await renew(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write
     // committed only on the projection_gen observed under the lock (Codex r3 #2) — or recognised as this op's own completed write —
     // so a stale activation can never undo a later deactivation (stale_brand)

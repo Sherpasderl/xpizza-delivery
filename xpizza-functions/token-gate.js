@@ -168,7 +168,7 @@ function gateConfirmedNet({ token, expectedNetCents = null, submittedCart, rewar
       return { action: 'refuse_invalid', chargeNet: null, confirmedNet: null, reason: 'cart_mismatch', quoteId: payload.quote_id || null, degraded: false };
     }
   } else {
-    const canon = canonicalQuoteFingerprint(submittedCart, reward, rid, contextOf(tables));
+    const canon = canonicalQuoteFingerprint(submittedCart, reward, rid, contextOf(tables), keyModeOfTables(tables));
     if (!canon.ok) {
       return { action: 'refuse_invalid', chargeNet: null, confirmedNet: null, reason: 'cart_unverifiable', quoteId: payload.quote_id || null, degraded: false };
     }

@@ -13,7 +13,7 @@ const { buildCatalogV2 } = require('../catalog/form-menu-source');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const RID = 'x_pizza';
 const P1 = '1'.repeat(32), P2 = '2'.repeat(32);
-const built = () => { const i = sourceToBuildInputs(buildSourceFromCode(RID)); return { ...buildCatalogV2(RID, { formData: i.formData, priceTable: i.priceTable }), extras: i.extras }; };
+const built = () => { const i = sourceToBuildInputs(buildSourceFromCode(RID)); return { ...buildCatalogV2(RID, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }), extras: i.extras }; };
 const live = built(), draft = built();
 const [K1, K2, K3] = live.items.map((it) => it.key);
 

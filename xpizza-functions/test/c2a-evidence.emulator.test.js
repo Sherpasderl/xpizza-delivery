@@ -47,7 +47,7 @@ async function recompute(rid, versionId) {
 async function candidateFromSource(rid) {
   const src = (await sourceRefOf(db, rid).get()).data();
   const inputs = sourceToBuildInputs(src);
-  const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable });
+  const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode });
   return { items: built.items, structure: built.structure, extras: inputs.extras,
     extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })) };
 }
@@ -271,7 +271,7 @@ function zeroExtrasSource() {
       const menu = await getRestaurantMenu(db, RID);
       const inputs = sourceToBuildInputs({ items: menu.items.map((i) => ({ key: i.key, price: i.price, display: i.display })),
         extras: menu.extras.map((e) => ({ key: e.key, price: e.price, display: e.display })), structure: menu.structure });
-      const built = buildCatalogV2(RID, { formData: inputs.formData, priceTable: inputs.priceTable });
+      const built = buildCatalogV2(RID, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode });
       return { built: { ...built, extras: inputs.extras }, versionId: (await getActivePointer(db, RID)).version, extraRecords: built.extras };   // 1D add-product A
     };
     // the merchant's real save: a one-unit price edit, through editCatalogCore, which issues the edit token

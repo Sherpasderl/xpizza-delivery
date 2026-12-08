@@ -20,7 +20,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 const SRC = { x_pizza: canonicalize(buildSourceFromCode('x_pizza')), la_musa: canonicalize(buildSourceFromCode('la_musa')) };
 const MODE = { x_pizza: 'name', la_musa: 'id' };
 const CAT = { x_pizza: 'ny', la_musa: 'noodles' };
-const build = (rid, src) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras }); return { items: b.items, extras: b.extras, structure: b.structure }; };
+const build = (rid, src) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras, keyMode: i.keyMode }); return { items: b.items, extras: b.extras, structure: b.structure }; };
 const active = (rid) => { const b = build(rid, SRC[rid]); return { built: { items: b.items, structure: b.structure }, extraRecords: b.extras }; };
 const L = 'tmp:llllllll-0001'; const V = ['tmp:vvvvvvvv-0001', 'tmp:vvvvvvvv-0002'];
 

@@ -49,7 +49,7 @@ const run = new Function('ctx', `return (async () => {
 (async () => {
   const b = buildCatalogV2('x_pizza');
   const gate = createGateReader({ getVersionId: async () => 'v1', getMenu: async () => ({ items: b.items, extras: b.extras, structure: b.structure }) });
-  const resolver = createPricingResolver({ reader: { getTables: async () => ({ menu: Object.fromEntries(b.items.map((i) => [i.key, i.price])), extras: {}, versionId: 'v1', seq: 1 }) }, alarm: () => {} });
+  const resolver = createPricingResolver({ reader: { getTables: async () => ({ menu: Object.fromEntries(b.items.map((i) => [i.key, i.price])), extras: {}, versionId: 'v1', seq: 1, keyMode: 'name', meta: { extras_model: 'count_once' } }) }, alarm: () => {} });
   const pricingTables = await resolver.getPricingTables('x_pizza');
   const names = b.structure.item_order.map((k) => b.items.find((i) => i.key === k).display.name);
   const first = names[0], later = names[3];

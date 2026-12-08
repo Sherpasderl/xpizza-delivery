@@ -110,6 +110,33 @@ const itemOf = (s, key) => s.items.find((i) => i.key === key);
   if (capIdx > 0) { fs.writeFileSync(GOLDEN, `${JSON.stringify({ _captured_from: FN, scenarios: out }, null, 1)}\n`); console.log(`captured ${Object.keys(out).length} scenarios from ${FN}`); return; }
   const g = JSON.parse(fs.readFileSync(GOLDEN, 'utf8')).scenarios;
   assert.deepStrictEqual(Object.keys(out).sort(), Object.keys(g).sort(), 'S2OFF premise: the same scenarios');
+  /* ── B5 (commit B): the code seed STATES its pricing pair and its weekend policy, so every source these scenarios save or return gains
+     exactly `extras_model` and `structure.weekend_policy`, and every hash over a source moves. NOTHING ELSE may differ from the base
+     bytes. The peel removes exactly that delta from the tip's side — each removed leaf asserted for its VALUE first, each replaced hash
+     for its shape — and the set of peeled paths is PINNED, so a difference this does not explain still fails the byte comparison below,
+     and a peel that stops finding one of them fails the pin. ── */
+  {
+    const WP = require(R('catalog/weekend-policy')); const seedModel = (rid) => require(R('catalog/form-menu-source')).codeSeedPairOf(rid).extras_model;
+    const B5_HASHES = new Set(['sourceHash']);
+    const seen = new Set();
+    for (const k of Object.keys(g)) (function walk(x, y, p, rid) {
+      if (!x || typeof x !== 'object' || !y || typeof y !== 'object') return;
+      if (typeof x.restaurant_id === 'string') rid = x.restaurant_id;
+      for (const key of Object.keys(x)) {
+        const at = `${p}/${key}`; const pat = `${k.replace(/^[^:]+:/, '*:')}${at}`;
+        if ((key === 'extras_model' || key === 'weekend_policy') && !Object.prototype.hasOwnProperty.call(y, key)) {
+          if (key === 'extras_model') assert.strictEqual(x[key], seedModel(rid), `🔴 S2OFF-B5-DELTA ${k}${at}: the added extras model is the seed's own (${rid})`);
+          else assert.ok(WP.isStatement(x[key]), `🔴 S2OFF-B5-DELTA ${k}${at}: the added weekend policy is the statement (${JSON.stringify(x[key]).slice(0, 60)})`);
+          delete x[key]; seen.add(pat);
+        } else if (B5_HASHES.has(key) && typeof x[key] === 'string' && typeof y[key] === 'string' && x[key] !== y[key]) {
+          assert.ok(x[key].length === y[key].length && /^[A-Za-z0-9_-]+$/.test(x[key]), `🔴 S2OFF-B5-DELTA ${k}${at}: a hash of the same shape`);
+          x[key] = y[key]; seen.add(pat);
+        } else walk(x[key], y[key], at, rid);
+      }
+    })(out[k], g[k], '', null);
+    const B5_DELTA = ['*:save/body/source/extras_model', '*:save/body/source/structure/weekend_policy', '*:save/body/sourceHash', 'editor-read/body/source/extras_model', 'editor-read/body/source/structure/weekend_policy'];
+    assert.deepStrictEqual([...seen].sort(), B5_DELTA, '🔴 S2OFF-B5-DELTA: the tip differs from the base bytes by EXACTLY the B5 source fields and the hash over them');
+  }
   for (const k of Object.keys(g)) {
     if (k === 'editor-read') {
       assert.strictEqual(out[k].body.textEditEnabled, false, 'S2OFF-READ textEditEnabled:false is present');

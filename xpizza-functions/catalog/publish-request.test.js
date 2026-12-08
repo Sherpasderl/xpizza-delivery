@@ -32,7 +32,7 @@ const rtdb = () => createFakeDb({
   },
   dispatchers: { disp01: true, mgrDsp01: true },
 });
-const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }), extras: i.extras }; };
+const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }), extras: i.extras }; };
 const meta = (fs, rid, id) => fs.collection('restaurants').doc(rid).collection('meta').doc(id);
 const setSource = (fs, rid, d) => meta(fs, rid, 'source').set(d);
 const setPtr = (fs, rid, p) => meta(fs, rid, 'active_version').set(p);

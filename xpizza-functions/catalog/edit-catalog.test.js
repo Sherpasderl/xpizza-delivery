@@ -74,7 +74,7 @@ function stubFirestore(sourceDoc, { onGetSource = null, activeVersionId = ACTIVE
     readActiveBuilt: async () => {
       state.activeReads++;
       const inputs = require('./source-store').sourceToBuildInputs(versionBuilt);
-      const built = require('./form-menu-source').buildCatalogV2(RID, { formData: inputs.formData, priceTable: inputs.priceTable });
+      const built = require('./form-menu-source').buildCatalogV2(RID, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode });
       return { built: { ...built, extras: inputs.extras }, versionId: activeVersionId, extraRecords: built.extras };   // 1D add-product A: the comparator needs the extras' display records
     },
     collection: (c) => ({ doc: (d) => ({ collection: (c2) => ({ doc: (d2) => doc(`${c}/${d}/${c2}/${d2}`) }), get: async () => ({ exists: true, data: () => ({}) }) }) }),

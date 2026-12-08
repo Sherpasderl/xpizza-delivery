@@ -12,7 +12,7 @@
 const assert = require('assert');
 const { makeDb } = require('./firestore-fake');
 const { buildCatalogV2, formSource, readLiteral } = require('./form-menu-source');
-const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT, computeServerTotal } = require('../menu-pricing');
+const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('../menu-pricing');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
 const { sourceRefOf, validateSource, canonicalize } = require('./source-store');
 const { extrasKeyOf } = require('./form-menu-source');
@@ -22,6 +22,10 @@ const { getRestaurantMenu } = require('./catalog-menu');
 const { resolveExposure } = require('./extras-exposure');
 const { docId } = require('./seed-catalog-core');
 const { exposureCtx } = require('./exposure-source');
+// B5: a key is read by the STATED key mode and a cart is priced from tables that state their pair — no restaurant default.
+// These wrappers supply the code seed's own (seed data) where a cell written before B5 passes none.
+const __KM = (rid) => require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode;
+const computeServerTotal = (items, rid, tables) => require('../menu-pricing').computeServerTotal(items, rid, require('../test/_code-tables').seedTables(rid, tables));
 const {
   deployedArtifact, upgradeDocument, buildMigrationCandidate, captureActiveVersion, upgradeDraftInPlace,
 } = require('../tools/migrate-catalog-display');
@@ -38,6 +42,7 @@ const ART = { x_pizza: deployedArtifact('x_pizza'), la_musa: deployedArtifact('l
 // and the structure predates every field this slice added — including an AUTHORED basePrice, which
 // Task 7's validator now refuses outright. Derived from the real build so it cannot drift from what
 // the code actually produced when those versions were written.
+const SEEDKM = (rid) => require('./form-menu-source').codeSeedPairOf(rid).key_mode;   // B5: keys are read by the stated mode (the code seed's here)
 function preOneACapture(rid, { versionId = 'v-live-1', mutate = null } = {}) {
   const built = buildCatalogV2(rid);
   const structure = JSON.parse(JSON.stringify(built.structure));
@@ -51,6 +56,7 @@ function preOneACapture(rid, { versionId = 'v-live-1', mutate = null } = {}) {
   }
   const capture = {
     versionId,
+    record: { ...require('./form-menu-source').codeSeedPairOf(rid) },   // B5: the live version's record states its pair (the tool reads it there, never from code)
     items: built.items.map((i) => ({ key: i.key, price: i.price, display: i.display, ...(i.has_photo !== undefined ? { has_photo: i.has_photo } : {}) })),
     // 🔴 IN FIRESTORE'S OWN ORDER, not the menu's. A real capture reads a collection back in DOC-ID
     // order and the ids are content hashes, so the sequence is effectively random. Sorting the
@@ -254,7 +260,7 @@ const tablesOf = (rid, menu) => {
     assert.strictEqual(provenance['structure.variant_items.noodle_01.basePrice'], 'stripped', 'and the strip is reported');
     // ...and the bundle re-derives the same number, so nothing a customer sees moved.
     const { rebuildFormMenu } = require('./form-menu-source');
-    const built = buildCatalogV2('la_musa', { formData: require('./source-store').sourceToBuildInputs(source).formData, priceTable: require('./source-store').sourceToBuildInputs(source).priceTable, extrasTable: require('./source-store').sourceToBuildInputs(source).extras });
+    const built = buildCatalogV2('la_musa', { formData: require('./source-store').sourceToBuildInputs(source).formData, priceTable: require('./source-store').sourceToBuildInputs(source).priceTable, keyMode: source.key_mode, extrasModel: source.extras_model, extrasTable: require('./source-store').sourceToBuildInputs(source).extras });
     const bundle = rebuildFormMenu('la_musa', built.items, built.structure, built.extras);
     assert.strictEqual(bundle.variant_items.noodle_01.basePrice, capture.structure.variant_items.noodle_01.basePrice,
       '🔴 the served "desde" changed — it must be re-derived to exactly the number that was authored');
@@ -553,7 +559,7 @@ const tablesOf = (rid, menu) => {
         // ── THE REAL CAPTURE. Collections come back in doc-id order — where the ordering bug hid.
         const captured = await captureActiveVersion(db, rid);
         assert.strictEqual(captured.versionId, live.versionId, 'the capture is bound to what is live');
-        assert.notDeepStrictEqual(captured.extras.map((e) => e.key), ART[rid].extras.map((e) => extrasKeyOf(rid, e)),
+        assert.notDeepStrictEqual(captured.extras.map((e) => e.key), ART[rid].extras.map((e) => extrasKeyOf(rid, e, SEEDKM(rid))),
           'premise: the real capture really does come back in a different order than the deployed artifact');
 
         const cand = buildMigrationCandidate(rid, captured, ART[rid]);
@@ -576,7 +582,7 @@ const tablesOf = (rid, menu) => {
         if (!edit) {
           // PLAN 4 GATED (G1): the deployed records = the form's EXTRAS + the ONE reviewed data file's rows (la_musa's icons)
           const deployed = readLiteral(formSource(rid), 'EXTRAS'); const FMS = require('./form-menu-source');
-          require('./menu-structure-rows').applyBootstrapRows(rid, { items: readLiteral(formSource(rid), 'MENU').map((d) => ({ key: FMS.pricingKeyOf(rid, d), display: d })), extras: deployed.map((e) => ({ key: FMS.extrasKeyOf(rid, e), display: e })) });
+          require('./menu-structure-rows').applyBootstrapRows(rid, { items: readLiteral(formSource(rid), 'MENU').map((d) => ({ key: FMS.pricingKeyOf(rid, d, SEEDKM(rid)), display: d })), extras: deployed.map((e) => ({ key: FMS.extrasKeyOf(rid, e, SEEDKM(rid)), display: e })) });
           assert.deepStrictEqual(after.extras.map((e) => e.display), deployed,
             `🔴 ${rid}: an untouched catalog must serve the deployed option records field for field`);
         }

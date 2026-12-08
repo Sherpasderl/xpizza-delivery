@@ -39,10 +39,10 @@ const T0 = '2026-11-11T10:00:00.000000Z', T1 = '2026-11-11T11:00:00.000000Z';
 const ACTIVE = 'v-active-1';
 const owner = async () => ({ ok: true, uid: 'u_owner', role: 'owner', actor: 'o@x.hn' });
 const clone = (x) => JSON.parse(JSON.stringify(x));
-const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras }), extras: i.extras }; };
+const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras, keyMode: i.keyMode, extrasModel: i.extrasModel }), extras: i.extras }; };
 const liveRead = (rid, live) => async () => {
   const i = sourceToBuildInputs(live);
-  return { built: builtOf(live, rid), versionId: ACTIVE, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras }).extras };
+  return { built: builtOf(live, rid), versionId: ACTIVE, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras, keyMode: i.keyMode, extrasModel: i.extrasModel }).extras };
 };
 // the save side: the stored draft doc with a faithful update-time precondition (category-rename-flow's stub)
 function saveDb(rid, stored) {

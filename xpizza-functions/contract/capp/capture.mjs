@@ -84,7 +84,8 @@ export async function provisionBrand(rid, { inputTransform } = {}) {
   const { redeemEligibleFrom } = require(join(FN, 'catalog/menu-gates'));
   const built = await getRestaurantMenu(db, rid);
   return { rid, etag: m.etag, envelope: { rid: m.rid, representation_version: m.representation_version, menu: m.body },
-    tables: { restaurantId: rid, ...buildTablesFromDocs(built.items, built.extras) }, eligible: redeemEligibleFrom(rid, built) };
+    // B5: pricing tables state their pair — the PUBLISHED version's own (getRestaurantMenu returns it), as the pricing resolver attaches it
+    tables: require(join(FN, 'menu-pricing')).withPair({ restaurantId: rid, ...buildTablesFromDocs(built.items, built.extras) }, { key_mode: built.keyMode, extras_model: built.extrasModel }), eligible: redeemEligibleFrom(rid, built) };
 }
 
 // S-B dish_qty for capp's dish-stats fixture (advisor 2026-11-14): createOrder's OWN dish-identity input —

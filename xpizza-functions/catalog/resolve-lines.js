@@ -71,12 +71,11 @@ function keyedRewardRefusal(rid, redeem, tables) {
 }
 
 function resolveLines(rid, body, tables) {
-  require('../pricing-shadow').captureAt(body);   // B5 commit A: the pricing shadow captures the request HERE — after any earlier stamping, before this function's own (never throws; a hidden symbol on the body)
   if (!isObj(body) || !isObj(tables) || !isObj(tables.menu)) return { ok: true };
   { const rk = keyedRewardRefusal(rid, body.redeem, tables); if (rk) return rk; } { const xk = require('./extra-key-intake').extraKeyRefusal(rid, body, tables); if (xk) return xk; } { const xl = require('./extra-labels').extraLabelRefusal(rid, body, tables); if (xl) return xl; }   // S2b §2.1: a cart extra's extra_key, before any money step
   const items = body.items;
   if (!Array.isArray(items) || items.length === 0 || !items.every(isObj)) return { ok: true };
-  const field = availIdentityField(rid, keyModeOfTables(tables));
+  const field = availIdentityField(keyModeOfTables(tables));
   const menu = tables.menu;
   const labels = labelsOfTables(tables);
   // advisor ruling (option A): only well-typed legacy keys are judged. A line whose legacy field is present but not a string

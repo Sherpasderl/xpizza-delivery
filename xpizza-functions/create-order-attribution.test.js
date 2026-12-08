@@ -5,7 +5,7 @@ const assert = require('assert');
 const { attachCustomerAttribution, attributionUid } = require('./create-order-build');
 let n = 0; const ok = (l) => console.log(`  ok ${++n} ${l}`);
 const ORDER = 'PZX-123';
-const meta = { now: 1700000000000, total: 250, orderType: 'delivery', items_text: '1x Pizza', restaurantId: 'x_pizza', items: [{ name: 'Margherita', qty: 1 }] };
+const meta = { now: 1700000000000, total: 250, orderType: 'delivery', items_text: '1x Pizza', restaurantId: 'x_pizza', items: [{ name: 'Margherita', qty: 1 }], tables: require('./test/_code-tables').codeTables('x_pizza') };   // B5: the code seed's tables, stating their pair
 const base = () => ({ [`orders/${ORDER}`]: { customer_name: 'A', total: 250, status: 'new' } });
 
 // guest (null uid) → byte-identical, no attribution keys

@@ -46,8 +46,9 @@ function thirdBrandSource(rid = THIRD) {
 
 function candidateFromSource(rid, src) {
   const inputs = sourceToBuildInputs(src);
-  const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable });
-  return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })) };
+  const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode, extrasModel: inputs.extrasModel });
+  return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })),
+    key_mode: built.key_mode, extras_model: built.extras_model };   // B5: a version is published with the pair its source states
 }
 
 // publish the third brand's V1 through the real path; returns { versionId, source, renamed }

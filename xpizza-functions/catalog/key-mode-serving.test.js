@@ -100,7 +100,7 @@ function flatTree(rid, profile) {
     const mk = (cat, ladder) => createPricingResolver({ reader: { getTables: async () => { if (cat instanceof Error) throw cat; return cat; } }, ladder });
     for (const keyMode of ['id', 'name']) {
       const ladder = createSnapshotFallback({ mirrorReader: async () => null });
-      const t = await mk({ menu: { tb_slug: 120 }, extras: {}, versionId: 'v1', seq: 4, keyMode }, ladder).getPricingTables('tb_r');
+      const t = await mk({ menu: { tb_slug: 120 }, extras: {}, versionId: 'v1', seq: 4, keyMode, meta: { extras_model: 'count_once' } }, ladder).getPricingTables('tb_r');   // B5: a served version states its pair
       assert.strictEqual(t[MP.TABLES_KEY_MODE], keyMode, 'SERVE-LIVE the live route carries the mode');
       assert.strictEqual(MP.keyModeOfTables(t), keyMode);
       assert.deepStrictEqual(Object.keys(t), ['restaurantId', 'menu', 'extras']);
@@ -115,22 +115,21 @@ function flatTree(rid, profile) {
       assert.strictEqual(envelopeOf(lg).source, 'last_good');
     }
     {
-      const t = await mk({ menu: { tb_slug: 120 }, extras: {}, versionId: 'v1', seq: 4 }, null).getPricingTables('tb_r');
-      assert.strictEqual(Object.getOwnPropertySymbols(t).includes(MP.TABLES_KEY_MODE), false, 'absent ⇒ no symbol at all');
-      assert.strictEqual(MP.keyModeOfTables(t), undefined);
+      // B5 commit B: a version that states no pair is never served — fail closed, no restaurant default
+      await assert.rejects(mk({ menu: { tb_slug: 120 }, extras: {}, versionId: 'v1', seq: 4 }, null).getPricingTables('tb_r'), /pricing_unavailable: tb_r — pricing_mode_missing/, '🔴 SERVE-NO-PAIR absent ⇒ refused');
+      await assert.rejects(mk({ menu: { tb_slug: 120 }, extras: {}, versionId: 'v1', seq: 4, keyMode: 'id' }, null).getPricingTables('tb_r'), /pricing_mode_missing/, '🔴 SERVE-NO-PAIR a key mode alone is not a pair');
     }
-    for (const [mirror, want, src] of [
-      [{ version: 'v1', seq: 4, rid: 'tb_r', menu: { tb_slug: 120 }, extras: {}, key_mode: 'id' }, 'id', 'mirror_cold'],
-      [{ version: 'v1', seq: 4, rid: 'tb_r', menu: { tb_slug: 120 }, extras: {} }, undefined, 'mirror_cold'],
-    ]) {
-      const ladder = createSnapshotFallback({ mirrorReader: async () => mirror });
-      const t = await createPricingResolver({ reader: { getTables: async () => { throw new Error('boom'); } }, ladder }).getPricingTables('tb_r');
-      assert.strictEqual(MP.keyModeOfTables(t), want, `SERVE-MIRROR-COLD ${JSON.stringify(want)}`); assert.strictEqual(envelopeOf(t).source, src);
+    {
+      const cold = (mirror) => createPricingResolver({ reader: { getTables: async () => { throw new Error('boom'); } }, ladder: createSnapshotFallback({ mirrorReader: async () => mirror }) }).getPricingTables('tb_r');
+      const t = await cold({ version: 'v1', seq: 4, rid: 'tb_r', menu: { tb_slug: 120 }, extras: {}, key_mode: 'id', extras_model: 'qty' });
+      assert.strictEqual(MP.keyModeOfTables(t), 'id', 'SERVE-MIRROR-COLD'); assert.strictEqual(envelopeOf(t).source, 'mirror_cold');
+      assert.deepStrictEqual(MP.pairOfTables(t), { key_mode: 'id', extras_model: 'qty' }, 'the mirror\'s own pair');
+      await assert.rejects(cold({ version: 'v1', seq: 4, rid: 'tb_r', menu: { tb_slug: 120 }, extras: {} }), /pricing_mode_missing/, '🔴 SERVE-MIRROR-COLD a mirror with no pair is refused');
     }
     {
       const ladder = createSnapshotFallback({ mirrorReader: async () => null });
       ladder.recordActive('tb_r', 'v1', 4);
-      const warmMirror = createSnapshotFallback({ mirrorReader: async () => ({ version: 'v1', seq: 4, rid: 'tb_r', menu: { tb_slug: 120 }, extras: {}, key_mode: 'name' }) });
+      const warmMirror = createSnapshotFallback({ mirrorReader: async () => ({ version: 'v1', seq: 4, rid: 'tb_r', menu: { tb_slug: 120 }, extras: {}, key_mode: 'name', extras_model: 'count_once' }) });
       warmMirror.recordActive('tb_r', 'v1', 4);
       const t = await createPricingResolver({ reader: { getTables: async () => { throw new Error('boom'); } }, ladder: warmMirror }).getPricingTables('tb_r');
       assert.strictEqual(MP.keyModeOfTables(t), 'name', 'SERVE-MIRROR-WARM'); assert.strictEqual(envelopeOf(t).source, 'mirror');
@@ -139,7 +138,7 @@ function flatTree(rid, profile) {
       const ladder = createSnapshotFallback({ mirrorReader: async () => ({ version: 'v1', seq: 4, rid: 'tb_r', menu: { tb_slug: 120 }, extras: {}, key_mode: bad }) });
       await assert.rejects(createPricingResolver({ reader: { getTables: async () => { throw new Error('boom'); } }, ladder }).getPricingTables('tb_r'), /snapshot_fallback_unavailable/, 'a malformed mirror mode is an unusable mirror');
     }
-    ok('C+D: callers get the legacy object byte-for-byte; the mode rides as a hidden symbol on live, last-good, mirror and mirror-cold; the envelope records it');
+    ok('C+D: callers get the legacy object byte-for-byte; the mode rides as a hidden symbol on live, last-good, mirror and mirror-cold; the envelope records it; no pair ⇒ refused');
   }
 
   // ── E ──
@@ -157,18 +156,17 @@ function flatTree(rid, profile) {
 
   // ── F ──
   {
-    const withMode = (mode) => { const t = { restaurantId: 'tb_merch_3', menu: { tb_slug: 120, 'TB Name': 999 }, extras: { tb_x: 15 } }; return mode ? MP.attachTablesKeyMode(t, mode) : t; };
+    const withMode = (mode) => { const t = { restaurantId: 'tb_merch_3', menu: { tb_slug: 120, 'TB Name': 999 }, extras: { tb_x: 15 } }; return mode ? MP.withPair(t, { key_mode: mode, extras_model: 'count_once' }) : t; };
     const line = { id: 'tb_slug', name: 'TB Name', qty: 1, extras: [] };
     assert.strictEqual(MP.computeServerTotal([line], 'tb_merch_3', withMode('id')).total, 120, 'id mode prices the slug');
     assert.strictEqual(MP.computeServerTotal([line], 'tb_merch_3', withMode('name')).total, 999, 'name mode prices the name');
-    assert.strictEqual(MP.computeServerTotal([line], 'tb_merch_3', withMode(null)).total, 999, 'no mode ⇒ today\'s rule (name for this rid)');
+    assert.throws(() => MP.computeServerTotal([line], 'tb_merch_3', withMode(null)), /pricing_pair_missing/, '🔴 no pair ⇒ refused, never a restaurant rule');
     const slId = JSON.stringify(MP.summaryLines([line], 'tb_merch_3', null, withMode('id')));
     const slName = JSON.stringify(MP.summaryLines([line], 'tb_merch_3', null, withMode('name')));
-    const slNone = JSON.stringify(MP.summaryLines([line], 'tb_merch_3', null, withMode(null)));
     assert.ok(slId !== 'null' && slId !== slName, `summaryLines keys by the mode (${slId} vs ${slName})`);
-    assert.strictEqual(slNone, slName, 'summaryLines with no mode = today\'s rule');
+    assert.throws(() => MP.summaryLines([line], 'tb_merch_3', null, withMode(null)), /pricing_pair_missing/, '🔴 summaryLines with no pair ⇒ refused');
     assert.throws(() => MP.attachTablesKeyMode({ restaurantId: 'r', menu: {}, extras: {} }, 'ID'), /key_mode_invalid/);
-    ok('F: the calculators key by the tables\' mode; no mode ⇒ today\'s rule; attaching a malformed mode is refused');
+    ok('F: the calculators key by the tables\' mode; no pair ⇒ refused; attaching a malformed mode is refused');
   }
 
   console.log(`\nkey-mode-serving: OK (${n})`);

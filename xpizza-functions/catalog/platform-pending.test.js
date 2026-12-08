@@ -58,7 +58,7 @@ function withUpdate(db) {
   });
   return wrap(db);
 }
-const liveOf = (s) => ({ items: clone(s.items), extras: clone(s.extras), structure: clone(s.structure) });   // a source-shaped live
+const liveOf = (s) => ({ items: clone(s.items), extras: clone(s.extras), structure: clone(s.structure), record: { key_mode: s.key_mode, extras_model: s.extras_model } });   // B5: the live record states its pair   // a source-shaped live
 const owner = async () => ({ ok: true, uid: 'pp_owner', role: 'owner', actor: 'owner@x.hn', capabilities: undefined });
 // the PRODUCTION precondition decoder for reset (portal/reset-draft.js decodeUpdateTime, not exported), evaluated from its own source:
 // the Firestore fake's update() takes only a real Timestamp, as the SDK does, so the reset gets exactly what production passes
@@ -257,7 +257,7 @@ const stampFields = async (db, rid, label = `${rid}: a stamp exists`) => { const
     for (const rid of RIDS) {
       const s = preMigration(rid, buildSourceFromCode(rid)); pre[rid] = s;
       const { inputs, built } = buildSourceCandidate(rid, clone(s));
-      await CP.publishVersion(dbP, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'test' }, { expected: { activeVersionId: null } });
+      await CP.publishVersion(dbP, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'test', key_mode: built.key_mode, extras_model: built.extras_model }, { expected: { activeVersionId: null } });
       await sourceRefOf(dbP, rid).set(clone(s));   // the draft = the pre-migration body
     }
     const wr = await migrateMenuStructure(dbP, DATA, { write: true });   // the DEFAULT live reader (the real active version)
@@ -271,7 +271,7 @@ const stampFields = async (db, rid, label = `${rid}: a stamp exists`) => { const
     // a LATER rollback: live goes back to the pre-migration body (a new version whose body predates the migration)
     const rid = 'x_pizza';
     const { inputs, built } = buildSourceCandidate(rid, clone(pre[rid]));
-    await CP.publishVersion(dbP, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'rollback' }, { expected: { activeVersionId: await getActiveVersionId(dbP, rid) } });
+    await CP.publishVersion(dbP, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'rollback', key_mode: built.key_mode, extras_model: built.extras_model }, { expected: { activeVersionId: await getActiveVersionId(dbP, rid) } });
     const { revision } = await readSource(dbP, rid);
     const res = await resetDraftToLiveCore({ db: dbP, authorize: owner, toPrecondition: PROD_DECODE, readActiveVersionId: (fs, r) => getActiveVersionId(fs, r), previewVersion: CP.previewVersion },
       { restaurantId: rid, expectedRevision: revision }, {});

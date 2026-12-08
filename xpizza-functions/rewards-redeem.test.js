@@ -6,8 +6,9 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 const XCART = [{ name: 'Pepperoni', qty: 1 }];                 // any non-empty paid cart (reward is chosen, not from cart)
 const LCART = [{ id: 'noodle_02', qty: 1, name: 'Broccoli Beef' }];
-const xp = (redeem) => computeRedemption({ redeem, items: XCART, restaurantId: 'x_pizza' });
-const lm = (redeem) => computeRedemption({ redeem, items: LCART, restaurantId: 'la_musa' });
+const { codeTables } = require('./test/_code-tables');   // B5: the code seed's tables, stating their pair (no in-code pricing path)
+const xp = (redeem) => computeRedemption({ redeem, items: XCART, restaurantId: 'x_pizza', tables: codeTables('x_pizza') });
+const lm = (redeem) => computeRedemption({ redeem, items: LCART, restaurantId: 'la_musa', tables: codeTables('la_musa') });
 
 // ── costPtsFor — round(price_L × 10/3) ──
 assert.strictEqual(costPtsFor(22300), 743);   // L223 dim sum
@@ -51,7 +52,7 @@ assert.strictEqual(xp({ type: 'free_pizza_choice' }).reason, 'bad_request'); ok(
   assert.strictEqual(r.canonical.config_version, 2); ok('lm: canonical = multiset { total_cost, items:[sorted] }');
 }
 // cross-namespace price (acompañamiento lives in EXTRAS)
-assert.strictEqual(laMusaPriceCents('rice_white'), 5000);
+assert.strictEqual(laMusaPriceCents('rice_white', codeTables('la_musa')), 5000);
 {
   const r = lm({ type: 'points_ala_carte', items: [{ id: 'rice_white', qty: 1 }] });
   assert.strictEqual(r.ok, true); assert.strictEqual(r.cost, 167); ok('lm: acompañamiento (extras namespace) priced cross-namespace → 167 pts');

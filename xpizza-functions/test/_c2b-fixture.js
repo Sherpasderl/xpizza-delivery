@@ -32,7 +32,7 @@ function fixture({ db, rtdb, now, sleep } = {}) {
   async function candidateFromSource(rid) {
     const src = (await sourceRefOf(db, rid).get()).data();
     const inputs = sourceToBuildInputs(src);
-    const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable });
+    const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode, extrasModel: inputs.extrasModel });
     return { items: built.items, structure: built.structure, extras: inputs.extras,
       extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })) };
   }

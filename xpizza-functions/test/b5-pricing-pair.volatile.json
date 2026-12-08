@@ -269,6 +269,7 @@
   "/sdk/derived/captured_total",
   "/sdk/derived/committed_auth_total",
   "/sdk/derived/delta_needed",
+  "/sdk/derived/refund_liability",
   "/sdk/fulfillment_total_cents",
   "/sdk/ledger/envio/delivery_cents",
   "/sdk/ledger/envio/promo_discount_cents",

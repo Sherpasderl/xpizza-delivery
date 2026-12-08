@@ -25,7 +25,7 @@ const json = (v) => JSON.parse(JSON.stringify(v));
 // ── the brand's real catalog: pricing tables + the version's item_order ──
 function catalogOf(rid) {
   const b = buildCatalogV2(rid);
-  return { tables: { restaurantId: rid, menu: Object.fromEntries(b.items.map((i) => [i.key, i.price])), extras: Object.fromEntries(b.extras.map((e) => [e.key, e.price])) },
+  return { tables: require('../test/_code-tables').seedPair({ restaurantId: rid, menu: Object.fromEntries(b.items.map((i) => [i.key, i.price])), extras: Object.fromEntries(b.extras.map((e) => [e.key, e.price])) }),   // B5: tables state their pair
     itemOrder: b.structure.item_order.slice() };
 }
 const XP = catalogOf('x_pizza');
@@ -161,7 +161,7 @@ const CART = [
   {
     const versions = { v1: XP.itemOrder.slice(), v2: XP.itemOrder.slice().reverse() };   // v2 = the merchant reordered the menu
     let active = 'v1'; let reads = 0;
-    const resolver = createPricingResolver({ reader: { getTables: async () => ({ menu: XP.tables.menu, extras: XP.tables.extras, versionId: active, seq: active === 'v1' ? 1 : 2 }) }, alarm: () => {} });
+    const resolver = createPricingResolver({ reader: { getTables: async () => ({ menu: XP.tables.menu, extras: XP.tables.extras, keyMode: 'name', meta: { extras_model: 'count_once' }, versionId: active, seq: active === 'v1' ? 1 : 2 }) }, alarm: () => {} });
     const src = MO.createMenuOrderSource({ readStructure: async (rid, v) => { reads++; return { item_order: versions[v] }; } });
     const body = json(CART).reverse();
     const priceWith = async () => {
@@ -235,7 +235,7 @@ const CART = [
       const gr = createGateReader({ getVersionId: async () => 'v2', getMenu: async (rid, v) => { loads.push(v); return snap(v === 'v1' ? V1 : V2); } });
       await gr.intakeGatesFor('x_pizza');                                 // gate cache: v2 (active)
       const resolver = createPricingResolver({ reader: { getTables: async () => { throw new Error('UNAVAILABLE'); } }, alarm: () => {},
-        ladder: { recordActive() {}, recordGood() {}, snapshotFor: async () => ({ source: 'last_good', versionId: 'v1', seq: 1, menu: XP.tables.menu, extras: XP.tables.extras }) } });
+        ladder: { recordActive() {}, recordGood() {}, snapshotFor: async () => ({ source: 'last_good', versionId: 'v1', seq: 1, menu: XP.tables.menu, extras: XP.tables.extras, keyMode: 'name', meta: { extras_model: 'count_once' } }) } });
       const tables = await resolver.getPricingTables('x_pizza');
       assert.strictEqual(envelopeOf(tables).versionId, 'v1', 'premise: priced from the ladder\'s v1');
       const src = MO.createMenuOrderSource({ readStructure: MO.fromGateReader(() => gr) });

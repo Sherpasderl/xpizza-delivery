@@ -64,10 +64,10 @@ function claimAgrees(rec, field, cid) {
 }
 
 // ── §B.1 — the cart: normalizeCartForFingerprint's output with ONLY the ids substituted ───────────────
-function canonicalCartNorm(items, rid, context) {
+function canonicalCartNorm(items, rid, context, keyMode) {   // B5: keyMode = the key mode of the tables that price the request (no restaurant default)
   const map = identityMap(context);
   if (!map) return unverifiable('context_unusable');
-  const norm = normalizeCartForFingerprint(items, rid);           // the legacy normalization, unchanged
+  const norm = normalizeCartForFingerprint(items, rid, keyMode);  // the legacy normalization, unchanged
   if (!norm) return unverifiable('unfingerprintable_cart');
   const out = [];
   for (let i = 0; i < norm.length; i += 1) {
@@ -136,8 +136,8 @@ function canonicalReward(redemption, context) {
 }
 
 // ── The canonical cart digest (§B.1; advisor Q1: the SAME cart AND reward the quote binds) ─────────────
-function canonicalCartDigest(items, redemption, rid, context) {
-  const cart = canonicalCartNorm(items, rid, context);
+function canonicalCartDigest(items, redemption, rid, context, keyMode) {
+  const cart = canonicalCartNorm(items, rid, context, keyMode);
   if (!cart.ok) return cart;
   const rw = canonicalReward(redemption, context);
   if (!rw.ok) return rw;
@@ -154,8 +154,8 @@ function canonicalRedemptionFp(redemption, context) {
 
 // ── §B.3 — the order / payment fingerprint: orderFingerprint with items_text → the canonical cart digest ─
 // `schedExtra` is the legacy scheduled extra; the reward part of `extra` is `rf:<canonical redemption fp>`.
-function canonicalOrderFingerprint({ orderId, totalCents, items, redemption, rid, context, schedExtra = '' }) {
-  const digest = canonicalCartDigest(items, redemption, rid, context);
+function canonicalOrderFingerprint({ orderId, totalCents, items, redemption, rid, context, keyMode, schedExtra = '' }) {
+  const digest = canonicalCartDigest(items, redemption, rid, context, keyMode);
   if (!digest.ok) return digest;
   const rf = digest.reward && digest.reward.canonical ? redemptionFingerprint(digest.reward.canonical) : '';
   const extra = [schedExtra || '', rf ? `rf:${rf}` : ''].filter(Boolean).join('|');

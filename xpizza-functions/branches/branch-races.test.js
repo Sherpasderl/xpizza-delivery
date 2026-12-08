@@ -7,7 +7,7 @@ const { runScenarios } = require('../test/_branch-races');
 const { seeded } = require('../test/_seed-id-claims');   // G7a A0: every world runs the owner's REAL id-claim seed before its first create
 
 (async () => {
-  const r = await runScenarios(() => seeded(fakeRtdb({})), { perScenarioMs: Number(process.env.RACE_SCENARIO_MS) || 20000 });
+  const r = await runScenarios(async () => require('../test/_pricing-live').live(await seeded(fakeRtdb({}))),   /* B5: after the pricing migration — the activation flag is set (the real writer) */ { perScenarioMs: Number(process.env.RACE_SCENARIO_MS) || 20000 });
   if (r.failed.length) { console.error(`\nbranch-races: FAIL (${r.failed.length}/${r.total})`); process.exit(1); }
   console.log(`\nbranch-races: OK (${r.done})`);
   process.exit(0);

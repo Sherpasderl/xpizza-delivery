@@ -216,7 +216,7 @@ const written = async (oid) => (await rtdb.ref(`orders/${oid}`).get()).exists();
     src.structure.item_order.push(OPQ); src.frozen_keys = { 9901: OPQ };
     const { inputs, built } = buildSourceCandidate('x_pizza', src);
     const active = (await getActivePointer(fs, 'x_pizza')).version;
-    const v = await publishVersion(fs, 'x_pizza', { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 's1d-gate', key_mode: built.key_mode, frozen_keys: built.frozen_keys }, { expected: { activeVersionId: active }, mirror: makeRtdbMirror(rtdb) });
+    const v = await publishVersion(fs, 'x_pizza', { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 's1d-gate', key_mode: built.key_mode, extras_model: built.extras_model, frozen_keys: built.frozen_keys }, { expected: { activeVersionId: active }, mirror: makeRtdbMirror(rtdb) });
     const docs = await fs.collection('restaurants').doc('x_pizza').collection('versions').doc(v.versionId).collection('menu_items').where('key', '==', OPQ).get();
     assert.strictEqual(docs.size, 1, 'premise: the minted dish is in the version');
     await docs.docs[0].ref.update({ display: admin.firestore.FieldValue.delete() });   // the price docs (key, price) and their hash are untouched

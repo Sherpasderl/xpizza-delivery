@@ -92,8 +92,8 @@
   "slice": "t56",
   "label": "the pre-flip verify goes back to the item_order-only check",
   "file": "tools/publish-version.js",
-  "from": "  return { input: { items: built.items, structure: built.structure, extras: EXTRAS_BY_RESTAURANT[rid] || {}, extraRecords: built.extras, source_sha, key_mode: require('../menu-pricing').defaultKeyMode(rid) }, expected };   // S0: the code path IS the seed — the same default mode",
-  "to": "  return { input: { items: built.items, structure: built.structure, extras: EXTRAS_BY_RESTAURANT[rid] || {}, source_sha, key_mode: require('../menu-pricing').defaultKeyMode(rid) }, expected };   // S0: the code path IS the seed — the same default mode"
+  "from": "  return { input: { items: built.items, structure: built.structure, extras: EXTRAS_BY_RESTAURANT[rid] || {}, extraRecords: built.extras, source_sha, ...require('../catalog/form-menu-source').codeSeedPairOf(rid) }, expected };   // S0: the code path IS the seed — the same default mode",
+  "to": "  return { input: { items: built.items, structure: built.structure, extras: EXTRAS_BY_RESTAURANT[rid] || {}, source_sha, ...require('../catalog/form-menu-source').codeSeedPairOf(rid) }, expected };   // S0: the code path IS the seed — the same default mode"
  },
  {
   "id": "t56-13",
@@ -306,8 +306,8 @@
   "slice": "task7",
   "label": "the cutover CLI stops carrying extras display records",
   "file": "tools/publish-version.js",
-  "from": "  return { input: { items: built.items, structure: built.structure, extras: EXTRAS_BY_RESTAURANT[rid] || {}, extraRecords: built.extras, source_sha, key_mode: require('../menu-pricing').defaultKeyMode(rid) }, expected };   // S0: the code path IS the seed — the same default mode",
-  "to": "  return { input: { items: built.items, structure: built.structure, extras: EXTRAS_BY_RESTAURANT[rid] || {}, source_sha, key_mode: require('../menu-pricing').defaultKeyMode(rid) }, expected };   // S0: the code path IS the seed — the same default mode"
+  "from": "  return { input: { items: built.items, structure: built.structure, extras: EXTRAS_BY_RESTAURANT[rid] || {}, extraRecords: built.extras, source_sha, ...require('../catalog/form-menu-source').codeSeedPairOf(rid) }, expected };   // S0: the code path IS the seed — the same default mode",
+  "to": "  return { input: { items: built.items, structure: built.structure, extras: EXTRAS_BY_RESTAURANT[rid] || {}, source_sha, ...require('../catalog/form-menu-source').codeSeedPairOf(rid) }, expected };   // S0: the code path IS the seed — the same default mode"
  },
  {
   "id": "task7-13",
@@ -379,8 +379,8 @@
   "slice": "task8",
   "label": "provenance is written into the persisted structure",
   "file": "tools/migrate-catalog-display.js",
-  "from": "  const source = { restaurant_id: restaurantId, schema_version: SCHEMA_VERSION, items, extras, structure };\n  // Fail closed at ASSEMBLY",
-  "to": "  structure.provenance = provenance;\n  const source = { restaurant_id: restaurantId, schema_version: SCHEMA_VERSION, items, extras, structure };\n  // Fail closed at ASSEMBLY"
+  "from": "  const source = { restaurant_id: restaurantId, schema_version: SCHEMA_VERSION, key_mode: km, ...(extrasModel === undefined ? {} : { extras_model: extrasModel }), items, extras, structure };",
+  "to": "  structure.provenance = provenance;\n  const source = { restaurant_id: restaurantId, schema_version: SCHEMA_VERSION, key_mode: km, ...(extrasModel === undefined ? {} : { extras_model: extrasModel }), items, extras, structure };"
  },
  {
   "id": "task8-05",
@@ -4983,7 +4983,7 @@
   "slice": "d1",
   "label": "the overlay keys served records by record.id — x_pizza resolves nothing and it looks like 'not backfilled'",
   "file": "catalog/identity-overlay.js",
-  "from": "  const k = itemPricingKey(record, rid);",
+  "from": "  const k = itemPricingKey(record, rid, keyMode);",
   "to": "  const k = record && record.id;",
   "command": [
    "node",
@@ -4996,8 +4996,8 @@
   "slice": "d1",
   "label": "the key is re-derived from the brand rule instead of the pricing resolver, and backwards",
   "file": "catalog/identity-backfill.js",
-  "from": "  const k = itemPricingKey(record, rid);",
-  "to": "  const k = (rid === 'la_musa') ? (record && record.name) : (record && record.id);",
+  "from": "  const k = itemPricingKey(record, rid, keyMode);                                   // display / cart shape",
+  "to": "  const k = (keyMode === 'id') ? (record && record.name) : (record && record.id);",
   "command": [
    "node",
    "catalog/identity-registry.test.js"
@@ -5311,8 +5311,8 @@
   "slice": "d2",
   "label": "🔴 computeServerTotal returns a CONSTANT - an invariance-only assertion cannot notice",
   "file": "menu-pricing.js",
-  "from": "function computeServerTotal(items, restaurantId = 'x_pizza', tables = null) {",
-  "to": "function computeServerTotal(items, restaurantId = 'x_pizza', tables = null) {\n  if (true) return { total: 719 };",
+  "from": "function computeServerTotal(items, restaurantId, tables) {",
+  "to": "function computeServerTotal(items, restaurantId, tables) {\n  if (true) return { total: 719 };",
   "command": [
    "node",
    "../cart-identity.test.mjs"
@@ -5522,7 +5522,7 @@
   "slice": "d3",
   "label": "🔴 the key is re-derived instead of going through keyOf - every option reads as unregistered",
   "file": "catalog/identity-shadow-validate.js",
-  "from": "      out.push({ line: i, kind: 'extra', key: keyOf(rid, ex), claimedId: ex.extra_id });",
+  "from": "      out.push({ line: i, kind: 'extra', key: keyOf(rid, ex, keyMode), claimedId: ex.extra_id });",
   "to": "      out.push({ line: i, kind: 'extra', key: ex.name || ex.id, claimedId: ex.extra_id });",
   "command": [
    "node",
@@ -5755,7 +5755,7 @@
   "slice": "d4",
   "label": "🔴 the agreement check compares against the STAMP instead of the raw client fields - it agrees with itself",
   "file": "catalog/identity-grace.js",
-  "from": "const rawLegacyKey = (rid, node, keyMode) => (effectiveKeyMode(rid, keyMode) === 'id' ? (node && node.id) : (node && node.name));",
+  "from": "const rawLegacyKey = (rid, node, keyMode) => (effectiveKeyMode(keyMode) === 'id' ? (node && node.id) : (node && node.name));",
   "to": "const rawLegacyKey = (rid, node, keyMode) => require('../menu-pricing').itemPricingKey(node, rid, keyMode);",
   "command": [
    "node",
@@ -51675,7 +51675,7 @@
    "catalog/pricing-pair-serving.test.js"
   ],
   "kills_with": [
-   "🔴 SERVE-MIRROR-AS-BEFORE"
+   "🔴 SERVE-MIRROR-BAD-MODEL"
   ]
  },
  {
@@ -51690,7 +51690,7 @@
    "catalog/pricing-pair-serving.test.js"
   ],
   "kills_with": [
-   "🔴 SERVE-MIRROR-AS-BEFORE"
+   "🔴 SERVE-MIRROR-BAD-POLICY"
   ]
  },
  {
@@ -51844,21 +51844,6 @@
   ]
  },
  {
-  "id": "b5pp-34",
-  "slice": "b5-pricing-pair",
-  "label": "an invalid pair is not refused before publication",
-  "file": "catalog/catalog-publish.js",
-  "from": "key_mode: input && input.key_mode, extras_model: input && input.extras_model, frozen_keys: input && input.frozen_keys,",
-  "to": "key_mode: input && input.key_mode, frozen_keys: input && input.frozen_keys,",
-  "command": [
-   "node",
-   "catalog/pricing-pair-publish.test.js"
-  ],
-  "kills_with": [
-   "🔴 PUB-REFUSED"
-  ]
- },
- {
   "id": "b5pp-35",
   "slice": "b5-pricing-pair",
   "label": "a reset onto a pre-migration version wipes the stored extras model",
@@ -52009,342 +51994,27 @@
   ]
  },
  {
-  "id": "b5pp-45",
-  "slice": "b5-pricing-pair",
-  "label": "the shadow's copies lose the stamp an earlier step wrote",
-  "file": "pricing-shadow.js",
-  "from": "    if (st.s) it[STAMP] = st.s;\n",
-  "to": "",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-STAMPS-CARRIED"
-  ]
- },
- {
-  "id": "b5pp-46",
-  "slice": "b5-pricing-pair",
-  "label": "the two runs share one cart",
-  "file": "pricing-shadow.js",
-  "from": "  const body = ownCopy(input.captured);\n  const out = {};",
-  "to": "  const body = input.live || (input.live = ownCopy(input.captured));\n  const out = {};",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-ISOLATED"
-  ]
- },
- {
-  "id": "b5pp-47",
-  "slice": "b5-pricing-pair",
-  "label": "an unresolvable pair is compared as if it were today's",
-  "file": "pricing-shadow.js",
-  "from": "  if (r.missing) return { missing: r.why };\n",
-  "to": "  if (r.missing) return { tables, pair: { key_mode: MP.keyModeOfTables(tables), extras_model: MP.extrasModelInForce(tables.restaurantId, tables) } };\n",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-MISSING"
-  ]
- },
- {
-  "id": "b5pp-48",
-  "slice": "b5-pricing-pair",
-  "label": "the shadow ignores the policy the request's own gates read",
-  "file": "pricing-shadow.js",
-  "from": "  if (g && g.known === true && g.keys && typeof g.keys.has === 'function') return g;\n",
-  "to": "",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-PAIR-ONLY"
-  ]
- },
- {
-  "id": "b5pp-49",
-  "slice": "b5-pricing-pair",
-  "label": "the new side takes the weekend decision the old way",
-  "file": "pricing-shadow.js",
-  "from": "    else out.weekend = MP.weekendDecision(items, rid, input.fulfillmentMs, newWeekendPolicy(input.gates, tables), tables);",
-  "to": "    else out.weekend = { violation: MP.weekendOnlyViolation(items, rid, input.fulfillmentMs, input.gates ? input.gates.weekend : null) };",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-POLICY-OUTAGE"
-  ]
- },
- {
-  "id": "b5pp-50",
-  "slice": "b5-pricing-pair",
-  "label": "the new tables do not carry the resolved pair",
-  "file": "pricing-shadow.js",
-  "from": "  MP.attachShadowPair(t, r);\n",
-  "to": "",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-DATA-WINS"
-  ]
- },
- {
-  "id": "b5pp-51",
-  "slice": "b5-pricing-pair",
-  "label": "an unbounded cart is compared",
-  "file": "pricing-shadow.js",
-  "from": "    if (input.captured && input.captured.stamps.length > MAX_COMPARED_LINES) return { outcome: 'skipped', path: 'lines.over_bound' };\n",
-  "to": "",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 REC-BOUNDED"
-  ]
- },
- {
-  "id": "b5pp-52",
-  "slice": "b5-pricing-pair",
-  "label": "the event is emitted on every response call",
-  "file": "pricing-shadow.js",
-  "from": "      if (done) return; done = true;",
-  "to": "      if (done) return;",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 REC-ONCE"
-  ]
- },
- {
-  "id": "b5pp-53",
-  "slice": "b5-pricing-pair",
-  "label": "a request refused before line resolution emits an event",
-  "file": "pricing-shadow.js",
-  "from": "const captured = capturedOf(body); if (!captured) return;   // its lines",
-  "to": "const captured = capturedOf(body) || captureBody(body);   // its lines",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 REC-NOT-PRICED"
-  ]
- },
- {
-  "id": "b5pp-54",
-  "slice": "b5-pricing-pair",
-  "label": "an unmarked 200 on an order endpoint counts as a placement",
-  "file": "pricing-shadow.js",
-  "from": "const cls = state.cls === 'placement' ? 'placement' : (okAnswer ? (quote ? 'quote' : 'replay') : 'refusal');",
-  "to": "const cls = state.cls === 'placement' || (okAnswer && !quote) ? 'placement' : (okAnswer ? 'quote' : 'refusal');",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 REC-CLASS-REPLAY"
-  ]
- },
- {
-  "id": "b5pp-55",
-  "slice": "b5-pricing-pair",
-  "label": "a 200 { ok: false } is not a refusal",
-  "file": "pricing-shadow.js",
-  "from": "const okAnswer = Number(res.statusCode || 200) < 300 && !(isObj(answer) && answer.ok === false);",
-  "to": "const okAnswer = Number(res.statusCode || 200) < 300;",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 REC-CLASS-REFUSAL"
-  ]
- },
- {
-  "id": "b5pp-56",
-  "slice": "b5-pricing-pair",
-  "label": "a replay counts as a recipe placement",
-  "file": "pricing-shadow.js",
-  "from": "recipe: cls === 'placement' && state.recipeStored === true && r.outcome === 'equal',",
-  "to": "recipe: state.recipeStored === true && r.outcome === 'equal',",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 REC-RECIPE"
-  ]
- },
- {
-  "id": "b5pp-57",
-  "slice": "b5-pricing-pair",
-  "label": "a response sent with send / end emits nothing",
-  "file": "pricing-shadow.js",
-  "from": "    for (const m of ['json', 'send', 'end']) {",
-  "to": "    for (const m of ['json']) {",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 REC-EVERY-EXIT"
-  ]
- },
- {
-  "id": "b5pp-58",
-  "slice": "b5-pricing-pair",
-  "label": "a second begin wraps the response again",
-  "file": "pricing-shadow.js",
-  "from": "if (!res || typeof res !== 'object' || RECORDERS.has(res) || !tables) return NOOP;",
-  "to": "if (!res || typeof res !== 'object' || !tables) return NOOP;",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 REC-ONE-RECORDER"
-  ]
- },
- {
-  "id": "b5pp-59",
-  "slice": "b5-pricing-pair",
-  "label": "a failure carries the error message",
-  "file": "pricing-shadow.js",
-  "from": "    return { outcome: 'failed', path: safePath(String((e && e.message) || e).split(/[:\\s]/)[0] || 'error') };",
-  "to": "    return { outcome: 'failed', path: String((e && e.message) || e) };",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 REC-NO-DETAIL"
-  ]
- },
- {
-  "id": "b5pp-60",
-  "slice": "b5-pricing-pair",
-  "label": "the shadow's summaries ignore the order's redemption",
-  "file": "pricing-shadow.js",
-  "from": "const noted = cartArr ? cartArr[REDEMPTION] : undefined;",
-  "to": "const noted = undefined;",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 REC-REDEMPTION"
-  ]
- },
- {
-  "id": "b5pp-61",
-  "slice": "b5-pricing-pair",
-  "label": "the capture adds a visible field to the request body",
-  "file": "pricing-shadow.js",
-  "from": "  try { if (isObj(body) && body[CAPTURE] === undefined) Object.defineProperty(body, CAPTURE, { value: captureBody(body), enumerable: false }); }",
-  "to": "  try { if (isObj(body) && body[CAPTURE] === undefined) body[CAPTURE] = captureBody(body); body.shadow_capture = true; }",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 REC-CAPTURE-HIDDEN"
-  ]
- },
- {
-  "id": "b5pp-62",
-  "slice": "b5-pricing-pair",
-  "label": "the new side's fiscal fence ignores the pair",
-  "file": "pricing-shadow.js",
-  "from": "    else fence = pair.key_mode === 'name' && pair.extras_model === 'count_once';",
-  "to": "    else fence = true;",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-LIVE-MODE"
-  ]
- },
- {
   "id": "b5pp-63",
   "slice": "b5-pricing-pair",
   "label": "an unknown weekend policy lets a weekday order through",
   "file": "menu-pricing.js",
-  "from": "  if (!policy || policy.known !== true || !policy.keys || typeof policy.keys.has !== 'function') return weekend ? { violation: null } : { refused: 'menu_updating' };",
-  "to": "  if (!policy || policy.known !== true || !policy.keys || typeof policy.keys.has !== 'function') return { violation: null };",
+  "from": "  if (!policy) return weekend ? { violation: null } : { refused: 'menu_updating' };",
+  "to": "  if (!policy) return { violation: null };",
   "command": [
    "node",
-   "pricing-shadow.test.js"
+   "catalog/resolve-lines-readers.test.js"
   ],
   "kills_with": [
-   "🔴 SHADOW-POLICY-OUTAGE"
-  ]
- },
- {
-  "id": "b5pp-64",
-  "slice": "b5-pricing-pair",
-  "label": "pricing ignores the pair the tables carry",
-  "file": "menu-pricing.js",
-  "from": "const extrasModelInForce = (restaurantId, tables) => { const sp = shadowPairOf(tables); return sp ? sp.extras_model :",
-  "to": "const extrasModelInForce = (restaurantId, tables) => { const sp = null; return sp ? sp.extras_model :",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-LIVE-MODEL"
-  ]
- },
- {
-  "id": "b5pp-66",
-  "slice": "b5-pricing-pair",
-  "label": "the created flag is a visible field of the SDK answer",
-  "file": "payments/sdk/finish.js",
-  "from": "if (answer && typeof answer === 'object' && !reused) Object.defineProperty(answer, 'createdOrder', { value: true, enumerable: false });",
-  "to": "if (answer && typeof answer === 'object' && !reused) answer.createdOrder = true;",
-  "command": [
-   "node",
-   "payments/sdk/d4-finish.test.js"
-  ],
-  "kills_with": [
-   "SDK-D4-CREATED-FLAG-HIDDEN"
-  ]
- },
- {
-  "id": "b5pp-67",
-  "slice": "b5-pricing-pair",
-  "label": "a reused SDK order is flagged as created",
-  "file": "payments/sdk/finish.js",
-  "from": "if (answer && typeof answer === 'object' && !reused) Object.defineProperty",
-  "to": "if (answer && typeof answer === 'object') Object.defineProperty",
-  "command": [
-   "node",
-   "payments/sdk/d4-finish.test.js"
-  ],
-  "kills_with": [
-   "SDK-D4-CREATED-FLAG-HIDDEN"
+   "🔴 RLR-WEEKEND-UNKNOWN"
   ]
  },
  {
   "id": "b5pp-68",
   "slice": "b5-pricing-pair",
   "label": "a mirror of another version passes the flip gate",
-  "file": "tools/pricing-pair-preflight.js",
-  "from": "  row.gate_flip = agree && sameVersion && res.source === 'version' && row.equals_today;",
-  "to": "  row.gate_flip = agree && res.source === 'version' && row.equals_today;",
+  "file": "catalog/pricing-carriers.js",
+  "from": "  return { ok: agree && sameVersion && res.source === 'version',",
+  "to": "  return { ok: agree && res.source === 'version',",
   "command": [
    "node",
    "tools/pricing-pair-preflight.test.js"
@@ -52354,27 +52024,12 @@
   ]
  },
  {
-  "id": "b5pp-69",
-  "slice": "b5-pricing-pair",
-  "label": "a pair that is not today's passes the flip gate",
-  "file": "tools/pricing-pair-preflight.js",
-  "from": "  row.gate_flip = agree && sameVersion && res.source === 'version' && row.equals_today;",
-  "to": "  row.gate_flip = agree && sameVersion && res.source === 'version';",
-  "command": [
-   "node",
-   "tools/pricing-pair-preflight.test.js"
-  ],
-  "kills_with": [
-   "🔴 PF-EQUALS-TODAY"
-  ]
- },
- {
   "id": "b5pp-70",
   "slice": "b5-pricing-pair",
   "label": "the flip gate ignores whether version, snapshot and mirror agree",
-  "file": "tools/pricing-pair-preflight.js",
-  "from": "  row.gate_flip = agree && sameVersion && res.source === 'version' && row.equals_today;",
-  "to": "  row.gate_flip = sameVersion && !res.missing && row.equals_today;",
+  "file": "catalog/pricing-carriers.js",
+  "from": "  return { ok: agree && sameVersion && res.source === 'version',",
+  "to": "  return { ok: sameVersion && !res.missing,",
   "command": [
    "node",
    "tools/pricing-pair-preflight.test.js"
@@ -52414,96 +52069,6 @@
   ]
  },
  {
-  "id": "b5pp-73",
-  "slice": "b5-pricing-pair",
-  "label": "a replay counts toward the placement minimum",
-  "file": "tools/pricing-compare-report.js",
-  "from": "    if (e.outcome !== 'equal' || e.class !== 'placement') continue;",
-  "to": "    if (e.outcome !== 'equal' || e.class === 'refusal' || e.class === 'quote') continue;",
-  "command": [
-   "node",
-   "tools/pricing-compare-report.test.js"
-  ],
-  "kills_with": [
-   "🔴 REPORT-DISTINCT"
-  ]
- },
- {
-  "id": "b5pp-74",
-  "slice": "b5-pricing-pair",
-  "label": "a mismatch does not fail the gate",
-  "file": "tools/pricing-compare-report.js",
-  "from": " && row.span_ms >= MIN.span_ms && mismatches === 0;",
-  "to": " && row.span_ms >= MIN.span_ms;",
-  "command": [
-   "node",
-   "tools/pricing-compare-report.test.js"
-  ],
-  "kills_with": [
-   "🔴 REPORT-ZERO-MISMATCH"
-  ]
- },
- {
-  "id": "b5pp-75",
-  "slice": "b5-pricing-pair",
-  "label": "a recipe on an order without extras counts",
-  "file": "tools/pricing-compare-report.js",
-  "from": "recipe_extras: cur.recipe_extras || (e.extras === true && e.recipe === true) });",
-  "to": "recipe_extras: cur.recipe_extras || e.recipe === true });",
-  "command": [
-   "node",
-   "tools/pricing-compare-report.test.js"
-  ],
-  "kills_with": [
-   "🔴 REPORT-GATE-MET"
-  ]
- },
- {
-  "id": "b5pp-76",
-  "slice": "b5-pricing-pair",
-  "label": "an entry with no timestamp is inside the window",
-  "file": "tools/pricing-compare-report.js",
-  "from": "    if (sinceMs != null && !(p.at >= sinceMs)) { beforeSince += 1; continue; }",
-  "to": "    if (sinceMs != null && p.at < sinceMs) { beforeSince += 1; continue; }",
-  "command": [
-   "node",
-   "tools/pricing-compare-report.test.js"
-  ],
-  "kills_with": [
-   "🔴 REPORT-SINCE"
-  ]
- },
- {
-  "id": "b5pp-77",
-  "slice": "b5-pricing-pair",
-  "label": "one passing restaurant passes the whole gate",
-  "file": "tools/pricing-compare-report.js",
-  "from": "pass: rids.length > 0 && rids.every((rid) => res[rid].pass) };",
-  "to": "pass: rids.some((rid) => res[rid].pass) };",
-  "command": [
-   "node",
-   "tools/pricing-compare-report.test.js"
-  ],
-  "kills_with": [
-   "🔴 REPORT-PER-RESTAURANT"
-  ]
- },
- {
-  "id": "b5pp-78",
-  "slice": "b5-pricing-pair",
-  "label": "199 placements pass",
-  "file": "tools/pricing-compare-report.js",
-  "from": "const MIN = Object.freeze({ placements: 200, extras: 20,",
-  "to": "const MIN = Object.freeze({ placements: 199, extras: 20,",
-  "command": [
-   "node",
-   "tools/pricing-compare-report.test.js"
-  ],
-  "kills_with": [
-   "🔴 REPORT-MIN-PLACEMENTS"
-  ]
- },
- {
   "id": "b5pp-79",
   "slice": "b5-pricing-pair",
   "label": "the source validator accepts an invalid pair",
@@ -52515,7 +52080,7 @@
    "catalog/pricing-pair-source.test.js"
   ],
   "kills_with": [
-   "🔴 SRC-MODEL-ALONE"
+   "🔴 SRC-MODEL-DOMAIN"
   ]
  },
  {
@@ -52658,11 +52223,11 @@
   "slice": "b5-pricing-pair",
   "label": "a version that states no policy reads as «none»",
   "file": "catalog/menu-gates.js",
-  "from": "weekendPolicy: weekendAuthored ? { known: true, keys: weekendOnlyKeysFrom(restaurantId, built) } : (weekendStated ? { known: true, keys: new Set() } : null),",
-  "to": "weekendPolicy: weekendAuthored ? { known: true, keys: weekendOnlyKeysFrom(restaurantId, built) } : { known: true, keys: new Set() },",
+  "from": "weekend: weekendAuthored ? weekendOnlyKeysFrom(restaurantId, built) : (weekendStated ? new Set() : null),",
+  "to": "weekend: weekendAuthored ? weekendOnlyKeysFrom(restaurantId, built) : new Set(),",
   "command": [
    "node",
-   "pricing-shadow.test.js"
+   "catalog/menu-gates.test.js"
   ],
   "kills_with": [
    "🔴 GATES-POLICY-UNSTATED"
@@ -52673,11 +52238,11 @@
   "slice": "b5-pricing-pair",
   "label": "the intake gates drop the policy the healthy read knows",
   "file": "catalog/menu-gates.js",
-  "from": "      return { weekend: g.weekend, weekendPolicy: g.weekendPolicy || null,",
-  "to": "      return { weekend: g.weekend, weekendPolicy: null,",
+  "from": "      return { weekend: g.weekend instanceof Set ? g.weekend : null,",
+  "to": "      return { weekend: null,",
   "command": [
    "node",
-   "pricing-shadow.test.js"
+   "catalog/menu-gates.test.js"
   ],
   "kills_with": [
    "🔴 GATES-POLICY-KNOWN"
@@ -52688,14 +52253,14 @@
   "slice": "b5-pricing-pair",
   "label": "id + count_once keeps writing the id inside the field called name",
   "file": "reorder-normalize.js",
-  "from": "return effectiveKeyMode(restaurantId, sp.key_mode) === 'id' ? { id: k, qty: num } : { name: k, count: num }; });",
-  "to": "return o; });",
+  "from": "    if (keyMode === 'id' && !byId) opts = opts.map((o) => ({ id: o.name, qty: o.count }));",
+  "to": "    ;",
   "command": [
    "node",
    "catalog/pricing-pair-third.test.js"
   ],
   "kills_with": [
-   "🔴 THIRD-ID-COUNT"
+   "🔴 THIRD-RECIPE-ID"
   ]
  },
  {
@@ -52703,36 +52268,21 @@
   "slice": "b5-pricing-pair",
   "label": "a name-keyed recipe is written in the id form",
   "file": "reorder-normalize.js",
-  "from": "return effectiveKeyMode(restaurantId, sp.key_mode) === 'id' ? { id: k, qty: num } : { name: k, count: num }; });",
-  "to": "return { id: k, qty: num }; });",
+  "from": "    if (keyMode === 'id' && !byId) opts = opts.map((o) => ({ id: o.name, qty: o.count }));",
+  "to": "    if (!byId) opts = opts.map((o) => ({ id: o.name, qty: o.count }));",
   "command": [
    "node",
    "catalog/pricing-pair-third.test.js"
   ],
   "kills_with": [
-   "🔴 THIRD-NAME-COUNT"
-  ]
- },
- {
-  "id": "b5pp-92",
-  "slice": "b5-pricing-pair",
-  "label": "the release gate ignores a different extras model",
-  "file": "tools/pricing-pair-preflight.js",
-  "from": "  row.equals_today = !res.missing && !!today && res.key_mode === today.key_mode && res.extras_model === today.extras_model;",
-  "to": "  row.equals_today = !res.missing && !!today && res.key_mode === today.key_mode;",
-  "command": [
-   "node",
-   "catalog/pricing-pair-third.test.js"
-  ],
-  "kills_with": [
-   "🔴 THIRD-ID-QTY-GATE"
+   "🔴 THIRD-RECIPE-NAME"
   ]
  },
  {
   "id": "b5pp-93",
   "slice": "b5-pricing-pair",
   "label": "the flip gate compares the policies by how MANY keys they hold",
-  "file": "tools/pricing-pair-preflight.js",
+  "file": "catalog/pricing-carriers.js",
   "from": "${c.key_mode}/${c.extras_model}/${c.policy_digest}",
   "to": "${c.key_mode}/${c.extras_model}/${c.policy_keys}",
   "command": [
@@ -52748,8 +52298,8 @@
   "slice": "b5-pricing-pair",
   "label": "the preflight takes the pair from the profile",
   "file": "tools/pricing-pair-preflight.js",
-  "from": "  const res = PM.resolvePricingMeta({ record: isObj(record) ? record : {} });",
-  "to": "  const res = PM.validPair(p.pricing_key_mode, p.pricing_extras_model) ? { key_mode: p.pricing_key_mode, extras_model: p.pricing_extras_model, source: 'profile' } : PM.resolvePricingMeta({ record: isObj(record) ? record : {} });",
+  "from": "  const v = publishedWithPair({ record, snapshot, mirror, activeVersionId });",
+  "to": "  const v = publishedWithPair({ record: { ...(isObj(record) ? record : {}), key_mode: (isObj(record) && record.key_mode) || p.pricing_key_mode, extras_model: (isObj(record) && record.extras_model) || p.pricing_extras_model }, snapshot, mirror, activeVersionId });",
   "command": [
    "node",
    "tools/pricing-pair-preflight.test.js"
@@ -52800,37 +52350,7 @@
    "tools/pricing-pair-preflight.test.js"
   ],
   "kills_with": [
-   "🔴 PF-NAMES-ONLY: the key-set digest"
-  ]
- },
- {
-  "id": "b5pp-98",
-  "slice": "b5-pricing-pair",
-  "label": "the evidence gate passes without the three-day window",
-  "file": "tools/pricing-compare-report.js",
-  "from": " && row.span_ms >= MIN.span_ms && mismatches === 0;",
-  "to": " && mismatches === 0;",
-  "command": [
-   "node",
-   "tools/pricing-compare-report.test.js"
-  ],
-  "kills_with": [
-   "🔴 REPORT-SPAN"
-  ]
- },
- {
-  "id": "b5pp-99",
-  "slice": "b5-pricing-pair",
-  "label": "any equal event widens the observation window",
-  "file": "tools/pricing-compare-report.js",
-  "from": "    if (e.outcome !== 'equal' || e.class !== 'placement') continue;",
-  "to": "    if (e.outcome === 'equal' && Number.isFinite(p.at)) { r.first = r.first == null ? p.at : Math.min(r.first, p.at); r.last = r.last == null ? p.at : Math.max(r.last, p.at); }\n    if (e.outcome !== 'equal' || e.class !== 'placement') continue;",
-  "command": [
-   "node",
-   "tools/pricing-compare-report.test.js"
-  ],
-  "kills_with": [
-   "🔴 REPORT-SPAN-COUNTED-ONLY"
+   "🔴 PC-ONE-VERDICT"
   ]
  },
  {
@@ -52879,245 +52399,18 @@
   ]
  },
  {
-  "id": "b5pp-103",
-  "slice": "b5-pricing-pair",
-  "label": "the ledger call does not hand its redemption to the shadow",
-  "file": "ledger/alloc-lines.js",
-  "from": "    require('../pricing-shadow').noteLedgerRedemption(items, redemption);",
-  "to": "    ",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-LEDGER-REDEMPTION"
-  ]
- },
- {
-  "id": "b5pp-104",
-  "slice": "b5-pricing-pair",
-  "label": "the shadow ignores the redemption the ledger call noted",
-  "file": "pricing-shadow.js",
-  "from": "if (typeof led === 'string') state.input.redemption = JSON.parse(led);",
-  "to": "",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-LEDGER-REDEMPTION"
-  ]
- },
- {
-  "id": "b5pp-105",
-  "slice": "b5-pricing-pair",
-  "label": "the new side's allocation is priced without the redemption (its comped lines dropped)",
-  "file": "pricing-shadow.js",
-  "from": "pricedLinesOf(items, rid, tables, redemption);",
-  "to": "pricedLinesOf(items, rid, tables, side === 'new' ? null : redemption);",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-REDEEMED-EQUAL"
-  ]
- },
- {
-  "id": "b5pp-106",
-  "slice": "b5-pricing-pair",
-  "label": "both allocations share one redemption object",
-  "file": "pricing-shadow.js",
-  "from": "  const redemption = input.redemption ? JSON.parse(JSON.stringify(input.redemption)) : null;",
-  "to": "  const redemption = input.redemption || null;",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-LEDGER-REDEMPTION: each run"
-  ]
- },
- {
-  "id": "b5pp-107",
-  "slice": "b5-pricing-pair",
-  "label": "the net function does not hand its inputs to the shadow",
-  "file": "compute-server-net.js",
-  "from": "  require('./pricing-shadow').noteNetArgs(items, { reward, deliveryContext, offer });",
-  "to": "  ",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-NET-INPUTS"
-  ]
- },
- {
-  "id": "b5pp-108",
-  "slice": "b5-pricing-pair",
-  "label": "the shadow recomputes the net without the endpoint's reward",
-  "file": "pricing-shadow.js",
-  "from": "computeServerNet({ items, reward, deliveryContext: na.deliveryContext, rid, tables, offer: na.offer });",
-  "to": "computeServerNet({ items, reward: null, deliveryContext: na.deliveryContext, rid, tables, offer: na.offer });",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-NET-INPUTS"
-  ]
- },
- {
-  "id": "b5pp-109",
-  "slice": "b5-pricing-pair",
-  "label": "the compared cart fingerprint ignores the reward",
-  "file": "pricing-shadow.js",
-  "from": "QT.cartFingerprint(out.cart, reward)",
-  "to": "QT.cartFingerprint(out.cart, null)",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-FP-BINDS-REWARD"
-  ]
- },
- {
-  "id": "b5pp-110",
-  "slice": "b5-pricing-pair",
-  "label": "the compared payment fingerprint ignores the reservation",
-  "file": "pricing-shadow.js",
-  "from": "redemption ? `rf:${require('./rewards-redeem').redemptionFingerprint(redemption)}` : '') };",
-  "to": "'') };",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-FP-BINDS-REWARD"
-  ]
- },
- {
-  "id": "b5pp-111",
-  "slice": "b5-pricing-pair",
-  "label": "the compared result leaves the net out",
-  "file": "pricing-shadow.js",
-  "from": "    out.net = net.error ? { error: String(net.error) } : { net_total_cents: net.net_total_cents, components: net.components }; }",
-  "to": "    }",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-RESULT-COMPLETE"
-  ]
- },
- {
-  "id": "b5pp-112",
-  "slice": "b5-pricing-pair",
-  "label": "a note on the cart array is visible to the handlers",
-  "file": "pricing-shadow.js",
-  "from": "{ value: redemption == null ? null : JSON.stringify(redemption), enumerable: false, configurable: true }); } catch (_) { /* never */ }\n}\n// the envío context",
-  "to": "{ value: redemption == null ? null : JSON.stringify(redemption), enumerable: true, configurable: true }); } catch (_) { /* never */ }\n}\n// the envío context",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-INPUTS-HIDDEN"
-  ]
- },
- {
-  "id": "b5pp-113",
-  "slice": "b5-pricing-pair",
-  "label": "the net note changes the reward it was handed",
-  "file": "pricing-shadow.js",
-  "from": "  try { if (Array.isArray(items)) Object.defineProperty(items, NET_ARGS",
-  "to": "  try { if (reward) reward.noted = 1; if (Array.isArray(items)) Object.defineProperty(items, NET_ARGS",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 NOTE-BYTE-IDENTICAL"
-  ]
- },
- {
-  "id": "b5pp-114",
-  "slice": "b5-pricing-pair",
-  "label": "the ledger note logs a line",
-  "file": "pricing-shadow.js",
-  "from": "  try { if (Array.isArray(items)) Object.defineProperty(items, LEDGER_REDEMPTION",
-  "to": "  try { console.log('ledger note'); if (Array.isArray(items)) Object.defineProperty(items, LEDGER_REDEMPTION",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 NOTE-BYTE-IDENTICAL"
-  ]
- },
- {
-  "id": "b5pp-115",
-  "slice": "b5-pricing-pair",
-  "label": "the net note throws on a cart it cannot mark",
-  "file": "pricing-shadow.js",
-  "from": "deliveryContext, offer }), enumerable: false, configurable: true }); } catch (_) { /* never */ }",
-  "to": "deliveryContext, offer }), enumerable: false, configurable: true }); } catch (_) { throw _; }",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 NOTE-NEVER-THROWS"
-  ]
- },
- {
-  "id": "b5pp-116",
-  "slice": "b5-pricing-pair",
-  "label": "the data-driven side's cart fingerprint forgets the reward",
-  "file": "pricing-shadow.js",
-  "from": "  out.fp = { cart: out.cart ? QT.cartFingerprint(out.cart, reward) : null,",
-  "to": "  out.fp = { cart: out.cart ? QT.cartFingerprint(out.cart, side === 'new' ? null : reward) : null,",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-REDEEMED-EQUAL",
-   "fp.cart"
-  ]
- },
- {
-  "id": "b5pp-117",
-  "slice": "b5-pricing-pair",
-  "label": "the data-driven side's payment fingerprint is over one cent more",
-  "file": "pricing-shadow.js",
-  "from": "orderFingerprint('shadow', cents, '',",
-  "to": "orderFingerprint('shadow', side === 'new' ? cents + 1 : cents, '',",
-  "command": [
-   "node",
-   "pricing-shadow.test.js"
-  ],
-  "kills_with": [
-   "🔴 SHADOW-EQUAL",
-   "fp.payment"
-  ]
- },
- {
   "id": "b5pp-118",
   "slice": "b5-pricing-pair",
   "label": "the ledger prices a line without the restaurant's pair (the other model)",
   "file": "ledger/alloc-lines.js",
   "from": "    const line = MP.computeServerTotal([it], restaurantId, tables);",
-  "to": "    const line = MP.computeServerTotal([it], restaurantId, tables && Object.create(Object.getPrototypeOf(tables), Object.fromEntries(Reflect.ownKeys(tables).filter((k) => k !== MP.TABLES_PAIR).map((k) => [k, Object.getOwnPropertyDescriptor(tables, k)]))));",
+  "to": "    const line = MP.computeServerTotal([it], restaurantId, tables && Object.create(Object.getPrototypeOf(tables), Object.fromEntries(Reflect.ownKeys(tables).filter((k) => k !== MP.TABLES_KEY_MODE && k !== MP.TABLES_PRICING_META).map((k) => [k, Object.getOwnPropertyDescriptor(tables, k)]))));",
   "command": [
    "node",
    "catalog/pricing-pair-third.test.js"
   ],
   "kills_with": [
-   "🔴 PAIR-PRICE-SUM id + qty"
+   "🔴 THIRD-LEDGER-PAIR"
   ]
  },
  {
@@ -53125,8 +52418,8 @@
   "slice": "b5-pricing-pair",
   "label": "the quantity branch chosen by the key mode instead of the extras model",
   "file": "menu-pricing.js",
-  "from": "  const byId = extrasModelInForce(restaurantId, tables) === 'qty';   // B5 commit A: the shadow's pair, else today's literal\n  let total = 0;",
-  "to": "  const byId = shadowPairOf(tables) ? effectiveKeyMode(restaurantId, keyMode) === 'id' : extrasModelInForce(restaurantId, tables) === 'qty';\n  let total = 0;",
+  "from": "  const byId = extrasModel === 'qty';   // B5: the model the tables carry\n  let total = 0;",
+  "to": "  const byId = keyMode === 'id';\n  let total = 0;",
   "command": [
    "node",
    "catalog/pricing-pair-third.test.js"
@@ -53162,7 +52455,7 @@
    "catalog/pricing-pair-lifecycle.test.js"
   ],
   "kills_with": [
-   "🔴 MIG-RECORD la_musa"
+   "🔴 MIG-SEED la_musa"
   ]
  },
  {
@@ -53177,7 +52470,7 @@
    "catalog/pricing-pair-lifecycle.test.js"
   ],
   "kills_with": [
-   "🔴 MIG-SAVE"
+   "🔴 MIG-NO-LIST-ADDED la_musa"
   ]
  },
  {
@@ -53213,46 +52506,680 @@
  {
   "id": "b5pp-125",
   "slice": "b5-pricing-pair",
-  "label": "the shadow names the in-app card route on any truthy mark (not the literal true)",
-  "file": "pricing-shadow.js",
-  "from": "res.locals && res.locals.sdkMode === true ? sdkEndpoint : named;",
-  "to": "res.locals && res.locals.sdkMode ? sdkEndpoint : named;",
+  "label": "the verdict reads only the version record (snapshot and mirror never judged)",
+  "file": "catalog/pricing-carriers.js",
+  "from": "  const carriers = [version, snap, mir];",
+  "to": "  const carriers = [version];",
   "command": [
    "node",
-   "pricing-shadow.test.js"
+   "catalog/pricing-carriers.test.js"
   ],
   "kills_with": [
-   "REC-SDK-ENDPOINT"
+   "🔴 PC-EVERY-CARRIER"
   ]
  },
  {
   "id": "b5pp-126",
   "slice": "b5-pricing-pair",
-  "label": "the shadow's class mark leaves the SDK finish branch (the statement is no longer one of the branch's four)",
-  "file": "index.js",
-  "from": "    if (fin && fin.createdOrder === true) require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request created the SDK order\n    if (!fin.respond && fin.status === 200",
-  "to": "    if (!fin.respond && fin.status === 200",
+  "label": "the verdict never checks that the mirror describes the active version",
+  "file": "catalog/pricing-carriers.js",
+  "from": " && snapshot.version === activeVersionId && mirror.version === activeVersionId;",
+  "to": " && snapshot.version === activeVersionId;",
   "command": [
    "node",
-   "sdk-intake-branch.guard.test.js"
+   "catalog/pricing-carriers.test.js"
   ],
   "kills_with": [
-   "SIB-B4"
+   "🔴 PC-ACTIVE-VERSION"
   ]
  },
  {
   "id": "b5pp-127",
   "slice": "b5-pricing-pair",
-  "label": "the shadow's class mark in the SDK finish branch no longer reads the finish's created-order flag",
-  "file": "index.js",
-  "from": "    if (fin && fin.createdOrder === true) require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request created the SDK order\n",
-  "to": "    if (fin) require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request created the SDK order\n",
+  "label": "the verdict accepts carriers whose pair is valid but whose policy is unreadable",
+  "file": "catalog/pricing-carriers.js",
+  "from": "  const agree = carriers.every((c) => c.pair && c.policy) &&",
+  "to": "  const agree = carriers.every((c) => c.pair) &&",
   "command": [
    "node",
-   "sdk-intake-branch.guard.test.js"
+   "catalog/pricing-carriers.test.js"
   ],
   "kills_with": [
-   "SIB-B4"
+   "🔴 PC-ALL-CARRIERS"
+  ]
+ },
+ {
+  "id": "b5pp-128",
+  "slice": "b5-pricing-pair",
+  "label": "the flag is read OUTSIDE the admit transaction (a revoke can fall between the check and the stamp)",
+  "file": "branches/pricing-admit.js",
+  "from": "  let admitted = false;\n  const r = await db.ref(NODE).transaction((cur) => {\n    admitted = isObj(cur) && cur.live === true;\n    if (!admitted) return cur;",
+  "to": "  const pre = (await db.ref(NODE).once('value')).val(); const admitted = isObj(pre) && pre.live === true;\n  const r = await db.ref(NODE).transaction((cur) => {\n    if (!admitted || !isObj(cur)) return cur;",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "R3"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-R3-ONE-TRANSACTION"
+  ]
+ },
+ {
+  "id": "b5pp-129",
+  "slice": "b5-pricing-pair",
+  "label": "a refused first pass ABORTS the admit transaction (decided on the empty cache, never on the database)",
+  "file": "branches/pricing-admit.js",
+  "from": "    if (!admitted) return cur;                                    // identity write — refused on the server's value",
+  "to": "    if (!admitted) return undefined;",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "the owner tool"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-LIVE-ADMITS"
+  ]
+ },
+ {
+  "id": "b5pp-130",
+  "slice": "b5-pricing-pair",
+  "label": "the admit passes on any node (the flag is not checked)",
+  "file": "branches/pricing-admit.js",
+  "from": "    admitted = isObj(cur) && cur.live === true;",
+  "to": "    admitted = isObj(cur);",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "R1:"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-R1-REFUSED"
+  ]
+ },
+ {
+  "id": "b5pp-131",
+  "slice": "b5-pricing-pair",
+  "label": "a later admission re-stamps the floor",
+  "file": "branches/pricing-admit.js",
+  "from": "    return isObj(cur.floor) ? cur : { ...cur, floor: { at } };    // create-once",
+  "to": "    return { ...cur, floor: { at } };",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "C4b"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-FLOOR-ONCE"
+  ]
+ },
+ {
+  "id": "b5pp-132",
+  "slice": "b5-pricing-pair",
+  "label": "the revoke does not report the floor (the tool cannot answer the rollback question)",
+  "file": "branches/pricing-admit.js",
+  "from": "  if (r.committed !== true) throw new Error('pricing_meta_revoke_uncommitted');\n  const v = r.snapshot.val();\n  return { live: isObj(v) && v.live === true, floor: isObj(v) && isObj(v.floor) };",
+  "to": "  if (r.committed !== true) throw new Error('pricing_meta_revoke_uncommitted');\n  const v = r.snapshot.val();\n  return { live: false, floor: false };",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "R2:"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-R2: the revoke"
+  ]
+ },
+ {
+  "id": "b5pp-133",
+  "slice": "b5-pricing-pair",
+  "label": "the revoke removes the floor",
+  "file": "branches/pricing-admit.js",
+  "from": "(cur) => ({ ...(isObj(cur) ? cur : {}), live: false }));",
+  "to": "() => ({ live: false }));",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "R4:"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-R4-FLOOR-STAYS"
+  ]
+ },
+ {
+  "id": "b5pp-134",
+  "slice": "b5-pricing-pair",
+  "label": "setting the flag removes the floor",
+  "file": "branches/pricing-admit.js",
+  "from": "(cur) => ({ ...(isObj(cur) ? cur : {}), live: true }));",
+  "to": "() => ({ live: true }));",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "R4:"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-SET-KEEPS-FLOOR"
+  ]
+ },
+ {
+  "id": "b5pp-135",
+  "slice": "b5-pricing-pair",
+  "label": "one branch's activation runs without the admit",
+  "file": "branches/branch-store.js",
+  "from": "    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n    if (plan.membership_to === 'member') {",
+  "to": "    if (plan.membership_to === 'member') {",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "R1:"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-R1-REFUSED"
+  ]
+ },
+ {
+  "id": "b5pp-136",
+  "slice": "b5-pricing-pair",
+  "label": "a brand activation runs without the admit",
+  "file": "branches/branch-store.js",
+  "from": "    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n    if (!(await renew(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write",
+  "to": "    if (!(await renew(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "R1:"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-R1-REFUSED: a brand activation is gated the same way"
+  ]
+ },
+ {
+  "id": "b5pp-137",
+  "slice": "b5-pricing-pair",
+  "label": "the floor is stamped AFTER the first effect write",
+  "file": "branches/branch-store.js",
+  "from": "    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n    if (plan.membership_to === 'member') {\n      const b = await txn(db, `brands/${brandId}`, (cur, stop) => {\n        const st = isObj(cur) && isObj(cur.locations) ? cur.locations[rid] : undefined;\n        if (st === 'member') return undefined;\n        if (st !== 'staged') return stop('membership_conflict');\n        const next = { ...cur, locations: { ...cur.locations, [rid]: 'member' }, projection_gen: (cur.projection_gen || 0) + 1 };\n        return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');\n      });\n      if (b.stop) return fail(db, op, callId, b.stop);\n      if (!(await renew(db, op, callId, clk, 'member'))) return LOST;\n    }\n",
+  "to": "    if (plan.membership_to === 'member') {\n      const b = await txn(db, `brands/${brandId}`, (cur, stop) => {\n        const st = isObj(cur) && isObj(cur.locations) ? cur.locations[rid] : undefined;\n        if (st === 'member') return undefined;\n        if (st !== 'staged') return stop('membership_conflict');\n        const next = { ...cur, locations: { ...cur.locations, [rid]: 'member' }, projection_gen: (cur.projection_gen || 0) + 1 };\n        return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');\n      });\n      if (b.stop) return fail(db, op, callId, b.stop);\n      if (!(await renew(db, op, callId, clk, 'member'))) return LOST;\n    }\n    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "R2:"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-R2-STAMP-FIRST"
+  ]
+ },
+ {
+  "id": "b5pp-138",
+  "slice": "b5-pricing-pair",
+  "label": "a RESUMED op with a saved plan skips the admit",
+  "file": "branches/branch-store.js",
+  "from": "      if (!(await renew(db, op, callId, clk, 'planned', plan))) return LOST;\n    }\n    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n",
+  "to": "      if (!(await renew(db, op, callId, clk, 'planned', plan))) return LOST;\n    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }\n    }\n",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "C5"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-C5-SAVED-PLAN-ADMITS"
+  ]
+ },
+ {
+  "id": "b5pp-139",
+  "slice": "b5-pricing-pair",
+  "label": "an op that was admitted admits AGAIN on resume (a revoke then abandons its effects)",
+  "file": "branches/branch-store.js",
+  "from": "  if (plan.admit === 'done') return null;\n  if (plan.admit !== 'pending') {",
+  "to": "  if (plan.admit !== 'pending' && plan.admit !== 'done') {",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "C1"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-C1-DONE-COMPLETES"
+  ]
+ },
+ {
+  "id": "b5pp-140",
+  "slice": "b5-pricing-pair",
+  "label": "the admission is not recorded on the op before its effects",
+  "file": "branches/branch-store.js",
+  "from": "  if (!(await renew(db, op, callId, clk, null, { ...plan, admit: 'done' }))) return LOST;\n  return null;",
+  "to": "  return null;",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "R2:"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-R2-STAMP-FIRST"
+  ]
+ },
+ {
+  "id": "b5pp-141",
+  "slice": "b5-pricing-pair",
+  "label": "a refused admission leaves the op record open",
+  "file": "branches/branch-store.js",
+  "from": "return fail(db, op, callId, 'pricing_meta_not_live', { retryable: true }); }",
+  "to": "return { ok: false, error: 'pricing_meta_not_live', retryable: true }; }",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "R1:"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-R1-REFUSED"
+  ]
+ },
+ {
+  "id": "b5pp-142",
+  "slice": "b5-pricing-pair",
+  "label": "a plan saved without an admission state is RELEASED",
+  "file": "branches/branch-store.js",
+  "from": "    return { ok: false, error: 'activation_plan_unadmitted' };",
+  "to": "    return fail(db, op, callId, 'activation_plan_unadmitted');",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "a saved plan"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-OLD-PLAN: the record STAYS"
+  ]
+ },
+ {
+  "id": "b5pp-143",
+  "slice": "b5-pricing-pair",
+  "label": "a plan saved without an admission state is admitted like a new one",
+  "file": "branches/branch-store.js",
+  "from": "  if (plan.admit !== 'pending') {\n    console.error('activation_plan_without_admit'",
+  "to": "  if (plan.admit === 'never') {\n    console.error('activation_plan_without_admit'",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "a saved plan"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-OLD-PLAN: effects unknown"
+  ]
+ },
+ {
+  "id": "b5pp-144",
+  "slice": "b5-pricing-pair",
+  "label": "the tool writes on a dry run",
+  "file": "tools/pricing-meta-live.js",
+  "from": "  if (action === 'status' || !apply) {",
+  "to": "  if (action === 'status') {",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "the owner tool"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-TOOL-DRY"
+  ]
+ },
+ {
+  "id": "b5pp-145",
+  "slice": "b5-pricing-pair",
+  "label": "the tool's revoke gate passes with a stamped floor",
+  "file": "tools/pricing-meta-live.js",
+  "from": "(s.live === false && s.floor === false) };",
+  "to": "(s.live === false) };",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "R2:"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-R2: the revoke"
+  ]
+ },
+ {
+  "id": "b5pp-146",
+  "slice": "b5-pricing-pair",
+  "label": "the release gate counts only brand activations",
+  "file": "tools/pricing-meta-live.js",
+  "from": "new Set(['activate', 'activate_brand'])",
+  "to": "new Set(['activate_brand'])",
+  "command": [
+   "node",
+   "branches/pricing-admit.test.js",
+   "a saved plan"
+  ],
+  "kills_with": [
+   "🔴 ADMIT-TOOL-OPEN"
+  ]
+ },
+ {
+  "id": "b5pp-147",
+  "slice": "b5-pricing-pair",
+  "label": "the deleted literal is back: computeServerTotal chooses byId by restaurant",
+  "file": "menu-pricing.js",
+  "from": "  const byId = extrasModel === 'qty';   // B5: the model the tables carry\n  let total = 0;",
+  "to": "  const byId = restaurantId === 'la_musa';\n  let total = 0;",
+  "command": [
+   "node",
+   "catalog/pricing-deletion.guard.test.js"
+  ],
+  "kills_with": [
+   "🔴 DEL-KEY-CHOICE"
+  ]
+ },
+ {
+  "id": "b5pp-148",
+  "slice": "b5-pricing-pair",
+  "label": "the deleted literal is back: summaryLines chooses byId by restaurant",
+  "file": "menu-pricing.js",
+  "from": "  const byId = extrasModel === 'qty';   // B5: the model the tables carry\n  const lines = [];",
+  "to": "  const byId = restaurantId === 'la_musa';\n  const lines = [];",
+  "command": [
+   "node",
+   "catalog/pricing-deletion.guard.test.js"
+  ],
+  "kills_with": [
+   "🔴 DEL-KEY-CHOICE"
+  ]
+ },
+ {
+  "id": "b5pp-149",
+  "slice": "b5-pricing-pair",
+  "label": "the deleted literal is back: the reorder recipe chooses byId by restaurant",
+  "file": "reorder-normalize.js",
+  "from": "  const byId = extrasModel === 'qty';   // B5: the model the tables carry — qty",
+  "to": "  const byId = restaurantId === 'la_musa';   // qty",
+  "command": [
+   "node",
+   "catalog/pricing-deletion.guard.test.js"
+  ],
+  "kills_with": [
+   "🔴 DEL-KEY-CHOICE"
+  ]
+ },
+ {
+  "id": "b5pp-150",
+  "slice": "b5-pricing-pair",
+  "label": "`defaultKeyMode` is back in the pricing module",
+  "file": "menu-pricing.js",
+  "from": "const MENU_BY_RESTAURANT = { x_pizza: X_PIZZA_MENU, la_musa: LA_MUSA_MENU };",
+  "to": "const MENU_BY_RESTAURANT = { x_pizza: X_PIZZA_MENU, la_musa: LA_MUSA_MENU };\nconst defaultKeyMode = (rid) => (MENU_BY_RESTAURANT[rid] === LA_MUSA_MENU ? 'id' : 'name');",
+  "command": [
+   "node",
+   "catalog/pricing-deletion.guard.test.js"
+  ],
+  "kills_with": [
+   "🔴 DEL-DEFAULT-KEY-MODE"
+  ]
+ },
+ {
+  "id": "b5pp-151",
+  "slice": "b5-pricing-pair",
+  "label": "the weekend gate falls back to a code list for one restaurant",
+  "file": "menu-pricing.js",
+  "from": "  const policy = known instanceof Set ? { known: true, keys: known } : WEEKEND_POLICY.readPublished((pricingMetaOfTables(tables) || {}).weekend_policy);",
+  "to": "  const policy = known instanceof Set ? { known: true, keys: known } : (WEEKEND_POLICY.readPublished((pricingMetaOfTables(tables) || {}).weekend_policy) || (restaurantId === 'x_pizza' ? { known: true, keys: X_PIZZA_WEEKEND_ONLY } : null));",
+  "command": [
+   "node",
+   "catalog/pricing-deletion.guard.test.js"
+  ],
+  "kills_with": [
+   "🔴 DEL-KEY-CHOICE"
+  ]
+ },
+ {
+  "id": "b5pp-152",
+  "slice": "b5-pricing-pair",
+  "label": "the catalog gate falls back to a code weekend list for one restaurant",
+  "file": "catalog/menu-gates.js",
+  "from": "weekend: weekendAuthored ? weekendOnlyKeysFrom(restaurantId, built) : (weekendStated ? new Set() : null),",
+  "to": "weekend: weekendAuthored ? weekendOnlyKeysFrom(restaurantId, built) : (weekendStated ? new Set() : (restaurantId === 'x_pizza' ? X_PIZZA_WEEKEND_ONLY : null)),",
+  "command": [
+   "node",
+   "catalog/pricing-deletion.guard.test.js"
+  ],
+  "kills_with": [
+   "🔴 DEL-KEY-CHOICE"
+  ]
+ },
+ {
+  "id": "b5pp-153",
+  "slice": "b5-pricing-pair",
+  "label": "a RENAMED replacement: the pair resolver picks a mode for an unstated version by restaurant",
+  "file": "catalog/pricing-meta.js",
+  "from": "const MISSING = (why) => ({ missing: true, why });",
+  "to": "const MISSING = (why) => ({ missing: true, why });\nconst fallbackFor = (brandId) => (brandId === 'tb_new' ? { key_mode: 'id', extras_model: 'qty' } : null);",
+  "command": [
+   "node",
+   "catalog/pricing-deletion.guard.test.js"
+  ],
+  "kills_with": [
+   "🔴 DEL-KEY-CHOICE"
+  ]
+ },
+ {
+  "id": "b5pp-154",
+  "slice": "b5-pricing-pair",
+  "label": "the pricing module reads the code seed's pair",
+  "file": "menu-pricing.js",
+  "from": "const MENU_BY_RESTAURANT = { x_pizza: X_PIZZA_MENU, la_musa: LA_MUSA_MENU };",
+  "to": "const MENU_BY_RESTAURANT = { x_pizza: X_PIZZA_MENU, la_musa: LA_MUSA_MENU };\nconst seedPairFor = (r) => require('./catalog/form-menu-source').codeSeedPairOf(r);",
+  "command": [
+   "node",
+   "catalog/pricing-deletion.guard.test.js"
+  ],
+  "kills_with": [
+   "🔴 DEL-SEED-PAIR-READERS"
+  ]
+ },
+ {
+  "id": "b5pp-155",
+  "slice": "b5-pricing-pair",
+  "label": "a serving module names a seeded restaurant again",
+  "file": "catalog/pricing-carriers.js",
+  "from": "  const agree = carriers.every((c) => c.pair && c.policy) &&",
+  "to": "  const agree = carriers.every((c) => c.pair && c.policy && c.version !== 'la_musa') &&",
+  "command": [
+   "node",
+   "catalog/pricing-deletion.guard.test.js"
+  ],
+  "kills_with": [
+   "🔴 DEL-SERVING-CLEAN"
+  ]
+ },
+ {
+  "id": "b5pp-156",
+  "slice": "b5-pricing-pair",
+  "label": "the public menu serves a version that states no valid pair",
+  "file": "catalog/public-menu.js",
+  "from": "    if (pair.missing) fail('public_menu_unavailable', `${restaurantId}: the version states no pricing pair (${pair.why})`); }",
+  "to": "    void pair; }",
+  "command": [
+   "node",
+   "catalog/pricing-pair-unserved.test.js"
+  ],
+  "kills_with": [
+   "🔴 PM-NO-PAIR"
+  ]
+ },
+ {
+  "id": "b5pp-157",
+  "slice": "b5-pricing-pair",
+  "label": "the public menu checks only the key mode (a version without an extras model is served)",
+  "file": "catalog/public-menu.js",
+  "from": "resolvePricingMeta({ record: { key_mode: menu.keyMode, extras_model: menu.extrasModel } });\n    if (pair.missing)",
+  "to": "resolvePricingMeta({ record: { key_mode: menu.keyMode, extras_model: menu.extrasModel || 'count_once' } });\n    if (pair.missing)",
+  "command": [
+   "node",
+   "catalog/pricing-pair-unserved.test.js"
+  ],
+  "kills_with": [
+   "🔴 PM-NO-PAIR"
+  ]
+ },
+ {
+  "id": "b5pp-158",
+  "slice": "b5-pricing-pair",
+  "label": "the pricing resolver hands out tables of a version that states no valid pair",
+  "file": "catalog/pricing-tables.js",
+  "from": "    if (!r.missing) return;\n    fire('pricing_mode_missing'",
+  "to": "    if (!r.missing || r.missing) return;\n    fire('pricing_mode_missing'",
+  "command": [
+   "node",
+   "catalog/pricing-pair-unserved.test.js"
+  ],
+  "kills_with": [
+   "🔴 PM-NO-PAIR-PRICING"
+  ]
+ },
+ {
+  "id": "b5pp-159",
+  "slice": "b5-pricing-pair",
+  "label": "a version is published without its pricing pair",
+  "file": "catalog/catalog-publish.js",
+  "from": "    if (!shape.ok) throw new Error(`${shape.error}: ${rid} — a version is published only with its pricing pair (key_mode + extras_model)`);",
+  "to": "    void shape;",
+  "command": [
+   "node",
+   "catalog/pricing-pair-publish.test.js"
+  ],
+  "kills_with": [
+   "🔴 PUB-STRICT"
+  ]
+ },
+ {
+  "id": "b5pp-160",
+  "slice": "b5-pricing-pair",
+  "label": "the publication check accepts the pre-migration shape (not strict)",
+  "file": "catalog/catalog-publish.js",
+  "from": "extras_model: input && input.extras_model }, { strict: true });\n    if (!shape.ok) throw",
+  "to": "extras_model: input && input.extras_model }, { strict: false });\n    if (!shape.ok) throw",
+  "command": [
+   "node",
+   "catalog/pricing-pair-publish.test.js"
+  ],
+  "kills_with": [
+   "🔴 PUB-STRICT"
+  ]
+ },
+ {
+  "id": "b5pp-161",
+  "slice": "b5-pricing-pair",
+  "label": "a version is published without a stated weekend policy",
+  "file": "catalog/catalog-publish.js",
+  "from": "    if (weekendPolicy === undefined) throw new Error(`weekend_policy_required: ${rid} — a version is published only with its weekend policy stated`); }",
+  "to": "    void weekendPolicy; }",
+  "command": [
+   "node",
+   "catalog/pricing-pair-publish.test.js"
+  ],
+  "kills_with": [
+   "🔴 PUB-POLICY-DERIVED"
+  ]
+ },
+ {
+  "id": "b5pp-162",
+  "slice": "b5-pricing-pair",
+  "label": "a rollback restores a target whose record has no pair",
+  "file": "catalog/catalog-publish.js",
+  "from": "    if (require('./pricing-meta').resolvePricingMeta({ record: { key_mode: targetDocs.keyMode, extras_model: targetPricing.extras_model } }).missing || !require('./weekend-policy').readPublished(targetPricing.weekend_policy)) {",
+  "to": "    if (!require('./weekend-policy').readPublished(targetPricing.weekend_policy)) {",
+  "command": [
+   "node",
+   "catalog/pricing-pair-publish.test.js"
+  ],
+  "kills_with": [
+   "🔴 RB-TARGET-PRE-MIGRATION"
+  ]
+ },
+ {
+  "id": "b5pp-163",
+  "slice": "b5-pricing-pair",
+  "label": "a rollback restores a target whose record has no weekend policy",
+  "file": "catalog/catalog-publish.js",
+  "from": "    if (require('./pricing-meta').resolvePricingMeta({ record: { key_mode: targetDocs.keyMode, extras_model: targetPricing.extras_model } }).missing || !require('./weekend-policy').readPublished(targetPricing.weekend_policy)) {",
+  "to": "    if (require('./pricing-meta').resolvePricingMeta({ record: { key_mode: targetDocs.keyMode, extras_model: targetPricing.extras_model } }).missing) {",
+  "command": [
+   "node",
+   "catalog/pricing-pair-publish.test.js"
+  ],
+  "kills_with": [
+   "🔴 RB-TARGET-PRE-MIGRATION"
+  ]
+ },
+ {
+  "id": "b5pp-164",
+  "slice": "b5-pricing-pair",
+  "label": "the migrate tool publishes a pair of its own instead of the live version's",
+  "file": "tools/migrate-menu-structure.js",
+  "from": "structure: preview.structure, key_mode: preview.record && preview.record.key_mode, extras_model: preview.record && preview.record.extras_model }));",
+  "to": "structure: preview.structure, key_mode: preview.record && preview.record.key_mode, extras_model: 'count_once' }));",
+  "command": [
+   "node",
+   "tools/migrate-menu-structure-publish.test.js"
+  ],
+  "kills_with": [
+   "🔴 MIG-TOOL-PAIR"
+  ]
+ },
+ {
+  "id": "b5pp-165",
+  "slice": "b5-pricing-pair",
+  "label": "the migrate tool fills in a missing model (a pre-migration version is republished)",
+  "file": "tools/migrate-menu-structure.js",
+  "from": "structure: preview.structure, key_mode: preview.record && preview.record.key_mode, extras_model: preview.record && preview.record.extras_model }));",
+  "to": "structure: preview.structure, key_mode: preview.record && preview.record.key_mode, extras_model: (preview.record && preview.record.extras_model) || (preview.record && preview.record.key_mode === 'id' ? 'qty' : 'count_once') }));",
+  "command": [
+   "node",
+   "tools/migrate-menu-structure-publish.test.js"
+  ],
+  "kills_with": [
+   "🔴 MIG-TOOL-NO-PAIR"
+  ]
+ },
+ {
+  "id": "b5pp-166",
+  "slice": "b5-pricing-pair",
+  "label": "the canonical binding ignores the key mode it is handed (keys by a fixed mode)",
+  "file": "catalog/canonical-binding.js",
+  "from": "  const norm = normalizeCartForFingerprint(items, rid, keyMode);  // the legacy normalization, unchanged",
+  "to": "  const norm = normalizeCartForFingerprint(items, rid, 'name');",
+  "command": [
+   "node",
+   "catalog/pricing-pair-third.test.js"
+  ],
+  "kills_with": [
+   "🔴 THIRD-BINDING-MODE"
+  ]
+ },
+ {
+  "id": "b5pp-167",
+  "slice": "b5-pricing-pair",
+  "label": "the canonical binding falls back to a mode when none is handed",
+  "file": "catalog/canonical-binding.js",
+  "from": "  const norm = normalizeCartForFingerprint(items, rid, keyMode);  // the legacy normalization, unchanged",
+  "to": "  const norm = normalizeCartForFingerprint(items, rid, keyMode || 'name');",
+  "command": [
+   "node",
+   "catalog/pricing-pair-third.test.js"
+  ],
+  "kills_with": [
+   "🔴 THIRD-BINDING-NO-DEFAULT"
+  ]
+ },
+ {
+  "id": "b5pp-168",
+  "slice": "b5-pricing-pair",
+  "label": "chargeOnlineOrder binds without the pricing tables' key mode",
+  "file": "index.js",
+  "from": "redemption: redemptionResolved, rid: restaurantId, context: contextOfTables(pricingTables), keyMode: keyModeOfTables(pricingTables),\n    schedExtra: [isScheduled ?",
+  "to": "redemption: redemptionResolved, rid: restaurantId, context: contextOfTables(pricingTables), keyMode: 'name',\n    schedExtra: [isScheduled ?",
+  "command": [
+   "node",
+   "catalog/pricing-pair-third.test.js"
+  ],
+  "kills_with": [
+   "🔴 THIRD-BINDING-CALLERS"
   ]
  }
 ]

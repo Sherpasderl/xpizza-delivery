@@ -88,6 +88,7 @@ const PORTAL_GRAPH_LOCAL = [
   'catalog/reserved-keys.js',               // S1c: the add-only reserved-key set (pure), via catalog-publish.js
   'catalog/reward-icons.js',                // plan 4 r3 §8.1: the closed reward_icon set, via source-store.js (a frozen list; no I/O)
   'catalog/seed-catalog-core.js', 'catalog/source-store.js',
+  'catalog/weekend-policy.js',              // B5 commit B: the weekend verdict's pure rule (requires nothing), loaded with menu-pricing.js
   'factura/eligibility.js',                 // usesPlatformFactura (getEditableCatalog's fiscal capability) — pure
   'index.js',                               // the entry: only its early branch runs
   'lib/admin.js', 'lib/payment-alert.js',   // the shared Admin app + the publish alarm

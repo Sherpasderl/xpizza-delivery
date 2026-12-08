@@ -847,6 +847,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     await owner(w.db, 'tb_marca', 'ownerMM');
     await w.db.ref(`restaurants/${zeta}/handhelds/h1`).set({ kind: 'handheld', last_seen: T });
     await w.db.ref('menus/tb_marca').set({ published: true });
+    await require('../test/_pricing-live').live(w.db);   // B5: after the pricing migration — the activation flag is set (the real writer)
     const act = await S.activateBrand(w.db, { brandId: 'tb_marca', open: [zeta], now: ++T, clock: () => T, readers: portalReaders(w.db, 'tb_marca') });
     assert.strictEqual(act.ok, true, `🔴 ${L}: the first activation of a brand carrying the marker SUCCEEDS (the marker is removed in the activation's own write): ${JSON.stringify(act)}`);
     assert.deepStrictEqual([w.db.get('brands/tb_marca/founding_rid'), (await marks()).map((m) => m[2])], [null, [false, false]], `🔴 ${L}: gone at the first activation`);

@@ -81,6 +81,7 @@ const NOW = 1_800_000_000_000;
     // (Codex #633 P1) the seed refuses while any brand lock is unreadable or unexpired — the N-section probe at brand_ops/tb_n is not a
     // lock: it steps aside for the seed and is put back, as it was
     const probe = (await db.ref('brand_ops/tb_n').once('value')).val(); await db.ref('brand_ops/tb_n').remove();
+    await require('./_pricing-live').live(db);   // B5: after the pricing migration — the activation flag is set (the real writer)
     await require('./_seed-id-claims').seedIdClaims(db); await db.ref('brand_ops/tb_n').set(probe);   // G7a A0: the owner's REAL id-claim seed over the world as it stands (tb_brand, tb_norte, leg_x …), before the first create
     const input = { brand_id: 'tb_brand', location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20 };
     out = { draft: await S.createDraft(db, { input, opId: 'w1', callerUid: 'own', now: NOW }) };

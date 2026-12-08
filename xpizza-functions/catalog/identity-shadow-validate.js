@@ -40,14 +40,14 @@ function withTimeout(promise, ms) {
    minted with and the D1 overlay served with. Re-deriving it here (`extra.name || extra.id`, say)
    would produce a key the registry never wrote, and every line would come back `unregistered_key`:
    a validator manufacturing the anomaly it was built to detect. */
-function occurrencesOf(rid, items) {
+function occurrencesOf(rid, items, keyMode) {
   const out = [];
   (Array.isArray(items) ? items : []).forEach((line, i) => {
     if (!line || typeof line !== 'object') return;
-    out.push({ line: i, kind: 'dish', key: keyOf(rid, line), claimedId: line.dish_id });
+    out.push({ line: i, kind: 'dish', key: keyOf(rid, line, keyMode), claimedId: line.dish_id });
     (Array.isArray(line.extras) ? line.extras : []).forEach((ex) => {
       if (!ex || typeof ex !== 'object') return;
-      out.push({ line: i, kind: 'extra', key: keyOf(rid, ex), claimedId: ex.extra_id });
+      out.push({ line: i, kind: 'extra', key: keyOf(rid, ex, keyMode), claimedId: ex.extra_id });
     });
   });
   return out;
@@ -61,7 +61,7 @@ function occurrencesOf(rid, items) {
    dangerous precisely because it read as reassurance: the cash path was relying on it and was one
    synchronous throw away from failing an order that had already been written. startShadowCheck below
    is what actually closes that, and both call sites go through it. */
-async function shadowValidateIds(fs, rid, items, { internalTimeoutMs = SHADOW_INTERNAL_TIMEOUT_MS } = {}) {
+async function shadowValidateIds(fs, rid, items, { internalTimeoutMs = SHADOW_INTERNAL_TIMEOUT_MS, keyMode } = {}) {
   const empty = { mismatches: [], checked: 0, resolved: 0, absent: 0, status: 'ok' };
   /* 🔴 HOISTED SO A FAILURE CAN STILL REPORT WHAT IT WAS TRYING TO CHECK. The liveness signal for a
      broken validator is `checked > 0` with `resolved == 0` — that is exactly the shape the
@@ -71,7 +71,7 @@ async function shadowValidateIds(fs, rid, items, { internalTimeoutMs = SHADOW_IN
   let checked = 0;
   let absentCount = 0;
   try {
-    const occ = occurrencesOf(rid, items);
+    const occ = occurrencesOf(rid, items, keyMode);
 
     /* Occurrences with no id are ABSENT: skipped, counted, and NEVER read for. A menu served before
        the backfill — or during a D1 overlay failure, which serves id-less by design — produces a cart

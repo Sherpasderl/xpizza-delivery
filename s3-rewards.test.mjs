@@ -52,7 +52,7 @@ async function published(rid, source) {
   const db = makeDb();
   const { inputs, built } = buildSourceCandidate(rid, source);
   await quiet(() => publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 's3r',
-    ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }) }, { expected: { activeVersionId: null } }));
+    ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.extras_model == null ? {} : { extras_model: built.extras_model }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }) }, { expected: { activeVersionId: null } }));
   const m = await quiet(() => buildPublicMenu(db, rid, { known: KNOWN, isActive: async () => true }));
   const reader = createCatalogReader({ getRestaurantDocs: (r) => CF.getRestaurantDocs(db, r) });
   const tables = await createPricingResolver({ reader, alarm: () => {} }).getPricingTables(rid);

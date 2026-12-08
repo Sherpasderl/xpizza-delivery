@@ -61,8 +61,10 @@ const CODE = SRC.split('\n').map((l) => l.replace(/^\s*\/\/.*$/, '')).join('\n')
   const calls = [...CODE.matchAll(/weekendOnlyViolation\(([^)]*)\)/g)].map((m) => m[1]);
   assert.strictEqual(calls.length, 2, `index.js must have exactly the 2 known intake sites (found ${calls.length}) — a new one would need wiring too`);
   for (const args of calls) {
-    assert.strictEqual(args.split(',').length, 4, `every call site must pass the catalog key set — found: weekendOnlyViolation(${args})`);
-    assert.ok(/weekendKeys\s*$/.test(args.trim()), `the 4th argument must be the resolved catalog set — found: weekendOnlyViolation(${args})`);
+    const parts = args.split(',').map((x) => x.trim());
+    assert.strictEqual(parts.length, 5, `every call site must pass the catalog key set AND the tables that priced the request — found: weekendOnlyViolation(${args})`);
+    assert.strictEqual(parts[3], 'weekendKeys', `the 4th argument must be the resolved catalog set — found: weekendOnlyViolation(${args})`);
+    assert.strictEqual(parts[4], 'pricingTables', `the 5th argument must be the handler's ONE resolved table set (B5: the policy when the gate read knows nothing) — found: weekendOnlyViolation(${args})`);
   }
   // 1D add-product A §0b.1: both sites now resolve ONE intake snapshot (the weekend set + the known-key membership)
   // from the gate reader, per request, and take the weekend set from THAT snapshot. intakeGatesFor's weekend answer is

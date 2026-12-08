@@ -30,7 +30,7 @@ const CASES = {
   'xpizza-orders': { X: 2, Y: 19, extra: (w) => w.toggleDetailExtra('e4', 2, 0), extraId: 'e4', dishKey: (d) => d.name, extraKey: (e) => e.name },
   'la-musa-orders': { X: 'dimsum_02', Y: 'dimsum_05', extra: (w) => w.chgDetailExtra('rice_white', 'dimsum_02', 1), extraId: 'rice_white', dishKey: (d) => String(d.id), extraKey: (e) => String(e.id) },
 };
-const tablesOf = (rid, menu, c) => ({ restaurantId: rid, menu: Object.fromEntries(menu.dishes.map((d) => [c.dishKey(d), d.price])), extras: Object.fromEntries((menu.extras || []).map((e) => [c.extraKey(e), e.price])) });
+const tablesOf = (rid, menu, c) => require('./test/_code-tables').seedPair({ restaurantId: rid, menu: Object.fromEntries(menu.dishes.map((d) => [c.dishKey(d), d.price])), extras: Object.fromEntries((menu.extras || []).map((e) => [c.extraKey(e), e.price])) });   // B5: the code seed's pair on the served tables
 
 function respondWith(w, rid, getMenu, c, sent) {
   w.__respond = (url, init) => {

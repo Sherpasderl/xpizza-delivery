@@ -15,6 +15,7 @@ const P = require('../ratings/aggregate-producer');
 const { rateOrderCore } = require('../ratings/rate-order');
 const { stampRatingFulfilment } = require('../ratings/rating-fulfilment');
 const { buildCreateOrderUpdates, attachCustomerAttribution } = require(path.join(FN, 'create-order-build'));
+const { publishedTables } = require(path.join(FN, 'test/_published-tables'));   // B5: tables as production serves them (the real publisher + resolver)
 
 const HOUR = 3600e3;
 const at = (day, h) => P.dayRange(day)[0] + h * HOUR;          // HN wall clock
@@ -49,7 +50,7 @@ async function rated(db, rid, day, stars) {
       fields: { customer_name: 'Ana', customer_phone: `5049${String(1000000 + seq).slice(-7)}`, items_text: '1x', notes: '', payment_method: 'cash' },
       hubSnap: { hub_lat: 1, hub_lng: 2, restaurant_name: 'R', restaurant_phone: '1' }, restaurantId: rid,
       priceBreakdown: { total_cents: 30000, subtotal_cents: 26087, tax_cents: 3913 }, facturaPriced: { items: null }, cashTenderedCents: 30000 });
-    attachCustomerAttribution(u, id, uid, { now: t, total: 300, orderType: 'pickup', items_text: '1x', restaurantId: rid, items: [{ name: 'x', qty: 1 }] });
+    attachCustomerAttribution(u, id, uid, { now: t, total: 300, orderType: 'pickup', items_text: '1x', restaurantId: rid, items: [{ name: 'x', qty: 1 }], tables: await publishedTables(rid) });
     await db.ref().update(u);
     db.set(`orders/${id}/status`, 'delivered');
     await stampRatingFulfilment(db, { orderId: id, status: 'delivered', eventTime: t });   // reviews v2 S3: the stamp takes the EVENT's time

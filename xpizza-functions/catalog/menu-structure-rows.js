@@ -31,9 +31,9 @@ function applyBootstrapRows(rid, { items, extras }) {
 // The bootstrap's RECORD SET for literal-parity pins: the form's MENU / EXTRAS literal records with the reviewed rows applied
 // (deep copies; the literals are not touched). Keys through the one keying convention (lazy: form-menu-source requires this file).
 function withBootstrapRows(rid, { dishes = [], extras = [] } = {}) {
-  const { pricingKeyOf, extrasKeyOf } = require('./form-menu-source');
+  const { pricingKeyOf, extrasKeyOf, codeSeedPairOf } = require('./form-menu-source'); const km = codeSeedPairOf(rid).key_mode;   // B5: the reviewed rows are code-seed data — keyed by the seed's pair
   const d = JSON.parse(JSON.stringify(dishes)); const e = JSON.parse(JSON.stringify(extras));
-  applyBootstrapRows(rid, { items: d.map((x) => ({ key: pricingKeyOf(rid, x), display: x })), extras: e.map((x) => ({ key: extrasKeyOf(rid, x), display: x })) });
+  applyBootstrapRows(rid, { items: d.map((x) => ({ key: pricingKeyOf(rid, x, km), display: x })), extras: e.map((x) => ({ key: extrasKeyOf(rid, x, km), display: x })) });
   return { dishes: d, extras: e };
 }
 
@@ -44,13 +44,13 @@ function withBootstrapRows(rid, { dishes = [], extras = [] } = {}) {
 function premigrationGaps(rid, body) {
   const rows = rowsFor(rid);
   if (!rows || !isObj(body)) return [];
-  const { pricingKeyOf, extrasKeyOf } = require('./form-menu-source');
+  const { pricingKeyOf, extrasKeyOf, codeSeedPairOf } = require('./form-menu-source'); const km = codeSeedPairOf(rid).key_mode;   // B5: the reviewed rows are code-seed data — keyed by the seed's pair
   const gaps = [];
   for (const f of Object.keys(rows.structure || {})) if (body[f] === undefined) gaps.push(f);
   for (const [coll, keyOf, bodyColl] of [['items', pricingKeyOf, 'dishes'], ['extras', extrasKeyOf, 'extras']]) {
     const list = Array.isArray(body[bodyColl]) ? body[bodyColl] : [];
     for (const [key, row] of Object.entries(rows[coll] || {})) {
-      const rec = list.find((r) => isObj(r) && String(keyOf(rid, r)) === key);
+      const rec = list.find((r) => isObj(r) && String(keyOf(rid, r, km)) === key);
       if (!rec) continue;
       for (const f of Object.keys((row && row.display) || {})) if (rec[f] === undefined) gaps.push(`${bodyColl}[${key}].${f}`);
     }

@@ -1,5 +1,6 @@
 'use strict';
 // Portal 2a Task 5 — the WEEKEND GATE sourced from the catalog, not a static code Set.
+// B5 commit B: the static code Set is DELETED. An unknown policy is never «today's list»: it is the tables' published policy, else a refusal.
 // Run: node catalog/menu-gates.test.js
 //
 // MONEY-ADJACENT: this is a PRE-CHARGE gate. It decides whether an order is accepted at all, so its
@@ -8,7 +9,8 @@
 // yesterday's menu after a portal change, which is the silent-drift landmine this phase exists to kill.
 const assert = require('assert');
 const { createGateReader, weekendOnlyKeysFrom } = require('./menu-gates');
-const { weekendOnlyViolation, X_PIZZA_WEEKEND_ONLY } = require('../menu-pricing');
+const { weekendOnlyViolation } = require('../menu-pricing');
+const { codeTables, withWeekend } = require('../test/_code-tables');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
 const { sourceToBuildInputs } = require('./source-store');
 const { buildCatalogV2 } = require('./form-menu-source');
@@ -24,73 +26,93 @@ const MON = Date.UTC(2026, 8, 7, 18, 0, 0);   // a Monday in Honduras (UTC-6)
 const SAT = Date.UTC(2026, 8, 12, 18, 0, 0);  // a Saturday
 const builtFor = (rid, mutate) => {
   const s = buildSourceFromCode(rid); if (mutate) mutate(s);
-  const { priceTable, formData } = sourceToBuildInputs(s);
-  return buildCatalogV2(rid, { formData, priceTable });
+  const { priceTable, formData, keyMode } = sourceToBuildInputs(s);
+  return buildCatalogV2(rid, { formData, priceTable, keyMode });
 };
 
-// ── (a) IDENTICAL VERDICT while store == code ─────────────────────────────────────────────────
+// B5 commit B: the code holds NO weekend list. What is weekend-only comes from the catalog alone: the gate read's own set, or —
+// when that read knows nothing — the policy the pricing tables carry from the version they were built from. Unknown from both ⇒
+// a weekday order is refused (retryable), never accepted and never judged by a list in code.
+const viol = (items, rid, ms, known, tables) => weekendOnlyViolation(items, rid, ms, known, tables);
+const T = (rid) => codeTables(rid);                                   // tables with the pair, NO weekend policy (unknown)
+const REFUSED = { refused: 'menu_updating' };
+// the expected set, derived independently of the module under test: every dish whose category is a weekend-only category
+const expectedWeekend = (built) => built.items.filter((i) => (built.structure.weekend_only_cats || []).includes(i.display.cat)).map((i) => i.key).sort();
+
+// ── (a) THE CATALOG'S OWN SET ──────────────────────────────────────────────────────────────────
 {
-  const keys = weekendOnlyKeysFrom('x_pizza', builtFor('x_pizza'));
-  assert.deepStrictEqual([...keys].sort(), [...X_PIZZA_WEEKEND_ONLY].sort(),
-    'the catalog-derived weekend-only set must equal the static code set exactly');
-  ok(`store == code: the catalog-derived weekend set equals X_PIZZA_WEEKEND_ONLY exactly (${keys.size} items)`);
-  // and item-by-item through the real predicate, on a weekday AND a weekend
   const built = builtFor('x_pizza');
+  const keys = weekendOnlyKeysFrom('x_pizza', built);
+  assert.ok(keys.size > 0 && keys.has('Margherita NY'), 'premise: the seeded catalog restricts something');
+  assert.deepStrictEqual([...keys].sort(), expectedWeekend(built), 'the derived set is exactly the dishes of the weekend-only categories');
+  ok(`the catalog-derived weekend set is exactly the dishes of its weekend-only categories (${keys.size} items)`);
   for (const it of built.items) {
-    for (const [label, ms] of [['weekday', MON], ['weekend', SAT]]) {
-      const codeVerdict = weekendOnlyViolation([{ name: it.key }], 'x_pizza', ms);
-      const storeVerdict = weekendOnlyViolation([{ name: it.key }], 'x_pizza', ms, weekendOnlyKeysFrom('x_pizza', built));
-      assert.strictEqual(storeVerdict, codeVerdict, `${it.key} on a ${label}: store-sourced verdict must equal code-sourced`);
-    }
+    const restricted = keys.has(it.key);
+    assert.deepStrictEqual(viol([{ name: it.key }], 'x_pizza', MON, keys, T('x_pizza')), { violation: restricted ? it.key : null }, `${it.key} on a weekday`);
+    assert.deepStrictEqual(viol([{ name: it.key }], 'x_pizza', SAT, keys, T('x_pizza')), { violation: null }, `${it.key} on a weekend`);
   }
-  ok(`store == code: identical verdict for all ${built.items.length} x_pizza items × weekday and weekend`);
-  // Absolute, not comparative: the RULE itself. Blocked Monday, allowed Saturday.
-  const ny = [...weekendOnlyKeysFrom('x_pizza', built)][0];
-  assert.strictEqual(weekendOnlyViolation([{ name: ny }], 'x_pizza', MON, weekendOnlyKeysFrom('x_pizza', built)), ny, 'a weekend-only item is BLOCKED on a Monday');
-  assert.strictEqual(weekendOnlyViolation([{ name: ny }], 'x_pizza', SAT, weekendOnlyKeysFrom('x_pizza', built)), null, 'and ALLOWED on a Saturday — the rule, not just parity with the old path');
-  ok('the weekend rule itself still holds through the injected set: blocked Mon, allowed Sat');
-  // la_musa has no weekend gate — must stay a no-op, not become one by accident
-  assert.strictEqual(weekendOnlyViolation([{ id: 'dimsum_01' }], 'la_musa', MON, weekendOnlyKeysFrom('la_musa', builtFor('la_musa'))), null);
-  assert.strictEqual(weekendOnlyKeysFrom('la_musa', builtFor('la_musa')).size, 0, 'la_musa has no weekend-only categories');
-  ok('la_musa: still a no-op (no weekend categories) — the gate stays x_pizza-scoped');
+  ok(`every one of the ${built.items.length} dishes: blocked on a weekday exactly when its category is weekend-only; never on a weekend`);
+  // la_musa states its policy and lists nothing: a KNOWN «none», not an unknown
+  const lm = builtFor('la_musa');
+  assert.strictEqual(weekendOnlyKeysFrom('la_musa', lm).size, 0, 'la_musa has no weekend-only categories');
+  assert.deepStrictEqual(viol([{ id: 'dimsum_01' }], 'la_musa', MON, weekendOnlyKeysFrom('la_musa', lm), T('la_musa')), { violation: null });
+  ok('a restaurant with no weekend-only category: nothing is restricted');
 }
 
 // ── (b) A STORE EDIT MUST FLIP ENFORCEMENT — the whole point ───────────────────────────────────
 {
-  // Move the gate to a category that today has NO weekend restriction: every 'individual' pizza
-  // becomes weekend-only and the NY ones become always-available. A static set cannot do this.
   const edited = builtFor('x_pizza', (s) => { s.structure.weekend_only_cats = ['individual']; });
   const keys = weekendOnlyKeysFrom('x_pizza', edited);
   assert.ok(keys.has('Margherita'), 'a store edit makes an individual pizza weekend-only');
   assert.ok(!keys.has('Margherita NY'), 'and releases the NY ones');
-  assert.strictEqual(weekendOnlyViolation([{ name: 'Margherita' }], 'x_pizza', MON, keys), 'Margherita', 'the edit is ENFORCED on a weekday');
-  assert.strictEqual(weekendOnlyViolation([{ name: 'Margherita NY' }], 'x_pizza', MON, keys), null, 'and the old restriction is lifted');
-  // the static code path would have done the exact opposite — that is the drift being eliminated
-  assert.strictEqual(weekendOnlyViolation([{ name: 'Margherita' }], 'x_pizza', MON), null, 'the STATIC path ignores the edit (yesterday\'s menu)');
-  assert.strictEqual(weekendOnlyViolation([{ name: 'Margherita NY' }], 'x_pizza', MON), 'Margherita NY', 'and keeps enforcing the old one');
-  ok('store edit FLIPS enforcement both ways — and the static path demonstrably does not (the drift this kills)');
+  assert.deepStrictEqual(viol([{ name: 'Margherita' }], 'x_pizza', MON, keys, T('x_pizza')), { violation: 'Margherita' }, 'the edit is ENFORCED on a weekday');
+  assert.deepStrictEqual(viol([{ name: 'Margherita NY' }], 'x_pizza', MON, keys, T('x_pizza')), { violation: null }, 'and the old restriction is lifted');
+  ok('a store edit flips enforcement both ways');
 }
 {
-  // Removing the gate entirely must release everything.
   const none = weekendOnlyKeysFrom('x_pizza', builtFor('x_pizza', (s) => { s.structure.weekend_only_cats = []; }));
   assert.strictEqual(none.size, 0);
-  assert.strictEqual(weekendOnlyViolation([{ name: 'Margherita NY' }], 'x_pizza', MON, none), null, 'clearing the gate releases everything');
+  assert.deepStrictEqual(viol([{ name: 'Margherita NY' }], 'x_pizza', MON, none, T('x_pizza')), { violation: null }, 'clearing the gate releases everything');
   ok('clearing weekend_only_cats releases every item (the gate is data, not code)');
 }
 
-// ── FALLBACK: a reader failure must preserve TODAY's behaviour, never open the gate ────────────
+// ── (c) THE VERDICT WHEN THE GATE READ KNOWS NOTHING: the tables' own published policy, else refuse ──
+{
+  const NY = ['Margherita NY'];
+  const pol = withWeekend('x_pizza', NY);
+  assert.deepStrictEqual(viol([{ name: 'Margherita NY' }], 'x_pizza', MON, null, pol), { violation: 'Margherita NY' }, 'the tables\' policy enforces on a weekday');
+  assert.deepStrictEqual(viol([{ name: 'Margherita' }], 'x_pizza', MON, null, pol), { violation: null });
+  assert.deepStrictEqual(viol([{ name: 'Margherita NY' }], 'x_pizza', SAT, null, pol), { violation: null });
+  assert.deepStrictEqual(viol([{ name: 'Margherita NY' }], 'x_pizza', MON, null, withWeekend('x_pizza', [])), { violation: null }, 'a published «none» is known');
+  for (const [label, tables] of [['no policy on the tables', T('x_pizza')], ['no tables', null], ['no tables (undefined)', undefined]]) {
+    for (const name of ['Margherita NY', 'Margherita']) assert.deepStrictEqual(viol([{ name }], 'x_pizza', MON, null, tables), REFUSED, `🔴 ${label}: a weekday order is refused, whatever it holds (${name})`);
+    assert.deepStrictEqual(viol([{ name: 'Margherita NY' }], 'x_pizza', SAT, null, tables), { violation: null }, `${label}: Fri–Sun nothing is restricted, so it proceeds`);
+  }
+  // the gate read's own answer wins over the tables' policy (it is the fresher read)
+  assert.deepStrictEqual(viol([{ name: 'Margherita NY' }], 'x_pizza', MON, new Set(), pol), { violation: null }, 'a known set from the gate read wins');
+  // a malformed «known» is not knowledge: it falls to the tables' policy and, with none, refuses — it never throws
+  for (const bad of [Promise.resolve(new Set()), 'Margherita NY', 42, [], {}]) {
+    assert.deepStrictEqual(viol([{ name: 'Margherita NY' }], 'x_pizza', MON, bad, pol), { violation: 'Margherita NY' }, `a malformed key set (${typeof bad}) ⇒ the tables' policy`);
+    assert.deepStrictEqual(viol([{ name: 'Margherita NY' }], 'x_pizza', MON, bad, T('x_pizza')), REFUSED, `a malformed key set (${typeof bad}) and no policy ⇒ refused, never thrown`);
+  }
+  assert.deepStrictEqual(viol(null, 'x_pizza', MON, null, null), { violation: null }, 'no items ⇒ nothing to judge');
+  // the code holds no list at all
+  assert.strictEqual(require('../menu-pricing').X_PIZZA_WEEKEND_ONLY, undefined, '🔴 the in-code weekend list is deleted');
+  ok('unknown gate read ⇒ the tables\' published policy; unknown from both ⇒ a weekday order is refused (retryable), a weekend one proceeds; no list in code');
+}
+
+// ── THE READER: what a read KNOWS — a Set, or null (unknown). Never a list from code, never a throw ──
 (async () => {
   {
     let calls = 0;
     const reader = createGateReader({ getMenu: async () => { calls++; throw new Error('firestore down'); } });
     const keys = await reader.getWeekendOnlyKeys('x_pizza', 'v-1');
-    assert.deepStrictEqual([...keys].sort(), [...X_PIZZA_WEEKEND_ONLY].sort(),
-      'a read failure falls back to the STATIC set — identical to today, never an open gate');
-    assert.strictEqual(weekendOnlyViolation([{ name: 'Margherita NY' }], 'x_pizza', MON, keys), 'Margherita NY', 'and enforcement still happens');
-    ok('fail-safe: a catalog read failure falls back to the static set — today\'s exact behaviour, gate never opens');
+    assert.strictEqual(keys, null, 'a read failure knows nothing');
+    assert.deepStrictEqual(viol([{ name: 'Margherita NY' }], 'x_pizza', MON, keys, withWeekend('x_pizza', ['Margherita NY'])), { violation: 'Margherita NY' }, 'and the tables\' policy still enforces');
+    assert.deepStrictEqual(viol([{ name: 'Margherita' }], 'x_pizza', MON, keys, T('x_pizza')), REFUSED, 'with no policy anywhere the order is refused — the gate never opens');
+    ok('fail-safe: a catalog read failure knows nothing (null) — the tables\' policy enforces, else the order is refused');
   }
   {
-    // Version-keyed cache: versions are immutable, so one read per version, not per order.
     let calls = 0;
     const built = builtFor('x_pizza');
     const reader = createGateReader({ getMenu: async () => { calls++; return built; } });
@@ -101,29 +123,28 @@ const builtFor = (rid, mutate) => {
     ok('version-keyed cache: one read per version, not per order (immutability makes this safe)');
   }
   {
-    // A bounded read — a hung structure read must not hang a pre-charge gate.
     const reader = createGateReader({ getMenu: () => new Promise(() => {}), deadlineMs: 30 });
     const t0 = Date.now();
     const keys = await reader.getWeekendOnlyKeys('x_pizza', 'v-9');
     assert.ok(Date.now() - t0 < 2000, 'must time out, not hang the order');
-    assert.deepStrictEqual([...keys].sort(), [...X_PIZZA_WEEKEND_ONLY].sort(), 'and fall back to the static set');
-    ok('bounded: a hung read times out and falls back — a pre-charge gate can never hang an order');
+    assert.strictEqual(keys, null, 'and know nothing');
+    ok('bounded: a hung read times out and knows nothing — a pre-charge gate can never hang an order');
   }
-  // ── UNAUTHORED != EMPTY. A version published before weekend_only_cats existed derives an empty
-  //    set, which reads as "release everything". On a pre-charge gate that is a fail-OPEN.
+  // ── UNAUTHORED != EMPTY != STATED ──
   {
     const legacy = builtFor('x_pizza');
-    delete legacy.structure.weekend_only_cats;                       // a pre-2a menu_structure
+    delete legacy.structure.weekend_only_cats; delete legacy.structure.weekend_policy;     // a version from before either field existed
     assert.strictEqual(weekendOnlyKeysFrom('x_pizza', legacy).size, 0, 'the pure derivation does yield empty...');
-    const reader = createGateReader({ getMenu: async () => legacy });
-    const keys = await reader.getWeekendOnlyKeys('x_pizza', 'v-legacy');
-    assert.deepStrictEqual([...keys].sort(), [...X_PIZZA_WEEKEND_ONLY].sort(),
-      '...but the READER must treat an ABSENT field as unknown → static, never as an open gate');
-    // and the distinction is real: an EXPLICIT [] still releases everything
+    assert.strictEqual(await createGateReader({ getMenu: async () => legacy }).getWeekendOnlyKeys('x_pizza', 'v-legacy'), null,
+      '🔴 GATES-POLICY-UNSTATED: ...but the READER treats an ABSENT field with no statement as unknown, never as an open gate');
     const cleared = builtFor('x_pizza', (st) => { st.structure.weekend_only_cats = []; });
     assert.strictEqual((await createGateReader({ getMenu: async () => cleared }).getWeekendOnlyKeys('x_pizza', 'v-c')).size, 0,
       'an EXPLICIT empty array is authored intent and does release everything');
-    ok('unauthored gate (absent field) falls back to static; an explicit [] still releases — absent != empty');
+    const stated = builtFor('x_pizza'); delete stated.structure.weekend_only_cats;          // the statement, and no list
+    assert.strictEqual(require('./weekend-policy').isStatement(stated.structure.weekend_policy), true, 'premise: the seeded source states its policy');
+    const st = await createGateReader({ getMenu: async () => stated }).getWeekendOnlyKeys('x_pizza', 'v-s');
+    assert.ok(st instanceof Set && st.size === 0, 'a STATED policy with no list is a known «none»');
+    ok('absent field + no statement ⇒ unknown (null); an explicit [] ⇒ none; a statement with no list ⇒ none');
   }
 
   // ── The PRODUCTION entry point: it resolves the active version itself and never throws ────────
@@ -135,15 +156,17 @@ const builtFor = (rid, mutate) => {
       getMenu: async () => { menuCalls++; return built; },
     });
     const keys = await reader.weekendOnlyKeysFor('x_pizza');
-    assert.deepStrictEqual([...keys].sort(), [...X_PIZZA_WEEKEND_ONLY].sort(), 'store == code → identical set through the prod path');
+    assert.deepStrictEqual([...keys].sort(), expectedWeekend(built), 'the catalog\'s set through the prod path');
+    const ig = await reader.intakeGatesFor('x_pizza');
+    assert.ok(ig.weekend instanceof Set, '🔴 GATES-POLICY-KNOWN: the intake gates carry the set the healthy read knows');
+    assert.deepStrictEqual([...ig.weekend].sort(), expectedWeekend(built), '🔴 GATES-POLICY-KNOWN: and it is the catalog\'s set');
     for (let i = 0; i < 4; i++) await reader.weekendOnlyKeysFor('x_pizza');
     assert.strictEqual(pointerCalls, 1, 'the pointer is TTL-cached — 5 orders, 1 pointer read');
     assert.strictEqual(menuCalls, 1, 'and 1 structure read');
     ok('production path resolves active_version itself: 5 orders → 1 pointer read + 1 structure read');
   }
   {
-    // Every prod failure mode lands on today's behaviour. NONE may throw — a throw here escapes the
-    // handler as a 500 on the order path.
+    // Every prod failure mode knows nothing. NONE may throw — a throw here escapes the handler as a 500 on the order path.
     let flatReads = 0;
     const cases = [
       ['pointer read throws', { getVersionId: async () => { throw new Error('pointer down'); }, getMenu: async () => builtFor('x_pizza') }],
@@ -152,43 +175,35 @@ const builtFor = (rid, mutate) => {
       ['structure read fails',{ getVersionId: async () => 'v-1', getMenu: async () => { throw new Error('structure down'); } }],
       ['no pointer wired',    { getMenu: async () => builtFor('x_pizza') }],
     ];
-    for (const [label, opts] of cases) {
-      const keys = await createGateReader(opts).weekendOnlyKeysFor('x_pizza');
-      assert.deepStrictEqual([...keys].sort(), [...X_PIZZA_WEEKEND_ONLY].sort(), `${label} → the static set`);
-      assert.strictEqual(weekendOnlyViolation([{ name: 'Margherita NY' }], 'x_pizza', MON, keys), 'Margherita NY', `${label} → still enforcing`);
-    }
+    const silence = console.warn; console.warn = () => {};
+    try {
+      for (const [label, opts] of cases) {
+        const keys = await createGateReader(opts).weekendOnlyKeysFor('x_pizza');
+        assert.strictEqual(keys, null, `${label} → unknown`);
+        assert.deepStrictEqual(viol([{ name: 'Margherita NY' }], 'x_pizza', MON, keys, withWeekend('x_pizza', ['Margherita NY'])), { violation: 'Margherita NY' }, `${label} → the tables' policy still enforces`);
+        assert.deepStrictEqual(viol([{ name: 'Margherita NY' }], 'x_pizza', MON, keys, T('x_pizza')), REFUSED, `${label} → with no policy, refused`);
+      }
+    } finally { console.warn = silence; }
     assert.strictEqual(flatReads, 0, 'a flat (un-migrated) restaurant must short-circuit, not pay for a doomed structure read on every order');
-    ok(`every production failure mode (${cases.length}) falls back to today's set without throwing`);
+    ok(`every production failure mode (${cases.length}) knows nothing without throwing — enforcement comes from the tables' policy, else a refusal`);
   }
 
-  // GATE INDEPENDENCE. These were coupled by a shared early-return, and the coupling was invisible to
-  // every direct-derivation test: la_musa has no weekend categories, so its every read short-circuited
-  // and returned redeem:null — silently leaving la_musa redemption on the code denylist in production.
+  // GATE INDEPENDENCE.
   {
     const laMusa = builtFor('la_musa');
-    assert.strictEqual(Array.isArray(laMusa.structure.weekend_only_cats), false, 'premise: la_musa authors no weekend gate at all');
+    assert.strictEqual(Array.isArray(laMusa.structure.weekend_only_cats), false, 'premise: la_musa lists no weekend category');
     const r = createGateReader({ getVersionId: async () => 'v1', getMenu: async () => laMusa });
     const gates = await r.gatesFor('la_musa', 'v1');
-    assert.strictEqual(gates.weekend.size, 0, 'the weekend gate falls back on its own (la_musa: empty = no restriction, as today)');
-    assert.notStrictEqual(gates.redeem, null, 'and the REDEMPTION gate must still be answered — one unauthored gate must not disable the others');
-    // and the converse: an x_pizza version with no redemption field must still answer the weekend gate
+    assert.ok(gates.weekend instanceof Set && gates.weekend.size === 0, 'the weekend gate is answered on its own: the stated policy with no list = none');
+    assert.notStrictEqual(gates.redeem, null, 'and the REDEMPTION gate must still be answered — one gate must not disable the others');
     const noRedeem = builtFor('x_pizza'); delete noRedeem.structure.redeem_eligible_cats; delete noRedeem.structure.redeem_eligible_items;
     const g2 = await createGateReader({ getVersionId: async () => 'v2', getMenu: async () => noRedeem }).gatesFor('x_pizza', 'v2');
-    assert.strictEqual(g2.redeem, null, 'redemption unauthored → null (static)');
-    assert.deepStrictEqual([...g2.weekend].sort(), [...X_PIZZA_WEEKEND_ONLY].sort(), 'while the weekend gate is still answered from the catalog');
-    // the pickup gate carries the same per-gate check (unwired in index.js today — symmetry helper only)
+    assert.strictEqual(g2.redeem, null, 'redemption unauthored → null');
+    assert.deepStrictEqual([...g2.weekend].sort(), expectedWeekend(noRedeem), 'while the weekend gate is still answered from the catalog');
     assert.strictEqual(gates.pickup, null, 'la_musa authors no pickup gate → null, not an empty set');
     assert.deepStrictEqual([...g2.pickup].sort(), [...weekendOnlyKeysFrom('x_pizza', noRedeem)].sort(), 'x_pizza authors pickup_only_cats (same cats as weekend today) → derived');
-    ok('the gates are INDEPENDENT: an unauthored gate falls back alone and never disables the others');
+    ok('the gates are INDEPENDENT: an unauthored gate is unknown alone and never disables the others');
   }
-
-  // A malformed set must degrade to today's enforcement, not throw. A throw here is a 500 on the
-  // order path — an order DROP caused by the gate meant to protect the order.
-  for (const bad of [Promise.resolve(new Set()), 'Margherita NY', 42, [], {}]) {
-    assert.strictEqual(weekendOnlyViolation([{ name: 'Margherita NY' }], 'x_pizza', MON, bad), 'Margherita NY',
-      `a malformed key set (${typeof bad}) must fall back to static enforcement, not throw`);
-  }
-  ok('a malformed injected set degrades to static enforcement instead of throwing (no order drop)');
 
   {
     // 1D add-product A §0b.1 — intakeGatesFor: the weekend answer IS weekendOnlyKeysFor's, path for path; `known` is the
@@ -205,21 +220,27 @@ const builtFor = (rid, mutate) => {
       authored: { getMenu: async () => built, getVersionId: async () => 'v1' },
     };
     const codeKnown = new Set(Object.keys(require('../menu-pricing').MENU_BY_RESTAURANT.x_pizza));
-    for (const [name, deps] of Object.entries(paths)) {
-      const ig = await MG.createGateReader(deps).intakeGatesFor('x_pizza');
-      assert.ok(ig.known instanceof Set, `${name}: a membership SET is always returned (never null)`);
-      const wk = await MG.createGateReader(deps).weekendOnlyKeysFor('x_pizza');
-      assert.deepStrictEqual([...ig.weekend].sort(), [...wk].sort(), `${name}: the weekend set is weekendOnlyKeysFor's`);
-      if (name === 'authored' || name === 'unauthored weekend') assert.deepStrictEqual([...ig.known].sort(), ['Margherita NY', 'Pepperoni', 'Portal New'], `${name}: known = the snapshot's keys`);
-      else assert.deepStrictEqual([...ig.known].sort(), [...codeKnown].sort(), `${name}: known = every code-known dish (fallback)`);
-    }
+    const sorted = (s) => (s instanceof Set ? [...s].sort() : s);
+    const silence = console.warn; console.warn = () => {};
+    try {
+      for (const [name, deps] of Object.entries(paths)) {
+        const ig = await MG.createGateReader(deps).intakeGatesFor('x_pizza');
+        assert.ok(ig.known instanceof Set, `${name}: a membership SET is always returned (never null)`);
+        const wk = await MG.createGateReader(deps).weekendOnlyKeysFor('x_pizza');
+        assert.deepStrictEqual(sorted(ig.weekend), sorted(wk), `${name}: the weekend answer is weekendOnlyKeysFor's`);
+        if (name === 'authored') assert.deepStrictEqual(sorted(ig.weekend), ['Margherita NY', 'Portal New'], 'authored: the catalog\'s set');
+        else assert.strictEqual(ig.weekend, null, `${name}: the weekend answer is unknown (null), never a list from code`);
+        if (name === 'authored' || name === 'unauthored weekend') assert.deepStrictEqual([...ig.known].sort(), ['Margherita NY', 'Pepperoni', 'Portal New'], `${name}: known = the snapshot's keys`);
+        else assert.deepStrictEqual([...ig.known].sort(), [...codeKnown].sort(), `${name}: known = every code-known dish (fallback)`);
+      }
+    } finally { console.warn = silence; }
     assert.deepStrictEqual([...MG.staticKnownFallback('r3_synthetic')], [], 'a brand with no code table knows nothing in fallback');
     const known = new Set(['Margherita NY']);
-    assert.deepStrictEqual(MG.absentFromMenu([{ name: 'Margherita NY' }, { name: 'Portal New' }, { name: 'Portal New' }], 'x_pizza', known), ['Portal New'], 'deduplicated, by the pricing key (x_pizza: name)');
-    assert.deepStrictEqual(MG.absentFromMenu([{ id: 'dimsum_01', name: 'x' }], 'la_musa', new Set(['dimsum_01'])), [], 'la_musa keys by id');
-    assert.deepStrictEqual(MG.absentFromMenu([{ name: 'A' }], 'x_pizza', null), ['A'], 'no membership → everything is unknown (fail closed)');
+    assert.deepStrictEqual(MG.absentFromMenu([{ name: 'Margherita NY' }, { name: 'Portal New' }, { name: 'Portal New' }], 'x_pizza', known, 'name'), ['Portal New'], 'deduplicated, by the pricing key (name mode)');
+    assert.deepStrictEqual(MG.absentFromMenu([{ id: 'dimsum_01', name: 'x' }], 'la_musa', new Set(['dimsum_01']), 'id'), [], 'id mode keys by id');
+    assert.deepStrictEqual(MG.absentFromMenu([{ name: 'A' }], 'x_pizza', null, 'name'), ['A'], 'no membership → everything is unknown (fail closed)');
     assert.strictEqual(MG.MENU_UPDATING.retryable, true); assert.strictEqual(MG.MENU_UPDATING.error, 'menu_updating');
-    ok('add-product A: intakeGatesFor\'s weekend set equals weekendOnlyKeysFor\'s on every path; known = snapshot keys or code keys in fallback (none for a code-less brand); absentFromMenu keys by the pricing key and fails closed');
+    ok('add-product A: intakeGatesFor\'s weekend answer equals weekendOnlyKeysFor\'s on every path; known = snapshot keys or code keys in fallback (none for a code-less brand); absentFromMenu keys by the pricing key and fails closed');
   }
 
   FINISHED = true;

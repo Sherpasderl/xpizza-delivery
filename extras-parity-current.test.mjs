@@ -138,7 +138,7 @@ function authoredGroup(rid) {
   const { source } = A.allocateAdditions({ incoming, stored: base, activeItems: base.items, keyMode: A.resolveKeyMode(seedPayload()[rid].profile.pricing_key_mode, base.items),
     hwm: null, registryHasKey: () => false, fieldProblem: () => null, authoring: true });
   const inputs = sourceToBuildInputs(source);
-  const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable, extrasTable: inputs.extras });
+  const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable, extrasTable: inputs.extras, keyMode: inputs.keyMode, extrasModel: inputs.extrasModel });
   const menu = generateFormBundle(rid, { items: built.items, extras: built.extras, structure: built.structure });
   const doc = buildEligibilityDoc({ items: built.items, extras: built.extras, structure: built.structure });
   const added = source.items.slice(-4);

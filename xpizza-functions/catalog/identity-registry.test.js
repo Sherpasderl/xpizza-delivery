@@ -23,7 +23,11 @@
 const assert = require('assert');
 const { ensureIdentity, lookupByLegacyKeys, retireIdentity, validateClaim, encodeKey, ALPHABET, ID_LEN } = require('./identity-registry');
 const { memFirestore, fullRegistry, partialRegistry, availabilityStub } = require('./identity-fixture');
-const { backfillIdentities, liveKeys } = require('./identity-backfill');
+// B5: a key is read by the STATED key mode (the menu snapshot's own in production) — here the code seed's where a cell states none
+const __KM = (rid) => require('./form-menu-source').codeSeedPairOf(rid).key_mode;
+const __withMode = (rid, menu) => (menu && menu.keyMode === undefined ? { ...menu, keyMode: __KM(rid) } : menu);
+const { backfillIdentities } = require('./identity-backfill');
+const liveKeys = (rid, menu) => require('./identity-backfill').liveKeys(rid, __withMode(rid, menu));
 const { catalogSnapshot } = require('./generate-form-bundle');
 
 /* 🔴 THE FENCE MAKES THE BASELINE A REQUIRED ARGUMENT, so these fixtures now STATE the baseline they
@@ -176,8 +180,8 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
      Asserted against the real resolver rather than against literals, so if the rule ever moves this
      fails instead of silently disagreeing with pricing. */
   {
-    const { liveKeys, dishKey, extraKey } = require('./identity-backfill');
-    const { itemPricingKey } = require('../menu-pricing');
+    const dishKey = (rid, d, km = __KM(rid)) => require('./identity-backfill').dishKey(rid, d, km); const extraKey = (rid, d, km = __KM(rid)) => require('./identity-backfill').extraKey(rid, d, km);
+    const itemPricingKey = (o, rid, km = __KM(rid)) => require('../menu-pricing').itemPricingKey(o, rid, km);
 
     // A record carrying BOTH an id and a name, so getting the brand backwards is visible.
     const xDish = { id: 2, name: 'Carnivora' };

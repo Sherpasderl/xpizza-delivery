@@ -117,11 +117,11 @@ async function computeCanonicalIncomingFingerprint(ctx, deps) {
     const schedExtra = [isScheduled ? schedFingerprintExtra({ scheduled_for: scheduledForRaw, order_type: orderType }) : '', TIP.tipExtra(tipCents)].filter(Boolean).join('|');   // S2: + the tip component ('' → unchanged)
     if (redeem == null) {
       const totalCents = orderBreakdownCents(total, restaurantId).total_cents;
-      return canonicalOrderFingerprint({ orderId, totalCents, items, redemption: null, rid: restaurantId, context, schedExtra });
+      return canonicalOrderFingerprint({ orderId, totalCents, items, redemption: null, rid: restaurantId, context, keyMode: require('./menu-pricing').keyModeOfTables(tables), schedExtra });
     }
     const prep = await prepareRedemption(db, { redeem, items, restaurantId, itemsText, totalLempiras: total, customerUid, tables, eligible });
     if (!prep || !prep.ok) return { ok: false, reason: 'cart_unverifiable', detail: 'redemption_unpreparable' };
-    return canonicalOrderFingerprint({ orderId, totalCents: prep.priced.total_cents, items, redemption: prep.redemption, rid: restaurantId, context, schedExtra });
+    return canonicalOrderFingerprint({ orderId, totalCents: prep.priced.total_cents, items, redemption: prep.redemption, rid: restaurantId, context, keyMode: require('./menu-pricing').keyModeOfTables(tables), schedExtra });
   } catch (e) {
     return { ok: false, reason: 'cart_unverifiable', detail: String((e && e.message) || e).slice(0, 120) };
   }

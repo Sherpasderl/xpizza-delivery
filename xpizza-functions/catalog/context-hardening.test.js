@@ -194,7 +194,7 @@ function walk(v, path = '$', out = []) {
     // The REAL reader + resolver: a warm hit hands back the SAME cached table objects, which is exactly
     // the alias the envelope used to hold.
     const reader = createCatalogReader({
-      getRestaurantDocs: async () => ({ versionId: V, seq: 4, itemDocs: snap.items.map((i) => ({ key: i.key, price: i.price })), extraDocs: snap.extras.map((e) => ({ key: e.key, price: e.price })) }),
+      getRestaurantDocs: async () => ({ versionId: V, seq: 4, itemDocs: snap.items.map((i) => ({ key: i.key, price: i.price })), extraDocs: snap.extras.map((e) => ({ key: e.key, price: e.price })), keyMode: 'name', meta: { extras_model: 'count_once' } }),   // B5: the version's own pair, as the record states it
       getActiveVersionId: async () => V,
     });
     const src = createContextSource({ db: fakeFs(), rtdb: fakeRtdb(null), verifier: null, log: silent });
@@ -232,7 +232,7 @@ function walk(v, path = '$', out = []) {
     t2.menu[key] = price;                     // restore the (shared) cache for anything after this cell
     // cost: one flat copy of each table per resolution
     const N = 2000, big = { menu: Object.fromEntries(Array.from({ length: 58 }, (_, i) => [`k${i}`, 100 + i])), extras: {} };
-    const r2 = createPricingResolver({ reader: { getTables: async () => ({ ...big, versionId: 'v', seq: 1 }) }, alarm: silent, context: { resolve: () => null } });
+    const r2 = createPricingResolver({ reader: { getTables: async () => ({ ...big, versionId: 'v', seq: 1, keyMode: 'name', meta: { extras_model: 'count_once' } }) }, alarm: silent, context: { resolve: () => null } });
     const c0 = process.hrtime.bigint(); for (let i = 0; i < N; i += 1) await r2.getPricingTables('r'); const perUs = Number(process.hrtime.bigint() - c0) / 1000 / N;
     assert.ok(perUs < 200, `a whole resolution incl. the 58-entry copy stays cheap: ${perUs.toFixed(1)}µs`);
     ok(`F1 residual: all ${envNodes.length} objects reachable from envelopeOf() are frozen copies (not the cached tables); an envelope write throws and leaves the returned table, the cache and the next request at ${price}; a legacy write (still allowed, tables not frozen) does not reach the envelope or the context; a full 58-entry resolution costs ${perUs.toFixed(1)}µs`);

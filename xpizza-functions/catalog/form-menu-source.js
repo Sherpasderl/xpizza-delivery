@@ -31,6 +31,17 @@ const FORM_PATH = {
   x_pizza: ['..', '..', 'xpizza-orders', 'index.html'],
   la_musa: ['..', '..', 'la-musa-orders', 'index.html'],
 };
+/* B5 — THE CODE SEED'S PRICING PAIR. The two restaurants above were seeded from their order-form files; the pair their seed
+   is keyed by is SEED DATA of that legacy path, stated here beside the forms it describes and retired with them. It keys the
+   code build (no formData) and the seed tools ONLY. No pricing, reorder or serving code reads it — those read the pair of
+   the version they serve — and a restaurant not seeded from a form has no entry (its pair is written at catalog creation).
+   RETIRES WITH THE LEGACY FORMS (STANDING rule 40; the tracked form-menu-source retirement item): this module is the frozen
+   legacy-form reader, and the constant goes with it. */
+const CODE_SEED_PAIR = Object.freeze({ x_pizza: Object.freeze({ key_mode: 'name', extras_model: 'count_once' }), la_musa: Object.freeze({ key_mode: 'id', extras_model: 'qty' }) });
+function codeSeedPairOf(restaurantId) {
+  if (!Object.prototype.hasOwnProperty.call(CODE_SEED_PAIR, restaurantId)) throw new Error(`code_seed_pair_unknown: ${String(restaurantId).slice(0, 40)} is not a code-seeded restaurant`);
+  return CODE_SEED_PAIR[restaurantId];
+}
 
 // Scan a balanced <open>…<close> region starting at `begin`, counting delimiters ONLY in code
 // position: string bodies (single, double, template) and comments are skipped.
@@ -124,7 +135,7 @@ function formSiblingSource(restaurantId, file, root) {
 
 // PIN 2 — `key` is the IMMUTABLE pricing identity; `name` is display DATA. x_pizza prices by NAME so
 // key === name there (guarded by a test); la_musa prices by the id slug.
-const pricingKeyOf = (restaurantId, dish, keyMode) => (effectiveKeyMode(restaurantId, keyMode) === 'id' ? dish.id : dish.name);
+const pricingKeyOf = (restaurantId, dish, keyMode) => (effectiveKeyMode(keyMode) === 'id' ? dish.id : dish.name);
 
 // The EXTRAS pricing key — the mirror of the rule above, carrying the same per-brand asymmetry:
 // x_pizza extras price by NAME (their display `id` is a form-local handle like 'e1' that prices
@@ -132,7 +143,7 @@ const pricingKeyOf = (restaurantId, dish, keyMode) => (effectiveKeyMode(restaura
 //
 // It lived in source-store.js under a comment saying it was "kept beside the item rule so the two
 // cannot drift apart" — while sitting in a different module from it. Moved here, where that is true.
-const extrasKeyOf = (restaurantId, display, keyMode) => (effectiveKeyMode(restaurantId, keyMode) === 'id' ? (display && display.id) : (display && display.name));
+const extrasKeyOf = (restaurantId, display, keyMode) => (effectiveKeyMode(keyMode) === 'id' ? (display && display.id) : (display && display.name));
 
 // Build the schema-v2 records for one restaurant: items (key + authoritative price + verbatim display)
 // and the structure doc (category order/labels, variants, gate flags, and the ITEM ORDER — Firestore
@@ -146,6 +157,7 @@ const extrasKeyOf = (restaurantId, display, keyMode) => (effectiveKeyMode(restau
 // When formData is absent the text path is used unchanged, so every existing caller is untouched.
 function buildCatalogV2(restaurantId, opts = {}) {
   const fd = opts.formData || null;
+  const keyMode = opts.keyMode != null ? opts.keyMode : (fd ? undefined : codeSeedPairOf(restaurantId).key_mode);   // B5: stated by the caller; the CODE build (no formData) is keyed by its seed's pair; otherwise required (pricingKeyOf throws)
   const src = fd ? null : (opts.formSource || formSource(restaurantId, opts.root));
   const priceTable = opts.priceTable || MENU_BY_RESTAURANT[restaurantId];
   if (!priceTable) throw new Error(`no_price_table: ${restaurantId}`);
@@ -153,7 +165,7 @@ function buildCatalogV2(restaurantId, opts = {}) {
   const dishes = fd ? fd.dishes : readLiteral(src, 'MENU');
 
   const items = dishes.map((dish) => {
-    const key = fd && fd.frozen_keys && dish && dish.id != null && Object.prototype.hasOwnProperty.call(fd.frozen_keys, String(dish.id)) ? fd.frozen_keys[String(dish.id)] : pricingKeyOf(restaurantId, dish, opts.keyMode);   // S1a: a recorded rename keeps its key
+    const key = fd && fd.frozen_keys && dish && dish.id != null && Object.prototype.hasOwnProperty.call(fd.frozen_keys, String(dish.id)) ? fd.frozen_keys[String(dish.id)] : pricingKeyOf(restaurantId, dish, keyMode);   // S1a: a recorded rename keeps its key
     if (typeof key !== 'string' || !key) throw new Error(`bootstrap_bad_key: ${restaurantId}/${JSON.stringify(dish).slice(0, 60)}`);
     if (!Object.prototype.hasOwnProperty.call(priceTable, key)) throw new Error(`bootstrap_unpriced_item: ${restaurantId}/${key}`);
     const price = priceTable[key];                                          // menu-pricing is the AUTHORITY
@@ -179,7 +191,7 @@ function buildCatalogV2(restaurantId, opts = {}) {
   const extras = [];
   const byKey = new Set();
   for (const display of (extrasDisplay || [])) {
-    const key = fd && fd.frozen_extra_keys && display && display.id != null && Object.prototype.hasOwnProperty.call(fd.frozen_extra_keys, String(display.id)) ? fd.frozen_extra_keys[String(display.id)] : extrasKeyOf(restaurantId, display, opts.keyMode);   // S2b §3: a recorded extra keeps its key
+    const key = fd && fd.frozen_extra_keys && display && display.id != null && Object.prototype.hasOwnProperty.call(fd.frozen_extra_keys, String(display.id)) ? fd.frozen_extra_keys[String(display.id)] : extrasKeyOf(restaurantId, display, keyMode);   // S2b §3: a recorded extra keeps its key
     if (typeof key !== 'string' || !key) throw new Error(`bootstrap_bad_extra_key: ${restaurantId}`);
     if (byKey.has(key)) throw new Error(`bootstrap_duplicate_extra_key: ${restaurantId}/${key}`);
     if (!Object.prototype.hasOwnProperty.call(extrasTable, key)) throw new Error(`bootstrap_unpriced_extra: ${restaurantId}/${key}`);
@@ -308,6 +320,7 @@ function buildCatalogV2(restaurantId, opts = {}) {
   // B5 (UNIFORM, outside every brand branch): the weekend-policy statement is carried for EVERY restaurant; appended last, so a
   // structure without one is byte-identical to today's. weekend_only_cats is not touched here.
   if (fd && fd.weekend_policy !== undefined) structure.weekend_policy = fd.weekend_policy;
+  if (!fd) structure.weekend_policy = { authored: true };   // B5: the CODE seed states its policy, as it states its pair (the list is weekend_only_cats) — the only shape a version is published in
   return { items, extras, structure, ...(opts.keyMode == null ? {} : { key_mode: opts.keyMode }), ...(opts.extrasModel == null ? {} : { extras_model: opts.extrasModel }), ...(opts.frozenKeys == null ? {} : { frozen_keys: opts.frozenKeys }), ...(opts.frozenExtraKeys == null ? {} : { frozen_extra_keys: opts.frozenExtraKeys }) };
 }
 
@@ -403,4 +416,4 @@ function rebuildFormMenu(restaurantId, items, structure, extras) {
   return out;
 }
 
-module.exports = { buildCatalogV2, rebuildFormMenu, resolveVariants, deriveStartingPrice, formSource, formSiblingSource, readLiteral, readSetLiteral, pricingKeyOf, extrasKeyOf };
+module.exports = { buildCatalogV2, rebuildFormMenu, resolveVariants, deriveStartingPrice, formSource, formSiblingSource, readLiteral, readSetLiteral, pricingKeyOf, extrasKeyOf, codeSeedPairOf };

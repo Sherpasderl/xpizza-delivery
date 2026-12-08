@@ -19,8 +19,8 @@ const P1 = '1'.repeat(32);
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const base = () => clone(buildSourceFromCode(RID));
 const KEY = base().items[0].key;
-const builtOf = (src) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(RID, { formData: i.formData, priceTable: i.priceTable }), extras: i.extras }; };
-const liveRead = async () => { const src = base(); const i = sourceToBuildInputs(src); return { built: builtOf(src), versionId: ACTIVE, extraRecords: buildCatalogV2(RID, { formData: i.formData, priceTable: i.priceTable }).extras }; };
+const builtOf = (src) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(RID, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }), extras: i.extras }; };
+const liveRead = async () => { const src = base(); const i = sourceToBuildInputs(src); return { built: builtOf(src), versionId: ACTIVE, extraRecords: buildCatalogV2(RID, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }).extras }; };
 const owner = async () => ({ ok: true, uid: 'tb_owner', role: 'owner', actor: 'tb@x.hn' });
 // the token the SAVE would have issued for this draft (its diff includes the photo lines when maps are given)
 function tokenFor(draft, { active = null, withPhotos = true } = {}) {

@@ -20,6 +20,8 @@
 import assert from 'node:assert';
 import { createRequire } from 'node:module';
 const require = createRequire(new URL('./xpizza-functions/x.js', import.meta.url));
+const B5T = (rid) => require('./test/_code-tables').codeTables(rid);   // B5: the code seed's tables, stating their pricing pair
+const B5K = (rid) => require('./menu-pricing').keyModeOfTables(B5T(rid));
 
 const { gateConfirmedNet, gateInputFromRequest } = require('./token-gate');
 const { signQuoteToken, verifyQuoteToken, cartFingerprint, normalizeCartForFingerprint } = require('./quote-token');
@@ -31,7 +33,7 @@ const { createConfirmQuote } = require(new URL('./xpizza-orders/form-confirm-quo
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const SECRET = 'composition-1c';
-const T = (rid) => ({ restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] });
+const T = (rid) => (B5T(rid));
 const withSecret = (fn) => {
   const prev = process.env.QUOTE_TOKEN_SECRET;
   process.env.QUOTE_TOKEN_SECRET = SECRET;
@@ -43,8 +45,8 @@ const withSecret = (fn) => {
    a server that now wants more. */
 function movedTables(rid, items, deltaLempira) {
   const base = T(rid);
-  const key = require('./menu-pricing').itemPricingKey(items[0], rid);
-  return { ...base, menu: { ...base.menu, [key]: base.menu[key] + deltaLempira } };
+  const key = require('./menu-pricing').itemPricingKey(items[0], rid, B5K(rid));
+  return require('./test/_code-tables').seedPair({ ...base, menu: { ...base.menu, [key]: base.menu[key] + deltaLempira } });   // a spread drops the hidden pair — restate it
 }
 
 /* THE COMPOSITION, end to end. The client decides what to put on the body; the production adapter maps
@@ -78,7 +80,7 @@ for (const rid of ['x_pizza', 'la_musa']) {
   // ── 2. 🔴 THE EXPIRED ROW IS THE ONE THAT OVERCHARGED. Asserted on its own, with the expiry proven.
   {
     const expiredTok = signQuoteToken({
-      rid, customer_id: null, cart_fingerprint: cartFingerprint(normalizeCartForFingerprint(items, rid), null),
+      rid, customer_id: null, cart_fingerprint: cartFingerprint(normalizeCartForFingerprint(items, rid, B5K(rid)), null),
       net_total_cents: quotedNet, components: {}, redemption_ref: null,
       issued_at: 1, expires_at: 2, quote_id: 'expired',
     }, SECRET);
@@ -100,7 +102,7 @@ for (const rid of ['x_pizza', 'la_musa']) {
   // ── 1. 🔴 THE MATRIX: never charged more than confirmed, whatever the token is worth ──────────
   {
     const expiredTok = signQuoteToken({
-      rid, customer_id: null, cart_fingerprint: cartFingerprint(normalizeCartForFingerprint(items, rid), null),
+      rid, customer_id: null, cart_fingerprint: cartFingerprint(normalizeCartForFingerprint(items, rid, B5K(rid)), null),
       net_total_cents: quotedNet, components: {}, redemption_ref: null,
       issued_at: 1, expires_at: 2, quote_id: 'expired',
     }, SECRET);
@@ -221,7 +223,7 @@ for (const rid of ['x_pizza', 'la_musa']) {
     const raw = rid === 'la_musa'
       ? { type: 'points_ala_carte', items: [{ id: 'dimsum_01', qty: 1 }] }
       : { type: 'free_pizza_choice', item_id: items[0].name };
-    const resolved = computeRedemption({ redeem: raw, items, restaurantId: rid });
+    const resolved = computeRedemption({ redeem: raw, items, restaurantId: rid, tables: B5T(rid) });
     assert.ok(resolved && resolved.ok, `${rid}/ctx: premise — the reward resolves (${resolved && resolved.reason})`);
 
     /* ctx.reward — a token signed for the REWARD-BEARING cart. Drop the reward on the way in and the
@@ -230,7 +232,7 @@ for (const rid of ['x_pizza', 'la_musa']) {
        identical either way. */
     const rewardTok = signQuoteToken({
       rid, customer_id: null,
-      cart_fingerprint: cartFingerprint(normalizeCartForFingerprint(items, rid), resolved),
+      cart_fingerprint: cartFingerprint(normalizeCartForFingerprint(items, rid, B5K(rid)), resolved),
       net_total_cents: quotedNet, components: {}, redemption_ref: null,
       issued_at: Date.now(), expires_at: Date.now() + 900000, quote_id: 'ctx-reward',
     }, SECRET);
@@ -262,7 +264,7 @@ for (const rid of ['x_pizza', 'la_musa']) {
        looks right until the one case where it is not. */
     const shortTok = signQuoteToken({
       rid, customer_id: null,
-      cart_fingerprint: cartFingerprint(normalizeCartForFingerprint(items, rid), null),
+      cart_fingerprint: cartFingerprint(normalizeCartForFingerprint(items, rid, B5K(rid)), null),
       net_total_cents: quotedNet, components: {}, redemption_ref: null,
       issued_at: 1000, expires_at: 2000, quote_id: 'ctx-clock',
     }, SECRET);

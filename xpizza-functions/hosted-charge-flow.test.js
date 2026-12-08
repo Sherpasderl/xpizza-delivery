@@ -24,7 +24,9 @@ const { CARTS } = require('./parity-carts.fixture');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const QUIET = { log() {}, warn() {}, error() {} };
 const SEC = 'test-flow-secret';
-const T = (rid) => ({ restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] });
+// a copy of priced tables keeps the pair the original states (a spread copies prices only)
+const samePair = (from, copy) => require('./menu-pricing').withPair(copy, require('./menu-pricing').pairOfTables(from));
+const T = (rid) => require('./test/_code-tables').seedPair({ restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] });   // B5: tables state their pair (the code seed's)
 const withSecret = (fn) => {
   const prev = process.env.QUOTE_TOKEN_SECRET;
   process.env.QUOTE_TOKEN_SECRET = SEC;
@@ -97,9 +99,9 @@ function rig({ acq, gate, totalCents }) {
        all on the first writing of this test, and the cell skipped itself without failing — so the
        drop is asserted to be a real drop before anything is concluded from it. */
     const { itemPricingKey } = require('./menu-pricing');
-    const usedKey = itemPricingKey(items[0], rid);
+    const usedKey = itemPricingKey(items[0], rid, require('./menu-pricing').keyModeOfTables(tables));
     assert.ok(Object.prototype.hasOwnProperty.call(tables.menu, usedKey), `the fixture cart must price off the menu (${usedKey})`);
-    const cheaper = { ...tables, menu: { ...tables.menu, [usedKey]: Math.max(1, Math.round(tables.menu[usedKey] / 2)) } };
+    const cheaper = samePair(tables, { ...tables, menu: { ...tables.menu, [usedKey]: Math.max(1, Math.round(tables.menu[usedKey] / 2)) } });
     const lower = computeServerNet({ items, rid, tables: cheaper }).net_total_cents;
     assert.ok(lower < net, `🔴 the drop fixture must actually drop the price (${lower} vs ${net})`);
 
@@ -118,7 +120,7 @@ function rig({ acq, gate, totalCents }) {
   // which acquireHostedAttempt reads as `in_progress` with NO expiry check — so without this the
   // customer's every retry is told "a checkout is being created" forever.
   const refusals = [
-    ['an increase', { ...goodGate, tables: (() => { const up = { ...tables, menu: { ...tables.menu } };
+    ['an increase', { ...goodGate, tables: (() => { const up = samePair(tables, { ...tables, menu: { ...tables.menu } });
       const k = Object.keys(up.menu)[0]; up.menu[k] = up.menu[k] * 3 + 7; return up; })() }, null],
     ['a tampered token', { ...goodGate, token: token.slice(0, -3) + 'aaa' }, net],
     ['no token at all', { ...goodGate, token: undefined, enforce: true }, net],
@@ -235,8 +237,8 @@ function rig({ acq, gate, totalCents }) {
   // …and on a DROP the gateway gets the LOWER number, not the confirmed ceiling.
   {
     const { itemPricingKey } = require('./menu-pricing');
-    const k = itemPricingKey(items[0], rid);
-    const cheaper = { ...tables, menu: { ...tables.menu, [k]: Math.max(1, Math.round(tables.menu[k] / 2)) } };
+    const k = itemPricingKey(items[0], rid, require('./menu-pricing').keyModeOfTables(tables));
+    const cheaper = samePair(tables, { ...tables, menu: { ...tables.menu, [k]: Math.max(1, Math.round(tables.menu[k] / 2)) } });
     const lower = computeServerNet({ items, rid, tables: cheaper }).net_total_cents;
     assert.ok(lower < net, 'non-vacuity: the drop fixture really drops');
     const r = fullRig({ acq: { outcome: 'claimed', attempt_id: 'A2' }, gate: { ...goodGate, tables: cheaper }, totalCents: lower});
@@ -251,7 +253,7 @@ function rig({ acq, gate, totalCents }) {
   // The mutation this kills: deleting the handler's `if (decision.respond) return`. A 409 fell through,
   // chargedCents was null so it slipped past the amount guard, and a checkout was minted after a refusal.
   {
-    const up = { ...tables, menu: { ...tables.menu } };
+    const up = samePair(tables, { ...tables, menu: { ...tables.menu } });
     const k0 = Object.keys(up.menu)[0]; up.menu[k0] = up.menu[k0] * 3 + 7;
     for (const [label, gate, recorded] of [
       ['an increase', { ...goodGate, tables: up }, 999_999_99],
@@ -333,7 +335,7 @@ function rig({ acq, gate, totalCents }) {
       assert.deepStrictEqual(r.calls.attached, [], `🔴 ${acq.outcome} must not touch the reservation`);
     }
     // …and a REFUSED fresh claim must not bind one either: the hold is being released, not bound.
-    const up = { ...tables, menu: { ...tables.menu } };
+    const up = samePair(tables, { ...tables, menu: { ...tables.menu } });
     const k0 = Object.keys(up.menu)[0]; up.menu[k0] = up.menu[k0] * 3 + 7;
     const rf = fullRig({ acq: { outcome: 'claimed', attempt_id: 'A3', expires_at: 77 }, gate: { ...goodGate, tables: up }, totalCents: 999_999_99 });
     const outf = await rf.run();

@@ -11,6 +11,8 @@ import { readFileSync } from 'node:fs';
 import { loadForm, closeAll, counter, settle, BRAND, serve, envelope } from './form-harness.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(new URL('./xpizza-functions/x.js', import.meta.url));
+const B5T = (rid) => require('./test/_code-tables').codeTables(rid);   // B5: the code seed's tables, stating their pricing pair
+const B5K = (rid) => require('./menu-pricing').keyModeOfTables(B5T(rid));
 const { generateFormBundle, catalogSnapshot } = require('./catalog/generate-form-bundle');
 const { applyIdentityToServedBody } = require('./catalog/identity-overlay');
 const { fullRegistry } = require('./catalog/identity-fixture');
@@ -57,7 +59,7 @@ async function run(dir, body, marker) {
   const p = w.submitOrder('confirmed'); if (p && p.catch) p.catch(() => {});
   await settle(); await settle();
   assert.ok(sent.createOrder && sent.quote, `${dir}: premise — createOrder and the quote request were sent`);
-  const fp = cartFingerprint(normalizeCartForFingerprint(sent.createOrder.items, rid), null);
+  const fp = cartFingerprint(normalizeCartForFingerprint(sent.createOrder.items, rid, B5K(rid)), null);
   const VOLATILE = ['order_id', 'timestamp'];
   const fixed = (b) => { const o = clone(b); for (const k of VOLATILE) if (k in o) o[k] = '<volatile>'; return o; };
   return { globals, dom, createOrder: fixed(sent.createOrder), quote: fixed(sent.quote), fp };
@@ -67,7 +69,7 @@ async function run(dir, body, marker) {
   for (const dir of DIRS) {
     const rid = BRAND[dir].rid;
     const b0 = await todayBody(rid);
-    const b1 = { ...clone(b0), avail_identity: { field: availIdentityField(rid) } };
+    const b1 = { ...clone(b0), avail_identity: { field: availIdentityField(B5K(rid)) } };
     assert.notDeepStrictEqual(b1, b0, `${dir}: non-vacuity — the bodies differ`);
     const r0 = await run(dir, b0, '1d.2'); closeAll();
     const r1 = await run(dir, b1, '1d.2'); closeAll();

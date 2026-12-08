@@ -8,6 +8,7 @@
 // Run: node catalog/labels.test.js
 const assert = require('assert');
 const MP = require('../menu-pricing');
+const KMT = (t, m) => MP.withPair(t, { key_mode: m, extras_model: m === 'id' ? 'qty' : 'count_once' });   // B5: priced tables state their pair
 const { mapDocs } = require('./catalog-firestore');
 const { labelsFromDocs, labelsFromSnap } = require('./catalog-transform');
 const { createCatalogReader } = require('./catalog');
@@ -51,7 +52,7 @@ const LABELS = { 'Dish One': 'Dish One Renamed', 'N.Y. Slice': 'N.Y. Slice' };
     const recorded = [];
     const ladder = createSnapshotFallback({ mirrorReader: async () => null, alarm: () => {} });
     const spy = { ...ladder, recordGood: (rid, rec) => { recorded.push(rec); ladder.recordGood(rid, rec); } };
-    const cat = { menu: { 'Dish One': 100 }, extras: { X: 5 }, versionId: 'v1', seq: 3, keyMode: 'name', labels: { 'Dish One': 'Dish One Renamed' } };
+    const cat = { menu: { 'Dish One': 100 }, extras: { X: 5 }, versionId: 'v1', seq: 3, keyMode: 'name', meta: { extras_model: 'count_once' }, labels: { 'Dish One': 'Dish One Renamed' } };
     const r = createPricingResolver({ reader: { getTables: async () => cat }, alarm: () => {}, ladder: spy });
     const t = await r.getPricingTables('tb_merch');
     assert.deepStrictEqual(MP.labelsOfTables(t), { 'Dish One': 'Dish One Renamed' }, 'LB-LIVE the served tables carry the labels');
@@ -70,10 +71,10 @@ const LABELS = { 'Dish One': 'Dish One Renamed', 'N.Y. Slice': 'N.Y. Slice' };
   // ── the ladder: last_good, mirror, mirror_cold ──
   {
     const lg = createSnapshotFallback({ mirrorReader: async () => null, alarm: () => {} });
-    lg.recordGood('tb_merch', { versionId: 'v1', seq: 3, menu: { 'Dish One': 100 }, extras: {}, keyMode: 'name', labels: { 'Dish One': 'Dish One Renamed' } });
+    lg.recordGood('tb_merch', { versionId: 'v1', seq: 3, menu: { 'Dish One': 100 }, extras: {}, keyMode: 'name', meta: { extras_model: 'count_once' }, labels: { 'Dish One': 'Dish One Renamed' } });
     const s1 = await lg.snapshotFor('tb_merch');
     assert.deepStrictEqual([s1.source, s1.labels], ['last_good', { 'Dish One': 'Dish One Renamed' }], 'LB-LASTGOOD');
-    const mirror = { version: 'v1', seq: 3, rid: 'tb_merch', menu: { 'Dish One': 100 }, extras: {}, key_mode: 'name', labels: { 'Dish One': 'Dish One Renamed' } };
+    const mirror = { version: 'v1', seq: 3, rid: 'tb_merch', menu: { 'Dish One': 100 }, extras: {}, key_mode: 'name', extras_model: 'count_once', labels: { 'Dish One': 'Dish One Renamed' } };
     const cold = createSnapshotFallback({ mirrorReader: async () => mirror, alarm: () => {} });
     const s2 = await cold.snapshotFor('tb_merch');
     assert.deepStrictEqual([s2.source, s2.labels], ['mirror_cold', { 'Dish One': 'Dish One Renamed' }], 'LB-MIRROR-COLD');
@@ -101,7 +102,7 @@ const LABELS = { 'Dish One': 'Dish One Renamed', 'N.Y. Slice': 'N.Y. Slice' };
     assert.deepStrictEqual(encodeMirrorTables({ A: 1 }, { X: 2 }), { menu: { A: 1 }, extras: { X: 2 } }, 'LB-MIRROR-NONE no labels: today\'s shape exactly');
     const writes = [];
     const fakeRtdb = { ref: (p) => ({ set: async (v) => { writes.push([p, v]); } }) };
-    await makeRtdbMirror(fakeRtdb)('tb_merch', { version: 'v1', seq: 3, rid: 'tb_merch', menu: { 'N.Y. Slice': 80 }, extras: {}, keyMode: 'name', labels: LABELS });
+    await makeRtdbMirror(fakeRtdb)('tb_merch', { version: 'v1', seq: 3, rid: 'tb_merch', menu: { 'N.Y. Slice': 80 }, extras: {}, keyMode: 'name', meta: { extras_model: 'count_once' }, labels: LABELS });
     assert.deepStrictEqual(decodeMirror(writes[0][1]).labels, LABELS, 'LB-MIRROR-WRITE the mirror writer stores the labels');
     await makeRtdbMirror(fakeRtdb)('tb_merch', { version: 'v1', seq: 3, rid: 'tb_merch', menu: { A: 1 }, extras: {}, keyMode: 'name' });
     assert.ok(!Object.prototype.hasOwnProperty.call(writes[1][1], 'labels'), 'LB-MIRROR-WRITE-NONE no labels: today\'s mirror');
@@ -112,15 +113,15 @@ const LABELS = { 'Dish One': 'Dish One Renamed', 'N.Y. Slice': 'N.Y. Slice' };
   //    current name, never its old key); today every label is its key, so every summary is byte-identical. Id-keyed unchanged ──
   {
     const XM = MP.MENU_BY_RESTAURANT.x_pizza; const KEY = Object.keys(XM)[0];
-    const base = MP.attachTablesKeyMode({ restaurantId: 'x_pizza', menu: { ...XM }, extras: { ...MP.EXTRAS_BY_RESTAURANT.x_pizza } }, 'name');
-    const withLabels = (labels) => MP.attachTablesLabels(MP.attachTablesKeyMode({ restaurantId: 'x_pizza', menu: { ...XM }, extras: { ...MP.EXTRAS_BY_RESTAURANT.x_pizza } }, 'name'), labels);
+    const base = KMT({ restaurantId: 'x_pizza', menu: { ...XM }, extras: { ...MP.EXTRAS_BY_RESTAURANT.x_pizza } }, 'name');
+    const withLabels = (labels) => MP.attachTablesLabels(KMT({ restaurantId: 'x_pizza', menu: { ...XM }, extras: { ...MP.EXTRAS_BY_RESTAURANT.x_pizza } }, 'name'), labels);
     const cart = () => [{ name: KEY, qty: 2 }];
     const today = MP.summaryLines(cart(), 'x_pizza', null, base);
     assert.deepStrictEqual(MP.summaryLines(cart(), 'x_pizza', null, withLabels({ [KEY]: KEY })), today, 'LB-SUMMARY-NOOP labels equal to keys: byte-identical');
     assert.strictEqual(MP.summaryLines(cart(), 'x_pizza', null, withLabels({ [KEY]: 'Nombre Nuevo' }))[0].name, 'Nombre Nuevo', 'LB-SUMMARY a renamed dish shows its current name');
     assert.strictEqual(today[0].name, KEY, 'premise: no labels → the key (today)');
     const LMk = Object.keys(MP.MENU_BY_RESTAURANT.la_musa)[0];
-    const lmT = (labels) => MP.attachTablesLabels(MP.attachTablesKeyMode({ restaurantId: 'la_musa', menu: { ...MP.MENU_BY_RESTAURANT.la_musa }, extras: { ...MP.EXTRAS_BY_RESTAURANT.la_musa } }, 'id'), labels);
+    const lmT = (labels) => MP.attachTablesLabels(KMT({ restaurantId: 'la_musa', menu: { ...MP.MENU_BY_RESTAURANT.la_musa }, extras: { ...MP.EXTRAS_BY_RESTAURANT.la_musa } }, 'id'), labels);
     assert.deepStrictEqual(MP.summaryLines([{ id: LMk, name: 'Del Cliente', qty: 1 }], 'la_musa', null, lmT({ [LMk]: 'Otro' })), MP.summaryLines([{ id: LMk, name: 'Del Cliente', qty: 1 }], 'la_musa', null, lmT(null)), 'LB-SUMMARY-IDMODE id-keyed summaries are unchanged');
     ok('D5: a name-keyed summary line is named by its label (byte-identical today); id-keyed unchanged');
   }

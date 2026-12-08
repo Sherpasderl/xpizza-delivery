@@ -1,12 +1,12 @@
 'use strict';
 
 // P3 reorder recipe — shared pure normalizer. Mirrors computeServerTotal's per-restaurant matching
-// (menu-pricing.js itemPricingKey: x_pizza keys by item.name, la_musa by item.id). Produces a
+// (menu-pricing.js itemPricingKey: by item.name or item.id, the version's key mode). Produces a
 // MENU-ALLOWLISTED recipe: every item key + option key is validated against the CURRENT menu; anything
 // the menu doesn't recognize is DROPPED, never stored. NO raw client names/prices are persisted (they
 // would be an XSS/trust vector) — only menu-recognized keys + qty. Display uses the sanitized
 // items_text; reorder re-resolves today's name/price from the menu by key. Guest/empty/malformed → [].
-const { itemPricingKey, extraPricingKey, resolvePriceTables, shadowPairOf, extrasModelInForce, effectiveKeyMode } = require('./menu-pricing');
+const { itemPricingKey, extraPricingKey, resolvePriceTables } = require('./menu-pricing');
 const { isValidPrice } = require('./price-valid');   // the ONE price-validity rule (the pricer's own)
 
 const MAX_LINES = 100;   // bounded to a real order's line count (defensive cap)
@@ -19,13 +19,12 @@ const optionKey = (o) => (o.name !== undefined ? o.name : o.id);
 // gone), and a dish they retire keeps being minted into new ones.
 //
 // `tables` are the guarded, restaurant-TAGGED catalog tables, threaded in exactly like every other
-// pricing seam; resolvePriceTables asserts the tag (PIN B). Omitted ⇒ the in-code tables, which is
-// today's exact behaviour — a reorder recipe is never worth failing an order over, and the allowlist
-// still fails CLOSED either way: an unrecognized key is dropped, never persisted.
-function normalizeReorderItems(bodyItems, restaurantId, tables = null) {
-  const { menu, extraPrices, keyMode } = resolvePriceTables(restaurantId, tables);   // PIN B asserts the tag
+// pricing seam; resolvePriceTables asserts the tag (PIN B) and the pair (B5: required — there is no in-code
+// path). The allowlist fails CLOSED: an unrecognized key is dropped, never persisted.
+function normalizeReorderItems(bodyItems, restaurantId, tables) {
+  const { menu, extraPrices, keyMode, extrasModel } = resolvePriceTables(restaurantId, tables);   // PIN B asserts the tag
   if (!menu || !Array.isArray(bodyItems)) return [];
-  const sp = shadowPairOf(tables); const byId = extrasModelInForce(restaurantId, tables) === 'qty';   // la_musa extras are id-keyed/qty-aware; x_pizza name-keyed/count-once
+  const byId = extrasModel === 'qty';   // B5: the model the tables carry — qty: one entry per extra, its own quantity; count_once: one entry per instance
   const out = [];
   for (const it of bodyItems) {
     if (out.length >= MAX_LINES) break;
@@ -37,7 +36,7 @@ function normalizeReorderItems(bodyItems, restaurantId, tables = null) {
     const extras = Array.isArray(it && it.extras) ? it.extras : [];
     let opts = [];
     if (byId) {
-      // la_musa — id-keyed, qty-aware, standalone; dedup by id (already faithful)
+      // qty — qty-aware, standalone; dedup by key (already faithful)
       const seen = new Set();
       for (const ex of extras) {
         const eid = extraPricingKey(ex, restaurantId, keyMode);
@@ -48,8 +47,8 @@ function normalizeReorderItems(bodyItems, restaurantId, tables = null) {
         opts.push({ id: eid, qty: eqty });
       }
     } else {
-      // x_pizza — the form emits ONE extras-array entry per instance-extra and computeServerTotal prices
-      // extraPrices[name] once PER ENTRY (no server dedup) → a name on N pizza instances is priced ×N. So
+      // count_once — the writer emits ONE extras-array entry per instance-extra and computeServerTotal prices
+      // extraPrices[key] once PER ENTRY (no server dedup) → a name on N pizza instances is priced ×N. So
       // COUNT occurrences per recognized name (Option 3 fix — the old dedup-once lost this multiplicity).
       // count is bounded to the item qty: an extra can't be on more instances than there are pizzas.
       const counts = {};
@@ -62,9 +61,9 @@ function normalizeReorderItems(bodyItems, restaurantId, tables = null) {
     }
     /* B5 (PLAN r4 §2) — the option's FIELD follows the KEY MODE, because the one reader of a stored recipe (the customer app)
        matches { name, count } by NAME and { id, qty } by ID; the NUMBER above follows the extras model; the VALUE is the pricing
-       key. The two live pairs already write their own form (name + count_once ⇒ { name, count }; id + qty ⇒ { id, qty }); only
-       id + count_once changes — an id is never stored in the field called `name`. Commit A: under the shadow's pair only. */
-    if (sp) opts = opts.map((o) => { const k = optionKey(o); const num = o.qty !== undefined ? o.qty : o.count; return effectiveKeyMode(restaurantId, sp.key_mode) === 'id' ? { id: k, qty: num } : { name: k, count: num }; });
+       key. name + count_once ⇒ { name, count } and id + qty ⇒ { id, qty } are written in their form above; id + count_once is
+       the one pair whose count-once branch must change form — an id is never stored in the field called `name`. */
+    if (keyMode === 'id' && !byId) opts = opts.map((o) => ({ id: o.name, qty: o.count }));
     if (opts.length) line.options = opts;
     out.push(line);
   }
@@ -97,7 +96,7 @@ module.exports = { normalizeReorderItems, normalizeReorderItemsCanonical };
    multiplicity), in the recipe's option order. OMITTED when the line has no options (RTDB drops an empty array: absence = no extras).
    An invalid extra price (the pricer's own isValidPrice) ⇒ that line is unpriced ⇒ NO snapshot. The snapshot is informational: no
    pricer reads it, and every charged total is unchanged. */
-function normalizeReorderItemsWithPrices(bodyItems, restaurantId, tables = null) {
+function normalizeReorderItemsWithPrices(bodyItems, restaurantId, tables) {
   const { menu, extraPrices } = resolvePriceTables(restaurantId, tables);   // PIN B asserts the tag
   if (!menu || !Array.isArray(bodyItems)) return { items: [], snapshot: null };
   const items = [];
@@ -121,7 +120,7 @@ function normalizeReorderItemsWithPrices(bodyItems, restaurantId, tables = null)
   return { items, snapshot: priced && !truncated && items.length > 0 ? { v: 2, lines } : null };
 }
 // the snapshot alone (the online pending writer's insert-only hunk: reorder_items itself is written by the unchanged base line)
-function reorderPriceSnapshot(bodyItems, restaurantId, tables = null) {
+function reorderPriceSnapshot(bodyItems, restaurantId, tables) {
   return normalizeReorderItemsWithPrices(bodyItems, restaurantId, tables).snapshot;
 }
 module.exports.normalizeReorderItemsWithPrices = normalizeReorderItemsWithPrices;

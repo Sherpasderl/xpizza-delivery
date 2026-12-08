@@ -34,9 +34,9 @@ const stagedIds = (w) => stagedInputs(w).map((i) => i.value);
 const modalExtraIds = (w) => [...$(w, 'detail-scroll').querySelectorAll('[data-act="extra"]')].filter((r) => r.getAttribute('data-inst') === '0').map((r) => r.getAttribute('data-eid'));
 const G = (w, name) => w.eval(name);
 // the server prices from the PUBLISHED catalog (here: the served snapshot), keyed as X. Pizza prices — by name
-const tablesOf = (w) => ({ restaurantId: 'x_pizza',
+const tablesOf = (w) => require('./test/_code-tables').seedPair({ restaurantId: 'x_pizza',
   menu: Object.fromEntries(G(w, 'MENU').filter((d) => d.price > 0).map((d) => [d.name, d.price])),
-  extras: Object.fromEntries(G(w, 'EXTRAS').map((e) => [e.name, e.price])) });
+  extras: Object.fromEntries(G(w, 'EXTRAS').map((e) => [e.name, e.price])) });   // B5: the code seed's pair on the served tables
 const serverTotal = (w) => {
   const items = JSON.parse(JSON.stringify(w.redeemCartItems()));
   if (!items.length) return 0;

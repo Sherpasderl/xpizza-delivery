@@ -34,7 +34,7 @@ const allow = async () => ({ ok: true, uid: 'u_owner', role: 'owner', actor: 'o@
 const asRole = (role) => async () => ({ ok: true, uid: `u_${role}`, role, actor: `${role}@x.hn` });
 
 const srcOf = (rid, mutate) => { const s = JSON.parse(JSON.stringify(buildSourceFromCode(rid))); if (mutate) mutate(s); return s; };
-const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }), extras: i.extras }; };
+const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }), extras: i.extras }; };
 const setPrice = (key, val) => (s) => { const it = s.items.find((x) => x.key === key); it.price = val; it.display.price = val; };
 
 // A harness that holds a live version + a draft, and records every publish attempt.
@@ -48,7 +48,7 @@ function harness(rid, draftSrc, { activeVersionId = ACTIVE, draftUpdateTime = T_
       authorize: allow,
       readActiveBuilt: async () => {   // 1D add-product A: the comparator also needs the extras' display records
         const i = sourceToBuildInputs(liveSrc);
-        return { built: builtOf(liveSrc, rid), versionId: state.activeVersionId, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }).extras };
+        return { built: builtOf(liveSrc, rid), versionId: state.activeVersionId, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }).extras };
       },
       readDraft: async () => ({ source: state.draft, updateTime: state.draftUpdateTime }),
       publishVersion: async (_db, r, input, opts) => {

@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url';
 import { counter, settle, envelope, loadForm, res, serve, BRAND, closeAll } from './form-harness.mjs';
 
 const require = createRequire(new URL('./xpizza-functions/x.js', import.meta.url));
+const B5T = (rid) => require('./test/_code-tables').codeTables(rid);   // B5: the code seed's tables, stating their pricing pair
+const B5K = (rid) => require('./menu-pricing').keyModeOfTables(B5T(rid));
 const { computeServerTotal } = require('./menu-pricing');
 const { orderFingerprint } = require('./pixelpay-charge');
 const { chargeInputsFingerprint } = require('./catalog/charge-inputs');
@@ -50,10 +52,10 @@ function respondWith(w, rid, menu, sent) {
   w.__respond = (url, init) => {
     if (url.includes('/menu/')) return res(envelope(rid, menu));
     const body = JSON.parse((init && init.body) || '{}');
-    if (url.includes('quoteOrder')) { const t = computeServerTotal(body.items, rid); return res(t.error ? { ok: false } : { ok: true, total_cents: Math.round(t.total * 100) }); }
+    if (url.includes('quoteOrder')) { const t = computeServerTotal(body.items, rid, B5T(rid)); return res(t.error ? { ok: false } : { ok: true, total_cents: Math.round(t.total * 100) }); }
     if (url.includes('quoteRedemption')) {   // the reward quote: priced over the items it was ASKED about (recorded)
       (w.__redq = w.__redq || []).push(body.items);
-      const t = computeServerTotal(body.items, rid); const cents = Math.round(t.total * 100);
+      const t = computeServerTotal(body.items, rid, B5T(rid)); const cents = Math.round(t.total * 100);
       return res(t.error ? { ok: false } : { ok: true, total_cents: cents, net_total_cents: cents, discount_cents: 0, subtotal_cents: cents, tax_cents: 0, free_items: [], free_item: { name: null }, total_cost: 0, remaining: 0, savings_cents: 0 });
     }
     if (CHARGE_RE.test(url)) {

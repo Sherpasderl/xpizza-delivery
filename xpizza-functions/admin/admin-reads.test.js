@@ -72,6 +72,7 @@ async function manager(db, brandId, ownerUid, uid, rids) { must(await R.mutateRo
 async function activate(db, brandId, rid) {
   await db.ref(`restaurants/${rid}/handhelds/h1`).set({ kind: 'handheld', last_seen: T });   // a paired, online tablet
   await db.ref(`menus/${brandId}`).set({ published: true });                                  // a published menu
+  await require('../test/_pricing-live').live(db);   // B5: after the pricing migration — the activation flag is set (the real writer)
   must(await S.activateBrand(db, { brandId, open: [rid], now: ++T, clock: () => T, readers: portalReaders(db, brandId) }), `activate ${brandId}`);
 }
 const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009', hours: H7, prep_default_min: 20, hub_lat: 15.5, hub_lng: -88.0, address_line: 'Calle 9',

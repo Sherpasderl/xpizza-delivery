@@ -27,7 +27,7 @@ const g = { granted_at: 1, granted_by: 'x' };
 const SUR = { name: 'Third', brand_id: 'tb_brand', location_name: 'Sur', phone: '+50431234567', hours: H7, prep_default_min: 20, hub_lat: 15.6, hub_lng: -88.0,
   zone: { type: 'circle', radius_km: 5 }, delivery_radius_km: 5, active: false, active_changed_at: 1, version: 2 };
 const { seeded: seeded_world } = require('../test/_seed-id-claims');   // G7a A0: the world runs the owner's REAL id-claim seed before its first create
-const world = async (...a) => seeded_world(world0(...a));
+const world = async (...a) => require('../test/_pricing-live').live(await seeded_world(world0(...a)));   // B5: after the pricing migration — the activation flag is set (the real writer)
 const world0 = (sur = SUR, brandState = 'on') => fakeRtdb({
   brands: { tb_brand: { name: 'Third', active: true, locations: { tb_sur: 'staged' }, activation: { state: brandState, since: 1 }, projection_gen: 1 } },
   restaurants: { tb_sur: { identity: sur, handhelds: { h1: { kind: 'handheld', last_seen: NOW - 1000 } } } },

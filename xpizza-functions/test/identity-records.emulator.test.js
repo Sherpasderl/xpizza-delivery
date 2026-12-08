@@ -81,7 +81,7 @@ async function seedPreP1(rid, { dataFrom = rid } = {}) {
 async function republish(rid, dataFrom, sha) {
   const src = (await sourceRefOf(fs, rid).get()).data();
   const inputs = sourceToBuildInputs(src);
-  const built = buildCatalogV2(dataFrom, { formData: inputs.formData, priceTable: inputs.priceTable });
+  const built = buildCatalogV2(dataFrom, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode });
   const input = { items: built.items, structure: built.structure, extras: inputs.extras,
     extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })), source_sha: sha };
   const cur = await getActivePointer(fs, rid);

@@ -78,7 +78,7 @@ async function publish(expected, tag, bumpPrice = 0) {
   if (bumpPrice) { src.items[0].price += bumpPrice; if (src.items[0].display) src.items[0].display.price = src.items[0].price; await sourceRefOf(db, RID).set(src); }
   const s2 = await sourceRefOf(db, RID).get();
   const i = sourceToBuildInputs(s2.data());
-  const b = buildCatalogV2(RID, { formData: i.formData, priceTable: i.priceTable });
+  const b = buildCatalogV2(RID, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode });
   const r = await publishVersion(db, RID, { items: b.items, structure: b.structure, extras: i.extras, extraRecords: [], source_sha: tag },
     { expected: { activeVersionId: expected, draftRevision: encodeUpdateTime(s2.updateTime) } });
   return r.versionId || r.version_id || r;

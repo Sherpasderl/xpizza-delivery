@@ -41,7 +41,7 @@ const quiet = async (fn) => { const w = console.warn, l = console.log; console.w
   const src = buildSourceFromCode('x_pizza');
   src.structure.exposure.item_overrides.Margherita = { deny_extras: ['Salsa Roja'] };
   const doc = buildEligibilityDoc(src);
-  const tables = { menu: MENU_BY_RESTAURANT.x_pizza, extras: EXTRAS_BY_RESTAURANT.x_pizza };
+  const tables = require('../menu-pricing').attachTablesKeyMode({ menu: MENU_BY_RESTAURANT.x_pizza, extras: EXTRAS_BY_RESTAURANT.x_pizza }, 'name');   // B5: the tables state their key mode
   const env = () => ({ versionId: 'v7' });
   let readsFor = [];
   const readEligibility = async (rid, vid) => { readsFor.push(vid); return vid === 'v7' ? doc : null; };
@@ -83,7 +83,7 @@ const quiet = async (fn) => { const w = console.warn, l = console.log; console.w
     // la_musa addresses by ID — decided by DATA (the tables price ids), no brand literal
     const lm = buildSourceFromCode('la_musa'); lm.structure.exposure.item_overrides.rice_02 = { deny_extras: ['rice_white'] };
     const ldoc = buildEligibilityDoc(lm);
-    const r = await X.extrasCheck({ mode: { mode: 'enforce' }, tables: { menu: MENU_BY_RESTAURANT.la_musa, extras: EXTRAS_BY_RESTAURANT.la_musa },
+    const r = await X.extrasCheck({ mode: { mode: 'enforce' }, tables: require('../menu-pricing').attachTablesKeyMode({ menu: MENU_BY_RESTAURANT.la_musa, extras: EXTRAS_BY_RESTAURANT.la_musa }, 'id'),
       items: [{ id: 'rice_02', qty: 1, extras: [{ id: 'rice_white', qty: 1 }, { id: 'sauce_aioli', qty: 1 }] }], rid: 'la_musa', envelopeOf: env, readEligibility: async () => ldoc });
     assert.deepStrictEqual(r.denied, [{ item: 'rice_02', extra: 'rice_white' }], 'la_musa ids: only rice_white denied');
     ok('la_musa: lines addressed by id (pricing\u2019s own resolver) — only the excluded extra is denied');
@@ -96,7 +96,7 @@ const quiet = async (fn) => { const w = console.warn, l = console.log; console.w
       x_pizza: { doc, tables, item: 'Margherita', denied: 'Salsa Roja', ok: 'Pepperoni', free: 'Pepperoni',
         forgeExtra: () => ({ name: 'Margherita', qty: 1, extras: [{ name: 'Salsa Roja', id: 'Pepperoni' }] }),
         forgeItem: () => ({ name: 'Margherita', id: 'Pepperoni', qty: 1, extras: [{ name: 'Salsa Roja' }] }) },
-      la_musa: { doc: buildEligibilityDoc(lm), tables: { menu: MENU_BY_RESTAURANT.la_musa, extras: EXTRAS_BY_RESTAURANT.la_musa }, item: 'rice_02', denied: 'rice_white', ok: 'sauce_aioli',
+      la_musa: { doc: buildEligibilityDoc(lm), tables: require('../menu-pricing').attachTablesKeyMode({ menu: MENU_BY_RESTAURANT.la_musa, extras: EXTRAS_BY_RESTAURANT.la_musa }, 'id'), item: 'rice_02', denied: 'rice_white', ok: 'sauce_aioli',
         forgeExtra: () => ({ id: 'rice_02', qty: 1, extras: [{ id: 'rice_white', name: 'sauce_aioli', qty: 1 }] }),
         forgeItem: () => ({ id: 'rice_02', name: 'rice_03', qty: 1, extras: [{ id: 'rice_white', qty: 1 }] }) },
     };
@@ -105,7 +105,7 @@ const quiet = async (fn) => { const w = console.warn, l = console.log; console.w
         const r = await X.extrasCheck({ mode: { mode: 'enforce' }, tables: b.tables, items: [b[forge]()], rid, envelopeOf: env, readEligibility: async () => b.doc });
         assert.deepStrictEqual(r.denied, [{ item: b.item, extra: b.denied }], `🔴 ${rid} ${forge}: judged by the CHARGED keys`);
         // the charge agrees: the forged line costs exactly the item + the DENIED extra
-        const t = computeServerTotal([b[forge]()], rid, { restaurantId: rid, ...b.tables });
+        const t = computeServerTotal([b[forge]()], rid, require('../test/_code-tables').seedPair({ restaurantId: rid, ...b.tables }));
         const want = b.tables.menu[b.item] + (b.tables.extras[b.denied] * (rid === 'la_musa' ? 1 : 1));
         assert.strictEqual(t.total, want, `${rid} ${forge}: pricing charges the item + the denied extra (${t.total} vs ${want})`);
       }
@@ -136,7 +136,7 @@ const quiet = async (fn) => { const w = console.warn, l = console.log; console.w
     const lm = buildSourceFromCode('la_musa'); lm.structure.exposure.item_overrides.rice_02 = { deny_extras: ['rice_white'] };
     const BR = {
       x_pizza: { doc, tables, line: (it, ex) => ({ name: 'Margherita', qty: 1, ...it, extras: [{ name: 'Salsa Roja', ...ex }] }) },
-      la_musa: { doc: buildEligibilityDoc(lm), tables: { menu: MENU_BY_RESTAURANT.la_musa, extras: EXTRAS_BY_RESTAURANT.la_musa },
+      la_musa: { doc: buildEligibilityDoc(lm), tables: require('../menu-pricing').attachTablesKeyMode({ menu: MENU_BY_RESTAURANT.la_musa, extras: EXTRAS_BY_RESTAURANT.la_musa }, 'id'),
         line: (it, ex) => ({ id: 'rice_02', qty: 1, ...it, extras: [{ id: 'rice_white', qty: 1, ...ex }] }) },
     };
     const BAD = { array: (k) => [k], object: (k) => ({ k }), boolean: () => true, null: () => null, NaN: () => NaN, Infinity: () => Infinity };
@@ -171,7 +171,7 @@ const quiet = async (fn) => { const w = console.warn, l = console.log; console.w
     // GOLDEN — today's VALID keys are unchanged: every (product, extra) pair of both brands' code tables, string keys (and
     // x_pizza's numeric dish ids beside them) → never malformed; the decision equals the evaluator's; the price equals the
     // pricing tables' own sum (pricing itself is untouched)
-    const lm = buildSourceFromCode('la_musa'); const ldoc = buildEligibilityDoc(lm); const lmTables = { menu: MENU_BY_RESTAURANT.la_musa, extras: EXTRAS_BY_RESTAURANT.la_musa };
+    const lm = buildSourceFromCode('la_musa'); const ldoc = buildEligibilityDoc(lm); const lmTables = require('../menu-pricing').attachTablesKeyMode({ menu: MENU_BY_RESTAURANT.la_musa, extras: EXTRAS_BY_RESTAURANT.la_musa }, 'id');
     const xdoc = buildEligibilityDoc(buildSourceFromCode('x_pizza'));
     const { eligibleSet } = require('./extras-eligibility');
     let pairs = 0;
@@ -185,7 +185,7 @@ const quiet = async (fn) => { const w = console.warn, l = console.log; console.w
         const r = await X.extrasCheck({ mode: { mode: 'enforce' }, tables: t, items: [line], rid, envelopeOf: env, readEligibility: async () => d });
         const want = eligibleSet(d.projection, k).has(e) ? 'allow' : 'denied';
         assert.strictEqual(r.outcome, want, `${rid} ${k} + ${e}: ${want}`);
-        const p = computeServerTotal([line], rid, { restaurantId: rid, ...t });
+        const p = computeServerTotal([line], rid, require('../test/_code-tables').seedPair({ restaurantId: rid, ...t }));
         assert.strictEqual(p.total, t.menu[k] + t.extras[e], `${rid} ${k} + ${e}: priced exactly as the tables say`);
         pairs++;
       }

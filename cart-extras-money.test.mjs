@@ -12,6 +12,8 @@ import { createRequire } from 'node:module';
 import { counter, settle, envelope, loadForm, res, BRAND, closeAll } from './form-harness.mjs';
 
 const require = createRequire(new URL('./xpizza-functions/x.js', import.meta.url));
+const B5T = (rid) => require('./test/_code-tables').codeTables(rid);   // B5: the code seed's tables, stating their pricing pair
+const B5K = (rid) => require('./menu-pricing').keyModeOfTables(B5T(rid));
 const { computeServerTotal } = require('./menu-pricing');
 const { gateConfirmedNet, gateInputFromRequest } = require('./token-gate');
 const { ok } = counter();
@@ -27,7 +29,7 @@ async function boot(dir, { stash = null } = {}) {
     // a constant one-cent quote put expected_net_cents:1 in the bodies, which the real gate refuses)
     if (url.includes('quoteOrder')) {
       const q = JSON.parse((init && init.body) || '{}');
-      const t = computeServerTotal(q.items, B.rid);
+      const t = computeServerTotal(q.items, B.rid, B5T(B.rid));
       return res(t.error ? { ok: false } : { ok: true, total_cents: Math.round(t.total * 100) });
     }
     if (CHARGE_RE.test(url)) { sent.push(JSON.parse((init && init.body) || '{}')); return res({ ok: true }); }
@@ -58,12 +60,12 @@ async function sendBoth(w, sent, rid) {
   await settle();
   assert.strictEqual(sent.length, 2, `premise — one cash and one card request were sent (${sent.length})`);
   return sent.map((b, i) => {
-    const server = computeServerTotal(b.items, rid).total;
+    const server = computeServerTotal(b.items, rid, B5T(rid)).total;
     const path = i === 0 ? 'cash' : 'card';
     // the outgoing confirmation equals the server's recompute, and the server's OWN gate (through its own request mapping) accepts it
     assert.strictEqual(b.expected_net_cents, Math.round(server * 100), `🔴 ${path}: expected_net_cents is the server's net (${b.expected_net_cents} vs ${server * 100})`);
     if (b.total !== undefined) assert.strictEqual(Number(b.total), server, `🔴 ${path}: the body's total is the server's (${b.total} vs ${server})`);
-    const g = gateConfirmedNet(gateInputFromRequest(b, { rid, reward: null, tables: null, secret: 'hotfix-test', enforce: false, nowMs: Date.now() }));
+    const g = gateConfirmedNet(gateInputFromRequest(b, { rid, reward: null, tables: B5T(rid), secret: 'hotfix-test', enforce: false, nowMs: Date.now() }));
     assert.ok(g.action === 'charge' && g.chargeNet === Math.round(server * 100), `🔴 ${path}: the confirmed-net gate accepts and charges the server net (${JSON.stringify(g)})`);
     return { body: b, server };
   });

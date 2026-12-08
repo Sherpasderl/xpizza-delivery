@@ -43,7 +43,7 @@ const owner = async () => ({ ok: true, uid: 'ownerA', role: 'owner', actor: 'o@x
 const legacy = (rid) => ({ name: rid, active: true, locations: { [rid]: 'member' }, activation: { state: 'legacy', since: 1 } });
 const MODE = { x_pizza: 'name', la_musa: 'id' }; const MODEL = { x_pizza: 'count_once', la_musa: 'qty' };   // the founders' pairs, as DATA handed to the tool
 const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandidate(rid, src);
-  return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: sha, ...(built.key_mode == null ? {} : { key_mode: built.key_mode }) }; };
+  return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: sha, ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.extras_model == null ? {} : { extras_model: built.extras_model }) }; };
 
 (async () => {
   for (const rid of ['x_pizza', 'la_musa']) {
@@ -53,8 +53,27 @@ const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandid
     const seed = canonicalize(buildSourceFromCode(rid));
     const profileRef = fs.collection('restaurants').doc(rid);
     await profileRef.set({ name: rid, pricing_key_mode: MODE[rid], active: true, schema_version: 2 });
-    const v0 = (await quiet(() => publishVersion(fs, rid, inputOf(rid, seed, 'm0'), { expected: { activeVersionId: null } }))).versionId;
-    await sourceRefOf(fs, rid).set(seed);
+    const v0 = (await quiet(() => publishVersion(fs, rid, inputOf(rid, seed, 'm0'), { expected: { activeVersionId: null } })).catch((e) => assert.fail(`🔴 MIG-SEED ${rid}: the seed's build carries its pair and its weekend policy into the publication — refused: ${String(e && e.message).slice(0, 120)}`))).versionId;
+    // COMMIT B: nothing publishes a version without the pair any more, so the PRE-MIGRATION world the founders start from is that
+    // real publication with its record and snapshot rewritten without the two fields (exactly the shape those live documents
+    // have), and a stored source from before the migration is the seed without them.
+    const beforeMigration = async (fsX, vid) => { const pref = fsX.collection('restaurants').doc(rid);
+      const strip = ({ extras_model: _m, weekend_policy: _w, ...rest }) => rest;
+      const { contentHash } = require('./content-hash');
+      const vref = pref.collection('versions').doc(vid); const st = vref.collection('meta').doc('menu_structure');
+      const p = await previewVersion(fsX, rid, vid); const rec = (await vref.get()).data(); const stored = (await st.get()).data();
+      const hashOf = (structure) => contentHash({ rid, schema_version: 2, items: p.items, extras: p.extras, structure });
+      assert.strictEqual(hashOf(stored), rec.content_hash, 'premise: this is the publisher\'s own content hash (same function, same inputs)');
+      assert.deepStrictEqual(stored.weekend_policy, { authored: true }, 'premise: the published structure carries the statement');
+      const { weekend_policy: _p, ...oldStructure } = stored;   // a pre-migration structure states no policy, and its record's hash is of THAT structure
+      await st.set(oldStructure);
+      await vref.set({ ...strip(rec), content_hash: hashOf(oldStructure) });
+      { const snapRef = pref.collection('meta').doc('active_snapshot'); const sn = await snapRef.get(); if (sn.exists) await snapRef.set(strip(sn.data())); }
+      assert.deepStrictEqual((await previewVersion(fsX, rid, vid)).structure.weekend_policy, undefined, 'premise: the aged version reads back whole, with no statement');
+      const old = clone(seed); assert.ok(old.extras_model && old.structure.weekend_policy, 'premise: the seed states its pair and policy'); delete old.extras_model; delete old.structure.weekend_policy;
+      await sourceRefOf(fsX, rid).set(canonicalize(old));
+    };
+    await beforeMigration(fs, v0);
     const deps = { db: fs, authorize: owner, readActiveBuilt: (r) => PR.readActiveBuiltFrom(fs, r), toPrecondition: PROD_DECODE, addProduct: addProductIo({ fs, rtdb }) };
     const draft = async () => (await PR.readDraftFrom(fs, rid)).source;
     const save = async (draftOf = (d) => d) => { const { source, updateTime } = await PR.readDraftFrom(fs, rid);
@@ -132,6 +151,9 @@ const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandid
     assert.strictEqual(rec1.extras_model, MODEL[rid], `🔴 MIG-RECORD ${rid}: the new version carries the model`);
     assert.ok(rec1.weekend_policy && rec1.weekend_policy.authored === true && Array.isArray(rec1.weekend_policy.keys), `🔴 MIG-RECORD ${rid}: and the wrapped policy`);
     if (rid === 'la_musa') assert.deepStrictEqual(rec1.weekend_policy.keys, [], '🔴 MIG-LAMUSA-NONE: La Musa publishes an authored EMPTY policy');
+    const st1 = (await profileRef.collection('versions').doc(v1).collection('meta').doc('menu_structure').get()).data();
+    assert.ok(st1 && Array.isArray(st1.item_order), `premise ${rid}: the published structure is read`);
+    assert.deepStrictEqual(st1.weekend_only_cats, seed.structure.weekend_only_cats, `🔴 MIG-NO-LIST-ADDED ${rid}: the builder writes no weekend list of its own (the statement is the policy; the list stays what the source holds)`);
     if (rid === 'x_pizza') assert.ok(rec1.weekend_policy.keys.length > 0, '🔴 MIG-XPIZZA-KEYS: X. Pizza publishes its weekend-only keys');
     assert.deepStrictEqual([rec1.menu_hash, rec1.extras_hash, rec1.item_count, rec1.extra_count, rec1.key_mode], [rec0.menu_hash, rec0.extras_hash, rec0.item_count, rec0.extra_count, rec0.key_mode], `🔴 MIG-NO-PRICE-CHANGE ${rid}: prices, counts and the key mode are identical to the version it replaces`);
     ok(`${rid}: before the migration publication a reset keeps the stored model + statement; the no-menu-change publication is requestable and publishes; its version carries the pair and the policy`);
@@ -165,17 +187,21 @@ const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandid
     assert.notStrictEqual(rec2.menu_hash, rec1.menu_hash, 'premise: the price edit was published');
     ok(`${rid}: after it, draft = live; reset takes the live version's model + statement; reset → save → publish carries them on`);
 
-    // ── a ROLLBACK to the pre-migration version (allowed under commit A), then a reset: the stored pair and statement stay ──
-    await quiet(() => rollbackVersion(fs, rid, v0, { expected: { activeVersionId: v2 } }));
+    // ── COMMIT B (r7 §1): a ROLLBACK to the pre-migration version is REFUSED and changes nothing; a rollback to a MIGRATED version
+    //    works, and the reset after it takes that version's model, statement and prices ──
+    await assert.rejects(() => quiet(() => rollbackVersion(fs, rid, v0, { expected: { activeVersionId: v2 } })), /rollback_target_pre_migration/, `🔴 ROLLBACK-PRE-MIGRATION ${rid}: a version published before the migration is never restored`);
+    assert.strictEqual(await active(), v2, `🔴 ROLLBACK-PRE-MIGRATION ${rid}: the refusal leaves the live version in place`);
+    await quiet(() => rollbackVersion(fs, rid, v1, { expected: { activeVersionId: v2 } }));
+    assert.strictEqual(await active(), v1, `🔴 ROLLBACK-MIGRATED ${rid}: a migrated version is restored`);
     const r3 = await reset();
     assert.strictEqual(r3.status, 200, `🔴 RESET-ROLLED-BACK ${rid}: ${show(r3)}`);
     const d3 = await draft();
-    assert.deepStrictEqual(pair(d3), [MODEL[rid], { authored: true }], `🔴 RESET-ROLLED-BACK ${rid}: rolled back to a version that predates the migration, the reset still keeps the stored model and statement`);
+    assert.deepStrictEqual(pair(d3), [MODEL[rid], { authored: true }], `🔴 RESET-ROLLED-BACK ${rid}: the reset takes the restored version's model and the statement`);
     assert.strictEqual(d3.items[0].price, seed.items[0].price);
-    const s5 = await save(); const p5 = await publish(s5);
-    assert.deepStrictEqual([s5.status, p5.status], [200, 200], `🔴 RESET-ROLLED-BACK ${rid}: and the next publication is a migrated one again (${show(p5)})`);
+    const s5 = await save(reprice(3)); const p5 = await publish(s5);
+    assert.deepStrictEqual([s5.status, p5.status], [200, 200], `🔴 RESET-ROLLED-BACK ${rid}: and the next publication carries the pair (${show(p5)})`);
     assert.strictEqual((await record(await active())).extras_model, MODEL[rid]);
-    ok(`${rid}: rollback to the pre-migration version → reset keeps the stored pair + statement → the next publication is migrated again`);
+    ok(`${rid}: rollback to the pre-migration version is refused, nothing moves; rollback to a migrated version → reset takes its pair + statement → the next publication carries them`);
 
     // ── the founders' real sequence (r1 §7 / r5 §1): an editor loads the draft BEFORE the population, saves it AFTER, and that
     //    save is the one published — a fresh store, so nothing above has touched the draft ──
@@ -183,7 +209,7 @@ const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandid
       const fs2 = makeDb(); const rtdb2 = createFakeDb({ brands: { [rid]: legacy(rid) }, restaurants: { [rid]: { identity: { name: 'L' } } }, brand_members: { [rid]: { owners: { ownerA: { granted_at: 1 } } } } });
       await fs2.collection('restaurants').doc(rid).set({ name: rid, pricing_key_mode: MODE[rid], active: true, schema_version: 2 });
       const w0 = (await quiet(() => publishVersion(fs2, rid, inputOf(rid, seed, 'm0'), { expected: { activeVersionId: null } }))).versionId;
-      await sourceRefOf(fs2, rid).set(seed);
+      await beforeMigration(fs2, w0);
       const loaded = clone((await PR.readDraftFrom(fs2, rid)).source);   // what the editor holds
       assert.deepStrictEqual(['extras_model' in loaded, 'weekend_policy' in loaded.structure], [false, false], 'premise: the editor\'s draft predates the population');
       assert.strictEqual((await POP.run({ fs: fs2, rid, extrasModel: MODEL[rid], apply: true })).ok, true);

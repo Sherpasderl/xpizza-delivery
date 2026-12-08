@@ -159,10 +159,13 @@ becomes redeemable, the allowlist is wrong and alcohol is being comped for free 
 
 Watch the logs for these, which mean a consumer is silently on its fallback rather than the catalog:
 
-- `menu_gates_read_failed`, `menu_gates_unauthored`
+- `menu_gates_read_failed`
 - `redeem_eligibility_read_failed`, `redeem_eligible_malformed_set`
 - `restaurant_registry_read_failed`
-- `weekend_gate_malformed_set`
+
+(Since B5 commit B the weekend gate has no fallback: its former lines `menu_gates_unauthored` and
+`weekend_gate_malformed_set` no longer exist. A weekend policy that cannot be read refuses the order
+with `menu_updating` on a weekday instead of answering from a list in code.)
 
 A handful during the propagation window is normal. A steady stream is not — the behaviour is still
 correct (fallbacks are today's answers) but the migration is not actually live.

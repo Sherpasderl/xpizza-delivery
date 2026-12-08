@@ -8,13 +8,17 @@ const assert = require('assert');
 const { captureLegacyHashes } = require('../test/d4b-legacy-capture');
 const GOLDEN = require('./d4b-legacy-hashes.golden.json');
 const F = require('../test/d4b-legacy-fixtures');
-const { cartFingerprint, normalizeCartForFingerprint, verifyQuoteToken } = require('../quote-token');
+const { cartFingerprint, verifyQuoteToken } = require('../quote-token');
 const { issueQuote } = require('../quote-issue');
 const { computeRedemption, redemptionFingerprint } = require('../rewards-redeem');
 const { orderFingerprint } = require('../pixelpay-charge');
 const { reserveRedemption } = require('../rewards-reserve');
 const { REDEMPTION_CONFIG_VERSION } = require('../rewards-redeem-config');
 const { createFakeRtdb } = require('../test/d4b-fake-rtdb');
+// B5: a key is read by the STATED key mode and a cart is priced from tables that state their pair — no restaurant default.
+// These wrappers supply the code seed's own (seed data) where a cell written before B5 passes none.
+const __KM = (rid) => require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode;
+const normalizeCartForFingerprint = (items, rid, km = __KM(rid)) => require('../quote-token').normalizeCartForFingerprint(items, rid, km);
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 

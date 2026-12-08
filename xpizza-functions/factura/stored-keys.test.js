@@ -12,6 +12,7 @@ const { createPricingResolver } = require('../catalog/pricing-tables');
 const { buildCreateOrderUpdates } = require('../create-order-build');
 const { COMBOS } = require('../deploy/combo-validation');
 const MP = require('../menu-pricing');
+const KMT = (t, m) => MP.withPair(t, { key_mode: m, extras_model: m === 'id' ? 'qty' : 'count_once' });   // B5: priced tables state their pair
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
@@ -34,7 +35,7 @@ const KEY = Object.keys(XM)[0];
 
   // ── the comped line, through real resolver tables (their version) ──
   {
-    const cat = { menu: { ...XM }, extras: { ...XE }, versionId: 'v9', seq: 9, keyMode: 'name' };
+    const cat = { menu: { ...XM }, extras: { ...XE }, versionId: 'v9', seq: 9, keyMode: 'name', meta: { extras_model: 'count_once' } };   // B5: a version states its pair
     const T = await createPricingResolver({ reader: { getTables: async () => cat }, alarm: () => {} }).getPricingTables('x_pizza');
     const FREE = 'Margherita'; const paid = Object.keys(XM).find((k) => k !== FREE);
     const redemption = computeRedemption({ redeem: { type: 'free_pizza_choice', item_id: FREE }, items: [{ name: paid, qty: 1 }], restaurantId: 'x_pizza', tables: T });
@@ -63,17 +64,17 @@ const KEY = Object.keys(XM)[0];
 
   // ── summary lines ──
   {
-    const T = MP.attachTablesKeyMode({ restaurantId: 'x_pizza', menu: { ...XM }, extras: { ...XE } }, 'name');
+    const T = MP.withPair({ restaurantId: 'x_pizza', menu: { ...XM }, extras: { ...XE } }, { key_mode: 'name', extras_model: 'count_once' });   // B5: tables state their pair
     const s = MP.summaryLines([{ name: KEY, qty: 2 }], 'x_pizza', null, T);
     assert.deepStrictEqual(s, [{ name: KEY, qty: 2, cents: XM[KEY] * 200, item_key: KEY }], 'SK-SUMMARY each summary line stores its key');
     ok('summary lines store item_key');
     // codex S1d r1 #1: the FREE (reward) row carries its key too, and a name-keyed one is named by its label
     const red = { model: 'add_free', items: [{ name: 'Margherita', qty: 1, item_key: 'Margherita' }] };
-    const free = (lab) => MP.summaryLines([{ name: KEY, qty: 1 }], 'x_pizza', red, MP.attachTablesLabels(MP.attachTablesKeyMode({ restaurantId: 'x_pizza', menu: { ...XM }, extras: { ...XE } }, 'name'), lab)).find((l) => l.cents === 0);
+    const free = (lab) => MP.summaryLines([{ name: KEY, qty: 1 }], 'x_pizza', red, MP.attachTablesLabels(KMT({ restaurantId: 'x_pizza', menu: { ...XM }, extras: { ...XE } }, 'name'), lab)).find((l) => l.cents === 0);
     assert.deepStrictEqual(free(null), { name: 'Margherita', qty: 1, cents: 0, item_key: 'Margherita' }, 'SK-FREE-SUMMARY the free row stores its key (name as today)');
     assert.strictEqual(free({ Margherita: 'Margarita Nueva' }).name, 'Margarita Nueva', 'SK-FREE-LABEL a renamed free item shows its current name');
     const LMk = Object.keys(MP.MENU_BY_RESTAURANT.la_musa)[0];
-    const lmFree = (lab) => MP.summaryLines([{ id: LMk, name: 'X', qty: 1 }], 'la_musa', { model: 'add_free', items: [{ name: 'Del Cliente', qty: 1, item_key: LMk }] }, MP.attachTablesLabels(MP.attachTablesKeyMode({ restaurantId: 'la_musa', menu: { ...MP.MENU_BY_RESTAURANT.la_musa }, extras: { ...MP.EXTRAS_BY_RESTAURANT.la_musa } }, 'id'), lab)).find((l) => l.cents === 0);
+    const lmFree = (lab) => MP.summaryLines([{ id: LMk, name: 'X', qty: 1 }], 'la_musa', { model: 'add_free', items: [{ name: 'Del Cliente', qty: 1, item_key: LMk }] }, MP.attachTablesLabels(KMT({ restaurantId: 'la_musa', menu: { ...MP.MENU_BY_RESTAURANT.la_musa }, extras: { ...MP.EXTRAS_BY_RESTAURANT.la_musa } }, 'id'), lab)).find((l) => l.cents === 0);
     assert.strictEqual(lmFree({ [LMk]: 'Otro' }).name, lmFree(null).name, 'SK-FREE-IDMODE an id-keyed free row keeps today\'s name');
     ok('free summary rows store their key; a name-keyed one is named by its label; id-keyed names unchanged');
   }
