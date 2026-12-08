@@ -1,8 +1,10 @@
 'use strict';
-// B5 (PLAN-5f-B5-pricing-keying r5 §1, r6 §2, r7 §2) — the weekend policy, and the ONLY place its two forms are converted:
+// B5 (PLAN-5f-B5-pricing-keying r5 §1, r7 §2; advisor 12-07) — the weekend policy, and the ONLY place its published form is built:
 //   SOURCE     structure.weekend_policy = { authored: true }      a statement: «this menu's weekend policy is stated; its list
-//                                                                 is weekend_only_cats, and an ABSENT list means none»
-//   PUBLISHED  weekend_policy = { authored: true, keys: [...] }   on the version, its snapshot and its mirror
+//                                                                 is weekend_only_cats, and an ABSENT list means none».
+//                                                                 The published STRUCTURE document carries it unchanged, so
+//                                                                 draft and live compare equal and a reset gets it back as is.
+//   PUBLISHED  weekend_policy = { authored: true, keys: [...] }   on the version RECORD, its snapshot and its mirror
 // The wrapper exists because the realtime database drops an empty list: «authored, none» must stay distinguishable from
 // «absent». «Authored» comes only from the source statement — never from a published version. A reader that finds no
 // well-formed wrapper knows NOTHING (null), which is never the same as «no restriction».
@@ -28,13 +30,6 @@ function toPublished(structure, deriveKeys) {
 
 const wellFormed = (p) => isObj(p) && p.authored === true && (p.keys === undefined || okKeys(p.keys)) && Object.keys(p).every((k) => k === 'authored' || k === 'keys');
 
-// the published wrapper ⇒ the source statement (reset-to-published). Never the keys. absent ⇒ absent.
-function toSource(published) {
-  if (published == null) return undefined;
-  if (!wellFormed(published)) throw new Error('weekend_policy_invalid: not a published weekend policy');
-  return STATEMENT();
-}
-
 // what a READER may conclude from a version / snapshot / mirror: { known: true, keys: Set } | null (unknown — fail closed)
 function readPublished(published) {
   return wellFormed(published) ? { known: true, keys: new Set(published.keys || []) } : null;
@@ -53,4 +48,4 @@ function withServerStatement(structure, statement) {
   return statement === undefined ? rest : { ...rest, weekend_policy: STATEMENT() };
 }
 
-module.exports = { toPublished, toSource, readPublished, serverOwnedStatement, withServerStatement, isStatement };
+module.exports = { toPublished, readPublished, serverOwnedStatement, withServerStatement, isStatement };

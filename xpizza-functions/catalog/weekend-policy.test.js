@@ -1,7 +1,8 @@
 'use strict';
-// B5 (PLAN r5 §1, r6 §2, r7 §2) — the weekend policy's two forms and the ONE module that converts them:
+// B5 (PLAN r5 §1, r7 §2; advisor 12-07) — the weekend policy's two forms and the ONE function that builds the published one:
 //   SOURCE     structure.weekend_policy = { authored: true }            — a statement only; the list stays in weekend_only_cats
-//   PUBLISHED  weekend_policy = { authored: true, keys: [...] }          — version, snapshot and mirror
+//   PUBLISHED  weekend_policy = { authored: true, keys: [...] }          — version RECORD, snapshot and mirror
+// (the published STRUCTURE document keeps the source statement as is — there is no published → source conversion)
 // «Authored» comes only from the source statement; an ABSENT weekend_only_cats means «none» (La Musa).
 // Run: node catalog/weekend-policy.test.js
 const assert = require('assert');
@@ -24,21 +25,6 @@ assert.throws(() => WP.toPublished({ weekend_policy: { authored: true }, weekend
 assert.throws(() => WP.toPublished({ weekend_policy: { authored: true }, weekend_only_cats: ['c'] }, () => new Set(['a', ''])), /weekend_policy_keys_invalid/);
 assert.throws(() => WP.toPublished({ weekend_policy: { authored: true }, weekend_only_cats: ['c'] }, () => null), /weekend_policy_keys_invalid/);
 ok('toPublished refuses any source statement other than exactly { authored: true }, a malformed list, and malformed keys');
-
-// ── toSource (reset-to-published): the statement, never the keys ──
-assert.deepStrictEqual(WP.toSource({ authored: true, keys: ['a', 'b'] }), { authored: true }, '🔴 POLICY-TO-SOURCE: the published keys never reach the source');
-assert.deepStrictEqual(WP.toSource({ authored: true, keys: [] }), { authored: true });
-assert.deepStrictEqual(WP.toSource({ authored: true }), { authored: true }, 'the database drops an empty list: the wrapper alone is still the policy');
-assert.strictEqual(WP.toSource(undefined), undefined, 'a version published before the migration has none');
-assert.strictEqual(WP.toSource(null), undefined);
-for (const bad of [{ authored: false, keys: [] }, { keys: ['a'] }, { authored: true, keys: 'a' }, { authored: true, keys: [1] }, 'x', []]) assert.throws(() => WP.toSource(bad), /weekend_policy_invalid/, '🔴 POLICY-TO-SOURCE: a malformed published policy is refused');
-ok('toSource: { authored, keys } ⇒ { authored: true }; absent ⇒ absent; malformed refused');
-
-// round trip: publish → reset → publish gives the same wrapper
-const st = { weekend_policy: { authored: true }, weekend_only_cats: ['c1'] }; const keys = () => new Set(['k2', 'k1']);
-const pub1 = WP.toPublished(st, keys);
-assert.deepStrictEqual(WP.toPublished({ ...st, weekend_policy: WP.toSource(pub1) }, keys), pub1, '🔴 POLICY-ROUND-TRIP');
-ok('publish → toSource → publish is the same wrapper');
 
 // ── readPublished: what a reader may conclude. Unknown is NEVER an empty set. ──
 const rp = WP.readPublished;
