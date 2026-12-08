@@ -125,7 +125,7 @@ export function adminRaw(fn, { params, body, token, assertLive } = {}) {
   if (!ADMIN_FNS.includes(fn)) throw new Error('bad_admin_function');
   return rawCall(fn, { params, body, token, assertLive });
 }
-// «Disputas» (U3, Sherpa-admin; 3a S10 — PROVISIONAL, BRIEF-disputes-u3-shapes-r3; re-pinned at S10 FINAL). RAW outcomes: disputas-logic.js
+// «Disputas» (U3, Sherpa-admin; 3a S10 FINAL 61f0e8c7b — the [S10 REAL] cells drive these against the real handlers). RAW outcomes: disputas-wire.js
 // classifyDecide decides; an unknown decide is settled by a fresh evidence read, never resent. The decide body is EXACTLY four keys.
 export const getDisputesRaw = ({ view, cursor, token, assertLive }) => rawCall('getDisputes', { params: { view, cursor }, token, assertLive });
 export const getDisputeEvidenceRaw = ({ disputeId, token, assertLive }) => rawCall('getDisputeEvidence', { params: { dispute_id: disputeId }, token, assertLive });

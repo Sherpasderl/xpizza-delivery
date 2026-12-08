@@ -1,5 +1,5 @@
 // «Disputas» (U3, Sherpa-admin) — the wire decisions: parse the three S10 answers into what the page draws, and classify a decide.
-// Wire = 3a S10 PROVISIONAL (BRIEF-disputes-u3-shapes-r3, 12-05); re-pinned to the real handlers at S10 FINAL.
+// Wire = 3a S10 FINAL 61f0e8c7b (re-pinned 12-08; the fake is held to the real handlers by disputas-s10-parity.test.mjs).
 // A malformed answer is NEVER partly drawn: parse* returns null and the page shows its load error (a dropped row would hide a dispute).
 import { orderNo, sentence, CODES } from './disputas-logic.js';
 
@@ -49,7 +49,7 @@ export function parseEvidence(body) {
   const dec = isObj(d.decision) ? { bySla: d.decision.by_sla === true, byName: strOrNull(d.decision.by_name) ?? null, at: d.decision.at, code: d.decision.code, note: strOrNull(d.decision.note) ?? null } : null;
   return {
     ...base, orderAt: msOrNull(d.order_at) ?? null, reason: strOrNull(d.reason_code) ?? null, merchantNote: strOrNull(d.note) ?? null,
-    initDone: d.init_done, held: d.held_conflict === true, decision: dec,
+    initDone: d.init_done, decision: dec,
     charge: { verified: c.verified, amount: c.amount_cents, weekFrom: c.week_from, weekTo: c.week_to, chargedAt: c.verified ? (msOrNull(c.committed_at) ?? null) : null },
     timeline: tl, tickets, truncated: body.truncated === true,
     delivery: { by, before, moreBefore: body.previous_truncated === true },
@@ -62,7 +62,7 @@ export function parseEvidence(body) {
 export function decideMode(ev, now) {
   if (!ev || ev.state !== 'pending') return 'none';
   if (!ev.review && isMs(ev.decideBy) && now > ev.decideBy) return 'none';
-  if (!ev.initDone || ev.held || !ev.charge.verified) return 'preparing';
+  if (!ev.initDone || !ev.charge.verified) return 'preparing';   // S10 FINAL: held_conflict exists only on a DECIDED win (a credit post conflict)
   return ev.canDecide ? 'decide' : 'driver';
 }
 

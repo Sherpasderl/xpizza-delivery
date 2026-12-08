@@ -20,10 +20,10 @@ export function installSwitches(freq, get) {
 }
 // approach (A): the peer's functions tree at a PINNED commit, as `git archive` writes it — in a temp dir (node_modules linked to this
 // repo's), removed when the process ends; nothing is written in any worktree
-export function s4Snapshot(ref) {
+export function s4Snapshot(ref, extra = []) {   // extra: more repo-root paths the pinned tree loads (U3: the driver's completion builder)
   const dir = mkdtempSync(join(tmpdir(), 'portal-s4ref-'));
   // the functions tree and the two order forms its seed reads (catalog/form-menu-source.js:31-32), paths from the repo root
-  const tar = execFileSync('git', ['archive', '--format=tar', ref, 'xpizza-functions', 'xpizza-orders/index.html', 'la-musa-orders/index.html'], { cwd: join(DIR, '..'), maxBuffer: 1 << 28 });
+  const tar = execFileSync('git', ['archive', '--format=tar', ref, 'xpizza-functions', 'xpizza-orders/index.html', 'la-musa-orders/index.html', ...extra], { cwd: join(DIR, '..'), maxBuffer: 1 << 28 });
   execFileSync('tar', ['-x', '-C', dir], { input: tar });
   symlinkSync(join(DIR, '..', 'xpizza-functions', 'node_modules'), join(dir, 'xpizza-functions', 'node_modules'));
   process.on('exit', () => { try { rmSync(dir, { recursive: true, force: true }); } catch (_) { /* best effort */ } });

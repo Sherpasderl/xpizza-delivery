@@ -1,6 +1,6 @@
 // «Disputas» (U3; PAY-MK-7 v4 8mjfawbu v…0438) — the PAGE over the shipped index.html with the REAL app.js, ventas.js, shell.js and
-// disputas.js. ⚠ [PROVISIONAL]: the server is disputas-contract-fake.mjs, pinned to 3a's BRIEF-disputes-u3-shapes-r3. Every cell is
-// RE-PINNED to S10's REAL handlers at S10 FINAL, before the slot, the final 31b proof or Codex.
+// disputas.js. The server is disputas-contract-fake.mjs (the drawing's sample data), PINNED to 3a's S10 FINAL 61f0e8c7b and held to the
+// REAL handlers by disputas-s10-parity.test.mjs; the [S10 REAL] cells run the page against the real handlers themselves (disputas-s10-world.mjs).
 // The clock is the drawing's own moment: mié 2 dic 2026, 11:22 a. m. Honduras (frame 1: «Vence en 3 h 10 min» = 2:32 p. m.).
 // Run: node --test xpizza-portal/disputas-view.test.mjs
 import { test, afterEach } from 'node:test';
@@ -11,6 +11,8 @@ import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { DIR, installFetch, okJson, settle } from './ventas-harness.mjs';
 import { makeDisputesFake } from './disputas-contract-fake.mjs';
+import { s10World, ADMIN } from './disputas-s10-world.mjs';
+import { countdown } from './disputas-logic.js';
 
 const { JSDOM } = createRequire(join(DIR, '..', 'xpizza-functions', 'package.json'))('jsdom');
 const HTML = readFileSync(join(DIR, 'index.html'), 'utf8');
@@ -24,8 +26,7 @@ afterEach(() => {   // sign the page out: the view's revoke stops its countdown 
   Date.now = realNow;
 });
 
-function server(setup) {
-  const f = makeDisputesFake({ now: () => Date.now() });
+function server(setup, f = makeDisputesFake({ now: () => Date.now() })) {   // f: the fake, or a REAL S10 world (the same call / as surface)
   const srv = { f, fault: {}, ids: {} };
   if (setup) setup(f, srv.ids);
   srv.handle = async (fn, params, body) => {
@@ -172,7 +173,10 @@ test('[PROVISIONAL] frame 3: «Resueltas» — newest first; «Ganada» / «No a
   P.btn('Ver más resueltas').click(); await settle(30);
   assert.equal(P.qa('.ds-q').length, 53, 'the next page is appended, nothing dropped');
   assert.equal(P.btn('Ver más resueltas'), undefined, 'the last page has no «Ver más»');
-  assert.equal(P.n('getDisputes').filter((c) => c.query.view === 'resolved' && c.query.cursor === 'c50').length, 1, 'the server\'s opaque cursor, as sent');
+  // the server's cursor, as sent: S10 FINAL's `${decided_at}_${dispute_id}` of the first page's last (50th, newest-first) row
+  const last = [...srv.f.st.disputes.values()].filter((x) => x.decision).sort((a, b) => b.decision.at - a.decision.at || (a.dispute_id < b.dispute_id ? 1 : -1))[49];
+  const sent = P.n('getDisputes').filter((c) => c.query.view === 'resolved' && c.query.cursor).map((c) => c.query.cursor);
+  assert.deepEqual(sent, [`${last.decision.at}_${last.dispute_id}`], 'the server\'s opaque cursor, as sent (once)');
 });
 
 test('[PROVISIONAL] frame 14: nothing pending — the honest empty line and NO menu dot', async () => {
@@ -377,6 +381,31 @@ test('[PROVISIONAL] frame 7: a dispute in review — «Sin plazo», the sky bann
   assert.deepEqual([...del.querySelectorAll('.ds-kv > *')].map(t), ['Entregó', 'Sin registro', 'Asignado antes', 'Repartidor'], 'G7: null = no stamp «Sin registro»; G6 names');
   assert.equal(t(P.qa('.ds-card')[1].querySelector('.ds-nophoto')), 'El restaurante no adjuntó foto');
   assert.ok(P.btn('Continuar'), 'a person decides it');
+});
+
+test('[S10 REAL] 🔴 Codex #710 P2: an INCOMPLETE and a HELD open are listed in «En revisión»; the case has no deadline («Sin plazo»), the preparing notice, no decision; completed ⇒ «Pendientes»', async () => {
+  for (const held of [false, true]) {
+    const w = await s10World();
+    const id = await w.openIncomplete('H1', { held });
+    const P = await page({ srv: server(null, w), uid: ADMIN, now: w.c.t });
+    await P.signIn(); await P.open();
+    assert.equal(dot(P), 'on', `${held ? 'held' : 'incomplete'}: the menu dot (has_pending, nothing urgent)`);
+    assert.equal(P.qa('.ds-q').length, 0, '«Pendientes» does not list it (no deadline yet)');
+    await P.tab('En revisión');
+    assert.equal(P.qa('.ds-q').length, 1, '🔴 listed in «En revisión»');
+    await P.row(0);
+    assert.equal(P.n('getDisputeEvidence').at(-1).query.dispute_id, id);
+    assert.equal(t(P.q('.ds-due b')), 'Sin plazo', '🔴 no deadline exists yet: never an empty headline');
+    assert.ok(t(P.q('.ds-due span')).startsWith('en revisión desde el '), 'the day it entered the queue');
+    assert.equal(t(P.q('.ds-notice')), 'Esta disputa todavía se está preparando.Probá de nuevo en unos minutos.', 'the preparing notice');
+    assert.ok(P.qa('.ds-choice .ds-opt').every((b) => b.disabled), 'no decision can be started');
+    assert.equal(P.n('decideDispute').length, 0);
+    assert.equal(await w.finish(id), 'completed', 'premise: the REAL completion');
+    const Q = await page({ srv: server(null, w), uid: ADMIN, now: w.c.t });
+    await Q.signIn(); await Q.open();
+    assert.equal(Q.qa('.ds-q').length, 1, 'completed ⇒ «Pendientes», with its deadline');
+    assert.equal(t(Q.q('.ds-q .ds-left')), countdown(w.row(id).decide_by, w.c.t).text, 'its countdown from the REAL decide_by (the completion restarts it)');
+  }
 });
 
 test('[PROVISIONAL] Codex #696 P1-1: an auth change during a decide clears the case AT ONCE; the old answer lands for nobody', async () => {

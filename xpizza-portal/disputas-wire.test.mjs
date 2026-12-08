@@ -1,4 +1,4 @@
-// «Disputas» (U3) — the wire decisions against the PROVISIONAL S10 fake (BRIEF-disputes-u3-shapes-r3; re-pinned at S10 FINAL).
+// «Disputas» (U3) — the wire decisions against the contract fake, PINNED to S10 FINAL 61f0e8c7b (held to the real handlers by disputas-s10-parity.test.mjs).
 // Every body here comes from the fake's real answers (rule 29), never hand-built, except the malformed cases.
 // Run: node --test xpizza-portal/disputas-wire.test.mjs
 import { test } from 'node:test';
@@ -60,7 +60,7 @@ test('decide mode: frame 4 «decide»; frame 8 driver notice; G9/G10 «preparing
   assert.equal(W.decideMode(await ev(unver), NOW), 'preparing', 'G9: unverified money ⇒ the G10 notice');
   const init = f.seed({ init_done: false });
   assert.equal(W.decideMode(await ev(init), NOW), 'preparing');
-  const held = f.seed({ held_conflict: true });
+  const held = f.seed({ init_done: false }); f.st.disputes.get(held).review_since = NOW - H;   // a HELD init (S10 FINAL): still init_done false
   assert.equal(W.decideMode(await ev(held), NOW), 'preparing');
   f.decideAs('uAdmin', ok, 'won', 'other_won');
   assert.equal(W.decideMode(await ev(ok), NOW), 'none');

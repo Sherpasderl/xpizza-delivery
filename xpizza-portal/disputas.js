@@ -256,7 +256,8 @@ function dueOf(ev, row, now) {
     const at = D.dayTime(out.at);
     return { b: at ? `${out.kind === 'expired' ? 'Venció' : 'Decidida'} el ${at}` : '', s: D.dayTime(ev.openedAt) ? `disputada el ${D.dayTime(ev.openedAt)}` : '', soon: false };
   }
-  if (ev.review) { const since = D.dayTime(row.reviewSince); return { b: 'Sin plazo', s: since ? `en revisión desde el ${since}` : '', soon: false }; }
+  // a review case, or an open not complete yet (S10 FINAL, Codex #710 P2: in «En revisión», no deadline until its completion) — «Sin plazo»
+  if (ev.review || !ev.initDone) { const since = D.dayTime(row.reviewSince); return { b: 'Sin plazo', s: since ? `en revisión desde el ${since}` : '', soon: false }; }
   const cd = D.countdown(ev.decideBy, now);
   if (cd) return { b: `Vence en ${cd.text}`, s: [D.dayTime(ev.decideBy), disputed].filter(Boolean).join(' · '), soon: true };
   const t = D.time(ev.decideBy);

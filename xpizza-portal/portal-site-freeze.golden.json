@@ -44,6 +44,8 @@
   "disputas-contract-fake.mjs",
   "disputas-logic.js",
   "disputas-logic.test.mjs",
+  "disputas-s10-parity.test.mjs",
+  "disputas-s10-world.mjs",
   "disputas-view.test.mjs",
   "disputas-wire.js",
   "disputas-wire.test.mjs",
