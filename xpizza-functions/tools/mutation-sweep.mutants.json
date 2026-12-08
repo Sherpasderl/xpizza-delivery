@@ -53104,5 +53104,50 @@
    "🔴 SHADOW-EQUAL",
    "fp.payment"
   ]
+ },
+ {
+  "id": "b5pp-118",
+  "slice": "b5-pricing-pair",
+  "label": "the ledger prices a line without the restaurant's pair (the other model)",
+  "file": "ledger/alloc-lines.js",
+  "from": "    const line = MP.computeServerTotal([it], restaurantId, tables);",
+  "to": "    const line = MP.computeServerTotal([it], restaurantId, tables && Object.create(Object.getPrototypeOf(tables), Object.fromEntries(Reflect.ownKeys(tables).filter((k) => k !== MP.TABLES_PAIR).map((k) => [k, Object.getOwnPropertyDescriptor(tables, k)]))));",
+  "command": [
+   "node",
+   "catalog/pricing-pair-third.test.js"
+  ],
+  "kills_with": [
+   "🔴 PAIR-PRICE-SUM id + qty"
+  ]
+ },
+ {
+  "id": "b5pp-119",
+  "slice": "b5-pricing-pair",
+  "label": "the quantity branch chosen by the key mode instead of the extras model",
+  "file": "menu-pricing.js",
+  "from": "  const byId = extrasModelInForce(restaurantId, tables) === 'qty';   // B5 commit A: the shadow's pair, else today's literal\n  let total = 0;",
+  "to": "  const byId = shadowPairOf(tables) ? effectiveKeyMode(restaurantId, keyMode) === 'id' : extrasModelInForce(restaurantId, tables) === 'qty';\n  let total = 0;",
+  "command": [
+   "node",
+   "catalog/pricing-pair-third.test.js"
+  ],
+  "kills_with": [
+   "🔴 THIRD-ID-COUNT-QTY2"
+  ]
+ },
+ {
+  "id": "b5pp-120",
+  "slice": "b5-pricing-pair",
+  "label": "the recipe's count is not capped at the line quantity",
+  "file": "reorder-normalize.js",
+  "from": "count: Math.min(counts[name], qty) }));",
+  "to": "count: counts[name] }));",
+  "command": [
+   "node",
+   "catalog/pricing-pair-third.test.js"
+  ],
+  "kills_with": [
+   "🔴 PAIR-RECIPE-CAP"
+  ]
  }
 ]
