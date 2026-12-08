@@ -781,7 +781,7 @@ test('[S10 REAL] U2 submit: the REAL open with exactly the form\'s body ⇒ fram
   const P = await page({ srv: server(w) });
   await P.signIn(); await P.open(); await toForm(P, w);
   await pick(P, 'Otro'); await typeNote(P, ' Salió completo. ');
-  send().click(); send() && send().click(); await settle(120);
+  const b = send(); b.click(); b.click(); await settle(120);   // the SAME node twice: a second queued click reaches the handler, not the redrawn button
   assert.equal(P.n('openDispute').length, 1, 'one open for a double click');
   assert.deepEqual(P.n('openDispute')[0].body, { payee_id: WD.PAYEE, week_id: w.W1, charge_id: w.chargeId, reason_code: 'other', note: 'Salió completo.' });
   const m = await mineOf(w);
