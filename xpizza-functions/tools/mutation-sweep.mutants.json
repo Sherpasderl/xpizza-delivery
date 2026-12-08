@@ -21137,11 +21137,11 @@
   "from": "held && held.op_id === opId",
   "to": "held",
   "kills_with": [
-   "B must skip A's reservation and crash right after reserving the NEXT candidate"
+   "IC-HELD-BY-ANOTHER"
   ],
   "command": [
    "node",
-   "branches/branch-store.test.js"
+   "branches/id-claims.test.js"
   ]
  },
  {
@@ -21271,7 +21271,7 @@
   "id": "o1a-delete-foreign",
   "label": "T4: deleteBranchDraft frees a reservation another op owns",
   "file": "branches/branch-store.js",
-  "from": "res: res && res.op_id === d.op_id && res.brand_id === brandId ? res : null,",
+  "from": "res: resMine ? res : null,",
   "to": "res: res,",
   "kills_with": [
    "never frees a reservation another op owns"
@@ -21819,11 +21819,11 @@
   "from": "      if (held && held.op_id === opId && held.brand_id === brandId) {",
   "to": "      if (held && held.op_id === opId) {",
   "kills_with": [
-   "RACE-F3-OWNER"
+   "IC-HELD-BY-ANOTHER"
   ],
   "command": [
    "node",
-   "branches/branch-races.test.js"
+   "branches/id-claims.test.js"
   ]
  },
  {
@@ -40047,16 +40047,16 @@
  {
   "id": "ls3-p19-date",
   "slice": "ledger-s3",
-  "label": "ledger S3 projector: p19-date",
+  "label": "ledger S3 projector: p19-date [S8b created_at fix: inverted — the date now keys on the snapshot, so the mutant reads the editable order field]",
   "file": "ledger/projector.js",
-  "from": "const date = order && int(order.created_at) ? order.created_at : null;",
-  "to": "const date = int(alloc.created_at) ? alloc.created_at : null;",
+  "from": "const date = alloc && int(alloc.created_at) && alloc.created_at > 0 ? alloc.created_at : null;",
+  "to": "const date = order && int(order.created_at) ? order.created_at : null;",
   "command": [
    "node",
    "ledger/projector.test.js"
   ],
   "kills_with": [
-   "✗ PR-DATE (Codex #110 r2 condition):"
+   "✗ PR-DATE (S8b created_at fix):"
   ]
  },
  {
@@ -40784,8 +40784,8 @@
   "slice": "ledger-s5",
   "label": "ledger S5 nightly rebuild: ambiguous snapshots ⇒ none",
   "file": "ledger/rebuild.js",
-  "from": "return all.length === 1 ? all[0] : null;",
-  "to": "return all.length >= 1 ? all[0] : null;",
+  "from": "if (keys.length !== 1) return null;",
+  "to": "if (keys.length < 1) return null;",
   "command": [
    "node",
    "ledger/rebuild.test.js"
@@ -46666,10 +46666,10 @@
  {
   "id": "pay3-17",
   "slice": "payouts-s3",
-  "label": "S3: the evidence payee follows a live restaurant_id edit (advisor 11-29)",
+  "label": "S3: the evidence payee follows a live restaurant_id edit (advisor 11-29) [S8b: re-pointed to the frozen-time line]",
   "file": "ledger/evidence.js",
-  "from": "  const hit = MAP.payeeAt(log, alloc.rid, order.created_at);",
-  "to": "  const hit = MAP.payeeAt(log, order.restaurant_id, order.created_at);",
+  "from": "MAP.payeeAt(log, alloc.rid, alloc.created_at);",
+  "to": "MAP.payeeAt(log, order.restaurant_id, alloc.created_at);",
   "command": [
    "node",
    "ledger/evidence.test.js"
@@ -49662,6 +49662,1688 @@
   ],
   "kills_with": [
    "#558-4: the guest key survives the terminal state in memory"
+  ]
+ },
+ {
+  "id": "pay11-01",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: update_manager REPLACES the per-manager setting (the payouts key is wiped by a menu change)",
+  "file": "access/roster.js",
+  "from": "perms[op.uid] = { ...(isObj(perms[op.uid]) ? perms[op.uid] : {}), can_edit_menu: op.can_edit_menu }; changed = true; }\n      if (op.can_read_payouts",
+  "to": "perms[op.uid] = { can_edit_menu: op.can_edit_menu }; changed = true; }\n      if (op.can_read_payouts",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-ABSENT:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-ABSENT:"
+  ]
+ },
+ {
+  "id": "pay11-02",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: set_manager_perms REPLACES the per-manager setting (the menu toggle wipes payouts.read)",
+  "file": "access/roster.js",
+  "from": "perms[op.uid] = { ...(isObj(perms[op.uid]) ? perms[op.uid] : {}), can_edit_menu: op.can_edit_menu }; changed = true; }   // merge (S11 C1)",
+  "to": "perms[op.uid] = { can_edit_menu: op.can_edit_menu }; changed = true; }   // merge (S11 C1)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-MERGE:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-MERGE:"
+  ]
+ },
+ {
+  "id": "pay11-03",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: an ABSENT can_read_payouts is written (absent ≠ keep: a true value is dropped)",
+  "file": "access/roster.js",
+  "from": "if (op.can_read_payouts !== undefined && perms[op.uid].can_read_payouts !== op.can_read_payouts)",
+  "to": "if (perms[op.uid].can_read_payouts !== op.can_read_payouts)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-ABSENT:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-ABSENT:"
+  ]
+ },
+ {
+  "id": "pay11-04",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: a non-boolean can_read_payouts is accepted",
+  "file": "access/roster.js",
+  "from": "    if (op.can_read_payouts !== undefined && typeof op.can_read_payouts !== 'boolean') return fail('bad_perms');\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-NONBOOL:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-NONBOOL:"
+  ]
+ },
+ {
+  "id": "pay11-05",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: an ABSENT key reads as held (default true)",
+  "file": "payouts/pagos-access.js",
+  "from": "/can_read_payouts`).once('value')).val() === true;",
+  "to": "/can_read_payouts`).once('value')).val() !== false;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-DEFAULT:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-DEFAULT:"
+  ]
+ },
+ {
+  "id": "pay11-06",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: a manager of a RETIRED / staged branch keeps payouts.read",
+  "file": "payouts/pagos-access.js",
+  "from": "facts.manager === true && state === 'member' && key === true",
+  "to": "facts.manager === true && key === true",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-TABLE:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-TABLE:"
+  ]
+ },
+ {
+  "id": "pay11-07",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: the retired owner loses history",
+  "file": "payouts/pagos-access.js",
+  "from": "facts.owner === true && (state === 'member' || state === 'retired')",
+  "to": "facts.owner === true && state === 'member'",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-TABLE:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-TABLE:"
+  ]
+ },
+ {
+  "id": "pay11-08",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: «Editar» drops the payouts toggle (the owner cannot grant)",
+  "file": "access/team-core.js",
+  "from": "can_edit_menu: b.can_edit_menu, ...(b.can_read_payouts !== undefined ? { can_read_payouts: b.can_read_payouts } : {}) }));",
+  "to": "can_edit_menu: b.can_edit_menu }));",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-GRANT:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-GRANT:"
+  ]
+ },
+ {
+  "id": "pay11-09",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: a failed key read is answered as «not held» instead of unavailable",
+  "file": "payouts/pagos-access.js",
+  "from": "catch (_) { return { ok: false, code: 'unavailable' }; }",
+  "to": "catch (_) { key = false; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-503:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-503:"
+  ]
+ },
+ {
+  "id": "pay11-10",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: the team list shows payouts.read for every manager (an existing list body changes)",
+  "file": "access/team-core.js",
+  "from": "...(isObj(perms[uid]) && perms[uid].can_read_payouts === true ? { can_read_payouts: true } : {}) };",
+  "to": "can_read_payouts: isObj(perms[uid]) && perms[uid].can_read_payouts === true };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-LIST:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-LIST:"
+  ]
+ },
+ {
+  "id": "pay11-11",
+  "slice": "payouts-s11-c1",
+  "label": "S11 C1: the key is read from the manager grant instead of the per-manager setting (never written there)",
+  "file": "payouts/pagos-access.js",
+  "from": "manager_perms/${a.uid}/can_read_payouts",
+  "to": "managers/${rid}/${a.uid}/can_read_payouts",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^C1-GRANT:",
+   "access/payouts-read.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - C1-GRANT:"
+  ]
+ },
+ {
+  "id": "pay11-20",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: a week read skips admission (no payouts.read still served)",
+  "file": "payouts/pagos-core.js",
+  "from": "  if (!a.ok) throw err(403, 'no_access');\n  const entry",
+  "to": "  const entry",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ADMIT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - ADMIT"
+  ]
+ },
+ {
+  "id": "pay11-21",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: cross-brand is not refused (one held brand admits the whole payee)",
+  "file": "payouts/pagos-core.js",
+  "from": "    if ([...byBrand.values()].some((h) => !h)) return { ok: false };\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PA-CROSS-BRAND",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PA-CROSS-BRAND"
+  ]
+ },
+ {
+  "id": "pay11-22",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: rids(P) = only branches still mapped to P at the week end (a moved-away branch escapes the cross-brand check)",
+  "file": "payouts/pagos-core.js",
+  "from": "      const es = await logBy(db, 'payee', payee, now);",
+  "to": "      const es0 = await logBy(db, 'payee', payee, now); const es = []; for (const e of es0) { const cur = MAP.payeeAt(Object.fromEntries((await logBy(db, 'rid', e.rid, now)).map(({ key, ...x }) => [key, x])), e.rid, now); if (cur && cur.payee === payee) es.push(e); }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PA-CROSS-BRAND",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PA-CROSS-BRAND"
+  ]
+ },
+ {
+  "id": "pay11-23",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: the root digest is not recomputed (a changed body is served) [S8b: re-pointed to the shared ledger/bundle-verify.js]",
+  "file": "ledger/bundle-verify.js",
+  "from": " || SC.rootDigestOf(b) !== b.digest) return { ok: false, code: 'bundle_mismatch' };",
+  "to": ") return { ok: false, code: 'bundle_mismatch' };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DIGEST-BODY",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - DIGEST-BODY"
+  ]
+ },
+ {
+  "id": "pay11-24",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: the bundle is not compared with the CHAIN (a body + re-computed digest is served) [S8b: re-pointed to the shared ledger/bundle-verify.js]",
+  "file": "ledger/bundle-verify.js",
+  "from": "b.digest !== entry.digest || SC.rootDigestOf",
+  "to": "SC.rootDigestOf",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DIGEST-BODY",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - DIGEST-BODY"
+  ]
+ },
+ {
+  "id": "pay11-25",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: buildBundle hashes norm(body), not the stored form (a persisted bundle never re-hashes)",
+  "file": "ledger/seal-core.js",
+  "from": "return { ...body, digest: digestOf(stored(body)) };",
+  "to": "return { ...body, digest: digestOf(body) };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DIGEST-PERSISTED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - DIGEST-PERSISTED"
+  ]
+ },
+ {
+  "id": "pay11-26",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: the header carries the UNMASKED bank (the full account leaves the server)",
+  "file": "payouts/pagos-core.js",
+  "from": "bank: m ? m.bank : null }",
+  "to": "bank: rec ? rec.bank : null }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GP-WEEKS",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - GP-WEEKS"
+  ]
+ },
+ {
+  "id": "pay11-27",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: the orders cursor re-serves its own row (overlap) [S8b: re-pointed to the offset cursor]",
+  "file": "payouts/pagos-core.js",
+  "from": "  const pg = pageOf(all, offsetOf(query.cursor, all.length), limit);",
+  "to": "  const pg = pageOf(all, Math.max(0, offsetOf(query.cursor, all.length) - 1), limit);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SO-PAGES",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - SO-PAGES"
+  ]
+ },
+ {
+  "id": "pay11-28",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: a week read serves the LATEST committed week, not the asked one",
+  "file": "payouts/pagos-core.js",
+  "from": "  const entry = await entryOf(db, payee, week);\n  if (!entry) throw err(404, 'not_found');",
+  "to": "  const r0 = await rangeOf(db, payee); const entry = r0 ? await entryOf(db, payee, r0.head) : null;\n  if (!entry) throw err(404, 'not_found');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PO-WEEK",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PO-WEEK"
+  ]
+ },
+ {
+  "id": "pay11-29",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: a derived payment state is served before S7 (6b)",
+  "file": "payouts/pagos-core.js",
+  "from": "next_before_week: more ? weeks[weeks.length - 1].week_id : null, payment: null });",
+  "to": "next_before_week: more ? weeks[weeks.length - 1].week_id : null, payment: { state: 'pending' } });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GP-WEEKS",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - GP-WEEKS"
+  ]
+ },
+ {
+  "id": "pay11-30",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: a failed authorization read becomes «not held» (a lower answer instead of 503)",
+  "file": "payouts/pagos-core.js",
+  "from": "throw r.code === 'unavailable' ? err(503, 'unavailable') : err(403, 'not_authorized');",
+  "to": "return { holds: false, brandId: rid };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PA-503",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PA-503"
+  ]
+ },
+ {
+  "id": "pay11-31",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: pagosAccess / getPagos admit only the payee NOW (a week the caller alone made up is lost once a foreign branch joins)",
+  "file": "payouts/pagos-core.js",
+  "from": "  return spans.length ? spans[0].adm : { ok: false };",
+  "to": "  return { ok: false };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PA-JOINED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PA-JOINED"
+  ]
+ },
+ {
+  "id": "pay11-32",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: getPagos pages past the limit (before_week ignored)",
+  "file": "payouts/pagos-core.js",
+  "from": "    const top = before && DL.prevWeek(before) < span.hi ? DL.prevWeek(before) : span.hi;",
+  "to": "    const top = span.hi;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GP-PAGE",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - GP-PAGE"
+  ]
+ },
+ {
+  "id": "pay11-33",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: the carried list leaks the internal S3 detail",
+  "file": "payouts/pagos-core.js",
+  "from": "reason: carriedIn[id].reason })));",
+  "to": "reason: carriedIn[id].reason, detail: carriedIn[id].detail || carriedIn[id].reason })));",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ST-SUMMARY",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - ST-SUMMARY"
+  ]
+ },
+ {
+  "id": "pay11-34",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: an uncommitted week answers an empty statement instead of 404",
+  "file": "payouts/pagos-core.js",
+  "from": "  if (!entry) throw err(404, 'not_found');\n",
+  "to": "  if (!entry) return { b: { statement: {}, obligation_cents: 0 }, entry: {} };\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ST-404",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - ST-404"
+  ]
+ },
+ {
+  "id": "pay11-35",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: a carried / other-week order is answered from the order node (not week-scoped)",
+  "file": "payouts/pagos-core.js",
+  "from": "  if (!o) throw err(404, 'not_found');   // not stated",
+  "to": "  if (!o && !(isObj(b.carried) && b.carried[ref])) throw err(404, 'not_found');   // not stated",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PO-WEEK",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PO-WEEK"
+  ]
+ },
+ {
+  "id": "pay11-36",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2: admission is cached across requests (a revoke is not seen on the next read)",
+  "file": "payouts/pagos-core.js",
+  "from": "  const at = new Map(); const epochs = new Map();",
+  "to": "  const at = (globalThis.__pagosAt || (globalThis.__pagosAt = new Map())); const epochs = new Map();",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PA-REVOKE-ALL",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PA-REVOKE-ALL"
+  ]
+ },
+ {
+  "id": "pay11-40",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P1: the week cutoff is INCLUSIVE (a branch starting exactly at W.end is admitted to W)",
+  "file": "payouts/pagos-core.js",
+  "from": "const inForce = (from, t) => from < t;",
+  "to": "const inForce = (from, t) => from <= t;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PA-JOINED-AT-END",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PA-JOINED-AT-END"
+  ]
+ },
+ {
+  "id": "pay11-41",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P2: the payee-map log is downloaded whole",
+  "file": "payouts/pagos-core.js",
+  "from": "  const v = (await db.ref(MAP.NODE).orderByChild(child).equalTo(value).once('value')).val();\n  return MAP.entriesOf(v)",
+  "to": "  const v = (await db.ref(MAP.NODE).once('value')).val();\n  return MAP.entriesOf(v).filter((e) => e[child] === value)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^READS-BOUNDED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - READS-BOUNDED"
+  ]
+ },
+ {
+  "id": "pay11-42",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P2: a chain entry is read through the whole chain",
+  "file": "payouts/pagos-core.js",
+  "from": "const entryOf = async (db, payee, week) => { const e = await val(db, `${ROOT}/payees/${payee}/chain/${week}`);",
+  "to": "const entryOf = async (db, payee, week) => { const e = ((await val(db, `${ROOT}/payees/${payee}/chain`)) || {})[week];",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^READS-BOUNDED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - READS-BOUNDED"
+  ]
+ },
+ {
+  "id": "pay11-43",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P3: getStatement serves the WHOLE carried list (unbounded label reads)",
+  "file": "payouts/pagos-core.js",
+  "from": "const ap = pageOf(adj, 0, limit); const cp = pageOf(carriedIds, 0, limit);",
+  "to": "const ap = pageOf(adj, 0, limit); const cp = pageOf(carriedIds, 0, carriedIds.length);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ST-CAP",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - ST-CAP"
+  ]
+ },
+ {
+  "id": "pay11-44",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P3: the page cursor overlaps (re-serves the last row)",
+  "file": "payouts/pagos-core.js",
+  "from": "next_cursor: off + rows.length < list.length ? String(off + rows.length) : null",
+  "to": "next_cursor: off + rows.length < list.length ? String(Math.max(off + 1, off + rows.length - 1)) : null",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ST-PAGES",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - ST-PAGES"
+  ]
+ },
+ {
+  "id": "pay11-45",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P2: the index change also opens client reads of the payee-map log",
+  "file": "../xpizza-reference/database.rules.json",
+  "from": "\"log\": { \".indexOn\": [\"payee\", \"rid\"] }",
+  "to": "\"log\": { \".read\": \"auth != null\", \".indexOn\": [\"payee\", \"rid\"] }",
+  "command": [
+   "node",
+   "payouts/payee-log-rules.guard.test.js"
+  ],
+  "kills_with": [
+   "🔴 PAYEE-LOG-RULES database.rules.json"
+  ]
+ },
+ {
+  "id": "pay11-46",
+  "slice": "payouts-s11-c2",
+  "label": "S11 C2 #599 P2: refused epochs are not dropped from the spans ⇒ listable takes the newest (REFUSED) span and a payee the caller was admitted to in history is no longer listed (rid sets only grow, so a refused epoch is always newer)",
+  "file": "payouts/pagos-core.js",
+  "from": "    if (!eps[i].ok) continue;\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PA-JOINED-COMMITTED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "not ok 1 - PA-JOINED-COMMITTED"
+  ]
+ },
+ {
+  "id": "pay8b-01",
+  "slice": "payouts-s8b",
+  "label": "S8b: sign not flipped: a charge is read as a reduction",
+  "file": "ledger/seal-core.js",
+  "from": "const f = { commission: -(d.commission || 0), isv: -(d.isv || 0) };",
+  "to": "const f = { commission: (d.commission || 0), isv: (d.isv || 0) };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^MAN-SIGN",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 MAN-SIGN: the charge is invoiced POSITIVE on the factura"
+  ]
+ },
+ {
+  "id": "pay8b-02",
+  "slice": "payouts-s8b",
+  "label": "S8b: reductions before charges: the same-week factura is not yet there",
+  "file": "ledger/seal-core.js",
+  "from": "    for (const w of Object.keys(rec.inv).sort().reverse()) {",
+  "to": "    for (const w of Object.keys(prev && isObj(prev.inv) ? prev.inv : {}).sort().reverse()) {",
+  "command": [
+   "node",
+   "ledger/seal-run.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MAN-CHARGE-THEN-REVERSAL: one NC against the same-week factura"
+  ]
+ },
+ {
+  "id": "pay8b-03",
+  "slice": "payouts-s8b",
+  "label": "S8b: rem not decremented on a credit",
+  "file": "ledger/seal-core.js",
+  "from": "      for (const k of FISCAL) { e[`rem_${k}`] -= take[k]; left[k] -= take[k]; rec.credited[k] += take[k]; }",
+  "to": "      for (const k of FISCAL) { left[k] -= take[k]; rec.credited[k] += take[k]; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NC-WHOLE",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 NC-WHOLE: the credited entry is spent"
+  ]
+ },
+ {
+  "id": "pay8b-04",
+  "slice": "payouts-s8b",
+  "label": "S8b: a reduction beyond capacity is dropped, not recorded as uncovered",
+  "file": "ledger/seal-core.js",
+  "from": "    if (left.commission || left.isv) { for (const k of FISCAL) rec.uncovered[k] += left[k]; alerts.push({ type: 'payout_nc_uncovered', order_id: oid }); }",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NC-CAPACITY",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 NC-CAPACITY: no NC, uncovered recorded, the week commits"
+  ]
+ },
+ {
+  "id": "pay8b-05",
+  "slice": "payouts-s8b",
+  "label": "S8b: the fiscal record is not cached by applyCaches",
+  "file": "ledger/seal-run.js",
+  "from": "  for (const [oid, f] of Object.entries(isObj(bundle.fis_after) ? bundle.fis_after : {})) u[`${ROOT}/fis/${payee}/${oid}`] = f;\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NC-WHOLE",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 NC-WHOLE: the fiscal record is cached by the seal"
+  ]
+ },
+ {
+  "id": "pay8b-06",
+  "slice": "payouts-s8b",
+  "label": "S8b: the manifest loses its persisted discriminator",
+  "file": "ledger/seal-core.js",
+  "from": "  return { manifest: { v: MANIFEST_V, complete: true, factura, ncs }, fis_after: fisAfter, alerts };",
+  "to": "  return { manifest: { factura, ncs }, fis_after: fisAfter, alerts };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^MAN-EMPTY-PERSISTED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 MAN-EMPTY-PERSISTED: the persisted discriminator"
+  ]
+ },
+ {
+  "id": "pay8b-07",
+  "slice": "payouts-s8b",
+  "label": "S8b: the recipient ignores the seal cut (a later revision enters)",
+  "file": "ledger/payee-record.js",
+  "from": "Number.isSafeInteger(cut) && r.recorded_at < cut);",
+  "to": "Number.isSafeInteger(cut));",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REC-CONCURRENT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 REC-CONCURRENT: the revision before the cut, with its key"
+  ]
+ },
+ {
+  "id": "pay8b-08",
+  "slice": "payouts-s8b",
+  "label": "S8b: the frozen recipient carries the bank",
+  "file": "ledger/payee-record.js",
+  "from": "  return r ? { rev: r.key, razon_social: r.razon_social, rtn: r.rtn, address: r.address } : null;",
+  "to": "  return r ? { rev: r.key, razon_social: r.razon_social, rtn: r.rtn, address: r.address, bank: r.bank } : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REC-CONCURRENT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 REC-CONCURRENT: the revision before the cut, with its key"
+  ]
+ },
+ {
+  "id": "pay8b-09",
+  "slice": "payouts-s8b",
+  "label": "S8b: a missing recipient is not held",
+  "file": "ledger/seal-core.js",
+  "from": "      ...(recipient ? { recipient } : { hold: 'recipient_missing' }), lines: ls, totals: totalsOf(ls),",
+  "to": "      ...(recipient ? { recipient } : {}), lines: ls, totals: totalsOf(ls),",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REC-MISSING",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 REC-MISSING: held"
+  ]
+ },
+ {
+  "id": "pay8b-10",
+  "slice": "payouts-s8b",
+  "label": "S8b: the shared verifier skips the root digest recompute",
+  "file": "ledger/bundle-verify.js",
+  "from": "b.digest !== entry.digest || SC.rootDigestOf(b) !== b.digest) return { ok: false, code: 'bundle_mismatch' };",
+  "to": "b.digest !== entry.digest) return { ok: false, code: 'bundle_mismatch' };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^WORKER-TAMPER",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 WORKER-TAMPER"
+  ]
+ },
+ {
+  "id": "pay8b-11",
+  "slice": "payouts-s8b",
+  "label": "S8b: the worker takes any build_id (no chain selection)",
+  "file": "payouts/fiscal-worker.js",
+  "from": "  if (!isObj(entry) || entry.build_id !== q.build_id) return { hold: 'stale_build', step: 1 };",
+  "to": "  if (!isObj(entry)) return { hold: 'stale_build', step: 1 };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^WORKER-STALE-REF",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 WORKER-STALE-REF: exactly step 1"
+  ]
+ },
+ {
+  "id": "pay8b-12",
+  "slice": "payouts-s8b",
+  "label": "S8b: an NC original is not re-derived from (payee, original week)",
+  "file": "ledger/bundle-verify.js",
+  "from": "    if (doc.original !== SC.docKeyOf('factura', payee, doc.original_week)) return 'original';\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^WORKER-ORIGINAL",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 WORKER-ORIGINAL"
+  ]
+ },
+ {
+  "id": "pay8b-13",
+  "slice": "payouts-s8b",
+  "label": "S8b: the worker calls the issuer with RENDERER_V null",
+  "file": "payouts/fiscal-worker.js",
+  "from": "      if (rendererV === null) out = { hold: 'renderer_not_ready', step: 'renderer' };",
+  "to": "      if (false) out = { hold: 'renderer_not_ready', step: 'renderer' };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RENDERER-HOLD",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 RENDERER-HOLD"
+  ]
+ },
+ {
+  "id": "pay8b-14",
+  "slice": "payouts-s8b",
+  "label": "S8b: the worker raises its own alert on a hold",
+  "file": "payouts/fiscal-worker.js",
+  "from": "    results.push({ key, outcome: 'held', hold: out.hold, step: out.step });",
+  "to": "    await db.ref(`dispatcher_alerts/fiscal_worker_held_${key}`).set({ hold: out.hold }); results.push({ key, outcome: 'held', hold: out.hold, step: out.step });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ALERT-ONE-PER-DAY",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 ALERT-ONE-PER-DAY: the worker itself alerts nothing"
+  ]
+ },
+ {
+  "id": "pay8b-15",
+  "slice": "payouts-s8b",
+  "label": "S8b: the attempt is not stamped before processing (no rotation)",
+  "file": "payouts/fiscal-worker.js",
+  "from": "(live(cur) ? { ...cur, tried_at: clock() } : undefined)",
+  "to": "(live(cur) ? { ...cur } : undefined)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^WORKER-FAIR",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 WORKER-FAIR: the next pass takes the other document"
+  ]
+ },
+ {
+  "id": "pay8b-16",
+  "slice": "payouts-s8b",
+  "label": "S8b: binding existence = issued (input_digest not compared)",
+  "file": "fiscal/binding-verify.js",
+  "from": "  if (binding.doc_type !== doc.doc_type || binding.input_digest !== doc.input_digest || typeof binding.renderer_v",
+  "to": "  if (binding.doc_type !== doc.doc_type || typeof binding.renderer_v",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NC-ORIGINAL-CONFLICT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 READ-CONFLICT: a binding that does not match is never shown as issued"
+  ]
+ },
+ {
+  "id": "pay8b-17",
+  "slice": "payouts-s8b",
+  "label": "S8b: the CAI details come from the ACTIVE version, not the binding's cv",
+  "file": "fiscal/binding-verify.js",
+  "from": "  const version = (type, cv) => { const k = `${type}|${cv}`; if (!versions.has(k)) versions.set(k, val(`${ISS.NODE}/types/${type}/versions/${cv}`)); return versions.get(k); };",
+  "to": "  const version = async (type) => { const a = ISS.activeOf(await val(ISS.NODE), type); return a ? a.version : null; };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^READ-CV",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 READ-CV"
+  ]
+ },
+ {
+  "id": "pay8b-18",
+  "slice": "payouts-s8b",
+  "label": "S8b: versions cached by doc_type only",
+  "file": "fiscal/binding-verify.js",
+  "from": "const k = `${type}|${cv}`;",
+  "to": "const k = type;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^READ-MIXED-VERSIONS",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 READ-MIXED-VERSIONS: each NC with its own version"
+  ]
+ },
+ {
+  "id": "pay8b-19",
+  "slice": "payouts-s8b",
+  "label": "S8b: formatNumber called with the prefix string",
+  "file": "fiscal/binding-verify.js",
+  "from": "  return { status: 'issued', number: ISS.formatNumber(v, b.number),",
+  "to": "  return { status: 'issued', number: ISS.formatNumber(v.prefix, b.number),",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ISSUE-ENABLED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 READ-FORMAT: the number"
+  ]
+ },
+ {
+  "id": "pay8b-20",
+  "slice": "payouts-s8b",
+  "label": "S8b: an NC's original formatted with the NC's own version",
+  "file": "fiscal/binding-verify.js",
+  "from": "number: ISS.formatNumber(o.version, o.binding.number) };",
+  "to": "number: ISS.formatNumber(v, o.binding.number) };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NC-ISSUED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 FD-ORIGINAL-PREFIX"
+  ]
+ },
+ {
+  "id": "pay8b-21",
+  "slice": "payouts-s8b",
+  "label": "S8b: an NC shown issued without checking its original's binding digest",
+  "file": "fiscal/binding-verify.js",
+  "from": "ob.doc_type !== 'factura' || ob.input_digest !== nc.original_input_digest || ob.original",
+  "to": "ob.doc_type !== 'factura' || ob.original",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^READ-NC-ORIGINAL",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 READ-NC-ORIGINAL"
+  ]
+ },
+ {
+  "id": "pay8b-22",
+  "slice": "payouts-s8b",
+  "label": "S8b: the worker does not verify an NC original's binding",
+  "file": "payouts/fiscal-worker.js",
+  "from": "    if (!(await FV.originalBound(rd, doc))) return { hold: 'original_unverified', step: 7 };\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NC-ORIGINAL-CONFLICT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 NC-ORIGINAL-CONFLICT"
+  ]
+ },
+ {
+  "id": "pay8b-23",
+  "slice": "payouts-s8b",
+  "label": "S8b: getPagosOrder reads the method from the dispatcher-writable order",
+  "file": "payouts/pagos-core.js",
+  "from": "  const s = saleIn(b, ref);",
+  "to": "  const s = { method: await val(db, `orders/${ref}/payment_method`) };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^FREEZE-CASH-DISPATCHER-EDIT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 FREEZE-CASH-DISPATCHER-EDIT"
+  ]
+ },
+ {
+  "id": "pay8b-24",
+  "slice": "payouts-s8b",
+  "label": "S8b: getFiscalDoc reads the fiscal node before admission",
+  "file": "payouts/pagos-core.js",
+  "from": "  if (typeof query.doc_ref !== 'string' || !DOC_REF_RE.test(query.doc_ref)) throw err(400, 'bad_query');",
+  "to": "  if (typeof query.doc_ref !== 'string' || !DOC_REF_RE.test(query.doc_ref)) throw err(400, 'bad_query');\n  await val(db, `fiscal/sherpa/issuer/bound/${query.doc_ref}`);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^FD-ADMIT-FIRST",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 FD-ADMIT-FIRST"
+  ]
+ },
+ {
+  "id": "pay8b-25",
+  "slice": "payouts-s8b",
+  "label": "S8b: the seal publishes into the fiscal queue (publication inside applyCaches)",
+  "file": "ledger/seal-run.js",
+  "from": "  for (const [oid, f] of Object.entries(isObj(bundle.fis_after) ? bundle.fis_after : {})) u[`${ROOT}/fis/${payee}/${oid}`] = f;\n",
+  "to": "  for (const [oid, f] of Object.entries(isObj(bundle.fis_after) ? bundle.fis_after : {})) u[`${ROOT}/fis/${payee}/${oid}`] = f;\n  u[`${ROOT}/fiscal_pub/${payee}`] = { week, at: 0 };\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^QUEUE-WRITE-FAIL",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 QUEUE-WRITE-FAIL: the seals wrote no queue / progress node"
+  ]
+ },
+ {
+  "id": "pay8b-26",
+  "slice": "payouts-s8b",
+  "label": "S8b: two workers run concurrently (the lease ignored)",
+  "file": "payouts/fiscal-worker.js",
+  "from": "    if (isObj(cur) && int(cur.until) && cur.until > now && cur.invocation_id !== invocationId) { inc = null; return undefined; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^WORKER-LEASE",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 WORKER-LEASE"
+  ]
+ },
+ {
+  "id": "pay8b-27",
+  "slice": "payouts-s8b",
+  "label": "S8b: a failed queue create is swallowed (the progress moves past it)",
+  "file": "payouts/fiscal-worker.js",
+  "from": "tried_at: 0 } : undefined));",
+  "to": "tried_at: 0 } : undefined)).catch(() => 'noop');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUB-PARTIAL",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 PUB-PARTIAL: the progress did not move past the failed write"
+  ]
+ },
+ {
+  "id": "pay8b-28",
+  "slice": "payouts-s8b",
+  "label": "S8b: the saved position ignored (a week restarts from its start)",
+  "file": "payouts/fiscal-worker.js",
+  "from": ".filter((d) => cmpPos(posOf(week, d), pos) > 0)",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^QUEUE-LARGE",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 QUEUE-LARGE: each document exactly once, across the in-week page boundary"
+  ]
+ },
+ {
+  "id": "pay8b-29",
+  "slice": "payouts-s8b",
+  "label": "S8b: an abandoned / unverified bundle still published",
+  "file": "payouts/fiscal-worker.js",
+  "from": "    if (!v.ok) throw Object.assign(new Error('fiscal: a committed bundle failed verification'), { code: v.code });\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUB-UNVERIFIED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 PUB-UNVERIFIED"
+  ]
+ },
+ {
+  "id": "pay8b-30",
+  "slice": "payouts-s8b",
+  "label": "S8b: the sale freeze dropped (sale always null)",
+  "file": "ledger/seal-core.js",
+  "from": "  if (at === null && method === null) return null;\n  return { day: at === null ? null : hnDay(at), at, method };",
+  "to": "  return null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SO-PAGES",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 SO-PAGES: at / method from the frozen sale",
+   "🔴 SO-PAGES: every stated order once, newest frozen sale first"
+  ]
+ },
+ {
+  "id": "pay8b-31",
+  "slice": "payouts-s8b",
+  "label": "S8b: a fiscal invariant violation commits anyway",
+  "file": "ledger/seal-core.js",
+  "from": "    if (why) throw Object.assign(new Error(`seal: fiscal invariant (${why})`), { code: 'fis_invariant', order_id: oid });\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^FIS-INVARIANT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 FIS-INVARIANT"
+  ]
+ },
+ {
+  "id": "pay8b-32",
+  "slice": "payouts-s8b",
+  "label": "S8b: a client .read grant on ledger/payout/fiscal_queue",
+  "file": "../xpizza-reference/database.rules.json",
+  "from": "\"fiscal_queue\": { \".indexOn\": [\"tried_at\"] }",
+  "to": "\"fiscal_queue\": { \".indexOn\": [\"tried_at\"], \".read\": true }",
+  "command": [
+   "node",
+   "payouts/payout-rules.guard.test.js"
+  ],
+  "kills_with": [
+   "🔴 PAYOUT-RULES database.rules.json"
+  ]
+ },
+ {
+  "id": "pay8b-33",
+  "slice": "payouts-s8b",
+  "label": "S8b: the seal reads the fiscal publication progress (fiscal work on the seal path)",
+  "file": "ledger/seal-run.js",
+  "from": "  const node0 = await val(db, `${ROOT}/payees/${payee}`);\n  if (isObj(node0) && isObj(node0.chain) && node0.chain[week]) return { outcome: 'committed_already' };",
+  "to": "  const node0 = await val(db, `${ROOT}/payees/${payee}`);\n  if (isObj(node0) && isObj(node0.chain) && node0.chain[week]) return { outcome: 'committed_already' };\n  await val(db, `${ROOT}/fiscal_pub/${payee}`);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SEAL-UNBLOCKED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 SEAL-UNBLOCKED"
+  ]
+ },
+ {
+  "id": "pay8b-34",
+  "slice": "payouts-s8b",
+  "label": "S8b #621-3: queue creates are not create-once (an issued tombstone is overwritten)",
+  "file": "payouts/fiscal-worker.js",
+  "from": "(cur) => (cur === null ? { payee, week,",
+  "to": "(cur) => (true ? { payee, week,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUB-PROGRESS-FAIL",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 PUB-PROGRESS-FAIL: each document published and issued exactly once"
+  ]
+ },
+ {
+  "id": "pay8b-35",
+  "slice": "payouts-s8b",
+  "label": "S8b #621-1: the resume compares doc_key alone (an NC after a greater-keyed factura is skipped)",
+  "file": "payouts/fiscal-worker.js",
+  "from": ".filter((d) => cmpPos(posOf(week, d), pos) > 0)",
+  "to": ".filter((d) => pos.key === undefined || d.doc_key > pos.key)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUB-ORDER",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 PUB-ORDER: the NC after a greater-keyed factura is published on the next pass"
+  ]
+ },
+ {
+  "id": "pay8b-36",
+  "slice": "payouts-s8b",
+  "label": "S8b #621-2: an empty week costs no budget (the walk is unbounded)",
+  "file": "payouts/fiscal-worker.js",
+  "from": "    budget.left -= 1;   // every week walked costs one unit, an empty one included\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUB-EMPTY-WEEKS",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 PUB-EMPTY-WEEKS: every week walked costs a unit"
+  ]
+ },
+ {
+  "id": "pay8b-37",
+  "slice": "payouts-s8b",
+  "label": "S8b #621-3: the incarnation compare dropped (a stale owner overwrites)",
+  "file": "payouts/fiscal-worker.js",
+  "from": "    if (isObj(cur) && int(cur.inc) && cur.inc > inc) { res = 'stale'; return undefined; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^STALE-HOLD",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 STALE-HOLD: a stale owner never overwrites a newer incarnation's write"
+  ]
+ },
+ {
+  "id": "pay8b-38",
+  "slice": "payouts-s8b",
+  "label": "S8b #621-3: an issued entry is removed, not tombstoned (a stale owner resurrects it)",
+  "file": "payouts/fiscal-worker.js",
+  "from": "const t = await fencedWrite(db, `${QUEUE}/${key}`, inc, (cur) => (live(cur) ? { done: true, tried_at: -1 } : undefined));",
+  "to": "await db.ref(`${QUEUE}/${key}`).remove(); const t = 'written';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^STALE-RESURRECT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 STALE-RESURRECT: an issued entry is never resurrected"
+  ]
+ },
+ {
+  "id": "pay8b-39",
+  "slice": "payouts-s8b",
+  "label": "S8b #621-4: no per-document isolation (one failing document aborts the page)",
+  "file": "payouts/fiscal-worker.js",
+  "from": "    } catch (e) { out = { hold: 'error', step: 'exception' }; }   // this document only; the page goes on",
+  "to": "    } finally { /* no isolation */ }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^STARVATION-PAGE",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 STARVATION-PAGE: one failing document never aborts the page"
+  ]
+ },
+ {
+  "id": "pay8b-40",
+  "slice": "payouts-s8b",
+  "label": "S8b #621-5: the original's CAI version not checked (an NC issued on an original without its version)",
+  "file": "fiscal/binding-verify.js",
+  "from": "  return versionOk(ov) ? { binding: ob, version: ov } : null;",
+  "to": "  return { binding: ob, version: ov };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^WORKER-ORIGINAL-VERSION",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 WORKER-ORIGINAL-VERSION: no NC on an original without its version"
+  ]
+ },
+ {
+  "id": "pay8b-41",
+  "slice": "payouts-s8b",
+  "label": "S8b created_at: the evidence routing keys on the editable order field",
+  "file": "ledger/evidence.js",
+  "from": "MAP.payeeAt(log, alloc.rid, alloc.created_at);",
+  "to": "MAP.payeeAt(log, alloc.rid, order.created_at);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CREATED-AT-EDIT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 CREATED-AT-EDIT: the evidence routing"
+  ]
+ },
+ {
+  "id": "pay8b-42",
+  "slice": "payouts-s8b",
+  "label": "S8b created_at (the lifted rebuild.js:89): the rate keys on the editable order field",
+  "file": "ledger/rebuild.js",
+  "from": "CR.rateAt(settings, src.alloc && src.alloc.rid, src.alloc && src.alloc.created_at)",
+  "to": "CR.rateAt(settings, src.alloc && src.alloc.rid, src.order.created_at)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CREATED-AT-EDIT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 CREATED-AT-EDIT: the rate"
+  ]
+ },
+ {
+  "id": "pay8b-43",
+  "slice": "payouts-s8b",
+  "label": "S8b created_at: the journal date keys on the editable order field",
+  "file": "ledger/projector.js",
+  "from": "const date = alloc && int(alloc.created_at) && alloc.created_at > 0 ? alloc.created_at : null;",
+  "to": "const date = order && int(order.created_at) ? order.created_at : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CREATED-AT-EDIT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 CREATED-AT-EDIT: the order date"
+  ]
+ },
+ {
+  "id": "pay8b-44",
+  "slice": "payouts-s8b",
+  "label": "S8b created_at: the payee as-of keys on the editable order field",
+  "file": "ledger/seal-core.js",
+  "from": "if (!p && rid && int(alloc.created_at)) { const m = MAP.payeeAt(log, rid, alloc.created_at, { before: cut });",
+  "to": "if (!p && rid && isObj(order) && int(order.created_at)) { const m = MAP.payeeAt(log, rid, order.created_at, { before: cut });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CREATED-AT-EDIT",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 CREATED-AT-EDIT: the payee and the statement"
+  ]
+ },
+ {
+  "id": "pay8b-45",
+  "label": "S8b #625 (restored): the NC allocation runs OLDEST invoiced week first [#630: killed under the canonical rules, test:payouts-fiscal-rules A1]",
+  "slice": "payouts-s8b",
+  "file": "ledger/seal-core.js",
+  "from": "for (const w of Object.keys(rec.inv).sort().reverse()) {",
+  "command": [
+   "npm",
+   "run",
+   "test:payouts-fiscal-rules"
+  ],
+  "kills_with": [
+   "🔴 NC-ALLOC-ORDER (rules): the reduction credits the NEWEST invoiced week"
+  ],
+  "to": "for (const w of Object.keys(rec.inv).sort()) {"
+ },
+ {
+  "id": "pay8b-46",
+  "label": "S8b #625 (restored): the NC allocation runs in doc_key order [#630: killed under the canonical rules, test:payouts-fiscal-rules A1]",
+  "slice": "payouts-s8b",
+  "file": "ledger/seal-core.js",
+  "from": "for (const w of Object.keys(rec.inv).sort().reverse()) {",
+  "command": [
+   "npm",
+   "run",
+   "test:payouts-fiscal-rules"
+  ],
+  "kills_with": [
+   "🔴 NC-ALLOC-ORDER (rules): the reduction credits the NEWEST invoiced week"
+  ],
+  "to": "for (const w of Object.keys(rec.inv).sort((a, b) => (rec.inv[a].doc_key < rec.inv[b].doc_key ? -1 : 1))) {"
+ },
+ {
+  "id": "pay8bl-01",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: L2-HALF-DRAWN: an unlabelled comped line is DROPPED instead of nulling the order",
+  "file": "ledger/alloc-lines.js",
+  "from": "      if (description === null) return { lines: null, why: 'label_gap' };",
+  "to": "      if (description === null) continue;",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 LINES-LABEL-GAP: lines null for the whole order"
+  ]
+ },
+ {
+  "id": "pay8bl-02",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: L4-CLIENT-NAME: a comped line takes the client's display name",
+  "file": "ledger/alloc-lines.js",
+  "from": "      const description = rewardLabelOf(key);",
+  "to": "      const description = (f && f.name) || rewardLabelOf(key);",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 LINES-REDEMPTION: the catalog label"
+  ]
+ },
+ {
+  "id": "pay8bl-03",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: L1-PER-ITEM: a line is priced WITHOUT its extras (the one-item cart drops them) — the line is no longer its share of the cart total",
+  "file": "ledger/alloc-lines.js",
+  "from": "MP.computeServerTotal([it], restaurantId, tables)",
+  "to": "MP.computeServerTotal([{ ...it, extras: [] }], restaurantId, tables)",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 PRICE-SUM: Σ the priced lines = the cart total",
+   "✗ 🔴 LINES-ID-EXTRAS: the shared pricer's line cents"
+  ]
+ },
+ {
+  "id": "pay8bl-04",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: R3-FALLBACK: invalid lines throw into snapshotOf's catch (FALLBACK)",
+  "file": "ledger/alloc-snapshot.js",
+  "from": "try { validateLines(lines); snap.lines = lines; } catch (_) { /* lines absent; the snapshot stands */ }",
+  "to": "validateLines(lines); snap.lines = lines;",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 LINES-FAIL-EQUIV: never FALLBACK (snapshotOf given invalid lines)"
+  ]
+ },
+ {
+  "id": "pay8bl-05",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: R1-V-ANY: the projector accepts any snapshot version",
+  "file": "ledger/projector.js",
+  "from": "!allocVersionKnown(alloc.v)",
+  "to": "false",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 PROJ-V-UNKNOWN: v3 refused"
+  ]
+ },
+ {
+  "id": "pay8bl-06",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: R6-ARBITRARY: conflicting attempt lines — the first attempt's lines are kept",
+  "file": "ledger/rebuild.js",
+  "from": "  return noLines;\n}",
+  "to": "  return snaps[0];\n}",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 RB-DEDUPE-LINES-CONFLICT: lines null on a conflict"
+  ]
+ },
+ {
+  "id": "pay8bl-07",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: L3-UNBOUND: the binding equation removed (a drifted cart's lines are frozen)",
+  "file": "ledger/alloc-lines.js",
+  "from": "    if (paid - offer !== foodParts(snap).food) { linesDiag(restaurantId, n, 'unbound'); return null; }",
+  "to": "",
+  "command": [
+   "npm",
+   "run",
+   "test:ledger-s1"
+  ],
+  "kills_with": [
+   "🔴 LINES-BIND-DRIFT: Σ disagrees ⇒ lines null"
+  ]
+ },
+ {
+  "id": "pay8bl-08",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: OFFER-UNBOUND: the binding ignores the snapshot's offer",
+  "file": "ledger/alloc-lines.js",
+  "from": "if (paid - offer !== foodParts(snap).food)",
+  "to": "if (paid !== foodParts(snap).food)",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 LINES-OFFER: Σ paid − the snapshot's offer = its food"
+  ]
+ },
+ {
+  "id": "pay8bl-09",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: EV-V2: S3's evidence reader accepts only v1 again",
+  "file": "ledger/evidence.js",
+  "from": "LA.allocVersionKnown(alloc.v)",
+  "to": "alloc.v === 1",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 EV-V2: a v2 snapshot is Sherpa-collected"
+  ]
+ },
+ {
+  "id": "pay8bl-10",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: SDK-REUSE-LINES: a new record on an EXISTING order freezes the retry's lines",
+  "file": "payments/sdk/finish.js",
+  "from": "lines: reused ? null : (c.lines || null)",
+  "to": "lines: c.lines || null",
+  "command": [
+   "node",
+   "ledger/alloc-lines-sites.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 SDK-AMOUNT-MISMATCH: lines null on a new record for an existing order",
+   "✗ 🔴 SDK-EQUAL-TOTAL: lines null on a new record for an existing order"
+  ]
+ },
+ {
+  "id": "pay8bl-11",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: LINES-CAP: the 100-line cap removed (validateLines, the one place it lives)",
+  "file": "ledger/alloc-snapshot.js",
+  "from": "!lines.length || lines.length > MAX_ALLOC_LINES)",
+  "to": "!lines.length)",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 LINES-CAP-BOUNDARY: 100 kept, 101 null"
+  ]
+ },
+ {
+  "id": "pay8bl-12",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: LINES-BYTES: the byte budget made exclusive",
+  "file": "ledger/alloc-lines.js",
+  "from": "> MAX_LINES_BYTES)",
+  "to": ">= MAX_LINES_BYTES)",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 LINES-BYTES-BOUNDARY: over 32,768 bytes ⇒ null"
+  ]
+ },
+ {
+  "id": "pay8bl-13",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: getPagosOrder never serves the frozen lines",
+  "file": "payouts/pagos-core.js",
+  "from": "items: itemsIn(b, ref),",
+  "to": "items: null,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PO-ITEMS",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 PO-ITEMS: the frozen lines are served as items"
+  ]
+ },
+ {
+  "id": "pay8bl-14",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L: the seal freezes the sale but drops the snapshot's lines",
+  "file": "ledger/seal-core.js",
+  "from": "...(l ? { lines: l } : {})",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PO-ITEMS",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": [
+   "🔴 PO-ITEMS: the frozen lines are served as items"
+  ]
+ },
+ {
+  "id": "pay8bl-15",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #638 P2-1): a redeemed item is labelled ONLY by labels[key] — a renamed catalog extra (x: namespace) loses the whole order's lines",
+  "file": "ledger/alloc-lines.js",
+  "from": "return x != null ? okLabel(x) : labelOf(key);",
+  "to": "return labelOf(key);",
+  "command": [
+   "node",
+   "ledger/alloc-lines.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 REWARD-EXTRA-LABEL: the lines survive a redeemed renamed extra"
+  ]
+ },
+ {
+  "id": "pay8bl-16",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #638 P2-2): the SDK payment deadline drifts +60 s — a live payment-path change the rule-27 base-vs-candidate harness must catch",
+  "file": "payments/sdk/finish.js",
+  "from": "pay_deadline_at: c.nowTs + R.TTL_MS,",
+  "to": "pay_deadline_at: c.nowTs + R.TTL_MS + 60000,",
+  "command": [
+   "npm",
+   "run",
+   "test:s8bl-parity"
+  ],
+  "kills_with": [
+   "🔴 sdk delivery + PIN: the CANDIDATE"
+  ]
+ },
+ {
+  "id": "pay8bl-17",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #644 P2-1): the harness matches a copied server timestamp within 5 s instead of EXACTLY — a candidate-only timestamp shift would be masked",
+  "file": "test/_graph-parity.js",
+  "from": "typeof x === 'number' && R.has(x)) v[k] = R.get(x); else fix(x); } return v; };",
+  "to": "typeof x === 'number' && [...R.keys()].some((t) => Math.abs(t - x) <= 5000)) v[k] = R.get([...R.keys()].find((t) => Math.abs(t - x) <= 5000)); else fix(x); } return v; };",
+  "command": [
+   "npm",
+   "run",
+   "test:s8bl-parity"
+  ],
+  "kills_with": [
+   "🔴 HARNESS-TS: a candidate-only timestamp shift (T+10 vs T+1010) must DIFFER"
+  ]
+ },
+ {
+  "id": "pay8bl-18",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #644 P2-2): the read trace drops the query — equalTo / limitTo* changes would be invisible",
+  "file": "test/_graph-parity.js",
+  "from": "query: this.__gpq || [],",
+  "to": "query: [],",
+  "command": [
+   "npm",
+   "run",
+   "test:s8bl-parity"
+  ],
+  "kills_with": [
+   "🔴 HARNESS-READ: the read records method, event, the full query and the value"
+  ]
+ },
+ {
+  "id": "pay8bl-19",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #647 P2-1): the commit-side server timestamp gets the STORED marker — a copy moved between the commit and the stored value would be masked (dies at the first commit-marker assertion: HARNESS-TS expects <TS:commit:1>)",
+  "file": "test/_graph-parity.js",
+  "from": "if (typeof c === 'number') R.set(c, `<TS:commit:${N}>`);",
+  "to": "if (typeof c === 'number') R.set(c, `<TS:stored:${N}>`);",
+  "command": [
+   "npm",
+   "run",
+   "test:s8bl-parity"
+  ],
+  "kills_with": [
+   "🔴 HARNESS-TS: the exact copied server timestamp is identified"
+  ]
+ },
+ {
+  "id": "pay8bl-20",
+  "slice": "payouts-s8b-l",
+  "label": "S8b-L (Codex #647 P2-2): the read-back delta applies to ANY snapshot read, not only the candidate's own earlier write",
+  "file": "test/s8bl-parity.emulator.test.js",
+  "from": "const p = `${where}/${k}`; if (written.has(p) && isSnap(x)) fix(x, p, true); else walkRead(x, p);",
+  "to": "const p = `${where}/${k}`; if (isSnap(x)) fix(x, p, true); else walkRead(x, p);",
+  "command": [
+   "npm",
+   "run",
+   "test:s8bl-parity"
+  ],
+  "kills_with": [
+   "🔴 HARNESS-READBACK: a v1→v2 snapshot READ with no preceding candidate write must DIFFER"
   ]
  }
 ]

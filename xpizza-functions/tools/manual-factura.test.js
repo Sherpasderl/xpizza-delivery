@@ -115,5 +115,67 @@ const ISSUE = { rid: RID, concept: '', total: '115', name: '', rtn: '', by: 'own
     assert.strictEqual(noRid.status, 1, `🔴 MFC-PIN: --rid is required (usage ⇒ exit 1) (${noRid.status} ${noRid.stderr.slice(0, 80)})`);
     ok('MFC-PIN: a missing / wrong --project refuses before touching anything (exit 2); --rid required (exit 1)');
   }
+  {
+    // ===== MFC-LINES: the CLI side of multi-line (owner brief 12-03) =====
+    // the single-line preview, FROZEN: proves the multi-line change left today's single-line document byte-identical.
+    // Captured from the base (e6ba1065e) single-line path; CAPTURE_GOLDEN=1 reprints it if the frozen renderer ever changes.
+    const GOLDEN_SINGLE = "                    X PIZZA\n               SHERPA S. DE R.L.\n               RTN:05019024114145\n                      BLVD\n                      SPS\n                 CORREO:a@b.hn\n                 TELEFONO 9999\n                CAI:REAL-CAI-123\n================================================\nPEDIDO:M-4EC6C9B2\nFACTURA:000-001-01-00000042\n            23/11/2026  09:00:00 AM\nRTN :\nCLIENTE:Consumidor Final\n================================================\nCANT.DESCRIPCION               DESC.      PRECIO\n1 Elaboración de Pizzas           0%     L100.00\n\n                           DESC GENERAL % :0.00%\n                       DESC. Y REB. OTORG :L0.00\n                        IMPORTE EXONERADO :L0.00\n                           IMPORTE EXENTO :L0.00\n                 IMPORTE GRAVADO 15.00% :L100.00\n                   IMPORTE GRAVADO 18.00% :L0.00\n                              ISV 15.00% :L15.00\n                               ISV 18.00% :L0.00\n\nSUB TOTAL:                               L100.00\nISV                                       L15.00\nTOTAL:                                   L115.00\n\nSON:CIENTO QUINCE LEMPIRAS 00/100 M.N.\nFORMAS DE PAGO:EFECTIVO:                 L115.00\nCAMBIO:                                    L0.00\n\nFECHA LIMITE:30/06/2027\nRANGO AUTORIZADO :\nDESDE : 000-001-01-00000001\nHASTA : 000-001-01-00008000\nNO. CORRE O/C EXOGERADA:\nNO. CORRE CONST EXONERADA:\nNO. REGISTRO SAG:\n\n           GRACIAS POR SU PREFERENCIA\nORIGINAL CLIENTE-COPIA OBLIGADO TRIBUTARIO\nPROPINA NO INCLUIDA";
+    const golden = await CLI.preview(world(), { ...ISSUE, op: 'mf_0123456789abcdef' });   // fixed op ⇒ a deterministic short ref on the PEDIDO line
+    if (process.env.CAPTURE_GOLDEN) { console.error('CAPTURE_GOLDEN single-line preview:\n' + JSON.stringify(golden.text)); }
+    assert.strictEqual(golden.text, GOLDEN_SINGLE, '🔴 MFC-LINES: the single-line preview is byte-identical to today (golden)');
+    ok('MFC-LINES: the single-line preview is byte-identical to the frozen golden');
+
+    // parseLineArg: a well-formed line → exact cents; malformed → null (⇒ bad_line in the core)
+    assert.deepStrictEqual(CLI.parseLineArg('20|Pizza Pepperoni Congelada|209.24'), { qty: 20, description: 'Pizza Pepperoni Congelada', unit_cents: 20924 }, '🔴 MFC-LINES: a well-formed --line parses to exact cents');
+    for (const s of ['20|Pizza', '20|Pizza|209.24|x', 'x|Pizza|1', '1.5|Pizza|1', '20|Pizza|0', '20|Pizza|1.555', '20|Pizza|-1', '']) assert.strictEqual(CLI.parseLineArg(s), null, `🔴 MFC-LINES: malformed --line ${JSON.stringify(s)} ⇒ null`);
+    const dp = CLI.derivePayload({ concept: '', total: '7338.73', name: '', rtn: '', lineArgs: ['20|Pizza Pepperoni Congelada|209.24', '10|Pizza Margarita Congelada|219.67'] });
+    assert.deepStrictEqual([dp.total_cents, dp.lines.length, dp.lines[0], dp.base_cents], [733873, 2, { qty: 20, description: 'Pizza Pepperoni Congelada', unit_cents: 20924 }, undefined], '🔴 MFC-LINES: derivePayload carries the parsed lines + total; base/ISV are the core\'s to compute');
+    ok('MFC-LINES: parseLineArg (exact cents / null on malformed); derivePayload carries the lines + total');
+
+    // a renderer-faithful multi-line preview: every line, the money, and an apply command with every --line shell-quoted
+    const LA = ['20|Pizza Pepperoni Congelada|209.24', '10|Pizza Margarita Congelada|219.67'];
+    const args = { rid: RID, concept: '', total: '7338.73', name: 'Grupo Acre S.A. de C.V.', rtn: '08019013585850', by: 'owner', lineArgs: LA, now: NOW };
+    const db = world(); const before = snap(db);
+    const pr = await CLI.preview(db, args);
+    assert.deepStrictEqual([pr.ok, pr.numero, pr.factura_number], [true, 42, '000-001-01-00000042'], `🔴 MFC-LINES: the multi-line preview reads the config + the número (${JSON.stringify(pr).slice(0, 90)})`);
+    assert.ok(pr.text.includes('Pizza Pepperoni Congelada') && pr.text.includes('Pizza Margarita Congelada'), '🔴 MFC-LINES: the renderer-faithful preview shows EVERY line');
+    assert.ok(pr.text.includes('6,381.50') && pr.text.includes('957.23') && pr.text.includes('7,338.73'), '🔴 MFC-LINES: base, ISV and total appear on the preview');
+    assert.ok(pr.text.includes(MF.shortRefOf(pr.op_id, 8)), '🔴 MFC-LINES: the preview shows the short ref this op will print');
+    for (const part of [`--line '20|Pizza Pepperoni Congelada|209.24'`, `--line '10|Pizza Margarita Congelada|219.67'`, `--op ${pr.op_id}`, '--apply', '--total 7338.73']) assert.ok(pr.apply_command.includes(part), `🔴 MFC-LINES: the apply command carries ${part} (${pr.apply_command})`);
+    assert.ok(!pr.apply_command.includes('--concept'), '🔴 MFC-LINES: a multi-line apply command has no --concept');
+    assert.deepStrictEqual(snap(db), before, '🔴 MFC-LINES: the preview writes NOTHING');
+    ok('MFC-LINES: the multi-line preview is renderer-faithful (every line + money + short ref) and prints the exact --line apply command; nothing written');
+
+    // refusals at preview SHOW the computed numbers; --concept + --line refused
+    const mm = await CLI.preview(world(), { ...args, total: '7400.00' });
+    assert.strictEqual(mm.code, 'lines_total_mismatch', '🔴 MFC-LINES: a sum mismatch is refused at preview');
+    const msg = CLI.describeRefusal(mm);
+    assert.ok(msg.includes('6381.50') && msg.includes('7400.00') && msg.includes('6434.78'), `🔴 MFC-LINES: the refusal message SHOWS the compared numbers — lines sum, total, and the total's canonical base (${msg})`);
+    const cw = await CLI.preview(world(), { ...args, concept: 'algo' });
+    assert.strictEqual(cw.code, 'concept_with_lines', '🔴 MFC-LINES: --concept together with --line is refused');
+    const tl = await CLI.preview(world(), { ...args, lineArgs: ['20|Pizza de Pepperoni Congelada|209.24', '10|Pizza Margarita Congelada|219.67'] });
+    assert.strictEqual(tl.code, 'line_desc_too_long', '🔴 MFC-LINES: «20 Pizza de Pepperoni Congelada» (31 cols) is refused — it would cut a word mid-way');
+    assert.ok(CLI.describeRefusal(tl).includes('máximo 27'), `🔴 MFC-LINES: the too-long refusal reports the exact limit for that qty (${CLI.describeRefusal(tl)})`);
+    ok('MFC-LINES: preview refusals show the numbers; --concept+--line, sum mismatch and over-limit descriptions refused with the exact limit');
+
+    // MFC-CHAR / MFC-CEIL: unprintable text and an over-ceiling total are refused at preview, with a Spanish message (Codex #623 P2/P3)
+    const bc = await CLI.preview(world(), { ...args, lineArgs: ['20|Pizza “Especial”|209.24', '10|Pizza Margarita Congelada|219.67'] });
+    assert.strictEqual(bc.code, 'bad_line_char', '🔴 MFC-CHAR: a curly quote in a --line description is refused at preview');
+    const bcMsg = CLI.describeRefusal(bc);
+    assert.ok(bcMsg.includes('U+201C') && bcMsg.includes('“'), `🔴 MFC-CHAR: the message names the offending character and its code point (${bcMsg})`);
+    const oc = await CLI.preview(world(), { ...args, total: '10000000.01' });
+    assert.strictEqual(oc.code, 'total_too_large', '🔴 MFC-CEIL: a total over L 10,000,000.00 is refused at preview');
+    assert.ok(CLI.describeRefusal(oc).includes('10000000.00'), `🔴 MFC-CEIL: the message states the maximum (${CLI.describeRefusal(oc)})`);
+    ok('MFC-CHAR/CEIL: unprintable characters (named) and an over-ceiling total are refused at preview with a Spanish message');
+
+    // apply issues a multi-line record; a re-run is idempotent; status reports it
+    const adb = world();
+    const a = await CLI.apply(adb, { ...args, op: 'mf_0123456789abcdef' });
+    assert.deepStrictEqual([a.ok, a.numero], [true, 42], `🔴 MFC-LINES: --apply issues the multi-line record (${JSON.stringify(a)})`);
+    assert.deepStrictEqual(adb.getAt(`restaurants/${RID}/factura_config/manual/mf_0123456789abcdef/record`).items.map((it) => it.base_cents), [418480, 219670], '🔴 MFC-LINES: the issued record has the exact per-line bases');
+    const a2 = await CLI.apply(adb, { ...args, op: 'mf_0123456789abcdef' });
+    assert.deepStrictEqual([a2.ok, a2.idempotent, a2.numero], [true, true, 42], '🔴 MFC-LINES: a re-run with the same --op is idempotent');
+    ok('MFC-LINES: --apply issues the multi-line record (exact bases); a re-run is idempotent');
+  }
   console.log(`manual-factura (CLI): OK (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });

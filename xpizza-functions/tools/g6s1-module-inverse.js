@@ -5,7 +5,7 @@
 // hunk returns each file to e6ba1065e byte-for-byte (tools/g6s1-inverse.guard.test.js pins it). Its ONLY consumers are the own pins of the
 // per-site layers that landed before it: they peel this NEWEST layer first, on the raw read. Every older pin already sees the
 // files without it through tools/post-asm11-layers (the slice's INNER swaps).
-const BASE = 'e6ba1065e';
+const BASE = '9b0db87b5';   // asm17 (2e): re-based from e6ba1065e to the assembly tip before g6-s1 merged (3a S11 + S8b + S8b-L landed first, also in index.js); the hunks are unchanged and byte-exact against it
 const HUNKS = Object.freeze([
  {
   "file": "index.js",

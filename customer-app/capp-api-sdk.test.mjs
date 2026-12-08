@@ -965,7 +965,9 @@ test('SDK-RIG-PIN (#557-9): the SDK rig\'s server closure = asm15 (every module 
   assert.ok(mods.length >= 15, `premise: the rig's server modules (${mods.length})`);
   // ONE exact known difference (advisor 12-02): asm16 moves the shared fake _honest-rtdb-model.js (5f 5bb3272a4, 3a S5/S8);
   // it is allowed ONLY at asm16's final blob (2e/asm16 cb895797a). Any other blob of it, or of any module, stays red.
-  const KNOWN = { '_honest-rtdb-model.js': 'e56b300d45ced0aaf80649ba39cd3f55df6fb9b4' };
+  // + ONE exact S8b-L blob (advisor 12-05): payments/sdk/finish.js at 0fc2e0cd8 — the SDK record's frozen snapshot carries the priced lines
+  // (v2); test:s8bl-parity proves the SDK path byte-equal to the base f5580bbe8 apart from v2 + lines. Any other blob of it stays red.
+  const KNOWN = { '_honest-rtdb-model.js': 'e56b300d45ced0aaf80649ba39cd3f55df6fb9b4', 'payments/sdk/finish.js': '3a4a144b9a1250c6f32d02e6dfbd28ae9ea2a9d4' };
   const diff = mods.filter((m) => { const h = blob('HEAD', `xpizza-functions/${m}`); return !h || (h !== blob('0bccdef54199463c9858eea4d8cf3a4a47becf5c', `xpizza-functions/${m}`) && h !== KNOWN[m]); });
   assert.deepEqual(diff, [], '🔴 SDK-RIG-PIN: a rig server module differs from asm15 (and from its one known asm16 blob)');
 });

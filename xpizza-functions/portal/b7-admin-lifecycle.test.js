@@ -27,7 +27,9 @@ const ident = (brand, name, over = {}) => ({ name: 'Third', brand_id: brand, loc
 const DRAFT = { brand_id: 'tb_brand', location_name: 'Plaza', phone: '+50431234567', hours: H7, prep_default_min: 20, created_at: 1, created_by: 'sherpaAdm', op_id: 'opP', inc: 'c1' };
 // tb_brand (ON): tb_sur member + active, tb_este STAGED (never opened), a draft. tb_otra: another brand.
 // sherpaAdm: a platform admin with NO merchant membership anywhere.
-function world() {
+const { seeded: seeded_world } = require('../test/_seed-id-claims');   // G7a A0: the world runs the owner's REAL id-claim seed before its first create
+const world = async (...a) => seeded_world(world0(...a));
+function world0() {
   return fakeRtdb({
     platform_config: { membership_writes_enabled: true, service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } },
     platform_admins: { sherpaAdm: true },
@@ -96,13 +98,13 @@ async function refused(label, db, call, expected) {
   {
     for (const [name, act] of Object.entries(ACTIONS)) {
       for (const who of ['ownerTB', 'mgrEst', 'mgrSur', 'ownerOT', 'mgrOtra', 'staffEst', 'disp01', 'stranger']) {
-        const db = world(); const log = readLog(db);
+        const db = (await world()); const log = readLog(db);
         await refused(`B7-ADMIN-ONLY ${name} by ${who}`, db, () => act(db, who), DENIED);
         assert.ok(log.includes(`platform_admins/${who}`), `B7-ADMIN-ONLY ${name} by ${who}: the refusal is the admin gate's own read`);
       }
     }
     // re-opening a closed branch is no exception: the owner who could before cannot now
-    const db = world();
+    const db = (await world());
     assert.strictEqual((await ACTIONS['E8 close'](db, 'sherpaAdm')).status, 200, 'premise: an admin closed tb_sur (v4)');
     await refused('B7-ADMIN-ONLY E8 re-open by ownerTB', db, () => C.setBranchActiveCore(deps(db), req('ownerTB', { rid: 'tb_sur', expectedVersion: 4, active: true })), DENIED);
     await refused('B7-ADMIN-ONLY E8 re-open by mgrSur', db, () => C.setBranchActiveCore(deps(db), req('mgrSur', { rid: 'tb_sur', expectedVersion: 4, active: true })), DENIED);
@@ -111,13 +113,13 @@ async function refused(label, db, call, expected) {
 
   // ── a Sherpa admin with NO merchant membership does all of it; the replies are the former owner replies ──
   {
-    let db = world(); let log = readLog(db);
+    let db = (await world()); let log = readLog(db);
     const c = await ACTIONS['E6 create'](db, 'sherpaAdm');
     assert.deepStrictEqual([c.status, c.body.rid, c.body.state, c.body.version], [200, 'tb_brand_norte', 'draft', P.draftToken(db.get('restaurants/tb_brand_norte/draft'))], 'B7-ADMIN-OK E6 creates the draft');
     assert.strictEqual(db.get('restaurants/tb_brand_norte/draft/created_by'), 'sherpaAdm', 'B7-ADMIN-OK E6 records the admin as the creator');
     assert.ok(log.includes('platform_admins/sherpaAdm'), 'B7-ADMIN-OK E6 read the grant');
 
-    db = world(); log = readLog(db);
+    db = (await world()); log = readLog(db);
     const on = await ACTIONS['E8 open'](db, 'sherpaAdm');
     assert.deepStrictEqual(on, { status: 200, body: { ok: true, state: 'active', projection: 'published' } }, 'B7-ADMIN-OK E8 opens a staged branch');
     assert.deepStrictEqual([db.get('brands/tb_brand/locations/tb_este'), db.get('restaurants/tb_este/identity/active'), db.get('public/brands/tb_brand/locations/tb_este/active')], ['member', true, true], 'B7-ADMIN-OK staged → member, active, published');
@@ -130,10 +132,10 @@ async function refused(label, db, call, expected) {
     await refused('B7-ADMIN-OK a stale version is the bare stale_branch (an admin has no branch membership, so no editable fields ride along)', db,
       () => C.setBranchActiveCore(deps(db), req('sherpaAdm', { rid: 'tb_este', expectedVersion: 2, active: false })), { status: 409, body: { error: 'stale_branch' } });
 
-    db = world(); db.root.brands.tb_brand.activation.state = 'off';
+    db = (await world()); db.root.brands.tb_brand.activation.state = 'off';
     await refused('B7-ADMIN-OK not_ready is unchanged (a brand that is not on)', db, () => ACTIONS['E8 open'](db, 'sherpaAdm'), { status: 409, body: { error: 'not_ready', unmet: ['brand_not_on'] } });
 
-    db = world(); log = readLog(db);
+    db = (await world()); log = readLog(db);
     assert.deepStrictEqual(await ACTIONS['E10 delete'](db, 'sherpaAdm'), { status: 200, body: { ok: true } }, 'B7-ADMIN-OK E10 deletes the draft');
     assert.deepStrictEqual([db.get('restaurants/tb_brand_plaza'), db.get('rid_reservations/tb_brand_plaza')], [null, null]);
     assert.ok(log.includes('platform_admins/sherpaAdm'), 'B7-ADMIN-OK E10 read the grant');
@@ -144,14 +146,14 @@ async function refused(label, db, call, expected) {
   {
     for (const [name, act] of Object.entries(ACTIONS)) {
       for (const grant of ['yes', 1, { a: true }, false]) {
-        const db = world(); db.root.platform_admins.sherpaAdm = grant;
+        const db = (await world()); db.root.platform_admins.sherpaAdm = grant;
         await refused(`B7-ADMIN-GRANT ${name}: a grant of ${JSON.stringify(grant)} is not a grant`, db, () => act(db, 'sherpaAdm'), DENIED);
       }
-      const db = world(); const ref = db.ref;
+      const db = (await world()); const ref = db.ref;
       db.ref = (p) => (String(p).startsWith('platform_admins/') ? { once: async () => { throw new Error('down'); } } : ref(p));
       await refused(`B7-ADMIN-GRANT ${name}: the grant cannot be read`, db, () => act(db, 'sherpaAdm'), { status: 503, body: { error: 'unavailable', retryable: true } });
       // a uid that is not path-safe never reaches platform_admins/<another admin>
-      const db2 = world(); db2.root.platform_admins = { sherpaAdm: { x: true } }; const log2 = readLog(db2);
+      const db2 = (await world()); db2.root.platform_admins = { sherpaAdm: { x: true } }; const log2 = readLog(db2);
       await refused(`B7-ADMIN-GRANT ${name}: a '/'-bearing uid`, db2, () => act(db2, 'sherpaAdm/x'), DENIED);
       assert.ok(!log2.some((p) => p.startsWith('platform_admins')), `B7-ADMIN-GRANT ${name}: no read is made for a uid that is not path-safe`);
     }
@@ -161,7 +163,7 @@ async function refused(label, db, call, expected) {
   // ── the write switch still comes first: off → 503 writes_disabled for an admin too, before the grant is read ──
   {
     for (const [name, act] of Object.entries(ACTIONS)) {
-      const db = world(); db.root.platform_config.membership_writes_enabled = false; const log = readLog(db);
+      const db = (await world()); db.root.platform_config.membership_writes_enabled = false; const log = readLog(db);
       await refused(`B7-ADMIN-SWITCH ${name}`, db, () => act(db, 'sherpaAdm'), { status: 503, body: { error: 'writes_disabled' } });
       assert.ok(!log.some((p) => p.startsWith('platform_admins')), `B7-ADMIN-SWITCH ${name}: the grant is not read while the switch is off`);
     }
@@ -173,20 +175,20 @@ async function refused(label, db, call, expected) {
     const tok = P.draftToken(DRAFT);
     const e7 = (db, who, rid, ver, patch) => C.updateBranchProfileCore(deps(db), req(who, { rid, expectedVersion: ver, patch }));
     for (const who of ['ownerTB', 'mgrSur', 'mgrEst', 'ownerOT', 'stranger']) {
-      const db = world(); const log = readLog(db);
+      const db = (await world()); const log = readLog(db);
       await refused(`B7-DRAFT-HIDDEN E7 on the draft by ${who}`, db, () => e7(db, who, 'tb_brand_plaza', tok, { prep_default_min: 30 }), DENIED);
       assert.ok(!log.some((p) => p.startsWith('restaurants/tb_brand_plaza')), `B7-DRAFT-HIDDEN ${who}: refused before any read of the draft`);
-      const db2 = world();
+      const db2 = (await world());
       await refused(`B7-DRAFT-HIDDEN an identity token on the draft rid by ${who}`, db2, () => e7(db2, who, 'tb_brand_plaza', 3, { prep_default_min: 30 }), { status: 409, body: { error: 'not_a_branch' } });
-      assert.deepStrictEqual(await e7(world(), who, 'tb_no_such', 3, { prep_default_min: 30 }), { status: 409, body: { error: 'not_a_branch' } }, `B7-DRAFT-HIDDEN ${who}: the same answer as a rid that does not exist`);
+      assert.deepStrictEqual(await e7((await world()), who, 'tb_no_such', 3, { prep_default_min: 30 }), { status: 409, body: { error: 'not_a_branch' } }, `B7-DRAFT-HIDDEN ${who}: the same answer as a rid that does not exist`);
     }
-    let db = world();
+    let db = (await world());
     const r = await e7(db, 'sherpaAdm', 'tb_brand_plaza', tok, { hours: { ...H7, mon: DAY }, prep_default_min: 30 });
     assert.deepStrictEqual([r.status, r.body.lifecycle, db.get('restaurants/tb_brand_plaza/draft/prep_default_min'), db.get('public')], [200, 'draft', 30, null], 'B7-DRAFT-HIDDEN a Sherpa admin fills the draft (no projection for a draft)');
-    db = world(); db.root.platform_config.membership_writes_enabled = false; let log = readLog(db);
+    db = (await world()); db.root.platform_config.membership_writes_enabled = false; let log = readLog(db);
     await refused('B7-DRAFT-HIDDEN the write switch first', db, () => e7(db, 'sherpaAdm', 'tb_brand_plaza', tok, { prep_default_min: 30 }), { status: 503, body: { error: 'writes_disabled' } });
     assert.ok(!log.some((p) => p.startsWith('platform_admins')), 'B7-DRAFT-HIDDEN no grant read while the switch is off');
-    db = world(); const ref = db.ref;
+    db = (await world()); const ref = db.ref;
     db.ref = (p) => (String(p).startsWith('platform_admins/') ? { once: async () => { throw new Error('down'); } } : ref(p));
     await refused('B7-DRAFT-HIDDEN the grant cannot be read', db, () => e7(db, 'sherpaAdm', 'tb_brand_plaza', tok, { prep_default_min: 30 }), { status: 503, body: { error: 'unavailable', retryable: true } });
 
@@ -198,7 +200,7 @@ async function refused(label, db, call, expected) {
       return res.body;
     };
     const withDraftOnlyBrand = () => {
-      const d = world();
+      const d = world0();
       d.root.brands.tb_nueva = { name: 'Nueva', active: true, locations: { tb_nueva_centro: 'staged' }, activation: { state: 'off', since: 1 }, projection_gen: 1 };
       d.root.restaurants.tb_nueva_centro = { draft: { ...DRAFT, brand_id: 'tb_nueva', location_name: 'Centro', op_id: 'create_tb_nueva' } };
       d.root.branch_op_ids.tb_nueva = { create_tb_nueva: { payload_hash: 'h', inc: 'c1', rid: 'tb_nueva_centro' } };
@@ -224,7 +226,7 @@ async function refused(label, db, call, expected) {
       return res.body;
     };
     for (const who of ['ownerTB', 'mgrEst']) {
-      const body = await e1(world(), who);
+      const body = await e1((await world()), who);
       const este = body.branches.find((b) => b.rid === 'tb_este');
       assert.ok(este, `B7-STAGED-KEEP E1 for ${who}: the never-opened staged branch is listed`);
       assert.deepStrictEqual([este.lifecycle, 'readiness' in este, este.caps.includes('location.activate'), este.caps.includes('device.pair'), este.caps.includes('location.hours'), 'platform_admin' in body],
@@ -232,7 +234,7 @@ async function refused(label, db, call, expected) {
       assert.ok(este.readiness.unmet.every((k) => ['identity_invalid', 'no_handheld_online', 'no_owner_or_manager'].includes(k)) && (este.readiness.identity_gaps || []).every((k) => ['hours', 'prep'].includes(k)),
         `B7-STAGED-KEEP E1 for ${who}: readiness names only the restaurant's own items (${JSON.stringify(este.readiness)})`);
     }
-    const db = world();
+    const db = (await world());
     const r = await C.updateBranchProfileCore(deps(db), req('mgrEst', { rid: 'tb_este', expectedVersion: 1, patch: { hours: { ...H7, mon: DAY } } }));
     assert.deepStrictEqual([r.status, r.body.version, r.body.lifecycle], [200, 2, 'identity'], 'B7-STAGED-KEEP the staged branch\'s manager edits its hours (E7, an identity)');
     await refused('B7-STAGED-KEEP …and can never open it', db, () => C.setBranchActiveCore(deps(db), req('mgrEst', { rid: 'tb_este', expectedVersion: 2, active: true })), DENIED);

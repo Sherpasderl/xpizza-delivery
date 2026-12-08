@@ -313,6 +313,7 @@
     "xpizza-functions/kds-manifest-writer.test.mjs",
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
+    "xpizza-functions/ledger/alloc-lines.test.js",
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
@@ -543,6 +544,7 @@
     "xpizza-functions/test/s4-schedule-only.emulator.test.js",
     "xpizza-functions/test/s4-sections.emulator.test.js",
     "xpizza-functions/test/s5-backend.emulator.test.js",
+    "xpizza-functions/test/s8bl-parity.emulator.test.js",
     "xpizza-functions/test/sdk-envlim.emulator.test.js",
     "xpizza-functions/test/sdk-fence.emulator.test.js",
     "xpizza-functions/test/sdk-hosted-parity.emulator.test.js",
@@ -831,6 +833,7 @@
     "xpizza-functions/kds-manifest-writer.test.mjs",
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
+    "xpizza-functions/ledger/alloc-lines.test.js",
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
@@ -1037,6 +1040,7 @@
     "xpizza-functions/test/s4-schedule-only.emulator.test.js",
     "xpizza-functions/test/s4-sections.emulator.test.js",
     "xpizza-functions/test/s5-backend.emulator.test.js",
+    "xpizza-functions/test/s8bl-parity.emulator.test.js",
     "xpizza-functions/test/sdk-envlim.emulator.test.js",
     "xpizza-functions/test/sdk-fence.emulator.test.js",
     "xpizza-functions/test/sdk-hosted-parity.emulator.test.js",
@@ -1401,6 +1405,7 @@
     "xpizza-functions/kds-manifest-writer.test.mjs",
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
+    "xpizza-functions/ledger/alloc-lines.test.js",
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
@@ -1627,6 +1632,7 @@
     "xpizza-functions/test/s4-schedule-only.emulator.test.js",
     "xpizza-functions/test/s4-sections.emulator.test.js",
     "xpizza-functions/test/s5-backend.emulator.test.js",
+    "xpizza-functions/test/s8bl-parity.emulator.test.js",
     "xpizza-functions/test/sdk-envlim.emulator.test.js",
     "xpizza-functions/test/sdk-fence.emulator.test.js",
     "xpizza-functions/test/sdk-hosted-parity.emulator.test.js",
@@ -1916,6 +1922,7 @@
     "xpizza-functions/kds-manifest-writer.test.mjs",
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
+    "xpizza-functions/ledger/alloc-lines.test.js",
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
@@ -2123,6 +2130,7 @@
     "xpizza-functions/test/s4-schedule-only.emulator.test.js",
     "xpizza-functions/test/s4-sections.emulator.test.js",
     "xpizza-functions/test/s5-backend.emulator.test.js",
+    "xpizza-functions/test/s8bl-parity.emulator.test.js",
     "xpizza-functions/test/sdk-envlim.emulator.test.js",
     "xpizza-functions/test/sdk-fence.emulator.test.js",
     "xpizza-functions/test/sdk-hosted-parity.emulator.test.js",
@@ -2504,6 +2512,7 @@
     "xpizza-functions/ledger/seal-core.test.js",
     "xpizza-functions/ledger/seal-run.test.js",
     "xpizza-functions/pay-rate.test.js",
+    "xpizza-functions/payouts/pagos-reads.test.js",
     "xpizza-functions/ratings/rating-v2.test.js",
     "xpizza-functions/sequencing/tracker-parity.test.js",
     "xpizza-functions/test/brands-rules.emulator.test.js",
@@ -2514,6 +2523,7 @@
     "xpizza-functions/test/evidence-rules.emulator.test.js",
     "xpizza-functions/test/f2-driver-feed-lifecycle.emulator.test.js",
     "xpizza-functions/test/kds-legacy-intake-parity.emulator.test.js",
+    "xpizza-functions/test/payouts-fiscal-rules.emulator.test.js",
     "xpizza-functions/test/rules-driver-terminal.emulator.test.mjs",
     "xpizza-functions/test/web-sdk-loader.emulator.test.mjs",
     "xpizza-functions/tools/brand-census.test.js",
@@ -2539,6 +2549,8 @@
     "xpizza-functions/contract/timer-bounds.guard.test.js",
     "xpizza-functions/contract/token.guard.test.js",
     "xpizza-functions/contract/tracer.test.js",
+    "xpizza-functions/payouts/pagos-reads.test.js",
+    "xpizza-functions/test/payouts-fiscal-rules.emulator.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js"
    ]
@@ -2771,6 +2783,7 @@
   "xpizza-functions/test/_c2b-fixture.js",
   "xpizza-functions/test/_kds-sdk-loader.mjs",
   "xpizza-functions/test/_marketing-price-seed.js",
+  "xpizza-functions/test/_payouts-recreate.js",
   "xpizza-functions/test/_rtdb-race-harness.js",
   "xpizza-functions/test/_s2core-harness.js",
   "xpizza-functions/test/_s2core-scale.js",
@@ -3233,6 +3246,7 @@
   "branches/branch-store.js",
   "branches/branches-admin-core.js",
   "branches/drafts.js",
+  "branches/id-claims.js",
   "branches/identity-ownership.js",
   "branches/readiness-readers.js",
   "branches/rid-alloc.js",
@@ -3384,13 +3398,19 @@
   "factura/manual-core.js",
   "factura/pricing.js",
   "factura/print-recovery.js",
+  "factura/printable.js",
+  "fiscal/binding-verify.js",
+  "fiscal/render/version.js",
   "fiscal/sherpa-issuer.js",
   "food-total.js",
   "form-signal.js",
   "hosted-charge-flow.js",
   "inbound-redact.js",
   "index.js",
+  "ledger/_io-trace.js",
+  "ledger/alloc-lines.js",
   "ledger/alloc-snapshot.js",
+  "ledger/bundle-verify.js",
   "ledger/capture-evidence.js",
   "ledger/card-fee.js",
   "ledger/commission-rate.js",
@@ -3402,6 +3422,7 @@
   "ledger/payee-record.js",
   "ledger/projector.js",
   "ledger/rebuild.js",
+  "ledger/rtdb-stored.js",
   "ledger/seal-core.js",
   "ledger/seal-run.js",
   "lib/driver-admin-ops.js",
@@ -3501,7 +3522,12 @@
   "payments/sdk/void-eligibility.js",
   "payments/sweep-exit.js",
   "payouts/evidence-callables.js",
+  "payouts/fiscal-function.js",
+  "payouts/fiscal-worker.js",
   "payouts/functions.js",
+  "payouts/pagos-access.js",
+  "payouts/pagos-core.js",
+  "payouts/pagos-functions.js",
   "payouts/seal-function.js",
   "phone-countries.js",
   "phone/e164.js",
@@ -3794,6 +3820,10 @@
    "pins": [],
    "lifts": []
   },
+  "branches/id-claims.js": {
+   "pins": [],
+   "lifts": []
+  },
   "branches/identity-ownership.js": {
    "pins": [],
    "lifts": []
@@ -3804,9 +3834,7 @@
   },
   "branches/rid-alloc.js": {
    "pins": [],
-   "lifts": [
-    "xpizza-portal/branch-1b-logic.test.mjs"
-   ]
+   "lifts": []
   },
   "brands/brand-model.js": {
    "pins": [],
@@ -5052,6 +5080,18 @@
    "lifts": []
   },
   "factura/print-recovery.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "factura/printable.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "fiscal/binding-verify.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "fiscal/render/version.js": {
    "pins": [],
    "lifts": []
   },
@@ -8637,9 +8677,23 @@
     "xpizza-functions/whatsapp-brand.test.js"
    ]
   },
+  "ledger/_io-trace.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "ledger/alloc-lines.js": {
+   "pins": [],
+   "lifts": []
+  },
   "ledger/alloc-snapshot.js": {
    "pins": [],
    "lifts": []
+  },
+  "ledger/bundle-verify.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/ledger-writes.guard.test.js"
+   ]
   },
   "ledger/capture-evidence.js": {
    "pins": [],
@@ -8691,15 +8745,17 @@
     "xpizza-functions/ledger-writes.guard.test.js"
    ]
   },
+  "ledger/rtdb-stored.js": {
+   "pins": [],
+   "lifts": []
+  },
   "ledger/seal-core.js": {
    "pins": [],
    "lifts": []
   },
   "ledger/seal-run.js": {
    "pins": [],
-   "lifts": [
-    "xpizza-functions/ledger-writes.guard.test.js"
-   ]
+   "lifts": []
   },
   "lib/driver-admin-ops.js": {
    "pins": [],
@@ -9228,7 +9284,29 @@
    "pins": [],
    "lifts": []
   },
+  "payouts/fiscal-function.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/fiscal-worker.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/ledger-writes.guard.test.js"
+   ]
+  },
   "payouts/functions.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/pagos-access.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/pagos-core.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/pagos-functions.js": {
    "pins": [],
    "lifts": []
   },

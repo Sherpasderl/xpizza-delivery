@@ -68,6 +68,17 @@ const snap = (w) => JSON.stringify(w.db.root);
     assert.strictEqual(w.db.getAt('sdk_checkout_subject/u_uid_A'), null, `${L}: a placed answer releases the C6 subject`);
   });
 
+  // PAYOUTS S8b created_at fix (advisor 12-03, rule 27 equivalence): the ledger rates and dates an order by its FROZEN snapshot time. For the
+  // SDK writer that time IS the order's: finish.js writes the order from the pending record (created_at = the server's now) and the
+  // coordinator freezes the snapshot from that same order, so for every order never edited the re-key changes nothing
+  await cell('SDK-D4-LEDGER-TIME-EQUIV', async (L) => {
+    const w = world({ script: { authorize: [{ outcome: 'approved' }] } });
+    await FINISH(w);
+    const o = w.ord(); const snapTime = w.db.getAt(`payment_sdk/${OID}/ledger/created_at`);
+    assert.ok(Number.isSafeInteger(o.created_at) && o.created_at === T0, `${L}: premise: the order carries the pending record's server time`);
+    assert.strictEqual(snapTime, o.created_at, `🔴 ${L}: the SDK snapshot's frozen time = the order's created_at`);
+  });
+
   await cell('SDK-D4-REENROL-AFTER-COMMIT', async (L) => {
     // a sweep RETIRES the enrol-first entry while the create is delayed (Codex r10's W1 shape): only the re-enrol right after the
     // commit can put it back before the gate refuses

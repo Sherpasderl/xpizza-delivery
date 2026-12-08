@@ -43,6 +43,7 @@ const draftIn = (brandId) => ({ brand_id: brandId, location_name: 'Centro', phon
   const NOW = Date.now(); const month = AUDIT.monthOf(NOW);
 
   // ── the whole path on the real SDK: draft → config → materialize → set-location, each with its record ──
+  await require('./_seed-id-claims').seedIdClaims(db, fs);   // G7a A0 composed in: the owner's REAL id-claim seed (RTDB + the Firestore restaurants ids), before the first create
   const c = await S.createBrandWithDraft(db, { brandId: 'tb_emua', brandName: 'Emu A', input: draftIn('tb_emua'), opId: 'op_emua', callerUid: 'tbEmuAdmin2', now: NOW });
   assert.ok(c.ok, `create: ${JSON.stringify(c)}`);
   const rid = c.rid;

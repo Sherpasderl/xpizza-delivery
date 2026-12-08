@@ -32,7 +32,9 @@ const g = { granted_at: 1, granted_by: 'x' };
 const ident = (brand, name, over = {}) => ({ name: 'Third', brand_id: brand, location_name: name, phone: '+50431234567', hours: H7, prep_default_min: 20, hub_lat: 15.6, hub_lng: -88.0,
   address_line: 'Calle 1', zone: { type: 'circle', radius_km: 5 }, delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false, active: true, active_changed_at: 1, version: 3, ...over });
 const DRAFT = { brand_id: 'tb_brand', location_name: 'Plaza', phone: '+50431234567', hours: H7, prep_default_min: 20, created_at: 1, created_by: 'ownerTB', op_id: 'opP', inc: 'c1' };
-function world() {
+const { seeded: seeded_world } = require('../test/_seed-id-claims');   // G7a A0: the world runs the owner's REAL id-claim seed before its first create
+const world = async (...a) => seeded_world(world0(...a));
+function world0() {
   return fakeRtdb({
     platform_config: { membership_writes_enabled: true, service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } },
     brands: {
@@ -88,31 +90,31 @@ async function refused(label, db, call, expected) {
     for (const f of [...sherpa, ...OWN.internalFields()]) {
       const value = f in VALUE ? VALUE[f] : 7;
       for (const [who, rid, ver] of [['ownerTB', 'tb_sur', 3], ['mgrSur', 'tb_sur', 3], ['ownerTB', 'tb_este', 1], ['sherpaAdm', 'tb_brand_plaza', P.draftToken(DRAFT)]]) {
-        const db = world();
+        const db = (await world());
         await refused(`B7-OWN-E7 ${f} by ${who} on ${rid}`, db, () => e7(db, who, rid, ver, { [f]: value }), { status: 403, body: { error: 'forbidden_field' } });
-        const db2 = world();
+        const db2 = (await world());
         await refused(`B7-OWN-E7 ${f} mixed with a merchant field`, db2, () => e7(db2, who, rid, ver, { prep_default_min: 30, [f]: value }), { status: 403, body: { error: 'forbidden_field' } });
       }
-      const db = world();
+      const db = (await world());
       await refused(`B7-OWN-E2 ${f}`, db, () => O.updateBranchCore(deps(db), req('ownerTB', { rid: 'tb_sur', expectedVersion: 3, patch: { [f]: value } })), { status: 400, body: { error: 'bad_patch' } });
-      const db3 = world();
+      const db3 = (await world());
       await refused(`B7-OWN-E2 ${f} beside prep`, db3, () => O.updateBranchCore(deps(db3), req('ownerTB', { rid: 'tb_sur', expectedVersion: 3, patch: { prep_default_min: 30, [f]: value } })), { status: 400, body: { error: 'bad_patch' } });
     }
     for (const [who, rid, ver] of [['ownerTB', 'tb_sur', 3], ['mgrSur', 'tb_sur', 3], ['sherpaAdm', 'tb_brand_plaza', P.draftToken(DRAFT)]]) {
-      const db = world();
+      const db = (await world());
       await refused(`B7-OWN-E7 location_name by ${who}`, db, () => e7(db, who, rid, ver, { location_name: 'Otro' }), { status: 409, body: { error: 'rename_cli_only' } });
     }
     // the merchant fields: an owner and a manager succeed; a non-member, staff and a dispatcher do not
     const NEXT = { phone: '+50481234567', hours: H7B, prep_default_min: 35 };
     for (const f of OWN.merchantFields()) {
       for (const who of ['ownerTB', 'mgrSur']) {
-        const db = world();
+        const db = (await world());
         const r = await e7(db, who, 'tb_sur', 3, { [f]: NEXT[f] });
         assert.deepStrictEqual(r, { status: 200, body: { version: 4, lifecycle: 'identity', projection: 'published' } }, `B7-OWN-E7 ${f} by ${who}`);
         assert.deepStrictEqual(db.get(`restaurants/tb_sur/identity/${f}`), NEXT[f]);
       }
       for (const who of ['ownerOT', 'mgrOtra', 'mgrEst', 'staffSur', 'disp01', 'nobody01']) {
-        const db = world();
+        const db = (await world());
         await refused(`B7-OWN-E7 ${f} by ${who}`, db, () => e7(db, who, 'tb_sur', 3, { [f]: NEXT[f] }), DENIED);
       }
     }
@@ -121,8 +123,8 @@ async function refused(label, db, call, expected) {
 
   // ── PREP: E2 stays LIVE whatever the write switch says (rule 27) and republishes the projection; its replies keep their shape ──
   {
-    for (const [label, mk] of [['missing', () => { const db = world(); db.root.platform_config = { service_bounds: {} }; return db; }], ['false', () => { const db = world(); db.root.platform_config.membership_writes_enabled = false; return db; }],
-      ['read failure', () => { const db = world(); const ref = db.ref; db.ref = (p) => (p === 'platform_config/membership_writes_enabled' ? { once: async () => { throw new Error('down'); } } : ref(p)); return db; }]]) {
+    for (const [label, mk] of [['missing', () => { const db = world0(); db.root.platform_config = { service_bounds: {} }; return db; }], ['false', () => { const db = world0(); db.root.platform_config.membership_writes_enabled = false; return db; }],
+      ['read failure', () => { const db = world0(); const ref = db.ref; db.ref = (p) => (p === 'platform_config/membership_writes_enabled' ? { once: async () => { throw new Error('down'); } } : ref(p)); return db; }]]) {
       const db = mk(); const before = snap(db);
       // E7 (the membership write surface) still refuses on the same world, with nothing written …
       assert.deepStrictEqual(await e7(db, 'ownerTB', 'tb_sur', 3, { prep_default_min: 30 }), { status: 503, body: { error: 'writes_disabled' } }, `B7-E2-LIVE ${label}: E7 still refuses`);
@@ -133,24 +135,24 @@ async function refused(label, db, call, expected) {
     }
     let db;
     for (const who of ['ownerTB', 'mgrSur']) {
-      db = world();
+      db = (await world());
       assert.deepStrictEqual(await e2(db, who, 'tb_sur', 3, 30), { status: 200, body: { identity_version: 4, editable: { prep_default_min: 30 } } }, `B7-E2-SHAPE ${who}: the success reply is unchanged`);
       assert.strictEqual(db.get('public/brands/tb_brand/source/versions/tb_sur'), 4, `B7-E2-PUBLISH ${who}: the brand projection is republished at the new version`);
       assert.deepStrictEqual(await e2(db, who, 'tb_sur', 4, 30), { status: 200, body: { noop: true, identity_version: 4, editable: { prep_default_min: 30 } } }, 'B7-E2-SHAPE noop unchanged');
       assert.deepStrictEqual(await e2(db, who, 'tb_sur', 3, 31), { status: 409, body: { error: 'stale_branch', identity_version: 4, editable: { prep_default_min: 30 } } }, 'B7-E2-SHAPE stale unchanged');
     }
     // a staged branch is not in the projection: the write commits, nothing is published
-    db = world();
+    db = (await world());
     assert.deepStrictEqual(await e2(db, 'mgrEst', 'tb_este', 1, 30), { status: 200, body: { identity_version: 2, editable: { prep_default_min: 30 } } }, 'B7-E2 a staged branch');
     assert.strictEqual(db.get('public/brands/tb_brand'), null, 'B7-E2-PUBLISH a staged branch publishes nothing');
     // a publish that fails never changes E2's reply; the ONE projection_stale alert is raised
-    db = world(); db.root.brands.tb_brand.locations.tb_mal = 'member'; db.root.restaurants.tb_mal = { identity: ident('tb_brand', 'Mal', { zone: 'x' }) };
+    db = (await world()); db.root.brands.tb_brand.locations.tb_mal = 'member'; db.root.restaurants.tb_mal = { identity: ident('tb_brand', 'Mal', { zone: 'x' }) };
     assert.deepStrictEqual(await e2(db, 'ownerTB', 'tb_sur', 3, 30), { status: 200, body: { identity_version: 4, editable: { prep_default_min: 30 } } }, 'B7-E2-PUBLISH-DEFERRED the reply is the committed one');
     assert.strictEqual(db.get('dispatcher_alerts/projection_stale_tb_brand/count'), 1, 'B7-E2-PUBLISH-DEFERRED the alert');
     // E2's own answers survive
-    db = world(); db.root.restaurants.tb_sur.identity.hub_lat = 'x';
+    db = (await world()); db.root.restaurants.tb_sur.identity.hub_lat = 'x';
     await refused('B7-E2 identity_malformed kept', db, () => e2(db, 'ownerTB', 'tb_sur', 3, 30), { status: 409, body: { error: 'identity_malformed' } });
-    db = world();
+    db = (await world());
     await refused('B7-E2 foreign owner', db, () => e2(db, 'ownerOT', 'tb_sur', 3, 30), DENIED);
     ok('B7-E2: prep time stays live with the write switch missing / false / unreadable (E7 refuses 503 writes_disabled on the same world, zero writes); the member projection republished; success / noop / stale / malformed replies byte-identical to before; a staged branch publishes nothing; a failed publish only raises the alert');
   }
@@ -162,7 +164,7 @@ async function refused(label, db, call, expected) {
     // a NEW node object, never an in-place edit: a snapshot already handed out keeps what it read (as a real RTDB snapshot does)
     const concurrent = (db) => { const r = db.root.restaurants.tb_sur; r.identity = { ...r.identity, prep_default_min: 25, version: 4 }; };
     const run = async (call, after) => {
-      const db = world(); const ref = db.ref; let reads = 0; let landed = false;
+      const db = (await world()); const ref = db.ref; let reads = 0; let landed = false;
       if (after === 'txn') db.hooks['restaurants/tb_sur/identity'] = async () => { concurrent(db); landed = true; };
       else db.ref = (p) => { const r = ref(p); if (p !== 'restaurants/tb_sur/identity') return r; return { ...r, once: async (...a) => { const s = await r.once(...a); if (++reads === after && !landed) { concurrent(db); landed = true; } return s; } }; };
       const r = await call(db);
@@ -185,7 +187,7 @@ async function refused(label, db, call, expected) {
       }
       assert.ok(landings >= 1, `B7-PREP-INTERLEAVE ${name}: at least one interleaving really landed`);
       // and the write case: the request changes prep, the edit lands before the transaction → stale, the edit stands
-      const db = world(); db.hooks['restaurants/tb_sur/identity'] = async () => concurrent(db);
+      const db = (await world()); db.hooks['restaurants/tb_sur/identity'] = async () => concurrent(db);
       const w = name === 'E2' ? await e2(db, 'mgrSur', 'tb_sur', 3, 40) : await e7(db, 'mgrSur', 'tb_sur', 3, { prep_default_min: 40 });
       assert.deepStrictEqual(w, { status: 409, body: staleBody }, `B7-PREP-INTERLEAVE ${name} write`);
       assert.deepStrictEqual([db.get('restaurants/tb_sur/identity/version'), db.get('restaurants/tb_sur/identity/prep_default_min')], [4, 25]);
@@ -196,21 +198,21 @@ async function refused(label, db, call, expected) {
   // ── STALE: the identity shape per caller, on E7 and E8 ──
   {
     for (const who of ['ownerTB', 'mgrSur']) {
-      const db = world();
+      const db = (await world());
       await refused(`B7-STALE-E7 ${who}`, db, () => e7(db, who, 'tb_sur', 2, { prep_default_min: 30 }),
         { status: 409, body: { error: 'stale_branch', identity_version: 3, editable: PROFILE(ident('tb_brand', 'Sur')) } });
     }
-    let db = world();
+    let db = (await world());
     await refused('B7-STALE-E7 a staged branch\'s manager', db, () => e7(db, 'mgrEst', 'tb_este', 9, { hours: H7B }),
       { status: 409, body: { error: 'stale_branch', identity_version: 1, editable: PROFILE(ident('tb_brand', 'Este')) } });
     // E8 (B7 r3: a Sherpa admin's, both directions): an admin holds no branch membership, so the stale reply is the BARE code;
     // the brand owner and the staged branch's manager are refused before any version is compared
-    db = world();
+    db = (await world());
     await refused('B7-STALE-E8 off', db, () => e8(db, 'sherpaAdm', 'tb_sur', 2, false), { status: 409, body: { error: 'stale_branch' } });
-    db = world();
+    db = (await world());
     await refused('B7-STALE-E8 on', db, () => e8(db, 'sherpaAdm', 'tb_este', 9, true), { status: 409, body: { error: 'stale_branch' } });
     for (const [who, rid, ver, active] of [['ownerTB', 'tb_sur', 2, false], ['ownerTB', 'tb_este', 9, true], ['mgrEst', 'tb_este', 9, true]]) {
-      db = world();
+      db = (await world());
       await refused(`B7-STALE-E8 ${who} ${rid}: a merchant learns nothing about the version`, db, () => e8(db, who, rid, ver, active), DENIED);
     }
     ok('B7-STALE identity: E7 answers 409 { stale_branch, identity_version, editable: the caller\'s editable fields } for an owner and a manager; E8 answers a Sherpa admin the bare stale_branch and a merchant 403 — nothing written');
@@ -232,21 +234,21 @@ async function refused(label, db, call, expected) {
     ];
     for (const [label, call] of cases) {
       for (const who of ['ownerOT', 'mgrOtra', 'nobody01']) {
-        const db = world();
+        const db = (await world());
         await refused(`B7-STALE-AUTH-FIRST ${label} by ${who}`, db, () => call(db, who), DENIED);
       }
     }
     // B7 r3 §5b: a DRAFT is hidden from the restaurant — the brand's own owner and manager are 403 whatever the token
     for (const [label, call] of cases.filter(([l]) => /draft/.test(l))) {
       for (const who of ['ownerTB', 'mgrSur']) {
-        const db = world();
+        const db = (await world());
         await refused(`B7-STALE-AUTH-FIRST ${label} by the brand's own ${who}`, db, () => call(db, who), DENIED);
       }
     }
     // an integer token against a draft rid: the SAME answer for everyone as a rid that does not exist
     for (const who of ['ownerTB', 'mgrSur', 'ownerOT', 'nobody01', 'sherpaAdm']) {
       for (const rid of ['tb_brand_plaza', 'tb_no_such']) {
-        const db = world();
+        const db = (await world());
         await refused(`B7-STALE-AUTH-FIRST integer token on ${rid} by ${who}`, db, () => e7(db, who, rid, 3, { prep_default_min: 30 }), { status: 409, body: { error: 'not_a_branch' } });
       }
     }
@@ -255,14 +257,14 @@ async function refused(label, db, call, expected) {
 
   // ── STALE: the draft shape, and the materialized-meanwhile shape, for a Sherpa admin (the draft's only editor) ──
   {
-    let db = world();
+    let db = (await world());
     assert.strictEqual((await e7(db, 'sherpaAdm', 'tb_brand_plaza', P.draftToken(DRAFT), { prep_default_min: 40 })).status, 200, 'an edit since the screen was drawn');
     await refused('B7-STALE-DRAFT', db, () => e7(db, 'sherpaAdm', 'tb_brand_plaza', P.draftToken(DRAFT), { hours: H7B }),
       { status: 409, body: { error: 'stale_branch', draft_token: 'd.opP.c1.1', draft: { phone: '+50431234567', hours: H7, prep_default_min: 40 } } });
     const b = (await e7(db, 'sherpaAdm', 'tb_brand_plaza', 'd.opP.c1.9', { hours: H7B })).body;
     assert.ok(!('identity_version' in b) && !('editable' in b), 'B7-STALE-DRAFT a draft stale never carries an identity version');
     // materialized meanwhile: the bare stale (the portal re-reads the branch)
-    db = world();
+    db = (await world());
     const m = await S.materializeBranch(db, { rid: 'tb_brand_plaza', token: await draftTokenOf(db, 'tb_brand_plaza'), location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW + 500, clock: () => NOW + 500 });
     assert.strictEqual(m.ok, true, JSON.stringify(m));
     await refused('B7-STALE-MATERIALIZED', db, () => e7(db, 'sherpaAdm', 'tb_brand_plaza', P.draftToken(DRAFT), { prep_default_min: 30 }), { status: 409, body: { error: 'stale_branch' } });
@@ -273,17 +275,17 @@ async function refused(label, db, call, expected) {
   // ── STALE: a merchant edit against a Sherpa edit, both orders (one version CAS on the one node) ──
   {
     // Sherpa changes the radius (allowed while active); the merchant changes prep
-    let db = world();
+    let db = (await world());
     assert.strictEqual((await e7(db, 'mgrSur', 'tb_sur', 3, { prep_default_min: 30 })).status, 200, 'the merchant wins');
     assert.deepStrictEqual(await S.setBranchLocation(db, { rid: 'tb_sur', input: { zone_radius_km: 6 }, expectedVersion: 3, now: NOW }), { ok: false, error: 'stale_branch' }, 'B7-STALE-SHERPA-LOSES the CLI gets the bare stale');
     assert.deepStrictEqual([db.get('restaurants/tb_sur/identity/version'), db.get('restaurants/tb_sur/identity/delivery_radius_km'), db.get('restaurants/tb_sur/identity/prep_default_min')], [4, 5, 30]);
-    db = world();
+    db = (await world());
     assert.deepStrictEqual(await S.setBranchLocation(db, { rid: 'tb_sur', input: { zone_radius_km: 6 }, expectedVersion: 3, now: NOW }), { ok: true, version: 4 }, 'Sherpa wins');
     await refused('B7-STALE-MERCHANT-LOSES', db, () => e7(db, 'mgrSur', 'tb_sur', 3, { prep_default_min: 30 }),
       { status: 409, body: { error: 'stale_branch', identity_version: 4, editable: PROFILE(ident('tb_brand', 'Sur')) } });
     assert.deepStrictEqual([db.get('restaurants/tb_sur/identity/delivery_radius_km'), db.get('restaurants/tb_sur/identity/prep_default_min')], [6, 20], 'exactly one of the two edits committed');
     // truly concurrent: the Sherpa write lands between the merchant's read and its transaction
-    db = world();
+    db = (await world());
     db.hooks['restaurants/tb_sur/identity'] = async () => { assert.strictEqual((await S.setBranchLocation(db, { rid: 'tb_sur', input: { zone_radius_km: 6 }, expectedVersion: 3, now: NOW })).ok, true); };
     assert.deepStrictEqual((await e7(db, 'mgrSur', 'tb_sur', 3, { prep_default_min: 30 })).body, { error: 'stale_branch', identity_version: 4, editable: PROFILE(ident('tb_brand', 'Sur')) }, 'B7-STALE-CONCURRENT');
     assert.deepStrictEqual([db.get('restaurants/tb_sur/identity/version'), db.get('restaurants/tb_sur/identity/delivery_radius_km'), db.get('restaurants/tb_sur/identity/prep_default_min')], [4, 6, 20]);
@@ -298,13 +300,13 @@ async function refused(label, db, call, expected) {
       ['+5043123456', false], ['+504312345678', false], ['50431234567', false], [' +50431234567', false], [50431234567, false]]) {
       assert.strictEqual(P.draftErrors(input(phone)).includes('bad_phone'), !good, `B7-PHONE draftErrors ${JSON.stringify(phone)}`);
       assert.strictEqual(PH.isHnMobile(phone), good, `B7-PHONE the portal predicate agrees ${JSON.stringify(phone)}`);
-      const db = world(); const before = snap(db);
+      const db = (await world()); const before = snap(db);
       const r = await S.createDraft(db, { input: input(phone), opId: 'opN1', callerUid: 'ownerTB', now: NOW, clock: () => NOW });
       if (good) assert.strictEqual(r.ok, true, `B7-PHONE the draft writer accepts ${phone}`);
       else { assert.deepStrictEqual([r.ok, r.error, r.errors], [false, 'bad_draft', ['bad_phone']], `B7-PHONE the draft writer refuses ${JSON.stringify(phone)}`); assert.strictEqual(snap(db), before, 'nothing written'); }
     }
     // a stored draft with a foreign number cannot be materialized (the preflight lists such drafts before the release)
-    const db = world(); db.root.restaurants.tb_brand_plaza.draft.phone = '+15551234567';
+    const db = (await world()); db.root.restaurants.tb_brand_plaza.draft.phone = '+15551234567';
     const m = await S.materializeBranch(db, { rid: 'tb_brand_plaza', token: await draftTokenOf(db, 'tb_brand_plaza'), location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW + 500, clock: () => NOW + 500 });
     assert.strictEqual(m.ok, false, 'B7-PHONE materialize'); assert.ok(JSON.stringify(m).includes('bad_phone'), JSON.stringify(m));
     assert.strictEqual(db.get('restaurants/tb_brand_plaza/identity'), null);

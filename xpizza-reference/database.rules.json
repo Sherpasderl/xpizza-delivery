@@ -159,6 +159,8 @@
     "brand_ops": { ".read": false, ".write": false },
     "branch_op_ids": { ".read": false, ".write": false },
     "rid_reservations": { ".read": false, ".write": false },
+    "id_claims": { ".read": false, ".write": false },
+    "id_claims_meta": { ".read": false, ".write": false },
     "brand_branch_names": { ".read": false, ".write": false },
     "route_pins": { ".read": false, ".write": false },
     "brand_members": { ".read": false, ".write": false },
@@ -424,10 +426,11 @@
       ".write": false,
       ".indexOn": ["at"]
     },
+    "ledger_settings": { "payees": { "log": { ".indexOn": ["payee", "rid"] } } },
     "ledger": {
       "ops":    { ".read": false, ".write": false, ".indexOn": ["recorded_at"] },
       "orders": { ".read": false, ".write": false, ".indexOn": ["computed_at"] },
-      "payout": { ".read": false, ".write": false }
+      "payout": { ".read": false, ".write": false, "fiscal_queue": { ".indexOn": ["tried_at"] } }
     },
     "fiscal": { ".read": false, ".write": false },
     "payment_attempts": { ".read": false, ".write": false, ".indexOn": ["paid_at", "uncertain_at", "order_id", "refunded_at", "voided_at", "failed_at", "flagged_at"] },

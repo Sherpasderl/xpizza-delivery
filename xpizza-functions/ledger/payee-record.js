@@ -34,6 +34,13 @@ function invalidRecord(r) {
 const pick = (v) => ({ ...Object.fromEntries(FIELDS.filter((k) => k !== 'bank').map((k) => [k, v[k]])), bank: Object.fromEntries(BANK_FIELDS.map((k) => [k, v.bank && v.bank[k]])) });
 const revsOf = (revs) => Object.entries(isObj(revs) ? revs : {}).filter(([k, v]) => KEY_RE.test(k) && isObj(v) && !invalidRecord(pick(v))).map(([k, v]) => ({ key: k, ...v })).sort((a, b) => (a.key < b.key ? -1 : 1));
 const currentRev = (revs) => { const all = revsOf(revs); return all.length ? all[all.length - 1] : null; };
+// S8b (r5 §1.3): the fiscal RECIPIENT of a seal attempt — the newest valid revision recorded strictly BEFORE the attempt's sealed_at (the
+// payee map's own `before` rule), whitelisted to the fiscal fields + its revision key. Never billing_email, never the bank. null ⇒ none.
+const recipientAt = (revs, cut) => {
+  const all = revsOf(revs).filter((r) => Number.isSafeInteger(r.recorded_at) && Number.isSafeInteger(cut) && r.recorded_at < cut);
+  const r = all.length ? all[all.length - 1] : null;
+  return r ? { rev: r.key, razon_social: r.razon_social, rtn: r.rtn, address: r.address } : null;
+};
 const nextKey = (revs) => keyOf(Object.keys(isObj(revs) ? revs : {}).filter((k) => KEY_RE.test(k)).reduce((m, k) => Math.max(m, Number(k.slice(1))), 0) + 1);
 // what may leave the server: the account masked to its last 4 (S11's reads use this ONE function)
 const masked = (rec) => (rec ? { ...pick(rec), bank: { bank_name: rec.bank.bank_name, account_type: rec.bank.account_type, account_last4: rec.bank.account_number.slice(-4), holder: rec.bank.holder } } : null);
@@ -47,4 +54,4 @@ function planRev(revs, record) {
   return { key: nextKey(revs), refusals: [] };
 }
 
-module.exports = { NODE, KEY_RE, RTN_RE, ACCOUNT_TYPES, FIELDS, BANK_FIELDS, keyOf, invalidRecord, revsOf, currentRev, nextKey, masked, planRev };
+module.exports = { NODE, KEY_RE, RTN_RE, ACCOUNT_TYPES, FIELDS, BANK_FIELDS, keyOf, invalidRecord, revsOf, currentRev, nextKey, masked, planRev, recipientAt };

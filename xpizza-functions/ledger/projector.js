@@ -1,12 +1,13 @@
 'use strict';
 // LEDGER S3 (PLAN-5f-ledger-shadow-s1-r3 §4) — the PURE per-order projector of the nightly rebuild. projectOrder(sources, { rateBp }) ⇒
 //   { status: 'final' | 'open' | 'quarantined' | 'unresolved', reasons: [...], journals: { [id]: { id, family, date, lines } } }
-// Sources (all read by S5; this module does no I/O): orders/{id} (status + the AUTHORITATIVE created_at — every journal is dated by it,
-// never by the snapshot's informational created_at: Codex #110 r2), the S1 snapshot (the ONLY trusted money source — never orders/{id}
+// Sources (all read by S5; this module does no I/O): orders/{id} (its status ONLY), the S1 snapshot (its created_at is THE order date — every journal is dated by it, never by the
+// dispatcher-editable orders/{id}.created_at: PAYOUTS S8b, Codex #621 / advisor 12-03, superseding Codex #110 r2 since every statable writer
+// freezes the server time: cash in the order's own update, hosted via withCommittedCreatedAt, SDK from the pending record) (the ONLY trusted money source — never orders/{id}
 // money fields), every payment_attempts/{aid} of the order, and payment_sdk/{id}.
 // Money comes from the snapshot + PROVIDER-reported amounts only. Every journal balances (zero-sum, refused otherwise); ids are
 // deterministic (idOf(family, source key)); the same sources give byte-identical output, so a re-run REPLACES an order's projection.
-// Policy (owner, pinned): commission = 1,000 bp (the rate is the caller's, by effective_from at orders.created_at) of the food the
+// Policy (owner, pinned): commission = 1,000 bp (the rate is the caller's, by effective_from at the snapshot's created_at) of the food the
 // customer PAID incl. ISV (total − net envío − tip, every restaurant alike — never subtotal_cents), round half up; ISV 15 % on the
 // commission, round half up; a full reversal reverses the commission + its ISV. Rewards are restaurant-funded (food is already net).
 // NOT posted (r3 §4): cash / card_delivery collection, handoff or retained-cash settlement — non-card orders get the commission accrual
@@ -41,7 +42,7 @@ const mirror = (family, key, date, j) => journal(family, key, date, j.lines.map(
 
 function quarantineOf(alloc, sdk, order) {
   if (!alloc || typeof alloc !== 'object') return 'no_snapshot';
-  if (alloc.v !== 1 || !['sdk', 'app', 'direct'].includes(alloc.mode)) return 'snapshot_unparsed';
+  if (!allocVersionKnown(alloc.v) || !['sdk', 'app', 'direct'].includes(alloc.mode)) return 'snapshot_unparsed';   // v1 | v2 (S8b-L R1)
   // no restaurant in the snapshot ⇒ no money is posted (Codex #521): the payee and the rate come from the snapshot's rid ONLY — the
   // order record's restaurant_id is editable and never stands in for it
   if (typeof alloc.rid !== 'string' || !alloc.rid) return 'snapshot_no_restaurant';
@@ -83,12 +84,13 @@ function attemptFacts(aid, a, refunds) {
 // the snapshot's money parts — the food the customer paid = total − NET envío − tip (S6's report uses this ONE formula; it lives in
 // food-total.js, shared with the delivery-PIN decision)
 const { foodParts } = require('../food-total');
+const { allocVersionKnown } = require('./alloc-snapshot');
 function projectOrder(src, { rateBp } = {}) {
   const { orderId, order, alloc, attempts, sdk, refunds, rewardState } = src || {};
   const reasons = new Set(); const out = [];
   const q = quarantineOf(alloc, sdk, order);
   if (q) return { status: 'quarantined', reasons: [q], journals: {} };
-  const date = order && int(order.created_at) ? order.created_at : null;
+  const date = alloc && int(alloc.created_at) && alloc.created_at > 0 ? alloc.created_at : null;   // the FROZEN order date (S8b)
   if (date === null) reasons.add('no_order_date');
   const rateOk = int(rateBp) && rateBp >= 0 && rateBp <= 10000;
   if (!rateOk) reasons.add('rate_missing');

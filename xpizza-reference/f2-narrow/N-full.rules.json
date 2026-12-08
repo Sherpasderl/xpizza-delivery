@@ -363,6 +363,14 @@
       ".read": false,
       ".write": false
     },
+    "id_claims": {
+      ".read": false,
+      ".write": false
+    },
+    "id_claims_meta": {
+      ".read": false,
+      ".write": false
+    },
     "brand_branch_names": {
       ".read": false,
       ".write": false
@@ -887,6 +895,16 @@
         "at"
       ]
     },
+    "ledger_settings": {
+      "payees": {
+        "log": {
+          ".indexOn": [
+            "payee",
+            "rid"
+          ]
+        }
+      }
+    },
     "ledger": {
       "ops": {
         ".read": false,
@@ -904,7 +922,12 @@
       },
       "payout": {
         ".read": false,
-        ".write": false
+        ".write": false,
+        "fiscal_queue": {
+          ".indexOn": [
+            "tried_at"
+          ]
+        }
       }
     },
     "fiscal": {

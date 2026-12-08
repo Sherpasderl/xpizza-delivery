@@ -10,6 +10,7 @@ const { preflight, hubLiteralsOf, linesOf, REQUIRED } = require('./identity-pref
 const S = require('../branches/branch-store');
 const { OWNERSHIP } = require('../branches/identity-ownership');
 const { fakeRtdb } = require('../test/_fake-rtdb-sdk');
+const { seeded: seeded_base } = require('../test/_seed-id-claims');   // G7a A0: a world runs the owner's REAL id-claim seed before its first create
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
@@ -47,7 +48,7 @@ const codes = (r) => r.findings.map((f) => `${f.code}${f.rid ? `:${f.rid}` : ''}
       restaurants: { tb_sur: { identity: { name: 'Third', brand_id: 'tb_brand', location_name: 'Sur', phone: '+50431234567', hours: H7, prep_default_min: 20, hub_lat: 15.6, hub_lng: -88, address_line: 'Calle 1',
         zone: { type: 'circle', radius_km: 5 }, delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false, active: true, active_changed_at: 1, version: 3, display_mark: 'T' } } } };
     for (const h of hubs) seed.restaurants[h.rid] = { identity: { name: 'F', hub_lat: h.lat, hub_lng: h.lng, phone: '+50499990000', whatsapp_instance: 'i', whatsapp_enabled: true, delivery_radius_km: 7, hours: H7, active: true, version: 1, display_mark: 'F' } };
-    const db = fakeRtdb(seed);
+    const db = (await seeded_base(fakeRtdb(seed)));
     for (const [name, op] of [['Centro', 'op1'], ['Plaza', 'op2']]) {
       const c = await S.createDraft(db, { input: { brand_id: 'tb_brand', location_name: name, phone: '+50471234567', hours: H7, prep_default_min: 25 }, opId: op, callerUid: 'own1', now: NOW, clock: () => NOW });
       assert.strictEqual(c.ok, true, JSON.stringify(c));

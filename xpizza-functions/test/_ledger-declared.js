@@ -15,7 +15,7 @@ const leaves = (v, pre = '', out = new Map()) => {
   return out;
 };
 // RTDB keeps no null leaf and no empty object: the stored form
-const stored = (v) => { if (v === null || typeof v !== 'object') return v; const o = {}; for (const [k, x] of Object.entries(v)) { const y = stored(x); if (y !== null && !(typeof y === 'object' && !Object.keys(y).length)) o[k] = y; } return Object.keys(o).length ? o : null; };
+const stored = (v) => { if (v === null || typeof v !== 'object') return v; if (Array.isArray(v)) return v.map(stored); const o = {}; for (const [k, x] of Object.entries(v)) { const y = stored(x); if (y !== null && !(typeof y === 'object' && !Object.keys(y).length)) o[k] = y; } return Object.keys(o).length ? o : null; };
 
 // the expected snapshot subtree for a STORED order (created_at already resolved) — the real writer's output
 // headers: the request's HTTP headers — read by the REAL reader (client-floor readClientHeaders), as the handler reads them
@@ -46,9 +46,24 @@ function subtreeOf(flat, root, decode = (v) => v) {
 // createdAtSkewMs (the HOSTED snapshot only): its created_at is the order time the claim COMMITTED against (withCommittedCreatedAt), which
 // may differ from the stored order's by the server-time estimate (Codex #110 r2 accepted residual) — so it is checked as a safe integer
 // within that bound; EVERY other leaf stays exact
-function declaredLeaves({ root, written, expected, label, createdAtSkewMs = null }) {
-  assert.ok(expected && typeof expected === 'object', `🔴 ${label}: premise — the real writer derives a snapshot for ${root}`);
-  const w = stored(written);
+// PAYOUTS S8b-L: a v2 snapshot may carry the order's priced `lines` (built from the request's cart + the catalog tables, which this sync
+// helper cannot re-read). When the WRITTEN snapshot carries them they must pass the REAL validator (ledger/alloc-snapshot validateLines)
+// AND the writer's L3 binding against the EXPECTED snapshot's own money (Σ paid − its offer = its food); they are then declared leaf by
+// leaf like every other key. A leaves-map read (lines/0/qty …) is folded back into the array RTDB returns.
+const denseArray = (v) => (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length && Object.keys(v).every((k, i) => k === String(i)) ? Object.keys(v).map((k) => v[k]) : v);
+function withWrittenLines(expected, w, label) {
+  if (!w || typeof w !== 'object' || w.lines === undefined) return expected;
+  const lines = denseArray(w.lines);
+  assert.doesNotThrow(() => LA.validateLines(lines), `🔴 ${label}: the written lines pass the snapshot validator`);
+  const paid = lines.filter((l) => l.comped !== true).reduce((a, l) => a + l.line_gross_cents, 0);
+  const offer = expected.offer && Number.isSafeInteger(expected.offer.discount_cents) ? expected.offer.discount_cents : 0;
+  assert.strictEqual(paid - offer, require('../food-total').foodParts(expected).food, `🔴 ${label}: the written lines are bound to the snapshot's food (L3)`);
+  return { ...expected, lines };
+}
+function declaredLeaves({ root, written, expected: expected0, label, createdAtSkewMs = null }) {
+  assert.ok(expected0 && typeof expected0 === 'object', `🔴 ${label}: premise — the real writer derives a snapshot for ${root}`);
+  const w0 = stored(written); const w = w0 && typeof w0 === 'object' && w0.lines !== undefined ? { ...w0, lines: denseArray(w0.lines) } : w0;
+  const expected = withWrittenLines(expected0, w, label);
   if (createdAtSkewMs !== null) {
     assert.ok(w && Number.isSafeInteger(w.created_at) && Math.abs(w.created_at - expected.created_at) <= createdAtSkewMs, `🔴 ${label}: the hosted snapshot's created_at is the committed order time (±${createdAtSkewMs} ms)`);
     const { created_at: _a, ...wr } = w; const { created_at: _b, ...ex } = expected;
@@ -60,4 +75,4 @@ function declaredLeaves({ root, written, expected, label, createdAtSkewMs = null
 }
 
 const HOSTED_SKEW_MS = 60000;
-module.exports = { HOSTED_SKEW_MS, expectedSnapshot, declaredLeaves, subtreeOf, clientHdrOf, leaves, stored };
+module.exports = { HOSTED_SKEW_MS, expectedSnapshot, declaredLeaves, withWrittenLines, subtreeOf, clientHdrOf, leaves, stored };

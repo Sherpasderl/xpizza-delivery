@@ -36,6 +36,12 @@ const ALLOW = {   // file → reviewed sites (S1)
   // ledger/orders (projection + the computed_at window scan), ledger/run (today + tomorrow, twice: precondition and stability),
   // ledger/bac_imports and S4's order claims (BAC_CLAIMS, until the rebase onto S4 makes it require('./bac').CLAIMS)
   'ledger/seal-run.js': 9,
+  'payouts/pagos-core.js': 1,             // PAYOUTS S11 (PLAN-payouts-s11 r3): the ROOT constant 'ledger/payout' — the Pagos reads READ the chain + the committed bundle only; never a write
+  // PAYOUTS S8b (PLAN-payouts-s8b r5 §5; #621 fold): the shared verified-bundle reader's ROOT constant (READS the chain + bundles only), and
+  // the fiscal worker's ROOT constant; the worker writes ONLY ledger/payout/{fiscal_queue, fiscal_pub, fiscal_rr, fiscal_lease}, each through
+  // ONE fenced transaction on that node (the lease incarnation, Codex #621-3)
+  'ledger/bundle-verify.js': 1,
+  'payouts/fiscal-worker.js': 1,
 };
 const found = {};
 for (const f of files) {
@@ -63,11 +69,12 @@ ok(`ledger writes only at the ${Object.values(ALLOW).reduce((a, b) => a + b, 0)}
 
 const IDX = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
 const lineOf = (re) => { const m = IDX.match(re); assert.ok(m, `🔴 LEDGER-WRITES: missing ${re}`); return m.index; };
-const held = lineOf(/heldUpdates\[LA\(\)\.allocPath\(orderId\)\] = LA\(\)\.snapshotOf\(heldUpdates\[`orders\/\$\{orderId\}`\], LA\(\)\.modeOf\(\{ body, clientHdr \}\)\);/);
-assert.ok(held < IDX.indexOf('await db.ref().update(heldUpdates);', held) && IDX.indexOf('await db.ref().update(heldUpdates);', held) - held < 400, '🔴 the held snapshot rides the held multi-path update (just before it)');
-const live = lineOf(/updates\[LA\(\)\.allocPath\(orderId\)\] = LA\(\)\.snapshotOf\(updates\[`orders\/\$\{orderId\}`\], LA\(\)\.modeOf\(\{ body, clientHdr \}\)\);/);
-assert.ok(IDX.indexOf('await db.ref().update(updates);', live) - live < 400 && IDX.indexOf('await db.ref().update(updates);', live) > live, '🔴 the ASAP snapshot rides the order\'s multi-path update (just before it)');
-lineOf(/LA\(\)\.snapshotOf\(pendingOrderRecord, LA\(\)\.modeOf\(\{ body, clientHdr \}\)\)/);
+// (S8b-L: the writer line grew by its 144-char lines argument ⇒ the «just before the update» bound is 550, was 400)
+const held = lineOf(/heldUpdates\[LA\(\)\.allocPath\(orderId\)\] = LA\(\)\.snapshotOf\(heldUpdates\[`orders\/\$\{orderId\}`\], LA\(\)\.modeOf\(\{ body, clientHdr \}\), require\('\.\/ledger\/alloc-lines'\)\.linesFor\(\{ record: heldUpdates\[`orders\/\$\{orderId\}`\], body, restaurantId, tables: pricingTables \}\)\);/);   // S8b-L: the lines of the SAME record
+assert.ok(held < IDX.indexOf('await db.ref().update(heldUpdates);', held) && IDX.indexOf('await db.ref().update(heldUpdates);', held) - held < 550, '🔴 the held snapshot rides the held multi-path update (just before it)');
+const live = lineOf(/updates\[LA\(\)\.allocPath\(orderId\)\] = LA\(\)\.snapshotOf\(updates\[`orders\/\$\{orderId\}`\], LA\(\)\.modeOf\(\{ body, clientHdr \}\), require\('\.\/ledger\/alloc-lines'\)\.linesFor\(\{ record: updates\[`orders\/\$\{orderId\}`\], body, restaurantId, tables: pricingTables \}\)\);/);   // S8b-L: the lines of the SAME record
+assert.ok(IDX.indexOf('await db.ref().update(updates);', live) - live < 550 && IDX.indexOf('await db.ref().update(updates);', live) > live, '🔴 the ASAP snapshot rides the order\'s multi-path update (just before it)');
+lineOf(/LA\(\)\.snapshotOf\(pendingOrderRecord, LA\(\)\.modeOf\(\{ body, clientHdr \}\), require\('\.\/ledger\/alloc-lines'\)\.linesFor\(\{ record: pendingOrderRecord, body, restaurantId, tables: pricingTables \}\)\)/);   // S8b-L: the lines of the SAME record
 const HC = fs.readFileSync(path.join(__dirname, 'pixelpay-hosted-charge.js'), 'utf8');
 const claim = HC.indexOf("const claim = await db.ref(`payment_attempts/${attemptId}`).transaction((cur) => {");
 assert.ok(claim > 0 && HC.indexOf("...(ledgerSnap ? { ledger: require('./ledger/alloc-snapshot').withCommittedCreatedAt(ledgerSnap, committed.created_at) } : {})", claim) > claim && HC.indexOf("...(ledgerSnap ? { ledger: require('./ledger/alloc-snapshot').withCommittedCreatedAt(ledgerSnap, committed.created_at) } : {})", claim) - claim < 900, '🔴 the hosted snapshot rides the exclusive claim');
@@ -77,14 +84,16 @@ ok('the cash held + ASAP snapshots ride their multi-path updates; the hosted one
 
 const R = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'xpizza-reference', 'database.rules.json'), 'utf8')).rules;
 assert.ok(!('.read' in R) && !('.write' in R) && !Object.keys(R).some((k) => k.startsWith('$')), 'premise: the root grants nothing, no root wildcard');
-for (const node of ['ledger_alloc', 'ledger_settings']) assert.ok(!(node in R), `🔴 ${node} must stay rule-less (server-only by default deny)`);
+assert.ok(!('ledger_alloc' in R), '🔴 ledger_alloc must stay rule-less (server-only by default deny)');
+// PAYOUTS S11 C2 fold (Codex #599 P2, advisor 12-03): ledger_settings gains ONLY the payee-map log's index — no grant, still default deny
+assert.deepStrictEqual(R.ledger_settings, { payees: { log: { '.indexOn': ['payee', 'rid'] } } }, '🔴 ledger_settings must stay grant-less: only the payee log index (server-only by default deny)');
 // PAYOUTS S1 (r8/r9 §2, advisor 11-28): `ledger` carries EXACTLY the OPS store's index — server-only, no grant; PAYOUTS S5 adds the
 // seal's window index on ledger/orders (computed_at) and its own ledger/payout, both server-only — and nothing else
 assert.deepStrictEqual(R.ledger, {
   ops: { '.read': false, '.write': false, '.indexOn': ['recorded_at'] },
   orders: { '.read': false, '.write': false, '.indexOn': ['computed_at'] },
-  payout: { '.read': false, '.write': false },
-}, '🔴 ledger carries ONLY ledger/ops (recorded_at), ledger/orders (computed_at) and ledger/payout, each { .read false, .write false }');
+  payout: { '.read': false, '.write': false, fiscal_queue: { '.indexOn': ['tried_at'] } },   // S8b (r5 §8): ONLY the worker queue's index
+}, '🔴 ledger carries ONLY ledger/ops (recorded_at), ledger/orders (computed_at) and ledger/payout (+ its fiscal_queue tried_at index), each { .read false, .write false }');
 ok('ledger_alloc / ledger_settings: no rule; ledger: ONLY ops (recorded_at), orders (computed_at) and payout, all server-only; no root grant, no root wildcard ⇒ every client denied');
 // LEDGER S4: ledger_settings is written ONLY by the owner's append-only CLI (tools/ is outside the scan above, so it is pinned here)
 {

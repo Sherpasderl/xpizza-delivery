@@ -45,13 +45,20 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
   // exact blob of their PURE composition — git merge-file of (asm16 tip before the member, main 7d63f41b3, the member), proven by
   // asm16-assembly/prove-rules.js (proofs/). Members composed here: B7 d6a7f4ba1 (5f) + payouts S5+S8 7f7052d4c (3a, one tip; proofs/rules-B7-S5-S8.json). One entry per file,
   // REPLACED (never accumulated) when another member composes in. Any other rules change stays red; never re-based to «whatever HEAD has».
+  // REPLACED (advisor 12-03) by 3a payouts S11 #599 fold: the asm16 composition (4d8b46a6b / 68a796bc4 / a86683101) + ONLY the index-only
+  // node ledger_settings/payees/log .indexOn ["payee","rid"] (proof: D4c-grill/NOTE-payouts-s11-fold-rules-pin.diff); 2e re-proves at compose.
+  // REPLACED (3a payouts S8b, r5 §8 / Codex #613-6): the S11 FINAL blobs (fff47833 / 01beec61 / 6611fdc5) + ONLY the index-only node
+  // ledger/payout/fiscal_queue .indexOn ["tried_at"] (proof: D4c-grill/NOTE-payouts-s8b-rules-pin.diff); 2e re-proves at compose.
   const B7_RULES = {
-    // + G6 S2 (5f): the five server-only audit nodes (admin_audit, admin_audit_outbox, admin_audit_last, admin_audit_done,
-    // restaurants/$rid/audit_keys) on top of the composition above; the narrow files regenerated (tools/f2-narrow-rules.js --write).
-    // LANE blob — the assembly re-proves and replaces it when S2 composes in.
-    'xpizza-reference/database.rules.json': '6df0208389d8da5124090d1236e5e185adb5b7bb',
-    'xpizza-reference/f2-narrow/N-full.rules.json': '468a2c00345975486fc1b7fc3e77e00cc38f2233',
-    'xpizza-reference/f2-narrow/N-human.rules.json': '91493085746dceaf465fb15d0276ad2e53b3ecde',
+    // REPLACED (asm17, 2e): the asm17 composition (3a S11 + S8b index-only nodes over asm16) + G6 S2 (5f): the five server-only audit
+    // nodes (admin_audit, admin_audit_outbox, admin_audit_last, admin_audit_done, restaurants/$rid/audit_keys) + G7a A0 (5f, composed
+    // on S2): the two server-only nodes id_claims and id_claims_meta. Proven the PURE merge-file(ours 77389612a, base S2 13a55a2ed = the
+    // true merge-base, A0 0ba19b623) == staged: D4c-grill/asm17-assembly/proofs/rules-asm17-A0.json (S2 step: rules-asm17-S2.json);
+    // the narrow files equal tools/f2-narrow-rules.js --write. The asm17-S2 blobs (2e680685 / 675107f0 / 3782060b) and A0's LANE blobs
+    // (3292450d / e9375052 / 574fbb78) are retired.
+    'xpizza-reference/database.rules.json': 'a728a06c6cb002e0d488a6f1553b82984509946f',
+    'xpizza-reference/f2-narrow/N-full.rules.json': '98bc9f1f4f66796f2f349e3dc4608e07867e64e8',
+    'xpizza-reference/f2-narrow/N-human.rules.json': '5b1239aa1a4b9f68053f48cc8edbfcf8f20f2c8a',
   };
   for (const f of ['xpizza-reference/database.rules.json', 'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']) {
     const base = cp.execFileSync('git', ['show', `${BASE}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });

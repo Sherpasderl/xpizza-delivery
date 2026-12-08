@@ -23,6 +23,7 @@
 // { reason, since } and is re-checked every run. A short handoff's alert is derived HERE from the stored record (#488 #4), so a lost
 // alert write in the callable is always repaired.
 const PJ = require('./projector');
+const LA = require('./alloc-snapshot');   // allocVersionKnown: the ONE alloc-version predicate (S8b-L)
 const RB = require('./rebuild');
 const OPS = require('./ops');
 const MAP = require('./payee-map');
@@ -59,7 +60,7 @@ async function readOrderAlloc(db, orderId) {
 // a Sherpa-app delivery that Sherpa collects: the snapshot is app / sdk (forms orders' cash is the restaurant's), not quarantined
 function sherpaCollected(order, alloc) {
   return isObj(order) && order.status === 'delivered' && posInt(order.delivered_at) && order.order_type === 'delivery'
-    && isObj(alloc) && alloc.v === 1 && (alloc.mode === 'app' || alloc.mode === 'sdk') && alloc.mismatch !== true;
+    && isObj(alloc) && LA.allocVersionKnown(alloc.v) && (alloc.mode === 'app' || alloc.mode === 'sdk') && alloc.mismatch !== true;
 }
 // the FROZEN method; null when the live order disagrees (method_changed) or it is neither evidence method
 function methodOf(order, alloc) {
@@ -177,7 +178,7 @@ async function deriveOrder(db, orderId, { log, now }) {
   if (mo.changed) { await alertOnce(db, `method_changed_${orderId}`, { type: 'method_changed', created_at: now, order_id: orderId }); return { open: 'method_changed', made: [] }; }
   if (!mo.method) return { open: null, made: [] };
   if (typeof alloc.rid !== 'string' || !alloc.rid) return { open: 'no_payee', made: [] };
-  const hit = MAP.payeeAt(log, alloc.rid, order.created_at);   // the snapshot's rid, as of the order's authoritative creation
+  const hit = MAP.payeeAt(log, alloc.rid, alloc.created_at);   // the snapshot's rid, as of the snapshot's FROZEN creation time (S8b: never the editable order field)
   if (!hit) return { open: 'no_payee', made: [] };
   const made = []; const payeeId = hit.payee;
   if (mo.method === 'cash') {

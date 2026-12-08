@@ -576,6 +576,7 @@
   "ledger/alloc-snapshot.js#snapshotOf": "intake",
   "ledger/alloc-snapshot.js#offerOf": "intake",
   "ledger/alloc-snapshot.js#withCommittedCreatedAt": "intake",
+  "ledger/alloc-lines.js#linesFor": "intake",
   "ledger/projector.js#quarantineOf": "ledger",
   "ledger/projector.js#attemptFacts": "ledger",
   "ledger/projector.js#projectOrder": "ledger",
@@ -622,12 +623,21 @@
   "ledger/seal-core.js#planStatement": "payouts",
   "ledger/seal-core.js#planStatement>anon": "payouts",
   "ledger/seal-core.js#replayChain": "payouts",
+  "ledger/seal-core.js#planManifest": "payouts",
+  "ledger/seal-core.js#saleOf": "payouts",
+  "ledger/seal-core.js#statedOf": "payouts",
   "ledger/seal-run.js#discover": "payouts",
   "ledger/seal-run.js#deliverAlerts": "payouts",
   "ledger/seal-run.js#applyCaches": "payouts",
   "ledger/seal-run.js#linkedOps>anon": "payouts",
   "ledger/seal-run.js#sealAttempt": "payouts",
   "ledger/seal-run.js#sealAttempt>anon": "payouts",
+  "payouts/pagos-core.js#statedOrders": "payouts",
+  "payouts/pagos-core.js#adjustmentsOf>anon": "payouts",
+  "payouts/pagos-core.js#adjRows>anon": "payouts",
+  "payouts/pagos-core.js#summaryOf": "payouts",
+  "payouts/pagos-core.js#<top>>anon": "payouts",
+  "payouts/pagos-functions.js#handler>anon": "payouts",
   "ledger/seal-run.js#sealAttempt>anon>anon": "payouts",
   "payouts/evidence-callables.js#correctCardConfirm": "payouts",
   "payouts/evidence-callables.js#digestOf": "payouts",
@@ -726,6 +736,7 @@
   "materialize.js#buildMaterializeUpdates": "payment",
   "materialize.js#materializeRestaurant": "payment",
   "menu-pricing.js#summaryLines": "catalog",
+  "ledger/alloc-lines.js#pricedLinesOf": "catalog",
   "n2-paid-strand-decision.js#isPaidStranded": "payment",
   "payments/manual-aging.js#noteManualAging": "payment",
   "payments/sweep-exit.js#judged": "payment",
@@ -2159,12 +2170,57 @@
    "count": 1
   },
   {
+   "file": "xpizza-functions/ledger/seal-core.js",
+   "fn": "buildBundle",
+   "how": "write-above-orders",
+   "detail": "orders: Object.fromEntries(Object.entries(orders || {}).map(([oid, h]) => { const l = al",
+   "fields": [],
+   "reason": "PAYOUTS S8b (r5 §3): the same IN-MEMORY bundle's `orders` through withSale (each stated order's history + its frozen `sale` from the seal's own snapshot; S8b-L: + the snapshot's priced `lines` when it has them), written create-once under ledger/payout/bundle by seal-run — never an /orders path",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/ledger/seal-run.js",
+   "fn": "applyCaches",
+   "how": "computed-key-at-root",
+   "detail": "*/fis/*/*",
+   "fields": [],
+   "reason": "PAYOUTS S8b (r5 §2.2): the same multi-path update's per-ORDER fiscal record `ledger/payout/fis/{payee}/{order_id}` (ROOT, server-only) from a COMMITTED bundle's fis_after — never an /orders path",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/payouts/pagos-core.js",
+   "fn": "<top>>anon",
+   "how": "write-above-orders",
+   "detail": "orders: d.orders += 1 — unmodelled-assign-+=",
+   "fields": [],
+   "reason": "PAYOUTS S8b (r5 §3): getStatementOrders' IN-MEMORY day group { day, orders, food_cents } (a count in a response) — no database write at all",
+   "count": 1
+  },
+  {
    "file": "xpizza-functions/ledger/seal-run.js",
    "fn": "sealAttempt",
    "how": "write-above-orders",
    "detail": "orders: [] — unmodelled-ArrayExpression",
    "fields": [],
    "reason": "PAYOUTS S5: an IN-MEMORY planner input (`orders` = the per-order inputs read for seal-core.planStatement) — never a database write",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/payouts/pagos-core.js",
+   "fn": "<top>>anon",
+   "how": "write-above-orders",
+   "detail": "orders: carriedOrders — unmodelled-declaration-pattern",
+   "fields": [],
+   "reason": "PAYOUTS S11 (#599 fold): an IN-MEMORY response object (getStatement's carried block: the FIRST page of carried order refs) built from the verified bundle — never a database write",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/payouts/pagos-core.js",
+   "fn": "<top>>anon",
+   "how": "write-above-orders",
+   "detail": "orders: branches.reduce((s, x) => s + x.orders, 0)",
+   "fields": [],
+   "reason": "PAYOUTS S11: an IN-MEMORY response object (getStatement's summary: the stated-order COUNT) — never a database write",
    "count": 1
   },
   {
@@ -2485,8 +2541,6 @@
   }
  ],
  "moneyPathNonFactReads": {
-  "created_at@xpizza-functions/ledger/evidence.js#deriveOrder": "PAYOUTS S3: the payee-map lookup date — the restaurant's payee is resolved AS OF the order's creation (the same authoritative date the projector dates every journal by); never an amount",
-  "created_at@xpizza-functions/ledger/seal-core.js#eligibilityOf": "PAYOUTS S5: the payee-map lookup date for an order with no frozen payee — the payee AS OF the order's creation (S3's rule, the same authoritative date the projector dates every journal by); never an amount",
   "DELIVERED@xpizza-driver/driver-complete.js#isDeliveredByMe": "V-6 lost-ack idempotency: a read of the DELIVERED member of the ORDER_STATUS enum CONSTANT (the terminal-status literal), compared against order.status in isDeliveredByMe — not a field read on an order and never an amount, a collector or a selector of money; it only decides whether an already-delivered, already-attributed order should be a no-op success on a lost-ack retry (driver-complete-lostack.test V6-D-* cases).",
   "customer_uid@xpizza-functions/payments/sdk/coordinator.js#placeOriginal": "card-cleanup r3: the customer the card token belongs to, stored WITH the token (payment_sdk_tokens {t, uid}) so the saved-card exclusion still has it after the order is purged — an identity key, never an amount; asserted by token-queue TQ-NO-UID-SAVED / TQ-NO-UID-RESUBMITTED-SAVED",
   "active_attempt_id@xpizza-functions/payments/review-attest.js#attestManualReview": "«Marcar como revisado»: a pointer read only to REFUSE the attestation while the active attempt has a reversal in flight (reversing / refund_pending); the attestation writes no money (review-attest.test RA-INFLIGHT)",
@@ -2498,7 +2552,6 @@
   "sweep_park@xpizza-functions/payments/bulk-discard.js#ineligible": "bulk «Descartar» (PLAN-5f-bulk-descartar r0): the D2 eligibility premise only (reason stale_no_callback + its age) — it decides WHETHER an id reaches the single «Descartar» core, whose own guards make every money decision; asserted through the outcome facts (status cancelled / payment_status abandoned) in bulk-discard.test BD-ELIGIBLE / BD-SKIP",
   "created_at@xpizza-functions/payments/manual-aging.js#noteManualAging": "pending-sweep R2: the order's age decides only whether a person's parked order (manual_reconciliation / manual_review) raises the daily 48 h dispatcher alert — never an amount, never a status or payment change (the order is never written)",
   "resolution@xpizza-functions/ledger/projector.js#projectOrder": "ledger S3 (Codex #114 #4): the PRESENCE of resolve-manual close_fulfilled's marker (resolution offline_fulfilled) puts the order on the MANUAL HOLD — nothing is posted; never an amount or a selector of money",
-  "created_at@xpizza-functions/ledger/projector.js#projectOrder": "ledger S3 (Codex #110 r2 condition): the AUTHORITATIVE order date — every journal is DATED by it (the snapshot's created_at is informational); never an amount or a selector of money",
   "active_attempt_id@xpizza-functions/ledger/projector.js#projectOrder": "ledger S3: selects WHICH paid attempt is the order's sale (the primary collection); any other paid attempt goes to customer_refund_suspense — the amounts are the PROVIDER-reported ones, never this pointer's",
   "offer@xpizza-functions/index.js#paymentStatus": "marketing price (Q5): the customer poll SHOWS the stored order's frozen offer (pollOfferOf → type / discount_cents / waived_envio_cents, the order screen's «Descuento»; no merchant name) — a display of what the order write saved, never re-priced, never charged and never a total (total_cents beside it is the stored one); no offer id / rev / usage leaves (Q9)",
   "payment_cancel@xpizza-functions/payments/sdk/coordinator.js#placeOriginal": "SDK card payments (D4): a PRESENCE test of the server-only decision marker — a placed or cancelled SDK order admits no new attempt / is never reused by a new placement; never an amount or an identity",

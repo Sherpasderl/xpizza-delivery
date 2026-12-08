@@ -97,6 +97,7 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
   // admin who is ALSO on the brand's roster (E1 rows come from membership), granted as the owner's CLI grants it.
   await db.ref(`platform_admins/${OWNER}`).set(true);
   await db.ref('platform_config').set({ membership_writes_enabled: true, handheld_pairing_enabled: true, service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } });
+  await require('./_seed-id-claims').seedIdClaims(db, require('firebase-admin/firestore').getFirestore());   // G7a A0: the owner's REAL id-claim seed (RTDB + the Firestore restaurants ids), before the first create
   assert.deepStrictEqual(await S.createBrandWithDraft(db, { brandId: 'marca_s', brandName: 'Marca S', input: { location_name: 'Centro', phone: '+50431234567', hours: H7, prep_default_min: 20 }, opId: 'create_marca_s', callerUid: 'sherpa', now: Date.now() }), { ok: true, rid: 'marca_s_centro' });
   const cli = { kind: 'cli', operator: 'portal-1b-test' };
   assert.ok((await mutateRoster({ db }, 'marca_s', cli, { type: 'bootstrap_owner', uid: OWNER, profile: { name: 'Dueña S', email: 'duena@p1b.test' } })).ok);

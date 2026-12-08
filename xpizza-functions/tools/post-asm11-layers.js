@@ -12,9 +12,9 @@
 // always peels first (innermost of all), so per-site layers see a raw read minus only the post-asm11 hunks.
 const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
-// (payouts-s3 and payouts-s5 are declared before the INNER layers they landed after: each ONE hunk is a pure insertion, so it is a HUNK — and every HUNK layer
+// (payouts-s3, payouts-s5 and payouts-s11 are declared before the INNER layers they landed after: each ONE hunk is a pure insertion, so it is a HUNK — and every HUNK layer
 // precedes the INNER tail; its line sits after every older index.js hunk and before v6-pin's, so the per-file diff order still holds)
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'g6-s1']);
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1']);
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -116,9 +116,16 @@ const HUNKS = Object.freeze([
  },
  {
   "layer": "payouts-s5",
-  "label": "PAYOUTS S5: the weekly seal's scheduled export (ONE index.js line after the S3 evidence exports and their blank line)",
+  "label": "PAYOUTS S5 (+ S8b): the weekly seal's scheduled export and, on the next line, the fiscal issue worker's (after the S3 evidence exports and their blank line)",
   "file": "index.js",
-  "now": "exports.payoutSealRun = require('./payouts/seal-function').payoutSealRun;   // PAYOUTS S5: the weekly seal (payouts/seal-function.js)\n",
+  "now": "exports.payoutSealRun = require('./payouts/seal-function').payoutSealRun;   // PAYOUTS S5: the weekly seal (payouts/seal-function.js)\nexports.payoutFiscalIssue = require('./payouts/fiscal-function').payoutFiscalIssue;   // PAYOUTS S8b: the fiscal issue worker (payouts/fiscal-function.js; inert until S8c)\n",
+  "was": ""
+ },
+ {
+  "layer": "payouts-s11",
+  "label": "PAYOUTS S11 (+ S8b getFiscalDoc): the portal Pagos read exports (ONE index.js line after clearTrackerMirrorOnDone — its own diff hunk, never adjacent to the S3 / S5 lines)",
+  "file": "index.js",
+  "now": "const PAGOS = require('./payouts/pagos-functions'); exports.pagosAccess = PAGOS.pagosAccess; exports.getPagos = PAGOS.getPagos; exports.getStatement = PAGOS.getStatement; exports.getStatementOrders = PAGOS.getStatementOrders; exports.getPagosOrder = PAGOS.getPagosOrder; exports.getFiscalDoc = PAGOS.getFiscalDoc;   // PAYOUTS S11 + S8b: the portal Pagos reads (payouts/pagos-functions.js)\n",
   "was": ""
  },
  {
@@ -255,16 +262,16 @@ const INNER = Object.freeze([
  },
  {
   "layer": "v6-pin-inner",
-  "label": "index.js:1294 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "label": "index.js:1294 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438) (+ PAYOUTS S8b-L: snapshotOf is handed the order's priced lines)",
   "file": "index.js",
-  "now": "\n    heldUpdates[LA().allocPath(orderId)] = LA().snapshotOf(heldUpdates[`orders/${orderId}`], LA().modeOf({ body, clientHdr })); Object.assign(heldUpdates, await require('./delivery-pin').pinUpdatesFor(db, orderId, heldUpdates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the held order's own multi-path update\n",
+  "now": "\n    heldUpdates[LA().allocPath(orderId)] = LA().snapshotOf(heldUpdates[`orders/${orderId}`], LA().modeOf({ body, clientHdr }), require('./ledger/alloc-lines').linesFor({ record: heldUpdates[`orders/${orderId}`], body, restaurantId, tables: pricingTables })); Object.assign(heldUpdates, await require('./delivery-pin').pinUpdatesFor(db, orderId, heldUpdates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the held order's own multi-path update\n",
   "was": "\n    heldUpdates[LA().allocPath(orderId)] = LA().snapshotOf(heldUpdates[`orders/${orderId}`], LA().modeOf({ body, clientHdr }));   // LEDGER S1: rides the held order's own multi-path update\n"
  },
  {
   "layer": "v6-pin-inner",
-  "label": "index.js:1343 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
+  "label": "index.js:1343 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438) (+ PAYOUTS S8b-L: snapshotOf is handed the order's priced lines)",
   "file": "index.js",
-  "now": "\n  updates[LA().allocPath(orderId)] = LA().snapshotOf(updates[`orders/${orderId}`], LA().modeOf({ body, clientHdr })); Object.assign(updates, await require('./delivery-pin').pinUpdatesFor(db, orderId, updates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the order's own multi-path update\n",
+  "now": "\n  updates[LA().allocPath(orderId)] = LA().snapshotOf(updates[`orders/${orderId}`], LA().modeOf({ body, clientHdr }), require('./ledger/alloc-lines').linesFor({ record: updates[`orders/${orderId}`], body, restaurantId, tables: pricingTables })); Object.assign(updates, await require('./delivery-pin').pinUpdatesFor(db, orderId, updates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the order's own multi-path update\n",
   "was": "\n  updates[LA().allocPath(orderId)] = LA().snapshotOf(updates[`orders/${orderId}`], LA().modeOf({ body, clientHdr }));   // LEDGER S1: rides the order's own multi-path update\n"
  },
  {
@@ -324,11 +331,25 @@ const INNER = Object.freeze([
   "was": "\n    returnBase = await resolveReturnBaseForCharge(restaurantId, process.env, { identity: s3bIdentity, entryMode: body.entry_mode, requestOrigin: req.get('origin'), readBrandId: () => db.ref(`restaurants/${restaurantId}/identity/brand_id`).get().then((s) => s.val()) });\n"
  },
  {
+  "layer": "payouts-s8b-l",
+  "label": "index.js:2250 — PAYOUTS S8b-L: the SDK finish context carries THIS request's priced lines (PLAN-payouts-s8b-L-proof r5)",
+  "file": "index.js",
+  "now": "\n      pendingOrderRecord, fingerprint, tipCents: TIP.ofBody(body), nowTs, lines: require('./ledger/alloc-lines').linesFor({ record: pendingOrderRecord, body, restaurantId, tables: pricingTables }),   // S8b-L: THIS request's priced lines\n",
+  "was": "\n      pendingOrderRecord, fingerprint, tipCents: TIP.ofBody(body), nowTs,\n"
+ },
+ {
   "layer": "v6-pin-inner",
   "label": "index.js:2256 — V-6 / V-7 / §P one-line swap (PLAN-capp-v6-gaps-r4; #436–#438)",
   "file": "index.js",
   "now": "\n    if (!fin.respond && fin.status === 200 && fin.body && typeof fin.body === 'object') Object.assign(fin.body, require('./order-private').noStore(res, await require('./order-private').placementFields(db, { orderId, record: pendingOrderRecord, mode: LA().modeOf({ sdk: true, body, clientHdr }), guest: cappGuest && cappGuest.guest, now: Date.now() }))); return fin.respond ? fin.respond(res) : res.status(fin.status).json(fin.body);\n",
   "was": "\n    return fin.respond ? fin.respond(res) : res.status(fin.status).json(fin.body);\n"
+ },
+ {
+  "layer": "payouts-s8b-l",
+  "label": "index.js:2267 — PAYOUTS S8b-L: the hosted claim's snapshot carries its priced lines (PLAN-payouts-s8b-L-proof r5)",
+  "file": "index.js",
+  "now": "\n      LA().snapshotOf(pendingOrderRecord, LA().modeOf({ body, clientHdr }), require('./ledger/alloc-lines').linesFor({ record: pendingOrderRecord, body, restaurantId, tables: pricingTables })),   // LEDGER S1: rides the exclusive payment_attempts claim (+ S8b-L lines)\n",
+  "was": "\n      LA().snapshotOf(pendingOrderRecord, LA().modeOf({ body, clientHdr })),   // LEDGER S1: rides the exclusive payment_attempts claim\n"
  },
  {
   "layer": "v6-pin-inner",
