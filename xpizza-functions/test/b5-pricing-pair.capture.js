@@ -1,0 +1,269 @@
+'use strict';
+// B5 pricing pair as data (PLAN-5f-B5-pricing-keying r0 §4, r1 §8, r4 §4/§7/§8; advisor 12-07) — THE DIFFERENTIAL CAPTURE through the REAL
+// writers, built on the S0 capture (test/keymode-noop.capture.js). Not run by CI: it is run in the heavy slot — once against the
+// BASE handlers (KM_FN = the base worktree's xpizza-functions, state `today`) and once against this tip (every state) — and
+// test/b5-pricing-pair.compare.js gives the verdict. Emulator only (refuses without both services).
+//   KM_FN=<functions dir> KM_STATES=today[,today_again,populated,migrated,rolled_back] CAPTURE_OUT=<file> node test/b5-pricing-pair.capture.js
+// States (fresh database each; the data steps are this tip's REAL tools, whichever handlers price the requests):
+//   today         a version as every live one is (key mode, no model, no policy) — the only state the BASE can be asked for
+//   today_again   the same, captured twice: the leaves that differ are the volatile ones
+//   populated     today + tools/populate-pricing-pair.js --apply (profile + source); the version is still the legacy one
+//   migrated      populated + the restaurant's next publication (the record, snapshot and mirror carry the pair and the policy)
+//   rolled_back   migrated, then a rollback to the legacy version
+// Beyond S0's matrix each cell also captures: the stored ledger lines (ledger_alloc), the pricing shadow's event(s) for the
+// request (tip only — the base logs none), the request's duration, the public menu body, and weekend cells (a weekend-only
+// dish scheduled for a weekday / a weekend day, cash and card).
+require('./_emulator-required').harness(['firestore', 'database']);
+const assert = require('assert');
+const http = require('http');
+const path = require('path');
+const fsys = require('fs');
+const express = require('express');
+const FN = path.resolve(process.env.KM_FN || path.join(__dirname, '..'));
+const ROOT = path.join(__dirname, '..', '..');
+const STATES = String(process.env.KM_STATES || 'today').split(',').filter(Boolean);
+const OUT = process.env.CAPTURE_OUT;
+assert.ok(OUT, 'CAPTURE_OUT is required');
+process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-xpizza';
+process.env.MAKE_SECRET = process.env.MAKE_SECRET || 'km-noop-secret';
+process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'km-noop-quote-secret';
+process.env.PIXELPAY_RETURN_URL_LA_MUSA = process.env.PIXELPAY_RETURN_URL_LA_MUSA || 'https://lamusa.test';
+process.env.OTP_SALT = process.env.OTP_SALT || 'k'.repeat(40);
+const req = (rel) => require(path.join(FN, rel));
+const stub = (rel, exportsOf) => { const p = require.resolve(path.join(FN, rel)); const real = require(p); require.cache[p] = { id: p, filename: p, loaded: true, children: [], paths: [], exports: exportsOf(real) }; };
+const CHARGED = [];
+const EVENTS = []; { const real = console.log; console.log = (...a) => { if (a[0] === 'pricing_mode_compare') { try { EVENTS.push(JSON.parse(a[1])); } catch (_) { EVENTS.push({ unparsed: true }); } return; } real(...a); }; }
+const TIP = path.join(__dirname, '..');   // this tip's own tools drive the DATA steps in every run
+
+stub('whatsapp', (r) => ({ ...r, isEnabledForRestaurant: async () => false, sendMessage: async () => ({ ok: true }) }));
+stub('pixelpay-hosted', (r) => ({ ...r, createHostedCharge: async (q) => { CHARGED.push(Number(q.amountLempiras)); return { ok: true, url: `https://pay.test/${q.pixelpayOrderId}` }; } }));
+{ const p = require.resolve('firebase-admin/auth', { paths: [FN] }); const real = require(p); require.cache[p] = { id: p, filename: p, loaded: true, children: [], paths: [], exports: { ...real, getAuth: () => ({ verifyIdToken: async (t) => ({ uid: String(t), customer: true }) }) } }; }
+
+const app = req('index.js');
+const admin = require(require.resolve('firebase-admin', { paths: [FN] }));
+const rtdb = admin.database();
+const fs = admin.firestore();
+const { adaptMenu } = require(path.join(ROOT, 'customer-app/capp-menu.js'));
+const { createCart } = require(path.join(ROOT, 'customer-app/capp-cart.js'));
+const { serialize } = require(path.join(ROOT, 'customer-app/capp-serialize.js'));
+const { publishVersion, rollbackVersion } = req('catalog/catalog-publish');
+const { buildPublishCandidate } = req('tools/publish-version');
+const { makeRtdbMirror } = req('catalog/mirror-rtdb');
+const { buildPublicMenu } = req('catalog/public-menu');
+const { getActivePointer } = req('catalog/catalog-firestore');
+const { availKey } = req('avail-key');
+
+function post(handler, body, hdr = {}) {
+  return new Promise((resolve, reject) => {
+    const w = express(); w.use(express.json()); w.use(handler);
+    const s = http.createServer(w).listen(0, '127.0.0.1', async () => {
+      try {
+        EVENTS.length = 0; const t0 = process.hrtime.bigint();
+        const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MAKE_SECRET}`, ...hdr }, body: JSON.stringify(body) });
+        const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_) {}
+        const ms = Number(process.hrtime.bigint() - t0) / 1e6; const shadow = EVENTS.splice(0).map(({ order_id: _o, ...e }) => e);
+        s.close(() => resolve({ status: r.status, json: j, ms, shadow }));
+      } catch (e) { s.close(() => reject(e)); }
+    });
+  });
+}
+async function wipe() {
+  assert.match(rtdb.ref().toString(), /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+\//, '🔴 refusing to wipe: not the local RTDB emulator');
+  assert.match(String(process.env.FIRESTORE_EMULATOR_HOST || ''), /^(127\.0\.0\.1|localhost|\[::1\]):\d+$/, '🔴 refusing to wipe: not the local Firestore emulator');
+  for (const c of await fs.listCollections()) await fs.recursiveDelete(c);
+  await rtdb.ref().remove();
+}
+const OPENH = { open: true, start: '00:00', end: '24:00' };
+const HOURS = { sun: OPENH, mon: OPENH, tue: OPENH, wed: OPENH, thu: OPENH, fri: OPENH, sat: OPENH };
+const HUB = { lat: 14.1, lng: -87.2 };
+const PIN = { lat: HUB.lat + 1 / 111.195, lng: HUB.lng };
+const UID = 'u_b5';
+const REWARD = { x_pizza: { type: 'free_pizza_choice', item_id: 'Margherita', name: 'Margherita' }, la_musa: { type: 'points_ala_carte', items: [{ id: 'rice_white', qty: 2, name: 'Arroz Blanco' }] } };
+const BALANCE = { x_pizza: 8, la_musa: 400 };
+const PROFILE_MODE = { x_pizza: 'name', la_musa: 'id' }; const EXTRAS_MODEL = { x_pizza: 'count_once', la_musa: 'qty' };
+function nextDay(dow) {
+  const now = Date.now();
+  const hnNow = new Date(now - 6 * 3600000);
+  const HOURS_HN = [12, 13, 11, 14, 10, 15, 9, 16, 8, 17, 7, 18, 6, 19, 5, 20, 4, 21, 3, 22, 2, 23, 1, 0];
+  for (let d = 0; d <= 7; d += 1) {
+    for (const h of HOURS_HN) {
+      const t = Date.UTC(hnNow.getUTCFullYear(), hnNow.getUTCMonth(), hnNow.getUTCDate() + d, h + 6, 0, 0);   // h:00 HN = (h+6):00 UTC
+      if (new Date(t - 6 * 3600000).getUTCDay() === dow && t > now + 2 * 3600000 && t < now + 160 * 3600000) return t;
+    }
+  }
+  throw new Error(`no ${dow} within the horizon`);
+}
+const WEEKDAY_AT = nextDay(3); const WEEKEND_AT = nextDay(6);
+let PH = 0; let OID = 0;
+const clean = async () => { await rtdb.ref('rate_limits').remove(); await rtdb.ref('recent_order_content').remove(); };
+const MENU = {}; const ENV = {};
+async function serve(rid) {
+  const m = await buildPublicMenu(fs, rid, { known: new Set([rid]), isActive: async () => true });
+  ENV[rid] = { rid: m.rid, representation_version: m.representation_version, menu: m.body };
+  MENU[rid] = adaptMenu(ENV[rid]);
+}
+const orderableDish = (m) => m.dishes.find((d) => !d.launcher && !(m.weekendOnlyCats.has(String(d.cat)) || m.pickupOnlyCats.has(String(d.cat))));
+const configurable = (m) => m.dishes.find((d) => !d.launcher && m.extrasFor(d.key).length >= 2 && !(m.weekendOnlyCats.has(String(d.cat)) || m.pickupOnlyCats.has(String(d.cat))));
+function carts(rid) {
+  const m = MENU[rid]; const out = [];
+  const p = orderableDish(m); const plain = createCart(m); plain.inc(p.key); out.push(['plain', plain]);
+  const d = configurable(m);
+  // ONE extra per line: the serializer orders a line's extras by key, and the keys are identity ids minted at random per publish, so a
+  // multi-extra line's text (and the payment fingerprint over it) would differ between two publishes of the same menu — not a no-op signal
+  if (d) { const [e1, e2] = m.extrasFor(d.key); const t = createCart(m); t.add(d.key, [e1.key], 2); t.add(d.key, [e2.key], 1); out.push(['extras', t]); }
+  const g = Object.values(m.groups)[0];
+  if (g) { const c = createCart(m); c.add(g.choices[0], [], 1); c.add(g.choices[1], [], 2); out.push(['launcher choices', c]); }
+  return out;
+}
+function bodyOf(rid, method, items, itemsText, extra = {}) {
+  return { restaurant_id: rid, order_id: `b5_${rid}_${method}_${OID += 1}`, customer_name: 'B5 Pair', customer_phone: `9966${String(PH += 1).padStart(4, '0')}`,
+    customer_email: 'km@example.com', order_type: 'delivery', payment_method: method, lat: PIN.lat, lng: PIN.lng, pin_confirmed: true,
+    address_detected: 'Calle Principal', address_details: 'portón', items, items_text: itemsText, ...extra };
+}
+let HARNESS = null;
+async function oldBody(rid, build) {
+  if (!HARNESS) HARNESS = { cap: await import(path.join(ROOT, 'xpizza-functions/contract/capp/capture.mjs')), fh: await import(path.join(ROOT, 'form-harness.mjs')) };
+  const { w } = await HARNESS.cap.boot(rid === 'x_pizza' ? 'xpizza-orders' : 'la-musa-orders', ENV[rid]);
+  try {
+    await build(w, HARNESS.fh.settle);
+    assert.strictEqual(w.buildOrder(), true, 'premise: the live page built the order');
+    const b = w.eval('currentOrder');
+    return JSON.parse(JSON.stringify({ items: b.items, items_text: b.items_text }));
+  } finally { HARNESS.fh.closeAll(); }
+}
+async function stored(orderId) {
+  const order = (await rtdb.ref(`orders/${orderId}`).get()).val();
+  const attempt = order && order.active_attempt_id ? (await rtdb.ref(`payment_attempts/${order.active_attempt_id}`).get()).val() : null;
+  const alloc = (await rtdb.ref(`ledger_alloc/${orderId}`).get()).val();
+  return { order, attempt, alloc };
+}
+
+async function seed(state) {
+  await wipe(); PH = 0; OID = 0; CHARGED.length = 0;
+  const versions = {};
+  for (const rid of ['x_pizza', 'la_musa']) {
+    await fs.collection('restaurants').doc(rid).set({ name: rid, pricing_key_mode: PROFILE_MODE[rid], active: true, schema_version: 2 });
+    const seedC = buildPublishCandidate(rid, { activeVersionId: null }, { source_sha: 'b5-seed' });
+    const input = { ...seedC.input };
+    const v1 = await publishVersion(fs, rid, input, { expected: { activeVersionId: null }, mirror: makeRtdbMirror(rtdb) });
+    versions[rid] = [v1.versionId];
+    if (state === 'populated' || state === 'migrated' || state === 'rolled_back') {
+      // the DATA steps, by this tip's real tools: the source as the seed tool stores it, then the owner's populate tool
+      const T = (rel) => require(path.join(TIP, rel));
+      const { sourceRefOf, canonicalize } = T('catalog/source-store'); const { buildSourceFromCode } = T('tools/seed-source-store');
+      await sourceRefOf(fs, rid).set(canonicalize(buildSourceFromCode(rid)));
+      const pop = await T('tools/populate-pricing-pair').run({ fs, rid, extrasModel: EXTRAS_MODEL[rid], apply: true });
+      assert.deepStrictEqual([pop.ok, pop.changes.length], [true, 3], `premise ${rid}: the populate tool wrote its three fields`);
+      if (state !== 'populated') {
+        const { buildSourceCandidate } = T('catalog/candidate-validate'); const tipPublish = T('catalog/catalog-publish');
+        const src = (await sourceRefOf(fs, rid).get()).data(); const { inputs, built } = buildSourceCandidate(rid, src);
+        const v2 = await tipPublish.publishVersion(fs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'b5-migrate', key_mode: built.key_mode, extras_model: built.extras_model },
+          { expected: { activeVersionId: v1.versionId }, mirror: T('catalog/mirror-rtdb').makeRtdbMirror(rtdb) });
+        versions[rid].push(v2.versionId);
+        if (state === 'rolled_back') await tipPublish.rollbackVersion(fs, rid, v1.versionId, { mirror: T('catalog/mirror-rtdb').makeRtdbMirror(rtdb), expected: { activeVersionId: v2.versionId } });
+      }
+    }
+    await rtdb.ref(`restaurants/${rid}/identity`).set({ name: rid, phone: '+504', active: true, hub_lat: HUB.lat, hub_lng: HUB.lng, delivery_radius_km: 8, version: 1, hours: HOURS });
+    await serve(rid);
+  }
+  await rtdb.ref('config/redemption_enabled').set(true);
+  for (const rid of ['x_pizza', 'la_musa']) await rtdb.ref(`user_rewards/${UID}/${rid}`).set({ balance: BALANCE[rid], reserved: 0 });
+  return versions;
+}
+
+async function captureState(state) {
+  const versions = await seed(state);
+  const out = { meta: {}, cells: {} };
+  for (const rid of ['x_pizza', 'la_musa']) {
+    const active = (await getActivePointer(fs, rid)).version;
+    const vdoc = (await fs.collection('restaurants').doc(rid).collection('versions').doc(active).get()).data() || {};
+    const snap = (await fs.collection('restaurants').doc(rid).collection('meta').doc('active_snapshot').get()).data() || {};
+    const mir = (await rtdb.ref(`catalog_snapshot/${rid}`).get()).val() || {};
+    const prof = (await fs.collection('restaurants').doc(rid).get()).data() || {};
+    const carrier = (d) => ({ key_mode: d.key_mode === undefined ? null : d.key_mode, extras_model: d.extras_model === undefined ? null : d.extras_model, weekend_policy: d.weekend_policy === undefined ? null : { authored: d.weekend_policy.authored, keys: (d.weekend_policy.keys || []).length } });
+    out.meta[rid] = { record: carrier(vdoc), snapshot: carrier(snap), mirror: carrier(mir), profile: { pricing_key_mode: prof.pricing_key_mode || null, pricing_extras_model: prof.pricing_extras_model || null },
+      active_is_first: active === versions[rid][0], versions: versions[rid].length };
+    out.cells[`${rid} | public menu`] = { body: ENV[rid].menu, representation_version: ENV[rid].representation_version };
+    const m = MENU[rid];
+    for (const [label, cart] of carts(rid)) {
+      const s = serialize(cart, m);
+      await clean();
+      const q = await post(app.quoteOrder, { restaurant_id: rid, items: s.items, mode: 'delivery', pin: { ...PIN, confirmed: true } });
+      out.cells[`${rid} | ${label} | quoteOrder`] = q;
+      await clean();
+      const cb = bodyOf(rid, 'cash', s.items, s.items_text);
+      out.cells[`${rid} | ${label} | cash`] = { res: await post(app.createOrder, cb), ...(await stored(cb.order_id)) };
+      await clean();
+      const kb = bodyOf(rid, 'online', s.items, s.items_text, q.json && q.json.quote_token ? { quote_token: q.json.quote_token, expected_net_cents: q.json.net_total_cents } : {});
+      out.cells[`${rid} | ${label} | card`] = { res: await post(app.chargeOnlineOrder, kb), ...(await stored(kb.order_id)), charged: CHARGED[CHARGED.length - 1] };
+    }
+    // the weekend rule: a weekend-only dish and a plain one, scheduled for a weekday and for a weekend day, cash and card
+    {
+      const wk = m.dishes.find((d) => !d.launcher && m.weekendOnlyCats.has(String(d.cat)) && !m.pickupOnlyCats.has(String(d.cat)));
+      const dishes = [['plain', orderableDish(m)], ...(wk ? [['weekend-only', wk]] : [])];
+      for (const [dl, d] of dishes) for (const [wl, when] of [['weekday', WEEKDAY_AT], ['weekend', WEEKEND_AT]]) for (const method of ['cash', 'online']) {
+        const cart = createCart(m); cart.inc(d.key); const s = serialize(cart, m);
+        await clean();
+        const b = bodyOf(rid, method, s.items, s.items_text, { scheduled_for: when });
+        out.cells[`${rid} | ${dl} scheduled ${wl} | ${method}`] = { res: await post(method === 'cash' ? app.createOrder : app.chargeOnlineOrder, b), ...(await stored(b.order_id)) };
+      }
+      // the SAME order sent twice: the second answer is a replay, never a second placement
+      { const cart = createCart(m); cart.inc(orderableDish(m).key); const s = serialize(cart, m); await clean();
+        const b = bodyOf(rid, 'cash', s.items, s.items_text); const first = await post(app.createOrder, b); const again = await post(app.createOrder, b);
+        out.cells[`${rid} | same order twice | cash`] = { res: first, again, ...(await stored(b.order_id)) }; }
+    }
+    // rewards: quoteRedemption, then a redeemed cash order (x_pizza: paid + FREE factura lines) and a redeemed card order
+    {
+      const d = configurable(m) || orderableDish(m); const ex = m.extrasFor(d.key);
+      const cart = createCart(m); cart.add(d.key, ex.length ? [ex[0].key] : [], 2);
+      const s = serialize(cart, m); const auth = { 'x-firebase-id-token': UID };
+      for (const method of ['cash', 'online']) {
+        await rtdb.ref(`user_rewards/${UID}/${rid}`).set({ balance: BALANCE[rid], reserved: 0 });
+        await clean();
+        const qr = await post(app.quoteRedemption, { restaurant_id: rid, items: s.items, redeem: REWARD[rid], mode: 'delivery', pin: { ...PIN, confirmed: true } }, auth);
+        out.cells[`${rid} | reward | quoteRedemption | ${method}`] = qr;
+        const b = bodyOf(rid, method, s.items, s.items_text, { redeem: REWARD[rid], customer_uid: UID,
+          ...(qr.json && qr.json.quote_token ? { quote_token: qr.json.quote_token, expected_net_cents: qr.json.net_total_cents } : {}) });
+        const res = await post(method === 'cash' ? app.createOrder : app.chargeOnlineOrder, b, auth);
+        out.cells[`${rid} | reward | ${method}`] = { res, ...(await stored(b.order_id)), wallet: (await rtdb.ref(`user_rewards/${UID}/${rid}`).get()).val() };
+      }
+    }
+    // the OLD live page's body for a configured cart, through cash createOrder
+    {
+      const d = configurable(m) || orderableDish(m); const ex = m.extrasFor(d.key);
+      const ob = await oldBody(rid, async (w, settle) => {
+        w.chg(d.id, 2); await settle();
+        if (ex.length) {
+          w.openDetailModal(d.id); await settle();
+          if (rid === 'x_pizza') w.toggleDetailExtra(String(ex[0].id), d.id, 0); else w.chgDetailExtra(String(ex[0].id), d.id, 2);
+          await settle(); w.closeDetailModal(); await settle();
+        }
+      });
+      await clean();
+      const b = bodyOf(rid, 'cash', ob.items, ob.items_text);
+      out.cells[`${rid} | old form | cash`] = { res: await post(app.createOrder, b), ...(await stored(b.order_id)) };
+    }
+    // an 86'd item (its availability key is the PRICED key), and a line no table knows
+    {
+      const p = orderableDish(m); const cart = createCart(m); cart.inc(p.key); const s = serialize(cart, m);
+      const priced = rid === 'la_musa' ? s.items[0].id : s.items[0].name;   // today's rule, written out: what the 86 gate must read
+      await rtdb.ref(`restaurants/${rid}/item_availability/${availKey(priced)}`).set({ available: false });
+      await clean();
+      const b86 = bodyOf(rid, 'cash', s.items, s.items_text);
+      out.cells[`${rid} | 86 | cash`] = { res: await post(app.createOrder, b86), ...(await stored(b86.order_id)) };
+      await rtdb.ref(`restaurants/${rid}/item_availability`).remove();
+      await clean();
+      const bad = bodyOf(rid, 'cash', [{ ...s.items[0], id: 'b5_ghost', name: 'B5 Ghost' }], 'B5 Ghost');
+      out.cells[`${rid} | unknown line | cash`] = { res: await post(app.createOrder, bad), ...(await stored(bad.order_id)) };
+    }
+  }
+  return out;
+}
+
+(async () => {
+  const result = { fn: FN, states: {} };
+  for (const st of STATES) { result.states[st] = await captureState(st); console.log(`  captured ${st}: ${Object.keys(result.states[st].cells).length} cells`); }
+  fsys.writeFileSync(OUT, JSON.stringify(result, null, 1));
+  console.log(`b5-pricing-pair capture: OK (${STATES.join(', ')}) → ${OUT}`);
+  process.exit(0);
+})().catch((e) => { console.error('b5-pricing-pair capture FAILED:', e); process.exit(1); });

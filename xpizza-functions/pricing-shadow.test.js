@@ -82,7 +82,7 @@ const cmp = (W, body, o) => quiet(async () => SH.compareRequest(inputOf(W, body,
   // ── A ──
   for (const rid of ['x_pizza', 'la_musa']) {
     const W = WORLDS[`${rid}/migrated`]; const cs = carts(W);
-    assert.ok(W.healthy.weekendPolicy && W.healthy.weekendPolicy.known === true, `premise ${rid}: the healthy gate read knows the policy`);
+    assert.ok(W.healthy.weekendPolicy && W.healthy.weekendPolicy.known === true, `🔴 GATES-POLICY-KNOWN ${rid}: the healthy gate read knows the policy`);
     assert.strictEqual(W.failed.weekendPolicy == null, true, `premise ${rid}: a failed gate read knows nothing by itself`);
     let seenViolation = false;
     for (const [label, ser] of cs) for (const [dn, ms] of [['weekday', WEEKDAY], ['weekend', WEEKEND]]) for (const [gn, gates] of [['gate healthy', W.healthy], ['gate failed', W.failed], ['no gate yet', null]]) {
@@ -116,7 +116,7 @@ const cmp = (W, body, o) => quiet(async () => SH.compareRequest(inputOf(W, body,
     assert.deepStrictEqual(out, { outcome: 'mismatch', path: 'weekend.refused:undefined>string' }, `🔴 SHADOW-PROFILE-OUTAGE x_pizza: with the gate read failed and no policy on the tables, a weekday order is one commit B would refuse (${JSON.stringify(out)})`);
     assert.deepStrictEqual(await cmp(X, bodyOf(X, xc[0][1]), { ms: WEEKEND, gates: X.failed }), { outcome: 'equal' }, '🔴 SHADOW-PROFILE-OUTAGE x_pizza: Fri–Sun nothing is restricted, so it is equal');
     const L = WORLDS['la_musa/profile']; const lc = carts(L);
-    assert.strictEqual(L.healthy.weekendPolicy, null, 'premise: a legacy version that authors no weekend list says nothing about the policy');
+    assert.strictEqual(L.healthy.weekendPolicy, null, '🔴 GATES-POLICY-UNSTATED: a legacy version that authors no weekend list says nothing about the policy');
     const wd = await cmp(L, bodyOf(L, lc[0][1]), { ms: WEEKDAY });
     assert.deepStrictEqual(wd, { outcome: 'mismatch', path: 'weekend.refused:undefined>string' }, `🔴 SHADOW-UNSTATED-POLICY la_musa: «unauthored» is no longer «none» — a weekday order on a version that states no policy is a mismatch (${JSON.stringify(wd)})`);
     assert.deepStrictEqual(await cmp(L, bodyOf(L, lc[0][1]), { ms: WEEKEND }), { outcome: 'equal' }, '🔴 SHADOW-UNSTATED-POLICY la_musa: Fri–Sun it is equal');

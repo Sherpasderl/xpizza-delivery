@@ -52502,5 +52502,185 @@
   "kills_with": [
    "🔴 REPORT-MIN-PLACEMENTS"
   ]
+ },
+ {
+  "id": "b5pp-79",
+  "slice": "b5-pricing-pair",
+  "label": "the source validator accepts an invalid pair",
+  "file": "catalog/source-store.js",
+  "from": "if (!shape.ok) fail(`${rid} — ${shape.error} (${JSON.stringify(source.extras_model === undefined ? null : source.extras_model).slice(0, 30)})`); }",
+  "to": "}",
+  "command": [
+   "node",
+   "catalog/pricing-pair-source.test.js"
+  ],
+  "kills_with": [
+   "🔴 SRC-MODEL-ALONE"
+  ]
+ },
+ {
+  "id": "b5pp-80",
+  "slice": "b5-pricing-pair",
+  "label": "the source validator accepts a malformed weekend statement",
+  "file": "catalog/source-store.js",
+  "from": "  if (Object.prototype.hasOwnProperty.call(st, 'weekend_policy') && !require('./weekend-policy').isStatement(st.weekend_policy)) fail(`${rid} — structure.weekend_policy must be exactly { authored: true }`);",
+  "to": "  ;",
+  "command": [
+   "node",
+   "catalog/pricing-pair-source.test.js"
+  ],
+  "kills_with": [
+   "🔴 SRC-STATEMENT-SHAPE"
+  ]
+ },
+ {
+  "id": "b5pp-81",
+  "slice": "b5-pricing-pair",
+  "label": "the built structure drops the weekend statement",
+  "file": "catalog/form-menu-source.js",
+  "from": "  if (fd && fd.weekend_policy !== undefined) structure.weekend_policy = fd.weekend_policy;\n",
+  "to": "",
+  "command": [
+   "node",
+   "catalog/pricing-pair-source.test.js"
+  ],
+  "kills_with": [
+   "🔴 SRC-STATEMENT-CARRIED"
+  ]
+ },
+ {
+  "id": "b5pp-82",
+  "slice": "b5-pricing-pair",
+  "label": "the built draft drops the extras model",
+  "file": "catalog/form-menu-source.js",
+  "from": "...(opts.extrasModel == null ? {} : { extras_model: opts.extrasModel }), ...(opts.frozenKeys == null",
+  "to": "...(opts.frozenKeys == null",
+  "command": [
+   "node",
+   "catalog/pricing-pair-source.test.js"
+  ],
+  "kills_with": [
+   "🔴 SRC-BUILT"
+  ]
+ },
+ {
+  "id": "b5pp-83",
+  "slice": "b5-pricing-pair",
+  "label": "the candidate source drops the extras model",
+  "file": "catalog/candidate-validate.js",
+  "from": "...(key_mode == null ? {} : { key_mode }), ...(extras_model == null ? {} : { extras_model }), ...(frozen_keys == null",
+  "to": "...(key_mode == null ? {} : { key_mode }), ...(frozen_keys == null",
+  "command": [
+   "node",
+   "catalog/pricing-pair-source.test.js"
+  ],
+  "kills_with": [
+   "🔴 SRC-CANDIDATE"
+  ]
+ },
+ {
+  "id": "b5pp-84",
+  "slice": "b5-pricing-pair",
+  "label": "the source accounting does not know the extras model field",
+  "file": "catalog/source-accounting.js",
+  "from": "const TOP = new Set(['restaurant_id', 'schema_version', 'key_mode', 'extras_model', 'items',",
+  "to": "const TOP = new Set(['restaurant_id', 'schema_version', 'key_mode', 'items',",
+  "command": [
+   "node",
+   "catalog/pricing-pair-source.test.js"
+  ],
+  "kills_with": [
+   "🔴 ACCOUNT-MODEL"
+  ]
+ },
+ {
+  "id": "b5pp-85",
+  "slice": "b5-pricing-pair",
+  "label": "a save may change the extras model",
+  "file": "catalog/edit-catalog-handler.js",
+  "from": "  if (!modelOwn.ok) return reply(409, { error: modelOwn.error });\n",
+  "to": "",
+  "command": [
+   "node",
+   "catalog/pricing-pair-handler.test.js"
+  ],
+  "kills_with": [
+   "🔴 OWNED-MODEL-CHANGE"
+  ]
+ },
+ {
+  "id": "b5pp-86",
+  "slice": "b5-pricing-pair",
+  "label": "a save may add or change the weekend statement",
+  "file": "catalog/edit-catalog-handler.js",
+  "from": "  if (!policyOwn.ok) return reply(409, { error: policyOwn.error });\n",
+  "to": "",
+  "command": [
+   "node",
+   "catalog/pricing-pair-handler.test.js"
+  ],
+  "kills_with": [
+   "🔴 OWNED-STATEMENT"
+  ]
+ },
+ {
+  "id": "b5pp-87",
+  "slice": "b5-pricing-pair",
+  "label": "a draft that never saw the model wipes the stored one",
+  "file": "catalog/edit-catalog-handler.js",
+  "from": "const m = require('./pricing-meta').withServerExtrasModel(src, modelOwn.extras_model);",
+  "to": "const m = src;",
+  "command": [
+   "node",
+   "catalog/pricing-pair-handler.test.js"
+  ],
+  "kills_with": [
+   "🔴 OWNED-OLD-DRAFT"
+  ]
+ },
+ {
+  "id": "b5pp-88",
+  "slice": "b5-pricing-pair",
+  "label": "a draft that never saw the statement wipes the stored one",
+  "file": "catalog/edit-catalog-handler.js",
+  "from": "{ ...m, structure: require('./weekend-policy').withServerStatement(m.structure, policyOwn.weekend_policy) } : m; };",
+  "to": "m : m; };",
+  "command": [
+   "node",
+   "catalog/pricing-pair-handler.test.js"
+  ],
+  "kills_with": [
+   "🔴 OWNED-OLD-DRAFT"
+  ]
+ },
+ {
+  "id": "b5pp-89",
+  "slice": "b5-pricing-pair",
+  "label": "a version that states no policy reads as «none»",
+  "file": "catalog/menu-gates.js",
+  "from": "weekendPolicy: weekendAuthored ? { known: true, keys: weekendOnlyKeysFrom(restaurantId, built) } : (weekendStated ? { known: true, keys: new Set() } : null),",
+  "to": "weekendPolicy: weekendAuthored ? { known: true, keys: weekendOnlyKeysFrom(restaurantId, built) } : { known: true, keys: new Set() },",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 GATES-POLICY-UNSTATED"
+  ]
+ },
+ {
+  "id": "b5pp-90",
+  "slice": "b5-pricing-pair",
+  "label": "the intake gates drop the policy the healthy read knows",
+  "file": "catalog/menu-gates.js",
+  "from": "      return { weekend: g.weekend, weekendPolicy: g.weekendPolicy || null,",
+  "to": "      return { weekend: g.weekend, weekendPolicy: null,",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 GATES-POLICY-KNOWN"
+  ]
  }
 ]
