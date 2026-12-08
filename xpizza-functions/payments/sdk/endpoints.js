@@ -40,7 +40,7 @@ function makeHandlers(depsOf) {
 // res.end — Express's send() is where an ETag is generated and a fresh conditional GET turned into a bodyless 304, so this endpoint
 // never emits one (no other endpoint's path changes). ?restaurant_id absent ⇒ the GLOBAL flag, as before (no identity read).
 // A Bearer is resolved through the ONE eligibility step (app mode) inside the same 1500 ms deadline the card handler uses; any
-// failure or a late answer ⇒ public (null) — never an error.
+// failure or a late answer ⇒ public (null) — never an error; only a resolved member's body carries `auth: 'member'` (C-9b r2).
 const IDENTITY_DEADLINE_MS = 1500;
 async function statusIdentity(d, req) {
   const headers = { authorization: req.get('authorization') };
@@ -62,7 +62,11 @@ async function sdkPayStatusHttp(depsOf, req, res) {
   try {
     const d = depsOf();
     const rid = req.query ? req.query.restaurant_id : undefined;
-    body = await require('./sdk-pay-flag').sdkPayStatusCore(d.db, rid, rid === undefined ? null : await statusIdentity(d, req));
+    const uid = rid === undefined ? null : await statusIdentity(d, req);
+    body = await require('./sdk-pay-flag').sdkPayStatusCore(d.db, rid, uid);
+    // C-9b r2 (Codex #748 P2): `auth: 'member'` ONLY when THIS read verified an eligible member — the client's one proof an answer is
+    // hers (a Bearer sent but rejected or late is answered public, without it). Never the uid
+    if (typeof uid === 'string') body = { ...body, auth: 'member' };
   } catch (e) { console.error('sdkPayStatus: failed', e && e.name); return endStatusJson(500, { error: 'internal' }); }
   return endStatusJson(200, body);
 }

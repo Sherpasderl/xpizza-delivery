@@ -172,8 +172,8 @@ test('unavailable / not_allowed / a refusal before any attempt: nothing pending 
   assert.equal((await c.api.placeSdk(args(SAVED))).kind, 'closed', 'the common refusals');
 });
 
-test('reads: listCards (members only, Bearer) and sdkPayStatus (no auth), validated', async () => {
-  const s = rig({ script: { listCards: [{ status: 200, json: { cards: [{ card_id: 'CV4242000000000000AB', brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2028, expired: false }] } }], sdkPayStatus: [{ status: 200, json: { available: false, retry_after_s: 60 } }] } });
+test('reads: listCards (members only, Bearer) and sdkPayStatus (a member\'s Bearer since C-9b), validated', async () => {
+  const s = rig({ script: { listCards: [{ status: 200, json: { cards: [{ card_id: 'CV4242000000000000AB', brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2028, expired: false }] } }], sdkPayStatus: [payFlag({}, 60)] } });   // C-9b r2: the real wrapper (her Bearer verified)
   assert.equal((await s.api.listCards()).cards.length, 1); assert.match(s.srv.of('listCards')[0].headers.Authorization || '', /^Bearer /, '🔴 SDK-cards: Bearer');
   assert.deepEqual(await s.api.sdkPayStatus(), { available: false, retry_after_s: 60 }, 'the availability');
   assert.equal(await rig({ member: null, script: {} }).api.listCards(), null, '🔴 SDK-cards: a guest has no saved cards (no call)');
@@ -569,11 +569,13 @@ test('F3: createOrder 503 replaces_unavailable (retryable) ⇒ the normal retry 
   assert.equal(b, a, '🔴 F3-503: the same cash identity re-sent');
 });
 
-// ── D4 F5: sdkPayStatus PER RESTAURANT (advisor Q2 ruled 11-12) — the REAL sdkPayStatusCore (sdk-pay-flag.js) over the honest RTDB model:
+// ── D4 F5: sdkPayStatus PER RESTAURANT (advisor Q2 ruled 11-12) — the REAL sdkPayStatus wrapper (endpoints.js → sdk-pay-flag.js) over the honest RTDB model:
 // the request names the restaurant; the answer is memoized per restaurant (read synchronously at first paint) ──
-const { sdkPayStatusCore } = require('../xpizza-functions/payments/sdk/sdk-pay-flag.js');
-const payFlag = (restaurants) => { const db = makeHonestDb({ platform_config: { sdk_pay: { available: true, retry_after_s: 120, restaurants } } });
-  return async (c) => { const q = new URL(c.url).searchParams.get('restaurant_id'); return { status: 200, json: await sdkPayStatusCore(db, q === null ? undefined : q) }; }; };
+// C-9b r2 (Codex #748, rule 29): answered by the REAL sdkPayStatus wrapper, routed by the headers the client SENT — a member's answer is hers
+// only when that wrapper verified her (`auth: 'member'`); the core alone never says so
+const payFlag = (restaurants, retry = 120) => { const real = realSdkServer({ clock: { t: at(12) }, members: { [JWT]: 'u_ana' } });
+  const ready = real.db.ref('platform_config/sdk_pay').update({ retry_after_s: retry, restaurants });
+  return async (c) => { await ready; const r = await real.callHandler('sdkPayStatus', 'GET', c.headers || {}, null, Object.fromEntries(new URL(c.url).searchParams)); return { status: r.status, json: r.json }; }; };
 test('F5: sdkPayStatus asks for THIS restaurant; two restaurants are answered and cached independently; the cache reads with no network', async () => {
   const storage = memStorage(), flag = payFlag({ rid_a: true });
   const a = rig({ storage, rid: 'rid_a', script: { sdkPayStatus: [flag] } }), b = rig({ storage, rid: 'rid_b', script: { sdkPayStatus: [flag] } });
@@ -833,6 +835,53 @@ test('C9-9c/9e: while she is marked, ANOTHER public answer never clears it — a
   assert.deepEqual(c9bAuth(s.srv.of('sdkPayStatus').at(-1)), [`Bearer ${JWT}`], 'premise: authenticated');
   assert.equal(ok.available, true, 'her own answer');
   assert.deepEqual([c9bEntry(storage, 'u:u_ana').available, 'denied' in c9bEntry(storage, 'u:u_ana')], [true, false], '🔴 C9-9c: her authenticated success replaces the marker');
+});
+
+// Codex #748 P2: a Bearer SENT is not a member VERIFIED — the server's resolver falls back to public (200) on a failed or late (1.5 s) verification.
+// Only the server's explicit `auth: 'member'` makes an answer hers; anything else is public and takes the marker path
+const C9_ANA_BADSIG = JWT.replace(/\.sig$/, '.forged');   // her claims, a signature the server rejects
+test('C9-20 (Codex #748 P2): a marked member\'s Bearer that the server could NOT verify (rejected, or timed out at 1.5 s) gets a PUBLIC answer — the marker survives a public «false» and a public «true»; only a server-confirmed member answer lifts it', async () => {
+  const storage = memStorage(), who = { m: C9B_ANA_NOTOKEN(), gen: 0 };
+  const s = c9bRig({ storage, who });
+  await c9bRestrict(s.real, ['u_ana']);
+  await s.api.sdkPayStatus();
+  assert.equal(c9bEntry(storage, 'u:u_ana').denied, true, 'premise: marked');
+  // (1) verification FAILS: her token is readable, sent, and rejected ⇒ the server answers the public «false»
+  who.m = { uid: 'u_ana', idToken: null, getIdToken: async () => C9_ANA_BADSIG };
+  const r1 = await s.api.sdkPayStatus();
+  assert.deepEqual(c9bAuth(s.srv.of('sdkPayStatus').at(-1)), [`Bearer ${C9_ANA_BADSIG}`], 'premise: a Bearer WAS sent');
+  assert.equal((await c9bStatus(s.real)(await s.srv.of('sdkPayStatus').at(-1))).json.auth, undefined, 'premise: the real wrapper did not confirm her');
+  assert.deepEqual(r1, { available: false, retry_after_s: 120, held: true }, '🔴 C9-20: a rejected Bearer\'s public «false» reaches her held');
+  assert.equal(c9bEntry(storage, 'u:u_ana').denied, true, '🔴 C9-20: a rejected Bearer never replaces the marker');
+  await s.real.db.ref('platform_config/sdk_pay').update({ admit_mode: 'open', admit_uids: null });   // the public answer is now «true»
+  assert.deepEqual(await s.api.sdkPayStatus(), { available: false, retry_after_s: 120, held: true }, '🔴 C9-20: a rejected Bearer\'s public «true» never reaches a marked member');
+  assert.equal(c9bEntry(storage, 'u:u_ana').denied, true, '🔴 C9-20: …and never clears the marker');
+  // (2) verification TIMES OUT: her real token, the verifier stalled past the 1.5 s deadline ⇒ the public answer (still «true»)
+  who.m = ANA; s.real.stallVerify(JWT, true);
+  const t0 = Date.now(); const r2 = await s.api.sdkPayStatus();
+  assert.ok(Date.now() - t0 >= 1400, 'premise: the server waited out its identity deadline');
+  assert.deepEqual(c9bAuth(s.srv.of('sdkPayStatus').at(-1)), [`Bearer ${JWT}`], 'premise: her valid Bearer WAS sent');
+  assert.deepEqual(r2, { available: false, retry_after_s: 120, held: true }, '🔴 C9-20: a timed-out verification\'s public «true» reaches her held');
+  assert.equal(c9bEntry(storage, 'u:u_ana').denied, true, '🔴 C9-20: a timed-out verification never replaces the marker');
+  // (3) only a CONFIRMED member answer lifts it
+  s.real.stallVerify(JWT, false); await c9bRestrict(s.real, ['u_ana']);
+  const ok = await s.api.sdkPayStatus();
+  assert.equal((await c9bStatus(s.real)(await s.srv.of('sdkPayStatus').at(-1))).json.auth, 'member', 'premise: the real wrapper confirmed her');
+  assert.equal(ok.available, true, 'her own answer');
+  assert.deepEqual([c9bEntry(storage, 'u:u_ana').available, 'denied' in c9bEntry(storage, 'u:u_ana')], [true, false], '🔴 C9-20: a server-confirmed answer replaces the marker');
+});
+
+test('C9-21 (Codex #748 P2, server): the status body says `auth: \'member\'` ONLY for a verified eligible member — never for a guest, a rejected or late Bearer, or the rid-less global read; it never carries the uid', async () => {
+  const real = c9bReal({ t: at(12) });
+  const get = async (headers, q = { restaurant_id: 'rid_a' }) => (await real.callHandler('sdkPayStatus', 'GET', headers, null, q)).json;
+  const ok = await get({ authorization: `Bearer ${JWT}` });
+  assert.equal(ok.auth, 'member', '🔴 C9-21: a verified member\'s answer is confirmed');
+  assert.ok(!JSON.stringify(ok).includes('u_ana'), '🔴 C9-21: the uid never goes out');
+  assert.equal((await get({})).auth, undefined, '🔴 C9-21: a guest is never confirmed');
+  assert.equal((await get({ authorization: `Bearer ${C9_ANA_BADSIG}` })).auth, undefined, '🔴 C9-21: a rejected Bearer is never confirmed');
+  assert.equal((await get({ authorization: `Bearer ${JWT}` }, {})).auth, undefined, '🔴 C9-21: the rid-less global read resolves no identity');
+  real.stallVerify(JWT, true);
+  assert.equal((await get({ authorization: `Bearer ${JWT}` })).auth, undefined, '🔴 C9-21: a late verification is never confirmed');
 });
 
 test('C9-9f: an UNMARKED member\'s public «true» is returned and NOT stored; a guest\'s answers are stored under `guest` as before', async () => {

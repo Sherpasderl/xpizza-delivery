@@ -50768,5 +50768,39 @@
   "kills_with": [
    "C9-18: a guest (no session) — no other credential on the status read"
   ]
+ },
+ {
+  "id": "c9b-10",
+  "slice": "c9b",
+  "label": "Codex #748: a Bearer SENT counts as hers (the server's confirmation dropped)",
+  "file": "../customer-app/capp-api.js",
+  "from": "      const own = !m || mine, marked",
+  "to": "      const own = !m || !!h, marked",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-20",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-20: a rejected Bearer's public «false» reaches her held"
+  ]
+ },
+ {
+  "id": "c9b-11",
+  "slice": "c9b",
+  "label": "Codex #748: the server confirms a member it never verified",
+  "file": "payments/sdk/endpoints.js",
+  "from": "    if (typeof uid === 'string') body = { ...body, auth: 'member' };\n",
+  "to": "    if (rid !== undefined) body = { ...body, auth: 'member' };\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-21",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-21: a guest is never confirmed"
+  ]
  }
 ]

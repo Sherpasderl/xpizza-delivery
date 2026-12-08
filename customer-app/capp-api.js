@@ -1136,15 +1136,17 @@
       const m = memberOf();
       const h = m ? await sdkHeaders(null, null) : null;
       if (!sameIdent(ident0, identNow()) || (m && m.moved)) return null;   // another identity now (or the SDK's user is not this member): nothing sent
-      const authed = !!h;
       const r = await sdkCall('GET', `${E.sdkPayStatus}?restaurant_id=${encodeURIComponent(cfg.restaurantId)}`, null, h || {});
       const a = !r.network && r.status === 200 && r.json && typeof r.json.available === 'boolean' && Number.isInteger(r.json.retry_after_s) ? { available: r.json.available, retry_after_s: r.json.retry_after_s } : null;   // `admission` (S-1) accepted, unused
       if (!sameIdent(ident0, identNow())) return null;   // C-9a: another identity now — not its answer (no answer: the UI keeps what it has)
       if (!a) return null;
+      // C-9b r2 (Codex #748 P2): an answer is HERS only when the server says it verified her (`auth: 'member'`) — a Bearer SENT is not enough:
+      // the server answers public on a rejected or late verification. Anything else is public and takes the marker path
+      const mine = r.json.auth === 'member';
       // a guest's answer, or the member's OWN, is stored (replacing any marker). A member's PUBLIC answer is never stored as hers: a «false»
       // marks her (fail closed); while marked, ANY public answer reaches her as «unavailable», held (no expiry at the UI); a public «true» for
       // an unmarked member is returned and not stored
-      const own = !m || authed, marked = !own && (a.available === false || sdkPayMarked(ident0.stamp));
+      const own = !m || mine, marked = !own && (a.available === false || sdkPayMarked(ident0.stamp));
       const store = own ? a : a.available === false ? { denied: true } : null;
       if (store) memoSdkPay(store, ident0);
       return marked ? { available: false, retry_after_s: a.retry_after_s, held: true } : a;

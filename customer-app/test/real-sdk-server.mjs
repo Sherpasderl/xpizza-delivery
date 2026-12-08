@@ -59,7 +59,9 @@ export function realSdkServer({ clock, members = {}, cards = {}, rids = [], pspS
   const db = makeHonestDb({ platform_config: { sdk_pay: { available: true, retry_after_s: 120, restaurants: Object.fromEntries(rids.map((r) => [r, true])) } }, customer_cards: seedCards }, { now: () => clock.t });
   const psp = makeFakePsp(pspScript);
   const decodedOf = (m) => (typeof m === 'string' ? { uid: m, customer: true } : { ...m });
-  const verifyIdToken = async (t) => { if (Object.prototype.hasOwnProperty.call(members, t)) return decodedOf(members[t]); throw new Error('auth_invalid'); };
+  // C-9b r2 (Codex #748): a stalled verifier (Firebase slow) — `stallVerify(token, true)`: that token's verification never settles
+  const stalled = new Set();
+  const verifyIdToken = async (t) => { if (stalled.has(t)) return new Promise(() => {}); if (Object.prototype.hasOwnProperty.call(members, t)) return decodedOf(members[t]); throw new Error('auth_invalid'); };
   const deps = { db, psp: makeAdapter(psp.impl), clock: () => clock.t, voidEligible: () => false, ppNamespace: 'sandbox', releaseResources: async () => {},
     goLive: async (dp, id) => { await db.ref(`orders/${id}/tracking_token`).set(`tok_${id.replace(/[^A-Za-z0-9]/g, '').slice(-12)}`); },
     verifyIdToken, isTombstoned: async (uid) => (await db.ref('deleted_uids/' + uid).once('value')).exists(), attributionUid, deadlineMs: 1500,
@@ -174,6 +176,7 @@ export function realSdkServer({ clock, members = {}, cards = {}, rids = [], pspS
     },
     expire: (uid, token) => CARDS.markExpired(deps, uid, createHash('sha256').update(token).digest('hex')),
     cardsNode: async (uid) => (await db.ref(`customer_cards/${uid}`).once('value')).val(),
+    stallVerify: (t, on) => { if (on) stalled.add(t); else stalled.delete(t); },
     callHandler: (name, method, headers, body, query) => viaHandler(name, method, headers, body, query),   // C-9b: a GET's query (sdkPayStatus's restaurant_id)
     holdNext: (name) => { let release; holds[name] = new Promise((r) => { release = r; }); return () => release(); },
     loseAfterCommit: (name) => { lose[name] = true; },

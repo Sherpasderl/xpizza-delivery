@@ -125,6 +125,10 @@ const TOKENS = ['idt_cust', 'idt_noncust', 'idt_tomb', 'idt_pend', 'idt_bad', 'i
     const st = await call(app.sdkPayStatus, { method: 'GET', headers: { Authorization: `Bearer ${t}` }, query: '?restaurant_id=x_pizza' });
     assert.strictEqual(st.status, 200, `premise — the status read answers (${t})`);
     assert.strictEqual(st.json.available, ELIGIBLE[t], `S1-4: a non-customer operator token is public (status, ${t})`);
+    // C-9b r2 (Codex #748 P2): the body says `auth: 'member'` only for a VERIFIED eligible member — a rejected (idt_bad), late (idt_hang),
+    // non-customer, tombstoned or pending token is answered public, unconfirmed; never the uid
+    assert.strictEqual(st.json.auth, ELIGIBLE[t] ? 'member' : undefined, `C9-21 (emulator): only a verified member is confirmed (${t})`);
+    assert.ok(!JSON.stringify(st.json).includes(OP), `C9-21 (emulator): the uid never goes out (${t})`);
     const b = sdkBody();
     const p = await call(app.placeSdkOrder, { body: b, headers: { Authorization: `Bearer ${t}` } });
     const admitted = p.status === 200 && !(p.json && p.json.outcome === 'unavailable');
@@ -133,6 +137,7 @@ const TOKENS = ['idt_cust', 'idt_noncust', 'idt_tomb', 'idt_pend', 'idt_bad', 'i
   // a guest (no credential at the status read) is public under the restriction; the operator alone is admitted
   const g = await call(app.sdkPayStatus, { method: 'GET', query: '?restaurant_id=x_pizza' });
   assert.deepStrictEqual([g.status, g.json.available, g.json.admission], [200, false, 'operator_only'], 'S1-4: a guest is public under the restriction');
+  assert.strictEqual(g.json.auth, undefined, 'C9-21 (emulator): a guest is never confirmed');
   ok('E-S1-4: the status read and the placement agree for every decoded state; a non-customer operator token is public on both');
 
   FINISHED = true;
