@@ -324,6 +324,15 @@ async function matrix(out, rid) {
     assertRealClock(`after ${rid} | ${dl} now on a ${wl} | ${method}`);   // the NEXT request sees real time
     out.cells[`${rid} | ${dl} now on a ${wl} | ${method}`] = { res, ...(await stored(nowBody.order_id)) };
   }
+  // a plain dish as a PICKUP paid by card (advisor 12-07): the order both founders can place while the pickup-only check of a
+  // DELIVERY order cannot be read — so each has an order priced and accepted through an outage
+  { const d = orderableDish(m); const cart = createCart(m); cart.inc(d.key); const s = serialize(cart, m);
+    for (const [wl, dow] of [['weekday', 3], ['weekend', 6]]) {
+      await clean(); const b = bodyOf(rid, 'online', s.items, s.items_text, { order_type: 'pickup' });
+      const res = await onDay(dow, () => post(app.chargeOnlineOrder, b, member()));
+      assertRealClock(`after ${rid} | plain pickup now on a ${wl} | online`);
+      out.cells[`${rid} | plain pickup now on a ${wl} | online`] = { res, ...(await stored(b.order_id)) };
+    } }
 }
 
 async function captureState(state) {

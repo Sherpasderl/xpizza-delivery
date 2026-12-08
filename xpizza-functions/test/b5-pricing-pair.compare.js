@@ -143,15 +143,25 @@ for (const st of ['today', 'populated', 'migrated', 'rolled_back', 'drift']) {
   assert.deepStrictEqual([statusOf(c['x_pizza | weekend-only now on a weekday | online']), err('x_pizza | weekend-only now on a weekday | online'), statusOf(c['x_pizza | weekend-only now on a weekend | online'])], [400, 'weekend_only', 200], 'premise: a weekend-only dish ordered for now is refused on a weekday and accepted on a weekend day'); }
 for (const h of HEALTHS) {
   const bst = base.states[`today@${h}`]; const BH = strip(bst); const names = Object.keys(BH);
-  assert.ok(names.length >= 24 && names.every((k) => / (scheduled|now on a) (weekday|weekend) \| (cash|online)$/.test(k)), `premise ${h}: the outage state holds the weekend matrix alone (${names.length} cells)`);
+  assert.ok(names.length >= 28 && names.every((k) => / (scheduled|now on a) (weekday|weekend) \| (cash|online)$/.test(k)), `premise ${h}: the outage state holds the weekend matrix alone (${names.length} cells)`);
   for (const [who, S, st] of [['base', bst, `today@${h}`], ['tip', tip.states[`today@${h}`], `today@${h}`], ['tip', tip.states[`migrated@${h}`], `migrated@${h}`]]) {
     const hm = S.meta.health; assert.ok(hm && hm.fault === h && hm.failed_reads >= 1, `premise ${who} ${st}: the planted outage was hit by the handlers (${JSON.stringify(hm)})`);
     if (h === 'gate_fail') assert.ok((hm.warned.menu_gates_read_failed || 0) >= 1, `premise ${who} ${st}: the gate reader saw its read fail (${JSON.stringify(hm.warned)})`);
     // the restriction is never OPEN in an outage: a weekend-only dish for a weekday is refused by every tree, in every outage
     for (const [cell, v] of Object.entries(S.cells)) if (/weekend-only (scheduled|now on a) weekday \| online$/.test(cell)) assert.ok(statusOf(v) >= 400, `🔴 DIFF-OUTAGE-OPEN ${who} ${st} | ${cell}: a weekend-only dish was accepted for a weekday during an outage (${statusOf(v)})`);
   }
-  // …and the outage is survivable: a real founder cart is priced and accepted through it (r1 §1(b): last-good / the mirror alone)
-  for (const rid of ['x_pizza', 'la_musa']) assert.strictEqual(statusOf(bst.cells[`${rid} | plain now on a weekend | cash`]), 200, `premise ${h} ${rid}: the base prices and accepts a plain order through this outage (${JSON.stringify(bst.cells[`${rid} | plain now on a weekend | cash`].res.json).slice(0, 160)})`);
+  // WHAT THE BASE DOES IN THIS OUTAGE (plan addendum A4, advisor 12-07) — asserted on the base, and the tip must equal it below:
+  //  · gate read fails / Firestore down: a DELIVERY order is refused, retryably, with exactly 503 menu_updating — its pickup-only
+  //    check cannot be read (catalog/pickup-backstop.js, fail closed); a PICKUP order is priced and accepted (from last-good, or
+  //    the mirror alone when Firestore is down) — r1 §1(b)'s cold-mirror premise holds for pickup;
+  //  · only the pointer read fails: delivery orders are accepted too.
+  { const bc = bst.cells; const ans = (k) => [statusOf(bc[k]), (bc[k].res.json && bc[k].res.json.error) || null];
+    const delivery = names.filter((k) => /\| plain (scheduled|now on a) (weekday|weekend) \| (cash|online)$/.test(k));
+    assert.strictEqual(delivery.length, 16, `premise ${h}: 8 plain delivery cells per founder (${delivery.length})`);
+    for (const k of delivery) assert.deepStrictEqual(ans(k), h === 'pointer_fail' ? [200, null] : [503, 'menu_updating'], `premise ${h} | ${k}: the base ${h === 'pointer_fail' ? 'accepts a delivery order' : 'refuses a delivery order retryably (its pickup-only check cannot be read)'}`);
+    for (const rid of ['x_pizza', 'la_musa']) for (const wl of ['weekday', 'weekend']) { const k = `${rid} | plain pickup now on a ${wl} | online`;
+      assert.deepStrictEqual(ans(k), [200, null], `premise ${h} | ${k}: the base prices and accepts a pickup order through this outage (${JSON.stringify(bc[k].res.json).slice(0, 160)})`);
+      assert.ok(bc[k].order && Number.isSafeInteger(bc[k].order.total_cents) && bc[k].order.total_cents > 0, `premise ${h} | ${k}: and stores it PRICED (${bc[k].order && bc[k].order.total_cents})`); } }
   for (const st of [`today@${h}`, `migrated@${h}`]) {
     const T = strip(tip.states[st]);
     assert.deepStrictEqual(Object.keys(T).sort(), names.slice().sort(), `${st}: the same cells`);
