@@ -3304,6 +3304,29 @@
   .pg .od .chip{justify-self:start}
   .pg .od .on{font-family:var(--disp);font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
   .pg .od .oa{font-family:var(--disp);font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;grid-column:3}
+  /* U2 «Disputar cargo» (MK-6 + crop Y6s2oRht): frame 3 rows open the order; MK-6's accent deadline; the form; the dispute */
+  .pg button.od{width:100%;background:none;border:0;border-bottom:1px solid var(--line2);font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+  .pg button.od:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+  .pg .ln .ls .due{color:var(--accent);font-weight:650}
+  .pg .dform{display:flex;flex-direction:column;gap:20px}
+  .pg .dform .lbl{font-size:11px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:var(--mute2)}
+  .pg .dform .lbl .dopt{text-transform:none;letter-spacing:0;font-weight:600;color:var(--mute2)}
+  .pg .dform .optrow{margin-bottom:0}
+  .pg .dform .fld textarea{min-height:96px}
+  .pg .phrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .pg .phname{font-size:13.5px;font-weight:650;min-width:0;overflow-wrap:anywhere}
+  .pg .dhint{font-size:12.5px;color:var(--mute)}
+  .pg .addph{position:relative;cursor:pointer}
+  .pg .addph input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+  .pg .dexp{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--mute);line-height:1.5;text-wrap:pretty}
+  .pg .dform .ferr{font-size:13px;line-height:1.5;text-wrap:pretty}
+  .pg .dbtns{display:flex;gap:10px;flex-wrap:wrap}
+  .pg .dstat .dst{display:block;font-family:var(--disp);font-size:16px;font-weight:800;letter-spacing:-.02em;margin-bottom:6px;text-wrap:balance}
+  .pg .dstat p,.pg .pgcard .dtext,.pg .pgcard .dreason{font-size:14px;line-height:1.5;text-wrap:pretty}
+  .pg .pgcard .dby{margin:0 0 6px}
+  .pg .pgcard .dnote{font-size:14px;line-height:1.5;color:var(--mute);margin:4px 0 6px;text-wrap:pretty;overflow-wrap:anywhere}
+  .pg .dev{margin:4px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:13.5px;line-height:1.45}
+  .pg .dnophoto{margin:10px 0 0}
   .pg .foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;flex-wrap:wrap}
   .pg .foot .fcnt{font-size:12.5px;color:var(--mute)}
   .pg .inv{margin-top:24px;background:var(--paper);color:var(--paper-ink);border:1px solid var(--paper-line);border-radius:14px;padding:28px 30px;max-width:720px}

@@ -34,10 +34,10 @@ const errOf = (status, body) => ({ ok: false, status, json: async () => body, te
 
 // the server: (fn, query) ⇒ the REAL core's answer for the signed-in uid; `fault[fn]` = 'fail' (transport) | 'hold' | a { status, body }
 function server(w) {
-  const srv = { w, uid: null, fault: {}, release: null, limit: {}, shape: {} };
+  const srv = { w, uid: null, fault: {}, release: null, limit: {}, shape: {}, put: 'ok', puts: [] };   // put: the signed PUT's outcome (U2)
   srv.handle = async (fn, query) => {
     if (srv.limit[fn]) query = { ...query, limit: String(srv.limit[fn]) };
-    if (!['pagosAccess', 'getPagos', 'getStatement', 'getStatementOrders', 'getFiscalDoc'].includes(fn)) return null;
+    if (!['pagosAccess', 'getPagos', 'getStatement', 'getStatementOrders', 'getFiscalDoc', 'getPagosOrder', 'getDisputeMine', 'openDispute', 'disputePhotoStart'].includes(fn)) return null;
     const f = srv.fault[fn]; delete srv.fault[fn];
     if (f === 'fail') throw new TypeError('Failed to fetch');
     if (f === 'hold') await new Promise((r) => { srv.release = r; });
@@ -92,10 +92,15 @@ async function page({ srv, uid = 'ownerX1', role = 'owner', live = true, cache =
     discover.fresh = new Promise((r) => { discover.release = (b) => r(okJson(E1(role, b))); });
   }
   globalThis.__branchesDirect = true;
+  // U2: the signed PUT (api.js putSigned, XMLHttpRequest for progress) — recorded; srv.put 'fail' ⇒ a network error
+  globalThis.XMLHttpRequest = class { constructor() { this.upload = {}; this.status = 0; this.h = {}; }
+    open(m, u) { this.m = m; this.u = u; } setRequestHeader(k, v) { this.h[k] = v; } abort() { if (this.onabort) this.onabort(); }
+    send(body) { srv.puts.push({ method: this.m, url: this.u, headers: this.h, size: body && body.size }); setTimeout(() => { if (srv.put === 'fail') this.onerror(); else { this.status = 200; this.onload(); } }, 0); } };
   const calls = installFetch(async (fn, query) => {
     if (fn === 'getMyBranches') return discover ? discover.fresh : okJson(E1(role, brand));
     if (fn === 'getBranchAvailability') return okJson({ branches: [] });
-    const r = await srv.handle(fn, query);
+    const last = calls[calls.length - 1];   // U2: a POST's JSON body is what the REAL core reads (installFetch records it)
+    const r = await srv.handle(fn, last && last.fn === fn && last.body ? last.body : query);
     return r || errOf(404, { error: 'not_found' });
   });
   const mods = await loadAll({ live });
@@ -247,7 +252,7 @@ test('[S10 REAL] frame 2 (PAID week): the timeline says «Pagado el …» with a
   assert.ok(!t.includes('El pago sale el '), 'paid ⇒ no send sentence in the lede');
 });
 
-test('[S10 REAL] frame 2 (a refund CHARGE, S10): «Podés disputar este cargo hasta el …» under the refund; NO «Disputar cargo» control until U2 exists (never a control that does nothing)', async () => {
+test('[S10 REAL] frame 2 (a refund CHARGE, S10) = MK-6 frame 1: «{branch} · Podés disputar hasta el …» (the accent segment) + «Disputar cargo»', async () => {
   const w = await WD.charge();
   const P = await page({ srv: server(w) });
   await P.signIn(); await P.open();
@@ -257,8 +262,12 @@ test('[S10 REAL] frame 2 (a refund CHARGE, S10): «Podés disputar este cargo ha
   assert.equal(P.host().querySelector('h1').textContent, `Semana ${rangeOf(w.W1)}`);
   assert.ok(h3s(P.host()).includes('Ajustes'));
   const t = P.text();
-  assert.ok(t.includes('Reembolso al cliente') && t.includes('Podés disputar este cargo hasta el '));
-  assert.equal(P.btn('Disputar cargo'), undefined);
+  const until = (await w.call('getStatement', { payee_id: WD.PAYEE, week_id: w.W1 }, 'ownerX1')).body.adjustments.find((a) => a.charge).charge.disputable_until;
+  assert.ok(t.includes('Reembolso al cliente') && !t.includes('Podés disputar este cargo'), 'Q-C: MK-6\'s line replaces the interim one');
+  const refund = [...P.host().querySelectorAll('.ln')].find((r) => r.querySelector('.lk').firstChild.textContent.startsWith('Reembolso al cliente'));
+  assert.equal(refund.querySelector('.ls .due').textContent, `Podés disputar hasta el ${PL.dayDate(until)}`, 'the accent deadline');
+  assert.ok(refund.querySelector('.ls').textContent.startsWith('X. Pizza · '), 'the branch first');
+  assert.ok(P.btn('Disputar cargo'), 'the action');
 });
 
 test('[S10 REAL] frame 3: «Ver pedidos» — day dividers from `days`, newest first (O-11), the «Efectivo» chips, no time of day (O-12), «Mostrando 2 de 2»; back returns to the week', async () => {
@@ -305,7 +314,8 @@ test('[S10 REAL] frame 2: a DISPUTED charge shows its state chip — «En revisi
     [...P.host().querySelectorAll('.wk')].find((r) => r.querySelector('.wr').textContent === rangeOf(w.W1)).click(); await settle(80);
     const c = P.host().querySelector('.acts .chip');
     assert.deepEqual([c.className.split(/\s+/).find((k) => ['sky', 'mint', 'rose', 'lav', 'neu'].includes(k)), c.textContent], want, `the ${outcome || 'open'} dispute's chip`);
-    assert.ok(!P.text().includes('Podés disputar este cargo'), 'a disputed charge never offers the window again');
+    assert.ok(!P.text().includes('Podés disputar'), 'a disputed charge never offers the window again');
+    assert.deepEqual([P.btn('Disputar cargo'), P.btn('Ver disputa')], [undefined, undefined], 'MK-6 frame 1: the chip alone on the statement');
   }
 });
 
@@ -683,4 +693,275 @@ test('[REAL 1cb32bbd9] Codex #764: an OLDER statement shape (no refund split fie
   delete srv.shape.getStatement;
   P.btn('Reintentar').click(); await settle(80);
   assert.ok(cardNamed(P, 'Resumen'), 'the current shape paints the statement');
+});
+
+// ══ U2 «Disputar cargo» (MK-6 GRkz4aKa + crop Y6s2oRht) — frames 1, 2, 3, 4a–c, 6 over the REAL S10 dispute cores ══════════════
+const weekOf1 = async (P, w) => { [...P.host().querySelectorAll('.wk')].find((r) => r.querySelector('.wr').textContent === rangeOf(w.W1)).click(); await settle(80); };
+const L300 = `L${NB}300.00`;
+const when = (ms) => `${PL.dayDate(ms)}, ${PL.at12(ms)}`;
+const noOf = async (w) => (await w.call('getStatement', { payee_id: WD.PAYEE, week_id: w.W1 }, 'ownerX1')).body.adjustments.find((a) => a.charge).order_no;   // the world's own number
+const mineOf = async (w) => (await w.call('getDisputeMine', { payee_id: WD.PAYEE, week_id: w.W1, charge_id: w.chargeId }, 'ownerX1')).body;
+async function toOrder(P, w) {   // frame 3 → frame 6: the refund week's branch orders, then the order row
+  await weekOf1(P, w); P.btn('Ver pedidos').click(); await settle(80);
+  P.host().querySelector('.od').click(); await settle(80);
+}
+async function toForm(P, w) { await weekOf1(P, w); P.btn('Disputar cargo').click(); await settle(60); }
+const radio = (P, text) => [...P.host().querySelectorAll('label.choice')].find((l) => l.textContent === text).querySelector('input');
+const pick = async (P, text) => { const r = radio(P, text); r.checked = true; r.dispatchEvent(new P.w.Event('change', { bubbles: true })); await settle(10); };
+const typeNote = async (P, v) => { const t = P.host().querySelector('textarea'); t.value = v; t.dispatchEvent(new P.w.Event('input', { bubbles: true })); await settle(10); };
+const choose = async (P, file) => { const i = P.host().querySelector('input[type=file]'); Object.defineProperty(i, 'files', { value: [file], configurable: true }); i.dispatchEvent(new P.w.Event('change', { bubbles: true })); await settle(10); };
+const fileOf = (P, type, size) => new P.w.File([new Uint8Array(size)], 'f', { type });
+const send = () => lastPage.btn('Enviar disputa');
+
+test('[S10 REAL] U2 frame 6 (the REFUND week): an order row opens the Pagos order detail (getPagosOrder) — «Pedido #N», NO «Total de comida» (the refund is not food: advisor 12-08), the refund row with MK-6\'s line + «Disputar cargo», «Detalle» = Pago only (Entregado waits for G2)', async () => {
+  const w = await WD.charge();
+  const P = await page({ srv: server(w) });
+  await P.signIn(); await P.open(); await toOrder(P, w);
+  assert.deepEqual(P.n('getPagosOrder').map((c) => [c.query.week_id, c.query.order_ref]), [[w.W1, 'H1']]);
+  assert.equal(P.host().querySelector('h1').textContent, `Pedido${NB}#${await noOf(w)}`);
+  const t = P.text();
+  const body = (await w.call('getPagosOrder', { payee_id: WD.PAYEE, week_id: w.W1, order_ref: 'H1' }, 'ownerX1')).body;
+  assert.ok(body.food_cents < 0, 'premise: in the refund week the REAL food_cents is the refund (negative)');
+  assert.ok(!t.includes('Total de comida'), 'a negative food_cents never sits under a food label');
+  assert.ok(!t.includes('Total del pedido'), 'never food under «Total del pedido» (G4)');
+  const row = [...P.host().querySelectorAll('.ln')].find((r) => r.textContent.startsWith('Reembolso al cliente'));
+  assert.ok(row.querySelector('.ls').textContent.startsWith(`Cargado en tu semana ${rangeOf(w.W1)} · Podés disputar hasta el `));
+  assert.ok(P.btn('Disputar cargo', row));
+  assert.ok(t.includes('Tarjeta en la app'), 'Detalle: Pago');
+  assert.ok(!t.includes('Entregado'), 'PREMISE (G2): no delivered_at yet ⇒ no «Entregado»');
+  assert.ok(!t.includes('Recibido') && !t.includes('Listo en cocina'), 'Q-A: Detalle shows ONLY Pago + Entregado');
+});
+
+test('[S10 REAL] U2 frame 2: the form — reasons (none chosen), «Enviar disputa» disabled until one is; the standard explanation; the order card (no free text from anyone)', async () => {
+  const w = await WD.charge();
+  const P = await page({ srv: server(w) });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  assert.equal(P.host().querySelector('h1').textContent, 'Disputar cargo');
+  const no = await noOf(w);
+  assert.equal(P.host().querySelector('.lede').textContent, `Reembolso al cliente · Pedido${NB}#${no} · −${L300}`);
+  assert.deepEqual([...P.host().querySelectorAll('label.choice')].map((l) => l.textContent), ['El pedido se entregó completo', 'El cliente recibió lo que pidió', 'Otro']);
+  assert.equal([...P.host().querySelectorAll('label.choice input')].some((i) => i.checked), false, 'none pre-selected');
+  assert.equal(send().disabled, true);
+  await pick(P, 'El pedido se entregó completo');
+  assert.equal(send().disabled, false);
+  const t = P.text();
+  for (const l of ['Sherpa revisa y responde en 48 horas con el motivo de la decisión.', 'Si no hay respuesta en 48 horas, la disputa se resuelve a tu favor.', 'Si ganás, se acredita en tu próximo estado de cuenta.']) assert.ok(t.includes(l), l);
+  assert.ok(t.includes('JPG o PNG') && t.includes('Agregar una foto'));
+  const card = [...P.host().querySelectorAll('.pgcard')].find((c) => c.querySelector('h3') && c.querySelector('h3').textContent === 'El pedido');
+  assert.ok(card.textContent.includes(`#${no}`) && card.textContent.includes('X. Pizza') && card.textContent.includes(L300), 'Pedido, Sucursal, Reembolsado');
+  assert.ok(card.textContent.includes('Sin foto de entrega (aún no disponible)'));
+  assert.ok(!card.textContent.includes('Total del pedido') && !card.textContent.includes('Motivo del cliente'), 'PREMISE (G4, G1): not served yet ⇒ not drawn');
+});
+
+test('[S10 REAL] U2 frame 2 review-bound (no delivery stamp): the two-line explanation, no 48-hour promise', async () => {
+  const w = await WD.charge({ stamp: false });
+  const P = await page({ srv: server(w) });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  const t = P.text();
+  assert.ok(t.includes('Sherpa revisa la entrega de este pedido; te avisamos la decisión.'));
+  assert.ok(!t.includes('48 horas'));
+});
+
+test('[S10 REAL] U2 «Otro»: the note is required — «Nota» loses «opcional», «Enviar disputa» waits for text', async () => {
+  const w = await WD.charge();
+  const P = await page({ srv: server(w) });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await pick(P, 'Otro');
+  assert.equal(send().disabled, true);
+  assert.ok(!P.host().querySelector('.lbl.note').textContent.includes('opcional'));
+  await typeNote(P, '  ');
+  assert.equal(send().disabled, true, 'blank is not a note');
+  await typeNote(P, 'Salió completo.');
+  assert.equal(send().disabled, false);
+  assert.equal(P.host().querySelector('textarea').maxLength, 500);
+});
+
+test('[S10 REAL] U2 submit: the REAL open with exactly the form\'s body ⇒ frame 3 «En revisión» + «Respuesta antes del {decide_by}» + what you sent; back to the week: the row is chip-only now', async () => {
+  const w = await WD.charge();
+  const P = await page({ srv: server(w) });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await pick(P, 'Otro'); await typeNote(P, ' Salió completo. ');
+  send().click(); send() && send().click(); await settle(120);
+  assert.equal(P.n('openDispute').length, 1, 'one open for a double click');
+  assert.deepEqual(P.n('openDispute')[0].body, { payee_id: WD.PAYEE, week_id: w.W1, charge_id: w.chargeId, reason_code: 'other', note: 'Salió completo.' });
+  const m = await mineOf(w);
+  assert.equal(P.host().querySelector('h1').textContent, `Disputa · Pedido${NB}#${await noOf(w)}`);
+  assert.equal(P.host().querySelector('.lede').textContent, `Reembolso al cliente · −${L300} · Semana ${rangeOf(w.W1)}`);
+  const t = P.text();
+  assert.ok(t.includes('En revisión') && t.includes(`Respuesta antes del ${when(m.decide_by)}`));
+  assert.ok(t.includes('Lo que enviaste') && t.includes('«Salió completo.»') && t.includes(`Enviada el ${when(m.opened_at)}`));
+  assert.ok(!t.includes('por el'), 'PREMISE (G3): no opened_role yet ⇒ no «por …»');
+  P.host().querySelector('.back').click(); await settle(80);
+  assert.equal(P.host().querySelector('h1').textContent, `Semana ${rangeOf(w.W1)}`);
+  assert.equal(P.host().querySelector('.acts .chip').textContent, 'En revisión');
+  assert.equal(P.btn('Disputar cargo'), undefined);
+});
+
+test('[S10 REAL] U2 photo: start (the REAL disputePhotoStart) ⇒ the signed PUT to its disputes/ URL with its headers ⇒ the open names the upload', async () => {
+  const w = await WD.charge();
+  const srv = server(w);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await pick(P, 'El pedido se entregó completo');
+  await choose(P, fileOf(P, 'image/png', 1200));
+  send().click(); await settle(150);
+  const st = P.n('disputePhotoStart');
+  assert.equal(st.length, 1);
+  assert.deepEqual([st[0].body.contentType, st[0].body.bytes], ['image/png', 1200]);
+  assert.match(st[0].body.op_id, /^[A-Za-z0-9_-]{8,64}$/);
+  assert.equal(srv.puts.length, 1);
+  assert.match(srv.puts[0].url, new RegExp(`^https://storage\\.googleapis\\.com/${WD.BUCKET.replace(/\./g, '\\.')}/disputes/`));
+  assert.equal(srv.puts[0].headers['x-goog-if-generation-match'], '0', 'every signed header is sent');
+  assert.equal(srv.puts[0].size, 1200);
+  const op = P.n('openDispute');
+  assert.equal(op.length, 1); assert.equal(typeof op[0].body.photo_upload_id, 'string');
+});
+
+test('[S10 REAL] U2 photo picked: a type or size the server refuses is refused on pick, with MK-6 words (never looser, never stricter)', async () => {
+  const w = await WD.charge();
+  const P = await page({ srv: server(w) });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await pick(P, 'El pedido se entregó completo');
+  await choose(P, fileOf(P, 'image/gif', 10));
+  assert.ok(P.text().includes('La foto tiene que ser JPG o PNG.'));
+  assert.equal(send().disabled, true);
+  await choose(P, fileOf(P, 'image/webp', 10));
+  assert.ok(!P.text().includes('La foto tiene que ser'), 'webp: accepted silently, as the server does');
+  assert.equal(send().disabled, false);
+  P.btn('Quitar').click(); await settle(10);
+  assert.equal(P.host().querySelector('.phname'), null, 'removed');
+});
+
+test('[S10 REAL] U2 the photo PUT fails: «No pudimos subir la foto» — nothing is opened without the chosen photo; retry sends again', async () => {
+  const w = await WD.charge();
+  const srv = server(w); srv.put = 'fail';
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await pick(P, 'El pedido se entregó completo');
+  await choose(P, fileOf(P, 'image/jpeg', 50));
+  send().click(); await settle(150);
+  assert.ok(P.text().includes('No pudimos subir la foto') && P.text().includes('Intentá de nuevo o enviá la disputa sin foto.'));
+  assert.equal(P.n('openDispute').length, 0);
+  srv.put = 'ok';
+  send().click(); await settle(150);
+  assert.equal(P.n('openDispute').length, 1);
+  assert.equal(P.n('disputePhotoStart').length, 2, 'a new upload per attempt');
+});
+
+test('[S10 REAL] U2 the open fails in transport: «No pudimos enviar tu disputa», the form keeps what was typed', async () => {
+  const w = await WD.charge();
+  const srv = server(w);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await pick(P, 'Otro'); await typeNote(P, 'Salió completo.');
+  srv.fault.openDispute = 'fail';
+  send().click(); await settle(100);
+  assert.ok(P.text().includes('No pudimos enviar tu disputa') && P.text().includes('Revisá tu conexión e intentá de nuevo.'));
+  assert.equal(P.host().querySelector('textarea').value, 'Salió completo.');
+  assert.equal(radio(P, 'Otro').checked, true);
+});
+
+test('[S10 REAL] U2 the window closes while the form is open: the REAL 409 ⇒ «El plazo para disputar este cargo venció.»', async () => {
+  const w = await WD.charge();
+  const P = await page({ srv: server(w) });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await pick(P, 'El pedido se entregó completo');
+  const until = (await w.call('getStatement', { payee_id: WD.PAYEE, week_id: w.W1 }, 'ownerX1')).body.adjustments.find((a) => a.charge).charge.disputable_until;
+  w.c.t = until + 1;
+  send().click(); await settle(100);
+  assert.ok(P.text().includes('El plazo para disputar este cargo venció.'));
+});
+
+test('[S10 REAL] U2 disputed meanwhile (another tab): the REAL 409 already_disputed ⇒ that dispute\'s detail, no message', async () => {
+  const w = await WD.charge();
+  const P = await page({ srv: server(w) });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await w.open();
+  await pick(P, 'Otro'); await typeNote(P, 'x');
+  send().click(); await settle(120);
+  assert.equal(P.host().querySelector('h1').textContent, `Disputa · Pedido${NB}#${await noOf(w)}`);
+  assert.ok(P.text().includes('El pedido se entregó completo'), 'the dispute that exists (the other tab\'s reason)');
+});
+
+test('[S10 REAL] U2 rate limited (429): «Hiciste muchos intentos seguidos. Probá de nuevo en unos minutos.»', async () => {
+  const w = await WD.charge();
+  const srv = server(w);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await pick(P, 'El pedido se entregó completo');
+  srv.fault.openDispute = { status: 429, body: { error: 'rate_limited' } };
+  send().click(); await settle(100);
+  assert.ok(P.text().includes('Hiciste muchos intentos seguidos. Probá de nuevo en unos minutos.'));
+});
+
+test('[S10 REAL] U2 frames 4a–c from frame 6\'s «Ver disputa»: Ganada / No aprobada / Vencida — the chip, the card, the decision\'s fixed sentence, the evidence list (never the admin note)', async () => {
+  for (const [kind, chipText, title, sentence] of [
+    ['won', 'Ganada', 'Se acredita en tu próximo estado de cuenta', 'La evidencia del pedido respalda tu disputa.'],
+    ['lost', 'No aprobada', `El cargo de ${L300} se mantiene`, 'Se confirmó que faltó un producto en el pedido.'],
+    ['sla', 'Vencida: ganada por el restaurante', 'Se acredita en tu próximo estado de cuenta', 'Pasaron 48 horas sin una decisión de Sherpa, así que la disputa se resolvió a tu favor.']]) {
+    const w = await WD.charge(); const id = await w.open();
+    if (kind === 'won') await w.decide(id, 'won', 'evidence_supports_restaurant');
+    if (kind === 'lost') await w.decide(id, 'lost', 'missing_item_confirmed');
+    if (kind === 'sla') await w.worker((await mineOf(w)).decide_by + 6 * 60000);
+    const P = await page({ srv: server(w) });
+    await P.signIn(); await P.open(); await toOrder(P, w);
+    P.btn('Ver disputa').click(); await settle(100);
+    const t = P.text();
+    assert.equal(P.host().querySelector('.top .chip').textContent, chipText, kind);
+    assert.ok(t.includes(title) && t.includes(sentence), `${kind}: card + sentence`);
+    assert.equal(t.includes('Evidencia revisada'), kind !== 'sla', `${kind}: the evidence list only for a Sherpa decision`);
+    if (kind === 'sla') assert.ok(t.includes(`Automática · ${when((await mineOf(w)).decide_by)}`));
+    else assert.ok(t.includes(`Sherpa · ${when((await mineOf(w)).decided_at)}`));
+  }
+});
+
+test('[S10 REAL] U2 the dispute detail fails to load: «No pudimos cargar la disputa» + Reintentar recovers', async () => {
+  const w = await WD.charge(); await w.open();
+  const srv = server(w);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await toOrder(P, w);
+  srv.fault.getDisputeMine = 'fail';
+  P.btn('Ver disputa').click(); await settle(80);
+  assert.ok(P.text().includes('No pudimos cargar la disputa') && P.text().includes('Revisá tu conexión e intentá de nuevo.'));
+  P.btn('Reintentar').click(); await settle(80);
+  assert.ok(P.text().includes('Lo que enviaste'));
+});
+
+test('[S10 REAL] U2 the order detail fails to load: «No pudimos cargar el pedido» + Reintentar recovers', async () => {
+  const w = await WD.charge();
+  const srv = server(w);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await weekOf1(P, w); P.btn('Ver pedidos').click(); await settle(80);
+  srv.fault.getPagosOrder = 'fail';
+  P.host().querySelector('.od').click(); await settle(80);
+  assert.ok(P.text().includes('No pudimos cargar el pedido'));
+  P.btn('Reintentar').click(); await settle(80);
+  assert.ok(h3s(P.host()).includes('Ajustes') && P.btn('Disputar cargo'), 'the refund week\'s order, loaded');
+});
+
+test('[S10 REAL] U2 access lost while sending: the REAL 403 ⇒ the access check ⇒ «No tenés acceso a Pagos», zero money', async () => {
+  const w = await WD.charge();
+  const srv = server(w);
+  const P = await page({ srv, uid: 'mgrPay1', role: 'manager' });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await pick(P, 'El pedido se entregó completo');
+  srv.uid = 'mgrNo01';
+  send().click(); await settle(150);
+  assert.ok(P.text().includes('No tenés acceso a Pagos'));
+  assert.equal(money(P), false);
+});
+
+test('[S10 REAL] U2 frame 6 (the SALE week): «Total de comida» = the order\'s own food_cents (> 0); no «Ajustes» card when the order has none', async () => {
+  const w = await WD.charge();
+  const P = await page({ srv: server(w) });
+  await P.signIn(); await P.open();
+  const sale = [...P.host().querySelectorAll('.wk')].find((r) => r.querySelector('.wr').textContent !== rangeOf(w.W1));
+  assert.ok(sale, 'premise: the sale week is listed');
+  sale.click(); await settle(80);
+  P.btn('Ver pedidos').click(); await settle(80);
+  P.host().querySelector('.od').click(); await settle(80);
+  const food = [...P.host().querySelectorAll('.ln')].find((r) => r.querySelector('.lk').firstChild.textContent === 'Total de comida');
+  assert.ok(food, '«Total de comida»');
+  assert.equal(food.querySelector('.lv').textContent, L300);
+  assert.ok(!h3s(P.host()).includes('Ajustes'), 'no adjustments ⇒ no card');
 });

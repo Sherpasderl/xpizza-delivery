@@ -223,31 +223,21 @@ test('[S10 REAL] adjustments: an owner adjustment (kind other) reads «Ajuste»,
   const w = await WD.base({ setup: async (db) => { for (const n of [1, 2]) await OPS.createOp(db, 'adjustment', `A${n}`, adj(n)); } });
   const st = await ok(w, 'getStatement', { week_id: W });
   const rows = st.adjustments.map((a) => P.adjustmentRow(a, w.c.t));
-  assert.deepEqual(rows.map((x) => [x.kind, x.label, x.disputable, x.sub]), [['other', 'Ajuste', false, ''], ['other', 'Ajuste', false, '']]);
+  assert.deepEqual(rows.map((x) => [x.kind, x.label, x.sub]), [['other', 'Ajuste', ''], ['other', 'Ajuste', '']]);
   for (const [i, a] of st.adjustments.entries()) assert.equal(rows[i].value, P.signed2(a.amount_cents));
   const m = P.summaryLines(st.summary);
   assert.ok(m.lines.some((l) => l.key === 'adjustments' && l.sub === `2${NB}movimientos, detalle más abajo`));
   assert.equal(m.lines.reduce((a, l) => a + l.cents, 0), st.summary.total_cents);
 });
 
-test('[S10 REAL] charge (S10): a refund charge ⇒ «Podés disputar este cargo hasta el …» + the action until disputable_until (inclusive); its commission reversal has none; once disputed ⇒ «En revisión», no action', async () => {
+test('[S10 REAL] charge (S10): a refund charge row keeps its label and signed value; its window, chip and action are disputa-logic\'s (U2, one source) — never the interim «Podés disputar este cargo …»', async () => {
   const w = await WD.charge();
   const st = await ok(w, 'getStatement', { week_id: w.W1 });
-  const ref = st.adjustments.find((a) => a.kind === 'refund_charge'); const rev = st.adjustments.find((a) => a.kind === 'commission_reversal');
+  const ref = st.adjustments.find((a) => a.kind === 'refund_charge');
   assert.equal(ref.charge.charge_id, w.chargeId, 'premise: the REAL charge field');
-  assert.equal(rev.charge, null, 'premise: only the refund is a charge');
-  const until = ref.charge.disputable_until;
   const a = P.adjustmentRow(ref, w.c.t);
-  assert.deepEqual([a.label, a.value, a.disputable, a.sub, a.dispute], [`Reembolso al cliente · Pedido${NB}#${ref.order_no}`, P.signed2(ref.amount_cents), true, `Podés disputar este cargo hasta el ${P.dayDate(until)}.`, null]);
-  assert.equal(P.adjustmentRow(ref, until).disputable, true, 'the window closes AFTER disputable_until (the open\'s own `t > until`)');
-  assert.deepEqual([P.adjustmentRow(ref, until + 1).disputable, P.adjustmentRow(ref, until + 1).sub], [false, ''], 'the window closed');
-  assert.deepEqual([P.adjustmentRow(rev, w.c.t).disputable, P.adjustmentRow(rev, w.c.t).sub], [false, '']);
-  await w.open();
-  const d = (await ok(w, 'getStatement', { week_id: w.W1 })).adjustments.find((x) => x.kind === 'refund_charge');
-  assert.equal(d.charge.dispute.state, 'pending', 'premise: the REAL open');
-  const b = P.adjustmentRow(d, w.c.t);
-  assert.deepEqual([b.disputable, b.sub, b.dispute], [false, '', { state: 'pending', text: 'En revisión' }]);
-  assert.equal(P.adjustmentRow({ ...d, charge: { ...d.charge, dispute: { ...d.charge.dispute, state: 'odd' } } }, w.c.t).dispute, null, 'an unknown state draws nothing (pure guard)');
+  assert.deepEqual([a.label, a.value, a.sub], [`Reembolso al cliente · Pedido${NB}#${ref.order_no}`, P.signed2(ref.amount_cents), '']);
+  assert.deepEqual(['disputable', 'dispute'].filter((k) => k in a), [], 'no second dispute-window source');
 });
 
 test('[S10 REAL] branch orders (S8b): the method chip, no time (O-12); day dividers from the WHOLE week, newest first (O-11); the lede from the totals', async () => {

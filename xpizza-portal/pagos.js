@@ -9,12 +9,13 @@
 import { registerView } from './shell.js';
 import { token } from './auth.js';
 import { el, svg, button } from './ops-dom.js';
-import { pagosAccessRaw, getPagosRaw, getStatementRaw, getStatementOrdersRaw, getFiscalDocRaw } from './api.js';
+import { pagosAccessRaw, getPagosRaw, getStatementRaw, getStatementOrdersRaw, getFiscalDocRaw, getPagosOrderRaw, getDisputeMineRaw, openDisputeRaw,
+  disputePhotoStartRaw, putSigned } from './api.js';
 import * as P from './pagos-logic.js';
+import * as D from './disputa-logic.js';
 
 import { PAGOS_LIVE } from './pagos-flag.js';
 export { PAGOS_LIVE };
-const OPEN_DISPUTE = null;   // U2 (S10): the «Disputar cargo» form; null ⇒ the action is not drawn
 const NAV_ICON = 'M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM12 9.4a2.6 2.6 0 1 0 0 5.2a2.6 2.6 0 1 0 0-5.2M7 12h.01M17 12h.01';
 const I = Object.freeze({
   check: ['M5 12l5 5 9-10'], chev: ['M9 6l6 6-6 6'], back: ['M15 5l-7 7 7 7'], down: ['M6 9l6 6 6-6'],
@@ -36,6 +37,8 @@ const S = {
   payee: null,           // Codex #753 P2-2: the ONE payee whose brand_ids hold brandId (owner 12-08); 0 or 2+ ⇒ the no-access screen
   list: null, listAt: null, stale: false, listErr: false, more: false, older: [],
   page: 'list', week: null, stmt: null, stmtErr: null, adjMore: [], carMore: [], ncMore: [], branch: null, orders: null, ordersErr: null, doc: null, docView: null, docErr: null,
+  order: null,           // U2 frame 6: { o (the frame-3 row), body (getPagosOrder) | null, err }
+  dsp: null,             // U2 frames 2–4: { ctx (the charge), mine (getDisputeMine) | null, err, form }
   took: new Map(),       // #753 P2-4: page key ⇒ the ONE request that owns it (a double click never asks or appends twice)
 };
 const now = () => Date.now();
@@ -49,7 +52,7 @@ function cacheWipe(uid) { if (!uid) return; try { for (let i = sessionStorage.le
 // #753 P1: every in-memory figure, in ONE place — a denial, a sign-out and a new user all clear it (sessionStorage is cacheWipe's)
 function wipeMoney() {
   Object.assign(S, { payee: null, list: null, listAt: null, stale: false, listErr: false, more: false, older: [], page: 'list', week: null, stmt: null, stmtErr: null,
-    adjMore: [], carMore: [], ncMore: [], branch: null, orders: null, ordersErr: null, doc: null, docView: null, docErr: null, took: new Map() });
+    adjMore: [], carMore: [], ncMore: [], branch: null, orders: null, ordersErr: null, doc: null, docView: null, docErr: null, order: null, dsp: null, took: new Map() });
 }
 function reset() { S.gen += 1; S.access = null; wipeMoney(); }
 // Codex #758: every money field belongs to the BOUND payee (the brand's one payee). Money is painted only after this mount's access said
@@ -162,6 +165,68 @@ async function openDoc(d) {
   if (!ok() || S.doc !== d) return;
   if (r.kind === 'ok') { S.docView = P.fiscalDocView(r.body); if (!S.docView) S.docErr = 'error'; } else if (r.kind === 'denied') return loadAccess(); else S.docErr = r.kind;
   paint();
+}
+// ── U2 «Disputar cargo» (MK-6 GRkz4aKa + crop Y6s2oRht): frame 6 (the Pagos order), 2 (the form), 3/4a–c (the dispute) ──────────────
+// ctx: ONE charge — { weekId (the week it was charged in), chargeId, reviewBound, label, value, amount, orderNo, branch, range, origin }
+const branchName = (rid) => { const b = S.stmt && Array.isArray(S.stmt.branches) ? S.stmt.branches.find((x) => x && x.rid === rid) : null; return b && typeof b.name === 'string' ? b.name : ''; };
+function chargeCtx(a, origin, branch) {
+  const ar = P.adjustmentRow({ ...a, order_no: null }, now());
+  const weekId = typeof a.week_id === 'string' ? a.week_id : S.week.week_id;
+  return { weekId, chargeId: a.charge.charge_id, reviewBound: a.charge.review_bound === true, label: ar.label, value: ar.value, amount: a.amount_cents,
+    orderNo: Number.isSafeInteger(a.order_no) ? a.order_no : S.order && S.order.body ? S.order.body.order_no : null, branch, range: rangeOfWeek(weekId), origin };
+}
+async function openOrder(o) {
+  S.page = 'order'; S.order = { o, body: null, err: null }; paint();
+  const ok = alive(); const mine = S.order; const w = S.week;
+  const r = P.readState(await safe(() => getPagosOrderRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, orderRef: o.order_ref, token })));
+  if (!ok() || S.order !== mine) return;
+  if (r.kind === 'ok') mine.body = r.body; else if (r.kind === 'denied') return loadAccess(); else mine.err = r.kind;
+  paint();
+}
+function openForm(ctx) {
+  S.page = 'dform'; S.dsp = { ctx, mine: null, err: null, form: { reason: null, note: '', photo: null, photoErr: null, err: null, busy: false } }; paint();
+}
+async function openView(ctx) {
+  S.page = 'dview'; S.dsp = { ctx, mine: null, err: null, form: null }; paint();
+  const ok = alive(); const mine = S.dsp;
+  const r = P.readState(await safe(() => getDisputeMineRaw({ payeeId: S.payee.payee_id, weekId: ctx.weekId, chargeId: ctx.chargeId, token })));
+  if (!ok() || S.dsp !== mine) return;
+  if (r.kind === 'ok') mine.mine = r.body; else if (r.kind === 'denied') return loadAccess(); else mine.err = r.kind;
+  paint();
+}
+// back to where the charge was opened, re-read (its row now carries the dispute's chip)
+const backTo = (ctx) => (ctx.origin === 'order' ? openOrder(S.order.o) : openWeek(S.week));
+const opId = () => { const a = new Uint8Array(12); globalThis.crypto.getRandomValues(a); return Array.from(a, (b) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[b & 63]).join(''); };
+const SEND_FAIL = ['No pudimos enviar tu disputa', 'Revisá tu conexión e intentá de nuevo.'];
+const PHOTO_FAIL = ['No pudimos subir la foto', 'Intentá de nuevo o enviá la disputa sin foto.'];
+// ONE submit at a time; the photo (if chosen) is uploaded first and nothing is opened without it
+async function submitDispute() {
+  const d = S.dsp; const f = d && d.form;
+  if (!f || f.busy || f.photoErr) return;
+  const c = D.formCheck({ reason: f.reason, note: f.note, photo: f.photo });
+  if (!c.ok) return;
+  f.busy = true; f.err = null; paint();
+  const ok = alive(); const ctx = d.ctx; const payeeId = S.payee.payee_id;
+  const fail = (msg) => { f.busy = false; f.err = msg; paint(); };
+  let photoUploadId = null;
+  if (f.photo) {
+    const st = P.readState(await safe(() => disputePhotoStartRaw({ payeeId, weekId: ctx.weekId, chargeId: ctx.chargeId, opId: opId(), contentType: f.photo.type, bytes: f.photo.size, token })));
+    if (!ok() || S.dsp !== d) return;
+    if (st.kind === 'denied') return loadAccess();
+    if (st.kind !== 'ok' || typeof st.body.upload_id !== 'string') return fail(PHOTO_FAIL);
+    try { await putSigned(st.body, f.photo, { prefix: 'disputes/' }); } catch (_) { if (ok() && S.dsp === d) fail(PHOTO_FAIL); return; }
+    if (!ok() || S.dsp !== d) return;
+    photoUploadId = st.body.upload_id;
+  }
+  const r = await safe(() => openDisputeRaw({ payeeId, weekId: ctx.weekId, chargeId: ctx.chargeId, reasonCode: c.body.reason_code, note: c.body.note || null, photoUploadId, token }));
+  if (!ok() || S.dsp !== d) return;
+  const err = r && r.body && typeof r.body.error === 'string' ? r.body.error : null;
+  if (r && r.status === 200) return openView(ctx);
+  if (r && r.status === 403) return loadAccess();
+  if (r && r.status === 409 && err === 'already_disputed') return openView(ctx);   // NEW COPY 3: no message, that dispute's detail
+  if (r && r.status === 409 && err === 'window_closed') return fail(['El plazo para disputar este cargo venció.', null]);
+  if (r && r.status === 429) return fail(['Hiciste muchos intentos seguidos. Probá de nuevo en unos minutos.', null]);
+  return fail(SEND_FAIL);
 }
 const go = (page) => { S.page = page; paint(); };
 
@@ -291,16 +356,16 @@ function frameWeek() {   // MK-5 frame 2
   const br = P.branchRows(st.branches);
   if (br.length) { const c = card('Por sucursal'); for (const b of br) { const r = el('div', 'br'); const n = el('div'); n.append(el('span', 'bn', b.name), el('span', 'bs', b.sub)); r.append(n, el('span', 'ba', b.amount)); if (b.orders > 0) r.append(act('Ver pedidos', () => openBranch(b))); c.append(r); } L.append(c); }
   // Ajustes
-  const adjAll = [...(st.adjustments || []), ...S.adjMore.flatMap((p) => p.rows)].map((a) => P.adjustmentRow(a, now())).filter(Boolean);
-  if (adjAll.length) {
+  const adjRaw = [...(st.adjustments || []), ...S.adjMore.flatMap((p) => p.rows)];
+  if (adjRaw.some((a) => P.adjustmentRow(a, now()))) {
     const c = card('Ajustes', P.signed2(st.summary ? st.summary.adjustments_cents : null));
-    for (const a of adjAll) {
-      let extra = null;
-      // the dispute state chip (S10); «Disputar cargo» opens U2's form (MK-6) — U2 is built with S10, so until then NO action is drawn
-      // (never a control that does nothing)
-      if (a.dispute) { extra = el('div', 'acts'); extra.append(chip(a.dispute.state === 'won' ? 'mint' : a.dispute.state === 'lost' ? 'rose' : 'sky', a.dispute.text)); }
-      if (a.disputable && OPEN_DISPUTE) { extra = extra || el('div', 'acts'); extra.append(act('Disputar cargo', () => OPEN_DISPUTE(a))); }
-      c.append(ln(a.label, a.sub, a.value, a.neg ? 'neg' : a.pos ? 'pos' : '', extra));
+    for (const raw of adjRaw) {
+      const a = P.adjustmentRow(raw, now());
+      if (!a) continue;
+      // MK-6 frame 1: a charged row carries its dispute state (chip alone) or, while open, «Disputar cargo»
+      const dr = raw.charge ? D.statementRow(raw.charge, { branch: branchName(raw.rid), deliveredAt: raw.delivered_at, now: now() }) : null;
+      if (!dr) { c.append(ln(a.label, a.sub, a.value, a.neg ? 'neg' : a.pos ? 'pos' : '')); continue; }
+      c.append(disputeLn(a, dr, () => openForm(chargeCtx(raw, 'week', branchName(raw.rid))), null));
     }
     const next = S.adjMore.length ? S.adjMore[S.adjMore.length - 1].next : st.adjustments_next_cursor;
     if (typeof next === 'string') c.append(button('btn ghost more', 'Ver más ajustes', () => morePart('adjustments', next, 'adjMore')));
@@ -357,7 +422,9 @@ function frameOrders() {   // MK-5 frame 3
   }
   box.append(top(`Pedidos · ${b.name}`, P.ordersLede(w.range, S.orders)));
   const rows = P.sortOrders(S.orders.rows.map(P.orderRow));
-  const row = (o) => { const r = el('div', 'od'); r.append(el('span', 'on', o.no)); if (o.method) r.append(chip(o.method.tone, o.method.text)); r.append(el('span', 'oa', o.amount)); return r; };
+  // U2: a row opens the Pagos order detail (MK-6 frame 6, Q-A)
+  const rawOf = (o) => S.orders.rows.find((x) => x && x.order_ref === o.order_ref);   // frame 6 reads the server's row (order_no, at)
+  const row = (o) => { const r = button('od', null, () => openOrder(rawOf(o))); r.append(el('span', 'on', o.no)); if (o.method) r.append(chip(o.method.tone, o.method.text)); r.append(el('span', 'oa', o.amount)); return r; };
   const groups = P.dayGroups(S.orders.days, rows);
   if (groups) for (const g of groups) { const d = el('div', 'day', g.label); if (g.sub) d.append(el('span', null, g.sub)); box.append(d, ...g.rows.map(row)); }
   else box.append(...rows.map(row));
@@ -388,6 +455,149 @@ function frameFactura() {   // MK-5 frame 4 (+ crop Sezq8Zm8: per-branch lines, 
   return box;
 }
 
+// a charged «Ajustes» row (frames 1 and 6): the sub-line, MK-6's accent deadline, the chip, the action, or the muted «Plazo … vencido»
+function disputeLn(a, dr, onDispute, onView) {
+  const extra = document.createDocumentFragment();
+  if (dr.sub || dr.due) { const s = el('span', 'ls', dr.sub); if (dr.due) { if (dr.sub) s.append(document.createTextNode(' · ')); s.append(el('span', 'due', dr.due)); } extra.append(s); }
+  if (dr.closed) extra.append(el('span', 'ls', dr.closed));
+  if (dr.chip || dr.action) {
+    const acts = el('div', 'acts');
+    if (dr.chip) acts.append(chip(dr.chip.tone, dr.chip.text));
+    if (dr.action === 'dispute' && onDispute) acts.append(act('Disputar cargo', onDispute));
+    if (dr.action === 'view' && onView) acts.append(act('Ver disputa', onView));
+    extra.append(acts);
+  }
+  return ln(a.label, '', a.value, a.neg ? 'neg' : a.pos ? 'pos' : '', extra);
+}
+function frameOrder() {   // MK-6 frame 6 — the Pagos order detail (Q-A): food (sale week only), «Ajustes», «Detalle» = Pago (+ Entregado: G2)
+  const o = S.order.o; const b = S.branch; const body = S.order.body;
+  const box = el('div');
+  box.append(back(`Pedidos · ${b.name}`, () => go('orders')));
+  const title = P.orderLabel(o.order_no) || 'Pedido';
+  if (!body) {
+    box.append(top(title));
+    if (S.order.err) box.append(notice('cloud', 'No pudimos cargar el pedido', 'Revisá tu conexión e intentá de nuevo.', [retryBtn(() => openOrder(o))]));
+    else { const s = el('div'); s.setAttribute('aria-busy', 'true'); for (let i = 0; i < 4; i++) { const r = el('div', 'skrow'); const k = el('span', 'sk'); k.style.width = '220px'; r.append(k); s.append(r); } box.append(s); }
+    return box;
+  }
+  box.append(top(title, [b.name, Number.isSafeInteger(o.at) ? P.dayDate(o.at) : null].filter(Boolean).join(' · ')));
+  const cols = el('div', 'cols'); const L = el('div', 'col'); const R = el('div', 'col');
+  // advisor 12-08: a label is true — «Total de comida» only for the order's own sale; a refund week's negative food is the refund (in «Ajustes»)
+  if (Number.isSafeInteger(body.food_cents) && body.food_cents > 0) L.append(card('Productos', null, ln('Total de comida', '', P.lempiras2(body.food_cents), 'total')));
+  const adj = (Array.isArray(body.adjustments) ? body.adjustments : []).filter((a) => P.adjustmentRow(a, now()));
+  if (adj.length) {
+    const c = card('Ajustes');
+    for (const raw of adj) {
+      const a = P.adjustmentRow({ ...raw, order_no: null }, now());
+      const range = rangeOfWeek(raw.week_id);
+      const dr = raw.charge ? D.orderRow(raw.charge, { range, now: now() }) : null;
+      if (!dr) { c.append(ln(a.label, range ? `Cargado en tu semana ${range}` : '', a.value, a.neg ? 'neg' : a.pos ? 'pos' : '')); continue; }
+      const ctx = () => chargeCtx({ ...raw, order_no: body.order_no }, 'order', b.name);
+      c.append(disputeLn(a, dr, () => openForm(ctx()), () => openView(ctx())));
+    }
+    L.append(c);
+  }
+  const pay = P.orderRow({ order_ref: o.order_ref, food_cents: 0, method: body.method });
+  if (pay && pay.method) R.append(card('Detalle', null, ln('Pago', '', pay.method.text)));
+  if (R.childNodes.length) cols.append(L, R); else { cols.classList.add('one'); cols.append(L); }
+  box.append(cols);
+  return box;
+}
+// «El pedido» (frames 2–4): only what the server serves — Entregado (G2), Total del pedido (G4) and the customer's reason (G1) draw nothing until served
+function orderCard(ctx) {
+  const c = card('El pedido');
+  if (ctx.orderNo !== null) c.append(ln('Pedido', '', `#${ctx.orderNo}`));
+  if (ctx.branch) c.append(ln('Sucursal', '', ctx.branch));
+  c.append(ln('Reembolsado al cliente', '', P.lempiras2(Math.abs(ctx.amount))));
+  c.append(el('p', 'pghelp dnophoto', 'Sin foto de entrega (aún no disponible)'));
+  return c;
+}
+const backLabel = (ctx) => (ctx.origin === 'order' ? P.orderLabel(ctx.orderNo) || 'Pedido' : `Semana ${ctx.range}`);
+const ordLbl = (ctx) => P.orderLabel(ctx.orderNo);
+function frameForm() {   // MK-6 frame 2 (crop)
+  const { ctx, form: f } = S.dsp;
+  const box = el('div');
+  box.append(back(backLabel(ctx), () => backTo(ctx)));
+  box.append(top('Disputar cargo', [ctx.label, ordLbl(ctx), ctx.value].filter(Boolean).join(' · ')));
+  const cols = el('div', 'cols'); const L = el('div', 'col'); const R = el('div', 'col');
+  const fm = el('div', 'pgcard dform');
+  const send = button('btn accent', 'Enviar disputa', () => submitDispute());
+  const noteLbl = el('label', 'lbl note');
+  const sync = () => {
+    noteLbl.replaceChildren(document.createTextNode('Nota'));
+    if (f.reason !== 'other') noteLbl.append(el('span', 'dopt', ' opcional'));
+    send.disabled = f.busy || !!f.photoErr || !D.formCheck({ reason: f.reason, note: f.note, photo: f.photo }).ok;
+  };
+  const rs = el('div', 'fld'); rs.append(el('span', 'lbl', 'Tu motivo'));
+  for (const r of D.FORM_REASONS) {
+    const lb = el('label', `optrow choice${f.reason === r.code ? ' sel' : ''}`);
+    const i = el('input'); i.type = 'radio'; i.name = 'dreason'; i.value = r.code; i.checked = f.reason === r.code;
+    i.addEventListener('change', () => { if (!i.checked) return; f.reason = r.code; for (const x of rs.querySelectorAll('label.choice')) x.classList.toggle('sel', x === lb); sync(); });
+    lb.append(i, el('span', 'ogname', r.text)); rs.append(lb);
+  }
+  const nt = el('div', 'fld'); const ta = el('textarea'); ta.maxLength = D.NOTE_MAX; ta.rows = 4; ta.value = f.note; ta.id = 'dnote'; noteLbl.htmlFor = 'dnote';
+  ta.placeholder = 'Contanos qué pasó. Por ejemplo, quién armó el pedido y cómo se revisó antes de salir.';
+  ta.addEventListener('input', () => { f.note = ta.value; sync(); });
+  nt.append(noteLbl, ta);
+  const ph = el('div', 'fld'); const pl = el('span', 'lbl', 'Foto'); pl.append(el('span', 'dopt', ' opcional, una')); ph.append(pl);
+  if (f.photo) {
+    const row = el('div', 'phrow'); row.append(el('span', 'phname', f.photo.name || 'Foto'), button('act', 'Quitar', () => { f.photo = null; f.photoErr = null; paint(); }));
+    ph.append(row);
+  } else {
+    const add = el('label', 'btn addph'); const inp = el('input'); inp.type = 'file'; inp.accept = D.PHOTO_TYPES.join(',');
+    inp.addEventListener('change', () => {
+      const file = inp.files && inp.files[0]; if (!file) return;
+      const bad = !D.PHOTO_TYPES.includes(file.type) ? 'La foto tiene que ser JPG o PNG.' : !(file.size >= 1 && file.size <= D.PHOTO_MAX) ? 'La foto puede pesar hasta 10 MB.' : null;
+      f.photoErr = bad; f.photo = bad ? null : file; paint();
+    });
+    add.append(inp, document.createTextNode('Agregar una foto'));
+    const hint = el('div', 'phrow'); hint.append(add, el('span', 'dhint', 'JPG o PNG')); ph.append(hint);
+  }
+  if (f.photoErr) ph.append(el('p', 'ferr', f.photoErr));
+  const ex = el('ol', 'dexp'); for (const l of D.explanation(ctx.reviewBound)) ex.append(el('li', null, l));
+  const err = f.err ? el('div', 'ferr', null) : null;
+  if (err) { err.setAttribute('role', 'alert'); err.append(el('b', null, f.err[0])); if (f.err[1]) err.append(el('span', null, ` ${f.err[1]}`)); }
+  const btns = el('div', 'dbtns'); btns.append(send, button('btn ghost', 'Cancelar', () => backTo(ctx)));
+  fm.append(rs, nt, ph, ex); if (err) fm.append(err); fm.append(btns);
+  sync();
+  L.append(fm); R.append(orderCard(ctx));
+  cols.append(L, R); box.append(cols);
+  return box;
+}
+function frameDispute() {   // MK-6 frames 3, 4a–c (crop)
+  const { ctx, mine, err } = S.dsp;
+  const box = el('div');
+  box.append(back(backLabel(ctx), () => backTo(ctx)));
+  const title = `Disputa${ordLbl(ctx) ? ` · ${ordLbl(ctx)}` : ''}`;
+  const lede = [ctx.label, ctx.value, ctx.range ? `Semana ${ctx.range}` : null].filter(Boolean).join(' · ');
+  const sc = mine ? D.statusCard(mine, ctx.amount) : null;
+  if (!sc) {
+    box.append(top(title, lede));
+    if (err || mine) box.append(notice('cloud', 'No pudimos cargar la disputa', 'Revisá tu conexión e intentá de nuevo.', [retryBtn(() => openView(ctx))]));
+    else { const s = el('div'); s.setAttribute('aria-busy', 'true'); for (let i = 0; i < 4; i++) { const r = el('div', 'skrow'); const k = el('span', 'sk'); k.style.width = '220px'; r.append(k); s.append(r); } box.append(s); }
+    return box;
+  }
+  box.append(top(title, lede, [chip(sc.chip.tone, sc.chip.text, true)]));
+  const cols = el('div', 'cols'); const L = el('div', 'col'); const R = el('div', 'col');
+  const st = el('div', 'pgcard dstat'); if (sc.title) st.append(el('b', 'dst', sc.title)); st.append(el('p', null, sc.body)); L.append(st);
+  if (sc.decision) {
+    const c = card(sc.decision.head); c.append(el('span', 'ls dby', sc.decision.by)); if (sc.decision.text) c.append(el('p', 'dtext', sc.decision.text)); L.append(c);
+    if (sc.decision.head === 'Decisión de Sherpa') {   // the evidence Sherpa reviewed (a Sherpa decision only, never Vencida)
+      const ul = el('ul', 'dev');
+      const yours = `Tu motivo${mine.note ? ', nota' : ''}${mine.photo ? ' y foto' : ''}`;
+      for (const t of ['Línea de tiempo del pedido', 'Mensajes del pedido', 'Motivo del cliente registrado por Sherpa', yours, 'Sin foto de entrega (aún no disponible)']) ul.append(el('li', null, t));
+      L.append(card('Evidencia revisada', null, ul));
+    }
+  }
+  const sent = card('Lo que enviaste');
+  if (sc.sent.reason) sent.append(el('p', 'dreason', sc.sent.reason));
+  if (sc.sent.note) sent.append(el('p', 'dnote', sc.sent.note));
+  if (sc.sent.line) sent.append(el('span', 'ls', sc.sent.line));
+  L.append(sent);
+  R.append(orderCard(ctx));
+  cols.append(L, R); box.append(cols);
+  return box;
+}
 function paint() {
   if (!S.host) return;
   if (!S.root) { S.root = el('div', 'pg'); }
@@ -400,6 +610,9 @@ function paint() {
   else if (S.page === 'week') f = frameWeek();
   else if (S.page === 'orders') f = frameOrders();
   else if (S.page === 'factura') f = frameFactura();
+  else if (S.page === 'order') f = frameOrder();
+  else if (S.page === 'dform') f = frameForm();
+  else if (S.page === 'dview') f = frameDispute();
   else f = frameList();
   S.root.replaceChildren(f);
   if (S.root.parentNode !== S.host) S.host.replaceChildren(S.root);

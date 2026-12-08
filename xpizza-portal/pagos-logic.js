@@ -219,7 +219,7 @@ export function branchRows(branches) {
     sub: plural(Number.isSafeInteger(b.orders) ? b.orders : 0, 'pedido', 'pedidos'), amount: lempiras2(Number.isSafeInteger(b.food_cents) ? b.food_cents : 0),
     orders: Number.isSafeInteger(b.orders) ? b.orders : 0 }));   // sales only (refund split): 0 ⇒ no «Ver pedidos» (its list would be empty)
 }
-const orderLabel = (no) => (Number.isSafeInteger(no) ? `Pedido${NB}#${no}` : '');
+export const orderLabel = (no) => (Number.isSafeInteger(no) ? `Pedido${NB}#${no}` : '');
 // adjustments: the kind's approved MK-5 label; vanished / other / an unknown kind ⇒ a generic line, never blank (plan r0 §7 (4))
 const KIND_COPY = { refund_charge: 'Reembolso al cliente', commission_reversal: 'Reversa de comisión e ISV', dispute_credit: 'Crédito por disputa ganada' };
 export function adjustmentRow(a, now) {
@@ -227,21 +227,9 @@ export function adjustmentRow(a, now) {
   const k = KIND_COPY[a.kind] || 'Ajuste';
   const ord = orderLabel(a.order_no);
   return { kind: a.kind, order_ref: typeof a.order_ref === 'string' ? a.order_ref : null, label: ord ? `${k} · ${ord}` : k,
-    value: signed2(a.amount_cents), neg: a.amount_cents < 0, pos: a.amount_cents > 0,
-    ...chargeView(a.charge, now) };
+    value: signed2(a.amount_cents), neg: a.amount_cents < 0, pos: a.amount_cents > 0, sub: '' };
 }
-// S10 `charge` (pagos-core chargeField): null on every row that is not a disputable refund charge; else { charge_id, disputable_until,
-// dispute: null | { state: pending|won|lost, eligibility_review, decided_at?, code? }, review_bound? }. The action exists while no
-// dispute exists and now ≤ disputable_until (the open's own window). A credit row carries no charge (advisor 12-08: its outcome is U2's).
-const DSP_STATE = { pending: 'En revisión', won: 'Ganada', lost: 'No aprobada' };
-function chargeView(ch, now) {
-  if (!isObj(ch)) return { sub: '', disputable: false, dispute: null };
-  const dsp = isObj(ch.dispute) ? ch.dispute : null;
-  const until = Number.isSafeInteger(ch.disputable_until) ? ch.disputable_until : null;
-  const open = dsp === null && until !== null && Number.isFinite(now) && now <= until;
-  return { sub: open ? `Podés disputar este cargo hasta el ${dayDate(until)}.` : '', disputable: open,
-    dispute: dsp && DSP_STATE[dsp.state] ? { state: dsp.state, text: DSP_STATE[dsp.state] } : null };
-}
+// a charged row's dispute window, chip and action are disputa-logic's (statementRow / orderRow, U2): ONE source
 // carried: the approved MK-5 reason copy; any other public code ⇒ the generic line (never blank, never the code)
 const REASON_COPY = { cash_evidence_missing: 'Efectivo aún no entregado a Sherpa', card_door_evidence_missing: 'Tarjeta al entregar sin confirmar' };
 export const REASON_GENERIC = 'En revisión';

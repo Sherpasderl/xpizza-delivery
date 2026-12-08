@@ -262,8 +262,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "5238ef17e67ca52ed9d521981f0c87b1f58f6e091d621ba7f6c10ead63056037",
-   "bytes": 320646
+   "sha256": "689432573f330ea3a0f4a802a6721f31a5668f130b390c80b874d1943673909f",
+   "bytes": 322613
   }
  },
  "diff_aid": {
@@ -6476,9 +6476,33 @@
    ],
    [
     "",
+    ".pg .dexp",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .dform .lbl .dopt",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".pg .dform .lbl",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
     ".pg .dgrp",
     "color",
     "var(--mute2)"
+   ],
+   [
+    "",
+    ".pg .dhint",
+    "color",
+    "var(--mute)"
    ],
    [
     "",
@@ -6602,6 +6626,12 @@
    ],
    [
     "",
+    ".pg .ln .ls .due",
+    "color",
+    "var(--accent)"
+   ],
+   [
+    "",
     ".pg .ln .ls",
     "color",
     "var(--mute)"
@@ -6671,6 +6701,12 @@
     ".pg .payee",
     "background",
     "var(--board-2)"
+   ],
+   [
+    "",
+    ".pg .pgcard .dnote",
+    "color",
+    "var(--mute)"
    ],
    [
     "",
@@ -6855,6 +6891,18 @@
    [
     "",
     ".pg .wk",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".pg button.od",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".pg button.od",
     "color",
     "var(--ink)"
    ],
