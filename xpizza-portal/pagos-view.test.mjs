@@ -449,3 +449,62 @@ test('[S10 REAL] #753 P2-4: a page still in flight when its week is REOPENED is 
   P.btn('Ver más ajustes').click(); await settle(80);
   assert.equal(adjRows(), 2);
 });
+
+// ── Codex #754 (round 2) ─────────────────────────────────────────────────────────────────────────────────────────────────
+test('[S10 REAL] #754 P2-1: the list refresh still in flight when access is DENIED answers late with a success ⇒ dropped: zero money, no throw', async () => {
+  const w0 = await W0();
+  const real = await callIn(w0, 'getPagos', { payee_id: PAYEE }, 'mgrPay1');
+  const srv = server(w0);
+  const P = await page({ srv, uid: 'mgrPay1', role: 'manager', cache: { at: Date.now(), body: real.body } });
+  const errs = []; const onErr = (e) => errs.push(e); process.on('unhandledRejection', onErr);
+  try {
+    await P.signIn();
+    srv.fault.getPagos = 'hold';
+    await P.open();
+    assert.equal(P.host().querySelectorAll('.wk').length, 1, 'premise: the cached list is painted while its refresh is pending');
+    srv.uid = 'mgrNo01';   // the grant is gone: the REAL core answers 403 no_access
+    await openFirstWeek(P);
+    assert.ok(P.text().includes('No tenés acceso a Pagos'), 'premise: the denial');
+    srv.uid = 'mgrPay1';   // the held refresh now completes with a 200
+    srv.release(); await settle(80);
+    const st = P.mods.pagos._pagosState;
+    assert.deepEqual([st.list, st.listAt], [null, null], 'the late success of a request from before the denial is dropped');
+    assert.ok(P.text().includes('No tenés acceso a Pagos'));
+    assert.equal(money(P), false);
+    assert.deepEqual(errs, [], 'no throw');
+  } finally { process.off('unhandledRejection', onErr); }
+});
+
+test('[S10 REAL] #754 P2-2: a page request ABANDONED by leaving Pagos never keeps its lock: back, a failed list refresh, then the same «Ver semanas anteriores» asks again', async () => {
+  const srv = server(await WD.multiweek()); srv.limit.getPagos = 1;
+  const P = await page({ srv });
+  await P.signIn(); await P.open();
+  assert.equal(P.host().querySelectorAll('.wk').length, 1, 'premise: one week per page');
+  srv.fault.getPagos = 'hold';
+  P.btn('Ver semanas anteriores').click(); await settle(10);
+  P.mods.shell.goto('inicio'); await settle(20);   // abandoned
+  srv.release(); await settle(40);
+  srv.fault.getPagos = 'fail';                     // back: access says yes, the list refresh fails (7b: the list stays, stale)
+  await P.open();
+  assert.equal(P.host().querySelectorAll('.wk').length, 1, 'premise: the kept list, nothing appended by the abandoned request');
+  P.btn('Ver semanas anteriores').click(); await settle(80);
+  assert.equal(P.n('getPagos').filter((c) => c.query && c.query.before_week).length, 2, 'the same cursor is requested again');
+  assert.equal(P.host().querySelectorAll('.wk').length, 2, 'the older page is drawn');
+});
+
+test('[S10 REAL] #754 P2-2: a list reload in the SAME generation (the stale «Reintentar») frees the older-page lock: the same «Ver semanas anteriores» loads again', async () => {
+  const srv = server(await WD.multiweek()); srv.limit.getPagos = 1;
+  const P = await page({ srv });
+  await P.signIn(); await P.open();                 // fills the cache
+  P.mods.shell.goto('inicio'); await settle(20);
+  srv.fault.getPagos = 'fail';
+  await P.open();
+  assert.ok(P.text().includes('Reintentar'), 'premise: the cached list is stale with «Reintentar»');
+  delete srv.fault.getPagos;
+  P.btn('Ver semanas anteriores').click(); await settle(80);
+  assert.equal(P.host().querySelectorAll('.wk').length, 2, 'premise: the older page is drawn');
+  P.btn('Reintentar').click(); await settle(80);
+  assert.equal(P.host().querySelectorAll('.wk').length, 1, 'premise: the reloaded list starts again at one page');
+  P.btn('Ver semanas anteriores').click(); await settle(80);
+  assert.equal(P.host().querySelectorAll('.wk').length, 2, 'after a same-generation reload the older page loads again');
+});

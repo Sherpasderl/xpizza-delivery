@@ -67,7 +67,7 @@ async function loadAccess() {
   const a = P.accessState(await safe(() => pagosAccessRaw({ token })));
   if (!ok()) return;
   S.access = a;
-  if (a.kind === 'denied') { cacheWipe(S.uid); wipeMoney(); paint(); return; }
+  if (a.kind === 'denied') { S.gen += 1; cacheWipe(S.uid); wipeMoney(); paint(); return; }   // #754: a new generation drops every in-flight answer
   if (a.kind === 'ok') {
     S.payee = a.payees[0];
     const c = cacheGet(S.uid, S.payee.payee_id);
@@ -89,7 +89,8 @@ async function loadList() {
 }
 // #753 P2-4: ONE request per page key; its answer is accepted once, and only while that request still owns the key (a reload of the list,
 // the week or the branch clears its keys, so a late answer for a page no longer shown is dropped). A failed page frees its key: the button retries.
-async function pageOnce(key, fetch, accept) {
+async function pageOnce(page, fetch, accept) {
+  const key = `${S.gen}|${page}`;   // #754: per generation — a lock from before an unmount or a denial never blocks a new request
   if (S.took.has(key)) return;
   const mine = {}; S.took.set(key, mine);
   const ok = alive();
@@ -100,7 +101,7 @@ async function pageOnce(key, fetch, accept) {
   if (r.kind === 'denied') return loadAccess();
   paint();
 }
-const untake = (prefix) => { for (const k of [...S.took.keys()]) if (k.startsWith(prefix)) S.took.delete(k); };
+const untake = (prefix) => { for (const k of [...S.took.keys()]) if (k.startsWith(`${S.gen}|${prefix}`)) S.took.delete(k); };
 async function loadOlder() {
   const all = [...(S.list.weeks || []), ...S.older];
   const last = all[all.length - 1];
