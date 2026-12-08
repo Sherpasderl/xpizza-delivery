@@ -8246,7 +8246,8 @@
     {
      "file": "xpizza-functions/tools/a1-inverse.js",
      "inverses": [
-      "tools/a1-inverse.js"
+      "tools/a1-inverse.js",
+      "tools/b5-module-inverse.js"
      ]
     },
     {
@@ -8280,6 +8281,21 @@
      "inverses": [
       "tools/b5-module-inverse.js",
       "tools/g6s1-module-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/intl-inverse.js",
+     "inverses": [
+      "tools/b5-module-inverse.js",
+      "tools/intl-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/mem512-inverse.js",
+     "inverses": [
+      "tools/b5-module-inverse.js",
+      "tools/mem512-inverse.js",
+      "tools/menu-warm-inverse.js"
      ]
     },
     {
@@ -8327,6 +8343,13 @@
      ]
     },
     {
+     "file": "xpizza-functions/tools/menu-warm-inverse.js",
+     "inverses": [
+      "tools/b5-module-inverse.js",
+      "tools/menu-warm-inverse.js"
+     ]
+    },
+    {
      "file": "xpizza-functions/tools/o1b-inverse.js",
      "inverses": [
       "tools/o1b-inverse.js"
@@ -8347,6 +8370,13 @@
      ]
     },
     {
+     "file": "xpizza-functions/tools/photos-inverse.js",
+     "inverses": [
+      "tools/b5-module-inverse.js",
+      "tools/photos-inverse.js"
+     ]
+    },
+    {
      "file": "xpizza-functions/tools/pinrollout-module-inverse.js",
      "inverses": [
       "tools/b5-module-inverse.js",
@@ -8354,14 +8384,30 @@
      ]
     },
     {
+     "file": "xpizza-functions/tools/portalui-inverse.js",
+     "inverses": [
+      "tools/b5-module-inverse.js",
+      "tools/portalui-inverse.js"
+     ]
+    },
+    {
      "file": "xpizza-functions/tools/s5-inverse.js",
      "inverses": [
+      "tools/b5-module-inverse.js",
       "tools/s5-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/sd-inverse.js",
+     "inverses": [
+      "tools/b5-module-inverse.js",
+      "tools/sd-inverse.js"
      ]
     },
     {
      "file": "xpizza-functions/tools/signup-inverse.js",
      "inverses": [
+      "tools/b5-module-inverse.js",
       "tools/signup-inverse.js"
      ]
     },
