@@ -82,11 +82,13 @@ const PORTAL_GRAPH_LOCAL = [
   'catalog/platform-groups.js',             // 1D add-product B: the ONE platform authoring switch (editCatalog / publishEdited); no I/O
   'catalog/platform-pending.js',            // F-1 (2026-11-07): the platform-pending stamp — getEditableCatalog reads it, resetDraftToLive refuses / clears by it
   'catalog/portal-reads.js',
+  'catalog/pricing-meta.js',                // B5: the pricing pair's ONE resolution + the server-owned extras model (pure; no I/O), via source-store.js / catalog-firestore.js
   'catalog/public-photos.js',              // DISH PHOTOS A2 step 9: the public menu's own legacy-image rule (buildPhotos / assetBaseFor; pure)
   'catalog/publish-edited-handler.js', 'catalog/redeem-source.js',
   'catalog/reserved-keys.js',               // S1c: the add-only reserved-key set (pure), via catalog-publish.js
   'catalog/reward-icons.js',                // plan 4 r3 §8.1: the closed reward_icon set, via source-store.js (a frozen list; no I/O)
   'catalog/seed-catalog-core.js', 'catalog/source-store.js',
+  'catalog/weekend-policy.js',              // B5: the weekend-policy statement / published wrapper (pure; no I/O), via source-store.js / catalog-firestore.js
   'factura/eligibility.js',                 // usesPlatformFactura (getEditableCatalog's fiscal capability) — pure
   'index.js',                               // the entry: only its early branch runs
   'lib/admin.js', 'lib/payment-alert.js',   // the shared Admin app + the publish alarm
