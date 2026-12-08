@@ -55,7 +55,10 @@ function eventOf(W, { orderId, extras = false, placement = true, recipe = false,
   const sum = (entries, o = {}) => R.summarize(entries, { rids: ['x_pizza'], ...o });
   // 200 distinct placements: 20 with extras of which 10 stored a recipe
   const base = [];
-  for (let i = 0; i < 200; i += 1) base.push(await quiet(async () => eventOf(X, { orderId: `o_${i}`, extras: i < 20, recipe: i < 10 || i >= 100 })));
+  // …spanning EXACTLY three days: one at T0, one at T0 + 3 d, the rest in between
+  const T0 = Date.parse('2026-12-10T15:00:00Z'); const DAY = 86400000; const iso = (ms) => new Date(ms).toISOString();
+  const atOf = (i) => iso(i === 100 ? T0 : i === 150 ? T0 + 3 * DAY : T0 + DAY);
+  for (let i = 0; i < 200; i += 1) base.push(await quiet(async () => eventOf(X, { orderId: `o_${i}`, extras: i < 20, recipe: i < 10 || i >= 100, at: atOf(i) })));
   {
     const s = sum(base);
     assert.deepStrictEqual([s.rids.x_pizza.placements, s.rids.x_pizza.with_extras, s.rids.x_pizza.with_recipe_extras, s.rids.x_pizza.pass, s.pass], [200, 20, 10, true, true], `🔴 REPORT-GATE-MET: exactly the minimums pass (${JSON.stringify(s.rids.x_pizza)})`);
@@ -63,7 +66,20 @@ function eventOf(W, { orderId, extras = false, placement = true, recipe = false,
       assert.deepStrictEqual([s199.placements, s199.with_extras, s199.with_recipe_extras, s199.pass], [199, 20, 10, false], '🔴 REPORT-MIN-PLACEMENTS: 199 distinct placements do not pass'); }
     assert.strictEqual(sum(base.slice(0, 19).concat(base.slice(20), [await quiet(async () => eventOf(X, { orderId: 'o_x1' }))])).pass, false, '🔴 REPORT-MIN-EXTRAS: 19 with extras do not pass');
     assert.strictEqual(sum(base.slice(0, 9).concat(base.slice(10), [await quiet(async () => eventOf(X, { orderId: 'o_x2', extras: true }))])).pass, false, '🔴 REPORT-MIN-RECIPE: 9 with a recipe and extras do not pass (a recipe on an order WITHOUT extras does not count)');
-    ok('the gate passes at exactly 200 distinct placements / 20 with extras / 10 with a recipe and extras, and fails one short of each');
+    // Codex #738 P2-8 — the observation WINDOW: the counted placements must span ≥ 3 days, first to last
+    assert.strictEqual(s.rids.x_pizza.span_ms, 3 * DAY, 'premise: the base spans exactly three days');
+    { const burst = sum(base.map((e) => ({ ...e, timestamp: iso(T0) }))).rids.x_pizza;
+      assert.deepStrictEqual([burst.placements, burst.with_extras, burst.with_recipe_extras, burst.span_ms, burst.pass], [200, 20, 10, 0, false], '🔴 REPORT-SPAN: every minimum met at ONE timestamp is not the gate');
+      const short = sum(base.map((e, i) => (i === 150 ? { ...e, timestamp: iso(T0 + 3 * DAY - 1) } : e))).rids.x_pizza;
+      assert.deepStrictEqual([short.placements, short.pass], [200, false], '🔴 REPORT-SPAN: one millisecond short of three days does not pass');
+      // only the COUNTED placements make the window: a quote or a refusal far away never widens it (a replay is its own class — REPORT-DISTINCT)
+      const far = iso(T0 - 9 * DAY);
+      const widened = sum(base.map((e) => ({ ...e, timestamp: iso(T0) })).concat([await quiet(async () => eventOf(X, { orderId: 'o_wq', endpoint: 'quoteOrder', placement: false, at: far })), await quiet(async () => eventOf(X, { orderId: 'o_wr', placement: false, status: 400, answer: { ok: false }, at: far }))])).rids.x_pizza;
+      assert.deepStrictEqual([widened.span_ms, widened.pass], [0, false], '🔴 REPORT-SPAN-COUNTED-ONLY: events that are not counted placements never widen the window');
+      const noTs = sum(base.map(({ timestamp: _t, ...e }) => e)).rids.x_pizza;
+      assert.deepStrictEqual([noTs.placements, noTs.span_ms, noTs.pass], [200, 0, false], '🔴 REPORT-SPAN: placements with no timestamp prove no window');
+      assert.ok(/window those placements span \(days\) +3\.0 \/ 3/.test(R.describe('x_pizza', s.rids.x_pizza)) && /span \(days\) +0\.0 \/ 3/.test(R.describe('x_pizza', burst)), '🔴 REPORT-SPAN: the window is printed'); }
+    ok('the gate passes at exactly 200 distinct placements / 20 with extras / 10 with a recipe and extras over exactly three days, and fails one short of each — a burst, a window 1 ms short, uncounted events far away and missing timestamps all fail');
   }
   {
     // the same order twice is one; a replay, a quote and a refusal never count
@@ -78,7 +94,7 @@ function eventOf(W, { orderId, extras = false, placement = true, recipe = false,
     // failed / skipped are counted and shown, never pass / fail by themselves
     const bad = Object.create(X.tables, { restaurantId: { value: 'x_pizza', enumerable: true }, extras: { value: X.tables.extras, enumerable: true }, menu: { get() { throw new Error('boom'); }, enumerable: true } });
     const failedEvt = (() => { const lines = []; const res = { statusCode: 200, status() { return this; }, json() { return this; } }; const ser = X.cart(false); const body = { restaurant_id: 'x_pizza', order_id: 'o_f', items: ser.items, items_text: ser.items_text };
-      SH.begin(res, { endpoint: 'quoteOrder', restaurantId: 'x_pizza', body, tables: bad, log: (nm, j) => lines.push(`${nm} ${j}`) }); SH.captureAt(body); res.json({ ok: true }); return { timestamp: '2026-12-12T15:00:00Z', textPayload: lines[0] }; })();
+      SH.begin(res, { endpoint: 'quoteOrder', restaurantId: 'x_pizza', body, tables: bad, log: (nm, j) => lines.push(`${nm} ${j}`) }); SH.captureAt(body); res.json({ ok: true }); return { timestamp: '2026-12-11T15:00:00Z', textPayload: lines[0] }; })();
     const r = sum(base.concat([failedEvt]));
     assert.deepStrictEqual([r.pass, r.rids.x_pizza.failed.quote, r.rids.x_pizza.to_explain], [true, 1, 1], '🔴 REPORT-FAILED-SHOWN: a failed comparison is counted for a person to explain; it neither passes nor fails the gate');
     ok('distinct order ids; replays, quotes and refusals never count; one mismatch in any class fails; failed / skipped are surfaced');

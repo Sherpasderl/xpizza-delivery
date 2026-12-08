@@ -58,6 +58,24 @@ const mirrorSpy = () => { const calls = []; const fn = async (rid, payload) => {
     assert.deepStrictEqual(docs.meta, { extras_model: MODEL[rid], weekend_policy: { authored: true, keys: wantKeys } }, `🔴 PUB-SERVED ${rid}: the pricing read of that version serves them`);
     ok(`${rid}: a populated source publishes the model + the wrapped policy on the record, the snapshot and the mirror; the structure keeps the statement`);
 
+    // ── the snapshot BACKFILL tool re-run after the migration (tools/backfill-snapshot.js — its own function, not a copy) ──
+    {
+      const { backfillOne } = require('../tools/backfill-snapshot');
+      const pick = (o) => ({ version: o.version, seq: o.seq, rid: o.rid, menu: o.menu, extras: o.extras, key_mode: o.key_mode, extras_model: o.extras_model, weekend_policy: o.weekend_policy });
+      const before = pick(clone(snap)); const m0 = clone(mirror.calls[0]);
+      const r = await backfillOne(db, mirror, rid);
+      assert.deepStrictEqual([r.versionId, r.mirrored, mirror.calls.length], [v1, true, 2], 'premise: the tool re-emitted the active version');
+      assert.deepStrictEqual(pick(await snapshotDoc(db, rid)), before, `🔴 BACKFILL-KEEPS-PRICING ${rid}: the re-written snapshot still carries the version's model and policy`);
+      assert.deepStrictEqual([mirror.calls[1].extrasModel, mirror.calls[1].weekendPolicy, mirror.calls[1].keyMode, mirror.calls[1].version], [m0.extrasModel, m0.weekendPolicy, m0.keyMode, v1], `🔴 BACKFILL-KEEPS-PRICING ${rid}: and so does the re-written mirror`);
+      // a version published BEFORE the pair existed: the tool adds nothing
+      const d0 = makeDb(); const mir0 = mirrorSpy();
+      await publishVersion(d0, rid, inputOf(rid, seeded, 'b5bf'), { mirror: mir0, expected: { activeVersionId: null } });
+      const s0 = clone(await snapshotDoc(d0, rid)); await backfillOne(d0, mir0, rid); const s1 = await snapshotDoc(d0, rid);
+      assert.deepStrictEqual(['extras_model' in s1, 'weekend_policy' in s1, 'extrasModel' in mir0.calls[1], 'weekendPolicy' in mir0.calls[1], s1.menu, s1.key_mode], [false, false, false, false, s0.menu, s0.key_mode], `🔴 BACKFILL-LEGACY ${rid}: a pre-migration version is re-emitted exactly as before — no new field`);
+      assert.deepStrictEqual(await backfillOne(makeDb(), mir0, rid), { rid, noPointer: true });
+      ok(`${rid}: the snapshot backfill re-run keeps the model and the policy on the snapshot and the mirror; a legacy version gains nothing`);
+    }
+
     // ── the caller cannot supply the policy: it is derived ──
     {
       const d2 = makeDb();

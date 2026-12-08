@@ -57,6 +57,9 @@ const D = {
   [F('deploy/check-seed-readiness.js')]: 'harness', [F('deploy/emu-seed.js')]: 'harness', [F('tools/menus-identity-publish.js')]: 'harness',
   [F('test/portal-emulator-workers.probe.js')]: 'harness', [F('test/_kds-writer-worker.js')]: 'harness', [F('test/emu-isolation.proof.js')]: 'harness',
   [F('test/measure-identity-fence.js')]: 'harness', [F('test/keymode-noop.capture.js')]: 'harness',
+  // B5: the pricing-pair differential capture, built on the S0 capture — `_emulator-required` harness(['firestore', 'database']) is its
+  // first statement, before anything loads index.js (driven below like every harness); slot-run, not in the gate chain
+  [F('test/b5-pricing-pair.capture.js')]: 'harness',
   // TRACKER FIXES T9: the cost harness — `_emulator-required('database')` before index.js is loaded (driven below like every harness)
   [F('test/tracker-measure.mjs')]: 'harness',
   // H1a gate G-1: the handheld isolation ACCEPTANCE check A1 runs before enabling pairing (expected red until F2(c)) —
@@ -101,6 +104,9 @@ const D = {
     'driver-first-name',
     // B7 r1 §6 — the owner's READ-ONLY identity release preflight (names / counts only): requireProject({ requireFlag: true }) before any client
     'identity-preflight',
+    // B5 — the owner's pricing-pair CLIs: the populate tool (dry run unless --apply) and the READ-ONLY preflight (names / counts only):
+    // requireProject({ requireFlag: true }) before any client
+    'populate-pricing-pair', 'pricing-pair-preflight',
     // PAYOUTS S2 — the owner's payee CLI (map log + record revisions; dry run unless --apply): requireProject({ requireFlag: true }), then
     // parseArgs, then the verified-owner gate (tools/payout-owner-gate.js), all before any client
     'payout-payee',

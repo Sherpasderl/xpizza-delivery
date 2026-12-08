@@ -11,12 +11,14 @@
 // THE GATE, per restaurant named with --rid (every one of them must pass):
 //   · ≥ 200 DISTINCT order ids with class `placement` and outcome `equal`;
 //   · of those, ≥ 20 with extras, and ≥ 10 that stored a recipe AND have extras;
+//   · those placements SPAN ≥ 3 days, first to last (r0 §2 «the minimums AND ≥ 3 days»; Codex #738 P2-8) — a burst of orders
+//     in one afternoon is not the observation window, whatever --since says. An event with no timestamp adds nothing to the span;
 //   · 0 `mismatch` in ANY class (placement, quote, refusal, replay);
 //   · `failed` and `skipped` are counted per class and printed: each must be explained before commit B (the tool does not
 //     pass or fail on them — a person does).
 // A replay never counts (it is its own class), and an order id is counted once however many events carry it.
 // Exit code 0 = every named restaurant meets the gate, 3 = not, 2 = bad arguments.
-const MIN = Object.freeze({ placements: 200, extras: 20, recipe_extras: 10 });
+const MIN = Object.freeze({ placements: 200, extras: 20, recipe_extras: 10, span_ms: 3 * 24 * 3600 * 1000 });
 const CLASSES = ['placement', 'quote', 'refusal', 'replay'];
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -41,7 +43,7 @@ function parseExport(raw) {
 function summarize(entries, { rids, sinceMs = null }) {
   const out = {}; let unparsed = 0; let beforeSince = 0;
   const blank = () => Object.fromEntries(CLASSES.map((c) => [c, 0]));
-  for (const rid of rids) out[rid] = { orders: new Map(), noId: 0, mismatch: blank(), failed: blank(), skipped: blank() };
+  for (const rid of rids) out[rid] = { orders: new Map(), noId: 0, mismatch: blank(), failed: blank(), skipped: blank(), first: null, last: null };
   for (const entry of entries) {
     const p = parseEntry(entry);
     if (!p) { unparsed += 1; continue; }
@@ -53,14 +55,15 @@ function summarize(entries, { rids, sinceMs = null }) {
     if (typeof e.order_id !== 'string' || !e.order_id) { r.noId += 1; continue; }   // cannot be de-duplicated ⇒ never counted
     const cur = r.orders.get(e.order_id) || { extras: false, recipe_extras: false };
     r.orders.set(e.order_id, { extras: cur.extras || e.extras === true, recipe_extras: cur.recipe_extras || (e.extras === true && e.recipe === true) });
+    if (Number.isFinite(p.at)) { r.first = r.first == null ? p.at : Math.min(r.first, p.at); r.last = r.last == null ? p.at : Math.max(r.last, p.at); }   // the window the counted placements actually cover
   }
   const res = {};
   for (const rid of rids) {
     const r = out[rid]; const vals = [...r.orders.values()];
     const row = { placements: vals.length, with_extras: vals.filter((v) => v.extras).length, with_recipe_extras: vals.filter((v) => v.recipe_extras).length,
-      placements_without_order_id: r.noId, mismatch: r.mismatch, failed: r.failed, skipped: r.skipped };
+      placements_without_order_id: r.noId, mismatch: r.mismatch, failed: r.failed, skipped: r.skipped, span_ms: r.first == null ? 0 : r.last - r.first };
     const mismatches = CLASSES.reduce((a, c) => a + r.mismatch[c], 0);
-    row.pass = row.placements >= MIN.placements && row.with_extras >= MIN.extras && row.with_recipe_extras >= MIN.recipe_extras && mismatches === 0;
+    row.pass = row.placements >= MIN.placements && row.with_extras >= MIN.extras && row.with_recipe_extras >= MIN.recipe_extras && row.span_ms >= MIN.span_ms && mismatches === 0;
     row.to_explain = CLASSES.reduce((a, c) => a + r.failed[c] + r.skipped[c], 0);
     res[rid] = row;
   }
@@ -72,6 +75,7 @@ function describe(rid, r) {
     `    placements compared equal (distinct orders)   ${r.placements} / ${MIN.placements}`,
     `    … with extras                                 ${r.with_extras} / ${MIN.extras}`,
     `    … with a stored recipe and extras             ${r.with_recipe_extras} / ${MIN.recipe_extras}`,
+    `    window those placements span (days)           ${(r.span_ms / 86400000).toFixed(1)} / ${(MIN.span_ms / 86400000).toFixed(0)}`,
     `    mismatches (must be 0)                        ${perClass(r.mismatch)}`,
     `    failed  (explain each before commit B)        ${perClass(r.failed)}`,
     `    skipped (explain each before commit B)        ${perClass(r.skipped)}`,
