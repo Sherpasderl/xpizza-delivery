@@ -3,7 +3,7 @@
 // writers, built on the S0 capture (test/keymode-noop.capture.js). Not run by CI: it is run in the heavy slot — once against the
 // BASE handlers (KM_FN = the base worktree's xpizza-functions, state `today`) and once against this tip (every state) — and
 // test/b5-pricing-pair.compare.js gives the verdict. Emulator only (refuses without both services).
-//   KM_FN=<functions dir> KM_STATES=today[,today_again,populated,migrated,rolled_back] CAPTURE_OUT=<file> node test/b5-pricing-pair.capture.js
+//   KM_FN=<functions dir> KM_STATES=today[,today_again,populated,migrated,rolled_back,drift,<data>@gate_fail|fs_down|pointer_fail] CAPTURE_OUT=<file> node test/b5-pricing-pair.capture.js
 // States (fresh database each; the data steps are this tip's REAL tools, whichever handlers price the requests):
 //   today         a version as every live one is (key mode, no model, no policy)
 //   (the BASE is asked for `today` and `migrated`: its handlers on a version THIS TIP published — the rollback premise, r4 §6 / r5 §1)
@@ -49,6 +49,7 @@ process.env.MAKE_SECRET = process.env.MAKE_SECRET || 'km-noop-secret';
 process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'km-noop-quote-secret';
 process.env.PIXELPAY_RETURN_URL_LA_MUSA = process.env.PIXELPAY_RETURN_URL_LA_MUSA || 'https://lamusa.test';
 process.env.OTP_SALT = process.env.OTP_SALT || 'k'.repeat(40);
+process.env.EDIT_TOKEN_SECRET = process.env.EDIT_TOKEN_SECRET || 'l'.repeat(32);
 const req = (rel) => require(path.join(FN, rel));
 const stub = (rel, exportsOf) => { const p = require.resolve(path.join(FN, rel)); const real = require(p); require.cache[p] = { id: p, filename: p, loaded: true, children: [], paths: [], exports: exportsOf(real) }; };
 const CHARGED = [];
@@ -77,6 +78,30 @@ const fs = admin.firestore();
 const tipAdmin = require(require.resolve('firebase-admin', { paths: [path.join(__dirname, '..')] }));
 if (tipAdmin !== admin && !tipAdmin.apps.length) require(path.join(__dirname, '..', 'lib', 'admin.js'));   // the tip's own initializer: its emulator-endpoint guard, then its default app — exactly as its handlers start
 const tipFs = tipAdmin === admin ? fs : tipAdmin.firestore(); const tipRtdb = tipAdmin === admin ? rtdb : tipAdmin.database();
+
+// ── PLANTED OUTAGES (PLAN r4 §4's founder matrix; harness only) ── a Firestore READ of the handlers' own client is made to fail
+// while FAULT.on(path) says so: every read (Firestore down), the active-version pointer, or the version's structure document
+// (the gate read). Off during seeding and during every read this harness makes for itself. No product code changes.
+const FAULT = { on: null, hits: 0 };
+const HEALTH = { fs_down: () => true, pointer_fail: (pth) => /\/meta\/active_version$/.test(pth), gate_fail: (pth) => /\/meta\/menu_structure$/.test(pth) };
+{
+  const outage = () => { FAULT.hits += 1; return Promise.reject(Object.assign(new Error('14 UNAVAILABLE: b5 planted outage'), { code: 14 })); };
+  const hit = (pth) => typeof FAULT.on === 'function' && FAULT.on(String(pth || ''));
+  const docProto = Object.getPrototypeOf(fs.collection('b5x').doc('b5y')); const collProto = Object.getPrototypeOf(fs.collection('b5x')); const queryProto = Object.getPrototypeOf(collProto); const fsProto = Object.getPrototypeOf(fs);
+  assert.ok(typeof docProto.get === 'function' && typeof queryProto.get === 'function' && typeof fsProto.getAll === 'function' && typeof fsProto.runTransaction === 'function', 'premise: the Firestore client has the read methods this harness plants an outage on');
+  const dGet = docProto.get; docProto.get = function get(...a) { return hit(this.path) ? outage() : dGet.apply(this, a); };
+  const qGet = queryProto.get; queryProto.get = function get(...a) { return hit(typeof this.path === 'string' ? this.path : '<query>') ? outage() : qGet.apply(this, a); };
+  const gAll = fsProto.getAll; fsProto.getAll = function getAll(...a) { return a.some((r) => r && typeof r.path === 'string' && hit(r.path)) ? outage() : gAll.apply(this, a); };
+  const rTx = fsProto.runTransaction; fsProto.runTransaction = function runTransaction(...a) { return hit('<transaction>') ? outage() : rTx.apply(this, a); };
+}
+// the handlers' warnings, counted by their tag (a planted gate outage must be SEEN by the gate reader)
+const WARNED = {}; { const real = console.warn; console.warn = (...a) => { if (typeof a[0] === 'string' && /^[a-z0-9_]{3,60}$/.test(a[0])) WARNED[a[0]] = (WARNED[a[0]] || 0) + 1; real(...a); }; }
+// AN «ASAP» ORDER ON A CHOSEN DAY: the handlers take «now» from Date.now() (index.js: the fulfillment time of an order with no
+// schedule). For the duration of ONE request the clock is moved forward by whole days to the next such weekday — the same on
+// the base and the tip — and restored right after.
+const REAL_NOW = Date.now;
+const daysTo = (dow) => { for (let d = 0; d < 7; d += 1) if (new Date(REAL_NOW() + d * 86400000 - 6 * 3600000).getUTCDay() === dow) return d; throw new Error('no such weekday'); };
+async function onDay(dow, f) { const shift = daysTo(dow) * 86400000; if (!shift) return f(); Date.now = () => REAL_NOW() + shift; try { return await f(); } finally { Date.now = REAL_NOW; } }
 const { adaptMenu } = require(path.join(ROOT, 'customer-app/capp-menu.js'));
 const { createCart } = require(path.join(ROOT, 'customer-app/capp-cart.js'));
 const { serialize } = require(path.join(ROOT, 'customer-app/capp-serialize.js'));
@@ -241,7 +266,7 @@ async function seed(state) {
     const input = { ...seedC.input };
     const v1 = await withSeededRandom(`${rid}|v1`, () => publishVersion(fs, rid, input, { expected: { activeVersionId: null }, mirror: makeRtdbMirror(rtdb) }));
     versions[rid] = [v1.versionId];
-    if (state === 'populated' || state === 'migrated' || state === 'rolled_back') {
+    if (state === 'populated' || state === 'migrated' || state === 'rolled_back' || state === 'drift') {
       // the DATA steps, by this tip's real tools: the source as the seed tool stores it, then the owner's populate tool
       const T = (rel) => require(path.join(TIP, rel));
       const { sourceRefOf, canonicalize } = T('catalog/source-store'); const { buildSourceFromCode } = T('tools/seed-source-store');
@@ -254,6 +279,9 @@ async function seed(state) {
         const v2 = await withSeededRandom(`${rid}|v2`, () => tipPublish.publishVersion(tipFs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'b5-migrate', key_mode: built.key_mode, extras_model: built.extras_model },
           { expected: { activeVersionId: v1.versionId }, mirror: T('catalog/mirror-rtdb').makeRtdbMirror(tipRtdb) }));
         versions[rid].push(v2.versionId);
+        // DRIFT (r0 §4): after the migration publication the SOURCE stops stating the model and the policy (the owner's --revert), nothing is
+        // published — the active version still carries both, and it alone prices
+        if (state === 'drift') { const rv = await T('tools/populate-pricing-pair').run({ fs: tipFs, rid, revert: true, apply: true }); assert.deepStrictEqual([rv.ok, rv.changes.length], [true, 2], `premise ${rid}: the revert removed the two source fields`); }
         if (state === 'rolled_back') await tipPublish.rollbackVersion(tipFs, rid, v1.versionId, { mirror: T('catalog/mirror-rtdb').makeRtdbMirror(tipRtdb), expected: { activeVersionId: v2.versionId } });
       }
     }
@@ -270,8 +298,29 @@ async function seed(state) {
   return versions;
 }
 
+// THE WEEKEND MATRIX (PLAN r4 §4), through both order endpoints: a plain dish and a weekend-only one × an order for NOW on a
+// weekday / NOW on a weekend day / scheduled for a weekday / scheduled for a weekend day. In an outage state it is the whole run.
+async function matrix(out, rid) {
+  const m = MENU[rid];
+  const wk = m.dishes.find((d) => !d.launcher && m.weekendOnlyCats.has(String(d.cat)));   // where the weekend-only category is pickup-only too, the order is a pickup
+  const dishes = [['plain', orderableDish(m)], ...(wk ? [['weekend-only', wk]] : [])];
+  for (const [dl, d] of dishes) for (const [wl, when, dow] of [['weekday', WEEKDAY_AT, 3], ['weekend', WEEKEND_AT, 6]]) for (const method of ['cash', 'online']) {
+    const pickup = m.pickupOnlyCats.has(String(d.cat)) ? { order_type: 'pickup' } : {};
+    const cart = createCart(m); cart.inc(d.key); const s = serialize(cart, m);
+    await clean();
+    const b = bodyOf(rid, method, s.items, s.items_text, { scheduled_for: when, ...pickup });
+    out.cells[`${rid} | ${dl} scheduled ${wl} | ${method}`] = { res: await post(method === 'cash' ? app.createOrder : app.chargeOnlineOrder, b, member()), ...(await stored(b.order_id)) };
+    await clean();
+    const nowBody = bodyOf(rid, method, s.items, s.items_text, { ...pickup });
+    const res = await onDay(dow, () => post(method === 'cash' ? app.createOrder : app.chargeOnlineOrder, nowBody, member()));
+    out.cells[`${rid} | ${dl} now on a ${wl} | ${method}`] = { res, ...(await stored(nowBody.order_id)) };
+  }
+}
+
 async function captureState(state) {
-  const versions = await seed(state);
+  const [data, health = null] = state.split('@');
+  assert.ok(health === null || HEALTH[health], `unknown health state ${health}`);
+  const versions = await seed(data);
   assertRealRandom();
   const out = { meta: { random: 'real outside the seed publish' }, cells: {} };
   // a version id is `v-<server millis>-<nonce>`: its millis move with the clock. In the capture each is named by its POSITION in
@@ -285,8 +334,11 @@ async function captureState(state) {
     const mir = (await rtdb.ref(`catalog_snapshot/${rid}`).get()).val() || {};
     const prof = (await fs.collection('restaurants').doc(rid).get()).data() || {};
     const carrier = (d) => ({ key_mode: d.key_mode === undefined ? null : d.key_mode, extras_model: d.extras_model === undefined ? null : d.extras_model, weekend_policy: d.weekend_policy === undefined ? null : { authored: d.weekend_policy.authored, keys: (d.weekend_policy.keys || []).length } });
-    out.meta[rid] = { active_version: `<${rid}:v${versions[rid].indexOf(active) + 1}>`, record: carrier(vdoc), snapshot: carrier(snap), mirror: carrier(mir), profile: { pricing_key_mode: prof.pricing_key_mode || null, pricing_extras_model: prof.pricing_extras_model || null },
+    const keysOf = (d) => Object.keys(d).sort();
+    out.meta[rid] = { stored: { record_fields: keysOf(vdoc), snapshot_fields: keysOf(snap), mirror_fields: keysOf(mir), content: [vdoc.menu_hash, vdoc.extras_hash, vdoc.item_count, vdoc.extra_count].map((x) => (x === undefined ? null : x)) },
+      active_version: `<${rid}:v${versions[rid].indexOf(active) + 1}>`, record: carrier(vdoc), snapshot: carrier(snap), mirror: carrier(mir), profile: { pricing_key_mode: prof.pricing_key_mode || null, pricing_extras_model: prof.pricing_extras_model || null },
       active_is_first: active === versions[rid][0], versions: versions[rid].length };
+    if (health) continue;   // an outage state runs the outage matrix only (below), on a process that has priced nothing yet
     { const pm = await get(app.getPublicMenu, `/menu/${rid}`);
       assert.strictEqual(pm.status, 200, `premise ${rid}: the public-menu ENDPOINT of the tree under test serves the active version (${JSON.stringify(pm.json).slice(0, 160)})`);
       out.cells[`${rid} | public menu`] = { endpoint: pm.json }; }
@@ -323,16 +375,8 @@ async function captureState(state) {
         out.cells[`${rid} | ${label} | sdk ${tag}`] = cell;
       }
     }
-    // the weekend rule: a weekend-only dish and a plain one, scheduled for a weekday and for a weekend day, cash and card
+    await matrix(out, rid);
     {
-      const wk = m.dishes.find((d) => !d.launcher && m.weekendOnlyCats.has(String(d.cat)));   // where the weekend-only category is pickup-only too, the order is a pickup
-      const dishes = [['plain', orderableDish(m)], ...(wk ? [['weekend-only', wk]] : [])];
-      for (const [dl, d] of dishes) for (const [wl, when] of [['weekday', WEEKDAY_AT], ['weekend', WEEKEND_AT]]) for (const method of ['cash', 'online']) {
-        const cart = createCart(m); cart.inc(d.key); const s = serialize(cart, m);
-        await clean();
-        const b = bodyOf(rid, method, s.items, s.items_text, { scheduled_for: when, ...(m.pickupOnlyCats.has(String(d.cat)) ? { order_type: 'pickup' } : {}) });
-        out.cells[`${rid} | ${dl} scheduled ${wl} | ${method}`] = { res: await post(method === 'cash' ? app.createOrder : app.chargeOnlineOrder, b, member()), ...(await stored(b.order_id)) };
-      }
       // the SAME order sent twice: the second answer is a replay, never a second placement
       { const cart = createCart(m); cart.inc(orderableDish(m).key); const s = serialize(cart, m); await clean();
         const b = bodyOf(rid, 'cash', s.items, s.items_text); const mm = member(); const first = await post(app.createOrder, b, mm); const again = await post(app.createOrder, b, mm);
@@ -383,6 +427,52 @@ async function captureState(state) {
       // HOSTILE input, not a writer's body: a real line with every identifier replaced by one no table knows
       const bad = bodyOf(rid, 'cash', [{ ...s.items[0], id: 'b5_ghost', name: 'B5 Ghost', ...(s.items[0].dish_id !== undefined ? { dish_id: 'B5GHOST000' } : {}), ...(s.items[0].item_key !== undefined ? { item_key: 'B5GHOST000' } : {}) }], '1x B5 Ghost');
       out.cells[`${rid} | unknown line | cash`] = { res: await post(app.createOrder, bad, member()), ...(await stored(bad.order_id)) };
+      // KEYED and RENAMED lines (r4 §8), both writers: the app's own line with only its held key (the legacy field that prices today
+      // removed), and the same line under another label (a dish renamed since the customer's page loaded)
+      const L = s.items[0]; assert.ok(typeof L.item_key === 'string' && L.item_key, `premise ${rid}: the app's line holds its item_key`);
+      const legacyField = rid === 'la_musa' ? 'id' : 'name';   // today's rule, written out
+      const keyed = { ...L }; delete keyed[legacyField]; const renamed = { ...L, name: 'B5 Renombrado' };
+      for (const [tag, line] of [['keyed line', keyed], ['renamed line', renamed]]) for (const method of ['cash', 'online']) {
+        await clean(); const b = bodyOf(rid, method, [line], s.items_text);
+        out.cells[`${rid} | ${tag} | ${method}`] = { res: await post(method === 'cash' ? app.createOrder : app.chargeOnlineOrder, b, member()), ...(await stored(b.order_id)) };
+      }
+      // HOSTILE input (r4 §8), not a writer's body: the app's configured line, malformed one way at a time
+      const dc = configurable(m) || p; const cc = createCart(m); cc.add(dc.key, m.extrasFor(dc.key).slice(0, 1).map((e) => e.key), 1); const sc = serialize(cc, m); const X = sc.items[0];
+      assert.ok(Array.isArray(X.extras) && X.extras.length === 1, `premise ${rid}: the app's configured line carries one extra`);
+      const hostile = [['the same line twice', [X, X]], ['a duplicated extra', [{ ...X, extras: [X.extras[0], X.extras[0]] }]], ['extras not a list', [{ ...X, extras: 'x' }]],
+        ['quantity zero', [{ ...X, qty: 0 }]], ['an extra at quantity 99', [{ ...X, extras: [{ ...X.extras[0], qty: 99 }] }]], ['an extra with no identifier', [{ ...X, extras: [{ qty: 1 }] }]]];
+      for (const [tag, items] of hostile) for (const method of (tag === 'a duplicated extra' ? ['cash', 'online'] : ['cash'])) {
+        await clean(); const b = bodyOf(rid, method, JSON.parse(JSON.stringify(items)), sc.items_text);
+        out.cells[`${rid} | hostile: ${tag} | ${method}`] = { res: await post(method === 'cash' ? app.createOrder : app.chargeOnlineOrder, b, member()), ...(await stored(b.order_id)) };
+      }
+    }
+  }
+  if (health) {
+    // THE OUTAGE MATRIX on a process that has priced nothing: the planted outage is on for exactly these requests
+    FAULT.hits = 0; for (const k of Object.keys(WARNED)) delete WARNED[k];
+    FAULT.on = HEALTH[health];
+    try {
+      for (const rid of ['x_pizza', 'la_musa']) {
+        if (health === 'gate_fail') {   // «a warm instance»: one order first (priced; its gate read already fails), not part of the matrix
+          const m = MENU[rid]; const c = createCart(m); c.inc(orderableDish(m).key); const sw = serialize(c, m); await clean();
+          const w = await post(app.createOrder, bodyOf(rid, 'cash', sw.items, sw.items_text), member());
+          out.meta[rid].warm_up = { status: w.status, error: (w.json && w.json.error) || null };
+        }
+        await matrix(out, rid);
+      }
+    } finally { FAULT.on = null; }
+    out.meta.health = { fault: health, failed_reads: FAULT.hits, warned: { ...WARNED } };
+  } else {
+    // A DRAFT THAT STATES THE MODEL, saved through the save handler of the tree under test (r4 §6): where the source is populated,
+    // the editor's draft carries the model and the statement. The base refuses it; the tip saves it. LAST, so nothing above saw it.
+    for (const rid of ['x_pizza', 'la_musa']) {
+      const PRq = req('catalog/publish-request'); const cur = await PRq.readDraftFrom(fs, rid).catch(() => null);
+      if (!cur || !cur.source || cur.source.extras_model === undefined) { out.meta[rid].draft_save = null; continue; }
+      const DEC = (() => { const src = fsys.readFileSync(path.join(FN, 'portal/functions.js'), 'utf8'); const mm = src.match(/function decodeUpdateTimeForEdit\(v\) \{[\s\S]*?\n\}/); assert.ok(mm, 'premise: the tree defines decodeUpdateTimeForEdit');
+        return new Function('FirestoreTimestamp', `${mm[0]}; return decodeUpdateTimeForEdit;`)(require(require.resolve('firebase-admin/firestore', { paths: [FN] })).Timestamp); })();
+      const deps = { db: fs, authorize: async () => ({ ok: true, uid: 'ownerA', role: 'owner', actor: 'o@x.hn' }), readActiveBuilt: (r) => PRq.readActiveBuiltFrom(fs, r), toPrecondition: DEC, addProduct: req('catalog/add-product-io').addProductIo({ fs, rtdb }) };
+      const r = await req('catalog/edit-catalog-handler').editCatalogCore(deps, { restaurantId: rid, source: JSON.parse(JSON.stringify(cur.source)), baseSourceUpdateTime: cur.updateTime }, {});
+      out.meta[rid].draft_save = { status: r.status, error: (r.body && r.body.error) || null };
     }
   }
   out.cells = named(out.cells);

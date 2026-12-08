@@ -1,8 +1,8 @@
 'use strict';
 // B5 pricing pair as data — THE VERDICT over two captures of test/b5-pricing-pair.capture.js (heavy slot; not CI).
 //   node test/b5-pricing-pair.compare.js <base.json> <tip.json>
-// base.json: the BASE handlers, states today + migrated (its handlers on a version THIS TIP published). tip.json: this tip, states
-// today, today_again, populated, migrated, rolled_back.   B5_VOLATILE_FILE overrides the table's path (the self-test plants one).
+// base.json: the BASE handlers, states today + migrated (its handlers on a version THIS TIP published) + today@<outage> ×3.
+// tip.json: this tip, states today, today_again, populated, migrated, rolled_back, drift, today@<outage> ×3, migrated@<outage> ×3.   B5_VOLATILE_FILE overrides the table's path (the self-test plants one).
 //  1. NO-OP: in EVERY state the tip's responses, stored orders / attempts / ledger lines and the PUBLIC MENU BODY equal the base's
 //     on every leaf outside the literal volatile table (test/b5-pricing-pair.volatile.json — exact paths with reasons; PLAN r4 §1).
 //     `--propose` (after the two files) prints what the table and the must-compare list still lack, and exits.
@@ -17,7 +17,11 @@ assert.ok(baseFile && tipFile, 'usage: b5-pricing-pair.compare.js <base.json> <t
 const base = JSON.parse(fs.readFileSync(baseFile, 'utf8'));
 const tip = JSON.parse(fs.readFileSync(tipFile, 'utf8'));
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
-const TIP_STATES = ['today', 'today_again', 'populated', 'migrated', 'rolled_back'];
+const TIP_STATES = ['today', 'today_again', 'populated', 'migrated', 'rolled_back', 'drift'];
+// an OUTAGE state is `<data state>@<health>`: the weekend matrix alone, on a process that priced nothing before, with a planted outage
+const HEALTHS = ['gate_fail', 'fs_down', 'pointer_fail'];
+const dataOf = (st) => st.split('@')[0]; const healthOf = (st) => st.split('@')[1] || null;
+const MIGRATED_DATA = new Set(['migrated', 'drift']);   // the states whose ACTIVE version is the migration publication
 
 function leaves(v, p = '', out = new Map()) {
   if (v && typeof v === 'object') { const ks = Object.keys(v); if (!ks.length) out.set(p, Array.isArray(v) ? '[]' : '{}'); for (const k of ks) leaves(v[k], `${p}/${k}`, out); }
@@ -44,7 +48,8 @@ const BINDING_NAME = /cents|total|price|amount|charged|subtotal|tax|discount|cos
 
 assert.ok(base.states && base.states.today && base.states.migrated, 'premise: the base capture has states today and migrated');
 for (const cap of [base, tip]) for (const [st, v] of Object.entries(cap.states)) assert.strictEqual(v.meta && v.meta.random, 'real outside the seed publish', `premise ${st}: the capture ran its requests on the real random source`);
-for (const st of TIP_STATES) assert.ok(tip.states && tip.states[st], `premise: the tip capture has state ${st}`);
+for (const st of [...TIP_STATES, ...HEALTHS.flatMap((h) => [`today@${h}`, `migrated@${h}`])]) assert.ok(tip.states && tip.states[st], `premise: the tip capture has state ${st}`);
+for (const h of HEALTHS) assert.ok(base.states[`today@${h}`], `premise: the base capture has the outage state today@${h}`);
 assert.notStrictEqual(base.fn, tip.fn, 'premise: the two captures ran different handler trees');
 
 // ── 1. NO-OP ──
@@ -78,11 +83,11 @@ ok(`volatility is the literal table (${VOLATILE.size} exact paths, each differed
 for (const [who, cap] of [['base', base], ['tip', tip]]) for (const [st, S] of Object.entries(cap.states)) for (const rid of ['x_pizza', 'la_musa']) {
   const want = S.meta[rid].active_version; assert.ok(/^<[a-z_]+:v[12]>$/.test(want), `premise ${who} ${st} ${rid}: the active version is one this state published (${want})`);
   const stamped = Object.entries(S.cells).filter(([c, v]) => c.startsWith(`${rid} |`) && v.order && v.order.menu_version_id !== undefined);
-  assert.ok(stamped.length >= 5, `premise ${who} ${st} ${rid}: orders carry the version that priced them (${stamped.length})`);
+  if (!healthOf(st)) assert.ok(stamped.length >= 5, `premise ${who} ${st} ${rid}: orders carry the version that priced them (${stamped.length})`);
   for (const [c, v] of stamped) assert.strictEqual(v.order.menu_version_id, want, `🔴 DIFF-PRICED-FROM-ACTIVE ${who} ${st} | ${c}: the order was priced from ${v.order.menu_version_id}, the state's active version is ${want}`);
-  assert.strictEqual(want, st === 'migrated' ? `<${rid}:v2>` : `<${rid}:v1>`, `🔴 DIFF-PRICED-FROM-ACTIVE ${who} ${st} ${rid}: the active version`);
+  assert.strictEqual(want, MIGRATED_DATA.has(dataOf(st)) ? `<${rid}:v2>` : `<${rid}:v1>`, `🔴 DIFF-PRICED-FROM-ACTIVE ${who} ${st} ${rid}: the active version`);
 }
-ok('every stored order, in every state of both captures, was priced from that state\'s active version (v2 only in migrated)');
+ok('every stored order, in every state of both captures, was priced from that state\'s active version (v2 only after the migration publication)');
 // WHICH version priced an order is a fact of the STATE (v1, or v2 after the migration publication), proven exactly by
 // DIFF-PRICED-FROM-ACTIVE below. Across states it is compared as «the state's active version» — the three exact leaves, nothing else.
 const VERSION_LEAVES = new Set(['/order/menu_version_id', '/order/items/#/menu_version_id', '/order/factura_items/#/menu_version_id']);
@@ -122,12 +127,36 @@ for (const rid of ['x_pizza', 'la_musa']) {
   for (const rid of ['x_pizza', 'la_musa']) assert.deepStrictEqual(BM[`${rid} | public menu`], B[`${rid} | public menu`], `🔴 DIFF-BASE-ON-TIP-DATA public menu ${rid}: the base's public-menu endpoint answers differently on a tip-published version — STOP AND REPORT`);
   for (const cell of Object.keys(B)) assert.deepStrictEqual(BM[cell], B[cell], `🔴 DIFF-BASE-ON-TIP-DATA ${cell}: the base handlers answer differently on a tip-published version — a rollback of the code would not be safe`);
   ok(`the base handlers on a tip-published (migrated) version: ${cellNames.length} cells byte-identical to their answers today, the public-menu endpoint included`); }
-for (const st of ['today', 'populated', 'migrated', 'rolled_back']) {
+for (const st of ['today', 'populated', 'migrated', 'rolled_back', 'drift']) {
   const T = strip(tip.states[st]);
   assert.deepStrictEqual(Object.keys(T).sort(), Object.keys(B).sort(), `${st}: the same cells`);
   for (const rid of ['x_pizza', 'la_musa']) assert.deepStrictEqual(T[`${rid} | public menu`], B[`${rid} | public menu`], `🔴 DIFF-PUBLIC-MENU ${st} ${rid}: the public menu body differs from the base — STOP AND REPORT (advisor 12-07), do not adapt this cell`);
   for (const cell of Object.keys(B)) assert.deepStrictEqual(T[cell], B[cell], `🔴 DIFF-NOOP ${st} | ${cell}: the tip's response / stored order / attempt / ledger lines differ from the base`);
   ok(`${st}: ${cellNames.length} cells byte-identical to the base handlers on every non-volatile leaf — responses, stored orders (reward stamp included), attempts, ledger lines, the public menu body`);
+}
+
+// ── THE OUTAGE MATRIX (PLAN r4 §4): a plain and a weekend-only dish × now / scheduled × weekday / weekend × both endpoints ──
+// healthy column (the cells above, compared in every state): what the base answers today
+{ const c = base.states.today.cells; const err = (k) => (c[k] && c[k].res.json && c[k].res.json.error) || null;
+  for (const rid of ['x_pizza', 'la_musa']) for (const wl of ['weekday', 'weekend']) assert.strictEqual(statusOf(c[`${rid} | plain now on a ${wl} | cash`]), 200, `premise ${rid}: a plain order for now on a ${wl} is accepted (the moved clock is a working clock)`);
+  assert.deepStrictEqual([statusOf(c['x_pizza | weekend-only now on a weekday | online']), err('x_pizza | weekend-only now on a weekday | online'), statusOf(c['x_pizza | weekend-only now on a weekend | online'])], [400, 'weekend_only', 200], 'premise: a weekend-only dish ordered for now is refused on a weekday and accepted on a weekend day'); }
+for (const h of HEALTHS) {
+  const bst = base.states[`today@${h}`]; const BH = strip(bst); const names = Object.keys(BH);
+  assert.ok(names.length >= 24 && names.every((k) => / (scheduled|now on a) (weekday|weekend) \| (cash|online)$/.test(k)), `premise ${h}: the outage state holds the weekend matrix alone (${names.length} cells)`);
+  for (const [who, S, st] of [['base', bst, `today@${h}`], ['tip', tip.states[`today@${h}`], `today@${h}`], ['tip', tip.states[`migrated@${h}`], `migrated@${h}`]]) {
+    const hm = S.meta.health; assert.ok(hm && hm.fault === h && hm.failed_reads >= 1, `premise ${who} ${st}: the planted outage was hit by the handlers (${JSON.stringify(hm)})`);
+    if (h === 'gate_fail') assert.ok((hm.warned.menu_gates_read_failed || 0) >= 1, `premise ${who} ${st}: the gate reader saw its read fail (${JSON.stringify(hm.warned)})`);
+    // the restriction is never OPEN in an outage: a weekend-only dish for a weekday is refused by every tree, in every outage
+    for (const [cell, v] of Object.entries(S.cells)) if (/weekend-only (scheduled|now on a) weekday \| online$/.test(cell)) assert.ok(statusOf(v) >= 400, `🔴 DIFF-OUTAGE-OPEN ${who} ${st} | ${cell}: a weekend-only dish was accepted for a weekday during an outage (${statusOf(v)})`);
+  }
+  // …and the outage is survivable: a real founder cart is priced and accepted through it (r1 §1(b): last-good / the mirror alone)
+  for (const rid of ['x_pizza', 'la_musa']) assert.strictEqual(statusOf(bst.cells[`${rid} | plain now on a weekend | cash`]), 200, `premise ${h} ${rid}: the base prices and accepts a plain order through this outage (${JSON.stringify(bst.cells[`${rid} | plain now on a weekend | cash`].res.json).slice(0, 160)})`);
+  for (const st of [`today@${h}`, `migrated@${h}`]) {
+    const T = strip(tip.states[st]);
+    assert.deepStrictEqual(Object.keys(T).sort(), names.slice().sort(), `${st}: the same cells`);
+    for (const cell of names) assert.deepStrictEqual(T[cell], BH[cell], `🔴 DIFF-OUTAGE ${st} | ${cell}: during the outage the tip answers or stores differently from the base`);
+  }
+  ok(`outage «${h}»: ${names.length} cells — the tip on today's data AND on migrated data equals the base on every non-volatile leaf; the weekend restriction is never open`);
 }
 
 // ── the state each run was really in ──
@@ -137,18 +166,34 @@ for (const rid of ['x_pizza', 'la_musa']) {
   const M = (st) => tip.states[st].meta[rid];
   for (const st of ['today', 'populated', 'rolled_back']) assert.deepStrictEqual([M(st).record, M(st).snapshot, M(st).mirror, M(st).active_is_first], [legacy, legacy, legacy, true], `🔴 DIFF-META ${st} ${rid}: the active version, snapshot and mirror are the legacy ones`);
   for (const st of TIP_STATES) assert.strictEqual(M(st).profile.pricing_extras_model, null, `🔴 DIFF-META ${st} ${rid}: nothing ever writes a model onto the profile`);
-  const mg = M('migrated');
+  for (const mst of ['migrated', 'drift']) { const mg = M(mst);
   for (const c of ['record', 'snapshot', 'mirror']) { assert.deepStrictEqual([mg[c].key_mode, mg[c].extras_model, mg[c].weekend_policy && mg[c].weekend_policy.authored], [MODE[rid], MODEL[rid], true], `🔴 DIFF-META migrated ${rid}: the ${c} carries the pair and an authored policy`);
     assert.strictEqual(mg[c].weekend_policy.keys, mg.record.weekend_policy.keys, `🔴 DIFF-META migrated ${rid}: the ${c}'s policy has the record's keys`); }
-  assert.deepStrictEqual([mg.active_is_first, mg.versions, M('rolled_back').versions], [false, 2, 2], `premise ${rid}: migrated serves its second version; rolled_back published twice`);
+  assert.deepStrictEqual([mg.active_is_first, mg.versions, M('rolled_back').versions], [false, 2, 2], `premise ${rid} ${mst}: it serves its second version; rolled_back published twice`); }
+  // r5 §3: a publication from a source that states NOTHING writes what the base writes — the same fields on the record, the
+  // snapshot and the mirror, the same content hashes and counts; the migration publication adds exactly the two fields
+  const bs = base.states.today.meta[rid].stored;
+  assert.ok(bs && bs.record_fields.length >= 5 && bs.snapshot_fields.length >= 3 && bs.mirror_fields.length >= 4 && bs.content.every((x) => x !== null), `premise ${rid}: the base's stored fields are in the capture (${JSON.stringify(bs)})`);
+  for (const st of ['today', 'populated']) assert.deepStrictEqual(M(st).stored, bs, `🔴 DIFF-PUBLISH-LEGACY ${st} ${rid}: a publication from a source that states nothing stores exactly what the base stores`);
+  assert.deepStrictEqual(base.states.migrated.meta[rid].stored, M('migrated').stored, `premise ${rid}: both migrated captures hold the same tip-published version`);
+  for (const [f, added] of [['record_fields', ['extras_model', 'weekend_policy']], ['snapshot_fields', ['extras_model', 'weekend_policy']], ['mirror_fields', ['extras_model', 'weekend_policy']]])
+    assert.deepStrictEqual(M('migrated').stored[f].filter((k) => !bs[f].includes(k)).sort(), added, `🔴 DIFF-PUBLISH-ADDS migrated ${rid}: the migration publication adds exactly ${added.join(' + ')} to the ${f.replace('_fields', '')}`);
+  assert.deepStrictEqual(M('migrated').stored.content, bs.content, `🔴 DIFF-PUBLISH-ADDS migrated ${rid}: the menu and extras hashes and the counts are the base's`);
+  // r4 §6: where the source is populated, the editor's draft states the model — the BASE's save handler refuses it (why A deploys
+  // before the population), the tip's saves it
+  const dsv = (cap, st) => cap.states[st].meta[rid].draft_save;
+  assert.ok(dsv(base, 'migrated') && dsv(base, 'migrated').status >= 400 && dsv(base, 'migrated').error === 'structure_unexplained', `premise ${rid} (r4 §6): the base's save handler refuses a draft that states the model (${JSON.stringify(dsv(base, 'migrated'))})`);
+  for (const st of ['populated', 'migrated', 'rolled_back']) assert.deepStrictEqual(dsv(tip, st), { status: 200, error: null }, `🔴 DIFF-DRAFT-SAVE ${st} ${rid}: the tip saves a draft that states the model`);
+  for (const st of ['today', 'drift']) assert.strictEqual(dsv(tip, st), null, `premise ${st} ${rid}: the source states no model, so there is no such draft`);
 }
 assert.ok(tip.states.migrated.meta.x_pizza.record.weekend_policy.keys > 0 && tip.states.migrated.meta.la_musa.record.weekend_policy.keys === 0, '🔴 DIFF-META: X. Pizza\'s policy has keys; La Musa\'s is authored and empty');
-ok('today / populated / rolled_back serve the legacy version; migrated carries the pair and the authored policy on the record, snapshot and mirror');
+ok('today / populated / rolled_back serve the legacy version and store what the base stores; migrated and drift carry the pair and the authored policy on the record, snapshot and mirror; a draft stating the model is refused by the base and saved by the tip');
 
 // ── 2. SHADOW ──
 for (const c of Object.keys(base.states.today.cells)) { const v = base.states.today.cells[c]; assert.deepStrictEqual([(v.res || v).shadow || [], (v.again || {}).shadow || []], [[], []], `premise: the base logs no comparison (${c})`); }
 const counts = {};
-for (const st of ['today', 'populated', 'migrated', 'rolled_back']) {
+for (const st of Object.keys(tip.states).filter((x) => x !== 'today_again')) {
+  const paired = MIGRATED_DATA.has(dataOf(st));
   counts[st] = { equal: 0, mismatch: 0, placement: 0, quote: 0, refusal: 0, replay: 0 };
   for (const [cell, v] of Object.entries(tip.states[st].cells)) {
     if (/public menu/.test(cell)) continue;
@@ -162,8 +207,8 @@ for (const st of ['today', 'populated', 'migrated', 'rolled_back']) {
         assert.strictEqual(e.class, want, `🔴 DIFF-CLASS ${st} | ${cell}: ${JSON.stringify(e)}`);
         assert.strictEqual(e.rid, rid, `🔴 DIFF-EVENT-RID ${st} | ${cell}`);
         assert.ok(e.outcome === 'equal' || e.outcome === 'mismatch', `🔴 DIFF-NO-FAILED ${st} | ${cell}: a comparison failed or was skipped (${JSON.stringify(e)})`);
-        if (st !== 'migrated') assert.deepStrictEqual([e.outcome, e.path], ['mismatch', 'pair.missing.no_pair'], `🔴 DIFF-SHADOW-NO-PAIR ${st} | ${cell}: the active version states no pair, so the comparison names it — a populated source or profile supplies none (${JSON.stringify(e)})`);
-        if (st === 'migrated') assert.strictEqual(e.outcome, 'equal', `🔴 DIFF-SHADOW-MIGRATED ${cell}: after the migration publication every comparison is equal (${JSON.stringify(e)})`);
+        if (!paired) assert.deepStrictEqual([e.outcome, e.path], ['mismatch', 'pair.missing.no_pair'], `🔴 DIFF-SHADOW-NO-PAIR ${st} | ${cell}: the active version states no pair, so the comparison names it — a populated source or profile supplies none (${JSON.stringify(e)})`);
+        if (paired) assert.strictEqual(e.outcome, 'equal', `🔴 DIFF-SHADOW-MIGRATED ${st} | ${cell}: after the migration publication every comparison is equal (${JSON.stringify(e)})`);
         if (/\| extras \|/.test(cell) || /old form/.test(cell)) assert.strictEqual(e.extras, true, `🔴 DIFF-EVENT-EXTRAS ${st} | ${cell}`);
         if (/\| plain \|/.test(cell)) assert.strictEqual(e.extras, false, `🔴 DIFF-EVENT-EXTRAS ${st} | ${cell}`);
         if (/\| (reward|plain|extras) \| (cash|online|card)$/.test(cell) && want === 'placement') assert.strictEqual(e.recipe, e.outcome === 'equal', `🔴 DIFF-EVENT-RECIPE ${st} | ${cell}: a member's placement stored a recipe`);
@@ -175,10 +220,11 @@ for (const st of ['today', 'populated', 'migrated', 'rolled_back']) {
     judge(v.res || v, false);
     if (v.again) { assert.strictEqual(v.again.status, 200, `premise ${st} | ${cell}: the repeated order is answered 200`); judge(v.again, true); }
   }
-  assert.ok(counts[st].placement >= 20 && counts[st].quote >= 8 && counts[st].refusal >= 4 && counts[st].replay >= 2, `🔴 DIFF-CLASSES ${st}: every class occurs (${JSON.stringify(counts[st])})`);
+  if (healthOf(st)) assert.ok(counts[st].placement >= 4 && counts[st].refusal >= 1, `🔴 DIFF-CLASSES ${st}: placements and refusals were compared during the outage (${JSON.stringify(counts[st])})`);
+  else assert.ok(counts[st].placement >= 20 && counts[st].quote >= 8 && counts[st].refusal >= 4 && counts[st].replay >= 2, `🔴 DIFF-CLASSES ${st}: every class occurs (${JSON.stringify(counts[st])})`);
 }
-assert.ok(counts.populated.equal === 0 && counts.rolled_back.equal === 0 && counts.migrated.mismatch === 0 && counts.migrated.equal > 0 && counts.today.equal === 0, `🔴 DIFF-SHADOW-COUNTS ${JSON.stringify(counts)}`);
-ok(`the shadow: one event per priced request with the right class (placement / quote / refusal / replay); today / populated / rolled_back name the missing pair; migrated is equal everywhere (${counts.migrated.equal} comparisons)`);
+assert.ok(counts.populated.equal === 0 && counts.rolled_back.equal === 0 && counts.migrated.mismatch === 0 && counts.migrated.equal > 0 && counts.today.equal === 0 && counts.drift.mismatch === 0 && counts.drift.equal > 0 && HEALTHS.every((h) => counts[`migrated@${h}`].mismatch === 0 && counts[`migrated@${h}`].equal > 0 && counts[`today@${h}`].equal === 0), `🔴 DIFF-SHADOW-COUNTS ${JSON.stringify(counts)}`);
+ok(`the shadow: one event per priced request with the right class (placement / quote / refusal / replay); today / populated / rolled_back name the missing pair; migrated, drift and migrated-in-an-outage are equal everywhere (${counts.migrated.equal} + ${counts.drift.equal} + ${HEALTHS.reduce((a, h) => a + counts[`migrated@${h}`].equal, 0)} comparisons)`);
 
 // ── 3. LATENCY ──
 const p = (xs, q) => { const s = [...xs].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : NaN; };
