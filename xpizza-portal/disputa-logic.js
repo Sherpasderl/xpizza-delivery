@@ -91,7 +91,7 @@ export function statusCard(m, amountCents) {
     `Decidida el ${when(m.decided_at)}. Esta decisión es final. Si tenés dudas, escribinos desde Ayuda.`, sherpa());
 }
 
-// ── rows: a charged adjustment's `charge` (chargeField) ⇒ { sub, chip, action: 'dispute' | 'view' | null, closed } | null ───────────
+// ── rows: a charged adjustment's `charge` (chargeField) ⇒ { sub, due, chip, action, closed } | null (due: MK-6's accent «Podés disputar hasta el …») ───────────
 const CLOSED = 'Plazo para disputar vencido';
 const join = (...p) => p.filter(Boolean).join(' · ');
 function rowParts(ch, now) {
@@ -105,14 +105,14 @@ function rowParts(ch, now) {
   return { k: kindOf(d) || 'unknown', d, until };
 }
 // view: «Ver disputa» — only on the order detail's row (MK-6 frame 6); the statement row carries the chip alone (frame 1)
-const shape = (sub, k, closed = null, view = false) => ({ sub, chip: ROW_CHIP[k] || null, action: k === 'open' ? 'dispute' : view && ROW_CHIP[k] ? 'view' : null, closed });
+const shape = (sub, k, closed = null, view = false, due = null) => ({ sub, due, chip: ROW_CHIP[k] || null, action: k === 'open' ? 'dispute' : view && ROW_CHIP[k] ? 'view' : null, closed });
 // frame 1, the statement's «Ajustes» row
 export function statementRow(ch, { branch, deliveredAt = null, now } = {}) {
   const r = rowParts(ch, now);
   if (!r) return null;
   const b = branch || ''; const dl = isMs(deliveredAt) ? `entregado el ${dayDate(deliveredAt)}` : null;
   switch (r.k) {
-    case 'open': return shape(join(b, dl, `Podés disputar hasta el ${dayDate(r.until)}`), 'open');
+    case 'open': return shape(join(b, dl), 'open', null, false, `Podés disputar hasta el ${dayDate(r.until)}`);
     case 'closed': return shape(join(b, dl), 'closed', CLOSED);
     case 'pending': return shape(join(b, isMs(r.d.opened_at) ? `disputa enviada el ${dayDate(r.d.opened_at)}` : null), 'pending');
     case 'won': case 'sla': return shape(join(b, 'se acredita en tu próximo estado de cuenta'), r.k);
@@ -126,7 +126,7 @@ export function orderRow(ch, { range, now } = {}) {
   if (!r) return null;
   const wk = range ? `Cargado en tu semana ${range}` : null;
   switch (r.k) {
-    case 'open': return shape(join(wk, `Podés disputar hasta el ${dayDate(r.until)}`), 'open');
+    case 'open': return shape(join(wk), 'open', null, false, `Podés disputar hasta el ${dayDate(r.until)}`);
     case 'closed': return shape(join(wk), 'closed', CLOSED);
     case 'pending': return shape(join(wk, isMs(r.d.decide_by) ? `respuesta antes del ${dayDate(r.d.decide_by)}` : null), 'pending', null, true);
     case 'won': case 'sla': return shape(CREDIT, r.k, null, true);
