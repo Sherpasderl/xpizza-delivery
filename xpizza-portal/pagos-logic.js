@@ -250,9 +250,10 @@ export function docRow(d) {
   const issued = d.status === 'issued' && typeof d.number === 'string' && DOC_RE.test(d.number);
   const kind = d.doc_type === 'factura' ? 'Factura Sherpa' : 'Nota de crédito';
   const what = d.doc_type === 'factura' ? `Comisión + ISV · ${lempiras2(d.total_cents)}` : `${lempiras2(d.total_cents)}`;
-  let sub = what;
-  // O-7 «Corrige la factura {número}»: an NC corrects an EARLIER week's factura and the summary carries only its doc_ref (S10 FINAL) ⇒
-  // not drawn on the list (advisor ruling pending, 12-08); frame 4 names it from getFiscalDoc's original.number
+  // O-7 «Corrige la factura {número}» (owner crop v4): an NC names the ORIGINAL factura from the summary's original_number (3a 4d45e7207:
+  // decided by the original's state; null while it is pending or unverified ⇒ no prefix)
+  const on = d.doc_type === 'nc' && typeof d.original_number === 'string' && DOC_RE.test(d.original_number) ? d.original_number : null;
+  let sub = on ? `Corrige la factura ${on} · ${what}` : what;
   if (issued && Number.isSafeInteger(d.issued_at)) sub += ` · emitida el ${dayDate(d.issued_at)}`;
   // O-6 (owner crop): pending ⇒ no number, no «Ver» / PDF
   return { doc_ref: d.doc_ref, doc_type: d.doc_type, title: issued ? `${kind} ${d.number}` : kind, sub, pending: !issued, viewable: issued };

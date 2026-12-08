@@ -21,7 +21,7 @@ const weekOf = async (w, wk = W) => (await ok(w, 'getPagos', {})).weeks.find((x)
 const hnStart = (day) => Date.parse(`${day}T00:00:00Z`) + 6 * H;
 
 test('the world: 3a\'s REAL reads at S10 FINAL — the snapshot pin', () => {
-  assert.equal(WD.S10_FINAL, '61f0e8c7b');
+  assert.equal(WD.PIN, 'cf9c820b6');
 });
 
 test('money: «L 44,880.60», a true minus, always two decimals, one non-breaking unit; a non-integer draws nothing', () => {
@@ -171,7 +171,7 @@ test('[S10 REAL] the statement: Resumen from the SIGNED components (they add up)
   assert.equal(P.summaryLines(si.summary).lines[2].sub, `Factura Sherpa ${si.documents.factura.number}`, 'issued ⇒ «Factura Sherpa 000-…»');
 });
 
-test('[S10 REAL] documents: a PENDING factura (no number, «Pendientes», no Ver); an ISSUED factura with its number; an ISSUED NC — the factura it corrects is in an EARLIER week (O-7 pending ruling: not named on the row)', async () => {
+test('[S10 REAL] documents: a PENDING factura (no number, «Pendientes», no Ver); an ISSUED factura with its number; an ISSUED NC «Corrige la factura {n}» — the factura it corrects is in an EARLIER week (O-7, 3a original_number 4d45e7207)', async () => {
   const pend = P.documentRows((await ok(await BASE(), 'getStatement', { week_id: W })).documents);
   assert.deepEqual(pend.rows.map((r) => [r.title, r.pending, r.viewable]), [['Factura Sherpa', true, false]], 'O-6: pending (until S8c issues it)');
   assert.deepEqual(pend.groups.map((g) => [g.label, g.rows.length]), [['Pendientes', 1]], 'O-6: only the non-empty group');
@@ -183,11 +183,13 @@ test('[S10 REAL] documents: a PENDING factura (no number, «Pendientes», no Ver
   assert.deepEqual(fr.groups.map((g) => g.label), ['Emitidos']);
   const n = (await ok(w, 'getStatement', { week_id: w.W1 })).documents;
   assert.deepEqual([n.factura, n.ncs.length, n.ncs[0].original], [null, 1, f.factura.doc_ref], 'premise: W1\'s NC corrects W\'s factura');
-  // PREMISE (advisor 12-08, item 6 = A): S10 FINAL's NC summary has NO original_number (3a adds it for asm18). This goes red the day it
-  // lands: re-add «Corrige la factura {original_number}» on the row from the field, with this cell (the NC in a later week than its factura).
-  assert.equal('original_number' in n.ncs[0], false, 'PREMISE: no original_number yet — if present, 3a landed it: re-add the O-7 line from the field');
+  // O-7 (owner crop v4; advisor 12-08 item 6 = A): the REAL summary names the ORIGINAL factura's number — an EARLIER week's, the same string
+  assert.equal(n.ncs[0].original_number, f.factura.number, 'premise: the NC\'s original_number is W\'s factura number');
   const nr = P.documentRows(n);
-  assert.deepEqual(nr.rows.map((r) => [r.title, r.sub]), [[`Nota de crédito ${n.ncs[0].number}`, `${P.lempiras2(n.ncs[0].total_cents)} · emitida el ${P.dayDate(n.ncs[0].issued_at)}`]]);
+  assert.deepEqual(nr.rows.map((r) => [r.title, r.sub]), [[`Nota de crédito ${n.ncs[0].number}`, `Corrige la factura ${f.factura.number} · ${P.lempiras2(n.ncs[0].total_cents)} · emitida el ${P.dayDate(n.ncs[0].issued_at)}`]]);
+  assert.equal(f.factura.original_number, null, 'premise: a factura carries original_number null');
+  assert.equal(P.documentRows({ ...n, ncs: [{ ...n.ncs[0], original_number: null }] }).rows[0].sub.startsWith('Corrige'), false, 'null (the original pending / unverified) ⇒ no prefix');
+  assert.equal(P.documentRows({ ...n, ncs: [{ ...n.ncs[0], original_number: 'x' }] }).rows[0].sub.startsWith('Corrige'), false, 'a malformed number ⇒ no prefix (pure guard)');
   assert.equal(nr.next_cursor, null);
   // O-6 order (owner crop v4): «Pendientes» first, then «Emitidos» — REAL docs from two worlds (no single real week mixes them)
   const pf = (await ok(await BASE(), 'getStatement', { week_id: W })).documents.factura;
