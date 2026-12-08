@@ -1099,14 +1099,14 @@
    "kind": "rid",
    "brand": "la_musa",
    "snippet": "la_musa",
-   "count": 3
+   "count": 4
   },
   {
    "file": "xpizza-functions/catalog/form-menu-source.js",
    "kind": "rid",
    "brand": "x_pizza",
    "snippet": "x_pizza",
-   "count": 1
+   "count": 2
   },
   {
    "file": "xpizza-functions/catalog/form-menu-source.js",
@@ -1128,27 +1128,6 @@
    "brand": "la_musa",
    "snippet": "la_musa",
    "count": 1
-  },
-  {
-   "file": "xpizza-functions/catalog/menu-gates.js",
-   "kind": "rid",
-   "brand": "x_pizza",
-   "snippet": "x_pizza",
-   "count": 2
-  },
-  {
-   "file": "xpizza-functions/catalog/menu-gates.js",
-   "kind": "rid",
-   "brand": "x_pizza",
-   "snippet": "x_pizza_weekend_only",
-   "count": 3
-  },
-  {
-   "file": "xpizza-functions/catalog/menu-gates.js",
-   "kind": "rid-predicate",
-   "brand": "*",
-   "snippet": "x_pizza",
-   "count": 2
   },
   {
    "file": "xpizza-functions/catalog/menu-order.js",
@@ -1792,7 +1771,7 @@
    "kind": "rid",
    "brand": "la_musa",
    "snippet": "la_musa",
-   "count": 4
+   "count": 2
   },
   {
    "file": "xpizza-functions/menu-pricing.js",
@@ -1813,7 +1792,7 @@
    "kind": "rid",
    "brand": "x_pizza",
    "snippet": "x_pizza",
-   "count": 5
+   "count": 2
   },
   {
    "file": "xpizza-functions/menu-pricing.js",
@@ -1821,27 +1800,6 @@
    "brand": "x_pizza",
    "snippet": "x_pizza_menu",
    "count": 2
-  },
-  {
-   "file": "xpizza-functions/menu-pricing.js",
-   "kind": "rid",
-   "brand": "x_pizza",
-   "snippet": "x_pizza_weekend_only",
-   "count": 4
-  },
-  {
-   "file": "xpizza-functions/menu-pricing.js",
-   "kind": "rid-predicate",
-   "brand": "*",
-   "snippet": "la_musa",
-   "count": 4
-  },
-  {
-   "file": "xpizza-functions/menu-pricing.js",
-   "kind": "rid-predicate",
-   "brand": "*",
-   "snippet": "x_pizza",
-   "count": 3
   },
   {
    "file": "xpizza-functions/merchant/merchant-scope.js",
@@ -2531,23 +2489,72 @@
   },
   {
    "file": "xpizza-functions/tools/b5-module-inverse.js",
-   "kind": "rid",
+   "kind": "name",
    "brand": "la_musa",
-   "snippet": "// b5: the rest of the pricing metadata rides the tables the same hidden way (catalog/catalog-firestore.js builds the bundle): // { extras_model?, weekend_polic",
+   "snippet": "; x_pizza extras key by name, la_musa by id",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "name",
+   "brand": "la_musa",
+   "snippet": "= 'x_pizza', redemption = null, tables = null) { const { menu, extraprices, keymode } = resolvepricetables(restaurantid, tables); if (!menu || !array.isarray(it",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "name",
+   "brand": "la_musa",
+   "snippet": "if (!weekendauthored && restaurantid === 'x_pizza') { // only worth reporting where a weekend gate is expected; la_musa legitimately has none. console.warn('men",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "name",
+   "brand": "la_musa",
+   "snippet": "x_pizza → item.name, la_musa → item.id (stable slug",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "name",
+   "brand": "la_musa",
+   "snippet": "x_pizza keys // by name and la_musa by id, and that asymmetry",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "name",
+   "brand": "la_musa",
+   "snippet": "x_pizza keys by item.name, la_musa by item.id",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "name",
+   "brand": "la_musa",
+   "snippet": "x_pizza, id on la_musa",
    "count": 1
   },
   {
    "file": "xpizza-functions/tools/b5-module-inverse.js",
    "kind": "rid",
    "brand": "la_musa",
-   "snippet": "byid = restaurantid === 'la_musa",
+   "snippet": ". omitted ⇒ the in-code tables, which is // today's exact behaviour — a reorder recipe is never worth failing an order over, and the allowlist // still fails cl",
    "count": 1
   },
   {
    "file": "xpizza-functions/tools/b5-module-inverse.js",
    "kind": "rid",
    "brand": "la_musa",
-   "snippet": "restaurantid === 'la_musa'; con",
+   "snippet": "const defaultkeymode = (rid) => (rid === 'la_musa' ? 'id' : 'name'); const effectivekeymode = (rid, keymode) => { if (keymode == null) return defaultkeymode(rid",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "la_musa",
+   "snippet": "la_musa — id-keyed, qty-aware, standalone; dedup by id",
    "count": 1
   },
   {
@@ -2555,6 +2562,125 @@
    "kind": "rid",
    "brand": "la_musa",
    "snippet": "restaurantid === 'la_musa'; let",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "; x_pizza extras key by name, la_musa by id",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "{ return { menu: menu_by_restaurant[restaurantid], extraprices: extras_by_restaurant[restaurantid] || {} }; } if (tables.restaurantid !== restaurantid) { throw ",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "}; // 18\" ny pizzas are a weekend special (fri/sat/sun only). keyed by the exact names x. pizza sends (same // match key as x_pizza_menu above). keep in sync wi",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "/* b5 — the code seed's pricing pair. the two restaurants above were seeded from their order-form files; the pair their seed is keyed by is seed data of that le",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "// the pre-portal behaviour, preserved exactly: only x_pizza has weekend-only items today. function staticweekendfallback(restaurantid) { return restaurantid ==",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "= 'x_pizza', redemption = null, tables = null) { const { menu, extraprices, keymode } = resolvepricetables(restaurantid, tables); if (!menu || !array.isarray(it",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "ay(); } // the first weekend-only item not allowed on the order's fulfillment day (scheduled_for ?? now), else null. // pure + restaurant-scoped (only x_pizza h",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "defaultkeymode, effectivekeymode, tables_key_mode, keymodeoftables, attachtableskeymode, tables_labels, labelsoftables, attachtableslabels, menu_by_restaurant, ",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "every failure (pointer, structure, timeout, un-migrated flat // restaurant, a pre-2a version with no authored gate) returns the static x_pizza_weekend_only set,",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "if (!weekendauthored && restaurantid === 'x_pizza') { // only worth reporting where a weekend gate is expected; la_musa legitimately has none. console.warn('men",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "nst { x_pizza_weekend_only, menu_b",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "x_pizza — the form emits one extras-array entry per instance-extra and computeservertotal prices // extraprices[name",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "x_pizza → extra.name, la_musa → extra.id; the line's other field is ignored). computeservertotal and summarylines read // the extra's key through this, and so d",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "x_pizza → item.name, la_musa → item.id (stable slug",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "x_pizza keys // by name and la_musa by id, and that asymmetry",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "x_pizza keys by item.name, la_musa by item.id",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "x_pizza, id on la_musa",
    "count": 1
   },
   {
