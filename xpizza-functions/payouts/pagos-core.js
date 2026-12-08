@@ -185,10 +185,13 @@ async function paymentOf(db, payee, s, week, obligation) {
 const saleIn = (b, id) => { const o = isObj(b.orders) && isObj(b.orders[id]) ? b.orders[id] : null; return o && isObj(o.sale) ? o.sale : null; };
 const atOf = (s) => (s && Number.isSafeInteger(s.at) ? s.at : null);
 // a document's summary (r5 §6.2): its fiscal view through the ONE binding verifier
+// original_number (portal U1 «Corrige la factura {número}», advisor 12-08): the ORIGINAL factura's formatted number through the ONE shared
+// check (FV.originalBound), decided by the original's state only — an NC still pending shows it too; null ⇔ the original is pending or
+// unverified, and always null on a factura. The per-request reader caches every binding / version, so nothing is read twice.
 const summaryOf = async (rd, doc) => {
-  const v = await FV.viewOf(rd, doc);
+  const [v, original_number] = await Promise.all([FV.viewOf(rd, doc), FV.originalNumberOf(rd, doc)]);
   return { doc_ref: doc.doc_key, doc_type: doc.doc_type, status: v.status, number: v.number, total_cents: isObj(doc.totals) ? doc.totals.total_cents : null,
-    issued_at: v.issued_at, original: doc.doc_type === 'nc' && typeof doc.original === 'string' ? doc.original : null };
+    issued_at: v.issued_at, original: doc.doc_type === 'nc' && typeof doc.original === 'string' ? doc.original : null, original_number };
 };
 // stated orders of a bundle: order id ⇒ { rid, food, apps: [application] }
 function statedOrders(b) {

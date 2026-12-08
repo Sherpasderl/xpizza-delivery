@@ -298,7 +298,7 @@ test('ST-SUMMARY: the summary = the verified statement components; total = oblig
   assert.deepStrictEqual([sealed.reason, typeof sealed.detail], ['evidence_held', 'string'], 'premise: the seal carried C3 with a reason AND an internal detail');
   assert.deepStrictEqual(r.body.carried, { count: 1, food_cents: null, to_week_id: DL.nextWeek(W), orders: [{ order_ref: 'C3', order_no: db.getAt('orders/C3/display_number'), reason: 'evidence_held' }], next_cursor: null });   // kills_with: pay11-st-carried
   // S8b (r5 §7.1, additive): the week's commission is invoiced on ONE factura, PENDING (RENDERER_V null ⇒ never numbered); no NC
-  const factura = { doc_ref: SC.docKeyOf('factura', PAYEE, W), doc_type: 'factura', status: 'pending', number: null, total_cents: k1.commission + k1.isv + k2.commission + k2.isv, issued_at: null, original: null };
+  const factura = { doc_ref: SC.docKeyOf('factura', PAYEE, W), doc_type: 'factura', status: 'pending', number: null, total_cents: k1.commission + k1.isv + k2.commission + k2.isv, issued_at: null, original: null, original_number: null };
   assert.deepStrictEqual([r.body.adjustments, r.body.adjustments_next_cursor, r.body.documents, r.body.payment], [[], null, { factura, ncs: [], ncs_next_cursor: null }, { opening_cents: 0, opening_week_id: null, movements_cents: obligation, sent: [], closing_cents: obligation }]);   // S7: the Conciliación card
   assert.strictEqual(r.body.published_at, db.getAt(`${SR.ROOT}/payees/${PAYEE}/chain/${W}/committed_at`));
   noLeak(r.body, 'getStatement');
@@ -897,7 +897,50 @@ test('READ-NC-ORIGINAL (#613-1, the read side): an NC that IS bound is shown iss
   const read = async () => (await call(db, c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W1 })).body.documents.ncs.find((d) => d.doc_ref === NC1);
   assert.strictEqual((await read()).status, 'issued', 'premise: the NC is bound and shown issued');
   db.setAt(`${ISS.NODE}/bound/${FAC(W)}/input_digest`, 'f'.repeat(64));   // the original's binding no longer matches the NC's frozen original_input_digest
-  assert.deepStrictEqual(await read(), { doc_ref: NC1, doc_type: 'nc', status: 'pending', number: null, total_cents: (await read()).total_cents, issued_at: null, original: FAC(W) }, '🔴 READ-NC-ORIGINAL');   // kills_with: s8b-read-nc-original
+  assert.deepStrictEqual(await read(), { doc_ref: NC1, doc_type: 'nc', status: 'pending', number: null, total_cents: (await read()).total_cents, issued_at: null, original: FAC(W), original_number: null }, '🔴 READ-NC-ORIGINAL');   // kills_with: s8b-read-nc-original
+});
+
+// ── NC original_number (portal U1 «Corrige la factura {número}», advisor 12-08; shape confirmed by portal-ui) ──
+// original_number follows the ORIGINAL factura's state only (FV.originalBound, the ONE shared check) — never the NC's own state.
+const ncRow = async (db, c, wk, part) => {
+  const r = await call(db, c, 'getStatementCore', 'ownerX1', part ? { payee_id: PAYEE, week_id: wk, part: 'ncs' } : { payee_id: PAYEE, week_id: wk });
+  const rows = part ? r.body.rows : r.body.documents.ncs;
+  return rows.find((d) => d.original === FAC(W));
+};
+const facNumber = async (db, c) => (await call(db, c, 'getFiscalDocCore', 'ownerX1', { payee_id: PAYEE, week_id: W, doc_ref: FAC(W) })).body.number;
+
+test('NCNUM-XWEEK: the NC in week W+1 serves its ORIGINAL factura\'s number from week W — the same string getFiscalDoc serves for that factura; the factura row carries original_number null, key present', async () => {
+  const { c, db, W1 } = await multiweek(); online(db);
+  await activateCai(db, c, 'factura', 'v001', SAR()); await activateCai(db, c, 'nc', 'v001', SAR_NC());
+  await job(db, c, { rendererV: 'v1' });
+  const num = await facNumber(db, c);
+  assert.ok(typeof num === 'string' && num.length > 0, 'premise: W\'s factura is issued and numbered');
+  const [full, page] = [await ncRow(db, c, W1, false), await ncRow(db, c, W1, true)];
+  assert.strictEqual(full.status, 'issued', 'premise: the NC is issued');
+  assert.deepStrictEqual([full.original_number, page.original_number], [num, num], '🔴 NCNUM-XWEEK');   // kills_with: ncnum-xweek
+  const fac = (await call(db, c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W })).body.documents.factura;
+  assert.ok(Object.prototype.hasOwnProperty.call(fac, 'original_number') && fac.original_number === null, '🔴 NCNUM-FACTURA-NULL: the factura row\'s key is present and null');   // kills_with: ncnum-factura-null
+});
+
+test('NCNUM-PENDING-NC: an NC still pending («En emisión»: no NC CAI yet) whose original IS issued serves the original\'s number', async () => {
+  const { c, db, W1 } = await multiweek(); online(db);
+  await activateCai(db, c, 'factura', 'v001', SAR());
+  await job(db, c, { rendererV: 'v1' });   // facturas numbered; NCs refused (no NC version)
+  const num = await facNumber(db, c);
+  const row = await ncRow(db, c, W1, false);
+  assert.deepStrictEqual([row.status, typeof num], ['pending', 'string'], 'premise: the NC pending, its original issued');
+  assert.strictEqual(row.original_number, num, '🔴 NCNUM-PENDING-NC');   // kills_with: ncnum-pending-nc
+});
+
+test('NCNUM-UNVERIFIED: original_number is null (key present) while the original is pending, and when the original\'s binding no longer matches the digest frozen in the NC', async () => {
+  const { c, db, W1 } = await multiweek(); online(db);
+  const pend = await ncRow(db, c, W1, false);
+  assert.ok(Object.prototype.hasOwnProperty.call(pend, 'original_number') && pend.original_number === null, '🔴 NCNUM-ORIGINAL-PENDING');   // kills_with: ncnum-original-pending
+  await activateCai(db, c, 'factura', 'v001', SAR());
+  await job(db, c, { rendererV: 'v1' });
+  assert.strictEqual(typeof (await ncRow(db, c, W1, false)).original_number, 'string', 'premise: verified ⇒ a number');
+  db.setAt(`${ISS.NODE}/bound/${FAC(W)}/input_digest`, 'f'.repeat(64));
+  assert.strictEqual((await ncRow(db, c, W1, false)).original_number, null, '🔴 NCNUM-MISMATCH');   // kills_with: ncnum-mismatch
 });
 
 test('PUB-UNVERIFIED (r5 §5.1): a committed bundle that fails verification is never published and the payee\'s progress does NOT move past it (no silent skip); the failure is recorded, not thrown', async () => {
