@@ -1,0 +1,96 @@
+// TEST-ONLY — 3a's REAL «Pagos» reads at S10 FINAL (61f0e8c7b; S7 + S8b + S8b-L + S10 + S11) for the «Pagos» (U1) cells.
+// The functions tree is a git-archive SNAPSHOT of that commit (real-backend.mjs s4Snapshot, approach (A), advisor 11-13): nothing is merged,
+// nothing is written in any worktree. Every world comes from 3a's OWN shared test worlds (rule 4: imported, never copied):
+//   test/_payouts-world.js — the S11 world (REAL order builder, completion batch, cash handoff, deriver, nightly, seal, payee map + record,
+//                            roster, kitchen number; S8b's frozen sale + fiscal manifest), multiweek, the hosted card + refund writers;
+//   test/_pay-helpers.js   — S7's issued (the REAL fiscal worker under an ACTIVE CAI), reserved and paid (the REAL owner CLI batch/confirm).
+// The page reads each through the REAL core, exactly as api.js rawCall hands it: { status, body }, the body cloned as JSON crosses the wire.
+// Never laxer than the server: there is no fake here and no field is patched in.
+import assert from 'node:assert/strict';
+import { s4Snapshot } from './real-backend.mjs';
+
+export const S10_FINAL = '61f0e8c7b';
+let freq = null;
+// + the driver's pure completion builder (and its one import): the shared world's completion batch loads it from the repo root
+const req = () => (freq || (freq = s4Snapshot(S10_FINAL, ['xpizza-driver/driver-complete.js', 'xpizza-driver/stack-validity.js'])));
+export const PW = () => req()('./test/_payouts-world');
+const PH = () => req()('./test/_pay-helpers');
+export const DL = () => req()('./driver-ledger/ledger-core');
+const SR = () => req()('./ledger/seal-run');
+
+const CORE = { pagosAccess: 'pagosAccessCore', getPagos: 'getPagosCore', getStatement: 'getStatementCore', getStatementOrders: 'getStatementOrdersCore',
+  getPagosOrder: 'getPagosOrderCore', getFiscalDoc: 'getFiscalDocCore' };
+const clone = (v) => JSON.parse(JSON.stringify(v));
+
+// the portal's transport for these cores: (world, fn, query, uid) ⇒ { status, body } | null (not a Pagos read)
+export async function callIn(w, fn, query, who) {
+  if (!CORE[fn]) return null;
+  const r = await PW().call(w.db, w.c, CORE[fn], who, query);
+  return { status: r.status, body: clone(r.body) };
+}
+const wrap = (w) => ({ ...w, call: (fn, query, who) => callIn(w, fn, query, who) });
+
+// W committed by the REAL seal (S8b on: the documents manifest, every doc pending until S8c; each stated order's frozen sale)
+export const base = async (o = {}) => wrap(await PW().world(o));
+// W's factura (+ NC) ISSUED by the REAL fiscal worker under an ACTIVE CAI (S8b/S8c test path)
+export const issued = async () => wrap(await PH().issued());
+// W reserved in a batch by the REAL owner CLI (S7), then paid by its REAL confirm
+export const reserved = async () => wrap(await PH().reserved());
+export const paid = async () => wrap(await PH().paid());
+// W, W1, W2, W3 committed, none paid: W1's Conciliación opens with W's balance (one contributing week)
+export const multiweek = async () => wrap(await PW().multiweek());
+// the HELD row (O-2): W committed, W1 overdue and not committed
+export async function held() {
+  const w = await PW().world();
+  const W1 = DL().nextWeek(w.W || PW().W);
+  w.c.t = DL().weekBounds(W1).end + 24 * PW().H;
+  return wrap({ ...w, W1 });
+}
+// a DISPUTABLE refund charge (S10): H1 paid by hosted card in W and delivered (+ its attribution), refunded in W1; W1 sealed by the REAL
+// seal, whose verified bundle holds the reversal that IS the charge — as payouts/dispute.test.js dworld builds it
+export async function charge() {
+  const P = PW(); const { PAYEE, W, H, DAY, DRIVER } = P;
+  const { writeDeliveryAttribution } = req()('./driver-attribution');
+  const w = await P.world({ setup: async (db, c) => {
+    await P.hostedPaid(db, c, 'H1', P.T0 + 2 * H); await writeDeliveryAttribution(db, 'H1', DRIVER);
+    await P.bacSeed(db, `bac_${W}`, [W], P.END + H);
+  } });
+  const { c, db } = w;
+  const W1 = DL().nextWeek(W); const E1 = DL().weekBounds(W1).end;
+  await P.refundCard(db, c, 'H1', DL().weekBounds(W1).start + DAY + H);
+  await P.bacSeed(db, `bac_${W1}`, [W1], E1 + H);
+  await P.nightly(db, c, E1);
+  assert.equal((await P.seal(db, c, W1, E1 + 5 * H)).outcome, 'committed', 'premise: W1 committed by the REAL seal');
+  const entry = db.getAt(`${SR().ROOT}/payees/${PAYEE}/chain/${W1}`);
+  const b = db.getAt(`${SR().ROOT}/bundle/${PAYEE}/${W1}/${entry.build_id}`);
+  const chargeId = Object.keys(b.applications || {}).find((j) => b.applications[j].family === 'reversal' && b.applications[j].order_id === 'H1');
+  assert.ok(chargeId, 'premise: the refund of H1 is a reversal in W1');
+  // the evidence store (3a's dispute.test.js stub shape): no photo is ever stored in these worlds
+  const store = { async stat() { return null; }, async read() { return null; }, async del() { return 'missing'; }, async signPut() { return 'https://signed.invalid/put'; }, async signGet() { return 'https://signed.invalid/get'; } };
+  // the REAL open by the owner (S10 openDisputeCore), for the «a dispute shows its state» cells
+  const open = async () => {
+    const DC = req()('./payouts/dispute-core');
+    const deps = { db, verifyIdToken: P.verifyIdToken, now: () => c.t, serverClock: async () => () => c.t, checkRateLimit: async () => ({ allowed: true }), store, log: { error() {} } };
+    const r = await DC.openDisputeCore(deps, { method: 'POST', body: { payee_id: PAYEE, week_id: W1, charge_id: chargeId, reason_code: 'delivered_complete' },
+      get: (h) => (String(h).toLowerCase() === 'authorization' ? 'Bearer ownerX1' : undefined) });
+    assert.equal(r.status, 200, `premise: opened ${JSON.stringify(r.body)}`);
+    return r.body.dispute_id;
+  };
+  // the REAL decide by an INDEPENDENT Sherpa admin (dispute.test.js admins(): a platform admin with no driver / Central record)
+  const ADMIN = 'adm_indep01';
+  const decide = async (id, outcome, code) => {
+    const DC = req()('./payouts/dispute-core');
+    db.setAt(`platform_admins/${ADMIN}`, true);
+    const verifyIdToken = async (t) => (t === ADMIN ? { uid: ADMIN } : P.verifyIdToken(t));
+    const deps = { db, verifyIdToken, now: () => c.t, serverClock: async () => () => c.t, checkRateLimit: async () => ({ allowed: true }), store, log: { error() {} } };
+    const r = await DC.decideDisputeCore(deps, { method: 'POST', body: { dispute_id: id, outcome, code }, get: (h) => (String(h).toLowerCase() === 'authorization' ? `Bearer ${ADMIN}` : undefined) });
+    assert.equal(r.status, 200, `premise: decided ${JSON.stringify(r.body)}`);
+  };
+  return wrap({ ...w, W1, chargeId, open, decide, committedAt: entry.committed_at });
+}
+
+export const { PAYEE, W, T0, H, DAY, ACCOUNT, PII } = (() => { const P = PW(); return { PAYEE: P.PAYEE, W: P.W, T0: P.T0, H: P.H, DAY: P.DAY, ACCOUNT: P.ACCOUNT, PII: P.PII }; })();
+export const OPS = () => req()('./ledger/ops');
+// S7's chain (test/_pay-helpers.js): W..W3 committed AND issued under ACTIVE CAIs — W1's cancel of C1 corrects W's factura ⇒ an ISSUED NC
+// that names its original; W3's cancel of D1 ⇒ a week whose obligation may be negative
+export const chain = async (o = {}) => wrap(await PH().chain(o));

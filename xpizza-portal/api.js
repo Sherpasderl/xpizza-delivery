@@ -128,6 +128,18 @@ export function adminRaw(fn, { params, body, token, assertLive } = {}) {
 export const getDeliveryPinConfigRaw = ({ token, assertLive }) => rawCall('getDeliveryPinConfig', { token, assertLive });
 export const setDeliveryPinConfigRaw = ({ token, assertLive, body }) => rawCall('setDeliveryPinConfig', { body, token, assertLive });
 
+// ── PAGOS (U1; 3a's reads, payouts/pagos-core.js, pinned at S10 FINAL 61f0e8c7b — GET, the ID token in the header, the query in the URL: ids and week keys only,
+// never a token or PII). Raw outcomes (rawCall): the page maps them through pagos-logic accessState / readState.
+export const pagosAccessRaw = ({ token, assertLive }) => rawCall('pagosAccess', { token, assertLive });
+export const getPagosRaw = ({ payeeId, beforeWeek, token, assertLive }) => rawCall('getPagos', { params: { payee_id: payeeId, before_week: beforeWeek }, token, assertLive });
+export const getStatementRaw = ({ payeeId, weekId, part, cursor, limit, token, assertLive }) =>
+  rawCall('getStatement', { params: { payee_id: payeeId, week_id: weekId, part, cursor, limit }, token, assertLive });
+export const getStatementOrdersRaw = ({ payeeId, weekId, rid, cursor, token, assertLive }) =>
+  rawCall('getStatementOrders', { params: { payee_id: payeeId, week_id: weekId, rid, cursor }, token, assertLive });
+// S8b getFiscalDoc (frame 4)
+export const getFiscalDocRaw = ({ payeeId, weekId, docRef, token, assertLive }) =>
+  rawCall('getFiscalDoc', { params: { payee_id: payeeId, week_id: weekId, doc_ref: docRef }, token, assertLive });
+
 // ── MARKETING «Ofertas» (3a feat/marketing-offers-3a @ b62765981, offers-core.js:5-8) — RAW outcomes, as above: a 503 after a write
 // may hide a moved record (a failed unmirror / undo), so marketing-logic.js classifyWrite decides saved / refused / UNKNOWN and a
 // fresh getMarketing settles an unknown. The read takes the rid as `?rid=` (offers-core.js:220); every write carries it in the BODY.
@@ -300,8 +312,9 @@ export async function memberCancelInvite({ inviteId, token, assertLive }) {
 export async function memberRevoke({ brandId, uid, token, assertLive }) {   // every branch of the brand (no rid): «Quitar acceso»
   return apiFetch('memberRevoke', { token, assertLive, body: { brandId, uid } });
 }
-export async function memberUpdate({ brandId, uid, rids, canEditMenu, token, assertLive }) {   // «Editar»: ONE call, one transaction
-  return apiFetch('memberUpdate', { token, assertLive, body: { brandId, uid, rids, can_edit_menu: canEditMenu === true } });
+export async function memberUpdate({ brandId, uid, rids, canEditMenu, canReadPayouts, token, assertLive }) {   // «Editar»: ONE call, one transaction
+  // U1: can_read_payouts only when the caller passes it (the Pagos row was shown); absent ⇒ the server leaves the key as it is (roster.js:161)
+  return apiFetch('memberUpdate', { token, assertLive, body: { brandId, uid, rids, can_edit_menu: canEditMenu === true, ...(canReadPayouts === undefined ? {} : { can_read_payouts: canReadPayouts === true }) } });
 }
 // T-d — «Enviar al dueño para publicar»: records the manager's request against the edit token editCatalog just returned (the
 // server verifies the token against the current draft + pointer; it never publishes). The rid travels in the body, as the

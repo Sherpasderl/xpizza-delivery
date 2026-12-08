@@ -93,6 +93,12 @@
   "ops-dom.js",
   "package-lock.json",
   "package.json",
+  "pagos-flag.js",
+  "pagos-logic.js",
+  "pagos-logic.test.mjs",
+  "pagos-s10-world.mjs",
+  "pagos-view.test.mjs",
+  "pagos.js",
   "pausar-backfill.test.mjs",
   "pause-control.js",
   "pause-control.test.mjs",
@@ -253,8 +259,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "a205c99c195fb3896ee3e4c5a45907e87a4f9b3c7149712151a5cae23e58c125",
-   "bytes": 300863
+   "sha256": "2e66e4e6fe4a87bb65b6c1f9d07a1d260cbe8b7ad0496aaaa3322c3dc21ac648",
+   "bytes": 320271
   }
  },
  "diff_aid": {
@@ -335,7 +341,14 @@
    "--env-band": "rgba(14,159,91,.25)",
    "--env-limit": "rgba(14,159,91,.12)",
    "--env-out": "rgba(10,10,11,.1)",
-   "--env-other": "#FFFFFF"
+   "--env-other": "#FFFFFF",
+   "--paper": "#FCFCF9",
+   "--paper-ink": "#0A0A0B",
+   "--paper-mute": "#5E5E63",
+   "--paper-line": "#E0E0D8",
+   "--sk1": "#F0F0EB",
+   "--sk2": "#E4E4DE",
+   "--pg-sk": "linear-gradient(90deg,var(--sk1) 0%,var(--sk2) 50%,var(--sk1) 100%)"
   },
   "declarations": [
    [
@@ -6301,6 +6314,540 @@
     ".pdelta.up",
     "color",
     "var(--sand-text)"
+   ],
+   [
+    "",
+    ".pg .act",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".pg .act",
+    "color",
+    "var(--accent)"
+   ],
+   [
+    "",
+    ".pg .back",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".pg .back",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .br .bs",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .calm p b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".pg .calm p i",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".pg .calm p i",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".pg .calm p",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .calm",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".pg .chip.lav",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".pg .chip.lav",
+    "border-color",
+    "var(--lav-line)"
+   ],
+   [
+    "",
+    ".pg .chip.lav",
+    "color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".pg .chip.mint",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".pg .chip.mint",
+    "border-color",
+    "var(--mint-line)"
+   ],
+   [
+    "",
+    ".pg .chip.mint",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".pg .chip.neu",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".pg .chip.neu",
+    "border-color",
+    "var(--line)"
+   ],
+   [
+    "",
+    ".pg .chip.neu",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .chip.rose",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".pg .chip.rose",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".pg .chip.rose",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".pg .chip.sky",
+    "background",
+    "var(--sky-soft)"
+   ],
+   [
+    "",
+    ".pg .chip.sky",
+    "border-color",
+    "var(--sky-line)"
+   ],
+   [
+    "",
+    ".pg .chip.sky",
+    "color",
+    "var(--sky-text)"
+   ],
+   [
+    "",
+    ".pg .day span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .dgrp",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".pg .doc .di",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".pg .doc .di",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .doc .ds",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .fig .fl",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .fig .fs",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".pg .figs",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".pg .foot .fcnt",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .inv .ic .r",
+    "color",
+    "var(--paper-mute)"
+   ],
+   [
+    "",
+    ".pg .inv .il b",
+    "color",
+    "var(--paper-ink)"
+   ],
+   [
+    "",
+    ".pg .inv .il",
+    "color",
+    "var(--paper-mute)"
+   ],
+   [
+    "",
+    ".pg .inv .ilab",
+    "color",
+    "var(--paper-mute)"
+   ],
+   [
+    "",
+    ".pg .inv .ileg b",
+    "color",
+    "var(--paper-ink)"
+   ],
+   [
+    "",
+    ".pg .inv .ileg",
+    "color",
+    "var(--paper-mute)"
+   ],
+   [
+    "",
+    ".pg .inv .it .ln",
+    "border-color",
+    "var(--paper-line)"
+   ],
+   [
+    "",
+    ".pg .inv .numl",
+    "color",
+    "var(--paper-mute)"
+   ],
+   [
+    "",
+    ".pg .inv .words b",
+    "color",
+    "var(--paper-ink)"
+   ],
+   [
+    "",
+    ".pg .inv .words",
+    "color",
+    "var(--paper-mute)"
+   ],
+   [
+    "",
+    ".pg .inv",
+    "background",
+    "var(--paper)"
+   ],
+   [
+    "",
+    ".pg .inv",
+    "color",
+    "var(--paper-ink)"
+   ],
+   [
+    "",
+    ".pg .ln .ils",
+    "color",
+    "var(--paper-mute)"
+   ],
+   [
+    "",
+    ".pg .ln .ls",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .ln .lv.lneg",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .ln .lv.lpos",
+    "color",
+    "var(--green-text)"
+   ],
+   [
+    "",
+    ".pg .notice .ic",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".pg .notice .ic",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .notice p",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .notice",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".pg .payee .bic",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".pg .payee .bic",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .payee .pyl",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .payee .pys",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".pg .payee",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".pg .pgcard .pghelp",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .pgcard h3 .pghint",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .pgcard",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".pg .pgempty b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".pg .pgempty",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .pinned",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".pg .pinned",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .sect .cnt",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".pg .sk",
+    "background",
+    "var(--pg-sk)"
+   ],
+   [
+    "",
+    ".pg .stale",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .stat .sico",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".pg .stat .sico",
+    "color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".pg .stat span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .stat",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".pg .tl .pgdot .tdi",
+    "background",
+    "var(--sky-text)"
+   ],
+   [
+    "",
+    ".pg .tl .pgdot",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".pg .tl .pgdot.done",
+    "background",
+    "var(--green)"
+   ],
+   [
+    "",
+    ".pg .tl .pgdot.done",
+    "border-color",
+    "var(--green)"
+   ],
+   [
+    "",
+    ".pg .tl .pgdot.done",
+    "color",
+    "var(--accent-ink)"
+   ],
+   [
+    "",
+    ".pg .tl .pgdot.wait",
+    "background",
+    "var(--sky-soft)"
+   ],
+   [
+    "",
+    ".pg .tl .pgdot.wait",
+    "border-color",
+    "var(--sky-line)"
+   ],
+   [
+    "",
+    ".pg .tl .tlr",
+    "background",
+    "var(--line)"
+   ],
+   [
+    "",
+    ".pg .tl .tlr.done",
+    "background",
+    "var(--green)"
+   ],
+   [
+    "",
+    ".pg .tl .ts",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .wk .wa.wneg",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .wk .wc",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".pg .wk .wn",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .wk",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".pg .wk",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".pg details summary",
+    "color",
+    "var(--accent)"
    ],
    [
     "",

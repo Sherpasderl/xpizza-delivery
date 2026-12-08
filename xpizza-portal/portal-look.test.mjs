@@ -766,6 +766,17 @@ const PLAIN_GROUND_EXCEPTIONS = {
   '.kidhead .dot': 'a decorative dot glyph (a UI mark, not text)',
   '.btn.accent[data-busy] .spin': 'the busy spinner on the ACCENT button (ground = the button)',
   '.tslot.on .ap': 'text on the selected slot\'s accent fill (ground = .tslot.on)',
+
+  '.pg .inv .il': 'Pagos factura text on the PAPER (ground = --paper, set by .pg .inv; checked by AA PAPER GROUND)',
+  '.pg .inv .il b': 'Pagos factura text on the PAPER (ground = --paper, set by .pg .inv; checked by AA PAPER GROUND)',
+  '.pg .inv .numl': 'Pagos factura text on the PAPER (ground = --paper, set by .pg .inv; checked by AA PAPER GROUND)',
+  '.pg .inv .ilab': 'Pagos factura text on the PAPER (ground = --paper, set by .pg .inv; checked by AA PAPER GROUND)',
+  '.pg .inv .ic .r': 'Pagos factura text on the PAPER (ground = --paper, set by .pg .inv; checked by AA PAPER GROUND)',
+  '.pg .ln .ils': 'Pagos factura text on the PAPER (ground = --paper, set by .pg .inv; checked by AA PAPER GROUND)',
+  '.pg .inv .words': 'Pagos factura text on the PAPER (ground = --paper, set by .pg .inv; checked by AA PAPER GROUND)',
+  '.pg .inv .words b': 'Pagos factura text on the PAPER (ground = --paper, set by .pg .inv; checked by AA PAPER GROUND)',
+  '.pg .inv .ileg': 'Pagos factura text on the PAPER (ground = --paper, set by .pg .inv; checked by AA PAPER GROUND)',
+  '.pg .inv .ileg b': 'Pagos factura text on the PAPER (ground = --paper, set by .pg .inv; checked by AA PAPER GROUND)',
 };
 function plainGroundFailures(cssText) {
   const s = cssText.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -793,6 +804,44 @@ test('AA PLAIN GROUNDS: every text token on --card / --board-2 clears 4.5:1 in l
   const { bad, uses } = plainGroundFailures(css);
   assert.ok(uses.size >= 8 && uses.has('mute2') && uses.has('mute'), `non-vacuity: the text tokens were discovered (${[...uses.keys()].join(', ')})`);
   assert.deepEqual(bad, [], `🔴 text on a plain ground below 4.5:1:\n  ${bad.join('\n  ')}`);
+});
+// AA PAPER GROUND (U1 Pagos): the factura is a document — paper in both themes. Its text rules are exempt from the plain-ground sweep
+// above (their ground is --paper, not --card / --board-2) and are checked HERE instead: every --paper-* text token those exempt rules
+// paint clears 4.5:1 on --paper in light, dark and dark (OS). An exception whose rule paints any OTHER token fails (no blanket exemption).
+function paperGroundFailures(cssText) {
+  const s = cssText.replace(/\/\*[\s\S]*?\*\//g, '');
+  const themes = { light: /:root,\s*:root\[data-theme="light"\]\s*\{([^}]*)\}/, dark: /:root\[data-theme="dark"\]\s*\{([^}]*)\}/, 'dark (OS)': /:root:not\(\[data-theme="light"\]\)\s*\{([^}]*)\}/ };
+  const paperRules = Object.keys(PLAIN_GROUND_EXCEPTIONS).filter((k) => /ground = --paper/.test(PLAIN_GROUND_EXCEPTIONS[k]));
+  const uses = new Map(); const bad = []; const seen = new Set();
+  for (const [, sel, body] of s.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
+    const name = sel.trim().replace(/\s+/g, ' ');
+    if (!paperRules.includes(name)) continue;
+    seen.add(name);
+    for (const [, t] of body.matchAll(/(?:^|;)\s*color\s*:\s*var\(--([\w-]+)\)/g)) {
+      if (!/^paper-/.test(t)) bad.push(`${name} paints --${t}, not a paper token (its exemption does not cover it)`);
+      else if (!uses.has(t)) uses.set(t, name);
+    }
+  }
+  for (const r of paperRules) if (!seen.has(r)) bad.push(`${r} — an exemption with no rule (stale)`);
+  for (const [th, re] of Object.entries(themes)) {
+    const m = s.match(re); assert.ok(m, `the ${th} token block`);
+    const T = Object.fromEntries([...m[1].matchAll(/--([\w-]+)\s*:\s*(#[0-9A-Fa-f]{6})/g)].map((x) => [x[1], x[2]]));
+    for (const [t, where] of uses) {
+      if (!T[t] || !T.paper) { bad.push(`${th}: --${t} or --paper missing from the theme block`); continue; }
+      const r = contrast(T[t], T.paper);
+      if (!(r >= 4.5)) bad.push(`${th}: --${t} ${T[t]} on --paper ${T.paper} = ${r.toFixed(3)}:1 (e.g. ${where})`);
+    }
+  }
+  return { bad, uses, paperRules };
+}
+test('AA PAPER GROUND: every factura text token clears 4.5:1 on --paper in light AND dark; each paper exemption paints only paper tokens', () => {
+  const { bad, uses, paperRules } = paperGroundFailures(css);
+  assert.ok(paperRules.length >= 10 && uses.has('paper-ink') && uses.has('paper-mute'), `non-vacuity: ${paperRules.length} rules, tokens ${[...uses.keys()].join(', ')}`);
+  assert.deepEqual(bad, [], `🔴 ${bad.join('\n  ')}`);
+});
+test('AA PAPER GROUND catches what it exists for (fixtures)', () => {
+  assert.ok(paperGroundFailures(css.replace(/(:root\[data-theme="dark"\]\s*\{[^}]*--paper-mute:)#[0-9A-Fa-f]{6}/, '$1#A0A0A0')).bad.some((b) => /^dark: --paper-mute/.test(b)), 'a pale dark --paper-mute fails');
+  assert.ok(paperGroundFailures(css.replace('.pg .inv .numl{', '.pg .inv .numl{color:var(--mute);')).bad.some((b) => /numl paints --mute/.test(b)), 'an exempt rule painting a non-paper token fails');
 });
 test('AA PLAIN GROUNDS catches what it exists for (fixtures)', () => {
   assert.ok(plainGroundFailures(css + '\n.zzq{color:var(--line)}').bad.length > 0, 'a new pale text token fails');

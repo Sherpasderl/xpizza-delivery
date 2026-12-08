@@ -18728,7 +18728,7 @@
   "slice": "team",
   "label": "T-b: «Editar» sends a revoke + set-permission pair instead of one memberUpdate",
   "file": "../xpizza-portal/team.js",
-  "from": "    try { await memberUpdate({ brandId: g.brandId, uid: d.uid, rids: d.rids.slice(), canEditMenu: d.canEdit, token, assertLive: g.assertLive }); } catch (err) {",
+  "from": "    try { await memberUpdate({ brandId: g.brandId, uid: d.uid, ...TL.updateFields(d, d.payShown === true), token, assertLive: g.assertLive }); } catch (err) {",
   "to": "    try { await memberRevoke({ brandId: g.brandId, uid: d.uid, token, assertLive: g.assertLive }); } catch (err) {",
   "kills_with": [
    "ONE memberUpdate with the full branch set"

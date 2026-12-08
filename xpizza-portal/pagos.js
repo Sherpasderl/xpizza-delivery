@@ -1,0 +1,384 @@
+// «Pagos» (U1) — PAY-MK-5 frames 1–6 + the undrawn-states sheet 1kd8ZMRh (frames 5–7) + the documents crop Sezq8Zm8 (owner Q pending).
+// DARK (advisor 12-03, rule 6d): the nav item is never shown until every MK-5 frame renders from REAL data (S7 / S8b / S10 ship) —
+// PAGOS_LIVE (pagos-flag.js) is the one switch, shared with Equipos, flipped by the release that ships them, never by a flag a user can reach.
+// Data: 3a's REAL reads PINNED at S10 FINAL 61f0e8c7b (S11 + S7 + S8b + S8b-L + S10); null ⇒ draw nothing. Frame 2's payment state and
+// dates come from the WEEK ROW (getPagos weeks[].payment); getStatement's `payment` is the Conciliación block only.
+// Rules: the server decides access on EVERY read (visible() is a display hint); an outage is never «sin acceso»; no figure is guessed
+// (skeleton first; a session cache keyed uid + payee is painted only after pagosAccess says yes, and wiped on deny / sign-out);
+// every async continuation is dropped unless (gen, uid) still match. No innerHTML: every value is a text node (ops-dom el()).
+import { registerView } from './shell.js';
+import { token } from './auth.js';
+import { el, svg, button } from './ops-dom.js';
+import { pagosAccessRaw, getPagosRaw, getStatementRaw, getStatementOrdersRaw, getFiscalDocRaw } from './api.js';
+import * as P from './pagos-logic.js';
+
+import { PAGOS_LIVE } from './pagos-flag.js';
+export { PAGOS_LIVE };
+const OPEN_DISPUTE = null;   // U2 (S10): the «Disputar cargo» form; null ⇒ the action is not drawn
+const NAV_ICON = 'M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM12 9.4a2.6 2.6 0 1 0 0 5.2a2.6 2.6 0 1 0 0-5.2M7 12h.01M17 12h.01';
+const I = Object.freeze({
+  check: ['M5 12l5 5 9-10'], chev: ['M9 6l6 6-6 6'], back: ['M15 5l-7 7 7 7'], down: ['M6 9l6 6 6-6'],
+  doc: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5M9 13h6M9 17h6'],
+  lock: [{ tag: 'rect', x: 5, y: 11, width: 14, height: 10, rx: 2 }, 'M8 11V7a4 4 0 0 1 8 0v4'],
+  cloud: ['M7 18a4 4 0 0 1-.6-7.95A6 6 0 0 1 17.7 9.3 4 4 0 0 1 17 18H7z', 'M4 4l16 16'],
+  refresh: ['M20 12a8 8 0 1 1-2.6-5.9', 'M20 4v5h-5'],
+  bank: ['M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18'],
+  inbox: ['M22 12h-6l-2 3h-4l-2-3H2', 'M5.5 5h13l3.5 7v7a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-7z'],
+  search: [{ tag: 'circle', cx: 11, cy: 11, r: 7 }, 'M20 20l-3.5-3.5'],
+});
+const ico = (k) => svg(...I[k]);
+const LEDE = P.LIST_LEDE;
+
+const S = {
+  gen: 0, uid: null, host: null, root: null,
+  access: null,          // { kind:'ok', payees } | { kind:'denied', razon_social } | { kind:'error' } | null (checking)
+  payee: null,           // the payee shown (the first; the multi-payee switch rides the shell's scope pill, owed)
+  list: null, listAt: null, stale: false, listErr: false, more: false, older: [],
+  page: 'list', week: null, stmt: null, stmtErr: null, adjMore: [], carMore: [], ncMore: [], branch: null, orders: null, ordersErr: null, doc: null, docView: null, docErr: null,
+};
+const now = () => Date.now();
+const alive = () => { const g = { gen: S.gen, uid: S.uid }; return () => g.gen === S.gen && g.uid === S.uid && !!S.host; };
+
+// ── the session cache (plan r0 §2: painted only after access says yes; keyed uid + payee) ─────────────────────────────────
+function cacheGet(uid, payee) { const k = P.cacheKey(uid, payee); if (!k) return null; try { const v = JSON.parse(sessionStorage.getItem(k) || 'null'); return v && v.body && Number.isSafeInteger(v.at) ? v : null; } catch (_) { return null; } }
+function cachePut(uid, payee, body) { const k = P.cacheKey(uid, payee); if (!k) return; try { sessionStorage.setItem(k, JSON.stringify({ at: now(), body })); } catch (_) { /* a full or blocked store: no cache */ } }
+function cacheWipe(uid) { if (!uid) return; try { for (let i = sessionStorage.length - 1; i >= 0; i--) { const k = sessionStorage.key(i); if (k && k.startsWith(`pagos:${uid}:`)) sessionStorage.removeItem(k); } } catch (_) { /* nothing to wipe */ } }
+
+function reset() {
+  S.gen += 1;
+  Object.assign(S, { access: null, payee: null, list: null, listAt: null, stale: false, listErr: false, more: false, older: [], page: 'list', week: null, stmt: null, stmtErr: null,
+    adjMore: [], carMore: [], ncMore: [], branch: null, orders: null, ordersErr: null, doc: null, docView: null, docErr: null });
+}
+document.addEventListener('portal:auth', (e) => {
+  const uid = e && e.detail ? e.detail.uid : null;
+  if (uid !== S.uid) { cacheWipe(S.uid); reset(); }
+  S.uid = uid;
+});
+
+// ── loading ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+async function loadAccess() {
+  const ok = alive();
+  S.access = null; paint();
+  const a = P.accessState(await pagosAccessRaw({ token }));
+  if (!ok()) return;
+  S.access = a;
+  if (a.kind === 'denied') { cacheWipe(S.uid); paint(); return; }
+  if (a.kind === 'ok') {
+    S.payee = a.payees[0];
+    const c = cacheGet(S.uid, S.payee.payee_id);
+    if (c && !S.list) { S.list = c.body; S.listAt = c.at; }
+    paint();
+    return loadList();
+  }
+  paint();
+}
+async function loadList() {
+  const ok = alive();
+  const r = P.readState(await getPagosRaw({ payeeId: S.payee.payee_id, token }));
+  if (!ok()) return;
+  if (r.kind === 'ok' && Array.isArray(r.body.weeks)) { S.list = r.body; S.listAt = now(); S.stale = false; S.listErr = false; S.older = []; S.more = typeof r.body.next_before_week === 'string'; cachePut(S.uid, S.payee.payee_id, r.body); }
+  else if (r.kind === 'denied') { cacheWipe(S.uid); S.list = null; return loadAccess(); }
+  else if (S.list) S.stale = true;   // 7b: keep what we showed, say so
+  else S.listErr = true;             // 7a
+  paint();
+}
+async function loadOlder() {
+  const ok = alive();
+  const all = [...(S.list.weeks || []), ...S.older];
+  const last = all[all.length - 1];
+  if (!last) return;
+  const r = P.readState(await getPagosRaw({ payeeId: S.payee.payee_id, beforeWeek: last.week_id, token }));
+  if (!ok()) return;
+  if (r.kind === 'ok' && Array.isArray(r.body.weeks)) { S.older.push(...r.body.weeks); S.more = typeof r.body.next_before_week === 'string'; }
+  else if (r.kind === 'denied') return loadAccess();
+  paint();
+}
+async function openWeek(w) {
+  S.page = w.held ? 'held' : 'week'; S.week = w; S.stmt = null; S.stmtErr = null; S.adjMore = []; S.carMore = []; S.ncMore = [];
+  paint();
+  if (w.held) return;   // O-2: a held week never calls getStatement
+  const ok = alive();
+  const r = P.readState(await getStatementRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, token }));
+  if (!ok() || S.week !== w) return;
+  if (r.kind === 'ok') S.stmt = r.body; else if (r.kind === 'denied') return loadAccess(); else S.stmtErr = r.kind;
+  paint();
+}
+async function morePart(part, cursor, into) {
+  const ok = alive(); const w = S.week;
+  const r = P.readState(await getStatementRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, part, cursor, token }));
+  if (!ok() || S.week !== w) return;
+  if (r.kind === 'ok' && Array.isArray(r.body.rows)) { S[into].push({ rows: r.body.rows, next: typeof r.body.next_cursor === 'string' ? r.body.next_cursor : null }); }
+  else if (r.kind === 'denied') return loadAccess();
+  paint();
+}
+async function openBranch(b, cursor = null) {
+  if (!cursor) { S.page = 'orders'; S.branch = b; S.orders = null; S.ordersErr = null; paint(); }
+  const ok = alive(); const w = S.week;
+  const r = P.readState(await getStatementOrdersRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, rid: b.rid, cursor: cursor || undefined, token }));
+  if (!ok() || S.week !== w || S.branch !== b) return;
+  if (r.kind === 'ok' && Array.isArray(r.body.rows)) {
+    S.orders = cursor && S.orders ? { ...r.body, rows: [...S.orders.rows, ...r.body.rows] } : r.body;
+  } else if (r.kind === 'denied') return loadAccess(); else if (!cursor) S.ordersErr = r.kind;
+  paint();
+}
+async function openDoc(d) {
+  S.page = 'factura'; S.doc = d; S.docView = null; S.docErr = null; paint();
+  const ok = alive(); const w = S.week;
+  const r = P.readState(await getFiscalDocRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, docRef: d.doc_ref, token }));
+  if (!ok() || S.doc !== d) return;
+  if (r.kind === 'ok') { S.docView = P.fiscalDocView(r.body); if (!S.docView) S.docErr = 'error'; } else if (r.kind === 'denied') return loadAccess(); else S.docErr = r.kind;
+  paint();
+}
+const go = (page) => { S.page = page; paint(); };
+
+// ── drawing helpers ──────────────────────────────────────────────────────────────────────────────────────────────────────
+const chip = (tone, text, big = false) => el('span', `chip ${tone}${big ? ' big' : ''}`, text);
+function top(title, lede, right) {
+  const t = el('div', 'top'); const l = el('div');
+  l.append(el('h1', null, title)); if (lede) l.append(el('p', 'lede', lede));
+  t.append(l);
+  if (right && right.length) { const r = el('div', 'tr'); r.append(...right); t.append(r); }
+  return t;
+}
+function back(label, onClick) { const b = button('back', null, onClick); b.append(ico('back'), document.createTextNode(label)); return b; }
+function act(label, onClick, withChev = true) { const b = button('act', label, onClick); if (withChev) b.append(ico('chev')); return b; }
+// cls: 'total' and/or 'neg' / 'pos' (drawn as .lneg / .lpos: Pagos-own classes, ALLOWLIST GRAMMAR (d)); subCls: 'ils' on the factura's paper
+function ln(label, sub, value, cls = '', extra = null, subCls = 'ls') {
+  const r = el('div', `ln${cls.includes('total') ? ' total' : ''}`);
+  const k = el('div', 'lk', label); if (sub) k.append(el('span', subCls, sub)); if (extra) k.append(extra);
+  const tone = cls.replace('total', '').trim();
+  r.append(k, el('div', `lv${tone ? ` l${tone}` : ''}`, value));
+  return r;
+}
+function card(title, hint, ...kids) { const c = el('div', 'pgcard'); const h = el('h3', null, title); if (hint) h.append(el('span', 'pghint', hint)); c.append(h, ...kids); return c; }
+function notice(icon, title, text, actions) {
+  const n = el('div', 'notice'); const ic = el('span', 'ic'); ic.append(ico(icon));
+  const d = el('div'); d.append(el('b', null, title), el('p', null, text));
+  if (actions && actions.length) { const a = el('div', 'nacts'); a.append(...actions); d.append(a); }
+  n.append(ic, d); return n;
+}
+const retryBtn = (fn) => { const b = button('btn', 'Reintentar', fn); b.prepend(ico('refresh')); return b; };
+const rangeOfWeek = (id) => { const m = /^[W](\d{4})-(\d{2})-(\d{2})$/.exec(id || ''); if (!m) return ''; const s = Date.UTC(+m[1], +m[2] - 1, +m[3]) + 6 * 3600000; return P.weekRange(s, s + 7 * 86400000); };
+
+// ── frames ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+function frameChecking() {   // MK-5 frame 5: layout-stable skeleton, no figures
+  const f = el('div', 'figs');
+  for (let i = 0; i < 3; i++) { const g = el('div', 'fig'); for (const [c, w, h] of [['fl', 92, 12], ['fn', 150, 22], ['fs', 120, 11]]) { const x = el('div', c); const s = el('span', 'sk'); s.style.width = `${w}px`; s.style.height = `${h}px`; x.append(s); g.append(x); } f.append(g); }
+  const sect = el('div', 'sect'); sect.append(el('h2', null, 'Semanas'));
+  const rows = [];
+  for (let i = 0; i < 6; i++) { const r = el('div', 'skrow'); for (const w of [110, 150 + ((i * 37) % 70), 92]) { const s = el('span', 'sk'); s.style.width = `${w}px`; r.append(s); } r.append(el('span')); rows.push(r); }
+  const box = el('div'); box.setAttribute('aria-busy', 'true'); box.append(top('Pagos', LEDE), f, sect, ...rows);
+  return box;
+}
+function frameDenied() {   // MK-5 frame 6
+  const who = S.access && S.access.razon_social ? `Solo el dueño de ${S.access.razon_social} y quienes autorice pueden ver los pagos.` : 'Solo el dueño y quienes autorice pueden ver los pagos.';
+  const box = el('div'); box.append(top('Pagos'), notice('lock', 'No tenés acceso a Pagos', `${who} Si lo necesitás para tu trabajo, pedile que te dé acceso desde Equipos.`));
+  return box;
+}
+function frameLoadError(retry) {   // sheet 7a
+  const box = el('div');
+  box.append(top('Pagos', LEDE), notice('cloud', 'No pudimos cargar tus pagos', 'Revisá tu conexión e intentá de nuevo. No mostramos cifras hasta tener las de verdad.', [retryBtn(retry)]));
+  return box;
+}
+function staleNote() {   // sheet 7b: beside the title at desktop; pinned over the content at phone width (never in the flow)
+  const d = el('div', 'stale'); const l = el('span', 'sl'); l.append(ico('cloud'), el('span', null, P.staleText(S.listAt)));
+  d.append(l, act('Reintentar', () => loadList(), false));
+  const p = el('div', 'pinned'); p.append(ico('cloud')); const pt = el('div'); pt.append(document.createTextNode(P.staleText(S.listAt)), act('Reintentar', () => loadList(), false)); p.append(pt);
+  return { d, p };
+}
+function frameList() {   // MK-5 frame 1 (+ sheet 6 empty, 7b stale)
+  const box = el('div');
+  const note = S.stale ? staleNote() : null;
+  box.append(top('Pagos', LEDE, note ? [note.d] : []));
+  const figs = P.headerFigures(S.list, now());
+  const weeks = [...(S.list.weeks || []), ...S.older].map((w) => P.weekRow(w, now())).filter(Boolean);
+  if (!weeks.length) {   // sheet frame 6: the payee panel (when the bank is known) + the honest empty state
+    const bank = figs.find((f) => f.key === 'cuenta');
+    if (bank) { const p = el('div', 'payee'); const b = el('span', 'bic'); b.append(ico('bank')); const t = el('div'); t.append(el('div', 'pyl', 'Cuenta para tus pagos'), el('div', 'fn', bank.value), el('div', 'pys', bank.sub)); p.append(b, t); box.append(p); }
+    const e = el('div', 'pgempty'); e.append(ico('inbox'), el('b', null, 'Todavía no hay estados de cuenta'), el('p', null, 'El primero se publica el lunes siguiente a tu primera semana completa con pedidos, de lunes a domingo. Después hay uno cada semana.'));
+    box.append(e);
+  } else {
+    if (figs.length) { const f = el('div', `figs n${Math.min(figs.length, 3)}`); for (const x of figs) { const g = el('div', 'fig'); g.dataset.k = x.key; g.append(el('div', 'fl', x.label), el('div', 'fn', x.value), el('div', 'fs', x.sub)); f.append(g); } box.append(f); }
+    const sect = el('div', 'sect'); sect.append(el('h2', null, 'Semanas'), el('span', 'cnt', `Últimas ${weeks.length}`)); box.append(sect);
+    for (const w of weeks) {
+      const raw = [...(S.list.weeks || []), ...S.older].find((x) => x && x.week_id === w.week_id);
+      const b = button('wk', null, () => openWeek(raw));
+      const ws = el('span', 'ws'); if (w.chip) { ws.append(chip(w.chip.tone, w.chip.text)); if (w.chip.note) ws.append(el('span', 'wn', w.chip.note)); }
+      const c = el('span', 'wc'); c.append(ico('chev'));
+      b.append(el('span', 'wr', w.range), ws, el('span', `wa${w.neg ? ' wneg' : ''}`, w.amount), c);
+      box.append(b);
+    }
+    if (S.more) box.append(button('btn ghost more', 'Ver semanas anteriores', () => loadOlder()));
+  }
+  if (note) box.append(note.p);
+  return box;
+}
+function frameHeld() {   // sheet frame 5
+  const w = P.weekRow(S.week, now());
+  const bank = P.bankLine(S.list && S.list.header ? S.list.header.bank : null);
+  const box = el('div');
+  box.append(back('Pagos', () => go('list')), top(`Semana ${w.range}`, 'Esta semana todavía no tiene estado de cuenta: se publica cuando termine la revisión.', [chip('lav', 'Semana en revisión', true)]));
+  const one = el('div', 'one');
+  const st = el('div', 'stat'); const si = el('span', 'sico'); si.append(ico('search')); const t = el('div');
+  t.append(el('b', null, 'Estamos confirmando los cobros de la semana'), el('span', null, 'Antes de publicar, Sherpa confirma los pagos con tarjeta y el efectivo entregado de cada pedido. Mientras tanto no mostramos cifras: preferimos no adelantar números que puedan cambiar.'));
+  st.append(si, t);
+  const calm = el('div', 'calm');
+  const step = (n, b, rest) => { const p = el('p'); const s = el('span'); s.append(el('b', null, b), document.createTextNode(rest)); p.append(el('i', null, String(n)), s); return p; };
+  calm.append(step(1, 'Sherpa termina la revisión.', ' No tenés que hacer nada.'), step(2, 'Se publica el estado de cuenta', ' con cada pedido y cada ajuste explicado, y te avisamos.'),
+    step(3, 'El pago sale el viernes siguiente a la publicación', bank ? ` a ${bank}.` : '.'));
+  one.append(st, calm); box.append(one);
+  return box;
+}
+function frameWeek() {   // MK-5 frame 2
+  const w = P.weekRow(S.week, now());
+  const box = el('div');
+  box.append(back('Pagos', () => go('list')));
+  if (!S.stmt) {
+    if (S.stmtErr === 'gone') { box.append(top(`Semana ${w.range}`), notice('cloud', 'Este estado de cuenta ya no está disponible', 'Volvé a la lista de pagos para ver las semanas publicadas.', [button('btn', 'Volver a Pagos', () => go('list'))])); return box; }
+    if (S.stmtErr) { box.append(top(`Semana ${w.range}`), notice('cloud', 'No pudimos cargar esta semana', 'Revisá tu conexión e intentá de nuevo. No mostramos cifras hasta tener las de verdad.', [retryBtn(() => openWeek(S.week))])); return box; }
+    box.append(top(`Semana ${w.range}`));   // no figure before the verified statement answers
+    const sk = el('div', 'cols'); sk.setAttribute('aria-busy', 'true'); const c = el('div', 'col');
+    for (const h of [200, 120, 90]) { const k = el('div', 'card'); const s = el('span', 'sk'); s.style.width = '60%'; s.style.height = `${h / 10}px`; k.append(s); k.style.minHeight = `${h}px`; c.append(k); }
+    sk.append(c); box.append(sk);
+    return box;
+  }
+  const st = S.stmt;
+  const bank = S.list && S.list.header ? S.list.header.bank : null;
+  const wp = S.week && S.week.payment;   // the week row's S7 payment (getPagos)
+  const sc = P.statementChip(wp, now());
+  box.append(top(`Semana ${w.range}`, P.statementLede(st, wp, bank, now()), sc ? [chip(sc.tone, sc.text, true)] : []));
+  const cols = el('div', 'cols'); const L = el('div', 'col'); const R = el('div', 'col');
+  // Resumen
+  const sm = P.summaryLines(st.summary);
+  if (sm) { const c = card('Resumen'); for (const l of sm.lines) c.append(ln(l.label, l.sub, l.value, l.neg ? 'neg' : l.pos ? 'pos' : '')); c.append(ln(sm.total.label, '', sm.total.value, 'total')); L.append(c); }
+  // Por sucursal
+  const br = P.branchRows(st.branches);
+  if (br.length) { const c = card('Por sucursal'); for (const b of br) { const r = el('div', 'br'); const n = el('div'); n.append(el('span', 'bn', b.name), el('span', 'bs', b.sub)); r.append(n, el('span', 'ba', b.amount), act('Ver pedidos', () => openBranch(b))); c.append(r); } L.append(c); }
+  // Ajustes
+  const adjAll = [...(st.adjustments || []), ...S.adjMore.flatMap((p) => p.rows)].map((a) => P.adjustmentRow(a, now())).filter(Boolean);
+  if (adjAll.length) {
+    const c = card('Ajustes', P.signed2(st.summary ? st.summary.adjustments_cents : null));
+    for (const a of adjAll) {
+      let extra = null;
+      // the dispute state chip (S10); «Disputar cargo» opens U2's form (MK-6) — U2 is built with S10, so until then NO action is drawn
+      // (never a control that does nothing)
+      if (a.dispute) { extra = el('div', 'acts'); extra.append(chip(a.dispute.state === 'won' ? 'mint' : a.dispute.state === 'lost' ? 'neu' : 'lav', a.dispute.text)); }
+      if (a.disputable && OPEN_DISPUTE) { extra = extra || el('div', 'acts'); extra.append(act('Disputar cargo', () => OPEN_DISPUTE(a))); }
+      c.append(ln(a.label, a.sub, a.value, a.neg ? 'neg' : a.pos ? 'pos' : '', extra));
+    }
+    const next = S.adjMore.length ? S.adjMore[S.adjMore.length - 1].next : st.adjustments_next_cursor;
+    if (typeof next === 'string') c.append(button('btn ghost more', 'Ver más ajustes', () => morePart('adjustments', next, 'adjMore')));
+    L.append(c);
+  }
+  // Pasan a la próxima semana
+  const cb = st.carried ? P.carriedBlock({ ...st.carried, orders: [...(st.carried.orders || []), ...S.carMore.flatMap((p) => p.rows)], next_cursor: S.carMore.length ? S.carMore[S.carMore.length - 1].next : st.carried.next_cursor }, rangeOfWeek(st.carried.to_week_id)) : null;
+  if (cb) {
+    const c = card(cb.title); c.append(el('p', 'pghelp', cb.help));
+    const d = el('details'); const s = el('summary', null, 'Ver por qué'); s.append(ico('down')); const why = el('div', 'why');
+    for (const o of cb.rows) why.append(ln(o.label, o.reason, ''));
+    d.append(s, why);
+    if (cb.more) why.append(button('btn ghost more', 'Ver más pedidos', () => morePart('carried', S.carMore.length ? S.carMore[S.carMore.length - 1].next : st.carried.next_cursor, 'carMore')));
+    c.append(d); L.append(c);
+  }
+  // Cronograma de pago (crop v4 frame 4) + Conciliación (S7) + Documentos (S8b): null ⇒ the card is absent
+  const tl = P.paymentTimeline(S.week && S.week.payment, w.range, bank, now());
+  if (tl) {
+    const ol = el('ol', 'tl');
+    for (const s of tl) { const li = el('li', s.done ? 'done' : 'wait'); const dot = el('span', `pgdot ${s.done ? 'done' : 'wait'}`); if (s.done) dot.append(ico('check')); else dot.append(el('i', 'tdi')); const t = el('div'); t.append(el('div', 'tt', s.title), el('span', 'ts', s.sub)); li.append(el('span', `tlr${s.done ? ' done' : ''}`), dot, t); ol.append(li); }
+    R.append(card('Cronograma de pago', null, ol));
+  }
+  const rc = P.reconciliation(st.payment, S.week && S.week.payment, rangeOfWeek, now());
+  if (rc) { const c = card('Conciliación'); for (const l of rc.lines) c.append(ln(l.label, l.sub, l.value, l.neg ? 'neg' : l.pos ? 'pos' : '')); c.append(ln(rc.total.label, rc.total.sub, rc.total.value, 'total')); R.append(c); }
+  const docs = st.documents ? P.documentRows({ ...st.documents, ncs: [...(st.documents.ncs || []), ...S.ncMore.flatMap((p) => p.rows)], ncs_next_cursor: S.ncMore.length ? S.ncMore[S.ncMore.length - 1].next : st.documents.ncs_next_cursor }) : null;
+  if (docs && docs.rows.length) {
+    const c = card('Documentos');
+    for (const g of docs.groups) {   // O-6: «Pendientes» then «Emitidos»; a pending row shows «En emisión» where the number goes
+      c.append(el('div', 'dgrp', g.label));
+      for (const d of g.rows) {
+        const r = el('div', 'doc'); const di = el('span', 'di'); di.append(ico('doc'));
+        const k = el('div', 'dk', d.title); if (d.pending) k.append(chip('lav', 'En emisión')); k.append(el('span', 'ds', d.sub));
+        r.append(di, k);
+        if (d.viewable) { const a = el('div', 'da'); a.append(act('Ver', () => openDoc(d), false)); r.append(a); }
+        c.append(r);
+      }
+    }
+    if (docs.next_cursor) c.append(button('btn ghost more', 'Ver más documentos', () => morePart('ncs', docs.next_cursor, 'ncMore')));
+    R.append(c);
+  }
+  if (R.childNodes.length) cols.append(L, R); else { cols.classList.add('one'); cols.append(L); }
+  box.append(cols);
+  return box;
+}
+function frameOrders() {   // MK-5 frame 3
+  const w = P.weekRow(S.week, now()); const b = S.branch;
+  const box = el('div');
+  box.append(back(`Semana ${w.range}`, () => go('week')));
+  if (!S.orders) {
+    box.append(top(`Pedidos · ${b.name}`));
+    if (S.ordersErr) box.append(notice('cloud', 'No pudimos cargar los pedidos', 'Revisá tu conexión e intentá de nuevo.', [retryBtn(() => openBranch(b))]));
+    else { const s = el('div'); s.setAttribute('aria-busy', 'true'); for (let i = 0; i < 6; i++) { const r = el('div', 'skrow'); const k = el('span', 'sk'); k.style.width = '220px'; r.append(k); s.append(r); } box.append(s); }
+    return box;
+  }
+  box.append(top(`Pedidos · ${b.name}`, P.ordersLede(w.range, S.orders)));
+  const rows = P.sortOrders(S.orders.rows.map(P.orderRow));
+  const row = (o) => { const r = el('div', 'od'); r.append(el('span', 'on', o.no)); if (o.method) r.append(chip(o.method.tone, o.method.text)); r.append(el('span', 'oa', o.amount)); return r; };
+  const groups = P.dayGroups(S.orders.days, rows);
+  if (groups) for (const g of groups) { const d = el('div', 'day', g.label); d.append(el('span', null, g.sub)); box.append(d, ...g.rows.map(row)); }
+  else box.append(...rows.map(row));
+  const f = el('div', 'foot'); f.append(el('span', 'fcnt', P.shownOf(rows.length, S.orders.total_orders)));
+  if (typeof S.orders.next_cursor === 'string') f.append(button('btn ghost', 'Ver más pedidos', () => openBranch(b, S.orders.next_cursor)));
+  box.append(f);
+  return box;
+}
+function frameFactura() {   // MK-5 frame 4 (+ crop Sezq8Zm8: per-branch lines, no «Son:», no PDF until S8c)
+  const w = P.weekRow(S.week, now());
+  const box = el('div');
+  box.append(back(`Semana ${w.range}`, () => go('week')));
+  const v = S.docView;
+  if (!v) { box.append(top(S.doc && S.doc.doc_type === 'nc' ? 'Nota de crédito Sherpa' : 'Factura Sherpa'), S.docErr ? notice('cloud', 'No pudimos cargar el documento', 'Revisá tu conexión e intentá de nuevo.', [retryBtn(() => openDoc(S.doc))]) : el('div', 'skrow')); return box; }
+  box.append(top(v.title, `La comisión de la semana ${w.range} y su ISV. Ya está descontada del pago: no tenés que pagarla aparte.`));
+  const inv = el('div', 'inv');
+  const ih = el('div', 'ih'); const a = el('div'); a.append(el('div', 'ib', 'Sherpa'));
+  if (v.issuer) { const b = el('div', 'il'); b.append(el('b', null, v.issuer.razon_social || '')); a.append(b); if (v.issuer.rtn) a.append(el('div', 'il', `RTN ${v.issuer.rtn}`)); if (v.issuer.address) a.append(el('div', 'il', v.issuer.address)); }
+  const n = el('div', 'in'); n.append(el('div', 'numl', v.kind)); if (v.number) n.append(el('div', 'num', v.number)); if (v.issued) n.append(el('div', 'il', v.issued));
+  ih.append(a, n); inv.append(ih);
+  if (v.fiscal) { const g = el('div', 'ig'); for (const [lab, val] of [['CAI', v.fiscal.cai], ['Rango autorizado', v.fiscal.range], ['Fecha límite de emisión', v.fiscal.fecha_limite]]) if (val) { const d = el('div'); d.append(el('span', 'ilab', lab), document.createTextNode(val)); g.append(d); } if (g.childNodes.length) inv.append(g); }
+  const ic = el('div', 'ic'); ic.append(el('span', 'ilab', 'Cliente'), el('b', null, v.recipient.razon_social || '')); if (v.recipient.rtn) ic.append(el('span', 'r', `RTN ${v.recipient.rtn}`)); inv.append(ic);
+  if (v.corrects) inv.append(el('div', 'words', v.corrects));
+  const it = el('div', 'it'); for (const l of v.lines) it.append(ln(l.label, l.sub, l.value, '', null, 'ils')); it.append(ln('Subtotal', '', v.subtotal), ln('ISV 15 %', '', v.isv), ln('Total', '', v.total, 'total')); inv.append(it);
+  const wd = el('div', 'words'); wd.append(el('b', null, 'Forma de pago:'), document.createTextNode(` ${v.payment}`)); inv.append(wd);
+  const lg = el('div', 'ileg'); lg.append(el('b', null, 'Original: cliente · Copia: obligado tributario emisor'), document.createTextNode('La factura es beneficio de todos. Exíjala.')); inv.append(lg);
+  box.append(inv);
+  return box;
+}
+
+function paint() {
+  if (!S.host) return;
+  if (!S.root) { S.root = el('div', 'pg'); }
+  let f;
+  if (S.access === null) f = frameChecking();
+  else if (S.access.kind === 'denied') f = frameDenied();
+  else if (S.access.kind === 'error' && !S.list) f = frameLoadError(() => loadAccess());
+  else if (!S.list) f = S.listErr ? frameLoadError(() => loadList()) : frameChecking();
+  else if (S.page === 'held') f = frameHeld();
+  else if (S.page === 'week') f = frameWeek();
+  else if (S.page === 'orders') f = frameOrders();
+  else if (S.page === 'factura') f = frameFactura();
+  else f = frameList();
+  S.root.replaceChildren(f);
+  if (S.root.parentNode !== S.host) S.host.replaceChildren(S.root);
+}
+
+registerView({
+  id: 'pagos',
+  group: 'Negocio',
+  label: 'Pagos',
+  icon: NAV_ICON,
+  // a display hint only (the server decides every read); a manager without the key still sees the item and gets frame 6 inside
+  visible: (sel) => PAGOS_LIVE && !!sel && (sel.role === 'owner' || sel.role === 'manager'),
+  mount(host) { S.host = host; S.gen += 1; S.page = 'list'; paint(); loadAccess(); },
+  unmount() { S.gen += 1; S.host = null; S.root = null; },
+  canLeave: () => true,
+});
+
+export const _pagosState = S;   // test-only
