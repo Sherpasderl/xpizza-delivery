@@ -198,18 +198,18 @@ test('statement row (field 5, pure): «· entregado el {d}» once delivered_at i
 test('[S10 REAL] statement row per dispute state: pending / review / Ganada / Vencida / No aprobada', async () => {
   const pend = await WD.charge(); await pend.open();
   assert.deepEqual(D.statementRow((await rowOf(pend)).charge, { branch: 'X. Pizza', now: pend.c.t }),
-    { sub: 'X. Pizza', chip: { tone: 'sky', text: 'En revisión' }, action: 'view', closed: null });
+    { sub: 'X. Pizza', chip: { tone: 'sky', text: 'En revisión' }, action: null, closed: null }, 'MK-6 frame 1: a chip, no button (the dispute opens from the order, frame 6)');
   const rev = await WD.charge({ stamp: false }); await rev.open();
   assert.deepEqual(D.statementRow((await rowOf(rev)).charge, { branch: 'X. Pizza', now: rev.c.t }).chip, { tone: 'sky', text: 'En revisión' });
   const won = await WD.charge(); await won.decide(await won.open(), 'won', 'other_won');
   assert.deepEqual(D.statementRow((await rowOf(won)).charge, { branch: 'X. Pizza', now: won.c.t }),
-    { sub: 'X. Pizza · se acredita en tu próximo estado de cuenta', chip: { tone: 'mint', text: 'Ganada' }, action: 'view', closed: null });
+    { sub: 'X. Pizza · se acredita en tu próximo estado de cuenta', chip: { tone: 'mint', text: 'Ganada' }, action: null, closed: null });
   const sla = await WD.charge(); await sla.open(); await sla.worker((await mine(sla)).decide_by + 6 * 60000);
   assert.deepEqual(D.statementRow((await rowOf(sla)).charge, { branch: 'X. Pizza', now: sla.c.t }).chip, { tone: 'mint', text: 'Vencida' });
   const lost = await WD.charge(); await lost.decide(await lost.open(), 'lost', 'quality_issue_confirmed');
   const lc = (await rowOf(lost)).charge;
   assert.deepEqual(D.statementRow(lc, { branch: 'X. Pizza', now: lost.c.t }),
-    { sub: `X. Pizza · decidida el ${P.dayDate(lc.dispute.decided_at)}`, chip: { tone: 'rose', text: 'No aprobada' }, action: 'view', closed: null });
+    { sub: `X. Pizza · decidida el ${P.dayDate(lc.dispute.decided_at)}`, chip: { tone: 'rose', text: 'No aprobada' }, action: null, closed: null });
 });
 
 test('PREMISE (fields 6–7, go RED when 3a lands them): charge.dispute has no opened_at / decide_by yet', async () => {

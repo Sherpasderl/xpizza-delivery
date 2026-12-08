@@ -102,7 +102,8 @@ function rowParts(ch, now) {
   }
   return { k: kindOf(d) || 'unknown', d, until };
 }
-const shape = (sub, k, closed = null) => ({ sub, chip: ROW_CHIP[k] || null, action: k === 'open' ? 'dispute' : ROW_CHIP[k] ? 'view' : null, closed });
+// view: «Ver disputa» — only on the order detail's row (MK-6 frame 6); the statement row carries the chip alone (frame 1)
+const shape = (sub, k, closed = null, view = false) => ({ sub, chip: ROW_CHIP[k] || null, action: k === 'open' ? 'dispute' : view && ROW_CHIP[k] ? 'view' : null, closed });
 // frame 1, the statement's «Ajustes» row
 export function statementRow(ch, { branch, deliveredAt = null, now } = {}) {
   const r = rowParts(ch, now);
@@ -125,9 +126,9 @@ export function orderRow(ch, { range, now } = {}) {
   switch (r.k) {
     case 'open': return shape(join(wk, `Podés disputar hasta el ${dayDate(r.until)}`), 'open');
     case 'closed': return shape(join(wk), 'closed', CLOSED);
-    case 'pending': return shape(join(wk, isMs(r.d.decide_by) ? `respuesta antes del ${dayDate(r.d.decide_by)}` : null), 'pending');
-    case 'won': case 'sla': return shape(CREDIT, r.k);
-    case 'lost': return shape(join(wk, isMs(r.d.decided_at) ? `decidida el ${dayDate(r.d.decided_at)}` : null), 'lost');
-    default: return shape(join(wk), r.k);
+    case 'pending': return shape(join(wk, isMs(r.d.decide_by) ? `respuesta antes del ${dayDate(r.d.decide_by)}` : null), 'pending', null, true);
+    case 'won': case 'sla': return shape(CREDIT, r.k, null, true);
+    case 'lost': return shape(join(wk, isMs(r.d.decided_at) ? `decidida el ${dayDate(r.d.decided_at)}` : null), 'lost', null, true);
+    default: return shape(join(wk), r.k, null, true);
   }
 }
