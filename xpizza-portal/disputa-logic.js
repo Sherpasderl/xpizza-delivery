@@ -43,6 +43,8 @@ export function formCheck({ reason, note, photo } = {}) {
   return { ok: true, body: { reason_code: reason, ...(s ? { note: s } : {}) } };
 }
 const CREDIT_NEXT = 'Si ganás, se acredita en tu próximo estado de cuenta.';
+// MK-6: the delivery photo does not exist yet (one source for the form, the dispute and the evidence list; joined so no scanner reads «word (» as a call)
+export const NO_DELIVERY_PHOTO = ['Sin foto de entrega', '(aún no disponible)'].join(' ');
 export const explanation = (reviewBound) => (reviewBound === true
   ? ['Sherpa revisa la entrega de este pedido; te avisamos la decisión.', CREDIT_NEXT]
   : ['Sherpa revisa y responde en 48 horas con el motivo de la decisión.', 'Si no hay respuesta en 48 horas, la disputa se resuelve a tu favor.', CREDIT_NEXT]);

@@ -509,7 +509,7 @@ function orderCard(ctx) {
   if (ctx.orderNo !== null) c.append(ln('Pedido', '', `#${ctx.orderNo}`));
   if (ctx.branch) c.append(ln('Sucursal', '', ctx.branch));
   c.append(ln('Reembolsado al cliente', '', P.lempiras2(Math.abs(ctx.amount))));
-  c.append(el('p', 'pghelp dnophoto', 'Sin foto de entrega (aún no disponible)'));
+  c.append(el('p', 'pghelp dnophoto', D.NO_DELIVERY_PHOTO));
   return c;
 }
 const backLabel = (ctx) => (ctx.origin === 'order' ? P.orderLabel(ctx.orderNo) || 'Pedido' : `Semana ${ctx.range}`);
@@ -585,7 +585,7 @@ function frameDispute() {   // MK-6 frames 3, 4a–c (crop)
     if (sc.decision.head === 'Decisión de Sherpa') {   // the evidence Sherpa reviewed (a Sherpa decision only, never Vencida)
       const ul = el('ul', 'dev');
       const yours = `Tu motivo${mine.note ? ', nota' : ''}${mine.photo ? ' y foto' : ''}`;
-      for (const t of ['Línea de tiempo del pedido', 'Mensajes del pedido', 'Motivo del cliente registrado por Sherpa', yours, 'Sin foto de entrega (aún no disponible)']) ul.append(el('li', null, t));
+      for (const t of ['Línea de tiempo del pedido', 'Mensajes del pedido', 'Motivo del cliente registrado por Sherpa', yours, D.NO_DELIVERY_PHOTO]) ul.append(el('li', null, t));
       L.append(card('Evidencia revisada', null, ul));
     }
   }

@@ -1160,6 +1160,9 @@
   "payments/sdk/order-auth.js#authorizeExistingOrderAs": "payment"
  },
  "pageFunctionExemptions": {
+  "xpizza-portal/disputa-logic.js#statementRow": "portal PAGOS U2 «Disputar cargo» (MK-6 + crop Y6s2oRht; pinned at 3a cf9c820b6; dark behind PAGOS_LIVE) — a statement ADJUSTMENT row's dispute view: `delivered_at` is the refunded order's delivery instant 3a serves on a charged row (field 5), drawn as «entregado el …»; a display date from a payouts read, no persisted order is read",
+  "xpizza-portal/pagos.js#submitDispute": "portal PAGOS U2 «Disputar cargo» (MK-6 + crop Y6s2oRht; pinned at 3a cf9c820b6; dark behind PAGOS_LIVE) — reads the HTTP `status` of disputePhotoStart / openDispute (200 / 403 / 409 / 429) to pick the outcome copy; no persisted order is read",
+  "xpizza-portal/pagos-s10-world.mjs#dCall": "TEST WORLD (not shipped): the U2 cells' harness reads the `status` of a REAL dispute core's answer to replay it as HTTP; no page and no persisted order",
   "xpizza-portal/pagos-logic.js#weekRow": "portal PAGOS (U1; PLAN-portal-pagos r0, pinned at S10 FINAL 61f0e8c7b; dark behind PAGOS_LIVE) — a payout WEEK row of getPagos: `total_cents` is the verified statement total of that week (what Sherpa owes the payee), not an order's total; no persisted order is read",
   "xpizza-portal/pagos-logic.js#headerFigures": "portal PAGOS (U1; PLAN-portal-pagos r0, pinned at S10 FINAL 61f0e8c7b; dark behind PAGOS_LIVE) — «Próximo pago»: the next unpaid week's statement `total_cents` from getPagos, not an order's total; no persisted order",
   "xpizza-portal/pagos-logic.js#summaryLines": "portal PAGOS (U1; PLAN-portal-pagos r0, pinned at S10 FINAL 61f0e8c7b; dark behind PAGOS_LIVE) — the statement's «Resumen»: getStatement's signed week components and the statement `total_cents` (Total a pagar), not an order's total; no persisted order",
