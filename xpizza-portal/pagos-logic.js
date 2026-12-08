@@ -60,12 +60,21 @@ export function accessState(r) {
   if (!isObj(r) || r.transport || r.malformed) return { kind: 'error' };
   if (r.status === 200 && isObj(r.body) && Array.isArray(r.body.payees)) {
     const payees = r.body.payees.filter((p) => isObj(p) && typeof p.payee_id === 'string' && PAYEE_RE.test(p.payee_id) && (p.role === 'owner' || p.role === 'manager'))
-      .map((p) => ({ payee_id: p.payee_id, razon_social: typeof p.razon_social === 'string' ? p.razon_social : null, brand_name: typeof p.brand_name === 'string' ? p.brand_name : null, role: p.role }));
+      .map((p) => ({ payee_id: p.payee_id, razon_social: typeof p.razon_social === 'string' ? p.razon_social : null, brand_name: typeof p.brand_name === 'string' ? p.brand_name : null, role: p.role,
+        brand_ids: Array.isArray(p.brand_ids) ? p.brand_ids.filter((b) => typeof b === 'string') : [] }));   // absent ⇒ [] ⇒ matches no brand
     if (payees.length !== r.body.payees.length || !payees.length) return { kind: 'error' };
     return { kind: 'ok', payees };
   }
   if (r.status === 403 && isObj(r.body) && r.body.error === 'no_access') return { kind: 'denied', razon_social: typeof r.body.razon_social === 'string' ? r.body.razon_social : null };
   return { kind: 'error' };
+}
+// Codex #753 P2-2 (OWNER 12-08: «Pagos will be shown for 1 company. A branch cannot be represented by another company.»): the payee is the
+// ONE whose brand_ids hold the shell's brand. 0 ⇒ none (the no-access screen); 2 or more ⇒ many — FAIL-CLOSED, the same screen, never a pick.
+export function payeeFor(access, brandId) {
+  if (!isObj(access) || access.kind !== 'ok' || typeof brandId !== 'string' || !brandId) return { kind: 'none' };
+  const hits = access.payees.filter((p) => p.brand_ids.includes(brandId));
+  if (hits.length === 1) return { kind: 'one', payee: hits[0] };
+  return { kind: hits.length ? 'many' : 'none' };
 }
 // any other read: 200 ⇒ data; 404 ⇒ gone (a week not committed / an order not stated there); 403 ⇒ access lost (re-check access);
 // everything else ⇒ error (retry; the cache, if any, stays painted with the stale note — sheet frame 7b)

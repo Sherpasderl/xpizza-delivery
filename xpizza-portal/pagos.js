@@ -32,7 +32,8 @@ const LEDE = P.LIST_LEDE;
 const S = {
   gen: 0, uid: null, host: null, root: null,
   access: null,          // { kind:'ok', payees } | { kind:'denied', razon_social } | { kind:'error' } | null (checking)
-  payee: null,           // the payee shown (the first; the multi-payee switch rides the shell's scope pill, owed)
+  brandId: null,         // the shell's selected brand at mount (a brand switch reloads the page: shell select())
+  payee: null,           // Codex #753 P2-2: the ONE payee whose brand_ids hold brandId (owner 12-08); 0 or 2+ ⇒ the no-access screen
   list: null, listAt: null, stale: false, listErr: false, more: false, older: [],
   page: 'list', week: null, stmt: null, stmtErr: null, adjMore: [], carMore: [], ncMore: [], branch: null, orders: null, ordersErr: null, doc: null, docView: null, docErr: null,
   took: new Map(),       // #753 P2-4: page key ⇒ the ONE request that owns it (a double click never asks or appends twice)
@@ -64,12 +65,16 @@ const safe = (f) => Promise.resolve().then(f).catch(() => ({ transport: true }))
 async function loadAccess() {
   const ok = alive();
   S.access = null; paint();
-  const a = P.accessState(await safe(() => pagosAccessRaw({ token })));
+  let a = P.accessState(await safe(() => pagosAccessRaw({ token })));
   if (!ok()) return;
+  if (a.kind === 'ok') {   // P2-2: no payee of this brand, or more than one (fail-closed, never a pick) ⇒ the SAME denial path below
+    const pick = P.payeeFor(a, S.brandId);
+    a = pick.kind === 'one' ? { ...a, payee: pick.payee } : { kind: 'denied', razon_social: null };
+  }
   S.access = a;
   if (a.kind === 'denied') { S.gen += 1; cacheWipe(S.uid); wipeMoney(); paint(); return; }   // #754: a new generation drops every in-flight answer
   if (a.kind === 'ok') {
-    S.payee = a.payees[0];
+    S.payee = a.payee;
     const c = cacheGet(S.uid, S.payee.payee_id);
     if (c && !S.list) { S.list = c.body; S.listAt = c.at; }
     paint();
@@ -213,6 +218,7 @@ function frameList() {   // MK-5 frame 1 (+ sheet 6 empty, 7b stale)
   const box = el('div');
   const note = S.stale ? staleNote() : null;
   box.append(top('Pagos', LEDE, note ? [note.d] : []));
+  if (S.payee.razon_social) { const py = el('div', 'pyline'); py.append(document.createTextNode('Pagos de '), el('b', null, S.payee.razon_social)); box.append(py); }   // P2-2 (owner 12-08, frame A)
   const figs = P.headerFigures(S.list, now());
   const weeks = [...(S.list.weeks || []), ...S.older].map((w) => P.weekRow(w, now())).filter(Boolean);
   if (!weeks.length) {   // sheet frame 6: the payee panel (when the bank is known) + the honest empty state
@@ -400,7 +406,7 @@ registerView({
   icon: NAV_ICON,
   // a display hint only (the server decides every read); a manager without the key still sees the item and gets frame 6 inside
   visible: (sel) => PAGOS_LIVE && !!sel && (sel.role === 'owner' || sel.role === 'manager'),
-  mount(host) { S.host = host; S.gen += 1; S.page = 'list'; paint(); loadAccess(); },
+  mount(host, sel) { S.host = host; S.brandId = sel && typeof sel.brandId === 'string' ? sel.brandId : null; S.gen += 1; S.page = 'list'; paint(); loadAccess(); },
   unmount() { S.gen += 1; S.host = null; S.root = null; },
   canLeave: () => true,
 });

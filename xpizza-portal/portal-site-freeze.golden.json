@@ -259,8 +259,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "2d179d28fdeacc86cfc92deda99843199ee251e77196b9fb2ed0bd725311d24b",
-   "bytes": 320445
+   "sha256": "5238ef17e67ca52ed9d521981f0c87b1f58f6e091d621ba7f6c10ead63056037",
+   "bytes": 320646
   }
  },
  "diff_aid": {
@@ -6708,6 +6708,18 @@
    [
     "",
     ".pg .pinned",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .pyline b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".pg .pyline",
     "color",
     "var(--mute)"
    ],

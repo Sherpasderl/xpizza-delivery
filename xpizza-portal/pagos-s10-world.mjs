@@ -97,7 +97,12 @@ export const OPS = () => req()('./ledger/ops');
 const MAPC = () => req()('./tools/payout-payee-core');
 const moveAhead = async (w, rid, payee) => { const t = w.c.t; await MAPC().appendMap(w.db, { rid, payee, from: t + 2 * PW().H }, PW().OWNER, () => w.c.t); w.c.t = t + 3 * PW().H; };
 // x_pizza moves to p_other: the owner (and the manager) list TWO payees, both with brand_ids ['x_pizza']
-export async function moved() { const w = await PW().world(); await moveAhead(w, 'x_pizza', 'p_other'); return wrap(w); }
+export async function moved() {
+  const w = await PW().world();
+  const rids = Object.keys(w.db.getAt('restaurants') || {}); assert.equal(rids.length, 1, 'premise: the shared world has one branch');   // its rid, from the data (rule 1: no literal)
+  await moveAhead(w, rids[0], 'p_other');
+  return wrap(w);
+}
 // a second brand tb (tb_centro) under p_other, owned by ownerX1: two payees, one per brand — p_other ['tb'] sorts BEFORE p_xpizza ['x_pizza']
 export async function twoPayees() {
   const w = await PW().world();

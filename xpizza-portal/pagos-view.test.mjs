@@ -19,7 +19,10 @@ const NB = ' ';
 const CAPS = ['menu.read', 'menu.edit', 'stats.read', 'location.read', 'location.pause', 'location.hours', 'team.invite', 'team.revoke'];
 const branch = (rid, name, role = 'owner') => ({ rid, brand_id: 'x_pizza', role, state: 'member', caps: CAPS, name, identity_version: 2, editable: { prep_default_min: 20 },
   readonly: { active: true, radius_km: 4, hours: null, phone: '+50400000000' }, control: { state: 'open', paused_until: null, pause_reason: null, pause_since: null }, devices: 0, last_order_today: null });
-const E1 = (role = 'owner') => ({ brands: [{ brand_id: 'x_pizza', name: 'X. Pizza' }], branches: [branch('x_pizza', 'X. Pizza', role)], membership_writes_enabled: true });
+// the shell's selection: brand x_pizza (X. Pizza) or tb (TB Centro) — P2-2 binds Pagos to the payee of THAT brand
+const E1 = (role = 'owner', brand = 'x_pizza') => (brand === 'tb'
+  ? { brands: [{ brand_id: 'tb', name: 'TB' }], branches: [{ ...branch('tb_centro', 'TB Centro', role), brand_id: 'tb' }], membership_writes_enabled: true }
+  : { brands: [{ brand_id: 'x_pizza', name: 'X. Pizza' }], branches: [branch('x_pizza', 'X. Pizza', role)], membership_writes_enabled: true });
 
 const { callIn, PAYEE, W, ACCOUNT } = WD;
 const DL = WD.DL();
@@ -71,7 +74,7 @@ async function loadAll({ live = true } = {}) {
   } finally { for (const f of files) { try { unlinkSync(f); } catch (_) { /* best effort */ } } }
 }
 let lastPage = null;
-async function page({ srv, uid = 'ownerX1', role = 'owner', live = true, cache = null } = {}) {
+async function page({ srv, uid = 'ownerX1', role = 'owner', live = true, cache = null, brand = 'x_pizza' } = {}) {
   if (lastPage) { try { lastPage.d.dispatchEvent(new lastPage.w.CustomEvent('portal:auth', { detail: { uid: null } })); } catch (_) { /* gone */ } lastPage = null; }
   Date.now = () => srv.w.c.t;   // the page's clock is the world's (pay days, windows); restored after each test
   const dom = new JSDOM(HTML, { url: 'https://portal.sherpa.test/', pretendToBeVisual: true });
@@ -82,7 +85,7 @@ async function page({ srv, uid = 'ownerX1', role = 'owner', live = true, cache =
   if (cache) w.sessionStorage.setItem(`pagos:${uid}:${PAYEE}`, JSON.stringify(cache));
   globalThis.__branchesDirect = true;
   const calls = installFetch(async (fn, query) => {
-    if (fn === 'getMyBranches') return okJson(E1(role));
+    if (fn === 'getMyBranches') return okJson(E1(role, brand));
     if (fn === 'getBranchAvailability') return okJson({ branches: [] });
     const r = await srv.handle(fn, query);
     return r || errOf(404, { error: 'not_found' });
@@ -507,4 +510,48 @@ test('[S10 REAL] #754 P2-2: a list reload in the SAME generation (the stale «Re
   assert.equal(P.host().querySelectorAll('.wk').length, 1, 'premise: the reloaded list starts again at one page');
   P.btn('Ver semanas anteriores').click(); await settle(80);
   assert.equal(P.host().querySelectorAll('.wk').length, 2, 'after a same-generation reload the older page loads again');
+});
+
+// ── Codex #753 P2-2 (OWNER 12-08: one company per brand; 0 ⇒ no access, 1 ⇒ bind, 2+ ⇒ fail-closed) ─────────────────────────────
+const payeesAsked = (P) => [...new Set([...P.n('getPagos'), ...P.n('getStatement')].map((c) => c.query.payee_id))];
+test('[REAL cf9c820b6] P2-2: the brand\'s ONE payee is bound — «Pagos de {razón social}» under the title; every read is that payee\'s', async () => {
+  const P = await page({ srv: server(await W0()) });
+  await P.signIn(); await P.open();
+  assert.equal(P.host().querySelector('.pyline').textContent, 'Pagos de Pizzas del Valle S. de R.L.', 'the «Pagos de …» line');
+  assert.equal(P.host().querySelector('.pyline b').textContent, 'Pizzas del Valle S. de R.L.');
+  assert.deepEqual(payeesAsked(P), [PAYEE]);
+});
+
+test('[REAL cf9c820b6] P2-2: two payees, one per brand — the SECOND listed is bound for its brand (never payees[0]); the other brand binds the other', async () => {
+  const w = await WD.twoPayees();
+  const X = await page({ srv: server(w) });
+  await X.signIn(); await X.open();
+  assert.deepEqual(payeesAsked(X), [PAYEE], 'x_pizza ⇒ p_xpizza, listed second');
+  assert.equal(X.host().querySelector('.pyline b').textContent, 'Pizzas del Valle S. de R.L.');
+  const T = await page({ srv: server(w), brand: 'tb' });
+  await T.signIn(); await T.open();
+  assert.deepEqual(payeesAsked(T), ['p_other'], 'tb ⇒ p_other');
+  assert.equal(T.host().querySelector('.pyline'), null, 'no razón social ⇒ no line (null draws nothing)');
+});
+
+test('[REAL cf9c820b6] P2-2: NO payee holds the brand ⇒ «No tenés acceso a Pagos», zero money, no read — even with a cached list for another payee', async () => {
+  const w0 = await W0();
+  const real = await callIn(w0, 'getPagos', { payee_id: PAYEE }, 'ownerX1');
+  const P = await page({ srv: server(w0), brand: 'tb', cache: { at: Date.now(), body: real.body } });
+  await P.signIn(); await P.open();
+  assert.ok(P.text().includes('No tenés acceso a Pagos'));
+  assert.equal(money(P), false);
+  assert.deepEqual(payeesAsked(P), []);
+});
+
+test('[REAL cf9c820b6] P2-2: TWO payees hold the brand ⇒ FAIL-CLOSED: the no-access screen, zero money, no read, never the first match', async () => {
+  const w = await WD.moved();
+  for (const [uid, role] of [['ownerX1', 'owner'], ['mgrPay1', 'manager']]) {
+    const real = await callIn(w, 'getPagos', { payee_id: PAYEE }, uid);
+    const P = await page({ srv: server(w), uid, role, cache: { at: Date.now(), body: real.body } });
+    await P.signIn(); await P.open();
+    assert.ok(P.text().includes('No tenés acceso a Pagos'), `${uid}: fail-closed`);
+    assert.equal(money(P), false, `${uid}: zero money (the cached list is never painted)`);
+    assert.deepEqual(payeesAsked(P), [], `${uid}: no Pagos read`);
+  }
 });

@@ -50,7 +50,7 @@ test('weeks read in Honduras time; the server\'s END is exclusive (the next Mond
 test('[S10 REAL] access: owner ⇒ ok; a manager WITHOUT payouts.read ⇒ denied with the razón social; a stranger ⇒ denied; an outage ⇒ error (never «sin acceso»)', async () => {
   const w = await BASE();
   assert.deepEqual(P.accessState(await w.call('pagosAccess', {}, 'ownerX1')),
-    { kind: 'ok', payees: [{ payee_id: PAYEE, razon_social: 'Pizzas del Valle S. de R.L.', brand_name: 'X. Pizza', role: 'owner' }] });
+    { kind: 'ok', payees: [{ payee_id: PAYEE, razon_social: 'Pizzas del Valle S. de R.L.', brand_name: 'X. Pizza', role: 'owner', brand_ids: ['x_pizza'] }] });
   assert.deepEqual(P.accessState(await w.call('pagosAccess', {}, 'mgrPay1')).payees.map((p) => p.role), ['manager']);
   assert.deepEqual(P.accessState(await w.call('pagosAccess', {}, 'mgrNo01')), { kind: 'denied', razon_social: 'Pizzas del Valle S. de R.L.' });
   assert.equal(P.accessState(await w.call('pagosAccess', {}, 'stranger')).kind, 'denied');
@@ -312,4 +312,36 @@ test('16b (slot A 12-08): the stale note ends on ONE period — the 12-hour time
     assert.ok(s.endsWith(`de las ${tail}`), `the sentence ends on the time: ${JSON.stringify(s)}`);
     assert.ok(!s.endsWith('..'), `one period: ${JSON.stringify(s)}`);
   }
+});
+
+// ── Codex #753 P2-2 (owner 12-08): Pagos binds to the ONE payee whose brand_ids hold the shell's brand ────────────────────────────
+test('[REAL cf9c820b6] P2-2 bind: exactly one payee holds the brand ⇒ that payee, even when it is not the first listed', async () => {
+  const w = await WD.twoPayees();
+  const a = P.accessState(await w.call('pagosAccess', {}, 'ownerX1'));
+  assert.deepEqual(a.payees.map((p) => [p.payee_id, p.brand_ids]), [['p_other', ['tb']], [PAYEE, ['x_pizza']]], 'premise: the matching payee is SECOND');
+  assert.deepEqual(P.payeeFor(a, 'x_pizza'), { kind: 'one', payee: a.payees[1] }, 'the brand\'s own payee, never the first listed');
+  assert.deepEqual(P.payeeFor(a, 'tb'), { kind: 'one', payee: a.payees[0] });
+});
+
+test('[REAL cf9c820b6] P2-2 none: no payee holds the brand ⇒ none (the no-access screen)', async () => {
+  const a = P.accessState(await (await BASE()).call('pagosAccess', {}, 'ownerX1'));
+  assert.deepEqual(P.payeeFor(a, 'tb'), { kind: 'none' });
+});
+
+test('[REAL cf9c820b6] P2-2 fail-closed: TWO payees hold the brand ⇒ many, never a pick (owner 12-08: a branch is one company)', async () => {
+  const w = await WD.moved();
+  for (const who of ['ownerX1', 'mgrPay1']) {
+    const a = P.accessState(await w.call('pagosAccess', {}, who));
+    assert.deepEqual(a.payees.map((p) => p.brand_ids), [['x_pizza'], ['x_pizza']], 'premise: two payees, one brand');
+    assert.deepEqual(P.payeeFor(a, 'x_pizza'), { kind: 'many' }, `${who}: fail-closed, never the first match`);
+  }
+});
+
+test('P2-2 guards (pure): no brand, a payee without a brand_ids array, or an access that is not ok ⇒ none', () => {
+  const ok = { kind: 'ok', payees: [{ payee_id: 'p_ab', razon_social: null, brand_name: null, role: 'owner', brand_ids: ['x_pizza'] }] };
+  assert.deepEqual(P.payeeFor(ok, null), { kind: 'none' });
+  assert.deepEqual(P.payeeFor(ok, ''), { kind: 'none' });
+  assert.deepEqual(P.payeeFor({ kind: 'denied', razon_social: null }, 'x_pizza'), { kind: 'none' });
+  assert.deepEqual(P.accessState({ status: 200, body: { payees: [{ payee_id: 'p_ab', razon_social: null, brand_name: null, role: 'owner' }] } }).payees[0].brand_ids, [], 'a payee the server sent without brand_ids matches no brand');
+  assert.deepEqual(P.accessState({ status: 200, body: { payees: [{ payee_id: 'p_ab', role: 'owner', brand_ids: ['x_pizza', 7] }] } }).payees[0].brand_ids, ['x_pizza'], 'only string ids');
 });
