@@ -298,7 +298,7 @@ function frameWeek() {   // MK-5 frame 2
       let extra = null;
       // the dispute state chip (S10); «Disputar cargo» opens U2's form (MK-6) — U2 is built with S10, so until then NO action is drawn
       // (never a control that does nothing)
-      if (a.dispute) { extra = el('div', 'acts'); extra.append(chip(a.dispute.state === 'won' ? 'mint' : a.dispute.state === 'lost' ? 'neu' : 'lav', a.dispute.text)); }
+      if (a.dispute) { extra = el('div', 'acts'); extra.append(chip(a.dispute.state === 'won' ? 'mint' : a.dispute.state === 'lost' ? 'rose' : 'sky', a.dispute.text)); }
       if (a.disputable && OPEN_DISPUTE) { extra = extra || el('div', 'acts'); extra.append(act('Disputar cargo', () => OPEN_DISPUTE(a))); }
       c.append(ln(a.label, a.sub, a.value, a.neg ? 'neg' : a.pos ? 'pos' : '', extra));
     }

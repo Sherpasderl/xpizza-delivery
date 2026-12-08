@@ -295,8 +295,8 @@ test('[S10 REAL] frame 4: an ISSUED factura opens the factura view — number, C
   assert.ok(t.includes('Ya está descontada del pago: no tenés que pagarla aparte.'));
 });
 
-test('[S10 REAL] frame 2: a DISPUTED charge shows its state chip — «En revisión» lavender while open, «Ganada» mint / «No aprobada» neutral once a Sherpa admin decides; never the dispute window again', async () => {
-  for (const [outcome, code, want] of [[null, null, ['lav', 'En revisión']], ['won', 'evidence_supports_restaurant', ['mint', 'Ganada']], ['lost', 'other_lost', ['neu', 'No aprobada']]]) {
+test('[S10 REAL] frame 2: a DISPUTED charge shows its state chip — «En revisión» sky while open, «Ganada» mint / «No aprobada» rose once a Sherpa admin decides (MK-6 crop chips); never the dispute window again', async () => {
+  for (const [outcome, code, want] of [[null, null, ['sky', 'En revisión']], ['won', 'evidence_supports_restaurant', ['mint', 'Ganada']], ['lost', 'other_lost', ['rose', 'No aprobada']]]) {
     const w = await WD.charge();
     const id = await w.open();
     if (outcome) await w.decide(id, outcome, code);
@@ -304,7 +304,7 @@ test('[S10 REAL] frame 2: a DISPUTED charge shows its state chip — «En revisi
     await P.signIn(); await P.open();
     [...P.host().querySelectorAll('.wk')].find((r) => r.querySelector('.wr').textContent === rangeOf(w.W1)).click(); await settle(80);
     const c = P.host().querySelector('.acts .chip');
-    assert.deepEqual([c.className.split(/\s+/).find((k) => ['lav', 'mint', 'neu'].includes(k)), c.textContent], want, `the ${outcome || 'open'} dispute's chip`);
+    assert.deepEqual([c.className.split(/\s+/).find((k) => ['sky', 'mint', 'rose', 'lav', 'neu'].includes(k)), c.textContent], want, `the ${outcome || 'open'} dispute's chip`);
     assert.ok(!P.text().includes('Podés disputar este cargo'), 'a disputed charge never offers the window again');
   }
 });
