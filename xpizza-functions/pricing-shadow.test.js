@@ -225,6 +225,13 @@ const cmp = (W, body, o) => quiet(async () => SH.compareRequest(inputOf(W, body,
       assert.ok(!/secret/.test(JSON.stringify(events[0])), '🔴 REC-NO-DETAIL: a failure carries a code-like token, never a message');
       const res2 = mkRes(); const body2 = bodyOf(W, ser); SH.begin(res2, { endpoint: 'quoteOrder', restaurantId: W.rid, body: body2, tables: W.tables, log: () => { throw new Error('logger down'); } }); SH.captureAt(body2);
       assert.doesNotThrow(() => res2.json({ ok: true })); assert.deepStrictEqual(res2.calls, [['json', { ok: true }]], '🔴 REC-NEVER-AFFECTS: a throwing logger is swallowed'); }
+    // BOUNDED: a cart past the bound is `skipped`, never compared (its cost cannot grow with the body); at the bound it is compared
+    { const big = (k) => { const b0 = bodyOf(W, ser); b0.items = Array.from({ length: k }, () => clone(b0.items[0])); return b0; };
+      assert.deepStrictEqual(SH.compareRequest({ restaurantId: W.rid, tables: W.tables, captured: SH.captureBody(big(SH.MAX_COMPARED_LINES + 1)) }), { outcome: 'skipped', path: 'lines.over_bound' }, '🔴 REC-BOUNDED: over the bound ⇒ skipped');
+      assert.strictEqual((await cmp(W, big(SH.MAX_COMPARED_LINES))).outcome, 'equal', '🔴 REC-BOUNDED: at the bound ⇒ compared'); }
+    // NO AWAIT anywhere: the event and the response happen in the SAME synchronous turn as the handler's res.json call
+    { let later = false; Promise.resolve().then(() => { later = true; }); const r = run({});
+      assert.deepStrictEqual([r.events.length, r.res.calls.length, later], [1, 1, false], '🔴 REC-NO-AWAIT: nothing is deferred — no microtask ran between the handler\'s call and the response'); }
     // nothing from the cart reaches the event — on a mismatch either
     { const P = WORLDS['x_pizza/pre']; const body = bodyOf(P, carts(P)[1][1], { customer_name: 'Zeferino Quintanilla', customer_phone: '99887766' });
       const r = run({ world: P, body }); const raw = JSON.stringify(r.events[0][1]);

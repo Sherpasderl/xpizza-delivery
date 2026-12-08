@@ -138,9 +138,13 @@ function firstDiff(a, b, path = '') {
 // keyed by data — and it is bounded anyway.
 const safePath = (p) => String(p).replace(/[^A-Za-z0-9_.[\]()]/g, '?').slice(0, 120);
 
-// ⇒ { outcome: 'equal' | 'mismatch' | 'failed', path? } — never throws
+// The comparison is pure CPU run before the response (measured: ~0.1 ms for a 3-line cart, ~0.7 ms at 40 lines, both runs).
+// It is BOUNDED: a cart past MAX_COMPARED_LINES is not compared at all (`skipped`), so its cost can never grow with a hostile body.
+const MAX_COMPARED_LINES = 100;
+// ⇒ { outcome: 'equal' | 'mismatch' | 'failed' | 'skipped', path? } — never throws
 function compareRequest(input) {
   try {
+    if (input.captured && input.captured.stamps.length > MAX_COMPARED_LINES) return { outcome: 'skipped', path: 'lines.over_bound' };
     const nt = newTablesOf(input.tables);
     if (nt.missing) return { outcome: 'mismatch', path: `pair.missing.${safePath(nt.missing)}` };
     const oldR = pricedResultOf('old', input, input.tables, null);
@@ -202,4 +206,4 @@ function begin(res, { endpoint, restaurantId, body, tables, log = console.log })
 }
 const of = (res) => (res && typeof res === 'object' && RECORDERS.get(res)) || NOOP;
 
-module.exports = { begin, of, captureAt, compareRequest, pricedResultOf, newTablesOf, newWeekendPolicy, firstDiff, captureBody, ownCopy };
+module.exports = { MAX_COMPARED_LINES, begin, of, captureAt, compareRequest, pricedResultOf, newTablesOf, newWeekendPolicy, firstDiff, captureBody, ownCopy };
