@@ -52682,5 +52682,50 @@
   "kills_with": [
    "🔴 GATES-POLICY-KNOWN"
   ]
+ },
+ {
+  "id": "b5pp-65",
+  "slice": "b5-pricing-pair",
+  "label": "id + count_once keeps writing the id inside the field called name",
+  "file": "reorder-normalize.js",
+  "from": "return effectiveKeyMode(restaurantId, sp.key_mode) === 'id' ? { id: k, qty: num } : { name: k, count: num }; });",
+  "to": "return o; });",
+  "command": [
+   "node",
+   "catalog/pricing-pair-third.test.js"
+  ],
+  "kills_with": [
+   "🔴 THIRD-ID-COUNT"
+  ]
+ },
+ {
+  "id": "b5pp-91",
+  "slice": "b5-pricing-pair",
+  "label": "a name-keyed recipe is written in the id form",
+  "file": "reorder-normalize.js",
+  "from": "return effectiveKeyMode(restaurantId, sp.key_mode) === 'id' ? { id: k, qty: num } : { name: k, count: num }; });",
+  "to": "return { id: k, qty: num }; });",
+  "command": [
+   "node",
+   "catalog/pricing-pair-third.test.js"
+  ],
+  "kills_with": [
+   "🔴 THIRD-NAME-COUNT"
+  ]
+ },
+ {
+  "id": "b5pp-92",
+  "slice": "b5-pricing-pair",
+  "label": "the release gate ignores a different extras model",
+  "file": "tools/pricing-pair-preflight.js",
+  "from": "  row.equals_today = !res.missing && !!today && res.key_mode === today.key_mode && res.extras_model === today.extras_model;",
+  "to": "  row.equals_today = !res.missing && !!today && res.key_mode === today.key_mode;",
+  "command": [
+   "node",
+   "catalog/pricing-pair-third.test.js"
+  ],
+  "kills_with": [
+   "🔴 THIRD-ID-QTY-GATE"
+  ]
  }
 ]
