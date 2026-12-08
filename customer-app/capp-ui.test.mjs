@@ -469,7 +469,7 @@ function scripted(script) {
     const q = script[ep] || []; const r = q.length > 1 ? q.shift() : q[0];
     if (!r) throw new Error(`unscripted ${ep}`);
     if (r === 'network') throw new TypeError('Failed to fetch');
-    const res = typeof r === 'function' ? await r(body, url) : r;   // a function may defer its answer (a late response)
+    const res = typeof r === 'function' ? await r(body, url, (init && init.headers) || {}) : r;   // a function may defer its answer (a late response); C-9b: it sees the headers SENT (a real wrapper routes by them)
     return { status: res.status, ok: res.status >= 200 && res.status < 300, json: async () => res.json };
   };
   return { fetch, calls, of: (ep) => calls.filter((c) => c.ep === ep) };
@@ -3310,11 +3310,17 @@ test('D4 F5 (UI): a cached «unavailable» for this restaurant shows frame 7 at 
 // writer (capp-api's sdkPayStatus over the real sdkPayStatusCore) as that member; another identity's entry never seeds it
 const { makeHonestDb: c9Db } = require('../xpizza-functions/_honest-rtdb-model.js');
 const { sdkPayStatusCore: c9Core } = require('../xpizza-functions/payments/sdk/sdk-pay-flag.js');
+// C-9b (rule 29): the seed is the REAL writer as the identity it names — a member's read carries HER Bearer (a member with no readable token is
+// the public-fallback case, which would write a denial marker instead), answered by the REAL sdkPayStatus wrapper routed by the headers SENT
 async function c9SeedUi(storage, uid, available) {
-  const db = c9Db({ platform_config: { sdk_pay: { available: true, retry_after_s: 300, restaurants: { rid_a: available } } } });
-  const fetch = async (url) => { const json = await c9Core(db, new URL(url).searchParams.get('restaurant_id')); return { status: 200, ok: true, json: async () => json }; };
-  const api = require('./capp-api.js').createApi({ config: { restaurantId: 'rid_a', endpoints: { sdkPayStatus: 'https://fn.test/sdkPayStatus' } }, fetch, storage, now: () => NOON().getTime(), member: () => (uid ? { uid } : null) });
+  const real = realSdkServer({ clock: { t: NOON().getTime() }, members: uid ? { [SDK_JWT_OF(uid)]: uid } : {}, rids: ['rid_a'] });
+  await real.db.ref('platform_config/sdk_pay').update({ retry_after_s: 300, restaurants: { rid_a: available } });
+  const sent = [], who = uid ? { uid, idToken: SDK_JWT_OF(uid) } : null;   // ONE member object
+  const fetch = async (url, init) => { const headers = (init && init.headers) || {}; sent.push(headers); const r = await real.callHandler('sdkPayStatus', 'GET', headers, null, { restaurant_id: new URL(url).searchParams.get('restaurant_id') }); return { status: r.status, ok: true, json: async () => r.json }; };
+  const api = require('./capp-api.js').createApi({ config: { restaurantId: 'rid_a', endpoints: { sdkPayStatus: 'https://fn.test/sdkPayStatus' } }, fetch, storage, now: () => NOON().getTime(), member: () => who });
   assert.equal((await api.sdkPayStatus()).available, available, 'premise: the real writer stored it');
+  assert.equal(Object.keys(sent[0]).some((h) => /^authorization$/i.test(h)), !!uid, 'premise: a member\'s seed is her authenticated read; a guest\'s carries none');
+  const e = JSON.parse(storage.getItem(`capp:rid_a:sdk_pay:${uid ? 'u:' + uid : 'guest'}`)); assert.equal(e.available, available, 'premise: a stamped ANSWER (never a denial marker)');
 }
 test('C9-13: the first paint reads the STAMPED entry — the member\'s own «unavailable» shows frame 7 with the read in flight; a guest\'s never does', async () => {
   { const storage = memStore(); await c9SeedUi(storage, 'u1', false);
@@ -3335,13 +3341,74 @@ test('C9-16: A sees its own «unavailable»; the identity changes in place; A\'s
     const storage = memStore(); await c9SeedUi(storage, 'u1', false);
     let openA; const aRead = new Promise((r) => { openA = r; });
     const db = c9Db({ platform_config: { sdk_pay: { available: true, retry_after_s: 300, restaurants: { rid_a: false } } } });
-    const realA = async (c) => { await aRead; return { status: 200, json: await c9Core(db, new URL(c.url).searchParams.get('restaurant_id')) }; };
+    const realA = async (_body, url) => { await aRead; realA.answered = true; return { status: 200, json: await c9Core(db, new URL(url).searchParams.get('restaurant_id')) }; };   // C-9b: (body, url) — the late answer really arrives
     const u = bootSdk({ storage, script: { sdkPayStatus: [realA, () => new Promise(() => {})] } });   // A's read held; the next identity's never answers
     await sdkCheckout(u);
     assert.equal(u.text('.gate b'), 'El pago con tarjeta no está disponible ahora', 'premise: A sees its own «unavailable» (frame 7)');
     u.ui.setMember(next); await settle();
     openA(); await settle(); await settle();
+    assert.equal(realA.answered, true, 'premise (C-9b fix): A\'s late answer was really delivered, not thrown');
     assert.equal(u.q('.gate'), null, `🔴 C9-16: nothing of A's status after the identity change (${next ? 'another member' : 'signed out'}), A's late read included`);
+  }
+});
+
+// C-9b (BUILD-capp-C9 r3 cell 9, the RENDERED controls): a member whose token can't be read got the public «false» — the REAL writer
+// (capp-api's sdkPayStatus over the REAL sdkPayStatus wrapper, routed by the headers it actually sent) stored her DENIAL MARKER. Every
+// remount then shows frame 7 at first paint and KEEPS it — whatever the revalidation does — until HER authenticated answer arrives
+const C9B_U1_NOTOKEN = () => ({ ...SDK_MEMBER(), idToken: null });
+function c9bServer() {
+  const clock = { t: NOON().getTime() }; const real = realSdkServer({ clock, members: { [SDK_JWT]: 'u1' }, rids: ['rid_a'] });
+  const srv = { real, inflight: 0, answered: 0 };
+  // every answer is awaited by the cell (c9bDrain) before it asserts: the real wrapper resolves over several ticks
+  // a `scripted` answer: (body, url, headers) — routed by the headers the client SENT
+  srv.status = async (_body, url, headers) => { srv.inflight++; try { const r = await real.callHandler('sdkPayStatus', 'GET', headers, null, { restaurant_id: new URL(url).searchParams.get('restaurant_id') }); return { status: r.status, json: r.json }; } finally { srv.inflight--; srv.answered++; } };
+  return Object.assign(srv, { restrict: (uids) => real.db.ref('platform_config/sdk_pay').update({ admit_mode: 'restricted', admit_uids: uids }) });
+}
+async function c9bDrain(srv) { for (let i = 0; i < 200 && srv.inflight > 0; i++) await settle(); assert.equal(srv.inflight, 0, 'premise: every real answer arrived'); await settle(); await settle(); }
+async function c9bMarked(storage, srv) {
+  const fetch = async (url, init) => { const r = await srv.status(null, url, (init && init.headers) || {}); return { status: r.status, ok: true, json: async () => r.json }; };
+  const api = require('./capp-api.js').createApi({ config: { restaurantId: 'rid_a', endpoints: { sdkPayStatus: 'https://fn.test/sdkPayStatus' } }, fetch, storage, now: () => NOON().getTime(), member: () => ({ uid: 'u1', idToken: null }) });
+  assert.equal((await api.sdkPayStatus()).held, true, 'premise: the real writer marked her (the public «false», unauthenticated)');
+  assert.equal(JSON.parse(storage.getItem('capp:rid_a:sdk_pay:u:u1')).denied, true, 'premise: her entry is the denial marker');
+}
+const C9B_GATE = 'El pago con tarjeta no está disponible ahora';
+const c9bAuth = (b) => b.srv.of('sdkPayStatus').map((c) => Object.keys(c.headers).some((h) => /^authorization$/i.test(h)));
+test('C9-9 (UI): a remount after a denied fallback is unavailable at FIRST paint and stays so — the revalidation deferred, failed, another public denial (also past its retry_after_s), a public «true»; only HER authenticated success lifts it', async () => {
+  const srv = c9bServer(); await srv.restrict(['u1']);   // she IS the operator: the public answer says nothing about her
+  const never = () => new Promise(() => {});
+  for (const [label, script, advance] of [
+    ['(a) the revalidation deferred', [never], 0],
+    ['(b) the revalidation failed (network)', ['network'], 0],
+    ['(c) another public denial', [srv.status], 0],
+    ['(e) a public denial whose retry_after_s passes, then the revalidation deferred', [srv.status, never], 121e3],
+    ['(e) a public denial whose retry_after_s passes, then the revalidation failed', [srv.status, 'network'], 121e3],
+  ]) {
+    const storage = memStore(); await c9bMarked(storage, srv); let t = NOON().getTime();
+    const u = bootSdk({ storage, member: C9B_U1_NOTOKEN(), mountOpts: { now: () => new Date(t) }, script: { sdkPayStatus: script } });
+    const a0 = srv.answered; await sdkCheckout(u); await c9bDrain(srv);
+    if (script[0] === srv.status) assert.equal(srv.answered - a0, 1, `premise ${label}: the public denial was answered`);
+    assert.equal(u.text('.gate b'), C9B_GATE, `🔴 C9-9b: a remount after a denied fallback is unavailable at first paint ${label}`);
+    if (advance) { t += advance; u.timers.flush(); await settle(); u.timers.flush(); await settle(); await c9bDrain(srv); }
+    assert.equal(u.text('.gate b'), C9B_GATE, `🔴 C9-9d: a marked member never decays to usable after retry_after ${label}`);
+    assert.ok(c9bAuth(u).every((x) => x === false), `${label}: every read went out with no Authorization`);
+    assert.equal(JSON.parse(storage.getItem('capp:rid_a:sdk_pay:u:u1')).denied, true, `🔴 C9-9c: only an authenticated success clears the marker ${label}`);
+  }
+  { // (f) a public «true» while she is marked
+    const open = c9bServer(); const storage = memStore(); await c9bMarked(storage, srv);
+    const u = bootSdk({ storage, member: C9B_U1_NOTOKEN(), script: { sdkPayStatus: [open.status] } });
+    await sdkCheckout(u); await c9bDrain(open);
+    assert.equal(open.answered, 1, 'premise: the public «true» was answered');
+    assert.equal(u.srv.of('sdkPayStatus').length, 1, 'premise: the revalidation ran (public «true»)');
+    assert.equal(u.text('.gate b'), C9B_GATE, '🔴 C9-9e: a public yes never reaches a marked member');
+    assert.equal(JSON.parse(storage.getItem('capp:rid_a:sdk_pay:u:u1')).denied, true, '🔴 C9-9e: …and never clears her marker');
+  }
+  { // (d) her authenticated success (her token readable again): the controls follow her answer and the marker is gone
+    const storage = memStore(); await c9bMarked(storage, srv);
+    const u = bootSdk({ storage, script: { sdkPayStatus: [srv.status] } });
+    await sdkCheckout(u); await c9bDrain(srv);
+    assert.deepEqual(c9bAuth(u), [true], 'premise: authenticated');
+    assert.equal(u.q('.gate'), null, `🔴 C9-9c: her authenticated success lifts frame 7`);
+    assert.equal(JSON.parse(storage.getItem('capp:rid_a:sdk_pay:u:u1')).available, true, '🔴 C9-9c: …and replaces the marker');
   }
 });
 

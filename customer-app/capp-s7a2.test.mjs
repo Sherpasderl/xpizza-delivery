@@ -10764,11 +10764,16 @@ test('R3-UNRESOLVED-PLACEMENT (#559 → f557-10): a hosted guest return while th
 const C9A = require('./capp-api.js');
 const { makeHonestDb: c9Db } = require('../xpizza-functions/_honest-rtdb-model.js');
 const { sdkPayStatusCore: c9Core } = require('../xpizza-functions/payments/sdk/sdk-pay-flag.js');
+// C-9b (rule 29): the seed is the REAL writer as the identity it names — a member's read carries HER Bearer (a member with no readable token
+// is C-9b's public-fallback case, which never stores a «true»), answered by the REAL sdkPayStatus wrapper routed by the headers SENT
 async function c9Seed(storage, rid, uid, available) {
-  const db = c9Db({ platform_config: { sdk_pay: { available: true, retry_after_s: 120, restaurants: { [rid]: available } } } });
-  const fetch = async (url) => { const q = new URL(url).searchParams.get('restaurant_id'); const json = await c9Core(db, q === null ? undefined : q); return { status: 200, ok: true, json: async () => json }; };
-  const api = C9A.createApi({ config: { restaurantId: rid, orderIdPrefix: 'TA', endpoints: { sdkPayStatus: 'https://fn.test/sdkPayStatus' } }, fetch, storage, member: () => (uid ? { uid } : null) });
+  const real = realSdkServer({ clock: { t: T0 }, members: uid ? { [TOK(uid)]: uid } : {}, rids: [rid] });
+  await real.db.ref(`platform_config/sdk_pay/restaurants/${rid}`).set(available);
+  const sent = [], who = uid ? { uid, idToken: TOK(uid) } : null;   // ONE member object (capp-api checks the member it asked for is still the one)
+  const fetch = async (url, init) => { const headers = (init && init.headers) || {}; sent.push(headers); const r = await real.callHandler('sdkPayStatus', 'GET', headers, null, { restaurant_id: new URL(url).searchParams.get('restaurant_id') }); return { status: r.status, ok: true, json: async () => r.json }; };
+  const api = C9A.createApi({ config: { restaurantId: rid, orderIdPrefix: 'TA', endpoints: { sdkPayStatus: 'https://fn.test/sdkPayStatus' } }, fetch, storage, now: () => T0, member: () => who });
   const a = await api.sdkPayStatus(); assert.ok(a && a.available === available, 'premise: the real writer stored the answer');
+  assert.equal(Object.keys(sent[0]).some((h) => /^authorization$/i.test(h)), !!uid, 'premise: a member\'s seed is her authenticated read; a guest\'s carries none');
 }
 const c9Keys = (st) => [...st._m.keys()].filter((k) => /^capp:[^:]+:sdk_pay(?::|$)/.test(k)).sort();   // the test's own reading (C9-15 pins the module's pattern)
 
@@ -10788,6 +10793,7 @@ test('C9-4: a sign-out removes EVERY sdk_pay key (every restaurant, the pre-C-9 
 test('C9-5: member A → member B — A\'s entries are gone AT the switch, a restaurant never mounted included', async () => {
   const { S, fb, store } = await g7Boot();
   await c9Seed(store, 'x_pizza', 'u_ana', true); await c9Seed(store, 'rid_far', 'u_ana', true);
+  assert.deepEqual(c9Keys(store), ['capp:rid_far:sdk_pay:u:u_ana', 'capp:x_pizza:sdk_pay:u:u_ana'], 'premise (C-9b: no longer vacuous): A\'s entries, two restaurants');
   store.setItem('capp:member_complete', JSON.stringify({ v: 1, uid: 'u_b' }));
   const { authMod } = await fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_b'); await flush(); await flush();
   assert.equal(S.replaced.length, 1, 'premise: the switch restarted the app');

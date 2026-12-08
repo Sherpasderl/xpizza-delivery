@@ -174,7 +174,7 @@ export function realSdkServer({ clock, members = {}, cards = {}, rids = [], pspS
     },
     expire: (uid, token) => CARDS.markExpired(deps, uid, createHash('sha256').update(token).digest('hex')),
     cardsNode: async (uid) => (await db.ref(`customer_cards/${uid}`).once('value')).val(),
-    callHandler: (name, method, headers, body) => viaHandler(name, method, headers, body),
+    callHandler: (name, method, headers, body, query) => viaHandler(name, method, headers, body, query),   // C-9b: a GET's query (sdkPayStatus's restaurant_id)
     holdNext: (name) => { let release; holds[name] = new Promise((r) => { release = r; }); return () => release(); },
     loseAfterCommit: (name) => { lose[name] = true; },
     holdBody: (name) => { bodyHolds[name] = true; },

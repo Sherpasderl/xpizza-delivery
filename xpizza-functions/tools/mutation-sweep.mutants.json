@@ -50615,5 +50615,158 @@
   "kills_with": [
    "#557-4: nothing private of the cross-device order stored on this phone"
   ]
+ },
+ {
+  "id": "c9b-01",
+  "slice": "c9b",
+  "label": "the member's status read sends no Bearer",
+  "file": "../customer-app/capp-api.js",
+  "from": "      const h = m ? await sdkHeaders(null, null) : null;\n",
+  "to": "      const h = null;\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-2",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-2: the operator's read carries its Bearer"
+  ]
+ },
+ {
+  "id": "c9b-02",
+  "slice": "c9b",
+  "label": "a member's public answer stored as hers",
+  "file": "../customer-app/capp-api.js",
+  "from": "      const store = own ? a : a.available === false ? { denied: true } : null;",
+  "to": "      const store = a;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-9:",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-9: the fallback is never stored"
+  ]
+ },
+ {
+  "id": "c9b-03",
+  "slice": "c9b",
+  "label": "the denial marker never written",
+  "file": "../customer-app/capp-api.js",
+  "from": "      const store = own ? a : a.available === false ? { denied: true } : null;",
+  "to": "      const store = own ? a : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-9:",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-9: the fallback is never stored (her entry is the denial marker"
+  ]
+ },
+ {
+  "id": "c9b-04",
+  "slice": "c9b",
+  "label": "a public «true» clears the marker",
+  "file": "../customer-app/capp-api.js",
+  "from": "      const store = own ? a : a.available === false ? { denied: true } : null;",
+  "to": "      const store = own || a.available === true ? a : { denied: true };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-9c/9e",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-9e: …and never clears her marker"
+  ]
+ },
+ {
+  "id": "c9b-05",
+  "slice": "c9b",
+  "label": "a public «true» reaches a marked member",
+  "file": "../customer-app/capp-api.js",
+  "from": "marked = !own && (a.available === false || sdkPayMarked(ident0.stamp));",
+  "to": "marked = !own && a.available === false;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-9c/9e",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-9e: a public yes never reaches a marked member"
+  ]
+ },
+ {
+  "id": "c9b-06",
+  "slice": "c9b",
+  "label": "the cached marker not read (seed unknown)",
+  "file": "../customer-app/capp-api.js",
+  "from": "      if (v && v.denied === true) return { available: false, held: true };",
+  "to": "      if (false) return { available: false, held: true };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-9:",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-9b: a remount after a denied fallback is unavailable at first paint"
+  ]
+ },
+ {
+  "id": "c9b-07",
+  "slice": "c9b",
+  "label": "held ignored at the UI's expiry",
+  "file": "../customer-app/capp-ui.js",
+  "from": "st.available === false && !st.held ? nowMs() + st.retry_after_s * 1000 : null",
+  "to": "st.available === false ? nowMs() + st.retry_after_s * 1000 : null",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-9 \\(UI\\)",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "C9-9d: a marked member never decays to usable after retry_after"
+  ]
+ },
+ {
+  "id": "c9b-08",
+  "slice": "c9b",
+  "label": "the Bearer leaks into the status URL",
+  "file": "../customer-app/capp-api.js",
+  "from": "      const r = await sdkCall('GET', `${E.sdkPayStatus}?restaurant_id=${encodeURIComponent(cfg.restaurantId)}`, null, h || {});",
+  "to": "      const r = await sdkCall('GET', `${E.sdkPayStatus}?restaurant_id=${encodeURIComponent(cfg.restaurantId)}${h ? '&auth=' + encodeURIComponent(h.Authorization) : ''}`, null, h || {});",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-18",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-18: a member — no token in the URL"
+  ]
+ },
+ {
+  "id": "c9b-09",
+  "slice": "c9b",
+  "label": "a guest's read sends a credential",
+  "file": "../customer-app/capp-api.js",
+  "from": "      const h = m ? await sdkHeaders(null, null) : null;\n",
+  "to": "      const h = m ? await sdkHeaders(null, null) : { 'x-firebase-id-token': 'guest' };\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-18",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-18: a guest (no session) — no other credential on the status read"
+  ]
  }
 ]

@@ -1117,9 +1117,13 @@
     // asked — no cache write and no status answer after destroy(). ONE check: both writers (memoSdkPay) and the status return read it
     const sameIdent = (a, b) => !dead && !!a && !!b && a.stamp === b.stamp && a.gen === b.gen;
     const sdkPayKey = (stamp) => `capp:${cfg.restaurantId}:sdk_pay:${stamp}`;
-    const memoSdkPay = (a, ident0) => { if (!sameIdent(ident0, identNow())) return; writeJSON(sdkPayKey(ident0.stamp), { available: a.available, retry_after_s: a.retry_after_s, at: now() }); };
+    // C-9b (r3 §3.5): ONE writer of the entry — an answer `{available, retry_after_s}`, or a member's DENIAL MARKER `{denied: true}` (a public
+    // «false» she received because her token could not be read: fail closed until HER authenticated answer replaces it)
+    const memoSdkPay = (a, ident0) => { if (!sameIdent(ident0, identNow())) return; writeJSON(sdkPayKey(ident0.stamp), a.denied === true ? { denied: true, at: now() } : { available: a.available, retry_after_s: a.retry_after_s, at: now() }); };
+    const sdkPayMarked = (stamp) => { const v = readJSON(sdkPayKey(stamp)); return !!v && v.denied === true; };
     function sdkPayCached() {
       const v = readJSON(sdkPayKey(stampOf()));
+      if (v && v.denied === true) return { available: false, held: true };   // C-9b: the marker — no `until`, it never lapses on retry_after_s
       if (!v || typeof v.available !== 'boolean' || !Number.isFinite(v.at) || !Number.isInteger(v.retry_after_s)) return null;
       if (v.available === false && now() >= v.at + v.retry_after_s * 1000) return null;
       return { available: v.available, retry_after_s: v.retry_after_s, ...(v.available === false ? { until: v.at + v.retry_after_s * 1000 } : {}) };   // Codex r1 P2-6: the false's end
@@ -1127,11 +1131,23 @@
     async function sdkPayStatus() {
       if (!E.sdkPayStatus) return null;
       const ident0 = identNow();
-      const r = await sdkCall('GET', `${E.sdkPayStatus}?restaurant_id=${encodeURIComponent(cfg.restaurantId)}`, null, {});
-      const a = !r.network && r.status === 200 && r.json && typeof r.json.available === 'boolean' && Number.isInteger(r.json.retry_after_s) ? { available: r.json.available, retry_after_s: r.json.retry_after_s } : null;
+      // C-9b (r3 §3.5): a member's read carries HER Bearer — through sdkHeaders' member branch only (a header; never the URL, never a log), so
+      // the server answers her admission. Her token unreadable ⇒ the read goes out with NO credentials (the public answer, never an error)
+      const m = memberOf();
+      const h = m ? await sdkHeaders(null, null) : null;
+      if (!sameIdent(ident0, identNow()) || (m && m.moved)) return null;   // another identity now (or the SDK's user is not this member): nothing sent
+      const authed = !!h;
+      const r = await sdkCall('GET', `${E.sdkPayStatus}?restaurant_id=${encodeURIComponent(cfg.restaurantId)}`, null, h || {});
+      const a = !r.network && r.status === 200 && r.json && typeof r.json.available === 'boolean' && Number.isInteger(r.json.retry_after_s) ? { available: r.json.available, retry_after_s: r.json.retry_after_s } : null;   // `admission` (S-1) accepted, unused
       if (!sameIdent(ident0, identNow())) return null;   // C-9a: another identity now — not its answer (no answer: the UI keeps what it has)
-      if (a) memoSdkPay(a, ident0);
-      return a;
+      if (!a) return null;
+      // a guest's answer, or the member's OWN, is stored (replacing any marker). A member's PUBLIC answer is never stored as hers: a «false»
+      // marks her (fail closed); while marked, ANY public answer reaches her as «unavailable», held (no expiry at the UI); a public «true» for
+      // an unmarked member is returned and not stored
+      const own = !m || authed, marked = !own && (a.available === false || sdkPayMarked(ident0.stamp));
+      const store = own ? a : a.available === false ? { denied: true } : null;
+      if (store) memoSdkPay(store, ident0);
+      return marked ? { available: false, retry_after_s: a.retry_after_s, held: true } : a;
     }
     // the UI's resolver (poll / resume): a record with a pending cash switch is resolved by RE-SENDING the idempotent cancelSdkPending (Codex r4
     // P2-1: a lost cancel reply never strands it — the status of a cancelled order cannot answer the switch), through the money queue; the

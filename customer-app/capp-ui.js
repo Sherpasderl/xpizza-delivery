@@ -2218,7 +2218,7 @@
         if (dead || gen !== SDK.gen || who !== sdkOwner(member())) return;   // an identity change since: not this member's cards
         SDK.loading = false; SDK.loaded = true; SDK.owner = who;
         SDK.cards = PCARD.cardsVm(list);
-        if (st) sdkAvail(st.available, st.available === false ? nowMs() + st.retry_after_s * 1000 : null);   // a failed read keeps the cached answer (D4 F5); none ⇒ unknown
+        if (st) sdkAvail(st.available, st.available === false && !st.held ? nowMs() + st.retry_after_s * 1000 : null);   // C-9b: a HELD «false» (a marked member) has no end   // a failed read keeps the cached answer (D4 F5); none ⇒ unknown
         if (!SDK.sel && SDK.cards.selected) SDK.sel = { kind: 'card', card_id: SDK.cards.selected };
         sdkAdopt();
         if (S.screen === 'checkout' || S.screen === 'tip') render();

@@ -717,6 +717,136 @@ test('C9-15: the availability has exactly TWO writers — sdkPayStatus and sdkAp
   assert.ok(A.SDK_PAY_RE instanceof RegExp && A.SDK_PAY_RE.test('capp:r:sdk_pay') && A.SDK_PAY_RE.test('capp:r:sdk_pay:guest') && A.SDK_PAY_RE.test('capp:r:sdk_pay:u:x') && !A.SDK_PAY_RE.test('capp:r:sdk_pay_x'), '🔴 C9-15: SDK_PAY_RE matches every stamp and the pre-C-9 key');
 });
 
+// ── C-9b (BUILD-capp-C9 r3 §3 steps 5–6, advisor GO 12-08; on S-1's admission): the member's status read carries its Bearer (sdkHeaders'
+// member branch — a header, never the URL, never a log), so the server answers HER admission; a member whose token can't be read goes out
+// unauthenticated and gets the public answer, which is NEVER stored — a public «false» becomes her DENIAL MARKER (fail closed, no expiry),
+// and only her next authenticated answer replaces it. Every answer here is the REAL sdkPayStatus wrapper's (endpoints.js: statusIdentity →
+// memberToken → cappEligibleUid → sdkPayStatusCore), routed by the headers the client actually SENT (never preselected).
+const c9bStatus = (real) => async (c) => { const r = await real.callHandler('sdkPayStatus', 'GET', c.headers, null, { restaurant_id: new URL(c.url).searchParams.get('restaurant_id') }); return { status: r.status, json: r.json }; };
+const c9bReal = (clock) => realSdkServer({ clock, members: { [JWT]: 'u_ana', [C9_BEA_JWT]: 'u_bea' }, rids: ['rid_a'] });
+const c9bRestrict = (real, uids) => real.db.ref('platform_config/sdk_pay').update({ admit_mode: 'restricted', admit_uids: uids });
+const c9bAuth = (call) => Object.entries(call.headers || {}).filter(([h]) => /^authorization$/i.test(h)).map(([, v]) => v);
+const C9B_ANA_NOTOKEN = () => ({ uid: 'u_ana', idToken: null, getIdToken: async () => null });   // her token can't be read (offline SDK, expired, …)
+const c9bEntry = (storage, stamp) => { const v = storage.getItem(`capp:rid_a:sdk_pay:${stamp}`); return v == null ? null : JSON.parse(v); };
+function c9bRig({ who, storage = memStorage(), guestCardOnly = false } = {}) {
+  const clock = { t: at(12) }; const real = c9bReal(clock);
+  const s = rigWho({ storage, who, guestCardOnly, script: { sdkPayStatus: [c9bStatus(real)] } });
+  s.clock.t = clock.t; return { ...s, real, rclock: clock };
+}
+
+test('C9-1: every S-1 status shape parses (never null) — `admission` open / off / operator_only (admitted and refused), and the pre-S-1 shape without it', async () => {
+  for (const [label, setup, who, want] of [
+    ['open', async () => {}, { m: ANA, gen: 0 }, { available: true, admission: 'open' }],
+    ['off', (real) => real.db.ref('platform_config/sdk_pay/restaurants/rid_a').set(null), { m: ANA, gen: 0 }, { available: false, admission: 'off' }],
+    ['operator_only, admitted', (real) => c9bRestrict(real, ['u_ana']), { m: ANA, gen: 0 }, { available: true, admission: 'operator_only' }],
+    ['operator_only, refused', (real) => c9bRestrict(real, ['u_bea']), { m: ANA, gen: 0 }, { available: false, admission: 'operator_only' }],
+  ]) {
+    const s = c9bRig({ who });
+    await setup(s.real);
+    const out = await s.api.sdkPayStatus();
+    const sent = await s.srv.of('sdkPayStatus')[0];
+    const body = (await c9bStatus(s.real)(sent)).json;
+    assert.equal(body.admission, want.admission, `premise (${label}): the real wrapper's shape`);
+    assert.ok(out, `🔴 C9-1: every S-1 status shape parses (${label})`);
+    assert.equal(out.available, want.available, `🔴 C9-1: every S-1 status shape parses — the availability read (${label})`);
+  }
+  { // an older server: the global (rid-less) body, exactly as the real core answers it — no `admission`
+    const real = c9bReal({ t: at(12) });
+    const { sdkPayStatusCore: core } = require('../xpizza-functions/payments/sdk/sdk-pay-flag.js');
+    const old = async () => ({ status: 200, json: await core(real.db, undefined) });
+    const s = rigWho({ who: { m: null, gen: 0 }, script: { sdkPayStatus: [old] } });
+    const out = await s.api.sdkPayStatus();
+    assert.ok(out && out.available === true && !('admission' in (await old()).json), '🔴 C9-1: every S-1 status shape parses (the pre-S-1 shape, no admission)');
+  }
+});
+
+test('C9-2: the operator\'s read carries its Bearer — a cached «false» is replaced by HER authenticated «true», stored under her stamp', async () => {
+  const storage = memStorage();
+  storage.setItem('capp:rid_a:sdk_pay:u:u_ana', JSON.stringify({ available: false, retry_after_s: 120, at: at(12) }));
+  const s = c9bRig({ storage, who: { m: ANA, gen: 0 } });
+  await c9bRestrict(s.real, ['u_ana']);
+  assert.equal(s.api.sdkPayCached().available, false, 'premise: her cached «false»');
+  const out = await s.api.sdkPayStatus();
+  const call = s.srv.of('sdkPayStatus')[0];
+  assert.deepEqual(c9bAuth(call), [`Bearer ${JWT}`], '🔴 C9-2: the operator\'s read carries its Bearer');
+  assert.equal(out.available, true, '🔴 C9-2: the server answered HER admission (operator_only, admitted)');
+  assert.deepEqual(sdkPayKeys(storage), ['capp:rid_a:sdk_pay:u:u_ana']);
+  assert.equal(c9bEntry(storage, 'u:u_ana').available, true, '🔴 C9-2: her authenticated answer is stored under her stamp');
+  assert.equal(s.reload().sdkPayCached().available, true, 'read back after a reload');
+});
+
+test('C9-3: a non-operator member and the public, under operator_only — «false» in the status read, the same decision as the placement (S-1 §2.2)', async () => {
+  const s = c9bRig({ who: { m: C9_BEA, gen: 0 } });
+  await c9bRestrict(s.real, ['u_ana']);
+  assert.equal((await s.api.sdkPayStatus()).available, false, 'C9-3: a member not on the list');
+  assert.deepEqual(c9bAuth(s.srv.of('sdkPayStatus')[0]), [`Bearer ${C9_BEA_JWT}`], 'her own Bearer was sent');
+  const g = c9bRig({ who: { m: null, gen: 0 } });
+  await c9bRestrict(g.real, ['u_ana']);
+  assert.equal((await g.api.sdkPayStatus()).available, false, 'C9-3: the public');
+});
+
+test('C9-18 (advisor 12-08): the Bearer goes ONLY as a header, ONLY for a member — a guest, a guest under card-only, and a member whose token can\'t be read send NO Authorization; no token in any URL or log', async (t) => {
+  const logged = []; for (const k of ['log', 'info', 'warn', 'error', 'debug']) t.mock.method(console, k, (...a) => { logged.push(a.map(String).join(' ')); });
+  const rows = [['a guest (no session)', { m: null, gen: 0 }, false, []], ['a guest under card-only', { m: null, gen: 0 }, true, []], ['a member whose token can\'t be read', { m: C9B_ANA_NOTOKEN(), gen: 0 }, false, []], ['a member', { m: ANA, gen: 0 }, false, [`Bearer ${JWT}`]]];
+  for (const [label, who, guestCardOnly, want] of rows) {
+    const s = c9bRig({ who, guestCardOnly });
+    await s.api.sdkPayStatus();
+    const call = s.srv.of('sdkPayStatus')[0];
+    assert.deepEqual(c9bAuth(call), want, `🔴 C9-18: ${label} — ${want.length ? 'its Bearer' : 'no Authorization header'}`);
+    assert.equal(Object.keys(call.headers).filter((h) => /^x-sherpa-order-ticket$|^x-firebase-id-token$/i.test(h)).length, 0, `🔴 C9-18: ${label} — no other credential on the status read`);
+    assert.ok(!call.url.includes(JWT) && !/token|auth/i.test(new URL(call.url).search), `🔴 C9-18: ${label} — no token in the URL`);
+  }
+  assert.ok(!logged.some((l) => l.includes(JWT) || l.includes('Bearer')), '🔴 C9-18: no token in any log');
+});
+
+test('C9-9: a member whose token can\'t be read — the public «false» is NEVER stored as her answer: it becomes her DENIAL MARKER (replacing a cached «true»), held, with no expiry', async () => {
+  const storage = memStorage();
+  storage.setItem('capp:rid_a:sdk_pay:u:u_ana', JSON.stringify({ available: true, retry_after_s: 120, at: at(12) }));
+  const s = c9bRig({ storage, who: { m: C9B_ANA_NOTOKEN(), gen: 0 } });
+  await c9bRestrict(s.real, ['u_ana']);   // she IS the operator — the public answer says nothing about her
+  const out = await s.api.sdkPayStatus();
+  assert.deepEqual(c9bAuth(s.srv.of('sdkPayStatus')[0]), [], 'premise: unauthenticated (no Authorization)');
+  assert.deepEqual(out, { available: false, retry_after_s: 120, held: true }, '🔴 C9-9b: the mount receives «unavailable», held');
+  const e = c9bEntry(storage, 'u:u_ana');
+  assert.ok(e && e.denied === true && !('available' in e), `🔴 C9-9: the fallback is never stored (her entry is the denial marker, not the public answer: ${JSON.stringify(e)})`);
+  assert.deepEqual(sdkPayKeys(storage), ['capp:rid_a:sdk_pay:u:u_ana'], '🔴 C9-9: nothing stored under any other stamp');
+  assert.deepEqual(s.reload().sdkPayCached(), { available: false, held: true }, '🔴 C9-9b: a remount after a denied fallback is unavailable at first paint (no `until`)');
+  s.clock.t += 3600e3;
+  assert.deepEqual(s.reload().sdkPayCached(), { available: false, held: true }, '🔴 C9-9d: a marked member never decays to usable after retry_after');
+});
+
+test('C9-9c/9e: while she is marked, ANOTHER public answer never clears it — a public «false» (any retry) or a public «true» reaches her as «unavailable», held; only HER authenticated success replaces the marker', async () => {
+  const storage = memStorage(), who = { m: C9B_ANA_NOTOKEN(), gen: 0 };
+  const s = c9bRig({ storage, who });
+  await c9bRestrict(s.real, ['u_ana']);
+  await s.api.sdkPayStatus();
+  assert.equal(c9bEntry(storage, 'u:u_ana').denied, true, 'premise: marked');
+  await s.real.db.ref('platform_config/sdk_pay/retry_after_s').set(30);
+  assert.deepEqual(await s.api.sdkPayStatus(), { available: false, retry_after_s: 30, held: true }, '🔴 C9-9c: a second public denial keeps her held');
+  assert.equal(c9bEntry(storage, 'u:u_ana').denied, true, '🔴 C9-9c: only an authenticated success clears the marker');
+  await s.real.db.ref('platform_config/sdk_pay').update({ admit_mode: 'open', admit_uids: null });   // the public answer is now «true»
+  assert.deepEqual(await s.api.sdkPayStatus(), { available: false, retry_after_s: 30, held: true }, '🔴 C9-9e: a public yes never reaches a marked member');
+  assert.equal(c9bEntry(storage, 'u:u_ana').denied, true, '🔴 C9-9e: …and never clears her marker');
+  who.m = ANA;   // her token is readable again (same member, same generation)
+  await c9bRestrict(s.real, ['u_ana']);
+  const ok = await s.api.sdkPayStatus();
+  assert.deepEqual(c9bAuth(s.srv.of('sdkPayStatus').at(-1)), [`Bearer ${JWT}`], 'premise: authenticated');
+  assert.equal(ok.available, true, 'her own answer');
+  assert.deepEqual([c9bEntry(storage, 'u:u_ana').available, 'denied' in c9bEntry(storage, 'u:u_ana')], [true, false], '🔴 C9-9c: her authenticated success replaces the marker');
+});
+
+test('C9-9f: an UNMARKED member\'s public «true» is returned and NOT stored; a guest\'s answers are stored under `guest` as before', async () => {
+  const storage = memStorage();
+  const s = c9bRig({ storage, who: { m: C9B_ANA_NOTOKEN(), gen: 0 } });
+  assert.deepEqual(await s.api.sdkPayStatus(), { available: true, retry_after_s: 120 }, 'the public «true» (open), returned as is');
+  assert.deepEqual(sdkPayKeys(storage), [], '🔴 C9-9: the fallback is never stored (a public yes says nothing about this member)');
+  const g = c9bRig({ storage, who: { m: null, gen: 0 } });
+  await c9bRestrict(g.real, ['u_ana']);
+  assert.equal((await g.api.sdkPayStatus()).available, false);
+  assert.deepEqual(sdkPayKeys(storage), ['capp:rid_a:sdk_pay:guest'], 'a guest\'s answer: her own entry, unchanged behaviour');
+  assert.equal(c9bEntry(storage, 'guest').available, false);
+});
+
 // ── Codex capp-d4-client r1 P2-7: placement through the REAL server — intake (exact envelope, a production 20-char card_id), replay,
 // admit, finishSdk + the coordinator, the status / cancel cores — with a fake PSP that COUNTS authorizations, and 3a's fence modelled ──
 const CARD20 = 'CV4242000000000000AB';
