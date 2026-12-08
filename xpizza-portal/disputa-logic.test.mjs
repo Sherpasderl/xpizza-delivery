@@ -128,7 +128,8 @@ test('[S10 REAL] frame 4a Ganada: mint; credit line; «Decisión de Sherpa» + �
   const c = D.statusCard(m, -30000);
   assert.deepEqual(c.chip, { tone: 'mint', text: 'Ganada' });
   assert.equal(c.title, 'Se acredita en tu próximo estado de cuenta');
-  assert.equal(c.body, `Decidida el ${when(m.decided_at)}. El crédito de ${L300} aparece como su propia línea.`);
+  assert.equal(c.body, `Decidida el ${when(m.decided_at)} El crédito de ${L300} aparece como su propia línea.`);
+  assert.ok(/m\. El crédito/.test(c.body) && !c.body.includes('..'), 'the clock\'s «m.» ends the sentence: never «m..» (16b, SBS 12-08)');
   assert.deepEqual(c.decision, { head: 'Decisión de Sherpa', by: `Sherpa · ${when(m.decided_at)}`, text: 'La evidencia del pedido respalda tu disputa.' });
 });
 
@@ -138,7 +139,8 @@ test('[S10 REAL] frame 4b No aprobada: rose; «El cargo de L X se mantiene»; fi
   const c = D.statusCard(m, -30000);
   assert.deepEqual(c.chip, { tone: 'rose', text: 'No aprobada' });
   assert.equal(c.title, `El cargo de ${L300} se mantiene`);
-  assert.equal(c.body, `Decidida el ${when(m.decided_at)}. Esta decisión es final. Si tenés dudas, escribinos desde Ayuda.`);
+  assert.equal(c.body, `Decidida el ${when(m.decided_at)} Esta decisión es final. Si tenés dudas, escribinos desde Ayuda.`);
+  assert.ok(!c.body.includes('..'), 'never «m..»');
   assert.equal(c.decision.text, 'Se confirmó que faltó un producto en el pedido.');
 });
 

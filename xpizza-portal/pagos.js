@@ -528,12 +528,13 @@ function frameForm() {   // MK-6 frame 2 (crop)
     if (f.reason !== 'other') noteLbl.append(el('span', 'dopt', ' opcional'));
     send.disabled = f.busy || !!f.photoErr || !D.formCheck({ reason: f.reason, note: f.note, photo: f.photo }).ok;
   };
-  const rs = el('div', 'fld'); rs.append(el('span', 'lbl', 'Tu motivo'));
+  // the choices sit in their own box: a label straight under .fld is the base's uppercase field caption
+  const rs = el('div', 'fld'); const opts = el('div', 'dchoices'); rs.append(el('span', 'lbl', 'Tu motivo'), opts);
   for (const r of D.FORM_REASONS) {
     const lb = el('label', `optrow choice${f.reason === r.code ? ' sel' : ''}`);
     const i = el('input'); i.type = 'radio'; i.name = 'dreason'; i.value = r.code; i.checked = f.reason === r.code;
-    i.addEventListener('change', () => { if (!i.checked) return; f.reason = r.code; for (const x of rs.querySelectorAll('label.choice')) x.classList.toggle('sel', x === lb); sync(); });
-    lb.append(i, el('span', 'ogname', r.text)); rs.append(lb);
+    i.addEventListener('change', () => { if (!i.checked) return; f.reason = r.code; for (const x of opts.querySelectorAll('label.choice')) x.classList.toggle('sel', x === lb); sync(); });
+    lb.append(i, el('span', 'ogname', r.text)); opts.append(lb);
   }
   const nt = el('div', 'fld'); const ta = el('textarea'); ta.maxLength = D.NOTE_MAX; ta.rows = 4; ta.value = f.note; ta.id = 'dnote'; noteLbl.htmlFor = 'dnote';
   ta.placeholder = 'Contanos qué pasó. Por ejemplo, quién armó el pedido y cómo se revisó antes de salir.';

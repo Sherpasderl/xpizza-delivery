@@ -15,6 +15,8 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isMs = Number.isSafeInteger;
 const when = (ms) => `${dayDate(ms)}, ${at12(ms)}`;   // «mié 9 dic, 3:40 p. m.»
 const abs = (c) => lempiras2(Math.abs(c));
+// a sentence ending in the clock: its «a. m.» / «p. m.» period IS the sentence's period (never «m..»)
+const ended = (t) => (t.endsWith('.') ? t : `${t}.`);
 
 // ── the form (frame 2): the server's own grammar (dispute-core inputsOf / noteOf; photos/signer) ─────────────────────────────────
 export const FORM_REASONS = Object.freeze([
@@ -85,12 +87,12 @@ export function statusCard(m, amountCents) {
   if (k === 'review' || (k === 'pending' && !isMs(m.decide_by))) return card(SKY, null, 'Sherpa revisa la entrega de este pedido; te avisamos la decisión.');
   if (k === 'pending') return card(SKY, `Respuesta antes del ${when(m.decide_by)}`,
     'Sherpa está revisando tu disputa. Si no hay respuesta antes de esa hora, se resuelve a tu favor y se acredita en tu próximo estado de cuenta.');
-  if (k === 'won') return card(ROW_CHIP.won, CREDIT, `Decidida el ${when(m.decided_at)}. El crédito de ${abs(amountCents)} aparece como su propia línea.`, sherpa());
+  if (k === 'won') return card(ROW_CHIP.won, CREDIT, `${ended(`Decidida el ${when(m.decided_at)}`)} El crédito de ${abs(amountCents)} aparece como su propia línea.`, sherpa());
   // Vencida: the server books the win AT decide_by (dispute-core decideTx recognizedAt), so that is the instant drawn, not the worker's run
   if (k === 'sla') return card({ tone: 'mint', text: 'Vencida: ganada por el restaurante' }, CREDIT, `El crédito de ${abs(amountCents)} aparece como su propia línea.`,
     { head: 'Decisión', by: `Automática · ${when(isMs(m.decide_by) ? m.decide_by : m.decided_at)}`, text: decisionText('won', SLA) });
   return card(ROW_CHIP.lost, `El cargo de ${abs(amountCents)} se mantiene`,
-    `Decidida el ${when(m.decided_at)}. Esta decisión es final. Si tenés dudas, escribinos desde Ayuda.`, sherpa());
+    `${ended(`Decidida el ${when(m.decided_at)}`)} Esta decisión es final. Si tenés dudas, escribinos desde Ayuda.`, sherpa());
 }
 
 // ── rows: a charged adjustment's `charge` (chargeField) ⇒ { sub, due, chip, action, closed } | null (due: MK-6's accent «Podés disputar hasta el …») ───────────
