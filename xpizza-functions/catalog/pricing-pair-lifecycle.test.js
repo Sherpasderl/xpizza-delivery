@@ -176,6 +176,29 @@ const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandid
     assert.deepStrictEqual([s5.status, p5.status], [200, 200], `🔴 RESET-ROLLED-BACK ${rid}: and the next publication is a migrated one again (${show(p5)})`);
     assert.strictEqual((await record(await active())).extras_model, MODEL[rid]);
     ok(`${rid}: rollback to the pre-migration version → reset keeps the stored pair + statement → the next publication is migrated again`);
+
+    // ── the founders' real sequence (r1 §7 / r5 §1): an editor loads the draft BEFORE the population, saves it AFTER, and that
+    //    save is the one published — a fresh store, so nothing above has touched the draft ──
+    {
+      const fs2 = makeDb(); const rtdb2 = createFakeDb({ brands: { [rid]: legacy(rid) }, restaurants: { [rid]: { identity: { name: 'L' } } }, brand_members: { [rid]: { owners: { ownerA: { granted_at: 1 } } } } });
+      await fs2.collection('restaurants').doc(rid).set({ name: rid, pricing_key_mode: MODE[rid], active: true, schema_version: 2 });
+      const w0 = (await quiet(() => publishVersion(fs2, rid, inputOf(rid, seed, 'm0'), { expected: { activeVersionId: null } }))).versionId;
+      await sourceRefOf(fs2, rid).set(seed);
+      const loaded = clone((await PR.readDraftFrom(fs2, rid)).source);   // what the editor holds
+      assert.deepStrictEqual(['extras_model' in loaded, 'weekend_policy' in loaded.structure], [false, false], 'premise: the editor\'s draft predates the population');
+      assert.strictEqual((await POP.run({ fs: fs2, rid, extrasModel: MODEL[rid], apply: true })).ok, true);
+      const deps2 = { db: fs2, authorize: owner, readActiveBuilt: (r) => PR.readActiveBuiltFrom(fs2, r), toPrecondition: PROD_DECODE, addProduct: addProductIo({ fs: fs2, rtdb: rtdb2 }) };
+      const sv = await quiet(async () => editCatalogCore(deps2, { restaurantId: rid, source: loaded, baseSourceUpdateTime: (await PR.readDraftFrom(fs2, rid)).updateTime }, {}));
+      assert.strictEqual(sv.status, 200, `🔴 OLD-DRAFT-SAVE ${rid}: a draft loaded before the population saves after it (${show(sv)})`);
+      assert.deepStrictEqual(pair((await PR.readDraftFrom(fs2, rid)).source), [MODEL[rid], { authored: true }], `🔴 OLD-DRAFT-SAVE ${rid}: the stored model and statement survive that save`);
+      const pb = await quiet(() => publishEditedCore({ db: fs2, authorize: owner, readActiveBuilt: (r) => PR.readActiveBuiltFrom(fs2, r), readDraft: (r) => PR.readDraftFrom(fs2, r), publishVersion, addProduct: addProductIo({ fs: fs2, rtdb: rtdb2 }) },
+        { restaurantId: rid, token: sv.body.token, acknowledgedChanges: ((sv.body.diff && sv.body.diff.largeChangeSet) || []).map((l) => ({ key: l.key, surface: l.surface })), ...(rid === 'x_pizza' ? { fiscalAck: true } : {}) }, {}));
+      assert.strictEqual(pb.status, 200, `🔴 OLD-DRAFT-PUBLISH ${rid}: and it publishes (${show(pb)})`);
+      const w1 = await CF.getActiveVersionId(fs2, rid); assert.notStrictEqual(w1, w0);
+      const rec = (await fs2.collection('restaurants').doc(rid).collection('versions').doc(w1).get()).data();
+      assert.deepStrictEqual([rec.key_mode, rec.extras_model, !!(rec.weekend_policy && rec.weekend_policy.authored === true && Array.isArray(rec.weekend_policy.keys))], [MODE[rid], MODEL[rid], true], `🔴 OLD-DRAFT-PUBLISH ${rid}: the version published from that save carries the pair and the wrapped policy`);
+      ok(`${rid}: a draft loaded before the population, saved after it and published: the version carries the pair and the policy`);
+    }
   }
   FINISHED = true;
   console.log(`\npricing-pair-lifecycle: OK (${n})`);

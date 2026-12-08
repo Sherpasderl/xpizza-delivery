@@ -53149,5 +53149,65 @@
   "kills_with": [
    "🔴 PAIR-RECIPE-CAP"
   ]
+ },
+ {
+  "id": "b5pp-121",
+  "slice": "b5-pricing-pair",
+  "label": "the weekend statement is carried inside a brand branch",
+  "file": "catalog/form-menu-source.js",
+  "from": "  if (fd && fd.weekend_policy !== undefined) structure.weekend_policy = fd.weekend_policy;\n",
+  "to": "  if (restaurantId === 'x_pizza' && fd && fd.weekend_policy !== undefined) structure.weekend_policy = fd.weekend_policy;\n",
+  "command": [
+   "node",
+   "catalog/pricing-pair-lifecycle.test.js"
+  ],
+  "kills_with": [
+   "🔴 MIG-RECORD la_musa"
+  ]
+ },
+ {
+  "id": "b5pp-122",
+  "slice": "b5-pricing-pair",
+  "label": "the builder writes weekend_only_cats for a restaurant that had none",
+  "file": "catalog/form-menu-source.js",
+  "from": "  if (fd && fd.weekend_policy !== undefined) structure.weekend_policy = fd.weekend_policy;\n",
+  "to": "  if (fd && fd.weekend_policy !== undefined) { structure.weekend_policy = fd.weekend_policy; if (structure.weekend_only_cats === undefined) structure.weekend_only_cats = []; }\n",
+  "command": [
+   "node",
+   "catalog/pricing-pair-lifecycle.test.js"
+  ],
+  "kills_with": [
+   "🔴 MIG-SAVE"
+  ]
+ },
+ {
+  "id": "b5pp-123",
+  "slice": "b5-pricing-pair",
+  "label": "the mirror is written with the bare key list, without the wrapper",
+  "file": "catalog/mirror-rtdb.js",
+  "from": "{ weekend_policy: payload.weekendPolicy }),",
+  "to": "{ weekend_policy: payload.weekendPolicy.keys }),",
+  "command": [
+   "node",
+   "catalog/pricing-pair-serving.test.js"
+  ],
+  "kills_with": [
+   "🔴 MIRROR-WRITE: the policy keeps its wrapper"
+  ]
+ },
+ {
+  "id": "b5pp-124",
+  "slice": "b5-pricing-pair",
+  "label": "the populate tool copies a key list into the source statement",
+  "file": "tools/populate-pricing-pair.js",
+  "from": "src['structure.weekend_policy'] = { authored: true };",
+  "to": "src['structure.weekend_policy'] = { authored: true, keys: [] };",
+  "command": [
+   "node",
+   "catalog/pricing-pair-lifecycle.test.js"
+  ],
+  "kills_with": [
+   "🔴 POP-SOURCE"
+  ]
  }
 ]
