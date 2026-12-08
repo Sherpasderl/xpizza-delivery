@@ -450,7 +450,8 @@ const getFiscalDocCore = core(async ({ db }, ctx, query, now) => {
   const docs = BV.documentsOf(b);
   const doc = docs ? [docs.factura, ...docs.ncs].find((d) => isObj(d) && d.doc_key === query.doc_ref) : null;
   if (!doc) throw err(404, 'not_found');
-  const v = await FV.viewOf(FV.reader(db), doc);
+  const rd = FV.reader(db);
+  const [v, original_number] = await Promise.all([FV.viewOf(rd, doc), FV.originalNumberOf(rd, doc)]);   // Codex #750: the original by ITS state only, as the list
   const r = isObj(doc.recipient) ? doc.recipient : null;
   const lines = await Promise.all((Array.isArray(doc.lines) ? doc.lines : []).map(async (l) => {
     const name = await branchNameOf(db, l.rid);
@@ -460,7 +461,7 @@ const getFiscalDocCore = core(async ({ db }, ctx, query, now) => {
   return reply(200, { doc_ref: doc.doc_key, doc_type: doc.doc_type, status: v.status, number: v.number, issued_at: v.issued_at, cai: v.cai, range: v.range,
     fecha_limite: v.fecha_limite, issuer: v.issuer, recipient: r ? { razon_social: r.razon_social, rtn: r.rtn, address: r.address } : null,
     period: { week_id: week, from: start, to: end }, lines, totals: isObj(doc.totals) ? doc.totals : null,
-    original: doc.doc_type === 'nc' ? (v.original || { doc_ref: doc.original, number: null }) : null, pdf: null });
+    original: doc.doc_type === 'nc' ? { doc_ref: doc.original, number: original_number } : null, pdf: null });
 });
 
 // S10 (PLAN-payouts-s10-FINAL §2.3 step 1, §2.8): the disputes core reuses S11's complete verified-week path (never a copy)

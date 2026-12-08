@@ -932,6 +932,25 @@ test('NCNUM-PENDING-NC: an NC still pending («En emisión»: no NC CAI yet) who
   assert.strictEqual(row.original_number, num, '🔴 NCNUM-PENDING-NC');   // kills_with: ncnum-pending-nc
 });
 
+test('NCNUM-DETAIL-PARITY (Codex #750 P2): for the SAME NC, getFiscalDoc\'s original.number = the list\'s original_number — while the NC is pending (original issued) and once it is issued', async () => {
+  const { c, db, W1 } = await multiweek(); online(db);
+  await activateCai(db, c, 'factura', 'v001', SAR());
+  await job(db, c, { rendererV: 'v1' });   // facturas numbered; NCs refused (no NC version)
+  const NC1 = SC.docKeyOf('nc', PAYEE, W1, FAC(W));
+  const num = await facNumber(db, c);
+  const detail = async () => (await call(db, c, 'getFiscalDocCore', 'ownerX1', { payee_id: PAYEE, week_id: W1, doc_ref: NC1 })).body;
+  const d1 = await detail(); const row1 = await ncRow(db, c, W1, false);
+  assert.deepStrictEqual([d1.status, row1.status, typeof num], ['pending', 'pending', 'string'], 'premise: the NC pending, its original issued');
+  assert.deepStrictEqual(d1.original, { doc_ref: FAC(W), number: row1.original_number }, '🔴 NCNUM-DETAIL-PENDING: detail ≠ list for a pending NC');   // kills_with: ncnum-detail-pending
+  assert.strictEqual(d1.original.number, num, '🔴 NCNUM-DETAIL-PENDING: the original\'s number');
+  await activateCai(db, c, 'nc', 'v001', SAR_NC());
+  await job(db, c, { rendererV: 'v1' });
+  const d2 = await detail(); const row2 = await ncRow(db, c, W1, false);
+  assert.deepStrictEqual([d2.status, row2.status], ['issued', 'issued'], 'premise: the NC issued');
+  assert.deepStrictEqual(d2.original, { doc_ref: FAC(W), number: row2.original_number }, '🔴 NCNUM-DETAIL-ISSUED: detail ≠ list for an issued NC');
+  assert.strictEqual(d2.original.number, num, 'NCNUM-DETAIL-ISSUED: the original\'s number');
+});
+
 test('NCNUM-UNVERIFIED: original_number is null (key present) while the original is pending, and when the original\'s binding no longer matches the digest frozen in the NC', async () => {
   const { c, db, W1 } = await multiweek(); online(db);
   const pend = await ncRow(db, c, W1, false);
