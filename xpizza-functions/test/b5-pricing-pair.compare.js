@@ -37,8 +37,9 @@ const TABLE = JSON.parse(fs.readFileSync(process.env.B5_VOLATILE_FILE || path.jo
 const VOLATILE = new Map(TABLE.volatile.map((e) => [e.path, e.reason])); const MUST_COMPARE = new Set(TABLE.must_compare);
 assert.ok(TABLE.volatile.every((e) => typeof e.path === 'string' && e.path.startsWith('/') && typeof e.reason === 'string' && e.reason.length >= 12) && VOLATILE.size === TABLE.volatile.length, 'the volatile table: exact paths, each once, each with its reason');
 // a leaf whose NAME says money, quantity, key, fingerprint or decision must be classified: in MUST_COMPARE, never silently outside both lists
-// (`charged_at` is the one timestamp whose name holds a money word: it is the time of the charge, tabled with that reason)
-const BINDING_NAME = /cents|total|price|amount|charged(?!_at$)|subtotal|tax|discount|cost|balance|reserved|delta|qty|count|key|fingerprint|^fp$|^k$|^c$|status|state|error|blocked|comped|redeemed|description|name$|items_text|lifetime_ms|net|model|type$/i;
+// The name rule is never loosened. A leaf it catches that is NOT money is excepted by its EXACT PATH, with its reason (advisor 12-07):
+const NAME_EXCEPTIONS = new Map([['/order/charged_at', 'the TIME the charge was recorded — a timestamp; the amount charged is /order/total_cents and /charged/#/…, both compared']]);
+const BINDING_NAME = /cents|total|price|amount|charged|subtotal|tax|discount|cost|balance|reserved|delta|qty|count|key|fingerprint|^fp$|^k$|^c$|status|state|error|blocked|comped|redeemed|description|name$|items_text|lifetime_ms|net|model|type$/i;
 
 assert.ok(base.states && base.states.today && base.states.migrated, 'premise: the base capture has states today and migrated');
 for (const cap of [base, tip]) for (const [st, v] of Object.entries(cap.states)) assert.strictEqual(v.meta && v.meta.random, 'real outside the seed publish', `premise ${st}: the capture ran its requests on the real random source`);
@@ -55,7 +56,8 @@ const differing = new Set(ka.filter((k, i) => a.get(k) !== b.get(kb[i])).map(cel
 const allShapes = new Set(ka.map(cellShape));
 const unexpected = [...differing].filter((p) => !VOLATILE.has(p)).sort();
 const stale = [...VOLATILE.keys()].filter((p) => !differing.has(p)).sort();
-const bound = [...VOLATILE.keys()].filter((p) => MUST_COMPARE.has(p) || BINDING_NAME.test(p.split('/').pop())).sort();
+const bound = [...VOLATILE.keys()].filter((p) => MUST_COMPARE.has(p) || (BINDING_NAME.test(p.split('/').pop()) && !NAME_EXCEPTIONS.has(p))).sort();
+assert.deepStrictEqual([...NAME_EXCEPTIONS.keys()].filter((p) => !VOLATILE.has(p) || MUST_COMPARE.has(p)), [], 'a name exception is an exact path that IS in the volatile table (never a must-compare leaf)');
 // (the public-menu cell is the endpoint's whole answer: every leaf of it is compared unless the table names it)
 const unclassified = [...allShapes].filter((p) => !p.startsWith('/endpoint/') && BINDING_NAME.test(p.split('/').pop()) && !MUST_COMPARE.has(p) && !VOLATILE.has(p)).sort();
 const absent = [...MUST_COMPARE].filter((p) => !allShapes.has(p)).sort();
