@@ -52238,7 +52238,7 @@
   "slice": "b5-pricing-pair",
   "label": "the shadow's summaries ignore the order's redemption",
   "file": "pricing-shadow.js",
-  "from": "const noted = Array.isArray(body && body.items) ? body.items[REDEMPTION] : undefined;",
+  "from": "const noted = cartArr ? cartArr[REDEMPTION] : undefined;",
   "to": "const noted = undefined;",
   "command": [
    "node",
@@ -52876,6 +52876,156 @@
   ],
   "kills_with": [
    "🔴 BACKFILL-LEGACY"
+  ]
+ },
+ {
+  "id": "b5pp-103",
+  "slice": "b5-pricing-pair",
+  "label": "the ledger call does not hand its redemption to the shadow",
+  "file": "ledger/alloc-lines.js",
+  "from": "    require('../pricing-shadow').noteLedgerRedemption(items, redemption);",
+  "to": "    ",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 SHADOW-LEDGER-REDEMPTION"
+  ]
+ },
+ {
+  "id": "b5pp-104",
+  "slice": "b5-pricing-pair",
+  "label": "the shadow ignores the redemption the ledger call noted",
+  "file": "pricing-shadow.js",
+  "from": "if (typeof led === 'string') state.input.redemption = JSON.parse(led);",
+  "to": "",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 SHADOW-LEDGER-REDEMPTION"
+  ]
+ },
+ {
+  "id": "b5pp-105",
+  "slice": "b5-pricing-pair",
+  "label": "the new side's allocation is priced without the redemption (its comped lines dropped)",
+  "file": "pricing-shadow.js",
+  "from": "pricedLinesOf(items, rid, tables, redemption);",
+  "to": "pricedLinesOf(items, rid, tables, side === 'new' ? null : redemption);",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 SHADOW-REDEEMED-EQUAL"
+  ]
+ },
+ {
+  "id": "b5pp-106",
+  "slice": "b5-pricing-pair",
+  "label": "both allocations share one redemption object",
+  "file": "pricing-shadow.js",
+  "from": "  const redemption = input.redemption ? JSON.parse(JSON.stringify(input.redemption)) : null;",
+  "to": "  const redemption = input.redemption || null;",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 SHADOW-LEDGER-REDEMPTION: each run"
+  ]
+ },
+ {
+  "id": "b5pp-107",
+  "slice": "b5-pricing-pair",
+  "label": "the net function does not hand its inputs to the shadow",
+  "file": "compute-server-net.js",
+  "from": "  require('./pricing-shadow').noteNetArgs(items, { reward, deliveryContext, offer });",
+  "to": "  ",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 SHADOW-NET-INPUTS"
+  ]
+ },
+ {
+  "id": "b5pp-108",
+  "slice": "b5-pricing-pair",
+  "label": "the shadow recomputes the net without the endpoint's reward",
+  "file": "pricing-shadow.js",
+  "from": "computeServerNet({ items, reward, deliveryContext: na.deliveryContext, rid, tables, offer: na.offer });",
+  "to": "computeServerNet({ items, reward: null, deliveryContext: na.deliveryContext, rid, tables, offer: na.offer });",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 SHADOW-NET-INPUTS"
+  ]
+ },
+ {
+  "id": "b5pp-109",
+  "slice": "b5-pricing-pair",
+  "label": "the compared cart fingerprint ignores the reward",
+  "file": "pricing-shadow.js",
+  "from": "QT.cartFingerprint(out.cart, reward)",
+  "to": "QT.cartFingerprint(out.cart, null)",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 SHADOW-FP-BINDS-REWARD"
+  ]
+ },
+ {
+  "id": "b5pp-110",
+  "slice": "b5-pricing-pair",
+  "label": "the compared payment fingerprint ignores the reservation",
+  "file": "pricing-shadow.js",
+  "from": "redemption ? `rf:${require('./rewards-redeem').redemptionFingerprint(redemption)}` : '') };",
+  "to": "'') };",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 SHADOW-FP-BINDS-REWARD"
+  ]
+ },
+ {
+  "id": "b5pp-111",
+  "slice": "b5-pricing-pair",
+  "label": "the compared result leaves the net out",
+  "file": "pricing-shadow.js",
+  "from": "    out.net = net.error ? { error: String(net.error) } : { net_total_cents: net.net_total_cents, components: net.components }; }",
+  "to": "    }",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 SHADOW-RESULT-COMPLETE"
+  ]
+ },
+ {
+  "id": "b5pp-112",
+  "slice": "b5-pricing-pair",
+  "label": "a note on the cart array is visible to the handlers",
+  "file": "pricing-shadow.js",
+  "from": "{ value: redemption == null ? null : JSON.stringify(redemption), enumerable: false, configurable: true }); } catch (_) { /* never */ }\n}\n// the envío context",
+  "to": "{ value: redemption == null ? null : JSON.stringify(redemption), enumerable: true, configurable: true }); } catch (_) { /* never */ }\n}\n// the envío context",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 SHADOW-INPUTS-HIDDEN"
   ]
  }
 ]

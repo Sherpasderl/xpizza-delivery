@@ -279,6 +279,12 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "compute-server-net.js",
+  "now": "function computeServerNet({ items, reward = null, deliveryContext = null, rid, tables = null, offer = null }) {\n  require('./pricing-shadow').noteNetArgs(items, { reward, deliveryContext, offer });   // B5 commit A: the pricing shadow recomputes THIS net with these inputs (a hidden note on the cart array; never throws)\n  // BASE — the same recompute createOrder does, from the same tables. An unpriceable cart stops here\n",
+  "was": "function computeServerNet({ items, reward = null, deliveryContext = null, rid, tables = null, offer = null }) {\n  // BASE — the same recompute createOrder does, from the same tables. An unpriceable cart stops here\n",
+  "times": 1
+ },
+ {
   "file": "index.js",
   "now": "  }\n  require('./pricing-shadow').noteSummaryRedemption(items, redArg);   // B5 commit A: the pricing shadow builds its two summaries with THIS redemption (a hidden note on the cart array; never throws)\n  const summary_lines = summaryLines(items, restaurantId, redArg, tables);   // 1b-1: guarded catalog tables (null → code default)\n",
   "was": "  }\n  const summary_lines = summaryLines(items, restaurantId, redArg, tables);   // 1b-1: guarded catalog tables (null → code default)\n",
@@ -336,6 +342,12 @@ const HUNKS = Object.freeze([
   "file": "index.js",
   "now": "      // ok:false the client can degrade from.\n      require('./pricing-shadow').begin(res, { endpoint: 'quoteRedemption', restaurantId, body, tables: quoteTables });   // B5 commit A: the pricing shadow (pricing-shadow.js) — compared and logged once, before the response; never affects it\n      if (!quoteTables) return res.status(200).json({ ok: false, error: 'pricing_unavailable' }); { const rl = RL.resolveLines(restaurantId, body, quoteTables); if (!rl.ok) { const rf = RL.resolutionRefusal(rl); return res.status(rf.status).json({ ok: false, ...rf.body }); } } { const pk = await require('./catalog/pickup-backstop').pickupRefusal({ restaurantId, versionId: menuOrderVersionOf(quoteTables), keyMode: keyModeOfTables(quoteTables), kind: 'quote', body, gates: gateReader() }); if (pk) return res.status(pk.status).json(pk.body); }   // S1b: its own envelope ({ ok:false, … }) (S2-8: an explicit delivery quote with a pickup-only item)\n",
   "was": "      // ok:false the client can degrade from.\n      if (!quoteTables) return res.status(200).json({ ok: false, error: 'pricing_unavailable' }); { const rl = RL.resolveLines(restaurantId, body, quoteTables); if (!rl.ok) { const rf = RL.resolutionRefusal(rl); return res.status(rf.status).json({ ok: false, ...rf.body }); } } { const pk = await require('./catalog/pickup-backstop').pickupRefusal({ restaurantId, versionId: menuOrderVersionOf(quoteTables), keyMode: keyModeOfTables(quoteTables), kind: 'quote', body, gates: gateReader() }); if (pk) return res.status(pk.status).json(pk.body); }   // S1b: its own envelope ({ ok:false, … }) (S2-8: an explicit delivery quote with a pickup-only item)\n",
+  "times": 1
+ },
+ {
+  "file": "ledger/alloc-lines.js",
+  "now": "    if (!isObj(record)) { linesDiag(restaurantId, n, 'no_record'); return null; }\n    const redemption = isObj(record.redemption) ? record.redemption : null;\n    require('../pricing-shadow').noteLedgerRedemption(items, redemption);   // B5 commit A: the pricing shadow compares the allocation WITH this redemption (a hidden note on the cart array; never throws)\n    const priced = pricer(items, restaurantId, tables, redemption);\n    const lines = priced && Array.isArray(priced.lines) ? priced.lines : null;\n",
+  "was": "    if (!isObj(record)) { linesDiag(restaurantId, n, 'no_record'); return null; }\n    const priced = pricer(items, restaurantId, tables, isObj(record.redemption) ? record.redemption : null);\n    const lines = priced && Array.isArray(priced.lines) ? priced.lines : null;\n",
   "times": 1
  },
  {
@@ -423,7 +435,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-firestore.js","catalog/catalog-menu.js","catalog/catalog-publish.js","catalog/catalog.js","catalog/edit-catalog-handler.js","catalog/form-menu-source.js","catalog/menu-gates.js","catalog/mirror-rtdb.js","catalog/pricing-tables.js","catalog/publish-edited-handler.js","catalog/reset-draft.js","catalog/resolve-lines.js","catalog/snapshot-fallback.js","catalog/source-accounting.js","catalog/source-store.js","index.js","menu-pricing.js","payments/sdk/finish.js","reorder-normalize.js","tools/backfill-snapshot.js","tools/publish-version.js"]);
+const FILES = Object.freeze(["catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-firestore.js","catalog/catalog-menu.js","catalog/catalog-publish.js","catalog/catalog.js","catalog/edit-catalog-handler.js","catalog/form-menu-source.js","catalog/menu-gates.js","catalog/mirror-rtdb.js","catalog/pricing-tables.js","catalog/publish-edited-handler.js","catalog/reset-draft.js","catalog/resolve-lines.js","catalog/snapshot-fallback.js","catalog/source-accounting.js","catalog/source-store.js","compute-server-net.js","index.js","ledger/alloc-lines.js","menu-pricing.js","payments/sdk/finish.js","reorder-normalize.js","tools/backfill-snapshot.js","tools/publish-version.js"]);
 function peelB5(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);

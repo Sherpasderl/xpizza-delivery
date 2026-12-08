@@ -37,6 +37,7 @@ let FINISHED = false;
 process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('pricing-shadow: FAILED — exited without completing'); process.exitCode = 1; } });
 const quiet = async (f) => { const l = console.log, w = console.warn, e = console.error; console.log = () => {}; console.warn = () => {}; console.error = () => {}; try { return await f(); } finally { console.log = l; console.warn = w; console.error = e; } };
 const clone = (o) => JSON.parse(JSON.stringify(o));
+const quietSync = (f) => { const l = console.log, w = console.warn, e = console.error; console.log = () => {}; console.warn = () => {}; console.error = () => {}; try { return f(); } finally { console.log = l; console.warn = w; console.error = e; } };
 const MODE = { x_pizza: 'name', la_musa: 'id' }; const MODEL = { x_pizza: 'count_once', la_musa: 'qty' };
 const WEEKDAY = Date.UTC(2026, 11, 9, 20);    // Wed 2026-12-09 14:00 Honduras
 const WEEKEND = Date.UTC(2026, 11, 12, 20);   // Sat 2026-12-12 14:00 Honduras
@@ -245,6 +246,43 @@ const cmp = (W, body, o) => quiet(async () => SH.compareRequest(inputOf(W, body,
       assert.ok(seen[0] !== seen[1] && seen[0] !== red && seen[1] !== red, '🔴 REC-REDEMPTION: each run gets its own copy');
       const none = []; MP.summaryLines = (items, rid, r0, t) => { none.push(r0); return real(items, rid, r0, t); }; try { run({}); } finally { MP.summaryLines = real; }
       assert.deepStrictEqual(none, [null, null], '🔴 REC-REDEMPTION: no note ⇒ none'); }
+    // Codex #738 P2-3 — the shadow compares with THE ENDPOINT'S OWN redemption, reward, envío and offer: noted by the functions that
+    // compute the money (the ledger's linesFor, computeServerNet), driven here as the handlers drive them.
+    for (const rid of ['x_pizza', 'la_musa']) {
+      const WR = WORLDS[`${rid}/migrated`]; const RR = require('./rewards-redeem'); const AL = require('./ledger/alloc-lines'); const CSN = require('./compute-server-net'); const RC = require('./rewards-redeem-config');
+      const serR = carts(WR)[0][1]; const probe = bodyOf(WR, serR);
+      // the reward: the server's own computation over a real cart (the first dish it accepts)
+      let red = null;
+      for (const k of Object.keys(WR.tables.menu)) { const redeem = rid === 'la_musa' ? { type: RC.REDEMPTION_CONFIG.la_musa.reward, items: [{ id: k, qty: 1 }] } : { type: RC.REDEMPTION_CONFIG.x_pizza.reward, item_id: k };   // the key the tables price by
+        const r = RR.computeRedemption({ redeem, items: clone(probe.items), restaurantId: rid, tables: WR.tables }); if (r && r.ok) { red = r; break; } }
+      assert.ok(red && red.canonical && red.model === 'add_free', `premise ${rid}: the server computes a reward for this menu`);
+      const seenAlloc = []; const seenNet = []; const realP = AL.pricedLinesOf; const realN = CSN.computeServerNet;
+      const drive = (opts = {}) => run({ world: WR, body: bodyOf(WR, serR, { order_id: `ord_R_${rid}` }), setup: (rec, res, body) => {
+        const before = JSON.stringify(body.items);
+        const net = realN({ items: body.items, reward: red, deliveryContext: null, rid, tables: WR.tables });   // the endpoint's net (token gate / quote issuer)
+        assert.ok(Number.isSafeInteger(net.net_total_cents), `premise ${rid}: the net prices (${JSON.stringify(net)})`);
+        if (opts.ledger !== false) AL.linesFor({ record: { restaurant_id: rid, redemption: red.canonical, total_cents: net.net_total_cents }, body, restaurantId: rid, tables: WR.tables });   // the endpoint's ledger call (its result is not this cell's subject)
+        assert.deepStrictEqual([JSON.stringify(body.items), Object.keys(body.items).length, Object.getOwnPropertySymbols(body.items).filter((y) => Object.getOwnPropertyDescriptor(body.items, y).enumerable).length], [before, body.items.length, 0], '🔴 SHADOW-INPUTS-HIDDEN: the notes add nothing visible to the cart (no enumerable key, string or symbol)');
+        assert.ok(Object.getOwnPropertySymbols(body.items).length >= 1, 'premise: the notes are there');
+        AL.pricedLinesOf = (items, r0, t, rd) => { const out = realP(items, r0, t, rd); seenAlloc.push({ rd, out }); return out; };
+        CSN.computeServerNet = (a) => { const out = realN(a); seenNet.push({ a, out }); return out; };
+        rec.mark('placement'); return net; } });
+      let ev; try { ev = quietSync(() => drive()); } finally { AL.pricedLinesOf = realP; CSN.computeServerNet = realN; }
+      assert.strictEqual(ev.events[0][1].outcome, 'equal', `🔴 SHADOW-REDEEMED-EQUAL ${rid}: a redeemed placement on a migrated version is equal (${JSON.stringify(ev.events[0][1])})`);
+      assert.deepStrictEqual([seenAlloc.length, seenAlloc.map((x) => x.rd)], [2, [red.canonical, red.canonical]], `🔴 SHADOW-LEDGER-REDEMPTION ${rid}: both allocations are priced with the redemption the ledger call used`);
+      assert.ok(seenAlloc[0].rd !== seenAlloc[1].rd, '🔴 SHADOW-LEDGER-REDEMPTION: each run gets its own copy');
+      for (const x of seenAlloc) assert.ok(Array.isArray(x.out.lines) && x.out.lines.some((l) => l.comped === true && l.line_gross_cents === 0) && x.out.lines.some((l) => l.comped !== true), `🔴 SHADOW-ALLOC-COMPED ${rid}: the compared allocation holds the paid lines AND the comped line (${JSON.stringify(x.out)})`);
+      assert.deepStrictEqual([seenNet.length, seenNet.map((x) => x.a.reward), new Set(seenNet.map((x) => x.out.net_total_cents)).size], [2, [clone(red), clone(red)], 1], `🔴 SHADOW-NET-INPUTS ${rid}: both nets are computed with the endpoint's reward`);
+      // the compared result carries the net, its components and both fingerprints; the cart fingerprint BINDS the reward
+      const input = { restaurantId: rid, tables: WR.tables, captured: SH.captureBody(bodyOf(WR, serR)), redemption: red.canonical, net: { reward: JSON.stringify(red), deliveryContext: null, offer: null } };
+      const full = quietSync(() => SH.pricedResultOf('old', input, WR.tables, null)); const bare = quietSync(() => SH.pricedResultOf('old', { ...input, redemption: null, net: { reward: null, deliveryContext: null, offer: null } }, WR.tables, null));
+      assert.ok(full.net && Number.isSafeInteger(full.net.net_total_cents) && full.net.components && full.fp && /^[0-9a-f]{64}$/.test(full.fp.cart) && /^[0-9a-f]{64}$/.test(full.fp.payment), `🔴 SHADOW-RESULT-COMPLETE ${rid}: the net, its components and both fingerprints are in the compared result`);
+      assert.ok(full.fp.cart !== bare.fp.cart && full.fp.payment !== bare.fp.payment, `🔴 SHADOW-FP-BINDS-REWARD ${rid}: the fingerprints of a redeemed request are not those of the same cart without the reward`);
+      // no ledger call, no net (a refusal before either): nothing noted ⇒ nothing invented
+      const seen0 = []; AL.pricedLinesOf = (items, r0, t, rd) => { seen0.push(rd); return realP(items, r0, t, rd); };
+      try { quietSync(() => run({ world: WR, body: bodyOf(WR, serR) })); } finally { AL.pricedLinesOf = realP; }
+      assert.deepStrictEqual(seen0, [null, null], '🔴 SHADOW-LEDGER-REDEMPTION: no ledger call ⇒ no redemption');
+    }
     // BOUNDED: a cart past the bound is `skipped`, never compared (its cost cannot grow with the body); at the bound it is compared
     { const big = (k) => { const b0 = bodyOf(W, ser); b0.items = Array.from({ length: k }, () => clone(b0.items[0])); return b0; };
       assert.deepStrictEqual(SH.compareRequest({ restaurantId: W.rid, tables: W.tables, captured: SH.captureBody(big(SH.MAX_COMPARED_LINES + 1)) }), { outcome: 'skipped', path: 'lines.over_bound' }, '🔴 REC-BOUNDED: over the bound ⇒ skipped');

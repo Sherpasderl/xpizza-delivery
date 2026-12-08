@@ -59,6 +59,19 @@ const REDEMPTION = Symbol.for('xpizza.b5.shadowRedemption');
 function noteSummaryRedemption(items, redemption) {
   try { if (Array.isArray(items)) Object.defineProperty(items, REDEMPTION, { value: redemption == null ? null : JSON.stringify(redemption), enumerable: false, configurable: true }); } catch (_) { /* never */ }
 }
+// THE ENDPOINT'S OWN INPUTS (Codex #738 P2-3) — noted by the two functions that compute the money, so the shadow compares with
+// exactly what the endpoint computed with, never a second derivation: ledger/alloc-lines.js linesFor notes the redemption it
+// prices the allocation with (the order record's canonical — comped lines included), and compute-server-net.js notes the reward,
+// the envío context and the offer of the net it computes. Hidden on the cart array; the LAST note wins (the final computation);
+// a run on the shadow's own copy notes nothing that is ever read. Never throws.
+const LEDGER_REDEMPTION = Symbol.for('xpizza.b5.shadowLedgerRedemption'); const NET_ARGS = Symbol.for('xpizza.b5.shadowNetArgs');
+function noteLedgerRedemption(items, redemption) {
+  try { if (Array.isArray(items)) Object.defineProperty(items, LEDGER_REDEMPTION, { value: redemption == null ? null : JSON.stringify(redemption), enumerable: false, configurable: true }); } catch (_) { /* never */ }
+}
+// the envío context and the offer are SERVER objects recognised by identity (never by shape), so they ride as they are; the reward as text
+function noteNetArgs(items, { reward = null, deliveryContext = null, offer = null } = {}) {
+  try { if (Array.isArray(items)) Object.defineProperty(items, NET_ARGS, { value: Object.freeze({ reward: reward == null ? null : JSON.stringify(reward), deliveryContext, offer }), enumerable: false, configurable: true }); } catch (_) { /* never */ }
+}
 const capturedOf = (body) => { const c = isObj(body) ? body[CAPTURE] : undefined; return c && c !== OWN_COPY ? c : null; };
 
 // ── the tables the NEW resolution prices with ─────────────────────────────────────────────────────────────────────────────
@@ -109,8 +122,20 @@ function pricedResultOf(side, input, tables, pair) {
   }
   const rec = require('./reorder-normalize').normalizeReorderItemsWithPrices(items, rid, tables);
   out.recipe = rec.items; out.recipe_prices = rec.snapshot;
-  out.alloc = require('./ledger/alloc-lines').pricedLinesOf(items, rid, tables, input.redemption || null);
-  out.cart = require('./quote-token').normalizeCartForFingerprint(items, rid, keyMode);
+  // the allocation WITH the redemption the endpoint's own ledger call priced with (its comped lines included), each run its own copy
+  const redemption = input.redemption ? JSON.parse(JSON.stringify(input.redemption)) : null;
+  out.alloc = require('./ledger/alloc-lines').pricedLinesOf(items, rid, tables, redemption);
+  const QT = require('./quote-token');
+  out.cart = QT.normalizeCartForFingerprint(items, rid, keyMode);
+  // the NET the endpoint computed (the signed money: net total + components) from ITS reward, envío and offer — the same function
+  const na = input.net || null; const reward = na && na.reward ? JSON.parse(na.reward) : null;
+  if (na) { const net = require('./compute-server-net').computeServerNet({ items, reward, deliveryContext: na.deliveryContext, rid, tables, offer: na.offer });
+    out.net = net.error ? { error: String(net.error) } : { net_total_cents: net.net_total_cents, components: net.components }; }
+  // the fingerprints: the quote's cart fingerprint (it binds the reward), and the payment fingerprint over this run's own money
+  // with the reservation's fingerprint folded in as the handlers fold it
+  const cents = out.net && Number.isSafeInteger(out.net.net_total_cents) ? out.net.net_total_cents : (t.error ? null : Math.round(t.total * 100));
+  out.fp = { cart: out.cart ? QT.cartFingerprint(out.cart, reward) : null,
+    payment: cents === null ? null : require('./pixelpay-charge').orderFingerprint('shadow', cents, '', redemption ? `rf:${require('./rewards-redeem').redemptionFingerprint(redemption)}` : '') };
   // the fiscal fence + lines (the platform factura pricer is name + count-once by construction)
   const EL = require('./factura/eligibility');
   if (EL.usesPlatformFactura(rid)) {
@@ -164,7 +189,8 @@ function compareRequest(input) {
 
 // ── the request-scoped recorder ───────────────────────────────────────────────────────────────────────────────────────────
 // begin(res, { endpoint, restaurantId, body, tables }) once the handler holds its tables; the request is CAPTURED when its
-// lines are resolved (captureAt); set({...}) as the handler learns more (fulfillmentMs, gates, recipeStored, redemption);
+// lines are resolved (captureAt); set({...}) as the handler learns more (fulfillmentMs, gates, recipeStored); the redemption and the
+// net's inputs arrive from the functions that compute them (noteLedgerRedemption, noteNetArgs);
 // mark('placement') where THIS request created the order. The event is emitted ONCE, synchronously, by the first of
 // res.json / res.send / res.end — before the response leaves, so the comparison never depends on CPU after the response.
 // A request that never reached line resolution emits nothing (it was never priced).
@@ -181,7 +207,7 @@ function begin(res, { endpoint, restaurantId, body, tables, log = console.log })
     if (!res || typeof res !== 'object' || RECORDERS.has(res) || !tables) return NOOP;
     const quote = endpoint === 'quoteOrder' || endpoint === 'quoteRedemption';
     const state = { cls: null, recipeStored: false,
-      input: { restaurantId, tables, captured: null, fulfillmentMs: undefined, gates: null, redemption: null, summaryRedemption: null } };
+      input: { restaurantId, tables, captured: null, fulfillmentMs: undefined, gates: null, redemption: null, summaryRedemption: null, net: null } };
     const orderId = typeof (body && body.order_id) === 'string' ? body.order_id.slice(0, 64) : null;
     let done = false;
     const emit = (answer) => {
@@ -189,7 +215,10 @@ function begin(res, { endpoint, restaurantId, body, tables, log = console.log })
       try {
         const captured = capturedOf(body); if (!captured) return;   // its lines were never resolved: not a priced request
         state.input.captured = captured;
-        const noted = Array.isArray(body && body.items) ? body.items[REDEMPTION] : undefined; if (typeof noted === 'string') state.input.summaryRedemption = JSON.parse(noted);
+        const cartArr = Array.isArray(body && body.items) ? body.items : null;
+        const noted = cartArr ? cartArr[REDEMPTION] : undefined; if (typeof noted === 'string') state.input.summaryRedemption = JSON.parse(noted);
+        const led = cartArr ? cartArr[LEDGER_REDEMPTION] : undefined; if (typeof led === 'string') state.input.redemption = JSON.parse(led);
+        if (cartArr && cartArr[NET_ARGS]) state.input.net = cartArr[NET_ARGS];
         const extras = hasExtras(JSON.parse(captured.json));
         const okAnswer = Number(res.statusCode || 200) < 300 && !(isObj(answer) && answer.ok === false);
         const cls = state.cls === 'placement' ? 'placement' : (okAnswer ? (quote ? 'quote' : 'replay') : 'refusal');
@@ -204,7 +233,7 @@ function begin(res, { endpoint, restaurantId, body, tables, log = console.log })
       res[m] = function shadowed(...args) { emit(m === 'json' ? args[0] : undefined); return orig.apply(this, args); };
     }
     const rec = {
-      set(more) { try { if (isObj(more)) for (const k of ['fulfillmentMs', 'gates', 'redemption', 'summaryRedemption']) if (k in more) state.input[k] = more[k]; if (isObj(more) && more.recipeStored === true) state.recipeStored = true; } catch (_) { /* never */ } },
+      set(more) { try { if (isObj(more)) for (const k of ['fulfillmentMs', 'gates']) if (k in more) state.input[k] = more[k]; if (isObj(more) && more.recipeStored === true) state.recipeStored = true; } catch (_) { /* never */ } },
       mark(cls) { if (cls === 'placement') state.cls = cls; },
     };
     RECORDERS.set(res, rec);
@@ -213,4 +242,4 @@ function begin(res, { endpoint, restaurantId, body, tables, log = console.log })
 }
 const of = (res) => (res && typeof res === 'object' && RECORDERS.get(res)) || NOOP;
 
-module.exports = { MAX_COMPARED_LINES, begin, of, captureAt, noteSummaryRedemption, compareRequest, pricedResultOf, newTablesOf, newWeekendPolicy, firstDiff, captureBody, ownCopy };
+module.exports = { MAX_COMPARED_LINES, begin, of, captureAt, noteSummaryRedemption, noteLedgerRedemption, noteNetArgs, compareRequest, pricedResultOf, newTablesOf, newWeekendPolicy, firstDiff, captureBody, ownCopy };

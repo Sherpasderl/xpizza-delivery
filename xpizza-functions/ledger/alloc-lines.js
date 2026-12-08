@@ -67,7 +67,9 @@ function linesFor({ record, body = null, items: given = undefined, restaurantId,
   try {
     const items = given !== undefined ? given : (body && typeof body === 'object' ? body.items : null);
     if (!isObj(record)) { linesDiag(restaurantId, n, 'no_record'); return null; }
-    const priced = pricer(items, restaurantId, tables, isObj(record.redemption) ? record.redemption : null);
+    const redemption = isObj(record.redemption) ? record.redemption : null;
+    require('../pricing-shadow').noteLedgerRedemption(items, redemption);   // B5 commit A: the pricing shadow compares the allocation WITH this redemption (a hidden note on the cart array; never throws)
+    const priced = pricer(items, restaurantId, tables, redemption);
     const lines = priced && Array.isArray(priced.lines) ? priced.lines : null;
     n = lines ? lines.length : (Array.isArray(items) ? items.length : null);
     if (!lines) { linesDiag(restaurantId, n, (priced && priced.why) || 'unpriced'); return null; }
