@@ -139,6 +139,17 @@ export const getStatementOrdersRaw = ({ payeeId, weekId, rid, cursor, token, ass
 // S8b getFiscalDoc (frame 4)
 export const getFiscalDocRaw = ({ payeeId, weekId, docRef, token, assertLive }) =>
   rawCall('getFiscalDoc', { params: { payee_id: payeeId, week_id: weekId, doc_ref: docRef }, token, assertLive });
+// U2 «Disputar cargo» (S10 payouts/pagos-core.js getPagosOrder + dispute-core.js): reads GET, writes POST with exactly the server's keys
+// (dispute-core KEYS.open / KEYS.photo — an unknown key is a 400). A blank note and a missing photo are left OUT, never sent empty.
+export const getPagosOrderRaw = ({ payeeId, weekId, orderRef, token, assertLive }) =>
+  rawCall('getPagosOrder', { params: { payee_id: payeeId, week_id: weekId, order_ref: orderRef }, token, assertLive });
+export const getDisputeMineRaw = ({ payeeId, weekId, chargeId, token, assertLive }) =>
+  rawCall('getDisputeMine', { params: { payee_id: payeeId, week_id: weekId, charge_id: chargeId }, token, assertLive });
+export const openDisputeRaw = ({ payeeId, weekId, chargeId, reasonCode, note, photoUploadId, token, assertLive }) =>
+  rawCall('openDispute', { body: { payee_id: payeeId, week_id: weekId, charge_id: chargeId, reason_code: reasonCode,
+    ...(note ? { note } : {}), ...(photoUploadId ? { photo_upload_id: photoUploadId } : {}) }, token, assertLive });
+export const disputePhotoStartRaw = ({ payeeId, weekId, chargeId, opId, contentType, bytes, token, assertLive }) =>
+  rawCall('disputePhotoStart', { body: { payee_id: payeeId, week_id: weekId, charge_id: chargeId, op_id: opId, contentType, bytes }, token, assertLive });
 
 // ── MARKETING «Ofertas» (3a feat/marketing-offers-3a @ b62765981, offers-core.js:5-8) — RAW outcomes, as above: a 503 after a write
 // may hide a moved record (a failed unmirror / undo), so marketing-logic.js classifyWrite decides saved / refused / UNKNOWN and a
@@ -363,14 +374,16 @@ export async function photoProcess({ rid, uploadId, crops, token }) {
 }
 // The signed PUT. XMLHttpRequest rather than fetch for exactly one reason: upload PROGRESS (P4's determinate bar). It sends
 // exactly E-P1's `url`, `method` and `headers` and nothing it invented (§2.2 r2 P2-1) — no Authorization (the signature is the
-// credential), no extra header (an unsigned one fails the signature). The URL must be the path-style Storage upload prefix,
-// the only one the CSP admits (netlify.toml connect-src pins the exact bucket + uploads/ prefix; here only its brand-free
-// shape). Resolves on 2xx; rejects with an ApiError (Unavailable for a network failure, 'Aborted' when the caller's signal
-// fired). `onProgress(0..1)`.
-export const isUploadUrl = (url) => typeof url === 'string' && /^https:\/\/storage\.googleapis\.com\/[a-z0-9._-]+\/uploads\/[^?#]+\?/.test(url);
-export function putSigned({ url, method, headers }, body, { onProgress, signal, XHR } = {}) {
+// credential), no extra header (an unsigned one fails the signature). The URL must be the path-style Storage prefix the CALLER
+// names (`prefix`, default uploads/ — a dish photo; disputes/ — a dispute's evidence, U2 G5), each one the CSP admits
+// (netlify.toml connect-src pins the exact bucket + prefix; here only its brand-free shape). A dish upload can never be sent
+// under disputes/, nor a dispute photo under uploads/. Resolves on 2xx; rejects with an ApiError (Unavailable for a network
+// failure, 'Aborted' when the caller's signal fired). `onProgress(0..1)`.
+const UPLOAD_RE = { 'uploads/': /^https:\/\/storage\.googleapis\.com\/[a-z0-9._-]+\/uploads\/[^?#]+\?/, 'disputes/': /^https:\/\/storage\.googleapis\.com\/[a-z0-9._-]+\/disputes\/[^?#]+\?/ };
+export const isUploadUrl = (url, prefix = 'uploads/') => typeof url === 'string' && Object.hasOwn(UPLOAD_RE, prefix) && UPLOAD_RE[prefix].test(url);
+export function putSigned({ url, method, headers }, body, { onProgress, signal, XHR, prefix = 'uploads/' } = {}) {
   return new Promise((resolve, reject) => {
-    if (!isUploadUrl(url) || method !== 'PUT' || !headers || typeof headers !== 'object') {
+    if (!isUploadUrl(url, prefix) || method !== 'PUT' || !headers || typeof headers !== 'object') {
       reject(new ApiError('BadRequest', 0, { error: 'bad_upload_target' })); return;
     }
     const Ctor = XHR || globalThis.XMLHttpRequest;

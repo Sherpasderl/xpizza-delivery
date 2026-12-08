@@ -41,6 +41,9 @@
   "category-name.browser.test.mjs",
   "choice-transitions.js",
   "control-state.js",
+  "disputa-api.test.mjs",
+  "disputa-logic.js",
+  "disputa-logic.test.mjs",
   "drawer-harness.mjs",
   "editor.js",
   "editor.test.mjs",
@@ -231,8 +234,8 @@
    "bytes": 15821
   },
   "netlify.toml": {
-   "sha256": "19d652c8a70380312a0de8a1bc681a5b3cf6401c4b1d7141e8ab57d2be4eb9da",
-   "bytes": 4023
+   "sha256": "1a852a4a95da7cac86778781cba8d08e67745fd6e36019ce172ecb2b48a8a1b6",
+   "bytes": 4177
   },
   "package-lock.json": {
    "sha256": "2a0d35b67d76dd7ddc912326272387f6e960371c9a490ad009e7c8d091de7a7f",
