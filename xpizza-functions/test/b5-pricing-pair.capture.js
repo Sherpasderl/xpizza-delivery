@@ -5,9 +5,10 @@
 // test/b5-pricing-pair.compare.js gives the verdict. Emulator only (refuses without both services).
 //   KM_FN=<functions dir> KM_STATES=today[,today_again,populated,migrated,rolled_back] CAPTURE_OUT=<file> node test/b5-pricing-pair.capture.js
 // States (fresh database each; the data steps are this tip's REAL tools, whichever handlers price the requests):
-//   today         a version as every live one is (key mode, no model, no policy) — the only state the BASE can be asked for
+//   today         a version as every live one is (key mode, no model, no policy)
+//   (the BASE is asked for `today` and `migrated`: its handlers on a version THIS TIP published — the rollback premise, r4 §6 / r5 §1)
 //   today_again   the same, captured twice: the leaves that differ are the volatile ones
-//   populated     today + tools/populate-pricing-pair.js --apply (profile + source); the version is still the legacy one
+//   populated     today + tools/populate-pricing-pair.js --apply (the source only); the version is still the legacy one
 //   migrated      populated + the restaurant's next publication (the record, snapshot and mirror carry the pair and the policy)
 //   rolled_back   migrated, then a rollback to the legacy version
 // Beyond S0's matrix each cell also captures: the stored ledger lines (ledger_alloc), the pricing shadow's event(s) for the
@@ -180,11 +181,30 @@ async function oldBody(rid, build, { method = 'cash', redeem = false } = {}) {
     return redeem ? { order, quoteItems } : order;
   } finally { HARNESS.fh.closeAll(); }
 }
+// IDENTITY IDS ARE MINTED WITH REAL RANDOMNESS at a publish (catalog/identity-registry.js), so two fresh databases would hold
+// different dish / extra ids — and every leaf that carries or hashes one (the public menu, charge_inputs_fp) would differ between
+// captures for no reason of the code under test. Advisor 12-07: the random source is DETERMINISTIC for the duration of a SEED
+// PUBLISH CALL ONLY — the same stream on the base and the tip captures — and restored the moment the call returns. No product
+// code changes; the order endpoints keep real randomness (asserted before every state's requests, and by the verdict tool's
+// rule (b): a tracking token that stopped differing between two captures is a red).
+const nodeCrypto = require('crypto'); const REAL_RANDOM_BYTES = nodeCrypto.randomBytes;
+async function withSeededRandom(label, f) {
+  let n = 0;
+  nodeCrypto.randomBytes = (len, cb) => { const out = Buffer.alloc(len); let off = 0;
+    while (off < len) { const h = nodeCrypto.createHash('sha256').update(`b5-seed|${label}|${n += 1}`).digest(); off += h.copy(out, off, 0, Math.min(h.length, len - off)); }
+    if (typeof cb === 'function') { cb(null, out); return undefined; } return out; };
+  try { return await f(); } finally { nodeCrypto.randomBytes = REAL_RANDOM_BYTES; }
+}
+function assertRealRandom() {
+  assert.strictEqual(nodeCrypto.randomBytes, REAL_RANDOM_BYTES, 'premise: the real random source is in force outside a seed publish');
+  assert.notStrictEqual(nodeCrypto.randomBytes(16).toString('hex'), nodeCrypto.randomBytes(16).toString('hex'), 'premise: two draws differ');
+}
 async function stored(orderId) {
   const order = (await rtdb.ref(`orders/${orderId}`).get()).val();
   const attempt = order && order.active_attempt_id ? (await rtdb.ref(`payment_attempts/${order.active_attempt_id}`).get()).val() : null;
   const alloc = (await rtdb.ref(`ledger_alloc/${orderId}`).get()).val();
-  return { order, attempt, alloc };
+  const sdk = (await rtdb.ref(`payment_sdk/${orderId}`).get()).val();   // the in-app card's own record: its amounts and its frozen allocation (Codex #738 P2-5)
+  return { order, attempt, alloc, ...(sdk ? { sdk } : {}) };
 }
 
 async function seed(state) {
@@ -194,7 +214,7 @@ async function seed(state) {
     await fs.collection('restaurants').doc(rid).set({ name: rid, pricing_key_mode: PROFILE_MODE[rid], active: true, schema_version: 2 });
     const seedC = buildPublishCandidate(rid, { activeVersionId: null }, { source_sha: 'b5-seed' });
     const input = { ...seedC.input };
-    const v1 = await publishVersion(fs, rid, input, { expected: { activeVersionId: null }, mirror: makeRtdbMirror(rtdb) });
+    const v1 = await withSeededRandom(`${rid}|v1`, () => publishVersion(fs, rid, input, { expected: { activeVersionId: null }, mirror: makeRtdbMirror(rtdb) }));
     versions[rid] = [v1.versionId];
     if (state === 'populated' || state === 'migrated' || state === 'rolled_back') {
       // the DATA steps, by this tip's real tools: the source as the seed tool stores it, then the owner's populate tool
@@ -202,12 +222,12 @@ async function seed(state) {
       const { sourceRefOf, canonicalize } = T('catalog/source-store'); const { buildSourceFromCode } = T('tools/seed-source-store');
       await sourceRefOf(fs, rid).set(canonicalize(buildSourceFromCode(rid)));
       const pop = await T('tools/populate-pricing-pair').run({ fs, rid, extrasModel: EXTRAS_MODEL[rid], apply: true });
-      assert.deepStrictEqual([pop.ok, pop.changes.length], [true, 3], `premise ${rid}: the populate tool wrote its three fields`);
+      assert.deepStrictEqual([pop.ok, pop.changes], [true, ['source.extras_model', 'source.structure.weekend_policy']], `premise ${rid}: the populate tool wrote its two source fields`);
       if (state !== 'populated') {
         const { buildSourceCandidate } = T('catalog/candidate-validate'); const tipPublish = T('catalog/catalog-publish');
         const src = (await sourceRefOf(fs, rid).get()).data(); const { inputs, built } = buildSourceCandidate(rid, src);
-        const v2 = await tipPublish.publishVersion(fs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'b5-migrate', key_mode: built.key_mode, extras_model: built.extras_model },
-          { expected: { activeVersionId: v1.versionId }, mirror: T('catalog/mirror-rtdb').makeRtdbMirror(rtdb) });
+        const v2 = await withSeededRandom(`${rid}|v2`, () => tipPublish.publishVersion(fs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'b5-migrate', key_mode: built.key_mode, extras_model: built.extras_model },
+          { expected: { activeVersionId: v1.versionId }, mirror: T('catalog/mirror-rtdb').makeRtdbMirror(rtdb) }));
         versions[rid].push(v2.versionId);
         if (state === 'rolled_back') await tipPublish.rollbackVersion(fs, rid, v1.versionId, { mirror: T('catalog/mirror-rtdb').makeRtdbMirror(rtdb), expected: { activeVersionId: v2.versionId } });
       }
@@ -227,7 +247,8 @@ async function seed(state) {
 
 async function captureState(state) {
   const versions = await seed(state);
-  const out = { meta: {}, cells: {} };
+  assertRealRandom();
+  const out = { meta: { random: 'real outside the seed publish' }, cells: {} };
   for (const rid of ['x_pizza', 'la_musa']) {
     const active = (await getActivePointer(fs, rid)).version;
     const vdoc = (await fs.collection('restaurants').doc(rid).collection('versions').doc(active).get()).data() || {};
