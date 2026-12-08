@@ -53072,5 +53072,37 @@
   "kills_with": [
    "🔴 NOTE-NEVER-THROWS"
   ]
+ },
+ {
+  "id": "b5pp-116",
+  "slice": "b5-pricing-pair",
+  "label": "the data-driven side's cart fingerprint forgets the reward",
+  "file": "pricing-shadow.js",
+  "from": "  out.fp = { cart: out.cart ? QT.cartFingerprint(out.cart, reward) : null,",
+  "to": "  out.fp = { cart: out.cart ? QT.cartFingerprint(out.cart, side === 'new' ? null : reward) : null,",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 SHADOW-REDEEMED-EQUAL",
+   "fp.cart"
+  ]
+ },
+ {
+  "id": "b5pp-117",
+  "slice": "b5-pricing-pair",
+  "label": "the data-driven side's payment fingerprint is over one cent more",
+  "file": "pricing-shadow.js",
+  "from": "orderFingerprint('shadow', cents, '',",
+  "to": "orderFingerprint('shadow', side === 'new' ? cents + 1 : cents, '',",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 SHADOW-EQUAL",
+   "fp.payment"
+  ]
  }
 ]
