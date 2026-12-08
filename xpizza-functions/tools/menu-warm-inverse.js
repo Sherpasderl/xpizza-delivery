@@ -13,6 +13,7 @@ const HUNKS = Object.freeze([
  }
 ]);
 function unapplyMenuWarmIndex(src) {
+  src = require('./b5-module-inverse').peelB5('index.js', src);   // B5: the newest layer, peeled FIRST; safe to call again further out (tools/b5-module-inverse.js)
   let out = src;
   for (const h of HUNKS) {
     const n = out.split(h.now).length - 1;

@@ -28,7 +28,7 @@ assert.strictEqual(unapplyMemberReadsModule('catalog/public-menu.js', pmSrc), pm
 ok(`catalog/public-menu.js minus the ${HUNKS.filter((h) => h.file === 'catalog/public-menu.js').length} (3) hunks === ${BASE}:catalog/public-menu.js byte-for-byte`);
 
 // (4) price_snapshot v2 (579c086e6): reorder-normalize.js minus its hunks === the base, byte-for-byte
-const rnSrc = fs.readFileSync(path.join(__dirname, 'reorder-normalize.js'), 'utf8');
+const rnSrc = require('./tools/b5-module-inverse').peelB5('reorder-normalize.js', fs.readFileSync(path.join(__dirname, 'reorder-normalize.js'), 'utf8'));   // B5 (newest layer) is peeled from the raw read first
 const rnBase = execFileSync('git', ['show', `${BASE}:xpizza-functions/reorder-normalize.js`], { cwd: __dirname, encoding: 'utf8' });
 assert.notStrictEqual(rnSrc, rnBase, 'non-vacuity: reorder-normalize.js differs from the base');
 assert.strictEqual(unapplyMemberReadsModule('reorder-normalize.js', rnSrc), rnBase, `🔴 reorder-normalize.js minus the (4) hunks is not ${BASE}:reorder-normalize.js`);

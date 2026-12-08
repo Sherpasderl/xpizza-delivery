@@ -28,7 +28,7 @@ function apply(src, hunks) {
   }
   return out;
 }
-const unapplyPhotosIndex = (src) => apply(src, HUNKS);
+const unapplyPhotosIndex = (src) => apply(require('./b5-module-inverse').peelB5('index.js', src), HUNKS);   // B5: the newest layer, peeled FIRST
 // DISH PHOTOS A2 step 8 — FOLD-ONLY hunks: edits inside portal/functions.js's MOVED blocks exist only in the fold (foldPortalSplit
 // inlines those blocks back into index form), never in index.js itself, so unapplyPhotosIndex never sees them. (The A2 header import
 // of photoIoForEdit sits OUTSIDE the moved blocks, like add-product's, and is pinned by portal-split's skeleton check instead.)

@@ -26,6 +26,6 @@ function apply(src, hunks) {
   }
   return out;
 }
-const unapplyPortalUiIndex = (src) => apply(src, HUNKS);
+const unapplyPortalUiIndex = (src) => apply(require('./b5-module-inverse').peelB5('index.js', src), HUNKS);   // B5: the newest layer, peeled FIRST
 const unapplyPortalUiFold = (src) => apply(src, HUNKS.slice(1));   // the early-branch hunk is consumed by foldPortalSplit
 module.exports = { BASE, HUNKS, unapplyPortalUiIndex, unapplyPortalUiFold };

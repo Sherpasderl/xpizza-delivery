@@ -56,6 +56,7 @@ function unapplyLedgerS1Module(file, src) {
   // PLAN-3a-order-owner (advisor GO Option 1, rule 6c): the post-asm11 layers hook peels FIRST — innermost of every chain that peels
   // ledgers1 — so a lane landing after the asm11 tip never adds a per-site layer to the ~83 fold guards (tools/post-asm11-layers.js)
   src = require('./post-asm11-layers').stripPostAsm11(file, src);
+  src = require('./b5-module-inverse').peelB5(file, src);   // B5: the newest layer, peeled FIRST; safe to call again further out (tools/b5-module-inverse.js)
   if (!FILES.includes(file)) return src;
   let out = src;
   for (const h of HUNKS) {
