@@ -53027,5 +53027,50 @@
   "kills_with": [
    "🔴 SHADOW-INPUTS-HIDDEN"
   ]
+ },
+ {
+  "id": "b5pp-113",
+  "slice": "b5-pricing-pair",
+  "label": "the net note changes the reward it was handed",
+  "file": "pricing-shadow.js",
+  "from": "  try { if (Array.isArray(items)) Object.defineProperty(items, NET_ARGS",
+  "to": "  try { if (reward) reward.noted = 1; if (Array.isArray(items)) Object.defineProperty(items, NET_ARGS",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 NOTE-BYTE-IDENTICAL"
+  ]
+ },
+ {
+  "id": "b5pp-114",
+  "slice": "b5-pricing-pair",
+  "label": "the ledger note logs a line",
+  "file": "pricing-shadow.js",
+  "from": "  try { if (Array.isArray(items)) Object.defineProperty(items, LEDGER_REDEMPTION",
+  "to": "  try { console.log('ledger note'); if (Array.isArray(items)) Object.defineProperty(items, LEDGER_REDEMPTION",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 NOTE-BYTE-IDENTICAL"
+  ]
+ },
+ {
+  "id": "b5pp-115",
+  "slice": "b5-pricing-pair",
+  "label": "the net note throws on a cart it cannot mark",
+  "file": "pricing-shadow.js",
+  "from": "deliveryContext, offer }), enumerable: false, configurable: true }); } catch (_) { /* never */ }",
+  "to": "deliveryContext, offer }), enumerable: false, configurable: true }); } catch (_) { throw _; }",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "🔴 NOTE-NEVER-THROWS"
+  ]
  }
 ]

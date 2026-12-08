@@ -256,6 +256,7 @@ const cmp = (W, body, o) => quiet(async () => SH.compareRequest(inputOf(W, body,
       for (const k of Object.keys(WR.tables.menu)) { const redeem = rid === 'la_musa' ? { type: RC.REDEMPTION_CONFIG.la_musa.reward, items: [{ id: k, qty: 1 }] } : { type: RC.REDEMPTION_CONFIG.x_pizza.reward, item_id: k };   // the key the tables price by
         const r = RR.computeRedemption({ redeem, items: clone(probe.items), restaurantId: rid, tables: WR.tables }); if (r && r.ok) { red = r; break; } }
       assert.ok(red && red.canonical && red.model === 'add_free', `premise ${rid}: the server computes a reward for this menu`);
+      const red0 = JSON.stringify(red);   // the reward as the server computed it, before anything was handed it
       const seenAlloc = []; const seenNet = []; const realP = AL.pricedLinesOf; const realN = CSN.computeServerNet;
       const drive = (opts = {}) => run({ world: WR, body: bodyOf(WR, serR, { order_id: `ord_R_${rid}` }), setup: (rec, res, body) => {
         const before = JSON.stringify(body.items);
@@ -282,6 +283,33 @@ const cmp = (W, body, o) => quiet(async () => SH.compareRequest(inputOf(W, body,
       const seen0 = []; AL.pricedLinesOf = (items, r0, t, rd) => { seen0.push(rd); return realP(items, r0, t, rd); };
       try { quietSync(() => run({ world: WR, body: bodyOf(WR, serR) })); } finally { AL.pricedLinesOf = realP; }
       assert.deepStrictEqual(seen0, [null, null], '🔴 SHADOW-LEDGER-REDEMPTION: no ledger call ⇒ no redemption');
+      // BYTE IDENTITY (advisor 12-07): the two money functions that carry a note line return exactly what they return without it,
+      // log exactly the same lines, and leave their arguments exactly as they found them.
+      {
+        const observe = (withNotes) => {
+          const realL = SH.noteLedgerRedemption; const realNt = SH.noteNetArgs;
+          if (!withNotes) { SH.noteLedgerRedemption = () => {}; SH.noteNetArgs = () => {}; }
+          const logs = []; const cl = console.log, cw = console.warn, ce = console.error;
+          console.log = (...x) => logs.push(['log', ...x]); console.warn = (...x) => logs.push(['warn', ...x]); console.error = (...x) => logs.push(['error', ...x]);
+          try {
+            const body = bodyOf(WR, serR, { order_id: `ord_I_${rid}` }); const reward = JSON.parse(red0); const record = { restaurant_id: rid, redemption: JSON.parse(red0).canonical, total_cents: 1 };
+            const out = [];
+            for (const rw of [reward, null]) out.push(realN({ items: body.items, reward: rw, deliveryContext: null, rid, tables: WR.tables }));
+            for (const rc of [record, { restaurant_id: rid, total_cents: 1 }, null]) out.push(AL.linesFor({ record: rc, body, restaurantId: rid, tables: WR.tables }));
+            return { out: JSON.stringify(out), logs: JSON.stringify(logs), args: JSON.stringify([body, reward, record]), noted: Object.getOwnPropertySymbols(body.items).length };
+          } finally { console.log = cl; console.warn = cw; console.error = ce; SH.noteLedgerRedemption = realL; SH.noteNetArgs = realNt; }
+        };
+        const withN = observe(true); const without = observe(false);
+        assert.deepStrictEqual([withN.noted >= 2, without.noted], [true, 0], 'premise: one run noted, the other could not');
+        assert.strictEqual(withN.out, without.out, `🔴 NOTE-BYTE-IDENTICAL ${rid}: computeServerNet and linesFor return the same bytes with the note line as without it`);
+        assert.strictEqual(withN.logs, without.logs, `🔴 NOTE-BYTE-IDENTICAL ${rid}: and log the same lines`);
+        assert.strictEqual(withN.args, without.args, `🔴 NOTE-BYTE-IDENTICAL ${rid}: and leave the body, the reward and the record as they found them`);
+        assert.strictEqual(JSON.stringify(red), red0, `🔴 NOTE-BYTE-IDENTICAL ${rid}: the reward the earlier cells handed the real functions is still as the server computed it`);
+        // a cart array that cannot take a note (frozen) changes nothing either
+        const frozen = bodyOf(WR, serR); Object.freeze(frozen.items);
+        let fz; assert.doesNotThrow(() => { fz = JSON.stringify(realN({ items: frozen.items, reward: null, deliveryContext: null, rid, tables: WR.tables })); }, `🔴 NOTE-NEVER-THROWS ${rid}: a cart that cannot be marked is still priced`);
+        assert.strictEqual(fz, JSON.stringify(realN({ items: clone(frozen.items), reward: null, deliveryContext: null, rid, tables: WR.tables })), `🔴 NOTE-NEVER-THROWS ${rid}: a frozen cart is priced the same`);
+      }
     }
     // BOUNDED: a cart past the bound is `skipped`, never compared (its cost cannot grow with the body); at the bound it is compared
     { const big = (k) => { const b0 = bodyOf(W, ser); b0.items = Array.from({ length: k }, () => clone(b0.items[0])); return b0; };
