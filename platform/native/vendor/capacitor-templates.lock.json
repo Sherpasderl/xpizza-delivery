@@ -1,5 +1,5 @@
 {
-  "source": "@capacitor/cli@8.4.0 (npm) \u2014 assets/android-template.tar.gz + assets/ios-pods-template.tar.gz",
+  "source": "@capacitor/cli@8.4.0 (npm) \u2014 assets/android-template.tar.gz + assets/ios-pods-template.tar.gz + assets/ios-spm-template.tar.gz (iOS AppDelegate.swift / Info.plist / project.pbxproj: `cap add ios` defaults to SPM in 8.4.0; the iOS files vendored before are byte-identical in both templates)",
   "version": "8.4.0",
   "why": "PLAN-capp-dark-mode \u00a74: the files apply-native-assets.js patches at `cap add`, byte-for-byte as Capacitor generates them, so its test runs against the REAL generator's output. Never edited in place.",
   "files": {
@@ -46,6 +46,18 @@
     "android/ExampleInstrumentedTest.java": {
       "from": "app/src/androidTest/java/com/getcapacitor/myapp/ExampleInstrumentedTest.java",
       "sha256": "ff50b4c110a7434312f9af54171f9e8523b015836f707c9b387b76d4c38a97f8"
+    },
+    "ios/AppDelegate.swift": {
+      "from": "App/App/AppDelegate.swift",
+      "sha256": "5963d47ceba89e0d5694376ebf0bca630284db3de794bdf8666ea3093fe38a2f"
+    },
+    "ios/Info.plist": {
+      "from": "App/App/Info.plist",
+      "sha256": "15bfe1a639833f77edd7b53a454c74047b60377f3dadaed6f7ff5414aacbdc69"
+    },
+    "ios/project.pbxproj": {
+      "from": "App/App.xcodeproj/project.pbxproj",
+      "sha256": "415a513539b2dcaaaefbc98d5e7def564050209b052a36c2085131d872500193"
     }
   }
 }

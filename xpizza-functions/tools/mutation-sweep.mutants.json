@@ -50037,5 +50037,247 @@
   "kills_with": [
    "EXAMPLE-TEST: the instrumented test expects the bundle id"
   ]
+ },
+ {
+  "id": "c4i-01",
+  "slice": "c4ios",
+  "label": "GoogleService-Info.plist not ignored",
+  "file": "../customer-app-native/.gitignore",
+  "from": "**/GoogleService-Info.plist\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-GIT: customer-app-native/.gitignore ignores both Firebase registrations"
+  ]
+ },
+ {
+  "id": "c4i-02",
+  "slice": "c4ios",
+  "label": "the bundle id rewrite differs from the CLI's (first occurrence only)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "pbx: pbx.replace(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+)/g,",
+  "to": "pbx: pbx.replace(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+)/,",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-CAP: project.pbxproj = the real CLI's"
+  ]
+ },
+ {
+  "id": "c4i-03",
+  "slice": "c4ios",
+  "label": "Firebase configured without its registration (launch crash)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "        if Bundle.main.path(forResource: \"GoogleService-Info\", ofType: \"plist\") != nil {\n",
+  "to": "        if true {\n",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-GATE: Firebase readiness = GoogleService-Info.plist is in the bundle"
+  ]
+ },
+ {
+  "id": "c4i-04",
+  "slice": "c4ios",
+  "label": "a registration calls Firebase when it is not configured",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "        guard firebaseReady else { NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications, object: PushGate.notConfigured); return }\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-FCM: not configured ⇒ registration FAILS closed"
+  ]
+ },
+ {
+  "id": "c4i-05",
+  "slice": "c4ios",
+  "label": "the raw APNs token posted (FCM cannot address it)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "                NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: token)\n",
+  "to": "                NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: deviceToken)\n",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-FCM: the FCM token (a String) is what the plugin receives"
+  ]
+ },
+ {
+  "id": "c4i-06",
+  "slice": "c4ios",
+  "label": "FCM auto-init left on (a token without register())",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "\\t<key>FirebaseMessagingAutoInitEnabled</key>\\n\\t<false/>",
+  "to": "\\t<key>FirebaseMessagingAutoInitEnabled</key>\\n\\t<true/>",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PLIST: FCM auto-init off"
+  ]
+ },
+ {
+  "id": "c4i-07",
+  "slice": "c4ios",
+  "label": "no background remote notifications",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "\\t\\t<string>remote-notification</string>",
+  "to": "\\t\\t<string>fetch</string>",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PLIST: UIBackgroundModes = remote-notification"
+  ]
+ },
+ {
+  "id": "c4i-08",
+  "slice": "c4ios",
+  "label": "the location key written with no owner copy",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "typeof strings.NSLocationWhenInUseUsageDescription === 'string' && strings.NSLocationWhenInUseUsageDescription.trim()",
+  "to": "true",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PLIST: the location string iff its copy is set"
+  ]
+ },
+ {
+  "id": "c4i-09",
+  "slice": "c4ios",
+  "label": "the themed bridge controller never compiled (latent C-4 bug)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "`${T4}504EC3081FED79650016851F /* AppDelegate.swift in Sources */,\\n${T4}${PX.tbvBuild} /* ThemedBridgeViewController.swift in Sources */,\\n`",
+  "to": "`${T4}504EC3081FED79650016851F /* AppDelegate.swift in Sources */,\\n`",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PBX: ThemedBridgeViewController.swift is compiled"
+  ]
+ },
+ {
+  "id": "c4i-10",
+  "slice": "c4ios",
+  "label": "the privacy manifest never bundled",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "`${T4}2FAD9763203C412B000D30F8 /* config.xml in Resources */,\\n${T4}${PX.privBuild} /* PrivacyInfo.xcprivacy in Resources */,\\n`",
+  "to": "`${T4}2FAD9763203C412B000D30F8 /* config.xml in Resources */,\\n`",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PBX: the privacy manifest is bundled"
+  ]
+ },
+ {
+  "id": "c4i-11",
+  "slice": "c4ios",
+  "label": "Firebase floats within a major (not exact)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "\\t\\t\\t\\tkind = exactVersion;",
+  "to": "\\t\\t\\t\\tkind = upToNextMajorVersion;",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PBX: firebase-ios-sdk pinned EXACTLY at 13.2.0"
+  ]
+ },
+ {
+  "id": "c4i-12",
+  "slice": "c4ios",
+  "label": "the push entitlement not wired",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "`${T4}CODE_SIGN_ENTITLEMENTS = App/App.entitlements;\\n${T4}CODE_SIGN_STYLE",
+  "to": "`${T4}CODE_SIGN_STYLE",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PBX: the entitlements in the App target's Debug AND Release"
+  ]
+ },
+ {
+  "id": "c4i-13",
+  "slice": "c4ios",
+  "label": "the registration copied unconditionally (missing-file build error)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "shellScript = \"if [ -f \\\\\"${SRCROOT}/App/GoogleService-Info.plist\\\\\" ]; then cp ",
+  "to": "shellScript = \"if true; then cp ",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PBX: a Debug build without the registration succeeds"
+  ]
+ },
+ {
+  "id": "c4i-14",
+  "slice": "c4ios",
+  "label": "no aps-environment",
+  "file": "../customer-app-native/native-assets/ios/App/App.entitlements",
+  "from": "\t<key>aps-environment</key>\n\t<string>development</string>\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-ENT: App.entitlements declares aps-environment"
+  ]
+ },
+ {
+  "id": "c4i-15",
+  "slice": "c4ios",
+  "label": "the shell hard-codes android (the driver's bug, in the capp)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const platform = cap && typeof cap.getPlatform === 'function' ? cap.getPlatform() : null;\n",
+  "to": "      const platform = cap && typeof cap.getPlatform === 'function' ? 'android' : null;\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=PUSH-SHELL-IOS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PUSH-SHELL-IOS: the body says ios"
+  ]
+ },
+ {
+  "id": "c4i-16",
+  "slice": "c4ios",
+  "label": "a Release build without GoogleService-Info.plist is tolerated (ships without push)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "elif [ \\\\\"${CONFIGURATION}\\\\\" = \\\\\"Release\\\\\" ]; then",
+  "to": "elif false; then",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-RELEASE: a Release build WITHOUT GoogleService-Info.plist fails"
+  ]
  }
 ]

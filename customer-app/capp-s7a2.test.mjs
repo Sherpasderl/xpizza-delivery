@@ -6324,6 +6324,21 @@ async function pushBoot({ fake = {}, platform = 'android', runtime = PUSH_RT, st
 }
 const pushTxt = (S) => txt(S.q('.mk-num span'));
 const osAsks = (f) => f.of('checkPermissions').length + f.of('requestPermissions').length + f.of('register').length;   // the tap listener is not an ask
+// C-4 iOS (advisor 12-08): the platform comes from the bridge (Capacitor.getPlatform()) — on an iPhone the shell registers `ios` end to end:
+// the body, 3a's REAL handler accepting and STORING it, and no Android channel ever made (the driver app's hard-coded 'android' is not ours)
+test('PUSH-SHELL-IOS (C-4 iOS): on iOS the shell registers platform «ios» end to end — the body, 3a\'s real handler stores it, no channels', async () => {
+  const { S, f, srv } = await pushBoot({ platform: 'ios' });
+  try {
+    await shellPlaceTolerant(S); await until(() => S.q('.mk-num'));
+    S.click('.px-ask [data-act="push-on"]'); await until(() => !S.q('.px-ask'));
+    const reg = srv.calls.find((c) => c.name === 'registerCustomerPushToken');
+    assert.ok(reg, 'premise: registered');
+    assert.equal(reg.body.platform, 'ios', '🔴 PUSH-SHELL-IOS: the body says ios (from Capacitor.getPlatform())');
+    assert.equal(srv.tokens(), 1, '🔴 PUSH-SHELL-IOS: 3a\'s real handler accepted it');
+    assert.ok(JSON.stringify(srv.db.get(PUSH_3A.CP.TOKENS) || {}).includes('"platform":"ios"'), '🔴 PUSH-SHELL-IOS: …and stored platform ios');
+    assert.deepEqual(f.of('createChannel'), [], '🔴 PUSH-SHELL-IOS: no Android channel on iOS');
+  } finally { S.w.close(); }
+});
 test('PUSH-SHELL-1 (frames 1 → 1d): a member\'s «Pedido recibido» shows the soft card under the status line; «Activar avisos» ⇒ the system prompt, the token to 3a under the member\'s ID token, the toast only, the card gone, the order line', async () => {
   const { S, f, srv } = await pushBoot();
   try {
