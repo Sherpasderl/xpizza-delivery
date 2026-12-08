@@ -270,7 +270,7 @@ const pagosAccessCore = core(async ({ db }, ctx, _q, now) => {
     const a = await listable(A, db, p, now);
     if (!a.ok) continue;
     const name = await brandNameOf(db, a.brandIds[0]);   // the same read, in the same order as before
-    payees.push({ payee_id: p, razon_social: await razonOf(db, p), brand_name: name, role: a.role });
+    payees.push({ payee_id: p, razon_social: await razonOf(db, p), brand_name: name, role: a.role, brand_ids: [...a.brandIds] });   // Codex #753 P2-2: the admission's OWN brand set (no read)
   }
   if (!payees.length) return reply(403, { error: 'no_access', razon_social: cands.length ? await razonOf(db, cands[0]) : null });
   return reply(200, { payees });

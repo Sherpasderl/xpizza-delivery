@@ -77,7 +77,7 @@ async function worldCross() {
 test('PA-OWNER: the brand owner sees the payee with its razón social, brand name and role owner', async () => {
   const { c, db } = await W0();
   const r = await call(db, c, 'pagosAccessCore', 'ownerX1');
-  assert.deepStrictEqual(r, { status: 200, body: { payees: [{ payee_id: PAYEE, razon_social: 'Pizzas del Valle S. de R.L.', brand_name: 'X. Pizza', role: 'owner' }] } });   // kills_with: pay11-pa-owner
+  assert.deepStrictEqual(r, { status: 200, body: { payees: [{ payee_id: PAYEE, razon_social: 'Pizzas del Valle S. de R.L.', brand_name: 'X. Pizza', role: 'owner', brand_ids: ['x_pizza'] }] } });   // kills_with: pay11-pa-owner
   assert.ok(JSON.stringify(r.body).length < 1024, '< 1 KB, no money');
 });
 
@@ -88,6 +88,52 @@ test('PA-MANAGER: a manager WITH payouts.read is admitted as manager; WITHOUT it
   assert.deepStrictEqual(yes.body.payees.map((p) => [p.payee_id, p.role]), [[PAYEE, 'manager']]);
   const no = await call(db, c, 'pagosAccessCore', 'mgrNo01');
   assert.deepStrictEqual([no.status, no.body], [403, { error: 'no_access', razon_social: 'Pizzas del Valle S. de R.L.' }]);   // kills_with: pay11-pa-nokey
+});
+
+// ── brand_ids (Codex #753 P2-2, portal U1): the brands the caller is admitted for under each payee — the admission's OWN brand set
+// (listable → decide), no new read. Admission needs payouts.read on EVERY brand of the payee's rids, so a brand the caller does not hold never
+// shows as a filtered entry: the whole payee is absent. A payee listed only from history carries that admitted span's brand set.
+async function worldTwoBrands() {   // ONE payee holding two brands, both owned by ownerX1; mgrNo01 reads payouts on tb only (the real map + roster writers)
+  const c = { t: T0 - 31 * DAY };
+  const db = makeHonestDb({ dispatchers: { [CENTRAL]: true },
+    brands: { x_pizza: { name: 'X. Pizza', active: true, locations: { x_pizza: 'member' }, activation: { state: 'legacy', since: 1 } },
+              tb: { name: 'TB', active: true, locations: { tb_centro: 'member' }, activation: { state: 'on', since: 1 } } },
+    restaurants: { x_pizza: { identity: { name: 'X. Pizza' } }, tb_centro: { identity: { brand_id: 'tb', name: 'TB Centro' } } } }, { now: () => c.t });
+  await MAPCORE.appendMap(db, { rid: 'x_pizza', payee: PAYEE, from: T0 - 30 * DAY }, OWNER, () => c.t);
+  await MAPCORE.appendMap(db, { rid: 'tb_centro', payee: PAYEE, from: T0 - 30 * DAY }, OWNER, () => c.t);
+  const cli = { kind: 'cli', operator: 'op' }; const deps = { db, now: () => c.t };
+  for (const b of ['x_pizza', 'tb']) await R.mutateRoster(deps, b, cli, { type: 'bootstrap_owner', uid: 'ownerX1', profile: { name: 'Dueña', email: 'd@x.hn' } });
+  await R.mutateRoster(deps, 'tb', { kind: 'owner', uid: 'ownerX1' }, { type: 'grant_manager', uid: 'mgrNo01', rids: ['tb_centro'] });
+  await R.mutateRoster(deps, 'tb', { kind: 'owner', uid: 'ownerX1' }, { type: 'update_manager', uid: 'mgrNo01', rids: ['tb_centro'], can_edit_menu: false, can_read_payouts: true });
+  c.t = T0;
+  return { c, db };
+}
+
+test('PA-BRAND-IDS-TWO: a payee whose branches span two brands the caller owns ⇒ brand_ids lists BOTH, sorted', async () => {
+  const { c, db } = await worldTwoBrands();
+  const r = await call(db, c, 'pagosAccessCore', 'ownerX1');
+  assert.strictEqual(r.status, 200, 'premise: the owner of both brands is admitted');
+  assert.deepStrictEqual(r.body.payees.map((p) => [p.payee_id, p.brand_ids]), [[PAYEE, ['tb', 'x_pizza']]], '🔴 PA-BRAND-IDS-TWO');   // kills_with: bids-first-only
+});
+
+test('PA-BRAND-IDS-ABSENT: a reader holding payouts on ONE of the payee\'s two brands never sees the other: the payee is absent (403 no_access), never a filtered brand list', async () => {
+  const { c, db } = await worldTwoBrands();
+  const r = await call(db, c, 'pagosAccessCore', 'mgrNo01');
+  assert.deepStrictEqual([r.status, r.body.error, r.body.payees], [403, 'no_access', undefined], '🔴 PA-BRAND-IDS-ABSENT');
+});
+
+test('PA-BRAND-IDS-PER-PAYEE: two payees ⇒ each carries ITS OWN admitted brand set — P keeps the brand of a branch that moved away (its money is still in P, PA-CROSS-BRAND), Q only the moved branch\'s; a payee listed from history carries that span\'s brands', async () => {
+  const { c, db } = await worldCross();   // tb_centro moved P → p_other inside W+1: P's admission still spans BOTH brands, p_other's only tb
+  const a1 = await call(db, c, 'pagosAccessCore', 'ownerX1');
+  assert.strictEqual(a1.status, 200);
+  const by1 = Object.fromEntries(a1.body.payees.map((p) => [p.payee_id, p.brand_ids]));
+  assert.deepStrictEqual(by1, { [PAYEE]: ['tb', 'x_pizza'], p_other: ['tb'] }, '🔴 PA-BRAND-IDS-PER-PAYEE');   // kills_with: bids-union
+  // x_pizza ALSO leaves P: P is listed only from its admitted history (listable → admittedSpans), with that span's brand set — the one brand_name reads
+  c.t += H; await MAPCORE.appendMap(db, { rid: 'x_pizza', payee: 'p_other', from: c.t + 2 * H }, OWNER, () => c.t); c.t += 3 * H;
+  const a2 = await call(db, c, 'pagosAccessCore', 'ownerX1');
+  const p = a2.body.payees.find((x) => x.payee_id === PAYEE);
+  assert.ok(p && Array.isArray(p.brand_ids) && p.brand_ids.length > 0, '🔴 PA-BRAND-IDS-HISTORY: a history-listed payee carries its span\'s brands');
+  assert.strictEqual(p.brand_name, { x_pizza: 'X. Pizza', tb: 'TB' }[p.brand_ids[0]], 'PA-BRAND-IDS-HISTORY: brand_name is the first of brand_ids (the same set)');
 });
 
 test('PA-REFUSE: no bearer ⇒ 401; a customer token ⇒ 403; a stranger ⇒ 403 no_access; a POST ⇒ 405', async () => {
