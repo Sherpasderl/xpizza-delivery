@@ -175,45 +175,64 @@ const cmp = (W, body, o) => quiet(async () => SH.compareRequest(inputOf(W, body,
 
   // ── F: the recorder ──
   {
+    const RL = require('./catalog/resolve-lines');
     const W = WORLDS['x_pizza/migrated']; const ser = carts(W)[1][1];
     const mkRes = () => { const calls = []; const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(b) { calls.push(['json', b]); return this; }, send(b) { calls.push(['send', b]); return this; }, end() { calls.push(['end']); return this; } }; res.calls = calls; return res; };
-    const run = (setup, respond = (res) => res.status(200).json({ ok: true })) => { const events = []; const res = mkRes(); const body = bodyOf(W, ser, { order_id: 'ord_F_1' });
+    // the handler's order: begin (it holds its tables) → resolveLines (the capture) → what it learns → the response
+    const run = ({ endpoint = 'createOrder', setup = () => {}, respond = (res) => res.status(200).json({ ok: true }), resolve = true, world = W, body: bodyIn = null } = {}) => {
+      const events = []; const res = mkRes(); const body = bodyIn || bodyOf(world, ser, { order_id: 'ord_F_1' });
       const order = []; const log = (name, json) => { order.push('event'); events.push([name, JSON.parse(json)]); };
-      const origJson = res.json; res.json = function j(b) { order.push('response'); return origJson.call(this, b); };
-      const rec = SH.begin(res, { endpoint: 'createOrder', restaurantId: W.rid, body, tables: W.tables, log }); setup(rec, res, body); respond(res); return { events, res, order, rec }; };
-    const a = run((rec) => { rec.set({ fulfillmentMs: WEEKDAY, gates: W.healthy, recipeStored: true }); rec.mark('placement'); });
+      const origJson = res.json; res.json = function j(x) { order.push('response'); return origJson.call(this, x); };
+      const rec = SH.begin(res, { endpoint, restaurantId: world.rid, body, tables: world.tables, log });
+      if (resolve) assert.strictEqual(RL.resolveLines(world.rid, body, world.tables).ok, true, 'premise: the lines resolve');
+      setup(rec, res, body); respond(res); return { events, res, order, rec, body }; };
+    const a = run({ setup: (rec) => { rec.set({ fulfillmentMs: WEEKDAY, gates: W.healthy, recipeStored: true }); rec.mark('placement'); } });
     assert.deepStrictEqual(a.events, [['pricing_mode_compare', { rid: 'x_pizza', endpoint: 'createOrder', class: 'placement', extras: true, recipe: true, order_id: 'ord_F_1', outcome: 'equal' }]], `🔴 REC-EVENT: one event, exactly these fields (${JSON.stringify(a.events)})`);
     assert.deepStrictEqual(a.order, ['event', 'response'], '🔴 REC-BEFORE-RESPONSE: the event is emitted before the response leaves (never on CPU after it)');
     a.res.json({ again: true }); a.res.end();
     assert.strictEqual(a.events.length, 1, '🔴 REC-ONCE: one event per request, whatever the handler calls afterwards');
-    assert.deepStrictEqual(run(() => {}).events[0][1].class, 'refusal', '🔴 REC-DEFAULT-REFUSAL: a request that was never marked is a refusal');
-    assert.deepStrictEqual(run((rec) => rec.mark('placement')).events[0][1].recipe, false, '🔴 REC-RECIPE: recipe is true only when the placement stored one');
-    assert.deepStrictEqual(run((rec) => { rec.set({ recipeStored: true }); rec.mark('replay'); }).events[0][1], { rid: 'x_pizza', endpoint: 'createOrder', class: 'replay', extras: true, recipe: false, order_id: 'ord_F_1', outcome: 'equal' }, '🔴 REC-REPLAY: a replay is its own class and never a recipe placement');
-    // through res.send and res.end too
-    for (const m of ['send', 'end']) assert.strictEqual(run(() => {}, (res) => res[m]('x')).events.length, 1, `🔴 REC-EVERY-EXIT: res.${m} emits`);
-    // of(res) reaches the same recorder; an unknown res gets a no-op
-    { const r = run(() => {}); assert.strictEqual(SH.of(r.res), r.rec); assert.doesNotThrow(() => { SH.of({}).set({ fulfillmentMs: 1 }); SH.of(null).mark('placement'); }); }
+    assert.deepStrictEqual(Object.keys(a.body), Object.keys(bodyOf(W, ser)), '🔴 REC-CAPTURE-HIDDEN: the capture adds no enumerable field to the request body');
+    assert.strictEqual(JSON.stringify(a.body), JSON.stringify(bodyOf(W, ser, { order_id: 'ord_F_1' })), '🔴 REC-CAPTURE-HIDDEN: the body serialises exactly as before');
+    // the class, read from the answer when this request did not create the order
+    const cls = (o) => { const e = run(o).events; return e.length ? e[0][1].class : null; };
+    assert.strictEqual(cls({}), 'replay', '🔴 REC-CLASS-REPLAY: an order endpoint answering 200 ok WITHOUT having created the order is a replay — never a placement');
+    assert.strictEqual(cls({ respond: (res) => res.status(202).json({ ok: true, in_progress: true }) }), 'replay');
+    assert.strictEqual(cls({ respond: (res) => res.status(400).json({ ok: false, error: 'weekend_only' }) }), 'refusal', '🔴 REC-CLASS-REFUSAL: a refused order');
+    assert.strictEqual(cls({ respond: (res) => res.status(503).json({ error: 'menu_updating' }) }), 'refusal');
+    assert.strictEqual(cls({ respond: (res) => res.status(200).json({ ok: false, error: 'x' }) }), 'refusal', '🔴 REC-CLASS-REFUSAL: a 200 { ok: false } is a refusal');
+    assert.strictEqual(cls({ endpoint: 'quoteOrder' }), 'quote', '🔴 REC-CLASS-QUOTE');
+    assert.strictEqual(cls({ endpoint: 'quoteRedemption', respond: (res) => res.status(200).json({ ok: false, error: 'pricing_unavailable' }) }), 'refusal', '🔴 REC-CLASS-QUOTE: a soft-failed quote is a refusal');
+    assert.strictEqual(run({ setup: (rec) => rec.mark('placement') }).events[0][1].recipe, false, '🔴 REC-RECIPE: recipe is true only when the placement stored one');
+    assert.strictEqual(run({ setup: (rec) => rec.set({ recipeStored: true }) }).events[0][1].recipe, false, '🔴 REC-RECIPE: a replay is never a recipe placement');
+    for (const m of ['send', 'end']) assert.strictEqual(run({ respond: (res) => res[m]('x') }).events.length, 1, `🔴 REC-EVERY-EXIT: res.${m} emits`);
+    assert.strictEqual(run({ resolve: false }).events.length, 0, '🔴 REC-NOT-PRICED: a request refused before its lines were resolved emits nothing');
+    { const r = run({}); assert.strictEqual(SH.of(r.res), r.rec); assert.doesNotThrow(() => { SH.of({}).set({ fulfillmentMs: 1 }); SH.of(null).mark('placement'); }); }
     // a second begin on the same response never double-wraps
     { const events = []; const res = mkRes(); const body = bodyOf(W, ser); const log = (nm, j) => events.push(JSON.parse(j));
-      SH.begin(res, { endpoint: 'createOrder', restaurantId: W.rid, body, tables: W.tables, log }); SH.begin(res, { endpoint: 'createOrder', restaurantId: W.rid, body, tables: W.tables, log }); res.json({});
+      SH.begin(res, { endpoint: 'createOrder', restaurantId: W.rid, body, tables: W.tables, log }); SH.begin(res, { endpoint: 'createOrder', restaurantId: W.rid, body, tables: W.tables, log }); RL.resolveLines(W.rid, body, W.tables); res.json({});
       assert.strictEqual(events.length, 1, '🔴 REC-ONE-RECORDER: a second begin on one response is ignored'); }
-    // no tables ⇒ never priced ⇒ no event
-    { const events = []; const res = mkRes(); SH.begin(res, { endpoint: 'createOrder', restaurantId: W.rid, body: bodyOf(W, ser), tables: null, log: (nm, j) => events.push(j) }); res.json({}); assert.strictEqual(events.length, 0, '🔴 REC-NOT-PRICED: no tables ⇒ no event'); }
+    // no tables ⇒ never priced ⇒ no event, and the response object is not even wrapped
+    { const events = []; const res = mkRes(); const j = res.json; SH.begin(res, { endpoint: 'createOrder', restaurantId: W.rid, body: bodyOf(W, ser), tables: null, log: (nm, x) => events.push(x) }); res.json({}); assert.deepStrictEqual([events.length, res.json === j], [0, true], '🔴 REC-NO-TABLES: no tables ⇒ no recorder'); }
+    // the FIRST resolution is the one compared (a handler that resolves twice)
+    { const body = bodyOf(W, ser); SH.captureAt(body); const first = JSON.stringify(SH.captureBody(body)); body.items.push(clone(body.items[0])); SH.captureAt(body);
+      const events = []; const res = mkRes(); SH.begin(res, { endpoint: 'createOrder', restaurantId: W.rid, body, tables: W.tables, log: (nm, x) => events.push(JSON.parse(x)) }); res.json({ ok: true });
+      assert.strictEqual(events.length, 1); assert.notStrictEqual(JSON.stringify(SH.captureBody(body)), first, 'premise: the body changed after its first resolution'); }
     // a failure inside the comparison is `failed`, the response is untouched; a throwing logger is swallowed
     { const bad = Object.create(W.tables, { restaurantId: { value: W.rid, enumerable: true }, extras: { value: W.tables.extras, enumerable: true }, menu: { get() { throw new Error('boom: secret detail'); }, enumerable: true } });   // the served metadata, a menu that throws when read
-      const events = []; const res = mkRes(); SH.begin(res, { endpoint: 'quoteOrder', restaurantId: W.rid, body: bodyOf(W, ser), tables: bad, log: (nm, j) => events.push(JSON.parse(j)) });
+      const events = []; const res = mkRes(); const body = bodyOf(W, ser); SH.begin(res, { endpoint: 'quoteOrder', restaurantId: W.rid, body, tables: bad, log: (nm, j) => events.push(JSON.parse(j)) }); SH.captureAt(body);
       res.status(200).json({ ok: true, total: 5 });
       assert.deepStrictEqual([events[0].outcome, res.calls], ['failed', [['json', { ok: true, total: 5 }]]], `🔴 REC-NEVER-AFFECTS: a throw inside the comparison is «failed» and the response is exactly the handler's (${JSON.stringify(events[0])})`);
       assert.ok(!/secret/.test(JSON.stringify(events[0])), '🔴 REC-NO-DETAIL: a failure carries a code-like token, never a message');
-      const res2 = mkRes(); SH.begin(res2, { endpoint: 'quoteOrder', restaurantId: W.rid, body: bodyOf(W, ser), tables: W.tables, log: () => { throw new Error('logger down'); } });
+      const res2 = mkRes(); const body2 = bodyOf(W, ser); SH.begin(res2, { endpoint: 'quoteOrder', restaurantId: W.rid, body: body2, tables: W.tables, log: () => { throw new Error('logger down'); } }); SH.captureAt(body2);
       assert.doesNotThrow(() => res2.json({ ok: true })); assert.deepStrictEqual(res2.calls, [['json', { ok: true }]], '🔴 REC-NEVER-AFFECTS: a throwing logger is swallowed'); }
     // nothing from the cart reaches the event — on a mismatch either
-    { const P = WORLDS['x_pizza/pre']; const events = []; const res = mkRes(); const body = bodyOf(P, carts(P)[1][1], { customer_name: 'Zeferino Quintanilla', customer_phone: '99887766' });
-      SH.begin(res, { endpoint: 'createOrder', restaurantId: P.rid, body, tables: P.tables, log: (nm, j) => events.push(j) }); res.json({});
+    { const P = WORLDS['x_pizza/pre']; const body = bodyOf(P, carts(P)[1][1], { customer_name: 'Zeferino Quintanilla', customer_phone: '99887766' });
+      const r = run({ world: P, body }); const raw = JSON.stringify(r.events[0][1]);
+      assert.strictEqual(r.events[0][1].outcome, 'mismatch');
       const leak = [...new Set(body.items.flatMap((it) => [it.name, it.item_key, ...(it.extras || []).map((e) => e.name)]).filter(Boolean)), 'Zeferino', '99887766', body.items_text.slice(0, 12)];
-      for (const s of leak) assert.ok(!events[0].includes(s), `🔴 REC-NOTHING-PERSONAL: the event never carries «${s.slice(0, 6)}…»`);
-      assert.deepStrictEqual(Object.keys(JSON.parse(events[0])).sort(), ['class', 'endpoint', 'extras', 'order_id', 'outcome', 'path', 'recipe', 'rid'], '🔴 REC-FIELDS: a mismatch adds only `path`'); }
-    ok('the recorder: one event per request before the response, class / extras / recipe / order_id as specified, every exit, never throws, never carries cart or customer data');
+      for (const x of leak) assert.ok(!raw.includes(x), `🔴 REC-NOTHING-PERSONAL: the event never carries «${x.slice(0, 6)}…»`);
+      assert.deepStrictEqual(Object.keys(r.events[0][1]).sort(), ['class', 'endpoint', 'extras', 'order_id', 'outcome', 'path', 'recipe', 'rid'], '🔴 REC-FIELDS: a mismatch adds only `path`'); }
+    ok('the recorder: one event per priced request before the response; placement only when marked, else replay / quote / refusal from the answer; every exit; never throws; never carries cart or customer data');
   }
   FINISHED = true;
   console.log(`\npricing-shadow: OK (${n})`);

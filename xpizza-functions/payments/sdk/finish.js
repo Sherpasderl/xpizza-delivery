@@ -101,6 +101,7 @@ async function finishSdk(deps, c) {
   const order = await C.readOrder(deps.db, c.orderId);
   const answer = await answerOrder(deps, c.orderId, order, { attempt_id: c.attemptId });
   if (await resolvedOrder(deps, c.orderId)) await SUB.releaseSubject(deps, subject, c.orderId);
+  if (answer && typeof answer === 'object' && !reused) Object.defineProperty(answer, 'createdOrder', { value: true, enumerable: false });   // B5 commit A: THIS request created the order (the create-once txn saw none) — read only by the pricing shadow's class; hidden, so the answer's bytes are unchanged
   return answer;
 }
 module.exports = { finishSdk };

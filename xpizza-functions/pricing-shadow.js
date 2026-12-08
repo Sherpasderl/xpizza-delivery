@@ -26,6 +26,7 @@ const WP = require('./catalog/weekend-policy');
 const STAMP = MP.PRICING_KEY_STAMP;
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
+const CAPTURE = Symbol.for('xpizza.b5.shadowCapture'); const OWN_COPY = Object.freeze({ own: true });
 // ── capture: the request as the handler held it right before line resolution ──────────────────────────────────────────────
 // A JSON copy drops symbols, so the stamps an EARLIER step wrote (the grace-key resolution) are recorded beside it and
 // re-applied to each run's own copy — both runs then start from exactly what the handler's line resolution started from.
@@ -36,6 +37,7 @@ function captureBody(body) {
 }
 function ownCopy(captured) {
   const body = JSON.parse(captured.json);
+  if (isObj(body)) Object.defineProperty(body, CAPTURE, { value: OWN_COPY, enumerable: false });   // a run's own copy is never captured again
   const items = Array.isArray(body && body.items) ? body.items : [];
   captured.stamps.forEach((st, i) => {
     const it = items[i]; if (!st || !isObj(it)) return;
@@ -44,6 +46,14 @@ function ownCopy(captured) {
   });
   return body;
 }
+
+// Called by resolveLines (catalog/resolve-lines.js) on entry — the ONE point every priced request passes, after any earlier
+// stamping step and before its own. The capture rides the request's body as a hidden symbol; the first one wins (a handler that
+// resolves twice is compared from its first resolution). Never throws.
+function captureAt(body) {
+  try { if (isObj(body) && body[CAPTURE] === undefined) Object.defineProperty(body, CAPTURE, { value: captureBody(body), enumerable: false }); } catch (_) { /* a frozen body: no capture, no event */ }
+}
+const capturedOf = (body) => { const c = isObj(body) ? body[CAPTURE] : undefined; return c && c !== OWN_COPY ? c : null; };
 
 // ── the tables the NEW resolution prices with ─────────────────────────────────────────────────────────────────────────────
 // ⇒ { tables, pair } | { missing: why }.  The prices, labels and metadata are the served ones; only the pair is added.
@@ -143,10 +153,15 @@ function compareRequest(input) {
 }
 
 // ── the request-scoped recorder ───────────────────────────────────────────────────────────────────────────────────────────
-// begin(res, { endpoint, restaurantId, body, tables }) at the point the handler resolves its lines; set({...}) as the handler
-// learns more (fulfillmentMs + gates, redemption, recipeStored); mark(cls) on the paths that are not a refusal. The event is
-// emitted ONCE, synchronously, by the first of res.json / res.send / res.end — before the response leaves, so the comparison
-// never depends on CPU after the response. A request that never reached begin() emits nothing (it was never priced).
+// begin(res, { endpoint, restaurantId, body, tables }) once the handler holds its tables; the request is CAPTURED when its
+// lines are resolved (captureAt); set({...}) as the handler learns more (fulfillmentMs, gates, recipeStored, redemption);
+// mark('placement') where THIS request created the order. The event is emitted ONCE, synchronously, by the first of
+// res.json / res.send / res.end — before the response leaves, so the comparison never depends on CPU after the response.
+// A request that never reached line resolution emits nothing (it was never priced).
+// The CLASS: a marked placement is `placement`. Otherwise it is read from the response the handler is about to send —
+//   a quote endpoint: `quote` when the answer is 2xx and not { ok: false }, else `refusal`;
+//   an order endpoint: `replay` when the answer is 2xx and not { ok: false } (an idempotent retry, a reused or in-progress
+//   checkout — answered from the existing order), else `refusal`.
 const RECORDERS = new WeakMap();
 const NOOP = Object.freeze({ set() {}, mark() {} });
 const hasExtras = (body) => Array.isArray(body && body.items) && body.items.some((it) => isObj(it) && Array.isArray(it.extras) && it.extras.length > 0);
@@ -154,27 +169,32 @@ const hasExtras = (body) => Array.isArray(body && body.items) && body.items.some
 function begin(res, { endpoint, restaurantId, body, tables, log = console.log }) {
   try {
     if (!res || typeof res !== 'object' || RECORDERS.has(res) || !tables) return NOOP;
-    const state = { cls: 'refusal', recipeStored: false,
-      input: { restaurantId, tables, captured: captureBody(body), fulfillmentMs: undefined, gates: null, redemption: null, summaryRedemption: null } };
-    const extras = hasExtras(body);
+    const quote = endpoint === 'quoteOrder' || endpoint === 'quoteRedemption';
+    const state = { cls: null, recipeStored: false,
+      input: { restaurantId, tables, captured: null, fulfillmentMs: undefined, gates: null, redemption: null, summaryRedemption: null } };
     const orderId = typeof (body && body.order_id) === 'string' ? body.order_id.slice(0, 64) : null;
     let done = false;
-    const emit = () => {
+    const emit = (answer) => {
       if (done) return; done = true;
       try {
+        const captured = capturedOf(body); if (!captured) return;   // its lines were never resolved: not a priced request
+        state.input.captured = captured;
+        const extras = hasExtras(JSON.parse(captured.json));
+        const okAnswer = Number(res.statusCode || 200) < 300 && !(isObj(answer) && answer.ok === false);
+        const cls = state.cls === 'placement' ? 'placement' : (okAnswer ? (quote ? 'quote' : 'replay') : 'refusal');
         const r = compareRequest(state.input);
-        log('pricing_mode_compare', JSON.stringify({ rid: typeof restaurantId === 'string' ? restaurantId.slice(0, 64) : null, endpoint, class: state.cls, extras,
-          recipe: state.cls === 'placement' && state.recipeStored === true && r.outcome === 'equal', order_id: orderId, outcome: r.outcome, ...(r.path ? { path: r.path } : {}) }));
+        log('pricing_mode_compare', JSON.stringify({ rid: typeof restaurantId === 'string' ? restaurantId.slice(0, 64) : null, endpoint, class: cls, extras,
+          recipe: cls === 'placement' && state.recipeStored === true && r.outcome === 'equal', order_id: orderId, outcome: r.outcome, ...(r.path ? { path: r.path } : {}) }));
       } catch (_) { /* the shadow never affects the request */ }
     };
     for (const m of ['json', 'send', 'end']) {
       if (typeof res[m] !== 'function') continue;
       const orig = res[m];
-      res[m] = function shadowed(...args) { emit(); return orig.apply(this, args); };
+      res[m] = function shadowed(...args) { emit(m === 'json' ? args[0] : undefined); return orig.apply(this, args); };
     }
     const rec = {
       set(more) { try { if (isObj(more)) for (const k of ['fulfillmentMs', 'gates', 'redemption', 'summaryRedemption']) if (k in more) state.input[k] = more[k]; if (isObj(more) && more.recipeStored === true) state.recipeStored = true; } catch (_) { /* never */ } },
-      mark(cls) { if (cls === 'placement' || cls === 'quote' || cls === 'replay' || cls === 'refusal') state.cls = cls; },
+      mark(cls) { if (cls === 'placement') state.cls = cls; },
     };
     RECORDERS.set(res, rec);
     return rec;
@@ -182,4 +202,4 @@ function begin(res, { endpoint, restaurantId, body, tables, log = console.log })
 }
 const of = (res) => (res && typeof res === 'object' && RECORDERS.get(res)) || NOOP;
 
-module.exports = { begin, of, compareRequest, pricedResultOf, newTablesOf, newWeekendPolicy, firstDiff, captureBody, ownCopy };
+module.exports = { begin, of, captureAt, compareRequest, pricedResultOf, newTablesOf, newWeekendPolicy, firstDiff, captureBody, ownCopy };
