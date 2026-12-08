@@ -164,6 +164,32 @@ function keyModeField(value, where) {
   return { keyMode: value };
 }
 
+// B5 — the rest of the pricing metadata, as ONE bundle beside the key mode (`meta`), present only when there is something
+// to carry: the version RECORD's extras_model and weekend_policy (the published wrapper, catalog/weekend-policy.js), and the
+// profile's pair (pricing_key_mode + pricing_extras_model) for a version published before those fields existed. A malformed
+// record value is REFUSED, exactly as a malformed key_mode is — a corrupt value is never cached or served.
+const PM = require('./pricing-meta'); const WP = require('./weekend-policy');
+function recordMeta(record, where) {
+  const out = {};
+  if (record.extras_model !== undefined && record.extras_model !== null) {
+    if (!PM.MODELS.includes(record.extras_model)) throw new Error(`extras_model_invalid: ${where} — ${JSON.stringify(record.extras_model).slice(0, 40)}`);
+    out.extras_model = record.extras_model;
+  }
+  if (record.weekend_policy !== undefined && record.weekend_policy !== null) {
+    if (!WP.readPublished(record.weekend_policy)) throw new Error(`weekend_policy_invalid: ${where}`);
+    out.weekend_policy = record.weekend_policy;
+  }
+  return out;
+}
+// the profile's pair: only a COMPLETE one is carried (the mode alone is today's pricing_key_mode and stays where it is)
+function profileMeta(profile, where, { strict }) {
+  const p = profile && typeof profile === 'object' ? profile : {};
+  if (p.pricing_extras_model === undefined || p.pricing_extras_model === null) return {};
+  if (!PM.MODELS.includes(p.pricing_extras_model)) { if (strict) throw new Error(`extras_model_invalid: ${where} — ${JSON.stringify(p.pricing_extras_model).slice(0, 40)}`); return {}; }
+  return { profile: { ...(p.pricing_key_mode == null ? {} : { pricing_key_mode: p.pricing_key_mode }), pricing_extras_model: p.pricing_extras_model } };
+}
+const metaField = (meta) => (Object.keys(meta).length ? { meta } : {});
+
 // ── Read a specific IMMUTABLE version's pricing docs + VERIFY completeness ───────────────────────
 async function readVersionDocs(db, restaurantId, versionId) {
   const vref = db.collection('restaurants').doc(restaurantId).collection('versions').doc(versionId);
@@ -182,7 +208,7 @@ async function readVersionDocs(db, restaurantId, versionId) {
   // payload from here, and without it a rollback would emit an ordinal-less fallback on exactly the
   // path where a coherent fallback matters most. Read-side (2b) treats an ABSENT seq as too-stale,
   // never as distance-zero, so a pre-ordinal mirror can never read as perfectly fresh.
-  return { itemDocs, extraDocs, seq: record.seq, ...keyModeField(record.key_mode, where), ...(itemLabels ? { itemLabels } : {}) };
+  return { itemDocs, extraDocs, seq: record.seq, ...keyModeField(record.key_mode, where), ...(itemLabels ? { itemLabels } : {}), ...metaField(recordMeta(record, where)) };
 }
 
 // ── The FLAT layout (un-migrated restaurant) — byte-identical to the pre-1c-b2 reader ────────────
@@ -191,7 +217,7 @@ async function readFlatDocs(db, restaurantId) {
   const [profile, items, extras] = await Promise.all([rref.get(), rref.collection('menu_items').get(), rref.collection('extras').get()]);
   if (!profile.exists) throw new Error(`restaurant_not_found: ${restaurantId}`);   // not-found ≠ empty
   if (items.empty) throw new Error(`catalog_empty: ${restaurantId}`);              // known restaurant, no menu items
-  return { itemDocs: mapDocs(items, restaurantId), extraDocs: mapDocs(extras, restaurantId), ...keyModeField((profile.data() || {}).pricing_key_mode, restaurantId), ...(labelsFromSnap(items) ? { itemLabels: labelsFromSnap(items) } : {}) };
+  return { itemDocs: mapDocs(items, restaurantId), extraDocs: mapDocs(extras, restaurantId), ...keyModeField((profile.data() || {}).pricing_key_mode, restaurantId), ...(labelsFromSnap(items) ? { itemLabels: labelsFromSnap(items) } : {}), ...metaField(profileMeta(profile.data(), restaurantId, { strict: true })) };
 }
 
 // The pricing reader. Resolves the pointer, then reads+verifies the pointed version; falls back to the
@@ -202,12 +228,15 @@ async function getRestaurantDocs(db, restaurantId) {
   const versionId = await getActiveVersionId(db, restaurantId);   // throws on malformed / read error
   if (versionId == null) {
     const flat = await readFlatDocs(db, restaurantId);            // clean-absent → flat (throws if flat also absent)
-    return { versionId: null, seq: null, itemDocs: flat.itemDocs, extraDocs: flat.extraDocs, ...keyModeField(flat.keyMode, restaurantId), ...(flat.itemLabels ? { itemLabels: flat.itemLabels } : {}) };   // 2b: flat layout has no version/ordinal
+    return { versionId: null, seq: null, itemDocs: flat.itemDocs, extraDocs: flat.extraDocs, ...keyModeField(flat.keyMode, restaurantId), ...(flat.itemLabels ? { itemLabels: flat.itemLabels } : {}), ...(flat.meta ? { meta: flat.meta } : {}) };   // 2b: flat layout has no version/ordinal
   }
-  const { itemDocs, extraDocs, seq, keyMode, itemLabels } = await readVersionDocs(db, restaurantId, versionId);   // throws on version-missing / completeness fail
+  // B5: the profile document is read BESIDE the version (in parallel — no added latency), for a version published before the
+  // pair existed. It can never fail or alter the read: prices do not depend on it, so any error or malformed value is «no profile pair».
+  const profileP = Promise.resolve().then(() => db.collection('restaurants').doc(restaurantId).get()).then((s) => profileMeta(s && s.exists ? s.data() : null, restaurantId, { strict: false })).catch(() => ({}));
+  const { itemDocs, extraDocs, seq, keyMode, itemLabels, meta: recMeta } = await readVersionDocs(db, restaurantId, versionId);   // throws on version-missing / completeness fail
   // 2b: `seq` rides along so the resolver can learn WHICH ordinal it served. Additive — every existing
   // consumer destructures only itemDocs/extraDocs and is byte-unchanged.
-  return { versionId, seq, itemDocs, extraDocs, ...keyModeField(keyMode, restaurantId), ...(itemLabels ? { itemLabels } : {}) };
+  return { versionId, seq, itemDocs, extraDocs, ...keyModeField(keyMode, restaurantId), ...(itemLabels ? { itemLabels } : {}), ...metaField({ ...(recMeta || {}), ...(await profileP) }) };
 }
 
 /* 🔴 ONE INTERPRETATION SITE — BY CONVENTION, ENFORCED, BUT NOT BY CONSTRUCTION. Saying it precisely

@@ -28,6 +28,9 @@ function makeRtdbMirror(rtdb) {
       extras: enc.extras,
       at: Date.now(),        // wall-clock stamp for staleness triage; the VERSION is the authority
       ...(enc.key_encoding ? { key_encoding: enc.key_encoding } : {}), ...(payload.keyMode == null ? {} : { key_mode: payload.keyMode }), ...(enc.labels ? { labels: enc.labels } : {}),   // S0: + the version's key mode, only when it has one
+      // B5: + the extras model and the weekend policy IN ITS WRAPPER ({ authored, keys }) — the database drops an empty list, and
+      // the wrapper is what keeps «authored, none» apart from «absent» (catalog/weekend-policy.js). Only when the version has them.
+      ...(payload.extrasModel == null ? {} : { extras_model: payload.extrasModel }), ...(payload.weekendPolicy == null ? {} : { weekend_policy: payload.weekendPolicy }),
     });
   };
 }

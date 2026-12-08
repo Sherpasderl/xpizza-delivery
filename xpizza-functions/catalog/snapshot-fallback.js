@@ -49,7 +49,15 @@ const pricesOk = (t) => !!t && typeof t === 'object' && !Array.isArray(t)
 
 // A mirror payload is usable only if it is fully self-describing (an ordinal) AND its tables are sound.
 function mirrorUsable(m) {
-  return !!m && Number.isInteger(m.seq) && pricesOk(m.menu) && pricesOk(m.extras) && (m.key_mode === undefined || m.key_mode === 'id' || m.key_mode === 'name');
+  return !!m && Number.isInteger(m.seq) && pricesOk(m.menu) && pricesOk(m.extras) && (m.key_mode === undefined || m.key_mode === 'id' || m.key_mode === 'name')
+    // B5: a model or a weekend policy the mirror carries must be well formed — a malformed one is an unusable mirror, never a guess
+    && (m.extras_model === undefined || require('./pricing-meta').MODELS.includes(m.extras_model))
+    && (m.weekend_policy === undefined || !!require('./weekend-policy').readPublished(m.weekend_policy));
+}
+// B5: the mirror's own pricing metadata, as the bundle the tables carry (absent ⇒ undefined ⇒ today's tables)
+function mirrorMeta(m) {
+  const meta = { ...(m.extras_model === undefined ? {} : { extras_model: m.extras_model }), ...(m.weekend_policy === undefined ? {} : { weekend_policy: m.weekend_policy }) };
+  return Object.keys(meta).length ? meta : undefined;
 }
 
 // createSnapshotFallback({ mirrorReader, alarm, K, deadlineMs })
@@ -85,12 +93,12 @@ function createSnapshotFallback({ mirrorReader, alarm, K = DEFAULT_K, deadlineMs
     _lastWarm.set(rid, t);
     console.log('pricing_ladder_warm', JSON.stringify({ restaurantId: rid, version: rec.versionId, seq: rec.seq, items: Object.keys(rec.menu || {}).length }));
   }
-  function recordGood(rid, { versionId, seq, menu, extras, keyMode, labels }) {
+  function recordGood(rid, { versionId, seq, menu, extras, keyMode, labels, meta }) {
     // Symmetry with the mirror rung: never remember a table the ladder would refuse to serve, so rung 1
     // cannot hand out something rung 2 would have rejected. A served happy-path table cannot be corrupt
     // today (the reader and the 1a guard already reject one) — the ladder simply does not depend on that.
     if (!pricesOk(menu) || !pricesOk(extras)) return;
-    const rec = { versionId: versionId || null, seq: Number.isInteger(seq) ? seq : null, menu, extras, ...(keyMode === 'id' || keyMode === 'name' ? { keyMode } : {}), labels: labels && typeof labels === 'object' ? labels : null };
+    const rec = { versionId: versionId || null, seq: Number.isInteger(seq) ? seq : null, menu, extras, ...(keyMode === 'id' || keyMode === 'name' ? { keyMode } : {}), labels: labels && typeof labels === 'object' ? labels : null, ...(meta && typeof meta === 'object' ? { meta } : {}) };
     lastGood.set(rid, rec);
     if (Number.isInteger(seq)) recordActive(rid, versionId, seq);
     try { warmSignal(rid, rec); } catch (_) { /* observability must never break pricing */ }
@@ -100,7 +108,7 @@ function createSnapshotFallback({ mirrorReader, alarm, K = DEFAULT_K, deadlineMs
     // ── Rung 1: in-memory last-good. By construction its seq ≥ any older mirror's, so no check needed.
     const good = lastGood.get(rid);
     if (good) {
-      return { source: 'last_good', versionId: good.versionId, seq: good.seq, menu: good.menu, extras: good.extras, keyMode: good.keyMode, labels: good.labels || null };
+      return { source: 'last_good', versionId: good.versionId, seq: good.seq, menu: good.menu, extras: good.extras, keyMode: good.keyMode, labels: good.labels || null, meta: good.meta };
     }
 
     // ── Rung 2: the RTDB mirror, version-checked. Bounded — a hung RTDB must not hang an order.
@@ -116,7 +124,7 @@ function createSnapshotFallback({ mirrorReader, alarm, K = DEFAULT_K, deadlineMs
       if (known && Number.isInteger(known.seq)) {
         const distance = known.seq - mirror.seq;
         if (distance <= K) {
-          return { source: 'mirror', versionId: mirror.version || null, seq: mirror.seq, menu: mirror.menu, extras: mirror.extras, keyMode: mirror.key_mode, labels: mirror.labels && typeof mirror.labels === 'object' ? mirror.labels : null };
+          return { source: 'mirror', versionId: mirror.version || null, seq: mirror.seq, menu: mirror.menu, extras: mirror.extras, keyMode: mirror.key_mode, labels: mirror.labels && typeof mirror.labels === 'object' ? mirror.labels : null, meta: mirrorMeta(mirror) };
         }
         fire('catalog_mirror_too_stale', { restaurantId: rid, activeSeq: known.seq, mirrorSeq: mirror.seq, distance, K });
       } else {
@@ -124,7 +132,7 @@ function createSnapshotFallback({ mirrorReader, alarm, K = DEFAULT_K, deadlineMs
         // mirror's self-described ordinal is all we have. Serve it as the bounded disaster fallback and
         // say so loudly — this is the one rung that serves without a second opinion.
         fire('catalog_served_from_mirror_cold', { restaurantId: rid, version: mirror.version || null, seq: mirror.seq });
-        return { source: 'mirror_cold', versionId: mirror.version || null, seq: mirror.seq, menu: mirror.menu, extras: mirror.extras, keyMode: mirror.key_mode, labels: mirror.labels && typeof mirror.labels === 'object' ? mirror.labels : null };
+        return { source: 'mirror_cold', versionId: mirror.version || null, seq: mirror.seq, menu: mirror.menu, extras: mirror.extras, keyMode: mirror.key_mode, labels: mirror.labels && typeof mirror.labels === 'object' ? mirror.labels : null, meta: mirrorMeta(mirror) };
       }
     } else if (mirror) {
       // Present but not self-describing — an ordinal-less (pre-2b-pre) or malformed mirror.
