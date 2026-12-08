@@ -56,7 +56,7 @@ const fs = admin.firestore();
 // handlers' admin is another installed copy, and a transform built by one copy cannot be written through the other. Same
 // emulators, same project, same database — two clients of one store. On a tip run both are the same module.
 const tipAdmin = require(require.resolve('firebase-admin', { paths: [path.join(__dirname, '..')] }));
-if (tipAdmin !== admin && !tipAdmin.apps.length) tipAdmin.initializeApp({ ...admin.app().options });
+if (tipAdmin !== admin && !tipAdmin.apps.length) require(path.join(__dirname, '..', 'lib', 'admin.js'));   // the tip's own initializer: its emulator-endpoint guard, then its default app — exactly as its handlers start
 const tipFs = tipAdmin === admin ? fs : tipAdmin.firestore(); const tipRtdb = tipAdmin === admin ? rtdb : tipAdmin.database();
 const { adaptMenu } = require(path.join(ROOT, 'customer-app/capp-menu.js'));
 const { createCart } = require(path.join(ROOT, 'customer-app/capp-cart.js'));
