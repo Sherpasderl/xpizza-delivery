@@ -199,12 +199,12 @@ async function captureState(state) {
     }
     // the weekend rule: a weekend-only dish and a plain one, scheduled for a weekday and for a weekend day, cash and card
     {
-      const wk = m.dishes.find((d) => !d.launcher && m.weekendOnlyCats.has(String(d.cat)) && !m.pickupOnlyCats.has(String(d.cat)));
+      const wk = m.dishes.find((d) => !d.launcher && m.weekendOnlyCats.has(String(d.cat)));   // where the weekend-only category is pickup-only too, the order is a pickup
       const dishes = [['plain', orderableDish(m)], ...(wk ? [['weekend-only', wk]] : [])];
       for (const [dl, d] of dishes) for (const [wl, when] of [['weekday', WEEKDAY_AT], ['weekend', WEEKEND_AT]]) for (const method of ['cash', 'online']) {
         const cart = createCart(m); cart.inc(d.key); const s = serialize(cart, m);
         await clean();
-        const b = bodyOf(rid, method, s.items, s.items_text, { scheduled_for: when });
+        const b = bodyOf(rid, method, s.items, s.items_text, { scheduled_for: when, ...(m.pickupOnlyCats.has(String(d.cat)) ? { order_type: 'pickup' } : {}) });
         out.cells[`${rid} | ${dl} scheduled ${wl} | ${method}`] = { res: await post(method === 'cash' ? app.createOrder : app.chargeOnlineOrder, b), ...(await stored(b.order_id)) };
       }
       // the SAME order sent twice: the second answer is a replay, never a second placement
