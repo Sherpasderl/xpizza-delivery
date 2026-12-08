@@ -37,7 +37,7 @@ const TIP = path.join(__dirname, '..');   // this tip's own tools drive the DATA
 
 stub('whatsapp', (r) => ({ ...r, isEnabledForRestaurant: async () => false, sendMessage: async () => ({ ok: true }) }));
 stub('pixelpay-hosted', (r) => ({ ...r, createHostedCharge: async (q) => { CHARGED.push(Number(q.amountLempiras)); return { ok: true, url: `https://pay.test/${q.pixelpayOrderId}` }; } }));
-{ const p = require.resolve('firebase-admin/auth', { paths: [FN] }); const real = require(p); require.cache[p] = { id: p, filename: p, loaded: true, children: [], paths: [], exports: { ...real, getAuth: () => ({ verifyIdToken: async (t) => ({ uid: String(t), customer: true }) }) } }; }
+{ const p = require.resolve('firebase-admin/auth', { paths: [FN] }); const real = require(p); require.cache[p] = { id: p, filename: p, loaded: true, children: [], paths: [], exports: { ...real, getAuth: () => ({ verifyIdToken: async (t) => (String(t).startsWith('admin') ? { uid: String(t) } : { uid: String(t), customer: true }) }) } }; }
 
 // the SDK order endpoint's PSP: the contract fake behind the REAL adapter (the harness of test/delivery-pin-sdk.emulator.test.js)
 const { makeAdapter } = req('payments/sdk/psp-adapter'); const { makeFakePsp } = req('payments/sdk/fake-adapter');
@@ -86,8 +86,7 @@ const HOURS = { sun: OPENH, mon: OPENH, tue: OPENH, wed: OPENH, thu: OPENH, fri:
 const HUB = { lat: 14.1, lng: -87.2 };
 const PIN = { lat: HUB.lat + 1 / 111.195, lng: HUB.lng };
 const UID = 'u_b5';
-const REWARD = { x_pizza: { type: 'free_pizza_choice', item_id: 'Margherita', name: 'Margherita' }, la_musa: { type: 'points_ala_carte', items: [{ id: 'rice_white', qty: 2, name: 'Arroz Blanco' }] } };
-const BALANCE = { x_pizza: 8, la_musa: 400 };
+const BALANCE = { x_pizza: 8, la_musa: 20000 };   // enough for the first reward each page's picker offers
 const PROFILE_MODE = { x_pizza: 'name', la_musa: 'id' }; const EXTRAS_MODEL = { x_pizza: 'count_once', la_musa: 'qty' };
 function nextDay(dow) {
   const now = Date.now();
@@ -102,7 +101,8 @@ function nextDay(dow) {
   throw new Error(`no ${dow} within the horizon`);
 }
 const WEEKDAY_AT = nextDay(3); const WEEKEND_AT = nextDay(6);
-let PH = 0; let OID = 0;
+let PH = 0; let OID = 0; let MEM = 0;
+const member = () => ({ 'x-firebase-id-token': `b5m_${MEM += 1}` });   // the app's member transport header (capp-api headersFor); one member per cell
 const clean = async () => { await rtdb.ref('rate_limits').remove(); await rtdb.ref('recent_order_content').remove(); };
 const MENU = {}; const ENV = {};
 async function serve(rid) {
@@ -125,7 +125,7 @@ function carts(rid) {
 }
 // WHOLE bodies from the app's REAL builders (PLAN r4 §8): capp-checkout's orderBody / quoteBody over a checkout flow — so entry_mode
 // and every other field the app sends reach the handlers. `extra` carries only what the app's send step adds AFTER orderBody (the quote
-// token and its ceiling) and, for the reward cells, the redemption (its payload is the constant above — no app writer emits one).
+// token and its ceiling) — nothing else. (A redemption has one writer, the order form: the reward cells below send the form's own order.)
 const CK = require(path.join(ROOT, 'customer-app/capp-checkout.js'));
 const flowOf = (method, o = {}) => ({ mode: o.order_type || 'delivery', pin: { ...PIN, confirmed: true }, name: 'B5 Pair', phone: `9966${String(PH += 1).padStart(4, '0')}`, notes: '',
   pay: method, details: 'portón', email: 'km@example.com', time: o.scheduled_for ? 'schedule' : 'asap', ...(o.scheduled_for ? { slot: o.scheduled_for } : {}) });
@@ -152,20 +152,32 @@ function get(handler, urlPath) {
   });
 }
 let HARNESS = null;
-async function oldBody(rid, build) {
+async function oldBody(rid, build, { method = 'cash', redeem = false } = {}) {
   if (!HARNESS) HARNESS = { cap: await import(path.join(ROOT, 'xpizza-functions/contract/capp/capture.mjs')), fh: await import(path.join(ROOT, 'form-harness.mjs')) };
   const { w } = await HARNESS.cap.boot(rid === 'x_pizza' ? 'xpizza-orders' : 'la-musa-orders', ENV[rid]);
   try {
     await build(w, HARNESS.fh.settle);
     w.document.getElementById('cname').value = 'B5 Pair'; w.document.getElementById('cphone').value = `9966${String(PH += 1).padStart(4, '0')}`;
     { const d = w.document.getElementById('address-details'); if (d) d.value = 'portón'; }
-    w.eval(`lat = ${PIN.lat}; lng = ${PIN.lng}; selectedPayment = 'cash'; orderType = 'delivery';`);
+    w.eval(`lat = ${PIN.lat}; lng = ${PIN.lng}; selectedPayment = '${method}'; orderType = 'delivery';`);
+    { const e = w.document.getElementById('cemail'); if (e) e.value = 'km@example.com'; }
+    let quoteItems = null;
+    if (redeem) {
+      // the reward, from the page's REAL picker catalog, in the shape the page's account module commits (account.js rkCommit) and
+      // handed to that module — so the order's `redeem` is what its own getRedeemPayload returns at buildOrder (the accepted scope
+      // of test/s3-rewards-endpoints.emulator.test.js: the picker's click-through needs a signed-in session the harness has not)
+      const row = w.buildRedeemCatalog()[0]; assert.ok(row && row.key, `premise ${rid}: the page's reward picker offers a reward`);
+      w.__ACCOUNT.restoreRedeem(rid === 'x_pizza' ? { type: 'free_pizza_choice', item_id: row.key, name: row.name } : { type: 'points_ala_carte', items: [{ id: row.key, qty: 1, name: row.name }] }, null, null);
+      assert.ok(w.__ACCOUNT.getRedeemPayload(), `premise ${rid}: the page holds the reward`);
+      quoteItems = JSON.parse(JSON.stringify(w.redeemCartItems()));
+    }
     assert.strictEqual(w.buildOrder(), true, 'premise: the live page built the order');
     // the page's COMPLETE order object (r4 §8), with the customer's fields typed into the page. Two leaves are replaced, both minted by
     // the page per load and opaque to the handlers: the random order id and the client clock's timestamp.
     const b = JSON.parse(JSON.stringify(w.eval('currentOrder')));
-    assert.ok(b.customer_name && b.customer_phone && b.payment_method === 'cash' && Array.isArray(b.items) && b.items.length, `premise: the page's order is complete (${Object.keys(b).join(',')})`);
-    return { ...b, order_id: `b5_${rid}_form_${OID += 1}`, timestamp: '2026-12-07T00:00:00.000Z' };
+    assert.ok(b.customer_name && b.customer_phone && b.payment_method === method && Array.isArray(b.items) && b.items.length && (!redeem || b.redeem), `premise: the page's order is complete (${Object.keys(b).join(',')})`);
+    const order = { ...b, order_id: `b5_${rid}_form_${OID += 1}`, timestamp: '2026-12-07T00:00:00.000Z' };
+    return redeem ? { order, quoteItems } : order;
   } finally { HARNESS.fh.closeAll(); }
 }
 async function stored(orderId) {
@@ -176,7 +188,7 @@ async function stored(orderId) {
 }
 
 async function seed(state) {
-  await wipe(); PH = 0; OID = 0; CHARGED.length = 0;
+  await wipe(); PH = 0; OID = 0; MEM = 0; CHARGED.length = 0;
   const versions = {};
   for (const rid of ['x_pizza', 'la_musa']) {
     await fs.collection('restaurants').doc(rid).set({ name: rid, pricing_key_mode: PROFILE_MODE[rid], active: true, schema_version: 2 });
@@ -232,14 +244,19 @@ async function captureState(state) {
     for (const [label, cart] of carts(rid)) {
       const s = serialize(cart, m);
       await clean();
-      const q = withTokenFields(await post(app.quoteOrder, quoteBodyOf(rid, s.items)));
+      const mq = member();   // the same member quotes and pays by card: the token binds the customer
+      const q = withTokenFields(await post(app.quoteOrder, quoteBodyOf(rid, s.items), mq));
       out.cells[`${rid} | ${label} | quoteOrder`] = q;
       await clean();
       const cb = bodyOf(rid, 'cash', s.items, s.items_text);
-      out.cells[`${rid} | ${label} | cash`] = { res: await post(app.createOrder, cb), ...(await stored(cb.order_id)) };
+      out.cells[`${rid} | ${label} | cash`] = { res: await post(app.createOrder, cb, member()), ...(await stored(cb.order_id)) };
       await clean();
       const kb = bodyOf(rid, 'online', s.items, s.items_text, q.json && q.json.quote_token ? { quote_token: q.json.quote_token, expected_net_cents: q.json.net_total_cents } : {});
-      out.cells[`${rid} | ${label} | card`] = { res: await post(app.chargeOnlineOrder, kb), ...(await stored(kb.order_id)), charged: CHARGED[CHARGED.length - 1] };
+      out.cells[`${rid} | ${label} | card`] = { res: await post(app.chargeOnlineOrder, kb, mq), ...(await stored(kb.order_id)), charged: CHARGED[CHARGED.length - 1] };
+      // a GUEST's app order: cash is refused, the hosted card needs a ticket — the app's own contract, before any pricing
+      await clean();
+      const gb = bodyOf(rid, 'cash', s.items, s.items_text);
+      out.cells[`${rid} | ${label} | guest cash`] = { res: await post(app.createOrder, gb), ...(await stored(gb.order_id)) };
       // the in-app card (placeSdkOrder), by the app's own body builder: an approved placement, the SAME request again (a replay — no
       // second order), and a declined first attempt (the order is created, so it is a placement too). One member per cell.
       for (const [tag, script] of [['approved', [{ outcome: 'approved' }]], ['declined', [{ outcome: 'definitive_decline', code: '05' }]]]) {
@@ -264,25 +281,27 @@ async function captureState(state) {
         const cart = createCart(m); cart.inc(d.key); const s = serialize(cart, m);
         await clean();
         const b = bodyOf(rid, method, s.items, s.items_text, { scheduled_for: when, ...(m.pickupOnlyCats.has(String(d.cat)) ? { order_type: 'pickup' } : {}) });
-        out.cells[`${rid} | ${dl} scheduled ${wl} | ${method}`] = { res: await post(method === 'cash' ? app.createOrder : app.chargeOnlineOrder, b), ...(await stored(b.order_id)) };
+        out.cells[`${rid} | ${dl} scheduled ${wl} | ${method}`] = { res: await post(method === 'cash' ? app.createOrder : app.chargeOnlineOrder, b, member()), ...(await stored(b.order_id)) };
       }
       // the SAME order sent twice: the second answer is a replay, never a second placement
       { const cart = createCart(m); cart.inc(orderableDish(m).key); const s = serialize(cart, m); await clean();
-        const b = bodyOf(rid, 'cash', s.items, s.items_text); const first = await post(app.createOrder, b); const again = await post(app.createOrder, b);
+        const b = bodyOf(rid, 'cash', s.items, s.items_text); const mm = member(); const first = await post(app.createOrder, b, mm); const again = await post(app.createOrder, b, mm);
         out.cells[`${rid} | same order twice | cash`] = { res: first, again, ...(await stored(b.order_id)) }; }
     }
-    // rewards: quoteRedemption, then a redeemed cash order (x_pizza: paid + FREE factura lines) and a redeemed card order
+    // rewards — the order FORM's own flow (the only writer of a redemption): its reward from its picker, its cart, its whole order.
+    // quoteRedemption with the page's own quote items, then the redeemed cash order and the redeemed card order
     {
-      const d = configurable(m) || orderableDish(m); const ex = m.extrasFor(d.key);
-      const cart = createCart(m); cart.add(d.key, ex.length ? [ex[0].key] : [], 2);
-      const s = serialize(cart, m); const auth = { 'x-firebase-id-token': UID };
+      const d = configurable(m) || orderableDish(m); const ex = m.extrasFor(d.key); const auth = { 'x-firebase-id-token': UID };
       for (const method of ['cash', 'online']) {
         await rtdb.ref(`user_rewards/${UID}/${rid}`).set({ balance: BALANCE[rid], reserved: 0 });
         await clean();
-        const qr = withTokenFields(await post(app.quoteRedemption, quoteBodyOf(rid, s.items, { redeem: REWARD[rid] }), auth));
+        const { order, quoteItems } = await oldBody(rid, async (w, settle) => {
+          w.chg(d.id, 2); await settle();
+          if (ex.length) { w.openDetailModal(d.id); await settle(); if (rid === 'x_pizza') w.toggleDetailExtra(String(ex[0].id), d.id, 0); else w.chgDetailExtra(String(ex[0].id), d.id, 1); await settle(); w.closeDetailModal(); await settle(); }
+        }, { method, redeem: true });
+        const qr = withTokenFields(await post(app.quoteRedemption, { restaurant_id: rid, items: quoteItems, redeem: order.redeem }, auth));
         out.cells[`${rid} | reward | quoteRedemption | ${method}`] = qr;
-        const b = bodyOf(rid, method, s.items, s.items_text, { redeem: REWARD[rid], customer_uid: UID,
-          ...(qr.json && qr.json.quote_token ? { quote_token: qr.json.quote_token, expected_net_cents: qr.json.net_total_cents } : {}) });
+        const b = { ...order, ...(qr.json && qr.json.quote_token ? { quote_token: qr.json.quote_token, expected_net_cents: qr.json.net_total_cents } : {}) };
         const res = await post(method === 'cash' ? app.createOrder : app.chargeOnlineOrder, b, auth);
         out.cells[`${rid} | reward | ${method}`] = { res, ...(await stored(b.order_id)), wallet: (await rtdb.ref(`user_rewards/${UID}/${rid}`).get()).val() };
       }
@@ -308,11 +327,12 @@ async function captureState(state) {
       await rtdb.ref(`restaurants/${rid}/item_availability/${availKey(priced)}`).set({ available: false });
       await clean();
       const b86 = bodyOf(rid, 'cash', s.items, s.items_text);
-      out.cells[`${rid} | 86 | cash`] = { res: await post(app.createOrder, b86), ...(await stored(b86.order_id)) };
+      out.cells[`${rid} | 86 | cash`] = { res: await post(app.createOrder, b86, member()), ...(await stored(b86.order_id)) };
       await rtdb.ref(`restaurants/${rid}/item_availability`).remove();
       await clean();
-      const bad = bodyOf(rid, 'cash', [{ ...s.items[0], id: 'b5_ghost', name: 'B5 Ghost' }], 'B5 Ghost');
-      out.cells[`${rid} | unknown line | cash`] = { res: await post(app.createOrder, bad), ...(await stored(bad.order_id)) };
+      // HOSTILE input, not a writer's body: a real line with every identifier replaced by one no table knows
+      const bad = bodyOf(rid, 'cash', [{ ...s.items[0], id: 'b5_ghost', name: 'B5 Ghost', ...(s.items[0].dish_id !== undefined ? { dish_id: 'B5GHOST000' } : {}), ...(s.items[0].item_key !== undefined ? { item_key: 'B5GHOST000' } : {}) }], '1x B5 Ghost');
+      out.cells[`${rid} | unknown line | cash`] = { res: await post(app.createOrder, bad, member()), ...(await stored(bad.order_id)) };
     }
   }
   return out;
