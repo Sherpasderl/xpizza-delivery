@@ -53,6 +53,12 @@ function ownCopy(captured) {
 function captureAt(body) {
   try { if (isObj(body) && body[CAPTURE] === undefined) Object.defineProperty(body, CAPTURE, { value: captureBody(body), enumerable: false }); } catch (_) { /* a frozen body: no capture, no event */ }
 }
+// The redemption the handler's own summary is built with (index.js buildRewardStamp) rides the cart array the same hidden way,
+// as text — so the shadow's two summaries are built with THAT redemption, each from its own copy. Never throws.
+const REDEMPTION = Symbol.for('xpizza.b5.shadowRedemption');
+function noteSummaryRedemption(items, redemption) {
+  try { if (Array.isArray(items)) Object.defineProperty(items, REDEMPTION, { value: redemption == null ? null : JSON.stringify(redemption), enumerable: false, configurable: true }); } catch (_) { /* never */ }
+}
 const capturedOf = (body) => { const c = isObj(body) ? body[CAPTURE] : undefined; return c && c !== OWN_COPY ? c : null; };
 
 // ── the tables the NEW resolution prices with ─────────────────────────────────────────────────────────────────────────────
@@ -96,7 +102,7 @@ function pricedResultOf(side, input, tables, pair) {
   });
   const t = MP.computeServerTotal(items, rid, tables);
   out.total = t.error ? { error: t.error } : t.total;
-  out.summary = MP.summaryLines(items, rid, input.summaryRedemption || null, tables);
+  out.summary = MP.summaryLines(items, rid, input.summaryRedemption ? JSON.parse(JSON.stringify(input.summaryRedemption)) : null, tables);
   if (Number.isFinite(input.fulfillmentMs)) {
     if (side === 'old') out.weekend = { violation: MP.weekendOnlyViolation(items, rid, input.fulfillmentMs, input.gates ? input.gates.weekend : null) };
     else out.weekend = MP.weekendDecision(items, rid, input.fulfillmentMs, newWeekendPolicy(input.gates, tables), tables);
@@ -183,6 +189,7 @@ function begin(res, { endpoint, restaurantId, body, tables, log = console.log })
       try {
         const captured = capturedOf(body); if (!captured) return;   // its lines were never resolved: not a priced request
         state.input.captured = captured;
+        const noted = Array.isArray(body && body.items) ? body.items[REDEMPTION] : undefined; if (typeof noted === 'string') state.input.summaryRedemption = JSON.parse(noted);
         const extras = hasExtras(JSON.parse(captured.json));
         const okAnswer = Number(res.statusCode || 200) < 300 && !(isObj(answer) && answer.ok === false);
         const cls = state.cls === 'placement' ? 'placement' : (okAnswer ? (quote ? 'quote' : 'replay') : 'refusal');
@@ -206,4 +213,4 @@ function begin(res, { endpoint, restaurantId, body, tables, log = console.log })
 }
 const of = (res) => (res && typeof res === 'object' && RECORDERS.get(res)) || NOOP;
 
-module.exports = { MAX_COMPARED_LINES, begin, of, captureAt, compareRequest, pricedResultOf, newTablesOf, newWeekendPolicy, firstDiff, captureBody, ownCopy };
+module.exports = { MAX_COMPARED_LINES, begin, of, captureAt, noteSummaryRedemption, compareRequest, pricedResultOf, newTablesOf, newWeekendPolicy, firstDiff, captureBody, ownCopy };

@@ -186,6 +186,8 @@ const snap = (w) => JSON.stringify(w.db.root);
     assert.strictEqual(JSON.stringify(first.body), JSON.stringify(plain.body), `${L}: the body the handler sends is untouched`);
     const again = await FINISH(w);   // the same order id again: a reuse, never a creation
     assert.ok(again.createdOrder !== true, `${L}: a later request on the existing order is NOT flagged (${JSON.stringify(again)})`);
+    { const w2 = world({ script: { authorize: [{ outcome: 'approved' }, { outcome: 'approved' }] } }); const pairOf = await Promise.all([FINISH(w2), FINISH(w2)]);
+      assert.strictEqual(pairOf.filter((r) => r && r.createdOrder === true).length, 1, `${L}: two concurrent requests for one order id ⇒ exactly ONE created it (${JSON.stringify(pairOf)})`); }
     const refused = await FINISH(world(), { flags: { ...NO_FLAGS, menuRefuseFresh: true } });
     assert.ok(refused.createdOrder !== true, `${L}: a refusal is not flagged`);
   });

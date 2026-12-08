@@ -65,6 +65,8 @@ const POLICY = { authored: true, keys: ['tb_slug'] };
     assert.deepStrictEqual(flat.meta, { profile: { pricing_key_mode: 'id', pricing_extras_model: 'qty' } }, '🔴 SERVE-FLAT: the profile\'s pair surfaces on the flat route');
     assert.strictEqual('meta' in (await readFlatDocs(fakeDb(flatTree('tb_r', { pricing_key_mode: 'id' })), 'tb_r')), false, 'a profile without the model adds no field');
     await assert.rejects(readFlatDocs(fakeDb(flatTree('tb_r', { pricing_key_mode: 'id', pricing_extras_model: 'each' })), 'tb_r'), /extras_model_invalid/);
+    { const flatRoute = await getRestaurantDocs(fakeDb(flatTree('tb_r', { pricing_key_mode: 'id', pricing_extras_model: 'qty' })), 'tb_r');
+      assert.deepStrictEqual([flatRoute.versionId, flatRoute.meta], [null, { profile: { pricing_key_mode: 'id', pricing_extras_model: 'qty' } }], '🔴 SERVE-FLAT-ROUTE: the route keeps the flat layout\'s profile pair'); }
     // the versioned ROUTE: the profile's pair rides with a legacy version (one document, read beside the version)
     const legacy = await getRestaurantDocs(fakeDb({ ...versionTree('tb_r', 'v1', {}, { name: 'TB', pricing_key_mode: 'name', pricing_extras_model: 'count_once' }), 'restaurants/tb_r/meta/active_version': { version: 'v1', generation: 1 } }), 'tb_r');
     assert.deepStrictEqual(legacy.meta, { profile: { pricing_key_mode: 'name', pricing_extras_model: 'count_once' } }, '🔴 SERVE-LEGACY-PROFILE: a legacy version carries the profile\'s pair');
@@ -77,9 +79,9 @@ const POLICY = { authored: true, keys: ['tb_slug'] };
       const db = fakeDb({ ...versionTree('tb_r', 'v1', { key_mode: 'id' }, { name: 'TB', pricing_key_mode: 'id', pricing_extras_model: 'qty' }), 'restaurants/tb_r/meta/active_version': { version: 'v1', generation: 1 } });
       const col = db.collection; let failed = 0;
       db.collection = (c) => { const r = col(c); const doc = r.doc; r.doc = (id) => { const d = doc(id); return c === 'restaurants' ? { collection: d.collection, get: async () => { failed += 1; throw new Error('UNAVAILABLE'); } } : d; }; return r; };
-      const out = await getRestaurantDocs(db, 'tb_r');
+      const out = await getRestaurantDocs(db, 'tb_r').catch((e) => ({ threw: String(e && e.message) }));
       assert.strictEqual(failed, 1, 'premise: the profile document read failed once');
-      assert.deepStrictEqual([out.versionId, out.keyMode, out.itemDocs.length, 'meta' in out], ['v1', 'id', 2, false], '🔴 SERVE-PROFILE-NEVER-BREAKS: a failed profile read leaves the version read exactly as it was');
+      assert.deepStrictEqual([out.threw, out.versionId, out.keyMode, out.itemDocs && out.itemDocs.length, 'meta' in out], [undefined, 'v1', 'id', 2, false], '🔴 SERVE-PROFILE-NEVER-BREAKS: a failed profile read leaves the version read exactly as it was');
       const malformed = await getRestaurantDocs(fakeDb({ ...versionTree('tb_r', 'v1', { key_mode: 'id' }, { name: 'TB', pricing_extras_model: 'each' }), 'restaurants/tb_r/meta/active_version': { version: 'v1', generation: 1 } }), 'tb_r');
       assert.strictEqual('meta' in malformed, false, '🔴 SERVE-PROFILE-NEVER-BREAKS: a malformed profile model beside a version is «no profile pair», never a failed read');
     }

@@ -43,11 +43,11 @@ const WEEKEND = Date.UTC(2026, 11, 12, 20);   // Sat 2026-12-12 14:00 Honduras
 assert.deepStrictEqual([new Date(WEEKDAY - 6 * 3600000).getUTCDay(), new Date(WEEKEND - 6 * 3600000).getUTCDay()], [3, 6], 'premise: a Wednesday and a Saturday in Honduras');
 
 // state: 'pre' (legacy version, no pair anywhere) | 'profile' (legacy version, the pair on the profile) | 'migrated' (on the version)
-async function world(rid, state) {
+async function world(rid, state, model = MODEL[rid]) {
   const fs = makeDb(); const src = buildSourceFromCode(rid);
-  if (state === 'migrated') { src.extras_model = MODEL[rid]; src.structure.weekend_policy = { authored: true }; }
+  if (state === 'migrated') { src.extras_model = model; src.structure.weekend_policy = { authored: true }; }
   const { inputs, built } = buildSourceCandidate(rid, src);
-  await fs.collection('restaurants').doc(rid).set({ name: rid, pricing_key_mode: MODE[rid], active: true, ...(state === 'pre' ? {} : { pricing_extras_model: MODEL[rid] }) });
+  await fs.collection('restaurants').doc(rid).set({ name: rid, pricing_key_mode: MODE[rid], active: true, ...(state === 'pre' ? {} : { pricing_extras_model: model }) });
   await quiet(() => publishVersion(fs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: `sh-${state}`, key_mode: built.key_mode, ...(built.extras_model ? { extras_model: built.extras_model } : {}) }, { expected: { activeVersionId: null } }));
   const m = await quiet(() => buildPublicMenu(fs, rid, { known: new Set([rid]), isActive: async () => true }));
   const env = { rid: m.rid, representation_version: m.representation_version, menu: m.body };
@@ -142,6 +142,13 @@ const cmp = (W, body, o) => quiet(async () => SH.compareRequest(inputOf(W, body,
     assert.deepStrictEqual(await cmp(L, formBody), { outcome: 'equal' }, '🔴 SHADOW-FORM-QTY2: the real form\'s quantity-2 order is equal under the migrated pair');
     const dm = await diff(L, formBody, { key_mode: 'id', extras_model: 'count_once' });
     assert.deepStrictEqual(dm, { path: 'alloc.lines[0].line_gross_cents', kinds: ['number', 'number'] }, `🔴 SHADOW-LIVE-MODEL: the OTHER extras model prices a quantity-2 extra differently, and the comparison names the first differing field (${JSON.stringify(dm)})`);
+    // …and through the WHOLE comparison, from data alone: the same menu published by the real publisher with the other model.
+    // Today's code prices it by its literal; the new side by what the version says — so the request is a mismatch.
+    { const O = await world('la_musa', 'migrated', 'count_once');
+      assert.deepStrictEqual([MP.pricingMetaOfTables(O.tables).extras_model, MP.shadowPairOf(O.tables)], ['count_once', undefined], 'premise: the served tables carry the version\'s model as data and NO pair in force');
+      const nt = SH.newTablesOf(O.tables);
+      assert.deepStrictEqual([nt.pair, MP.shadowPairOf(nt.tables), MP.extrasModelInForce('la_musa', nt.tables), MP.extrasModelInForce('la_musa', O.tables)], [{ key_mode: 'id', extras_model: 'count_once' }, { key_mode: 'id', extras_model: 'count_once' }, 'count_once', 'qty'], '🔴 SHADOW-DATA-WINS: the new side\'s tables carry the pair the DATA resolves to; the served tables keep today\'s rule');
+      assert.deepStrictEqual(await cmp(O, formBody), { outcome: 'mismatch', path: 'alloc.lines[0].line_gross_cents:number>number' }, '🔴 SHADOW-DATA-WINS: a version whose data states the other model is a mismatch for the real quantity-2 order'); }
     // …and with the per-line detail equal, the other outputs still catch it on their own
     { const input = inputOf(L, formBody); const o = await quiet(async () => SH.pricedResultOf('old', input, L.tables, null)); const nn = await quiet(async () => SH.pricedResultOf('new', input, withPair(L, { key_mode: 'id', extras_model: 'count_once' }), { key_mode: 'id', extras_model: 'count_once' }));
       for (const part of ['lines', 'total', 'summary', 'recipe', 'recipe_prices', 'alloc']) assert.ok(SH.firstDiff(o[part], nn[part]), `🔴 SHADOW-LIVE-PART ${part}: this part of the result differs on its own under the other model`); }
@@ -225,6 +232,14 @@ const cmp = (W, body, o) => quiet(async () => SH.compareRequest(inputOf(W, body,
       assert.ok(!/secret/.test(JSON.stringify(events[0])), '🔴 REC-NO-DETAIL: a failure carries a code-like token, never a message');
       const res2 = mkRes(); const body2 = bodyOf(W, ser); SH.begin(res2, { endpoint: 'quoteOrder', restaurantId: W.rid, body: body2, tables: W.tables, log: () => { throw new Error('logger down'); } }); SH.captureAt(body2);
       assert.doesNotThrow(() => res2.json({ ok: true })); assert.deepStrictEqual(res2.calls, [['json', { ok: true }]], '🔴 REC-NEVER-AFFECTS: a throwing logger is swallowed'); }
+    // the summary is compared WITH the redemption the handler's own summary used (noted on the cart array, hidden)
+    { const seen = []; const real = MP.summaryLines; const red = { model: 'add_free', items: [{ name: 'Regalo', qty: 1 }] };
+      MP.summaryLines = (items, rid, r, t) => { seen.push(r); return real(items, rid, r, t); };
+      let r; try { r = run({ setup: (rec, res, body) => { SH.noteSummaryRedemption(body.items, red); assert.deepStrictEqual([Object.keys(body.items).length, JSON.stringify(body.items)], [body.items.length, JSON.stringify(clone(body.items))], '🔴 REC-REDEMPTION-HIDDEN: the note adds nothing visible to the cart'); } }); } finally { MP.summaryLines = real; }
+      assert.deepStrictEqual([r.events[0][1].outcome, seen.length, seen], ['equal', 2, [red, red]], `🔴 REC-REDEMPTION: both summaries are built with the handler's redemption (${JSON.stringify(seen)})`);
+      assert.ok(seen[0] !== seen[1] && seen[0] !== red && seen[1] !== red, '🔴 REC-REDEMPTION: each run gets its own copy');
+      const none = []; MP.summaryLines = (items, rid, r0, t) => { none.push(r0); return real(items, rid, r0, t); }; try { run({}); } finally { MP.summaryLines = real; }
+      assert.deepStrictEqual(none, [null, null], '🔴 REC-REDEMPTION: no note ⇒ none'); }
     // BOUNDED: a cart past the bound is `skipped`, never compared (its cost cannot grow with the body); at the bound it is compared
     { const big = (k) => { const b0 = bodyOf(W, ser); b0.items = Array.from({ length: k }, () => clone(b0.items[0])); return b0; };
       assert.deepStrictEqual(SH.compareRequest({ restaurantId: W.rid, tables: W.tables, captured: SH.captureBody(big(SH.MAX_COMPARED_LINES + 1)) }), { outcome: 'skipped', path: 'lines.over_bound' }, '🔴 REC-BOUNDED: over the bound ⇒ skipped');

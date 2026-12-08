@@ -59,7 +59,8 @@ function eventOf(W, { orderId, extras = false, placement = true, recipe = false,
   {
     const s = sum(base);
     assert.deepStrictEqual([s.rids.x_pizza.placements, s.rids.x_pizza.with_extras, s.rids.x_pizza.with_recipe_extras, s.rids.x_pizza.pass, s.pass], [200, 20, 10, true, true], `🔴 REPORT-GATE-MET: exactly the minimums pass (${JSON.stringify(s.rids.x_pizza)})`);
-    assert.strictEqual(sum(base.slice(1)).pass, false, '🔴 REPORT-MIN-PLACEMENTS: 199 distinct placements do not pass');
+    { const s199 = sum(base.slice(0, 199)).rids.x_pizza;   // drop one WITHOUT extras: only the placement count falls short
+      assert.deepStrictEqual([s199.placements, s199.with_extras, s199.with_recipe_extras, s199.pass], [199, 20, 10, false], '🔴 REPORT-MIN-PLACEMENTS: 199 distinct placements do not pass'); }
     assert.strictEqual(sum(base.slice(0, 19).concat(base.slice(20), [await quiet(async () => eventOf(X, { orderId: 'o_x1' }))])).pass, false, '🔴 REPORT-MIN-EXTRAS: 19 with extras do not pass');
     assert.strictEqual(sum(base.slice(0, 9).concat(base.slice(10), [await quiet(async () => eventOf(X, { orderId: 'o_x2', extras: true }))])).pass, false, '🔴 REPORT-MIN-RECIPE: 9 with a recipe and extras do not pass (a recipe on an order WITHOUT extras does not count)');
     ok('the gate passes at exactly 200 distinct placements / 20 with extras / 10 with a recipe and extras, and fails one short of each');

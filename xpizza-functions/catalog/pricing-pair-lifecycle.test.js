@@ -144,6 +144,11 @@ const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandid
     const d2 = await draft();
     assert.deepStrictEqual(pair(d2), [MODEL[rid], { authored: true }], `🔴 RESET-AFTER ${rid}: the draft takes the live version's model and the statement (never the wrapper)`);
     assert.strictEqual(d2.items[0].price, seed.items[0].price, `🔴 RESET-AFTER ${rid}: and its prices`);
+    // the live RECORD is the authority for the model: a source that lost its fields gets them back from the version on a reset
+    { assert.strictEqual((await POP.run({ fs, rid, revert: true, apply: true })).ok, true); assert.deepStrictEqual(pair(await draft()), [undefined, undefined], 'premise: the stored source holds neither');
+      const r3 = await reset(); assert.strictEqual(r3.status, 200, show(r3));
+      assert.deepStrictEqual(pair(await draft()), [MODEL[rid], { authored: true }], `🔴 RESET-FROM-RECORD ${rid}: the model comes from the live version's record and the statement from its structure — not from what the source happened to hold`);
+      assert.strictEqual((await POP.run({ fs, rid, extrasModel: MODEL[rid], apply: true })).ok, true); }   // the profile's half back
     const s4 = await save(reprice(7));
     assert.strictEqual(s4.status, 200, show(s4));
     const p4 = await publish(s4);

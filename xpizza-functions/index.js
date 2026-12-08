@@ -565,6 +565,7 @@ function buildRewardStamp(items, restaurantId, subtotalCents, redemptionCanonica
         : (freeName ? [{ name: freeName, qty: 1, ...(typeof redemptionCanonical.free_item_key === 'string' && redemptionCanonical.free_item_key ? { item_key: redemptionCanonical.free_item_key } : {}) }] : (redemptionCanonical.free_item_key ? [{ name: redemptionCanonical.free_item_key, qty: 1, item_key: redemptionCanonical.free_item_key }] : []));
     redArg = { model: 'add_free', items: arr };
   }
+  require('./pricing-shadow').noteSummaryRedemption(items, redArg);   // B5 commit A: the pricing shadow builds its two summaries with THIS redemption (a hidden note on the cart array; never throws)
   const summary_lines = summaryLines(items, restaurantId, redArg, tables);   // 1b-1: guarded catalog tables (null → code default)
   return { earn_preview, ...(summary_lines ? { summary_lines } : {}) };
 }
