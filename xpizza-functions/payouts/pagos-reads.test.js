@@ -41,7 +41,12 @@ const W0 = async () => (shared || (shared = await world()));
 
 // ── pagosAccess ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+// LEGACY-DATA (owner 12-08 «a branch never changes company»: the writer now REFUSES a second payee for a rid): a moved branch, in the EXACT
+// shape appendMap stores, at the log's next key — the readers must keep treating such a log fail-closed (cross-brand refusal, history)
+const legacyMap = (db, e, t) => db.setAt(`${MAP.NODE}/${MAP.nextKey(db.getAt(MAP.NODE))}`, { ...e, recorded_at: t, actor: OWNER });
+
 // the cross-brand world needs tb_centro mapped BEFORE W's orders: built from scratch (the shared world maps only x_pizza)
+// LEGACY-DATA: its tb_centro move P → p_other is seeded (legacyMap), never written by the refusing writer
 async function worldCross() {
   const c = { t: T0 - 31 * DAY };
   const db = makeHonestDb({ dispatchers: { [CENTRAL]: true },
@@ -62,7 +67,8 @@ async function worldCross() {
   const W1 = DL.nextWeek(W); const W2 = DL.nextWeek(W1);
   await nightly(db, c, END); assert.strictEqual((await seal(db, c, W, END + 5 * H)).outcome, 'committed');
   // tb_centro moves to payee Q, effective inside W+1 (written now, ≥ 1 h ahead: S2's never-retro rule)
-  c.t = END + 6 * H; await MAPCORE.appendMap(db, { rid: 'tb_centro', payee: 'p_other', from: END + 8 * H }, OWNER, () => c.t);
+  await assert.rejects(MAPCORE.appendMap(db, { rid: 'tb_centro', payee: 'p_other', from: END + 8 * H }, OWNER, () => END + 6 * H), (e) => e.codes.join() === 'onboard_as_new_restaurant', 'premise: the writer refuses the move (owner 12-08), so it is LEGACY-DATA');
+  c.t = END + 6 * H; legacyMap(db, { rid: 'tb_centro', payee: 'p_other', from: END + 8 * H }, c.t);   // LEGACY-DATA
   const E1 = DL.weekBounds(W1).end; const E2 = DL.weekBounds(W2).end;
   await nightly(db, c, E1); assert.strictEqual((await seal(db, c, W1, E1 + 5 * H)).outcome, 'committed');
   c.t = DL.weekBounds(W2).start + DAY; await handoff(db, c, 'T1'); await project(db, c, 'T1');
@@ -188,7 +194,7 @@ test('PA-CROSS-BRAND (r3 §1, Codex #586-1): a branch MOVED AWAY before W still 
 test('PA-HISTORY (Codex #585 P2-4): a branch that moved to another payee keeps its owner\'s access to the weeks it belonged to P; pagosAccess lists P from history', async () => {
   const { c, db, W1 } = await worldCross();
   // x_pizza ALSO leaves P now: nothing maps to P any more — the history stays readable
-  c.t += H; await MAPCORE.appendMap(db, { rid: 'x_pizza', payee: 'p_other', from: c.t + 2 * H }, OWNER, () => c.t); c.t += 3 * H;
+  c.t += H; legacyMap(db, { rid: 'x_pizza', payee: 'p_other', from: c.t + 2 * H }, c.t); c.t += 3 * H;   // LEGACY-DATA
   const acc = await call(db, c, 'pagosAccessCore', 'ownerX1');
   assert.strictEqual(acc.status, 200, 'the owner keeps Pagos after every branch left P');
   assert.deepStrictEqual(acc.body.payees.map((p) => p.payee_id).sort(), ['p_other', PAYEE].sort());   // kills_with: pay11-history

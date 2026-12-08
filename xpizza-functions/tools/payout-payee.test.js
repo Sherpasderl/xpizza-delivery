@@ -20,6 +20,9 @@ const RECORD = (over = {}) => ({ razon_social: 'Pizzas del Norte S. de R.L.', rt
   bank: { bank_name: 'Banco Ejemplo', account_type: 'ahorro', account_number: '200012345678', holder: 'Pizzas del Norte S. de R.L.' }, ...over });
 const fixedPoint = (v, why) => assert.deepStrictEqual(rtdb(v), v, `🔴 ${why}: the stored node survives the SDK's serialization unchanged`);
 // a db whose server clock is `t` (the model's own clock resolves {'.sv':'timestamp'})
+// LEGACY-DATA (owner 12-08 «a branch never changes company»): a second payee for one rid, in the EXACT shape appendMap stores, written
+// directly because the writer now refuses it — the readers must still treat such a log fail-closed
+const legacyMap = (db, key, e, t) => db.setAt(`${MAP.NODE}/${key}`, { ...e, recorded_at: t, actor: OWNER });
 const world = (t0 = T0) => { const c = { t: t0 }; const db = makeHonestDb({}, { now: () => c.t }); return { c, db, now: () => c.t }; };
 
 (async () => {
@@ -38,11 +41,13 @@ const world = (t0 = T0) => { const c = { t: t0 }; const db = makeHonestDb({}, { 
   });
 
   // ── MAP (r2 §1.2, r3 R2; advisor 11-28): greatest effective from, retirement, never retro by the SERVER clock, a seal cut ──
-  await cell('MAP-APPEND: the REAL appender writes { rid, payee, from, recorded_at = SERVER time, actor } at log/e000001, e000002, … (never integer keys); payeeAt resolves the latest effective from', async () => {
+  await cell('MAP-APPEND: the REAL appender writes { rid, payee, from, recorded_at = SERVER time, actor } at log/e000001, e000002, … (never integer keys); payeeAt resolves the latest effective from (the second payee is LEGACY-DATA: the writer now refuses it, owner 12-08)', async () => {
     const { c, db, now } = world();
     assert.deepStrictEqual(await CORE.appendMap(db, { rid: 'x_pizza', payee: 'p_xpizza', from: T0 + DAY }, OWNER, now), { key: 'e000001' });
     c.t = T0 + 2 * DAY;
-    assert.deepStrictEqual(await CORE.appendMap(db, { rid: 'x_pizza', payee: 'p_pizzas_sa', from: T0 + 10 * DAY }, OWNER, now), { key: 'e000002' });
+    await rejectsWith(() => CORE.appendMap(db, { rid: 'x_pizza', payee: 'p_pizzas_sa', from: T0 + 10 * DAY }, OWNER, now), (e) => e.codes.join() === 'onboard_as_new_restaurant', '🔴 MAP-APPEND: a branch never changes company');
+    legacyMap(db, 'e000002', { rid: 'x_pizza', payee: 'p_pizzas_sa', from: T0 + 10 * DAY }, c.t);
+    assert.deepStrictEqual(await CORE.appendMap(db, { rid: 'x_pizza_2', payee: 'p_pizzas_sa', from: T0 + 11 * DAY }, OWNER, now), { key: 'e000003' }, 'the next key follows the log');
     const log = db.getAt(MAP.NODE); fixedPoint(log, 'MAP-APPEND');
     assert.deepStrictEqual(log.e000001, { rid: 'x_pizza', payee: 'p_xpizza', from: T0 + DAY, recorded_at: T0, actor: OWNER });
     assert.strictEqual(MAP.payeeAt(log, 'x_pizza', T0), null, 'before the first from: no payee');
@@ -104,10 +109,50 @@ const world = (t0 = T0) => { const c = { t: t0 }; const db = makeHonestDb({}, { 
     const { c, db, now } = world();
     await CORE.appendMap(db, { rid: 'x_pizza', payee: 'p_xpizza', from: T0 + DAY }, OWNER, now);
     const sealedAt = T0 + 3 * DAY; c.t = sealedAt + 1;
-    await CORE.appendMap(db, { rid: 'x_pizza', payee: 'p_pizzas_sa', from: sealedAt + 2 * H }, OWNER, now);
+    legacyMap(db, 'e000002', { rid: 'x_pizza', payee: 'p_pizzas_sa', from: sealedAt + 2 * H }, c.t);   // LEGACY-DATA: the writer refuses a second payee (owner 12-08)
     const log = rtdb(db.getAt(MAP.NODE));
     assert.deepStrictEqual(MAP.payeeAt(log, 'x_pizza', sealedAt + 3 * H, { before: sealedAt }), { payee: 'p_xpizza', key: 'e000001' }, '🔴 MAP-SEAL: the seal\'s view is fixed');
     assert.deepStrictEqual(MAP.payeeAt(log, 'x_pizza', sealedAt + 3 * H), { payee: 'p_pizzas_sa', key: 'e000002' }, 'the live view sees the new entry');
+  });
+
+  // ── FOR-LIFE (owner 12-08: «A branch cannot be represented by another company» ⇒ onboard it as a new restaurant) ──
+  await cell('MAP-FOR-LIFE: a rid that EVER named a payee never names another — a re-map, a re-map after a retirement, a re-map BEFORE a scheduled entry ⇒ onboard_as_new_restaurant, nothing written; a retirement, a reopen to the SAME payee and a new rid stay allowed', async () => {
+    const { c, db, now } = world();
+    await CORE.appendMap(db, { rid: 'x_pizza', payee: 'p_xpizza', from: T0 + DAY }, OWNER, now);
+    const refusedRemap = async (e, why) => { const before = JSON.stringify(db.getAt(MAP.NODE));
+      await rejectsWith(() => CORE.appendMap(db, e, OWNER, now), (x) => x.codes.join() === 'onboard_as_new_restaurant', `🔴 MAP-FOR-LIFE: ${why}`);
+      assert.strictEqual(JSON.stringify(db.getAt(MAP.NODE)), before, `🔴 MAP-FOR-LIFE: ${why} ⇒ nothing written`); };
+    await refusedRemap({ rid: 'x_pizza', payee: 'p_otro', from: T0 + 10 * DAY }, 'a re-map');
+    assert.deepStrictEqual(await CORE.appendMap(db, { rid: 'x_pizza', payee: null, from: T0 + 20 * DAY }, OWNER, now), { key: 'e000002' }, 'a retirement stays allowed');
+    await refusedRemap({ rid: 'x_pizza', payee: 'p_otro', from: T0 + 30 * DAY }, 'a re-map after the retirement');
+    assert.deepStrictEqual(await CORE.appendMap(db, { rid: 'x_pizza', payee: 'p_xpizza', from: T0 + 40 * DAY }, OWNER, now), { key: 'e000003' }, 'a reopen to the SAME payee stays allowed');
+    // a SCHEDULED first entry (effective later) already binds the rid: a different payee effective BEFORE it is refused too
+    await CORE.appendMap(db, { rid: 'tb_centro', payee: 'p_tb', from: T0 + 50 * DAY }, OWNER, now);
+    await refusedRemap({ rid: 'tb_centro', payee: 'p_otro', from: T0 + 5 * DAY }, 'a re-map before a scheduled entry');
+    assert.deepStrictEqual(await CORE.appendMap(db, { rid: 'tb_norte', payee: 'p_otro', from: T0 + 5 * DAY }, OWNER, now), { key: 'e000005' }, 'a NEW rid for the other payee stays allowed');
+    c.t += H;
+    assert.deepStrictEqual(MAP.planEntry(rtdb(db.getAt(MAP.NODE)), { rid: 'x_pizza', payee: 'p_otro', from: c.t + 10 * DAY }, c.t).refusals, ['onboard_as_new_restaurant'], '🔴 MAP-FOR-LIFE: the pure plan, through the SDK view');
+  });
+  await cell('MAP-FOR-LIFE-CLI: the dry run of a re-map prints the CODE and the guidance line «a branch never changes company: onboard it as a new restaurant» — value-free (no rid, no payee)', async () => {
+    const { db, now } = world();
+    await CORE.appendMap(db, { rid: 'x_pizza', payee: 'p_xpizza', from: T0 + DAY }, OWNER, now);
+    const lines = [];
+    const code = await CORE.runCli({ argv: ['map', '--rid', 'x_pizza', '--payee', 'p_otro', '--from', '2027-01-15T00:00'], resolvePrincipalInfo: async () => ({ email: OWNER, source: 'user_token' }), owners: [OWNER],
+      getDb: () => db, serverNow: now, out: (l) => lines.push(l), err: (l) => lines.push(`ERR ${l}`) });
+    assert.strictEqual(code, 1, '🔴 MAP-FOR-LIFE-CLI: exit 1');
+    assert.ok(lines.includes('ERR payout-payee: REFUSED — onboard_as_new_restaurant'), '🔴 MAP-FOR-LIFE-CLI: the code');
+    assert.ok(lines.includes('ERR payout-payee: a branch never changes company: onboard it as a new restaurant'), '🔴 MAP-FOR-LIFE-CLI: the guidance line');
+    assert.ok(!lines.join('\n').includes('x_pizza') && !lines.join('\n').includes('p_otro'), '🔴 MAP-FOR-LIFE-CLI: value-free');
+  });
+  await cell('REC-RTN-FOR-LIFE: a revision that CHANGES the RTN ⇒ rtn_change_onboard_as_new, nothing written; razón social, address, billing email and bank stay editable (owner CLI only)', async () => {
+    const { db } = world();
+    await CORE.appendRev(db, 'p_xpizza', RECORD(), OWNER);
+    await CORE.appendRev(db, 'p_xpizza', RECORD({ razon_social: 'Pizzas del Norte S.A.', address: 'Blvd. Morazán', billing_email: 'otro@example.com', bank: { ...RECORD().bank, account_number: '300012345678' } }), OWNER);
+    const before = JSON.stringify(db.getAt(REC.NODE));
+    await rejectsWith(() => CORE.appendRev(db, 'p_xpizza', RECORD({ rtn: '08011999654321' }), OWNER), (e) => e.codes.join() === 'rtn_change_onboard_as_new', '🔴 REC-RTN-FOR-LIFE: an RTN change');
+    assert.strictEqual(JSON.stringify(db.getAt(REC.NODE)), before, '🔴 REC-RTN-FOR-LIFE: nothing written');
+    assert.deepStrictEqual(REC.planRev(rtdb(db.getAt(`${REC.NODE}/p_xpizza/revs`)), RECORD({ rtn: '08011999654321' })).refusals, ['rtn_change_onboard_as_new'], '🔴 REC-RTN-FOR-LIFE: the pure plan');
+    assert.deepStrictEqual(REC.planRev(null, RECORD({ rtn: '08011999654321' })).refusals, [], 'a FIRST revision takes any valid RTN');
   });
 
   // ── REC (r2 §1.2, r4 §3.2): append-only revisions under r-keys; strings only; masked on the way out ──
@@ -184,7 +229,7 @@ const world = (t0 = T0) => { const c = { t: t0 }; const db = makeHonestDb({}, { 
     await CORE.appendMap(db, { rid: 'x_pizza', payee: 'p_xpizza', from: T0 + DAY }, OWNER, () => c.t);
     const stale = () => T0;              // the plan's clock says T …
     c.t = T0 + DAY + 2 * H;              // … but the commit lands after the new entry's from
-    await rejectsWith(() => CORE.appendMap(db, { rid: 'x_pizza', payee: 'p_otro', from: T0 + DAY + H }, OWNER, stale), (e) => e.codes.join() === 'recorded_after_from', '🔴 MAP-LATE: reported after the fact');
+    await rejectsWith(() => CORE.appendMap(db, { rid: 'x_pizza', payee: null, from: T0 + DAY + H }, OWNER, stale)   /* a retirement: a re-map is refused outright (owner 12-08) */, (e) => e.codes.join() === 'recorded_after_from', '🔴 MAP-LATE: reported after the fact');
     const log = db.getAt(MAP.NODE);
     assert.deepStrictEqual(Object.keys(log).sort(), ['e000001', 'e000002'], 'premise: the late entry IS stored (append-only)');
     assert.strictEqual(MAP.readEntry(log.e000002), null, '🔴 MAP-LATE: the reader ignores it');
