@@ -35,6 +35,7 @@ const S = {
   payee: null,           // the payee shown (the first; the multi-payee switch rides the shell's scope pill, owed)
   list: null, listAt: null, stale: false, listErr: false, more: false, older: [],
   page: 'list', week: null, stmt: null, stmtErr: null, adjMore: [], carMore: [], ncMore: [], branch: null, orders: null, ordersErr: null, doc: null, docView: null, docErr: null,
+  took: new Map(),       // #753 P2-4: page key ⇒ the ONE request that owns it (a double click never asks or appends twice)
 };
 const now = () => Date.now();
 const alive = () => { const g = { gen: S.gen, uid: S.uid }; return () => g.gen === S.gen && g.uid === S.uid && !!S.host; };
@@ -44,25 +45,29 @@ function cacheGet(uid, payee) { const k = P.cacheKey(uid, payee); if (!k) return
 function cachePut(uid, payee, body) { const k = P.cacheKey(uid, payee); if (!k) return; try { sessionStorage.setItem(k, JSON.stringify({ at: now(), body })); } catch (_) { /* a full or blocked store: no cache */ } }
 function cacheWipe(uid) { if (!uid) return; try { for (let i = sessionStorage.length - 1; i >= 0; i--) { const k = sessionStorage.key(i); if (k && k.startsWith(`pagos:${uid}:`)) sessionStorage.removeItem(k); } } catch (_) { /* nothing to wipe */ } }
 
-function reset() {
-  S.gen += 1;
-  Object.assign(S, { access: null, payee: null, list: null, listAt: null, stale: false, listErr: false, more: false, older: [], page: 'list', week: null, stmt: null, stmtErr: null,
-    adjMore: [], carMore: [], ncMore: [], branch: null, orders: null, ordersErr: null, doc: null, docView: null, docErr: null });
+// #753 P1: every in-memory figure, in ONE place — a denial, a sign-out and a new user all clear it (sessionStorage is cacheWipe's)
+function wipeMoney() {
+  Object.assign(S, { payee: null, list: null, listAt: null, stale: false, listErr: false, more: false, older: [], page: 'list', week: null, stmt: null, stmtErr: null,
+    adjMore: [], carMore: [], ncMore: [], branch: null, orders: null, ordersErr: null, doc: null, docView: null, docErr: null, took: new Map() });
 }
+function reset() { S.gen += 1; S.access = null; wipeMoney(); }
 document.addEventListener('portal:auth', (e) => {
   const uid = e && e.detail ? e.detail.uid : null;
   if (uid !== S.uid) { cacheWipe(S.uid); reset(); }
   S.uid = uid;
 });
 
+// #753 P2-5: a rejected call — rawCall awaits the token BEFORE its transport catch, so a refresh failing offline throws — is a transport
+// error: the caller's existing error state (with its retry) draws, never an endless skeleton
+const safe = (f) => Promise.resolve().then(f).catch(() => ({ transport: true }));
 // ── loading ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 async function loadAccess() {
   const ok = alive();
   S.access = null; paint();
-  const a = P.accessState(await pagosAccessRaw({ token }));
+  const a = P.accessState(await safe(() => pagosAccessRaw({ token })));
   if (!ok()) return;
   S.access = a;
-  if (a.kind === 'denied') { cacheWipe(S.uid); paint(); return; }
+  if (a.kind === 'denied') { cacheWipe(S.uid); wipeMoney(); paint(); return; }
   if (a.kind === 'ok') {
     S.payee = a.payees[0];
     const c = cacheGet(S.uid, S.payee.payee_id);
@@ -74,57 +79,74 @@ async function loadAccess() {
 }
 async function loadList() {
   const ok = alive();
-  const r = P.readState(await getPagosRaw({ payeeId: S.payee.payee_id, token }));
+  const r = P.readState(await safe(() => getPagosRaw({ payeeId: S.payee.payee_id, token })));
   if (!ok()) return;
-  if (r.kind === 'ok' && Array.isArray(r.body.weeks)) { S.list = r.body; S.listAt = now(); S.stale = false; S.listErr = false; S.older = []; S.more = typeof r.body.next_before_week === 'string'; cachePut(S.uid, S.payee.payee_id, r.body); }
+  if (r.kind === 'ok' && Array.isArray(r.body.weeks)) { S.list = r.body; S.listAt = now(); S.stale = false; S.listErr = false; S.older = []; untake('older|'); S.more = typeof r.body.next_before_week === 'string'; cachePut(S.uid, S.payee.payee_id, r.body); }
   else if (r.kind === 'denied') { cacheWipe(S.uid); S.list = null; return loadAccess(); }
   else if (S.list) S.stale = true;   // 7b: keep what we showed, say so
   else S.listErr = true;             // 7a
   paint();
 }
-async function loadOlder() {
+// #753 P2-4: ONE request per page key; its answer is accepted once, and only while that request still owns the key (a reload of the list,
+// the week or the branch clears its keys, so a late answer for a page no longer shown is dropped). A failed page frees its key: the button retries.
+async function pageOnce(key, fetch, accept) {
+  if (S.took.has(key)) return;
+  const mine = {}; S.took.set(key, mine);
   const ok = alive();
+  const r = P.readState(await safe(fetch));
+  if (!ok() || S.took.get(key) !== mine) return;
+  if (r.kind === 'ok' && accept(r.body)) { paint(); return; }
+  S.took.delete(key);
+  if (r.kind === 'denied') return loadAccess();
+  paint();
+}
+const untake = (prefix) => { for (const k of [...S.took.keys()]) if (k.startsWith(prefix)) S.took.delete(k); };
+async function loadOlder() {
   const all = [...(S.list.weeks || []), ...S.older];
   const last = all[all.length - 1];
   if (!last) return;
-  const r = P.readState(await getPagosRaw({ payeeId: S.payee.payee_id, beforeWeek: last.week_id, token }));
-  if (!ok()) return;
-  if (r.kind === 'ok' && Array.isArray(r.body.weeks)) { S.older.push(...r.body.weeks); S.more = typeof r.body.next_before_week === 'string'; }
-  else if (r.kind === 'denied') return loadAccess();
-  paint();
+  return pageOnce(`older|${last.week_id}`, () => getPagosRaw({ payeeId: S.payee.payee_id, beforeWeek: last.week_id, token }), (b) => {
+    if (!Array.isArray(b.weeks)) return false;
+    S.older.push(...b.weeks); S.more = typeof b.next_before_week === 'string'; return true;
+  });
 }
 async function openWeek(w) {
-  S.page = w.held ? 'held' : 'week'; S.week = w; S.stmt = null; S.stmtErr = null; S.adjMore = []; S.carMore = []; S.ncMore = [];
+  S.page = w.held ? 'held' : 'week'; S.week = w; S.stmt = null; S.stmtErr = null; S.adjMore = []; S.carMore = []; S.ncMore = []; untake('part|');
   paint();
   if (w.held) return;   // O-2: a held week never calls getStatement
   const ok = alive();
-  const r = P.readState(await getStatementRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, token }));
+  const r = P.readState(await safe(() => getStatementRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, token })));
   if (!ok() || S.week !== w) return;
   if (r.kind === 'ok') S.stmt = r.body; else if (r.kind === 'denied') return loadAccess(); else S.stmtErr = r.kind;
   paint();
 }
-async function morePart(part, cursor, into) {
-  const ok = alive(); const w = S.week;
-  const r = P.readState(await getStatementRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, part, cursor, token }));
-  if (!ok() || S.week !== w) return;
-  if (r.kind === 'ok' && Array.isArray(r.body.rows)) { S[into].push({ rows: r.body.rows, next: typeof r.body.next_cursor === 'string' ? r.body.next_cursor : null }); }
-  else if (r.kind === 'denied') return loadAccess();
-  paint();
+function morePart(part, cursor, into) {
+  const w = S.week;
+  return pageOnce(`part|${w.week_id}|${part}|${cursor}`, () => getStatementRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, part, cursor, token }), (b) => {
+    if (S.week !== w || !Array.isArray(b.rows)) return false;
+    S[into].push({ rows: b.rows, next: typeof b.next_cursor === 'string' ? b.next_cursor : null }); return true;
+  });
 }
 async function openBranch(b, cursor = null) {
-  if (!cursor) { S.page = 'orders'; S.branch = b; S.orders = null; S.ordersErr = null; paint(); }
-  const ok = alive(); const w = S.week;
-  const r = P.readState(await getStatementOrdersRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, rid: b.rid, cursor: cursor || undefined, token }));
+  const w = S.week;
+  if (cursor) {
+    return pageOnce(`orders|${w.week_id}|${b.rid}|${cursor}`, () => getStatementOrdersRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, rid: b.rid, cursor, token }), (body) => {
+      if (S.week !== w || S.branch !== b || !S.orders || !Array.isArray(body.rows)) return false;
+      S.orders = { ...body, rows: [...S.orders.rows, ...body.rows] }; return true;
+    });
+  }
+  S.page = 'orders'; S.branch = b; S.orders = null; S.ordersErr = null; untake('orders|'); paint();
+  const ok = alive();
+  const r = P.readState(await safe(() => getStatementOrdersRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, rid: b.rid, token })));
   if (!ok() || S.week !== w || S.branch !== b) return;
-  if (r.kind === 'ok' && Array.isArray(r.body.rows)) {
-    S.orders = cursor && S.orders ? { ...r.body, rows: [...S.orders.rows, ...r.body.rows] } : r.body;
-  } else if (r.kind === 'denied') return loadAccess(); else if (!cursor) S.ordersErr = r.kind;
+  if (r.kind === 'ok' && Array.isArray(r.body.rows)) S.orders = r.body;
+  else if (r.kind === 'denied') return loadAccess(); else S.ordersErr = r.kind;
   paint();
 }
 async function openDoc(d) {
   S.page = 'factura'; S.doc = d; S.docView = null; S.docErr = null; paint();
   const ok = alive(); const w = S.week;
-  const r = P.readState(await getFiscalDocRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, docRef: d.doc_ref, token }));
+  const r = P.readState(await safe(() => getFiscalDocRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, docRef: d.doc_ref, token })));
   if (!ok() || S.doc !== d) return;
   if (r.kind === 'ok') { S.docView = P.fiscalDocView(r.body); if (!S.docView) S.docErr = 'error'; } else if (r.kind === 'denied') return loadAccess(); else S.docErr = r.kind;
   paint();
@@ -324,7 +346,7 @@ function frameOrders() {   // MK-5 frame 3
   const rows = P.sortOrders(S.orders.rows.map(P.orderRow));
   const row = (o) => { const r = el('div', 'od'); r.append(el('span', 'on', o.no)); if (o.method) r.append(chip(o.method.tone, o.method.text)); r.append(el('span', 'oa', o.amount)); return r; };
   const groups = P.dayGroups(S.orders.days, rows);
-  if (groups) for (const g of groups) { const d = el('div', 'day', g.label); d.append(el('span', null, g.sub)); box.append(d, ...g.rows.map(row)); }
+  if (groups) for (const g of groups) { const d = el('div', 'day', g.label); if (g.sub) d.append(el('span', null, g.sub)); box.append(d, ...g.rows.map(row)); }
   else box.append(...rows.map(row));
   const f = el('div', 'foot'); f.append(el('span', 'fcnt', P.shownOf(rows.length, S.orders.total_orders)));
   if (typeof S.orders.next_cursor === 'string') f.append(button('btn ghost', 'Ver más pedidos', () => openBranch(b, S.orders.next_cursor)));
@@ -359,7 +381,7 @@ function paint() {
   let f;
   if (S.access === null) f = frameChecking();
   else if (S.access.kind === 'denied') f = frameDenied();
-  else if (S.access.kind === 'error' && !S.list) f = frameLoadError(() => loadAccess());
+  else if (S.access.kind !== 'ok') f = frameLoadError(() => loadAccess());   // #753 P1: a figure only after THIS mount's access said yes
   else if (!S.list) f = S.listErr ? frameLoadError(() => loadList()) : frameChecking();
   else if (S.page === 'held') f = frameHeld();
   else if (S.page === 'week') f = frameWeek();

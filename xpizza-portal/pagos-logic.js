@@ -309,11 +309,17 @@ export function dayGroups(days, rows) {
   const okDay = (d) => isObj(d) && typeof d.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.day) && Number.isSafeInteger(d.orders) && Number.isSafeInteger(d.food_cents);
   if (!days.every(okDay)) return null;
   const keyOf = (ms) => hn(ms).toISOString().slice(0, 10);
-  return days.map((d) => {
+  const groups = days.map((d) => {
     const ms = Date.parse(`${d.day}T12:00:00Z`) + HN_OFFSET_MS;
     return { day: d.day, label: dayDate(ms), sub: `${plural(d.orders, 'pedido', 'pedidos')} · ${lempiras2(d.food_cents)}`,
       rows: rows.filter((r) => r && r.at !== null && keyOf(r.at) === d.day).sort((a, b) => b.at - a.at || (a.order_ref < b.order_ref ? -1 : 1)) };
   }).filter((g) => g.rows.length);
+  // #753 P2-3: a row no day places (no frozen time: the seal's sale `at: null`) is never dropped — it follows the dated groups, in the
+  // given order, under «Sin fecha» (no count line: `days` counts dated orders only), so «Mostrando N de M» stays true
+  const placed = new Set(groups.flatMap((g) => g.rows));
+  const rest = rows.filter((r) => r && !placed.has(r));
+  if (rest.length) groups.push({ day: null, label: 'Sin fecha', sub: null, rows: rest });
+  return groups;
 }
 export function ordersLede(rangeText, page) {
   const n = isObj(page) && Number.isSafeInteger(page.total_orders) ? page.total_orders : null;

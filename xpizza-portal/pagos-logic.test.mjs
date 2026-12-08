@@ -265,6 +265,11 @@ test('[S10 REAL] branch orders (S8b): the method chip, no time (O-12); day divid
   assert.equal(P.ordersLede(rangeOf(W), r), `Semana ${rangeOf(W)} · 2${NB}pedidos · ${P.lempiras2(r.total_food_cents)} en comida. Los pedidos que pasan a la próxima semana no aparecen acá.`);
   assert.equal(P.orderRow({ ...r.rows[0], method: 'weird' }).method, null, 'an unknown method ⇒ no chip (pure guard)');
   assert.equal(P.dayGroups(null, rows), null, 'days null ⇒ no dividers');
+  // #753 P2-3: a row the days do not place (no frozen time) is NEVER dropped — it follows the dated groups under «Sin fecha»
+  const mixed = P.dayGroups(r.days.filter((d) => d.day !== P.hnDay(unstamped.at === null ? rows.find((o) => o.order_ref === 'C2').at : 0)), P.sortOrders([unstamped, ...rows.filter((o) => o.order_ref !== 'C2')]));
+  assert.deepEqual(mixed.map((g) => [g.label === 'Sin fecha' ? 'Sin fecha' : g.day, g.rows.map((o) => o.order_ref)]), [['2026-12-07', ['C1']], ['Sin fecha', ['C2']]]);
+  assert.equal(mixed[mixed.length - 1].sub, null, 'no count or amount line under «Sin fecha»');
+  assert.equal(mixed.reduce((n, g) => n + g.rows.length, 0), rows.length, 'every row placed once');
 });
 
 test('[S10 REAL] other reads: 404 (a week not committed) ⇒ gone; 403 ⇒ denied; transport / 503 ⇒ error', async () => {

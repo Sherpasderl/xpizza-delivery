@@ -29,14 +29,16 @@ const errOf = (status, body) => ({ ok: false, status, json: async () => body, te
 
 // the server: (fn, query) ⇒ the REAL core's answer for the signed-in uid; `fault[fn]` = 'fail' (transport) | 'hold' | a { status, body }
 function server(w) {
-  const srv = { w, uid: null, fault: {}, release: null };
+  const srv = { w, uid: null, fault: {}, release: null, limit: {}, shape: {} };
   srv.handle = async (fn, query) => {
+    if (srv.limit[fn]) query = { ...query, limit: String(srv.limit[fn]) };
     if (!['pagosAccess', 'getPagos', 'getStatement', 'getStatementOrders', 'getFiscalDoc'].includes(fn)) return null;
     const f = srv.fault[fn]; delete srv.fault[fn];
     if (f === 'fail') throw new TypeError('Failed to fetch');
     if (f === 'hold') await new Promise((r) => { srv.release = r; });
     if (f && typeof f === 'object') return errOf(f.status, f.body);
-    const out = await callIn(srv.w, fn, query, srv.uid);
+    let out = await callIn(srv.w, fn, query, srv.uid);
+    if (srv.shape[fn]) out = await srv.shape[fn](query, out);
     if (out.status !== 200) return errOf(out.status, out.body);
     return okJson(out.body);
   };
@@ -46,7 +48,7 @@ function server(w) {
 async function loadAll({ live = true } = {}) {
   const tag = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
   const auth = join(DIR, `__pg-auth-stub.${tag}.mjs`);
-  writeFileSync(auth, 'export const token = async () => "TK-test";\nexport const login = async () => {};\nexport const logout = async () => {};\nexport const watchAuth = () => {};\nexport const authErrorMessage = () => "";\n');
+  writeFileSync(auth, 'export const token = async () => { if (globalThis.__pgTokenFail) throw new Error(\"auth/network-request-failed\"); return \"TK-test\"; };\nexport const login = async () => {};\nexport const logout = async () => {};\nexport const watchAuth = () => {};\nexport const authErrorMessage = () => "";\n');
   const tmp = (n) => join(DIR, `__pg-under-test.${n}.${tag}.mjs`);
   const url = (n) => `./__pg-under-test.${n}.${tag}.mjs`;
   const files = [auth], mods = {};
@@ -99,7 +101,7 @@ async function page({ srv, uid = 'ownerX1', role = 'owner', live = true, cache =
 }
 
 const realNow = Date.now;
-afterEach(() => { Date.now = realNow; });
+afterEach(() => { Date.now = realNow; globalThis.__pgTokenFail = false; });
 
 // ── DARK ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 test('DARK: the shipped pagos.js never offers «Pagos» (PAGOS_LIVE false) — an owner signed in sees no nav item and nothing is fetched', async () => {
@@ -294,4 +296,156 @@ test('[S10 REAL] frame 2: a DISPUTED charge shows its state chip — «En revisi
     assert.deepEqual([c.className.split(/\s+/).find((k) => ['lav', 'mint', 'neu'].includes(k)), c.textContent], want, `the ${outcome || 'open'} dispute's chip`);
     assert.ok(!P.text().includes('Podés disputar este cargo'), 'a disputed charge never offers the window again');
   }
+});
+
+
+// ── Codex #753 round 1 (REVISE) ──────────────────────────────────────────────────────────────────────────────────────────
+const money = (P) => /L\s?\d/.test(P.text());
+test('[S10 REAL] #753 P1: an authorized list, then a remount whose access read FAILS ⇒ «No pudimos cargar», never the list kept in memory — not even for one paint', async () => {
+  const srv = server(await W0());
+  const P = await page({ srv });
+  await P.signIn(); await P.open();
+  assert.equal(P.host().querySelectorAll('.wk').length, 1, 'premise: the authorized list');
+  srv.w = await WD.base({ readFail: (p) => p.startsWith('brand_members/x_pizza/owners') });   // the authorization read is DOWN (the real 503)
+  P.mods.shell.goto('inicio'); await settle(20);
+  P.reg().nav.click();
+  assert.equal(money(P), false, 'the FIRST paint of the new mount shows no figure (its access has not answered)');
+  await settle(60);
+  assert.ok(P.text().includes('No pudimos cargar tus pagos'), 'the access error, never the list kept in memory');
+  assert.equal(P.host().querySelectorAll('.wk').length, 0);
+  assert.equal(money(P), false, 'no figure on the page');
+});
+
+test('[S10 REAL] #753 P1: a DENIAL mid-session wipes ALL in-memory money (list, week, statement, pages), not just sessionStorage; a later failed access read shows no figure', async () => {
+  const srv = server(await W0());
+  const P = await page({ srv, uid: 'mgrPay1', role: 'manager' });
+  await P.signIn(); await P.open();
+  assert.equal(P.host().querySelectorAll('.wk').length, 1, 'premise: the manager WITH payouts.read sees the list');
+  srv.uid = 'mgrNo01';   // the grant is gone: the REAL core answers as it does for a manager without payouts.read (403 no_access)
+  await openFirstWeek(P);
+  assert.ok(P.text().includes('No tenés acceso a Pagos'));
+  const st = P.mods.pagos._pagosState;
+  assert.deepEqual([st.list, st.listAt, st.week, st.stmt, st.older.length, st.adjMore.length, st.orders, st.docView, st.payee], [null, null, null, null, 0, 0, null, null, null], 'every in-memory figure is gone');
+  srv.uid = 'mgrPay1'; srv.w = await WD.base({ readFail: (p) => p.startsWith('brand_members/x_pizza/') });
+  P.mods.shell.goto('inicio'); await settle(20); await P.open();
+  assert.ok(P.text().includes('No pudimos cargar tus pagos'));
+  assert.equal(money(P), false);
+});
+
+test('[S10 REAL] #753 P2-5: a token refresh that FAILS offline (through the REAL rawCall) is «No pudimos cargar» + «Reintentar», never an endless skeleton; on a week too; each retry recovers', async () => {
+  const P = await page({ srv: server(await W0()) });
+  await P.signIn();
+  globalThis.__pgTokenFail = true;
+  await P.open();
+  assert.ok(P.text().includes('No pudimos cargar tus pagos'), 'a rejected call is the load error, never a skeleton');
+  assert.equal(P.host().querySelector('[aria-busy="true"]'), null, 'no skeleton left');
+  globalThis.__pgTokenFail = false;
+  P.btn('Reintentar').click(); await settle(80);
+  assert.equal(P.host().querySelectorAll('.wk').length, 1, 'the retry reads again');
+  globalThis.__pgTokenFail = true;
+  await openFirstWeek(P);
+  assert.ok(P.text().includes('No pudimos cargar esta semana'));
+  assert.equal(P.host().querySelector('[aria-busy="true"]'), null);
+  globalThis.__pgTokenFail = false;
+  P.btn('Reintentar').click(); await settle(80);
+  assert.ok(h3s(P.host()).includes('Resumen'));
+});
+
+test('[S10 REAL] #753 P2-3: a mixed week — one order WITH a frozen time, one WITHOUT (the real seal freezes `at: null` when the snapshot has no time) — shows BOTH rows; «Mostrando 2 de 2» is true', async () => {
+  const srv = server(await W0());
+  // the ONE field this cell sets: C2's frozen sale has no time (seal-core saleOf ⇒ { day: null, at: null }), so the core's own rule leaves C2
+  // out of `days` and sends its row with `at: null` — the shape pagos-core getStatementOrders builds for it
+  srv.shape.getStatementOrders = async (q, out) => {
+    if (out.status !== 200) return out;
+    const c2 = out.body.rows.find((r) => r.order_ref === 'C2'); assert.ok(c2 && c2.at !== null, 'premise: C2 is dated in the world');
+    const day = PL.hnDay(c2.at);
+    const days = out.body.days.map((d) => (d.day === day ? { ...d, orders: d.orders - 1, food_cents: d.food_cents - c2.food_cents } : d)).filter((d) => d.orders > 0);
+    const rows = [...out.body.rows.filter((r) => r !== c2), { ...c2, at: null }];
+    return { status: 200, body: { ...out.body, days, rows } };
+  };
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await openFirstWeek(P);
+  P.btn('Ver pedidos').click(); await settle(80);
+  const rows = [...P.host().querySelectorAll('.od')];
+  assert.equal(rows.length, 2, 'the undated order is drawn');
+  assert.ok(P.text().includes('Mostrando 2 de 2'));
+  const kids = [...P.host().querySelectorAll('.day, .od')].map((x) => (x.classList.contains('day') ? `day:${x.firstChild.textContent}` : 'row'));
+  assert.deepEqual(kids.slice(-2), ['day:Sin fecha', 'row'], 'the undated row comes AFTER the dated groups, under its own «Sin fecha» divider');
+});
+
+test('[S10 REAL] #753 P2-4: «Ver más pedidos» clicked twice before the page answers ⇒ ONE request, the page appended ONCE («Mostrando 2 de 2», never 3 of 2)', async () => {
+  const srv = server(await W0()); srv.limit.getStatementOrders = 1;   // the REAL core at a page of 1 (its own `limit`)
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await openFirstWeek(P);
+  P.btn('Ver pedidos').click(); await settle(80);
+  assert.ok(P.text().includes('Mostrando 1 de 2'), 'premise: a second page exists');
+  srv.fault.getStatementOrders = 'hold';
+  P.btn('Ver más pedidos').click(); await settle(10); P.btn('Ver más pedidos').click(); await settle(10);
+  srv.release(); await settle(80);
+  assert.equal(P.n('getStatementOrders').filter((c) => c.query && c.query.cursor).length, 1, 'one request for the cursor');
+  assert.equal(P.host().querySelectorAll('.od').length, 2);
+  assert.ok(P.text().includes('Mostrando 2 de 2'));
+  P.host().querySelector('.back').click(); await settle(20); P.btn('Ver pedidos').click(); await settle(80);
+  P.btn('Ver más pedidos').click(); await settle(80);
+  assert.equal(P.host().querySelectorAll('.od').length, 2, 'the branch reopened: its second page loads again');
+});
+
+test('[S10 REAL] #753 P2-4: «Ver semanas anteriores» clicked twice ⇒ the older page once', async () => {
+  const srv = server(await WD.multiweek()); srv.limit.getPagos = 1;
+  const P = await page({ srv });
+  await P.signIn(); await P.open();
+  assert.equal(P.host().querySelectorAll('.wk').length, 1, 'premise: one week per page');
+  srv.fault.getPagos = 'hold';
+  P.btn('Ver semanas anteriores').click(); await settle(10); P.btn('Ver semanas anteriores').click(); await settle(10);
+  srv.release(); await settle(80);
+  assert.equal(P.n('getPagos').filter((c) => c.query && c.query.before_week).length, 1);
+  assert.equal(P.host().querySelectorAll('.wk').length, 2);
+  P.mods.shell.goto('inicio'); await settle(20); await P.open();
+  assert.equal(P.host().querySelectorAll('.wk').length, 1, 'premise: the fresh list');
+  P.btn('Ver semanas anteriores').click(); await settle(80);
+  assert.equal(P.host().querySelectorAll('.wk').length, 2, 'a fresh list: the older page loads again');
+});
+
+test('[S10 REAL] #753 P2-4: «Ver más ajustes» clicked twice ⇒ the part page once (the first page at a page size of 1, assembled from the core\'s OWN part page)', async () => {
+  const w = await WD.charge();
+  const srv = server(w);
+  srv.shape.getStatement = async (q, out) => {
+    if (q.part || out.status !== 200) return out;
+    const pg = await callIn(srv.w, 'getStatement', { ...q, part: 'adjustments', limit: '1' }, srv.uid);
+    assert.equal(pg.status, 200); assert.equal(typeof pg.body.next_cursor, 'string', 'premise: a second adjustment page');
+    return { status: 200, body: { ...out.body, adjustments: pg.body.rows, adjustments_next_cursor: pg.body.next_cursor } };
+  };
+  const P = await page({ srv });
+  await P.signIn(); await P.open();
+  [...P.host().querySelectorAll('.wk')].find((r) => r.querySelector('.wr').textContent === rangeOf(w.W1)).click(); await settle(80);
+  const adjRows = () => [...P.host().querySelectorAll('.pgcard')].find((c) => c.querySelector('h3').firstChild.textContent === 'Ajustes').querySelectorAll('.ln').length;
+  assert.equal(adjRows(), 1, 'premise: one row on the first page');
+  srv.fault.getStatement = 'hold';
+  P.btn('Ver más ajustes').click(); await settle(10); P.btn('Ver más ajustes').click(); await settle(10);
+  srv.release(); await settle(80);
+  assert.equal(P.n('getStatement').filter((c) => c.query && c.query.part === 'adjustments').length, 1);
+  assert.equal(adjRows(), 2);
+});
+
+test('[S10 REAL] #753 P2-4: a page still in flight when its week is REOPENED is dropped (the fresh statement owns its pages); «Ver más ajustes» then loads it once', async () => {
+  const w = await WD.charge();
+  const srv = server(w);
+  srv.shape.getStatement = async (q, out) => {
+    if (q.part || out.status !== 200) return out;
+    const pg = await callIn(srv.w, 'getStatement', { ...q, part: 'adjustments', limit: '1' }, srv.uid);
+    return { status: 200, body: { ...out.body, adjustments: pg.body.rows, adjustments_next_cursor: pg.body.next_cursor } };
+  };
+  const P = await page({ srv });
+  await P.signIn(); await P.open();
+  const openW1 = async () => { [...P.host().querySelectorAll('.wk')].find((r) => r.querySelector('.wr').textContent === rangeOf(w.W1)).click(); await settle(80); };
+  const adjRows = () => [...P.host().querySelectorAll('.pgcard')].find((c) => c.querySelector('h3').firstChild.textContent === 'Ajustes').querySelectorAll('.ln').length;
+  await openW1();
+  srv.fault.getStatement = 'hold';
+  P.btn('Ver más ajustes').click(); await settle(10);
+  P.host().querySelector('.back').click(); await settle(20); await openW1();
+  assert.equal(adjRows(), 1, 'premise: the reopened week shows its first page');
+  srv.release(); await settle(80);
+  assert.equal(adjRows(), 1, 'the late page of the old view is dropped');
+  P.btn('Ver más ajustes').click(); await settle(80);
+  assert.equal(adjRows(), 2);
 });
