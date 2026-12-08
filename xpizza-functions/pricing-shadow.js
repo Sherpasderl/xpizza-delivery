@@ -65,7 +65,7 @@ const capturedOf = (body) => { const c = isObj(body) ? body[CAPTURE] : undefined
 // ⇒ { tables, pair } | { missing: why }.  The prices, labels and metadata are the served ones; only the pair is added.
 function newTablesOf(tables) {
   const meta = MP.pricingMetaOfTables(tables) || {};
-  const r = PM.resolvePricingMeta({ record: { key_mode: MP.keyModeOfTables(tables), extras_model: meta.extras_model }, profile: meta.profile });
+  const r = PM.resolvePricingMeta({ record: { key_mode: MP.keyModeOfTables(tables), extras_model: meta.extras_model } });   // the version's own pair, or missing — nothing else is read
   if (r.missing) return { missing: r.why };
   const t = { restaurantId: tables.restaurantId, menu: tables.menu, extras: tables.extras };
   MP.attachTablesKeyMode(t, r.key_mode); MP.attachTablesLabels(t, MP.labelsOfTables(tables)); MP.attachTablesPricingMeta(t, meta);

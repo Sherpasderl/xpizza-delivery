@@ -19,29 +19,24 @@ const R = (record, profile) => PM.resolvePricingMeta({ record, profile });
 assert.deepStrictEqual(R(rec('id', 'qty'), prof('name', 'count_once')), { key_mode: 'id', extras_model: 'qty', source: 'version' }, '🔴 META-VERSION-WINS: a version that states the pair never reads the profile');
 assert.deepStrictEqual(R(rec('id', 'count_once'), null), { key_mode: 'id', extras_model: 'count_once', source: 'version' }, '🔴 META-VERSION-WINS: no profile needed');
 assert.deepStrictEqual(R(rec('name', 'count_once'), prof()), { key_mode: 'name', extras_model: 'count_once', source: 'version' });
-ok('a version stating both fields resolves by itself (the profile is not consulted, even when it disagrees)');
-
-assert.deepStrictEqual(R(rec(), prof('name', 'count_once')), { key_mode: 'name', extras_model: 'count_once', source: 'profile' }, '🔴 META-PROFILE: a field-less version resolves through the profile');
-assert.deepStrictEqual(R(null, prof('id', 'qty')), { key_mode: 'id', extras_model: 'qty', source: 'profile' }, '🔴 META-PROFILE: no version record at all (flat layout)');
-assert.deepStrictEqual(R(rec('id'), prof('id', 'qty')), { key_mode: 'id', extras_model: 'qty', source: 'profile' }, '🔴 META-PROFILE: a key_mode-only version (S0) takes the pair from the profile when they agree');
-ok('a legacy version (no fields, or key_mode alone) resolves through the profile');
+ok('a version stating both fields resolves by itself (a profile handed in is ignored, even when it disagrees)');
 
 const miss = (record, profile, why, label) => assert.deepStrictEqual(R(record, profile), { missing: true, why }, `🔴 META-MISSING ${label}`);
+// NO PROFILE FALLBACK (advisor 12-07 on Codex #738 P1-1): a populated, valid profile never supplies a pair
+miss(rec(), prof('name', 'count_once'), 'no_pair', '🔴 META-NO-PROFILE: a field-less version has no pair, whatever the profile states');
+miss(null, prof('id', 'qty'), 'no_pair', '🔴 META-NO-PROFILE: no version record at all (flat layout)');
+miss(rec('id'), prof('id', 'qty'), 'no_pair', '🔴 META-NO-PROFILE: a key_mode-only version (S0) has no pair');
 miss(rec(), prof(), 'no_pair', 'neither states it');
-miss(rec(), null, 'no_pair', 'no profile');
 miss(null, undefined, 'no_pair', 'nothing at all');
-miss(rec(), prof('name'), 'no_pair', 'a profile with the mode alone is not a pair');
-miss(rec(), prof(undefined, 'qty'), 'no_pair', 'a profile with the model alone is not a pair');
-miss(rec(), prof('name', 'qty'), 'profile_invalid', 'a profile pair out of domain');
-miss(rec('id'), prof('name', 'count_once'), 'mode_disagrees', 'the version\'s own mode disagrees with the profile');
-miss(rec('slug', 'qty'), prof('id', 'qty'), 'version_invalid', 'a version with an out-of-domain mode never falls to the profile');
-miss(rec('name', 'qty'), prof('id', 'qty'), 'version_invalid', 'a version pair out of domain never falls to the profile');
+miss(rec('slug', 'qty'), prof('id', 'qty'), 'version_invalid', 'a version with an out-of-domain mode');
+miss(rec('name', 'qty'), prof('id', 'qty'), 'version_invalid', 'a version pair out of domain');
 miss(rec(undefined, 'qty'), prof('id', 'qty'), 'version_invalid', 'a version with the model alone');
 miss(rec('slug'), prof('id', 'qty'), 'version_invalid', 'a version with a bad mode alone');
-ok('MISSING, with its reason, whenever the pair cannot be read with certainty — never a default, never a mixed guess');
+assert.ok(!/profile\b(?!\s*fallback)/.test(require('fs').readFileSync(require.resolve('./pricing-meta'), 'utf8').replace(/\/\/[^\n]*/g, '')), '🔴 META-NO-PROFILE: the module\'s code reads no profile');
+ok('MISSING, with its reason, whenever the version does not state a valid pair — never a default, never the profile');
 
 // the result is never derived from a restaurant: the API takes none
-assert.strictEqual(PM.resolvePricingMeta.length, 1, '🔴 META-NO-RID: the resolution takes ONE argument ({ record, profile })');
+assert.strictEqual(PM.resolvePricingMeta.length, 1, '🔴 META-NO-RID: the resolution takes ONE argument ({ record })');
 assert.ok(!/la_musa|x_pizza|restaurantId|\brid\b/.test(require('fs').readFileSync(require.resolve('./pricing-meta'), 'utf8')), '🔴 META-NO-RID: the module names no restaurant');
 ok('the module takes no restaurant id and names none');
 

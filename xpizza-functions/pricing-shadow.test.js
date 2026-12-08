@@ -42,10 +42,12 @@ const WEEKDAY = Date.UTC(2026, 11, 9, 20);    // Wed 2026-12-09 14:00 Honduras
 const WEEKEND = Date.UTC(2026, 11, 12, 20);   // Sat 2026-12-12 14:00 Honduras
 assert.deepStrictEqual([new Date(WEEKDAY - 6 * 3600000).getUTCDay(), new Date(WEEKEND - 6 * 3600000).getUTCDay()], [3, 6], 'premise: a Wednesday and a Saturday in Honduras');
 
-// state: 'pre' (legacy version, no pair anywhere) | 'profile' (legacy version, the pair on the profile) | 'migrated' (on the version)
+// state: 'pre' (legacy version, no pair anywhere) | 'profile' (legacy version; the profile populated — it supplies NOTHING) |
+//        'pair_only' (the version states the pair but no weekend policy) | 'migrated' (the pair and the policy on the version)
 async function world(rid, state, model = MODEL[rid]) {
   const fs = makeDb(); const src = buildSourceFromCode(rid);
-  if (state === 'migrated') { src.extras_model = model; src.structure.weekend_policy = { authored: true }; }
+  if (state === 'migrated' || state === 'pair_only') src.extras_model = model;
+  if (state === 'migrated') src.structure.weekend_policy = { authored: true };
   const { inputs, built } = buildSourceCandidate(rid, src);
   await fs.collection('restaurants').doc(rid).set({ name: rid, pricing_key_mode: MODE[rid], active: true, ...(state === 'pre' ? {} : { pricing_extras_model: model }) });
   await quiet(() => publishVersion(fs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: `sh-${state}`, key_mode: built.key_mode, ...(built.extras_model ? { extras_model: built.extras_model } : {}) }, { expected: { activeVersionId: null } }));
@@ -77,7 +79,7 @@ const cmp = (W, body, o) => quiet(async () => SH.compareRequest(inputOf(W, body,
 
 (async () => {
   const WORLDS = {};
-  for (const rid of ['x_pizza', 'la_musa']) for (const st of ['pre', 'profile', 'migrated']) WORLDS[`${rid}/${st}`] = await world(rid, st);
+  for (const rid of ['x_pizza', 'la_musa']) for (const st of ['pre', 'profile', 'pair_only', 'migrated']) WORLDS[`${rid}/${st}`] = await world(rid, st);
 
   // ── A ──
   for (const rid of ['x_pizza', 'la_musa']) {
@@ -109,18 +111,21 @@ const cmp = (W, body, o) => quiet(async () => SH.compareRequest(inputOf(W, body,
 
   // ── C ──
   {
-    const X = WORLDS['x_pizza/profile']; const xc = carts(X);
-    for (const [label, ser] of xc) for (const ms of [WEEKDAY, WEEKEND]) assert.deepStrictEqual(await cmp(X, bodyOf(X, ser), { ms }), { outcome: 'equal' }, `🔴 SHADOW-PROFILE x_pizza · ${label}: a legacy version priced through the profile's pair, its weekend list authored on the version`);
-    // the outage exposure the migration publication closes: the gate read fails and the tables carry no policy
+    // NO PROFILE FALLBACK (advisor 12-07 on Codex #738 P1-1): a populated profile beside a legacy version supplies nothing
+    for (const rid of ['x_pizza', 'la_musa']) { const P = WORLDS[`${rid}/profile`];
+      for (const [label, ser] of carts(P)) assert.deepStrictEqual(await cmp(P, bodyOf(P, ser)), { outcome: 'mismatch', path: 'pair.missing.no_pair' }, `🔴 SHADOW-NO-PROFILE ${rid} · ${label}: the pair comes from the version only`); }
+    // the pair on the version but NO weekend policy stated: what the migration publication closes
+    const X = WORLDS['x_pizza/pair_only']; const xc = carts(X);
+    for (const [label, ser] of xc) for (const ms of [WEEKDAY, WEEKEND]) assert.deepStrictEqual(await cmp(X, bodyOf(X, ser), { ms }), { outcome: 'equal' }, `🔴 SHADOW-PAIR-ONLY x_pizza · ${label}: the version's pair, its weekend list authored on the version (the healthy gate knows it)`);
     const out = await cmp(X, bodyOf(X, xc[0][1]), { ms: WEEKDAY, gates: X.failed });
-    assert.deepStrictEqual(out, { outcome: 'mismatch', path: 'weekend.refused:undefined>string' }, `🔴 SHADOW-PROFILE-OUTAGE x_pizza: with the gate read failed and no policy on the tables, a weekday order is one commit B would refuse (${JSON.stringify(out)})`);
-    assert.deepStrictEqual(await cmp(X, bodyOf(X, xc[0][1]), { ms: WEEKEND, gates: X.failed }), { outcome: 'equal' }, '🔴 SHADOW-PROFILE-OUTAGE x_pizza: Fri–Sun nothing is restricted, so it is equal');
-    const L = WORLDS['la_musa/profile']; const lc = carts(L);
-    assert.strictEqual(L.healthy.weekendPolicy, null, '🔴 GATES-POLICY-UNSTATED: a legacy version that authors no weekend list says nothing about the policy');
+    assert.deepStrictEqual(out, { outcome: 'mismatch', path: 'weekend.refused:undefined>string' }, `🔴 SHADOW-POLICY-OUTAGE x_pizza: with the gate read failed and no policy on the tables, a weekday order is one commit B would refuse (${JSON.stringify(out)})`);
+    assert.deepStrictEqual(await cmp(X, bodyOf(X, xc[0][1]), { ms: WEEKEND, gates: X.failed }), { outcome: 'equal' }, '🔴 SHADOW-POLICY-OUTAGE x_pizza: Fri–Sun nothing is restricted, so it is equal');
+    const L = WORLDS['la_musa/pair_only']; const lc = carts(L);
+    assert.strictEqual(L.healthy.weekendPolicy, null, '🔴 GATES-POLICY-UNSTATED: a version that authors no weekend list and states no policy says nothing about it');
     const wd = await cmp(L, bodyOf(L, lc[0][1]), { ms: WEEKDAY });
     assert.deepStrictEqual(wd, { outcome: 'mismatch', path: 'weekend.refused:undefined>string' }, `🔴 SHADOW-UNSTATED-POLICY la_musa: «unauthored» is no longer «none» — a weekday order on a version that states no policy is a mismatch (${JSON.stringify(wd)})`);
     assert.deepStrictEqual(await cmp(L, bodyOf(L, lc[0][1]), { ms: WEEKEND }), { outcome: 'equal' }, '🔴 SHADOW-UNSTATED-POLICY la_musa: Fri–Sun it is equal');
-    ok('populated profile, legacy version: equal where the version authors its list; a version that states no policy (or an outage with none on the tables) mismatches on a weekday at «weekend.refused», and only there');
+    ok('a populated profile supplies nothing (pair.missing); the pair without a stated policy: equal where the version authors its list, a weekday mismatch at «weekend.refused» where nothing states the policy (or in an outage), and only there');
   }
 
   // ── D: each part of the result is live ──

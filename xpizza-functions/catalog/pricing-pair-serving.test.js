@@ -59,33 +59,49 @@ const POLICY = { authored: true, keys: ['tb_slug'] };
     assert.strictEqual('meta' in none, false, '🔴 SERVE-RECORD-LEGACY: a record with neither adds no field');
     const empty = await readVersionDocs(fakeDb(versionTree('tb_r', 'v1', { key_mode: 'id', extras_model: 'count_once', weekend_policy: { authored: true, keys: [] } })), 'tb_r', 'v1');
     assert.deepStrictEqual(empty.meta, { extras_model: 'count_once', weekend_policy: { authored: true, keys: [] } }, 'an authored EMPTY policy surfaces as such');
-    for (const bad of ['each', '', 7, { m: 'qty' }]) await assert.rejects(readVersionDocs(fakeDb(versionTree('tb_r', 'v1', { key_mode: 'id', extras_model: bad })), 'tb_r', 'v1'), /extras_model_invalid/, `🔴 SERVE-RECORD-MALFORMED: extras_model ${JSON.stringify(bad)} never serves`);
-    for (const bad of [{ authored: false }, { keys: ['a'] }, { authored: true, keys: 'a' }, 'x', []]) await assert.rejects(readVersionDocs(fakeDb(versionTree('tb_r', 'v1', { weekend_policy: bad })), 'tb_r', 'v1'), /weekend_policy_invalid/, `🔴 SERVE-RECORD-MALFORMED: weekend_policy ${JSON.stringify(bad)} never serves`);
-    const flat = await readFlatDocs(fakeDb(flatTree('tb_r', { pricing_key_mode: 'id', pricing_extras_model: 'qty' })), 'tb_r');
-    assert.deepStrictEqual(flat.meta, { profile: { pricing_key_mode: 'id', pricing_extras_model: 'qty' } }, '🔴 SERVE-FLAT: the profile\'s pair surfaces on the flat route');
-    assert.strictEqual('meta' in (await readFlatDocs(fakeDb(flatTree('tb_r', { pricing_key_mode: 'id' })), 'tb_r')), false, 'a profile without the model adds no field');
-    await assert.rejects(readFlatDocs(fakeDb(flatTree('tb_r', { pricing_key_mode: 'id', pricing_extras_model: 'each' })), 'tb_r'), /extras_model_invalid/);
-    { const flatRoute = await getRestaurantDocs(fakeDb(flatTree('tb_r', { pricing_key_mode: 'id', pricing_extras_model: 'qty' })), 'tb_r');
-      assert.deepStrictEqual([flatRoute.versionId, flatRoute.meta], [null, { profile: { pricing_key_mode: 'id', pricing_extras_model: 'qty' } }], '🔴 SERVE-FLAT-ROUTE: the route keeps the flat layout\'s profile pair'); }
-    // the versioned ROUTE: the profile's pair rides with a legacy version (one document, read beside the version)
-    const legacy = await getRestaurantDocs(fakeDb({ ...versionTree('tb_r', 'v1', {}, { name: 'TB', pricing_key_mode: 'name', pricing_extras_model: 'count_once' }), 'restaurants/tb_r/meta/active_version': { version: 'v1', generation: 1 } }), 'tb_r');
-    assert.deepStrictEqual(legacy.meta, { profile: { pricing_key_mode: 'name', pricing_extras_model: 'count_once' } }, '🔴 SERVE-LEGACY-PROFILE: a legacy version carries the profile\'s pair');
-    const both = await getRestaurantDocs(fakeDb({ ...versionTree('tb_r', 'v1', { key_mode: 'id', extras_model: 'qty', weekend_policy: POLICY }, { name: 'TB', pricing_key_mode: 'id', pricing_extras_model: 'qty' }), 'restaurants/tb_r/meta/active_version': { version: 'v1', generation: 1 } }), 'tb_r');
-    assert.deepStrictEqual(both.meta, { extras_model: 'qty', weekend_policy: POLICY, profile: { pricing_key_mode: 'id', pricing_extras_model: 'qty' } });
-    const bare = await getRestaurantDocs(fakeDb({ ...versionTree('tb_r', 'v1', { key_mode: 'id' }), 'restaurants/tb_r/meta/active_version': { version: 'v1', generation: 1 } }), 'tb_r');
-    assert.strictEqual('meta' in bare, false, '🔴 SERVE-ROUTE-LEGACY: nothing anywhere ⇒ today\'s shape');
-    // commit A: the profile read beside a version may FAIL without touching pricing (the prices do not depend on it)
-    {
-      const db = fakeDb({ ...versionTree('tb_r', 'v1', { key_mode: 'id' }, { name: 'TB', pricing_key_mode: 'id', pricing_extras_model: 'qty' }), 'restaurants/tb_r/meta/active_version': { version: 'v1', generation: 1 } });
-      const col = db.collection; let failed = 0;
-      db.collection = (c) => { const r = col(c); const doc = r.doc; r.doc = (id) => { const d = doc(id); return c === 'restaurants' ? { collection: d.collection, get: async () => { failed += 1; throw new Error('UNAVAILABLE'); } } : d; }; return r; };
-      const out = await getRestaurantDocs(db, 'tb_r').catch((e) => ({ threw: String(e && e.message) }));
-      assert.strictEqual(failed, 1, 'premise: the profile document read failed once');
-      assert.deepStrictEqual([out.threw, out.versionId, out.keyMode, out.itemDocs && out.itemDocs.length, 'meta' in out], [undefined, 'v1', 'id', 2, false], '🔴 SERVE-PROFILE-NEVER-BREAKS: a failed profile read leaves the version read exactly as it was');
-      const malformed = await getRestaurantDocs(fakeDb({ ...versionTree('tb_r', 'v1', { key_mode: 'id' }, { name: 'TB', pricing_extras_model: 'each' }), 'restaurants/tb_r/meta/active_version': { version: 'v1', generation: 1 } }), 'tb_r');
-      assert.strictEqual('meta' in malformed, false, '🔴 SERVE-PROFILE-NEVER-BREAKS: a malformed profile model beside a version is «no profile pair», never a failed read');
+    // COMMIT A SERVES EXACTLY AS BEFORE (rule 27; Codex #738 P1-1). A value the record should not hold is carried AS STORED and
+    // changes nothing about the read: same docs, same key mode, no refusal — only the shadow's resolution calls it invalid.
+    for (const patch of [...['each', '', 7, { m: 'qty' }].map((bad) => ({ extras_model: bad })), ...[{ authored: false }, { keys: ['a'] }, { authored: true, keys: 'a' }, 'x', []].map((bad) => ({ weekend_policy: bad }))]) {
+      const got = await readVersionDocs(fakeDb(versionTree('tb_r', 'v1', { key_mode: 'id', ...patch })), 'tb_r', 'v1').catch((e) => ({ threw: String(e && e.message) }));
+      const { meta, ...rest } = got;
+      assert.deepStrictEqual(rest, none, `🔴 SERVE-RECORD-AS-STORED: ${JSON.stringify(patch)} never changes or refuses the read (${got.threw || ''})`);
+      assert.deepStrictEqual(meta, patch, '🔴 SERVE-RECORD-AS-STORED: carried as stored, uninterpreted');
     }
-    ok('A: the record\'s model + policy, the flat profile\'s pair, and the profile\'s pair beside a version all surface; absent adds nothing; malformed is refused');
+    assert.deepStrictEqual(require('./pricing-meta').resolvePricingMeta({ record: { key_mode: 'id', extras_model: 'each' } }), { missing: true, why: 'version_invalid' }, 'the resolution — the shadow\'s — is where a bad value is named');
+    // NO PROFILE ANYWHERE: a populated profile adds nothing on the flat route or beside a version, and a malformed one is not even looked at
+    for (const profile of [{ pricing_key_mode: 'id', pricing_extras_model: 'qty' }, { pricing_key_mode: 'id', pricing_extras_model: 'each' }]) {
+      assert.strictEqual('meta' in (await readFlatDocs(fakeDb(flatTree('tb_r', profile)), 'tb_r')), false, '🔴 SERVE-NO-PROFILE flat: the profile\'s model is not carried');
+      const flatRoute = await getRestaurantDocs(fakeDb(flatTree('tb_r', profile)), 'tb_r');
+      assert.deepStrictEqual([flatRoute.versionId, 'meta' in flatRoute], [null, false], '🔴 SERVE-NO-PROFILE flat route');
+      const legacy = await getRestaurantDocs(fakeDb({ ...versionTree('tb_r', 'v1', { key_mode: 'id' }, { name: 'TB', ...profile }), 'restaurants/tb_r/meta/active_version': { version: 'v1', generation: 1 } }), 'tb_r');
+      assert.strictEqual('meta' in legacy, false, '🔴 SERVE-NO-PROFILE: a legacy version carries nothing from the profile');
+    }
+    const both = await getRestaurantDocs(fakeDb({ ...versionTree('tb_r', 'v1', { key_mode: 'id', extras_model: 'qty', weekend_policy: POLICY }, { name: 'TB', pricing_key_mode: 'id', pricing_extras_model: 'count_once' }), 'restaurants/tb_r/meta/active_version': { version: 'v1', generation: 1 } }), 'tb_r');
+    assert.deepStrictEqual(both.meta, { extras_model: 'qty', weekend_policy: POLICY }, '🔴 SERVE-RECORD-ONLY: the bundle is the record\'s own');
+    // THE ADVISOR'S CELL — a profile document that STALLS forever, and one that FAILS: the versioned read and the prices the real
+    // resolver serves are identical to a healthy database's, promptly (the pricing deadline is 1,500 ms), and the profile
+    // document is never asked for at all.
+    {
+      const tree = () => ({ ...versionTree('tb_r', 'v1', { key_mode: 'id', extras_model: 'qty', weekend_policy: POLICY }, { name: 'TB', pricing_key_mode: 'id', pricing_extras_model: 'qty' }), 'restaurants/tb_r/meta/active_version': { version: 'v1', generation: 1 } });
+      const withProfile = (behaviour) => { const db = fakeDb(tree()); const col = db.collection; const seen = { reads: 0 };
+        db.collection = (c) => { const r = col(c); const doc = r.doc; r.doc = (id) => { const d = doc(id); return c === 'restaurants' ? { collection: d.collection, get: () => { seen.reads += 1; return behaviour(); } } : d; }; return r; };
+        return { db, seen }; };
+      const priced = async (db) => { const t0 = Date.now(); const tables = await createPricingResolver({ reader: createCatalogReader({ getRestaurantDocs: (r) => getRestaurantDocs(db, r) }), alarm: () => {} }).getPricingTables('tb_r');
+        return { ms: Date.now() - t0, menu: tables && tables.menu, extras: tables && tables.extras, keyMode: MP.keyModeOfTables(tables), meta: MP.pricingMetaOfTables(tables) }; };
+      const healthy = await priced(fakeDb(tree()));
+      assert.deepStrictEqual([healthy.menu, healthy.keyMode], [ITEMS, 'id'], 'premise: the healthy database prices');
+      for (const [label, behaviour] of [['stalled', () => new Promise(() => {})], ['failing', () => Promise.reject(new Error('UNAVAILABLE'))]]) {
+        const { db, seen } = withProfile(behaviour);
+        const docs = await Promise.race([getRestaurantDocs(db, 'tb_r'), new Promise((r) => setTimeout(() => r({ timedOut: true }), 400))]);
+        assert.deepStrictEqual([docs.timedOut, docs.versionId, docs.itemDocs && docs.itemDocs.length], [undefined, 'v1', 2], `🔴 SERVE-PROFILE-INDEPENDENT ${label}: the versioned read does not wait on the profile`);
+        const got = await Promise.race([priced(db), new Promise((r) => setTimeout(() => r({ timedOut: true }), 1000))]);
+        assert.strictEqual(got.timedOut, undefined, `🔴 SERVE-PROFILE-INDEPENDENT ${label}: prices are served well inside the 1,500 ms deadline`);
+        const { ms: _a, ...g } = got; const { ms: _b, ...h } = healthy;
+        assert.deepStrictEqual(g, h, `🔴 SERVE-PROFILE-INDEPENDENT ${label}: availability and prices identical to a healthy database`);
+        assert.strictEqual(seen.reads, 0, `🔴 SERVE-PROFILE-INDEPENDENT ${label}: served pricing never reads the profile document`);
+      }
+    }
+    ok('A: the record\'s own model + policy surface as stored; absent adds nothing; a bad value refuses nothing; the profile is never read — stalled or failing, prices are identical and prompt');
   }
 
   // ── B ──
@@ -128,10 +144,16 @@ const POLICY = { authored: true, keys: ['tb_slug'] };
       // the database DROPS an empty list: the wrapper alone is the authored-empty policy
       assert.deepStrictEqual(MP.pricingMetaOfTables(await down({ ...M, extras_model: 'count_once', weekend_policy: { authored: true } }, warm)), { extras_model: 'count_once', weekend_policy: { authored: true } }, `🔴 SERVE-MIRROR-EMPTY (${warm ? 'warm' : 'cold'})`);
       assert.strictEqual(MP.pricingMetaOfTables(await down(M, warm)), undefined, 'a mirror with neither ⇒ no bundle (today\'s mirror)');
-      for (const bad of ['each', 3]) await assert.rejects(down({ ...M, extras_model: bad }, warm), /snapshot_fallback_unavailable/, '🔴 SERVE-MIRROR-MALFORMED: a malformed model is an unusable mirror');
-      for (const bad of [{ authored: false }, { keys: ['a'] }, 'x', { authored: true, keys: [''] }]) await assert.rejects(down({ ...M, weekend_policy: bad }, warm), /snapshot_fallback_unavailable/, '🔴 SERVE-MIRROR-MALFORMED: a malformed policy is an unusable mirror, never «no restriction»');
+      // commit A: a mirror is usable exactly when it was before — a bad new value is served AS STORED with the same prices; only the
+      // shadow's reading of it is «unknown» (catalog/weekend-policy.js) / «invalid» (catalog/pricing-meta.js)
+      const plain = await down({ ...M }, warm);
+      for (const patch of [{ extras_model: 'each' }, { extras_model: 3 }, { weekend_policy: { authored: false } }, { weekend_policy: { keys: ['a'] } }, { weekend_policy: 'x' }, { weekend_policy: { authored: true, keys: [''] } }]) {
+        const got = await down({ ...M, ...patch }, warm).catch((e) => ({ threw: String(e && e.message) }));
+        assert.deepStrictEqual([got.threw, got.menu, got.extras, MP.keyModeOfTables(got)], [undefined, plain.menu, plain.extras, MP.keyModeOfTables(plain)], `🔴 SERVE-MIRROR-AS-BEFORE (${warm ? 'warm' : 'cold'}): ${JSON.stringify(patch)} never makes the mirror unusable or changes a price`);
+        if (patch.weekend_policy !== undefined) assert.strictEqual(require('./weekend-policy').readPublished((MP.pricingMetaOfTables(got) || {}).weekend_policy), null, '…and the policy reads as UNKNOWN, never «no restriction»');
+      }
     }
-    ok('C+D: callers get the legacy object byte-for-byte; the bundle rides as a hidden frozen symbol on live, last-good, mirror and cold mirror; a malformed mirror value is an unusable mirror');
+    ok('C+D: callers get the legacy object byte-for-byte; the bundle rides as a hidden frozen symbol on live, last-good, mirror and cold mirror; a bad mirror value changes no availability and no price, and reads as unknown');
   }
 
   // ── E ──

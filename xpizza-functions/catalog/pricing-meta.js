@@ -4,30 +4,25 @@
 //   extras_model  'qty' | 'count_once'   qty: one entry per extra, an integer quantity, price × qty, a duplicate refused
 //                                        count_once: one entry per instance, each charged once, a quantity ignored
 // `qty` requires `id` (a duplicate is refused BY KEY, which needs stable ids); `count_once` goes with either.
-// ONE resolution for every reader (pricing, display, rollback): the version when it states both, else the profile,
-// else MISSING with its reason. Never a default; this module is handed no restaurant and names none.
+// ONE resolution for every reader: the version when it states both, else MISSING with its reason. Never a default, never
+// another document; this module is handed no restaurant and names none.
 const MODES = Object.freeze(['id', 'name']);
 const MODELS = Object.freeze(['qty', 'count_once']);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const validPair = (keyMode, extrasModel) => MODES.includes(keyMode) && MODELS.includes(extrasModel) && (extrasModel !== 'qty' || keyMode === 'id');
 const MISSING = (why) => ({ missing: true, why });
 
-// { record: the version record (or null: a flat layout), profile: the profile document (or null) }
-//   ⇒ { key_mode, extras_model, source: 'version' | 'profile' } | { missing: true, why }
-// A version that states anything it should not (a bad value, the model alone, an invalid pair) is MISSING — it never falls
-// through to the profile, which would mask a corrupt version. A key_mode-only version (S0) takes the pair from the profile
-// only when the two modes agree.
+// { record: the version record's own two fields } ⇒ { key_mode, extras_model, source: 'version' } | { missing: true, why }
+// The pair comes from the VERSION and from nowhere else (advisor 12-07 on Codex #738 P1-1: no profile fallback — commit B
+// requires migrated versions). A version stating neither field, or the mode alone, has NO pair; one stating anything it should
+// not (a bad value, the model alone, an invalid pair) is INVALID. Never a default.
 function resolvePricingMeta(sources) {
-  const { record, profile } = isObj(sources) ? sources : {};
-  const r =isObj(record) ? record : {}; const p = isObj(profile) ? profile : {};
+  const { record } = isObj(sources) ? sources : {};
+  const r = isObj(record) ? record : {};
   const rMode = r.key_mode == null ? undefined : r.key_mode; const rModel = r.extras_model == null ? undefined : r.extras_model;
   if (rMode !== undefined && rModel !== undefined) return validPair(rMode, rModel) ? { key_mode: rMode, extras_model: rModel, source: 'version' } : MISSING('version_invalid');
   if (rModel !== undefined || (rMode !== undefined && !MODES.includes(rMode))) return MISSING('version_invalid');
-  const pMode = p.pricing_key_mode == null ? undefined : p.pricing_key_mode; const pModel = p.pricing_extras_model == null ? undefined : p.pricing_extras_model;
-  if (pMode === undefined || pModel === undefined) return MISSING('no_pair');
-  if (!validPair(pMode, pModel)) return MISSING('profile_invalid');
-  if (rMode !== undefined && rMode !== pMode) return MISSING('mode_disagrees');
-  return { key_mode: pMode, extras_model: pModel, source: 'profile' };
+  return MISSING('no_pair');
 }
 
 // The SOURCE's shape. Transitional (commit A): none · key_mode alone (what tools/seed-source-store.js builds) · the pair.

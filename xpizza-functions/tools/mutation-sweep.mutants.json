@@ -51383,8 +51383,8 @@
   "slice": "b5-pricing-pair",
   "label": "an unstated pair resolves to a default instead of MISSING",
   "file": "catalog/pricing-meta.js",
-  "from": "if (pMode === undefined || pModel === undefined) return MISSING('no_pair');",
-  "to": "if (pMode === undefined || pModel === undefined) return { key_mode: pMode || 'name', extras_model: pModel || 'count_once', source: 'profile' };",
+  "from": "  return MISSING('no_pair');\n}\n\n// The SOURCE's shape.",
+  "to": "  return { key_mode: rMode || 'name', extras_model: 'count_once', source: 'version' };\n}\n\n// The SOURCE's shape.",
   "command": [
    "node",
    "catalog/pricing-meta.test.js"
@@ -51396,16 +51396,16 @@
  {
   "id": "b5pp-04",
   "slice": "b5-pricing-pair",
-  "label": "a key-mode-only version takes the profile pair even when the modes disagree",
+  "label": "the profile supplies the pair of a version that states none (the fallback restored)",
   "file": "catalog/pricing-meta.js",
-  "from": "  if (rMode !== undefined && rMode !== pMode) return MISSING('mode_disagrees');\n",
-  "to": "",
+  "from": "  return MISSING('no_pair');\n}\n\n// The SOURCE's shape.",
+  "to": "  const pf = isObj(sources) && isObj(sources.profile) ? sources.profile : {};\n  return validPair(pf.pricing_key_mode, pf.pricing_extras_model) ? { key_mode: pf.pricing_key_mode, extras_model: pf.pricing_extras_model, source: 'profile' } : MISSING('no_pair');\n}\n\n// The SOURCE's shape.",
   "command": [
    "node",
    "catalog/pricing-meta.test.js"
   ],
   "kills_with": [
-   "🔴 META-MISSING"
+   "🔴 META-NO-PROFILE"
   ]
  },
  {
@@ -51576,31 +51576,31 @@
  {
   "id": "b5pp-16",
   "slice": "b5-pricing-pair",
-  "label": "a malformed extras model on a version record is served",
+  "label": "a version record with a bad extras model refuses the price read (commit A must serve as before)",
   "file": "catalog/catalog-firestore.js",
-  "from": "    if (!PM.MODELS.includes(record.extras_model)) throw new Error(`extras_model_invalid: ${where} — ${JSON.stringify(record.extras_model).slice(0, 40)}`);\n",
-  "to": "",
+  "from": "  if (record.extras_model !== undefined && record.extras_model !== null) out.extras_model = record.extras_model;",
+  "to": "  if (record.extras_model !== undefined && record.extras_model !== null) out.extras_model = record.extras_model;\n  if (out.extras_model !== undefined && !['qty', 'count_once'].includes(out.extras_model)) throw new Error('extras_model_invalid');",
   "command": [
    "node",
    "catalog/pricing-pair-serving.test.js"
   ],
   "kills_with": [
-   "🔴 SERVE-RECORD-MALFORMED"
+   "🔴 SERVE-RECORD-AS-STORED"
   ]
  },
  {
   "id": "b5pp-17",
   "slice": "b5-pricing-pair",
-  "label": "a malformed weekend policy on a version record is served",
+  "label": "a version record with a bad weekend policy refuses the price read (commit A must serve as before)",
   "file": "catalog/catalog-firestore.js",
-  "from": "    if (!WP.readPublished(record.weekend_policy)) throw new Error(`weekend_policy_invalid: ${where}`);\n",
-  "to": "",
+  "from": "  if (record.weekend_policy !== undefined && record.weekend_policy !== null) out.weekend_policy = record.weekend_policy;",
+  "to": "  if (record.weekend_policy !== undefined && record.weekend_policy !== null) out.weekend_policy = record.weekend_policy;\n  if (out.weekend_policy !== undefined && !(out.weekend_policy && out.weekend_policy.authored === true && (out.weekend_policy.keys === undefined || Array.isArray(out.weekend_policy.keys)))) throw new Error('weekend_policy_invalid');",
   "command": [
    "node",
    "catalog/pricing-pair-serving.test.js"
   ],
   "kills_with": [
-   "🔴 SERVE-RECORD-MALFORMED"
+   "🔴 SERVE-RECORD-AS-STORED"
   ]
  },
  {
@@ -51608,8 +51608,8 @@
   "slice": "b5-pricing-pair",
   "label": "the version reader drops the record's model and policy",
   "file": "catalog/catalog-firestore.js",
-  "from": "...(itemLabels ? { itemLabels } : {}), ...metaField(recordMeta(record, where)) };",
-  "to": "...(itemLabels ? { itemLabels } : {}) };",
+  "from": "...metaField(recordMeta(record)) };",
+  "to": "};",
   "command": [
    "node",
    "catalog/pricing-pair-serving.test.js"
@@ -51621,76 +51621,76 @@
  {
   "id": "b5pp-19",
   "slice": "b5-pricing-pair",
-  "label": "a failed profile read fails the price read",
+  "label": "the versioned price read waits on the profile document",
   "file": "catalog/catalog-firestore.js",
-  "from": ".catch(() => ({}));",
-  "to": ";",
+  "from": "...(recMeta ? { meta: recMeta } : {}) };   // B5: the record's own bundle — no other read",
+  "to": "...(recMeta ? { meta: recMeta } : {}), ...(await db.collection('restaurants').doc(restaurantId).get().then(() => ({}))) };",
   "command": [
    "node",
    "catalog/pricing-pair-serving.test.js"
   ],
   "kills_with": [
-   "🔴 SERVE-PROFILE-NEVER-BREAKS"
+   "🔴 SERVE-PROFILE-INDEPENDENT"
   ]
  },
  {
   "id": "b5pp-20",
   "slice": "b5-pricing-pair",
-  "label": "a pre-migration version no longer carries the profile pair",
+  "label": "a version carries the profile's pair beside its own bundle",
   "file": "catalog/catalog-firestore.js",
-  "from": "...metaField({ ...(recMeta || {}), ...(await profileP) }) };",
-  "to": "...metaField({ ...(recMeta || {}) }) };",
+  "from": "...(recMeta ? { meta: recMeta } : {}) };   // B5: the record's own bundle — no other read",
+  "to": "...(await db.collection('restaurants').doc(restaurantId).get().then((s) => (s.exists && s.data().pricing_extras_model ? { meta: { ...(recMeta || {}), profile: { pricing_extras_model: s.data().pricing_extras_model } } } : (recMeta ? { meta: recMeta } : {}))).catch(() => (recMeta ? { meta: recMeta } : {}))) };",
   "command": [
    "node",
    "catalog/pricing-pair-serving.test.js"
   ],
   "kills_with": [
-   "🔴 SERVE-LEGACY-PROFILE"
+   "🔴 SERVE-NO-PROFILE"
   ]
  },
  {
   "id": "b5pp-21",
   "slice": "b5-pricing-pair",
-  "label": "the flat layout drops the profile pair",
+  "label": "the flat layout carries the profile's pair",
   "file": "catalog/catalog-firestore.js",
-  "from": "...(flat.itemLabels ? { itemLabels: flat.itemLabels } : {}), ...(flat.meta ? { meta: flat.meta } : {}) };",
-  "to": "...(flat.itemLabels ? { itemLabels: flat.itemLabels } : {}) };",
+  "from": "...(flat.itemLabels ? { itemLabels: flat.itemLabels } : {}) };   // 2b: flat layout has no version/ordinal",
+  "to": "...(flat.itemLabels ? { itemLabels: flat.itemLabels } : {}), ...(await db.collection('restaurants').doc(restaurantId).get().then((s) => (s.exists && s.data().pricing_extras_model ? { meta: { profile: { pricing_extras_model: s.data().pricing_extras_model } } } : {}))) };",
   "command": [
    "node",
    "catalog/pricing-pair-serving.test.js"
   ],
   "kills_with": [
-   "🔴 SERVE-FLAT-ROUTE"
+   "🔴 SERVE-NO-PROFILE flat route"
   ]
  },
  {
   "id": "b5pp-22",
   "slice": "b5-pricing-pair",
-  "label": "a mirror with a malformed extras model is usable",
+  "label": "a mirror with a bad extras model becomes unusable (commit A must serve as before)",
   "file": "catalog/snapshot-fallback.js",
-  "from": "    && (m.extras_model === undefined || require('./pricing-meta').MODELS.includes(m.extras_model))\n",
-  "to": "",
+  "from": "(m.key_mode === undefined || m.key_mode === 'id' || m.key_mode === 'name');\n}\n// B5: the mirror's own pricing metadata AS STORED",
+  "to": "(m.key_mode === undefined || m.key_mode === 'id' || m.key_mode === 'name') && (m.extras_model === undefined || ['qty', 'count_once'].includes(m.extras_model));\n}\n// B5: the mirror's own pricing metadata AS STORED",
   "command": [
    "node",
    "catalog/pricing-pair-serving.test.js"
   ],
   "kills_with": [
-   "🔴 SERVE-MIRROR-MALFORMED"
+   "🔴 SERVE-MIRROR-AS-BEFORE"
   ]
  },
  {
   "id": "b5pp-23",
   "slice": "b5-pricing-pair",
-  "label": "a mirror with a malformed weekend policy is usable",
+  "label": "a mirror with a bad weekend policy becomes unusable (commit A must serve as before)",
   "file": "catalog/snapshot-fallback.js",
-  "from": "    && (m.weekend_policy === undefined || !!require('./weekend-policy').readPublished(m.weekend_policy));",
-  "to": "    ;",
+  "from": "(m.key_mode === undefined || m.key_mode === 'id' || m.key_mode === 'name');\n}\n// B5: the mirror's own pricing metadata AS STORED",
+  "to": "(m.key_mode === undefined || m.key_mode === 'id' || m.key_mode === 'name') && (m.weekend_policy === undefined || !!require('./weekend-policy').readPublished(m.weekend_policy));\n}\n// B5: the mirror's own pricing metadata AS STORED",
   "command": [
    "node",
    "catalog/pricing-pair-serving.test.js"
   ],
   "kills_with": [
-   "🔴 SERVE-MIRROR-MALFORMED"
+   "🔴 SERVE-MIRROR-AS-BEFORE"
   ]
  },
  {
@@ -51938,7 +51938,7 @@
   "slice": "b5-pricing-pair",
   "label": "populate overwrites a different stored model",
   "file": "tools/populate-pricing-pair.js",
-  "from": "    if (have != null && have !== extrasModel) return refuse('extras_model_already_set', `the ${where} already states a different model — run --revert first`);\n",
+  "from": "  if (source.extras_model != null && source.extras_model !== extrasModel) return refuse('extras_model_already_set', 'the source already states a different model — run --revert first');\n",
   "to": "",
   "command": [
    "node",
@@ -51966,16 +51966,16 @@
  {
   "id": "b5pp-42",
   "slice": "b5-pricing-pair",
-  "label": "populate does not write the profile's model",
+  "label": "populate writes a model onto the profile",
   "file": "tools/populate-pricing-pair.js",
-  "from": "      if (plan.changes.includes('profile.pricing_extras_model')) tx.update(profileRef, { pricing_extras_model: extrasModel });\n",
-  "to": "",
+  "from": "      if (Object.keys(src).length) tx.update(sourceRef, src);",
+  "to": "      if (Object.keys(src).length) tx.update(sourceRef, src); tx.update(profileRef, { pricing_extras_model: extrasModel });",
   "command": [
    "node",
    "catalog/pricing-pair-lifecycle.test.js"
   ],
   "kills_with": [
-   "🔴 POP-PROFILE"
+   "🔴 POP-PROFILE-UNTOUCHED"
   ]
  },
  {
@@ -52065,7 +52065,7 @@
    "pricing-shadow.test.js"
   ],
   "kills_with": [
-   "🔴 SHADOW-PROFILE"
+   "🔴 SHADOW-PAIR-ONLY"
   ]
  },
  {
@@ -52080,7 +52080,7 @@
    "pricing-shadow.test.js"
   ],
   "kills_with": [
-   "🔴 SHADOW-PROFILE-OUTAGE"
+   "🔴 SHADOW-POLICY-OUTAGE"
   ]
  },
  {
@@ -52290,7 +52290,7 @@
    "pricing-shadow.test.js"
   ],
   "kills_with": [
-   "🔴 SHADOW-PROFILE-OUTAGE"
+   "🔴 SHADOW-POLICY-OUTAGE"
   ]
  },
  {
@@ -52371,7 +52371,7 @@
  {
   "id": "b5pp-70",
   "slice": "b5-pricing-pair",
-  "label": "a populated profile alone passes the flip gate",
+  "label": "the flip gate ignores whether version, snapshot and mirror agree",
   "file": "tools/pricing-pair-preflight.js",
   "from": "  row.gate_flip = agree && sameVersion && res.source === 'version' && row.equals_today;",
   "to": "  row.gate_flip = sameVersion && !res.missing && row.equals_today;",
@@ -52380,7 +52380,7 @@
    "tools/pricing-pair-preflight.test.js"
   ],
   "kills_with": [
-   "🔴 PF-FLIP-NEEDS-PUBLISH"
+   "🔴 PF-MIRROR"
   ]
  },
  {
@@ -52726,6 +52726,81 @@
   ],
   "kills_with": [
    "🔴 THIRD-ID-QTY-GATE"
+  ]
+ },
+ {
+  "id": "b5pp-93",
+  "slice": "b5-pricing-pair",
+  "label": "the flip gate compares the policies by how MANY keys they hold",
+  "file": "tools/pricing-pair-preflight.js",
+  "from": "${c.key_mode}/${c.extras_model}/${c.policy_digest}",
+  "to": "${c.key_mode}/${c.extras_model}/${c.policy_keys}",
+  "command": [
+   "node",
+   "tools/pricing-pair-preflight.test.js"
+  ],
+  "kills_with": [
+   "🔴 PF-MIRROR a mirror whose policy has as many keys"
+  ]
+ },
+ {
+  "id": "b5pp-94",
+  "slice": "b5-pricing-pair",
+  "label": "the preflight takes the pair from the profile",
+  "file": "tools/pricing-pair-preflight.js",
+  "from": "  const res = PM.resolvePricingMeta({ record: isObj(record) ? record : {} });",
+  "to": "  const res = PM.validPair(p.pricing_key_mode, p.pricing_extras_model) ? { key_mode: p.pricing_key_mode, extras_model: p.pricing_extras_model, source: 'profile' } : PM.resolvePricingMeta({ record: isObj(record) ? record : {} });",
+  "command": [
+   "node",
+   "tools/pricing-pair-preflight.test.js"
+  ],
+  "kills_with": [
+   "🔴 PF-NO-PROFILE"
+  ]
+ },
+ {
+  "id": "b5pp-95",
+  "slice": "b5-pricing-pair",
+  "label": "a populate refusal quotes the validator's message",
+  "file": "tools/populate-pricing-pair.js",
+  "from": "  try { validateSource(after.source, rid); } catch (e) { return refuse('source_would_not_validate', `validator code: ${codeOf(e)}`); }\n  return { ok: true, changes, after };\n}\nfunction planRevert",
+  "to": "  try { validateSource(after.source, rid); } catch (e) { return refuse('source_would_not_validate', String((e && e.message) || e).slice(0, 160)); }\n  return { ok: true, changes, after };\n}\nfunction planRevert",
+  "command": [
+   "node",
+   "catalog/pricing-pair-lifecycle.test.js"
+  ],
+  "kills_with": [
+   "🔴 POP-CODES-ONLY"
+  ]
+ },
+ {
+  "id": "b5pp-96",
+  "slice": "b5-pricing-pair",
+  "label": "the diagnostic code is the whole error message",
+  "file": "tools/populate-pricing-pair.js",
+  "from": "const m = /^[a-z][a-z0-9_]{2,60}(?=$|[:\\s])/.exec(",
+  "to": "const m = /^[^]{2,200}/.exec(",
+  "command": [
+   "node",
+   "catalog/pricing-pair-lifecycle.test.js"
+  ],
+  "kills_with": [
+   "🔴 POP-CODES-ONLY"
+  ]
+ },
+ {
+  "id": "b5pp-97",
+  "slice": "b5-pricing-pair",
+  "label": "the weekend-key digest is printed with the row",
+  "file": "tools/pricing-pair-preflight.js",
+  "from": "${x.policy_keys == null ? '' : ` (${x.policy_keys} keys)`}",
+  "to": "${x.policy_keys == null ? '' : ` (${x.policy_keys} keys ${x.policy_digest})`}",
+  "command": [
+   "node",
+   "tools/pricing-pair-preflight.test.js"
+  ],
+  "kills_with": [
+   "🔴 PF-NAMES-ONLY: the key-set digest"
   ]
  }
 ]

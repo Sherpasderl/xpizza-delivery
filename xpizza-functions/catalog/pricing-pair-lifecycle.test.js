@@ -72,12 +72,12 @@ const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandid
     // ── the populate tool ──
     const before = { profile: clone((await profileRef.get()).data()), source: clone(await draft()) };
     const dry = await POP.run({ fs, rid, extrasModel: MODEL[rid] });
-    assert.deepStrictEqual([dry.ok, dry.dryRun, dry.changes], [true, true, ['profile.pricing_extras_model', 'source.extras_model', 'source.structure.weekend_policy']], `🔴 POP-DRY ${rid}`);
+    assert.deepStrictEqual([dry.ok, dry.dryRun, dry.changes], [true, true, ['source.extras_model', 'source.structure.weekend_policy']], `🔴 POP-DRY ${rid}`);
     assert.deepStrictEqual({ profile: (await profileRef.get()).data(), source: await draft() }, before, `🔴 POP-DRY ${rid}: a dry run writes nothing`);
     const applied = await POP.run({ fs, rid, extrasModel: MODEL[rid], apply: true });
-    assert.deepStrictEqual([applied.ok, applied.applied, applied.changes.length], [true, true, 3], `🔴 POP-APPLY ${rid}: ${JSON.stringify(applied)}`);
+    assert.deepStrictEqual([applied.ok, applied.applied, applied.changes.length], [true, true, 2], `🔴 POP-APPLY ${rid}: ${JSON.stringify(applied)}`);
     const afterPop = { profile: clone((await profileRef.get()).data()), source: clone(await draft()) };
-    assert.deepStrictEqual(afterPop.profile, { ...before.profile, pricing_extras_model: MODEL[rid] }, `🔴 POP-PROFILE ${rid}: the profile gains exactly the model`);
+    assert.deepStrictEqual(afterPop.profile, before.profile, `🔴 POP-PROFILE-UNTOUCHED ${rid}: the profile is read, never written — no reader takes a pair from it`);
     assert.deepStrictEqual(pair(afterPop.source), [MODEL[rid], { authored: true }], `🔴 POP-SOURCE ${rid}: the source gains the model and the statement`);
     { const s = clone(afterPop.source); delete s.extras_model; delete s.structure.weekend_policy;
       assert.deepStrictEqual(s, before.source, `🔴 POP-NOTHING-ELSE ${rid}: nothing else of the source changes (weekend_only_cats included)`); }
@@ -99,7 +99,14 @@ const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandid
       assert.strictEqual((await POP.run({ fs: makeDb(), rid, extrasModel: MODEL[rid], apply: true })).refused, 'profile_missing'); }
     // --revert restores both documents; then populate again for the rest of the run
     const rv = await POP.run({ fs, rid, revert: true, apply: true });
-    assert.deepStrictEqual([rv.ok, rv.changes.length], [true, 3]);
+    assert.deepStrictEqual([rv.ok, rv.changes.length], [true, 2]);
+    // Codex #738 P3-9: a refusal that comes from the validator carries its CODE, never its message (which can quote menu data)
+    { const other = makeDb(); await other.collection('restaurants').doc(rid).set({ name: rid, pricing_key_mode: MODE[rid] }); const broken = clone(seed); const SECRET = 'Zz Leaky Dish Name 9431'; broken.items[0].display = { ...(broken.items[0].display || {}), name: SECRET }; broken.items[0].price = 'not-a-price'; await sourceRefOf(other, rid).set(broken);
+      const r = await POP.run({ fs: other, rid, extrasModel: MODEL[rid], apply: true });
+      assert.deepStrictEqual([r.ok, r.refused], [false, 'source_would_not_validate'], `🔴 POP-CODES-ONLY ${rid}: ${JSON.stringify(r)}`);
+      assert.ok(/^validator code: [a-z0-9_]+$/.test(r.detail) && !JSON.stringify(r).includes(SECRET) && !JSON.stringify(r).includes(broken.items[0].key) && !JSON.stringify(r).includes('not-a-price'), `🔴 POP-CODES-ONLY ${rid}: the refusal is a code — no key, name or value (${r.detail})`);
+      const rr = await POP.run({ fs: other, rid, revert: true, apply: true }); assert.ok(rr.ok || /^validator code: [a-z0-9_]+$/.test(rr.detail), `🔴 POP-CODES-ONLY ${rid} revert: ${JSON.stringify(rr)}`); assert.ok(!JSON.stringify(rr).includes(SECRET));
+      assert.deepStrictEqual([POP.codeOf(new Error(`source_malformed: item "${SECRET}" price`)), POP.codeOf(new Error(`${SECRET} is wrong`)), POP.codeOf(Object.assign(new Error(SECRET), { code: 'unavailable' })), POP.codeOf(null)], ['source_malformed', 'unexpected_error', 'unavailable', 'unexpected_error'], '🔴 POP-CODES-ONLY: codeOf keeps a leading code or a short error code, and nothing else'); }
     assert.deepStrictEqual({ profile: (await profileRef.get()).data(), source: await draft() }, before, `🔴 POP-REVERT ${rid}: --revert restores the profile and the source exactly`);
     await POP.run({ fs, rid, extrasModel: MODEL[rid], apply: true });
     ok(`${rid}: the populate tool writes three fields in one transaction, is idempotent, refuses invalid input with nothing written, and --revert restores both documents`);
@@ -148,7 +155,7 @@ const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandid
     { assert.strictEqual((await POP.run({ fs, rid, revert: true, apply: true })).ok, true); assert.deepStrictEqual(pair(await draft()), [undefined, undefined], 'premise: the stored source holds neither');
       const r3 = await reset(); assert.strictEqual(r3.status, 200, show(r3));
       assert.deepStrictEqual(pair(await draft()), [MODEL[rid], { authored: true }], `🔴 RESET-FROM-RECORD ${rid}: the model comes from the live version's record and the statement from its structure — not from what the source happened to hold`);
-      assert.strictEqual((await POP.run({ fs, rid, extrasModel: MODEL[rid], apply: true })).ok, true); }   // the profile's half back
+      assert.strictEqual((await POP.run({ fs, rid, extrasModel: MODEL[rid], apply: true })).ok, true); }   // populated again
     const s4 = await save(reprice(7));
     assert.strictEqual(s4.status, 200, show(s4));
     const p4 = await publish(s4);

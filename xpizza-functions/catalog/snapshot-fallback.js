@@ -49,12 +49,10 @@ const pricesOk = (t) => !!t && typeof t === 'object' && !Array.isArray(t)
 
 // A mirror payload is usable only if it is fully self-describing (an ordinal) AND its tables are sound.
 function mirrorUsable(m) {
-  return !!m && Number.isInteger(m.seq) && pricesOk(m.menu) && pricesOk(m.extras) && (m.key_mode === undefined || m.key_mode === 'id' || m.key_mode === 'name')
-    // B5: a model or a weekend policy the mirror carries must be well formed — a malformed one is an unusable mirror, never a guess
-    && (m.extras_model === undefined || require('./pricing-meta').MODELS.includes(m.extras_model))
-    && (m.weekend_policy === undefined || !!require('./weekend-policy').readPublished(m.weekend_policy));
+  return !!m && Number.isInteger(m.seq) && pricesOk(m.menu) && pricesOk(m.extras) && (m.key_mode === undefined || m.key_mode === 'id' || m.key_mode === 'name');
 }
-// B5: the mirror's own pricing metadata, as the bundle the tables carry (absent ⇒ undefined ⇒ today's tables)
+// B5: the mirror's own pricing metadata AS STORED, as the bundle the tables carry (absent ⇒ undefined ⇒ today's tables). Commit A
+// never judges it here — a mirror is usable exactly when it was before (rule 27); only the shadow interprets the values.
 function mirrorMeta(m) {
   const meta = { ...(m.extras_model === undefined ? {} : { extras_model: m.extras_model }), ...(m.weekend_policy === undefined ? {} : { weekend_policy: m.weekend_policy }) };
   return Object.keys(meta).length ? meta : undefined;

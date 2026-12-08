@@ -58,9 +58,12 @@ const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandid
   for (const rid of RIDS) assert.strictEqual((await POP.run({ fs, rid, extrasModel: MODEL[rid], apply: true })).ok, true);
   {
     const f = await gate('flip');
-    assert.strictEqual(f.pass, false, '🔴 PF-FLIP-NEEDS-PUBLISH: a populated profile is not enough — the version, snapshot and mirror must carry the pair themselves');
-    for (const rid of RIDS) { const r = rowOf(f, rid); assert.deepStrictEqual([r.resolves, r.equals_today, r.profile.pair, r.source.pair, r.source.statement, r.version.pair], ['profile', true, true, true, true, false], `🔴 PF-ROW-POPULATED ${rid}: ${JSON.stringify(r)}`); }
-    ok('populated: resolves through the profile and equals today\'s pair; the flip gate still waits for the publication');
+    assert.strictEqual(f.pass, false, '🔴 PF-FLIP-NEEDS-PUBLISH: a populated source is not enough — the version, snapshot and mirror must carry the pair themselves');
+    for (const rid of RIDS) { const r = rowOf(f, rid); assert.deepStrictEqual([r.resolves, r.equals_today, 'pair' in r.profile, r.source.pair, r.source.statement, r.version.pair], ['missing:no_pair', false, false, true, true, false], `🔴 PF-ROW-POPULATED ${rid}: the pair is read from the version only (${JSON.stringify(r)})`); }
+    // a profile that DOES state a model (an older populate) still supplies nothing
+    { const ref = fs.collection('restaurants').doc('x_pizza'); const was = (await ref.get()).data(); await ref.set({ ...was, pricing_extras_model: MODEL.x_pizza });
+      assert.strictEqual(rowOf(await gate('flip'), 'x_pizza').resolves, 'missing:no_pair', '🔴 PF-NO-PROFILE: a model on the profile is never a pair'); await ref.set(was); }
+    ok('populated: the source states the pair, the version does not — «missing:no_pair», whatever a profile holds; the flip gate waits for the publication');
   }
   // ── step 2: one founder publishes ──
   const publish = async (rid, sha) => { const src = (await sourceRefOf(fs, rid).get()).data(); const prev = await CF.getActiveVersionId(fs, rid);
@@ -85,12 +88,15 @@ const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandid
     // a rollback to the pre-migration version: snapshot and mirror re-emit the legacy version's (nothing)
     await quiet(() => rollbackVersion(fs, 'la_musa', v.la_musa[0], { mirror, expected: { activeVersionId: v.la_musa[1] } }));
     let f = await gate('flip');
-    assert.deepStrictEqual([f.pass, f.failing, rowOf(f, 'la_musa').resolves], [false, ['la_musa'], 'profile'], '🔴 PF-ROLLBACK-SEEN: a rollback to a pre-migration version fails the gate');
+    assert.deepStrictEqual([f.pass, f.failing, rowOf(f, 'la_musa').resolves], [false, ['la_musa'], 'missing:no_pair'], '🔴 PF-ROLLBACK-SEEN: a rollback to a pre-migration version fails the gate');
     await quiet(() => rollbackVersion(fs, 'la_musa', v.la_musa[1], { mirror, expected: { activeVersionId: v.la_musa[0] } }));
     assert.strictEqual((await gate('flip')).pass, true);
     // a stale mirror (another version's), a mirror without the policy, a mirror that lost the model
     const ref = rtdb.ref('catalog_snapshot/x_pizza'); const good = (await ref.once('value')).val();
-    for (const [label, bad] of [['a mirror of another version', { ...good, version: 'v-other' }], ['a mirror without the policy', (({ weekend_policy: _w, ...rest }) => rest)(good)], ['a mirror without the model', (({ extras_model: _m, ...rest }) => rest)(good)], ['a mirror whose model disagrees', { ...good, key_mode: 'id', extras_model: 'qty' }], ['no mirror', null]]) {
+    for (const [label, bad] of [['a mirror of another version', { ...good, version: 'v-other' }], ['a mirror without the policy', (({ weekend_policy: _w, ...rest }) => rest)(good)], ['a mirror without the model', (({ extras_model: _m, ...rest }) => rest)(good)], ['a mirror whose model disagrees', { ...good, key_mode: 'id', extras_model: 'qty' }], ['no mirror', null],
+      // Codex #738 P2-4: the SAME NUMBER of policy keys, but not the same keys — a count would call these equal
+      ['a mirror whose policy has as many keys, one of them different', { ...good, weekend_policy: { ...good.weekend_policy, keys: [...good.weekend_policy.keys.slice(1), 'tb_not_a_weekend_key'] } }]]) {
+      if (bad && bad.weekend_policy && good.weekend_policy && bad.weekend_policy !== good.weekend_policy) assert.strictEqual(bad.weekend_policy.keys.length, good.weekend_policy.keys.length, 'premise: the same count');
       await ref.set(bad); f = await gate('flip');
       assert.deepStrictEqual([f.pass, f.failing], [false, ['x_pizza']], `🔴 PF-MIRROR ${label} fails the gate`);
     }
@@ -107,6 +113,9 @@ const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandid
     const f = await gate('flip'); const text = f.rows.map(PF.describe).join('\n');
     const src = (await sourceRefOf(fs, 'x_pizza').get()).data();
     for (const leak of [src.items[0].key, src.items[0].display.name, src.extras[0].key]) assert.ok(!text.includes(leak), '🔴 PF-NAMES-ONLY: no menu key or name is printed');
+    const wk = [...require('../catalog/weekend-policy').readPublished(rowOf(f, 'x_pizza').version && (await fs.collection('restaurants').doc('x_pizza').collection('versions').doc(v.x_pizza[v.x_pizza.length - 1]).get()).data().weekend_policy).keys];
+    assert.ok(wk.length > 0, 'premise: the policy has keys'); for (const k of wk) assert.ok(!text.includes(k), '🔴 PF-NAMES-ONLY: no weekend key is printed');
+    assert.ok(!/[0-9a-f]{32}/.test(text), '🔴 PF-NAMES-ONLY: the key-set digest is compared, never printed');
     assert.ok(/x_pizza {2}active yes {2}resolves version {2}equals today yes/.test(text) && /mirror {4}pair yes policy yes \(\d+ keys\)/.test(text), `🔴 PF-OUTPUT: ${text.split('\n')[0]}`);
     ok('the output is ids, field names, yes / no and counts only');
   }
