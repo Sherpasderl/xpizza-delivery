@@ -50,7 +50,8 @@ const PLANTS = [
   // ── Codex #738 P2-5: the in-app card's record ──
   ['the in-app card record\'s amount changed on the tip', 'DIFF-NOOP', (base, tip) => inEvery(tip, (cells) => each(cells, 'sdk', (o) => { if (o.sdk && Number.isFinite(o.sdk.fulfillment_total_cents)) o.sdk.fulfillment_total_cents += 1; }))],
   ['the in-app card record\'s frozen allocation changed on the tip', 'DIFF-NOOP', (base, tip) => inEvery(tip, (cells) => each(cells, 'sdk', (o) => { if (o.sdk && o.sdk.ledger && Array.isArray(o.sdk.ledger.lines) && o.sdk.ledger.lines[0]) o.sdk.ledger.lines[0].line_gross_cents += 1; }))],
-  ['no in-app card record in either capture', 'holds its payment_sdk record', (base, tip) => [...Object.keys(base.states).map((st) => cellsOf(base, st)), ...TIP_STATES.map((st) => cellsOf(tip, st))].reduce((a, cells) => a + each(cells, 'sdk', (o) => { delete o.sdk; }), 0)],
+  // (the record gone from every capture: its tabled clock leaves no longer occur, so the table itself goes stale — the first rule to see it)
+  ['no in-app card record in either capture', 'DIFF-STALE-ENTRY', (base, tip) => [...Object.keys(base.states).map((st) => cellsOf(base, st)), ...TIP_STATES.map((st) => cellsOf(tip, st))].reduce((a, cells) => a + each(cells, 'sdk', (o) => { delete o.sdk; }), 0)],
   // ── Codex #738 P2-7: the base handlers on tip-published data ──
   ['the base handlers answer differently on a tip-published version', 'DIFF-BASE-ON-TIP-DATA', (base) => each(cellsOf(base, 'migrated'), 'payment_fingerprint', (o) => { o.payment_fingerprint = 'e'.repeat(64); })],
   ['the base\'s public-menu endpoint answers differently on a tip-published version', 'DIFF-BASE-ON-TIP-DATA public menu', (base) => { const m = cellsOf(base, 'migrated')['x_pizza | public menu']; return each(m, 'dish_id', (o) => { o.dish_id = `${o.dish_id}x`; }); }],

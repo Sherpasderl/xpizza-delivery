@@ -73,8 +73,22 @@ for (const need of ['/order/payment_fingerprint', '/order/charge_inputs_fp', '/e
 const volatile = new Set(VOLATILE.keys());
 ok(`volatility is the literal table (${VOLATILE.size} exact paths, each differed); ${MUST_COMPARE.size} money / binding leaves are compared, none is in the table, none is unclassified`);
 
-const strip = (cells) => { const out = {}; for (const [cell, v] of Object.entries(cells)) { const kept = {}; for (const [p, val] of leaves(v)) if (!TIP_ONLY.test(p) && !volatile.has(shape(p))) kept[p] = val; out[cell] = kept; } return out; };
-const B = strip(base.states.today.cells);
+// FIRST, the version each order was really PRICED from (the comparisons below rely on it): the state's ACTIVE version, in every state of both captures (a stale
+// in-process cache would stamp another state's version — the 12-07 finding)
+for (const [who, cap] of [['base', base], ['tip', tip]]) for (const [st, S] of Object.entries(cap.states)) for (const rid of ['x_pizza', 'la_musa']) {
+  const want = S.meta[rid].active_version; assert.ok(/^<[a-z_]+:v[12]>$/.test(want), `premise ${who} ${st} ${rid}: the active version is one this state published (${want})`);
+  const stamped = Object.entries(S.cells).filter(([c, v]) => c.startsWith(`${rid} |`) && v.order && v.order.menu_version_id !== undefined);
+  assert.ok(stamped.length >= 5, `premise ${who} ${st} ${rid}: orders carry the version that priced them (${stamped.length})`);
+  for (const [c, v] of stamped) assert.strictEqual(v.order.menu_version_id, want, `🔴 DIFF-PRICED-FROM-ACTIVE ${who} ${st} | ${c}: the order was priced from ${v.order.menu_version_id}, the state's active version is ${want}`);
+  assert.strictEqual(want, st === 'migrated' ? `<${rid}:v2>` : `<${rid}:v1>`, `🔴 DIFF-PRICED-FROM-ACTIVE ${who} ${st} ${rid}: the active version`);
+}
+ok('every stored order, in every state of both captures, was priced from that state\'s active version (v2 only in migrated)');
+// WHICH version priced an order is a fact of the STATE (v1, or v2 after the migration publication), proven exactly by
+// DIFF-PRICED-FROM-ACTIVE below. Across states it is compared as «the state's active version» — the three exact leaves, nothing else.
+const VERSION_LEAVES = new Set(['/order/menu_version_id', '/order/items/#/menu_version_id', '/order/factura_items/#/menu_version_id']);
+const strip = (S) => { const out = {}; const act = new Set(['x_pizza', 'la_musa'].map((r) => JSON.stringify(S.meta[r].active_version)));
+  for (const [cell, v] of Object.entries(S.cells)) { const kept = {}; for (const [p, val] of leaves(v)) if (!TIP_ONLY.test(p) && !volatile.has(shape(p))) kept[p] = VERSION_LEAVES.has(shape(p)) && act.has(val) ? '"<active>"' : val; out[cell] = kept; } return out; };
+const B = strip(base.states.today);
 const cellNames = Object.keys(B); const orderCells = cellNames.filter((c) => !/public menu|quoteOrder|quoteRedemption/.test(c));
 const statusOf = (v) => (v.res ? v.res.status : v.status);
 const succeeded = cellNames.filter((c) => statusOf(base.states.today.cells[c]) === 200).length; const refused = cellNames.filter((c) => statusOf(base.states.today.cells[c]) >= 400).length;
@@ -103,13 +117,13 @@ for (const rid of ['x_pizza', 'la_musa']) {
   for (const c of ['x_pizza | weekend-only scheduled weekday | cash', 'x_pizza | weekend-only scheduled weekend | cash']) assert.deepStrictEqual([statusOf(cells[c]), cells[c].res.json.error], [400, 'pickup_card_only'], `premise: ${c} is the app's pickup-card-only refusal`); }
 // r4 §6 / r5 §1 / Codex #738 P2-7 — THE ROLLBACK PREMISE: the BASE handlers on a version THIS TIP published (the pair and the
 // policy on the record, the snapshot and the mirror) answer exactly as they do today — the public-menu endpoint included.
-{ const BM = strip(base.states.migrated.cells);
+{ const BM = strip(base.states.migrated);
   assert.deepStrictEqual(Object.keys(BM).sort(), Object.keys(B).sort(), 'base migrated: the same cells');
   for (const rid of ['x_pizza', 'la_musa']) assert.deepStrictEqual(BM[`${rid} | public menu`], B[`${rid} | public menu`], `🔴 DIFF-BASE-ON-TIP-DATA public menu ${rid}: the base's public-menu endpoint answers differently on a tip-published version — STOP AND REPORT`);
   for (const cell of Object.keys(B)) assert.deepStrictEqual(BM[cell], B[cell], `🔴 DIFF-BASE-ON-TIP-DATA ${cell}: the base handlers answer differently on a tip-published version — a rollback of the code would not be safe`);
   ok(`the base handlers on a tip-published (migrated) version: ${cellNames.length} cells byte-identical to their answers today, the public-menu endpoint included`); }
 for (const st of ['today', 'populated', 'migrated', 'rolled_back']) {
-  const T = strip(tip.states[st].cells);
+  const T = strip(tip.states[st]);
   assert.deepStrictEqual(Object.keys(T).sort(), Object.keys(B).sort(), `${st}: the same cells`);
   for (const rid of ['x_pizza', 'la_musa']) assert.deepStrictEqual(T[`${rid} | public menu`], B[`${rid} | public menu`], `🔴 DIFF-PUBLIC-MENU ${st} ${rid}: the public menu body differs from the base — STOP AND REPORT (advisor 12-07), do not adapt this cell`);
   for (const cell of Object.keys(B)) assert.deepStrictEqual(T[cell], B[cell], `🔴 DIFF-NOOP ${st} | ${cell}: the tip's response / stored order / attempt / ledger lines differ from the base`);
@@ -117,16 +131,6 @@ for (const st of ['today', 'populated', 'migrated', 'rolled_back']) {
 }
 
 // ── the state each run was really in ──
-// …and the version each order was really PRICED from: the state's ACTIVE version, in every state of both captures (a stale
-// in-process cache would stamp another state's version — the 12-07 finding)
-for (const [who, cap] of [['base', base], ['tip', tip]]) for (const [st, S] of Object.entries(cap.states)) for (const rid of ['x_pizza', 'la_musa']) {
-  const want = S.meta[rid].active_version; assert.ok(/^<[a-z_]+:v[12]>$/.test(want), `premise ${who} ${st} ${rid}: the active version is one this state published (${want})`);
-  const stamped = Object.entries(S.cells).filter(([c, v]) => c.startsWith(`${rid} |`) && v.order && v.order.menu_version_id !== undefined);
-  assert.ok(stamped.length >= 5, `premise ${who} ${st} ${rid}: orders carry the version that priced them (${stamped.length})`);
-  for (const [c, v] of stamped) assert.strictEqual(v.order.menu_version_id, want, `🔴 DIFF-PRICED-FROM-ACTIVE ${who} ${st} | ${c}: the order was priced from ${v.order.menu_version_id}, the state's active version is ${want}`);
-  assert.strictEqual(want, st === 'migrated' ? `<${rid}:v2>` : `<${rid}:v1>`, `🔴 DIFF-PRICED-FROM-ACTIVE ${who} ${st} ${rid}: the active version`);
-}
-ok('every stored order, in every state of both captures, was priced from that state\'s active version (v2 only in migrated)');
 const MODE = { x_pizza: 'name', la_musa: 'id' }; const MODEL = { x_pizza: 'count_once', la_musa: 'qty' };
 for (const rid of ['x_pizza', 'la_musa']) {
   const legacy = { key_mode: MODE[rid], extras_model: null, weekend_policy: null };
@@ -179,7 +183,8 @@ ok(`the shadow: one event per priced request with the right class (placement / q
 // ── 3. LATENCY ──
 const p = (xs, q) => { const s = [...xs].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : NaN; };
 const msOf = (cells) => Object.entries(cells).filter(([c]) => !/public menu/.test(c)).map(([, v]) => (v.res || v).ms).filter(Number.isFinite);
-const bm = msOf(base.states.today.cells); const tm = msOf(tip.states.migrated.cells);
+// like for like: the SAME state (today) on both trees, each a cold process; the migrated state's figures are printed beside it
+const bm = msOf(base.states.today.cells); const tm = msOf(tip.states.today.cells); { const mg = msOf(tip.states.migrated.cells); const bg = msOf(base.states.migrated.cells); console.log(`  latency, migrated state: base p50 ${p(bg, 0.5).toFixed(1)} / p95 ${p(bg, 0.95).toFixed(1)} ms; tip p50 ${p(mg, 0.5).toFixed(1)} / p95 ${p(mg, 0.95).toFixed(1)} ms`); }
 assert.ok(bm.length >= 40 && tm.length >= 40, 'premise: durations were captured');
 const d95 = p(tm, 0.95) - p(bm, 0.95); const d50 = p(tm, 0.5) - p(bm, 0.5);
 console.log(`  latency (whole request, ${bm.length} base / ${tm.length} tip samples): p50 ${p(bm, 0.5).toFixed(1)} → ${p(tm, 0.5).toFixed(1)} ms (Δ ${d50.toFixed(1)}), p95 ${p(bm, 0.95).toFixed(1)} → ${p(tm, 0.95).toFixed(1)} ms (Δ ${d95.toFixed(1)})`);
