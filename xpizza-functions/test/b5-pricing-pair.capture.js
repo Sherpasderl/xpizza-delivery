@@ -39,6 +39,14 @@ stub('whatsapp', (r) => ({ ...r, isEnabledForRestaurant: async () => false, send
 stub('pixelpay-hosted', (r) => ({ ...r, createHostedCharge: async (q) => { CHARGED.push(Number(q.amountLempiras)); return { ok: true, url: `https://pay.test/${q.pixelpayOrderId}` }; } }));
 { const p = require.resolve('firebase-admin/auth', { paths: [FN] }); const real = require(p); require.cache[p] = { id: p, filename: p, loaded: true, children: [], paths: [], exports: { ...real, getAuth: () => ({ verifyIdToken: async (t) => ({ uid: String(t), customer: true }) }) } }; }
 
+// the SDK order endpoint's PSP: the contract fake behind the REAL adapter (the harness of test/delivery-pin-sdk.emulator.test.js)
+const { makeAdapter } = req('payments/sdk/psp-adapter'); const { makeFakePsp } = req('payments/sdk/fake-adapter');
+let FAKE = makeFakePsp({});
+stub('payments/sdk/deps', (r) => ({ ...r, productionDeps: (db) => ({ ...r.productionDeps(db), psp: makeAdapter(FAKE.impl), ppNamespace: 'sandbox' }) }));
+const PC = require(path.join(ROOT, 'customer-app/capp-pay-card.js'));
+const NEW_CARD = { kind: 'new', sdk_token: 'tok_b5', save: false, authentication_identifier: null, display: { brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2031 } };
+let SDKN = 0;
+
 const app = req('index.js');
 const admin = require(require.resolve('firebase-admin', { paths: [FN] }));
 const rtdb = admin.database();
@@ -167,6 +175,8 @@ async function seed(state) {
     await serve(rid);
   }
   await rtdb.ref('config/redemption_enabled').set(true);
+  await rtdb.ref('platform_config/sdk_pay').set({ available: true, restaurants: { x_pizza: true, la_musa: true } });   // the SDK switch, ON for both (data)
+  SDKN = 0;
   for (const rid of ['x_pizza', 'la_musa']) await rtdb.ref(`user_rewards/${UID}/${rid}`).set({ balance: BALANCE[rid], reserved: 0 });
   return versions;
 }
@@ -196,6 +206,21 @@ async function captureState(state) {
       await clean();
       const kb = bodyOf(rid, 'online', s.items, s.items_text, q.json && q.json.quote_token ? { quote_token: q.json.quote_token, expected_net_cents: q.json.net_total_cents } : {});
       out.cells[`${rid} | ${label} | card`] = { res: await post(app.chargeOnlineOrder, kb), ...(await stored(kb.order_id)), charged: CHARGED[CHARGED.length - 1] };
+      // the in-app card (placeSdkOrder), by the app's own body builder: an approved placement, the SAME request again (a replay — no
+      // second order), and a declined first attempt (the order is created, so it is a placement too). One member per cell.
+      for (const [tag, script] of [['approved', [{ outcome: 'approved' }]], ['declined', [{ outcome: 'definitive_decline', code: '05' }]]]) {
+        await clean(); SDKN += 1;
+        const id = `sdk_261207-${String(100000 + SDKN).padStart(6, '0')}-B5PAR${String(SDKN).padStart(3, '0').replace(/0/g, 'A').replace(/1/g, 'B')}`;
+        const base = { ...bodyOf(rid, 'online', s.items, s.items_text), order_id: id };
+        const sb = PC.placeBody(base, NEW_CARD, `att_b5pair_${String(SDKN).padStart(10, '0')}`, { guest: false }, null);
+        assert.ok(sb, 'premise: the app builds the SDK body');
+        const hdr = { Authorization: `Bearer b5sdk_${rid}_${SDKN}`, 'x-client-app': 'orders', 'x-client-deployment': 'orders-app' };
+        FAKE = makeFakePsp({ authorize: script });
+        const res = await post(app.placeSdkOrder, sb, hdr);
+        const cell = { res, ...(await stored(id)) };
+        if (tag === 'approved') cell.again = await post(app.placeSdkOrder, sb, hdr);
+        out.cells[`${rid} | ${label} | sdk ${tag}`] = cell;
+      }
     }
     // the weekend rule: a weekend-only dish and a plain one, scheduled for a weekday and for a weekend day, cash and card
     {
