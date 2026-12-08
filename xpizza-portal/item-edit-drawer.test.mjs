@@ -907,7 +907,7 @@ const realSave = (call) => (async () => {
   });
   const db = { collection: (c) => ({ doc: (d) => ({ collection: (c2) => ({ doc: (d2) => doc(`${c}/${d}/${c2}/${d2}`) }), get: async () => ({ exists: true, data: () => ({}) }) }) }) };
   const i = sourceToBuildInputs(live);
-  const b = buildCatalogV2(RID, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras });
+  const b = buildCatalogV2(RID, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode, extrasModel: i.extrasModel, extrasTable: i.extras });
   const readActiveBuilt = async () => ({ built: { ...b, extras: i.extras }, versionId: 'v-live', extraRecords: b.extras });
   const owner = async () => ({ ok: true, uid: 'u_owner', role: 'owner', actor: 'o@x.hn' });
   // with the S2 switch on, the add-product I/O exactly as 5f's own S2-core flow suite wires it (catalog/s2core-flow.test.js addProductOf) —
@@ -950,7 +950,7 @@ function realBackend({ rid, live, pointer }) {
   meta('active_version').set({ ...pointer });
   // the production reader's shape (publish-request.js readActiveBuiltFrom / 5f's suite builtOf): the built catalog AND the live extra RECORDS
   const li = sourceToBuildInputs(live);
-  const liveBuilt = { ...buildCatalogV2(rid, { formData: li.formData, priceTable: li.priceTable }), extras: li.extras };
+  const liveBuilt = { ...buildCatalogV2(rid, { formData: li.formData, priceTable: li.priceTable, keyMode: li.keyMode, extrasModel: li.extrasModel }), extras: li.extras };
   const liveRecords = buildSourceCandidate(rid, live).built.extras;
   const readActiveBuilt = async () => ({ built: liveBuilt, versionId: await getActiveVersionId(fs, rid), extraRecords: liveRecords });
   // portal/functions.js decodeUpdateTimeForEdit (not exported): the inverse of encodeUpdateTime, nanoseconds kept

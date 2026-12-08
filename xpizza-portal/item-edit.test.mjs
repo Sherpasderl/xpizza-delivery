@@ -30,6 +30,7 @@ const EE = globalThis.ExtrasEligibility;
 // Pizzas has subsections (Clásicas / Especiales); Pastas, Ensaladas none; Bebidas holds one product (the D2 refusal).
 const BASE = () => ({
   restaurant_id: 'merch_a',
+  key_mode: 'name',   // B5: a source states its key mode
   schema_version: 2,
   items: [
     { key: 'Pizza Margarita', price: 220, display: { id: 1, cat: 'pz', subcat: 'Clásicas', name: 'Pizza Margarita', price: 220, desc: 'Tomate, mozzarella fresca y albahaca' } },

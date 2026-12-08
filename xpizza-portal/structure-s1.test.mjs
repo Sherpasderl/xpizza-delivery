@@ -23,7 +23,7 @@ const { canonicalize, validateSource, sourceToBuildInputs, rendererContract } = 
 const { buildCatalogV2 } = req('../xpizza-functions/catalog/form-menu-source.js');
 // the SERVER's review diff — the very function editCatalog binds the token to (5f 98ba304f: the checklist is a token-bound line)
 const { catalogDiff } = req('../xpizza-functions/catalog/catalog-edit.js');
-const builtOf = (rid, src) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras }), extras: i.extras }; };
+const builtOf = (rid, src) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode, extrasModel: i.extrasModel, extrasTable: i.extras }), extras: i.extras }; };
 const serverDiff = (rid, live, draft) => catalogDiff(builtOf(rid, live), builtOf(rid, draft));
 runInThisContext(readFileSync(new URL('./extras-eligibility.js', import.meta.url), 'utf8'));
 const EE = globalThis.ExtrasEligibility;
@@ -42,7 +42,7 @@ const LAUNCHER = 'noodle_01', VARIANTS = ['noodle_01_sin', 'noodle_01_pollo', 'n
 const firstSub = (d, cat) => { const c = draftSource(d).structure.categories.find((x) => String(x.id) === cat); return c && Array.isArray(c.subcats) && c.subcats.length ? String(c.subcats[0]) : null; };
 
 // the server's judgement of a portal-written source against the seed (the editCatalog order: validate, authored fields, compare)
-const build = (rid, src) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras }); return { items: b.items, extras: b.extras, structure: b.structure }; };
+const build = (rid, src) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode, extrasModel: i.extrasModel, extrasTable: i.extras }); return { items: b.items, extras: b.extras, structure: b.structure }; };
 function serverJudges(rid, src, extrasAuthoring) {
   validateSource(src, rid);
   AP.assertSameAuthoredFields(src.structure, SEED[rid].structure, { activeHasVariantItems: SEED[rid].structure.variant_items !== undefined });
