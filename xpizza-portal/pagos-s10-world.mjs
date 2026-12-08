@@ -25,8 +25,26 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 
 // the portal's transport for these cores: (world, fn, query, uid) ⇒ { status, body } | null (not a Pagos read)
 export async function callIn(w, fn, query, who) {
+  if (DCORE[fn]) return dCall(w, fn, query, who);
   if (!CORE[fn]) return null;
   const r = await PW().call(w.db, w.c, CORE[fn], who, query);
+  return { status: r.status, body: clone(r.body) };
+}
+// U2: the merchant's dispute cores (S10 payouts/dispute-core.js), with the SAME deps 3a's dispute.test.js gives them. GET reads the query;
+// POST sends it as the JSON body the endpoint checks key by key.
+const DCORE = { getDisputeMine: ['getDisputeMineCore', 'GET'], openDispute: ['openDisputeCore', 'POST'], disputePhotoStart: ['disputePhotoStartCore', 'POST'] };
+// the evidence store (3a's dispute.test.js stub shape). No photo is ever stored in these worlds. signPut answers the PATH-STYLE V4 URL
+// production's signer builds (dispute-photo.js: virtualHostedStyle false ⇒ storage.googleapis.com/{bucket}/{object}).
+export const BUCKET = 'xpizza-delivery.firebasestorage.app';
+export const STORE = { async stat() { return null; }, async read() { return null; }, async del() { return 'missing'; },
+  async signPut({ path }) { return `https://storage.googleapis.com/${BUCKET}/${path}?X-Goog-Signature=test`; },
+  async signGet({ path }) { return `https://storage.googleapis.com/${BUCKET}/${path}?X-Goog-Signature=get`; } };
+export const disputeDeps = (w, verifyIdToken = PW().verifyIdToken) => ({ db: w.db, verifyIdToken, now: () => w.c.t, serverClock: async () => () => w.c.t,
+  checkRateLimit: async () => ({ allowed: true }), store: STORE, log: { error() {} } });
+async function dCall(w, fn, query, who) {
+  const [name, method] = DCORE[fn];
+  const get = (h) => (String(h).toLowerCase() === 'authorization' && who ? `Bearer ${who}` : undefined);
+  const r = await req()('./payouts/dispute-core')[name](disputeDeps(w), method === 'GET' ? { method, query, get } : { method, body: query, get });
   return { status: r.status, body: clone(r.body) };
 }
 const wrap = (w) => ({ ...w, call: (fn, query, who) => callIn(w, fn, query, who) });
@@ -50,11 +68,12 @@ export async function held() {
 // a DISPUTABLE refund charge (S10): H1 paid by hosted card in W and delivered (+ its attribution), refunded in W1; W1 sealed by the REAL
 // seal, whose verified bundle holds the reversal that IS the charge — as payouts/dispute.test.js dworld builds it
 // o.mixed (U1 frames 2/3, refund split): H2 is ALSO paid by hosted card inside W1, so W1 holds a sale AND the refund (a mixed week)
+// o.stamp false: no delivery attribution is written ⇒ the REAL §2.1 eligibility is 'review' (review_bound true, no 48 h clock)
 export async function charge(o = {}) {
   const P = PW(); const { PAYEE, W, H, DAY, DRIVER } = P;
   const { writeDeliveryAttribution } = req()('./driver-attribution');
   const w = await P.world({ setup: async (db, c) => {
-    await P.hostedPaid(db, c, 'H1', P.T0 + 2 * H); await writeDeliveryAttribution(db, 'H1', DRIVER);
+    await P.hostedPaid(db, c, 'H1', P.T0 + 2 * H); if (o.stamp !== false) await writeDeliveryAttribution(db, 'H1', DRIVER);
     await P.bacSeed(db, `bac_${W}`, [W], P.END + H);
   } });
   const { c, db } = w;
@@ -68,13 +87,10 @@ export async function charge(o = {}) {
   const b = db.getAt(`${SR().ROOT}/bundle/${PAYEE}/${W1}/${entry.build_id}`);
   const chargeId = Object.keys(b.applications || {}).find((j) => b.applications[j].family === 'reversal' && b.applications[j].order_id === 'H1');
   assert.ok(chargeId, 'premise: the refund of H1 is a reversal in W1');
-  // the evidence store (3a's dispute.test.js stub shape): no photo is ever stored in these worlds
-  const store = { async stat() { return null; }, async read() { return null; }, async del() { return 'missing'; }, async signPut() { return 'https://signed.invalid/put'; }, async signGet() { return 'https://signed.invalid/get'; } };
   // the REAL open by the owner (S10 openDisputeCore), for the «a dispute shows its state» cells
   const open = async () => {
     const DC = req()('./payouts/dispute-core');
-    const deps = { db, verifyIdToken: P.verifyIdToken, now: () => c.t, serverClock: async () => () => c.t, checkRateLimit: async () => ({ allowed: true }), store, log: { error() {} } };
-    const r = await DC.openDisputeCore(deps, { method: 'POST', body: { payee_id: PAYEE, week_id: W1, charge_id: chargeId, reason_code: 'delivered_complete' },
+    const r = await DC.openDisputeCore(disputeDeps(w), { method: 'POST', body: { payee_id: PAYEE, week_id: W1, charge_id: chargeId, reason_code: 'delivered_complete' },
       get: (h) => (String(h).toLowerCase() === 'authorization' ? 'Bearer ownerX1' : undefined) });
     assert.equal(r.status, 200, `premise: opened ${JSON.stringify(r.body)}`);
     return r.body.dispute_id;
@@ -85,11 +101,12 @@ export async function charge(o = {}) {
     const DC = req()('./payouts/dispute-core');
     db.setAt(`platform_admins/${ADMIN}`, true);
     const verifyIdToken = async (t) => (t === ADMIN ? { uid: ADMIN } : P.verifyIdToken(t));
-    const deps = { db, verifyIdToken, now: () => c.t, serverClock: async () => () => c.t, checkRateLimit: async () => ({ allowed: true }), store, log: { error() {} } };
-    const r = await DC.decideDisputeCore(deps, { method: 'POST', body: { dispute_id: id, outcome, code }, get: (h) => (String(h).toLowerCase() === 'authorization' ? `Bearer ${ADMIN}` : undefined) });
+    const r = await DC.decideDisputeCore(disputeDeps(w, verifyIdToken), { method: 'POST', body: { dispute_id: id, outcome, code }, get: (h) => (String(h).toLowerCase() === 'authorization' ? `Bearer ${ADMIN}` : undefined) });
     assert.equal(r.status, 200, `premise: decided ${JSON.stringify(r.body)}`);
   };
-  return wrap({ ...w, W1, chargeId, open, decide, committedAt: entry.committed_at });
+  // the REAL SLA worker (S10 runDisputeWorker) at an instant: past decide_by + 5 min it decides 'won' with code sla_expired
+  const worker = async (at) => { c.t = at; return req()('./payouts/dispute-core').runDisputeWorker({ db, store: STORE, clock: () => c.t }); };   // dispute.test.js wdeps()
+  return wrap({ ...w, W1, chargeId, open, decide, worker, committedAt: entry.committed_at });
 }
 
 export const { PAYEE, W, T0, H, DAY, ACCOUNT, PII } = (() => { const P = PW(); return { PAYEE: P.PAYEE, W: P.W, T0: P.T0, H: P.H, DAY: P.DAY, ACCOUNT: P.ACCOUNT, PII: P.PII }; })();
