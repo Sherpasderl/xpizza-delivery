@@ -6,10 +6,12 @@
 // the menu doesn't recognize is DROPPED, never stored. NO raw client names/prices are persisted (they
 // would be an XSS/trust vector) — only menu-recognized keys + qty. Display uses the sanitized
 // items_text; reorder re-resolves today's name/price from the menu by key. Guest/empty/malformed → [].
-const { itemPricingKey, extraPricingKey, resolvePriceTables } = require('./menu-pricing');
+const { itemPricingKey, extraPricingKey, resolvePriceTables, shadowPairOf, extrasModelInForce, effectiveKeyMode } = require('./menu-pricing');
 const { isValidPrice } = require('./price-valid');   // the ONE price-validity rule (the pricer's own)
 
 const MAX_LINES = 100;   // bounded to a real order's line count (defensive cap)
+// a recipe option's KEY, whichever of its two forms holds it — the ONE reader, shared by the recipe writer and the price snapshot
+const optionKey = (o) => (o.name !== undefined ? o.name : o.id);
 
 // 2a Task 7 — the allowlist is the CATALOG's menu, not the in-code one. A recipe is a stored artifact
 // with a long life, so an allowlist frozen at deploy time outlives the edit that invalidated it: a dish
@@ -23,7 +25,7 @@ const MAX_LINES = 100;   // bounded to a real order's line count (defensive cap)
 function normalizeReorderItems(bodyItems, restaurantId, tables = null) {
   const { menu, extraPrices, keyMode } = resolvePriceTables(restaurantId, tables);   // PIN B asserts the tag
   if (!menu || !Array.isArray(bodyItems)) return [];
-  const byId = restaurantId === 'la_musa';   // la_musa extras are id-keyed/qty-aware; x_pizza name-keyed/count-once
+  const sp = shadowPairOf(tables); const byId = extrasModelInForce(restaurantId, tables) === 'qty';   // la_musa extras are id-keyed/qty-aware; x_pizza name-keyed/count-once (B5 commit A: the shadow's pair, else today's literal)
   const out = [];
   for (const it of bodyItems) {
     if (out.length >= MAX_LINES) break;
@@ -58,6 +60,11 @@ function normalizeReorderItems(bodyItems, restaurantId, tables = null) {
       }
       opts = Object.keys(counts).map((name) => ({ name, count: Math.min(counts[name], qty) }));
     }
+    /* B5 (PLAN r4 §2) — the option's FIELD follows the KEY MODE, because the one reader of a stored recipe (the customer app)
+       matches { name, count } by NAME and { id, qty } by ID; the NUMBER above follows the extras model; the VALUE is the pricing
+       key. The two live pairs already write their own form (name + count_once ⇒ { name, count }; id + qty ⇒ { id, qty }); only
+       id + count_once changes — an id is never stored in the field called `name`. Commit A: under the shadow's pair only. */
+    if (sp) opts = opts.map((o) => { const k = optionKey(o); const num = o.qty !== undefined ? o.qty : o.count; return effectiveKeyMode(restaurantId, sp.key_mode) === 'id' ? { id: k, qty: num } : { name: k, count: num }; });
     if (opts.length) line.options = opts;
     out.push(line);
   }
@@ -106,7 +113,7 @@ function normalizeReorderItemsWithPrices(bodyItems, restaurantId, tables = null)
     const r = require('./menu-pricing').computeServerTotal([it], restaurantId, tables);
     if (r.error || !Number.isInteger(r.total) || !Number.isInteger(unit)) { priced = false; continue; }
     const opts = Array.isArray(one[0].options) ? one[0].options : [];
-    const extras = opts.map((o) => { const k = o.name !== undefined ? o.name : o.id; const p = (extraPrices || {})[k]; return isValidPrice(p) ? { k, c: p * 100 } : null; });
+    const extras = opts.map((o) => { const k = optionKey(o); const p = (extraPrices || {})[k]; return isValidPrice(p) ? { k, c: p * 100 } : null; });
     if (extras.some((e) => e === null)) { priced = false; continue; }
     lines.push({ unit_cents: unit * 100, line_cents: r.total * 100, ...(extras.length ? { extras } : {}) });
   }

@@ -118,11 +118,16 @@ function createGateReader({ getMenu, getVersionId = null, deadlineMs = GATE_READ
     // short-circuited on the weekend gate and returned redeem:null — leaving la_musa's redemption
     // eligibility permanently on the code denylist in production while every unit test passed.
     const weekendAuthored = gateAuthored(built, 'weekend_only_cats');
+    const weekendStated = require('./weekend-policy').isStatement(built.structure.weekend_policy) && built.structure.weekend_only_cats === undefined;   // B5: a stated policy with no list = «none», known
     if (!weekendAuthored && restaurantId === 'x_pizza') {
       // Only worth reporting where a weekend gate is expected; la_musa legitimately has none.
       console.warn('menu_gates_unauthored', JSON.stringify({ restaurantId, versionId: versionId || null, field: 'weekend_only_cats' }));
     }
     const gates = {
+      /* B5 (PLAN r4 §4): what THIS healthy read knows of the weekend policy, apart from the static fallback below — the
+         authored list's keys, or a stated «none»; null = this version says nothing (unknown). Additive: in commit A only the
+         pricing shadow reads it; `weekend` below is untouched. */
+      weekendPolicy: weekendAuthored ? { known: true, keys: weekendOnlyKeysFrom(restaurantId, built) } : (weekendStated ? { known: true, keys: new Set() } : null),
       // Unknown ⇒ today's static restriction. Never an open gate.
       weekend: weekendAuthored ? weekendOnlyKeysFrom(restaurantId, built) : staticWeekendFallback(restaurantId),
       pickup: gateAuthored(built, 'pickup_only_cats') ? pickupOnlyKeysFrom(restaurantId, built) : null,
@@ -186,7 +191,7 @@ function createGateReader({ getMenu, getVersionId = null, deadlineMs = GATE_READ
     if (versionId == null) return fallback();
     try {
       const g = await gatesFor(restaurantId, versionId);
-      return { weekend: g.weekend, known: g.known || staticKnownFallback(restaurantId), knownExtras: g.knownExtras || staticKnownExtrasFallback(restaurantId),
+      return { weekend: g.weekend, weekendPolicy: g.weekendPolicy || null, known: g.known || staticKnownFallback(restaurantId), knownExtras: g.knownExtras || staticKnownExtrasFallback(restaurantId),
         groups: g.groups === undefined ? staticGroupsFallback(restaurantId) : g.groups, fallback: !!g.fallback, version: g.readFailed ? undefined : String(versionId), livePointer: () => withDeadline(Promise.resolve().then(() => getVersionId(restaurantId)), deadlineMs, 'gate_pointer_live') };   // S3 D3: the snapshot's version + ONE fresh pointer read (no TTL), bounded
     } catch (e) {
       console.error('menu_gates_unexpected', JSON.stringify({ restaurantId, error: String((e && e.message) || e).slice(0, 160) }));

@@ -1,0 +1,220 @@
+'use strict';
+// B5 COMMIT A — the pricing shadow (pricing-shadow.js; PLAN r1 §3 / §5, r2, r3 §1, r4 §4 / §5 / §7).
+// Everything here comes from the real writers: the catalogs are published by the real publisher from the real seed sources,
+// served by the real public-menu builder, turned into carts by the customer app's own modules (capp-menu / capp-cart /
+// capp-serialize) and — for an extra at quantity 2, which the app cannot produce — by the real La Musa order page. The
+// tables come from the real catalog reader + pricing resolver, the gates from the real gate reader.
+//   A. migrated (the pair + the policy on the version): every cart, weekday and weekend, gate healthy or failed ⇒ EQUAL
+//   B. before the populate (no pair anywhere) ⇒ mismatch `pair.missing.no_pair` (what commit B would refuse)
+//   C. populated profile, legacy version: X. Pizza equal with a healthy gate; a restaurant whose live version states no
+//      weekend policy mismatches on a WEEKDAY at `weekend…` (commit B would refuse it) and is equal Fri–Sun
+//   D. every part of the compared result is live: the OTHER extras model, the OTHER key mode, a different policy — each a
+//      mismatch at its own path; quantity 2 from the real form prices differently under the two models
+//   E. isolation: the two runs and the handler never share a cart object; the handler's body is never touched
+//   F. the recorder: ONE event per request, emitted before the response leaves, the class / extras / recipe / order_id
+//      flags, never throws, and never carries anything from the cart
+// Run: node pricing-shadow.test.js
+const assert = require('assert');
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
+const { makeDb } = require('./catalog/firestore-fake');
+const { publishVersion } = require('./catalog/catalog-publish');
+const { buildSourceCandidate } = require('./catalog/candidate-validate');
+const { buildSourceFromCode } = require('./tools/seed-source-store');
+const { buildPublicMenu } = require('./catalog/public-menu');
+const { createCatalogReader } = require('./catalog/catalog');
+const { createPricingResolver } = require('./catalog/pricing-tables');
+const { createGateReader } = require('./catalog/menu-gates');
+const { previewVersion } = require('./catalog/catalog-publish');
+const CF = require('./catalog/catalog-firestore');
+const MP = require('./menu-pricing');
+const SH = require('./pricing-shadow');
+const { adaptMenu } = require(path.join(ROOT, 'customer-app/capp-menu.js'));
+const { createCart } = require(path.join(ROOT, 'customer-app/capp-cart.js'));
+const { serialize } = require(path.join(ROOT, 'customer-app/capp-serialize.js'));
+let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
+let FINISHED = false;
+process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('pricing-shadow: FAILED — exited without completing'); process.exitCode = 1; } });
+const quiet = async (f) => { const l = console.log, w = console.warn, e = console.error; console.log = () => {}; console.warn = () => {}; console.error = () => {}; try { return await f(); } finally { console.log = l; console.warn = w; console.error = e; } };
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const MODE = { x_pizza: 'name', la_musa: 'id' }; const MODEL = { x_pizza: 'count_once', la_musa: 'qty' };
+const WEEKDAY = Date.UTC(2026, 11, 9, 20);    // Wed 2026-12-09 14:00 Honduras
+const WEEKEND = Date.UTC(2026, 11, 12, 20);   // Sat 2026-12-12 14:00 Honduras
+assert.deepStrictEqual([new Date(WEEKDAY - 6 * 3600000).getUTCDay(), new Date(WEEKEND - 6 * 3600000).getUTCDay()], [3, 6], 'premise: a Wednesday and a Saturday in Honduras');
+
+// state: 'pre' (legacy version, no pair anywhere) | 'profile' (legacy version, the pair on the profile) | 'migrated' (on the version)
+async function world(rid, state) {
+  const fs = makeDb(); const src = buildSourceFromCode(rid);
+  if (state === 'migrated') { src.extras_model = MODEL[rid]; src.structure.weekend_policy = { authored: true }; }
+  const { inputs, built } = buildSourceCandidate(rid, src);
+  await fs.collection('restaurants').doc(rid).set({ name: rid, pricing_key_mode: MODE[rid], active: true, ...(state === 'pre' ? {} : { pricing_extras_model: MODEL[rid] }) });
+  await quiet(() => publishVersion(fs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: `sh-${state}`, key_mode: built.key_mode, ...(built.extras_model ? { extras_model: built.extras_model } : {}) }, { expected: { activeVersionId: null } }));
+  const m = await quiet(() => buildPublicMenu(fs, rid, { known: new Set([rid]), isActive: async () => true }));
+  const env = { rid: m.rid, representation_version: m.representation_version, menu: m.body };
+  const menu = adaptMenu(env);
+  const tables = await quiet(() => createPricingResolver({ reader: createCatalogReader({ getRestaurantDocs: (r) => CF.getRestaurantDocs(fs, r) }), alarm: () => {} }).getPricingTables(rid));
+  const gateReader = createGateReader({ getVersionId: (r) => CF.getActiveVersionId(fs, r), getMenu: (r, v) => previewVersion(fs, r, v) });
+  const healthy = await quiet(() => gateReader.intakeGatesFor(rid));
+  const failed = await quiet(() => createGateReader({ getVersionId: async () => { throw new Error('UNAVAILABLE'); }, getMenu: async () => null }).intakeGatesFor(rid));
+  return { rid, fs, env, menu, tables, healthy, failed };
+}
+const restricted = (m, d) => m.weekendOnlyCats.has(String(d.cat)) || m.pickupOnlyCats.has(String(d.cat));
+function carts(W) {
+  const m = W.menu; const out = [];
+  const plain = m.dishes.find((d) => !d.launcher && !restricted(m, d)); { const c = createCart(m); c.inc(plain.key); c.inc(plain.key); out.push(['plain ×2', c]); }
+  const conf = m.dishes.find((d) => !d.launcher && m.extrasFor(d.key).length >= 2 && !restricted(m, d));
+  assert.ok(conf, `premise ${W.rid}: a dish with two extras`);
+  { const [e1, e2] = m.extrasFor(conf.key); const c = createCart(m); c.add(conf.key, [e1.key], 2); c.add(conf.key, [e1.key, e2.key], 1); out.push(['extras (repeated across instances)', c]); }
+  const g = Object.values(m.groups)[0];
+  if (g) { const c = createCart(m); c.add(g.choices[0], [], 1); c.add(g.choices[1], [], 2); out.push(['launcher choices', c]); }
+  const wk = m.dishes.find((d) => !d.launcher && m.weekendOnlyCats.has(String(d.cat)));
+  if (wk) { const c = createCart(m); c.inc(wk.key); c.inc(plain.key); out.push(['weekend-only + plain', c]); }
+  return out.map(([label, c]) => [label, serialize(c, m)]);
+}
+const bodyOf = (W, ser, extra = {}) => ({ restaurant_id: W.rid, order_id: `sh_${W.rid}_1`, customer_name: 'Shadow', order_type: 'delivery', payment_method: 'cash', items: clone(ser.items), items_text: ser.items_text, ...extra });
+const inputOf = (W, body, { ms = WEEKDAY, gates = W.healthy, tables = W.tables } = {}) => ({ restaurantId: W.rid, tables, captured: SH.captureBody(body), fulfillmentMs: ms, gates });
+const cmp = (W, body, o) => quiet(async () => SH.compareRequest(inputOf(W, body, o)));
+
+(async () => {
+  const WORLDS = {};
+  for (const rid of ['x_pizza', 'la_musa']) for (const st of ['pre', 'profile', 'migrated']) WORLDS[`${rid}/${st}`] = await world(rid, st);
+
+  // ── A ──
+  for (const rid of ['x_pizza', 'la_musa']) {
+    const W = WORLDS[`${rid}/migrated`]; const cs = carts(W);
+    assert.ok(W.healthy.weekendPolicy && W.healthy.weekendPolicy.known === true, `premise ${rid}: the healthy gate read knows the policy`);
+    assert.strictEqual(W.failed.weekendPolicy == null, true, `premise ${rid}: a failed gate read knows nothing by itself`);
+    let seenViolation = false;
+    for (const [label, ser] of cs) for (const [dn, ms] of [['weekday', WEEKDAY], ['weekend', WEEKEND]]) for (const [gn, gates] of [['gate healthy', W.healthy], ['gate failed', W.failed], ['no gate yet', null]]) {
+      const body = bodyOf(W, ser);
+      const r = await cmp(W, body, { ms, gates });
+      assert.deepStrictEqual(r, { outcome: 'equal' }, `🔴 SHADOW-EQUAL ${rid} · ${label} · ${dn} · ${gn}: ${JSON.stringify(r)}`);
+      const o = await quiet(async () => SH.pricedResultOf('old', inputOf(W, body, { ms, gates }), W.tables, null));
+      assert.strictEqual(o.resolution, 'ok'); assert.ok(Number.isInteger(o.total) && o.total > 0, `premise ${rid} · ${label}: the cart prices`);
+      assert.ok(Array.isArray(o.recipe) && o.recipe.length > 0 && o.recipe_prices && o.alloc.lines && o.alloc.lines.length > 0 && Array.isArray(o.summary) && o.cart, `premise ${rid} · ${label}: the recipe, its prices, the ledger lines, the summary and the fingerprint cart are all in the compared result`);
+      if (o.weekend && o.weekend.violation) seenViolation = true;
+    }
+    if (rid === 'x_pizza') assert.ok(seenViolation, '🔴 SHADOW-WEEKEND-PREMISE: a weekend-only dish on a weekday is a violation in BOTH runs (and they agree on its name)');
+    if (W.rid === 'x_pizza') { const o = SH.pricedResultOf('old', inputOf(W, bodyOf(W, cs[0][1])), W.tables, null); assert.ok(o.fiscal && o.fiscal.fence === true && Array.isArray(o.fiscal.lines) ? true : o.fiscal && o.fiscal.lines, 'premise: the fiscal fence and lines are in the compared result where the platform factura applies'); }
+    ok(`${rid} migrated: ${cs.length} real carts × weekday / weekend × gate healthy / failed / absent — the data-driven result equals today's, whole`);
+  }
+
+  // ── B ──
+  for (const rid of ['x_pizza', 'la_musa']) {
+    const W = WORLDS[`${rid}/pre`];
+    const r = await cmp(W, bodyOf(W, carts(W)[0][1]));
+    assert.deepStrictEqual(r, { outcome: 'mismatch', path: 'pair.missing.no_pair' }, `🔴 SHADOW-MISSING ${rid}: no pair on the version or the profile is a mismatch that names why (${JSON.stringify(r)})`);
+    ok(`${rid} before the populate: «pair.missing.no_pair» — the state commit B would refuse is visible, never silently equal`);
+  }
+
+  // ── C ──
+  {
+    const X = WORLDS['x_pizza/profile']; const xc = carts(X);
+    for (const [label, ser] of xc) for (const ms of [WEEKDAY, WEEKEND]) assert.deepStrictEqual(await cmp(X, bodyOf(X, ser), { ms }), { outcome: 'equal' }, `🔴 SHADOW-PROFILE x_pizza · ${label}: a legacy version priced through the profile's pair, its weekend list authored on the version`);
+    // the outage exposure the migration publication closes: the gate read fails and the tables carry no policy
+    const out = await cmp(X, bodyOf(X, xc[0][1]), { ms: WEEKDAY, gates: X.failed });
+    assert.deepStrictEqual(out, { outcome: 'mismatch', path: 'weekend.refused:undefined>string' }, `🔴 SHADOW-PROFILE-OUTAGE x_pizza: with the gate read failed and no policy on the tables, a weekday order is one commit B would refuse (${JSON.stringify(out)})`);
+    assert.deepStrictEqual(await cmp(X, bodyOf(X, xc[0][1]), { ms: WEEKEND, gates: X.failed }), { outcome: 'equal' }, '🔴 SHADOW-PROFILE-OUTAGE x_pizza: Fri–Sun nothing is restricted, so it is equal');
+    const L = WORLDS['la_musa/profile']; const lc = carts(L);
+    assert.strictEqual(L.healthy.weekendPolicy, null, 'premise: a legacy version that authors no weekend list says nothing about the policy');
+    const wd = await cmp(L, bodyOf(L, lc[0][1]), { ms: WEEKDAY });
+    assert.deepStrictEqual(wd, { outcome: 'mismatch', path: 'weekend.refused:undefined>string' }, `🔴 SHADOW-UNSTATED-POLICY la_musa: «unauthored» is no longer «none» — a weekday order on a version that states no policy is a mismatch (${JSON.stringify(wd)})`);
+    assert.deepStrictEqual(await cmp(L, bodyOf(L, lc[0][1]), { ms: WEEKEND }), { outcome: 'equal' }, '🔴 SHADOW-UNSTATED-POLICY la_musa: Fri–Sun it is equal');
+    ok('populated profile, legacy version: equal where the version authors its list; a version that states no policy (or an outage with none on the tables) mismatches on a weekday at «weekend.refused», and only there');
+  }
+
+  // ── D: each part of the result is live ──
+  {
+    const L = WORLDS['la_musa/migrated']; const X = WORLDS['x_pizza/migrated'];
+    const withPair = (W, pair, metaPatch = null) => { const t = { restaurantId: W.rid, menu: W.tables.menu, extras: W.tables.extras }; MP.attachTablesKeyMode(t, pair.key_mode); MP.attachTablesLabels(t, MP.labelsOfTables(W.tables)); MP.attachTablesPricingMeta(t, { ...clone(MP.pricingMetaOfTables(W.tables)), ...(metaPatch || {}) }); MP.attachShadowPair(t, pair); return t; };
+    const diff = async (W, body, pair, opts = {}) => quiet(async () => { const input = inputOf(W, body, opts); return SH.firstDiff(SH.pricedResultOf('old', input, W.tables, null), SH.pricedResultOf('new', input, withPair(W, pair, opts.metaPatch), pair)); });
+    // quantity 2 on an extra, from the writer that can produce it: the real La Musa order page
+    const cap = await import(path.join(ROOT, 'xpizza-functions/contract/capp/capture.mjs')); const fh = await import(path.join(ROOT, 'form-harness.mjs'));
+    let formBody;
+    { const { w } = await quiet(() => cap.boot('la-musa-orders', L.env));
+      try {
+        const d = L.menu.dishes.find((x) => !x.launcher && L.menu.extrasFor(x.key).length >= 1 && !restricted(L.menu, x)); const ex = L.menu.extrasFor(d.key)[0];
+        w.chg(d.id, 1); await fh.settle(); w.openDetailModal(d.id); await fh.settle(); w.chgDetailExtra(String(ex.id), d.id, 2); await fh.settle(); w.closeDetailModal(); await fh.settle();
+        assert.strictEqual(w.buildOrder(), true, 'premise: the live page built the order');
+        formBody = clone(w.eval('currentOrder'));
+      } finally { fh.closeAll(); } }
+    assert.ok(formBody.items.some((it) => (it.extras || []).some((e) => e.qty === 2)), 'premise: the form\'s own order carries an extra at quantity 2');
+    assert.deepStrictEqual(await cmp(L, formBody), { outcome: 'equal' }, '🔴 SHADOW-FORM-QTY2: the real form\'s quantity-2 order is equal under the migrated pair');
+    const dm = await diff(L, formBody, { key_mode: 'id', extras_model: 'count_once' });
+    assert.deepStrictEqual(dm, { path: 'alloc.lines[0].line_gross_cents', kinds: ['number', 'number'] }, `🔴 SHADOW-LIVE-MODEL: the OTHER extras model prices a quantity-2 extra differently, and the comparison names the first differing field (${JSON.stringify(dm)})`);
+    // …and with the per-line detail equal, the other outputs still catch it on their own
+    { const input = inputOf(L, formBody); const o = await quiet(async () => SH.pricedResultOf('old', input, L.tables, null)); const nn = await quiet(async () => SH.pricedResultOf('new', input, withPair(L, { key_mode: 'id', extras_model: 'count_once' }), { key_mode: 'id', extras_model: 'count_once' }));
+      for (const part of ['lines', 'total', 'summary', 'recipe', 'recipe_prices', 'alloc']) assert.ok(SH.firstDiff(o[part], nn[part]), `🔴 SHADOW-LIVE-PART ${part}: this part of the result differs on its own under the other model`); }
+    // the OTHER key mode: nothing resolves
+    const dk = await diff(X, bodyOf(X, carts(X)[0][1]), { key_mode: 'id', extras_model: 'count_once' });
+    assert.ok(dk, `🔴 SHADOW-LIVE-MODE: the OTHER key mode is a mismatch (${JSON.stringify(dk)})`);
+    // a different POLICY on the tables (gate failed ⇒ the tables decide): a weekend-only dish on a weekday
+    const wkCart = carts(X).find(([l]) => l.startsWith('weekend-only'))[1];
+    const dp = await diff(X, bodyOf(X, wkCart), { key_mode: 'name', extras_model: 'count_once' }, { gates: X.failed, metaPatch: { weekend_policy: { authored: true, keys: [] } } });
+    assert.deepStrictEqual(dp && dp.path, 'weekend.violation', `🔴 SHADOW-LIVE-POLICY: a policy that drops the restriction is a mismatch at the weekend decision (${JSON.stringify(dp)})`);
+    ok('each part is live: the other extras model (a real quantity-2 form order) differs in lines, total, summary, recipe, prices and ledger lines; the other key mode and a different policy each mismatch');
+  }
+
+  // ── E: isolation ──
+  {
+    const W = WORLDS['la_musa/migrated']; const body = bodyOf(W, carts(W)[1][1]);
+    body.items[0][MP.PRICING_KEY_STAMP] = body.items[0].id;   // a stamp an earlier step wrote (as the grace-key resolution does)
+    const before = JSON.stringify(body); const stampsBefore = body.items.map((it) => it[MP.PRICING_KEY_STAMP]);
+    const seen = []; const RLp = require.resolve('./catalog/resolve-lines'); const real = require(RLp);
+    require.cache[RLp].exports = { ...real, resolveLines: (rid, b, t) => { seen.push({ b, items: b.items, stamp0: b.items[0][MP.PRICING_KEY_STAMP] }); return real.resolveLines(rid, b, t); } };
+    let r; try { r = await cmp(W, body); } finally { require.cache[RLp].exports = real; }
+    assert.deepStrictEqual(r, { outcome: 'equal' });
+    assert.strictEqual(seen.length, 2, '🔴 SHADOW-ISOLATED: line resolution ran once per run');
+    assert.ok(seen[0].b !== seen[1].b && seen[0].items !== seen[1].items && seen[0].items[0] !== seen[1].items[0], '🔴 SHADOW-ISOLATED: the two runs never share a cart object');
+    assert.ok(seen.every((s) => s.b !== body && s.items !== body.items), '🔴 SHADOW-ISOLATED: neither run is handed the handler\'s body');
+    assert.deepStrictEqual(seen.map((s) => s.stamp0), [body.items[0].id, body.items[0].id], '🔴 SHADOW-STAMPS-CARRIED: a stamp written BEFORE the capture reaches both runs (they start where the handler\'s resolution started)');
+    assert.strictEqual(JSON.stringify(body), before, '🔴 SHADOW-NO-TOUCH: the handler\'s body is unchanged');
+    assert.deepStrictEqual(body.items.map((it) => it[MP.PRICING_KEY_STAMP]), stampsBefore, '🔴 SHADOW-NO-TOUCH: no stamp is written onto the handler\'s lines');
+    ok('isolation: each run resolves its own deep copy; earlier stamps are carried to both; the handler\'s body and stamps are untouched');
+  }
+
+  // ── F: the recorder ──
+  {
+    const W = WORLDS['x_pizza/migrated']; const ser = carts(W)[1][1];
+    const mkRes = () => { const calls = []; const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(b) { calls.push(['json', b]); return this; }, send(b) { calls.push(['send', b]); return this; }, end() { calls.push(['end']); return this; } }; res.calls = calls; return res; };
+    const run = (setup, respond = (res) => res.status(200).json({ ok: true })) => { const events = []; const res = mkRes(); const body = bodyOf(W, ser, { order_id: 'ord_F_1' });
+      const order = []; const log = (name, json) => { order.push('event'); events.push([name, JSON.parse(json)]); };
+      const origJson = res.json; res.json = function j(b) { order.push('response'); return origJson.call(this, b); };
+      const rec = SH.begin(res, { endpoint: 'createOrder', restaurantId: W.rid, body, tables: W.tables, log }); setup(rec, res, body); respond(res); return { events, res, order, rec }; };
+    const a = run((rec) => { rec.set({ fulfillmentMs: WEEKDAY, gates: W.healthy, recipeStored: true }); rec.mark('placement'); });
+    assert.deepStrictEqual(a.events, [['pricing_mode_compare', { rid: 'x_pizza', endpoint: 'createOrder', class: 'placement', extras: true, recipe: true, order_id: 'ord_F_1', outcome: 'equal' }]], `🔴 REC-EVENT: one event, exactly these fields (${JSON.stringify(a.events)})`);
+    assert.deepStrictEqual(a.order, ['event', 'response'], '🔴 REC-BEFORE-RESPONSE: the event is emitted before the response leaves (never on CPU after it)');
+    a.res.json({ again: true }); a.res.end();
+    assert.strictEqual(a.events.length, 1, '🔴 REC-ONCE: one event per request, whatever the handler calls afterwards');
+    assert.deepStrictEqual(run(() => {}).events[0][1].class, 'refusal', '🔴 REC-DEFAULT-REFUSAL: a request that was never marked is a refusal');
+    assert.deepStrictEqual(run((rec) => rec.mark('placement')).events[0][1].recipe, false, '🔴 REC-RECIPE: recipe is true only when the placement stored one');
+    assert.deepStrictEqual(run((rec) => { rec.set({ recipeStored: true }); rec.mark('replay'); }).events[0][1], { rid: 'x_pizza', endpoint: 'createOrder', class: 'replay', extras: true, recipe: false, order_id: 'ord_F_1', outcome: 'equal' }, '🔴 REC-REPLAY: a replay is its own class and never a recipe placement');
+    // through res.send and res.end too
+    for (const m of ['send', 'end']) assert.strictEqual(run(() => {}, (res) => res[m]('x')).events.length, 1, `🔴 REC-EVERY-EXIT: res.${m} emits`);
+    // of(res) reaches the same recorder; an unknown res gets a no-op
+    { const r = run(() => {}); assert.strictEqual(SH.of(r.res), r.rec); assert.doesNotThrow(() => { SH.of({}).set({ fulfillmentMs: 1 }); SH.of(null).mark('placement'); }); }
+    // a second begin on the same response never double-wraps
+    { const events = []; const res = mkRes(); const body = bodyOf(W, ser); const log = (nm, j) => events.push(JSON.parse(j));
+      SH.begin(res, { endpoint: 'createOrder', restaurantId: W.rid, body, tables: W.tables, log }); SH.begin(res, { endpoint: 'createOrder', restaurantId: W.rid, body, tables: W.tables, log }); res.json({});
+      assert.strictEqual(events.length, 1, '🔴 REC-ONE-RECORDER: a second begin on one response is ignored'); }
+    // no tables ⇒ never priced ⇒ no event
+    { const events = []; const res = mkRes(); SH.begin(res, { endpoint: 'createOrder', restaurantId: W.rid, body: bodyOf(W, ser), tables: null, log: (nm, j) => events.push(j) }); res.json({}); assert.strictEqual(events.length, 0, '🔴 REC-NOT-PRICED: no tables ⇒ no event'); }
+    // a failure inside the comparison is `failed`, the response is untouched; a throwing logger is swallowed
+    { const bad = Object.create(W.tables, { restaurantId: { value: W.rid, enumerable: true }, extras: { value: W.tables.extras, enumerable: true }, menu: { get() { throw new Error('boom: secret detail'); }, enumerable: true } });   // the served metadata, a menu that throws when read
+      const events = []; const res = mkRes(); SH.begin(res, { endpoint: 'quoteOrder', restaurantId: W.rid, body: bodyOf(W, ser), tables: bad, log: (nm, j) => events.push(JSON.parse(j)) });
+      res.status(200).json({ ok: true, total: 5 });
+      assert.deepStrictEqual([events[0].outcome, res.calls], ['failed', [['json', { ok: true, total: 5 }]]], `🔴 REC-NEVER-AFFECTS: a throw inside the comparison is «failed» and the response is exactly the handler's (${JSON.stringify(events[0])})`);
+      assert.ok(!/secret/.test(JSON.stringify(events[0])), '🔴 REC-NO-DETAIL: a failure carries a code-like token, never a message');
+      const res2 = mkRes(); SH.begin(res2, { endpoint: 'quoteOrder', restaurantId: W.rid, body: bodyOf(W, ser), tables: W.tables, log: () => { throw new Error('logger down'); } });
+      assert.doesNotThrow(() => res2.json({ ok: true })); assert.deepStrictEqual(res2.calls, [['json', { ok: true }]], '🔴 REC-NEVER-AFFECTS: a throwing logger is swallowed'); }
+    // nothing from the cart reaches the event — on a mismatch either
+    { const P = WORLDS['x_pizza/pre']; const events = []; const res = mkRes(); const body = bodyOf(P, carts(P)[1][1], { customer_name: 'Zeferino Quintanilla', customer_phone: '99887766' });
+      SH.begin(res, { endpoint: 'createOrder', restaurantId: P.rid, body, tables: P.tables, log: (nm, j) => events.push(j) }); res.json({});
+      const leak = [...new Set(body.items.flatMap((it) => [it.name, it.item_key, ...(it.extras || []).map((e) => e.name)]).filter(Boolean)), 'Zeferino', '99887766', body.items_text.slice(0, 12)];
+      for (const s of leak) assert.ok(!events[0].includes(s), `🔴 REC-NOTHING-PERSONAL: the event never carries «${s.slice(0, 6)}…»`);
+      assert.deepStrictEqual(Object.keys(JSON.parse(events[0])).sort(), ['class', 'endpoint', 'extras', 'order_id', 'outcome', 'path', 'recipe', 'rid'], '🔴 REC-FIELDS: a mismatch adds only `path`'); }
+    ok('the recorder: one event per request before the response, class / extras / recipe / order_id as specified, every exit, never throws, never carries cart or customer data');
+  }
+  FINISHED = true;
+  console.log(`\npricing-shadow: OK (${n})`);
+})().catch((e) => { console.error('pricing-shadow FAILED:', e && (e.stack || e.message)); process.exit(1); });
