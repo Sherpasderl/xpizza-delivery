@@ -589,6 +589,9 @@ export function registerView(def) {
   for (const f of fns) if (typeof d[f] !== 'function') throw new Error(`registerView: ${f} must be a function`);
   if ((d.group === 'Sherpa') !== (d.admin === true)) throw new Error('registerView: the Sherpa group is for admin views only');
   if (d.revoke !== undefined && typeof d.revoke !== 'function') throw new Error('registerView: revoke must be a function');
+  // optional reselect(sel) (Codex #758): a MOUNTED view hears the selection the shell applies IN PLACE (a deferred discovery under
+  // unsaved work repaints the shell without a reload); it gets every repaint and must be a no-op when nothing it reads changed
+  if (d.reselect !== undefined && typeof d.reselect !== 'function') throw new Error('registerView: reselect must be a function');
   // optional icon: ONE SVG path `d` (path commands + numbers only), drawn like the built-in nav icons; absent → label only
   if (d.icon !== undefined && (typeof d.icon !== 'string' || d.icon.length > 512 || !/^[MmLlHhVvCcSsQqTtAaZz0-9 ,.\-]+$/.test(d.icon))) throw new Error('registerView: icon must be an SVG path d string');
   const nav = el('button', 'nav hidden');
@@ -607,7 +610,7 @@ export function registerView(def) {
   placeAfter(last ? last.mn : $(MGROUPS[d.group]), mn);
   placeAfter(REG.length ? REG[REG.length - 1].main : $('viewsuc'), main);
   const r = { id: d.id, group: d.group, label: d.label, visible: d.visible, mount: d.mount, unmount: d.unmount, canLeave: d.canLeave, nav, mn, main, mounted: false,
-    admin: d.admin === true, revoke: d.revoke || null, pending: d.pending || null };
+    admin: d.admin === true, revoke: d.revoke || null, pending: d.pending || null, reselect: d.reselect || null };
   const wrapMount = r.mount;
   r.mount = (elm, sel) => { r.mounted = true; return wrapMount(elm, sel); };
   nav.addEventListener('click', () => goto(r.id));
@@ -663,6 +666,7 @@ function renderRegistered() {
     if (on && r.admin) adm = true;
     if (!on && S.view === r.id) goto('menu');
     if (!on && r.revoke) { try { r.revoke(); } catch (e) { console.error('portal view revoke', r.id, e && e.message); } }
+    if (on && r.mounted && r.reselect) { try { r.reselect(viewSel(r)); } catch (e) { console.error('portal view reselect', r.id, e && e.message); } }
   }
   if (biz) $('navbiz').classList.remove('hidden');
   $('navadmlabel').classList.toggle('hidden', !adm);

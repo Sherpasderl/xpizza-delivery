@@ -32,7 +32,7 @@ const LEDE = P.LIST_LEDE;
 const S = {
   gen: 0, uid: null, host: null, root: null,
   access: null,          // { kind:'ok', payees } | { kind:'denied', razon_social } | { kind:'error' } | null (checking)
-  brandId: null,         // the shell's selected brand at mount (a brand switch reloads the page: shell select())
+  brandId: null,         // the shell's selected brand: set at mount, and by reselect when the shell applies another brand in place (#758)
   payee: null,           // Codex #753 P2-2: the ONE payee whose brand_ids hold brandId (owner 12-08); 0 or 2+ ⇒ the no-access screen
   list: null, listAt: null, stale: false, listErr: false, more: false, older: [],
   page: 'list', week: null, stmt: null, stmtErr: null, adjMore: [], carMore: [], ncMore: [], branch: null, orders: null, ordersErr: null, doc: null, docView: null, docErr: null,
@@ -52,6 +52,11 @@ function wipeMoney() {
     adjMore: [], carMore: [], ncMore: [], branch: null, orders: null, ordersErr: null, doc: null, docView: null, docErr: null, took: new Map() });
 }
 function reset() { S.gen += 1; S.access = null; wipeMoney(); }
+// Codex #758: every money field belongs to the BOUND payee (the brand's one payee). Money is painted only after this mount's access said
+// yes (paint), and binding a payee other than the one the kept money belongs to is the existing wipe — a new generation (every
+// in-flight answer dropped), zero money — so a list from another brand's payee is never drawn, whatever path changed the brand.
+function bindPayee(payeeId) { if (S.payee && S.payee.payee_id !== payeeId) reset(); }
+const brandOf = (sel) => (sel && typeof sel.brandId === 'string' ? sel.brandId : null);
 document.addEventListener('portal:auth', (e) => {
   const uid = e && e.detail ? e.detail.uid : null;
   if (uid !== S.uid) { cacheWipe(S.uid); reset(); }
@@ -71,6 +76,7 @@ async function loadAccess() {
     const pick = P.payeeFor(a, S.brandId);
     a = pick.kind === 'one' ? { ...a, payee: pick.payee } : { kind: 'denied', razon_social: null };
   }
+  if (a.kind === 'ok') bindPayee(a.payee.payee_id);   // #758: money kept from another payee is wiped before this one binds
   S.access = a;
   if (a.kind === 'denied') { S.gen += 1; cacheWipe(S.uid); wipeMoney(); paint(); return; }   // #754: a new generation drops every in-flight answer
   if (a.kind === 'ok') {
@@ -406,7 +412,10 @@ registerView({
   icon: NAV_ICON,
   // a display hint only (the server decides every read); a manager without the key still sees the item and gets frame 6 inside
   visible: (sel) => PAGOS_LIVE && !!sel && (sel.role === 'owner' || sel.role === 'manager'),
-  mount(host, sel) { S.host = host; S.brandId = sel && typeof sel.brandId === 'string' ? sel.brandId : null; S.gen += 1; S.page = 'list'; paint(); loadAccess(); },
+  mount(host, sel) { S.host = host; S.brandId = brandOf(sel); S.gen += 1; S.page = 'list'; paint(); loadAccess(); },
+  // Codex #758: the shell applied another brand IN PLACE (no reload, no remount) ⇒ the access check again for it: the page shows the
+  // check at once (no money), then binds that brand's payee through bindPayee
+  reselect(sel) { const b = brandOf(sel); if (b === S.brandId) return; S.brandId = b; S.page = 'list'; loadAccess(); },
   unmount() { S.gen += 1; S.host = null; S.root = null; },
   canLeave: () => true,
 });

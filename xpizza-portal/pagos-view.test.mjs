@@ -20,7 +20,9 @@ const CAPS = ['menu.read', 'menu.edit', 'stats.read', 'location.read', 'location
 const branch = (rid, name, role = 'owner') => ({ rid, brand_id: 'x_pizza', role, state: 'member', caps: CAPS, name, identity_version: 2, editable: { prep_default_min: 20 },
   readonly: { active: true, radius_km: 4, hours: null, phone: '+50400000000' }, control: { state: 'open', paused_until: null, pause_reason: null, pause_since: null }, devices: 0, last_order_today: null });
 // the shell's selection: brand x_pizza (X. Pizza) or tb (TB Centro) — P2-2 binds Pagos to the payee of THAT brand
-const E1 = (role = 'owner', brand = 'x_pizza') => (brand === 'tb'
+const E1 = (role = 'owner', brand = 'x_pizza') => (brand === 'both'
+  ? { brands: [...E1(role).brands, ...E1(role, 'tb').brands], branches: [...E1(role).branches, ...E1(role, 'tb').branches], membership_writes_enabled: true }
+  : brand === 'tb'
   ? { brands: [{ brand_id: 'tb', name: 'TB' }], branches: [{ ...branch('tb_centro', 'TB Centro', role), brand_id: 'tb' }], membership_writes_enabled: true }
   : { brands: [{ brand_id: 'x_pizza', name: 'X. Pizza' }], branches: [branch('x_pizza', 'X. Pizza', role)], membership_writes_enabled: true });
 
@@ -74,7 +76,8 @@ async function loadAll({ live = true } = {}) {
   } finally { for (const f of files) { try { unlinkSync(f); } catch (_) { /* best effort */ } } }
 }
 let lastPage = null;
-async function page({ srv, uid = 'ownerX1', role = 'owner', live = true, cache = null, brand = 'x_pizza' } = {}) {
+// discover (Codex #758): the shell boots on a CACHED E1 with `brand` selected, while the fresh discovery waits on the returned release
+async function page({ srv, uid = 'ownerX1', role = 'owner', live = true, cache = null, brand = 'x_pizza', discover = null } = {}) {
   if (lastPage) { try { lastPage.d.dispatchEvent(new lastPage.w.CustomEvent('portal:auth', { detail: { uid: null } })); } catch (_) { /* gone */ } lastPage = null; }
   Date.now = () => srv.w.c.t;   // the page's clock is the world's (pay days, windows); restored after each test
   const dom = new JSDOM(HTML, { url: 'https://portal.sherpa.test/', pretendToBeVisual: true });
@@ -83,9 +86,14 @@ async function page({ srv, uid = 'ownerX1', role = 'owner', live = true, cache =
     Object.defineProperty(globalThis, k, { value: k === 'window' ? w : w[k], configurable: true, writable: true });
   }
   if (cache) w.sessionStorage.setItem(`pagos:${uid}:${PAYEE}`, JSON.stringify(cache));
+  if (discover) {
+    w.sessionStorage.setItem(`sherpa.portal.branches.${uid}`, JSON.stringify(E1(role, discover.cached)));
+    w.sessionStorage.setItem(`sherpa.portal.sel.${uid}`, JSON.stringify({ brand_id: brand, scope: null }));
+    discover.fresh = new Promise((r) => { discover.release = (b) => r(okJson(E1(role, b))); });
+  }
   globalThis.__branchesDirect = true;
   const calls = installFetch(async (fn, query) => {
-    if (fn === 'getMyBranches') return okJson(E1(role, brand));
+    if (fn === 'getMyBranches') return discover ? discover.fresh : okJson(E1(role, brand));
     if (fn === 'getBranchAvailability') return okJson({ branches: [] });
     const r = await srv.handle(fn, query);
     return r || errOf(404, { error: 'not_found' });
@@ -554,4 +562,71 @@ test('[REAL cf9c820b6] P2-2: TWO payees hold the brand ⇒ FAIL-CLOSED: the no-a
     assert.equal(money(P), false, `${uid}: zero money (the cached list is never painted)`);
     assert.deepEqual(payeesAsked(P), [], `${uid}: no Pagos read`);
   }
+});
+
+// ── Codex #758: the shell can apply another brand IN PLACE (deferred discovery under unsaved work: no reload, no remount) ─────────
+const holdReload = (P) => P.mods.shell._shellState.dirty.add('c758');   // unsaved work: the shell's reload is deferred
+const letReload = (P) => { const S = P.mods.shell._shellState; S.dirty.delete('c758'); if (S.waitTimer) { globalThis.clearInterval(S.waitTimer); S.waitTimer = null; } };
+const A_FIG = (P) => P.host().querySelector('.fig[data-k="proximo"] .fn');
+test('[REAL cf9c820b6] #758: the SAME mounted page — the shell drops brand A in place for B ⇒ zero A money at once, then B\'s payee is bound and read', async () => {
+  const w = await WD.twoPayees();
+  const srv = server(w);
+  const disc = { cached: 'both' };
+  const P = await page({ srv, discover: disc });
+  await P.signIn(); await P.open();
+  assert.equal(P.host().querySelector('.pyline b').textContent, 'Pizzas del Valle S. de R.L.', 'premise: A (x_pizza) is bound');
+  assert.ok(money(P) && A_FIG(P), 'premise: A\'s money is drawn');
+  holdReload(P);
+  srv.fault.pagosAccess = 'hold';
+  disc.release('tb'); await settle(60);
+  try {
+    assert.equal(P.mods.shell._shellState.sel.brand_id, 'tb', 'premise: the shell applied B in place');
+    assert.ok(P.reg().mounted, 'premise: Pagos was never remounted');
+    assert.equal(money(P), false, 'zero A money under B\'s shell');
+    assert.equal(P.host().querySelector('.pyline'), null, 'A\'s company line is gone');
+    srv.release(); await settle(80);
+    assert.equal(P.n('getPagos').at(-1).query.payee_id, 'p_other', 'B\'s payee is read');
+    assert.ok(!P.text().includes('Pizzas del Valle'), 'nothing of A');
+  } finally { letReload(P); }
+});
+
+test('[REAL cf9c820b6] #758: leave Pagos on A, the shell moves to B in place, come back ⇒ B\'s list fails ⇒ «No pudimos cargar», never A\'s money', async () => {
+  const w = await WD.twoPayees();
+  const srv = server(w);
+  const disc = { cached: 'both' };
+  const P = await page({ srv, discover: disc });
+  await P.signIn(); await P.open();
+  assert.ok(money(P), 'premise: A\'s money is drawn');
+  P.mods.shell.goto('menu'); await settle(20);
+  assert.equal(P.reg().mounted, false, 'premise: Pagos left');
+  holdReload(P);
+  disc.release('tb'); await settle(60);
+  try {
+    assert.equal(P.mods.shell._shellState.sel.brand_id, 'tb', 'premise: the shell applied B in place');
+    srv.fault.getPagos = 'fail';
+    await P.open();
+    assert.equal(P.n('getPagos').at(-1).query.payee_id, 'p_other', 'premise: B\'s list was asked');
+    assert.equal(money(P), false, 'B\'s failed list never paints A\'s');
+    assert.ok(!P.text().includes('Pizzas del Valle'), 'nothing of A');
+    assert.ok(P.text().includes('Reintentar'), 'B\'s own error state');
+  } finally { letReload(P); }
+});
+
+test('[REAL cf9c820b6] #758: A\'s list still in flight when B binds ⇒ its late answer is dropped — never drawn, never cached under B\'s payee', async () => {
+  const w = await WD.twoPayees();
+  const srv = server(w);
+  const disc = { cached: 'both' };
+  const P = await page({ srv, discover: disc });
+  srv.fault.getPagos = 'hold';
+  await P.signIn(); await P.open();
+  const lateA = srv.release;
+  assert.equal(P.n('getPagos').at(-1).query.payee_id, PAYEE, 'premise: A\'s list is in flight');
+  holdReload(P);
+  disc.release('tb'); await settle(80);
+  try {
+    assert.equal(P.n('getPagos').at(-1).query.payee_id, 'p_other', 'premise: B is bound and read');
+    lateA(); await settle(60);
+    assert.ok(!P.text().includes('Pizzas del Valle'), 'the late A answer is dropped');
+    assert.ok(!(P.w.sessionStorage.getItem('pagos:ownerX1:p_other') || '').includes('Pizzas del Valle'), 'never cached under B\'s payee');
+  } finally { letReload(P); }
 });
