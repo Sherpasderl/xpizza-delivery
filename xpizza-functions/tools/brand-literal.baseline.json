@@ -1792,7 +1792,7 @@
    "kind": "rid",
    "brand": "la_musa",
    "snippet": "la_musa",
-   "count": 5
+   "count": 4
   },
   {
    "file": "xpizza-functions/menu-pricing.js",
@@ -1834,7 +1834,7 @@
    "kind": "rid-predicate",
    "brand": "*",
    "snippet": "la_musa",
-   "count": 5
+   "count": 4
   },
   {
    "file": "xpizza-functions/menu-pricing.js",
@@ -2208,20 +2208,6 @@
    "count": 1
   },
   {
-   "file": "xpizza-functions/reorder-normalize.js",
-   "kind": "rid",
-   "brand": "la_musa",
-   "snippet": "la_musa",
-   "count": 1
-  },
-  {
-   "file": "xpizza-functions/reorder-normalize.js",
-   "kind": "rid-predicate",
-   "brand": "*",
-   "snippet": "la_musa",
-   "count": 1
-  },
-  {
    "file": "xpizza-functions/resolve-manual.js",
    "kind": "name",
    "brand": "x_pizza",
@@ -2541,6 +2527,34 @@
    "kind": "rid",
    "brand": "la_musa",
    "snippet": "const raw = restaurantid === 'la_musa' ? (item && item.id) : (item && item.name);",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "la_musa",
+   "snippet": "// b5: the rest of the pricing metadata rides the tables the same hidden way (catalog/catalog-firestore.js builds the bundle): // { extras_model?, weekend_polic",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "la_musa",
+   "snippet": "byid = restaurantid === 'la_musa",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "la_musa",
+   "snippet": "restaurantid === 'la_musa'; con",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b5-module-inverse.js",
+   "kind": "rid",
+   "brand": "la_musa",
+   "snippet": "restaurantid === 'la_musa'; let",
    "count": 1
   },
   {
