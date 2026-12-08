@@ -3248,7 +3248,7 @@
   .pg .pgcard .pghelp{color:var(--mute);font-size:12.5px;line-height:1.5;margin-bottom:6px}
   .pg .ln{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--line2)}
   .pg .ln:last-child{border-bottom:none}
-  .pg .ln .lk{min-width:0;flex:1;font-size:14px;line-height:1.45;text-wrap:pretty}
+  .pg .ln .lk{min-width:0;flex:1;font-size:14px;line-height:1.45;text-wrap:balance}
   .pg .ln .ls{display:block;font-size:12.5px;color:var(--mute);line-height:1.45;margin-top:2px;text-wrap:pretty}
   .pg .ln .lv{font-family:var(--disp);font-size:15px;font-weight:750;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;padding-top:1px}
   .pg .ln .lv.lneg{color:var(--mute)}
@@ -3325,7 +3325,7 @@
   .pg .inv .words{font-size:12.5px;color:var(--paper-mute);line-height:1.5;padding:10px 0 14px;border-bottom:1px solid var(--paper-line)}
   .pg .inv .words b{color:var(--paper-ink);font-weight:650}
   .pg .inv .ileg{padding-top:14px;font-size:11.5px;color:var(--paper-mute);line-height:1.6;text-align:center}
-  .pg .inv .ileg b{display:block;color:var(--paper-ink);font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:11px}
+  .pg .inv .ileg b{display:block;color:var(--paper-ink);font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:11px;text-wrap:balance}
   .pg .inv-acts{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;max-width:720px}
   @keyframes pgsk{0%{background-position:100% 0}100%{background-position:-100% 0}}
   .pg .sk{display:inline-block;height:14px;border-radius:6px;background:var(--pg-sk);background-size:200% 100%;animation:pgsk 1.6s linear infinite;vertical-align:middle}
@@ -3363,6 +3363,7 @@
   .pg .calm p b{color:var(--ink);font-weight:650}
   .pg .pinned{position:fixed;left:16px;right:16px;bottom:16px;z-index:15;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:0 8px 24px -18px rgba(0,0,0,.5);display:none;gap:10px;align-items:flex-start;font-size:12.5px;color:var(--mute);line-height:1.45}
   .pg .pinned .act{display:block;margin-top:6px;font-size:12.5px}
+  .pg .pinned svg{width:16px;height:16px;flex:none;stroke:var(--mute2);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-top:1px}
   @media(max-width:920px){
     .pg h1{font-size:26px}
     .pg .top .tr{padding-top:0;width:100%}

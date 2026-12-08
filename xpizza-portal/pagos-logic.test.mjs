@@ -298,3 +298,11 @@ test('cache key: uid + a valid payee only', () => {
   assert.equal(P.cacheKey('', PAYEE), null);
   assert.equal(P.cacheKey('u1', 'bad'), null);
 });
+
+test('16b (slot A 12-08): the stale note ends on ONE period — the 12-hour time already ends «a. m.» / «p. m.» (never «a. m..»)', () => {
+  for (const [ms, tail] of [[Date.UTC(2026, 11, 2, 15, 34), '9:34 a. m.'], [Date.UTC(2026, 11, 2, 22, 5), '4:05 p. m.']]) {
+    const s = P.staleText(ms);
+    assert.ok(s.endsWith(`de las ${tail}`), `the sentence ends on the time: ${JSON.stringify(s)}`);
+    assert.ok(!s.endsWith('..'), `one period: ${JSON.stringify(s)}`);
+  }
+});

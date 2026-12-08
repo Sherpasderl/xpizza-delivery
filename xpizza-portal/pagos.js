@@ -199,7 +199,8 @@ function frameList() {   // MK-5 frame 1 (+ sheet 6 empty, 7b stale)
     box.append(e);
   } else {
     if (figs.length) { const f = el('div', `figs n${Math.min(figs.length, 3)}`); for (const x of figs) { const g = el('div', 'fig'); g.dataset.k = x.key; g.append(el('div', 'fl', x.label), el('div', 'fn', x.value), el('div', 'fs', x.sub)); f.append(g); } box.append(f); }
-    const sect = el('div', 'sect'); sect.append(el('h2', null, 'Semanas'), el('span', 'cnt', `Últimas ${weeks.length}`)); box.append(sect);
+    // 16b: the count only from two weeks (never «Últimas 1»)
+    const sect = el('div', 'sect'); sect.append(el('h2', null, 'Semanas')); if (weeks.length > 1) sect.append(el('span', 'cnt', `Últimas ${weeks.length}`)); box.append(sect);
     for (const w of weeks) {
       const raw = [...(S.list.weeks || []), ...S.older].find((x) => x && x.week_id === w.week_id);
       const b = button('wk', null, () => openWeek(raw));

@@ -111,6 +111,14 @@ test('DARK: the shipped pagos.js never offers «Pagos» (PAGOS_LIVE false) — a
   assert.equal(P.n('pagosAccess').length, 0, 'nothing is read while dark');
 });
 
+// 16b (slot A 12-08): every icon the Pagos page draws is SIZED by a styles.css rule — an <svg> no `… svg{…width…height…}` selector
+// matches renders at the browser default (the phone stale bar's cloud was drawn ~150 px). Rules are read from the shipped sheet,
+// @media blocks included; a selector counts only when jsdom's own matches() says it applies to that element.
+const CSS = readFileSync(join(DIR, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const SVG_SIZERS = [...CSS.matchAll(/([^{}@;]+)\{([^{}]*)\}/g)].filter(([, , b]) => /(^|;)\s*width\s*:/.test(b) && /(^|;)\s*height\s*:/.test(b))
+  .flatMap(([, sel]) => sel.split(',').map((x) => x.trim())).filter((x) => /(^|[\s>+~])svg$/.test(x));
+const unsizedSvgs = (P) => [...P.host().querySelectorAll('svg')].filter((v) => !SVG_SIZERS.some((sel) => { try { return v.matches(sel); } catch (_) { return false; } }))
+  .map((v) => (v.parentElement && v.parentElement.className) || '?');
 const h3s = (root) => [...root.querySelectorAll('.pgcard h3')].map((h) => h.firstChild.textContent);
 const openFirstWeek = async (P) => { P.host().querySelector('.wk').click(); await settle(80); };
 const rangeOf = (id) => { const b = DL.weekBounds(id); return PL.weekRange(b.start, b.end); };
@@ -135,6 +143,9 @@ test('[S10 REAL] frame 5 → 1: a layout-stable skeleton with NO figure until ac
   assert.equal(rows[0].querySelector('.chip').textContent, 'Pendiente de pago');
   assert.equal(rows[0].querySelector('.wn').textContent, `Se paga el vie${NB}18${NB}dic`);
   assert.match(rows[0].querySelector('.wa').textContent, /^L\u00a0[\d,]+\.\d\d$/, 'the verified total, one unit (a no-break space)');
+  assert.ok(!t.includes('Últimas 1'), '16b: one week is never counted as «Últimas 1»');
+  assert.equal((P.host().querySelector('.sect h2') || {}).textContent, 'Semanas', 'the list keeps its «Semanas» heading');
+  assert.deepEqual(unsizedSvgs(P), [], '16b: every icon on the list is sized');
 });
 
 test('[S10 REAL] the HELD row (O-2): «Por confirmar» + «Semana en revisión»; it opens frame 5 WITHOUT reading a statement', async () => {
@@ -143,6 +154,7 @@ test('[S10 REAL] the HELD row (O-2): «Por confirmar» + «Semana en revisión»
   const rows = [...P.host().querySelectorAll('.wk')];
   assert.deepEqual(rows.map((r) => r.querySelector('.chip').textContent), ['Semana en revisión', 'Pendiente de pago']);
   assert.equal(rows[0].querySelector('.wa').textContent, 'Por confirmar');
+  assert.deepEqual([...P.host().querySelectorAll('.sect > *')].map((e) => e.textContent), ['Semanas', 'Últimas 2'], 'two weeks: the heading and its count');
   rows[0].click(); await settle(40);
   assert.ok(P.text().includes('Estamos confirmando los cobros de la semana'));
   assert.equal(P.n('getStatement').length, 0, 'O-2: a held week never reads a statement');
@@ -179,6 +191,9 @@ test('[S10 REAL] sheet 7b: a cached list (after access says yes) stays painted w
   await P.signIn(); await P.open();
   assert.equal(P.host().querySelectorAll('.wk').length, 1, 'the cached rows');
   assert.ok(P.text().includes(`No pudimos actualizar. Mostramos lo último que vimos, de las 9:34${NB}a.${NB}m.`));
+  assert.ok(!P.text().includes('m..'), '16b: the time\'s own period ends the sentence (never «a. m..»)');
+  assert.ok(P.host().querySelector('.pinned svg'), 'premise: the phone-width stale bar carries its icon');
+  assert.deepEqual(unsizedSvgs(P), [], '16b: every icon on the page is sized (the pinned stale bar included)');
 });
 
 test('[S10 REAL] frame 2 (open week): Resumen adds up; the timeline heads the right column with the pay day and the masked bank; Conciliación foots; the PENDING factura «En emisión» with no «Ver»; the lede names the send day', async () => {

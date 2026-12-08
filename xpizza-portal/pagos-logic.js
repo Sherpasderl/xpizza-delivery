@@ -327,4 +327,5 @@ export const shownOf = (shown, total) => `Mostrando ${shown} de ${total}`;
 
 // ── the session cache (plan r0 §2 perf; sheet 7b): keyed uid + payee, wiped on deny / sign-out ───────────────────────────────
 export const cacheKey = (uid, payee) => (typeof uid === 'string' && uid && typeof payee === 'string' && PAYEE_RE.test(payee) ? `pagos:${uid}:${payee}` : null);
-export const staleText = (ms) => `No pudimos actualizar. Mostramos lo último que vimos, de las ${at12(ms)}.`;
+// the 12-hour time already ends «a. m.» / «p. m.»: it closes the sentence (16b: never «a. m..»)
+export const staleText = (ms) => `No pudimos actualizar. Mostramos lo último que vimos, de las ${at12(ms)}`;
