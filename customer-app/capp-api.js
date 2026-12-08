@@ -908,7 +908,7 @@
       if (!cur || cur.order_id === winnerId || cur.replaced_unresolved !== winnerId || cur.card === true || cur.sdk === true) return;
       resolvePlace(cur.order_id, 'placed');
     }
-    function sdkApply(id, out) {
+    function sdkApply(id, out, ident0) {
       if ((out.outcome === 'declined' || out.outcome === 'bank_pending' || out.outcome === 'action_required') && staleAttempt(id, out)) return { kind: 'sdk_pending', order_id: id, stale: true };
       switch (out.outcome) {
         case 'placed': { const ok = resolvePlace(id, 'placed'); dropRefusedReplacement(id); return { kind: 'placed', order_id: id, tracking_token: out.tracking_token, card: { ...out.card }, sdk: true, ...(typeof out.adjust_grant === 'string' ? { adjust_grant: out.adjust_grant } : {}), ...privOf(out), ...settledOf(ok) }; }
@@ -923,13 +923,13 @@
           let body = null; try { body = cur && typeof cur.switch_body === 'string' ? JSON.parse(cur.switch_body) : null; } catch (_) { body = null; }
           return intent ? { kind: 'sdk_switched', replaces: id, ...(body ? { body } : {}), ...settledOf(ok) } : { kind: 'sdk_expired', order_id: id, safe: true, ...settledOf(ok) };
         }
-        case 'unavailable': settleSdk(id, 'none'); memoSdkPay({ available: false, retry_after_s: out.retry_after_s }); return { kind: 'sdk_unavailable', order_id: id, retry_after_s: out.retry_after_s };
+        case 'unavailable': settleSdk(id, 'none'); memoSdkPay({ available: false, retry_after_s: out.retry_after_s }, ident0); return { kind: 'sdk_unavailable', order_id: id, retry_after_s: out.retry_after_s };
         case 'not_allowed': settleSdk(id, 'none'); return { kind: 'sdk_not_allowed', order_id: id, reason: out.reason };
         default: return { kind: 'sdk_pending', order_id: id };
       }
     }
     // the durable-state resolver (§4): unknown stays unknown (pending) — never declined, never placed, never a new attempt
-    async function sdkStatus(id, p) {
+    async function sdkStatus(id, p, ident0 = identNow()) {   // C-9a: a chained read keeps its caller's identity
       if (sdkLegacy(id)) return recoverySheet(id);
       if (sdkForeign(id, p)) return HELD_OTHER();
       if (!E.placeSdkStatus || !PC) return { kind: 'sdk_pending', order_id: id };
@@ -942,7 +942,7 @@
       if (r.network || r.status !== 200 || !r.json) return { kind: 'sdk_pending', order_id: id };
       noteNotAbsent(id);
       const out = PC.readPlacement(r.json);
-      return out.outcome === 'invalid' ? { kind: 'sdk_pending', order_id: id } : sdkApply(id, out);
+      return out.outcome === 'invalid' ? { kind: 'sdk_pending', order_id: id } : sdkApply(id, out, ident0);
     }
     // D4 F2 (DECISIONS 4445; advisor 11-12): 409 attempt_unknown is the server's PROOF that no authorization happened for the order's
     // attempt — it answers it only when ONE read shows no attempt AND no PSP-call record, and it journals both BEFORE any PixelPay
@@ -993,6 +993,7 @@
     }
     const sdkResend = (p) => enqueue(() => sdkResendInner(p || {}));
     async function sdkResendInner(p) {
+      const ident0 = identNow();   // C-9a
       { const r0 = readPlace(); if (r0 && sdkLegacy(r0.order_id)) return recoverySheet(r0.order_id); }
       if (sdkForeign(null, p)) return HELD_OTHER();
       if (!E.placeSdkOrder || !PC) return { kind: 'sdk_unavailable', local: true };
@@ -1016,10 +1017,11 @@
       const body = PC.placeBody(base, card, attemptId, { guest: !memberOf() }, typeof p.replacesOrderId === 'string' ? p.replacesOrderId : null);
       if (!body) { settleSdk(id, 'none', attemptId); return { kind: 'sdk_reenter_card', order_id: id }; }
       try { confirmSend(id, 'online', { resends: (Number(now2.resends) || 0) + 1 }); } catch (e) { return placeErr(e, id) || { kind: 'offline', order_id: id }; }
-      return sdkAnswer(id, await sdkCall('POST', E.placeSdkOrder, body, h), attemptId, p);
+      return sdkAnswer(id, await sdkCall('POST', E.placeSdkOrder, body, h), attemptId, p, ident0);
     }
     const placeSdk = (p) => enqueue(() => placeSdkInner(p));
     async function placeSdkInner(p) {
+      const ident0 = identNow();   // C-9a
       { const r0 = readPlace(); if (r0 && sdkLegacy(r0.order_id)) return recoverySheet(r0.order_id); }   // Codex r5 P2-a
       if (retainedByOther(p)) return HELD_OTHER();   // before the token read, before any request (Codex r2 P1 / r3 P1)
       // Codex r4 P1: no SDK dispatch without a principal to bind it to — a guest whose ticket carries no valid phone_key re-verifies (the
@@ -1033,7 +1035,7 @@
       { const g0 = guestGate(p, { ticket: false }); if (g0) return g0; }
       { const hg = hostedGate(p); if (hg) return hg; }
       const live = readPlace();
-      if (live && live.sdk === true && live.attempt_state === 'sent') return sdkStatus(live.order_id, p);   // in flight: status first
+      if (live && live.sdk === true && live.attempt_state === 'sent') return sdkStatus(live.order_id, p, ident0);   // in flight: status first
       if (live && live.sdk !== true && Number(live.dispatched) > 0) return resolveExisting(live.order_id);   // a DISPATCHED placement of another tender is never paid over
       if (!h) return memberOf() ? { kind: 'offline', order_id: live ? live.order_id : null } : { kind: 'guest_ticket_invalid', local: true };
       let rec;
@@ -1053,12 +1055,12 @@
       } catch (e) { return placeErr(e, rec.order_id) || { kind: 'offline', order_id: rec.order_id }; }
       const id = rec.order_id;
       if (typeof p.onDispatch === 'function') { try { p.onDispatch(id); } catch (_) {} }   // the UI keeps the sent order for a reload (Codex r1 P1-4)
-      return sdkAnswer(id, await sdkCall('POST', E.placeSdkOrder, body, h), attemptId, p);
+      return sdkAnswer(id, await sdkCall('POST', E.placeSdkOrder, body, h), attemptId, p, ident0);
     }
     // a placeSdkOrder answer for (id, attemptId) — the first send and an attempt_unknown re-send alike
-    async function sdkAnswer(id, r, attemptId, p) {
-      if (r.network || r.status >= 500 || !r.json) return sdkStatus(id, p);                        // unknown ⇒ the status, never a new attempt
-      if (r.status === 200) { const out = PC.readPlacement(r.json); return out.outcome === 'invalid' ? sdkStatus(id, p) : sdkApply(id, out); }
+    async function sdkAnswer(id, r, attemptId, p, ident0) {
+      if (r.network || r.status >= 500 || !r.json) return sdkStatus(id, p, ident0);                        // unknown ⇒ the status, never a new attempt
+      if (r.status === 200) { const out = PC.readPlacement(r.json); return out.outcome === 'invalid' ? sdkStatus(id, p, ident0) : sdkApply(id, out, ident0); }
       // Codex r1 P1: a refusal of a request whose attempt is IN DOUBT (a re-send, or any send on a record the server once called unknown)
       // proves nothing about the original — held: the attempt stays in flight and the status decides (never released, never settled)
       { const cur = readPlace(); if (cur && cur.order_id === id && (cur.doubt === true || Number(cur.resends) > 0)) return { kind: 'sdk_pending', order_id: id, held: true }; }
@@ -1072,7 +1074,7 @@
       if (cr && ITEM_REFUSALS.has(cr.kind)) { const rel = await sdkRelease(id, p); return rel.ok ? { ...cr, order_id: id, ...settledOf(rel.settled) } : { kind: 'sdk_pending', order_id: id, held: true }; }   // Codex r2 P2-3: nothing settled before the release
       if (cr) { settleSdk(id, 'none', attemptId); return { ...cr, order_id: id }; }                   // the intake gates refuse before any claim
       if (r.status === 401 || r.status === 404) return recoverySheet(id);
-      return sdkStatus(id, p);
+      return sdkStatus(id, p, ident0);
     }
     // §5 «Pagar en efectivo»: cash only once the SERVER says safe_to_switch (advisor r3 A: an order that ever touched the SDK path is ALWAYS
     // switched — never a client-side guess about admission; a never-admitted / unknown order answers safe_to_switch:true); otherwise poll
@@ -1105,19 +1107,30 @@
     // D4 F5 (advisor Q2 ruled 11-12): THIS restaurant's availability (?restaurant_id=: the flag ∩ its allowlist entry — the placement gate),
     // memoized PER restaurant so the checkout's first paint reads it synchronously (cached-first; the request is a silent revalidation). A
     // cached «false» stands only until its retry_after_s — then unknown again (the server decides). An older server ignores the query
-    const SDK_PAY_KEY = `capp:${cfg.restaurantId}:sdk_pay`;
-    const memoSdkPay = (a) => writeJSON(SDK_PAY_KEY, { available: a.available, retry_after_s: a.retry_after_s, at: now() });
+    // C-9a (BUILD-capp-C9 r3 §3.1–3.4): the answer belongs to the IDENTITY that asked — keyed by its stamp (`guest` | `u:<uid>`), never
+    // read by another stamp; written only while that identity (stamp + the shell's generation, `o.identityGen`) is still the one that
+    // asked, captured BEFORE the request's first await (identNow). The shell purges every SDK_PAY_RE key on its identity transitions
+    const stampOf = () => { const u = uidNow(); return u ? 'u:' + u : 'guest'; };
+    const identGen = typeof o.identityGen === 'function' ? o.identityGen : () => 0;
+    const identNow = () => ({ stamp: stampOf(), gen: identGen() });
+    // Codex #687 P2-2 (r3 §3.3): a DESTROYED instance (its store unmounted; the shell's generation does not move) is never the identity that
+    // asked — no cache write and no status answer after destroy(). ONE check: both writers (memoSdkPay) and the status return read it
+    const sameIdent = (a, b) => !dead && !!a && !!b && a.stamp === b.stamp && a.gen === b.gen;
+    const sdkPayKey = (stamp) => `capp:${cfg.restaurantId}:sdk_pay:${stamp}`;
+    const memoSdkPay = (a, ident0) => { if (!sameIdent(ident0, identNow())) return; writeJSON(sdkPayKey(ident0.stamp), { available: a.available, retry_after_s: a.retry_after_s, at: now() }); };
     function sdkPayCached() {
-      const v = readJSON(SDK_PAY_KEY);
+      const v = readJSON(sdkPayKey(stampOf()));
       if (!v || typeof v.available !== 'boolean' || !Number.isFinite(v.at) || !Number.isInteger(v.retry_after_s)) return null;
       if (v.available === false && now() >= v.at + v.retry_after_s * 1000) return null;
       return { available: v.available, retry_after_s: v.retry_after_s, ...(v.available === false ? { until: v.at + v.retry_after_s * 1000 } : {}) };   // Codex r1 P2-6: the false's end
     }
     async function sdkPayStatus() {
       if (!E.sdkPayStatus) return null;
+      const ident0 = identNow();
       const r = await sdkCall('GET', `${E.sdkPayStatus}?restaurant_id=${encodeURIComponent(cfg.restaurantId)}`, null, {});
       const a = !r.network && r.status === 200 && r.json && typeof r.json.available === 'boolean' && Number.isInteger(r.json.retry_after_s) ? { available: r.json.available, retry_after_s: r.json.retry_after_s } : null;
-      if (a) memoSdkPay(a);
+      if (!sameIdent(ident0, identNow())) return null;   // C-9a: another identity now — not its answer (no answer: the UI keeps what it has)
+      if (a) memoSdkPay(a, ident0);
       return a;
     }
     // the UI's resolver (poll / resume): a record with a pending cash switch is resolved by RE-SENDING the idempotent cancelSdkPending (Codex r4
@@ -1241,5 +1254,8 @@
       confirmQuote: cq, PLACE_KEY, retainedSend, retainedByOther, heldBySdk, destroy() { dead = true; } };
   }
 
-  return { createApi, cardsRead, cardRemove, tokenUsable, acceptToken, tokenExpMs, jwtPayload, tokenUid, TOKEN_SKEW_MS, TOKEN_MAX_AHEAD_MS, CAPP_SEND_GRACE_MS, HOSTED_CHECKOUT_MS, MAX_PLACEMENT_MS, MAX_TRIES, LOCK_INTERRUPTED_CARD };
+  // C-9a: EVERY availability key — each stamp's AND the pre-C-9 unstamped one (group 1 = the stamp, undefined for the old key). The
+  // shell's identity transitions purge by it (one source)
+  const SDK_PAY_RE = /^capp:[^:]+:sdk_pay(?::(guest|u:.+))?$/;
+  return { createApi, SDK_PAY_RE, cardsRead, cardRemove, tokenUsable, acceptToken, tokenExpMs, jwtPayload, tokenUid, TOKEN_SKEW_MS, TOKEN_MAX_AHEAD_MS, CAPP_SEND_GRACE_MS, HOSTED_CHECKOUT_MS, MAX_PLACEMENT_MS, MAX_TRIES, LOCK_INTERRUPTED_CARD };
 });

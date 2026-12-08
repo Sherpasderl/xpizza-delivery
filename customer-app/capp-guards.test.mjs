@@ -48,7 +48,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // BASE → 7d63f41b3 (asm16 stack, advisor 12-01): asm15 is DEPLOYED as main 7d63f41b3; sdkpriv + v678 + MENU-FIT are cherry-picked onto it
 // (linear, no merge) and the lane pins its range from that new cut point, the same shape as the dceaa384c re-pin above.
 // BASE → e6ba1065e (S-1, advisor 12-05): asm16 is DEPLOYED as main e6ba1065e; S-1 is cut from it and pins its range from that new
-// cut point, the same shape as the 7d63f41b3 re-pin above.
+// cut point, the same shape as the 7d63f41b3 re-pin above. C-9a (also cut from e6ba1065e, same BASE) is merged in for C-9b (advisor 12-08).
 const BASE = 'e6ba1065e5e7987200f7d3b842033f3256b29127';
 // CAPP_TIP → 150f49a75: the g6-12 cell recut (test-only, advisor 11-27), a capp commit after the launch stack's pin.
 // CAPP_TIP → 33453b67e: the asm15 capp union (2e, advisor 11-30): dead-API a095c2321 + paypend 7cf944522 + desk-edit 668a56dc0, all cut from
@@ -56,6 +56,9 @@ const BASE = 'e6ba1065e5e7987200f7d3b842033f3256b29127';
 // CAPP_TIP → 1bf4aa9e5: S-1 card-payment admission 1d9d5ec84 + its SDK-RIG-PIN blob pin (PLAN-capp-S1-admission r4), capp commits after the pin.
 // CAPP_TIP → aaed6588b: the S-1 Codex #698 fold (launch + credential allowlists, secret-free readiness, prompt cleanup), a capp commit after the pin.
 // CAPP_TIP → 247faac45: the S-1 Codex #701 fix (a case-variant credentials variable refused), a capp commit after the pin.
+// CAPP_TIP → 9ba49e109: C-9a, the identity-scoped availability cache (PLAN C-9 r3, Codex #609), a capp commit after the pin.
+// CAPP_TIP → d818fbb91: the C-9a Codex #687 fold (sdk_pay cache in the ownership fence, destroyed transport, X-PRIV fixture), a capp commit after the pin.
+// union (advisor 12-08): C-9a 4f211e02d merged onto S-1 10b9f10c9 for C-9b; this merge keeps parent 1's (S-1's) pin, re-pinned after it.
 const CAPP_TIP = '379218e1dc7038a8d4148fb67e50ef4eb31cc8e2';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk

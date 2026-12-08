@@ -3299,16 +3299,55 @@ test('S2-checkout 6 / 7: an expired saved card ⇒ the gate well (add a card / c
 
 test('D4 F5 (UI): a cached «unavailable» for this restaurant shows frame 7 at FIRST paint — before any card entry, with the availability read still in flight', async () => {
   const storage = memStore();
-  storage.setItem('capp:rid_a:sdk_pay', JSON.stringify({ available: false, retry_after_s: 300, at: NOON().getTime() }));
+  storage.setItem('capp:rid_a:sdk_pay:u:u1', JSON.stringify({ available: false, retry_after_s: 300, at: NOON().getTime() }));   // C-9a: the member's stamped entry
   const u = bootSdk({ storage, script: { sdkPayStatus: [() => new Promise(() => {})] } });   // the network never answers
   await sdkCheckout(u);
   assert.equal(u.text('.gate b'), 'El pago con tarjeta no está disponible ahora', '🔴 SDKUI-F5: frame 7 from the cache, no awaited call');
   assert.ok(new URL(u.srv.of('sdkPayStatus')[0].url).searchParams.get('restaurant_id'), 'the silent revalidation names the restaurant');
 });
 
+// C-9a (BUILD-capp-C9 r3 cell 13): the checkout's FIRST paint reads the entry of the identity now at the device — written by the REAL
+// writer (capp-api's sdkPayStatus over the real sdkPayStatusCore) as that member; another identity's entry never seeds it
+const { makeHonestDb: c9Db } = require('../xpizza-functions/_honest-rtdb-model.js');
+const { sdkPayStatusCore: c9Core } = require('../xpizza-functions/payments/sdk/sdk-pay-flag.js');
+async function c9SeedUi(storage, uid, available) {
+  const db = c9Db({ platform_config: { sdk_pay: { available: true, retry_after_s: 300, restaurants: { rid_a: available } } } });
+  const fetch = async (url) => { const json = await c9Core(db, new URL(url).searchParams.get('restaurant_id')); return { status: 200, ok: true, json: async () => json }; };
+  const api = require('./capp-api.js').createApi({ config: { restaurantId: 'rid_a', endpoints: { sdkPayStatus: 'https://fn.test/sdkPayStatus' } }, fetch, storage, now: () => NOON().getTime(), member: () => (uid ? { uid } : null) });
+  assert.equal((await api.sdkPayStatus()).available, available, 'premise: the real writer stored it');
+}
+test('C9-13: the first paint reads the STAMPED entry — the member\'s own «unavailable» shows frame 7 with the read in flight; a guest\'s never does', async () => {
+  { const storage = memStore(); await c9SeedUi(storage, 'u1', false);
+    const u = bootSdk({ storage, script: { sdkPayStatus: [() => new Promise(() => {})] } });
+    await sdkCheckout(u);
+    assert.equal(u.text('.gate b'), 'El pago con tarjeta no está disponible ahora', '🔴 C9-13: the first paint reads the stamped entry'); }
+  { const storage = memStore(); await c9SeedUi(storage, null, false);   // the guest's «false» on the same device: not this member's
+    const u = bootSdk({ storage, script: { sdkPayStatus: [() => new Promise(() => {})] } });
+    await sdkCheckout(u);
+    assert.equal(u.q('.gate'), null, '🔴 C9-13: another identity\'s entry never seeds this member\'s first paint'); }
+});
+
+// C-9a (advisor 12-05, the condition on «a superseded read answers null»): null must never mean A's status stays on screen. The in-place
+// identity change is ui.setMember — the shell's own call at an admission (a sign-out / switch RESTARTS the app: C9-4 / C9-5); the store's
+// sdkIdentity resets the availability and voids A's read (SDK.gen), and A's late answer reaches the UI as null
+test('C9-16: A sees its own «unavailable»; the identity changes in place; A\'s superseded read resolves null ⇒ nothing of A\'s status is shown', async () => {
+  for (const next of [{ uid: 'u_b', name: 'Bea', phone: '96120000', email: 'bea@x.com', idToken: SDK_JWT_OF('u_b'), lastPay: 'online' }, null]) {
+    const storage = memStore(); await c9SeedUi(storage, 'u1', false);
+    let openA; const aRead = new Promise((r) => { openA = r; });
+    const db = c9Db({ platform_config: { sdk_pay: { available: true, retry_after_s: 300, restaurants: { rid_a: false } } } });
+    const realA = async (c) => { await aRead; return { status: 200, json: await c9Core(db, new URL(c.url).searchParams.get('restaurant_id')) }; };
+    const u = bootSdk({ storage, script: { sdkPayStatus: [realA, () => new Promise(() => {})] } });   // A's read held; the next identity's never answers
+    await sdkCheckout(u);
+    assert.equal(u.text('.gate b'), 'El pago con tarjeta no está disponible ahora', 'premise: A sees its own «unavailable» (frame 7)');
+    u.ui.setMember(next); await settle();
+    openA(); await settle(); await settle();
+    assert.equal(u.q('.gate'), null, `🔴 C9-16: nothing of A's status after the identity change (${next ? 'another member' : 'signed out'}), A's late read included`);
+  }
+});
+
 test('Codex r1 P2-6 (UI): a cached «unavailable» does not outlive its retry_after_s — at the expiry the mounted checkout revalidates and leaves frame 7 when the card path is back', async () => {
   const storage = memStore(); let t = NOON().getTime();
-  storage.setItem('capp:rid_a:sdk_pay', JSON.stringify({ available: false, retry_after_s: 120, at: t }));
+  storage.setItem('capp:rid_a:sdk_pay:u:u1', JSON.stringify({ available: false, retry_after_s: 120, at: t }));   // C-9a: the member's stamped entry
   const u = bootSdk({ storage, mountOpts: { now: () => new Date(t) }, script: { sdkPayStatus: ['network', SDK_AVAIL(true)] } });
   await sdkCheckout(u);
   assert.equal(u.text('.gate b'), 'El pago con tarjeta no está disponible ahora', 'premise: frame 7 from the cache (the read failed)');
