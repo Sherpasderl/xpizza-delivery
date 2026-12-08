@@ -25,7 +25,7 @@ const optionKey = (o) => (o.name !== undefined ? o.name : o.id);
 function normalizeReorderItems(bodyItems, restaurantId, tables = null) {
   const { menu, extraPrices, keyMode } = resolvePriceTables(restaurantId, tables);   // PIN B asserts the tag
   if (!menu || !Array.isArray(bodyItems)) return [];
-  const sp = shadowPairOf(tables); const byId = extrasModelInForce(restaurantId, tables) === 'qty';   // la_musa extras are id-keyed/qty-aware; x_pizza name-keyed/count-once (B5 commit A: the shadow's pair, else today's literal)
+  const sp = shadowPairOf(tables); const byId = extrasModelInForce(restaurantId, tables) === 'qty';   // la_musa extras are id-keyed/qty-aware; x_pizza name-keyed/count-once
   const out = [];
   for (const it of bodyItems) {
     if (out.length >= MAX_LINES) break;
