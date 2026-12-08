@@ -25,7 +25,9 @@ export const FORM_REASONS = Object.freeze([
 const REASON_TEXT = Object.fromEntries(FORM_REASONS.map((r) => [r.code, r.text]));
 export const NOTE_MAX = 500;
 export const PHOTO_MAX = 10485760;
-export const PHOTO_TYPES = Object.freeze(['image/jpeg', 'image/png']);   // MK-6 «JPG o PNG» (the server also takes webp: the client is stricter, never laxer)
+// EXACTLY the server's photo limits (photos/signer ALLOWED_CONTENT_TYPES + UPLOAD_MAX_BYTES; advisor 12-08: never looser OR stricter),
+// pinned by a parity cell against the REAL disputePhotoStart. The approved copy says «JPG o PNG»; webp is accepted silently.
+export const PHOTO_TYPES = Object.freeze(['image/jpeg', 'image/png', 'image/webp']);
 const CTRL = /[\u0000-\u001f\u007f]/;
 // ⇒ { ok: true, body: { reason_code, note? } } | { ok: false, error: reason | note_required | note_long | note_bad | photo_type | photo_big }
 export function formCheck({ reason, note, photo } = {}) {

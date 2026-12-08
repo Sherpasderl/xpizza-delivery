@@ -36,7 +36,17 @@ test('form: «Otro» needs a note; a note is trimmed, ≤ 500, no control charac
   assert.deepEqual(D.formCheck({ reason: 'odd' }), { ok: false, error: 'reason' });
 });
 
-test('form: one optional photo, JPG or PNG, ≤ 10 MiB (the server\'s UPLOAD_MAX_BYTES)', () => {
+test('[S10 REAL] photo parity: the client accepts EXACTLY what the REAL disputePhotoStart accepts — every type and the size edges (never looser, never stricter)', async () => {
+  const w = await WD.charge(); let n = 0;
+  for (const type of ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'application/pdf'])
+    for (const size of [0, 1, D.PHOTO_MAX, D.PHOTO_MAX + 1]) {
+      const r = await w.call('disputePhotoStart', { payee_id: PAYEE, week_id: w.W1, charge_id: w.chargeId, op_id: `op_parity${String(n++).padStart(3, '0')}`, contentType: type, bytes: size }, 'ownerX1');
+      assert.ok([200, 400].includes(r.status), `premise: ${type} ${size} ⇒ ${r.status}`);
+      assert.equal(D.formCheck({ reason: 'delivered_complete', photo: { type, size } }).ok, r.status === 200, `${type}, ${size} B: client = server`);
+    }
+});
+
+test('form: one optional photo, ≤ 10 MiB (the server\'s UPLOAD_MAX_BYTES)', () => {
   const r = { reason: 'delivered_complete' };
   assert.equal(D.formCheck({ ...r, photo: { type: 'image/jpeg', size: 1 } }).ok, true);
   assert.equal(D.formCheck({ ...r, photo: { type: 'image/png', size: 10485760 } }).ok, true);
