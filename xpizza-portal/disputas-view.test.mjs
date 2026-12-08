@@ -243,7 +243,7 @@ test('[PROVISIONAL] frames 4→5: «Ganada» → the three won sentences + a pri
   assert.deepEqual(sent[0].body, { dispute_id: srv.ids.k, outcome: 'won', code: 'evidence_supports_restaurant', note: 'La foto muestra las dos pizzas.' });
   assert.equal(t(P.q('h1 .ds-chip')), 'Ganada');
   assert.equal(t(P.q('.ds-result .ds-rb b')), 'Ganada: el restaurante recupera el cargo');
-  assert.equal(t(P.q('.ds-result .ds-rb s')), `Decidida por Daniel${NB}R. el mié${NB}2${NB}dic, 11:22${NB}a.${NB}m.`);
+  assert.equal(t(P.q('.ds-result .ds-rb s')), `Decidida por Sherpa el mié${NB}2${NB}dic, 11:22${NB}a.${NB}m.`);   // S10 FINAL: by_name null (3a G3)
   assert.equal(t(P.q('.ds-credit')), `L${NB}420.00 · Se acredita en su próximo estado de cuenta`);
   assert.deepEqual([...P.q('.ds-quote').childNodes].map((x) => x.textContent), ['Lo que ve el restaurante', 'La evidencia del pedido respalda tu disputa.']);
   assert.equal(t(P.q('.ds-priv')), 'Nota interna · solo SherpaLa foto muestra las dos pizzas.');
@@ -329,7 +329,7 @@ test('[PROVISIONAL] the decide race (409 already_decided): the loser re-reads an
   srv.f.decideAs('uAna', srv.ids.k, 'lost', 'other_lost');
   P.btn('Confirmar: Ganada').click(); await settle(40);
   assert.equal(t(P.q('h1 .ds-chip')), 'No aprobada');
-  assert.ok(t(P.q('.ds-result .ds-rb s')).startsWith(`Decidida por Ana${NB}M.`));
+  assert.ok(t(P.q('.ds-result .ds-rb s')).startsWith('Decidida por Sherpa'));
 });
 
 test('[PROVISIONAL] rule 17: the decide answer is LOST after the server acted — read back, settled as committed, ONE decide sent', async () => {
@@ -544,7 +544,7 @@ test('[PROVISIONAL] Codex #697-1: 409 expired, but a PERSON decided first — th
   P.btn('Confirmar: Ganada').click(); await settle(60);
   assert.equal(t(P.q('h1 .ds-chip')), 'No aprobada');
   assert.ok(!P.text().includes('ganada por el restaurante'), 'no SLA words over a person\'s outcome');
-  assert.ok(t(P.q('.ds-result .ds-rb s')).startsWith(`Decidida por Ana${NB}M.`));
+  assert.ok(t(P.q('.ds-result .ds-rb s')).startsWith('Decidida por Sherpa'));
 });
 
 test('[PROVISIONAL] Codex #697-1: 409 expired and the dispute MOVED to review — nothing saved, review words, no deadline text (never «null»)', async () => {

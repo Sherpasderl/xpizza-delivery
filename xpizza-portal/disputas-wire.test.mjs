@@ -88,11 +88,11 @@ test('evidence: the cards\' values — charge week, the drawn delivery fallbacks
   assert.equal(W.parseEvidence({ ...real, photo: { ...real.photo, url: 'javascript:alert(1)' } }).photo, null, 'only an https link is ever offered as «Ver foto»');
 });
 
-test('outcome: who decided (by_name, null ⇒ «Sherpa»), the sentence the restaurant reads, the private note; «Vencida» has no decider', async () => {
+test('outcome: who decided (S10 FINAL by_name is null ⇒ «Sherpa»), the sentence the restaurant reads, the private note; «Vencida» has no decider', async () => {
   const f = makeDisputesFake({ now: () => NOW });
   const ev = async (id) => W.parseEvidence((await get(f, 'getDisputeEvidence', { dispute_id: id })).body);
   const a = f.seed({}); f.decideAs('uAdmin', a, 'won', 'customer_unresponsive', 'No contestó en 24 h.');
-  assert.deepEqual(W.outcomeOf(await ev(a)), { kind: 'won', by: 'Daniel R.', at: NOW, sentence: 'El cliente no respondió a la consulta de Sherpa.', note: 'No contestó en 24 h.' });
+  assert.deepEqual(W.outcomeOf(await ev(a)), { kind: 'won', by: 'Sherpa', at: NOW, sentence: 'El cliente no respondió a la consulta de Sherpa.', note: 'No contestó en 24 h.' });
   f.users.set('uAna', { admin: true, driver: false, name: null });
   const b = f.seed({}); f.decideAs('uAna', b, 'lost', 'quality_issue_confirmed');
   assert.deepEqual(W.outcomeOf(await ev(b)), { kind: 'lost', by: 'Sherpa', at: NOW, sentence: 'Se confirmó un problema de calidad en el pedido.', note: null });

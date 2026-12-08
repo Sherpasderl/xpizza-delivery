@@ -2,9 +2,9 @@
 // mockup's sample data (several brands, the drawing's order numbers and times) that one real payouts world cannot hold. It is held to
 // the REAL handlers by disputas-s10-parity.test.mjs: every server state the page handles is run on BOTH (the real world built by the real
 // writers) and the answers must match in keys, value types, statuses, refusal codes, queue membership and the client's reading.
-// LATER (parity exemption, one entry): decision.by_name — S10 FINAL answers null for every decision (dispute-core.js
-// getDisputeEvidenceCore «TODO(asm17 rebase)», 3a G3); this fake keeps the brief's G3 name so the drawn «Decidida por …» stays tested.
-// Remove the exemption when 3a lands G3.
+// decision.by_name is null for EVERY decision, exactly as S10 FINAL answers it (dispute-core.js getDisputeEvidenceCore «TODO(asm17
+// rebase)», 3a G3; advisor 12-08: no exemption, rule 29) — the page draws «Decidida por Sherpa». A parity premise goes red the day the
+// real handler returns a name: that is the signal to re-pin.
 //
 // Not laxer than the brief: Sherpa-admin gate; the independence predicate at READ (can_decide) AND at submit (403 not_independent);
 // strict decide body (G5); a code outside the outcome's set ⇒ 400; note ≤ 500; one decision per dispute (409 already_decided);
@@ -72,8 +72,6 @@ export function makeDisputesFake({ now = () => Date.UTC(2026, 11, 2, 17, 22) } =
     brand_name: x.brand_name, branch_name: x.branch_name, amount_cents: x.amount_cents, state: x.state, eligibility: x.eligibility,
     review_since: inReview(x) ? x.review_since : null, init_done: x.init_done === true,
     opened_at: x.opened_at, decide_by: inPending(x) || x.decision ? x.decide_by : null, decided_at: x.decision ? x.decision.at : null, code: x.decision ? x.decision.code : null });
-  // G3: by_name = the decider's display name (S2 saved_by rule), null for an SLA award or an unnamed decider; the uid never leaves
-  const byName = (x) => { if (isSla(x)) return null; const u = st.users.get(x.decision.by); return u && typeof u.name === 'string' && u.name ? u.name : null; };
 
   // S10 FINAL getDisputesCore: (key value, id) order — oldest first for pending / review, newest first for resolved; the cursor is the
   // last row's `${value}_${id}` and the next page is strictly after it (pending / review) or strictly before it (resolved)
@@ -102,7 +100,7 @@ export function makeDisputesFake({ now = () => Date.UTC(2026, 11, 2, 17, 22) } =
         brand_name: x.brand_name, branch_name: x.branch_name, order_at: Number.isSafeInteger(x.timeline.new_at) ? x.timeline.new_at : null,
         amount_cents: x.amount_cents, state: x.state, eligibility: x.eligibility, reason_code: x.reason_code, note: x.note,
         opened_at: x.opened_at, opened_role: x.opened_role, decide_by: inPending(x) || x.decision ? x.decide_by : null, init_done: x.init_done === true,
-        decision: x.decision ? { by_sla: isSla(x), at: x.decision.at, code: x.decision.code, note: x.decision.note ?? null, by_name: byName(x) } : null,
+        decision: x.decision ? { by_sla: isSla(x), at: x.decision.at, code: x.decision.code, note: x.decision.note ?? null, by_name: null } : null,   // by_name: S10 FINAL answers null for every decision (3a G3 pending)
         posted_at: x.posted_at, held_conflict: x.held_conflict },
       charge: c,
       timeline: Object.fromEntries(Object.entries(x.timeline).filter(([, v]) => Number.isSafeInteger(v))),

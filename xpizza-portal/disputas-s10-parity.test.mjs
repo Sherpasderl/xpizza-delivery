@@ -3,7 +3,6 @@
 // awarded by the real cores) and in the fake (disputas-contract-fake.mjs), then asks both the SAME questions the page asks and requires
 // the same answers: statuses, refusal codes, which queue lists the dispute, the nav booleans, the keys and value types of every answer,
 // and what the client's own wire functions make of them. A fake that drifts from the server goes red here.
-// LATER (one exemption, named in the fake's header): decision.by_name — S10 FINAL answers null (3a G3 TODO); the fake keeps the name.
 // Run: node --test xpizza-portal/disputas-s10-parity.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,10 +11,8 @@ import { makeDisputesFake } from './disputas-contract-fake.mjs';
 import * as W from './disputas-wire.js';
 
 const H = 3600e3;
-const LATER = new Set(['dispute.decision.by_name']);
 // the shape of an answer: keys (sorted) and value types, recursively; arrays by their first element
 function shape(v, path = '', out = {}) {
-  if (LATER.has(path)) { out[path] = 'LATER'; return out; }
   if (v === null) out[path] = 'null';
   else if (Array.isArray(v)) { out[path] = 'array'; if (v.length) shape(v[0], `${path}[]`, out); }
   else if (typeof v === 'object') { out[path] = `{${Object.keys(v).sort().join(',')}}`; for (const k of Object.keys(v)) shape(v[k], path ? `${path}.${k}` : k, out); }
@@ -31,7 +28,7 @@ async function both(real, fake, worldOpts) {
   return { w, f, rid, fid, ask: (fn, x) => Promise.all([ask(w, rid, fn, x), ask(f, fid, fn, x)]) };
 }
 const ids = (r) => (r.body.rows || []).map((x) => x.dispute_id);
-// the same question to both: equal status and error; equal shape (minus LATER); the queues list the dispute in the same views
+// the same question to both: equal status and error; equal shape; the queues list the dispute in the same views
 async function same(B, label) {
   for (const v of ['pending', 'review', 'resolved']) {
     const [a, b] = await B.ask('getDisputes', { params: { view: v } });
@@ -67,8 +64,11 @@ test('S10 PARITY: an ok dispute, complete — «Pendientes», the nav, decidable
   const { pa } = await same(B, 'ok');
   assert.equal(W.decideMode(pa, B.w.c.t), 'decide', 'premise: the real one is decidable');
   assert.equal((await decideBoth(B, 'won', 'evidence_supports_restaurant', 'decide')).status, 200);
-  const { ea } = await same(B, 'decided');
-  assert.equal(ea.body.dispute.decision.by_name, null, 'LATER premise: S10 FINAL still answers by_name null (3a G3) — remove the exemption when it does not');
+  const { ea, eb } = await same(B, 'decided');
+  // PREMISE (advisor 12-08): S10 FINAL answers by_name null for every decision (3a G3, tracked for asm18). This goes red the day the real
+  // handler returns a name: re-pin the fake (by_name) and the «Decidida por …» cells then.
+  assert.equal(ea.body.dispute.decision.by_name, null, 'PREMISE: the real handler still answers by_name null — if not, 3a landed G3: re-pin the fake and the decider cells');
+  assert.equal(eb.body.dispute.decision.by_name, null, 'the fake answers by_name null, as S10 FINAL does');
   assert.equal((await decideBoth(B, 'lost', 'other_lost', 'again')).body.error, 'already_decided');
 });
 
