@@ -1,0 +1,170 @@
+'use strict';
+// B5 (PLAN r5 §4, r6 §2, r7 addendum A2) — the founders' MIGRATION, end to end through the real writers, for both:
+//   seed published (legacy) → the owner-run populate tool → [reset] → save → publish → [reset] → save → publish
+// What it pins:
+//   · the populate tool writes exactly three fields in one transaction, is idempotent, and --revert restores both documents
+//   · a publication with NO menu change after the populate is a real publication (the statement is part of the structure),
+//     and the manager's request for it is not «nothing to publish»; after it, draft = live again
+//   · «Volver al menú publicado» BEFORE the migration publication keeps the stored model and statement (the live version
+//     predates them and the merchant cannot re-add server-owned fields); AFTER it, the draft takes the live version's
+//   · reset → save → publish works on both sides, and each new version carries the model + the wrapped policy
+// Real handlers (editCatalogCore, publishEditedCore, resetDraftToLiveCore, requestPublishCore), real publisher, the Firestore fake.
+// Run: node catalog/pricing-pair-lifecycle.test.js
+const assert = require('assert');
+process.env.EDIT_TOKEN_SECRET = process.env.EDIT_TOKEN_SECRET || 'l'.repeat(32);
+const { makeDb } = require('./firestore-fake');
+const { createFakeDb } = require('../merchant/_fake-db');
+const { publishVersion, rollbackVersion, previewVersion } = require('./catalog-publish');
+const { resetDraftToLiveCore } = require('./reset-draft');
+const { buildSourceCandidate } = require('./candidate-validate');
+const { buildSourceFromCode } = require('../tools/seed-source-store');
+const { sourceRefOf, canonicalize, encodeUpdateTime } = require('./source-store');
+const { editCatalogCore } = require('./edit-catalog-handler');
+const { publishEditedCore } = require('./publish-edited-handler');
+const PR = require('./publish-request');
+const { addProductIo } = require('./add-product-io');
+const CF = require('./catalog-firestore');
+const POP = require('../tools/populate-pricing-pair');
+const { usesPlatformFactura } = require('../factura/eligibility');   // where the manager's publish request applies (the server's own predicate)
+// the production precondition decoder, lifted from portal/functions.js (as catalog/s2b-lifecycle-real.test.js does)
+const PROD_DECODE = (() => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../portal/functions.js'), 'utf8');
+  const m = src.match(/function decodeUpdateTimeForEdit\(v\) \{[\s\S]*?\n\}/);
+  assert.ok(m, 'premise: portal/functions.js still defines decodeUpdateTimeForEdit');
+  return new Function('FirestoreTimestamp', `${m[0]}; return decodeUpdateTimeForEdit;`)(require('firebase-admin/firestore').Timestamp);
+})();
+let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
+let FINISHED = false;
+process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('pricing-pair-lifecycle: FAILED — exited without completing'); process.exitCode = 1; } });
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const quiet = async (f) => { const l = console.log, w = console.warn; console.log = () => {}; console.warn = () => {}; try { return await f(); } finally { console.log = l; console.warn = w; } };
+const show = (r) => `${r.status} ${JSON.stringify(r.body).slice(0, 240)}`;
+const owner = async () => ({ ok: true, uid: 'ownerA', role: 'owner', actor: 'o@x.hn' });
+const legacy = (rid) => ({ name: rid, active: true, locations: { [rid]: 'member' }, activation: { state: 'legacy', since: 1 } });
+const MODE = { x_pizza: 'name', la_musa: 'id' }; const MODEL = { x_pizza: 'count_once', la_musa: 'qty' };   // the founders' pairs, as DATA handed to the tool
+const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandidate(rid, src);
+  return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: sha, ...(built.key_mode == null ? {} : { key_mode: built.key_mode }) }; };
+
+(async () => {
+  for (const rid of ['x_pizza', 'la_musa']) {
+    const fs = makeDb();
+    const rtdb = createFakeDb({ brands: { [rid]: legacy(rid) }, restaurants: { [rid]: { identity: { name: 'L' } } },
+      brand_members: { [rid]: { owners: { ownerA: { granted_at: 1 } }, managers: { [rid]: { mgrOn01: { granted_at: 1 } } }, manager_perms: { mgrOn01: { can_edit_menu: true } }, profiles: { mgrOn01: { name: 'Gerente', email: 'g@m.hn' } } } } });
+    const seed = canonicalize(buildSourceFromCode(rid));
+    const profileRef = fs.collection('restaurants').doc(rid);
+    await profileRef.set({ name: rid, pricing_key_mode: MODE[rid], active: true, schema_version: 2 });
+    const v0 = (await quiet(() => publishVersion(fs, rid, inputOf(rid, seed, 'm0'), { expected: { activeVersionId: null } }))).versionId;
+    await sourceRefOf(fs, rid).set(seed);
+    const deps = { db: fs, authorize: owner, readActiveBuilt: (r) => PR.readActiveBuiltFrom(fs, r), toPrecondition: PROD_DECODE, addProduct: addProductIo({ fs, rtdb }) };
+    const draft = async () => (await PR.readDraftFrom(fs, rid)).source;
+    const save = async (draftOf = (d) => d) => { const { source, updateTime } = await PR.readDraftFrom(fs, rid);
+      return quiet(() => editCatalogCore(deps, { restaurantId: rid, source: draftOf(clone(source)), baseSourceUpdateTime: updateTime }, {})); };
+    const publish = async (s) => quiet(() => publishEditedCore({ db: fs, authorize: owner, readActiveBuilt: (r) => PR.readActiveBuiltFrom(fs, r), readDraft: (r) => PR.readDraftFrom(fs, r), publishVersion, addProduct: addProductIo({ fs, rtdb }) },
+      { restaurantId: rid, token: s.body.token, acknowledgedChanges: ((s.body.diff && s.body.diff.largeChangeSet) || []).map((l) => ({ key: l.key, surface: l.surface })), ...(rid === 'x_pizza' ? { fiscalAck: true } : {}) }, {}));
+    const request = async (s) => quiet(() => PR.requestPublishCore({ fs, db: rtdb, now: () => 5000, readActiveBuilt: (r) => PR.readActiveBuiltFrom(fs, r), readDraft: (r) => PR.readDraftFrom(fs, r) }, { uid: 'mgrOn01', token: {} }, { restaurantId: rid, token: s.body.token }));
+    const reset = async () => { const snap = await sourceRefOf(fs, rid).get(); const active = await CF.getActiveVersionId(fs, rid);
+      return quiet(() => resetDraftToLiveCore({ db: fs, authorize: owner, readActiveVersionId: async () => active, previewVersion, toPrecondition: PROD_DECODE }, { restaurantId: rid, expectedRevision: encodeUpdateTime(snap.updateTime) }, {})); };
+    const record = async (vid) => (await profileRef.collection('versions').doc(vid).get()).data();
+    const active = () => CF.getActiveVersionId(fs, rid);
+    const reprice = (delta) => (d) => { const it = d.items[0]; it.price += delta; if (it.display && typeof it.display.price === 'number') it.display.price = it.price; return d; };
+    const pair = (d) => [d.extras_model, d.structure.weekend_policy];
+
+    // ── the populate tool ──
+    const before = { profile: clone((await profileRef.get()).data()), source: clone(await draft()) };
+    const dry = await POP.run({ fs, rid, extrasModel: MODEL[rid] });
+    assert.deepStrictEqual([dry.ok, dry.dryRun, dry.changes], [true, true, ['profile.pricing_extras_model', 'source.extras_model', 'source.structure.weekend_policy']], `🔴 POP-DRY ${rid}`);
+    assert.deepStrictEqual({ profile: (await profileRef.get()).data(), source: await draft() }, before, `🔴 POP-DRY ${rid}: a dry run writes nothing`);
+    const applied = await POP.run({ fs, rid, extrasModel: MODEL[rid], apply: true });
+    assert.deepStrictEqual([applied.ok, applied.applied, applied.changes.length], [true, true, 3], `🔴 POP-APPLY ${rid}: ${JSON.stringify(applied)}`);
+    const afterPop = { profile: clone((await profileRef.get()).data()), source: clone(await draft()) };
+    assert.deepStrictEqual(afterPop.profile, { ...before.profile, pricing_extras_model: MODEL[rid] }, `🔴 POP-PROFILE ${rid}: the profile gains exactly the model`);
+    assert.deepStrictEqual(pair(afterPop.source), [MODEL[rid], { authored: true }], `🔴 POP-SOURCE ${rid}: the source gains the model and the statement`);
+    { const s = clone(afterPop.source); delete s.extras_model; delete s.structure.weekend_policy;
+      assert.deepStrictEqual(s, before.source, `🔴 POP-NOTHING-ELSE ${rid}: nothing else of the source changes (weekend_only_cats included)`); }
+    assert.deepStrictEqual((await POP.run({ fs, rid, extrasModel: MODEL[rid], apply: true })).changes, [], `🔴 POP-IDEMPOTENT ${rid}: a second run is a no-op`);
+    // refusals — nothing written
+    for (const [label, args, code] of [
+      ['a model outside the domain', { extrasModel: 'each' }, 'extras_model_invalid'],
+      ['a different model than the one stored', { extrasModel: MODEL[rid] === 'qty' ? 'count_once' : 'qty' }, MODE[rid] === 'name' ? 'pricing_pair_invalid' : 'extras_model_already_set'],
+      ['--revert with a model', { extrasModel: 'qty', revert: true }, 'bad_arguments'],
+    ]) {
+      const r = await POP.run({ fs, rid, apply: true, ...args });
+      assert.deepStrictEqual([r.ok, r.refused], [false, code], `🔴 POP-REFUSED ${rid}: ${label}`);
+      assert.deepStrictEqual({ profile: (await profileRef.get()).data(), source: await draft() }, afterPop, `🔴 POP-REFUSED ${rid}: ${label} — nothing written`);
+    }
+    { const other = makeDb(); await other.collection('restaurants').doc(rid).set({ name: rid }); await sourceRefOf(other, rid).set(seed);
+      assert.strictEqual((await POP.run({ fs: other, rid, extrasModel: MODEL[rid], apply: true })).refused, 'profile_key_mode_missing', `🔴 POP-REFUSED ${rid}: a profile without a key mode`);
+      await other.collection('restaurants').doc(rid).set({ name: rid, pricing_key_mode: MODE[rid] === 'id' ? 'name' : 'id' });
+      assert.strictEqual((await POP.run({ fs: other, rid, extrasModel: 'count_once', apply: true })).refused, 'key_mode_disagrees', `🔴 POP-REFUSED ${rid}: a source keyed differently from the profile`);
+      assert.strictEqual((await POP.run({ fs: makeDb(), rid, extrasModel: MODEL[rid], apply: true })).refused, 'profile_missing'); }
+    // --revert restores both documents; then populate again for the rest of the run
+    const rv = await POP.run({ fs, rid, revert: true, apply: true });
+    assert.deepStrictEqual([rv.ok, rv.changes.length], [true, 3]);
+    assert.deepStrictEqual({ profile: (await profileRef.get()).data(), source: await draft() }, before, `🔴 POP-REVERT ${rid}: --revert restores the profile and the source exactly`);
+    await POP.run({ fs, rid, extrasModel: MODEL[rid], apply: true });
+    ok(`${rid}: the populate tool writes three fields in one transaction, is idempotent, refuses invalid input with nothing written, and --revert restores both documents`);
+
+    // ── BEFORE the migration publication: reset keeps the stored model + statement; reset → save → publish works ──
+    assert.strictEqual(await active(), v0);
+    { const r0 = await record(v0); assert.deepStrictEqual(['extras_model', 'weekend_policy'].filter((f) => f in r0), [], 'premise: the live version predates the migration'); }
+    const r1 = await reset();
+    assert.strictEqual(r1.status, 200, `🔴 RESET-BEFORE ${rid}: ${show(r1)}`);
+    assert.deepStrictEqual(pair(await draft()), [MODEL[rid], { authored: true }], `🔴 RESET-BEFORE-KEEPS ${rid}: a reset to a version that predates the migration keeps the stored model and statement`);
+    assert.deepStrictEqual(pair(r1.body.source), [MODEL[rid], { authored: true }], `🔴 RESET-BEFORE-KEEPS ${rid}: and returns them (the editor's next save echoes what is stored)`);
+    assert.strictEqual((await draft()).key_mode, MODE[rid]);
+    // the manager's request for the no-menu-change migration publication is a real request
+    const s1 = await save();
+    assert.strictEqual(s1.status, 200, `🔴 MIG-SAVE ${rid}: ${show(s1)}`);
+    const q1 = await request(s1);
+    if (usesPlatformFactura(rid)) assert.deepStrictEqual([q1.status, q1.body.ok], [200, true], `🔴 MIG-REQUEST ${rid}: a populated draft with no menu change is NOT «nothing to publish» (${show(q1)})`);
+    else assert.deepStrictEqual([q1.status, q1.body.error], [409, 'not_applicable'], `premise ${rid}: the manager's request does not apply here (today's rule, untouched)`);
+    const p1 = await publish(s1);
+    assert.strictEqual(p1.status, 200, `🔴 MIG-PUBLISH ${rid}: the no-menu-change migration publication goes through (${show(p1)})`);
+    const v1 = await active(); assert.notStrictEqual(v1, v0);
+    const rec1 = await record(v1); const rec0 = await record(v0);
+    assert.strictEqual(rec1.extras_model, MODEL[rid], `🔴 MIG-RECORD ${rid}: the new version carries the model`);
+    assert.ok(rec1.weekend_policy && rec1.weekend_policy.authored === true && Array.isArray(rec1.weekend_policy.keys), `🔴 MIG-RECORD ${rid}: and the wrapped policy`);
+    if (rid === 'la_musa') assert.deepStrictEqual(rec1.weekend_policy.keys, [], '🔴 MIG-LAMUSA-NONE: La Musa publishes an authored EMPTY policy');
+    if (rid === 'x_pizza') assert.ok(rec1.weekend_policy.keys.length > 0, '🔴 MIG-XPIZZA-KEYS: X. Pizza publishes its weekend-only keys');
+    assert.deepStrictEqual([rec1.menu_hash, rec1.extras_hash, rec1.item_count, rec1.extra_count, rec1.key_mode], [rec0.menu_hash, rec0.extras_hash, rec0.item_count, rec0.extra_count, rec0.key_mode], `🔴 MIG-NO-PRICE-CHANGE ${rid}: prices, counts and the key mode are identical to the version it replaces`);
+    ok(`${rid}: before the migration publication a reset keeps the stored model + statement; the no-menu-change publication is requestable and publishes; its version carries the pair and the policy`);
+
+    // ── AFTER: draft = live; a further no-change request is «nothing to publish»; reset takes the live version's ──
+    const s2 = await save();
+    assert.strictEqual(s2.status, 200, show(s2));
+    const q2 = await request(s2);
+    if (usesPlatformFactura(rid)) assert.deepStrictEqual([q2.status, q2.body.error], [409, 'nothing_to_publish'], `🔴 MIG-EQUAL-AFTER ${rid}: after the migration publication the unchanged draft equals live (${show(q2)})`);
+    { const live = await PR.readActiveBuiltFrom(fs, rid); const mine = buildSourceCandidate(rid, await draft()).built;
+      assert.deepStrictEqual(JSON.parse(JSON.stringify(mine.structure)), JSON.parse(JSON.stringify(live.built.structure)), `🔴 MIG-STRUCTURE-EQUAL ${rid}: after the migration publication the draft's built structure IS the live one (statement included) — for every restaurant`);
+      assert.deepStrictEqual(live.built.structure.weekend_policy, { authored: true }); }
+    const s3 = await save(reprice(5));
+    assert.strictEqual(s3.status, 200, show(s3));
+    const r2 = await reset();
+    assert.strictEqual(r2.status, 200, `🔴 RESET-AFTER ${rid}: ${show(r2)}`);
+    const d2 = await draft();
+    assert.deepStrictEqual(pair(d2), [MODEL[rid], { authored: true }], `🔴 RESET-AFTER ${rid}: the draft takes the live version's model and the statement (never the wrapper)`);
+    assert.strictEqual(d2.items[0].price, seed.items[0].price, `🔴 RESET-AFTER ${rid}: and its prices`);
+    const s4 = await save(reprice(7));
+    assert.strictEqual(s4.status, 200, show(s4));
+    const p4 = await publish(s4);
+    assert.strictEqual(p4.status, 200, `🔴 RESET-AFTER-PUBLISH ${rid}: reset → save → publish (${show(p4)})`);
+    const v2 = await active(); const rec2 = await record(v2);
+    assert.deepStrictEqual([rec2.extras_model, rec2.weekend_policy], [rec1.extras_model, rec1.weekend_policy], `🔴 RESET-AFTER-PUBLISH ${rid}: the next version carries them too`);
+    assert.notStrictEqual(rec2.menu_hash, rec1.menu_hash, 'premise: the price edit was published');
+    ok(`${rid}: after it, draft = live; reset takes the live version's model + statement; reset → save → publish carries them on`);
+
+    // ── a ROLLBACK to the pre-migration version (allowed under commit A), then a reset: the stored pair and statement stay ──
+    await quiet(() => rollbackVersion(fs, rid, v0, { expected: { activeVersionId: v2 } }));
+    const r3 = await reset();
+    assert.strictEqual(r3.status, 200, `🔴 RESET-ROLLED-BACK ${rid}: ${show(r3)}`);
+    const d3 = await draft();
+    assert.deepStrictEqual(pair(d3), [MODEL[rid], { authored: true }], `🔴 RESET-ROLLED-BACK ${rid}: rolled back to a version that predates the migration, the reset still keeps the stored model and statement`);
+    assert.strictEqual(d3.items[0].price, seed.items[0].price);
+    const s5 = await save(); const p5 = await publish(s5);
+    assert.deepStrictEqual([s5.status, p5.status], [200, 200], `🔴 RESET-ROLLED-BACK ${rid}: and the next publication is a migrated one again (${show(p5)})`);
+    assert.strictEqual((await record(await active())).extras_model, MODEL[rid]);
+    ok(`${rid}: rollback to the pre-migration version → reset keeps the stored pair + statement → the next publication is migrated again`);
+  }
+  FINISHED = true;
+  console.log(`\npricing-pair-lifecycle: OK (${n})`);
+})().catch((e) => { console.error('pricing-pair-lifecycle FAILED:', e && (e.stack || e.message)); process.exit(1); });
