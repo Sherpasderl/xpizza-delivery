@@ -53209,5 +53209,50 @@
   "kills_with": [
    "🔴 POP-SOURCE"
   ]
+ },
+ {
+  "id": "b5pp-125",
+  "slice": "b5-pricing-pair",
+  "label": "the shadow names the in-app card route on any truthy mark (not the literal true)",
+  "file": "pricing-shadow.js",
+  "from": "res.locals && res.locals.sdkMode === true ? sdkEndpoint : named;",
+  "to": "res.locals && res.locals.sdkMode ? sdkEndpoint : named;",
+  "command": [
+   "node",
+   "pricing-shadow.test.js"
+  ],
+  "kills_with": [
+   "REC-SDK-ENDPOINT"
+  ]
+ },
+ {
+  "id": "b5pp-126",
+  "slice": "b5-pricing-pair",
+  "label": "the shadow's class mark leaves the SDK finish branch (the statement is no longer one of the branch's four)",
+  "file": "index.js",
+  "from": "    if (fin && fin.createdOrder === true) require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request created the SDK order\n    if (!fin.respond && fin.status === 200",
+  "to": "    if (!fin.respond && fin.status === 200",
+  "command": [
+   "node",
+   "sdk-intake-branch.guard.test.js"
+  ],
+  "kills_with": [
+   "SIB-B4"
+  ]
+ },
+ {
+  "id": "b5pp-127",
+  "slice": "b5-pricing-pair",
+  "label": "the shadow's class mark in the SDK finish branch no longer reads the finish's created-order flag",
+  "file": "index.js",
+  "from": "    if (fin && fin.createdOrder === true) require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request created the SDK order\n",
+  "to": "    if (fin) require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request created the SDK order\n",
+  "command": [
+   "node",
+   "sdk-intake-branch.guard.test.js"
+  ],
+  "kills_with": [
+   "SIB-B4"
+  ]
  }
 ]

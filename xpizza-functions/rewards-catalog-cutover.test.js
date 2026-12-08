@@ -193,8 +193,12 @@ process.on('exit', (c) => { if (c === 0 && !finished) { console.error('FATAL: re
        ledger/alloc-lines linesFor from the handler's ONE resolved table set — the same tables the order itself was priced from. Enumerated and pinned. */
     assert.strictEqual((SRC.match(/require\('\.\/ledger\/alloc-lines'\)\.linesFor\(\{ record: [^;]{0,120}?, body, restaurantId, tables: pricingTables \}\)/g) || []).length, 4,
       'the 4 order writers price the snapshot lines from the SAME resolved pricingTables (payouts S8b-L)');
-    assert.strictEqual((SRC.match(/tables: pricingTables/g) || []).length, 15,
-      "the 3 redemption seams + the 2 reorder-attribution sites + the 2 confirmed-net gates + the 1 canonical + the 1 'a8' createOrder recompute + the 2 offer pricings + the 4 snapshot-lines writers share the ONE resolved pricingTables");
+    /* B5 commit A added the SIXTEENTH and SEVENTEENTH: each order handler hands the pricing SHADOW (pricing-shadow.js begin) the handler's ONE
+       resolved table set — the shadow compares from the same tables the order is priced from, and never prices the order. Enumerated and pinned. */
+    assert.strictEqual((SRC.match(/require\('\.\/pricing-shadow'\)\.begin\(res, \{ endpoint: '(createOrder|chargeOnlineOrder)',[^;]{0,60}? restaurantId, body, tables: pricingTables \}\);/g) || []).length, 2,
+      'BOTH order handlers hand the pricing shadow the SAME resolved pricingTables (B5 commit A)');
+    assert.strictEqual((SRC.match(/tables: pricingTables/g) || []).length, 17,
+      "the 2 shadow hand-overs + the 3 redemption seams + the 2 reorder-attribution sites + the 2 confirmed-net gates + the 1 canonical + the 1 'a8' createOrder recompute + the 2 offer pricings + the 4 snapshot-lines writers share the ONE resolved pricingTables");
     assert.strictEqual((SRC.match(/attachCustomerAttribution\([^;]*?tables: pricingTables[^;]*?\);/g) || []).length, 2,
       'and 2 of the 5 are the attribution sites (reorder recipe), not extra redemption seams');
     // THE invariant: each order handler resolves the tables exactly once. Two resolves in one handler
@@ -254,8 +258,8 @@ process.on('exit', (c) => { if (c === 0 && !finished) { console.error('FATAL: re
     // The property is unchanged: quoteRedemption resolves the guarded tables and passes THOSE along.
     // 1D add-product B inserted the group check (render capability only) before the core call, widening it again (800 → 1600).
     // S0 key mode: that group check now passes the tables' mode (1600 → 1700). S1b: the resolution stage rides the guard's line (1700 → 2000).
-    // S2: the pickup-only backstop rides the stage's line (2000 → 2300). Same property.
-    assert.ok(/const quoteTables = await resolvePricingTables\(restaurantId\)[\s\S]{0,2300}?quoteRedemptionCore\(db, \{[^)]*tables: quoteTables/.test(IDX),
+    // S2: the pickup-only backstop rides the stage's line (2000 → 2300). B5 commit A: the pricing shadow's begin, after the guard (2300 → 2600). Same property.
+    assert.ok(/const quoteTables = await resolvePricingTables\(restaurantId\)[\s\S]{0,2600}?quoteRedemptionCore\(db, \{[^)]*tables: quoteTables/.test(IDX),
       'quoteRedemption must resolve the guarded tables and pass them to quoteRedemptionCore');
     ok('quote↔order parity: both quote computeServerTotal calls and the quote seam price from the guarded tables');
   }

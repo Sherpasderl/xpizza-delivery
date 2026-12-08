@@ -4482,6 +4482,7 @@
     {
      "file": "xpizza-functions/memberreads-wiring.guard.test.js",
      "inverses": [
+      "tools/b5-module-inverse.js",
       "tools/memberreads-module-inverse.js"
      ]
     },

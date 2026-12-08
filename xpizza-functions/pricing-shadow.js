@@ -26,7 +26,7 @@ const WP = require('./catalog/weekend-policy');
 const STAMP = MP.PRICING_KEY_STAMP;
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
-const CAPTURE = Symbol.for('xpizza.b5.shadowCapture'); const OWN_COPY = Object.freeze({ own: true });
+const CAPTURE = Symbol.for('sherpa.b5.shadowCapture'); const OWN_COPY = Object.freeze({ own: true });
 // ── capture: the request as the handler held it right before line resolution ──────────────────────────────────────────────
 // A JSON copy drops symbols, so the stamps an EARLIER step wrote (the grace-key resolution) are recorded beside it and
 // re-applied to each run's own copy — both runs then start from exactly what the handler's line resolution started from.
@@ -55,7 +55,7 @@ function captureAt(body) {
 }
 // The redemption the handler's own summary is built with (index.js buildRewardStamp) rides the cart array the same hidden way,
 // as text — so the shadow's two summaries are built with THAT redemption, each from its own copy. Never throws.
-const REDEMPTION = Symbol.for('xpizza.b5.shadowRedemption');
+const REDEMPTION = Symbol.for('sherpa.b5.shadowRedemption');
 function noteSummaryRedemption(items, redemption) {
   try { if (Array.isArray(items)) Object.defineProperty(items, REDEMPTION, { value: redemption == null ? null : JSON.stringify(redemption), enumerable: false, configurable: true }); } catch (_) { /* never */ }
 }
@@ -64,7 +64,7 @@ function noteSummaryRedemption(items, redemption) {
 // prices the allocation with (the order record's canonical — comped lines included), and compute-server-net.js notes the reward,
 // the envío context and the offer of the net it computes. Hidden on the cart array; the LAST note wins (the final computation);
 // a run on the shadow's own copy notes nothing that is ever read. Never throws.
-const LEDGER_REDEMPTION = Symbol.for('xpizza.b5.shadowLedgerRedemption'); const NET_ARGS = Symbol.for('xpizza.b5.shadowNetArgs');
+const LEDGER_REDEMPTION = Symbol.for('sherpa.b5.shadowLedgerRedemption'); const NET_ARGS = Symbol.for('sherpa.b5.shadowNetArgs');
 function noteLedgerRedemption(items, redemption) {
   try { if (Array.isArray(items)) Object.defineProperty(items, LEDGER_REDEMPTION, { value: redemption == null ? null : JSON.stringify(redemption), enumerable: false, configurable: true }); } catch (_) { /* never */ }
 }
@@ -202,9 +202,11 @@ const RECORDERS = new WeakMap();
 const NOOP = Object.freeze({ set() {}, mark() {} });
 const hasExtras = (body) => Array.isArray(body && body.items) && body.items.some((it) => isObj(it) && Array.isArray(it.extras) && it.extras.length > 0);
 
-function begin(res, { endpoint, restaurantId, body, tables, log = console.log }) {
+function begin(res, { endpoint: named, sdkEndpoint = null, restaurantId, body, tables, log = console.log }) {
   try {
     if (!res || typeof res !== 'object' || RECORDERS.has(res) || !tables) return NOOP;
+    // ONE handler serves both card routes; the in-app route is the one whose middleware set the literal mark (index.js placeSdkApp)
+    const endpoint = typeof sdkEndpoint === 'string' && res.locals && res.locals.sdkMode === true ? sdkEndpoint : named;
     const quote = endpoint === 'quoteOrder' || endpoint === 'quoteRedemption';
     const state = { cls: null, recipeStored: false,
       input: { restaurantId, tables, captured: null, fulfillmentMs: undefined, gates: null, redemption: null, summaryRedemption: null, net: null } };

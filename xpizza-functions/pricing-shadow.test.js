@@ -225,6 +225,14 @@ const cmp = (W, body, o) => quiet(async () => SH.compareRequest(inputOf(W, body,
       SH.begin(res, { endpoint: 'createOrder', restaurantId: W.rid, body, tables: W.tables, log }); SH.begin(res, { endpoint: 'createOrder', restaurantId: W.rid, body, tables: W.tables, log }); RL.resolveLines(W.rid, body, W.tables); res.json({});
       assert.strictEqual(events.length, 1, '🔴 REC-ONE-RECORDER: a second begin on one response is ignored'); }
     // no tables ⇒ never priced ⇒ no event, and the response object is not even wrapped
+    // the in-app card route names itself: ONE handler serves both card routes, and the shadow (not the handler) reads the route's own
+    // mark — the literal true that route's middleware sets — so the handler's branch structure is untouched
+    { const ev = (locals, extra) => { const events = []; const res = mkRes(); if (locals) res.locals = locals; const body = bodyOf(W, ser);
+        SH.begin(res, { endpoint: 'chargeOnlineOrder', ...extra, restaurantId: W.rid, body, tables: W.tables, log: (nm, x) => events.push(JSON.parse(x)) }); RL.resolveLines(W.rid, body, W.tables); res.json({}); return events.map((e) => e.endpoint); };
+      const sdk = { sdkEndpoint: 'placeSdkOrder' };
+      assert.deepStrictEqual([ev({ sdkMode: true }, sdk), ev({ sdkMode: false }, sdk), ev(undefined, sdk), ev({ sdkMode: 'true' }, sdk), ev({ sdkMode: 1 }, sdk), ev({ sdkMode: true }, {})],
+        [['placeSdkOrder'], ['chargeOnlineOrder'], ['chargeOnlineOrder'], ['chargeOnlineOrder'], ['chargeOnlineOrder'], ['chargeOnlineOrder']],
+        '🔴 REC-SDK-ENDPOINT: the event names the in-app card route only on the literal true mark, and only when the handler states that route\'s name'); }
     { const events = []; const res = mkRes(); const j = res.json; SH.begin(res, { endpoint: 'createOrder', restaurantId: W.rid, body: bodyOf(W, ser), tables: null, log: (nm, x) => events.push(x) }); res.json({}); assert.deepStrictEqual([events.length, res.json === j], [0, true], '🔴 REC-NO-TABLES: no tables ⇒ no recorder'); }
     // the FIRST resolution is the one compared (a handler that resolves twice)
     { const body = bodyOf(W, ser); SH.captureAt(body); const first = JSON.stringify(SH.captureBody(body)); body.items.push(clone(body.items[0])); SH.captureAt(body);

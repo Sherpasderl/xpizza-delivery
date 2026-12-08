@@ -1582,7 +1582,7 @@ chargeOnlineApp.all('*', async (req, res) => {
      would have been selected anyway. A disagreement stamps nothing and is logged.
      getFirestore is passed as a GETTER so a cold-instance throw is caught inside the guard rather than
      failing the request — the lesson D3 paid for. */
-  require('./pricing-shadow').begin(res, { endpoint: SDK_MODE ? 'placeSdkOrder' : 'chargeOnlineOrder', restaurantId, body, tables: pricingTables });   // B5 commit A: the pricing shadow (pricing-shadow.js) — compared and logged once, before the response; never affects it
+  require('./pricing-shadow').begin(res, { endpoint: 'chargeOnlineOrder', sdkEndpoint: 'placeSdkOrder', restaurantId, body, tables: pricingTables });   // B5 commit A: the pricing shadow (pricing-shadow.js) — compared and logged once, before the response; never affects it
   const grace = await resolveGraceKeys(getFirestore, restaurantId, body.items, { stamp: PRICING_KEY_STAMP, keyMode: keyModeOfTables(pricingTables) });
   reportForwardCoverage(String(body.order_id || ''), restaurantId, grace.coverage, grace.disagreements); { const rl = RL.resolveLines(restaurantId, body, pricingTables); if (!rl.ok) { const rf = RL.resolutionRefusal(rl); return res.status(rf.status).json(rf.body); } if (usesPlatformFactura(restaurantId) && RL.labelGap(body, pricingTables)) return res.status(503).json({ error: 'labels_unavailable', retryable: true }); }   // S1b: every line resolves to a key the tables hold, before any check or price
 

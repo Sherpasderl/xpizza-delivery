@@ -143,7 +143,7 @@ const PRICING_KEY_STAMP = Symbol.for('xpizza.d4.pricingKeyStamp'); const TABLES_
 
 // B5: the rest of the pricing metadata rides the tables the same hidden way (catalog/catalog-firestore.js builds the bundle):
 // { extras_model?, weekend_policy?, profile? } — frozen, non-enumerable, so every caller still sees { restaurantId, menu, extras }.
-const TABLES_PRICING_META = Symbol.for('xpizza.b5.tablesPricingMeta'); const pricingMetaOfTables = (tables) => (tables && typeof tables === 'object' ? tables[TABLES_PRICING_META] : undefined);
+const TABLES_PRICING_META = Symbol.for('sherpa.b5.tablesPricingMeta'); const pricingMetaOfTables = (tables) => (tables && typeof tables === 'object' ? tables[TABLES_PRICING_META] : undefined);
 const deepFreeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { for (const k of Object.keys(v)) deepFreeze(v[k]); Object.freeze(v); } return v; };
 const attachTablesPricingMeta = (tables, meta) => { if (meta == null || typeof meta !== 'object' || Array.isArray(meta) || Object.keys(meta).length === 0) return tables; Object.defineProperty(tables, TABLES_PRICING_META, { value: deepFreeze(JSON.parse(JSON.stringify(meta))), enumerable: false, writable: false, configurable: false }); return tables; };
 
@@ -151,8 +151,9 @@ const attachTablesPricingMeta = (tables, meta) => { if (meta == null || typeof m
    (pricing-shadow.js) runs these SAME functions a second time on its own private tables, which carry the pair the data resolves to
    (catalog/pricing-meta.js); a function that finds that pair uses it INSTEAD of the literal. The symbol is attached nowhere else,
    so no served tables ever carry it in commit A. Commit B deletes the literal half of each `sp ? … : …` below. */
-const TABLES_PAIR = Symbol.for('xpizza.b5.tablesPair'); const shadowPairOf = (tables) => (tables && typeof tables === 'object' ? tables[TABLES_PAIR] : undefined);
-const attachShadowPair = (tables, pair) => { if (!require('./catalog/pricing-meta').validPair(pair && pair.key_mode, pair && pair.extras_model)) throw new Error('pricing_pair_invalid'); Object.defineProperty(tables, TABLES_PAIR, { value: Object.freeze({ key_mode: pair.key_mode, extras_model: pair.extras_model }), enumerable: false, writable: false, configurable: false }); return tables; };
+const TABLES_PAIR = Symbol.for('sherpa.b5.tablesPair'); const shadowPairOf = (tables) => (tables && typeof tables === 'object' ? tables[TABLES_PAIR] : undefined);
+const PAIR_META = require('./catalog/pricing-meta');   // pure, requires nothing; loaded WITH this module so every function's load graph is the same at import and at request time
+const attachShadowPair = (tables, pair) => { if (!PAIR_META.validPair(pair && pair.key_mode, pair && pair.extras_model)) throw new Error('pricing_pair_invalid'); Object.defineProperty(tables, TABLES_PAIR, { value: Object.freeze({ key_mode: pair.key_mode, extras_model: pair.extras_model }), enumerable: false, writable: false, configurable: false }); return tables; };
 // the extras model in force — the ONE place the extras literal lives in commit A (it was three)
 const extrasModelInForce = (restaurantId, tables) => { const sp = shadowPairOf(tables); return sp ? sp.extras_model : (restaurantId === 'la_musa' ? 'qty' : 'count_once'); };
 /* The weekend decision as commit B takes it: the POLICY is a required argument ({ known: true, keys: Set } | null = unknown,

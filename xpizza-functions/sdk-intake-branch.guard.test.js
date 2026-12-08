@@ -105,9 +105,12 @@ const txt = (st) => src(st).replace(/\s+/g, ' ');
 { const c = body(b4.consequent);
   // V-6 (PLAN-capp-v6-gaps, advisor 11-27): between the finish and its return, ONE statement attaches the order's private placement fields (the
   // delivery PIN display) to a successful finish body — it reads, never charges, and runs only on a 200 the finish already decided
-  assert.ok(c.length === 3 && /^const fin = await require\('\.\/payments\/sdk\/finish'\)\.finishSdk\(/.test(txt(c[0]))
-    && /^if \(!fin\.respond && fin\.status === 200 && fin\.body && typeof fin\.body === 'object'\) Object\.assign\(fin\.body, require\('\.\/order-private'\)\.noStore\(res, await require\('\.\/order-private'\)\.placementFields\(db, \{ orderId, record: pendingOrderRecord, /.test(txt(c[1]))
-    && c[2].type === 'ReturnStatement', 'SIB-B4: B4 is exactly the SDK finish, the V-6 placement-fields attach on a 200, and its return'); }
+  // B5 commit A (pricing shadow): ONE more statement, straight after the finish — it reads the finish's hidden «this request created the
+  // order» flag and marks the shadow's event class; it calls nothing in the payment path, changes no answer and cannot charge
+  assert.ok(c.length === 4 && /^const fin = await require\('\.\/payments\/sdk\/finish'\)\.finishSdk\(/.test(txt(c[0]))
+    && /^if \(fin && fin\.createdOrder === true\) require\('\.\/pricing-shadow'\)\.of\(res\)\.mark\('placement'\);$/.test(txt(c[1]))
+    && /^if \(!fin\.respond && fin\.status === 200 && fin\.body && typeof fin\.body === 'object'\) Object\.assign\(fin\.body, require\('\.\/order-private'\)\.noStore\(res, await require\('\.\/order-private'\)\.placementFields\(db, \{ orderId, record: pendingOrderRecord, /.test(txt(c[2]))
+    && c[3].type === 'ReturnStatement', 'SIB-B4: B4 is exactly the SDK finish, the shadow\'s class mark, the V-6 placement-fields attach on a 200, and its return'); }
 ok('B1 / B2 / B2b / B3 / B4 at their pinned positions; B3 skips exactly the hosted-provider setup; B4 returns');
 ok('the branch CONTENTS are pinned (no empty branch; B3\'s hosted side is exactly its four statements)');
 

@@ -95,6 +95,7 @@ const EXPECTED = [
   'photos/branch-photos.js', 'photos/served-photos.js',   // DISH PHOTOS A2 step 12 (E-P4): the branch's published photo cards (pure + one Firestore read)
   'delivery/delivery-pricing.js', 'delivery/limits.js', 'delivery/zones.js',   // envío restaurant limit r5 §5: Sucursales' effective app limit (pure readers of the one policy read)
   'delivery/zone-shape.js',   // Z2 §A (PLAN-portal-zones-protocol-v3-r4): zones.js's pure shape check, moved into a UMD-lite leaf (requires nothing)
+  'catalog/pricing-meta.js',   // B5: the pricing pair's validator + the server-owned extras model (pure; no I/O), loaded with menu-pricing
   'catalog/pending-summary.js',   // S3 r1 (PLAN-5f-inicio-s3-pending-rebase-r0): getMyBranches' has_pending — self-contained (no review-lines, no source-store), three point reads per catalog
   'access/platform-admin.js',   // B7 r3 → G6 S1: the ONE Sherpa-admin gate `admit` (E6 / E7-draft / E8 / E10), now its own module — the ops group no longer loads the pricing core, the zones lock or the schedule loader
   'branches/id-claims.js',   // G7a A0: the one id claim (brand ids and rids in one namespace) the draft writer takes before it allocates — requires nothing
