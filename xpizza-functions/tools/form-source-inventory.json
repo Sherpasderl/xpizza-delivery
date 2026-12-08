@@ -9754,6 +9754,7 @@
     "xpizza-functions/portal/portal-split.test.js",
     "xpizza-functions/stats/stats-guard.test.js",
     "xpizza-functions/test/_s2core-harness.js",
+    "xpizza-functions/test/b5-pricing-pair.capture.js",
     "xpizza-functions/tools/portal-split.js"
    ]
   },
