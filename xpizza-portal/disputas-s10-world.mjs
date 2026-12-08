@@ -26,10 +26,11 @@ export async function s10World({ cancels = ['H2'], stampH3 = false } = {}) {
   const DC = r('./payouts/dispute-core');
   const { writeDeliveryAttribution } = r('./driver-attribution');
   const { PAYEE, W, H, DAY, DRIVER, CENTRAL } = PW;
-  const kill = { on: false };   // dispute.test.js killExisting(): the completion transaction on an EXISTING dispute row dies ⇒ a REAL incomplete open
+  const kill = { on: false };
+  const killOps = { on: false };   // dispute.test.js POST-CRASH-OP-LOST: the credit's op write dies ⇒ the decision commits, the post is DEFERRED   // dispute.test.js killExisting(): the completion transaction on an EXISTING dispute row dies ⇒ a REAL incomplete open
   let db0 = null;
   const w = await PW.world({
-    onTx: (p) => kill.on && p.startsWith(`${DM.ROOT}/`) && !!db0.getAt(p),
+    onTx: (p) => (kill.on && p.startsWith(`${DM.ROOT}/`) && !!db0.getAt(p)) || (killOps.on && p.startsWith('ledger/ops/')),
     setup: async (db, c) => {
       db0 = db;
       await PW.hostedPaid(db, c, 'H1', PW.T0 + 2 * H); await writeDeliveryAttribution(db, 'H1', DRIVER);
@@ -82,6 +83,11 @@ export async function s10World({ cancels = ['H2'], stampH3 = false } = {}) {
       return id;
     },
     finish: (id) => DC.finishOpen(wdeps(), id),
+    // the credit post DEFERRED: fn runs with the op write killed (the decision itself commits)
+    async deferPosting(fn) { killOps.on = true; try { return await fn(); } finally { killOps.on = false; } },
+    // POST-CONFLICT: another op already holds this dispute's credit id ⇒ the post conflicts (held_conflict_since, never posted)
+    conflictPost(id) { const { idOf } = r('./ledger/projector'); db.setAt(`ledger/ops/${idOf('dispute_credit', id)}`, { family: 'dispute_credit', source_ref: 'another' }); },
+    worker: () => DC.runDisputeWorker(wdeps()),
     // the REAL worker past the deadline (+ its margin): the SLA award, or — money unverified — the move to review
     async sla(id) { c.t = out.row(id).decide_by + DC.MARGIN_MS; return DC.runDisputeWorker(wdeps()); },
     // dispute.test.js tamper(): still a charge, only the digest catches it ⇒ returns the restore

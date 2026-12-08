@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import { DIR, installFetch, okJson, settle } from './ventas-harness.mjs';
 import { makeDisputesFake } from './disputas-contract-fake.mjs';
 import { s10World, ADMIN } from './disputas-s10-world.mjs';
-import { countdown } from './disputas-logic.js';
+import { countdown, dayTime } from './disputas-logic.js';
 
 const { JSDOM } = createRequire(join(DIR, '..', 'xpizza-functions', 'package.json'))('jsdom');
 const HTML = readFileSync(join(DIR, 'index.html'), 'utf8');
@@ -160,7 +160,7 @@ test('[PROVISIONAL] frame 3: «Resueltas» — newest first; «Ganada» / «No a
     const lost = f.seed({ order_no: 399, brand_name: 'X. Pizza', branch_name: 'Los Próceres', amount_cents: 19000 });
     f.decideAs('uAdmin', lost, 'lost', 'quality_issue_confirmed'); f.st.disputes.get(lost).decision.at = Date.UTC(2026, 11, 1, 0, 40);
     const exp = f.seed({ order_no: 377, brand_name: 'Brasas del Valle', branch_name: 'Centro', amount_cents: 26800, opened_at: Date.UTC(2026, 10, 27, 16, 15) });
-    f.expire(exp);
+    f.expire(exp, Date.UTC(2026, 10, 29, 16, 20));   // the worker's run, 5 min past the deadline (S10 stamps its own instant)
     for (let i = 0; i < 50; i++) { const x = f.seed({ order_no: 100 + i }); f.decideAs('uAdmin', x, 'won', 'other_won'); f.st.disputes.get(x).decision.at = Date.UTC(2026, 10, 20, 12) - i * 60e3; }
   });
   const P = await page({ srv });
@@ -234,7 +234,8 @@ test('[PROVISIONAL] frames 4→5: «Ganada» → the three won sentences + a pri
   assert.equal(go().disabled, true, 'a sentence is required');
   P.qa('.ds-codes .ds-opt')[0].click(); await settle(5);
   assert.ok(P.qa('.ds-codes .ds-opt')[0].querySelector('.ds-rdin.ds-rdlav'), 'the picked radio is filled lavender');
-  const ta = P.q('textarea.ds-ta'); ta.value = 'La foto muestra las dos pizzas.'; ta.dispatchEvent(new P.w.Event('input')); await settle(2);
+  const ta = P.q('textarea.ds-ta'); ta.value = 'La foto muestra\nlas dos\tpizzas.'; ta.dispatchEvent(new P.w.Event('input')); await settle(2);
+  assert.equal(ta.value, 'La foto muestra las dos pizzas.', 'Codex #747 P2: a line break / tab becomes a space as typed (S10 noteOf refuses control characters)');
   assert.equal(t(P.q('.ds-under i')), '31 / 500');
   assert.equal(t(P.q('.ds-confirm p')), `Vas a marcar la disputa como ganada. X.${NB}Pizza${NB}·${NB}Altara recupera L${NB}420.00. Se acredita en su próximo estado de cuenta. Queda registrado a tu nombre y no se puede deshacer.`);
   go().click(); await settle(40);
@@ -387,6 +388,8 @@ test('[S10 REAL] 🔴 Codex #710 P2: an INCOMPLETE and a HELD open are listed in
   for (const held of [false, true]) {
     const w = await s10World();
     const id = await w.openIncomplete('H1', { held });
+    w.c.t += 3 * 86400e3;   // Codex #747 P3: days later — the line names the day it ENTERED the queue, never today
+    assert.notEqual(dayTime(w.row(id).review_since), dayTime(w.c.t), 'premise: the queue day and today differ');
     const P = await page({ srv: server(null, w), uid: ADMIN, now: w.c.t });
     await P.signIn(); await P.open();
     assert.equal(dot(P), 'on', `${held ? 'held' : 'incomplete'}: the menu dot (has_pending, nothing urgent)`);
@@ -396,7 +399,7 @@ test('[S10 REAL] 🔴 Codex #710 P2: an INCOMPLETE and a HELD open are listed in
     await P.row(0);
     assert.equal(P.n('getDisputeEvidence').at(-1).query.dispute_id, id);
     assert.equal(t(P.q('.ds-due b')), 'Sin plazo', '🔴 no deadline exists yet: never an empty headline');
-    assert.ok(t(P.q('.ds-due span')).startsWith('en revisión desde el '), 'the day it entered the queue');
+    assert.equal(t(P.q('.ds-due span')), `en revisión desde el ${dayTime(w.row(id).review_since)}`, 'the day it entered the queue');
     assert.equal(t(P.q('.ds-notice')), 'Esta disputa todavía se está preparando.Probá de nuevo en unos minutos.', 'the preparing notice');
     assert.ok(P.qa('.ds-choice .ds-opt').every((b) => b.disabled), 'no decision can be started');
     assert.equal(P.n('decideDispute').length, 0);

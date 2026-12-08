@@ -73,6 +73,7 @@ const COPY = {
   moreTickets: 'Se muestran los 5 más recientes.',   // NOT DRAWN
 };
 const MAX_NOTE = 500;
+const NOTE_CTRL = /[\u0000-\u001f\u007f]/g;   // S10 noteOf refuses control characters (400): a line break or tab becomes a space as it is typed or pasted
 
 // ── state ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const S = { gen: 0, uid: null, host: null, root: null, tab: 'pending', lists: {}, page: 'list', case: null, tick: null, dotUid: null, dotSeq: 0, pend: new Map(), reads: new Map() };
@@ -418,7 +419,7 @@ function decideCard(ev) {
   const only = chip(['lav', '']); only.textContent = ''; only.append(ic('lock'), document.createTextNode('Solo Sherpa')); lb.append(only);
   const ta = el('textarea', P(`ta${locked ? ' dis' : ''}`)); ta.value = sel.note; ta.maxLength = MAX_NOTE; ta.disabled = locked; ta.setAttribute('aria-label', 'Nota interna');
   const count = el('i', null, `${sel.note.length} / ${MAX_NOTE}`);
-  ta.addEventListener('input', () => { c.note = ta.value.slice(0, MAX_NOTE); count.textContent = `${c.note.length} / ${MAX_NOTE}`; });
+  ta.addEventListener('input', () => { const v = ta.value.replace(NOTE_CTRL, ' '); if (v !== ta.value) ta.value = v; c.note = v.slice(0, MAX_NOTE); count.textContent = `${c.note.length} / ${MAX_NOTE}`; });
   const under = E('span', 'under'); under.append(el('span', null, COPY.noteNever), count);
   f2.append(lb, ta, under); cd.append(f2);
   cd.append(...tail(ev));

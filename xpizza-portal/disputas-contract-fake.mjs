@@ -7,7 +7,8 @@
 // real handler returns a name: that is the signal to re-pin.
 //
 // Not laxer than the brief: Sherpa-admin gate; the independence predicate at READ (can_decide) AND at submit (403 not_independent);
-// strict decide body (G5); a code outside the outcome's set ⇒ 400; note ≤ 500; one decision per dispute (409 already_decided);
+// strict decide body (G5); a code outside the outcome's set ⇒ 400; the note as S10 noteOf takes it (trimmed; a control character — a line
+// break included — or > 500 ⇒ 400; blank ⇒ null); one decision per dispute (409 already_decided);
 // past decide_by ⇒ 409 expired; init not done ⇒ 409 not_initialized; no uid ever leaves the fake. The refusal ORDER is S10 FINAL's
 // decideDisputeCore: body (400) → independence (403, before the row is read) → a PENDING row's money (409 money_unverified) → then, in the
 // transaction: 404 not_found → already_decided → not_initialized → expired.
@@ -31,6 +32,9 @@ const LOST = ['missing_item_confirmed', 'quality_issue_confirmed', 'other_lost']
 const HEX64 = /^[0-9a-f]{64}$/;
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const no = (status, error) => ({ status, body: { error } });
+// S10 FINAL noteOf (dispute-core.js): undefined ⇒ refused (400); the stored note is the trimmed one, blank ⇒ null
+const NOTE_MAX = 500, CTRL = /[\u0000-\u001f\u007f]/;
+const noteOf = (x) => { if (x === undefined || x === null) return null; if (typeof x !== 'string') return undefined; const s = x.trim(); if (CTRL.test(s) || s.length > NOTE_MAX) return undefined; return s || null; };
 const yes = (body) => ({ status: 200, body });
 
 export function makeDisputesFake({ now = () => Date.UTC(2026, 11, 2, 17, 22) } = {}) {
@@ -46,7 +50,7 @@ export function makeDisputesFake({ now = () => Date.UTC(2026, 11, 2, 17, 22) } =
       dispute_id: d.dispute_id || id(), payee: d.payee || 'brand_a', order_id: d.order_id || `ord_${seq}`, order_no: d.order_no !== undefined ? d.order_no : 500 + seq,
       rid: d.rid || 'rid_a', brand_name: d.brand_name !== undefined ? d.brand_name : 'Brasa Norte', branch_name: d.branch_name !== undefined ? d.branch_name : 'Altara', amount_cents: d.amount_cents ?? 42000,
       state: d.state || 'pending', eligibility: d.eligibility || 'ok', reason_code: d.reason_code || 'delivered_complete', note: d.note ?? null,
-      opened_at: opened, opened_role: d.opened_role || 'owner', init_done: d.init_done ?? true, held_conflict: d.held_conflict ?? false,
+      opened_at: opened, opened_role: d.opened_role || 'owner', init_done: d.init_done ?? true, held_conflict: d.held_conflict ?? false, post: d.post || 'ok',
       // S10 FINAL: the deadline exists only once an ok dispute is COMPLETE (completeTx); a review or incomplete one has none
       decide_by: d.decide_by !== undefined ? d.decide_by : (d.eligibility === 'review' || d.init_done === false ? null : opened + 48 * 3600e3),
       decision: d.decision || null, posted_at: d.posted_at ?? null,
@@ -122,7 +126,8 @@ export function makeDisputesFake({ now = () => Date.UTC(2026, 11, 2, 17, 22) } =
     if (typeof dispute_id !== 'string' || !HEX64.test(dispute_id)) return no(400, 'bad_request');
     const set = outcome === 'won' ? WON : outcome === 'lost' ? LOST : null;
     if (!set || !set.includes(code)) return no(400, 'bad_request');
-    if (note !== undefined && note !== null && (typeof note !== 'string' || note.length > 500)) return no(400, 'bad_request');
+    const nt = noteOf(note);
+    if (nt === undefined) return no(400, 'bad_request');
     if (!independent()) return no(403, 'not_independent');
     const x = st.disputes.get(dispute_id);
     if (x && x.state === 'pending' && x.charge.verified !== true) return no(409, 'money_unverified');   // G9: re-verified before the transaction
@@ -131,13 +136,18 @@ export function makeDisputesFake({ now = () => Date.UTC(2026, 11, 2, 17, 22) } =
     if (x.init_done !== true) return no(409, 'not_initialized');
     if (x.eligibility === 'ok' && !(Number.isSafeInteger(x.decide_by) && now() <= x.decide_by)) return no(409, 'expired');
     const at = now();
-    x.state = outcome; x.decision = { by: st.uid, at, code, note: typeof note === 'string' && note ? note : null };
-    if (outcome === 'won') x.posted_at = at;   // S10 FINAL: a won decision posts its credit (best effort in the decide; the sweep is the guarantee)
+    x.state = outcome; x.decision = { by: st.uid, at, code, note: nt };
+    if (outcome === 'won') post(x, at);   // S10 FINAL: a won decision posts its credit (best effort in the decide; the sweep is the guarantee)
     return yes({ dispute_id, state: outcome, decided_at: at });
   }
 
-  // the worker's SLA award (cells use it to reach «Vencida»)
-  function expire(dispute_id) { const x = st.disputes.get(dispute_id); x.state = 'won'; x.decision = { by: 'sla_expired', at: x.decide_by, code: 'sla_expired', note: null }; x.posted_at = x.decide_by; }
+  // S10 postOne: a won decision posts its credit at that instant; a CONFLICTING op on its id ⇒ held_conflict, never posted; a lost op
+  // write ⇒ DEFERRED (posted_at null) until the worker's next run posts it (postLater)
+  const post = (x, at) => { if (x.post === 'conflict') x.held_conflict = true; else if (x.post !== 'defer') x.posted_at = at; };
+  function postLater(dispute_id) { const x = st.disputes.get(dispute_id); x.post = 'ok'; post(x, now()); }
+  // the worker's SLA award (cells use it to reach «Vencida»): decided and posted at the worker's ACTUAL instant (S10 decideTx + postOne
+  // stamp clock()); only the credit's recognized_at is the deadline, and the fake draws no credit
+  function expire(dispute_id, at = now()) { const x = st.disputes.get(dispute_id); x.state = 'won'; x.decision = { by: 'sla_expired', at, code: 'sla_expired', note: null }; post(x, at); }
   // r2 §5: at the deadline the worker finds the money unverified ⇒ the dispute MOVES to review (no award, decide_by removed)
   function slaToReview(dispute_id) { const x = st.disputes.get(dispute_id); x.eligibility = 'review'; x.decide_by = null; x.review_since = now(); }
   // another admin decides first (the race loser's 409 already_decided)
@@ -161,5 +171,5 @@ export function makeDisputesFake({ now = () => Date.UTC(2026, 11, 2, 17, 22) } =
     return no(404, 'not_found');
   }
 
-  return { st, seed, call, expire, slaToReview, decideAs, users: st.users, as(uid) { st.uid = uid; } };
+  return { st, seed, call, expire, postLater, slaToReview, decideAs, users: st.users, as(uid) { st.uid = uid; } };
 }

@@ -6,7 +6,9 @@
 // Run: node --test xpizza-portal/disputas-s10-parity.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { s10World, ADMIN, ADMIN_DRV } from './disputas-s10-world.mjs';
+import { s10World, ADMIN, ADMIN_DRV, S10_FINAL } from './disputas-s10-world.mjs';
+import { s4Snapshot } from './real-backend.mjs';
+import { readFileSync } from 'node:fs';
 import { makeDisputesFake } from './disputas-contract-fake.mjs';
 import * as W from './disputas-wire.js';
 
@@ -37,8 +39,8 @@ async function same(B, label) {
     if (a.body.rows.length) assert.deepEqual(shape(b.body.rows[0]), shape(a.body.rows[0]), `${label}: «${v}» row keys and types`);
     if (a.body.rows.length) {
       const [ra, rb] = [a.body.rows[0], b.body.rows[0]];
-      assert.deepEqual([rb.state, rb.eligibility, rb.init_done, rb.code, rb.decide_by === null, rb.review_since === null, rb.decided_at === null],
-        [ra.state, ra.eligibility, ra.init_done, ra.code, ra.decide_by === null, ra.review_since === null, ra.decided_at === null], `${label}: «${v}» row values`);
+      assert.deepEqual([rb.state, rb.eligibility, rb.init_done, rb.code, rb.decide_by === null, rb.review_since === null, rb.decided_at],
+        [ra.state, ra.eligibility, ra.init_done, ra.code, ra.decide_by === null, ra.review_since === null, ra.decided_at], `${label}: «${v}» row values (decided_at by value)`);
     }
   }
   const [na, nb] = await B.ask('getDisputes', { params: { view: 'nav' } });
@@ -46,6 +48,9 @@ async function same(B, label) {
   const [ea, eb] = await B.ask('getDisputeEvidence');
   assert.equal(eb.status, ea.status, `${label}: evidence status`);
   assert.deepEqual(shape(eb.body), shape(ea.body), `${label}: evidence keys and types`);
+  // Codex #747 P2: the instants by VALUE — the decision, the credit post, the conflict flag (both run on the real world's clock)
+  const ts = (e) => (e.body.dispute ? [e.body.dispute.decision && e.body.dispute.decision.at, e.body.dispute.posted_at, e.body.dispute.held_conflict] : null);
+  assert.deepEqual(ts(eb), ts(ea), `${label}: the decision / posting instants and the conflict flag (values)`);
   const pa = W.parseEvidence(ea.body), pb = W.parseEvidence(eb.body);
   assert.ok(pa && pb, `${label}: both evidences parse`);
   assert.deepEqual([W.decideMode(pb, B.w.c.t), (W.outcomeOf(pb) || {}).kind, pb.canDecide, pb.initDone, pb.review, pb.charge.verified, pb.decideBy === null],
@@ -145,7 +150,9 @@ test('S10 PARITY: the deadline comes with the money unverified — the REAL work
 test('S10 PARITY: refusals — a bad body (400), an unknown or malformed id, a bad view or cursor, a merchant token (403 not_authorized)', async () => {
   const B = await both((w) => w.open('H1'), (f) => f.seed({}));
   for (const [label, body] of [['extra key', { outcome: 'won', code: 'other_won', x: 1 }], ['code of the other outcome', { outcome: 'won', code: 'other_lost' }],
-    ['note > 500', { outcome: 'lost', code: 'other_lost', note: 'a'.repeat(501) }], ['no outcome', { code: 'other_won' }]]) {
+    ['note > 500', { outcome: 'lost', code: 'other_lost', note: 'a'.repeat(501) }], ['no outcome', { code: 'other_won' }],
+    ['a note with a line break (Codex #747 P2)', { outcome: 'lost', code: 'other_lost', note: 'Primera línea\nSegunda línea' }],
+    ['a note with a tab', { outcome: 'won', code: 'other_won', note: 'a\tb' }], ['a note that is not text', { outcome: 'won', code: 'other_won', note: 5 }]]) {
     const [a, b] = await B.ask('decideDispute', { body });
     assert.deepEqual([b.status, b.body.error], [a.status, a.body.error], label); assert.equal(a.status, 400, label);
   }
@@ -163,4 +170,76 @@ test('S10 PARITY: refusals — a bad body (400), an unknown or malformed id, a b
   B.w.as('ownerX1'); B.f.users.set('ownerX1', { admin: false }); B.f.as('ownerX1');
   const [a, b] = await B.ask('getDisputes', { params: { view: 'pending' } });
   assert.deepEqual([b.status, b.body.error], [a.status, a.body.error]); assert.deepEqual([a.status, a.body.error], [403, 'not_authorized']);
+});
+
+test('S10 PARITY: the note is stored as S10 noteOf normalizes it — trimmed; blank ⇒ null; ≤ 500 after the trim', async () => {
+  for (const [note, want] of [['  Revisado en cocina.  ', 'Revisado en cocina.'], ['   ', null], [` ${'a'.repeat(500)} `, 'a'.repeat(500)]]) {
+    const B = await both((w) => w.open('H1'), (f) => f.seed({}));
+    assert.equal((await decideBoth(B, 'lost', 'other_lost', 'note', { note })).status, 200, JSON.stringify(note).slice(0, 30));
+    const [ea, eb] = await B.ask('getDisputeEvidence');
+    assert.deepEqual([ea.body.dispute.decision.note, eb.body.dispute.decision.note], [want, want], `the stored note ${JSON.stringify(note).slice(0, 30)}`);
+  }
+});
+
+test('S10 PARITY: a won decision whose credit post is DEFERRED (the op write died) or CONFLICTED (another op holds its id) — the same instants and flags on both', async () => {
+  const B = await both((w) => w.open('H1'), (f) => f.seed({ post: 'defer' }));
+  assert.equal((await B.w.deferPosting(() => decideBoth(B, 'won', 'other_won', 'deferred'))).status, 200, 'premise: the decision commits');
+  const { ea } = await same(B, 'deferred');
+  assert.deepEqual([ea.body.dispute.posted_at, ea.body.dispute.held_conflict], [null, false], 'premise: the REAL credit is not posted yet');
+  B.w.c.t += H;
+  await B.w.worker(); B.f.postLater(B.fid);
+  const { ea: e2 } = await same(B, 'deferred → posted by the worker');
+  assert.equal(e2.body.dispute.posted_at, B.w.c.t, 'posted at the worker\'s instant, not the decision\'s');
+  const C = await both((w) => w.open('H1'), (f) => f.seed({ post: 'conflict' }));
+  C.w.conflictPost(C.rid);
+  assert.equal((await decideBoth(C, 'won', 'other_won', 'conflict')).status, 200, 'premise: the decision commits');
+  const { ea: e3 } = await same(C, 'conflicted');
+  assert.deepEqual([e3.body.dispute.posted_at, e3.body.dispute.held_conflict], [null, true], 'premise: the REAL post conflicted');
+});
+
+// dispute.test.js RESOLVED-30D's pattern: ONE real dispute as the template, 118 copies under fixed ids with tied values (groups of 4)
+async function pageAll(b, view, mask) {
+  const seen = [], curs = []; let cursor; let n = 0;
+  do {
+    const r = await b.call('getDisputes', { params: { view, ...(cursor ? { cursor } : {}) } });
+    assert.equal(r.status, 200, `${view} page ${n}`);
+    seen.push(...r.body.rows.map((x) => mask(x.dispute_id))); cursor = r.body.next_cursor; curs.push(cursor && cursor.replace(/_[0-9a-f]{64}$/, (m) => `_${mask(m.slice(1))}`)); n += 1;
+  } while (cursor && n < 10);
+  return { seen, curs };
+}
+test('S10 PARITY (Codex #747): multi-page cursors — «Resueltas» (decided_at, newest first) and «Pendientes» (pending_by, oldest first) page the same rows, order and cursors', async () => {
+  const key = (i) => `${'a'.repeat(60)}${String(i).padStart(4, '0')}`;
+  // «Resueltas»
+  const B = await both((w) => w.open('H1'), (f) => f.seed({}));
+  assert.equal((await decideBoth(B, 'lost', 'other_lost', 'template')).status, 200);
+  const tr = B.w.row(B.rid); const t = B.w.c.t; const fr = B.f.st.disputes.get(B.fid);
+  for (let i = 0; i < 118; i++) {
+    const at = t - 1000 - Math.floor(i / 4) * 60000;
+    B.w.db.setAt(`${B.w.DM.ROOT}/${key(i)}`, { ...tr, decided_at: at, decision: { ...tr.decision, at } });
+    B.f.seed({ dispute_id: key(i), state: 'lost', opened_at: fr.opened_at, decide_by: fr.decide_by, decision: { ...fr.decision, at } });
+  }
+  const mB = (id) => (id === B.rid || id === B.fid ? 'TEMPLATE' : id);
+  const [ra, rb] = [await pageAll(B.w, 'resolved', mB), await pageAll(B.f, 'resolved', mB)];
+  assert.deepEqual([ra.seen.length, ra.curs.length], [119, 3], 'premise: every REAL row once, three pages');
+  assert.deepEqual(rb, ra, '«Resueltas»: the same rows, order and cursors');
+  // «Pendientes»: the copies come strictly after the template (no tie with its id), in tied groups of 4
+  const C = await both((w) => w.open('H1'), (f) => f.seed({}));
+  const tp = C.w.row(C.rid); const fp = C.f.st.disputes.get(C.fid);
+  C.f.st.disputes.get(C.fid).decide_by = tp.decide_by;
+  for (let i = 0; i < 118; i++) {
+    const by = tp.decide_by + (1 + Math.floor(i / 4)) * 60000;
+    C.w.db.setAt(`${C.w.DM.ROOT}/${key(i)}`, { ...tp, pending_by: by, decide_by: by });
+    C.f.seed({ dispute_id: key(i), opened_at: fp.opened_at, decide_by: by });
+  }
+  const mC = (id) => (id === C.rid || id === C.fid ? 'TEMPLATE' : id);
+  const [pa, pb] = [await pageAll(C.w, 'pending', mC), await pageAll(C.f, 'pending', mC)];
+  assert.deepEqual([pa.seen.length, pa.curs.length], [119, 3], 'premise: every REAL row once, three pages');
+  assert.deepEqual(pb, pa, '«Pendientes»: the same rows, order and cursors');
+});
+
+test('snapshot paths (Codex #747 P3): a ref or extra that could be read as a git option, or leaves the repository, is refused BEFORE git runs', () => {
+  for (const bad of ['--add-file=/etc/hosts', '-x', '/etc/hosts', '../outside', 'xpizza-driver/../../x', ''])
+    assert.throws(() => s4Snapshot(S10_FINAL, [bad]), /repository-relative/, JSON.stringify(bad));
+  assert.throws(() => s4Snapshot('--output=/tmp/x'), /never an option/);
+  assert.ok(readFileSync(new URL('./real-backend.mjs', import.meta.url), 'utf8').includes("'archive', '--format=tar', ref, '--', 'xpizza-functions'"), '`--` ends git options before the paths');
 });

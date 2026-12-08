@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, symlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join, dirname, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
@@ -21,9 +21,12 @@ export function installSwitches(freq, get) {
 // approach (A): the peer's functions tree at a PINNED commit, as `git archive` writes it — in a temp dir (node_modules linked to this
 // repo's), removed when the process ends; nothing is written in any worktree
 export function s4Snapshot(ref, extra = []) {   // extra: more repo-root paths the pinned tree loads (U3: the driver's completion builder)
+  // Codex #747 P3: a ref or path is never read as a git option, and an extra is repository-relative (no leading «-», no absolute path, no «..»)
+  if (typeof ref !== 'string' || !ref || ref.startsWith('-')) throw new Error('s4Snapshot: a ref, never an option');
+  for (const p of extra) if (typeof p !== 'string' || !p || p.startsWith('-') || isAbsolute(p) || p.split(/[\\/]/).includes('..')) throw new Error(`s4Snapshot: «${p}» is not repository-relative`);
   const dir = mkdtempSync(join(tmpdir(), 'portal-s4ref-'));
   // the functions tree and the two order forms its seed reads (catalog/form-menu-source.js:31-32), paths from the repo root
-  const tar = execFileSync('git', ['archive', '--format=tar', ref, 'xpizza-functions', 'xpizza-orders/index.html', 'la-musa-orders/index.html', ...extra], { cwd: join(DIR, '..'), maxBuffer: 1 << 28 });
+  const tar = execFileSync('git', ['archive', '--format=tar', ref, '--', 'xpizza-functions', 'xpizza-orders/index.html', 'la-musa-orders/index.html', ...extra], { cwd: join(DIR, '..'), maxBuffer: 1 << 28 });
   execFileSync('tar', ['-x', '-C', dir], { input: tar });
   symlinkSync(join(DIR, '..', 'xpizza-functions', 'node_modules'), join(dir, 'xpizza-functions', 'node_modules'));
   process.on('exit', () => { try { rmSync(dir, { recursive: true, force: true }); } catch (_) { /* best effort */ } });
