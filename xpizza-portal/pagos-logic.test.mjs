@@ -359,6 +359,9 @@ test('[REAL 1cb32bbd9] refund split, a REFUND-ONLY week: no sale under «Ventas 
   assert.deepEqual([lineOf(m, 'refunds').label, lineOf(m, 'refunds').value, lineOf(m, 'refunds').neg], ['Reembolsos a clientes', `−L${NB}300.00`, true]);
   assert.deepEqual([lineOf(m, 'adjustments').cents, lineOf(m, 'adjustments').value], [3450, `+L${NB}34.50`], '«Ajustes» = the non-refund rows only');
   assert.equal(lineOf(m, 'adjustments').sub, 'Detalle más abajo', 'never «2 movimientos» over ONE non-refund row');
+  // PREMISE (advisor 12-08): the interim trim stands only while the server has NO non-refund count. 3a adds other_adjustments_count
+  // (server invariant: = the non-refund rows) in the U2 fields commit ⇒ this goes RED ⇒ «N movimientos, detalle más abajo» returns, counted by it.
+  assert.equal(st.summary.other_adjustments_count, undefined, 'premise: no other_adjustments_count served yet');
   assert.equal(sumOf(m), st.summary.total_cents, 'the drawn lines add up to the total');
   assert.equal(m.total.value, `−L${NB}265.50`);
 });
