@@ -198,7 +198,11 @@ async function loadFacts(d) {
   const ok = alive();
   const r = P.readState(await safe(() => getPagosOrderRaw({ payeeId: S.payee.payee_id, weekId: ctx.weekId, orderRef: ctx.orderRef, token })));
   if (!ok() || S.dsp !== d) return;
-  if (r.kind === 'ok') { d.order = r.body; paint(); }
+  if (r.kind === 'denied') return loadAccess();   // #771 P1: a denied card read is THE denial path (the U1 mechanism, one place)
+  if (r.kind !== 'ok') return;
+  d.order = r.body;
+  // #771 P2: ONLY the card's node is replaced — the form (its note, focus, selection) is never repainted
+  if (d.card && d.card.isConnected) { const n = orderCard(ctx); d.card.replaceWith(n); d.card = n; }
 }
 function openForm(ctx) {
   S.page = 'dform'; S.dsp = { ctx, mine: null, err: null, order: factsNow(ctx), form: { reason: null, note: '', photo: null, photoName: null, photoErr: null, err: null, busy: false } }; paint();
@@ -606,7 +610,7 @@ function frameForm() {   // MK-6 frame 2 (crop)
   const btns = el('div', 'dbtns'); btns.append(send, button('btn ghost', 'Cancelar', () => backTo(ctx)));
   fm.append(rs, nt, ph, ex); if (err) fm.append(err); fm.append(btns);
   sync();
-  L.append(fm); R.append(orderCard(ctx));
+  L.append(fm); S.dsp.card = orderCard(ctx); R.append(S.dsp.card);
   cols.append(L, R); box.append(cols);
   return box;
 }
@@ -645,7 +649,7 @@ function frameDispute() {   // MK-6 frames 3, 4a–c (crop)
   if (thumb) { const im = el('img', 'dthumb'); im.src = thumb; im.alt = 'Foto adjunta'; sv.append(im); }
   sent.append(sv);
   L.append(sent);
-  R.append(orderCard(ctx));
+  S.dsp.card = orderCard(ctx); R.append(S.dsp.card);
   cols.append(L, R); box.append(cols);
   return box;
 }

@@ -1214,3 +1214,33 @@ test('[REAL 3039876c4] «El pedido» when getPagosOrder fails: the form still wo
   await pick(P, 'El pedido se entregó completo');
   assert.equal(P.btn('Enviar disputa').disabled, false, 'the form is not blocked by the facts');
 });
+
+test('[REAL 3039876c4] Codex #771 P1: access lost after the week loaded ⇒ the «El pedido» read is the REAL 403 ⇒ the access check ⇒ «No tenés acceso a Pagos», zero money', async () => {
+  const w = await WD.charge({ delivered: true, ticket: 'wrong' });
+  const srv = server(w);
+  const P = await page({ srv, uid: 'mgrPay1', role: 'manager' });
+  await P.signIn(); await P.open(); await weekOf1(P, w);
+  srv.uid = 'mgrNo01';   // the grant is gone: the REAL core answers 403 no_access
+  P.btn('Disputar cargo', refundRow(P)).click(); await settle(150);
+  assert.deepEqual(P.n('getPagosOrder').map((c) => c.query.order_ref), ['H1'], 'premise: the card read ran');
+  assert.ok(P.text().includes('No tenés acceso a Pagos'), 'the denial path');
+  assert.equal(money(P), false, 'zero money once the read is denied');
+});
+
+test('[REAL 3039876c4] Codex #771 P2: the facts arriving while the merchant types update ONLY the «El pedido» card — the note keeps its node, focus, value and selection', async () => {
+  const w = await WD.charge({ delivered: true, ticket: 'wrong' });
+  const srv = server(w);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await weekOf1(P, w);
+  srv.fault.getPagosOrder = 'hold';
+  P.btn('Disputar cargo', refundRow(P)).click(); await settle(60);
+  assert.ok(!pedidoCard(P).textContent.includes('Entregado'), 'premise: the facts are not in yet');
+  const ta = P.host().querySelector('textarea'); const form = P.host().querySelector('.dform');
+  ta.focus(); ta.value = 'Hola mundo'; ta.dispatchEvent(new P.w.Event('input', { bubbles: true })); ta.setSelectionRange(2, 6);
+  srv.release(); await settle(120);
+  assert.ok(pedidoCard(P).textContent.includes('Entregado') && pedidoCard(P).textContent.includes('Motivo del cliente'), 'the card now shows the facts');
+  assert.equal(P.host().querySelector('textarea'), ta, 'the SAME note node (the form was not repainted)');
+  assert.equal(P.host().querySelector('.dform'), form, 'the SAME form node');
+  assert.equal(P.w.document.activeElement, ta, 'focus kept');
+  assert.deepEqual([ta.value, ta.selectionStart, ta.selectionEnd], ['Hola mundo', 2, 6], 'value and selection kept');
+});
