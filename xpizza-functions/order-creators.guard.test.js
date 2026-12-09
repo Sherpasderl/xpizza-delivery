@@ -34,9 +34,41 @@ const fields = new Map();
 // written that way would escape check A until B4b lands.
 for (const w of census.writes) { assert.strictEqual(w.key.split('#').length, 4, `write key ${w.key} is exactly file#fn#field#how`); const [file, fn, field] = w.key.split('#'); const s = `${file}#${fn}`; if (!fields.has(s)) fields.set(s, new Set()); fields.get(s).add(field); }
 const creators = [...fields].filter(([, f]) => f.has('order_id') || f.has('created_at')).map(([s]) => s).sort();
-assert.deepStrictEqual(creators, ['xpizza-functions/index.js#chargeOnlineApp.all', 'xpizza-functions/index.js#createOrderApp.all'], `creation sinks: ${creators.join(', ')}`);
-for (const c of creators) assert.ok(fields.get(c).has('restaurant_id'), `${c} writes restaurant_id`);
-ok('A: the R3 write inventory\'s creation sinks are exactly createOrder + chargeOnlineOrder, each writing restaurant_id');
+assert.deepStrictEqual(creators, ['xpizza-functions/index.js#chargeOnlineApp.all', 'xpizza-functions/index.js#createOrderApp.all', 'xpizza-functions/pixelpay-hosted-charge.js#acquireHostedAttempt'], `creation sinks: ${creators.join(', ')}`);
+// the hosted create sink writes no restaurant_id key of its own: it persists chargeOnlineApp's record, whose restaurant_id is check B's
+// binding — A2 proves the spread carries it untouched (no override, no other source)
+const HOSTED_SINK = 'xpizza-functions/pixelpay-hosted-charge.js#acquireHostedAttempt';
+for (const c of creators) if (c !== HOSTED_SINK) assert.ok(fields.get(c).has('restaurant_id'), `${c} writes restaurant_id`);
+ok('A: the R3 write inventory\'s creation sinks are exactly createOrder + chargeOnlineOrder + the hosted create sink, each writing restaurant_id');
+
+// ── A2: the hosted create sink (payouts one-clock, advisor 12-09) persists chargeOnlineApp's record — the CAS create branch of
+// acquireHostedAttempt returns EXACTLY { ...pendingOrderRecord, created_at, active_attempt_id, payment_fingerprint }. The record
+// (index.js chargeOnlineApp.all: order_id + restaurant_id: restaurantId, check B) is never re-sourced: no other key, no other spread.
+const HOSTED_KEYS = ['created_at', 'active_attempt_id', 'payment_fingerprint'];
+function checkHostedCreate(src) {
+  const errs = [];
+  const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'script', allowHashBang: true, allowReturnOutsideFunction: true });
+  let fn = null;
+  walk(ast, (nd) => { if (nd.type === 'FunctionDeclaration' && nd.id && nd.id.name === 'acquireHostedAttempt') fn = nd; });
+  if (!fn) return ['acquireHostedAttempt: not found'];
+  const rets = [];
+  walk(fn.body, (nd) => {
+    if (nd.type === 'ReturnStatement' && nd.argument && nd.argument.type === 'ObjectExpression'
+      && nd.argument.properties.some((p) => p.type === 'SpreadElement' && p.argument.type === 'Identifier' && p.argument.name === 'pendingOrderRecord')) rets.push(nd.argument);
+  });
+  if (rets.length !== 1) return [`acquireHostedAttempt: ${rets.length} returns spread pendingOrderRecord (want exactly 1, the create branch)`];
+  const [head, ...rest] = rets[0].properties;
+  if (!(head.type === 'SpreadElement' && head.argument.name === 'pendingOrderRecord')) errs.push('the create return does not START with ...pendingOrderRecord');
+  const keys = rest.map((p) => (p.type === 'Property' && !p.computed && p.key ? (p.key.name || p.key.value) : `<${p.type}>`));
+  if (JSON.stringify(keys) !== JSON.stringify(HOSTED_KEYS)) errs.push(`the create return overrides [${keys.join(', ')}], want exactly [${HOSTED_KEYS.join(', ')}]`);
+  return errs;
+}
+const HOSTED_SRC = fs.readFileSync(path.join(__dirname, 'pixelpay-hosted-charge.js'), 'utf8');
+assert.deepStrictEqual(checkHostedCreate(HOSTED_SRC), [], '🔴 A2: the hosted create sink persists chargeOnlineApp\'s record + only created_at / active_attempt_id / payment_fingerprint');
+{ const HNEG = HOSTED_SRC.split('created_at: now, active_attempt_id: decided.newAaid,').join("created_at: now, restaurant_id: 'x', active_attempt_id: decided.newAaid,");
+  assert.notStrictEqual(HNEG, HOSTED_SRC, 'A2 negative applied');
+  assert.ok(checkHostedCreate(HNEG).length > 0, 'A2 negative (restaurant_id overridden in the create return) must FAIL'); }
+ok('A2: the hosted create sink returns exactly { ...pendingOrderRecord, created_at, active_attempt_id, payment_fingerprint } (NEG: a restaurant_id override FAILS)');
 
 // ── B: the persisted value, per handler ──
 function walk(node, fn, parent = null) {

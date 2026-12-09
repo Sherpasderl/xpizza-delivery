@@ -54195,5 +54195,18 @@
    "catalog/d4b-bindings.test.js"
   ],
   "kills_with": "🔴 OC-DELTA-STRICT: proof"
+ },
+ {
+  "id": "oc-hosted-sink-rid",
+  "slice": "payouts-oneclock",
+  "label": "the hosted create sink re-sources restaurant_id in its create return",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "created_at: now, active_attempt_id: decided.newAaid,",
+  "to": "created_at: now, restaurant_id: 'x_pizza', active_attempt_id: decided.newAaid,",
+  "command": [
+   "node",
+   "order-creators.guard.test.js"
+  ],
+  "kills_with": "🔴 A2: the hosted create sink"
  }
 ]

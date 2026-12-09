@@ -9494,7 +9494,8 @@
     "xpizza-functions/addproduct-wiring.guard.test.js",
     "xpizza-functions/delivery/envlim-callers.guard.test.js",
     "xpizza-functions/extras-wiring.guard.test.js",
-    "xpizza-functions/ledger-writes.guard.test.js"
+    "xpizza-functions/ledger-writes.guard.test.js",
+    "xpizza-functions/order-creators.guard.test.js"
    ]
   },
   "pixelpay-hosted-webhook.js": {
