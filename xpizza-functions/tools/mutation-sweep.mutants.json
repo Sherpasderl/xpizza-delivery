@@ -54143,5 +54143,57 @@
    "_honest-rtdb-model.test.js"
   ],
   "kills_with": "🔴 HRM-TWO-CLOCKS"
+ },
+ {
+  "id": "oc-delta-anyclock",
+  "slice": "payouts-oneclock",
+  "label": "the one-clock delta maps ANY created_at (drops the === now gate)",
+  "file": "catalog/_hosted-claim-delta.js",
+  "from": "  if (!o || typeof o !== 'object' || o.created_at !== now) return false;",
+  "to": "  if (!o || typeof o !== 'object' || o.created_at === undefined) return false;",
+  "command": [
+   "node",
+   "catalog/d4b-bindings.test.js"
+  ],
+  "kills_with": "🔴 OC-DELTA-STRICT: a second clock"
+ },
+ {
+  "id": "oc-delta-widen-tree",
+  "slice": "payouts-oneclock",
+  "label": "the tree-form one-clock delta also drops a second field",
+  "file": "catalog/_hosted-claim-delta.js",
+  "from": "      const { created_at: _c, ...rest } = o;",
+  "to": "      const { created_at: _c, payment_fingerprint: _w, ...rest } = o;",
+  "command": [
+   "node",
+   "catalog/d4b-bindings.test.js"
+  ],
+  "kills_with": "🔴 OC-DELTA-STRICT: tree form drops ONLY created_at"
+ },
+ {
+  "id": "oc-delta-widen-writes",
+  "slice": "payouts-oneclock",
+  "label": "the writes-form one-clock delta also rewrites a second field of the baseline",
+  "file": "catalog/_hosted-claim-delta.js",
+  "from": "      be.value.created_at = now;\n",
+  "to": "      be.value.created_at = now; delete be.value.payment_fingerprint;\n",
+  "command": [
+   "node",
+   "catalog/d4b-bindings.test.js"
+  ],
+  "kills_with": "🔴 OC-DELTA-STRICT: writes form maps ONLY"
+ },
+ {
+  "id": "oc-delta-noproof",
+  "slice": "payouts-oneclock",
+  "label": "the one-clock delta skips its proof (created_at === the attempt hosted_created_at)",
+  "file": "catalog/_hosted-claim-delta.js",
+  "from": "  if (!attempt || attempt.hosted_created_at !== now) throw",
+  "to": "  if (false) throw",
+  "command": [
+   "node",
+   "catalog/d4b-bindings.test.js"
+  ],
+  "kills_with": "🔴 OC-DELTA-STRICT: proof"
  }
 ]
