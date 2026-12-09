@@ -50802,5 +50802,35 @@
   "kills_with": [
    "C9-21: a guest is never confirmed"
   ]
+ },
+ {
+  "id": "sdkcheck-01",
+  "slice": "sdkcheck",
+  "label": "Codex #776: the check prints a fragment of the config value",
+  "file": "tools/sdk-config-check.js",
+  "from": "    out.write(`${v.line}\\n`);",
+  "to": "    out.write(`${v.line}${buf ? ` ${buf.toString('utf8').slice(60, 68)}` : ''}\\n`);",
+  "command": [
+   "node",
+   "tools/sdk-config-check.test.js"
+  ],
+  "kills_with": [
+   "SCC-4: no value, key or fragment in any output"
+  ]
+ },
+ {
+  "id": "sdkcheck-02",
+  "slice": "sdkcheck",
+  "label": "Codex #776: the project pin is not enforced",
+  "file": "tools/sdk-config-check.js",
+  "from": "const argRefusal = (argv) => (argv.length === 2 && argv[0] === '--project' && argv[1] === PROJECT ? null",
+  "to": "const argRefusal = (argv) => (true ? null",
+  "command": [
+   "node",
+   "tools/sdk-config-check.test.js"
+  ],
+  "kills_with": [
+   "SCC-5: only --project xpizza-delivery is accepted"
+  ]
  }
 ]
