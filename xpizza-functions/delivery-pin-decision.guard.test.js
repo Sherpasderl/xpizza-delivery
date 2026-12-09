@@ -49,16 +49,18 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
   // node ledger_settings/payees/log .indexOn ["payee","rid"] (proof: D4c-grill/NOTE-payouts-s11-fold-rules-pin.diff); 2e re-proves at compose.
   // REPLACED (3a payouts S8b, r5 §8 / Codex #613-6): the S11 FINAL blobs (fff47833 / 01beec61 / 6611fdc5) + ONLY the index-only node
   // ledger/payout/fiscal_queue .indexOn ["tried_at"] (proof: D4c-grill/NOTE-payouts-s8b-rules-pin.diff); 2e re-proves at compose.
+  // REPLACED (3a payouts S10, the attribution lock commit): the S8b FINAL blobs (ad812ed2 / b5b97204 / 36b03b15) + ONLY the
+  // orders/{id}/delivered_by_uid .validate lock (proof: D4c-grill/NOTE-payouts-s10-rules-pin.diff part 1); 2e re-proves at compose.
+  // REPLACED (3a payouts S10 itself): the lock blobs + ONLY the server-only disputes/* + dispute_uploads/* nodes (.read/.write false,
+  // .indexOn) (proof: D4c-grill/NOTE-payouts-s10-rules-pin.diff part 2); 2e re-proves at compose.
   const B7_RULES = {
-    // REPLACED (asm17, 2e): the asm17 composition (3a S11 + S8b index-only nodes over asm16) + G6 S2 (5f): the five server-only audit
-    // nodes (admin_audit, admin_audit_outbox, admin_audit_last, admin_audit_done, restaurants/$rid/audit_keys) + G7a A0 (5f, composed
-    // on S2): the two server-only nodes id_claims and id_claims_meta. Proven the PURE merge-file(ours 77389612a, base S2 13a55a2ed = the
-    // true merge-base, A0 0ba19b623) == staged: D4c-grill/asm17-assembly/proofs/rules-asm17-A0.json (S2 step: rules-asm17-S2.json);
-    // the narrow files equal tools/f2-narrow-rules.js --write. The asm17-S2 blobs (2e680685 / 675107f0 / 3782060b) and A0's LANE blobs
-    // (3292450d / e9375052 / 574fbb78) are retired.
-    'xpizza-reference/database.rules.json': 'a728a06c6cb002e0d488a6f1553b82984509946f',
-    'xpizza-reference/f2-narrow/N-full.rules.json': '98bc9f1f4f66796f2f349e3dc4608e07867e64e8',
-    'xpizza-reference/f2-narrow/N-human.rules.json': '5b1239aa1a4b9f68053f48cc8edbfcf8f20f2c8a',
+    // REPLACED (asm18, 2e): the asm17 composition (below in git history) + PAYOUTS S7–S10 / one-clock (3a, ace46d42b: the payout-batch,
+    // dispute and orders/*/delivered_by_uid lock nodes). Proven the PURE merge-file(ours a46ba207c, base b3f537c57 = the true merge-base,
+    // 3a ace46d42b) == staged: D4c-grill/asm18-assembly/proofs/rules-asm18-3a.json; the narrow files equal tools/f2-narrow-rules.js --write.
+    // The asm17 blobs (a728a06c / 98bc9f1f / 5b1239aa) and 3a's LANE blobs (bdd83637 / d2b5cf78 / 6907d288) are retired.
+    'xpizza-reference/database.rules.json': 'f205b839930de89188e207ca44d3f108ef28c998',
+    'xpizza-reference/f2-narrow/N-full.rules.json': 'acf9f81197200411ff9f4468518b5b51924da141',
+    'xpizza-reference/f2-narrow/N-human.rules.json': 'b868d509b436d8fd0e01990f41ebfd4493706224',
   };
   for (const f of ['xpizza-reference/database.rules.json', 'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']) {
     const base = cp.execFileSync('git', ['show', `${BASE}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });

@@ -29,7 +29,9 @@ const FAMILIES = Object.freeze({
 const ACCOUNTS = new Set(['processor_receivable', 'restaurant_payable', 'delivery_revenue', 'tip_liability', 'commission_revenue', 'isv_payable',
   'customer_refund_suspense', 'delivery_promo_expense', 'tip_loss', 'bank',
   // PAYOUTS S3 (advisor 11-28 A): Sherpa-app cash — the driver holds it after delivery, then Central receives it
-  'cash_with_driver', 'cash_at_sherpa']);
+  'cash_with_driver', 'cash_at_sherpa',
+  // PAYOUTS S10 (PLAN-payouts-s10-FINAL §2.9): a won dispute's credit is Sherpa's expense — Dr dispute_expense_sherpa / Cr restaurant_payable
+  'dispute_expense_sherpa']);
 const KEY_SAFE = /^[A-Za-z0-9_-]{1,128}$/;
 const BODY_KEYS = new Set(['family', 'payee_id', 'rid', 'order_id', 'recognized_at', 'lines', 'zero_balance', 'links', 'source_ref']);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);

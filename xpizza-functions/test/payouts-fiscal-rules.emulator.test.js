@@ -13,6 +13,9 @@
  *       driver completes it (the REAL batch), then the dispatcher overwrites delivered_at with the original (NC-ALLOC-ORDER)
  *   R5  orders/{id}/created_at: a dispatcher may edit it (the reason the ledger keys on the FROZEN snapshot time: CREATED-AT-EDIT);
  *       a customer, a driver and a kitchen account may not
+ *   R8  (owner 12-08 «a branch never changes company») the payee record revisions, the payee map log and the payout tree are SERVER-ONLY:
+ *       a brand owner and a dispatcher can neither read nor write them — the owner CLI (Admin SDK) is the only writer, so its for-life
+ *       refusals (payee-map planEntry onboard_as_new_restaurant, payee-record planRev rtn_change_onboard_as_new) cannot be bypassed
  * Run: npm run test:payouts-fiscal-rules
  */
 require('./_emulator-required')('database');
@@ -23,7 +26,7 @@ const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@fir
 
 const RULES = fs.readFileSync(path.join(__dirname, '..', '..', 'xpizza-reference', 'database.rules.json'), 'utf8');
 const DISP = 'u_tbfisdisp0000000000000'; const CUST = 'u_tbfiscust0000000000000'; const DRV = 'u_tbfisdrv00000000000000'; const KIT = 'u_tbfiskit00000000000000';
-const RID = 'tb_rest_fis';
+const RID = 'tb_rest_fis'; const OWN = 'u_tbfisown00000000000000';
 const T = 1797000000000;
 
 (async () => {
@@ -84,6 +87,26 @@ const T = 1797000000000;
   const after = await asAdmin(async (db) => (await db.ref('orders/tb_route').get()).val());
   if (!(after && after.status === 'delivered' && after.delivered_by_driver_uid === DRV && after.delivered_at === T + 1800000)) throw new Error('🔴 R7: the re-created order did not end delivered by the driver at the original time');
   console.log(`  ok ${++n} R7: the re-created order ends delivered, by the assigned driver, at the original time`);
+
+  // ═══ R8 (owner 12-08) ═══ server-only payee + payout nodes: a brand owner and a dispatcher, read AND write, each refused
+  {
+    const REV = 'ledger_settings/payees/records/p_xpizza/revs/r000001'; const LOG = 'ledger_settings/payees/log/e000001'; const PAY = 'ledger/payout/live_from/p_xpizza';
+    await asAdmin(async (db) => {
+      await db.ref('brand_members/x_pizza/owners/' + OWN).set({ granted_at: 1, granted_by: 'cli:op' });   // a REAL brand owner (the roster shape)
+      await db.ref(REV).set({ razon_social: 'Pizzas S.A.', rtn: '08011999123456', address: 'Col. Centro', billing_email: 'pagos@x.hn', bank: { bank_name: 'BAC', account_type: 'ahorro', account_number: '000123456789', holder: 'X' }, recorded_at: T, actor: 'owner@example.com' });
+      await db.ref(LOG).set({ rid: 'x_pizza', payee: 'p_xpizza', from: T + 3600000, recorded_at: T, actor: 'owner@example.com' });
+      await db.ref(PAY).set(T);
+    });
+    const own = env.authenticatedContext(OWN).database();
+    for (const [who, db] of [['a brand owner', own], ['a dispatcher', disp]]) {
+      await no(`R8: ${who} cannot READ a payee record revision`, db.ref(REV).once('value'));
+      await no(`R8: ${who} cannot WRITE a payee record revision (a new RTN)`, db.ref('ledger_settings/payees/records/p_xpizza/revs/r000002').set({ rtn: '08011999654321' }));
+      await no(`R8: ${who} cannot READ the payee map log`, db.ref(LOG).once('value'));
+      await no(`R8: ${who} cannot WRITE a payee map entry (a branch to another company)`, db.ref('ledger_settings/payees/log/e000002').set({ rid: 'x_pizza', payee: 'p_other', from: T + 7200000 }));
+      await no(`R8: ${who} cannot READ the payout tree`, db.ref(PAY).once('value'));
+      await no(`R8: ${who} cannot WRITE the payout tree`, db.ref(PAY).set(T + 1));
+    }
+  }
 
   // ═══ A1 NC-ALLOC-ORDER — STATE TRANSFER under the canonical rules (Codex #625 → #630, advisor ruling: THE proof of the allocation order) ═══
   // The emulator runs on the REAL server clock, and two server guarantees need SIMULATED time: S2's payee appender takes an entry only after

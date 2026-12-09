@@ -14,7 +14,7 @@ const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
 // (payouts-s3, payouts-s5 and payouts-s11 are declared before the INNER layers they landed after: each ONE hunk is a pure insertion, so it is a HUNK — and every HUNK layer
 // precedes the INNER tail; its line sits after every older index.js hunk and before v6-pin's, so the per-file diff order still holds)
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1']);
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1', 'payouts-s10', 'payouts-oneclock']);
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -118,14 +118,14 @@ const HUNKS = Object.freeze([
   "layer": "payouts-s5",
   "label": "PAYOUTS S5 (+ S8b): the weekly seal's scheduled export and, on the next line, the fiscal issue worker's (after the S3 evidence exports and their blank line)",
   "file": "index.js",
-  "now": "exports.payoutSealRun = require('./payouts/seal-function').payoutSealRun;   // PAYOUTS S5: the weekly seal (payouts/seal-function.js)\nexports.payoutFiscalIssue = require('./payouts/fiscal-function').payoutFiscalIssue;   // PAYOUTS S8b: the fiscal issue worker (payouts/fiscal-function.js; inert until S8c)\n",
+  "now": "exports.payoutSealRun = require('./payouts/seal-function').payoutSealRun;   // PAYOUTS S5: the weekly seal (payouts/seal-function.js)\nexports.payoutFiscalIssue = require('./payouts/fiscal-function').payoutFiscalIssue;   // PAYOUTS S8b: the fiscal issue worker (payouts/fiscal-function.js; inert until S8c)\nexports.payoutHeldReminder = require('./payouts/held-reminder-function').payoutHeldReminder;   // PAYOUTS S7 §2.7: the daily held/confirming batch reminder (payouts/held-reminder-function.js)\n",
   "was": ""
  },
  {
   "layer": "payouts-s11",
   "label": "PAYOUTS S11 (+ S8b getFiscalDoc): the portal Pagos read exports (ONE index.js line after clearTrackerMirrorOnDone — its own diff hunk, never adjacent to the S3 / S5 lines)",
   "file": "index.js",
-  "now": "const PAGOS = require('./payouts/pagos-functions'); exports.pagosAccess = PAGOS.pagosAccess; exports.getPagos = PAGOS.getPagos; exports.getStatement = PAGOS.getStatement; exports.getStatementOrders = PAGOS.getStatementOrders; exports.getPagosOrder = PAGOS.getPagosOrder; exports.getFiscalDoc = PAGOS.getFiscalDoc;   // PAYOUTS S11 + S8b: the portal Pagos reads (payouts/pagos-functions.js)\n",
+  "now": "const PAGOS = require('./payouts/pagos-functions'); exports.pagosAccess = PAGOS.pagosAccess; exports.getPagos = PAGOS.getPagos; exports.getStatement = PAGOS.getStatement; exports.getStatementOrders = PAGOS.getStatementOrders; exports.getPagosOrder = PAGOS.getPagosOrder; exports.getFiscalDoc = PAGOS.getFiscalDoc;   // PAYOUTS S11 + S8b: the portal Pagos reads (payouts/pagos-functions.js)\n// PAYOUTS S10 (PLAN-payouts-s10-FINAL): the disputes endpoints + the 10-min worker (payouts/dispute-functions.js; deploy AFTER the rules)\nconst DISPUTES = require('./payouts/dispute-functions').makeDisputeHandlers({ checkRateLimit }); const DISPUTE_OPTS = require('./payouts/dispute-functions').OPTS;\nexports.openDispute = onRequest(DISPUTE_OPTS, DISPUTES.openDispute);\nexports.disputePhotoStart = onRequest(DISPUTE_OPTS, DISPUTES.disputePhotoStart);\nexports.getDisputeMine = onRequest(DISPUTE_OPTS, DISPUTES.getDisputeMine);\nexports.decideDispute = onRequest(DISPUTE_OPTS, DISPUTES.decideDispute);\nexports.getDisputes = onRequest(DISPUTE_OPTS, DISPUTES.getDisputes);\nexports.getDisputeEvidence = onRequest(DISPUTE_OPTS, DISPUTES.getDisputeEvidence);\nexports.payoutDisputeWorker = require('./payouts/dispute-functions').payoutDisputeWorker;   // PAYOUTS S10: the disputes worker (repair, SLA, poster, photo sweep)\n",
   "was": ""
  },
  {
@@ -184,6 +184,13 @@ const HUNKS = Object.freeze([
 // Each swap is framed '\n<line>\n', so a less-indented twin line never matches inside a longer one.
 const INNER = Object.freeze([
  {
+  "layer": "payouts-oneclock",
+  "label": "pixelpay-hosted-charge.js:99 — PAYOUTS one-clock (Codex #774 P2-2): the create's clock seam (clock = Date.now)",
+  "file": "pixelpay-hosted-charge.js",
+  "now": "\nasync function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint, now, cartBlocked = [], genId = genAttemptId, genTok = genPollToken, canonicalFp = null, refuseFresh = false, controlRefuseFresh = false, menuRefuseFresh = false, choiceRefuseFresh = false, extrasRefuseFresh = null, textBinding = null, incomingTip = 0, payerRefuseFresh = false, reuseGuard = null, ledgerSnap = null, clock = Date.now) {\n",
+  "was": "\nasync function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint, now, cartBlocked = [], genId = genAttemptId, genTok = genPollToken, canonicalFp = null, refuseFresh = false, controlRefuseFresh = false, menuRefuseFresh = false, choiceRefuseFresh = false, extrasRefuseFresh = null, textBinding = null, incomingTip = 0, payerRefuseFresh = false, reuseGuard = null, ledgerSnap = null) {\n"
+ },
+ {
   "layer": "rtdb-gate",
   "label": "pixelpay-hosted-charge.js:104 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
   "file": "pixelpay-hosted-charge.js",
@@ -196,6 +203,20 @@ const INNER = Object.freeze([
   "file": "pixelpay-hosted-charge.js",
   "now": "\n      const att = (await require('./lib/rtdb-gate').afterGets(db.ref(`payment_attempts/${order.active_attempt_id}`), (r) => r.once('value'))).val();\n",
   "was": "\n      const att = (await db.ref(`payment_attempts/${order.active_attempt_id}`).once('value')).val();\n"
+ },
+ {
+  "layer": "payouts-oneclock",
+  "label": "pixelpay-hosted-charge.js:170 — PAYOUTS one-clock (advisor 12-08/12-09, Codex #774 P2-2, NOTE-payouts-hosted-one-clock-reader-proof): the hosted create stores the clock sampled inside the create updater, never the server sentinel nor the request nowTs",
+  "file": "pixelpay-hosted-charge.js",
+  "now": "\n        // ONE CLOCK (payouts, advisor 12-08/12-09; NOTE-payouts-hosted-created-at-two-clocks; Codex #774 P2-2): a CONCRETE created_at sampled\n        // HERE, inside the create updater — never the server sentinel (the SDK sends the raw node, the server would stamp ITS arrival time, but\n        // hands back the LOCAL estimate, which withCommittedCreatedAt freezes into the ledger snapshot) and never the request's nowTs (the awaited\n        // work before this CAS would move the ledger day / rate / payee). Every reader takes the COMMITTED value: the order's created_at = the\n        // frozen snapshot's = the attempt's hosted_created_at; the gap to the commit is this updater's own run.\n        return { ...pendingOrderRecord, created_at: clock(), active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };\n",
+  "was": "\n        return { ...pendingOrderRecord, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };\n"
+ },
+ {
+  "layer": "payouts-oneclock",
+  "label": "pixelpay-hosted-charge.js:234 — PAYOUTS one-clock (Codex #774 P2-2): a create's attempt is timed by the COMMITTED order",
+  "file": "pixelpay-hosted-charge.js",
+  "now": "\n          hosted_created_at: decided.kind === 'create' ? committed.created_at : now,   // a create's attempt is timed by the COMMITTED order (one clock); install / recover / rotate: the attempt's own time\n",
+  "was": "\n          hosted_created_at: now,\n"
  },
  {
   "layer": "rtdb-gate",

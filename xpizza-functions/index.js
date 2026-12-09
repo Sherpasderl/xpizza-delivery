@@ -4802,6 +4802,7 @@ exports.recordCashHandoff = require('./payouts/functions').recordCashHandoff; ex
 
 exports.payoutSealRun = require('./payouts/seal-function').payoutSealRun;   // PAYOUTS S5: the weekly seal (payouts/seal-function.js)
 exports.payoutFiscalIssue = require('./payouts/fiscal-function').payoutFiscalIssue;   // PAYOUTS S8b: the fiscal issue worker (payouts/fiscal-function.js; inert until S8c)
+exports.payoutHeldReminder = require('./payouts/held-reminder-function').payoutHeldReminder;   // PAYOUTS S7 §2.7: the daily held/confirming batch reminder (payouts/held-reminder-function.js)
 // clearTrackerMirrorOnDone (Phase A) — when an order leaves 'out_for_delivery' (delivered/cancelled/etc.),
 // null its public tracking node's live-driver fields so no stale location lingers (privacy + hygiene). The
 // ingest mirror only WRITES while out_for_delivery; this is the paired CLEAR. Idempotent, best-effort.
@@ -4832,6 +4833,15 @@ exports.clearTrackerMirrorOnDone = onValueWritten(
   }
 );
 const PAGOS = require('./payouts/pagos-functions'); exports.pagosAccess = PAGOS.pagosAccess; exports.getPagos = PAGOS.getPagos; exports.getStatement = PAGOS.getStatement; exports.getStatementOrders = PAGOS.getStatementOrders; exports.getPagosOrder = PAGOS.getPagosOrder; exports.getFiscalDoc = PAGOS.getFiscalDoc;   // PAYOUTS S11 + S8b: the portal Pagos reads (payouts/pagos-functions.js)
+// PAYOUTS S10 (PLAN-payouts-s10-FINAL): the disputes endpoints + the 10-min worker (payouts/dispute-functions.js; deploy AFTER the rules)
+const DISPUTES = require('./payouts/dispute-functions').makeDisputeHandlers({ checkRateLimit }); const DISPUTE_OPTS = require('./payouts/dispute-functions').OPTS;
+exports.openDispute = onRequest(DISPUTE_OPTS, DISPUTES.openDispute);
+exports.disputePhotoStart = onRequest(DISPUTE_OPTS, DISPUTES.disputePhotoStart);
+exports.getDisputeMine = onRequest(DISPUTE_OPTS, DISPUTES.getDisputeMine);
+exports.decideDispute = onRequest(DISPUTE_OPTS, DISPUTES.decideDispute);
+exports.getDisputes = onRequest(DISPUTE_OPTS, DISPUTES.getDisputes);
+exports.getDisputeEvidence = onRequest(DISPUTE_OPTS, DISPUTES.getDisputeEvidence);
+exports.payoutDisputeWorker = require('./payouts/dispute-functions').payoutDisputeWorker;   // PAYOUTS S10: the disputes worker (repair, SLA, poster, photo sweep)
 
 // deleteTasksOnOrderTerminal (RTDB egress Stage 1 — /tasks retention). When an order first enters a DELIVERED or
 // COMPLETED status, delete its two operational task rows in real time. /tasks had no retention → 438 bloated keys

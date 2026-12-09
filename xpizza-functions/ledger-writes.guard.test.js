@@ -18,7 +18,7 @@ const files = execFileSync('git', ['ls-files', '*.js'], { cwd: __dirname, encodi
 const LEDGER_RE = /['"`]ledger(?:_alloc|_settings|\/)|\bledger: (?:ledgerSnap|require\('[./]*ledger\/alloc-snapshot'\))|allocPath\(/g;
 const ALLOW = {   // file → reviewed sites (S1)
   'ledger/alloc-snapshot.js': 1,          // allocPath's own definition
-  'ledger/rebuild.js': 12,                // S5: the nightly rebuild — reads ledger_alloc / ledger/open / ledger/orders leaves / ledger/run; the per-order patch (projection | stale_hold) below
+  'ledger/rebuild.js': 13,                // S5: the nightly rebuild — reads ledger_alloc / ledger/open / ledger/orders leaves / ledger/run; the per-order patch (projection | stale_hold) below; U2 field 4 (12-08): frozenSnapshotOf READS ledger_alloc/{id} (the Pagos read path, no write)
   'ledger/commission-rate.js': 1,         // S4: the commission setting's NODE constant (read by the nightly job; written only by the owner CLI below)
   'index.js': 5,                          // cash held + cash ASAP (allocPath) + the hosted acquire argument; V-6: each cash site also READS the snapshot it just built back out of its own update map (allocPath as the map key) to hand it to the PIN issue — no extra ledger write
   'delivery-pin.js': 1,                   // V-6: frozenSnapshot READS ledger_alloc/{orderId} (the cash order's frozen snapshot, by the ledger's own precedence) for the PIN decision; never a write
@@ -36,12 +36,18 @@ const ALLOW = {   // file → reviewed sites (S1)
   // ledger/orders (projection + the computed_at window scan), ledger/run (today + tomorrow, twice: precondition and stability),
   // ledger/bac_imports and S4's order claims (BAC_CLAIMS, until the rebase onto S4 makes it require('./bac').CLAIMS)
   'ledger/seal-run.js': 9,
+  // PAYOUTS S7 §2.7 (Codex #679 P2, advisor Option A): the held reminder's ROOT constant 'ledger/payout' — it READS live_from keys + each
+  // pay/{payee}/state/active; its ONLY write is the create-once owner alert on dispatcher_alerts (pay-core alert), never the ledger
+  'payouts/held-reminder.js': 1,
   'payouts/pagos-core.js': 1,             // PAYOUTS S11 (PLAN-payouts-s11 r3): the ROOT constant 'ledger/payout' — the Pagos reads READ the chain + the committed bundle only; never a write
   // PAYOUTS S8b (PLAN-payouts-s8b r5 §5; #621 fold): the shared verified-bundle reader's ROOT constant (READS the chain + bundles only), and
   // the fiscal worker's ROOT constant; the worker writes ONLY ledger/payout/{fiscal_queue, fiscal_pub, fiscal_rr, fiscal_lease}, each through
   // ONE fenced transaction on that node (the lease incarnation, Codex #621-3)
   'ledger/bundle-verify.js': 1,
   'payouts/fiscal-worker.js': 1,
+  // PAYOUTS S7 (PLAN-payouts-s7-FINAL §2.1): the pay ROOT constant 'ledger/payout/pay' + its header comment; every write is ONE fenced
+  // transaction on ledger/payout/pay/{payee}/state, or an op through ops.createOp (the disbursement writer is tools/payout-pay-core.js)
+  'payouts/pay-core.js': 2,
 };
 const found = {};
 for (const f of files) {

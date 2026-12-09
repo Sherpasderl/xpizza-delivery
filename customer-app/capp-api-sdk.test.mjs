@@ -967,7 +967,49 @@ test('SDK-RIG-PIN (#557-9): the SDK rig\'s server closure = asm15 (every module 
   // it is allowed ONLY at asm16's final blob (2e/asm16 cb895797a). Any other blob of it, or of any module, stays red.
   // + ONE exact S8b-L blob (advisor 12-05): payments/sdk/finish.js at 0fc2e0cd8 — the SDK record's frozen snapshot carries the priced lines
   // (v2); test:s8bl-parity proves the SDK path byte-equal to the base f5580bbe8 apart from v2 + lines. Any other blob of it stays red.
-  const KNOWN = { '_honest-rtdb-model.js': 'e56b300d45ced0aaf80649ba39cd3f55df6fb9b4', 'payments/sdk/finish.js': '3a4a144b9a1250c6f32d02e6dfbd28ae9ea2a9d4' };
+  // REPLACED (3a payouts S10, advisor-approved honest-model commit): _honest-rtdb-model.js at its limitToLast blob — limitToLast on an
+  // orderByChild query + a second limit refused, proven against the RTDB emulator (test:honest-model-ltl); the rig's own queries are unchanged.
+  // REPLACED (3a payouts one-clock, advisor 12-09): its one-clock blob — the ONLY change is an OPTIONAL local-clock hook for a transaction's
+  // returned snapshot; SDK-RIG-ONECLOCK below PROVES the rig never sets it and that without it the model is byte-identical to the S10 blob.
+  const KNOWN = { '_honest-rtdb-model.js': 'e03bc62cfa5f49da6115c6d6e615e60c0e6734a7', 'payments/sdk/finish.js': '3a4a144b9a1250c6f32d02e6dfbd28ae9ea2a9d4' };
   const diff = mods.filter((m) => { const h = blob('HEAD', `xpizza-functions/${m}`); return !h || (h !== blob('0bccdef54199463c9858eea4d8cf3a4a47becf5c', `xpizza-functions/${m}`) && h !== KNOWN[m]); });
   assert.deepEqual(diff, [], '🔴 SDK-RIG-PIN: a rig server module differs from asm15 (and from its one known asm16 blob)');
+});
+
+// SDK-RIG-ONECLOCK (3a payouts one-clock, advisor 12-09): the proof behind SDK-RIG-PIN's one-clock model blob, as a cell. (1) No rig
+// source names the local-clock hook (the token is built at run time, so this cell's own text never matches); (2) WITHOUT the hook the
+// new model and the S10 blob it replaced (64eccab78) run one sentinel / transaction / increment / abort / multi-path script to
+// BYTE-IDENTICAL results and trees; (3) non-vacuity: WITH the hook the new model's transaction snapshot differs from the stored value.
+test('SDK-RIG-ONECLOCK: the rig never sets the local-clock hook; without it the one-clock model = the S10 blob byte for byte', async () => {
+  const { execFileSync } = require('node:child_process');
+  const fsx = require('node:fs'); const pathx = require('node:path'); const Mod = require('node:module');
+  const R = new URL('..', import.meta.url).pathname; const HOOK = ['local', 'Now'].join('');
+  for (const f of ['customer-app/test/real-sdk-server.mjs', 'customer-app/capp-api-sdk.test.mjs']) {
+    const src = fsx.readFileSync(pathx.join(R, f), 'utf8');
+    assert.ok(/makeHonestDb\(/.test(src), `premise: ${f} builds the rig's honest model`);
+    assert.ok(!src.includes(HOOK), `🔴 SDK-RIG-ONECLOCK: ${f} names the local-clock hook — the rig's model would no longer equal the S10 blob`);
+  }
+  const FN = pathx.join(R, 'xpizza-functions', '_honest-rtdb-model.js');
+  const m = new Mod(FN); m.filename = FN; m.paths = Mod._nodeModulePaths(pathx.dirname(FN));
+  m._compile(execFileSync('git', ['show', '64eccab780bc8f35b5d5bebbfca1cf3a24ce35a2'], { cwd: R, encoding: 'utf8' }), FN);
+  const OLD = m.exports.makeHonestDb; const NEW = require(FN).makeHonestDb;
+  assert.notEqual(OLD, NEW, 'premise: two distinct model instances');
+  const SV = { '.sv': 'timestamp' }; const INC = (n) => ({ '.sv': { increment: n } });
+  const script = async (mk) => {
+    let t = 1000; const db = mk({ c: { n: 5 } }, { now: () => (t += 7) }); const out = [];
+    await db.ref('a').set({ at: SV, k: 1 });
+    for (const [p, fn] of [['o/1', (cur) => ({ ...(cur || {}), created_at: SV, hits: INC(2) })], ['o/1', (cur) => (cur ? { ...cur, again: SV, hits: INC(1) } : { first: SV })],
+      ['c', (cur) => ({ ...(cur || {}), n: INC(3) })], ['o/1', () => undefined]]) {
+      const r = await db.ref(p).transaction(fn); out.push([p, r.committed, r.snapshot ? r.snapshot.val() : null]);
+    }
+    await db.ref().update({ 'u/1/at': SV, 'u/2': { v: 1 } });
+    out.push((await db.ref('o/1').once()).val(), db.root);
+    return JSON.stringify(out);
+  };
+  const [was, now] = [await script(OLD), await script(NEW)];
+  assert.ok(/"created_at":\d+/.test(was) && /"hits":\d+/.test(was), `premise: the script resolves sentinels and increments (${was.slice(0, 200)})`);
+  assert.equal(now, was, '🔴 SDK-RIG-ONECLOCK: without the hook the one-clock model differs from the S10 blob');
+  const db = NEW({}, { now: () => 2000, [HOOK]: () => 1950 });
+  const r = await db.ref('x').transaction(() => ({ c: SV }));
+  assert.deepEqual([r.snapshot.val().c, db.root.x.c], [1950, 2000], 'non-vacuity: WITH the hook the returned snapshot is the local estimate, the store the server clock');
 });

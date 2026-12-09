@@ -16,7 +16,7 @@ const { createFakeRtdb } = require('../test/d4b-fake-rtdb');
 const { scenarios } = require('../test/d4b-callseq');
 const { REDEMPTION_CONFIG_VERSION } = require('../rewards-redeem-config');
 const { BASE } = require('../tools/a1-inverse');
-const { preExclusiveClaim, prePendingSweep } = require('./_hosted-claim-delta');   // the declared exclusive-claim delta (FINDING-hosted-charge-recover-race)
+const { preExclusiveClaim, prePendingSweep, preOneClock } = require('./_hosted-claim-delta');   // the declared exclusive-claim delta (FINDING-hosted-charge-recover-race)
 const claimDelta = { n: 0 };
 const hosted = require('../pixelpay-hosted-charge');
 const direct = require('../pixelpay-charge');
@@ -61,7 +61,7 @@ const attExpired = { ...attCreated, hosted_expires_at: NOW - 16 * 60000 };   // 
     const mine = await scenarios({ hosted, direct, reserve, REDEMPTION_CONFIG_VERSION });
     const theirs = await scenarios({ ...base, REDEMPTION_CONFIG_VERSION });
     assert.strictEqual(mine.length, theirs.length);
-    for (let i = 0; i < mine.length; i += 1) assert.deepStrictEqual([mine[i][0], preExclusiveClaim(mine[i][0], prePendingSweep(mine[i][0], mine[i][1], claimDelta), claimDelta)], theirs[i], `🔴 ${mine[i][0]} differs from ${BASE}`);
+    for (let i = 0; i < mine.length; i += 1) assert.deepStrictEqual([mine[i][0], preExclusiveClaim(mine[i][0], prePendingSweep(mine[i][0], preOneClock(mine[i][0], mine[i][1], NOW, claimDelta), claimDelta), claimDelta)], theirs[i], `🔴 ${mine[i][0]} differs from ${BASE}`);
     // + the branches d4b's scenarios do not reach, both modules side by side
     const extra = [
       ['direct.reuse', { orders: { o1: { ...ORDER, payment_fingerprint: FP, active_attempt_id: 'att_live' } }, payment_attempts: { att_live: attCreated } }, (m) => (db) => m.direct.acquireOnlineAttempt(db, 'o1', ORDER, FP, gen)],
@@ -77,10 +77,11 @@ const attExpired = { ...attCreated, hosted_expires_at: NOW - 16 * 60000 };   // 
       ['hosted.canonical_unverifiable', { orders: { o1: { ...ORDER, payment_fingerprint: OTHER, fp_format: 'canonical' } } }, (m) => (db) => m.hosted.acquireHostedAttempt(db, 'o1', ORDER, FP, NOW, [], gen, tok, () => ({ ok: false }))],
     ];
     for (const [label, initial, f] of extra) {
-      assert.deepStrictEqual(preExclusiveClaim(label, prePendingSweep(label, await run(initial, f({ hosted, direct, reserve })), claimDelta), claimDelta), await run(initial, f(base)), `🔴 ${label} differs from ${BASE}`);
+      assert.deepStrictEqual(preExclusiveClaim(label, prePendingSweep(label, preOneClock(label, await run(initial, f({ hosted, direct, reserve })), NOW, claimDelta), claimDelta), claimDelta), await run(initial, f(base)), `🔴 ${label} differs from ${BASE}`);
     }
     assert.deepStrictEqual(claimDelta.byLabel, { 'hosted.acquire.create': 1, 'hosted.acquire.no_fp_install': 1, 'hosted.rotate_expired': 1, 'hosted.canonical_ok': 1 },
       `the exclusive-claim delta is PINNED per scenario: exactly one claim transaction on each claiming path (got ${JSON.stringify(claimDelta.byLabel)})`);
+    assert.deepStrictEqual(claimDelta.oneClockByLabel, { 'hosted.acquire.create': 1 }, `the one-clock delta (created_at = the request now, payouts one-clock 12-08) is PINNED: the hosted creates only, never an install / rotate / recover (got ${JSON.stringify(claimDelta.oneClockByLabel)})`);
     assert.deepStrictEqual(claimDelta.pointerByLabel, { 'hosted.acquire.no_fp_install': 1, 'hosted.rotate_expired': 1, 'hosted.canonical_ok': 1 }, `the pointer-time delta (active_attempt_at, Codex #192 P2-2) is PINNED: the installs (no_fp_install, canonical_ok) + the rotation, never a create (got ${JSON.stringify(claimDelta.pointerByLabel)})`);
     assert.deepStrictEqual(claimDelta.rotationAlertByLabel, { 'hosted.rotate_expired': 1 }, `the B3 rotation alert delta is PINNED: exactly one, on the issued rotation (got ${JSON.stringify(claimDelta.rotationAlertByLabel)})`);
     // the reservation lifecycle beyond d4b's four: consumed / held_paid reuse, insufficient, a cash (no expiry) reserve

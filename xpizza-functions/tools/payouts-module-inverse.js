@@ -6,11 +6,13 @@
 // already sees index.js without it through tools/post-asm11-layers (the payouts-s3 / payouts-s5 layers).
 // PAYOUTS S8b-L (3a): the four one-line swaps that hand snapshotOf the order's priced lines (cash held, cash ASAP, the SDK context, the hosted
 // claim) — `now` = the S8b-L line, `was` = the line before it (each line unique on disk)
+// PAYOUTS one-clock (3a, advisor 12-08): the hosted create's `created_at: now` swap in pixelpay-hosted-charge.js — the SAME swap as
+// tools/post-asm11-layers INNER «payouts-oneclock» (now = the one-clock lines, was = the line before it)
 const BASE = '7d63f41b3';
 const HUNKS = Object.freeze([
  {
   "file": "index.js",
-  "now": "      driver_location: null, is_active_drop: null, dest_lat: null, dest_lng: null,\n    });\n  }\n);\nconst PAGOS = require('./payouts/pagos-functions'); exports.pagosAccess = PAGOS.pagosAccess; exports.getPagos = PAGOS.getPagos; exports.getStatement = PAGOS.getStatement; exports.getStatementOrders = PAGOS.getStatementOrders; exports.getPagosOrder = PAGOS.getPagosOrder; exports.getFiscalDoc = PAGOS.getFiscalDoc;   // PAYOUTS S11 + S8b: the portal Pagos reads (payouts/pagos-functions.js)\n",
+  "now": "      driver_location: null, is_active_drop: null, dest_lat: null, dest_lng: null,\n    });\n  }\n);\nconst PAGOS = require('./payouts/pagos-functions'); exports.pagosAccess = PAGOS.pagosAccess; exports.getPagos = PAGOS.getPagos; exports.getStatement = PAGOS.getStatement; exports.getStatementOrders = PAGOS.getStatementOrders; exports.getPagosOrder = PAGOS.getPagosOrder; exports.getFiscalDoc = PAGOS.getFiscalDoc;   // PAYOUTS S11 + S8b: the portal Pagos reads (payouts/pagos-functions.js)\n// PAYOUTS S10 (PLAN-payouts-s10-FINAL): the disputes endpoints + the 10-min worker (payouts/dispute-functions.js; deploy AFTER the rules)\nconst DISPUTES = require('./payouts/dispute-functions').makeDisputeHandlers({ checkRateLimit }); const DISPUTE_OPTS = require('./payouts/dispute-functions').OPTS;\nexports.openDispute = onRequest(DISPUTE_OPTS, DISPUTES.openDispute);\nexports.disputePhotoStart = onRequest(DISPUTE_OPTS, DISPUTES.disputePhotoStart);\nexports.getDisputeMine = onRequest(DISPUTE_OPTS, DISPUTES.getDisputeMine);\nexports.decideDispute = onRequest(DISPUTE_OPTS, DISPUTES.decideDispute);\nexports.getDisputes = onRequest(DISPUTE_OPTS, DISPUTES.getDisputes);\nexports.getDisputeEvidence = onRequest(DISPUTE_OPTS, DISPUTES.getDisputeEvidence);\nexports.payoutDisputeWorker = require('./payouts/dispute-functions').payoutDisputeWorker;   // PAYOUTS S10: the disputes worker (repair, SLA, poster, photo sweep)\n",
   "was": "      driver_location: null, is_active_drop: null, dest_lat: null, dest_lng: null,\n    });\n  }\n);\n"
  },
  {
@@ -20,7 +22,7 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "index.js",
-  "now": "\n\nexports.payoutSealRun = require('./payouts/seal-function').payoutSealRun;   // PAYOUTS S5: the weekly seal (payouts/seal-function.js)\nexports.payoutFiscalIssue = require('./payouts/fiscal-function').payoutFiscalIssue;   // PAYOUTS S8b: the fiscal issue worker (payouts/fiscal-function.js; inert until S8c)\n",
+  "now": "\n\nexports.payoutSealRun = require('./payouts/seal-function').payoutSealRun;   // PAYOUTS S5: the weekly seal (payouts/seal-function.js)\nexports.payoutFiscalIssue = require('./payouts/fiscal-function').payoutFiscalIssue;   // PAYOUTS S8b: the fiscal issue worker (payouts/fiscal-function.js; inert until S8c)\nexports.payoutHeldReminder = require('./payouts/held-reminder-function').payoutHeldReminder;   // PAYOUTS S7 §2.7: the daily held/confirming batch reminder (payouts/held-reminder-function.js)\n",
   "was": "\n\n"
  },
  {
@@ -42,9 +44,24 @@ const HUNKS = Object.freeze([
   "file": "index.js",
   "now": "\n      LA().snapshotOf(pendingOrderRecord, LA().modeOf({ body, clientHdr }), require('./ledger/alloc-lines').linesFor({ record: pendingOrderRecord, body, restaurantId, tables: pricingTables })),   // LEDGER S1: rides the exclusive payment_attempts claim (+ S8b-L lines)\n",
   "was": "\n      LA().snapshotOf(pendingOrderRecord, LA().modeOf({ body, clientHdr })),   // LEDGER S1: rides the exclusive payment_attempts claim\n"
+ },
+ {
+  "file": "pixelpay-hosted-charge.js",
+  "now": "\nasync function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint, now, cartBlocked = [], genId = genAttemptId, genTok = genPollToken, canonicalFp = null, refuseFresh = false, controlRefuseFresh = false, menuRefuseFresh = false, choiceRefuseFresh = false, extrasRefuseFresh = null, textBinding = null, incomingTip = 0, payerRefuseFresh = false, reuseGuard = null, ledgerSnap = null, clock = Date.now) {\n",
+  "was": "\nasync function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint, now, cartBlocked = [], genId = genAttemptId, genTok = genPollToken, canonicalFp = null, refuseFresh = false, controlRefuseFresh = false, menuRefuseFresh = false, choiceRefuseFresh = false, extrasRefuseFresh = null, textBinding = null, incomingTip = 0, payerRefuseFresh = false, reuseGuard = null, ledgerSnap = null) {\n"
+ },
+ {
+  "file": "pixelpay-hosted-charge.js",
+  "now": "\n        // ONE CLOCK (payouts, advisor 12-08/12-09; NOTE-payouts-hosted-created-at-two-clocks; Codex #774 P2-2): a CONCRETE created_at sampled\n        // HERE, inside the create updater — never the server sentinel (the SDK sends the raw node, the server would stamp ITS arrival time, but\n        // hands back the LOCAL estimate, which withCommittedCreatedAt freezes into the ledger snapshot) and never the request's nowTs (the awaited\n        // work before this CAS would move the ledger day / rate / payee). Every reader takes the COMMITTED value: the order's created_at = the\n        // frozen snapshot's = the attempt's hosted_created_at; the gap to the commit is this updater's own run.\n        return { ...pendingOrderRecord, created_at: clock(), active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };\n",
+  "was": "\n        return { ...pendingOrderRecord, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };\n"
+ },
+ {
+  "file": "pixelpay-hosted-charge.js",
+  "now": "\n          hosted_created_at: decided.kind === 'create' ? committed.created_at : now,   // a create's attempt is timed by the COMMITTED order (one clock); install / recover / rotate: the attempt's own time\n",
+  "was": "\n          hosted_created_at: now,\n"
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(['index.js']);
+const FILES = Object.freeze(['index.js', 'pixelpay-hosted-charge.js']);
 function unapplyPayouts(file, src) {
   if (!FILES.includes(file)) return src;
   let out = src;

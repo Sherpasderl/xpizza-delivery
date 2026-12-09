@@ -85,4 +85,79 @@ function prePendingSweepChanged(label, changed, counter) {
   return out;
 }
 
-module.exports = { preExclusiveClaim, preExclusiveClaimOps, prePendingSweep, prePendingSweepOps, prePendingSweepChanged, CLAIM_KEYS };
+// payouts one-clock (3a, advisor 12-08/12-09) — the THIRD declared delta, hosted CREATES only: the hosted create stores the request's
+// nowTs as the order's created_at (pixelpay-hosted-charge.js, NOTE-payouts-hosted-one-clock-reader-proof), where older baselines stored
+// the server sentinel (or, in a fake with no server clock, nothing). ONE core decides and PROVES each mapping (oneClockOrder); two forms
+// apply it: a stored tree (preOneClock: drops it, the baseline stored none) and an ORDERED write trace (preOneClockWrites: restores the
+// baseline's sentinel + its frozen ledger copy's commit marker). ONLY created_at is ever touched. Every mapping is COUNTED per label
+// (counter.oneClockByLabel) so each test pins exactly where it occurs. Positive, not just tolerant — a mapped order must show ONE clock:
+//   created_at === now === its attempt's hosted_created_at (=== the attempt's frozen ledger snapshot, when written), and no active_attempt_at
+//   (a create stamps no pointer time: the sweep's max(created_at, active_attempt_at, hosted_created_at) is now this one value).
+// Any other created_at (a second clock, a sentinel, a recover/rotate rewriting it) is never mapped and stays red.
+const SV_KEY = '.sv';
+const isSv = (v) => !!v && typeof v === 'object' && v[SV_KEY] === 'timestamp' && Object.keys(v).length === 1;
+function oneClockOrder(where, o, attempt, now) {
+  if (!Number.isFinite(now)) throw new Error(`${where}: one-clock — the scenario now is required`);
+  if (!o || typeof o !== 'object' || o.created_at !== now) return false;
+  if (o.active_attempt_at !== undefined) throw new Error(`🔴 ${where}: one-clock — a create stamps no pointer time (active_attempt_at ${JSON.stringify(o.active_attempt_at)})`);
+  if (!attempt || attempt.hosted_created_at !== now) throw new Error(`🔴 ${where}: one-clock — order created_at ${now} !== its attempt's hosted_created_at ${JSON.stringify(attempt && attempt.hosted_created_at)}`);
+  const snap = attempt.ledger;   // LEDGER S1: the frozen snapshot rides the ATTEMPT (payment_attempts/{aid}.ledger)
+  if (snap && typeof snap === 'object' && snap.created_at !== undefined && snap.created_at !== now) throw new Error(`🔴 ${where}: one-clock — the attempt's frozen ledger snapshot ${JSON.stringify(snap.created_at)} !== the order's ${now}`);
+  return true;
+}
+const bumpOneClock = (counter, label) => { if (counter) { counter.oneClockByLabel = counter.oneClockByLabel || {}; counter.oneClockByLabel[label] = (counter.oneClockByLabel[label] || 0) + 1; } };
+
+function preOneClock(label, rec, now, counter) {
+  if (typeof label !== 'string' || !/^hosted\./.test(label) || !rec || !rec.data || !rec.data.orders || typeof rec.data.orders !== 'object') return rec;
+  const atts = (rec.data.payment_attempts && typeof rec.data.payment_attempts === 'object') ? rec.data.payment_attempts : {};
+  const orders = {}; let hit = false;
+  for (const [k, o] of Object.entries(rec.data.orders)) {
+    if (oneClockOrder(`${label} orders/${k}`, o, o && atts[o.active_attempt_id], now)) {
+      const { created_at: _c, ...rest } = o; orders[k] = rest; hit = true; bumpOneClock(counter, label);   // eslint-disable-line no-unused-vars
+    } else orders[k] = o;
+  }
+  return hit ? { ...rec, data: { ...rec.data, orders } } : rec;
+}
+
+// The ORDERED trace form (test/_graph-parity recorders: { out: [{ status, headers, body, writes: [{ op, path, value, resolved? }] }] }),
+// applied to the BASELINE, never the candidate: the baseline's hosted create stored the server sentinel, and every value DERIVED from
+// it (its frozen ledger snapshot = the SDK commit value <TS:commit:K>, read-backs and copies of the stored time <TS:stored:K>, K = that
+// sentinel's ordinal in the step, the order GP.markRequestEchoes numbers them in) is now the request's ONE clock. The candidate decides
+// WHERE (its order create transaction must pass oneClockOrder: created_at === now === the attempt's hosted_created_at === its ledger
+// snapshot, no pointer time) and the baseline must hold the sentinel at that exact write; then that sentinel and its K markers become
+// `now`, later markers of the step move down by one, and the candidate must equal the result BYTE FOR BYTE (hosted_created_at, every
+// other number, every other marker unchanged). A trace without markers (markEchoes-only suites) maps the sentinel alone.
+function countSv(v) { if (isSv(v)) return 1; if (!v || typeof v !== 'object') return 0; let n = 0; for (const x of Object.values(v)) n += countSv(x); return n; }
+function oneClockMarkers(v, k, now) {
+  if (typeof v === 'string') {
+    const m = /^<TS:(commit|stored):(\d+)>$/.exec(v); if (!m) return v;
+    const n = Number(m[2]); return n === k ? now : (n > k ? `<TS:${m[1]}:${n - 1}>` : v);
+  }
+  if (!v || typeof v !== 'object') return v;
+  for (const [key, x] of Object.entries(v)) v[key] = oneClockMarkers(x, k, now);
+  return v;
+}
+function preOneClockWrites(label, base, tip, now, counter) {
+  if (typeof label !== 'string' || !/^hosted\./.test(label) || !base || !tip || !Array.isArray(base.out) || !Array.isArray(tip.out)) return base;
+  const want = JSON.parse(JSON.stringify(base));
+  tip.out.forEach((tStep, i) => {
+    const tw = Array.isArray(tStep.writes) ? tStep.writes : [];
+    tw.forEach((e, j) => {
+      const o = (e && e.op === 'transaction' && /^orders\/[^/]+$/.test(String(e.path)) && e.value && typeof e.value === 'object') ? e.value : null;
+      const att = o && o.active_attempt_id !== undefined ? (tw.find((w) => w && w.op !== 'read' && w.path === `payment_attempts/${o.active_attempt_id}`) || {}).value : null;
+      if (!o || !oneClockOrder(`${label} ${e.path}`, o, att, now)) return;
+      const bStep = want.out[i]; const bw = bStep && Array.isArray(bStep.writes) ? bStep.writes : [];
+      const be = bw[j];
+      if (!be || be.op !== e.op || be.path !== e.path || !be.value || !isSv(be.value.created_at)) throw new Error(`🔴 ${label} ${e.path}: one-clock — the baseline's write #${j} is not the same create holding the server sentinel (${JSON.stringify(be && { op: be.op, path: be.path, created_at: be.value && be.value.created_at })})`);
+      let k = 1;
+      for (const w of bw.slice(0, j)) if (w && w.op !== 'read') k += countSv(w.value);
+      for (const [key, x] of Object.entries(be.value)) { if (key === 'created_at') break; k += countSv(x); }
+      be.value.created_at = now;
+      bStep.writes = oneClockMarkers(bw, k, now); if (bStep.body !== undefined) bStep.body = oneClockMarkers(bStep.body, k, now);
+      bumpOneClock(counter, label);
+    });
+  });
+  return want;
+}
+
+module.exports = { preExclusiveClaim, preExclusiveClaimOps, prePendingSweep, prePendingSweepOps, prePendingSweepChanged, preOneClock, preOneClockWrites, CLAIM_KEYS };
