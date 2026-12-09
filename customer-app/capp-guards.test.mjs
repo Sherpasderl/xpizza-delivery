@@ -61,7 +61,8 @@ const BASE = 'e6ba1065e5e7987200f7d3b842033f3256b29127';
 // CAPP_TIP → 4c1e57c21: the C-9b base union (advisor 12-08): C-9a 4f211e02d merged onto S-1 10b9f10c9; the merge kept parent 1's pin, re-pinned here.
 // CAPP_TIP → e5e9662d4: C-9b, the operator-aware status read (BUILD-capp-C9 r3 §3.5–3.6), a capp commit after the pin.
 // CAPP_TIP → 50147b954: C-9b r2 (Codex #748 P2), the server-confirmed member answer, a capp commit after the pin.
-const CAPP_TIP = '50147b95449055d3a48e2d76fdd76d0bb0418aa6';
+// CAPP_TIP → 884b976dc: Codex #776 P2-3, the owner's read-only SDK_PP_CONFIG compatibility check (asm18), a capp commit after the pin.
+const CAPP_TIP = '884b976dce419485628f313dce00c3a67787a503';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
