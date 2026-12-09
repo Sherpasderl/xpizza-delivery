@@ -188,21 +188,26 @@ export function summaryLines(s) {
   const total = isObj(s) ? s.total_cents : null;   // a statement total, not an order fact (see weekRow)
   if (!isObj(s) || !Number.isSafeInteger(total)) return null;
   const L = [];
-  const sub = `${plural(s.orders || 0, 'pedido', 'pedidos')} en ${plural(s.branches || 0, 'sucursal', 'sucursales')}`;
+  // OWNER 12-08 refund split (3a 1cb32bbd9): food / orders / commission / ISV are the week's SALES only; each refund shows ONCE, as
+  // «Reembolsos a clientes» (refunds_cents); «Ajustes» is every other row (other_adjustments_cents). No sale ⇒ no «0 pedidos en …» line.
+  const sub = s.orders ? `${plural(s.orders, 'pedido', 'pedidos')} en ${plural(s.branches || 0, 'sucursal', 'sucursales')}` : '';
   L.push({ key: 'food', label: 'Ventas de comida', sub, cents: s.food_cents || 0 });
   L.push({ key: 'commission', label: 'Comisión Sherpa 10 %', sub: 'Sobre la comida pagada', cents: s.commission_cents || 0 });
   // the factura number (S8b) is the ISV line's sub-line in MK-5: null ⇒ no sub-line
   L.push({ key: 'isv', label: 'ISV 15 % sobre comisión', sub: typeof s.factura_no === 'string' && s.factura_no ? `Factura Sherpa ${s.factura_no}` : '', cents: s.isv_cents || 0 });
   if (s.card_fee_cents) L.push({ key: 'card_fee', label: 'Comisión por tarjeta', sub: 'Porción de comida', cents: s.card_fee_cents });
   if (s.offer_credit_cents) L.push({ key: 'offer', label: 'Ofertas cubiertas por Sherpa', sub: '', cents: s.offer_credit_cents });
-  if (s.adjustments_count) L.push({ key: 'adjustments', label: 'Ajustes', sub: `${plural(s.adjustments_count, 'movimiento', 'movimientos')}, detalle más abajo`, cents: s.adjustments_cents || 0 });
+  if (s.refunds_cents) L.push({ key: 'refunds', label: 'Reembolsos a clientes', sub: '', cents: s.refunds_cents });
+  // adjustments_count counts EVERY row (refunds included): it is the «Ajustes» line's count only when no refund is in the week
+  if (s.other_adjustments_cents) L.push({ key: 'adjustments', label: 'Ajustes', sub: s.refunds_cents ? 'Detalle más abajo' : `${plural(s.adjustments_count || 0, 'movimiento', 'movimientos')}, detalle más abajo`, cents: s.other_adjustments_cents });
   return { lines: L.map((l) => ({ ...l, value: l.key === 'food' ? lempiras2(l.cents) : signed2(l.cents), neg: l.cents < 0, pos: l.key !== 'food' && l.cents > 0 })),
     total: { label: 'Total a pagar', value: lempiras2(total), cents: total } };
 }
 export function branchRows(branches) {
   if (!Array.isArray(branches)) return [];
   return branches.filter((b) => isObj(b) && typeof b.rid === 'string').map((b) => ({ rid: b.rid, name: typeof b.name === 'string' && b.name ? b.name : 'Sucursal',
-    sub: plural(Number.isSafeInteger(b.orders) ? b.orders : 0, 'pedido', 'pedidos'), amount: lempiras2(Number.isSafeInteger(b.food_cents) ? b.food_cents : 0) }));
+    sub: plural(Number.isSafeInteger(b.orders) ? b.orders : 0, 'pedido', 'pedidos'), amount: lempiras2(Number.isSafeInteger(b.food_cents) ? b.food_cents : 0),
+    orders: Number.isSafeInteger(b.orders) ? b.orders : 0 }));   // sales only (refund split): 0 ⇒ no «Ver pedidos» (its list would be empty)
 }
 const orderLabel = (no) => (Number.isSafeInteger(no) ? `Pedido${NB}#${no}` : '');
 // adjustments: the kind's approved MK-5 label; vanished / other / an unknown kind ⇒ a generic line, never blank (plan r0 §7 (4))

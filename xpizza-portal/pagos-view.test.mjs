@@ -630,3 +630,39 @@ test('[REAL cf9c820b6] #758: A\'s list still in flight when B binds ⇒ its late
     assert.ok(!(P.w.sessionStorage.getItem('pagos:ownerX1:p_other') || '').includes('Pizzas del Valle'), 'never cached under B\'s payee');
   } finally { letReload(P); }
 });
+
+// ── the refund split (OWNER 12-08; 3a 1cb32bbd9) ────────────────────────────────────────────────────────────────────────────────
+const cardNamed = (P, t) => [...P.host().querySelectorAll('.pgcard')].find((c) => c.querySelector('h3') && c.querySelector('h3').firstChild.textContent === t);
+const lnRows = (c) => [...c.querySelectorAll('.ln')].map((r) => [r.querySelector('.lk').firstChild.textContent, r.querySelector('.lv').textContent]);
+const cents = (v) => { const m = /^([−+-])?L ([\d,]+)\.(\d\d)$/.exec(v); assert.ok(m, `money text ${v}`); return (m[1] === '−' || m[1] === '-' ? -1 : 1) * (Number(m[2].replace(/,/g, '')) * 100 + Number(m[3])); };
+test('[REAL 1cb32bbd9] frame 2, a REFUND-ONLY week: Resumen shows the refund ONCE as «Reembolsos a clientes», no sale; the branch row has no «Ver pedidos»; the «Ajustes» header is the sum of its rows', async () => {
+  const w = await WD.charge();
+  const P = await page({ srv: server(w) });
+  await P.signIn(); await P.open(); await openFirstWeek(P);
+  const rs = lnRows(cardNamed(P, 'Resumen'));
+  assert.deepEqual(rs.map((r) => r[0]), ['Ventas de comida', `Comisión Sherpa 10${NB}%`, `ISV 15${NB}% sobre comisión`, 'Reembolsos a clientes', 'Ajustes', 'Total a pagar']);
+  assert.deepEqual([rs[0][1], rs[3][1], rs[4][1], rs[5][1]], [`L${NB}0.00`, `−L${NB}300.00`, `+L${NB}34.50`, `−L${NB}265.50`]);
+  assert.equal(rs.slice(0, -1).reduce((a, r) => a + cents(r[1]), 0), cents(rs.at(-1)[1]), 'the Resumen lines add up to the total');
+  const br = cardNamed(P, 'Por sucursal');
+  assert.ok(br.textContent.includes(`0${NB}pedidos`), 'true: no sales at that branch');
+  assert.equal(P.btn('Ver pedidos', br), undefined, 'no link to an empty list');
+  const aj = cardNamed(P, 'Ajustes');
+  const vals = [...aj.querySelectorAll('.lv')].map((v) => cents(v.textContent));
+  assert.equal(vals.filter((v) => v === -30000).length, 1, 'the refund once, under Ajustes');
+  assert.equal(cents(aj.querySelector('h3 .pghint').textContent), vals.reduce((a, v) => a + v, 0), 'the header = the sum of its rows');
+});
+
+test('[REAL 1cb32bbd9] frame 2/3, a MIXED week: «Ventas de comida» is the sale; «Ver pedidos» lists the sold order only — the refund-only order is absent', async () => {
+  const w = await WD.charge({ mixed: true });
+  const P = await page({ srv: server(w) });
+  await P.signIn(); await P.open(); await openFirstWeek(P);
+  const rs = lnRows(cardNamed(P, 'Resumen'));
+  assert.deepEqual(rs[0], ['Ventas de comida', `L${NB}300.00`]);
+  assert.equal(rs.slice(0, -1).reduce((a, r) => a + cents(r[1]), 0), cents(rs.at(-1)[1]));
+  P.btn('Ver pedidos').click(); await settle(80);
+  const rows = [...P.host().querySelectorAll('.od')];
+  assert.equal(rows.length, 1, 'one sold order');
+  const h1No = (await w.call('getPagosOrder', { payee_id: WD.PAYEE, week_id: w.W1, order_ref: 'H1' }, 'ownerX1')).body.order_no;
+  assert.ok(Number.isSafeInteger(h1No), 'premise: H1 has a number');
+  assert.ok(!rows.some((r) => r.textContent.includes(`#${h1No}`)), 'the refund-only order is not in the orders list');
+});

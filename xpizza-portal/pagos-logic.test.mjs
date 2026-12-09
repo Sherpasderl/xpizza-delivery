@@ -21,7 +21,7 @@ const weekOf = async (w, wk = W) => (await ok(w, 'getPagos', {})).weeks.find((x)
 const hnStart = (day) => Date.parse(`${day}T00:00:00Z`) + 6 * H;
 
 test('the world: 3a\'s REAL reads at S10 FINAL — the snapshot pin', () => {
-  assert.equal(WD.PIN, 'cf9c820b6');
+  assert.equal(WD.PIN, '1cb32bbd9');
 });
 
 test('money: «L 44,880.60», a true minus, always two decimals, one non-breaking unit; a non-integer draws nothing', () => {
@@ -157,7 +157,7 @@ test('[S10 REAL] the statement: Resumen from the SIGNED components (they add up)
   assert.equal(m.lines.reduce((a, l) => a + l.cents, 0), st.summary.total_cents, 'the drawn lines add up to the total');
   assert.deepEqual(m.total, { label: 'Total a pagar', value: P.lempiras2(w.obligation), cents: w.obligation });
   assert.equal(m.lines[0].sub, `2${NB}pedidos en 1${NB}sucursal`);
-  assert.deepEqual(P.branchRows(st.branches), [{ rid: 'x_pizza', name: 'X. Pizza', sub: `2${NB}pedidos`, amount: P.lempiras2(st.summary.food_cents) }]);
+  assert.deepEqual(P.branchRows(st.branches), [{ rid: 'x_pizza', name: 'X. Pizza', sub: `2${NB}pedidos`, amount: P.lempiras2(st.summary.food_cents), orders: 2 }]);
   const cb = P.carriedBlock(st.carried, rangeOf(st.carried.to_week_id));
   assert.equal(cb.title, '1 pedido pasa a la próxima semana');
   assert.ok(!cb.help.includes('L'), 'carried.food_cents null ⇒ no amount');
@@ -344,4 +344,44 @@ test('P2-2 guards (pure): no brand, a payee without a brand_ids array, or an acc
   assert.deepEqual(P.payeeFor({ kind: 'denied', razon_social: null }, 'x_pizza'), { kind: 'none' });
   assert.deepEqual(P.accessState({ status: 200, body: { payees: [{ payee_id: 'p_ab', razon_social: null, brand_name: null, role: 'owner' }] } }).payees[0].brand_ids, [], 'a payee the server sent without brand_ids matches no brand');
   assert.deepEqual(P.accessState({ status: 200, body: { payees: [{ payee_id: 'p_ab', role: 'owner', brand_ids: ['x_pizza', 7] }] } }).payees[0].brand_ids, ['x_pizza'], 'only string ids');
+});
+
+// ── the refund split (OWNER 12-08: each money movement shows once, every label true; 3a 1cb32bbd9, Codex #763) ────────────────────────
+const sumOf = (m) => m.lines.reduce((a, l) => a + l.cents, 0);
+const lineOf = (m, key) => m.lines.find((l) => l.key === key);
+test('[REAL 1cb32bbd9] refund split, a REFUND-ONLY week: no sale under «Ventas de comida»; the refund ONCE as «Reembolsos a clientes»; «Ajustes» holds only the reversal; the lines add up', async () => {
+  const w = await WD.charge();
+  const st = await ok(w, 'getStatement', { week_id: w.W1 });
+  assert.deepEqual([st.summary.food_cents, st.summary.orders, st.summary.refunds_cents, st.summary.other_adjustments_cents], [0, 0, -30000, 3450], 'premise: 3a\'s split');
+  const m = P.summaryLines(st.summary);
+  assert.deepEqual(m.lines.map((l) => l.key), ['food', 'commission', 'isv', 'refunds', 'adjustments']);
+  assert.deepEqual([lineOf(m, 'food').value, lineOf(m, 'food').sub], [`L${NB}0.00`, ''], 'no sales ⇒ L 0.00 and no «0 pedidos en 1 sucursal»');
+  assert.deepEqual([lineOf(m, 'refunds').label, lineOf(m, 'refunds').value, lineOf(m, 'refunds').neg], ['Reembolsos a clientes', `−L${NB}300.00`, true]);
+  assert.deepEqual([lineOf(m, 'adjustments').cents, lineOf(m, 'adjustments').value], [3450, `+L${NB}34.50`], '«Ajustes» = the non-refund rows only');
+  assert.equal(lineOf(m, 'adjustments').sub, 'Detalle más abajo', 'never «2 movimientos» over ONE non-refund row');
+  assert.equal(sumOf(m), st.summary.total_cents, 'the drawn lines add up to the total');
+  assert.equal(m.total.value, `−L${NB}265.50`);
+});
+
+test('[REAL 1cb32bbd9] refund split, a MIXED week: the sale under «Ventas de comida» with its commission; the refund once; the lines add up', async () => {
+  const w = await WD.charge({ mixed: true });
+  const st = await ok(w, 'getStatement', { week_id: w.W1 });
+  assert.deepEqual([st.summary.food_cents, st.summary.orders, st.summary.refunds_cents], [30000, 1, -30000], 'premise: H2 sold in the refund week');
+  const m = P.summaryLines(st.summary);
+  assert.deepEqual([lineOf(m, 'food').value, lineOf(m, 'food').sub], [`L${NB}300.00`, `1${NB}pedido en 1${NB}sucursal`]);
+  assert.deepEqual([lineOf(m, 'commission').cents, lineOf(m, 'isv').cents], [-3000, -450], 'commission and ISV on the sale only');
+  assert.equal(lineOf(m, 'refunds').value, `−L${NB}300.00`);
+  assert.equal(sumOf(m), st.summary.total_cents);
+  assert.deepEqual(P.branchRows(st.branches).map((b) => [b.sub, b.amount, b.orders]), [[`1${NB}pedido`, `L${NB}300.00`, 1]], 'the branch row is its sales');
+});
+
+test('[REAL 1cb32bbd9] refund split: a week with NO refund keeps the approved lines (no «Reembolsos», «Ajustes» counts its rows); a refund-only branch row reads 0 pedidos, L 0.00', async () => {
+  const w = await WD.charge();
+  const sw = await ok(w, 'getStatement', { week_id: W });
+  const m = P.summaryLines(sw.summary);
+  assert.ok(!lineOf(m, 'refunds'), 'no refund ⇒ no line');
+  const rw = await ok(w, 'getStatement', { week_id: w.W1 });
+  assert.deepEqual(P.branchRows(rw.branches).map((b) => [b.sub, b.amount, b.orders]), [[`0${NB}pedidos`, `L${NB}0.00`, 0]], 'true: no sales at that branch that week');
+  const only = P.summaryLines({ ...rw.summary, refunds_cents: 0, other_adjustments_cents: rw.summary.adjustments_cents });
+  assert.equal(lineOf(only, 'adjustments').sub, `2${NB}movimientos, detalle más abajo`, 'with no refund every row is under «Ajustes», so its count is true');
 });

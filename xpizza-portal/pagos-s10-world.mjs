@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { s4Snapshot } from './real-backend.mjs';
 
-export const PIN = 'cf9c820b6';
+export const PIN = '1cb32bbd9';   // 3a refund split FINAL (Codex #763) on payee-for-life 3c87d3e72 (Codex #760)
 let freq = null;
 // + the driver's pure completion builder (and its one import): the shared world's completion batch loads it from the repo root
 const req = () => (freq || (freq = s4Snapshot(PIN, ['xpizza-driver/driver-complete.js', 'xpizza-driver/stack-validity.js'])));
@@ -49,7 +49,8 @@ export async function held() {
 }
 // a DISPUTABLE refund charge (S10): H1 paid by hosted card in W and delivered (+ its attribution), refunded in W1; W1 sealed by the REAL
 // seal, whose verified bundle holds the reversal that IS the charge — as payouts/dispute.test.js dworld builds it
-export async function charge() {
+// o.mixed (U1 frames 2/3, refund split): H2 is ALSO paid by hosted card inside W1, so W1 holds a sale AND the refund (a mixed week)
+export async function charge(o = {}) {
   const P = PW(); const { PAYEE, W, H, DAY, DRIVER } = P;
   const { writeDeliveryAttribution } = req()('./driver-attribution');
   const w = await P.world({ setup: async (db, c) => {
@@ -58,6 +59,7 @@ export async function charge() {
   } });
   const { c, db } = w;
   const W1 = DL().nextWeek(W); const E1 = DL().weekBounds(W1).end;
+  if (o.mixed) await P.hostedPaid(db, c, 'H2', DL().weekBounds(W1).start + 2 * H);
   await P.refundCard(db, c, 'H1', DL().weekBounds(W1).start + DAY + H);
   await P.bacSeed(db, `bac_${W1}`, [W1], E1 + H);
   await P.nightly(db, c, E1);
@@ -96,11 +98,18 @@ export const OPS = () => req()('./ledger/ops');
 // (tools/payout-payee-core appendMap — S2's never-retro rule: written ≥ 1 h ahead, then the clock passes it; access/roster mutateRoster).
 const MAPC = () => req()('./tools/payout-payee-core');
 const moveAhead = async (w, rid, payee) => { const t = w.c.t; await MAPC().appendMap(w.db, { rid, payee, from: t + 2 * PW().H }, PW().OWNER, () => w.c.t); w.c.t = t + 3 * PW().H; };
-// x_pizza moves to p_other: the owner (and the manager) list TWO payees, both with brand_ids ['x_pizza']
+// x_pizza moved to p_other: the owner (and the manager) list TWO payees, both with brand_ids ['x_pizza'].
+// LEGACY-DATA (payee-for-life, 3a 3c87d3e72, owner 12-08 «a branch never changes company»): the writer now REFUSES a second payee for a
+// rid (premise below), so the move is SEEDED in the exact shape appendMap stores, at the log's next key (3a's pagos-reads.test legacyMap):
+// the reader must keep treating such a log fail-closed.
+const MAPN = () => req()('./ledger/payee-map');
 export async function moved() {
   const w = await PW().world();
   const rids = Object.keys(w.db.getAt('restaurants') || {}); assert.equal(rids.length, 1, 'premise: the shared world has one branch');   // its rid, from the data (rule 1: no literal)
-  await moveAhead(w, rids[0], 'p_other');
+  const rid = rids[0]; const t = w.c.t; const e = { rid, payee: 'p_other', from: t + 2 * PW().H };
+  await assert.rejects(MAPC().appendMap(w.db, e, PW().OWNER, () => w.c.t), /onboard_as_new_restaurant/, 'premise: the REAL writer refuses a second company for a branch');
+  const M = MAPN(); w.db.setAt(`${M.NODE}/${M.nextKey(w.db.getAt(M.NODE))}`, { ...e, recorded_at: t, actor: PW().OWNER });
+  w.c.t = t + 3 * PW().H;
   return wrap(w);
 }
 // a second brand tb (tb_centro) under p_other, owned by ownerX1: two payees, one per brand — p_other ['tb'] sorts BEFORE p_xpizza ['x_pizza']

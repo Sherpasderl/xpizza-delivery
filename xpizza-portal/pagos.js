@@ -287,9 +287,9 @@ function frameWeek() {   // MK-5 frame 2
   // Resumen
   const sm = P.summaryLines(st.summary);
   if (sm) { const c = card('Resumen'); for (const l of sm.lines) c.append(ln(l.label, l.sub, l.value, l.neg ? 'neg' : l.pos ? 'pos' : '')); c.append(ln(sm.total.label, '', sm.total.value, 'total')); L.append(c); }
-  // Por sucursal
+  // Por sucursal (refund split: a branch with no sale that week has no orders list to open)
   const br = P.branchRows(st.branches);
-  if (br.length) { const c = card('Por sucursal'); for (const b of br) { const r = el('div', 'br'); const n = el('div'); n.append(el('span', 'bn', b.name), el('span', 'bs', b.sub)); r.append(n, el('span', 'ba', b.amount), act('Ver pedidos', () => openBranch(b))); c.append(r); } L.append(c); }
+  if (br.length) { const c = card('Por sucursal'); for (const b of br) { const r = el('div', 'br'); const n = el('div'); n.append(el('span', 'bn', b.name), el('span', 'bs', b.sub)); r.append(n, el('span', 'ba', b.amount)); if (b.orders > 0) r.append(act('Ver pedidos', () => openBranch(b))); c.append(r); } L.append(c); }
   // Ajustes
   const adjAll = [...(st.adjustments || []), ...S.adjMore.flatMap((p) => p.rows)].map((a) => P.adjustmentRow(a, now())).filter(Boolean);
   if (adjAll.length) {
