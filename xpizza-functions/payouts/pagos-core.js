@@ -193,15 +193,38 @@ const summaryOf = async (rd, doc) => {
   return { doc_ref: doc.doc_key, doc_type: doc.doc_type, status: v.status, number: v.number, total_cents: isObj(doc.totals) ? doc.totals.total_cents : null,
     issued_at: v.issued_at, original: doc.doc_type === 'nc' && typeof doc.original === 'string' ? doc.original : null, original_number };
 };
-// stated orders of a bundle: order id ⇒ { rid, food, apps: [application] }
+// stated orders of a bundle: order id ⇒ { rid, sale_food, sold, apps: [application] }. REFUND SPLIT (owner 12-08): an order's food is its
+// SALE food — the base applications only; a refund / reversal is never netted into it (it is the order's Ajustes row). sold ⇔ the order
+// has a base application this week (a refund-only order is not a sale of this week)
+const foodOfDelta = (a) => (isObj(a.delta) && Number.isSafeInteger(a.delta.food) ? a.delta.food : 0);
 function statedOrders(b) {
   const out = new Map();
   for (const [jid, a] of Object.entries(isObj(b.applications) ? b.applications : {})) {
     if (!isObj(a) || typeof a.order_id !== 'string') continue;
-    const o = out.get(a.order_id) || { rid: a.rid, food: 0, apps: [] };
-    o.food += (isObj(a.delta) && Number.isSafeInteger(a.delta.food)) ? a.delta.food : 0; o.apps.push({ ...a, jid }); out.set(a.order_id, o);
+    const o = out.get(a.order_id) || { rid: a.rid, sale_food: 0, sold: false, apps: [] };
+    if (BASE_FAMILIES.has(a.family)) { o.sale_food += foodOfDelta(a); o.sold = true; }
+    o.apps.push({ ...a, jid }); out.set(a.order_id, o);
   }
   return out;
+}
+// REFUND SPLIT (owner 12-08: each movement shown ONCE, every label true) — the «Resumen» sale lines from the BASE applications only; every
+// other application is ONE «Ajustes» row: refunds = the refund_charge rows, other = every other row. Served only when (a) the Resumen lines
+// sum to the obligation and (b) refunds + other = the sum of the rows; else 503 bundle_mismatch (never a wrong number). Pure: no read.
+const SALE_COMPS = ['food', 'commission', 'isv', 'fee', 'offer_credit'];
+function splitOf(b, adj) {
+  const base = Object.fromEntries(SALE_COMPS.map((k) => [k, 0])); const byRid = new Map();
+  for (const a of Object.values(isObj(b.applications) ? b.applications : {})) {
+    if (!isObj(a) || !BASE_FAMILIES.has(a.family)) continue;
+    const d = isObj(a.delta) ? a.delta : {};
+    for (const k of SALE_COMPS) if (Number.isSafeInteger(d[k])) base[k] += d[k];
+    const r = byRid.get(a.rid) || { food: 0, orders: new Set() };
+    r.food += foodOfDelta(a); if (typeof a.order_id === 'string') r.orders.add(a.order_id); byRid.set(a.rid, r);
+  }
+  let refunds = 0; let other = 0;
+  for (const a of adj) { const v = rp(a.delta); if (KIND[a.family] === 'refund_charge') refunds += v; else other += v; }
+  const adjustments = adj.reduce((sum, a) => sum + rp(a.delta), 0);
+  const ok = SALE_COMPS.reduce((sum, k) => sum + base[k], 0) + refunds + other === b.obligation_cents && refunds + other === adjustments;
+  return { ok, base, refunds, other, adjustments, byRid };
 }
 const adjustmentsOf = (apps) => apps.filter((a) => !BASE_FAMILIES.has(a.family))
   .sort((x, y) => (`${x.order_id || ''}|${x.family}` < `${y.order_id || ''}|${y.family}` ? -1 : 1));
@@ -380,20 +403,22 @@ const getStatementCore = core(async ({ db }, ctx, query, now) => {
     const rows = part === 'adjustments' ? await adjRows(pg.rows) : part === 'carried' ? await carriedRows(pg.rows) : await ncRows(pg.rows);
     return reply(200, { part, rows, next_cursor: pg.next_cursor });
   }
+  const sp = splitOf(b, adj);
+  if (!sp.ok) throw err(503, 'bundle_mismatch');   // the split never serves numbers that do not add up
   const branchesIn = isObj(st.branches) ? st.branches : {};
   const branches = await Promise.all(Object.keys(branchesIn).sort().map(async (rid) => {
     const name = await branchNameOf(db, rid);
-    const c = isObj(branchesIn[rid].comp) ? branchesIn[rid].comp : {};
-    return { rid, name, orders: branchesIn[rid].orders || 0, food_cents: c.food || 0, total_cents: rp(c) };
+    const c = isObj(branchesIn[rid].comp) ? branchesIn[rid].comp : {}; const sr = sp.byRid.get(rid);
+    return { rid, name, orders: sr ? sr.orders.size : 0, food_cents: sr ? sr.food : 0, total_cents: rp(c) };   // the branch total still nets everything
   }));
   const ap = pageOf(adj, 0, limit); const cp = pageOf(carriedIds, 0, limit);
   const np = pageOf(docs ? docs.ncs : [], 0, limit);
   const [adjustments, carriedOrders, factura, ncs] = await Promise.all([adjRows(ap.rows), carriedRows(cp.rows), docs && docs.factura ? summaryOf(rd, docs.factura) : null, ncRows(np.rows)]);
   const documents = docs ? { factura, ncs, ncs_next_cursor: np.next_cursor } : null;
   const carried = { count: carriedIds.length, food_cents: null, to_week_id: DL.nextWeek(week), orders: carriedOrders, next_cursor: cp.next_cursor };
-  const summary = { food_cents: t.food || 0, orders: branches.reduce((s, x) => s + x.orders, 0), branches: branches.length, commission_cents: t.commission || 0,
-    isv_cents: t.isv || 0, card_fee_cents: t.fee || 0, offer_credit_cents: t.offer_credit || 0, adjustments_cents: (t.dispute_credit || 0) + (t.other || 0),
-    adjustments_count: adj.length, total_cents: b.obligation_cents, factura_no: factura && factura.status === 'issued' ? factura.number : null };
+  const summary = { food_cents: sp.base.food, orders: branches.reduce((s, x) => s + x.orders, 0), branches: branches.length, commission_cents: sp.base.commission,
+    isv_cents: sp.base.isv, card_fee_cents: sp.base.fee, offer_credit_cents: sp.base.offer_credit, refunds_cents: sp.refunds, other_adjustments_cents: sp.other,
+    adjustments_cents: sp.adjustments, adjustments_count: adj.length, total_cents: b.obligation_cents, factura_no: factura && factura.status === 'issued' ? factura.number : null };
   const payment = await conciliacion(db, payee, week, b.obligation_cents, rids);
   const { start, end } = DL.weekBounds(week);
   return reply(200, { week_id: week, range_from: start, range_to: end, published_at: Number.isSafeInteger(entry.committed_at) ? entry.committed_at : null,
@@ -409,15 +434,15 @@ const getStatementOrdersCore = core(async ({ db }, ctx, query, now) => {
   if (!isObj(st.branches) || !isObj(st.branches[rid])) throw err(404, 'not_found');
   // S8b (r5 §3, brief O-11): newest first by the frozen sale time, then order_ref; rows without a time last. The bundle is immutable, so
   // the cursor is an offset into this order (as getStatement's parts)
-  const all = [...statedOrders(b).entries()].filter(([, o]) => o.rid === rid).map(([id, o]) => ({ id, o, s: saleIn(b, id) }))
+  const all = [...statedOrders(b).entries()].filter(([, o]) => o.rid === rid && o.sold).map(([id, o]) => ({ id, o, s: saleIn(b, id) }))
     .sort((x, y) => { const a = atOf(x.s); const c = atOf(y.s); if (a !== c) return a === null ? 1 : c === null ? -1 : c - a; return x.id < y.id ? -1 : 1; });
   const pg = pageOf(all, offsetOf(query.cursor, all.length), limit);
-  const rows = await Promise.all(pg.rows.map(async ({ id, o, s }) => ({ order_ref: id, order_no: await orderNo(db, id), at: atOf(s), method: s && typeof s.method === 'string' ? s.method : null, food_cents: o.food })));
+  const rows = await Promise.all(pg.rows.map(async ({ id, o, s }) => ({ order_ref: id, order_no: await orderNo(db, id), at: atOf(s), method: s && typeof s.method === 'string' ? s.method : null, food_cents: o.sale_food })));
   // the day groups: the WHOLE branch-week (never the page), newest day first; null when no stated order has a frozen day
   const byDay = new Map();
-  for (const { o, s } of all) if (s && typeof s.day === 'string') { const d = byDay.get(s.day) || { day: s.day, orders: 0, food_cents: 0 }; d.orders += 1; d.food_cents += o.food; byDay.set(s.day, d); }
+  for (const { o, s } of all) if (s && typeof s.day === 'string') { const d = byDay.get(s.day) || { day: s.day, orders: 0, food_cents: 0 }; d.orders += 1; d.food_cents += o.sale_food; byDay.set(s.day, d); }
   const days = byDay.size ? [...byDay.values()].sort((x, y) => (x.day < y.day ? 1 : -1)) : null;
-  return reply(200, { total_orders: all.length, total_food_cents: all.reduce((sum, x) => sum + x.o.food, 0), days, rows, next_cursor: pg.next_cursor });
+  return reply(200, { total_orders: all.length, total_food_cents: all.reduce((sum, x) => sum + x.o.sale_food, 0), days, rows, next_cursor: pg.next_cursor });
 });
 
 // S8b-L: the order's priced item lines as the VERIFIED bundle froze them (the snapshot's catalog-labelled lines, comped reward lines
@@ -431,7 +456,7 @@ const getPagosOrderCore = core(async ({ db }, ctx, query, now) => {
   const o = statedOrders(b).get(ref);
   if (!o) throw err(404, 'not_found');   // not stated in THIS verified week (carried, another week, another payee, unknown)
   const s = saleIn(b, ref);
-  return reply(200, { order_ref: ref, order_no: await orderNo(db, ref), items: itemsIn(b, ref), food_cents: o.food, method: s && typeof s.method === 'string' ? s.method : null, times: null,
+  return reply(200, { order_ref: ref, order_no: await orderNo(db, ref), items: itemsIn(b, ref), food_cents: o.sale_food, method: s && typeof s.method === 'string' ? s.method : null, times: null,
     // S10 (§2.7): ≤ ORDER_ADJ_MAX adjustment rows + `more` (never unbounded); each disputable refund row carries its charge field
     adjustments: await Promise.all(adjustmentsOf(o.apps).slice(0, ORDER_ADJ_MAX).map(async (a) => ({ kind: KIND[a.family] || 'other', amount_cents: rp(a.delta), week_id: week,
       charge: await chargeField(db, payee, b, rids, entry, a, now) }))),
@@ -465,5 +490,5 @@ const getFiscalDocCore = core(async ({ db }, ctx, query, now) => {
 });
 
 // S10 (PLAN-payouts-s10-FINAL §2.3 step 1, §2.8): the disputes core reuses S11's complete verified-week path (never a copy)
-module.exports = { pagosAccessCore, getPagosCore, getStatementCore, getStatementOrdersCore, getPagosOrderCore, getFiscalDocCore, BASE_FAMILIES,
+module.exports = { splitOf, pagosAccessCore, getPagosCore, getStatementCore, getStatementOrdersCore, getPagosOrderCore, getFiscalDocCore, BASE_FAMILIES,
   verifiedContext, err, reply, payeeOf, weekOf, weekBundle, entryOf, ORDER_ADJ_MAX, orderNo, branchNameOf, brandNameOf, verifiedBundle };

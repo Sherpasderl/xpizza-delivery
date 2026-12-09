@@ -31,7 +31,10 @@ const { assertDispatcherCaller } = require('../lib/driver-admin-ops');
 const PC = require('./pagos-core');
 const OPS = require('../ledger/ops');
 const MAP = require('../ledger/payee-map');
-const RC = require('../test/_payouts-recreate');   // the shared re-create transition (Codex #629)
+const RC = require('../test/_payouts-recreate');
+const BV = require('../ledger/bundle-verify');
+const PWX = require('../test/_payouts-world');   // the refund-split worlds (owner 12-08): hostedPaid / refundCard / bacSeed, the REAL writers
+const { writeDeliveryAttribution } = require('../driver-attribution');   // the shared re-create transition (Codex #629)
 
 // the shared payouts world (MOVED to test/_payouts-world.js for S7 — rule 4; the helpers are unchanged)
 const { stored, T0, H, DAY, DRIVER, CENTRAL, OWNER, HttpsError, PAYEE, W, END, RATE, ACCOUNT, PII, placed, placedLinesOf, delivered, callables, asCentral, project, cashOrder, stamp, handoff, nightly, seal, world, TOKENS, verifyIdToken, req, call, foodOf, noLeak, FW, ISS, CAI, RENDERER_V, SAR, SAR_NC, online, activateCai, job, queueAll, queue, bound, nextOf, fiscalAlerts, cancel, multiweek } = require('../test/_payouts-world');
@@ -339,6 +342,103 @@ test('GP-PAGE: limit ≤ 6; before_week pages backwards; a bad limit / week ⇒ 
 });
 
 // ── getStatement ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// REFUND SPLIT (owner 12-08): the served invariants. (a) the «Resumen» lines sum to total_cents; (b) refunds + other_adjustments = the
+// «Ajustes» header = the sum of EVERY adjustment row (all pages), refunds = the refund_charge rows
+async function splitOk(db, c, wk, body, label) {
+  const s = body.summary; const rows = [...body.adjustments]; let cur = body.adjustments_next_cursor;
+  while (cur !== null) { const r = await call(db, c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: wk, part: 'adjustments', cursor: cur }); rows.push(...r.body.rows); cur = r.body.next_cursor; }
+  const sum = (xs) => xs.reduce((a, x) => a + x.amount_cents, 0);
+  assert.strictEqual(s.food_cents + s.commission_cents + s.isv_cents + s.card_fee_cents + s.offer_credit_cents + s.refunds_cents + s.other_adjustments_cents, s.total_cents, `🔴 RS-INV-A ${label}: the Resumen lines sum to the total`);
+  assert.deepStrictEqual([s.refunds_cents + s.other_adjustments_cents, s.adjustments_cents, s.refunds_cents], [s.adjustments_cents, sum(rows), sum(rows.filter((x) => x.kind === 'refund_charge'))], `🔴 RS-INV-B ${label}: refunds + other = the header = the sum of the rows`);
+}
+// H1 paid by card through the REAL hosted webhook in W, delivered + attributed by the REAL writers, refunded by the REAL voidOrRefund — in
+// W itself (sameWeek) or in W1 (a LATE refund), with a new cash sale X9 in W1 when mixed
+async function rworld({ sameWeek = false, mixed = false } = {}) {
+  const w = await world({ setup: async (db, c) => {
+    await PWX.hostedPaid(db, c, 'H1', T0 + 2 * H); await writeDeliveryAttribution(db, 'H1', DRIVER);
+    if (sameWeek) await PWX.refundCard(db, c, 'H1', T0 + 4 * H);
+    await PWX.bacSeed(db, `bac_${W}`, [W], END + H);
+  } });
+  const { c, db } = w; const W1 = DL.nextWeek(W); const E1 = DL.weekBounds(W1).end;
+  const hFood = PJ.foodParts(db.getAt(`payment_attempts/${db.getAt('orders/H1/active_attempt_id')}/ledger`)).food;
+  if (!sameWeek) {
+    if (mixed) await cashOrder(db, c, 'X9', { at: DL.weekBounds(W1).start + DAY });
+    await PWX.refundCard(db, c, 'H1', DL.weekBounds(W1).start + DAY + 2 * H);
+    await PWX.bacSeed(db, `bac_${W1}`, [W1], E1 + H);
+    await nightly(db, c, E1); assert.strictEqual((await seal(db, c, W1, E1 + 5 * H)).outcome, 'committed', 'premise: W1 committed by the REAL seal');
+  }
+  const wk = sameWeek ? W : W1;
+  const bundle = db.getAt(`${SR.ROOT}/bundle/${PAYEE}/${wk}/${db.getAt(`${SR.ROOT}/payees/${PAYEE}/chain/${wk}/build_id`)}`);
+  return { ...w, W1, wk, hFood, bundle };
+}
+// RS-UNCHANGED: the RS-REFUND-ONLY world's refund week as the REAL seal froze it BEFORE the read split (captured at 3c87d3e72)
+const RS_PIN = { obligation: -26550, totals: { food: -30000, commission: 3000, isv: 450, delivery: -4000, tip: -1000 },
+  branches: { x_pizza: { comp: { food: -30000, commission: 3000, isv: 450, delivery: -4000, tip: -1000 }, orders: 1 } }, factura: null, ncs: [{ commission_cents: 3000, isv_cents: 450, total_cents: 3450 }] };
+const appOf = (b, order, family) => Object.values(b.applications).find((a) => a.order_id === order && a.family === family);
+
+test('RS-REFUND-ONLY (owner 12-08): a week holding ONLY a late card refund ⇒ «0 pedidos», no negative sales, commission/ISV on sales only (0); the refund ONCE in refunds_cents (its Ajustes row), the commission/ISV reversal ONCE in other_adjustments; the refund-only order leaves the orders list, its detail still opens (food 0)', async () => {
+  const { c, db, wk, hFood } = await rworld();
+  const r = await call(db, c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: wk });
+  assert.strictEqual(r.status, 200); const s = r.body.summary;
+  const kinds = r.body.adjustments.map((a) => a.kind).sort();
+  assert.deepStrictEqual(kinds, ['commission_reversal', 'refund_charge'], 'premise: the REAL refund books a reversal + a commission/ISV reversal');
+  assert.deepStrictEqual([s.food_cents, s.orders, s.commission_cents, s.isv_cents], [0, 0, 0, 0], '🔴 RS-REFUND-ONLY: no sales lines');   // kills_with: rs-food, rs-comm
+  assert.strictEqual(s.refunds_cents, -hFood, '🔴 RS-REFUND-ONLY: «Reembolsos a clientes» = the refunded food');
+  const crev = r.body.adjustments.find((a) => a.kind === 'commission_reversal').amount_cents;
+  assert.deepStrictEqual([s.other_adjustments_cents, s.adjustments_cents, s.adjustments_count, s.total_cents], [crev, -hFood + crev, 2, -hFood + crev], '🔴 RS-REFUND-ONLY: other = the reversal; header = all rows = the total');   // kills_with: rs-other
+  await splitOk(db, c, wk, r.body, 'RS-REFUND-ONLY');
+  assert.deepStrictEqual(r.body.branches.map((b) => [b.rid, b.orders, b.food_cents, b.total_cents]), [['x_pizza', 0, 0, s.total_cents]], '🔴 RS-REFUND-ONLY: the branch line (its total still nets everything)');
+  const so = await call(db, c, 'getStatementOrdersCore', 'ownerX1', { payee_id: PAYEE, week_id: wk, rid: 'x_pizza' });
+  assert.deepStrictEqual([so.status, so.body.total_orders, so.body.total_food_cents, so.body.rows, so.body.days], [200, 0, 0, [], null], '🔴 RS-REFUND-ONLY: the refund-only order is not a row');   // kills_with: rs-orders
+  const po = await call(db, c, 'getPagosOrderCore', 'ownerX1', { payee_id: PAYEE, week_id: wk, order_ref: 'H1' });
+  assert.deepStrictEqual([po.status, po.body.food_cents, po.body.adjustments.map((a) => a.kind).sort()], [200, 0, ['commission_reversal', 'refund_charge']], '🔴 RS-REFUND-ONLY: the detail opens with food 0, the refund in its adjustments');
+});
+
+test('RS-MIXED (owner 12-08): a week with a new cash sale X9 AND the late refund of H1 ⇒ the sales lines are X9 alone (food, 1 order, its commission/ISV); the refund in refunds_cents; the orders list is X9 only', async () => {
+  const { c, db, wk, hFood, bundle } = await rworld({ mixed: true });
+  const r = await call(db, c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: wk });
+  assert.strictEqual(r.status, 200); const s = r.body.summary; const k9 = appOf(bundle, 'X9', 'commission').delta;
+  assert.deepStrictEqual([s.food_cents, s.orders, s.commission_cents, s.isv_cents, s.refunds_cents], [foodOf(db, 'X9'), 1, k9.commission, k9.isv, -hFood], '🔴 RS-MIXED: sales = X9 only; the refund apart');   // kills_with: rs-food, rs-comm
+  await splitOk(db, c, wk, r.body, 'RS-MIXED');
+  assert.deepStrictEqual(r.body.branches.map((b) => [b.orders, b.food_cents]), [[1, foodOf(db, 'X9')]], '🔴 RS-MIXED: the branch line');
+  const so = await call(db, c, 'getStatementOrdersCore', 'ownerX1', { payee_id: PAYEE, week_id: wk, rid: 'x_pizza' });
+  assert.deepStrictEqual([so.body.total_orders, so.body.total_food_cents, so.body.rows.map((x) => [x.order_ref, x.food_cents]), so.body.days.map((d) => [d.orders, d.food_cents])],
+    [1, foodOf(db, 'X9'), [['X9', foodOf(db, 'X9')]], [[1, foodOf(db, 'X9')]]], '🔴 RS-MIXED: the orders list is the sale only');   // kills_with: rs-orders
+});
+
+test('RS-SAME-WEEK (owner 12-08): H1 sold AND refunded inside W ⇒ its sale counts in W\'s sales (food, orders, commission) and the refund shows ONCE, as refunds_cents — never a silent net 0', async () => {
+  const { c, db, wk, hFood, bundle } = await rworld({ sameWeek: true });
+  const r = await call(db, c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: wk });
+  assert.strictEqual(r.status, 200); const s = r.body.summary;
+  const kc = ['C1', 'C2', 'H1'].map((o) => appOf(bundle, o, 'commission').delta);
+  assert.deepStrictEqual([s.food_cents, s.orders, s.commission_cents, s.isv_cents, s.refunds_cents],
+    [foodOf(db, 'C1') + foodOf(db, 'C2') + hFood, 3, kc.reduce((a, k) => a + k.commission, 0), kc.reduce((a, k) => a + k.isv, 0), -hFood], '🔴 RS-SAME-WEEK: the sale in sales, the refund apart');   // kills_with: rs-food, rs-comm
+  await splitOk(db, c, wk, r.body, 'RS-SAME-WEEK');
+  const so = await call(db, c, 'getStatementOrdersCore', 'ownerX1', { payee_id: PAYEE, week_id: wk, rid: 'x_pizza' });
+  assert.deepStrictEqual(so.body.rows.find((x) => x.order_ref === 'H1').food_cents, hFood, '🔴 RS-SAME-WEEK: H1\'s row is its sale');
+});
+
+test('RS-UNCHANGED (owner 12-08: read layer only): the refund week\'s bundle obligation, statement totals and fiscal documents are the SAME values as before the split (pinned at 3c87d3e72), and the served total is the obligation', async () => {
+  const { c, db, wk, bundle } = await rworld();
+  const docs = BV.documentsOf(bundle);
+  const got = { obligation: bundle.obligation_cents, totals: bundle.statement.totals, branches: bundle.statement.branches, factura: docs && docs.factura ? docs.factura.totals : null, ncs: (docs ? docs.ncs : []).map((d) => d.totals) };
+  assert.deepStrictEqual(got, RS_PIN, '🔴 RS-UNCHANGED: the money the seal froze');
+  assert.strictEqual((await call(db, c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: wk })).body.summary.total_cents, bundle.obligation_cents, '🔴 RS-UNCHANGED: total = obligation');
+});
+
+test('RS-SPLIT-GUARD (owner 12-08; advisor: a perturbation of REAL data): the RS-MIXED bundle with ONE base comp off by one cent — the bundle AND the chain digest re-signed, so only the split can catch it ⇒ splitOf says not ok and getStatement answers 503 bundle_mismatch, never a number that does not add up', async () => {
+  const { c, db, wk, bundle } = await rworld({ mixed: true });
+  const adjOf = (b) => Object.entries(b.applications).filter(([, a]) => !PC.BASE_FAMILIES.has(a.family)).map(([jid, a]) => ({ ...a, jid }));
+  assert.strictEqual(PC.splitOf(bundle, adjOf(bundle)).ok, true, 'premise: the REAL bundle splits cleanly');
+  const [jid] = Object.entries(bundle.applications).find(([, a]) => a.order_id === 'X9' && a.family === 'commission');
+  const entryP = `${SR.ROOT}/payees/${PAYEE}/chain/${wk}`; const p = `${SR.ROOT}/bundle/${PAYEE}/${wk}/${db.getAt(entryP).build_id}`;
+  db.setAt(`${p}/applications/${jid}/delta/isv`, db.getAt(`${p}/applications/${jid}/delta/isv`) + 1);   // the statement totals and obligation untouched
+  db.setAt(`${p}/digest`, SC.rootDigestOf(db.getAt(p))); db.setAt(`${entryP}/digest`, db.getAt(`${p}/digest`));   // re-signed: the digest checks pass
+  const bad = db.getAt(p);
+  assert.strictEqual(PC.splitOf(bad, adjOf(bad)).ok, false, '🔴 RS-SPLIT-GUARD: splitOf refuses a base line off by one cent');
+  assert.deepStrictEqual(await call(db, c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: wk }), { status: 503, body: { error: 'bundle_mismatch' } }, '🔴 RS-SPLIT-GUARD: 503, never a number that does not add up');   // kills_with: rs-guard-off
+});
+
 test('ST-SUMMARY: the summary = the verified statement components; total = obligation; branches; carried with its CODE only; documents = the PENDING factura (S8b: no number until S8c); payment null; no PII', async () => {
   const { c, db, obligation } = await W0();
   const r = await call(db, c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W });
@@ -348,7 +448,7 @@ test('ST-SUMMARY: the summary = the verified statement components; total = oblig
   const s = r.body.summary;
   assert.deepStrictEqual([s.food_cents, s.orders, s.branches, s.commission_cents, s.isv_cents, s.total_cents, s.factura_no],
     [food, 2, 1, -(k1.commission + k2.commission), -(k1.isv + k2.isv), obligation, null]);   // kills_with: pay11-st-summary
-  assert.strictEqual(s.food_cents + s.commission_cents + s.isv_cents + s.card_fee_cents + s.offer_credit_cents + s.adjustments_cents, s.total_cents, 'the components add up to the total');
+  await splitOk(db, c, W, r.body, 'ST-SUMMARY');
   assert.deepStrictEqual(r.body.branches, [{ rid: 'x_pizza', name: 'X. Pizza', orders: 2, food_cents: food, total_cents: obligation }]);
   // the carry reason is the REAL seal's (C3 has S3's open cash item ⇒ evidence_held, with an internal detail that must NOT be sent)
   const sealed = db.getAt(`${SR.ROOT}/bundle/${PAYEE}/${W}/${db.getAt(`${SR.ROOT}/payees/${PAYEE}/chain/${W}/build_id`)}/carried/C3`);
@@ -371,7 +471,7 @@ test('OLD-ST-SUMMARY (S8b r5 §7.1: a PRE-S8b bundle keeps the S11 contract): th
   const s = r.body.summary;
   assert.deepStrictEqual([s.food_cents, s.orders, s.branches, s.commission_cents, s.isv_cents, s.total_cents, s.factura_no],
     [food, 2, 1, -(k1.commission + k2.commission), -(k1.isv + k2.isv), obligation, null]);   // kills_with: pay11-st-summary
-  assert.strictEqual(s.food_cents + s.commission_cents + s.isv_cents + s.card_fee_cents + s.offer_credit_cents + s.adjustments_cents, s.total_cents, 'the components add up to the total');
+  await splitOk(db, c, W, r.body, 'ST-SUMMARY');
   assert.deepStrictEqual(r.body.branches, [{ rid: 'x_pizza', name: 'X. Pizza', orders: 2, food_cents: food, total_cents: obligation }]);
   // the carry reason is the REAL seal's (C3 has S3's open cash item ⇒ evidence_held, with an internal detail that must NOT be sent)
   const sealed = db.getAt(`${SR.ROOT}/bundle/${PAYEE}/${W}/${db.getAt(`${SR.ROOT}/payees/${PAYEE}/chain/${W}/build_id`)}/carried/C3`);
@@ -394,6 +494,7 @@ test('ST-PAGES (Codex #599 P3): adjustments and carried orders page over the IMM
   assert.strictEqual(full.status, 200);
   assert.deepStrictEqual([full.body.adjustments.length, full.body.adjustments_next_cursor, full.body.summary.adjustments_count], [3, null, 3], 'premise: 3 stated adjustments');
   assert.deepStrictEqual([full.body.carried.count, full.body.carried.orders.length, full.body.carried.next_cursor], [3, 3, null], 'premise: 3 carried');
+  await splitOk(db, c, W, full.body, 'ST-PAGES');   // payee-level adjustments: other_adjustments, never refunds
   for (const [part, whole, lim] of [['carried', full.body.carried.orders, 1], ['adjustments', full.body.adjustments, 2]]) {
     const got = []; let cursor; let pages = 0;
     do {

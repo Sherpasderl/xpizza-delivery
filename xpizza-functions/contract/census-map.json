@@ -630,6 +630,7 @@
   "ledger/seal-run.js#sealAttempt": "payouts",
   "ledger/seal-run.js#sealAttempt>anon": "payouts",
   "payouts/pagos-core.js#statedOrders": "payouts",
+  "payouts/pagos-core.js#splitOf": "payouts",
   "payouts/pagos-core.js#adjustmentsOf>anon": "payouts",
   "payouts/pagos-core.js#adjRows>anon": "payouts",
   "payouts/pagos-core.js#summaryOf": "payouts",
