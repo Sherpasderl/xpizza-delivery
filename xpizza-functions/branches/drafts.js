@@ -5,6 +5,7 @@
 // draft listing, E7 on a draft and E10 all go through this one predicate; the writers re-check it under the brand lock.
 // Drafts are OWNER-only (brand.locations); no location capability ever applies to a draft.
 const { isBrandId } = require('../brands/brand-model');
+const { keyedMap } = require('./rid-alloc');
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const val = async (db, p) => (await db.ref(p).once('value')).val();
@@ -29,7 +30,7 @@ async function draftBinding(db, brandId, rid, maps) {
   const identity = snap ? early : await val(db, `restaurants/${rid}/identity`);
   if (!isObj(draft) || typeof draft.op_id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(draft.op_id)) return { ok: false };
   const mapping = maps === undefined ? await val(db, `branch_op_ids/${brandId}/${draft.op_id}`)
-    : (isObj(maps) && Object.prototype.hasOwnProperty.call(maps, draft.op_id) ? maps[draft.op_id] : null);
+    : (Object.prototype.hasOwnProperty.call(keyedMap(maps), draft.op_id) ? keyedMap(maps)[draft.op_id] : null);
   return boundDraft(brandId, rid, draft, identity, mapping) ? { ok: true, draft, mapping } : { ok: false };
 }
 
@@ -38,7 +39,7 @@ async function draftBinding(db, brandId, rid, maps) {
 // `maps` = the brand's mappings when the caller has already read them (a bounded read); `skip(rid)` = a rid the caller already
 // knows is not a draft (the brand record lists it member / retired) — skipped with NO read.
 async function draftsOfBrand(db, brandId, { onSkip = () => {}, maps: given, skip = () => false } = {}) {
-  const maps = given !== undefined ? given : ((await val(db, `branch_op_ids/${brandId}`)) || {});
+  const maps = keyedMap(given !== undefined ? given : await val(db, `branch_op_ids/${brandId}`));   // (an array when the op ids are numbers)
   const out = [];
   const seen = new Set();
   // the mapping ENTRIES (Codex build r1 #7): a draft is listed only from the mapping whose KEY is its own op_id — a stale alias

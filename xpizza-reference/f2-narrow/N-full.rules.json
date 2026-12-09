@@ -378,6 +378,10 @@
       ".read": false,
       ".write": false
     },
+    "admin_ops": {
+      ".read": false,
+      ".write": false
+    },
     "route_pins": {
       ".read": false,
       ".write": false

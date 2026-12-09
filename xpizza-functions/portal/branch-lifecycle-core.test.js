@@ -196,7 +196,7 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
     assert.deepStrictEqual(await e10(db, 'sherpaAdm', 'tb_brand_plaza', P.draftToken(DRAFT)), { status: 409, body: { error: 'stale_branch' } }, 'E10-STALE an edit since the screen was drawn');
     assert.ok(db.get('restaurants/tb_brand_plaza/draft'));
     assert.deepStrictEqual(await e10(db, 'sherpaAdm', 'tb_brand_plaza', 'd.opP.c1.1'), { status: 200, body: { ok: true } });
-    assert.deepStrictEqual([db.get('restaurants/tb_brand_plaza'), db.get('rid_reservations/tb_brand_plaza'), db.get('brand_branch_names/tb_brand')], [null, null, null]);
+    assert.deepStrictEqual([db.get('restaurants/tb_brand_plaza'), db.get('rid_reservations/tb_brand_plaza')], [{ draft_seq: 1 }, null]);
     db = (await world()); db.root.branch_op_ids.tb_brand.opP.rid = 'tb_elsewhere';
     assert.deepStrictEqual(await e10(db, 'sherpaAdm', 'tb_brand_plaza', P.draftToken(DRAFT)), { status: 409, body: { error: 'not_a_draft' } }, 'E10-REBIND');
     assert.deepStrictEqual(await e10(db, 'sherpaAdm', 'tb_sur', 'd.x.y.0'), { status: 409, body: { error: 'not_a_draft' } }, 'an identity is not a draft');

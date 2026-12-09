@@ -2714,6 +2714,7 @@
   "xpizza-functions/admin/config-writes.js",
   "xpizza-functions/admin/endpoint.js",
   "xpizza-functions/admin/preview-messages.js",
+  "xpizza-functions/admin/rename-writes.js",
   "xpizza-functions/catalog/add-product-io.js",
   "xpizza-functions/catalog/candidate-validate.js",
   "xpizza-functions/catalog/catalog-context.js",
@@ -3248,6 +3249,7 @@
   "admin/endpoint.js",
   "admin/functions.js",
   "admin/preview-messages.js",
+  "admin/rename-writes.js",
   "alert-prune.js",
   "arrived-notify.js",
   "assign-hub.js",
@@ -3793,6 +3795,10 @@
    "lifts": []
   },
   "admin/preview-messages.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/rename-writes.js": {
    "pins": [],
    "lifts": []
   },

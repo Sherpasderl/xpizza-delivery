@@ -49,7 +49,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     assert.deepStrictEqual(noInc(db.get('rid_reservations/tb_brand_centro')), { op_id: 'op1', brand_id: 'tb_brand' });
     const inc = db.get('restaurants/tb_brand_centro/draft').inc;
     assert.ok(typeof inc === 'string' && inc.length > 0, 'the draft carries its creating op\'s incarnation');
-    assert.deepStrictEqual([db.get('rid_reservations/tb_brand_centro').inc, db.get('branch_op_ids/tb_brand/op1').inc, Object.values(db.get('brand_branch_names/tb_brand'))[0].inc], [inc, inc, inc], 'draft, rid / name reservations and mapping share ONE incarnation');
+    assert.deepStrictEqual([db.get('rid_reservations/tb_brand_centro').inc, db.get('branch_op_ids/tb_brand/op1').inc, db.get('brand_branch_names')], [inc, inc, null], 'draft, rid reservation and mapping share ONE incarnation; no name reservation exists (r-simplify)');
     assert.strictEqual(db.get('brand_ops/tb_brand'), null, 'the brand lock is released after the op');
     assert.strictEqual(db.get('branch_op_ids/tb_brand/op1').rid, 'tb_brand_centro');
     assert.deepStrictEqual(await S.createDraft(db, { input: INPUT, opId: 'op1', callerUid: 'own1', now: NOW + 5 }), { ok: true, rid: 'tb_brand_centro' }, 'same op_id + payload → the SAME rid');
@@ -121,14 +121,13 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     const db = (await base());
     await S.createDraft(db, { input: INPUT, opId: 'op1', callerUid: 'own1', now: NOW });
     assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: 'tb_brand_centro', brandId: 'tb_brand', now: NOW + 1 }), { ok: true });
-    for (const p of ['restaurants/tb_brand_centro', 'rid_reservations/tb_brand_centro', 'branch_op_ids/tb_brand/op1']) assert.strictEqual(db.get(p), null, `${p} removed`);
-    assert.deepStrictEqual(db.get('brand_branch_names/tb_brand'), null, 'name reservation released');
+    for (const p of ['restaurants/tb_brand_centro/draft', 'rid_reservations/tb_brand_centro', 'branch_op_ids/tb_brand/op1']) assert.strictEqual(db.get(p), null, `${p} removed`);
+    assert.deepStrictEqual(db.get('restaurants/tb_brand_centro'), { draft_seq: 1 }, 'the rid keeps only its delete count (the fence a stalled creator is refused by)');
     assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: 'tb_norte', brandId: 'tb_brand', now: NOW + 1 }), { ok: false, error: 'not_a_draft' });
     await S.createDraft(db, { input: { ...INPUT, location_name: 'Este' }, opId: 'op5', callerUid: 'own1', now: NOW });
     db.root.rid_reservations.tb_brand_este = { op_id: 'other', brand_id: 'tb_brand' };   // a reservation this draft's op does not own
-    db.root.brand_branch_names.tb_brand.este = { op_id: 'other' };
     assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: 'tb_brand_este', brandId: 'tb_brand', now: NOW + 1 }), { ok: true });
-    assert.deepStrictEqual([db.get('rid_reservations/tb_brand_este'), db.get('brand_branch_names/tb_brand/este')], [{ op_id: 'other', brand_id: 'tb_brand' }, { op_id: 'other' }], 'never frees a reservation another op owns');
+    assert.deepStrictEqual(db.get('rid_reservations/tb_brand_este'), { op_id: 'other', brand_id: 'tb_brand' }, 'never frees a reservation another op owns');
     assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: 'tb_brand_centro', brandId: 'other', now: NOW + 1 }), { ok: false, error: 'not_a_draft' });
   }
   ok('deleteBranchDraft: removes the draft + its rid / name reservations + op-id mapping; refuses a non-draft or another brand; never frees a reservation another op owns');
@@ -265,11 +264,11 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
   {
     const legId = { ...NORTE, brand_id: undefined, location_name: undefined, zone: undefined, prep_default_min: undefined, display_name: 'X', uses_platform_factura: true, version: 1 };
     const db = fakeRtdb({ brands: { tb_leg: { name: 'L', active: true, locations: { tb_leg: 'member' }, activation: { state: 'legacy', since: 1 } } }, restaurants: { tb_leg: { identity: clone(legId) } } });
-    const r = await S.enrichLegacyIdentity(db, { rid: 'tb_leg', input: { location_name: 'Centro', prep_default_min: 20 }, expectedVersion: 1 });
+    const r = await S.enrichLegacyIdentity(db, { rid: 'tb_leg', input: { location_name: 'Centro', prep_default_min: 20 }, expectedVersion: 1, now: NOW, clock: () => NOW });
     assert.deepStrictEqual(r, { ok: true, version: 2 });
     const id = db.get('restaurants/tb_leg/identity');
     assert.deepStrictEqual([id.brand_id, id.location_name, id.zone, id.prep_default_min, id.uses_platform_factura, id.display_name], ['tb_leg', 'Centro', { type: 'circle', radius_km: 5 }, 20, true, 'X'], 'additive; existing fields kept');
-    assert.deepStrictEqual(await S.enrichLegacyIdentity(db, { rid: 'tb_leg', input: { location_name: 'Centro', prep_default_min: 20 }, expectedVersion: 2 }), { ok: false, error: 'refused', errors: ['already_enriched'] });
+    assert.deepStrictEqual(await S.enrichLegacyIdentity(db, { rid: 'tb_leg', input: { location_name: 'Centro', prep_default_min: 20 }, expectedVersion: 2, now: NOW, clock: () => NOW }), { ok: false, error: 'refused', errors: ['already_enriched'] });
   }
   ok('enrichLegacyIdentity: additive CAS write on the legacy branch (foreign fields kept); a second run refused');
 
@@ -356,7 +355,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     const first = { location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20 };
     await S.createBrandWithDraft(db, { brandId: 'tb_nueva', brandName: 'Nueva', input: first, opId: 'create_tb_nueva', callerUid: 'sherpa', now: NOW });
     assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: 'tb_nueva_centro', brandId: 'tb_nueva', now: NOW + 1 }), { ok: true });
-    for (const p of ['brands/tb_nueva', 'restaurants/tb_nueva_centro', 'rid_reservations/tb_nueva_centro', 'brand_branch_names/tb_nueva', 'branch_op_ids/tb_nueva', 'brand_ops/tb_nueva']) assert.strictEqual(db.get(p), null, `${p} removed (the never-opened brand is abandoned whole)`);
+    for (const p of ['brands/tb_nueva', 'restaurants/tb_nueva_centro/draft', 'rid_reservations/tb_nueva_centro', 'branch_op_ids/tb_nueva', 'brand_ops/tb_nueva']) assert.strictEqual(db.get(p), null, `${p} removed (the never-opened brand is abandoned whole)`);
     assert.deepStrictEqual(db.get('brands/tb_brand'), BRAND, 'other brands untouched');
   }
   ok('createBrandWithDraft: one op seeds the brand OFF with its first branch listed (never an empty brand); crash → resume; idempotent; foreign op / existing brand refused; materialize already matching; abandoning its draft removes the never-opened brand whole');

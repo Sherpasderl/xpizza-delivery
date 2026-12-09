@@ -54,13 +54,14 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
   // REPLACED (3a payouts S10 itself): the lock blobs + ONLY the server-only disputes/* + dispute_uploads/* nodes (.read/.write false,
   // .indexOn) (proof: D4c-grill/NOTE-payouts-s10-rules-pin.diff part 2); 2e re-proves at compose.
   const B7_RULES = {
-    // REPLACED (asm18, 2e): the asm17 composition (below in git history) + PAYOUTS S7–S10 / one-clock (3a, ace46d42b: the payout-batch,
-    // dispute and orders/*/delivered_by_uid lock nodes). Proven the PURE merge-file(ours a46ba207c, base b3f537c57 = the true merge-base,
-    // 3a ace46d42b) == staged: D4c-grill/asm18-assembly/proofs/rules-asm18-3a.json; the narrow files equal tools/f2-narrow-rules.js --write.
-    // The asm17 blobs (a728a06c / 98bc9f1f / 5b1239aa) and 3a's LANE blobs (bdd83637 / d2b5cf78 / 6907d288) are retired.
-    'xpizza-reference/database.rules.json': 'f205b839930de89188e207ca44d3f108ef28c998',
-    'xpizza-reference/f2-narrow/N-full.rules.json': 'acf9f81197200411ff9f4468518b5b51924da141',
-    'xpizza-reference/f2-narrow/N-human.rules.json': 'b868d509b436d8fd0e01990f41ebfd4493706224',
+    // REPLACED (asm18, 2e): the asm17 composition + PAYOUTS S7–S10 / one-clock (3a, ace46d42b: payout-batch, dispute and
+    // orders/*/delivered_by_uid lock nodes; proof D4c-grill/asm18-assembly/proofs/rules-asm18-3a.json) + G6 S3 (5f, 925eb355f: admin_ops,
+    // server-only). Proven the PURE merge-file(ours 81f8fcd5e, base 0ba19b623 = the true merge-base, 5f 925eb355f) == staged:
+    // proofs/rules-asm18-5f.json; the narrow files equal tools/f2-narrow-rules.js --write. The asm18-3a blobs (f205b839 / acf9f811 /
+    // b868d509) and 5f's LANE blobs (09685d35 / 4abb2a51 / ef52ddd6) are retired.
+    'xpizza-reference/database.rules.json': '190391d6f40ec73ab3048d6829dd9d0653c2fa1f',
+    'xpizza-reference/f2-narrow/N-full.rules.json': '442bb543cdfdd5751edbe0ad1f7596b013ee81dc',
+    'xpizza-reference/f2-narrow/N-human.rules.json': '8cb943306f55564f2112ecad8efed8afa4d7ede2',
   };
   for (const f of ['xpizza-reference/database.rules.json', 'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']) {
     const base = cp.execFileSync('git', ['show', `${BASE}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });

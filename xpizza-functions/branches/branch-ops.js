@@ -177,5 +177,6 @@ function planEnrichLegacy({ rid, identity, brand, input, expectedVersion }) {
   return { ok: true, patch: { ...patch, version: id.version + 1 } };
 }
 
-module.exports = { HN_MOBILE, draftToken, draftVersion, READINESS_CODES, IDENTITY_GAPS, readinessOf, draftErrors, hours7Errors, planMaterialize, planSetLocation, planProfilePatch, planSetActive, planEnrichLegacy,
+const isBranchName = (v) => isText(v, NAME_MAX);   // the ONE name rule (drafts, profile patches, rename)
+module.exports = { isBranchName, HN_MOBILE, draftToken, draftVersion, READINESS_CODES, IDENTITY_GAPS, readinessOf, draftErrors, hours7Errors, planMaterialize, planSetLocation, planProfilePatch, planSetActive, planEnrichLegacy,
   MOVE_QUIET_MS, DEFAULT_ZONE_KM, DAYS };

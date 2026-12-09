@@ -260,7 +260,7 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
         must(await S.deleteBranchDraft(db, { rid: norte, brandId: 'tb_gama', now: ++T, clock: () => T }), 'delete norte');
       };
       const r = await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }));
-      assert.ok(ran === 1 && before.includes('branch_op_ids/tb_gama') && db.get(`restaurants/${norte}`) === null && db.get('branch_op_ids/tb_gama/op_norte') === null,
+      assert.ok(ran === 1 && before.includes('branch_op_ids/tb_gama') && db.get(`restaurants/${norte}/draft`) === null && db.get('branch_op_ids/tb_gama/op_norte') === null,
         `setup (${at}) — the real delete ran once, AFTER the mappings snapshot, and removed the draft and its mapping`);
       assert.deepStrictEqual([r.status, r.body.branches.map((b) => [b.rid, b.lifecycle])], [200, [[centro, 'active'], [sur, 'draft']].sort((a, z) => (a[0] < z[0] ? -1 : 1))],
         `🔴 ${L}: deleted before the ${at} read ⇒ not listed`);

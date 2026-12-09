@@ -22,6 +22,9 @@ const READS = require('./brand-reads');
 const { createPlatformConfigReader } = require('../platform-config/reader');
 const CFGW = require('./config-writes');
 const BRW = require('./branch-writes');
+const RNW = require('./rename-writes');
+const { nameKey } = require('../branches/rid-alloc');
+const { checkBrand } = require('../branches/branch-check');
 const PREV = require('./preview-messages');
 const { getSherpaSettingsCore } = require('../portal/sherpa-settings-core');
 const { portalReaders } = require('../branches/readiness-readers');
@@ -106,7 +109,7 @@ async function secondDraft(db, brandId, name = 'Norte') { return must(await S.cr
 async function owner(db, brandId, uid) { must(await R.mutateRoster({ db, now: () => ++T }, brandId, CLI, { type: 'bootstrap_owner', uid, profile: { name: 'Dueña Uno', email: `${uid}@tb.example` } }), `owner ${uid}`); }
 
 // the endpoints, through the real wrapper. `at` = the server clock of that call; keys are deterministic per world (k1, k2, …)
-const EP = Object.fromEntries(Object.values({ ...CFGW.ENDPOINTS, ...BRW.ENDPOINTS, ...PREV.ENDPOINTS, ...READS.ENDPOINTS }).map((e) => [e.name, adminEndpoint(e)]));
+const EP = Object.fromEntries(Object.values({ ...CFGW.ENDPOINTS, ...BRW.ENDPOINTS, ...RNW.ENDPOINTS, ...PREV.ENDPOINTS, ...READS.ENDPOINTS }).map((e) => [e.name, adminEndpoint(e)]));
 function world(init) {
   const db = mk(init); const fs = mkFs(); let k = 0;
   const key = () => `key${String(++k).padStart(17, '0')}`;
@@ -114,6 +117,15 @@ function world(init) {
   const sweep = (at) => AUDIT.sweepAudit({ db, fs, now: () => at });
   return { db, fs, call, sweep, lastKey: () => `key${String(k).padStart(17, '0')}` };
 }
+// a branch store as it was at an older commit (the REAL earlier writer, from git) — for worlds an older deploy left behind
+function storeAt(sha) {
+  const src = require('child_process').execFileSync('git', ['show', `${sha}:xpizza-functions/branches/branch-store.js`], { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 26 });
+  const Module = require('module'); const file = require('path').join(__dirname, '..', 'branches', `branch-store.at-${sha}.js`);
+  const m = new Module(file, module); m.filename = file; m.paths = Module._nodeModulePaths(require('path').dirname(file)); m._compile(src, file);
+  return m.exports;
+}
+const PRE_S3 = '9b4523497';   // the commit S3 sits on: its creator reserves no brand name
+const brandsAdmin = async (db, op, apply) => { const out = []; const code = await require('../brands/brands-admin-core').runBrandsAdmin({ rtdb: db, op, apply, nowMs: T, log: (l) => out.push(l) }); return { code, out: JSON.parse(out.join('\n')) }; };
 const quiet = async (fn) => { const lines = []; const o = console.error; const w = console.warn; console.error = (...a) => lines.push(a.map(String).join(' ')); console.warn = (...a) => lines.push(a.map(String).join(' ')); try { return [await fn(), lines]; } finally { console.error = o; console.warn = w; } };
 const month = AUDIT.monthOf(NOW);
 const records = (db) => Object.values(db.get(`admin_audit/${month}`) || {});
@@ -863,6 +875,296 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     assert.strictEqual(await status(), 2, `🔴 ${L}: a brand turned off after its activation counts too — the record cannot tell it from a never-activated one`);
     assert.deepStrictEqual([w.db.get('brands/tb_marca/founding_rid'), (await marks()).map((m) => m[2])], [null, [false, false]], `🔴 ${L}: …and it does not come back when the brand is turned off again`);
   });
+  // ═══ G6 S3 — rename ═══
+  // r-simplify (owner 2026-12-06): NO name reservation exists. A brand's names are its ACTUAL branches' (identity, else draft), by nameKey.
+  const names = (db, brandId) => Object.entries(db.get('restaurants') || {}).map(([r, n]) => (isObjT(n.identity)
+    ? (n.identity.brand_id === brandId || (n.identity.brand_id == null && r === brandId) ? n.identity.location_name : null)
+    : (isObjT(n.draft) && n.draft.brand_id === brandId ? n.draft.location_name : null))).filter((x) => typeof x === 'string').map(nameKey).sort();
+  const noStores = (db) => [db.get('brand_branch_names'), db.get('brand_names'), db.get('brand_names_meta')];   // nothing ever writes the retired stores
+  const ren = (w, rid, name, expected, opId, at) => w.call('adminRename', { kind: 'branch', id: rid, name, expected, op_id: opId }, at);
+  await cell('REN-BRANCH: a branch rename is one audited lifecycle op — the identity carries the new name at version + 1, the old name is free again (no reservation exists anywhere), the projection is republished, and a past order is byte-identical', async (L) => {
+    const w = world(); const rid = await stagedBranch(w);
+    await w.db.ref('orders/o_past').set({ restaurant_id: rid, status: 'delivered', restaurant_name: 'Alfa', location_name: 'Centro', total: 250 });   // (the order writers are not this slice's)
+    const order0 = JSON.stringify(w.db.get('orders/o_past'));
+    const at = ++T;
+    assert.deepStrictEqual(await ren(w, rid, 'Plaza Norte', 1, 'op-rename-0001', at), { status: 200, body: { ok: true, kind: 'branch', id: rid, version: 2, outcome: 'committed' } }, `🔴 ${L}: the reply`);
+    const k = w.lastKey(); const id = w.db.get(`restaurants/${rid}/identity`);
+    assert.deepStrictEqual([id.location_name, id.version, id.audit_keys[k]], ['Plaza Norte', 2, { prior_rev: 1, new_rev: 2 }], `🔴 ${L}: name, version, and the proof — one identity write`);
+    assert.deepStrictEqual([names(w.db, 'tb_alfa'), noStores(w.db)], [[nameKey('Plaza Norte')], [null, null, null]], `🔴 ${L}: the brand's only name is the new one; no reservation store was written`);
+    assert.deepStrictEqual([(await checkBrand(w.db, 'tb_alfa', { now: at })).findings, w.db.get('brand_ops')], [[], null], `🔴 ${L}: the consistency check is clean, the lock released`);
+    assert.strictEqual(JSON.stringify(w.db.get('orders/o_past')), order0, `🔴 ${L}: the past order keeps its frozen name, byte for byte`);
+    const rec = recordOf(w.db, k);
+    assert.deepStrictEqual([rec.op, rec.outcome, rec.prior_rev, rec.new_rev, rec.target, rec.summary], ['adminRename', 'committed', 1, 2, { rid, brand_id: 'tb_alfa' }, { fields: ['location_name'], expected_version: 1 }], `🔴 ${L}: the record`);
+    assert.ok(!JSON.stringify([w.db.get('admin_audit'), w.db.get('admin_audit_last')]).includes('Plaza'), `🔴 ${L}: no name in the audit`);
+    assert.deepStrictEqual((await branchOf(w, 'tb_alfa', rid)).name, 'Plaza Norte', `🔴 ${L}: the admin read`);
+    // an OPEN branch: the public projection carries its name, and the rename republishes it
+    await owner(w.db, 'tb_alfa', 'ownerAA');
+    await w.db.ref(`restaurants/${rid}/handhelds/h1`).set({ kind: 'handheld', last_seen: T });
+    await w.db.ref('menus/tb_alfa').set({ published: true });
+    must(await S.activateBrand(w.db, { brandId: 'tb_alfa', open: [rid], now: ++T, clock: () => T, readers: portalReaders(w.db, 'tb_alfa') }), 'activate');
+    assert.strictEqual(await require('../portal/projection-publish').publishAfterCommit({ db: w.db, now: () => T }, 'tb_alfa', rid), 'published', 'setup — the activation is projected (the CLI\'s publish step)');
+    const v = w.db.get(`restaurants/${rid}/identity/version`);
+    const pub = () => JSON.stringify(w.db.get('public/brands/tb_alfa'));
+    assert.ok(pub().includes('Plaza Norte'), `premise — the projection lists the open branch by name: ${pub()}`);
+    assert.deepStrictEqual((await ren(w, rid, 'Plaza Sur', v, 'op-rename-0002')).body, { ok: true, kind: 'branch', id: rid, version: v + 1, outcome: 'committed' }, `🔴 ${L}: an open branch is renamed`);
+    assert.ok(pub().includes('Plaza Sur') && !pub().includes('Plaza Norte'), `🔴 ${L}: the public projection shows the new name: ${pub()}`);
+    // a freed name is free: another branch may take the old one
+    const norte = await secondDraft(w.db, 'tb_alfa', 'Centro');
+    assert.ok(typeof norte === 'string', `🔴 ${L}: «Centro» can be used again`);
+  });
+  await cell('REN-REPLAY: the same op_id + request after a lost reply answers the SAME version and renames nothing twice; the same op_id with another request is op_conflict; a refused request leaves no receipt', async (L) => {
+    const w = world(); const rid = await stagedBranch(w);
+    assert.strictEqual((await ren(w, rid, 'Plaza Norte', 1, 'op-rename-0001')).status, 200, L);
+    const idAfter = JSON.stringify(w.db.get(`restaurants/${rid}/identity`));
+    assert.deepStrictEqual(w.db.get('admin_ops/op-rename-0001').result, { ok: true, rid, version: 2 }, `🔴 ${L}: the receipt is retained with the outcome`);
+    assert.deepStrictEqual(await ren(w, rid, 'Plaza Norte', 1, 'op-rename-0001'), { status: 200, body: { ok: true, kind: 'branch', id: rid, version: 2, outcome: 'committed' } }, `🔴 ${L}: the retry — never stale_branch`);
+    assert.deepStrictEqual([JSON.stringify(w.db.get(`restaurants/${rid}/identity`)), recordOf(w.db, w.lastKey()).outcome], [idAfter, 'refused:replayed'], `🔴 ${L}: nothing written by the retry; its record says so`);
+    assert.deepStrictEqual(await ren(w, rid, 'Otra', 1, 'op-rename-0001'), { status: 409, body: { error: 'op_conflict' } }, `🔴 ${L}: the id is bound to its request`);
+    assert.deepStrictEqual(await ren(w, rid, 'Otra', 1, 'op-rename-0002'), { status: 409, body: { error: 'stale_branch' } }, `🔴 ${L}: a new request with an old version`);
+    assert.deepStrictEqual([w.db.get('admin_ops/op-rename-0002'), w.db.get(`restaurants/${rid}/identity/location_name`), w.db.get('brand_ops')], [null, 'Plaza Norte', null], `🔴 ${L}: a refusal leaves no receipt, no change, no lock`);
+    assert.deepStrictEqual(await ren(w, rid, 'Otra', 2, 'op-rename-0002'), { status: 200, body: { ok: true, kind: 'branch', id: rid, version: 3, outcome: 'committed' } }, `🔴 ${L}: …so the same id is usable for the corrected request`);
+  });
+  await cell('REN-REFUSALS: a name another branch of the brand holds is name_taken (case and spacing do not make it new) with nothing changed; the same name is noop; a draft or unknown id is 404 before any attempt; a case-only change renames the identity', async (L) => {
+    const w = world(); const rid = await stagedBranch(w); const norte = await secondDraft(w.db, 'tb_alfa', 'Norte');
+    const before = JSON.stringify([w.db.get('restaurants'), names(w.db, 'tb_alfa')]);
+    for (const taken of ['Norte', 'NORTE', 'norte']) {
+      assert.deepStrictEqual(await ren(w, rid, taken, 1, `op-taken-${taken}-01`), { status: 409, body: { error: 'name_taken' } }, `🔴 ${L}: «${taken}»`);
+      assert.deepStrictEqual([JSON.stringify([w.db.get('restaurants'), names(w.db, 'tb_alfa')]), w.db.get('brand_ops'), w.db.get('admin_ops'), recordOf(w.db, w.lastKey()).outcome], [before, null, null, 'refused:name_taken'], `🔴 ${L}: «${taken}» — nothing changed, no lock, no receipt`);
+    }
+    assert.deepStrictEqual(await ren(w, rid, 'Centro', 1, 'op-noop-00001'), { status: 409, body: { error: 'noop' } }, `🔴 ${L}: the same name`);
+    const nOut = outbox(w.db).length + records(w.db).length;
+    assert.deepStrictEqual(await ren(w, norte, 'Sur', 1, 'op-draft-0001'), { status: 404, body: { error: 'not_found' } }, `🔴 ${L}: a draft is not renamed here`);
+    assert.deepStrictEqual(await ren(w, 'tb_nadie', 'Sur', 1, 'op-nadie-0001'), { status: 404, body: { error: 'not_found' } }, `🔴 ${L}: an unknown id`);
+    assert.strictEqual(outbox(w.db).length + records(w.db).length, nOut, `🔴 ${L}: no attempt recorded for either`);
+    for (const [body, field] of [[{ kind: 'marca', id: rid, name: 'X', expected: 1, op_id: 'op-kind-00001' }, 'kind'], [{ kind: 'branch', id: rid, name: ' X', expected: 1, op_id: 'op-name-00001' }, 'name'],
+      [{ kind: 'branch', id: rid, name: 'X', expected: 0, op_id: 'op-exp-000001' }, 'expected'], [{ kind: 'branch', id: rid, name: 'X', expected: 1, op_id: 'short' }, 'op_id']]) {
+      assert.deepStrictEqual(await w.call('adminRename', body), { status: 400, body: { error: 'bad_request', field } }, `🔴 ${L}: ${field}`);
+    }
+    // case only: the key stays, the entry stays, the identity is renamed
+    assert.strictEqual(nameKey('Centro'), nameKey('CENTRO'), 'premise — case does not change the key');
+    const entries = JSON.stringify(names(w.db, 'tb_alfa'));
+    assert.deepStrictEqual((await ren(w, rid, 'CENTRO', 1, 'op-case-00001')).body, { ok: true, kind: 'branch', id: rid, version: 2, outcome: 'committed' }, `🔴 ${L}: a case-only rename`);
+    assert.deepStrictEqual([w.db.get(`restaurants/${rid}/identity/location_name`), JSON.stringify(names(w.db, 'tb_alfa'))], ['CENTRO', entries], `🔴 ${L}: renamed; the brand's names (by key) unchanged`);
+  });
+  await cell('REN-VOID: the sweep closes a stalled rename before its identity write — it refuses audit_voided, the identity is untouched, the lock is free, ONE record: refused:not_committed', async (L) => {
+    const w = world(); const rid = await stagedBranch(w);
+    const before = JSON.stringify([w.db.get(`restaurants/${rid}/identity/location_name`), w.db.get(`restaurants/${rid}/identity/version`), names(w.db, 'tb_alfa')]);
+    const at = ++T; let swept = null;
+    w.db.hooks[`restaurants/${rid}/identity`] = async () => { swept = await w.sweep(at + AUDIT.SWEEP_AFTER_MS); };
+    const r = await ren(w, rid, 'Plaza Norte', 1, 'op-void-00001', at);
+    const k = w.lastKey();
+    assert.deepStrictEqual([swept, r], [{ finished: 1, pruned: 0 }, { status: 503, body: { error: 'audit_voided', retryable: true } }], `🔴 ${L}: closed, then refused`);
+    assert.deepStrictEqual([JSON.stringify([w.db.get(`restaurants/${rid}/identity/location_name`), w.db.get(`restaurants/${rid}/identity/version`), names(w.db, 'tb_alfa')]), w.db.get('brand_ops'), w.db.get(`restaurants/${rid}/identity/audit_keys/${k}`)],
+      [before, null, 'void'], `🔴 ${L}: name, version and the brand's names as before; no lock; the void stands`);
+    assert.deepStrictEqual(records(w.db).filter((x) => x.op === 'adminRename').map((x) => x.outcome), ['refused:not_committed'], `🔴 ${L}: exactly one record`);
+    const again = await ren(w, rid, 'Plaza Norte', 1, 'op-void-00001', at + AUDIT.SWEEP_AFTER_MS + 1);
+    assert.deepStrictEqual(again.body, { ok: true, kind: 'branch', id: rid, version: 2, outcome: 'committed' }, `🔴 ${L}: the retry (same op_id, a fresh attempt) renames`);
+  });
+  await cell('REN-RESUME: a rename that died after its identity write is COMMITTED and never left half-way unlocked — the sweep records it from the proof, the lock stays, a retry after the lease joins with its own proof; the CLI resume finishes one too', async (L) => {
+    for (const how of ['retry', 'cli']) {
+      const w = world(); const rid = await stagedBranch(w);
+      const at = ++T;
+      w.db.failAfter[`restaurants/${rid}/identity`] = true;   // the worker dies right after the identity write
+      const [r] = await quiet(() => ren(w, rid, 'Plaza Norte', 1, 'op-resume-001', at));
+      const k1 = w.lastKey();
+      assert.deepStrictEqual([r.status, w.db.get(`restaurants/${rid}/identity/location_name`), w.db.get(`restaurants/${rid}/identity/version`), w.db.get(`restaurants/${rid}/identity/audit_keys/${k1}`), names(w.db, 'tb_alfa'), w.db.get('brand_ops/tb_alfa/kind')],
+        [503, 'Plaza Norte', 2, { prior_rev: 1, new_rev: 2 }, [nameKey('Plaza Norte')], 'rename_branch'], `🔴 ${L} ${how}: renamed + proved; the brand still locked`);
+      assert.deepStrictEqual((await ren(w, rid, 'Plaza Norte', 1, 'op-resume-001', at + 1000)).body, { error: 'brand_busy', interrupted: false }, `🔴 ${L} ${how}: the first worker's lease still lives`);
+      await w.sweep(at + AUDIT.SWEEP_AFTER_MS);
+      assert.strictEqual(recordOf(w.db, k1).outcome, 'committed', `🔴 ${L} ${how}: the dead attempt is committed, never refused`);
+      const t2 = at + S.LEASE_MS + 5 * MIN;
+      if (how === 'retry') {
+        assert.deepStrictEqual(await ren(w, rid, 'Plaza Norte', 1, 'op-resume-001', t2), { status: 200, body: { ok: true, kind: 'branch', id: rid, version: 2, outcome: 'committed' } }, `🔴 ${L}: resumed to the end`);
+        assert.deepStrictEqual(w.db.get(`restaurants/${rid}/identity/audit_keys/${w.lastKey()}`), { prior_rev: 1, new_rev: 2 }, `🔴 ${L}: the joining attempt's own proof`);
+      } else {
+        assert.deepStrictEqual(await S.resumeBranchOp(w.db, { brandId: 'tb_alfa', now: t2, callId: 'resume_cli', clock: () => t2 }), { ok: true, rid, version: 2 }, `🔴 ${L}: the CLI resume`);
+      }
+      assert.deepStrictEqual([names(w.db, 'tb_alfa'), w.db.get('brand_ops'), w.db.get(`restaurants/${rid}/identity/version`), w.db.get('admin_ops/op-resume-001').result, (await checkBrand(w.db, 'tb_alfa', { now: t2 })).findings],
+        [[nameKey('Plaza Norte')], null, 2, { ok: true, rid, version: 2 }, []], `🔴 ${L} ${how}: lock free, ONE version bump, receipt complete, check clean`);
+    }
+  });
+  await cell('REN-LEGACY: a founder branch (older than the allocator: no op-id mapping) is renamed like any other — twice; the consistency check stays clean', async (L) => {
+    const w = world(); const rid = 'tb_casa'; const BS = require('../brands/brand-store');
+    // the founder as it exists before the platform (hand-stamped: no writer in this repo creates one), then the REAL legacy seed + enrichment
+    const pre = { name: 'Fundadora', phone: '+50499990009', hours: H7, hub_lat: 15.5, hub_lng: -88.0, address_line: 'Calle 9', delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false, active: true, active_changed_at: 1, version: 4 };
+    await w.db.ref(`restaurants/${rid}/identity`).set(pre);
+    const plan = BS.planSeedLegacy({ rid, identity: pre, existing: null, nowMs: ++T }); must(plan, 'seed plan'); must(await BS.applySeedLegacy(w.db, plan), 'seed');
+    await ensureSeeded(w.db);   // the runbook: the id seed
+    must(await S.enrichLegacyIdentity(w.db, { rid, input: { location_name: 'Casa', prep_default_min: 20 }, expectedVersion: 4 }), 'enrich');
+    assert.deepStrictEqual([names(w.db, rid), w.db.get(`branch_op_ids/${rid}`), w.db.get(`restaurants/${rid}/identity/version`), w.db.get('brand_ops')], [['casa'], null, 5, null], 'premise — no allocator record; the enrichment gave the name');
+    assert.deepStrictEqual((await ren(w, rid, 'Casa Matriz', 5, 'op-legacy-0001')).body, { ok: true, kind: 'branch', id: rid, version: 6, outcome: 'committed' }, `🔴 ${L}: the first rename`);
+    assert.deepStrictEqual([names(w.db, rid), (await checkBrand(w.db, rid, { now: T })).findings], [[nameKey('Casa Matriz')], []], `🔴 ${L}: the founder carries the new name; the check is clean`);
+    assert.deepStrictEqual((await ren(w, rid, 'Matriz', 6, 'op-legacy-0002')).body, { ok: true, kind: 'branch', id: rid, version: 7, outcome: 'committed' }, `🔴 ${L}: the second rename`);
+    assert.deepStrictEqual([names(w.db, rid), (await checkBrand(w.db, rid, { now: T })).findings, w.db.get('brand_ops'), w.db.get(`restaurants/${rid}/identity/location_name`), noStores(w.db)],
+      [[nameKey('Matriz')], [], null, 'Matriz', [null, null, null]], `🔴 ${L}: renamed again; nothing left behind`);
+  });
+  await cell('REN-CRASH-PLANNED: a rename that died after its plan and BEFORE its identity write changed nothing — the sweep records it refused; the op waits locked; a resume of that voided attempt renames nothing, moves the identity version (the fence of a refusal: the dead worker can never land) and releases the lock; the screen refetches and the rename then succeeds', async (L) => {
+    const w = world(); const rid = await stagedBranch(w); const at = ++T;
+    w.db.hooks[`restaurants/${rid}/identity`] = async () => { throw new Error('worker died before the identity write'); };
+    const [r] = await quiet(() => ren(w, rid, 'Plaza Norte', 1, 'op-crash-0001', at));
+    const k1 = w.lastKey();
+    assert.deepStrictEqual([r.status, w.db.get(`restaurants/${rid}/identity/location_name`), names(w.db, 'tb_alfa'), w.db.get('brand_ops/tb_alfa/audit_key')],
+      [503, 'Centro', [nameKey('Centro')], k1], `🔴 ${L}: setup — planned, not renamed, the op bound to its attempt`);
+    assert.deepStrictEqual(await w.sweep(at + AUDIT.SWEEP_AFTER_MS), { finished: 1, pruned: 0 }, L);
+    assert.strictEqual(recordOf(w.db, k1).outcome, 'refused:not_committed', `🔴 ${L}: nothing was renamed ⇒ refused`);
+    const t2 = at + S.LEASE_MS + 5 * MIN;
+    assert.deepStrictEqual(await S.resumeBranchOp(w.db, { brandId: 'tb_alfa', now: t2, callId: 'resume_cli', clock: () => t2 }), { ok: false, error: 'audit_voided' }, `🔴 ${L}: the CLI resume of the voided attempt is refused`);
+    assert.deepStrictEqual([w.db.get(`restaurants/${rid}/identity/location_name`), w.db.get(`restaurants/${rid}/identity/version`), names(w.db, 'tb_alfa'), w.db.get('brand_ops'), recordOf(w.db, k1).outcome],
+      ['Centro', 2, [nameKey('Centro')], null, 'refused:not_committed'], `🔴 ${L}: not renamed, the version moved (the fence), the lock free, the record still true`);
+    assert.deepStrictEqual((await ren(w, rid, 'Plaza Norte', 1, 'op-crash-0001', t2 + 1)).body, { error: 'stale_branch' }, `🔴 ${L}: the same request names the version the fence left behind`);
+    assert.deepStrictEqual((await ren(w, rid, 'Plaza Norte', 2, 'op-crash-0002', t2 + 2)).body, { ok: true, kind: 'branch', id: rid, version: 3, outcome: 'committed' }, `🔴 ${L}: the refetched request renames`);
+  });
+  await cell('REN-RACES: a profile edit that lands between the plan and the identity write refuses the rename stale_branch; a stale request for a TAKEN name is stale_branch (never name_taken); a voided attempt that joins an already-renamed op leaves it locked and intact; an attempt that joins after the identity step still writes its own proof', async (L) => {
+    {   // the merchant's real profile writer bumps the version right before the rename's identity transaction
+      const w = world(); const rid = await stagedBranch(w);
+      w.db.hooks[`restaurants/${rid}/identity`] = async () => { must(await S.updateBranchProfile(w.db, { rid, patch: { prep_default_min: 25 }, expected: 1, now: ++T }), 'profile edit'); };
+      assert.deepStrictEqual(await ren(w, rid, 'Plaza Norte', 1, 'op-race-00001'), { status: 409, body: { error: 'stale_branch' } }, `🔴 ${L}: the version moved under the plan`);
+      assert.deepStrictEqual([w.db.get(`restaurants/${rid}/identity/location_name`), w.db.get(`restaurants/${rid}/identity/version`), names(w.db, 'tb_alfa'), w.db.get('brand_ops'), w.db.get('admin_ops')],
+        ['Centro', 2, [nameKey('Centro')], null, null], `🔴 ${L}: not renamed; the edit stands; lock and receipt gone`);
+    }
+    {   // an old version AND a taken name: the screen is stale — that is the answer
+      const w = world(); const rid = await stagedBranch(w); await secondDraft(w.db, 'tb_alfa', 'Norte');
+      must(await S.updateBranchProfile(w.db, { rid, patch: { prep_default_min: 25 }, expected: 1, now: ++T }), 'profile edit');
+      assert.deepStrictEqual(await ren(w, rid, 'Norte', 1, 'op-race-00002'), { status: 409, body: { error: 'stale_branch' } }, `🔴 ${L}: stale before name_taken`);
+    }
+    {   // died right after the identity write (step not yet checkpointed); the joining attempt is voided before it reaches the identity
+      const w = world(); const rid = await stagedBranch(w); const at = ++T;
+      w.db.failAfter[`restaurants/${rid}/identity`] = true;
+      await quiet(() => ren(w, rid, 'Plaza Norte', 1, 'op-race-00003', at));
+      const t2 = at + S.LEASE_MS + 5 * MIN;
+      w.db.hooks[`restaurants/${rid}/identity`] = async () => { await w.sweep(t2 + AUDIT.SWEEP_AFTER_MS); };
+      assert.deepStrictEqual(await ren(w, rid, 'Plaza Norte', 1, 'op-race-00003', t2), { status: 503, body: { error: 'audit_voided', retryable: true } }, `🔴 ${L}: the voided joiner is refused`);
+      assert.deepStrictEqual([w.db.get(`restaurants/${rid}/identity/location_name`), names(w.db, 'tb_alfa'), w.db.get('brand_ops/tb_alfa/kind'), recordOf(w.db, w.lastKey()).outcome],
+        ['Plaza Norte', [nameKey('Plaza Norte')], 'rename_branch', 'refused:not_committed'], `🔴 ${L}: the rename stays IN, the brand stays locked for a resume`);
+      const t3 = t2 + S.LEASE_MS + 5 * MIN;
+      assert.deepStrictEqual((await ren(w, rid, 'Plaza Norte', 1, 'op-race-00003', t3)).body, { ok: true, kind: 'branch', id: rid, version: 2, outcome: 'committed' }, `🔴 ${L}: the next attempt finishes it`);
+      assert.deepStrictEqual([names(w.db, 'tb_alfa'), w.db.get('brand_ops')], [[nameKey('Plaza Norte')], null], `🔴 ${L}: finished`);
+    }
+    {   // died right after checkpointing the identity step (no receipt outcome yet): the joiner still proves itself on the identity
+      const w = world(); const rid = await stagedBranch(w); const at = ++T;
+      w.db.hooks[`restaurants/${rid}/identity`] = async () => { w.db.failAfter['brand_ops/tb_alfa'] = true; };   // armed AT the identity write: the next write there is the step checkpoint
+      const [r] = await quiet(() => ren(w, rid, 'Plaza Norte', 1, 'op-race-00004', at));
+      assert.deepStrictEqual([r.status, w.db.get('brand_ops/tb_alfa/step')], [503, 'identity'], 'setup — past the identity step');
+      const t2 = at + S.LEASE_MS + 5 * MIN;
+      assert.strictEqual((await ren(w, rid, 'Plaza Norte', 1, 'op-race-00004', t2)).status, 200, L);
+      const k2 = w.lastKey();
+      assert.deepStrictEqual([w.db.get(`restaurants/${rid}/identity/audit_keys/${k2}`), recordOf(w.db, k2).outcome, w.db.get(`restaurants/${rid}/identity/version`)], [{ prior_rev: 1, new_rev: 2 }, 'committed', 2], `🔴 ${L}: the late joiner's proof is on the identity; no second bump`);
+    }
+  });
+  // ═══ G6 S3 — brand names: unique across the platform, checked against the ACTUAL brands inside the one transaction on `brands` that writes the name ═══
+  const bnames = (db) => Object.values(db.get('brands') || {}).map((b) => nameKey(b.name)).sort();
+  const renB = (w, brandId, name, expected, opId, at) => w.call('adminRename', { kind: 'brand', id: brandId, name, expected, op_id: opId }, at);
+  const genOf = (db, b) => db.get(`brands/${b}/projection_gen`);
+  await cell('BRN-CREATE-UNIQUE: a new brand name is unique among the ACTUAL brands (case and spacing do not make a name new); a taken name refuses brand_name_taken and leaves NOTHING behind; deleting a never-opened brand frees its name', async (L) => {
+    const w = world(); const rid = await newBrand(w.db, 'tb_alfa', 'Alfa Foods');
+    assert.deepStrictEqual([bnames(w.db), noStores(w.db)], [[nameKey('Alfa Foods')], [null, null, null]], `🔴 ${L}: the brand exists under its name; no reservation store was written`);
+    const before = JSON.stringify(w.db.get(''));
+    for (const nm of ['Alfa Foods', 'ALFA  foods']) {
+      const r = await S.createBrandWithDraft(w.db, { brandId: 'tb_beta', brandName: nm, input: draftIn('tb_beta', 'Centro'), opId: 'op_tb_beta', callerUid: 'tbadmin', now: ++T, clock: () => T });
+      assert.deepStrictEqual([r, JSON.stringify(w.db.get(''))], [{ ok: false, error: 'brand_name_taken' }, before], `🔴 ${L}: «${nm}» — refused, the whole database as before (no rid, no mapping, no branch name, no lock)`);
+    }
+    // the same op re-run is not a conflict with itself
+    assert.deepStrictEqual(await S.createBrandWithDraft(w.db, { brandId: 'tb_alfa', brandName: 'Alfa Foods', input: draftIn('tb_alfa', 'Centro'), opId: 'op_tb_alfa', callerUid: 'tbadmin', now: ++T, clock: () => T }), { ok: true, rid }, `🔴 ${L}: a replay of the creating op`);
+    must(await S.deleteBranchDraft(w.db, { rid, brandId: 'tb_alfa', now: ++T, clock: () => T }), 'delete the never-opened brand');
+    assert.deepStrictEqual([w.db.get('brands/tb_alfa'), bnames(w.db)], [null, []], `🔴 ${L}: the brand is gone and its name is free`);
+    assert.ok((await S.createBrandWithDraft(w.db, { brandId: 'tb_beta', brandName: 'Alfa Foods', input: draftIn('tb_beta', 'Centro'), opId: 'op_tb_beta', callerUid: 'tbadmin', now: ++T, clock: () => T })).ok, `🔴 ${L}: another brand may take it`);
+  });
+  await cell('BRN-RENAME: a brand rename is one audited lifecycle op — the brand record carries the name at generation + 1 with the proof, EVERY branch identity carries it (each version + 1), the projection is republished, a past order is byte-identical, a later branch is born with the new name', async (L) => {
+    const w = world(); const r1 = await stagedBranch(w); const r2 = await secondDraft(w.db, 'tb_alfa');
+    assert.strictEqual((await w.call('adminMaterialize', { rid: r2, draft_token: (await branchOf(w, 'tb_alfa', r2)).draft_token, location: LOC })).status, 200, 'setup');
+    await w.db.ref('orders/o_past').set({ restaurant_id: r1, status: 'delivered', restaurant_name: 'Alfa', total: 250 });
+    const order0 = JSON.stringify(w.db.get('orders/o_past')); const g = genOf(w.db, 'tb_alfa'); const world0 = JSON.stringify([w.db.get('brands'), w.db.get('restaurants'), bnames(w.db)]);
+    const v = [r1, r2].map((r) => w.db.get(`restaurants/${r}/identity/version`)); const at = ++T;
+    assert.deepStrictEqual(await renB(w, 'tb_alfa', 'Beta Foods', g, 'op-brand-0001', at), { status: 200, body: { ok: true, kind: 'brand', id: 'tb_alfa', generation: g + 1, outcome: 'committed' } }, `🔴 ${L}: the reply`);
+    const k = w.lastKey(); const rec = w.db.get('brands/tb_alfa');
+    assert.deepStrictEqual([rec.name, rec.projection_gen, rec.audit_keys[k], F1.validateBrand('tb_alfa', rec).ok], ['Beta Foods', g + 1, { prior_rev: g, new_rev: g + 1 }, true], `🔴 ${L}: the brand record — name, generation, proof; still a valid record`);
+    assert.deepStrictEqual([r1, r2].map((r) => [w.db.get(`restaurants/${r}/identity/name`), w.db.get(`restaurants/${r}/identity/version`)]), [['Beta Foods', v[0] + 1], ['Beta Foods', v[1] + 1]], `🔴 ${L}: every branch identity, each version + 1`);
+    assert.deepStrictEqual([w.db.get(`restaurants/${r1}/identity/brand_name_gen`), require('../tools/identity-preflight-core').preflight({ restaurants: w.db.get('restaurants'), writesEnabled: false, dispatchSources: [] }).findings.filter((f) => f.code === 'unknown_key')], [g + 1, []], `🔴 ${L}: the fence field is a registered server-internal identity field — the release preflight stays clean (Codex #705 P2-5)`);
+    assert.deepStrictEqual([bnames(w.db), w.db.get('brand_ops'), w.db.get('admin_ops/op-brand-0001').result, w.db.get('public/brands/tb_alfa/name')],
+      [[nameKey('Beta Foods')], null, { ok: true, brand_id: 'tb_alfa', generation: g + 1 }, 'Beta Foods'], `🔴 ${L}: the only brand name is the new one; lock free; receipt kept; the public projection shows the new name`);
+    assert.strictEqual(JSON.stringify(w.db.get('orders/o_past')), order0, `🔴 ${L}: the past order keeps its frozen name`);
+    const a = recordOf(w.db, k);
+    assert.deepStrictEqual([a.op, a.outcome, a.prior_rev, a.new_rev, a.target, a.summary, await AUDIT.lastChange(w.db, 'brand', 'tb_alfa')], ['adminRename', 'committed', g, g + 1, { brand_id: 'tb_alfa' }, { fields: ['name'], expected_version: g }, { at, op: 'adminRename' }], `🔴 ${L}: the record and the brand's «last change»`);
+    assert.ok(!JSON.stringify([w.db.get('admin_audit'), w.db.get('admin_audit_last')]).includes('Beta'), `🔴 ${L}: no name in the audit`);
+    const d = await detail(w, 'tb_alfa');
+    assert.deepStrictEqual([d.brand.name, d.brand.generation], ['Beta Foods', g + 1], `🔴 ${L}: the admin read`);
+    // the proof is pruned like any other, and the record stays valid
+    await w.sweep(at + AUDIT.PRUNE_AFTER_MS + 1);
+    assert.deepStrictEqual([w.db.get('brands/tb_alfa/audit_keys'), F1.validateBrand('tb_alfa', w.db.get('brands/tb_alfa')).ok], [null, true], `🔴 ${L}: the proof is pruned a day later`);
+    // a branch created and materialized AFTER the rename is born with the new brand name
+    const r3 = must(await S.createDraft(w.db, { input: draftIn('tb_alfa', 'Sur'), opId: 'op_tb_alfa_3', callerUid: 'tbadmin', now: ++T, clock: () => T }), 'third draft').rid;
+    must(await S.materializeBranch(w.db, { rid: r3, token: await draftTokenOf(w.db, r3), location: LOC, now: ++T, clock: () => T }), 'materialize');
+    assert.strictEqual(w.db.get(`restaurants/${r3}/identity/name`), 'Beta Foods', `🔴 ${L}: a later branch`);
+  });
+  await cell('BRN-REFUSALS: another brand\'s name is name_taken (whatever the case), an old generation is stale, the same name is noop, an unknown brand is 404 before any attempt, the same op_id with another request is op_conflict; a retry after a lost reply answers the same generation and renames nothing twice', async (L) => {
+    const w = world(); const r1 = await stagedBranch(w); await newBrand(w.db, 'tb_beta', 'Beta Foods');
+    const g = genOf(w.db, 'tb_alfa'); const before = JSON.stringify([w.db.get('brands'), w.db.get('restaurants'), bnames(w.db)]);
+    const same = (why) => assert.deepStrictEqual([JSON.stringify([w.db.get('brands'), w.db.get('restaurants'), bnames(w.db)]), w.db.get('brand_ops'), w.db.get('admin_ops')], [before, null, null], `🔴 ${L}: ${why} — nothing changed, no lock, no receipt`);
+    for (const nm of ['Beta Foods', 'BETA FOODS']) { assert.deepStrictEqual(await renB(w, 'tb_alfa', nm, g, 'op-brand-taken'), { status: 409, body: { error: 'name_taken' } }, `🔴 ${L}: «${nm}»`); same(nm); }
+    assert.deepStrictEqual(await renB(w, 'tb_alfa', 'Gama', g + 5, 'op-brand-stale'), { status: 409, body: { error: 'stale' } }, `🔴 ${L}: an old generation`); same('stale');
+    assert.deepStrictEqual(await renB(w, 'tb_alfa', 'Beta Foods', g + 5, 'op-brand-stale'), { status: 409, body: { error: 'stale' } }, `🔴 ${L}: stale before name_taken`); same('stale + taken');
+    assert.deepStrictEqual(await renB(w, 'tb_alfa', 'Alfa', g + 5, 'op-brand-stale'), { status: 409, body: { error: 'stale' } }, `🔴 ${L}: stale before noop`); same('stale + the same name');
+    assert.deepStrictEqual(await renB(w, 'tb_alfa', 'Alfa', g, 'op-brand-noop0'), { status: 409, body: { error: 'noop' } }, `🔴 ${L}: the same name`); same('noop');
+    // the brand moves BETWEEN the plan and the brand write (another writer bumped its generation): stale at the write's own check
+    w.db.hooks.brands = async () => { await w.db.ref('brands/tb_alfa/projection_gen').set(g + 1); };
+    const raced = await renB(w, 'tb_alfa', 'Gama', g, 'op-brand-raced');
+    assert.deepStrictEqual([raced, w.db.get('brands/tb_alfa/name'), genOf(w.db, 'tb_alfa'), bnames(w.db), w.db.get('brand_ops'), w.db.get('admin_ops')],
+      [{ status: 409, body: { error: 'stale' } }, 'Alfa', g + 1, [nameKey('Alfa'), nameKey('Beta Foods')].sort(), null, null], `🔴 ${L}: a generation that moved under the op ⇒ stale, nothing renamed, no lock`);
+    await w.db.ref('brands/tb_alfa/projection_gen').set(g); same('after the race is undone');
+    const n0 = outbox(w.db).length + records(w.db).length;
+    assert.deepStrictEqual(await renB(w, 'tb_nadie', 'Gama', 1, 'op-brand-nadie'), { status: 404, body: { error: 'not_found' } }, `🔴 ${L}: an unknown brand`);
+    assert.strictEqual(outbox(w.db).length + records(w.db).length, n0, `🔴 ${L}: …with no attempt recorded`);
+    for (const [body, field] of [[{ kind: 'brand', id: 'tb_alfa', name: 'x'.repeat(81), expected: g, op_id: 'op-brand-long0' }, 'name'], [{ kind: 'brand', id: 'Tb Alfa', name: 'X', expected: g, op_id: 'op-brand-id000' }, 'id'], [{ kind: 'brand', id: 'tb_alfa', name: 'X', expected: -1, op_id: 'op-brand-exp00' }, 'expected']]) {
+      assert.deepStrictEqual(await w.call('adminRename', body), { status: 400, body: { error: 'bad_request', field } }, `🔴 ${L}: ${field}`);
+    }
+    const ok = { status: 200, body: { ok: true, kind: 'brand', id: 'tb_alfa', generation: g + 1, outcome: 'committed' } };
+    assert.deepStrictEqual(await renB(w, 'tb_alfa', 'Gama', g, 'op-brand-0001'), ok, L);
+    const after = JSON.stringify([w.db.get('brands'), w.db.get(`restaurants/${r1}/identity/version`)]);
+    assert.deepStrictEqual([await renB(w, 'tb_alfa', 'Gama', g, 'op-brand-0001'), JSON.stringify([w.db.get('brands'), w.db.get(`restaurants/${r1}/identity/version`)]), recordOf(w.db, w.lastKey()).outcome], [ok, after, 'refused:replayed'], `🔴 ${L}: the retry — the same answer, nothing renamed twice`);
+    assert.deepStrictEqual(await renB(w, 'tb_alfa', 'Delta', g, 'op-brand-0001'), { status: 409, body: { error: 'op_conflict' } }, `🔴 ${L}: the id is bound to its request`);
+    // the freed name is free: the other brand may now take «Alfa»
+    assert.strictEqual((await renB(w, 'tb_beta', 'Alfa', genOf(w.db, 'tb_beta'), 'op-brand-0002')).status, 200, `🔴 ${L}: the old name is released`);
+    // a brand's own name never blocks it: a case-only change is a rename like any other
+    assert.deepStrictEqual([(await renB(w, 'tb_beta', 'ALFA', genOf(w.db, 'tb_beta'), 'op-brand-0003')).status, w.db.get('brands/tb_beta/name')], [200, 'ALFA'], `🔴 ${L}: a case-only brand rename`);
+  });
+  await cell('BRN-VOID-RESUME: the sweep closing a stalled brand rename before its brand write ⇒ audit_voided, nothing changed; one that died after the brand write is COMMITTED and stays locked until a later attempt finishes EVERY identity, each bumped exactly once — also when it died between two identities', async (L) => {
+    {
+      const w = world(); await stagedBranch(w); const g = genOf(w.db, 'tb_alfa');
+      const before = JSON.stringify([w.db.get('brands/tb_alfa/name'), genOf(w.db, 'tb_alfa'), w.db.get('restaurants'), bnames(w.db)]);
+      const at = ++T; let swept = null;
+      w.db.hooks.brands = async () => { swept = await w.sweep(at + AUDIT.SWEEP_AFTER_MS); };
+      const r = await renB(w, 'tb_alfa', 'Beta Foods', g, 'op-brand-void1', at);
+      assert.deepStrictEqual([swept, r], [{ finished: 1, pruned: 0 }, { status: 503, body: { error: 'audit_voided', retryable: true } }], `🔴 ${L}: closed, then refused`);
+      assert.deepStrictEqual([JSON.stringify([w.db.get('brands/tb_alfa/name'), genOf(w.db, 'tb_alfa'), w.db.get('restaurants'), bnames(w.db)]), w.db.get('brand_ops'), w.db.get(`brands/tb_alfa/audit_keys/${w.lastKey()}`), records(w.db).filter((x) => x.op === 'adminRename').map((x) => x.outcome)],
+        [before, null, 'void', ['refused:not_committed']], `🔴 ${L}: name, generation, identities as before; no lock; the void stands; one record`);
+      assert.ok(F1.validateBrand('tb_alfa', w.db.get('brands/tb_alfa')).ok, `🔴 ${L}: a brand record carrying a void is still valid`);
+    }
+    for (const dieAt of ['brand', 'identity']) {
+      const w = world(); const r1 = await stagedBranch(w); const r2 = await secondDraft(w.db, 'tb_alfa');
+      assert.strictEqual((await w.call('adminMaterialize', { rid: r2, draft_token: (await branchOf(w, 'tb_alfa', r2)).draft_token, location: LOC })).status, 200, 'setup');
+      const g = genOf(w.db, 'tb_alfa'); const v = [r1, r2].sort().map((r) => w.db.get(`restaurants/${r}/identity/version`)); const at = ++T;
+      w.db.failAfter[dieAt === 'brand' ? 'brands' : `restaurants/${[r1, r2].sort()[0]}/identity`] = true;
+      const [r] = await quiet(() => renB(w, 'tb_alfa', 'Beta Foods', g, 'op-brand-res01', at));
+      const k1 = w.lastKey();
+      assert.deepStrictEqual([r.status, w.db.get('brands/tb_alfa/name'), genOf(w.db, 'tb_alfa'), w.db.get(`brands/tb_alfa/audit_keys/${k1}`), w.db.get('brand_ops/tb_alfa/kind'), bnames(w.db)],
+        [503, 'Beta Foods', g + 1, { prior_rev: g, new_rev: g + 1 }, 'rename_brand', [nameKey('Beta Foods')]], `🔴 ${L} ${dieAt}: renamed + proved; locked`);
+      await w.sweep(at + AUDIT.SWEEP_AFTER_MS);
+      assert.strictEqual(recordOf(w.db, k1).outcome, 'committed', `🔴 ${L} ${dieAt}: the dead attempt is committed`);
+      if (dieAt === 'brand') {
+        // a JOINING attempt the sweep voids while it stalls: refused — and the half-renamed brand is NOT unlocked by it
+        const tj = at + S.LEASE_MS + 2 * MIN; let sw = null;
+        w.db.hooks.brands = async () => { sw = await w.sweep(tj + AUDIT.SWEEP_AFTER_MS); };
+        const rj = await renB(w, 'tb_alfa', 'Beta Foods', g, 'op-brand-res01', tj);
+        assert.deepStrictEqual([sw, rj, w.db.get('brand_ops/tb_alfa/kind'), w.db.get('brands/tb_alfa/name'), bnames(w.db), recordOf(w.db, w.lastKey()).outcome],
+          [{ finished: 1, pruned: 0 }, { status: 503, body: { error: 'audit_voided', retryable: true } }, 'rename_brand', 'Beta Foods', [nameKey('Beta Foods')], 'refused:not_committed'],
+          `🔴 ${L} ${dieAt}: a voided joiner changes nothing and the op stays LOCKED (the rename is in; a resume finishes it)`);
+      }
+      const t2 = at + 3 * S.LEASE_MS;
+      assert.deepStrictEqual(await renB(w, 'tb_alfa', 'Beta Foods', g, 'op-brand-res01', t2), { status: 200, body: { ok: true, kind: 'brand', id: 'tb_alfa', generation: g + 1, outcome: 'committed' } }, `🔴 ${L} ${dieAt}: resumed to the end`);
+      assert.deepStrictEqual([[r1, r2].sort().map((x) => [w.db.get(`restaurants/${x}/identity/name`), w.db.get(`restaurants/${x}/identity/version`)]), genOf(w.db, 'tb_alfa'), bnames(w.db), w.db.get('brand_ops'), w.db.get(`brands/tb_alfa/audit_keys/${w.lastKey()}`)],
+        [[['Beta Foods', v[0] + 1], ['Beta Foods', v[1] + 1]], g + 1, [nameKey('Beta Foods')], null, { prior_rev: g, new_rev: g + 1 }], `🔴 ${L} ${dieAt}: every identity renamed ONCE, one generation bump, lock free, the joiner's own proof`);
+    }
+  });
   await cell('AUDIT-NO-VALUES: no record, outbox row, proof or log line ever carries a value the admin typed (a phrase, an address, a coordinate) or a name / email — field NAMES and revision numbers only', async (L) => {
     const w = world(); const rid = await newBrand(w.db, 'tb_alfa', 'Alfa Pizzería'); await owner(w.db, 'tb_alfa', 'ownerAA');
     const tok = (await branchOf(w, 'tb_alfa', rid)).draft_token;
@@ -935,6 +1237,610 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     await assert.rejects(PREV.ENDPOINTS.adminPreviewMessages.core({ db: w.db }, args, { render: () => `Hola${twice}medio${twice}` }), /no single items line/, `🔴 ${L}: two items lines`);
     const ok = await PREV.ENDPOINTS.adminPreviewMessages.core({ db: w.db }, args);
     assert.ok(ok.body.order_received.includes(`\n🌮 ${PREV.SAMPLE.itemsText}\n`) && !ok.body.order_received.includes(`${W.itemsEmojiFor(rid)} ${PREV.SAMPLE.itemsText}`), `🔴 ${L}: the draft emoji replaced the restaurant's own on that line`);
+  });
+
+  // ── Codex #702 / #705 / #706 (G6 S3), r-simplify (owner 2026-12-06): every reproduction stays a cell from the real writers. There is
+  // NO name reservation: a name is taken when an ACTUAL branch / brand has it, checked where the name is written. The cells assert
+  // the OUTCOME (who carries the name, who is refused it) and that nothing ever writes the retired stores. ──────────────────────
+  const renameBrandDirect = (db, brandId, name, opId, more = {}) => S.renameBrand(db, { brandId, name, expectedGen: db.get(`brands/${brandId}/projection_gen`), opId, now: ++T, clock: () => T, ...more });
+  const renameBranchDirect = (db, rid, name, opId, more = {}) => S.renameBranch(db, { rid, name, expectedVersion: db.get(`restaurants/${rid}/identity/version`), opId, now: ++T, clock: () => T, ...more });
+  const resume = (db, brandId) => S.resumeBranchOp(db, { brandId, now: ++T, callId: `resume_${T}`, clock: () => T });
+  const draftAs = (db, brandId, name, opId) => S.createDraft(db, { input: draftIn(brandId, name), opId, callerUid: 'tbadmin', now: ++T, clock: () => T });
+  const brandAs = (db, brandId, name) => S.createBrandWithDraft(db, { brandId, brandName: name, input: draftIn(brandId, 'Centro'), opId: `op_${brandId}`, callerUid: 'tbadmin', now: ++T, clock: () => T });
+  const { ridCandidates } = require('../branches/rid-alloc');
+  const founderWorld = async (rid, enrich) => {   // a legacy founder, by the REAL legacy seed (+ an older deploy's real enrichment)
+    const w = world(); const BSt = require('../brands/brand-store');
+    const pre = { name: `Fundadora ${rid}`, phone: '+50499990009', hours: H7, hub_lat: 15.5, hub_lng: -88.0, address_line: 'Calle 9', delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false, active: true, active_changed_at: 1, version: 4 };
+    await w.db.ref(`restaurants/${rid}/identity`).set(pre);
+    const plan = BSt.planSeedLegacy({ rid, identity: pre, existing: null, nowMs: ++T }); must(plan, 'seed plan'); must(await BSt.applySeedLegacy(w.db, plan), 'legacy seed');
+    if (enrich) must(await storeAt(PRE_S3).enrichLegacyIdentity(w.db, { rid, input: { location_name: 'Casa', prep_default_min: 20 }, expectedVersion: 4 }), 'enrich (an older deploy)');
+    return w;
+  };
+
+  await cell('FENCE-STALE-DELETE: a delete that paused before removing its brand, lost its lease, was finished by a resume and saw the brand created AGAIN under the same op id — removes nothing of the new brand; nobody else can take its name (Codex #702 P1-1)', async (L) => {
+    const w = world(); const rid = await newBrand(w.db, 'tb_alfa', 'Alfa Foods');
+    w.db.hooks['brands/tb_alfa'] = async () => {   // c1 is about to remove the brand record it observed
+      T += S.LEASE_MS + 1;
+      must(await resume(w.db, 'tb_alfa'), 'setup — the resume finishes the delete');
+      assert.deepStrictEqual([w.db.get('brands/tb_alfa'), bnames(w.db)], [null, []], 'setup — the brand is gone, its name free');
+      await newBrand(w.db, 'tb_alfa', 'Alfa Foods');   // the same brand id, the same creation op id — a new incarnation
+    };
+    const stale = await S.deleteBranchDraft(w.db, { rid, brandId: 'tb_alfa', now: ++T, clock: () => T });
+    assert.strictEqual(stale.ok, false, `setup — the stale delete does not report success: ${JSON.stringify(stale)}`);
+    assert.deepStrictEqual([w.db.get('brands/tb_alfa/name'), isObjT(w.db.get(`restaurants/${rid}/draft`)), (await checkBrand(w.db, 'tb_alfa', { now: T })).findings], ['Alfa Foods', true, []], `🔴 ${L}: the recreated brand and its draft stand, consistent`);
+    assert.deepStrictEqual([await brandAs(w.db, 'tb_otra', 'ALFA FOODS'), noStores(w.db)], [{ ok: false, error: 'brand_name_taken' }, [null, null, null]], `🔴 ${L}: another brand cannot take it`);
+  });
+
+  await cell('FENCE-RENAME-BACK: a rename that paused right before its write, lost its lease and was finished by a resume changes nothing once a LATER rename took the old name back — brand names and branch names alike (Codex #702 P1-1)', async (L) => {
+    {
+      const w = world(); await newBrand(w.db, 'tb_alfa', 'Alfa');
+      w.db.hooks.brands = async () => {   // c1 is about to write «Beta»
+        T += S.LEASE_MS + 1;
+        must(await resume(w.db, 'tb_alfa'), 'setup — the takeover finishes Alfa → Beta');
+        must(await renameBrandDirect(w.db, 'tb_alfa', 'Alfa', 'op-back-00001'), 'setup — a later rename back to Alfa');
+      };
+      const g0 = genOf(w.db, 'tb_alfa');
+      const stale = await renameBrandDirect(w.db, 'tb_alfa', 'Beta', 'op-away-00001');
+      assert.deepStrictEqual([stale.error, w.db.get('brands/tb_alfa/name'), genOf(w.db, 'tb_alfa'), bnames(w.db), w.db.get('brand_ops')], ['lease_lost', 'Alfa', g0 + 2, [nameKey('Alfa')], null], `🔴 ${L}: the brand keeps the name it took back; the expired holder wrote nothing`);
+      assert.deepStrictEqual(await brandAs(w.db, 'tb_otra', 'alfa'), { ok: false, error: 'brand_name_taken' }, `🔴 ${L}: nobody else can take it`);
+      assert.ok((await brandAs(w.db, 'tb_otra', 'Beta')).ok, `🔴 ${L}: the name it left is free`);
+    }
+    {
+      const w = world(); const rid = await stagedBranch(w); const v0 = w.db.get(`restaurants/${rid}/identity/version`);
+      w.db.hooks[`restaurants/${rid}/identity`] = async () => {   // c1 is about to write «Plaza»
+        T += S.LEASE_MS + 1;
+        must(await resume(w.db, 'tb_alfa'), 'setup — the takeover finishes Centro → Plaza');
+        must(await renameBranchDirect(w.db, rid, 'Centro', 'op-brback-0001'), 'setup — a later rename back to Centro');
+      };
+      const stale = await renameBranchDirect(w.db, rid, 'Plaza', 'op-braway-0001');
+      assert.deepStrictEqual([stale.error, w.db.get(`restaurants/${rid}/identity/location_name`), w.db.get(`restaurants/${rid}/identity/version`), names(w.db, 'tb_alfa'), w.db.get('brand_ops')], ['lease_lost', 'Centro', v0 + 2, [nameKey('Centro')], null], `🔴 ${L}: the branch keeps the name it took back; one bump per rename`);
+      assert.deepStrictEqual(await draftAs(w.db, 'tb_alfa', 'CENTRO', 'op_dup'), { ok: false, error: 'name_taken' }, `🔴 ${L}: no second branch under that name`);
+      assert.ok((await draftAs(w.db, 'tb_alfa', 'Plaza', 'op_free')).ok, `🔴 ${L}: the name it left is free`);
+    }
+  });
+
+  await cell('REFUSAL-RACE: a takeover that is refusing while the EARLIER holder’s write lands — after the refusal began, before its fence — keeps the lock and leaves the rename in; the next attempt finishes it (branch and brand; owner 2026-12-07)', async (L) => {
+    {   // c1 (no audit participant) stands at its identity write; c2 joins past c1's lease, is voided, and starts to refuse
+      const w = world(); const rid = await stagedBranch(w); const v0 = w.db.get(`restaurants/${rid}/identity/version`);
+      const idPath = `restaurants/${rid}/identity`; let c2 = null; let release; const held = new Promise((r) => { release = r; }); let atFence = null; let k = 0; let t2 = 0;
+      const hb = async () => {
+        k += 1;
+        if (k === 1) { await w.sweep(t2 + AUDIT.SWEEP_AFTER_MS); w.db.hooks[idPath] = hb; return; }   // c2's own write: voided first ⇒ it refuses
+        atFence([w.db.get(`${idPath}/location_name`), w.db.get('brand_ops/tb_alfa/lease/call_id') !== 'rename_c1']); await held;   // c2 is at its fence: c1's write lands now
+      };
+      w.db.hooks[idPath] = async () => {   // c1 is about to write «Plaza Norte»
+        t2 = T + S.LEASE_MS + 5 * MIN; const reached = new Promise((r) => { atFence = r; });
+        w.db.hooks[idPath] = hb; c2 = ren(w, rid, 'Plaza Norte', v0, 'op-refrace-001', t2);
+        const at = await Promise.race([reached, c2.then(() => null)]);   // the fence, or the takeover ended without one — never a hang
+        assert.ok(at, `🔴 ${L} branch: the refusal never reached its fence`);
+        assert.deepStrictEqual(at, ['Centro', true], `setup — the takeover is refusing, at its fence, and the rename is not in yet`);
+      };
+      const r1 = await renameBranchDirect(w.db, rid, 'Plaza Norte', 'op-refrace-001', { callId: 'rename_c1' });
+      assert.deepStrictEqual([r1.error, w.db.get(`${idPath}/location_name`), w.db.get(`${idPath}/version`)], ['lease_lost', 'Plaza Norte', v0 + 1], 'setup — the earlier holder\'s write landed, then it found its lease gone');
+      release(); const r2 = await c2;
+      assert.deepStrictEqual([r2, w.db.get(`${idPath}/location_name`), w.db.get(`${idPath}/version`), names(w.db, 'tb_alfa'), w.db.get('brand_ops/tb_alfa/kind')],
+        [{ status: 503, body: { error: 'audit_voided', retryable: true } }, 'Plaza Norte', v0 + 1, [nameKey('Plaza Norte')], 'rename_branch'], `🔴 ${L} branch: refused, the rename stays IN (one bump), the brand stays LOCKED for a resume`);
+      assert.deepStrictEqual((await ren(w, rid, 'Plaza Norte', v0, 'op-refrace-001', t2 + S.LEASE_MS + 5 * MIN)).body, { ok: true, kind: 'branch', id: rid, version: v0 + 1, outcome: 'committed' }, `🔴 ${L} branch: the next attempt finishes it`);
+      assert.deepStrictEqual([names(w.db, 'tb_alfa'), w.db.get('brand_ops')], [[nameKey('Plaza Norte')], null], `🔴 ${L} branch: finished, unlocked`);
+    }
+    {   // the same on a brand: the write is on `brands`, the fence on the brand's own record
+      const w = world(); await stagedBranch(w); const g = genOf(w.db, 'tb_alfa');
+      let c2 = null; let release; const held = new Promise((r) => { release = r; }); let atFence = null; let t2 = 0;
+      w.db.hooks.brands = async () => {   // c1 is about to write «Beta Foods»
+        t2 = T + S.LEASE_MS + 5 * MIN; const reached = new Promise((r) => { atFence = r; });
+        w.db.hooks.brands = async () => {   // c2's own write: voided first ⇒ it refuses; its fence is the next transaction on the brand
+          await w.sweep(t2 + AUDIT.SWEEP_AFTER_MS);
+          w.db.hooks['brands/tb_alfa'] = async () => { atFence([w.db.get('brands/tb_alfa/name'), w.db.get('brand_ops/tb_alfa/lease/call_id') !== 'rename_c1']); await held; };
+        };
+        c2 = renB(w, 'tb_alfa', 'Beta Foods', g, 'op-refrace-002', t2);
+        const at = await Promise.race([reached, c2.then(() => null)]);   // the fence, or the takeover ended without one — never a hang
+        assert.ok(at, `🔴 ${L} brand: the refusal never reached its fence`);
+        assert.deepStrictEqual(at, ['Alfa', true], 'setup — the takeover is refusing, at its fence, and the rename is not in yet');
+      };
+      const r1 = await renameBrandDirect(w.db, 'tb_alfa', 'Beta Foods', 'op-refrace-002', { callId: 'rename_c1' });
+      assert.deepStrictEqual([r1.error, w.db.get('brands/tb_alfa/name'), genOf(w.db, 'tb_alfa')], ['lease_lost', 'Beta Foods', g + 1], 'setup — the earlier holder\'s write landed, then it found its lease gone');
+      release(); const r2 = await c2;
+      assert.deepStrictEqual([r2, w.db.get('brands/tb_alfa/name'), genOf(w.db, 'tb_alfa'), bnames(w.db), w.db.get('brand_ops/tb_alfa/kind')],
+        [{ status: 503, body: { error: 'audit_voided', retryable: true } }, 'Beta Foods', g + 1, [nameKey('Beta Foods')], 'rename_brand'], `🔴 ${L} brand: refused, the rename stays IN (one generation), the brand stays LOCKED for a resume`);
+      assert.strictEqual((await renB(w, 'tb_alfa', 'Beta Foods', g, 'op-refrace-002', t2 + S.LEASE_MS + 5 * MIN)).status, 200, `🔴 ${L} brand: the next attempt finishes it`);
+      assert.deepStrictEqual([w.db.get('brands/tb_alfa/name'), genOf(w.db, 'tb_alfa'), w.db.get('brand_ops')], ['Beta Foods', g + 1, null], `🔴 ${L} brand: finished, unlocked`);
+    }
+  });
+
+  await cell('FENCE-EXPIRED-HOLDER: a rename whose holder lost its lease right before its identity write, finished meanwhile by a takeover, ends lease_lost having written nothing — one version bump, the takeover\'s (Codex #702 P1-1, the one fence)', async (L) => {
+    const w = world(); const rid = await stagedBranch(w); const v0 = w.db.get(`restaurants/${rid}/identity/version`); let after;
+    w.db.hooks[`restaurants/${rid}/identity`] = async () => {   // c1 is about to write «Plaza»
+      T += S.LEASE_MS + 1;
+      must(await resume(w.db, 'tb_alfa'), 'setup — the takeover finishes the rename'); after = JSON.stringify(w.db.get(`restaurants/${rid}/identity`));
+    };
+    const stale = await renameBranchDirect(w.db, rid, 'Plaza', 'op-expired-001', { callId: 'rename_c1' });
+    assert.deepStrictEqual([stale.error, JSON.stringify(w.db.get(`restaurants/${rid}/identity`)), w.db.get(`restaurants/${rid}/identity/version`), w.db.get('brand_ops')], ['lease_lost', after, v0 + 1, null], `🔴 ${L}: the identity is exactly as the takeover left it`);
+  });
+
+  await cell('FENCE-STALE-RENAME: a brand rename that paused before a branch identity, lost its lease and was finished by a resume writes NOTHING once a newer rename has run — the identity keeps the newer name and is bumped once per rename (Codex #702 P1-2)', async (L) => {
+    const w = world(); const rid = await stagedBranch(w); const v0 = w.db.get(`restaurants/${rid}/identity/version`);
+    w.db.hooks[`restaurants/${rid}/identity`] = async () => {   // c1 (→ Beta) is about to write this identity
+      T += S.LEASE_MS + 1;
+      must(await resume(w.db, 'tb_alfa'), 'setup — the takeover finishes → Beta');
+      must(await renameBrandDirect(w.db, 'tb_alfa', 'Gamma', 'op-gamma-0001'), 'setup — a newer rename → Gamma');
+    };
+    const stale = await renameBrandDirect(w.db, 'tb_alfa', 'Beta', 'op-beta-00001');
+    const id = w.db.get(`restaurants/${rid}/identity`);
+    assert.deepStrictEqual([w.db.get('brands/tb_alfa/name'), id.name, id.version, id.brand_name_gen, stale.error], ['Gamma', 'Gamma', v0 + 2, w.db.get('brands/tb_alfa/projection_gen'), 'lease_lost'], `🔴 ${L}: brand and identity agree on the newer name; one bump per rename`);
+  });
+
+  await cell('NAMES-LEGACY-COUNT: a legacy founder\'s name counts like any branch\'s — whether an older deploy or this one enriched it — so a sibling can neither be created under it nor renamed to it; an enrichment is refused a sibling\'s name (Codex #702 P1-3)', async (L) => {
+    for (const enrichFirst of [true, false]) {
+      const rid = 'tb_casa'; const w = await founderWorld(rid, enrichFirst);
+      await ensureSeeded(w.db);
+      if (!enrichFirst) must(await S.enrichLegacyIdentity(w.db, { rid, input: { location_name: 'Casa', prep_default_min: 20 }, expectedVersion: 4, now: ++T, clock: () => T }), 'enrich after the id seed');
+      assert.deepStrictEqual(names(w.db, rid), [nameKey('Casa')], `setup — the founder is «Casa» (${enrichFirst ? 'an older deploy\'s enrichment' : 'this deploy\'s'})`);
+      assert.deepStrictEqual(await draftAs(w.db, rid, 'CASA', 'op_dup'), { ok: false, error: 'name_taken' }, `🔴 ${L}: no sibling is created under it`);
+      const norte = must(await draftAs(w.db, rid, 'Norte', 'op_norte'), 'sibling draft').rid;
+      must(await S.materializeBranch(w.db, { rid: norte, token: await draftTokenOf(w.db, norte), location: LOC, now: ++T, clock: () => T }), 'sibling materialized');
+      const r = await ren(w, norte, 'Casa', w.db.get(`restaurants/${norte}/identity/version`), `op-dup-${enrichFirst ? 'a' : 'b'}-0001`);
+      assert.deepStrictEqual([r.status, r.body.error, w.db.get(`restaurants/${norte}/identity/location_name`), noStores(w.db)], [409, 'name_taken', 'Norte', [null, null, null]], `🔴 ${L}: a sibling is not renamed to it`);
+    }
+    const w2 = await founderWorld('tb_casa', false); await ensureSeeded(w2.db);
+    must(await draftAs(w2.db, 'tb_casa', 'Casa', 'op_sib'), 'a sibling draft named Casa');
+    assert.deepStrictEqual([await S.enrichLegacyIdentity(w2.db, { rid: 'tb_casa', input: { location_name: 'CASA', prep_default_min: 20 }, expectedVersion: 4, now: ++T, clock: () => T }), w2.db.get('restaurants/tb_casa/identity/location_name'), w2.db.get('brand_ops')], [{ ok: false, error: 'name_taken' }, null, null], `🔴 ${L}: the enrichment is refused the sibling's name, lock released`);
+  });
+
+  await cell('RECEIPT-TARGET: a rename receipt is bound to its kind and its target — the same op id, name and generation sent for ANOTHER brand answers op_conflict, never the first brand\'s outcome (Codex #702 P2-4)', async (L) => {
+    const w = world(); await newBrand(w.db, 'tb_alfa', 'Alfa'); await newBrand(w.db, 'tb_beta', 'Beta');
+    const g = genOf(w.db, 'tb_alfa'); assert.strictEqual(genOf(w.db, 'tb_beta'), g, 'setup — both at the same generation');
+    assert.strictEqual((await renB(w, 'tb_alfa', 'Zeta', g, 'op-same-00001')).status, 200, 'setup — the first brand renamed');
+    const b0 = JSON.stringify(w.db.get('brands/tb_beta'));
+    assert.deepStrictEqual([await renB(w, 'tb_beta', 'Zeta', g, 'op-same-00001'), JSON.stringify(w.db.get('brands/tb_beta')), w.db.get('admin_ops/op-same-00001/brand_id')], [{ status: 409, body: { error: 'op_conflict' } }, b0, 'tb_alfa'], `🔴 ${L}: op_conflict, the second brand untouched, the receipt still the first brand's`);
+  });
+
+  await cell('NO-NAME-SEED: a world an OLDER deploy left (a brand and an enriched founder that hold no reservation of any kind) needs no name seed — the older names already count, and creates and renames run (Codex #702 P2-5)', async (L) => {
+    const w = await founderWorld('tb_casa', true); await ensureSeeded(w.db);
+    must(await storeAt(PRE_S3).createBrandWithDraft(w.db, { brandId: 'tb_alpha', brandName: 'Alpha', input: draftIn('tb_alpha', 'Centro'), opId: 'op_tb_alpha', callerUid: 'tbadmin', now: ++T, clock: () => T }), 'an older deploy\'s brand');
+    const stores0 = JSON.stringify(noStores(w.db));   // (the older allocator's own entries: nothing reads them, nothing adds to them)
+    assert.deepStrictEqual(noStores(w.db).slice(1), [null, null], 'setup — no brand-name store, no seed marker');
+    assert.deepStrictEqual([await brandAs(w.db, 'tb_gemela', 'ALPHA'), await draftAs(w.db, 'tb_casa', 'casa', 'op_dup'), await draftAs(w.db, 'tb_alpha', 'CENTRO', 'op_dup2')],
+      [{ ok: false, error: 'brand_name_taken' }, { ok: false, error: 'name_taken' }, { ok: false, error: 'name_taken' }], `🔴 ${L}: the older brand's and branches' names are taken`);
+    assert.ok((await draftAs(w.db, 'tb_casa', 'Norte', 'op_norte')).ok && (await brandAs(w.db, 'tb_gemela', 'Gemela')).ok, `🔴 ${L}: a new branch and a new brand are created`);
+    must(await renameBranchDirect(w.db, 'tb_casa', 'Matriz', 'op-early-0001'), 'the founder is renamed');
+    must(await renameBrandDirect(w.db, 'tb_alpha', 'Alpha Dos', 'op-early-0002'), 'the older brand is renamed');
+    assert.deepStrictEqual([w.db.get('restaurants/tb_casa/identity/location_name'), w.db.get('brands/tb_alpha/name'), JSON.stringify(noStores(w.db))], ['Matriz', 'Alpha Dos', stores0], `🔴 ${L}: renamed; nothing was added to any name store`);
+  });
+
+  await cell('BRN-LEGACY-IDENTITY: a brand rename reaches a legacy founder\'s identity that carries no brand_id (the established resolver, never brand_id presence); an identity that does not resolve to the brand refuses BEFORE anything is written (Codex #702 P2-6)', async (L) => {
+    const w = await founderWorld('tb_casa', false); await ensureSeeded(w.db);
+    assert.strictEqual(w.db.get('restaurants/tb_casa/identity/brand_id'), null, 'setup — an unenriched legacy identity');
+    const g = genOf(w.db, 'tb_casa') || 0;   // a legacy brand record carries no generation yet
+    assert.strictEqual((await renB(w, 'tb_casa', 'Casa Nueva', g, 'op-legacyb-001')).status, 200, `🔴 ${L}: the rename`);
+    assert.deepStrictEqual([w.db.get('brands/tb_casa/name'), w.db.get('restaurants/tb_casa/identity/name'), w.db.get('restaurants/tb_casa/identity/version')], ['Casa Nueva', 'Casa Nueva', 5], `🔴 ${L}: the founder's identity carries the new name, version + 1`);
+    // FAULT (hand-written: no writer produces it): the listed identity claims another brand
+    await w.db.ref('restaurants/tb_casa/identity/brand_id').set('tb_ajena');
+    const before = JSON.stringify([w.db.get('brands'), w.db.get('restaurants')]);
+    assert.deepStrictEqual([await renB(w, 'tb_casa', 'Otra Casa', g + 1, 'op-legacyb-002'), JSON.stringify([w.db.get('brands'), w.db.get('restaurants')]), w.db.get('brand_ops')], [{ status: 409, body: { error: 'membership_conflict' } }, before, null], `🔴 ${L}: refused before any write`);
+  });
+
+  await cell('NAMES-OWN-KEYS: a brand or a branch called «Constructor» / «toString» is a name like any other — taken once, by whatever case, and never mistaken for a built-in (Codex #702 P2-7, P2-8)', async (L) => {
+    const w = world(); await newBrand(w.db, 'tb_ctor', 'Constructor');
+    assert.deepStrictEqual([await brandAs(w.db, 'tb_otra', 'constructor'), (await brandAs(w.db, 'tb_otra', 'toString')).ok], [{ ok: false, error: 'brand_name_taken' }, true], `🔴 ${L}: brand names`);
+    assert.deepStrictEqual([(await draftAs(w.db, 'tb_ctor', 'Constructor', 'op_c1')).ok, await draftAs(w.db, 'tb_ctor', 'CONSTRUCTOR', 'op_c2'), (await draftAs(w.db, 'tb_ctor', 'hasOwnProperty', 'op_c3')).ok], [true, { ok: false, error: 'name_taken' }, true], `🔴 ${L}: branch names`);
+  });
+
+  const enrichCasa = (db, more = {}) => S.enrichLegacyIdentity(db, { rid: 'tb_casa', input: { location_name: 'Casa', prep_default_min: 20 }, expectedVersion: 4, now: ++T, clock: () => T, ...more });
+  const CASA = 'restaurants/tb_casa/identity';
+  const freshFounder = async () => { const w = await founderWorld('tb_casa', false); await ensureSeeded(w.db); return w; };
+
+  await cell('OWN-OPID-REUSE: a create that reuses a RENAME\'s op id owns nothing of that rename — a draft under the renamed branch\'s name is refused name_taken and nothing changes (Codex #705 P1-1)', async (L) => {
+    const w = world(); const rid = await stagedBranch(w);
+    must(await renameBranchDirect(w.db, rid, 'Plaza', 'shared_op_1'), 'setup — Centro → Plaza under shared_op_1');
+    const before = JSON.stringify(w.db.get('restaurants'));
+    assert.deepStrictEqual(await draftAs(w.db, 'tb_alfa', 'Plaza', 'shared_op_1'), { ok: false, error: 'name_taken' }, `🔴 ${L}: the create is refused`);
+    assert.deepStrictEqual([JSON.stringify(w.db.get('restaurants')), names(w.db, 'tb_alfa'), (await checkBrand(w.db, 'tb_alfa', { now: T })).findings], [before, [nameKey('Plaza')], []], `🔴 ${L}: no second «Plaza», the check is clean`);
+  });
+
+  await cell('ENRICH-LOCKED: a legacy enrichment runs under its brand\'s lock — a second one meanwhile is brand_busy; one interrupted after its write is finished by a resume; an expired holder a takeover finished writes nothing; one whose write does not land releases the lock and names nothing (Codex #705 P1-2)', async (L) => {
+    {
+      const w = await freshFounder(); let second;
+      w.db.hooks[CASA] = async () => { second = await enrichCasa(w.db); };   // the first is about to write the identity
+      const first = await enrichCasa(w.db);
+      assert.deepStrictEqual([first, second.error, names(w.db, 'tb_casa'), w.db.get('brand_ops')], [{ ok: true, version: 5 }, 'brand_busy', [nameKey('Casa')], null], `🔴 ${L}: one at a time`);
+      assert.deepStrictEqual(await draftAs(w.db, 'tb_casa', 'CASA', 'op_dup'), { ok: false, error: 'name_taken' }, `🔴 ${L}: no sibling under the founder's name`);
+    }
+    {
+      const w = await freshFounder(); w.db.failAfter[CASA] = true;   // dies right after the identity write
+      await assert.rejects(enrichCasa(w.db), /crash after/, 'setup — interrupted');
+      T += S.LEASE_MS + 1;
+      assert.deepStrictEqual([await resume(w.db, 'tb_casa'), w.db.get(`${CASA}/version`), names(w.db, 'tb_casa'), w.db.get('brand_ops')], [{ ok: true, version: 5 }, 5, [nameKey('Casa')], null], `🔴 ${L}: a resume finishes it — one version`);
+    }
+    {
+      const w = await freshFounder(); let after;
+      w.db.hooks[CASA] = async () => { T += S.LEASE_MS + 1; must(await resume(w.db, 'tb_casa'), 'setup — the takeover finishes'); after = JSON.stringify(w.db.get(CASA)); };
+      const stale = await enrichCasa(w.db);
+      assert.deepStrictEqual([stale.error, JSON.stringify(w.db.get(CASA)), w.db.get(`${CASA}/version`), w.db.get('brand_ops')], ['lease_lost', after, 5, null], `🔴 ${L}: the expired holder wrote nothing`);
+    }
+    {
+      const w = await freshFounder();
+      w.db.hooks[CASA] = async () => { must(await S.bumpIdentityVersion(w.db, { rid: 'tb_casa', expectedVersion: 4 }), 'setup — the identity moved meanwhile'); };
+      assert.deepStrictEqual([await enrichCasa(w.db), names(w.db, 'tb_casa'), w.db.get('brand_ops'), w.db.get(`${CASA}/location_name`), noStores(w.db)], [{ ok: false, error: 'stale_branch' }, [], null, null, [null, null, null]], `🔴 ${L}: a write that does not land names nothing and releases the lock`);
+      assert.ok((await draftAs(w.db, 'tb_casa', 'Casa', 'op_free')).ok, `🔴 ${L}: …so the name it asked for is free`);
+    }
+  });
+
+  await cell('FENCE-SUPERSEDED-TAKEOVER: a takeover that was itself superseded — paused right before the identity write while a LATER takeover finished — writes nothing; a name the branch has since left is free, with nothing to clean up (Codex #705 P2-3, #706-4)', async (L) => {
+    for (const dies of ['before the identity write', 'after the identity write']) for (const onward of [false, true]) {
+      const w = world(); const rid = await stagedBranch(w); const ID = `restaurants/${rid}/identity`; const v = w.db.get(`${ID}/version`);
+      if (dies === 'before the identity write') w.db.hooks[ID] = async () => { throw new Error('c1 dies'); }; else w.db.failAfter[ID] = true;
+      await assert.rejects(renameBranchDirect(w.db, rid, 'Plaza', 'op-c1-000001'), /c1 dies|crash after/, 'setup — c1 interrupted');
+      let after;
+      w.db.hooks[ID] = async () => {   // c2 stands right before the identity write: c3 takes the op over and finishes it
+        T += S.LEASE_MS + 1;
+        must(await resume(w.db, 'tb_alfa'), 'setup — c3 finishes the rename');
+        if (onward) must(await renameBranchDirect(w.db, rid, 'Sur', 'op-onward-001'), 'setup — renamed onward');
+        after = JSON.stringify(w.db.get('restaurants'));
+      };
+      T += S.LEASE_MS + 1;
+      const c2 = await S.resumeBranchOp(w.db, { brandId: 'tb_alfa', now: ++T, callId: `resume_c2_${T}`, clock: () => T });
+      assert.deepStrictEqual([typeof after, c2.error, JSON.stringify(w.db.get('restaurants')), names(w.db, 'tb_alfa'), w.db.get(`${ID}/version`), w.db.get('brand_ops'), noStores(w.db)],
+        ['string', 'lease_lost', after, [nameKey(onward ? 'Sur' : 'Plaza')], v + (onward ? 2 : 1), null, [null, null, null]], `🔴 ${L}: c1 dies ${dies}, ${onward ? 'renamed onward' : 'c3 holds it'} — c2 changed nothing`);
+      if (onward) assert.ok((await draftAs(w.db, 'tb_alfa', 'Plaza', 'op_free')).ok, `🔴 ${L}: the abandoned name is free (c1 dies ${dies})`);
+      else assert.deepStrictEqual(await draftAs(w.db, 'tb_alfa', 'plaza', 'op_dup'), { ok: false, error: 'name_taken' }, `🔴 ${L}: the name the branch carries is taken (c1 dies ${dies})`);
+    }
+  });
+
+  await cell('ENRICH-RESUME-AFTER-EDIT: an enrichment that committed and died is recognised on resume even after a later edit moved the identity\'s version — it finishes, and the name it gave stays taken (Codex #706-1)', async (L) => {
+    const w = await freshFounder(); w.db.failAfter[CASA] = true;
+    await assert.rejects(enrichCasa(w.db), /crash after/, 'setup — committed «Casa» at version 5, then died');
+    must(await S.bumpIdentityVersion(w.db, { rid: 'tb_casa', expectedVersion: 5 }), 'setup — a later edit: version 6');
+    T += S.LEASE_MS + 1;
+    assert.deepStrictEqual([await resume(w.db, 'tb_casa'), w.db.get(`${CASA}/location_name`), w.db.get(`${CASA}/version`), w.db.get('brand_ops')], [{ ok: true, version: 5 }, 'Casa', 6, null], `🔴 ${L}: the resume finishes — never stale_branch — and rewrites nothing`);
+    assert.deepStrictEqual(await draftAs(w.db, 'tb_casa', 'Casa', 'op_dup'), { ok: false, error: 'name_taken' }, `🔴 ${L}: no second «Casa»`);
+  });
+
+  await cell('STALLED-CREATOR-FENCED: a creator paused AT its draft write, whose lease expired, whose creation a resume finished, whose draft was then deleted and whose name a sibling took — writes NOTHING when it wakes (lease_lost: the rid\'s delete count moved); no orphan draft, the sibling keeps the name (Codex #706-2, owner option B)', async (L) => {
+    const w = world(); const sib = await stagedBranch(w); const cand = ridCandidates('tb_alfa', 'Norte', 1)[0];
+    w.db.hooks[`restaurants/${cand}`] = async () => {   // c1 passed its last lease check and stands at the draft transaction
+      T += S.LEASE_MS + 1;
+      assert.deepStrictEqual(await resume(w.db, 'tb_alfa'), { ok: true, rid: cand }, 'setup — a resume finishes the creation');
+      must(await S.deleteBranchDraft(w.db, { rid: cand, brandId: 'tb_alfa', now: ++T, clock: () => T }), 'setup — the draft is deleted');
+      must(await renameBranchDirect(w.db, sib, 'Norte', 'shared_op_1'), 'setup — a sibling is renamed into the freed name, under the creator\'s op id');
+    };
+    const stale = await draftAs(w.db, 'tb_alfa', 'Norte', 'shared_op_1');
+    assert.deepStrictEqual([stale, w.db.get(`restaurants/${cand}`), names(w.db, 'tb_alfa'), (await checkBrand(w.db, 'tb_alfa', { now: T })).findings, w.db.get('brand_ops')],
+      [{ ok: false, error: 'lease_lost' }, { draft_seq: 1 }, [nameKey('Norte')], [], null], `🔴 ${L}: the stalled write is refused; the rid holds only its delete count; one «Norte»; the check is clean`);
+    assert.deepStrictEqual(await draftAs(w.db, 'tb_alfa', 'NORTE', 'op_dup'), { ok: false, error: 'name_taken' }, `🔴 ${L}: no duplicate can be created`);
+    // the freed rid is usable again: a later create lands on it, and ITS delete count is the new baseline
+    must(await renameBranchDirect(w.db, sib, 'Centro', 'op-back-00002'), 'the sibling moves back');
+    assert.deepStrictEqual([await draftAs(w.db, 'tb_alfa', 'Norte', 'op_again'), w.db.get(`restaurants/${cand}/draft_seq`), isObjT(w.db.get(`restaurants/${cand}/draft`))], [{ ok: true, rid: cand }, 1, true], `🔴 ${L}: the same rid takes a new draft`);
+  });
+
+  await cell('DRAFT-SEQ-READERS: the residue a deleted draft leaves at its rid ({ draft_seq }) is not a restaurant to ANY reader that lists `restaurants` — the consistency check, the branch status, the identities reader, the release preflight, the id seed, the access census, the membership census, the shared-identity check and the kitchen-floor CLI all pass over it (owner option B, condition 1)', async (L) => {
+    const w = world(); const live = await stagedBranch(w);
+    const gone = must(await draftAs(w.db, 'tb_alfa', 'Norte', 'op_norte'), 'a second draft').rid;
+    must(await S.deleteBranchDraft(w.db, { rid: gone, brandId: 'tb_alfa', now: ++T, clock: () => T }), 'deleted');
+    assert.deepStrictEqual(w.db.get(`restaurants/${gone}`), { draft_seq: 1 }, 'setup — the real delete leaves only the count');
+    const has = (v) => JSON.stringify(v).includes(gone);
+    assert.deepStrictEqual((await checkBrand(w.db, 'tb_alfa', { now: T })).findings, [], `🔴 ${L}: branch-check`);
+    const out = []; assert.strictEqual(await require('../branches/branches-admin-core').runBranchesAdmin({ rtdb: w.db, op: 'status', id: 'tb_alfa', apply: false, nowMs: T, log: (l) => out.push(l) }), 0, 'status');
+    assert.deepStrictEqual([Object.keys(JSON.parse(out.join('\n')).branches), has(out)], [[live], false], `🔴 ${L}: branches-admin status lists the live branch only`);
+    assert.deepStrictEqual(Object.keys(await require('../brands/brand-store').readIdentities(w.db)), [live], `🔴 ${L}: the identities reader (projection publish, brands-admin)`);
+    assert.strictEqual(has(PRE.preflight({ restaurants: w.db.get('restaurants'), writesEnabled: false, dispatchSources: [] })), false, `🔴 ${L}: the release preflight`);
+    const SEED = require('../tools/id-claims-seed-core');
+    const plan = SEED.planSeed(await SEED.readInputs({ db: w.db, fsPage: async () => ({ ids: [], next: null }), keys: async (p) => Object.keys(w.db.get(p) || {}) }));
+    assert.deepStrictEqual([plan.conflicts, plan.uncovered, has(plan)], [[], [], false], `🔴 ${L}: the id seed plans no claim for it and stays clean`);
+    const census = await require('../access/access-census-core').readWorld(w.db, 50);
+    assert.deepStrictEqual([Object.keys(census.identities), [...census.rosters.keys()], [...census.locations].sort()], [[live], [], [live]], `🔴 ${L}: the access census`);
+    assert.strictEqual(has(await require('../access/membership-admin-core').census(w.db)), false, `🔴 ${L}: the membership census`);
+    // (this reader walks SDK snapshots — exists / forEach / child; the world's data is served to it through that shape)
+    const sdkSnap = (v) => ({ val: () => v, exists: () => v != null, forEach: (cb) => { if (isObjT(v)) for (const k of Object.keys(v)) cb(sdkSnap(v[k])); }, child: (sub) => sdkSnap(sub.split('/').reduce((n, k) => (isObjT(n) && n[k] !== undefined ? n[k] : null), v)) });
+    const sdkDb = { ref: (p) => ({ once: async () => sdkSnap(w.db.get(p)) }) };
+    await w.db.ref(`restaurants/${live}/kitchen_staff/uid_cocina`).set(true);
+    assert.deepStrictEqual([await require('../lib/driver-admin-ops').isSharedIdentity('uid_nadie', sdkDb), await require('../lib/driver-admin-ops').isSharedIdentity('uid_cocina', sdkDb)], [false, true], `🔴 ${L}: the shared-identity check walks past it and still finds a real kitchen member`);
+    const FL = require('../tools/client-floor-admin');
+    const d = await FL.discoverRestaurants(w.db, async () => [live]);
+    const fp = FL.planFloor({ kind: 'kitchen', op: 'set', value: 1, current: await FL.readCurrent(w.db, 'kitchen', d.rids, d.floorKeys), rids: d.rids, floorKeys: d.floorKeys, registryOk: d.registryOk, maxCompat: 5 });
+    assert.deepStrictEqual([d.rids, fp.ok, Object.keys(fp.updates), await FL.applyPlan(w.db, fp, { kind: 'kitchen', target: 1 }), w.db.get(`restaurants/${gone}`)],
+      [[live], true, [FL.kitchenPath(live)], { ok: true, mismatched: [] }, { draft_seq: 1 }], `🔴 ${L}: the kitchen-floor CLI sets the floor on the live branch only; the residue is untouched and the re-scan passes`);
+    assert.deepStrictEqual([await draftAs(w.db, 'tb_alfa', 'Norte', 'op_norte2'), w.db.get(`restaurants/${gone}/draft_seq`)], [{ ok: true, rid: gone }, 1], `🔴 ${L}: …and the rid takes a new draft`);
+  });
+
+  await cell('NUMERIC-OP-IDS: a brand whose op ids are all numbers — the SDK hands its op-id mappings back as an ARRAY — keeps every guarantee: a sibling draft\'s name is taken, the check is clean, the drafts are listed, a bound delete works, the id seed plans cleanly (Codex #708 P1-1)', async (L) => {
+    const w = world(); await ensureSeeded(w.db);
+    const first = must(await S.createBrandWithDraft(w.db, { brandId: 'tb_num', brandName: 'Num', input: draftIn('tb_num', 'Centro'), opId: '0', callerUid: 'tbadmin', now: ++T, clock: () => T }), 'brand, op id 0').rid;
+    // (the seed names a brand's creating op only while the brand has ONE allocating mapping — here [m0], an array)
+    const SEED = require('../tools/id-claims-seed-core');
+    const plan = SEED.planSeed(await SEED.readInputs({ db: w.db, fsPage: async () => ({ ids: [], next: null }), keys: async (p) => Object.keys(w.db.get(p) || {}) }));
+    assert.deepStrictEqual([plan.conflicts, plan.uncovered], [[], []], `🔴 ${L}: the id seed finds the brand's claim owned by its creating op`);
+    const norte = must(await draftAs(w.db, 'tb_num', 'Norte', '1'), 'draft, op id 1').rid;
+    assert.ok(Array.isArray((await w.db.ref('branch_op_ids/tb_num').once('value')).val()), 'premise — the mappings come back as an array, as from the SDK');
+    assert.deepStrictEqual(await draftAs(w.db, 'tb_num', 'NORTE', '2'), { ok: false, error: 'name_taken' }, `🔴 ${L}: no second «Norte»`);
+    assert.deepStrictEqual([names(w.db, 'tb_num'), (await checkBrand(w.db, 'tb_num', { now: T })).findings], [[nameKey('Centro'), nameKey('Norte')].sort(), []], `🔴 ${L}: two branches, the check clean`);
+    const listed = await require('../branches/drafts').draftsOfBrand(w.db, 'tb_num');
+    assert.deepStrictEqual(listed.map((d) => d.rid).sort(), [first, norte].sort(), `🔴 ${L}: both drafts are listed`);
+    assert.deepStrictEqual([await S.deleteBranchDraft(w.db, { rid: norte, brandId: 'tb_num', bind: true, now: ++T, clock: () => T }), w.db.get(`restaurants/${norte}`), w.db.get('branch_op_ids/tb_num/1')], [{ ok: true }, { draft_seq: 1 }, null], `🔴 ${L}: a bound (portal) delete finds the draft's mapping`);
+    assert.ok((await draftAs(w.db, 'tb_num', 'NORTE', '2')).ok, `🔴 ${L}: …and the freed name is free`);
+    // the SDK's boundary (max < 2 × count): op ids «1» and «3» alone are already an array [null, m1, null, m3] — holes and all
+    must(await S.createBrandWithDraft(w.db, { brandId: 'tb_gap', brandName: 'Gap', input: draftIn('tb_gap', 'Centro'), opId: '1', callerUid: 'tbadmin', now: ++T, clock: () => T }), 'brand, op id 1');
+    must(await draftAs(w.db, 'tb_gap', 'Norte', '3'), 'draft, op id 3');
+    const gap = (await w.db.ref('branch_op_ids/tb_gap').once('value')).val();
+    assert.deepStrictEqual([Array.isArray(gap), gap.length, gap[0], gap[2]], [true, 4, null, null], 'premise — an array with holes');
+    assert.deepStrictEqual([await draftAs(w.db, 'tb_gap', 'norte', '5'), (await checkBrand(w.db, 'tb_gap', { now: T })).findings], [{ ok: false, error: 'name_taken' }, []], `🔴 ${L}: the holes are skipped, the names still found`);
+  });
+
+  await cell('REFUSAL-FENCES-OLDER-WORKER: a rename paused AT its identity write whose lease expired, whose op an audited takeover then joined, was swept and REFUSED (audit_voided, lock released) — never lands afterwards: the refusal moved the identity\'s version first, so a draft created under the freed name stays the only one (Codex #708 P1-2); a brand rename in the same order never lands either: the refusal moved the brand generation (Codex #709 P1-1)', async (L) => {
+    {
+      const w = world(); const rid = await stagedBranch(w); const ID = `restaurants/${rid}/identity`; let refused; let plaza;
+      w.db.hooks[ID] = async () => {   // c1 passed its last lease check and stands at the identity transaction
+        T += S.LEASE_MS + 1; const at = ++T;
+        w.db.hooks[ID] = async () => { await w.sweep(at + AUDIT.SWEEP_AFTER_MS); };   // the audited takeover is swept before ITS write
+        refused = await ren(w, rid, 'Plaza', 1, 'op-fence-0001', at);
+        assert.deepStrictEqual([refused, w.db.get('brand_ops')], [{ status: 503, body: { error: 'audit_voided', retryable: true } }, null], 'setup — the takeover is refused and the lock released');
+        plaza = await draftAs(w.db, 'tb_alfa', 'Plaza', 'op_plaza');
+      };
+      const stale = await renameBranchDirect(w.db, rid, 'Plaza', 'op-fence-0001');
+      assert.deepStrictEqual([stale.error, plaza.ok, w.db.get(`${ID}/location_name`), w.db.get(`${ID}/version`), names(w.db, 'tb_alfa'), (await checkBrand(w.db, 'tb_alfa', { now: T })).findings],
+        ['lease_lost', true, 'Centro', 2, [nameKey('Centro'), nameKey('Plaza')].sort(), []], `🔴 ${L}: the older worker wrote nothing — ONE «Plaza» (the draft); the refusal's fence is the version it moved`);
+      assert.deepStrictEqual(records(w.db).filter((x) => x.op === 'adminRename').map((x) => x.outcome), ['refused:not_committed'], `🔴 ${L}: the audit still says nothing was renamed — and nothing was`);
+    }
+    {
+      const w = world(); const rid = await stagedBranch(w); const g = genOf(w.db, 'tb_alfa');
+      w.db.hooks.brands = async () => {   // c1 stands at the `brands` transaction; NO other brand takes the name (Codex #709 P1-1)
+        T += S.LEASE_MS + 1; const at = ++T;
+        w.db.hooks.brands = async () => { await w.sweep(at + AUDIT.SWEEP_AFTER_MS); };
+        assert.deepStrictEqual([await renB(w, 'tb_alfa', 'Beta', g, 'op-fence-0002', at), w.db.get('brand_ops')], [{ status: 503, body: { error: 'audit_voided', retryable: true } }, null], 'setup — the takeover is refused and the lock released');
+      };
+      const stale = await renameBrandDirect(w.db, 'tb_alfa', 'Beta', 'op-fence-0002');
+      assert.deepStrictEqual([stale.error, w.db.get('brands/tb_alfa/name'), w.db.get(`restaurants/${rid}/identity/name`), genOf(w.db, 'tb_alfa'), bnames(w.db)], ['lease_lost', 'Alfa', 'Alfa', g + 1, [nameKey('Alfa')]],
+        `🔴 ${L}: the older brand rename wrote nothing — no half rename; the refusal's fence is the generation it moved`);
+      assert.deepStrictEqual(records(w.db).filter((x) => x.op === 'adminRename').map((x) => x.outcome), ['refused:not_committed'], `🔴 ${L}: the audit is true`);
+    }
+  });
+
+  await cell('CREATE-NEW-RID-ONLY: the draft is written by ONE transaction on the rid\'s node, and only while that node is not a restaurant — an identity that appears there first refuses rid_conflict with nothing written (owner option B, condition 2)', async (L) => {
+    const w = world(); await stagedBranch(w); const cand = ridCandidates('tb_alfa', 'Norte', 1)[0];
+    const live = { brand_id: 'tb_ajena', location_name: 'Ajena', version: 1 };
+    w.db.hooks[`restaurants/${cand}`] = async () => { await w.db.ref(`restaurants/${cand}/identity`).set(live); };   // FAULT (hand-written: no writer puts an identity on a reserved rid)
+    assert.deepStrictEqual([await draftAs(w.db, 'tb_alfa', 'Norte', 'op_norte'), w.db.get(`restaurants/${cand}`)], [{ ok: false, error: 'rid_conflict' }, { identity: live }], `🔴 ${L}: refused; the node is exactly the other writer's`);
+  });
+
+  await cell('SUPERSEDED-CREATE-RESTAMP: a create takeover that was itself superseded — paused before re-stamping the finished draft while the branch was materialized and renamed away and a sibling\'s rename into the freed name (same op id) was interrupted — touches nothing of that rename: it resumes to the end (Codex #706-3)', async (L) => {
+    const w = world(); const sib = await stagedBranch(w); const cand = ridCandidates('tb_alfa', 'Norte', 1)[0];
+    w.db.failAfter[`restaurants/${cand}`] = true;   // c1 dies right after its draft write
+    await assert.rejects(draftAs(w.db, 'tb_alfa', 'Norte', 'shared_op_1'), /crash after/, 'setup — the creation is interrupted with its draft written');
+    w.db.hooks[`rid_reservations/${cand}`] = async () => {   // c2 (a takeover) is about to re-stamp what the finished op owns
+      T += S.LEASE_MS + 1;
+      assert.deepStrictEqual(await resume(w.db, 'tb_alfa'), { ok: true, rid: cand }, 'setup — c3 finishes the creation');
+      must(await S.materializeBranch(w.db, { rid: cand, token: await draftTokenOf(w.db, cand), location: LOC, now: ++T, clock: () => T }), 'setup — materialized');
+      must(await renameBranchDirect(w.db, cand, 'Sur', 'op-away-00002'), 'setup — renamed away: «Norte» is free');
+      w.db.hooks[`restaurants/${sib}/identity`] = async () => { throw new Error('rename dies'); };
+      await assert.rejects(renameBranchDirect(w.db, sib, 'Norte', 'shared_op_1'), /rename dies/, 'setup — the sibling\'s rename into «Norte» (the creator\'s op id) is interrupted before its write');
+    };
+    T += S.LEASE_MS + 1;
+    const c2 = await S.resumeBranchOp(w.db, { brandId: 'tb_alfa', now: ++T, callId: `resume_c2_${T}`, clock: () => T });
+    assert.deepStrictEqual([c2.error, w.db.get('brand_ops/tb_alfa/kind')], ['lease_lost', 'rename_branch'], `🔴 ${L}: the superseded takeover ends lease_lost; the interrupted rename still holds the brand`);
+    T += S.LEASE_MS + 1;
+    const done = await resume(w.db, 'tb_alfa');
+    assert.deepStrictEqual([done.ok, w.db.get(`restaurants/${sib}/identity/location_name`), names(w.db, 'tb_alfa'), w.db.get('brand_ops'), (await checkBrand(w.db, 'tb_alfa', { now: T })).findings, noStores(w.db)],
+      [true, 'Norte', [nameKey('Norte'), nameKey('Sur')].sort(), null, [], [null, null, null]], `🔴 ${L}: the rename resumes to the end — never name_taken, no blocked name, the lock released`);
+  });
+
+  await cell('OLD-FORMAT-RESUME: a rename an EARLIER format of this slice left in flight (its reservation fields in the plan, its reserved / released steps) resumes to the end under this writer — whatever point it died at; its leftover reservation is inert (Codex #706-5, #705 P2-4)', async (L) => {
+    const oldWorld = async (sha, seeded) => {
+      const OLD = storeAt(sha); const w = world(); await ensureSeeded(w.db);
+      if (seeded) await w.db.ref('brand_names_meta/seeded').set({ at: 1, count: 0 });   // the OLD writer's precondition (hand-stamped: its seed tool is gone with the stores)
+      const rid = must(await OLD.createBrandWithDraft(w.db, { brandId: 'tb_alfa', brandName: 'Alfa', input: draftIn('tb_alfa', 'Centro'), opId: 'op_tb_alfa', callerUid: 'tbadmin', now: ++T, clock: () => T }), `the ${sha} writer's brand`).rid;
+      must(await OLD.materializeBranch(w.db, { rid, token: await draftTokenOf(w.db, rid), location: LOC, now: ++T, clock: () => T }), 'materialized');
+      return { OLD, w, rid, v: w.db.get(`restaurants/${rid}/identity/version`) };
+    };
+    {   // 69655e368: interrupted right after taking the lock (step `start`)
+      const { OLD, w, rid, v } = await oldWorld('69655e368', false);
+      w.db.hooks['brand_ops/tb_alfa'] = async () => { w.db.hooks['brand_ops/tb_alfa'] = async () => { throw new Error('dies'); }; };   // the lock is taken, then the holder dies
+      await assert.rejects(OLD.renameBranch(w.db, { rid, name: 'Plaza', expectedVersion: v, opId: 'op-old-000001', now: ++T, clock: () => T }), /dies/, 'setup — interrupted right after the lock');
+      T += S.LEASE_MS + 1;
+      assert.deepStrictEqual([(await resume(w.db, 'tb_alfa')).ok, w.db.get(`restaurants/${rid}/identity/location_name`), w.db.get(`restaurants/${rid}/identity/version`), w.db.get('brand_ops')], [true, 'Plaza', v + 1, null], `🔴 ${L}: 69655e368 at start — renamed, the lock released`);
+    }
+    for (const sha of ['d8ef1977f', 'c82ee061c']) for (const dies of ['before the identity write', 'after the identity write']) {
+      const { OLD, w, rid, v } = await oldWorld(sha, true); const ID = `restaurants/${rid}/identity`;
+      if (dies === 'before the identity write') w.db.hooks[ID] = async () => { throw new Error('dies'); }; else w.db.failAfter[ID] = true;
+      await assert.rejects(OLD.renameBranch(w.db, { rid, name: 'Plaza', expectedVersion: v, opId: 'op-old-000002', now: ++T, clock: () => T }), /dies|crash after/, 'setup — interrupted');
+      assert.deepStrictEqual([w.db.get('brand_ops/tb_alfa/kind'), isObjT(w.db.get(`brand_branch_names/tb_alfa/${nameKey('Plaza')}`))], ['rename_branch', true], `setup — ${sha}: an op in flight, its reservation written`);
+      T += S.LEASE_MS + 1;
+      assert.deepStrictEqual([await resume(w.db, 'tb_alfa'), w.db.get(`${ID}/location_name`), w.db.get(`${ID}/version`), w.db.get('brand_ops')], [{ ok: true, rid, version: v + 1 }, 'Plaza', v + 1, null], `🔴 ${L}: ${sha}, died ${dies} — resumed to the end, ONE bump, the lock released`);
+      assert.deepStrictEqual([(await draftAs(w.db, 'tb_alfa', 'Centro', 'op_free')).ok, await draftAs(w.db, 'tb_alfa', 'PLAZA', 'op_dup')], [true, { ok: false, error: 'name_taken' }], `🔴 ${L}: ${sha} — the old name is free, the new one taken (the leftover entries decide nothing)`);
+    }
+    {   // a BRAND rename the c82ee061c writer left after its brand write (step `reserved`): every identity still gets the name, once
+      const { OLD, w, rid, v } = await oldWorld('c82ee061c', true); const g = genOf(w.db, 'tb_alfa');
+      w.db.failAfter['brands/tb_alfa'] = true;
+      await assert.rejects(OLD.renameBrand(w.db, { brandId: 'tb_alfa', name: 'Beta', expectedGen: g, opId: 'op-old-000003', now: ++T, clock: () => T }), /crash after/, 'setup — interrupted after the brand write');
+      T += S.LEASE_MS + 1;
+      assert.deepStrictEqual([await resume(w.db, 'tb_alfa'), w.db.get('brands/tb_alfa/name'), genOf(w.db, 'tb_alfa'), w.db.get(`restaurants/${rid}/identity/name`), w.db.get(`restaurants/${rid}/identity/version`), w.db.get('brand_ops')],
+        [{ ok: true, brand_id: 'tb_alfa', generation: g + 1 }, 'Beta', g + 1, 'Beta', v + 1, null], `🔴 ${L}: the brand rename resumes — one generation, one identity bump, the lock released`);
+      assert.ok((await brandAs(w.db, 'tb_otra', 'Alfa')).ok, `🔴 ${L}: the brand's old name is free`);
+    }
+  });
+
+  await cell('DEADLINE-CHECK: a write that CREATES a node where nothing is — a new brand\'s id claim, the op-id mapping, the rid\'s claim, the rid reservation, the brand record — is made only in the first half of the lease: a holder whose clock passes the margin right before any of the five is refused (lease_lost) with that node and every later one unwritten, and a retry after the lease completes the creation cleanly (owner 2026-12-07, Codex #709 P1-2)', async (L) => {
+    const cand = ridCandidates('tb_dl', 'Centro', 1)[0];
+    const ROWS = [['the brand-id claim', 'id_claims/tb_dl'], ['the op-id mapping', 'branch_op_ids/tb_dl/op_dl'], ['the rid claim', `id_claims/${cand}`], ['the rid reservation', `rid_reservations/${cand}`], ['the brand record', 'brands/tb_dl'], ['the draft', `restaurants/${cand}/draft`]];
+    const create = (db, clock) => S.createBrandWithDraft(db, { brandId: 'tb_dl', brandName: 'Deadline', input: draftIn('tb_dl', 'Centro'), opId: 'op_dl', callerUid: 'tbadmin', now: ++T, clock });
+    const refusedAt = new Set();
+    // the real creator, once per lease write k: its clock passes the margin right after its k-th write of the lock (a freeze
+    // between a renewal and the write that follows it)
+    for (let k = 1; ; k += 1) {
+      const w = world(); await ensureSeeded(w.db);
+      let locks = 0; let jumped = false;
+      const clock = () => T;
+      // every create among the five, as the store commits it: the holder's clock against the lease it holds at that instant
+      const late = []; const made = new Set(); const push = w.db.writes.push.bind(w.db.writes);
+      w.db.writes.push = (e) => {
+        for (const [what, path] of ROWS) {
+          if (made.has(path) || w.db.get(path) == null || !(e[1] === path || path.startsWith(`${e[1]}/`))) continue;
+          made.add(path);
+          if (!(T <= w.db.get('brand_ops/tb_dl/lease/until') - S.MARGIN_MS)) late.push(what);
+        }
+        if (e[1] === 'brand_ops/tb_dl' && (locks += 1) === k) { T += S.MARGIN_MS + 1; jumped = true; }
+        return push(e);
+      };
+      const r = await create(w.db, clock);
+      assert.deepStrictEqual(late, [], `🔴 ${L} (k=${k}): no create lands past the margin`);
+      if (!jumped) { assert.deepStrictEqual(r, { ok: true, rid: cand }, 'the sweep ends on an undisturbed creation'); break; }
+      if (r.ok) { assert.deepStrictEqual([r.rid, isObjT(w.db.get(`restaurants/${cand}/draft`)), w.db.get('brand_ops')], [cand, true, null], `🔴 ${L} (k=${k}): a creation the jump did not catch at a create completes`); continue; }
+      const i = ROWS.findIndex(([, path]) => w.db.get(path) == null);
+      assert.deepStrictEqual([r, i >= 0, ROWS.slice(Math.max(i, 0)).map(([, path]) => w.db.get(path)).filter((v) => v != null), w.db.get(`restaurants/${cand}`)], [{ ok: false, error: 'lease_lost' }, true, [], null],
+        `🔴 ${L} (k=${k}): refused before ${i >= 0 ? ROWS[i][0] : '?'} — it and everything after it unwritten, no draft`);
+      refusedAt.add(ROWS[i][0]);
+      T += S.LEASE_MS + 1;
+      assert.deepStrictEqual([await create(w.db, () => T), w.db.get('brands/tb_dl/name'), (await checkBrand(w.db, 'tb_dl', { now: T })).findings, w.db.get('brand_ops')], [{ ok: true, rid: cand }, 'Deadline', [], null],
+        `🔴 ${L} (k=${k}): a retry after the lease completes the creation; the check is clean; the lock is released`);
+    }
+    assert.deepStrictEqual([...refusedAt], ROWS.map(([what]) => what), `🔴 ${L}: each create — and the draft — is refused when the margin passes right before it`);
+    // the margin counts from the LAST renewal, not from the start of the op: a slow holder that keeps renewing (a minute per
+    // lease write, well over the margin in all) is never refused
+    const w = world(); await ensureSeeded(w.db); let slow = 0; const push = w.db.writes.push.bind(w.db.writes);
+    w.db.writes.push = (e) => { if (e[1] === 'brand_ops/tb_dl') { T += 60 * 1000; slow += 60 * 1000; } return push(e); };
+    assert.deepStrictEqual([await create(w.db, () => T), slow > S.MARGIN_MS, w.db.get('brand_ops')], [{ ok: true, rid: cand }, true, null], `🔴 ${L}: a slow creation that keeps renewing completes`);
+  });
+
+  await cell('DEADLINE-EVERY-OP: the deadline check stands before EVERY write of EVERY op kind (owner 2026-12-07, Codex #712) — the real writer of each kind, run once per write it makes (lease renewals and data writes alike) with its clock passing the margin right after it: it is refused (lease_lost) with NOTHING written from that instant on, or it had already renewed and ends exactly as an undisturbed run; no write of any kind ever commits past the margin', async (L) => {
+    const PATHS = ['brands', 'restaurants', 'branch_op_ids', 'rid_reservations', 'id_claims', 'admin_ops', 'dispatcher_alerts'];
+    const snapOf = (db) => JSON.stringify(PATHS.map((x) => db.get(x)));
+    const ready = async (db, brandId, rid) => { await owner(db, brandId, 'ownerDK'); await db.ref(`restaurants/${rid}/handhelds/h1`).set({ kind: 'handheld', last_seen: T }); await db.ref(`menus/${brandId}`).set({ published: true }); };
+    const on = async (db, brandId) => { const rid = await firstStaged(db, brandId, 'Marca'); await ready(db, brandId, rid); must(await S.activateBrand(db, { brandId, open: [rid], now: ++T, clock: () => T, readers: portalReaders(db, brandId) }), 'setup — on'); return rid; };
+    const B = 'tb_dk';
+    // each: a fresh world prepared by the real writers, and the ONE call under test (its clock injected)
+    const KINDS = {
+      edit_draft: async (db) => { const rid = await newBrand(db, B, 'Marca'); const token = await draftTokenOf(db, rid); return (clock) => S.updateBranchProfile(db, { rid, patch: { prep_default_min: 30 }, expected: token, now: ++T, clock }); },
+      delete_draft: async (db) => { const rid = await newBrand(db, B, 'Marca'); return (clock) => S.deleteBranchDraft(db, { rid, brandId: B, now: ++T, clock }); },
+      materialize: async (db) => { const rid = await newBrand(db, B, 'Marca'); const token = await draftTokenOf(db, rid); return (clock) => S.materializeBranch(db, { rid, token, location: LOC, now: ++T, clock }); },
+      rename_branch: async (db) => { const rid = await firstStaged(db, B, 'Marca'); return (clock) => S.renameBranch(db, { rid, name: 'Plaza', expectedVersion: db.get(`restaurants/${rid}/identity/version`), opId: 'op-dk-0000001', now: ++T, clock }); },
+      rename_brand: async (db) => { await firstStaged(db, B, 'Marca'); return (clock) => S.renameBrand(db, { brandId: B, name: 'Otra Marca', expectedGen: db.get(`brands/${B}/projection_gen`), opId: 'op-dk-0000002', now: ++T, clock }); },
+      enrich_legacy: async (db) => {
+        const BS = require('../brands/brand-store');
+        const pre = { name: 'Fundadora', phone: '+50499990009', hours: H7, hub_lat: 15.5, hub_lng: -88.0, address_line: 'Calle 9', delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false, active: true, active_changed_at: 1, version: 4 };
+        await db.ref(`restaurants/${B}/identity`).set(pre);
+        must(await BS.applySeedLegacy(db, must(BS.planSeedLegacy({ rid: B, identity: pre, existing: null, nowMs: ++T }), 'seed plan')), 'seed'); await ensureSeeded(db);
+        return (clock) => S.enrichLegacyIdentity(db, { rid: B, input: { location_name: 'Casa', prep_default_min: 20 }, expectedVersion: 4, now: ++T, clock });
+      },
+      activate_brand: async (db) => { const rid = await firstStaged(db, B, 'Marca'); await ready(db, B, rid); return (clock) => S.activateBrand(db, { brandId: B, open: [rid], now: ++T, clock, readers: portalReaders(db, B) }); },
+      deactivate_brand: async (db) => { await on(db, B); return (clock) => S.deactivateBrand(db, { brandId: B, now: ++T, clock }); },
+      activate: async (db) => {
+        await on(db, B); const rid = await secondDraft(db, B);
+        must(await S.materializeBranch(db, { rid, token: await draftTokenOf(db, rid), location: LOC, now: ++T, clock: () => T }), 'setup — the second branch is staged');
+        await db.ref(`restaurants/${rid}/handhelds/h1`).set({ kind: 'handheld', last_seen: T });
+        return (clock) => S.setBranchActive(db, { rid, active: true, expectedVersion: db.get(`restaurants/${rid}/identity/version`), now: ++T, clock, readers: portalReaders(db, B) });
+      },
+    };
+    const refusals = {};
+    for (const [kind, build] of Object.entries(KINDS)) {
+      const w0 = world(); const want = await (await build(w0.db))(() => T);
+      assert.ok(want && want.ok === true && w0.db.get('brand_ops') == null, `setup — an undisturbed ${kind} succeeds: ${JSON.stringify(want)}`);
+      refusals[kind] = 0;
+      for (let k = 1; ; k += 1) {
+        const w = world(); const run = await build(w.db);
+        let locks = 0; let jumped = false; let atJump = null; const late = []; const push = w.db.writes.push.bind(w.db.writes);
+        w.db.writes.push = (e) => {
+          const r = push(e); const lease = w.db.get(`brand_ops/${B}/lease`);
+          if (e[1] !== `brand_ops/${B}` && lease && !(T <= lease.until - S.MARGIN_MS)) late.push(e[1]);
+          if ((locks += 1) === k) { T += S.MARGIN_MS + 1; jumped = true; atJump = snapOf(w.db); }   // the freeze: right after the k-th write, whichever it is
+          return r;
+        };
+        const r = await run(() => T);
+        assert.deepStrictEqual(late, [], `🔴 ${L} (${kind}, k=${k}): no write lands past the margin`);
+        if (!jumped) break;
+        if (r && r.error === 'lease_lost') { refusals[kind] += 1; assert.strictEqual(snapOf(w.db), atJump, `🔴 ${L} (${kind}, k=${k}): a refused holder wrote nothing after the margin passed`); } else assert.deepStrictEqual([r && r.ok, Object.keys(r || {}).sort(), w.db.get('brand_ops')], [true, Object.keys(want).sort(), null], `🔴 ${L} (${kind}, k=${k}): a holder that had renewed ends as an undisturbed run — done, lock released`);
+      }
+    }
+    assert.deepStrictEqual(Object.entries(refusals).filter(([, n]) => n < 1).map(([kind]) => kind), [], `🔴 ${L}: every op kind is refused at its deadline at least once`);
+    assert.deepStrictEqual(Object.keys(KINDS).concat('create_draft').sort(), ['activate', 'activate_brand', 'create_draft', 'deactivate_brand', 'delete_draft', 'edit_draft', 'enrich_legacy', 'materialize', 'rename_branch', 'rename_brand'], `🔴 ${L}: all ten op kinds are covered (create_draft: DEADLINE-CHECK)`);
+  });
+
+  await cell('DEADLINE-ACCEPTED-LEFTOVER: the one case the owner accepted (2026-12-07) — a creator that passed the deadline check and then froze AT its brand-record write for longer than the whole lease, whose op a takeover refused (brand_name_taken) and undid, whose rival was then renamed away — leaves a brand record with nothing behind it, and the consistency check REPORTS it (Codex #709 P1-2 reproduction)', async (L) => {
+    const w = world(); await ensureSeeded(w.db); let refused;
+    w.db.hooks.brands = async () => {   // the creator passed its lease check and its deadline check and stands at the `brands` transaction
+      T += S.LEASE_MS + 1;
+      must(await brandAs(w.db, 'tb_rival', 'Orfa'), 'setup — a rival brand takes the name meanwhile');
+      refused = await brandAs(w.db, 'tb_orfa', 'Orfa');   // the takeover of the frozen creation
+      must(await renameBrandDirect(w.db, 'tb_rival', 'Otra', 'op-rival-00001'), 'setup — the rival is renamed away');
+    };
+    const stale = await brandAs(w.db, 'tb_orfa', 'Orfa');
+    const rid = Object.keys(w.db.get('brands/tb_orfa/locations') || {})[0];
+    assert.deepStrictEqual([refused, stale, w.db.get('id_claims/tb_orfa'), w.db.get('branch_op_ids/tb_orfa'), w.db.get(`restaurants/${rid}`), w.db.get('brand_ops/tb_orfa')],
+      [{ ok: false, error: 'brand_name_taken' }, { ok: false, error: 'lease_lost' }, null, null, null, null], 'setup — the accepted case: the late brand record landed after the undo; the frozen creator wrote nothing more');
+    assert.deepStrictEqual((await checkBrand(w.db, 'tb_orfa', { now: T })).findings, [{ code: 'listed_without_branch', rid }], `🔴 ${L}: the check reports the leftover brand`);
+  });
+
+  await cell('STALE-HOLDER-712: Codex #712, the three late writes — a brand rename on a brand deleted and created again (its generation starts over), a materialize whose takeover was refused, a mapping update on an allocation made again. A holder whose clock passed the margin before the write is REFUSED there and the rest of the story ends clean; the one accepted case (frozen AT the write for longer than the whole lease) lands, and the consistency check REPORTS what it leaves', async (L) => {
+    // the number of lease writes `run` makes before its n-th write of `target` (a dry run in its own world)
+    const locksBefore = async (build, brand, target, nth = 1) => {
+      const w = world(); const run = await build(w); let locks = 0; let seen = 0; let at = null; const push = w.db.writes.push.bind(w.db.writes);
+      w.db.writes.push = (e) => { if (e[1] === `brand_ops/${brand}`) locks += 1; else if (e[1] === target && (seen += 1) === nth && at === null) at = locks; return push(e); };
+      await run(); assert.ok(at > 0, `setup — the dry run reached ${target}`); return at;
+    };
+    // the freeze BEFORE the check: the holder's clock passes the margin right after its n-th lease write
+    const freezeAfterLock = (db, brand, n) => { let c = 0; const push = db.writes.push.bind(db.writes); db.writes.push = (e) => { const r = push(e); if (e[1] === `brand_ops/${brand}` && (c += 1) === n) T += S.MARGIN_MS + 1; return r; }; };
+    const findings = async (db, b) => (await checkBrand(db, b, { now: T })).findings;
+
+    // (1) a brand rename; its brand is deleted and created again under the same id
+    {
+      const build = async (w) => { await newBrand(w.db, 'tb_gen', 'Alfa'); return () => renameBrandDirect(w.db, 'tb_gen', 'Beta', 'op-gen-000001'); };
+      const after = async (w) => {   // the takeover finishes the rename; the founding draft goes with its brand; the same id is created again and staged
+        T += S.LEASE_MS + 1;
+        must(await resume(w.db, 'tb_gen'), 'setup — the takeover finishes the rename');
+        must(await S.deleteBranchDraft(w.db, { rid: Object.keys(w.db.get('brands/tb_gen/locations'))[0], brandId: 'tb_gen', now: ++T, clock: () => T }), 'setup — the draft and its never-opened brand are deleted');
+        return firstStaged(w.db, 'tb_gen', 'Gamma');
+      };
+      const n = await locksBefore(build, 'tb_gen', 'brands');
+      const w = world(); const run = await build(w); freezeAfterLock(w.db, 'tb_gen', n);
+      const refused = await run(); const b0 = w.db.get('brands/tb_gen/name'); const rid = await after(w);
+      assert.deepStrictEqual([refused, b0, w.db.get('brands/tb_gen/name'), w.db.get(`restaurants/${rid}/identity/name`), genOf(w.db, 'tb_gen'), await findings(w.db, 'tb_gen'), w.db.get('brand_ops')],
+        [{ ok: false, error: 'lease_lost' }, 'Alfa', 'Gamma', 'Gamma', 1, [], null], `🔴 ${L} (1): past the margin the rename is refused before its write; the brand created again is untouched`);
+      const v = world(); const stale0 = await build(v); let rid2;
+      v.db.hooks.brands = async () => { rid2 = await after(v); };   // the accepted case: frozen AT the `brands` transaction
+      assert.deepStrictEqual([await stale0(), v.db.get('brands/tb_gen/name'), v.db.get(`restaurants/${rid2}/identity/name`), await findings(v.db, 'tb_gen')], [{ ok: false, error: 'lease_lost' }, 'Beta', 'Gamma', [{ code: 'brand_name_mismatch', rid: rid2 }]],
+        `🔴 ${L} (1): the accepted case lands (the generation started over) — and the check reports the brand / identity name mismatch`);
+    }
+    // (2) a materialize whose audited takeover is swept and refused
+    {
+      const build = async (w) => { await stagedBranch(w); const rid = await secondDraft(w.db, 'tb_alfa'); const token = await draftTokenOf(w.db, rid); return Object.assign(() => S.materializeBranch(w.db, { rid, token, location: LOC, now: ++T, clock: () => T }), { rid, token }); };
+      const takeover = async (w, run) => {   // an audited attempt joins the op after the lease, is swept before its write and refused
+        T += S.LEASE_MS + 1; const at = ++T;
+        w.db.hooks[`restaurants/${run.rid}`] = async () => { await w.sweep(at + AUDIT.SWEEP_AFTER_MS); };
+        const r = await w.call('adminMaterialize', { rid: run.rid, draft_token: run.token, location: LOC }, at);
+        assert.deepStrictEqual([r, w.db.get('brand_ops')], [{ status: 503, body: { error: 'audit_voided', retryable: true } }, null], 'setup — the takeover is refused and the lock released');
+      };
+      const probe = await build(world()); const n = await locksBefore(build, 'tb_alfa', `restaurants/${probe.rid}`);
+      const w = world(); const run = await build(w); freezeAfterLock(w.db, 'tb_alfa', n);
+      const refused = await run(); await takeover(w, run);
+      assert.deepStrictEqual([refused, w.db.get(`restaurants/${run.rid}/identity`), isObjT(w.db.get(`restaurants/${run.rid}/draft`)), await findings(w.db, 'tb_alfa')], [{ ok: false, error: 'lease_lost' }, null, true, []],
+        `🔴 ${L} (2): past the margin the materialize is refused before its write; the draft stays a draft`);
+      const v = world(); const stale0 = await build(v);
+      v.db.hooks[`restaurants/${stale0.rid}`] = async () => { await takeover(v, stale0); };   // the accepted case: frozen AT the identity transaction
+      assert.deepStrictEqual([await stale0(), isObjT(v.db.get(`restaurants/${stale0.rid}/identity`)), await findings(v.db, 'tb_alfa')], [{ ok: false, error: 'lease_lost' }, true, [{ code: 'identity_not_listed', rid: stale0.rid }]],
+        `🔴 ${L} (2): the accepted case lands — and the check reports the identity its brand does not list`);
+    }
+    // (3) the mapping's rid update; the allocation is finished, deleted, its candidate taken by a brand, and the op id used again
+    {
+      const [cand, cand2] = ridCandidates('tb_alfa', 'Norte'); const MP = 'branch_op_ids/tb_alfa/op_map';
+      const build = async (w) => { await stagedBranch(w); return () => draftAs(w.db, 'tb_alfa', 'Norte', 'op_map'); };
+      const freed = async (w) => {   // the takeover finishes the creation; the draft is deleted; a brand takes the candidate as its id
+        T += S.LEASE_MS + 1;
+        assert.deepStrictEqual(await resume(w.db, 'tb_alfa'), { ok: true, rid: cand }, 'setup — the takeover finishes the creation');
+        must(await S.deleteBranchDraft(w.db, { rid: cand, brandId: 'tb_alfa', now: ++T, clock: () => T }), 'setup — the draft is deleted');
+        must(await brandAs(w.db, cand, 'Rival'), 'setup — a brand takes the candidate as its id');
+      };
+      const n = await locksBefore(build, 'tb_alfa', MP, 3);   // create, candidate, rid
+      const w = world(); const run = await build(w); freezeAfterLock(w.db, 'tb_alfa', n);
+      const refused = await run(); const rid0 = w.db.get(`${MP}/rid`); await freed(w);
+      assert.deepStrictEqual([refused, rid0 == null, await draftAs(w.db, 'tb_alfa', 'Norte', 'op_map'), w.db.get(`${MP}/rid`), await findings(w.db, 'tb_alfa')], [{ ok: false, error: 'lease_lost' }, true, { ok: true, rid: cand2 }, cand2, []],
+        `🔴 ${L} (3): past the margin the mapping update is refused; the op id used again gets its own rid`);
+      const v = world(); const stale0 = await build(v); let again; let release; const gate = new Promise((res) => { release = res; });
+      let n3 = 0; const arm = () => { v.db.hooks[MP] = async () => { n3 += 1; if (n3 < 3) { arm(); return; }   // the accepted case: frozen AT its third write of the mapping (the rid)
+        await freed(v);
+        await new Promise((atGate) => { v.db.hooks[`rid_reservations/${cand2}`] = async () => { atGate(); await gate; }; again = draftAs(v.db, 'tb_alfa', 'Norte', 'op_map'); });   // the op id used again, standing before its own reservation
+      }; };
+      arm();
+      const stale = await stale0(); release();
+      assert.deepStrictEqual([stale, await again, v.db.get(`${MP}/rid`), (await findings(v.db, 'tb_alfa')).map((f) => f.code).sort()], [{ ok: false, error: 'lease_lost' }, { ok: false, error: 'op_lost' }, cand, ['orphan_mapping', 'orphan_reservation']],
+        `🔴 ${L} (3): the accepted case lands on the new allocation — and the check reports the orphan mapping and reservation`);
+    }
   });
 
   finished = true;

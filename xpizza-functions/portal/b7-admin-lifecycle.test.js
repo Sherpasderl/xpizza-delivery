@@ -137,7 +137,7 @@ async function refused(label, db, call, expected) {
 
     db = (await world()); log = readLog(db);
     assert.deepStrictEqual(await ACTIONS['E10 delete'](db, 'sherpaAdm'), { status: 200, body: { ok: true } }, 'B7-ADMIN-OK E10 deletes the draft');
-    assert.deepStrictEqual([db.get('restaurants/tb_brand_plaza'), db.get('rid_reservations/tb_brand_plaza')], [null, null]);
+    assert.deepStrictEqual([db.get('restaurants/tb_brand_plaza'), db.get('rid_reservations/tb_brand_plaza')], [{ draft_seq: 1 }, null]);
     assert.ok(log.includes('platform_admins/sherpaAdm'), 'B7-ADMIN-OK E10 read the grant');
     ok('B7-ADMIN-OK: a platform admin who is no merchant member creates a draft (recorded as its creator), opens / closes / re-opens a branch (staged → member, published) and deletes a draft; noop, stale_branch (bare) and not_ready answer as before');
   }
