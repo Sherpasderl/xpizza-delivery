@@ -707,9 +707,11 @@ const L300 = `L${NB}300.00`;
 const when = (ms) => `${PL.dayDate(ms)}, ${PL.at12(ms)}`;
 const noOf = async (w) => (await w.call('getStatement', { payee_id: WD.PAYEE, week_id: w.W1 }, 'ownerX1')).body.adjustments.find((a) => a.charge).order_no;   // the world's own number
 const mineOf = async (w) => (await w.call('getDisputeMine', { payee_id: WD.PAYEE, week_id: w.W1, charge_id: w.chargeId }, 'ownerX1')).body;
-async function toOrder(P, w) {   // frame 3 → frame 6: the refund week's branch orders, then the order row
-  await weekOf1(P, w); P.btn('Ver pedidos').click(); await settle(80);
-  P.host().querySelector('.od').click(); await settle(80);
+// OWNER 12-08 (option A): a refund-only order is in no week's orders list (refund split), so frame 6 in the refund week is reached from
+// the statement's «Ajustes» refund row — «Ver pedido»
+const refundRow = (P) => [...cardNamed(P, 'Ajustes').querySelectorAll('.ln')].find((r) => r.querySelector('.lk').firstChild.textContent.startsWith('Reembolso al cliente'));
+async function toOrder(P, w) {   // frame 1 → frame 6: the refund row's «Ver pedido»
+  await weekOf1(P, w); P.btn('Ver pedido', refundRow(P)).click(); await settle(80);
 }
 async function toForm(P, w) { await weekOf1(P, w); P.btn('Disputar cargo').click(); await settle(60); }
 const radio = (P, text) => [...P.host().querySelectorAll('label.choice')].find((l) => l.textContent === text).querySelector('input');
@@ -722,7 +724,7 @@ const MAGIC = { 'image/png': [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], '
 const imgOf = (P, type, size, name) => { const b = new Uint8Array(size); b.set(MAGIC[type]); return new P.w.File([b], name, { type }); };
 const send = () => lastPage.btn('Enviar disputa');
 
-test('[S10 REAL] U2 frame 6 (the REFUND week): an order row opens the Pagos order detail (getPagosOrder) — «Pedido #N», NO «Total de comida» (the refund is not food: advisor 12-08), the refund row with MK-6\'s line + «Disputar cargo», «Detalle» = Pago only (Entregado waits for G2)', async () => {
+test('[S10 REAL] U2 frame 6 (the REFUND week): the refund row\'s «Ver pedido» opens the Pagos order detail (getPagosOrder) — «Pedido #N», NO «Total de comida» (the refund is not food: advisor 12-08), the refund row with MK-6\'s line + «Disputar cargo», «Detalle» = Pago only (Entregado waits for G2)', async () => {
   const w = await WD.charge();
   const P = await page({ srv: server(w) });
   await P.signIn(); await P.open(); await toOrder(P, w);
@@ -730,8 +732,8 @@ test('[S10 REAL] U2 frame 6 (the REFUND week): an order row opens the Pagos orde
   assert.equal(P.host().querySelector('h1').textContent, `Pedido${NB}#${await noOf(w)}`);
   const t = P.text();
   const body = (await w.call('getPagosOrder', { payee_id: WD.PAYEE, week_id: w.W1, order_ref: 'H1' }, 'ownerX1')).body;
-  assert.ok(body.food_cents < 0, 'premise: in the refund week the REAL food_cents is the refund (negative)');
-  assert.ok(!t.includes('Total de comida'), 'a negative food_cents never sits under a food label');
+  assert.equal(body.food_cents, 0, 'premise (refund split, 3a 1cb32bbd9): in the refund week the REAL food_cents is the sale food = 0; the refund is in «Ajustes»');
+  assert.ok(!t.includes('Total de comida'), 'no sale this week ⇒ no food line');
   assert.ok(!t.includes('Total del pedido'), 'never food under «Total del pedido» (G4)');
   const row = [...P.host().querySelectorAll('.ln')].find((r) => r.textContent.startsWith('Reembolso al cliente'));
   assert.ok(row.querySelector('.ls').textContent.startsWith(`Cargado en tu semana ${rangeOf(w.W1)} · Podés disputar hasta el `));
@@ -950,9 +952,9 @@ test('[S10 REAL] U2 the order detail fails to load: «No pudimos cargar el pedid
   const w = await WD.charge();
   const srv = server(w);
   const P = await page({ srv });
-  await P.signIn(); await P.open(); await weekOf1(P, w); P.btn('Ver pedidos').click(); await settle(80);
+  await P.signIn(); await P.open(); await weekOf1(P, w);
   srv.fault.getPagosOrder = 'fail';
-  P.host().querySelector('.od').click(); await settle(80);
+  P.btn('Ver pedido', refundRow(P)).click(); await settle(80);
   assert.ok(P.text().includes('No pudimos cargar el pedido'));
   P.btn('Reintentar').click(); await settle(80);
   assert.ok(h3s(P.host()).includes('Ajustes') && P.btn('Disputar cargo'), 'the refund week\'s order, loaded');
@@ -1095,4 +1097,39 @@ test('[S10 REAL] #761-5: a photo refused on pick (too big) — «Quitar» clears
   assert.ok(!P.text().includes('La foto puede pesar hasta 10 MB.'), 'the refusal is cleared');
   assert.equal(P.host().querySelector('textarea').value, 'Salió completo y revisado.', 'the note is kept');
   assert.equal(send().disabled, false, 'it can be sent without a photo');
+});
+
+test('[REAL 1cb32bbd9] OWNER 12-08 option A: «Ver pedido» ONLY on a refund row that carries an order_ref; it opens frame 6 in the REFUND week; back returns to the week', async () => {
+  const w = await WD.charge();
+  const srv = server(w);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await weekOf1(P, w);
+  const so = await w.call('getStatementOrders', { payee_id: WD.PAYEE, week_id: w.W1, rid: 'x_pizza' }, 'ownerX1');
+  assert.equal(so.body.rows.length, 0, 'premise: the refund-only order is in no orders list of its refund week');
+  const rows = [...cardNamed(P, 'Ajustes').querySelectorAll('.ln')];
+  const named = (p) => rows.filter((r) => r.querySelector('.lk').firstChild.textContent.startsWith(p));
+  assert.equal(named('Reembolso al cliente').length, 1, 'premise: one refund row');
+  assert.equal(named('Reversa de comisión').length, 1, 'premise: one reversal row');
+  assert.ok(P.btn('Ver pedido', named('Reembolso al cliente')[0]), 'the refund row carries «Ver pedido»');
+  assert.equal(P.btn('Ver pedido', named('Reversa de comisión')[0]), undefined, 'only refund rows: never on the commission reversal');
+  const stmtCalls = P.n('getStatement').length;
+  P.btn('Ver pedido', named('Reembolso al cliente')[0]).click(); await settle(80);
+  assert.deepEqual(P.n('getPagosOrder').map((c) => [c.query.week_id, c.query.order_ref]), [[w.W1, 'H1']], 'frame 6 reads the REFUND week');
+  assert.equal(P.host().querySelector('h1').textContent, `Pedido${NB}#${await noOf(w)}`);
+  assert.ok(P.btn('Disputar cargo'), 'the dispute action lives on frame 6');
+  const bk = P.host().querySelector('.back');
+  assert.equal(bk.textContent.trim(), `Semana ${rangeOf(w.W1)}`, 'back names the week it came from, never a branch list');
+  bk.click(); await settle(80);
+  assert.ok(cardNamed(P, 'Resumen'), 'back is the week');
+  assert.equal(P.n('getStatement').length, stmtCalls, 'back re-reads nothing');
+  // a refund row with no order_ref has no way in
+  srv.shape.getStatement = async (q, out) => {
+    if (q.part || out.status !== 200) return out;
+    return { status: 200, body: { ...out.body, adjustments: out.body.adjustments.map((a) => (a.kind === 'refund_charge' ? { ...a, order_ref: null } : a)) } };
+  };
+  const P2 = await page({ srv });
+  await P2.signIn(); await P2.open(); await weekOf1(P2, w);
+  const r2 = [...cardNamed(P2, 'Ajustes').querySelectorAll('.ln')].find((r) => r.querySelector('.lk').firstChild.textContent.startsWith('Reembolso al cliente'));
+  assert.ok(r2, 'premise: the refund row is drawn');
+  assert.equal(P2.btn('Ver pedido', r2), undefined, 'no order_ref ⇒ no «Ver pedido»');
 });

@@ -36,7 +36,7 @@ const S = {
   brandId: null,         // the shell's selected brand: set at mount, and by reselect when the shell applies another brand in place (#758)
   payee: null,           // Codex #753 P2-2: the ONE payee whose brand_ids hold brandId (owner 12-08); 0 or 2+ ⇒ the no-access screen
   list: null, listAt: null, stale: false, listErr: false, more: false, older: [],
-  page: 'list', week: null, stmt: null, stmtErr: null, adjMore: [], carMore: [], ncMore: [], branch: null, orders: null, ordersErr: null, doc: null, docView: null, docErr: null,
+  page: 'list', week: null, stmt: null, stmtErr: null, adjMore: [], carMore: [], ncMore: [], branch: null, orderFrom: 'branch', orders: null, ordersErr: null, doc: null, docView: null, docErr: null,
   order: null,           // U2 frame 6: { o (the frame-3 row), body (getPagosOrder) | null, err }
   dsp: null,             // U2 frames 2–4: { ctx (the charge), mine (getDisputeMine) | null, err, form }
   took: new Map(),       // #753 P2-4: page key ⇒ the ONE request that owns it (a double click never asks or appends twice)
@@ -52,7 +52,7 @@ function cacheWipe(uid) { if (!uid) return; try { for (let i = sessionStorage.le
 // #753 P1: every in-memory figure, in ONE place — a denial, a sign-out and a new user all clear it (sessionStorage is cacheWipe's)
 function wipeMoney() {
   Object.assign(S, { payee: null, list: null, listAt: null, stale: false, listErr: false, more: false, older: [], page: 'list', week: null, stmt: null, stmtErr: null,
-    adjMore: [], carMore: [], ncMore: [], branch: null, orders: null, ordersErr: null, doc: null, docView: null, docErr: null, order: null, dsp: null, took: new Map() });
+    adjMore: [], carMore: [], ncMore: [], branch: null, orderFrom: 'branch', orders: null, ordersErr: null, doc: null, docView: null, docErr: null, order: null, dsp: null, took: new Map() });
 }
 function reset() { S.gen += 1; S.access = null; wipeMoney(); }
 // Codex #758: every money field belongs to the BOUND payee (the brand's one payee). Money is painted only after this mount's access said
@@ -150,7 +150,7 @@ async function openBranch(b, cursor = null) {
       S.orders = { ...body, rows: [...S.orders.rows, ...body.rows] }; return true;
     });
   }
-  S.page = 'orders'; S.branch = b; S.orders = null; S.ordersErr = null; untake('orders|'); paint();
+  S.page = 'orders'; S.orderFrom = 'branch'; S.branch = b; S.orders = null; S.ordersErr = null; untake('orders|'); paint();
   const ok = alive();
   const r = P.readState(await safe(() => getStatementOrdersRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, rid: b.rid, token })));
   if (!ok() || S.week !== w || S.branch !== b) return;
@@ -174,6 +174,11 @@ function chargeCtx(a, origin, branch) {
   const weekId = typeof a.week_id === 'string' ? a.week_id : S.week.week_id;
   return { weekId, chargeId: a.charge.charge_id, reviewBound: a.charge.review_bound === true, label: ar.label, value: ar.value, amount: a.amount_cents,
     orderNo: Number.isSafeInteger(a.order_no) ? a.order_no : S.order && S.order.body ? S.order.body.order_no : null, branch, range: rangeOfWeek(weekId), origin };
+}
+// frame 6 from the statement (option A): the branch is the row's, the order's time unknown here (only the branch shows), back = the week
+function openOrderFromWeek(raw) {
+  S.orderFrom = 'week'; S.branch = { rid: raw.rid, name: branchName(raw.rid) };
+  return openOrder({ order_ref: raw.order_ref, order_no: raw.order_no, at: null });
 }
 async function openOrder(o) {
   S.page = 'order'; S.order = { o, body: null, err: null }; paint();
@@ -372,8 +377,10 @@ function frameWeek() {   // MK-5 frame 2
       if (!a) continue;
       // MK-6 frame 1: a charged row carries its dispute state (chip alone) or, while open, «Disputar cargo»
       const dr = raw.charge ? D.statementRow(raw.charge, { branch: branchName(raw.rid), deliveredAt: raw.delivered_at, now: now() }) : null;
-      if (!dr) { c.append(ln(a.label, a.sub, a.value, a.neg ? 'neg' : a.pos ? 'pos' : '')); continue; }
-      c.append(disputeLn(a, dr, () => openForm(chargeCtx(raw, 'week', branchName(raw.rid))), null));
+      // OWNER 12-08 (option A): a refund-only order is in no orders list (refund split) — its refund row opens frame 6 in this week
+      const onOrder = a.kind === 'refund_charge' && a.order_ref ? () => openOrderFromWeek(raw) : null;
+      if (!dr) { const x = document.createDocumentFragment(); if (onOrder) { const acts = el('div', 'acts'); acts.append(act('Ver pedido', onOrder)); x.append(acts); } c.append(ln(a.label, a.sub, a.value, a.neg ? 'neg' : a.pos ? 'pos' : '', x)); continue; }
+      c.append(disputeLn(a, dr, () => openForm(chargeCtx(raw, 'week', branchName(raw.rid))), null, onOrder));
     }
     const next = S.adjMore.length ? S.adjMore[S.adjMore.length - 1].next : st.adjustments_next_cursor;
     if (typeof next === 'string') c.append(button('btn ghost more', 'Ver más ajustes', () => morePart('adjustments', next, 'adjMore')));
@@ -464,15 +471,16 @@ function frameFactura() {   // MK-5 frame 4 (+ crop Sezq8Zm8: per-branch lines, 
 }
 
 // a charged «Ajustes» row (frames 1 and 6): the sub-line, MK-6's accent deadline, the chip, the action, or the muted «Plazo … vencido»
-function disputeLn(a, dr, onDispute, onView) {
+function disputeLn(a, dr, onDispute, onView, onOrder = null) {
   const extra = document.createDocumentFragment();
   if (dr.sub || dr.due) { const s = el('span', 'ls', dr.sub); if (dr.due) { if (dr.sub) s.append(document.createTextNode(' · ')); s.append(el('span', 'due', dr.due)); } extra.append(s); }
   if (dr.closed) extra.append(el('span', 'ls', dr.closed));
-  if (dr.chip || dr.action) {
+  if (dr.chip || dr.action || onOrder) {
     const acts = el('div', 'acts');
     if (dr.chip) acts.append(chip(dr.chip.tone, dr.chip.text));
     if (dr.action === 'dispute' && onDispute) acts.append(act('Disputar cargo', onDispute));
     if (dr.action === 'view' && onView) acts.append(act('Ver disputa', onView));
+    if (onOrder) acts.append(act('Ver pedido', onOrder));
     extra.append(acts);
   }
   return ln(a.label, '', a.value, a.neg ? 'neg' : a.pos ? 'pos' : '', extra);
@@ -480,7 +488,7 @@ function disputeLn(a, dr, onDispute, onView) {
 function frameOrder() {   // MK-6 frame 6 — the Pagos order detail (Q-A): food (sale week only), «Ajustes», «Detalle» = Pago (+ Entregado: G2)
   const o = S.order.o; const b = S.branch; const body = S.order.body;
   const box = el('div');
-  box.append(back(`Pedidos · ${b.name}`, () => go('orders')));
+  box.append(S.orderFrom === 'week' ? back(`Semana ${P.weekRow(S.week, now()).range}`, () => go('week')) : back(`Pedidos · ${b.name}`, () => go('orders')));
   const title = P.orderLabel(o.order_no) || 'Pedido';
   if (!body) {
     box.append(top(title));
