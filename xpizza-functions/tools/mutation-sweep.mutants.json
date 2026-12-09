@@ -50309,5 +50309,35 @@
   "kills_with": [
    "C4I-COMMITTED: ios/App/App/Info.plist = the real writers' bytes"
   ]
+ },
+ {
+  "id": "c4i-19",
+  "slice": "c4ios",
+  "label": "the location sentence drifts from the owner's exact copy (12-09)",
+  "file": "../customer-app-native/native-assets/ios/usage-strings.json",
+  "from": "\"Usamos tu ubicación para marcar dónde entregamos tu pedido.\"",
+  "to": "\"Usamos tu ubicación para entregar tu pedido.\"",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-O8: the location sentence is the owner's exact copy (12-09)"
+  ]
+ },
+ {
+  "id": "c4i-20",
+  "slice": "c4ios",
+  "label": "the committed Info.plist loses the owner's location sentence",
+  "file": "../customer-app-native/ios/App/App/Info.plist",
+  "from": "\t<key>NSLocationWhenInUseUsageDescription</key>\n\t<string>Usamos tu ubicación para marcar dónde entregamos tu pedido.</string>\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-O8: the committed Info.plist carries it"
+  ]
  }
 ]

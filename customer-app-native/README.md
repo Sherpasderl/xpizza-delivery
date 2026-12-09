@@ -14,11 +14,13 @@ exists so that can't happen.
 
 - **Bundle id / package name `hn.sherpa.app`** (owner 2026-11-24, DECISIONS). It can't change after the first store upload.
 - **The icon and splash:** MOCKUP-capp-native-icon-splash, option A «Celeste» (owner 2026-11-01).
+- **The iOS location sentence** (O-8, owner 2026-12-09, DECISIONS): «Usamos tu ubicación para marcar dónde entregamos tu pedido.»,
+  from ONE source, `native-assets/ios/usage-strings.json`.
 
 ## OWNER-PENDING (nothing here is final until the owner confirms)
 
 - **Display name «Sherpa».**
-- **Signing, store records + `store_urls`, listings** (BUILD-ORDER-capp-launch O-3 / O-4); the location usage strings (O-8);
+- **Signing, store records + `store_urls`, listings** (BUILD-ORDER-capp-launch O-3 / O-4);
   `google-services.json` / `GoogleService-Info.plist` (the Firebase app registrations, O-4).
 
 ## The native projects (BUILD-ORDER-capp-launch C-4)

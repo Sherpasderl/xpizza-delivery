@@ -321,6 +321,11 @@ ok('C4I-GIT: google-services.json and GoogleService-Info.plist are gitignored (b
     const US = JSON.parse(fs.readFileSync(path.join(NA, 'ios', 'usage-strings.json'), 'utf8'));
     assert.deepStrictEqual(Object.keys(US), ['NSLocationWhenInUseUsageDescription'], 'the one usage string the app needs (navigator.geolocation)');
     assert.strictEqual(pl.includes('NSLocationWhenInUseUsageDescription'), typeof US.NSLocationWhenInUseUsageDescription === 'string', '🔴 C4I-PLIST: the location string iff its copy is set');
+    // …and the unset case stays covered now the real copy is set: no copy (null) or a blank one writes no key (a throw counts as written)
+    for (const v of [null, '  ']) assert.ok(!(() => { try { return A.patchInfoPlist(CAP_IOS.plist, { NSLocationWhenInUseUsageDescription: v }).includes('NSLocationWhenInUseUsageDescription'); } catch (e) { return true; } })(), '🔴 C4I-PLIST: the location string iff its copy is set');
+    // OWNER 12-09 (O-8, DECISIONS): the exact location sentence — set, and in the COMMITTED project's Info.plist as the app shows it
+    assert.strictEqual(US.NSLocationWhenInUseUsageDescription, 'Usamos tu ubicación para marcar dónde entregamos tu pedido.', '🔴 C4I-O8: the location sentence is the owner\'s exact copy (12-09)');
+    assert.ok(fs.readFileSync(path.join(P, 'ios', 'App', 'App', 'Info.plist'), 'utf8').includes('<key>NSLocationWhenInUseUsageDescription</key>\n\t<string>Usamos tu ubicación para marcar dónde entregamos tu pedido.</string>'), '🔴 C4I-O8: the committed Info.plist carries it');
     const withCopy = A.patchInfoPlist(CAP_IOS.plist, { NSLocationWhenInUseUsageDescription: 'Usamos tu ubicación & <dirección>' });
     assert.strictEqual(withCopy.split('<key>NSLocationWhenInUseUsageDescription</key>').length - 1, 1, '🔴 C4I-PLIST: a set copy is written once');
     assert.ok(withCopy.includes('<string>Usamos tu ubicación &amp; &lt;dirección&gt;</string>'), '🔴 C4I-PLIST: XML-escaped');

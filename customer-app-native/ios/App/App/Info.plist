@@ -51,6 +51,8 @@
 	<false/>
 	<key>FirebaseMessagingAutoInitEnabled</key>
 	<false/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Usamos tu ubicación para marcar dónde entregamos tu pedido.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
