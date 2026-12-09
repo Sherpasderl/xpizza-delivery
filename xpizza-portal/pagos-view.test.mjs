@@ -666,3 +666,21 @@ test('[REAL 1cb32bbd9] frame 2/3, a MIXED week: «Ventas de comida» is the sale
   assert.ok(Number.isSafeInteger(h1No), 'premise: H1 has a number');
   assert.ok(!rows.some((r) => r.textContent.includes(`#${h1No}`)), 'the refund-only order is not in the orders list');
 });
+
+test('[REAL 1cb32bbd9] Codex #764: an OLDER statement shape (no refund split fields; deploy order / rollback) ⇒ «No pudimos cargar esta semana» + Reintentar, ZERO money painted; the current shape then paints', async () => {
+  const w = await WD.charge();
+  const srv = server(w);
+  srv.shape.getStatement = async (q, out) => {
+    if (q.part || out.status !== 200) return out;
+    const { refunds_cents: _r, other_adjustments_cents: _o, ...old } = out.body.summary;
+    return { status: 200, body: { ...out.body, summary: old } };
+  };
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await openFirstWeek(P);
+  assert.ok(P.text().includes('No pudimos cargar esta semana'), 'the existing load-error copy');
+  assert.ok(P.btn('Reintentar'), 'Reintentar');
+  assert.equal(money(P), false, 'zero money painted from an unverifiable shape');
+  delete srv.shape.getStatement;
+  P.btn('Reintentar').click(); await settle(80);
+  assert.ok(cardNamed(P, 'Resumen'), 'the current shape paints the statement');
+});

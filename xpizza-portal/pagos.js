@@ -127,7 +127,7 @@ async function openWeek(w) {
   paint();
   if (w.held) return;   // O-2: a held week never calls getStatement
   const ok = alive();
-  const r = P.readState(await safe(() => getStatementRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, token })));
+  const r = P.statementState(await safe(() => getStatementRaw({ payeeId: S.payee.payee_id, weekId: w.week_id, token })));   // #764: the split shape only
   if (!ok() || S.week !== w) return;
   if (r.kind === 'ok') S.stmt = r.body; else if (r.kind === 'denied') return loadAccess(); else S.stmtErr = r.kind;
   paint();

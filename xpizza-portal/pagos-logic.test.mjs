@@ -388,3 +388,16 @@ test('[REAL 1cb32bbd9] refund split: a week with NO refund keeps the approved li
   const only = P.summaryLines({ ...rw.summary, refunds_cents: 0, other_adjustments_cents: rw.summary.adjustments_cents });
   assert.equal(lineOf(only, 'adjustments').sub, `2${NB}movimientos, detalle más abajo`, 'with no refund every row is under «Ajustes», so its count is true');
 });
+
+test('[REAL 1cb32bbd9] Codex #764: the statement is accepted ONLY with the split fields (refunds_cents, other_adjustments_cents, adjustments_cents as safe integers) — an older shape is a load error, never false labels', async () => {
+  const w = await WD.charge();
+  const r = await w.call('getStatement', { payee_id: PAYEE, week_id: w.W1 }, 'ownerX1');
+  assert.equal(P.statementState(r).kind, 'ok', 'the current shape is accepted');
+  for (const k of ['refunds_cents', 'other_adjustments_cents', 'adjustments_cents']) {
+    const { [k]: _, ...old } = r.body.summary;
+    assert.equal(P.statementState({ status: 200, body: { ...r.body, summary: old } }).kind, 'error', `no ${k} ⇒ the load-error path`);
+    assert.equal(P.statementState({ status: 200, body: { ...r.body, summary: { ...r.body.summary, [k]: 1.5 } } }).kind, 'error', `a non-integer ${k} ⇒ error`);
+  }
+  assert.equal(P.statementState({ status: 200, body: { ...r.body, summary: null } }).kind, 'error', 'no summary ⇒ error');
+  assert.equal(P.statementState({ status: 403, body: { error: 'no_access' } }).kind, 'denied', 'every other answer reads as before');
+});

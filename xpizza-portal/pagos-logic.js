@@ -184,6 +184,16 @@ export const LIST_LEDE = 'Un estado de cuenta por semana, de lunes a domingo. Se
 // ── the statement (frame 2) ────────────────────────────────────────────────────────────────────────────────────────────────
 const plural = (n, one, many) => `${n}${NB}${n === 1 ? one : many}`;
 // Resumen: the server's signed restaurant-payable components, shown as they are; a zero optional line is not drawn.
+// Codex #764: a statement is drawn ONLY in the refund-split shape (3a 1cb32bbd9) — refunds_cents, other_adjustments_cents and
+// adjustments_cents safe integers. An older shape (deploy ordering, a rollback) would draw false labels and lines that don't sum, so it
+// takes the existing load-error path (its copy + Reintentar): no legacy view, no client arithmetic.
+const SPLIT = ['refunds_cents', 'other_adjustments_cents', 'adjustments_cents'];
+export function statementState(r) {
+  const st = readState(r);
+  if (st.kind !== 'ok') return st;
+  const s = st.body.summary;
+  return isObj(s) && SPLIT.every((k) => Number.isSafeInteger(s[k])) ? st : { kind: 'error' };
+}
 export function summaryLines(s) {
   const total = isObj(s) ? s.total_cents : null;   // a statement total, not an order fact (see weekRow)
   if (!isObj(s) || !Number.isSafeInteger(total)) return null;
