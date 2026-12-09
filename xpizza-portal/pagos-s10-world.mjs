@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { s4Snapshot } from './real-backend.mjs';
 
-export const PIN = '1cb32bbd9';   // 3a refund split FINAL (Codex #763) on payee-for-life 3c87d3e72 (Codex #760)
+export const PIN = '3039876c4';   // 3a U2 fields 1–8 FINAL (Codex #767) on the refund split 1cb32bbd9 (Codex #763) + payee-for-life 3c87d3e72 (Codex #760)
 let freq = null;
 // + the driver's pure completion builder (and its one import): the shared world's completion batch loads it from the repo root
 const req = () => (freq || (freq = s4Snapshot(PIN, ['xpizza-driver/driver-complete.js', 'xpizza-driver/stack-validity.js'])));
@@ -99,6 +99,20 @@ export async function charge(o = {}) {
   const W1 = DL().nextWeek(W); const E1 = DL().weekBounds(W1).end;
   if (o.mixed) await P.hostedPaid(db, c, 'H2', DL().weekBounds(W1).start + 2 * H);
   await P.refundCard(db, c, 'H1', DL().weekBounds(W1).start + DAY + H);
+  // U2 fields (3a 3039876c4), by the REAL writers 3a's own dispute.test.js field cells use:
+  //   o.delivered: the order_timelines leaf the lifecycle trigger stamps (order-lifecycle timelineStampKey), at the order's own delivered_at
+  //   o.ticket: a support ticket by the REAL createSupportTicketCore (guest, the order's tracking token), its id time-prefixed as production mints it
+  if (o.delivered) {
+    const { timelineStampKey } = req()('./order-lifecycle'); const at = db.getAt('orders/H1/delivered_at');
+    assert.ok(Number.isSafeInteger(at), 'premise: the REAL order carries delivered_at');
+    await db.ref(`order_timelines/H1/${timelineStampKey('delivered')}`).transaction((cur) => (cur === null ? at : undefined));
+  }
+  if (o.ticket) {
+    const { createSupportTicketCore } = req()('./support/support-tickets'); const tok = db.getAt('orders/H1/tracking_token');
+    const r = await createSupportTicketCore({ db, verifyIdToken: P.verifyIdToken, checkRateLimit: async () => ({ allowed: true }), now: () => c.t, newId: () => `${c.t.toString(36)}_a` },
+      { method: 'POST', body: { order_id: 'H1', reason: o.ticket, channel: 'inapp', tracking_token: tok }, get: () => undefined });
+    assert.ok(r && r.status === 200, `premise: the REAL ticket writer committed (${JSON.stringify(r && r.body).slice(0, 60)})`);
+  }
   await P.bacSeed(db, `bac_${W1}`, [W1], E1 + H);
   await P.nightly(db, c, E1);
   assert.equal((await P.seal(db, c, W1, E1 + 5 * H)).outcome, 'committed', 'premise: W1 committed by the REAL seal');

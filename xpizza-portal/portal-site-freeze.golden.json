@@ -262,8 +262,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "0f8c1770f1c86cf2c621044b4a0dd97863c398ca06c8cddab3637c6e3c6a8b14",
-   "bytes": 323111
+   "sha256": "cb2bd2db30429eba8965928ece4af1e0d4bdaf7495712f6fd3bc1678fdd199c8",
+   "bytes": 323672
   }
  },
  "diff_aid": {
@@ -6471,6 +6471,18 @@
    [
     "",
     ".pg .day span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .dcust .dcap",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".pg .dcust .dquote .dnophoto",
     "color",
     "var(--mute)"
    ],

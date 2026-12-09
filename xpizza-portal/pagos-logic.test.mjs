@@ -21,7 +21,7 @@ const weekOf = async (w, wk = W) => (await ok(w, 'getPagos', {})).weeks.find((x)
 const hnStart = (day) => Date.parse(`${day}T00:00:00Z`) + 6 * H;
 
 test('the world: 3a\'s REAL reads at S10 FINAL — the snapshot pin', () => {
-  assert.equal(WD.PIN, '1cb32bbd9');
+  assert.equal(WD.PIN, '3039876c4');
 });
 
 test('money: «L 44,880.60», a true minus, always two decimals, one non-breaking unit; a non-integer draws nothing', () => {
@@ -348,10 +348,9 @@ test('[REAL 1cb32bbd9] refund split, a REFUND-ONLY week: no sale under «Ventas 
   assert.deepEqual([lineOf(m, 'food').value, lineOf(m, 'food').sub], [`L${NB}0.00`, ''], 'no sales ⇒ L 0.00 and no «0 pedidos en 1 sucursal»');
   assert.deepEqual([lineOf(m, 'refunds').label, lineOf(m, 'refunds').value, lineOf(m, 'refunds').neg], ['Reembolsos a clientes', `−L${NB}300.00`, true]);
   assert.deepEqual([lineOf(m, 'adjustments').cents, lineOf(m, 'adjustments').value], [3450, `+L${NB}34.50`], '«Ajustes» = the non-refund rows only');
-  assert.equal(lineOf(m, 'adjustments').sub, 'Detalle más abajo', 'never «2 movimientos» over ONE non-refund row');
-  // PREMISE (advisor 12-08): the interim trim stands only while the server has NO non-refund count. 3a adds other_adjustments_count
-  // (server invariant: = the non-refund rows) in the U2 fields commit ⇒ this goes RED ⇒ «N movimientos, detalle más abajo» returns, counted by it.
-  assert.equal(st.summary.other_adjustments_count, undefined, 'premise: no other_adjustments_count served yet');
+  // field 8 (3a 3039876c4): the server counts the non-refund rows (other_adjustments_count; refund rows + other = adjustments_count, guarded)
+  assert.deepEqual([st.summary.adjustments_count, st.summary.other_adjustments_count], [2, 1], 'premise: the REAL counts (the refund + the reversal; one non-refund)');
+  assert.equal(lineOf(m, 'adjustments').sub, `1${NB}movimiento, detalle más abajo`, 'the approved copy, counted by the server: never «2 movimientos» over ONE non-refund row');
   assert.equal(sumOf(m), st.summary.total_cents, 'the drawn lines add up to the total');
   assert.equal(m.total.value, `−L${NB}265.50`);
 });
@@ -375,15 +374,13 @@ test('[REAL 1cb32bbd9] refund split: a week with NO refund keeps the approved li
   assert.ok(!lineOf(m, 'refunds'), 'no refund ⇒ no line');
   const rw = await ok(w, 'getStatement', { week_id: w.W1 });
   assert.deepEqual(P.branchRows(rw.branches).map((b) => [b.sub, b.amount, b.orders]), [[`0${NB}pedidos`, `L${NB}0.00`, 0]], 'true: no sales at that branch that week');
-  const only = P.summaryLines({ ...rw.summary, refunds_cents: 0, other_adjustments_cents: rw.summary.adjustments_cents });
-  assert.equal(lineOf(only, 'adjustments').sub, `2${NB}movimientos, detalle más abajo`, 'with no refund every row is under «Ajustes», so its count is true');
 });
 
 test('[REAL 1cb32bbd9] Codex #764: the statement is accepted ONLY with the split fields (refunds_cents, other_adjustments_cents, adjustments_cents as safe integers) — an older shape is a load error, never false labels', async () => {
   const w = await WD.charge();
   const r = await w.call('getStatement', { payee_id: PAYEE, week_id: w.W1 }, 'ownerX1');
   assert.equal(P.statementState(r).kind, 'ok', 'the current shape is accepted');
-  for (const k of ['refunds_cents', 'other_adjustments_cents', 'adjustments_cents']) {
+  for (const k of ['refunds_cents', 'other_adjustments_cents', 'adjustments_cents', 'other_adjustments_count']) {
     const { [k]: _, ...old } = r.body.summary;
     assert.equal(P.statementState({ status: 200, body: { ...r.body, summary: old } }).kind, 'error', `no ${k} ⇒ the load-error path`);
     assert.equal(P.statementState({ status: 200, body: { ...r.body, summary: { ...r.body.summary, [k]: 1.5 } } }).kind, 'error', `a non-integer ${k} ⇒ error`);

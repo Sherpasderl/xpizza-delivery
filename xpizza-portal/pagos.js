@@ -172,7 +172,8 @@ const branchName = (rid) => { const b = S.stmt && Array.isArray(S.stmt.branches)
 function chargeCtx(a, origin, branch) {
   const ar = P.adjustmentRow({ ...a, order_no: null }, now());
   const weekId = typeof a.week_id === 'string' ? a.week_id : S.week.week_id;
-  return { weekId, chargeId: a.charge.charge_id, reviewBound: a.charge.review_bound === true, label: ar.label, value: ar.value, amount: a.amount_cents,
+  const orderRef = typeof a.order_ref === 'string' && a.order_ref ? a.order_ref : origin === 'order' && S.order && S.order.o ? S.order.o.order_ref : null;
+  return { weekId, orderRef, chargeId: a.charge.charge_id, reviewBound: a.charge.review_bound === true, label: ar.label, value: ar.value, amount: a.amount_cents,
     orderNo: Number.isSafeInteger(a.order_no) ? a.order_no : S.order && S.order.body ? S.order.body.order_no : null, branch, range: rangeOfWeek(weekId), origin };
 }
 // frame 6 from the statement (option A): the branch is the row's, the order's time unknown here (only the branch shows), back = the week
@@ -188,11 +189,24 @@ async function openOrder(o) {
   if (r.kind === 'ok') mine.body = r.body; else if (r.kind === 'denied') return loadAccess(); else mine.err = r.kind;
   paint();
 }
+// «El pedido» (U2 fields, 3a 3039876c4): the facts come from ONE getPagosOrder body — frame 6's own when the charge was opened from it,
+// else ONE read (the row's order_ref, the charge's week). A failed or missing read draws only what is known (never a placeholder).
+const factsNow = (ctx) => (ctx.origin === 'order' && S.order && S.order.body ? S.order.body : null);   // frame 6's own read, before the first paint
+async function loadFacts(d) {
+  const { ctx } = d;
+  if (d.order || !ctx.orderRef) return;
+  const ok = alive();
+  const r = P.readState(await safe(() => getPagosOrderRaw({ payeeId: S.payee.payee_id, weekId: ctx.weekId, orderRef: ctx.orderRef, token })));
+  if (!ok() || S.dsp !== d) return;
+  if (r.kind === 'ok') { d.order = r.body; paint(); }
+}
 function openForm(ctx) {
-  S.page = 'dform'; S.dsp = { ctx, mine: null, err: null, form: { reason: null, note: '', photo: null, photoName: null, photoErr: null, err: null, busy: false } }; paint();
+  S.page = 'dform'; S.dsp = { ctx, mine: null, err: null, order: factsNow(ctx), form: { reason: null, note: '', photo: null, photoName: null, photoErr: null, err: null, busy: false } }; paint();
+  loadFacts(S.dsp);
 }
 async function openView(ctx) {
-  S.page = 'dview'; S.dsp = { ctx, mine: null, err: null, form: null }; paint();
+  S.page = 'dview'; S.dsp = { ctx, mine: null, err: null, order: factsNow(ctx), form: null }; paint();
+  loadFacts(S.dsp);
   const ok = alive(); const mine = S.dsp;
   const r = P.readState(await safe(() => getDisputeMineRaw({ payeeId: S.payee.payee_id, weekId: ctx.weekId, chargeId: ctx.chargeId, token })));
   if (!ok() || S.dsp !== mine) return;
@@ -517,18 +531,27 @@ function frameOrder() {   // MK-6 frame 6 — the Pagos order detail (Q-A): food
     L.append(c);
   }
   const pay = P.orderRow({ order_ref: o.order_ref, food_cents: 0, method: body.method });
-  if (pay && pay.method) R.append(card('Detalle', null, ln('Pago', '', pay.method.text)));
+  const det = [];
+  if (pay && pay.method) det.push(ln('Pago', '', pay.method.text));
+  if (Number.isSafeInteger(body.delivered_at)) det.push(ln('Entregado', '', `${P.dayDate(body.delivered_at)}, ${P.at12(body.delivered_at)}`));   // G2 (Q-A)
+  if (det.length) R.append(card('Detalle', null, ...det));
   if (R.childNodes.length) cols.append(L, R); else { cols.classList.add('one'); cols.append(L); }
   box.append(cols);
   return box;
 }
-// «El pedido» (frames 2–4): only what the server serves — Entregado (G2), Total del pedido (G4) and the customer's reason (G1) draw nothing until served
+// «El pedido» (frames 2–4, MK-6): Pedido, Sucursal, Entregado (G2), Total del pedido (G4), Reembolsado, then the customer's reason (G1); a null fact draws nothing
 function orderCard(ctx) {
+  const f = D.orderFacts(S.dsp && S.dsp.order, ctx.chargeId);
   const c = card('El pedido');
   if (ctx.orderNo !== null) c.append(ln('Pedido', '', `#${ctx.orderNo}`));
   if (ctx.branch) c.append(ln('Sucursal', '', ctx.branch));
+  if (f.delivered !== null) c.append(ln('Entregado', '', `${P.dayDate(f.delivered)}, ${P.at12(f.delivered)}`));
+  if (f.total !== null) c.append(ln('Total del pedido', '', P.lempiras2(f.total)));
   c.append(ln('Reembolsado al cliente', '', P.lempiras2(Math.abs(ctx.amount))));
-  c.append(el('p', 'pghelp dnophoto', D.NO_DELIVERY_PHOTO));
+  const nophoto = el('p', 'pghelp dnophoto', D.NO_DELIVERY_PHOTO);
+  if (f.reason === null) { c.append(nophoto); return c; }
+  const r = el('div', 'dcust'); const q = el('p', 'dquote', f.reason); q.append(nophoto);
+  r.append(el('span', 'dcap', 'Motivo del cliente, según lo registró Sherpa'), q); c.append(r);
   return c;
 }
 const backLabel = (ctx) => (ctx.origin === 'order' ? P.orderLabel(ctx.orderNo) || 'Pedido' : `Semana ${ctx.range}`);

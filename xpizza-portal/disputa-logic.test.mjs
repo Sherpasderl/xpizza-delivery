@@ -164,12 +164,12 @@ test('[S10 REAL] what you sent: «Enviada el {opened_at}»; the note quoted; nev
   assert.equal(r.status, 200);
   const m = await mine(w);
   const s = D.statusCard(m, -30000).sent;
-  assert.deepEqual(s, { reason: 'Otro', note: '«Salió completo.»', line: `Enviada el ${when(m.opened_at)}` });
+  assert.deepEqual(s, { reason: 'Otro', note: '«Salió completo.»', line: `Enviada el ${when(m.opened_at)} por el dueño` }, 'G3 served (3a 3039876c4): the owner opened it');
 });
 
-test('PREMISE (G3, goes RED when 3a lands opened_role): getDisputeMine has no opened_role yet', async () => {
+test('[REAL 3039876c4] G3 served: getDisputeMine opened_role is the opener\'s role (the owner opened it)', async () => {
   const w = await WD.charge(); await w.open();
-  assert.equal('opened_role' in (await mine(w)), false);
+  assert.equal((await mine(w)).opened_role, 'owner');
 });
 
 test('who sent it (G3, pure): «por el dueño» / «por el gerente de sucursal» from the ONE role label; any other role ⇒ nothing', () => {
@@ -195,9 +195,13 @@ test('[S10 REAL] statement row, open: «{branch} · Podés disputar hasta el {d}
     { sub: 'X. Pizza', due: null, chip: null, action: null, closed: 'Plazo para disputar vencido' });
 });
 
-test('PREMISE (field 5, goes RED when 3a lands delivered_at on charged statement rows): not served yet', async () => {
-  const w = await WD.charge();
-  assert.equal('delivered_at' in (await rowOf(w)), false);
+test('[REAL 3039876c4] field 5 served: the charged statement row carries the order\'s delivered time (REAL timeline stamp), null without it; the row reads «· entregado el …»', async () => {
+  const no = await WD.charge();
+  assert.equal((await rowOf(no)).delivered_at, null, 'no delivered timeline ⇒ null');
+  const w = await WD.charge({ delivered: true });
+  const a = await rowOf(w); const at = w.db.getAt('orders/H1/delivered_at');
+  assert.equal(a.delivered_at, at, 'the order\'s own delivered time');
+  assert.equal(D.statementRow(a.charge, { branch: 'X. Pizza', deliveredAt: a.delivered_at, now: w.c.t }).sub, `X. Pizza · entregado el ${P.dayDate(at)}`);
 });
 
 test('statement row (field 5, pure): «· entregado el {d}» once delivered_at is served', () => {
@@ -209,10 +213,12 @@ test('statement row (field 5, pure): «· entregado el {d}» once delivered_at i
 
 test('[S10 REAL] statement row per dispute state: pending / review / Ganada / Vencida / No aprobada', async () => {
   const pend = await WD.charge(); await pend.open();
-  assert.deepEqual(D.statementRow((await rowOf(pend)).charge, { branch: 'X. Pizza', now: pend.c.t }),
-    { sub: 'X. Pizza', due: null, chip: { tone: 'sky', text: 'En revisión' }, action: null, closed: null }, 'MK-6 frame 1: a chip, no button (the dispute opens from the order, frame 6)');
+  const pc = (await rowOf(pend)).charge;
+  assert.deepEqual(D.statementRow(pc, { branch: 'X. Pizza', now: pend.c.t }),
+    { sub: `X. Pizza · disputa enviada el ${P.dayDate(pc.dispute.opened_at)}`, due: null, chip: { tone: 'sky', text: 'En revisión' }, action: null, closed: null }, 'MK-6 frame 1: a chip, no button; field 6 served');
   const rev = await WD.charge({ stamp: false }); await rev.open();
-  assert.deepEqual(D.statementRow((await rowOf(rev)).charge, { branch: 'X. Pizza', now: rev.c.t }).chip, { tone: 'sky', text: 'En revisión' });
+  const rr = D.statementRow((await rowOf(rev)).charge, { branch: 'X. Pizza', now: rev.c.t });
+  assert.deepEqual([rr.sub, rr.chip], ['X. Pizza', { tone: 'sky', text: 'En revisión' }], 'review: «{branch}», never a date');
   const won = await WD.charge(); await won.decide(await won.open(), 'won', 'other_won');
   assert.deepEqual(D.statementRow((await rowOf(won)).charge, { branch: 'X. Pizza', now: won.c.t }),
     { sub: 'X. Pizza · se acredita en tu próximo estado de cuenta', due: null, chip: { tone: 'mint', text: 'Ganada' }, action: null, closed: null });
@@ -224,10 +230,13 @@ test('[S10 REAL] statement row per dispute state: pending / review / Ganada / Ve
     { sub: `X. Pizza · decidida el ${P.dayDate(lc.dispute.decided_at)}`, due: null, chip: { tone: 'rose', text: 'No aprobada' }, action: null, closed: null });
 });
 
-test('PREMISE (fields 6–7, go RED when 3a lands them): charge.dispute has no opened_at / decide_by yet', async () => {
+test('[REAL 3039876c4] fields 6–7 served: charge.dispute opened_at = the dispute\'s; decide_by = its 48 h deadline, null while Sherpa reviews', async () => {
   const w = await WD.charge(); await w.open();
-  const d = (await rowOf(w)).charge.dispute;
-  assert.deepEqual(['opened_at' in d, 'decide_by' in d], [false, false]);
+  const d = (await rowOf(w)).charge.dispute; const m = await mine(w);
+  assert.deepEqual([d.opened_at, d.decide_by], [m.opened_at, m.decide_by]);
+  assert.ok(Number.isSafeInteger(d.decide_by), 'pending: a deadline');
+  const rev = await WD.charge({ stamp: false }); await rev.open();
+  assert.equal((await rowOf(rev)).charge.dispute.decide_by, null, 'review: no deadline');
 });
 
 test('rows (fields 6–7, pure): pending «disputa enviada el {opened_at}» / «respuesta antes del {decide_by}»; review never a date', () => {
@@ -244,7 +253,8 @@ test('[S10 REAL] order row (frame 6), from getPagosOrder: open / pending / won /
     { sub: `Cargado en tu semana ${R}`, due: `Podés disputar hasta el ${P.dayDate(until)}`, chip: null, action: 'dispute', closed: null });
   assert.deepEqual(D.orderRow(a.charge, { range: R, now: until + 1 }), { sub: `Cargado en tu semana ${R}`, due: null, chip: null, action: null, closed: 'Plazo para disputar vencido' });
   await w.open();
-  assert.deepEqual(D.orderRow((await orderAdj(w)).charge, { range: R, now: w.c.t }), { sub: `Cargado en tu semana ${R}`, due: null, chip: { tone: 'sky', text: 'En revisión' }, action: 'view', closed: null });
+  const pc = (await orderAdj(w)).charge;
+  assert.deepEqual(D.orderRow(pc, { range: R, now: w.c.t }), { sub: `Cargado en tu semana ${R} · respuesta antes del ${P.dayDate(pc.dispute.decide_by)}`, due: null, chip: { tone: 'sky', text: 'En revisión' }, action: 'view', closed: null });
   const won = await WD.charge(); await won.decide(await won.open(), 'won', 'customer_unresponsive');
   assert.deepEqual(D.orderRow((await orderAdj(won)).charge, { range: R, now: won.c.t }), { sub: 'Se acredita en tu próximo estado de cuenta', due: null, chip: { tone: 'mint', text: 'Ganada' }, action: 'view', closed: null });
   const lost = await WD.charge(); await lost.decide(await lost.open(), 'lost', 'other_lost');
@@ -255,4 +265,17 @@ test('[S10 REAL] order row (frame 6), from getPagosOrder: open / pending / won /
 test('rows: no charge, or a dispute in an unknown state, draws no dispute part (pure guard)', () => {
   assert.equal(D.statementRow(null, { branch: 'X', now: 1 }), null);
   assert.deepEqual(D.statementRow({ charge_id: 'c', disputable_until: 9, dispute: { state: 'odd' } }, { branch: 'X', now: 1 }), { sub: 'X', due: null, chip: null, action: null, closed: null });
+});
+
+test('[REAL 3039876c4] «El pedido» facts from ONE getPagosOrder body: Entregado (G2), Total del pedido (G4), the customer\'s reason (G1) of THIS charge; each absent ⇒ null (its row is not drawn)', async () => {
+  const w = await WD.charge({ delivered: true, ticket: 'wrong' });
+  const body = await ok(w, 'getPagosOrder', { week_id: w.W1, order_ref: 'H1' });
+  assert.deepEqual(D.orderFacts(body, w.chargeId), { delivered: w.db.getAt('orders/H1/delivered_at'), total: body.total_cents, reason: 'El cliente reportó que recibió algo distinto a lo que pidió.' });
+  assert.ok(Number.isSafeInteger(body.total_cents) && body.total_cents > 0, 'premise: the REAL frozen total');
+  assert.equal(D.orderFacts(body, 'another_charge').reason, null, 'another charge\'s reason is never this one\'s');
+  const bare = await WD.charge();
+  const b2 = await ok(bare, 'getPagosOrder', { week_id: bare.W1, order_ref: 'H1' });
+  assert.deepEqual(D.orderFacts(b2, bare.chargeId), { delivered: null, total: b2.total_cents, reason: null }, 'no timeline, no ticket ⇒ null');
+  assert.deepEqual(D.orderFacts(null, 'x'), { delivered: null, total: null, reason: null }, 'no body ⇒ nothing');
+  assert.deepEqual(D.orderFacts({ delivered_at: 1.5, total_cents: -1, adjustments: [] }, 'x'), { delivered: null, total: null, reason: null }, 'never a malformed value');
 });

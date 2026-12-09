@@ -3333,6 +3333,11 @@
   .pg .pgcard .dnote{font-size:14px;line-height:1.5;color:var(--mute);margin:4px 0 6px;text-wrap:pretty;overflow-wrap:anywhere}
   .pg .dev{margin:4px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:13.5px;line-height:1.45}
   .pg .dnophoto{margin:10px 0 0}
+  /* «El pedido»: the customer's reason (MK-6 .ct caption + .quote) */
+  .pg .dcust{border-top:1px solid var(--line);margin-top:8px;padding-top:12px}
+  .pg .dcust .dcap{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute2);font-weight:750;margin-bottom:6px;text-wrap:balance}   /* 16b: never an orphaned «SHERPA» at 390 px */
+  .pg .dcust .dquote{font-size:14px;line-height:1.55;text-wrap:pretty;margin:0}
+  .pg .dcust .dquote .dnophoto{display:block;color:var(--mute);font-size:12.5px;line-height:1.5;margin:8px 0 0}
   .pg .foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;flex-wrap:wrap}
   .pg .foot .fcnt{font-size:12.5px;color:var(--mute)}
   .pg .inv{margin-top:24px;background:var(--paper);color:var(--paper-ink);border:1px solid var(--paper-line);border-radius:14px;padding:28px 30px;max-width:720px}

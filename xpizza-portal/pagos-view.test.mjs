@@ -739,7 +739,7 @@ test('[S10 REAL] U2 frame 6 (the REFUND week): the refund row\'s «Ver pedido» 
   assert.ok(row.querySelector('.ls').textContent.startsWith(`Cargado en tu semana ${rangeOf(w.W1)} · Podés disputar hasta el `));
   assert.ok(P.btn('Disputar cargo', row));
   assert.ok(t.includes('Tarjeta en la app'), 'Detalle: Pago');
-  assert.ok(!t.includes('Entregado'), 'PREMISE (G2): no delivered_at yet ⇒ no «Entregado»');
+  assert.ok(!t.includes('Entregado'), 'G2: this world has no delivered timeline ⇒ delivered_at null ⇒ no «Entregado»');
   assert.ok(!t.includes('Recibido') && !t.includes('Listo en cocina'), 'Q-A: Detalle shows ONLY Pago + Entregado');
 });
 
@@ -761,7 +761,10 @@ test('[S10 REAL] U2 frame 2: the form — reasons (none chosen), «Enviar disput
   const card = [...P.host().querySelectorAll('.pgcard')].find((c) => c.querySelector('h3') && c.querySelector('h3').textContent === 'El pedido');
   assert.ok(card.textContent.includes(`#${no}`) && card.textContent.includes('X. Pizza') && card.textContent.includes(L300), 'Pedido, Sucursal, Reembolsado');
   assert.ok(card.textContent.includes('Sin foto de entrega (aún no disponible)'));
-  assert.ok(!card.textContent.includes('Total del pedido') && !card.textContent.includes('Motivo del cliente'), 'PREMISE (G4, G1): not served yet ⇒ not drawn');
+  const total = (await w.call('getPagosOrder', { payee_id: WD.PAYEE, week_id: w.W1, order_ref: 'H1' }, 'ownerX1')).body.total_cents;
+  assert.ok(card.textContent.includes('Total del pedido') && card.textContent.includes(`L${NB}${(total / 100).toFixed(2)}`), 'G4 served: the frozen order total');
+  assert.ok(!card.textContent.includes('Entregado') && !card.textContent.includes('Motivo del cliente'), 'G2/G1: no timeline, no ticket in this world ⇒ not drawn');
+  assert.deepEqual(P.n('getPagosOrder').map((c) => [c.query.week_id, c.query.order_ref]), [[w.W1, 'H1']], 'the card reads getPagosOrder ONCE');
 });
 
 test('[S10 REAL] U2 frame 2 review-bound (no delivery stamp): the two-line explanation, no 48-hour promise', async () => {
@@ -801,7 +804,7 @@ test('[S10 REAL] U2 submit: the REAL open with exactly the form\'s body ⇒ fram
   const t = P.text();
   assert.ok(t.includes('En revisión') && t.includes(`Respuesta antes del ${when(m.decide_by)}`));
   assert.ok(t.includes('Lo que enviaste') && t.includes('«Salió completo.»') && t.includes(`Enviada el ${when(m.opened_at)}`));
-  assert.ok(!t.includes('por el'), 'PREMISE (G3): no opened_role yet ⇒ no «por …»');
+  assert.ok(t.includes(`Enviada el ${when(m.opened_at)} por el dueño`), 'G3 served: the owner sent it');
   P.host().querySelector('.back').click(); await settle(80);
   assert.equal(P.host().querySelector('h1').textContent, `Semana ${rangeOf(w.W1)}`);
   assert.equal(P.host().querySelector('.acts .chip').textContent, 'En revisión');
@@ -1167,4 +1170,47 @@ test('[REAL 1cb32bbd9] Codex #769: week → «Disputar cargo» → back without 
   assert.ok(cardNamed(P, 'Resumen'), 'back is the week');
   assert.equal(P.n('getStatement').length, reads, 'plain cancel from the week: zero re-reads');
   assert.ok(P.btn('Disputar cargo', refundRow(P)), 'the row is unchanged (nothing was sent)');
+});
+
+// ── U2 fields (3a 3039876c4), by the REAL writers (the delivered timeline stamp; the REAL support-ticket writer) ─────────────────
+const pedidoCard = (P) => [...P.host().querySelectorAll('.pgcard')].find((c) => c.querySelector('h3') && c.querySelector('h3').textContent === 'El pedido');
+test('[REAL 3039876c4] «El pedido» (frame 2 from the week): Pedido, Sucursal, Entregado, Total del pedido, Reembolsado (MK-6 order) + «Motivo del cliente, según lo registró Sherpa» with the fixed sentence; getPagosOrder read ONCE', async () => {
+  const w = await WD.charge({ delivered: true, ticket: 'wrong' });
+  const P = await page({ srv: server(w) });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  const body = (await w.call('getPagosOrder', { payee_id: WD.PAYEE, week_id: w.W1, order_ref: 'H1' }, 'ownerX1')).body;
+  const c = pedidoCard(P);
+  assert.deepEqual(lnRows(c), [['Pedido', `#${await noOf(w)}`], ['Sucursal', 'X. Pizza'], ['Entregado', when(body.delivered_at)],
+    ['Total del pedido', `L${NB}${(body.total_cents / 100).toFixed(2)}`], ['Reembolsado al cliente', L300]]);
+  assert.equal(c.querySelector('.dcust .dcap').textContent, 'Motivo del cliente, según lo registró Sherpa');
+  assert.equal(c.querySelector('.dcust .dquote').firstChild.textContent, 'El cliente reportó que recibió algo distinto a lo que pidió.', 'the fixed sentence, never the ticket text');
+  assert.ok(c.querySelector('.dcust .dquote .dnophoto'), 'the no-photo line sits with the reason (MK-6)');
+  assert.deepEqual(P.n('getPagosOrder').map((q) => [q.query.week_id, q.query.order_ref]), [[w.W1, 'H1']], 'ONE read');
+});
+
+test('[REAL 3039876c4] «El pedido» from frame 6 reuses frame 6\'s getPagosOrder (no second read); frame 6 «Detalle» shows «Entregado» (G2)', async () => {
+  const w = await WD.charge({ delivered: true, ticket: 'late' });
+  const P = await page({ srv: server(w) });
+  await P.signIn(); await P.open(); await toOrder(P, w);
+  const at = w.db.getAt('orders/H1/delivered_at');
+  const det = cardNamed(P, 'Detalle');
+  assert.deepEqual(lnRows(det), [['Pago', 'Tarjeta en la app'], ['Entregado', when(at)]], 'Q-A: Detalle = Pago + Entregado');
+  P.btn('Disputar cargo').click(); await settle(60);
+  const c = pedidoCard(P);
+  assert.ok(c.textContent.includes('El cliente reportó que el pedido llegó tarde.'));
+  assert.equal(P.n('getPagosOrder').length, 1, 'the card reuses frame 6\'s read');
+});
+
+test('[REAL 3039876c4] «El pedido» when getPagosOrder fails: the form still works; the served-only rows are simply not drawn (never a placeholder)', async () => {
+  const w = await WD.charge({ delivered: true, ticket: 'wrong' });
+  const srv = server(w);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await weekOf1(P, w);
+  srv.fault.getPagosOrder = 'fail';
+  P.btn('Disputar cargo', refundRow(P)).click(); await settle(80);
+  const c = pedidoCard(P);
+  assert.deepEqual(lnRows(c).map((r) => r[0]), ['Pedido', 'Sucursal', 'Reembolsado al cliente']);
+  assert.ok(!c.querySelector('.dcust') && c.querySelector('.dnophoto'), 'no reason block; the no-photo line stays');
+  await pick(P, 'El pedido se entregó completo');
+  assert.equal(P.btn('Enviar disputa').disabled, false, 'the form is not blocked by the facts');
 });

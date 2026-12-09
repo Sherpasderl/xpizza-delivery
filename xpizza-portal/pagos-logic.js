@@ -186,8 +186,8 @@ const plural = (n, one, many) => `${n}${NB}${n === 1 ? one : many}`;
 // Resumen: the server's signed restaurant-payable components, shown as they are; a zero optional line is not drawn.
 // Codex #764: a statement is drawn ONLY in the refund-split shape (3a 1cb32bbd9) — refunds_cents, other_adjustments_cents and
 // adjustments_cents safe integers. An older shape (deploy ordering, a rollback) would draw false labels and lines that don't sum, so it
-// takes the existing load-error path (its copy + Reintentar): no legacy view, no client arithmetic.
-const SPLIT = ['refunds_cents', 'other_adjustments_cents', 'adjustments_cents'];
+// (and, since 3a 3039876c4, the non-refund row count) takes the existing load-error path (its copy + Reintentar): no legacy view, no client arithmetic.
+const SPLIT = ['refunds_cents', 'other_adjustments_cents', 'adjustments_cents', 'other_adjustments_count'];   // + field 8 (3a 3039876c4)
 export function statementState(r) {
   const st = readState(r);
   if (st.kind !== 'ok') return st;
@@ -208,8 +208,9 @@ export function summaryLines(s) {
   if (s.card_fee_cents) L.push({ key: 'card_fee', label: 'Comisión por tarjeta', sub: 'Porción de comida', cents: s.card_fee_cents });
   if (s.offer_credit_cents) L.push({ key: 'offer', label: 'Ofertas cubiertas por Sherpa', sub: '', cents: s.offer_credit_cents });
   if (s.refunds_cents) L.push({ key: 'refunds', label: 'Reembolsos a clientes', sub: '', cents: s.refunds_cents });
-  // adjustments_count counts EVERY row (refunds included): it is the «Ajustes» line's count only when no refund is in the week
-  if (s.other_adjustments_cents) L.push({ key: 'adjustments', label: 'Ajustes', sub: s.refunds_cents ? 'Detalle más abajo' : `${plural(s.adjustments_count || 0, 'movimiento', 'movimientos')}, detalle más abajo`, cents: s.other_adjustments_cents });
+  // «Ajustes» = every non-refund row; its count is the server's own (field 8, 3a 3039876c4: other_adjustments_count = the non-refund rows,
+  // refund rows + other = adjustments_count, guarded) — the approved «N movimientos, detalle más abajo» always
+  if (s.other_adjustments_cents) L.push({ key: 'adjustments', label: 'Ajustes', sub: `${plural(s.other_adjustments_count, 'movimiento', 'movimientos')}, detalle más abajo`, cents: s.other_adjustments_cents });
   return { lines: L.map((l) => ({ ...l, value: l.key === 'food' ? lempiras2(l.cents) : signed2(l.cents), neg: l.cents < 0, pos: l.key !== 'food' && l.cents > 0 })),
     total: { label: 'Total a pagar', value: lempiras2(total), cents: total } };
 }

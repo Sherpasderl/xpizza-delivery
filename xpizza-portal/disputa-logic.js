@@ -5,8 +5,8 @@
 //     never read); an unknown code ⇒ its group's neutral sentence;
 //   · a dispute Sherpa must review keeps «En revisión» but promises no 48 h answer and shows no date;
 //   · chips: «En revisión» sky, Ganada / Vencida mint, No aprobada rose;
-//   · a field 3a has not served yet (G1 customer_reason, G3 opened_role, field 5 delivered_at, fields 6–7 opened_at / decide_by) draws
-//     NOTHING until it is served (no placeholder);
+//   · the U2 fields (3a 3039876c4: G1 customer_reason, G2 delivered_at, G3 opened_role, G4 total_cents, field 5 delivered_at, fields 6–7
+//     opened_at / decide_by): a null or absent value draws NOTHING (no placeholder);
 //   · «por el …» derives from THE portal role label (team-logic ROLE_LABEL); any other role ⇒ no «por …».
 import { lempiras2, dayDate, at12 } from './pagos-logic.js';
 import { ROLE_LABEL } from './team-logic.js';
@@ -55,6 +55,15 @@ export const explanation = (reviewBound) => (reviewBound === true
 const CUSTOMER = { missing: 'El cliente reportó que faltó algo en el pedido.', wrong: 'El cliente reportó que recibió algo distinto a lo que pidió.',
   late: 'El cliente reportó que el pedido llegó tarde.', other: 'El cliente reportó un problema con el pedido.' };
 export const customerReason = (code) => (typeof code === 'string' ? CUSTOMER[code] || CUSTOMER.other : null);
+// «El pedido» (frames 2–4, MK-6): the facts of ONE getPagosOrder body (3a 3039876c4) — Entregado (G2 delivered_at), Total del pedido (G4
+// total_cents, the frozen order total), and the customer's reason (G1) of THIS charge's row. Each absent or malformed ⇒ null ⇒ its row is not drawn.
+export function orderFacts(body, chargeId) {
+  if (!isObj(body)) return { delivered: null, total: null, reason: null };
+  const row = (Array.isArray(body.adjustments) ? body.adjustments : []).find((a) => isObj(a) && isObj(a.charge) && a.charge.charge_id === chargeId);
+  return { delivered: isMs(body.delivered_at) ? body.delivered_at : null,
+    total: isMs(body.total_cents) && body.total_cents >= 0 ? body.total_cents : null,
+    reason: row ? customerReason(row.charge.customer_reason) : null };
+}
 const SLA = 'sla_expired';
 const DECISION = {
   won: { evidence_supports_restaurant: 'La evidencia del pedido respalda tu disputa.', customer_unresponsive: 'El cliente no respondió a la consulta de Sherpa.',
