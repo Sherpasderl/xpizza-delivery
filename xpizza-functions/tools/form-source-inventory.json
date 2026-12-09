@@ -9472,6 +9472,7 @@
      "file": "xpizza-functions/psweep-wiring.guard.test.js",
      "inverses": [
       "tools/d4-intake-inverse.js",
+      "tools/payouts-module-inverse.js",
       "tools/psweep-module-inverse.js"
      ]
     },
@@ -9479,6 +9480,12 @@
      "file": "xpizza-functions/tools/d4-intake-inverse.js",
      "inverses": [
       "tools/d4-intake-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/payouts-module-inverse.js",
+     "inverses": [
+      "tools/payouts-module-inverse.js"
      ]
     }
    ],

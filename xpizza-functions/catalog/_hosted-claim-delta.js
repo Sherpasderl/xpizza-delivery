@@ -85,4 +85,22 @@ function prePendingSweepChanged(label, changed, counter) {
   return out;
 }
 
-module.exports = { preExclusiveClaim, preExclusiveClaimOps, prePendingSweep, prePendingSweepOps, prePendingSweepChanged, CLAIM_KEYS };
+// payouts one-clock (3a, advisor 12-08) — the THIRD declared delta, hosted scenarios only: the hosted CREATE now stores the request's nowTs
+// as the order's created_at (pixelpay-hosted-charge.js, NOTE-payouts-hosted-one-clock-reader-proof). Older baselines stored the record
+// without it (a fake has no server clock). Dropped ONLY when it equals the scenario's exact `now` — any other value (a second clock, a
+// sentinel, a recover/rotate rewriting it) stays in the record and is red — and COUNTED per label (counter.oneClockByLabel), so each
+// test pins exactly where it occurs (the creates), never hides it.
+function preOneClock(label, rec, now, counter) {
+  if (typeof label !== 'string' || !/^hosted\./.test(label) || !rec || !rec.data || !rec.data.orders || typeof rec.data.orders !== 'object') return rec;
+  if (!Number.isFinite(now)) throw new Error('preOneClock: the scenario now is required');
+  const orders = {}; let hit = false;
+  for (const [k, o] of Object.entries(rec.data.orders)) {
+    if (o && typeof o === 'object' && o.created_at === now) {
+      const { created_at: _c, ...rest } = o; orders[k] = rest; hit = true;   // eslint-disable-line no-unused-vars
+      if (counter) { counter.oneClockByLabel = counter.oneClockByLabel || {}; counter.oneClockByLabel[label] = (counter.oneClockByLabel[label] || 0) + 1; }
+    } else orders[k] = o;
+  }
+  return hit ? { ...rec, data: { ...rec.data, orders } } : rec;
+}
+
+module.exports = { preExclusiveClaim, preExclusiveClaimOps, prePendingSweep, prePendingSweepOps, prePendingSweepChanged, preOneClock, CLAIM_KEYS };
