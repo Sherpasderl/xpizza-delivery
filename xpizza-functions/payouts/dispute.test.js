@@ -19,6 +19,8 @@ const DM = require('./dispute-model');
 const DC = require('./dispute-core');
 const PH = require('./dispute-photo');
 const PC = require('./pagos-core');
+const RBX = require('../ledger/rebuild');   // U2 field 4 parity: the seal's own readSources ⇒ snapshotOf
+const { foodParts: foodPartsX } = require('../food-total');
 
 const { PAYEE, W, H, DAY, DRIVER, CENTRAL } = PW;
 const MIN = 60 * 1000;
@@ -1112,6 +1114,101 @@ test('RE-VERIFIES-DECIDABLE: moved to review on unverified money; the bundle ver
 });
 // Q11 RULED: a BOUNDARY INJECTION (like S7's BANK-MISSING): no real writer produces > 20 adjustments for one order in a week. It plants 21
 // order-scoped adjustments into the verified W1 bundle (re-digested exactly as the pay helpers' forge does) and asserts the cap.
+// ══ U2 «Disputar cargo» fields (MK-6, advisor 12-08) ═══════════════════════════════════════════════════════════════════════════════════
+const pdeps = (w) => ({ db: w.db, verifyIdToken, now: () => w.c.t, log: { error() {}, warn() {}, log() {} } });
+const pagosOrder = (w, ref = 'H1', wk = w.W1) => PC.getPagosOrderCore(pdeps(w), get('ownerX1', { payee_id: PAYEE, week_id: wk, order_ref: ref }));
+const stmtRows = async (w) => (await PC.getStatementCore(pdeps(w), get('ownerX1', { payee_id: PAYEE, week_id: w.W1 }))).body.adjustments;
+const mineOf = (w) => DC.getDisputeMineCore(w.deps(), get('ownerX1', { payee_id: PAYEE, week_id: w.W1, charge_id: w.chargeOf('H1') }));
+const chargeRow = (rows) => rows.find((x) => x.charge !== null);
+// the REAL ticket writer (support-tickets createSupportTicketCore), with the id it would mint injected (time-prefixed, as in production)
+const ticket = async (w, id, reason) => { const tok = w.db.getAt('orders/H1/tracking_token');
+  const r = await createSupportTicketCore({ db: w.db, verifyIdToken, checkRateLimit: async () => ({ allowed: true }), now: () => w.c.t, newId: () => id },
+    { method: 'POST', body: { order_id: 'H1', reason, channel: 'inapp', tracking_token: tok }, get: () => undefined });
+  assert.ok(r && r.status === 200, `premise: the real writer committed ticket ${id} (${JSON.stringify(r && r.body).slice(0, 60)})`); };
+const tid = (t, tail) => `${t.toString(36)}_${tail}`;   // production's id: `${Date.now().toString(36)}_…`
+
+test('U2-REASON (field 1): the customer\'s reason = the FIRST committed ticket by its time-prefixed id — written OUT of order, the older id wins; an equal prefix tiebreaks by the whole id; an unknown or missing code ⇒ \'other\'; NO committed ticket ⇒ null; on getPagosOrder\'s charge and getDisputeMine, never on the statement rows', async () => {
+  const w = await dworld(); const id = await opened(w);
+  assert.deepStrictEqual([chargeRow((await pagosOrder(w)).body.adjustments).charge.customer_reason, (await mineOf(w)).body.customer_reason], [null, null], '🔴 U2-REASON: no ticket ⇒ null');   // kills_with: u2-reason-none
+  const t = w.c.t;
+  await ticket(w, tid(t + 60000, 'b'), 'late');    // the NEWER ticket is written first
+  await ticket(w, tid(t, 'z'), 'wrong');           // the OLDER one second
+  assert.deepStrictEqual([chargeRow((await pagosOrder(w)).body.adjustments).charge.customer_reason, (await mineOf(w)).body.customer_reason], ['wrong', 'wrong'], '🔴 U2-REASON: the oldest id wins, not the first written');   // kills_with: u2-reason-last
+  await ticket(w, tid(t, 'a'), 'missing');         // the SAME time prefix: the whole id tiebreaks
+  assert.strictEqual((await mineOf(w)).body.customer_reason, 'missing', '🔴 U2-REASON: an equal prefix ⇒ the smaller whole id');
+  w.db.setAt(`support_tickets/${tid(t, 'a')}/reason`, 'legacy_code');   // a perturbation of the REAL ticket: a code this build does not know
+  assert.strictEqual((await mineOf(w)).body.customer_reason, 'other', '🔴 U2-REASON: an unknown code ⇒ other (the neutral sentence)');   // kills_with: u2-reason-unknown-null
+  w.db.setAt(`support_tickets/${tid(t, 'a')}`, null);   // the committed id whose record is gone
+  assert.strictEqual((await mineOf(w)).body.customer_reason, 'other', '🔴 U2-REASON: a committed ticket without a readable code ⇒ other');
+  assert.ok((await stmtRows(w)).every((x) => !(x.charge && 'customer_reason' in x.charge)), '🔴 U2-REASON: never on the statement rows');
+  assert.ok(id, 'premise: a dispute exists (getDisputeMine)');
+});
+
+test('U2-DELIVERED (fields 2 + 5): getPagosOrder serves delivered_at (the order_timelines leaf the lifecycle trigger stamps) ONLY with a charge; the statement\'s charged row carries it, a plain row null; ONE read per request', async () => {
+  const w = await dworld();
+  // the lifecycle trigger's OWN first-entry stamp (index.js logOrderLifecycle: the transaction set only if absent), at the REAL delivery time
+  const at = w.db.getAt('orders/H1/delivered_at');
+  assert.ok(Number.isSafeInteger(at), 'premise: the real completion batch delivered H1');
+  await w.db.ref(`order_timelines/H1/${timelineStampKey('delivered')}`).transaction((cur) => (cur === null ? at : undefined));
+  w.reads.length = 0;
+  const po = await pagosOrder(w);
+  assert.deepStrictEqual([po.status, po.body.delivered_at], [200, at], '🔴 U2-DELIVERED: getPagosOrder with a charge');   // kills_with: u2-delivered-off
+  const rows = await stmtRows(w);
+  const of = (ref) => rows.filter((x) => x.order_ref === ref).map((x) => [x.kind, x.charge !== null, x.delivered_at]).sort();
+  assert.deepStrictEqual(of('H1'), [['commission_reversal', false, null], ['refund_charge', true, at]], '🔴 U2-DELIVERED: the charged row only');   // kills_with: u2-delivered-every-row
+  assert.ok(of('H2').every(([, , d]) => d === null), 'U2-DELIVERED: H2 (never stamped delivered) ⇒ null even when charged');
+  const c1 = await pagosOrder(w, 'C1', W);   // a cash order of W: no charge
+  assert.deepStrictEqual([c1.status, c1.body.delivered_at, c1.body.total_cents], [200, null, null], '🔴 U2-DELIVERED: no charge ⇒ null');
+});
+
+test('U2-ROLE (field 3): getDisputeMine serves opened_role from the dispute record (the opener\'s admitted role), no read', async () => {
+  const w = await dworld(); const id = await opened(w);
+  assert.deepStrictEqual([row(w, id).opened_role, (await mineOf(w)).body.opened_role], ['owner', 'owner'], '🔴 U2-ROLE');   // kills_with: u2-role-null
+});
+
+test('U2-TOTAL (field 4): getPagosOrder total_cents = the seal\'s OWN frozen snapshot total (snapshotOf over readSources) — H1 resolves at the active attempt with NO attempts query; a dispatcher\'s edit of orders/H1/total changes nothing', async () => {
+  const w = await dworld();
+  const viaSeal = await RBX.readSources(w.db, 'H1');   // the seal's OWN resolution (snapshotOf over readSources)
+  assert.ok(viaSeal.alloc && !w.db.getAt('ledger_alloc/H1'), 'premise: H1 resolves through its hosted attempt, not ledger_alloc');
+  w.db.setAt('orders/H1/total', 1);   // a dispatcher may write the order (rules: orders/$order_id .write) — never a source of the frozen total
+  w.reads.length = 0;
+  const po = await pagosOrder(w);
+  assert.strictEqual(po.body.total_cents, foodPartsX(viaSeal.alloc).total, '🔴 U2-TOTAL: parity with the seal');   // kills_with: u2-total-orders
+  assert.ok(!w.reads.some((p) => p === 'payment_attempts'), '🔴 U2-TOTAL: no attempts query when the active attempt resolves');
+  assert.ok(!w.reads.some((p) => p === 'orders/H1' || p === 'orders/H1/total'), '🔴 U2-TOTAL: never orders/{id} whole, never its total');
+});
+
+test('U2-TOTAL-STEP4 (field 4, advisor 12-08): the active pointer names NO attempt record (the hosted flow\'s own «pointer set, record missing» state) ⇒ snapshotOf\'s step 4: the SAME bounded attempts query runs and the total still equals the seal\'s', async () => {
+  const w = await dworld();
+  w.db.setAt('orders/H1/active_attempt_id', 'zz_missing_attempt');   // a perturbation of REAL data: the pointer to a record that does not exist
+  const viaSeal = await RBX.readSources(w.db, 'H1');
+  assert.ok(viaSeal.alloc, 'premise: the seal still resolves a snapshot (the deduped attempts)');
+  w.reads.length = 0;
+  const po = await pagosOrder(w);
+  assert.ok(w.reads.includes('payment_attempts'), '🔴 U2-TOTAL-STEP4: the attempts query ran');   // kills_with: u2-total-skip4
+  assert.strictEqual(po.body.total_cents, foodPartsX(viaSeal.alloc).total, '🔴 U2-TOTAL-STEP4: parity with the seal');
+});
+
+test('U2-DISPUTE-TIMES (fields 6 + 7): charge.dispute carries opened_at and decide_by FROM THE RECORD — ok ⇒ opened_at + 48 h; review open ⇒ null; an SLA move to review ⇒ null, opened_at kept; a repaired open ⇒ repair + 48 h; no added read', async () => {
+  const served = async (w, order = 'H1') => { const r = (await stmtRows(w)).find((x) => x.charge && x.charge.charge_id === w.chargeOf(order)); return r.charge.dispute; };
+  const w = await dworld({ cancels: ['H2'] }); admins(w.db);
+  const h = await opened(w, 'H1'); w.c.t += H; const c2 = await opened(w, 'H2');
+  const dh = await served(w, 'H1'); const d2 = await served(w, 'H2');
+  assert.deepStrictEqual([dh.opened_at, dh.decide_by], [row(w, h).opened_at, row(w, h).opened_at + DC.SLA_MS], '🔴 U2-DISPUTE-TIMES: ok ⇒ opened_at + 48 h');
+  assert.deepStrictEqual([row(w, c2).eligibility, d2.opened_at, d2.decide_by], ['review', row(w, c2).opened_at, null], '🔴 U2-DISPUTE-TIMES: a review open ⇒ null');   // kills_with: u2-decide-computed
+  w.c.t = row(w, h).decide_by + 5 * MIN; const restore = tamper(w);
+  assert.strictEqual((await DC.runDisputeWorker(w.wdeps())).sla_unverified, 1, 'premise: moved to review');
+  restore();
+  const moved = await served(w, 'H1');
+  assert.deepStrictEqual([moved.opened_at, moved.decide_by], [row(w, h).opened_at, null], '🔴 U2-DISPUTE-TIMES: an SLA move ⇒ null, opened_at kept');   // kills_with: u2-decide-raw
+  const k = killExisting(); const w2 = k.w = await dworld({ onTx: k.onTx }); k.on = true;
+  const r = await open(w2, 'ownerX1', w2.chargeOf('H1')); const id2 = r.body.dispute_id;
+  k.on = false; w2.c.t += 3 * H; const repairedAt = w2.c.t;
+  assert.strictEqual((await DC.runDisputeWorker(w2.wdeps())).repaired, 1, 'premise: the worker repaired the open');
+  const rep2 = await served(w2, 'H1');
+  assert.deepStrictEqual([rep2.decide_by, row(w2, id2).decide_by], [repairedAt + DC.SLA_MS, repairedAt + DC.SLA_MS], '🔴 U2-DISPUTE-TIMES: a repaired open ⇒ repair + 48 h');   // kills_with: u2-decide-computed
+});
+
 test('PAGOS-ORDER-CAP: a boundary injection: no real writer produces > 20 adjustments for one order in a week ⇒ 20 rows + more: true', async () => {
   const w = await dworld();
   assert.strictEqual(PC.ORDER_ADJ_MAX, 20, '🔴 PAGOS-ORDER-CAP: the pin');

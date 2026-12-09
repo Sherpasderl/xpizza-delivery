@@ -30,6 +30,9 @@ const FV = require('../fiscal/binding-verify');
 const PC = require('./pay-core');
 const PCAL = require('./pay-calendar');
 const DM = require('./dispute-model');   // PAYOUTS S10: the charge field (PLAN-payouts-s10-FINAL §2.7 + Appendix B 4)
+const RB = require('../ledger/rebuild');   // U2 field 4: the seal's OWN frozen-snapshot precedence (frozenSnapshotOf → snapshotOf)
+const { foodParts } = require('../food-total');
+const ST = require('../support/support-tickets');   // U2 field 1: the ticket reason codes (REASONS)
 
 const ROOT = 'ledger/payout';
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -42,6 +45,27 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const reply = (status, body) => ({ status, body });
 const err = (status, error) => Object.assign(new Error(error), { reply: reply(status, { error }) });
 const val = async (db, p) => (await db.ref(p).once('value')).val();
+// U2 (MK-6): ONE read per path per request (the statement rows / the order adjustments share a delivered_at or a ticket)
+const leafOf = (db) => { const m = new Map(); return (p) => { if (!m.has(p)) m.set(p, val(db, p)); return m.get(p); }; };
+const intOrNull = (x) => (Number.isSafeInteger(x) ? x : null);
+// U2 field 1 (advisor 12-08): the customer's reason = the order's FIRST committed ticket. Ticket ids are `${Date.now().toString(36)}_…`
+// (support-tickets makeSupportTickets): 8 base-36 time chars until 2059, so the SMALLEST id is the oldest; an equal time prefix tiebreaks by
+// the whole id. 2 leaf reads (the ≤ 5-id committed map, that ticket's reason). A committed ticket whose code is unknown or missing ⇒ 'other'
+// (the group's NEUTRAL sentence); null ONLY when the order has no committed ticket. Never the ticket text.
+async function customerReasonOf(leaf, orderId) {
+  const c = await leaf(`support_ticket_counts/${orderId}/committed`);
+  const ids = Object.keys(isObj(c) ? c : {}).sort();
+  if (!ids.length) return null;
+  const r = await leaf(`support_tickets/${ids[0]}/reason`);
+  return ST.REASONS.has(r) ? r : 'other';
+}
+const deliveredAtOf = async (leaf, orderId) => intOrNull(await leaf(`order_timelines/${orderId}/delivered_at`));   // U2 fields 2 + 5: ONE leaf
+// U2 field 4 (advisor 12-08): the order's FROZEN total = the seal's own snapshot (RB.frozenSnapshotOf ⇒ snapshotOf), never orders/{id}
+async function frozenTotalOf(db, leaf, orderId) {
+  const snap = await RB.frozenSnapshotOf(db, leaf, orderId);
+  const t = snap ? foodParts(snap).total : null;
+  return intOrNull(t);
+}
 const rp = (c) => SC.rpOf(isObj(c) ? c : {});
 
 async function verifiedContext({ verifyIdToken }, req) {
@@ -220,11 +244,12 @@ function splitOf(b, adj) {
     const r = byRid.get(a.rid) || { food: 0, orders: new Set() };
     r.food += foodOfDelta(a); if (typeof a.order_id === 'string') r.orders.add(a.order_id); byRid.set(a.rid, r);
   }
-  let refunds = 0; let other = 0;
-  for (const a of adj) { const v = rp(a.delta); if (KIND[a.family] === 'refund_charge') refunds += v; else other += v; }
+  let refunds = 0; let other = 0; let refundRows = 0; let otherRows = 0;
+  for (const a of adj) { const v = rp(a.delta); if (KIND[a.family] === 'refund_charge') { refunds += v; refundRows += 1; } else { other += v; otherRows += 1; } }
   const adjustments = adj.reduce((sum, a) => sum + rp(a.delta), 0);
-  const ok = SALE_COMPS.reduce((sum, k) => sum + base[k], 0) + refunds + other === b.obligation_cents && refunds + other === adjustments;
-  return { ok, base, refunds, other, adjustments, byRid };
+  // U2 field 8 (advisor 12-08): the row counts obey the same split — refund rows + other rows = every adjustment row («N movimientos» exact)
+  const ok = SALE_COMPS.reduce((sum, k) => sum + base[k], 0) + refunds + other === b.obligation_cents && refunds + other === adjustments && refundRows + otherRows === adj.length;
+  return { ok, base, refunds, other, adjustments, otherRows, byRid };
 }
 const adjustmentsOf = (apps) => apps.filter((a) => !BASE_FAMILIES.has(a.family))
   .sort((x, y) => (`${x.order_id || ''}|${x.family}` < `${y.order_id || ''}|${y.family}` ? -1 : 1));
@@ -238,14 +263,17 @@ const brandNameOf = async (db, brandId) => { const n = await val(db, `brands/${b
 // predicate the open uses (dispute-model chargeOf); its dispute read BY ID (≤ 1 read); while disputable with no dispute yet, review_bound by
 // the SAME §2.1 predicate the open uses (≤ 2 leaf reads; only the boolean is returned — never the stamp, a uid or the status). The admin
 // note, the evidence and the driver are never read into this answer.
-async function chargeField(db, payee, b, rids, entry, a, now) {
+// U2 fields 6 + 7 (MK-6 pending lines): the dispute's opened_at and decide_by (null while in review: the move removes it) — leaves of the record
+// already read, no added read. U2 field 1: customer_reason only when `reason` (getPagosOrder; never on the statement rows).
+async function chargeField(db, payee, b, rids, entry, a, now, { leaf = null, reason = false } = {}) {
   if (!DM.chargeOf(b, a.jid, rids)) return null;
   const until = DM.disputableUntil(entry);
   const d = await val(db, `${DM.ROOT}/${DM.disputeIdOf(payee, a.jid)}`);
-  const dispute = isObj(d) ? { state: d.state, eligibility_review: d.eligibility === 'review',
+  const dispute = isObj(d) ? { state: d.state, eligibility_review: d.eligibility === 'review', opened_at: intOrNull(d.opened_at), decide_by: intOrNull(d.decide_by),
     ...(Number.isSafeInteger(d.decided_at) ? { decided_at: d.decided_at } : {}), ...(isObj(d.decision) && typeof d.decision.code === 'string' ? { code: d.decision.code } : {}) } : null;
   const out = { charge_id: a.jid, disputable_until: until, dispute };
   if (!dispute && until !== null && now <= until) out.review_bound = DM.eligibilityOf(await DM.readDeliveryEvidence(db, a.order_id)) === 'review';
+  if (reason) out.customer_reason = await customerReasonOf(leaf, a.order_id);
   return out;
 }
 
@@ -391,8 +419,11 @@ const getStatementCore = core(async ({ db }, ctx, query, now) => {
   if (rp(t) !== b.obligation_cents) throw err(503, 'bundle_mismatch');
   const adj = adjustmentsOf(Object.entries(isObj(b.applications) ? b.applications : {}).filter(([, a]) => isObj(a)).map(([jid, a]) => ({ ...a, jid })));
   const carriedIn = isObj(b.carried) ? b.carried : {}; const carriedIds = Object.keys(carriedIn).sort();
-  const adjRows = (page) => Promise.all(page.map(async (a) => ({ kind: KIND[a.family] || 'other', order_ref: a.order_id || null,
-    order_no: a.order_id ? await orderNo(db, a.order_id) : null, rid: a.rid || null, amount_cents: rp(a.delta), at: null, charge: await chargeField(db, payee, b, rids, entry, a, now) })));
+  const leaf = leafOf(db);
+  // U2 field 5: delivered_at on EVERY row (a fixed shape), read ONLY for a row that carries a charge — a plain row costs no read
+  const adjRows = (page) => Promise.all(page.map(async (a) => { const charge = await chargeField(db, payee, b, rids, entry, a, now);
+    return { kind: KIND[a.family] || 'other', order_ref: a.order_id || null, order_no: a.order_id ? await orderNo(db, a.order_id) : null, rid: a.rid || null,
+      amount_cents: rp(a.delta), at: null, charge, delivered_at: charge ? await deliveredAtOf(leaf, a.order_id) : null }; }));
   const carriedRows = (page) => Promise.all(page.map(async (id) => ({ order_ref: id, order_no: await orderNo(db, id), reason: carriedIn[id].reason })));
   const docs = BV.documentsOf(b);   // null ⇔ a pre-S8b bundle
   const rd = FV.reader(db);
@@ -418,7 +449,7 @@ const getStatementCore = core(async ({ db }, ctx, query, now) => {
   const carried = { count: carriedIds.length, food_cents: null, to_week_id: DL.nextWeek(week), orders: carriedOrders, next_cursor: cp.next_cursor };
   const summary = { food_cents: sp.base.food, orders: branches.reduce((s, x) => s + x.orders, 0), branches: branches.length, commission_cents: sp.base.commission,
     isv_cents: sp.base.isv, card_fee_cents: sp.base.fee, offer_credit_cents: sp.base.offer_credit, refunds_cents: sp.refunds, other_adjustments_cents: sp.other,
-    adjustments_cents: sp.adjustments, adjustments_count: adj.length, total_cents: b.obligation_cents, factura_no: factura && factura.status === 'issued' ? factura.number : null };
+    adjustments_cents: sp.adjustments, adjustments_count: adj.length, other_adjustments_count: sp.otherRows, total_cents: b.obligation_cents, factura_no: factura && factura.status === 'issued' ? factura.number : null };
   const payment = await conciliacion(db, payee, week, b.obligation_cents, rids);
   const { start, end } = DL.weekBounds(week);
   return reply(200, { week_id: week, range_from: start, range_to: end, published_at: Number.isSafeInteger(entry.committed_at) ? entry.committed_at : null,
@@ -455,12 +486,15 @@ const getPagosOrderCore = core(async ({ db }, ctx, query, now) => {
   const { b, entry, rids } = await weekBundle(db, ctx, payee, week, now);
   const o = statedOrders(b).get(ref);
   if (!o) throw err(404, 'not_found');   // not stated in THIS verified week (carried, another week, another payee, unknown)
-  const s = saleIn(b, ref);
+  const s = saleIn(b, ref); const leaf = leafOf(db);
+  // S10 (§2.7): ≤ ORDER_ADJ_MAX adjustment rows + `more` (never unbounded); each disputable refund row carries its charge field (+ U2 field 1)
+  const adjustments = await Promise.all(adjustmentsOf(o.apps).slice(0, ORDER_ADJ_MAX).map(async (a) => ({ kind: KIND[a.family] || 'other', amount_cents: rp(a.delta), week_id: week,
+    charge: await chargeField(db, payee, b, rids, entry, a, now, { leaf, reason: true }) })));
+  // U2 fields 2 + 4 (MK-6 «El pedido» card): ONLY when a row carries a charge — else null and no read
+  const charged = adjustments.some((x) => x.charge !== null);
   return reply(200, { order_ref: ref, order_no: await orderNo(db, ref), items: itemsIn(b, ref), food_cents: o.sale_food, method: s && typeof s.method === 'string' ? s.method : null, times: null,
-    // S10 (§2.7): ≤ ORDER_ADJ_MAX adjustment rows + `more` (never unbounded); each disputable refund row carries its charge field
-    adjustments: await Promise.all(adjustmentsOf(o.apps).slice(0, ORDER_ADJ_MAX).map(async (a) => ({ kind: KIND[a.family] || 'other', amount_cents: rp(a.delta), week_id: week,
-      charge: await chargeField(db, payee, b, rids, entry, a, now) }))),
-    more: adjustmentsOf(o.apps).length > ORDER_ADJ_MAX });
+    delivered_at: charged ? await deliveredAtOf(leaf, ref) : null, total_cents: charged ? await frozenTotalOf(db, leaf, ref) : null,
+    adjustments, more: adjustmentsOf(o.apps).length > ORDER_ADJ_MAX });
 });
 
 // ── 6. getFiscalDoc({ payee_id, week_id, doc_ref }) — S8b (r5 §6.2) ────────────────────────────────────────────────────────────────
@@ -490,5 +524,5 @@ const getFiscalDocCore = core(async ({ db }, ctx, query, now) => {
 });
 
 // S10 (PLAN-payouts-s10-FINAL §2.3 step 1, §2.8): the disputes core reuses S11's complete verified-week path (never a copy)
-module.exports = { splitOf, pagosAccessCore, getPagosCore, getStatementCore, getStatementOrdersCore, getPagosOrderCore, getFiscalDocCore, BASE_FAMILIES,
+module.exports = { customerReasonOf, leafOf, splitOf, pagosAccessCore, getPagosCore, getStatementCore, getStatementOrdersCore, getPagosOrderCore, getFiscalDocCore, BASE_FAMILIES,
   verifiedContext, err, reply, payeeOf, weekOf, weekBundle, entryOf, ORDER_ADJ_MAX, orderNo, branchNameOf, brandNameOf, verifiedBundle };

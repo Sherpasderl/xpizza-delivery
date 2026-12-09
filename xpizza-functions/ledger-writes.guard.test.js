@@ -18,7 +18,7 @@ const files = execFileSync('git', ['ls-files', '*.js'], { cwd: __dirname, encodi
 const LEDGER_RE = /['"`]ledger(?:_alloc|_settings|\/)|\bledger: (?:ledgerSnap|require\('[./]*ledger\/alloc-snapshot'\))|allocPath\(/g;
 const ALLOW = {   // file → reviewed sites (S1)
   'ledger/alloc-snapshot.js': 1,          // allocPath's own definition
-  'ledger/rebuild.js': 12,                // S5: the nightly rebuild — reads ledger_alloc / ledger/open / ledger/orders leaves / ledger/run; the per-order patch (projection | stale_hold) below
+  'ledger/rebuild.js': 13,                // S5: the nightly rebuild — reads ledger_alloc / ledger/open / ledger/orders leaves / ledger/run; the per-order patch (projection | stale_hold) below; U2 field 4 (12-08): frozenSnapshotOf READS ledger_alloc/{id} (the Pagos read path, no write)
   'ledger/commission-rate.js': 1,         // S4: the commission setting's NODE constant (read by the nightly job; written only by the owner CLI below)
   'index.js': 5,                          // cash held + cash ASAP (allocPath) + the hosted acquire argument; V-6: each cash site also READS the snapshot it just built back out of its own update map (allocPath as the map key) to hand it to the PIN issue — no extra ledger write
   'delivery-pin.js': 1,                   // V-6: frozenSnapshot READS ledger_alloc/{orderId} (the cash order's frozen snapshot, by the ledger's own precedence) for the PIN decision; never a write

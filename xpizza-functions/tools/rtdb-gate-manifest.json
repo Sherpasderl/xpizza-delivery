@@ -577,11 +577,11 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
-  "ledger/rebuild.js|v|once|{}": {
+  "ledger/rebuild.js|attemptsOf|once|payment_attempts": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
-  "ledger/rebuild.js|readSources|once|payment_attempts": {
+  "ledger/rebuild.js|v|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -1832,9 +1832,10 @@
    "payouts/functions.js|exports.deriveEvidence > ledger/evidence.js|runDeriver > ledger/paged-scan.js|pagedScan",
    "payouts/seal-function.js|exports.payoutSealRun > ledger/seal-run.js|runSealJob > ledger/seal-run.js|sealAttempt > ledger/seal-run.js|discover > ledger/paged-scan.js|pagedScan"
   ],
-  "ledger/rebuild.js|readSources": [
-   "ledger/functions.js|exports.rebuildLedgerNightly > ledger/rebuild.js|runNightly > ledger/rebuild.js|rebuildOrder > ledger/rebuild.js|readSources",
-   "payouts/seal-function.js|exports.payoutSealRun > ledger/seal-run.js|runSealJob > ledger/seal-run.js|sealAttempt > ledger/seal-run.js|orderInput > ledger/rebuild.js|readSources"
+  "ledger/rebuild.js|attemptsOf": [
+   "ledger/functions.js|exports.rebuildLedgerNightly > ledger/rebuild.js|runNightly > ledger/rebuild.js|rebuildOrder > ledger/rebuild.js|readSources > ledger/rebuild.js|attemptsOf",
+   "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|frozenTotalOf > ledger/rebuild.js|frozenSnapshotOf > ledger/rebuild.js|attemptsOf",
+   "payouts/seal-function.js|exports.payoutSealRun > ledger/seal-run.js|runSealJob > ledger/seal-run.js|sealAttempt > ledger/seal-run.js|orderInput > ledger/rebuild.js|readSources > ledger/rebuild.js|attemptsOf"
   ],
   "ledger/rebuild.js|runNightly": [
    "ledger/functions.js|exports.rebuildLedgerNightly > ledger/rebuild.js|runNightly"
@@ -2269,6 +2270,7 @@
    "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|branchNameOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|getDisputeMineCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|getDisputeMineCore > payouts/pagos-core.js|leafOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|getDisputesCore > payouts/dispute-core.js|brandMemo > payouts/pagos-core.js|brandNameOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|map(cb) > payouts/dispute-core.js|rowOf > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|branchNameOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|map(cb) > payouts/dispute-core.js|rowOf > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
@@ -2282,6 +2284,7 @@
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|leafOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|adjRows > payouts/pagos-core.js|chargeField > payouts/pagos-core.js|val",
@@ -2289,6 +2292,7 @@
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|carriedRows > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|conciliacion > payouts/pagos-core.js|paySnapshot > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|conciliacion > payouts/pagos-core.js|paymentOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|leafOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementOrdersCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|branchNameOf > payouts/pagos-core.js|val",

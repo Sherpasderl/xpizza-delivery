@@ -397,9 +397,12 @@ test('RS-REFUND-ONLY (owner 12-08): a week holding ONLY a late card refund ⇒ �
 test('RS-MIXED (owner 12-08): a week with a new cash sale X9 AND the late refund of H1 ⇒ the sales lines are X9 alone (food, 1 order, its commission/ISV); the refund in refunds_cents; the orders list is X9 only', async () => {
   const { c, db, wk, hFood, bundle } = await rworld({ mixed: true });
   const r = await call(db, c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: wk });
-  assert.strictEqual(r.status, 200); const s = r.body.summary; const k9 = appOf(bundle, 'X9', 'commission').delta;
+  assert.strictEqual(r.status, 200, '🔴 RS-MIXED: 200 — the split (sums AND row counts) holds'); const s = r.body.summary; const k9 = appOf(bundle, 'X9', 'commission').delta;   // kills_with: u2-count-all-split
   assert.deepStrictEqual([s.food_cents, s.orders, s.commission_cents, s.isv_cents, s.refunds_cents], [foodOf(db, 'X9'), 1, k9.commission, k9.isv, -hFood], '🔴 RS-MIXED: sales = X9 only; the refund apart');   // kills_with: rs-food, rs-comm
   await splitOk(db, c, wk, r.body, 'RS-MIXED');
+  // U2 field 8 (advisor 12-08): «N movimientos» = the NON-refund rows; refund rows + other = adjustments_count (H1's late refund = its refund_charge + its commission_reversal)
+  const kinds = r.body.adjustments.map((x) => x.kind);
+  assert.deepStrictEqual([s.adjustments_count, kinds.filter((k) => k === 'refund_charge').length, s.other_adjustments_count, kinds.filter((k) => k !== 'refund_charge').length], [2, 1, 1, 1], '🔴 RS-MIXED: other_adjustments_count = the non-refund rows');   // kills_with: u2-count-all
   assert.deepStrictEqual(r.body.branches.map((b) => [b.orders, b.food_cents]), [[1, foodOf(db, 'X9')]], '🔴 RS-MIXED: the branch line');
   const so = await call(db, c, 'getStatementOrdersCore', 'ownerX1', { payee_id: PAYEE, week_id: wk, rid: 'x_pizza' });
   assert.deepStrictEqual([so.body.total_orders, so.body.total_food_cents, so.body.rows.map((x) => [x.order_ref, x.food_cents]), so.body.days.map((d) => [d.orders, d.food_cents])],
@@ -481,6 +484,18 @@ test('OLD-ST-SUMMARY (S8b r5 §7.1: a PRE-S8b bundle keeps the S11 contract): th
   assert.strictEqual(r.body.published_at, db.getAt(`${SR.ROOT}/payees/${PAYEE}/chain/${W}/committed_at`));
   noLeak(r.body, 'getStatement');
   assert.ok(JSON.stringify(r.body).length <= 10240, '≤ ~10 KB');
+});
+
+test('U2-ROW-READS (field 5): plain adjustment rows (no charge) carry delivered_at null at ZERO extra reads — no order_timelines read for the statement, first page or pages', async () => {
+  const adj = (n) => ({ payee_id: PAYEE, rid: 'x_pizza', recognized_at: T0 + n * H, lines: [{ account: 'restaurant_payable', dr: 100 * n }, { account: 'bank', cr: 100 * n }], source_ref: 'owner adjustment' });
+  const reads = [];
+  const { c, db } = await world({ onRead: async (p) => { reads.push(p); }, setup: async (db2) => { for (const n of [1, 2, 3]) await OPS.createOp(db2, 'adjustment', `A${n}`, adj(n)); } });
+  reads.length = 0;
+  const full = await call(db, c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W });
+  const page = await call(db, c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W, part: 'adjustments', limit: '2' });
+  assert.deepStrictEqual([full.status, full.body.adjustments.length, page.body.rows.length], [200, 3, 2], 'premise: 3 plain rows, paged');
+  assert.ok([...full.body.adjustments, ...page.body.rows].every((x) => x.charge === null && x.delivered_at === null), '🔴 U2-ROW-READS: a plain row ⇒ delivered_at null (a fixed shape)');
+  assert.deepStrictEqual(reads.filter((p) => p.startsWith('order_timelines')), [], '🔴 U2-ROW-READS: zero order_timelines reads');   // kills_with: u2-delivered-every-row
 });
 
 test('ST-PAGES (Codex #599 P3): adjustments and carried orders page over the IMMUTABLE verified bundle by offset cursor — no overlap, no loss; the summary counts stay whole', async () => {
@@ -573,7 +588,7 @@ test('SO-BAD: limit > 50 ⇒ 400; a branch the statement does not carry ⇒ 404'
 test('PO-ORDER: an order stated in THAT verified week ⇒ its number, stated food and FROZEN method (S8b); items null (S8b-L), times null (owner O-12); adjustments of that week only, charge null (S10)', async () => {
   const { c, db } = await W0();
   const r = await call(db, c, 'getPagosOrderCore', 'ownerX1', { payee_id: PAYEE, week_id: W, order_ref: 'C1' });
-  assert.deepStrictEqual(r, { status: 200, body: { order_ref: 'C1', order_no: db.getAt('orders/C1/display_number'), items: null, food_cents: foodOf(db, 'C1'), method: 'cash', times: null, adjustments: [], more: false } });   // kills_with: pay11-po-order (S10: + more, the ≤ 20 adjustments cap)
+  assert.deepStrictEqual(r, { status: 200, body: { order_ref: 'C1', order_no: db.getAt('orders/C1/display_number'), items: null, food_cents: foodOf(db, 'C1'), method: 'cash', times: null, delivered_at: null, total_cents: null, adjustments: [], more: false } });   // kills_with: pay11-po-order (S10: + more, the ≤ 20 adjustments cap)
   noLeak(r.body, 'getPagosOrder');
 });
 
@@ -589,7 +604,7 @@ test('PO-ITEMS (S8b-L): an order whose frozen snapshot carries priced lines ⇒ 
 test('OLD-PO-ORDER (S8b r5 §7.1: a PRE-S8b bundle keeps the S11 contract): an order stated in THAT verified week ⇒ its number and stated food; items / method / times null (S8b); adjustments of that week only, charge null (S10)', async () => {
   const { c, db } = await world({ s8b: false });
   const r = await call(db, c, 'getPagosOrderCore', 'ownerX1', { payee_id: PAYEE, week_id: W, order_ref: 'C1' });
-  assert.deepStrictEqual(r, { status: 200, body: { order_ref: 'C1', order_no: db.getAt('orders/C1/display_number'), items: null, food_cents: foodOf(db, 'C1'), method: null, times: null, adjustments: [], more: false } });   // kills_with: pay11-po-order (S10: + more, the ≤ 20 adjustments cap)
+  assert.deepStrictEqual(r, { status: 200, body: { order_ref: 'C1', order_no: db.getAt('orders/C1/display_number'), items: null, food_cents: foodOf(db, 'C1'), method: null, times: null, delivered_at: null, total_cents: null, adjustments: [], more: false } });   // kills_with: pay11-po-order (S10: + more, the ≤ 20 adjustments cap)
   noLeak(r.body, 'getPagosOrder');
 });
 

@@ -231,7 +231,10 @@ const getDisputeMineCore = merchant('getDisputeMine', 'GET', async (deps, ctx, q
   const photo = isObj(d.photo) ? await PH.signedGet({ ...deps, clock: deps.now }, d.photo) : null;
   return reply(200, { state: d.state, eligibility_review: d.eligibility === 'review', reason_code: d.reason_code, note: typeof d.note === 'string' ? d.note : null,
     opened_at: d.opened_at, decide_by: Number.isSafeInteger(d.decide_by) ? d.decide_by : null, decided_at: Number.isSafeInteger(d.decided_at) ? d.decided_at : null,
-    code: isObj(d.decision) && typeof d.decision.code === 'string' ? d.decision.code : null, photo });
+    code: isObj(d.decision) && typeof d.decision.code === 'string' ? d.decision.code : null, photo,
+    // U2 (MK-6): field 3 = who opened it (the record, no read); field 1 = the customer's reason (THE same first-ticket rule as getPagosOrder)
+    opened_role: d.opened_role === 'owner' || d.opened_role === 'manager' ? d.opened_role : null,
+    customer_reason: typeof d.order_id === 'string' && d.order_id ? await PG.customerReasonOf(PG.leafOf(deps.db), d.order_id) : null });
 });
 
 // ── G9 (rule 17): the charge RE-VERIFIED through the ONE verified-bundle read (ledger/bundle-verify readVerified — S11's and the evidence's)
