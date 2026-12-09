@@ -54097,7 +54097,7 @@
   "slice": "payouts-oneclock",
   "label": "the hosted create keeps the server sentinel (two clocks: server arrival stored, local estimate frozen)",
   "file": "pixelpay-hosted-charge.js",
-  "from": "return { ...pendingOrderRecord, created_at: now, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
+  "from": "return { ...pendingOrderRecord, created_at: clock(), active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
   "to": "return { ...pendingOrderRecord, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
   "command": [
    "node",
@@ -54108,15 +54108,15 @@
  {
   "id": "oc-second-clock",
   "slice": "payouts-oneclock",
-  "label": "the hosted create reads a second clock instead of the request nowTs",
+  "label": "the hosted create reads a second clock instead of the updater's injected clock",
   "file": "pixelpay-hosted-charge.js",
-  "from": "return { ...pendingOrderRecord, created_at: now, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
+  "from": "return { ...pendingOrderRecord, created_at: clock(), active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
   "to": "return { ...pendingOrderRecord, created_at: Date.now(), active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
   "command": [
    "node",
    "ledger/ledger-s1-sites.test.js"
   ],
-  "kills_with": "🔴 OC-TWO-CLOCKS: ONE time"
+  "kills_with": "🔴 OC-TWO-CLOCKS: the clock sampled inside the create updater"
  },
  {
   "id": "oc-keep",
@@ -54201,8 +54201,60 @@
   "slice": "payouts-oneclock",
   "label": "the hosted create sink re-sources restaurant_id in its create return",
   "file": "pixelpay-hosted-charge.js",
-  "from": "created_at: now, active_attempt_id: decided.newAaid,",
-  "to": "created_at: now, restaurant_id: 'x_pizza', active_attempt_id: decided.newAaid,",
+  "from": "created_at: clock(), active_attempt_id: decided.newAaid,",
+  "to": "created_at: clock(), restaurant_id: 'x_pizza', active_attempt_id: decided.newAaid,",
+  "command": [
+   "node",
+   "order-creators.guard.test.js"
+  ],
+  "kills_with": "🔴 A2: the hosted create sink"
+ },
+ {
+  "id": "oc-request-clock",
+  "slice": "payouts-oneclock",
+  "label": "the hosted create stores the request's nowTs (Codex #774 P2-2: awaited pre-CAS work moves the day / rate / payee)",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "return { ...pendingOrderRecord, created_at: clock(), active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
+  "to": "return { ...pendingOrderRecord, created_at: now, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
+  "command": [
+   "node",
+   "ledger/ledger-s1-sites.test.js"
+  ],
+  "kills_with": "🔴 OC-TWO-CLOCKS: the clock sampled inside the create updater"
+ },
+ {
+  "id": "oc-hosted-at-request",
+  "slice": "payouts-oneclock",
+  "label": "a create's attempt is timed by the request, not the committed order",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "          hosted_created_at: decided.kind === 'create' ? committed.created_at : now,",
+  "to": "          hosted_created_at: now,",
+  "command": [
+   "node",
+   "ledger/ledger-s1-sites.test.js"
+  ],
+  "kills_with": "🔴 OC-TWO-CLOCKS: ONE time"
+ },
+ {
+  "id": "oc-audience-derive",
+  "slice": "payouts-oneclock",
+  "label": "the audience remover re-derives the entry from created_at instead of the stored day (Codex #774 P2-1)",
+  "file": "marketing/audience-place.js",
+  "from": "  if (o && typeof o.audience_day === 'string' && DAY_RE.test(o.audience_day))",
+  "to": "  if (false)",
+  "command": [
+   "node",
+   "ledger/ledger-s1-sites.test.js"
+  ],
+  "kills_with": "🔴 OC-AUDIENCE: cancel removes the codes AND their entry"
+ },
+ {
+  "id": "oc-hosted-sink-rebind",
+  "slice": "payouts-oneclock",
+  "label": "acquireHostedAttempt rebinds its input record before the spread (Codex #774 P3-4)",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "  const orderRef = db.ref(`orders/${orderId}`);\n",
+  "to": "  pendingOrderRecord = { ...pendingOrderRecord, restaurant_id: 'x_pizza' };\n  const orderRef = db.ref(`orders/${orderId}`);\n",
   "command": [
    "node",
    "order-creators.guard.test.js"

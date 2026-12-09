@@ -13,7 +13,7 @@
 //     3. the markers, per code: the month index customer_seen_m/{brand}/{M}_{h} (flat: the expiry sweep's range read is bounded) FIRST, then customer_seen/{brand}/{h}.m = max(m, M) in a
 //        transaction (monotonic), then the superseded month's index entry removed. M = the fulfilment's HN month; M < the 24-month cutoff
 //        ⇒ nothing written (never a marker outside the window).
-//     4. the order's audience_ids and its audience_ids_by_day entry deleted (the day = the order's created_at).
+//     4. the order's audience_ids and its audience_ids_by_day entry deleted (the entry = the day STORED with the codes: audience-place entryKey).
 //   cancelled: the codes and the day entry deleted — no decision, no markers.
 // Logs { order, code } only — never a phone, email, uid or code.
 const AC = require('./audience-core');
@@ -24,7 +24,7 @@ const val = async (db, p) => (await db.ref(p).once('value')).val();
 const str = (v) => typeof v === 'string' && v.length > 0;
 
 async function readOrder(db, orderId) {
-  const keys = ['restaurant_id', 'audience_ids', 'offer', 'offer_reconcile', 'customer_uid', 'guest_verified/phone_hash', 'created_at'];
+  const keys = ['restaurant_id', 'audience_ids', 'offer', 'offer_reconcile', 'customer_uid', 'guest_verified/phone_hash', 'created_at', 'audience_day'];
   const vals = await Promise.all(keys.map((k) => val(db, `orders/${orderId}/${k}`)));
   return Object.fromEntries(keys.map((k, i) => [k, vals[i]]));
 }
@@ -32,7 +32,8 @@ async function readOrder(db, orderId) {
 async function dropCodes(db, orderId, o) {
   if (o.audience_ids === null) return;
   const u = { [`orders/${orderId}/audience_ids`]: null };
-  if (Number.isSafeInteger(o.created_at)) u[`audience_ids_by_day/${AC.dayKey(o.created_at, orderId)}`] = null;
+  const k = require('./audience-place').entryKey(orderId, o);
+  if (k) u[`audience_ids_by_day/${k}`] = null;
   await db.ref().update(u);
 }
 

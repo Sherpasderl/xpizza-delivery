@@ -184,6 +184,13 @@ const HUNKS = Object.freeze([
 // Each swap is framed '\n<line>\n', so a less-indented twin line never matches inside a longer one.
 const INNER = Object.freeze([
  {
+  "layer": "payouts-oneclock",
+  "label": "pixelpay-hosted-charge.js:99 — PAYOUTS one-clock (Codex #774 P2-2): the create's clock seam (clock = Date.now)",
+  "file": "pixelpay-hosted-charge.js",
+  "now": "\nasync function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint, now, cartBlocked = [], genId = genAttemptId, genTok = genPollToken, canonicalFp = null, refuseFresh = false, controlRefuseFresh = false, menuRefuseFresh = false, choiceRefuseFresh = false, extrasRefuseFresh = null, textBinding = null, incomingTip = 0, payerRefuseFresh = false, reuseGuard = null, ledgerSnap = null, clock = Date.now) {\n",
+  "was": "\nasync function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint, now, cartBlocked = [], genId = genAttemptId, genTok = genPollToken, canonicalFp = null, refuseFresh = false, controlRefuseFresh = false, menuRefuseFresh = false, choiceRefuseFresh = false, extrasRefuseFresh = null, textBinding = null, incomingTip = 0, payerRefuseFresh = false, reuseGuard = null, ledgerSnap = null) {\n"
+ },
+ {
   "layer": "rtdb-gate",
   "label": "pixelpay-hosted-charge.js:104 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
   "file": "pixelpay-hosted-charge.js",
@@ -199,10 +206,17 @@ const INNER = Object.freeze([
  },
  {
   "layer": "payouts-oneclock",
-  "label": "pixelpay-hosted-charge.js:173 — PAYOUTS one-clock (advisor 12-08, NOTE-payouts-hosted-one-clock-reader-proof): the hosted create stores the request nowTs, never the server sentinel",
+  "label": "pixelpay-hosted-charge.js:170 — PAYOUTS one-clock (advisor 12-08/12-09, Codex #774 P2-2, NOTE-payouts-hosted-one-clock-reader-proof): the hosted create stores the clock sampled inside the create updater, never the server sentinel nor the request nowTs",
   "file": "pixelpay-hosted-charge.js",
-  "now": "\n        // ONE CLOCK (payouts, advisor 12-08; NOTE-payouts-hosted-created-at-two-clocks): a CONCRETE created_at — the request's nowTs — never the\n        // server sentinel: the SDK sends the raw node (the server would stamp ITS arrival time) but hands back the LOCAL estimate, which\n        // withCommittedCreatedAt freezes into the ledger snapshot. One number on both sides ⇒ order time = snapshot time = hosted_created_at.\n        return { ...pendingOrderRecord, created_at: now, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };\n",
+  "now": "\n        // ONE CLOCK (payouts, advisor 12-08/12-09; NOTE-payouts-hosted-created-at-two-clocks; Codex #774 P2-2): a CONCRETE created_at sampled\n        // HERE, inside the create updater — never the server sentinel (the SDK sends the raw node, the server would stamp ITS arrival time, but\n        // hands back the LOCAL estimate, which withCommittedCreatedAt freezes into the ledger snapshot) and never the request's nowTs (the awaited\n        // work before this CAS would move the ledger day / rate / payee). Every reader takes the COMMITTED value: the order's created_at = the\n        // frozen snapshot's = the attempt's hosted_created_at; the gap to the commit is this updater's own run.\n        return { ...pendingOrderRecord, created_at: clock(), active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };\n",
   "was": "\n        return { ...pendingOrderRecord, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };\n"
+ },
+ {
+  "layer": "payouts-oneclock",
+  "label": "pixelpay-hosted-charge.js:234 — PAYOUTS one-clock (Codex #774 P2-2): a create's attempt is timed by the COMMITTED order",
+  "file": "pixelpay-hosted-charge.js",
+  "now": "\n          hosted_created_at: decided.kind === 'create' ? committed.created_at : now,   // a create's attempt is timed by the COMMITTED order (one clock); install / recover / rotate: the attempt's own time\n",
+  "was": "\n          hosted_created_at: now,\n"
  },
  {
   "layer": "rtdb-gate",

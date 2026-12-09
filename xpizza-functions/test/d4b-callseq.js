@@ -38,7 +38,8 @@ async function scenarios({ hosted, direct, reserve, REDEMPTION_CONFIG_VERSION })
   const gen = () => ids(), tok = () => 'tok';
   const attCreated = { hosted_state: 'created', hosted_expires_at: NOW + 60000, hosted_checkout_url: 'https://pay/x', poll_token: 'pt' };
   const existing = (fp, extra = {}) => ({ orders: { o1: { ...ORDER, payment_fingerprint: fp, active_attempt_id: 'att_live', ...extra } }, payment_attempts: { att_live: attCreated } });
-  out.push(await run('hosted.acquire.create', {}, (db) => hosted.acquireHostedAttempt(db, 'o1', ORDER, FP, NOW, [], gen, tok)));
+  // the create's clock (Codex #774 P2-2: sampled inside the create updater) = the scenario NOW; every other argument its default (a base ignores it)
+  out.push(await run('hosted.acquire.create', {}, (db) => hosted.acquireHostedAttempt(db, 'o1', ORDER, FP, NOW, [], gen, tok, null, false, false, false, false, null, null, 0, false, null, null, () => NOW)));
   out.push(await run('hosted.acquire.reuse', existing(FP), (db) => hosted.acquireHostedAttempt(db, 'o1', ORDER, FP, NOW, [], gen, tok)));
   out.push(await run('hosted.acquire.conflict', existing(OTHER), (db) => hosted.acquireHostedAttempt(db, 'o1', ORDER, FP, NOW, [], gen, tok)));
   out.push(await run('hosted.acquire.no_fp_install', { orders: { o1: { ...ORDER } } }, (db) => hosted.acquireHostedAttempt(db, 'o1', ORDER, FP, NOW, [], gen, tok)));

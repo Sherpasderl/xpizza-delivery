@@ -141,7 +141,7 @@ const proj = async (id) => { const v = await read(`ledger/orders/${id}`); return
       // ledger_alloc in ONE write (one server timestamp). The hosted orders BELOW are SEEDED with one time on both sides — they do not exercise
       // the hosted writer. CORRECTED 12-08 (NOTE-payouts-hosted-created-at-two-clocks): the old premise («withCommittedCreatedAt: the committed
       // order's own value») held only on the emulator, where the SDK's local estimate and the server's arrival stamp coincide; in prod they
-      // differed by the trip. The hosted writer is now ONE clock (a concrete nowTs in the CAS) — LR-CREATED-AT-HOSTED-WRITER below runs it,
+      // differed by the trip. The hosted writer is now ONE clock (a literal sampled inside the create updater; r2, Codex #774) — LR-CREATED-AT-HOSTED-WRITER below runs it,
       // and the two-clock proof is ledger/ledger-s1-sites OC-TWO-CLOCKS (the honest model's localNow). The SDK writer: payments/sdk/d4-finish
       // SDK-D4-LEDGER-TIME-EQUIV.
     for (const id of IDS) {
@@ -154,19 +154,20 @@ const proj = async (id) => { const v = await read(`ledger/orders/${id}`); return
   ok('LR-CREATED-AT-EQUIV: for every real writer (cash, hosted) the frozen snapshot time equals the order\'s created_at, so the re-keyed rate and dates are unchanged');
 
   {   // LR-CREATED-AT-HOSTED-WRITER (C5, payouts one-clock fix 12-08): the REAL hosted acquire on the emulator (the real Firebase writer) — the
-      // order's stored created_at, the attempt's frozen snapshot time and hosted_created_at are ONE number, the request's nowTs
+      // order's stored created_at, the attempt's frozen snapshot time and hosted_created_at are ONE number, the clock sampled inside the create
+      // updater (r2, Codex #774 P2-2) — never the request's nowTs
     const HC = require('../pixelpay-hosted-charge');
-    const id = 'lr_oneclock'; const nowTs = NOW - DAY;
+    const id = 'lr_oneclock'; const nowTs = NOW - DAY; const T_C = nowTs + 10000;   // the updater runs 10 s after the request
     const pending = { order_id: id, restaurant_id: RID, order_type: 'delivery', payment_method: 'online', payment_status: 'pending', status: 'pending_payment', total: 299, total_cents: 29900,
       subtotal_cents: 25000, tax_cents: 0, customer_name: 'T', items_text: 'M', created_at: admin.database.ServerValue.TIMESTAMP };   // as chargeOnlineOrder's pendingOrderRecord
     const acq = await HC.acquireHostedAttempt(rtdb, id, pending, 'fp_oc', nowTs, [], () => 'a_lr_oneclock', () => 'tok', null, false, false, false, false, null, null, 0, false, null,
-      LA.snapshotOf({ ...CARD, ...pending, created_at: admin.database.ServerValue.TIMESTAMP }, APPMODE));
+      LA.snapshotOf({ ...CARD, ...pending, created_at: admin.database.ServerValue.TIMESTAMP }, APPMODE), () => T_C);
     assert.strictEqual(acq.outcome, 'claimed', `premise: the real acquire claimed (${JSON.stringify(acq)})`);
     const o = await read(`orders/${id}`); const att = await read('payment_attempts/a_lr_oneclock');
-    assert.deepStrictEqual([o.created_at, att.ledger.created_at, att.hosted_created_at], [nowTs, nowTs, nowTs], '🔴 LR-CREATED-AT-HOSTED-WRITER: one clock — order = snapshot = hosted_created_at = nowTs');   // kills_with: oc-sentinel
+    assert.deepStrictEqual([o.created_at, att.ledger.created_at, att.hosted_created_at], [T_C, T_C, T_C], '🔴 LR-CREATED-AT-HOSTED-WRITER: one clock — order = snapshot = hosted_created_at = the updater clock');   // kills_with: oc-sentinel
     await rtdb.ref(`orders/${id}`).remove(); await rtdb.ref('payment_attempts/a_lr_oneclock').remove();   // out of the later cells' worlds
   }
-  ok('LR-CREATED-AT-HOSTED-WRITER: the real hosted acquire on the emulator stores ONE time (order created_at = the frozen snapshot = hosted_created_at = the request nowTs)');
+  ok('LR-CREATED-AT-HOSTED-WRITER: the real hosted acquire on the emulator stores ONE time (order created_at = the frozen snapshot = hosted_created_at = the updater clock, not the request nowTs)');
 
   {   // LR-NOOP
     const before = await read('ledger/orders');

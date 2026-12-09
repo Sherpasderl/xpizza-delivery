@@ -42,7 +42,7 @@ const auth = (claims) => ({ verifyIdToken: async (t) => { if (!claims[t]) throw 
   await cell('AP-CASH: the codes on the order and the HN day index in ONE multi-path update; no codes ⇒ the update untouched', async (L) => {
     const u = { 'orders/o1': { status: 'new' } };
     AP.stampCash(u, 'o1', { audience_ids: IDS }, NOW);
-    assert.deepStrictEqual(u, { 'orders/o1': { status: 'new', audience_ids: IDS }, 'audience_ids_by_day/2026-11-16_o1': true }, `🔴 ${L}`);
+    assert.deepStrictEqual(u, { 'orders/o1': { status: 'new', audience_ids: IDS, audience_day: '2026-11-16' }, 'audience_ids_by_day/2026-11-16_o1': true }, `🔴 ${L}`);   // + the entry's day STORED with the codes (Codex #774 P2-1)
     const v = { 'orders/o2': { status: 'new' } }; const before = JSON.stringify(v);
     for (const dq of [null, {}, { audience_ids: null }, { audience_ids: { p: 'x', kv: 'v1' } }]) { AP.stampCash(v, 'o2', dq, NOW); assert.strictEqual(JSON.stringify(v), before, `${L}: ${JSON.stringify(dq)}`); }
   });
@@ -50,7 +50,7 @@ const auth = (claims) => ({ verifyIdToken: async (t) => { if (!claims[t]) throw 
     const fake = createFakeDb(); const order = []; const db = { ref: (p) => { const r = fake.ref(p); return { ...r, set: async (v) => { order.push(p); return r.set(v); } }; } };
     const rec = { status: 'pending_payment' };
     await AP.stampCard(db, rec, 'o3', { audience_ids: IDS }, NOW);
-    assert.deepStrictEqual([fake.get('audience_ids_by_day/2026-11-16_o3'), rec.audience_ids, order], [true, IDS, ['audience_ids_by_day/2026-11-16_o3']], `🔴 ${L}`);
+    assert.deepStrictEqual([fake.get('audience_ids_by_day/2026-11-16_o3'), rec.audience_ids, rec.audience_day, order], [true, IDS, '2026-11-16', ['audience_ids_by_day/2026-11-16_o3']], `🔴 ${L}`);   // + the entry's day on the record (Codex #774 P2-1)
     const r2 = { status: 'pending_payment' }; await AP.stampCard(db, r2, 'o4', {}, NOW);
     assert.deepStrictEqual([r2, fake.get('audience_ids_by_day/2026-11-16_o4')], [{ status: 'pending_payment' }, null], `${L}: no codes ⇒ nothing`);
   });
@@ -63,6 +63,15 @@ const auth = (claims) => ({ verifyIdToken: async (t) => { if (!claims[t]) throw 
     const fake = createFakeDb(); const rec = { status: 'pending_payment', created_at: created };
     await AP.stampCard({ ref: (p) => fake.ref(p) }, rec, 'o6', { audience_ids: IDS }, later);
     assert.strictEqual(fake.get('audience_ids_by_day/2026-11-16_o6'), true, `🔴 ${L}: card`);
+  });
+  await cell('AP-ENTRY (Codex #774 P2-1, advisor 12-09 option 4): a remover deletes the entry the codes were filed under — the STORED day, never one re-derived from created_at; a legacy order (no stored day) falls back to its created_at day — the ONE fallback', async (L) => {
+    const created = Date.UTC(2026, 10, 17, 6, 0, 0, 100);   // 17 Nov 00:00:00.100 HN
+    assert.strictEqual(AP.entryKey('o7', { audience_day: '2026-11-16', created_at: created }), '2026-11-16_o7', `🔴 ${L}: the stored day wins over created_at`);   // kills_with: oc-audience-derive
+    assert.strictEqual(AP.entryKey('o8', { created_at: created }), '2026-11-17_o8', `🔴 ${L}: legacy ⇒ the created_at day`);
+    for (const bad of [null, 5, '2026-11', '2026-11-16_x', '../a']) assert.strictEqual(AP.entryKey('o9', { audience_day: bad, created_at: created }), '2026-11-17_o9', `${L}: a malformed stored day ${JSON.stringify(bad)} ⇒ the legacy fallback`);
+    assert.strictEqual(AP.entryKey('o10', { audience_ids: IDS }), null, `${L}: neither ⇒ no entry path`);
+    const u = { 'orders/o11': { status: 'new' } }; AP.stampCash(u, 'o11', { audience_ids: IDS }, created);
+    assert.strictEqual(`audience_ids_by_day/${AP.entryKey('o11', u['orders/o11'])}`, Object.keys(u).find((k) => k.startsWith('audience_ids_by_day/')), `🔴 ${L}: the stamp and the remover name the SAME entry`);
   });
   FINISHED = true;
   if (fails.length) { console.log(`audience-place: ${fails.length} FAILED`); process.exit(1); }

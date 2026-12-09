@@ -55,8 +55,8 @@
    "portal-marketing": 56
   },
   "sendSites": 24,
-  "fieldsWritten": 129,
-  "opaqueWrites": 49,
+  "fieldsWritten": 130,
+  "opaqueWrites": 47,
   "opaque": 199,
   "projections": 167,
   "sentinel": 44,
@@ -19378,7 +19378,7 @@
   },
   {
    "id": "xpizza-functions/marketing/audience-writer.js#onOrderStatus#status#0",
-   "line": 70,
+   "line": 71,
    "kind": "destructure",
    "facts": [
     "STATUS",
@@ -19391,7 +19391,7 @@
   },
   {
    "id": "xpizza-functions/marketing/audience-writer.js#onOrderStatus#restaurant_id#0",
-   "line": 74,
+   "line": 75,
    "kind": "member",
    "facts": [
     "BRAND"
@@ -27096,7 +27096,7 @@
   },
   {
    "id": "xpizza-functions/pixelpay-hosted-charge.js#acquireHostedAttempt>anon#payment_status#0",
-   "line": 179,
+   "line": 181,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -27109,7 +27109,7 @@
   },
   {
    "id": "xpizza-functions/pixelpay-hosted-charge.js#acquireHostedAttempt#payment_status#3",
-   "line": 205,
+   "line": 207,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -27122,7 +27122,7 @@
   },
   {
    "id": "xpizza-functions/pixelpay-hosted-charge.js#acquireHostedAttempt#payment_status#4",
-   "line": 209,
+   "line": 211,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -27135,7 +27135,7 @@
   },
   {
    "id": "xpizza-functions/pixelpay-hosted-charge.js#acquireHostedAttempt>anon#total_cents#0",
-   "line": 235,
+   "line": 237,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -27147,7 +27147,7 @@
   },
   {
    "id": "xpizza-functions/pixelpay-hosted-charge.js#malformedBindingOf#payment_status#0",
-   "line": 277,
+   "line": 279,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -27160,7 +27160,7 @@
   },
   {
    "id": "xpizza-functions/pixelpay-hosted-charge.js#classifyFromOrder#payment_status#0",
-   "line": 286,
+   "line": 288,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -27173,7 +27173,7 @@
   },
   {
    "id": "xpizza-functions/pixelpay-hosted-charge.js#classifyFromOrder#payment_status#1",
-   "line": 289,
+   "line": 291,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -27186,7 +27186,7 @@
   },
   {
    "id": "xpizza-functions/pixelpay-hosted-charge.js#classifyFromOrder#status#0",
-   "line": 289,
+   "line": 291,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -68723,6 +68723,9 @@
    "key": "xpizza-functions/index.js#createOrderApp.all#audience_ids#update"
   },
   {
+   "key": "xpizza-functions/index.js#createOrderApp.all#audience_day#update"
+  },
+  {
    "key": "xpizza-functions/index.js#stampProvenance#quote#set"
   },
   {
@@ -69404,6 +69407,9 @@
    "key": "xpizza-functions/index.js#chargeOnlineApp.all#audience_ids#transaction-updater/via:acquireHostedAttempt"
   },
   {
+   "key": "xpizza-functions/index.js#chargeOnlineApp.all#audience_day#transaction-updater/via:acquireHostedAttempt"
+  },
+  {
    "key": "xpizza-functions/scheduled-release-core.js#finalizeRelease#control_held#update/via:rollbackClaim"
   },
   {
@@ -69498,6 +69504,10 @@
   {
    "field": "address_detected",
    "class": "fact"
+  },
+  {
+   "field": "audience_day",
+   "class": "pointer"
   },
   {
    "field": "audience_ids",
@@ -70050,14 +70060,6 @@
   {
    "file": "xpizza-functions/index.js",
    "fn": "createOrderApp.all",
-   "how": "computed-key-at-root",
-   "line": 1296,
-   "detail": "dayPath(orderId, updates[`orders/${orderId}`], nowMs)",
-   "resolved": []
-  },
-  {
-   "file": "xpizza-functions/index.js",
-   "fn": "createOrderApp.all",
    "how": "dynamic-field-segment",
    "line": 1346,
    "detail": "orders/*/[field]",
@@ -70071,14 +70073,6 @@
    "how": "computed-key-at-root",
    "line": 1346,
    "detail": "LA().allocPath(orderId)",
-   "resolved": []
-  },
-  {
-   "file": "xpizza-functions/index.js",
-   "fn": "createOrderApp.all",
-   "how": "computed-key-at-root",
-   "line": 1346,
-   "detail": "dayPath(orderId, updates[`orders/${orderId}`], nowMs)",
    "resolved": []
   },
   {

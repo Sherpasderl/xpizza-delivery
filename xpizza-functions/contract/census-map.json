@@ -1491,6 +1491,10 @@
    "class": "identity",
    "reason": "offer-audience (PLAN-5f-offer-audience r4.1 §2): the SIGNED brand-scoped identity codes { p?, e?, kv } (HMACs of the verified phone hash / verified email under the owner's AUDIENCE_KEY_V1 — no phone, email or uid) frozen on an audience-exposed app order at placement, read only by the fulfilment writer to set the brand's markers, and deleted by it (or by the 30-day deadline sweep / account deletion) — never shown, never a money fact"
   },
+  "audience_day": {
+   "class": "pointer",
+   "reason": "offer-audience deadline index (Codex #774 P2-1, advisor 12-09 option 4): the HN day (YYYY-MM-DD) of the audience_ids_by_day entry the order's frozen codes were filed under — stored by marketing/audience-place stampCash / stampCard in the SAME write as audience_ids, read only by the removers (entryKey) so the codes and their entry share ONE key whichever clock created_at uses; bookkeeping, never displayed as an order fact"
+  },
   "menu_version_id": {
    "class": "pointer",
    "reason": "S1d (PLAN-portal-item-edit r6 §2.5): the catalog version that priced the order — provenance bookkeeping beside the stored item keys, never displayed as an order fact"
@@ -2291,15 +2295,6 @@
    ],
    "reason": "offer-audience (PLAN-5f-offer-audience r4.1 §5): account deletion removes the frozen identity codes of every order in the deleted account's history — audienceIdsGone maps exactly `orders/<history id>/audience_ids` → null (its only producer, the history ids read before the same atomic update removes user_orders), so the only order field written is the audience_ids delete",
    "count": 1
-  },
-  {
-   "file": "xpizza-functions/index.js",
-   "fn": "createOrderApp.all",
-   "how": "computed-key-at-root",
-   "detail": "dayPath(orderId, updates[`orders/${orderId}`], nowMs)",
-   "fields": [],
-   "reason": "offer-audience (PLAN-5f-offer-audience r4.1 §5): marketing/audience-place stampCash adds `audience_ids_by_day/<HN YYYY-MM-DD>/<orderId> = true` (dayPath is the only producer) beside the order's frozen codes in the SAME multi-path update — the 30-day deadline index, never an /orders path, so no order field is written. Two sites: the held (cash) order and the fresh one",
-   "count": 2
   },
   {
    "file": "xpizza-functions/index.js",

@@ -47,8 +47,18 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "pixelpay-hosted-charge.js",
-  "now": "\n        // ONE CLOCK (payouts, advisor 12-08; NOTE-payouts-hosted-created-at-two-clocks): a CONCRETE created_at — the request's nowTs — never the\n        // server sentinel: the SDK sends the raw node (the server would stamp ITS arrival time) but hands back the LOCAL estimate, which\n        // withCommittedCreatedAt freezes into the ledger snapshot. One number on both sides ⇒ order time = snapshot time = hosted_created_at.\n        return { ...pendingOrderRecord, created_at: now, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };\n",
+  "now": "\nasync function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint, now, cartBlocked = [], genId = genAttemptId, genTok = genPollToken, canonicalFp = null, refuseFresh = false, controlRefuseFresh = false, menuRefuseFresh = false, choiceRefuseFresh = false, extrasRefuseFresh = null, textBinding = null, incomingTip = 0, payerRefuseFresh = false, reuseGuard = null, ledgerSnap = null, clock = Date.now) {\n",
+  "was": "\nasync function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint, now, cartBlocked = [], genId = genAttemptId, genTok = genPollToken, canonicalFp = null, refuseFresh = false, controlRefuseFresh = false, menuRefuseFresh = false, choiceRefuseFresh = false, extrasRefuseFresh = null, textBinding = null, incomingTip = 0, payerRefuseFresh = false, reuseGuard = null, ledgerSnap = null) {\n"
+ },
+ {
+  "file": "pixelpay-hosted-charge.js",
+  "now": "\n        // ONE CLOCK (payouts, advisor 12-08/12-09; NOTE-payouts-hosted-created-at-two-clocks; Codex #774 P2-2): a CONCRETE created_at sampled\n        // HERE, inside the create updater — never the server sentinel (the SDK sends the raw node, the server would stamp ITS arrival time, but\n        // hands back the LOCAL estimate, which withCommittedCreatedAt freezes into the ledger snapshot) and never the request's nowTs (the awaited\n        // work before this CAS would move the ledger day / rate / payee). Every reader takes the COMMITTED value: the order's created_at = the\n        // frozen snapshot's = the attempt's hosted_created_at; the gap to the commit is this updater's own run.\n        return { ...pendingOrderRecord, created_at: clock(), active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };\n",
   "was": "\n        return { ...pendingOrderRecord, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };\n"
+ },
+ {
+  "file": "pixelpay-hosted-charge.js",
+  "now": "\n          hosted_created_at: decided.kind === 'create' ? committed.created_at : now,   // a create's attempt is timed by the COMMITTED order (one clock); install / recover / rotate: the attempt's own time\n",
+  "was": "\n          hosted_created_at: now,\n"
  }
 ].map((h) => Object.freeze(h)));
 const FILES = Object.freeze(['index.js', 'pixelpay-hosted-charge.js']);

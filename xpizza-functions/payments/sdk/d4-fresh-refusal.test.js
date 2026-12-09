@@ -49,7 +49,7 @@ const ORDER = [
     const run = async (mod, flags, seeded) => {
       const db = makeHonestDb(seeded ? { orders: { tb_o1: { ...pending, payment_fingerprint: 'fp1' } } } : {}, { now: () => 5 });
       let k = 0; const genId = () => `aid${++k}`; const genTok = () => 'tok';
-      const out = await mod.acquireHostedAttempt(db, 'tb_o1', pending, 'fp1', 1000, flags.cartBlocked, genId, genTok, null, flags.refuseFresh, flags.controlRefuseFresh, flags.menuRefuseFresh, flags.choiceRefuseFresh, flags.extrasRefuseFresh, null, 0, flags.payerRefuseFresh);
+      const out = await mod.acquireHostedAttempt(db, 'tb_o1', pending, 'fp1', 1000, flags.cartBlocked, genId, genTok, null, flags.refuseFresh, flags.controlRefuseFresh, flags.menuRefuseFresh, flags.choiceRefuseFresh, flags.extrasRefuseFresh, null, 0, flags.payerRefuseFresh, null, null, () => 1000);   // the create's clock (Codex #774 P2-2) = the scenario's 1000; a base ignores it
       // #10 (pending-sweep, Codex #192 P2-2): the install CAS also stamps orders/{id}/active_attempt_at — the DECLARED delta vs the frozen base,
       // dropped through the one shared helper and COUNTED (pinned below: exactly the claimed installs)
       // payouts one-clock (12-09): a CREATE now stores the request now (1000) as created_at — the THIRD declared delta, through the SAME shared
