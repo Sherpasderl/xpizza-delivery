@@ -167,7 +167,10 @@ async function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint
       if (decided.kind === 'create') {
         if (cur !== null) return;                                       // exists → abort, re-decide
         if (!freshFp) return;                                           // A8a: an 'a8' fresh binding with no candidate → never a mixed record
-        return { ...pendingOrderRecord, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };
+        // ONE CLOCK (payouts, advisor 12-08; NOTE-payouts-hosted-created-at-two-clocks): a CONCRETE created_at — the request's nowTs — never the
+        // server sentinel: the SDK sends the raw node (the server would stamp ITS arrival time) but hands back the LOCAL estimate, which
+        // withCommittedCreatedAt freezes into the ledger snapshot. One number on both sides ⇒ order time = snapshot time = hosted_created_at.
+        return { ...pendingOrderRecord, created_at: now, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };
       }
       const c = cur || order; if (require('./payments/sdk/flow').isSdkOrder(c)) return;
       if (!c) return;

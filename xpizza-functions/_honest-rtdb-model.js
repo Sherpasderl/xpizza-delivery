@@ -15,7 +15,8 @@ const { withPath } = require('./test/_ref-path');
 //     including every entry of an update — changes nothing; update() refuses a non-object patch and overlapping paths;
 //     {'.sv':'timestamp'} resolves to now(), {'.sv':{increment:n}} to the previous numeric value + n (n when absent / not a number).
 // Optional hooks let a test interleave work deterministically: beforeRead(path, api), beforeTx(path, api),
-// beforeWrite(path, value, api); now() is the clock a {'.sv':'timestamp'} write resolves to.
+// beforeWrite(path, value, api); now() is the clock a {'.sv':'timestamp'} write resolves to; localNow() (optional) is the clock a TRANSACTION's
+// returned snapshot resolves its sentinels with — the SDK's local estimate, while the server stores now() (absent ⇒ the stored value).
 // NOT MODELLED (production does not write these — grep-checked 11-16, Codex #112 accepted residual): an overlap with the root ''
 // path, a//b path normalization, .priority / .value keys (the model is STRICTER there: refused), function values, more than 32
 // levels of nesting. Do not assume full SDK fidelity for them.
@@ -50,6 +51,8 @@ function resolveServerValues(v, now, prevAt = () => null, rel = '') {
   for (const [k, x] of Object.entries(v)) out[k] = resolveServerValues(x, now, prevAt, rel ? `${rel}/${k}` : k);
   return out;
 }
+// the value at a relative path inside a plain value (null when absent)
+function atRel(v, rel) { let n = v; for (const k of rel ? rel.split('/') : []) { if (n == null || typeof n !== 'object') return null; n = n[k]; } return n === undefined ? null : n; }
 function prune(v) {
   if (v === undefined || v === null) return null;
   if (typeof v !== 'object') return v;
@@ -141,7 +144,13 @@ function makeHonestDb(initial = {}, hooks = {}) {
           await Promise.resolve();                                 // a write may land while the function's result is in flight
           if (!same(getAt(p), seen)) { seen = getAt(p); nx = fn(sdkView(seen)); continue; }   // conflict → re-run
           validateKeys(nx, p || '/');                              // the ORIGINAL result, before it is reshaped
-          setAt(p, keyedLike(nx, seen));
+          const out = keyedLike(nx, seen);
+          setAt(p, out);
+          // TWO CLOCKS (payouts one-clock fix, 12-08): the SDK sends the UNRESOLVED node (the server stamps on arrival) and RETURNS it resolved
+          // LOCALLY — Date.now + .info/serverTimeOffset, before the trip (@firebase/database currentOutputSnapshotRaw / …Resolved). With a
+          // localNow hook the returned snapshot is that local resolution (an increment resolves against the value the function saw); without
+          // one, the stored value, exactly as before.
+          if (hooks.localNow) return { committed: true, snapshot: snap(prune(resolveServerValues(clone(out), hooks.localNow(), (rel) => atRel(seen, rel)))) };
           return { committed: true, snapshot: snap(getAt(p)) };
         }
         throw new Error(`transaction on ${p} did not converge`);

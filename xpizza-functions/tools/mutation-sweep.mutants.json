@@ -54091,5 +54091,57 @@
    "payouts/pagos-reads.test.js"
   ],
   "kills_with": "🔴 RS-MIXED: 200 — the split (sums AND row counts) holds"
+ },
+ {
+  "id": "oc-sentinel",
+  "slice": "payouts-oneclock",
+  "label": "the hosted create keeps the server sentinel (two clocks: server arrival stored, local estimate frozen)",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "return { ...pendingOrderRecord, created_at: now, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
+  "to": "return { ...pendingOrderRecord, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
+  "command": [
+   "node",
+   "ledger/ledger-s1-sites.test.js"
+  ],
+  "kills_with": "🔴 OC-TWO-CLOCKS: the order's stored time = the frozen snapshot time"
+ },
+ {
+  "id": "oc-second-clock",
+  "slice": "payouts-oneclock",
+  "label": "the hosted create reads a second clock instead of the request nowTs",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "return { ...pendingOrderRecord, created_at: now, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
+  "to": "return { ...pendingOrderRecord, created_at: Date.now(), active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
+  "command": [
+   "node",
+   "ledger/ledger-s1-sites.test.js"
+  ],
+  "kills_with": "🔴 OC-TWO-CLOCKS: ONE time"
+ },
+ {
+  "id": "oc-keep",
+  "slice": "payouts-oneclock",
+  "label": "a same-pointer recovery rewrites the order created_at",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "        return { ...c, active_attempt_at: now };   // Codex #198 P2-2",
+  "to": "        return { ...c, created_at: now, active_attempt_at: now };   // Codex #198 P2-2",
+  "command": [
+   "node",
+   "ledger/ledger-s1-sites.test.js"
+  ],
+  "kills_with": "🔴 OC-KEEP: recover"
+ },
+ {
+  "id": "oc-model-oneclock",
+  "slice": "payouts-oneclock",
+  "label": "the honest model returns the STORED value from a transaction (laxer than the SDK: hides two clocks)",
+  "file": "_honest-rtdb-model.js",
+  "from": "          if (hooks.localNow) return {",
+  "to": "          if (false) return {",
+  "command": [
+   "node",
+   "_honest-rtdb-model.test.js"
+  ],
+  "kills_with": "🔴 HRM-TWO-CLOCKS"
  }
 ]

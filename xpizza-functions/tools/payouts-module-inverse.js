@@ -6,6 +6,8 @@
 // already sees index.js without it through tools/post-asm11-layers (the payouts-s3 / payouts-s5 layers).
 // PAYOUTS S8b-L (3a): the four one-line swaps that hand snapshotOf the order's priced lines (cash held, cash ASAP, the SDK context, the hosted
 // claim) — `now` = the S8b-L line, `was` = the line before it (each line unique on disk)
+// PAYOUTS one-clock (3a, advisor 12-08): the hosted create's `created_at: now` swap in pixelpay-hosted-charge.js — the SAME swap as
+// tools/post-asm11-layers INNER «payouts-oneclock» (now = the one-clock lines, was = the line before it)
 const BASE = '7d63f41b3';
 const HUNKS = Object.freeze([
  {
@@ -42,9 +44,14 @@ const HUNKS = Object.freeze([
   "file": "index.js",
   "now": "\n      LA().snapshotOf(pendingOrderRecord, LA().modeOf({ body, clientHdr }), require('./ledger/alloc-lines').linesFor({ record: pendingOrderRecord, body, restaurantId, tables: pricingTables })),   // LEDGER S1: rides the exclusive payment_attempts claim (+ S8b-L lines)\n",
   "was": "\n      LA().snapshotOf(pendingOrderRecord, LA().modeOf({ body, clientHdr })),   // LEDGER S1: rides the exclusive payment_attempts claim\n"
+ },
+ {
+  "file": "pixelpay-hosted-charge.js",
+  "now": "\n        // ONE CLOCK (payouts, advisor 12-08; NOTE-payouts-hosted-created-at-two-clocks): a CONCRETE created_at — the request's nowTs — never the\n        // server sentinel: the SDK sends the raw node (the server would stamp ITS arrival time) but hands back the LOCAL estimate, which\n        // withCommittedCreatedAt freezes into the ledger snapshot. One number on both sides ⇒ order time = snapshot time = hosted_created_at.\n        return { ...pendingOrderRecord, created_at: now, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };\n",
+  "was": "\n        return { ...pendingOrderRecord, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };\n"
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(['index.js']);
+const FILES = Object.freeze(['index.js', 'pixelpay-hosted-charge.js']);
 function unapplyPayouts(file, src) {
   if (!FILES.includes(file)) return src;
   let out = src;

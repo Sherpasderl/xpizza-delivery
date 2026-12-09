@@ -266,6 +266,24 @@ async function snapshotOf(oid) {
   assert.ok(FACTURA_COMPARED >= 6, `non-vacuity: factura records were built and compared (${FACTURA_COMPARED})`);
   ok('paired non-interference (both brands): cash, card (issuance + confirm/materialize) and scheduled release differing ONLY in address_area → equal responses, totals / breakdown / payment + charge-input fingerprints / PixelPay amount, tasks, tracking, WhatsApp and factura; the only order diff is address_area; a cash retry with a changed area is the same idempotent answer and never rewrites it');
 
+  // ── OC (payouts one-clock fix, advisor 12-08) — C1 + C4 through the REAL handlers, both brands ──
+  // C1: the hosted create stores a CONCRETE created_at = the request's nowTs — the attempt's own hosted_created_at and the frozen ledger
+  // snapshot's created_at are that same number (before the fix the server stamped its ARRIVAL time, later than nowTs by the handler's own work).
+  // C4: the cash create is untouched — its order and ledger_alloc still share the one server timestamp of their single multi-path update.
+  for (const rid of ['x_pizza', 'la_musa']) {
+    const oc = `aa_oneclock_${rid}`;
+    assert.strictEqual((await send(rid, oc, 'online', {})).status, 200, `setup ${oc}`);
+    const o = (await getOrder(oc)).val();
+    const att = (await rtdb.ref(`payment_attempts/${o.active_attempt_id}`).get()).val();
+    assert.ok(Number.isSafeInteger(o.created_at) && att && Number.isSafeInteger(att.hosted_created_at) && att.ledger, `premise: ${rid} a claimed hosted attempt with its snapshot`);
+    assert.deepStrictEqual([o.created_at, att.ledger.created_at], [att.hosted_created_at, att.hosted_created_at], `🔴 OC-HANDLER: ${rid} — order time = snapshot time = the request's nowTs (hosted_created_at)`);   // kills_with: oc-sentinel
+    const cc = `aa_oneclock_cash_${rid}`;
+    assert.strictEqual((await send(rid, cc, 'cash', {})).status, 200, `setup ${cc}`);
+    const co = (await getOrder(cc)).val(); const alloc = (await rtdb.ref(`ledger_alloc/${cc}`).get()).val();
+    assert.ok(Number.isSafeInteger(co.created_at) && alloc && alloc.created_at === co.created_at, `🔴 OC-CASH-UNCHANGED: ${rid} — cash keeps its one server timestamp (order = ledger_alloc)`);
+  }
+  ok('one clock (both brands): the hosted create stores the request\'s nowTs as created_at = the attempt\'s hosted_created_at = the frozen snapshot time; the cash create is unchanged (order = ledger_alloc, one server stamp)');
+
   FINISHED = true;
   console.log(`\naddress-area(emulator): OK (${n})`);
   process.exit(0);
