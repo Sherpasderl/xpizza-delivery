@@ -50279,5 +50279,35 @@
   "kills_with": [
    "C4I-RELEASE: a Release build WITHOUT GoogleService-Info.plist fails"
   ]
+ },
+ {
+  "id": "c4i-17",
+  "slice": "c4ios",
+  "label": "the committed Package.swift points through a symlinked node_modules into another checkout",
+  "file": "../customer-app-native/ios/App/CapApp-SPM/Package.swift",
+  "from": "path: \"../../../node_modules/@capacitor/push-notifications\"",
+  "to": "path: \"../../../../../xpizza-capp-c4n/customer-app-native/node_modules/@capacitor/push-notifications\"",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COMMITTED: ios/App/CapApp-SPM/Package.swift = the real writers' bytes"
+  ]
+ },
+ {
+  "id": "c4i-18",
+  "slice": "c4ios",
+  "label": "a hand edit to the committed Info.plist (FCM auto-init turned on) drifts from what apply writes",
+  "file": "../customer-app-native/ios/App/App/Info.plist",
+  "from": "<key>FirebaseMessagingAutoInitEnabled</key>\n\t<false/>",
+  "to": "<key>FirebaseMessagingAutoInitEnabled</key>\n\t<true/>",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COMMITTED: ios/App/App/Info.plist = the real writers' bytes"
+  ]
  }
 ]

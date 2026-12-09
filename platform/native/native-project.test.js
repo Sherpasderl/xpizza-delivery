@@ -373,5 +373,28 @@ ok('C4I-GIT: google-services.json and GoogleService-Info.plist are gitignored (b
   } finally { fs.rmSync(dir3, { recursive: true, force: true }); }
 }
 ok('C-4 iOS: PUSH-GATE (Firebase only with its registration), the FCM hand-off (a String token to the pinned plugin), Info.plist (remote-notification, auto-init + swizzling off, the location string from one source), the push entitlement, project.pbxproj (every placed .swift compiled, the privacy manifest bundled, entitlements ×2, FirebaseMessaging 13.2.0 exact, the registration copied if present — Release FAILS without it, Debug tolerates; no dangling id); drift refused');
+{
+  // C4I-COMMITTED (advisor 12-08): the COMMITTED iOS project is exactly what the real writers produce — the pinned CLI's own `cap add ios`
+  // (run for real in a scratch copy of this project) and then apply() — file for file, byte for byte; git's own ignore rules drop the
+  // generated web copy. --preserve-symlinks: a symlinked node_modules resolves as the npm layout does (Package.swift's relative paths).
+  const cp = require('child_process'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'capp-iosproj-'));
+  try {
+    for (const f of ['package.json', 'capacitor.config.json']) fs.copyFileSync(path.join(P, f), path.join(d, f));
+    fs.symlinkSync(path.join(P, 'node_modules'), path.join(d, 'node_modules'));
+    fs.mkdirSync(path.join(d, cfg.webDir)); fs.writeFileSync(path.join(d, cfg.webDir, 'index.html'), '<!doctype html>');
+    const r = cp.spawnSync(process.execPath, ['--preserve-symlinks', '--preserve-symlinks-main', path.join(d, 'node_modules', '@capacitor', 'cli', 'bin', 'capacitor'), 'add', 'ios'], { cwd: d, encoding: 'utf8', env: { ...process.env, CI: '1' } });
+    assert.strictEqual(r.status, 0, `premise: the pinned CLI's \`cap add ios\` ran (${(r.stdout + r.stderr).slice(-400)})`);
+    A.apply(d, { appId: cfg.appId, appName: cfg.appName, android: false, ios: true, png: true });
+    const walk = (dir, out = []) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const q = path.join(dir, e.name); if (e.isDirectory()) walk(q, out); else out.push(path.relative(d, q)); } return out; };
+    const made = walk(path.join(d, 'ios')).map((f) => `customer-app-native/${f}`).sort();
+    const ignored = new Set(cp.spawnSync('git', ['check-ignore', '--no-index', '--stdin'], { cwd: ROOT, input: made.join('\n') + '\n', encoding: 'utf8' }).stdout.split('\n').filter(Boolean));
+    assert.ok(made.some((f) => ignored.has(f) && f.includes('/App/App/public/')), 'premise: the generated web copy is ignored by git\'s own rules');
+    const want = made.filter((f) => !ignored.has(f));
+    const committed = cp.spawnSync('git', ['ls-files', 'customer-app-native/ios'], { cwd: ROOT, encoding: 'utf8' }).stdout.split('\n').filter(Boolean).sort();
+    assert.deepStrictEqual(committed, want, '🔴 C4I-COMMITTED: the committed iOS project has exactly the files the real `cap add ios` + apply produce');
+    for (const f of want) assert.ok(fs.readFileSync(path.join(d, f.slice('customer-app-native/'.length))).equals(fs.readFileSync(path.join(ROOT, f))), `🔴 C4I-COMMITTED: ${f.slice('customer-app-native/'.length)} = the real writers' bytes`);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+}
+ok('C4I-COMMITTED: the committed iOS project = the pinned CLI\'s real `cap add ios` + apply, file for file and byte for byte (relative node_modules paths)');
 assert.deepStrictEqual(settingsReds, [], `🔴 SETTINGS: ${settingsReds.join(' | ')}`);
 console.log(`native-project: OK (${n})`);
