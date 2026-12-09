@@ -1133,3 +1133,25 @@ test('[REAL 1cb32bbd9] OWNER 12-08 option A: «Ver pedido» ONLY on a refund row
   assert.ok(r2, 'premise: the refund row is drawn');
   assert.equal(P2.btn('Ver pedido', r2), undefined, 'no order_ref ⇒ no «Ver pedido»');
 });
+
+test('[REAL 1cb32bbd9] Codex #768: «Ver pedido» → «Disputar cargo» → sent → back → back to the week RE-READS it (the row reads «En revisión», no «Disputar cargo»); plain back with no submit re-reads nothing', async () => {
+  const w = await WD.charge();
+  const P = await page({ srv: server(w) });
+  await P.signIn(); await P.open(); await toOrder(P, w);
+  const reads = P.n('getStatement').length;
+  P.host().querySelector('.back').click(); await settle(80);
+  assert.equal(P.n('getStatement').length, reads, 'plain back: zero re-reads');
+  P.btn('Ver pedido', refundRow(P)).click(); await settle(80);
+  const reads2 = P.n('getStatement').length;
+  P.btn('Disputar cargo').click(); await settle(60);
+  await pick(P, 'El pedido se entregó completo'); P.btn('Enviar disputa').click(); await settle(200);
+  assert.ok(P.text().includes('En revisión'), 'premise: the dispute was opened (its detail)');
+  P.host().querySelector('.back').click(); await settle(120);   // → frame 6 (re-read: the existing backTo)
+  P.host().querySelector('.back').click(); await settle(120);   // → the week
+  assert.equal(P.n('getStatement').length, reads2 + 1, 'a sent dispute makes the week re-read, once');
+  const row = refundRow(P);
+  assert.ok(row.textContent.includes('En revisión'), 'the week shows the dispute');
+  assert.equal(P.btn('Disputar cargo', row), undefined, 'never an obsolete «Disputar cargo»');
+  P.btn('Ver pedido', row).click(); await settle(80); P.host().querySelector('.back').click(); await settle(80);
+  assert.equal(P.n('getStatement').length, reads2 + 1, 'clean again: plain back re-reads nothing');
+});

@@ -36,7 +36,7 @@ const S = {
   brandId: null,         // the shell's selected brand: set at mount, and by reselect when the shell applies another brand in place (#758)
   payee: null,           // Codex #753 P2-2: the ONE payee whose brand_ids hold brandId (owner 12-08); 0 or 2+ ⇒ the no-access screen
   list: null, listAt: null, stale: false, listErr: false, more: false, older: [],
-  page: 'list', week: null, stmt: null, stmtErr: null, adjMore: [], carMore: [], ncMore: [], branch: null, orderFrom: 'branch', orders: null, ordersErr: null, doc: null, docView: null, docErr: null,
+  page: 'list', week: null, stmt: null, stmtDirty: false, stmtErr: null, adjMore: [], carMore: [], ncMore: [], branch: null, orderFrom: 'branch', orders: null, ordersErr: null, doc: null, docView: null, docErr: null,
   order: null,           // U2 frame 6: { o (the frame-3 row), body (getPagosOrder) | null, err }
   dsp: null,             // U2 frames 2–4: { ctx (the charge), mine (getDisputeMine) | null, err, form }
   took: new Map(),       // #753 P2-4: page key ⇒ the ONE request that owns it (a double click never asks or appends twice)
@@ -51,7 +51,7 @@ function cacheWipe(uid) { if (!uid) return; try { for (let i = sessionStorage.le
 
 // #753 P1: every in-memory figure, in ONE place — a denial, a sign-out and a new user all clear it (sessionStorage is cacheWipe's)
 function wipeMoney() {
-  Object.assign(S, { payee: null, list: null, listAt: null, stale: false, listErr: false, more: false, older: [], page: 'list', week: null, stmt: null, stmtErr: null,
+  Object.assign(S, { payee: null, list: null, listAt: null, stale: false, listErr: false, more: false, older: [], page: 'list', week: null, stmt: null, stmtDirty: false, stmtErr: null,
     adjMore: [], carMore: [], ncMore: [], branch: null, orderFrom: 'branch', orders: null, ordersErr: null, doc: null, docView: null, docErr: null, order: null, dsp: null, took: new Map() });
 }
 function reset() { S.gen += 1; S.access = null; wipeMoney(); }
@@ -126,7 +126,7 @@ async function loadOlder() {
   });
 }
 async function openWeek(w) {
-  S.page = w.held ? 'held' : 'week'; S.week = w; S.stmt = null; S.stmtErr = null; S.adjMore = []; S.carMore = []; S.ncMore = []; untake('part|');
+  S.page = w.held ? 'held' : 'week'; S.week = w; S.stmtDirty = false; S.stmt = null; S.stmtErr = null; S.adjMore = []; S.carMore = []; S.ncMore = []; untake('part|');
   paint();
   if (w.held) return;   // O-2: a held week never calls getStatement
   const ok = alive();
@@ -234,14 +234,16 @@ async function submitDispute() {
   const r = await safe(() => openDisputeRaw({ payeeId, weekId: ctx.weekId, chargeId: ctx.chargeId, reasonCode: c.body.reason_code, note: c.body.note || null, photoUploadId, token, assertLive }));
   if (!live()) return;
   const err = r && r.body && typeof r.body.error === 'string' ? r.body.error : null;
-  if (r && r.status === 200) return openView(ctx);
+  if (r && r.status === 200) { S.stmtDirty = true; return openView(ctx); }   // #768: the cached week is now obsolete
   if (r && r.status === 403) return loadAccess();
-  if (r && r.status === 409 && err === 'already_disputed') return openView(ctx);   // NEW COPY 3: no message, that dispute's detail
+  if (r && r.status === 409 && err === 'already_disputed') { S.stmtDirty = true; return openView(ctx); }   // NEW COPY 3: no message, that dispute's detail
   if (r && r.status === 409 && err === 'window_closed') return fail(['El plazo para disputar este cargo venció.', null]);
   if (r && r.status === 429) return fail(RATE_LIMITED);
   return fail(SEND_FAIL);
 }
 const go = (page) => { S.page = page; paint(); };
+// #768 (6c): back to the week is the cached statement, unless a dispute was sent since it was read ⇒ the existing load path re-reads it
+const toWeek = () => (S.stmtDirty ? openWeek(S.week) : go('week'));
 
 // ── drawing helpers ──────────────────────────────────────────────────────────────────────────────────────────────────────
 const chip = (tone, text, big = false) => el('span', `chip ${tone}${big ? ' big' : ''}`, text);
@@ -428,7 +430,7 @@ function frameWeek() {   // MK-5 frame 2
 function frameOrders() {   // MK-5 frame 3
   const w = P.weekRow(S.week, now()); const b = S.branch;
   const box = el('div');
-  box.append(back(`Semana ${w.range}`, () => go('week')));
+  box.append(back(`Semana ${w.range}`, toWeek));
   if (!S.orders) {
     box.append(top(`Pedidos · ${b.name}`));
     if (S.ordersErr) box.append(notice('cloud', 'No pudimos cargar los pedidos', 'Revisá tu conexión e intentá de nuevo.', [retryBtn(() => openBranch(b))]));
@@ -451,7 +453,7 @@ function frameOrders() {   // MK-5 frame 3
 function frameFactura() {   // MK-5 frame 4 (+ crop Sezq8Zm8: per-branch lines, no «Son:», no PDF until S8c)
   const w = P.weekRow(S.week, now());
   const box = el('div');
-  box.append(back(`Semana ${w.range}`, () => go('week')));
+  box.append(back(`Semana ${w.range}`, toWeek));
   const v = S.docView;
   if (!v) { box.append(top(S.doc && S.doc.doc_type === 'nc' ? 'Nota de crédito Sherpa' : 'Factura Sherpa'), S.docErr ? notice('cloud', 'No pudimos cargar el documento', 'Revisá tu conexión e intentá de nuevo.', [retryBtn(() => openDoc(S.doc))]) : el('div', 'skrow')); return box; }
   box.append(top(v.title, `La comisión de la semana ${w.range} y su ISV. Ya está descontada del pago: no tenés que pagarla aparte.`));
@@ -488,7 +490,7 @@ function disputeLn(a, dr, onDispute, onView, onOrder = null) {
 function frameOrder() {   // MK-6 frame 6 — the Pagos order detail (Q-A): food (sale week only), «Ajustes», «Detalle» = Pago (+ Entregado: G2)
   const o = S.order.o; const b = S.branch; const body = S.order.body;
   const box = el('div');
-  box.append(S.orderFrom === 'week' ? back(`Semana ${P.weekRow(S.week, now()).range}`, () => go('week')) : back(`Pedidos · ${b.name}`, () => go('orders')));
+  box.append(S.orderFrom === 'week' ? back(`Semana ${P.weekRow(S.week, now()).range}`, toWeek) : back(`Pedidos · ${b.name}`, () => go('orders')));
   const title = P.orderLabel(o.order_no) || 'Pedido';
   if (!body) {
     box.append(top(title));
