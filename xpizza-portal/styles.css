@@ -3311,6 +3311,9 @@
   .pg .dform{display:flex;flex-direction:column;gap:20px}
   .pg .dform .lbl{font-size:11px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:var(--mute2)}
   .pg .dform .lbl.note{display:block}
+  .pg .dform .phrow .act:disabled,.pg .dform .addph:has(input:disabled){opacity:.42;cursor:not-allowed}
+  .pg .dsent.wph{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:14px;align-items:start}
+  .pg .dsent .dthumb{display:block;width:64px;height:64px;border-radius:10px;object-fit:cover;border:1px solid var(--line);background:var(--card-2)}
   .pg .dform .dchoices{display:flex;flex-direction:column;gap:8px}
   .pg .dform .dchoices .optrow{margin:0}
   .pg .dform .lbl .dopt{text-transform:none;letter-spacing:0;font-weight:600;color:var(--mute2)}

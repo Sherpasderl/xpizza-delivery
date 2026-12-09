@@ -33,14 +33,32 @@ export async function callIn(w, fn, query, who) {
 // U2: the merchant's dispute cores (S10 payouts/dispute-core.js), with the SAME deps 3a's dispute.test.js gives them. GET reads the query;
 // POST sends it as the JSON body the endpoint checks key by key.
 const DCORE = { getDisputeMine: ['getDisputeMineCore', 'GET'], openDispute: ['openDisputeCore', 'POST'], disputePhotoStart: ['disputePhotoStartCore', 'POST'] };
-// the evidence store (3a's dispute.test.js stub shape). No photo is ever stored in these worlds. signPut answers the PATH-STYLE V4 URL
-// production's signer builds (dispute-photo.js: virtualHostedStyle false ⇒ storage.googleapis.com/{bucket}/{object}).
+// the evidence store: an IN-MEMORY bucket with production's adapter semantics (dispute-photo.js makeGcsStore: stat ⇒ { generation } | null,
+// read AT a generation, del with ifGenerationMatch ⇒ deleted | missing | mismatch). signPut answers the PATH-STYLE V4 URL production's
+// signer builds (virtualHostedStyle false ⇒ storage.googleapis.com/{bucket}/{object}). Codex #761-3: a photo the page PUTs is STORED, so
+// the REAL bind sniffs its REAL bytes — success is proven, not assumed. Cleared per charge world.
 export const BUCKET = 'xpizza-delivery.firebasestorage.app';
-export const STORE = { async stat() { return null; }, async read() { return null; }, async del() { return 'missing'; },
-  async signPut({ path }) { return `https://storage.googleapis.com/${BUCKET}/${path}?X-Goog-Signature=test`; },
-  async signGet({ path }) { return `https://storage.googleapis.com/${BUCKET}/${path}?X-Goog-Signature=get`; } };
+const OBJ = new Map(); const SIGNED = new Map(); let GEN = 0;
+export const STORE = {
+  async stat(path) { const o = OBJ.get(path); return o ? { generation: o.generation } : null; },
+  async read(path, generation) { const o = OBJ.get(path); return o && o.generation === generation ? Buffer.from(o.bytes) : null; },
+  async del(path, generation) { const o = OBJ.get(path); if (!o) return 'missing'; if (o.generation !== generation) return 'mismatch'; OBJ.delete(path); return 'deleted'; },
+  async signPut({ path, contentType, headers }) { SIGNED.set(path, { 'content-type': contentType, ...lower(headers) }); return `https://storage.googleapis.com/${BUCKET}/${path}?X-Goog-Signature=test`; },
+  async signGet({ path }) { return `https://storage.googleapis.com/${BUCKET}/${path}?X-Goog-Signature=get`; },
+  // the signed PUT landing, never laxer than GCS: only a URL this store signed; EVERY signed header sent with its signed value (else 403);
+  // x-goog-if-generation-match 0 = create-only (else 412) ⇒ the HTTP status
+  landPut(url, bytes, headers) {
+    const u = new URL(url); const pre = `/${BUCKET}/`;
+    if (u.host !== 'storage.googleapis.com' || !u.pathname.startsWith(pre)) return 404;
+    const path = decodeURIComponent(u.pathname.slice(pre.length)); const want = SIGNED.get(path); const got = lower(headers);
+    if (!want || Object.entries(want).some(([k, v]) => got[k] !== String(v))) return 403;
+    if (want['x-goog-if-generation-match'] === '0' && OBJ.has(path)) return 412;
+    OBJ.set(path, { generation: String(++GEN), bytes: Buffer.from(bytes) }); return 200;
+  },
+};
+function lower(h) { return Object.fromEntries(Object.entries(h || {}).map(([k, v]) => [k.toLowerCase(), String(v)])); }
 export const disputeDeps = (w, verifyIdToken = PW().verifyIdToken) => ({ db: w.db, verifyIdToken, now: () => w.c.t, serverClock: async () => () => w.c.t,
-  checkRateLimit: async () => ({ allowed: true }), store: STORE, log: { error() {} } });
+  checkRateLimit: async () => ({ allowed: w.rateLimited !== true }), store: STORE, log: { error() {} } });
 async function dCall(w, fn, query, who) {
   const [name, method] = DCORE[fn];
   const get = (h) => (String(h).toLowerCase() === 'authorization' && who ? `Bearer ${who}` : undefined);
@@ -70,6 +88,7 @@ export async function held() {
 // o.mixed (U1 frames 2/3, refund split): H2 is ALSO paid by hosted card inside W1, so W1 holds a sale AND the refund (a mixed week)
 // o.stamp false: no delivery attribution is written ⇒ the REAL §2.1 eligibility is 'review' (review_bound true, no 48 h clock)
 export async function charge(o = {}) {
+  OBJ.clear(); SIGNED.clear();   // #761-3: each charge world starts with an empty bucket
   const P = PW(); const { PAYEE, W, H, DAY, DRIVER } = P;
   const { writeDeliveryAttribution } = req()('./driver-attribution');
   const w = await P.world({ setup: async (db, c) => {
@@ -88,10 +107,20 @@ export async function charge(o = {}) {
   const chargeId = Object.keys(b.applications || {}).find((j) => b.applications[j].family === 'reversal' && b.applications[j].order_id === 'H1');
   assert.ok(chargeId, 'premise: the refund of H1 is a reversal in W1');
   // the REAL open by the owner (S10 openDisputeCore), for the «a dispute shows its state» cells
-  const open = async () => {
+  // o.photo: #761-3 — reserved by the REAL disputePhotoStart, REAL PNG bytes landed under its signed headers, bound by the REAL open
+  const open = async (o = {}) => {
     const DC = req()('./payouts/dispute-core');
-    const r = await DC.openDisputeCore(disputeDeps(w), { method: 'POST', body: { payee_id: PAYEE, week_id: W1, charge_id: chargeId, reason_code: 'delivered_complete' },
-      get: (h) => (String(h).toLowerCase() === 'authorization' ? 'Bearer ownerX1' : undefined) });
+    const get = (h) => (String(h).toLowerCase() === 'authorization' ? 'Bearer ownerX1' : undefined);
+    const ids = { payee_id: PAYEE, week_id: W1, charge_id: chargeId };
+    let photo = {};
+    if (o.photo) {
+      const bytes = Buffer.alloc(1200); Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]).copy(bytes);
+      const st = await DC.disputePhotoStartCore(disputeDeps(w), { method: 'POST', body: { ...ids, op_id: 'op_world_photo1', contentType: 'image/png', bytes: bytes.length }, get });
+      assert.equal(st.status, 200, `premise: photo reserved ${JSON.stringify(st.body)}`);
+      assert.equal(STORE.landPut(st.body.url, bytes, st.body.headers), 200, 'premise: the bytes landed');
+      photo = { photo_upload_id: st.body.upload_id };
+    }
+    const r = await DC.openDisputeCore(disputeDeps(w), { method: 'POST', body: { ...ids, reason_code: 'delivered_complete', ...(o.note ? { note: o.note } : {}), ...photo }, get });
     assert.equal(r.status, 200, `premise: opened ${JSON.stringify(r.body)}`);
     return r.body.dispute_id;
   };

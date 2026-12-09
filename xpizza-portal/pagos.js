@@ -184,7 +184,7 @@ async function openOrder(o) {
   paint();
 }
 function openForm(ctx) {
-  S.page = 'dform'; S.dsp = { ctx, mine: null, err: null, form: { reason: null, note: '', photo: null, photoErr: null, err: null, busy: false } }; paint();
+  S.page = 'dform'; S.dsp = { ctx, mine: null, err: null, form: { reason: null, note: '', photo: null, photoName: null, photoErr: null, err: null, busy: false } }; paint();
 }
 async function openView(ctx) {
   S.page = 'dview'; S.dsp = { ctx, mine: null, err: null, form: null }; paint();
@@ -195,37 +195,45 @@ async function openView(ctx) {
   paint();
 }
 // back to where the charge was opened, re-read (its row now carries the dispute's chip)
-const backTo = (ctx) => (ctx.origin === 'order' ? openOrder(S.order.o) : openWeek(S.week));
+// #761-2: leaving is a NEW generation — every continuation of the form's attempt (alive()) is dropped, in this one place
+const backTo = (ctx) => { S.gen += 1; return ctx.origin === 'order' ? openOrder(S.order.o) : openWeek(S.week); };
 const opId = () => { const a = new Uint8Array(12); globalThis.crypto.getRandomValues(a); return Array.from(a, (b) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[b & 63]).join(''); };
 const SEND_FAIL = ['No pudimos enviar tu disputa', 'Revisá tu conexión e intentá de nuevo.'];
 const PHOTO_FAIL = ['No pudimos subir la foto', 'Intentá de nuevo o enviá la disputa sin foto.'];
+const RATE_LIMITED = ['Hiciste muchos intentos seguidos. Probá de nuevo en unos minutos.', null];   // NEW COPY 4 (the start and the open share one bucket)
 // ONE submit at a time; the photo (if chosen) is uploaded first and nothing is opened without it
 async function submitDispute() {
   const d = S.dsp; const f = d && d.form;
   if (!f || f.busy || f.photoErr) return;
-  const c = D.formCheck({ reason: f.reason, note: f.note, photo: f.photo });
+  const file = f.photo;   // #761-1: THE file of this attempt (the picker and «Quitar» are off while busy)
+  const c = D.formCheck({ reason: f.reason, note: f.note, photo: file });
   if (!c.ok) return;
   f.busy = true; f.err = null; paint();
   const ok = alive(); const ctx = d.ctx; const payeeId = S.payee.payee_id;
+  const live = () => ok() && S.dsp === d;
+  // #761-2: checked right BEFORE each dispatch (after the token await; api.js rawCall) as well as after each answer
+  const assertLive = () => { if (!live()) throw new Error('abandoned'); };
   const fail = (msg) => { f.busy = false; f.err = msg; paint(); };
   let photoUploadId = null;
-  if (f.photo) {
-    const st = P.readState(await safe(() => disputePhotoStartRaw({ payeeId, weekId: ctx.weekId, chargeId: ctx.chargeId, opId: opId(), contentType: f.photo.type, bytes: f.photo.size, token })));
-    if (!ok() || S.dsp !== d) return;
+  if (file) {
+    const raw = await safe(() => disputePhotoStartRaw({ payeeId, weekId: ctx.weekId, chargeId: ctx.chargeId, opId: opId(), contentType: file.type, bytes: file.size, token, assertLive }));
+    if (!live()) return;
+    if (raw && raw.status === 429) return fail(RATE_LIMITED);   // #761-4: the shared bucket — never the upload advice
+    const st = P.readState(raw);
     if (st.kind === 'denied') return loadAccess();
     if (st.kind !== 'ok' || typeof st.body.upload_id !== 'string') return fail(PHOTO_FAIL);
-    try { await putSigned(st.body, f.photo, { prefix: 'disputes/' }); } catch (_) { if (ok() && S.dsp === d) fail(PHOTO_FAIL); return; }
-    if (!ok() || S.dsp !== d) return;
+    try { await putSigned(st.body, file, { prefix: 'disputes/' }); } catch (_) { if (live()) fail(PHOTO_FAIL); return; }
+    if (!live()) return;
     photoUploadId = st.body.upload_id;
   }
-  const r = await safe(() => openDisputeRaw({ payeeId, weekId: ctx.weekId, chargeId: ctx.chargeId, reasonCode: c.body.reason_code, note: c.body.note || null, photoUploadId, token }));
-  if (!ok() || S.dsp !== d) return;
+  const r = await safe(() => openDisputeRaw({ payeeId, weekId: ctx.weekId, chargeId: ctx.chargeId, reasonCode: c.body.reason_code, note: c.body.note || null, photoUploadId, token, assertLive }));
+  if (!live()) return;
   const err = r && r.body && typeof r.body.error === 'string' ? r.body.error : null;
   if (r && r.status === 200) return openView(ctx);
   if (r && r.status === 403) return loadAccess();
   if (r && r.status === 409 && err === 'already_disputed') return openView(ctx);   // NEW COPY 3: no message, that dispute's detail
   if (r && r.status === 409 && err === 'window_closed') return fail(['El plazo para disputar este cargo venció.', null]);
-  if (r && r.status === 429) return fail(['Hiciste muchos intentos seguidos. Probá de nuevo en unos minutos.', null]);
+  if (r && r.status === 429) return fail(RATE_LIMITED);
   return fail(SEND_FAIL);
 }
 const go = (page) => { S.page = page; paint(); };
@@ -541,15 +549,18 @@ function frameForm() {   // MK-6 frame 2 (crop)
   ta.addEventListener('input', () => { f.note = ta.value; sync(); });
   nt.append(noteLbl, ta);
   const ph = el('div', 'fld'); const pl = el('span', 'lbl', 'Foto'); pl.append(el('span', 'dopt', ' opcional, una')); ph.append(pl);
-  if (f.photo) {
-    const row = el('div', 'phrow'); row.append(el('span', 'phname', f.photo.name || 'Foto'), button('act', 'Quitar', () => { f.photo = null; f.photoErr = null; paint(); }));
+  if (f.photo || f.photoErr) {   // #761-5: a refused pick keeps its row, so «Quitar» clears it (the note stays)
+    const quitar = button('act', 'Quitar', () => { f.photo = null; f.photoErr = null; f.photoName = null; paint(); });
+    quitar.disabled = f.busy;   // #761-1: the attempt's photo cannot change under it
+    const row = el('div', 'phrow'); row.append(el('span', 'phname', f.photoName || 'Foto'), quitar);
     ph.append(row);
   } else {
     const add = el('label', 'btn addph'); const inp = el('input'); inp.type = 'file'; inp.accept = D.PHOTO_TYPES.join(',');
+    inp.disabled = f.busy;   // #761-1
     inp.addEventListener('change', () => {
       const file = inp.files && inp.files[0]; if (!file) return;
       const bad = !D.PHOTO_TYPES.includes(file.type) ? 'La foto tiene que ser JPG o PNG.' : !(file.size >= 1 && file.size <= D.PHOTO_MAX) ? 'La foto puede pesar hasta 10 MB.' : null;
-      f.photoErr = bad; f.photo = bad ? null : file; paint();
+      f.photoErr = bad; f.photo = bad ? null : file; f.photoName = file.name || null; paint();
     });
     add.append(inp, document.createTextNode('Agregar una foto'));
     const hint = el('div', 'phrow'); hint.append(add, el('span', 'dhint', 'JPG o PNG')); ph.append(hint);
@@ -591,9 +602,14 @@ function frameDispute() {   // MK-6 frames 3, 4a–c (crop)
     }
   }
   const sent = card('Lo que enviaste');
-  if (sc.sent.reason) sent.append(el('p', 'dreason', sc.sent.reason));
-  if (sc.sent.note) sent.append(el('p', 'dnote', sc.sent.note));
-  if (sc.sent.line) sent.append(el('span', 'ls', sc.sent.line));
+  const thumb = mine.photo && typeof mine.photo.url === 'string' ? mine.photo.url : null;   // #761-3: getDisputeMine's signed thumb (CSP: disputes/ only)
+  const sv = el('div', `dsent${thumb ? ' wph' : ''}`); const tx = el('div');
+  if (sc.sent.reason) tx.append(el('p', 'dreason', sc.sent.reason));
+  if (sc.sent.note) tx.append(el('p', 'dnote', sc.sent.note));
+  if (sc.sent.line) tx.append(el('span', 'ls', sc.sent.line));
+  sv.append(tx);
+  if (thumb) { const im = el('img', 'dthumb'); im.src = thumb; im.alt = 'Foto adjunta'; sv.append(im); }
+  sent.append(sv);
   L.append(sent);
   R.append(orderCard(ctx));
   cols.append(L, R); box.append(cols);

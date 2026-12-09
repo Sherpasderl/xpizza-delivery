@@ -53,7 +53,7 @@ function server(w) {
 async function loadAll({ live = true } = {}) {
   const tag = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
   const auth = join(DIR, `__pg-auth-stub.${tag}.mjs`);
-  writeFileSync(auth, 'export const token = async () => { if (globalThis.__pgTokenFail) throw new Error(\"auth/network-request-failed\"); return \"TK-test\"; };\nexport const login = async () => {};\nexport const logout = async () => {};\nexport const watchAuth = () => {};\nexport const authErrorMessage = () => "";\n');
+  writeFileSync(auth, 'export const token = async () => { if (globalThis.__pgTokenHold) await globalThis.__pgTokenHold; if (globalThis.__pgTokenFail) throw new Error(\"auth/network-request-failed\"); return \"TK-test\"; };\nexport const login = async () => {};\nexport const logout = async () => {};\nexport const watchAuth = () => {};\nexport const authErrorMessage = () => "";\n');
   const tmp = (n) => join(DIR, `__pg-under-test.${n}.${tag}.mjs`);
   const url = (n) => `./__pg-under-test.${n}.${tag}.mjs`;
   const files = [auth], mods = {};
@@ -95,7 +95,13 @@ async function page({ srv, uid = 'ownerX1', role = 'owner', live = true, cache =
   // U2: the signed PUT (api.js putSigned, XMLHttpRequest for progress) — recorded; srv.put 'fail' ⇒ a network error
   globalThis.XMLHttpRequest = class { constructor() { this.upload = {}; this.status = 0; this.h = {}; }
     open(m, u) { this.m = m; this.u = u; } setRequestHeader(k, v) { this.h[k] = v; } abort() { if (this.onabort) this.onabort(); }
-    send(body) { srv.puts.push({ method: this.m, url: this.u, headers: this.h, size: body && body.size }); setTimeout(() => { if (srv.put === 'fail') this.onerror(); else { this.status = 200; this.onload(); } }, 0); } };
+    // #761-3: the bytes LAND in the world's bucket (WD.STORE.landPut: GCS's signed-header + create-only rules), so the REAL bind reads them
+    send(body) {
+      srv.puts.push({ method: this.m, url: this.u, headers: this.h, size: body && body.size, name: body && body.name, type: body && body.type });
+      const fr = new w.FileReader();
+      fr.onload = () => { if (srv.put === 'fail') return this.onerror(); this.status = WD.STORE.landPut(this.u, Buffer.from(fr.result), this.h); this.onload(); };
+      fr.readAsArrayBuffer(body);
+    } };
   const calls = installFetch(async (fn, query) => {
     if (fn === 'getMyBranches') return discover ? discover.fresh : okJson(E1(role, brand));
     if (fn === 'getBranchAvailability') return okJson({ branches: [] });
@@ -117,7 +123,7 @@ async function page({ srv, uid = 'ownerX1', role = 'owner', live = true, cache =
 }
 
 const realNow = Date.now;
-afterEach(() => { Date.now = realNow; globalThis.__pgTokenFail = false; });
+afterEach(() => { Date.now = realNow; globalThis.__pgTokenFail = false; globalThis.__pgTokenHold = null; });
 
 // ── DARK ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 test('DARK: the shipped pagos.js never offers «Pagos» (PAGOS_LIVE false) — an owner signed in sees no nav item and nothing is fetched', async () => {
@@ -711,6 +717,9 @@ const pick = async (P, text) => { const r = radio(P, text); r.checked = true; r.
 const typeNote = async (P, v) => { const t = P.host().querySelector('textarea'); t.value = v; t.dispatchEvent(new P.w.Event('input', { bubbles: true })); await settle(10); };
 const choose = async (P, file) => { const i = P.host().querySelector('input[type=file]'); Object.defineProperty(i, 'files', { value: [file], configurable: true }); i.dispatchEvent(new P.w.Event('change', { bubbles: true })); await settle(10); };
 const fileOf = (P, type, size) => new P.w.File([new Uint8Array(size)], 'f', { type });
+// #761: a REAL image — its magic bytes (photos/sniff.js) then padding — so the REAL bind accepts it
+const MAGIC = { 'image/png': [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], 'image/jpeg': [0xFF, 0xD8, 0xFF] };
+const imgOf = (P, type, size, name) => { const b = new Uint8Array(size); b.set(MAGIC[type]); return new P.w.File([b], name, { type }); };
 const send = () => lastPage.btn('Enviar disputa');
 
 test('[S10 REAL] U2 frame 6 (the REFUND week): an order row opens the Pagos order detail (getPagosOrder) — «Pedido #N», NO «Total de comida» (the refund is not food: advisor 12-08), the refund row with MK-6\'s line + «Disputar cargo», «Detalle» = Pago only (Entregado waits for G2)', async () => {
@@ -803,8 +812,8 @@ test('[S10 REAL] U2 photo: start (the REAL disputePhotoStart) ⇒ the signed PUT
   const P = await page({ srv });
   await P.signIn(); await P.open(); await toForm(P, w);
   await pick(P, 'El pedido se entregó completo');
-  await choose(P, fileOf(P, 'image/png', 1200));
-  send().click(); await settle(150);
+  await choose(P, imgOf(P, 'image/png', 1200, 'pedido.png'));
+  send().click(); await settle(200);
   const st = P.n('disputePhotoStart');
   assert.equal(st.length, 1);
   assert.deepEqual([st[0].body.contentType, st[0].body.bytes], ['image/png', 1200]);
@@ -815,6 +824,14 @@ test('[S10 REAL] U2 photo: start (the REAL disputePhotoStart) ⇒ the signed PUT
   assert.equal(srv.puts[0].size, 1200);
   const op = P.n('openDispute');
   assert.equal(op.length, 1); assert.equal(typeof op[0].body.photo_upload_id, 'string');
+  // #761-3: the REAL bind read the stored bytes ⇒ getDisputeMine answers mine.photo ⇒ «Lo que enviaste» shows its thumbnail (MK-6)
+  const mine = P.n('getDisputeMine'); assert.ok(mine.length >= 1, 'premise: the detail was read');
+  const sent = [...P.host().querySelectorAll('.pgcard')].find((c) => c.querySelector('h3') && c.querySelector('h3').textContent === 'Lo que enviaste');
+  assert.ok(sent, 'premise: «Lo que enviaste»');
+  const img = sent.querySelector('img.dthumb');
+  assert.ok(img, 'the sent photo is drawn in «Lo que enviaste»');
+  assert.match(img.getAttribute('src'), new RegExp(`^https://storage\\.googleapis\\.com/${WD.BUCKET.replace(/\./g, '\\.')}/disputes/[^?]+\\?X-Goog-Signature=get$`), 'the REAL signed thumb');
+  assert.equal(img.getAttribute('alt'), 'Foto adjunta');
 });
 
 test('[S10 REAL] U2 photo picked: a type or size the server refuses is refused on pick, with MK-6 words (never looser, never stricter)', async () => {
@@ -825,6 +842,8 @@ test('[S10 REAL] U2 photo picked: a type or size the server refuses is refused o
   await choose(P, fileOf(P, 'image/gif', 10));
   assert.ok(P.text().includes('La foto tiene que ser JPG o PNG.'));
   assert.equal(send().disabled, true);
+  assert.ok(P.btn('Quitar'), '#761-5: a refused pick offers «Quitar»');
+  P.btn('Quitar').click(); await settle(10);   // #761-5: the rejected pick is cleared with the existing «Quitar»
   await choose(P, fileOf(P, 'image/webp', 10));
   assert.ok(!P.text().includes('La foto tiene que ser'), 'webp: accepted silently, as the server does');
   assert.equal(send().disabled, false);
@@ -964,4 +983,116 @@ test('[S10 REAL] U2 frame 6 (the SALE week): «Total de comida» = the order\'s 
   assert.ok(food, '«Total de comida»');
   assert.equal(food.querySelector('.lv').textContent, L300);
   assert.ok(!h3s(P.host()).includes('Ajustes'), 'no adjustments ⇒ no card');
+});
+
+// ── Codex #761 ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+const sendBusy = async (P) => { send().click(); await settle(40); };
+test('[S10 REAL] #761-1: the chosen photo is FROZEN for the attempt — «Quitar» is off while sending, the PUT carries the file that was chosen', async () => {
+  const w = await WD.charge();
+  const srv = server(w);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await pick(P, 'El pedido se entregó completo');
+  await choose(P, imgOf(P, 'image/jpeg', 900, 'a.jpg'));
+  srv.fault.disputePhotoStart = 'hold';
+  await sendBusy(P);
+  assert.equal(P.btn('Quitar').disabled, true, '«Quitar» is off while the attempt runs');
+  P.btn('Quitar').click(); await settle(10);
+  const inp = P.host().querySelector('input[type=file]');
+  if (inp) await choose(P, imgOf(P, 'image/png', 700, 'b.png'));   // what Codex did: swap the JPEG for a PNG mid-attempt
+  assert.equal(P.host().querySelector('.phname').textContent, 'a.jpg', 'the chosen photo stays while sending');
+  srv.release(); await settle(250);
+  assert.deepEqual(srv.puts.map((p) => [p.name, p.type, p.size]), [['a.jpg', 'image/jpeg', 900]], 'the PUT sends the file the upload was reserved for');
+  const img = P.host().querySelector('img.dthumb');
+  assert.ok(img, 'and the REAL bind accepted it (no photo_missing)');
+});
+
+test('[S10 REAL] #761-1: no photo chosen, sending — the picker is off too (nothing can be attached to an attempt already on its way)', async () => {
+  const w = await WD.charge();
+  const srv = server(w);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await pick(P, 'El pedido se entregó completo');
+  srv.fault.openDispute = 'hold';
+  await sendBusy(P);
+  assert.equal(P.host().querySelector('input[type=file]').disabled, true, 'the picker is off while sending');
+  srv.release(); await settle(120);
+});
+
+test('[S10 REAL] #761-2: «Cancelar» while the photo is on its way ABANDONS the attempt — no PUT, no dispute, the week stays', async () => {
+  const w = await WD.charge();
+  const srv = server(w);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await pick(P, 'El pedido se entregó completo');
+  await choose(P, imgOf(P, 'image/png', 400, 'p.png'));
+  srv.fault.disputePhotoStart = 'hold';
+  await sendBusy(P);
+  P.btn('Cancelar').click(); await settle(80);
+  assert.equal(P.host().querySelector('h1').textContent, `Semana ${rangeOf(w.W1)}`, 'premise: back on the week');
+  srv.release(); await settle(250);
+  assert.equal(srv.puts.length, 0, 'nothing uploaded for an abandoned form');
+  assert.equal(P.n('openDispute').length, 0, 'no dispute opened behind the merchant\'s back');
+  assert.equal(P.host().querySelector('h1').textContent, `Semana ${rangeOf(w.W1)}`, 'never navigated into a detail');
+});
+
+test('[S10 REAL] #761-2: leaving Pagos while the token is pending — the POST is never sent (assertLive right before dispatch)', async () => {
+  const w = await WD.charge();
+  const srv = server(w);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await pick(P, 'El pedido se entregó completo');
+  let rel; globalThis.__pgTokenHold = new Promise((r) => { rel = r; });
+  send().click(); await settle(20);
+  P.mods.shell.goto('menu'); await settle(20);
+  assert.equal(P.reg().mounted, false, 'premise: Pagos left');
+  globalThis.__pgTokenHold = null; rel(); await settle(120);
+  assert.equal(P.n('openDispute').length, 0, 'no dispute is sent once the merchant left');
+});
+
+test('[S10 REAL] #761-2: leaving Pagos while the token is pending, WITH a photo — not even the photo start is sent', async () => {
+  const w = await WD.charge();
+  const srv = server(w);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await pick(P, 'El pedido se entregó completo');
+  await choose(P, imgOf(P, 'image/png', 300, 'p.png'));
+  let rel; globalThis.__pgTokenHold = new Promise((r) => { rel = r; });
+  send().click(); await settle(20);
+  P.mods.shell.goto('menu'); await settle(20);
+  globalThis.__pgTokenHold = null; rel(); await settle(150);
+  assert.equal(P.n('disputePhotoStart').length, 0, 'no upload is reserved once the merchant left');
+  assert.equal(srv.puts.length + P.n('openDispute').length, 0);
+});
+
+test('[S10 REAL] #761-4: the photo start is rate limited (the REAL shared bucket, 429) — approved copy 4, nothing uploaded or opened', async () => {
+  const w = await WD.charge();
+  const srv = server(w);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await pick(P, 'El pedido se entregó completo');
+  await choose(P, imgOf(P, 'image/png', 300, 'p.png'));
+  w.rateLimited = true;
+  send().click(); await settle(150);
+  assert.equal(P.n('disputePhotoStart').length, 1, 'premise: the REAL core answered');
+  assert.ok(P.text().includes('Hiciste muchos intentos seguidos. Probá de nuevo en unos minutos.'), 'copy 4');
+  assert.ok(!P.text().includes('No pudimos subir la foto'), 'never the upload-failure advice');
+  assert.equal(srv.puts.length, 0); assert.equal(P.n('openDispute').length, 0);
+});
+
+test('[S10 REAL] #761-5: a photo refused on pick (too big) — «Quitar» clears it, the note is KEPT, and the dispute can go without a photo', async () => {
+  const w = await WD.charge();
+  const srv = server(w);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await toForm(P, w);
+  await pick(P, 'Otro');
+  const ta = P.host().querySelector('textarea'); ta.value = 'Salió completo y revisado.'; ta.dispatchEvent(new P.w.Event('input', { bubbles: true })); await settle(10);
+  await choose(P, fileOf(P, 'image/jpeg', 10485761));
+  assert.ok(P.text().includes('La foto puede pesar hasta 10 MB.'));
+  assert.equal(send().disabled, true);
+  assert.ok(P.btn('Quitar'), 'a clear action for the refused photo');
+  P.btn('Quitar').click(); await settle(10);
+  assert.ok(!P.text().includes('La foto puede pesar hasta 10 MB.'), 'the refusal is cleared');
+  assert.equal(P.host().querySelector('textarea').value, 'Salió completo y revisado.', 'the note is kept');
+  assert.equal(send().disabled, false, 'it can be sent without a photo');
 });

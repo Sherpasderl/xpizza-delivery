@@ -262,8 +262,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "544bdaff9aa3d208b59e190afafdfa24ed6840cc77f8ec86fda4c085fca6f948",
-   "bytes": 322759
+   "sha256": "0f8c1770f1c86cf2c621044b4a0dd97863c398ca06c8cddab3637c6e3c6a8b14",
+   "bytes": 323111
   }
  },
  "diff_aid": {
@@ -6521,6 +6521,12 @@
     ".pg .doc .ds",
     "color",
     "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .dsent .dthumb",
+    "background",
+    "var(--card-2)"
    ],
    [
     "",
