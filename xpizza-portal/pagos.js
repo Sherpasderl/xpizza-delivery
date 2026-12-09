@@ -201,7 +201,8 @@ async function openView(ctx) {
 }
 // back to where the charge was opened, re-read (its row now carries the dispute's chip)
 // #761-2: leaving is a NEW generation — every continuation of the form's attempt (alive()) is dropped, in this one place
-const backTo = (ctx) => { S.gen += 1; return ctx.origin === 'order' ? openOrder(S.order.o) : openWeek(S.week); };
+// #769: the week origin goes through toWeek (#768) — a re-read only when a dispute was sent since the week was read
+const backTo = (ctx) => { S.gen += 1; return ctx.origin === 'order' ? openOrder(S.order.o) : toWeek(); };
 const opId = () => { const a = new Uint8Array(12); globalThis.crypto.getRandomValues(a); return Array.from(a, (b) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[b & 63]).join(''); };
 const SEND_FAIL = ['No pudimos enviar tu disputa', 'Revisá tu conexión e intentá de nuevo.'];
 const PHOTO_FAIL = ['No pudimos subir la foto', 'Intentá de nuevo o enviá la disputa sin foto.'];

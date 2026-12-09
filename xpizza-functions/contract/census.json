@@ -61475,7 +61475,7 @@
   },
   {
    "id": "xpizza-portal/pagos.js#submitDispute#status#0",
-   "line": 226,
+   "line": 227,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -61488,19 +61488,6 @@
   },
   {
    "id": "xpizza-portal/pagos.js#submitDispute#status#1",
-   "line": 237,
-   "kind": "member",
-   "facts": [
-    "STATUS",
-    "PAYLIFE",
-    "ACCT",
-    "FACTELIG"
-   ],
-   "rule": "page-fn",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-portal/pagos.js#submitDispute#status#2",
    "line": 238,
    "kind": "member",
    "facts": [
@@ -61513,7 +61500,7 @@
    "exempt": true
   },
   {
-   "id": "xpizza-portal/pagos.js#submitDispute#status#3",
+   "id": "xpizza-portal/pagos.js#submitDispute#status#2",
    "line": 239,
    "kind": "member",
    "facts": [
@@ -61526,7 +61513,7 @@
    "exempt": true
   },
   {
-   "id": "xpizza-portal/pagos.js#submitDispute#status#4",
+   "id": "xpizza-portal/pagos.js#submitDispute#status#3",
    "line": 240,
    "kind": "member",
    "facts": [
@@ -61539,7 +61526,7 @@
    "exempt": true
   },
   {
-   "id": "xpizza-portal/pagos.js#submitDispute#status#5",
+   "id": "xpizza-portal/pagos.js#submitDispute#status#4",
    "line": 241,
    "kind": "member",
    "facts": [
@@ -61552,8 +61539,21 @@
    "exempt": true
   },
   {
+   "id": "xpizza-portal/pagos.js#submitDispute#status#5",
+   "line": 242,
+   "kind": "member",
+   "facts": [
+    "STATUS",
+    "PAYLIFE",
+    "ACCT",
+    "FACTELIG"
+   ],
+   "rule": "page-fn",
+   "exempt": true
+  },
+  {
    "id": "xpizza-portal/pagos.js#frameWeek#total#0",
-   "line": 369,
+   "line": 370,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -61565,7 +61565,7 @@
   },
   {
    "id": "xpizza-portal/pagos.js#frameWeek#total#1",
-   "line": 369,
+   "line": 370,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -61577,7 +61577,7 @@
   },
   {
    "id": "xpizza-portal/pagos.js#frameWeek#delivered_at#0",
-   "line": 381,
+   "line": 382,
    "kind": "member",
    "facts": [
     "DRIVER",
@@ -61588,7 +61588,7 @@
   },
   {
    "id": "xpizza-portal/pagos.js#frameWeek#total#2",
-   "line": 409,
+   "line": 410,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -61600,7 +61600,7 @@
   },
   {
    "id": "xpizza-portal/pagos.js#frameWeek#total#3",
-   "line": 409,
+   "line": 410,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -61612,7 +61612,7 @@
   },
   {
    "id": "xpizza-portal/pagos.js#frameWeek#total#4",
-   "line": 409,
+   "line": 410,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -61624,7 +61624,7 @@
   },
   {
    "id": "xpizza-portal/pagos.js#frameFactura#total#0",
-   "line": 468,
+   "line": 469,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -66331,7 +66331,7 @@
    "file": "xpizza-portal/pagos.js",
    "alias": "deliveredAt",
    "field": "delivered_at",
-   "line": 381,
+   "line": 382,
    "round": 1
   },
   {

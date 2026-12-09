@@ -1155,3 +1155,16 @@ test('[REAL 1cb32bbd9] Codex #768: «Ver pedido» → «Disputar cargo» → sen
   P.btn('Ver pedido', row).click(); await settle(80); P.host().querySelector('.back').click(); await settle(80);
   assert.equal(P.n('getStatement').length, reads2 + 1, 'clean again: plain back re-reads nothing');
 });
+
+test('[REAL 1cb32bbd9] Codex #769: week → «Disputar cargo» → back without sending ⇒ the cached week, ZERO re-reads (a sent one re-reads: #768)', async () => {
+  const w = await WD.charge();
+  const P = await page({ srv: server(w) });
+  await P.signIn(); await P.open(); await weekOf1(P, w);
+  const reads = P.n('getStatement').length;
+  P.btn('Disputar cargo', refundRow(P)).click(); await settle(60);
+  assert.ok(P.btn('Enviar disputa'), 'premise: the form, opened from the week');
+  P.host().querySelector('.back').click(); await settle(80);
+  assert.ok(cardNamed(P, 'Resumen'), 'back is the week');
+  assert.equal(P.n('getStatement').length, reads, 'plain cancel from the week: zero re-reads');
+  assert.ok(P.btn('Disputar cargo', refundRow(P)), 'the row is unchanged (nothing was sent)');
+});
