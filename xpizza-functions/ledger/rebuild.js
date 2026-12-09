@@ -104,7 +104,10 @@ async function frozenSnapshotOf(db, leaf, orderId) {
   const sdkLedger = flow === 'sdk_auth_v1' ? await leaf(`payment_sdk/${orderId}/ledger`) : null;
   if (sdkLedger) return snapshotOf(null, { ledger: sdkLedger }, null, {});
   const aid = await leaf(`orders/${orderId}/active_attempt_id`);
-  const actLedger = typeof aid === 'string' && aid ? await leaf(`payment_attempts/${aid}/ledger`) : null;
+  // Codex #766 P2-1: the pointer is editable — the seal sees ONLY attempts whose order_id is this order (attemptsOf), so the active
+  // attempt is accepted only when its own order_id leaf names this order; else fall through, as the seal does
+  const bound = typeof aid === 'string' && aid ? (await leaf(`payment_attempts/${aid}/order_id`)) === orderId : false;
+  const actLedger = bound ? await leaf(`payment_attempts/${aid}/ledger`) : null;
   if (actLedger) return snapshotOf(null, null, { active_attempt_id: aid }, { [aid]: { ledger: actLedger } });
   return snapshotOf(null, null, { active_attempt_id: aid }, await attemptsOf(db, orderId));
 }

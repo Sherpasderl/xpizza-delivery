@@ -1189,6 +1189,23 @@ test('U2-TOTAL-STEP4 (field 4, advisor 12-08): the active pointer names NO attem
   assert.strictEqual(po.body.total_cents, foodPartsX(viaSeal.alloc).total, '🔴 U2-TOTAL-STEP4: parity with the seal');
 });
 
+test('U2-TOTAL-FOREIGN (field 4, Codex #766 P2-1): the editable active pointer names ANOTHER order\'s real attempt ⇒ never that attempt\'s money: the seal only sees attempts whose order_id is this order, so the adapter falls through to the same bounded query and parity holds', async () => {
+  const w = await dworld();
+  const foreign = w.db.getAt('orders/H2/active_attempt_id');
+  assert.ok(typeof foreign === 'string' && w.db.getAt(`payment_attempts/${foreign}/ledger`) && w.db.getAt(`payment_attempts/${foreign}/order_id`) === 'H2', 'premise: H2\'s real attempt, with its ledger');
+  const ownSnap = (await RBX.readSources(w.db, 'H1')).alloc; const own = foodPartsX(ownSnap).total;
+  assert.notDeepStrictEqual(w.db.getAt(`payment_attempts/${foreign}/ledger`), ownSnap, 'premise: H2\'s attempt is a DIFFERENT snapshot (its own created_at)');
+  w.db.setAt('orders/H1/active_attempt_id', foreign);   // a dispatcher may write the order (rules: orders/$order_id .write)
+  const viaSeal = await RBX.readSources(w.db, 'H1');
+  assert.deepStrictEqual(viaSeal.alloc, ownSnap, 'premise: the seal ignores the foreign pointer');
+  const leafMap = new Map(); const leaf = (p) => { if (!leafMap.has(p)) leafMap.set(p, Promise.resolve(w.db.getAt(p))); return leafMap.get(p); };
+  assert.deepStrictEqual(await RBX.frozenSnapshotOf(w.db, leaf, 'H1'), viaSeal.alloc, '🔴 U2-TOTAL-FOREIGN: the adapter\'s snapshot = the seal\'s, never the other order\'s attempt');   // kills_with: u2-total-no-bind
+  w.reads.length = 0;
+  const po = await pagosOrder(w);
+  assert.strictEqual(po.body.total_cents, own, '🔴 U2-TOTAL-FOREIGN: the served total = the seal\'s');
+  assert.ok(w.reads.includes('payment_attempts'), '🔴 U2-TOTAL-FOREIGN: the bounded query ran (the seal\'s step 4)');
+});
+
 test('U2-DISPUTE-TIMES (fields 6 + 7): charge.dispute carries opened_at and decide_by FROM THE RECORD — ok ⇒ opened_at + 48 h; review open ⇒ null; an SLA move to review ⇒ null, opened_at kept; a repaired open ⇒ repair + 48 h; no added read', async () => {
   const served = async (w, order = 'H1') => { const r = (await stmtRows(w)).find((x) => x.charge && x.charge.charge_id === w.chargeOf(order)); return r.charge.dispute; };
   const w = await dworld({ cancels: ['H2'] }); admins(w.db);

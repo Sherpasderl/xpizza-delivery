@@ -53212,8 +53212,8 @@
   "slice": "payouts-s10",
   "label": "the admin note in the merchant read",
   "file": "payouts/dispute-core.js",
-  "from": "code: isObj(d.decision) && typeof d.decision.code === 'string' ? d.decision.code : null, photo });",
-  "to": "code: isObj(d.decision) && typeof d.decision.code === 'string' ? d.decision.code : null, photo, admin_note: isObj(d.decision) ? d.decision.note : null });",
+  "from": "code: isObj(d.decision) && typeof d.decision.code === 'string' ? d.decision.code : null, photo,",
+  "to": "code: isObj(d.decision) && typeof d.decision.code === 'string' ? d.decision.code : null, photo, admin_note: isObj(d.decision) ? d.decision.note : null,",
   "command": [
    "node",
    "--test",
@@ -53866,5 +53866,230 @@
    "payouts/dispute.test.js"
   ],
   "kills_with": "🔴 INCOMPLETE-IN-QUEUE: in the review queue, not decidable yet"
+ },
+ {
+  "id": "u2-reason-none",
+  "slice": "payouts-u2",
+  "label": "no committed ticket reads as a reason",
+  "file": "payouts/pagos-core.js",
+  "from": "  if (!ids.length) return null;",
+  "to": "  if (!ids.length) return 'other';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-REASON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-REASON: no ticket ⇒ null"
+ },
+ {
+  "id": "u2-reason-last",
+  "slice": "payouts-u2",
+  "label": "the newest ticket wins, not the oldest",
+  "file": "payouts/pagos-core.js",
+  "from": "  const r = await leaf(`support_tickets/${ids[0]}/reason`);",
+  "to": "  const r = await leaf(`support_tickets/${ids[ids.length - 1]}/reason`);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-REASON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-REASON: the oldest id wins"
+ },
+ {
+  "id": "u2-reason-unknown-null",
+  "slice": "payouts-u2",
+  "label": "an unknown ticket code reads as no reason",
+  "file": "payouts/pagos-core.js",
+  "from": "  return ST.REASONS.has(r) ? r : 'other';",
+  "to": "  return ST.REASONS.has(r) ? r : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-REASON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-REASON: an unknown code ⇒ other"
+ },
+ {
+  "id": "u2-reason-on-rows",
+  "slice": "payouts-u2",
+  "label": "the customer reason leaks onto the statement rows",
+  "file": "payouts/pagos-core.js",
+  "from": "const charge = await chargeField(db, payee, b, rids, entry, a, now);",
+  "to": "const charge = await chargeField(db, payee, b, rids, entry, a, now, { leaf, reason: true });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-REASON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-REASON: never on the statement rows"
+ },
+ {
+  "id": "u2-delivered-off",
+  "slice": "payouts-u2",
+  "label": "getPagosOrder drops delivered_at",
+  "file": "payouts/pagos-core.js",
+  "from": "delivered_at: charged ? await deliveredAtOf(leaf, ref) : null,",
+  "to": "delivered_at: null,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-DELIVERED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-DELIVERED: getPagosOrder with a charge"
+ },
+ {
+  "id": "u2-delivered-every-row",
+  "slice": "payouts-u2",
+  "label": "every statement row reads delivered_at, charged or not",
+  "file": "payouts/pagos-core.js",
+  "from": "delivered_at: charge ? await deliveredAtOf(leaf, a.order_id) : null };",
+  "to": "delivered_at: await deliveredAtOf(leaf, a.order_id) };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-ROW-READS",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": "🔴 U2-ROW-READS: zero order_timelines reads"
+ },
+ {
+  "id": "u2-role-null",
+  "slice": "payouts-u2",
+  "label": "getDisputeMine drops opened_role",
+  "file": "payouts/dispute-core.js",
+  "from": "    opened_role: d.opened_role === 'owner' || d.opened_role === 'manager' ? d.opened_role : null,",
+  "to": "    opened_role: null,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-ROLE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-ROLE"
+ },
+ {
+  "id": "u2-total-orders",
+  "slice": "payouts-u2",
+  "label": "the frozen total read from the editable orders/{id}/total",
+  "file": "payouts/pagos-core.js",
+  "from": "  const snap = await RB.frozenSnapshotOf(db, leaf, orderId);\n  const t = snap ? foodParts(snap).total : null;",
+  "to": "  const t = await leaf(`orders/${orderId}/total`);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-TOTAL \\(field 4\\)",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-TOTAL: parity with the seal"
+ },
+ {
+  "id": "u2-total-skip4",
+  "slice": "payouts-u2",
+  "label": "the adapter skips the seal's step 4 (deduped attempts)",
+  "file": "ledger/rebuild.js",
+  "from": "  return snapshotOf(null, null, { active_attempt_id: aid }, await attemptsOf(db, orderId));",
+  "to": "  return null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-TOTAL-STEP4",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-TOTAL-STEP4: the attempts query ran"
+ },
+ {
+  "id": "u2-total-no-bind",
+  "slice": "payouts-u2",
+  "label": "the active attempt accepted without its order binding (Codex #766 P2-1)",
+  "file": "ledger/rebuild.js",
+  "from": "  const actLedger = bound ? await leaf(`payment_attempts/${aid}/ledger`) : null;",
+  "to": "  const actLedger = typeof aid === 'string' && aid ? await leaf(`payment_attempts/${aid}/ledger`) : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-TOTAL-FOREIGN",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-TOTAL-FOREIGN: the adapter's snapshot = the seal's"
+ },
+ {
+  "id": "u2-decide-computed",
+  "slice": "payouts-u2",
+  "label": "decide_by computed from opened_at instead of the record",
+  "file": "payouts/pagos-core.js",
+  "from": "decide_by: intOrNull(d.decide_by),",
+  "to": "decide_by: intOrNull(d.opened_at) === null ? null : d.opened_at + 48 * 3600000,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-DISPUTE-TIMES",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-DISPUTE-TIMES: a review open ⇒ null"
+ },
+ {
+  "id": "u2-decide-raw",
+  "slice": "payouts-u2",
+  "label": "decide_by served unchecked from the record",
+  "file": "payouts/pagos-core.js",
+  "from": "decide_by: intOrNull(d.decide_by),",
+  "to": "decide_by: d.decide_by,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-DISPUTE-TIMES",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-DISPUTE-TIMES"
+ },
+ {
+  "id": "u2-opened-at-off",
+  "slice": "payouts-u2",
+  "label": "charge.dispute drops opened_at",
+  "file": "payouts/pagos-core.js",
+  "from": "opened_at: intOrNull(d.opened_at),",
+  "to": "opened_at: null,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-DISPUTE-TIMES",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-DISPUTE-TIMES: ok ⇒ opened_at + 48 h"
+ },
+ {
+  "id": "u2-count-all",
+  "slice": "payouts-u2",
+  "label": "other_adjustments_count counts every row",
+  "file": "payouts/pagos-core.js",
+  "from": "other_adjustments_count: sp.otherRows,",
+  "to": "other_adjustments_count: adj.length,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RS-MIXED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": "🔴 RS-MIXED: other_adjustments_count = the non-refund rows"
+ },
+ {
+  "id": "u2-count-all-split",
+  "slice": "payouts-u2",
+  "label": "the split counts every row as other (the row-count guard)",
+  "file": "payouts/pagos-core.js",
+  "from": "else { other += v; otherRows += 1; } }",
+  "to": "else { other += v; } otherRows += 1; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RS-MIXED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": "🔴 RS-MIXED: 200 — the split (sums AND row counts) holds"
  }
 ]
