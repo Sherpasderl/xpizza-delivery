@@ -53013,6 +53013,21 @@
   "kills_with": "🔴 GATE-BYTE-EQUAL"
  },
  {
+  "id": "asm18-gate-01",
+  "slice": "payouts-s10",
+  "label": "asm18 §2a: disputes bind a SECOND gate object (not the ONE access/platform-admin export)",
+  "file": "payouts/dispute-core.js",
+  "from": "const GATE = require('../access/platform-admin');   // asm18 (PLAN-asm18 §2a): the ONE Sherpa-admin gate (G6 S1); S10's lib/platform-admin-gate.js copy is retired",
+  "to": "const GATE = { admit: async (deps, req) => require('../access/platform-admin').admit(deps, req) };   // asm18 (PLAN-asm18 §2a): the ONE Sherpa-admin gate (G6 S1); S10's lib/platform-admin-gate.js copy is retired",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GATE-SHARED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 GATE-SHARED (disputes bind the ONE gate)"
+ },
+ {
   "id": "s10-19",
   "slice": "payouts-s10",
   "label": "SLA `recognized_at` = run time",
