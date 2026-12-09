@@ -51,8 +51,8 @@ const BASE = 'e6ba1065e5e7987200f7d3b842033f3256b29127';
 // CAPP_TIP → 150f49a75: the g6-12 cell recut (test-only, advisor 11-27), a capp commit after the launch stack's pin.
 // CAPP_TIP → 33453b67e: the asm15 capp union (2e, advisor 11-30): dead-API a095c2321 + paypend 7cf944522 + desk-edit 668a56dc0, all cut from
 // f6bdcab49, merged on the dead-API line (its first parent), so the lane line stays capp's own; asm15 then takes this union as one member.
-// CAPP_TIP → 334478db9: C-4 iOS item 2 (the committed iOS project + C4I-COMMITTED), a capp commit after the pin.
-const CAPP_TIP = '334478db97d4f16915186c67948bc311d352ae1d';
+// CAPP_TIP → 453ae0c52: O-8, the owner's iOS location sentence (12-09), a capp commit after the pin.
+const CAPP_TIP = '453ae0c52d2fd7643dfc1b8ef73ef22a18d2a6e6';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
