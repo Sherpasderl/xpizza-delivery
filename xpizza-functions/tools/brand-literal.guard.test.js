@@ -158,7 +158,7 @@ const VENDOR = 'platform/native/vendor/';
   ok(`V every vendored native template is scanned (${real.length} in the tree, none unscanned)`);
 }
 {
-  const T = `${VENDOR}capacitor-templates/8.4.0/`;
+  const T = `${VENDOR}capacitor-templates/${JSON.parse(fs.readFileSync(path.join(ROOT, VENDOR, 'capacitor-templates.lock.json'), 'utf8')).version}/`;
   // ZERO tolerance (Codex #787, advisor 12-09; rule 1): the baseline holds NO native-template entry, and no entry can allow a native hit
   const nativeKeys = [...base.values()].filter((e) => C.NATIVE_RE.test(e.file)).map((e) => `${e.file} ${e.kind}`);
   assert.deepStrictEqual(nativeKeys, [], '🔴 the baseline carries a native-template entry (a native file never carries a brand: zero tolerance)');
@@ -200,7 +200,7 @@ const VENDOR = 'platform/native/vendor/';
 // V (Codex #788): the infra exclusions are masked on the WHOLE native text before it is windowed — the platform's project id across any
 //   window edge (offsets 240–310 span the 250 start and the 300 end) adds nothing; a real rid at the same offsets is still caught
 {
-  const F = `${VENDOR}capacitor-templates/8.4.0/ios/ZzEdge.swift`; const fill = (k) => 'q'.repeat(k);
+  const F = `${VENDOR}capacitor-templates/${JSON.parse(fs.readFileSync(path.join(ROOT, VENDOR, 'capacitor-templates.lock.json'), 'utf8')).version}/ios/ZzEdge.swift`; const fill = (k) => 'q'.repeat(k);
   const leaks = []; const missed = [];
   for (let at = 240; at <= 310; at++) {
     const infra = G.rowsOfFile(F, `${fill(at)}xpizza-delivery${fill(400)}\n`, match);

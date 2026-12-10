@@ -25,15 +25,18 @@ exists so that can't happen.
 
 ## The native projects (BUILD-ORDER-capp-launch C-4)
 
-- `android/` was created by `npx cap add android` (Capacitor 8.4.0) and is committed; its build output is ignored. JAVA_HOME =
+- `android/` was created by `npx cap add android` (Capacitor 8.4.0; byte-identical under 8.6.3, whose Android template is unchanged) and is committed; its build output is ignored. JAVA_HOME =
   Android Studio's bundled JBR, set per shell (no system install).
-- `ios/` was created by `npx cap add ios` (Capacitor 8.4.0, its Swift Package Manager template; no CocoaPods) + apply-native-assets.js,
+- `ios/` was created by `npx cap add ios` (Capacitor 8.6.3, its Swift Package Manager template; no CocoaPods) + apply-native-assets.js,
   and is committed; its build output and the copied web app are ignored. A guard (native-project C4I-COMMITTED) re-runs the pinned
   CLI's real `cap add ios` + apply in a scratch copy: the committed project must equal it file for file. To regenerate, run the CLI
   with `NODE_OPTIONS=--preserve-symlinks` when node_modules is a symlink (Package.swift then keeps its `../../../node_modules` paths).
   apply-native-assets.js adds everything to the Xcode project itself (no Xcode step): `ThemedBridgeViewController.swift` (Sources),
   `PrivacyInfo.xcprivacy` (Resources; the Apple privacy manifest for Preferences, UserDefaults CA92.1, an N6 gate in the RELEASE
   archive), `App.entitlements` (aps-environment), Firebase Messaging (firebase-ios-sdk EXACT 13.2.0), push in the background modes.
+- iOS lifecycle: UIScene (iOS 27 refuses to launch an app without it). Capacitor 8.6.3's template carries the scene manifest and
+  `SceneDelegate.swift` (URL opens / user activities → plugins via SceneDelegateProxy); apply-native-assets.js makes its bridge
+  `ThemedBridgeViewController`, and our AppDelegate hands every scene session to it. Push registration stays on the AppDelegate.
 - iOS push: Firebase starts only when `GoogleService-Info.plist` (O-4, never committed) is in `ios/App/App/`; a build step copies it
   into the app. A Debug build without it runs (push registration then fails closed); a Release build without it FAILS.
 - Plugins (exact pins): Preferences, StatusBar, Browser (the shell's ONE `openDocument` = the in-app browser sheet) and
@@ -47,7 +50,7 @@ Every frame before the JS runs is a native resource. Right after `npx cap add an
     CHROME=/path/to/chrome node platform/native/render-brand-assets.mjs   # the brand PNGs (Chrome slot) — apply refuses without them
     node platform/native/apply-native-assets.js
 
-It writes (sources in `native-assets/`; patches anchored on Capacitor 8.4.0's own template text, vendored + hashed in
+It writes (sources in `native-assets/`; patches anchored on Capacitor's own template text — ONE vendored version (8.6.3), hashed in
 `platform/native/vendor/capacitor-templates/` — a drifted template is refused):
 
 - Android: `colors.xml` / `bools.xml` (values + values-night: `page_bg` = capp.css `--page-bg`, `splash_bg` = Celeste / Noche, the

@@ -3,11 +3,14 @@ import Capacitor
 import FirebaseCore
 import FirebaseMessaging
 
-// C-4 iOS (PLAN-capp-push-r1 §1 / §Q6): Capacitor 8.4.0's AppDelegate + the documented «Push with Firebase» hand-off, so iOS registers an
+// C-4 iOS (PLAN-capp-push-r1 §1 / §Q6): Capacitor 8.6.3's AppDelegate + the documented «Push with Firebase» hand-off, so iOS registers an
 // FCM token (one sender serves both platforms). platform/native/apply-native-assets.js puts this file in place of the template's.
 // PUSH-GATE (≡ Android's, Codex #596 P2-1): Firebase exists ONLY when the app bundles its registration (GoogleService-Info.plist, owner
 // O-4, never in git) — without it Firebase's configure aborts at launch, so it is never called and a registration fails closed.
 // FCM auto-init and Firebase's AppDelegate swizzling are off (Info.plist): only the plugin's register() leads to a token.
+// UIScene (advisor 12-09; iOS 27 refuses an app without it): as in the 8.6.3 template, every scene session goes to SceneDelegate, which
+// forwards URL opens / user activities to plugins (SceneDelegateProxy) — the AppDelegate's open-url / continue methods are never called
+// under scenes, so they are gone. Push registration stays here (UIApplication-level, unchanged by scenes).
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
@@ -39,12 +42,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func applicationWillTerminate(_ application: UIApplication) {
     }
 
-    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
-        return ApplicationDelegateProxy.shared.application(app, open: url, options: options)
-    }
-
-    func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
-        return ApplicationDelegateProxy.shared.application(application, continue: userActivity, restorationHandler: restorationHandler)
+    func application(_ application: UIApplication,
+                     configurationForConnecting connectingSceneSession: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let config = UISceneConfiguration(name: "Default Configuration",
+                                          sessionRole: connectingSceneSession.role)
+        config.delegateClass = SceneDelegate.self
+        return config
     }
 
     // the APNs token → Messaging → the FCM token, posted as a String (the pinned plugin reports it as its «registration»)

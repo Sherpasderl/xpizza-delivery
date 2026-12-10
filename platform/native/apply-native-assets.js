@@ -1,7 +1,7 @@
 'use strict';
 // PLAN-capp-dark-mode §4 (APPROVED) — the native resources every pre-JS frame needs, applied ONCE onto the projects `npx cap add`
 // generates (the slot that waits for the owner bundle id). The sources live in customer-app-native/native-assets/; the edits are
-// exact anchors on Capacitor 8.4.0's own template text (vendored + hashed in vendor/capacitor-templates/).
+// exact anchors on Capacitor's own template text (the ONE vendored version, vendor/capacitor-templates.lock.json, hashed).
 // ALL-OR-NOTHING (Codex dark r1 #3/#4): every destination is PREFLIGHTED before any byte is written — a file this step edits or
 // replaces must be EXACTLY the template's bytes or this step's own applied bytes (anything else = drift ⇒ refused, nothing written);
 // a file `cap add` does not create must be absent or already ours; every destination resolves (realpath) INSIDE the native project
@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..'), PROJ = path.join(ROOT, 'customer-app-native'), SRC = path.join(PROJ, 'native-assets');
-const BRAND = path.join(SRC, 'brand'), TPL = path.join(__dirname, 'vendor', 'capacitor-templates', '8.4.0');
+const BRAND = path.join(SRC, 'brand'), TPL = path.join(__dirname, 'vendor', 'capacitor-templates', require('./vendor/capacitor-templates.lock.json').version);
 const fail = (m) => { const e = new Error(`apply-native-assets: ${m}`); e.code = 'refused'; throw e; };
 const tpl = (f) => fs.readFileSync(path.join(TPL, f), 'utf8');
 const once = (src, anchor, repl, what) => {
@@ -49,6 +49,11 @@ const generatedMainActivity = (appId) => tpl('android/MainActivity.java').replac
 function patchStoryboard(xml) {
   return once(xml, 'customClass="CAPBridgeViewController" customModule="Capacitor"', 'customClass="ThemedBridgeViewController" customModule="App" customModuleProvider="target"', 'Main.storyboard bridge controller');
 }
+// UIScene (advisor 12-09): the template's SceneDelegate builds the scene's window with the STOCK bridge controller — ours instead (the
+// storyboard's edit above stays: UISceneStoryboardFile is Main)
+function patchSceneDelegate(swift) {
+  return once(swift, 'window?.rootViewController = CAPBridgeViewController()', 'window?.rootViewController = ThemedBridgeViewController()', 'SceneDelegate bridge controller');
+}
 const hexRgb = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3));
 function patchLaunchScreen(xml) {
   const [r, g, b] = hexRgb(require('./brand-assets.js').COLORS.splash_background);
@@ -80,13 +85,13 @@ const patchManifest = (xml) => once(xml, '        android:theme="@style/AppTheme
 const patchExampleTest = (appId) => (java) => once(java, 'assertEquals("com.getcapacitor.app", appContext.getPackageName());', `assertEquals("${validAppId(appId)}", appContext.getPackageName());`, 'ExampleInstrumentedTest.java');
 const ICON_DENSITIES = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi'];   // the template's lower densities (xxxhdpi is replaced, not removed)
 const APP_ICONS = [['AppIcon-1024.png', 'ios-icon-1024.png', null], ['AppIcon-dark-1024.png', 'ios-icon-dark-1024.png', 'dark'], ['AppIcon-tinted-1024.png', 'ios-icon-tinted-1024.png', 'tinted']];
-// ── C-4 iOS (advisor GO 12-08, PLAN-capp-push-r1 §1/§Q6): the project `cap add ios` generates (Capacitor 8.4.0's SPM template) made
+// ── C-4 iOS (advisor GO 12-08, PLAN-capp-push-r1 §1/§Q6): the project `cap add ios` generates (Capacitor's SPM template) made
 // whole — every file this step places is compiled / bundled, the push entitlement, FirebaseMessaging for the FCM hand-off (CapApp-SPM's
 // Package.swift is CLI-managed and regenerated at sync, so the App target links Firebase itself), the registration copied if present —
 // a Release build FAILS without it (advisor 12-08: no store / TestFlight build ships without push); Debug tolerates it (dev / simulator) ──
 // Firebase iOS, pinned EXACTLY (github.com/firebase/firebase-ios-sdk tag 13.2.0, Package.swift: platforms .iOS(.v15), FirebaseMessaging)
 const FIREBASE_IOS = Object.freeze({ url: 'https://github.com/firebase/firebase-ios-sdk', version: '13.2.0', minIOS: '15.0' });
-// what `cap add ios` itself rewrites after copying the template (@capacitor/cli 8.4.0 ios/common.js editProjectSettingsIOS): the display
+// what `cap add ios` itself rewrites after copying the template (@capacitor/cli ios/common.js editProjectSettingsIOS): the display
 // name and the bundle id. Function replacements (never «$» patterns)
 function capAddIOS({ plist, pbx }, appId, appName) {
   const name = String(appName).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -183,6 +188,7 @@ function planFor({ appId, appName, android, ios, png }) {
     out.push({ rel: `${app}/ThemedBridgeViewController.swift`, put: fs.readFileSync(path.join(SRC, 'ios', 'App', 'ThemedBridgeViewController.swift')) });
     for (const c of ['PageBackground', 'SplashBackground']) out.push({ rel: `${app}/Assets.xcassets/${c}.colorset/Contents.json`, put: fs.readFileSync(path.join(SRC, 'ios', 'App', 'Assets.xcassets', `${c}.colorset`, 'Contents.json')) });
     out.push({ rel: `${app}/Base.lproj/Main.storyboard`, edit: patchStoryboard, accept: [tpl('ios/Main.storyboard')] });
+    out.push({ rel: `${app}/SceneDelegate.swift`, edit: patchSceneDelegate, accept: [tpl('ios/SceneDelegate.swift')] });
     for (const f of TEMPLATE_SPLASH_PNGS) out.push({ rel: `${app}/Assets.xcassets/Splash.imageset/${f}`, remove: true });
     out.push({ rel: `${app}/Base.lproj/LaunchScreen.storyboard`, edit: patchLaunchScreen, accept: [tpl('ios/LaunchScreen.storyboard')] });
     out.push({ rel: `${app}/Assets.xcassets/Splash.imageset/Contents.json`, edit: () => JSON.stringify(splashContents(), null, 2) + '\n', accept: [tpl('ios/Splash.imageset.Contents.json')] });
@@ -244,7 +250,7 @@ function apply(dir, opts) {
   return writes.map((w) => (w.del ? `- ${w.st.rel}` : w.st.rel));
 }
 
-module.exports = { capAddIOS, patchInfoPlist, patchPbxproj, FIREBASE_IOS, patchStyles, patchStoryboard, patchLaunchScreen, mainActivity, appSettingsPlugin, generatedMainActivity, splashContents, appIconContents, planFor, apply, MARKS };
+module.exports = { capAddIOS, patchInfoPlist, patchPbxproj, FIREBASE_IOS, patchStyles, patchStoryboard, patchSceneDelegate, patchLaunchScreen, mainActivity, appSettingsPlugin, generatedMainActivity, splashContents, appIconContents, planFor, apply, MARKS };
 
 if (require.main === module) {
   const cfg = JSON.parse(fs.readFileSync(path.join(PROJ, 'capacitor.config.json'), 'utf8'));

@@ -50343,6 +50343,51 @@
   ]
  },
  {
+  "id": "c4i-21",
+  "slice": "c4ios",
+  "label": "UIScene (advisor 12-09): the apply step leaves the template SceneDelegate's stock bridge controller (the themed one dropped)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "'window?.rootViewController = ThemedBridgeViewController()', 'SceneDelegate bridge controller'",
+  "to": "'window?.rootViewController = CAPBridgeViewController()', 'SceneDelegate bridge controller'",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-SCENE: the scene's bridge is ThemedBridgeViewController"
+  ]
+ },
+ {
+  "id": "c4i-22",
+  "slice": "c4ios",
+  "label": "UIScene: the AppDelegate no longer hands scene sessions to SceneDelegate",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "        config.delegateClass = SceneDelegate.self\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-SCENE: the AppDelegate hands each scene session to SceneDelegate"
+  ]
+ },
+ {
+  "id": "c4i-23",
+  "slice": "c4ios",
+  "label": "UIScene: the committed SceneDelegate builds the stock bridge controller (not what the writers produce)",
+  "file": "../customer-app-native/ios/App/App/SceneDelegate.swift",
+  "from": "window?.rootViewController = ThemedBridgeViewController()",
+  "to": "window?.rootViewController = CAPBridgeViewController()",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COMMITTED: ios/App/App/SceneDelegate.swift = the"
+  ]
+ },
+ {
   "id": "s1a-01",
   "slice": "s1a",
   "label": "a restriction whose list vanished reads as open",
@@ -51566,7 +51611,8 @@
    "tools/brand-literal.guard.test.js"
   ],
   "kills_with": [
-   "inside a Swift \"\"\" string: the file is unscanned"
+   "inside a Swift \"\"\" string: the file is unscanned",
+   "NEW brand-literal occurrence(s)"
   ]
  },
  {

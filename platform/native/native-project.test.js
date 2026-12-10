@@ -76,7 +76,7 @@ assert.ok(!/forceDark|ForceDark/.test(st), 'no algorithmic darkening (we declare
 assert.throws(() => A.patchStyles(st), /anchor occurs 0×/, 'the patch applies to the TEMPLATE bytes only (re-running is apply()\'s job: it recognises its own applied bytes)');
 assert.throws(() => A.patchStyles(T('android/styles.xml').replace('<item name="android:background">@null</item>', '')), /anchor occurs 0×/, '🔴 a drifted template is REFUSED, never patched by guess');
 assert.ok(/android:configChanges="[^"]*\buiMode\b/.test(T('android/AndroidManifest.xml')), '🔴 the template keeps uiMode in configChanges (a theme switch reaches onConfigurationChanged)');
-ok('styles.xml (the real 8.4.0 template, patched): DayNight kept, window = page_bg, the bars from values-night, the 12+ splash Celeste / Noche + the mark; a drifted template refused; the manifest keeps uiMode');
+ok(`styles.xml (the real ${TL.version} template, patched): DayNight kept, window = page_bg, the bars from values-night, the 12+ splash Celeste / Noche + the mark; a drifted template refused; the manifest keeps uiMode`);
 
 const ma = A.mainActivity(cfg.appId);
 assert.ok(ma.startsWith(`package ${cfg.appId};`) && /class MainActivity extends BridgeActivity/.test(ma));
@@ -186,7 +186,7 @@ function scratch() {
   put('android/app/src/main/res/drawable/splash.png', 'template png'); put('android/app/src/main/res/drawable/ic_launcher_background.xml', '<vector/>'); put('android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml', '<vector/>');
   put('ios/App/App/Assets.xcassets/AppIcon.appiconset/Contents.json', T('ios/AppIcon.appiconset.Contents.json')); put('ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png', 'template png');
   // C-4 iOS: AppDelegate / Info.plist / project.pbxproj exactly as `cap add ios` leaves them (the REAL CLI's rewrite — CAP_IOS below)
-  put('ios/App/App/AppDelegate.swift', T('ios/AppDelegate.swift')); put('ios/App/App/Info.plist', CAP_IOS.plist); put('ios/App/App.xcodeproj/project.pbxproj', CAP_IOS.pbx);
+  put('ios/App/App/AppDelegate.swift', T('ios/AppDelegate.swift')); put('ios/App/App/SceneDelegate.swift', T('ios/SceneDelegate.swift')); put('ios/App/App/Info.plist', CAP_IOS.plist); put('ios/App/App.xcodeproj/project.pbxproj', CAP_IOS.pbx);
   return dir;
 }
 const tree = (dir) => { const out = {}; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isSymbolicLink()) out[path.relative(dir, p)] = 'link'; else if (e.isDirectory()) walk(p); else out[path.relative(dir, p)] = fs.readFileSync(p, 'utf8'); } }; walk(dir); return out; };
@@ -309,7 +309,20 @@ ok('C4I-GIT: google-services.json and GoogleService-Info.plist are gitignored (b
     assert.ok(/didFailToRegisterForRemoteNotificationsWithError error: Error\) \{\s*NotificationCenter\.default\.post\(name: \.capacitorDidFailToRegisterForRemoteNotifications, object: error\)/.test(ad), '🔴 C4I-FCM: an APNs failure reaches the plugin');
     const PLUG = fs.readFileSync(path.join(P, 'node_modules', '@capacitor', 'push-notifications', 'ios', 'Sources', 'PushNotificationsPlugin', 'PushNotificationsPlugin.swift'), 'utf8');
     assert.ok(/else if let stringToken = notification\.object as\? String \{\s*notifyListeners\("registration"/.test(PLUG), 'premise: the pinned plugin reports a String token as its «registration»');
-    for (const keep of ['ApplicationDelegateProxy.shared.application(app, open: url, options: options)', 'ApplicationDelegateProxy.shared.application(application, continue: userActivity, restorationHandler: restorationHandler)']) assert.ok(ad.includes(keep), `the template's ${keep.slice(0, 40)}… kept`);
+    // (S) C4I-SCENE (UIScene slice, advisor 12-09): iOS 27 refuses to launch an app without the UIScene lifecycle («Application failed to
+    // launch: UIScene», slot B 12-09). Capacitor 8.6.3's own template adopts it: Info.plist's scene manifest names the SceneDelegate, the
+    // AppDelegate hands every scene session to it, and the SceneDelegate forwards URL opens / user activities to plugins through
+    // SceneDelegateProxy (the AppDelegate's open-url / continue methods are no longer called under scenes, so the template drops them).
+    // The SceneDelegate's bridge is OURS — ThemedBridgeViewController (PageBackground before the CSS; the AppSettings plugin), never the
+    // stock CAPBridgeViewController (it would replace the storyboard's themed window)
+    const sd = t['ios/App/App/SceneDelegate.swift'] || '';
+    assert.ok(sd, '🔴 C4I-SCENE: SceneDelegate.swift is in the App folder');
+    assert.ok(/<key>UIApplicationSceneManifest<\/key>[\s\S]*?<key>UISceneDelegateClassName<\/key>\s*<string>\$\(PRODUCT_MODULE_NAME\)\.SceneDelegate<\/string>/.test(pl), '🔴 C4I-SCENE: Info.plist declares the scene manifest → App.SceneDelegate');
+    assert.ok(/<key>UIApplicationSupportsMultipleScenes<\/key>\s*<false\/>/.test(pl), '🔴 C4I-SCENE: one scene (no multi-window)');
+    assert.ok(/configurationForConnecting connectingSceneSession: UISceneSession[\s\S]*?config\.delegateClass = SceneDelegate\.self/.test(ad), '🔴 C4I-SCENE: the AppDelegate hands each scene session to SceneDelegate');
+    assert.strictEqual(sd.split('window?.rootViewController = ThemedBridgeViewController()').length - 1, 1, '🔴 C4I-SCENE: the scene\'s bridge is ThemedBridgeViewController');
+    assert.ok(!sd.includes('CAPBridgeViewController()'), '🔴 C4I-SCENE: no stock CAPBridgeViewController in the scene');
+    for (const fwd of ['SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)', 'SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)', 'SceneDelegateProxy.shared.scene(scene, continue: userActivity)']) assert.ok(sd.includes(fwd), `🔴 C4I-SCENE: the SceneDelegate forwards ${fwd.slice(32, 60)}… to plugins`);
     // (P) Info.plist: background remote notifications; FCM auto-init OFF (only register() mints a token — Codex #596 P2-2 on Android);
     // Firebase's AppDelegate swizzling OFF (the hand-off above is explicit); Capacitor's own keys kept (cap sync skips a plist with CAPACITOR_DEBUG)
     const key = (k) => (pl.match(new RegExp(`<key>${k}</key>\\s*(<(?:true|false)/>|<array>[\\s\\S]*?</array>|<string>[\\s\\S]*?</string>)`)) || [])[1] || null;
@@ -377,7 +390,7 @@ ok('C4I-GIT: google-services.json and GoogleService-Info.plist are gitignored (b
     const before = tree(dir3); assert.throws(() => A.apply(dir3, RUN), /project\.pbxproj: neither/, '🔴 C4I-PBX: a hand-edited project is refused'); assert.deepStrictEqual(tree(dir3), before, '🔴 nothing written');
   } finally { fs.rmSync(dir3, { recursive: true, force: true }); }
 }
-ok('C-4 iOS: PUSH-GATE (Firebase only with its registration), the FCM hand-off (a String token to the pinned plugin), Info.plist (remote-notification, auto-init + swizzling off, the location string from one source), the push entitlement, project.pbxproj (every placed .swift compiled, the privacy manifest bundled, entitlements ×2, FirebaseMessaging 13.2.0 exact, the registration copied if present — Release FAILS without it, Debug tolerates; no dangling id); drift refused');
+ok('C-4 iOS: UIScene (C4I-SCENE: the scene manifest → SceneDelegate, the themed bridge, URL opens via SceneDelegateProxy), PUSH-GATE (Firebase only with its registration), the FCM hand-off (a String token to the pinned plugin), Info.plist (remote-notification, auto-init + swizzling off, the location string from one source), the push entitlement, project.pbxproj (every placed .swift compiled, the privacy manifest bundled, entitlements ×2, FirebaseMessaging 13.2.0 exact, the registration copied if present — Release FAILS without it, Debug tolerates; no dangling id); drift refused');
 {
   // C4I-COMMITTED (advisor 12-08): the COMMITTED iOS project is exactly what the real writers produce — the pinned CLI's own `cap add ios`
   // (run for real in a scratch copy of this project) and then apply() — file for file, byte for byte; git's own ignore rules drop the
