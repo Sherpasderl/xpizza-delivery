@@ -15,6 +15,7 @@
   import './restaurantes.js';   // G6-a «Restaurantes» (PLAN-portal-g6-sherpa-admin r1–r3): heads the 'Sherpa' group — registered BEFORE «Envío»; DARK (RESTAURANTES_LIVE)
   import './envio.js';    // ENVÍO (PLAN-portal-envio-step1 r2): the Sherpa-admin delivery-fee screen, registered on the shell's 'Sherpa' group
   import './pin.js';      // G6 «Entrega con PIN» (PLAN-portal-g6-sherpa-admin r1 §2.8): the platform-wide delivery-PIN setting, after «Envío»
+  import './disputas.js'; // U3 «Disputas» (PAY-MK-7 v4): the Sherpa-admin disputes queue + decision, last in the 'Sherpa' group; DARK (DISPUTAS_LIVE)
   import './pubreq.js';   // PLAN-portal-team-invites T-d: the owner's publish-request banner + Productos badge, and the manager's «Enviado» toast
 
   const $ = (id) => document.getElementById(id);

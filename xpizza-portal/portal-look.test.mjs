@@ -359,6 +359,8 @@ const PINNED_LITERALS = [
   // UNSAVED EDITS (MOCKUP-portal-item-edit-unsaved.html, owner-approved 2026-11-11): the confirm's scrim over the DRAWER only
   // (the .phov family: a dark veil in both themes)
   ['.mk-cfscrim', 'background', 'rgba(10,10,11,.34)'],
+  // «Disputas» (PAY-MK-7 v4 8mjfawbu, owner-approved 12-05): the restaurant photo's placeholder tile, the drawing's soft gradient of three tokens
+  ['.ds .ds-thumb', 'background', 'linear-gradient(145deg,var(--card-2) 0%,var(--board-2) 55%,var(--card) 100%)'],
   ['.mk5b-scrim', 'background', 'rgba(8,7,6,.5)'], ['.mk5r-scrim', 'background', 'rgba(8,7,6,.6)'],   // Ofertas O2: the builder + review backdrops, MOCKUP-portal-marketing v5 .scrim.bld / .scrim (owner-approved 11-14)
   ['.teamv .tp-scrim', 'background', 'rgba(8,7,6,.38)'],   // D1 person sheet backdrop, MOCKUP-portal-equipo-phone .drsc (owner-approved 11-14)
 ];

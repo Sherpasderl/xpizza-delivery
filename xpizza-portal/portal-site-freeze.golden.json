@@ -44,6 +44,15 @@
   "disputa-api.test.mjs",
   "disputa-logic.js",
   "disputa-logic.test.mjs",
+  "disputas-contract-fake.mjs",
+  "disputas-logic.js",
+  "disputas-logic.test.mjs",
+  "disputas-s10-parity.test.mjs",
+  "disputas-s10-world.mjs",
+  "disputas-view.test.mjs",
+  "disputas-wire.js",
+  "disputas-wire.test.mjs",
+  "disputas.js",
   "drawer-harness.mjs",
   "editor.js",
   "editor.test.mjs",
@@ -120,6 +129,8 @@
   "portal-calendar.js",
   "portal-fonts.css",
   "portal-fonts.test.mjs",
+  "portal-format.js",
+  "portal-format.test.mjs",
   "portal-logic.js",
   "portal-look.test.mjs",
   "portal-no-amber.test.mjs",
@@ -262,8 +273,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "cb2bd2db30429eba8965928ece4af1e0d4bdaf7495712f6fd3bc1678fdd199c8",
-   "bytes": 323672
+   "sha256": "ba1ac25e8ec325d521fc2c1841180c05a2acc05c2cb8e826fb7820b176408c53",
+   "bytes": 341690
   }
  },
  "diff_aid": {
@@ -1565,6 +1576,594 @@
     ".drow.big",
     "border-color",
     "var(--sand-line)"
+   ],
+   [
+    "",
+    ".ds .ds-act",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".ds .ds-act",
+    "color",
+    "var(--accent)"
+   ],
+   [
+    "",
+    ".ds .ds-back",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".ds .ds-back",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-card h3 .ds-hint",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-card",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-lav",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-lav",
+    "border-color",
+    "var(--lav-line)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-lav",
+    "color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-mint",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-mint",
+    "border-color",
+    "var(--mint-line)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-mint",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-neu",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-neu",
+    "border-color",
+    "var(--line)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-neu",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-rose",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-rose",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-rose",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-sky",
+    "background",
+    "var(--sky-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-sky",
+    "border-color",
+    "var(--sky-line)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-sky",
+    "color",
+    "var(--sky-text)"
+   ],
+   [
+    "",
+    ".ds .ds-confirm",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-confirm.ds-rej",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-confirm.ds-rej",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".ds .ds-credit",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".ds .ds-dfoot .ds-help",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-due b.ds-duesoon",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".ds .ds-due span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-empty b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".ds .ds-empty",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-evi s",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-evi",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".ds .ds-evi",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".ds .ds-fld .ds-lb .ds-req",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-fld .ds-sub",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-fld .ds-under",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-foot .ds-n",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-kv .ds-none",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-kv s",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-kvnote",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-lede",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-nophoto",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-notice b",
+    "color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".ds .ds-notice",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-opt span small",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-opt",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".ds .ds-opt",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".ds .ds-opt.ds-opton .ds-rd",
+    "border-color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".ds .ds-opt.ds-opton",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-opt.ds-opton",
+    "border-color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".ds .ds-opt.ds-rej.ds-opton .ds-rd",
+    "border-color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".ds .ds-opt.ds-rej.ds-opton",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-opt.ds-rej.ds-opton",
+    "border-color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".ds .ds-photo .ds-pt s",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-pill",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-pill",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".ds .ds-priv .ds-plab",
+    "color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".ds .ds-q .ds-cv",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".ds .ds-q .ds-left",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-q .ds-left.ds-leftsoon",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".ds .ds-q .ds-who span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-q",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".ds .ds-q",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".ds .ds-qh",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".ds .ds-quote .ds-lab",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".ds .ds-quote",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".ds .ds-rdin.ds-rdlav",
+    "background",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".ds .ds-rdin.ds-rdrose",
+    "background",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".ds .ds-refuse b",
+    "color",
+    "var(--red-text)"
+   ],
+   [
+    "",
+    ".ds .ds-refuse",
+    "background",
+    "var(--red-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-result .ds-rb s",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".ds .ds-result",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-result",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-exp .ds-rb b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-exp",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-exp",
+    "border-color",
+    "var(--line)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-exp",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-rej",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-rej",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-rej",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-rev",
+    "background",
+    "var(--sky-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-rev",
+    "border-color",
+    "var(--sky-line)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-rev",
+    "color",
+    "var(--sky-text)"
+   ],
+   [
+    "",
+    ".ds .ds-sect .ds-cnt",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".ds .ds-seg button",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".ds .ds-seg button",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-seg button.ds-segon",
+    "background",
+    "var(--tint2)"
+   ],
+   [
+    "",
+    ".ds .ds-seg button.ds-segon",
+    "color",
+    "var(--accent)"
+   ],
+   [
+    "",
+    ".ds .ds-seg",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".ds .ds-ta",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".ds .ds-ta",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".ds .ds-thumb",
+    "background",
+    "linear-gradient(145deg,var(--card-2) 0%,var(--board-2) 55%,var(--card) 100%)"
+   ],
+   [
+    "",
+    ".ds .ds-thumb",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".ds .ds-tl .ds-dot",
+    "background",
+    "var(--green)"
+   ],
+   [
+    "",
+    ".ds .ds-tl .ds-dot.ds-dotnone",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".ds .ds-tl .ds-ln",
+    "background",
+    "var(--line)"
+   ],
+   [
+    "",
+    ".ds .ds-tl .ds-s.ds-none b",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-tl i",
+    "color",
+    "var(--mute)"
    ],
    [
     "",
@@ -5579,6 +6178,18 @@
     ".ncount",
     "color",
     "var(--mute)"
+   ],
+   [
+    "",
+    ".ndot",
+    "background",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".ndot.urgent",
+    "background",
+    "var(--rose-text)"
    ],
    [
     "",
@@ -10721,6 +11332,24 @@
     "button.uploader",
     "background",
     "none"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".ds .ds-q .ds-meta .ds-metasoon",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".ds .ds-q .ds-meta b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".ds .ds-q .ds-meta",
+    "color",
+    "var(--mute)"
    ],
    [
     "@media(max-width:920px)",

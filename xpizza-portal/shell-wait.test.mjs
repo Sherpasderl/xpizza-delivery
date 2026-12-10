@@ -45,7 +45,7 @@ async function loadBoot(w) {
   const auth = put('auth', 'export const login = async () => {}; export const logout = async () => {}; export const authErrorMessage = () => "";\n'
     + 'export const watchAuth = (cb) => { globalThis.__authCb = cb; };\n');
   let src = readFileSync(join(DIR, 'boot.js'), 'utf8').replace("from './auth.js'", `from '${auth}'`);
-  for (const m of ['app.js', 'ventas.js', 'shell.js', 'inicio.js', 'pagos.js', 'calificaciones-view.js', 'team.js', 'marketing.js', 'restaurantes.js', 'envio.js', 'pin.js', 'pubreq.js']) {   // + Nav B's «Calificaciones» (11-14); + Marketing (asm10 step 7: the union); + G6 «Entrega con PIN»; + U1 «Pagos» (dark)
+  for (const m of ['app.js', 'ventas.js', 'shell.js', 'inicio.js', 'pagos.js', 'calificaciones-view.js', 'team.js', 'marketing.js', 'restaurantes.js', 'envio.js', 'pin.js', 'disputas.js', 'pubreq.js']) {   // + Nav B's «Calificaciones» (11-14); + Marketing (asm10 step 7: the union); + G6 «Entrega con PIN»; + U1 «Pagos» (dark); + U3 «Disputas» (dark)
     const re = new RegExp(`import '\\./${m.replace('.', '\\.')}';`);
     assert.ok(re.test(src), `premise: boot.js imports ./${m}`);
     src = src.replace(re, `import '${empty}';`);

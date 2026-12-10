@@ -270,10 +270,24 @@ export function openSet(ticked) {
 const HN_OFFSET_MS = 6 * 3600 * 1000;
 const DOW3 = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const MON3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-export function dateText(ms) {
+// «vie 27 nov» (Honduras day); dateText adds the portal clock: «vie 27 nov, 4:12 p. m.»
+export function dayText(ms) {
   if (!Number.isSafeInteger(ms) || ms <= 0) return null;
   const t = new Date(ms - HN_OFFSET_MS);
-  return `${DOW3[t.getUTCDay()]}${NB}${t.getUTCDate()}${NB}${MON3[t.getUTCMonth()]}, ${clock12(ms)}`;
+  return `${DOW3[t.getUTCDay()]}${NB}${t.getUTCDate()}${NB}${MON3[t.getUTCMonth()]}`;
+}
+// a weekly statement's span (U3 «Semana»; [from, to) as the payouts weekBounds return it — the last day is to − 1 ms):
+// «23–29 nov» within one month; «30 nov – 6 dic» across two (not drawn in MK-7 v4; flagged to the advisor)
+export function weekText(from, toExcl) {
+  if (!Number.isSafeInteger(from) || from <= 0 || !Number.isSafeInteger(toExcl) || toExcl <= from) return null;
+  const a = new Date(from - HN_OFFSET_MS), b = new Date(toExcl - 1 - HN_OFFSET_MS);
+  return a.getUTCMonth() === b.getUTCMonth() && a.getUTCFullYear() === b.getUTCFullYear()
+    ? `${a.getUTCDate()}–${b.getUTCDate()}${NB}${MON3[b.getUTCMonth()]}`
+    : `${a.getUTCDate()}${NB}${MON3[a.getUTCMonth()]} – ${b.getUTCDate()}${NB}${MON3[b.getUTCMonth()]}`;
+}
+export function dateText(ms) {
+  const d = dayText(ms);
+  return d === null ? null : `${d}, ${clock12(ms)}`;
 }
 // the audit op → its verb (PROVISIONAL op names; 5f's S2 fixes them). An unknown op reads «Cambiado».
 const VERB = Object.freeze({ create_brand: 'Creado', activate_brand: 'Activado', deactivate_brand: 'Desactivado', rename: 'Renombrado', delete_draft_brand: 'Eliminado' });
