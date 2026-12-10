@@ -6,6 +6,8 @@
 //      real check uses (rowsOfFile), then diffed against the real baseline. A planted literal that does not trip = a RED cell.
 //   N  negative controls: a comment, a platform infra name, and an unchanged file add nothing (the guard is not trivially red)
 //   P  (runs first) the rid-predicate scanner alone: a presence check (`rid !== ''`) is not a predicate
+//   V  the vendored native templates are scanned (none unscanned) at ZERO tolerance: no native baseline entry, a literal planted in each
+//      native format is RED even against a baseline entry (one whole-file pass: any split, raw or escape-decoded)
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -144,5 +146,70 @@ for (const [label, file, add] of [
   const added = planted(file, add);
   assert.deepStrictEqual(added.map((a) => a.kind + ':' + a.snippet), [], `🔴 false positive: ${label}`);
   ok(`N ${label} → no new occurrence`);
+}
+// V (Codex/asm18 2e, advisor 12-09 option a): the vendored native templates (.java .xml .swift .plist .pbxproj .storyboard) are SCANNED
+//   as plain text, line by line (the census's native-text collector) — never «unsupported», never exempt
+const VENDOR = 'platform/native/vendor/';
+{
+  const blind = rows.filter((r) => r.file.startsWith(VENDOR) && r.kind === 'unscanned').map((r) => `${r.file} «${r.snippet}»`);
+  assert.deepStrictEqual(blind, [], '🔴 a vendored native template is unscanned (a blind spot): scan it as text');
+  const real = execFileSync('git', ['ls-files', VENDOR], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((f) => /\.(java|xml|storyboard)$/.test(f));
+  assert.ok(real.length >= 3, `premise: the tree carries vendored native templates (${real.length})`);
+  ok(`V every vendored native template is scanned (${real.length} in the tree, none unscanned)`);
+}
+{
+  const T = `${VENDOR}capacitor-templates/8.4.0/`;
+  // ZERO tolerance (Codex #787, advisor 12-09; rule 1): the baseline holds NO native-template entry, and no entry can allow a native hit
+  const nativeKeys = [...base.values()].filter((e) => C.NATIVE_RE.test(e.file)).map((e) => `${e.file} ${e.kind}`);
+  assert.deepStrictEqual(nativeKeys, [], '🔴 the baseline carries a native-template entry (a native file never carries a brand: zero tolerance)');
+  ok('V the baseline holds no native-template entry');
+  // [label, file, planted source, its clean control (the same file, the literal replaced), the kind it must raise]
+  for (const [label, file, src, clean, kind] of [
+    ['a name split over three lines inside a Swift """ string', `${T}ios/ZzMulti3.swift`, 'let zzN = """\n    X\n    .\n    Pizza\n    """\n', 'let zzN = """\n    Zz\n    .\n    Zz\n    """\n', 'name'],
+    ['a name split over three lines inside an Android <style> item', `${T}android/zz_styles3.xml`, '<resources>\n<style name="T">\n<item name="t">X\n.\nPizza</item>\n</style>\n</resources>\n', '<resources>\n<style name="T">\n<item name="t">Zz\n.\nZz</item>\n</style>\n</resources>\n', 'name'],
+    ['a name split over three lines inside a Java text block', `${T}android/ZzBlock3.java`, 'class Zz { String n = """\n    La\n\n    Musa\n    """; }\n', 'class Zz { String n = """\n    Zz\n\n    Zz\n    """; }\n', 'name'],
+    ['a brand name in an XML element (multi-word)', `${T}android/zz_strings.xml`, '<resources>\n  <string name="app_name">La Musa</string>\n</resources>\n', '<resources>\n  <string name="app_name">Zz Zz</string>\n</resources>\n', 'name'],
+    ['a name split across lines in an .xml element', `${T}android/zz_ml.xml`, '<resources>\n  <string name="a">La\n    Musa</string>\n</resources>\n', '<resources>\n  <string name="a">Zz\n    Zz</string>\n</resources>\n', 'name'],
+    ['a name split across lines in a .plist', `${T}ios/ZzMl.plist`, '<plist><dict>\n<key>N</key>\n<string>La\nMusa</string>\n</dict></plist>\n', '<plist><dict>\n<key>N</key>\n<string>Zz\nZz</string>\n</dict></plist>\n', 'name'],
+    ['a name split across lines in a .storyboard', `${T}ios/ZzMl.storyboard`, '<document><label>\n<string key="text">La\nMusa</string>\n</label></document>\n', '<document><label>\n<string key="text">Zz\nZz</string>\n</label></document>\n', 'name'],
+    ['a character reference in an .xml element (La&#32;Musa)', `${T}android/zz_ent.xml`, '<resources><string name="a">La&#32;Musa</string></resources>\n', '<resources><string name="a">Zz&#32;Zz</string></resources>\n', 'name'],
+    ['a name in an Android <style> item (HTML reads <style> as CSS)', `${T}android/zz_styles.xml`, '<resources>\n<style name="T">\n<item name="t">La Musa</item>\n</style>\n</resources>\n', '<resources>\n<style name="T">\n<item name="t">Zz Zz</item>\n</style>\n</resources>\n', 'name'],
+    ['a name in a CDATA section (HTML drops it)', `${T}android/zz_cdata.xml`, '<resources><string name="a"><![CDATA[X. Pizza]]></string></resources>\n', '<resources><string name="a"><![CDATA[Zz Zz]]></string></resources>\n', 'name'],
+    ['a rid in a vendored .swift file', `${T}ios/ZzDelegate.swift`, 'import UIKit\nlet zzRid = "x_pizza"\n', 'import UIKit\nlet zzRid = "zz_zz"\n', 'rid'],
+    ['a Swift unicode escape (La\\u{20}Musa)', `${T}ios/ZzEsc.swift`, 'let zzN = "La\\u{20}Musa"\n', 'let zzN = "Zz\\u{20}Zz"\n', 'name'],
+    ['a brand name in a .java file', `${T}android/ZzActivity.java`, 'package zz;\npublic class Zz { String n = "X. Pizza"; }\n', 'package zz;\npublic class Zz { String n = "Zz Zz"; }\n', 'name'],
+    ['a Java unicode escape (La\\u0020Musa)', `${T}android/ZzEsc.java`, 'class Zz { String n = "La\\u0020Musa"; }\n', 'class Zz { String n = "Zz\\u0020Zz"; }\n', 'name'],
+    ['a host in an Info.plist', `${T}ios/Zz.plist`, '<plist><dict><key>U</key><string>https://lamusakitchendisplay.netlify.app</string></dict></plist>\n', '<plist><dict><key>U</key><string>https://zz.example</string></dict></plist>\n', 'host'],
+    ['a rid in a project.pbxproj', `${T}ios/zz.pbxproj`, '\t\tPRODUCT_BUNDLE_IDENTIFIER = app.la_musa.zz;\n', '\t\tPRODUCT_BUNDLE_IDENTIFIER = app.zz_zz.zz;\n', 'rid'],
+    ['a brand name in a storyboard attribute', `${T}ios/Zz.storyboard`, '<label text="XPizza"/>\n', '<label text="ZzZz"/>\n', 'name'],
+    ['two separate elements naming the brand', `${T}android/zz_two.xml`, '<resources>\n<string name="a">La Musa</string>\n<string name="b">La Musa</string>\n</resources>\n', '<resources>\n<string name="a">Zz Zz</string>\n<string name="b">Zz Zz</string>\n</resources>\n', 'name'],
+    ['the brand twice on one line', `${T}ios/ZzTwice.swift`, 'let zzA = "La Musa"; let zzB = "La Musa"\n', 'let zzA = "Zz Zz"; let zzB = "Zz Zz"\n', 'name'],
+  ]) {
+    const r = G.rowsOfFile(file, src, match);
+    assert.strictEqual(r.unscanned, null, `🔴 ${label}: the file is unscanned («${r.unscanned}»)`);
+    const added = G.diff(rows.concat(r.rows), base).added;
+    assert.ok(added.some((a) => a.file === file && a.kind === kind), `🔴 BYPASS: «${label}» was NOT caught (kind ${kind}; got ${JSON.stringify(r.rows.map((x) => x.kind + ':' + x.snippet))})`);
+    // zero tolerance: even a baseline that LISTS every planted key at its count allows nothing in a native file
+    const allowAll = new Map(base); for (const [k, e] of G.tally(r.rows)) allowAll.set(k, { ...e });
+    assert.ok(G.diff(rows.concat(r.rows), allowAll).added.some((a) => a.file === file && a.kind === kind), `🔴 ZERO TOLERANCE: «${label}» was allowed by a baseline entry for a native file`);
+    const c = G.rowsOfFile(file, clean, match);
+    assert.deepStrictEqual([c.unscanned, c.rows.length], [null, 0], `🔴 ${label}: the clean control is not clean`);
+    ok(`V ${label} → RED (${kind}), even against a baseline entry; the clean control adds nothing`);
+  }
+}
+// V (Codex #788): the infra exclusions are masked on the WHOLE native text before it is windowed — the platform's project id across any
+//   window edge (offsets 240–310 span the 250 start and the 300 end) adds nothing; a real rid at the same offsets is still caught
+{
+  const F = `${VENDOR}capacitor-templates/8.4.0/ios/ZzEdge.swift`; const fill = (k) => 'q'.repeat(k);
+  const leaks = []; const missed = [];
+  for (let at = 240; at <= 310; at++) {
+    const infra = G.rowsOfFile(F, `${fill(at)}xpizza-delivery${fill(400)}\n`, match);
+    if (infra.unscanned || infra.rows.length) leaks.push(`${at}:${infra.rows.map((r) => r.kind + ':' + r.brand).join(',')}`);
+    const real = G.rowsOfFile(F, `${fill(at)}-x_pizza-${fill(400)}\n`, match);
+    if (!real.rows.some((r) => r.brand === 'x_pizza')) missed.push(at);
+  }
+  assert.deepStrictEqual(leaks, [], '🔴 an infra name across a window edge became a brand hit (the mask must cover the whole text before windowing)');
+  assert.deepStrictEqual(missed, [], '🔴 a real rid at a window edge was missed');
+  ok('V the project id across every window edge (offsets 240–310) adds nothing; a real x_pizza at each offset is caught');
 }
 console.log(`\nbrand-literal.guard: OK (${n})`);

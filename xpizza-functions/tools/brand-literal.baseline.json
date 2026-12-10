@@ -1,6 +1,6 @@
 {
  "_doc": "brand-literal ratchet baseline (tools/brand-literal-guard.js). The EXACT existing brand-literal debt, keyed by file + kind + brand + normalised snippet with a count. Shrink only: `--write` lowers counts / drops entries; nothing may be added by hand. PLAN-brand-agnostic-convergence §3-G.",
- "scanner": "phase-a.5",
+ "scanner": "phase-a.6",
  "kinds": [
   "rid",
   "name",
@@ -165,41 +165,6 @@
   },
   {
    "file": "platform/fonts/metrics.py",
-   "kind": "unscanned",
-   "brand": "-",
-   "snippet": "unsupported",
-   "count": 1
-  },
-  {
-   "file": "platform/native/vendor/capacitor-templates/8.4.0/android/AndroidManifest.xml",
-   "kind": "unscanned",
-   "brand": "-",
-   "snippet": "unsupported",
-   "count": 1
-  },
-  {
-   "file": "platform/native/vendor/capacitor-templates/8.4.0/android/MainActivity.java",
-   "kind": "unscanned",
-   "brand": "-",
-   "snippet": "unsupported",
-   "count": 1
-  },
-  {
-   "file": "platform/native/vendor/capacitor-templates/8.4.0/android/styles.xml",
-   "kind": "unscanned",
-   "brand": "-",
-   "snippet": "unsupported",
-   "count": 1
-  },
-  {
-   "file": "platform/native/vendor/capacitor-templates/8.4.0/ios/LaunchScreen.storyboard",
-   "kind": "unscanned",
-   "brand": "-",
-   "snippet": "unsupported",
-   "count": 1
-  },
-  {
-   "file": "platform/native/vendor/capacitor-templates/8.4.0/ios/Main.storyboard",
    "kind": "unscanned",
    "brand": "-",
    "snippet": "unsupported",
@@ -752,13 +717,6 @@
    "count": 5
   },
   {
-   "file": "xpizza-driver/fa4400-neverships.proof.sh",
-   "kind": "unscanned",
-   "brand": "-",
-   "snippet": "unsupported",
-   "count": 1
-  },
-  {
    "file": "xpizza-driver/icon-transparent.svg",
    "kind": "unscanned",
    "brand": "-",
@@ -784,27 +742,6 @@
    "kind": "name",
    "brand": "x_pizza",
    "snippet": "x pizza",
-   "count": 1
-  },
-  {
-   "file": "xpizza-driver/slice1-font-resolution.proof.sh",
-   "kind": "unscanned",
-   "brand": "-",
-   "snippet": "unsupported",
-   "count": 1
-  },
-  {
-   "file": "xpizza-driver/slice1-freeze.proof.sh",
-   "kind": "unscanned",
-   "brand": "-",
-   "snippet": "unsupported",
-   "count": 1
-  },
-  {
-   "file": "xpizza-driver/slice2-freeze.proof.sh",
-   "kind": "unscanned",
-   "brand": "-",
-   "snippet": "unsupported",
    "count": 1
   },
   {

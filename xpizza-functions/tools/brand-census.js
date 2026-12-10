@@ -19,7 +19,9 @@
  *
  * HOW. JS/.mjs/.cjs (acorn, module → script fallback), HTML (parse5: text, attributes, inline on*
  * handlers, <script>, <style>, JSON script blocks), CSS (own tokenizer, comments stripped), JSON and
- * manifests (keys + values), text configs (netlify.toml, _redirects). COMMENTS ARE NEVER TOKENS.
+ * manifests (keys + values), text configs (netlify.toml, _redirects). COMMENTS ARE NEVER TOKENS — except in the
+ * native templates (.java .swift .pbxproj; .xml .plist .storyboard also through HTML): ONE whole-file pass, whitespace collapsed, raw
+ * and escape-decoded (stricter: nothing is a comment there); held at ZERO tolerance by the brand-literal guard (asm18 2e, Codex #787).
  * In JS: bounded constant folding (string literals, constant templates, `+`, same-file const aliases —
  * a name declared more than once in a file is UNRESOLVED, never guessed), static object keys, member
  * names, computed constant keys, URL / path / query context, signed coordinates (unary minus folded,
@@ -40,7 +42,7 @@ const acorn = require('acorn');
 const FUNCTIONS = path.join(__dirname, '..');
 const ROOT = path.join(FUNCTIONS, '..');
 const VOCAB_FILE = path.join(__dirname, 'brand-vocabulary.json');
-const SCANNER_VERSION = 'phase-a.5';
+const SCANNER_VERSION = 'phase-a.6';   // phase-a.6 (asm18 2e): the native templates are scanned (whole-file text, raw + decoded; XML via html too)
 const COORD_TOL = 1e-4;   // degrees ≈ 11 m: tighter than any two venues, looser than float re-spellings (15.50414 vs 15.504137854…)
 
 /* ── ROOTS & FILE RULES ──────────────────────────────────────────────────────────────────────────── */
@@ -416,13 +418,53 @@ function collectText(src, file) {
   return { occ, unresolved: [], errors: [] };
 }
 
+// native templates (asm18 2e; Codex #786/#787, advisor 12-09 SIMPLIFY): native files may never carry a brand (rule 1), so the guard holds
+// them at ZERO tolerance (brand-literal-guard diff) and detection is ONE WHOLE-FILE pass: the file with every whitespace run (newlines
+// included) collapsed to one space, raw and escape-DECODED, ONE `whole` value (the matcher masks the infra names on it, then reads it in
+// overlapping windows) — so a name split over any number of lines is one value. DECODE: Java \uXXXX (any
+// number of u), Swift \u{…}, old-style plist (.pbxproj) \UXXXX; for the XML family the character references and the five named ones.
+const NATIVE_RE = /\.(java|swift|pbxproj|xml|plist|storyboard)$/;
+const cp = (n) => (n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '');
+const DECODE = {
+  code: (t) => t.replace(/\\u+([0-9a-fA-F]{4})/g, (_, h) => cp(parseInt(h, 16))).replace(/\\u\{([0-9a-fA-F]{1,8})\}/g, (_, h) => cp(parseInt(h, 16)))
+    .replace(/\\U([0-9a-fA-F]{4})/g, (_, h) => cp(parseInt(h, 16))),
+  xml: (t) => t.replace(/&#(\d{1,7});/g, (_, d) => cp(Number(d))).replace(/&#[xX]([0-9a-fA-F]{1,6});/g, (_, h) => cp(parseInt(h, 16)))
+    .replace(/&(lt|gt|quot|apos|amp);/g, (_, n) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[n]),
+};
+function collectWholeText(src, file, decode) {
+  const occ = [];
+  const dec = decode(src);
+  for (const t of dec === src ? [src] : [src, dec]) {
+    const flat = t.replace(/\s+/g, ' ').trim();
+    if (flat) occ.push({ file, line: 1, col: 1, scope: '<native>', kind: 'text', value: flat, ctx: 'native-text', whole: true });
+  }
+  return { occ, unresolved: [], errors: [] };
+}
+// the XML family (.xml .plist .storyboard): the HTML collector (element text, attributes, character references) AND the whole-file pass,
+// which reads what parse5 drops (a <style> body — Android styles.xml <item>s, read as CSS —, CDATA, comments)
+function collectNativeMarkup(src, file) {
+  const h = collectHtml(src, file); const t = collectWholeText(src, file, DECODE.xml);
+  return { occ: h.occ.concat(t.occ), unresolved: h.unresolved || [], errors: h.errors || [] };
+}
+
 const COLLECTOR = [
   { re: /\.(m|c)?js$/, name: 'js', fn: (src, file) => collectJs(src, file) },
   { re: /\.html?$/, name: 'html', fn: collectHtml },
   { re: /\.css$/, name: 'css', fn: (src, file) => ({ occ: collectCss(src, file, '<css>'), unresolved: [], errors: [] }) },
   { re: /\.(json|webmanifest)$/, name: 'json', fn: collectJson },
   { re: /(^|\/)(netlify\.toml|_redirects|_headers)$|\.sh$/, name: 'config', fn: collectText },
+  { re: /\.(xml|plist|storyboard)$/, name: 'native-markup', fn: collectNativeMarkup },
+  { re: /\.(java|swift|pbxproj)$/, name: 'native-text', fn: (src, file) => collectWholeText(src, file, DECODE.code) },
 ];
+
+// the platform infra names (vocab.infra: e.g. the Firebase project id «xpizza-delivery») are excluded by EXACT string, each occurrence
+// masked by spaces of the SAME length (positions hold; every check below ignores whitespace runs) — ONE function, used by the matcher on
+// every value and on a native whole-file value before it is windowed
+function maskInfra(s, infra) {
+  let masked = s; const found = [];
+  for (const inf of infra) if (masked.includes(inf)) { found.push(inf); masked = masked.split(inf).join(' '.repeat(inf.length)); }
+  return { masked, found };
+}
 
 /* ── MATCHING ───────────────────────────────────────────────────────────────────────────────────── */
 function matcher(vocab) {
@@ -442,6 +484,16 @@ function matcher(vocab) {
   const idRe = new RegExp(`(^|[^a-z0-9])(${ids.map((i) => i.replace(/[^a-z0-9_]/gi, '')).join('|')})(?=$|[^a-z0-9])`, 'i');
 
   return function match(o) {
+    // a native WHOLE-FILE value (brand-census collectWholeText; Codex #788): the infra exclusions are masked on the WHOLE text first
+    // (maskInfra, same length, so positions hold), THEN it is read in overlapping 300-char windows (the name check reads ≤ 400 chars;
+    // the 50-char overlap holds any brand literal whole) — a window edge can never cut an excluded infra name into a brand fragment
+    if (o.whole) {
+      const flat = maskInfra(String(o.value), infra).masked; const out = []; const seen = new Set();
+      for (let w = 0; w === 0 || w < flat.length - 50; w += 250) {
+        for (const h of match({ ...o, whole: false, value: flat.slice(w, w + 300) })) { const k = `${h.kind}|${h.brand}`; if (!seen.has(k)) { seen.add(k); out.push(h); } }
+      }
+      return out;
+    }
     const hits = [];
     const v = o.value;
     if (o.kind === 'number') return hits;   // handled pairwise
@@ -458,8 +510,8 @@ function matcher(vocab) {
       return hits;
     }
     // strings / text / attrs / css / json values — platform infra names first, then stripped
-    let s2 = s;
-    for (const inf of infra) if (s2.includes(inf)) { hits.push({ brand: '-', kind: 'infra', match: 'infra', strength: 'weak', infra: inf }); s2 = s2.split(inf).join(' '); }
+    const { masked: s2, found } = maskInfra(s, infra);
+    for (const inf of found) hits.push({ brand: '-', kind: 'infra', match: 'infra', strength: 'weak', infra: inf });
     if (s2 !== s) return hits.concat(match({ ...o, value: s2, __stripped: true }).filter((h) => h.kind !== 'infra'));
     if (ids.includes(s)) hits.push({ brand: s, kind: 'rid', match: 'exact', strength: 'strong' });
     else {
@@ -782,5 +834,5 @@ function main() {
   }
 }
 
-module.exports = { SCANNER_VERSION, COORD_TOL, SENTINELS, AUTHORITY, buildVocabulary, collectJs, collectHtml, collectCss, collectJson, collectText, parseJs, COLLECTOR, matcher, coordHits, classify, scan, rootsOf, laneOf, reconcile, forkReport, report, normColour, norm };
+module.exports = { NATIVE_RE, SCANNER_VERSION, COORD_TOL, SENTINELS, AUTHORITY, buildVocabulary, collectJs, collectHtml, collectCss, collectJson, collectText, parseJs, COLLECTOR, matcher, coordHits, classify, scan, rootsOf, laneOf, reconcile, forkReport, report, normColour, norm };
 if (require.main === module) main();

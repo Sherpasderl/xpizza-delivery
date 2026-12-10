@@ -56165,5 +56165,95 @@
   "kills_with": [
    "C4I-O8: the committed Info.plist carries it"
   ]
+ },
+ {
+  "id": "brandlit-native-01",
+  "slice": "brandlit-native",
+  "label": "asm18 2e: a vendored native format (.swift) is no longer scanned",
+  "file": "tools/brand-census.js",
+  "from": "  { re: /\\.(java|swift|pbxproj)$/, name: 'native-text', fn: (src, file) => collectWholeText(src, file, DECODE.code) },",
+  "to": "  { re: /\\.(java|pbxproj)$/, name: 'native-text', fn: (src, file) => collectWholeText(src, file, DECODE.code) },",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "inside a Swift \"\"\" string: the file is unscanned"
+  ]
+ },
+ {
+  "id": "brandlit-native-02",
+  "slice": "brandlit-native",
+  "label": "Codex #786: the decoded pass is dropped (an escaped literal goes unseen)",
+  "file": "tools/brand-census.js",
+  "from": "  for (const t of dec === src ? [src] : [src, dec]) {",
+  "to": "  for (const t of [src]) {",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "BYPASS: «a Swift unicode escape"
+  ]
+ },
+ {
+  "id": "brandlit-native-04",
+  "slice": "brandlit-native",
+  "label": "Codex #786: the XML family loses the line pass (a <style> item goes unseen)",
+  "file": "tools/brand-census.js",
+  "from": "  return { occ: h.occ.concat(t.occ),",
+  "to": "  return { occ: h.occ,",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "BYPASS: «a name split over three lines inside an Android <style> item"
+  ]
+ },
+ {
+  "id": "brandlit-native-07",
+  "slice": "brandlit-native",
+  "label": "Codex #787: zero tolerance dropped (a baseline entry allows a native hit)",
+  "file": "tools/brand-literal-guard.js",
+  "from": "const allowed = C.NATIVE_RE.test(e.file) ? 0 : (b ? b.count : 0);",
+  "to": "const allowed = (b ? b.count : 0);",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "ZERO TOLERANCE: «a name split over three lines inside a Swift"
+  ]
+ },
+ {
+  "id": "brandlit-native-08",
+  "slice": "brandlit-native",
+  "label": "Codex #787: the whole-file pass dropped (a 3-line split goes unseen)",
+  "file": "tools/brand-census.js",
+  "from": "  { re: /\\.(java|swift|pbxproj)$/, name: 'native-text', fn: (src, file) => collectWholeText(src, file, DECODE.code) },",
+  "to": "  { re: /\\.(java|swift|pbxproj)$/, name: 'native-text', fn: () => ({ occ: [], unresolved: [], errors: [] }) },",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "BYPASS: «a name split over three lines inside a Swift"
+  ]
+ },
+ {
+  "id": "brandlit-native-09",
+  "slice": "brandlit-native",
+  "label": "Codex #788: the whole native text is windowed BEFORE the infra mask (a window edge cuts the project id)",
+  "file": "tools/brand-census.js",
+  "from": "      const flat = maskInfra(String(o.value), infra).masked; const out = []; const seen = new Set();",
+  "to": "      const flat = String(o.value); const out = []; const seen = new Set();",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "an infra name across a window edge"
+  ]
  }
 ]
