@@ -46,8 +46,12 @@ export function makeDisputesFake({ now = () => Date.UTC(2026, 11, 2, 17, 22) } =
   // seed(d): every field the server owns; defaults are an eligible, pending, fully-evidenced dispute
   function seed(d = {}) {
     const opened = d.opened_at ?? now() - 3600e3;
+    const did = d.dispute_id || id();
+    // the server answers order_ref = the order's id (dispute-core / pagos-core): ONE fixture literal seeds both fields, so the fake's
+    // order_ref is its own stored field and never a projection of order_id (held equal by the S10 parity cells)
+    const ord = d.order_id || `ord_${seq}`;
     const x = {
-      dispute_id: d.dispute_id || id(), payee: d.payee || 'brand_a', order_id: d.order_id || `ord_${seq}`, order_no: d.order_no !== undefined ? d.order_no : 500 + seq,
+      dispute_id: did, payee: d.payee || 'brand_a', order_id: ord, order_ref: ord, order_no: d.order_no !== undefined ? d.order_no : 500 + seq,
       rid: d.rid || 'rid_a', brand_name: d.brand_name !== undefined ? d.brand_name : 'Brasa Norte', branch_name: d.branch_name !== undefined ? d.branch_name : 'Altara', amount_cents: d.amount_cents ?? 42000,
       state: d.state || 'pending', eligibility: d.eligibility || 'ok', reason_code: d.reason_code || 'delivered_complete', note: d.note ?? null,
       opened_at: opened, opened_role: d.opened_role || 'owner', init_done: d.init_done ?? true, held_conflict: d.held_conflict ?? false, post: d.post || 'ok',
@@ -72,7 +76,7 @@ export function makeDisputesFake({ now = () => Date.UTC(2026, 11, 2, 17, 22) } =
   // the queue an undecided dispute is in (S10 FINAL indexes: pending_by only on a COMPLETE ok one; review_since on a review or incomplete one)
   const inPending = (x) => x.state === 'pending' && x.eligibility === 'ok' && x.init_done === true;
   const inReview = (x) => x.state === 'pending' && (x.eligibility === 'review' || x.init_done !== true);
-  const row = (x) => ({ dispute_id: x.dispute_id, payee: x.payee, order_id: x.order_id, order_ref: x.order_id, order_no: x.order_no, rid: x.rid,
+  const row = (x) => ({ dispute_id: x.dispute_id, payee: x.payee, order_id: x.order_id, order_ref: x.order_ref, order_no: x.order_no, rid: x.rid,
     brand_name: x.brand_name, branch_name: x.branch_name, amount_cents: x.amount_cents, state: x.state, eligibility: x.eligibility,
     review_since: inReview(x) ? x.review_since : null, init_done: x.init_done === true,
     opened_at: x.opened_at, decide_by: inPending(x) || x.decision ? x.decide_by : null, decided_at: x.decision ? x.decision.at : null, code: x.decision ? x.decision.code : null });
@@ -100,7 +104,7 @@ export function makeDisputesFake({ now = () => Date.UTC(2026, 11, 2, 17, 22) } =
     if (!x) return no(404, 'not_found');
     const c = x.charge.verified ? { ...x.charge } : { verified: false, amount_cents: x.charge.amount_cents, week_id: x.charge.week_id, week_from: x.charge.week_from, week_to: x.charge.week_to };
     return yes({
-      dispute: { dispute_id: x.dispute_id, payee: x.payee, order_id: x.order_id, order_ref: x.order_id, order_no: x.order_no, rid: x.rid,
+      dispute: { dispute_id: x.dispute_id, payee: x.payee, order_id: x.order_id, order_ref: x.order_ref, order_no: x.order_no, rid: x.rid,
         brand_name: x.brand_name, branch_name: x.branch_name, order_at: Number.isSafeInteger(x.timeline.new_at) ? x.timeline.new_at : null,
         amount_cents: x.amount_cents, state: x.state, eligibility: x.eligibility, reason_code: x.reason_code, note: x.note,
         opened_at: x.opened_at, opened_role: x.opened_role, decide_by: inPending(x) || x.decision ? x.decide_by : null, init_done: x.init_done === true,

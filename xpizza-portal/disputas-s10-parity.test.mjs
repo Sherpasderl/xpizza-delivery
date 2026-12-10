@@ -39,6 +39,8 @@ async function same(B, label) {
     if (a.body.rows.length) assert.deepEqual(shape(b.body.rows[0]), shape(a.body.rows[0]), `${label}: «${v}» row keys and types`);
     if (a.body.rows.length) {
       const [ra, rb] = [a.body.rows[0], b.body.rows[0]];
+      assert.deepEqual([rb.order_ref === rb.order_id, typeof rb.order_ref], [ra.order_ref === ra.order_id, typeof ra.order_ref], `${label}: «${v}» order_ref is the order id, as the server answers it`);
+      assert.equal(ra.order_ref, ra.order_id, `${label}: premise: the REAL row's order_ref is its order id`);
       assert.deepEqual([rb.state, rb.eligibility, rb.init_done, rb.code, rb.decide_by === null, rb.review_since === null, rb.decided_at],
         [ra.state, ra.eligibility, ra.init_done, ra.code, ra.decide_by === null, ra.review_since === null, ra.decided_at], `${label}: «${v}» row values (decided_at by value)`);
     }
@@ -48,6 +50,7 @@ async function same(B, label) {
   const [ea, eb] = await B.ask('getDisputeEvidence');
   assert.equal(eb.status, ea.status, `${label}: evidence status`);
   assert.deepEqual(shape(eb.body), shape(ea.body), `${label}: evidence keys and types`);
+  if (ea.body.dispute) assert.deepEqual([eb.body.dispute.order_ref === eb.body.dispute.order_id, ea.body.dispute.order_ref === ea.body.dispute.order_id], [true, true], `${label}: evidence order_ref is the order id on both`);
   // Codex #747 P2: the instants by VALUE — the decision, the credit post, the conflict flag (both run on the real world's clock)
   const ts = (e) => (e.body.dispute ? [e.body.dispute.decision && e.body.dispute.decision.at, e.body.dispute.posted_at, e.body.dispute.held_conflict] : null);
   assert.deepEqual(ts(eb), ts(ea), `${label}: the decision / posting instants and the conflict flag (values)`);
