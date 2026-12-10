@@ -50806,10 +50806,10 @@
  {
   "id": "sdkcheck-01",
   "slice": "sdkcheck",
-  "label": "Codex #776: the check prints a fragment of the config value",
+  "label": "Codex #776/#779: the check logs a fragment of the config value (console, process level)",
   "file": "tools/sdk-config-check.js",
-  "from": "    out.write(`${v.line}\\n`);",
-  "to": "    out.write(`${v.line}${buf ? ` ${buf.toString('utf8').slice(60, 68)}` : ''}\\n`);",
+  "from": "  try { return verdictOf(buf ? buf.toString('utf8') : null); } finally { if (buf) buf.fill(0); }",
+  "to": "  if (buf) console.log(buf.toString('utf8').slice(60, 68));\n  try { return verdictOf(buf ? buf.toString('utf8') : null); } finally { if (buf) buf.fill(0); }",
   "command": [
    "node",
    "tools/sdk-config-check.test.js"
@@ -50831,6 +50831,36 @@
   ],
   "kills_with": [
    "SCC-5: only --project xpizza-delivery is accepted"
+  ]
+ },
+ {
+  "id": "sdkcheck-03",
+  "slice": "sdkcheck",
+  "label": "Codex #779 P2-1: a deployed module imports the owner's check tool",
+  "file": "index.js",
+  "from": "const { buildCreateOrderUpdates, buildScheduledOrderRecord, attachCustomerAttribution, attributionUid } = require('./create-order-build');",
+  "to": "const { buildCreateOrderUpdates, buildScheduledOrderRecord, attachCustomerAttribution, attributionUid } = require('./create-order-build');\nrequire('./tools/sdk-config-check');",
+  "command": [
+   "node",
+   "tools/sdk-config-check.test.js"
+  ],
+  "kills_with": [
+   "SCC-8: no deployed export can reach the check tool"
+  ]
+ },
+ {
+  "id": "sdkcheck-04",
+  "slice": "sdkcheck",
+  "label": "Codex #779 P2-2: a failure path prints free text",
+  "file": "tools/sdk-config-check.js",
+  "from": "  if (vet.refusal) return 'credentials';",
+  "to": "  if (vet.refusal) { process.stderr.write(`${vet.refusal}\\n`); return 'credentials'; }",
+  "command": [
+   "node",
+   "tools/sdk-config-check.test.js"
+  ],
+  "kills_with": [
+   "SCC-9: every other outcome is one fixed unknown line"
   ]
  }
 ]

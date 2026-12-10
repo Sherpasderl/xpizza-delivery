@@ -273,7 +273,8 @@ const S2TIP_SERVER = new Set(['directory/directory.js', 'directory/directory-dep
   'payments/sdk/endpoints.js', 'payments/sdk/functions.js', 'payments/sdk/intake.js', 'payments/sdk/pixelpay-adapter.js', 'payments/sdk/readiness.js',
   'payments/sdk/sdk-pay-flag.js', 'payments/sdk/sweeper.js', 'tools/brand-census.js', 'tools/lib/hidden-prompt.js', 'tools/post-asm11-layers.js',
   'tools/rtdb-gate-manifest.json', 'tools/s1-module-inverse.js', 'tools/sdk-config-reach.js', 'tools/sdk-config-set.js', 'tools/sdk-config-set.sh',
-  // Codex #776 P2-3 (asm18, advisor 12-09): the owner's READ-ONLY SDK_PP_CONFIG compatibility check + its core-dump wrapper (never deployed)
+  // Codex #776 P2-3 (asm18, advisor 12-09): the owner's READ-ONLY SDK_PP_CONFIG compatibility check + its core-dump wrapper — an owner-run
+  // CLI, uploaded with the functions source like every tools/ file, never imported at runtime (Codex #779 P2-1: sdk-config-check.test.js SCC-8)
   'tools/sdk-config-check.js', 'tools/sdk-config-check.sh'].map((f) => `xpizza-functions/${f}`));
 test(`no server change beyond S2-srv-tip + S2-srv-app + colonia: the capp range ${BASE}..${CAPP_TIP} changes xpizza-functions/ only in tests, fixtures, generated inventories, the test chain and the slices' allowlist`, () => {
   const [, tip] = capRange();
