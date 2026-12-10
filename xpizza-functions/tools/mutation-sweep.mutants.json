@@ -55489,5 +55489,681 @@
   "kills_with": [
    "SCC-11: the wrapper runs node in a clean environment"
   ]
+ },
+ {
+  "id": "c4n-01",
+  "slice": "c4native",
+  "label": "C-4 (C-2 native): openDocument never uses the in-app browser sheet (always the system opener)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (!B || typeof B.open !== 'function') return void openExternal(url);",
+  "to": "      return void openExternal(url);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-NATIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-NATIVE (native + the plugin): the in-app sheet"
+  ]
+ },
+ {
+  "id": "c4n-02",
+  "slice": "c4native",
+  "label": "C-4: a refusing Browser plugin leaves the document unopened (no system fallback ⇒ a dead link)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": ".catch(() => openExternal(url));",
+  "to": ".catch(() => {});",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-NATIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-NATIVE (native, the plugin refuses): window.open"
+  ]
+ },
+ {
+  "id": "c4n-03",
+  "slice": "c4native",
+  "label": "C-4: the web shell uses the native sheet when a Capacitor object is present (the web must stay a new tab)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "B = runtime.native === true && win && win.Capacitor",
+  "to": "B = win && win.Capacitor",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-NATIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-NATIVE (the web (a plugin object present)): the in-app sheet"
+  ]
+ },
+ {
+  "id": "c4n-04",
+  "slice": "c4native",
+  "label": "C-4 icons: the adaptive icon loses its themed (monochrome) layer",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "'    <monochrome android:drawable=\"@mipmap/ic_launcher_monochrome\"/>\\n</adaptive-icon>'",
+  "to": "'</adaptive-icon>'",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "ICON-ANDROID: ic_launcher.xml declares the themed (monochrome) layer once"
+  ]
+ },
+ {
+  "id": "c4n-05",
+  "slice": "c4native",
+  "label": "C-4 icons: the adaptive icon background stays the template white",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "const patchIconBg = (xml) => once(",
+  "to": "const patchIconBg = (xml) => xml || once(",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "ICON-ANDROID: the icon background = Celeste"
+  ]
+ },
+ {
+  "id": "c4n-06",
+  "slice": "c4native",
+  "label": "C-4 icons: the template's lower-density launcher PNGs are kept (Capacitor's icon on mdpi–xxhdpi devices)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "for (const d of ICON_DENSITIES) for (const f of",
+  "to": "for (const d of []) for (const f of",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "(no density keeps Capacitor's icon)"
+  ]
+ },
+ {
+  "id": "c4n-07",
+  "slice": "c4native",
+  "label": "C-4 icons: iOS loses the Dark / Tinted appearances (one Any icon only)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "appearances: [{ appearance: 'luminosity', value: look }]",
+  "to": "appearances: []",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "ICON-IOS: one 1024 icon per appearance"
+  ]
+ },
+ {
+  "id": "c4n-08",
+  "slice": "c4native",
+  "label": "C-4: the Apple privacy manifest is never placed in the App folder",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "    out.push({ rel: `${app}/PrivacyInfo.xcprivacy`, put:",
+  "to": "    if (0) out.push({ rel: `${app}/PrivacyInfo.xcprivacy`, put:",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "PRIVACY-IOS: the privacy manifest is placed"
+  ]
+ },
+ {
+  "id": "c4n-09",
+  "slice": "c4native",
+  "label": "C-4 icons: iOS keeps Capacitor's template AppIcon-512@2x.png",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "if (png) { out.push({ rel: `${ai}/AppIcon-512@2x.png`, remove: true }); for",
+  "to": "if (png) { for",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "ICON-IOS: the template icon is removed"
+  ]
+ },
+ {
+  "id": "c4n-10",
+  "slice": "c4native",
+  "label": "C-4 icons: a `replace` step never overwrites the template binary (Capacitor's icon stays at xxxhdpi)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "    if (st.replace) { if (cur === null || !same(cur, st.replace)) writes.push",
+  "to": "    if (st.replace) { if (cur === null) writes.push",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "ICON-ANDROID: xxxhdpi/ic_launcher.png = android-legacy-192.png"
+  ]
+ },
+ {
+  "id": "c4n-11",
+  "slice": "c4native",
+  "label": "C-4 splash: Android < 12's launch window keeps Capacitor's splash.png (the Celeste splash never placed)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "out.push({ rel: `${res}/drawable/splash.png`, replace: need('splash-2732.png') },",
+  "to": "out.push(",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "SPLASH-ANDROID: drawable/splash.png = the Celeste splash"
+  ]
+ },
+ {
+  "id": "c4n-12",
+  "slice": "c4native",
+  "label": "C-4 splash: the template's orientation × density splash.png copies are kept (they win over ours)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "for (const o of ['port', 'land']) for (const d of [...ICON_DENSITIES, 'xxxhdpi'])",
+  "to": "for (const o of []) for (const d of [...ICON_DENSITIES, 'xxxhdpi'])",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "SPLASH-ANDROID: the template's drawable-port-mdpi/splash.png is removed"
+  ]
+ },
+ {
+  "id": "c4n-13",
+  "slice": "c4native",
+  "label": "C-4 splash: no dark (Noche) splash for Android < 12",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": ", { rel: `${res}/drawable-night/splash.png`, put: need('splash-dark-2732.png') });",
+  "to": ");",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "SPLASH-ANDROID: drawable-night/splash.png = the Noche splash"
+  ]
+ },
+ {
+  "id": "c4n-14",
+  "slice": "c4native",
+  "label": "C-4 push: Android never creates its channels (every message lands in the default channel)",
+  "file": "../customer-app/capp-push.js",
+  "from": "      if (platform === 'android') for (const c of CHANNELS())",
+  "to": "      if (false) for (const c of CHANNELS())",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUSH-CHANNELS",
+   "../customer-app/capp-push.test.mjs"
+  ],
+  "kills_with": [
+   "PUSH-CHANNELS: Android gets exactly the two channels"
+  ]
+ },
+ {
+  "id": "c4n-15",
+  "slice": "c4native",
+  "label": "C-4 push: «promociones» gets the default importance (offers as loud as order updates)",
+  "file": "../customer-app/capp-push.js",
+  "from": "description: COPY.offersSub, importance: 2 }",
+  "to": "description: COPY.offersSub, importance: 3 }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUSH-CHANNELS",
+   "../customer-app/capp-push.test.mjs"
+  ],
+  "kills_with": [
+   "PUSH-CHANNELS: Android gets exactly the two channels"
+  ]
+ },
+ {
+  "id": "c4n-16",
+  "slice": "c4native",
+  "label": "C-4 push: the channels are made AFTER register() (a first message can land in the default channel)",
+  "file": "../customer-app/capp-push.js",
+  "from": "      if (platform === 'android') for (const c of CHANNELS()) { try { await plugin.createChannel(c); } catch (_) {} }\n      const token = await tokenOnce();",
+  "to": "      const token = await tokenOnce();\n      if (platform === 'android') for (const c of CHANNELS()) { try { await plugin.createChannel(c); } catch (_) {} }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUSH-CHANNELS",
+   "../customer-app/capp-push.test.mjs"
+  ],
+  "kills_with": [
+   "PUSH-CHANNELS: the channels exist before register()"
+  ]
+ },
+ {
+  "id": "c4n-17",
+  "slice": "c4native",
+  "label": "C-4 push: a failing createChannel aborts the registration",
+  "file": "../customer-app/capp-push.js",
+  "from": "for (const c of CHANNELS()) { try { await plugin.createChannel(c); } catch (_) {} }\n      const token",
+  "to": "for (const c of CHANNELS()) { await plugin.createChannel(c); }\n      const token",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUSH-CHANNELS",
+   "../customer-app/capp-push.test.mjs"
+  ],
+  "kills_with": [
+   "PUSH-CHANNELS: a failing createChannel never blocks the registration"
+  ]
+ },
+ {
+  "id": "c4n-18",
+  "slice": "c4native",
+  "label": "C-4 (first Gradle build): a colour resource's comment carries «--» (aapt2 refuses the file)",
+  "file": "../customer-app-native/native-assets/android/res/values-night/colors.xml",
+  "from": "capp.css page-bg token (dark)",
+  "to": "capp.css --page-bg (dark)",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "no shipped XML comment contains «--»"
+  ]
+ },
+ {
+  "id": "c4n-19",
+  "slice": "c4native",
+  "label": "Codex #596 P2-1: push is put on the bridge whatever Firebase's state (no google-services.json ⇒ register() crashes natively)",
+  "file": "../customer-app-native/native-assets/android/java/MainActivity.java.tmpl",
+  "from": "getIdentifier(\"google_app_id\", \"string\", getPackageName()) != 0;",
+  "to": "getIdentifier(\"google_app_id\", \"string\", getPackageName()) >= 0;",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "PUSH-GATE: Firebase readiness"
+  ]
+ },
+ {
+  "id": "c4n-20",
+  "slice": "c4native",
+  "label": "Codex #596 P2-1: the unconfigured build keeps PushNotifications in the plugin list",
+  "file": "../customer-app-native/native-assets/android/java/MainActivity.java.tmpl",
+  "from": "if (a == null || !\"PushNotifications\".equals(a.name())) keep.add(c);",
+  "to": "keep.add(c);",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "PUSH-GATE: every loaded plugin kept EXCEPT"
+  ]
+ },
+ {
+  "id": "c4n-21",
+  "slice": "c4native",
+  "label": "Codex #596 P2-1: the plugin list is swapped after the bridge exists (super.load() first)",
+  "file": "../customer-app-native/native-assets/android/java/MainActivity.java.tmpl",
+  "from": "    protected void load() {\n        if (!firebaseReady()) {",
+  "to": "    protected void load() {\n        super.load();\n        if (!firebaseReady()) {",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "PUSH-GATE: MainActivity.load() swaps the plugin list BEFORE"
+  ]
+ },
+ {
+  "id": "c4n-22",
+  "slice": "c4native",
+  "label": "Codex #596 P2-2: FCM auto-init stays on (a configured flag-off launch mints a token)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "<meta-data android:name=\"firebase_messaging_auto_init_enabled\" android:value=\"false\" />\\n        ",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "AUTOINIT: FCM auto-init off"
+  ]
+ },
+ {
+  "id": "c4n-23",
+  "slice": "c4native",
+  "label": "Codex #596 P2-2: analytics collection left on",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "\\n        <meta-data android:name=\"firebase_analytics_collection_deactivated\" android:value=\"true\" />",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "AUTOINIT: analytics collection deactivated"
+  ]
+ },
+ {
+  "id": "c4n-24",
+  "slice": "c4native",
+  "label": "Codex #596 P3: the instrumented test keeps Capacitor's sample package",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "    out.push({ rel: 'android/app/src/androidTest/java/com/getcapacitor/myapp/ExampleInstrumentedTest.java', edit: patchExampleTest(appId), accept: [tpl('android/ExampleInstrumentedTest.java')] });\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "EXAMPLE-TEST: the instrumented test expects the bundle id"
+  ]
+ },
+ {
+  "id": "c4i-01",
+  "slice": "c4ios",
+  "label": "GoogleService-Info.plist not ignored",
+  "file": "../customer-app-native/.gitignore",
+  "from": "**/GoogleService-Info.plist\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-GIT: customer-app-native/.gitignore ignores both Firebase registrations"
+  ]
+ },
+ {
+  "id": "c4i-02",
+  "slice": "c4ios",
+  "label": "the bundle id rewrite differs from the CLI's (first occurrence only)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "pbx: pbx.replace(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+)/g,",
+  "to": "pbx: pbx.replace(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+)/,",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-CAP: project.pbxproj = the real CLI's"
+  ]
+ },
+ {
+  "id": "c4i-03",
+  "slice": "c4ios",
+  "label": "Firebase configured without its registration (launch crash)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "        if Bundle.main.path(forResource: \"GoogleService-Info\", ofType: \"plist\") != nil {\n",
+  "to": "        if true {\n",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-GATE: Firebase readiness = GoogleService-Info.plist is in the bundle"
+  ]
+ },
+ {
+  "id": "c4i-04",
+  "slice": "c4ios",
+  "label": "a registration calls Firebase when it is not configured",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "        guard firebaseReady else { NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications, object: PushGate.notConfigured); return }\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-FCM: not configured ⇒ registration FAILS closed"
+  ]
+ },
+ {
+  "id": "c4i-05",
+  "slice": "c4ios",
+  "label": "the raw APNs token posted (FCM cannot address it)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "                NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: token)\n",
+  "to": "                NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: deviceToken)\n",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-FCM: the FCM token (a String) is what the plugin receives"
+  ]
+ },
+ {
+  "id": "c4i-06",
+  "slice": "c4ios",
+  "label": "FCM auto-init left on (a token without register())",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "\\t<key>FirebaseMessagingAutoInitEnabled</key>\\n\\t<false/>",
+  "to": "\\t<key>FirebaseMessagingAutoInitEnabled</key>\\n\\t<true/>",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PLIST: FCM auto-init off"
+  ]
+ },
+ {
+  "id": "c4i-07",
+  "slice": "c4ios",
+  "label": "no background remote notifications",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "\\t\\t<string>remote-notification</string>",
+  "to": "\\t\\t<string>fetch</string>",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PLIST: UIBackgroundModes = remote-notification"
+  ]
+ },
+ {
+  "id": "c4i-08",
+  "slice": "c4ios",
+  "label": "the location key written with no owner copy",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "typeof strings.NSLocationWhenInUseUsageDescription === 'string' && strings.NSLocationWhenInUseUsageDescription.trim()",
+  "to": "true",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PLIST: the location string iff its copy is set"
+  ]
+ },
+ {
+  "id": "c4i-09",
+  "slice": "c4ios",
+  "label": "the themed bridge controller never compiled (latent C-4 bug)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "`${T4}504EC3081FED79650016851F /* AppDelegate.swift in Sources */,\\n${T4}${PX.tbvBuild} /* ThemedBridgeViewController.swift in Sources */,\\n`",
+  "to": "`${T4}504EC3081FED79650016851F /* AppDelegate.swift in Sources */,\\n`",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PBX: ThemedBridgeViewController.swift is compiled"
+  ]
+ },
+ {
+  "id": "c4i-10",
+  "slice": "c4ios",
+  "label": "the privacy manifest never bundled",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "`${T4}2FAD9763203C412B000D30F8 /* config.xml in Resources */,\\n${T4}${PX.privBuild} /* PrivacyInfo.xcprivacy in Resources */,\\n`",
+  "to": "`${T4}2FAD9763203C412B000D30F8 /* config.xml in Resources */,\\n`",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PBX: the privacy manifest is bundled"
+  ]
+ },
+ {
+  "id": "c4i-11",
+  "slice": "c4ios",
+  "label": "Firebase floats within a major (not exact)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "\\t\\t\\t\\tkind = exactVersion;",
+  "to": "\\t\\t\\t\\tkind = upToNextMajorVersion;",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PBX: firebase-ios-sdk pinned EXACTLY at 13.2.0"
+  ]
+ },
+ {
+  "id": "c4i-12",
+  "slice": "c4ios",
+  "label": "the push entitlement not wired",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "`${T4}CODE_SIGN_ENTITLEMENTS = App/App.entitlements;\\n${T4}CODE_SIGN_STYLE",
+  "to": "`${T4}CODE_SIGN_STYLE",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PBX: the entitlements in the App target's Debug AND Release"
+  ]
+ },
+ {
+  "id": "c4i-13",
+  "slice": "c4ios",
+  "label": "the registration copied unconditionally (missing-file build error)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "shellScript = \"if [ -f \\\\\"${SRCROOT}/App/GoogleService-Info.plist\\\\\" ]; then cp ",
+  "to": "shellScript = \"if true; then cp ",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PBX: a Debug build without the registration succeeds"
+  ]
+ },
+ {
+  "id": "c4i-14",
+  "slice": "c4ios",
+  "label": "no aps-environment",
+  "file": "../customer-app-native/native-assets/ios/App/App.entitlements",
+  "from": "\t<key>aps-environment</key>\n\t<string>development</string>\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-ENT: App.entitlements declares aps-environment"
+  ]
+ },
+ {
+  "id": "c4i-15",
+  "slice": "c4ios",
+  "label": "the shell hard-codes android (the driver's bug, in the capp)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const platform = cap && typeof cap.getPlatform === 'function' ? cap.getPlatform() : null;\n",
+  "to": "      const platform = cap && typeof cap.getPlatform === 'function' ? 'android' : null;\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=PUSH-SHELL-IOS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PUSH-SHELL-IOS: the body says ios"
+  ]
+ },
+ {
+  "id": "c4i-16",
+  "slice": "c4ios",
+  "label": "a Release build without GoogleService-Info.plist is tolerated (ships without push)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "elif [ \\\\\"${CONFIGURATION}\\\\\" = \\\\\"Release\\\\\" ]; then",
+  "to": "elif false; then",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-RELEASE: a Release build WITHOUT GoogleService-Info.plist fails"
+  ]
+ },
+ {
+  "id": "c4i-17",
+  "slice": "c4ios",
+  "label": "the committed Package.swift points through a symlinked node_modules into another checkout",
+  "file": "../customer-app-native/ios/App/CapApp-SPM/Package.swift",
+  "from": "path: \"../../../node_modules/@capacitor/push-notifications\"",
+  "to": "path: \"../../../../../xpizza-capp-c4n/customer-app-native/node_modules/@capacitor/push-notifications\"",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COMMITTED: ios/App/CapApp-SPM/Package.swift = the real writers' bytes"
+  ]
+ },
+ {
+  "id": "c4i-18",
+  "slice": "c4ios",
+  "label": "a hand edit to the committed Info.plist (FCM auto-init turned on) drifts from what apply writes",
+  "file": "../customer-app-native/ios/App/App/Info.plist",
+  "from": "<key>FirebaseMessagingAutoInitEnabled</key>\n\t<false/>",
+  "to": "<key>FirebaseMessagingAutoInitEnabled</key>\n\t<true/>",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COMMITTED: ios/App/App/Info.plist = the real writers' bytes"
+  ]
+ },
+ {
+  "id": "c4i-19",
+  "slice": "c4ios",
+  "label": "the location sentence drifts from the owner's exact copy (12-09)",
+  "file": "../customer-app-native/native-assets/ios/usage-strings.json",
+  "from": "\"Usamos tu ubicación para marcar dónde entregamos tu pedido.\"",
+  "to": "\"Usamos tu ubicación para entregar tu pedido.\"",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-O8: the location sentence is the owner's exact copy (12-09)"
+  ]
+ },
+ {
+  "id": "c4i-20",
+  "slice": "c4ios",
+  "label": "the committed Info.plist loses the owner's location sentence",
+  "file": "../customer-app-native/ios/App/App/Info.plist",
+  "from": "\t<key>NSLocationWhenInUseUsageDescription</key>\n\t<string>Usamos tu ubicación para marcar dónde entregamos tu pedido.</string>\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-O8: the committed Info.plist carries it"
+  ]
  }
 ]

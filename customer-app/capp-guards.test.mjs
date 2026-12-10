@@ -65,6 +65,7 @@ const BASE = 'e6ba1065e5e7987200f7d3b842033f3256b29127';
 // CAPP_TIP → b5c6da711: Codex #779, the check's fixed one-line output + process-level tests, a capp commit after the pin.
 // CAPP_TIP → 20d46d3ae: Codex #781, the wrapper refuses Node's diagnostic env before node starts, a capp commit after the pin.
 // CAPP_TIP → 26a492379: Codex #783, the check's wrapper runs node in a clean environment, a capp commit after the pin.
+// CAPP_TIP history from capp C-4 (19bbb9dbd, asm18 merge 4): 453ae0c52, O-8 the owner's iOS location sentence (12-09). asm18 keeps parent 1's pin (the asm15 union precedent).
 const CAPP_TIP = '26a492379e47de1ba279adc79463722021a4452f';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk

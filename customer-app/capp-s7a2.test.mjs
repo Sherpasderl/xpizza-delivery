@@ -6324,6 +6324,21 @@ async function pushBoot({ fake = {}, platform = 'android', runtime = PUSH_RT, st
 }
 const pushTxt = (S) => txt(S.q('.mk-num span'));
 const osAsks = (f) => f.of('checkPermissions').length + f.of('requestPermissions').length + f.of('register').length;   // the tap listener is not an ask
+// C-4 iOS (advisor 12-08): the platform comes from the bridge (Capacitor.getPlatform()) — on an iPhone the shell registers `ios` end to end:
+// the body, 3a's REAL handler accepting and STORING it, and no Android channel ever made (the driver app's hard-coded 'android' is not ours)
+test('PUSH-SHELL-IOS (C-4 iOS): on iOS the shell registers platform «ios» end to end — the body, 3a\'s real handler stores it, no channels', async () => {
+  const { S, f, srv } = await pushBoot({ platform: 'ios' });
+  try {
+    await shellPlaceTolerant(S); await until(() => S.q('.mk-num'));
+    S.click('.px-ask [data-act="push-on"]'); await until(() => !S.q('.px-ask'));
+    const reg = srv.calls.find((c) => c.name === 'registerCustomerPushToken');
+    assert.ok(reg, 'premise: registered');
+    assert.equal(reg.body.platform, 'ios', '🔴 PUSH-SHELL-IOS: the body says ios (from Capacitor.getPlatform())');
+    assert.equal(srv.tokens(), 1, '🔴 PUSH-SHELL-IOS: 3a\'s real handler accepted it');
+    assert.ok(JSON.stringify(srv.db.get(PUSH_3A.CP.TOKENS) || {}).includes('"platform":"ios"'), '🔴 PUSH-SHELL-IOS: …and stored platform ios');
+    assert.deepEqual(f.of('createChannel'), [], '🔴 PUSH-SHELL-IOS: no Android channel on iOS');
+  } finally { S.w.close(); }
+});
 test('PUSH-SHELL-1 (frames 1 → 1d): a member\'s «Pedido recibido» shows the soft card under the status line; «Activar avisos» ⇒ the system prompt, the token to 3a under the member\'s ID token, the toast only, the card gone, the order line', async () => {
   const { S, f, srv } = await pushBoot();
   try {
@@ -8865,6 +8880,47 @@ test('PRIV-02: the legal step (frame 3) — the top bar «Privacidad y términos
     D.S.click('.legal .topbar [aria-label="Volver"]'); await flush(); await flush();
     assert.equal(D.S.q('.legal'), null, '🔴 PRIV-02: back did not leave the step'); assert.ok(D.S.q('.rows [data-act="legal"]'), 'back on Cuenta');
   } finally { D.S.w.close(); }
+});
+
+// ── C-4 (C-2's native part): the shell's ONE openDocument opens the in-app browser sheet (@capacitor/browser 8.0.5) in the native app.
+// The fake is pinned to the plugin's vendored definitions (rule 29: never laxer than the real plugin); the web stays a new tab ──
+const BROWSER_DTS = join(dirname(fileURLToPath(import.meta.url)), 'test/vendor/capacitor-browser-8.0.5/definitions.d.ts');
+function fakeBrowser({ reject = false } = {}) {
+  const calls = [];
+  const plugin = {
+    open: async (options) => { if (!options || typeof options.url !== 'string') throw new Error('OpenOptions.url is required'); calls.push(options); if (reject) throw new Error('browser_unavailable'); },
+    close: async () => {}, addListener: async () => ({ remove: async () => {} }), removeAllListeners: async () => {},
+  };
+  return { plugin, calls };
+}
+test('BROWSER-PIN: the fake is @capacitor/browser 8.0.5 EXACTLY — the vendored definitions (sha-pinned), the same methods, OpenOptions.url required', () => {
+  const dts = readFileSync(BROWSER_DTS, 'utf8');
+  assert.equal(createHash('sha256').update(dts).digest('hex'), '8458573d860dc9e1089fa2ceefbc21220d9464955eabb812c928a1d7facd69ea', '🔴 BROWSER-PIN: the vendored definitions');
+  const iface = dts.slice(dts.indexOf('export interface BrowserPlugin'), dts.indexOf('\n}', dts.indexOf('export interface BrowserPlugin')));
+  const methods = [...new Set([...iface.matchAll(/^\s{4}([a-zA-Z]+)\(/gm)].map((m) => m[1]))].sort();
+  assert.deepEqual(Object.keys(fakeBrowser().plugin).sort(), methods, '🔴 BROWSER-PIN: the fake has exactly the plugin\'s methods');
+  assert.match(iface, /open\(options: OpenOptions\): Promise<void>;/, 'open takes OpenOptions');
+  assert.match(dts.slice(dts.indexOf('export interface OpenOptions')), /^\s{4}url: string;/m, 'OpenOptions.url is required (not optional)');
+  assert.match(readFileSync(join(dirname(BROWSER_DTS), 'LICENSE'), 'utf8'), /MIT License/, 'the licence travels with it');
+});
+test('PRIV-NATIVE (C-4): in the native app the legal rows open the in-app browser sheet (Browser.open {url}) — never window.open; the plugin absent or refusing ⇒ the system opener (never a dead link); the web keeps its new tab', async () => {
+  const NATIVE = { ...C1_RUNTIME, native: true };
+  for (const [what, rt, fake, wantSheet, wantWin] of [
+    ['native + the plugin', NATIVE, fakeBrowser(), [LEGAL_DOC.privacy_url, LEGAL_DOC.terms_url], []],
+    ['native, the plugin refuses', NATIVE, fakeBrowser({ reject: true }), [LEGAL_DOC.privacy_url, LEGAL_DOC.terms_url], [LEGAL_DOC.privacy_url, LEGAL_DOC.terms_url]],
+    ['native, no plugin', NATIVE, null, [], [LEGAL_DOC.privacy_url, LEGAL_DOC.terms_url]],
+    ['the web (a plugin object present)', C1_RUNTIME, fakeBrowser(), [], [LEGAL_DOC.privacy_url, LEGAL_DOC.terms_url]],
+  ]) {
+    const D = await legalBoot({ cached: true, runtime: rt });
+    try {
+      const opened = []; D.S.w.open = (...a) => { opened.push(a); return null; };
+      D.S.w.Capacitor = { Plugins: fake ? { Browser: fake.plugin } : {} };
+      await openLegal(D.S);
+      legalRows(D.S)[0].click(); await flush(); await flush(); legalRows(D.S)[1].click(); await flush(); await flush();
+      assert.deepEqual(JSON.parse(JSON.stringify(fake ? fake.calls : [])), wantSheet.map((url) => ({ url })), `🔴 PRIV-NATIVE (${what}): the in-app sheet (exactly {url})`);   // the page realm's objects: compared by value
+      assert.deepEqual(opened.map((a) => a[0]), wantWin, `🔴 PRIV-NATIVE (${what}): window.open`);
+    } finally { D.S.w.close(); }
+  }
 });
 
 test('PRIV-03: the phone Cuenta asks the platform\'s legal config ONCE (askLegal widened to «Cuenta showing»), never awaited by the paint; the answer is cached (capp:legal) and the step\'s rows are live from it', async () => {

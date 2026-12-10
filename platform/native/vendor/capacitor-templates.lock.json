@@ -1,5 +1,5 @@
 {
-  "source": "@capacitor/cli@8.4.0 (npm) \u2014 assets/android-template.tar.gz + assets/ios-pods-template.tar.gz",
+  "source": "@capacitor/cli@8.4.0 (npm) \u2014 assets/android-template.tar.gz + assets/ios-pods-template.tar.gz + assets/ios-spm-template.tar.gz (iOS AppDelegate.swift / Info.plist / project.pbxproj: `cap add ios` defaults to SPM in 8.4.0; the iOS files vendored before are byte-identical in both templates)",
   "version": "8.4.0",
   "why": "PLAN-capp-dark-mode \u00a74: the files apply-native-assets.js patches at `cap add`, byte-for-byte as Capacitor generates them, so its test runs against the REAL generator's output. Never edited in place.",
   "files": {
@@ -26,6 +26,38 @@
     "ios/LaunchScreen.storyboard": {
       "from": "App/App/Base.lproj/LaunchScreen.storyboard",
       "sha256": "87a42e842164d75f39cca56a2cf743652f4d8e858f2eba12ae21a8ddcd9a21c6"
+    },
+    "android/ic_launcher.xml": {
+      "from": "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "sha256": "9c3a7e0a6515c6e1a7ae834a9ae430311ebc3241f7b2e5e7f0460aa690709a7c"
+    },
+    "android/ic_launcher_round.xml": {
+      "from": "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
+      "sha256": "9c3a7e0a6515c6e1a7ae834a9ae430311ebc3241f7b2e5e7f0460aa690709a7c"
+    },
+    "android/ic_launcher_background.xml": {
+      "from": "app/src/main/res/values/ic_launcher_background.xml",
+      "sha256": "cd40bafe618ff506f4088778b135cb4faa15f25e0c9b475e22d730c74b7be115"
+    },
+    "ios/AppIcon.appiconset.Contents.json": {
+      "from": "App/App/Assets.xcassets/AppIcon.appiconset/Contents.json",
+      "sha256": "5c09bec6eede599b14fa9e4c44b03e7febebc930615a0cd70f02981c09dfe48a"
+    },
+    "android/ExampleInstrumentedTest.java": {
+      "from": "app/src/androidTest/java/com/getcapacitor/myapp/ExampleInstrumentedTest.java",
+      "sha256": "ff50b4c110a7434312f9af54171f9e8523b015836f707c9b387b76d4c38a97f8"
+    },
+    "ios/AppDelegate.swift": {
+      "from": "App/App/AppDelegate.swift",
+      "sha256": "5963d47ceba89e0d5694376ebf0bca630284db3de794bdf8666ea3093fe38a2f"
+    },
+    "ios/Info.plist": {
+      "from": "App/App/Info.plist",
+      "sha256": "15bfe1a639833f77edd7b53a454c74047b60377f3dadaed6f7ff5414aacbdc69"
+    },
+    "ios/project.pbxproj": {
+      "from": "App/App.xcodeproj/project.pbxproj",
+      "sha256": "415a513539b2dcaaaefbc98d5e7def564050209b052a36c2085131d872500193"
     }
   }
 }

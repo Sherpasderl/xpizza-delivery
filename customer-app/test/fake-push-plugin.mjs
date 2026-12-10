@@ -6,7 +6,7 @@ export const PUSH_EVENTS = Object.freeze(['registration', 'registrationError', '
 export const PUSH_METHODS = Object.freeze(['addListener', 'checkPermissions', 'createChannel', 'deleteChannel', 'getDeliveredNotifications', 'listChannels', 'register',
   'removeAllDeliveredNotifications', 'removeAllListeners', 'removeDeliveredNotifications', 'requestPermissions', 'unregister']);
 
-export function createFakePushPlugin({ permission = 'prompt', onRequest = 'granted', token = 'fcm_tok_test_0001', registrationError = null, unregisterFails = null } = {}) {
+export function createFakePushPlugin({ permission = 'prompt', onRequest = 'granted', token = 'fcm_tok_test_0001', registrationError = null, unregisterFails = null, channelFails = false } = {}) {
   let perm = permission;
   const calls = [], listeners = new Map(PUSH_EVENTS.map((e) => [e, new Set()]));
   const emit = (e, payload) => { for (const f of [...listeners.get(e)]) f(payload); };
@@ -26,7 +26,7 @@ export function createFakePushPlugin({ permission = 'prompt', onRequest = 'grant
     async getDeliveredNotifications() { rec('getDeliveredNotifications'); return { notifications: [] }; },
     async removeDeliveredNotifications(d) { rec('removeDeliveredNotifications', d); },
     async removeAllDeliveredNotifications() { rec('removeAllDeliveredNotifications'); },
-    async createChannel(c) { rec('createChannel', c); },
+    async createChannel(c) { if (!c || typeof c.id !== 'string' || typeof c.name !== 'string') throw new Error('Channel.id and Channel.name are required'); rec('createChannel', c); if (channelFails) throw new Error('createChannel failed'); },   // Channel: id + name required (8.1.1 d.ts)
     async deleteChannel(a) { rec('deleteChannel', a); },
     async listChannels() { rec('listChannels'); return { channels: [] }; },
     async addListener(eventName, fn) {

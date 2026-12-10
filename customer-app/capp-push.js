@@ -20,6 +20,8 @@
   const SNOOZE_MS = 30 * 864e5;
   const RETURNS_MAX = 2;   // owner Q2 (MOCKUP-capp-push r1): the card comes back after «Ahora no» at most twice
   const PLATFORMS = ['ios', 'android'];
+  // the Android channels (PLAN-capp-push-r1 §1: pedidos = default importance 3, promociones = low 2), named from the screen's own copy
+  const CHANNELS = () => [{ id: 'pedidos', name: COPY.groupOrders, description: COPY.ordersSub, importance: 3 }, { id: 'promociones', name: COPY.groupOffers, description: COPY.offersSub, importance: 2 }];
   const ORDER_ID = /^[A-Za-z0-9_-]{1,64}$/;
   const PENDING_MAX = 8;   // held invalidations (a token waiting for its server's confirmation) — the oldest beyond this are dropped
 
@@ -76,6 +78,9 @@
         if (st === 'prompt' || st === 'prompt-with-rationale') st = (await plugin.requestPermissions()).receive;
       } catch (_) { return { ok: false, reason: 'error' }; }
       if (st !== 'granted') { write({ state: 'denied' }); return { ok: false, reason: 'denied' }; }
+      // PLAN-capp-push-r1 §1 (C-4): Android's two channels exist before the token is asked (the server names one per message) —
+      // created every enable (idempotent on Android); a failure never blocks the registration
+      if (platform === 'android') for (const c of CHANNELS()) { try { await plugin.createChannel(c); } catch (_) {} }
       const token = await tokenOnce();
       if (!token) return { ok: false, reason: 'registration_error' };
       const owner = typeof ctx.owner === 'string' && ctx.owner ? ctx.owner : null;
