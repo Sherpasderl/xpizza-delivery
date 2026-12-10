@@ -66,7 +66,8 @@ const BASE = 'e6ba1065e5e7987200f7d3b842033f3256b29127';
 // CAPP_TIP → 20d46d3ae: Codex #781, the wrapper refuses Node's diagnostic env before node starts, a capp commit after the pin.
 // CAPP_TIP → 26a492379: Codex #783, the check's wrapper runs node in a clean environment, a capp commit after the pin.
 // CAPP_TIP → 04e83be76: the SDK-RIG-PIN endpoints.js re-pin (C-9b r2 blob; capp sign-off 12-09, asm18), a capp commit after the pin.
-const CAPP_TIP = '04e83be76243861223342ded583f79d134e5cddf';
+// CAPP_TIP → 9f6a20d11: asm18 2e, the brand-literal guard scans the vendored native templates as plain text, a capp commit after the pin.
+const CAPP_TIP = '9f6a20d11a99ad7c0999de10cf000d140a783968';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
@@ -279,7 +280,9 @@ const S2TIP_SERVER = new Set(['directory/directory.js', 'directory/directory-dep
   'tools/rtdb-gate-manifest.json', 'tools/s1-module-inverse.js', 'tools/sdk-config-reach.js', 'tools/sdk-config-set.js', 'tools/sdk-config-set.sh',
   // Codex #776 P2-3 (asm18, advisor 12-09): the owner's READ-ONLY SDK_PP_CONFIG compatibility check + its core-dump wrapper — an owner-run
   // CLI, uploaded with the functions source like every tools/ file, never imported at runtime (Codex #779 P2-1: sdk-config-check.test.js SCC-8)
-  'tools/sdk-config-check.js', 'tools/sdk-config-check.sh'].map((f) => `xpizza-functions/${f}`));
+  'tools/sdk-config-check.js', 'tools/sdk-config-check.sh',
+  // asm18 2e (advisor 12-09, option a): the brand-literal baseline SHRINKS once the census scans the vendored native templates as text
+  'tools/brand-literal.baseline.json'].map((f) => `xpizza-functions/${f}`));
 test(`no server change beyond S2-srv-tip + S2-srv-app + colonia: the capp range ${BASE}..${CAPP_TIP} changes xpizza-functions/ only in tests, fixtures, generated inventories, the test chain and the slices' allowlist`, () => {
   const [, tip] = capRange();
   const changed = laneChanged(tip, ['xpizza-functions'])
