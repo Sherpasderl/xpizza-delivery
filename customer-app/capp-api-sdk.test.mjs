@@ -1296,9 +1296,11 @@ test('SDK-RIG-PIN (#557-9): the SDK rig\'s server closure = asm15 (every module 
   // REPLACED (3a payouts one-clock, advisor 12-09): its one-clock blob — the ONLY change is an OPTIONAL local-clock hook for a transaction's
   // returned snapshot; SDK-RIG-ONECLOCK below PROVES the rig never sets it and that without it the model is byte-identical to the S10 blob.
   // + capp C-9b S-1 (PLAN-capp-S1-admission r4, 1d9d5ec84; asm18 union): the four modules S-1 edits, each allowed ONLY at its exact S-1 blob.
+  // C-9b r2 50147b954: endpoints.js `auth: 'member'` (capp sign-off via the advisor, 12-09: the only diff is sdkPayStatusHttp adding auth:'member' for a
+  // verified member; covered by C9-21 (rig + emulator E-S1-4), C9-20, the sdkPayStatus reads cell and mutant c9b-11; no other rig module is stale)
   const KNOWN = { '_honest-rtdb-model.js': 'e03bc62cfa5f49da6115c6d6e615e60c0e6734a7', 'payments/sdk/finish.js': '3a4a144b9a1250c6f32d02e6dfbd28ae9ea2a9d4',
     'member-auth.js': '46be82b8f97515360b5b717766ddf8314cfb3c3d', 'payments/sdk/cards.js': 'f24d046ee66a7cbbacf9172b8962593c9bfbfd78',
-    'payments/sdk/endpoints.js': '2571a4706112076d51a6b2bf9e4fc8d105b13707', 'payments/sdk/intake.js': '0ec80148da0154dadff1a32a86b39f90a168e197' };
+    'payments/sdk/endpoints.js': '39a17c802871bc2d7b6ceba2058c94840448bfac', 'payments/sdk/intake.js': '0ec80148da0154dadff1a32a86b39f90a168e197' };
   const diff = mods.filter((m) => { const h = blob('HEAD', `xpizza-functions/${m}`); return !h || (h !== blob('0bccdef54199463c9858eea4d8cf3a4a47becf5c', `xpizza-functions/${m}`) && h !== KNOWN[m]); });
   assert.deepEqual(diff, [], '🔴 SDK-RIG-PIN: a rig server module differs from asm15 (and from its one known asm16 blob)');
 });
