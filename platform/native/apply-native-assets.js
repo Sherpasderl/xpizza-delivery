@@ -51,8 +51,11 @@ function patchStoryboard(xml) {
 }
 // UIScene (advisor 12-09): the template's SceneDelegate builds the scene's window with the STOCK bridge controller — ours instead (the
 // storyboard's edit above stays: UISceneStoryboardFile is Main)
+// Codex #790 P1: the scene's launch notificationResponse (a tap that launched the app) goes to the app's NotificationGate
 function patchSceneDelegate(swift) {
-  return once(swift, 'window?.rootViewController = CAPBridgeViewController()', 'window?.rootViewController = ThemedBridgeViewController()', 'SceneDelegate bridge controller');
+  const s = once(swift, 'window?.rootViewController = CAPBridgeViewController()', 'window?.rootViewController = ThemedBridgeViewController()', 'SceneDelegate bridge controller');
+  return once(s, '    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {\n',
+    '    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {\n        if let response = connectionOptions.notificationResponse { NotificationGate.shared.received(response) }\n', 'SceneDelegate launch notification');
 }
 const hexRgb = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3));
 function patchLaunchScreen(xml) {

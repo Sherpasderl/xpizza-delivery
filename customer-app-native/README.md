@@ -37,6 +37,9 @@ exists so that can't happen.
 - iOS lifecycle: UIScene (iOS 27 refuses to launch an app without it). Capacitor 8.6.3's template carries the scene manifest and
   `SceneDelegate.swift` (URL opens / user activities → plugins via SceneDelegateProxy); apply-native-assets.js makes its bridge
   `ThemedBridgeViewController`, and our AppDelegate hands every scene session to it. Push registration stays on the AppDelegate.
+- iOS push tap with the app killed (Codex #790): the app's `NotificationGate` (AppDelegate.swift) is the notification-center delegate
+  from launch (`ios.handleApplicationNotifications: false` in capacitor.config.json, so Capacitor never takes it), also takes the
+  scene's launch `notificationResponse`, and replays each (notification, action) ONCE into the bridge's router when the bridge loads.
 - iOS push: Firebase starts only when `GoogleService-Info.plist` (O-4, never committed) is in `ios/App/App/`; a build step copies it
   into the app. A Debug build without it runs (push registration then fails closed); a Release build without it FAILS.
 - Plugins (exact pins): Preferences, StatusBar, Browser (the shell's ONE `openDocument` = the in-app browser sheet) and

@@ -50360,16 +50360,16 @@
  {
   "id": "c4i-22",
   "slice": "c4ios",
-  "label": "UIScene: the AppDelegate no longer hands scene sessions to SceneDelegate",
-  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
-  "from": "        config.delegateClass = SceneDelegate.self\n",
-  "to": "",
+  "label": "Codex #790 P3: the committed Info.plist names a scene delegate class that does not exist (the hand-off really broken)",
+  "file": "../customer-app-native/ios/App/App/Info.plist",
+  "from": "<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>",
+  "to": "<string>$(PRODUCT_MODULE_NAME).SceneDelegat</string>",
   "command": [
    "node",
    "../platform/native/native-project.test.js"
   ],
   "kills_with": [
-   "C4I-SCENE: the AppDelegate hands each scene session to SceneDelegate"
+   "C4I-COMMITTED: ios/App/App/Info.plist = the"
   ]
  },
  {
@@ -50385,6 +50385,111 @@
   ],
   "kills_with": [
    "C4I-COMMITTED: ios/App/App/SceneDelegate.swift = the"
+  ]
+ },
+ {
+  "id": "c4i-24",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: a kept cold-start response is never replayed when the bridge attaches",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "        kept.forEach(newSink)\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD-RUN replay"
+  ]
+ },
+ {
+  "id": "c4i-25",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: no dedupe — the scene's response and the delegate's didReceive both fire the action",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "        guard seen.insert(key(item)).inserted else { return }\n",
+  "to": "        seen.insert(key(item))\n",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD-RUN dedupe"
+  ]
+ },
+ {
+  "id": "c4i-26",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: the gate is not the notification-center delegate at launch (Apple's timing rule broken)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "        UNUserNotificationCenter.current().delegate = NotificationGate.shared\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: the gate is the notification-center delegate before launch finishes"
+  ]
+ },
+ {
+  "id": "c4i-27",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: the scene's launch notificationResponse is dropped",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "{\\n        if let response = connectionOptions.notificationResponse { NotificationGate.shared.received(response) }\\n', 'SceneDelegate launch notification'",
+  "to": "{\\n', 'SceneDelegate launch notification'",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: the scene hands its launch notificationResponse to the gate"
+  ]
+ },
+ {
+  "id": "c4i-28",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: Capacitor takes the notification-center delegate back (the gate replaced at bridge load)",
+  "file": "../customer-app-native/capacitor.config.json",
+  "from": "\"handleApplicationNotifications\": false",
+  "to": "\"handleApplicationNotifications\": true",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: capacitor.config ios.handleApplicationNotifications is false"
+  ]
+ },
+ {
+  "id": "c4i-29",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: the bridge never attaches its router (kept responses never delivered)",
+  "file": "../customer-app-native/native-assets/ios/App/ThemedBridgeViewController.swift",
+  "from": "        if let router = bridge?.notificationRouter { NotificationGate.shared.attach(router) }\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: the bridge, once its plugins are loaded, attaches its router"
+  ]
+ },
+ {
+  "id": "c4i-30",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: didReceive bypasses the once-queue (the normal path is not deduped)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "            self.received(response)\n            completionHandler()\n",
+  "to": "            completionHandler()\n",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: every didReceive goes through the once-queue"
   ]
  },
  {
