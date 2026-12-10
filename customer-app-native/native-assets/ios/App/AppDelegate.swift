@@ -15,8 +15,8 @@ import UserNotifications
 // COLD-START TAP (Codex #790 P1): Apple requires the notification-center delegate BEFORE launch finishes; Capacitor's router is only
 // installed when the bridge loads (inside the scene), so a tap that launched the app was lost. NotificationGate (below) is the delegate
 // from didFinishLaunching (capacitor.config ios.handleApplicationNotifications = false: Capacitor never takes it), also receives the
-// scene's connectionOptions.notificationResponse, and replays each (notification, action) ONCE into the bridge's router when the
-// bridge is ready — the push plugin then retains pushNotificationActionPerformed until JS listens.
+// scene's connectionOptions.notificationResponse, and delivers each tapped DELIVERY once to a LIVE bridge router (held until one
+// attaches) — the push plugin then retains pushNotificationActionPerformed until JS listens.
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
@@ -77,37 +77,30 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
 }
 
-// The notification-center delegate for the app's whole life (see COLD-START TAP above). Before the bridge is ready a response is kept;
-// once attached, everything goes to Capacitor's router (willPresent straight through; didReceive through the once-queue).
+// The notification-center delegate for the app's whole life (see COLD-START TAP above): UIKit glue only — every decision is made by
+// DeliveryGate (below), which a test compiles and runs on its own.
 final class NotificationGate: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationGate()
-    private weak var router: NotificationRouter?
-    private let responses = PendingOnce<UNNotificationResponse>(key: { "\($0.notification.request.identifier)|\($0.actionIdentifier)" })
+    private let gate = DeliveryGate<UNNotificationResponse, NotificationRouter>(
+        key: { DeliveryGate<UNNotificationResponse, NotificationRouter>.deliveryKey(id: $0.notification.request.identifier, action: $0.actionIdentifier, date: $0.notification.date.timeIntervalSince1970) },
+        deliver: { router, response in router.userNotificationCenter(UNUserNotificationCenter.current(), didReceive: response, withCompletionHandler: {}) })
 
-    // main thread: the scene's launch response, every didReceive
+    // the scene's launch response, every didReceive
     func received(_ response: UNNotificationResponse) {
-        onMain { self.responses.offer(response) }
+        onMain { self.gate.offer(response) }
     }
 
-    // main thread, from ThemedBridgeViewController.capacitorDidLoad (the bridge's plugins are loaded)
+    // from ThemedBridgeViewController.capacitorDidLoad (the bridge's plugins are loaded)
     func attach(_ router: NotificationRouter) {
-        onMain {
-            self.router = router
-            self.responses.attach { [weak self] response in
-                guard let router = self?.router else { return }
-                router.userNotificationCenter(UNUserNotificationCenter.current(), didReceive: response, withCompletionHandler: {})
-            }
-        }
+        onMain { self.gate.attach(router) }
     }
 
+    // foreground: the plugin decides once the bridge is there; before that the system defaults (the customer still sees it)
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         onMain {
-            if let router = self.router {
-                router.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler)
-            } else {
-                completionHandler([])
-            }
+            self.gate.present(forward: { router in router.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler) },
+                              otherwise: { completionHandler([.banner, .list, .sound]) })
         }
     }
 
@@ -124,27 +117,44 @@ final class NotificationGate: NSObject, UNUserNotificationCenterDelegate {
     }
 }
 
-// PENDING-ONCE begin
-// Each key is delivered at most once: kept until a sink attaches, then replayed in order; after that, delivered as it arrives.
-// Not thread-safe by itself: NotificationGate only touches it on the main thread.
-final class PendingOnce<Item> {
-    private let key: (Item) -> String
-    private var seen = Set<String>()
-    private var pending: [Item] = []
-    private var sink: ((Item) -> Void)?
+// GATE-CORE begin
+// One tapped notification = one DELIVERY (its id + action + delivery date: the scene's launch response and the delegate's didReceive for
+// the same delivery share all three; a later delivery reusing the id or collapse-id has a new date). Each delivery reaches a LIVE router
+// once; with no live router (before the bridge, or after a scene teardown released it) it is held for the next attach. Main thread only.
+final class DeliveryGate<Response, Router: AnyObject> {
+    static func deliveryKey(id: String, action: String, date: Double) -> String { "\(id)|\(action)|\(date)" }
 
-    init(key: @escaping (Item) -> String) { self.key = key }
+    private let key: (Response) -> String
+    private let deliver: (Router, Response) -> Void
+    private weak var router: Router?
+    private var delivered = Set<String>()
+    private var held: [Response] = []
 
-    func offer(_ item: Item) {
-        guard seen.insert(key(item)).inserted else { return }
-        if let sink = sink { sink(item) } else { pending.append(item) }
+    init(key: @escaping (Response) -> String, deliver: @escaping (Router, Response) -> Void) {
+        self.key = key
+        self.deliver = deliver
     }
 
-    func attach(_ newSink: @escaping (Item) -> Void) {
-        sink = newSink
-        let kept = pending
-        pending = []
-        kept.forEach(newSink)
+    func offer(_ response: Response) {
+        let k = key(response)
+        guard !delivered.contains(k), !held.contains(where: { key($0) == k }) else { return }
+        if let router = router {
+            delivered.insert(k)
+            deliver(router, response)
+        } else {
+            held.append(response)
+        }
+    }
+
+    func attach(_ newRouter: Router) {
+        router = newRouter
+        let kept = held
+        held = []
+        kept.forEach(offer)
+    }
+
+    func present(forward: (Router) -> Void, otherwise: () -> Void) {
+        if let router = router { forward(router) } else { otherwise() }
     }
 }
-// PENDING-ONCE end
+// GATE-CORE end

@@ -339,7 +339,8 @@ ok('C4I-GIT: google-services.json and GoogleService-Info.plist are gitignored (b
     const gate = (ad.match(/final class NotificationGate[\s\S]*?\n\}/) || [])[0] || '';
     assert.ok(/didReceive response: UNNotificationResponse[\s\S]*?self\.received\(response\)/.test(gate), '🔴 C4I-COLD: every didReceive goes through the once-queue (the dedupe covers the normal path too)');
     assert.ok(/willPresent notification: UNNotification[\s\S]*?router\.userNotificationCenter\(center, willPresent: notification, withCompletionHandler: completionHandler\)/.test(gate), '🔴 C4I-COLD: foreground presentation still goes to the plugin (via the router)');
-    assert.ok(/key: \{ "\\\(\$0\.notification\.request\.identifier\)\|\\\(\$0\.actionIdentifier\)" \}/.test(gate), '🔴 C4I-COLD: once per (notification, action)');
+    assert.ok(gate.includes('otherwise: { completionHandler([.banner, .list, .sound]) }'), '🔴 C4I-COLD: before the bridge a foreground push is presented with the system defaults (the customer sees it)');
+    assert.ok(gate.includes('deliveryKey(id: $0.notification.request.identifier, action: $0.actionIdentifier, date: $0.notification.date.timeIntervalSince1970)'), '🔴 C4I-COLD: one key per DELIVERY (id + action + delivery date), from the real response fields');
     // (P) Info.plist: background remote notifications; FCM auto-init OFF (only register() mints a token — Codex #596 P2-2 on Android);
     // Firebase's AppDelegate swizzling OFF (the hand-off above is explicit); Capacitor's own keys kept (cap sync skips a plist with CAPACITOR_DEBUG)
     const key = (k) => (pl.match(new RegExp(`<key>${k}</key>\\s*(<(?:true|false)/>|<array>[\\s\\S]*?</array>|<string>[\\s\\S]*?</string>)`)) || [])[1] || null;
@@ -409,37 +410,49 @@ ok('C4I-GIT: google-services.json and GoogleService-Info.plist are gitignored (b
 }
 ok('C-4 iOS: UIScene (C4I-SCENE: the scene manifest → SceneDelegate, the themed bridge, URL opens via SceneDelegateProxy), PUSH-GATE (Firebase only with its registration), the FCM hand-off (a String token to the pinned plugin), Info.plist (remote-notification, auto-init + swizzling off, the location string from one source), the push entitlement, project.pbxproj (every placed .swift compiled, the privacy manifest bundled, entitlements ×2, FirebaseMessaging 13.2.0 exact, the registration copied if present — Release FAILS without it, Debug tolerates; no dangling id); drift refused');
 {
-  // C4I-COLD-RUN (Codex #790 P1): the gate's queue is REAL Swift, compiled and run here (swiftc), never pattern-matched: the core is
-  // the PENDING-ONCE block of the shipped AppDelegate source, cut out verbatim
+  // C4I-COLD-RUN (Codex #790 P1, #791): the gate's logic is REAL Swift, compiled and run here (swiftc), never pattern-matched — the
+  // GATE-CORE block of the shipped AppDelegate, cut verbatim; NotificationGate is UIKit glue over it (its wiring: C4I-COLD above).
+  // Driven with a fake router (a class, held weakly like Capacitor's) and fake responses (id, action, delivery date)
   const cp = require('child_process'), src = fs.readFileSync(path.join(NA, 'ios', 'App', 'AppDelegate.swift'), 'utf8');
-  const core = (src.match(/\/\/ PENDING-ONCE begin\n([\s\S]*?)\/\/ PENDING-ONCE end\n/) || [])[1];
-  assert.ok(core && core.includes('final class PendingOnce<Item>'), 'premise: the shipped AppDelegate carries the PENDING-ONCE core');
+  const core = (src.match(/\/\/ GATE-CORE begin\n([\s\S]*?)\/\/ GATE-CORE end\n/) || [])[1];
+  assert.ok(core && core.includes('final class DeliveryGate<Response, Router: AnyObject>'), 'premise: the shipped AppDelegate carries the GATE-CORE');
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'capp-gate-'));
   try {
     fs.writeFileSync(path.join(d, 'core.swift'), core);
     fs.writeFileSync(path.join(d, 'main.swift'), [
-      'struct R { let id: String; let action: String }',
-      'final class Out { var v: [String] = []; func append(_ x: String) { v.append(x) } }',
-      'func run(_ name: String, _ body: (PendingOnce<R>, Out) -> Void) {',
-      '  let out = Out(); let q = PendingOnce<R>(key: { "\\($0.id)|\\($0.action)" }); body(q, out); print("\\(name)=\\(out.v.joined(separator: ","))")',
+      'struct R { let id: String; let action: String; let date: Double }',
+      'final class Router { let name: String; init(_ n: String) { name = n } }',
+      'final class Out { var v: [String] = [] }',
+      'func gate(_ out: Out) -> DeliveryGate<R, Router> {',
+      '  DeliveryGate<R, Router>(key: { DeliveryGate<R, Router>.deliveryKey(id: $0.id, action: $0.action, date: $0.date) }, deliver: { r, x in out.v.append("\\(r.name):\\(x.id):\\(x.action)") })',
       '}',
-      'run("replay") { q, out in q.offer(R(id: "n1", action: "tap")); q.attach { out.append("\\($0.id):\\($0.action)") } }',
-      'run("dedupe") { q, out in q.offer(R(id: "n1", action: "tap")); q.offer(R(id: "n1", action: "tap")); q.attach { out.append($0.id) }; q.offer(R(id: "n1", action: "tap")) }',
-      'run("live") { q, out in q.attach { out.append($0.id) }; q.offer(R(id: "n2", action: "tap")); q.offer(R(id: "n2", action: "tap")) }',
-      'run("actions") { q, out in q.offer(R(id: "n3", action: "tap")); q.offer(R(id: "n3", action: "dismiss")); q.attach { out.append($0.action) } }',
-      'run("reattach") { q, out in q.offer(R(id: "n4", action: "tap")); q.attach { out.append("a:\\($0.id)") }; q.attach { out.append("b:\\($0.id)") }; q.offer(R(id: "n5", action: "tap")) }',
+      'func run(_ name: String, _ body: (DeliveryGate<R, Router>, Out) -> Void) { let out = Out(); body(gate(out), out); print("\\(name)=\\(out.v.joined(separator: ","))") }',
+      'let A = Router("A"), B = Router("B")',
+      'run("replay") { g, _ in g.offer(R(id: "n1", action: "tap", date: 1)); g.attach(A) }',
+      'run("dedupe") { g, _ in let x = R(id: "n1", action: "tap", date: 1); g.offer(x); g.offer(x); g.attach(A); g.offer(x) }',
+      'run("live") { g, _ in g.attach(A); g.offer(R(id: "n2", action: "tap", date: 2)); g.offer(R(id: "n2", action: "tap", date: 2)) }',
+      'run("redelivery") { g, _ in g.attach(A); g.offer(R(id: "n3", action: "tap", date: 3)); g.offer(R(id: "n3", action: "tap", date: 4)) }',
+      'run("actions") { g, _ in g.offer(R(id: "n4", action: "tap", date: 5)); g.offer(R(id: "n4", action: "dismiss", date: 5)); g.attach(A) }',
+      'run("reattach") { g, _ in g.offer(R(id: "n5", action: "tap", date: 6)); g.attach(A); g.attach(B); g.offer(R(id: "n6", action: "tap", date: 7)) }',
+      'run("routergone") { g, _ in var gone: Router? = Router("G"); g.attach(gone!); gone = nil; g.offer(R(id: "n7", action: "tap", date: 8)); g.attach(B); g.attach(B) }',
+      'run("present") { g, out in var gone: Router? = Router("G"); let say = { (s: String) in out.v.append(s) }',
+      '  g.present(forward: { say("fwd:\\($0.name)") }, otherwise: { say("defaults") }); g.attach(gone!); g.present(forward: { say("fwd:\\($0.name)") }, otherwise: { say("defaults") })',
+      '  gone = nil; g.present(forward: { say("fwd:\\($0.name)") }, otherwise: { say("defaults") }) }',
     ].join('\n') + '\n');
     const c = cp.spawnSync('swiftc', ['-O', '-o', path.join(d, 'gate'), path.join(d, 'core.swift'), path.join(d, 'main.swift')], { encoding: 'utf8' });
-    assert.strictEqual(c.status, 0, `premise: the PENDING-ONCE core compiles (${c.stderr.slice(-400)})`);
+    assert.strictEqual(c.status, 0, `premise: the GATE-CORE compiles (${c.stderr.slice(-600)})`);
     const r = cp.spawnSync(path.join(d, 'gate'), { encoding: 'utf8' }), got = Object.fromEntries(r.stdout.trim().split('\n').map((l) => l.split('=')));
-    assert.strictEqual(got.replay, 'n1:tap', '🔴 C4I-COLD-RUN replay: a response kept before the bridge is ready is delivered when it attaches');
-    assert.strictEqual(got.dedupe, 'n1', '🔴 C4I-COLD-RUN dedupe: the scene\'s response + the delegate\'s didReceive (+ a late repeat) deliver ONCE');
-    assert.strictEqual(got.live, 'n2', '🔴 C4I-COLD-RUN live: after attach a response goes straight through, once');
-    assert.strictEqual(got.actions, 'tap,dismiss', '🔴 C4I-COLD-RUN actions: two actions on one notification are two events, in order');
-    assert.strictEqual(got.reattach, 'a:n4,b:n5', '🔴 C4I-COLD-RUN reattach: a bridge reload never replays what was already delivered');
+    assert.strictEqual(got.replay, 'A:n1:tap', '🔴 C4I-COLD-RUN replay: a response held before the bridge is ready is delivered when it attaches');
+    assert.strictEqual(got.dedupe, 'A:n1:tap', '🔴 C4I-COLD-RUN dedupe: one delivery via the scene + the delegate (+ a late repeat) is ONE event');
+    assert.strictEqual(got.live, 'A:n2:tap', '🔴 C4I-COLD-RUN live: after attach a delivery goes straight through, once');
+    assert.strictEqual(got.redelivery, 'A:n3:tap,A:n3:tap', '🔴 C4I-COLD-RUN redelivery: a LATER delivery reusing the id (another date) is a second event');
+    assert.strictEqual(got.actions, 'A:n4:tap,A:n4:dismiss', '🔴 C4I-COLD-RUN actions: two actions on one notification are two events, in order');
+    assert.strictEqual(got.reattach, 'A:n5:tap,B:n6:tap', '🔴 C4I-COLD-RUN reattach: a bridge reload never replays what was already delivered');
+    assert.strictEqual(got.routergone, 'B:n7:tap', '🔴 C4I-COLD-RUN routergone: with the router released (scene torn down) a response is HELD and delivered once at the next attach');
+    assert.strictEqual(got.present, 'defaults,fwd:G,defaults', '🔴 C4I-COLD-RUN present: no live router ⇒ the system defaults; a live one ⇒ the plugin decides');
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 }
-ok('C4I-COLD-RUN: the gate\'s once-queue, compiled and run — replay at attach, one delivery per (notification, action) across the scene + delegate paths, live after attach, no replay on a bridge reload');
+ok('C4I-COLD-RUN: the gate core, compiled and run — held until a LIVE router, replayed once; one event per delivery (scene + delegate) yet a reused id with a new date delivers again; a released router holds, never drops; presentation falls back to the system defaults');
 {
   // C4I-COMMITTED (advisor 12-08): the COMMITTED iOS project is exactly what the real writers produce — the pinned CLI's own `cap add ios`
   // (run for real in a scratch copy of this project) and then apply() — file for file, byte for byte; git's own ignore rules drop the

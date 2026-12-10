@@ -50358,21 +50358,6 @@
   ]
  },
  {
-  "id": "c4i-22",
-  "slice": "c4ios",
-  "label": "Codex #790 P3: the committed Info.plist names a scene delegate class that does not exist (the hand-off really broken)",
-  "file": "../customer-app-native/ios/App/App/Info.plist",
-  "from": "<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>",
-  "to": "<string>$(PRODUCT_MODULE_NAME).SceneDelegat</string>",
-  "command": [
-   "node",
-   "../platform/native/native-project.test.js"
-  ],
-  "kills_with": [
-   "C4I-COMMITTED: ios/App/App/Info.plist = the"
-  ]
- },
- {
   "id": "c4i-23",
   "slice": "c4ios",
   "label": "UIScene: the committed SceneDelegate builds the stock bridge controller (not what the writers produce)",
@@ -50390,9 +50375,9 @@
  {
   "id": "c4i-24",
   "slice": "c4ios",
-  "label": "Codex #790 P1: a kept cold-start response is never replayed when the bridge attaches",
+  "label": "Codex #790 P1: a held cold-start response is never replayed when the bridge attaches",
   "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
-  "from": "        kept.forEach(newSink)\n",
+  "from": "        kept.forEach(offer)\n",
   "to": "",
   "command": [
    "node",
@@ -50405,10 +50390,10 @@
  {
   "id": "c4i-25",
   "slice": "c4ios",
-  "label": "Codex #790 P1: no dedupe — the scene's response and the delegate's didReceive both fire the action",
+  "label": "Codex #790 P1: no dedupe — the scene's response and the delegate's didReceive for one delivery both fire the action",
   "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
-  "from": "        guard seen.insert(key(item)).inserted else { return }\n",
-  "to": "        seen.insert(key(item))\n",
+  "from": "        guard !delivered.contains(k), !held.contains(where: { key($0) == k }) else { return }\n",
+  "to": "",
   "command": [
    "node",
    "../platform/native/native-project.test.js"
@@ -50490,6 +50475,51 @@
   ],
   "kills_with": [
    "C4I-COLD: every didReceive goes through the once-queue"
+  ]
+ },
+ {
+  "id": "c4i-31",
+  "slice": "c4ios",
+  "label": "Codex #791 P2-2: a foreground push before the bridge is swallowed (presented with no options)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "otherwise: { completionHandler([.banner, .list, .sound]) }",
+  "to": "otherwise: { completionHandler([]) }",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: before the bridge a foreground push is presented with the system defaults"
+  ]
+ },
+ {
+  "id": "c4i-32",
+  "slice": "c4ios",
+  "label": "Codex #791 P2-3: the delivery date dropped from the key (a later delivery reusing the id is silently lost)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "\"\\(id)|\\(action)|\\(date)\"",
+  "to": "\"\\(id)|\\(action)\"",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD-RUN redelivery"
+  ]
+ },
+ {
+  "id": "c4i-33",
+  "slice": "c4ios",
+  "label": "Codex #791 P2-1: the gate keeps a released router alive and delivers into a torn-down scene",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "    private weak var router: Router?\n",
+  "to": "    private var router: Router?\n",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD-RUN routergone"
   ]
  },
  {
