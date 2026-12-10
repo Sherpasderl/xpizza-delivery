@@ -197,4 +197,19 @@ const VENDOR = 'platform/native/vendor/';
     ok(`V ${label} → RED (${kind}), even against a baseline entry; the clean control adds nothing`);
   }
 }
+// V (Codex #788): the infra exclusions are masked on the WHOLE native text before it is windowed — the platform's project id across any
+//   window edge (offsets 240–310 span the 250 start and the 300 end) adds nothing; a real rid at the same offsets is still caught
+{
+  const F = `${VENDOR}capacitor-templates/8.4.0/ios/ZzEdge.swift`; const fill = (k) => 'q'.repeat(k);
+  const leaks = []; const missed = [];
+  for (let at = 240; at <= 310; at++) {
+    const infra = G.rowsOfFile(F, `${fill(at)}xpizza-delivery${fill(400)}\n`, match);
+    if (infra.unscanned || infra.rows.length) leaks.push(`${at}:${infra.rows.map((r) => r.kind + ':' + r.brand).join(',')}`);
+    const real = G.rowsOfFile(F, `${fill(at)}-x_pizza-${fill(400)}\n`, match);
+    if (!real.rows.some((r) => r.brand === 'x_pizza')) missed.push(at);
+  }
+  assert.deepStrictEqual(leaks, [], '🔴 an infra name across a window edge became a brand hit (the mask must cover the whole text before windowing)');
+  assert.deepStrictEqual(missed, [], '🔴 a real rid at a window edge was missed');
+  ok('V the project id across every window edge (offsets 240–310) adds nothing; a real x_pizza at each offset is caught');
+}
 console.log(`\nbrand-literal.guard: OK (${n})`);

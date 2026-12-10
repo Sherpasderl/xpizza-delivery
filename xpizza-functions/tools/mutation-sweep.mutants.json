@@ -50952,5 +50952,20 @@
   "kills_with": [
    "BYPASS: «a name split over three lines inside a Swift"
   ]
+ },
+ {
+  "id": "brandlit-native-09",
+  "slice": "brandlit-native",
+  "label": "Codex #788: the whole native text is windowed BEFORE the infra mask (a window edge cuts the project id)",
+  "file": "tools/brand-census.js",
+  "from": "      const flat = maskInfra(String(o.value), infra).masked; const out = []; const seen = new Set();",
+  "to": "      const flat = String(o.value); const out = []; const seen = new Set();",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "an infra name across a window edge"
+  ]
  }
 ]

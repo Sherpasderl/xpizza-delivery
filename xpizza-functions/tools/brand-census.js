@@ -420,8 +420,8 @@ function collectText(src, file) {
 
 // native templates (asm18 2e; Codex #786/#787, advisor 12-09 SIMPLIFY): native files may never carry a brand (rule 1), so the guard holds
 // them at ZERO tolerance (brand-literal-guard diff) and detection is ONE WHOLE-FILE pass: the file with every whitespace run (newlines
-// included) collapsed to one space, raw and escape-DECODED, read in overlapping 300-char windows (the name matcher reads ≤ 400 chars;
-// the 50-char overlap holds any brand literal whole) — so a name split over any number of lines is one value. DECODE: Java \uXXXX (any
+// included) collapsed to one space, raw and escape-DECODED, ONE `whole` value (the matcher masks the infra names on it, then reads it in
+// overlapping windows) — so a name split over any number of lines is one value. DECODE: Java \uXXXX (any
 // number of u), Swift \u{…}, old-style plist (.pbxproj) \UXXXX; for the XML family the character references and the five named ones.
 const NATIVE_RE = /\.(java|swift|pbxproj|xml|plist|storyboard)$/;
 const cp = (n) => (n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '');
@@ -435,13 +435,8 @@ function collectWholeText(src, file, decode) {
   const occ = [];
   const dec = decode(src);
   for (const t of dec === src ? [src] : [src, dec]) {
-    let flat = ''; const lineAt = []; let line = 1; let ws = false;
-    for (const ch of t) {
-      if (/\s/.test(ch)) { if (ch === '\n') line += 1; if (!ws && flat) { ws = true; } continue; }
-      if (ws) { flat += ' '; lineAt.push(line); ws = false; }
-      flat += ch; for (let k = 0; k < ch.length; k++) lineAt.push(line);
-    }
-    for (let w = 0; w === 0 || w < flat.length - 50; w += 250) occ.push({ file, line: lineAt[w] || 1, col: 1, scope: '<native>', kind: 'text', value: flat.slice(w, w + 300), ctx: 'native-text' });
+    const flat = t.replace(/\s+/g, ' ').trim();
+    if (flat) occ.push({ file, line: 1, col: 1, scope: '<native>', kind: 'text', value: flat, ctx: 'native-text', whole: true });
   }
   return { occ, unresolved: [], errors: [] };
 }
@@ -462,6 +457,15 @@ const COLLECTOR = [
   { re: /\.(java|swift|pbxproj)$/, name: 'native-text', fn: (src, file) => collectWholeText(src, file, DECODE.code) },
 ];
 
+// the platform infra names (vocab.infra: e.g. the Firebase project id «xpizza-delivery») are excluded by EXACT string, each occurrence
+// masked by spaces of the SAME length (positions hold; every check below ignores whitespace runs) — ONE function, used by the matcher on
+// every value and on a native whole-file value before it is windowed
+function maskInfra(s, infra) {
+  let masked = s; const found = [];
+  for (const inf of infra) if (masked.includes(inf)) { found.push(inf); masked = masked.split(inf).join(' '.repeat(inf.length)); }
+  return { masked, found };
+}
+
 /* ── MATCHING ───────────────────────────────────────────────────────────────────────────────────── */
 function matcher(vocab) {
   const ids = vocab.brands.map((b) => b.id);
@@ -480,6 +484,16 @@ function matcher(vocab) {
   const idRe = new RegExp(`(^|[^a-z0-9])(${ids.map((i) => i.replace(/[^a-z0-9_]/gi, '')).join('|')})(?=$|[^a-z0-9])`, 'i');
 
   return function match(o) {
+    // a native WHOLE-FILE value (brand-census collectWholeText; Codex #788): the infra exclusions are masked on the WHOLE text first
+    // (maskInfra, same length, so positions hold), THEN it is read in overlapping 300-char windows (the name check reads ≤ 400 chars;
+    // the 50-char overlap holds any brand literal whole) — a window edge can never cut an excluded infra name into a brand fragment
+    if (o.whole) {
+      const flat = maskInfra(String(o.value), infra).masked; const out = []; const seen = new Set();
+      for (let w = 0; w === 0 || w < flat.length - 50; w += 250) {
+        for (const h of match({ ...o, whole: false, value: flat.slice(w, w + 300) })) { const k = `${h.kind}|${h.brand}`; if (!seen.has(k)) { seen.add(k); out.push(h); } }
+      }
+      return out;
+    }
     const hits = [];
     const v = o.value;
     if (o.kind === 'number') return hits;   // handled pairwise
@@ -496,8 +510,8 @@ function matcher(vocab) {
       return hits;
     }
     // strings / text / attrs / css / json values — platform infra names first, then stripped
-    let s2 = s;
-    for (const inf of infra) if (s2.includes(inf)) { hits.push({ brand: '-', kind: 'infra', match: 'infra', strength: 'weak', infra: inf }); s2 = s2.split(inf).join(' '); }
+    const { masked: s2, found } = maskInfra(s, infra);
+    for (const inf of found) hits.push({ brand: '-', kind: 'infra', match: 'infra', strength: 'weak', infra: inf });
     if (s2 !== s) return hits.concat(match({ ...o, value: s2, __stripped: true }).filter((h) => h.kind !== 'infra'));
     if (ids.includes(s)) hits.push({ brand: s, kind: 'rid', match: 'exact', strength: 'strong' });
     else {
