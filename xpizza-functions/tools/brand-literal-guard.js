@@ -140,13 +140,24 @@ function rowsOfFile(file, src, match) {
   if (!col) return { rows: [], unscanned: 'unsupported' };
   let r; try { r = col.fn(src, file); } catch (e) { return { rows: [], unscanned: `parse error: ${String(e.message).slice(0, 80)}` }; }
   const rows = [];
+  // the native templates (brand-census native-* collectors read every line raw, decoded, windowed and joined with the next, and the XML
+  // family through HTML too): ONE row per (line, kind, brand) there, and a joined hit only when neither of its two lines raised it alone
+  const native = /^native/.test(col.name); const perLine = new Set();
   for (const o of r.occ) {
     if (o.kind === 'number') continue;
     const seen = new Set();   // one row per (occurrence, kind, brand): two aliases that normalise alike are ONE literal
     // a KEY / member is matched for rids by the census; a host → brand MAP keys on the host (and a name can be a key), so keys
     // also go through the string matcher for host / name (bypass cell «host → brand map»)
     const hits = match(o).concat(/^(key|member|json-key)$/.test(o.kind) ? match({ ...o, kind: 'string' }).filter((h) => h.kind === 'host' || h.kind === 'name') : []);
-    for (const h of hits) { const k = `${h.kind}|${h.brand}`; if (KINDS.has(h.kind) && !seen.has(k)) { seen.add(k); rows.push({ file, kind: h.kind, brand: h.brand, snippet: snip(o.value), line: o.line }); } }
+    for (const h of hits) {
+      const k = `${h.kind}|${h.brand}`; if (!KINDS.has(h.kind) || seen.has(k)) continue;
+      if (native) {
+        const key = o.joins ? `${o.joins.join('+')}|${k}` : `${o.line}|${k}`;
+        if (perLine.has(key) || (o.joins && o.joins.some((l) => perLine.has(`${l}|${k}`)))) continue;
+        perLine.add(key);
+      }
+      seen.add(k); rows.push({ file, kind: h.kind, brand: h.brand, snippet: snip(o.value), line: o.line });
+    }
   }
   let predErr = false;
   for (const s of jsSourcesOf(file, src)) { const p = predicatesIn(s.src, file, s.off); rows.push(...p.out); predErr = predErr || p.error; }

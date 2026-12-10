@@ -435,12 +435,24 @@ function collectPlainText(src, file, decode = null) {
     occ.push({ file, line, col: 1, scope: '<native>', kind: 'text', value: v, ctx: 'native-text' });
     if (v.length > 380) for (let k = 0; k < v.length; k += 250) occ.push({ file, line, col: k + 1, scope: '<native>', kind: 'text', value: v.slice(k, k + 300), ctx: 'native-text' });
   };
+  const lines = [];
   src.split('\n').forEach((l, i) => {
     const v = l.trim(); if (!v) return;
     push(i + 1, v);
     const d = decode ? decode(v) : v;
     if (d !== v) push(i + 1, d);
+    lines.push({ line: i + 1, v, d });
   });
+  // the JOINED pass (advisor 12-09): each non-empty line with the next non-empty one, raw and decoded — a name split inside a Swift/Java
+  // """ string or a <style>/CDATA body. `joins` names both lines: the guard (rowsOfFile) drops a joined hit either line already raised
+  for (let k = 0; k + 1 < lines.length; k++) {
+    const a = lines[k], b = lines[k + 1], joins = [a.line, b.line];
+    const raw = `${a.v} ${b.v}`, dec = `${a.d} ${b.d}`;
+    for (const v of raw === dec ? [raw] : [raw, dec]) {
+      occ.push({ file, line: a.line, col: 1, scope: '<native>', kind: 'text', value: v, ctx: 'native-join', joins });
+      if (v.length > 380) for (let w = 0; w < v.length; w += 250) occ.push({ file, line: a.line, col: w + 1, scope: '<native>', kind: 'text', value: v.slice(w, w + 300), ctx: 'native-join', joins });
+    }
+  }
   return { occ, unresolved: [], errors: [] };
 }
 // the XML family (.xml .plist .storyboard) goes through the HTML collector (parse5: element text across lines, attributes, character

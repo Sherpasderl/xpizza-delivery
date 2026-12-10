@@ -50920,7 +50920,7 @@
    "tools/brand-literal.guard.test.js"
   ],
   "kills_with": [
-   "BYPASS: «a name split across lines in an .xml element"
+   "BYPASS: «a name split over three lines in an .xml element"
   ]
  },
  {
@@ -50936,6 +50936,36 @@
   ],
   "kills_with": [
    "BYPASS: «a name in an Android <style> item"
+  ]
+ },
+ {
+  "id": "brandlit-native-05",
+  "slice": "brandlit-native",
+  "label": "advisor 12-09: the joined pass is dropped (a name split inside a \"\"\" string goes unseen)",
+  "file": "tools/brand-census.js",
+  "from": "  for (let k = 0; k + 1 < lines.length; k++) {",
+  "to": "  for (let k = 0; false; k++) {",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "BYPASS: «a name split inside a Swift \"\"\" string"
+  ]
+ },
+ {
+  "id": "brandlit-native-06",
+  "slice": "brandlit-native",
+  "label": "advisor 12-09: the native dedupe is dropped (one literal counted once per pass)",
+  "file": "tools/brand-literal-guard.js",
+  "from": "        if (perLine.has(key) || (o.joins && o.joins.some((l) => perLine.has(`${l}|${k}`)))) continue;",
+  "to": "",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "one literal counted"
   ]
  }
 ]
