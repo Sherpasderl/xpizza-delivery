@@ -19,12 +19,18 @@ const enrol = (deps, orderId) => deps.db.ref(`payment_sdk_due/${orderId}`).set(d
 const isSdk = (order) => !!order && order.payment_flow === 'sdk_auth_v1';
 const isTerminalOrder = (order) => !!order && R.TERMINAL.includes(order.status);
 
-// A deterministic, create-once alert (never duplicated by retries or sweeps).
-async function alertOnce(deps, kind, orderId, detail, suffix) {
-  const key = `sdkpay_${kind}_${orderId}${suffix ? `_${suffix}` : ''}`;
+// A deterministic, create-once alert (never duplicated by retries or sweeps), keyed by its SUBJECT: dispatcher_alerts/sdkpay_{kind}_{subject}
+// = { type: 'payment_sdk_' + kind, detail, created_at } — written once, kept until a person deletes it; the write is awaited, a failure
+// swallowed (best-effort). S-1 (PLAN-capp-S1-admission r4 §2.5.3, #664-5): the subject need not be an order (the config alert's is its
+// reason); alertOnce is its per-order form, its keys and records unchanged.
+async function alertSubjectOnce(deps, kind, subject, detail) {
+  const key = `sdkpay_${kind}_${subject}`;
   try {
-    await deps.db.ref(`dispatcher_alerts/${key}`).transaction((cur) => (cur == null ? { type: `payment_sdk_${kind}`, detail: { orderId, ...(detail || {}) }, created_at: deps.clock() } : undefined));
+    await deps.db.ref(`dispatcher_alerts/${key}`).transaction((cur) => (cur == null ? { type: `payment_sdk_${kind}`, detail: { ...(detail || {}) }, created_at: deps.clock() } : undefined));
   } catch (_) { /* best-effort: the record still carries the condition and the sweeper re-raises it */ }
+}
+async function alertOnce(deps, kind, orderId, detail, suffix) {
+  return alertSubjectOnce(deps, kind, `${orderId}${suffix ? `_${suffix}` : ''}`, { orderId, ...(detail || {}) });
 }
 
 // A present decision marker of the wrong shape (Codex r1 #1) is never acted on: the record locks for a person, once alerted.
@@ -729,4 +735,4 @@ async function trackExpiry(deps, orderId) {
   }
 }
 
-module.exports = { safeToSwitch, decidePlacement, ppRef, consumeFulfilledRedemption, markerGuard, sweepPendingRoles, trackExpiry, cancelSdkOrder, expirePending, placeOriginal, reconcileSdkOps, settleTerminal, openObligations, completeObligation, requestDecrease, recordConsent, applyIncrease, recoverProjection, classifyLostProposals, voidSurplus, readOrder, readRecord, alertOnce, RECONCILE_AFTER_MS, CONSENT_WINDOW_MS };
+module.exports = { alertSubjectOnce, safeToSwitch, decidePlacement, ppRef, consumeFulfilledRedemption, markerGuard, sweepPendingRoles, trackExpiry, cancelSdkOrder, expirePending, placeOriginal, reconcileSdkOps, settleTerminal, openObligations, completeObligation, requestDecrease, recordConsent, applyIncrease, recoverProjection, classifyLostProposals, voidSurplus, readOrder, readRecord, alertOnce, RECONCILE_AFTER_MS, CONSENT_WINDOW_MS };

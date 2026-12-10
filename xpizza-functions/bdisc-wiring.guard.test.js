@@ -13,7 +13,7 @@ const git = (args) => execFileSync('git', args, { cwd: __dirname, encoding: 'utf
 assert.deepStrictEqual([...FILES].sort(), ['index.js'], 'BDISC: the owned files');
 for (const F of FILES) {
   const raw = require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule(F, fs.readFileSync(path.join(__dirname, F), 'utf8'));
-  const disk = require('./tools/psweep-module-inverse').unapplyPsweepModule(F, require('./tools/entrymode-module-inverse').unapplyEntryMode(F, require('./tools/pinrollout-module-inverse').unapplyPinRollout(F, require('./tools/payouts-module-inverse').unapplyPayouts(F, raw))));   // asm15: psweep shares index.js and both layers sit on the assembly tip (BASE), so the pin peels psweep first (disjoint hunks)
+  const disk = require('./tools/psweep-module-inverse').unapplyPsweepModule(F, require('./tools/entrymode-module-inverse').unapplyEntryMode(F, require('./tools/pinrollout-module-inverse').unapplyPinRollout(F, require('./tools/payouts-module-inverse').unapplyPayouts(F, require('./tools/s1-module-inverse').unapplyS1Admission(F, raw)))));   // asm15: psweep shares index.js and both layers sit on the assembly tip (BASE), so the pin peels psweep first (disjoint hunks)
   const base = git(['show', `${BASE}:xpizza-functions/${F}`]);
   assert.notStrictEqual(disk, base, `BDISC: non-vacuity — ${F} carries the bdisc hunks`);
   assert.strictEqual(unapplyBdiscModule(F, disk), base, `BDISC: 🔴 ${F} minus the bdisc hunks is not ${BASE}:${F}`);

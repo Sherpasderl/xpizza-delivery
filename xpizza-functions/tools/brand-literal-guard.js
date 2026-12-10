@@ -175,7 +175,9 @@ const readBaseline = (p = BASELINE) => { const j = JSON.parse(fs.readFileSync(p,
 /* NEW = a key absent from the baseline, or present more times than the baseline allows */
 function diff(rows, base) {
   const cur = tally(rows); const added = []; const shrinkable = [];
-  for (const [k, e] of cur) { const b = base.get(k); const allowed = b ? b.count : 0; if (e.count > allowed) added.push({ ...e, allowed }); }
+  // ZERO tolerance in a native template (Codex #787, advisor 12-09; rule 1: a native file never carries a brand): no baseline entry
+  // allows a native hit, so any count ≥ 1 there is RED — counting / dedupe never decide it
+  for (const [k, e] of cur) { const b = base.get(k); const allowed = C.NATIVE_RE.test(e.file) ? 0 : (b ? b.count : 0); if (e.count > allowed) added.push({ ...e, allowed }); }
   for (const [k, b] of base) { const e = cur.get(k); if (!e || e.count < b.count) shrinkable.push({ ...b, now: e ? e.count : 0 }); }
   return { added, shrinkable, cur };
 }

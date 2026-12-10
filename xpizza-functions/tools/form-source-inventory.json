@@ -239,6 +239,7 @@
     "xpizza-functions/contract/capp/provision-context.test.mjs",
     "xpizza-functions/contract/census.guard.test.js",
     "xpizza-functions/contract/census.negative.test.js",
+    "xpizza-functions/contract/discovery-computed.test.js",
     "xpizza-functions/contract/execution.guard.test.js",
     "xpizza-functions/contract/harness-capabilities.guard.test.js",
     "xpizza-functions/contract/now-clock.guard.test.js",
@@ -322,10 +323,14 @@
     "xpizza-functions/o1b-wiring.guard.test.js",
     "xpizza-functions/order-control-wiring.guard.test.js",
     "xpizza-functions/order-form-location-escape.test.js",
+    "xpizza-functions/order-private-placement.test.js",
     "xpizza-functions/p5a-wiring.guard.test.js",
     "xpizza-functions/pausa-wiring.guard.test.js",
+    "xpizza-functions/payments/sdk/d4-endpoints.test.js",
     "xpizza-functions/payments/sdk/d4-order-id.test.js",
     "xpizza-functions/payments/sdk/d4-stored-admission.test.js",
+    "xpizza-functions/payments/sdk/s1-admission.test.js",
+    "xpizza-functions/payments/sdk/s1-config.test.js",
     "xpizza-functions/photos-module-wiring.guard.test.js",
     "xpizza-functions/photos-wiring.guard.test.js",
     "xpizza-functions/photos/diff-photos.test.js",
@@ -506,6 +511,7 @@
     "xpizza-functions/test/rtdb-gate.test.js",
     "xpizza-functions/test/rtdb-race-generic.test.js",
     "xpizza-functions/test/rtdb-race-sites.test.js",
+    "xpizza-functions/test/s1-eligibility.emulator.test.js",
     "xpizza-functions/test/s2-portal-claim.emulator.test.js",
     "xpizza-functions/test/s2b-intake.emulator.test.js",
     "xpizza-functions/test/s2core.emulator.test.js",
@@ -545,6 +551,8 @@
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
     "xpizza-functions/tools/registry-writers.test.js",
+    "xpizza-functions/tools/sdk-config-check.test.js",
+    "xpizza-functions/tools/sdk-config-set.test.js",
     "xpizza-functions/tools/verify-first-group.test.js",
     "xpizza-functions/tracker-fixes-wiring.guard.test.js",
     "xpizza-functions/unassign-wiring.guard.test.js",
@@ -739,6 +747,7 @@
     "xpizza-functions/contract/capp/provision-context.test.mjs",
     "xpizza-functions/contract/census.guard.test.js",
     "xpizza-functions/contract/census.negative.test.js",
+    "xpizza-functions/contract/discovery-computed.test.js",
     "xpizza-functions/contract/execution.guard.test.js",
     "xpizza-functions/contract/harness-capabilities.guard.test.js",
     "xpizza-functions/contract/now-clock.guard.test.js",
@@ -807,9 +816,13 @@
     "xpizza-functions/mirrorkeys-wiring.guard.test.js",
     "xpizza-functions/o1b-wiring.guard.test.js",
     "xpizza-functions/order-control-wiring.guard.test.js",
+    "xpizza-functions/order-private-placement.test.js",
     "xpizza-functions/p5a-wiring.guard.test.js",
     "xpizza-functions/pausa-wiring.guard.test.js",
+    "xpizza-functions/payments/sdk/d4-endpoints.test.js",
     "xpizza-functions/payments/sdk/d4-stored-admission.test.js",
+    "xpizza-functions/payments/sdk/s1-admission.test.js",
+    "xpizza-functions/payments/sdk/s1-config.test.js",
     "xpizza-functions/photos-module-wiring.guard.test.js",
     "xpizza-functions/photos-wiring.guard.test.js",
     "xpizza-functions/photos/diff-photos.test.js",
@@ -974,6 +987,7 @@
     "xpizza-functions/test/rtdb-gate.test.js",
     "xpizza-functions/test/rtdb-race-generic.test.js",
     "xpizza-functions/test/rtdb-race-sites.test.js",
+    "xpizza-functions/test/s1-eligibility.emulator.test.js",
     "xpizza-functions/test/s2-portal-claim.emulator.test.js",
     "xpizza-functions/test/s2b-intake.emulator.test.js",
     "xpizza-functions/test/s2tip.emulator.test.js",
@@ -1010,6 +1024,8 @@
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
     "xpizza-functions/tools/registry-writers.test.js",
+    "xpizza-functions/tools/sdk-config-check.test.js",
+    "xpizza-functions/tools/sdk-config-set.test.js",
     "xpizza-functions/tools/verify-first-group.test.js",
     "xpizza-functions/tracker-fixes-wiring.guard.test.js",
     "xpizza-functions/unassign-wiring.guard.test.js",
@@ -1270,6 +1286,7 @@
     "xpizza-functions/contract/capp/provision-context.test.mjs",
     "xpizza-functions/contract/census.guard.test.js",
     "xpizza-functions/contract/census.negative.test.js",
+    "xpizza-functions/contract/discovery-computed.test.js",
     "xpizza-functions/contract/execution.guard.test.js",
     "xpizza-functions/contract/harness-capabilities.guard.test.js",
     "xpizza-functions/contract/matrix.guard.test.js",
@@ -1353,10 +1370,14 @@
     "xpizza-functions/o1b-wiring.guard.test.js",
     "xpizza-functions/order-control-wiring.guard.test.js",
     "xpizza-functions/order-form-location-escape.test.js",
+    "xpizza-functions/order-private-placement.test.js",
     "xpizza-functions/p5a-wiring.guard.test.js",
     "xpizza-functions/pausa-wiring.guard.test.js",
+    "xpizza-functions/payments/sdk/d4-endpoints.test.js",
     "xpizza-functions/payments/sdk/d4-order-id.test.js",
     "xpizza-functions/payments/sdk/d4-stored-admission.test.js",
+    "xpizza-functions/payments/sdk/s1-admission.test.js",
+    "xpizza-functions/payments/sdk/s1-config.test.js",
     "xpizza-functions/photos-module-wiring.guard.test.js",
     "xpizza-functions/photos-wiring.guard.test.js",
     "xpizza-functions/photos/diff-photos.test.js",
@@ -1534,6 +1555,7 @@
     "xpizza-functions/test/rtdb-gate.test.js",
     "xpizza-functions/test/rtdb-race-generic.test.js",
     "xpizza-functions/test/rtdb-race-sites.test.js",
+    "xpizza-functions/test/s1-eligibility.emulator.test.js",
     "xpizza-functions/test/s2-portal-claim.emulator.test.js",
     "xpizza-functions/test/s2b-intake.emulator.test.js",
     "xpizza-functions/test/s2core.emulator.test.js",
@@ -1572,6 +1594,8 @@
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
+    "xpizza-functions/tools/sdk-config-check.test.js",
+    "xpizza-functions/tools/sdk-config-set.test.js",
     "xpizza-functions/tools/verify-first-group.test.js",
     "xpizza-functions/tracker-fixes-wiring.guard.test.js",
     "xpizza-functions/unassign-wiring.guard.test.js",
@@ -1765,6 +1789,7 @@
     "xpizza-functions/contract/capp/provision-context.test.mjs",
     "xpizza-functions/contract/census.guard.test.js",
     "xpizza-functions/contract/census.negative.test.js",
+    "xpizza-functions/contract/discovery-computed.test.js",
     "xpizza-functions/contract/execution.guard.test.js",
     "xpizza-functions/contract/harness-capabilities.guard.test.js",
     "xpizza-functions/contract/now-clock.guard.test.js",
@@ -1836,9 +1861,13 @@
     "xpizza-functions/mirrorkeys-wiring.guard.test.js",
     "xpizza-functions/o1b-wiring.guard.test.js",
     "xpizza-functions/order-control-wiring.guard.test.js",
+    "xpizza-functions/order-private-placement.test.js",
     "xpizza-functions/p5a-wiring.guard.test.js",
     "xpizza-functions/pausa-wiring.guard.test.js",
+    "xpizza-functions/payments/sdk/d4-endpoints.test.js",
     "xpizza-functions/payments/sdk/d4-stored-admission.test.js",
+    "xpizza-functions/payments/sdk/s1-admission.test.js",
+    "xpizza-functions/payments/sdk/s1-config.test.js",
     "xpizza-functions/photos-module-wiring.guard.test.js",
     "xpizza-functions/photos-wiring.guard.test.js",
     "xpizza-functions/photos/diff-photos.test.js",
@@ -2003,6 +2032,7 @@
     "xpizza-functions/test/rtdb-gate.test.js",
     "xpizza-functions/test/rtdb-race-generic.test.js",
     "xpizza-functions/test/rtdb-race-sites.test.js",
+    "xpizza-functions/test/s1-eligibility.emulator.test.js",
     "xpizza-functions/test/s2-portal-claim.emulator.test.js",
     "xpizza-functions/test/s2b-intake.emulator.test.js",
     "xpizza-functions/test/s2core.emulator.test.js",
@@ -2040,6 +2070,8 @@
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
+    "xpizza-functions/tools/sdk-config-check.test.js",
+    "xpizza-functions/tools/sdk-config-set.test.js",
     "xpizza-functions/tools/verify-first-group.test.js",
     "xpizza-functions/tracker-fixes-wiring.guard.test.js",
     "xpizza-functions/unassign-wiring.guard.test.js",
@@ -2641,6 +2673,9 @@
   "xpizza-functions/marketing/offers-core.js",
   "xpizza-functions/marketing/sponsored-serve.js",
   "xpizza-functions/menu-extract.mjs",
+  "xpizza-functions/payments/sdk/endpoints.js",
+  "xpizza-functions/payments/sdk/functions.js",
+  "xpizza-functions/payments/sdk/readiness.js",
   "xpizza-functions/portal/branch-lifecycle-core.js",
   "xpizza-functions/portal/functions.js",
   "xpizza-functions/portal/ops-core.js",
@@ -2679,6 +2714,8 @@
   "xpizza-functions/tools/publish-version.js",
   "xpizza-functions/tools/record-evidence-boundary.js",
   "xpizza-functions/tools/registry-writers.js",
+  "xpizza-functions/tools/sdk-config-check.js",
+  "xpizza-functions/tools/sdk-config-set.js",
   "xpizza-functions/tools/seed-catalog.js",
   "xpizza-functions/tools/seed-source-store.js",
   "xpizza-functions/tools/splice-form-bundle.js",
@@ -3335,6 +3372,7 @@
   "payments/manual-aging.js",
   "payments/review-attest.js",
   "payments/sdk/cards.js",
+  "payments/sdk/config-health.js",
   "payments/sdk/coordinator.js",
   "payments/sdk/decline-buckets.js",
   "payments/sdk/deps.js",
@@ -3352,6 +3390,7 @@
   "payments/sdk/order-id.js",
   "payments/sdk/pixelpay-adapter.js",
   "payments/sdk/psp-adapter.js",
+  "payments/sdk/readiness.js",
   "payments/sdk/record-token.js",
   "payments/sdk/record.js",
   "payments/sdk/recovery.js",
@@ -4957,6 +4996,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
@@ -5031,6 +5071,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5109,6 +5150,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5174,6 +5216,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -5198,7 +5241,8 @@
       "tools/p2aiso-module-inverse.js",
       "tools/payouts-module-inverse.js",
       "tools/pinrollout-module-inverse.js",
-      "tools/psweep-module-inverse.js"
+      "tools/psweep-module-inverse.js",
+      "tools/s1-module-inverse.js"
      ]
     },
     {
@@ -5242,6 +5286,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -5314,6 +5359,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5368,6 +5414,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -5396,6 +5443,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js",
       "tools/zones-module-inverse.js"
@@ -5462,6 +5510,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5506,6 +5555,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js"
      ]
@@ -5515,7 +5565,8 @@
      "inverses": [
       "tools/p2aiso-module-inverse.js",
       "tools/payouts-module-inverse.js",
-      "tools/pinrollout-module-inverse.js"
+      "tools/pinrollout-module-inverse.js",
+      "tools/s1-module-inverse.js"
      ]
     },
     {
@@ -5531,7 +5582,8 @@
       "tools/p2aiso-module-inverse.js",
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
-      "tools/ratt-module-inverse.js"
+      "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js"
      ]
     },
     {
@@ -5574,6 +5626,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -5612,6 +5665,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js",
       "tools/zones-module-inverse.js"
@@ -5654,6 +5708,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -5708,6 +5763,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -5762,6 +5818,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -5787,7 +5844,8 @@
       "tools/entrymode-module-inverse.js",
       "tools/p2aiso-module-inverse.js",
       "tools/payouts-module-inverse.js",
-      "tools/pinrollout-module-inverse.js"
+      "tools/pinrollout-module-inverse.js",
+      "tools/s1-module-inverse.js"
      ]
     },
     {
@@ -5807,6 +5865,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js"
      ]
@@ -5858,6 +5917,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5921,6 +5981,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -5974,6 +6035,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6038,6 +6100,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6108,6 +6171,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6174,6 +6238,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6219,6 +6284,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6255,6 +6321,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6283,6 +6350,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6314,6 +6382,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1srv-module-inverse.js"
      ]
     },
@@ -6356,6 +6425,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6413,6 +6483,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6469,6 +6540,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6540,6 +6612,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6589,6 +6662,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6637,6 +6711,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6679,6 +6754,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6739,6 +6815,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6806,6 +6883,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6835,7 +6913,8 @@
       "tools/p2aiso-module-inverse.js",
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
-      "tools/ratt-module-inverse.js"
+      "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js"
      ]
     },
     {
@@ -6892,6 +6971,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6957,6 +7037,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7028,6 +7109,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7072,6 +7154,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7098,6 +7181,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js",
       "tools/zones-module-inverse.js"
@@ -7121,6 +7205,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
       "tools/s2bext-module-inverse.js",
@@ -7164,6 +7249,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7218,6 +7304,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7271,6 +7358,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7327,6 +7415,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7382,6 +7471,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7430,6 +7520,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7492,6 +7583,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7552,6 +7644,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7590,6 +7683,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7622,6 +7716,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7653,6 +7748,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7708,6 +7804,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7777,6 +7874,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7849,6 +7947,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7912,6 +8011,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7958,6 +8058,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -8032,6 +8133,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -8071,6 +8173,12 @@
      "file": "xpizza-functions/tools/pinrollout-module-inverse.js",
      "inverses": [
       "tools/pinrollout-module-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/s1-module-inverse.js",
+     "inverses": [
+      "tools/s1-module-inverse.js"
      ]
     },
     {
@@ -8127,6 +8235,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -8190,6 +8299,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -8259,6 +8369,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -8320,6 +8431,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -8356,6 +8468,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js",
       "tools/zones-module-inverse.js"
@@ -8409,6 +8522,7 @@
     "xpizza-functions/payments/cancel-park-wiring.guard.test.js",
     "xpizza-functions/payments/failed-shape.guard.test.js",
     "xpizza-functions/payments/review-attest-wiring.guard.test.js",
+    "xpizza-functions/payments/sdk/s1-admission.test.js",
     "xpizza-functions/payments/sweep-wiring-ast.guard.test.js",
     "xpizza-functions/pixelpay-hosted-extra-payment.test.js",
     "xpizza-functions/platform-runtime.test.js",
@@ -8688,7 +8802,9 @@
   },
   "member-auth.js": {
    "pins": [],
-   "lifts": []
+   "lifts": [
+    "xpizza-functions/entry-mode-wiring.guard.test.js"
+   ]
   },
   "menu-pricing.js": {
    "pins": [
@@ -8887,12 +9003,29 @@
   "payments/sdk/cards.js": {
    "pins": [
     {
+     "file": "xpizza-functions/payments/sdk/s1-admission.test.js",
+     "inverses": [
+      "tools/s1-module-inverse.js"
+     ]
+    },
+    {
      "file": "xpizza-functions/privacy-wiring.guard.test.js",
      "inverses": [
-      "tools/privacy-module-inverse.js"
+      "tools/privacy-module-inverse.js",
+      "tools/s1-module-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/s1-module-inverse.js",
+     "inverses": [
+      "tools/s1-module-inverse.js"
      ]
     }
    ],
+   "lifts": []
+  },
+  "payments/sdk/config-health.js": {
+   "pins": [],
    "lifts": []
   },
   "payments/sdk/coordinator.js": {
@@ -8916,7 +9049,9 @@
   },
   "payments/sdk/endpoints.js": {
    "pins": [],
-   "lifts": []
+   "lifts": [
+    "xpizza-functions/sdk-config-bindings.guard.test.js"
+   ]
   },
   "payments/sdk/fake-adapter.js": {
    "pins": [],
@@ -8940,7 +9075,9 @@
   },
   "payments/sdk/functions.js": {
    "pins": [],
-   "lifts": []
+   "lifts": [
+    "xpizza-functions/sdk-config-bindings.guard.test.js"
+   ]
   },
   "payments/sdk/intake.js": {
    "pins": [],
@@ -8967,6 +9104,12 @@
   "payments/sdk/psp-adapter.js": {
    "pins": [],
    "lifts": []
+  },
+  "payments/sdk/readiness.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/sdk-config-bindings.guard.test.js"
+   ]
   },
   "payments/sdk/record-token.js": {
    "pins": [],
