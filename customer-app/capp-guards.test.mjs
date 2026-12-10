@@ -328,6 +328,9 @@ test('the intake key: one builder in the app, no literal; each real-handler suit
 // reviewed, and an entry that no longer hits is stale and fails. The guard file's own pin conflicts are listed too, never exempt
 // (advisor 11-23 Q1: a hand-resolved guard is the weakest point). Git's CLEAN merges never hit, so they need no entry.
 const MERGE_ALLOW = {
+  // asm18 SDK-RIG-PIN merge (2e): KNOWN = the asm18 union with capp's endpoints re-pin; CAPP_TIP → 04e83be76 with both history lines
+  'fdc429d8353b8bbb0976fd307a8bd577392862e1 customer-app/capp-api-sdk.test.mjs': 'asm18 SDK-RIG-PIN merge: KNOWN union + capp-signed endpoints blob',
+  'fdc429d8353b8bbb0976fd307a8bd577392862e1 customer-app/capp-guards.test.mjs': 'asm18 SDK-RIG-PIN merge: CAPP_TIP → 04e83be76 (both history lines)',
   // asm18 merge 4 (2e): capp-guards.test.mjs's own pin conflict — BASE equal; CAPP_TIP parent 1's (26a492379) kept + C-4's history line; MERGE_ALLOW ours
   'eac232f7f520481881944d47f94cc669d01ac33b customer-app/capp-guards.test.mjs': 'asm18 merge 4: the pin conflict (BASE equal; parent-1 CAPP_TIP kept; C-4 history line)',
   // asm18 merge 3 (2e, PLAN-asm18-r6; advisor GO 12-09): capp-api-sdk.test.mjs SDK-RIG-PIN KNOWN was the ONE hand-resolved customer-app/ block —
