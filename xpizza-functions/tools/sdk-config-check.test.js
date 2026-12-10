@@ -17,8 +17,9 @@
 //   SCC-6  read-only: exactly one GET, to versions/latest:access of xpizza-delivery; no child process; the env binding is removed
 //   SCC-8  never imported at runtime: no module in index.js's static require closure (every deployed export) is the tool
 //   SCC-10 the .sh wrapper: core dumps on ⇒ the launch_refused line only; core dumps off ⇒ the tool runs (no args ⇒ the usage line)
-//   SCC-11 Node startup diagnostics (Codex #781): NODE_DEBUG=module, an invalid NODE_OPTIONS, NODE_OPTIONS=--inspect through the
-//          wrapper ⇒ the launch_refused line only, empty stderr, exit 2 (refused before node starts); the wrapper's list = UNSAFE.env
+//   SCC-11 a clean environment (Codex #781/#783): the wrapper under a hostile caller (NODE_DEBUG=module, an invalid NODE_OPTIONS,
+//          --inspect, a malformed OPENSSL_CONF, SSLKEYLOGFILE, PATH=/nonexistent, a junk var) gives the SAME one line as a clean caller,
+//          empty stderr, exit 2, and nothing written at SSLKEYLOGFILE; core dumps on with PATH=/nonexistent ⇒ the refusal line only
 // Run: node tools/sdk-config-check.test.js
 const assert = require('assert');
 const fs = require('fs');
@@ -211,16 +212,24 @@ function requireClosure(entry) {
     only({ code: off.status, stdout: off.stdout, stderr: off.stderr }, 'compatible: unknown · reason: usage', 2, 'core dumps off, no args');
   });
 
-  await cell('SCC-11: the wrapper refuses Node startup diagnostics before node starts', async () => {
+  await cell('SCC-11: the wrapper runs node in a clean environment', async () => {
     const sh = path.join(FN, 'tools', 'sdk-config-check.sh');
-    const src = fs.readFileSync(sh, 'utf8');
-    const m = /^UNSAFE_ENV='([^']*)'$/m.exec(src);
-    assert.ok(m, 'the wrapper declares its UNSAFE_ENV list');
-    assert.deepStrictEqual(m[1].split(/\s+/).filter(Boolean), [...require('./sdk-config-set').UNSAFE.env], 'the wrapper list = sdk-config-set UNSAFE.env');
-    for (const [name, env] of [['NODE_DEBUG=module', { NODE_DEBUG: 'module' }], ['an invalid NODE_OPTIONS', { NODE_OPTIONS: '--no-such-node-flag-scc' }], ['NODE_OPTIONS=--inspect', { NODE_OPTIONS: '--inspect=127.0.0.1:0' }], ['NODE_INSPECT_RESUME_ON_START', { NODE_INSPECT_RESUME_ON_START: '1' }]]) {
-      const r = cp.spawnSync('/bin/sh', ['-c', `ulimit -c 0; exec /bin/sh '${sh}' --project xpizza-delivery`], { encoding: 'utf8', timeout: 20000, env: { PATH: process.env.PATH, HOME: tmp, ...env } });
-      only({ code: r.status, stdout: r.stdout || '', stderr: r.stderr || '' }, 'compatible: unknown · reason: launch_refused', 2, name);
-    }
+    const CRED = 'compatible: unknown · reason: credentials · run gcloud auth application-default login';
+    const keylog = path.join(tmp, `keylog-${S}.txt`);
+    const badSsl = path.join(tmp, 'openssl.cnf'); fs.writeFileSync(badSsl, `[ not a section ${S}\n= = =\n`);
+    // the ADC points at a missing file: the tool's own credentials line, before any request — proves node ran, and ran clean
+    const base = { HOME: tmp, GOOGLE_APPLICATION_CREDENTIALS: path.join(tmp, 'no-such-adc.json') };
+    const hostile = { ...base, NODE_DEBUG: 'module', NODE_OPTIONS: '--no-such-node-flag-scc --inspect=127.0.0.1:0', OPENSSL_CONF: badSsl,
+      SSLKEYLOGFILE: keylog, NODE_INSPECT_RESUME_ON_START: '1', SCC_JUNK: `junk${S}`, PATH: '/nonexistent' };
+    const wrap = (env, core = 'ulimit -c 0;') => {
+      const r = cp.spawnSync('/bin/sh', ['-c', `${core} exec /bin/sh '${sh}' --project xpizza-delivery`], { encoding: 'utf8', timeout: 20000, env });
+      return { code: r.status, stdout: r.stdout || '', stderr: r.stderr || '' };
+    };
+    only(wrap(base), CRED, 2, 'a clean caller');
+    only(wrap(hostile), CRED, 2, 'a hostile caller (NODE_DEBUG, NODE_OPTIONS, --inspect, OPENSSL_CONF, SSLKEYLOGFILE, PATH, junk)');
+    assert.ok(!fs.existsSync(keylog), 'nothing is written at SSLKEYLOGFILE');
+    const on = cp.spawnSync('/bin/sh', ['-c', `ulimit -c unlimited 2>/dev/null || exit 9; exec /bin/sh '${sh}' --project xpizza-delivery`], { encoding: 'utf8', env: { ...hostile } });
+    if (on.status !== 9) only({ code: on.status, stdout: on.stdout || '', stderr: on.stderr || '' }, 'compatible: unknown · reason: launch_refused', 2, 'core dumps on, PATH=/nonexistent');
   });
 
   fs.rmSync(tmp, { recursive: true, force: true });

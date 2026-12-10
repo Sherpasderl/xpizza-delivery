@@ -50866,16 +50866,16 @@
  {
   "id": "sdkcheck-05",
   "slice": "sdkcheck",
-  "label": "Codex #781: the wrapper no longer refuses Node's diagnostic env before node starts",
+  "label": "Codex #783: the wrapper passes the caller's environment to node (env -i dropped)",
   "file": "tools/sdk-config-check.sh",
-  "from": "for v in $UNSAFE_ENV; do env | grep -q \"^$v=\" && { echo 'compatible: unknown · reason: launch_refused'; exit 2; }; done\nenv | grep -qE '^NODE_[A-Z0-9_]*(DEBUG|INSPECT)[A-Z0-9_]*=' && { echo 'compatible: unknown · reason: launch_refused'; exit 2; }\n",
-  "to": "",
+  "from": "exec /usr/bin/env -i HOME=\"${HOME-}\"",
+  "to": "exec /usr/bin/env HOME=\"${HOME-}\"",
   "command": [
    "node",
    "tools/sdk-config-check.test.js"
   ],
   "kills_with": [
-   "SCC-11: the wrapper refuses Node startup diagnostics before node starts"
+   "SCC-11: the wrapper runs node in a clean environment"
   ]
  }
 ]
