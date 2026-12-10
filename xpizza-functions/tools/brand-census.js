@@ -20,8 +20,8 @@
  * HOW. JS/.mjs/.cjs (acorn, module → script fallback), HTML (parse5: text, attributes, inline on*
  * handlers, <script>, <style>, JSON script blocks), CSS (own tokenizer, comments stripped), JSON and
  * manifests (keys + values), text configs (netlify.toml, _redirects). COMMENTS ARE NEVER TOKENS — except in the
- * native templates: .java .swift .pbxproj read as PLAIN TEXT, every line whole, raw and escape-decoded (stricter: nothing is a
- * comment there); .xml .plist .storyboard through the HTML collector plus that line pass (asm18 2e, advisor 12-09; Codex #786).
+ * native templates (.java .swift .pbxproj; .xml .plist .storyboard also through HTML): ONE whole-file pass, whitespace collapsed, raw
+ * and escape-decoded (stricter: nothing is a comment there); held at ZERO tolerance by the brand-literal guard (asm18 2e, Codex #787).
  * In JS: bounded constant folding (string literals, constant templates, `+`, same-file const aliases —
  * a name declared more than once in a file is UNRESOLVED, never guessed), static object keys, member
  * names, computed constant keys, URL / path / query context, signed coordinates (unary minus folded,
@@ -42,7 +42,7 @@ const acorn = require('acorn');
 const FUNCTIONS = path.join(__dirname, '..');
 const ROOT = path.join(FUNCTIONS, '..');
 const VOCAB_FILE = path.join(__dirname, 'brand-vocabulary.json');
-const SCANNER_VERSION = 'phase-a.6';   // phase-a.6 (asm18 2e): the native templates are scanned (plain text + decoded; XML family via html too)
+const SCANNER_VERSION = 'phase-a.6';   // phase-a.6 (asm18 2e): the native templates are scanned (whole-file text, raw + decoded; XML via html too)
 const COORD_TOL = 1e-4;   // degrees ≈ 11 m: tighter than any two venues, looser than float re-spellings (15.50414 vs 15.504137854…)
 
 /* ── ROOTS & FILE RULES ──────────────────────────────────────────────────────────────────────────── */
@@ -418,48 +418,37 @@ function collectText(src, file) {
   return { occ, unresolved: [], errors: [] };
 }
 
-// native templates (asm18 2e, advisor 12-09; Codex #786): PLAIN TEXT, every line one occurrence, whole (a multi-word name on one line
-// stays one value); a line past the name matcher's 400-char window is also read in overlapping 300-char windows. `decode` adds the
-// DECODED line when it differs (an escaped literal is still a literal): Java \uXXXX (any number of u), Swift \u{…}, old-style plist
-// (.pbxproj) \UXXXX, and for the XML family the character references &#NN; &#xHH; and the five named ones.
+// native templates (asm18 2e; Codex #786/#787, advisor 12-09 SIMPLIFY): native files may never carry a brand (rule 1), so the guard holds
+// them at ZERO tolerance (brand-literal-guard diff) and detection is ONE WHOLE-FILE pass: the file with every whitespace run (newlines
+// included) collapsed to one space, raw and escape-DECODED, read in overlapping 300-char windows (the name matcher reads ≤ 400 chars;
+// the 50-char overlap holds any brand literal whole) — so a name split over any number of lines is one value. DECODE: Java \uXXXX (any
+// number of u), Swift \u{…}, old-style plist (.pbxproj) \UXXXX; for the XML family the character references and the five named ones.
+const NATIVE_RE = /\.(java|swift|pbxproj|xml|plist|storyboard)$/;
 const cp = (n) => (n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '');
 const DECODE = {
-  code: (l) => l.replace(/\\u+([0-9a-fA-F]{4})/g, (_, h) => cp(parseInt(h, 16))).replace(/\\u\{([0-9a-fA-F]{1,8})\}/g, (_, h) => cp(parseInt(h, 16)))
+  code: (t) => t.replace(/\\u+([0-9a-fA-F]{4})/g, (_, h) => cp(parseInt(h, 16))).replace(/\\u\{([0-9a-fA-F]{1,8})\}/g, (_, h) => cp(parseInt(h, 16)))
     .replace(/\\U([0-9a-fA-F]{4})/g, (_, h) => cp(parseInt(h, 16))),
-  xml: (l) => l.replace(/&#(\d{1,7});/g, (_, d) => cp(Number(d))).replace(/&#[xX]([0-9a-fA-F]{1,6});/g, (_, h) => cp(parseInt(h, 16)))
+  xml: (t) => t.replace(/&#(\d{1,7});/g, (_, d) => cp(Number(d))).replace(/&#[xX]([0-9a-fA-F]{1,6});/g, (_, h) => cp(parseInt(h, 16)))
     .replace(/&(lt|gt|quot|apos|amp);/g, (_, n) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[n]),
 };
-function collectPlainText(src, file, decode = null) {
+function collectWholeText(src, file, decode) {
   const occ = [];
-  const push = (line, v) => {
-    occ.push({ file, line, col: 1, scope: '<native>', kind: 'text', value: v, ctx: 'native-text' });
-    if (v.length > 380) for (let k = 0; k < v.length; k += 250) occ.push({ file, line, col: k + 1, scope: '<native>', kind: 'text', value: v.slice(k, k + 300), ctx: 'native-text' });
-  };
-  const lines = [];
-  src.split('\n').forEach((l, i) => {
-    const v = l.trim(); if (!v) return;
-    push(i + 1, v);
-    const d = decode ? decode(v) : v;
-    if (d !== v) push(i + 1, d);
-    lines.push({ line: i + 1, v, d });
-  });
-  // the JOINED pass (advisor 12-09): each non-empty line with the next non-empty one, raw and decoded — a name split inside a Swift/Java
-  // """ string or a <style>/CDATA body. `joins` names both lines: the guard (rowsOfFile) drops a joined hit either line already raised
-  for (let k = 0; k + 1 < lines.length; k++) {
-    const a = lines[k], b = lines[k + 1], joins = [a.line, b.line];
-    const raw = `${a.v} ${b.v}`, dec = `${a.d} ${b.d}`;
-    for (const v of raw === dec ? [raw] : [raw, dec]) {
-      occ.push({ file, line: a.line, col: 1, scope: '<native>', kind: 'text', value: v, ctx: 'native-join', joins });
-      if (v.length > 380) for (let w = 0; w < v.length; w += 250) occ.push({ file, line: a.line, col: w + 1, scope: '<native>', kind: 'text', value: v.slice(w, w + 300), ctx: 'native-join', joins });
+  const dec = decode(src);
+  for (const t of dec === src ? [src] : [src, dec]) {
+    let flat = ''; const lineAt = []; let line = 1; let ws = false;
+    for (const ch of t) {
+      if (/\s/.test(ch)) { if (ch === '\n') line += 1; if (!ws && flat) { ws = true; } continue; }
+      if (ws) { flat += ' '; lineAt.push(line); ws = false; }
+      flat += ch; for (let k = 0; k < ch.length; k++) lineAt.push(line);
     }
+    for (let w = 0; w === 0 || w < flat.length - 50; w += 250) occ.push({ file, line: lineAt[w] || 1, col: 1, scope: '<native>', kind: 'text', value: flat.slice(w, w + 300), ctx: 'native-text' });
   }
   return { occ, unresolved: [], errors: [] };
 }
-// the XML family (.xml .plist .storyboard) goes through the HTML collector (parse5: element text across lines, attributes, character
-// references) AND the plain-text pass on top: parse5 drops what HTML treats as non-text — a <style> body (Android styles.xml <item>s, read
-// as CSS), CDATA, comments — which the line pass still reads (brand-literal.guard V cells prove each side)
+// the XML family (.xml .plist .storyboard): the HTML collector (element text, attributes, character references) AND the whole-file pass,
+// which reads what parse5 drops (a <style> body — Android styles.xml <item>s, read as CSS —, CDATA, comments)
 function collectNativeMarkup(src, file) {
-  const h = collectHtml(src, file); const t = collectPlainText(src, file, DECODE.xml);
+  const h = collectHtml(src, file); const t = collectWholeText(src, file, DECODE.xml);
   return { occ: h.occ.concat(t.occ), unresolved: h.unresolved || [], errors: h.errors || [] };
 }
 
@@ -470,7 +459,7 @@ const COLLECTOR = [
   { re: /\.(json|webmanifest)$/, name: 'json', fn: collectJson },
   { re: /(^|\/)(netlify\.toml|_redirects|_headers)$|\.sh$/, name: 'config', fn: collectText },
   { re: /\.(xml|plist|storyboard)$/, name: 'native-markup', fn: collectNativeMarkup },
-  { re: /\.(java|swift|pbxproj)$/, name: 'native-text', fn: (src, file) => collectPlainText(src, file, DECODE.code) },
+  { re: /\.(java|swift|pbxproj)$/, name: 'native-text', fn: (src, file) => collectWholeText(src, file, DECODE.code) },
 ];
 
 /* ── MATCHING ───────────────────────────────────────────────────────────────────────────────────── */
@@ -831,5 +820,5 @@ function main() {
   }
 }
 
-module.exports = { SCANNER_VERSION, COORD_TOL, SENTINELS, AUTHORITY, buildVocabulary, collectJs, collectHtml, collectCss, collectJson, collectText, parseJs, COLLECTOR, matcher, coordHits, classify, scan, rootsOf, laneOf, reconcile, forkReport, report, normColour, norm };
+module.exports = { NATIVE_RE, SCANNER_VERSION, COORD_TOL, SENTINELS, AUTHORITY, buildVocabulary, collectJs, collectHtml, collectCss, collectJson, collectText, parseJs, COLLECTOR, matcher, coordHits, classify, scan, rootsOf, laneOf, reconcile, forkReport, report, normColour, norm };
 if (require.main === module) main();

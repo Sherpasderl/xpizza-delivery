@@ -50883,14 +50883,14 @@
   "slice": "brandlit-native",
   "label": "asm18 2e: a vendored native format (.swift) is no longer scanned",
   "file": "tools/brand-census.js",
-  "from": "  { re: /\\.(java|swift|pbxproj)$/, name: 'native-text', fn: (src, file) => collectPlainText(src, file, DECODE.code) },",
-  "to": "  { re: /\\.(java|pbxproj)$/, name: 'native-text', fn: (src, file) => collectPlainText(src, file, DECODE.code) },",
+  "from": "  { re: /\\.(java|swift|pbxproj)$/, name: 'native-text', fn: (src, file) => collectWholeText(src, file, DECODE.code) },",
+  "to": "  { re: /\\.(java|pbxproj)$/, name: 'native-text', fn: (src, file) => collectWholeText(src, file, DECODE.code) },",
   "command": [
    "node",
    "tools/brand-literal.guard.test.js"
   ],
   "kills_with": [
-   "a rid in a vendored .swift file: the file is unscanned"
+   "inside a Swift \"\"\" string: the file is unscanned"
   ]
  },
  {
@@ -50898,29 +50898,14 @@
   "slice": "brandlit-native",
   "label": "Codex #786: the decoded pass is dropped (an escaped literal goes unseen)",
   "file": "tools/brand-census.js",
-  "from": "    if (d !== v) push(i + 1, d);",
-  "to": "",
+  "from": "  for (const t of dec === src ? [src] : [src, dec]) {",
+  "to": "  for (const t of [src]) {",
   "command": [
    "node",
    "tools/brand-literal.guard.test.js"
   ],
   "kills_with": [
    "BYPASS: «a Swift unicode escape"
-  ]
- },
- {
-  "id": "brandlit-native-03",
-  "slice": "brandlit-native",
-  "label": "Codex #786: the XML family loses the HTML side (a split name goes unseen)",
-  "file": "tools/brand-census.js",
-  "from": "  return { occ: h.occ.concat(t.occ),",
-  "to": "  return { occ: t.occ,",
-  "command": [
-   "node",
-   "tools/brand-literal.guard.test.js"
-  ],
-  "kills_with": [
-   "BYPASS: «a name split over three lines in an .xml element"
   ]
  },
  {
@@ -50935,37 +50920,37 @@
    "tools/brand-literal.guard.test.js"
   ],
   "kills_with": [
-   "BYPASS: «a name in an Android <style> item"
+   "BYPASS: «a name split over three lines inside an Android <style> item"
   ]
  },
  {
-  "id": "brandlit-native-05",
+  "id": "brandlit-native-07",
   "slice": "brandlit-native",
-  "label": "advisor 12-09: the joined pass is dropped (a name split inside a \"\"\" string goes unseen)",
-  "file": "tools/brand-census.js",
-  "from": "  for (let k = 0; k + 1 < lines.length; k++) {",
-  "to": "  for (let k = 0; false; k++) {",
-  "command": [
-   "node",
-   "tools/brand-literal.guard.test.js"
-  ],
-  "kills_with": [
-   "BYPASS: «a name split inside a Swift \"\"\" string"
-  ]
- },
- {
-  "id": "brandlit-native-06",
-  "slice": "brandlit-native",
-  "label": "advisor 12-09: the native dedupe is dropped (one literal counted once per pass)",
+  "label": "Codex #787: zero tolerance dropped (a baseline entry allows a native hit)",
   "file": "tools/brand-literal-guard.js",
-  "from": "        if (perLine.has(key) || (o.joins && o.joins.some((l) => perLine.has(`${l}|${k}`)))) continue;",
-  "to": "",
+  "from": "const allowed = C.NATIVE_RE.test(e.file) ? 0 : (b ? b.count : 0);",
+  "to": "const allowed = (b ? b.count : 0);",
   "command": [
    "node",
    "tools/brand-literal.guard.test.js"
   ],
   "kills_with": [
-   "one literal counted"
+   "ZERO TOLERANCE: «a name split over three lines inside a Swift"
+  ]
+ },
+ {
+  "id": "brandlit-native-08",
+  "slice": "brandlit-native",
+  "label": "Codex #787: the whole-file pass dropped (a 3-line split goes unseen)",
+  "file": "tools/brand-census.js",
+  "from": "  { re: /\\.(java|swift|pbxproj)$/, name: 'native-text', fn: (src, file) => collectWholeText(src, file, DECODE.code) },",
+  "to": "  { re: /\\.(java|swift|pbxproj)$/, name: 'native-text', fn: () => ({ occ: [], unresolved: [], errors: [] }) },",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "BYPASS: «a name split over three lines inside a Swift"
   ]
  }
 ]
