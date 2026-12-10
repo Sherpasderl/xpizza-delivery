@@ -67,7 +67,8 @@ const BASE = 'e6ba1065e5e7987200f7d3b842033f3256b29127';
 // CAPP_TIP → 26a492379: Codex #783, the check's wrapper runs node in a clean environment, a capp commit after the pin.
 // CAPP_TIP → 04e83be76: the SDK-RIG-PIN endpoints.js re-pin (C-9b r2 blob; capp sign-off 12-09, asm18), a capp commit after the pin.
 // CAPP_TIP → 9f6a20d11: asm18 2e, the brand-literal guard scans the vendored native templates as plain text, a capp commit after the pin.
-const CAPP_TIP = '9f6a20d11a99ad7c0999de10cf000d140a783968';
+// CAPP_TIP → d27860d12: Codex #786, native XML through the HTML collector + decoded escapes, a capp commit after the pin.
+const CAPP_TIP = 'd27860d125f6e75f68bfbe6f20062cf4143e5773';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
