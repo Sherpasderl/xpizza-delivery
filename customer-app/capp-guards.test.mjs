@@ -68,7 +68,8 @@ const BASE = 'e6ba1065e5e7987200f7d3b842033f3256b29127';
 // CAPP_TIP → 04e83be76: the SDK-RIG-PIN endpoints.js re-pin (C-9b r2 blob; capp sign-off 12-09, asm18), a capp commit after the pin.
 // CAPP_TIP → 9f6a20d11: asm18 2e, the brand-literal guard scans the vendored native templates as plain text, a capp commit after the pin.
 // CAPP_TIP → d27860d12: Codex #786, native XML through the HTML collector + decoded escapes, a capp commit after the pin.
-const CAPP_TIP = 'd27860d125f6e75f68bfbe6f20062cf4143e5773';
+// CAPP_TIP → c8c1f5872: advisor 12-09, the brand guard's joined pass + native one-row dedupe, a capp commit after the pin.
+const CAPP_TIP = 'c8c1f58726e385f9785b7cb2251b511db2456b19';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
@@ -283,7 +284,9 @@ const S2TIP_SERVER = new Set(['directory/directory.js', 'directory/directory-dep
   // CLI, uploaded with the functions source like every tools/ file, never imported at runtime (Codex #779 P2-1: sdk-config-check.test.js SCC-8)
   'tools/sdk-config-check.js', 'tools/sdk-config-check.sh',
   // asm18 2e (advisor 12-09, option a): the brand-literal baseline SHRINKS once the census scans the vendored native templates as text
-  'tools/brand-literal.baseline.json'].map((f) => `xpizza-functions/${f}`));
+  'tools/brand-literal.baseline.json',
+  // advisor 12-09 (Codex #786 follow-up): rowsOfFile's one-row-per-literal dedupe for the native templates
+  'tools/brand-literal-guard.js'].map((f) => `xpizza-functions/${f}`));
 test(`no server change beyond S2-srv-tip + S2-srv-app + colonia: the capp range ${BASE}..${CAPP_TIP} changes xpizza-functions/ only in tests, fixtures, generated inventories, the test chain and the slices' allowlist`, () => {
   const [, tip] = capRange();
   const changed = laneChanged(tip, ['xpizza-functions'])
