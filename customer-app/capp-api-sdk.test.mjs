@@ -1290,9 +1290,11 @@ test('SDK-RIG-PIN (#557-9): the SDK rig\'s server closure = asm15 (every module 
   // ONE exact known difference (advisor 12-02): asm16 moves the shared fake _honest-rtdb-model.js (5f 5bb3272a4, 3a S5/S8);
   // it is allowed ONLY at asm16's final blob (2e/asm16 cb895797a). Any other blob of it, or of any module, stays red.
   // S-1 (PLAN-capp-S1-admission r4, 1d9d5ec84): the four modules S-1 edits, each allowed ONLY at its exact S-1 blob (any other blob stays red)
+  // C-9b r2 50147b954: endpoints.js `auth: 'member'` (capp sign-off via the advisor, 12-09: the only diff is sdkPayStatusHttp adding auth:'member' for a
+  // verified member; covered by C9-21 (rig + emulator E-S1-4), C9-20, the sdkPayStatus reads cell and mutant c9b-11; no other rig module is stale)
   const KNOWN = { '_honest-rtdb-model.js': 'e56b300d45ced0aaf80649ba39cd3f55df6fb9b4',
     'member-auth.js': '46be82b8f97515360b5b717766ddf8314cfb3c3d', 'payments/sdk/cards.js': 'f24d046ee66a7cbbacf9172b8962593c9bfbfd78',
-    'payments/sdk/endpoints.js': '2571a4706112076d51a6b2bf9e4fc8d105b13707', 'payments/sdk/intake.js': '0ec80148da0154dadff1a32a86b39f90a168e197' };
+    'payments/sdk/endpoints.js': '39a17c802871bc2d7b6ceba2058c94840448bfac', 'payments/sdk/intake.js': '0ec80148da0154dadff1a32a86b39f90a168e197' };
   const diff = mods.filter((m) => { const h = blob('HEAD', `xpizza-functions/${m}`); return !h || (h !== blob('0bccdef54199463c9858eea4d8cf3a4a47becf5c', `xpizza-functions/${m}`) && h !== KNOWN[m]); });
   assert.deepEqual(diff, [], '🔴 SDK-RIG-PIN: a rig server module differs from asm15 (and from its one known asm16 blob)');
 });
