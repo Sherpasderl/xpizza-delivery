@@ -9,6 +9,9 @@ export const NAME_MAX = 80;   // access/roster.js NAME_MAX
 export const emailOk = (email) => typeof email === 'string' && email.length <= 254 && EMAIL_RE.test(email);
 export const nameOk = (name) => typeof name === 'string' && name.trim().length > 0 && name.trim().length <= NAME_MAX;
 
+// THE role labels (one source): the team rows draw them; «Pagos» disputes derive «por el dueño» / «por el gerente de sucursal» from them
+export const ROLE_LABEL = Object.freeze({ owner: 'Dueño', manager: 'Gerente de sucursal' });
+
 const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 // «ahora» · «hace 12 min» · «hace 3 h» · «hace 1 día» / «hace 4 días» (a future or missing time reads «ahora»)
 export function relTime(at, now) {
@@ -38,17 +41,18 @@ export function rowsFrom(list, branches, now) {
   const factura = list.uses_platform_factura === true;
   const rows = [];
   const o = list.owner || {};
-  rows.push({ key: `o:${o.uid || ''}`, kind: 'owner', name: o.name || o.email || 'Vos', sub: o.email || '', role: 'Dueño', branches: 'Todas',
+  rows.push({ key: `o:${o.uid || ''}`, kind: 'owner', name: o.name || o.email || 'Vos', sub: o.email || '', role: ROLE_LABEL.owner, branches: 'Todas',
     editCls: 'tok', editLabel: 'Edita y publica', cls: 'tok', state: 'Activo', self: true, active: false, pending: false });
   for (const m of Array.isArray(list.managers) ? list.managers : []) {
     rows.push({ key: `m:${m.uid}`, kind: 'manager', uid: m.uid, name: m.name || m.email || 'Gerente', sub: m.email || '', email: m.email || '',
-      role: 'Gerente de sucursal', branches: brNames(m.rids, branches), rids: Array.isArray(m.rids) ? m.rids.slice() : [], canEdit: m.can_edit_menu === true,
+      role: ROLE_LABEL.manager, branches: brNames(m.rids, branches), rids: Array.isArray(m.rids) ? m.rids.slice() : [], canEdit: m.can_edit_menu === true,
+      canPayouts: m.can_read_payouts === true,   // U1: teamList sends the key only when granted (team-core.js:105)
       editCls: m.can_edit_menu === true ? 'tok' : 'off', editLabel: editLabel(m.can_edit_menu === true, factura), cls: 'tok', state: 'Activo',
       self: false, active: true, pending: false });
   }
   for (const p of Array.isArray(list.pending) ? list.pending : []) {
     rows.push({ key: `p:${p.inviteId}`, kind: 'pending', inviteId: p.inviteId, name: p.name || p.email, email: p.email,
-      sub: `Invitación enviada a ${p.email} · ${relTime(p.created_at, now)} · sin usar`, ago: relTime(p.created_at, now), role: 'Gerente de sucursal',
+      sub: `Invitación enviada a ${p.email} · ${relTime(p.created_at, now)} · sin usar`, ago: relTime(p.created_at, now), role: ROLE_LABEL.manager,
       branches: brNames(p.rids, branches), rids: Array.isArray(p.rids) ? p.rids.slice() : [], canEdit: p.can_edit_menu === true,
       editCls: p.can_edit_menu === true ? 'tok' : 'off', editLabel: editLabel(p.can_edit_menu === true, factura), cls: 'twarn', state: 'Invitación pendiente',
       self: false, active: false, pending: true });
@@ -62,7 +66,12 @@ export const isEmpty = (list) => !!list && !(Array.isArray(list.managers) && lis
 // a fresh invite draft / an edit draft for a manager row
 export const newDraft = () => ({ mode: 'invite', name: '', email: '', rids: [], canEdit: false });
 // held: the assignment as it was when Editar opened — a retired branch in it is shown (removable), never offered as a new grant
-export const editDraft = (row) => ({ mode: 'edit', uid: row.uid, name: row.name, email: row.email, rids: row.rids.slice(), held: row.rids.slice(), canEdit: row.canEdit === true });
+export const editDraft = (row) => ({ mode: 'edit', uid: row.uid, name: row.name, email: row.email, rids: row.rids.slice(), held: row.rids.slice(), canEdit: row.canEdit === true, canPayouts: row.canPayouts === true });
+// U1 «Puede ver Pagos» (Ruling A 11-28: ONE payouts.read key, owner-granted from Equipos; DARK with Pagos — pagos-flag.js). Copy is the
+// owner-crop proposal; the row exists only on «Editar» (an accepted manager: roster update_manager carries the key, an invite does not).
+export const PAYOUTS_COPY = Object.freeze({ label: 'Puede ver Pagos', note: 'Ve los estados de cuenta y puede disputar cargos. La cuenta bancaria nunca se muestra completa.' });
+// the «Editar» body: can_read_payouts rides ONLY when the row was shown (dark ⇒ the key is never sent, today's write unchanged)
+export const updateFields = (d, payoutsShown) => ({ rids: d.rids.slice(), canEditMenu: d.canEdit === true, ...(payoutsShown ? { canReadPayouts: d.canPayouts === true } : {}) });
 export const RETIRED_SUB = 'Ya no está activa';
 
 export const canEditNote = (factura) => (factura
@@ -70,7 +79,7 @@ export const canEditNote = (factura) => (factura
   : 'Edita productos y precios de toda la marca y los publica directo, igual que vos. Apagado: solo marca agotados.');
 
 // the invite / edit modal's copy and gating (prototype mInvite)
-export function inviteView(draft, branches, factura) {
+export function inviteView(draft, branches, factura, { payouts = false } = {}) {   // payouts: the U1 row is live (pagos-flag.js)
   const d = draft || newDraft();
   const edit = d.mode === 'edit', sent = d.mode === 'sent';
   const email = String(d.email || '');
@@ -79,7 +88,7 @@ export function inviteView(draft, branches, factura) {
   return {
     isNew: !edit, showForm: !sent, showLink: sent,
     title: sent ? 'Invitación enviada' : (edit ? `Editar a ${d.name}` : 'Invitar gerente'),
-    sub: sent ? 'Ya puede crear su acceso desde el correo.' : (edit ? 'Cambiá sus sucursales o su permiso de menú.' : 'Le llega un correo con un enlace de un solo uso para crear su acceso.'),
+    sub: sent ? 'Ya puede crear su acceso desde el correo.' : (edit ? (payouts ? 'Cambiá sus sucursales o sus permisos.' : 'Cambiá sus sucursales o su permiso de menú.') : 'Le llega un correo con un enlace de un solo uso para crear su acceso.'),
     emailBad: bad,
     brText: d.rids.length === 1 ? (one ? one.name : d.rids[0]) : `${d.rids.length} sucursales`,
     permText: d.canEdit ? ' y permiso para editar el menú' : '',
