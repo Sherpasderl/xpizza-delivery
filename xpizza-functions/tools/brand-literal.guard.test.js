@@ -158,21 +158,36 @@ const VENDOR = 'platform/native/vendor/';
 }
 {
   const T = `${VENDOR}capacitor-templates/8.4.0/`;
-  for (const [label, file, src, kind] of [
-    ['a brand name in an XML element (multi-word)', `${T}android/zz_strings.xml`, '<resources>\n  <string name="app_name">La Musa</string>\n</resources>\n', 'name'],
-    ['a rid in a vendored .swift file', `${T}ios/ZzDelegate.swift`, 'import UIKit\nlet zzRid = "x_pizza"\n', 'rid'],
-    ['a brand name in a .java file', `${T}android/ZzActivity.java`, 'package zz;\npublic class Zz { String n = "X. Pizza"; }\n', 'name'],
-    ['a host in an Info.plist', `${T}ios/Zz.plist`, '<plist><dict><key>U</key><string>https://lamusakitchendisplay.netlify.app</string></dict></plist>\n', 'host'],
-    ['a rid in a project.pbxproj', `${T}ios/zz.pbxproj`, '\t\tPRODUCT_BUNDLE_IDENTIFIER = app.la_musa.zz;\n', 'rid'],
-    ['a brand name in a storyboard', `${T}ios/Zz.storyboard`, '<label text="XPizza"/>\n', 'name'],
+  // [label, file, planted source, its clean control (the same file, the literal replaced), the kind it must raise]
+  for (const [label, file, src, clean, kind] of [
+    ['a brand name in an XML element (multi-word)', `${T}android/zz_strings.xml`, '<resources>\n  <string name="app_name">La Musa</string>\n</resources>\n', '<resources>\n  <string name="app_name">Zz Zz</string>\n</resources>\n', 'name'],
+    ['a name split across lines in an .xml element', `${T}android/zz_ml.xml`, '<resources>\n  <string name="a">La\n    Musa</string>\n</resources>\n', '<resources>\n  <string name="a">Zz\n    Zz</string>\n</resources>\n', 'name'],
+    ['a name split across lines in a .plist', `${T}ios/ZzMl.plist`, '<plist><dict>\n<key>N</key>\n<string>La\nMusa</string>\n</dict></plist>\n', '<plist><dict>\n<key>N</key>\n<string>Zz\nZz</string>\n</dict></plist>\n', 'name'],
+    ['a name split across lines in a .storyboard', `${T}ios/ZzMl.storyboard`, '<document><label>\n<string key="text">La\nMusa</string>\n</label></document>\n', '<document><label>\n<string key="text">Zz\nZz</string>\n</label></document>\n', 'name'],
+    ['a character reference in an .xml element (La&#32;Musa)', `${T}android/zz_ent.xml`, '<resources><string name="a">La&#32;Musa</string></resources>\n', '<resources><string name="a">Zz&#32;Zz</string></resources>\n', 'name'],
+    ['a name in an Android <style> item (HTML reads <style> as CSS; the line pass reads it)', `${T}android/zz_styles.xml`, '<resources>\n<style name="T">\n<item name="t">La Musa</item>\n</style>\n</resources>\n', '<resources>\n<style name="T">\n<item name="t">Zz Zz</item>\n</style>\n</resources>\n', 'name'],
+    ['a name in a CDATA section (HTML drops it; the line pass reads it)', `${T}android/zz_cdata.xml`, '<resources><string name="a"><![CDATA[X. Pizza]]></string></resources>\n', '<resources><string name="a"><![CDATA[Zz Zz]]></string></resources>\n', 'name'],
+    ['a rid in a vendored .swift file', `${T}ios/ZzDelegate.swift`, 'import UIKit\nlet zzRid = "x_pizza"\n', 'import UIKit\nlet zzRid = "zz_zz"\n', 'rid'],
+    ['a Swift unicode escape (La\\u{20}Musa)', `${T}ios/ZzEsc.swift`, 'let zzN = "La\\u{20}Musa"\n', 'let zzN = "Zz\\u{20}Zz"\n', 'name'],
+    ['a brand name in a .java file', `${T}android/ZzActivity.java`, 'package zz;\npublic class Zz { String n = "X. Pizza"; }\n', 'package zz;\npublic class Zz { String n = "Zz Zz"; }\n', 'name'],
+    ['a Java unicode escape (La\\u0020Musa)', `${T}android/ZzEsc.java`, 'class Zz { String n = "La\\u0020Musa"; }\n', 'class Zz { String n = "Zz\\u0020Zz"; }\n', 'name'],
+    ['a host in an Info.plist', `${T}ios/Zz.plist`, '<plist><dict><key>U</key><string>https://lamusakitchendisplay.netlify.app</string></dict></plist>\n', '<plist><dict><key>U</key><string>https://zz.example</string></dict></plist>\n', 'host'],
+    ['a rid in a project.pbxproj', `${T}ios/zz.pbxproj`, '\t\tPRODUCT_BUNDLE_IDENTIFIER = app.la_musa.zz;\n', '\t\tPRODUCT_BUNDLE_IDENTIFIER = app.zz_zz.zz;\n', 'rid'],
+    ['a brand name in a storyboard attribute', `${T}ios/Zz.storyboard`, '<label text="XPizza"/>\n', '<label text="ZzZz"/>\n', 'name'],
   ]) {
     const r = G.rowsOfFile(file, src, match);
     assert.strictEqual(r.unscanned, null, `🔴 ${label}: the file is unscanned («${r.unscanned}»)`);
     const added = G.diff(rows.concat(r.rows), base).added;
     assert.ok(added.some((a) => a.file === file && a.kind === kind), `🔴 BYPASS: «${label}» was NOT caught (kind ${kind}; got ${JSON.stringify(r.rows.map((x) => x.kind + ':' + x.snippet))})`);
-    const clean = G.rowsOfFile(file, src.replace(/La Musa|x_pizza|X\. Pizza|lamusakitchendisplay\.netlify\.app|la_musa|XPizza/g, 'zz'), match);
-    assert.deepStrictEqual([clean.unscanned, clean.rows.length], [null, 0], `🔴 ${label}: the clean control is not clean`);
+    const c = G.rowsOfFile(file, clean, match);
+    assert.deepStrictEqual([c.unscanned, c.rows.length], [null, 0], `🔴 ${label}: the clean control is not clean`);
     ok(`V ${label} → RED (${kind}); the clean control adds nothing`);
   }
+  // which pass catches what (the XML family = the HTML collector + the line pass): each side is needed
+  const html = (src) => C.COLLECTOR.find((x) => x.name === 'html').fn(src, 'zz.xml').occ.flatMap((o) => match(o)).filter((h) => h.kind === 'name');
+  const lineOnly = (src) => G.rowsOfFile(`${T}ios/ZzLine.java`, src, match).rows;   // .java = the line pass alone (raw + decoded)
+  assert.deepStrictEqual([html('<r><style n="t"><item n="t">La Musa</item></style></r>').length, html('<r><![CDATA[X. Pizza]]></r>').length], [0, 0], '🔴 premise: the HTML collector reads a <style> item / CDATA (then the line pass is not needed there)');
+  assert.strictEqual(lineOnly('<string>La\nMusa</string>').length, 0, '🔴 premise: the line pass alone reads a split name (then the HTML side is not needed)');
+  ok('V the XML family needs both passes: HTML misses <style> items and CDATA; the line pass alone misses a split name');
 }
 console.log(`\nbrand-literal.guard: OK (${n})`);

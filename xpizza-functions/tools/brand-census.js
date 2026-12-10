@@ -20,8 +20,8 @@
  * HOW. JS/.mjs/.cjs (acorn, module → script fallback), HTML (parse5: text, attributes, inline on*
  * handlers, <script>, <style>, JSON script blocks), CSS (own tokenizer, comments stripped), JSON and
  * manifests (keys + values), text configs (netlify.toml, _redirects). COMMENTS ARE NEVER TOKENS — except in the
- * native templates (.java .xml .swift .plist .pbxproj .storyboard), read as PLAIN TEXT, every line whole (stricter: nothing is
- * a comment there; asm18 2e, advisor 12-09 option a).
+ * native templates: .java .swift .pbxproj read as PLAIN TEXT, every line whole, raw and escape-decoded (stricter: nothing is a
+ * comment there); .xml .plist .storyboard through the HTML collector plus that line pass (asm18 2e, advisor 12-09; Codex #786).
  * In JS: bounded constant folding (string literals, constant templates, `+`, same-file const aliases —
  * a name declared more than once in a file is UNRESOLVED, never guessed), static object keys, member
  * names, computed constant keys, URL / path / query context, signed coordinates (unary minus folded,
@@ -42,7 +42,7 @@ const acorn = require('acorn');
 const FUNCTIONS = path.join(__dirname, '..');
 const ROOT = path.join(FUNCTIONS, '..');
 const VOCAB_FILE = path.join(__dirname, 'brand-vocabulary.json');
-const SCANNER_VERSION = 'phase-a.6';   // phase-a.6 (asm18 2e): the native templates are scanned as plain text
+const SCANNER_VERSION = 'phase-a.6';   // phase-a.6 (asm18 2e): the native templates are scanned (plain text + decoded; XML family via html too)
 const COORD_TOL = 1e-4;   // degrees ≈ 11 m: tighter than any two venues, looser than float re-spellings (15.50414 vs 15.504137854…)
 
 /* ── ROOTS & FILE RULES ──────────────────────────────────────────────────────────────────────────── */
@@ -418,16 +418,37 @@ function collectText(src, file) {
   return { occ, unresolved: [], errors: [] };
 }
 
-// native templates (asm18 2e, advisor 12-09): PLAIN TEXT, every line one occurrence, whole (a multi-word name in an XML element stays
-// one value); a line past the name matcher's 400-char window is also read in overlapping 300-char windows, so nothing is too long to match
-function collectPlainText(src, file) {
+// native templates (asm18 2e, advisor 12-09; Codex #786): PLAIN TEXT, every line one occurrence, whole (a multi-word name on one line
+// stays one value); a line past the name matcher's 400-char window is also read in overlapping 300-char windows. `decode` adds the
+// DECODED line when it differs (an escaped literal is still a literal): Java \uXXXX (any number of u), Swift \u{…}, old-style plist
+// (.pbxproj) \UXXXX, and for the XML family the character references &#NN; &#xHH; and the five named ones.
+const cp = (n) => (n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '');
+const DECODE = {
+  code: (l) => l.replace(/\\u+([0-9a-fA-F]{4})/g, (_, h) => cp(parseInt(h, 16))).replace(/\\u\{([0-9a-fA-F]{1,8})\}/g, (_, h) => cp(parseInt(h, 16)))
+    .replace(/\\U([0-9a-fA-F]{4})/g, (_, h) => cp(parseInt(h, 16))),
+  xml: (l) => l.replace(/&#(\d{1,7});/g, (_, d) => cp(Number(d))).replace(/&#[xX]([0-9a-fA-F]{1,6});/g, (_, h) => cp(parseInt(h, 16)))
+    .replace(/&(lt|gt|quot|apos|amp);/g, (_, n) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[n]),
+};
+function collectPlainText(src, file, decode = null) {
   const occ = [];
+  const push = (line, v) => {
+    occ.push({ file, line, col: 1, scope: '<native>', kind: 'text', value: v, ctx: 'native-text' });
+    if (v.length > 380) for (let k = 0; k < v.length; k += 250) occ.push({ file, line, col: k + 1, scope: '<native>', kind: 'text', value: v.slice(k, k + 300), ctx: 'native-text' });
+  };
   src.split('\n').forEach((l, i) => {
     const v = l.trim(); if (!v) return;
-    occ.push({ file, line: i + 1, col: 1, scope: '<native>', kind: 'text', value: v, ctx: 'native-text' });
-    if (v.length > 380) for (let k = 0; k < v.length; k += 250) occ.push({ file, line: i + 1, col: k + 1, scope: '<native>', kind: 'text', value: v.slice(k, k + 300), ctx: 'native-text' });
+    push(i + 1, v);
+    const d = decode ? decode(v) : v;
+    if (d !== v) push(i + 1, d);
   });
   return { occ, unresolved: [], errors: [] };
+}
+// the XML family (.xml .plist .storyboard) goes through the HTML collector (parse5: element text across lines, attributes, character
+// references) AND the plain-text pass on top: parse5 drops what HTML treats as non-text — a <style> body (Android styles.xml <item>s, read
+// as CSS), CDATA, comments — which the line pass still reads (brand-literal.guard V cells prove each side)
+function collectNativeMarkup(src, file) {
+  const h = collectHtml(src, file); const t = collectPlainText(src, file, DECODE.xml);
+  return { occ: h.occ.concat(t.occ), unresolved: h.unresolved || [], errors: h.errors || [] };
 }
 
 const COLLECTOR = [
@@ -436,7 +457,8 @@ const COLLECTOR = [
   { re: /\.css$/, name: 'css', fn: (src, file) => ({ occ: collectCss(src, file, '<css>'), unresolved: [], errors: [] }) },
   { re: /\.(json|webmanifest)$/, name: 'json', fn: collectJson },
   { re: /(^|\/)(netlify\.toml|_redirects|_headers)$|\.sh$/, name: 'config', fn: collectText },
-  { re: /\.(java|xml|swift|plist|pbxproj|storyboard)$/, name: 'native-text', fn: collectPlainText },
+  { re: /\.(xml|plist|storyboard)$/, name: 'native-markup', fn: collectNativeMarkup },
+  { re: /\.(java|swift|pbxproj)$/, name: 'native-text', fn: (src, file) => collectPlainText(src, file, DECODE.code) },
 ];
 
 /* ── MATCHING ───────────────────────────────────────────────────────────────────────────────────── */
