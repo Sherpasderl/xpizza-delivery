@@ -65,6 +65,7 @@ async function visitDueOrder(deps, orderId) {
 }
 
 async function sweepSdkPayments(deps) {
+  await require('./config-health').raiseConfigAlert(deps);   // S-1 (advisor 12-05): FIRST, before any read or early exit — the ONE place the misconfiguration alert is raised
   const now = deps.clock();
   const snap = await deps.db.ref('payment_sdk_due').orderByValue().endAt(now).limitToFirst(PAGE).once('value');
   const page = (snap && snap.val()) || {};

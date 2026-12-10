@@ -14,7 +14,7 @@ const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
 // (payouts-s3, payouts-s5 and payouts-s11 are declared before the INNER layers they landed after: each ONE hunk is a pure insertion, so it is a HUNK — and every HUNK layer
 // precedes the INNER tail; its line sits after every older index.js hunk and before v6-pin's, so the per-file diff order still holds)
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1', 'payouts-oneclock']);   // asm18 §2a: payouts-s10's only entry (its admit move) is superseded by g6-s1, so the layer is dropped
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 's1-admission', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1', 'payouts-oneclock']);   // asm18 §2a: payouts-s10's only entry (its admit move) is superseded by g6-s1, so the layer is dropped
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -324,11 +324,11 @@ const INNER = Object.freeze([
   "was": "\n  if (fields.payment_method !== 'online' && clientHdr.deployment === 'orders-app'\n    && (await require('./checkout-guest-gate').chargeUidOf(req, { getAuth, getDatabase, attributionUid })) === null) {\n"
  },
  {
-  "layer": "account-delete-s3",
-  "label": "index.js:1625 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4) · entry-mode r1: reads the RESOLVED mode, not the client header",
+  "layer": "s1-admission",
+  "label": "index.js:1621 — S-3 account-delete + S-1 eligibility extraction (PLAN-capp-C1-account-deletion r3 §4.6 · PLAN-capp-S1-admission r4 §2.2.1: the card handler calls member-auth.cappEligibleUid; ONE combined swap, advisor 12-05 option A)",
   "file": "index.js",
-  "now": "\n            const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));\n            return require('./member-auth').cappMemberUid(getDatabase(), entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)\n",
-  "was": "\n            const tomb = await getDatabase().ref('deleted_uids/' + dec.uid).get();\n            return attributionUid(dec, tomb.exists());\n"
+  "now": "\n          return require('./member-auth').cappEligibleUid(getDatabase(), entryMode.mode, dec);   // S-1: THE eligibility step (S-3: app orders only, the RESOLVED mode)\n",
+  "was": "\n          if (dec && dec.customer === true && dec.uid) {\n            const tomb = await getDatabase().ref('deleted_uids/' + dec.uid).get();\n            return attributionUid(dec, tomb.exists());\n          }\n          return null;\n"
  },
  {
   "layer": "entry-mode",
@@ -336,6 +336,13 @@ const INNER = Object.freeze([
   "file": "index.js",
   "now": "\n    cappGuest = await require('./checkout-guest-gate').chargeGate({ mode: entryMode.mode, uid: customer_uid, body, rid: restaurantId, orderId, db,\n",
   "was": "\n    cappGuest = await require('./checkout-guest-gate').chargeGate({ clientHdr, uid: customer_uid, body, rid: restaurantId, orderId, db,\n"
+ },
+ {
+  "layer": "s1-admission",
+  "label": "index.js:1666 — S-1 the SDK intake admits with the SAME eligible identity (PLAN-capp-S1-admission r4 §2.2.3)",
+  "file": "index.js",
+  "now": "\n      || (await SDKI.admit(sdkDeps, { restaurantId, scheduledFor: Number.isFinite(sf) ? sf : null, uid: customer_uid }));   // S-1: the SAME eligible identity\n",
+  "was": "\n      || (await SDKI.admit(sdkDeps, { restaurantId, scheduledFor: Number.isFinite(sf) ? sf : null }));\n"
  },
  {
   "layer": "rtdb-gate",

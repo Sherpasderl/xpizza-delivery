@@ -47,11 +47,25 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // launch stack is cut from it and pins its range from that new cut point, the same shape as the eb177fe58 re-pin above.
 // BASE → 7d63f41b3 (asm16 stack, advisor 12-01): asm15 is DEPLOYED as main 7d63f41b3; sdkpriv + v678 + MENU-FIT are cherry-picked onto it
 // (linear, no merge) and the lane pins its range from that new cut point, the same shape as the dceaa384c re-pin above.
-const BASE = '7d63f41b3ddec1280b8a6d108d3f4e3a2fb6ed9a';
+// BASE → e6ba1065e (S-1, advisor 12-05): asm16 is DEPLOYED as main e6ba1065e; S-1 is cut from it and pins its range from that new
+// cut point, the same shape as the 7d63f41b3 re-pin above. C-9a (also cut from e6ba1065e, same BASE) is merged in for C-9b (advisor 12-08).
+const BASE = 'e6ba1065e5e7987200f7d3b842033f3256b29127';
 // CAPP_TIP → 150f49a75: the g6-12 cell recut (test-only, advisor 11-27), a capp commit after the launch stack's pin.
 // CAPP_TIP → 33453b67e: the asm15 capp union (2e, advisor 11-30): dead-API a095c2321 + paypend 7cf944522 + desk-edit 668a56dc0, all cut from
 // f6bdcab49, merged on the dead-API line (its first parent), so the lane line stays capp's own; asm15 then takes this union as one member.
-const CAPP_TIP = 'd8a6d876c7ff0cf475fe904b46ee92e470a3348e';
+// CAPP_TIP → 1bf4aa9e5: S-1 card-payment admission 1d9d5ec84 + its SDK-RIG-PIN blob pin (PLAN-capp-S1-admission r4), capp commits after the pin.
+// CAPP_TIP → aaed6588b: the S-1 Codex #698 fold (launch + credential allowlists, secret-free readiness, prompt cleanup), a capp commit after the pin.
+// CAPP_TIP → 247faac45: the S-1 Codex #701 fix (a case-variant credentials variable refused), a capp commit after the pin.
+// CAPP_TIP → 9ba49e109: C-9a, the identity-scoped availability cache (PLAN C-9 r3, Codex #609), a capp commit after the pin.
+// CAPP_TIP → d818fbb91: the C-9a Codex #687 fold (sdk_pay cache in the ownership fence, destroyed transport, X-PRIV fixture), a capp commit after the pin.
+// CAPP_TIP → 4c1e57c21: the C-9b base union (advisor 12-08): C-9a 4f211e02d merged onto S-1 10b9f10c9; the merge kept parent 1's pin, re-pinned here.
+// CAPP_TIP → e5e9662d4: C-9b, the operator-aware status read (BUILD-capp-C9 r3 §3.5–3.6), a capp commit after the pin.
+// CAPP_TIP → 50147b954: C-9b r2 (Codex #748 P2), the server-confirmed member answer, a capp commit after the pin.
+// CAPP_TIP → 884b976dc: Codex #776 P2-3, the owner's read-only SDK_PP_CONFIG compatibility check (asm18), a capp commit after the pin.
+// CAPP_TIP → b5c6da711: Codex #779, the check's fixed one-line output + process-level tests, a capp commit after the pin.
+// CAPP_TIP → 20d46d3ae: Codex #781, the wrapper refuses Node's diagnostic env before node starts, a capp commit after the pin.
+// CAPP_TIP → 26a492379: Codex #783, the check's wrapper runs node in a clean environment, a capp commit after the pin.
+const CAPP_TIP = '26a492379e47de1ba279adc79463722021a4452f';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
@@ -257,7 +271,17 @@ const S2TIP_SERVER = new Set(['directory/directory.js', 'directory/directory-dep
   'tools/s2tip-inverse.js', 'tools/s2tip-module-inverse.js', 'tools/mutation-sweep.mutants.json',
   'contract/census-map.json', 'contract/census.json', 'contract/regions.json',
   'platform/sites.json', 'platform-manifest.js', 'pixelpay-return-url.js', 'tools/sync-client.js', 'tools/s2app-inverse.js',
-  'tools/s3c-module-inverse.js', 'client-floor.js', 'phone-countries.js', 'contract/region-applicability.json', 'tools/form-source-inventory.js', 'tools/item-s3-forms-inverse.js', 'contract/timer-bounds.json', 'contract/outputs/registry.json'].map((f) => `xpizza-functions/${f}`));
+  'tools/s3c-module-inverse.js', 'client-floor.js', 'phone-countries.js', 'contract/region-applicability.json', 'tools/form-source-inventory.js', 'tools/item-s3-forms-inverse.js', 'contract/timer-bounds.json', 'contract/outputs/registry.json',
+  // S-1 admission (PLAN-capp-S1-admission r4, advisor RULED 12-06; the package.json strip adds the EXACT script test:s1-eligibility): the eligibility step, the payments/sdk admission +
+  // readiness + config-health modules, the owner's SDK_PP_CONFIG tool (+ its hidden prompt and reach list), the census .sh collector,
+  // the S-1 module inverse + its post-asm11 layer, and the reviewed RTDB gate manifest row S-1 moves
+  'member-auth.js', 'payments/sdk/cards.js', 'payments/sdk/config-health.js', 'payments/sdk/coordinator.js', 'payments/sdk/deps.js',
+  'payments/sdk/endpoints.js', 'payments/sdk/functions.js', 'payments/sdk/intake.js', 'payments/sdk/pixelpay-adapter.js', 'payments/sdk/readiness.js',
+  'payments/sdk/sdk-pay-flag.js', 'payments/sdk/sweeper.js', 'tools/brand-census.js', 'tools/lib/hidden-prompt.js', 'tools/post-asm11-layers.js',
+  'tools/rtdb-gate-manifest.json', 'tools/s1-module-inverse.js', 'tools/sdk-config-reach.js', 'tools/sdk-config-set.js', 'tools/sdk-config-set.sh',
+  // Codex #776 P2-3 (asm18, advisor 12-09): the owner's READ-ONLY SDK_PP_CONFIG compatibility check + its core-dump wrapper — an owner-run
+  // CLI, uploaded with the functions source like every tools/ file, never imported at runtime (Codex #779 P2-1: sdk-config-check.test.js SCC-8)
+  'tools/sdk-config-check.js', 'tools/sdk-config-check.sh'].map((f) => `xpizza-functions/${f}`));
 test(`no server change beyond S2-srv-tip + S2-srv-app + colonia: the capp range ${BASE}..${CAPP_TIP} changes xpizza-functions/ only in tests, fixtures, generated inventories, the test chain and the slices' allowlist`, () => {
   const [, tip] = capRange();
   const changed = laneChanged(tip, ['xpizza-functions'])
@@ -270,7 +294,7 @@ test(`no server change beyond S2-srv-tip + S2-srv-app + colonia: the capp range 
   assert.deepEqual(bad, [], `🔴 production files changed: ${bad.join(', ')}`);
   if (changed.includes('xpizza-functions/package.json')) {
     const PKG = 'xpizza-functions/package.json', at = (rev) => { const b = blobAt(rev, PKG); return b ? JSON.parse(git('show', `${rev}:${PKG}`)) : null; };
-    const strip = (j) => { if (!j) return null; const c = { ...j, scripts: { ...j.scripts } }; delete c.scripts.test; for (const k of Object.keys(c.scripts)) if (/^test:(capp-s1|s2tip$|capp-s2a$|capp-s2a-browser$|address-area$|capp-s4$|item-s3-rename$)/.test(k)) delete c.scripts[k]; return c; };
+    const strip = (j) => { if (!j) return null; const c = { ...j, scripts: { ...j.scripts } }; delete c.scripts.test; for (const k of Object.keys(c.scripts)) if (/^test:(capp-s1|s2tip$|capp-s2a$|capp-s2a-browser$|address-area$|capp-s4$|item-s3-rename$|s1-eligibility$)/.test(k)) delete c.scripts[k]; return c; };
     // each lane commit changes it only in the test chain / the capp test scripts; a merge resolution takes ONE parent's rest verbatim
     for (const c of laneCommits(tip, [PKG])) assert.deepEqual(strip(at(c)), strip(at(`${c}^1`)), `🔴 package.json changed beyond the test chain / the capp-s1 test scripts in ${c.slice(0, 8)}`);
     for (const { m } of resolutionEdits(tip, [PKG])) {
@@ -302,6 +326,9 @@ test('the intake key: one builder in the app, no literal; each real-handler suit
 // reviewed, and an entry that no longer hits is stale and fails. The guard file's own pin conflicts are listed too, never exempt
 // (advisor 11-23 Q1: a hand-resolved guard is the weakest point). Git's CLEAN merges never hit, so they need no entry.
 const MERGE_ALLOW = {
+  // C-9b base union (advisor 12-08): the guard's own pin conflict, resolved as ONE BASE (e6ba1065e on both sides) + both CAPP_TIP histories,
+  // the merge keeping parent 1's (S-1's) pin; no other customer-app/ path was decided by hand (capp-api.js / capp-shell-ui.js / the tests: git's clean merge)
+  '4c1e57c21f3bc5ff5035ddcec22c86923f62faa8 customer-app/capp-guards.test.mjs': 'C-9b union: the pin conflict (BASE equal; both CAPP_TIP histories; parent-1 pin kept, re-pinned after)',
   // none above BASE 7d63f41b3 (asm16 stack re-pin, advisor 12-01; the «pruned to above BASE» precedent): the seven entries — the asm15 capp union
   // ad2ebd5a2 / 33453b67e (capp-guards), V-10 merge-forward e0a4e55a7 (capp-guards), V-3 r2 merge-forward 7451c5d3b (capp-guards, capp-shell-ui.js,
   // capp.css, capp-s7a2.test.mjs) — all sit below the lane's cut point now; their proofs stay in those commits' messages and main's history
