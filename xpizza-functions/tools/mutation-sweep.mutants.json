@@ -50862,5 +50862,20 @@
   "kills_with": [
    "SCC-9: every other outcome is one fixed unknown line"
   ]
+ },
+ {
+  "id": "sdkcheck-05",
+  "slice": "sdkcheck",
+  "label": "Codex #781: the wrapper no longer refuses Node's diagnostic env before node starts",
+  "file": "tools/sdk-config-check.sh",
+  "from": "for v in $UNSAFE_ENV; do env | grep -q \"^$v=\" && { echo 'compatible: unknown · reason: launch_refused'; exit 2; }; done\nenv | grep -qE '^NODE_[A-Z0-9_]*(DEBUG|INSPECT)[A-Z0-9_]*=' && { echo 'compatible: unknown · reason: launch_refused'; exit 2; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/sdk-config-check.test.js"
+  ],
+  "kills_with": [
+   "SCC-11: the wrapper refuses Node startup diagnostics before node starts"
+  ]
  }
 ]
