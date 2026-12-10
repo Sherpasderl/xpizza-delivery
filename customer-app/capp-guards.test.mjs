@@ -70,7 +70,8 @@ const BASE = 'e6ba1065e5e7987200f7d3b842033f3256b29127';
 // CAPP_TIP → d27860d12: Codex #786, native XML through the HTML collector + decoded escapes, a capp commit after the pin.
 // CAPP_TIP → c8c1f5872: advisor 12-09, the brand guard's joined pass + native one-row dedupe, a capp commit after the pin.
 // CAPP_TIP → 64d4c52c1: Codex #787, native templates at zero tolerance with one whole-file pass, a capp commit after the pin.
-const CAPP_TIP = '64d4c52c1614f3f7f20d7eae7af3fc1388c5d8dd';
+// CAPP_TIP → 47d88c6f9: Codex #788, the infra mask on the whole native text before windowing, a capp commit after the pin.
+const CAPP_TIP = '47d88c6f9cdaa5106663894ce02f3da01edf2929';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
