@@ -72,7 +72,8 @@ const BASE = 'e6ba1065e5e7987200f7d3b842033f3256b29127';
 // CAPP_TIP → c8c1f5872: advisor 12-09, the brand guard's joined pass + native one-row dedupe, a capp commit after the pin.
 // CAPP_TIP → 64d4c52c1: Codex #787, native templates at zero tolerance with one whole-file pass, a capp commit after the pin.
 // CAPP_TIP → 47d88c6f9: Codex #788, the infra mask on the whole native text before windowing, a capp commit after the pin.
-const CAPP_TIP = '453ae0c52d2fd7643dfc1b8ef73ef22a18d2a6e6';
+// CAPP_TIP → 96cf280f2: the UIScene-slice base (advisor 12-09): brand-guard FINAL 93b8d26f0 merged onto C-4 19bbb9dbd; the merge kept parent 1's pin, re-pinned here.
+const CAPP_TIP = '96cf280f2a0f0934260ea992750b4433436b1a0a';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
@@ -334,6 +335,9 @@ test('the intake key: one builder in the app, no literal; each real-handler suit
 // reviewed, and an entry that no longer hits is stale and fails. The guard file's own pin conflicts are listed too, never exempt
 // (advisor 11-23 Q1: a hand-resolved guard is the weakest point). Git's CLEAN merges never hit, so they need no entry.
 const MERGE_ALLOW = {
+  // UIScene-slice base (advisor 12-09): the guard's own pin conflict, resolved as ONE BASE (e6ba1065e on both sides) + both CAPP_TIP histories,
+  // the merge keeping parent 1's (C-4's) pin; no other customer-app/ path was decided by hand (git's clean merge)
+  '96cf280f2a0f0934260ea992750b4433436b1a0a customer-app/capp-guards.test.mjs': 'UIScene base union: the pin conflict (BASE equal; both CAPP_TIP histories; parent-1 pin kept, re-pinned after)',
   // C-9b base union (advisor 12-08): the guard's own pin conflict, resolved as ONE BASE (e6ba1065e on both sides) + both CAPP_TIP histories,
   // the merge keeping parent 1's (S-1's) pin; no other customer-app/ path was decided by hand (capp-api.js / capp-shell-ui.js / the tests: git's clean merge)
   '4c1e57c21f3bc5ff5035ddcec22c86923f62faa8 customer-app/capp-guards.test.mjs': 'C-9b union: the pin conflict (BASE equal; both CAPP_TIP histories; parent-1 pin kept, re-pinned after)',
