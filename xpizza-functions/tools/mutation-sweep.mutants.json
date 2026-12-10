@@ -50877,5 +50877,20 @@
   "kills_with": [
    "SCC-11: the wrapper runs node in a clean environment"
   ]
+ },
+ {
+  "id": "brandlit-native-01",
+  "slice": "brandlit-native",
+  "label": "asm18 2e: a vendored native format (.swift) is no longer scanned",
+  "file": "tools/brand-census.js",
+  "from": "  { re: /\\.(java|xml|swift|plist|pbxproj|storyboard)$/, name: 'native-text', fn: collectPlainText },",
+  "to": "  { re: /\\.(java|xml|plist|pbxproj|storyboard)$/, name: 'native-text', fn: collectPlainText },",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "a rid in a vendored .swift file: the file is unscanned"
+  ]
  }
 ]

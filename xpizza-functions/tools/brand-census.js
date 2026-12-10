@@ -19,7 +19,9 @@
  *
  * HOW. JS/.mjs/.cjs (acorn, module → script fallback), HTML (parse5: text, attributes, inline on*
  * handlers, <script>, <style>, JSON script blocks), CSS (own tokenizer, comments stripped), JSON and
- * manifests (keys + values), text configs (netlify.toml, _redirects). COMMENTS ARE NEVER TOKENS.
+ * manifests (keys + values), text configs (netlify.toml, _redirects). COMMENTS ARE NEVER TOKENS — except in the
+ * native templates (.java .xml .swift .plist .pbxproj .storyboard), read as PLAIN TEXT, every line whole (stricter: nothing is
+ * a comment there; asm18 2e, advisor 12-09 option a).
  * In JS: bounded constant folding (string literals, constant templates, `+`, same-file const aliases —
  * a name declared more than once in a file is UNRESOLVED, never guessed), static object keys, member
  * names, computed constant keys, URL / path / query context, signed coordinates (unary minus folded,
@@ -40,7 +42,7 @@ const acorn = require('acorn');
 const FUNCTIONS = path.join(__dirname, '..');
 const ROOT = path.join(FUNCTIONS, '..');
 const VOCAB_FILE = path.join(__dirname, 'brand-vocabulary.json');
-const SCANNER_VERSION = 'phase-a.5';
+const SCANNER_VERSION = 'phase-a.6';   // phase-a.6 (asm18 2e): the native templates are scanned as plain text
 const COORD_TOL = 1e-4;   // degrees ≈ 11 m: tighter than any two venues, looser than float re-spellings (15.50414 vs 15.504137854…)
 
 /* ── ROOTS & FILE RULES ──────────────────────────────────────────────────────────────────────────── */
@@ -416,12 +418,25 @@ function collectText(src, file) {
   return { occ, unresolved: [], errors: [] };
 }
 
+// native templates (asm18 2e, advisor 12-09): PLAIN TEXT, every line one occurrence, whole (a multi-word name in an XML element stays
+// one value); a line past the name matcher's 400-char window is also read in overlapping 300-char windows, so nothing is too long to match
+function collectPlainText(src, file) {
+  const occ = [];
+  src.split('\n').forEach((l, i) => {
+    const v = l.trim(); if (!v) return;
+    occ.push({ file, line: i + 1, col: 1, scope: '<native>', kind: 'text', value: v, ctx: 'native-text' });
+    if (v.length > 380) for (let k = 0; k < v.length; k += 250) occ.push({ file, line: i + 1, col: k + 1, scope: '<native>', kind: 'text', value: v.slice(k, k + 300), ctx: 'native-text' });
+  });
+  return { occ, unresolved: [], errors: [] };
+}
+
 const COLLECTOR = [
   { re: /\.(m|c)?js$/, name: 'js', fn: (src, file) => collectJs(src, file) },
   { re: /\.html?$/, name: 'html', fn: collectHtml },
   { re: /\.css$/, name: 'css', fn: (src, file) => ({ occ: collectCss(src, file, '<css>'), unresolved: [], errors: [] }) },
   { re: /\.(json|webmanifest)$/, name: 'json', fn: collectJson },
   { re: /(^|\/)(netlify\.toml|_redirects|_headers)$|\.sh$/, name: 'config', fn: collectText },
+  { re: /\.(java|xml|swift|plist|pbxproj|storyboard)$/, name: 'native-text', fn: collectPlainText },
 ];
 
 /* ── MATCHING ───────────────────────────────────────────────────────────────────────────────────── */

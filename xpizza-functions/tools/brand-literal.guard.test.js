@@ -6,6 +6,7 @@
 //      real check uses (rowsOfFile), then diffed against the real baseline. A planted literal that does not trip = a RED cell.
 //   N  negative controls: a comment, a platform infra name, and an unchanged file add nothing (the guard is not trivially red)
 //   P  (runs first) the rid-predicate scanner alone: a presence check (`rid !== ''`) is not a predicate
+//   V  the vendored native templates are scanned as plain text (none unscanned); a literal planted in each native format is caught
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -144,5 +145,34 @@ for (const [label, file, add] of [
   const added = planted(file, add);
   assert.deepStrictEqual(added.map((a) => a.kind + ':' + a.snippet), [], `🔴 false positive: ${label}`);
   ok(`N ${label} → no new occurrence`);
+}
+// V (Codex/asm18 2e, advisor 12-09 option a): the vendored native templates (.java .xml .swift .plist .pbxproj .storyboard) are SCANNED
+//   as plain text, line by line (the census's native-text collector) — never «unsupported», never exempt
+const VENDOR = 'platform/native/vendor/';
+{
+  const blind = rows.filter((r) => r.file.startsWith(VENDOR) && r.kind === 'unscanned').map((r) => `${r.file} «${r.snippet}»`);
+  assert.deepStrictEqual(blind, [], '🔴 a vendored native template is unscanned (a blind spot): scan it as text');
+  const real = execFileSync('git', ['ls-files', VENDOR], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((f) => /\.(java|xml|storyboard)$/.test(f));
+  assert.ok(real.length >= 3, `premise: the tree carries vendored native templates (${real.length})`);
+  ok(`V every vendored native template is scanned (${real.length} in the tree, none unscanned)`);
+}
+{
+  const T = `${VENDOR}capacitor-templates/8.4.0/`;
+  for (const [label, file, src, kind] of [
+    ['a brand name in an XML element (multi-word)', `${T}android/zz_strings.xml`, '<resources>\n  <string name="app_name">La Musa</string>\n</resources>\n', 'name'],
+    ['a rid in a vendored .swift file', `${T}ios/ZzDelegate.swift`, 'import UIKit\nlet zzRid = "x_pizza"\n', 'rid'],
+    ['a brand name in a .java file', `${T}android/ZzActivity.java`, 'package zz;\npublic class Zz { String n = "X. Pizza"; }\n', 'name'],
+    ['a host in an Info.plist', `${T}ios/Zz.plist`, '<plist><dict><key>U</key><string>https://lamusakitchendisplay.netlify.app</string></dict></plist>\n', 'host'],
+    ['a rid in a project.pbxproj', `${T}ios/zz.pbxproj`, '\t\tPRODUCT_BUNDLE_IDENTIFIER = app.la_musa.zz;\n', 'rid'],
+    ['a brand name in a storyboard', `${T}ios/Zz.storyboard`, '<label text="XPizza"/>\n', 'name'],
+  ]) {
+    const r = G.rowsOfFile(file, src, match);
+    assert.strictEqual(r.unscanned, null, `🔴 ${label}: the file is unscanned («${r.unscanned}»)`);
+    const added = G.diff(rows.concat(r.rows), base).added;
+    assert.ok(added.some((a) => a.file === file && a.kind === kind), `🔴 BYPASS: «${label}» was NOT caught (kind ${kind}; got ${JSON.stringify(r.rows.map((x) => x.kind + ':' + x.snippet))})`);
+    const clean = G.rowsOfFile(file, src.replace(/La Musa|x_pizza|X\. Pizza|lamusakitchendisplay\.netlify\.app|la_musa|XPizza/g, 'zz'), match);
+    assert.deepStrictEqual([clean.unscanned, clean.rows.length], [null, 0], `🔴 ${label}: the clean control is not clean`);
+    ok(`V ${label} → RED (${kind}); the clean control adds nothing`);
+  }
 }
 console.log(`\nbrand-literal.guard: OK (${n})`);
