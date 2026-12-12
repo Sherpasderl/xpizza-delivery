@@ -2,7 +2,7 @@
 // + api.js anuncioBookRaw, against 3a's REAL cores at the pinned M1 ref, over 3a's own free-week world (anuncio-free-week.test.js): the
 // real roster / marketing config / ratings pipeline, merit/current as the REAL merit nightly wrote it, platform_config/merit through its
 // REAL Sherpa-admin writer. Every server reply is the real core's.
-// FW_REF is 3a's M1 BUILT tip, NOT final (Codex pending): re-pin to M1 FINAL when 3a sends it.
+// FW_REF is 3a's M1 FINAL (Codex #812 APPROVED, 3a 12-12).
 // Run: node --test xpizza-portal/anuncio-freeweek.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ import * as AL from './anuncio-logic.js';
 import { getAnuncioWeeksRaw, anuncioBookRaw, getMarketingRaw } from './api.js';
 import { s4Snapshot } from './real-backend.mjs';
 
-export const FW_REF = '45e7bdb56';
+export const FW_REF = '5cb409b8f';
 const rq = s4Snapshot(FW_REF);
 const AM = rq('./marketing/anuncio-model');
 const A = rq('./marketing/anuncio-core');
@@ -137,20 +137,20 @@ test('[REAL M1] the readback matches by id AND intent: after a free week, the we
   assert.deepEqual([w2.free, w2.offerFree], ['used', false]);
 });
 
-test('[REAL M1] refusals: free_week_used {quarter}, free_week_not_entitled, a changed week on a retry ⇒ invalid booking_id; a free replay never settles a paid attempt', async () => {
+test('[REAL M1] refusals: free_week_used {quarter}, free_week_not_entitled, intent_mismatch {booking_id, free}, a changed week on a retry ⇒ invalid booking_id', async () => {
   const db = await freeWorld();
   const api = wire(db);
   const first = AL.freeAttempt(W1);
   assert.equal((await settleFree(api, first)).outcome, 'saved');
   const used = await settleFree(api, AL.freeAttempt(W2));
   assert.deepEqual([used.outcome, used.code, used.quarter], ['refused', 'free_used', '2026-Q4']);
-  // PREMISE at 45e7bdb56 — a server BUG 3a confirmed 12-12 (the reserved replay returned before the intent check); at 3a's fix commit
-  // it answers 409 intent_mismatch { booking_id, free: true } ⇒ this premise goes RED at the re-pin and the cell flips to the refusal.
-  // the same id + week WITHOUT free: the server replays the STORED free booking (200). A PAID attempt never takes that as its own
-  // success (intent: comp present ⇔ free asked) — it stays unknown and a fresh read decides
+  // the same id + week WITHOUT free (its stored intent is free) ⇒ 409 intent_mismatch { booking_id, free: true }, nothing written
+  // (3a's fix at M1 FINAL); the portal reads it as a refusal carrying the id and the STORED intent
+  const before = JSON.stringify(db.get(`anuncio_bookings/${RID}`));
   const raw = await A.anuncioBookCore({ db, verifyIdToken, now: () => T0 }, { method: 'POST', body: { rid: RID, week: W1, booking_id: first.booking_id }, get: (h) => (h === 'authorization' ? `Bearer t-${OWNER}` : undefined) });
-  assert.deepEqual([raw.status, raw.body.booking.id, !!raw.body.booking.comp], [200, first.booking_id, true], 'premise: the server replays the free booking');
-  assert.equal(AL.classifyBook({ week: W1 }, { status: raw.status, body: raw.body }).outcome, 'unknown', '🔴 a paid attempt never settles on a free answer');
+  const mism = AL.classifyBook({ week: W1 }, { status: raw.status, body: raw.body });
+  assert.deepEqual([mism.outcome, mism.code, mism.booking_id, mism.free], ['refused', 'intent_mismatch', first.booking_id, true]);
+  assert.equal(JSON.stringify(db.get(`anuncio_bookings/${RID}`)), before, 'nothing written');
   // a retry of that id with a CHANGED week ⇒ 400 bad_request field booking_id
   const moved = await AL.settleFreeBook({ ...first, week: W2 }, () => api.book({ ...first, week: W2 }), null, null, T0);
   assert.deepEqual([moved.outcome, moved.code, moved.field], ['refused', 'invalid', 'booking_id']);
@@ -209,4 +209,11 @@ test('a FREE success is positive proof only: OUR id, the stored intent free: tru
   assert.equal(AL.classifyBook(a, ok({}, { free: undefined })).outcome, 'unknown', 'no stored free intent');
   assert.equal(AL.classifyBook(a, ok({ comp: undefined })).outcome, 'unknown', 'no comp');
   assert.equal(AL.classifyBook(a, ok({ price_cents: 45000 })).outcome, 'unknown', 'a priced booking');
+});
+test('a PAID success never carries the free intent: an answer with free: true or a comp stays unknown (a fresh read decides)', () => {
+  const k = { id: 'b_abcdefghijkl', week: W1, state: 'reserved', price_cents: 45000 };
+  const ok = (b, x = {}) => ({ status: 200, body: { ok: true, booking: { ...k, ...b }, ...x } });
+  assert.equal(AL.classifyBook({ week: W1 }, ok({})).outcome, 'saved', 'today\'s paid answer');
+  assert.equal(AL.classifyBook({ week: W1 }, ok({}, { free: true })).outcome, 'unknown', '🔴 a free-intent answer');
+  assert.equal(AL.classifyBook({ week: W1 }, ok({ price_cents: 0, comp: { kind: 'merit_free_week', quarter: '2026-Q4' } })).outcome, 'unknown', '🔴 a comp booking');
 });
