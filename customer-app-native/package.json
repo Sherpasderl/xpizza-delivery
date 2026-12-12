@@ -7,11 +7,11 @@
     "verify": "node ../platform/native/package-capp.js --target native --env production --out www --verify --sha"
   },
   "dependencies": {
-    "@capacitor/android": "8.4.0",
+    "@capacitor/android": "8.6.3",
     "@capacitor/browser": "8.0.5",
-    "@capacitor/cli": "8.4.0",
-    "@capacitor/core": "8.4.0",
-    "@capacitor/ios": "8.4.0",
+    "@capacitor/cli": "8.6.3",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/ios": "8.6.3",
     "@capacitor/preferences": "8.0.1",
     "@capacitor/push-notifications": "8.1.1",
     "@capacitor/status-bar": "8.0.4"

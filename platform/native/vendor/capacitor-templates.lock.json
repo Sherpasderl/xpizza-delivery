@@ -1,6 +1,6 @@
 {
-  "source": "@capacitor/cli@8.4.0 (npm) \u2014 assets/android-template.tar.gz + assets/ios-pods-template.tar.gz + assets/ios-spm-template.tar.gz (iOS AppDelegate.swift / Info.plist / project.pbxproj: `cap add ios` defaults to SPM in 8.4.0; the iOS files vendored before are byte-identical in both templates)",
-  "version": "8.4.0",
+  "source": "@capacitor/cli@8.6.3 (npm) \u2014 assets/android-template.tar.gz + assets/ios-spm-template.tar.gz (`cap add ios` defaults to the Swift Package Manager template; in 8.6.3 its AppDelegate.swift / Info.plist / project.pbxproj differ from the CocoaPods template's, every other iOS file vendored here is byte-identical in both). UIScene slice (advisor 12-09): SceneDelegate.swift added; 8.4.0 retired (one vendored version)",
+  "version": "8.6.3",
   "why": "PLAN-capp-dark-mode \u00a74: the files apply-native-assets.js patches at `cap add`, byte-for-byte as Capacitor generates them, so its test runs against the REAL generator's output. Never edited in place.",
   "files": {
     "android/styles.xml": {
@@ -49,15 +49,19 @@
     },
     "ios/AppDelegate.swift": {
       "from": "App/App/AppDelegate.swift",
-      "sha256": "5963d47ceba89e0d5694376ebf0bca630284db3de794bdf8666ea3093fe38a2f"
+      "sha256": "481e2ad8672b14acbd3e3df65acdc6d046526ae542b7bec903cf842fc68d9e49"
     },
     "ios/Info.plist": {
       "from": "App/App/Info.plist",
-      "sha256": "15bfe1a639833f77edd7b53a454c74047b60377f3dadaed6f7ff5414aacbdc69"
+      "sha256": "027e2fade1c3d08ad523362b6f4447ce1bcc787c67dcf2f19ca6e1b1e19ceffa"
     },
     "ios/project.pbxproj": {
       "from": "App/App.xcodeproj/project.pbxproj",
-      "sha256": "415a513539b2dcaaaefbc98d5e7def564050209b052a36c2085131d872500193"
+      "sha256": "83639ade6df17207b6a28abbaf84fb5da545c27ba9ef9c47a2c8fda745abf397"
+    },
+    "ios/SceneDelegate.swift": {
+      "from": "App/App/SceneDelegate.swift",
+      "sha256": "738b9b96bb71d34d80cd8c1183cf7f8f6f2e789c64e46fb5fe6777a35ae12dfd"
     }
   }
 }

@@ -18,6 +18,8 @@ class ThemedBridgeViewController: CAPBridgeViewController {
     // the App target), registered as the bridge loads
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(AppSettingsPlugin())
+        // Codex #790 P1: the push plugin is loaded — a cold-start tap kept by the gate is replayed into the router now (once)
+        if let router = bridge?.notificationRouter { NotificationGate.shared.attach(router) }
     }
 }
 

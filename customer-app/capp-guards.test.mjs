@@ -79,6 +79,9 @@ const BASE = '2560383bc79a4675d84b134681380a9a75e48388';
 // CAPP_TIP → 5dc33b290: Codex #801 fold (no Age read, zone-true cells, the minute timer stops while hidden), a capp commit after the pin.
 // CAPP_TIP → 70480c764: advisor 12-12, the 16b text-fit fix (rail names, menu descriptions) + the SBS member quote, a capp commit after the pin.
 // CAPP_TIP → 82599a2fd: advisor 12-12, the store rail name + balance-only descriptions (slot-measured), a capp commit after the pin.
+// CAPP_TIP history from capp C-4 (6afac62f1, asm19 merge 3): 96cf280f2, the UIScene-slice base (brand-guard FINAL 93b8d26f0 merged onto C-4
+// 19bbb9dbd). asm19 keeps C-8's pin (PLAN-asm19 r1 §2.3, Codex #805-1): a pin on the assembly line would pull G3's payouts/dispute-core.js into
+// the lane; C-4's only customer-app/ path is this guard file, which the «after CAPP_TIP» walk skips.
 const CAPP_TIP = '82599a2fd12fda545a1fb480cdceef6a6b9f1893';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
@@ -348,6 +351,9 @@ const MERGE_ALLOW = {
   // fdc429d83 (capp-api-sdk.test.mjs, capp-guards.test.mjs), asm18 merge 4 eac232f7f (capp-guards.test.mjs), asm18 merge 3 8c14a753d
   // (capp-api-sdk.test.mjs), C-9b union 4c1e57c21 (capp-guards.test.mjs) — all sit below the lane's cut point now (asm18 = main 9bfd34702, an
   // ancestor of 2560383bc); their proofs stay in those commits' messages and main's history. The D-9 merge 753f8f84e is git-clean (no entry)
+  // UIScene-slice base (advisor 12-09): the guard's own pin conflict, resolved as ONE BASE (e6ba1065e on both sides) + both CAPP_TIP histories,
+  // the merge keeping parent 1's (C-4's) pin; no other customer-app/ path was decided by hand (git's clean merge)
+  '96cf280f2a0f0934260ea992750b4433436b1a0a customer-app/capp-guards.test.mjs': 'UIScene base union: the pin conflict (BASE equal; both CAPP_TIP histories; parent-1 pin kept, re-pinned after)',
   // none above BASE 7d63f41b3 (asm16 stack re-pin, advisor 12-01; the «pruned to above BASE» precedent): the seven entries — the asm15 capp union
   // ad2ebd5a2 / 33453b67e (capp-guards), V-10 merge-forward e0a4e55a7 (capp-guards), V-3 r2 merge-forward 7451c5d3b (capp-guards, capp-shell-ui.js,
   // capp.css, capp-s7a2.test.mjs) — all sit below the lane's cut point now; their proofs stay in those commits' messages and main's history

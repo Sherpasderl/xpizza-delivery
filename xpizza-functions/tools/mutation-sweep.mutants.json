@@ -56223,7 +56223,8 @@
    "tools/brand-literal.guard.test.js"
   ],
   "kills_with": [
-   "inside a Swift \"\"\" string: the file is unscanned"
+   "inside a Swift \"\"\" string: the file is unscanned",
+   "NEW brand-literal occurrence(s)"
   ]
  },
  {
@@ -56569,6 +56570,186 @@
   ],
   "kills_with": [
    "a second visible event never stacks a second timer"
+  ]
+ },
+ {
+  "id": "c4i-21",
+  "slice": "c4ios",
+  "label": "UIScene (advisor 12-09): the apply step leaves the template SceneDelegate's stock bridge controller (the themed one dropped)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "'window?.rootViewController = ThemedBridgeViewController()', 'SceneDelegate bridge controller'",
+  "to": "'window?.rootViewController = CAPBridgeViewController()', 'SceneDelegate bridge controller'",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-SCENE: the scene's bridge is ThemedBridgeViewController"
+  ]
+ },
+ {
+  "id": "c4i-23",
+  "slice": "c4ios",
+  "label": "UIScene: the committed SceneDelegate builds the stock bridge controller (not what the writers produce)",
+  "file": "../customer-app-native/ios/App/App/SceneDelegate.swift",
+  "from": "window?.rootViewController = ThemedBridgeViewController()",
+  "to": "window?.rootViewController = CAPBridgeViewController()",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COMMITTED: ios/App/App/SceneDelegate.swift = the"
+  ]
+ },
+ {
+  "id": "c4i-24",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: a held cold-start response is never replayed when the bridge attaches",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "        kept.forEach(offer)\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD-RUN replay"
+  ]
+ },
+ {
+  "id": "c4i-25",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: no dedupe — the scene's response and the delegate's didReceive for one delivery both fire the action",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "        guard !delivered.contains(k), !held.contains(where: { key($0) == k }) else { return }\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD-RUN dedupe"
+  ]
+ },
+ {
+  "id": "c4i-26",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: the gate is not the notification-center delegate at launch (Apple's timing rule broken)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "        UNUserNotificationCenter.current().delegate = NotificationGate.shared\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: the gate is the notification-center delegate before launch finishes"
+  ]
+ },
+ {
+  "id": "c4i-27",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: the scene's launch notificationResponse is dropped",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "{\\n        if let response = connectionOptions.notificationResponse { NotificationGate.shared.received(response) }\\n', 'SceneDelegate launch notification'",
+  "to": "{\\n', 'SceneDelegate launch notification'",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: the scene hands its launch notificationResponse to the gate"
+  ]
+ },
+ {
+  "id": "c4i-28",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: Capacitor takes the notification-center delegate back (the gate replaced at bridge load)",
+  "file": "../customer-app-native/capacitor.config.json",
+  "from": "\"handleApplicationNotifications\": false",
+  "to": "\"handleApplicationNotifications\": true",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: capacitor.config ios.handleApplicationNotifications is false"
+  ]
+ },
+ {
+  "id": "c4i-29",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: the bridge never attaches its router (kept responses never delivered)",
+  "file": "../customer-app-native/native-assets/ios/App/ThemedBridgeViewController.swift",
+  "from": "        if let router = bridge?.notificationRouter { NotificationGate.shared.attach(router) }\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: the bridge, once its plugins are loaded, attaches its router"
+  ]
+ },
+ {
+  "id": "c4i-30",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: didReceive bypasses the once-queue (the normal path is not deduped)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "            self.received(response)\n            completionHandler()\n",
+  "to": "            completionHandler()\n",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: every didReceive goes through the once-queue"
+  ]
+ },
+ {
+  "id": "c4i-31",
+  "slice": "c4ios",
+  "label": "Codex #791 P2-2: a foreground push before the bridge is swallowed (presented with no options)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "otherwise: { completionHandler([.banner, .list, .sound]) }",
+  "to": "otherwise: { completionHandler([]) }",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: before the bridge a foreground push is presented with the system defaults"
+  ]
+ },
+ {
+  "id": "c4i-32",
+  "slice": "c4ios",
+  "label": "Codex #791 P2-3: the delivery date dropped from the key (a later delivery reusing the id is silently lost)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "\"\\(id)|\\(action)|\\(date)\"",
+  "to": "\"\\(id)|\\(action)\"",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD-RUN redelivery"
+  ]
+ },
+ {
+  "id": "c4i-33",
+  "slice": "c4ios",
+  "label": "Codex #791 P2-1: the gate keeps a released router alive and delivers into a torn-down scene",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "    private weak var router: Router?\n",
+  "to": "    private var router: Router?\n",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD-RUN routergone"
   ]
  }
 ]

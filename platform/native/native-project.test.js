@@ -11,12 +11,14 @@ const cfg = JSON.parse(fs.readFileSync(path.join(P, 'capacitor.config.json'), 'u
 const pkg = JSON.parse(fs.readFileSync(path.join(P, 'package.json'), 'utf8'));
 const readme = fs.readFileSync(path.join(P, 'README.md'), 'utf8');
 
-assert.deepStrictEqual(Object.keys(cfg).sort(), ['appId', 'appName', 'webDir']);
+assert.deepStrictEqual(Object.keys(cfg).sort(), ['appId', 'appName', 'ios', 'webDir']);
+// Codex #790 P1 (cold-start push tap): Capacitor never takes the notification-center delegate — the app's NotificationGate owns it from launch
+assert.deepStrictEqual(cfg.ios, { handleApplicationNotifications: false }, '🔴 C4I-COLD: capacitor.config ios.handleApplicationNotifications is false (the gate is the delegate)');
 assert.strictEqual(cfg.webDir, 'www'); assert.match(cfg.appId, /^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/);
 assert.ok(/## OWNER-CONFIRMED\n\n- \*\*Bundle id \/ package name `([^`]+)`\*\* \(owner 2026-11-24/.test(readme) && readme.includes(`\`${cfg.appId}\`** (owner 2026-11-24`), '🔴 the bundle id is the OWNER-CONFIRMED one (2026-11-24) — the README names exactly the config\'s appId');
 assert.ok(!(cfg.server && 'appStartPath' in cfg.server), 'the start path is Capacitor\'s default /index.html — the packaged shell (appStartPath would APPEND a path)');
 assert.strictEqual(require('./package-capp').ENTRY, 'index.html', 'the packager writes the entry Capacitor starts at');
-ok(`capacitor.config: webDir www, appId ${cfg.appId} (owner-confirmed 2026-11-24, in the README), no extra keys; the start = the default /index.html = the packaged shell`);
+ok(`capacitor.config: webDir www, appId ${cfg.appId} (owner-confirmed 2026-11-24, in the README), no extra keys but ios.handleApplicationNotifications false (C4I-COLD); the start = the default /index.html = the packaged shell`);
 
 const ign = fs.readFileSync(path.join(P, '.gitignore'), 'utf8').split('\n');
 assert.ok(ign.includes('www/'), '🔴 www/ must never be committed (it is generated)');
@@ -76,7 +78,7 @@ assert.ok(!/forceDark|ForceDark/.test(st), 'no algorithmic darkening (we declare
 assert.throws(() => A.patchStyles(st), /anchor occurs 0×/, 'the patch applies to the TEMPLATE bytes only (re-running is apply()\'s job: it recognises its own applied bytes)');
 assert.throws(() => A.patchStyles(T('android/styles.xml').replace('<item name="android:background">@null</item>', '')), /anchor occurs 0×/, '🔴 a drifted template is REFUSED, never patched by guess');
 assert.ok(/android:configChanges="[^"]*\buiMode\b/.test(T('android/AndroidManifest.xml')), '🔴 the template keeps uiMode in configChanges (a theme switch reaches onConfigurationChanged)');
-ok('styles.xml (the real 8.4.0 template, patched): DayNight kept, window = page_bg, the bars from values-night, the 12+ splash Celeste / Noche + the mark; a drifted template refused; the manifest keeps uiMode');
+ok(`styles.xml (the real ${TL.version} template, patched): DayNight kept, window = page_bg, the bars from values-night, the 12+ splash Celeste / Noche + the mark; a drifted template refused; the manifest keeps uiMode`);
 
 const ma = A.mainActivity(cfg.appId);
 assert.ok(ma.startsWith(`package ${cfg.appId};`) && /class MainActivity extends BridgeActivity/.test(ma));
@@ -186,7 +188,7 @@ function scratch() {
   put('android/app/src/main/res/drawable/splash.png', 'template png'); put('android/app/src/main/res/drawable/ic_launcher_background.xml', '<vector/>'); put('android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml', '<vector/>');
   put('ios/App/App/Assets.xcassets/AppIcon.appiconset/Contents.json', T('ios/AppIcon.appiconset.Contents.json')); put('ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png', 'template png');
   // C-4 iOS: AppDelegate / Info.plist / project.pbxproj exactly as `cap add ios` leaves them (the REAL CLI's rewrite — CAP_IOS below)
-  put('ios/App/App/AppDelegate.swift', T('ios/AppDelegate.swift')); put('ios/App/App/Info.plist', CAP_IOS.plist); put('ios/App/App.xcodeproj/project.pbxproj', CAP_IOS.pbx);
+  put('ios/App/App/AppDelegate.swift', T('ios/AppDelegate.swift')); put('ios/App/App/SceneDelegate.swift', T('ios/SceneDelegate.swift')); put('ios/App/App/Info.plist', CAP_IOS.plist); put('ios/App/App.xcodeproj/project.pbxproj', CAP_IOS.pbx);
   return dir;
 }
 const tree = (dir) => { const out = {}; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isSymbolicLink()) out[path.relative(dir, p)] = 'link'; else if (e.isDirectory()) walk(p); else out[path.relative(dir, p)] = fs.readFileSync(p, 'utf8'); } }; walk(dir); return out; };
@@ -309,7 +311,36 @@ ok('C4I-GIT: google-services.json and GoogleService-Info.plist are gitignored (b
     assert.ok(/didFailToRegisterForRemoteNotificationsWithError error: Error\) \{\s*NotificationCenter\.default\.post\(name: \.capacitorDidFailToRegisterForRemoteNotifications, object: error\)/.test(ad), '🔴 C4I-FCM: an APNs failure reaches the plugin');
     const PLUG = fs.readFileSync(path.join(P, 'node_modules', '@capacitor', 'push-notifications', 'ios', 'Sources', 'PushNotificationsPlugin', 'PushNotificationsPlugin.swift'), 'utf8');
     assert.ok(/else if let stringToken = notification\.object as\? String \{\s*notifyListeners\("registration"/.test(PLUG), 'premise: the pinned plugin reports a String token as its «registration»');
-    for (const keep of ['ApplicationDelegateProxy.shared.application(app, open: url, options: options)', 'ApplicationDelegateProxy.shared.application(application, continue: userActivity, restorationHandler: restorationHandler)']) assert.ok(ad.includes(keep), `the template's ${keep.slice(0, 40)}… kept`);
+    // (S) C4I-SCENE (UIScene slice, advisor 12-09): iOS 27 refuses to launch an app without the UIScene lifecycle («Application failed to
+    // launch: UIScene», slot B 12-09). Capacitor 8.6.3's own template adopts it: Info.plist's scene manifest names the SceneDelegate, the
+    // AppDelegate hands every scene session to it, and the SceneDelegate forwards URL opens / user activities to plugins through
+    // SceneDelegateProxy (the AppDelegate's open-url / continue methods are no longer called under scenes, so the template drops them).
+    // The SceneDelegate's bridge is OURS — ThemedBridgeViewController (PageBackground before the CSS; the AppSettings plugin), never the
+    // stock CAPBridgeViewController (it would replace the storyboard's themed window)
+    const sd = t['ios/App/App/SceneDelegate.swift'] || '';
+    assert.ok(sd, '🔴 C4I-SCENE: SceneDelegate.swift is in the App folder');
+    assert.ok(/<key>UIApplicationSceneManifest<\/key>[\s\S]*?<key>UISceneDelegateClassName<\/key>\s*<string>\$\(PRODUCT_MODULE_NAME\)\.SceneDelegate<\/string>/.test(pl), '🔴 C4I-SCENE: Info.plist declares the scene manifest → App.SceneDelegate');
+    assert.ok(/<key>UIApplicationSupportsMultipleScenes<\/key>\s*<false\/>/.test(pl), '🔴 C4I-SCENE: one scene (no multi-window)');
+    assert.ok(/configurationForConnecting connectingSceneSession: UISceneSession[\s\S]*?config\.delegateClass = SceneDelegate\.self/.test(ad), '🔴 C4I-SCENE: the AppDelegate hands each scene session to SceneDelegate');
+    assert.strictEqual(sd.split('window?.rootViewController = ThemedBridgeViewController()').length - 1, 1, '🔴 C4I-SCENE: the scene\'s bridge is ThemedBridgeViewController');
+    assert.ok(!sd.includes('CAPBridgeViewController()'), '🔴 C4I-SCENE: no stock CAPBridgeViewController in the scene');
+    for (const fwd of ['SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)', 'SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)', 'SceneDelegateProxy.shared.scene(scene, continue: userActivity)']) assert.ok(sd.includes(fwd), `🔴 C4I-SCENE: the SceneDelegate forwards ${fwd.slice(32, 60)}… to plugins`);
+    // (C) C4I-COLD (Codex #790 P1): a push TAPPED while the app is killed must reach pushNotificationActionPerformed. Apple: the
+    // notification-center delegate must be set before launch finishes — Capacitor's router is only installed when the bridge loads
+    // (inside the scene, after launch), so the app's NotificationGate is the delegate from didFinishLaunching; the scene's
+    // connectionOptions.notificationResponse is captured too; both feed ONE once-per-(notification, action) queue that replays into
+    // the bridge's router when the bridge is ready (the plugin then retains the event until JS listens) — never twice
+    assert.ok(launch.includes('UNUserNotificationCenter.current().delegate = NotificationGate.shared'), '🔴 C4I-COLD: the gate is the notification-center delegate before launch finishes');
+    assert.ok(launch.indexOf('UNUserNotificationCenter.current().delegate = NotificationGate.shared') < launch.indexOf('if Bundle.main.path(forResource: "GoogleService-Info"'), '🔴 C4I-COLD: …unconditionally (not behind the Firebase registration)');
+    const willConnect = (sd.match(/willConnectTo session: UISceneSession, options connectionOptions: UIScene\.ConnectionOptions\) \{([\s\S]*?)\n    \}/) || [])[1] || '';
+    assert.ok(willConnect.includes('if let response = connectionOptions.notificationResponse { NotificationGate.shared.received(response) }'), '🔴 C4I-COLD: the scene hands its launch notificationResponse to the gate');
+    const didLoad = (t['ios/App/App/ThemedBridgeViewController.swift'] || '').match(/func capacitorDidLoad\(\) \{([\s\S]*?)\n    \}/) || [];
+    assert.ok((didLoad[1] || '').includes('if let router = bridge?.notificationRouter { NotificationGate.shared.attach(router) }'), '🔴 C4I-COLD: the bridge, once its plugins are loaded, attaches its router to the gate (the replay point)');
+    const gate = (ad.match(/final class NotificationGate[\s\S]*?\n\}/) || [])[0] || '';
+    assert.ok(/didReceive response: UNNotificationResponse[\s\S]*?self\.received\(response\)/.test(gate), '🔴 C4I-COLD: every didReceive goes through the once-queue (the dedupe covers the normal path too)');
+    assert.ok(/willPresent notification: UNNotification[\s\S]*?router\.userNotificationCenter\(center, willPresent: notification, withCompletionHandler: completionHandler\)/.test(gate), '🔴 C4I-COLD: foreground presentation still goes to the plugin (via the router)');
+    assert.ok(gate.includes('otherwise: { completionHandler([.banner, .list, .sound]) }'), '🔴 C4I-COLD: before the bridge a foreground push is presented with the system defaults (the customer sees it)');
+    assert.ok(gate.includes('deliveryKey(id: $0.notification.request.identifier, action: $0.actionIdentifier, date: $0.notification.date.timeIntervalSince1970)'), '🔴 C4I-COLD: one key per DELIVERY (id + action + delivery date), from the real response fields');
     // (P) Info.plist: background remote notifications; FCM auto-init OFF (only register() mints a token — Codex #596 P2-2 on Android);
     // Firebase's AppDelegate swizzling OFF (the hand-off above is explicit); Capacitor's own keys kept (cap sync skips a plist with CAPACITOR_DEBUG)
     const key = (k) => (pl.match(new RegExp(`<key>${k}</key>\\s*(<(?:true|false)/>|<array>[\\s\\S]*?</array>|<string>[\\s\\S]*?</string>)`)) || [])[1] || null;
@@ -377,7 +408,51 @@ ok('C4I-GIT: google-services.json and GoogleService-Info.plist are gitignored (b
     const before = tree(dir3); assert.throws(() => A.apply(dir3, RUN), /project\.pbxproj: neither/, '🔴 C4I-PBX: a hand-edited project is refused'); assert.deepStrictEqual(tree(dir3), before, '🔴 nothing written');
   } finally { fs.rmSync(dir3, { recursive: true, force: true }); }
 }
-ok('C-4 iOS: PUSH-GATE (Firebase only with its registration), the FCM hand-off (a String token to the pinned plugin), Info.plist (remote-notification, auto-init + swizzling off, the location string from one source), the push entitlement, project.pbxproj (every placed .swift compiled, the privacy manifest bundled, entitlements ×2, FirebaseMessaging 13.2.0 exact, the registration copied if present — Release FAILS without it, Debug tolerates; no dangling id); drift refused');
+ok('C-4 iOS: UIScene (C4I-SCENE: the scene manifest → SceneDelegate, the themed bridge, URL opens via SceneDelegateProxy), PUSH-GATE (Firebase only with its registration), the FCM hand-off (a String token to the pinned plugin), Info.plist (remote-notification, auto-init + swizzling off, the location string from one source), the push entitlement, project.pbxproj (every placed .swift compiled, the privacy manifest bundled, entitlements ×2, FirebaseMessaging 13.2.0 exact, the registration copied if present — Release FAILS without it, Debug tolerates; no dangling id); drift refused');
+{
+  // C4I-COLD-RUN (Codex #790 P1, #791): the gate's logic is REAL Swift, compiled and run here (swiftc), never pattern-matched — the
+  // GATE-CORE block of the shipped AppDelegate, cut verbatim; NotificationGate is UIKit glue over it (its wiring: C4I-COLD above).
+  // Driven with a fake router (a class, held weakly like Capacitor's) and fake responses (id, action, delivery date)
+  const cp = require('child_process'), src = fs.readFileSync(path.join(NA, 'ios', 'App', 'AppDelegate.swift'), 'utf8');
+  const core = (src.match(/\/\/ GATE-CORE begin\n([\s\S]*?)\/\/ GATE-CORE end\n/) || [])[1];
+  assert.ok(core && core.includes('final class DeliveryGate<Response, Router: AnyObject>'), 'premise: the shipped AppDelegate carries the GATE-CORE');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'capp-gate-'));
+  try {
+    fs.writeFileSync(path.join(d, 'core.swift'), core);
+    fs.writeFileSync(path.join(d, 'main.swift'), [
+      'struct R { let id: String; let action: String; let date: Double }',
+      'final class Router { let name: String; init(_ n: String) { name = n } }',
+      'final class Out { var v: [String] = [] }',
+      'func gate(_ out: Out) -> DeliveryGate<R, Router> {',
+      '  DeliveryGate<R, Router>(key: { DeliveryGate<R, Router>.deliveryKey(id: $0.id, action: $0.action, date: $0.date) }, deliver: { r, x in out.v.append("\\(r.name):\\(x.id):\\(x.action)") })',
+      '}',
+      'func run(_ name: String, _ body: (DeliveryGate<R, Router>, Out) -> Void) { let out = Out(); body(gate(out), out); print("\\(name)=\\(out.v.joined(separator: ","))") }',
+      'let A = Router("A"), B = Router("B")',
+      'run("replay") { g, _ in g.offer(R(id: "n1", action: "tap", date: 1)); g.attach(A) }',
+      'run("dedupe") { g, _ in let x = R(id: "n1", action: "tap", date: 1); g.offer(x); g.offer(x); g.attach(A); g.offer(x) }',
+      'run("live") { g, _ in g.attach(A); g.offer(R(id: "n2", action: "tap", date: 2)); g.offer(R(id: "n2", action: "tap", date: 2)) }',
+      'run("redelivery") { g, _ in g.attach(A); g.offer(R(id: "n3", action: "tap", date: 3)); g.offer(R(id: "n3", action: "tap", date: 4)) }',
+      'run("actions") { g, _ in g.offer(R(id: "n4", action: "tap", date: 5)); g.offer(R(id: "n4", action: "dismiss", date: 5)); g.attach(A) }',
+      'run("reattach") { g, _ in g.offer(R(id: "n5", action: "tap", date: 6)); g.attach(A); g.attach(B); g.offer(R(id: "n6", action: "tap", date: 7)) }',
+      'run("routergone") { g, _ in var gone: Router? = Router("G"); g.attach(gone!); gone = nil; g.offer(R(id: "n7", action: "tap", date: 8)); g.attach(B); g.attach(B) }',
+      'run("present") { g, out in var gone: Router? = Router("G"); let say = { (s: String) in out.v.append(s) }',
+      '  g.present(forward: { say("fwd:\\($0.name)") }, otherwise: { say("defaults") }); g.attach(gone!); g.present(forward: { say("fwd:\\($0.name)") }, otherwise: { say("defaults") })',
+      '  gone = nil; g.present(forward: { say("fwd:\\($0.name)") }, otherwise: { say("defaults") }) }',
+    ].join('\n') + '\n');
+    const c = cp.spawnSync('swiftc', ['-O', '-o', path.join(d, 'gate'), path.join(d, 'core.swift'), path.join(d, 'main.swift')], { encoding: 'utf8' });
+    assert.strictEqual(c.status, 0, `premise: the GATE-CORE compiles (${c.stderr.slice(-600)})`);
+    const r = cp.spawnSync(path.join(d, 'gate'), { encoding: 'utf8' }), got = Object.fromEntries(r.stdout.trim().split('\n').map((l) => l.split('=')));
+    assert.strictEqual(got.replay, 'A:n1:tap', '🔴 C4I-COLD-RUN replay: a response held before the bridge is ready is delivered when it attaches');
+    assert.strictEqual(got.dedupe, 'A:n1:tap', '🔴 C4I-COLD-RUN dedupe: one delivery via the scene + the delegate (+ a late repeat) is ONE event');
+    assert.strictEqual(got.live, 'A:n2:tap', '🔴 C4I-COLD-RUN live: after attach a delivery goes straight through, once');
+    assert.strictEqual(got.redelivery, 'A:n3:tap,A:n3:tap', '🔴 C4I-COLD-RUN redelivery: a LATER delivery reusing the id (another date) is a second event');
+    assert.strictEqual(got.actions, 'A:n4:tap,A:n4:dismiss', '🔴 C4I-COLD-RUN actions: two actions on one notification are two events, in order');
+    assert.strictEqual(got.reattach, 'A:n5:tap,B:n6:tap', '🔴 C4I-COLD-RUN reattach: a bridge reload never replays what was already delivered');
+    assert.strictEqual(got.routergone, 'B:n7:tap', '🔴 C4I-COLD-RUN routergone: with the router released (scene torn down) a response is HELD and delivered once at the next attach');
+    assert.strictEqual(got.present, 'defaults,fwd:G,defaults', '🔴 C4I-COLD-RUN present: no live router ⇒ the system defaults; a live one ⇒ the plugin decides');
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+}
+ok('C4I-COLD-RUN: the gate core, compiled and run — held until a LIVE router, replayed once; one event per delivery (scene + delegate) yet a reused id with a new date delivers again; a released router holds, never drops; presentation falls back to the system defaults');
 {
   // C4I-COMMITTED (advisor 12-08): the COMMITTED iOS project is exactly what the real writers produce — the pinned CLI's own `cap add ios`
   // (run for real in a scratch copy of this project) and then apply() — file for file, byte for byte; git's own ignore rules drop the
