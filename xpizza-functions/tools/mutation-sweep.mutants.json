@@ -56619,7 +56619,7 @@
   "slice": "merit-golive",
   "label": "goLivePatch never stamps onboarded_at",
   "file": "branches/branch-ops.js",
-  "from": "  if (cur.onboarded_at === undefined) patch.onboarded_at = require('../lib/hn-date').hnDateISO(now);\n",
+  "from": "  if (cur.onboarded_at === undefined) patch.onboarded_at = require('../lib/hn-date').hnDateISO(stampAt);\n",
   "to": "",
   "command": [
    "node",
@@ -56658,12 +56658,38 @@
   "slice": "merit-golive",
   "label": "activate_brand goes back to its inline go-live literal (no stamp)",
   "file": "branches/branch-store.js",
-  "from": "return { ...cur, ...P.goLivePatch(cur, now) };",
+  "from": "return { ...cur, ...P.goLivePatch(cur, now, clk()) };",
   "to": "return { ...cur, active: true, active_changed_at: now, version: cur.version + 1 };",
   "command": [
    "node",
    "branches/branch-store.test.js"
   ],
   "kills_with": "🔴 GL-3"
+ },
+ {
+  "id": "gl-stamp-op-at",
+  "slice": "merit-golive",
+  "label": "a resumed activate stamps the op start time (the plan clock)",
+  "file": "branches/branch-store.js",
+  "from": "P.goLivePatch(cur, plan.patch.active_changed_at, clk())",
+  "to": "P.goLivePatch(cur, plan.patch.active_changed_at)",
+  "command": [
+   "node",
+   "branches/branch-store.test.js"
+  ],
+  "kills_with": "🔴 GL-6: a resumed activate stamps"
+ },
+ {
+  "id": "gl-brand-stamp-op-at",
+  "slice": "merit-golive",
+  "label": "a resumed activate_brand stamps the op start time",
+  "file": "branches/branch-store.js",
+  "from": "P.goLivePatch(cur, now, clk())",
+  "to": "P.goLivePatch(cur, now)",
+  "command": [
+   "node",
+   "branches/branch-store.test.js"
+  ],
+  "kills_with": "🔴 GL-6: a resumed activate_brand"
  }
 ]

@@ -142,10 +142,12 @@ function readinessOf(identity, brandId) {   // brandId: the brand the branch bel
 // THE go-live (merit delta 12-07, owner: onboarded_at = the day the restaurant goes live on the app): the ONE builder of an identity's
 // false → true patch, for every writer (activate / setBranchActive via planSetActive, activate_brand, and later 5f's O3 cutover).
 // onboarded_at = the HN date of the go-live, CREATE-ONCE (a reactivation keeps the first date), in the SAME identity write as active.
+// stampAt = the clock of the attempt that COMMITS the identity write (Codex #809 #2): a resumed op passes its own attempt's clock, never
+// the op's start time, so an interrupted-then-resumed activation is onboarded on the day it actually goes live. Default: now.
 // GL-8 (branches/go-live-writers.guard.test.js) refuses any other go-live literal.
-function goLivePatch(cur, now) {
+function goLivePatch(cur, now, stampAt = now) {
   const patch = { active: true, active_changed_at: now, version: cur.version + 1 };
-  if (cur.onboarded_at === undefined) patch.onboarded_at = require('../lib/hn-date').hnDateISO(now);
+  if (cur.onboarded_at === undefined) patch.onboarded_at = require('../lib/hn-date').hnDateISO(stampAt);
   return patch;
 }
 

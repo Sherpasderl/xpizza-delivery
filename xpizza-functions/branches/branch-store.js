@@ -793,7 +793,8 @@ const STEPS = {
       const facts = await readinessFacts(db, rid, brandId, brand, unrevoked(handhelds), ctx.readers || {});
       const p = P.planSetActive({ identity, active: true, facts, now: op.at, expectedVersion: ev });
       if (!p.ok) return fail(db, op, callId, p.error, p.unmet ? { unmet: p.unmet, ...(p.identity_gaps ? { identity_gaps: p.identity_gaps } : {}) } : {});   // O1b T6: + identity_gaps
-      plan = { patch: p.patch, membership_to: p.membershipTo || 'none' };
+      const { onboarded_at, ...patch } = p.patch;   // eslint-disable-line no-unused-vars -- the go-live day is chosen at COMMIT (Codex #809 #2), never stored in the plan
+      plan = { patch, membership_to: p.membershipTo || 'none' };
       if (!(await fresh(db, op, callId, clk, 'planned', plan))) return LOST;
     }
     if (plan.membership_to === 'member') {
@@ -811,8 +812,8 @@ const STEPS = {
     if (!(await fresh(db, op, callId, clk))) return LOST;
     const id = await txn(db, `restaurants/${rid}/identity`, (cur, stop) => {
       if (!isObj(cur)) return stop('identity_missing');
-      if (cur.version === plan.patch.version && cur.active === plan.patch.active && (plan.patch.onboarded_at === undefined || cur.onboarded_at === plan.patch.onboarded_at)) return undefined;   // its own write, the go-live stamp included (GL-5)
-      return cur.version === ev ? { ...cur, ...plan.patch } : stop('stale_branch');
+      if (cur.version === plan.patch.version && cur.active === true && typeof cur.onboarded_at === 'string') return undefined;   // its own write: every go-live carries the stamp (GL-5)
+      return cur.version === ev ? { ...cur, ...P.goLivePatch(cur, plan.patch.active_changed_at, clk()) } : stop('stale_branch');   // the stamp = THIS attempt's clock (GL-6)
     });
     if (id.stop) return fail(db, op, callId, id.stop);
     return (await finish(db, op, callId)) ? { ok: true, rid, state: 'active' } : LOST;
@@ -863,7 +864,7 @@ const STEPS = {
         if (cur.active === true && cur.version === seen + 1 && cur.active_changed_at === now) return undefined;   // this op's own write (resumed)
         if (cur.version !== seen) return stop('stale_branch');
         if (cur.active === true) return undefined;
-        return { ...cur, ...P.goLivePatch(cur, now) };   // merit delta 12-07: THE go-live builder (onboarded_at create-once, with active)
+        return { ...cur, ...P.goLivePatch(cur, now, clk()) };   // merit delta 12-07: THE go-live builder (onboarded_at create-once, with active; stamped by THIS attempt's clock, GL-6)
       });
       if (id.stop) return fail(db, op, callId, id.stop, { rid });
     }

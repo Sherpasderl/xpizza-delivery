@@ -66,7 +66,7 @@ ok(`GL-8: ${files.length} production files — no go-live patch outside goLivePa
 // the guard must SEE the shapes it refuses (negatives over the real sources)
 const OPS = fs.readFileSync(path.join(ROOT, 'branches/branch-ops.js'), 'utf8');
 const STORE = fs.readFileSync(path.join(ROOT, 'branches/branch-store.js'), 'utf8');
-const GO = 'P.goLivePatch(cur, now)';
+const GO = 'P.goLivePatch(cur, now, clk())';
 assert.ok(STORE.includes(GO), 'premise: activate_brand calls goLivePatch');
 assert.ok(check('branches/branch-store.js', STORE.split(GO).join('{ ...cur, active: true, active_changed_at: now, version: cur.version + 1 }')).length > 0, 'GL-8 NEG: an inline go-live literal FAILS');
 assert.ok(check('branches/x.js', "db.ref(`restaurants/${rid}/identity/active`).set(true);").length > 0, 'GL-8 NEG: a direct identity/active write FAILS');
