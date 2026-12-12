@@ -30,6 +30,7 @@ const ICONS = Object.freeze({
   list: ['M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01'],
   back: ['M15 6l-6 6 6 6'],
   ok: ['M5 12l5 5L20 7'],
+  retry: ['M3 12a9 9 0 0 1 15.5-6.3L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.3L3 16M3 21v-5h5'],   // the mockup's I.retry («Reintentar», F7 / F9)
   down: ['M6 9l6 6 6-6'],
 });
 const NAV_ICON = 'M3 19L12 4.5 21 19z';
@@ -73,6 +74,8 @@ async function load(rid, { force = false } = {}) {
 
 // el(tag, 'cls', text): the portal's element shape (portal-wiring resolves a click target through it); a button is never a submit
 const el = (tag, cls, text) => { const n = S.doc.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) n.textContent = text; if (tag === 'button') n.type = 'button'; return n; };
+// «Reintentar» EXACT to the mockup (F7 / F9): its retry icon first, then the word — ONE builder for both states
+function retryBtn(onClick) { const b = el('button', 'btn'); b.append(icon(ICONS.retry), S.doc.createTextNode(mCopy('retry'))); b.addEventListener('click', onClick); return b; }
 function icon(parts) {
   const s = S.doc.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
   for (const p of parts) {
@@ -141,8 +144,7 @@ function rows(m) {
     const calm = el('div', 'mr-calm'); calm.setAttribute('role', 'status');
     const ic = el('span', 'mr-stico'); ic.append(icon(ICONS.info));
     const ct = el('div', 'mr-ct'); ct.append(el('b', null, mCopy('degTitle')), el('span', null, mCopy('degBody')));
-    const b = el('button', 'btn', mCopy('retry'));
-    b.addEventListener('click', () => { const rid = ridOf(); CACHE.delete(rid); S.err = null; load(rid, { force: true }); });
+    const b = retryBtn(() => { const rid = ridOf(); CACHE.delete(rid); S.err = null; load(rid, { force: true }); });
     calm.append(ic, ct, b);
     out.push(calm);
     return out;
@@ -187,8 +189,7 @@ function step(m) {
 function errorBox(rid) {
   const box = el('div', 'mr-empty'); box.setAttribute('role', 'alert');
   const ic = icon(ICONS.alert); ic.classList.add('mr-eic');
-  const b = el('button', 'btn', mCopy('retry'));
-  b.addEventListener('click', () => { S.err = null; render(); load(rid, { force: true }); });
+  const b = retryBtn(() => { S.err = null; render(); load(rid, { force: true }); });
   box.append(ic, el('b', null, mCopy('errTitle')), el('span', null, mCopy('errBody')), b);
   return box;
 }

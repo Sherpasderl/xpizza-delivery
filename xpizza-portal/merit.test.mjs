@@ -67,6 +67,9 @@ const raw = (n) => (!n || typeof n !== 'object' ? '' : n.tag === '#text' ? n.tex
 const cls = (root, c) => findAll(root, (n) => hasClass(n, c));
 const one = (root, c) => cls(root, c)[0];
 const txt = (root, c) => (one(root, c) ? raw(one(root, c)) : null);
+// the mockup's «Reintentar» carries its I.retry icon FIRST (MOCKUP-merit-v2 F7 / F9: '<button class="btn">'+I.retry+'Reintentar')
+const RETRY_D = 'M3 12a9 9 0 0 1 15.5-6.3L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.3L3 16M3 21v-5h5';
+const retryIcon = (b) => { const s = b.children[0]; return !!s && s.tag === 'svg' && s.children.length === 1 && s.children[0].getAttribute('d') === RETRY_D; };
 
 test('Nav B: «Tu nivel» is its own Negocio entry right after «Calificaciones» (boot.js order), for an owner who reads stats', async () => {
   const p = await page([branch('r_a', 'Centro')]);
@@ -141,6 +144,7 @@ test('F7 degraded: the level stays; the calm note replaces rows, step and the le
   assert.equal(raw(one(v, 'mr-calm')), 'No pudimos cargar tus objetivos de este mes.Tu nivel sigue igual. Probá de nuevo en un momento.Reintentar');
   assert.deepEqual([cls(v, 'mr-obj').length, cls(v, 'mr-step').length], [0, 0]);
   assert.deepEqual(cls(v, 'mr-morerow').map((x) => raw(x)), ['Cómo se calcula'], '🔴 the levels link needs the levels block');
+  assert.ok(retryIcon(findAll(one(v, 'mr-calm'), (x) => x.tag === 'button')[0]), '🔴 F7 «Reintentar» draws the mockup\'s retry icon first');
   findAll(one(v, 'mr-calm'), (x) => x.tag === 'button')[0].click(); await settle(20);
   assert.equal(p.levels().length, 2, 'a second read');
   assert.equal(cls(p.main(), 'mr-obj').length, 4, 'the full page now');
@@ -154,6 +158,7 @@ test('F9 the page could not load (503 or a body not in the documented shape): th
     const v = p.main();
     assert.equal(raw(one(v, 'mr-empty')), 'No pudimos cargar tu nivelProbá de nuevo en un momento.Reintentar');
     assert.deepEqual([cls(v, 'mr-morerow').length, cls(v, 'mr-hero').length, txt(v, 'mr-vrl')], [0, 0, null]);
+    assert.ok(retryIcon(findAll(one(v, 'mr-empty'), (x) => x.tag === 'button')[0]), '🔴 F9 «Reintentar» draws the mockup\'s retry icon first');
     findAll(one(v, 'mr-empty'), (x) => x.tag === 'button')[0].click(); await settle(20);
     assert.equal(cls(p.main(), 'mr-obj').length, 4);
   }
