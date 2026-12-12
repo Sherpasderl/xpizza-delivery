@@ -2934,6 +2934,7 @@
   "xpizza-functions/tools/keymode-module-inverse.js",
   "xpizza-functions/tools/ledgers1-module-inverse.js",
   "xpizza-functions/tools/menus-divergence-report.js",
+  "xpizza-functions/tools/merit-index-inverse.js",
   "xpizza-functions/tools/migrate-catalog-display.js",
   "xpizza-functions/tools/migrate-menu-structure.js",
   "xpizza-functions/tools/migrations/gen-menu-structure-2026-10-26.js",
@@ -3545,9 +3546,11 @@
   "ledger/alloc-lines.js",
   "ledger/alloc-snapshot.js",
   "ledger/anuncio-decision.js",
+  "ledger/anuncio-publication.js",
   "ledger/bundle-verify.js",
   "ledger/capture-evidence.js",
   "ledger/card-fee.js",
+  "ledger/chain-range.js",
   "ledger/commission-rate.js",
   "ledger/evidence.js",
   "ledger/functions.js",
@@ -5584,6 +5587,7 @@
       "tools/d4-intake-inverse.js",
       "tools/entrymode-module-inverse.js",
       "tools/g6s1-module-inverse.js",
+      "tools/merit-index-inverse.js",
       "tools/p2aiso-module-inverse.js",
       "tools/payouts-module-inverse.js",
       "tools/pinrollout-module-inverse.js",
@@ -5910,6 +5914,7 @@
      "file": "xpizza-functions/delivery-pin-decision.guard.test.js",
      "inverses": [
       "tools/g6s1-module-inverse.js",
+      "tools/merit-index-inverse.js",
       "tools/p2aiso-module-inverse.js",
       "tools/payouts-module-inverse.js",
       "tools/pinrollout-module-inverse.js",
@@ -6190,6 +6195,7 @@
      "inverses": [
       "tools/entrymode-module-inverse.js",
       "tools/g6s1-module-inverse.js",
+      "tools/merit-index-inverse.js",
       "tools/p2aiso-module-inverse.js",
       "tools/payouts-module-inverse.js",
       "tools/pinrollout-module-inverse.js",
@@ -8460,6 +8466,7 @@
      "inverses": [
       "tools/asm18-payouts-index-inverse.js",
       "tools/g6s1-module-inverse.js",
+      "tools/merit-index-inverse.js",
       "tools/s1-module-inverse.js"
      ]
     },
@@ -8512,6 +8519,12 @@
      "file": "xpizza-functions/tools/membership-inverse.js",
      "inverses": [
       "tools/membership-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/merit-index-inverse.js",
+     "inverses": [
+      "tools/merit-index-inverse.js"
      ]
     },
     {
@@ -8938,6 +8951,12 @@
    "pins": [],
    "lifts": []
   },
+  "ledger/anuncio-publication.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/ledger-writes.guard.test.js"
+   ]
+  },
   "ledger/bundle-verify.js": {
    "pins": [],
    "lifts": []
@@ -8951,6 +8970,12 @@
   "ledger/card-fee.js": {
    "pins": [],
    "lifts": []
+  },
+  "ledger/chain-range.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/ledger-writes.guard.test.js"
+   ]
   },
   "ledger/commission-rate.js": {
    "pins": [],
@@ -9670,9 +9695,7 @@
   },
   "payouts/pay-core.js": {
    "pins": [],
-   "lifts": [
-    "xpizza-functions/ledger-writes.guard.test.js"
-   ]
+   "lifts": []
   },
   "payouts/seal-function.js": {
    "pins": [],
