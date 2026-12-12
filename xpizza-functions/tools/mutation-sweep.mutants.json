@@ -57211,5 +57211,18 @@
    "marketing/anuncio-free-week.test.js"
   ],
   "kills_with": "🔴 FW-ROLLOVER-INWINDOW"
+ },
+ {
+  "id": "dm-fail-reread",
+  "slice": "merit-rewards",
+  "label": "a fresh cached failure re-reads per request",
+  "file": "merit/rewards-serve.js",
+  "from": "      if (memo && !memo.ok && now - memo.at < FAIL_TTL_MS) return { ok: false };\n",
+  "to": "",
+  "command": [
+   "node",
+   "directory/directory-merit.test.js"
+  ],
+  "kills_with": "🔴 DM-FAIL-TTL"
  }
 ]

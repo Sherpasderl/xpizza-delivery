@@ -7,6 +7,7 @@
 //   DM-COLD-FAIL   unreadable with no last good ⇒ no merit keys, plain reg.ids order, complete: false (never stored / 304'd)
 //   DM-STALE       a failed refresh within stale max serves the last good; beyond it ⇒ DM-COLD-FAIL's body
 //   DM-MALFORMED   a malformed node for one rid is absent for that rid; the others are served
+//   DM-FAIL-TTL    a cached failure (no last good) answers at once for FAIL_TTL_MS; past it, one new read
 //   DM-COLD-AWAIT  a cold instance awaits its ONE bounded read (the first body already carries merit; no partial cold start)
 // Run: node directory/directory-merit.test.js
 const assert = require('assert');
@@ -98,6 +99,15 @@ const cumbreWorld = async (opts) => { const w = await world(opts); await nightly
     const { deps } = depsOf(w.rtdb, { read: async () => { reads += 1; return MS._readRoot({ rtdb: w.rtdb, log: quiet }); } });
     const [r1, r2] = await Promise.all([D.buildDirectory(deps), D.buildDirectory(deps)]);
     assert.deepStrictEqual([order(r1.body), order(r2.body), r1.body.complete, reads], [[RID, 'tb_a', 'tb_b'], [RID, 'tb_a', 'tb_b'], true, 1], `🔴 DM-COLD-AWAIT: reads=${reads}`);   // kills_with: dm-cold-no-await
+  });
+  await cell('DM-FAIL-TTL (Codex #811 #5): during an outage a cached failure answers at once for FAIL_TTL — no new read per request', async (L) => {
+    const w = await cumbreWorld(); let reads = 0;
+    const t = depsOf(w.rtdb, { read: async () => { reads += 1; throw new Error('down'); } });
+    const r1 = await D.buildDirectory(t.deps); const r2 = await D.buildDirectory(t.deps);
+    assert.deepStrictEqual([r1.body.complete, r2.body.complete, reads], [false, false, 1], `🔴 DM-FAIL-TTL: reads=${reads}`);   // kills_with: dm-fail-reread
+    t.clock.set(NOW0 + MS.FAIL_TTL_MS + 1000);
+    await D.buildDirectory(t.deps); await Promise.all([...t.mdeps.inflight.values()]);
+    assert.strictEqual(reads, 2, 'past FAIL_TTL the next request reads again');
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`directory-merit: OK (${n})`);

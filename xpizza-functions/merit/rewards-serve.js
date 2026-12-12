@@ -3,7 +3,8 @@
 // ONE root read, memoized like the sponsored read (catalog/serve-memo: ok 60 s, fail 30 s, stale max 5 min, timeout 1.5 s, coalesced).
 //   meritRewardsOf(deps) → { ok: true, rows: { [rid]: { badge, section, rank } } } | { ok: false }   (never rejects)
 // A usable memo (fresh, or a last good within stale max) is served at once and refreshed in the background. With none (a cold
-// instance, or past stale max) the caller awaits the ONE in-flight bounded read: a cold instance's first body already carries merit,
+// instance, or past stale max) the caller awaits the ONE in-flight bounded read — unless a failure is cached and fresh (FAIL_TTL_MS):
+// then it answers { ok: false } at once. A cold instance's first body already carries merit,
 // and only a read that FAILS with no last good answers { ok: false } (the directory then serves no merit keys, plain order, partial).
 // A malformed node is absent for its rid, logged by code once per read (no value logged).
 const { REWARD_LEVELS } = require('./rewards');
@@ -39,7 +40,13 @@ const SM = require('../catalog/serve-memo').createServeMemo({ okTtlMs: OK_TTL_MS
 async function meritRewardsOf(deps = {}) {
   try {
     let m = SM.memoFor(KEY, deps);
-    if (!m) { await SM.startRead(KEY, deps); m = SM.memoFor(KEY, deps); }
+    if (!m) {
+      // no usable memo: await ONE bounded read only when cold (or past the failure TTL). A FRESH cached failure answers at once — an
+      // outage never costs every request another timeout (FAIL_TTL_MS honoured; Codex #811 #5)
+      const memo = (deps.memo || SM.state.MEMO).get(KEY); const now = deps.now ? deps.now() : Date.now();
+      if (memo && !memo.ok && now - memo.at < FAIL_TTL_MS) return { ok: false };
+      await SM.startRead(KEY, deps); m = SM.memoFor(KEY, deps);
+    }
     return m && isObj(m.raw) ? { ok: true, rows: m.raw } : { ok: false };
   } catch (_) { return { ok: false }; }
 }
