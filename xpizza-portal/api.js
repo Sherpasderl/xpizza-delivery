@@ -257,6 +257,12 @@ export async function getSalesStatsMulti({ rids, from, to, granularity, compare,
 export async function fetchRatingComments({ rid, cursor, token, assertLive }) {
   return apiFetch('getMerchantRatingComments', { token, assertLive, params: { rid, cursor } });
 }
+
+// «Tu nivel» (NOTE-merit-getMerchantLevel-shape.md): the branch's level, next-level progress and objectives — ONE read per branch.
+// POST, the rid in the JSON body (never a URL, rule 20); Bearer like every portal read.
+export async function fetchMerchantLevel({ rid, token, assertLive }) {
+  return apiFetch('getMerchantLevel', { token, assertLive, body: { rid } });
+}
 // ── «Calificaciones» step 2 — the NAMED reviews (3a reviews v2, getMerchantReviews @ 4adde46e4) ──────────────
 // → { ok, reviews, cursor, overview } (overview on the FIRST page only). rids ≤ 10, comma-joined; weeks 1|4|13; stars a set of 1..5
 // (sorted, comma-joined; absent = all); comment 'with' | 'without' (absent = any); an absent cursor is page 1.

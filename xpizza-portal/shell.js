@@ -302,6 +302,7 @@ function showNoBranches() {
 function hideOpsChrome() {
   for (const id of ['scopewrap', 'navopslabel', 'navsuc', 'navequipos', 'mnsuc', 'mnequipos', 'mtop', 'mscopemenu', 'availstrip', 'menulock', 'navinicio', 'mninicio']) { const n = $(id); if (n) n.classList.add('hidden'); }
   for (const id of ['viewsuc', 'viewequipos', 'viewinicio']) { const n = $(id); if (n) { n.classList.add('hidden'); n.replaceChildren(); } }
+  document.dispatchEvent(new CustomEvent('portal:branches', { detail: { branches: [] } }));   // «Tu nivel»: no scope, no branches
   const app = $('app'); if (app) app.classList.remove('opsview');
   hideRegistered();
 }
@@ -373,6 +374,8 @@ function renderChrome() {
   $('mnav').classList.add('show');
   $('mnventas').classList.toggle('hidden', !S.sales);
   for (const id of ['navinicio', 'mninicio']) { const n = $(id); if (n) n.classList.toggle('hidden', !HOME); }   // INICIO: first in the nav (map order)
+  // «Tu nivel» (merit.js) picks a branch on its own pill: the scope's branches (rid, name, caps), announced before the views re-judge
+  document.dispatchEvent(new CustomEvent('portal:branches', { detail: { branches: L.scopeBranches(sel).map((b) => ({ rid: b.rid, name: b.name, caps: Array.isArray(b.caps) ? b.caps.slice() : [] })) } }));
   renderRegistered();
   for (const id of badges.keys()) paintBadge(id);   // codex follow-up r1: a label rewrite above (mnsuc) drops its badge → re-apply
   for (const id of dots.keys()) paintDot(id);       // … and its «Disputas» dot

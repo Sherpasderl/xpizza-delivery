@@ -3607,3 +3607,170 @@
 .ds .ds-quote .ds-lab .ds-labt{text-transform:none}   /* clock12 «p. m.» keeps its case inside the upper-case label */
 .ds .ds-kvnote{font-size:12.5px;color:var(--mute);line-height:1.5;text-wrap:pretty}
 /* ── end «Disputas» ── */
+
+/* ═══ «TU NIVEL» v2 (Nav B entry; MOCKUP-merit-v2.html, owner-approved 12-07): the frame's .tn rules — .filt / .vpre / .vrl / .lvhero /
+   .lvmark / .kfig / .sect / .objh / .obj / .st / .stepcard / .calm / .empty / .morelist / .qarow / drawer / .crumb / .lvrow / .lvt /
+   .nowchip / .fine — desktop, then the phone at ≤ 920 px, under mr-* names (the colour grammar refuses a class crossing two ancestor chains) ═══ */
+.merit .mr-title{font-family:var(--disp);font-size:34px;font-weight:750;letter-spacing:-.035em;line-height:1.08}
+.merit .mr-filt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:20px;min-width:0}
+.merit .mr-pill{padding:8px 14px;border-radius:999px;font-size:12.5px;min-height:40px;background:var(--ink);color:var(--board);border:1px solid var(--ink);font-weight:600;font-family:inherit;line-height:1.3;white-space:nowrap}
+.merit .mr-pill.one{display:inline-flex;align-items:center}
+.merit .mr-pill.dd{display:inline-flex;align-items:center;gap:8px;padding:8px 12px 8px 14px}
+.merit .mr-pill.dd svg{width:14px;height:14px;stroke:var(--board);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.mr-pill.dd,.mr-opt{cursor:pointer}   /* the clickables, single compounds (portal-wiring's pointer guard) */
+.merit .mr-kebab{position:relative}
+.merit .mr-menu{position:absolute;left:0;top:calc(100% + 6px);min-width:200px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-lg);padding:6px;z-index:9}
+.merit .mr-opt{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:none;background:none;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink);border-radius:8px;text-align:left}
+.merit .mr-opt:hover{background:var(--board-2)}
+.merit .mr-dot{width:6px;height:6px;border-radius:50%;background:var(--ink);margin-left:auto;flex:none}
+.merit .mr-vrl{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;margin-left:auto;white-space:nowrap}
+.merit .mr-hero{margin-top:22px;padding:22px 24px;background:var(--board-2);border-radius:16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px 48px;align-items:center}
+.merit .mr-hero.mr-solo{grid-template-columns:minmax(0,1fr)}
+.merit .mr-id{display:flex;align-items:center;gap:16px;min-width:0}
+.merit .mr-idt{min-width:0}
+.merit .mr-mark{width:44px;height:44px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.merit .mr-mark svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;display:block}
+.merit .mr-markless{color:var(--mute2);border-style:dashed}
+.merit .mr-name{font-family:var(--disp);font-size:30px;font-weight:750;letter-spacing:-.035em;line-height:1.1;text-wrap:balance}
+.merit .mr-sub{font-size:13px;color:var(--mute);margin-top:5px;line-height:1.45;text-wrap:pretty;max-width:52ch}
+.merit .mr-fig{min-width:220px;max-width:340px;padding-left:48px;border-left:1px solid var(--line)}
+.merit .mr-fl{font-size:12.5px;color:var(--mute);line-height:1.4;text-wrap:balance}
+.merit .mr-fn{font-family:var(--disp);font-size:26px;font-weight:750;letter-spacing:-.03em;line-height:1.15;margin-top:4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.merit .mr-fs{font-size:12px;color:var(--mute2);margin-top:5px;line-height:1.4;text-wrap:pretty}
+.merit .mr-sect{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:34px}
+.merit .mr-sect h2{font-family:var(--disp);font-size:18px;font-weight:750;letter-spacing:-.025em;line-height:1.3}
+.merit .mr-cnt{font-size:13px;color:var(--mute2);white-space:nowrap}
+.merit .mr-objh,.merit .mr-obj{display:grid;grid-template-columns:30px minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr) 130px;gap:14px;align-items:center;border-bottom:1px solid var(--line2)}
+.merit .mr-objh{margin-top:14px;padding:0 0 10px;font-size:12.5px;color:var(--mute2);font-weight:600;border-bottom:1px solid var(--line)}
+.merit .mr-obj{min-height:66px;padding:12px 0}
+.merit .mr-ico{width:30px;height:30px;border-radius:50%;background:var(--board-2);color:var(--mute);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.merit .mr-ico svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;display:block}
+.merit .mr-ol{font-weight:600;font-size:14.5px;line-height:1.3;min-width:0}
+.merit .mr-ol small{display:block;font-weight:500;font-size:12.5px;color:var(--mute2);margin-top:2px;line-height:1.4}
+.merit .mr-ov{font-size:14.5px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.35;min-width:0}
+.merit .mr-ov small{display:block;font-weight:500;font-size:12.5px;color:var(--mute2);margin-top:2px}
+.merit .mr-ovnone{color:var(--mute);font-weight:500}
+.merit .mr-om{font-size:14px;color:var(--mute);line-height:1.4;min-width:0;font-variant-numeric:tabular-nums}
+.merit .mr-om small{display:block;font-size:12.5px;color:var(--mute2);margin-top:1px}
+.merit .mr-mob{display:none}
+.merit .mr-st{display:inline-flex;align-items:center;font-size:14px;font-weight:500;color:var(--ink);white-space:nowrap;line-height:1.35}
+.merit .mr-sdot{width:8px;height:8px;border-radius:50%;margin-right:8px;flex:none}
+.merit .mr-mint{background:var(--mint-text)}
+.merit .mr-pend{background:var(--mute2)}
+.merit .mr-step{margin-top:28px;padding:20px 22px;background:var(--board-2);border-radius:16px;display:flex;gap:14px;align-items:flex-start}
+.merit .mr-stico{width:36px;height:36px;margin-top:1px;border-radius:50%;background:var(--card);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.merit .mr-stico svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;display:block}
+.merit .mr-step b{display:block;font-family:var(--disp);font-size:16px;font-weight:750;letter-spacing:-.02em}
+.merit .mr-step p{font-size:14px;color:var(--mute);margin-top:4px;line-height:1.5;max-width:62ch;text-wrap:pretty}
+.merit .mr-step p strong{color:var(--ink);font-weight:600}
+/* v2: the calm inline note (F7, objectives unavailable) and the page error (F9) — the soft-surface idiom, no colour alarm */
+.merit .mr-calm{margin-top:14px;padding:18px 22px;background:var(--board-2);border-radius:16px;display:flex;gap:14px;align-items:center}
+.merit .mr-ct{flex:1;min-width:0}
+.merit .mr-calm b{display:block;font-family:var(--disp);font-size:15.5px;font-weight:750;letter-spacing:-.02em;line-height:1.3;text-wrap:balance}
+.merit .mr-calm .mr-ct span{display:block;font-size:13px;color:var(--mute);margin-top:3px;line-height:1.45;text-wrap:pretty}
+.merit .mr-empty{margin-top:24px;padding:48px 24px;border:1px dashed var(--line);border-radius:16px;text-align:center;color:var(--mute);font-size:13.5px;line-height:1.55;text-wrap:balance}
+.merit .mr-eic{width:28px;height:28px;stroke:var(--mute2);fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block;margin:0 auto 12px}
+.merit .mr-empty b{display:block;color:var(--ink);font-size:16px;font-weight:750;letter-spacing:-.02em;margin-bottom:4px}
+.merit .mr-empty span{display:block}
+.merit .mr-empty .btn{margin-top:18px}
+/* «Cómo se calcula» (F11): a side panel; a full-screen sheet ≤ 920 px */
+.merit .mr-more{margin-top:28px;max-width:560px}
+.merit .mr-morerow{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:13px 0;border:none;border-bottom:1px solid var(--line2);background:none;font:inherit;font-size:14px;font-weight:600;color:var(--ink);text-align:left}
+.merit .mr-morerow:hover{color:var(--accent)}
+.merit .mr-morerow svg{width:16px;height:16px;stroke:var(--mute2);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.mr-morerow,.mr-px,.mr-scrim,.mr-crumb,.mr-tog{cursor:pointer}
+.merit .mr-scrim{z-index:30}   /* over the page; the tint is the portal's one drawer scrim (.dscrim) */
+.merit .mr-panel{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--card);border-left:1px solid var(--line);box-shadow:var(--shadow-lg);display:flex;flex-direction:column;z-index:31}
+.merit .mr-phd{padding:22px 24px 16px;border-bottom:1px solid var(--line2);display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex:none}
+.merit .mr-phd h2{font-family:var(--disp);font-size:21px;font-weight:750;letter-spacing:-.03em;line-height:1.2}
+.merit .mr-psub{font-size:13px;color:var(--mute);margin-top:6px;line-height:1.45;text-wrap:pretty}
+.merit .mr-px{width:38px;height:38px;border-radius:50%;border:none;background:var(--board-2);color:var(--ink);display:flex;align-items:center;justify-content:center;flex:none;padding:0;margin:-4px -6px 0 0}
+.merit .mr-px:hover{background:var(--line2)}
+.merit .mr-px svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.merit .mr-pbody{padding:4px 24px 20px;overflow:auto;flex:1 1 auto;min-height:0}
+.merit .mr-psec{padding:16px 0;border-bottom:1px solid var(--line2)}
+.merit .mr-psec:last-child{border-bottom:0}
+.merit .mr-psec h3{font-size:12.5px;font-weight:600;color:var(--mute2);margin-bottom:10px;letter-spacing:0}
+.merit .mr-calc{list-style:none;padding:0;margin:0}
+.merit .mr-calc li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line2);font-size:14px;line-height:1.45}
+.merit .mr-calc li:last-child{border-bottom:0}
+.merit .mr-calc li b{display:block;font-weight:600}
+.merit .mr-calc li div span{display:block;color:var(--mute);font-size:13px;margin-top:2px;text-wrap:pretty}
+.merit .mr-calcoff li{color:var(--mute)}
+.merit .mr-calcoff li b{color:var(--ink);font-weight:500}
+/* «Cómo funcionan los niveles» (F10 / F10b): its own page; the current column's tint is a plain var(--tint) (the grammar refuses gradients) */
+.merit .mr-crumb{display:inline-flex;align-items:center;gap:6px;background:none;border:none;padding:4px 0;margin:-6px 0 10px;font:inherit;font-size:13px;font-weight:600;color:var(--mute)}
+.merit .mr-crumb:hover{color:var(--ink)}
+.merit .mr-crumb svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.merit .mr-levels{min-width:0}
+.merit .mr-llede{color:var(--mute);font-size:14px;margin-top:8px;max-width:54ch;line-height:1.5;text-wrap:pretty}
+.merit .mr-lvrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 24px;margin-top:26px;padding:18px 22px;background:var(--board-2);border-radius:16px}
+.merit .mr-lvcell{display:flex;align-items:center;gap:14px;min-width:0}
+.merit .mr-lvcell b{display:block;font-family:var(--disp);font-size:17px;font-weight:750;letter-spacing:-.02em;line-height:1.2}
+.merit .mr-lvcell div span{display:block;font-size:12.5px;color:var(--mute);margin-top:2px;line-height:1.4;text-wrap:pretty}
+.merit .mr-tog{padding:8px 14px;border-radius:999px;font-size:12.5px;min-height:40px;background:var(--board-2);color:var(--ink);border:1px solid transparent;font-weight:600;font-family:inherit;line-height:1.3;white-space:nowrap}
+.merit .mr-togon{background:var(--ink);color:var(--board);border-color:var(--ink)}
+.merit .mr-nowmob{display:none}
+.merit .mr-lvtwrap{margin-top:18px}
+.merit .mr-lvt{display:grid;grid-template-columns:minmax(0,1.45fr) repeat(3,minmax(0,1fr));column-gap:18px}
+.merit .mr-lvt>div{padding:13px 0;border-bottom:1px solid var(--line2);font-size:14px;line-height:1.4;min-width:0}
+.merit .mr-lvt>.mr-th{padding:0 0 10px;border-bottom:1px solid var(--line);font-family:var(--disp);font-size:15px;font-weight:750;letter-spacing:-.02em;align-self:end}
+.merit .mr-th{color:var(--ink)}   /* the colour on a plain descendant site (the grammar refuses a colour on a child selector) */
+.merit .mr-th small{display:block;font-family:var(--body);font-size:12px;font-weight:500;color:var(--mute2);margin-top:2px;letter-spacing:0}
+.merit .mr-nowchip{display:flex;width:max-content;align-items:center;gap:6px;margin-bottom:8px;padding:3px 9px;border-radius:999px;background:var(--mint-soft);border:1px solid var(--mint-line);color:var(--mint-text);font-family:var(--body);font-size:11.5px;font-weight:650;letter-spacing:0;white-space:nowrap}
+.merit .mr-nowdot{width:6px;height:6px;border-radius:50%;background:var(--mint-text)}
+.merit .mr-rl{font-weight:600;font-size:14.5px;text-wrap:pretty}
+.merit .mr-rl small{display:block;font-weight:500;font-size:12.5px;color:var(--mute2);margin-top:2px}
+.merit .mr-rv{color:var(--mute);font-variant-numeric:tabular-nums;display:flex;align-items:flex-start;flex-wrap:wrap;gap:0 2px}
+.merit .mr-tx{display:block}
+.merit .mr-dash{color:var(--mute2)}
+.merit .mr-rv small{display:block;font-size:12.5px;color:var(--mute2);flex-basis:100%}
+.merit .mr-ok{width:18px;height:18px;stroke:var(--mint-text);fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;display:block}
+.merit .mr-rv.mr-now{background:var(--tint)}
+.merit .mr-fine{font-size:13px;color:var(--mute);line-height:1.55;padding:14px 0 6px;text-wrap:pretty;max-width:78ch}
+@media(max-width:920px){
+  .merit .mr-title{font-size:26px}
+  .merit .mr-vrl{flex-basis:100%;margin-left:0}
+  .merit .mr-sect{margin-top:28px;flex-wrap:wrap;gap:4px 12px}
+  .merit .mr-hero{grid-template-columns:1fr;gap:16px;padding:18px 18px}
+  .merit .mr-fig{padding-left:0;border-left:0;padding-top:14px;border-top:1px solid var(--line);min-width:0;max-width:none}
+  .merit .mr-name{font-size:26px}
+  .merit .mr-objh{display:none}
+  .merit .mr-obj{grid-template-columns:30px minmax(0,1fr) auto;gap:3px 12px;padding:14px 0;min-height:0}
+  .merit .mr-ico{grid-row:1/3;align-self:start}
+  .merit .mr-obj .mr-ico{grid-column:1}
+  .merit .mr-ol{grid-column:2;grid-row:1}
+  .merit .mr-ol small{display:none}
+  .merit .mr-st{grid-column:3;grid-row:1;align-self:start;font-size:13.5px}
+  .merit .mr-ov{grid-column:2/-1;font-size:13.5px;font-weight:500;color:var(--mute)}
+  .merit .mr-ov small{display:inline;margin:0 0 0 4px}
+  .merit .mr-ov small.mr-sp::before{content:"· "}
+  .merit .mr-om{grid-column:2/-1;font-size:13px;color:var(--mute2)}
+  .merit .mr-mob{display:inline}
+  .merit .mr-om small{display:inline;margin-left:4px}
+  .merit .mr-om small::before{content:"· "}
+  .merit .mr-step{padding:18px 18px}
+  .merit .mr-calm{flex-wrap:wrap;padding:16px 18px;align-items:flex-start}
+  .merit .mr-calm .mr-ct{flex:1 1 0}
+  .merit .mr-calm .btn{width:100%;justify-content:center;margin-top:4px}
+  .merit .mr-empty{padding:40px 20px}
+  .merit .mr-panel{width:100%;border-left:none}
+  .merit .mr-phd{padding:18px 16px 14px}
+  .merit .mr-pbody{padding:0 16px 16px}
+  .merit .mr-lvrow{grid-template-columns:1fr;gap:0;padding:4px 16px}
+  .merit .mr-lvcell{padding:12px 0;border-top:1px solid var(--line)}
+  .merit .mr-lvcell:first-child{border-top:0}
+  /* v2: all three levels visible at 390 px — the row label on its own line above three equal cells, no sideways scroll */
+  .merit .mr-lvtwrap{margin-top:14px}
+  .merit .mr-lvt{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:0}
+  .merit .mr-lvt>div{padding:10px 8px}
+  .merit .mr-lvt>.mr-th{font-size:13px;padding:0 8px 10px;line-height:1.25}
+  .merit .mr-lvt>.mr-th:first-child{display:none}
+  .merit .mr-th small,.merit .mr-nowchip{display:none}
+  .merit .mr-lvt>.mr-rl{grid-column:1/-1;border-bottom:0;padding:14px 0 0}
+  .merit .mr-rv{font-size:13px;line-height:1.35}
+  .merit .mr-rv small{font-size:12px;margin-top:2px}
+  .merit .mr-nowmob{display:block;margin-top:14px;font-size:13px;color:var(--mute)}
+  .merit .mr-nowmob b{color:var(--ink);font-weight:600}
+}
+/* ── end «Tu nivel» ── */

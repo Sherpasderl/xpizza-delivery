@@ -100,6 +100,10 @@
   "marketing-logic.test.mjs",
   "marketing.js",
   "marketing.test.mjs",
+  "merit-logic.js",
+  "merit-logic.test.mjs",
+  "merit.js",
+  "merit.test.mjs",
   "mint-fold.mjs",
   "netlify.toml",
   "ops-dom.js",
@@ -273,8 +277,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "ba1ac25e8ec325d521fc2c1841180c05a2acc05c2cb8e826fb7820b176408c53",
-   "bytes": 341690
+   "sha256": "8a85cc1ab4c2de3875459cf80312445c8e7b5d3578e3234885a5251705931246",
+   "bytes": 357436
   }
  },
  "diff_aid": {
@@ -3886,6 +3890,426 @@
     ".lock",
     "color",
     "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-calc li div span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-calcoff li b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-calcoff li",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-calm .mr-ct span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-calm",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".merit .mr-cnt",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-crumb",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".merit .mr-crumb",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-crumb:hover",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-dash",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-dot",
+    "background",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-empty b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-empty",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-fine",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-fl",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-fs",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-hero",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".merit .mr-ico",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".merit .mr-ico",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-llede",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-lvcell div span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-lvrow",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".merit .mr-mark",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".merit .mr-mark",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-markless",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-menu",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".merit .mr-mint",
+    "background",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".merit .mr-morerow",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".merit .mr-morerow",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-morerow:hover",
+    "color",
+    "var(--accent)"
+   ],
+   [
+    "",
+    ".merit .mr-nowchip",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".merit .mr-nowchip",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".merit .mr-nowdot",
+    "background",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".merit .mr-objh",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-ol small",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-om small",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-om",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-opt",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".merit .mr-opt",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-opt:hover",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".merit .mr-ov small",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-ovnone",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-panel",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".merit .mr-pend",
+    "background",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-pill",
+    "background",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-pill",
+    "color",
+    "var(--board)"
+   ],
+   [
+    "",
+    ".merit .mr-psec h3",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-psub",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-px",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".merit .mr-px",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-px:hover",
+    "background",
+    "var(--line2)"
+   ],
+   [
+    "",
+    ".merit .mr-rl small",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-rv small",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-rv",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-rv.mr-now",
+    "background",
+    "var(--tint)"
+   ],
+   [
+    "",
+    ".merit .mr-st",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-step p strong",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-step p",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-step",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".merit .mr-stico",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".merit .mr-stico",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-sub",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-th small",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-th",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-tog",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".merit .mr-tog",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-togon",
+    "background",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-togon",
+    "border-color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-togon",
+    "color",
+    "var(--board)"
+   ],
+   [
+    "",
+    ".merit .mr-vrl",
+    "color",
+    "var(--mute)"
    ],
    [
     "",
@@ -11354,6 +11778,30 @@
    [
     "@media(max-width:920px)",
     ".eqsc td:nth-child(2),.eqsc td:nth-child(3)",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".merit .mr-nowmob b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".merit .mr-nowmob",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".merit .mr-om",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".merit .mr-ov",
     "color",
     "var(--mute)"
    ],
