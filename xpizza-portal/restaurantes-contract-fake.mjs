@@ -217,7 +217,6 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
     brandOf: (id) => st.brands.get(id),
     as(uid) { st.uid = uid; },
     publishNow(v) { st.publishNow = v; },
-    closing(brandId) { st.brands.get(brandId).closing = true; },
     config(rid, cfg) { const x = branchOf(rid); if (cfg && !cfg.whatsapp_copy) { x.cfg = null; x.cfgDrift = cfg.drift || 'unconfigured'; } else if (!cfg) x.cfg = null; else { const c = { rev: 1, drift: 'in_sync', ...cfg }; const pr = 'published_rev' in cfg ? cfg.published_rev : c.drift === 'in_sync' ? c.rev : null;
       delete c.published_rev; delete c.published_at; c.pub = pr ? { rev: pr, at: cfg.published_at || now() } : null; x.cfg = c; } },
     publish(brandId, { at = true } = {}) { const b = st.brands.get(brandId); b.projection = at ? { published: true, at: now() } : { published: true }; },

@@ -650,8 +650,8 @@ test('#635-5 → S2 is_founding: the founding branch comes from the server, neve
   assert.deepEqual(last ? last.body.open : null, [z], 'the readiness check carries the founding branch');
 });
 
-test('#635-6: a config refusal keeps its code — brand_closing shows its own copy, an unknown code the family «No se pudo guardar», never «Alguien más guardó antes»', async () => {
-  for (const [code, title] of [['brand_closing', 'Este restaurante se está eliminando.'], ['something_new', 'No se pudo guardar.']]) {
+test('#635-6: a config refusal keeps its code — an unknown code shows the family «No se pudo guardar», never «Alguien más guardó antes»', async () => {
+  for (const [code, title] of [['something_new', 'No se pudo guardar.']]) {
     const srv = server(seedCfg);
     const P = await page({ srv });
     await P.signIn(); await P.open(); await openConfigOf(P);
