@@ -264,8 +264,9 @@ const deleteA = (db, at) => quietly(() => SE.deleteAccountCore(db, ACCOUNT, { ui
     const d4 = fakeDb(); seedRestaurants(d4); d4.set(`user_profiles/${A}`, { phone: '1', created_at: 1, last_login: 1 }); await harness(d4).fav(`tok-${A}`, 'x_pizza', true);
     await quietly(() => SE.deleteAccountCore(d4, ACCOUNT, { uid: A, phoneHash: null, now: 8000, sweepCutoff: 50, revoke: async () => {} }));
     assert.deepStrictEqual(d4.get(`user_favorites/${A}`), { _deleted: 8000 }, '🔴 the inactivity sweep fences too');
-    // 7e. accountDeleteUpdates itself is unchanged (its own tests pin the subtree-root null)
-    assert.strictEqual(ACCOUNT.accountDeleteUpdates(A, null, 1)[`user_favorites/${A}`], null);
+    // 7e. accountDeleteUpdates itself is unchanged: the subtree-root null (the map's contract for every caller; deleteAccountCore then
+    // REPLACES it with the fence above, so its deletion cells cannot see this null — mutant sc-1 is killed HERE)
+    assert.strictEqual(ACCOUNT.accountDeleteUpdates(A, null, 1)[`user_favorites/${A}`], null, '🔴 the delete map nulls the favorites subtree root');
   }
   ok('the atomic fence: pause-past-retention (deletion + a drain past retention while the write waits) ⇒ abort, 403, node = {_deleted}; an off never removes it; a prior commit is replaced; both deletion paths fence');
 

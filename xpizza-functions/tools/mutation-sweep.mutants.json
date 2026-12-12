@@ -32738,8 +32738,9 @@
   "to": ", [`user_rewards/${uid}`]: null };",
   "command": [
    "node",
-   "deletion-tombstone.test.js"
-  ]
+   "my-favorites.test.js"
+  ],
+  "kills_with": "the delete map nulls the favorites subtree root"
  },
  {
   "id": "sc-2",
