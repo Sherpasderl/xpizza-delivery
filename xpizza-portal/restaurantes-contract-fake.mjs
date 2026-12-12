@@ -157,28 +157,35 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
       if (st.publishNow) x.cfg.pub = { rev: x.cfg.rev, at: now() };   // a deferred save keeps the last projection (Codex #682-2)
       return { status: 200, body: { outcome: st.publishNow ? 'committed' : 'committed_publication_deferred' } };
     },
-    // PROVISIONAL (5f S2 not built): adminRename({ op_id, kind, id, name, expected }) — expected = brand generation | branch identity_version
+    // adminRename — 5f S3 925eb355f (brand + materialized branch, held by the [S3 REAL] cells) + the AGREED draft extension and
+    // brand.projection (NOTE-5f-G6b-rename-wire-contract.md, 5f slice pending: re-pin to its FINAL). expected = brand generation | the
+    // branch's integer identity version | a draft's draft_token string. 200 { ok, kind, id, version|generation, outcome }.
     adminRename(body) {
       const r = replay(body.op_id, body); if (r) return r;
-      const name = String(body.name || '').trim();
-      const owner = body.kind === 'brand' ? st.brands.get(body.id) : [...st.brands.values()].find((x) => x.branches.some((y) => y.rid === body.id));
-      if (owner && owner.closing) return no(409, 'brand_closing');
-      if (!name || name.length > (body.kind === 'brand' ? 80 : 60)) return no(400, 'bad_name');
+      const name = typeof body.name === 'string' ? body.name : '';
+      if (!name || name !== name.trim() || name.length > (body.kind === 'brand' ? 80 : 60)) return no(400, 'bad_request');
+      let out;
       if (body.kind === 'brand') {
         const b = st.brands.get(body.id); if (!b) return no(404, 'not_found');
         if (body.expected !== b.generation) return no(409, 'stale');
-        if ([...st.brands.values()].some((x) => x !== b && x.name.toLowerCase() === name.toLowerCase())) return no(409, 'name_taken');
-        b.name = name; b.generation++; b.projection = st.publishNow ? { published: true, at: now() } : { published: false };
+        if (name === b.name) return no(409, 'noop');
+        if ([...st.brands.values()].some((x) => x !== b && x.name === name)) return no(409, 'name_taken');
+        b.name = name; b.generation++; b.projection = st.publishNow ? { published: true, at: now() } : { published: false, at: null };
+        out = { ok: true, kind: 'brand', id: b.id, generation: b.generation };
       } else {
         const b = [...st.brands.values()].find((x) => x.branches.some((y) => y.rid === body.id)); if (!b) return no(404, 'not_found');
         const br = b.branches.find((y) => y.rid === body.id);
-        if (body.expected !== (br.identity_version || 1)) return no(409, 'stale_branch');
-        if (b.branches.some((y) => y !== br && y.name.toLowerCase() === name.toLowerCase())) return no(409, 'name_taken');
-        br.name = name; br.identity_version = (br.identity_version || 1) + 1; b.projection = st.publishNow ? { published: true, at: now() } : { published: false };
+        const cur = br.lifecycle === 'draft' ? br.draft_token : (br.identity_version || 1);
+        if (body.expected !== cur) return no(409, 'stale_branch');
+        if (name === br.name) return no(409, 'noop');
+        if (b.branches.some((y) => y !== br && y.name === name)) return no(409, 'name_taken');
+        br.name = name;
+        if (br.lifecycle === 'draft') out = { ok: true, kind: 'branch', id: br.rid };
+        else { br.identity_version = (br.identity_version || 1) + 1; b.projection = st.publishNow ? { published: true, at: now() } : { published: false, at: null }; out = { ok: true, kind: 'branch', id: br.rid, version: br.identity_version }; }
       }
-      const out = { status: 200, body: { outcome: st.publishNow ? 'committed' : 'committed_publication_deferred' } };
-      st.ops.set(body.op_id, { payload: body, out });
-      return out;
+      const res = { status: 200, body: { ...out, outcome: st.publishNow || out.version === undefined && body.kind === 'branch' ? 'committed' : 'committed_publication_deferred' } };
+      st.ops.set(body.op_id, { payload: body, out: res });
+      return res;
     },
     adminDeleteDraftBrand(body) {
       const r = replay(body.op_id, body); if (r) return r;

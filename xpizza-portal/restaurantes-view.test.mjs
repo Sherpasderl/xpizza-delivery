@@ -929,24 +929,6 @@ test('[PROVISIONAL] the brand variant counts to 80, a branch to 60 (5f S3); 61 i
   assert.equal(barBtn(P, 'Revisar cambio').disabled, true);
 });
 
-test('[PROVISIONAL] brand_closing: the family copy, no re-read loop; «Volver a la lista» leaves the rename and the detail', async () => {
-  const srv = server(seedThree);
-  const P = await page({ srv });
-  await P.signIn(); await P.open(); await openRenameOf(P);
-  pickBtns(P)[1].click(); await settle(5);
-  typeName(P, 'Centro Plaza'); await settle(2);
-  barBtn(P, 'Revisar cambio').click(); await settle(5);
-  srv.f.seed.closing('pdv');
-  const reads = P.n('adminGetBrand').length;
-  saveName(P); await settle(60);
-  assert.equal(P.n('adminRename').length, 1, 'a refusal is never resent');
-  assert.equal(P.n('adminGetBrand').length, reads, 'nothing to re-read: the brand is going away');
-  assert.ok(P.text().includes('Este restaurante se está eliminando.'));
-  [...P.host().querySelectorAll('.rn .rn-errbox button')].find((b) => b.textContent.trim() === 'Volver a la lista').click(); await settle(60);
-  assert.equal(P.host().querySelector('.rn'), null);
-  assert.equal(P.host().querySelectorAll('.rs-q').length > 0, true, 'back on the list');
-});
-
 // ── «Configuración de plataforma» (G6-c frames 1, 3, 4 + G6-e E5) — PROVISIONAL on 5f's firm S1 read + S2 bodies/refusals ────────
 const WA = { items_emoji: '🍕', ready_line: '¡Tu pizza está lista! 🍕', ack_emoji: '🍕' };
 const RT = { cold_start_min: 18, has_items_schema: true };
@@ -1262,4 +1244,70 @@ test('[S1 PARITY] the provisional fake answers the S1 reads in the REAL key shap
   assert.deepEqual([missing(keys(fList), keys(rList)), extra(keys(fList), keys(rList))], [[], []], 'list row');
   assert.deepEqual([keys(fList.branches), fList.branches.total, rList.branches.total], [keys(rList.branches), 2, 2], 'the list counts: the same keys, the same total for the same brand');
   assert.ok(c);
+});
+
+// ── G6-b «Nombre» on 5f's REAL S3 adminRename (925eb355f), in the S1 world (re-pins the [PROVISIONAL] rename cells) ───────────────
+const nameOf = async (w, kind, id) => (kind === 'brand' ? (await w.db.ref(`brands/${id}/name`).once('value')).val() : (await w.db.ref(`restaurants/${id}/identity/location_name`).once('value')).val());
+async function renameTo(P, pick, name) {
+  pickBtns(P)[pick].click(); await settle(5);
+  typeName(P, name); await settle(2);
+  barBtn(P, 'Revisar cambio').click(); await settle(5);
+  saveName(P); await settle(80);
+}
+test('[S3 REAL] a branch rename: ONE write bound to the identity version read; the REAL writer stores it; «Nombre guardado»', async () => {
+  const { w, c } = await worldThree();
+  const P = await page({ srv: server(null, { real: w }) });
+  await P.signIn(); await P.open(); await settle(60); await openRenameOf(P, 1); await settle(60);
+  await renameTo(P, 1, 'Centro Histórico');
+  assert.deepEqual(P.n('adminRename').map((x) => ({ ...x.body, op_id: 'x' })), [{ op_id: 'x', kind: 'branch', id: c, name: 'Centro Histórico', expected: 1 }]);
+  assert.equal(await nameOf(w, 'branch', c), 'Centro Histórico', 'the REAL writer stored it');
+  assert.ok(P.text().includes('Nombre · Centro Histórico'));
+  assert.ok(P.host().querySelector('.toast'), '«Nombre guardado»');
+  assert.equal(P.host().querySelector('.rn .rn-errbox'), null);
+});
+test('[S3 REAL] a brand rename: bound to the brand generation read; the REAL writer stores it', async () => {
+  const { w } = await worldThree();
+  const P = await page({ srv: server(null, { real: w }) });
+  await P.signIn(); await P.open(); await settle(60); await openRenameOf(P, 1); await settle(60);
+  const gen = (await w.call('adminGetBrand', { brand_id: 'pdv' })).body.brand.generation;
+  await renameTo(P, 0, 'Pizzería Del Valle SPS');
+  assert.deepEqual(P.n('adminRename').map((x) => ({ ...x.body, op_id: 'x' })), [{ op_id: 'x', kind: 'brand', id: 'pdv', name: 'Pizzería Del Valle SPS', expected: gen }]);
+  assert.equal(await nameOf(w, 'brand', 'pdv'), 'Pizzería Del Valle SPS');
+  assert.equal(P.host().querySelector('.rn .rn-errbox'), null);
+});
+test('[S3 REAL] name_taken (another brand carries the name) ⇒ the field error naming the clash; nothing stored', async () => {
+  const { w } = await worldThree();
+  const P = await page({ srv: server(null, { real: w }) });
+  await P.signIn(); await P.open(); await settle(60); await openRenameOf(P, 1); await settle(60);
+  await renameTo(P, 0, 'Brasas del Valle');
+  assert.ok(P.text().includes('Ya hay un restaurante en Sherpa que se llama «Brasas del Valle». Elegí otro nombre.'));
+  assert.equal(await nameOf(w, 'brand', 'pdv'), 'Pizzería Del Valle');
+});
+test('[S3 REAL] stale: another admin renamed the branch first ⇒ nothing written; the fresh name; the retry is a NEW op bound to the fresh version', async () => {
+  const { w, c } = await worldThree();
+  const P = await page({ srv: server(null, { real: w }) });
+  await P.signIn(); await P.open(); await settle(60); await openRenameOf(P, 1); await settle(60);
+  pickBtns(P)[1].click(); await settle(5); typeName(P, 'Centro Plaza'); await settle(2); barBtn(P, 'Revisar cambio').click(); await settle(5);
+  assert.equal((await w.call('adminRename', { kind: 'branch', id: c, name: 'Centro Histórico', expected: 1, op_id: 'other_admin_1' })).status, 200, 'premise: the other admin, first, by the REAL writer');
+  saveName(P); await settle(80);
+  assert.ok(P.text().includes('Ahora se llama «Centro Histórico». Tu propuesta era «Centro Plaza».'));
+  assert.equal(await nameOf(w, 'branch', c), 'Centro Histórico', 'nothing of ours written');
+  const first = P.n('adminRename')[0].body.op_id;
+  typeName(P, 'Centro Plaza'); await settle(2); barBtn(P, 'Revisar cambio').click(); await settle(5); saveName(P); await settle(80);
+  const second = P.n('adminRename')[1].body;
+  assert.notEqual(second.op_id, first); assert.equal(second.expected, 2, 'bound to the fresh identity version');
+  assert.equal(await nameOf(w, 'branch', c), 'Centro Plaza');
+});
+test('[S3 REAL] a lost answer re-sends the SAME op_id; the REAL replay answers the committed rename (never stale); stored once', async () => {
+  const { w, c } = await worldThree();
+  const srv = server(null, { real: w }); srv.fault.adminRename = ['afterDrop'];
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await settle(60); await openRenameOf(P, 1); await settle(60);
+  await renameTo(P, 1, 'Centro Histórico');
+  const ops = P.n('adminRename').map((x) => x.body.op_id);
+  assert.ok(ops.length >= 2 && new Set(ops).size === 1, 'the SAME op_id re-sent');
+  assert.equal(await nameOf(w, 'branch', c), 'Centro Histórico');
+  assert.equal((await w.db.ref(`restaurants/${c}/identity/version`).once('value')).val(), 2, 'stored ONCE (the replay changed nothing)');
+  assert.equal(P.host().querySelector('.rn .rn-errbox'), null);
+  assert.ok(P.host().querySelector('.toast'), '«Nombre guardado»');
 });

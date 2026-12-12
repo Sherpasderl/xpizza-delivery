@@ -329,7 +329,7 @@ export function teamLine(team) {
 // «Eliminar borrador» shows only on a Borrador brand that was never activated (the server refuses anything else regardless)
 export const canDeleteDraft = (brand) => isObj(brand) && brand.chip === 'draft' && brand.ever_activated !== true;
 
-// ── rename (G6-b frames 3–3d; PLAN r1 §2.5 + r3 §7 b; mockup LymF3FtU) — PROVISIONAL wire until 5f's S2 ─────────────────────────
+// ── rename (G6-b frames 3–3d + crop K5HucVdX8FMVBhkzji2FMS, owner 12-12) — 5f S3 adminRename (925eb355f); draft rename + brand.projection: 5f slice pending ─────────────────────────
 // adminRename({ op_id, kind: 'brand'|'branch', id, name, expected }). ONE op_id per sheet opening; a lost answer re-sends the SAME
 // request (the replay answers the committed outcome, not `stale`); editing the name after an unknown outcome mints a NEW op_id only
 // after the re-read settles (r3 §7 b — never a blind resend of a different payload).

@@ -18,6 +18,7 @@ const { adminEndpoint } = require('./admin/endpoint');
 const READS = require('./admin/brand-reads');
 const CONFIG = require('./admin/config-writes');   // G6 S2 (5f 13a55a2ed): the config writes and «Publicar ahora»
 const BRANCH = require('./admin/branch-writes');   // G6 S2: materialize / set-location
+const RENAME = require('./admin/rename-writes');   // G6 S3 (5f 925eb355f): adminRename — the Sherpa-admin rename of a branch / a brand
 const { draftTokenOf } = require('./test/_draft-token');
 const { projectionRef } = require('./platform-config/projection');
 // G7a A0 composed in (asm17, 2e): the world runs the owner's REAL id-claim seed (test/_seed-id-claims) before its first create, as
@@ -61,7 +62,7 @@ export function realWorld() {
   let T = NOW; let D = 0;
   const draftIn = (brandId, name) => ({ brand_id: brandId, location_name: name, phone: '+50499990000', hours: H7, prep_default_min: 20 });
   const eps = { adminListBrands: adminEndpoint(READS.ENDPOINTS.adminListBrands), adminGetBrand: adminEndpoint(READS.ENDPOINTS.adminGetBrand) };
-  for (const e of [...Object.values(CONFIG.ENDPOINTS), ...Object.values(BRANCH.ENDPOINTS)]) eps[e.name] = adminEndpoint(e);
+  for (const e of [...Object.values(CONFIG.ENDPOINTS), ...Object.values(BRANCH.ENDPOINTS), ...Object.values(RENAME.ENDPOINTS)]) eps[e.name] = adminEndpoint(e);
   const ensureSeeded = async () => { if ((await db.ref('id_claims_meta/seeded').once('value')).val() == null) await seedIdClaims(db, fs); };
   let K = 0; const newAuditKey = () => `key${String(++K).padStart(17, '0')}`;   // deterministic audit keys per world (as admin-writes.test.js)
   const w = {
