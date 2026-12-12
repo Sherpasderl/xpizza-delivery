@@ -57451,8 +57451,8 @@
   "slice": "anuncio-producer",
   "label": "the op is never created",
   "file": "ledger/anuncio-producer.js",
-  "from": "  const { outcome } = await OPS.createOp(db, op.family, op.key, op.body);",
-  "to": "  const outcome = 'exists';",
+  "from": "  const op = D.opFromDecision(decision, pub);\n  if (!op) throw Object.assign(new Error('anuncio-producer: no op from the committed records'), { code: 'malformed_publication' });\n  const { outcome } = await OPS.createOp(db, op.family, op.key, op.body);",
+  "to": "  const op = D.opFromDecision(decision, pub);\n  if (!op) throw Object.assign(new Error('anuncio-producer: no op from the committed records'), { code: 'malformed_publication' });\n  const outcome = 'exists';",
   "command": [
    "node",
    "ledger/anuncio-producer.test.js"
@@ -57770,5 +57770,174 @@
    "tools/payout-anuncio-core.test.js"
   ],
   "kills_with": "parse waive"
+ },
+ {
+  "id": "rf-any-kind",
+  "slice": "anuncio-cli",
+  "label": "a refund for a non-charge",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "if (!D.decisionOk(decision) || decision.kind !== 'charge') throw refused(['not_a_charge']);",
+  "to": "if (!D.decisionOk(decision)) throw refused(['not_a_charge']);",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-REFUSE: a zero kind"
+ },
+ {
+  "id": "rf-unposted",
+  "slice": "anuncio-cli",
+  "label": "a refund for an unposted charge",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  if (!AP.postedOk(pub)) throw refused(['not_posted']);\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-REFUSE: not posted"
+ },
+ {
+  "id": "rf-no-op-check",
+  "slice": "anuncio-cli",
+  "label": "the charge op existence is not checked",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  if (stored === null) throw refused(['charge_op_missing']);\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-REFUSE: the charge op must EXIST"
+ },
+ {
+  "id": "rf-work-open",
+  "slice": "anuncio-cli",
+  "label": "an open item is not refused at plan",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  if (item !== null && !(isObj(item) && item.stage === 'refund')) throw refused(['work_open']);",
+  "to": "  if (false) throw refused(['work_open']);",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-REFUSE: the dry run refuses an open item"
+ },
+ {
+  "id": "rf-no-record",
+  "slice": "anuncio-cli",
+  "label": "the refund record is never written",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "const tx = await db.ref(`${AP.REFUNDS}/${id}`).transaction((cur) => { if (cur === null) { wrote = true; return mine; } wrote = false; return undefined; });",
+  "to": "const tx = await db.ref(`${AP.REFUNDS}/${id}`).transaction((cur) => { wrote = false; return undefined; });",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-REFUND: the record"
+ },
+ {
+  "id": "rf-no-op",
+  "slice": "anuncio-cli",
+  "label": "the refund op is never posted",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  const { outcome } = await OPS.createOp(db, op.family, op.key, op.body);\n  if (outcome === 'conflict') throw refused(['refund_op_conflict']);",
+  "to": "  const outcome = 'created';",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-REFUND: the op"
+ },
+ {
+  "id": "rf-item-left",
+  "slice": "anuncio-cli",
+  "label": "the repair item is left behind",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  await db.ref(`${AP.WORK}/${id}`).transaction((cur) => (isObj(cur) && cur.stage === 'refund' ? null : cur));\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-REFUND: no item left"
+ },
+ {
+  "id": "rf-record-overwrite",
+  "slice": "anuncio-cli",
+  "label": "a later refund overwrites the record",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "{ if (cur === null) { wrote = true; return mine; } wrote = false; return undefined; }",
+  "to": "{ wrote = true; return mine; }",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-LOSTACK"
+ },
+ {
+  "id": "rf-no-repair",
+  "slice": "anuncio-cli",
+  "label": "the producer never repairs a refund item",
+  "file": "ledger/anuncio-producer.js",
+  "from": "r = item.stage === 'refund' ? await advanceRefund(db, id, item, ctx) : await advance(db, id, item, ctx);",
+  "to": "r = await advance(db, id, item, ctx);",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-CRASH"
+ },
+ {
+  "id": "rf-stray-no-grace",
+  "slice": "anuncio-cli",
+  "label": "a recordless refund item is dropped at once",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    if (!(Number.isSafeInteger(item.since) && now - item.since > REFUND_GRACE_MS)) return 'pending';\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-STRAY: kept within the grace"
+ },
+ {
+  "id": "rf-stray-kept",
+  "slice": "anuncio-cli",
+  "label": "a recordless refund item is kept forever",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'none';\n  }\n  const hold",
+  "to": "    return 'pending';\n  }\n  const hold",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-STRAY: dropped after the grace"
+ },
+ {
+  "id": "sa-refund-no-orig-ckpt",
+  "slice": "anuncio-seal",
+  "label": "a refund does not load its charge checkpoint",
+  "file": "ledger/seal-run.js",
+  "from": "    if (typeof orig === 'string' && !ckpt[orig]) {",
+  "to": "    if (false) {",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-REFUND: committed"
+ },
+ {
+  "id": "sa-refund-no-fis-key",
+  "slice": "anuncio-seal",
+  "label": "a refund does not load the key fiscal record",
+  "file": "ledger/seal-run.js",
+  "from": "    await Promise.all([...anuncioKeys].map(async (k) => {",
+  "to": "    await Promise.all([].map(async (k) => {",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-REFUND: the NC"
  }
 ]

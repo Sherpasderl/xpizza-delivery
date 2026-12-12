@@ -8,6 +8,12 @@
 //   WV-PUBLISH  a publish-stage hold (attribution_pending) ⇒ the publication closed; the next run drops the item; no op, ever
 //   WV-POSTED   the producer's `posted` won first ⇒ refused publication_posted, nothing changes
 //   WV-LOSTACK  a second waive (a lost ack; another decision id; a later clock) ⇒ the FIRST record stands, no second write
+//   RF-REFUSE   refund only for a charge decision, a posted publication, an EXISTING charge op equal to the committed records, no open item
+//   RF-REFUND   the record (create-once) + the op: the exact mirror of the charge, links.original, recognized_at = approved_at; no item left
+//   RF-LOSTACK  a second refund (lost ack / another decision id / a later clock) ⇒ the FIRST record, ONE op
+//   RF-RACE     two refunds at once with different decision ids ⇒ one record, one op
+//   RF-CRASH    a crash between the record and the op ⇒ the next producer run posts the op ONCE and closes the item
+//   RF-STRAY    a refund item with NO record (a crash before the record) ⇒ kept within the grace, dropped after it; never an op
 //   WV-CLI      arguments, the owner gate before any client, a DRY RUN writes nothing, value-free output
 const assert = require('assert');
 const AM = require('../marketing/anuncio-model');
@@ -28,6 +34,10 @@ const { start: S1, end: E1 } = AM.weekBounds(W1);
 const ID = (c) => `b_${c.repeat(12)}`;
 const RUN = E1 + 6 * H;
 const run = (db, t, inv) => PR.runAnuncioProducer({ db, now: () => t, invocationId: inv });
+const RF = (db, id, t, decision = 'tkt-r01') => C.refund(db, id, { decision, reason: 'owner_refund', now: t });
+const OPS = require('../ledger/ops');
+const D = require('../ledger/anuncio-decision');
+const charged = async (o = {}) => { const w = await bookedWorld({ week: W1, id: ID('p'), bookAt: T0, ...o }); const r = await run(w.db, RUN, 'inv-1'); return { w, r }; };
 const W = (db, id, t, decision = 'tkt-001') => C.waive(db, id, { decision, reason: 'owner_waive', now: t });
 const refusedWith = async (p) => { try { await p; return null; } catch (e) { return e && e.code === 'refused' ? e.codes : `threw ${e && e.message}`; } };
 const OWNER_INFO = { email: 'owner@example.com', source: 'user_token' };
@@ -113,6 +123,72 @@ async function held(kind) {
     const c3 = await C.runCli({ argv: ['waive', ID('u'), '--decision', 'tkt-1', '--reason', 'owner_waive', '--apply'], resolvePrincipalInfo: async () => OWNER_INFO, getDb: () => w.db, serverNow: () => RUN + H, out: (l) => out.push(l), err: (l) => out.push(l), owners: [OWNER_INFO.email] });
     assert.deepStrictEqual([c3, w.db.getAt(`${AP.PUB}/${ID('u')}`).state], [0, 'closed'], `apply ${out.join(' | ')}`);
     assert.ok(!out.join(' ').includes(OWNER_INFO.email), 'value-free: no email');
+  });
+  await cell('RF-REFUSE: only a charge, posted, with its EXISTING op equal to the committed records, and no open item', async () => {
+    const z = await bookedWorld({ week: W1, id: ID('c'), bookAt: T0, free: true }); await run(z.db, RUN, 'inv-1');
+    assert.deepStrictEqual(await refusedWith(RF(z.db, ID('c'), RUN + H)), ['not_a_charge'], '🔴 RF-REFUSE: a zero kind has nothing to refund');   // kills_with: rf-any-kind
+    const h = await held('publish');
+    assert.deepStrictEqual(await refusedWith(RF(h.db, ID('u'), RUN + H)), ['not_posted'], '🔴 RF-REFUSE: not posted');   // kills_with: rf-unposted
+    // the producer died after the publication, before the charge op ⇒ no op yet
+    const opPath = `ledger/ops/${idOf('anuncio_charge', ID('p'))}`;
+    const a = await charged({ onTx: (p) => p === opPath });
+    assert.ok(a.w.db.getAt(`${AP.PUB}/${ID('p')}`) && !a.w.db.getAt(opPath), `premise: posted, no op ${JSON.stringify(a.r)}`);
+    const before = JSON.stringify(a.w.db.getAt(AP.ROOT));
+    assert.deepStrictEqual(await refusedWith(RF(a.w.db, ID('p'), RUN + H)), ['charge_op_missing'], '🔴 RF-REFUSE: the charge op must EXIST');   // kills_with: rf-no-op-check
+    assert.strictEqual(JSON.stringify(a.w.db.getAt(AP.ROOT)), before, 'nothing written');
+    // the producer died after the op, before the item delete ⇒ the item is still open
+    let kill = true; const b = await charged({ atTx: (p, db) => { if (kill && p === `${AP.WORK}/${ID('p')}` && db.getAt(opPath)) throw Object.assign(new Error('killed'), { code: 'killed' }); } });
+    assert.ok(b.w.db.getAt(opPath) && b.w.db.getAt(`${AP.WORK}/${ID('p')}`), `premise: op + open item ${JSON.stringify(b.r)}`);
+    kill = false;
+    assert.deepStrictEqual(await refusedWith(RF(b.w.db, ID('p'), RUN + H)), ['work_open'], 'an open item waits for the producer');
+    const out = [];   // the DRY RUN tells the truth too
+    const c = await C.runCli({ argv: ['refund', ID('p'), '--decision', 'tkt-r01', '--reason', 'owner_refund'], resolvePrincipalInfo: async () => OWNER_INFO, getDb: () => b.w.db, serverNow: () => RUN + H, out: (l) => out.push(l), err: (l) => out.push(l), owners: [OWNER_INFO.email] });
+    assert.deepStrictEqual([c, out.some((l) => l.includes('REFUSED — work_open'))], [1, true], `🔴 RF-REFUSE: the dry run refuses an open item ${out.join(' | ')}`);   // kills_with: rf-work-open
+  });
+  await cell('RF-REFUND: the record + the op (the charge\'s exact mirror, links.original, recognized_at = approved_at); no item left', async () => {
+    const { w } = await charged();
+    const r = await RF(w.db, ID('p'), RUN + 30 * H).catch((e) => ({ error: e.codes }));
+    const rec = w.db.getAt(`${AP.ROOT}/anuncio_refunds/${ID('p')}`);
+    assert.deepStrictEqual([r.outcome, rec], ['written', { booking_id: ID('p'), owner_decision_id: 'tkt-r01', reason: 'owner_refund', approved_at: RUN + 30 * H }], `🔴 RF-REFUND: the record ${JSON.stringify(r)}`);   // kills_with: rf-no-record
+    const op = w.db.getAt(`ledger/ops/${idOf('anuncio_refund', ID('p'))}`);
+    const { recorded_at: _ra, ...body } = op || {};
+    assert.deepStrictEqual(body, { family: 'anuncio_refund', payee_id: PW.PAYEE, rid: w.db.getAt(`${AP.DECISIONS}/${ID('p')}`).rid, recognized_at: RUN + 30 * H, source_ref: ID('p'), links: { original: idOf('anuncio_charge', ID('p')) },
+      detail: { kind: 'refund', week: W1, booking_id: ID('p'), gross_cents: 45000, net_cents: 39130, isv_cents: 5870 },
+      lines: [{ account: 'anuncio_revenue', dr: 39130 }, { account: 'isv_payable', dr: 5870 }, { account: 'restaurant_payable', cr: 45000 }] }, `🔴 RF-REFUND: the op ${JSON.stringify(op)}`);   // kills_with: rf-no-op
+    assert.strictEqual(w.db.getAt(`${AP.WORK}/${ID('p')}`), null, '🔴 RF-REFUND: no item left');   // kills_with: rf-item-left
+  });
+  await cell('RF-LOSTACK + RF-RACE: a second refund ⇒ the FIRST record, ONE op; two at once ⇒ one record, one op', async () => {
+    const { w } = await charged();
+    await RF(w.db, ID('p'), RUN + 30 * H, 'tkt-r01');
+    const r2 = await RF(w.db, ID('p'), RUN + 40 * H, 'tkt-r99').catch((e) => ({ error: e.codes }));
+    assert.deepStrictEqual([r2.outcome, w.db.getAt(`${AP.ROOT}/anuncio_refunds/${ID('p')}`).owner_decision_id, w.db.getAt(`ledger/ops/${idOf('anuncio_refund', ID('p'))}`).recognized_at], ['earlier', 'tkt-r01', RUN + 30 * H], `🔴 RF-LOSTACK: the first stands ${JSON.stringify(r2)}`);   // kills_with: rf-record-overwrite
+    const v = await charged();
+    const both = await Promise.all([RF(v.w.db, ID('p'), RUN + 30 * H, 'tkt-a'), RF(v.w.db, ID('p'), RUN + 31 * H, 'tkt-b')].map((p) => p.catch((e) => ({ error: e.codes }))));
+    const rec = v.w.db.getAt(`${AP.ROOT}/anuncio_refunds/${ID('p')}`); const op = v.w.db.getAt(`ledger/ops/${idOf('anuncio_refund', ID('p'))}`);
+    assert.deepStrictEqual([both.filter((x) => x.outcome === 'written').length, op && op.recognized_at], [1, rec.approved_at], `🔴 RF-RACE: one record, one op ${JSON.stringify(both)}`);
+  });
+  await cell('RF-CRASH: a crash between the record and the op ⇒ the next producer run posts the op ONCE and closes the item', async () => {
+    const refundOp = `ledger/ops/${idOf('anuncio_refund', ID('p'))}`;
+    let kill = true; const { w } = await charged({ onTx: (p) => kill && p === refundOp });
+    await assert.rejects(RF(w.db, ID('p'), RUN + 30 * H), /killed/, 'premise: the refund op write dies');
+    assert.deepStrictEqual([!!w.db.getAt(`${AP.ROOT}/anuncio_refunds/${ID('p')}`), w.db.getAt(`${AP.WORK}/${ID('p')}`) && w.db.getAt(`${AP.WORK}/${ID('p')}`).stage, w.db.getAt(refundOp)], [true, 'refund', null], 'premise: the record + its repair item, no op');
+    kill = false;
+    const r = await run(w.db, RUN + 48 * H, 'inv-2');
+    const op = w.db.getAt(refundOp);
+    assert.deepStrictEqual([r.work.posted, op && op.recognized_at, w.db.getAt(`${AP.WORK}/${ID('p')}`)], [1, RUN + 30 * H, null], `🔴 RF-CRASH: posted once by the producer ${JSON.stringify(r)}`);   // kills_with: rf-no-repair
+    await run(w.db, RUN + 72 * H, 'inv-3');
+    assert.strictEqual(w.db.getAt(refundOp).recognized_at, RUN + 30 * H, 'once');
+  });
+  await cell('RF-STRAY: a refund item with NO record ⇒ kept within the grace, dropped after it; never an op', async () => {
+    const recPath = `${AP.ROOT}/anuncio_refunds/${ID('p')}`;
+    let kill = true; const { w } = await charged({ onTx: (p) => kill && p === recPath });
+    await assert.rejects(RF(w.db, ID('p'), RUN + 30 * H), /killed/, 'premise: the record write dies');
+    kill = false;
+    assert.strictEqual(w.db.getAt(`${AP.WORK}/${ID('p')}`).stage, 'refund', 'premise: the repair item, no record');
+    await run(w.db, RUN + 30 * H + PR.REFUND_GRACE_MS / 2, 'inv-2');
+    assert.ok(w.db.getAt(`${AP.WORK}/${ID('p')}`), '🔴 RF-STRAY: kept within the grace (an approval may still be in flight)');   // kills_with: rf-stray-no-grace
+    await run(w.db, RUN + 30 * H + PR.REFUND_GRACE_MS + 10 * 60e3, 'inv-3');   // past the grace AND the previous run's lease
+    assert.deepStrictEqual([w.db.getAt(`${AP.WORK}/${ID('p')}`), w.db.getAt(`ledger/ops/${idOf('anuncio_refund', ID('p'))}`)], [null, null], '🔴 RF-STRAY: dropped after the grace, no op');   // kills_with: rf-stray-kept
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`payout-anuncio-core: OK (${n})`);

@@ -20,7 +20,10 @@ const ROOT = 'ledger/payout';
 const PUB = `${ROOT}/anuncio_publication`;
 const WORK = `${ROOT}/anuncio_work`;
 const DECISIONS = `${ROOT}/anuncio_decisions`;
-const STAGES = Object.freeze(['decide', 'publish', 'post']);
+// 'refund' (r5 §5): the owner CLI's repair net around a refund approval — created BEFORE the refund record, deleted once its op exists;
+// a refund item with no record past the producer's grace is dropped (no approval was ever recorded)
+const STAGES = Object.freeze(['decide', 'publish', 'post', 'refund']);
+const REFUNDS = `${ROOT}/anuncio_refunds`;   // the owner's create-once refund approvals { booking_id, owner_decision_id, reason, approved_at }
 const REASONS = Object.freeze([...D.HOLD_REASONS, 'attribution_pending', 'op_conflict']);   // op_conflict: a different op at the canonical id
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string' && v.length > 0;
@@ -99,4 +102,4 @@ async function dropWork(db, bookingId, inc) {
   return res;
 }
 
-module.exports = { ROOT, PUB, WORK, DECISIONS, STAGES, REASONS, ridsBefore, proposalFor, postedOk, closedOk, publicationOk, propose, putWork, dropWork };
+module.exports = { ROOT, PUB, WORK, DECISIONS, REFUNDS, STAGES, REASONS, ridsBefore, proposalFor, postedOk, closedOk, publicationOk, propose, putWork, dropWork };

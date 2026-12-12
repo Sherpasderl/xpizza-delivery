@@ -464,4 +464,4 @@ function replayChain(bundles) {
 
 module.exports = { OVERLAP_MS, CARRY_ALERT_AFTER, LEASE_MS, RP_COMPS, INFO_COMPS, CARRY, compsOf, minus, plus, rpOf, sealWindow, daysOf, bacReady,
   runQualifies, sameRun, liveGate, expectedWeek, overdue, eligibilityOf, planStatement, norm, canon, digestOf, normProjection, buildBundle, rootDigestOf, inputsOf, lastOf, priorOf, claimTx, commitTx, replayChain,
-  MANIFEST_V, MANIFEST_V2, manifestVersionOk, ANUNCIO_KEY_RE, saleOf, docKeyOf, docDigestOf, statedOf, planManifest };
+  MANIFEST_V, MANIFEST_V2, manifestVersionOk, ANUNCIO_KEY_RE, ANUNCIO_FAMILIES, saleOf, docKeyOf, docDigestOf, statedOf, planManifest };

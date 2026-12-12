@@ -7,11 +7,17 @@
 //                           publish-stage hold ⇒ the publication `closed`, through the SAME create-once winner transaction (§3.1);
 //                                                a `posted` winner refuses (publication_posted) and nothing changes
 //                           post-stage hold (op_conflict) ⇒ refused: a different op sits at the canonical id, a person investigates
-// The CLI never writes the work index (the producer's, fenced by its incarnation): the next producer run settles the item from the
+//   refund <booking_id>   only for a decision `charge` whose publication is `posted` AND whose charge op EXISTS equal to the committed records
+//                         (ops.js does not verify links.original, so the CLI does), with no open item. Order: the repair item (create-only)
+//                         → the refund record (create-once; the FIRST wins) → the op (a pure function of decision + publication + record)
+//                         → the item deleted. A crash between is repaired by the producer (advanceRefund).
+// Apart from that repair item, the CLI never writes the work index (the producer's, fenced by its incarnation): the next producer run settles the item from the
 // committed records. Time is the SERVER's (tools/payout-payee-core.js serverClock).
 const D = require('../ledger/anuncio-decision');
 const AP = require('../ledger/anuncio-publication');
 const AM = require('../marketing/anuncio-model');
+const OPS = require('../ledger/ops');
+const { idOf } = require('../ledger/projector');
 const { statedProjectsOk, serverClock } = require('./payout-payee-core');
 const { payoutOwner } = require('./payout-owner-gate');
 
@@ -20,7 +26,7 @@ const val = async (db, p) => (await db.ref(p).once('value')).val();
 const DECISION_RE = /^[A-Za-z0-9_-]{3,64}$/;   // the owner's decision reference (a ticket / note id): never free text
 const REASON_RE = /^[a-z][a-z0-9_]{2,39}$/;    // a reason CODE
 const refused = (codes) => Object.assign(new Error(`refused: ${codes.join(',')}`), { code: 'refused', codes });
-const COMMANDS = Object.freeze(['waive']);
+const COMMANDS = Object.freeze(['waive', 'refund']);
 
 // argv (without node + script) → { cmd, booking, decision, reason, apply } | { error: code }
 function parseArgs(argv) {
@@ -77,6 +83,44 @@ async function waive(db, id, { decision, reason, now }) {
   return { stage: 'publish', outcome: r.mine ? 'written' : 'earlier', winner: { state: r.winner.state, owner_decision_id: r.winner.owner_decision_id } };
 }
 
+/* the refund PLAN (read-only) → { decision, pub, chargeOpId, record } | throws refused(codes) */
+async function planRefund(db, id) {
+  const [decision, pub] = await Promise.all([val(db, `${AP.DECISIONS}/${id}`), val(db, `${AP.PUB}/${id}`)]);
+  if (!D.decisionOk(decision) || decision.kind !== 'charge') throw refused(['not_a_charge']);
+  if (!AP.postedOk(pub)) throw refused(['not_posted']);
+  const charge = D.opFromDecision(decision, pub); const chargeOpId = idOf(charge.family, charge.key);
+  const stored = await val(db, `${OPS.NODE}/${chargeOpId}`);
+  if (stored === null) throw refused(['charge_op_missing']);
+  if (!OPS.opMatches(stored, charge.family, charge.body)) throw refused(['charge_op_mismatch']);
+  const item = await val(db, `${AP.WORK}/${id}`);
+  if (item !== null && !(isObj(item) && item.stage === 'refund')) throw refused(['work_open']);   // the producer settles the charge first
+  return { decision, pub, chargeOpId, record: await val(db, `${AP.REFUNDS}/${id}`) };
+}
+
+/* the refund WRITE → { outcome: 'written' | 'earlier', op: 'created' | 'exists' } | throws refused(codes) */
+async function refund(db, id, { decision, reason, now }) {
+  const p = await planRefund(db, id);
+  // 1. the repair net: create-only (an existing refund item is kept; anything else refused at plan)
+  let open = 'ok';
+  await db.ref(`${AP.WORK}/${id}`).transaction((cur) => {
+    if (cur === null) { open = 'ok'; return { stage: 'refund', week: p.decision.week, rid: p.decision.rid, since: now }; }
+    open = isObj(cur) && cur.stage === 'refund' ? 'ok' : 'work_open'; return cur;
+  });
+  if (open !== 'ok') throw refused([open]);
+  // 2. the record, create-once: the FIRST committed record wins (a lost ack, another decision id, another clock read the winner)
+  const mine = { booking_id: id, owner_decision_id: decision, reason, approved_at: now }; let wrote = false;
+  const tx = await db.ref(`${AP.REFUNDS}/${id}`).transaction((cur) => { if (cur === null) { wrote = true; return mine; } wrote = false; return undefined; });
+  const rec = tx && tx.snapshot ? tx.snapshot.val() : null;
+  // 3. the op from the committed records
+  const op = D.refundOpOf(p.decision, p.pub, rec, p.chargeOpId);
+  if (!op) throw refused(['bad_refund_record']);
+  const { outcome } = await OPS.createOp(db, op.family, op.key, op.body);
+  if (outcome === 'conflict') throw refused(['refund_op_conflict']);
+  // 4. the money is terminal: the repair item goes (only a refund item)
+  await db.ref(`${AP.WORK}/${id}`).transaction((cur) => (isObj(cur) && cur.stage === 'refund' ? null : cur));
+  return { outcome: wrote && tx.committed ? 'written' : 'earlier', op: outcome };
+}
+
 // the CLI body, dependencies injected: arguments (pure) → the VERIFIED owner → only then a client. ⇒ the exit code
 async function runCli({ argv, resolvePrincipalInfo, getDb, serverNow = null, out = console.log, err = console.error, owners = undefined }) {
   const req = parseArgs(argv);
@@ -85,6 +129,14 @@ async function runCli({ argv, resolvePrincipalInfo, getDb, serverNow = null, out
   if (gate.refusal) { err(`payout-anuncio: REFUSED — ${gate.refusal}`); return 2; }
   const db = getDb();
   try {
+    if (req.cmd === 'refund') {
+      const p = await planRefund(db, req.booking);
+      out(`payout-anuncio refund ${req.apply ? 'APPLY' : 'DRY RUN'} — a posted charge with its op${p.record ? ' (an earlier refund record stands: its op is re-posted)' : ''}`);
+      if (!req.apply) { out('(dry run — nothing written; add --apply)'); return 0; }
+      const w = await refund(db, req.booking, { decision: req.decision, reason: req.reason, now: (serverNow || await serverClock(db))() });
+      out(`payout-anuncio: refund ${w.outcome === 'written' ? 'recorded' : 'an earlier record stands'}; op ${w.op}`);
+      return 0;
+    }
     const p = await planWaive(db, req.booking);
     out(`payout-anuncio waive ${req.apply ? 'APPLY' : 'DRY RUN'} — ${p.stage}-stage hold (${p.item.reason}) ⇒ ${p.action}`);
     if (!req.apply) { out('(dry run — nothing written; add --apply)'); return 0; }
@@ -98,4 +150,4 @@ async function runCli({ argv, resolvePrincipalInfo, getDb, serverNow = null, out
   }
 }
 
-module.exports = { COMMANDS, parseArgs, planWaive, waive, runCli, statedProjectsOk };
+module.exports = { COMMANDS, parseArgs, planWaive, waive, planRefund, refund, runCli, statedProjectsOk };

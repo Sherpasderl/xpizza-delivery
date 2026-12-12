@@ -131,4 +131,8 @@ function refundReclassOf({ bacRowId, amountCents, payeeId, rid, orderId, recogni
     lines: [{ account: 'processor_receivable', dr: amountCents }, { account: 'bank', cr: amountCents }], links: { bac_row: bacRowId }, source_ref: `bac/${bacRowId}` } };
 }
 
-module.exports = { NODE, FAMILIES, ACCOUNTS, invalidReason, createOp, tipAbsorbOf, refundReclassOf };
+// a STORED op equals (family, body) exactly as createOp would judge a replay ('exists') — the ONE comparison (anuncio-ledger r5 §5: the
+// refund CLI proves the charge op it answers before approving)
+const opMatches = (stored, family, body) => isObj(stored) && sameBody(stored, { ...body, family });
+
+module.exports = { NODE, FAMILIES, ACCOUNTS, invalidReason, createOp, opMatches, tipAbsorbOf, refundReclassOf };

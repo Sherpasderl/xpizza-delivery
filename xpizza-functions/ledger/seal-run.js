@@ -141,11 +141,21 @@ async function sealAttempt({ db, clock, newId = () => crypto.randomBytes(8).toSt
   const ckpt = {};
   await Promise.all(orders.map(async (x) => { const c = await val(db, `${ROOT}/ckpt/${payee}/by_order/${x.orderId}`); if (isObj(c)) Object.assign(ckpt, c); }));
   for (const id of Object.keys(payeeOps)) { const c = await val(db, `${ROOT}/ckpt/${payee}/payee_ops/${id}`); if (isObj(c)) ckpt[id] = c; }
+  // PER-KEY discovery (anuncio-ledger r2 §4.2): an Anuncio refund also loads its charge's checkpoint (links.original), however old — by key,
+  // never by the discovery window — so the fiscal key's stated amount and its record are whole
+  const anuncioKeys = new Set();
+  for (const o of Object.values(payeeOps)) {
+    if (!isObj(o) || !SC.ANUNCIO_FAMILIES.has(o.family) || !isObj(o.detail) || typeof o.detail.booking_id !== 'string') continue;
+    anuncioKeys.add(`anuncio:${o.detail.booking_id}`);
+    const orig = o.family === 'anuncio_refund' && isObj(o.links) ? o.links.original : null;
+    if (typeof orig === 'string' && !ckpt[orig]) { const c = await val(db, `${ROOT}/ckpt/${payee}/payee_ops/${orig}`); if (isObj(c)) ckpt[orig] = c; }
+  }
   const inp = { payee, week, cut, log, orders, payeeOps, ckpt, prevCarried, liveFrom: live };
   // S8b (r5 §1.3, §2.2): the in-scope orders' fiscal records (the SAME order set as the checkpoint) + the recipient frozen at the cut
   if (s8b) {
     const fisPrev = {};
     await Promise.all(orders.map(async (x) => { const f = await val(db, `${ROOT}/fis/${payee}/${x.orderId}`); if (isObj(f)) fisPrev[x.orderId] = f; }));
+    await Promise.all([...anuncioKeys].map(async (k) => { const f = await val(db, `${ROOT}/fis/${payee}/${k}`); if (isObj(f)) fisPrev[k] = f; }));   // the key's fiscal record
     inp.fisPrev = fisPrev; inp.recipient = REC.recipientAt(await val(db, `${REC.NODE}/${payee}/revs`), cut);
   }
   const plan = SC.planStatement(inp);

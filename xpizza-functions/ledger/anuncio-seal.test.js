@@ -7,6 +7,8 @@
 //   SA-PAGOS    getStatement draws them: { kind: 'anuncio', amount_cents, anuncio: { week, gross_cents, zero? } } (the fixed row shape + one field)
 //   SA-FACTURA  step 5 (r5 §6): the charge's net / ISV on the week's factura (an anuncio section, manifest v2), its fis record by key,
 //               getFiscalDoc returns the section; a v1 week and a zero kind are unchanged
+//   SA-REFUND   step 6 (r2 §4.2 per-key discovery): a refund by the real CLI weeks after the charge ⇒ +gross by inclusion, the signed fiscal,
+//               an NC against the charge's factura with the anuncio section (the charge's checkpoint + fis record loaded BY KEY), the Pagos row
 //   SA-ZERO     a zero kind (the merit comp) is listed ONCE (an application with no delta, a checkpoint with no comp), never again; no money
 const assert = require('assert');
 const AM = require('../marketing/anuncio-model');
@@ -17,6 +19,7 @@ const PR = require('./anuncio-producer');
 const { idOf } = require('./projector');
 const SC = require('./seal-core');
 const PCORE = require('../payouts/pay-core');
+const CLI = require('../tools/payout-anuncio-core');
 const { rtdb } = require('../test/_rtdb-serialize');
 const { bookedWorld, RID } = require('../test/_anuncio-ledger-world');
 const { at } = require('../test/_anuncio-world');
@@ -110,6 +113,30 @@ async function posted({ free = false, id, at: t = E1 + 6 * H } = {}) {
     const z = await posted({ id: ID('c'), free: true });
     const bz = await sealWeek(z, W2, E2);
     assert.deepStrictEqual([bz.manifest, z.db.getAt(`${SR.ROOT}/fis/${PAYEE}/anuncio:${ID('c')}`)], [{ v: 1, complete: true }, null], `🔴 SA-FACTURA: a zero kind is never invoiced ${JSON.stringify(bz.manifest)}`);
+  });
+  await cell('SA-REFUND: a refund (the real CLI) weeks after the charge is stated by inclusion (+gross) and credited on an NC against the charge\'s factura — the charge found BY KEY', async () => {
+    const w = await posted({ id: ID('p') });
+    const key = `anuncio:${ID('p')}`;
+    const b2 = await sealWeek(w, W2, E2);
+    const fac = b2.manifest.factura;
+    w.c.t = E2 + 10 * H;   // W3: the owner approves the refund (the charge op left every discovery window long ago)
+    const rr = await CLI.refund(w.db, ID('p'), { decision: 'tkt-r01', reason: 'owner_refund', now: w.c.t });
+    assert.deepStrictEqual([rr.outcome, rr.op], ['written', 'created'], `premise: the refund by the real CLI ${JSON.stringify(rr)}`);
+    await PW.nightly(w.db, w.c, E3);
+    const s3 = await PW.seal(w.db, w.c, W3, E3 + 5 * H);
+    assert.strictEqual(s3.outcome, 'committed', `🔴 SA-REFUND: committed — the key's stated amount is whole ${JSON.stringify(s3)}`);   // kills_with: sa-refund-no-orig-ckpt
+    const b3 = bundleOf(w.db, W3);
+    const rid = idOf('anuncio_refund', ID('p'));
+    assert.deepStrictEqual([b3.applications[rid] && b3.applications[rid].delta, b3.obligation_cents, b3.ckpt_after[rid] && b3.ckpt_after[rid].fiscal], [{ anuncio: 45000 }, 45000, { net: -39130, isv: -5870 }], `🔴 SA-REFUND: stated +gross ${JSON.stringify(b3.applications)}`.slice(0, 500));
+    const ncs = Object.values(b3.manifest.ncs || {});
+    assert.deepStrictEqual([b3.manifest.v, ncs.length, ncs[0] && ncs[0].original, ncs[0] && ncs[0].anuncio, ncs[0] && ncs[0].totals],
+      [2, 1, fac.doc_key, [{ rid: RID, booking_id: ID('p'), week: W1, net_cents: 39130, isv_cents: 5870 }], { commission_cents: 0, isv_cents: 0, anuncio_net_cents: 39130, anuncio_isv_cents: 5870, total_cents: 45000 }],
+      `🔴 SA-REFUND: the NC against the charge's factura ${JSON.stringify(b3.manifest)}`.slice(0, 700));   // kills_with: sa-refund-no-fis-key
+    const fis = w.db.getAt(`${SR.ROOT}/fis/${PAYEE}/${key}`);
+    assert.deepStrictEqual([fis.credited, fis.uncovered, fis.inv[W2].rem_commission, fis.inv[W2].rem_isv], [{ commission: 39130, isv: 5870 }, { commission: 0, isv: 0 }, 0, 0], `🔴 SA-REFUND: credited in full, nothing uncovered ${JSON.stringify(fis)}`);
+    w.c.t = E3 + 6 * H;
+    const st = await PW.call(w.db, w.c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W3 });
+    assert.deepStrictEqual((st.body.adjustments || []).find((x) => x.kind === 'anuncio_refund'), { kind: 'anuncio_refund', order_ref: null, order_no: null, rid: RID, amount_cents: 45000, at: null, charge: null, delivered_at: null, anuncio: { week: W1, gross_cents: 45000 } }, `🔴 SA-REFUND: the Pagos refund row ${JSON.stringify(st.body)}`.slice(0, 500));
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`anuncio-seal: OK (${n})`);

@@ -16,6 +16,7 @@ const D = require('./anuncio-decision');
 const AP = require('./anuncio-publication');
 const LF = require('./lease-fence');
 const OPS = require('./ops');
+const { idOf } = require('./projector');
 
 const ROOT = AP.ROOT;
 const LEASE = `${ROOT}/anuncio_lease`;
@@ -26,6 +27,7 @@ const LEASE_MS = 6 * 60000;     // ≥ the job's timeout
 const MAX_WEEKS = 8;            // closed weeks decided per run
 const WORK_PAGE = 200;          // open items walked per run (the index holds open items only)
 const OBSERVED_MAX = 2048;      // a source hold's evidence, canonical JSON, truncated
+const REFUND_GRACE_MS = 60 * 60000;   // a refund item with no record is dropped only after this (an approval may still be in flight)
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const val = async (db, p) => (await db.ref(p).once('value')).val();
 const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join(',')}]` : isObj(v) ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}` : JSON.stringify(v === undefined ? null : v));
@@ -70,6 +72,27 @@ async function advance(db, id, { rid, week }, { inc, now, log }) {
   if (!op) throw Object.assign(new Error('anuncio-producer: no op from the committed records'), { code: 'malformed_publication' });
   const { outcome } = await OPS.createOp(db, op.family, op.key, op.body);
   if (outcome === 'conflict') return (await put('post', 'op_conflict')) === 'stale' ? 'stale' : 'held';
+  return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'posted';
+}
+
+/* a REFUND item (r5 §5: the owner CLI's repair net) → 'posted' | 'held' | 'pending' | 'none' | 'stale'. The op is a pure function of the
+   committed decision + publication + refund record, so whoever posts it, a replay is `exists`. */
+async function advanceRefund(db, id, item, { inc, now }) {
+  const rec = await val(db, `${AP.REFUNDS}/${id}`);
+  if (rec === null) {
+    if (!(Number.isSafeInteger(item.since) && now - item.since > REFUND_GRACE_MS)) return 'pending';
+    return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'none';
+  }
+  const hold = async (reason) => {
+    const r = await AP.putWork(db, id, { stage: 'refund', reason, week: item.week, rid: item.rid, now, inc });
+    if (r !== 'stale') await holdAlert(db, `anuncio_hold_${id}`, { type: 'anuncio_hold', booking_id: id, week: item.week, reason, created_at: now });
+    return r === 'stale' ? 'stale' : 'held';
+  };
+  const [decision, pub] = await Promise.all([val(db, `${AP.DECISIONS}/${id}`), val(db, `${AP.PUB}/${id}`)]);
+  const op = D.refundOpOf(decision, pub, rec, idOf(D.CHARGE_FAMILY, id));
+  if (!op) return hold('source_missing');
+  const { outcome } = await OPS.createOp(db, op.family, op.key, op.body);
+  if (outcome === 'conflict') return hold('op_conflict');
   return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'posted';
 }
 
@@ -128,7 +151,7 @@ async function runAnuncioProducer({ db, now, invocationId }) {
     for (const [id, item] of Object.entries(items)) {
       if (!isObj(item) || !AM.WEEK_RE.test(String(item.week)) || typeof item.rid !== 'string') { work.malformed = (work.malformed || 0) + 1; continue; }
       let r;
-      try { r = await advance(db, id, item, ctx); } catch (e) { r = 'error'; }
+      try { r = item.stage === 'refund' ? await advanceRefund(db, id, item, ctx) : await advance(db, id, item, ctx); } catch (e) { r = 'error'; }
       work[r] = (work[r] || 0) + 1;
       if (r === 'stale') break;
     }
@@ -136,4 +159,4 @@ async function runAnuncioProducer({ db, now, invocationId }) {
   return { outcome: 'ran', live, weeks, work, ...(stopped ? { stopped } : {}) };
 }
 
-module.exports = { LEASE, CURSOR, SRC, SWITCH_LOG, LEASE_MS, MAX_WEEKS, WORK_PAGE, OBSERVED_MAX, advance, decideWeek, sourceHold, runAnuncioProducer };
+module.exports = { LEASE, CURSOR, SRC, SWITCH_LOG, LEASE_MS, MAX_WEEKS, WORK_PAGE, OBSERVED_MAX, REFUND_GRACE_MS, advance, advanceRefund, decideWeek, sourceHold, runAnuncioProducer };
