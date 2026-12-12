@@ -35,11 +35,13 @@ const draft = { ...DRAFT_IN, created_at: 1, created_by: 'owner1', op_id: 'op1' }
 const loc = { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd. Los Próceres 1', address_reference: 'Frente al parque' };
 const m = O.planMaterialize({ draft, location: loc, brandName: 'Third', bounds: BOUNDS, now: NOW });
 assert.strictEqual(m.ok, true, JSON.stringify(m.errors));
+assert.strictEqual(m.identity.onboarded_at, require('../lib/hn-date').hnDateISO(NOW), '🔴 MR-ONBOARD: the created identity carries onboarded_at (creation is the ONE stamp)');
 assert.deepStrictEqual(m.identity, {
   name: 'Third', brand_id: 'tb_brand', location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20,
   hub_lat: 15.51, hub_lng: -88.03, address_line: 'Blvd. Los Próceres 1', address_reference: 'Frente al parque',
   zone: { type: 'circle', radius_km: 5 }, delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false,
   active: false, active_changed_at: NOW, version: 1,
+  onboarded_at: require('../lib/hn-date').hnDateISO(NOW),   // MR-ONBOARD (merit r3/r5): stamped ONLY at creation, the HN date of the materialize
 });
 assert.deepStrictEqual(validateBranchIdentity('tb_brand_centro', m.identity, 'tb_brand'), { ok: true }, 'the materialized identity passes the F1 branch validator');
 assert.strictEqual(O.planMaterialize({ draft, location: { ...loc, zone_radius_km: 8 }, brandName: 'Third', bounds: BOUNDS, now: NOW }).identity.zone.radius_km, 8);
@@ -94,6 +96,7 @@ ok('profile patch: name / phone / hours / prep only (field groups reported for O
 const facts = (over = {}) => ({ membership: 'staged', brandState: 'on', handheldSeen: true, teamCount: 1, menuPublished: true, ...over });
 const act = O.planSetActive({ identity: { ...idOff, version: 4 }, active: true, facts: facts(), now: NOW, expectedVersion: 4 });
 assert.deepStrictEqual(act, { ok: true, patch: { active: true, active_changed_at: NOW, version: 5 }, membershipTo: 'member' });
+assert.ok(!('onboarded_at' in act.patch), '🔴 MR-ONBOARD: activation never stamps onboarded_at (only creation does)');
 for (const [over, code] of [[{ handheldSeen: false }, 'no_handheld_online'], [{ teamCount: 0 }, 'no_owner_or_manager'], [{ menuPublished: false }, 'menu_not_published'],
   [{ brandState: 'legacy' }, 'brand_not_on'], [{ brandState: 'off' }, 'brand_not_on'], [{ membership: 'retired' }, 'not_a_branch']]) {
   const r = O.planSetActive({ identity: idOff, active: true, facts: facts(over), now: NOW, expectedVersion: 4 });

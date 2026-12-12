@@ -89,6 +89,19 @@ function assertIdentityShape(rid, id) {
   if (hoursErr.length) throw new Error(`${rid}: hours.${hoursErr[0]}`);
 }
 
+// the ONE write of a seeded identity (never touches factura_config) — 'written' | 'exists'. ATOMICALLY create-only (merit r4 §D, Codex
+// #275 P3): one transaction writes only over null and returns any existing node unchanged, so an identity created after a check can
+// never be clobbered. Decided from the LAST run: the Admin SDK's first call sees the cached value (null when cold) — never trusted.
+// Legacy: it stamps NO onboarded_at (pre-existing branches are stamped by the owner's create-only backfill).
+async function seedOne(db, rid, id) {
+  let created = false;
+  const tx = await db.ref(`restaurants/${rid}/identity`).transaction((cur) => {
+    if (cur === null) { created = true; return id; }
+    created = false; return cur;
+  }, undefined, false);
+  return created && tx.committed ? 'written' : 'exists';
+}
+
 async function main() {
   if (!XPIZZA_INSTANCE) throw new Error('ULTRAMSG_INSTANCE_ID not set — required for x_pizza whatsapp_instance');
 
@@ -104,13 +117,10 @@ async function main() {
   for (const [rid, id] of Object.entries(IDENTITIES)) assertIdentityShape(rid, id);
 
   for (const [rid, id] of Object.entries(IDENTITIES)) {
-    const ref = db.ref(`restaurants/${rid}/identity`); // never touches factura_config
-    const snap = await ref.once('value');
-    if (snap.exists()) {
+    if ((await seedOne(db, rid, id)) === 'exists') {
       console.log(`[seed] ${rid}/identity already exists — skipping (idempotent)`);
       continue;
     }
-    await ref.set(id);
     console.log(`[seed] ${rid}/identity written (active=${id.active}, whatsapp_enabled=${id.whatsapp_enabled}, version=${id.version})`);
   }
 
@@ -118,7 +128,7 @@ async function main() {
   process.exit(0);
 }
 
-module.exports = { assertIdentityShape, IDENTITIES };
+module.exports = { assertIdentityShape, IDENTITIES, seedOne };
 
 if (require.main === module) {
   main().catch((e) => {

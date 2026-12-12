@@ -138,6 +138,8 @@ const D = {
     'handheld-push-probe',
     // MANUAL FACTURA (PLAN-manual-factura r3) — the owner's issue / status / void CLI (preview unless --apply): requireProject({ requireFlag: true }) before any client
     'manual-factura',
+    // MERIT (PLAN-5f-merit-rebase r3 §B / r5) — the owner's create-only onboarded_at backfill (preview unless --apply): requireProject({ requireFlag: true }) before any client
+    'merit-onboarded',
     // TRACKER FIXES — the owner-run flag-transition tool: requireProject({ requireFlag: true }) before any client
     'tracker-reconcile',
     // PLAN 4 r3 §8.2 — the additive menu-structure migration (dry run by default; --write is the owner's):
@@ -198,6 +200,7 @@ const D = {
   [F('delivery/pricing-admin-functions.js')]: 'lib: the deployed owner-only «Envío» pricing entry (delivery pricing app-only) — lib/admin.js',
   [F('admin/functions.js')]: 'lib: the deployed Sherpa-admin «Restaurantes» reads + the merchant getSherpaSettings entry (G6 S1) — lib/admin.js',
   [F('marketing/functions.js')]: 'lib: the deployed portal «Marketing» offer entry (PLAN-3a-marketing-server steps 1–2) — lib/admin.js', [F('access/team-http.js')]: 'lib: the deployed portal «Equipo» team entry (PLAN-portal-membership; its own isolated group since P2a §2) — lib/admin.js',
+  [F('merit/functions.js')]: 'lib: the deployed merit entry (getMerchantLevel / get+setMeritConfig / meritNightly, PLAN-merit-server-r0) — lib/admin.js',
   [F('cors-preflight.test.js')]: 'unit: proven loopback-only, off-band (emulator-endpoint.test cell 8)',
   [F('memory-floor.guard.test.js')]: 'unit: loads index.js only to read each export\'s __endpoint options; no handler runs, and the import itself is proven network-free (emulator-endpoint.test cell 8: index.js full load)',
   [F('photos/photos-config-wiring.test.js')]: 'unit: every scenario in a fresh child under tools/egress-guard.js (loopback-only; any refusal fails the test), offline — index.js / publish-io / the CLIs are only LOADED or run to their pre-client refusal or dry run; the only fake I/O is in-process (no client call reaches anything)',
@@ -209,6 +212,7 @@ const D = {
   [F('tools/portal-latency-probe.test.js')]: 'unit: the probe over an INJECTED fetch that forwards to its own 127.0.0.1 server (the pinned destination is only an asserted string); its probe-run CLI children run under tools/egress-guard.js (loopback-only) and only into pre-request refusals; summarize / warm-guard children have no request path (local files + the fake gcloud) — no request leaves loopback, no credential',
   // tests that never contact a database (fakes / stubs / text), each verified
   [F('rtdb-init.test.js')]: 'unit: proven loopback-only, off-band (emulator-endpoint.test cell 8)',
+  [F('merchant/_fake-db.test.js')]: 'unit: the fake-db parity cell builds query REFS on a demo-project Admin app (demo-fdb) to compare construction refusals with the real SDK — construction only, no read / write / listener, so no connection opens (run under tools/egress-guard.js: 0 attempts; merit group 12-12)',
   // INTL codex r1 #2 — the real requestOtp in-process over a STUBBED getDatabase (every read hangs; the first reservation throws), no send reached
   [F('test/_prior-staff-push-run.js')]: 'unit helper (B3 mixed-version cell): runs ONE prior-release staff-push trigger over getDatabase stubbed to the honest RTDB model seeded from a JSON world; web-push sendNotification stubbed — no network, no credential',
   [F('staff-push-delivery.test.js')]: 'unit: drives the real staff-push triggers over getDatabase stubbed to the honest RTDB model; web-push sendNotification stubbed (captures endpoints, no send) — no network, no credential',

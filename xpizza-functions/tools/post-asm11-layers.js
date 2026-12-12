@@ -14,7 +14,7 @@ const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
 // (payouts-s3, payouts-s5 and payouts-s11 are declared before the INNER layers they landed after: each ONE hunk is a pure insertion, so it is a HUNK — and every HUNK layer
 // precedes the INNER tail; its line sits after every older index.js hunk and before v6-pin's, so the per-file diff order still holds)
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 's1-admission', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1', 'payouts-oneclock']);   // asm18 §2a: payouts-s10's only entry (its admit move) is superseded by g6-s1, so the layer is dropped
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'merit', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 's1-admission', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1', 'payouts-oneclock']);   // asm18 §2a: payouts-s10's only entry (its admit move) is superseded by g6-s1, so the layer is dropped
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -164,6 +164,20 @@ const HUNKS = Object.freeze([
   "was": "module.exports = { redactRatings, drainRatingRedactions, REDACT_RETAIN_MS, REDACT_GRACE_FLOOR_MS, makeSignup, bindOtpTicket, redeemOtpTicket, refreshActivity, deleteAccountCore, revokeSessions, claimPhoneUid, loginUid, backfillDeletedUids, REVOKE_DEADLINE_MS, REVOKE_REASON_CODES, pruneDeadLinks, pruneResidual, challengeIdOf, SIGNUP_RATE, ACTIVITY_DEADLINE_MS };\n"
  },
  {
+  "layer": "merit",
+  "label": "the merit exports: getMerchantLevel / getMeritConfig / setMeritConfig / meritNightly (PLAN-5f-merit-rebase-r5; same-line on the resetDraftToLive line)",
+  "file": "index.js",
+  "now": "exports.resetDraftToLive = require('./portal/reset-draft').resetDraftToLive; exports.getMyBranches = require('./portal/ops-functions').getMyBranches; exports.updateBranch = require('./portal/ops-functions').updateBranch; exports.setBranchPause = require('./portal/ops-functions').setBranchPause; exports.getBranchAvailability = require('./portal/ops-functions').getBranchAvailability; exports.setBranchAvailability = require('./portal/ops-functions').setBranchAvailability; exports.getBranchDevices = require('./portal/ops-functions').getBranchDevices; exports.revokeBranchDevice = require('./portal/ops-functions').revokeBranchDevice; exports.createBranchDraft = require('./portal/ops-functions').createBranchDraft; exports.updateBranchProfile = require('./portal/ops-functions').updateBranchProfile; exports.setBranchActive = require('./portal/ops-functions').setBranchActive; exports.deleteBranchDraft = require('./portal/ops-functions').deleteBranchDraft; exports.photoUploadStart = require('./photos/functions').photoUploadStart; exports.photoProcess = require('./photos/functions').photoProcess; exports.photoSweep = require('./photos/functions').photoSweep; exports.getDeliveryPricing = require('./delivery/pricing-admin-functions').getDeliveryPricing; exports.setDeliveryPricing = require('./delivery/pricing-admin-functions').setDeliveryPricing; exports.getMerchantLevel = require('./merit/functions').getMerchantLevel; exports.getMeritConfig = require('./merit/functions').getMeritConfig; exports.setMeritConfig = require('./merit/functions').setMeritConfig; exports.meritNightly = require('./merit/functions').meritNightly;   // PLAN-merit-server-r0: «Tu nivel» (+ the Sherpa-admin config, the nightly) · PORTAL-UI 1a + slice 2: + the branch-ops endpoints (portal/ops-functions.js, full load) · 1D add-product A §0.1: \"Volver al menú publicado\" (full load; not an isolated portal fn)\n",
+  "was": "exports.resetDraftToLive = require('./portal/reset-draft').resetDraftToLive; exports.getMyBranches = require('./portal/ops-functions').getMyBranches; exports.updateBranch = require('./portal/ops-functions').updateBranch; exports.setBranchPause = require('./portal/ops-functions').setBranchPause; exports.getBranchAvailability = require('./portal/ops-functions').getBranchAvailability; exports.setBranchAvailability = require('./portal/ops-functions').setBranchAvailability; exports.getBranchDevices = require('./portal/ops-functions').getBranchDevices; exports.revokeBranchDevice = require('./portal/ops-functions').revokeBranchDevice; exports.createBranchDraft = require('./portal/ops-functions').createBranchDraft; exports.updateBranchProfile = require('./portal/ops-functions').updateBranchProfile; exports.setBranchActive = require('./portal/ops-functions').setBranchActive; exports.deleteBranchDraft = require('./portal/ops-functions').deleteBranchDraft; exports.photoUploadStart = require('./photos/functions').photoUploadStart; exports.photoProcess = require('./photos/functions').photoProcess; exports.photoSweep = require('./photos/functions').photoSweep; exports.getDeliveryPricing = require('./delivery/pricing-admin-functions').getDeliveryPricing; exports.setDeliveryPricing = require('./delivery/pricing-admin-functions').setDeliveryPricing;   // PORTAL-UI 1a + slice 2: + the branch-ops endpoints (portal/ops-functions.js, full load) · 1D add-product A §0.1: \"Volver al menú publicado\" (full load; not an isolated portal fn)\n"
+ },
+ {
+  "layer": "merit",
+  "label": "restaurant-config getIdentity: the read-failure reason carries an error CODE only, never the message (merit Codex #280)",
+  "file": "restaurant-config.js",
+  "now": "    reason = `read_error:${e && typeof e.code === 'string' && /^[A-Za-z0-9/_-]{1,40}$/.test(e.code) ? e.code : 'error'}`;   // merit Codex #280: a CODE only, never the message (it can carry paths / data)\n",
+  "was": "    reason = `read_error:${e && e.name}/${e && e.code}:${e && e.message}`;\n"
+ },
+ {
   "layer": "v6-pin",
   "label": "index.js:7962 — V-6 / V-7 / §P endpoints + triggers (PLAN-capp-v6-gaps-r4; #436–#438)",
   "file": "index.js",
@@ -177,6 +191,7 @@ const HUNKS = Object.freeze([
   "now": "module.exports = { PATH, CAPS, LIMITS, HISTORY_MAX, READ_BYTES_AT_CAPS, validateWrite, historyOk, getDeliveryPricingCore, setDeliveryPricingCore, admit };   // admit: the ONE Sherpa-admin gate (V-6 reuses it)\n",
   "was": "module.exports = { PATH, CAPS, LIMITS, HISTORY_MAX, READ_BYTES_AT_CAPS, validateWrite, historyOk, getDeliveryPricingCore, setDeliveryPricingCore };\n"
  }
+
 ]);
 // INNER (advisor ruling (A), 11-25): the NEWEST layer's exact-line swaps that interleave with, or sit inside, the HUNKS above (one
 // file's HUNKS must stay in diff order AND grouped by layer, so a scattered newer layer cannot be appended to them). Peeled FIRST,
