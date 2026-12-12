@@ -167,7 +167,9 @@ const identityFor = (rid, active) => ({
       assert.strictEqual(r.status, 400, `${label}: expected 400, got ${r.status}`);
       assert.strictEqual(r.headers.get('cache-control'), 'no-store', `🔴 ${label}: a cached 400 outlives the fix`);
       assert.strictEqual(r.headers.get('etag'), null, `${label}: an error has no validator`);
-      assert.strictEqual((await r.json()).error, 'public_menu_bad_rid', `${label}: typed`);
+      const bad = await r.json();
+      assert.strictEqual(bad.error, 'public_menu_bad_rid', `${label}: typed`);
+      assert.deepStrictEqual(Object.keys(bad), ['error', 'detail'], `🔴 D9-MENU-400 ${label}: the refusal is exactly { error, detail } — no server_now`);
     }
     // an INACTIVE restaurant is a bad request too — known, but not serving
     await admin.database().ref('restaurants/la_musa/identity').set(identityFor('la_musa', false));
@@ -181,6 +183,7 @@ const identityFor = (rid, active) => ({
     assert.strictEqual(post.status, 405);
     assert.strictEqual(post.headers.get('cache-control'), 'no-store');
     assert.strictEqual(post.headers.get('etag'), null, '🔴 a 405 must carry no validator either');
+    assert.deepStrictEqual(await post.json(), { error: 'method_not_allowed' }, '🔴 D9-MENU-405: the refusal is exactly { error } — no server_now');
     ok('errors: 6 bad-request shapes + an inactive restaurant + a POST, each typed, each no-store, none carrying a validator');
   }
 
@@ -201,6 +204,7 @@ const identityFor = (rid, active) => ({
     assert.strictEqual(body.error, 'public_menu_unavailable');
     assert.strictEqual(body.retryable, true, 'the client is told it is worth trying again');
     assert.strictEqual(body.menu, undefined, '🔴 a failure must carry no partial menu');
+    assert.deepStrictEqual(body, { error: 'public_menu_unavailable', retryable: true }, '🔴 D9-MENU-503: the error envelope is exactly { error, retryable } — no server_now (the clock rides a 200 only), nothing else');
     // 🔴 AND NO VALIDATOR. A 503 that slipped back to res.json() would carry a payload-hash ETag —
     // a cache-validity claim about an OUTAGE. no-store makes it inert, but the two protections are
     // independent and only one of them was asserted for this status.
