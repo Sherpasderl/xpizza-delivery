@@ -57,10 +57,10 @@ async function posted({ free = false, id, at: t = E1 + 6 * H } = {}) {
     const b2 = await sealWeek(w, W2, E2);
     assert.deepStrictEqual(b2.applications && b2.applications[opId], { rid: RID, src: 'o', family: 'anuncio_charge', delta: { anuncio: -45000 }, anuncio: { kind: 'charge', week: W1, booking_id: ID('p') }, fiscal_key: `anuncio:${ID('p')}`, fiscal: { net: 39130, isv: 5870 } }, `🔴 SA-CHARGE: the application ${JSON.stringify(b2.applications)}`);   // kills_with: sa-not-payee-level
     assert.strictEqual(b2.obligation_cents, -45000, '🔴 SA-CHARGE: the obligation moves by −gross (no orders in W2)');   // kills_with: sa-anuncio-not-rp
-    assert.deepStrictEqual(b2.ckpt_after[opId], { payee_id: PAYEE, src: 'o', comp: { anuncio: -45000 }, fiscal_key: `anuncio:${ID('p')}`, fiscal: { net: 39130, isv: 5870 }, through_week: W2 }, `🔴 SA-CHARGE: the checkpoint ${JSON.stringify(b2.ckpt_after[opId])}`);
+    assert.deepStrictEqual(b2.ckpt_after[opId], { payee_id: PAYEE, src: 'o', comp: { anuncio: -45000 }, fiscal_key: `anuncio:${ID('p')}`, fiscal: { net: 39130, isv: 5870 }, through_week: W2 }, `SA-CHARGE: the checkpoint ${JSON.stringify(b2.ckpt_after[opId])}`);
     assert.deepStrictEqual(rtdb(b2), b2, 'the bundle is an SDK fixed point');
     const b3 = await sealWeek(w, W3, E3);
-    assert.strictEqual((b3.applications || {})[opId], undefined, '🔴 SA-CHARGE: W3 never restates it');
+    assert.strictEqual((b3.applications || {})[opId], undefined, 'SA-CHARGE: W3 never restates it');
   });
   await cell('SA-ZERO: a zero kind is listed ONCE (no delta, no comp) — also when the next seal\'s 10-min overlap re-discovers it; no money', async () => {
     // recorded 5 min before W2's seal ⇒ inside W3's overlap window [W2.sealed_at − 10 min, …): the next seal SEES it again
@@ -103,7 +103,7 @@ async function posted({ free = false, id, at: t = E1 + 6 * H } = {}) {
     assert.strictEqual(b2.manifest && b2.manifest.v, 2, `🔴 SA-FACTURA: an Anuncio document is manifest v2 ${JSON.stringify(b2.manifest)}`.slice(0, 500));   // kills_with: sa-fac-v1
     assert.strictEqual(f.input_digest, SC.docDigestOf(f), 'the digest covers the section');
     const fis = w.db.getAt(`${SR.ROOT}/fis/${PAYEE}/${key}`);
-    assert.deepStrictEqual(fis, { inv: { [W2]: { doc_key: f.doc_key, commission: 39130, isv: 5870, rem_commission: 39130, rem_isv: 5870, digest: f.input_digest } }, base: { commission: 0, isv: 0 }, credited: { commission: 0, isv: 0 }, uncovered: { commission: 0, isv: 0 } }, `🔴 SA-FACTURA: the fis record by key ${JSON.stringify(fis)}`);
+    assert.deepStrictEqual(fis, { inv: { [W2]: { doc_key: f.doc_key, commission: 39130, isv: 5870, rem_commission: 39130, rem_isv: 5870, digest: f.input_digest } }, base: { commission: 0, isv: 0 }, credited: { commission: 0, isv: 0 }, uncovered: { commission: 0, isv: 0 } }, `SA-FACTURA: the fis record by key ${JSON.stringify(fis)}`);
     w.c.t = E2 + 6 * H;
     const st = await PW.call(w.db, w.c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W2 });
     assert.strictEqual(st.status, 200, `🔴 SA-FACTURA: a v2 bundle still verifies ${JSON.stringify(st.body)}`.slice(0, 300));   // kills_with: sa-fac-verify-v1-only
@@ -116,7 +116,7 @@ async function posted({ free = false, id, at: t = E1 + 6 * H } = {}) {
     assert.strictEqual('anuncio' in g1.body, false, '🔴 SA-FACTURA: a v1 document reads exactly as today');   // kills_with: sa-fac-read-always
     const z = await posted({ id: ID('c'), free: true });
     const bz = await sealWeek(z, W2, E2);
-    assert.deepStrictEqual([bz.manifest, z.db.getAt(`${SR.ROOT}/fis/${PAYEE}/anuncio:${ID('c')}`)], [{ v: 1, complete: true }, null], `🔴 SA-FACTURA: a zero kind is never invoiced ${JSON.stringify(bz.manifest)}`);
+    assert.deepStrictEqual([bz.manifest, z.db.getAt(`${SR.ROOT}/fis/${PAYEE}/anuncio:${ID('c')}`)], [{ v: 1, complete: true }, null], `SA-FACTURA: a zero kind is never invoiced ${JSON.stringify(bz.manifest)}`);
   });
   await cell('SA-REFUND: a refund (the real CLI) weeks after the charge is stated by inclusion (+gross) and credited on an NC against the charge\'s factura — the charge found BY KEY', async () => {
     const w = await posted({ id: ID('p') });
@@ -137,7 +137,7 @@ async function posted({ free = false, id, at: t = E1 + 6 * H } = {}) {
       [2, 1, fac.doc_key, [{ rid: RID, booking_id: ID('p'), week: W1, net_cents: 39130, isv_cents: 5870 }], { commission_cents: 0, isv_cents: 0, anuncio_net_cents: 39130, anuncio_isv_cents: 5870, total_cents: 45000 }],
       `🔴 SA-REFUND: the NC against the charge's factura ${JSON.stringify(b3.manifest)}`.slice(0, 700));   // kills_with: sa-refund-no-fis-key
     const fis = w.db.getAt(`${SR.ROOT}/fis/${PAYEE}/${key}`);
-    assert.deepStrictEqual([fis.credited, fis.uncovered, fis.inv[W2].rem_commission, fis.inv[W2].rem_isv], [{ commission: 39130, isv: 5870 }, { commission: 0, isv: 0 }, 0, 0], `🔴 SA-REFUND: credited in full, nothing uncovered ${JSON.stringify(fis)}`);
+    assert.deepStrictEqual([fis.credited, fis.uncovered, fis.inv[W2].rem_commission, fis.inv[W2].rem_isv], [{ commission: 39130, isv: 5870 }, { commission: 0, isv: 0 }, 0, 0], `SA-REFUND: credited in full, nothing uncovered ${JSON.stringify(fis)}`);
     w.c.t = E3 + 6 * H;
     const st = await PW.call(w.db, w.c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W3 });
     assert.deepStrictEqual((st.body.adjustments || []).find((x) => x.kind === 'anuncio_refund'), { kind: 'anuncio_refund', order_ref: null, order_no: null, rid: RID, amount_cents: 45000, at: null, charge: null, delivered_at: null, anuncio: { week: W1, gross_cents: 45000 } }, `🔴 SA-REFUND: the Pagos refund row ${JSON.stringify(st.body)}`.slice(0, 500));
@@ -159,7 +159,7 @@ async function posted({ free = false, id, at: t = E1 + 6 * H } = {}) {
     const ops = opsOf(w.db, ID('c'));
     assert.deepStrictEqual(ops.map((o) => [o.family, o.detail.kind, o.zero_balance, o.lines]), [['anuncio_charge', 'zero_comp', true, undefined]], `🔴 SC-COMP: ONE zero op, no lines, no credit ${JSON.stringify(ops)}`);   // kills_with: sc-comp-debit
     const b2 = await sealWeek(w, W2, E2, { nightly: true });
-    assert.deepStrictEqual([b2.obligation_cents, b2.manifest], [0, { v: 1, complete: true }], '🔴 SC-COMP: no money, nothing invoiced');
+    assert.deepStrictEqual([b2.obligation_cents, b2.manifest], [0, { v: 1, complete: true }], 'SC-COMP: no money, nothing invoiced');
   });
   await cell('SC-PAID (shared): a paid booking with hidden days ⇒ the FULL price, no hidden-day credit (owner 12-07: whole weeks only)', async () => {
     const w = await withHiddenDays({ id: ID('p'), free: false });

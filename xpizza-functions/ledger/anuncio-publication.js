@@ -15,19 +15,19 @@ const DL = require('../driver-ledger/ledger-core');
 const { rangeOf } = require('./chain-range');
 const D = require('./anuncio-decision');
 const { fencedWrite } = require('./lease-fence');
+const { ROOT, PUB, WORK, DECISIONS, REFUNDS } = require('./anuncio-paths');   // the node names: ONE source
 
-const ROOT = 'ledger/payout';
-const PUB = `${ROOT}/anuncio_publication`;
-const WORK = `${ROOT}/anuncio_work`;
-const DECISIONS = `${ROOT}/anuncio_decisions`;
 // 'refund' (r5 §5): the owner CLI's repair net around a refund approval — created BEFORE the refund record, deleted once its op exists;
 // a refund item with no record past the producer's grace is dropped (no approval was ever recorded)
 const STAGES = Object.freeze(['decide', 'publish', 'post', 'refund']);
-const REFUNDS = `${ROOT}/anuncio_refunds`;   // the owner's create-once refund approvals { booking_id, owner_decision_id, reason, approved_at }
 const REASONS = Object.freeze([...D.HOLD_REASONS, 'attribution_pending', 'op_conflict']);   // op_conflict: a different op at the canonical id
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string' && v.length > 0;
 const val = async (db, p) => (await db.ref(p).once('value')).val();
+// a STORED publication, judged
+const postedOk = (p) => isObj(p) && p.state === 'posted' && MAP.PAYEE_RE.test(String(p.payee_id)) && Number.isSafeInteger(p.recognized_at);
+const closedOk = (p) => isObj(p) && p.state === 'closed' && isStr(p.owner_decision_id) && isStr(p.reason) && Number.isSafeInteger(p.at);
+const publicationOk = (p) => postedOk(p) || closedOk(p);
 const unavailable = () => Object.assign(new Error('anuncio-publication: unavailable'), { code: 'unavailable' });
 
 // the map entries recorded BEFORE now, through the log's INDEXED children (rules .indexOn ["payee","rid"]) — never the whole log
@@ -62,11 +62,6 @@ async function proposalFor(db, decision, now) {
   if (!ridsBefore(byPayee, DL.weekBounds(earliest).start).has(decision.rid)) return { pending: 'attribution_pending' };   // 2
   return { candidate: { state: 'posted', payee_id: P, recognized_at: end } };
 }
-
-// a STORED publication, judged
-const postedOk = (p) => isObj(p) && p.state === 'posted' && MAP.PAYEE_RE.test(String(p.payee_id)) && Number.isSafeInteger(p.recognized_at);
-const closedOk = (p) => isObj(p) && p.state === 'closed' && isStr(p.owner_decision_id) && isStr(p.reason) && Number.isSafeInteger(p.at);
-const publicationOk = (p) => postedOk(p) || closedOk(p);
 
 /* THE winner transaction: create-once. → { winner, mine } — winner = the COMMITTED publication (whoever proposed it), mine = this call's
    candidate won. A malformed stored value is never overwritten (throws: a person looks). */

@@ -65,7 +65,7 @@ async function bookLater(w, c, t = LATER, i = 0) {
     w.db.setAt(PR.CURSOR, null);   // the go-live step never covered W1: no decision
     back(w);
     assert.strictEqual((await bookLater(w, 'n')).status, 200);
-    assert.ok(stored(w, ID('p')), '🔴 RT-UNDECIDED: an undecided booking survives');   // kills_with: rt-no-decision-check
+    assert.ok(stored(w, ID('p')), '🔴 RT-UNDECIDED: an undecided booking survives');   // kills_with: rt-no-pub-check
     w.db.setAt(PR.CURSOR, { week: W1 }); w.carry();   // the backlog recovered: the producer decides it later
     await run(w.db, LATER + DAY, 'inv-2'); back(w);
     const m = await bookLater(w, 'm', LATER + 2 * DAY, 1);   // another week (the first one is n's)

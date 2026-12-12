@@ -114,11 +114,13 @@ const EXPECTED = {
     'delivery/zone-shape.js',
     'delivery/zones.js',
     'driver-ledger/ledger-core.js',
+    'ledger/anuncio-paths.js',   // anuncio-ledger r5 §3.5: the Anuncio node names only (no requires, no I/O), for the booking retention
     'lib/admin.js',
     'lib/emulator-endpoint.js',
     'lib/hn-date.js',
     'marketing/anuncio-core.js',
     'marketing/anuncio-model.js',
+    'marketing/anuncio-retention.js',   // anuncio-ledger r5 §3.5: lazy, reads only (requires ledger/anuncio-paths.js alone)
     'marketing/config.js',
     'marketing/functions.js',
     'marketing/offer-model.js',

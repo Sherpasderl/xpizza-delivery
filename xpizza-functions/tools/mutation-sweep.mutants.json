@@ -58058,11 +58058,11 @@
   "kills_with": "🔴 RT-HOLD"
  },
  {
-  "id": "rt-no-op-check",
+  "id": "rt-no-pub-check",
   "slice": "anuncio-retention",
-  "label": "an undecided booking counts as terminal",
+  "label": "a booking with no final publication counts as terminal",
   "file": "marketing/anuncio-retention.js",
-  "from": "  return (await val(db, `${OPS.NODE}/${idOf(D.CHARGE_FAMILY, id)}`)) !== null;",
+  "from": "  return (await val(db, `${K.PUB}/${id}`)) !== null;",
   "to": "  return true;",
   "command": [
    "node",
@@ -58108,5 +58108,239 @@
    "ledger/anuncio-seal.test.js"
   ],
   "kills_with": "🔴 SC-PAID"
+ },
+ {
+  "id": "sa-fiscal-sign",
+  "slice": "anuncio-seal",
+  "label": "a refund carries a positive fiscal",
+  "file": "ledger/seal-core.js",
+  "from": "  const sign = op.family === 'anuncio_refund' ? -1 : 1;",
+  "to": "  const sign = 1;",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-REFUND: stated +gross"
+ },
+ {
+  "id": "sa-pagos-refund-kind",
+  "slice": "anuncio-seal",
+  "label": "a refund row is drawn as other",
+  "file": "payouts/pagos-core.js",
+  "from": "  anuncio_charge: 'anuncio', anuncio_refund: 'anuncio_refund' };",
+  "to": "  anuncio_charge: 'anuncio' };",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-REFUND: the Pagos refund row"
+ },
+ {
+  "id": "pr-decision-uncommitted",
+  "slice": "anuncio-producer",
+  "label": "the decision is never stored",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    decision = await commitDecision(db, out.decision);",
+  "to": "    decision = out.decision;",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-CHARGE: the decision is stored"
+ },
+ {
+  "id": "pr-publication-unstored",
+  "slice": "anuncio-producer",
+  "label": "the publication is never stored",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    pub = (await AP.propose(db, id, p.candidate)).winner;",
+  "to": "    pub = p.candidate;",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-CHARGE: the publication"
+ },
+ {
+  "id": "pr-decision-overwrite",
+  "slice": "anuncio-producer",
+  "label": "a replay overwrites the decision",
+  "file": "ledger/anuncio-producer.js",
+  "from": "(cur) => (cur === null ? decision : undefined));\n  return tx",
+  "to": "() => decision);\n  return tx",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-RACE"
+ },
+ {
+  "id": "pr-work-walk-none",
+  "slice": "anuncio-producer",
+  "label": "the work walk never re-evaluates",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    for (const [id, item] of Object.entries(items)) {",
+  "to": "    for (const [id, item] of []) {",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-NEWMAP: live"
+ },
+ {
+  "id": "pr-index-unexported",
+  "slice": "anuncio-producer",
+  "label": "index.js does not export the producer",
+  "file": "index.js",
+  "from": " exports.payoutAnuncioPost = require('./ledger/anuncio-function').payoutAnuncioPost;",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-SCHED-PIN: index.js exports it"
+ },
+ {
+  "id": "ap-work-since-reset",
+  "slice": "anuncio-producer",
+  "label": "a moved item loses its first `since`",
+  "file": "ledger/anuncio-publication.js",
+  "from": "    const since = isObj(cur) && Number.isSafeInteger(cur.since) ? cur.since : now;",
+  "to": "    const since = now;",
+  "command": [
+   "node",
+   "ledger/anuncio-publication.test.js"
+  ],
+  "kills_with": "🔴 AP-WORK"
+ },
+ {
+  "id": "ad-charge-amount",
+  "slice": "anuncio-producer",
+  "label": "the charge is not the booking price",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  return { decision: { ...base, kind: 'charge', ...s } };",
+  "to": "  return { decision: { ...base, kind: 'charge', ...split(b.price_cents + 100) } };",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-CHARGE"
+ },
+ {
+  "id": "ad-comp-quarter",
+  "slice": "anuncio-producer",
+  "label": "the comp names another quarter",
+  "file": "ledger/anuncio-decision.js",
+  "from": "comp: { kind: COMP_KIND, quarter: q } } };",
+  "to": "comp: { kind: COMP_KIND, quarter: 'Q' } } };",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-COMP"
+ },
+ {
+  "id": "ad-cancel-decided",
+  "slice": "anuncio-producer",
+  "label": "a cancelled booking is decided",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  if (b.state === 'cancelled' || b.state === 'void') return { none: true };",
+  "to": "  if (b.state === 'void') return { none: true };",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-NONE: cancelled"
+ },
+ {
+  "id": "ad-refund-not-mirror",
+  "slice": "anuncio-producer",
+  "label": "the refund lines are not the mirror",
+  "file": "ledger/anuncio-decision.js",
+  "from": "{ account: 'restaurant_payable', cr: d.gross_cents }] } };",
+  "to": "{ account: 'restaurant_payable', dr: d.gross_cents }] } };",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-REFUND: mirror"
+ },
+ {
+  "id": "wv-null-item",
+  "slice": "anuncio-cli",
+  "label": "a missing item is not refused",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  if (!isObj(item) || !AP.REASONS.includes(item.reason) ||",
+  "to": "  if (!AP.REASONS.includes(item.reason) ||",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-NOHOLD: a posted booking"
+ },
+ {
+  "id": "wv-race-posted",
+  "slice": "anuncio-cli",
+  "label": "the waive race ignores a posted winner",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  if (AP.postedOk(r.winner)) throw refused(['publication_posted']);\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-RACE"
+ },
+ {
+  "id": "cw-kind",
+  "slice": "anuncio-cli",
+  "label": "close-week records a bind",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "resolveWeek(db, week, { kind: 'close',",
+  "to": "resolveWeek(db, week, { kind: 'bind',",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 CW-CLOSE: the resolution"
+ },
+ {
+  "id": "pr-closed-kept",
+  "slice": "anuncio-cli",
+  "label": "a closed publication keeps its item",
+  "file": "ledger/anuncio-producer.js",
+  "from": "  if (AP.closedOk(pub)) return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'closed';\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-PUBLISH: the item dropped"
+ },
+ {
+  "id": "ap-propose-overwrite",
+  "slice": "anuncio-cli",
+  "label": "a later proposal overwrites the winner",
+  "file": "ledger/anuncio-publication.js",
+  "from": "    if (cur === null) { mine = true; return candidate; }\n    mine = false; return undefined;",
+  "to": "    mine = true; return candidate;",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-LOSTACK"
+ },
+ {
+  "id": "ap-no-livegate",
+  "slice": "anuncio-producer",
+  "label": "a payee not yet live is published",
+  "file": "ledger/anuncio-publication.js",
+  "from": "  if (SC.liveGate(liveFrom, decision.week)) return { pending: 'attribution_pending' };",
+  "to": "  if (!liveFrom) return { candidate: { state: 'posted', payee_id: P, recognized_at: end } };",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-NEWMAP: no live_from ⇒ pending"
  }
 ]

@@ -8,6 +8,7 @@
 //   PR-NEWMAP      a payee that goes live later (no live_from yet) ⇒ pending; live ⇒ published ONCE, never re-proposed (comp: zero_comp)
 //   PR-FUTURE      a week not yet closed is untouched (no decision, no item, the cursor stays)
 //   PR-POST-CRASH  a crash at either write boundary (publication → op, op → item delete) ⇒ the next run posts once / closes it
+//   PR-RACE        the owner's waive commits between the producer's read and its decision transaction ⇒ the owner's decision stands
 //   PR-CRASH       a crash before the cursor move ⇒ the next run replays: the first decision kept, ONE publication, the cursor moves
 //   PR-STALE       a stale worker (its lease taken over mid-run) never moves the cursor
 //   PR-SOURCE      a malformed slot ⇒ a week-keyed source hold (first observation kept) + ONE alert; the cursor moves
@@ -44,7 +45,8 @@ const paid = (o = {}) => bookedWorld({ week: W1, id: ID('p'), bookAt: T0, ...o }
     const r = await run(db);
     assert.deepStrictEqual(r.weeks, [{ week: W1, result: 'posted' }], `🔴 PR-CHARGE: ${JSON.stringify(r)}`);
     const d = db.getAt(`${AP.DECISIONS}/${ID('p')}`);
-    assert.deepStrictEqual([d.kind, d.gross_cents, d.net_cents, d.isv_cents, d.rid, d.week], ['charge', 45000, 39130, 5870, RID, W1], `🔴 PR-CHARGE: decision ${JSON.stringify(d)}`);
+    assert.ok(d, '🔴 PR-CHARGE: the decision is stored');   // kills_with: pr-decision-uncommitted
+    assert.deepStrictEqual([d.kind, d.gross_cents, d.net_cents, d.isv_cents, d.rid, d.week], ['charge', 45000, 39130, 5870, RID, W1], `PR-CHARGE: decision ${JSON.stringify(d)}`);
     assert.deepStrictEqual(db.getAt(`${AP.PUB}/${ID('p')}`), { state: 'posted', payee_id: PAYEE, recognized_at: E1 }, '🔴 PR-CHARGE: the publication');
     const op = db.getAt(`${OPS.NODE}/${idOf('anuncio_charge', ID('p'))}`);
     const { recorded_at: _r, ...body } = op || {};
@@ -82,6 +84,20 @@ const paid = (o = {}) => bookedWorld({ week: W1, id: ID('p'), bookAt: T0, ...o }
     const r = await run(db, E1 - H);
     assert.deepStrictEqual([r.weeks, db.getAt(`${AP.DECISIONS}/${ID('p')}`) ?? null, db.getAt(`${AP.WORK}/${ID('p')}`) ?? null, db.getAt(PR.CURSOR).week], [[], null, null, W1], `🔴 PR-FUTURE: ${JSON.stringify(r)}`);   // kills_with: pr-open-week
   });
+  await cell("PR-RACE: the owner's waive lands between the producer's read and its decision write ⇒ the owner's decision stands", async () => {
+    const D = require('./anuncio-decision');
+    let planted = false;
+    const w = await paid({ atTx: async (p, db) => {
+      if (planted || p !== `${AP.DECISIONS}/${ID('p')}`) return;
+      planted = true;   // the owner's REAL waive writer, committed first
+      const d = D.decideWaivedOwner({ id: ID('p'), booking: { rid: RID, week: W1 }, ownerDecisionId: 'tkt-race', now: RUN - H });
+      await db.ref(`${AP.DECISIONS}/${ID('p')}`).transaction((cur) => (cur === null ? d : undefined));
+    } });
+    await run(w.db);
+    const d = w.db.getAt(`${AP.DECISIONS}/${ID('p')}`);
+    assert.ok(planted, 'premise: the race ran');
+    assert.deepStrictEqual([d.kind, d.owner_decision_id], ['waived_owner', 'tkt-race'], `🔴 PR-RACE: the first decision stands ${JSON.stringify(d)}`);
+  });
   await cell('PR-CRASH: a crash before the cursor move ⇒ the replay keeps the first decision, ONE publication; the cursor moves', async () => {
     let kill = true;
     const w = await paid({ onTx: (p) => kill && p === PR.CURSOR });
@@ -89,7 +105,7 @@ const paid = (o = {}) => bookedWorld({ week: W1, id: ID('p'), bookAt: T0, ...o }
     const d1 = w.db.getAt(`${AP.DECISIONS}/${ID('p')}`);
     kill = false;
     const r = await run(w.db, RUN + H, 'inv-2');
-    assert.deepStrictEqual([r.weeks, w.db.getAt(`${AP.DECISIONS}/${ID('p')}`), w.db.getAt(PR.CURSOR).week], [[{ week: W1, result: 'posted' }], d1, W2], `🔴 PR-CRASH: ${JSON.stringify(r)}`);
+    assert.deepStrictEqual([r.weeks, w.db.getAt(`${AP.DECISIONS}/${ID('p')}`), w.db.getAt(PR.CURSOR).week], [[{ week: W1, result: 'posted' }], d1, W2], `PR-CRASH: ${JSON.stringify(r)}`);
   });
   await cell('PR-POST-CRASH: a crash after the publication, before the op ⇒ the next run posts it ONCE; after the op, before the item delete ⇒ the next run sees the op and closes it', async () => {
     let killOp = false;   // armed after the world's own setup (its seal writes ops)

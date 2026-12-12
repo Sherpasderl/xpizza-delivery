@@ -7,6 +7,7 @@
 //               zero op once, the item closes
 //   WV-PUBLISH  a publish-stage hold (attribution_pending) ⇒ the publication closed; the next run drops the item; no op, ever
 //   WV-POSTED   the producer's `posted` won first ⇒ refused publication_posted, nothing changes
+//   WV-RACE     the producer's posted winner commits between the waive's plan and its write ⇒ refused publication_posted
 //   WV-LOSTACK  a second waive (a lost ack; another decision id; a later clock) ⇒ the FIRST record stands, no second write
 //   RF-REFUSE   refund only for a charge decision, a posted publication, an EXISTING charge op equal to the committed records, no open item
 //   RF-REFUND   the record (create-once) + the op: the exact mirror of the charge, links.original, recognized_at = approved_at; no item left
@@ -77,7 +78,7 @@ async function held(kind) {
       `🔴 WV-DECIDE: the decision ${JSON.stringify(r)}`);   // kills_with: wv-decide-none
     await run(w.db, RUN + 24 * H, 'inv-2');
     const op = w.db.getAt(`ledger/ops/${idOf('anuncio_charge', ID('u'))}`);
-    assert.deepStrictEqual([w.db.getAt(`${AP.WORK}/${ID('u')}`), op && op.detail && op.detail.kind, op && op.zero_balance], [null, 'waived_owner', true], `🔴 WV-DECIDE: settled by the next run ${JSON.stringify(op)}`);
+    assert.deepStrictEqual([w.db.getAt(`${AP.WORK}/${ID('u')}`), op && op.detail && op.detail.kind, op && op.zero_balance], [null, 'waived_owner', true], `WV-DECIDE: settled by the next run ${JSON.stringify(op)}`);
   });
   await cell('WV-PUBLISH: a publish-stage hold ⇒ the publication closed; the next run drops the item; no op, ever', async () => {
     const w = await held('publish');
@@ -101,6 +102,20 @@ async function held(kind) {
     const out = [];   // the DRY RUN tells the truth too: the plan refuses, before any write is attempted
     const c = await C.runCli({ argv: ['waive', ID('u'), '--decision', 'tkt-1', '--reason', 'owner_waive'], resolvePrincipalInfo: async () => OWNER_INFO, getDb: () => w.db, serverNow: () => RUN + 2 * H, out: (l) => out.push(l), err: (l) => out.push(l), owners: [OWNER_INFO.email] });
     assert.deepStrictEqual([c, out.some((l) => l.includes('REFUSED — publication_posted'))], [1, true], `🔴 WV-POSTED: the dry run refuses ${out.join(' | ')}`);   // kills_with: wv-posted-ignored
+  });
+  await cell("WV-RACE: a posted winner lands between the waive's plan and its write ⇒ refused publication_posted, the posted winner stands", async () => {
+    let planted = false; let armed = false;
+    const posted = { state: 'posted', payee_id: PW.PAYEE, recognized_at: AM.weekBounds(W1).end };
+    const w = await bookedWorld({ week: W1, id: ID('u'), bookAt: T0, map: 'p_otro', atTx: async (p, db) => {
+      if (!armed || planted || p !== `${AP.PUB}/${ID('u')}`) return;
+      planted = true; await AP.propose(db, ID('u'), posted);   // the producer's REAL winner transaction, committed first
+    } });
+    await run(w.db, RUN, 'inv-1');
+    assert.strictEqual((w.db.getAt(`${AP.WORK}/${ID('u')}`) || {}).reason, 'attribution_pending', 'premise: the publish hold');
+    armed = true;
+    assert.deepStrictEqual(await refusedWith(W(w.db, ID('u'), RUN + H)), ['publication_posted'], '🔴 WV-RACE: refused');
+    assert.ok(planted, 'premise: the race ran');
+    assert.deepStrictEqual(w.db.getAt(`${AP.PUB}/${ID('u')}`), posted, 'the posted winner stands');
   });
   await cell('WV-LOSTACK: a second waive (lost ack / another decision id / a later clock) ⇒ the FIRST record stands', async () => {
     const w = await held('publish');
@@ -168,7 +183,7 @@ async function held(kind) {
     const v = await charged();
     const both = await Promise.all([RF(v.w.db, ID('p'), RUN + 30 * H, 'tkt-a'), RF(v.w.db, ID('p'), RUN + 31 * H, 'tkt-b')].map((p) => p.catch((e) => ({ error: e.codes }))));
     const rec = v.w.db.getAt(`${AP.ROOT}/anuncio_refunds/${ID('p')}`); const op = v.w.db.getAt(`ledger/ops/${idOf('anuncio_refund', ID('p'))}`);
-    assert.deepStrictEqual([both.filter((x) => x.outcome === 'written').length, op && op.recognized_at], [1, rec.approved_at], `🔴 RF-RACE: one record, one op ${JSON.stringify(both)}`);
+    assert.deepStrictEqual([both.filter((x) => x.outcome === 'written').length, op && op.recognized_at], [1, rec.approved_at], `RF-RACE: one record, one op ${JSON.stringify(both)}`);
   });
   await cell('RF-CRASH: a crash between the record and the op ⇒ the next producer run posts the op ONCE and closes the item', async () => {
     const refundOp = `ledger/ops/${idOf('anuncio_refund', ID('p'))}`;
@@ -231,7 +246,7 @@ async function held(kind) {
     const r = await CW(w.db, W1, RUN + H).catch((e) => ({ error: e.codes }));
     assert.deepStrictEqual([r.outcome, w.db.getAt(`${PR.SRC}/${W1}`).resolution], ['written', { kind: 'close', owner_decision_id: 'tkt-c01', reason: 'owner_close', at: RUN + H }], `🔴 CW-CLOSE: the resolution ${JSON.stringify(r)}`);   // kills_with: cw-no-write
     await run(w.db, RUN + 24 * H, 'inv-2');
-    assert.deepStrictEqual([w.db.getAt(`${AP.WORK}/${ID('p')}`), w.db.getAt(`${AP.DECISIONS}/${ID('p')}`)], [null, null], '🔴 CW-CLOSE: no money');
+    assert.deepStrictEqual([w.db.getAt(`${AP.WORK}/${ID('p')}`), w.db.getAt(`${AP.DECISIONS}/${ID('p')}`)], [null, null], 'CW-CLOSE: no money');
     assert.deepStrictEqual(await refusedWith(BW(w.db, W1, RUN + 30 * H)), ['resolved'], '🔴 CW-CLOSE: a later bind is refused');   // kills_with: bw-rebind
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
