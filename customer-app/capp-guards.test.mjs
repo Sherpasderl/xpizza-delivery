@@ -78,7 +78,8 @@ const BASE = '2560383bc79a4675d84b134681380a9a75e48388';
 // CAPP_TIP → 3099711b7: C-8 Part A (advisor 12-11), «Cierra en N min» on the server clock over 5f D-9, a capp commit after the pin.
 // CAPP_TIP → 5dc33b290: Codex #801 fold (no Age read, zone-true cells, the minute timer stops while hidden), a capp commit after the pin.
 // CAPP_TIP → 70480c764: advisor 12-12, the 16b text-fit fix (rail names, menu descriptions) + the SBS member quote, a capp commit after the pin.
-const CAPP_TIP = '70480c764230554009b1dac2ddf1945e4f4c0efd';
+// CAPP_TIP → 82599a2fd: advisor 12-12, the store rail name + balance-only descriptions (slot-measured), a capp commit after the pin.
+const CAPP_TIP = '82599a2fd12fda545a1fb480cdceef6a6b9f1893';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
