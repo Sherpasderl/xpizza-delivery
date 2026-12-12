@@ -811,7 +811,7 @@ const STEPS = {
     if (!(await fresh(db, op, callId, clk))) return LOST;
     const id = await txn(db, `restaurants/${rid}/identity`, (cur, stop) => {
       if (!isObj(cur)) return stop('identity_missing');
-      if (cur.version === plan.patch.version && cur.active === plan.patch.active) return undefined;
+      if (cur.version === plan.patch.version && cur.active === plan.patch.active && (plan.patch.onboarded_at === undefined || cur.onboarded_at === plan.patch.onboarded_at)) return undefined;   // its own write, the go-live stamp included (GL-5)
       return cur.version === ev ? { ...cur, ...plan.patch } : stop('stale_branch');
     });
     if (id.stop) return fail(db, op, callId, id.stop);
@@ -863,7 +863,7 @@ const STEPS = {
         if (cur.active === true && cur.version === seen + 1 && cur.active_changed_at === now) return undefined;   // this op's own write (resumed)
         if (cur.version !== seen) return stop('stale_branch');
         if (cur.active === true) return undefined;
-        return { ...cur, active: true, active_changed_at: now, version: cur.version + 1 };
+        return { ...cur, ...P.goLivePatch(cur, now) };   // merit delta 12-07: THE go-live builder (onboarded_at create-once, with active)
       });
       if (id.stop) return fail(db, op, callId, id.stop, { rid });
     }

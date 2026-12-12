@@ -3938,12 +3938,15 @@
   "branches/branch-ops.js": {
    "pins": [],
    "lifts": [
+    "xpizza-functions/branches/go-live-writers.guard.test.js",
     "xpizza-portal/branch-1b-logic.test.mjs"
    ]
   },
   "branches/branch-store.js": {
    "pins": [],
-   "lifts": []
+   "lifts": [
+    "xpizza-functions/branches/go-live-writers.guard.test.js"
+   ]
   },
   "branches/branches-admin-core.js": {
    "pins": [],

@@ -16,6 +16,7 @@ const OWNERSHIP = Object.freeze({
   uses_platform_factura: 'sherpa',
   brand_id: 'internal', version: 'internal', active_changed_at: 'internal',
   brand_name_gen: 'internal',   // G6 S3: the brand generation this identity's `name` came from — the fence of a brand rename (branch-store rename_brand)
+  onboarded_at: 'internal',   // merit delta 12-07: the go-live day (HN date), stamped ONLY by branch-ops goLivePatch, create-once — never a profile / Sherpa field
   audit_keys: 'internal',   // G6 S2: the Sherpa-admin audit's proofs / voids of the writes to this identity (admin/audit.js); pruned 24 h later
 });
 const of = (owner) => Object.keys(OWNERSHIP).filter((f) => OWNERSHIP[f] === owner);

@@ -35,13 +35,12 @@ const draft = { ...DRAFT_IN, created_at: 1, created_by: 'owner1', op_id: 'op1' }
 const loc = { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd. Los Próceres 1', address_reference: 'Frente al parque' };
 const m = O.planMaterialize({ draft, location: loc, brandName: 'Third', bounds: BOUNDS, now: NOW });
 assert.strictEqual(m.ok, true, JSON.stringify(m.errors));
-assert.strictEqual(m.identity.onboarded_at, require('../lib/hn-date').hnDateISO(NOW), '🔴 MR-ONBOARD: the created identity carries onboarded_at (creation is the ONE stamp)');
+assert.ok(!('onboarded_at' in m.identity), '🔴 GL-1: materialize no longer stamps onboarded_at — creation is not go-live (merit delta 12-07: goLivePatch is the ONE stamp)');   // kills_with: gl-materialize-stamp
 assert.deepStrictEqual(m.identity, {
   name: 'Third', brand_id: 'tb_brand', location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20,
   hub_lat: 15.51, hub_lng: -88.03, address_line: 'Blvd. Los Próceres 1', address_reference: 'Frente al parque',
   zone: { type: 'circle', radius_km: 5 }, delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false,
   active: false, active_changed_at: NOW, version: 1,
-  onboarded_at: require('../lib/hn-date').hnDateISO(NOW),   // MR-ONBOARD (merit r3/r5): stamped ONLY at creation, the HN date of the materialize
 });
 assert.deepStrictEqual(validateBranchIdentity('tb_brand_centro', m.identity, 'tb_brand'), { ok: true }, 'the materialized identity passes the F1 branch validator');
 assert.strictEqual(O.planMaterialize({ draft, location: { ...loc, zone_radius_km: 8 }, brandName: 'Third', bounds: BOUNDS, now: NOW }).identity.zone.radius_km, 8);
@@ -95,8 +94,14 @@ ok('profile patch: name / phone / hours / prep only (field groups reported for O
 // ── activation readiness + deactivate ──
 const facts = (over = {}) => ({ membership: 'staged', brandState: 'on', handheldSeen: true, teamCount: 1, menuPublished: true, ...over });
 const act = O.planSetActive({ identity: { ...idOff, version: 4 }, active: true, facts: facts(), now: NOW, expectedVersion: 4 });
-assert.deepStrictEqual(act, { ok: true, patch: { active: true, active_changed_at: NOW, version: 5 }, membershipTo: 'member' });
-assert.ok(!('onboarded_at' in act.patch), '🔴 MR-ONBOARD: activation never stamps onboarded_at (only creation does)');
+const HN_NOW = require('../lib/hn-date').hnDateISO(NOW);
+assert.deepStrictEqual(act, { ok: true, patch: { active: true, active_changed_at: NOW, version: 5, onboarded_at: HN_NOW }, membershipTo: 'member' }, '🔴 GL-2: going live stamps onboarded_at = the HN date of the go-live, in the SAME patch as active');   // kills_with: gl-no-stamp
+assert.deepStrictEqual(act.patch, O.goLivePatch({ ...idOff, version: 4 }, NOW), 'GL-2: planSetActive(true) IS goLivePatch (byte-equal)');
+// GL-4: create-once — an identity already stamped (deactivated, then reactivated) keeps its first date: the patch carries no onboarded_at
+const again = O.planSetActive({ identity: { ...idOff, version: 6, onboarded_at: '2026-01-02' }, active: true, facts: facts(), now: NOW, expectedVersion: 6 });
+assert.deepStrictEqual(again.patch, { active: true, active_changed_at: NOW, version: 7 }, '🔴 GL-4: a reactivation never re-stamps onboarded_at');   // kills_with: gl-stamp-always
+// deactivation never stamps
+assert.deepStrictEqual(O.planSetActive({ identity: { ...idOn, version: 5 }, active: false, facts: {}, now: NOW, expectedVersion: 5 }).patch, { active: false, active_changed_at: NOW, version: 6 }, '🔴 GL-4: deactivation never stamps onboarded_at');   // kills_with: gl-stamp-deactivate
 for (const [over, code] of [[{ handheldSeen: false }, 'no_handheld_online'], [{ teamCount: 0 }, 'no_owner_or_manager'], [{ menuPublished: false }, 'menu_not_published'],
   [{ brandState: 'legacy' }, 'brand_not_on'], [{ brandState: 'off' }, 'brand_not_on'], [{ membership: 'retired' }, 'not_a_branch']]) {
   const r = O.planSetActive({ identity: idOff, active: true, facts: facts(over), now: NOW, expectedVersion: 4 });

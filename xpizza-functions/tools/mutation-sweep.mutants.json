@@ -56600,5 +56600,70 @@
   "kills_with": [
    "✗ 🔴 AP-DAY-READS:"
   ]
+ },
+ {
+  "id": "gl-materialize-stamp",
+  "slice": "merit-golive",
+  "label": "materialize stamps onboarded_at again (creation is not go-live)",
+  "file": "branches/branch-ops.js",
+  "from": "active: false, active_changed_at: now, version: 1,   // no onboarded_at",
+  "to": "active: false, active_changed_at: now, version: 1, onboarded_at: require('../lib/hn-date').hnDateISO(now),   // no onboarded_at",
+  "command": [
+   "node",
+   "branches/branch-ops.test.js"
+  ],
+  "kills_with": "🔴 GL-1"
+ },
+ {
+  "id": "gl-no-stamp",
+  "slice": "merit-golive",
+  "label": "goLivePatch never stamps onboarded_at",
+  "file": "branches/branch-ops.js",
+  "from": "  if (cur.onboarded_at === undefined) patch.onboarded_at = require('../lib/hn-date').hnDateISO(now);\n",
+  "to": "",
+  "command": [
+   "node",
+   "branches/branch-ops.test.js"
+  ],
+  "kills_with": "🔴 GL-2"
+ },
+ {
+  "id": "gl-stamp-always",
+  "slice": "merit-golive",
+  "label": "goLivePatch re-stamps on every go-live (not create-once)",
+  "file": "branches/branch-ops.js",
+  "from": "if (cur.onboarded_at === undefined) patch.onboarded_at",
+  "to": "if (true) patch.onboarded_at",
+  "command": [
+   "node",
+   "branches/branch-ops.test.js"
+  ],
+  "kills_with": "🔴 GL-4: a reactivation never re-stamps"
+ },
+ {
+  "id": "gl-stamp-deactivate",
+  "slice": "merit-golive",
+  "label": "a deactivation stamps onboarded_at",
+  "file": "branches/branch-ops.js",
+  "from": "patch: { active: false, active_changed_at: now, version: id.version + 1 }",
+  "to": "patch: { active: false, active_changed_at: now, version: id.version + 1, onboarded_at: require('../lib/hn-date').hnDateISO(now) }",
+  "command": [
+   "node",
+   "branches/branch-ops.test.js"
+  ],
+  "kills_with": "🔴 GL-4: deactivation never stamps"
+ },
+ {
+  "id": "gl-brand-inline",
+  "slice": "merit-golive",
+  "label": "activate_brand goes back to its inline go-live literal (no stamp)",
+  "file": "branches/branch-store.js",
+  "from": "return { ...cur, ...P.goLivePatch(cur, now) };",
+  "to": "return { ...cur, active: true, active_changed_at: now, version: cur.version + 1 };",
+  "command": [
+   "node",
+   "branches/branch-store.test.js"
+  ],
+  "kills_with": "🔴 GL-3"
  }
 ]

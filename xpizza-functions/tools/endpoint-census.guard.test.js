@@ -138,8 +138,6 @@ const D = {
     'handheld-push-probe',
     // MANUAL FACTURA (PLAN-manual-factura r3) — the owner's issue / status / void CLI (preview unless --apply): requireProject({ requireFlag: true }) before any client
     'manual-factura',
-    // MERIT (PLAN-5f-merit-rebase r3 §B / r5) — the owner's create-only onboarded_at backfill (preview unless --apply): requireProject({ requireFlag: true }) before any client
-    'merit-onboarded',
     // TRACKER FIXES — the owner-run flag-transition tool: requireProject({ requireFlag: true }) before any client
     'tracker-reconcile',
     // PLAN 4 r3 §8.2 — the additive menu-structure migration (dry run by default; --write is the owner's):

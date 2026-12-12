@@ -92,7 +92,7 @@ function assertIdentityShape(rid, id) {
 // the ONE write of a seeded identity (never touches factura_config) — 'written' | 'exists'. ATOMICALLY create-only (merit r4 §D, Codex
 // #275 P3): one transaction writes only over null and returns any existing node unchanged, so an identity created after a check can
 // never be clobbered. Decided from the LAST run: the Admin SDK's first call sees the cached value (null when cold) — never trusted.
-// Legacy: it stamps NO onboarded_at (pre-existing branches are stamped by the owner's create-only backfill).
+// Legacy: it stamps NO onboarded_at (onboarded_at = the go-live day, stamped only by branch-ops goLivePatch; a legacy brand goes live at its O3 cutover).
 async function seedOne(db, rid, id) {
   let created = false;
   const tx = await db.ref(`restaurants/${rid}/identity`).transaction((cur) => {

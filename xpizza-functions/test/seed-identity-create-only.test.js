@@ -3,7 +3,7 @@
 // ATOMICALLY create-only. Its old read-then-whole-set clobbered an identity created between the read and the write; now ONE transaction
 // writes only over null and keeps any existing node byte-identical, deciding «written» / «exists» from its LAST run (the Admin SDK's
 // first call sees the cached value — null when cold — so the speculative pass must never be trusted). It stamps NO onboarded_at
-// (legacy branches are stamped by the owner's create-only backfill). Run: node test/seed-identity-create-only.test.js
+// (a legacy branch is stamped by goLivePatch at its O3 cutover). Run: node test/seed-identity-create-only.test.js
 const assert = require('assert');
 const { makeHonestDb } = require('../_honest-rtdb-model');
 const { seedOne, IDENTITIES } = require('../seed_identity');
