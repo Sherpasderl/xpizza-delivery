@@ -515,7 +515,7 @@ const getFiscalDocCore = core(async ({ db }, ctx, query, now) => {
   const { start, end } = DL.weekBounds(week);
   return reply(200, { doc_ref: doc.doc_key, doc_type: doc.doc_type, status: v.status, number: v.number, issued_at: v.issued_at, cai: v.cai, range: v.range,
     fecha_limite: v.fecha_limite, issuer: v.issuer, recipient: r ? { razon_social: r.razon_social, rtn: r.rtn, address: r.address } : null,
-    period: { week_id: week, from: start, to: end }, lines, totals: isObj(doc.totals) ? doc.totals : null,
+    period: { week_id: week, from: start, to: end }, lines, ...(Array.isArray(doc.anuncio) ? { anuncio: doc.anuncio.map((x) => ({ rid: x.rid, booking_id: x.booking_id, week: x.week, net_cents: x.net_cents, isv_cents: x.isv_cents })) } : {}), totals: isObj(doc.totals) ? doc.totals : null,
     original: doc.doc_type === 'nc' ? { doc_ref: doc.original, number: original_number } : null, pdf: null });
 });
 

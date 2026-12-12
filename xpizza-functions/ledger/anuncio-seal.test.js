@@ -5,6 +5,8 @@
 //               component anuncio = −gross, the obligation moves by −gross, the checkpoint carries fiscal_key + the signed fiscal net / ISV,
 //               the application names the booking; the bundle is an SDK fixed point; W3 never restates it
 //   SA-PAGOS    getStatement draws them: { kind: 'anuncio', amount_cents, anuncio: { week, gross_cents, zero? } } (the fixed row shape + one field)
+//   SA-FACTURA  step 5 (r5 §6): the charge's net / ISV on the week's factura (an anuncio section, manifest v2), its fis record by key,
+//               getFiscalDoc returns the section; a v1 week and a zero kind are unchanged
 //   SA-ZERO     a zero kind (the merit comp) is listed ONCE (an application with no delta, a checkpoint with no comp), never again; no money
 const assert = require('assert');
 const AM = require('../marketing/anuncio-model');
@@ -13,6 +15,8 @@ const PW = require('../test/_payouts-world');
 const SR = require('./seal-run');
 const PR = require('./anuncio-producer');
 const { idOf } = require('./projector');
+const SC = require('./seal-core');
+const PCORE = require('../payouts/pay-core');
 const { rtdb } = require('../test/_rtdb-serialize');
 const { bookedWorld, RID } = require('../test/_anuncio-ledger-world');
 const { at } = require('../test/_anuncio-world');
@@ -44,9 +48,9 @@ async function posted({ free = false, id, at: t = E1 + 6 * H } = {}) {
     const w = await posted({ id: ID('p') });
     const opId = idOf('anuncio_charge', ID('p'));
     const b2 = await sealWeek(w, W2, E2);
-    assert.deepStrictEqual(b2.applications && b2.applications[opId], { rid: RID, src: 'o', family: 'anuncio_charge', delta: { anuncio: -45000 }, anuncio: { kind: 'charge', week: W1, booking_id: ID('p') } }, `🔴 SA-CHARGE: the application ${JSON.stringify(b2.applications)}`);   // kills_with: sa-not-payee-level
+    assert.deepStrictEqual(b2.applications && b2.applications[opId], { rid: RID, src: 'o', family: 'anuncio_charge', delta: { anuncio: -45000 }, anuncio: { kind: 'charge', week: W1, booking_id: ID('p') }, fiscal_key: `anuncio:${ID('p')}`, fiscal: { net: 39130, isv: 5870 } }, `🔴 SA-CHARGE: the application ${JSON.stringify(b2.applications)}`);   // kills_with: sa-not-payee-level
     assert.strictEqual(b2.obligation_cents, -45000, '🔴 SA-CHARGE: the obligation moves by −gross (no orders in W2)');   // kills_with: sa-anuncio-not-rp
-    assert.deepStrictEqual(b2.ckpt_after[opId], { payee_id: PAYEE, src: 'o', comp: { anuncio: -45000 }, fiscal_key: `anuncio:${ID('p')}`, fiscal: { net: 39130, isv: 5870 }, through_week: W2 }, `🔴 SA-CHARGE: the checkpoint ${JSON.stringify(b2.ckpt_after[opId])}`);   // kills_with: sa-no-fiscal
+    assert.deepStrictEqual(b2.ckpt_after[opId], { payee_id: PAYEE, src: 'o', comp: { anuncio: -45000 }, fiscal_key: `anuncio:${ID('p')}`, fiscal: { net: 39130, isv: 5870 }, through_week: W2 }, `🔴 SA-CHARGE: the checkpoint ${JSON.stringify(b2.ckpt_after[opId])}`);
     assert.deepStrictEqual(rtdb(b2), b2, 'the bundle is an SDK fixed point');
     const b3 = await sealWeek(w, W3, E3);
     assert.strictEqual((b3.applications || {})[opId], undefined, '🔴 SA-CHARGE: W3 never restates it');
@@ -78,6 +82,34 @@ async function posted({ free = false, id, at: t = E1 + 6 * H } = {}) {
     await sealWeek(z, W2, E2); z.c.t = E2 + 6 * H;
     const sz = await PW.call(z.db, z.c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W2 });
     assert.deepStrictEqual((sz.body.adjustments || []).find((x) => x.kind === 'anuncio'), { kind: 'anuncio', order_ref: null, order_no: null, rid: RID, amount_cents: 0, at: null, charge: null, delivered_at: null, anuncio: { week: W1, gross_cents: 0, zero: 'comp' } }, `🔴 SA-PAGOS: the zero row ${JSON.stringify(sz.body)}`.slice(0, 600));   // kills_with: sa-pagos-no-zero
+  });
+  await cell('SA-FACTURA: a charge is invoiced on the week\'s factura (manifest v2, the anuncio section, its fis record by key, getFiscalDoc); a zero kind never; v1 unchanged', async () => {
+    const w = await posted({ id: ID('p') });
+    const key = `anuncio:${ID('p')}`;
+    await PW.nightly(w.db, w.c, E2);
+    const s2 = await PW.seal(w.db, w.c, W2, E2 + 5 * H);
+    assert.strictEqual(s2.outcome, 'committed', `🔴 SA-FACTURA: committed — the fiscal invariant holds BY KEY ${JSON.stringify(s2)}`);   // kills_with: sa-fac-stated-key, sa-no-fiscal
+    const b2 = bundleOf(w.db, W2);
+    const f = b2.manifest && b2.manifest.factura;
+    assert.deepStrictEqual([f.anuncio, f.lines, f.totals], [[{ rid: RID, booking_id: ID('p'), week: W1, net_cents: 39130, isv_cents: 5870 }], undefined,
+      { commission_cents: 0, isv_cents: 0, anuncio_net_cents: 39130, anuncio_isv_cents: 5870, total_cents: 45000 }], `🔴 SA-FACTURA: the anuncio section ${JSON.stringify(f)}`.slice(0, 600));   // kills_with: sa-fac-no-section
+    assert.strictEqual(b2.manifest && b2.manifest.v, 2, `🔴 SA-FACTURA: an Anuncio document is manifest v2 ${JSON.stringify(b2.manifest)}`.slice(0, 500));   // kills_with: sa-fac-v1
+    assert.strictEqual(f.input_digest, SC.docDigestOf(f), 'the digest covers the section');
+    const fis = w.db.getAt(`${SR.ROOT}/fis/${PAYEE}/${key}`);
+    assert.deepStrictEqual(fis, { inv: { [W2]: { doc_key: f.doc_key, commission: 39130, isv: 5870, rem_commission: 39130, rem_isv: 5870, digest: f.input_digest } }, base: { commission: 0, isv: 0 }, credited: { commission: 0, isv: 0 }, uncovered: { commission: 0, isv: 0 } }, `🔴 SA-FACTURA: the fis record by key ${JSON.stringify(fis)}`);
+    w.c.t = E2 + 6 * H;
+    const st = await PW.call(w.db, w.c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W2 });
+    assert.strictEqual(st.status, 200, `🔴 SA-FACTURA: a v2 bundle still verifies ${JSON.stringify(st.body)}`.slice(0, 300));   // kills_with: sa-fac-verify-v1-only
+    const g = await PW.call(w.db, w.c, 'getFiscalDocCore', 'ownerX1', { payee_id: PAYEE, week_id: W2, doc_ref: f.doc_key });
+    assert.deepStrictEqual([g.status, g.body.anuncio, g.body.totals], [200, [{ rid: RID, booking_id: ID('p'), week: W1, net_cents: 39130, isv_cents: 5870 }], f.totals], `🔴 SA-FACTURA: getFiscalDoc ${JSON.stringify(g.body)}`.slice(0, 600));   // kills_with: sa-fac-read-drops
+    assert.strictEqual(PCORE.manifestProblem(b2), null, '🔴 SA-FACTURA: the pay guard accepts a v2 manifest');   // kills_with: sa-fac-pay-v1-only
+    const b1 = bundleOf(w.db, W1);
+    assert.strictEqual(b1.manifest.v, 1, 'a week without an Anuncio document stays v1');
+    const g1 = await PW.call(w.db, w.c, 'getFiscalDocCore', 'ownerX1', { payee_id: PAYEE, week_id: W1, doc_ref: b1.manifest.factura.doc_key });
+    assert.strictEqual('anuncio' in g1.body, false, '🔴 SA-FACTURA: a v1 document reads exactly as today');   // kills_with: sa-fac-read-always
+    const z = await posted({ id: ID('c'), free: true });
+    const bz = await sealWeek(z, W2, E2);
+    assert.deepStrictEqual([bz.manifest, z.db.getAt(`${SR.ROOT}/fis/${PAYEE}/anuncio:${ID('c')}`)], [{ v: 1, complete: true }, null], `🔴 SA-FACTURA: a zero kind is never invoiced ${JSON.stringify(bz.manifest)}`);
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`anuncio-seal: OK (${n})`);

@@ -64,7 +64,7 @@ function bankBinding(revs) {
 function manifestProblem(b) {
   if (!isObj(b) || b.manifest === undefined) return 'doc_manifest_absent';
   const m = b.manifest;
-  if (!isObj(m) || m.v !== SC.MANIFEST_V || m.complete !== true) return 'doc_manifest_invalid';
+  if (!isObj(m) || !SC.manifestVersionOk(m.v) || m.complete !== true) return 'doc_manifest_invalid';
   if (Object.keys(m).some((k) => !['v', 'complete', 'factura', 'ncs'].includes(k))) return 'doc_manifest_invalid';
   if ('factura' in m && !isObj(m.factura)) return 'doc_manifest_invalid';
   if ('ncs' in m && !(isObj(m.ncs) && Object.values(m.ncs).every(isObj))) return 'doc_manifest_invalid';

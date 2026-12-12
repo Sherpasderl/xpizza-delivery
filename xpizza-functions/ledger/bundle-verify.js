@@ -36,7 +36,7 @@ function attributedRids(b) {
 function documentsOf(b) {
   if (!isObj(b) || b.manifest === undefined) return null;
   const m = b.manifest;
-  if (!isObj(m) || m.v !== SC.MANIFEST_V || m.complete !== true) return 'bad';
+  if (!isObj(m) || !SC.manifestVersionOk(m.v) || m.complete !== true) return 'bad';   // v1, or v2 (an Anuncio section: anuncio-ledger r5 §6)
   const ncs = Object.values(isObj(m.ncs) ? m.ncs : {});
   ncs.sort((x, y) => {
     const a = isObj(x) && typeof x.original_week === 'string' ? x.original_week : ''; const c = isObj(y) && typeof y.original_week === 'string' ? y.original_week : '';

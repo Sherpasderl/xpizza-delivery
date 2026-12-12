@@ -219,7 +219,7 @@ function planStatement(inp) {
     if (!isObj(op) || !PAYEE_LEVEL.has(op.family) || op.payee_id !== payee || !(int(op.recorded_at) && op.recorded_at < cut)) continue;
     if (!ckpt[id] && !(int(op.recognized_at) && op.recognized_at >= liveFrom)) { preLive.push(id); continue; }   // a payee-level op: recognized ≥ live_from alone
     const an = ANUNCIO_FAMILIES.has(op.family) ? anuncioMeta(op) : null;
-    if (!apply(id, op, compsOf(op), { rid: op.rid, src: 'o', ...(an ? { anuncio: an.line } : {}) }, an && an.extra)) alerts.push({ type: 'payout_checkpoint_conflict', op_id: id });
+    if (!apply(id, op, compsOf(op), { rid: op.rid, src: 'o', ...(an ? { anuncio: an.line, ...(an.extra.ckpt || {}) } : {}) }, an && an.extra)) alerts.push({ type: 'payout_checkpoint_conflict', op_id: id });
   }
   // the statement: branch line groups (r2 §1.2) + totals; the obligation = the restaurant_payable movement of this statement
   const branches = {}; let totals = {};
@@ -282,12 +282,23 @@ function saleOf(alloc) {
 // are different journals of the SAME order — projector.js), in its own cache `fis/{payee}/{order}` (never inside the journal checkpoint).
 const FISCAL = ['commission', 'isv'];
 const MANIFEST_V = 1;
+// PLAN-anuncio-ledger r5 §6: a manifest whose documents carry an `anuncio` section is v2; every other manifest stays v1 BYTE-IDENTICAL
+// (so no existing bundle, digest or reader changes). Readers accept both (manifestVersionOk); the persisted v is the discriminator.
+const MANIFEST_V2 = 2;
+const manifestVersionOk = (v) => v === MANIFEST_V || v === MANIFEST_V2;
+const ANUNCIO_KEY_RE = /^anuncio:b_[a-z0-9]+$/;   // the fiscal key of an Anuncio booking (fis/{payee}/{key}); an order id never matches
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const docKeyOf = (type, payee, week, original) => sha(`${type}|${payee}|${week}${original ? `|${original}` : ''}`);
 const docDigestOf = (doc) => { const { input_digest: _i, ...rest } = isObj(doc) ? doc : {}; return digestOf(stored(rest)); };
 // Sherpa-side commission / ISV currently stated for an order: −Σ comp over its checkpointed journals (a journal without the component adds 0)
+// The fiscal-KEY form (r2 §4.2, an Anuncio key): Σ the signed checkpoint `fiscal` { net, isv } over the checkpoints with that key — the
+// record's `commission` slot carries the Anuncio NET (the same fis shape and invariants as an order)
 const statedOf = (ckpt, oid) => {
   const s = { commission: 0, isv: 0 };
+  if (ANUNCIO_KEY_RE.test(oid)) {
+    for (const c of Object.values(isObj(ckpt) ? ckpt : {})) if (isObj(c) && c.fiscal_key === oid && isObj(c.fiscal)) { s.commission += c.fiscal.net || 0; s.isv += c.fiscal.isv || 0; }
+    return s;
+  }
   for (const c of Object.values(isObj(ckpt) ? ckpt : {})) if (isObj(c) && c.order_id === oid && isObj(c.comp)) for (const k of FISCAL) s[k] -= c.comp[k] || 0;
   return s;
 };
@@ -316,15 +327,21 @@ function planManifest({ plan, ckpt = {}, fisPrev = {}, recipient = null, payee, 
   const period = { week, from: start, to: end };
   const byOrder = new Map();
   for (const a of Object.values(plan.applications || {})) {
-    if (!isObj(a) || typeof a.order_id !== 'string') continue;
-    const d = isObj(a.delta) ? a.delta : {}; const f = { commission: -(d.commission || 0), isv: -(d.isv || 0) };
+    // an order's application (today), or an Anuncio application keyed by its fiscal key (its frozen signed net / ISV: + charge, − refund)
+    const anu = isObj(a) && typeof a.order_id !== 'string' && ANUNCIO_KEY_RE.test(String(a.fiscal_key)) && isObj(a.fiscal) && isObj(a.anuncio);
+    if (!isObj(a) || (typeof a.order_id !== 'string' && !anu)) continue;
+    const key = anu ? a.fiscal_key : a.order_id;
+    const d = isObj(a.delta) ? a.delta : {}; const f = anu ? { commission: a.fiscal.net || 0, isv: a.fiscal.isv || 0 } : { commission: -(d.commission || 0), isv: -(d.isv || 0) };
     if (!f.commission && !f.isv) continue;
-    const m = byOrder.get(a.order_id) || { rid: a.rid, chg: zero(), red: zero() };
+    const m = byOrder.get(key) || { rid: a.rid, chg: zero(), red: zero(), ...(anu ? { anuncio: { booking_id: a.anuncio.booking_id, week: a.anuncio.week } } : {}) };
     for (const k of FISCAL) { if (f[k] > 0) m.chg[k] += f[k]; else if (f[k] < 0) m.red[k] -= f[k]; }
-    byOrder.set(a.order_id, m);
+    byOrder.set(key, m);
   }
   const facturaKey = docKeyOf('factura', payee, week);
   const facLines = {}; const ncParts = {}; const fisAfter = {}; const alerts = [];
+  // an Anuncio key's amounts go to the document's `anuncio` section (one entry per booking), never to the order lines
+  const facAnuncio = [];
+  const add = (lines, anuncio, m, oid, c, i) => (m.anuncio ? anuncio.push({ rid: m.rid, booking_id: m.anuncio.booking_id, week: m.anuncio.week, net_cents: c, isv_cents: i }) : addLine(lines, m.rid, oid, c, i));
   const addLine = (lines, rid, oid, c, i) => { const l = lines[rid] || (lines[rid] = { commission_cents: 0, isv_cents: 0, orders: new Set() }); l.commission_cents += c; l.isv_cents += i; l.orders.add(oid); };
   for (const oid of [...byOrder.keys()].sort()) {
     const m = byOrder.get(oid); const prev = isObj(fisPrev[oid]) ? fisPrev[oid] : null;
@@ -334,7 +351,7 @@ function planManifest({ plan, ckpt = {}, fisPrev = {}, recipient = null, payee, 
     if (m.chg.commission || m.chg.isv) {
       const e = rec.inv[week] || { doc_key: facturaKey, commission: 0, isv: 0, rem_commission: 0, rem_isv: 0 };
       for (const k of FISCAL) { e[k] += m.chg[k]; e[`rem_${k}`] += m.chg[k]; }
-      rec.inv[week] = e; addLine(facLines, m.rid, oid, m.chg.commission, m.chg.isv);
+      rec.inv[week] = e; add(facLines, facAnuncio, m, oid, m.chg.commission, m.chg.isv);
     }
     // 2. reductions, newest original week first (week ids sort chronologically), never below 0
     const left = { ...m.red };
@@ -343,23 +360,29 @@ function planManifest({ plan, ckpt = {}, fisPrev = {}, recipient = null, payee, 
       const e = rec.inv[w]; const take = { commission: Math.min(e.rem_commission, left.commission), isv: Math.min(e.rem_isv, left.isv) };
       if (!take.commission && !take.isv) continue;
       for (const k of FISCAL) { e[`rem_${k}`] -= take[k]; left[k] -= take[k]; rec.credited[k] += take[k]; }
-      const part = ncParts[e.doc_key] || (ncParts[e.doc_key] = { original_week: w, lines: {} });
-      addLine(part.lines, m.rid, oid, take.commission, take.isv);
+      const part = ncParts[e.doc_key] || (ncParts[e.doc_key] = { original_week: w, lines: {}, anuncio: [] });
+      add(part.lines, part.anuncio, m, oid, take.commission, take.isv);
     }
     // 3. beyond capacity: never credited, never negative — recorded + ONE accountant alert per order (r5 §2.4)
     if (left.commission || left.isv) { for (const k of FISCAL) rec.uncovered[k] += left[k]; alerts.push({ type: 'payout_nc_uncovered', order_id: oid }); }
     fisAfter[oid] = rec;
   }
   const docLines = (lines) => Object.keys(lines).sort().map((rid) => ({ rid, commission_cents: lines[rid].commission_cents, isv_cents: lines[rid].isv_cents, orders: lines[rid].orders.size }));
-  const totalsOf = (ls) => { const c = ls.reduce((s, l) => s + l.commission_cents, 0); const i = ls.reduce((s, l) => s + l.isv_cents, 0); return { commission_cents: c, isv_cents: i, total_cents: c + i }; };
-  const docOf = (type, lines, orig) => {
-    const ls = docLines(lines);
+  // totals: the order lines' commission / ISV keep their meaning; an Anuncio section adds its own net / ISV, and total_cents is all of it
+  const totalsOf = (ls, an) => {
+    const c = ls.reduce((s, l) => s + l.commission_cents, 0); const i = ls.reduce((s, l) => s + l.isv_cents, 0);
+    if (!an.length) return { commission_cents: c, isv_cents: i, total_cents: c + i };
+    const n = an.reduce((s, x) => s + x.net_cents, 0); const ai = an.reduce((s, x) => s + x.isv_cents, 0);
+    return { commission_cents: c, isv_cents: i, anuncio_net_cents: n, anuncio_isv_cents: ai, total_cents: c + i + n + ai };
+  };
+  const docOf = (type, lines, orig, anuncio = []) => {
+    const ls = docLines(lines); const an = [...anuncio].sort((x, y) => (x.booking_id < y.booking_id ? -1 : 1));
     const doc = { doc_type: type, doc_key: docKeyOf(type, payee, week, orig && orig.doc_key), payee_id: payee, period,
-      ...(recipient ? { recipient } : { hold: 'recipient_missing' }), lines: ls, totals: totalsOf(ls),
+      ...(recipient ? { recipient } : { hold: 'recipient_missing' }), lines: ls, ...(an.length ? { anuncio: an } : {}), totals: totalsOf(ls, an),
       original: orig ? orig.doc_key : null, original_week: orig ? orig.week : null, original_input_digest: orig ? orig.digest : null };
     return { ...doc, input_digest: docDigestOf(doc) };
   };
-  const factura = Object.keys(facLines).length ? docOf('factura', facLines, null) : null;
+  const factura = Object.keys(facLines).length || facAnuncio.length ? docOf('factura', facLines, null, facAnuncio) : null;
   // the factura's digest is known now: every order invoiced this week records it (the NC original check, r5 §5.2 step 7)
   for (const rec of Object.values(fisAfter)) if (rec.inv[week] && factura) rec.inv[week].digest = factura.input_digest;
   const ncs = {};
@@ -367,7 +390,7 @@ function planManifest({ plan, ckpt = {}, fisPrev = {}, recipient = null, payee, 
     const p = ncParts[key];
     const digest = p.original_week === week ? (factura && factura.input_digest) : Object.values(fisAfter).map((r) => r.inv[p.original_week]).find((e) => e && e.doc_key === key && typeof e.digest === 'string')?.digest;
     if (typeof digest !== 'string') throw Object.assign(new Error('seal: NC original without a factura digest'), { code: 'fis_invariant' });
-    ncs[key] = docOf('nc', p.lines, { doc_key: key, week: p.original_week, digest });
+    ncs[key] = docOf('nc', p.lines, { doc_key: key, week: p.original_week, digest }, p.anuncio);
   }
   // the replay invariants, every touched order, against the checkpoint AFTER this week
   const after = { ...(isObj(ckpt) ? ckpt : {}), ...(plan.ckpt_after || {}) };
@@ -375,7 +398,8 @@ function planManifest({ plan, ckpt = {}, fisPrev = {}, recipient = null, payee, 
     const why = fisViolation(rec, statedOf(after, oid));
     if (why) throw Object.assign(new Error(`seal: fiscal invariant (${why})`), { code: 'fis_invariant', order_id: oid });
   }
-  return { manifest: { v: MANIFEST_V, complete: true, factura, ncs }, fis_after: fisAfter, alerts };
+  const v = [factura, ...Object.values(ncs)].some((d) => d && d.anuncio) ? MANIFEST_V2 : MANIFEST_V;
+  return { manifest: { v, complete: true, factura, ncs }, fis_after: fisAfter, alerts };
 }
 // the bundle's frozen history + the sale freeze: each stated order's `sale` from its own input snapshot (inputs.orders[].alloc)
 function withSale(orders, inputs) {
@@ -440,4 +464,4 @@ function replayChain(bundles) {
 
 module.exports = { OVERLAP_MS, CARRY_ALERT_AFTER, LEASE_MS, RP_COMPS, INFO_COMPS, CARRY, compsOf, minus, plus, rpOf, sealWindow, daysOf, bacReady,
   runQualifies, sameRun, liveGate, expectedWeek, overdue, eligibilityOf, planStatement, norm, canon, digestOf, normProjection, buildBundle, rootDigestOf, inputsOf, lastOf, priorOf, claimTx, commitTx, replayChain,
-  MANIFEST_V, saleOf, docKeyOf, docDigestOf, statedOf, planManifest };
+  MANIFEST_V, MANIFEST_V2, manifestVersionOk, ANUNCIO_KEY_RE, saleOf, docKeyOf, docDigestOf, statedOf, planManifest };

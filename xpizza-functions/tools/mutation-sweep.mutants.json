@@ -50264,8 +50264,8 @@
   "slice": "payouts-s8b",
   "label": "S8b: sign not flipped: a charge is read as a reduction",
   "file": "ledger/seal-core.js",
-  "from": "const f = { commission: -(d.commission || 0), isv: -(d.isv || 0) };",
-  "to": "const f = { commission: (d.commission || 0), isv: (d.isv || 0) };",
+  "from": "f = anu ? { commission: a.fiscal.net || 0, isv: a.fiscal.isv || 0 } : { commission: -(d.commission || 0), isv: -(d.isv || 0) };",
+  "to": "f = anu ? { commission: a.fiscal.net || 0, isv: a.fiscal.isv || 0 } : { commission: (d.commission || 0), isv: (d.isv || 0) };",
   "command": [
    "node",
    "--test",
@@ -50347,7 +50347,7 @@
   "slice": "payouts-s8b",
   "label": "S8b: the manifest loses its persisted discriminator",
   "file": "ledger/seal-core.js",
-  "from": "  return { manifest: { v: MANIFEST_V, complete: true, factura, ncs }, fis_after: fisAfter, alerts };",
+  "from": "  return { manifest: { v, complete: true, factura, ncs }, fis_after: fisAfter, alerts };",
   "to": "  return { manifest: { factura, ncs }, fis_after: fisAfter, alerts };",
   "command": [
    "node",
@@ -50398,8 +50398,8 @@
   "slice": "payouts-s8b",
   "label": "S8b: a missing recipient is not held",
   "file": "ledger/seal-core.js",
-  "from": "      ...(recipient ? { recipient } : { hold: 'recipient_missing' }), lines: ls, totals: totalsOf(ls),",
-  "to": "      ...(recipient ? { recipient } : {}), lines: ls, totals: totalsOf(ls),",
+  "from": "...(recipient ? { recipient } : { hold: 'recipient_missing' }), lines: ls, ...(an.length",
+  "to": "...(recipient ? { recipient } : {}), lines: ls, ...(an.length",
   "command": [
    "node",
    "--test",
@@ -52410,8 +52410,8 @@
   "slice": "payouts-s7",
   "label": "S7: «no manifest» treated as no documents",
   "file": "payouts/pay-core.js",
-  "from": "  if (!isObj(b) || b.manifest === undefined) return 'doc_manifest_absent';\n  const m = b.manifest;\n  if (!isObj(m) || m.v !== SC.MANIFEST_V || m.complete !== true) return 'doc_manifest_invalid';\n  if (Object.keys(m).some((k) => !['v', 'complete', 'factura', 'ncs'].includes(k))) return 'doc_manifest_invalid';\n  if ('factura' in m && !isObj(m.factura)) return 'doc_manifest_invalid';\n  if ('ncs' in m && !(isObj(m.ncs) && Object.values(m.ncs).every(isObj))) return 'doc_manifest_invalid';\n  return null;\n}\n// §2.4 — the whole fiscal gate for ONE verified week ⇒ null (eligible) | code\nasync function weekGate(rd, b, payee, week) {\n  const mp = manifestProblem(b);\n  if (mp) return mp;\n  const d = BV.documentsOf(b);\n  if (d === null) return 'doc_manifest_absent';",
-  "to": "  if (!isObj(b)) return 'doc_manifest_absent';\n  const m = b.manifest;\n  if (!isObj(m) || m.v !== SC.MANIFEST_V || m.complete !== true) return 'doc_manifest_invalid';\n  if (Object.keys(m).some((k) => !['v', 'complete', 'factura', 'ncs'].includes(k))) return 'doc_manifest_invalid';\n  if ('factura' in m && !isObj(m.factura)) return 'doc_manifest_invalid';\n  if ('ncs' in m && !(isObj(m.ncs) && Object.values(m.ncs).every(isObj))) return 'doc_manifest_invalid';\n  return null;\n}\n// §2.4 — the whole fiscal gate for ONE verified week ⇒ null (eligible) | code\nasync function weekGate(rd, b, payee, week) {\n  const mp = manifestProblem(b);\n  if (mp) return mp;\n  const d = BV.documentsOf(b);\n  if (d === null) return null;",
+  "from": "  if (!isObj(b) || b.manifest === undefined) return 'doc_manifest_absent';\n  const m = b.manifest;\n  if (!isObj(m) || !SC.manifestVersionOk(m.v) || m.complete !== true) return 'doc_manifest_invalid';\n  if (Object.keys(m).some((k) => !['v', 'complete', 'factura', 'ncs'].includes(k))) return 'doc_manifest_invalid';\n  if ('factura' in m && !isObj(m.factura)) return 'doc_manifest_invalid';\n  if ('ncs' in m && !(isObj(m.ncs) && Object.values(m.ncs).every(isObj))) return 'doc_manifest_invalid';\n  return null;\n}\n// §2.4 — the whole fiscal gate for ONE verified week ⇒ null (eligible) | code\nasync function weekGate(rd, b, payee, week) {\n  const mp = manifestProblem(b);\n  if (mp) return mp;\n  const d = BV.documentsOf(b);\n  if (d === null) return 'doc_manifest_absent';",
+  "to": "  if (!isObj(b)) return 'doc_manifest_absent';\n  const m = b.manifest;\n  if (!isObj(m) || !SC.manifestVersionOk(m.v) || m.complete !== true) return 'doc_manifest_invalid';\n  if (Object.keys(m).some((k) => !['v', 'complete', 'factura', 'ncs'].includes(k))) return 'doc_manifest_invalid';\n  if ('factura' in m && !isObj(m.factura)) return 'doc_manifest_invalid';\n  if ('ncs' in m && !(isObj(m.ncs) && Object.values(m.ncs).every(isObj))) return 'doc_manifest_invalid';\n  return null;\n}\n// §2.4 — the whole fiscal gate for ONE verified week ⇒ null (eligible) | code\nasync function weekGate(rd, b, payee, week) {\n  const mp = manifestProblem(b);\n  if (mp) return mp;\n  const d = BV.documentsOf(b);\n  if (d === null) return null;",
   "command": [
    "node",
    "--test",
@@ -57509,7 +57509,7 @@
    "node",
    "ledger/anuncio-seal.test.js"
   ],
-  "kills_with": "🔴 SA-CHARGE: the checkpoint"
+  "kills_with": "🔴 SA-FACTURA: committed"
  },
  {
   "id": "sa-zero-not-listed",
@@ -57562,5 +57562,96 @@
    "ledger/anuncio-seal.test.js"
   ],
   "kills_with": "🔴 SA-PAGOS: the zero row"
+ },
+ {
+  "id": "sa-fac-v1",
+  "slice": "anuncio-seal",
+  "label": "an Anuncio manifest is persisted as v1",
+  "file": "ledger/seal-core.js",
+  "from": "some((d) => d && d.anuncio) ? MANIFEST_V2 : MANIFEST_V;",
+  "to": "some((d) => d && d.anuncio) ? MANIFEST_V : MANIFEST_V;",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-FACTURA: an Anuncio document is manifest v2"
+ },
+ {
+  "id": "sa-fac-no-section",
+  "slice": "anuncio-seal",
+  "label": "the factura drops the anuncio section",
+  "file": "ledger/seal-core.js",
+  "from": "...(an.length ? { anuncio: an } : {}), totals:",
+  "to": "...({}), totals:",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-FACTURA: the anuncio section"
+ },
+ {
+  "id": "sa-fac-stated-key",
+  "slice": "anuncio-seal",
+  "label": "statedOf ignores the fiscal key",
+  "file": "ledger/seal-core.js",
+  "from": "s.commission += c.fiscal.net || 0; s.isv += c.fiscal.isv || 0;",
+  "to": "s.commission += 0; s.isv += 0;",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-FACTURA: committed"
+ },
+ {
+  "id": "sa-fac-read-drops",
+  "slice": "anuncio-seal",
+  "label": "getFiscalDoc drops the anuncio section",
+  "file": "payouts/pagos-core.js",
+  "from": "...(Array.isArray(doc.anuncio) ? { anuncio: doc.anuncio.map(",
+  "to": "...(false ? { anuncio: doc.anuncio.map(",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-FACTURA: getFiscalDoc"
+ },
+ {
+  "id": "sa-fac-read-always",
+  "slice": "anuncio-seal",
+  "label": "getFiscalDoc adds the section to a v1 document",
+  "file": "payouts/pagos-core.js",
+  "from": "...(Array.isArray(doc.anuncio) ? { anuncio: doc.anuncio.map(",
+  "to": "...(true ? { anuncio: (doc.anuncio || []).map(",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-FACTURA: a v1 document reads exactly as today"
+ },
+ {
+  "id": "sa-fac-verify-v1-only",
+  "slice": "anuncio-seal",
+  "label": "bundle-verify refuses v2",
+  "file": "ledger/bundle-verify.js",
+  "from": "!SC.manifestVersionOk(m.v)",
+  "to": "m.v !== SC.MANIFEST_V",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-FACTURA: a v2 bundle still verifies"
+ },
+ {
+  "id": "sa-fac-pay-v1-only",
+  "slice": "anuncio-seal",
+  "label": "the pay guard refuses v2",
+  "file": "payouts/pay-core.js",
+  "from": "!SC.manifestVersionOk(m.v)",
+  "to": "m.v !== SC.MANIFEST_V",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-FACTURA: the pay guard accepts a v2 manifest"
  }
 ]
