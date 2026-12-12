@@ -175,7 +175,8 @@ export const offerRepeatRaw = ({ rid, sourceId, opId, schedule, token, assertLiv
 // the «Anuncio» (anuncio-core.js:5-7), DARK: anuncio-logic.js decides every outcome; nothing imports these until its screens are drawn.
 // The book body is rid + week ONLY — the server refuses anything else (a price never comes from the client); there is no charge call.
 export const getAnuncioWeeksRaw = ({ rid, token, assertLive }) => rawCall('getAnuncioWeeks', { params: { rid }, token, assertLive });
-export const anuncioBookRaw = ({ rid, week, token, assertLive }) => rawCall('anuncioBook', { body: { rid, week }, token, assertLive });
+// the FREE week (r4 §2.5): free + the attempt's booking_id ride ONLY a free request; a paid body stays { rid, week } (today's bytes)
+export const anuncioBookRaw = ({ rid, week, free, bookingId, token, assertLive }) => rawCall('anuncioBook', { body: free === true ? { rid, week, free: true, booking_id: bookingId } : { rid, week }, token, assertLive });
 export const anuncioCancelRaw = ({ rid, bookingId, token, assertLive }) => rawCall('anuncioCancel', { body: { rid, booking_id: bookingId }, token, assertLive });
 
 // ── Portal 2b-2b — THE WRITE CALLS ───────────────────────────────────────────────────────────────

@@ -8,6 +8,7 @@
   "aceptar.html",
   "aceptar.js",
   "aceptar.test.mjs",
+  "anuncio-freeweek.test.mjs",
   "anuncio-logic.js",
   "anuncio-logic.test.mjs",
   "api-assert-live.test.mjs",

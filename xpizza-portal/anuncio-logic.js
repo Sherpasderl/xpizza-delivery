@@ -37,6 +37,16 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isInt = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
 const WEEK_RE = /^W\d{4}-\d{2}-\d{2}$/;
 const BOOKING_ID_RE = /^b_[a-z2-7]{12}$/;
+const QUARTER_RE = /^\d{4}-Q[1-4]$/;
+
+// ── the FREE week's attempt identity (PLAN-merit-rewards-r4 §2.5) ─────────────────────────────────────────────────────────────
+// The portal makes the booking id ONCE per user action and re-sends it verbatim on every retry: the server replays a lost ack with the
+// same booking and never books twice. A SYNCED COPY of the server's AM.bookingIdOf (marketing/anuncio-model.js cannot load in a
+// browser), pinned byte-for-byte by anuncio-freeweek.test.mjs's parity cell (rule 4).
+const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
+export const bookingIdOf = (bytes) => `b_${Array.from(bytes, (b) => B32[b & 31]).join('')}`;
+export const newBookingId = () => bookingIdOf(globalThis.crypto.getRandomValues(new Uint8Array(12)));
+export const freeAttempt = (week) => ({ week, free: true, booking_id: newBookingId() });
 
 // ── eligibility: the SERVER's verdict, rendered ───────────────────────────────────────────────────────────────────────────────
 // → { state: 'eligible' | 'not_eligible' | 'unavailable', reasons, rating, rating_count }. Eligible ONLY when the server says
@@ -56,6 +66,11 @@ export function eligibilityView(e) {
 // { kind: 'ok', price_cents, eligibility, weeks: [{ week, starts_at, cancel_until, state, bookable }] }.
 // A week is bookable ONLY when it is free AND the server's eligibility says eligible; `mine` (already this branch's), `taken` and
 // `capped` (the server's cap) never are — one slot per week. The state is the server's verbatim; an unknown one is 'unknown'.
+// The FREE week (r4 §3): `quarter` (shape-checked, else null) and `free` — available | used | not_entitled | unknown | pending, any
+// other value 'unknown', no field (an older server) null. offerFree ONLY on a bookable week whose free is 'available' (the server's
+// free path checks the same eligibility); unknown / pending ⇒ freeRetry (a retry state — NEVER a paid fallback; the paid booking stays
+// the merchant's explicit choice).
+const FREE_STATES = Object.freeze(['available', 'used', 'not_entitled', 'unknown', 'pending']);
 export function weeksModel(res) {
   if (!res || res.transport || res.malformed) return { kind: 'unknown' };
   const b = isObj(res.body) ? res.body : {};
@@ -66,18 +81,27 @@ export function weeksModel(res) {
   const eligibility = eligibilityView(b.eligibility);
   const weeks = b.weeks.filter((w) => isObj(w) && WEEK_RE.test(String(w.week))).map((w) => {
     const state = ['free', 'mine', 'taken', 'capped'].includes(w.state) ? w.state : 'unknown';
-    return { week: w.week, starts_at: w.starts_at, cancel_until: w.cancel_until, state, bookable: state === 'free' && eligibility.state === 'eligible' };
+    const bookable = state === 'free' && eligibility.state === 'eligible';
+    const free = w.free === undefined ? null : FREE_STATES.includes(w.free) ? w.free : 'unknown';
+    return { week: w.week, starts_at: w.starts_at, cancel_until: w.cancel_until, state, bookable,
+      quarter: typeof w.quarter === 'string' && QUARTER_RE.test(w.quarter) ? w.quarter : null,
+      free, offerFree: bookable && free === 'available', freeRetry: free === 'unknown' || free === 'pending' };
   });
   return { kind: 'ok', price_cents: b.price_cents, eligibility, weeks };
 }
 
 // ── the bookings (getMarketing's `bookings`) ──────────────────────────────────────────────────────────────────────────────────
-// → [{ id, week, status, price_cents, cancel_deadline, hidden_count, cancellable }] — the price as the server stored it, the hidden
-// days as a COUNT. No refund, no net, no amount derived from either.
+// → [{ id, week, status, price_cents, cancel_deadline, hidden_count, cancellable, free, comp_quarter }] — the price as the server stored
+// it, the hidden days as a COUNT. No refund, no net, no amount derived from either. A FREE week (r4 §3): price 0 is a price ONLY with
+// the server's allowlisted comp { kind: 'merit_free_week', quarter } (shown as free, never null); a 0 without it stays unreadable.
+const freeComp = (c) => isObj(c) && c.kind === 'merit_free_week' && typeof c.quarter === 'string' && QUARTER_RE.test(c.quarter);
+const priceOf = (x) => (freeComp(x.comp)
+  ? { price_cents: x.price_cents === 0 ? 0 : null, free: x.price_cents === 0, comp_quarter: x.price_cents === 0 ? x.comp.quarter : null }
+  : { price_cents: isInt(x.price_cents, 100, 10_000_000) ? x.price_cents : null, free: false, comp_quarter: null });
 export function bookingsView(body, nowMs) {
   if (!isObj(body) || body.ok !== true || !isObj(body.switches) || !Array.isArray(body.bookings)) return null;
   return body.bookings.filter((x) => isObj(x) && BOOKING_ID_RE.test(String(x.id)) && WEEK_RE.test(String(x.week))).map((x) => ({
-    id: x.id, week: x.week, status: x.status, price_cents: isInt(x.price_cents, 100, 10_000_000) ? x.price_cents : null,
+    id: x.id, week: x.week, status: x.status, ...priceOf(x),
     cancel_deadline: x.cancel_deadline, hidden_count: Array.isArray(x.hidden_days) ? x.hidden_days.length : 0,
     cancellable: x.status === 'reserved' && isInt(x.cancel_deadline, 0, 8.64e15) && nowMs <= x.cancel_deadline,
   }));
@@ -91,23 +115,32 @@ const CODES = Object.freeze({
   too_many_bookings: 'too_many_bookings', cap_reached: 'cap_reached', branch_not_live: 'branch_not_live', slot_malformed: 'unreadable', current_malformed: 'unreadable',
   past_deadline: 'past_deadline', already_cancelled: 'already_cancelled', not_found: 'gone', bad_rid: 'invalid', bad_request: 'invalid',
   not_authorized: 'denied', missing_bearer_token: 'signed_out', invalid_credentials: 'signed_out',
+  // the FREE week (r4 §2.5)
+  free_week_not_entitled: 'free_not_entitled', free_week_used: 'free_used', attempt_cancelled: 'attempt_ended', attempt_released: 'attempt_ended', intent_mismatch: 'intent_mismatch',
 });
 export function refusalOf(status, b) {
   const out = { code: CODES[b.error] || 'other', server: b.error, status };
   if (b.error === 'bad_request' && b.reason === 'not_bookable') out.code = 'not_bookable';
   for (const k of ['field', 'reason', 'booking_id']) if (b[k] !== undefined) out[k] = b[k];
+  if (b.error === 'free_week_used') out.quarter = typeof b.quarter === 'string' && QUARTER_RE.test(b.quarter) ? b.quarter : null;
+  if (b.error === 'intent_mismatch' && typeof b.free === 'boolean') out.free = b.free;
   if (b.error === 'cap_reached') out.next_week = typeof b.next_week === 'string' && WEEK_RE.test(b.next_week) ? b.next_week : null;   // the server's hint, shape-checked
   if (b.error === 'not_eligible') out.eligibility = eligibilityView({ eligible: false, reasons: b.reasons, rating: null, rating_count: null }).state;
   return out;
 }
 const refusal = (res) => (res.status >= 400 && res.status < 500 && isObj(res.body) && typeof res.body.error === 'string' ? { outcome: 'refused', ...refusalOf(res.status, res.body) } : null);
 
-// attempt { week }
+// attempt { week } (paid) | { week, free: true, booking_id } (free). A FREE success is positive proof only: OUR id, the stored intent
+// (`free: true` on the answer), the week reserved, L 0 with its comp. A paid success never carries a free intent or a comp.
 export function classifyBook(attempt, res) {
   if (!res || res.transport || res.malformed) return { outcome: 'unknown' };
   if (res.status === 200) {
     const k = isObj(res.body) ? res.body.booking : null;
-    return res.body.ok === true && isObj(k) && BOOKING_ID_RE.test(String(k.id)) && k.week === attempt.week && k.state === 'reserved' ? { outcome: 'saved', booking: k } : { outcome: 'unknown' };
+    const base = isObj(res.body) && res.body.ok === true && isObj(k) && BOOKING_ID_RE.test(String(k.id)) && k.week === attempt.week && k.state === 'reserved';
+    const intent = attempt.free === true
+      ? res.body.free === true && k.id === attempt.booking_id && k.price_cents === 0 && freeComp(k.comp)
+      : res.body.free !== true && k.comp === undefined;
+    return base && intent ? { outcome: 'saved', booking: k } : { outcome: 'unknown' };
   }
   return refusal(res) || { outcome: 'unknown' };
 }
@@ -122,9 +155,13 @@ export function classifyCancel(attempt, res) {
 // stays UNKNOWN: a `free` / `capped` / `taken` week is a read, not our operation's answer (the write may still be in flight, or
 // committed after the read — reads are not op-correlated), and `mine` with no LISTED booking means the two reads (not atomic) disagree.
 // The weeks read stays part of the recovery: 3a's getAnuncioWeeksCore releases this branch's orphan slots (60272a791).
+// A FREE attempt matches by booking id AND intent (comp present ⇔ free asked, r4 §2.5); a paid one never settles on a free booking.
 export function classifyBookRecovery(attempt, weeksRes, marketingBody, nowMs) {
   const list = bookingsView(marketingBody, nowMs);
-  if (list && list.some((x) => x.week === attempt.week && x.status !== 'cancelled')) return { outcome: 'saved' };
+  const mine = attempt.free === true
+    ? (x) => x.id === attempt.booking_id && x.week === attempt.week && x.free === true
+    : (x) => x.week === attempt.week && x.free === false;
+  if (list && list.some((x) => mine(x) && x.status !== 'cancelled')) return { outcome: 'saved' };
   return { outcome: 'unknown' };
 }
 // After an UNKNOWN cancel: the booking LISTED as cancelled ⇒ saved; missing from the list or still reserved ⇒ UNKNOWN (Codex #93 F5)
@@ -140,6 +177,18 @@ const ok200 = (r) => r && !r.transport && r.status === 200;
 export async function settleBook(attempt, send, rereadWeeks, rereadMarketing, nowMs) {
   const first = classifyBook(attempt, await send());
   if (first.outcome !== 'unknown') return first;
+  let w, g;
+  try { [w, g] = await Promise.all([rereadWeeks(), rereadMarketing()]); } catch (_) { return { outcome: 'unknown' }; }
+  if (!ok200(g)) return { outcome: 'unknown' };
+  return classifyBookRecovery(attempt, w, g.body, nowMs);
+}
+// The FREE book: an UNKNOWN answer (503 / lost ack / transport) is re-sent ONCE with the SAME id (the server replays it: r4 §2.5);
+// still unknown ⇒ the readback by id AND intent. A refusal is final (never re-sent); a failed readback stays unknown.
+export async function settleFreeBook(attempt, send, rereadWeeks, rereadMarketing, nowMs) {
+  for (let i = 0; i < 2; i += 1) {
+    const r = classifyBook(attempt, await send());
+    if (r.outcome !== 'unknown') return r;
+  }
   let w, g;
   try { [w, g] = await Promise.all([rereadWeeks(), rereadMarketing()]); } catch (_) { return { outcome: 'unknown' }; }
   if (!ok200(g)) return { outcome: 'unknown' };

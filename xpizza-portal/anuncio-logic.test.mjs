@@ -191,7 +191,7 @@ test('hidden days are a COUNT, never an amount: the booking view carries no refu
   await produce(w.raw, 'tb_centro', at('2027-03-11', 4.5));   // closes 9–10 Mar under the minimum: hidden
   w.clock.now = at('2027-03-11', 12);
   const v = AL.bookingsView((await w.api.marketing()).body, w.clock.now);
-  assert.deepEqual(v, [{ id: k.id, week: W, status: 'active', price_cents: 45000, cancel_deadline: AM.cancelDeadline(W), hidden_count: 2, cancellable: false }],
+  assert.deepEqual(v, [{ id: k.id, week: W, status: 'active', price_cents: 45000, cancel_deadline: AM.cancelDeadline(W), hidden_count: 2, cancellable: false, free: false, comp_quarter: null }],
     'the booking view carries no refund amount — the price as booked, the hidden days as a count');
 });
 
