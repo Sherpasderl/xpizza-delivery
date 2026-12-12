@@ -201,6 +201,16 @@ function crashAt(db, re) {
     assert.deepStrictEqual(retry.body, { error: 'already_cancelled' }, 'the retry answers today\'s 409');
     assert.deepStrictEqual(slot(db), { ...slot(db), rid: 'zt_uno', booking_id: ID('x') }, `🔴 FW-CANCEL-RID: zt_uno's slot survives ${JSON.stringify(slot(db))}`);   // kills_with: fw-cancel-any-rid
   });
+  await cell('FW-REPAIR-CAPPED (Codex #811 #1): a claim+slot orphan whose repair the cap refuses is RELEASED past the age gate (never pending forever)', async (L) => {
+    const db = await freeWorld(); const W3 = 'W2026-12-21';
+    await book(crashAt(db, /^anuncio_bookings\//), { week: W1, free: true, booking_id: ID('w') });
+    assert.ok(claim(db) && slot(db) && rec(db, ID('w')) === null, 'premise: claim + slot, no record');
+    for (const [w, c] of [[W2, 'y'], [W3, 'z']]) assert.strictEqual((await book(db, { week: w, booking_id: ID(c) })).status, 200, `premise: paid ${w}`);
+    const r = await weeks(db, T0 + 3 * MIN);
+    assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual([claim(db), slot(db), weekRow(r, W1).free], [null, null, 'available'], `🔴 FW-REPAIR-CAPPED: ${JSON.stringify([claim(db), slot(db), weekRow(r, W1)])}`);   // kills_with: fw-discover-null-cap
+    assert.deepStrictEqual(rec(db, ID('w')) && [rec(db, ID('w')).void, rec(db, ID('w')).free], [true, true], 'the release leaves a void record (the attempt is answered attempt_released)');
+  });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`anuncio-free-week: OK (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });

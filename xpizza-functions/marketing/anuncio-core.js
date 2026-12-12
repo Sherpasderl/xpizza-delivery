@@ -150,6 +150,8 @@ async function completeFree(db, rid, id, c, t, cap) {
   const record = freeRecord(rid, id, c);
   return outcome(await writeRecord(db, rid, id, record, t), id, record, t, cap);
 }
+// the cap refusal (today's body) — ONE builder for every caller: a refusal is never null (Codex #811 #1: discovery's aged release keys on it)
+const capReplyAt = (t) => (all) => reply(409, { error: 'cap_reached', next_week: AM.nextCapWeek(all, t) });
 // a record write's answer (shared by the resumes)
 function outcome(w, id, record, t, cap) {
   if (w.why === 'write' && w.committed) return { ok: true, booking: { id, ...record, status: AM.bookingStatus(record, t) } };
@@ -227,7 +229,7 @@ async function getAnuncioWeeksCore(deps, req) {
   const entP = freeWeekEntitlement(db, rid, t).catch(() => null);
   // this branch's orphans (a crashed or failed cleanup, a crashed free attempt) are reconciled here — durably, never shown as «mine» (P1-2)
   try {
-    if (await discover(db, rid, t, weeks, slots, mine, claims, () => null)) [mine, claims] = await Promise.all([val(db, bookingsPath(rid)), val(db, claimsPath(rid))]);
+    if (await discover(db, rid, t, weeks, slots, mine, claims, capReplyAt(t))) [mine, claims] = await Promise.all([val(db, bookingsPath(rid)), val(db, claimsPath(rid))]);
   } catch (_) { return UNAVAILABLE(); }
   const ent = await entP;
   // r4 §3: each week's quarter and its free state — used (a live free booking holds the quarter), pending (a claim mid-repair), unknown
@@ -267,7 +269,7 @@ async function anuncioBookCore(deps, req) {
   if (on.fail) return on.fail;
   const t = now();
   if (!AM.isBookable(body.week, t)) return reply(400, { error: 'bad_request', field: 'week', reason: 'not_bookable' });
-  const capped = (all) => reply(409, { error: 'cap_reached', next_week: AM.nextCapWeek(all, t) });
+  const capped = capReplyAt(t);
   const tagged = (r, free) => (wantFree || free ? { ...r, body: { ...r.body, free } } : r);   // `free` only on free requests / free stored intent
   if (body.booking_id !== undefined) {
     const same = await sameAttempt(db, body.rid, body.booking_id, body.week, t, on.cfg, a.ctx.uid, capped, wantFree);

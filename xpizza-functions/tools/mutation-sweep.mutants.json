@@ -57172,5 +57172,18 @@
    "marketing/anuncio-free-week.test.js"
   ],
   "kills_with": "🔴 FW-CANCEL-RID"
+ },
+ {
+  "id": "fw-discover-null-cap",
+  "slice": "anuncio-free-week",
+  "label": "getAnuncioWeeks discovery gets a null cap refusal",
+  "file": "marketing/anuncio-core.js",
+  "from": "claims, capReplyAt(t)))",
+  "to": "claims, () => null))",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-REPAIR-CAPPED"
  }
 ]
