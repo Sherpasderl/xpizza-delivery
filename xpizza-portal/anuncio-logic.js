@@ -226,6 +226,11 @@ export function weekRange(week) {
   const left = same ? `Lun${NB}${w.mon.getUTCDate()}` : `Lun${NB}${w.mon.getUTCDate()}${NB}${MON3[w.mon.getUTCMonth()]}`;
   return `${left} – Dom${NB}${w.sun.getUTCDate()}${NB}${MON3[w.sun.getUTCMonth()]}`;
 }
+// the week's Monday with its month: «18 ene» (the approved cap string's {fecha}: «Podés reservar desde la semana del {fecha}, si sigue libre.»)
+export function weekStart(week) {
+  const w = weekDays(week); if (!w) return null;
+  return `${w.mon.getUTCDate()}${NB}${MON3[w.mon.getUTCMonth()]}`;
+}
 // «del 21 al 27 dic» · «del 28 dic al 3 ene» (the confirm title «Reservar la semana …», the toast «Semana … reservada»)
 export function weekSpan(week) {
   const w = weekDays(week); if (!w) return null;

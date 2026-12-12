@@ -226,6 +226,9 @@ test('words: the week as a range and as a span (same month / across months / acr
   assert.equal(AL.weekRange('W2026-11-30'), `Lun${N}30${N}nov – Dom${N}6${N}dic`);
   assert.equal(AL.weekSpan('W2026-12-21'), `del 21 al 27${N}dic`);
   assert.equal(AL.weekSpan('W2026-12-28'), `del 28${N}dic al 3${N}ene`);
+  assert.equal(AL.weekStart('W2027-01-18'), `18${N}ene`, 'the cap message\'s {fecha}: the Monday with its month (delta D5b «desde la semana del 18 ene»)');
+  assert.equal(AL.weekStart('W2026-12-28'), `28${N}dic`);
+  assert.equal(AL.weekStart('W2026-12-22'), null);
   assert.equal(AL.weekRange('bad'), null);
   assert.equal(AL.weekSpan('W2026-02-30'), null, 'not a real Monday');
   assert.equal(AL.weekRange('W2026-12-22'), null, 'a Tuesday is not a week id');
