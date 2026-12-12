@@ -590,7 +590,7 @@
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
   "ledger/anuncio-producer.js|runAnuncioProducer|once|{}": {
-   "count": 1,
+   "count": 2,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
   "ledger/anuncio-publication.js|val|once|{}": {
@@ -666,6 +666,10 @@
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
   "marketing/anuncio-core.js|val|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "marketing/anuncio-retention.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -1954,25 +1958,27 @@
    "index.js|exports.monitorAssignmentTimeout > index.js|releaseAndAlert"
   ],
   "ledger/anuncio-producer.js|runAnuncioProducer": [
-   "ledger/anuncio-producer.js|runAnuncioProducer"
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer"
   ],
   "ledger/anuncio-producer.js|val": [
-   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-producer.js|val",
-   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-producer.js|val",
-   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|val",
-   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|val"
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-producer.js|val",
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advanceRefund > ledger/anuncio-producer.js|val",
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|applyBind > ledger/anuncio-producer.js|val",
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-producer.js|val",
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|val",
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|val"
   ],
   "ledger/anuncio-publication.js|logBy": [
-   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|logBy",
-   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|logBy"
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|logBy",
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|logBy"
   ],
   "ledger/anuncio-publication.js|proposalFor": [
-   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor",
-   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor"
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor",
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor"
   ],
   "ledger/anuncio-publication.js|val": [
-   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|val",
-   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|val"
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|val",
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|val"
   ],
   "ledger/bundle-verify.js|val": [
    "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|moneyOf > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
@@ -1992,10 +1998,10 @@
    "payouts/pay-core.js|planBatch > payouts/pay-core.js|verifiedWeek > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val"
   ],
   "ledger/chain-range.js|val": [
-   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
-   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|val",
-   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
-   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|val",
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|val",
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
+   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|val",
    "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
    "payouts/dispute-core.js|disputePhotoStartCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
    "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
@@ -2076,15 +2082,30 @@
   "marketing/anuncio-core.js|val": [
    "index.js|exports.publishRatingAggregates > ratings/aggregate-producer.js|runAggregates > ratings/aggregate-producer.js|aggregateRestaurant > marketing/anuncio-core.js|recordAnuncioDays > marketing/anuncio-core.js|pauseInputs > marketing/anuncio-core.js|val",
    "index.js|exports.publishRatingAggregates > ratings/aggregate-producer.js|runAggregates > ratings/aggregate-producer.js|aggregateRestaurant > marketing/anuncio-core.js|recordAnuncioDays > marketing/anuncio-core.js|val",
+   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|completeFree > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|val",
+   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|discover > marketing/anuncio-core.js|completeFree > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|discover > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|eligibilityOf > marketing/anuncio-core.js|pauseInputs > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|eligibilityOf > marketing/anuncio-core.js|val",
+   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|sameAttempt > marketing/anuncio-core.js|completeFree > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|sameAttempt > marketing/anuncio-core.js|val",
+   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|sameAttempt > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|val",
+   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|val",
+   "marketing/anuncio-core.js|getAnuncioWeeksCore > marketing/anuncio-core.js|discover > marketing/anuncio-core.js|completeFree > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|getAnuncioWeeksCore > marketing/anuncio-core.js|discover > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|getAnuncioWeeksCore > marketing/anuncio-core.js|eligibilityOf > marketing/anuncio-core.js|pauseInputs > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|getAnuncioWeeksCore > marketing/anuncio-core.js|eligibilityOf > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|getAnuncioWeeksCore > marketing/anuncio-core.js|val"
+  ],
+  "marketing/anuncio-retention.js|val": [
+   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|completeFree > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|terminalOf > marketing/anuncio-retention.js|terminalIds > marketing/anuncio-retention.js|terminal > marketing/anuncio-retention.js|val",
+   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|discover > marketing/anuncio-core.js|completeFree > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|terminalOf > marketing/anuncio-retention.js|terminalIds > marketing/anuncio-retention.js|terminal > marketing/anuncio-retention.js|val",
+   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|sameAttempt > marketing/anuncio-core.js|completeFree > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|terminalOf > marketing/anuncio-retention.js|terminalIds > marketing/anuncio-retention.js|terminal > marketing/anuncio-retention.js|val",
+   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|sameAttempt > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|terminalOf > marketing/anuncio-retention.js|terminalIds > marketing/anuncio-retention.js|terminal > marketing/anuncio-retention.js|val",
+   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|terminalOf > marketing/anuncio-retention.js|terminalIds > marketing/anuncio-retention.js|terminal > marketing/anuncio-retention.js|val",
+   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|terminalOf > marketing/anuncio-retention.js|terminalIds > marketing/anuncio-retention.js|terminal > marketing/anuncio-retention.js|val",
+   "marketing/anuncio-core.js|getAnuncioWeeksCore > marketing/anuncio-core.js|discover > marketing/anuncio-core.js|completeFree > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|terminalOf > marketing/anuncio-retention.js|terminalIds > marketing/anuncio-retention.js|terminal > marketing/anuncio-retention.js|val"
   ],
   "marketing/audience-place.js|memberOf": [
    "index.js|exports.quoteOrder > marketing/audience-place.js|memberOf"

@@ -111,22 +111,36 @@ const orphanOf = (slot, rid, mine) => (isObj(slot) && slot.rid === rid && AM.BOO
   && (!isObj(mine) || mine[slot.booking_id] == null || isVoid(mine[slot.booking_id])) ? slot.booking_id : null);
 
 // the stored records of a branch, the room/cap rules on them (shared by every record write)
-const pruneOf = (all, t) => Object.entries(all).filter(([, b]) => isObj(b)).filter(([, b]) => { const st = AM.bookingStatus(b, t); return (st === 'ended' || st === 'cancelled') && Number.isSafeInteger(b.booked_at) && t - AM.weekBounds(b.week).end > AM.BOOKING_RETAIN_MS; }).map(([id]) => id);
-const fullOf = (all, t) => Object.values(all).filter((b) => isObj(b) && !isVoid(b)).length - pruneOf(all, t).filter((id) => !isVoid(all[id])).length >= AM.BOOKINGS_MAX;
+// RETENTION (anuncio-ledger r5 §3.5): a booking is pruned 26 weeks after its week ONLY when it is a WELL-FORMED record in a KNOWN-TERMINAL
+// state (marketing/anuncio-retention.js: cancelled + cleanup done, or reserved + decided + a final publication; no work item / source
+// hold) — anything else (a missing / unknown state, malformed fields, an undecided or unpublished booking) is NEVER pruned. A void record
+// keeps the previous rule. `terminal` = the known-terminal ids, read BEFORE the transaction (immutable facts).
+const wellFormed = (b) => isObj(b) && Number.isSafeInteger(b.v) && typeof b.rid === 'string' && b.rid.length > 0 && AM.WEEK_RE.test(String(b.week))
+  && Number.isSafeInteger(b.price_cents) && b.price_cents >= 0 && (b.state === 'reserved' || b.state === 'cancelled') && Number.isSafeInteger(b.booked_at);
+const oldEnough = (b, t) => AM.WEEK_RE.test(String(b.week)) && Number.isSafeInteger(b.booked_at) && t - AM.weekBounds(b.week).end > AM.BOOKING_RETAIN_MS;
+const candidatesOf = (all, t) => Object.entries(all).filter(([, b]) => isObj(b) && oldEnough(b, t)
+  && (isVoid(b) ? ['ended', 'cancelled'].includes(AM.bookingStatus(b, t)) : wellFormed(b))).map(([id]) => id);
+const pruneOf = (all, t, terminal) => candidatesOf(all, t).filter((id) => isVoid(all[id]) || terminal.has(id));
+async function terminalOf(db, rid, all, t) {
+  const ids = candidatesOf(all, t).filter((id) => !isVoid(all[id]));
+  return ids.length ? require('./anuncio-retention').terminalIds(db, rid, all, ids) : new Set();   // lazy: the ledger modules only when needed
+}
+const fullOf = (all, t, terminal) => Object.values(all).filter((b) => isObj(b) && !isVoid(b)).length - pruneOf(all, t, terminal).filter((id) => !isVoid(all[id])).length >= AM.BOOKINGS_MAX;
 // THE record: ONE transaction on the branch's WHOLE bookings node — create-only, the room and the cap decided on the current node, the
 // prune riding the same write → { why: 'write'|'already_booked'|'voided'|'too_many_bookings'|'cap_reached'|null, all, committed }
 async function writeRecord(db, rid, id, record, t) {
-  let d = null; let rec;
+  let d = null; let rec; let terminal;
+  try { const pre = await val(db, bookingsPath(rid)); terminal = await terminalOf(db, rid, isObj(pre) ? pre : {}, t); } catch (_) { return { why: null, all: null, committed: false }; }
   try {
     rec = await db.ref(bookingsPath(rid)).transaction((cur) => {
       d = { why: null, all: null };
       const all = isObj(cur) ? cur : {};
       if (all[id] != null) { d.why = isVoid(all[id]) ? 'voided' : 'already_booked'; return undefined; }
-      if (fullOf(all, t)) { d.why = 'too_many_bookings'; return undefined; }
+      if (fullOf(all, t, terminal)) { d.why = 'too_many_bookings'; return undefined; }
       if (AM.capProblem(all, record.week)) { d.why = 'cap_reached'; d.all = all; return undefined; }
       d.why = 'write';
       const next = { ...all, [id]: record };
-      for (const x of pruneOf(all, t)) delete next[x];
+      for (const x of pruneOf(all, t, terminal)) delete next[x];
       return next;
     });
   } catch (_) { rec = null; }
@@ -313,7 +327,9 @@ async function anuncioBookCore(deps, req) {
     if (c != null) return claimOk(c) && live(mineNow[c.booking_id]) ? tagged(reply(409, { error: 'free_week_used', quarter: q }), true) : UNAVAILABLE();
   }
   const orphan = orphanOf(slotNow, body.rid, mineNow);
-  const refusal = fullOf(mineNow, t) ? reply(409, { error: 'too_many_bookings' }) : AM.capProblem(mineNow, body.week) ? capped(mineNow) : null;
+  let terminalNow;
+  try { terminalNow = await terminalOf(db, body.rid, mineNow, t); } catch (_) { return UNAVAILABLE(); }
+  const refusal = fullOf(mineNow, t, terminalNow) ? reply(409, { error: 'too_many_bookings' }) : AM.capProblem(mineNow, body.week) ? capped(mineNow) : null;
   if (orphan && slotNow.free !== true && (refusal || isVoid(mineNow[orphan]))) {
     try { await releaseOrphan(db, body.rid, body.week, orphan, t); } catch (_) { return UNAVAILABLE(); }
   }

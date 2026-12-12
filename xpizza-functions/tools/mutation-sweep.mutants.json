@@ -58017,5 +58017,70 @@
    "tools/payout-anuncio-core.test.js"
   ],
   "kills_with": "🔴 BW-BIND: decided + posted"
+ },
+ {
+  "id": "rt-never-prune",
+  "slice": "anuncio-retention",
+  "label": "a terminal booking is never pruned",
+  "file": "marketing/anuncio-core.js",
+  "from": "filter((id) => isVoid(all[id]) || terminal.has(id));",
+  "to": "filter((id) => isVoid(all[id]));",
+  "command": [
+   "node",
+   "ledger/anuncio-retention.test.js"
+  ],
+  "kills_with": "🔴 RT-POSTED"
+ },
+ {
+  "id": "rt-any-shape",
+  "slice": "anuncio-retention",
+  "label": "a stateless record is a candidate",
+  "file": "marketing/anuncio-core.js",
+  "from": " && (b.state === 'reserved' || b.state === 'cancelled') && Number.isSafeInteger(b.booked_at);",
+  "to": " && Number.isSafeInteger(b.booked_at);",
+  "command": [
+   "node",
+   "ledger/anuncio-retention.test.js"
+  ],
+  "kills_with": "🔴 RT-STATELESS"
+ },
+ {
+  "id": "rt-ignore-work",
+  "slice": "anuncio-retention",
+  "label": "an open work item does not keep a booking",
+  "file": "marketing/anuncio-retention.js",
+  "from": "  if (work !== null || hold !== null) return false;",
+  "to": "  if (hold !== null) return false;",
+  "command": [
+   "node",
+   "ledger/anuncio-retention.test.js"
+  ],
+  "kills_with": "🔴 RT-HOLD"
+ },
+ {
+  "id": "rt-no-op-check",
+  "slice": "anuncio-retention",
+  "label": "an undecided booking counts as terminal",
+  "file": "marketing/anuncio-retention.js",
+  "from": "  return (await val(db, `${OPS.NODE}/${idOf(D.CHARGE_FAMILY, id)}`)) !== null;",
+  "to": "  return true;",
+  "command": [
+   "node",
+   "ledger/anuncio-retention.test.js"
+  ],
+  "kills_with": "🔴 RT-UNDECIDED"
+ },
+ {
+  "id": "rt-cancel-kept",
+  "slice": "anuncio-retention",
+  "label": "a cleaned-up cancellation is never terminal",
+  "file": "marketing/anuncio-retention.js",
+  "from": "    return !names(slot, id) && !names(claim, id);",
+  "to": "    return false;",
+  "command": [
+   "node",
+   "ledger/anuncio-retention.test.js"
+  ],
+  "kills_with": "🔴 RT-CANCEL12"
  }
 ]
