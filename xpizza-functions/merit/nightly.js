@@ -23,6 +23,7 @@ const S = require('../stats/stats-store');
 const { loadSchedule } = require('../schedule/load-schedule');
 const { hnDateISO } = require('../lib/hn-date');
 const { codeOf } = require('./log-code');
+const { rewardsOf, sameRewards } = require('./rewards');
 
 const HN_OFFSET_MS = 6 * 3600 * 1000;
 const LEASE_PATH = 'merit/run_lease';
@@ -113,10 +114,11 @@ async function runMeritNightly({ rtdb, fs, nowMs, listRestaurants, getIdentity, 
         await rtdb.ref(`merit_mtd/${rid}`).set({ month: today.slice(0, 7), through: addDays(today, -1), facts: JSON.parse(JSON.stringify(live)), config_version: cfg.version, computed_at: nowMs });
         mtd += 1;
       } catch (e) { log.warn('merit_mtd_failed', JSON.stringify({ rid, code: codeOf(e) })); }
+      let body = null; const seen = {};   // body null ⇒ the doc is KEPT (skipped); its rewards are still recomputed below (expiry)
       try {
         const onb = (await rtdb.ref(`restaurants/${rid}/identity/onboarded_at`).once('value')).val();
+        seen.onb = onb;
         const eligibleP = typeof onb === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(onb) && onb <= P;
-        let body;
         if (!eligibleP) body = { month: Pm, config_version: cfg.version };   // a successful computation with no level
         else {
           const f = await inputs({ rtdb, fs, getIdentity }, rid, P, nextMonthStart(P), { strict: true, month: Pm });   // throws unavailable ⇒ SKIP
@@ -126,16 +128,30 @@ async function runMeritNightly({ rtdb, fs, nowMs, listRestaurants, getIdentity, 
             body = { month: Pm, level: ev.level, objectives: ev.objectives.map((o) => ({ id: o.id, value: o.value, met: o.status === 'met' })), config_version: cfg.version };
           }
         }
-        let wrote = false;
-        await rtdb.ref(`merit/current/${rid}`).transaction((cur) => {
-          const { rev, as_of, ...stored } = isObj(cur) ? cur : {};   // eslint-disable-line no-unused-vars
-          if (isObj(cur) && same(stored, body)) { wrote = false; return cur; }   // unchanged: no write
-          wrote = true; return { ...body, rev: (isObj(cur) && versionOk(cur.rev) ? cur.rev : 0) + 1, as_of: nowMs };
-        }, undefined, false);
-        if (wrote) published.push(rid);
       } catch (e) {
         skipped.push(rid);
         log.warn('merit_input_unavailable', JSON.stringify({ rid, code: codeOf(e), input: e && e.input ? e.input : null }));
+      }
+      // PLAN-merit-rewards-r4 §1: the doc and its DISPLAY projection merit_rewards/{rid} change in ONE multi-path update (never one
+      // without the other). The run lease makes this the one serialized writer, so a read-then-update is linear. Every rid is
+      // recomputed every night from the doc it keeps (a skipped rid too: its level expires at the window ⇒ the node is removed),
+      // with the run's ONE config snapshot. Unchanged ⇒ no write.
+      if (!('onb' in seen)) continue;   // the go-live date is unreadable: nothing is recomputed, the doc and its rewards are KEPT
+      try {
+        const [curS, rewS] = await Promise.all([rtdb.ref(`merit/current/${rid}`).once('value'), rtdb.ref(`merit_rewards/${rid}`).once('value')]);
+        const cur = curS.val(); const rewCur = rewS.val(); const { onb } = seen;
+        const u = {}; let doc = isObj(cur) ? cur : null;
+        if (body) {
+          const { rev, as_of, ...stored } = doc || {};   // eslint-disable-line no-unused-vars
+          if (!(doc && same(stored, body))) { doc = { ...body, rev: (doc && versionOk(doc.rev) ? doc.rev : 0) + 1, as_of: nowMs }; u[`merit/current/${rid}`] = doc; }
+        }
+        const rew = doc ? rewardsOf({ doc, onb, today, cfg, nowMs }) : null;
+        if (!sameRewards(rewCur, rew)) u[`merit_rewards/${rid}`] = rew;
+        if (Object.keys(u).length) await rtdb.ref().update(u);
+        if (u[`merit/current/${rid}`]) published.push(rid);
+      } catch (e) {
+        if (!skipped.includes(rid)) skipped.push(rid);
+        log.warn('merit_publish_failed', JSON.stringify({ rid, code: codeOf(e) }));
       }
     }
     return { config_version: cfg.version, mtd, published, skipped };

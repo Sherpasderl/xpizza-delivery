@@ -287,6 +287,7 @@
     "test:review-attest": "node tools/emulator-run.js --only database --project demo-xpizza \"node test/review-attest.emulator.test.js\"",
     "test:cancel-park": "node tools/emulator-run.js --only database --project demo-xpizza \"node test/cancel-park.emulator.test.js\"",
     "test:snapshot-v2-persistence": "node tools/emulator-run.js --only database --project demo-xpizza \"node test/snapshot-v2-persistence.emulator.test.js\"",
+    "test:merit-rules": "npm run sync:rules && node tools/emulator-run.js --only database --project demo-xpizza-merit-rules \"node test/merit-rewards-rules.emulator.test.js\"",
     "test:merit": "node tools/emulator-run.js --only database --project demo-xpizza \"node test/merit.emulator.test.js\""
   }
 }

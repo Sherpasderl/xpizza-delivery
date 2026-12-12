@@ -1,7 +1,7 @@
 'use strict';
 // MERIT (PLAN-5f-merit-rebase r4 §A / r5) — three static pins over the WHOLE tree:
 //   MR-ONE-WRITER  merit/current and merit/run_lease are WRITTEN only by merit/nightly.js (the one serialized writer); merit/level-read.js
-//                  only reads merit/current; anything else naming them is a test.
+//                  only reads merit/current; merit_rewards (r4 §1) is written only by the nightly; anything else naming them is a test.
 //   MR-SCHED-PIN   meritNightly's options from source: 05:30 HN, maxInstances 1, concurrency 1, retryCount 0, timeoutSeconds × 1000 < the
 //                  run lease TTL, and 05:30 ≥ each producer's start + its timeoutSeconds (rollupDailyStats, publishRatingAggregates).
 //   TODO-3A-PRODUCER (advisor 11-23, condition 2) the hand-seeded month-ratings input — RETIRED in the merit group (M0): 3a's producer
@@ -23,12 +23,14 @@ function walk(d, out = []) {
   return out;
 }
 const FILES = walk(ROOT).map((p) => [path.relative(ROOT, p), fs.readFileSync(p, 'utf8')]);
-const isTest = (rel) => /\.test\.m?js$|(^|\/)test\/|\.guard\.test\.js$/.test(rel);
+const isTest = (rel) => /\.test\.m?js$|(^|\/)test\/|\.guard\.test\.js$|tools\/mutation-sweep\.mutants\.json$/.test(rel);   // + the mutant catalogue (test infra)
 
 // ── MR-ONE-WRITER ──
-for (const key of ['merit/current', 'merit/run_lease', 'LEASE_PATH']) {
-  const sites = FILES.filter(([rel, src]) => src.includes(key) && !isTest(rel)).map(([rel]) => rel).sort();
-  const allowed = key === 'merit/current' ? ['xpizza-functions/merit/level-read.js', 'xpizza-functions/merit/nightly.js'] : ['xpizza-functions/merit/nightly.js'];
+for (const key of ['merit/current', 'merit/run_lease', 'LEASE_PATH', 'merit_rewards']) {
+  const sites = FILES.filter(([rel, src]) => src.includes(key) && !isTest(rel) && rel !== 'xpizza-functions/database.rules.json').map(([rel]) => rel).sort();   // not the gitignored sync:rules copy of the canonical rules
+  const allowed = key === 'merit/current' ? ['xpizza-functions/merit/level-read.js', 'xpizza-functions/merit/nightly.js']
+    : key === 'merit_rewards' ? ['xpizza-functions/merit/nightly.js', 'xpizza-functions/merit/rewards.js', 'xpizza-reference/database.rules.json']   // r4 §1: the nightly writes it; rewards.js documents its shape; the rules grant Central's read, no client write (test:merit-rules)
+    : ['xpizza-functions/merit/nightly.js'];
   assert.deepStrictEqual(sites, allowed, `🔴 MR-ONE-WRITER: ${key} is named outside its owners: ${sites.join(', ')}`);
 }
 const readSrc = fs.readFileSync(path.join(__dirname, 'level-read.js'), 'utf8');

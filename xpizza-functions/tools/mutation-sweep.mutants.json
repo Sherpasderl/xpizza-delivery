@@ -56691,5 +56691,57 @@
    "branches/branch-store.test.js"
   ],
   "kills_with": "🔴 GL-6: a resumed activate_brand"
+ },
+ {
+  "id": "rw-benefits-ascenso",
+  "slice": "merit-rewards",
+  "label": "the rewards take the ASCENSO benefits whatever the level",
+  "file": "merit/rewards.js",
+  "from": "  const b = cfg.benefits[level];",
+  "to": "  const b = cfg.benefits.ascenso;",
+  "command": [
+   "node",
+   "merit/merit-flow.test.js"
+  ],
+  "kills_with": "🔴 RW-PUBLISH"
+ },
+ {
+  "id": "rw-two-writes",
+  "slice": "merit-rewards",
+  "label": "the doc and its rewards are written in TWO updates",
+  "file": "merit/nightly.js",
+  "from": "        if (Object.keys(u).length) await rtdb.ref().update(u);",
+  "to": "        for (const [k, v] of Object.entries(u)) await rtdb.ref().update({ [k]: v });",
+  "command": [
+   "node",
+   "merit/merit-flow.test.js"
+  ],
+  "kills_with": "🔴 RW-PUBLISH"
+ },
+ {
+  "id": "rw-always-write",
+  "slice": "merit-rewards",
+  "label": "the rewards are rewritten every night (computed_at moves)",
+  "file": "merit/nightly.js",
+  "from": "        if (!sameRewards(rewCur, rew)) u[`merit_rewards/${rid}`] = rew;",
+  "to": "        u[`merit_rewards/${rid}`] = rew;",
+  "command": [
+   "node",
+   "merit/merit-flow.test.js"
+  ],
+  "kills_with": "🔴 RW-SAME"
+ },
+ {
+  "id": "rw-skip-no-rewards",
+  "slice": "merit-rewards",
+  "label": "a skipped rid keeps its rewards (no expiry recompute)",
+  "file": "merit/nightly.js",
+  "from": "        const rew = doc ? rewardsOf({ doc, onb, today, cfg, nowMs }) : null;",
+  "to": "        const rew = !body ? rewCur : doc ? rewardsOf({ doc, onb, today, cfg, nowMs }) : null;",
+  "command": [
+   "node",
+   "merit/merit-flow.test.js"
+  ],
+  "kills_with": "🔴 RW-EXPIRY"
  }
 ]

@@ -208,6 +208,7 @@
     "rating_buckets": { ".read": false, ".write": false },
     "stats_buckets": { ".read": false, ".write": false },
     "stats_agg": { ".read": false, ".write": false },
+    "merit_rewards": { ".read": "auth != null && auth.token.handheld !== true && root.child('dispatchers').child(auth.uid).exists()", ".write": false },
     "support_tickets": { ".read": false, ".write": false },
     "support_ticket_counts": { ".read": false, ".write": false },
     "ratings_redact_pending": { ".read": false, ".write": false, ".indexOn": ["at", "last_attempt"] },

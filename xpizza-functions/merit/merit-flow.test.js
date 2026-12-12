@@ -176,6 +176,47 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
       listRestaurants: async () => { w2.rtdb.set(N.LEASE_PATH, FOREIGN); return [RID]; } });   // a newer holder took the lease mid-run
     assert.deepStrictEqual(w2.rtdb.get(N.LEASE_PATH), FOREIGN, '🔴 MR-LEASE: a run never releases a lease it no longer holds');
   });
+  // ── RW (PLAN-merit-rewards-r4 §1): merit_rewards/{rid} — the DISPLAY projection, written by the nightly with merit/current ──
+  const SEED = require('../test/_merit-seed');
+  const rew = (w) => w.rtdb.get(`merit_rewards/${RID}`) ?? null;
+  const setCfg = async (w, cfg) => { const r = await require('./config-admin').setMeritConfigCore({ db: w.rtdb, verifyIdToken: async () => ({ uid: 'uAdmin' }) }, { method: 'POST', body: { expected_version: cfg.version - 1, config: cfg }, get: () => 'Bearer a' }); assert.strictEqual(r.status, 200, JSON.stringify(r.body)); };
+  await cell('RW-PUBLISH: the published level\'s rewards = its config benefits, stamped with the doc rev, the run\'s config snapshot and clock — in ONE update with merit/current', async (L) => {
+    const w = await world(); const ups = [];
+    const spy = { ref: (p) => { const r = w.rtdb.ref(p); return { ...r, update: async (m) => { ups.push(Object.keys(m).map((k) => (p ? `${p}/${k}` : k)).sort()); return r.update(m); } }; }, get: w.rtdb.get };
+    await N.runMeritNightly({ rtdb: spy, fs: w.fs, nowMs: DEC2, listRestaurants: async () => [RID], log: { warn() {}, info() {}, log() {} } });
+    assert.deepStrictEqual(rew(w), { level: 'cumbre', month: '2026-11', ...SEED.APPROVED.benefits.cumbre, source_rev: 1, config_version: 1, computed_at: DEC2 }, `🔴 RW-PUBLISH: ${JSON.stringify(rew(w))}`);   // kills_with: rw-benefits-ascenso
+    assert.ok(ups.some((ks) => ks.includes(`merit/current/${RID}`) && ks.includes(`merit_rewards/${RID}`)), `🔴 RW-PUBLISH: the doc and its rewards in ONE multi-path update ${JSON.stringify(ups)}`);   // kills_with: rw-two-writes
+  });
+  await cell('RW-ATOMIC: an interrupted publish writes NEITHER the doc nor its rewards; the next run writes both', async (L) => {
+    const w = await world(); let boom = true;
+    const flaky = { ref: (p) => { const r = w.rtdb.ref(p); return { ...r, update: async (m) => { if (boom && Object.keys(m).some((k) => /merit_rewards|merit\/current/.test(`${p}/${k}`))) { boom = false; throw new Error('crash'); } return r.update(m); } }; }, get: w.rtdb.get };
+    await N.runMeritNightly({ rtdb: flaky, fs: w.fs, nowMs: DEC2, listRestaurants: async () => [RID], log: { warn() {}, info() {}, log() {} } });
+    assert.deepStrictEqual([doc(w), rew(w)], [null, null], '🔴 RW-ATOMIC: neither written');
+    await nightly(w, DEC3);
+    assert.deepStrictEqual([doc(w).level, rew(w).level], ['cumbre', 'cumbre'], '🔴 RW-ATOMIC: the next run writes both');
+  });
+  await cell('RW-SAME + RW-CONFIG: an unchanged night writes no rewards (computed_at kept); a benefits change lands as a REWARDS-ONLY update on the next run', async (L) => {
+    const w = await world(); await nightly(w, DEC2); const r1 = rew(w); const d1 = doc(w);
+    await nightly(w, DEC3);
+    assert.deepStrictEqual(rew(w), r1, '🔴 RW-SAME: no rewards write on an unchanged night');   // kills_with: rw-always-write
+    await setCfg(w, { ...SEED.APPROVED, version: 2, benefits: { ...SEED.APPROVED.benefits, cumbre: { ...SEED.APPROVED.benefits.cumbre, badge: false } } });
+    const D4 = hn(2026, 12, 4, 5, 30); await nightly(w, D4);
+    assert.deepStrictEqual([rew(w).badge, rew(w).config_version, rew(w).computed_at, rew(w).source_rev], [false, 2, D4, doc(w).rev], '🔴 RW-CONFIG: the new config reaches the rewards');
+  });
+  await cell('RW-EXPIRY: a SKIPPED rid is recomputed from its kept doc — at the 2-month window its level expires and the node is REMOVED', async (L) => {
+    const w = await world(); await nightly(w, DEC2); assert.strictEqual(rew(w).level, 'cumbre', 'premise');
+    const FEB2 = hn(2027, 2, 2, 5, 30); const r = await nightly(w, FEB2);   // January's inputs are not complete ⇒ SKIP; November is now 3 months back
+    assert.deepStrictEqual([r.skipped, doc(w).month], [[RID], '2026-11'], 'premise: skipped, the November doc kept');
+    assert.strictEqual(rew(w), null, '🔴 RW-EXPIRY: the expired level\'s rewards node is removed');   // kills_with: rw-skip-no-rewards
+  });
+  await cell('RW-NONE: no level (onboarded after November) ⇒ no node; an unreadable config ⇒ the run writes NO rewards (the node is kept)', async (L) => {
+    const w = await world({ onboardedAt: '2026-11-15' }); await nightly(w, DEC2);
+    assert.strictEqual(rew(w), null, '🔴 RW-NONE: no level ⇒ no node');
+    const w2 = await world(); await nightly(w2, DEC2); const r1 = rew(w2);
+    w2.rtdb.set('platform_config/merit', { broken: true });
+    assert.strictEqual((await nightly(w2, DEC3)).skipped, 'config_unavailable', 'premise');
+    assert.deepStrictEqual(rew(w2), r1, '🔴 RW-NONE: config unknown ⇒ the node keeps its last value');
+  });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`merit-flow: OK (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });
