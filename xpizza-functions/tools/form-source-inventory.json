@@ -316,6 +316,7 @@
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
     "xpizza-functions/ledger/alloc-lines.test.js",
+    "xpizza-functions/ledger/anuncio-decision.test.js",
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
@@ -857,6 +858,7 @@
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
     "xpizza-functions/ledger/alloc-lines.test.js",
+    "xpizza-functions/ledger/anuncio-decision.test.js",
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
@@ -1450,6 +1452,7 @@
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
     "xpizza-functions/ledger/alloc-lines.test.js",
+    "xpizza-functions/ledger/anuncio-decision.test.js",
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
@@ -1988,6 +1991,7 @@
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
     "xpizza-functions/ledger/alloc-lines.test.js",
+    "xpizza-functions/ledger/anuncio-decision.test.js",
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
@@ -2868,6 +2872,7 @@
   "xpizza-functions/directory/directory-deps.js",
   "xpizza-functions/directory/directory-endpoint.js",
   "xpizza-functions/index.js",
+  "xpizza-functions/ledger/anuncio-decision.js",
   "xpizza-functions/marketing/anuncio-core.js",
   "xpizza-functions/marketing/anuncio-model.js",
   "xpizza-functions/marketing/offers-core.js",
@@ -2885,6 +2890,7 @@
   "xpizza-functions/portal/sherpa-settings-core.js",
   "xpizza-functions/ratings/aggregate-producer.js",
   "xpizza-functions/seed-kitchen-staff.mjs",
+  "xpizza-functions/test/_anuncio-free-world.js",
   "xpizza-functions/test/_anuncio-world.js",
   "xpizza-functions/test/_audience-seed.js",
   "xpizza-functions/test/_c2b-fixture.js",
@@ -3597,6 +3603,7 @@
   "merit/level-read.js",
   "merit/levels.js",
   "merit/log-code.js",
+  "merit/months.js",
   "merit/nightly.js",
   "merit/paused.js",
   "merit/rewards-serve.js",
@@ -9300,6 +9307,10 @@
    "lifts": []
   },
   "merit/log-code.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "merit/months.js": {
    "pins": [],
    "lifts": []
   },

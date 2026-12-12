@@ -57068,5 +57068,96 @@
    "marketing/anuncio-free-week.test.js"
   ],
   "kills_with": "🔴 FW-REPLAY-INTENT: paid retry"
+ },
+ {
+  "id": "ad-split-floor",
+  "slice": "anuncio-decision",
+  "label": "net floors instead of half-up",
+  "file": "ledger/anuncio-decision.js",
+  "from": "const halfUp = (a, b) => Math.floor((2 * a + b) / (2 * b));",
+  "to": "const halfUp = (a, b) => Math.floor(a / b);",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-SPLIT: half-up"
+ },
+ {
+  "id": "ad-off-charges",
+  "slice": "anuncio-decision",
+  "label": "an off moment still charges",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  if (verdict === 'off') return { decision: { ...base, kind: 'waived_switch_off', gross_cents: 0, net_cents: 0, isv_cents: 0 } };\n  if (verdict !== 'on') return { hold: 'switch_unprovable' };",
+  "to": "  if (verdict === 'unprovable') return { hold: 'switch_unprovable' };",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-OFF"
+ },
+ {
+  "id": "ad-unprov-charges",
+  "slice": "anuncio-decision",
+  "label": "an unprovable week charges",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  if (verdict !== 'on') return { hold: 'switch_unprovable' };",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-UNPROV"
+ },
+ {
+  "id": "ad-comp-no-claim",
+  "slice": "anuncio-decision",
+  "label": "a comp needs no claim",
+  "file": "ledger/anuncio-decision.js",
+  "from": "&& isObj(claim) && claim.booking_id === id && claim.week === b.week;",
+  "to": ";",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-COMP-BAD: no claim"
+ },
+ {
+  "id": "ad-open-week",
+  "slice": "anuncio-decision",
+  "label": "an open week is decided",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  if (!(Number.isSafeInteger(now) && end <= now)) throw",
+  "to": "  if (false) throw",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-NONE: an open week"
+ },
+ {
+  "id": "ad-op-unchecked",
+  "slice": "anuncio-decision",
+  "label": "an op is built from an unchecked decision",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  if (!decisionOk(d) || !postedOk(p)) return null;\n  const detail",
+  "to": "  if (!postedOk(p)) return null;\n  const detail",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-OP: a tampered split"
+ },
+ {
+  "id": "ad-refund-zero",
+  "slice": "anuncio-decision",
+  "label": "a zero kind can be refunded",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  if (!decisionOk(d) || d.kind !== 'charge' || !postedOk(p)) return null;",
+  "to": "  if (!decisionOk(d) || !postedOk(p)) return null;",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-REFUND: only a charge"
  }
 ]
