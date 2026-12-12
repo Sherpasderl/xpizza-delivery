@@ -57939,5 +57939,83 @@
    "ledger/anuncio-seal.test.js"
   ],
   "kills_with": "🔴 SA-REFUND: the NC"
+ },
+ {
+  "id": "bw-no-hold-check",
+  "slice": "anuncio-cli",
+  "label": "bind without a source hold",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  if (!isObj(hold)) throw refused(['no_source_hold']);\n  if (check)",
+  "to": "  if (check)",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 BW-REFUSE: another week"
+ },
+ {
+  "id": "bw-any-booking",
+  "slice": "anuncio-cli",
+  "label": "the bound booking is not checked",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  if (check) await check();",
+  "to": "  if (false) await check();",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 BW-REFUSE: an unknown booking"
+ },
+ {
+  "id": "bw-any-state",
+  "slice": "anuncio-cli",
+  "label": "a cancelled booking can be bound",
+  "file": "tools/payout-anuncio-core.js",
+  "from": " || b.week !== week || b.state !== 'reserved') throw refused(['booking_not_bindable']);",
+  "to": " || b.week !== week) throw refused(['booking_not_bindable']);",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 BW-REFUSE: a cancelled booking"
+ },
+ {
+  "id": "bw-no-write",
+  "slice": "anuncio-cli",
+  "label": "the bind resolution is never written",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "    res = 'written'; return { ...cur, resolution };",
+  "to": "    res = 'written'; return cur;",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 BW-BIND: the resolution"
+ },
+ {
+  "id": "bw-rebind",
+  "slice": "anuncio-cli",
+  "label": "a resolved hold is resolved again",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "    if (cur.resolution !== undefined) { res = 'resolved'; return cur; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 CW-CLOSE: a later bind"
+ },
+ {
+  "id": "bw-no-apply",
+  "slice": "anuncio-cli",
+  "label": "the producer ignores a bind",
+  "file": "ledger/anuncio-producer.js",
+  "from": "  if (!isObj(b) || b.kind !== 'bind' || hold.applied === true ||",
+  "to": "  if (true || hold.applied === true ||",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 BW-BIND: decided + posted"
  }
 ]

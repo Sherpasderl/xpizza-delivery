@@ -4,6 +4,9 @@
 //
 //   node tools/payout-anuncio.js waive <booking_id> --project xpizza-delivery --decision <ref> --reason <code>           ← plan only
 //   node tools/payout-anuncio.js waive <booking_id> --project xpizza-delivery --decision <ref> --reason <code> --apply
+//   node tools/payout-anuncio.js refund <booking_id> --project xpizza-delivery --decision <ref> --reason <code> [--apply]
+//   node tools/payout-anuncio.js bind-week <W2026-12-07> --booking <booking_id> --rid <rid> --project xpizza-delivery --decision <ref> --reason <code> [--apply]
+//   node tools/payout-anuncio.js close-week <W2026-12-07> --project xpizza-delivery --decision <ref> --reason <code> [--apply]
 //
 // Acts ONLY on an existing closed-week hold, through the producer's own create-once records (tools/payout-anuncio-core.js). The explicit
 // --project FIRST; then the arguments (pure), the VERIFIED owner (tools/payout-owners.json, a human account), and only then a client.

@@ -11,10 +11,15 @@
 //                         (ops.js does not verify links.original, so the CLI does), with no open item. Order: the repair item (create-only)
 //                         → the refund record (create-once; the FIRST wins) → the op (a pure function of decision + publication + record)
 //                         → the item deleted. A crash between is repaired by the producer (advanceRefund).
+//   bind-week <week> --booking <id> --rid <rid>   (§3.4) only on an UNRESOLVED source hold of that week, for a booking record that EXISTS,
+//                         names this week and is `reserved`: records the resolution on the hold; the producer then decides, publishes and
+//                         posts that booking normally (auto rules, closed week)
+//   close-week <week>     no money: records the resolution. A resolved hold is never re-resolved.
 // Apart from that repair item, the CLI never writes the work index (the producer's, fenced by its incarnation): the next producer run settles the item from the
 // committed records. Time is the SERVER's (tools/payout-payee-core.js serverClock).
 const D = require('../ledger/anuncio-decision');
 const AP = require('../ledger/anuncio-publication');
+const PR = require('../ledger/anuncio-producer');
 const AM = require('../marketing/anuncio-model');
 const OPS = require('../ledger/ops');
 const { idOf } = require('../ledger/projector');
@@ -26,14 +31,16 @@ const val = async (db, p) => (await db.ref(p).once('value')).val();
 const DECISION_RE = /^[A-Za-z0-9_-]{3,64}$/;   // the owner's decision reference (a ticket / note id): never free text
 const REASON_RE = /^[a-z][a-z0-9_]{2,39}$/;    // a reason CODE
 const refused = (codes) => Object.assign(new Error(`refused: ${codes.join(',')}`), { code: 'refused', codes });
-const COMMANDS = Object.freeze(['waive', 'refund']);
+const COMMANDS = Object.freeze(['waive', 'refund', 'bind-week', 'close-week']);
+const WEEK_COMMANDS = new Set(['bind-week', 'close-week']);
 
 // argv (without node + script) → { cmd, booking, decision, reason, apply } | { error: code }
 function parseArgs(argv) {
   const [cmd, target, ...rest] = argv;
   if (!COMMANDS.includes(cmd)) return { error: 'bad_command' };
-  if (!AM.BOOKING_ID_RE.test(String(target))) return { error: 'bad_booking' };
-  const known = new Set(['--project', '--decision', '--reason', '--apply']);
+  const weekCmd = WEEK_COMMANDS.has(cmd);
+  if (weekCmd ? !AM.WEEK_RE.test(String(target)) : !AM.BOOKING_ID_RE.test(String(target))) return { error: weekCmd ? 'bad_week' : 'bad_booking' };
+  const known = new Set(['--project', '--decision', '--reason', '--apply', ...(cmd === 'bind-week' ? ['--booking', '--rid'] : [])]);
   const v = {}; let apply = false;
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i]; const eq = a.indexOf('='); const name = eq > 0 ? a.slice(0, eq) : a;
@@ -46,6 +53,12 @@ function parseArgs(argv) {
   const str = (x) => (typeof x === 'string' ? x : '');   // absent ⇒ '' (never String(undefined), which fits both patterns)
   if (!DECISION_RE.test(str(v['--decision']))) return { error: 'needs_decision' };
   if (!REASON_RE.test(str(v['--reason']))) return { error: 'needs_reason' };
+  if (cmd === 'bind-week') {
+    if (!AM.BOOKING_ID_RE.test(str(v['--booking']))) return { error: 'needs_booking' };
+    if (!/^[a-z0-9_]{2,64}$/.test(str(v['--rid']))) return { error: 'needs_rid' };
+    return { cmd, week: target, booking: v['--booking'], rid: v['--rid'], decision: v['--decision'], reason: v['--reason'], apply };
+  }
+  if (weekCmd) return { cmd, week: target, decision: v['--decision'], reason: v['--reason'], apply };
   return { cmd, booking: target, decision: v['--decision'], reason: v['--reason'], apply };
 }
 
@@ -121,6 +134,29 @@ async function refund(db, id, { decision, reason, now }) {
   return { outcome: wrote && tx.committed ? 'written' : 'earlier', op: outcome };
 }
 
+/* a source-hold resolution (§3.4) → { outcome: 'written' } | throws refused(codes). bind ⇒ { kind: 'bind', booking_id, rid, … }; close ⇒
+   { kind: 'close', … }. The hold node keeps the producer's fields (its inc untouched); a resolved hold is never re-resolved. */
+async function resolveWeek(db, week, resolution, check) {
+  const hold = await val(db, `${PR.SRC}/${week}`);
+  if (!isObj(hold)) throw refused(['no_source_hold']);
+  if (check) await check();   // 'resolved' is decided ONCE, inside the transaction
+  let res = 'resolved';
+  await db.ref(`${PR.SRC}/${week}`).transaction((cur) => {
+    if (!isObj(cur)) { res = cur === null ? 'no_source_hold' : 'resolved'; return cur; }
+    if (cur.resolution !== undefined) { res = 'resolved'; return cur; }
+    res = 'written'; return { ...cur, resolution };
+  });
+  if (res !== 'written') throw refused([res]);
+  return { outcome: 'written' };
+}
+async function bindWeek(db, week, { booking, rid, decision, reason, now }) {
+  return resolveWeek(db, week, { kind: 'bind', booking_id: booking, rid, owner_decision_id: decision, reason, at: now }, async () => {
+    const b = D.bookingOf(booking, await val(db, `anuncio_bookings/${rid}/${booking}`));
+    if (!b || b.rid !== rid || b.week !== week || b.state !== 'reserved') throw refused(['booking_not_bindable']);
+  });
+}
+const closeWeek = (db, week, { decision, reason, now }) => resolveWeek(db, week, { kind: 'close', owner_decision_id: decision, reason, at: now }, null);
+
 // the CLI body, dependencies injected: arguments (pure) → the VERIFIED owner → only then a client. ⇒ the exit code
 async function runCli({ argv, resolvePrincipalInfo, getDb, serverNow = null, out = console.log, err = console.error, owners = undefined }) {
   const req = parseArgs(argv);
@@ -129,6 +165,17 @@ async function runCli({ argv, resolvePrincipalInfo, getDb, serverNow = null, out
   if (gate.refusal) { err(`payout-anuncio: REFUSED — ${gate.refusal}`); return 2; }
   const db = getDb();
   try {
+    if (WEEK_COMMANDS.has(req.cmd)) {
+      const hold = await val(db, `${PR.SRC}/${req.week}`);
+      out(`payout-anuncio ${req.cmd} ${req.apply ? 'APPLY' : 'DRY RUN'} — ${isObj(hold) ? (hold.resolution !== undefined ? 'already resolved' : 'an unresolved source hold') : 'no source hold'}`);
+      if (!isObj(hold) || hold.resolution !== undefined) { err(`payout-anuncio: REFUSED — ${isObj(hold) ? 'resolved' : 'no_source_hold'}`); return 1; }
+      if (!req.apply) { out('(dry run — nothing written; add --apply)'); return 0; }
+      const now = (serverNow || await serverClock(db))();
+      if (req.cmd === 'bind-week') await bindWeek(db, req.week, { booking: req.booking, rid: req.rid, decision: req.decision, reason: req.reason, now });
+      else await closeWeek(db, req.week, { decision: req.decision, reason: req.reason, now });
+      out('payout-anuncio: resolution recorded; the next producer run acts on it');
+      return 0;
+    }
     if (req.cmd === 'refund') {
       const p = await planRefund(db, req.booking);
       out(`payout-anuncio refund ${req.apply ? 'APPLY' : 'DRY RUN'} — a posted charge with its op${p.record ? ' (an earlier refund record stands: its op is re-posted)' : ''}`);
@@ -150,4 +197,4 @@ async function runCli({ argv, resolvePrincipalInfo, getDb, serverNow = null, out
   }
 }
 
-module.exports = { COMMANDS, parseArgs, planWaive, waive, planRefund, refund, runCli, statedProjectsOk };
+module.exports = { COMMANDS, parseArgs, planWaive, waive, planRefund, refund, bindWeek, closeWeek, runCli, statedProjectsOk };

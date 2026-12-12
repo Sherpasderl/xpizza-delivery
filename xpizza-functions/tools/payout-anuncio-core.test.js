@@ -14,6 +14,9 @@
 //   RF-RACE     two refunds at once with different decision ids ⇒ one record, one op
 //   RF-CRASH    a crash between the record and the op ⇒ the next producer run posts the op ONCE and closes the item
 //   RF-STRAY    a refund item with NO record (a crash before the record) ⇒ kept within the grace, dropped after it; never an op
+//   BW-REFUSE   bind-week only on an unresolved source hold, for a booking that EXISTS, names this week and is reserved
+//   BW-BIND     bind-week ⇒ the resolution recorded; the next producer run decides + publishes + posts that booking normally, once
+//   CW-CLOSE    close-week ⇒ the resolution recorded, no money, ever; a later bind is refused (resolved)
 //   WV-CLI      arguments, the owner gate before any client, a DRY RUN writes nothing, value-free output
 const assert = require('assert');
 const AM = require('../marketing/anuncio-model');
@@ -23,7 +26,7 @@ const AP = require('../ledger/anuncio-publication');
 const PR = require('../ledger/anuncio-producer');
 const { idOf } = require('../ledger/projector');
 const C = require('./payout-anuncio-core');
-const { bookedWorld } = require('../test/_anuncio-ledger-world');
+const { bookedWorld, RID } = require('../test/_anuncio-ledger-world');
 const { at } = require('../test/_anuncio-world');
 
 let n = 0; const fails = [];
@@ -189,6 +192,47 @@ async function held(kind) {
     assert.ok(w.db.getAt(`${AP.WORK}/${ID('p')}`), '🔴 RF-STRAY: kept within the grace (an approval may still be in flight)');   // kills_with: rf-stray-no-grace
     await run(w.db, RUN + 30 * H + PR.REFUND_GRACE_MS + 10 * 60e3, 'inv-3');   // past the grace AND the previous run's lease
     assert.deepStrictEqual([w.db.getAt(`${AP.WORK}/${ID('p')}`), w.db.getAt(`ledger/ops/${idOf('anuncio_refund', ID('p'))}`)], [null, null], '🔴 RF-STRAY: dropped after the grace, no op');   // kills_with: rf-stray-kept
+  });
+  // a source hold made by the REAL producer over a malformed slot (PR-SOURCE's anomaly), the real booking intact
+  async function sourceHeld() {
+    const w = await bookedWorld({ week: W1, id: ID('p'), bookAt: T0 });
+    w.db.setAt(`anuncio_slots/${W1}`, { rid: RID });
+    const r0 = await run(w.db, RUN, 'inv-1');
+    assert.deepStrictEqual(r0.weeks, [{ week: W1, result: 'source_hold' }], `premise: the source hold ${JSON.stringify(r0)}`);
+    return w;
+  }
+  const BW = (db, week, t, o = {}) => C.bindWeek(db, week, { booking: ID('p'), rid: RID, decision: 'tkt-b01', reason: 'owner_bind', now: t, ...o });
+  const CW = (db, week, t) => C.closeWeek(db, week, { decision: 'tkt-c01', reason: 'owner_close', now: t });
+  await cell('BW-REFUSE: only an unresolved source hold, a booking that exists, names the week and is reserved', async () => {
+    const ok = await bookedWorld({ week: W1, id: ID('p'), bookAt: T0 }); await run(ok.db, RUN, 'inv-1');
+    assert.deepStrictEqual(await refusedWith(BW(ok.db, W1, RUN + H)), ['no_source_hold'], 'no hold');
+    const w = await sourceHeld();
+    assert.deepStrictEqual(await refusedWith(BW(w.db, W1, RUN + H, { booking: ID('z') })), ['booking_not_bindable'], '🔴 BW-REFUSE: an unknown booking');   // kills_with: bw-any-booking
+    assert.deepStrictEqual(await refusedWith(BW(w.db, DL.nextWeek(W1), RUN + H)), ['no_source_hold'], '🔴 BW-REFUSE: another week — no hold is reported first');   // kills_with: bw-no-hold-check
+    const g = w.db.getAt(`anuncio_bookings/${RID}/${ID('p')}`);
+    w.db.setAt(`anuncio_bookings/${RID}/${ID('p')}/state`, 'cancelled');
+    assert.deepStrictEqual(await refusedWith(BW(w.db, W1, RUN + H)), ['booking_not_bindable'], '🔴 BW-REFUSE: a cancelled booking');   // kills_with: bw-any-state
+    w.db.setAt(`anuncio_bookings/${RID}/${ID('p')}`, g);
+    assert.ok(!w.db.getAt(`${PR.SRC}/${W1}`).resolution, 'nothing written');
+  });
+  await cell('BW-BIND: the resolution recorded; the next run decides + publishes + posts that booking once', async () => {
+    const w = await sourceHeld();
+    const r = await BW(w.db, W1, RUN + H).catch((e) => ({ error: e.codes }));
+    assert.deepStrictEqual([r.outcome, w.db.getAt(`${PR.SRC}/${W1}`).resolution], ['written', { kind: 'bind', booking_id: ID('p'), rid: RID, owner_decision_id: 'tkt-b01', reason: 'owner_bind', at: RUN + H }], `🔴 BW-BIND: the resolution ${JSON.stringify(r)}`);   // kills_with: bw-no-write
+    await run(w.db, RUN + 24 * H, 'inv-2');
+    const op = w.db.getAt(`ledger/ops/${idOf('anuncio_charge', ID('p'))}`);
+    assert.deepStrictEqual([op && op.detail.kind, op && op.detail.gross_cents, w.db.getAt(`${AP.WORK}/${ID('p')}`), w.db.getAt(`${PR.SRC}/${W1}`).applied], ['charge', 45000, null, true], `🔴 BW-BIND: decided + posted by the producer ${JSON.stringify(op)}`);   // kills_with: bw-no-apply
+    await run(w.db, RUN + 48 * H, 'inv-3');
+    assert.strictEqual(w.db.getAt(`${AP.WORK}/${ID('p')}`), null, 'once: no item re-created');
+    assert.deepStrictEqual(await refusedWith(BW(w.db, W1, RUN + 50 * H)), ['resolved'], 'a resolved hold is never re-bound');
+  });
+  await cell('CW-CLOSE: the resolution recorded, no money ever; a later bind is refused', async () => {
+    const w = await sourceHeld();
+    const r = await CW(w.db, W1, RUN + H).catch((e) => ({ error: e.codes }));
+    assert.deepStrictEqual([r.outcome, w.db.getAt(`${PR.SRC}/${W1}`).resolution], ['written', { kind: 'close', owner_decision_id: 'tkt-c01', reason: 'owner_close', at: RUN + H }], `🔴 CW-CLOSE: the resolution ${JSON.stringify(r)}`);   // kills_with: cw-no-write
+    await run(w.db, RUN + 24 * H, 'inv-2');
+    assert.deepStrictEqual([w.db.getAt(`${AP.WORK}/${ID('p')}`), w.db.getAt(`${AP.DECISIONS}/${ID('p')}`)], [null, null], '🔴 CW-CLOSE: no money');
+    assert.deepStrictEqual(await refusedWith(BW(w.db, W1, RUN + 30 * H)), ['resolved'], '🔴 CW-CLOSE: a later bind is refused');   // kills_with: bw-rebind
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`payout-anuncio-core: OK (${n})`);

@@ -122,6 +122,18 @@ async function decideWeek(db, week, ctx) {
   return advance(db, id, { rid: slot.rid, week }, ctx);
 }
 
+/* the owner's BIND of a source hold (§3.4, tools/payout-anuncio-core.js bindWeek) → 'applied' | 'skip' | 'stale': the bound booking gets a
+   work item (as decideWeek would), then the hold is marked applied — the work walk decides, publishes and posts it from there */
+async function applyBind(db, week, hold, ctx) {
+  const b = hold.resolution;
+  if (!isObj(b) || b.kind !== 'bind' || hold.applied === true || !AM.BOOKING_ID_RE.test(String(b.booking_id)) || typeof b.rid !== 'string') return 'skip';
+  if ((await val(db, `${AP.DECISIONS}/${b.booking_id}`)) === null && (await val(db, `${AP.WORK}/${b.booking_id}`)) === null) {
+    if ((await AP.putWork(db, b.booking_id, { stage: 'decide', week, rid: b.rid, now: ctx.now, inc: ctx.inc })) === 'stale') return 'stale';
+  }
+  const r = await LF.fencedWrite(db, `${SRC}/${week}`, ctx.inc, (cur) => (isObj(cur) && isObj(cur.resolution) && cur.applied !== true ? { ...cur, applied: true } : undefined));
+  return r === 'stale' ? 'stale' : 'applied';
+}
+
 /* ONE run → { outcome: 'leased_elsewhere' } | { outcome: 'ran', live, weeks: [{ week, result }], work: { result: n }, stopped? } */
 async function runAnuncioProducer({ db, now, invocationId }) {
   const t = now();
@@ -146,6 +158,15 @@ async function runAnuncioProducer({ db, now, invocationId }) {
     }
   }
   const work = {};
+  if (stopped !== 'stale') {   // the owner's binds first (§3.4): a bound booking joins the work walk below in the SAME run
+    const holds = (await db.ref(SRC).orderByKey().limitToFirst(WORK_PAGE).once('value')).val() || {};
+    for (const [week, hold] of Object.entries(holds)) {
+      if (!AM.WEEK_RE.test(week) || !isObj(hold)) continue;
+      let r; try { r = await applyBind(db, week, hold, ctx); } catch (e) { r = 'error'; }
+      if (r !== 'skip') work[`bind_${r}`] = (work[`bind_${r}`] || 0) + 1;
+      if (r === 'stale') { stopped = 'stale'; break; }
+    }
+  }
   if (stopped !== 'stale') {
     const items = (await db.ref(AP.WORK).orderByKey().limitToFirst(WORK_PAGE).once('value')).val() || {};
     for (const [id, item] of Object.entries(items)) {
@@ -159,4 +180,4 @@ async function runAnuncioProducer({ db, now, invocationId }) {
   return { outcome: 'ran', live, weeks, work, ...(stopped ? { stopped } : {}) };
 }
 
-module.exports = { LEASE, CURSOR, SRC, SWITCH_LOG, LEASE_MS, MAX_WEEKS, WORK_PAGE, OBSERVED_MAX, REFUND_GRACE_MS, advance, advanceRefund, decideWeek, sourceHold, runAnuncioProducer };
+module.exports = { LEASE, CURSOR, SRC, SWITCH_LOG, LEASE_MS, MAX_WEEKS, WORK_PAGE, OBSERVED_MAX, REFUND_GRACE_MS, advance, advanceRefund, applyBind, decideWeek, sourceHold, runAnuncioProducer };
