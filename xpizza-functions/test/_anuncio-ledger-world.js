@@ -9,6 +9,7 @@ const CFG = require('../marketing/config');
 const A = require('../marketing/anuncio-core');
 const PW = require('./_payouts-world');
 const MAPCORE = require('../tools/payout-payee-core');
+const R = require('../access/roster');
 const { verifyIdToken, req, OWNER } = require('./_anuncio-world');
 const { RID, freeWorld } = require('./_anuncio-free-world');
 
@@ -29,7 +30,13 @@ const book = (adb, body, t) => A.anuncioBookCore({ db: adb, verifyIdToken, now: 
 async function ledgerWorld({ map = PW.PAYEE, s8b = true, atTx = null, onTx = null } = {}) {
   const adb = await freeWorld();
   const pre = map ? async (d, c) => { await MAPCORE.appendMap(d, { rid: RID, payee: map, from: c.t + 2 * PW.H }, PW.OWNER, () => c.t); } : null;
-  const pw = await PW.world({ pre, s8b, atTx, onTx });
+  // ONE company (payee) owning two brands — X. Pizza and TB (the Anuncio branch tb_sur) — the Pagos admission needs payouts.read on EVERY
+  // brand among the payee's rids: TB's owner is bootstrapped by the REAL roster writer as the same person
+  const brands = { brands: { x_pizza: { name: 'X. Pizza', active: true, locations: { x_pizza: 'member' }, activation: { state: 'legacy', since: 1 } },
+    tb: { name: 'TB', active: true, locations: { tb_sur: 'member' }, activation: { state: 'on', since: 1 } } },
+    restaurants: { x_pizza: { identity: { name: 'X. Pizza' } }, tb_sur: { identity: { name: 'TB Sur', brand_id: 'tb' } } } };
+  const setup = async (db, c, deps) => { assert.strictEqual((await R.mutateRoster(deps, 'tb', { kind: 'cli', operator: 'op' }, { type: 'bootstrap_owner', uid: 'ownerX1', profile: { name: 'Dueña', email: 'd@x.hn' } })).ok, true, 'premise: TB owner'); };
+  const pw = await PW.world({ pre, s8b, atTx, onTx, brands, setup });
   const carry = () => { for (const n of NODES) pw.db.setAt(n, clone(adb.get(n))); };
   return { adb, ...pw, carry };
 }

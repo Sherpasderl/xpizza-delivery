@@ -53964,8 +53964,8 @@
   "slice": "payouts-u2",
   "label": "every statement row reads delivered_at, charged or not",
   "file": "payouts/pagos-core.js",
-  "from": "delivered_at: charge ? await deliveredAtOf(leaf, a.order_id) : null };",
-  "to": "delivered_at: await deliveredAtOf(leaf, a.order_id) };",
+  "from": "delivered_at: charge ? await deliveredAtOf(leaf, a.order_id) : null, ...anuncioOf(a) };",
+  "to": "delivered_at: await deliveredAtOf(leaf, a.order_id), ...anuncioOf(a) };",
   "command": [
    "node",
    "--test",
@@ -57536,5 +57536,31 @@
    "ledger/anuncio-seal.test.js"
   ],
   "kills_with": "🔴 SA-ZERO: never listed again"
+ },
+ {
+  "id": "sa-pagos-other",
+  "slice": "anuncio-seal",
+  "label": "an Anuncio row is drawn as other",
+  "file": "payouts/pagos-core.js",
+  "from": "  anuncio_charge: 'anuncio', anuncio_refund: 'anuncio_refund' };   // else 'other'",
+  "to": "  };   // else 'other'",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-PAGOS: the charge row"
+ },
+ {
+  "id": "sa-pagos-no-zero",
+  "slice": "anuncio-seal",
+  "label": "a zero kind loses its zero marker",
+  "file": "payouts/pagos-core.js",
+  "from": "...(ANUNCIO_ZERO[a.anuncio.kind] ? { zero: ANUNCIO_ZERO[a.anuncio.kind] } : {})",
+  "to": "...({})",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-PAGOS: the zero row"
  }
 ]

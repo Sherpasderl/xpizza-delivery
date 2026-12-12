@@ -4,6 +4,7 @@
 //   SA-CHARGE   a posted charge (recognized at W1's end, recorded after W1's seal) is stated by INCLUSION in the next seal (W2):
 //               component anuncio = −gross, the obligation moves by −gross, the checkpoint carries fiscal_key + the signed fiscal net / ISV,
 //               the application names the booking; the bundle is an SDK fixed point; W3 never restates it
+//   SA-PAGOS    getStatement draws them: { kind: 'anuncio', amount_cents, anuncio: { week, gross_cents, zero? } } (the fixed row shape + one field)
 //   SA-ZERO     a zero kind (the merit comp) is listed ONCE (an application with no delta, a checkpoint with no comp), never again; no money
 const assert = require('assert');
 const AM = require('../marketing/anuncio-model');
@@ -64,6 +65,19 @@ async function posted({ free = false, id, at: t = E1 + 6 * H } = {}) {
       [{ rid: RID, src: 'o', family: 'anuncio_charge', anuncio: { kind: 'zero_comp', week: W1, booking_id: ID('c') } }, { payee_id: PAYEE, src: 'o', through_week: W2 }, 0], `🔴 SA-ZERO: listed once ${JSON.stringify(b2)}`.slice(0, 600));   // kills_with: sa-zero-not-listed
     const b3 = await sealWeek(w, W3, E3);
     assert.strictEqual((b3.applications || {})[opId], undefined, '🔴 SA-ZERO: never listed again');   // kills_with: sa-zero-relisted
+  });
+  await cell('SA-PAGOS: the statement\'s Anuncio rows — a charge (kind anuncio, −gross) and a zero kind (L 0, zero: comp); the split still sums', async () => {
+    const w = await posted({ id: ID('p') });
+    await sealWeek(w, W2, E2);
+    w.c.t = E2 + 6 * H;
+    const s = await PW.call(w.db, w.c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W2 });
+    assert.strictEqual(s.status, 200, `premise: the statement ${JSON.stringify(s.body)}`.slice(0, 400));
+    const row = (s.body.adjustments || []).find((x) => x.kind === 'anuncio');
+    assert.deepStrictEqual(row, { kind: 'anuncio', order_ref: null, order_no: null, rid: RID, amount_cents: -45000, at: null, charge: null, delivered_at: null, anuncio: { week: W1, gross_cents: 45000 } }, `🔴 SA-PAGOS: the charge row ${JSON.stringify(s.body.adjustments)}`);   // kills_with: sa-pagos-other
+    const z = await posted({ id: ID('c'), free: true });
+    await sealWeek(z, W2, E2); z.c.t = E2 + 6 * H;
+    const sz = await PW.call(z.db, z.c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W2 });
+    assert.deepStrictEqual((sz.body.adjustments || []).find((x) => x.kind === 'anuncio'), { kind: 'anuncio', order_ref: null, order_no: null, rid: RID, amount_cents: 0, at: null, charge: null, delivered_at: null, anuncio: { week: W1, gross_cents: 0, zero: 'comp' } }, `🔴 SA-PAGOS: the zero row ${JSON.stringify(sz.body)}`.slice(0, 600));   // kills_with: sa-pagos-no-zero
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`anuncio-seal: OK (${n})`);

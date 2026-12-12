@@ -40,7 +40,11 @@ const MAX_WEEKS = 6;
 const MAX_ROWS = 50;
 const ORDER_ADJ_MAX = 20;   // S10 (PLAN-payouts-s10-FINAL §2.7): getPagosOrder's adjustment rows
 const BASE_FAMILIES = new Set(['collection', 'cash_collection', 'card_door_receipt', 'commission', 'bac_settlement', 'envio_promo']);   // the statement's own lines
-const KIND = { reversal: 'refund_charge', commission_reversal: 'commission_reversal', dispute_credit: 'dispute_credit', vanished: 'vanished' };   // else 'other'
+const KIND = { reversal: 'refund_charge', commission_reversal: 'commission_reversal', dispute_credit: 'dispute_credit', vanished: 'vanished',
+  anuncio_charge: 'anuncio', anuncio_refund: 'anuncio_refund' };   // else 'other'
+// PLAN-anuncio-ledger r5 §4: an Anuncio row's ONE extra field { week, gross_cents, zero? } (the fixed row shape is otherwise unchanged)
+const ANUNCIO_ZERO = { zero_comp: 'comp', waived_switch_off: 'switch_off', waived_owner: 'owner' };
+const anuncioOf = (a) => (isObj(a.anuncio) ? { anuncio: { week: a.anuncio.week, gross_cents: Math.abs(SC.rpOf(isObj(a.delta) ? a.delta : {})), ...(ANUNCIO_ZERO[a.anuncio.kind] ? { zero: ANUNCIO_ZERO[a.anuncio.kind] } : {}) } } : {});
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const reply = (status, body) => ({ status, body });
 const err = (status, error) => Object.assign(new Error(error), { reply: reply(status, { error }) });
@@ -415,7 +419,7 @@ const getStatementCore = core(async ({ db }, ctx, query, now) => {
   // U2 field 5: delivered_at on EVERY row (a fixed shape), read ONLY for a row that carries a charge — a plain row costs no read
   const adjRows = (page) => Promise.all(page.map(async (a) => { const charge = await chargeField(db, payee, b, rids, entry, a, now);
     return { kind: KIND[a.family] || 'other', order_ref: a.order_id || null, order_no: a.order_id ? await orderNo(db, a.order_id) : null, rid: a.rid || null,
-      amount_cents: rp(a.delta), at: null, charge, delivered_at: charge ? await deliveredAtOf(leaf, a.order_id) : null }; }));
+      amount_cents: rp(a.delta), at: null, charge, delivered_at: charge ? await deliveredAtOf(leaf, a.order_id) : null, ...anuncioOf(a) }; }));
   const carriedRows = (page) => Promise.all(page.map(async (id) => ({ order_ref: id, order_no: await orderNo(db, id), reason: carriedIn[id].reason })));
   const docs = BV.documentsOf(b);   // null ⇔ a pre-S8b bundle
   const rd = FV.reader(db);
