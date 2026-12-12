@@ -812,5 +812,27 @@
     "line": 98,
     "text": "const tx = await db.ref(`restaurants/${rid}/identity`).transaction((cur) => {",
     "reason": "the seed: validates hours through the grammar module (BC-3) + its writer — now ONE create-only identity transaction (seedOne; re-keyed, advisor 2026-11-23)"
+  },
+  {
+    "file": "marketing/anuncio-core.js",
+    "line": 50,
+    "text": "return { hours: sched.hours, events };",
+    "line_sha256": "5853a930e53e41a095d9430f85f535ad9e4f8fddb4ee283892616a20dabed864",
+    "occurrence": 1,
+    "rules": [
+      "R1"
+    ],
+    "reason": "anuncio paused-heavy: the loadSchedule result (the one-source loader), fresh/valid gated, its hours into pausedOpenSeconds; no parsing — mirrors merit/nightly.js (advisor 2026-11-14; amendment advisor-APPROVED 2026-12-12)"
+  },
+  {
+    "file": "marketing/anuncio-core.js",
+    "line": 53,
+    "text": "const pausedHeavy = (inputs, thresholds, from, to) => pausedOpenSeconds({ events: inputs.events, hours: inputs.hours, from, to }) > thresholds.paused_max_h_30d * 3600;",
+    "line_sha256": "d29b7bbce80baa59148ec57a442636538c4e955afd51927bbefc83be19067bc5",
+    "occurrence": 1,
+    "rules": [
+      "R1"
+    ],
+    "reason": "anuncio paused-heavy: the loadSchedule result (the one-source loader), fresh/valid gated, its hours into pausedOpenSeconds; no parsing — mirrors merit/nightly.js (advisor 2026-11-14; amendment advisor-APPROVED 2026-12-12)"
   }
 ]
