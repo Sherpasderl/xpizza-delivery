@@ -12,6 +12,8 @@
 //   PR-STALE       a stale worker (its lease taken over mid-run) never moves the cursor
 //   PR-SOURCE      a malformed slot ⇒ a week-keyed source hold (first observation kept) + ONE alert; the cursor moves
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const AM = require('../marketing/anuncio-model');
 const DL = require('../driver-ledger/ledger-core');
 const PW = require('../test/_payouts-world');
@@ -122,6 +124,15 @@ const paid = (o = {}) => bookedWorld({ week: W1, id: ID('p'), bookAt: T0, ...o }
     assert.deepStrictEqual([r.weeks, db.getAt(PR.CURSOR).week], [[{ week: W1, result: 'source_hold' }], W2], `🔴 PR-SOURCE: ${JSON.stringify(r)}`);   // kills_with: pr-no-source-hold
     const h = db.getAt(`${PR.SRC}/${W1}`);
     assert.deepStrictEqual([h.reason, h.observed, alerts(db)], ['slot_malformed', JSON.stringify({ rid: RID }), [`anuncio_source_hold_${W1}`]], `the evidence ${JSON.stringify(h)}`);
+  });
+  await cell('PR-SCHED-PIN: payoutAnuncioPost from source — 05:00 HN daily, one instance, concurrency 1, no retry, the lease outlives the timeout; index.js exports it', async () => {
+    const src = fs.readFileSync(path.join(__dirname, 'anuncio-function.js'), 'utf8');
+    const m = src.match(/exports\.payoutAnuncioPost = onSchedule\(\s*(\{[^}]*\})/);
+    assert.ok(m, '🔴 PR-SCHED-PIN: the options are not found');
+    const o = Function(`return (${m[1]});`)();
+    assert.deepStrictEqual([o.schedule, o.timeZone, o.maxInstances, o.concurrency, o.retryCount], ['0 5 * * *', 'America/Tegucigalpa', 1, 1, 0], `🔴 PR-SCHED-PIN: the options ${m[1]}`);   // kills_with: pr-sched-retry
+    assert.ok(o.timeoutSeconds * 1000 < PR.LEASE_MS, `🔴 PR-SCHED-PIN: the lease (${PR.LEASE_MS} ms) outlives the timeout (${o.timeoutSeconds} s)`);   // kills_with: pr-sched-timeout
+    assert.strictEqual(/exports\.payoutAnuncioPost = require\('\.\/ledger\/anuncio-function'\)\.payoutAnuncioPost;/.test(fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8')), true, '🔴 PR-SCHED-PIN: index.js exports it');
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`anuncio-producer: OK (${n})`);

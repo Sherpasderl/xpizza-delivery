@@ -57653,5 +57653,31 @@
    "ledger/anuncio-seal.test.js"
   ],
   "kills_with": "🔴 SA-FACTURA: the pay guard accepts a v2 manifest"
+ },
+ {
+  "id": "pr-sched-retry",
+  "slice": "anuncio-sched",
+  "label": "the producer schedule retries",
+  "file": "ledger/anuncio-function.js",
+  "from": "maxInstances: 1, concurrency: 1, retryCount: 0 }",
+  "to": "maxInstances: 1, concurrency: 1, retryCount: 1 }",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-SCHED-PIN: the options"
+ },
+ {
+  "id": "pr-sched-timeout",
+  "slice": "anuncio-sched",
+  "label": "the timeout outlives the lease",
+  "file": "ledger/anuncio-function.js",
+  "from": "timeoutSeconds: 300, memory: '256MiB'",
+  "to": "timeoutSeconds: 540, memory: '256MiB'",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-SCHED-PIN: the lease"
  }
 ]
