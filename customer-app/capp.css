@@ -374,7 +374,7 @@ footer.rail-foot{color:var(--pg-muted);font-size:.8rem;padding:0 0 40px}
 .card>*{min-width:0;max-width:100%}
 .card .txtbtn{min-width:0}
 .card .txtbtn>*{min-width:0;max-width:100%}
-.card .nm{font-size:14px;font-weight:600;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .nm{font-size:14px;font-weight:600;line-height:1.3;min-height:2.6em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere;text-wrap:balance}   /* 16b (advisor 12-12): the store rail's dish name on up to TWO balanced lines (as .dcard .nm), never «Cantonese Lobster…» */
 .sec{padding:28px 16px 0;scroll-margin-top:0}
 .sechead{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-bottom:4px}
 .sechead h2,.toprow h2{margin:0;font-family:var(--head);font-style:var(--head-style);font-weight:var(--head-weight);font-size:22px;line-height:1.2}
@@ -388,7 +388,7 @@ footer.rail-foot{color:var(--pg-muted);font-size:.8rem;padding:0 0 40px}
 .ovl-inline .qty-overlay{right:8px;bottom:8px}
 .mark{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
 .nm{font-size:16px;font-weight:600;line-height:1.3}
-.ds{font-size:14px;line-height:1.45;color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance;text-wrap:pretty}   /* 16b (advisor 12-12): no lone last word («…tomato / sauce») — pretty (Chrome 117, iOS 26), balance where pretty is unsupported */
+.ds{font-size:14px;line-height:1.45;color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance}   /* 16b (advisor 12-12): no lone last word («…tomato / sauce», «… / stracciatella») — balanced lines (the slot measured pretty leaving «stracciatella» alone at 360) */
 .pr{font-size:15px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
 .thumb{position:relative;width:96px;height:96px;flex:none}
 @media (max-width:370px){.thumb{width:88px;height:88px}}
