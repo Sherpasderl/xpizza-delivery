@@ -68,7 +68,7 @@
    "application-sleep": 2
   },
   "clocks": {
-   "business-sample": 260,
+   "business-sample": 261,
    "display": 62,
    "persisted-stamp": 62,
    "business-comparison": 15,
@@ -21856,7 +21856,7 @@
   },
   {
    "id": "xpizza-functions/merit/nightly.js#runMeritNightly>anon#status#0",
-   "line": 126,
+   "line": 184,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -69469,17 +69469,17 @@
   },
   {
    "key": "xpizza-functions/marketing/anuncio-core.js:getAnuncioWeeksCore>anon:Date.now()",
-   "line": 212,
+   "line": 217,
    "class": "business-sample"
   },
   {
    "key": "xpizza-functions/marketing/anuncio-core.js:anuncioBookCore>anon:Date.now()",
-   "line": 254,
+   "line": 259,
    "class": "business-sample"
   },
   {
    "key": "xpizza-functions/marketing/anuncio-core.js:anuncioCancelCore>anon:Date.now()",
-   "line": 422,
+   "line": 427,
    "class": "business-sample"
   },
   {
@@ -69606,6 +69606,11 @@
    "key": "xpizza-functions/merit/nightly.js:addDays:new Date()",
    "line": 32,
    "class": "display"
+  },
+  {
+   "key": "xpizza-functions/merit/rewards-serve.js:meritRewardsOf:Date.now()",
+   "line": 47,
+   "class": "business-sample"
   },
   {
    "key": "xpizza-functions/my-address.js:makeMyAddress>anon:Date.now()",
@@ -71895,7 +71900,7 @@
    "file": "xpizza-functions/marketing/anuncio-core.js",
    "fn": "recordAnuncioDays",
    "how": "dynamic-root-path",
-   "line": 486,
+   "line": 491,
    "detail": "*/*/days/*",
    "resolved": []
   },

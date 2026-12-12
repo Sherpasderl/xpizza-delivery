@@ -26,6 +26,7 @@ async function readRoot(deps) {
   if (!isObj(raw)) throw new Error('merit_rewards_malformed_root');
   const rows = {};
   for (const [rid, node] of Object.entries(raw)) {
+    if (rid === '_fence') continue;   // the nightly's publication fence (merit/nightly.js publish), not a restaurant
     if (!isObj(node) || !REWARD_LEVELS.includes(node.level) || BOOLS.some((k) => typeof node[k] !== 'boolean')) {
       log.warn('merit_rewards_malformed', JSON.stringify({ rid, code: 'malformed' }));
       continue;

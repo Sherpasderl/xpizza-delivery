@@ -180,20 +180,25 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
   const SEED = require('../test/_merit-seed');
   const rew = (w) => w.rtdb.get(`merit_rewards/${RID}`) ?? null;
   const setCfg = async (w, cfg) => { const r = await require('./config-admin').setMeritConfigCore({ db: w.rtdb, verifyIdToken: async () => ({ uid: 'uAdmin' }) }, { method: 'POST', body: { expected_version: cfg.version - 1, config: cfg }, get: () => 'Bearer a' }); assert.strictEqual(r.status, 200, JSON.stringify(r.body)); };
-  await cell('RW-PUBLISH: the published level\'s rewards = its config benefits, stamped with the doc rev, the run\'s config snapshot and clock — in ONE update with merit/current', async (L) => {
-    const w = await world(); const ups = [];
-    const spy = { ref: (p) => { const r = w.rtdb.ref(p); return { ...r, update: async (m) => { ups.push(Object.keys(m).map((k) => (p ? `${p}/${k}` : k)).sort()); return r.update(m); } }; }, get: w.rtdb.get };
+  await cell('RW-PUBLISH: the published level\'s rewards = its config benefits, stamped with the COMMITTED doc rev, the run\'s config snapshot and clock — merit/current first, then merit_rewards (each one fenced transaction)', async (L) => {
+    const w = await world(); const txs = [];
+    const spy = { ref: (p) => { const r = w.rtdb.ref(p); return { ...r, transaction: async (...x) => { txs.push(p); return r.transaction(...x); } }; }, get: w.rtdb.get };
     await N.runMeritNightly({ rtdb: spy, fs: w.fs, nowMs: DEC2, listRestaurants: async () => [RID], log: { warn() {}, info() {}, log() {} } });
     assert.deepStrictEqual(rew(w), { level: 'cumbre', month: '2026-11', ...SEED.APPROVED.benefits.cumbre, source_rev: 1, config_version: 1, computed_at: DEC2 }, `🔴 RW-PUBLISH: ${JSON.stringify(rew(w))}`);   // kills_with: rw-benefits-ascenso
-    assert.ok(ups.some((ks) => ks.includes(`merit/current/${RID}`) && ks.includes(`merit_rewards/${RID}`)), `🔴 RW-PUBLISH: the doc and its rewards in ONE multi-path update ${JSON.stringify(ups)}`);   // kills_with: rw-two-writes
+    assert.deepStrictEqual(txs.filter((p) => p === 'merit/current' || p === 'merit_rewards'), ['merit/current', 'merit_rewards'], `🔴 RW-PUBLISH: the docs commit first, then the rewards ${JSON.stringify(txs)}`);
+    assert.deepStrictEqual([w.rtdb.get('merit/current/_fence'), w.rtdb.get('merit_rewards/_fence')], [DEC2, DEC2], 'each root carries the run\'s fence');
   });
-  await cell('RW-ATOMIC: an interrupted publish writes NEITHER the doc nor its rewards; the next run writes both', async (L) => {
-    const w = await world(); let boom = true;
-    const flaky = { ref: (p) => { const r = w.rtdb.ref(p); return { ...r, update: async (m) => { if (boom && Object.keys(m).some((k) => /merit_rewards|merit\/current/.test(`${p}/${k}`))) { boom = false; throw new Error('crash'); } return r.update(m); } }; }, get: w.rtdb.get };
-    await N.runMeritNightly({ rtdb: flaky, fs: w.fs, nowMs: DEC2, listRestaurants: async () => [RID], log: { warn() {}, info() {}, log() {} } });
-    assert.deepStrictEqual([doc(w), rew(w)], [null, null], '🔴 RW-ATOMIC: neither written');
-    await nightly(w, DEC3);
-    assert.deepStrictEqual([doc(w).level, rew(w).level], ['cumbre', 'cumbre'], '🔴 RW-ATOMIC: the next run writes both');
+  await cell('RW-REPAIR: a crash at the docs transaction writes neither; a crash at the rewards transaction leaves the committed doc and the next run writes rewards FROM it', async (L) => {
+    const crashOn = (w, root) => { let boom = true; return { ref: (p) => { const r = w.rtdb.ref(p); return { ...r, transaction: async (...x) => { if (boom && p === root) { boom = false; throw new Error('crash'); } return r.transaction(...x); } }; }, get: w.rtdb.get }; };
+    const Q = { warn() {}, info() {}, log() {} };
+    const w = await world();
+    await N.runMeritNightly({ rtdb: crashOn(w, 'merit/current'), fs: w.fs, nowMs: DEC2, listRestaurants: async () => [RID], log: Q });
+    assert.deepStrictEqual([doc(w), rew(w)], [null, null], '🔴 RW-REPAIR: a failed docs commit writes neither');
+    const w2 = await world();
+    await N.runMeritNightly({ rtdb: crashOn(w2, 'merit_rewards'), fs: w2.fs, nowMs: DEC2, listRestaurants: async () => [RID], log: Q });
+    assert.deepStrictEqual([doc(w2).level, rew(w2)], ['cumbre', null], 'premise: the doc committed, its rewards lag');
+    await nightly(w2, DEC3);
+    assert.deepStrictEqual([rew(w2) && rew(w2).level, rew(w2) && rew(w2).source_rev], ['cumbre', doc(w2).rev], '🔴 RW-REPAIR: the next run writes the rewards from the committed doc');   // kills_with: rw-repair-changed-only
   });
   await cell('RW-SAME + RW-CONFIG: an unchanged night writes no rewards (computed_at kept); a benefits change lands as a REWARDS-ONLY update on the next run', async (L) => {
     const w = await world(); await nightly(w, DEC2); const r1 = rew(w); const d1 = doc(w);
@@ -216,6 +221,26 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
     w2.rtdb.set('platform_config/merit', { broken: true });
     assert.strictEqual((await nightly(w2, DEC3)).skipped, 'config_unavailable', 'premise');
     assert.deepStrictEqual(rew(w2), r1, '🔴 RW-NONE: config unknown ⇒ the node keeps its last value');
+  });
+  await cell('MR-FENCE (Codex #811 #4): a run that stalls past its lease never overwrites a NEWER run\'s publication (doc or rewards)', async (L) => {
+    const w = await world(); const Q = { warn() {}, log() {}, error() {} };
+    const NOWB = DEC2 + N.LEASE_TTL_MS + 60000;   // A\'s lease has expired: B takes it
+    let stalled = false;
+    const runB = async () => {
+      const r = await require('./config-admin').setMeritConfigCore({ db: w.rtdb, verifyIdToken: async () => ({ uid: 'uAdmin' }) },
+        { method: 'POST', body: { expected_version: 1, config: { ...require('../test/_merit-seed').APPROVED, version: 2 } }, get: (h) => (h.toLowerCase() === 'authorization' ? 'Bearer a' : undefined) });
+      assert.strictEqual(r.status, 200, 'premise: config v2 by its real writer');
+      const b = await N.runMeritNightly({ rtdb: w.rtdb, fs: w.fs, nowMs: NOWB, listRestaurants: async () => [RID], log: Q });
+      assert.ok(!b.busy && doc(w).config_version === 2, `premise: B published under v2 ${JSON.stringify(b)}`);
+    };
+    // A stalls at its FIRST touch of the published docs (after its inputs and its config v1 were read), while B runs to completion
+    const stall = (r, p) => (p.startsWith('merit/current') && !stalled ? { ...r,
+      once: async (...x) => { if (!stalled) { stalled = true; await runB(); } return r.once(...x); },
+      transaction: async (...x) => { if (!stalled) { stalled = true; await runB(); } return r.transaction(...x); } } : r);
+    const rtdbA = { ...w.rtdb, ref: (p = '') => stall(w.rtdb.ref(p), p) };
+    await N.runMeritNightly({ rtdb: rtdbA, fs: w.fs, nowMs: DEC2, listRestaurants: async () => [RID], log: Q });
+    assert.ok(stalled, 'premise: A stalled at its publication');
+    assert.deepStrictEqual([doc(w).config_version, w.rtdb.get(`merit_rewards/${RID}`).config_version], [2, 2], `🔴 MR-FENCE: the stale run overwrote ${JSON.stringify([doc(w), w.rtdb.get(`merit_rewards/${RID}`)])}`);   // kills_with: mr-fence-off
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`merit-flow: OK (${n})`);

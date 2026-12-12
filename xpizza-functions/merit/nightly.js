@@ -95,6 +95,64 @@ async function releaseLease(rtdb, runId) {
   await rtdb.ref(LEASE_PATH).transaction((cur) => (isObj(cur) && cur.run_id === runId ? null : cur), undefined, false);
 }
 
+/* PUBLICATION (PLAN-merit-rewards-r4 §1; Codex #811 #4) — the docs and their DISPLAY projection, FENCED against lease turnover.
+   A run that stalls past its lease (Cloud Run keeps an instance's work alive past the request timeout, CPU-throttled) may resume after a
+   newer run took the expired lease and published. RTDB transactions are single-location and an Admin multi-path update cannot be
+   conditional, so the fence lives INSIDE each published root: `_fence` = the nowMs of the last run that published it, and each root is
+   committed by ONE transaction that refuses when its `_fence` is newer than this run's nowMs. The lease is takeable only once expired, so
+   a newer run's nowMs is ≥ LEASE_TTL_MS later than any run it could overlap: nowMs IS a monotonic run generation (no counter, no lease
+   change). Every evaluated rid is in the plan (a skipped rid with body null keeps its doc; its rewards are still recomputed: expiry);
+   a rid whose go-live date was unreadable is absent (doc and rewards KEPT). Unchanged children are not rewritten; `_fence` moves every
+   night (one small write per root — the record that this run evaluated them, so an older run can never «re-publish» over it).
+   merit/current FIRST, then merit_rewards derived from the docs as COMMITTED (never a candidate) → { published, failed, fenced? } */
+const DOCS = 'merit/current'; const REWARDS = 'merit_rewards'; const FENCE = '_fence';
+const fencedBy = (c, nowMs) => Number.isSafeInteger(c[FENCE]) && c[FENCE] > nowMs;
+async function publish(rtdb, plans, { today, cfg, nowMs }, log) {
+  if (!plans.length) return { published: [], failed: [] };
+  const all = plans.map((p) => p.rid);
+  let published = []; let why = null; let tx;
+  try {
+    tx = await rtdb.ref(DOCS).transaction((cur) => {
+      published = []; why = null;
+      const c = isObj(cur) ? cur : {};
+      if (fencedBy(c, nowMs)) { why = 'fenced'; return undefined; }
+      const out = { ...c };
+      for (const { rid, body } of plans) {
+        if (!body) continue;   // skipped: the doc is KEPT
+        const doc = isObj(c[rid]) ? c[rid] : null;
+        const { rev, as_of, ...stored } = doc || {};   // eslint-disable-line no-unused-vars
+        if (doc && same(stored, body)) continue;
+        out[rid] = { ...body, rev: (doc && versionOk(doc.rev) ? doc.rev : 0) + 1, as_of: nowMs }; published.push(rid);
+      }
+      out[FENCE] = nowMs; why = 'write';
+      return out;
+    }, undefined, false);
+  } catch (e) { log.warn('merit_publish_failed', JSON.stringify({ code: codeOf(e) })); return { published: [], failed: all }; }
+  if (why === 'fenced') { log.warn('merit_publish_fenced', JSON.stringify({ code: 'fenced' })); return { published: [], failed: [], fenced: true }; }
+  if (why !== 'write' || !tx || !tx.committed) { log.warn('merit_publish_failed', JSON.stringify({ code: 'not_committed' })); return { published: [], failed: all }; }
+  const docs = isObj(tx.snapshot.val()) ? tx.snapshot.val() : {};
+  let why2 = null; let tx2;
+  try {
+    tx2 = await rtdb.ref(REWARDS).transaction((cur) => {
+      why2 = null;
+      const c = isObj(cur) ? cur : {};
+      if (fencedBy(c, nowMs)) { why2 = 'fenced'; return undefined; }
+      const out = { ...c };
+      for (const { rid, onb } of plans) {
+        const doc = isObj(docs[rid]) ? docs[rid] : null;
+        const rew = doc ? rewardsOf({ doc, onb, today, cfg, nowMs }) : null;
+        if (sameRewards(c[rid], rew)) continue;
+        if (rew) out[rid] = rew; else delete out[rid];
+      }
+      out[FENCE] = nowMs; why2 = 'write';
+      return out;
+    }, undefined, false);
+  } catch (e) { log.warn('merit_rewards_publish_failed', JSON.stringify({ code: codeOf(e) })); return { published, failed: [] }; }
+  if (why2 === 'fenced') { log.warn('merit_publish_fenced', JSON.stringify({ code: 'fenced_rewards' })); return { published, failed: [], fenced: true }; }
+  if (why2 !== 'write' || !tx2 || !tx2.committed) log.warn('merit_rewards_publish_failed', JSON.stringify({ code: 'not_committed' }));
+  return { published, failed: [] };
+}
+
 /* runMeritNightly({ rtdb, fs, nowMs, listRestaurants, getIdentity?, log }) → { config_version, mtd, published, skipped, busy? } */
 async function runMeritNightly({ rtdb, fs, nowMs, listRestaurants, getIdentity, log = console }) {
   const runId = await takeLease(rtdb, nowMs);
@@ -105,7 +163,7 @@ async function runMeritNightly({ rtdb, fs, nowMs, listRestaurants, getIdentity, 
     const today = hnDateISO(nowMs);
     const P = prevMonthStart(today); const Pm = P.slice(0, 7);
     const rids = await listRestaurants();
-    let mtd = 0; const published = []; const skipped = [];
+    let mtd = 0; const skipped = []; const plans = [];
     for (const rid of rids) {
       try {
         const live = await inputs({ rtdb, fs, getIdentity }, rid, monthStart(today), today, { strict: false });   // through yesterday
@@ -130,29 +188,12 @@ async function runMeritNightly({ rtdb, fs, nowMs, listRestaurants, getIdentity, 
         skipped.push(rid);
         log.warn('merit_input_unavailable', JSON.stringify({ rid, code: codeOf(e), input: e && e.input ? e.input : null }));
       }
-      // PLAN-merit-rewards-r4 §1: the doc and its DISPLAY projection merit_rewards/{rid} change in ONE multi-path update (never one
-      // without the other). The run lease makes this the one serialized writer, so a read-then-update is linear. Every rid is
-      // recomputed every night from the doc it keeps (a skipped rid too: its level expires at the window ⇒ the node is removed),
-      // with the run's ONE config snapshot. Unchanged ⇒ no write.
-      if (!('onb' in seen)) continue;   // the go-live date is unreadable: nothing is recomputed, the doc and its rewards are KEPT
-      try {
-        const [curS, rewS] = await Promise.all([rtdb.ref(`merit/current/${rid}`).once('value'), rtdb.ref(`merit_rewards/${rid}`).once('value')]);
-        const cur = curS.val(); const rewCur = rewS.val(); const { onb } = seen;
-        const u = {}; let doc = isObj(cur) ? cur : null;
-        if (body) {
-          const { rev, as_of, ...stored } = doc || {};   // eslint-disable-line no-unused-vars
-          if (!(doc && same(stored, body))) { doc = { ...body, rev: (doc && versionOk(doc.rev) ? doc.rev : 0) + 1, as_of: nowMs }; u[`merit/current/${rid}`] = doc; }
-        }
-        const rew = doc ? rewardsOf({ doc, onb, today, cfg, nowMs }) : null;
-        if (!sameRewards(rewCur, rew)) u[`merit_rewards/${rid}`] = rew;
-        if (Object.keys(u).length) await rtdb.ref().update(u);
-        if (u[`merit/current/${rid}`]) published.push(rid);
-      } catch (e) {
-        if (!skipped.includes(rid)) skipped.push(rid);
-        log.warn('merit_publish_failed', JSON.stringify({ rid, code: codeOf(e) }));
-      }
+      // the go-live date is unreadable: nothing is recomputed, the doc and its rewards are KEPT (absent from the publication)
+      if ('onb' in seen) plans.push({ rid, body, onb: seen.onb });
     }
-    return { config_version: cfg.version, mtd, published, skipped };
+    const pub = await publish(rtdb, plans, { today, cfg, nowMs }, log);
+    for (const rid of pub.failed) if (!skipped.includes(rid)) skipped.push(rid);
+    return { config_version: cfg.version, mtd, published: pub.published, skipped, ...(pub.fenced ? { fenced: true } : {}) };
   } finally {
     await releaseLease(rtdb, runId);
   }

@@ -56706,25 +56706,12 @@
   "kills_with": "🔴 RW-PUBLISH"
  },
  {
-  "id": "rw-two-writes",
-  "slice": "merit-rewards",
-  "label": "the doc and its rewards are written in TWO updates",
-  "file": "merit/nightly.js",
-  "from": "        if (Object.keys(u).length) await rtdb.ref().update(u);",
-  "to": "        for (const [k, v] of Object.entries(u)) await rtdb.ref().update({ [k]: v });",
-  "command": [
-   "node",
-   "merit/merit-flow.test.js"
-  ],
-  "kills_with": "🔴 RW-PUBLISH"
- },
- {
   "id": "rw-always-write",
   "slice": "merit-rewards",
   "label": "the rewards are rewritten every night (computed_at moves)",
   "file": "merit/nightly.js",
-  "from": "        if (!sameRewards(rewCur, rew)) u[`merit_rewards/${rid}`] = rew;",
-  "to": "        u[`merit_rewards/${rid}`] = rew;",
+  "from": "        if (sameRewards(c[rid], rew)) continue;\n",
+  "to": "",
   "command": [
    "node",
    "merit/merit-flow.test.js"
@@ -56737,7 +56724,7 @@
   "label": "a skipped rid keeps its rewards (no expiry recompute)",
   "file": "merit/nightly.js",
   "from": "        const rew = doc ? rewardsOf({ doc, onb, today, cfg, nowMs }) : null;",
-  "to": "        const rew = !body ? rewCur : doc ? rewardsOf({ doc, onb, today, cfg, nowMs }) : null;",
+  "to": "        if (!plans.find((p) => p.rid === rid).body) continue; const rew = doc ? rewardsOf({ doc, onb, today, cfg, nowMs }) : null;",
   "command": [
    "node",
    "merit/merit-flow.test.js"
@@ -56788,8 +56775,8 @@
   "slice": "merit-rewards",
   "label": "the last good is served past stale max",
   "file": "merit/rewards-serve.js",
-  "from": "    if (!m) { await SM.startRead(KEY, deps); m = SM.memoFor(KEY, deps); }",
-  "to": "    if (!m) { await SM.startRead(KEY, deps); m = SM.memoFor(KEY, deps) || ((deps.memo || SM.state.MEMO).get(KEY) || {}).lastOk; }",
+  "from": "      await SM.startRead(KEY, deps); m = SM.memoFor(KEY, deps);",
+  "to": "      await SM.startRead(KEY, deps); m = SM.memoFor(KEY, deps) || ((deps.memo || SM.state.MEMO).get(KEY) || {}).lastOk;",
   "command": [
    "node",
    "directory/directory-merit.test.js"
@@ -56801,8 +56788,8 @@
   "slice": "merit-rewards",
   "label": "a cold instance does not await its read (partial first body)",
   "file": "merit/rewards-serve.js",
-  "from": "    if (!m) { await SM.startRead(KEY, deps); m = SM.memoFor(KEY, deps); }",
-  "to": "    if (!m) SM.startRead(KEY, deps);",
+  "from": "      await SM.startRead(KEY, deps); m = SM.memoFor(KEY, deps);",
+  "to": "      SM.startRead(KEY, deps);",
   "command": [
    "node",
    "directory/directory-merit.test.js"
@@ -57237,5 +57224,31 @@
    "merit/rewards-roundtrip.test.js"
   ],
   "kills_with": "🔴 RR-SAME"
+ },
+ {
+  "id": "rw-repair-changed-only",
+  "slice": "merit-rewards",
+  "label": "rewards are written only for rids whose doc changed this run",
+  "file": "merit/nightly.js",
+  "from": "        const doc = isObj(docs[rid]) ? docs[rid] : null;",
+  "to": "        if (!published.includes(rid)) continue; const doc = isObj(docs[rid]) ? docs[rid] : null;",
+  "command": [
+   "node",
+   "merit/merit-flow.test.js"
+  ],
+  "kills_with": "🔴 RW-REPAIR: the next run"
+ },
+ {
+  "id": "mr-fence-off",
+  "slice": "merit-rewards",
+  "label": "the publication ignores the fence",
+  "file": "merit/nightly.js",
+  "from": "const fencedBy = (c, nowMs) => Number.isSafeInteger(c[FENCE]) && c[FENCE] > nowMs;",
+  "to": "const fencedBy = () => false;",
+  "command": [
+   "node",
+   "merit/merit-flow.test.js"
+  ],
+  "kills_with": "🔴 MR-FENCE"
  }
 ]
