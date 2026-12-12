@@ -59,7 +59,9 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
     // server-only). Proven the PURE merge-file(ours 81f8fcd5e, base 0ba19b623 = the true merge-base, 5f 925eb355f) == staged:
     // proofs/rules-asm18-5f.json; the narrow files equal tools/f2-narrow-rules.js --write. The asm18-3a blobs (f205b839 / acf9f811 /
     // b868d509) and 5f's LANE blobs (09685d35 / 4abb2a51 / ef52ddd6) are retired.
-    'xpizza-reference/database.rules.json': '190391d6f40ec73ab3048d6829dd9d0653c2fa1f',
+    // REPLACED (3a merit group, M1 rewards r4 §1): the asm18 blob 190391d6 + ONLY the merit_rewards node (dispatcher read, .write false)
+    // (proof: D4c-grill/NOTE-merit-rewards-rules-pin.diff); the narrow files are unchanged; 2e re-proves at compose.
+    'xpizza-reference/database.rules.json': 'd39e6171fb2f6b6190f91ef6feceb2eb73456fd1',
     'xpizza-reference/f2-narrow/N-full.rules.json': '442bb543cdfdd5751edbe0ad1f7596b013ee81dc',
     'xpizza-reference/f2-narrow/N-human.rules.json': '8cb943306f55564f2112ecad8efed8afa4d7ede2',
   };
