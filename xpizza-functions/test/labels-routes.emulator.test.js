@@ -26,12 +26,12 @@ process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('labels-ro
 const RID = 'tb_merch_lb';
 const KEY = 'Dish One';
 const ENC = 'N.Y. 1/2 Slice 50%';
-const source = (dish1Name) => ({ restaurant_id: RID, schema_version: 2, key_mode: 'name', ...(dish1Name !== KEY ? { frozen_keys: { 2: KEY } } : {}),
+const source = (dish1Name) => ({ restaurant_id: RID, schema_version: 2, key_mode: 'name', extras_model: 'count_once', ...(dish1Name !== KEY ? { frozen_keys: { 2: KEY } } : {}),
   items: [{ key: KEY, price: 100, display: { id: 2, name: dish1Name, cat: 'c1', price: 100 } },
     { key: ENC, price: 80, display: { id: 1, name: ENC, cat: 'c1', price: 80 } }],
   extras: [{ key: 'Extra X', price: 15, display: { id: 'e1', name: 'Extra X', cat: 'Adicionales', price: 15 } }],
   structure: { schema_version: 1, categories: [{ id: 'c1', name: 'Cat One' }], item_order: [KEY, ENC], extra_categories: ['Adicionales'],
-    exposure: { category_allow: { c1: ['Adicionales'] }, item_overrides: {} }, extras_by_category: { c1: ['Adicionales'] }, pickup_only_cats: [], weekend_only_cats: [] } });
+    exposure: { category_allow: { c1: ['Adicionales'] }, item_overrides: {} }, extras_by_category: { c1: ['Adicionales'] }, pickup_only_cats: [], weekend_only_cats: [], weekend_policy: { authored: true } } });
 const inputOf = (src, sha) => { const { inputs, built } = buildSourceCandidate(RID, src); return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: sha, key_mode: built.key_mode, extras_model: built.extras_model, ...(built.frozen_keys ? { frozen_keys: built.frozen_keys } : {}) }; };
 const mirrorLabels = async () => decodeMirror((await rtdb.ref(`catalog_snapshot/${RID}`).get()).val()).labels;
 const want = (name) => ({ [KEY]: name, [ENC]: ENC });
@@ -81,9 +81,12 @@ const want = (name) => ({ [KEY]: name, [ENC]: ENC });
     const { built, inputs } = bsc(FR, src);
     await seedCatalog(fs, { [FR]: { profile: { name: FR, pricing_key_mode: 'name' }, menu: Object.fromEntries(built.items.map((i) => [i.key, i.price])), extras: inputs.extras, v2Items: built.items, v2Extras: built.extras } });
     const fr = createCatalogReader({ getRestaurantDocs: (rid) => getRestaurantDocs(fs, rid), getActiveVersionId: (rid) => getActiveVersionId(fs, rid) });
-    const flat = await createPricingResolver({ reader: fr, alarm: () => {} }).getPricingTables(FR);
-    assert.deepStrictEqual(MP.labelsOfTables(flat), want('Dish One Renamed'), 'LBR-FLAT flat docs seeded with display carry labels');
-    ok('the flat route carries labels when its docs carry display');
+    // B5: a flat restaurant states no pricing pair, so it is never priced — labels or not. Its docs DO carry the labels (the reader), the resolver refuses.
+    assert.strictEqual(((await getRestaurantDocs(fs, FR)).itemLabels || {})[KEY], 'Dish One Renamed', 'LBR-FLAT flat docs seeded with display carry labels (the reader)');
+    const flatAlarms = [];
+    await assert.rejects(() => createPricingResolver({ reader: fr, alarm: (k) => flatAlarms.push(k) }).getPricingTables(FR), /pricing_unavailable: tb_merch_flat — pricing_mode_missing \(no_pair\)/, '🔴 LBR-FLAT-REFUSED: a flat restaurant is never priced');
+    assert.deepStrictEqual(flatAlarms, ['pricing_mode_missing'], '🔴 LBR-FLAT-ALARM: exactly the one alert');
+    ok('the flat route: its docs carry labels, and pricing refuses it (no pricing pair)');
   }
 
   FINISHED = true;

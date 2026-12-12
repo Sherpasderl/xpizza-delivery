@@ -53181,5 +53181,20 @@
   "kills_with": [
    "🔴 THIRD-BINDING-CALLERS"
   ]
+ },
+ {
+  "id": "b5pp-169",
+  "slice": "b5-pricing-pair",
+  "label": "the resolver treats the active version's invalid key mode as a failed read and falls to the ladder",
+  "file": "catalog/pricing-tables.js",
+  "from": "      if (activePairInvalid(e)) {",
+  "to": "      if (false && activePairInvalid(e)) {",
+  "command": [
+   "node",
+   "catalog/pricing-pair-serving.test.js"
+  ],
+  "kills_with": [
+   "🔴 SERVE-ACTIVE-INVALID \"slug\" {}"
+  ]
  }
 ]

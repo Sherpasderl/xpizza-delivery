@@ -33,7 +33,7 @@ function fixture({ db, rtdb, now, sleep } = {}) {
     const src = (await sourceRefOf(db, rid).get()).data();
     const inputs = sourceToBuildInputs(src);
     const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode, extrasModel: inputs.extrasModel });
-    return { items: built.items, structure: built.structure, extras: inputs.extras,
+    return { items: built.items, structure: built.structure, extras: inputs.extras, key_mode: built.key_mode, extras_model: built.extras_model,   // B5: the pair the builder states (Codex #744 P2-3)
       extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })) };
   }
   // onboarding creates the restaurant's own document (restaurants/{rid}) — the monitor's bounded reader enumerates DOCUMENTS (rail (ii))

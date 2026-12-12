@@ -162,6 +162,34 @@ const POLICY = { authored: true, keys: ['tb_slug'] };
     ok('C+D: callers get the legacy object byte-for-byte; the bundle rides as a hidden frozen symbol on live, last-good, mirror and cold mirror; no pair or a bad model ⇒ refused; a bad policy changes no price and reads as unknown');
   }
 
+  // ── D2 (Codex #744 P1): an INVALID key mode on the ACTIVE version is a TERMINAL refusal — never a reader failure ──
+  // The REAL reader (the version read that refuses a malformed key mode) under the PRODUCTION ladder, with a perfectly valid
+  // mirror and a remembered last-good beside it: nothing may be served from either. A validation error says the restaurant's
+  // live version is wrong; an outage says we could not read it. Only the second may fall back.
+  {
+    const dbOf = (record) => fakeDb({ ...versionTree('tb_r', 'v1', record), 'restaurants/tb_r/meta/active_version': { version: 'v1', generation: 1 } });
+    const MIRROR = { version: 'v1', seq: 4, rid: 'tb_r', menu: { tb_slug: 120 }, extras: {}, key_mode: 'id', extras_model: 'qty', weekend_policy: POLICY };
+    const resolverOf = (db, { warm = false, lastGood = false } = {}) => {
+      const alarms = []; const ladder = createSnapshotFallback({ mirrorReader: async () => MIRROR });
+      if (warm) ladder.recordActive('tb_r', 'v1', 4);
+      if (lastGood) ladder.recordGood('tb_r', { versionId: 'v1', seq: 4, menu: { tb_slug: 120 }, extras: {}, keyMode: 'id', meta: { extras_model: 'qty', weekend_policy: POLICY } });
+      return { alarms, run: () => createPricingResolver({ reader: createCatalogReader({ getRestaurantDocs: (r) => getRestaurantDocs(db, r) }), alarm: (kind) => { alarms.push(kind); }, ladder }).getPricingTables('tb_r') };
+    };
+    // the control: the same ladder DOES serve its mirror when the read genuinely fails (so the refusal below is not a dead ladder)
+    const outage = resolverOf({ collection: () => { throw new Error('firestore down'); } });
+    assert.deepStrictEqual(MP.pairOfTables(await outage.run()), { key_mode: 'id', extras_model: 'qty' }, '🔴 SERVE-ACTIVE-INVALID control: a real read failure is served from the mirror');
+    assert.deepStrictEqual(outage.alarms, ['catalog_read_failed']);
+    for (const bad of ['slug', 7, '', true]) for (const shape of [{}, { warm: true }, { warm: true, lastGood: true }]) {
+      const L = `${JSON.stringify(bad)} ${JSON.stringify(shape)}`;
+      const r = resolverOf(dbOf({ key_mode: bad, extras_model: 'qty', weekend_policy: POLICY }), shape);
+      const got = await r.run().then((t) => ({ served: MP.pairOfTables(t) }), (e) => ({ refused: String(e && e.message) }));
+      assert.strictEqual(got.served, undefined, `🔴 SERVE-ACTIVE-INVALID ${L}: an invalid key mode on the active version is never priced from the mirror or last-good`);
+      assert.match(got.refused, /^pricing_unavailable: tb_r — pricing_mode_missing \(key_mode_invalid\)/, `🔴 SERVE-ACTIVE-INVALID-CODE ${L}: the refusal is the pair's own (terminal)`);
+      assert.deepStrictEqual(r.alarms, ['pricing_mode_missing'], `🔴 SERVE-ACTIVE-INVALID-ALARM ${L}: one alert, the pair's — not «the catalog could not be read»`);
+    }
+    ok('D2: an invalid key mode on the ACTIVE version is refused (pricing_mode_missing) on a cold, a warm and a last-good instance — the ladder is never asked');
+  }
+
   // ── E ──
   {
     const writes = []; const w = makeRtdbMirror({ ref: (p) => ({ set: async (v) => { writes.push([p, v]); } }) });

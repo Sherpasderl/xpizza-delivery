@@ -27,7 +27,7 @@ const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('../menu-pricing');
    la_musa dimsum_01 = the 223 it declared. That literal went RED when main's f7f11266 synced la_musa prices (dimsum_01
    223 → 249): every la_musa price and points cost below is now DERIVED from the same tables through the production
    costPtsFor (rewards-redeem.js), so a price sync can never strand a constant here again. */
-const tablesFor = (rid) => ({ restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] || {} });
+const tablesFor = (rid) => require('./_code-tables').codeTables(rid);   // B5: the same code tables, stating the code seed's own pricing pair (tables are served only with their pair)
 const { costPtsFor } = require('../rewards-redeem');
 const LA_L = (id) => { const v = MENU_BY_RESTAURANT.la_musa[id]; if (!Number.isFinite(v)) throw new Error(`premise: la_musa ${id} has no catalog price`); return v; };
 const LA_COST = (id) => costPtsFor(LA_L(id) * 100);   // the points cost the intake computes for a free la_musa item

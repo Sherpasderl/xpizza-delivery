@@ -34,6 +34,7 @@ const read = async (rid) => { const d = await getRestaurantDocs(db, rid); return
 // that rots in the suite nobody can run without an emulator — which is how this file ended up
 // "updated but failing if run" after the validator landed.
 const { mkVersion } = require('../catalog/synthetic-version');
+const PAIR = (rid) => require('./_code-tables').pairOf(rid);   // B5: a CODE build (no source) returns no pair — its publish input states the code seed's own (catalog/form-menu-source.js CODE_SEED_PAIR)
 /* 🔴 EVERY VERSION STATES THE BASELINE IT WAS BUILT AGAINST (D-2 gate fix). writeVersion no longer
    accepts an absent baseline: a version with no activation record cannot be proven to have been live,
    and retention is not proof. These fixtures read the live pair rather than inventing one, because a
@@ -80,7 +81,7 @@ const buildReader = (codeMap = null) => {
   // ── (1) MONEY-PROOF (PIN-E extension) — publish v1 from code → the REAL reader resolves the pointer →
   //        byte-identical to code, both brands; identity-proven it came from Firestore; zero alarms ──
   for (const rid of ['x_pizza', 'la_musa']) {
-    const r = await publishAt(rid, { items: V2[rid].items, structure: V2[rid].structure, extras: EXTRAS_BY_RESTAURANT[rid], extraRecords: V2[rid].extras, source_sha: 'v1' });
+    const r = await publishAt(rid, { items: V2[rid].items, structure: V2[rid].structure, extras: EXTRAS_BY_RESTAURANT[rid], extraRecords: V2[rid].extras, ...PAIR(rid), source_sha: 'v1' });
     assert.ok(r.versionId && r.item_count === Object.keys(MENU_BY_RESTAURANT[rid]).length, 'publish returns versionId + counts');
     const { resolver, alarms } = buildReader();
     const t = await resolver.getPricingTables(rid);
@@ -117,7 +118,7 @@ const buildReader = (codeMap = null) => {
     assert.deepStrictEqual(viaV1, pricedLineItems(byOrder(order1), t1.menu, t1.extras), '🔴 v1: the factura lines equal the MENU-ordered body\'s (pre-§3), off the real Firestore structure');
     // the merchant publishes a REORDER (v2): v1's orders keep v1's order; v2's follow v2
     const order2 = order1.slice().reverse();
-    await publishAt(rid, { items: V2[rid].items, structure: { ...V2[rid].structure, item_order: order2 }, extras: EXTRAS_BY_RESTAURANT[rid], extraRecords: V2[rid].extras, source_sha: 'v2-reorder' });
+    await publishAt(rid, { items: V2[rid].items, structure: { ...V2[rid].structure, item_order: order2 }, extras: EXTRAS_BY_RESTAURANT[rid], extraRecords: V2[rid].extras, ...PAIR(rid), source_sha: 'v2-reorder' });
     const v2 = await pointerVersionOf(rid);
     assert.notStrictEqual(v2, v1, 'premise: a new version is active');
     const t2 = await buildReader().resolver.getPricingTables(rid);
@@ -153,7 +154,7 @@ const buildReader = (codeMap = null) => {
     // to make — and this test is about a DIVERGED-FROM-CODE version being SERVED, not about validation.
     // (migration-parity.test.js edits the same way, for the same reason.)
     const mutated = V2.x_pizza.items.map((i) => (i.key === firstKey ? { ...i, price: 99999, display: { ...i.display, price: 99999 } } : i));
-    await publishAt('x_pizza', { items: mutated, structure: V2.x_pizza.structure, extras: EXTRAS_BY_RESTAURANT.x_pizza, extraRecords: V2.x_pizza.extras, source_sha: 'bad' });
+    await publishAt('x_pizza', { items: mutated, structure: V2.x_pizza.structure, extras: EXTRAS_BY_RESTAURANT.x_pizza, extraRecords: V2.x_pizza.extras, ...PAIR('x_pizza'), source_sha: 'bad' });
     const { resolver, alarms } = buildReader();
     const t = await resolver.getPricingTables('x_pizza');
     assert.strictEqual(t.menu[firstKey], 99999, 'the PUBLISHED version price serves — a portal edit takes effect');
@@ -161,7 +162,7 @@ const buildReader = (codeMap = null) => {
     assert.deepStrictEqual(alarms, [], 'NO parity alarm — divergence from the code table is expected now, not an incident');
     ok('2c FLIP: a diverged published version is SERVED (pre-flip this fell back to code + alarmed)');
     // restore x_pizza to the good version for later
-    await publishAt('x_pizza', { items: V2.x_pizza.items, structure: V2.x_pizza.structure, extras: EXTRAS_BY_RESTAURANT.x_pizza, extraRecords: V2.x_pizza.extras, source_sha: 'v-restore' });
+    await publishAt('x_pizza', { items: V2.x_pizza.items, structure: V2.x_pizza.structure, extras: EXTRAS_BY_RESTAURANT.x_pizza, extraRecords: V2.x_pizza.extras, ...PAIR('x_pizza'), source_sha: 'v-restore' });
   }
 
   // ── (3) DISPLAY reader via the pointer — the version's items + structure round-trip ──
@@ -448,7 +449,7 @@ const buildReader = (codeMap = null) => {
     // The only defect here is the zero.
     const badItems = V2[rid].items.map((i, idx) => (idx === 0 ? { ...i, price: 0, display: { ...i.display, price: 0 } } : i));
     await assert.rejects(
-      () => publishAt(rid, { items: badItems, structure: V2[rid].structure, extras: EXTRAS_BY_RESTAURANT[rid], extraRecords: V2[rid].extras, source_sha: 'zero-price' }),
+      () => publishAt(rid, { items: badItems, structure: V2[rid].structure, extras: EXTRAS_BY_RESTAURANT[rid], extraRecords: V2[rid].extras, ...PAIR(rid), source_sha: 'zero-price' }),
       // Task 7 put the complete validator AHEAD of the pre-flip re-read, so the refusal now arrives
       // from the validator ("price is not a positive integer") rather than from the reader
       // ("price not a positive integer"). Matched on the part both state, because what this asserts
@@ -465,10 +466,10 @@ const buildReader = (codeMap = null) => {
     const rid = 'x_pizza';
     for (const [label, bad] of [['negative', -1], ['non-integer', 9.5]]) {
       const items = V2[rid].items.map((i, idx) => (idx === 0 ? { ...i, price: bad, display: { ...i.display, price: bad } } : i));
-      await assert.rejects(() => publishAt(rid, { items, structure: V2[rid].structure, extras: EXTRAS_BY_RESTAURANT[rid], extraRecords: V2[rid].extras, source_sha: `bad-${label}` }),
+      await assert.rejects(() => publishAt(rid, { items, structure: V2[rid].structure, extras: EXTRAS_BY_RESTAURANT[rid], extraRecords: V2[rid].extras, ...PAIR(rid), source_sha: `bad-${label}` }),
         /not a positive integer/, `${label} price must be blocked at publish`);
     }
-    const good = await publishAt(rid, { items: V2[rid].items, structure: V2[rid].structure, extras: EXTRAS_BY_RESTAURANT[rid], extraRecords: V2[rid].extras, source_sha: 'restore-1d1a' });
+    const good = await publishAt(rid, { items: V2[rid].items, structure: V2[rid].structure, extras: EXTRAS_BY_RESTAURANT[rid], extraRecords: V2[rid].extras, ...PAIR(rid), source_sha: 'restore-1d1a' });
     assert.ok(good.versionId, 'a clean version still publishes normally');
     assert.deepStrictEqual(await read(rid), { menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] }, 'served prices restored');
     ok('1d-1a: negative and non-integer prices are blocked at publish too; a valid version still publishes');
@@ -647,7 +648,7 @@ const buildReader = (codeMap = null) => {
     const rid = 'x_pizza';
     const before = await read(rid);
     const mirror = mkMirror();
-    await publishAt(rid, { items: V2[rid].items, structure: V2[rid].structure, extras: EXTRAS_BY_RESTAURANT[rid], extraRecords: V2[rid].extras, source_sha: 'inert-1b' }, { mirror: mirror.fn });
+    await publishAt(rid, { items: V2[rid].items, structure: V2[rid].structure, extras: EXTRAS_BY_RESTAURANT[rid], extraRecords: V2[rid].extras, ...PAIR(rid), source_sha: 'inert-1b' }, { mirror: mirror.fn });
     const after = await read(rid);
     assert.deepStrictEqual(after, before, 'the pricing read is byte-identical after a snapshot+mirror publish');
     assert.deepStrictEqual(after.menu, MENU_BY_RESTAURANT[rid], 'and still equals the code tables');
@@ -722,7 +723,7 @@ const buildReader = (codeMap = null) => {
     // INERT — the ordinal is written and read by NOTHING. Pricing is byte-unchanged.
     const rid = 'x_pizza';
     const before = await read(rid);
-    await publishAt(rid, { items: V2[rid].items, structure: V2[rid].structure, extras: EXTRAS_BY_RESTAURANT[rid], extraRecords: V2[rid].extras, source_sha: 'inert-2bpre' }, { mirror: async () => {} });
+    await publishAt(rid, { items: V2[rid].items, structure: V2[rid].structure, extras: EXTRAS_BY_RESTAURANT[rid], extraRecords: V2[rid].extras, ...PAIR(rid), source_sha: 'inert-2bpre' }, { mirror: async () => {} });
     assert.deepStrictEqual(await read(rid), before, 'the pricing read is byte-identical after a seq-carrying publish');
     const { resolver } = buildReader();
     assert.deepStrictEqual((await resolver.getPricingTables(rid)).menu, MENU_BY_RESTAURANT[rid], 'the guarded resolver is unchanged');

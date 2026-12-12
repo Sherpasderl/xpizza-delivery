@@ -292,6 +292,13 @@ const wipe = async () => { for (const c of await realDb.listCollections()) await
       assert.strictEqual(body.productRemoval, true, `${c.name}: productRemoval:true («Quitar del menú», switched ON 11-19)`);
       delete body.productRemoval; delete body.liveOrder; delete body.rewardKeys; delete body.pendingRemovals; declared.body.add(`${c.name}: productRemoval / liveOrder / rewardKeys / pendingRemovals (Quitar del menú ON)`);
     }
+    // B5 (declared): a source now STATES its extras model and its weekend policy. The golden predates both, so where the golden's
+    // source lacks them they are asserted on the candidate, then dropped — never silently.
+    if (body && body.source && typeof body.source === 'object' && g.body && g.body.source && !Object.prototype.hasOwnProperty.call(g.body.source, 'extras_model')) {
+      assert.ok(['qty', 'count_once'].includes(body.source.extras_model), `${c.name}: the source states its extras model (B5)`);
+      assert.deepStrictEqual(body.source.structure && body.source.structure.weekend_policy, { authored: true }, `${c.name}: the source states its weekend policy (B5)`);
+      delete body.source.extras_model; delete body.source.structure.weekend_policy; declared.body.add(`${c.name}: source.extras_model / source.structure.weekend_policy (B5)`);
+    }
     assert.deepStrictEqual(body, g.body, `${c.name}: body (beyond the declared fields)`);
     // calls: golden ⊆ candidate (as a multiset), and every EXTRA call is a declared read
     const left = [...c.calls];

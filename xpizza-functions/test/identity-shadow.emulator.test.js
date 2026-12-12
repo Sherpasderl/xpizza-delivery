@@ -19,6 +19,7 @@ const { lookupByLegacyKeys } = require('../catalog/identity-registry');
 const { catalogSnapshot } = require('../catalog/generate-form-bundle');
 const { shadowValidateIds } = require('../catalog/identity-shadow-validate');
 const { keyOf } = require('../catalog/identity-overlay');
+const KM = (rid) => require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode;   // B5: the key mode is handed in (the code seed's own statement) — never a restaurant default
 const { getActivePointer } = require('../catalog/catalog-firestore');
 
 
@@ -52,7 +53,7 @@ const lineFor = (rid, rec, dishId) => {
        working from one that is silently checking nothing. */
     {
       const rec = menu.items[0];
-      const key = keyOf(rid, rec.display);
+      const key = keyOf(rid, rec.display, KM(rid));
       const items = [lineFor(rid, rec, ids.get(key))];
       const r = await shadowValidateIds(fs, rid, items);
       assert.strictEqual(r.status, 'ok', `${rid}: the check resolved (${r.status})`);
@@ -68,7 +69,7 @@ const lineFor = (rid, rec, dishId) => {
        field-level check passes both. Only asking the registry what each KEY maps to sees it. */
     {
       const [a, b] = [menu.items[0], menu.items[1]];
-      const ka = keyOf(rid, a.display); const kb = keyOf(rid, b.display);
+      const ka = keyOf(rid, a.display, KM(rid)); const kb = keyOf(rid, b.display, KM(rid));
       const idA = ids.get(ka); const idB = ids.get(kb);
       assert.ok(idA && idB && idA !== idB, `${rid}: premise — two REAL, distinct registry ids`);
       const swapped = [lineFor(rid, a, idB), lineFor(rid, b, idA)];   // exchanged
@@ -86,7 +87,7 @@ const lineFor = (rid, rec, dishId) => {
        a validator manufacturing the anomaly it exists to detect. */
     {
       const rec = menu.items[0]; const ex = menu.extras[0];
-      const dishKey = keyOf(rid, rec.display); const extraKey = keyOf(rid, ex.display);
+      const dishKey = keyOf(rid, rec.display, KM(rid)); const extraKey = keyOf(rid, ex.display, KM(rid));
       const line = lineFor(rid, rec, ids.get(dishKey));
       line.extras = [{ ...(rid === 'la_musa' ? { id: ex.display.id, qty: 1 } : { instance: 0 }),
         name: ex.display.name, price: ex.price, extra_id: extraIds.get(extraKey) }];
@@ -128,7 +129,7 @@ const lineFor = (rid, rec, dishId) => {
     const menu = catalogSnapshot('la_musa');
     const keys = liveKeys('la_musa', menu);
     const ids = await lookupByLegacyKeys(fs, { rid: 'la_musa', kind: 'dish', legacyKeys: keys.dish });
-    const rec = menu.items[0]; const key = keyOf('la_musa', rec.display);
+    const rec = menu.items[0]; const key = keyOf('la_musa', rec.display, KM('la_musa'));
     assert.strictEqual(ids.get(key), key, 'premise — the slug IS the canonical id on la_musa');
     const r = await shadowValidateIds(fs, 'la_musa', [lineFor('la_musa', rec, key)]);
     assert.deepStrictEqual(r.mismatches, [], '🔴 the grandfathered claim classifies ok, not spuriously mismatched');

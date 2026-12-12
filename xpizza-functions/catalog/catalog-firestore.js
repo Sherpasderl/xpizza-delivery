@@ -157,7 +157,8 @@ async function getActiveVersionId(db, restaurantId) {
 }
 
 // The restaurant's key mode as the read found it: present only when the stored value is a real mode, absent when there is
-// none (the frozen per-restaurant default then applies), and REFUSED when malformed, so a corrupt value is never cached.
+// none (the pricing resolver then refuses to serve: no pair), and REFUSED when malformed, so a corrupt value is never cached.
+// The resolver reads this refusal as TERMINAL (pricing_mode_missing), never as a failed read (catalog/pricing-tables.js).
 function keyModeField(value, where) {
   if (value === undefined || value === null) return {};
   if (value !== 'id' && value !== 'name') throw new Error(`key_mode_invalid: ${where} — ${JSON.stringify(value).slice(0, 40)}`);

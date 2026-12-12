@@ -132,7 +132,7 @@ const GEN_HDR = { 'x-client-app': 'orders', 'x-client-deployment': 'orders-xi', 
     src.structure.exposure.item_overrides[B[rid].item] = { ...(src.structure.exposure.item_overrides[B[rid].item] || {}), deny_extras: [B[rid].denied] };
     const { inputs, built } = buildSourceCandidate(rid, src);
     const before = await getActiveVersionId(db, rid);
-    await publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'xi-deny' }, { expected: { activeVersionId: before }, mirror: makeRtdbMirror(rtdb) });
+    await publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, key_mode: built.key_mode, extras_model: built.extras_model, extraRecords: built.extras, source_sha: 'xi-deny' }, { expected: { activeVersionId: before }, mirror: makeRtdbMirror(rtdb) });
     const vid = await getActiveVersionId(db, rid);
     const doc = (await eligibilityRefOf(db, rid, vid).get()).data();
     assert.ok(doc && doc.public_deny[B[rid].item].includes(B[rid].denied), `${rid}: premise — the active version's document excludes ${B[rid].denied} on ${B[rid].item}`);

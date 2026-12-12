@@ -79,8 +79,8 @@ function diffPaths(a, b, path = '', out = []) {
 async function candidateFromSource(rid) {
   const src = (await sourceRefOf(db, rid).get()).data();
   const inputs = sourceToBuildInputs(src);
-  const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode });
-  return { items: built.items, structure: built.structure, extras: inputs.extras,
+  const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode, extrasModel: inputs.extrasModel });
+  return { items: built.items, structure: built.structure, extras: inputs.extras, key_mode: built.key_mode, extras_model: built.extras_model,
     extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })) };
 }
 

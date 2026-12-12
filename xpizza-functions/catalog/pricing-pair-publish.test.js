@@ -132,7 +132,9 @@ const mirrorSpy = () => { const calls = []; const fn = async (rid, payload) => {
       const before = clone([await ptr(), await snapshotDoc(d, rid), m.calls.length]);
       // the target's record as published, then each way it can predate the migration — the pair and the policy are EACH required
       const aRef = rref(d, rid).collection('versions').doc(a); const aRec = (await aRef.get()).data();
-      for (const [what, old] of [['neither the model nor the policy', (({ extras_model: _m, weekend_policy: _w, ...r }) => r)(aRec)], ['no extras model (the policy present)', (({ extras_model: _m, ...r }) => r)(aRec)],
+      // the FIRST shape is the fully pre-migration record — no key mode, no model, no policy (Codex #744 P3): it answers the
+      // migration refusal, not the source validator's
+      for (const [what, old] of [['NO key mode, model or policy (fully pre-migration)', (({ key_mode: _k, extras_model: _m, weekend_policy: _w, ...r }) => r)(aRec)], ['neither the model nor the policy', (({ extras_model: _m, weekend_policy: _w, ...r }) => r)(aRec)], ['no extras model (the policy present)', (({ extras_model: _m, ...r }) => r)(aRec)],
         ['no weekend policy (the pair present)', (({ weekend_policy: _w, ...r }) => r)(aRec)], ['a malformed weekend policy', { ...aRec, weekend_policy: { keys: [] } }]]) {
         await aRef.set(old);
         await assert.rejects(() => rollbackVersion(d, rid, a, { mirror: m, expected: { activeVersionId: b } }), /rollback_target_pre_migration/, `🔴 RB-TARGET-PRE-MIGRATION ${rid}: a target whose record has ${what} is never restored`);

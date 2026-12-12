@@ -24,12 +24,12 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
 process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('keymode-publish(emulator): FAILED — exited without completing'); process.exitCode = 1; } });
 const RID = 'tb_merch_3';
-const source = (dish1Price) => ({ restaurant_id: RID, schema_version: 2, key_mode: 'id',
+const source = (dish1Price) => ({ restaurant_id: RID, schema_version: 2, key_mode: 'id', extras_model: 'qty',
   items: [{ key: 'tb_dish_1', price: dish1Price, display: { id: 'tb_dish_1', name: 'Dish One', cat: 'c1', price: dish1Price } },
     { key: 'tb_dish_2', price: 80, display: { id: 'tb_dish_2', name: 'Dish Two', cat: 'c1', price: 80 } }],
   extras: [{ key: 'tb_x', price: 15, display: { id: 'tb_x', name: 'Extra X', cat: 'Adicionales', price: 15 } }],
   structure: { schema_version: 1, categories: [{ id: 'c1', name: 'Cat One' }], item_order: ['tb_dish_1', 'tb_dish_2'], extra_categories: ['Adicionales'],
-    exposure: { category_allow: { c1: ['Adicionales'] }, item_overrides: {} }, extras_by_category: { c1: ['Adicionales'] }, pickup_only_cats: [], weekend_only_cats: [] } });
+    exposure: { category_allow: { c1: ['Adicionales'] }, item_overrides: {} }, extras_by_category: { c1: ['Adicionales'] }, pickup_only_cats: [], weekend_only_cats: [], weekend_policy: { authored: true } } });
 const inputOf = (src, sha) => { const { inputs, built } = buildSourceCandidate(RID, src); return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: sha, key_mode: built.key_mode, extras_model: built.extras_model }; };
 async function modes(versionId) {
   const rec = (await fs.collection('restaurants').doc(RID).collection('versions').doc(versionId).get()).data() || {};
@@ -44,7 +44,18 @@ async function modes(versionId) {
   await rtdb.ref().remove();
   await fs.collection('restaurants').doc(RID).set({ name: RID, pricing_key_mode: 'id', active: true, schema_version: 2 });
   await sourceRefOf(fs, RID).set(canonicalize(source(100)));
-  assert.strictEqual(MP.defaultKeyMode(RID), 'name', 'premise: this rid\'s default is name, so only its pinned mode can key it by id');
+  // B5: there is NO restaurant default any more (menu-pricing.js defaultKeyMode is deleted) — a version is keyed only by the mode it
+  // states. A publish that states none is REFUSED before the lease and before a single write: no version, no pointer, no mirror.
+  assert.strictEqual(MP.defaultKeyMode, undefined, '🔴 KP-NO-DEFAULT: no restaurant default key mode exists');
+  {
+    const { key_mode: _dropped, ...noMode } = inputOf(source(100), 'km-pub-none');   // eslint-disable-line no-unused-vars
+    await assert.rejects(() => publishVersion(fs, RID, noMode, { expected: { activeVersionId: null }, mirror: makeRtdbMirror(rtdb) }),
+      (e) => e && e.code === 'publish_refused_invalid' && /key_mode is required/.test(String(e.message)), '🔴 KP-NO-MODE-REFUSED: a publish that states no key mode is refused');
+    assert.strictEqual((await fs.collection('restaurants').doc(RID).collection('versions').get()).size, 0, '🔴 KP-NO-MODE-NO-WRITE: no version was written');
+    assert.strictEqual(await require('../catalog/catalog-firestore').getActiveVersionId(fs, RID), null, '🔴 KP-NO-MODE-NO-WRITE: no pointer');
+    assert.strictEqual((await rtdb.ref(`catalog_snapshot/${RID}`).get()).val(), null, '🔴 KP-NO-MODE-NO-WRITE: no mirror');
+    ok('a publish that states no key mode is refused and writes nothing (no restaurant default exists)');
+  }
 
   // publish v1 — pre-publish AND pre-flip validation must judge it by its own mode
   const v1 = await publishVersion(fs, RID, inputOf(source(100), 'km-pub-v1'), { expected: { activeVersionId: null }, mirror: makeRtdbMirror(rtdb) });

@@ -37,8 +37,6 @@ const app = require('../index.js');                 // initializes the admin app
 const { getDatabase } = require('firebase-admin/database');
 const { availKey } = require('../avail-key');
 const admin = require('firebase-admin');
-const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('../menu-pricing');
-const { seedCatalog } = require('../catalog/seed-catalog-core');
 
 /* 🔴 THIS SUITE DRIVES THE REAL createOrder, WHICH PRICES FROM THE FIRESTORE CATALOG. It ran with
    `--only database`, so there was no Firestore emulator: the catalog read failed with
@@ -50,11 +48,8 @@ const { seedCatalog } = require('../catalog/seed-catalog-core');
    Seeded from menu-pricing.js, the same producer test/pricing-cutover.emulator.test.js uses, so this
    fixture cannot drift from the prices the rest of the suite arithmetic assumes. Seeded ONCE: reset()
    clears RTDB only, and the catalog lives in Firestore. */
-async function seedCatalogOnce() {
-  await seedCatalog(admin.firestore(), {
-    x_pizza: { profile: { name: 'X. Pizza', tier: 'flagship' }, menu: MENU_BY_RESTAURANT.x_pizza, extras: EXTRAS_BY_RESTAURANT.x_pizza },
-    la_musa: { profile: { name: 'La Musa', tier: 'flagship' }, menu: MENU_BY_RESTAURANT.la_musa, extras: EXTRAS_BY_RESTAURANT.la_musa },
-  });
+async function seedCatalogOnce() {   // B5: LIVE as production — the real source → candidate builder → publisher (a flat seed states no pricing pair, so it is refused)
+  for (const rid of ['x_pizza', 'la_musa']) await require('./_publish-seed').publishSeed(admin.firestore(), rid);
 }
 const db = getDatabase();
 

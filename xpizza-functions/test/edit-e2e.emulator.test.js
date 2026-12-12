@@ -67,7 +67,8 @@ const storeExtraRecordsOf = (src, rid) => { const i = sourceToBuildInputs(src); 
     const seeded = buildSourceFromCode(rid);
     await sourceRefOf(db, rid).set(canonicalize(seeded));
     const built0 = storeBuiltOf(seeded, rid);
-    const v1 = await publishVersion(db, rid, { items: built0.items, structure: built0.structure, extras: built0.extras, extraRecords: storeExtraRecordsOf(seeded, rid), source_sha: 'e2e-seed' }, { expected: { activeVersionId: null } });
+    const seededPair = require('../catalog/candidate-validate').buildSourceCandidate(rid, seeded).built;   // B5: the pair a version is published with, from the real candidate builder
+    const v1 = await publishVersion(db, rid, { items: built0.items, structure: built0.structure, extras: built0.extras, extraRecords: storeExtraRecordsOf(seeded, rid), source_sha: 'e2e-seed', key_mode: seededPair.key_mode, extras_model: seededPair.extras_model }, { expected: { activeVersionId: null } });
     assert.strictEqual(await getActiveVersionId(db, rid), v1.versionId, `${rid}: v1 is live`);
     // the 2a invariant holds at the starting state, on real data
     assertStoreCodeParity(rid, storeBuiltOf(seeded, rid), { ...buildCatalogV2(rid), extras: EXTRAS_BY_RESTAURANT[rid] || {} });

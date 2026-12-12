@@ -462,7 +462,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
     const { checkItemAvailability } = require('../availability-gate');
     const xpItem = (await call(ops.getBranchAvailability, { uid: OWNER, query: '?restaurantId=x_pizza' })).json.branches[0];
     assert.deepStrictEqual(xpItem.unavailable, [xk], 'E4 reads it back');
-    const gate = await checkItemAvailability(db, [{ name: xk }], 'x_pizza');
+    const gate = await checkItemAvailability(db, [{ name: xk }], 'x_pizza', require('../catalog/form-menu-source').codeSeedPairOf('x_pizza').key_mode);   // B5: the gate takes the key mode
     assert.deepStrictEqual(gate.blocked, [xk], 'the REAL intake gate blocks the sold-out item');
     const u5 = await call(ops.setBranchAvailability, { method: 'POST', uid: OWNER_T, body: { rids: ['tencha_centro', 'tencha_norte'].filter((r) => published[r].includes(keyBoth)), key: keyBoth, available: false } });
     assert.strictEqual(u5.status, 200, u5.text);

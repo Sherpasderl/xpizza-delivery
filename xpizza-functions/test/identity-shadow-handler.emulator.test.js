@@ -104,6 +104,7 @@ const { lookupByLegacyKeys, _resetResolveCache, RESOLVE_TIMEOUT_MS } = require('
 const { SHADOW_INTERNAL_TIMEOUT_MS } = require('../catalog/identity-shadow-validate');
 const { catalogSnapshot } = require('../catalog/generate-form-bundle');
 const { keyOf } = require('../catalog/identity-overlay');
+const KM = (rid) => require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode;   // B5: the key mode is handed in (the code seed's own statement) — never a restaurant default
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
@@ -160,7 +161,7 @@ function post(handler, body) {
   const keys = liveKeys(RID, menu);
   const ids = await lookupByLegacyKeys(fs, { rid: RID, kind: 'dish', legacyKeys: keys.dish });
   const rec = menu.items[0];
-  const dishId = ids.get(keyOf(RID, rec.display));
+  const dishId = ids.get(keyOf(RID, rec.display, KM(RID)));
   assert.ok(dishId, 'premise — the REAL backfill registered the dish this cart carries');
 
   const cart = (extra = {}) => ([{ name: rec.display.name, qty: 1, price: rec.price, extras: [], dish_id: dishId, ...extra }]);

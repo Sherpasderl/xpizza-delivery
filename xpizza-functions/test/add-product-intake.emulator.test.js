@@ -48,9 +48,9 @@ const HOURS = { sun: OPENH, mon: OPENH, tue: OPENH, wed: OPENH, thu: OPENH, fri:
 
 async function publishSource(src) {
   const inputs = sourceToBuildInputs(src);
-  const built = buildCatalogV2(RID, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode });
+  const built = buildCatalogV2(RID, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode, extrasModel: inputs.extrasModel });
   const active = await getActivePointer(fs, RID);
-  await realPublish.publishVersion(fs, RID, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'ap-intake' },
+  await realPublish.publishVersion(fs, RID, { items: built.items, structure: built.structure, extras: inputs.extras, key_mode: built.key_mode, extras_model: built.extras_model, extraRecords: built.extras, source_sha: 'ap-intake' },
     { mirror: makeRtdbMirror(rtdb), expected: { activeVersionId: active.version } });
 }
 function post(handler, body) {

@@ -73,7 +73,7 @@ const order = async (oid) => (await rtdb.ref(`orders/${oid}`).get()).val();
 async function publishSource(rid, src) {
   const { inputs, built } = buildSourceCandidate(rid, src);
   const active = await getActivePointer(fs, rid);
-  await realPublish.publishVersion(fs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'apg' },
+  await realPublish.publishVersion(fs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, key_mode: built.key_mode, extras_model: built.extras_model, extraRecords: built.extras, source_sha: 'apg' },
     { mirror: makeRtdbMirror(rtdb), expected: { activeVersionId: active.version } });
 }
 // x_pizza gains the SAME group shape la_musa already has (allocated by the real pure core, authoring on)

@@ -212,7 +212,7 @@ const identityFor = (rid) => ({ name: rid, phone: '+50400000000', active: true, 
     assert.strictEqual(after.active_attempt_id, 'att_other'); assert.strictEqual(after.payment_fingerprint, 'c'.repeat(64), '🔴 the other-format record was not overwritten');
     // a reservation created CONCURRENTLY in the other format, between our fp computation and the transaction
     const rid = 'x_pizza', uid = 'u_race';
-    const red = computeRedemption({ redeem: { type: 'free_pizza_choice', item_id: 'Margherita' }, items: [{ name: 'Carnivora', qty: 1, extras: [] }], restaurantId: rid, tables: { restaurantId: rid, menu: Object.fromEntries(catalogSnapshot(rid).items.map((i) => [i.key, i.price])), extras: {} } });
+    const red = computeRedemption({ redeem: { type: 'free_pizza_choice', item_id: 'Margherita' }, items: [{ name: 'Carnivora', qty: 1, extras: [] }], restaurantId: rid, tables: require('./_code-tables').tablesWith({ restaurantId: rid, menu: Object.fromEntries(catalogSnapshot(rid).items.map((i) => [i.key, i.price])), extras: {} }, require('./_code-tables').pairOf(rid)) });   // B5: tables state their pair
     await rtdb.ref(`user_rewards/${uid}/${rid}`).set({ balance: 1000, reserved: 0 });
     const canonRec = { state: 'reserved', cost: red.cost, fp: 'e'.repeat(64), fp_format: 'canonical', canonical: { v: 'c1' }, order_fingerprint: 'c1:zz', config_version: REDEMPTION_CONFIG_VERSION, created_at: 1, updated_at: 1, seq: 1 };
     let injected = false;

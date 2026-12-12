@@ -1728,10 +1728,6 @@ async function rollbackVersion(db, rid, targetVersionId, { mirror, alarm, expect
     const targetDocs = await readVersionDocs(db, rid, targetVersionId);
     const { menuTable, extraTable } = tablesFromVersionDocs(targetDocs);
     const seq = targetDocs.seq;   // 2b-pre: the ROLLED-TO version's ordinal — never the one we rolled away from
-    await verifyVersionStructure(db, rid, targetVersionId);
-    // per-product extras §4: never a pre-baseline target while non-off — judged only once the target is known to EXIST and
-    // verify (a missing / torn target keeps its own refusal), and before the pointer moves
-    await require('./extras-rollback').assertRollbackTargetEligible(db, rid, targetVersionId, readExtrasMode); await require('./choice-rollback').assertActivationChoices(db, rid, targetVersionId, expected);   // S3 §1c: a rollback is an activation
     const targetPricing = targetDocs.meta || {};   // B5: the TARGET record's extras model + weekend policy — never the replaced version's
     /* B5 (PLAN r7 §1): a rollback target must ITSELF carry the pair and the weekend policy — on its version RECORD, which is
        what healthy pricing reads. A version published before the pricing migration has neither and could not be priced once
@@ -1739,6 +1735,13 @@ async function rollbackVersion(db, rid, targetVersionId, { mirror, alarm, expect
     if (require('./pricing-meta').resolvePricingMeta({ record: { key_mode: targetDocs.keyMode, extras_model: targetPricing.extras_model } }).missing || !require('./weekend-policy').readPublished(targetPricing.weekend_policy)) {
       throw new Error(`rollback_target_pre_migration: ${rid}/${targetVersionId} — this version was published before the pricing migration and cannot be restored`);
     }
+    // (judged BEFORE the structure verification — Codex #744 P3: that check validates the source shape strictly, so a target with
+    //  no key mode at all would otherwise answer the validator's refusal instead of this one. The target is already known to
+    //  exist and to be complete: readVersionDocs above.)
+    await verifyVersionStructure(db, rid, targetVersionId);
+    // per-product extras §4: never a pre-baseline target while non-off — judged only once the target is known to EXIST and
+    // verify (a missing / torn target keeps its own refusal), and before the pointer moves
+    await require('./extras-rollback').assertRollbackTargetEligible(db, rid, targetVersionId, readExtrasMode); await require('./choice-rollback').assertActivationChoices(db, rid, targetVersionId, expected);   // S3 §1c: a rollback is an activation
     const snapshot = snapshotOf(rid, targetVersionId, seq, menuTable, extraTable, targetDocs.keyMode, require('./extra-labels').extraEntriesOfLabels(targetDocs.itemLabels), targetPricing);
     await flipPointer(db, rid, token, targetVersionId, snapshot, expected, { rollback: true });
     const mirrorResult = await writeMirror(mirror, alarm, rid, { version: targetVersionId, seq, rid, menu: menuTable, extras: extraTable, ...(targetDocs.keyMode != null ? { keyMode: targetDocs.keyMode } : {}), ...(targetPricing.extras_model == null ? {} : { extrasModel: targetPricing.extras_model }), ...(targetPricing.weekend_policy == null ? {} : { weekendPolicy: targetPricing.weekend_policy }), labels: targetDocs.itemLabels || null });

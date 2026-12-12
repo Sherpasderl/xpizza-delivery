@@ -88,6 +88,12 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "catalog/catalog-firestore.js",
+  "now": "pricing resolver then refuses to serve: no pair), and REFUSED when malformed, so a corrupt value is never cached.\n// The resolver reads this refusal as TERMINAL (pricing_mode_missing), never as a failed read (catalog/pricing-tables.js)",
+  "was": "frozen per-restaurant default then applies), and REFUSED when malformed, so a corrupt value is never cached",
+  "times": 1
+ },
+ {
+  "file": "catalog/catalog-firestore.js",
   "now": "B5 — the rest of the pricing metadata, as ONE bundle beside the key mode (`meta`), present only when the version RECORD has\n// something to carry: its extras_model and its weekend_policy (the published wrapper, catalog/weekend-policy.js). The values are\n// carried AS STORED — never validated here, and NOTHING else is read for them (no profile, no extra document). The pricing\n// resolver (catalog/pricing-tables.js) is the one place that refuses to serve tables whose pair is missing or invalid.\nfunction recordMeta(record) {\n  const out = {};\n  if (record.extras_model !== undefined && record.extras_model !== null) out.extras_model = record.extras_model;\n  if (record.weekend_policy !== undefined && record.weekend_policy !== null) out.weekend_policy = record.weekend_policy;\n  return out;\n}\nconst metaField = (meta) => (Object.keys(meta).length ? { meta } : {});\n\n// ",
   "was": "",
   "times": 1
@@ -160,8 +166,14 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "catalog/catalog-publish.js",
-  "now": "targetPricing = targetDocs.meta || {};   // B5: the TARGET record's extras model + weekend policy — never the replaced version's\n    /* B5 (PLAN r7 §1): a rollback target must ITSELF carry the pair and the weekend policy — on its version RECORD, which is\n       what healthy pricing reads. A version published before the pricing migration has neither and could not be priced once\n       active, so it is refused here, nothing changed: no pointer flip, no snapshot or mirror write. Nothing is regenerated. */\n    if (require('./pricing-meta').resolvePricingMeta({ record: { key_mode: targetDocs.keyMode, extras_model: targetPricing.extras_model } }).missing || !require('./weekend-policy').readPublished(targetPricing.weekend_policy)) {\n      throw new Error(`rollback_target_pre_migration: ${rid}/${targetVersionId} — this version was published before the pricing migration and cannot be restored`);\n    }\n    const snapshot = snapshotOf(rid, targetVersionId, seq, menuTable, extraTable, targetDocs.keyMode, require('./extra-labels').extraEntriesOfLabels(targetDocs.itemLabels), targetPricing);\n    await flipPointer(db, rid, token, targetVersionId, snapshot, expected, { rollback: true });\n    const mirrorResult = await writeMirror(mirror, alarm, rid, { version: targetVersionId, seq, rid, menu: menuTable, extras: extraTable, ...(targetDocs.keyMode != null ? { keyMode: targetDocs.keyMode } : {}), ...(targetPricing.extras_model == null ? {} : { extrasModel: targetPricing.extras_model }), ...(targetPricing.weekend_policy == null ? {} : { weekendPolicy: targetPricing.weekend_policy ",
-  "was": "snapshot = snapshotOf(rid, targetVersionId, seq, menuTable, extraTable, targetDocs.keyMode, require('./extra-labels').extraEntriesOfLabels(targetDocs.itemLabels));\n    await flipPointer(db, rid, token, targetVersionId, snapshot, expected, { rollback: true });\n    const mirrorResult = await writeMirror(mirror, alarm, rid, { version: targetVersionId, seq, rid, menu: menuTable, extras: extraTable, ...(targetDocs.keyMode != null ? { keyMode: targetDocs.keyMode } : {",
+  "now": "const targetPricing = targetDocs.meta || {};   // B5: the TARGET record's extras model + weekend policy — never the replaced version's\n    /* B5 (PLAN r7 §1): a rollback target must ITSELF carry the pair and the weekend policy — on its version RECORD, which is\n       what healthy pricing reads. A version published before the pricing migration has neither and could not be priced once\n       active, so it is refused here, nothing changed: no pointer flip, no snapshot or mirror write. Nothing is regenerated. */\n    if (require('./pricing-meta').resolvePricingMeta({ record: { key_mode: targetDocs.keyMode, extras_model: targetPricing.extras_model } }).missing || !require('./weekend-policy').readPublished(targetPricing.weekend_policy)) {\n      throw new Error(`rollback_target_pre_migration: ${rid}/${targetVersionId} — this version was published before the pricing migration and cannot be restored`);\n    }\n    // (judged BEFORE the structure verification — Codex #744 P3: that check validates the source shape strictly, so a target with\n    //  no key mode at all would otherwise answer the validator's refusal instead of this one. The target is already known to\n    //  exist and to be complete: readVersionDocs above.)\n    ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/catalog-publish.js",
+  "now": ", targetPricing);\n    await flipPointer(db, rid, token, targetVersionId, snapshot, expected, { rollback: true });\n    const mirrorResult = await writeMirror(mirror, alarm, rid, { version: targetVersionId, seq, rid, menu: menuTable, extras: extraTable, ...(targetDocs.keyMode != null ? { keyMode: targetDocs.keyMode } : {}), ...(targetPricing.extras_model == null ? {} : { extrasModel: targetPricing.extras_model }), ...(targetPricing.weekend_policy == null ? {} : { weekendPolicy: targetPricing.weekend_policy ",
+  "was": ");\n    await flipPointer(db, rid, token, targetVersionId, snapshot, expected, { rollback: true });\n    const mirrorResult = await writeMirror(mirror, alarm, rid, { version: targetVersionId, seq, rid, menu: menuTable, extras: extraTable, ...(targetDocs.keyMode != null ? { keyMode: targetDocs.keyMode } : {",
   "times": 1
  },
  {
@@ -333,6 +345,12 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "catalog/identity-record.js",
+  "now": "900;   // = EXACTLY 4 × 22975 (la_musa certified, the larger) — re-measured 2026-12-08 for B5: the structure states weekend_policy { authored: true }, +39 bytes per record (was 4 × 22936, 2026-11-01, PLAN 4's reward_icon / badge_priority;",
+  "was": "744;   // = EXACTLY 4 × 22936 (la_musa certified, the larger) — re-measured 2026-11-01 for PLAN 4's reward_icon / badge_priority (was",
+  "times": 1
+ },
+ {
   "file": "catalog/identity-shadow-validate.js",
   "now": ", keyMode) {\n  ",
   "was": ") {\n  ",
@@ -442,7 +460,19 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "catalog/pricing-tables.js",
+  "now": "// the version read's own refusal of a malformed key mode (see getPricingTables' catch)\nconst activePairInvalid = (e) => /^key_mode_invalid: /.test(String(e && e.message));\n\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/pricing-tables.js",
   "now": "/* B5: tables are SERVED ONLY WITH THEIR PAIR — the key mode and the extras model of the version that published the prices\n     (catalog/pricing-meta.js: the one resolution; never a default, never another document). Missing or invalid ⇒ FAIL CLOSED:\n     a code-only alert and a throw, which every caller turns into its own typed refusal (the order endpoints' retryable 503\n     pricing_unavailable; a quote's soft ok:false). Checked on every rung — the live version, last-good and the mirror — and\n     BEFORE last-good is recorded, so an instance never remembers tables it could not have served. */\n  const requirePair = (restaurantId, src) => {\n    const r = resolvePricingMeta({ record: { key_mode: src.keyMode, extras_model: src.meta ? src.meta.extras_model : undefined } });\n    if (!r.missing) return;\n    fire('pricing_mode_missing', { restaurantId, why: r.why, source: String(src.source || 'live') });\n    throw new Error(`pricing_unavailable: ${restaurantId} — pricing_mode_missing (${r.why})`);\n  };\n  ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/pricing-tables.js",
+  "now": "* B5 (Codex #744 P1): a VALIDATION error is not a reader failure. The version read refuses a malformed key mode\n         (catalog-firestore.js keyModeField ⇒ `key_mode_invalid: …`): the ACTIVE version is wrong, it was read perfectly well.\n         That is TERMINAL — the pair's own refusal — and the ladder is never asked: a valid mirror or last-good beside a broken\n         active version must not price an order the live version refuses. Decided HERE, the one point that chooses to fall back. */\n      if (activePairInvalid(e)) {\n        fire('pricing_mode_missing', { restaurantId, why: 'key_mode_invalid', source: 'live' });\n        throw new Error(`pricing_unavailable: ${restaurantId} — pricing_mode_missing (key_mode_invalid)`);\n      }\n      /",
   "was": "",
   "times": 1
  },
@@ -826,8 +856,8 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "test/_c2b-fixture.js",
-  "now": ", keyMode: inputs.keyMode, extrasModel: inputs.extrasModel",
-  "was": "",
+  "now": ", keyMode: inputs.keyMode, extrasModel: inputs.extrasModel });\n    return { items: built.items, structure: built.structure, extras: inputs.extras, key_mode: built.key_mode, extras_model: built.extras_model,   // B5: the pair the builder states (Codex #744 P2-3)",
+  "was": " });\n    return { items: built.items, structure: built.structure, extras: inputs.extras,",
   "times": 1
  },
  {
@@ -1029,7 +1059,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["access/membership-admin-core.js","branches/branch-store.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/canonical-binding.js","catalog/catalog-firestore.js","catalog/catalog-menu.js","catalog/catalog-publish.js","catalog/catalog.js","catalog/edit-catalog-handler.js","catalog/extra-key-intake.js","catalog/form-menu-source.js","catalog/identity-backfill.js","catalog/identity-grace.js","catalog/identity-overlay.js","catalog/identity-shadow-validate.js","catalog/menu-gates.js","catalog/menu-structure-rows.js","catalog/mirror-rtdb.js","catalog/pricing-tables.js","catalog/public-menu.js","catalog/publish-edited-handler.js","catalog/reset-draft.js","catalog/resolve-lines.js","catalog/snapshot-fallback.js","catalog/source-accounting.js","catalog/source-store.js","catalog/structure-budget.js","catalog/synthetic-version.js","contract/capp/capture.mjs","contract/ratchet.js","contract/third-brand.js","createorder-classify.js","factura/eligibility.js","index.js","ledger/alloc-lines.js","menu-pricing.js","portal/branch-lifecycle-core.js","reorder-normalize.js","test/_anuncio-world.js","test/_audience-seed.js","test/_c2b-fixture.js","test/d4b-legacy-fixtures.js","test/p2a-closures.js","test/s1a-off-parity.proof.js","token-gate.js","tools/backfill-snapshot.js","tools/migrate-catalog-display.js","tools/migrate-menu-structure.js","tools/migrations/gen-menu-structure-2026-10-26.js","tools/publish-version.js","tools/rtdb-gate-manifest.json","tools/seed-source-store.js"]);
+const FILES = Object.freeze(["access/membership-admin-core.js","branches/branch-store.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/canonical-binding.js","catalog/catalog-firestore.js","catalog/catalog-menu.js","catalog/catalog-publish.js","catalog/catalog.js","catalog/edit-catalog-handler.js","catalog/extra-key-intake.js","catalog/form-menu-source.js","catalog/identity-backfill.js","catalog/identity-grace.js","catalog/identity-overlay.js","catalog/identity-record.js","catalog/identity-shadow-validate.js","catalog/menu-gates.js","catalog/menu-structure-rows.js","catalog/mirror-rtdb.js","catalog/pricing-tables.js","catalog/public-menu.js","catalog/publish-edited-handler.js","catalog/reset-draft.js","catalog/resolve-lines.js","catalog/snapshot-fallback.js","catalog/source-accounting.js","catalog/source-store.js","catalog/structure-budget.js","catalog/synthetic-version.js","contract/capp/capture.mjs","contract/ratchet.js","contract/third-brand.js","createorder-classify.js","factura/eligibility.js","index.js","ledger/alloc-lines.js","menu-pricing.js","portal/branch-lifecycle-core.js","reorder-normalize.js","test/_anuncio-world.js","test/_audience-seed.js","test/_c2b-fixture.js","test/d4b-legacy-fixtures.js","test/p2a-closures.js","test/s1a-off-parity.proof.js","token-gate.js","tools/backfill-snapshot.js","tools/migrate-catalog-display.js","tools/migrate-menu-structure.js","tools/migrations/gen-menu-structure-2026-10-26.js","tools/publish-version.js","tools/rtdb-gate-manifest.json","tools/seed-source-store.js"]);
 function peelB5(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);

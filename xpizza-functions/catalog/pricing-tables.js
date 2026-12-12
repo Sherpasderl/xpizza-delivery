@@ -177,6 +177,9 @@ function finalize(contextSource, restaurantId, served, tables) {
 const envelopeOf = (tables) => (tables && typeof tables === 'object' ? _envelopes.get(tables) : undefined);
 const contextOf = (tables) => { const e = envelopeOf(tables); return e ? e.context : undefined; };
 
+// the version read's own refusal of a malformed key mode (see getPricingTables' catch)
+const activePairInvalid = (e) => /^key_mode_invalid: /.test(String(e && e.message));
+
 function createPricingResolver({ reader, alarm, deadlineMs = CATALOG_READ_DEADLINE_MS, now = Date.now, ladder = null, context = null }) {
   const fire = (kind, detail) => {                       // an alarm must never break pricing
     try { const r = alarm && alarm(kind, detail); if (r && typeof r.catch === 'function') r.catch(() => {}); }
@@ -203,6 +206,14 @@ function createPricingResolver({ reader, alarm, deadlineMs = CATALOG_READ_DEADLI
       cat = await withDeadline(read, deadlineMs);
       try { if (ladder && cat) ladder.recordActive(restaurantId, cat.versionId, cat.seq); } catch (_) {}
     } catch (e) {
+      /* B5 (Codex #744 P1): a VALIDATION error is not a reader failure. The version read refuses a malformed key mode
+         (catalog-firestore.js keyModeField ⇒ `key_mode_invalid: …`): the ACTIVE version is wrong, it was read perfectly well.
+         That is TERMINAL — the pair's own refusal — and the ladder is never asked: a valid mirror or last-good beside a broken
+         active version must not price an order the live version refuses. Decided HERE, the one point that chooses to fall back. */
+      if (activePairInvalid(e)) {
+        fire('pricing_mode_missing', { restaurantId, why: 'key_mode_invalid', source: 'live' });
+        throw new Error(`pricing_unavailable: ${restaurantId} — pricing_mode_missing (key_mode_invalid)`);
+      }
       // Distinguish a HANG from an ERROR so the prod window can tell them apart.
       const kind = (e && e.message === 'catalog_read_timeout') ? 'catalog_read_timeout' : 'catalog_read_failed';
       fire(kind, { restaurantId, error: (e && e.message) ? String(e.message).slice(0, 200) : 'unknown' });

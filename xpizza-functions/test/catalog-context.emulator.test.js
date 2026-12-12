@@ -83,8 +83,8 @@ async function publishFromSource(rid, sha, { mutate = null, dataRid = rid } = {}
   const src = (await sourceRefOf(fs, rid).get()).data();
   if (mutate) mutate(src);
   const inputs = sourceToBuildInputs(src);
-  const built = buildCatalogV2(dataRid, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode });
-  const input = { items: built.items, structure: built.structure, extras: inputs.extras,
+  const built = buildCatalogV2(dataRid, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode, extrasModel: inputs.extrasModel });
+  const input = { items: built.items, structure: built.structure, extras: inputs.extras, key_mode: built.key_mode, extras_model: built.extras_model,
     extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })), source_sha: sha };
   const cur = await getActivePointer(fs, rid);
   return publishVersion(fs, rid, input, { expected: { activeVersionId: cur.version }, mirror: makeRtdbMirror(rtdb) });
@@ -206,32 +206,31 @@ const contextWriterRun = (rid, after) => app.writeCatalogContextOnMirror.run({ p
   ok('trigger (deployed handler): a stale wake-up event still writes the current activation (the payload is never trusted)');
 
   // ═══ THE LEGACY PRICE PROJECTION IS BYTE-IDENTICAL, ON EVERY SOURCE ═══════════════════════════════
-  // A flat (un-migrated) restaurant for the `flat` route.
+  // A flat (un-migrated) restaurant: it states no pricing pair, so since B5 it is REFUSED (asserted below) — it has no route.
   const flatRef = fs.collection('restaurants').doc('flat_rid');
   await flatRef.set({ name: 'flat' });
   await flatRef.collection('menu_items').doc('a').set({ key: 'Alpha', price: 100 });
   await flatRef.collection('menu_items').doc('b').set({ key: 'Beta', price: 250 });
   await flatRef.collection('extras').doc('c').set({ key: 'Gamma', price: 30 });
-  const expectTables = { x_pizza: tablesOf('x_pizza'), la_musa: tablesOf('la_musa'), synthetic_3: tablesOf('x_pizza'),
-    flat_rid: { menu: { Alpha: 100, Beta: 250 }, extras: { Gamma: 30 } } };
+  const expectTables = { x_pizza: tablesOf('x_pizza'), la_musa: tablesOf('la_musa'), synthetic_3: tablesOf('x_pizza') };
   const routes = {};
-  for (const rid of ['x_pizza', 'la_musa', 'synthetic_3', 'flat_rid']) {
+  for (const rid of ['x_pizza', 'la_musa', 'synthetic_3']) {
     // control (no context) and D4-a, driven through the SAME sequence: live → last_good → (cold) mirror_cold → (seeded) mirror
     const seqOf = async (withContext) => {
       const out = [];
       let t = Date.now();
       const a = stack({ withContext, now: () => t });
-      out.push(await a.resolver.getPricingTables(rid));                   // live (or flat)
+      out.push(await a.resolver.getPricingTables(rid));                   // live
       a.fail.on = true; t += 46000;                                       // past the pointer TTL: the outage is SEEN
-      if (rid !== 'flat_rid') out.push(await a.resolver.getPricingTables(rid));   // last_good
-      if (rid !== 'flat_rid') {
+      out.push(await a.resolver.getPricingTables(rid));                   // last_good
+      {
         const cold = stack({ withContext }); cold.fail.on = true;
         out.push(await cold.resolver.getPricingTables(rid));              // mirror_cold
         const warmish = stack({ withContext }); const p = await getActivePointer(fs, rid);
         warmish.ladder.recordActive(rid, p.version, (await vrefOf(rid, p.version).get()).data().seq); warmish.fail.on = true;
         out.push(await warmish.resolver.getPricingTables(rid));           // mirror (version-checked)
         out.alarms = [...a.alarms, ...cold.alarms, ...warmish.alarms].map((x) => x.k);
-      } else out.alarms = a.alarms.map((x) => x.k);
+      }
       return out;
     };
     const control = await seqOf(false);
@@ -243,13 +242,24 @@ const contextWriterRun = (rid, after) => app.writeCatalogContextOnMirror.run({ p
     for (const t of d4a) assert.deepStrictEqual(Object.keys(t), ['restaurantId', 'menu', 'extras'], 'no field was added to what callers receive');
   }
   assert.deepStrictEqual(routes.x_pizza, ['live', 'last_good', 'mirror_cold', 'mirror']);
-  assert.deepStrictEqual(routes.flat_rid, ['flat']);
-  assert.strictEqual(contextOf((await stack().resolver.getPricingTables('flat_rid'))).reason, 'flat', 'flat → context unavailable');
-  // Sensitivity partner: an UPSTREAM price change moves both projections — the comparison is not vacuous.
-  await flatRef.collection('menu_items').doc('b').set({ key: 'Beta', price: 275 });
-  const [c2, d2] = [await stack({ withContext: false }).resolver.getPricingTables('flat_rid'), await stack().resolver.getPricingTables('flat_rid')];
+  // B5 — THE FLAT ROUTE IS REFUSED, identically with and without the context: a restaurant with no published version states no
+  // pricing pair, and tables are served only with their pair (catalog/pricing-tables.js requirePair). One code-only alert each.
+  for (const withContext of [false, true]) {
+    const f = stack({ withContext });
+    await assert.rejects(() => f.resolver.getPricingTables('flat_rid'), /pricing_unavailable: flat_rid — pricing_mode_missing \(no_pair\)/, `🔴 CTX-FLAT-REFUSED (context ${withContext}): a flat restaurant is never priced`);
+    assert.deepStrictEqual(f.alarms.map((x) => x.k), ['pricing_mode_missing'], `🔴 CTX-FLAT-ALARM (context ${withContext}): exactly the one alert`);
+  }
+  // Sensitivity partner: an UPSTREAM price change moves both projections — the comparison is not vacuous. On a PUBLISHED
+  // restaurant (the shared synthetic version, catalog/synthetic-version.js): 250 → 275 as a new version.
+  const { mkVersion } = require('../catalog/synthetic-version');
+  await fs.collection('restaurants').doc('sens_rid').set({ name: 'sens' });
+  const sens1 = await publishVersion(fs, 'sens_rid', mkVersion({ Alpha: 100, Beta: 250 }, { Gamma: 30 }), { expected: { activeVersionId: null }, mirror: makeRtdbMirror(rtdb) });
+  const [c1, d1] = [await stack({ withContext: false }).resolver.getPricingTables('sens_rid'), await stack().resolver.getPricingTables('sens_rid')];
+  assert.strictEqual(c1.menu.Beta, 250); assert.strictEqual(JSON.stringify(d1), JSON.stringify(c1));
+  await publishVersion(fs, 'sens_rid', mkVersion({ Alpha: 100, Beta: 275 }, { Gamma: 30 }), { expected: { activeVersionId: sens1.versionId }, mirror: makeRtdbMirror(rtdb) });
+  const [c2, d2] = [await stack({ withContext: false }).resolver.getPricingTables('sens_rid'), await stack().resolver.getPricingTables('sens_rid')];
   assert.strictEqual(c2.menu.Beta, 275); assert.strictEqual(JSON.stringify(d2), JSON.stringify(c2));
-  ok(`legacy price projection byte-identical to the no-context CONTROL on live, flat, last_good, mirror and mirror_cold for 4 restaurants (same alarms, same shape, = the catalog tables); a 250→275 upstream change moves both`);
+  ok(`legacy price projection byte-identical to the no-context CONTROL on live, last_good, mirror and mirror_cold for 3 restaurants (same alarms, same shape, = the catalog tables); a flat restaurant is refused (no pricing pair) with and without the context; a 250→275 upstream change moves both`);
 
   // ═══ ATTACHMENT (live route) + ERRATA E2 — a context already cached attaches on THAT request ═══════
   const att = {};

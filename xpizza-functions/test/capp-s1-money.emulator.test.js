@@ -568,8 +568,8 @@ async function oldBody(rid, build) {
     const CB = require('../catalog/canonical-binding');
     const { lookupByLegacyKeys } = require('../catalog/identity-registry');
     for (const rid of ['x_pizza', 'la_musa']) {
-      const mode = (await fs.collection('restaurants').doc(rid).get()).data().pricing_key_mode;   // DATA: which legacy field prices
-      assert.ok(mode === 'name' || mode === 'id', `premise: ${rid} pricing_key_mode is data (${mode})`);
+      const mode = (await require('../catalog/catalog-firestore').getRestaurantDocs(fs, rid)).keyMode;   // DATA: which legacy field prices — B5: the ACTIVE VERSION's own key mode (never the profile)
+      assert.ok(mode === 'name' || mode === 'id', `premise: ${rid} the active version states its key mode (${mode})`);
       const keyOf = (rec) => String(mode === 'id' ? rec.id : rec.name);
       const src = buildSourceFromCode(rid);
       const dishIds = await lookupByLegacyKeys(fs, { rid, kind: 'dish', legacyKeys: src.items.map((i) => String(i.key)) });
@@ -584,7 +584,7 @@ async function oldBody(rid, build) {
           assert.strictEqual(it.dish_id, dishIds.get(keyOf(it)), `🔴 ${rid} ${label}: the dish_id claim of «${it.name}» is PRESENT and == the registry's`);
           for (const ex of it.extras) assert.strictEqual(ex.extra_id, extraIds.get(keyOf(ex)), `🔴 ${rid} ${label}: the extra_id claim of «${ex.name}» is PRESENT and == the registry's`);
         }
-        const r = CB.canonicalCartNorm(items, rid, ctx);
+        const r = CB.canonicalCartNorm(items, rid, ctx, mode);   // B5: the key mode of the tables that price the request
         assert.ok(r && r.ok !== false, `🔴 ${rid} ${label}: the canonical branch verifies the N-line bodies (${JSON.stringify(r).slice(0, 200)})`);
       }
     }

@@ -47,8 +47,8 @@ async function recompute(rid, versionId) {
 async function candidateFromSource(rid) {
   const src = (await sourceRefOf(db, rid).get()).data();
   const inputs = sourceToBuildInputs(src);
-  const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode });
-  return { items: built.items, structure: built.structure, extras: inputs.extras,
+  const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode, extrasModel: inputs.extrasModel });
+  return { items: built.items, structure: built.structure, extras: inputs.extras, key_mode: built.key_mode, extras_model: built.extras_model,
     extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })) };
 }
 async function publish(rid, expectedActive, tag) {
@@ -267,13 +267,7 @@ function zeroExtrasSource() {
     const owner = async () => ({ ok: true, uid: 'u_o', role: 'owner', actor: 'o@x.hn' });
     const toPrecondition = (v) => { if (typeof v !== 'string') return v; const [sec, nanos] = v.split('.'); return new admin.firestore.Timestamp(Number(sec), Number(nanos)); };
     const readDraft = async () => { const snap = await sourceRefOf(db, RID).get(); return { source: snap.data(), updateTime: encodeUpdateTime(snap.updateTime) }; };
-    const readActiveBuilt = async () => {
-      const menu = await getRestaurantMenu(db, RID);
-      const inputs = sourceToBuildInputs({ items: menu.items.map((i) => ({ key: i.key, price: i.price, display: i.display })),
-        extras: menu.extras.map((e) => ({ key: e.key, price: e.price, display: e.display })), structure: menu.structure });
-      const built = buildCatalogV2(RID, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode });
-      return { built: { ...built, extras: inputs.extras }, versionId: (await getActivePointer(db, RID)).version, extraRecords: built.extras };   // 1D add-product A
-    };
+    const readActiveBuilt = require('./_portal-read-active').portalReadActive(db, RID);   // B5: the live version as production reads it for an edit
     // the merchant's real save: a one-unit price edit, through editCatalogCore, which issues the edit token
     const srcSnap = await sourceRefOf(db, RID).get();
     const edited = JSON.parse(JSON.stringify(srcSnap.data())); edited.items[0].price += 1; if (edited.items[0].display) edited.items[0].display.price = edited.items[0].price;

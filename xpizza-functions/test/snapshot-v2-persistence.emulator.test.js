@@ -27,7 +27,8 @@ const { confirmAndMaterialize } = require('../pixelpay-confirm');
 const { phoneHash } = require('../otp-lib');
 
 const UNSAFE = ['Salsa BBQ.', 'Queso/Cheddar', 'a#b', 'x$y', '[z]'];
-const T = { restaurantId: 'x_pizza', menu: { ...MENU_BY_RESTAURANT.x_pizza }, extras: Object.fromEntries(UNSAFE.map((nm, i) => [nm, 11 + i * 4])) };
+const CT = require('./_code-tables');
+const T = CT.tablesWith({ restaurantId: 'x_pizza', menu: { ...MENU_BY_RESTAURANT.x_pizza }, extras: Object.fromEntries(UNSAFE.map((nm, i) => [nm, 11 + i * 4])) }, CT.pairOf('x_pizza'));   // B5: tables state their pair (the code seed's own)
 const [D1, D2] = Object.keys(MENU_BY_RESTAURANT.x_pizza);
 const CART = [{ name: D1, qty: 2, extras: UNSAFE.map((name) => ({ name })) }, { name: D2, qty: 1 }];
 const A = 'u_' + 'a'.repeat(24);
