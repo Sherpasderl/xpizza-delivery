@@ -13,10 +13,10 @@ const readme = fs.readFileSync(path.join(P, 'README.md'), 'utf8');
 
 assert.deepStrictEqual(Object.keys(cfg).sort(), ['appId', 'appName', 'webDir']);
 assert.strictEqual(cfg.webDir, 'www'); assert.match(cfg.appId, /^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/);
-assert.ok(readme.includes('## OWNER-PENDING') && readme.includes(`\`${cfg.appId}\``), '🔴 the bundle id must stay marked OWNER-PENDING until the owner confirms');
+assert.ok(/## OWNER-CONFIRMED\n\n- \*\*Bundle id \/ package name `([^`]+)`\*\* \(owner 2026-11-24/.test(readme) && readme.includes(`\`${cfg.appId}\`** (owner 2026-11-24`), '🔴 the bundle id is the OWNER-CONFIRMED one (2026-11-24) — the README names exactly the config\'s appId');
 assert.ok(!(cfg.server && 'appStartPath' in cfg.server), 'the start path is Capacitor\'s default /index.html — the packaged shell (appStartPath would APPEND a path)');
 assert.strictEqual(require('./package-capp').ENTRY, 'index.html', 'the packager writes the entry Capacitor starts at');
-ok(`capacitor.config: webDir www, appId ${cfg.appId} (OWNER-PENDING in the README), no extra keys; the start = the default /index.html = the packaged shell`);
+ok(`capacitor.config: webDir www, appId ${cfg.appId} (owner-confirmed 2026-11-24, in the README), no extra keys; the start = the default /index.html = the packaged shell`);
 
 const ign = fs.readFileSync(path.join(P, '.gitignore'), 'utf8').split('\n');
 assert.ok(ign.includes('www/'), '🔴 www/ must never be committed (it is generated)');
@@ -55,6 +55,14 @@ const boolOf = (d) => (fs.readFileSync(path.join(NA, 'android', 'res', d, 'bools
 assert.deepStrictEqual([boolOf('values'), boolOf('values-night')], ['true', 'false'], '🔴 the bars\' icons: dark on light, light on dark (values-night)');
 ok('Android colours: page_bg = capp.css --page-bg and splash_bg = Celeste / Noche, each with its values-night pair; light_bars true / false');
 
+// C-4 (the first Gradle build, 12-02): aapt2 refuses «--» inside an XML comment (XML 1.0 §2.5), and no static read caught it.
+const xmlFiles = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? xmlFiles(path.join(d, e.name)) : /\.(xml|xcprivacy|svg|storyboard|plist)$/.test(e.name) ? [path.join(d, e.name)] : []);
+const shipped = xmlFiles(NA);
+assert.ok(shipped.filter((f) => f.endsWith('colors.xml')).length === 2 && shipped.some((f) => f.endsWith('.svg')), 'premise: the scan reaches the colour resources and the brand art');
+const badComments = shipped.flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(/<!--([\s\S]*?)-->/g)].filter((m) => m[1].includes('--') || m[1].endsWith('-')).map(() => path.relative(NA, f)));
+assert.deepStrictEqual(badComments, [], '🔴 no shipped XML comment contains «--» (aapt2: "The string \\"--\\" is not permitted within comments")');
+ok(`every shipped XML resource (${shipped.length} files) is comment-legal: no «--» inside a comment`);
+
 const st = A.patchStyles(T('android/styles.xml'));
 const styleOf = (name) => (st.match(new RegExp(`<style name="${name.replace(/\./g, '\\.')}" parent="([^"]+)">([\\s\\S]*?)</style>`)) || []);
 const [, appParent, appBody] = styleOf('AppTheme.NoActionBar'), [, launchParent, launchBody] = styleOf('AppTheme.NoActionBarLaunch');
@@ -77,6 +85,23 @@ for (const m of ['onCreate', 'onConfigurationChanged', 'onResume']) { const b = 
 assert.ok(/getBridge\(\)\.getWebView\(\)\.setBackgroundColor\(ContextCompat\.getColor\(this, R\.color\.page_bg\)\)/.test(ma), '🔴 the WebView gets the THEME\'s page colour (R.color.page_bg, through values-night)');
 assert.throws(() => A.mainActivity('Bad Id'), /appId/);
 ok('MainActivity (the bundle id\'s package): the WebView painted with R.color.page_bg in onCreate, onConfigurationChanged and onResume — after super');
+
+// Codex #596 P2-1: with no google-services.json the Gradle plugin is skipped (app/build.gradle), so no Firebase app exists — and the
+// pinned PushNotifications plugin's register() calls FirebaseMessaging.getInstance() uncaught (a native crash). Gate it NATIVELY:
+// no `google_app_id` resource (what google-services generates and FirebaseOptions.fromResource reads) ⇒ the plugin is never put on
+// the bridge ⇒ window.Capacitor.Plugins.PushNotifications is absent (JSExport writes only bridged plugins) ⇒ capp-push «unavailable»
+const PUSH_SRC = fs.readFileSync(path.join(P, 'node_modules', '@capacitor', 'push-notifications', 'android', 'src', 'main', 'java', 'com', 'capacitorjs', 'plugins', 'pushnotifications', 'PushNotificationsPlugin.java'), 'utf8');
+const PUSH_NAME = (PUSH_SRC.match(/@CapacitorPlugin\(\s*name = "([^"]+)"/) || [])[1];
+assert.strictEqual(PUSH_NAME, 'PushNotifications', 'premise: the pinned plugin\'s bridge name');
+assert.ok(/apply plugin: 'com\.google\.gms\.google-services'/.test(fs.readFileSync(path.join(P, 'android', 'app', 'build.gradle'), 'utf8')) && /google-services\.json/.test(fs.readFileSync(path.join(P, 'android', 'app', 'build.gradle'), 'utf8')), 'premise: the Gradle google-services step runs only with google-services.json');
+const loadBody = (ma.match(/protected void load\(\) \{([\s\S]*?)\n    \}/) || [])[1] || '';
+assert.ok(/getResources\(\)\.getIdentifier\("google_app_id", "string", getPackageName\(\)\) != 0/.test(ma), '🔴 PUSH-GATE: Firebase readiness = the google_app_id resource exists');
+assert.ok(loadBody.includes('firebaseReady()') && loadBody.includes('bridgeBuilder.setPlugins(') && loadBody.split('super.load()').length - 1 === 1 && loadBody.indexOf('super.load()') > loadBody.indexOf('bridgeBuilder.setPlugins(') && /super\.load\(\);\s*$/.test(loadBody), '🔴 PUSH-GATE: MainActivity.load() swaps the plugin list BEFORE the bridge is created (super.load() last)');
+assert.ok(ma.includes(`"${PUSH_NAME}".equals(`) && /new PluginManager\(getAssets\(\)\)\.loadPluginClasses\(\)/.test(ma) && /keep\.add\(AppSettingsPlugin\.class\)/.test(ma), '🔴 PUSH-GATE: every loaded plugin kept EXCEPT PushNotifications; AppSettings kept');
+// the token is minted ONLY by register() (the pinned source): with the plugin off the bridge nothing can mint one
+const regBody = (PUSH_SRC.match(/public void register\(PluginCall call\) \{([\s\S]*?)\n    \}/) || [])[1] || '';
+assert.ok(/setAutoInitEnabled\(true\)/.test(regBody) && /getToken\(\)/.test(regBody) && PUSH_SRC.split('getToken()').length - 1 === 1 && PUSH_SRC.split('setAutoInitEnabled(true)').length - 1 === 1, 'premise: only register() turns auto-init on and asks for a token');
+ok(`PUSH-GATE (Codex #596 P2-1): no google_app_id ⇒ MainActivity keeps «${PUSH_NAME}» off the bridge (no Firebase call can run); only register() ever mints a token`);
 
 // «Abrir Ajustes» (MOCKUP-capp-push r1 F2c; Codex r1 P2-9, advisor ruling (a)): the first-party AppSettings plugin on both platforms.
 // Each platform is its own cell (a failure is recorded, the other still runs; both reported at the end) — so each RED is its own
@@ -121,19 +146,51 @@ assert.deepEqual([r, g, b].map((v) => Math.round(v * 255)), [0x8E, 0xC0, 0xFF], 
 ok('iOS: PageBackground (= --page-bg) and SplashBackground (Celeste / Noche) Any/Dark; the themed bridge controller; the launch screen = the 104 pt mark centred over SplashBackground, light + dark');
 
 // apply() — onto a scratch project laid out EXACTLY as `cap add` generates it (the vendored template files at their real paths)
+// C-4 iOS (rule 29): what `cap add ios` writes into Info.plist / project.pbxproj AFTER copying the template — the app name and the bundle id —
+// produced by the pinned CLI's OWN editProjectSettingsIOS (ios/common.js), run in a child process on a copy of the vendored template
+const CAP_IOS = (() => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'capp-capios-')), proj = path.join(d, 'App.xcodeproj'), app = path.join(d, 'App');
+  try {
+    fs.mkdirSync(proj); fs.mkdirSync(app);
+    fs.writeFileSync(path.join(proj, 'project.pbxproj'), T('ios/project.pbxproj')); fs.writeFileSync(path.join(app, 'Info.plist'), T('ios/Info.plist'));
+    const cli = path.join(P, 'node_modules', '@capacitor', 'cli', 'dist', 'ios', 'common.js');
+    require('child_process').execFileSync(process.execPath, ['-e', `require(${JSON.stringify(cli)}).editProjectSettingsIOS({ app: { appId: ${JSON.stringify(cfg.appId)}, appName: ${JSON.stringify(cfg.appName)} }, ios: { nativeXcodeProjDirAbs: ${JSON.stringify(proj)}, nativeTargetDirAbs: ${JSON.stringify(app)} } }).catch((e) => { console.error(e); process.exit(1); })`]);
+    return { plist: fs.readFileSync(path.join(app, 'Info.plist'), 'utf8'), pbx: fs.readFileSync(path.join(proj, 'project.pbxproj'), 'utf8') };
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+})();
+assert.ok(CAP_IOS.plist.includes(`<string>${cfg.appName}</string>`) && CAP_IOS.pbx.includes(`PRODUCT_BUNDLE_IDENTIFIER = ${cfg.appId};`), 'premise: the real CLI rewrote the name and the bundle id');
+{
+  // (R) the planner's replica of `cap add ios`'s rewrite == the REAL CLI's (the drift check accepts exactly what the generator writes)
+  assert.strictEqual(typeof A.capAddIOS, 'function', '🔴 C4I-CAP: apply-native-assets exposes its `cap add ios` rewrite');
+  const r = A.capAddIOS({ plist: T('ios/Info.plist'), pbx: T('ios/project.pbxproj') }, cfg.appId, cfg.appName);
+  assert.strictEqual(r.plist, CAP_IOS.plist, '🔴 C4I-CAP: Info.plist = the real CLI\'s'); assert.strictEqual(r.pbx, CAP_IOS.pbx, '🔴 C4I-CAP: project.pbxproj = the real CLI\'s');
+}
+ok('C4I-CAP: the accepted iOS template = the template as the pinned CLI\'s own editProjectSettingsIOS rewrites it (name, bundle id)');
 const MAIN_REL = `android/app/src/main/java/${cfg.appId.split('.').join('/')}/MainActivity.java`;
+const EXAMPLE_REL = 'android/app/src/androidTest/java/com/getcapacitor/myapp/ExampleInstrumentedTest.java';
+const ICON_DENSITIES = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
 function scratch() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capp-native-'));
   const put = (rel, src) => { const p = path.join(dir, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, src); };
   put('android/app/src/main/res/values/styles.xml', T('android/styles.xml')); put('android/app/src/main/AndroidManifest.xml', T('android/AndroidManifest.xml'));
   put(MAIN_REL, A.generatedMainActivity(cfg.appId));
+  put(EXAMPLE_REL, T('android/ExampleInstrumentedTest.java'));   // Codex #596 P3: the template's instrumented test
   put('ios/App/App/Base.lproj/Main.storyboard', T('ios/Main.storyboard')); put('ios/App/App/Base.lproj/LaunchScreen.storyboard', T('ios/LaunchScreen.storyboard'));
   put('ios/App/App/Assets.xcassets/Splash.imageset/Contents.json', T('ios/Splash.imageset.Contents.json'));
   for (const f of ['splash-2732x2732.png', 'splash-2732x2732-1.png', 'splash-2732x2732-2.png']) put(`ios/App/App/Assets.xcassets/Splash.imageset/${f}`, 'png');
+  // C-4 launcher icons: the template's adaptive XML + background colour, its icon PNGs at every density, iOS's one AppIcon
+  put('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml', T('android/ic_launcher.xml')); put('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml', T('android/ic_launcher_round.xml'));
+  put('android/app/src/main/res/values/ic_launcher_background.xml', T('android/ic_launcher_background.xml'));
+  for (const d of ICON_DENSITIES) for (const f of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) put(`android/app/src/main/res/mipmap-${d}/${f}`, 'template png');
+  for (const o of ['port', 'land']) for (const d of ICON_DENSITIES) put(`android/app/src/main/res/drawable-${o}-${d}/splash.png`, 'template png');
+  put('android/app/src/main/res/drawable/splash.png', 'template png'); put('android/app/src/main/res/drawable/ic_launcher_background.xml', '<vector/>'); put('android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml', '<vector/>');
+  put('ios/App/App/Assets.xcassets/AppIcon.appiconset/Contents.json', T('ios/AppIcon.appiconset.Contents.json')); put('ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png', 'template png');
+  // C-4 iOS: AppDelegate / Info.plist / project.pbxproj exactly as `cap add ios` leaves them (the REAL CLI's rewrite — CAP_IOS below)
+  put('ios/App/App/AppDelegate.swift', T('ios/AppDelegate.swift')); put('ios/App/App/Info.plist', CAP_IOS.plist); put('ios/App/App.xcodeproj/project.pbxproj', CAP_IOS.pbx);
   return dir;
 }
 const tree = (dir) => { const out = {}; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isSymbolicLink()) out[path.relative(dir, p)] = 'link'; else if (e.isDirectory()) walk(p); else out[path.relative(dir, p)] = fs.readFileSync(p, 'utf8'); } }; walk(dir); return out; };
-const RUN = { appId: cfg.appId, android: true, ios: true, png: false };
+const RUN = { appId: cfg.appId, appName: cfg.appName, android: true, ios: true, png: false };
 // ALL-OR-NOTHING (Codex dark r1 #3): a drifted / customized / missing file refuses BEFORE any write — the whole tree unchanged
 for (const [label, spoil, re] of [
   ['the activity theme re-parented DayNight → Light', (d) => { const p = path.join(d, 'android/app/src/main/res/values/styles.xml'); fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace('Theme.AppCompat.DayNight.NoActionBar', 'Theme.AppCompat.Light.NoActionBar')); }, /styles\.xml: neither/],
@@ -178,8 +235,171 @@ for (const [label, spoil, re] of [
     assert.ok(!fs.existsSync(dangling), '🔴 its outside target is NOT created'); assert.deepStrictEqual(tree(dir), before2, '🔴 nothing written');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(out, { recursive: true, force: true }); }
 }
+// ── C-4: the launcher icons (MOCKUP-capp-native-icon-splash, option A «Celeste», owner 11-01) + the iOS privacy manifest, applied at `cap add` ──
+{
+  const dir = scratch(), RES = 'android/app/src/main/res', AI = 'ios/App/App/Assets.xcassets/AppIcon.appiconset', brand = (f) => fs.readFileSync(path.join(NA, 'brand', f));
+  try {
+    A.apply(dir, { ...RUN, png: true });
+    const t = tree(dir), raw = (rel) => (fs.existsSync(path.join(dir, rel)) ? fs.readFileSync(path.join(dir, rel)) : Buffer.alloc(0));   // absent ⇒ empty: the cell's own assertion reports it
+    for (const x of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
+      const xml = t[`${RES}/mipmap-anydpi-v26/${x}`];
+      assert.strictEqual(xml.split('<monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>').length - 1, 1, `🔴 ICON-ANDROID: ${x} declares the themed (monochrome) layer once`);
+      assert.ok(xml.includes('<background android:drawable="@color/ic_launcher_background"/>') && xml.includes('<foreground android:drawable="@mipmap/ic_launcher_foreground"/>'), `${x}: the template's two layers kept`);
+    }
+    assert.strictEqual((t[`${RES}/values/ic_launcher_background.xml`].match(/<color name="ic_launcher_background">(#[0-9A-F]{6})<\/color>/) || [])[1], BA.COLORS.icon_background, '🔴 ICON-ANDROID: the icon background = Celeste (brand-assets COLORS.icon_background), never the template white');
+    for (const d of ICON_DENSITIES.filter((x) => x !== 'xxxhdpi')) for (const f of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) assert.ok(!(`${RES}/mipmap-${d}/${f}` in t), `🔴 ICON-ANDROID: the template's ${d}/${f} is removed (no density keeps Capacitor's icon)`);
+    for (const [f, b] of [['ic_launcher.png', 'android-legacy-192.png'], ['ic_launcher_round.png', 'android-legacy-192.png'], ['ic_launcher_foreground.png', 'android-foreground-432.png'], ['ic_launcher_monochrome.png', 'android-monochrome-432.png']]) assert.ok(raw(`${RES}/mipmap-xxxhdpi/${f}`).equals(brand(b)), `🔴 ICON-ANDROID: xxxhdpi/${f} = ${b}`);
+    // the pre-12 launch window (the launch theme's android:background = @drawable/splash): the derived Celeste / Noche splash, never Capacitor's
+    assert.ok(raw(`${RES}/drawable/splash.png`).equals(brand('splash-2732.png')), '🔴 SPLASH-ANDROID: drawable/splash.png = the Celeste splash (splash-2732)');
+    assert.ok(raw(`${RES}/drawable-night/splash.png`).equals(brand('splash-dark-2732.png')), '🔴 SPLASH-ANDROID: drawable-night/splash.png = the Noche splash (splash-dark-2732)');
+    for (const o of ['port', 'land']) for (const d of ICON_DENSITIES) assert.ok(!(`${RES}/drawable-${o}-${d}/splash.png` in t), `🔴 SPLASH-ANDROID: the template's drawable-${o}-${d}/splash.png is removed (it would win over ours)`);
+    for (const f of ['drawable/ic_launcher_background.xml', 'drawable-v24/ic_launcher_foreground.xml']) assert.ok(!(`${RES}/${f}` in t), `🔴 ICON-ANDROID: the template's unused ${f} (Capacitor's art) is removed`);
+    const ic = JSON.parse(t[`${AI}/Contents.json`]);
+    assert.deepStrictEqual(ic.images.map((i) => [i.filename, i.size, i.platform, i.idiom, (i.appearances || []).map((a) => `${a.appearance}:${a.value}`).join()]), [['AppIcon-1024.png', '1024x1024', 'ios', 'universal', ''], ['AppIcon-dark-1024.png', '1024x1024', 'ios', 'universal', 'luminosity:dark'], ['AppIcon-tinted-1024.png', '1024x1024', 'ios', 'universal', 'luminosity:tinted']], '🔴 ICON-IOS: one 1024 icon per appearance (Any, Dark, Tinted)');
+    assert.ok(!(`${AI}/AppIcon-512@2x.png` in t), '🔴 ICON-IOS: the template icon is removed');
+    for (const [f, b] of [['AppIcon-1024.png', 'ios-icon-1024.png'], ['AppIcon-dark-1024.png', 'ios-icon-dark-1024.png'], ['AppIcon-tinted-1024.png', 'ios-icon-tinted-1024.png']]) assert.ok(raw(`${AI}/${f}`).equals(brand(b)), `🔴 ICON-IOS: ${f} = ${b}`);
+    assert.ok(raw('ios/App/App/PrivacyInfo.xcprivacy').equals(fs.readFileSync(path.join(NA, 'ios', 'PrivacyInfo.xcprivacy'))), '🔴 PRIVACY-IOS: the privacy manifest is placed in the App folder at apply time');
+    // Codex #596 P2-2: a configured (google-services.json) build with the push flag OFF mints no token — FCM auto-init is off in the
+    // manifest (Firebase «prevent auto-initialization»), so only register() (flag on + consent: PUSH-DARK) turns it on; no analytics
+    const mf = t['android/app/src/main/AndroidManifest.xml'], appEl = (mf.match(/<application[\s\S]*?<\/application>/) || [''])[0];
+    assert.ok(appEl.includes('<meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />'), '🔴 AUTOINIT: FCM auto-init off in <application>');
+    assert.ok(appEl.includes('<meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />'), '🔴 AUTOINIT: analytics collection deactivated');
+    assert.strictEqual(mf.split('firebase_messaging_auto_init_enabled').length - 1, 1, 'once');
+    // Codex #596 P3: the template's instrumented test asserts THIS app's package
+    assert.ok(t[EXAMPLE_REL].includes(`assertEquals("${cfg.appId}", appContext.getPackageName());`) && !t[EXAMPLE_REL].includes('com.getcapacitor.app'), '🔴 EXAMPLE-TEST: the instrumented test expects the bundle id');
+    A.apply(dir, { ...RUN, png: true }); assert.deepStrictEqual(tree(dir), t, 'idempotent with the icons');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const dir2 = scratch();
+  try {
+    const p = path.join(dir2, 'android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml'); fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace('@mipmap/ic_launcher_foreground', '@drawable/hand_made'));
+    const before = tree(dir2); assert.throws(() => A.apply(dir2, RUN), /ic_launcher\.xml: neither/, '🔴 ICON-ANDROID: a customized adaptive icon is refused'); assert.deepStrictEqual(tree(dir2), before, 'nothing written');
+  } finally { fs.rmSync(dir2, { recursive: true, force: true }); }
+}
+ok('C-4 icons: Android adaptive (Celeste background, the mark foreground, the themed monochrome layer) + the legacy xxxhdpi icon, no template density left; iOS AppIcon Any/Dark/Tinted at 1024; PrivacyInfo.xcprivacy placed; a customized icon refused');
 assert.throws(() => A.apply(fs.mkdtempSync(path.join(os.tmpdir(), 'capp-empty-')), RUN), /absent — run `npx cap add` first/, 'nothing is applied onto a project that does not exist');
 assert.strictEqual(deps['@capacitor/status-bar'] && deps['@capacitor/status-bar'].split('.')[0], deps['@capacitor/core'].split('.')[0], '🔴 @capacitor/status-bar on the core\'s major (style only — §4)');
 ok('apply() onto the REAL template layout: all-or-nothing preflight (a re-parented theme, a missing / customized file ⇒ refused, NO file changed), containment (a symlink escape ⇒ refused, the outside untouched), idempotent; status-bar pinned');
+// ── C-4 iOS (advisor GO 12-08, PLAN-capp-push-r1 §1/§Q6): the iOS project as the app needs it, applied at `cap add ios` ──
+{
+  // (G) the Firebase app registrations never enter git — BOTH platforms, ONE place (customer-app-native/.gitignore); the android/.gitignore line is commented out
+  const cg = fs.readFileSync(path.join(P, '.gitignore'), 'utf8').split('\n');
+  assert.ok(cg.includes('**/google-services.json') && cg.includes('**/GoogleService-Info.plist'), '🔴 C4I-GIT: customer-app-native/.gitignore ignores both Firebase registrations');
+  const git = (args) => require('child_process').spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' });
+  for (const rel of ['customer-app-native/android/app/google-services.json', 'customer-app-native/ios/App/App/GoogleService-Info.plist']) assert.strictEqual(git(['check-ignore', '-q', '--no-index', rel]).status, 0, `🔴 C4I-GIT: ${rel} is ignored`);
+  const tracked = git(['ls-files', '-z']).stdout.split('\0').filter((f) => /(^|\/)(google-services\.json|GoogleService-Info\.plist)$/.test(f));
+  assert.deepStrictEqual(tracked, [], '🔴 C4I-GIT: no Firebase registration is tracked anywhere in the repo');
+}
+ok('C4I-GIT: google-services.json and GoogleService-Info.plist are gitignored (both platforms, one place) and tracked nowhere');
+{
+  const dir = scratch();
+  try {
+    A.apply(dir, { ...RUN, png: true });
+    const t = tree(dir), ad = t['ios/App/App/AppDelegate.swift'] || '', pl = t['ios/App/App/Info.plist'] || '', pbx = t['ios/App/App.xcodeproj/project.pbxproj'] || '', ent = t['ios/App/App/App.entitlements'] || '';
+    // (A) PUSH-GATE (iOS, ≡ Android's Codex #596 P2-1): Firebase is configured ONLY when the app bundles its registration — without it,
+    // FirebaseApp.configure() aborts at launch; and no Firebase call runs before that check
+    const launch = (ad.match(/didFinishLaunchingWithOptions[^{]*\{([\s\S]*?)\n    \}/) || [])[1] || '';
+    assert.ok(/Bundle\.main\.path\(forResource: "GoogleService-Info", ofType: "plist"\) != nil/.test(launch), '🔴 C4I-GATE: Firebase readiness = GoogleService-Info.plist is in the bundle');
+    assert.strictEqual(ad.split('FirebaseApp.configure()').length - 1, 1, '🔴 C4I-GATE: configured in ONE place');
+    assert.ok(launch.indexOf('FirebaseApp.configure()') > launch.indexOf('GoogleService-Info'), '🔴 C4I-GATE: configure() only inside the readiness check');
+    // (B) the FCM hand-off: APNs token → Messaging; the FCM token (a String) posted to the pinned plugin; never a Firebase call when not ready
+    const reg = (ad.match(/didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data\) \{([\s\S]*?)\n    \}/) || [])[1] || '';
+    assert.ok(/guard firebaseReady else \{[^}]*capacitorDidFailToRegisterForRemoteNotifications[^}]*return \}/.test(reg), '🔴 C4I-FCM: not configured ⇒ registration FAILS closed (no Firebase call)');
+    assert.ok(reg.indexOf('guard firebaseReady') < reg.indexOf('Messaging.messaging()') && reg.includes('Messaging.messaging().apnsToken = deviceToken'), '🔴 C4I-FCM: the APNs token handed to Messaging, after the gate');
+    assert.ok(/Messaging\.messaging\(\)\.token \{ token, error in[\s\S]*post\(name: \.capacitorDidRegisterForRemoteNotifications, object: token\)/.test(reg), '🔴 C4I-FCM: the FCM token (a String) is what the plugin receives');
+    assert.ok(/didFailToRegisterForRemoteNotificationsWithError error: Error\) \{\s*NotificationCenter\.default\.post\(name: \.capacitorDidFailToRegisterForRemoteNotifications, object: error\)/.test(ad), '🔴 C4I-FCM: an APNs failure reaches the plugin');
+    const PLUG = fs.readFileSync(path.join(P, 'node_modules', '@capacitor', 'push-notifications', 'ios', 'Sources', 'PushNotificationsPlugin', 'PushNotificationsPlugin.swift'), 'utf8');
+    assert.ok(/else if let stringToken = notification\.object as\? String \{\s*notifyListeners\("registration"/.test(PLUG), 'premise: the pinned plugin reports a String token as its «registration»');
+    for (const keep of ['ApplicationDelegateProxy.shared.application(app, open: url, options: options)', 'ApplicationDelegateProxy.shared.application(application, continue: userActivity, restorationHandler: restorationHandler)']) assert.ok(ad.includes(keep), `the template's ${keep.slice(0, 40)}… kept`);
+    // (P) Info.plist: background remote notifications; FCM auto-init OFF (only register() mints a token — Codex #596 P2-2 on Android);
+    // Firebase's AppDelegate swizzling OFF (the hand-off above is explicit); Capacitor's own keys kept (cap sync skips a plist with CAPACITOR_DEBUG)
+    const key = (k) => (pl.match(new RegExp(`<key>${k}</key>\\s*(<(?:true|false)/>|<array>[\\s\\S]*?</array>|<string>[\\s\\S]*?</string>)`)) || [])[1] || null;
+    assert.ok(/<array>\s*<string>remote-notification<\/string>\s*<\/array>/.test(key('UIBackgroundModes') || ''), '🔴 C4I-PLIST: UIBackgroundModes = remote-notification');
+    assert.strictEqual(key('FirebaseMessagingAutoInitEnabled'), '<false/>', '🔴 C4I-PLIST: FCM auto-init off');
+    assert.strictEqual(key('FirebaseAppDelegateProxyEnabled'), '<false/>', '🔴 C4I-PLIST: no Firebase swizzling (explicit hand-off)');
+    assert.ok(pl.includes('<key>CAPACITOR_DEBUG</key>') && pl.includes(`<string>${cfg.appName}</string>`), 'Capacitor\'s keys and the app name kept');
+    // the location usage string (owner copy O-8): from ONE source (native-assets/ios/usage-strings.json); unset ⇒ no key, set ⇒ written once
+    const US = JSON.parse(fs.readFileSync(path.join(NA, 'ios', 'usage-strings.json'), 'utf8'));
+    assert.deepStrictEqual(Object.keys(US), ['NSLocationWhenInUseUsageDescription'], 'the one usage string the app needs (navigator.geolocation)');
+    assert.strictEqual(pl.includes('NSLocationWhenInUseUsageDescription'), typeof US.NSLocationWhenInUseUsageDescription === 'string', '🔴 C4I-PLIST: the location string iff its copy is set');
+    // …and the unset case stays covered now the real copy is set: no copy (null) or a blank one writes no key (a throw counts as written)
+    for (const v of [null, '  ']) assert.ok(!(() => { try { return A.patchInfoPlist(CAP_IOS.plist, { NSLocationWhenInUseUsageDescription: v }).includes('NSLocationWhenInUseUsageDescription'); } catch (e) { return true; } })(), '🔴 C4I-PLIST: the location string iff its copy is set');
+    // OWNER 12-09 (O-8, DECISIONS): the exact location sentence — set, and in the COMMITTED project's Info.plist as the app shows it
+    assert.strictEqual(US.NSLocationWhenInUseUsageDescription, 'Usamos tu ubicación para marcar dónde entregamos tu pedido.', '🔴 C4I-O8: the location sentence is the owner\'s exact copy (12-09)');
+    assert.ok(fs.readFileSync(path.join(P, 'ios', 'App', 'App', 'Info.plist'), 'utf8').includes('<key>NSLocationWhenInUseUsageDescription</key>\n\t<string>Usamos tu ubicación para marcar dónde entregamos tu pedido.</string>'), '🔴 C4I-O8: the committed Info.plist carries it');
+    const withCopy = A.patchInfoPlist(CAP_IOS.plist, { NSLocationWhenInUseUsageDescription: 'Usamos tu ubicación & <dirección>' });
+    assert.strictEqual(withCopy.split('<key>NSLocationWhenInUseUsageDescription</key>').length - 1, 1, '🔴 C4I-PLIST: a set copy is written once');
+    assert.ok(withCopy.includes('<string>Usamos tu ubicación &amp; &lt;dirección&gt;</string>'), '🔴 C4I-PLIST: XML-escaped');
+    // (E) the push entitlement (Xcode's automatic signing turns it to production at an App Store export)
+    assert.ok(/<key>aps-environment<\/key>\s*<string>development<\/string>/.test(ent), '🔴 C4I-ENT: App.entitlements declares aps-environment');
+    // (X) project.pbxproj: every file apply() places that Xcode must compile / bundle is IN the App target; the entitlements wired in
+    // both configurations; FirebaseMessaging linked from firebase-ios-sdk at an EXACT version; the registration copied only when present
+    const sect = (name) => (pbx.match(new RegExp(`/\\* Begin ${name} section \\*/([\\s\\S]*?)/\\* End ${name} section \\*/`)) || [])[1] || '';
+    const phase = (n) => (sect(`PBX${n}BuildPhase`).match(/files = \(([\s\S]*?)\);/) || [])[1] || '';
+    for (const f of Object.keys(t).filter((k) => k.startsWith('ios/App/App/') && k.endsWith('.swift'))) assert.ok(phase('Sources').includes(`/* ${path.basename(f)} in Sources */`), `🔴 C4I-PBX: ${path.basename(f)} is compiled (in the App target's Sources)`);
+    assert.ok(phase('Resources').includes('/* PrivacyInfo.xcprivacy in Resources */'), '🔴 C4I-PBX: the privacy manifest is bundled');
+    assert.strictEqual(pbx.split('ENABLE_USER_SCRIPT_SANDBOXING = NO;').length - 1, 2, '🔴 C4I-PBX: the optional copy is allowed to read its (undeclared) input — script sandboxing off in Debug AND Release');
+    assert.strictEqual(pbx.split('CODE_SIGN_ENTITLEMENTS = App/App.entitlements;').length - 1, 2, '🔴 C4I-PBX: the entitlements in the App target\'s Debug AND Release');
+    const remote = sect('XCRemoteSwiftPackageReference');
+    assert.ok(/repositoryURL = "https:\/\/github\.com\/firebase\/firebase-ios-sdk";\s*requirement = \{\s*kind = exactVersion;\s*version = 13\.2\.0;\s*\};/.test(remote), '🔴 C4I-PBX: firebase-ios-sdk pinned EXACTLY at 13.2.0');
+    assert.ok(/productName = FirebaseMessaging;/.test(sect('XCSwiftPackageProductDependency')) && phase('Frameworks').includes('/* FirebaseMessaging in Frameworks */'), '🔴 C4I-PBX: FirebaseMessaging linked into the App');
+    assert.ok((pbx.match(/packageProductDependencies = \(([\s\S]*?)\);/) || [])[1].includes('/* FirebaseMessaging */'), '🔴 C4I-PBX: …as the App target\'s product dependency');
+    assert.strictEqual(A.FIREBASE_IOS.minIOS, (pbx.match(/IPHONEOS_DEPLOYMENT_TARGET = ([0-9.]+);/) || [])[1], 'premise: Firebase\'s minimum iOS = the project\'s deployment target (13.2.0: iOS 15)');
+    const sh = sect('PBXShellScriptBuildPhase');
+    // the copy step RUN as Xcode runs it (its shellScript, unescaped from the project file), in both configurations, with and without the
+    // registration: Debug tolerates its absence (dev / simulator builds); Release FAILS without it (advisor 12-08: a store / TestFlight
+    // build can never ship without push) — copied whenever present
+    const script = ((sh.match(/shellScript = "((?:[^"\\]|\\.)*)";/) || [])[1] || '').replace(/\\(["\\n])/g, (_, c) => (c === 'n' ? '\n' : c));
+    assert.ok(script.includes('GoogleService-Info.plist'), 'premise: the copy step\'s script');
+    for (const [conf, present, wantRc, copied] of [['Debug', false, 0, false], ['Debug', true, 0, true], ['Release', false, 'fail', false], ['Release', true, 0, true]]) {
+      const d = fs.mkdtempSync(path.join(os.tmpdir(), 'capp-copystep-'));
+      try {
+        fs.mkdirSync(path.join(d, 'src', 'App'), { recursive: true }); fs.mkdirSync(path.join(d, 'out', 'App.app'), { recursive: true });
+        if (present) fs.writeFileSync(path.join(d, 'src', 'App', 'GoogleService-Info.plist'), '<plist/>');
+        const r = require('child_process').spawnSync('/bin/sh', ['-c', script], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', SRCROOT: path.join(d, 'src'), BUILT_PRODUCTS_DIR: path.join(d, 'out'), UNLOCALIZED_RESOURCES_FOLDER_PATH: 'App.app', CONFIGURATION: conf } });
+        if (wantRc === 'fail') {
+          assert.notStrictEqual(r.status, 0, `🔴 C4I-RELEASE: a ${conf} build WITHOUT GoogleService-Info.plist fails`);
+          assert.match(r.stdout + r.stderr, /^error: .*GoogleService-Info\.plist/m, `🔴 C4I-RELEASE: …with an Xcode «error:» line naming the file`);
+        } else assert.strictEqual(r.status, 0, `🔴 C4I-PBX: a ${conf} build ${present ? 'with' : 'without'} the registration succeeds (${r.stderr})`);
+        assert.strictEqual(fs.existsSync(path.join(d, 'out', 'App.app', 'GoogleService-Info.plist')), copied, `🔴 C4I-PBX: the registration is copied iff present (${conf})`);
+      } finally { fs.rmSync(d, { recursive: true, force: true }); }
+    }
+    // structural: every new object id is a fresh 24-hex id and every id referenced is defined (no dangling reference)
+    const defined = new Set([...pbx.matchAll(/^\t\t([0-9A-F]{24}) (?:\/\*[^*]*\*\/ )?= \{/gm)].map((m) => m[1]));
+    const used = new Set([...pbx.matchAll(/\b([0-9A-F]{24})\b/g)].map((m) => m[1]));
+    assert.deepStrictEqual([...used].filter((id) => !defined.has(id) && id !== '504EC2FC1FED79650016851F' && !defined.has(id)), [], '🔴 C4I-PBX: no dangling object id');
+    assert.strictEqual([...pbx.matchAll(/^\t\t([0-9A-F]{24}) /gm)].length, defined.size, '🔴 C4I-PBX: no duplicate object id');
+    A.apply(dir, { ...RUN, png: true }); assert.deepStrictEqual(tree(dir), t, 'idempotent with the iOS project');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  // drift: a hand-edited project file is refused, nothing written
+  const dir3 = scratch();
+  try {
+    const p = path.join(dir3, 'ios/App/App.xcodeproj/project.pbxproj'); fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace('SWIFT_VERSION = 5.0;', 'SWIFT_VERSION = 6.0;'));
+    const before = tree(dir3); assert.throws(() => A.apply(dir3, RUN), /project\.pbxproj: neither/, '🔴 C4I-PBX: a hand-edited project is refused'); assert.deepStrictEqual(tree(dir3), before, '🔴 nothing written');
+  } finally { fs.rmSync(dir3, { recursive: true, force: true }); }
+}
+ok('C-4 iOS: PUSH-GATE (Firebase only with its registration), the FCM hand-off (a String token to the pinned plugin), Info.plist (remote-notification, auto-init + swizzling off, the location string from one source), the push entitlement, project.pbxproj (every placed .swift compiled, the privacy manifest bundled, entitlements ×2, FirebaseMessaging 13.2.0 exact, the registration copied if present — Release FAILS without it, Debug tolerates; no dangling id); drift refused');
+{
+  // C4I-COMMITTED (advisor 12-08): the COMMITTED iOS project is exactly what the real writers produce — the pinned CLI's own `cap add ios`
+  // (run for real in a scratch copy of this project) and then apply() — file for file, byte for byte; git's own ignore rules drop the
+  // generated web copy. --preserve-symlinks: a symlinked node_modules resolves as the npm layout does (Package.swift's relative paths).
+  const cp = require('child_process'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'capp-iosproj-'));
+  try {
+    for (const f of ['package.json', 'capacitor.config.json']) fs.copyFileSync(path.join(P, f), path.join(d, f));
+    fs.symlinkSync(path.join(P, 'node_modules'), path.join(d, 'node_modules'));
+    fs.mkdirSync(path.join(d, cfg.webDir)); fs.writeFileSync(path.join(d, cfg.webDir, 'index.html'), '<!doctype html>');
+    const r = cp.spawnSync(process.execPath, ['--preserve-symlinks', '--preserve-symlinks-main', path.join(d, 'node_modules', '@capacitor', 'cli', 'bin', 'capacitor'), 'add', 'ios'], { cwd: d, encoding: 'utf8', env: { ...process.env, CI: '1' } });
+    assert.strictEqual(r.status, 0, `premise: the pinned CLI's \`cap add ios\` ran (${(r.stdout + r.stderr).slice(-400)})`);
+    A.apply(d, { appId: cfg.appId, appName: cfg.appName, android: false, ios: true, png: true });
+    const walk = (dir, out = []) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const q = path.join(dir, e.name); if (e.isDirectory()) walk(q, out); else out.push(path.relative(d, q)); } return out; };
+    const made = walk(path.join(d, 'ios')).map((f) => `customer-app-native/${f}`).sort();
+    const ignored = new Set(cp.spawnSync('git', ['check-ignore', '--no-index', '--stdin'], { cwd: ROOT, input: made.join('\n') + '\n', encoding: 'utf8' }).stdout.split('\n').filter(Boolean));
+    assert.ok(made.some((f) => ignored.has(f) && f.includes('/App/App/public/')), 'premise: the generated web copy is ignored by git\'s own rules');
+    const want = made.filter((f) => !ignored.has(f));
+    const committed = cp.spawnSync('git', ['ls-files', 'customer-app-native/ios'], { cwd: ROOT, encoding: 'utf8' }).stdout.split('\n').filter(Boolean).sort();
+    assert.deepStrictEqual(committed, want, '🔴 C4I-COMMITTED: the committed iOS project has exactly the files the real `cap add ios` + apply produce');
+    for (const f of want) assert.ok(fs.readFileSync(path.join(d, f.slice('customer-app-native/'.length))).equals(fs.readFileSync(path.join(ROOT, f))), `🔴 C4I-COMMITTED: ${f.slice('customer-app-native/'.length)} = the real writers' bytes`);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+}
+ok('C4I-COMMITTED: the committed iOS project = the pinned CLI\'s real `cap add ios` + apply, file for file and byte for byte (relative node_modules paths)');
 assert.deepStrictEqual(settingsReds, [], `🔴 SETTINGS: ${settingsReds.join(' | ')}`);
 console.log(`native-project: OK (${n})`);

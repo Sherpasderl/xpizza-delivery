@@ -45,4 +45,15 @@ async function cappMemberUid(db, mode, uid) {   // mode: the request's RESOLVED 
   try { return (await isMemberTombstoned(db, uid)) ? null : uid; } catch (_) { return null; }
 }
 
-module.exports = { memberUidOf, verifiedMemberUid, isMemberTombstoned, cappMemberUid };
+// S-1 (PLAN-capp-S1-admission r4 §2.2, #664-7 / #666-2): THE identity-eligibility step, extracted LINE FOR LINE from the hosted card
+// handler (the index.js online-charge placement) so the SDK status read resolves a caller exactly as placement does: a decoded token that is a
+// customer → the deleted_uids read (ONLY after the customer guard) → attributionUid → cappMemberUid (app mode: the three tombstones,
+// fail-closed; OUTSIDE app mode the attributed uid passes through unchanged, the forms / hosted contract). Each CALLER keeps its own
+// deadline and its try / catch ⇒ null.
+async function cappEligibleUid(db, mode, decoded) {
+  if (!(decoded && decoded.customer === true && decoded.uid)) return null;
+  const tomb = await require('./lib/rtdb-gate').gatedGet(db.ref('deleted_uids/' + decoded.uid));
+  return cappMemberUid(db, mode, require('./create-order-build').attributionUid(decoded, tomb.exists()));
+}
+
+module.exports = { memberUidOf, verifiedMemberUid, isMemberTombstoned, cappMemberUid, cappEligibleUid };

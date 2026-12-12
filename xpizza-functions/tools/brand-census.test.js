@@ -128,6 +128,16 @@ try {
   }
   ok('coverage: unsupported files LISTED, excluded files carry their rule; GEO_DEFAULT is SENTINEL (owner ruling)');
 
+  // 8b. shell scripts are SCANNED as text (S-1, advisor 12-06: more coverage, never a blind spot): a brand literal inside a .sh is a
+  // row; a `#` comment is never a token
+  {
+    const r = scanFixture({ 'app/run.sh': "#!/bin/sh\n# la_musa only in a comment\nexec node tool.js --rid 'x_pizza'\n" });
+    assert.ok(!r.unsupported.includes('app/run.sh') && r.scanned.some((s) => s.file === 'app/run.sh'), FAIL('a .sh file must be SCANNED, not listed unsupported'));
+    assert.ok(has(r, (x) => x.file === 'app/run.sh' && x.kind === 'rid' && x.brand === 'x_pizza' && x.line === 3), FAIL('a brand literal inside a .sh missed'));
+    assert.ok(!has(r, (x) => x.file === 'app/run.sh' && x.brand === 'la_musa'), FAIL('a .sh comment produced a row'));
+  }
+  ok('shell scripts: a .sh is scanned; a brand literal in it is a row; a # comment is not');
+
   // AUTHORITY = the MODULE-SCOPE declaration identity (codex census r2): exempt at top level; a same-named const
   // shadowed inside a function, another function, or another declaration of that file is NOT exempt
   {

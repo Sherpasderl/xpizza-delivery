@@ -32,7 +32,7 @@ const settle = (ms = 25) => new Promise((r) => setTimeout(r, ms));
 
 // the harness's loader handles app / ventas / shell; team.js also imports shell.js and invite-mail.js, so this suite loads the
 // four modules itself with the same rewrite technique (same module instances: shell.js is imported once, by its temp URL)
-async function loadAll() {
+async function loadAll({ live = false } = {}) {
   const tag = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
   const auth = join(DIR, `__team-auth-stub.${tag}.mjs`);
   const mail = join(DIR, `__team-mail-stub.${tag}.mjs`);
@@ -42,11 +42,14 @@ async function loadAll() {
   const url = (n) => `./__team-under-test.${n}.${tag}.mjs`;
   const files = [auth, mail];
   const mods = {};
+  // U1: the shared Pagos flag — the shipped file (dark) unless a cell asks for the live row
+  const flag = join(DIR, `__team-flag.${tag}.mjs`); writeFileSync(flag, `export const PAGOS_LIVE = ${live};\n`); files.push(flag);
   try {
     for (const name of ['app', 'ventas', 'shell', 'team']) {
       const src = readFileSync(join(DIR, `${name}.js`), 'utf8')
         .replace(/from '\.\/auth\.js'/g, `from './__team-auth-stub.${tag}.mjs'`)
         .replace(/from '\.\/invite-mail\.js'/g, `from './__team-mail-stub.${tag}.mjs'`)
+        .replace(/from '\.\/pagos-flag\.js'/g, live ? `from './__team-flag.${tag}.mjs'` : "from './pagos-flag.js'")
         .replace(/from '\.\/app\.js'/g, `from '${url('app')}'`)
         .replace(/from '\.\/shell\.js'/g, `from '${url('shell')}'`);
       writeFileSync(tmp(name), src); files.push(tmp(name));
@@ -56,7 +59,7 @@ async function loadAll() {
   } finally { for (const f of files) { try { unlinkSync(f); } catch (_) { /* best effort */ } } }
 }
 
-async function page({ e1 = E1(), list = LIST(), on = {} } = {}) {
+async function page({ e1 = E1(), list = LIST(), on = {}, live = false } = {}) {
   const dom = new JSDOM(HTML, { url: 'https://portal.test/', pretendToBeVisual: true });
   const w = dom.window;
   // the browser's MODAL <dialog> (jsdom has no showModal): the spec's own rules the view relies on, no laxer — showModal refuses a
@@ -107,7 +110,7 @@ async function page({ e1 = E1(), list = LIST(), on = {} } = {}) {
     if (fn === 'memberList') return okJson(st.list);
     return errJson(404, { error: 'not_found' });
   });
-  const mods = await loadAll();
+  const mods = await loadAll({ live });
   const d = w.document;
   const reg = () => mods.shell._registered.find((r) => r.id === 'equipo');
   const host = () => reg().main;
@@ -635,4 +638,55 @@ test('#281 P2-2: «Reenviar» — the focus identity is taken BEFORE the button 
   assert.deepEqual(p.toggles(S1), [1, 0], '🔴 the repaint swapped the content: zero close / reopen of the dialog (no flash, no focus reset)');
   assert.notEqual(p.d.activeElement, p.d.body, '🔴 focus is not dropped to the body');
   assert.ok(sheet(p).contains(p.d.activeElement) && p.d.activeElement.textContent === 'Reenviar', '🔴 the focused action keeps focus across the repaint');
+});
+
+// ── U1 «Puede ver Pagos» (Ruling A 11-28; owner crop Sezq8Zm8 frame 3) — DARK with Pagos (pagos-flag.js) ────────────────────
+test('U1 Pagos permission — DARK (the shipped flag): «Editar» shows ONE permission row and the body never carries can_read_payouts', async () => {
+  assert.ok(readFileSync(join(DIR, 'pagos-flag.js'), 'utf8').includes('export const PAGOS_LIVE = false;'), 'premise: the shipped flag is dark');
+  const p = await page({ list: LIST({ managers: [{ uid: 'mgrT0001', name: 'Jorge Ayala', email: 'jorge@m.hn', rids: ['r_cen'], can_edit_menu: false, can_read_payouts: true }] }), on: { memberUpdate: () => okJson({ ok: true }) } });
+  await p.signIn(); await p.open();
+  p.btn('Editar').click(); await settle();
+  const m = p.modal();
+  assert.equal(m.querySelectorAll('.togrow').length, 1, 'only the menu permission while dark');
+  assert.ok(!m.textContent.includes('Puede ver Pagos'));
+  p.btn('Guardar', m).click(); await settle();
+  assert.deepEqual(Object.keys(p.n('memberUpdate')[0].body).sort(), ['brandId', 'can_edit_menu', 'rids', 'uid'], 'dark ⇒ the key never rides (the server keeps it as it is)');
+});
+
+test('U1 Pagos permission — LIVE: «Puede ver Pagos» under the menu row, «Permisos» + the plural sub; it starts from the list; Guardar sends can_read_payouts', async () => {
+  const p = await page({ live: true, list: LIST({ managers: [{ uid: 'mgrT0001', name: 'Jorge Ayala', email: 'jorge@m.hn', rids: ['r_cen'], can_edit_menu: false, can_read_payouts: true }] }), on: { memberUpdate: () => okJson({ ok: true }) } });
+  await p.signIn(); await p.open();
+  p.btn('Editar').click(); await settle();
+  const m = p.modal();
+  const rows = [...m.querySelectorAll('.togrow')];
+  assert.deepEqual(rows.map((r) => r.querySelector('b').textContent), ['Puede editar el menú y los precios', 'Puede ver Pagos']);
+  assert.equal(rows[1].querySelector('span').textContent, TL.PAYOUTS_COPY.note);
+  assert.equal(m.querySelector('.ms').textContent, 'Cambiá sus sucursales o sus permisos.');
+  assert.ok([...m.querySelectorAll('.lab')].some((l) => l.textContent === 'Permisos'));
+  const t = rows[1].querySelector('.tog');
+  assert.equal(t.getAttribute('aria-pressed'), 'true', 'the granted key from teamList starts ON');
+  t.click(); assert.equal(t.getAttribute('aria-pressed'), 'false');
+  p.btn('Guardar', m).click(); await settle();
+  assert.deepEqual(p.n('memberUpdate').map((c) => c.body), [{ brandId: 'marca_t', uid: 'mgrT0001', rids: ['r_cen'], can_edit_menu: false, can_read_payouts: false }]);
+});
+
+test('U1 Pagos permission — LIVE: an INVITE never shows the row (only an accepted manager carries the key: roster update_manager)', async () => {
+  const p = await page({ live: true });
+  await p.signIn(); await p.open();
+  p.btn('Invitar gerente').click(); await settle();
+  assert.equal(p.modal().querySelectorAll('.togrow').length, 1);
+  assert.ok(!p.modal().textContent.includes('Puede ver Pagos'));
+});
+
+test('[S10 REAL] U1 Pagos permission: the REAL teamList over a world whose key was written by the REAL roster writer (byte-identical at asm17 and S10 FINAL) ⇒ the row starts ON for that manager only', async () => {
+  const { base } = await import('./pagos-s10-world.mjs');
+  const w = await base();
+  const T = createRequire(join(DIR, '..', 'xpizza-functions', 'package.json'))('./access/team-core.js');
+  const r = await T.teamList({ db: w.db, now: () => w.c.t }, { uid: 'ownerX1', token: {} }, { brandId: 'x_pizza' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const rows = TL.rowsFrom(r, []).filter((x) => x.kind === 'manager');
+  assert.deepEqual(rows.map((x) => [x.uid, x.canPayouts]).sort(), [['mgrNo01', false], ['mgrPay1', true]]);
+  assert.deepEqual(TL.editDraft(rows.find((x) => x.uid === 'mgrPay1')).canPayouts, true);
+  assert.deepEqual(TL.updateFields(TL.editDraft(rows.find((x) => x.uid === 'mgrPay1')), false), { rids: ['x_pizza'], canEditMenu: false }, 'dark ⇒ no key');
+  assert.deepEqual(TL.updateFields(TL.editDraft(rows.find((x) => x.uid === 'mgrPay1')), true).canReadPayouts, true);
 });

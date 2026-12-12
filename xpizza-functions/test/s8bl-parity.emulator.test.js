@@ -229,7 +229,8 @@ process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('s8bl-pari
       }
       return GP.canon({ out });
     };
-    let injected = 0;
+    let injected = 0; const OC_DELTA = {};
+    const { preOneClockWrites } = require('../catalog/_hosted-claim-delta');
     for (const [name, steps, intended, inject] of MATRIX) {
       k += 1;
       const b = await runOn('base', steps, {});
@@ -238,13 +239,18 @@ process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('s8bl-pari
       assert.ok(b.out.every((o) => o.writes.some((e) => e.op === 'read')) && b.out.every((o) => o.writes.some((e) => e.op !== 'read')), `${name}: premise — reads AND writes are recorded`);
       for (const mode of ['normal', ...(inject ? ['throws', 'label_missing'] : [])]) {
         const count = { n: 0 }; const label = mode === 'normal' ? name : `${name} [${mode}]`;
+        // payouts one-clock (12-09): the hosted create stores created_at = the request now (CLOCK) — the declared delta through the ONE shared
+        // helper (catalog/_hosted-claim-delta preOneClockWrites: the candidate's positive one-clock proof; the BASE's sentinel + every value derived
+        // from it → the request now), COUNTED + pinned below; the candidate itself is compared untouched
         const t = toBaseForm(await runOn('tip', steps, mode === 'normal' ? {} : INJECT[mode]), mode, label, count);
+        if (/^sdk /.test(name)) assert.ok(t.out.some((o) => (o.writes || []).some((w) => /^orders\/[^/]+$/.test(String(w.path)) && w.value && w.value.created_at && w.value.created_at['.sv'] === 'timestamp' && Object.keys(w.value.created_at).length === 1)), `🔴 ${label}: the SDK order write still carries the SERVER sentinel created_at (one-clock touches the hosted create only)`);
         assert.ok(count.n > 0, `🔴 ${label}: the candidate wrote its allocation snapshot (non-vacuity)`);
-        assert.deepStrictEqual(t, b, `🔴 ${label}: the CANDIDATE's status / headers / body / ORDERED reads + writes differ from the BASE (beyond v2 + lines)`);
+        assert.deepStrictEqual(t, preOneClockWrites(`hosted.${label}`, b, t, CLOCK, OC_DELTA), `🔴 ${label}: the CANDIDATE's status / headers / body / ORDERED reads + writes differ from the BASE (beyond v2 + lines)`);
         if (mode !== 'normal') injected += 1;
         ok(`${label}: base ≡ candidate (${intended.join(', ')}; ${count.n} snapshot(s), v2${mode === 'normal' ? ' + lines' : ', no lines'})`);
       }
     }
+    assert.deepStrictEqual(OC_DELTA, { oneClockByLabel: { 'hosted.hosted card': 1, 'hosted.hosted card [throws]': 1, 'hosted.hosted card [label_missing]': 1, 'hosted.hosted app delivery + PIN': 1, 'hosted.hosted scheduled': 1 } }, `🔴 the one-clock delta is PINNED: the hosted creates only, never cash / SDK (${JSON.stringify(OC_DELTA)})`);
     assert.strictEqual(injected, 8, `🔴 both injections ran on all four entry paths (${injected})`);
     FINISHED = true;
     console.log(`\ns8bl-parity (emulator): OK (${n})`);

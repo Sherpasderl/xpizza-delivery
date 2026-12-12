@@ -40,6 +40,13 @@ async function originalBound(rd, nc) {
   return versionOk(ov) ? { binding: ob, version: ov } : null;
 }
 
+// an NC's ORIGINAL factura's formatted number, by the original's state ONLY (originalBound) — the NC's own state is not consulted
+// (portal U1 «Corrige la factura {número}», advisor 12-08). null on a non-NC and while the original is pending or unverified.
+async function originalNumberOf(rd, doc) {
+  const o = await originalBound(rd, doc);
+  return o ? ISS.formatNumber(o.version, o.binding.number) : null;
+}
+
 // ONE document ⇒ its fiscal view: PENDING, or { status: 'issued', number, issued_at, cai, range, fecha_limite, issuer, original }
 async function viewOf(rd, doc) {
   if (!isObj(doc) || doc.hold !== undefined) return PENDING;
@@ -57,4 +64,4 @@ async function viewOf(rd, doc) {
     range: { from: ISS.formatNumber(v, v.range_start), to: ISS.formatNumber(v, v.range_end) }, fecha_limite: v.fecha_limite, issuer: issuerOf(v), original };
 }
 
-module.exports = { PENDING, matches, reader, originalBound, viewOf };
+module.exports = { PENDING, matches, reader, originalBound, originalNumberOf, viewOf };

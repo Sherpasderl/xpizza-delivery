@@ -15,12 +15,15 @@
 //     holds a kitchen floor. A registry failure is reported, never turned into "no restaurants": set / raise REFUSE when
 //     the registry could not be read (a restaurant could otherwise be skipped and silently stay OFF); the emergency
 //     DELETE needs no Firestore at all — it covers every floor node found in RTDB plus every discovered restaurant;
-//   • after an apply, a FULL RTDB re-scan (not only the plan's own rows) must show the intended state everywhere.
+//   • after an apply, a FULL RTDB re-scan (not only the plan's own rows) must show the intended state everywhere;
+//   • a rid that holds only the residue of a DELETED draft (branches/rid-alloc isRidResidue) is not a restaurant: discovery and
+//     the re-scan skip it, so no floor is ever written on a rid nothing lives at.
 const KINDS = new Set(['kitchen', 'orders']);
 const OPS = new Set(['set', 'raise', 'delete']);
 const ORDERS_PATH = 'platform_config/client_floor/orders';
 const kitchenPath = (rid) => `restaurants/${rid}/client_floor/kitchen`;
 const RID_RE = /^[a-z0-9][a-z0-9_-]{1,39}$/;
+const { isRidResidue } = require('../branches/rid-alloc');
 
 // → { ok, error? , updates, rows: [{ path, from, to }] }
 // rids: the discovered restaurants; floorKeys: every /restaurants key holding a kitchen floor (RTDB); registryOk: did the
@@ -61,7 +64,7 @@ function planFloor({ kind, op, value, current, rids, floorKeys = [], registryOk 
 // RTDB side of discovery, independent of Firestore: every restaurant key, and every key holding a kitchen floor.
 async function rtdbRestaurants(rtdb) {
   const snap = (await rtdb.ref('restaurants').once('value')).val() || {};
-  const keys = Object.keys(snap);
+  const keys = Object.keys(snap).filter((k) => !isRidResidue(snap[k]));
   const floorKeys = keys.filter((k) => snap[k] && snap[k].client_floor && snap[k].client_floor.kitchen !== undefined && snap[k].client_floor.kitchen !== null);
   return { keys, floorKeys };
 }
@@ -100,6 +103,7 @@ async function applyPlan(rtdb, plan, { kind = null, target = undefined } = {}) {
   if (kind === 'kitchen') {
     const snap = (await rtdb.ref('restaurants').once('value')).val() || {};
     for (const k of Object.keys(snap)) {
+      if (isRidResidue(snap[k])) continue;
       const v = snap[k] && snap[k].client_floor ? snap[k].client_floor.kitchen : undefined;
       const have = v === undefined ? null : v;
       if (have !== target) mismatched.push(`re-scan ${kitchenPath(k)}: ${JSON.stringify(have)} ≠ ${JSON.stringify(target)}`);

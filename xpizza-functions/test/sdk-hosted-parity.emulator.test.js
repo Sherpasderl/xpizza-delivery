@@ -95,6 +95,7 @@ const OWNER_DELTA = { n: 0 };
 // own time, so a sweep that judged the order before it no-ops). The SECOND reviewed delta: dropped from the TIP's order writes through the
 // ONE shared declared-delta helper, counted per scenario and pinned below (the recovery scenario only, exactly once).
 const PS_DELTA = {};
+const OC_DELTA = {}; const { preOneClockWrites } = require('../catalog/_hosted-claim-delta');   // payouts one-clock (12-09)
 function dropPointerTime(name, tip) {
   const { prePendingSweep } = require('../catalog/_hosted-claim-delta');
   for (const o of tip.out) for (const w of o.writes || []) {
@@ -216,10 +217,13 @@ process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('sdk-hoste
       assert.deepStrictEqual(b.out.map((x) => x.status), intended, `${name}: the BASE reaches its INTENDED outcome (${JSON.stringify(b.out.map((x) => [x.status, x.body]))})`);
       const t = dropPointerTime(name, await runOn('tip'));
       if (intended[0] === 200) assert.ok(TIP_DECL > 0, `🔴 ${name}: the tip's placement writes S1's declared snapshot (non-vacuity)`);
-      const want = declaredTip(name, steps, b);   // PLAN-3a-order-owner: the reviewed, named deltas (else the base itself)
+      // payouts one-clock (12-09): the declared created_at delta through the ONE shared helper (the candidate's positive proof; the BASE's
+      // sentinel → the request now), pinned below; the candidate itself is compared untouched
+      const want = preOneClockWrites(`hosted.${name}`, declaredTip(name, steps, b), t, CLOCK, OC_DELTA);   // PLAN-3a-order-owner: the reviewed, named deltas (else the base itself)
       assert.deepStrictEqual(t, want, `🔴 ${name}: the TIP's status / headers / body / ORDERED writes differ from the BASE`);
       ok(`${name}: base ≡ tip (${intended.join(', ')})`);
     }
+    assert.deepStrictEqual(OC_DELTA, { oneClockByLabel: { 'hosted.fresh issuance + its reuse': 1, 'hosted.a changed cart on the same id': 1, 'hosted.delivery': 1, 'hosted.scheduled': 1, 'hosted.redemption (quote-token path)': 1, 'hosted.the missing-attempt recovery': 1 } }, `🔴 the one-clock delta is PINNED: the hosted creates only (${JSON.stringify(OC_DELTA)})`);
     assert.strictEqual(OWNER_DELTA.n, 1, `🔴 the declared order-owner delta was applied exactly once (${OWNER_DELTA.n})`);
     assert.deepStrictEqual(PS_DELTA, { pointerByLabel: { 'hosted.the missing-attempt recovery': 1 } }, `🔴 the declared pointer-time delta: the recovery scenario only, exactly once (${JSON.stringify(PS_DELTA)})`);
     FINISHED = true;

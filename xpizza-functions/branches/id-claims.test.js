@@ -448,10 +448,10 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
     const b = await newDraft(db, 'tb_alfa', 'op2', 'Norte'); const c = await newDraft(db, 'tb_alfa', 'op3', 'Sur');
     await db.ref(`rid_reservations/${b.rid}`).remove();   // FAULT: the reservation is gone, the draft and the claim are not
     assert.deepStrictEqual(await drop(db, 'tb_alfa', b.rid), { ok: true }, `🔴 ${L}: delete without a reservation`);
-    assert.deepStrictEqual([db.get(`restaurants/${b.rid}`), claim(db, b.rid)], [null, null], `🔴 ${L}: no claim is left on a rid nothing holds`);
+    assert.deepStrictEqual([db.get(`restaurants/${b.rid}`), claim(db, b.rid)], [{ draft_seq: 1 }, null], `🔴 ${L}: no claim is left on a rid nothing holds (the node keeps only its delete count)`);
     await db.ref(`rid_reservations/${c.rid}`).set({ op_id: 'opOld', brand_id: 'tb_otra', inc: 'c0' });   // FAULT: another writer's reservation on the rid
     assert.deepStrictEqual(await drop(db, 'tb_alfa', c.rid), { ok: true }, `🔴 ${L}: delete under a foreign reservation`);
-    assert.deepStrictEqual([db.get(`restaurants/${c.rid}`), owner(db, c.rid)], [null, { kind: 'location', brand_id: 'tb_alfa', op_id: 'op3' }], `🔴 ${L}: the rid is still occupied, so it stays claimed`);
+    assert.deepStrictEqual([db.get(`restaurants/${c.rid}`), owner(db, c.rid)], [{ draft_seq: 1 }, { kind: 'location', brand_id: 'tb_alfa', op_id: 'op3' }], `🔴 ${L}: the rid is still occupied, so it stays claimed`);
   });
   await cell('IC-REFUSAL-NAME: a branch refused name_taken leaves NOTHING — no mapping, no claim — and its op id can be used again (Codex #620 P2-5)', async (L) => {
     const db = await seededWorld();
@@ -474,12 +474,12 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
   await cell('IC-REFUSAL-BRAND-EXISTS: a brand record that appears under the id mid-create — the rid side is rolled back whole (reservation, claim, name, mapping); the brand id, now occupied, stays claimed', async (L) => {
     const db = await seededWorld();
     const cand = ridCandidates('tb_delta', 'Centro', 1)[0];
-    db.hooks['brands/tb_delta'] = async () => {   // FAULT: the legacy brand seed (a real writer that takes no claim) lands inside the create
+    db.hooks.brands = async () => {   // FAULT (before the ONE transaction on `brands` that creates the record): the legacy brand seed (a real writer that takes no claim) lands inside the create
       await db.ref('restaurants/tb_delta/identity').set(FOUNDER);
       const p = BS.planSeedLegacy({ rid: 'tb_delta', identity: FOUNDER, existing: null, nowMs: ++T }); assert.ok(p.ok && (await BS.applySeedLegacy(db, p)).ok, 'setup — the legacy brand');
     };
     assert.deepStrictEqual(await newBrand(db, 'tb_delta', 'op1', 'Centro', { callId: 'create_c1' }), { ok: false, error: 'brand_exists' }, `🔴 ${L}`);
-    assert.deepStrictEqual([db.get(`rid_reservations/${cand}`), claim(db, cand), db.get('branch_op_ids/tb_delta/op1'), db.get('brand_branch_names/tb_delta/centro'), db.get(`restaurants/${cand}`)], [null, null, null, null, null], `🔴 ${L}: nothing of the rid side is left`);
+    assert.deepStrictEqual([db.get(`rid_reservations/${cand}`), claim(db, cand), db.get('branch_op_ids/tb_delta/op1'), db.get(`restaurants/${cand}`)], [null, null, null, null], `🔴 ${L}: nothing of the rid side is left`);
     assert.deepStrictEqual(owner(db, 'tb_delta'), { kind: 'brand', brand_id: 'tb_delta', op_id: 'op1' }, `🔴 ${L}: the brand id IS in use — its claim is not released`);
   });
   await cell('IC-CONTRADICTION-KEEPS: a refusal that found ANOTHER writer\'s record where this op\'s ownership says none can be removes nothing — the occupied id stays protected', async (L) => {

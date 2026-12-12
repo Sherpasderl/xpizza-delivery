@@ -13,6 +13,7 @@
 // sign-out / account change clears them; a submit in flight at unmount drops the draft (its write may already have landed).
 import { registerView, toast } from './shell.js';
 import { token } from './auth.js';
+import { PAGOS_LIVE } from './pagos-flag.js';   // U1: «Puede ver Pagos» is dark with Pagos
 import { getMyBranches, memberList, memberInvite, memberReissueInvite, memberCancelInvite, memberRevoke, memberUpdate } from './api.js';
 import { sendInviteLink } from './invite-mail.js';
 import { el, svg, icon, button, pill, topBlock, errBox, skeleton, OFFLINE } from './ops-dom.js';
@@ -345,7 +346,7 @@ function paintModal(focus) {
   if (!S.modal) { layerClear(S.mdlg); return; }
   if (S.modal.kind === 'remove') return paintRemove();
   const d = S.modal.draft;
-  const v = TL.inviteView(d, S.branches, factura());
+  const v = TL.inviteView(d, S.branches, factura(), { payouts: PAGOS_LIVE });
   const { scrim, m } = shell('in-t', false);
   const mh = el('div', 'mh');
   const title = el('div', 'mt', v.title); title.id = 'in-t';
@@ -407,7 +408,18 @@ function paintModal(focus) {
     const tog = el('button', 'tog'); tog.type = 'button'; tog.setAttribute('aria-label', 'Puede editar el menú y los precios'); tog.append(el('i'));
     tog.addEventListener('click', () => { d.canEdit = !d.canEdit; sync(); });
     tr.append(bt, tog);
-    perm.append(el('span', 'lab', 'Permiso'), tr);
+    // U1: the second permission, «Editar» only (an invite never carries it), owner-only like this whole drawer; dark until Pagos ships
+    const payShown = PAGOS_LIVE && d.mode === 'edit';
+    perm.append(el('span', 'lab', payShown ? 'Permisos' : 'Permiso'), tr);
+    let ptog = null;
+    if (payShown) {
+      const pr = el('div', 'togrow');
+      const pb = el('div', 'bt'); pb.append(el('b', null, TL.PAYOUTS_COPY.label), el('span', null, TL.PAYOUTS_COPY.note));
+      ptog = el('button', 'tog'); ptog.type = 'button'; ptog.setAttribute('aria-label', TL.PAYOUTS_COPY.label); ptog.append(el('i'));
+      ptog.addEventListener('click', () => { d.canPayouts = !d.canPayouts; sync(); });
+      pr.append(pb, ptog); perm.append(pr);
+    }
+    d.payShown = payShown;
     const err = el('div');   // a non-stale write failure, inside the modal so the draft stays
     mb.append(role, brs, perm, err);
     const cancel = button('btn ghost', 'Cancelar', closeModal);
@@ -424,6 +436,7 @@ function paintModal(focus) {
         x.cb.classList.toggle('tcbon', on); x.cb.replaceChildren(...(on ? [icon('check')] : []));
       }
       tog.classList.toggle('off', !d.canEdit); tog.setAttribute('aria-pressed', d.canEdit ? 'true' : 'false');
+      if (ptog) { ptog.classList.toggle('off', !d.canPayouts); ptog.setAttribute('aria-pressed', d.canPayouts ? 'true' : 'false'); }
     }
     sync();
     S.resync = sync;
@@ -457,7 +470,7 @@ async function submitInvite(btn, errHost) {
   const open = () => S.modal === mine;
   const fail = () => { release(mine); if (open()) errHost.replaceChildren(errBox(OFFLINE[0], OFFLINE[1])); };
   if (d.mode === 'edit') {
-    try { await memberUpdate({ brandId: g.brandId, uid: d.uid, rids: d.rids.slice(), canEditMenu: d.canEdit, token, assertLive: g.assertLive }); } catch (err) {
+    try { await memberUpdate({ brandId: g.brandId, uid: d.uid, ...TL.updateFields(d, d.payShown === true), token, assertLive: g.assertLive }); } catch (err) {
       if (obsolete(g, err)) return;
       if (TL.isStale(err && err.code)) { release(mine); if (open()) closeModal(); load(); return; }
       fail(); return;

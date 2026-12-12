@@ -34,7 +34,8 @@ const GUEST_TICKET = 'ct_' + 'e'.repeat(32);
 const mintGuestTicket = (w) => w.db.setAt(`checkout_tickets/${G.ticketKey(GUEST_TICKET)}`, G.ticketRecord({ phone: GUEST_PHONE, phoneHash: OTP.phoneHash(GUEST_PHONE), rid: 'tb_rest', cartFp: 'f'.repeat(64), orderId: 'sdk_guest', now: T0 }));
 // a minimal express-shaped req / res
 const req = (method, { headers = {}, query = {}, body = {}, ip = '10.0.0.1' } = {}) => ({ method, headers, query, body, ip, get: (k) => headers[String(k).toLowerCase()] });
-function res() { const r = { statusCode: 200, headers: {}, payload: undefined, status(c) { r.statusCode = c; return r; }, set(k, v) { r.headers[k] = v; return r; }, json(b) { r.payload = b; return r; } }; return r; }
+// type / end: the sdkPayStatus path answers through res.end (S-1: no ETag / 304) — the body is the JSON it sent
+function res() { const r = { statusCode: 200, headers: {}, payload: undefined, status(c) { r.statusCode = c; return r; }, set(k, v) { r.headers[k] = v; return r; }, json(b) { r.payload = b; return r; }, type(t) { r.headers['Content-Type'] = t; return r; }, end(s) { r.payload = JSON.parse(s); return r; } }; return r; }
 const call = async (h, rq) => { const r = res(); await h(rq, r); return r; };
 
 (async () => {

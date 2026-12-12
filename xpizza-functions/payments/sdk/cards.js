@@ -17,11 +17,13 @@ const SAVED_CARD_UNAVAILABLE = Object.freeze({ status: 409, body: Object.freeze(
 const monthIndex = (ms) => { const d = new Date(ms); return d.getUTCFullYear() * 12 + d.getUTCMonth() + 1; };
 const expiredNow = (c, now) => !!c.expired_at || c.exp_year * 12 + c.exp_month < monthIndex(now);   // valid THROUGH its expiry month
 
-async function memberUid(deps, headers = {}) {
+// the caller's verified Bearer token, DECODED (S-1: the status read feeds it to member-auth.cappEligibleUid), or null
+async function memberToken(deps, headers = {}) {
   const a = headers.authorization;
   if (typeof a !== 'string' || !/^Bearer\s+\S+$/.test(a)) return null;
-  try { const d = await deps.verifyIdToken(a.replace(/^Bearer\s+/, '')); return d && typeof d.uid === 'string' ? d.uid : null; } catch (_) { return null; }
+  try { const d = await deps.verifyIdToken(a.replace(/^Bearer\s+/, '')); return d && typeof d.uid === 'string' ? d : null; } catch (_) { return null; }
 }
+async function memberUid(deps, headers = {}) { const d = await memberToken(deps, headers); return d ? d.uid : null; }   // one source
 
 // A3: ONLY the caller's own, usable card; absent / foreign / removed / expired ⇒ null (the handler answers SAVED_CARD_UNAVAILABLE)
 async function resolveSavedCard(deps, uid, cardId) {
@@ -231,3 +233,4 @@ async function sweepTokenOrphans(deps, { batch = TOKEN_SWEEP_BATCH } = {}) {
   return { checked, failed };
 }
 module.exports = { fenceCards, drainCardFences, isDeletedUid, sweepTokenOrphans, nullSpentToken, completeVaultForOrder, resolveSavedCard, vaultGenOf, completeVault, removeCard, markExpired, listCardsCore, removeCardCore, memberUid, SAVED_CARD_UNAVAILABLE };
+module.exports.memberToken = memberToken;   // S-1: its own line, so the exports line older layers pin stays byte-identical

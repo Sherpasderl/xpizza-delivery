@@ -50,6 +50,9 @@ function planRev(revs, record) {
   const why = invalidRecord(record);
   if (why) return { key: null, refusals: [why] };
   const cur = currentRev(revs);
+  // owner 12-08: the RTN IS the company — a different RTN is a different company, onboarded as a new payee (razón social, address, billing
+  // email and bank stay editable, by this owner CLI only)
+  if (cur && cur.rtn !== record.rtn) return { key: null, refusals: ['rtn_change_onboard_as_new'] };
   if (cur && JSON.stringify(pick(cur)) === JSON.stringify(pick(record))) return { key: null, refusals: ['no_change'] };
   return { key: nextKey(revs), refusals: [] };
 }

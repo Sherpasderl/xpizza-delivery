@@ -1621,11 +1621,7 @@ chargeOnlineApp.all('*', async (req, res) => {
       customer_uid = await Promise.race([
         (async () => {
           const dec = await getAuth().verifyIdToken(idTok);
-          if (dec && dec.customer === true && dec.uid) {
-            const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));
-            return require('./member-auth').cappMemberUid(getDatabase(), entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)
-          }
-          return null;
+          return require('./member-auth').cappEligibleUid(getDatabase(), entryMode.mode, dec);   // S-1: THE eligibility step (S-3: app orders only, the RESOLVED mode)
         })(),
         new Promise((resolve) => setTimeout(() => resolve(null), 1500)),   // deadline → guest; never delay/fail a payment
       ]);
@@ -1668,7 +1664,7 @@ chargeOnlineApp.all('*', async (req, res) => {
   if (SDK_MODE) {   // D4 §A2 B2: the bound-reuse probe is never an SDK path (B1 refused redeem); a KNOWN attempt of THIS caller answers and returns, before any gate, reserve or claim; then the pre-write admit (scheduled / the card flag)
     const sdkDeps = require('./payments/sdk/deps').productionDeps(db); const SDKI = require('./payments/sdk/intake'); const sf = SCHED.normalizeScheduledFor(body.scheduled_for);
     const b2 = (await SDKI.replay(sdkDeps, { orderId, attemptId: body.attempt_id, uid: customer_uid, guestPhoneHash: cappGuest && cappGuest.guest ? cappGuest.guest.phone_hash : null }))
-      || (await SDKI.admit(sdkDeps, { restaurantId, scheduledFor: Number.isFinite(sf) ? sf : null }));
+      || (await SDKI.admit(sdkDeps, { restaurantId, scheduledFor: Number.isFinite(sf) ? sf : null, uid: customer_uid }));   // S-1: the SAME eligible identity
     if (b2) return res.status(b2.status).json(b2.body);
   }
   // Read-only reuse probe (#3): config is read ONLY when creating a fresh pending order, so a
@@ -4804,6 +4800,7 @@ exports.recordCashHandoff = require('./payouts/functions').recordCashHandoff; ex
 
 exports.payoutSealRun = require('./payouts/seal-function').payoutSealRun;   // PAYOUTS S5: the weekly seal (payouts/seal-function.js)
 exports.payoutFiscalIssue = require('./payouts/fiscal-function').payoutFiscalIssue;   // PAYOUTS S8b: the fiscal issue worker (payouts/fiscal-function.js; inert until S8c)
+exports.payoutHeldReminder = require('./payouts/held-reminder-function').payoutHeldReminder;   // PAYOUTS S7 §2.7: the daily held/confirming batch reminder (payouts/held-reminder-function.js)
 // clearTrackerMirrorOnDone (Phase A) — when an order leaves 'out_for_delivery' (delivered/cancelled/etc.),
 // null its public tracking node's live-driver fields so no stale location lingers (privacy + hygiene). The
 // ingest mirror only WRITES while out_for_delivery; this is the paired CLEAR. Idempotent, best-effort.
@@ -4834,6 +4831,15 @@ exports.clearTrackerMirrorOnDone = onValueWritten(
   }
 );
 const PAGOS = require('./payouts/pagos-functions'); exports.pagosAccess = PAGOS.pagosAccess; exports.getPagos = PAGOS.getPagos; exports.getStatement = PAGOS.getStatement; exports.getStatementOrders = PAGOS.getStatementOrders; exports.getPagosOrder = PAGOS.getPagosOrder; exports.getFiscalDoc = PAGOS.getFiscalDoc;   // PAYOUTS S11 + S8b: the portal Pagos reads (payouts/pagos-functions.js)
+// PAYOUTS S10 (PLAN-payouts-s10-FINAL): the disputes endpoints + the 10-min worker (payouts/dispute-functions.js; deploy AFTER the rules)
+const DISPUTES = require('./payouts/dispute-functions').makeDisputeHandlers({ checkRateLimit }); const DISPUTE_OPTS = require('./payouts/dispute-functions').OPTS;
+exports.openDispute = onRequest(DISPUTE_OPTS, DISPUTES.openDispute);
+exports.disputePhotoStart = onRequest(DISPUTE_OPTS, DISPUTES.disputePhotoStart);
+exports.getDisputeMine = onRequest(DISPUTE_OPTS, DISPUTES.getDisputeMine);
+exports.decideDispute = onRequest(DISPUTE_OPTS, DISPUTES.decideDispute);
+exports.getDisputes = onRequest(DISPUTE_OPTS, DISPUTES.getDisputes);
+exports.getDisputeEvidence = onRequest(DISPUTE_OPTS, DISPUTES.getDisputeEvidence);
+exports.payoutDisputeWorker = require('./payouts/dispute-functions').payoutDisputeWorker;   // PAYOUTS S10: the disputes worker (repair, SLA, poster, photo sweep)
 
 // deleteTasksOnOrderTerminal (RTDB egress Stage 1 — /tasks retention). When an order first enters a DELIVERED or
 // COMPLETED status, delete its two operational task rows in real time. /tasks had no retention → 438 bloated keys
@@ -7986,4 +7992,4 @@ exports.getDeliveryPinConfig = onRequest({ region: 'us-central1', cors: require(
 exports.setDeliveryPinConfig = onRequest({ region: 'us-central1', cors: require('./portal/origins').PORTAL_ORIGINS, timeoutSeconds: 30, memory: '256MiB', maxInstances: 2 }, PIN_ADMIN.setDeliveryPinConfig);
 // §P the owner-checked private read (PLAN-capp-v6-gaps-r4 §P): the PIN + the consenting driver's phone, to the order's owner only
 const ORDER_PRIVATE = require('./order-private').makeOrderPrivate({ verifyIdToken: (t) => getAuth().verifyIdToken(t), getDatabase });
-exports.getOrderPrivate = onRequest({ region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, ORDER_PRIVATE.getOrderPrivate); exports.adminListBrands = require('./admin/functions').adminListBrands; exports.adminGetBrand = require('./admin/functions').adminGetBrand; exports.getSherpaSettings = require('./admin/functions').getSherpaSettings; exports.adminInitConfig = require('./admin/functions').adminInitConfig; exports.adminSetConfigSection = require('./admin/functions').adminSetConfigSection; exports.adminPublishConfig = require('./admin/functions').adminPublishConfig; exports.adminMaterialize = require('./admin/functions').adminMaterialize; exports.adminSetLocation = require('./admin/functions').adminSetLocation; exports.adminPreviewMessages = require('./admin/functions').adminPreviewMessages; exports.sweepAdminAudit = require('./admin/functions').sweepAdminAudit;   // G6 S1 (PLAN-5f-G6-B13-admin-cores): the «Restaurantes» Sherpa-admin reads + the merchant's read-only Sherpa settings; S2: the first admin writes, the preview read, the audit sweep
+exports.getOrderPrivate = onRequest({ region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, ORDER_PRIVATE.getOrderPrivate); exports.adminListBrands = require('./admin/functions').adminListBrands; exports.adminGetBrand = require('./admin/functions').adminGetBrand; exports.getSherpaSettings = require('./admin/functions').getSherpaSettings; exports.adminInitConfig = require('./admin/functions').adminInitConfig; exports.adminSetConfigSection = require('./admin/functions').adminSetConfigSection; exports.adminPublishConfig = require('./admin/functions').adminPublishConfig; exports.adminMaterialize = require('./admin/functions').adminMaterialize; exports.adminSetLocation = require('./admin/functions').adminSetLocation; exports.adminPreviewMessages = require('./admin/functions').adminPreviewMessages; exports.sweepAdminAudit = require('./admin/functions').sweepAdminAudit; exports.adminRename = require('./admin/functions').adminRename;   // G6 S1 (PLAN-5f-G6-B13-admin-cores): the «Restaurantes» Sherpa-admin reads + the merchant's read-only Sherpa settings; S2: the first admin writes, the preview read, the audit sweep

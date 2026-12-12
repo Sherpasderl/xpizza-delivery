@@ -75,11 +75,13 @@ function snapshotOf(alloc, sdk, order, attempts) {
   return noLines;
 }
 
+const capped = (x) => { const o = obj(x); if (Object.keys(o).length > READ_CAP) throw Object.assign(new Error('read cap exceeded'), { code: 'read_cap' }); return o; };
+// the order's payment attempts: ONE bounded indexed query (readSources and frozenSnapshotOf's step 4 share it)
+const attemptsOf = async (db, orderId) => capped((await db.ref('payment_attempts').orderByChild('order_id').equalTo(orderId).limitToFirst(READ_CAP + 1).once('value')).val());
 async function readSources(db, orderId) {
   const v = async (p) => (await db.ref(p).once('value')).val();
   const order = await v(`orders/${orderId}`);
-  const capped = (x) => { const o = obj(x); if (Object.keys(o).length > READ_CAP) throw Object.assign(new Error('read cap exceeded'), { code: 'read_cap' }); return o; };
-  const attempts = capped((await db.ref('payment_attempts').orderByChild('order_id').equalTo(orderId).limitToFirst(READ_CAP + 1).once('value')).val());
+  const attempts = await attemptsOf(db, orderId);
   const refunds = {};
   for (const aid of Object.keys(attempts).sort()) Object.assign(refunds, capped((await db.ref('refund_attempts').orderByKey().startAt(`${aid}-`).endAt(`${aid}-`).limitToFirst(READ_CAP + 1).once('value')).val()));
   const sdk = order && order.payment_flow === 'sdk_auth_v1' ? await v(`payment_sdk/${orderId}`) : null;
@@ -89,6 +91,25 @@ async function readSources(db, orderId) {
   const rewardState = order && order.redemption && typeof order.customer_uid === 'string' && rid
     ? await v(`user_rewards/${order.customer_uid}/${rid}/reservations/${orderId}/state`) : null;
   return { orderId, order, alloc, attempts: Object.keys(attempts).length ? attempts : null, sdk, refunds: Object.keys(refunds).length ? refunds : null, rewardState };
+}
+
+// U2 field 4 (advisor 12-08, option i) — the order's FROZEN snapshot for a READ path: THE SAME precedence as the seal (snapshotOf over what
+// readSources reads), fed LAZILY: ledger_alloc; else the order's two pointer LEAVES (payment_flow, active_attempt_id — never orders/{id}
+// whole, never a money field of it) and the ONE ledger leaf they name; only when none resolves, readSources' own bounded attempts query
+// (snapshotOf's step 4: the deduped attempts). Equal to snapshotOf(readSources(…)) in every case. leaf(path) = the caller's per-request read.
+async function frozenSnapshotOf(db, leaf, orderId) {
+  const alloc = await leaf(`ledger_alloc/${orderId}`);
+  if (alloc) return snapshotOf(alloc, null, null, {});
+  const flow = await leaf(`orders/${orderId}/payment_flow`);
+  const sdkLedger = flow === 'sdk_auth_v1' ? await leaf(`payment_sdk/${orderId}/ledger`) : null;
+  if (sdkLedger) return snapshotOf(null, { ledger: sdkLedger }, null, {});
+  const aid = await leaf(`orders/${orderId}/active_attempt_id`);
+  // Codex #766 P2-1: the pointer is editable — the seal sees ONLY attempts whose order_id is this order (attemptsOf), so the active
+  // attempt is accepted only when its own order_id leaf names this order; else fall through, as the seal does
+  const bound = typeof aid === 'string' && aid ? (await leaf(`payment_attempts/${aid}/order_id`)) === orderId : false;
+  const actLedger = bound ? await leaf(`payment_attempts/${aid}/ledger`) : null;
+  if (actLedger) return snapshotOf(null, null, { active_attempt_id: aid }, { [aid]: { ledger: actLedger } });
+  return snapshotOf(null, null, { active_attempt_id: aid }, await attemptsOf(db, orderId));
 }
 
 // one order ⇒ 'written' | 'unchanged', and its status
@@ -165,4 +186,4 @@ async function runNightly({ db, clock }, { slot }) {
   return { outcome: recorded ? 'finished' : outcome === 'time_cap' ? 'time_cap' : 'error', counts };
 }
 
-module.exports = { STALE_MS, READ_CAP, runNightly, rebuildOrder, readSources, touchedSet, snapshotOf, hnDate, errCode, WINDOW_MS, CAP_MS, ALERT_TYPE, ORDER_TIMES, ATTEMPT_TIMES };
+module.exports = { STALE_MS, READ_CAP, runNightly, rebuildOrder, readSources, touchedSet, snapshotOf, frozenSnapshotOf, attemptsOf, hnDate, errCode, WINDOW_MS, CAP_MS, ALERT_TYPE, ORDER_TIMES, ATTEMPT_TIMES };

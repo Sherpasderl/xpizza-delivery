@@ -8,6 +8,10 @@
 //     SAME multi-path update.
 //   · stampCard(db, record, orderId, dq, nowMs): the day index FIRST, then the codes on the pending record (its CAS write is one path) —
 //     an index entry whose order holds no codes is harmless (the deadline sweep removes it); codes without an entry could outlive it.
+//   · both stamps STORE the entry's HN day on the order (audience_day), in the SAME write as the codes, and every remover deletes by that
+//     stored day (entryKey) — never re-deriving it from created_at (Codex #774 P2-1, advisor 12-09 option 4): the codes and their entry share
+//     ONE key forever, whichever clock created_at uses (hosted, SDK, cash alike). A legacy order (codes frozen before the field) falls back to
+//     its created_at day — the ONE fallback, here.
 const AC = require('./audience-core');
 
 function memberOf(req, db, { knownUid = null, getAuth, attributionUid }) {
@@ -24,23 +28,35 @@ function memberOf(req, db, { knownUid = null, getAuth, attributionUid }) {
 }
 
 const idsOfDq = (dq) => (dq && AC.idsShapeOk(dq.audience_ids) ? dq.audience_ids : null);
-// the index day = the ORDER's own created_at (what the writer and the deadline sweep read back); the caller's clock only when absent
-const dayPath = (orderId, rec, nowMs) => `audience_ids_by_day/${AC.dayKey(rec && Number.isSafeInteger(rec.created_at) ? rec.created_at : nowMs, orderId)}`;
+// the index day at the stamp = the ORDER's own created_at when it is already a number (cash); the caller's clock otherwise (a sentinel)
+const dayAt = (rec, nowMs) => AC.hnDayOf(rec && Number.isSafeInteger(rec.created_at) ? rec.created_at : nowMs);
+const dayPath = (orderId, rec, nowMs) => `audience_ids_by_day/${dayAt(rec, nowMs)}_${orderId}`;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+// the audience_ids_by_day KEY an order's codes were filed under (every remover): the STORED day; a legacy order without it ⇒ its created_at
+// day; neither ⇒ null
+function entryKey(orderId, o) {
+  if (o && typeof o.audience_day === 'string' && DAY_RE.test(o.audience_day)) return `${o.audience_day}_${orderId}`;
+  return o && Number.isSafeInteger(o.created_at) ? AC.dayKey(o.created_at, orderId) : null;
+}
 
 function stampCash(updates, orderId, dq, nowMs) {
   const ids = idsOfDq(dq);
   if (!ids || !updates[`orders/${orderId}`]) return updates;
+  const day = dayAt(updates[`orders/${orderId}`], nowMs);
   updates[`orders/${orderId}`].audience_ids = ids;
-  updates[dayPath(orderId, updates[`orders/${orderId}`], nowMs)] = true;
+  updates[`orders/${orderId}`].audience_day = day;
+  updates[`audience_ids_by_day/${day}_${orderId}`] = true;
   return updates;
 }
 
 async function stampCard(db, record, orderId, dq, nowMs) {
   const ids = idsOfDq(dq);
   if (!ids) return record;
-  await db.ref(dayPath(orderId, record, nowMs)).set(true);
+  const day = dayAt(record, nowMs);
+  await db.ref(`audience_ids_by_day/${day}_${orderId}`).set(true);
   record.audience_ids = ids;
+  record.audience_day = day;
   return record;
 }
 
-module.exports = { memberOf, stampCash, stampCard, dayPath };
+module.exports = { memberOf, stampCash, stampCard, dayPath, entryKey };

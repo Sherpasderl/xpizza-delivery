@@ -14,6 +14,7 @@ const { adminEndpoint } = require('./endpoint');
 const READS = require('./brand-reads');
 const CONFIG = require('./config-writes');
 const BRANCH = require('./branch-writes');
+const RENAME = require('./rename-writes');
 const PREVIEW = require('./preview-messages');
 const AUDIT = require('./audit');
 const { getSherpaSettingsCore } = require('../portal/sherpa-settings-core');
@@ -44,6 +45,7 @@ exports.adminSetConfigSection = admin(CONFIG.ENDPOINTS.adminSetConfigSection);
 exports.adminPublishConfig = admin(CONFIG.ENDPOINTS.adminPublishConfig);
 exports.adminMaterialize = admin(BRANCH.ENDPOINTS.adminMaterialize);
 exports.adminSetLocation = admin(BRANCH.ENDPOINTS.adminSetLocation);
+exports.adminRename = admin(RENAME.ENDPOINTS.adminRename);   // G6 S3
 exports.adminPreviewMessages = admin(PREVIEW.ENDPOINTS.adminPreviewMessages);
 // the audit sweep: closes attempts older than two minutes that their own process did not (committed from the proof, else void +
 // refused) and prunes proofs 24 h after their record. Two indexed, limited queries per run; an empty outbox costs two empty reads.

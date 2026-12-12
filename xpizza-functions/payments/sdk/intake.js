@@ -82,10 +82,13 @@ function envelopeOk(body, kind, now) {
 
 // B2's pre-write gates, after the replay lookup fell through (a NEW attempt): a scheduled order ⇒ not_allowed (no scheduled SDK
 // orders in this slice); the card-availability flag (§9) ⇒ unavailable. Reads only.
-async function admit(deps, { restaurantId, scheduledFor }) {
+// S-1 (PLAN-capp-S1-admission r4 §2.1.4/§2.2.3): uid = the handler's customer_uid (the ONE eligibility step's output, null for a guest);
+// ONE flag read gives both the decision and the refusal's retry hint.
+async function admit(deps, { restaurantId, scheduledFor, uid = null }) {
   if (scheduledFor != null) return { status: 200, body: { outcome: 'not_allowed', reason: 'scheduled' } };
   const FLAG = require('./sdk-pay-flag');
-  if (!(await FLAG.newAttemptsAllowed(deps.db, restaurantId))) return { status: 200, body: { outcome: 'unavailable', retry_after_s: (await FLAG.sdkPayStatusCore(deps.db)).retry_after_s } };
+  const d = await FLAG.admitDecision(deps.db, restaurantId, uid);
+  if (!FLAG.admits(d.decision)) return { status: 200, body: { outcome: 'unavailable', retry_after_s: d.retry_after_s } };
   return null;
 }
 

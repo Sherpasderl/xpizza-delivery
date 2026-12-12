@@ -13,7 +13,7 @@ const ID = /^[a-z0-9_]{1,40}$/;
 const STATES = new Set(['legacy', 'off', 'on']);
 const LOCATION_STATES = ['member', 'retired', 'staged'];
 const LOC_STATES = new Set(LOCATION_STATES);
-const BRAND_KEYS = ['activation', 'active', 'founding_rid', 'locations', 'name', 'projection_gen'];
+const BRAND_KEYS = ['activation', 'active', 'audit_keys', 'founding_rid', 'locations', 'name', 'projection_gen'];   // audit_keys (G6 S3): server-internal — the Sherpa-admin audit's proofs / voids of the writes to this record (admin/audit.js)
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -46,6 +46,7 @@ function validateBrand(brandId, rec, prev) {
   const extra = Object.keys(rec).filter((k) => !BRAND_KEYS.includes(k));
   if (extra.length) e.push(`unknown keys: ${extra.sort().join(', ')}`);
   if (!isText(rec.name, 80)) e.push('name must be 1–80 chars, unpadded');
+  if (own(rec, 'audit_keys') && !(isObj(rec.audit_keys) && Object.values(rec.audit_keys).every((v) => v === 'void' || isObj(v)))) e.push('audit_keys must be a map of proofs / voids');
   if (typeof rec.active !== 'boolean') e.push('active must be boolean');
   if (own(rec, 'projection_gen') && !(Number.isInteger(rec.projection_gen) && rec.projection_gen >= 0)) e.push('projection_gen must be a non-negative integer');
   const locs = rec.locations;

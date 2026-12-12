@@ -97,7 +97,7 @@ const ctx = (uid, token = {}) => ({ uid, token });
     assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: 'tb_plaza', brandId: 'tb2', now: NOW + 2, clock: () => NOW + 2, bind: true }), { ok: false, error: 'not_a_draft' }, 'another brand\'s draft');
     // the Sherpa CLI path (no bind) keeps O1a's behaviour: an orphan draft (no mapping — what `check` reports) is still removable
     assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: 'tb2_forged', brandId: 'tb2', now: NOW + 3, clock: () => NOW + 3 }), { ok: true }, 'CLI-ORPHAN-DELETABLE');
-    assert.strictEqual(db.get('restaurants/tb2_forged'), null);
+    assert.deepStrictEqual(db.get('restaurants/tb2_forged'), { draft_seq: 1 });
     ok('a PORTAL delete (bind) re-binds under the lock: a draft whose op-id mapping does not point back to it is not_a_draft, nothing removed; the CLI (no bind) still removes an orphan');
   }
 

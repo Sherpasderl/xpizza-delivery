@@ -20,7 +20,8 @@ for (const F of FILES) {
   const disk = require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule(F, fs.readFileSync(path.join(__dirname, F), 'utf8'));
   const base = git(['show', `${baseOf(F)}:xpizza-functions/${F}`]);   // asm12 step 04 (RULING A): cards.js = BASE + cardclean (c41b29ce6)
   assert.notStrictEqual(disk, base, `PRIVACY: non-vacuity — ${F} carries the privacy hunks`);
-  assert.strictEqual(laterLayers(F, unapplyPrivacyModule(F, disk)), base, `PRIVACY: 🔴 ${F} minus the privacy hunks (and the later train layers) is not ${baseOf(F)}:${F}`);
+  // S-1 (cards.js memberToken; no INNER swap covers it) is a later layer too: peeled right after privacy (privacy stays innermost)
+  assert.strictEqual(laterLayers(F, require('./tools/s1-module-inverse').unapplyS1NonInner(F, unapplyPrivacyModule(F, disk))), base, `PRIVACY: 🔴 ${F} minus the privacy hunks (and the later train layers) is not ${baseOf(F)}:${F}`);
   for (const h of HUNKS.filter((x) => x.file === F)) {
     const k = Math.floor(h.now.length / 2);
     assert.throws(() => unapplyPrivacyModule(F, disk.replace(h.now, h.now.slice(0, k) + '\u0000' + h.now.slice(k + 1))), /occurs 0 times/, `PRIVACY: ${F}: a byte inside a hunk`);

@@ -6324,6 +6324,21 @@ async function pushBoot({ fake = {}, platform = 'android', runtime = PUSH_RT, st
 }
 const pushTxt = (S) => txt(S.q('.mk-num span'));
 const osAsks = (f) => f.of('checkPermissions').length + f.of('requestPermissions').length + f.of('register').length;   // the tap listener is not an ask
+// C-4 iOS (advisor 12-08): the platform comes from the bridge (Capacitor.getPlatform()) — on an iPhone the shell registers `ios` end to end:
+// the body, 3a's REAL handler accepting and STORING it, and no Android channel ever made (the driver app's hard-coded 'android' is not ours)
+test('PUSH-SHELL-IOS (C-4 iOS): on iOS the shell registers platform «ios» end to end — the body, 3a\'s real handler stores it, no channels', async () => {
+  const { S, f, srv } = await pushBoot({ platform: 'ios' });
+  try {
+    await shellPlaceTolerant(S); await until(() => S.q('.mk-num'));
+    S.click('.px-ask [data-act="push-on"]'); await until(() => !S.q('.px-ask'));
+    const reg = srv.calls.find((c) => c.name === 'registerCustomerPushToken');
+    assert.ok(reg, 'premise: registered');
+    assert.equal(reg.body.platform, 'ios', '🔴 PUSH-SHELL-IOS: the body says ios (from Capacitor.getPlatform())');
+    assert.equal(srv.tokens(), 1, '🔴 PUSH-SHELL-IOS: 3a\'s real handler accepted it');
+    assert.ok(JSON.stringify(srv.db.get(PUSH_3A.CP.TOKENS) || {}).includes('"platform":"ios"'), '🔴 PUSH-SHELL-IOS: …and stored platform ios');
+    assert.deepEqual(f.of('createChannel'), [], '🔴 PUSH-SHELL-IOS: no Android channel on iOS');
+  } finally { S.w.close(); }
+});
 test('PUSH-SHELL-1 (frames 1 → 1d): a member\'s «Pedido recibido» shows the soft card under the status line; «Activar avisos» ⇒ the system prompt, the token to 3a under the member\'s ID token, the toast only, the card gone, the order line', async () => {
   const { S, f, srv } = await pushBoot();
   try {
@@ -8867,6 +8882,47 @@ test('PRIV-02: the legal step (frame 3) — the top bar «Privacidad y términos
   } finally { D.S.w.close(); }
 });
 
+// ── C-4 (C-2's native part): the shell's ONE openDocument opens the in-app browser sheet (@capacitor/browser 8.0.5) in the native app.
+// The fake is pinned to the plugin's vendored definitions (rule 29: never laxer than the real plugin); the web stays a new tab ──
+const BROWSER_DTS = join(dirname(fileURLToPath(import.meta.url)), 'test/vendor/capacitor-browser-8.0.5/definitions.d.ts');
+function fakeBrowser({ reject = false } = {}) {
+  const calls = [];
+  const plugin = {
+    open: async (options) => { if (!options || typeof options.url !== 'string') throw new Error('OpenOptions.url is required'); calls.push(options); if (reject) throw new Error('browser_unavailable'); },
+    close: async () => {}, addListener: async () => ({ remove: async () => {} }), removeAllListeners: async () => {},
+  };
+  return { plugin, calls };
+}
+test('BROWSER-PIN: the fake is @capacitor/browser 8.0.5 EXACTLY — the vendored definitions (sha-pinned), the same methods, OpenOptions.url required', () => {
+  const dts = readFileSync(BROWSER_DTS, 'utf8');
+  assert.equal(createHash('sha256').update(dts).digest('hex'), '8458573d860dc9e1089fa2ceefbc21220d9464955eabb812c928a1d7facd69ea', '🔴 BROWSER-PIN: the vendored definitions');
+  const iface = dts.slice(dts.indexOf('export interface BrowserPlugin'), dts.indexOf('\n}', dts.indexOf('export interface BrowserPlugin')));
+  const methods = [...new Set([...iface.matchAll(/^\s{4}([a-zA-Z]+)\(/gm)].map((m) => m[1]))].sort();
+  assert.deepEqual(Object.keys(fakeBrowser().plugin).sort(), methods, '🔴 BROWSER-PIN: the fake has exactly the plugin\'s methods');
+  assert.match(iface, /open\(options: OpenOptions\): Promise<void>;/, 'open takes OpenOptions');
+  assert.match(dts.slice(dts.indexOf('export interface OpenOptions')), /^\s{4}url: string;/m, 'OpenOptions.url is required (not optional)');
+  assert.match(readFileSync(join(dirname(BROWSER_DTS), 'LICENSE'), 'utf8'), /MIT License/, 'the licence travels with it');
+});
+test('PRIV-NATIVE (C-4): in the native app the legal rows open the in-app browser sheet (Browser.open {url}) — never window.open; the plugin absent or refusing ⇒ the system opener (never a dead link); the web keeps its new tab', async () => {
+  const NATIVE = { ...C1_RUNTIME, native: true };
+  for (const [what, rt, fake, wantSheet, wantWin] of [
+    ['native + the plugin', NATIVE, fakeBrowser(), [LEGAL_DOC.privacy_url, LEGAL_DOC.terms_url], []],
+    ['native, the plugin refuses', NATIVE, fakeBrowser({ reject: true }), [LEGAL_DOC.privacy_url, LEGAL_DOC.terms_url], [LEGAL_DOC.privacy_url, LEGAL_DOC.terms_url]],
+    ['native, no plugin', NATIVE, null, [], [LEGAL_DOC.privacy_url, LEGAL_DOC.terms_url]],
+    ['the web (a plugin object present)', C1_RUNTIME, fakeBrowser(), [], [LEGAL_DOC.privacy_url, LEGAL_DOC.terms_url]],
+  ]) {
+    const D = await legalBoot({ cached: true, runtime: rt });
+    try {
+      const opened = []; D.S.w.open = (...a) => { opened.push(a); return null; };
+      D.S.w.Capacitor = { Plugins: fake ? { Browser: fake.plugin } : {} };
+      await openLegal(D.S);
+      legalRows(D.S)[0].click(); await flush(); await flush(); legalRows(D.S)[1].click(); await flush(); await flush();
+      assert.deepEqual(JSON.parse(JSON.stringify(fake ? fake.calls : [])), wantSheet.map((url) => ({ url })), `🔴 PRIV-NATIVE (${what}): the in-app sheet (exactly {url})`);   // the page realm's objects: compared by value
+      assert.deepEqual(opened.map((a) => a[0]), wantWin, `🔴 PRIV-NATIVE (${what}): window.open`);
+    } finally { D.S.w.close(); }
+  }
+});
+
 test('PRIV-03: the phone Cuenta asks the platform\'s legal config ONCE (askLegal widened to «Cuenta showing»), never awaited by the paint; the answer is cached (capp:legal) and the step\'s rows are live from it', async () => {
   const gate = { release: null }, g = new Promise((r) => { gate.release = r; });
   const D = await legalBoot({ gate: g });
@@ -10625,6 +10681,18 @@ test('#557-4 X-PRIV: her live order from ANOTHER device — the cross-device tra
   try {
     const out = opened(S);
     S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    // the FIXTURE (advisor 12-06, the 1-in-18 flake on main: PIN 8321 inside the cached menu's etag): the PIN — 4 random digits from the REAL
+    // writer — and the driver's phone appear in NO value stored before the private read; a colliding PIN is re-issued by the same writer
+    // (its record removed, the order placed again). The strict scan of EVERY stored value below is unchanged
+    const storedNow = () => { const v = []; for (let i = 0; i < storage.length; i++) v.push(String(storage.getItem(storage.key(i)))); return v; };
+    assert.equal(w.reads.filter((r) => r.url.startsWith(PRIV_EP)).length, 0, 'fixture premise: no private read yet');
+    for (let n = 0; storedNow().some((v) => v.includes(w.fields.pin)); n++) {
+      assert.ok(n < 50, 'fixture: a PIN that collides with no stored value');
+      await w.db.ref('delivery_pins/XP-LIVE').remove();
+      await w.reply({ order_id: 'XP-LIVE', entry_mode: 'app', restaurant_id: 'x_pizza', mode: 'delivery' });
+      assert.ok(/^\d{4}$/.test(String(w.fields.pin)), 'fixture: the writer re-issued a PIN');
+    }
+    assert.ok(!storedNow().some((v) => v.includes('96001122')), 'fixture: the driver\'s phone collides with no stored value');
     S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
     const n0 = w.answers.length; await waitAnswer(w, n0 - 1);
     const priv = w.reads.filter((r) => r.url.startsWith(PRIV_EP) && r.url.includes('XP-LIVE'));
@@ -10743,4 +10811,110 @@ test('R3-UNRESOLVED-PLACEMENT (#559 → f557-10): a hosted guest return while th
     assert.ok(B.ui.state.order && B.ui.state.order.order_id === id, 'premise: the paid return placed the order (auth still unresolved)');
     assert.equal(pinRaw(storage, id), null, '🔴 R3-UNRESOLVED-PLACEMENT: the PIN was written with no resolved owner');
   } finally { B.w.close(); }
+});
+
+// ── C-9a (BUILD-capp-C9 r3 §3.2–3.3, advisor split 12-05): the card path's cached availability (`capp:{rid}:sdk_pay:{stamp}`) is purged on
+// the shell's REAL identity transitions — wipeIdentity (sign-out, switch) and stampAs (guest → member) — across EVERY restaurant, mounted
+// or not, synchronously; and the shell hands each store's transport ITS generation (memberGen). Entries come from the REAL writer: capp-api's
+// sdkPayStatus answered by the real sdkPayStatusCore over the honest RTDB model
+const C9A = require('./capp-api.js');
+const { makeHonestDb: c9Db } = require('../xpizza-functions/_honest-rtdb-model.js');
+const { sdkPayStatusCore: c9Core } = require('../xpizza-functions/payments/sdk/sdk-pay-flag.js');
+// C-9b (rule 29): the seed is the REAL writer as the identity it names — a member's read carries HER Bearer (a member with no readable token
+// is C-9b's public-fallback case, which never stores a «true»), answered by the REAL sdkPayStatus wrapper routed by the headers SENT
+async function c9Seed(storage, rid, uid, available) {
+  const real = realSdkServer({ clock: { t: T0 }, members: uid ? { [TOK(uid)]: uid } : {}, rids: [rid] });
+  await real.db.ref(`platform_config/sdk_pay/restaurants/${rid}`).set(available);
+  const sent = [], who = uid ? { uid, idToken: TOK(uid) } : null;   // ONE member object (capp-api checks the member it asked for is still the one)
+  const fetch = async (url, init) => { const headers = (init && init.headers) || {}; sent.push(headers); const r = await real.callHandler('sdkPayStatus', 'GET', headers, null, { restaurant_id: new URL(url).searchParams.get('restaurant_id') }); return { status: r.status, ok: true, json: async () => r.json }; };
+  const api = C9A.createApi({ config: { restaurantId: rid, orderIdPrefix: 'TA', endpoints: { sdkPayStatus: 'https://fn.test/sdkPayStatus' } }, fetch, storage, now: () => T0, member: () => who });
+  const a = await api.sdkPayStatus(); assert.ok(a && a.available === available, 'premise: the real writer stored the answer');
+  assert.equal(Object.keys(sent[0]).some((h) => /^authorization$/i.test(h)), !!uid, 'premise: a member\'s seed is her authenticated read; a guest\'s carries none');
+}
+const c9Keys = (st) => [...st._m.keys()].filter((k) => /^capp:[^:]+:sdk_pay(?::|$)/.test(k)).sort();   // the test's own reading (C9-15 pins the module's pattern)
+
+test('C9-4: a sign-out removes EVERY sdk_pay key (every restaurant, the pre-C-9 key too) before the reload; the next guest seeds nothing', async () => {
+  const { S, fb, store } = await g7Boot();
+  await c9Seed(store, 'x_pizza', 'u_ana', true); await c9Seed(store, 'rid_far', 'u_ana', true);
+  store.setItem('capp:x_pizza:sdk_pay', JSON.stringify({ available: true, retry_after_s: 120, at: 1 }));   // a pre-C-9 entry (unstamped)
+  assert.deepEqual(c9Keys(store), ['capp:rid_far:sdk_pay:u:u_ana', 'capp:x_pizza:sdk_pay', 'capp:x_pizza:sdk_pay:u:u_ana'], 'premise');
+  S.click('[data-act="signout"]'); await flush(); await flush();
+  assert.equal(fb.calls.out, 1, 'premise: the sign-out was confirmed');
+  assert.deepEqual(c9Keys(store), [], '🔴 C9-4: sign-out removes every sdk_pay key, all restaurants');
+  S.w.close();
+  const g = C9A.createApi({ config: { restaurantId: 'x_pizza', endpoints: {} }, storage: store, member: () => null });
+  assert.equal(g.sdkPayCached(), null, '🔴 C9-4: the guest after the sign-out seeds unknown — never the operator\'s «true»');
+});
+
+test('C9-5: member A → member B — A\'s entries are gone AT the switch, a restaurant never mounted included', async () => {
+  const { S, fb, store } = await g7Boot();
+  await c9Seed(store, 'x_pizza', 'u_ana', true); await c9Seed(store, 'rid_far', 'u_ana', true);
+  assert.deepEqual(c9Keys(store), ['capp:rid_far:sdk_pay:u:u_ana', 'capp:x_pizza:sdk_pay:u:u_ana'], 'premise (C-9b: no longer vacuous): A\'s entries, two restaurants');
+  store.setItem('capp:member_complete', JSON.stringify({ v: 1, uid: 'u_b' }));
+  const { authMod } = await fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_b'); await flush(); await flush();
+  assert.equal(S.replaced.length, 1, 'premise: the switch restarted the app');
+  assert.deepEqual(c9Keys(store), [], '🔴 C9-5: unmounted restaurants purged');
+  S.w.close();
+});
+
+test('C9-6 (shell): guest → member — the guest-stamped entries are gone at the stamp change; the member never reads them', async () => {
+  const fb = fakeFirebase(); const storage = memStorage();
+  const S = bootShell({ auth: 'unresolved', storage, runtime: SU_RUNTIME, mountExtra: { loadSdk: fb.loadSdk, signupFetch: signupServer(ANA).fetch } }); await flush(); await flush();
+  await c9Seed(storage, 'x_pizza', null, false); await c9Seed(storage, 'rid_far', null, false);
+  assert.deepEqual(c9Keys(storage), ['capp:rid_far:sdk_pay:guest', 'capp:x_pizza:sdk_pay:guest'], 'premise: the guest\'s answers');
+  await signInViaSheet(S); S.click(suHost(S).querySelector('[data-su="finish"]')); await flush(); await flush();
+  assert.equal(storage.getItem('capp:member_owner'), 'u:u_ana', 'premise: the device is now hers');
+  assert.deepEqual(c9Keys(storage), [], '🔴 C9-6: the guest\'s entries are gone at the stamp change, every restaurant');
+  S.w.close();
+});
+
+test('C9-8 (shell): every store transport gets the shell\'s identity GENERATION — it moves at a sign-in', async () => {
+  const fb = fakeFirebase(); const storage = memStorage();
+  const S = bootShell({ auth: 'unresolved', storage, runtime: SU_RUNTIME, mountExtra: { loadSdk: fb.loadSdk, signupFetch: signupServer(ANA).fetch } }); await flush(); await flush();
+  // the store's transport is built by whichever capp-api the page resolved (the window's, or the module a required capp-ui loads): both watched
+  const seen = [], undo = [];
+  for (const mod of [S.w.CappApi, C9A]) { if (!mod) continue; const orig = mod.createApi; mod.createApi = (x) => { seen.push(x); return orig(x); }; undo.push(() => { mod.createApi = orig; }); }
+  try {
+  S.click('.rlist .rcard[data-rid="x_pizza"]'); await flush(); await flush();
+  { const ui = S.ui.store().ui; const plain = ui.menu.dishes.find((d) => !d.launcher && !d.variantOf && !ui.menu.pickupOnlyCats.has(String(d.cat))); S.click(`.qty-add-btn[data-id="${plain.key}"]`); await flush(); }   // the store resolves its transport (lazily) at its first cart action
+  const o = seen[seen.length - 1];
+  assert.ok(o && typeof o.identityGen === 'function', '🔴 C9-8: the mounted store\'s transport is handed the shell\'s generation');
+  const g0 = o.identityGen();
+  assert.ok(Number.isInteger(g0), 'a number');
+  storage.setItem('capp:member_complete', JSON.stringify({ v: 1, uid: 'u_ana' }));   // an account on record: the SDK's sign-in admits her (no sheet: the store stays mounted)
+  { const { authMod } = await fb.loadSdk(); await authMod.signInWithCustomToken(null, 'ct:u_ana'); } await flush(); await flush();
+  assert.equal(S.ui.state.member && S.ui.state.member.uid, 'u_ana', 'premise: admitted');
+  assert.notEqual(o.identityGen(), g0, '🔴 C9-8: the generation moves at an admission (an answer asked before it is dropped)');
+  } finally { for (const u of undo) u(); S.w.close(); }
+});
+
+// Codex #687 P2-1: the cached availability sits inside the shell's ownership fence (memberKey) — another tab makes the device B's (no storage
+// event here yet); this guest tab's delayed answer, through the REAL shell storage wrapper, is refused and the tab restarts, like every member record
+test('C9-16 (shell, Codex #687 P2-1): a stale tab\'s late guest answer never recreates `sdk_pay:guest` on a device another identity owns — it restarts', async () => {
+  const fb = fakeFirebase(); const storage = memStorage();
+  const S = bootShell({ auth: 'unresolved', storage, runtime: SU_RUNTIME, mountExtra: { loadSdk: fb.loadSdk, signupFetch: signupServer(ANA).fetch } }); await flush(); await flush();
+  const seen = [], undo = [];
+  for (const mod of [S.w.CappApi, C9A]) { if (!mod) continue; const orig = mod.createApi; mod.createApi = (x) => { seen.push(x); return orig(x); }; undo.push(() => { mod.createApi = orig; }); }
+  try {
+    S.click('.rlist .rcard[data-rid="x_pizza"]'); await flush(); await flush();
+    { const ui = S.ui.store().ui; const plain = ui.menu.dishes.find((d) => !d.launcher && !d.variantOf && !ui.menu.pickupOnlyCats.has(String(d.cat))); S.click(`.qty-add-btn[data-id="${plain.key}"]`); await flush(); }
+    const o = seen[seen.length - 1];
+    assert.ok(o && o.storage && o.storage !== storage && typeof o.identityGen === 'function', 'premise: the store\'s transport has the shell\'s storage WRAPPER and generation');
+    assert.equal(storage.getItem(OWNER), 'guest', 'premise: the device is the guest\'s');
+    const db = c9Db({ platform_config: { sdk_pay: { available: true, retry_after_s: 120, restaurants: { x_pizza: false } } } });
+    let hold = null;
+    const fetch = async (url) => { if (hold) await hold; const q = new URL(url).searchParams.get('restaurant_id'); const json = await c9Core(db, q === null ? undefined : q); return { status: 200, ok: true, json: async () => json }; };
+    const api = C9A.createApi({ config: { restaurantId: 'x_pizza', orderIdPrefix: 'TA', endpoints: { sdkPayStatus: 'https://fn.test/sdkPayStatus' } }, fetch, storage: o.storage, member: () => null, identityGen: o.identityGen });
+    assert.equal((await api.sdkPayStatus()).available, false, 'premise (control): the real core answers «false»');
+    assert.deepEqual(c9Keys(storage), ['capp:x_pizza:sdk_pay:guest'], 'control: while the device is hers, the guest\'s answer IS stored through the wrapper');
+    storage.removeItem('capp:x_pizza:sdk_pay:guest');
+    let release = null; hold = new Promise((r) => { release = r; });
+    const pending = api.sdkPayStatus(); await flush();
+    storage.setItem(OWNER, 'u:u_bea');   // another tab: the device is B's now (raw store — no storage event reaches this tab yet)
+    assert.equal(S.replaced.length, 0, 'premise: this tab has NOT heard of the change');
+    release(); await pending.catch(() => null); await flush(); await flush();
+    assert.deepEqual(c9Keys(storage), [], '🔴 C9-16: the stale guest answer recreated `sdk_pay:guest` on B\'s device');
+    assert.equal(S.replaced.length, 1, '🔴 C9-16: the stale writer restarts (the ownership fence), as for every member record');
+    assert.equal(storage.getItem(OWNER), 'u:u_bea', 'B\'s stamp is untouched');
+  } finally { for (const u of undo) u(); S.w.close(); }
 });

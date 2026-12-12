@@ -245,5 +245,18 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
     assert.deepStrictEqual([(await dbx.ref('n').once('value')).val(), Array.isArray(dbx.getAt('n')), dbx.getAt('n/0/list')], [[{ list: { 1: 'a', x: 'b' } }], true, { 1: 'a', x: 'b' }], '🔴 HRM-ARRAY-WRITEBACK-NESTED: a keyed map below a stored array is restored; the outer array keeps its stored shape');
   }
   ok('a transaction write-back is validated before it is reshaped; keyed maps below a stored array are restored');
+  {   // HRM-TWO-CLOCKS (payouts one-clock fix, advisor 12-08): as the Admin SDK, a transaction SENDS the unresolved node (the server stamps its
+      // own clock on arrival) but RETURNS the node resolved LOCALLY (Date.now + .info/serverTimeOffset, before the trip) — @firebase/database
+      // repoSendTransactionQueue sends currentOutputSnapshotRaw, the result is currentOutputSnapshotResolved. localNow() is that local estimate.
+    const d2 = makeHonestDb({}, { now: () => 2000, localNow: () => 1950 });
+    const r = await d2.ref('o/1').transaction((cur) => (cur === null ? { created_at: { '.sv': 'timestamp' }, k: 1 } : cur));
+    assert.deepStrictEqual([d2.getAt('o/1/created_at'), r.snapshot.val().created_at, r.snapshot.val().k], [2000, 1950, 1], '🔴 HRM-TWO-CLOCKS: stored = the server clock, returned = the local estimate');
+    const plain = await d2.ref('o/2').transaction((cur) => (cur === null ? { created_at: 5, k: 2 } : cur));
+    assert.deepStrictEqual([d2.getAt('o/2/created_at'), plain.snapshot.val().created_at], [5, 5], 'HRM-TWO-CLOCKS: a CONCRETE time is the same value on both sides');
+    const d3 = makeHonestDb({}, { now: () => 2000 });
+    const same = await d3.ref('o/1').transaction((cur) => (cur === null ? { created_at: { '.sv': 'timestamp' } } : cur));
+    assert.deepStrictEqual([d3.getAt('o/1/created_at'), same.snapshot.val().created_at], [2000, 2000], 'HRM-TWO-CLOCKS: no localNow ⇒ one clock, exactly as before');
+  }
+  ok('a transaction returns its node resolved on the LOCAL clock (localNow) while the server stores its own; a concrete value is one clock');
   console.log(`\nhonest-rtdb-model: OK (${n})`);
 })().catch((e) => { console.error('TEST FAILED:', e && e.message); process.exit(1); });

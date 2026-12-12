@@ -18,7 +18,9 @@ assert.ok(INV.HUNKS.length >= 2 && INV.FILES.every((f) => INV.HUNKS.some((h) => 
 for (const f of INV.FILES) {
   const base = git(['show', `${INV.BASE}:xpizza-functions/${f}`]);
   assert.notStrictEqual(raw(f), base, `G6S1-INVERSE: non-vacuity — ${f} carries the slice's edits`);
-  assert.strictEqual(INV.unapplyG6S1(f, raw(f)), base, `🔴 G6S1-INVERSE: ${f} minus the g6-s1 hunks is not ${INV.BASE}:${f}`);
+  // asm18: the NEWER layers on index.js peel first (S-1 newest, then 3a's asm18 payouts insertions), then g6-s1's own hunks
+  const newer = (x) => require('./asm18-payouts-index-inverse').unapplyAsm18Payouts(f, require('./s1-module-inverse').unapplyS1Admission(f, x));
+  assert.strictEqual(INV.unapplyG6S1(f, newer(raw(f))), base, `🔴 G6S1-INVERSE: ${f} minus the g6-s1 hunks is not ${INV.BASE}:${f}`);
 }
 ok(`index.js and the pricing core minus the ${INV.HUNKS.length} g6-s1 hunks === ${INV.BASE} byte-for-byte`);
 
@@ -28,6 +30,14 @@ for (const h of INV.HUNKS) {
   assert.throws(() => INV.unapplyG6S1(h.file, raw(h.file) + h.now), /occurs 2 times/, '🔴 G6S1-INVERSE: a duplicated hunk is refused');
 }
 assert.strictEqual(INV.unapplyG6S1('some/other-file.js', 'x'), 'x', 'G6S1-INVERSE: a file the layer does not own passes through');
+{ // asm18: the newer-layer peel is exact too — each 3a asm18 block once on disk; a byte inside or a duplicate is refused
+  const P = require('./asm18-payouts-index-inverse'); const idx = raw('index.js');
+  assert.ok(P.BLOCKS.length === 2 && P.BLOCKS.every((b) => idx.split(b).length === 2), '🔴 G6S1-INVERSE: each asm18 payouts block occurs exactly once in index.js');
+  for (const b of P.BLOCKS) { const k = Math.floor(b.length / 2);
+    assert.throws(() => P.unapplyAsm18Payouts('index.js', idx.replace(b, b.slice(0, k) + '#' + b.slice(k + 1))), /occurs 0 times/, '🔴 G6S1-INVERSE: a byte inside an asm18 payouts block is refused');
+    assert.throws(() => P.unapplyAsm18Payouts('index.js', idx + b), /occurs 2 times/, '🔴 G6S1-INVERSE: a duplicated asm18 payouts block is refused'); }
+  assert.strictEqual(P.unapplyAsm18Payouts('some/other-file.js', 'x'), 'x', 'G6S1-INVERSE: the asm18 peel passes other files through');
+}
 ok('a tampered or duplicated hunk is refused; an unowned file passes through');
 
 console.log(`g6s1-inverse.guard: OK (${n})`);

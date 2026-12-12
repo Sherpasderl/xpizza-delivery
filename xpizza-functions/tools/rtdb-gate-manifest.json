@@ -97,6 +97,10 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "admin/rename-writes.js|val|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "arrived-notify.js|read|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -397,10 +401,6 @@
    "count": 1,
    "disposition": "GATED-GET"
   },
-  "index.js|chargeOnlineApp.all|get|deleted_uids/{}": {
-   "count": 1,
-   "disposition": "GATED-GET"
-  },
   "index.js|chargeOnlineApp.all|once|orders/{}": {
    "count": 1,
    "disposition": "GATED-LISTEN"
@@ -613,11 +613,11 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
-  "ledger/rebuild.js|v|once|{}": {
+  "ledger/rebuild.js|attemptsOf|once|payment_attempts": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
-  "ledger/rebuild.js|readSources|once|payment_attempts": {
+  "ledger/rebuild.js|v|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -720,6 +720,10 @@
   "member-auth.js|isMemberTombstoned|once|user_profiles/{}/deleting_at": {
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "member-auth.js|cappEligibleUid|get|deleted_uids/{}": {
+   "count": 1,
+   "disposition": "GATED-GET"
   },
   "merchant/merchant-brand.js|makeResolveBrand|once|restaurants/{}/identity": {
    "count": 1,
@@ -873,6 +877,38 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "payouts/dispute-core.js|val|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payouts/dispute-core.js|runDisputeWorker|once|{}": {
+   "count": 3,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payouts/dispute-model.js|readDeliveryEvidence|once|orders/{}/delivered_by_uid": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "payouts/dispute-model.js|readDeliveryEvidence|once|orders/{}/status": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "payouts/dispute-photo.js|bindUpload|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payouts/dispute-photo.js|boundFor|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payouts/dispute-photo.js|sweepPhase|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payouts/dispute-photo.js|sweepOne|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "payouts/fiscal-worker.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -885,11 +921,27 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "payouts/held-reminder.js|pageAfter|once|{}/live_from": {
+   "count": 2,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payouts/held-reminder.js|runHeldReminder|once|{}/state/active": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "payouts/pagos-core.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
   "payouts/pagos-core.js|logBy|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payouts/pay-core.js|val|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "payouts/pay-core.js|chainAfter|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -1415,12 +1467,15 @@
    "admin/functions.js|exports.adminMaterialize > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminPreviewMessages > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminPublishConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
+   "admin/functions.js|exports.adminRename > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminSetConfigSection > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminSetLocation > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "delivery-pin-admin.js|getDeliveryPinConfig > delivery-pin-admin.js|gate > access/platform-admin.js|admit",
    "delivery-pin-admin.js|setDeliveryPinConfig > delivery-pin-admin.js|gate > access/platform-admin.js|admit",
    "delivery/pricing-admin-core.js|getDeliveryPricingCore > access/platform-admin.js|admit",
    "delivery/pricing-admin-core.js|setDeliveryPricingCore > access/platform-admin.js|admit",
+   "payments/sdk/functions.js|exports.sdkConfigReadiness > payments/sdk/endpoints.js|sdkConfigReadiness > payments/sdk/readiness.js|sdkConfigReadinessCore > access/platform-admin.js|admit",
+   "payouts/dispute-core.js|(top) > payouts/dispute-core.js|admin > access/platform-admin.js|admit",
    "portal/branch-lifecycle-core.js|createBranchDraftCore > portal/branch-lifecycle-core.js|gateAndAdmin > access/platform-admin.js|admit",
    "portal/branch-lifecycle-core.js|deleteBranchDraftCore > portal/branch-lifecycle-core.js|gateAndAdmin > access/platform-admin.js|admit",
    "portal/branch-lifecycle-core.js|setBranchActiveCore > portal/branch-lifecycle-core.js|gateAndAdmin > access/platform-admin.js|admit",
@@ -1452,7 +1507,9 @@
    "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|pruneResidual > account-delete.js|drainCleanupOwed > account-delete.js|tombstoned"
   ],
   "admin/audit-proof.js|settlementOf": [
-   "branches/branch-store.js|materialize > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf"
+   "branches/branch-store.js|materialize > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf",
+   "branches/branch-store.js|rename_branch > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf",
+   "branches/branch-store.js|rename_brand > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf"
   ],
   "admin/audit.js|lastChange": [
    "admin/audit.js|lastChange"
@@ -1465,6 +1522,10 @@
    "admin/brand-reads.js|getBrandCore > admin/brand-reads.js|val",
    "admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|materializedForChip > admin/brand-reads.js|val",
    "admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|val"
+  ],
+  "admin/rename-writes.js|val": [
+   "admin/rename-writes.js|exists > admin/rename-writes.js|val",
+   "admin/rename-writes.js|renameCore > admin/rename-writes.js|val"
   ],
   "arrived-notify.js|read": [
    "index.js|exports.notifyArrivedOnTap > arrived-notify.js|notifyArrived > arrived-notify.js|eligible > arrived-notify.js|read",
@@ -1503,15 +1564,28 @@
    "admin/config-writes.js|sectionCore > admin/config-writes.js|isBranch > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/config-writes.js|target > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/preview-messages.js|core > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
+   "admin/rename-writes.js|brandOf > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
+   "admin/rename-writes.js|run > branches/branch-store.js|renameBranch > branches/branch-store.js|val",
+   "admin/rename-writes.js|run > branches/branch-store.js|renameBrand > branches/branch-store.js|val",
+   "admin/rename-writes.js|target > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "branches/branch-store.js|activate > branches/branch-store.js|readinessFacts > branches/branch-store.js|val",
    "branches/branch-store.js|activate > branches/branch-store.js|val",
    "branches/branch-store.js|activate_brand > branches/branch-store.js|activationReadiness > branches/branch-store.js|readinessFacts > branches/branch-store.js|val",
    "branches/branch-store.js|activate_brand > branches/branch-store.js|activationReadiness > branches/branch-store.js|val",
+   "branches/branch-store.js|create_draft > branches/branch-store.js|branchNameTaken > branches/branch-store.js|val",
    "branches/branch-store.js|create_draft > branches/branch-store.js|val",
    "branches/branch-store.js|deactivate_brand > branches/branch-store.js|val",
    "branches/branch-store.js|delete_draft > branches/branch-store.js|val",
    "branches/branch-store.js|edit_draft > branches/branch-store.js|val",
+   "branches/branch-store.js|enrich_legacy > branches/branch-store.js|branchNameTaken > branches/branch-store.js|val",
+   "branches/branch-store.js|enrich_legacy > branches/branch-store.js|val",
    "branches/branch-store.js|materialize > branches/branch-store.js|val",
+   "branches/branch-store.js|rename_branch > branches/branch-store.js|branchNameTaken > branches/branch-store.js|val",
+   "branches/branch-store.js|rename_branch > branches/branch-store.js|refuse > branches/branch-store.js|renamed > branches/branch-store.js|val",
+   "branches/branch-store.js|rename_branch > branches/branch-store.js|renamed > branches/branch-store.js|val",
+   "branches/branch-store.js|rename_branch > branches/branch-store.js|val",
+   "branches/branch-store.js|rename_brand > branches/branch-store.js|refuse > branches/branch-store.js|renamed > branches/branch-store.js|val",
+   "branches/branch-store.js|rename_brand > branches/branch-store.js|val",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|activateBrand > branches/branch-store.js|activationReadiness > branches/branch-store.js|readinessFacts > branches/branch-store.js|val",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|activateBrand > branches/branch-store.js|activationReadiness > branches/branch-store.js|val",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|enrichLegacyIdentity > branches/branch-store.js|val",
@@ -1557,6 +1631,10 @@
    "admin/branch-writes.js|setLocationCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
    "admin/branch-writes.js|setLocationCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
    "admin/branch-writes.js|setLocationCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode",
+   "admin/rename-writes.js|renameCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
+   "admin/rename-writes.js|renameCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
+   "admin/rename-writes.js|renameCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
+   "admin/rename-writes.js|renameCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branches-admin-core.js|publishAfter > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branches-admin-core.js|publishAfter > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branches-admin-core.js|publishAfter > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
@@ -1855,13 +1933,21 @@
    "index.js|exports.monitorAssignmentTimeout > index.js|releaseAndAlert"
   ],
   "ledger/bundle-verify.js|val": [
+   "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|moneyOf > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
+   "payouts/dispute-core.js|disputePhotoStartCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|moneyOf > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
+   "payouts/dispute-core.js|getDisputeMineCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
+   "payouts/dispute-core.js|openDisputeCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-core.js|moneyOf > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
    "payouts/fiscal-function.js|exports.payoutFiscalIssue > payouts/fiscal-worker.js|runFiscalJob > payouts/fiscal-worker.js|issuePage > payouts/fiscal-worker.js|verifyQueued > payouts/fiscal-worker.js|bundleOf > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
    "payouts/fiscal-function.js|exports.payoutFiscalIssue > payouts/fiscal-worker.js|runFiscalJob > payouts/fiscal-worker.js|publish > payouts/fiscal-worker.js|publishPayee > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
    "payouts/pagos-core.js|getFiscalDocCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
    "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|conciliacion > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
-   "payouts/pagos-core.js|getStatementOrdersCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val"
+   "payouts/pagos-core.js|getStatementOrdersCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
+   "payouts/pay-core.js|planBatch > payouts/pay-core.js|verifiedWeek > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val"
   ],
   "ledger/evidence.js|settleHandoff": [
    "payouts/evidence-callables.js|recordCashHandoff > ledger/evidence.js|settleHandoff",
@@ -1877,9 +1963,10 @@
    "payouts/functions.js|exports.deriveEvidence > ledger/evidence.js|runDeriver > ledger/paged-scan.js|pagedScan",
    "payouts/seal-function.js|exports.payoutSealRun > ledger/seal-run.js|runSealJob > ledger/seal-run.js|sealAttempt > ledger/seal-run.js|discover > ledger/paged-scan.js|pagedScan"
   ],
-  "ledger/rebuild.js|readSources": [
-   "ledger/functions.js|exports.rebuildLedgerNightly > ledger/rebuild.js|runNightly > ledger/rebuild.js|rebuildOrder > ledger/rebuild.js|readSources",
-   "payouts/seal-function.js|exports.payoutSealRun > ledger/seal-run.js|runSealJob > ledger/seal-run.js|sealAttempt > ledger/seal-run.js|orderInput > ledger/rebuild.js|readSources"
+  "ledger/rebuild.js|attemptsOf": [
+   "ledger/functions.js|exports.rebuildLedgerNightly > ledger/rebuild.js|runNightly > ledger/rebuild.js|rebuildOrder > ledger/rebuild.js|readSources > ledger/rebuild.js|attemptsOf",
+   "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|frozenTotalOf > ledger/rebuild.js|frozenSnapshotOf > ledger/rebuild.js|attemptsOf",
+   "payouts/seal-function.js|exports.payoutSealRun > ledger/seal-run.js|runSealJob > ledger/seal-run.js|sealAttempt > ledger/seal-run.js|orderInput > ledger/rebuild.js|readSources > ledger/rebuild.js|attemptsOf"
   ],
   "ledger/rebuild.js|runNightly": [
    "ledger/functions.js|exports.rebuildLedgerNightly > ledger/rebuild.js|runNightly"
@@ -1958,7 +2045,9 @@
    "index.js|createOrderApp.all > marketing/offer-wire.js|withOffer > marketing/offer-wire.js|mirrorOf > marketing/brand-of.js|brandOf > marketing/brand-of.js|resolve",
    "index.js|exports.markAudienceOnStatus > marketing/audience-writer.js|onOrderStatus > marketing/brand-of.js|brandOf > marketing/brand-of.js|resolve",
    "index.js|exports.quoteOrder > marketing/offer-wire.js|withOffer > marketing/audience-read.js|resolveAudience > marketing/brand-of.js|brandOf > marketing/brand-of.js|resolve",
-   "index.js|exports.quoteOrder > marketing/offer-wire.js|withOffer > marketing/offer-wire.js|mirrorOf > marketing/brand-of.js|brandOf > marketing/brand-of.js|resolve"
+   "index.js|exports.quoteOrder > marketing/offer-wire.js|withOffer > marketing/offer-wire.js|mirrorOf > marketing/brand-of.js|brandOf > marketing/brand-of.js|resolve",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|brandMemo > marketing/brand-of.js|brandOf > marketing/brand-of.js|resolve",
+   "payouts/dispute-core.js|getDisputesCore > payouts/dispute-core.js|brandMemo > marketing/brand-of.js|brandOf > marketing/brand-of.js|resolve"
   ],
   "marketing/config.js|readMarketingConfig": [
    "catalog/offers-serve.js|readOffers > marketing/config.js|readMarketingConfig",
@@ -2021,11 +2110,15 @@
    "index.js|runConfirm > pixelpay-confirm.js|confirmOnlinePayment > pixelpay-confirm.js|confirmAndMaterialize > materialize-guard.js|holdIfDuplicateSibling > materialize-guard.js|newPathSibling",
    "index.js|setSdkGoLive(cb) > pixelpay-confirm.js|confirmAndMaterialize > materialize-guard.js|holdIfDuplicateSibling > materialize-guard.js|newPathSibling"
   ],
+  "member-auth.js|cappEligibleUid": [
+   "index.js|chargeOnlineApp.all > member-auth.js|cappEligibleUid",
+   "payments/sdk/functions.js|exports.sdkPayStatus > payments/sdk/endpoints.js|sdkPayStatus > payments/sdk/endpoints.js|sdkPayStatusHttp > payments/sdk/endpoints.js|statusIdentity > member-auth.js|cappEligibleUid"
+  ],
   "member-auth.js|isMemberTombstoned": [
    "index.js|(top) > customer-push.js|makeCustomerPush > customer-push.js|admit > member-auth.js|isMemberTombstoned",
    "index.js|(top) > customer-push.js|makeCustomerPush > member-auth.js|isMemberTombstoned",
    "index.js|chargeOnlineApp.all > checkout-guest-gate.js|chargeUidOf > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
-   "index.js|chargeOnlineApp.all > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
+   "index.js|chargeOnlineApp.all > member-auth.js|cappEligibleUid > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
    "index.js|chargeOnlineApp.all > payments/sdk/intake.js|authorize > member-auth.js|isMemberTombstoned",
    "index.js|createOrderApp.all > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
    "index.js|exports.quoteOrder > delivery/delivery-wire.js|quoteDeliveryFor > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
@@ -2039,6 +2132,7 @@
    "my-last-tip.js|getMyLastTip > member-auth.js|isMemberTombstoned",
    "my-orders.js|getMyOrders > member-auth.js|isMemberTombstoned",
    "order-private.js|getOrderPrivate > order-private.js|ownerOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
+   "payments/sdk/functions.js|exports.sdkPayStatus > payments/sdk/endpoints.js|sdkPayStatus > payments/sdk/endpoints.js|sdkPayStatusHttp > payments/sdk/endpoints.js|statusIdentity > member-auth.js|cappEligibleUid > member-auth.js|cappMemberUid > member-auth.js|isMemberTombstoned",
    "ratings/my-rating.js|getMyRating > ratings/my-rating.js|myRatingCore > ratings/rate-order.js|customerUidOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
    "ratings/rate-order.js|rateOrder > ratings/rate-order.js|rateOrderCore > ratings/rate-order.js|customerUidOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
    "signup-platform.js|getMyProfile > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
@@ -2244,6 +2338,39 @@
   "payments/sweep-exit.js|exitPastWindow": [
    "index.js|exports.sweepStalePending > index.js|toPerson > payments/sweep-exit.js|exitPastWindow"
   ],
+  "payouts/dispute-core.js|runDisputeWorker": [
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker"
+  ],
+  "payouts/dispute-core.js|val": [
+   "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|postOne > payouts/dispute-core.js|val",
+   "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|val",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|previousNamesOf > payouts/dispute-core.js|val",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|val",
+   "payouts/dispute-core.js|getDisputeMineCore > payouts/dispute-core.js|val",
+   "payouts/dispute-core.js|map(cb) > payouts/dispute-core.js|val",
+   "payouts/dispute-core.js|openDisputeCore > payouts/dispute-core.js|finishOpen > payouts/dispute-core.js|val",
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-core.js|finishOpen > payouts/dispute-core.js|val",
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-core.js|postOne > payouts/dispute-core.js|val"
+  ],
+  "payouts/dispute-model.js|readDeliveryEvidence": [
+   "payouts/dispute-core.js|openDisputeCore > payouts/dispute-model.js|readDeliveryEvidence",
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|adjRows > payouts/pagos-core.js|chargeField > payouts/dispute-model.js|readDeliveryEvidence",
+   "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|chargeField > payouts/dispute-model.js|readDeliveryEvidence"
+  ],
+  "payouts/dispute-photo.js|bindUpload": [
+   "payouts/dispute-core.js|openDisputeCore > payouts/dispute-core.js|finishOpen > payouts/dispute-photo.js|bindUpload",
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-core.js|finishOpen > payouts/dispute-photo.js|bindUpload"
+  ],
+  "payouts/dispute-photo.js|boundFor": [
+   "payouts/dispute-core.js|openDisputeCore > payouts/dispute-core.js|finishOpen > payouts/dispute-photo.js|boundFor",
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-core.js|finishOpen > payouts/dispute-photo.js|boundFor"
+  ],
+  "payouts/dispute-photo.js|sweepOne": [
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-photo.js|sweepPhase > payouts/dispute-photo.js|sweepOne"
+  ],
+  "payouts/dispute-photo.js|sweepPhase": [
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-photo.js|sweepPhase"
+  ],
   "payouts/fiscal-worker.js|discoverPayees": [
    "payouts/fiscal-function.js|exports.payoutFiscalIssue > payouts/fiscal-worker.js|runFiscalJob > payouts/fiscal-worker.js|publish > payouts/fiscal-worker.js|discoverPayees"
   ],
@@ -2256,31 +2383,68 @@
    "payouts/fiscal-function.js|exports.payoutFiscalIssue > payouts/fiscal-worker.js|runFiscalJob > payouts/fiscal-worker.js|publish > payouts/fiscal-worker.js|discoverPayees > payouts/fiscal-worker.js|val",
    "payouts/fiscal-function.js|exports.payoutFiscalIssue > payouts/fiscal-worker.js|runFiscalJob > payouts/fiscal-worker.js|publish > payouts/fiscal-worker.js|publishPayee > payouts/fiscal-worker.js|val"
   ],
+  "payouts/held-reminder.js|pageAfter": [
+   "payouts/held-reminder-function.js|exports.payoutHeldReminder > payouts/held-reminder.js|runHeldReminder > payouts/held-reminder.js|pageAfter"
+  ],
+  "payouts/held-reminder.js|runHeldReminder": [
+   "payouts/held-reminder-function.js|exports.payoutHeldReminder > payouts/held-reminder.js|runHeldReminder"
+  ],
   "payouts/pagos-core.js|logBy": [
    "payouts/pagos-core.js|admit > payouts/pagos-core.js|epochsOf > payouts/pagos-core.js|logBy",
    "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|candidates > payouts/pagos-core.js|logBy"
   ],
   "payouts/pagos-core.js|val": [
+   "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|disputePhotoStartCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|brandMemo > payouts/pagos-core.js|brandNameOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|branchNameOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|getDisputeMineCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|getDisputeMineCore > payouts/pagos-core.js|leafOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|getDisputesCore > payouts/dispute-core.js|brandMemo > payouts/pagos-core.js|brandNameOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|map(cb) > payouts/dispute-core.js|rowOf > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|branchNameOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|map(cb) > payouts/dispute-core.js|rowOf > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|openDisputeCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getFiscalDocCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|paySnapshot > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|leafOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|adjRows > payouts/pagos-core.js|chargeField > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|adjRows > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|carriedRows > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|conciliacion > payouts/pagos-core.js|paySnapshot > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|conciliacion > payouts/pagos-core.js|paymentOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|leafOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementOrdersCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|branchNameOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|chargeField > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|paymentOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|brandNameOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|candidates > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|razonOf > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|val"
+   "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|razonOf > payouts/pagos-core.js|val"
+  ],
+  "payouts/pay-core.js|chainAfter": [
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|conciliacion > payouts/pay-core.js|chainAfter",
+   "payouts/pay-core.js|planBatch > payouts/pay-core.js|chainAfter"
+  ],
+  "payouts/pay-core.js|val": [
+   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|paySnapshot > payouts/pay-core.js|checkOf > payouts/pay-core.js|val",
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|conciliacion > payouts/pagos-core.js|paySnapshot > payouts/pay-core.js|checkOf > payouts/pay-core.js|val",
+   "payouts/pay-core.js|completeDerived > payouts/pay-core.js|val",
+   "payouts/pay-core.js|planBatch > payouts/pay-core.js|val"
   ],
   "phone/flag.js|phoneWireStrict": [
    "index.js|chargeOnlineApp.all > phone/flag.js|phoneWireStrictNow > phone/flag.js|phoneWireStrict",

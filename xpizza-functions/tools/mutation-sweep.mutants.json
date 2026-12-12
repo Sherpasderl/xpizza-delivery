@@ -18730,7 +18730,7 @@
   "slice": "team",
   "label": "T-b: «Editar» sends a revoke + set-permission pair instead of one memberUpdate",
   "file": "../xpizza-portal/team.js",
-  "from": "    try { await memberUpdate({ brandId: g.brandId, uid: d.uid, rids: d.rids.slice(), canEditMenu: d.canEdit, token, assertLive: g.assertLive }); } catch (err) {",
+  "from": "    try { await memberUpdate({ brandId: g.brandId, uid: d.uid, ...TL.updateFields(d, d.payShown === true), token, assertLive: g.assertLive }); } catch (err) {",
   "to": "    try { await memberRevoke({ brandId: g.brandId, uid: d.uid, token, assertLive: g.assertLive }); } catch (err) {",
   "kills_with": [
    "ONE memberUpdate with the full branch set"
@@ -21198,8 +21198,8 @@
   "id": "o1a-name-unique",
   "label": "T4: a taken branch name is accepted",
   "file": "branches/branch-store.js",
-  "from": "if (nm.stop) {",
-  "to": "if (false) {",
+  "from": "    if (await branchNameTaken(db, brandId, nameKey(draft.location_name), mapping.rid || null)) {",
+  "to": "    if (false) {",
   "kills_with": [
    "name unique within the brand"
   ],
@@ -21848,7 +21848,7 @@
   "id": "o1a-cli-resume-delete",
   "label": "CLI: resuming a draft delete reports a state of undefined and publishes",
   "file": "branches/branches-admin-core.js",
-  "from": "    if (rec.kind === 'delete_draft') { log(`branches-admin: ${id} resumed → draft deleted (its rid / name reservations released)`); return 0; }   // nothing to publish\n",
+  "from": "    if (rec.kind === 'delete_draft') { log(`branches-admin: ${id} resumed → draft deleted (its rid reservation released)`); return 0; }   // nothing to publish\n",
   "to": "",
   "kills_with": [
    "CLI-RESUME-DELETE"
@@ -21986,7 +21986,7 @@
   "id": "o1a-r3-guard-draft",
   "label": "r3 #1: no renew-and-verify right before the draft create (a stale creator resurrects a deleted draft)",
   "file": "branches/branch-store.js",
-  "from": "    if (!(await guard())) return LOST;   // RIGHT before the create (Codex r3 #1: a stale creator never resurrects a deleted draft)\n",
+  "from": "    if (!(await guard())) return LOST;   // RIGHT before the create\n",
   "to": "",
   "kills_with": [
    "RACE-R3-1B"
@@ -35001,28 +35001,30 @@
   "slice": "s2ck",
   "label": "an unknown answer read as a decline (no status)",
   "file": "../customer-app/capp-api.js",
-  "from": "      if (r.network || r.status >= 500 || !r.json) return sdkStatus(id, p);                        // unknown ⇒ the status, never a new attempt",
+  "from": "      if (r.network || r.status >= 500 || !r.json) return sdkStatus(id, p, ident0);                        // unknown ⇒ the status, never a new attempt",
   "to": "      if (r.network || r.status >= 500 || !r.json) return { kind: 'sdk_declined', order_id: id, bucket: 'hard' };",
   "command": [
    "node",
    "--test",
    "../customer-app/capp-api-sdk.test.mjs"
   ],
-  "kills_with": "SDK-unknown: the status is asked"
+  "kills_with": "SDK-unknown: the status is asked",
+  "repointed": "C-9a (12-05): sdkAnswer's status read carries its caller's identity (ident0); the mutation still reads an unknown answer as a decline"
  },
  {
   "id": "s2ck-a03",
   "slice": "s2ck",
   "label": "placeSdk dispatches over a live attempt",
   "file": "../customer-app/capp-api.js",
-  "from": "      if (live && live.sdk === true && live.attempt_state === 'sent') return sdkStatus(live.order_id, p);   // in flight: status first",
+  "from": "      if (live && live.sdk === true && live.attempt_state === 'sent') return sdkStatus(live.order_id, p, ident0);   // in flight: status first",
   "to": "",
   "command": [
    "node",
    "--test",
    "../customer-app/capp-api-sdk.test.mjs"
   ],
-  "kills_with": "SDK-live: placeSdk never dispatches over a live attempt"
+  "kills_with": "SDK-live: placeSdk never dispatches over a live attempt",
+  "repointed": "C-9a (12-05): placeSdkInner's status read carries the identity captured at its start (ident0); the mutation still dispatches over a live attempt"
  },
  {
   "id": "s2ck-a05",
@@ -51346,6 +51348,4914 @@
   ],
   "kills_with": [
    "🔴 HARNESS-READBACK: a v1→v2 snapshot READ with no preceding candidate write must DIFFER"
+  ]
+ },
+ {
+  "id": "pay7-01",
+  "slice": "payouts-s7",
+  "label": "S7: lease not taken (any command, confirm included)",
+  "file": "tools/payout-pay-core.js",
+  "from": "const L = await PC.acquire(db, req.payee, now, holder || rnd());",
+  "to": "const L = PC.lease(db, req.payee, now, holder || rnd());",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^LEASE overlap",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 LEASE overlap"
+  ]
+ },
+ {
+  "id": "pay7-03",
+  "slice": "payouts-s7",
+  "label": "S7: cancel allowed from confirming",
+  "file": "tools/payout-pay-core.js",
+  "from": "if (!a || a.state !== 'reserved' || a.claim) throw refused('not_reserved');",
+  "to": "if (!a) throw refused('not_reserved');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CANCEL",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CONFIRMING-REFUSED"
+  ]
+ },
+ {
+  "id": "pay7-04",
+  "slice": "payouts-s7",
+  "label": "S7: cancel allowed from held (plan site)",
+  "file": "tools/payout-pay-core.js",
+  "from": "if (!a || a.state !== 'reserved' || a.claim) throw refused('not_reserved');",
+  "to": "if (!a || a.state === 'confirming') throw refused('not_reserved');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CANCEL HELD-REFUSED",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CANCEL HELD-REFUSED"
+  ]
+ },
+ {
+  "id": "pay7-04b",
+  "slice": "payouts-s7",
+  "label": "S7: cancel allowed from held (transaction site)",
+  "file": "payouts/pay-core.js",
+  "from": "a.state !== 'reserved' || a.claim ? 'state_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'cancelled'",
+  "to": "a.state === 'confirming' ? 'state_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'cancelled'",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ISOLATION state/cancel-held",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 isolation (active.state) cancel-held"
+  ]
+ },
+ {
+  "id": "pay7-05",
+  "slice": "payouts-s7",
+  "label": "S7: op created before the claim",
+  "file": "tools/payout-pay-core.js",
+  "from": "\n      await L.refresh();\n      const r = await L.run(PC.claimTx",
+  "to": "\n      await OPS.createOp(db, 'disbursement', refHash, instr);\n      await L.refresh();\n      const r = await L.run(PC.claimTx",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CRASH-AFTER-CLAIM",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CRASH-AFTER-CLAIM"
+  ]
+ },
+ {
+  "id": "pay7-06",
+  "slice": "payouts-s7",
+  "label": "S7: instruction rebuilt at retry (current rid)",
+  "file": "tools/payout-pay-core.js",
+  "from": "res = await OPS.createOp(db, 'disbursement', c.ref_hash, c.op);",
+  "to": "res = await OPS.createOp(db, 'disbursement', c.ref_hash, { ...c.op, rid: PC.ridOf(await val(db, MAP.NODE), req.payee, ctx.clock()) });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMAP-BEFORE-RETRY",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 REMAP-BEFORE-RETRY"
+  ]
+ },
+ {
+  "id": "pay7-06b",
+  "slice": "payouts-s7",
+  "label": "S7: the highest mapped rid frozen",
+  "file": "payouts/pay-core.js",
+  "from": "return rids.sort()[0] || null;",
+  "to": "return rids.sort().reverse()[0] || null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMAP-BEFORE-RETRY",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 RID-LOWEST-FROZEN"
+  ]
+ },
+ {
+  "id": "pay7-07",
+  "slice": "payouts-s7",
+  "label": "S7: links not { batch_id }",
+  "file": "payouts/pay-core.js",
+  "from": "links: { batch_id: batchId } };",
+  "to": "links: { batch: batchId } };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^LINKS-VALID",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 LINKS-VALID"
+  ]
+ },
+ {
+  "id": "pay7-08",
+  "slice": "payouts-s7",
+  "label": "S7: same ref after paid refused",
+  "file": "tools/payout-pay-core.js",
+  "from": "if (c && c.ref_hash === refHash) { ctx.out(",
+  "to": "if (false) { ctx.out(",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SAME-REF-AFTER-PAID",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 SAME-REF-AFTER-PAID"
+  ]
+ },
+ {
+  "id": "pay7-09",
+  "slice": "payouts-s7",
+  "label": "S7: different ref after paid accepted",
+  "file": "tools/payout-pay-core.js",
+  "from": "    throw refused(c ? 'different_ref_after_paid' : 'no_active_batch');",
+  "to": "    if (c) return { done: 0 };\n    throw refused('no_active_batch');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SAME-REF-AFTER-PAID",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 DIFFERENT-REF-AFTER-PAID"
+  ]
+ },
+ {
+  "id": "pay7-10",
+  "slice": "payouts-s7",
+  "label": "S7: the paid state split across two writes",
+  "file": "tools/payout-pay-core.js",
+  "from": "\n  const r = await L.run(PC.paidTx",
+  "to": "\n  await db.ref(`${PC.P(req.payee)}/state`).transaction((cur) => (cur ? { ...cur, totals: { ...(cur.totals || {}), disbursed_cents: ((cur.totals || {}).disbursed_cents || 0) + a.amount_cents } } : cur));\n  const r = await L.run(PC.paidTx",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ATOMIC-PAID",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 ATOMIC-PAID"
+  ]
+ },
+ {
+  "id": "pay7-11",
+  "slice": "payouts-s7",
+  "label": "S7: negative after the gap allowed",
+  "file": "payouts/pay-core.js",
+  "from": "if (negative) return { outcome: 'blocked', code: 'negative_left_out', week: negative.week, cutoff_week: cutoff };",
+  "to": "if (negative && false) return null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NEG-AFTER-GAP-HOLDS",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 NEG-AFTER-GAP-HOLDS"
+  ]
+ },
+ {
+  "id": "pay7-12",
+  "slice": "payouts-s7",
+  "label": "S7: amount ≤ 0 makes a batch",
+  "file": "payouts/pay-core.js",
+  "from": "if (amount <= 0) return { outcome: 'nothing_to_pay',",
+  "to": "if (amount < 0) return { outcome: 'nothing_to_pay',",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^EXACT-ZERO",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 EXACT-ZERO"
+  ]
+ },
+ {
+  "id": "pay7-14",
+  "slice": "payouts-s7",
+  "label": "S7: malformed factura passes",
+  "file": "payouts/pay-core.js",
+  "from": "  if ('factura' in m && !isObj(m.factura)) return 'doc_manifest_invalid';\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GATE MALFORMED-FACTURA",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 GATE MALFORMED-FACTURA"
+  ]
+ },
+ {
+  "id": "pay7-15",
+  "slice": "payouts-s7",
+  "label": "S7: malformed ncs passes",
+  "file": "payouts/pay-core.js",
+  "from": "  if ('ncs' in m && !(isObj(m.ncs) && Object.values(m.ncs).every(isObj))) return 'doc_manifest_invalid';\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GATE MALFORMED-NCS",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 GATE MALFORMED-NCS"
+  ]
+ },
+ {
+  "id": "pay7-17",
+  "slice": "payouts-s7",
+  "label": "S7: pending counted as issued",
+  "file": "payouts/pay-core.js",
+  "from": "if ((await FV.viewOf(rd, doc)).status !== 'issued') return 'doc_pending';",
+  "to": "void 0;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BLOCK-ALERTS",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 BLOCK-ALERTS"
+  ]
+ },
+ {
+  "id": "pay7-19",
+  "slice": "payouts-s7",
+  "label": "S7: bank binding = rev key",
+  "file": "tools/payout-pay-core.js",
+  "from": "const changed = !bank || bank.digest !== a.bank.digest;",
+  "to": "const changed = !bank || bank.rev !== a.bank.rev;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BANK-CHANGED",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 BANK-CHANGED"
+  ]
+ },
+ {
+  "id": "pay7-20",
+  "slice": "payouts-s7",
+  "label": "S7: paid op not read by id",
+  "file": "payouts/pay-core.js",
+  "from": "val(db, `${OPS.NODE}/${lp.op_id}`)]);",
+  "to": "val(db, `${P(payee)}/claims/${lp.batch_id}/${lp.claim_id}/op`)]);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CHECK PAID-OP-MISSING",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CHECK PAID-OP-MISSING"
+  ]
+ },
+ {
+  "id": "pay7-21",
+  "slice": "payouts-s7",
+  "label": "S7: sent = the batch amount",
+  "file": "payouts/pagos-core.js",
+  "from": "[{ amount_cents: obligation, paid_at: pay.paid_at }]",
+  "to": "[{ amount_cents: (isObj(s.totals) && s.totals.disbursed_cents) || obligation, paid_at: pay.paid_at }]",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PER-WEEK",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 PER-WEEK"
+  ]
+ },
+ {
+  "id": "pay7-22",
+  "slice": "payouts-s7",
+  "label": "S7: opening includes week W itself",
+  "file": "payouts/pagos-core.js",
+  "from": "    const before = DL.prevWeek(week);\n",
+  "to": "    const before = week;\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CROSS-BRAND-JOIN",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CROSS-BRAND-JOIN"
+  ]
+ },
+ {
+  "id": "pay7-26",
+  "slice": "payouts-s7",
+  "label": "S7: reopen before the tombstone",
+  "file": "tools/payout-pay-core.js",
+  "from": "        let t = null;\n        const tomb = PC.tombstoneOf({ batchId: a.batch_id, refHash: a.claim.ref_hash, payee: req.payee, at: ctx.clock(), actor: ctx.actor });   // sampled after the affirmation\n        await db.ref(`${OPS.NODE}/${a.claim.op_id}`).transaction((cur) => {\n          if (cur === null) { t = 'created'; return tomb; }\n          t = PC.isOwnTombstone(cur, a, req.payee) ? 'own' : 'op_exists'; return undefined;\n        });\n        if (t === 'op_exists') throw refused('op_exists — confirm with the claimed ref');\n        await L.refresh();\n        // the event body is persisted IN the transaction (Codex #679 P2): a lost event write is recovered exactly, affirmation + actor included\n        const ev = { kind: 'resolved_not_sent', actor: ctx.actor, affirmation: true };\n        const r = await L.run(PC.resolveTx, { batchId: a.batch_id, opId: a.claim.op_id, ev });\n",
+  "to": "        await L.refresh();\n        // the event body is persisted IN the transaction (Codex #679 P2): a lost event write is recovered exactly, affirmation + actor included\n        const ev = { kind: 'resolved_not_sent', actor: ctx.actor, affirmation: true };\n        const r = await L.run(PC.resolveTx, { batchId: a.batch_id, opId: a.claim.op_id, ev });\n        let t = null;\n        const tomb = PC.tombstoneOf({ batchId: a.batch_id, refHash: a.claim.ref_hash, payee: req.payee, at: ctx.clock(), actor: ctx.actor });   // sampled after the affirmation\n        await db.ref(`${OPS.NODE}/${a.claim.op_id}`).transaction((cur) => {\n          if (cur === null) { t = 'created'; return tomb; }\n          t = PC.isOwnTombstone(cur, a, req.payee) ? 'own' : 'op_exists'; return undefined;\n        });\n        if (t === 'op_exists') throw refused('op_exists — confirm with the claimed ref');\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PAUSED-CONFIRMER-AFTER-RESOLVE",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 PAUSED-CONFIRMER-AFTER-RESOLVE"
+  ]
+ },
+ {
+  "id": "pay7-27",
+  "slice": "payouts-s7",
+  "label": "S7: tombstone overwrites an existing op",
+  "file": "tools/payout-pay-core.js",
+  "from": "if (cur === null) { t = 'created'; return tomb; }",
+  "to": "{ t = 'created'; return tomb; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OP-PRESENT-REFUSED",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 OP-PRESENT-REFUSED"
+  ]
+ },
+ {
+  "id": "pay7-28",
+  "slice": "payouts-s7",
+  "label": "S7: resolve without the affirmation",
+  "file": "tools/payout-pay-core.js",
+  "from": "if (said !== `NO TRANSFER ${a.bank.last4}`) throw refused('affirmation_required');",
+  "to": "void said;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^AFFIRMATION-REQUIRED",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 AFFIRMATION-REQUIRED"
+  ]
+ },
+ {
+  "id": "pay7-29",
+  "slice": "payouts-s7",
+  "label": "S7: resolve allowed from reserved",
+  "file": "tools/payout-pay-core.js",
+  "from": "if (!a || (a.state !== 'confirming' && a.state !== 'held') || !isObj(a.claim)) throw refused('not_confirming_or_held');",
+  "to": "if (!a) throw refused('not_confirming_or_held');\n    if (!isObj(a.claim)) a.claim = { op_id: 'r' + a.batch_id, ref_hash: 'x', claim_id: 'x' };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESERVED-REFUSED",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 RESERVED-REFUSED"
+  ]
+ },
+ {
+  "id": "pay7-30",
+  "slice": "payouts-s7",
+  "label": "S7: resolve not under the lease",
+  "file": "tools/payout-pay-core.js",
+  "from": "const L = await PC.acquire(db, req.payee, now, holder || rnd());",
+  "to": "const L = req.cmd === 'resolve-held' ? PC.lease(db, req.payee, now, holder || rnd()) : await PC.acquire(db, req.payee, now, holder || rnd());",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^LOCK",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 LOCK (resolve)"
+  ]
+ },
+ {
+  "id": "pay7-31p",
+  "slice": "payouts-s7",
+  "label": "S7: tombstone carries recorded_at",
+  "file": "payouts/pay-core.js",
+  "from": "payee_key: sha(payee), tombstoned_at: at, actor });",
+  "to": "payee_key: sha(payee), tombstoned_at: at, recorded_at: at, actor });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESOLVE-HAPPY",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 TOMBSTONE-INVISIBLE"
+  ],
+  "why": "TOMBSTONE-INVISIBLE (advisor 12-05): across two worlds the bundle is compared WITHOUT attempt_ref/input_digest/prior/digest (they carry random attempt ids: two identical worlds differ there, measured); within ONE world the seal's own discovery (SR.discover) is equal with and without the tombstone; this mutant dies at the REAL pagedScan window rows."
+ },
+ {
+  "id": "pay7-32",
+  "slice": "payouts-s7",
+  "label": "S7: the check accepts a not_sent batch with no tombstone",
+  "file": "payouts/pay-core.js",
+  "from": "if (lt && lt.outcome === 'not_sent') {",
+  "to": "if (false) {",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CHECK-NOT-SENT",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CHECK-NOT-SENT"
+  ]
+ },
+ {
+  "id": "pay7-35",
+  "slice": "payouts-s7",
+  "label": "S7: resolve transaction without the inc check",
+  "file": "payouts/pay-core.js",
+  "from": "const resolveTx = (me, { batchId, opId, ev }, out) => accountingTx(me,\n  (cur) => { const a = activeOf(cur);\n    if (!a || a.batch_id !== batchId) return 'batch_moved';\n    if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    return !isObj(a.claim) || a.claim.op_id !== opId ? 'claim_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'not_sent', ver, op_id: opId, ...(isObj(ev) ? { event: ev } : {}) } }), out);",
+  "to": "const resolveTx = (me, { batchId, opId, ev }, out) => (cur) => accountingTx({ ...me, inc: isObj(cur) && isObj(cur.lease) ? cur.lease.inc : me.inc },\n  (cur) => { const a = activeOf(cur);\n    if (!a || a.batch_id !== batchId) return 'batch_moved';\n    if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    return !isObj(a.claim) || a.claim.op_id !== opId ? 'claim_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'not_sent', ver, op_id: opId, ...(isObj(ev) ? { event: ev } : {}) } }), out)(cur);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^STALE resolve",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 STALE resolve"
+  ]
+ },
+ {
+  "id": "pay7-38",
+  "slice": "payouts-s7",
+  "label": "S7: reader trusts an unreferenced archive",
+  "file": "payouts/pagos-core.js",
+  "from": "  if (pt && week <= pt) {\n    const m = await val",
+  "to": "  const m0 = await val(db, `${PC.P(payee)}/weeks/${week}`);\n  if (isObj(m0) && Number.isSafeInteger(m0.paid_at)) return { state: 'paid', obligation_cents: obligation, pay_on: PCAL.payOn(week), paid_at: m0.paid_at };\n  if (pt && week <= pt) {\n    const m = await val",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ORPHAN-ARCHIVE",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 ORPHAN-ARCHIVE"
+  ]
+ },
+ {
+  "id": "pay7-39",
+  "slice": "payouts-s7",
+  "label": "S7: no cutoff_week (re-planned at the reserve)",
+  "file": "tools/payout-pay-core.js",
+  "from": "      const r = await L.run(PC.reserveTx, { expectPaidThrough: payload.paid_through, active });",
+  "to": "      const q = await PC.planBatch(db, req.payee, (await db.ref(`${PC.P(req.payee)}/state`).once('value')).val());\n      if (q.outcome !== 'batch') return 1;\n      const r = await L.run(PC.reserveTx, { expectPaidThrough: payload.paid_through, active: { ...active, cutoff_week: q.cutoff_week, weeks: q.weeks, amount_cents: q.amount } });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NEW-NEGATIVE-AFTER-PREP",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 NEW-NEGATIVE-AFTER-PREP"
+  ]
+ },
+ {
+  "id": "pay7-40",
+  "slice": "payouts-s7",
+  "label": "S7: negative after the gap ignored (threshold)",
+  "file": "payouts/pay-core.js",
+  "from": "const negative = after.find((w) => w.obligation < 0);",
+  "to": "const negative = after.find((w) => w.obligation < -1e12);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NEG-AFTER-GAP-HOLDS",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 NEG-AFTER-GAP-HOLDS"
+  ]
+ },
+ {
+  "id": "pay7-41",
+  "slice": "payouts-s7",
+  "label": "S7: chain query looser than limitToFirst(13) (the honest model has no unlimited ordered query: advisor 12-05 accepted the 1000 substitute)",
+  "file": "payouts/pay-core.js",
+  "from": "limitToFirst(MAX_UNPAID + 1)",
+  "to": "limitToFirst(1000)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BACKLOG-13",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 BACKLOG-13"
+  ]
+ },
+ {
+  "id": "pay7-42",
+  "slice": "payouts-s7",
+  "label": "S7: startup check rejects own tombstone",
+  "file": "payouts/pay-core.js",
+  "from": "if (op !== null && !sameOp(op, c.op) && !isOwnTombstone(op, a, payee) && !foreignOk)",
+  "to": "if (op !== null && !sameOp(op, c.op) && !foreignOk)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESOLVE-RESUME",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 RESOLVE-RESUME"
+  ]
+ },
+ {
+  "id": "pay7-43",
+  "slice": "payouts-s7",
+  "label": "S7: reader skips the version re-read",
+  "file": "payouts/pagos-core.js",
+  "from": "    if ((Number.isSafeInteger(v2) ? v2 : 0) === v1) return out;",
+  "to": "    void v2; return out;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PAY-BETWEEN-READS",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 PAY-BETWEEN-READS"
+  ]
+ },
+ {
+  "id": "pay7-44",
+  "slice": "payouts-s7",
+  "label": "S7: held + same ref refused",
+  "file": "payouts/pay-core.js",
+  "from": "if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    if (!isObj(a.claim) || a.claim.claim_id !== claimId)",
+  "to": "if (a.state !== 'confirming') return 'state_moved';\n    if (!isObj(a.claim) || a.claim.claim_id !== claimId)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DIFFERENT-REF-CONFIRMING",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 HELD-SAME-REF-PAID"
+  ]
+ },
+ {
+  "id": "pay7-45",
+  "slice": "payouts-s7",
+  "label": "S7: original-account not recorded in the event",
+  "file": "tools/payout-pay-core.js",
+  "from": "await PC.event(db, req.payee, r.ver, { kind: 'claimed', batch_id: a.batch_id, actor: ctx.actor, ...(req.originalAccount ? { original_account: true } : {}) });",
+  "to": "await PC.event(db, req.payee, r.ver, { kind: 'claimed', batch_id: a.batch_id, actor: ctx.actor });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ORIGINAL-ACCOUNT",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 ORIGINAL-ACCOUNT"
+  ]
+ },
+ {
+  "id": "pay7-46",
+  "slice": "payouts-s7",
+  "label": "S7: dry run takes the lease",
+  "file": "tools/payout-pay-core.js",
+  "from": "    if (!req.apply) {\n      const p = await planOf",
+  "to": "    if (!req.apply) {\n      await PC.acquire(db, req.payee, now, rnd());\n      const p = await planOf",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DRY-RUN ZERO WRITES",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 dry-run zero writes"
+  ]
+ },
+ {
+  "id": "pay7-24",
+  "slice": "payouts-s7",
+  "label": "S7: dry run writes (an alert)",
+  "file": "tools/payout-pay-core.js",
+  "from": "    if (!req.apply) {\n      const p = await planOf",
+  "to": "    if (!req.apply) {\n      await PC.alert(db, `payout_dry_${req.payee}`, req.payee, 'dry');\n      const p = await planOf",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DRY-RUN ZERO WRITES",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 dry-run zero writes"
+  ]
+ },
+ {
+  "id": "pay7-47",
+  "slice": "payouts-s7",
+  "label": "S7: apply ignores --plan",
+  "file": "tools/payout-pay-core.js",
+  "from": "if (PC.planHashOf(p.payload) !== req.plan) throw refused('plan_changed');",
+  "to": "void 0;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PLAN-CHANGED",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 PLAN-CHANGED"
+  ]
+ },
+ {
+  "id": "pay7-48",
+  "slice": "payouts-s7",
+  "label": "S7: marks not completed at startup",
+  "file": "tools/payout-pay-core.js",
+  "from": "      s = await val(db, S);\n      await PC.completeDerived(db, req.payee, s, gate.actor);\n",
+  "to": "      s = await val(db, S);\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CRASH-AFTER-OP",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 MARKS-COMPLETED-BY-NEXT-COMMAND"
+  ]
+ },
+ {
+  "id": "pay7-49",
+  "slice": "payouts-s7",
+  "label": "S7: state transaction without the holder check",
+  "file": "payouts/pay-core.js",
+  "from": "cur.lease.holder === me.holder && cur.lease.inc === me.inc;",
+  "to": "cur.lease.inc === me.inc;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ISOLATION lease.holder",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 isolation (lease.holder)"
+  ]
+ },
+ {
+  "id": "pay7-50",
+  "slice": "payouts-s7",
+  "label": "S7: paid allowed on reserved",
+  "file": "payouts/pay-core.js",
+  "from": "if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    if (!isObj(a.claim) || a.claim.claim_id !== claimId)",
+  "to": "if (false) return 'state_moved';\n    if (!isObj(a.claim) || a.claim.claim_id !== claimId)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ISOLATION state/paid",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 isolation (active.state) paid"
+  ]
+ },
+ {
+  "id": "pay7-51",
+  "slice": "payouts-s7",
+  "label": "S7: paid without the claim-id check",
+  "file": "payouts/pay-core.js",
+  "from": "if (!isObj(a.claim) || a.claim.claim_id !== claimId) return 'claim_moved';",
+  "to": "void 0;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ISOLATION claim_id/paid",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 isolation (active.claim.claim_id) paid"
+  ]
+ },
+ {
+  "id": "pay7-52",
+  "slice": "payouts-s7",
+  "label": "S7: reserve without the paid_through check",
+  "file": "payouts/pay-core.js",
+  "from": "(activeOf(cur) ? 'batch_active' : (cur.paid_through || null) !== expectPaidThrough ? 'paid_through_moved' : null)",
+  "to": "(activeOf(cur) ? 'batch_active' : null)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESERVE-FENCE",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 isolation (reserve)"
+  ]
+ },
+ {
+  "id": "pay7-54",
+  "slice": "payouts-s7",
+  "label": "S7: reader trusts an unreferenced claim",
+  "file": "tools/payout-pay-core.js",
+  "from": "const c = await val(db, `${PC.P(req.payee)}/claims/${a.batch_id}/${a.claim.claim_id}`);\n  if (!isObj(c) || !isObj(c.op)) throw refused('claim_missing');",
+  "to": "const c = Object.values((await val(db, `${PC.P(req.payee)}/claims/${a.batch_id}`)) || {}).sort((x, y) => x.at - y.at)[0];\n  if (!isObj(c) || !isObj(c.op)) throw refused('claim_missing');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CLAIM-PREPUB-CRASH-TAKEOVER",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CLAIM-PREPUB-CRASH-TAKEOVER"
+  ]
+ },
+ {
+  "id": "pay7-55",
+  "slice": "payouts-s7",
+  "label": "S7: acquire increments ver",
+  "file": "payouts/pay-core.js",
+  "from": "return { ...base, inc, lease: { holder, inc, expires_at: now + LEASE_MS } };",
+  "to": "return { ...base, inc, ver: (int(base.ver) ? base.ver : 0) + 1, lease: { holder, inc, expires_at: now + LEASE_MS } };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PLAN-UNCHANGED-APPLIES",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 PLAN-UNCHANGED-APPLIES"
+  ]
+ },
+ {
+  "id": "pay7-hr",
+  "slice": "payouts-s7",
+  "label": "S7: held row money fields 0 instead of null (advisor 12-05)",
+  "file": "payouts/pagos-core.js",
+  "from": "held: true, total_cents: null, orders: null, carried_count: null, payment: null }",
+  "to": "held: true, total_cents: 0, orders: 0, carried_count: 0, payment: null }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^HELD-ROW",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 HELD-ROW"
+  ]
+ },
+ {
+  "id": "pay7-res",
+  "slice": "payouts-s7",
+  "label": "S7: held/confirming shown as open",
+  "file": "payouts/pagos-core.js",
+  "from": "if (a && isObj(a.weeks) && Object.prototype.hasOwnProperty.call(a.weeks, week)) state = 'reserved';",
+  "to": "if (a && a.state === 'reserved' && isObj(a.weeks) && Object.prototype.hasOwnProperty.call(a.weeks, week)) state = 'reserved';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^HELD-SHOWS-RESERVED",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 HELD-SHOWS-RESERVED"
+  ]
+ },
+ {
+  "id": "pay7-unm",
+  "slice": "payouts-s7",
+  "label": "S7: reader ignores last_paid for unmarked weeks",
+  "file": "payouts/pagos-core.js",
+  "from": "    else if (lp && typeof lp.first_week === 'string'",
+  "to": "    else if (false && lp && typeof lp.first_week === 'string'",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^UNMARKED-LAST-PAID",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 UNMARKED-LAST-PAID"
+  ]
+ },
+ {
+  "id": "pay7-b503",
+  "slice": "payouts-s7",
+  "label": "S7: Conciliación sums a > 12-week backlog",
+  "file": "payouts/pagos-core.js",
+  "from": "    if (rows.length > PC.MAX_UNPAID) throw err(503, 'unavailable');\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BACKLOG-503",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 BACKLOG-503"
+  ]
+ },
+ {
+  "id": "pay7-mv2",
+  "slice": "payouts-s7",
+  "label": "S7: reader retries a third time",
+  "file": "payouts/pagos-core.js",
+  "from": "  for (let i = 0; i < 2; i++) {\n    const s = await val(db, `${PC.P(payee)}/state`);",
+  "to": "  for (let i = 0; i < 3; i++) {\n    const s = await val(db, `${PC.P(payee)}/state`);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^MOVED-TWICE",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 MOVED-TWICE"
+  ]
+ },
+ {
+  "id": "pay7-bdr",
+  "slice": "payouts-s7",
+  "label": "S7: a history-wide read in the reader",
+  "file": "payouts/pagos-core.js",
+  "from": "async function paymentOf(db, payee, s, week, obligation) {\n",
+  "to": "async function paymentOf(db, payee, s, week, obligation) {\n  await val(db, `${PC.P(payee)}/weeks`);\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BUDGET-READ",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 BUDGET-READ"
+  ]
+ },
+ {
+  "id": "pay7-bdc",
+  "slice": "payouts-s7",
+  "label": "S7: a history-wide read in the check",
+  "file": "payouts/pay-core.js",
+  "from": "  if (lp) {\n    const [rec, c, op] = await Promise.all(",
+  "to": "  if (lp) {\n    await val(db, `${P(payee)}/batches`);\n    const [rec, c, op] = await Promise.all(",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BUDGET-COMMAND",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 BUDGET-COMMAND"
+  ]
+ },
+ {
+  "id": "pay7-nul",
+  "slice": "payouts-s7",
+  "label": "S7: an updater aborts on the cached null",
+  "file": "payouts/pay-core.js",
+  "from": "function refreshTx(me, clock, out) {\n  return (cur) => {\n    if (cur === null) { out.outcome = 'lease_lost'; return null; }",
+  "to": "function refreshTx(me, clock, out) {\n  return (cur) => {\n    if (cur === null) { out.outcome = 'lease_lost'; return undefined; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NULL FIRST CALLBACK",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 NULL-FIRST"
+  ]
+ },
+ {
+  "id": "pay7-fri",
+  "slice": "payouts-s7",
+  "label": "S7: pay day Thursday",
+  "file": "payouts/pay-calendar.js",
+  "from": "const PAY_WEEKDAY = 5;",
+  "to": "const PAY_WEEKDAY = 4;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^HN FRIDAY",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 HN FRIDAY"
+  ]
+ },
+ {
+  "id": "pay7-fri2",
+  "slice": "payouts-s7",
+  "label": "S7: pay day not strictly after W.end (EQUIVALENT)",
+  "file": "payouts/pay-calendar.js",
+  "from": "if (day <= end) day += DAY_MS;",
+  "to": "void 0;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^HN FRIDAY",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 HN FRIDAY"
+  ],
+  "equivalent": true,
+  "why": "a week's end is Sunday 23:59:59.999 HN, never a Friday's local midnight, so the «strictly after» step cannot change which Friday is found (advisor 12-05 accepted)"
+ },
+ {
+  "id": "pay7-13",
+  "slice": "payouts-s7",
+  "label": "S7: second active batch allowed (transaction)",
+  "file": "payouts/pay-core.js",
+  "from": "(activeOf(cur) ? 'batch_active' : (cur.paid_through || null)",
+  "to": "(false ? 'batch_active' : (cur.paid_through || null)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESERVE-FENCE",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 ONE-ACTIVE (tx)"
+  ]
+ },
+ {
+  "id": "pay7-18",
+  "slice": "payouts-s7",
+  "label": "S7: chain read from the start",
+  "file": "payouts/pay-core.js",
+  "from": "  const start = paidThrough ? DL.nextWeek(paidThrough) : 'W';\n",
+  "to": "  const start = 'W';\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BOUNDED-READ",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 BOUNDED-READ"
+  ]
+ },
+ {
+  "id": "pay7-23",
+  "slice": "payouts-s7",
+  "label": "S7: raw ref logged",
+  "file": "tools/payout-pay-core.js",
+  "from": "  const refNorm = PC.normRef(ctx.ref);",
+  "to": "  ctx.out(`ref ${ctx.ref}`);\n  const refNorm = PC.normRef(ctx.ref);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CONFIRM-HAPPY",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 privacy"
+  ]
+ },
+ {
+  "id": "pay7-36",
+  "slice": "payouts-s7",
+  "label": "S7: state transaction without the batch-id check (claim)",
+  "file": "payouts/pay-core.js",
+  "from": "(cur) => { const a = activeOf(cur); return !a || a.batch_id !== batchId ? 'batch_moved' : a.state !== 'reserved' ? 'state_moved' : null; },",
+  "to": "(cur) => { const a = activeOf(cur); return !a ? 'batch_moved' : a.state !== 'reserved' ? 'state_moved' : null; },",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ISOLATION batch_id/claim",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 isolation (active.batch_id) claim"
+  ]
+ },
+ {
+  "id": "pay7-37",
+  "slice": "payouts-s7",
+  "label": "S7: refresh without the holder check",
+  "file": "payouts/pay-core.js",
+  "from": "    if (!held(cur, me)) { out.outcome = 'lease_lost'; return undefined; }\n    out.outcome = 'ok'; return { ...cur, lease: { ...cur.lease, expires_at: clock() + LEASE_MS } };",
+  "to": "    if (!(isObj(cur.lease) && cur.lease.inc === me.inc)) { out.outcome = 'lease_lost'; return undefined; }\n    out.outcome = 'ok'; return { ...cur, lease: { ...cur.lease, expires_at: clock() + LEASE_MS } };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^LEASE: STALE-REFRESH",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 STALE-REFRESH-HOLDER"
+  ]
+ },
+ {
+  "id": "pay7-53",
+  "slice": "payouts-s7",
+  "label": "S7: plan payload without state_ver",
+  "file": "tools/payout-pay-core.js",
+  "from": "state_ver: isObj(s) && Number.isSafeInteger(s.ver) ? s.ver : 0,",
+  "to": "state_ver: 0,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PLAN-REPLAY-RESERVE-CANCEL",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 PLAN-REPLAY-RESERVE-CANCEL"
+  ]
+ },
+ {
+  "id": "pay7-16",
+  "slice": "payouts-s7",
+  "label": "S7: «no manifest» treated as no documents",
+  "file": "payouts/pay-core.js",
+  "from": "  if (!isObj(b) || b.manifest === undefined) return 'doc_manifest_absent';\n  const m = b.manifest;\n  if (!isObj(m) || m.v !== SC.MANIFEST_V || m.complete !== true) return 'doc_manifest_invalid';\n  if (Object.keys(m).some((k) => !['v', 'complete', 'factura', 'ncs'].includes(k))) return 'doc_manifest_invalid';\n  if ('factura' in m && !isObj(m.factura)) return 'doc_manifest_invalid';\n  if ('ncs' in m && !(isObj(m.ncs) && Object.values(m.ncs).every(isObj))) return 'doc_manifest_invalid';\n  return null;\n}\n// §2.4 — the whole fiscal gate for ONE verified week ⇒ null (eligible) | code\nasync function weekGate(rd, b, payee, week) {\n  const mp = manifestProblem(b);\n  if (mp) return mp;\n  const d = BV.documentsOf(b);\n  if (d === null) return 'doc_manifest_absent';",
+  "to": "  if (!isObj(b)) return 'doc_manifest_absent';\n  const m = b.manifest;\n  if (!isObj(m) || m.v !== SC.MANIFEST_V || m.complete !== true) return 'doc_manifest_invalid';\n  if (Object.keys(m).some((k) => !['v', 'complete', 'factura', 'ncs'].includes(k))) return 'doc_manifest_invalid';\n  if ('factura' in m && !isObj(m.factura)) return 'doc_manifest_invalid';\n  if ('ncs' in m && !(isObj(m.ncs) && Object.values(m.ncs).every(isObj))) return 'doc_manifest_invalid';\n  return null;\n}\n// §2.4 — the whole fiscal gate for ONE verified week ⇒ null (eligible) | code\nasync function weekGate(rd, b, payee, week) {\n  const mp = manifestProblem(b);\n  if (mp) return mp;\n  const d = BV.documentsOf(b);\n  if (d === null) return null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GATE PRE-S8B",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 GATE PRE-S8B"
+  ]
+ },
+ {
+  "id": "pay7-33",
+  "slice": "payouts-s7",
+  "label": "S7: paid transaction without the inc check",
+  "file": "payouts/pay-core.js",
+  "from": "const paidTx = (me, { batchId, claimId, lastWeek, amount, lastPaid, ev }, out) => accountingTx(me,\n  (cur) => {\n    const a = activeOf(cur);\n    if (!a || a.batch_id !== batchId) return 'batch_moved';\n    if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    if (!isObj(a.claim) || a.claim.claim_id !== claimId) return 'claim_moved';\n    const t = isObj(cur.totals) ? cur.totals : {};\n    if (!int((t.paid_obligations_cents || 0) + amount) || !int((t.disbursed_cents || 0) + amount)) return 'unsafe_integer';\n    return null;\n  },\n  (cur, ver) => { const t = isObj(cur.totals) ? cur.totals : {};\n    return { ...cur, active: null, paid_through: lastWeek,\n      totals: { paid_obligations_cents: (t.paid_obligations_cents || 0) + amount, disbursed_cents: (t.disbursed_cents || 0) + amount },\n      last_paid: lastPaid, last_terminal: { batch_id: batchId, outcome: 'paid', ver, ...(isObj(ev) ? { event: ev } : {}) } }; }, out);",
+  "to": "const paidTx = (me, { batchId, claimId, lastWeek, amount, lastPaid, ev }, out) => (cur) => accountingTx({ ...me, inc: isObj(cur) && isObj(cur.lease) ? cur.lease.inc : me.inc },\n  (cur) => {\n    const a = activeOf(cur);\n    if (!a || a.batch_id !== batchId) return 'batch_moved';\n    if (a.state !== 'confirming' && a.state !== 'held') return 'state_moved';\n    if (!isObj(a.claim) || a.claim.claim_id !== claimId) return 'claim_moved';\n    const t = isObj(cur.totals) ? cur.totals : {};\n    if (!int((t.paid_obligations_cents || 0) + amount) || !int((t.disbursed_cents || 0) + amount)) return 'unsafe_integer';\n    return null;\n  },\n  (cur, ver) => { const t = isObj(cur.totals) ? cur.totals : {};\n    return { ...cur, active: null, paid_through: lastWeek,\n      totals: { paid_obligations_cents: (t.paid_obligations_cents || 0) + amount, disbursed_cents: (t.disbursed_cents || 0) + amount },\n      last_paid: lastPaid, last_terminal: { batch_id: batchId, outcome: 'paid', ver, ...(isObj(ev) ? { event: ev } : {}) } }; }, out)(cur);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^STALE paid",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 STALE paid"
+  ]
+ },
+ {
+  "id": "pay7-34",
+  "slice": "payouts-s7",
+  "label": "S7: cancel transaction without the inc check",
+  "file": "payouts/pay-core.js",
+  "from": "const cancelTx = (me, { batchId, ev }, out) => accountingTx(me,\n  (cur) => { const a = activeOf(cur); return !a || a.batch_id !== batchId ? 'batch_moved' : a.state !== 'reserved' || a.claim ? 'state_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'cancelled', ver, ...(isObj(ev) ? { event: ev } : {}) } }), out);",
+  "to": "const cancelTx = (me, { batchId, ev }, out) => (cur) => accountingTx({ ...me, inc: isObj(cur) && isObj(cur.lease) ? cur.lease.inc : me.inc },\n  (cur) => { const a = activeOf(cur); return !a || a.batch_id !== batchId ? 'batch_moved' : a.state !== 'reserved' || a.claim ? 'state_moved' : null; },\n  (cur, ver) => ({ ...cur, active: null, last_terminal: { batch_id: batchId, outcome: 'cancelled', ver, ...(isObj(ev) ? { event: ev } : {}) } }), out)(cur);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^STALE cancel",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 STALE cancel"
+  ]
+ },
+ {
+  "id": "pay7-bnk",
+  "slice": "payouts-s7",
+  "label": "S7: a batch without a bound bank",
+  "file": "payouts/pay-core.js",
+  "from": "  if (!bank) return { outcome: 'blocked', code: 'bank_missing' };\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BANK-MISSING",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 BANK-MISSING"
+  ]
+ },
+ {
+  "id": "pay7-golive",
+  "slice": "payouts-s7",
+  "label": "S7 go-live: a pre-go-live journal (no baseline checkpoint) reaches the first batch",
+  "file": "ledger/seal-core.js",
+  "from": "      if (!ckpt[jid] && int(at) && at < liveFrom) { preLive.push(jid); continue; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GO-LIVE-FIRST-BATCH",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 GO-LIVE-FIRST-BATCH"
+  ]
+ },
+ {
+  "id": "pay7-ib",
+  "slice": "payouts-s7",
+  "label": "S7 #679 P1: the claim instruction is not bound to the frozen batch",
+  "file": "tools/payout-pay-core.js",
+  "from": "  const bad = PC.instructionProblem(c, a, req.payee, await val(db, MAP.NODE));\n",
+  "to": "  const bad = null;\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CLAIM-INSTRUCTION-BOUND AMOUNT",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CLAIM-INSTRUCTION-BOUND AMOUNT"
+  ]
+ },
+ {
+  "id": "pay7-ib2",
+  "slice": "payouts-s7",
+  "label": "S7 #679 P1: the instruction time is not bound to the claim time",
+  "file": "payouts/pay-core.js",
+  "from": " || o.recognized_at !== c.at) return 'instruction_mismatch';\n",
+  "to": ") return 'instruction_mismatch';\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CLAIM-INSTRUCTION-BOUND TIME",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CLAIM-INSTRUCTION-BOUND TIME"
+  ]
+ },
+ {
+  "id": "pay7-ib3",
+  "slice": "payouts-s7",
+  "label": "S7 #679 P1: the instruction rid is not checked against the payee map",
+  "file": "payouts/pay-core.js",
+  "from": "  if (!mapped || mapped.payee !== payee) return 'instruction_mismatch';\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CLAIM-INSTRUCTION-BOUND RID",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CLAIM-INSTRUCTION-BOUND RID"
+  ]
+ },
+ {
+  "id": "pay7-ib4",
+  "slice": "payouts-s7",
+  "label": "S7 #679 P1: an instruction timed before the paid weeks ended is accepted",
+  "file": "payouts/pay-core.js",
+  "from": "  if (!last || !(o.recognized_at >= DL.weekBounds(last).end)) return 'instruction_mismatch';\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CLAIM-INSTRUCTION-BOUND BEFORE-WEEKS",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CLAIM-INSTRUCTION-BOUND BEFORE-WEEKS"
+  ]
+ },
+ {
+  "id": "pay7-rc",
+  "slice": "payouts-s7",
+  "label": "S7 #679 P2: the merchant reads skip the consistency proof",
+  "file": "payouts/pagos-core.js",
+  "from": "    if (!(await PC.checkOf(db, payee, s)).ok) throw err(503, 'unavailable');\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^READ-CHECK-503",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 READ-CHECK-503"
+  ]
+ },
+ {
+  "id": "pay7-fr",
+  "slice": "payouts-s7",
+  "label": "S7 #679 P2: the rid is not re-validated after the affirmation",
+  "file": "tools/payout-pay-core.js",
+  "from": "      if (PC.ridOf(await val(db, MAP.NODE), req.payee, t) !== rid) throw refused('plan_changed');\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CLAIM-FRESH-CLOCK-RID",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CLAIM-FRESH-RID"
+  ]
+ },
+ {
+  "id": "pay7-fc",
+  "slice": "payouts-s7",
+  "label": "S7 #679 P2: the instruction keeps the planning time",
+  "file": "tools/payout-pay-core.js",
+  "from": "amount: a.amount_cents, recognizedAt: t, batchId: a.batch_id });\n",
+  "to": "amount: a.amount_cents, recognizedAt: now, batchId: a.batch_id });\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CLAIM-FRESH-CLOCK-RID",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 CLAIM-FRESH-CLOCK"
+  ]
+ },
+ {
+  "id": "pay7-ev",
+  "slice": "payouts-s7",
+  "label": "S7 #679 P2: recovery rebuilds the terminal event instead of the persisted one",
+  "file": "payouts/pay-core.js",
+  "from": "  if (lt) await event(db, payee, lt.ver, isObj(lt.event) ?",
+  "to": "  if (lt) await event(db, payee, lt.ver, false ?",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESOLVE-EVENT-RECOVERY",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 RESOLVE-EVENT-RECOVERY"
+  ]
+ },
+ {
+  "id": "pay7-rm1",
+  "slice": "payouts-s7",
+  "label": "S7 §2.7 reminder: a held batch is not reminded",
+  "file": "payouts/held-reminder.js",
+  "from": "const UNRESOLVED = new Set(['confirming', 'held']);\n",
+  "to": "const UNRESOLVED = new Set(['confirming']);\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMINDER-HELD",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 REMINDER-HELD"
+  ]
+ },
+ {
+  "id": "pay7-rm2",
+  "slice": "payouts-s7",
+  "label": "S7 §2.7 reminder: a confirming batch is not reminded",
+  "file": "payouts/held-reminder.js",
+  "from": "const UNRESOLVED = new Set(['confirming', 'held']);\n",
+  "to": "const UNRESOLVED = new Set(['held']);\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMINDER-CONFIRMING",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 REMINDER-CONFIRMING"
+  ]
+ },
+ {
+  "id": "pay7-rm3",
+  "slice": "payouts-s7",
+  "label": "S7 §2.7 reminder: the alert id carries no day (one alert forever)",
+  "file": "payouts/pay-core.js",
+  "from": "`payout_batch_unresolved_${payee}_${batchId}_${hnDate(at)}`",
+  "to": "`payout_batch_unresolved_${payee}_${batchId}_`",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMINDER-CONFIRMING",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 REMINDER-CONFIRMING"
+  ]
+ },
+ {
+  "id": "pay7-rm4",
+  "slice": "payouts-s7",
+  "label": "S7 §2.7 reminder: an unreadable state is skipped silently",
+  "file": "payouts/held-reminder.js",
+  "from": "        await PC.alert(db, `payout_reminder_unreadable_${payee}_${day}`, payee, 'state_unreadable');\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMINDER-UNREADABLE",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 REMINDER-UNREADABLE"
+  ]
+ },
+ {
+  "id": "pay7-rm5",
+  "slice": "payouts-s7",
+  "label": "S7 §2.7 reminder: any active batch (reserved too) is reminded",
+  "file": "payouts/held-reminder.js",
+  "from": "if (isObj(a) && UNRESOLVED.has(a.state) && typeof a.batch_id === 'string') {",
+  "to": "if (isObj(a) && typeof a.batch_id === 'string') {",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMINDER-CLEAN",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 REMINDER-CLEAN"
+  ]
+ },
+ {
+  "id": "pay7-rm6",
+  "slice": "payouts-s7",
+  "label": "S7 §2.7 reminder: the alert is not create-once (a same-day rerun rewrites it)",
+  "file": "payouts/pay-core.js",
+  "from": "transaction((cur) => (cur === null ? { type: 'payout', payee, code, created_at: { '.sv': 'timestamp' } } : undefined));",
+  "to": "transaction(() => ({ type: 'payout', payee, code, created_at: { '.sv': 'timestamp' } }));",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMINDER-CONFIRMING",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 REMINDER-CONFIRMING"
+  ]
+ },
+ {
+  "id": "pay7-rm7",
+  "slice": "payouts-s7",
+  "label": "S7 §2.7: the op-write failure raises no durable alert",
+  "file": "tools/payout-pay-core.js",
+  "from": "    await PC.alert(db, PC.unresolvedAlertId(req.payee, a.batch_id, ctx.clock()), req.payee, 'confirming');\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REMINDER-CONFIRMING",
+   "payouts/pay.test.js"
+  ],
+  "kills_with": [
+   "🔴 REMINDER-CONFIRMING"
+  ]
+ },
+ {
+  "id": "s10-01",
+  "slice": "payouts-s10",
+  "label": "window + 15 d",
+  "file": "payouts/dispute-model.js",
+  "from": "const WINDOW_MS = 14 * DAY;",
+  "to": "const WINDOW_MS = 15 * DAY;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-WINDOW:",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 the 14 d edge"
+ },
+ {
+  "id": "s10-02",
+  "slice": "payouts-s10",
+  "label": "window instant captured before the transaction",
+  "file": "payouts/dispute-core.js",
+  "from": "  let out = { code: 'unavailable' };\n  await db.ref(pathOf(id)).transaction((cur) => {\n    const t = clock();",
+  "to": "  let out = { code: 'unavailable' };\n  const t0 = clock();\n  await db.ref(pathOf(id)).transaction((cur) => {\n    const t = t0;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-WINDOW-RETRY",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 OPEN-WINDOW-RETRY"
+ },
+ {
+  "id": "s10-03",
+  "slice": "payouts-s10",
+  "label": "positive delta accepted",
+  "file": "payouts/dispute-model.js",
+  "from": "  if (!(SC.rpOf(a.delta) < 0)) return null;\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-NOT-REVERSAL",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 OPEN-POSITIVE-DELTA"
+ },
+ {
+  "id": "s10-04",
+  "slice": "payouts-s10",
+  "label": "non-reversal accepted",
+  "file": "payouts/dispute-model.js",
+  "from": "a.family !== 'reversal' || ",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-NOT-REVERSAL",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 OPEN-NOT-REVERSAL"
+ },
+ {
+  "id": "s10-05",
+  "slice": "payouts-s10",
+  "label": "bundle verification bypassed",
+  "file": "payouts/pagos-core.js",
+  "from": "  if (!v.ok) throw v.code === 'not_found' ? err(404, 'not_found') : err(503, 'bundle_mismatch');",
+  "to": "  if (!v.ok && v.code === 'not_found') throw err(404, 'not_found');\n  if (!v.ok) v.bundle = (await db.ref(`${ROOT}/bundle/${payee}/${week}/${entry.build_id}`).once('value')).val();",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-UNVERIFIED-BUNDLE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 OPEN-UNVERIFIED-BUNDLE"
+ },
+ {
+  "id": "s10-06",
+  "slice": "payouts-s10",
+  "label": "attributed-rid check dropped",
+  "file": "payouts/dispute-model.js",
+  "from": " || typeof a.rid !== 'string' || !rids.has(a.rid)) return null;",
+  "to": " || typeof a.rid !== 'string') return null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-RID-UNADMITTED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 OPEN-RID-UNADMITTED"
+ },
+ {
+  "id": "s10-07",
+  "slice": "payouts-s10",
+  "label": "admission after the bundle read",
+  "file": "payouts/pagos-core.js",
+  "from": "  const a = await admission(db, ctx, now).admit(payee, DL.weekBounds(week).end);\n  if (!a.ok) throw err(403, 'no_access');\n  const entry = await entryOf(db, payee, week);",
+  "to": "  const entry = await entryOf(db, payee, week);\n  if (entry) await BV.readVerified(db, payee, week, entry);\n  const a = await admission(db, ctx, now).admit(payee, DL.weekBounds(week).end);\n  if (!a.ok) throw err(403, 'no_access');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-ADMISSION",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 no read before admission"
+ },
+ {
+  "id": "s10-08",
+  "slice": "payouts-s10",
+  "label": "create overwrites",
+  "file": "payouts/dispute-core.js",
+  "from": "    if (cur !== null) { out = { code: 'already_disputed'",
+  "to": "    if (false) { out = { code: 'already_disputed'",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-ONCE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 OPEN-ONCE"
+ },
+ {
+  "id": "s10-09",
+  "slice": "payouts-s10",
+  "label": "cancelled without a stamp RETURNS 404",
+  "file": "payouts/dispute-core.js",
+  "from": "  const eligibility = DM.eligibilityOf(ev);\n",
+  "to": "  const eligibility = DM.eligibilityOf(ev);\n  if (ev.status === 'cancelled' && !ev.stamp) throw PG.err(404, 'not_disputable');\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CANCELLED-NO-STAMP-REVIEW",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 CANCELLED-NO-STAMP-REVIEW"
+ },
+ {
+  "id": "s10-10",
+  "slice": "payouts-s10",
+  "label": "missing stamp ⇒ 404 (not review)",
+  "file": "payouts/dispute-core.js",
+  "from": "  const eligibility = DM.eligibilityOf(ev);\n",
+  "to": "  const eligibility = DM.eligibilityOf(ev);\n  if (!ev.stamp && ev.status !== 'cancelled') throw PG.err(404, 'not_disputable');\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^MISSING-EVIDENCE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 MISSING-EVIDENCE"
+ },
+ {
+  "id": "s10-11",
+  "slice": "payouts-s10",
+  "label": "contradictory ⇒ ok",
+  "file": "payouts/dispute-model.js",
+  "from": "stamp !== '' && FULFILLED.has(status) ? 'ok' : 'review';",
+  "to": "stamp !== '' && (FULFILLED.has(status) || status === 'cancelled') ? 'ok' : 'review';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CONTRADICTORY",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 CONTRADICTORY"
+ },
+ {
+  "id": "s10-12",
+  "slice": "payouts-s10",
+  "label": "the attribution lock removed from the rules",
+  "file": "../xpizza-reference/database.rules.json",
+  "from": "\"delivered_by_uid\": {\n          \".validate\": \"newData.val() === data.val()\"",
+  "to": "\"delivered_by_uid\": {\n          \".validate\": \"true\"",
+  "command": [
+   "npm",
+   "run",
+   "test:dispute-rules"
+  ],
+  "kills_with": "🔴 RULE-CREATE-REFUSED: a dispatcher cannot create the stamp"
+ },
+ {
+  "id": "s10-13",
+  "slice": "payouts-s10",
+  "label": "admin deadline check removed",
+  "file": "payouts/dispute-core.js",
+  "from": "      if (cur.eligibility === 'ok' && !(Number.isSafeInteger(cur.decide_by) && t <= cur.decide_by)) { res = { status: 409, error: 'expired' }; return undefined; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ADMIN-AFTER-DEADLINE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 ADMIN-AFTER-DEADLINE"
+ },
+ {
+  "id": "s10-14",
+  "slice": "payouts-s10",
+  "label": "admin instant captured before the transaction",
+  "file": "payouts/dispute-core.js",
+  "from": "  let res = { status: 503, error: 'unavailable' };\n  await db.ref(pathOf(id)).transaction((cur) => {\n    if (cur === null) { res = { status: 404, error: 'not_found' }; return null; }\n    const t = clock();",
+  "to": "  let res = { status: 503, error: 'unavailable' };\n  const t0 = clock();\n  await db.ref(pathOf(id)).transaction((cur) => {\n    if (cur === null) { res = { status: 404, error: 'not_found' }; return null; }\n    const t = t0;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ADMIN-PAUSED-ACROSS-DEADLINE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 ADMIN-PAUSED-ACROSS-DEADLINE"
+ },
+ {
+  "id": "s10-15",
+  "slice": "payouts-s10",
+  "label": "`state === pending` check removed (deadline predicates passing)",
+  "file": "payouts/dispute-core.js",
+  "from": "    if (cur.state !== 'pending') { res = { status: 409, error: 'already_decided' }; return undefined; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ADMIN-CONCURRENT",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 ADMIN-CONCURRENT"
+ },
+ {
+  "id": "s10-16",
+  "slice": "payouts-s10",
+  "label": "the driver-record check removed",
+  "file": "payouts/dispute-core.js",
+  "from": "    return acc.val() === null && drv.val() === null;",
+  "to": "    return true;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^INDEPENDENT-DELIVERING-ADMIN",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 INDEPENDENT-DELIVERING-ADMIN"
+ },
+ {
+  "id": "s10-17",
+  "slice": "payouts-s10",
+  "label": "admin gate bypassed",
+  "file": "payouts/dispute-core.js",
+  "from": "    const a = await GATE.admit({ verifyIdToken: deps.verifyIdToken, db: deps.db }, req);\n    if (a.fail) return a.fail;",
+  "to": "    const a = { uid: (await deps.verifyIdToken(String(req.get('authorization')).slice(7))).uid };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NON-ADMIN",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 NON-ADMIN"
+ },
+ {
+  "id": "s10-18",
+  "slice": "payouts-s10",
+  "label": "gate copied instead of forwarded",
+  "file": "delivery/pricing-admin-core.js",
+  "from": "const { admit } = require('../access/platform-admin');   // the ONE Sherpa-admin gate (G6 S1 D-1: it lives there now, unchanged)",
+  "to": "const admit = (...a) => require('../access/platform-admin').admit(...a);   // the ONE Sherpa-admin gate (G6 S1 D-1: it lives there now, unchanged)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GATE-SHARED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 GATE-BYTE-EQUAL"
+ },
+ {
+  "id": "asm18-gate-01",
+  "slice": "payouts-s10",
+  "label": "asm18 §2a: disputes bind a SECOND gate object (not the ONE access/platform-admin export)",
+  "file": "payouts/dispute-core.js",
+  "from": "const GATE = require('../access/platform-admin');   // asm18 (PLAN-asm18 §2a): the ONE Sherpa-admin gate (G6 S1); S10's lib/platform-admin-gate.js copy is retired",
+  "to": "const GATE = { admit: async (deps, req) => require('../access/platform-admin').admit(deps, req) };   // asm18 (PLAN-asm18 §2a): the ONE Sherpa-admin gate (G6 S1); S10's lib/platform-admin-gate.js copy is retired",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^GATE-SHARED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 GATE-SHARED (disputes bind the ONE gate)"
+ },
+ {
+  "id": "s10-19",
+  "slice": "payouts-s10",
+  "label": "SLA `recognized_at` = run time",
+  "file": "payouts/dispute-core.js",
+  "from": "const recognizedAt = mode === 'sla' ? cur.decide_by : t;",
+  "to": "const recognizedAt = t;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SLA-WON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SLA-WON"
+ },
+ {
+  "id": "s10-20",
+  "slice": "payouts-s10",
+  "label": "SLA margin dropped",
+  "file": "payouts/dispute-core.js",
+  "from": "const MARGIN_MS = 5 * MIN;",
+  "to": "const MARGIN_MS = 0;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SLA-WON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SLA-MARGIN: + 4 min nothing"
+ },
+ {
+  "id": "s10-21",
+  "slice": "payouts-s10",
+  "label": "SLA query without `startAt(1)`",
+  "file": "payouts/dispute-core.js",
+  "from": "orderByChild('pending_by').startAt(1).endBefore(clock()",
+  "to": "orderByChild('pending_by').startAt(null).endBefore(clock()",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SLA-STARVATION",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SLA-STARVATION"
+ },
+ {
+  "id": "s10-23",
+  "slice": "payouts-s10",
+  "label": "`pending_by` kept after a decision",
+  "file": "payouts/dispute-core.js",
+  "from": "    delete n.pending_by; delete n.review_since;",
+  "to": "    delete n.review_since;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SLA-STALE-CANDIDATE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SLA-STALE-CANDIDATE: pending_by removed with the decision"
+ },
+ {
+  "id": "s10-24",
+  "slice": "payouts-s10",
+  "label": "SLA query limit dropped",
+  "file": "payouts/dispute-core.js",
+  "from": ".endBefore(clock() - MARGIN_MS + 1).limitToFirst(CAP.sla)",
+  "to": ".endBefore(clock() - MARGIN_MS + 1)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SLA-STARVATION",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SLA-STARVATION"
+ },
+ {
+  "id": "s10-25",
+  "slice": "payouts-s10",
+  "label": "repair query without the index",
+  "file": "payouts/dispute-core.js",
+  "from": "orderByChild('init_pending_since').startAt(1).limitToFirst(CAP.repair)",
+  "to": "orderByKey().limitToFirst(CAP.repair)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^REPAIR-PAGE-2",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 REPAIR-PAGE-2"
+ },
+ {
+  "id": "s10-26",
+  "slice": "payouts-s10",
+  "label": "poster re-derives the instruction",
+  "file": "payouts/dispute-core.js",
+  "from": "  const { family: _f, ...body } = rec.credit.instruction;",
+  "to": "  const { family: _f, ...body } = instructionOf(id, rec, rec.decided_at);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SLA-WON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 POST-FROZEN"
+ },
+ {
+  "id": "s10-27",
+  "slice": "payouts-s10",
+  "label": "poster marks before the op",
+  "file": "payouts/dispute-core.js",
+  "from": "  const r = await OPS.createOp(db, 'dispute_credit', id, body);",
+  "to": "  await markPosted(db, id, 'created', clock);\n  const r = await OPS.createOp(db, 'dispute_credit', id, body);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^POST-CRASH-OP-LOST",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 POST-CRASH: a mark never precedes the op"
+ },
+ {
+  "id": "s10-28",
+  "slice": "payouts-s10",
+  "label": "conflict acknowledged as posted",
+  "file": "payouts/dispute-core.js",
+  "from": "    conflict = opOutcome === 'conflict';",
+  "to": "    conflict = false;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^POST-CONFLICT",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 POST-CONFLICT"
+ },
+ {
+  "id": "s10-29",
+  "slice": "payouts-s10",
+  "label": "conflict stays in the unposted index",
+  "file": "payouts/dispute-core.js",
+  "from": "    const n = { ...cur }; delete n.unposted_since;",
+  "to": "    const n = { ...cur }; if (opOutcome !== 'conflict') delete n.unposted_since;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^POST-CONFLICT",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 POST-CONFLICT"
+ },
+ {
+  "id": "s10-30",
+  "slice": "payouts-s10",
+  "label": "loser invokes the poster",
+  "file": "payouts/dispute-core.js",
+  "from": "  if (r.status !== 200) return reply(r.status, { error: r.error });\n  if (r.won)",
+  "to": "  if (r.status !== 200) { const d0 = await val(db, pathOf(id)); if (d0) await OPS.createOp(db, 'dispute_credit', id, (({ family: _x, ...q }) => q)(instructionOf(id, d0, clock()))); return reply(r.status, { error: r.error }); }\n  if (r.won)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^LOSER-NO-POST",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 LOSER-NO-POST"
+ },
+ {
+  "id": "s10-31",
+  "slice": "payouts-s10",
+  "label": "credit from the live order, not the bundle delta",
+  "file": "payouts/dispute-core.js",
+  "from": "  const ev = await DM.readDeliveryEvidence(db, ch.order_id);",
+  "to": "  ch.amount_cents = Math.round(Number((await db.ref(`orders/${ch.order_id}/total`).once('value')).val() || 0) * 100);\n  const ev = await DM.readDeliveryEvidence(db, ch.order_id);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ADMIN-WON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 ADMIN-WON amount (the bundle delta)"
+ },
+ {
+  "id": "s10-32",
+  "slice": "payouts-s10",
+  "label": "lost writes a credit",
+  "file": "payouts/dispute-core.js",
+  "from": "    if (outcome === 'won') {\n      const recognizedAt",
+  "to": "    if (outcome === 'won' || outcome === 'lost') {\n      const recognizedAt",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ADMIN-LOST",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 LOST-NOTHING"
+ },
+ {
+  "id": "s10-33",
+  "slice": "payouts-s10",
+  "label": "the admin note in the merchant read",
+  "file": "payouts/dispute-core.js",
+  "from": "code: isObj(d.decision) && typeof d.decision.code === 'string' ? d.decision.code : null, photo,",
+  "to": "code: isObj(d.decision) && typeof d.decision.code === 'string' ? d.decision.code : null, photo, admin_note: isObj(d.decision) ? d.decision.note : null,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CHARGE-FIELD",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 MERCHANT-NO-NOTE"
+ },
+ {
+  "id": "s10-34",
+  "slice": "payouts-s10",
+  "label": "evidence field outside the whitelist (customer phone)",
+  "file": "payouts/dispute-core.js",
+  "from": "    charge, timeline, tickets, driver_first_name, previous_first_names:",
+  "to": "    charge, timeline, tickets, customer_phone: await val(db, `orders/${d.order_id}/customer_phone`), driver_first_name, previous_first_names:",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^EVIDENCE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 Privacy: the whitelist"
+ },
+ {
+  "id": "s10-36",
+  "slice": "payouts-s10",
+  "label": "`decided_at` not written with `decision`",
+  "file": "payouts/dispute-core.js",
+  "from": "decision: { by, at: t, code, ...(note ? { note } : {}) }, decided_at: t };",
+  "to": "decision: { by, at: t, code, ...(note ? { note } : {}) } };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ADMIN-WON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 RESOLVED-30D: decided_at with the decision"
+ },
+ {
+  "id": "s10-37",
+  "slice": "payouts-s10",
+  "label": "photo bound without the payee check",
+  "file": "payouts/dispute-photo.js",
+  "from": "u.dispute_id === w.disputeId && u.payee === w.payee && u.charge_id",
+  "to": "u.dispute_id === w.disputeId && u.charge_id",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PHOTO-OTHER-PAYEE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 PHOTO-OTHER-PAYEE"
+ },
+ {
+  "id": "s10-38",
+  "slice": "payouts-s10",
+  "label": "photo bound without the sniff",
+  "file": "payouts/dispute-photo.js",
+  "from": "  if (sniffed !== u.type) return { ok: false, code: 'photo_type_mismatch' };\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PHOTO-OTHER-PAYEE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 PHOTO-TYPE-MISMATCH"
+ },
+ {
+  "id": "s10-40",
+  "slice": "payouts-s10",
+  "label": "a driver-record read failure treated as no record",
+  "file": "payouts/dispute-core.js",
+  "from": "    return acc.val() === null && drv.val() === null;\n  } catch (_) { return false; }",
+  "to": "    return acc.val() === null && drv.val() === null;\n  } catch (_) { return true; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^INDEPENDENT-READ-FAIL",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 INDEPENDENT-READ-FAIL"
+ },
+ {
+  "id": "s10-41a",
+  "slice": "payouts-s10",
+  "label": "the READ of a bound object without the stored generation",
+  "file": "payouts/dispute-photo.js",
+  "from": "{ path: photo.object, generation: photo.generation, expiresMs",
+  "to": "{ path: photo.object, expiresMs",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PATH-RECREATION-READ",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 PATH-RECREATION-READ"
+ },
+ {
+  "id": "s10-43",
+  "slice": "payouts-s10",
+  "label": "no reconcile before `photo_missing`",
+  "file": "payouts/dispute-core.js",
+  "from": "photo = bnd.ok ? bnd.meta : await PH.boundFor(db, rec.photo_upload_id, want);",
+  "to": "photo = bnd.ok ? bnd.meta : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CONCURRENT-COMPLETION",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 CRASH-AFTER-BIND: the reconcile before photo_missing"
+ },
+ {
+  "id": "s10-44",
+  "slice": "payouts-s10",
+  "label": "decide without the `init_done` check",
+  "file": "payouts/dispute-core.js",
+  "from": "    if (cur.init_done !== true) { res = { status: 409, error: 'not_initialized' }; return undefined; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^HELD-NOT-DECIDABLE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 PENDING-NOT-DECIDABLE"
+ },
+ {
+  "id": "s10-45",
+  "slice": "payouts-s10",
+  "label": "the sweep retry reads the current generation",
+  "file": "payouts/dispute-photo.js",
+  "from": "  const r = await store.del(objectOf(armed.dispute_id, id), armed.generation);",
+  "to": "  const r = await store.del(objectOf(armed.dispute_id, id), ((await store.stat(objectOf(armed.dispute_id, id))) || {}).generation);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SWEEP-RECREATED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SWEEP-RECREATED: held"
+ },
+ {
+  "id": "s10-47",
+  "slice": "payouts-s10",
+  "label": "the signed PUT without `ifGenerationMatch=0` (nothing else changed)",
+  "file": "photos/signer.js",
+  "from": ", 'x-goog-if-generation-match': '0' });",
+  "to": " });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PHOTO-HAPPY",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SECOND-PUT-REFUSED"
+ },
+ {
+  "id": "s10-48",
+  "slice": "payouts-s10",
+  "label": "one attempt leaf read added back",
+  "file": "payouts/dispute-core.js",
+  "from": "  const committed = await val(db, `support_ticket_counts/${d.order_id}/committed`);",
+  "to": "  await val(db, `payment_attempts/${d.order_id}`);\n  const committed = await val(db, `support_ticket_counts/${d.order_id}/committed`);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^EVIDENCE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 NO-PAYMENT-READS"
+ },
+ {
+  "id": "s10-49",
+  "slice": "payouts-s10",
+  "label": "bind keeps `sweep_due_at`",
+  "file": "payouts/dispute-photo.js",
+  "from": "    delete next.sweep_due_at;",
+  "to": "    // sweep_due_at kept",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PHOTO-HAPPY",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 BIND-REMOVES-INDEX"
+ },
+ {
+  "id": "s10-50",
+  "slice": "payouts-s10",
+  "label": "a held row keeps `sweep_due_at`",
+  "file": "payouts/dispute-photo.js",
+  "from": "const held = (cur, now) => { const n = { ...cur, sweep_held_since: now }; delete n.sweep_due_at; return n; };",
+  "to": "const held = (cur, now) => ({ ...cur, sweep_held_since: now });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SWEEP-RECREATED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SWEEP-RECREATED: a held row leaves the index"
+ },
+ {
+  "id": "s10-39",
+  "slice": "payouts-s10",
+  "label": "inclusion dedupe broken (a second op id)",
+  "file": "payouts/dispute-core.js",
+  "from": "  const r = await OPS.createOp(db, 'dispute_credit', id, body);",
+  "to": "  const r = await OPS.createOp(db, 'dispute_credit', `${id}_${clock()}`, body);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^STATED-ONCE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 STATED-ONCE"
+ },
+ {
+  "id": "s10-42",
+  "slice": "payouts-s10",
+  "label": "sweep claim without the state check (claims a row a bind just won)",
+  "file": "payouts/dispute-photo.js",
+  "from": "      if (cur.state !== 'issued' || !(Number.isSafeInteger(cur.sweep_due_at) && cur.sweep_due_at <= now)) { claimed = false; return undefined; }",
+  "to": "      if (false) { claimed = false; return undefined; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BIND-VS-SWEEP \\(interleaved\\)",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 BIND-VS-SWEEP: a bound object is never deleted"
+ },
+ {
+  "id": "s10-51",
+  "slice": "payouts-s10",
+  "label": "the delete issued without the re-arm (no slot move, no attempt count)",
+  "file": "payouts/dispute-photo.js",
+  "from": "    return { ...cur, sweep_attempts: n, sweep_due_at: now + RETRY_SLOT_MS };",
+  "to": "    return cur;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SWEEP-RETRY-BOUND",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SWEEP-RETRY-BOUND: held"
+ },
+ {
+  "id": "s10-52",
+  "slice": "payouts-s10",
+  "label": "photo start bypasses the shared bucket",
+  "file": "payouts/dispute-core.js",
+  "from": "  if (await limited(deps, A.payee)) return reply(429, { error: 'rate_limited' });   // the SAME bucket",
+  "to": "  if (false) return reply(429, { error: 'rate_limited' });   // the SAME bucket",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PHOTO-RATE-SHARED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 PHOTO-RATE-SHARED: photo start over the shared limit"
+ },
+ {
+  "id": "s10-53",
+  "slice": "payouts-s10",
+  "label": "the resume CLI applies on a dry run",
+  "file": "tools/dispute-resume-held-core.js",
+  "from": "  if (!req.apply) { out(",
+  "to": "  if (false) { out(",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESUME-HELD",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 RESUME-HELD: a dry run changes nothing"
+ },
+ {
+  "id": "s10-54",
+  "slice": "payouts-s10",
+  "label": "the resolved view oldest-first (limitToFirst)",
+  "file": "payouts/dispute-core.js",
+  "from": "    const v = (await qq.limitToLast(CAP.page + 1).once('value')).val();",
+  "to": "    const v = (await qq.limitToFirst(CAP.page + 1).once('value')).val();",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESOLVED-30D",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 RESOLVED-30D: newest first, every row once, ties by key, nothing older than 30 days"
+ },
+ {
+  "id": "s10-35",
+  "slice": "payouts-s10",
+  "label": "getPagosOrder unbounded (the ORDER_ADJ_MAX slice dropped)",
+  "file": "payouts/pagos-core.js",
+  "from": "adjustmentsOf(o.apps).slice(0, ORDER_ADJ_MAX).map(",
+  "to": "adjustmentsOf(o.apps).map(",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PAGOS-ORDER-CAP",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 PAGOS-ORDER-CAP: 20 + more"
+ },
+ {
+  "id": "s10-56",
+  "slice": "payouts-s10",
+  "label": "decideDispute without the money re-verification",
+  "file": "payouts/dispute-core.js",
+  "from": "    if (!money.verified) return reply(409, { error: 'money_unverified' });",
+  "to": "    if (false) return reply(409, { error: 'money_unverified' });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DECIDE-MONEY-UNVERIFIED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 DECIDE-MONEY-UNVERIFIED: refused with its own code"
+ },
+ {
+  "id": "s10-57",
+  "slice": "payouts-s10",
+  "label": "inclusion before eligibility: a carried order's dispute_credit applied",
+  "file": "ledger/seal-core.js",
+  "from": "carry(x.orderId, e.reason, e.detail, e.anomaly); continue; }",
+  "to": "carry(x.orderId, e.reason, e.detail, e.anomaly); if (!(x.ops || []).some((op) => op && op.family === 'dispute_credit')) continue; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CARRIED-ORDER",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 CARRIED-ORDER: carried, the credit NOT stated"
+ },
+ {
+  "id": "s10-58",
+  "slice": "payouts-s10",
+  "label": "the SLA skips the re-verification and awards",
+  "file": "payouts/dispute-core.js",
+  "from": "    if (!money.verified) {                                                                     // a VERIFICATION failure",
+  "to": "    if (false) {                                                                     // a VERIFICATION failure",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^SLA-MONEY-UNVERIFIED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 SLA-MONEY-UNVERIFIED: moved to review, no award"
+ },
+ {
+  "id": "s10-59",
+  "slice": "payouts-s10",
+  "label": "can_decide ignores the money check",
+  "file": "payouts/dispute-core.js",
+  "from": "  const can_decide = money.verified && await independentOf(db, uid);",
+  "to": "  const can_decide = await independentOf(db, uid);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DECIDE-MONEY-UNVERIFIED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 DECIDE-MONEY-UNVERIFIED: readable, not decidable"
+ },
+ {
+  "id": "s10-60",
+  "slice": "payouts-s10",
+  "label": "order_at from opened_at",
+  "file": "payouts/dispute-core.js",
+  "from": "order_at: Number.isSafeInteger(timeline.new_at) ? timeline.new_at : null",
+  "to": "order_at: d.opened_at",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NAMES-ROWS-HEADER",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 NAMES-ROWS-HEADER: the header"
+ },
+ {
+  "id": "s10-61",
+  "slice": "payouts-s10",
+  "label": "a lax body (unknown keys accepted)",
+  "file": "payouts/dispute-core.js",
+  "from": "  if (!isObj(b) || Object.keys(b).some((k) => !keys.has(k))) throw PG.err(400, 'bad_request');",
+  "to": "  if (!isObj(b)) throw PG.err(400, 'bad_request');",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^STRICT-BODY",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 STRICT-BODY: open"
+ },
+ {
+  "id": "s10-62",
+  "slice": "payouts-s10",
+  "label": "«no stamp» folded into «Repartidor»",
+  "file": "payouts/dispute-core.js",
+  "from": "((await readFirstName(db, d.driver_uid)) || DRIVER_FALLBACK) : null;",
+  "to": "((await readFirstName(db, d.driver_uid)) || DRIVER_FALLBACK) : DRIVER_FALLBACK;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^DRIVER-NAME-3",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 DRIVER-NAME-3: no stamp ⇒ null, never «Repartidor»"
+ },
+ {
+  "id": "s10-63",
+  "slice": "payouts-s10",
+  "label": "the previous names include the stamp",
+  "file": "payouts/dispute-core.js",
+  "from": "u !== d.driver_uid && !uids.includes(u)",
+  "to": "!uids.includes(u)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PREVIOUS-NAMES",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 PREVIOUS-NAMES: deduped, the stamp excluded"
+ },
+ {
+  "id": "s10-64",
+  "slice": "payouts-s10",
+  "label": "the bind time not carried into the photo",
+  "file": "payouts/dispute-photo.js",
+  "from": "\n  ...(Number.isSafeInteger(u.bound_at) ? { bound_at: u.bound_at } : {}) });",
+  "to": " });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^UPLOADED-AT",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 UPLOADED-AT: the completion copies bound_at into photo"
+ },
+ {
+  "id": "s10-65",
+  "slice": "payouts-s10",
+  "label": "the row without the names",
+  "file": "payouts/dispute-core.js",
+  "from": "rid: d.rid, amount_cents: d.amount_cents, state: d.state, eligibility: d.eligibility,\n  review_since:",
+  "to": "rid: d.rid, amount_cents: d.amount_cents, state: d.state, eligibility: d.eligibility, order_no: null,\n  review_since:",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NAMES-ROWS-HEADER",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 NAMES-ROWS-HEADER: the row"
+ },
+ {
+  "id": "s10-66",
+  "slice": "payouts-s10",
+  "label": "the brand resolved per row (no per-call memo)",
+  "file": "payouts/dispute-core.js",
+  "from": "    if (!m.has(rid)) {",
+  "to": "    if (true) {",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NAMES-ROWS-HEADER",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 ROW-BUDGET: the brand once per rid"
+ },
+ {
+  "id": "s10-67",
+  "slice": "payouts-s10",
+  "label": "brand_name not served",
+  "file": "payouts/dispute-core.js",
+  "from": "brand_name: await brandName(d.rid),",
+  "to": "brand_name: null,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NAMES-ROWS-HEADER",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 NAMES-ROWS-HEADER: the row"
+ },
+ {
+  "id": "s10-68",
+  "slice": "payouts-s10",
+  "label": "a brand failure refuses (no fail-soft)",
+  "file": "payouts/dispute-core.js",
+  "from": "return b ? await PG.brandNameOf(db, b) : null; } catch (_) { return null; }",
+  "to": "if (!b) throw new Error('no_brand'); return await PG.brandNameOf(db, b); } catch (e) { throw e; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^NAMES-ROWS-HEADER",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 NAMES-ROWS-HEADER: brand fail-soft"
+ },
+ {
+  "id": "s10-69",
+  "slice": "payouts-s10",
+  "label": "the row review_since taken from opened_at",
+  "file": "payouts/dispute-core.js",
+  "from": "  review_since: Number.isSafeInteger(d.review_since) ? d.review_since : null,",
+  "to": "  review_since: d.eligibility === 'review' ? d.opened_at : null,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^ROW-REVIEW-SINCE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 ROW-REVIEW-SINCE: (b) the move time, not opened_at"
+ },
+ {
+  "id": "s10-ops",
+  "slice": "payouts-s10",
+  "label": "the dispute expense account not allowed (ops.js, the one seal-file change)",
+  "file": "ledger/ops.js",
+  "from": "  'dispute_expense_sherpa']);\n",
+  "to": "  ]);\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^STATED-NEXT",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 STATED-NEXT"
+ },
+ {
+  "id": "s10-70",
+  "slice": "payouts-s10",
+  "label": "the poster query reads no unposted row",
+  "file": "payouts/dispute-core.js",
+  "from": "orderByChild('unposted_since').startAt(1).limitToFirst(CAP.post)",
+  "to": "orderByChild('unposted_since').startAt(Number.MAX_SAFE_INTEGER).limitToFirst(CAP.post)",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^POST-FAILED-STATED-ONCE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 POST-FAILED-STATED-ONCE"
+ },
+ {
+  "id": "s10-71",
+  "slice": "payouts-s10",
+  "label": "a repair keeps decide_by = opened_at + 48 h (no restart)",
+  "file": "payouts/dispute-core.js",
+  "from": "n.decide_by = (repairClock ? repairClock() : cur.opened_at) + SLA_MS;",
+  "to": "n.decide_by = cur.opened_at + SLA_MS;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^OPEN-CRASH",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 REPAIR-SLA-RESTART: decide_by = repaired_at + 48 h"
+ },
+ {
+  "id": "s10-72",
+  "slice": "payouts-s10",
+  "label": "the owner resume is not treated as a repair",
+  "file": "tools/dispute-resume-held-core.js",
+  "from": "const r = await DC.finishOpen(deps, id);",
+  "to": "const r = await DC.finishOpen(deps, id, false);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RESUME-HELD",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 RESUME-HELD: completed through finishOpen"
+ },
+ {
+  "id": "s10-73",
+  "slice": "payouts-s10",
+  "label": "the init hold moves the row out of the retry index BEFORE the alert",
+  "file": "payouts/dispute-core.js",
+  "from": "  if (!due) return;\n",
+  "to": "  if (!due) return;\n  await db.ref(pathOf(id)).update({ init_pending_since: null, init_held_since: clock() });\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^HELD-ALERT-DURABLE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 HELD-ALERT-DURABLE: no alert ⇒ the row stays in the retry index"
+ },
+ {
+  "id": "s10-74",
+  "slice": "payouts-s10",
+  "label": "the conflict clears unposted_since BEFORE the alert",
+  "file": "payouts/dispute-core.js",
+  "from": "  if (r.outcome === 'conflict') await alertOnce(db, `dispute_credit_conflict_${id}`, { code: 'credit_conflict', dispute_id: id }, clock());\n  await markPosted(db, id, r.outcome, clock);",
+  "to": "  await markPosted(db, id, r.outcome, clock);\n  if (r.outcome === 'conflict') await alertOnce(db, `dispute_credit_conflict_${id}`, { code: 'credit_conflict', dispute_id: id }, clock());",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^CONFLICT-ALERT-DURABLE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 CONFLICT-ALERT-DURABLE: no alert ⇒ still unposted"
+ },
+ {
+  "id": "s10-75",
+  "slice": "payouts-s10",
+  "label": "an incomplete open is not in the review queue",
+  "file": "payouts/dispute-core.js",
+  "from": "init_pending_since: t,\n      review_since: t };",
+  "to": "init_pending_since: t };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^INCOMPLETE-IN-QUEUE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 INCOMPLETE-IN-QUEUE: in the review queue, not decidable yet"
+ },
+ {
+  "id": "s10-76",
+  "slice": "payouts-s10",
+  "label": "a completed ok dispute stays in the review queue",
+  "file": "payouts/dispute-core.js",
+  "from": "n.pending_by = n.decide_by; delete n.review_since; }",
+  "to": "n.pending_by = n.decide_by; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^INCOMPLETE-IN-QUEUE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 INCOMPLETE-IN-QUEUE: repaired ok ⇒ pending, out of review"
+ },
+ {
+  "id": "s10-77",
+  "slice": "payouts-s10",
+  "label": "the queue row hides that the open is incomplete",
+  "file": "payouts/dispute-core.js",
+  "from": "  init_done: d.init_done === true,   // false ⇒",
+  "to": "  init_done: true,   // false ⇒",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^INCOMPLETE-IN-QUEUE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 INCOMPLETE-IN-QUEUE: in the review queue, not decidable yet"
+ },
+ {
+  "id": "u2-reason-none",
+  "slice": "payouts-u2",
+  "label": "no committed ticket reads as a reason",
+  "file": "payouts/pagos-core.js",
+  "from": "  if (!ids.length) return null;",
+  "to": "  if (!ids.length) return 'other';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-REASON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-REASON: no ticket ⇒ null"
+ },
+ {
+  "id": "u2-reason-last",
+  "slice": "payouts-u2",
+  "label": "the newest ticket wins, not the oldest",
+  "file": "payouts/pagos-core.js",
+  "from": "  const r = await leaf(`support_tickets/${ids[0]}/reason`);",
+  "to": "  const r = await leaf(`support_tickets/${ids[ids.length - 1]}/reason`);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-REASON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-REASON: the oldest id wins"
+ },
+ {
+  "id": "u2-reason-unknown-null",
+  "slice": "payouts-u2",
+  "label": "an unknown ticket code reads as no reason",
+  "file": "payouts/pagos-core.js",
+  "from": "  return ST.REASONS.has(r) ? r : 'other';",
+  "to": "  return ST.REASONS.has(r) ? r : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-REASON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-REASON: an unknown code ⇒ other"
+ },
+ {
+  "id": "u2-reason-on-rows",
+  "slice": "payouts-u2",
+  "label": "the customer reason leaks onto the statement rows",
+  "file": "payouts/pagos-core.js",
+  "from": "const charge = await chargeField(db, payee, b, rids, entry, a, now);",
+  "to": "const charge = await chargeField(db, payee, b, rids, entry, a, now, { leaf, reason: true });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-REASON",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-REASON: never on the statement rows"
+ },
+ {
+  "id": "u2-delivered-off",
+  "slice": "payouts-u2",
+  "label": "getPagosOrder drops delivered_at",
+  "file": "payouts/pagos-core.js",
+  "from": "delivered_at: charged ? await deliveredAtOf(leaf, ref) : null,",
+  "to": "delivered_at: null,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-DELIVERED",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-DELIVERED: getPagosOrder with a charge"
+ },
+ {
+  "id": "u2-delivered-every-row",
+  "slice": "payouts-u2",
+  "label": "every statement row reads delivered_at, charged or not",
+  "file": "payouts/pagos-core.js",
+  "from": "delivered_at: charge ? await deliveredAtOf(leaf, a.order_id) : null };",
+  "to": "delivered_at: await deliveredAtOf(leaf, a.order_id) };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-ROW-READS",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": "🔴 U2-ROW-READS: zero order_timelines reads"
+ },
+ {
+  "id": "u2-role-null",
+  "slice": "payouts-u2",
+  "label": "getDisputeMine drops opened_role",
+  "file": "payouts/dispute-core.js",
+  "from": "    opened_role: d.opened_role === 'owner' || d.opened_role === 'manager' ? d.opened_role : null,",
+  "to": "    opened_role: null,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-ROLE",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-ROLE"
+ },
+ {
+  "id": "u2-total-orders",
+  "slice": "payouts-u2",
+  "label": "the frozen total read from the editable orders/{id}/total",
+  "file": "payouts/pagos-core.js",
+  "from": "  const snap = await RB.frozenSnapshotOf(db, leaf, orderId);\n  const t = snap ? foodParts(snap).total : null;",
+  "to": "  const t = await leaf(`orders/${orderId}/total`);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-TOTAL \\(field 4\\)",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-TOTAL: parity with the seal"
+ },
+ {
+  "id": "u2-total-skip4",
+  "slice": "payouts-u2",
+  "label": "the adapter skips the seal's step 4 (deduped attempts)",
+  "file": "ledger/rebuild.js",
+  "from": "  return snapshotOf(null, null, { active_attempt_id: aid }, await attemptsOf(db, orderId));",
+  "to": "  return null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-TOTAL-STEP4",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-TOTAL-STEP4: the attempts query ran"
+ },
+ {
+  "id": "u2-total-no-bind",
+  "slice": "payouts-u2",
+  "label": "the active attempt accepted without its order binding (Codex #766 P2-1)",
+  "file": "ledger/rebuild.js",
+  "from": "  const actLedger = bound ? await leaf(`payment_attempts/${aid}/ledger`) : null;",
+  "to": "  const actLedger = typeof aid === 'string' && aid ? await leaf(`payment_attempts/${aid}/ledger`) : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-TOTAL-FOREIGN",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-TOTAL-FOREIGN: the adapter's snapshot = the seal's"
+ },
+ {
+  "id": "u2-decide-computed",
+  "slice": "payouts-u2",
+  "label": "decide_by computed from opened_at instead of the record",
+  "file": "payouts/pagos-core.js",
+  "from": "decide_by: intOrNull(d.decide_by),",
+  "to": "decide_by: intOrNull(d.opened_at) === null ? null : d.opened_at + 48 * 3600000,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-DISPUTE-TIMES",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-DISPUTE-TIMES: a review open ⇒ null"
+ },
+ {
+  "id": "u2-decide-raw",
+  "slice": "payouts-u2",
+  "label": "decide_by served unchecked from the record",
+  "file": "payouts/pagos-core.js",
+  "from": "decide_by: intOrNull(d.decide_by),",
+  "to": "decide_by: d.decide_by,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-DISPUTE-TIMES",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-DISPUTE-TIMES"
+ },
+ {
+  "id": "u2-opened-at-off",
+  "slice": "payouts-u2",
+  "label": "charge.dispute drops opened_at",
+  "file": "payouts/pagos-core.js",
+  "from": "opened_at: intOrNull(d.opened_at),",
+  "to": "opened_at: null,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^U2-DISPUTE-TIMES",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 U2-DISPUTE-TIMES: ok ⇒ opened_at + 48 h"
+ },
+ {
+  "id": "u2-count-all",
+  "slice": "payouts-u2",
+  "label": "other_adjustments_count counts every row",
+  "file": "payouts/pagos-core.js",
+  "from": "other_adjustments_count: sp.otherRows,",
+  "to": "other_adjustments_count: adj.length,",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RS-MIXED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": "🔴 RS-MIXED: other_adjustments_count = the non-refund rows"
+ },
+ {
+  "id": "u2-count-all-split",
+  "slice": "payouts-u2",
+  "label": "the split counts every row as other (the row-count guard)",
+  "file": "payouts/pagos-core.js",
+  "from": "else { other += v; otherRows += 1; } }",
+  "to": "else { other += v; } otherRows += 1; }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^RS-MIXED",
+   "payouts/pagos-reads.test.js"
+  ],
+  "kills_with": "🔴 RS-MIXED: 200 — the split (sums AND row counts) holds"
+ },
+ {
+  "id": "oc-sentinel",
+  "slice": "payouts-oneclock",
+  "label": "the hosted create keeps the server sentinel (two clocks: server arrival stored, local estimate frozen)",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "return { ...pendingOrderRecord, created_at: clock(), active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
+  "to": "return { ...pendingOrderRecord, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
+  "command": [
+   "node",
+   "ledger/ledger-s1-sites.test.js"
+  ],
+  "kills_with": "🔴 OC-TWO-CLOCKS: the order's stored time = the frozen snapshot time"
+ },
+ {
+  "id": "oc-second-clock",
+  "slice": "payouts-oneclock",
+  "label": "the hosted create reads a second clock instead of the updater's injected clock",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "return { ...pendingOrderRecord, created_at: clock(), active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
+  "to": "return { ...pendingOrderRecord, created_at: Date.now(), active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
+  "command": [
+   "node",
+   "ledger/ledger-s1-sites.test.js"
+  ],
+  "kills_with": "🔴 OC-TWO-CLOCKS: the clock sampled inside the create updater"
+ },
+ {
+  "id": "oc-keep",
+  "slice": "payouts-oneclock",
+  "label": "a same-pointer recovery rewrites the order created_at",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "        return { ...c, active_attempt_at: now };   // Codex #198 P2-2",
+  "to": "        return { ...c, created_at: now, active_attempt_at: now };   // Codex #198 P2-2",
+  "command": [
+   "node",
+   "ledger/ledger-s1-sites.test.js"
+  ],
+  "kills_with": "🔴 OC-KEEP: recover"
+ },
+ {
+  "id": "oc-model-oneclock",
+  "slice": "payouts-oneclock",
+  "label": "the honest model returns the STORED value from a transaction (laxer than the SDK: hides two clocks)",
+  "file": "_honest-rtdb-model.js",
+  "from": "          if (hooks.localNow) return {",
+  "to": "          if (false) return {",
+  "command": [
+   "node",
+   "_honest-rtdb-model.test.js"
+  ],
+  "kills_with": "🔴 HRM-TWO-CLOCKS"
+ },
+ {
+  "id": "oc-delta-anyclock",
+  "slice": "payouts-oneclock",
+  "label": "the one-clock delta maps ANY created_at (drops the === now gate)",
+  "file": "catalog/_hosted-claim-delta.js",
+  "from": "  if (!o || typeof o !== 'object' || o.created_at !== now) return false;",
+  "to": "  if (!o || typeof o !== 'object' || o.created_at === undefined) return false;",
+  "command": [
+   "node",
+   "catalog/d4b-bindings.test.js"
+  ],
+  "kills_with": "🔴 OC-DELTA-STRICT: a second clock"
+ },
+ {
+  "id": "oc-delta-widen-tree",
+  "slice": "payouts-oneclock",
+  "label": "the tree-form one-clock delta also drops a second field",
+  "file": "catalog/_hosted-claim-delta.js",
+  "from": "      const { created_at: _c, ...rest } = o;",
+  "to": "      const { created_at: _c, payment_fingerprint: _w, ...rest } = o;",
+  "command": [
+   "node",
+   "catalog/d4b-bindings.test.js"
+  ],
+  "kills_with": "🔴 OC-DELTA-STRICT: tree form drops ONLY created_at"
+ },
+ {
+  "id": "oc-delta-widen-writes",
+  "slice": "payouts-oneclock",
+  "label": "the writes-form one-clock delta also rewrites a second field of the baseline",
+  "file": "catalog/_hosted-claim-delta.js",
+  "from": "      be.value.created_at = now;\n",
+  "to": "      be.value.created_at = now; delete be.value.payment_fingerprint;\n",
+  "command": [
+   "node",
+   "catalog/d4b-bindings.test.js"
+  ],
+  "kills_with": "🔴 OC-DELTA-STRICT: writes form maps ONLY"
+ },
+ {
+  "id": "oc-delta-noproof",
+  "slice": "payouts-oneclock",
+  "label": "the one-clock delta skips its proof (created_at === the attempt hosted_created_at)",
+  "file": "catalog/_hosted-claim-delta.js",
+  "from": "  if (!attempt || attempt.hosted_created_at !== now) throw",
+  "to": "  if (false) throw",
+  "command": [
+   "node",
+   "catalog/d4b-bindings.test.js"
+  ],
+  "kills_with": "🔴 OC-DELTA-STRICT: proof"
+ },
+ {
+  "id": "oc-hosted-sink-rid",
+  "slice": "payouts-oneclock",
+  "label": "the hosted create sink re-sources restaurant_id in its create return",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "created_at: clock(), active_attempt_id: decided.newAaid,",
+  "to": "created_at: clock(), restaurant_id: 'x_pizza', active_attempt_id: decided.newAaid,",
+  "command": [
+   "node",
+   "order-creators.guard.test.js"
+  ],
+  "kills_with": "🔴 A2: the hosted create sink"
+ },
+ {
+  "id": "oc-request-clock",
+  "slice": "payouts-oneclock",
+  "label": "the hosted create stores the request's nowTs (Codex #774 P2-2: awaited pre-CAS work moves the day / rate / payee)",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "return { ...pendingOrderRecord, created_at: clock(), active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
+  "to": "return { ...pendingOrderRecord, created_at: now, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };",
+  "command": [
+   "node",
+   "ledger/ledger-s1-sites.test.js"
+  ],
+  "kills_with": "🔴 OC-TWO-CLOCKS: the clock sampled inside the create updater"
+ },
+ {
+  "id": "oc-hosted-at-request",
+  "slice": "payouts-oneclock",
+  "label": "a create's attempt is timed by the request, not the committed order",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "          hosted_created_at: decided.kind === 'create' ? committed.created_at : now,",
+  "to": "          hosted_created_at: now,",
+  "command": [
+   "node",
+   "ledger/ledger-s1-sites.test.js"
+  ],
+  "kills_with": "🔴 OC-TWO-CLOCKS: ONE time"
+ },
+ {
+  "id": "oc-audience-derive",
+  "slice": "payouts-oneclock",
+  "label": "the audience remover re-derives the entry from created_at instead of the stored day (Codex #774 P2-1)",
+  "file": "marketing/audience-place.js",
+  "from": "  if (o && typeof o.audience_day === 'string' && DAY_RE.test(o.audience_day))",
+  "to": "  if (false)",
+  "command": [
+   "node",
+   "ledger/ledger-s1-sites.test.js"
+  ],
+  "kills_with": "🔴 OC-AUDIENCE: cancel removes the codes AND their entry"
+ },
+ {
+  "id": "oc-hosted-sink-rebind",
+  "slice": "payouts-oneclock",
+  "label": "acquireHostedAttempt rebinds its input record before the spread (Codex #774 P3-4)",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "  const orderRef = db.ref(`orders/${orderId}`);\n",
+  "to": "  pendingOrderRecord = { ...pendingOrderRecord, restaurant_id: 'x_pizza' };\n  const orderRef = db.ref(`orders/${orderId}`);\n",
+  "command": [
+   "node",
+   "order-creators.guard.test.js"
+  ],
+  "kills_with": "🔴 A2: the hosted create sink"
+ },
+ {
+  "id": "s1a-01",
+  "slice": "s1a",
+  "label": "a restriction whose list vanished reads as open",
+  "file": "payments/sdk/sdk-pay-flag.js",
+  "from": "  const l = v.admit_uids;\n",
+  "to": "  const l = v.admit_uids; if (l == null) return { kind: 'open' };\n",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-1: a restriction with no list denies everyone"
+  ]
+ },
+ {
+  "id": "s1a-02",
+  "slice": "s1a",
+  "label": "the shared rid grammar removed from the decision",
+  "file": "payments/sdk/sdk-pay-flag.js",
+  "from": "if (!(typeof rid === 'string' && RID_RE.test(rid) && allowedIn(v, rid))) return 'off';",
+  "to": "if (!allowedIn(v, rid)) return 'off';",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-1b: malformed RID with an exact-true entry is off"
+  ]
+ },
+ {
+  "id": "s1a-03",
+  "slice": "s1a",
+  "label": "status decides on the legacy allowedIn (ignores admit_*)",
+  "file": "payments/sdk/sdk-pay-flag.js",
+  "from": "return { available: admits(d.decision), retry_after_s: d.retry_after_s, admission: ADMISSION_OF[d.decision] };",
+  "to": "return { available: allowedIn(await read(db), rid), retry_after_s: d.retry_after_s, admission: ADMISSION_OF[d.decision] };",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-2: status and intake decide together"
+  ]
+ },
+ {
+  "id": "s1a-04",
+  "slice": "s1a",
+  "label": "the admission key omitted when open",
+  "file": "payments/sdk/sdk-pay-flag.js",
+  "from": "const ADMISSION_OF = { open: 'open',",
+  "to": "const ADMISSION_OF = { open: undefined,",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-3: every status shape"
+  ]
+ },
+ {
+  "id": "s1a-05",
+  "slice": "s1a",
+  "label": "the status read skips the eligibility step (any verified uid)",
+  "file": "payments/sdk/endpoints.js",
+  "from": "return dec ? require('../../member-auth').cappEligibleUid(d.db, 'app', dec) : null;",
+  "to": "return dec ? dec.uid : null;",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-4: a non-customer operator token is public"
+  ]
+ },
+ {
+  "id": "s1a-06",
+  "slice": "s1a",
+  "label": "the status body goes through send() (ETag / 304)",
+  "file": "payments/sdk/endpoints.js",
+  "from": "const endStatusJson = (status, body) => res.status(status).type('application/json').end(JSON.stringify(body));",
+  "to": "const endStatusJson = (status, body) => res.status(status).json(body);",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-5: a conditional read never 304s"
+  ]
+ },
+ {
+  "id": "s1a-07",
+  "slice": "s1a",
+  "label": "the cache headers lost on the 405 exit",
+  "file": "payments/sdk/endpoints.js",
+  "from": "if (req.method !== 'GET') { res.set('Allow', 'GET');",
+  "to": "if (req.method !== 'GET') { res.removeHeader('Cache-Control'); res.set('Allow', 'GET');",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-5: headers set before the 405"
+  ]
+ },
+ {
+  "id": "s1a-08",
+  "slice": "s1a",
+  "label": "intake ignores the identity it is given",
+  "file": "payments/sdk/intake.js",
+  "from": "const d = await FLAG.admitDecision(deps.db, restaurantId, uid);",
+  "to": "const d = await FLAG.admitDecision(deps.db, restaurantId, null);",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-7: the operator's own order is admitted"
+  ]
+ },
+ {
+  "id": "s1a-09",
+  "slice": "s1a",
+  "label": "a refusal reads the flag a second time for its retry hint",
+  "file": "payments/sdk/intake.js",
+  "from": "return { status: 200, body: { outcome: 'unavailable', retry_after_s: d.retry_after_s } };",
+  "to": "return { status: 200, body: { outcome: 'unavailable', retry_after_s: (await FLAG.sdkPayStatusCore(deps.db)).retry_after_s } };",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-7: ONE flag read per refusal"
+  ]
+ },
+ {
+  "id": "s1a-10",
+  "slice": "s1a",
+  "label": "the extracted step resolves null outside the app",
+  "file": "member-auth.js",
+  "from": "  return cappMemberUid(db, mode, require('./create-order-build').attributionUid(decoded, tomb.exists()));",
+  "to": "  return mode === 'app' ? cappMemberUid(db, mode, require('./create-order-build').attributionUid(decoded, tomb.exists())) : null;",
+  "command": [
+   "npm",
+   "run",
+   "test:s1-eligibility"
+  ],
+  "kills_with": [
+   "S1-15: hosted attribution remains unchanged"
+  ]
+ },
+ {
+  "id": "s1a-11",
+  "slice": "s1a",
+  "label": "the harness keeps UID-only member credentials",
+  "file": "../customer-app/test/real-sdk-server.mjs",
+  "from": "const decodedOf = (m) => (typeof m === 'string' ? { uid: m, customer: true } : { ...m });",
+  "to": "const decodedOf = (m) => (typeof m === 'string' ? { uid: m } : { ...m });",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=S1-4b",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "S1-4b: identical credentials produce identical eligibility"
+  ]
+ },
+ {
+  "id": "s1cfg-01",
+  "slice": "s1cfg",
+  "label": "the mode/namespace pairing is not checked",
+  "file": "payments/sdk/pixelpay-adapter.js",
+  "from": "  if (!(PAIRS[c.mode] || []).includes(c.namespace)) return null;",
+  "to": "  if (false) return null;",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-9: production only with prod"
+  ]
+ },
+ {
+  "id": "s1cfg-02",
+  "slice": "s1cfg",
+  "label": "any object with mode off is the silent placeholder",
+  "file": "payments/sdk/config-health.js",
+  "from": "Object.keys(v).length === 1 && v.mode === 'off'",
+  "to": "v.mode === 'off'",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-10: only the exact placeholder is silent"
+  ]
+ },
+ {
+  "id": "s1cfg-03",
+  "slice": "s1cfg",
+  "label": "the reader goes through runtimeValue (absence collapses to empty)",
+  "file": "payments/sdk/config-health.js",
+  "from": "    const v = process.env[name];\n",
+  "to": "    const v = param.value();\n",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-10b: absence survives the reader"
+  ]
+ },
+ {
+  "id": "s1cfg-04",
+  "slice": "s1cfg",
+  "label": "the runtime reports an unusable config as ok",
+  "file": "payments/sdk/deps.js",
+  "from": "ppMode: 'off', configReason: reason };",
+  "to": "ppMode: 'off', configReason: 'ok' };",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-10c: missing"
+  ]
+ },
+ {
+  "id": "s1cfg-05",
+  "slice": "s1cfg",
+  "label": "the alert is raised only once an order is due (after the empty-queue exit)",
+  "file": "payments/sdk/sweeper.js",
+  "from": "  await require('./config-health').raiseConfigAlert(deps);   // S-1 (advisor 12-05): FIRST, before any read or early exit — the ONE place the misconfiguration alert is raised\n  const now = deps.clock();\n  const snap = await deps.db.ref('payment_sdk_due').orderByValue().endAt(now).limitToFirst(PAGE).once('value');\n  const page = (snap && snap.val()) || {};\n  const out = { visited: 0, closed: 0, failed: 0 };\n  for (const [orderId, at] of Object.entries(page)) {\n",
+  "to": "  const now = deps.clock();\n  const snap = await deps.db.ref('payment_sdk_due').orderByValue().endAt(now).limitToFirst(PAGE).once('value');\n  const page = (snap && snap.val()) || {};\n  const out = { visited: 0, closed: 0, failed: 0 };\n  for (const [orderId, at] of Object.entries(page)) {\n    await require('./config-health').raiseConfigAlert(deps);   // S-1 (advisor 12-05): FIRST, before any read or early exit — the ONE place the misconfiguration alert is raised\n",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-11b: a bad config alerts on a sweep with nothing due"
+  ]
+ },
+ {
+  "id": "s1cfg-06",
+  "slice": "s1cfg",
+  "label": "the runtime deps also raise the alert (outside the sweeper)",
+  "file": "payments/sdk/deps.js",
+  "from": "  const { psp, ppNamespace, ppMode, configReason } = sdkPsp();\n",
+  "to": "  const { psp, ppNamespace, ppMode, configReason } = sdkPsp();\n  require('./config-health').raiseConfigAlert({ db, configReason, clock: () => Date.now() });\n",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-11c: no alert outside the sweeper"
+  ]
+ },
+ {
+  "id": "s1cfg-07",
+  "slice": "s1cfg",
+  "label": "the config alert carries more than its reason",
+  "file": "payments/sdk/config-health.js",
+  "from": "'config_unparsed', reason, { reason });",
+  "to": "'config_unparsed', reason, { reason, mode: deps.ppMode });",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-11: the config alert carries the reason only"
+  ]
+ },
+ {
+  "id": "s1cfg-08",
+  "slice": "s1cfg",
+  "label": "the off placeholder alerts",
+  "file": "payments/sdk/config-health.js",
+  "from": "new Set(['ok', 'off'])",
+  "to": "new Set(['ok'])",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-11: off writes nothing"
+  ]
+ },
+ {
+  "id": "s1cfg-09",
+  "slice": "s1cfg",
+  "label": "alertOnce drops its suffix from the key",
+  "file": "payments/sdk/coordinator.js",
+  "from": "`${orderId}${suffix ? `_${suffix}` : ''}`",
+  "to": "`${orderId}`",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-11d: alertOnce keeps its keys and records"
+  ]
+ },
+ {
+  "id": "s1cfg-10",
+  "slice": "s1cfg",
+  "label": "readiness reads the secret before the admin gate",
+  "file": "payments/sdk/readiness.js",
+  "from": "  if (a.fail) return a.fail;\n  const H = require('./config-health');\n  const { reason, cfg } = H.classifyConfig(H.readSecretResult(require('./secrets').SDK_PP_CONFIG));\n",
+  "to": "  const H = require('./config-health');\n  const { reason, cfg } = H.classifyConfig(H.readSecretResult(require('./secrets').SDK_PP_CONFIG));\n  if (a.fail) return a.fail;\n",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-12: refused before any secret read"
+  ]
+ },
+ {
+  "id": "s1cfg-11",
+  "slice": "s1cfg",
+  "label": "readiness answer is cacheable",
+  "file": "payments/sdk/readiness.js",
+  "from": "status: 200, noStore: true, body:",
+  "to": "status: 200, body:",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-12: no-store"
+  ]
+ },
+ {
+  "id": "s1cfg-12",
+  "slice": "s1cfg",
+  "label": "the gate ignores the printed version",
+  "file": "payments/sdk/config-health.js",
+  "from": "\n    && Number.isInteger(answer.latest_version) && Number.isInteger(printedVersion) && answer.latest_version === printedVersion;",
+  "to": ";",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-12b: readiness requires parsed config and the printed version"
+  ]
+ },
+ {
+  "id": "s1cfg-13",
+  "slice": "s1cfg",
+  "label": "the metadata reader accepts any secret",
+  "file": "payments/sdk/readiness.js",
+  "from": "secrets\\/SDK_PP_CONFIG\\/versions",
+  "to": "secrets\\/[^/]+\\/versions",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-12c:"
+  ]
+ },
+ {
+  "id": "s1cfg-14",
+  "slice": "s1cfg",
+  "label": "readiness gets the shared deps again (a secret is read before the admin check, Codex #698 P2-3)",
+  "file": "payments/sdk/functions.js",
+  "from": "  if (name === 'sdkConfigReadiness') return { db, verifyIdToken };\n",
+  "to": "",
+  "command": [
+   "node",
+   "payments/sdk/s1-config.test.js"
+  ],
+  "kills_with": [
+   "S1-12x: the REAL export refuses before any secret read"
+  ]
+ },
+ {
+  "id": "s1tool-01",
+  "slice": "s1tool",
+  "label": "NODE_DEBUG is not refused",
+  "file": "tools/sdk-config-set.js",
+  "from": "env: Object.freeze(['NODE_DEBUG', ",
+  "to": "env: Object.freeze([",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13d: unsafe diagnostics fail before secret input"
+  ]
+ },
+ {
+  "id": "s1tool-02",
+  "slice": "s1tool",
+  "label": "underscore option spellings are not normalized",
+  "file": "tools/sdk-config-set.js",
+  "from": "String(a).split('=')[0].replace(/_/g, '-')",
+  "to": "String(a).split('=')[0]",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13d: unsafe diagnostics fail before secret input"
+  ]
+ },
+ {
+  "id": "s1tool-03",
+  "slice": "s1tool",
+  "label": "--tls-keylog is not refused",
+  "file": "tools/sdk-config-set.js",
+  "from": "  if (execArgv.length) return",
+  "to": "  if (execArgv.some((a) => !/^--tls[-_]keylog/.test(a))) return",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13d: unsafe diagnostics fail before secret input"
+  ]
+ },
+ {
+  "id": "s1tool-04",
+  "slice": "s1tool",
+  "label": "the launch guard does not run at start",
+  "file": "tools/sdk-config-set.js",
+  "from": "  const refusal = launchRefusal();\n  if (refusal) { process.stderr.write(`${refusal}\\n`); process.exit(2); }\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13d: unsafe diagnostics fail before secret input"
+  ]
+ },
+ {
+  "id": "s1tool-05",
+  "slice": "s1tool",
+  "label": "the write failure prints the request",
+  "file": "tools/sdk-config-set.js",
+  "from": "    output.write(`${writeFailure(e)}\\n`);",
+  "to": "    output.write(`${writeFailure(e)} ${JSON.stringify(e && e.config && e.config.data)}\\n`);",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13b: SDK diagnostics disclose no payload"
+  ]
+ },
+ {
+  "id": "s1tool-06",
+  "slice": "s1tool",
+  "label": "the redeploy line names every function",
+  "file": "tools/sdk-config-set.js",
+  "from": "firebase deploy --only ${fns.map((n) => `functions:${n}`).join(',')} --project",
+  "to": "firebase deploy --only functions --project",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13: success prints exactly its lines"
+  ]
+ },
+ {
+  "id": "s1tool-07",
+  "slice": "s1tool",
+  "label": "the wrong CRC polynomial",
+  "file": "tools/sdk-config-set.js",
+  "from": "0x82f63b78",
+  "to": "0xedb88320",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13e: crc32c matches the reference"
+  ]
+ },
+ {
+  "id": "s1tool-08",
+  "slice": "s1tool",
+  "label": "the prompt echoes what is typed",
+  "file": "tools/lib/hidden-prompt.js",
+  "from": "          if (ch >= ' ') buf += ch;",
+  "to": "          if (ch >= ' ') { buf += ch; output.write(ch); }",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-14: no echo; the terminal is always restored"
+  ]
+ },
+ {
+  "id": "s1tool-09",
+  "slice": "s1tool",
+  "label": "a cancel leaves the terminal raw",
+  "file": "tools/lib/hidden-prompt.js",
+  "from": "      try { input.setRawMode(wasRaw); }",
+  "to": "      try { if (!err) input.setRawMode(wasRaw); }",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-14: the terminal is always restored (Ctrl-C)"
+  ]
+ },
+ {
+  "id": "s1tool-10",
+  "slice": "s1tool",
+  "label": "an unreviewed export (sdkPayStatus) also binds SDK_PP_CONFIG",
+  "file": "payments/sdk/functions.js",
+  "from": "exports.sdkPayStatus = onRequest(HTTP, handlerOf('sdkPayStatus'));",
+  "to": "exports.sdkPayStatus = onRequest({ ...HTTP, secrets: [SDK_PP_CONFIG] }, handlerOf('sdkPayStatus'));",
+  "command": [
+   "node",
+   "sdk-config-bindings.guard.test.js"
+  ],
+  "kills_with": [
+   "SCB-PP the exports declaring SDK_PP_CONFIG must EQUAL"
+  ]
+ },
+ {
+  "id": "s1tool-11",
+  "slice": "s1tool",
+  "label": "a second config reader is reviewed in",
+  "file": "tools/sdk-config-reach.js",
+  "from": "Object.freeze(['sdkConfigReadiness'])",
+  "to": "Object.freeze(['sdkConfigReadiness', 'sdkPayStatus'])",
+  "command": [
+   "node",
+   "sdk-config-bindings.guard.test.js"
+  ],
+  "kills_with": [
+   "SCB-READER exactly one reviewed config reader"
+  ]
+ },
+ {
+  "id": "s1tool-12",
+  "slice": "s1tool",
+  "label": "the readiness core builds the provider deps",
+  "file": "payments/sdk/readiness.js",
+  "from": "  const H = require('./config-health');\n  const { reason, cfg }",
+  "to": "  const H = require('./config-health'); void require('./deps').productionDeps;\n  const { reason, cfg }",
+  "command": [
+   "node",
+   "sdk-config-bindings.guard.test.js"
+  ],
+  "kills_with": [
+   "SCB-READER sdkConfigReadiness: readiness.js never reaches the provider"
+  ]
+ },
+ {
+  "id": "s1tool-13",
+  "slice": "s1tool",
+  "label": "the tool lets google-auth-library look the project up (it spawns gcloud)",
+  "file": "tools/sdk-config-set.js",
+  "from": "credentials: vet.credentials, projectId: PROJECT, scopes:",
+  "to": "credentials: vet.credentials, scopes:",
+  "equivalent": true,
+  "why": "since the Codex #698 fold the tool passes the vetted ADC object as `credentials` (jsonContent): google-auth-library 9.15.1 getClient → #determineClient returns _cacheClientFromJSON (googleauth.js:819) and never reaches #prepareAndCacheClient → getProjectIdOptional (googleauth.js:812), the only path to the gcloud lookup — so dropping projectId spawns nothing; projectId stays as a belt against a future library path change (advisor ruling 12-07), and the S1-13 no-child-process cells pin the behaviour",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13: no child process"
+  ]
+ },
+ {
+  "id": "s1tool-14",
+  "slice": "s1tool",
+  "label": "the reviewed config reader list is emptied",
+  "file": "tools/sdk-config-reach.js",
+  "from": "Object.freeze(['sdkConfigReadiness'])",
+  "to": "Object.freeze([])",
+  "command": [
+   "node",
+   "sdk-config-bindings.guard.test.js"
+  ],
+  "kills_with": [
+   "SCB-READER exactly one reviewed config reader"
+  ]
+ },
+ {
+  "id": "s1tool-15",
+  "slice": "s1tool",
+  "label": "the census stops reading .sh (a shell script is a blind spot again)",
+  "file": "tools/brand-census.js",
+  "from": "_headers)$|\\.sh$/, name:",
+  "to": "_headers)$/, name:",
+  "command": [
+   "node",
+   "tools/brand-census.test.js"
+  ],
+  "kills_with": [
+   "a .sh file must be SCANNED"
+  ]
+ },
+ {
+  "id": "s1tool-16",
+  "slice": "s1tool",
+  "label": "the launch guard goes back to a flag denylist (the heap-snapshot family slips through, Codex #698 P1)",
+  "file": "tools/sdk-config-set.js",
+  "from": "  if (execArgv.length) return `run without ${normalizeOption(execArgv[0])}`;",
+  "to": "  for (const a of execArgv) { const n = normalizeOption(a); if (/^--(inspect|heapsnapshot|abort-on-uncaught-exception|report|prof|trace|tls-keylog|diagnostic-dir|heap-prof|cpu-prof)/.test(n)) return `run without ${n}`; }",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13d: unsafe diagnostics fail before secret input"
+  ]
+ },
+ {
+  "id": "s1tool-17",
+  "slice": "s1tool",
+  "label": "any credential type is accepted (an executable external account reaches google-auth, Codex #698 P2-2)",
+  "file": "tools/sdk-config-set.js",
+  "from": "CRED_TYPES.includes(j.type) ? { credentials: j }",
+  "to": "j.type ? { credentials: j }",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13: an unvetted credential source is refused before the prompt"
+  ]
+ },
+ {
+  "id": "s1tool-18",
+  "slice": "s1tool",
+  "label": "a prompt setup failure escapes the cleanup boundary (Codex #698 P3)",
+  "file": "tools/lib/hidden-prompt.js",
+  "from": "    } catch (_) { finish(Object.assign(new Error('failed'), { code: 'failed' })); }\n",
+  "to": "    } catch (e) { throw e; }\n",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-14: a setup failure rejects as failed"
+  ]
+ },
+ {
+  "id": "s1tool-19",
+  "slice": "s1tool",
+  "label": "a lowercase google_application_credentials is not refused (the selector and google-auth pick different files, Codex #701)",
+  "file": "tools/sdk-config-set.js",
+  "from": "  for (const k of Object.keys(env)) if (k !== CRED_ENV && k.toUpperCase() === CRED_ENV) return `unset ${k} and run again`;\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/sdk-config-set.test.js"
+  ],
+  "kills_with": [
+   "S1-13f: a case-variant credentials variable is refused before the prompt"
+  ]
+ },
+ {
+  "id": "s1a-12",
+  "slice": "s1a",
+  "label": "the S-1 inverse restores a different line",
+  "file": "tools/s1-module-inverse.js",
+  "from": "scheduledFor: Number.isFinite(sf) ? sf : null }));\\n\"",
+  "to": "scheduledFor: Number.isFinite(sf) ? sf : null });\\n\"",
+  "command": [
+   "node",
+   "payments/sdk/s1-admission.test.js"
+  ],
+  "kills_with": [
+   "S1-PEEL: index.js minus the S-1 hunks is"
+  ]
+ },
+ {
+  "id": "s1a-13",
+  "slice": "s1a",
+  "label": "the eligibility step decides on a fixed mode",
+  "file": "member-auth.js",
+  "from": "  return cappMemberUid(db, mode, require('./create-order-build').attributionUid(decoded, tomb.exists()));",
+  "to": "  return cappMemberUid(db, 'app', require('./create-order-build').attributionUid(decoded, tomb.exists()));",
+  "command": [
+   "node",
+   "entry-mode-wiring.guard.test.js"
+  ],
+  "kills_with": [
+   "member-auth.cappEligibleUid passes the RESOLVED mode through to cappMemberUid"
+  ]
+ },
+ {
+  "id": "c9a-01",
+  "slice": "c9a",
+  "label": "the key without the stamp",
+  "file": "../customer-app/capp-api.js",
+  "from": "const sdkPayKey = (stamp) => `capp:${cfg.restaurantId}:sdk_pay:${stamp}`;",
+  "to": "const sdkPayKey = (stamp) => `capp:${cfg.restaurantId}:sdk_pay`;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-6: the guest's answer is stored under the guest stamp"
+  ]
+ },
+ {
+  "id": "c9a-02",
+  "slice": "c9a",
+  "label": "sign-out wipe skips the sdk_pay purge",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "    function wipeIdentity(keep) {\n      purgeSdkPay(null);",
+  "to": "    function wipeIdentity(keep) {\n      void 0;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C9-4: sign-out removes every sdk_pay key, all restaurants"
+  ]
+ },
+ {
+  "id": "c9a-03",
+  "slice": "c9a",
+  "label": "purge limited to restaurants with a cart (mounted)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      for (const k of rawKeys()) { const m = re.exec(k); if (m && (!keep || m[1] !== keep)) rawDel(k); }",
+  "to": "      for (const k of rawKeys()) { const m = re.exec(k); if (m && rawGet(k.replace(/:sdk_pay.*$/, ':cart')) !== null && (!keep || m[1] !== keep)) rawDel(k); }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C9-5: unmounted restaurants purged"
+  ]
+ },
+ {
+  "id": "c9a-04",
+  "slice": "c9a",
+  "label": "stamp change keeps other stamps' entries",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      purgeSdkPay(id);   // C-9a",
+  "to": "      void id;   // C-9a",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C9-6: the guest's entries are gone at the stamp change"
+  ]
+ },
+ {
+  "id": "c9a-05",
+  "slice": "c9a",
+  "label": "sdkApply memo not bound to the captured identity",
+  "file": "../customer-app/capp-api.js",
+  "from": "memoSdkPay({ available: false, retry_after_s: out.retry_after_s }, ident0);",
+  "to": "memoSdkPay({ available: false, retry_after_s: out.retry_after_s }, identNow());",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-7: a late A answer never writes under B"
+  ]
+ },
+ {
+  "id": "c9a-06",
+  "slice": "c9a",
+  "label": "the generation ignored (stamp only)",
+  "file": "../customer-app/capp-api.js",
+  "from": "const sameIdent = (a, b) => !dead && !!a && !!b && a.stamp === b.stamp && a.gen === b.gen;",
+  "to": "const sameIdent = (a, b) => !dead && !!a && !!b && a.stamp === b.stamp;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-8: a round-trip identity change drops the answer"
+  ]
+ },
+ {
+  "id": "c9a-07",
+  "slice": "c9a",
+  "label": "the shell does not hand its generation to the store",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const apiOpts = { storage, ...(uo.apiOpts || {}), identityGen: () => memberGen };",
+  "to": "      const apiOpts = { storage, ...(uo.apiOpts || {}) };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C9-8: the mounted store's transport is handed the shell's generation"
+  ]
+ },
+ {
+  "id": "c9a-08",
+  "slice": "c9a",
+  "label": "the seed reads the unstamped key",
+  "file": "../customer-app/capp-api.js",
+  "from": "      const v = readJSON(sdkPayKey(stampOf()));",
+  "to": "      const v = readJSON(`capp:${cfg.restaurantId}:sdk_pay`);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "C9-13: the first paint reads the stamped entry"
+  ]
+ },
+ {
+  "id": "c9a-09",
+  "slice": "c9a",
+  "label": "every identity stamped guest",
+  "file": "../customer-app/capp-api.js",
+  "from": "const stampOf = () => { const u = uidNow(); return u ? 'u:' + u : 'guest'; };",
+  "to": "const stampOf = () => 'guest';",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-12: each seed reads its own stamp"
+  ]
+ },
+ {
+  "id": "c9a-10",
+  "slice": "c9a",
+  "label": "a third writer",
+  "file": "../customer-app/capp-api.js",
+  "from": "      if (!E.listCards || !memberOf()) return null;",
+  "to": "      if (!E.listCards || !memberOf()) return null; memoSdkPay({ available: true, retry_after_s: 0 }, identNow());",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-15: two writers, both bound"
+  ]
+ },
+ {
+  "id": "c9a-11",
+  "slice": "c9a",
+  "label": "an identity change keeps the previous identity's availability on screen",
+  "file": "../customer-app/capp-ui.js",
+  "from": "      SDK.gen++; SDK.cards = null; SDK.sel = null; SDK.owner = null; SDK.loading = false; SDK.loaded = false; sdkAvail(null, null); SDK.last = null;",
+  "to": "      SDK.gen++; SDK.cards = null; SDK.sel = null; SDK.owner = null; SDK.loading = false; SDK.loaded = false; SDK.last = null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "C9-16: nothing of A's status after the identity change"
+  ]
+ },
+ {
+  "id": "c9a-12",
+  "slice": "c9a",
+  "label": "a superseded read returns the previous identity's answer",
+  "file": "../customer-app/capp-api.js",
+  "from": "      if (!sameIdent(ident0, identNow())) return null;",
+  "to": "      if (!sameIdent(ident0, identNow())) return a;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-7: the late answer is not this identity's"
+  ]
+ },
+ {
+  "id": "c9a-13",
+  "slice": "c9a",
+  "label": "the sdk_pay cache outside the ownership fence (Codex #687 P2-1)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "const memberKey = (k) => MEMBER_REC.test(k) || UID_REC.test(k) || sdkPayRec(k) || k === 'capp:member_profile'",
+  "to": "const memberKey = (k) => MEMBER_REC.test(k) || UID_REC.test(k) || k === 'capp:member_profile'",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C9-16: the stale guest answer recreated"
+  ]
+ },
+ {
+  "id": "c9a-14",
+  "slice": "c9a",
+  "label": "a destroyed transport still writes and answers (Codex #687 P2-2)",
+  "file": "../customer-app/capp-api.js",
+  "from": "const sameIdent = (a, b) => !dead && !!a && !!b && a.stamp === b.stamp && a.gen === b.gen;",
+  "to": "const sameIdent = (a, b) => !!a && !!b && a.stamp === b.stamp && a.gen === b.gen;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-17: a destroyed instance answers nothing"
+  ]
+ },
+ {
+  "id": "c9a-15",
+  "slice": "c9a",
+  "label": "the cross-device private read stores the PIN on this phone (#557-4 X-PRIV, advisor 12-06)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "        if (typeof j.pin === 'string' && PIN_RE.test(j.pin)) xo.pin = j.pin;",
+  "to": "        if (typeof j.pin === 'string' && PIN_RE.test(j.pin)) { xo.pin = j.pin; storage.setItem('capp:xorder_pin', JSON.stringify({ pin: j.pin })); }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^#557-4 X-PRIV",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "#557-4: nothing private of the cross-device order stored on this phone"
+  ]
+ },
+ {
+  "id": "c9b-01",
+  "slice": "c9b",
+  "label": "the member's status read sends no Bearer",
+  "file": "../customer-app/capp-api.js",
+  "from": "      const h = m ? await sdkHeaders(null, null) : null;\n",
+  "to": "      const h = null;\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-2",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-2: the operator's read carries its Bearer"
+  ]
+ },
+ {
+  "id": "c9b-02",
+  "slice": "c9b",
+  "label": "a member's public answer stored as hers",
+  "file": "../customer-app/capp-api.js",
+  "from": "      const store = own ? a : a.available === false ? { denied: true } : null;",
+  "to": "      const store = a;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-9:",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-9: the fallback is never stored"
+  ]
+ },
+ {
+  "id": "c9b-03",
+  "slice": "c9b",
+  "label": "the denial marker never written",
+  "file": "../customer-app/capp-api.js",
+  "from": "      const store = own ? a : a.available === false ? { denied: true } : null;",
+  "to": "      const store = own ? a : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-9:",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-9: the fallback is never stored (her entry is the denial marker"
+  ]
+ },
+ {
+  "id": "c9b-04",
+  "slice": "c9b",
+  "label": "a public «true» clears the marker",
+  "file": "../customer-app/capp-api.js",
+  "from": "      const store = own ? a : a.available === false ? { denied: true } : null;",
+  "to": "      const store = own || a.available === true ? a : { denied: true };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-9c/9e",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-9e: …and never clears her marker"
+  ]
+ },
+ {
+  "id": "c9b-05",
+  "slice": "c9b",
+  "label": "a public «true» reaches a marked member",
+  "file": "../customer-app/capp-api.js",
+  "from": "marked = !own && (a.available === false || sdkPayMarked(ident0.stamp));",
+  "to": "marked = !own && a.available === false;",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-9c/9e",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-9e: a public yes never reaches a marked member"
+  ]
+ },
+ {
+  "id": "c9b-06",
+  "slice": "c9b",
+  "label": "the cached marker not read (seed unknown)",
+  "file": "../customer-app/capp-api.js",
+  "from": "      if (v && v.denied === true) return { available: false, held: true };",
+  "to": "      if (false) return { available: false, held: true };",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-9:",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-9b: a remount after a denied fallback is unavailable at first paint"
+  ]
+ },
+ {
+  "id": "c9b-07",
+  "slice": "c9b",
+  "label": "held ignored at the UI's expiry",
+  "file": "../customer-app/capp-ui.js",
+  "from": "st.available === false && !st.held ? nowMs() + st.retry_after_s * 1000 : null",
+  "to": "st.available === false ? nowMs() + st.retry_after_s * 1000 : null",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-9 \\(UI\\)",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "C9-9d: a marked member never decays to usable after retry_after"
+  ]
+ },
+ {
+  "id": "c9b-08",
+  "slice": "c9b",
+  "label": "the Bearer leaks into the status URL",
+  "file": "../customer-app/capp-api.js",
+  "from": "      const r = await sdkCall('GET', `${E.sdkPayStatus}?restaurant_id=${encodeURIComponent(cfg.restaurantId)}`, null, h || {});",
+  "to": "      const r = await sdkCall('GET', `${E.sdkPayStatus}?restaurant_id=${encodeURIComponent(cfg.restaurantId)}${h ? '&auth=' + encodeURIComponent(h.Authorization) : ''}`, null, h || {});",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-18",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-18: a member — no token in the URL"
+  ]
+ },
+ {
+  "id": "c9b-09",
+  "slice": "c9b",
+  "label": "a guest's read sends a credential",
+  "file": "../customer-app/capp-api.js",
+  "from": "      const h = m ? await sdkHeaders(null, null) : null;\n",
+  "to": "      const h = m ? await sdkHeaders(null, null) : { 'x-firebase-id-token': 'guest' };\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-18",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-18: a guest (no session) — no other credential on the status read"
+  ]
+ },
+ {
+  "id": "c9b-10",
+  "slice": "c9b",
+  "label": "Codex #748: a Bearer SENT counts as hers (the server's confirmation dropped)",
+  "file": "../customer-app/capp-api.js",
+  "from": "      const own = !m || mine, marked",
+  "to": "      const own = !m || !!h, marked",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-20",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-20: a rejected Bearer's public «false» reaches her held"
+  ]
+ },
+ {
+  "id": "c9b-11",
+  "slice": "c9b",
+  "label": "Codex #748: the server confirms a member it never verified",
+  "file": "payments/sdk/endpoints.js",
+  "from": "    if (typeof uid === 'string') body = { ...body, auth: 'member' };\n",
+  "to": "    if (rid !== undefined) body = { ...body, auth: 'member' };\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=C9-21",
+   "../customer-app/capp-api-sdk.test.mjs"
+  ],
+  "kills_with": [
+   "C9-21: a guest is never confirmed"
+  ]
+ },
+ {
+  "id": "sdkcheck-01",
+  "slice": "sdkcheck",
+  "label": "Codex #776/#779: the check logs a fragment of the config value (console, process level)",
+  "file": "tools/sdk-config-check.js",
+  "from": "  try { return verdictOf(buf ? buf.toString('utf8') : null); } finally { if (buf) buf.fill(0); }",
+  "to": "  if (buf) console.log(buf.toString('utf8').slice(60, 68));\n  try { return verdictOf(buf ? buf.toString('utf8') : null); } finally { if (buf) buf.fill(0); }",
+  "command": [
+   "node",
+   "tools/sdk-config-check.test.js"
+  ],
+  "kills_with": [
+   "SCC-4: no value, key or fragment in any output"
+  ]
+ },
+ {
+  "id": "sdkcheck-02",
+  "slice": "sdkcheck",
+  "label": "Codex #776: the project pin is not enforced",
+  "file": "tools/sdk-config-check.js",
+  "from": "const argRefusal = (argv) => (argv.length === 2 && argv[0] === '--project' && argv[1] === PROJECT ? null",
+  "to": "const argRefusal = (argv) => (true ? null",
+  "command": [
+   "node",
+   "tools/sdk-config-check.test.js"
+  ],
+  "kills_with": [
+   "SCC-5: only --project xpizza-delivery is accepted"
+  ]
+ },
+ {
+  "id": "sdkcheck-03",
+  "slice": "sdkcheck",
+  "label": "Codex #779 P2-1: a deployed module imports the owner's check tool",
+  "file": "index.js",
+  "from": "const { buildCreateOrderUpdates, buildScheduledOrderRecord, attachCustomerAttribution, attributionUid } = require('./create-order-build');",
+  "to": "const { buildCreateOrderUpdates, buildScheduledOrderRecord, attachCustomerAttribution, attributionUid } = require('./create-order-build');\nrequire('./tools/sdk-config-check');",
+  "command": [
+   "node",
+   "tools/sdk-config-check.test.js"
+  ],
+  "kills_with": [
+   "SCC-8: no deployed export can reach the check tool"
+  ]
+ },
+ {
+  "id": "sdkcheck-04",
+  "slice": "sdkcheck",
+  "label": "Codex #779 P2-2: a failure path prints free text",
+  "file": "tools/sdk-config-check.js",
+  "from": "  if (vet.refusal) return 'credentials';",
+  "to": "  if (vet.refusal) { process.stderr.write(`${vet.refusal}\\n`); return 'credentials'; }",
+  "command": [
+   "node",
+   "tools/sdk-config-check.test.js"
+  ],
+  "kills_with": [
+   "SCC-9: every other outcome is one fixed unknown line"
+  ]
+ },
+ {
+  "id": "sdkcheck-05",
+  "slice": "sdkcheck",
+  "label": "Codex #783: the wrapper passes the caller's environment to node (env -i dropped)",
+  "file": "tools/sdk-config-check.sh",
+  "from": "exec /usr/bin/env -i HOME=\"${HOME-}\"",
+  "to": "exec /usr/bin/env HOME=\"${HOME-}\"",
+  "command": [
+   "node",
+   "tools/sdk-config-check.test.js"
+  ],
+  "kills_with": [
+   "SCC-11: the wrapper runs node in a clean environment"
+  ]
+ },
+ {
+  "id": "c4n-01",
+  "slice": "c4native",
+  "label": "C-4 (C-2 native): openDocument never uses the in-app browser sheet (always the system opener)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      if (!B || typeof B.open !== 'function') return void openExternal(url);",
+  "to": "      return void openExternal(url);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-NATIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-NATIVE (native + the plugin): the in-app sheet"
+  ]
+ },
+ {
+  "id": "c4n-02",
+  "slice": "c4native",
+  "label": "C-4: a refusing Browser plugin leaves the document unopened (no system fallback ⇒ a dead link)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": ".catch(() => openExternal(url));",
+  "to": ".catch(() => {});",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-NATIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-NATIVE (native, the plugin refuses): window.open"
+  ]
+ },
+ {
+  "id": "c4n-03",
+  "slice": "c4native",
+  "label": "C-4: the web shell uses the native sheet when a Capacitor object is present (the web must stay a new tab)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "B = runtime.native === true && win && win.Capacitor",
+  "to": "B = win && win.Capacitor",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PRIV-NATIVE",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PRIV-NATIVE (the web (a plugin object present)): the in-app sheet"
+  ]
+ },
+ {
+  "id": "c4n-04",
+  "slice": "c4native",
+  "label": "C-4 icons: the adaptive icon loses its themed (monochrome) layer",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "'    <monochrome android:drawable=\"@mipmap/ic_launcher_monochrome\"/>\\n</adaptive-icon>'",
+  "to": "'</adaptive-icon>'",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "ICON-ANDROID: ic_launcher.xml declares the themed (monochrome) layer once"
+  ]
+ },
+ {
+  "id": "c4n-05",
+  "slice": "c4native",
+  "label": "C-4 icons: the adaptive icon background stays the template white",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "const patchIconBg = (xml) => once(",
+  "to": "const patchIconBg = (xml) => xml || once(",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "ICON-ANDROID: the icon background = Celeste"
+  ]
+ },
+ {
+  "id": "c4n-06",
+  "slice": "c4native",
+  "label": "C-4 icons: the template's lower-density launcher PNGs are kept (Capacitor's icon on mdpi–xxhdpi devices)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "for (const d of ICON_DENSITIES) for (const f of",
+  "to": "for (const d of []) for (const f of",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "(no density keeps Capacitor's icon)"
+  ]
+ },
+ {
+  "id": "c4n-07",
+  "slice": "c4native",
+  "label": "C-4 icons: iOS loses the Dark / Tinted appearances (one Any icon only)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "appearances: [{ appearance: 'luminosity', value: look }]",
+  "to": "appearances: []",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "ICON-IOS: one 1024 icon per appearance"
+  ]
+ },
+ {
+  "id": "c4n-08",
+  "slice": "c4native",
+  "label": "C-4: the Apple privacy manifest is never placed in the App folder",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "    out.push({ rel: `${app}/PrivacyInfo.xcprivacy`, put:",
+  "to": "    if (0) out.push({ rel: `${app}/PrivacyInfo.xcprivacy`, put:",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "PRIVACY-IOS: the privacy manifest is placed"
+  ]
+ },
+ {
+  "id": "c4n-09",
+  "slice": "c4native",
+  "label": "C-4 icons: iOS keeps Capacitor's template AppIcon-512@2x.png",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "if (png) { out.push({ rel: `${ai}/AppIcon-512@2x.png`, remove: true }); for",
+  "to": "if (png) { for",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "ICON-IOS: the template icon is removed"
+  ]
+ },
+ {
+  "id": "c4n-10",
+  "slice": "c4native",
+  "label": "C-4 icons: a `replace` step never overwrites the template binary (Capacitor's icon stays at xxxhdpi)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "    if (st.replace) { if (cur === null || !same(cur, st.replace)) writes.push",
+  "to": "    if (st.replace) { if (cur === null) writes.push",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "ICON-ANDROID: xxxhdpi/ic_launcher.png = android-legacy-192.png"
+  ]
+ },
+ {
+  "id": "c4n-11",
+  "slice": "c4native",
+  "label": "C-4 splash: Android < 12's launch window keeps Capacitor's splash.png (the Celeste splash never placed)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "out.push({ rel: `${res}/drawable/splash.png`, replace: need('splash-2732.png') },",
+  "to": "out.push(",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "SPLASH-ANDROID: drawable/splash.png = the Celeste splash"
+  ]
+ },
+ {
+  "id": "c4n-12",
+  "slice": "c4native",
+  "label": "C-4 splash: the template's orientation × density splash.png copies are kept (they win over ours)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "for (const o of ['port', 'land']) for (const d of [...ICON_DENSITIES, 'xxxhdpi'])",
+  "to": "for (const o of []) for (const d of [...ICON_DENSITIES, 'xxxhdpi'])",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "SPLASH-ANDROID: the template's drawable-port-mdpi/splash.png is removed"
+  ]
+ },
+ {
+  "id": "c4n-13",
+  "slice": "c4native",
+  "label": "C-4 splash: no dark (Noche) splash for Android < 12",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": ", { rel: `${res}/drawable-night/splash.png`, put: need('splash-dark-2732.png') });",
+  "to": ");",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "SPLASH-ANDROID: drawable-night/splash.png = the Noche splash"
+  ]
+ },
+ {
+  "id": "c4n-14",
+  "slice": "c4native",
+  "label": "C-4 push: Android never creates its channels (every message lands in the default channel)",
+  "file": "../customer-app/capp-push.js",
+  "from": "      if (platform === 'android') for (const c of CHANNELS())",
+  "to": "      if (false) for (const c of CHANNELS())",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUSH-CHANNELS",
+   "../customer-app/capp-push.test.mjs"
+  ],
+  "kills_with": [
+   "PUSH-CHANNELS: Android gets exactly the two channels"
+  ]
+ },
+ {
+  "id": "c4n-15",
+  "slice": "c4native",
+  "label": "C-4 push: «promociones» gets the default importance (offers as loud as order updates)",
+  "file": "../customer-app/capp-push.js",
+  "from": "description: COPY.offersSub, importance: 2 }",
+  "to": "description: COPY.offersSub, importance: 3 }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUSH-CHANNELS",
+   "../customer-app/capp-push.test.mjs"
+  ],
+  "kills_with": [
+   "PUSH-CHANNELS: Android gets exactly the two channels"
+  ]
+ },
+ {
+  "id": "c4n-16",
+  "slice": "c4native",
+  "label": "C-4 push: the channels are made AFTER register() (a first message can land in the default channel)",
+  "file": "../customer-app/capp-push.js",
+  "from": "      if (platform === 'android') for (const c of CHANNELS()) { try { await plugin.createChannel(c); } catch (_) {} }\n      const token = await tokenOnce();",
+  "to": "      const token = await tokenOnce();\n      if (platform === 'android') for (const c of CHANNELS()) { try { await plugin.createChannel(c); } catch (_) {} }",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUSH-CHANNELS",
+   "../customer-app/capp-push.test.mjs"
+  ],
+  "kills_with": [
+   "PUSH-CHANNELS: the channels exist before register()"
+  ]
+ },
+ {
+  "id": "c4n-17",
+  "slice": "c4native",
+  "label": "C-4 push: a failing createChannel aborts the registration",
+  "file": "../customer-app/capp-push.js",
+  "from": "for (const c of CHANNELS()) { try { await plugin.createChannel(c); } catch (_) {} }\n      const token",
+  "to": "for (const c of CHANNELS()) { await plugin.createChannel(c); }\n      const token",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^PUSH-CHANNELS",
+   "../customer-app/capp-push.test.mjs"
+  ],
+  "kills_with": [
+   "PUSH-CHANNELS: a failing createChannel never blocks the registration"
+  ]
+ },
+ {
+  "id": "c4n-18",
+  "slice": "c4native",
+  "label": "C-4 (first Gradle build): a colour resource's comment carries «--» (aapt2 refuses the file)",
+  "file": "../customer-app-native/native-assets/android/res/values-night/colors.xml",
+  "from": "capp.css page-bg token (dark)",
+  "to": "capp.css --page-bg (dark)",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "no shipped XML comment contains «--»"
+  ]
+ },
+ {
+  "id": "c4n-19",
+  "slice": "c4native",
+  "label": "Codex #596 P2-1: push is put on the bridge whatever Firebase's state (no google-services.json ⇒ register() crashes natively)",
+  "file": "../customer-app-native/native-assets/android/java/MainActivity.java.tmpl",
+  "from": "getIdentifier(\"google_app_id\", \"string\", getPackageName()) != 0;",
+  "to": "getIdentifier(\"google_app_id\", \"string\", getPackageName()) >= 0;",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "PUSH-GATE: Firebase readiness"
+  ]
+ },
+ {
+  "id": "c4n-20",
+  "slice": "c4native",
+  "label": "Codex #596 P2-1: the unconfigured build keeps PushNotifications in the plugin list",
+  "file": "../customer-app-native/native-assets/android/java/MainActivity.java.tmpl",
+  "from": "if (a == null || !\"PushNotifications\".equals(a.name())) keep.add(c);",
+  "to": "keep.add(c);",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "PUSH-GATE: every loaded plugin kept EXCEPT"
+  ]
+ },
+ {
+  "id": "c4n-21",
+  "slice": "c4native",
+  "label": "Codex #596 P2-1: the plugin list is swapped after the bridge exists (super.load() first)",
+  "file": "../customer-app-native/native-assets/android/java/MainActivity.java.tmpl",
+  "from": "    protected void load() {\n        if (!firebaseReady()) {",
+  "to": "    protected void load() {\n        super.load();\n        if (!firebaseReady()) {",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "PUSH-GATE: MainActivity.load() swaps the plugin list BEFORE"
+  ]
+ },
+ {
+  "id": "c4n-22",
+  "slice": "c4native",
+  "label": "Codex #596 P2-2: FCM auto-init stays on (a configured flag-off launch mints a token)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "<meta-data android:name=\"firebase_messaging_auto_init_enabled\" android:value=\"false\" />\\n        ",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "AUTOINIT: FCM auto-init off"
+  ]
+ },
+ {
+  "id": "c4n-23",
+  "slice": "c4native",
+  "label": "Codex #596 P2-2: analytics collection left on",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "\\n        <meta-data android:name=\"firebase_analytics_collection_deactivated\" android:value=\"true\" />",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "AUTOINIT: analytics collection deactivated"
+  ]
+ },
+ {
+  "id": "c4n-24",
+  "slice": "c4native",
+  "label": "Codex #596 P3: the instrumented test keeps Capacitor's sample package",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "    out.push({ rel: 'android/app/src/androidTest/java/com/getcapacitor/myapp/ExampleInstrumentedTest.java', edit: patchExampleTest(appId), accept: [tpl('android/ExampleInstrumentedTest.java')] });\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "EXAMPLE-TEST: the instrumented test expects the bundle id"
+  ]
+ },
+ {
+  "id": "c4i-01",
+  "slice": "c4ios",
+  "label": "GoogleService-Info.plist not ignored",
+  "file": "../customer-app-native/.gitignore",
+  "from": "**/GoogleService-Info.plist\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-GIT: customer-app-native/.gitignore ignores both Firebase registrations"
+  ]
+ },
+ {
+  "id": "c4i-02",
+  "slice": "c4ios",
+  "label": "the bundle id rewrite differs from the CLI's (first occurrence only)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "pbx: pbx.replace(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+)/g,",
+  "to": "pbx: pbx.replace(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+)/,",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-CAP: project.pbxproj = the real CLI's"
+  ]
+ },
+ {
+  "id": "c4i-03",
+  "slice": "c4ios",
+  "label": "Firebase configured without its registration (launch crash)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "        if Bundle.main.path(forResource: \"GoogleService-Info\", ofType: \"plist\") != nil {\n",
+  "to": "        if true {\n",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-GATE: Firebase readiness = GoogleService-Info.plist is in the bundle"
+  ]
+ },
+ {
+  "id": "c4i-04",
+  "slice": "c4ios",
+  "label": "a registration calls Firebase when it is not configured",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "        guard firebaseReady else { NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications, object: PushGate.notConfigured); return }\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-FCM: not configured ⇒ registration FAILS closed"
+  ]
+ },
+ {
+  "id": "c4i-05",
+  "slice": "c4ios",
+  "label": "the raw APNs token posted (FCM cannot address it)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "                NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: token)\n",
+  "to": "                NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: deviceToken)\n",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-FCM: the FCM token (a String) is what the plugin receives"
+  ]
+ },
+ {
+  "id": "c4i-06",
+  "slice": "c4ios",
+  "label": "FCM auto-init left on (a token without register())",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "\\t<key>FirebaseMessagingAutoInitEnabled</key>\\n\\t<false/>",
+  "to": "\\t<key>FirebaseMessagingAutoInitEnabled</key>\\n\\t<true/>",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PLIST: FCM auto-init off"
+  ]
+ },
+ {
+  "id": "c4i-07",
+  "slice": "c4ios",
+  "label": "no background remote notifications",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "\\t\\t<string>remote-notification</string>",
+  "to": "\\t\\t<string>fetch</string>",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PLIST: UIBackgroundModes = remote-notification"
+  ]
+ },
+ {
+  "id": "c4i-08",
+  "slice": "c4ios",
+  "label": "the location key written with no owner copy",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "typeof strings.NSLocationWhenInUseUsageDescription === 'string' && strings.NSLocationWhenInUseUsageDescription.trim()",
+  "to": "true",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PLIST: the location string iff its copy is set"
+  ]
+ },
+ {
+  "id": "c4i-09",
+  "slice": "c4ios",
+  "label": "the themed bridge controller never compiled (latent C-4 bug)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "`${T4}504EC3081FED79650016851F /* AppDelegate.swift in Sources */,\\n${T4}${PX.tbvBuild} /* ThemedBridgeViewController.swift in Sources */,\\n`",
+  "to": "`${T4}504EC3081FED79650016851F /* AppDelegate.swift in Sources */,\\n`",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PBX: ThemedBridgeViewController.swift is compiled"
+  ]
+ },
+ {
+  "id": "c4i-10",
+  "slice": "c4ios",
+  "label": "the privacy manifest never bundled",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "`${T4}2FAD9763203C412B000D30F8 /* config.xml in Resources */,\\n${T4}${PX.privBuild} /* PrivacyInfo.xcprivacy in Resources */,\\n`",
+  "to": "`${T4}2FAD9763203C412B000D30F8 /* config.xml in Resources */,\\n`",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PBX: the privacy manifest is bundled"
+  ]
+ },
+ {
+  "id": "c4i-11",
+  "slice": "c4ios",
+  "label": "Firebase floats within a major (not exact)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "\\t\\t\\t\\tkind = exactVersion;",
+  "to": "\\t\\t\\t\\tkind = upToNextMajorVersion;",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PBX: firebase-ios-sdk pinned EXACTLY at 13.2.0"
+  ]
+ },
+ {
+  "id": "c4i-12",
+  "slice": "c4ios",
+  "label": "the push entitlement not wired",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "`${T4}CODE_SIGN_ENTITLEMENTS = App/App.entitlements;\\n${T4}CODE_SIGN_STYLE",
+  "to": "`${T4}CODE_SIGN_STYLE",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PBX: the entitlements in the App target's Debug AND Release"
+  ]
+ },
+ {
+  "id": "c4i-13",
+  "slice": "c4ios",
+  "label": "the registration copied unconditionally (missing-file build error)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "shellScript = \"if [ -f \\\\\"${SRCROOT}/App/GoogleService-Info.plist\\\\\" ]; then cp ",
+  "to": "shellScript = \"if true; then cp ",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-PBX: a Debug build without the registration succeeds"
+  ]
+ },
+ {
+  "id": "c4i-14",
+  "slice": "c4ios",
+  "label": "no aps-environment",
+  "file": "../customer-app-native/native-assets/ios/App/App.entitlements",
+  "from": "\t<key>aps-environment</key>\n\t<string>development</string>\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-ENT: App.entitlements declares aps-environment"
+  ]
+ },
+ {
+  "id": "c4i-15",
+  "slice": "c4ios",
+  "label": "the shell hard-codes android (the driver's bug, in the capp)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "      const platform = cap && typeof cap.getPlatform === 'function' ? cap.getPlatform() : null;\n",
+  "to": "      const platform = cap && typeof cap.getPlatform === 'function' ? 'android' : null;\n",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=PUSH-SHELL-IOS",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "PUSH-SHELL-IOS: the body says ios"
+  ]
+ },
+ {
+  "id": "c4i-16",
+  "slice": "c4ios",
+  "label": "a Release build without GoogleService-Info.plist is tolerated (ships without push)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "elif [ \\\\\"${CONFIGURATION}\\\\\" = \\\\\"Release\\\\\" ]; then",
+  "to": "elif false; then",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-RELEASE: a Release build WITHOUT GoogleService-Info.plist fails"
+  ]
+ },
+ {
+  "id": "c4i-17",
+  "slice": "c4ios",
+  "label": "the committed Package.swift points through a symlinked node_modules into another checkout",
+  "file": "../customer-app-native/ios/App/CapApp-SPM/Package.swift",
+  "from": "path: \"../../../node_modules/@capacitor/push-notifications\"",
+  "to": "path: \"../../../../../xpizza-capp-c4n/customer-app-native/node_modules/@capacitor/push-notifications\"",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COMMITTED: ios/App/CapApp-SPM/Package.swift = the real writers' bytes"
+  ]
+ },
+ {
+  "id": "c4i-18",
+  "slice": "c4ios",
+  "label": "a hand edit to the committed Info.plist (FCM auto-init turned on) drifts from what apply writes",
+  "file": "../customer-app-native/ios/App/App/Info.plist",
+  "from": "<key>FirebaseMessagingAutoInitEnabled</key>\n\t<false/>",
+  "to": "<key>FirebaseMessagingAutoInitEnabled</key>\n\t<true/>",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COMMITTED: ios/App/App/Info.plist = the real writers' bytes"
+  ]
+ },
+ {
+  "id": "c4i-19",
+  "slice": "c4ios",
+  "label": "the location sentence drifts from the owner's exact copy (12-09)",
+  "file": "../customer-app-native/native-assets/ios/usage-strings.json",
+  "from": "\"Usamos tu ubicación para marcar dónde entregamos tu pedido.\"",
+  "to": "\"Usamos tu ubicación para entregar tu pedido.\"",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-O8: the location sentence is the owner's exact copy (12-09)"
+  ]
+ },
+ {
+  "id": "c4i-20",
+  "slice": "c4ios",
+  "label": "the committed Info.plist loses the owner's location sentence",
+  "file": "../customer-app-native/ios/App/App/Info.plist",
+  "from": "\t<key>NSLocationWhenInUseUsageDescription</key>\n\t<string>Usamos tu ubicación para marcar dónde entregamos tu pedido.</string>\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-O8: the committed Info.plist carries it"
+  ]
+ },
+ {
+  "id": "brandlit-native-01",
+  "slice": "brandlit-native",
+  "label": "asm18 2e: a vendored native format (.swift) is no longer scanned",
+  "file": "tools/brand-census.js",
+  "from": "  { re: /\\.(java|swift|pbxproj)$/, name: 'native-text', fn: (src, file) => collectWholeText(src, file, DECODE.code) },",
+  "to": "  { re: /\\.(java|pbxproj)$/, name: 'native-text', fn: (src, file) => collectWholeText(src, file, DECODE.code) },",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "inside a Swift \"\"\" string: the file is unscanned"
+  ]
+ },
+ {
+  "id": "brandlit-native-02",
+  "slice": "brandlit-native",
+  "label": "Codex #786: the decoded pass is dropped (an escaped literal goes unseen)",
+  "file": "tools/brand-census.js",
+  "from": "  for (const t of dec === src ? [src] : [src, dec]) {",
+  "to": "  for (const t of [src]) {",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "BYPASS: «a Swift unicode escape"
+  ]
+ },
+ {
+  "id": "brandlit-native-04",
+  "slice": "brandlit-native",
+  "label": "Codex #786: the XML family loses the line pass (a <style> item goes unseen)",
+  "file": "tools/brand-census.js",
+  "from": "  return { occ: h.occ.concat(t.occ),",
+  "to": "  return { occ: h.occ,",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "BYPASS: «a name split over three lines inside an Android <style> item"
+  ]
+ },
+ {
+  "id": "brandlit-native-07",
+  "slice": "brandlit-native",
+  "label": "Codex #787: zero tolerance dropped (a baseline entry allows a native hit)",
+  "file": "tools/brand-literal-guard.js",
+  "from": "const allowed = C.NATIVE_RE.test(e.file) ? 0 : (b ? b.count : 0);",
+  "to": "const allowed = (b ? b.count : 0);",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "ZERO TOLERANCE: «a name split over three lines inside a Swift"
+  ]
+ },
+ {
+  "id": "brandlit-native-08",
+  "slice": "brandlit-native",
+  "label": "Codex #787: the whole-file pass dropped (a 3-line split goes unseen)",
+  "file": "tools/brand-census.js",
+  "from": "  { re: /\\.(java|swift|pbxproj)$/, name: 'native-text', fn: (src, file) => collectWholeText(src, file, DECODE.code) },",
+  "to": "  { re: /\\.(java|swift|pbxproj)$/, name: 'native-text', fn: () => ({ occ: [], unresolved: [], errors: [] }) },",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "BYPASS: «a name split over three lines inside a Swift"
+  ]
+ },
+ {
+  "id": "brandlit-native-09",
+  "slice": "brandlit-native",
+  "label": "Codex #788: the whole native text is windowed BEFORE the infra mask (a window edge cuts the project id)",
+  "file": "tools/brand-census.js",
+  "from": "      const flat = maskInfra(String(o.value), infra).masked; const out = []; const seen = new Set();",
+  "to": "      const flat = String(o.value); const out = []; const seen = new Set();",
+  "command": [
+   "node",
+   "tools/brand-literal.guard.test.js"
+  ],
+  "kills_with": [
+   "an infra name across a window edge"
   ]
  },
  {
