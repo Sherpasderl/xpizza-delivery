@@ -1,0 +1,70 @@
+'use strict';
+// PLAN-anuncio-ledger r5 §4 (build step 4b) — the Anuncio ops through the REAL seal: the booking by the real recorder, the op by the real
+// producer, the week by the real nightly + seal (test/_anuncio-ledger-world.js), the bundle read back as STORED. Run: node ledger/anuncio-seal.test.js
+//   SA-CHARGE   a posted charge (recognized at W1's end, recorded after W1's seal) is stated by INCLUSION in the next seal (W2):
+//               component anuncio = −gross, the obligation moves by −gross, the checkpoint carries fiscal_key + the signed fiscal net / ISV,
+//               the application names the booking; the bundle is an SDK fixed point; W3 never restates it
+//   SA-ZERO     a zero kind (the merit comp) is listed ONCE (an application with no delta, a checkpoint with no comp), never again; no money
+const assert = require('assert');
+const AM = require('../marketing/anuncio-model');
+const DL = require('../driver-ledger/ledger-core');
+const PW = require('../test/_payouts-world');
+const SR = require('./seal-run');
+const PR = require('./anuncio-producer');
+const { idOf } = require('./projector');
+const { rtdb } = require('../test/_rtdb-serialize');
+const { bookedWorld, RID } = require('../test/_anuncio-ledger-world');
+const { at } = require('../test/_anuncio-world');
+
+let n = 0; const fails = [];
+async function cell(label, fn) { try { await fn(); console.log(`  ✓ ${++n} ${label}`); } catch (e) { fails.push(label); console.log(`  ✗ ${label}: ${e.message}`); } }
+const { H, PAYEE } = PW;
+const T0 = at('2026-12-02', 12); const W1 = 'W2026-12-07'; const W2 = DL.nextWeek(W1); const W3 = DL.nextWeek(W2);
+const E1 = AM.weekBounds(W1).end; const E2 = DL.weekBounds(W2).end; const E3 = DL.weekBounds(W3).end;
+const ID = (c) => `b_${c.repeat(12)}`;
+const bundleOf = (db, week) => { const e = db.getAt(`${SR.ROOT}/payees/${PAYEE}/chain/${week}`); return e ? db.getAt(`${SR.ROOT}/bundle/${PAYEE}/${week}/${e.build_id}`) : null; };
+async function sealWeek(w, week, end, { nightly = true } = {}) {
+  if (nightly) await PW.nightly(w.db, w.c, end);
+  const s = await PW.seal(w.db, w.c, week, end + 5 * H);
+  assert.strictEqual(s.outcome, 'committed', `premise: ${week} sealed by the real seal ${JSON.stringify(s)}`);
+  return bundleOf(w.db, week);
+}
+// at: the producer's run (and so the op's recorded_at, the db's clock) — default 6 h after W1 closed
+async function posted({ free = false, id, at: t = E1 + 6 * H } = {}) {
+  const w = await bookedWorld({ week: W1, id, bookAt: T0, free });
+  w.c.t = t;
+  const r = await PR.runAnuncioProducer({ db: w.db, now: () => t, invocationId: 'inv-1' });
+  assert.deepStrictEqual(r.weeks, [{ week: W1, result: 'posted' }], `premise: posted by the real producer ${JSON.stringify(r)}`);
+  return w;
+}
+
+(async () => {
+  await cell('SA-CHARGE: stated by inclusion in the next seal — anuncio −gross, the obligation, the fiscal checkpoint; never restated', async () => {
+    const w = await posted({ id: ID('p') });
+    const opId = idOf('anuncio_charge', ID('p'));
+    const b2 = await sealWeek(w, W2, E2);
+    assert.deepStrictEqual(b2.applications && b2.applications[opId], { rid: RID, src: 'o', family: 'anuncio_charge', delta: { anuncio: -45000 }, anuncio: { kind: 'charge', week: W1, booking_id: ID('p') } }, `🔴 SA-CHARGE: the application ${JSON.stringify(b2.applications)}`);   // kills_with: sa-not-payee-level
+    assert.strictEqual(b2.obligation_cents, -45000, '🔴 SA-CHARGE: the obligation moves by −gross (no orders in W2)');   // kills_with: sa-anuncio-not-rp
+    assert.deepStrictEqual(b2.ckpt_after[opId], { payee_id: PAYEE, src: 'o', comp: { anuncio: -45000 }, fiscal_key: `anuncio:${ID('p')}`, fiscal: { net: 39130, isv: 5870 }, through_week: W2 }, `🔴 SA-CHARGE: the checkpoint ${JSON.stringify(b2.ckpt_after[opId])}`);   // kills_with: sa-no-fiscal
+    assert.deepStrictEqual(rtdb(b2), b2, 'the bundle is an SDK fixed point');
+    const b3 = await sealWeek(w, W3, E3);
+    assert.strictEqual((b3.applications || {})[opId], undefined, '🔴 SA-CHARGE: W3 never restates it');
+  });
+  await cell('SA-ZERO: a zero kind is listed ONCE (no delta, no comp) — also when the next seal\'s 10-min overlap re-discovers it; no money', async () => {
+    // recorded 5 min before W2's seal ⇒ inside W3's overlap window [W2.sealed_at − 10 min, …): the next seal SEES it again
+    const w0 = await bookedWorld({ week: W1, id: ID('c'), bookAt: T0, free: true });
+    await PW.nightly(w0.db, w0.c, E2);
+    w0.c.t = E2 + 5 * H - 5 * 60000;
+    const r0 = await PR.runAnuncioProducer({ db: w0.db, now: () => w0.c.t, invocationId: 'inv-1' });
+    assert.deepStrictEqual(r0.weeks[0], { week: W1, result: 'posted' }, `premise: posted ${JSON.stringify(r0)}`);   // W2 is closed too (no slot ⇒ none)
+    const w = w0;
+    const opId = idOf('anuncio_charge', ID('c'));
+    const b2 = await sealWeek(w, W2, E2, { nightly: false });
+    assert.deepStrictEqual([b2.applications && b2.applications[opId], b2.ckpt_after && b2.ckpt_after[opId], b2.obligation_cents],
+      [{ rid: RID, src: 'o', family: 'anuncio_charge', anuncio: { kind: 'zero_comp', week: W1, booking_id: ID('c') } }, { payee_id: PAYEE, src: 'o', through_week: W2 }, 0], `🔴 SA-ZERO: listed once ${JSON.stringify(b2)}`.slice(0, 600));   // kills_with: sa-zero-not-listed
+    const b3 = await sealWeek(w, W3, E3);
+    assert.strictEqual((b3.applications || {})[opId], undefined, '🔴 SA-ZERO: never listed again');   // kills_with: sa-zero-relisted
+  });
+  if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
+  console.log(`anuncio-seal: OK (${n})`);
+})().catch((e) => { console.error(e); process.exit(1); });

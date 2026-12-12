@@ -19053,7 +19053,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#eligibilityOf#restaurant_id#0",
-   "line": 120,
+   "line": 137,
    "kind": "member",
    "facts": [
     "BRAND"
@@ -19063,7 +19063,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#eligibilityOf#status#0",
-   "line": 124,
+   "line": 141,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -19076,7 +19076,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#eligibilityOf#status#1",
-   "line": 125,
+   "line": 142,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -19089,7 +19089,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#eligibilityOf#status#2",
-   "line": 128,
+   "line": 145,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -19102,7 +19102,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#eligibilityOf#payment_method#0",
-   "line": 130,
+   "line": 147,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -19115,7 +19115,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#eligibilityOf#payment_method#1",
-   "line": 131,
+   "line": 148,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -19128,7 +19128,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#apply#order_id#0",
-   "line": 163,
+   "line": 182,
    "kind": "member",
    "facts": [
     "NUM"
@@ -19138,7 +19138,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#apply#order_id#1",
-   "line": 163,
+   "line": 182,
    "kind": "member",
    "facts": [
     "NUM"
@@ -19148,7 +19148,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#planStatement#order_id#0",
-   "line": 187,
+   "line": 206,
    "kind": "member",
    "facts": [
     "NUM"
@@ -19158,7 +19158,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#planStatement#status#0",
-   "line": 196,
+   "line": 215,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -19171,7 +19171,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#planStatement>anon#order_id#0",
-   "line": 210,
+   "line": 230,
    "kind": "member",
    "facts": [
     "NUM"
@@ -19181,7 +19181,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#saleOf#payment_method#0",
-   "line": 254,
+   "line": 274,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -19194,7 +19194,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#saleOf#payment_method#1",
-   "line": 254,
+   "line": 274,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -19207,7 +19207,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#statedOf#order_id#0",
-   "line": 271,
+   "line": 291,
    "kind": "member",
    "facts": [
     "NUM"
@@ -19217,7 +19217,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#planManifest#order_id#0",
-   "line": 299,
+   "line": 319,
    "kind": "member",
    "facts": [
     "NUM"
@@ -19227,7 +19227,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#planManifest#order_id#1",
-   "line": 302,
+   "line": 322,
    "kind": "member",
    "facts": [
     "NUM"
@@ -19237,7 +19237,7 @@
   },
   {
    "id": "xpizza-functions/ledger/seal-core.js#planManifest#order_id#2",
-   "line": 304,
+   "line": 324,
    "kind": "member",
    "facts": [
     "NUM"
@@ -64890,7 +64890,7 @@
    "file": "xpizza-functions/ledger/seal-core.js",
    "fn": "planStatement",
    "base": "orders",
-   "line": 167,
+   "line": 186,
    "how": "spread",
    "rule": "server:payouts"
   },
@@ -64898,7 +64898,7 @@
    "file": "xpizza-functions/ledger/seal-core.js",
    "fn": "replayChain",
    "base": "orderPayee",
-   "line": 416,
+   "line": 436,
    "how": "computed",
    "rule": "server:payouts"
   },
@@ -69404,12 +69404,12 @@
   },
   {
    "key": "xpizza-functions/ledger/seal-core.js:daysOf>anon:new Date()",
-   "line": 90,
+   "line": 107,
    "class": "display"
   },
   {
    "key": "xpizza-functions/ledger/seal-core.js:hnDay:new Date()",
-   "line": 250,
+   "line": 270,
    "class": "display"
   },
   {
@@ -72029,7 +72029,7 @@
    "file": "xpizza-functions/ledger/seal-core.js",
    "fn": "buildBundle",
    "how": "write-above-orders",
-   "line": 237,
+   "line": 257,
    "detail": "orders: Object.fromEntries(Object.entries(orders || {}).map(([oid, h]) => { const l = al",
    "resolved": []
   },
@@ -72037,7 +72037,7 @@
    "file": "xpizza-functions/ledger/seal-core.js",
    "fn": "buildBundle",
    "how": "write-above-orders",
-   "line": 237,
+   "line": 257,
    "detail": "orders: plan.orders",
    "resolved": []
   },

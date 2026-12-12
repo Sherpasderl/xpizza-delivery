@@ -20,7 +20,7 @@ const PR = require('./anuncio-producer');
 const OPS = require('./ops');
 const { idOf } = require('./projector');
 const { rtdb } = require('../test/_rtdb-serialize');
-const { setSwitch, ledgerWorld, book, RID } = require('../test/_anuncio-ledger-world');
+const { ledgerWorld, bookedWorld, book, RID } = require('../test/_anuncio-ledger-world');
 const { at } = require('../test/_anuncio-world');
 const { COMP } = require('../test/_anuncio-free-world');
 
@@ -34,14 +34,7 @@ const RUN = E1 + 6 * H;   // after W1 closed (and after the world's seal of W1)
 const run = (db, t = RUN, inv = 'inv-1') => PR.runAnuncioProducer({ db, now: () => t, invocationId: inv });
 const alerts = (db) => Object.keys(db.getAt('dispatcher_alerts') || {}).filter((k) => k.startsWith('anuncio_'));
 
-async function paid({ map, atTx, onTx, free = false } = {}) {
-  const w = await ledgerWorld({ map, atTx, onTx });
-  await setSwitch(w.adb, true, S1 - 24 * H);
-  const r = await book(w.adb, { week: W1, booking_id: ID('p'), ...(free ? { free: true } : {}) }, T0);
-  assert.strictEqual(r.status, 200, `premise: the booking ${JSON.stringify(r.body)}`);
-  w.carry(); w.db.setAt(PR.CURSOR, { week: W1 });   // the go-live step's cursor
-  return w;
-}
+const paid = (o = {}) => bookedWorld({ week: W1, id: ID('p'), bookAt: T0, ...o });   // the go-live step's cursor at W1
 
 (async () => {
   await cell('PR-CHARGE: decision charge + publication posted + the charge op (from the committed records) + the item closed; the cursor moves one week', async () => {

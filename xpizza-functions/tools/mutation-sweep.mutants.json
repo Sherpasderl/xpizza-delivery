@@ -57471,5 +57471,70 @@
    "ledger/anuncio-producer.test.js"
   ],
   "kills_with": "🔴 PR-POST-CRASH: closed"
+ },
+ {
+  "id": "sa-not-payee-level",
+  "slice": "anuncio-seal",
+  "label": "the Anuncio families are not payee-level",
+  "file": "ledger/seal-core.js",
+  "from": "const PAYEE_LEVEL = new Set(['opening', 'adjustment', ...ANUNCIO_FAMILIES]);",
+  "to": "const PAYEE_LEVEL = new Set(['opening', 'adjustment']);",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-CHARGE: the application"
+ },
+ {
+  "id": "sa-anuncio-not-rp",
+  "slice": "anuncio-seal",
+  "label": "the anuncio component is outside the obligation",
+  "file": "ledger/seal-core.js",
+  "from": "const RP_COMPS = ['food', 'commission', 'isv', 'fee', 'offer_credit', 'dispute_credit', 'other', 'anuncio'];   // anuncio: PLAN-anuncio-ledger r5 §4\nconst INFO_COMPS = ['delivery', 'tip'];",
+  "to": "const RP_COMPS = ['food', 'commission', 'isv', 'fee', 'offer_credit', 'dispute_credit', 'other'];\nconst INFO_COMPS = ['delivery', 'tip', 'anuncio'];",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-CHARGE: the obligation"
+ },
+ {
+  "id": "sa-no-fiscal",
+  "slice": "anuncio-seal",
+  "label": "the checkpoint drops the fiscal key",
+  "file": "ledger/seal-core.js",
+  "from": "...(extra && extra.ckpt ? extra.ckpt : {}), through_week: week };",
+  "to": "through_week: week };",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-CHARGE: the checkpoint"
+ },
+ {
+  "id": "sa-zero-not-listed",
+  "slice": "anuncio-seal",
+  "label": "a zero kind is never listed",
+  "file": "ledger/seal-core.js",
+  "from": "    if (empty(d) && !(extra && extra.listOnce && !prev)) return true;",
+  "to": "    if (empty(d)) return true;",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-ZERO: listed once"
+ },
+ {
+  "id": "sa-zero-relisted",
+  "slice": "anuncio-seal",
+  "label": "a zero kind is listed every week",
+  "file": "ledger/seal-core.js",
+  "from": "    if (empty(d) && !(extra && extra.listOnce && !prev)) return true;",
+  "to": "    if (empty(d) && !(extra && extra.listOnce)) return true;",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-ZERO: never listed again"
  }
 ]

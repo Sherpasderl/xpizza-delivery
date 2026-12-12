@@ -26,7 +26,7 @@ const { stored } = require('./rtdb-stored');   // S11 C2 (r3 §2): the bundle di
 const OVERLAP_MS = 10 * 60000;          // r8 §2: the seal window starts 10 min before the previous seal (deltas make it harmless)
 const CARRY_ALERT_AFTER = 2;            // r7 §2: carried longer than 2 statements ⇒ alert
 const LEASE_MS = 9 * 60000;             // ≥ payoutSealRun's timeoutSeconds (540 s): a lease outlives its invocation
-const RP_COMPS = ['food', 'commission', 'isv', 'fee', 'offer_credit', 'dispute_credit', 'other'];
+const RP_COMPS = ['food', 'commission', 'isv', 'fee', 'offer_credit', 'dispute_credit', 'other', 'anuncio'];   // anuncio: PLAN-anuncio-ledger r5 §4
 const INFO_COMPS = ['delivery', 'tip'];
 const COMPS = [...RP_COMPS, ...INFO_COMPS];
 const CARRY = Object.freeze({   // the ONE reason an order is carried (its «Semana en revisión» line)
@@ -37,7 +37,10 @@ const CARRY = Object.freeze({   // the ONE reason an order is carried (its «Sem
 const SALE_FAMILIES = new Set(['collection', 'reversal', 'cash_collection', 'card_door_receipt']);   // their restaurant_payable = the food
 const COMMISSION_FAMILIES = new Set(['commission', 'commission_reversal']);
 const INCLUSION_FAMILIES = new Set(['dispute_credit']);           // r3 R8: stated by inclusion, whatever recognized_at
-const PAYEE_LEVEL = new Set(['opening', 'adjustment']);           // r9: applied directly (no order); every other payee-scope family is not a statement input
+// r9: applied directly (no order); every other payee-scope family is not a statement input. PLAN-anuncio-ledger r5 §4: the Anuncio charge
+// (a charge, or a zero kind LISTED ONCE) and its refund are payee-level too, stated by inclusion
+const ANUNCIO_FAMILIES = new Set(['anuncio_charge', 'anuncio_refund']);
+const PAYEE_LEVEL = new Set(['opening', 'adjustment', ...ANUNCIO_FAMILIES]);
 const FULFILLED = new Set(['delivered', 'completed']);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const int = (x) => Number.isSafeInteger(x);
@@ -57,6 +60,10 @@ function compsOf(j) {
   else if (SALE_FAMILIES.has(j.family)) c.food = rp;
   else if (j.family === 'bac_settlement') c.fee = rp;   // S4: Dr restaurant_payable = the restaurant's food share of the fee (rule 18)
   else if (j.family === 'dispute_credit') c.dispute_credit = rp;
+  else if (ANUNCIO_FAMILIES.has(j.family)) {   // −gross for a charge, +gross for a refund; |anuncio| = net + ISV from the lines (nothing added on top)
+    if (-rp !== net(j.lines, 'anuncio_revenue') + net(j.lines, 'isv_payable')) throw new Error(`seal: ${j.family} does not split into net + ISV`);
+    c.anuncio = rp;
+  }
   else c.other = rp;   // manual refund, chargeback, adjustment, opening, …
   c.delivery = net(j.lines, 'delivery_revenue'); c.tip = net(j.lines, 'tip_liability');
   return clean(c);
@@ -66,6 +73,16 @@ const minus = (a, b) => clean(Object.fromEntries(COMPS.map((k) => [k, (a[k] || 0
 const plus = (a, b) => clean(Object.fromEntries(COMPS.map((k) => [k, (a[k] || 0) + ((b && b[k]) || 0)])));
 const rpOf = (c) => RP_COMPS.reduce((s, k) => s + (c[k] || 0), 0);
 const empty = (c) => !Object.keys(c).length;
+
+// an Anuncio op's statement line { kind, week, booking_id } + its checkpoint extras: fiscal_key + the SIGNED fiscal { net, isv } (+ charge,
+// − refund) only when it carries money (r5 §6: the factura / NC key); the zero kinds are listed once (listOnce), the charge family only
+function anuncioMeta(op) {
+  const d = isObj(op.detail) ? op.detail : {};
+  const line = { kind: d.kind, week: d.week, booking_id: d.booking_id };
+  const sign = op.family === 'anuncio_refund' ? -1 : 1;
+  const ckpt = int(d.gross_cents) && d.gross_cents > 0 ? { fiscal_key: `anuncio:${d.booking_id}`, fiscal: { net: sign * d.net_cents, isv: sign * d.isv_cents } } : null;
+  return { line, extra: { listOnce: op.family === 'anuncio_charge', ckpt } };
+}
 
 // ── windows and readiness ───────────────────────────────────────────────────────────────────────────────────────────────────────
 // r8 §2: [prev.sealed_at − 10 min, sealed_at); at cutover (no committed predecessor) from live_from
@@ -154,13 +171,15 @@ function planStatement(inp) {
     if (anomaly) alerts.push({ type: 'payout_anomaly', order_id: oid, reason: detail });   // at once (create-once by order in the shell)
     else if (count > CARRY_ALERT_AFTER) alerts.push({ type: 'payout_carried', order_id: oid, reason, count });
   };
-  const apply = (jid, j, comp, meta) => {
+  // extra (PLAN-anuncio-ledger r5 §4, Anuncio ops only): listOnce ⇒ an EMPTY delta is still applied once (the zero kinds: an application with
+  // no delta + its checkpoint, so it is listed in exactly one statement); ckpt ⇒ extra checkpoint fields (fiscal_key + the signed fiscal)
+  const apply = (jid, j, comp, meta, extra = null) => {
     const prev = ckpt[jid];
     if (prev && prev.payee_id !== payee) return false;   // a journal frozen to another payee: never restated (checkpoint_conflict)
     const d = minus(comp, prev && prev.comp);
-    if (empty(d)) return true;
-    applications[jid] = { ...meta, family: j.family, delta: d };
-    ckptAfter[jid] = { payee_id: payee, src: meta.src, ...(meta.order_id ? { order_id: meta.order_id } : {}), ...(empty(comp) ? {} : { comp }), through_week: week };
+    if (empty(d) && !(extra && extra.listOnce && !prev)) return true;
+    applications[jid] = { ...meta, family: j.family, ...(empty(d) ? {} : { delta: d }) };
+    ckptAfter[jid] = { payee_id: payee, src: meta.src, ...(meta.order_id ? { order_id: meta.order_id } : {}), ...(empty(comp) ? {} : { comp }), ...(extra && extra.ckpt ? extra.ckpt : {}), through_week: week };
     return true;
   };
   const seen = new Set();
@@ -199,7 +218,8 @@ function planStatement(inp) {
   for (const [id, op] of Object.entries(payeeOps).sort(([a], [b]) => (a < b ? -1 : 1))) {
     if (!isObj(op) || !PAYEE_LEVEL.has(op.family) || op.payee_id !== payee || !(int(op.recorded_at) && op.recorded_at < cut)) continue;
     if (!ckpt[id] && !(int(op.recognized_at) && op.recognized_at >= liveFrom)) { preLive.push(id); continue; }   // a payee-level op: recognized ≥ live_from alone
-    if (!apply(id, op, compsOf(op), { rid: op.rid, src: 'o' })) alerts.push({ type: 'payout_checkpoint_conflict', op_id: id });
+    const an = ANUNCIO_FAMILIES.has(op.family) ? anuncioMeta(op) : null;
+    if (!apply(id, op, compsOf(op), { rid: op.rid, src: 'o', ...(an ? { anuncio: an.line } : {}) }, an && an.extra)) alerts.push({ type: 'payout_checkpoint_conflict', op_id: id });
   }
   // the statement: branch line groups (r2 §1.2) + totals; the obligation = the restaurant_payable movement of this statement
   const branches = {}; let totals = {};
