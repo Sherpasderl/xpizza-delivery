@@ -107,7 +107,7 @@ test('F1 drawn EXACT: title, branch pill + month line, hero, the objectives head
   assert.deepEqual(rows.map((r) => raw(one(r, 'mr-ol'))), ['Pedidos en el mesPedidos completados por Sherpa', 'CalificaciónCuenta desde 10 calificaciones',
     'Aceptación de pedidosDesde que entra hasta que lo aceptás', 'Horas en pausaCon la sucursal en horario de apertura']);
   assert.deepEqual(rows.map((r) => raw(one(r, 'mr-ov'))), ['41pedidos', '4.612 calificaciones', '9 de 10 en 6 minmediana 1.4 min', '1 hen pausa']);
-  assert.deepEqual(rows.map((r) => raw(one(r, 'mr-om'))), ['Meta: 30 o más', 'Meta: 4.5 o más', 'Meta: 9 de 10 en 5 minmediana 2 min o menos', 'Meta: 2 h o menos']);
+  assert.deepEqual(rows.map((r) => raw(one(r, 'mr-om'))), ['Meta: 30 o más', 'Meta: 4.5 o más', 'Meta: 9 de 10 en\u00a05\u00a0minmediana 2\u00a0min o\u00a0menos', 'Meta: 2\u00a0h o\u00a0menos']);
   assert.deepEqual(rows.map((r) => [txt(r, 'mr-st'), one(r, 'mr-sdot') ? one(r, 'mr-sdot')._class : null]),
     [['Cumplido', 'mr-sdot mr-mint'], ['Cumplido', 'mr-sdot mr-mint'], ['Pendiente', 'mr-sdot mr-pend'], ['Cumplido', 'mr-sdot mr-mint']]);
   const st = one(v, 'mr-step');
@@ -172,7 +172,7 @@ test('F10 / F10b the levels page: crumb, marks, the server\'s matrix (Q1: Recome
   assert.equal(raw(one(v, 'mr-fine')), 'Tu nivel se revisa cada noche; si se corrige un dato del mes, tu nivel se actualiza.');
   cls(v, 'mr-tog')[1].click(); await settle(5);
   const t = raw(one(p.main(), 'mr-lvt'));
-  for (const w of ['Sin mínimo', '4.2 o más', '9 de 10 en 10 min', 'mediana 2 min o menos', 'Con la sucursal abierta']) assert.ok(t.includes(w), w);
+  for (const w of ['Sin mínimo', '4.2 o más', '9 de 10 en\u00a010\u00a0min', 'mediana 2\u00a0min o\u00a0menos', 'Con la sucursal abierta']) assert.ok(t.includes(w), w);
   assert.equal(raw(one(p.main(), 'mr-fine')), `Con menos de 10 calificaciones podés llegar a Recomendado, pero no a Favorito Sherpa. Todo se calcula el${NB}1${NB}de cada mes, hora de${NB}Honduras.`);
   one(p.main(), 'mr-crumb').click(); await settle(5);
   assert.equal(cls(p.main(), 'mr-obj').length, 4, 'back on «Tu nivel»');

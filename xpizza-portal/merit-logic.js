@@ -77,8 +77,8 @@ function valueOf(o, min) {
 function metaOf(id, tg) {
   if (id === 'orders') return { main: `${tg} o más` };
   if (id === 'rating') return { main: `${one(tg)} o más` };
-  if (id === 'accept') return { main: `9 de 10 en ${minutes(tg.p90_s)} min`, ...(Number.isFinite(tg.median_s) ? { sub: `mediana ${minutes(tg.median_s)} min o menos` } : {}) };
-  return { main: `${hours(tg)} h o menos` };
+  if (id === 'accept') return { main: `9 de 10 en${NB}${minutes(tg.p90_s)}${NB}min`, ...(Number.isFinite(tg.median_s) ? { sub: `mediana ${minutes(tg.median_s)}${NB}min o${NB}menos` } : {}) };   // the mockup's metaOf NBs (16b)
+  return { main: `${hours(tg)}${NB}h o${NB}menos` };
 }
 const STATE = { met: ['mint', 'Cumplido'], pending: ['pend', 'Pendiente'] };
 const targetOk = (o) => (o.id === 'accept' ? !!o.target && Number.isFinite(o.target.p90_s) : Number.isFinite(o.target));

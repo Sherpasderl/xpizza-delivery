@@ -35,8 +35,8 @@ test('F1 «Recomendado»: the head, the right figure, the objectives title, and 
   assert.deepEqual(m.rows.map(rowText), [
     ['Pedidos en el mes', 'Pedidos completados por Sherpa', '41', 'pedidos', '30 o más', null, 'Cumplido'],
     ['Calificación', 'Cuenta desde 10 calificaciones', '4.6', '12 calificaciones', '4.5 o más', null, 'Cumplido'],
-    ['Aceptación de pedidos', 'Desde que entra hasta que lo aceptás', '9 de 10 en 6 min', 'mediana 1.4 min', '9 de 10 en 5 min', 'mediana 2 min o menos', 'Pendiente'],
-    ['Horas en pausa', 'Con la sucursal en horario de apertura', '1 h', 'en pausa', '2 h o menos', null, 'Cumplido']]);
+    ['Aceptación de pedidos', 'Desde que entra hasta que lo aceptás', '9 de 10 en 6 min', 'mediana 1.4 min', '9 de 10 en~5~min', 'mediana 2~min o~menos', 'Pendiente'],
+    ['Horas en pausa', 'Con la sucursal en horario de apertura', '1 h', 'en pausa', '2~h o~menos', null, 'Cumplido']]);
   assert.deepEqual(m.rows.map((r) => r.dot), ['mint', 'mint', 'pend', 'mint']);
   assert.deepEqual(m.step, { kind: 'objective', id: 'accept', lead: 'Aceptá cada pedido en menos de ', strong: '5~minutos', tail: '. Hoy 9 de 10 entran en 6. Es lo único que te separa de Favorito Sherpa el 1~de~enero.' });
   assert.equal(m.levelsLink, true);
@@ -55,8 +55,8 @@ test('F3 «Estándar»: toward Recomendado; two pending ⇒ the accept step WITH
       { id: 'accept', value: 840, secondary: 150, target: { p90_s: 600 }, status: 'pending' }, { id: 'paused', value: 1800, target: 14400, status: 'met' }] });
   const m = M.model(b);
   assert.deepEqual([m.hero.name, m.hero.label, m.hero.figure, m.headMeta], ['Estándar', 'Para llegar a Recomendado el 1~de~enero', '2 de 4', 'Meta Recomendado']);
-  assert.deepEqual(m.rows.map(rowText)[2], ['Aceptación de pedidos', 'Desde que entra hasta que lo aceptás', '9 de 10 en 14 min', 'mediana 2.5 min', '9 de 10 en 10 min', null, 'Pendiente']);
-  assert.deepEqual(m.rows.map(rowText)[3].slice(2, 5), ['0.5 h', 'en pausa', '4 h o menos']);
+  assert.deepEqual(m.rows.map(rowText)[2], ['Aceptación de pedidos', 'Desde que entra hasta que lo aceptás', '9 de 10 en 14 min', 'mediana 2.5 min', '9 de 10 en~10~min', null, 'Pendiente']);
+  assert.deepEqual(m.rows.map(rowText)[3].slice(2, 5), ['0.5 h', 'en pausa', '4~h o~menos']);
   assert.equal(m.step.tail, '. Hoy 9 de 10 entran en 14.');
   assert.equal(m.step.strong, '10~minutos');
 });
@@ -139,8 +139,8 @@ test('F10 / F10b the levels page: the marks, the benefits matrix from the server
   assert.deepEqual(L.objectives.map((o) => [o.label, o.cells.map((c) => [c.main, c.sub || null])]), [
     ['Pedidos en el mes', [['Sin mínimo', null], ['30 o más', null], ['30 o más', null]]],
     ['Calificación', [['—', null], ['4.2 o más', null], ['4.5 o más', null]]],
-    ['Aceptación de pedidos', [['—', null], ['9 de 10 en 10 min', null], ['9 de 10 en 5 min', 'mediana 2 min o menos']]],
-    ['Horas en pausa', [['—', null], ['4 h o menos', null], ['2 h o menos', null]]]]);
+    ['Aceptación de pedidos', [['—', null], ['9 de 10 en~10~min', null], ['9 de 10 en~5~min', 'mediana 2~min o~menos']]],
+    ['Horas en pausa', [['—', null], ['4~h o~menos', null], ['2~h o~menos', null]]]]);
   assert.equal(L.objectives[3].sub, 'Con la sucursal abierta', 'the levels page says «abierta» (approved F10b)');
   assert.deepEqual([L.fineBen, L.fineObj], ['Tu nivel se revisa cada noche; si se corrige un dato del mes, tu nivel se actualiza.',
     'Con menos de 10 calificaciones podés llegar a Recomendado, pero no a Favorito Sherpa. Todo se calcula el~1~de cada mes, hora de~Honduras.']);
