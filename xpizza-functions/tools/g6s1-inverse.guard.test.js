@@ -19,7 +19,7 @@ for (const f of INV.FILES) {
   const base = git(['show', `${INV.BASE}:xpizza-functions/${f}`]);
   assert.notStrictEqual(raw(f), base, `G6S1-INVERSE: non-vacuity — ${f} carries the slice's edits`);
   // asm18: the NEWER layers on index.js peel first (S-1 newest, then 3a's asm18 payouts insertions), then g6-s1's own hunks
-  const newer = (x) => require('./asm18-payouts-index-inverse').unapplyAsm18Payouts(f, require('./s1-module-inverse').unapplyS1Admission(f, x));
+  const newer = (x) => require('./asm18-payouts-index-inverse').unapplyAsm18Payouts(f, require('./s1-module-inverse').unapplyS1Admission(f, require('./merit-index-inverse').unapplyMeritIndex(f, x)));
   assert.strictEqual(INV.unapplyG6S1(f, newer(raw(f))), base, `🔴 G6S1-INVERSE: ${f} minus the g6-s1 hunks is not ${INV.BASE}:${f}`);
 }
 ok(`index.js and the pricing core minus the ${INV.HUNKS.length} g6-s1 hunks === ${INV.BASE} byte-for-byte`);
