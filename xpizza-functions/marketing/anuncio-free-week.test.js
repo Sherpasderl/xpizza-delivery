@@ -211,6 +211,26 @@ function crashAt(db, re) {
     assert.deepStrictEqual([claim(db), slot(db), weekRow(r, W1).free], [null, null, 'available'], `🔴 FW-REPAIR-CAPPED: ${JSON.stringify([claim(db), slot(db), weekRow(r, W1)])}`);   // kills_with: fw-discover-null-cap
     assert.deepStrictEqual(rec(db, ID('w')) && [rec(db, ID('w')).void, rec(db, ID('w')).free], [true, true], 'the release leaves a void record (the attempt is answered attempt_released)');
   });
+  await cell('FW-ROLLOVER (Codex #811 #2): a claim+slot orphan whose week left the sellable window is RELEASED (slot, claim; the quarter back)', async (L) => {
+    const db = await freeWorld();
+    await book(crashAt(db, /^anuncio_bookings\//), { week: W1, free: true, booking_id: ID('v') });
+    assert.ok(claim(db) && slot(db) && rec(db, ID('v')) === null, 'premise: claim + slot, no record');
+    const MON = at('2026-12-07', 1);
+    assert.ok(!AM.bookableWeeks(MON).includes(W1), 'premise: after the Monday rollover W1 is outside the scan');
+    const r = await weeks(db, MON);
+    assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual([claim(db), slot(db), weekRow(r, W2).free], [null, null, 'available'], `🔴 FW-ROLLOVER: ${JSON.stringify([claim(db), slot(db), weekRow(r, W2)])}`);   // kills_with: fw-rollover-skip
+    assert.deepStrictEqual([rec(db, ID('v')).void, rec(db, ID('v')).free], [true, true], 'a void free record answers its stale retry');
+  });
+  await cell('FW-ROLLOVER-INWINDOW: a book of ANOTHER week (its discovery scans only that week) never releases an in-window repairable orphan', async (L) => {
+    const db = await freeWorld();
+    await book(crashAt(db, /^anuncio_bookings\//), { week: W2, free: true, booking_id: ID('u') });
+    assert.ok(claim(db) && slot(db, W2), 'premise: claim + slot of W2, no record');
+    assert.strictEqual((await book(db, { week: WQ1, booking_id: ID('i') }, T0 + 3 * MIN)).status, 200, 'premise: a paid book of another week, past the age gate');
+    assert.ok(claim(db) && slot(db, W2), '🔴 FW-ROLLOVER-INWINDOW: the in-window orphan is kept for repair');   // kills_with: fw-rollover-scanned
+    const r = await weeks(db, T0 + 4 * MIN);
+    assert.deepStrictEqual([rec(db, ID('u')) && rec(db, ID('u')).state, weekRow(r, W2).free], ['reserved', 'used'], 'getAnuncioWeeks repairs it as free');
+  });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`anuncio-free-week: OK (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -182,7 +182,7 @@ function slotPlan(slot, rid, mine, claims, t, week) {
 }
 // discovery over the given weeks' slots (index-aligned; a released / cleared slot becomes null) and the rid's claims → acted?
 async function discover(db, rid, t, weeks, slots, mine, claims, cap) {
-  let acted = false; const seen = new Set();
+  let acted = false; const seen = new Set(); const sellable = AM.bookableWeeks(t);
   for (let i = 0; i < weeks.length; i++) {
     const p = slotPlan(slots[i], rid, mine, claims, t, weeks[i]);
     if (!p) continue;
@@ -202,7 +202,10 @@ async function discover(db, rid, t, weeks, slots, mine, claims, cap) {
     if (rec == null && !aged(c.at, t)) continue;   // a live attempt mid-flight
     const k = weeks.indexOf(c.week);
     const slot = k >= 0 ? slots[k] : await val(db, slotPath(c.week));
-    if (rec == null && isObj(slot) && slot.rid === rid && slot.booking_id === c.booking_id) continue;   // the slot pass owns it
+    // a matching slot of a SELLABLE week is the slot pass's (a repair; anuncioBook scans one week and leaves the rest to getAnuncioWeeks);
+    // once its week rolled OUT of the sellable window the attempt can never complete (a same-attempt retry is refused the expired week)
+    // ⇒ released below: slot, claim, a void free record (Codex #811 #2)
+    if (sellable.includes(c.week) && rec == null && isObj(slot) && slot.rid === rid && slot.booking_id === c.booking_id) continue;
     acted = true;
     await releaseOrphan(db, rid, c.week, c.booking_id, t, q);
   }

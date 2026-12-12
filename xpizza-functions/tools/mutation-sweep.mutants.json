@@ -57185,5 +57185,31 @@
    "marketing/anuncio-free-week.test.js"
   ],
   "kills_with": "🔴 FW-REPAIR-CAPPED"
+ },
+ {
+  "id": "fw-rollover-skip",
+  "slice": "anuncio-free-week",
+  "label": "a claim-owned slot outside the scan is skipped",
+  "file": "marketing/anuncio-core.js",
+  "from": "    if (sellable.includes(c.week) && rec == null && isObj(slot)",
+  "to": "    if (rec == null && isObj(slot)",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-ROLLOVER"
+ },
+ {
+  "id": "fw-rollover-scanned",
+  "slice": "anuncio-free-week",
+  "label": "outside the SCANNED weeks (not the sellable window) is released",
+  "file": "marketing/anuncio-core.js",
+  "from": "    if (sellable.includes(c.week) && rec == null && isObj(slot)",
+  "to": "    if (k >= 0 && rec == null && isObj(slot)",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-ROLLOVER-INWINDOW"
  }
 ]
