@@ -25,6 +25,8 @@ const db = admin.database();
   if (sub === 'show') {
     const c = await CFG.readMarketingConfig(db);
     console.log(JSON.stringify(c, null, 2));
+    const head = (await db.ref(`${CFG.PATH}/switch_log/head`).once('value')).val();   // r5 §1: after a lost ack, the head shows whether the switch commit landed
+    console.log(`switch_log head: ${head === null ? 'none' : head}`);
     process.exit(c.unavailable ? 1 : 0);
   }
   const expected = Number(flag('--expected'));

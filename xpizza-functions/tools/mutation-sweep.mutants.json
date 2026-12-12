@@ -56953,6 +56953,110 @@
   "kills_with": "🔴 FW-CANCEL-RETRY"
  },
  {
+  "id": "sl-no-append",
+  "slice": "switch-log",
+  "label": "a switch change appends nothing",
+  "file": "marketing/config.js",
+  "from": "        log = SL.appended(cur.switch_log, next.anuncio_enabled, cur.policy_version + 1);",
+  "to": "        log = cur.switch_log;",
+  "command": [
+   "node",
+   "marketing/switch-log.test.js"
+  ],
+  "kills_with": "🔴 SL-APPEND"
+ },
+ {
+  "id": "sl-carry-drop",
+  "slice": "switch-log",
+  "label": "a non-switch write drops the log",
+  "file": "marketing/config.js",
+  "from": "      let log = cur.switch_log;",
+  "to": "      let log;",
+  "command": [
+   "node",
+   "marketing/switch-log.test.js"
+  ],
+  "kills_with": "🔴 SL-CARRY"
+ },
+ {
+  "id": "sl-no-full",
+  "slice": "switch-log",
+  "label": "the 1,000-entry budget is not enforced",
+  "file": "marketing/switch-log.js",
+  "from": "  if (log.head >= LOG_MAX) return 'full';",
+  "to": "",
+  "command": [
+   "node",
+   "marketing/switch-log.test.js"
+  ],
+  "kills_with": "🔴 SL-FULL"
+ },
+ {
+  "id": "sl-no-alert",
+  "slice": "switch-log",
+  "label": "no budget alert at 800",
+  "file": "marketing/config.js",
+  "from": "  if (Number.isSafeInteger(head) && head >= SL.LOG_ALERT_AT) {",
+  "to": "  if (false) {",
+  "command": [
+   "node",
+   "marketing/switch-log.test.js"
+  ],
+  "kills_with": "🔴 SL-ALERT"
+ },
+ {
+  "id": "sl-start-strict",
+  "slice": "switch-log",
+  "label": "an entry exactly at weekStart does not decide the start",
+  "file": "marketing/switch-log.js",
+  "from": "  for (const x of col) if (x.at <= weekStart) start = x.on;   // state(weekStart)",
+  "to": "  for (const x of col) if (x.at < weekStart) start = x.on;   // state(weekStart)",
+  "command": [
+   "node",
+   "marketing/switch-log.test.js"
+  ],
+  "kills_with": "🔴 SL-WEEK: on exactly at the start"
+ },
+ {
+  "id": "sl-end-inclusive",
+  "slice": "switch-log",
+  "label": "an off exactly at weekEnd counts for W",
+  "file": "marketing/switch-log.js",
+  "from": "x.at > weekStart && x.at < weekEnd && x.on === false",
+  "to": "x.at > weekStart && x.at <= weekEnd && x.on === false",
+  "command": [
+   "node",
+   "marketing/switch-log.test.js"
+  ],
+  "kills_with": "🔴 SL-WEEK: off exactly at the end"
+ },
+ {
+  "id": "sl-no-collapse",
+  "slice": "switch-log",
+  "label": "same-instant entries are not collapsed",
+  "file": "marketing/switch-log.js",
+  "from": "  for (const x of all) byAt.set(x.at, x);",
+  "to": "  for (const x of all) byAt.set(x.seq, x);",
+  "command": [
+   "node",
+   "marketing/switch-log.test.js"
+  ],
+  "kills_with": "🔴 SL-WEEK: a same-instant"
+ },
+ {
+  "id": "sl-extra-ok",
+  "slice": "switch-log",
+  "label": "an entry beyond head is accepted",
+  "file": "marketing/switch-log.js",
+  "from": "  if (Object.keys(log.e).length !== log.head) return null;\n",
+  "to": "",
+  "command": [
+   "node",
+   "marketing/switch-log.test.js"
+  ],
+  "kills_with": "🔴 SL-WEEK: an entry beyond head"
+ },
+ {
   "id": "fw-replay-no-intent",
   "slice": "anuncio-free-week",
   "label": "a reserved replay ignores the intent",

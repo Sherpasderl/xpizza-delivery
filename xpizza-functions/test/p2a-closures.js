@@ -124,6 +124,7 @@ const EXPECTED = {
     'marketing/offer-model.js',
     'marketing/offer-rules.js',
     'marketing/offers-core.js',
+    'marketing/switch-log.js',   // M2 (PLAN-anuncio-ledger r5 §1): the switch log, pure — committed by config.js's ONE CAS transaction
     'menu-pricing.js',
     'merchant/merchant-control.js',
     'merchant/merchant-devices.js',
@@ -256,6 +257,7 @@ const EXPECTED = {
     'marketing/config.js',
     'marketing/offer-model.js',
     'marketing/offer-rules.js',
+    'marketing/switch-log.js',   // M2 r5 §1: config.js's switch log (pure)
     'marketing/switch-memo.js',
     'menu-pricing.js',
     'photos/edit-io.js',
@@ -368,6 +370,7 @@ const EXPECTED = {
     'marketing/config.js',
     'marketing/offer-model.js',
     'marketing/offer-rules.js',
+    'marketing/switch-log.js',   // M2 r5 §1: config.js's switch log (pure)
     'marketing/switch-memo.js',
     'menu-pricing.js',
     'photos/edit-io.js',
