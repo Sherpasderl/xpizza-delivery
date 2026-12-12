@@ -132,7 +132,11 @@ export function router(opts = {}) {
         const etag = scen.headers && scen.headers.ETag, inm = Object.entries(req.headers || {}).find(([k]) => k.toLowerCase() === 'if-none-match');
         if (etag && inm && inm[1] === etag) return { status: 304, body: '', type: 'application/json', headers: [{ name: 'ETag', value: etag }] };
         const complete = !(scen.body && scen.body.partial === true);
-        return json(scen.body, scen.status, [...(etag ? [{ name: 'ETag', value: etag }] : []), { name: 'Cache-Control', value: complete ? 'public, max-age=30' : 'no-store' }]);
+        // C-8 Part A (5f D-9): the REAL handler lays `server_now` — ITS clock at the send, outside the ETag — on every 200 envelope. The
+        // harness's server clock is the run's pinned clock (sbsNow()), or a scene's chosen server instant (opts.serverAt(): a device whose
+        // clock is off); opts.dirDelay: the round trip a real network takes (capp-clock refuses one under 20 ms as a cache hit)
+        const body = scen.status === 200 && scen.body && typeof scen.body === 'object' && 'server_now' in scen.body ? { ...scen.body, server_now: Math.round(opts.serverAt ? opts.serverAt() : sbsNow()) } : scen.body;
+        return { ...json(body, scen.status, [...(etag ? [{ name: 'ETag', value: etag }] : []), { name: 'Cache-Control', value: complete ? 'public, max-age=30' : 'no-store' }]), ...(opts.dirDelay ? { delay: opts.dirDelay } : {}) };
       }
       const m = p.match(/\/getPublicMenu\/menu\/([a-z0-9_-]+)$/);
       if (m && opts.menuOverride) { const o = opts.menuOverride(m[1]); if (o) return json(o.envelope, 200, [{ name: 'ETag', value: o.etag }]); }   // S3 SBS: the menu after a publish
