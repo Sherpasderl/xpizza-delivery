@@ -52989,8 +52989,8 @@
   "slice": "payouts-s10",
   "label": "admin gate bypassed",
   "file": "payouts/dispute-core.js",
-  "from": "    const a = await GATE.admit({ verifyIdToken: deps.verifyIdToken, db: deps.db }, req);\n    if (a.fail) return a.fail;",
-  "to": "    const a = { uid: (await deps.verifyIdToken(String(req.get('authorization')).slice(7))).uid };",
+  "from": "    const a = await GATE.admit({ verifyIdToken: async (t) => { claims = await deps.verifyIdToken(t); return claims; }, db: deps.db }, req);\n    if (a.fail) return a.fail;",
+  "to": "    const a = { uid: (claims = await deps.verifyIdToken(String(req.get('authorization')).slice(7))).uid };",
   "command": [
    "node",
    "--test",
@@ -53259,8 +53259,8 @@
   "slice": "payouts-s10",
   "label": "`decided_at` not written with `decision`",
   "file": "payouts/dispute-core.js",
-  "from": "decision: { by, at: t, code, ...(note ? { note } : {}) }, decided_at: t };",
-  "to": "decision: { by, at: t, code, ...(note ? { note } : {}) } };",
+  "from": "decision: { by, ...(typeof byName === 'string' ? { by_name: byName } : {}), at: t, code, ...(note ? { note } : {}) }, decided_at: t };",
+  "to": "decision: { by, ...(typeof byName === 'string' ? { by_name: byName } : {}), at: t, code, ...(note ? { note } : {}) } };",
   "command": [
    "node",
    "--test",
@@ -54108,6 +54108,51 @@
    "payouts/pagos-reads.test.js"
   ],
   "kills_with": "🔴 RS-MIXED: 200 — the split (sums AND row counts) holds"
+ },
+ {
+  "id": "g3-name-dropped",
+  "slice": "payouts-g3",
+  "label": "decideDispute drops the admin display name (by_name never stamped)",
+  "file": "payouts/dispute-core.js",
+  "from": "decideTx(db, id, { by: uid, byName, outcome",
+  "to": "decideTx(db, id, { by: uid, byName: null, outcome",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BY-NAME",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 BY-NAME: the decide transaction stores the display name"
+ },
+ {
+  "id": "g3-raw-claim",
+  "slice": "payouts-g3",
+  "label": "the raw name claim is stored instead of admin/endpoint displayName (no NFKC/trim/email/phone rule)",
+  "file": "payouts/dispute-core.js",
+  "from": "deps.now(), displayName(claims));",
+  "to": "deps.now(), claims && claims.name);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BY-NAME",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 BY-NAME: the decide transaction stores the display name"
+ },
+ {
+  "id": "g3-reader-null",
+  "slice": "payouts-g3",
+  "label": "getDisputeEvidence serves by_name null instead of the stored name",
+  "file": "payouts/dispute-core.js",
+  "from": "by_name: typeof d.decision.by_name === 'string' ? d.decision.by_name : null, at:",
+  "to": "by_name: null, at:",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BY-NAME",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 BY-NAME: the reader serves the STORED name"
  },
  {
   "id": "oc-sentinel",
