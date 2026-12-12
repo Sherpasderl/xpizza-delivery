@@ -105,11 +105,15 @@ async function world({ ids = ['x_pizza', 'la_musa'], inactive = [], presThrows =
   const wrap = (k) => async (rid) => { if ((k === 'p' ? presThrows : actThrows).includes(rid)) throw new Error('read failed'); return deps[k === 'p' ? 'readPresentation' : 'activity'](rid); };
   return { ...deps, readPresentation: wrap('p'), activity: wrap('a') };
 }
+// D-9 (C-8 Part A): handleDirectory lays `server_now` on every 200 envelope from its `deps.now` test seam (production passes none ⇒
+// Date.now()). Pinned here so the fixture is deterministic: Tue 2026-10-20 20:00:00 UTC (a fixed instant; the capp cells read it
+// RELATIVE to their own device clock, never as a wall time, so the test machine's zone does not matter).
+const SERVER_NOW = Date.UTC(2026, 9, 20, 20, 0, 0);
 async function call(deps, inm) {
   const r = { status: null, headers: {}, body: null };
   const res = { status(c) { r.status = c; return res; }, set(k, v) { r.headers[k] = v; return res; }, end(b) { r.body = b === undefined ? null : JSON.parse(b); return res; },
     json() { throw new Error('res.json'); } };
-  await handleDirectory({ method: 'GET', get: (h) => (h.toLowerCase() === 'if-none-match' ? inm : undefined) }, res, deps);
+  await handleDirectory({ method: 'GET', get: (h) => (h.toLowerCase() === 'if-none-match' ? inm : undefined) }, res, { ...deps, now: () => SERVER_NOW });
   return r;
 }
 
