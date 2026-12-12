@@ -11,13 +11,17 @@
 //   anuncio_bookings/{rid}/{bookingId}   = { v, rid, week, price_cents (copied from config AT booking), state: reserved|cancelled,
 //                                            booked_by, booked_at, cancel_deadline, cancelled_at?, days?: { 'YYYY-MM-DD': { state, reason? } } }
 // A booking is per BRANCH (the rid the capp home card shows). Slot state never leaks another restaurant's id: «Ocupada» only.
-// The «not paused-heavy» term (merit C) is ABSENT until feat/merit-5f merges (advisor ruling (A)); see marketing/anuncio-core.test.js's
-// KNOWN_RED tripwire.
+// «Not paused-heavy» (advisor ruling (A) 11-14; PLAN-3a-anuncio-paused r0): paused-while-open hours over 30 HN days ≤
+// thresholds.paused_max_h_30d, from merit C's pausedOpenSeconds (merit/paused.js, the ONE source) over the SAME inputs as the merit
+// nightly — loadSchedule answered FRESH and valid, and the WHOLE order_control/{rid}/events log (a pause's carry-in). Unknown ⇒ never a verdict.
 const crypto = require('crypto');
 const { isBrandId } = require('../brands/brand-model');
 const CFG = require('./config');
 const AM = require('./anuncio-model');
 const { admit } = require('./offers-core');
+const { pausedOpenSeconds } = require('../merit/paused');
+const { loadSchedule } = require('../schedule/load-schedule');
+const { hnDateISO } = require('../lib/hn-date');
 
 const reply = (status, body) => ({ status, body });
 const UNAVAILABLE = () => reply(503, { error: 'unavailable', retryable: true });
@@ -35,11 +39,27 @@ async function anuncioOn(db) {
   if (cfg.anuncio_enabled !== true) return { fail: reply(409, { error: 'anuncio_disabled' }) };
   return { cfg };
 }
-// the eligibility the builder shows and the booking re-checks (rating now; the pause term joins with merit C)
-async function eligibilityOf(db, rid, cfg) {
-  const stats = await val(db, `public_stats/${rid}`);
-  const r = AM.ratingEligibility(stats, cfg.thresholds);
-  return { eligible: r.ok, rating: r.rating, rating_count: r.count, reasons: r.reasons };
+// HN midnight of an ISO day (UTC−6, fixed — lib/hn-date's clock)
+const DAY_MS = 86400000;
+const dayStart = (iso) => Date.parse(`${iso}T00:00:00Z`) + 6 * 3600 * 1000;
+// THE pause term's inputs → { hours, events }: the merit nightly's own — loadSchedule FRESH and valid, and the WHOLE events log. THROWS
+// when unknown (a failed read, or a schedule that is not fresh AND valid: a cached fallback is unknown, as in the merit nightly).
+async function pauseInputs(db, rid) {
+  const [sched, events] = await Promise.all([loadSchedule(db, rid), val(db, `order_control/${rid}/events`)]);
+  if (!(sched && sched.valid && sched.source === 'fresh')) throw new Error('pauses_unavailable');
+  return { hours: sched.hours, events };
+}
+// paused-heavy over [from, to): paused-while-open seconds (merit/paused.js, the ONE source) > paused_max_h_30d hours (≤ is fine)
+const pausedHeavy = (inputs, thresholds, from, to) => pausedOpenSeconds({ events: inputs.events, hours: inputs.hours, from, to }) > thresholds.paused_max_h_30d * 3600;
+// the eligibility the builder shows and the booking re-checks: the public rating AND not paused-heavy over the last 30 COMPLETE HN days
+// [today − 30, today). Config unavailable ⇒ config_unavailable (no pause reads); unknown pause data THROWS (the callers answer 503).
+async function eligibilityOf(db, rid, cfg, nowMs) {
+  const t = cfg.thresholds;
+  const today = dayStart(hnDateISO(nowMs));
+  const [stats, pause] = await Promise.all([val(db, `public_stats/${rid}`), isObj(t) ? pauseInputs(db, rid) : null]);
+  const r = AM.ratingEligibility(stats, t);
+  const reasons = pause && pausedHeavy(pause, t, today - 30 * DAY_MS, today) ? [...r.reasons, 'paused_heavy'] : r.reasons;
+  return { eligible: reasons.length === 0, rating: r.rating, rating_count: r.count, reasons };
 }
 
 // THE orphan cleanup (Codex capp-offers r1 P1-1 / P1-2): a slot naming booking `id` of this rid with no live record is released ONLY
@@ -84,7 +104,7 @@ async function getAnuncioWeeksCore(deps, req) {
   const weeks = AM.bookableWeeks(t);
   let slots, eligibility, mine;
   try {
-    [slots, eligibility, mine] = await Promise.all([Promise.all(weeks.map((w) => val(db, slotPath(w)))), eligibilityOf(db, rid, on.cfg), val(db, bookingsPath(rid))]);
+    [slots, eligibility, mine] = await Promise.all([Promise.all(weeks.map((w) => val(db, slotPath(w)))), eligibilityOf(db, rid, on.cfg, t), val(db, bookingsPath(rid))]);
   } catch (_) { return UNAVAILABLE(); }
   // this branch's orphan slots (a crashed or failed cleanup) are reconciled here — durably, never shown as «mine» (P1-2)
   for (let i = 0; i < weeks.length; i++) {
@@ -114,7 +134,7 @@ async function anuncioBookCore(deps, req) {
   const t = now();
   if (!AM.isBookable(body.week, t)) return reply(400, { error: 'bad_request', field: 'week', reason: 'not_bookable' });
   let elig, mine;
-  try { [elig, mine] = await Promise.all([eligibilityOf(db, body.rid, on.cfg), val(db, bookingsPath(body.rid))]); } catch (_) { return UNAVAILABLE(); }
+  try { [elig, mine] = await Promise.all([eligibilityOf(db, body.rid, on.cfg, t), val(db, bookingsPath(body.rid))]); } catch (_) { return UNAVAILABLE(); }
   if (!elig.eligible) return reply(409, { error: 'not_eligible', reasons: elig.reasons });
   const pruneOf = (all) => Object.entries(all).filter(([, b]) => isObj(b)).filter(([, b]) => { const st = AM.bookingStatus(b, t); return (st === 'ended' || st === 'cancelled') && Number.isSafeInteger(b.booked_at) && t - AM.weekBounds(b.week).end > AM.BOOKING_RETAIN_MS; }).map(([id]) => id);
   const full = (all) => Object.values(all).filter((b) => isObj(b) && !isVoid(b)).length - pruneOf(all).filter((id) => !isVoid(all[id])).length >= AM.BOOKINGS_MAX;
@@ -223,20 +243,29 @@ async function anuncioCancelCore(deps, req) {
 }
 
 // ── the hidden-day recorder (called by ratings/aggregate-producer after it publishes) ─────────────────────────────────────────
-// For each HN day the producer just CLOSED: ONE read of that week's slot; when it names this rid, the day is recorded on the booking —
-// shown, or hidden with its reason — by the ONE visibility rule's rating term against the rating the run just published (the run
-// closes yesterday at 04:30 HN, so «at the day's close» ≈ that publication; a later drop marks a day hidden — the restaurant's way, Q7).
-// The pause term joins with merit C (advisor ruling (A)). → the days written
+// For each HN day D the producer just CLOSED: ONE read of that week's slot; when it names this rid, the day is recorded on the booking —
+// shown, or hidden with its reason — «at the day's close» (the run closes yesterday at 04:30 HN): the rating term against the rating the
+// run just published (a later drop marks a day hidden — the restaurant's way, Q7), then the pause term over the 30 HN days ENDING on D,
+// [D − 29, D + 1). Precedence: config unknown ⇒ unknown; rating ⇒ rating; pause data unknown ⇒ unknown; paused-heavy ⇒ paused; else
+// shown. The pause inputs are read ONCE per call, and only once a closed day's slot names this rid. A hidden day is never charged
+// (anuncio-model hiddenDays, the ledger's pro-rata input). → the days written
 async function recordAnuncioDays(db, rid, closedDays, publishedStats) {
   const written = [];
-  let thresholds;
+  let thresholds; let pauseIn;   // pauseIn: undefined (unread) | { hours, events } | null (unknown)
   for (const day of closedDays) {
     const week = AM.weekOf(Date.parse(`${day}T12:00:00Z`));
     const slot = await val(db, slotPath(week));
     if (!isObj(slot) || slot.rid !== rid || !AM.BOOKING_ID_RE.test(String(slot.booking_id))) continue;
     if (thresholds === undefined) thresholds = (await CFG.readMarketingConfig(db)).thresholds;
     const r = AM.ratingEligibility(publishedStats, thresholds);
-    const entry = r.ok ? { state: 'shown' } : { state: 'hidden', reason: r.reasons.includes('config_unavailable') ? 'unknown' : 'rating' };
+    let entry;
+    if (!r.ok) entry = { state: 'hidden', reason: r.reasons.includes('config_unavailable') ? 'unknown' : 'rating' };
+    else {
+      if (pauseIn === undefined) { try { pauseIn = await pauseInputs(db, rid); } catch (_) { pauseIn = null; } }
+      const end = dayStart(day) + DAY_MS;
+      entry = pauseIn === null ? { state: 'hidden', reason: 'unknown' }
+        : pausedHeavy(pauseIn, thresholds, end - 30 * DAY_MS, end) ? { state: 'hidden', reason: 'paused' } : { state: 'shown' };
+    }
     await db.ref(`${bookingsPath(rid)}/${slot.booking_id}/days/${day}`).set(entry);
     written.push(day);
   }

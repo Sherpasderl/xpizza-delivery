@@ -6,9 +6,11 @@
 //   ledger closes. A week is bookable only before it starts; the free cancel deadline is the Sunday 23:59:59.999 HN before it.
 //   eligibility (advisor ruling 11-14, owner pending): the PUBLIC rating — rating_avg ≥ rating_min with rating_count ≥ min_ratings —
 //   and «not paused-heavy»: paused-while-open hours over the last 30 HN days ≤ paused_max_h_30d. The pause term comes from 5f's merit C
-//   (merit/paused.js, one source) and is ABSENT until feat/merit-5f merges (advisor ruling (A)); no «pedidos con problemas» metric.
+//   (merit/paused.js, one source) and lives in anuncio-core (eligibilityOf + the hidden-day recorder, which read its inputs); no
+//   «pedidos con problemas» metric.
 //   visibility (one rule, the capp's sponsored read): eligible by rating, and OPEN now by ops-core controlOf (the portal's
-//   Abierto / Cerrado / Pausado). The hidden-day recorder keeps the rating term only (a night closed by hours is not «hidden»).
+//   Abierto / Cerrado / Pausado) — a branch paused NOW is already hidden; the 30-day pause term stays out of the serve path
+//   (PLAN-3a-anuncio-paused r0 Q1). The hidden-day recorder judges the rating and the 30-day pause terms (a night closed by hours is not «hidden»).
 const { weekOf, weekBounds, nextWeek } = require('../driver-ledger/ledger-core');
 const { controlOf } = require('../portal/ops-core');   // THE operational reading (inactive > paused > closed by hours > open)
 
