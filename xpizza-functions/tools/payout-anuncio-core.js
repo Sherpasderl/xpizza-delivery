@@ -1,0 +1,101 @@
+'use strict';
+// PLAN-anuncio-ledger r5 §5 (build step 6) — the core of the owner's Anuncio CLI (tools/payout-anuncio.js is only its project guard + real
+// dependencies). Every write is CREATE-ONCE through the SAME records the producer uses (never an edit), carries the owner's
+// --decision <id> and --reason <code>, and acts only on an EXISTING closed-week hold. Output is value-free (ids, codes, counts).
+//   waive <booking_id>    an open work item WITH a hold reason names the booking (its week is closed by construction):
+//                           decide-stage hold  ⇒ the decision `waived_owner` (zero), create-once — the producer then publishes and posts it
+//                           publish-stage hold ⇒ the publication `closed`, through the SAME create-once winner transaction (§3.1);
+//                                                a `posted` winner refuses (publication_posted) and nothing changes
+//                           post-stage hold (op_conflict) ⇒ refused: a different op sits at the canonical id, a person investigates
+// The CLI never writes the work index (the producer's, fenced by its incarnation): the next producer run settles the item from the
+// committed records. Time is the SERVER's (tools/payout-payee-core.js serverClock).
+const D = require('../ledger/anuncio-decision');
+const AP = require('../ledger/anuncio-publication');
+const AM = require('../marketing/anuncio-model');
+const { statedProjectsOk, serverClock } = require('./payout-payee-core');
+const { payoutOwner } = require('./payout-owner-gate');
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const val = async (db, p) => (await db.ref(p).once('value')).val();
+const DECISION_RE = /^[A-Za-z0-9_-]{3,64}$/;   // the owner's decision reference (a ticket / note id): never free text
+const REASON_RE = /^[a-z][a-z0-9_]{2,39}$/;    // a reason CODE
+const refused = (codes) => Object.assign(new Error(`refused: ${codes.join(',')}`), { code: 'refused', codes });
+const COMMANDS = Object.freeze(['waive']);
+
+// argv (without node + script) → { cmd, booking, decision, reason, apply } | { error: code }
+function parseArgs(argv) {
+  const [cmd, target, ...rest] = argv;
+  if (!COMMANDS.includes(cmd)) return { error: 'bad_command' };
+  if (!AM.BOOKING_ID_RE.test(String(target))) return { error: 'bad_booking' };
+  const known = new Set(['--project', '--decision', '--reason', '--apply']);
+  const v = {}; let apply = false;
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i]; const eq = a.indexOf('='); const name = eq > 0 ? a.slice(0, eq) : a;
+    if (!known.has(name)) return { error: 'unknown_argument' };
+    if (name === '--apply') { if (eq > 0) return { error: 'apply_takes_no_value' }; apply = true; continue; }
+    const x = eq > 0 ? a.slice(eq + 1) : rest[++i];
+    if (x === undefined) return { error: 'missing_value' };
+    v[name] = x;
+  }
+  const str = (x) => (typeof x === 'string' ? x : '');   // absent ⇒ '' (never String(undefined), which fits both patterns)
+  if (!DECISION_RE.test(str(v['--decision']))) return { error: 'needs_decision' };
+  if (!REASON_RE.test(str(v['--reason']))) return { error: 'needs_reason' };
+  return { cmd, booking: target, decision: v['--decision'], reason: v['--reason'], apply };
+}
+
+/* the waive PLAN (read-only) → { stage, action: 'decide_waived_owner' | 'close_publication' } | throws refused(codes) */
+async function planWaive(db, id) {
+  const item = await val(db, `${AP.WORK}/${id}`);
+  if (!isObj(item) || !AP.REASONS.includes(item.reason) || !AM.WEEK_RE.test(String(item.week)) || typeof item.rid !== 'string') throw refused(['no_hold']);
+  if (item.stage === 'decide') {
+    if ((await val(db, `${AP.DECISIONS}/${id}`)) !== null) throw refused(['decision_exists']);   // a stored decision is never overwritten
+    return { item, stage: 'decide', action: 'decide_waived_owner' };
+  }
+  if (item.stage === 'publish') {
+    const pub = await val(db, `${AP.PUB}/${id}`);
+    if (AP.postedOk(pub)) throw refused(['publication_posted']);
+    return { item, stage: 'publish', action: 'close_publication' };
+  }
+  throw refused(['hold_not_waivable']);   // post stage (op_conflict): a person investigates the op at the canonical id
+}
+
+/* the waive WRITE → { stage, outcome: 'written' | 'earlier', winner } | throws refused(codes). The FIRST committed record wins: a later
+   call (a lost ack, a different decision id, a different clock) reads the winner and reports it, never a second record. */
+async function waive(db, id, { decision, reason, now }) {
+  const p = await planWaive(db, id);
+  if (p.stage === 'decide') {
+    const d = D.decideWaivedOwner({ id, booking: { rid: p.item.rid, week: p.item.week }, ownerDecisionId: decision, now });
+    if (!d) throw refused(['bad_waive']);
+    let mine = false;
+    const tx = await db.ref(`${AP.DECISIONS}/${id}`).transaction((cur) => { if (cur === null) { mine = true; return d; } mine = false; return undefined; });
+    const winner = tx && tx.snapshot ? tx.snapshot.val() : null;
+    if (!isObj(winner)) throw refused(['not_committed']);
+    return { stage: 'decide', outcome: mine && tx.committed ? 'written' : 'earlier', winner: { kind: winner.kind, owner_decision_id: winner.owner_decision_id || null } };
+  }
+  const r = await AP.propose(db, id, { state: 'closed', owner_decision_id: decision, reason, at: now });
+  if (AP.postedOk(r.winner)) throw refused(['publication_posted']);
+  return { stage: 'publish', outcome: r.mine ? 'written' : 'earlier', winner: { state: r.winner.state, owner_decision_id: r.winner.owner_decision_id } };
+}
+
+// the CLI body, dependencies injected: arguments (pure) → the VERIFIED owner → only then a client. ⇒ the exit code
+async function runCli({ argv, resolvePrincipalInfo, getDb, serverNow = null, out = console.log, err = console.error, owners = undefined }) {
+  const req = parseArgs(argv);
+  if (req.error) { err(`payout-anuncio: REFUSED — ${req.error}`); return 2; }
+  const gate = payoutOwner(await resolvePrincipalInfo(), owners);
+  if (gate.refusal) { err(`payout-anuncio: REFUSED — ${gate.refusal}`); return 2; }
+  const db = getDb();
+  try {
+    const p = await planWaive(db, req.booking);
+    out(`payout-anuncio waive ${req.apply ? 'APPLY' : 'DRY RUN'} — ${p.stage}-stage hold (${p.item.reason}) ⇒ ${p.action}`);
+    if (!req.apply) { out('(dry run — nothing written; add --apply)'); return 0; }
+    const now = (serverNow || await serverClock(db))();
+    const w = await waive(db, req.booking, { decision: req.decision, reason: req.reason, now });
+    out(`payout-anuncio: ${w.outcome === 'written' ? 'recorded' : 'an earlier record stands'} (${w.stage}: ${w.winner.kind || w.winner.state}); the next producer run settles the item`);
+    return 0;
+  } catch (e) {
+    if (e && e.code === 'refused') err(`payout-anuncio: REFUSED — ${e.codes.join(',')}`); else err('payout-anuncio: FAILED');
+    return 1;
+  }
+}
+
+module.exports = { COMMANDS, parseArgs, planWaive, waive, runCli, statedProjectsOk };

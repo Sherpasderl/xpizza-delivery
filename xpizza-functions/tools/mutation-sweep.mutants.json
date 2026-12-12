@@ -57679,5 +57679,96 @@
    "ledger/anuncio-producer.test.js"
   ],
   "kills_with": "🔴 PR-SCHED-PIN: the lease"
+ },
+ {
+  "id": "wv-any-item",
+  "slice": "anuncio-cli",
+  "label": "waive acts without a hold reason",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "if (!isObj(item) || !AP.REASONS.includes(item.reason) ||",
+  "to": "if (!isObj(item) ||",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-NOHOLD: an item without a reason"
+ },
+ {
+  "id": "wv-decide-none",
+  "slice": "anuncio-cli",
+  "label": "a decide-stage waive writes nothing",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "    const tx = await db.ref(`${AP.DECISIONS}/${id}`).transaction((cur) => { if (cur === null) { mine = true; return d; } mine = false; return undefined; });",
+  "to": "    const tx = await db.ref(`${AP.DECISIONS}/${id}`).transaction((cur) => { mine = false; return undefined; });",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-DECIDE: the decision"
+ },
+ {
+  "id": "wv-publish-none",
+  "slice": "anuncio-cli",
+  "label": "a publish-stage waive proposes nothing",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  const r = await AP.propose(db, id, { state: 'closed', owner_decision_id: decision, reason, at: now });",
+  "to": "  const r = { winner: { state: 'closed', owner_decision_id: decision, reason, at: now }, mine: true };",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-PUBLISH: closed"
+ },
+ {
+  "id": "wv-posted-ignored",
+  "slice": "anuncio-cli",
+  "label": "a posted publication is not refused at plan",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "    if (AP.postedOk(pub)) throw refused(['publication_posted']);\n    return { item, stage: 'publish', action: 'close_publication' };",
+  "to": "    return { item, stage: 'publish', action: 'close_publication' };",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-POSTED: the dry run refuses"
+ },
+ {
+  "id": "wv-cli-gate-late",
+  "slice": "anuncio-cli",
+  "label": "the client opens before the owner gate",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  const gate = payoutOwner(await resolvePrincipalInfo(), owners);\n  if (gate.refusal) { err(`payout-anuncio: REFUSED — ${gate.refusal}`); return 2; }\n  const db = getDb();",
+  "to": "  const db = getDb();\n  const gate = payoutOwner(await resolvePrincipalInfo(), owners);\n  if (gate.refusal) { err(`payout-anuncio: REFUSED — ${gate.refusal}`); return 2; }",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-CLI: a non-owner"
+ },
+ {
+  "id": "wv-cli-dry-writes",
+  "slice": "anuncio-cli",
+  "label": "a dry run writes",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "    if (!req.apply) { out('(dry run — nothing written; add --apply)'); return 0; }\n    const now",
+  "to": "    const now",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-CLI: a dry run writes nothing"
+ },
+ {
+  "id": "wv-absent-arg",
+  "slice": "anuncio-cli",
+  "label": "an absent --decision reads as \"undefined\"",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "const str = (x) => (typeof x === 'string' ? x : '');",
+  "to": "const str = (x) => String(x);",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "parse waive"
  }
 ]

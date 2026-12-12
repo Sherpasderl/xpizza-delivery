@@ -44,9 +44,10 @@ async function ledgerWorld({ map = PW.PAYEE, s8b = true, atTx = null, onTx = nul
 // a BOOKED world: the Anuncio ON since the day before W, one booking of W by the REAL recorder (free ⇒ the merit comp), carried, and the
 // go-live step's cursor at W. → ledgerWorld's result
 const AM = require('../marketing/anuncio-model');
-async function bookedWorld({ week, id, bookAt, free = false, map, atTx, onTx } = {}) {
+// switchAt: the switch write's server time (default: the day before W; INSIDE W = the bootstrap week ⇒ switch_unprovable, as AD-UNPROV)
+async function bookedWorld({ week, id, bookAt, free = false, map, atTx, onTx, switchAt } = {}) {
   const w = await ledgerWorld({ map, atTx, onTx });
-  await setSwitch(w.adb, true, AM.weekBounds(week).start - 24 * PW.H);
+  await setSwitch(w.adb, true, switchAt === undefined ? AM.weekBounds(week).start - 24 * PW.H : switchAt);
   const r = await book(w.adb, { week, booking_id: id, ...(free ? { free: true } : {}) }, bookAt);
   assert.strictEqual(r.status, 200, `premise: the booking ${JSON.stringify(r.body)}`);
   w.carry(); w.db.setAt(`${PW_ROOT}/anuncio_cursor`, { week });

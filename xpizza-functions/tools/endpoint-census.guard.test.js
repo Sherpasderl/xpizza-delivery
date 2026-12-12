@@ -113,6 +113,9 @@ const D = {
     // PAYOUTS S10 — the owner's disputes CLIs: the admin count (read-only) and the held-init resume (dry run unless --apply; finishOpen only):
     // requireProject({ requireFlag: true }), then parseArgs, then the verified-owner gate (tools/payout-owner-gate.js), all before any client
     'dispute-admin-count', 'dispute-resume-held',
+    // PLAN-anuncio-ledger r5 §5 — the owner's Anuncio CLI (waive on an existing hold; dry run unless --apply): the stated-project check,
+    // requireProject({ requireFlag: true }), then parseArgs, then the verified-owner gate (tools/payout-owner-gate.js), all before any client
+    'payout-anuncio',
     // D4-c2b operator CLIs — requireProject({ requireFlag: true }): --project mandatory, an inherited project variable alone refuses
     'ack-identity-finding', 'record-evidence-boundary',
     // per-product extras gate 0: the READ-ONLY live export (active version + public menu) for the advisor's parity run
