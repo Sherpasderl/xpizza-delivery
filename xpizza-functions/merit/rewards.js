@@ -19,10 +19,12 @@ function rewardsOf({ doc, onb, today, cfg, nowMs }) {
   return { level, month: doc.month, ...Object.fromEntries(BENEFITS.map((k) => [k, b[k] === true])), source_rev: doc.rev, config_version: cfg.version, computed_at: nowMs };
 }
 
-// unchanged ⇔ equal but for computed_at (an unchanged night writes nothing)
+// unchanged ⇔ equal but for computed_at (an unchanged night writes nothing). CANONICAL keys: the database returns a node's children in
+// its own order, never rewardsOf's insertion order (Codex #811 #6; merit/rewards-roundtrip.test.js through the real SDK)
+const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join(',')}]` : isObj(v) ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}` : JSON.stringify(v === undefined ? null : v));
 const sameRewards = (a, b) => {
   const strip = (x) => { if (!isObj(x)) return null; const { computed_at, ...rest } = x; return rest; };   // eslint-disable-line no-unused-vars
-  return JSON.stringify(strip(a)) === JSON.stringify(strip(b));
+  return canon(strip(a)) === canon(strip(b));
 };
 
 module.exports = { rewardsOf, sameRewards, REWARD_LEVELS };

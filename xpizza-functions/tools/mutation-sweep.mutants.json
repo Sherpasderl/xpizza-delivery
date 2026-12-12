@@ -57224,5 +57224,18 @@
    "directory/directory-merit.test.js"
   ],
   "kills_with": "🔴 DM-FAIL-TTL"
+ },
+ {
+  "id": "rr-order-sensitive",
+  "slice": "merit-rewards",
+  "label": "sameRewards compares insertion order",
+  "file": "merit/rewards.js",
+  "from": "  return canon(strip(a)) === canon(strip(b));",
+  "to": "  return JSON.stringify(strip(a)) === JSON.stringify(strip(b));",
+  "command": [
+   "node",
+   "merit/rewards-roundtrip.test.js"
+  ],
+  "kills_with": "🔴 RR-SAME"
  }
 ]
