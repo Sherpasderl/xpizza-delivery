@@ -11,7 +11,8 @@ const AM = require('./anuncio-model');
 const A = require('./anuncio-core');
 const { getMarketingCore } = require('./offers-core');
 const SEED = require('../test/_merit-seed');
-const { at, OWNER, OTHER, verifyIdToken, world, rated, produce, req } = require('../test/_anuncio-world');
+const { at, OWNER, OTHER, verifyIdToken, req } = require('../test/_anuncio-world');
+const { freeWorld, COMP } = require('../test/_anuncio-free-world');   // the shared free-week world (real writers)
 
 let n = 0; const fails = [];
 async function cell(label, fn) { try { await fn(label); console.log(`  ✓ ${++n} ${label}`); } catch (e) { fails.push(label); console.log(`  ✗ ${label}: ${e.message}`); } }
@@ -30,34 +31,12 @@ const slot = (db, w = W1) => db.get(`anuncio_slots/${w}`) ?? null;
 const rec = (db, id) => db.get(`anuncio_bookings/${RID}/${id}`) ?? null;
 const weekRow = (r, w) => r.body.weeks.find((x) => x.week === w);
 
-// the merit doc the REAL nightly writes (November 2026 ⇒ Cumbre), built ONCE
-let MERIT = null;
-async function meritDoc() {
-  if (!MERIT) { const w = await SEED.world(); await SEED.nightly(w, SEED.hn(2026, 12, 2, 5, 30)); MERIT = clone(w.rtdb.get(`merit/current/${SEED.RID}`)); }
-  return MERIT;
-}
-// an eligible tb_sur, onboarded 2026-10-01, with the real nightly's Cumbre doc and the merit config through its real writer
-async function freeWorld({ config = SEED.APPROVED, doc = true } = {}) {
-  const db = await world();
-  await rated(db, RID, '2026-11-20', Array(11).fill(5)); await produce(db, RID, at('2026-11-21', 4.5));
-  await rated(db, 'zt_uno', '2026-11-20', Array(11).fill(5)); await produce(db, 'zt_uno', at('2026-11-21', 4.5));
-  db.set(`restaurants/${RID}/identity/onboarded_at`, '2026-10-01');
-  if (doc) { const d = await meritDoc(); assert.strictEqual(d.level, 'cumbre', 'premise: the nightly published Cumbre'); db.set(`merit/current/${RID}`, d); }
-  if (config) {
-    db.set('platform_admins/uAdmin', true);
-    const r = await require('../merit/config-admin').setMeritConfigCore({ db, verifyIdToken: async () => ({ uid: 'uAdmin' }) },
-      { method: 'POST', body: { expected_version: config.version - 1, config }, get: (h) => (h.toLowerCase() === 'authorization' ? 'Bearer a' : undefined) });
-    assert.strictEqual(r.status, 200, `premise: merit config ${JSON.stringify(r.body)}`);
-  }
-  return db;
-}
 // a request whose process dies at the first transaction on a path matching `at`: that one and every later write throw
 function crashAt(db, re) {
   let dead = false;
   const deadRef = (r) => ({ ...r, once: async () => { throw new Error('dead'); }, get: async () => { throw new Error('dead'); }, set: async () => { throw new Error('dead'); }, update: async () => { throw new Error('dead'); }, transaction: async () => { throw new Error('dead'); } });
   return { get: db.get, set: db.set, ref: (p = '') => { const r = db.ref(p); if (dead) return deadRef(r); return { ...r, transaction: async (...x) => { if (re.test(p)) { dead = true; throw new Error('crash'); } return r.transaction(...x); } }; } };
 }
-const COMP = (q = '2026-Q4') => ({ kind: 'merit_free_week', quarter: q, level_month: '2026-11' });
 
 (async () => {
   await cell('FV: the id construction — the r4 §2.5 format vectors; a 13-char or uppercase id is refused 400, nothing written', async (L) => {
@@ -197,6 +176,20 @@ const COMP = (q = '2026-Q4') => ({ kind: 'merit_free_week', quarter: q, level_mo
     const gm = await getMarketingCore({ db, verifyIdToken, now: () => T0 }, req(TOK, undefined, 'GET', { rid: RID }));
     const by = Object.fromEntries(gm.body.bookings.map((b) => [b.week, b]));
     assert.deepStrictEqual([by[W1].comp, by[W1].price_cents, 'comp' in by[W2]], [{ kind: 'merit_free_week', quarter: '2026-Q4' }, 0, false], `🔴 FW-READBACK: ${JSON.stringify(gm.body.bookings)}`);
+  });
+  await cell('FW-REPLAY-INTENT (portal-ui 12-12): a reserved booking replayed with the OTHER intent ⇒ 409 intent_mismatch with the STORED intent, nothing written', async (L) => {
+    const db = await freeWorld();
+    assert.strictEqual((await book(db, { week: W1, free: true, booking_id: ID('r') })).status, 200, 'premise: the free booking');
+    const snap = clone(db.get(''));
+    const p = await book(db, { week: W1, booking_id: ID('r') });
+    assert.deepStrictEqual([p.status, p.body], [409, { error: 'intent_mismatch', booking_id: ID('r'), free: true }], `🔴 FW-REPLAY-INTENT: paid retry of a free booking ${JSON.stringify(p.body)}`);   // kills_with: fw-replay-no-intent
+    assert.strictEqual((await book(db, { week: W2, booking_id: ID('s') })).status, 200, 'premise: a paid booking with an id');
+    const snap2 = clone(db.get(''));
+    const f = await book(db, { week: W2, free: true, booking_id: ID('s') });
+    assert.deepStrictEqual([f.status, f.body], [409, { error: 'intent_mismatch', booking_id: ID('s'), free: false }], `🔴 FW-REPLAY-INTENT: free retry of a paid booking ${JSON.stringify(f.body)}`);
+    const pr = await book(db, { week: W2, booking_id: ID('s') }); const fr = await book(db, { week: W1, free: true, booking_id: ID('r') });
+    assert.deepStrictEqual([pr.status, 'free' in pr.body, fr.status, fr.body.free], [200, false, 200, true], 'the SAME intent still replays (paid: no free key; free: free true)');
+    void snap; assert.deepStrictEqual(db.get('anuncio_slots'), snap2.anuncio_slots, 'FW-REPLAY-INTENT: nothing written'); assert.deepStrictEqual(db.get(`anuncio_bookings/${RID}`), snap2.anuncio_bookings[RID]);
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`anuncio-free-week: OK (${n})`);

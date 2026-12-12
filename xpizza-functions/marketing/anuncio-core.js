@@ -391,7 +391,10 @@ async function sameAttempt(db, rid, id, week, t, cfg, uid, capped, wantFree) {
   const free = isObj(rec) && !isVoid(rec) ? isObj(rec.comp) : (isVoid(rec) && rec.free === true) || (k >= 0 && slots[k].free === true) || cq !== null;
   if (storedWeek !== week) return { r: reply(400, { error: 'bad_request', field: 'booking_id' }), free };   // a retry repeats its request
   try {
-    if (isObj(rec) && !isVoid(rec) && rec.state === 'reserved') return { r: reply(200, { ok: true, booking: { id, ...rec, status: AM.bookingStatus(rec, t) } }), free };
+    if (isObj(rec) && !isVoid(rec) && rec.state === 'reserved') {   // a replay — of the SAME intent only (r4 §2.5: a different intent is intent_mismatch)
+      if (free !== (wantFree === true)) return { r: reply(409, { error: 'intent_mismatch', booking_id: id, free }), free };
+      return { r: reply(200, { ok: true, booking: { id, ...rec, status: AM.bookingStatus(rec, t) } }), free };
+    }
     if (isObj(rec) && !isVoid(rec) && rec.state === 'cancelled') { await clearNames(db, rid, id, week, quarterOfRec(rec) || cq); return { r: reply(409, { error: 'attempt_cancelled', booking_id: id }), free }; }
     if (isVoid(rec)) { await clearNames(db, rid, id, week, cq); return { r: reply(409, { error: 'attempt_released', booking_id: id }), free }; }
     if (rec != null) return { r: UNAVAILABLE(), free };

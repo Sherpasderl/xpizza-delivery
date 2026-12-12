@@ -56866,8 +56866,8 @@
   "slice": "anuncio-free-week",
   "label": "a reserved record is not replayed to its own retry",
   "file": "marketing/anuncio-core.js",
-  "from": "!isVoid(rec) && rec.state === 'reserved') return",
-  "to": "!isVoid(rec) && rec.state === 'reserved_x') return",
+  "from": "!isVoid(rec) && rec.state === 'reserved') {   // a replay",
+  "to": "!isVoid(rec) && rec.state === 'reserved_x') {   // a replay",
   "command": [
    "node",
    "marketing/anuncio-free-week.test.js"
@@ -56951,5 +56951,18 @@
    "marketing/anuncio-free-week.test.js"
   ],
   "kills_with": "🔴 FW-CANCEL-RETRY"
+ },
+ {
+  "id": "fw-replay-no-intent",
+  "slice": "anuncio-free-week",
+  "label": "a reserved replay ignores the intent",
+  "file": "marketing/anuncio-core.js",
+  "from": "      if (free !== (wantFree === true)) return { r: reply(409, { error: 'intent_mismatch', booking_id: id, free }), free };\n",
+  "to": "",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-REPLAY-INTENT: paid retry"
  }
 ]
