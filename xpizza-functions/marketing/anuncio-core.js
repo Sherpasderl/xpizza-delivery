@@ -3,6 +3,8 @@
 // refuses 409 anuncio_disabled while platform_config/marketing.anuncio_enabled is not true; a booking carries NO charge field (the
 // restaurant ledger posts it later from state + days; DECISIONS 4747).
 //   getAnuncioWeeks  GET  ?rid=                          marketing.read → { weeks: [{ week, starts_at, cancel_until, state }], price_cents, eligibility }
+//     eligibility = { eligible, rating, rating_count, reasons: ['config_unavailable'|'not_enough_ratings'|'rating_below'|'paused_heavy'],
+//                     thresholds: { rating_min, min_ratings, paused_max_h_30d } | null }
 //   anuncioBook      POST { rid, week }                  marketing.edit → one booking; the slot by a create-if-absent transaction; the cap
 //                                                        (≤ 2 booked weeks in any 4-week window, owner 11-14) ⇒ 409 { error: 'cap_reached', next_week }
 //   anuncioCancel    POST { rid, booking_id }            marketing.edit → before the deadline only; frees ONLY its own slot
@@ -65,7 +67,9 @@ async function eligibilityOf(db, rid, cfg, nowMs) {
   const [stats, pause] = await Promise.all([val(db, `public_stats/${rid}`), isObj(t) ? pauseInputs(db, rid) : null]);
   const r = AM.ratingEligibility(stats, t);
   const reasons = pause && pausedHeavy(pause, t, today - 30 * DAY_MS, today) ? [...r.reasons, 'paused_heavy'] : r.reasons;
-  return { eligible: reasons.length === 0, rating: r.rating, rating_count: r.count, reasons };
+  // + the Sherpa thresholds the portal copy names (owner-approved Anuncio delta), READ-ONLY from the same config read; null when unknown
+  const thresholds = isObj(t) ? { rating_min: t.rating_min, min_ratings: t.min_ratings, paused_max_h_30d: t.paused_max_h_30d } : null;
+  return { eligible: reasons.length === 0, rating: r.rating, rating_count: r.count, reasons, thresholds };
 }
 
 // THE orphan cleanup (Codex capp-offers r1 P1-1 / P1-2): a slot naming booking `id` of this rid with no live record is released ONLY

@@ -57315,5 +57315,18 @@
    "ledger/anuncio-publication.test.js"
   ],
   "kills_with": "🔴 AP-WINNER"
+ },
+ {
+  "id": "ap-elig-no-thresholds",
+  "slice": "anuncio-paused",
+  "label": "eligibility omits the Sherpa thresholds",
+  "file": "marketing/anuncio-core.js",
+  "from": "  return { eligible: reasons.length === 0, rating: r.rating, rating_count: r.count, reasons, thresholds };",
+  "to": "  return { eligible: reasons.length === 0, rating: r.rating, rating_count: r.count, reasons };",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 AP-ELIG-THRESHOLDS"
  }
 ]

@@ -51,11 +51,11 @@ const cancel = (db, tok, body, t = BOOK_AT) => A.anuncioCancelCore(depsAt(db, t)
     {
       const db = await world();
       const r0 = await weeks(db, `t-${OWNER}`, 'tb_centro');
-      assert.deepStrictEqual(r0.body.eligibility, { eligible: false, rating: null, rating_count: 0, reasons: ['not_enough_ratings'] }, 'no public rating ⇒ not_enough_ratings');
+      assert.deepStrictEqual(r0.body.eligibility, { eligible: false, rating: null, rating_count: 0, reasons: ['not_enough_ratings'], thresholds: { rating_min: 4.5, min_ratings: 10, paused_max_h_30d: 4 } }, '🔴 AP-ELIG-THRESHOLDS: no public rating ⇒ not_enough_ratings, with the Sherpa thresholds the portal copy names (paused_max_h_30d defaults to 4)');   // kills_with: ap-elig-no-thresholds
       assert.deepStrictEqual((await book(db, `t-${OWNER}`, { rid: 'tb_centro', week: W })).body, { error: 'not_eligible', reasons: ['not_enough_ratings'] }, 'booking refused while ineligible');
       await rated(db, 'tb_sur', '2027-03-01', [5, 5, 5, 5, 5, 4, 4, 4, 4, 4]);   // avg 4.5 exactly, 10 ratings
       await produce(db, 'tb_sur', at('2027-03-02', 4.5));
-      assert.deepStrictEqual((await weeks(db, `t-${OWNER}`, 'tb_sur')).body.eligibility, { eligible: true, rating: 4.5, rating_count: 10, reasons: [] }, 'exactly 4.5 with exactly 10 ratings ⇒ eligible (the public numbers)');
+      assert.deepStrictEqual((await weeks(db, `t-${OWNER}`, 'tb_sur')).body.eligibility, { eligible: true, rating: 4.5, rating_count: 10, reasons: [], thresholds: { rating_min: 4.5, min_ratings: 10, paused_max_h_30d: 4 } }, 'exactly 4.5 with exactly 10 ratings ⇒ eligible (the public numbers)');
       await rated(db, 'tb_centro', '2027-03-01', [5, 5, 5, 5, 5, 4, 4, 4, 4, 3]);   // avg 4.4
       await produce(db, 'tb_centro', at('2027-03-02', 4.5));
       assert.deepStrictEqual((await weeks(db, `t-${OWNER}`, 'tb_centro')).body.eligibility.reasons, ['rating_below'], '4.4 ⇒ rating_below');
@@ -291,9 +291,9 @@ const cancel = (db, tok, body, t = BOOK_AT) => A.anuncioCancelCore(depsAt(db, t)
         const db = await world(); await eligible(db, 'tb_centro');
         PAUSED_CALLS.length = 0;
         await pause(db, 'tb_centro', at('2027-02-10', 12), at('2027-02-10', 16));                                 // 240 min, open
-        assert.deepStrictEqual((await weeks(db, `t-${OWNER}`, 'tb_centro')).body.eligibility, { eligible: true, rating: 5, rating_count: 11, reasons: [] }, '🔴 AP-ELIG-EDGE: exactly 4 h ⇒ eligible (≤)');
+        assert.deepStrictEqual((await weeks(db, `t-${OWNER}`, 'tb_centro')).body.eligibility, { eligible: true, rating: 5, rating_count: 11, reasons: [], thresholds: { rating_min: 4.5, min_ratings: 10, paused_max_h_30d: 4 } }, '🔴 AP-ELIG-EDGE: exactly 4 h ⇒ eligible (≤)');
         await pause(db, 'tb_centro', at('2027-02-11', 12), at('2027-02-11', 12) + MIN);                           // + 1 min
-        assert.deepStrictEqual((await weeks(db, `t-${OWNER}`, 'tb_centro')).body.eligibility, { eligible: false, rating: 5, rating_count: 11, reasons: ['paused_heavy'] }, '🔴 AP-ELIG-EDGE: 4 h 1 min ⇒ paused_heavy');
+        assert.deepStrictEqual((await weeks(db, `t-${OWNER}`, 'tb_centro')).body.eligibility, { eligible: false, rating: 5, rating_count: 11, reasons: ['paused_heavy'], thresholds: { rating_min: 4.5, min_ratings: 10, paused_max_h_30d: 4 } }, '🔴 AP-ELIG-EDGE: 4 h 1 min ⇒ paused_heavy');
         const bk = await book(db, `t-${OWNER}`, { rid: 'tb_centro', week: W });
         assert.deepStrictEqual([bk.status, bk.body], [409, { error: 'not_eligible', reasons: ['paused_heavy'] }], '🔴 AP-ELIG-EDGE: the booking is refused not_eligible');
         assert.strictEqual(db.get(`anuncio_slots/${W}`) ?? null, null, 'nothing booked');
