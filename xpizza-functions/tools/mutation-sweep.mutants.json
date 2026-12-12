@@ -50180,7 +50180,7 @@
   "id": "pay11-42",
   "slice": "payouts-s11-c2",
   "label": "S11 C2 #599 P2: a chain entry is read through the whole chain",
-  "file": "payouts/pagos-core.js",
+  "file": "ledger/chain-range.js",
   "from": "const entryOf = async (db, payee, week) => { const e = await val(db, `${ROOT}/payees/${payee}/chain/${week}`);",
   "to": "const entryOf = async (db, payee, week) => { const e = ((await val(db, `${ROOT}/payees/${payee}/chain`)) || {})[week];",
   "command": [
@@ -57250,5 +57250,70 @@
    "merit/merit-flow.test.js"
   ],
   "kills_with": "🔴 MR-FENCE"
+ },
+ {
+  "id": "ap-recognized-start",
+  "slice": "anuncio-publication",
+  "label": "recognized at weekStart",
+  "file": "ledger/anuncio-publication.js",
+  "from": "  return { candidate: { state: 'posted', payee_id: P, recognized_at: end } };",
+  "to": "  return { candidate: { state: 'posted', payee_id: P, recognized_at: start } };",
+  "command": [
+   "node",
+   "ledger/anuncio-publication.test.js"
+  ],
+  "kills_with": "🔴 AP-POSTED"
+ },
+ {
+  "id": "ap-payee-at-end",
+  "slice": "anuncio-publication",
+  "label": "the payee is taken at weekEnd",
+  "file": "ledger/anuncio-publication.js",
+  "from": "  const at = MAP.payeeAt(ridLog, decision.rid, start, { before: now });",
+  "to": "  const at = MAP.payeeAt(ridLog, decision.rid, end - 1, { before: now });",
+  "command": [
+   "node",
+   "ledger/anuncio-publication.test.js"
+  ],
+  "kills_with": "🔴 AP-START-PAYEE: {"
+ },
+ {
+  "id": "ap-no-live-gate",
+  "slice": "anuncio-publication",
+  "label": "no live_from still publishes",
+  "file": "ledger/anuncio-publication.js",
+  "from": "  if (SC.liveGate(liveFrom, decision.week)) return { pending: 'attribution_pending' };",
+  "to": "  if (false) return { pending: 'attribution_pending' };",
+  "command": [
+   "node",
+   "ledger/anuncio-publication.test.js"
+  ],
+  "kills_with": "🔴 AP-START-PAYEE: before live_from"
+ },
+ {
+  "id": "ap-no-earliest",
+  "slice": "anuncio-publication",
+  "label": "the earliest-unsealed rule is skipped",
+  "file": "ledger/anuncio-publication.js",
+  "from": "  if (!ridsBefore(byPayee, DL.weekBounds(earliest).start).has(decision.rid)) return { pending: 'attribution_pending' };",
+  "to": "  void earliest;",
+  "command": [
+   "node",
+   "ledger/anuncio-publication.test.js"
+  ],
+  "kills_with": "🔴 AP-EARLIEST"
+ },
+ {
+  "id": "ap-overwrite",
+  "slice": "anuncio-publication",
+  "label": "the winner is overwritten",
+  "file": "ledger/anuncio-publication.js",
+  "from": "    mine = false; return undefined;",
+  "to": "    mine = true; return candidate;",
+  "command": [
+   "node",
+   "ledger/anuncio-publication.test.js"
+  ],
+  "kills_with": "🔴 AP-WINNER"
  }
 ]

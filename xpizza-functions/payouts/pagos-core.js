@@ -140,18 +140,10 @@ function admission(db, ctx, now) {
 }
 
 // ── the verified bundle ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-// the chain, read ENTRY BY ENTRY (Codex #599 P2): the committed weeks are contiguous [first, head] — first = live_from's week (the
-// claim's firstWeek), head = the catch-up mark (ckpt_mark, set after every commit) probed forward over a lagging mark
-const entryOf = async (db, payee, week) => { const e = await val(db, `${ROOT}/payees/${payee}/chain/${week}`); return isObj(e) ? e : null; };
-async function rangeOf(db, payee) {
-  const lf = await val(db, `${ROOT}/live_from/${payee}`);
-  if (!Number.isSafeInteger(lf)) return null;
-  const first = DL.weekOf(lf);
-  const mark = await val(db, `${ROOT}/ckpt_mark/${payee}`);
-  let head = typeof mark === 'string' && mark >= first ? mark : DL.prevWeek(first);
-  while (await entryOf(db, payee, DL.nextWeek(head))) head = DL.nextWeek(head);
-  return head >= first ? { first, head } : null;
-}
+// the committed chain range: ledger/chain-range.js (moved verbatim; one source)
+const CR = require('../ledger/chain-range');
+const { rangeOf } = CR;
+const entryOf = (db, payee, week) => CR.entryOf(db, payee, week);   // kept as pagos-core's own binding: dispute-core calls PC.entryOf (the rtdb-gate fingerprint follows it)
 // the admitted week intervals of P inside [first, head], newest first: epoch i ⇒ weeks [weekOf(from_i), prevWeek(weekOf(from_i+1))]
 async function admittedSpans(A, payee, range) {
   const eps = await A.epochsOf(payee); const out = [];

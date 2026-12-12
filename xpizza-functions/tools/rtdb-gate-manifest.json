@@ -585,7 +585,23 @@
    "count": 1,
    "disposition": "ANCESTOR-GET: reviewed (r3 audit RETAIN / class P)"
   },
+  "ledger/anuncio-publication.js|val|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "ledger/anuncio-publication.js|logBy|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "ledger/anuncio-publication.js|proposalFor|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "ledger/bundle-verify.js|val|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "ledger/chain-range.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -1929,6 +1945,15 @@
   "index.js|releaseAndAlert": [
    "index.js|exports.monitorAssignmentTimeout > index.js|releaseAndAlert"
   ],
+  "ledger/anuncio-publication.js|logBy": [
+   "ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|logBy"
+  ],
+  "ledger/anuncio-publication.js|proposalFor": [
+   "ledger/anuncio-publication.js|proposalFor"
+  ],
+  "ledger/anuncio-publication.js|val": [
+   "ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|val"
+  ],
   "ledger/bundle-verify.js|val": [
    "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|moneyOf > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
    "payouts/dispute-core.js|disputePhotoStartCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
@@ -1945,6 +1970,21 @@
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
    "payouts/pagos-core.js|getStatementOrdersCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
    "payouts/pay-core.js|planBatch > payouts/pay-core.js|verifiedWeek > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val"
+  ],
+  "ledger/chain-range.js|val": [
+   "ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
+   "ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|val",
+   "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
+   "payouts/dispute-core.js|disputePhotoStartCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
+   "payouts/dispute-core.js|getDisputeMineCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
+   "payouts/dispute-core.js|openDisputeCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
+   "payouts/pagos-core.js|getFiscalDocCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
+   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
+   "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
+   "payouts/pagos-core.js|getStatementOrdersCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val"
   ],
   "ledger/evidence.js|settleHandoff": [
    "payouts/evidence-callables.js|recordCashHandoff > ledger/evidence.js|settleHandoff",
@@ -2400,46 +2440,29 @@
    "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|candidates > payouts/pagos-core.js|logBy"
   ],
   "payouts/pagos-core.js|val": [
-   "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
-   "payouts/dispute-core.js|disputePhotoStartCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|brandMemo > payouts/pagos-core.js|brandNameOf > payouts/pagos-core.js|val",
-   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|branchNameOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
-   "payouts/dispute-core.js|getDisputeMineCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|getDisputeMineCore > payouts/pagos-core.js|leafOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|getDisputesCore > payouts/dispute-core.js|brandMemo > payouts/pagos-core.js|brandNameOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|map(cb) > payouts/dispute-core.js|rowOf > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|branchNameOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|map(cb) > payouts/dispute-core.js|rowOf > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
-   "payouts/dispute-core.js|openDisputeCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
-   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|getFiscalDocCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|paySnapshot > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|leafOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|adjRows > payouts/pagos-core.js|chargeField > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|adjRows > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|carriedRows > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|conciliacion > payouts/pagos-core.js|paySnapshot > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|conciliacion > payouts/pagos-core.js|paymentOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|leafOf > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|getStatementOrdersCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|branchNameOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|chargeField > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|paymentOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|brandNameOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|candidates > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
-   "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|razonOf > payouts/pagos-core.js|val"
   ],
   "payouts/pay-core.js|chainAfter": [
