@@ -77,6 +77,15 @@ const identityFor = (rid, active) => ({
     assert.strictEqual(r.headers.get('cache-control'), 'public, max-age=30, s-maxage=120');
     assert.match(r.headers.get('vary') || '', /Origin/, 'a cache must be told the response varies by origin');
     assert.match(r.headers.get('access-control-expose-headers') || '', /ETag/, 'the browser must be able to READ the validator it has to send back');
+    // D-9: `server_now` — the instance clock in ms — on the ENVELOPE (never inside `menu`), outside the validator: a second answer a
+    // moment later carries a later clock, the SAME ETag and a byte-identical `menu`.
+    const t0 = Date.now(); const again = await get(`/menu/${rid}`); const body2 = await again.json(); const t1 = Date.now();
+    assert.deepStrictEqual(Object.keys(body), ['rid', 'representation_version', 'menu', 'server_now'], `🔴 D9-MENU-ENVELOPE ${rid}: the three existing keys, then server_now, last`);
+    assert.ok(Number.isInteger(body2.server_now) && body2.server_now >= t0 && body2.server_now <= t1, `🔴 D9-MENU-NOW ${rid}: server_now is this response's clock in ms`);
+    assert.ok(body2.server_now >= body.server_now, `🔴 D9-MENU-NOW ${rid}: … read per response`);
+    assert.strictEqual(body.menu.server_now, undefined, `🔴 D9-MENU-OUTSIDE ${rid}: the clock is not content`);
+    assert.strictEqual(again.headers.get('etag'), r.headers.get('etag'), `🔴 D9-MENU-ETAG ${rid}: the clock moved the validator`);
+    assert.strictEqual(JSON.stringify(body2.menu), JSON.stringify(body.menu), `🔴 D9-MENU-BYTES ${rid}: the menu is byte-identical`);
     seen[rid] = { etag: r.headers.get('etag'), body };
     ok(`${rid}: 200 with a whole menu (${body.menu.dishes.length} dishes, ${body.menu.extras.length} options), strong ETag, cacheable`);
   }

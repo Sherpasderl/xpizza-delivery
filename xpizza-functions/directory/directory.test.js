@@ -32,9 +32,11 @@ function mkDeps(over = {}) {
     loadSchedule: async () => ({ valid: true, hours: H7, cfg: SCHED.resolveCfg(), source: 'fresh' }),
     readPresentation: async () => PRES,
     pricingView: async () => PRICING,
+    now: () => NOW0,   // D-9: the response clock, pinned (two answers compared byte for byte must not straddle a millisecond)
     ...over.deps,
   };
 }
+const NOW0 = 1765400000123;
 function mkRes() {
   const r = { statusCode: null, headers: {}, body: null, ended: false };
   r.status = (c) => { r.statusCode = c; return r; };
@@ -102,7 +104,7 @@ const allKeys = (v, acc = new Set()) => { if (Array.isArray(v)) v.forEach((x) =>
   {
     const res = mkRes(); await D.handleDirectory(req(undefined), res, mkDeps());
     assert.strictEqual(res.statusCode, 200); const etag = res.headers.ETag; assert.ok(/^"[0-9a-f]{64}"$/.test(etag), 'DIR-ETAG'); assert.strictEqual(res.headers['Cache-Control'], 'public, max-age=30');
-    assert.deepStrictEqual(JSON.parse(res.body), full.body);
+    assert.deepStrictEqual(JSON.parse(res.body), { ...full.body, server_now: NOW0 }, '🔴 D9-DIR-BODY: a complete 200 is the built body plus server_now (ms), nothing else');   // D-9: the built body, then the response clock (cell 4b)
     const r304 = mkRes(); await D.handleDirectory(req(etag), r304, mkDeps()); assert.strictEqual(r304.statusCode, 304, 'DIR-304');
     const rW = mkRes(); await D.handleDirectory(req(`W/${etag}`), rW, mkDeps()); assert.strictEqual(rW.statusCode, 304, 'DIR-304-WEAK');
     // warm → partial → the SAME conditional request: 200 partial, no ETag, NEVER 304
@@ -115,6 +117,31 @@ const allKeys = (v, acc = new Set()) => { if (Array.isArray(v)) v.forEach((x) =>
     const deps2 = mkDeps({ deps: { readPresentation: async () => ({ ...PRES, meals: { pizzas: 'desayuno' } }) } });
     const r2 = mkRes(); await D.handleDirectory(req(etag), r2, deps2); assert.strictEqual(r2.statusCode, 200, 'DIR-ETAG-COVERS-NESTED'); assert.notStrictEqual(r2.headers.ETag, etag);
     ok('HTTP: complete → strong ETag + public max-age=30 + 304 (strong/weak); partial or 503 with a matching If-None-Match → never 304, no ETag, no-store; 405; nested change moves the ETag');
+  }
+
+  // ── 4b. D-9: `server_now` (ms, the instance clock) on every 200 ENVELOPE — outside the ETag, never on a 304 / 503 / 405 ──
+  {
+    const at = (now, inm, over = {}) => { const res = mkRes(); return D.handleDirectory(req(inm), res, mkDeps({ ...over, deps: { ...(over.deps || {}), now: () => now } })).then(() => res); };
+    const a = await at(1765400000123), b = await at(1765400999456);
+    const ja = JSON.parse(a.body), jb = JSON.parse(b.body);
+    assert.strictEqual(ja.server_now, 1765400000123, '🔴 D9-DIR-NOW: a complete 200 carries server_now, the response clock in ms');
+    assert.strictEqual(jb.server_now, 1765400999456, '🔴 D9-DIR-NOW: … read per response');
+    assert.strictEqual(a.headers.ETag, b.headers.ETag, '🔴 D9-DIR-ETAG: the clock moved the ETag (every poll would re-download)');
+    assert.strictEqual(a.headers.ETag, D.etagOf((await D.buildDirectory(mkDeps())).body), '🔴 D9-DIR-ETAG: the ETag is over the built body alone');
+    assert.deepStrictEqual(Object.keys(ja), [...D.BODY_FIELDS, 'server_now'], '🔴 D9-DIR-LAST: the one schema, then server_now, last');
+    const { server_now: _n, ...rest } = ja;
+    assert.strictEqual(JSON.stringify(rest), JSON.stringify((await D.buildDirectory(mkDeps())).body), '🔴 D9-DIR-BYTES: every existing field byte-identical');
+    const r304 = await at(1765400999456, a.headers.ETag);
+    assert.strictEqual(r304.statusCode, 304); assert.strictEqual(r304.body, null, '🔴 D9-DIR-304: a 304 carries no body, so no clock');
+    const part = await at(1765400000777, a.headers.ETag, { cacheRids: ['tb_a'] });
+    assert.strictEqual(part.statusCode, 200); assert.strictEqual(part.headers.ETag, undefined);
+    assert.strictEqual(JSON.parse(part.body).server_now, 1765400000777, '🔴 D9-DIR-PARTIAL: a partial 200 is a fresh answer and carries the clock');
+    const r5 = await at(1765400000777, undefined, { deps: { readRegistry: async () => ({ ok: false }) } });
+    assert.deepStrictEqual(JSON.parse(r5.body), { ok: false, error: 'directory_unavailable', retryable: true }, '🔴 D9-DIR-503: a failure carries no clock');
+    const real = mkRes(), t0 = Date.now(); await D.handleDirectory(req(undefined), real, mkDeps({ deps: { now: undefined } })); const t1 = Date.now();
+    const rn = JSON.parse(real.body).server_now;
+    assert.ok(Number.isInteger(rn) && rn >= t0 && rn <= t1, '🔴 D9-DIR-REAL: with no seam the clock is Date.now()');
+    ok('D-9: server_now (ms) on every directory 200 (complete and partial), last key; ETag unmoved by the clock and equal to the built body\'s; existing fields byte-identical; absent on 304 / 503');
   }
 
   // ── 5. PAIRED activity: activityWithSource ≡ defaultIsActive (same getIdentity, same predicate); source reported ──
