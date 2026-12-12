@@ -29,12 +29,13 @@ const isTest = (rel) => /\.test\.m?js$|(^|\/)test\/|\.guard\.test\.js$|tools\/mu
 for (const key of ['merit/current', 'merit/run_lease', 'LEASE_PATH', 'merit_rewards']) {
   const sites = FILES.filter(([rel, src]) => src.includes(key) && !isTest(rel) && rel !== 'xpizza-functions/database.rules.json').map(([rel]) => rel).sort();   // not the gitignored sync:rules copy of the canonical rules
   const allowed = key === 'merit/current' ? ['xpizza-functions/merit/level-read.js', 'xpizza-functions/merit/nightly.js']
-    : key === 'merit_rewards' ? ['xpizza-functions/merit/nightly.js', 'xpizza-functions/merit/rewards.js', 'xpizza-reference/database.rules.json']   // r4 §1: the nightly writes it; rewards.js documents its shape; the rules grant Central's read, no client write (test:merit-rules)
+    : key === 'merit_rewards' ? ['xpizza-functions/merit/nightly.js', 'xpizza-functions/merit/rewards-serve.js', 'xpizza-functions/merit/rewards.js', 'xpizza-reference/database.rules.json']   // r4 §1: the nightly writes it; rewards.js documents its shape; rewards-serve only READS it (the directory, §4); the rules grant Central's read, no client write (test:merit-rules)
     : ['xpizza-functions/merit/nightly.js'];
   assert.deepStrictEqual(sites, allowed, `🔴 MR-ONE-WRITER: ${key} is named outside its owners: ${sites.join(', ')}`);
 }
 const readSrc = fs.readFileSync(path.join(__dirname, 'level-read.js'), 'utf8');
 assert.ok(!/\.(set|update|transaction|push|remove)\(/.test(readSrc), '🔴 MR-ONE-WRITER: level-read.js must never write');
+assert.ok(!/\.(set|update|transaction|push|remove)\(/.test(fs.readFileSync(path.join(__dirname, 'rewards-serve.js'), 'utf8')), '🔴 MR-ONE-WRITER: rewards-serve.js must never write');
 ok('merit/current + merit/run_lease are written only by merit/nightly.js; level-read only reads (whole tree)');
 
 // ── MR-SCHED-PIN ──

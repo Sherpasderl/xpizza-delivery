@@ -5,6 +5,9 @@
 // candidate the build goes through the REAL makeDirectoryDeps' offerFlag + sponsored readers (when they exist); on the base those
 // readers do not exist and the build is the base's own.
 //   DIR_GOLDEN_CAPTURE=1 in a checkout of the BASE writes directory/directory-off.base.golden.json; the candidate compares.
+// MERIT (PLAN-merit-rewards-r4 §4): the candidate also builds through the REAL merit reader (merit/rewards-serve); with NO merit_rewards
+// root and with an ALL-OFF root (nodes from the real builder merit/rewards rewardsOf) the body + ETag stay the base's (DG-MERIT-OFF);
+// with offers / sponsored / rewards ON, the build with the real merit reader and no root equals the build without it (DG-MERIT-ON).
 //   The Anuncio side with a real booking is covered on the candidate by directory-sponsored DS-OFF (its writers do not exist on the
 //   base, so they cannot be part of a base capture).
 // Run: node directory/directory-off.golden.test.js
@@ -54,11 +57,12 @@ async function world() {
 }
 
 function depsOf(db) {
-  const memo = new Map(); const inflight = new Map(); const smemo = new Map(); const sinflight = new Map();
+  const memo = new Map(); const inflight = new Map(); const smemo = new Map(); const sinflight = new Map(); const mmemo = new Map(); const minflight = new Map();
   // the candidate's optional readers (absent on the base: makeDirectoryDeps ignores the extra options there)
   const real = makeDirectoryDeps({ rtdb: db, registry: { readNow: async () => ({ ok: true, ids: RIDS }) }, pricingView: async () => ({ fee: { state: 'none' }, promo: null, coverage_km: 5 }),
     offers: { memo, inflight, now: () => NOW, switchState: { rec: null, inflight: null } },
-    sponsoredDeps: { memo: smemo, inflight: sinflight, now: () => NOW, switchState: { rec: null, inflight: null } } });
+    sponsoredDeps: { memo: smemo, inflight: sinflight, now: () => NOW, switchState: { rec: null, inflight: null } },
+    meritDeps: { memo: mmemo, inflight: minflight, now: () => NOW, log: { warn() {} } } });
   const deps = {
     readRegistry: async () => ({ ok: true, ids: RIDS }),
     readPlatform: async () => PC.pickPlatform({ city_label: 'Tegucigalpa' }),
@@ -68,8 +72,9 @@ function depsOf(db) {
     pricingView: async () => ({ fee: { state: 'none' }, promo: null, coverage_km: 5 }),
     ...(real.offerFlag ? { offerFlag: real.offerFlag } : {}),
     ...(real.sponsored ? { sponsored: real.sponsored } : {}),
+    ...(real.merit ? { merit: real.merit } : {}),
   };
-  return { deps, readers: Object.keys(deps).filter((k) => k === 'offerFlag' || k === 'sponsored'), settle: () => Promise.all([...inflight.values(), ...sinflight.values()]) };
+  return { deps, readers: Object.keys(deps).filter((k) => k === 'offerFlag' || k === 'sponsored' || k === 'merit'), settle: () => Promise.all([...inflight.values(), ...sinflight.values(), ...minflight.values()]) };
 }
 
 (async () => {
@@ -84,12 +89,33 @@ function depsOf(db) {
     console.log(`directory-off-golden: CAPTURED (readers on this tree: ${readers.join(',') || 'none'})`);
   } else {
     assert.ok(fs.existsSync(GOLDEN), '🔴 DG-OFF: the base golden is missing (capture it on the base)');
-    assert.ok(readers.length === 2, `premise: the candidate builds through BOTH real readers (${readers})`);
+    assert.ok(readers.length === 3, `premise: the candidate builds through the THREE real readers (${readers})`);
     const want = JSON.parse(fs.readFileSync(GOLDEN, 'utf8'));
     assert.strictEqual(got.body, want.body, '🔴 DG-OFF: the OFF directory body is byte-equal to the base');
     assert.strictEqual(got.etag, want.etag, '🔴 DG-OFF: the OFF ETag is equal to the base');
     console.log('  ✓ 1 DG-OFF: offers + Anuncio OFF, an active offer in the mirror ⇒ body and ETag byte-equal to the base (9a6d4a78d)');
+    // DG-MERIT-OFF: an ALL-OFF merit root (a level whose benefits are all off, through the REAL builder) ⇒ still the base bytes + ETag
+    const RW = require('../merit/rewards');
+    const off = { badge: false, app_section: false, ranking_signal: false, priority_support: false, free_anuncio_week: false };
+    for (const rid of RIDS) db.set(`merit_rewards/${rid}`, RW.rewardsOf({ doc: { month: '2026-10', level: 'cumbre', rev: 1 }, onb: '2026-01-01', today: '2026-11-16', cfg: { version: 1, benefits: { ascenso: off, cumbre: off } }, nowMs: NOW }));
+    assert.strictEqual(db.get(`merit_rewards/${RIDS[0]}/level`), 'cumbre', 'premise: the all-off nodes exist');
+    const d2 = depsOf(db); await D.buildDirectory(d2.deps); await d2.settle();
+    const r2 = await D.buildDirectory(d2.deps);
+    assert.strictEqual(D.canonicalJson(r2.body), want.body, '🔴 DG-MERIT-OFF: an all-off merit root keeps the base body');
+    assert.strictEqual(D.etagOf(r2.body), want.etag, '🔴 DG-MERIT-OFF: … and the base ETag');
+    console.log('  ✓ 2 DG-MERIT-OFF: no merit root (DG-OFF) and an all-off root ⇒ body and ETag byte-equal to the base');
+    // DG-MERIT-ON: offers / sponsored / rewards ON — the build with the real merit reader and NO root equals the build without it
+    db.set('merit_rewards', null);
+    assert.strictEqual((await CFG.writeMarketingConfig(db, { expected: 2, config: config(true), actor: 'cli:op', now: 3 })).ok, true, 'premise: offers ON');
+    const d3 = depsOf(db); const on = { ...d3.deps, sponsored: () => ({ rid: RIDS[1] }), rewardsOn: async () => true };
+    await D.buildDirectory(on); await d3.settle();
+    const withM = await D.buildDirectory(on); const { merit, ...noMerit } = on;   // eslint-disable-line no-unused-vars
+    const without = await D.buildDirectory(noMerit);
+    assert.ok(withM.body.restaurants.some((x) => x.offer) && withM.body.sponsored && withM.body.restaurants.every((x) => x.rewards === true), 'premise: the other hints are ON');
+    assert.strictEqual(D.canonicalJson(withM.body), D.canonicalJson(without.body), '🔴 DG-MERIT-ON: merit absent ⇒ the ON body is unchanged');
+    assert.strictEqual(D.etagOf(withM.body), D.etagOf(without.body), '🔴 DG-MERIT-ON: … and its ETag');
+    console.log('  ✓ 3 DG-MERIT-ON: offers + sponsored + rewards ON, no merit root ⇒ body and ETag equal to the build without the merit reader');
   }
   FINISHED = true;
-  console.log('\ndirectory-off-golden: OK (1)');
+  console.log(`\ndirectory-off-golden: OK (${process.env.DIR_GOLDEN_CAPTURE === '1' ? 1 : 3})`);
 })().catch((e) => { console.error(e); process.exit(1); });

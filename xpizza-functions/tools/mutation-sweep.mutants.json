@@ -56743,5 +56743,70 @@
    "merit/merit-flow.test.js"
   ],
   "kills_with": "🔴 RW-EXPIRY"
+ },
+ {
+  "id": "dm-no-partition",
+  "slice": "merit-rewards",
+  "label": "the ranked rows are not moved first",
+  "file": "directory/directory.js",
+  "from": "      restaurants.splice(0, restaurants.length, ...ranked, ...rest);\n",
+  "to": "",
+  "command": [
+   "node",
+   "directory/directory-merit.test.js"
+  ],
+  "kills_with": "🔴 DM-PARTITION"
+ },
+ {
+  "id": "dm-merit-always",
+  "slice": "merit-rewards",
+  "label": "every row carries a merit key (empty when off)",
+  "file": "directory/directory.js",
+  "from": "        if (Object.keys(merit).length) row.merit = merit;",
+  "to": "        row.merit = merit;",
+  "command": [
+   "node",
+   "directory/directory-merit.test.js"
+  ],
+  "kills_with": "🔴 DM-PARTITION: merit keys"
+ },
+ {
+  "id": "dm-fail-complete",
+  "slice": "merit-rewards",
+  "label": "an unreadable merit root leaves the body complete",
+  "file": "directory/directory.js",
+  "from": "    } else complete = false;\n",
+  "to": "    }\n",
+  "command": [
+   "node",
+   "directory/directory-merit.test.js"
+  ],
+  "kills_with": "🔴 DM-COLD-FAIL"
+ },
+ {
+  "id": "dm-stale-forever",
+  "slice": "merit-rewards",
+  "label": "the last good is served past stale max",
+  "file": "merit/rewards-serve.js",
+  "from": "    if (!m) { await SM.startRead(KEY, deps); m = SM.memoFor(KEY, deps); }",
+  "to": "    if (!m) { await SM.startRead(KEY, deps); m = SM.memoFor(KEY, deps) || ((deps.memo || SM.state.MEMO).get(KEY) || {}).lastOk; }",
+  "command": [
+   "node",
+   "directory/directory-merit.test.js"
+  ],
+  "kills_with": "🔴 DM-STALE: beyond stale max"
+ },
+ {
+  "id": "dm-cold-no-await",
+  "slice": "merit-rewards",
+  "label": "a cold instance does not await its read (partial first body)",
+  "file": "merit/rewards-serve.js",
+  "from": "    if (!m) { await SM.startRead(KEY, deps); m = SM.memoFor(KEY, deps); }",
+  "to": "    if (!m) SM.startRead(KEY, deps);",
+  "command": [
+   "node",
+   "directory/directory-merit.test.js"
+  ],
+  "kills_with": "🔴 DM-COLD-AWAIT"
  }
 ]

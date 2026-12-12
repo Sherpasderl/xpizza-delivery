@@ -281,6 +281,7 @@
     "xpizza-functions/deploy-params.guard.test.js",
     "xpizza-functions/directory-wiring.guard.test.js",
     "xpizza-functions/directory/directory-endpoint.test.js",
+    "xpizza-functions/directory/directory-merit.test.js",
     "xpizza-functions/directory/directory-off.golden.test.js",
     "xpizza-functions/directory/directory-offer.test.js",
     "xpizza-functions/directory/directory-sponsored.test.js",
@@ -826,6 +827,7 @@
     "xpizza-functions/deploy-params.guard.test.js",
     "xpizza-functions/directory-wiring.guard.test.js",
     "xpizza-functions/directory/directory-endpoint.test.js",
+    "xpizza-functions/directory/directory-merit.test.js",
     "xpizza-functions/directory/directory-off.golden.test.js",
     "xpizza-functions/directory/directory-offer.test.js",
     "xpizza-functions/directory/directory-sponsored.test.js",
@@ -1411,6 +1413,7 @@
     "xpizza-functions/deploy-params.guard.test.js",
     "xpizza-functions/directory-wiring.guard.test.js",
     "xpizza-functions/directory/directory-endpoint.test.js",
+    "xpizza-functions/directory/directory-merit.test.js",
     "xpizza-functions/directory/directory-off.golden.test.js",
     "xpizza-functions/directory/directory-offer.test.js",
     "xpizza-functions/directory/directory-sponsored.test.js",
@@ -1953,6 +1956,7 @@
     "xpizza-functions/deploy-params.guard.test.js",
     "xpizza-functions/directory-wiring.guard.test.js",
     "xpizza-functions/directory/directory-endpoint.test.js",
+    "xpizza-functions/directory/directory-merit.test.js",
     "xpizza-functions/directory/directory-off.golden.test.js",
     "xpizza-functions/directory/directory-offer.test.js",
     "xpizza-functions/directory/directory-sponsored.test.js",
@@ -3591,6 +3595,7 @@
   "merit/log-code.js",
   "merit/nightly.js",
   "merit/paused.js",
+  "merit/rewards.js",
   "my-address.js",
   "my-favorites.js",
   "my-last-tip.js",
@@ -9300,6 +9305,10 @@
    ]
   },
   "merit/paused.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "merit/rewards.js": {
    "pins": [],
    "lifts": []
   },
