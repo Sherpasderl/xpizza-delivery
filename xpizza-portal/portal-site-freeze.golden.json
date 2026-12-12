@@ -11,6 +11,7 @@
   "anuncio-freeweek.test.mjs",
   "anuncio-logic.js",
   "anuncio-logic.test.mjs",
+  "anuncio-real-world.mjs",
   "api-assert-live.test.mjs",
   "api.js",
   "api.test.mjs",
@@ -93,6 +94,8 @@
   "item-edit-drawer.test.mjs",
   "item-edit-logic.js",
   "item-edit.test.mjs",
+  "marketing-anuncio.js",
+  "marketing-anuncio.test.mjs",
   "marketing-builder.js",
   "marketing-detail.js",
   "marketing-focus.js",
@@ -274,8 +277,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "ba1ac25e8ec325d521fc2c1841180c05a2acc05c2cb8e826fb7820b176408c53",
-   "bytes": 341690
+   "sha256": "89cb643b7f1dbd3ccbd90f88b435dc8eec9923f085932a38e1bc4e4afc4860b4",
+   "bytes": 353571
   }
  },
  "diff_aid": {
@@ -320,6 +323,19 @@
    "--lav-soft": "#F0EDFB",
    "--lav-line": "#C9C1F0",
    "--lav-text": "#4E3DA6",
+   "--vh-grad": "linear-gradient(118deg,#0B3C5D 0%,#0B6B66 46%,#5A3DD0 100%)",
+   "--vh-bg": "radial-gradient(560px 340px at 100% 0%,rgba(255,111,97,.58),transparent 62%),radial-gradient(460px 320px at 0% 100%,rgba(63,217,138,.24),transparent 62%),var(--vh-grad)",
+   "--vh-ink": "#FFFFFF",
+   "--vh-ink-2": "rgba(255,255,255,.88)",
+   "--vh-glass": "rgba(255,255,255,.16)",
+   "--vh-glass-2": "rgba(255,255,255,.12)",
+   "--vh-device": "#0B1B2B",
+   "--vh-dish": "linear-gradient(160deg,#1E5F63,#0E8C86)",
+   "--vh-chip": "#FFFFFF",
+   "--vh-chip-ink": "#0B1B2B",
+   "--pv-hero": "linear-gradient(135deg,#C9A27E,#7A5236)",
+   "--pv-spons": "rgba(255,255,255,.92)",
+   "--pv-spons-ink": "#2A2A2E",
    "--v-teal": "#0E8C86",
    "--v-mint": "#10AD82",
    "--v-sky": "#2F7BE6",
@@ -5033,6 +5049,372 @@
     ".mk5-why",
     "color",
     "var(--mute2)"
+   ],
+   [
+    "",
+    ".mk5a-accent",
+    "background",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-accent",
+    "border-color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-accent",
+    "color",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".mk5a-accent:hover",
+    "background",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-accent:hover",
+    "border-color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-big small",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".mk5a-calm",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".mk5a-cico",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".mk5a-cico",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".mk5a-co",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".mk5a-co",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-co.mk5a-mint",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".mk5a-co.mk5a-mint",
+    "border-color",
+    "var(--mint-line)"
+   ],
+   [
+    "",
+    ".mk5a-co.mk5a-mint",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".mk5a-co.mk5a-rose",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".mk5a-co.mk5a-rose",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".mk5a-co.mk5a-rose",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".mk5a-ct span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".mk5a-free",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".mk5a-ic",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".mk5a-lab",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".mk5a-lockval",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-pv",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".mk5a-pvhero",
+    "background",
+    "var(--pv-hero)"
+   ],
+   [
+    "",
+    ".mk5a-pvmeta b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-pvmeta",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".mk5a-rbtn",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".mk5a-rbtn",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-rhelp",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".mk5a-skel",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".mk5a-spons",
+    "background",
+    "var(--pv-spons)"
+   ],
+   [
+    "",
+    ".mk5a-spons",
+    "color",
+    "var(--pv-spons-ink)"
+   ],
+   [
+    "",
+    ".mk5a-vcard",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".mk5a-vh h2",
+    "color",
+    "var(--vh-ink)"
+   ],
+   [
+    "",
+    ".mk5a-vh p b",
+    "color",
+    "var(--vh-ink)"
+   ],
+   [
+    "",
+    ".mk5a-vh p",
+    "color",
+    "var(--vh-ink-2)"
+   ],
+   [
+    "",
+    ".mk5a-vh",
+    "background",
+    "var(--vh-bg)"
+   ],
+   [
+    "",
+    ".mk5a-vh",
+    "color",
+    "var(--vh-ink)"
+   ],
+   [
+    "",
+    ".mk5a-vhbadge",
+    "background",
+    "var(--vh-chip)"
+   ],
+   [
+    "",
+    ".mk5a-vhbadge",
+    "color",
+    "var(--vh-chip-ink)"
+   ],
+   [
+    "",
+    ".mk5a-vhbtn",
+    "background",
+    "var(--vh-chip)"
+   ],
+   [
+    "",
+    ".mk5a-vhbtn",
+    "color",
+    "var(--vh-chip-ink)"
+   ],
+   [
+    "",
+    ".mk5a-vhcap",
+    "color",
+    "var(--vh-ink)"
+   ],
+   [
+    "",
+    ".mk5a-vhcard",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".mk5a-vhdish",
+    "background",
+    "var(--vh-dish)"
+   ],
+   [
+    "",
+    ".mk5a-vhghost",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".mk5a-vhloc b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-vhloc",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".mk5a-vhnotch",
+    "background",
+    "var(--vh-device)"
+   ],
+   [
+    "",
+    ".mk5a-vhoff",
+    "background",
+    "var(--vh-glass-2)"
+   ],
+   [
+    "",
+    ".mk5a-vhoff",
+    "color",
+    "var(--vh-ink)"
+   ],
+   [
+    "",
+    ".mk5a-vhph",
+    "background",
+    "var(--vh-device)"
+   ],
+   [
+    "",
+    ".mk5a-vhpill",
+    "background",
+    "var(--vh-glass)"
+   ],
+   [
+    "",
+    ".mk5a-vhscr",
+    "background",
+    "var(--board)"
+   ],
+   [
+    "",
+    ".mk5a-vhscr",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-vhsearch",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".mk5a-vhsearch",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".mk5a-wk",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".mk5a-wk.mk5a-sel",
+    "border-color",
+    "var(--accent)"
+   ],
+   [
+    "",
+    ".mk5a-wt span",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".mk5a-wt span.mk5a-fr",
+    "color",
+    "var(--mint-text)"
    ],
    [
     "",

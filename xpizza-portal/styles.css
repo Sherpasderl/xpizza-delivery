@@ -19,7 +19,7 @@
     --sand-text:#7A4A24; --sand-soft:#F7EEE5; --sand-line:#E6D2BE; --sky-text:#1E4E99; --sky-soft:#E6F0FB; --sky-line:#B7D2F3; --star:#FFD60A; --star-line:#B38400;
     --rose-soft:#FCEBF1; --rose-line:#F0C3D3; --rose-text:#9A2D55; --bar-pos:#1F8A6B; --bar-neu:#7E7E83; --bar-neg:#C25578; --bar-track:#E7E7E1;
     --mint-soft:#DFF4ED; --mint-line:#A9E0D0; --mint-text:#0E6A55; --lav-soft:#F0EDFB; --lav-line:#C9C1F0; --lav-text:#4E3DA6;   /* mint = Sherpa-only · lavender = Recomendada (owner-approved pastel chips 11-12) */
-    --vh-grad:linear-gradient(118deg,#0B3C5D 0%,#0E8C86 46%,#5A3DD0 100%); --v-teal:#0E8C86; --v-mint:#10AD82; --v-sky:#2F7BE6; --v-lav:#7C5CF0; --v-rose:#E8407A; --on-vivid:#000000; --tog-off:#CFCFC9; --knob:#FFFFFF;   /* MOCKUP-portal-marketing v5 (owner 11-14): the offer cards' SATURATED pastels — «Crear campaña» + the empty state only (scoped override of calm UI) */
+    --vh-grad:linear-gradient(118deg,#0B3C5D 0%,#0B6B66 46%,#5A3DD0 100%); --vh-bg:radial-gradient(560px 340px at 100% 0%,rgba(255,111,97,.58),transparent 62%),radial-gradient(460px 320px at 0% 100%,rgba(63,217,138,.24),transparent 62%),var(--vh-grad); --vh-ink:#FFFFFF; --vh-ink-2:rgba(255,255,255,.88); --vh-glass:rgba(255,255,255,.16); --vh-glass-2:rgba(255,255,255,.12); --vh-device:#0B1B2B; --vh-dish:linear-gradient(160deg,#1E5F63,#0E8C86); --vh-chip:#FFFFFF; --vh-chip-ink:#0B1B2B; --pv-hero:linear-gradient(135deg,#C9A27E,#7A5236); --pv-spons:rgba(255,255,255,.92); --pv-spons-ink:#2A2A2E;   /* the Anuncio hero + preview art (v5 tpl-hero / frame 4): the same art in both themes; AA defect fix (advisor 12-12): middle stop #0B6B66 (was #0E8C86), green glow .24 (was .34), off-line glass .12 (was .14) ⇒ paragraph ≥ 5.18:1, off line ≥ 4.69:1 (modelled, both themes) */ --v-teal:#0E8C86; --v-mint:#10AD82; --v-sky:#2F7BE6; --v-lav:#7C5CF0; --v-rose:#E8407A; --on-vivid:#000000; --tog-off:#CFCFC9; --knob:#FFFFFF;   /* MOCKUP-portal-marketing v5 (owner 11-14): the offer cards' SATURATED pastels — «Crear campaña» + the empty state only (scoped override of calm UI) */
     --vt-mint:#D3F5E8; --vt-mint-ink:#075C45; --vt-sky:#DBE9FF; --vt-sky-ink:#153F9E; --vt-lav:#E7E0FF; --vt-lav-ink:#4A2FB3; --vt-rose:#FFE0EA; --vt-rose-ink:#A3214E; --vt-teal:#D1F0F2; --vt-teal-ink:#0A5E5B;
     --red:#D23425; --red-soft:#FCEBE9; --red-line:#EFC9C2;
     /* TEXT on the -soft fills (WCAG AA ≥ 4.5:1): darker than the fill/stroke greens and reds above */
@@ -1903,8 +1903,8 @@
   .mk5a-big{font-family:var(--disp);font-size:28px;font-weight:800;letter-spacing:-.035em;line-height:1.1;font-variant-numeric:tabular-nums}
   .mk5a-big small{display:block;font-family:inherit;font-size:12.5px;font-weight:500;color:var(--mute);letter-spacing:0;margin-top:4px;line-height:1.45}
   .mk5a-pv{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:var(--shadow)}
-  .mk5a-pvhero{height:128px;background:linear-gradient(135deg,#C9A27E,#7A5236);position:relative}
-  .mk5a-spons{position:absolute;left:10px;top:10px;font-size:10.5px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;padding:4px 8px;border-radius:6px;background:rgba(255,255,255,.92);color:#2A2A2E}
+  .mk5a-pvhero{height:128px;background:var(--pv-hero);position:relative}
+  .mk5a-spons{position:absolute;left:10px;top:10px;font-size:10.5px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;padding:4px 8px;border-radius:6px;background:var(--pv-spons);color:var(--pv-spons-ink)}
   .mk5a-pvbody{padding:12px 14px 14px}
   .mk5a-pvrow{display:flex;gap:12px;align-items:center}
   .mk5a-inf{flex:1;min-width:0}
@@ -1916,20 +1916,19 @@
   .mk5a-accent{background:var(--ink);border-color:var(--ink);color:var(--card)}
   .mk5a-accent:hover{background:var(--ink);border-color:var(--ink);opacity:.9}
   /* the hero (v5 tpl-hero; delta D6c «off» line) */
-  .mk5a-vh{position:relative;margin-top:26px;border-radius:26px;overflow:hidden;background:var(--vh-grad);color:#fff;display:grid;grid-template-columns:minmax(0,45fr) minmax(0,55fr);gap:12px;isolation:isolate;box-shadow:0 34px 64px -40px rgba(11,27,43,.6)}
-  .mk5a-vh::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(560px 340px at 100% 0%,rgba(255,111,97,.58),transparent 62%),radial-gradient(460px 320px at 0% 100%,rgba(63,217,138,.34),transparent 62%)}
+  .mk5a-vh{position:relative;margin-top:26px;border-radius:26px;overflow:hidden;background:var(--vh-bg);color:var(--vh-ink);display:grid;grid-template-columns:minmax(0,45fr) minmax(0,55fr);gap:12px;isolation:isolate;box-shadow:0 34px 64px -40px rgba(11,27,43,.6)}
   .mk5a-vhtxt{position:relative;z-index:1;padding:42px 6px 42px 40px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-width:0}
-  .mk5a-vhpill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.38);font-size:11.5px;font-weight:750;letter-spacing:.07em;text-transform:uppercase;white-space:nowrap;line-height:1.3}
+  .mk5a-vhpill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:var(--vh-glass);border:1px solid rgba(255,255,255,.38);font-size:11.5px;font-weight:750;letter-spacing:.07em;text-transform:uppercase;white-space:nowrap;line-height:1.3}
   .mk5a-vhpill svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-  .mk5a-vh h2{font-family:var(--disp);font-size:38px;font-weight:800;letter-spacing:-.04em;line-height:1.06;margin-top:18px;text-wrap:balance;max-width:15ch;color:#fff}
-  .mk5a-vh p{margin-top:14px;font-size:15px;line-height:1.55;color:rgba(255,255,255,.88);max-width:38ch;text-wrap:pretty}
-  .mk5a-vh p b{color:#fff;font-weight:700}
-  .mk5a-vhoff{margin-top:24px;padding:13px 16px;border-radius:13px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.34);font-size:14px;font-weight:550;line-height:1.5;color:#fff;max-width:38ch;text-wrap:pretty}
-  .mk5a-vhbtn{margin-top:24px;display:inline-flex;align-items:center;gap:9px;min-height:48px;padding:12px 20px;border-radius:12px;border:0;background:#fff;color:#0B1B2B;font:inherit;font-size:15px;font-weight:700}
+  .mk5a-vh h2{font-family:var(--disp);font-size:38px;font-weight:800;letter-spacing:-.04em;line-height:1.06;margin-top:18px;text-wrap:balance;max-width:15ch;color:var(--vh-ink)}
+  .mk5a-vh p{margin-top:14px;font-size:15px;line-height:1.55;color:var(--vh-ink-2);max-width:38ch;text-wrap:pretty}
+  .mk5a-vh p b{color:var(--vh-ink);font-weight:700}
+  .mk5a-vhoff{margin-top:24px;padding:13px 16px;border-radius:13px;background:var(--vh-glass-2);border:1px solid rgba(255,255,255,.34);font-size:14px;font-weight:550;line-height:1.5;color:var(--vh-ink);max-width:38ch;text-wrap:pretty}
+  .mk5a-vhbtn{margin-top:24px;display:inline-flex;align-items:center;gap:9px;min-height:48px;padding:12px 20px;border-radius:12px;border:0;background:var(--vh-chip);color:var(--vh-chip-ink);font:inherit;font-size:15px;font-weight:700}
   .mk5a-vhbtn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
   .mk5a-vhart{position:relative;z-index:1;min-height:400px;min-width:0}
-  .mk5a-vhph{position:absolute;left:48%;bottom:-78px;width:248px;transform:translateX(-50%) rotate(-4deg);border-radius:36px;padding:12px 10px 22px;background:#0B1B2B;box-shadow:0 44px 70px -30px rgba(0,0,0,.75),inset 0 0 0 1.5px rgba(255,255,255,.22)}
-  .mk5a-vhph .mk5b-notch{width:74px;height:20px;border-radius:999px;background:#0B1B2B;position:absolute;left:50%;top:18px;transform:translateX(-50%);z-index:2;margin:0}
+  .mk5a-vhph{position:absolute;left:48%;bottom:-78px;width:248px;transform:translateX(-50%) rotate(-4deg);border-radius:36px;padding:12px 10px 22px;background:var(--vh-device);box-shadow:0 44px 70px -30px rgba(0,0,0,.75),inset 0 0 0 1.5px rgba(255,255,255,.22)}
+  .mk5a-vhnotch{width:74px;height:20px;border-radius:999px;background:var(--vh-device);position:absolute;left:50%;top:18px;transform:translateX(-50%);z-index:2}
   .mk5a-vhscr{border-radius:26px;overflow:hidden;background:var(--board);color:var(--ink);padding:34px 12px 12px;display:flex;flex-direction:column;gap:10px}
   .mk5a-vhloc{font-size:11px;color:var(--mute);line-height:1.3}
   .mk5a-vhloc b{display:block;font-family:var(--disp);font-size:13.5px;font-weight:800;letter-spacing:-.02em;color:var(--ink);margin-top:1px}
@@ -1937,13 +1936,13 @@
   .mk5a-vhsearch svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
   .mk5a-vhsecl{font-family:var(--disp);font-size:13.5px;font-weight:800;letter-spacing:-.03em;margin-top:2px}
   .mk5a-vhcard{border-radius:16px;overflow:hidden;background:var(--card);border:1px solid var(--line);box-shadow:0 10px 24px -16px rgba(11,27,43,.5)}
-  .mk5a-vhdish{position:relative;height:112px;background:linear-gradient(160deg,#1E5F63,#0E8C86);overflow:hidden}
+  .mk5a-vhdish{position:relative;height:112px;background:var(--vh-dish);overflow:hidden}
   .mk5a-vhdish svg{position:absolute;width:150px;height:150px;left:50%;top:50%;transform:translate(-50%,-40%);filter:drop-shadow(0 10px 14px rgba(0,0,0,.35))}
-  .mk5a-vhbadge{position:absolute;left:9px;top:9px;z-index:1;background:#fff;color:#0B1B2B;font-size:9.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:4px 7px;border-radius:6px;white-space:nowrap;line-height:1.3}
+  .mk5a-vhbadge{position:absolute;left:9px;top:9px;z-index:1;background:var(--vh-chip);color:var(--vh-chip-ink);font-size:9.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:4px 7px;border-radius:6px;white-space:nowrap;line-height:1.3}
   .mk5a-vhinfo{padding:9px 11px 11px}
   .mk5a-vhinfo b{display:block;font-family:var(--disp);font-size:14px;font-weight:800;letter-spacing:-.025em;line-height:1.25}
   .mk5a-vhghost{height:92px;border-radius:16px;background:var(--board-2);border:1px solid var(--line2);opacity:.75}
-  .mk5a-vhcap{position:absolute;font-family:'Caveat','Bradley Hand','Segoe Script','Noteworthy',cursive;font-size:24px;font-weight:700;line-height:1.1;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.35);transform:rotate(-5deg);width:150px;text-wrap:balance}
+  .mk5a-vhcap{position:absolute;font-family:'Caveat','Bradley Hand','Segoe Script','Noteworthy',cursive;font-size:24px;font-weight:700;line-height:1.1;color:var(--vh-ink);text-shadow:0 2px 10px rgba(0,0,0,.35);transform:rotate(-5deg);width:150px;text-wrap:balance}
   .mk5a-vhcap.mk5a-c1{left:16px;top:16px;width:108px}
   .mk5a-vhcap.mk5a-c2{right:10px;top:236px;width:118px;transform:rotate(4deg);text-align:right}
   .mk5a-vharrow{position:absolute;width:110px;height:96px;overflow:visible}

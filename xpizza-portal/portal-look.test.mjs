@@ -765,6 +765,10 @@ test('every .tog builder makes a <button>, and the base .tog rule resets the UA 
 // must clear 4.5:1 on the page grounds (--card, --board-2), light AND dark (the dark blocks ship for the coming theme toggle).
 // The reviewed exceptions sit on a coloured ancestor, not on the plain ground (each named, with why).
 const PLAIN_GROUND_EXCEPTIONS = {
+  '.mk5a-vh h2': 'Anuncio hero text on the HERO (ground = --vh-bg, set by .mk5a-vh; checked by AA HERO GROUND)',
+  '.mk5a-vh p': 'Anuncio hero text on the HERO (ground = --vh-bg, set by .mk5a-vh; checked by AA HERO GROUND)',
+  '.mk5a-vh p b': 'Anuncio hero text on the HERO (ground = --vh-bg, set by .mk5a-vh; checked by AA HERO GROUND)',
+  '.mk5a-vhcap': 'Anuncio hero captions on the HERO (ground = --vh-bg, set by .mk5a-vh; checked by AA HERO GROUND)',
   '.kidhead .dot': 'a decorative dot glyph (a UI mark, not text)',
   '.btn.accent[data-busy] .spin': 'the busy spinner on the ACCENT button (ground = the button)',
   '.tslot.on .ap': 'text on the selected slot\'s accent fill (ground = .tslot.on)',
@@ -848,4 +852,52 @@ test('AA PAPER GROUND catches what it exists for (fixtures)', () => {
 test('AA PLAIN GROUNDS catches what it exists for (fixtures)', () => {
   assert.ok(plainGroundFailures(css + '\n.zzq{color:var(--line)}').bad.length > 0, 'a new pale text token fails');
   assert.ok(plainGroundFailures(css.replace(/(:root\[data-theme="dark"\]\s*\{[^}]*--mute2:)#[0-9A-Fa-f]{6}/, '$1#7C7C80')).bad.some((b) => /^dark: --mute2/.test(b)), 'the old dark --mute2 (4.46) fails');
+});
+
+// AA HERO GROUND (Anuncio, advisor 12-12 defect fix): the hero's text is white on its own gradient (--vh-bg over --vh-grad), in both
+// themes. Its text rules are exempt from the plain-ground sweep (their ground is the hero, not --card / --board-2) and checked HERE:
+// at every --vh-grad stop of every theme block, the paragraph ink (--vh-ink-2 over the stop) clears 4.5:1, white on the «off» line's
+// glass (--vh-glass-2 over the stop) clears 4.5:1, and the large text (h2 / captions, --vh-ink) clears 3:1. An exempt rule painting
+// any other token fails. (The corner glows are modelled in the commit's minima; this guard pins the stops + the tints.)
+function heroGroundFailures(cssText) {
+  const s = cssText.replace(/\/\*[\s\S]*?\*\//g, '');
+  const themes = { light: /:root,\s*:root\[data-theme="light"\]\s*\{([^}]*)\}/, dark: /:root\[data-theme="dark"\]\s*\{([^}]*)\}/, 'dark (OS)': /:root:not\(\[data-theme="light"\]\)\s*\{([^}]*)\}/ };
+  const bad = [];
+  const heroRules = Object.keys(PLAIN_GROUND_EXCEPTIONS).filter((k) => /ground = --vh-bg/.test(PLAIN_GROUND_EXCEPTIONS[k]));
+  for (const [, sel, body] of s.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
+    const name = sel.trim().replace(/\s+/g, ' ');
+    if (!heroRules.includes(name)) continue;
+    for (const [, t] of body.matchAll(/(?:^|;)\s*color\s*:\s*var\(--([\w-]+)\)/g)) if (!/^vh-ink(-2)?$/.test(t)) bad.push(`${name} paints --${t}, not a hero ink token`);
+  }
+  const light = s.match(themes.light)[1];
+  const tok = (name) => { const m = light.match(new RegExp(`--${name}\\s*:\\s*([^;]+);`)); return m ? m[1].trim() : null; };
+  const rgbaA = (v) => { const m = /^rgba\(255,255,255,(\.\d+|0?\.\d+|1)\)$/.exec(String(v).replace(/\s+/g, '')); return m ? Number(m[1]) : null; };
+  const ink = tok('vh-ink'), a2 = rgbaA(tok('vh-ink-2')), ag = rgbaA(tok('vh-glass-2'));
+  if (!/^#[0-9A-Fa-f]{6}$/.test(String(ink)) || a2 === null || ag === null) return { bad: [...bad, 'the hero ink / glass tokens are not in the modelled form'], heroRules };
+  const hexOf = (c) => `#${c.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('')}`;
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const over = (a, bg) => hexOf(rgb('#FFFFFF').map((w, i) => a * w + (1 - a) * rgb(bg)[i]));
+  for (const [th, re] of Object.entries(themes)) {
+    const m = s.match(re); const g = m && m[1].match(/--vh-grad\s*:\s*linear-gradient\(([^;]+)\);/);
+    if (!g) { bad.push(`${th}: --vh-grad missing`); continue; }
+    const stops = [...g[1].matchAll(/#[0-9A-Fa-f]{6}/g)].map((x) => x[0]);
+    if (stops.length < 2) { bad.push(`${th}: --vh-grad has no stops`); continue; }
+    for (const st of stops) {
+      const p = contrast(over(a2, st), st), o = contrast(ink, over(ag, st)), big = contrast(ink, st);
+      if (!(p >= 4.5)) bad.push(`${th}: paragraph on ${st} = ${p.toFixed(3)}:1`);
+      if (!(o >= 4.5)) bad.push(`${th}: off line on ${st} = ${o.toFixed(3)}:1`);
+      if (!(big >= 3)) bad.push(`${th}: large text on ${st} = ${big.toFixed(3)}:1`);
+    }
+  }
+  return { bad, heroRules };
+}
+test('AA HERO GROUND: the Anuncio hero\'s paragraph and «off» line clear 4.5:1 (large text 3:1) at every --vh-grad stop in light AND dark; its exemptions paint only hero inks', () => {
+  const { bad, heroRules } = heroGroundFailures(css);
+  assert.deepEqual(heroRules.sort(), ['.mk5a-vh h2', '.mk5a-vh p', '.mk5a-vh p b', '.mk5a-vhcap'], 'non-vacuity: the four hero text rules');
+  assert.deepEqual(bad, [], `🔴 ${bad.join('\n  ')}`);
+});
+test('AA HERO GROUND catches what it exists for (fixtures)', () => {
+  assert.ok(heroGroundFailures(css.replace(/#0B6B66 46%,#5A3DD0/, '#0E8C86 46%,#5A3DD0')).bad.some((b) => /^light: paragraph on #0E8C86/.test(b)), 'the v5 teal stop (before the fix) fails');
+  assert.ok(heroGroundFailures(css.replace('--vh-glass-2:rgba(255,255,255,.12)', '--vh-glass-2:rgba(255,255,255,.40)')).bad.some((b) => /off line/.test(b)), 'a whiter off-line glass fails');
+  assert.ok(heroGroundFailures(css.replace('.mk5a-vh p{', '.mk5a-vh p{color:var(--mute);')).bad.some((b) => /paints --mute/.test(b)), 'an exempt hero rule painting a non-hero token fails');
 });

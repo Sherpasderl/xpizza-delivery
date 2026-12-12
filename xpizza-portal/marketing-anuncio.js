@@ -605,7 +605,7 @@ export function anuncioHero(ctx) {
   if (!ctx.on) tx.append(el('div', 'mk5a-vhoff', `Por ahora no se pueden reservar anuncios. Cuando vuelvan, vas a poder reservar desde${NB}acá.`));
   else if (ctx.canEdit) { const b = el('button', 'mk5a-vhbtn', 'Anunciá tu restaurante'); b.type = 'button'; b.append(svg('M5 12h14M13 6l6 6-6 6')); b.addEventListener('click', () => ctx.onBook()); tx.append(b); }
   const art = el('div', 'mk5a-vhart'); art.setAttribute('aria-hidden', 'true');
-  const ph = el('div', 'mk5a-vhph'); ph.append(el('div', 'mk5b-notch'));
+  const ph = el('div', 'mk5a-vhph'); ph.append(el('div', 'mk5a-vhnotch'));
   const scr = el('div', 'mk5a-vhscr');
   const loc = el('div', 'mk5a-vhloc', 'Entregar en'); loc.append(el('b', null, 'Col. Palmira, Tegucigalpa'));
   const srch = el('div', 'mk5a-vhsearch'); srch.append(svg({ tag: 'circle', cx: 11, cy: 11, r: 7 }, 'M20 20l-4-4'), document.createTextNode('Buscar restaurantes'));
