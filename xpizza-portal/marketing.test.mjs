@@ -41,13 +41,14 @@ async function loadAll() {
   const files = [auth];
   const mods = {};
   try {
-    for (const name of ['app', 'ventas', 'shell', 'marketing-builder', 'marketing-detail', 'marketing']) {   // the builder + detail per page too: their state is module-level
+    for (const name of ['app', 'ventas', 'shell', 'marketing-builder', 'marketing-detail', 'marketing-anuncio', 'marketing']) {   // the builder + detail + Anuncio per page too: their state is module-level
       const src = readFileSync(join(DIR, `${name}.js`), 'utf8')
         .replace(/from '\.\/auth\.js'/g, `from './__mkt-auth-stub.${tag}.mjs'`)
         .replace(/from '\.\/app\.js'/g, `from '${url('app')}'`)
         .replace(/from '\.\/shell\.js'/g, `from '${url('shell')}'`)
         .replace(/from '\.\/marketing-builder\.js'/g, `from '${url('marketing-builder')}'`)
-        .replace(/from '\.\/marketing-detail\.js'/g, `from '${url('marketing-detail')}'`);
+        .replace(/from '\.\/marketing-detail\.js'/g, `from '${url('marketing-detail')}'`)
+        .replace(/from '\.\/marketing-anuncio\.js'/g, `from '${url('marketing-anuncio')}'`);
       writeFileSync(tmp(name), src); files.push(tmp(name));
       mods[name] = await import(pathToFileURL(tmp(name)).href);
     }

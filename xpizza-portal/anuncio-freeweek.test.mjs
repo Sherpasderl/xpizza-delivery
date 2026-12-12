@@ -8,16 +8,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as AL from './anuncio-logic.js';
 import { getAnuncioWeeksRaw, anuncioBookRaw, getMarketingRaw } from './api.js';
-import { s4Snapshot } from './real-backend.mjs';
 
-export const FW_REF = '692f1eb08';
-const rq = s4Snapshot(FW_REF);
-const AM = rq('./marketing/anuncio-model');
-const A = rq('./marketing/anuncio-core');
-const { getMarketingCore } = rq('./marketing/offers-core');
-const SEED = rq('./test/_merit-seed');
-const { at, OWNER, verifyIdToken, world, rated, produce } = rq('./test/_anuncio-world');
-const { setMeritConfigCore } = rq('./merit/config-admin');
+import { FW_REF, rq, AM, A, SEED, at, OWNER, verifyIdToken, world, rated, produce, T0, W1, W2, RID, freeWorld, wire } from './anuncio-real-world.mjs';
 
 // ── the booking id: the portal's copy is the server's (rule 4: a synced copy, pinned here) ───────────────────────────────────────
 test('bookingIdOf: the portal copy gives the SAME id as the server\'s AM.bookingIdOf (the 3 r4 §2.5 vectors + 400 random), every id the server\'s BOOKING_ID_RE', () => {
@@ -39,51 +31,6 @@ test('bookingIdOf: the portal copy gives the SAME id as the server\'s AM.booking
   for (const id of ids) assert.match(id, AM.BOOKING_ID_RE);
 });
 
-// ── the real world ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-const T0 = at('2026-12-02', 12);                  // Wed 2 Dec 2026, noon HN: sellable W2026-12-07 … (Q4 → Q1)
-const W1 = 'W2026-12-07'; const W2 = 'W2026-12-14';
-const RID = 'tb_sur';
-let MERIT = null;
-async function meritDoc() {
-  if (!MERIT) { const w = await SEED.world(); await SEED.nightly(w, SEED.hn(2026, 12, 2, 5, 30)); MERIT = JSON.parse(JSON.stringify(w.rtdb.get(`merit/current/${SEED.RID}`))); }
-  return MERIT;
-}
-// 3a's freeWorld (anuncio-free-week.test.js), the same real writers: an eligible tb_sur with the real nightly's Cumbre doc + the config
-async function freeWorld({ doc = true } = {}) {
-  const db = await world();
-  await rated(db, RID, '2026-11-20', Array(11).fill(5)); await produce(db, RID, at('2026-11-21', 4.5));
-  await rated(db, 'zt_uno', '2026-11-20', Array(11).fill(5)); await produce(db, 'zt_uno', at('2026-11-21', 4.5));
-  db.set(`restaurants/${RID}/identity/onboarded_at`, '2026-10-01');
-  if (doc) { const d = await meritDoc(); assert.equal(d.level, 'cumbre', 'premise: the nightly published Cumbre'); db.set(`merit/current/${RID}`, d); }
-  db.set('platform_admins/uAdmin', true);
-  const cfg = SEED.APPROVED;
-  const r = await setMeritConfigCore({ db, verifyIdToken: async () => ({ uid: 'uAdmin' }) },
-    { method: 'POST', body: { expected_version: cfg.version - 1, config: cfg }, get: (h) => (h.toLowerCase() === 'authorization' ? 'Bearer a' : undefined) });
-  assert.equal(r.status, 200, `premise: merit config ${JSON.stringify(r.body)}`);
-  return db;
-}
-const CORES = { getAnuncioWeeks: A.getAnuncioWeeksCore, anuncioBook: A.anuncioBookCore, getMarketing: getMarketingCore };
-// the portal's request, unchanged, into the real core; `drop` loses the NEXT answer of a function after the core ran (a lost ack)
-function wire(db) {
-  const calls = []; const drop = new Set();
-  globalThis.fetch = async (url, opts) => {
-    const u = new URL(String(url)); const fn = u.pathname.split('/').pop();
-    const body = opts && typeof opts.body === 'string' ? JSON.parse(opts.body) : undefined;
-    const auth = opts.headers && opts.headers.Authorization;
-    calls.push({ fn, body });
-    const out = await CORES[fn]({ db, verifyIdToken, now: () => T0 }, { method: opts.method, query: Object.fromEntries(u.searchParams), body, get: (h) => (h === 'authorization' ? auth : undefined) });
-    if (drop.has(fn)) { drop.delete(fn); throw new TypeError('Failed to fetch'); }
-    const text = JSON.stringify(out.body);
-    return { status: out.status, ok: out.status >= 200 && out.status < 300, json: async () => JSON.parse(text) };
-  };
-  const token = async () => `t-${OWNER}`;
-  return {
-    calls, drop,
-    weeks: () => getAnuncioWeeksRaw({ rid: RID, token }),
-    book: (attempt) => anuncioBookRaw({ rid: RID, week: attempt.week, free: attempt.free, bookingId: attempt.booking_id, token }),
-    marketing: () => getMarketingRaw({ rid: RID, token }),
-  };
-}
 const settleFree = (api, attempt) => AL.settleFreeBook(attempt, () => api.book(attempt), () => api.weeks(), () => api.marketing(), T0);
 
 test('[REAL M1] the weeks read: each week carries its quarter and the server\'s free state; the free week is offered ONLY on a bookable week whose free is available', async () => {

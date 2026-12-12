@@ -15,6 +15,7 @@ import { el, svg, button, topBlock, errBox, skeleton, OFFLINE } from './ops-dom.
 import * as ML from './marketing-logic.js';
 import { openBuilder, openEditor, openRepeater, closeBuilder, builderOpen } from './marketing-builder.js';
 import { mountDetail, unmountDetail, refreshDetail } from './marketing-detail.js';
+import { openAnuncio, closeAnuncio, openCancel, closeCancel, anuncioRows, anuncioSection, anuncioHero, anuncioDetail } from './marketing-anuncio.js';
 
 // ── what v5 draws that this build does NOT (advisor 11-14) ─────────────────────────────────────────────────────────────────────
 export const SOURCE_GATE = Object.freeze([
@@ -30,6 +31,9 @@ export const SOURCE_GATE = Object.freeze([
   ['detail-results', 'the detail\'s headline, the three figures, the weekly chart, «Resultados», the per-branch sales, the «not yet» reorder line and the end sheet\'s «Lleva» row — the per-offer results read, 5f'],
   ['empty-results', 'the empty state\'s «acá vas a ver cuánto vendiste… cuántos pedidos trajo…» — it promises results the page cannot show until the per-offer results read lands, 5f'],
 ]);
+// the Anuncio's drawing (marketing-anuncio.js) mounts ONLY once 'anuncios' leaves SOURCE_GATE (advisor 12-12: built, unreachable until
+// the restaurant ledger + the Pagos statement land) — every Anuncio path below is behind this one flag
+export const ANUNCIO_DRAWN = !SOURCE_GATE.some(([id]) => id === 'anuncios');
 // what v5 draws that offers v1 does NOT have at all (owner 11-15) — v2 brings them on the payout ledger
 export const NOT_IN_V1 = Object.freeze([
   ['caps', 'every cap: the builder\'s and the editor\'s «Límites» row, the review line, «Pausada · tope», «Subir tope», the cap banners and the detail\'s Límites progress — a write never carries `caps`'],
@@ -75,7 +79,7 @@ const S = {
   gen: 0, uid: null, sel: null, navSel: null, host: null, body: null,
   status: 'idle', tab: 'home', branches: [], reads: null, offers: [], off: false,
   filter: { rid: 'all', estado: 'all' }, howOpen: false, menu: null,
-  detail: null, dhost: null, ohost: null,   // O3: the open offer's id; the detail's host; the list's row-move host
+  detail: null, dhost: null, ohost: null, adetail: null, aopen: null, ahost: null,   // the Anuncio: the open booking (detail); its row menu; the cancel sheet's host   // O3: the open offer's id; the detail's host; the list's row-move host
   loadSeq: 0, notice: null,   // r6.1: the newest list request wins; the UNKNOWN banner over the list
   wgen: 0,   // owner 11-17 / Codex #129 P1-2: the page's write generation (newWrite)
 };
@@ -108,7 +112,9 @@ async function readOne(rid) {
   try { res = await getMarketingRaw({ rid, token }); } catch (_) { return { kind: 'error' }; }
   if (!res || res.transport || res.status !== 200) return { kind: 'error' };
   const m = ML.readModel(res.body);
-  return m.kind === 'unreadable' ? { kind: 'error' } : m;
+  if (m.kind === 'unreadable') return { kind: 'error' };
+  m.rid = rid; m.body = res.body;   // the Anuncio list reads each branch's bookings from its own answer (marketing-anuncio.js anuncioRows)
+  return m;
 }
 
 // the background revalidation of the cached switch: after the session opens (never awaited by a paint)
@@ -156,9 +162,10 @@ async function load() {
 // ── render ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 function render() {
   if (!S.body) return;
-  const empty = S.status === 'ready' && !S.off && S.offers.length === 0;
+  const empty = S.status === 'ready' && !S.off && S.offers.length === 0 && !(ANUNCIO_DRAWN && adRows().length);
   const { top } = topBlock('Marketing', empty && S.tab === 'home' ? LEDE_EMPTY : LEDE, []);
   if (S.detail && S.status === 'ready' && !S.off) { S.body.replaceChildren(S.dhost); return; }   // O3: the detail replaces the list
+  if (ANUNCIO_DRAWN && S.adetail && S.status === 'ready' && !S.off) { const x = adRows().find((r) => r.id === S.adetail); if (x) { S.body.replaceChildren(...anuncioDetail(adDetailCtx(x)), S.ahost); return; } S.adetail = null; }
   const out = [top];
   // the fallback (owner 11-15, v5b 1c): between the filters and «Ofertas» once the list is in; above whatever stands in for it before
   if (S.notice && (S.status !== 'ready' || S.off || S.tab !== 'home' || empty)) out.push(noticeEl());
@@ -223,6 +230,7 @@ function homeTab() {
   if (S.notice) out.push(noticeEl());
   const sect = el('div', 'mk5-sect'); sect.append(el('h2', null, 'Ofertas'));
   out.push(sect, list(ML.byEstado(S.offers, S.filter.estado)));
+  if (ANUNCIO_DRAWN) { const a = anuncioSection(adListCtx()); if (a) out.push(a); if (S.ahost) out.push(S.ahost); }
   return out;
 }
 
@@ -297,6 +305,7 @@ function offerCards() {
 
 function createTab() {
   const v = el('div', 'mk5-v5');
+  if (ANUNCIO_DRAWN) v.append(anuncioHero(adHeroCtx()));   // v5 tpl-hero, above «Creá tu propia oferta»
   v.append(offerCards());
   const how = button('mk5-how', '¿Cómo funcionan?', () => { S.howOpen = !S.howOpen; render(); });
   how.setAttribute('aria-expanded', S.howOpen ? 'true' : 'false');
@@ -317,9 +326,20 @@ function emptyState() {
   e.append(el('h2', null, 'Todavía no tenés campañas'));
   if (can('marketing.edit')) e.append(el('p', null, 'Empezá por acá:'));   // the results sentence before it: SOURCE_GATE empty-results
   v.append(e);
+  if (ANUNCIO_DRAWN) v.append(anuncioHero(adHeroCtx()));   // v5: the hero is cloned into the empty state too
   if (can('marketing.edit')) v.append(offerCards());
   return v;
 }
+
+// ── the Anuncio (marketing-anuncio.js; reached ONLY when ANUNCIO_DRAWN) ───────────────────────────────────────────────────────
+const adRows = () => (S.reads ? anuncioRows(S.reads.filter((r) => r.rid).map((r) => ({ rid: r.rid, body: r.body })), S.branches, clock.now()) : []);
+const adCtx = () => ({ ...builderCtx(), scopeRid: S.filter.rid === 'all' ? null : S.filter.rid });
+function adBook() { closeCancel(); openAnuncio(S.host, adCtx()); }
+function adCancel(x) { if (!S.ahost) return; const c = builderCtx(); openCancel(S.ahost, x, { token, toast, now: c.now, onWrite: c.onWrite, onDone: () => { S.adetail = null; load(); } }); }
+const adListCtx = () => ({ rows: adRows(), on: !S.off, canEdit: can('marketing.edit'), openMenu: S.aopen,
+  onMenu: (id) => { S.aopen = id; S.menu = null; render(); }, onView: (x) => { S.adetail = x.id; S.aopen = null; render(); }, onCancel: adCancel, onBook: adBook });
+const adHeroCtx = () => ({ on: !S.off, brandName: S.brandName || '', canEdit: can('marketing.edit'), onBook: adBook });
+const adDetailCtx = (x) => ({ row: x, on: !S.off, canEdit: can('marketing.edit'), onBack: () => { S.adetail = null; render(); }, onBook: adBook, onCancel: adCancel });
 
 // ── the builder (marketing-builder.js, O2) ───────────────────────────────────────────────────────────────────────────────────
 function builderCtx() {
@@ -450,10 +470,10 @@ registerView({
     S.host = host;
     const wrap = el('div', 'mktv');
     S.body = el('div');
-    S.dhost = el('div', 'mk5d'); S.ohost = el('div');
+    S.dhost = el('div', 'mk5d'); S.ohost = el('div'); S.ahost = el('div');
     wrap.append(S.body);
     host.replaceChildren(wrap);
-    S.status = 'idle'; S.reads = null; S.offers = []; S.tab = 'home'; S.menu = null; S.howOpen = false; S.filter = { rid: 'all', estado: 'all' }; S.detail = null; S.notice = null;
+    S.status = 'idle'; S.reads = null; S.offers = []; S.tab = 'home'; S.menu = null; S.howOpen = false; S.filter = { rid: 'all', estado: 'all' }; S.detail = null; S.notice = null; S.adetail = null; S.aopen = null;
     render();
     load();
   },
@@ -461,9 +481,10 @@ registerView({
     S.gen += 1;
     dropConfirm();   // owner 11-17: leaving the page cancels the list's confirmations
     closeBuilder();
+    closeAnuncio(); closeCancel();
     closeDetail();
     if (S.body) S.body.replaceChildren();
-    S.host = null; S.body = null; S.dhost = null; S.ohost = null; S.reads = null; S.offers = []; S.menu = null;
+    S.host = null; S.body = null; S.dhost = null; S.ohost = null; S.ahost = null; S.reads = null; S.offers = []; S.menu = null; S.adetail = null; S.aopen = null;
   },
   canLeave: () => true,
 });

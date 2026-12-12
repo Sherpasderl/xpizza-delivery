@@ -1,0 +1,246 @@
+// Portal «Marketing» › «Anuncio» — the DRAWING half (marketing-anuncio.js) under a real DOM (jsdom), every server reply from 3a's REAL
+// cores at the pinned ref (anuncio-real-world.mjs). Drawn EXACT to v5 + the free-week mockup + the delta «Anuncio as the server works»
+// (all owner-approved 12-12); the assertions read the approved strings verbatim. The module is reached ONLY when marketing.js
+// SOURCE_GATE drops 'anuncios' — these cells mount its exports directly.
+// Run: node --test xpizza-portal/marketing-anuncio.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { DIR } from './marketing-harness.mjs';
+import { OWNER, OTHER, T0, W1, W2, RID, freeWorld, world, wire } from './anuncio-real-world.mjs';
+import * as AL from './anuncio-logic.js';
+
+const { JSDOM } = createRequire(join(DIR, '..', 'xpizza-functions', 'package.json'))('jsdom');
+const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://portal.test/', pretendToBeVisual: true });
+for (const k of ['window', 'document', 'Node', 'HTMLElement', 'Event', 'KeyboardEvent', 'MouseEvent', 'CustomEvent']) globalThis[k] = dom.window[k];
+const MA = await import('./marketing-anuncio.js');
+const N = '\u00a0';
+const norm = (s) => String(s).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+const text = (n) => norm(n ? n.textContent : '');
+const tick = () => new Promise((r) => setTimeout(r, 0));
+async function until(cond, what) { for (let i = 0; i < 400; i += 1) { if (cond()) return; await tick(); } assert.fail(`timed out waiting for ${what}`); }
+const BRANCHES = [{ rid: 'tb_centro', name: 'Centro', address: 'Col. Palmira' }, { rid: RID, name: 'Los Próceres', address: 'Blvd. Los Próceres' }];
+const tok = (uid) => async () => `t-${uid}`;
+function open({ scopeRid = RID, branches = BRANCHES } = {}) {
+  MA.closeAnuncio(); MA.closeCancel();
+  const host = document.createElement('div'); document.body.replaceChildren(host);
+  const toasts = []; let done = 0;
+  MA.openAnuncio(host, { scopeRid, branches, brandName: 'TB', token: tok(OWNER), toast: (t) => toasts.push(norm(t)), now: () => T0, onDone: () => { done += 1; }, onChangeType: () => {}, onWrite: () => {} });
+  return { host, toasts, done: () => done };
+}
+const rowOf = (host, id) => host.querySelector(`[data-row="${id}"]`);
+const rowVal = (host, id) => text(rowOf(host, id).querySelector('.mk5b-val'));
+const goBtn = (host) => host.querySelector('.mk5b-go');
+const sheet = (host) => host.querySelector('.mk5r-modal');
+const sheetRows = (host) => [...sheet(host).querySelectorAll('.mk5r-row')].map((r) => [text(r.querySelector('.mk5r-sl')), text(r.querySelector('.mk5r-sv'))]);
+const click = (n) => n.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+const pick = (input) => { input.checked = true; input.dispatchEvent(new dom.window.Event('change', { bubbles: true })); };
+
+test('[REAL] D1 · one branch, eligible, Favorito: locked «Sucursal», the server\'s weeks, the free week preselected (Q1), Requisitos from the SERVED thresholds; «Reservar gratis» books with ONE id and toasts the approved line', async () => {
+  const db = await freeWorld();
+  const api = wire(db);
+  const served = (await api.weeks()).body.eligibility;
+  const { host, toasts, done } = open();
+  await until(() => rowOf(host, 'req') && !/…/.test(rowVal(host, 'req')), 'the weeks read');
+  const br = rowOf(host, 'br');
+  assert.ok(br.classList.contains('mk5b-rowlock'), 'D1: the branch row is locked');
+  assert.equal(text(br.querySelector('.mk5a-lockval')), 'Los Próceres');
+  assert.equal(text(br.querySelector('.mk5a-rhelp')), 'Se reserva para esta sucursal. Para anunciar otra, cambiá de sucursal arriba.');
+  const rng = norm(AL.weekRange(W1));
+  assert.equal(rowVal(host, 'week'), `${rng} · semana gratis`, 'Q1: the free week preselected on the first bookable week');
+  assert.ok([...host.querySelectorAll('.mk5a-wk .mk5a-fr')].some((n) => text(n) === 'Podés usarla gratis'));
+  const helps = [...rowOf(host, 'week').querySelectorAll('.mk5b-help')].map(text);
+  assert.ok(helps.includes('El anuncio se muestra toda la semana, mientras la sucursal esté abierta. Hay un solo anuncio por semana. Si querés más de una semana, reservá cada una por separado.'));
+  assert.ok(helps.includes('Para que todos los restaurantes tengan su turno, podés tener hasta 2 semanas en cualquier período de 4.'), 'capRule, verbatim');
+  // Requisitos (copy 9 / 10 / 11 / 12): the server's numbers, never a hard-coded threshold
+  click(rowOf(host, 'req').querySelector('.mk5b-rowh'));
+  const req = rowOf(host, 'req');
+  assert.equal(rowVal(host, 'req'), `Cumple · hoy ${served.rating} con ${served.rating_count} calificaciones`);
+  const t = served.thresholds;
+  assert.match(text(req.querySelector('.mk5a-co')), new RegExp(`^Esta sucursal cumple\\.Para anunciarse hace falta una calificación de ${String(t.rating_min).replace('.', '\\.')} o más, con suficientes calificaciones, y no haber pausado pedidos más de ${t.paused_max_h_30d} horas en los últimos 30 días\\.`));
+  assert.equal(text(req.querySelector('.mk5b-help')), `Si la sucursal pausa pedidos o su calificación baja de ${t.rating_min} durante la semana, el anuncio se oculta mientras dure y la semana se cobra completa. La semana entera se devuelve si Sherpa apaga los anuncios esa semana.`, 'copy 12, owner Q2 (no «solo»)');
+  assert.ok(!/solo si/.test(host.textContent));
+  assert.equal(goBtn(host).disabled, false);
+  click(goBtn(host));
+  assert.equal(text(sheet(host).querySelector('.mk5r-mt')), `Reservar la semana ${norm(AL.weekSpan(W1))}`);
+  assert.equal(text(sheet(host).querySelector('.mk5r-ms')), 'Revisá antes de confirmar. Esta semana no se cobra.');
+  assert.deepEqual(sheetRows(host).map((r) => r[0]), ['Semana', 'Sucursal', 'Semana gratis', 'Si cancelás']);
+  assert.deepEqual(sheetRows(host)[1], ['Sucursal', 'Los Próceres']);
+  click(sheet(host).querySelector('.mk5r-ok'));
+  await until(() => toasts.length, 'the booking');
+  assert.deepEqual(toasts, [`Semana ${norm(AL.weekSpan(W1))} reservada. Usaste tu semana gratis.`]);
+  assert.equal(done(), 1, 'the list re-reads');
+  const list = AL.bookingsView((await api.marketing()).body, T0);
+  assert.equal(list.filter((x) => x.week === W1 && x.free).length, 1, '🔴 the real server holds ONE free booking for that week');
+});
+
+test('[REAL] D5 · the paid week: «Pagar esta semana» ⇒ the sheet draws the whole-week row (Q2) and the body is { rid, week } only', async () => {
+  const db = await freeWorld();
+  const api = wire(db);
+  const { host, toasts } = open();
+  await until(() => host.querySelector('input[name="anpr"]'), 'the price block');
+  const paid = [...host.querySelectorAll('input[name="anpr"]')][1];
+  pick(paid);
+  assert.equal(rowVal(host, 'week'), `${norm(AL.weekRange(W1))} · libre`);
+  const fine = [...host.querySelectorAll('.mk5b-foot .mk5b-fine')].map(text);
+  assert.equal(fine[0], 'Se descuenta de tu liquidación de esa semana. L 450, ISV incluido.');
+  assert.match(fine[1], /^Podés cancelar sin costo hasta el (lun|mar|mié|jue|vie|sáb|dom) \d+ [a-z]{3} a las \d\d:\d\d\. Al reservar, aceptás las condiciones de marketing de Sherpa\.$/);
+  click(goBtn(host));
+  assert.equal(text(sheet(host).querySelector('.mk5r-ms')), 'Revisá antes de confirmar. Esto es lo único que se cobra.');
+  assert.equal(text(sheet(host).querySelector('.mk5a-big')), 'L 450ISV incluido · se descuenta de tu liquidación de esa semana');
+  assert.deepEqual(sheetRows(host).slice(2), [['Cancelar sin costo', `Hasta el ${norm(AL.deadlineWord((await api.weeks()).body.weeks.find((w) => w.week === W1).cancel_until))}`], ['Si el anuncio se oculta', 'La semana se cobra completa']]);
+  wire(db);   // the module's calls go to the real core
+  const calls = []; const real = globalThis.fetch;
+  globalThis.fetch = async (u, o) => { if (String(u).endsWith('/anuncioBook')) calls.push(JSON.parse(o.body)); return real(u, o); };
+  click(sheet(host).querySelector('.mk5r-ok'));
+  await until(() => toasts.length, 'the booking');
+  assert.deepEqual(calls, [{ rid: RID, week: W1 }], '🔴 a paid booking never carries free / booking_id');
+  assert.deepEqual(toasts, [`Semana ${norm(AL.weekSpan(W1))} reservada`]);
+});
+
+test('D2 · «Todas las sucursales»: nothing preselected, no read issued, «Semana» / «Requisitos» wait, the button is off with copy 6', async () => {
+  const db = await freeWorld();
+  wire(db);
+  const seen = []; const real = globalThis.fetch;
+  globalThis.fetch = async (u, o) => { seen.push(String(u)); return real(u, o); };
+  const { host } = open({ scopeRid: null });
+  await tick();
+  assert.deepEqual(seen, [], 'no weeks read before a branch is chosen');
+  assert.equal(rowVal(host, 'br'), 'Elegí una sucursal');
+  assert.equal(rowVal(host, 'week'), 'Primero elegí una sucursal');
+  assert.equal(rowVal(host, 'req'), 'Primero elegí una sucursal');
+  assert.deepEqual([...host.querySelectorAll('.mk5b-foot .mk5b-fine')].map(text), ['Elegí una sucursal para continuar.']);
+  assert.equal(goBtn(host).disabled, true);
+  assert.ok([...rowOf(host, 'br').querySelectorAll('input')].every((i) => !i.checked), 'nothing preselected');
+  assert.equal(text(rowOf(host, 'br').querySelector('.mk5b-help')), 'Cada anuncio es para una sola sucursal y se muestra a los clientes dentro de su zona de entrega.');
+  assert.equal(host.querySelector('.mk5a-pvmeta'), null, 'the preview shows the name only before a branch');
+});
+
+test('[REAL] D3 · a branch that does not qualify: the server\'s reason in one line, the week waits, the button is off with copy 20', async () => {
+  const db = await world();   // no ratings yet
+  wire(db);
+  const { host } = open();
+  await until(() => !/…/.test(rowVal(host, 'req')), 'the weeks read');
+  assert.equal(rowVal(host, 'req'), 'No cumple todavía · pocas calificaciones');
+  assert.equal(rowVal(host, 'week'), 'Disponible al cumplir los requisitos');
+  assert.deepEqual([...host.querySelectorAll('.mk5b-foot .mk5b-fine')].map(text), ['Para reservar, la sucursal tiene que cumplir los requisitos.']);
+  assert.equal(goBtn(host).disabled, true);
+  click(rowOf(host, 'req').querySelector('.mk5b-rowh'));
+  assert.equal(text(rowOf(host, 'req').querySelector('.mk5a-co')), 'Todavía no podés anunciar esta sucursal.Esta sucursal tiene 0 calificaciones y hacen falta más para anunciarse.');
+});
+
+test('D3b · every Requisitos state renders the approved words; a missing thresholds draws NO number-bearing sentence (never a default)', () => {
+  const t = { rating_min: 4.5, min_ratings: 10, paused_max_h_30d: 4 };
+  const draw = (e) => {
+    MA._anuncioState.wm = { kind: 'ok', price_cents: 45000, eligibility: AL.eligibilityView(e), weeks: [] };
+    MA._anuncioState.rid = RID; MA._anuncioState.reading = false; MA._anuncioState.row = 'req'; MA._anuncioState.layer = document.createElement('div');
+    MA._anuncioState.ctx = { branches: BRANCHES, scopeRid: RID, brandName: 'TB' };
+    return MA._reqRowForTest();
+  };
+  const r1 = draw({ eligible: false, rating: 4.3, rating_count: 40, reasons: ['rating_below'], thresholds: t });
+  assert.equal(text(r1.querySelector('.mk5b-val')), 'No cumple todavía · calificación de 4.3');
+  assert.equal(text(r1.querySelector('.mk5a-co')), 'Todavía no podés anunciar esta sucursal.La calificación de esta sucursal es 4.3 y hace falta 4.5 o más.');
+  const r2 = draw({ eligible: false, rating: 4.8, rating_count: 40, reasons: ['paused_heavy'], thresholds: t });
+  assert.equal(text(r2.querySelector('.mk5b-val')), 'No cumple todavía · pausas de pedidos');
+  assert.equal(text(r2.querySelector('.mk5a-co')), 'Todavía no podés anunciar esta sucursal.Esta sucursal pausó pedidos más de 4 horas en los últimos 30 días, estando abierta.');
+  const r3 = draw({ eligible: false, rating: 4.3, rating_count: 40, reasons: ['rating_below', 'paused_heavy'], thresholds: t });
+  assert.equal(text(r3.querySelector('.mk5b-val')), 'No cumple todavía · 2 requisitos');
+  const r4 = draw({ eligible: false, rating: 4.3, rating_count: 40, reasons: ['rating_below'], thresholds: null });
+  assert.equal(text(r4.querySelector('.mk5a-co')), 'Todavía no podés anunciar esta sucursal.', '🔴 no threshold served ⇒ no sentence that needs one');
+  assert.equal(r4.querySelector('.mk5b-help'), null);
+  const r5 = draw({ eligible: false, rating: null, rating_count: 0, reasons: ['config_unavailable'], thresholds: null });
+  assert.equal(text(r5.querySelector('.mk5b-val')), 'No disponible');
+  assert.equal(text(r5.querySelector('.mk5a-ct')), 'No pudimos revisar los requisitosProbá de nuevo en un momento. Mientras tanto no se puede reservar.');
+});
+
+test('[REAL] D8 · another restaurant took the week a moment ago: the sheet stays open with copy 26 + «Elegir otra semana», nothing booked', async () => {
+  const db = await freeWorld();
+  wire(db);
+  const { host } = open();
+  await until(() => host.querySelector('input[name="anpr"]'), 'the price block');
+  pick([...host.querySelectorAll('input[name="anpr"]')][1]);   // paid
+  click(goBtn(host));
+  const other = wire(db, 'zt_uno', OTHER);
+  const o = await other.book({ week: W1 });
+  assert.equal(o.status, 200, `premise: the other restaurant booked ${JSON.stringify(o.body)}`);
+  wire(db);
+  click(sheet(host).querySelector('.mk5r-ok'));
+  await until(() => sheet(host) && sheet(host).querySelector('.mk5a-rose'), 'the refusal');
+  assert.equal(text(sheet(host).querySelector('.mk5a-rose')), 'Otro restaurante reservó esa semana hace un momento. No se reservó ni se cobró nada.');
+  assert.equal(text(sheet(host).querySelector('.mk5r-ok')), 'Elegir otra semana');
+  click(sheet(host).querySelector('.mk5r-ok'));
+  await until(() => !sheet(host) && !/…/.test(rowVal(host, 'week')), 'back to the builder, re-read');
+  assert.notEqual(MA._anuncioState.week, W1, 'the taken week is no longer the selection');
+});
+
+test('cap refusal (D5b): the approved strings, {fecha} = the Monday with its month', () => {
+  assert.equal(norm(MA.refusalWords({ code: 'cap_reached', next_week: 'W2027-01-18' }).text), 'Ya tenés 2 semanas en este período de 4. Podés reservar desde la semana del 18 ene, si sigue libre.');
+  assert.equal(norm(MA.refusalWords({ code: 'cap_reached', next_week: null }).text), 'Ya tenés 2 semanas en este período de 4. Vas a poder reservar más adelante, cuando se abran nuevas semanas o si cancelás una de las tuyas.');
+  assert.equal(MA.refusalWords({ code: 'nope' }).text, 'No se pudo reservar. No se cobró nada. Probá de nuevo.');
+});
+
+test('[REAL] D6 / D6b · the list (no «Ventas»): the booked week as «Programada · {semana} · {sucursal}», the free tag, the menu\'s cancel line; cancelling through the sheet toasts the approved line', async () => {
+  const db = await freeWorld();
+  const api = wire(db);
+  const b = await api.book({ week: W2 });
+  assert.equal(b.status, 200, 'premise: a paid booking');
+  const rows = MA.anuncioRows([{ rid: RID, body: (await api.marketing()).body }], BRANCHES, T0);
+  assert.equal(rows.length, 1);
+  let menu = null; let cancelled = null;
+  const ctx = { rows, on: true, canEdit: true, openMenu: null, onMenu: (id) => { menu = id; }, onView: () => {}, onCancel: (x) => { cancelled = x; }, onBook: () => {} };
+  const sec = MA.anuncioSection(ctx);
+  assert.deepEqual([...sec.querySelectorAll('.mk5-lh span')].map(text), ['', 'Campaña', 'Estado', 'Semana', ''], 'A6: no «Ventas»');
+  const row = sec.querySelector('.mk5-row');
+  assert.equal(text(row.querySelector('.mk5-c2')), 'Programada');
+  assert.equal(text(row.querySelector('.mk5-c3')), `${norm(AL.weekShort(W2))} · Los Próceres`);
+  click(row.querySelector('.mk5-act'));
+  const open2 = MA.anuncioSection({ ...ctx, openMenu: menu });
+  const items = [...open2.querySelectorAll('[role="menuitem"]')].map(text);
+  assert.deepEqual(items, ['Ver', `Cancelar reserva · sin costo hasta el ${norm(AL.deadlineDate(rows[0].cancel_deadline))}`]);
+  click(open2.querySelectorAll('[role="menuitem"]')[1]);
+  assert.equal(cancelled.id, rows[0].id);
+  const host = document.createElement('div'); document.body.replaceChildren(host);
+  const toasts = []; let done = 0;
+  MA.openCancel(host, cancelled, { token: tok(OWNER), toast: (t) => toasts.push(norm(t)), now: () => T0, onDone: () => { done += 1; } });
+  assert.equal(text(host.querySelector('.mk5r-mt')), `Cancelar la reserva ${norm(AL.weekSpan(W2))}`);
+  assert.equal(text(host.querySelector('.mk5r-ms')), 'La semana queda libre para otros restaurantes y no se cobra nada.');
+  click(host.querySelector('.mk5r-ok'));
+  await until(() => toasts.length, 'the cancel');
+  assert.deepEqual(toasts, ['Reserva cancelada. No se cobra nada.']);
+  assert.equal(done, 1);
+  const after = AL.bookingsView((await api.marketing()).body, T0).find((x) => x.id === rows[0].id);
+  assert.equal(after.status, 'cancelled', '🔴 the real server cancelled it');
+  assert.deepEqual(MA.anuncioRows([{ rid: RID, body: (await api.marketing()).body }], BRANCHES, T0), [], 'a cancelled booking is not listed');
+});
+
+test('D7 / D7b + advisor recs 1 / 4 · the detail: ended ⇒ past tense + the whole-week line + «Reservar otra semana»; reserved ⇒ present tense + the cancel action; free ⇒ L 0.00, no help line', () => {
+  const base = { id: 'b_abcdefghijkl', rid: RID, branch: 'Centro', cancel_deadline: T0 + 86400000, comp_quarter: null };
+  const draw = (x, on = true) => { const d = document.createElement('div'); d.append(...MA.anuncioDetail({ row: x, on, canEdit: true, onBack() {}, onBook() {}, onCancel() {} })); return d; };
+  const ended = draw({ ...base, week: 'W2026-11-02', status: 'ended', price_cents: 45000, free: false, cancellable: false });
+  assert.deepEqual([...ended.querySelectorAll('h3')].map(text), ['Qué se cobró', 'Cómo estaba armado']);
+  assert.deepEqual([...ended.querySelectorAll('.mk5d-r')].map((r) => text(r)), ['Semana del 2 al 8 novL 450', 'ISVIncluido', 'Descontado deTu liquidación de esa semana', 'SemanaLun 2 – Dom 8 nov', 'SucursalCentro']);
+  assert.equal(text(ended.querySelector('.mk5b-help')), 'La semana se cobra completa, aunque el anuncio se haya ocultado algún día.');
+  assert.equal(text(ended.querySelector('.mk5d-btn')), 'Reservar otra semana');
+  assert.equal(text(ended.querySelector('.mk5d-meta')), 'Terminada·Anuncio·Semana del 2 al 8 nov · Centro');
+  assert.equal(draw({ ...base, week: 'W2026-11-02', status: 'ended', price_cents: 45000, free: false, cancellable: false }, false).querySelector('.mk5d-btn'), null, 'D6c: switched off ⇒ no «Reservar otra semana»');
+  const res = draw({ ...base, week: W2, status: 'reserved', price_cents: 45000, free: false, cancellable: true });
+  assert.deepEqual([...res.querySelectorAll('h3')].map(text), ['Qué se cobra', 'Cómo está armado'], 'rec 1: present tense for a future week');
+  assert.match(text(res.querySelector('.mk5d-btn')), /^Cancelar reserva · sin costo hasta el /);
+  const free = draw({ ...base, week: 'W2026-11-23', status: 'ended', price_cents: 0, free: true, comp_quarter: '2026-Q4', cancellable: false });
+  assert.deepEqual([...free.querySelectorAll('.mk5d-r')].slice(0, 2).map((r) => text(r)), ['Semana gratis · Favorito SherpaL 0.00', 'Tu liquidaciónSin descuento por este anuncio']);
+  assert.equal(free.querySelector('.mk5b-help'), null, 'the free-week detail has no help line');
+  const act = MA.anuncioRows([{ rid: RID, body: { ok: true, switches: {}, bookings: [{ id: 'b_abcdefghijkm', week: 'W2026-11-30', status: 'active', price_cents: 45000 }] } }], BRANCHES, T0);
+  assert.equal(text(MA.anuncioSection({ rows: act, on: true, canEdit: true, openMenu: act[0].id, onMenu() {}, onView() {}, onCancel() {}, onBook() {} }).querySelector('.mk5-c2')), 'Activa', 'rec 4');
+});
+
+test('D6c + rec 5 · the hero: on ⇒ «Anunciá tu restaurante»; off ⇒ copy 23 and no button; the sample card shows the brand name only (no rating, ETA or fee)', () => {
+  const on = MA.anuncioHero({ on: true, brandName: 'TB', canEdit: true, onBook() {} });
+  assert.equal(text(on.querySelector('.mk5a-vhbtn')), 'Anunciá tu restaurante');
+  assert.equal(text(on.querySelector('h2')), 'Arriba de todo en la portada, una semana entera.');
+  assert.equal(text(on.querySelector('.mk5a-vhtxt p')), 'Tu restaurante es lo primero que ven los clientes al abrir la app, con tu foto, tu nombre y tu calificación. L 450 por semana, ISV incluido.');
+  assert.equal(text(on.querySelector('.mk5a-vhinfo')), 'TB', 'rec 5');
+  const off = MA.anuncioHero({ on: false, brandName: 'TB', canEdit: true, onBook() {} });
+  assert.equal(off.querySelector('.mk5a-vhbtn'), null);
+  assert.equal(text(off.querySelector('.mk5a-vhoff')), 'Por ahora no se pueden reservar anuncios. Cuando vuelvan, vas a poder reservar desde acá.');
+});
