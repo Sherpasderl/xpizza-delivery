@@ -56255,5 +56255,170 @@
   "kills_with": [
    "an infra name across a window edge"
   ]
+ },
+ {
+  "id": "mrm-month-filter-dropped",
+  "slice": "merit-month",
+  "label": "merit ratings-month: the month tally counts every month (all-time)",
+  "file": "ratings/aggregate.js",
+  "from": "filter((r) => isObj(r) && Number.isFinite(r.rated_at) && hnDateISO(r.rated_at).slice(0, 7) === m)",
+  "to": "filter((r) => isObj(r))",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-SCOPE"
+  ]
+ },
+ {
+  "id": "mrm-utc-month",
+  "slice": "merit-month",
+  "label": "merit ratings-month: the month is the UTC month, not HN",
+  "file": "ratings/aggregate.js",
+  "from": "hnDateISO(r.rated_at).slice(0, 7) === m",
+  "to": "new Date(r.rated_at).toISOString().slice(0, 7) === m",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-HN-EDGE:"
+  ]
+ },
+ {
+  "id": "mrm-prev-jan",
+  "slice": "merit-month",
+  "label": "merit ratings-month: prevMonth(January) = YYYY-00",
+  "file": "ratings/aggregate.js",
+  "from": "return mo === 1 ? `${y - 1}-12` :",
+  "to": "return false ? `${y - 1}-12` :",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-JAN:"
+  ]
+ },
+ {
+  "id": "mrm-prev-not-written",
+  "slice": "merit-month",
+  "label": "merit ratings-month: only the current month is written",
+  "file": "ratings/aggregate.js",
+  "from": "for (const m of [cur, prevMonth(cur)])",
+  "to": "for (const m of [cur])",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-SHAPE-KEYS:"
+  ]
+ },
+ {
+  "id": "mrm-empty-omitted",
+  "slice": "merit-month",
+  "label": "merit ratings-month: an empty month is omitted",
+  "file": "ratings/aggregate-producer.js",
+  "from": "Object.entries(AG.meritRatingMonths(rid, ratings, nowMs)).map(([m, t]) => [m, { ...t, as_of: nowMs }])",
+  "to": "Object.entries(AG.meritRatingMonths(rid, ratings, nowMs)).filter(([, t]) => t.count > 0).map(([m, t]) => [m, { ...t, as_of: nowMs }])",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-SHAPE-KEYS:"
+  ]
+ },
+ {
+  "id": "mrm-per-key-set",
+  "slice": "merit-month",
+  "label": "merit ratings-month: months written per key (older months linger)",
+  "file": "ratings/aggregate-producer.js",
+  "from": "merit_ratings_month: months });",
+  "to": "...Object.fromEntries(Object.entries(months).map(([m, t]) => [`merit_ratings_month/${m}`, t])) });",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-BOUNDED:"
+  ]
+ },
+ {
+  "id": "mrm-own-predicate",
+  "slice": "merit-month",
+  "label": "merit ratings-month: the month tally skips storeStars' rid check",
+  "file": "ratings/aggregate.js",
+  "from": "storeStars(rid, (ratings || []).filter(",
+  "to": "storeStars(rid, (ratings || []).map((r) => (isObj(r) ? { ...r, restaurant_id: rid } : r)).filter(",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-ONE-RULE:"
+  ]
+ },
+ {
+  "id": "mrm-not-atomic",
+  "slice": "merit-month",
+  "label": "merit ratings-month: two writes (merit_ratings, then the months)",
+  "file": "ratings/aggregate-producer.js",
+  "from": "await db.ref(`stats_agg/${rid}`).update({ merit_ratings: { sum: st.sum, count: st.count, as_of: nowMs }, merit_ratings_month: months });",
+  "to": "await db.ref(`stats_agg/${rid}/merit_ratings`).set({ sum: st.sum, count: st.count, as_of: nowMs }); await db.ref(`stats_agg/${rid}/merit_ratings_month`).set(months);",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-ATOMIC:"
+  ]
+ },
+ {
+  "id": "mrm-thresholded",
+  "slice": "merit-month",
+  "label": "merit ratings-month: the month tally zeroed below 10 ratings",
+  "file": "ratings/aggregate-producer.js",
+  "from": "[m, { ...t, as_of: nowMs }]",
+  "to": "[m, { ...(t.count >= AG.T.RATINGS ? t : { sum: 0, count: 0 }), as_of: nowMs }]",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-UNTHRESHOLDED:"
+  ]
+ },
+ {
+  "id": "mrm-asof-commit-time",
+  "slice": "merit-month",
+  "label": "merit ratings-month: the month as_of is the commit clock, not the run's nowMs",
+  "file": "ratings/aggregate-producer.js",
+  "from": "[m, { ...t, as_of: nowMs }]",
+  "to": "[m, { ...t, as_of: Date.now() }]",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-SHAPE-ASOF:"
+  ]
+ },
+ {
+  "id": "merit-ratings-thresholded-month",
+  "slice": "merit-month",
+  "label": "merit ratings-month: merit_ratings (all-time) thresholded at 10",
+  "file": "ratings/aggregate-producer.js",
+  "from": "merit_ratings: { sum: st.sum, count: st.count, as_of: nowMs }, merit_ratings_month",
+  "to": "...(st.count >= AG.T.RATINGS ? { merit_ratings: { sum: st.sum, count: st.count, as_of: nowMs } } : {}), merit_ratings_month",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 merit_ratings is UNTHRESHOLDED"
+  ]
  }
 ]
