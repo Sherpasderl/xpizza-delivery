@@ -141,7 +141,7 @@
       gate = 'sealed';
       memberGen++;   // Codex #427 #4: every admission still waiting on its token is void — with or without a member yet
       try { if (S.member) dropMember(); } catch (_) {}
-      try { clearTokenTimers(); stopOrder(); T.clearInterval(dirTimer); if (clockTimer) T.clearInterval(clockTimer); } catch (_) {}
+      try { clearTokenTimers(); stopOrder(); T.clearInterval(dirTimer); clockOff(); } catch (_) {}
       try { if (availTimer !== null) { T.clearInterval(availTimer); availTimer = null; } availSeq++; } catch (_) {}   // the mounted store's availability polling too
       try { closePay(); if (toastT !== null) { T.clearTimeout(toastT); toastT = null; } } catch (_) {}   // the pay stream + its tick, the toast
     };
@@ -247,14 +247,14 @@
     // The offset comes ONLY from the clock's own unconditional directory read (o.fetchClock, the boot's no-store GET): after first paint,
     // and at a visible resume, only while there is no valid offset — never from the directory store's conditional reads (a 304 has no
     // body) nor from a menu envelope. No fetchClock ⇒ no clock ⇒ today's «cierra 9:00 p.m.» everywhere. The line is recomputed each
-    // VISIBLE minute (the timer paints nothing while hidden) and at once on a resume; a repaint happens only when a fact changed
+    // VISIBLE minute (the timer is stopped while hidden) and at once on a resume; a repaint happens only when a fact changed
     const srv = CappClock && typeof o.fetchClock === 'function' ? CappClock.createServerClock({ storage, now: nowMs,
       perf: typeof o.perfNow === 'function' ? o.perfNow : (win && win.performance && typeof win.performance.now === 'function' ? () => win.performance.now() : null) }) : null;
     const srvNow = () => (srv ? srv.serverNow() : null);
     const clockSig = (rows, sn) => (sn == null ? '' : rows.map((r) => CappClock.soonMinutes(r.cfg && r.cfg.hours, sn)).join(','));
     let shownSig = '', clockBusy = false;
     function clockTick() {
-      if (dead || !srv || doc.visibilityState === 'hidden') return;
+      if (dead || !srv) return;   // hidden: the timer is stopped (clockOff) — the ONE place that keeps a hidden page from ticking
       if (S.store) { if (S.store.ui && typeof S.store.ui.tickClock === 'function') S.store.ui.tickClock(); return; }
       if (clockSig(dir.view().rows.map((r) => ({ cfg: cfgOf(r.entry) })), srvNow()) !== shownSig) schedule();
     }
@@ -2945,7 +2945,7 @@
       if (el.dataset.field !== 'q') return;
       S.q = el.value; renderNow();
     }
-    function onVisible() { if (doc.visibilityState === 'visible') { clockTick(); clockRead(); repay(S.order); const od = activeOrder(); if (od && privWanted(od)) privRead(od); if (S.tab === 'xorder' && S.xorder) xPrivRead(S.xorder); } if (doc.visibilityState === 'visible' && !S.store) { dir.revalidate(); loadMenus(); } }   // S2 §1.4: re-anchor
+    function onVisible() { if (doc.visibilityState === 'hidden') clockOff(); if (doc.visibilityState === 'visible') { clockOn(); clockTick(); clockRead(); repay(S.order); const od = activeOrder(); if (od && privWanted(od)) privRead(od); if (S.tab === 'xorder' && S.xorder) xPrivRead(S.xorder); } if (doc.visibilityState === 'visible' && !S.store) { dir.revalidate(); loadMenus(); } }   // S2 §1.4: re-anchor
     doc.addEventListener('click', onClick);
     doc.addEventListener('input', onInput);
     // C-2 / C-5: Escape dismisses the rating sheet («Ahora no») and the help sheet
@@ -2967,7 +2967,12 @@
     const onStorage = (e) => { if (dead || leaving || !e || (e.key !== OWNER_KEY && e.key !== null)) return; if (rawGet(OWNER_KEY) !== myStamp) staleLeave(); };
     if (win && typeof win.addEventListener === 'function') win.addEventListener('storage', onStorage);
     const dirTimer = T.setInterval(() => { if (!S.store && doc.visibilityState !== 'hidden') dir.revalidate(); }, DIR_EVERY_MS);
-    const clockTimer = srv ? T.setInterval(clockTick, 60000) : null;   // C-8 Part A: the visible minute
+    // C-8 Part A: the VISIBLE minute — running only while the page is visible (cleared on hidden, started once on a visible resume;
+    // Codex #801 P3: never a timer that wakes only to return early)
+    let clockTimer = null;
+    function clockOn() { if (srv && !dead && clockTimer === null) clockTimer = T.setInterval(clockTick, 60000); }
+    function clockOff() { if (clockTimer !== null) { T.clearInterval(clockTimer); clockTimer = null; } }
+    if (doc.visibilityState !== 'hidden') clockOn();
     const unAuth = auth && typeof auth.onChange === 'function' ? auth.onChange(() => { storeAuth(); schedule(); }) : null;
 
     // ── boot: paint from storage (presentation) at once; then every read ──
@@ -3037,7 +3042,7 @@
       // §4c for the sign-in flow (G6): set the marker at sign-in; ONLY «Cerrar sesión y olvidar este teléfono» / deletion forgets it
       rememberAccount: (e164) => CappDeviceAccount.remember(storage, e164), forgetAccount: () => CappDeviceAccount.forget(storage),
       destroy() {
-        dead = true; xDrop(); unguardCard(); if (bfcache) { win.removeEventListener('pageshow', onPageShow); win.removeEventListener('pagehide', onPageHide); } clearTokenTimers(); stopOrder(); if (typeof logoOff === 'function') logoOff(); if (typeof unTheme === 'function') { try { unTheme(); } catch (_) {} } unmountStore(); T.clearInterval(dirTimer); if (clockTimer) T.clearInterval(clockTimer); if (typeof unAuth === 'function') unAuth(); if (unView) unView(); if (view) view.destroy(); if (routing && typeof win.removeEventListener === 'function') win.removeEventListener('popstate', onPopReflect); if (win && typeof win.removeEventListener === 'function') win.removeEventListener('storage', onStorage); if (typeof doc.removeEventListener === 'function') for (const ev of USER_INTENT) doc.removeEventListener(ev, onUserIntent, true);
+        dead = true; xDrop(); unguardCard(); if (bfcache) { win.removeEventListener('pageshow', onPageShow); win.removeEventListener('pagehide', onPageHide); } clearTokenTimers(); stopOrder(); if (typeof logoOff === 'function') logoOff(); if (typeof unTheme === 'function') { try { unTheme(); } catch (_) {} } unmountStore(); T.clearInterval(dirTimer); clockOff(); if (typeof unAuth === 'function') unAuth(); if (unView) unView(); if (view) view.destroy(); if (routing && typeof win.removeEventListener === 'function') win.removeEventListener('popstate', onPopReflect); if (win && typeof win.removeEventListener === 'function') win.removeEventListener('storage', onStorage); if (typeof doc.removeEventListener === 'function') for (const ev of USER_INTENT) doc.removeEventListener(ev, onUserIntent, true);
         doc.removeEventListener('click', onClick); doc.removeEventListener('input', onInput); doc.removeEventListener('keydown', onKey); doc.removeEventListener('visibilitychange', onVisible); if (app && typeof app.removeEventListener === 'function') app.removeEventListener('scroll', onRowScroll, true); nav.destroy();
       },
     };

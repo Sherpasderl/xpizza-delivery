@@ -2,9 +2,9 @@
 // «Cierra en N min». Pure, UMD, brand-agnostic (every restaurant, rule 6d). Never awaited on first paint (rule 7).
 //
 //   createServerClock({ storage, now, perf }) → { sample(r, sent, recv), serverNow(), valid() }
-//     sample    takes ONLY a fresh directory 200's `server_now` (integer ms, 5f D-9): never a 304 / non-200, never a response with an
-//               `Age` > 0 (an HTTP cache replay), never a round trip under 20 ms (a local cache hit, not a network trip) or over 10 s
-//               (the offset's error is half the round trip). offset = server_now − (sent + recv) / 2, both on the WALL clock (it
+//     sample    takes ONLY a fresh directory 200's `server_now` (integer ms, 5f D-9): never a 304 / non-200, never a round trip under
+//               20 ms (a local cache hit, not a network trip) or over 10 s (the offset's error is half the round trip). The read is
+//               no-store; no header is consulted (Codex #801: cross-origin, a browser exposes only ETag). offset = server_now − (sent + recv) / 2, both on the WALL clock (it
 //               survives a reload). Persisted { v:1, offset_ms, sampled_at } — no monotonic value is ever persisted or compared
 //               across documents.
 //     serverNow the server's time now (ms), or null: no offset; older than 24 h from sampled_at (or sampled «in the future»: the wall
@@ -43,7 +43,6 @@
       if (!r || r.status !== 200 || !r.body || typeof r.body !== 'object') return false;
       const s = r.body.server_now;
       if (!Number.isSafeInteger(s) || s <= 0) return false;
-      if (Number.isFinite(r.age) && r.age > 0) return false;
       const rtt = Number(recv) - Number(sent);
       if (!(rtt >= RTT_MIN_MS && rtt <= RTT_MAX_MS)) return false;
       loaded = true;

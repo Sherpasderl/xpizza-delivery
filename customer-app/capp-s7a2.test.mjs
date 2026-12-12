@@ -10928,10 +10928,18 @@ test('C9-16 (shell, Codex #687 P2-1): a stale tab\'s late guest answer never rec
 // The clock reads the DIRECTORY only, through its own unconditional read (`fetchClock`, the boot's no-store GET of the same endpoint),
 // after first paint and only while there is no valid offset; its body is the REAL handler's (SC.complete at 5f D-9). The device clock
 // here is manual (C.t); `perfNow` is the document's monotonic clock — it follows C.t unless a cell moves the wall alone (P.lag).
-const C8_CLOSE = new Date(2026, 9, 20, 19, 45).getTime();   // x_pizza's Tuesday closing (premise-checked below: «cierra 7:45 p.m.»)
+// Codex #801 P2 (timezone): the shell reads opening hours on the DEVICE's local clock (as open/closed always has), and the served
+// server_now is one fixed instant (the real handler's, 20:00 UTC). Each C-8 cell therefore runs with the device in the RESTAURANT's own
+// zone — from the served data (x_pizza's schedule.tz_offset_min: −360 ⇒ Etc/GMT+6, Honduras), the real case of a customer near the store —
+// so the cells pass on any machine (TZ=UTC included); the closing instant is computed INSIDE that zone, never at module load.
+const C8_TZ = (() => { const off = SC.complete.body.restaurants.find((r) => r.restaurant_id === 'x_pizza').schedule.tz_offset_min;
+  if (!Number.isInteger(off) || off % 60) throw new Error(`premise: a whole-hour tz_offset_min (${off})`); return `Etc/GMT${off <= 0 ? '+' : '-'}${Math.abs(off) / 60}`; })();
+async function inTZ(fn) { const prev = process.env.TZ; process.env.TZ = C8_TZ; try { assert.equal(new Date(2026, 9, 20, 12).getTimezoneOffset(), 360, `premise: the device runs in ${C8_TZ}`); return await fn(); } finally { if (prev === undefined) delete process.env.TZ; else process.env.TZ = prev; } }
+const c8test = (name, fn) => test(name, () => inTZ(fn));
+const c8close = () => new Date(2026, 9, 20, 19, 45).getTime();   // x_pizza's Tuesday closing in its zone (premise-checked: «cierra 7:45 p.m.»)
 const C8_S = SC.complete.body.server_now;
 const C8_CARD = '.rlist .rcard[data-rid="x_pizza"] .meta';
-function clockShell({ skew = 0, rtt = 120, read = 'ok', storage = memStorage(), at = null } = {}) {
+function clockShell({ skew = 0, rtt = 120, read = 'ok', storage = memStorage(), at = null, extra = {} } = {}) {
   // the device clock at the read = the server's instant + skew (the round trip's midpoint lands on it)
   const C = { t: at != null ? at : C8_S + skew - rtt / 2 }, P = { lag: 0, origin: C.t }, reads = [];
   const fetchClock = () => {
@@ -10941,20 +10949,20 @@ function clockShell({ skew = 0, rtt = 120, read = 'ok', storage = memStorage(), 
     C.t += rtt;   // the round trip, on the device clock
     return Promise.resolve(r);
   };
-  const S = bootShell({ now: C, storage, mountExtra: { fetchClock, perfNow: () => C.t - P.origin - P.lag } });
+  const S = bootShell({ now: C, storage, mountExtra: { fetchClock, perfNow: () => C.t - P.origin - P.lag, ...extra } });
   return { S, C, P, reads, storage };
 }
 // to the device instant `t`, as time PASSING (the monotonic clock follows), then one minute tick of the virtual timers
 const c8at = async (E, t) => { E.C.t = t; await flush(60000); };
 const c8vis = (E, v) => { Object.defineProperty(E.S.w.document, 'visibilityState', { configurable: true, get: () => v }); E.S.w.document.dispatchEvent(new E.S.w.Event('visibilitychange')); };
 
-test('C8A-S1 a device 10 min FAST: the card reads the SERVER clock — «Abierto · Cierra en 20 min» at the server\'s 7:25 (the device says 7:35)', async () => {
+c8test('C8A-S1 a device 10 min FAST: the card reads the SERVER clock — «Abierto · Cierra en 20 min» at the server\'s 7:25 (the device says 7:35)', async () => {
   const E = clockShell({ skew: 10 * 60000 });
   try {
     await until(() => E.S.q(C8_CARD)); await flush();
     assert.equal(E.reads.length, 1, '🔴 no offset ⇒ ONE clock read, after first paint');
     assert.match(txt(E.S.q(C8_CARD)), /Abierto · cierra 7:45 p\.m\./, 'premise: far from closing ⇒ today\'s clock time (x_pizza closes 7:45 p.m.)');
-    await c8at(E, C8_CLOSE - 20 * 60000 + 10 * 60000);
+    await c8at(E, c8close() - 20 * 60000 + 10 * 60000);
     const t = txt(E.S.q(C8_CARD));
     assert.match(t, /^Abierto · Cierra en 20 min · /, `🔴 C8A-S1: the server clock's N, in place of the clock time: ${t}`);
     assert.ok(!/cierra 7:45/.test(t) && !/Cierra en 10 min/.test(t), '🔴 never the device clock\'s 10');
@@ -10965,11 +10973,11 @@ test('C8A-S1 a device 10 min FAST: the card reads the SERVER clock — «Abierto
   } finally { E.S.w.close(); }
 });
 
-test('C8A-S2 the store header: «Abierto · Cierra en 20 min» on the same line; the minute tick updates it in place', async () => {
+c8test('C8A-S2 the store header: «Abierto · Cierra en 20 min» on the same line; the minute tick updates it in place', async () => {
   const E = clockShell();
   try {
     await until(() => E.S.q(C8_CARD)); await flush();
-    E.C.t = C8_CLOSE - 20 * 60000;
+    E.C.t = c8close() - 20 * 60000;
     E.S.click('.rlist .rcard[data-rid="x_pizza"]'); await until(() => E.S.q('.facts')); await flush();
     assert.match(txt(E.S.q('.facts')), /^Abierto · Cierra en 20 min/, `🔴 C8A-S2: the header: ${txt(E.S.q('.facts'))}`);
     await c8at(E, E.C.t + 60000);
@@ -10977,11 +10985,11 @@ test('C8A-S2 the store header: «Abierto · Cierra en 20 min» on the same line;
   } finally { E.S.w.close(); }
 });
 
-test('C8A-S3 no valid offset ⇒ today\'s «cierra 7:45 p.m.» line: no clock read wired, or a refused read (304, Age > 0, RTT 10 ms); a menu envelope\'s server_now is never read', async () => {
-  const E0 = { S: bootShell({ now: { t: C8_CLOSE - 20 * 60000 }, envelope: 'ok' }) };   // the harness default: no fetchClock
+c8test('C8A-S3 no valid offset ⇒ today\'s «cierra 7:45 p.m.» line: no clock read wired, or a refused read (304, RTT 10 ms); a menu envelope\'s server_now is never read', async () => {
+  const E0 = { S: bootShell({ now: { t: c8close() - 20 * 60000 }, envelope: 'ok' }) };   // the harness default: no fetchClock
   try { await until(() => E0.S.q(C8_CARD)); await flush(); assert.match(txt(E0.S.q(C8_CARD)), /Abierto · cierra 7:45 p\.m\./, '🔴 no clock ⇒ the clock time'); } finally { E0.S.w.close(); }
-  for (const [name, read, rtt] of [['304', () => ({ status: 304 }), 120], ['Age 5', () => ({ status: 200, body: J(SC.complete.body), age: 5 }), 120], ['RTT 10 ms', 'ok', 10]]) {
-    const E = clockShell({ read, rtt, at: C8_CLOSE - 20 * 60000 });
+  for (const [name, read, rtt] of [['304', () => ({ status: 304 }), 120], ['RTT 10 ms', 'ok', 10]]) {
+    const E = clockShell({ read, rtt, at: c8close() - 20 * 60000 });
     try {
       await until(() => E.S.q(C8_CARD)); await flush();
       assert.equal(E.reads.length, 1, `${name}: the read happened`);
@@ -10992,11 +11000,11 @@ test('C8A-S3 no valid offset ⇒ today\'s «cierra 7:45 p.m.» line: no clock re
   }
 });
 
-test('C8A-S4 a NEW document with a persisted offset shows «Cierra en N min» at its FIRST paint, and reads no clock', async () => {
+c8test('C8A-S4 a NEW document with a persisted offset shows «Cierra en N min» at its FIRST paint, and reads no clock', async () => {
   const st = memStorage();
   const A = clockShell({ storage: st });
   try { await until(() => A.S.q(C8_CARD)); await flush(); assert.equal(A.reads.length, 1); } finally { A.S.w.close(); }
-  const B = clockShell({ storage: st, read: 'hang', at: C8_CLOSE - 20 * 60000 });
+  const B = clockShell({ storage: st, read: 'hang', at: c8close() - 20 * 60000 });
   try {
     await until(() => B.S.q(C8_CARD));
     assert.match(txt(B.S.q(C8_CARD)), /Cierra en 20 min/, '🔴 C8A-S4: the persisted offset at the first paint');
@@ -11004,44 +11012,71 @@ test('C8A-S4 a NEW document with a persisted offset shows «Cierra en N min» at
   } finally { B.S.w.close(); }
 });
 
-test('C8A-S5 hidden 25 min ⇒ no tick while hidden; the resume shows the CURRENT N at once (never the old one)', async () => {
+c8test('C8A-S5 hidden 25 min ⇒ no tick while hidden; the resume shows the CURRENT N at once (never the old one)', async () => {
   const E = clockShell();
   try {
     await until(() => E.S.q(C8_CARD)); await flush();
-    await c8at(E, C8_CLOSE - 45 * 60000);
+    await c8at(E, c8close() - 45 * 60000);
     assert.match(txt(E.S.q(C8_CARD)), /cierra 7:45 p\.m\./, 'premise: 45 min out ⇒ the clock time');
     c8vis(E, 'hidden');
-    await c8at(E, C8_CLOSE - 20 * 60000);
+    await c8at(E, c8close() - 20 * 60000);
     assert.match(txt(E.S.q(C8_CARD)), /cierra 7:45 p\.m\./, '🔴 hidden ⇒ the minute tick paints nothing');
     c8vis(E, 'visible'); await flush(0);
     assert.match(txt(E.S.q(C8_CARD)), /Cierra en 20 min/, '🔴 C8A-S5: the resume recomputes N at once');
   } finally { E.S.w.close(); }
 });
 
-test('C8A-S5b in a STORE: hidden 25 min ⇒ the resume moves the header\'s N at once (the directory read does not run in a store)', async () => {
+c8test('C8A-S5b in a STORE: hidden 25 min ⇒ the resume moves the header\'s N at once (the directory read does not run in a store)', async () => {
   const E = clockShell();
   try {
     await until(() => E.S.q(C8_CARD)); await flush();
-    E.C.t = C8_CLOSE - 45 * 60000;
+    E.C.t = c8close() - 45 * 60000;
     E.S.click('.rlist .rcard[data-rid="x_pizza"]'); await until(() => E.S.q('.facts')); await flush();
     assert.match(txt(E.S.q('.facts')), /^Abierto · cierra 7:45 p\.m\./, 'premise: 45 min out ⇒ the clock time');
     c8vis(E, 'hidden');
-    E.C.t = C8_CLOSE - 20 * 60000;   // 25 min in the background: the page's timers are throttled there — none fires (no flush)
+    E.C.t = c8close() - 20 * 60000;   // 25 min in the background: the page's timers are throttled there — none fires (no flush)
     c8vis(E, 'visible'); await flush(0);
     assert.match(txt(E.S.q('.facts')), /^Abierto · Cierra en 20 min/, `🔴 C8A-S5b: the store header on resume: ${txt(E.S.q('.facts'))}`);
   } finally { E.S.w.close(); }
 });
 
-test('C8A-S6 a device-clock change mid-session (the wall moves, the monotonic clock does not) ⇒ back to the clock time; the offset is dropped', async () => {
+c8test('C8A-S6 a device-clock change mid-session (the wall moves, the monotonic clock does not) ⇒ back to the clock time; the offset is dropped', async () => {
   const st = memStorage(), E = clockShell({ storage: st });
   try {
     await until(() => E.S.q(C8_CARD)); await flush();
-    await c8at(E, C8_CLOSE - 20 * 60000);
+    await c8at(E, c8close() - 20 * 60000);
     assert.match(txt(E.S.q(C8_CARD)), /Cierra en 20 min/, 'premise: N shown');
     const k = Array.from({ length: st.length }, (_, i) => st.key(i)).find((x) => /clock/.test(x));
     assert.ok(k && st.getItem(k), 'premise: the offset is persisted');
     E.C.t += 5 * 60000; E.P.lag += 5 * 60000; await flush(60000);   // the user sets the phone 5 min ahead
     assert.match(txt(E.S.q(C8_CARD)), /cierra 7:45 p\.m\./, '🔴 C8A-S6: the clock time until a fresh sample');
     assert.equal(st.getItem(k), null, '🔴 dropped in storage too');
+  } finally { E.S.w.close(); }
+});
+
+// Codex #801 P3: the minute timer is STOPPED while hidden (never a callback that only returns early) and started again ONCE on a visible
+// resume. The cell's timers delegate to its virtual clock; the clock's interval is told apart by its callback (clockTick — the
+// directory poll shares the 60 s period)
+c8test('C8A-S7 hidden ⇒ the minute timer is cleared (no callback while hidden); visible ⇒ restarted once (never stacked); unmount clears it', async () => {
+  const live = new Set(); let hidden = false, firedHidden = 0, fired = 0;
+  const timers = { setTimeout: (f, ms) => VC.setTimeout(f, ms), clearTimeout: (h) => VC.clearTimeout(h),
+    setInterval: (f, ms) => { if (f.name !== 'clockTick') return VC.setInterval(f, ms); const h = VC.setInterval(() => { fired++; if (hidden) firedHidden++; f(); }, ms); live.add(h); return h; },
+    clearInterval: (h) => { live.delete(h); VC.clearInterval(h); } };
+  const E = clockShell({ extra: { timers } });   // the device at the served instant (offset ≈ 0)
+  try {
+    await until(() => E.S.q(C8_CARD)); await flush();
+    assert.equal(live.size, 1, 'premise: one minute timer while visible');
+    await c8at(E, c8close() - 40 * 60000); assert.ok(fired >= 1, 'premise: it ticks while visible');
+    hidden = true; c8vis(E, 'hidden');
+    assert.equal(live.size, 0, '🔴 C8A-S7: hidden ⇒ the minute timer is cleared');
+    for (let k = 0; k < 25; k++) await c8at(E, E.C.t + 60000);
+    assert.equal(firedHidden, 0, '🔴 C8A-S7: no minute callback while hidden');
+    hidden = false; c8vis(E, 'visible'); await flush();
+    assert.equal(live.size, 1, '🔴 C8A-S7: visible ⇒ restarted once');
+    c8vis(E, 'visible'); await flush();
+    assert.equal(live.size, 1, 'a second visible event never stacks a second timer');
+    assert.match(txt(E.S.q(C8_CARD)), /Cierra en 15 min/, 'the resume shows the current N (40 − 25 min)');
+    E.S.ui.destroy();
+    assert.equal(live.size, 0, 'destroy clears it');
   } finally { E.S.w.close(); }
 });

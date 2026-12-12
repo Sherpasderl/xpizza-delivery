@@ -8777,6 +8777,7 @@
    ],
    "lifts": [
     "charge-boundary.test.mjs",
+    "customer-app/capp-perf-core.test.mjs",
     "customer-app/fixtures/offer-changed/gen-offer-changed.mjs",
     "customer-app/fixtures/offer-quote/gen-offer-quote.mjs",
     "s2b-paid-text.test.mjs",

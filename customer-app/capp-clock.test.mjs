@@ -1,5 +1,5 @@
 // C-8 Part A (BUILD-capp-C8-r4 §3A + the advisor's 12-11 addendum) — the ONE server clock behind «Cierra en N min».
-// Units on the pure module: the sample rule (a fresh directory 200's server_now only; a 304, Age > 0, RTT < 20 ms or > 10 s never),
+// Units on the pure module: the sample rule (a fresh directory 200's server_now only; a 304 / non-200, RTT < 20 ms or > 10 s never),
 // the offset (server_now − the round trip's midpoint, both wall clock), its persistence ({ v:1, offset_ms, sampled_at }, 24 h), the
 // device-clock change inside one document (base = wall − monotonic moved > 2 s ⇒ dropped in memory AND storage), a genuinely new
 // document reading the persisted offset at its first call, and soonMinutes (31 / 30 / 20 / 1 / 0, the founder's 10:00 p.m. at 8:40).
@@ -40,12 +40,12 @@ test('C8A-2 the offset: server_now − the midpoint of a fresh 200\'s round trip
   assert.equal(W.clock.serverNow(), W.w.t - 10 * MIN, 'time passing keeps the offset');
 });
 
-test('C8A-3 never sampled: a 304, a non-200, no/odd server_now, Age > 0, RTT < 20 ms, RTT > 10 s; the bounds 20 ms and 10 s are taken', () => {
+test('C8A-3 never sampled: a 304, a non-200, no/odd server_now, RTT < 20 ms, RTT > 10 s; the bounds 20 ms and 10 s are taken', () => {
   const cases = [
     ['304', { status: 304, body: undefined }, 100], ['503', { status: 503, body: FX.scenarios.unavailable_503.body }, 100],
     ['no server_now', { body: { ...BODY, server_now: undefined } }, 100], ['string', { body: { ...BODY, server_now: String(S) } }, 100],
     ['fraction', { body: { ...BODY, server_now: S + 0.5 } }, 100], ['zero', { body: { ...BODY, server_now: 0 } }, 100],
-    ['Age 3', { age: 3 }, 100], ['RTT 19 ms', {}, 19], ['RTT 10 001 ms', {}, 10001],
+    ['RTT 19 ms', {}, 19], ['RTT 10 001 ms', {}, 10001],
   ];
   for (const [name, over, rtt] of cases) {
     const W = world(S);
@@ -53,7 +53,7 @@ test('C8A-3 never sampled: a 304, a non-200, no/odd server_now, Age > 0, RTT < 2
     assert.equal(W.clock.serverNow(), null, `${name}: still no server time`);
     assert.equal(W.storage.m.size, 0, `${name}: nothing persisted`);
   }
-  for (const rtt of [20, 10000]) { const W = world(S); assert.equal(W.clock.sample(ok({ age: 0 }), W.w.t, W.w.t + rtt), true, `🔴 RTT ${rtt} ms (Age 0) is taken`); }
+  for (const rtt of [20, 10000]) { const W = world(S); assert.equal(W.clock.sample(ok(), W.w.t, W.w.t + rtt), true, `🔴 RTT ${rtt} ms is taken`); }
 });
 
 test('C8A-4 persisted { v:1, offset_ms, sampled_at }; a NEW document (performance back at 0) reads it at its first call; > 24 h ⇒ dropped', () => {

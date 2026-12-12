@@ -56257,24 +56257,6 @@
   ]
  },
  {
-  "id": "c8a-01",
-  "slice": "c8a",
-  "label": "clock: a response with Age > 0 (an HTTP cache replay) is sampled",
-  "file": "../customer-app/capp-clock.js",
-  "from": "if (Number.isFinite(r.age) && r.age > 0) return false;",
-  "to": "void 0;",
-  "command": [
-   "node",
-   "--test",
-   "--test-timeout=60000",
-   "--test-name-pattern=C8A-3",
-   "../customer-app/capp-clock.test.mjs"
-  ],
-  "kills_with": [
-   "Age 3: not taken"
-  ]
- },
- {
   "id": "c8a-02",
   "slice": "c8a",
   "label": "clock: no RTT floor (a local cache hit is sampled)",
@@ -56437,24 +56419,6 @@
   ]
  },
  {
-  "id": "c8a-11",
-  "slice": "c8a",
-  "label": "shell: the minute tick paints while hidden",
-  "file": "../customer-app/capp-shell-ui.js",
-  "from": "if (dead || !srv || doc.visibilityState === 'hidden') return;",
-  "to": "if (dead || !srv) return;",
-  "command": [
-   "node",
-   "--test",
-   "--test-timeout=60000",
-   "--test-name-pattern=C8A-S5",
-   "../customer-app/capp-s7a2.test.mjs"
-  ],
-  "kills_with": [
-   "hidden ⇒ the minute tick paints nothing"
-  ]
- },
- {
   "id": "c8a-12",
   "slice": "c8a",
   "label": "ui: tickClock keeps the ⓘ span path (the closing is not re-rendered)",
@@ -56495,8 +56459,8 @@
   "slice": "c8a",
   "label": "shell: a resume does not recompute N",
   "file": "../customer-app/capp-shell-ui.js",
-  "from": "{ clockTick(); clockRead(); repay(S.order);",
-  "to": "{ clockRead(); repay(S.order);",
+  "from": "{ clockOn(); clockTick(); clockRead(); repay(S.order);",
+  "to": "{ clockOn(); clockRead(); repay(S.order);",
   "command": [
    "node",
    "--test",
@@ -56524,6 +56488,42 @@
   ],
   "kills_with": [
    "🔴 C8A-UI:"
+  ]
+ },
+ {
+  "id": "c8a-16",
+  "slice": "c8a",
+  "label": "shell: the minute timer keeps running while hidden (Codex #801 P3)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (doc.visibilityState === 'hidden') clockOff(); ",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-S7",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C8A-S7: hidden ⇒ the minute timer is cleared"
+  ]
+ },
+ {
+  "id": "c8a-17",
+  "slice": "c8a",
+  "label": "shell: a visible resume starts a second minute timer (stacked; Codex #801 P3)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (srv && !dead && clockTimer === null) clockTimer",
+  "to": "if (srv && !dead) clockTimer",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-S7",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "a second visible event never stacks a second timer"
   ]
  }
 ]

@@ -97,15 +97,14 @@
   }
 
   // C-8 Part A (BUILD-capp-C8-r4 §3A + advisor 12-11): the server clock's OWN read of the directory — UNCONDITIONAL (a 304 has no body,
-  // so no clock), cache 'no-store' (never the HTTP cache), the response's Age header passed up so capp-clock refuses a cache replay
+  // so no clock), cache 'no-store' (never the HTTP cache, so nothing is replayed). No header is read (Codex #801: cross-origin, only
+  // ETag is exposed — an Age header would be unreadable); a stale relay is bounded by capp-clock's round-trip window
   async function clockRead(fetchFn, href) {
     try {
       const res = await fetchFn(href, { method: 'GET', cache: 'no-store' });
       if (res.status !== 200) return { status: res.status };
-      const a = res.headers && typeof res.headers.get === 'function' ? res.headers.get('Age') : null;
-      const age = a != null && /^\d+$/.test(String(a).trim()) ? Number(String(a).trim()) : null;
       let body; try { body = await res.json(); } catch (_) { return { status: 0 }; }
-      return { status: 200, body, age };
+      return { status: 200, body };
     } catch (_) { return { status: 0 }; }
   }
 
