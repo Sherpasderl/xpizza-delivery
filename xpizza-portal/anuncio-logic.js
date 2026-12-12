@@ -49,12 +49,17 @@ export const newBookingId = () => bookingIdOf(globalThis.crypto.getRandomValues(
 export const freeAttempt = (week) => ({ week, free: true, booking_id: newBookingId() });
 
 // ── eligibility: the SERVER's verdict, rendered ───────────────────────────────────────────────────────────────────────────────
-// → { state: 'eligible' | 'not_eligible' | 'unavailable', reasons, rating, rating_count }. Eligible ONLY when the server says
+// → { state: 'eligible' | 'not_eligible' | 'unavailable', reasons, rating, rating_count, thresholds }. Eligible ONLY when the server says
 // eligible === true with no reason at all. A reason this portal doesn't know — or a Sherpa-side config gap — is the neutral
 // 'unavailable' («No disponible»), never 'eligible' and never a guessed reason.
-export const KNOWN_REASONS = Object.freeze(['not_enough_ratings', 'rating_below']);
+export const KNOWN_REASONS = Object.freeze(['not_enough_ratings', 'rating_below', 'paused_heavy']);   // 3a 692f1eb08
+// Sherpa's thresholds the Requisitos copy names (owner-approved delta copy 11/12/14/16) — the server's, verbatim, from the SAME config it
+// judged with; anything malformed ⇒ null (the copy that needs a number is then not drawn — never a default, never a guess)
+const thresholdsOf = (t) => (isObj(t) && typeof t.rating_min === 'number' && t.rating_min > 0 && t.rating_min <= 5 && isInt(t.min_ratings, 0, 1e6)
+  && typeof t.paused_max_h_30d === 'number' && Number.isFinite(t.paused_max_h_30d) && t.paused_max_h_30d > 0 && t.paused_max_h_30d <= 720
+  ? { rating_min: t.rating_min, min_ratings: t.min_ratings, paused_max_h_30d: t.paused_max_h_30d } : null);
 export function eligibilityView(e) {
-  const nums = { rating: isObj(e) && typeof e.rating === 'number' ? e.rating : null, rating_count: isObj(e) && isInt(e.rating_count, 0, 1e9) ? e.rating_count : null };
+  const nums = { rating: isObj(e) && typeof e.rating === 'number' ? e.rating : null, rating_count: isObj(e) && isInt(e.rating_count, 0, 1e9) ? e.rating_count : null, thresholds: isObj(e) ? thresholdsOf(e.thresholds) : null };
   if (!isObj(e) || !Array.isArray(e.reasons) || typeof e.eligible !== 'boolean') return { state: 'unavailable', reasons: [], ...nums };
   if (e.reasons.some((r) => !KNOWN_REASONS.includes(r))) return { state: 'unavailable', reasons: [], ...nums };
   if (e.eligible === true) return e.reasons.length === 0 ? { state: 'eligible', reasons: [], ...nums } : { state: 'unavailable', reasons: [], ...nums };
@@ -237,6 +242,18 @@ export function weekSpan(week) {
   const same = w.mon.getUTCMonth() === w.sun.getUTCMonth();
   const left = same ? `${w.mon.getUTCDate()}` : `${w.mon.getUTCDate()}${NB}${MON3[w.mon.getUTCMonth()]}`;
   return `del ${left} al ${w.sun.getUTCDate()}${NB}${MON3[w.sun.getUTCMonth()]}`;
+}
+// the list's «Semana» cell (v5 home table): «21–27 dic» · «28 dic–3 ene»
+export function weekShort(week) {
+  const w = weekDays(week); if (!w) return null;
+  const same = w.mon.getUTCMonth() === w.sun.getUTCMonth();
+  return `${w.mon.getUTCDate()}${same ? '' : `${NB}${MON3[w.mon.getUTCMonth()]}`}–${w.sun.getUTCDate()}${NB}${MON3[w.sun.getUTCMonth()]}`;
+}
+// the cancel deadline's day only, Honduras time (v5 row menu «… sin costo hasta el dom 15 nov»)
+export function deadlineDate(ms) {
+  if (!isInt(ms, 0, 8.64e15)) return null;
+  const d = new Date(ms - HN_MS);
+  return `${WD3[d.getUTCDay()]}${NB}${d.getUTCDate()}${NB}${MON3[d.getUTCMonth()]}`;
 }
 // the server's cancel_until (ms) in Honduras time: «dom 20 dic a las 23:59»
 export function deadlineWord(ms) {

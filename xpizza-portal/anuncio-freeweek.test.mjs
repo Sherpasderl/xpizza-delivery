@@ -2,7 +2,7 @@
 // + api.js anuncioBookRaw, against 3a's REAL cores at the pinned M1 ref, over 3a's own free-week world (anuncio-free-week.test.js): the
 // real roster / marketing config / ratings pipeline, merit/current as the REAL merit nightly wrote it, platform_config/merit through its
 // REAL Sherpa-admin writer. Every server reply is the real core's.
-// FW_REF is 3a's M1 FINAL (Codex #812 APPROVED, 3a 12-12).
+// FW_REF is 3a's Anuncio-delta tip 692f1eb08 (eligibility thresholds + paused_heavy; descends from M1 FINAL 5cb409b8f, Codex #812).
 // Run: node --test xpizza-portal/anuncio-freeweek.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ import * as AL from './anuncio-logic.js';
 import { getAnuncioWeeksRaw, anuncioBookRaw, getMarketingRaw } from './api.js';
 import { s4Snapshot } from './real-backend.mjs';
 
-export const FW_REF = '5cb409b8f';
+export const FW_REF = '692f1eb08';
 const rq = s4Snapshot(FW_REF);
 const AM = rq('./marketing/anuncio-model');
 const A = rq('./marketing/anuncio-core');
@@ -229,6 +229,11 @@ test('words: the week as a range and as a span (same month / across months / acr
   assert.equal(AL.weekStart('W2027-01-18'), `18${N}ene`, 'the cap message\'s {fecha}: the Monday with its month (delta D5b «desde la semana del 18 ene»)');
   assert.equal(AL.weekStart('W2026-12-28'), `28${N}dic`);
   assert.equal(AL.weekStart('W2026-12-22'), null);
+  assert.equal(AL.weekShort('W2026-12-21'), `21–27${N}dic`, 'the list\'s «Semana» cell (v5 «16–22 nov»)');
+  assert.equal(AL.weekShort('W2026-12-28'), `28${N}dic–3${N}ene`);
+  assert.equal(AL.weekShort('x'), null);
+  assert.equal(AL.deadlineDate(Date.UTC(2026, 11, 21, 5, 59, 59, 999)), `dom${N}20${N}dic`, 'the menu line «Cancelar reserva · sin costo hasta el dom 15 nov» (v5)');
+  assert.equal(AL.deadlineDate(-1), null);
   assert.equal(AL.weekRange('bad'), null);
   assert.equal(AL.weekSpan('W2026-02-30'), null, 'not a real Monday');
   assert.equal(AL.weekRange('W2026-12-22'), null, 'a Tuesday is not a week id');
@@ -236,4 +241,22 @@ test('words: the week as a range and as a span (same month / across months / acr
   assert.equal(AL.deadlineWord(sun), `dom${N}20${N}dic a las${N}23:59`);
   assert.equal(AL.deadlineWord('x'), null);
   assert.deepEqual(['2026-Q1', '2026-Q2', '2026-Q3', '2026-Q4', 'x'].map((q) => AL.quarterMonths(q)), [`enero${N}a${N}marzo`, `abril${N}a${N}junio`, `julio${N}a${N}septiembre`, `octubre${N}a${N}diciembre`, null]);
+});
+
+// ── the delta's Requisitos copy names Sherpa's thresholds: they come ONLY from the server (owner-approved delta, flag 1; 3a 692f1eb08) ──
+test('[REAL 692f1eb08] eligibility carries the server\'s thresholds verbatim (the SAME config the server judged with); paused_heavy is a known reason; a malformed / absent thresholds is null — never a default', async () => {
+  const api = wire(await freeWorld());
+  const res = await api.weeks();
+  const served = res.body.eligibility.thresholds;
+  assert.ok(served && typeof served.rating_min === 'number' && Number.isSafeInteger(served.min_ratings) && typeof served.paused_max_h_30d === 'number', `premise: the real core serves thresholds ${JSON.stringify(served)}`);
+  const m = AL.weeksModel(res);
+  assert.deepEqual(m.eligibility.thresholds, served, '🔴 the portal shows the server\'s numbers, nothing else');
+  const v = (e) => AL.eligibilityView(e);
+  const t = { rating_min: 4.5, min_ratings: 10, paused_max_h_30d: 4 };
+  assert.deepEqual(v({ eligible: false, rating: 4.8, rating_count: 40, reasons: ['paused_heavy'], thresholds: t }), { state: 'not_eligible', reasons: ['paused_heavy'], rating: 4.8, rating_count: 40, thresholds: t }, '🔴 paused_heavy is the server\'s reason, rendered');
+  assert.equal(v({ eligible: false, rating: 4.3, rating_count: 40, reasons: ['rating_below', 'paused_heavy'], thresholds: t }).state, 'not_eligible', 'two reasons at once (delta D3b card 5)');
+  for (const bad of [null, undefined, {}, { ...t, rating_min: '4.5' }, { ...t, rating_min: 0 }, { ...t, rating_min: 5.5 }, { ...t, min_ratings: 2.5 }, { ...t, min_ratings: -1 }, { ...t, paused_max_h_30d: 0 }, { ...t, paused_max_h_30d: NaN }]) {
+    assert.equal(v({ eligible: true, rating: 4.8, rating_count: 40, reasons: [], thresholds: bad }).thresholds, null, `malformed thresholds ${JSON.stringify(bad)} ⇒ null`);
+  }
+  assert.equal(v({ eligible: false, rating: 4.8, rating_count: 40, reasons: ['some_new_reason'], thresholds: t }).state, 'unavailable', 'a reason this portal does not know is still «No disponible»');
 });
