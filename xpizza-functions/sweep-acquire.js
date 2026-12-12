@@ -1,0 +1,167 @@
+'use strict';
+// SC2 bounded-read ACQUISITION (PLAN-gcp-cost-fixes-simplify §S2b P1a feed + §2e counters). This is the bounded-read
+// layer: it produces the status-feed order view that REPLACES the whole /orders snapshot when P1a runs in `bounded`
+// mode, falling back to ONE authoritative full read (G3) if a range query fails.
+//
+// It is PURE given a read-only db facade (sweep-ro-facade.roDb): it only reads (once/get + value-ordered queries),
+// so it performs zero writes BY CONSTRUCTION. It imports only the pure sweep-feed range module — no firebase-admin
+// anywhere in its graph (the static import-graph guard enforces this). HEAL_TERMINAL_STATUSES is PASSED IN as a
+// parameter, never imported here, so a mutant on that shared constant cannot move both the producer and a test's
+// expectation at once.
+const { feedRanges, applyRange, readFeedMode } = require('./sweep-feed');
+const { roDb } = require('./sweep-ro-facade');
+
+// [#807-6] rtdbKeyOrder is DEFINED here (relocated from the removed sweep-shadow.js apparatus) so the bounded-read core
+// is self-contained and depends on no deleted module. It is RTDB key visiting order: 32-bit-integer-like keys first,
+// numerically ascending (canonical int form only — no leading zeros, in range), then the remaining keys
+// lexicographically. This is the order a full /orders read enumerates, so the bounded view is presented in the same order.
+const INT_MIN = -2147483648;
+const INT_MAX = 2147483647;
+function isIntKey(k) {
+  if (!/^-?\d+$/.test(k)) return false;
+  const n = parseInt(k, 10);
+  return String(n) === k && n >= INT_MIN && n <= INT_MAX;
+}
+function rtdbKeyOrder(keys) {
+  const ints = keys.filter(isIntKey).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+  const strs = keys.filter((k) => !isIntKey(k)).sort();
+  return [...ints, ...strs];
+}
+
+const STATUS_INDEX = 'status';
+
+// The §2e byte proxy for one read: Buffer.byteLength(JSON.stringify(snap.val())). A null/undefined read is 'null'.
+function bytesOf(value) {
+  return Buffer.byteLength(JSON.stringify(value === undefined ? null : value));
+}
+
+// [#807-4] Rebuild the view so its key ENUMERATION equals the baseline rtdbKeyOrder — the order a full /orders read
+// visits. The live bodies for-in the returned map, so range-insertion order would change budget-limited processing and
+// driver assignment (a sorted-id hash cannot detect a reorder). orderedIds covers exactly the PRESENT ids in `view`.
+function orderedView(orderedIds, view) {
+  const out = Object.create(null);
+  for (const id of orderedIds) out[id] = view[id];
+  return out;
+}
+
+// Acquire the P1a feed view for one tick (bounded mode). The caller has already decided the mode is not `full`; this
+// is the status-range acquisition WITH the G3 fallback-to-full baked in. (P1a-only: the sweep's feed is the complement
+// of the terminal set and needs no foreign-oid hydration — every order it touches is non-terminal.)
+//
+//   roedDb                  a read-only db facade (sweep-ro-facade.roDb(db)); only reads can reach RTDB.
+//   opts.terminalStatuses   HEAL_TERMINAL_STATUSES (Set or array) — passed in, never imported.
+// The read path is the literal 'orders' (the sweep never reads another tree), so the ref-scan resolves it precisely.
+//
+// Returns { ordersView, order, degraded, counters[, feedRangeFailed] }:
+//   ordersView  { id: value }  every order in the status feed, ENUMERATED in baseline rtdbKeyOrder — the drop-in for
+//                              the full /orders snapshot (a gone order is omitted, exactly as the full map omits it).
+//   order       [id]           the acquired ids in baseline rtdbKeyOrder (the full read's visiting order; #807-4).
+//   degraded    boolean        true when a range rejected and the tick fell back to a FULL read (G3).
+//   counters    the §2e read tally { ranges, fallback_full }, each { reads, bytes } — the egress-savings measure.
+async function acquireFeed(roedDb, opts) {
+  const o = opts || {};
+  const terminalStatuses = o.terminalStatuses;
+  if (!(terminalStatuses instanceof Set) && !Array.isArray(terminalStatuses)) {
+    throw new Error('acquireFeed: terminalStatuses (HEAL_TERMINAL_STATUSES) is required');
+  }
+
+  const counters = {
+    ranges: { reads: 0, bytes: 0 },
+    fallback_full: { reads: 0, bytes: 0 },
+  };
+  const ordersView = Object.create(null);
+  // the ids in acquisition order; the view is re-emitted in baseline rtdbKeyOrder below (#807-4).
+  const order = [];
+  const present = (id, value) => { if (!Object.prototype.hasOwnProperty.call(ordersView, id)) order.push(id); ordersView[id] = value; };
+
+  const ranges = feedRanges(terminalStatuses);
+
+  // --- Range reads: all-or-nothing (Promise.all over Q0…Qn). Any rejection ⇒ G3 full read. ---
+  let snaps;
+  try {
+    const queries = ranges.map((r) => applyRange(roedDb.ref('orders').orderByChild(STATUS_INDEX), r).once('value'));
+    snaps = await Promise.all(queries);
+  } catch (e) {
+    const feedRangeFailed = (e && e.message) || String(e);
+    // G3: a partial failure means ONE authoritative FULL read for this tick — complete, no rescan. Partial ranges discarded.
+    const fullSnap = await roedDb.ref('orders').once('value');
+    const full = fullSnap.val() || {};
+    counters.fallback_full.reads = 1;
+    counters.fallback_full.bytes = bytesOf(fullSnap.val());
+    for (const id of Object.keys(full)) present(id, full[id]);
+    // [#807-4] present the ids in RTDB key order — the order the full path visits them. A mutant that skips this sort
+    // yields range/status order and fails the baseline-order check.
+    const orderedG3 = rtdbKeyOrder(order);
+    return { ordersView: orderedView(orderedG3, ordersView), order: orderedG3, degraded: true, counters, feedRangeFailed };
+  }
+
+  // Union the status ranges into the view.
+  for (const snap of snaps) {
+    counters.ranges.reads += 1;
+    counters.ranges.bytes += bytesOf(snap.val());
+    const page = snap.val() || {};
+    for (const id of Object.keys(page)) present(id, page[id]);
+  }
+
+  // [#807-4] present the acquired ids in RTDB key order — the full read's visiting order. The live body for-ins the
+  // map, so range-insertion order would change budget-limited processing + driver assignment (a sorted-id hash can't catch it).
+  const orderedIds = rtdbKeyOrder(order);
+  return { ordersView: orderedView(orderedIds, ordersView), order: orderedIds, degraded: false, counters };
+}
+
+// ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// S2b CUTOVER (PLAN-gcp-cost-fixes-simplify r1 §S2b). readFeedOrders is the live sweep body's drop-in for the full
+// `/orders` snapshot: a simple ON/OFF switch behind the feed-mode flag, with a rule-27 fallback to a full read on
+// ANYTHING other than a clean, complete bounded read. Flipping the flag back to OFF restores full reads instantly.
+const FEED_DEADLINE_MS = 20000;   // [#807-1] liveness: neither the flag read nor the acquisition may hang the tick
+
+const TIMEOUT = Symbol('sweep_feed_timeout');
+// Resolve to the promise's value (or { __err } on rejection), or to TIMEOUT if `ms` elapses first. The timer is the
+// deadline itself (load-bearing — NOT unref'd, or the loop could exit before it fires); it is cleared the instant the
+// promise settles so a fast path never waits on it.
+function capped(promise, ms) {
+  let t;
+  const timer = new Promise((resolve) => { t = setTimeout(() => resolve(TIMEOUT), ms); });
+  const wrapped = Promise.resolve(promise).then(
+    (v) => { clearTimeout(t); return v; },
+    (e) => { clearTimeout(t); return { __err: e }; },
+  );
+  return Promise.race([wrapped, timer]);
+}
+
+// [#746-12] a fallback always logs a FIXED reason code — never a raw error message (which can carry a path/value).
+function logFallback(duty, reason) {
+  console.warn('sweep_feed_fallback_full', JSON.stringify({ duty, reason }));
+}
+
+// readFeedOrders(db, duty, opts) → the plain `{ id: order }` map the live body iterates.
+//   db      the real (writable) admin db — wrapped here in the SC2 read-only facade so every read is read-only.
+//   duty    the feed-mode flag scope (P1a uses 'p1a' ⇒ config/sweep_feed_mode). (Only P1a is bounded; see
+//           PLAN r2 — P1b stays on the full read.)
+//   opts.terminalStatuses     HEAL_TERMINAL_STATUSES — passed in by the live body, never imported.
+//   opts.deadlineMs           per-step liveness cap (default FEED_DEADLINE_MS).
+// OFF / missing / junk / unreadable flag, or a timed-out or errored acquisition ⇒ a full read. A rejected range is
+// handled INSIDE acquireFeed (one authoritative G3 full read ⇒ degraded, complete).
+async function readFeedOrders(db, duty, opts) {
+  const o = opts || {};
+  const deadlineMs = o.deadlineMs == null ? FEED_DEADLINE_MS : o.deadlineMs;
+  const ro = roDb(db);
+  const fullRead = async () => { const s = await ro.ref('orders').once('value'); return s.val() || {}; };
+
+  // [#807-1] the flag read is itself deadline-bounded; readFeedMode never rejects (it maps its own read error to
+  // 'full'), so only a HANG reaches TIMEOUT here. TIMEOUT or any non-'bounded' value ⇒ OFF ⇒ full read.
+  const mode = await capped(readFeedMode(ro, duty), deadlineMs);
+  if (mode === TIMEOUT) { logFallback(duty, 'flag_timeout'); return await fullRead(); }
+  if (mode !== 'bounded') return await fullRead();   // a clean OFF ('full'/'shadow'/missing) — the default path
+
+  // [#807-1] the bounded acquisition is deadline-bounded too (a never-settling range can't hang the tick).
+  const acq = await capped(acquireFeed(ro, { terminalStatuses: o.terminalStatuses }), deadlineMs);
+  if (acq === TIMEOUT) { logFallback(duty, 'acquire_timeout'); return await fullRead(); }
+  if (acq && acq.__err) { logFallback(duty, 'acquire_error'); return await fullRead(); }
+
+  // acq.degraded means acquireFeed already fell back to its ONE authoritative full read (G3): ordersView is COMPLETE,
+  // no second read, no rescan ([#746-8]). Otherwise ordersView is the bounded feed (savings realized).
+  return acq.ordersView;
+}
+
+module.exports = { acquireFeed, readFeedOrders, rtdbKeyOrder };
