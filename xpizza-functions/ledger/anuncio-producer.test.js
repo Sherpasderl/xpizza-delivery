@@ -7,6 +7,7 @@
 //   PR-UNRELATED   an unmapped rid while another payee is live ⇒ never published: attribution_pending, ONE alert across runs
 //   PR-NEWMAP      a payee that goes live later (no live_from yet) ⇒ pending; live ⇒ published ONCE, never re-proposed (comp: zero_comp)
 //   PR-FUTURE      a week not yet closed is untouched (no decision, no item, the cursor stays)
+//   PR-POST-CRASH  a crash at either write boundary (publication → op, op → item delete) ⇒ the next run posts once / closes it
 //   PR-CRASH       a crash before the cursor move ⇒ the next run replays: the first decision kept, ONE publication, the cursor moves
 //   PR-STALE       a stale worker (its lease taken over mid-run) never moves the cursor
 //   PR-SOURCE      a malformed slot ⇒ a week-keyed source hold (first observation kept) + ONE alert; the cursor moves
@@ -16,6 +17,9 @@ const DL = require('../driver-ledger/ledger-core');
 const PW = require('../test/_payouts-world');
 const AP = require('./anuncio-publication');
 const PR = require('./anuncio-producer');
+const OPS = require('./ops');
+const { idOf } = require('./projector');
+const { rtdb } = require('../test/_rtdb-serialize');
 const { setSwitch, ledgerWorld, book, RID } = require('../test/_anuncio-ledger-world');
 const { at } = require('../test/_anuncio-world');
 const { COMP } = require('../test/_anuncio-free-world');
@@ -40,17 +44,22 @@ async function paid({ map, atTx, onTx, free = false } = {}) {
 }
 
 (async () => {
-  await cell('PR-CHARGE: decision charge + publication posted + item at post; the cursor moves one week', async () => {
+  await cell('PR-CHARGE: decision charge + publication posted + the charge op (from the committed records) + the item closed; the cursor moves one week', async () => {
     const { db } = await paid();
     const r = await run(db);
-    assert.deepStrictEqual(r.weeks, [{ week: W1, result: 'post' }], `🔴 PR-CHARGE: ${JSON.stringify(r)}`);
+    assert.deepStrictEqual(r.weeks, [{ week: W1, result: 'posted' }], `🔴 PR-CHARGE: ${JSON.stringify(r)}`);
     const d = db.getAt(`${AP.DECISIONS}/${ID('p')}`);
     assert.deepStrictEqual([d.kind, d.gross_cents, d.net_cents, d.isv_cents, d.rid, d.week], ['charge', 45000, 39130, 5870, RID, W1], `🔴 PR-CHARGE: decision ${JSON.stringify(d)}`);
     assert.deepStrictEqual(db.getAt(`${AP.PUB}/${ID('p')}`), { state: 'posted', payee_id: PAYEE, recognized_at: E1 }, '🔴 PR-CHARGE: the publication');
-    const it = db.getAt(`${AP.WORK}/${ID('p')}`);
-    assert.deepStrictEqual([it.stage, 'reason' in it, db.getAt(PR.CURSOR).week], ['post', false, W2], `🔴 PR-CHARGE: item / cursor ${JSON.stringify(it)}`);   // kills_with: pr-cursor-stays
+    const op = db.getAt(`${OPS.NODE}/${idOf('anuncio_charge', ID('p'))}`);
+    const { recorded_at: _r, ...body } = op || {};
+    assert.deepStrictEqual(body, { family: 'anuncio_charge', payee_id: PAYEE, rid: RID, recognized_at: E1, source_ref: ID('p'),
+      detail: { kind: 'charge', week: W1, booking_id: ID('p'), gross_cents: 45000, net_cents: 39130, isv_cents: 5870 },
+      lines: [{ account: 'restaurant_payable', dr: 45000 }, { account: 'anuncio_revenue', cr: 39130 }, { account: 'isv_payable', cr: 5870 }] }, `🔴 PR-POST: the charge op ${JSON.stringify(op)}`);   // kills_with: pr-no-post
+    assert.deepStrictEqual(rtdb(op), op, 'the stored op is an SDK fixed point');
+    assert.deepStrictEqual([db.getAt(`${AP.WORK}/${ID('p')}`) ?? null, db.getAt(PR.CURSOR).week], [null, W2], `🔴 PR-CHARGE: item closed / cursor`);   // kills_with: pr-cursor-stays
     const again = await run(db, RUN + H, 'inv-2');
-    assert.deepStrictEqual([again.weeks, again.work.post], [[], 1], 'a rerun: W2 not closed; the item waits for step 4');
+    assert.deepStrictEqual([again.weeks, again.work], [[], {}], 'a rerun: W2 not closed; nothing open');
   });
   await cell('PR-UNRELATED: an unmapped rid while another payee is live ⇒ never published; ONE alert across runs', async () => {
     const { db } = await paid({ map: null });
@@ -69,7 +78,7 @@ async function paid({ map, atTx, onTx, free = false } = {}) {
     assert.deepStrictEqual([r1.weeks, w.db.getAt(`${AP.DECISIONS}/${ID('c')}`).kind], [[{ week: W1, result: 'pending' }], 'zero_comp'], `🔴 PR-NEWMAP: no live_from ⇒ pending ${JSON.stringify(r1)}`);
     w.db.setAt(`${AP.ROOT}/live_from/p_otro`, DL.weekBounds(W1).start);   // p_otro goes live (as the world sets PAYEE's)
     const r2 = await run(w.db, RUN + 24 * H, 'inv-2');
-    assert.deepStrictEqual([r2.work.post, w.db.getAt(`${AP.PUB}/${ID('c')}`)], [1, { state: 'posted', payee_id: 'p_otro', recognized_at: E1 }], `🔴 PR-NEWMAP: live ⇒ posted ${JSON.stringify(r2)}`);
+    assert.deepStrictEqual([r2.work.posted, w.db.getAt(`${AP.PUB}/${ID('c')}`)], [1, { state: 'posted', payee_id: 'p_otro', recognized_at: E1 }], `🔴 PR-NEWMAP: live ⇒ posted ${JSON.stringify(r2)}`);
     await run(w.db, RUN + 48 * H, 'inv-3');
     assert.deepStrictEqual(w.db.getAt(`${AP.PUB}/${ID('c')}`), { state: 'posted', payee_id: 'p_otro', recognized_at: E1 }, 'published once');
   });
@@ -85,13 +94,33 @@ async function paid({ map, atTx, onTx, free = false } = {}) {
     const d1 = w.db.getAt(`${AP.DECISIONS}/${ID('p')}`);
     kill = false;
     const r = await run(w.db, RUN + H, 'inv-2');
-    assert.deepStrictEqual([r.weeks, w.db.getAt(`${AP.DECISIONS}/${ID('p')}`), w.db.getAt(PR.CURSOR).week], [[{ week: W1, result: 'post' }], d1, W2], `🔴 PR-CRASH: ${JSON.stringify(r)}`);
+    assert.deepStrictEqual([r.weeks, w.db.getAt(`${AP.DECISIONS}/${ID('p')}`), w.db.getAt(PR.CURSOR).week], [[{ week: W1, result: 'posted' }], d1, W2], `🔴 PR-CRASH: ${JSON.stringify(r)}`);
+  });
+  await cell('PR-POST-CRASH: a crash after the publication, before the op ⇒ the next run posts it ONCE; after the op, before the item delete ⇒ the next run sees the op and closes it', async () => {
+    let killOp = false;   // armed after the world's own setup (its seal writes ops)
+    const w = await paid({ onTx: (p) => killOp && p.startsWith(`${OPS.NODE}/`) });
+    killOp = true;
+    const r1 = await run(w.db).catch((e) => ({ threw: e.code }));
+    assert.ok(w.db.getAt(`${AP.PUB}/${ID('p')}`) && w.db.getAt(`${AP.WORK}/${ID('p')}`), `premise: published, item open ${JSON.stringify(r1)}`);
+    killOp = false;
+    const r2 = await run(w.db, RUN + H, 'inv-2');
+    const opId = idOf('anuncio_charge', ID('p'));
+    const postedIn = (x) => x.weeks.filter((y) => y.result === 'posted').length + (x.work.posted || 0);
+    assert.deepStrictEqual([postedIn(r2), !!w.db.getAt(`${OPS.NODE}/${opId}`), w.db.getAt(`${AP.WORK}/${ID('p')}`) ?? null], [1, true, null], `PR-POST-CRASH: posted once on the next run ${JSON.stringify(r2)}`);
+    let killDrop = false; let v = null;
+    v = await paid({ onTx: (p) => killDrop && p === `${AP.WORK}/${ID('p')}` && !!v.db.getAt(`${OPS.NODE}/${opId}`) });
+    killDrop = true;
+    await run(v.db).catch(() => null);
+    assert.ok(v.db.getAt(`${OPS.NODE}/${opId}`) && v.db.getAt(`${AP.WORK}/${ID('p')}`), 'premise: the op exists, the item is still open');
+    killDrop = false;
+    const r3 = await run(v.db, RUN + H, 'inv-2');
+    assert.deepStrictEqual([postedIn(r3), v.db.getAt(`${AP.WORK}/${ID('p')}`) ?? null], [1, null], `🔴 PR-POST-CRASH: closed on the next run ${JSON.stringify(r3)}`);   // kills_with: pr-exists-not-closed
   });
   await cell('PR-STALE: a worker whose lease is taken over mid-run never moves the cursor', async () => {
     let fired = false; let B = null;
     const w = await paid({ atTx: async (p, db) => { if (p === PR.CURSOR && !fired) { fired = true; B = await run(db, RUN + PR.LEASE_MS + 1, 'inv-B'); } } });
     const A = await run(w.db, RUN, 'inv-A');
-    assert.deepStrictEqual([B.weeks, A.stopped, w.db.getAt(PR.CURSOR).week], [[{ week: W1, result: 'post' }], 'stale', W2], `🔴 PR-STALE: ${JSON.stringify({ A, B })}`);   // kills_with: pr-cursor-unfenced
+    assert.deepStrictEqual([B.weeks, A.stopped, w.db.getAt(PR.CURSOR).week], [[{ week: W1, result: 'posted' }], 'stale', W2], `🔴 PR-STALE: ${JSON.stringify({ A, B })}`);   // kills_with: pr-cursor-unfenced
   });
   await cell('PR-SOURCE: a malformed slot ⇒ a week-keyed source hold + ONE alert; the cursor moves', async () => {
     const { db } = await paid();

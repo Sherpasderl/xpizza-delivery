@@ -7,14 +7,15 @@
 //      (weekEnd ≤ now), ≤ MAX_WEEKS per run, moved forward only after a TERMINAL result — no slot / a decision / a decision hold / a source
 //      hold. A failed read stops the run where it is (the cursor stays);
 //   3. the WORK walk: every open item is advanced — decided (re-evaluating a decision hold), published (the map + earliest-unsealed rule, or
-//      attribution_pending), or dropped once the publication is `closed`. A `posted` item waits at stage `post` (build step 4 posts its op
-//      from the committed winners and drops it).
+//      attribution_pending), posted (the op from the COMMITTED decision + publication, build step 4a) and closed once its op exists, or
+//      dropped once the publication is `closed`.
 // An item with a `reason` is a HOLD and raises ONE Central alert (create-once). Source anomalies are week-keyed holds (§3.4). No PII.
 const AM = require('../marketing/anuncio-model');
 const DL = require('../driver-ledger/ledger-core');
 const D = require('./anuncio-decision');
 const AP = require('./anuncio-publication');
 const LF = require('./lease-fence');
+const OPS = require('./ops');
 
 const ROOT = AP.ROOT;
 const LEASE = `${ROOT}/anuncio_lease`;
@@ -63,7 +64,13 @@ async function advance(db, id, { rid, week }, { inc, now, log }) {
   }
   if (AP.closedOk(pub)) return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'closed';
   if (!AP.postedOk(pub)) throw Object.assign(new Error('anuncio-producer: malformed publication'), { code: 'malformed_publication' });
-  return (await put('post')) === 'stale' ? 'stale' : 'post';
+  // POST (§3.3 / §4): the op from the COMMITTED decision + publication; created or exists ⇒ the money is terminal ⇒ the item closes.
+  // A different op at the canonical id (conflict) is never overwritten: a hold, a person looks.
+  const op = D.opFromDecision(decision, pub);
+  if (!op) throw Object.assign(new Error('anuncio-producer: no op from the committed records'), { code: 'malformed_publication' });
+  const { outcome } = await OPS.createOp(db, op.family, op.key, op.body);
+  if (outcome === 'conflict') return (await put('post', 'op_conflict')) === 'stale' ? 'stale' : 'held';
+  return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'posted';
 }
 
 // a source anomaly for a closed week (§3.4): week-keyed, the FIRST observation kept → 'written' | 'noop' | 'stale'
@@ -120,7 +127,6 @@ async function runAnuncioProducer({ db, now, invocationId }) {
     const items = (await db.ref(AP.WORK).orderByKey().limitToFirst(WORK_PAGE).once('value')).val() || {};
     for (const [id, item] of Object.entries(items)) {
       if (!isObj(item) || !AM.WEEK_RE.test(String(item.week)) || typeof item.rid !== 'string') { work.malformed = (work.malformed || 0) + 1; continue; }
-      if (item.stage === 'post' && !item.reason) { work.post = (work.post || 0) + 1; continue; }   // build step 4
       let r;
       try { r = await advance(db, id, item, ctx); } catch (e) { r = 'error'; }
       work[r] = (work[r] || 0) + 1;

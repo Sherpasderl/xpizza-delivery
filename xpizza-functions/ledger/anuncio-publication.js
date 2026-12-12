@@ -7,7 +7,7 @@
 //   ledger/payout/anuncio_work/{booking_id} = { stage: 'decide'|'publish'|'post', reason?, week, rid, since, inc }
 //     created (idempotent) BEFORE a decision is written, deleted ONLY once the booking's money is terminal (its op exists, or `closed`).
 //     An item with a `reason` is a HOLD (one Central alert). Decision reasons: switch_unprovable, comp_invalid, source_missing;
-//     publication reason: attribution_pending.
+//     publication reason: attribution_pending; post reason: op_conflict (a different op at the canonical id — never overwritten).
 // Ops come ONLY from committed winners (ledger/anuncio-decision.js opFromDecision(decision, publication)). No PII (ids, weeks, cents).
 const MAP = require('./payee-map');
 const SC = require('./seal-core');
@@ -21,7 +21,7 @@ const PUB = `${ROOT}/anuncio_publication`;
 const WORK = `${ROOT}/anuncio_work`;
 const DECISIONS = `${ROOT}/anuncio_decisions`;
 const STAGES = Object.freeze(['decide', 'publish', 'post']);
-const REASONS = Object.freeze([...D.HOLD_REASONS, 'attribution_pending']);
+const REASONS = Object.freeze([...D.HOLD_REASONS, 'attribution_pending', 'op_conflict']);   // op_conflict: a different op at the canonical id
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string' && v.length > 0;
 const val = async (db, p) => (await db.ref(p).once('value')).val();

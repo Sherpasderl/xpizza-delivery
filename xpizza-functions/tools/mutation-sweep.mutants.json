@@ -46291,7 +46291,7 @@
   "slice": "payouts-s1",
   "label": "S1: zero_balance allowed on any family",
   "file": "ledger/ops.js",
-  "from": "    if (b.family !== 'opening' || b.zero_balance !== true || b.lines !== undefined) return 'bad_zero_balance';",
+  "from": "    if (!(b.family === 'opening' || anuncioZero) || b.zero_balance !== true || b.lines !== undefined) return 'bad_zero_balance';",
   "to": "    if (b.zero_balance !== true || b.lines !== undefined) return 'bad_zero_balance';",
   "command": [
    "node",
@@ -53754,8 +53754,8 @@
   "slice": "payouts-s10",
   "label": "the dispute expense account not allowed (ops.js, the one seal-file change)",
   "file": "ledger/ops.js",
-  "from": "  'dispute_expense_sherpa']);\n",
-  "to": "  ]);\n",
+  "from": "  'dispute_expense_sherpa',\n",
+  "to": "\n",
   "command": [
    "node",
    "--test",
@@ -57353,7 +57353,7 @@
    "node",
    "ledger/anuncio-producer.test.js"
   ],
-  "kills_with": "🔴 PR-CHARGE: item / cursor"
+  "kills_with": "🔴 PR-CHARGE: item closed / cursor"
  },
  {
   "id": "pr-publish-anyway",
@@ -57419,5 +57419,57 @@
    "ledger/anuncio-producer.test.js"
   ],
   "kills_with": "🔴 PR-SOURCE"
+ },
+ {
+  "id": "ops-anuncio-unregistered",
+  "slice": "anuncio-ledger-ops",
+  "label": "the Anuncio families are not registered",
+  "file": "ledger/ops.js",
+  "from": "  anuncio_charge: 'payee', anuncio_refund: 'payee',\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/ops.test.js"
+  ],
+  "kills_with": "🔴 OPS-ANUNCIO: the zero anuncio_charge"
+ },
+ {
+  "id": "ops-detail-anywhere",
+  "slice": "anuncio-ledger-ops",
+  "label": "detail accepted on any family",
+  "file": "ledger/ops.js",
+  "from": "  if (DETAIL_FAMILIES[b.family] ? !detailOk(b.family, b.detail) : b.detail !== undefined) return 'bad_detail';",
+  "to": "  if (DETAIL_FAMILIES[b.family] && !detailOk(b.family, b.detail)) return 'bad_detail';",
+  "command": [
+   "node",
+   "ledger/ops.test.js"
+  ],
+  "kills_with": "🔴 OPS-ANUNCIO: bad_detail (adjustment)"
+ },
+ {
+  "id": "pr-no-post",
+  "slice": "anuncio-producer",
+  "label": "the op is never created",
+  "file": "ledger/anuncio-producer.js",
+  "from": "  const { outcome } = await OPS.createOp(db, op.family, op.key, op.body);",
+  "to": "  const outcome = 'exists';",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-POST"
+ },
+ {
+  "id": "pr-exists-not-closed",
+  "slice": "anuncio-producer",
+  "label": "an existing op never closes the item",
+  "file": "ledger/anuncio-producer.js",
+  "from": "  if (outcome === 'conflict') return (await put('post', 'op_conflict')) === 'stale' ? 'stale' : 'held';",
+  "to": "  if (outcome !== 'created') return (await put('post', 'op_conflict')) === 'stale' ? 'stale' : 'held';",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-POST-CRASH: closed"
  }
 ]

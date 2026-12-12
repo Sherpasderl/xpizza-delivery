@@ -24,6 +24,8 @@ const FAMILIES = Object.freeze({
   bac_settlement: 'payee', bac_fee: 'payee', manual_refund: 'order', chargeback: 'order', refund_reclass: 'order', tip_absorb: 'order',
   dispute_credit: 'order', disbursement: 'payee', opening: 'payee', adjustment: 'payee',
   cash_collection: 'order', cash_handoff: 'order', card_door_receipt: 'order',
+  // PLAN-anuncio-ledger r5 §4: the Anuncio charge (one per booking: a charge, or a zero kind listed once) and its whole-week refund
+  anuncio_charge: 'payee', anuncio_refund: 'payee',
 });
 // the projector's accounts + the ones only OPS posts (tip_loss: Sherpa absorbs a refunded, already-entitled tip; bank: the cash side)
 const ACCOUNTS = new Set(['processor_receivable', 'restaurant_payable', 'delivery_revenue', 'tip_liability', 'commission_revenue', 'isv_payable',
@@ -31,9 +33,24 @@ const ACCOUNTS = new Set(['processor_receivable', 'restaurant_payable', 'deliver
   // PAYOUTS S3 (advisor 11-28 A): Sherpa-app cash — the driver holds it after delivery, then Central receives it
   'cash_with_driver', 'cash_at_sherpa',
   // PAYOUTS S10 (PLAN-payouts-s10-FINAL §2.9): a won dispute's credit is Sherpa's expense — Dr dispute_expense_sherpa / Cr restaurant_payable
-  'dispute_expense_sherpa']);
+  'dispute_expense_sherpa',
+  // PLAN-anuncio-ledger r5 §4: the Anuncio's net revenue (Dr restaurant_payable = gross / Cr anuncio_revenue = net / Cr isv_payable = isv)
+  'anuncio_revenue']);
 const KEY_SAFE = /^[A-Za-z0-9_-]{1,128}$/;
-const BODY_KEYS = new Set(['family', 'payee_id', 'rid', 'order_id', 'recognized_at', 'lines', 'zero_balance', 'links', 'source_ref']);
+const BODY_KEYS = new Set(['family', 'payee_id', 'rid', 'order_id', 'recognized_at', 'lines', 'zero_balance', 'links', 'source_ref', 'detail']);
+// PLAN-anuncio-ledger r5 §4: `detail` — the two Anuncio families ONLY, storage-stable (integers and strings, no arrays, comp only when present)
+const DETAIL_FAMILIES = Object.freeze({ anuncio_charge: ['charge', 'zero_comp', 'waived_switch_off', 'waived_owner'], anuncio_refund: ['refund'] });
+const ZERO_KINDS = Object.freeze(['zero_comp', 'waived_switch_off', 'waived_owner']);
+const nonNeg = (x) => Number.isSafeInteger(x) && x >= 0;
+function detailOk(family, d) {
+  if (!isObj(d)) return false;
+  const keys = Object.keys(d); const want = ['kind', 'week', 'booking_id', 'gross_cents', 'net_cents', 'isv_cents'];
+  if (!want.every((k) => keys.includes(k)) || keys.some((k) => !want.includes(k) && k !== 'comp')) return false;
+  if (!DETAIL_FAMILIES[family].includes(d.kind) || typeof d.week !== 'string' || !KEY_SAFE.test(d.booking_id)) return false;
+  if (![d.gross_cents, d.net_cents, d.isv_cents].every(nonNeg) || d.net_cents + d.isv_cents !== d.gross_cents) return false;
+  if (d.comp !== undefined && !(isObj(d.comp) && Object.keys(d.comp).length === 2 && typeof d.comp.kind === 'string' && typeof d.comp.quarter === 'string')) return false;
+  return ZERO_KINDS.includes(d.kind) ? d.gross_cents === 0 : d.gross_cents > 0;
+}
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const posInt = (x) => Number.isSafeInteger(x) && x > 0;
 
@@ -52,10 +69,15 @@ function invalidReason(b) {
   if (typeof b.rid !== 'string' || !RID_RE.test(b.rid)) return 'bad_rid';
   if (scope === 'order' ? !(typeof b.order_id === 'string' && KEY_SAFE.test(b.order_id)) : b.order_id !== undefined) return 'bad_order_link';
   if (!posInt(b.recognized_at)) return 'bad_recognized_at';
+  if (DETAIL_FAMILIES[b.family] ? !detailOk(b.family, b.detail) : b.detail !== undefined) return 'bad_detail';
+  // the zero Anuncio kinds (r5 §4): an anuncio_charge whose detail.kind is a zero kind is listed once, with no money
+  const anuncioZero = b.family === 'anuncio_charge' && ZERO_KINDS.includes(b.detail.kind);
   // the ZERO OPENING (r2 §5.2 / r9: every payee gets its canonical opening op, even at 0): `zero_balance: true` and NO lines — RTDB stores
   // no empty array and no zero line, so this is the one storage-stable form; ONLY the opening family may use it (Codex #452 #5)
   if (b.zero_balance !== undefined) {
-    if (b.family !== 'opening' || b.zero_balance !== true || b.lines !== undefined) return 'bad_zero_balance';
+    if (!(b.family === 'opening' || anuncioZero) || b.zero_balance !== true || b.lines !== undefined) return 'bad_zero_balance';
+  } else if (anuncioZero) {
+    return 'bad_zero_balance';   // a zero kind carries no lines
   } else {
     if (!Array.isArray(b.lines) || !b.lines.length || !b.lines.every(lineOk)) return 'bad_lines';
     const dr = b.lines.reduce((s, l) => s + (l.dr || 0), 0); const cr = b.lines.reduce((s, l) => s + (l.cr || 0), 0);
@@ -63,6 +85,7 @@ function invalidReason(b) {
   }
   // an optional object is non-empty or absent: RTDB drops {} and a retry would then read as a conflict (Codex #452 #6)
   if (b.links !== undefined && !(isObj(b.links) && Object.keys(b.links).length && Object.values(b.links).every((v) => typeof v === 'string' && KEY_SAFE.test(v)))) return 'bad_links';
+  if (b.family === 'anuncio_refund' && !(isObj(b.links) && typeof b.links.original === 'string')) return 'bad_links';   // r5 §5: the charge op it answers
   if (typeof b.source_ref !== 'string' || !b.source_ref || b.source_ref.length > 200) return 'bad_source_ref';
   return null;
 }
