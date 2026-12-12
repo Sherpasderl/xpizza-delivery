@@ -2,7 +2,7 @@
 // MERIT D + E (PLAN-merit-server-r0 §4–5; rebased PLAN-5f-merit-rebase r4/r5) — the nightly and getMerchantLevel end to end over REAL
 // writers (test/_merit-seed.js on test/_partA-world.js): orders through the real intake + lifecycle + fulfilment, part A's real producer
 // closing every day, the real stats rollup, the real order_control txn, the config through its real writer, the authorization by the
-// REAL authorizeCatalogEdit. The month-scoped ratings input is TODO-3A-PRODUCER (hand-seeded in 3a's documented shape until it lands).
+// REAL authorizeCatalogEdit. The month-scoped ratings come from REAL customer ratings tallied by part A's REAL producer (3a ratings-month).
 // Run: node merit/merit-flow.test.js
 const assert = require('assert');
 const { createFakeDb } = require('../merchant/_fake-db');
@@ -50,7 +50,7 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
     assert.strictEqual(s.status, 200, L);
     await nightly(w, hn(2026, 12, 4, 5, 30));
     assert.deepStrictEqual([doc(w).rev, doc(w).config_version, doc(w).level], [2, 2, 'cumbre'], '🔴 MR-SAME: a config republish is one write');
-    const wp = await world({ ratings: { sum: 20, count: 5 } });   // insufficient ratings: an objective with value null (RTDB prunes it)
+    const wp = await world({ ratings: Array(5).fill(4) });   // insufficient ratings (5 < min_ratings): an objective with value null (RTDB prunes it)
     await nightly(wp, DEC2); const p1 = doc(wp);
     await nightly(wp, DEC3);
     assert.deepStrictEqual([p1.level, doc(wp)], ['ascenso', p1], '🔴 MR-SAME: a partial / insufficient month (pruned nulls) is unchanged — no nightly churn');
@@ -85,10 +85,10 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
     assert.deepStrictEqual((await nightly(w2, DEC2)).skipped, [RID], '🔴 MR-SKIP-ACCEPT: a pre-merit bucket');
   });
   await cell('MR-SKIP-RATINGS: the month tally absent, or not complete (as_of inside November) ⇒ SKIP', async (L) => {
-    const w = await world({ ratings: null });
+    const w = await world(); w.rtdb.set(`stats_agg/${RID}/merit_ratings_month/2026-11`, null);   // the producer's November tally never landed (injected)
     assert.deepStrictEqual((await nightly(w, DEC2)).skipped, [RID], '🔴 MR-SKIP-RATINGS: absent');
     const w2 = await world();
-    w2.rtdb.set(`stats_agg/${RID}/merit_ratings_month/2026-11/as_of`, hn(2026, 11, 30, 4, 30));   // TODO-3A-PRODUCER: part A failed on the 1st
+    w2.rtdb.set(`stats_agg/${RID}/merit_ratings_month/2026-11/as_of`, hn(2026, 11, 30, 4, 30));   // only the Nov 30 run landed: part A failed on the 1st
     assert.deepStrictEqual((await nightly(w2, DEC2)).skipped, [RID], '🔴 MR-SKIP-RATINGS: incomplete');
   });
   await cell('MR-SKIP-HOURS: a CACHED identity (the fresh read failed) or a failed read ⇒ SKIP', async (L) => {
@@ -102,9 +102,9 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
     assert.deepStrictEqual([(await nightly(w, DEC2)).skipped, doc(w)], ['config_unavailable', null], '🔴 MR-SKIP-CONFIG');
   });
   await cell('MR-ZERO-VS-UNAVAILABLE: a SUCCESSFUL 0/0 ratings tally is evaluated (Ascenso, never Cumbre); an absent one is skipped', async (L) => {
-    const w = await world({ ratings: { sum: 0, count: 0 } });
+    const w = await world({ ratings: [] });   // no rating at all: the REAL producer writes a genuine 0/0
     assert.deepStrictEqual([(await nightly(w, DEC2)).published, doc(w).level], [[RID], 'ascenso'], '🔴 MR-ZERO-VS-UNAVAILABLE: zero ratings');
-    const w2 = await world({ ratings: null });
+    const w2 = await world(); w2.rtdb.set(`stats_agg/${RID}/merit_ratings_month/2026-11`, null);   // absent (injected)
     assert.deepStrictEqual([(await nightly(w2, DEC2)).skipped, doc(w2)], [[RID], null], '🔴 MR-ZERO-VS-UNAVAILABLE: unavailable ratings');
   });
   await cell('MR-ZERO: zero fulfilled orders in November ⇒ a doc WITHOUT a level (rule 5); the read says «no level»', async (L) => {

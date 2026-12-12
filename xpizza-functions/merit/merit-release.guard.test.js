@@ -4,8 +4,8 @@
 //                  only reads merit/current; anything else naming them is a test.
 //   MR-SCHED-PIN   meritNightly's options from source: 05:30 HN, maxInstances 1, concurrency 1, retryCount 0, timeoutSeconds × 1000 < the
 //                  run lease TTL, and 05:30 ≥ each producer's start + its timeoutSeconds (rollupDailyStats, publishRatingAggregates).
-//   TODO-3A-PRODUCER (advisor 11-23, condition 2) the hand-seeded month-ratings input: in the chain the token's sites are pinned (no new
-//                  hand-built input sneaks in); with MERIT_RELEASE=1 (the release train runs it so) ZERO sites may remain.
+//   TODO-3A-PRODUCER (advisor 11-23, condition 2) the hand-seeded month-ratings input — RETIRED in the merit group (M0): 3a's producer
+//                  writes the tally; ZERO sites may remain, always (no hand-built month-ratings input comes back).
 // Run: node merit/merit-release.guard.test.js   ·   MERIT_RELEASE=1 node merit/merit-release.guard.test.js
 const assert = require('assert');
 const fs = require('fs');
@@ -55,11 +55,6 @@ ok('meritNightly: 05:30 HN after both producers\' windows; maxInstances 1, concu
 // ── TODO-3A-PRODUCER ──
 const TOKEN = 'TODO-3A-PRODUCER';
 const tok = FILES.filter(([rel, src]) => src.includes(TOKEN) && rel !== 'xpizza-functions/merit/merit-release.guard.test.js').map(([rel]) => rel).sort();
-if (process.env.MERIT_RELEASE === '1') {
-  assert.deepStrictEqual(tok, [], `🔴 TODO-3A-PRODUCER: hand-built month-ratings inputs remain at the release tip: ${tok.join(', ')} — re-point at 3a's producer`);
-  ok('RELEASE: no TODO-3A-PRODUCER site remains');
-} else {
-  assert.deepStrictEqual(tok, ['xpizza-functions/merit/merit-flow.test.js', 'xpizza-functions/test/_merit-seed.js'], `🔴 TODO-3A-PRODUCER: the token's sites changed: ${tok.join(', ')}`);
-  ok(`TODO-3A-PRODUCER pinned to ${tok.length} test sites (the release train runs MERIT_RELEASE=1 ⇒ zero required)`);
-}
+assert.deepStrictEqual(tok, [], `🔴 TODO-3A-PRODUCER: hand-built month-ratings inputs remain: ${tok.join(', ')} — re-point at 3a's producer`);
+ok('no TODO-3A-PRODUCER site remains (the month tally is the REAL producer\'s)');
 console.log(`\nmerit-release.guard: OK (${n})`);

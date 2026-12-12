@@ -4,9 +4,9 @@
 // anything else (the pricing writer's rule; a failed admin read is 503, never a lower role). WRITE: POST { expected_version, config } —
 // config must pass merit/config.validate AND carry version = expected_version + 1; ONE transaction re-checks the stored version (a CAS:
 // another admin's save in between ⇒ 409 version_conflict, nothing written). GET returns the stored config (or null) with its validity.
-const { verifiedContext } = require('../portal/ops-core');
 const { validate, versionOk, MAX_VERSION, splitStored } = require('./config');
-const { isPathUid } = require('../access/membership');   // r1 P1-2: the ONE path-safe uid rule
+const { isPathUid } = require('../access/membership');   // the ONE path-safe uid rule (history entries)
+const { admit } = require('../access/platform-admin');   // merit group M0 (asm18 §2a): the ONE Sherpa-admin gate (verified token → path-safe uid → platform_admins/{uid} === true); merit's byte-equal copy retired, rule 4
 
 const PATH = 'platform_config/merit';
 const reply = (status, body) => ({ status, body });
@@ -17,16 +17,6 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const entryOk = (e) => isObj(e) && Object.keys(e).sort().join() === 'actor_uid,at,new_version,prev_version' && isPathUid(e.actor_uid)
   && (e.prev_version === 0 || versionOk(e.prev_version)) && versionOk(e.new_version) && Number.isSafeInteger(e.at) && e.at >= 0;
 const historyOk = (h) => Array.isArray(h) && h.length <= HISTORY_MAX && h.every(entryOk);
-
-async function admit(deps, req) {
-  const v = await verifiedContext({ verifyIdToken: deps.verifyIdToken }, req);
-  if (v.fail) return { fail: v.fail };
-  if (!isPathUid(v.ctx.uid)) return { fail: reply(403, { error: 'not_authorized' }) };   // a '/'-bearing uid would alias platform_admins/<admin>: refused before any ref
-  let admin;
-  try { admin = (await deps.db.ref(`platform_admins/${v.ctx.uid}`).once('value')).val(); } catch (_) { return { fail: reply(503, { error: 'unavailable', retryable: true }) }; }
-  if (admin !== true) return { fail: reply(403, { error: 'not_authorized' }) };
-  return { uid: v.ctx.uid };
-}
 
 async function getMeritConfigCore(deps, req) {
   if (!req || req.method !== 'GET') return reply(405, { error: 'method_not_allowed' });
