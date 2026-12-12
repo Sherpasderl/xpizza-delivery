@@ -2883,6 +2883,7 @@
   "xpizza-functions/tools/bake-form-bundle.js",
   "xpizza-functions/tools/brand-census.js",
   "xpizza-functions/tools/brand-literal-guard.js",
+  "xpizza-functions/tools/d9-inverse.js",
   "xpizza-functions/tools/dispute-resume-held-core.js",
   "xpizza-functions/tools/draft-drift-report.js",
   "xpizza-functions/tools/envlim-module-inverse.js",

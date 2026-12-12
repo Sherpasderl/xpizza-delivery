@@ -183,18 +183,24 @@ function matchesEtag(header, etag) {   // the same semantics as index.js's getPu
 // raw JSON write: res.end bypasses Express's automatic ETag, so a partial / failed body can never carry a validator
 const sendJson = (res, status, obj) => { res.status(status); res.set('Content-Type', 'application/json; charset=utf-8'); res.end(JSON.stringify(obj)); };
 
+// D-9 (BUILD-capp-C8-r4 §2, advisor 12-03): `server_now` — this instance's clock in ms — rides every 200 ENVELOPE (complete or partial) as
+// the last key, for the capp's «Cierra en N min». It is transport time, not content: laid on AFTER the ETag is computed over the built
+// body, so the clock never moves the validator and an unchanged directory still answers 304 (which has no body, so no clock). Never on
+// a row; never on a failure. `deps.now` = test seam only; production passes none.
+const withServerNow = (body, deps) => ({ ...body, server_now: (deps && deps.now ? deps.now : Date.now)() });
+
 async function handleDirectory(req, res, deps) {
   res.set('Access-Control-Expose-Headers', 'ETag');
   if (req.method !== 'GET') { res.set('Cache-Control', 'no-store'); return sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); }
   let r;
   try { r = await buildDirectory(deps); } catch (_) { r = { status: 503 }; }
   if (r.status !== 200) { res.set('Cache-Control', 'no-store'); return sendJson(res, 503, { ok: false, error: 'directory_unavailable', retryable: true }); }
-  if (!r.body.complete) { res.set('Cache-Control', 'no-store'); return sendJson(res, 200, r.body); }   // partial: no ETag, never 304
+  if (!r.body.complete) { res.set('Cache-Control', 'no-store'); return sendJson(res, 200, withServerNow(r.body, deps)); }   // partial: no ETag, never 304
   const etag = etagOf(r.body);
   res.set('ETag', etag);
   res.set('Cache-Control', 'public, max-age=30');
   if (matchesEtag(req.get && req.get('If-None-Match'), etag)) return res.status(304).end();
-  return sendJson(res, 200, r.body);
+  return sendJson(res, 200, withServerNow(r.body, deps));
 }
 
 module.exports = { ratingsOf, buildDirectory, handleDirectory, ENTRY_FIELDS, BODY_FIELDS, REPRESENTATION_VERSION, etagOf, canonicalJson };

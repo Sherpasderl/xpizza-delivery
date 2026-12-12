@@ -14,7 +14,7 @@ const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
 // (payouts-s3, payouts-s5 and payouts-s11 are declared before the INNER layers they landed after: each ONE hunk is a pure insertion, so it is a HUNK — and every HUNK layer
 // precedes the INNER tail; its line sits after every older index.js hunk and before v6-pin's, so the per-file diff order still holds)
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 's1-admission', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1', 'payouts-oneclock']);   // asm18 §2a: payouts-s10's only entry (its admit move) is superseded by g6-s1, so the layer is dropped
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 's1-admission', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1', 'payouts-oneclock', 'd9-server-now']);   // asm18 §2a: payouts-s10's only entry (its admit move) is superseded by g6-s1, so the layer is dropped
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -483,6 +483,13 @@ const INNER = Object.freeze([
   "file": "index.js",
   "now": "\n    const data = await require('./inbound-redact').redactEventData(getDatabase(), event.data || {});   // #436 P2-8 (r4.2 §2.6): an active PIN never reaches a sink\n",
   "was": "\n    const data = event.data || {};\n"
+ },
+ {
+  "layer": "d9-server-now",
+  "label": "index.js getPublicMenu — D-9 (BUILD-capp-C8-r4 §2): server_now on the 200 envelope, outside the ETag",
+  "file": "index.js",
+  "now": "\n        menu: menu.body, server_now: Date.now(),   // D-9 (BUILD-capp-C8-r4 §2): transport time for the capp's «Cierra en N min» — on the ENVELOPE only, outside menu.etag (over menu.body), so never on a 304\n",
+  "was": "\n        menu: menu.body,\n"
  },
  {
   "layer": "rtdb-gate",
