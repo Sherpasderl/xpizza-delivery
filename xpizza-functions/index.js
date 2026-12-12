@@ -173,7 +173,6 @@ const { makeIngestUpdater, sampleInWindow } = require('./tracking/ingest-txn');
 const { tagOf } = require('./tracking/tag');
 const { trackerHold } = require('./tracking/hold');   // TRACKER FIXES: test-only hold seam (inert unless a test installs it)
 const { sweepDecision, activeOrderCount, assignmentStrandState, HEAL_TERMINAL_STATUSES } = require('./sweep-pending');
-const { readFeedOrders } = require('./sweep-acquire');   // gcp-cost S2b: P1a bounded-read cutover; rule-27 fallback to the full /orders read on OFF / unreadable flag / acquire timeout
 const { REALTIME_TERMINAL_STATUSES, entersTerminalEdge } = require('./tasks-retention');   // RTDB egress Stage 1 — /tasks retention (tasksToDelete/confirmTaskDelete now used by retention-sweep.js)
 const { resolveDriverName, captureDeliveryAttributionAndDelete } = require('./driver-attribution');   // shared driver-name cascade + durable delivered_by_* attribution at the terminal edge (real-time trigger)
 const { runRetentionSweep } = require('./retention-sweep');   // extracted retentionSweepTasks execute body (delete + attribution backstop) — testable
@@ -6803,14 +6802,9 @@ exports.sweepPendingOrders = onSchedule(
     const [sweepEnabledSnap, autoEnabledSnap, tasksSnap] = await Promise.all([
       db.ref('config/sweep_pending_enabled').once('value'),
       db.ref('config/auto_assign_enabled').once('value'),
-      db.ref('tasks').once('value')
+      db.ref('tasks').once('value')   // P1a cutover: orders are read below via readFeedOrders, not in this batch
     ]);
-    // [gcp-cost S2b P1a] bounded-read cutover: the feed is the COMPLEMENT of HEAL_TERMINAL_STATUSES, and every order this
-    // sweep touches is non-terminal (the heal pass skips HEAL_TERMINAL_STATUSES; the offer pass only acts on
-    // AUTO_ASSIGNABLE_STATUSES), so the status feed is complete for both passes (feedContains keeps missing/non-string
-    // statuses IN). OFF / unreadable flag / acquire timeout ⇒ readFeedOrders falls back to the full /orders read
-    // (rule 27). Flag default OFF ⇒ asm18 behaviour byte-equivalent until the owner flips it.
-    const orders = await readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES });
+    const orders = await require('./sweep-acquire').readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES });   // gcp-cost S2b: bounded P1a status feed (COMPLEMENT of HEAL_TERMINAL_STATUSES; complete for the heal + offer passes); rule-27 fallback to the full /orders read on OFF / unreadable flag / acquire timeout; flag default OFF ⇒ asm18 byte-equivalent
     const tasks = tasksSnap.val() || {};
     let offered = 0, waiting = 0, healed = 0;
 

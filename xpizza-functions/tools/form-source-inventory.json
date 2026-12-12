@@ -511,6 +511,7 @@
     "xpizza-functions/test/order-control.emulator.test.js",
     "xpizza-functions/test/order-exists.emulator.test.js",
     "xpizza-functions/test/otp-brand.emulator.test.js",
+    "xpizza-functions/test/p1a-feed-parity.emulator.test.js",
     "xpizza-functions/test/p2a-handlers.emulator.test.js",
     "xpizza-functions/test/paid-after-close-notify.emulator.test.js",
     "xpizza-functions/test/pausa.emulator.test.js",
@@ -1025,6 +1026,7 @@
     "xpizza-functions/test/offer-audience.emulator.test.js",
     "xpizza-functions/test/orch-o1b.emulator.test.js",
     "xpizza-functions/test/otp-brand.emulator.test.js",
+    "xpizza-functions/test/p1a-feed-parity.emulator.test.js",
     "xpizza-functions/test/p2a-handlers.emulator.test.js",
     "xpizza-functions/test/paid-after-close-notify.emulator.test.js",
     "xpizza-functions/test/pausa.emulator.test.js",
@@ -1631,6 +1633,7 @@
     "xpizza-functions/test/order-control.emulator.test.js",
     "xpizza-functions/test/order-exists.emulator.test.js",
     "xpizza-functions/test/otp-brand.emulator.test.js",
+    "xpizza-functions/test/p1a-feed-parity.emulator.test.js",
     "xpizza-functions/test/p2a-handlers.emulator.test.js",
     "xpizza-functions/test/paid-after-close-notify.emulator.test.js",
     "xpizza-functions/test/pausa.emulator.test.js",
@@ -2146,6 +2149,7 @@
     "xpizza-functions/test/offer-audience.emulator.test.js",
     "xpizza-functions/test/orch-o1b.emulator.test.js",
     "xpizza-functions/test/otp-brand.emulator.test.js",
+    "xpizza-functions/test/p1a-feed-parity.emulator.test.js",
     "xpizza-functions/test/p2a-handlers.emulator.test.js",
     "xpizza-functions/test/paid-after-close-notify.emulator.test.js",
     "xpizza-functions/test/pausa.emulator.test.js",
@@ -3749,6 +3753,9 @@
   "stats/stats-identity.js",
   "superseded-capture.js",
   "support/support-tickets.js",
+  "sweep-acquire.js",
+  "sweep-feed.js",
+  "sweep-ro-facade.js",
   "test-push-core.js",
   "tip-pref.js",
   "tip.js",
@@ -10399,6 +10406,18 @@
    ]
   },
   "support/support-tickets.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "sweep-acquire.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "sweep-feed.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "sweep-ro-facade.js": {
    "pins": [],
    "lifts": []
   },

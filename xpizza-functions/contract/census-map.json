@@ -216,6 +216,10 @@
   }
  ],
  "timerReview": {
+  "xpizza-functions/sweep-acquire.js:capped>anon:setTimeout": {
+   "class": "io-deadline",
+   "reason": "gcp-cost S2b (PLAN-gcp-cost-fixes-simplify §S2b): capped() bounds the P1a bounded-read acquisition (the feed-mode flag read + acquireFeed) at FEED_DEADLINE_MS (20000) so a sweepPendingOrders tick can never hang; the timer IS the deadline (load-bearing, NOT unref'd) and is cleared the instant the promise settles. On expiry/error readFeedOrders falls back to the full /orders read (rule 27); flag default OFF ⇒ already the full read — REAL"
+  },
   "xpizza-functions/catalog/pending-summary.js:within>anon:setTimeout": {
    "class": "io-deadline",
    "reason": "S3 r2 (Codex #393 P1-2/P2-3): within() bounds the OPTIONAL has_pending summary — the save / publish hook (computation + write) and getMyBranches' read — at SUMMARY_WAIT_MS (1500); on expiry the write is abandoned (a late write is served only while exactly fresh) or the read answers null; the timer is cleared when the race settles — REAL"

@@ -549,10 +549,6 @@
    "count": 3,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
   },
-  "index.js|exports.sweepPendingOrders|once|orders": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
   "index.js|exports.sweepPendingOrders|once|orders/{}/status": {
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
@@ -1292,6 +1288,18 @@
   "support/support-tickets.js|createSupportTicketCore|once|orders/{}": {
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
+  "sweep-acquire.js|acquireFeed|once|orders": {
+   "count": 2,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "sweep-acquire.js|fullRead|once|orders": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "sweep-feed.js|readFeedMode|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
   "tip-pref.js|recordLastTip|once|{}": {
    "count": 1,
@@ -2808,6 +2816,15 @@
   ],
   "support/support-tickets.js|createSupportTicketCore": [
    "support/support-tickets.js|createSupportTicket > support/support-tickets.js|createSupportTicketCore"
+  ],
+  "sweep-acquire.js|acquireFeed": [
+   "index.js|exports.sweepPendingOrders > sweep-acquire.js|readFeedOrders > sweep-acquire.js|acquireFeed"
+  ],
+  "sweep-acquire.js|fullRead": [
+   "index.js|exports.sweepPendingOrders > sweep-acquire.js|readFeedOrders > sweep-acquire.js|fullRead"
+  ],
+  "sweep-feed.js|readFeedMode": [
+   "index.js|exports.sweepPendingOrders > sweep-acquire.js|readFeedOrders > sweep-feed.js|readFeedMode"
   ],
   "tip-pref.js|recordLastTip": [
    "index.js|chargeOnlineApp.all > tip-pref.js|recordLastTip",
