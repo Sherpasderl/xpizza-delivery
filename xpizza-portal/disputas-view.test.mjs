@@ -244,7 +244,7 @@ test('[PROVISIONAL] frames 4→5: «Ganada» → the three won sentences + a pri
   assert.deepEqual(sent[0].body, { dispute_id: srv.ids.k, outcome: 'won', code: 'evidence_supports_restaurant', note: 'La foto muestra las dos pizzas.' });
   assert.equal(t(P.q('h1 .ds-chip')), 'Ganada');
   assert.equal(t(P.q('.ds-result .ds-rb b')), 'Ganada: el restaurante recupera el cargo');
-  assert.equal(t(P.q('.ds-result .ds-rb s')), `Decidida por Sherpa el mié${NB}2${NB}dic, 11:22${NB}a.${NB}m.`);   // S10 FINAL: by_name null (3a G3)
+  assert.equal(t(P.q('.ds-result .ds-rb s')), `Decidida por Sherpa el mié${NB}2${NB}dic, 11:22${NB}a.${NB}m.`);   // G3: this admin's token has no name claim ⇒ by_name null ⇒ «Sherpa»
   assert.equal(t(P.q('.ds-credit')), `L${NB}420.00 · Se acredita en su próximo estado de cuenta`);
   assert.deepEqual([...P.q('.ds-quote').childNodes].map((x) => x.textContent), ['Lo que ve el restaurante', 'La evidencia del pedido respalda tu disputa.']);
   assert.equal(t(P.q('.ds-priv')), 'Nota interna · solo SherpaLa foto muestra las dos pizzas.');
@@ -330,7 +330,7 @@ test('[PROVISIONAL] the decide race (409 already_decided): the loser re-reads an
   srv.f.decideAs('uAna', srv.ids.k, 'lost', 'other_lost');
   P.btn('Confirmar: Ganada').click(); await settle(40);
   assert.equal(t(P.q('h1 .ds-chip')), 'No aprobada');
-  assert.ok(t(P.q('.ds-result .ds-rb s')).startsWith('Decidida por Sherpa'));
+  assert.ok(t(P.q('.ds-result .ds-rb s')).startsWith(`Decidida por Ana${NB}M.`), 'the STORED decider (G3: the other admin\'s name), never its own');
 });
 
 test('[PROVISIONAL] rule 17: the decide answer is LOST after the server acted — read back, settled as committed, ONE decide sent', async () => {
@@ -547,7 +547,7 @@ test('[PROVISIONAL] Codex #697-1: 409 expired, but a PERSON decided first — th
   P.btn('Confirmar: Ganada').click(); await settle(60);
   assert.equal(t(P.q('h1 .ds-chip')), 'No aprobada');
   assert.ok(!P.text().includes('ganada por el restaurante'), 'no SLA words over a person\'s outcome');
-  assert.ok(t(P.q('.ds-result .ds-rb s')).startsWith('Decidida por Sherpa'));
+  assert.ok(t(P.q('.ds-result .ds-rb s')).startsWith(`Decidida por Ana${NB}M.`), 'the STORED decider (G3: the other admin\'s name), never its own');
 });
 
 test('[PROVISIONAL] Codex #697-1: 409 expired and the dispute MOVED to review — nothing saved, review words, no deadline text (never «null»)', async () => {
@@ -660,4 +660,17 @@ test('[PROVISIONAL] the order number is the platform «#N»; a dispute without o
   assert.ok(!P.text().includes('ord_'), 'the order id never leaks as a number');
   await P.row(0);
   assert.equal(t(P.q('h1 .ds-id')), 'Disputa');
+});
+
+test('[S10 REAL] G3 «Decidida por …»: a named admin decides in the page ⇒ the REAL decide stores the display name ⇒ «Decidida por Ana López»', async () => {
+  const w = await s10World({ adminName: '  Ana López ' });
+  const id = await w.open('H1');
+  const P = await page({ srv: server(null, w), uid: ADMIN, now: w.c.t });
+  await P.signIn(); await P.open(); await P.row(0);
+  P.qa('.ds-choice .ds-opt')[0].click(); await settle(5);
+  P.btn('Continuar').click(); await settle(5);
+  P.qa('.ds-codes .ds-opt')[0].click(); await settle(5);
+  P.btn('Confirmar: Ganada').click(); await settle(60);
+  assert.equal(w.row(id).decision.by_name, 'Ana López', 'premise: the REAL decide stored the trimmed display name');
+  assert.equal(t(P.q('.ds-result .ds-rb s')), `Decidida por Ana${NB}López el ${dayTime(w.row(id).decision.at)}`, '🔴 G3: the decider by name');
 });

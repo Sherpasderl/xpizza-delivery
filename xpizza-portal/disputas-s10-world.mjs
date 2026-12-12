@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { s4Snapshot } from './real-backend.mjs';
 
-export const S10_FINAL = '61f0e8c7b';
+export const S10_FINAL = '043ad5e55';   // 3a G3 by_name (on asm18 main 9bfd34702: S10 FINAL + NC original_number)
 let freq = null;
 // + the driver's pure completion builder (and its one import): _payouts-recreate.js loads it from the repo root (the REAL completion batch)
 const req = () => (freq || (freq = s4Snapshot(S10_FINAL, ['xpizza-driver/driver-complete.js', 'xpizza-driver/stack-validity.js'])));
@@ -17,7 +17,7 @@ const req = () => (freq || (freq = s4Snapshot(S10_FINAL, ['xpizza-driver/driver-
 export const ADMIN = 'adm_indep01', ADMIN_DRV = 'adm_drives01', ADMIN_OPS = 'adm_opsonly1';
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
-export async function s10World({ cancels = ['H2'], stampH3 = false } = {}) {
+export async function s10World({ cancels = ['H2'], stampH3 = false, adminName } = {}) {   // adminName: the admin token's `name` claim (G3); absent ⇒ no claim
   const r = req();
   const PW = r('./test/_payouts-world');
   const DL = r('./driver-ledger/ledger-core');
@@ -51,7 +51,7 @@ export async function s10World({ cancels = ['H2'], stampH3 = false } = {}) {
   // the admins, as dispute.test.js admins() writes them; the driver records through the paths independentOf reads
   db.setAt(`platform_admins/${ADMIN}`, true); db.setAt(`platform_admins/${ADMIN_DRV}`, true); db.setAt(`platform_admins/${ADMIN_OPS}`, true);
   db.setAt(`driver_accounts/${ADMIN_DRV}`, { first_name: 'Beto', status: 'active' }); db.setAt(`drivers/${ADMIN_OPS}`, { name: 'Ops', status: 'available' });
-  const TOK = { ...PW.TOKENS, [ADMIN]: { uid: ADMIN }, [ADMIN_DRV]: { uid: ADMIN_DRV }, [ADMIN_OPS]: { uid: ADMIN_OPS }, central: { uid: CENTRAL } };
+  const TOK = { ...PW.TOKENS, [ADMIN]: { uid: ADMIN, ...(adminName !== undefined ? { name: adminName } : {}) }, [ADMIN_DRV]: { uid: ADMIN_DRV }, [ADMIN_OPS]: { uid: ADMIN_OPS }, central: { uid: CENTRAL } };
   const verifyIdToken = async (t) => { if (!TOK[t]) throw new Error('bad'); return TOK[t]; };
   const store = { async stat() { return null; }, async read() { return null; }, async del() { return 'missing'; }, async signPut() { return 'https://signed.invalid/put'; }, async signGet() { return 'https://signed.invalid/get'; } };
   const deps = () => ({ db, verifyIdToken, now: () => c.t, serverClock: async () => () => c.t, checkRateLimit: async () => ({ allowed: true }), store, log: { error() {} } });
