@@ -94,7 +94,10 @@ const pricingDb = () => PRICING_DB_ || (PRICING_DB_ = (async () => {
   const r = await PA.setDeliveryPricingCore({ db, verifyIdToken: async (t) => { if (t !== 'tok_owner') throw new Error('bad token'); return { uid: 'sbs_owner' }; }, timestamp: () => 1762800000000,
     readRegistry: async () => ({ ok: true, fresh: true, ids: Object.keys(ROWS) }) }, { get: (h) => (String(h).toLowerCase() === 'authorization' ? 'Bearer tok_owner' : null), body: FX.pricing_save });
   if (r.status !== 200) throw new Error(`SBS: the pricing writer refused the s7a2 seed: ${r.status} ${JSON.stringify(r.body)}`);
-  return { ref: (p) => ({ get: () => db.ref(p).once('value') }) };   // the order path reads with ref(p).get()
+  // the order path reads with ref(p).get(); the member check (member-auth isMemberTombstoned, rtdb-gate) with once('value') and the
+  // ref's own toString / root — so the fake's REAL ref is handed over, with only get() added (the Admin SDK's get = once('value')).
+  // sbsq-01: a get-only stub threw in that check, the member fell to GUEST and the quote's member path never ran
+  return { ref: (p) => { const r = db.ref(p); if (typeof r.get !== 'function') r.get = () => r.once('value'); return r; } };
 })());
 async function quoteOrder(req) {
   let body; try { body = JSON.parse(req.postData || ''); } catch (_) { return json({ ok: false, error: 'bad_request' }, 400); }
@@ -104,8 +107,11 @@ async function quoteOrder(req) {
   if (error) return json({ ok: false, error: 'bad_cart' });
   const bd = orderBreakdownCents(total, rid);
   const tok = Object.entries(req.headers || {}).find(([k]) => k.toLowerCase() === 'x-firebase-id-token');
+  // the db: the strict fake world (no member tombstoned: deleted_uids / user_private / user_profiles absent) — a signed-in member is
+  // quoted as a MEMBER, exactly as the order path resolves one (cappMemberUid); a stub that always answers «absent» to get() and has
+  // no once() made every member a guest (sbsq-01 equivalent)
   const dq = await DW.quoteDeliveryFor({ get: (h) => (h.toLowerCase() === 'x-firebase-id-token' && tok ? tok[1] : undefined) },
-    { ref: () => ({ get: async () => ({ exists: () => false, val: () => null }) }) }, rid, body, {
+    await pricingDb(), rid, body, {
       pricingP: pricingDb().then((db) => DW.loadPricing(db, rid)),
       getIdentity: async () => ({ hub_lat: row.hub_lat, hub_lng: row.hub_lng, delivery_radius_km: row.coverage_km }),
       getAuth: () => ({ verifyIdToken: async (t) => { if (t !== MEMBER_TOKEN) throw new Error('foreign token'); return { uid: 'u_ana', customer: true }; } }),
