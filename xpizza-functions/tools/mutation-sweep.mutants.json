@@ -56808,5 +56808,148 @@
    "directory/directory-merit.test.js"
   ],
   "kills_with": "🔴 DM-COLD-AWAIT"
+ },
+ {
+  "id": "fw-ent-skip",
+  "slice": "anuncio-free-week",
+  "label": "a non-entitled free request books anyway",
+  "file": "marketing/anuncio-core.js",
+  "from": "    if (!ent.entitled) return tagged(reply(409, { error: 'free_week_not_entitled' }), true);",
+  "to": "    // entitlement skipped",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-ENT: not entitled"
+ },
+ {
+  "id": "fw-ent-benefit",
+  "slice": "anuncio-free-week",
+  "label": "the entitlement ignores the level's free_anuncio_week",
+  "file": "merit/level-read.js",
+  "from": "|| cfg.benefits[lv].free_anuncio_week !== true) return { entitled: false };",
+  "to": ") return { entitled: false };",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-ENT: not entitled"
+ },
+ {
+  "id": "fw-used-ignored",
+  "slice": "anuncio-free-week",
+  "label": "a used quarter is not refused (another attempt)",
+  "file": "marketing/anuncio-core.js",
+  "from": "    if (c != null) return claimOk(c) && live(mineNow[c.booking_id]) ? tagged(reply(409, { error: 'free_week_used', quarter: q }), true) : UNAVAILABLE();",
+  "to": "    if (false) return null;",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-USED"
+ },
+ {
+  "id": "fw-weeks-used",
+  "slice": "anuncio-free-week",
+  "label": "getAnuncioWeeks never shows a quarter as used",
+  "file": "marketing/anuncio-core.js",
+  "from": "if (live(b)) return 'used'; ",
+  "to": "",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-BOOK: weeks"
+ },
+ {
+  "id": "fw-no-replay",
+  "slice": "anuncio-free-week",
+  "label": "a reserved record is not replayed to its own retry",
+  "file": "marketing/anuncio-core.js",
+  "from": "!isVoid(rec) && rec.state === 'reserved') return",
+  "to": "!isVoid(rec) && rec.state === 'reserved_x') return",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-LOST-ACK"
+ },
+ {
+  "id": "fw-resume-fresh",
+  "slice": "anuncio-free-week",
+  "label": "a claim-only attempt is treated as fresh (the claim ignored by the by-id scan)",
+  "file": "marketing/anuncio-core.js",
+  "from": " || (cq ? claims[cq].week : null);",
+  "to": " || null;",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-CLAIM-CRASH"
+ },
+ {
+  "id": "fw-week-unchecked",
+  "slice": "anuncio-free-week",
+  "label": "a retry with a different week is not refused",
+  "file": "marketing/anuncio-core.js",
+  "from": "  if (storedWeek !== week) return { r: reply(400, { error: 'bad_request', field: 'booking_id' }), free };",
+  "to": "  if (false) return null;",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-WEEK-CHANGED"
+ },
+ {
+  "id": "fw-age-gate",
+  "slice": "anuncio-free-week",
+  "label": "discovery releases a young claim (no age gate)",
+  "file": "marketing/anuncio-core.js",
+  "from": "const aged = (at, t) => !Number.isSafeInteger(at) || t - at > ORPHAN_AGE_MS;",
+  "to": "const aged = () => true;",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-DISCOVERY-AGE: young"
+ },
+ {
+  "id": "fw-resume-releases",
+  "slice": "anuncio-free-week",
+  "label": "a refused resume releases its claim",
+  "file": "marketing/anuncio-core.js",
+  "from": "    if (r.refused) return { r: r.refused, free };\n    return { r: wantFree ?",
+  "to": "    if (r.refused) { await releaseOrphan(db, rid, week, id, t, q); return { r: r.refused, free }; }\n    return { r: wantFree ?",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-RESUME-REFUSED: the claim stays"
+ },
+ {
+  "id": "fw-no-rollback",
+  "slice": "anuncio-free-week",
+  "label": "a refused fresh free attempt keeps its claim",
+  "file": "marketing/anuncio-core.js",
+  "from": "    try { await releaseOrphan(db, body.rid, body.week, id, t, q); } catch (_) { return UNAVAILABLE(); }\n    return tag ? tagged(r, true) : r;",
+  "to": "    return tag ? tagged(r, true) : r;",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-ROLLBACK"
+ },
+ {
+  "id": "fw-cancel-strand",
+  "slice": "anuncio-free-week",
+  "label": "the already-cancelled retry skips the cleanup (today's strand)",
+  "file": "marketing/anuncio-core.js",
+  "from": "  if (why !== 'write' && why !== 'already_cancelled') return reply(409, { error: why || 'refused' });",
+  "to": "  if (why !== 'write') return reply(409, { error: why || 'refused' });",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-CANCEL-RETRY"
  }
 ]

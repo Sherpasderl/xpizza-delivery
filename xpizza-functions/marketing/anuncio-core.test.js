@@ -90,7 +90,7 @@ const cancel = (db, tok, body, t = BOOK_AT) => A.anuncioCancelCore(depsAt(db, t)
       const loserTok = winRid === 'tb_centro' ? `t-${OTHER}` : `t-${OWNER}`;
       const loserRid = winRid === 'tb_centro' ? 'zt_uno' : 'tb_centro';
       const wk = await weeks(db, loserTok, loserRid);
-      assert.deepStrictEqual(wk.body.weeks[0], { week: W, starts_at: AM.weekBounds(W).start, cancel_until: AM.cancelDeadline(W), state: 'taken' }, 'the other restaurant sees «taken», never who');
+      assert.deepStrictEqual(wk.body.weeks[0], { week: W, starts_at: AM.weekBounds(W).start, cancel_until: AM.cancelDeadline(W), state: 'taken', quarter: '2027-Q1', free: 'unknown' }, 'the other restaurant sees «taken», never who (r4 §3: + quarter / free — no merit config in this world ⇒ unknown)');
       assert.strictEqual((await weeks(db, winRid === 'tb_centro' ? `t-${OWNER}` : `t-${OTHER}`, winRid)).body.weeks[0].state, 'mine');
       const again = await book(db, winRid === 'tb_centro' ? `t-${OWNER}` : `t-${OTHER}`, { rid: winRid, week: W });
       assert.deepStrictEqual(again.body, { error: 'already_booked', booking_id: win.body.booking.id }, 'the same restaurant again ⇒ already_booked');

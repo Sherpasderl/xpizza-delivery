@@ -130,6 +130,15 @@ const EXPECTED = {
     'merchant/merchant-gate.js',
     'merchant/merchant-scope.js',
     'merchant/merchant-validate.js',
+    // merit group M0 (anuncio-paused 5eb35c5bf): anuncio-core's pause term — merit/paused.js (the ONE pause source, pure) + loadSchedule (read-only)
+    // M1 (PLAN-merit-rewards-r4 §2.4): the LIVE free-week entitlement — the merit level READ (level-read: the published-level rule, read-only;
+    // its config / levels / log-code / months helpers, pure). NOT the nightly (merit/months.js keeps its closure out)
+    'merit/config.js',
+    'merit/level-read.js',
+    'merit/levels.js',
+    'merit/log-code.js',
+    'merit/months.js',
+    'merit/paused.js',   // (merit group M0, above)
     'order-control-state.js',
     'photos/branch-photos.js',
     'pickup-label.js',
@@ -144,6 +153,7 @@ const EXPECTED = {
     'restaurant-config.js',
     'rewards-redeem-config.js',
     'schedule/hours-grammar.js',
+    'schedule/load-schedule.js',   // merit group M0: the pause term's schedule read (anuncio-core pauseInputs)
     'scheduled-orders.js',
     'sweep-pending.js',
     'tools/migrations/2026-10-26-menu-structure.json',

@@ -17,7 +17,7 @@ const { can } = require('../access/membership');
 const { readConfig } = require('./config');
 const { progress } = require('./levels');
 const { hnDateISO } = require('../lib/hn-date');
-const { nextMonthStart, prevMonthStart } = require('./nightly');
+const { nextMonthStart, prevMonthStart } = require('./months');   // NOT ./nightly: a level read never pulls the nightly's closure
 const { codeOf } = require('./log-code');
 
 const LEVELS = ['base', 'ascenso', 'cumbre'];
@@ -44,6 +44,27 @@ function publishedLevel(doc, onb, today) {
   return { current: null, computed_from_month: null, first_compute_date: first >= thisFirst ? first : thisFirst };
 }
 
+// THE published-level read (the doc + the go-live day; throws on a failed read) → { level, doc }
+async function readPublished(rtdb, rid, today) {
+  const [docSnap, onbSnap] = await Promise.all([
+    rtdb.ref(`merit/current/${rid}`).once('value'),
+    rtdb.ref(`restaurants/${rid}/identity/onboarded_at`).once('value'),
+  ]);
+  const doc = docSnap.val();
+  return { level: publishedLevel(doc, onbSnap.val(), today), doc };
+}
+
+// PLAN-merit-rewards-r4 §2.4 — the free Anuncio week's entitlement, LIVE (never the merit rewards display node): the published level
+// by its ONE rule, and the config's free_anuncio_week for that level. THROWS when any read fails or the config is invalid (the caller
+// answers 503, nothing written). → { entitled: true, level, level_month } | { entitled: false }
+async function freeWeekEntitlement(rtdb, rid, nowMs) {
+  const [pub, cfg] = await Promise.all([readPublished(rtdb, rid, hnDateISO(nowMs)), readConfig(rtdb)]);
+  if (!cfg) throw Object.assign(new Error('config_unavailable'), { code: 'config_unavailable' });
+  const lv = pub.level.current;
+  if (!(lv === 'ascenso' || lv === 'cumbre') || !cfg.benefits[lv] || cfg.benefits[lv].free_anuncio_week !== true) return { entitled: false };
+  return { entitled: true, level: lv, level_month: pub.doc.month };
+}
+
 async function getMerchantLevelCore({ rtdb, authorize, now = () => Date.now(), log = console }, req) {
   if (!req || req.method !== 'POST') return reply(405, { error: 'method_not_allowed' });
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
@@ -54,11 +75,7 @@ async function getMerchantLevelCore({ rtdb, authorize, now = () => Date.now(), l
   const nowMs = now(); const today = hnDateISO(nowMs);
   let level;
   try {   // 1. the published level — nothing else may hide it
-    const [docSnap, onbSnap] = await Promise.all([
-      rtdb.ref(`merit/current/${rid}`).once('value'),
-      rtdb.ref(`restaurants/${rid}/identity/onboarded_at`).once('value'),
-    ]);
-    level = publishedLevel(docSnap.val(), onbSnap.val(), today);
+    level = (await readPublished(rtdb, rid, today)).level;
   } catch (e) {
     log.warn('merit_read_unavailable', JSON.stringify({ rid, code: codeOf(e) }));
     return reply(503, { error: 'unavailable', retryable: true });
@@ -80,4 +97,4 @@ async function getMerchantLevelCore({ rtdb, authorize, now = () => Date.now(), l
   }
 }
 
-module.exports = { getMerchantLevelCore, publishedLevel, eligible };
+module.exports = { getMerchantLevelCore, publishedLevel, eligible, freeWeekEntitlement };

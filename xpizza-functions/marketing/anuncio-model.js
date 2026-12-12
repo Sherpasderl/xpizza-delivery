@@ -24,6 +24,17 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 const cancelDeadline = (week) => weekBounds(week).start - 1;   // Sunday 23:59:59.999 HN before the week
 
+// THE booking id construction (PLAN-merit-rewards-r4 §2.5): 'b_' + 12 chars, each B32[byte & 31] over 12 CSPRNG bytes — the server's
+// newBookingId and the portal's client-made id are the SAME function of the bytes (format vectors: anuncio-core.test.js FV)
+const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
+const bookingIdOf = (bytes) => `b_${Array.from(bytes, (b) => B32[b & 31]).join('')}`;
+// the quarter of a booked week = that of the week's START (HN), r4 Q3 → 'YYYY-Qn'
+const QUARTER_RE = /^\d{4}-Q[1-4]$/;
+function quarterOf(week) {
+  const d = new Date(weekBounds(week).start - 6 * 3600 * 1000);   // HN wall clock (UTC−6, fixed)
+  return `${d.getUTCFullYear()}-Q${Math.floor(d.getUTCMonth() / 3) + 1}`;
+}
+
 // the next WEEKS_AHEAD weeks that have not started (the current week never: it already began)
 function bookableWeeks(nowMs) {
   const out = [];
@@ -84,5 +95,5 @@ function bookingStatus(b, nowMs) {
 // the days of a booking's week that were not shown (the pro-rata input the ledger will read): { day: 'hidden' } entries
 const hiddenDays = (b) => Object.entries(isObj(b) && isObj(b.days) ? b.days : {}).filter(([d, v]) => DAY_RE.test(d) && isObj(v) && v.state === 'hidden').map(([d]) => d).sort();
 
-module.exports = { WEEKS_AHEAD, BOOKINGS_MAX, BOOKING_RETAIN_MS, BOOKING_ID_RE, WEEK_RE, ANUNCIO_CAP, cancelDeadline, bookableWeeks, isBookable, capProblem, nextCapWeek,
+module.exports = { WEEKS_AHEAD, BOOKINGS_MAX, BOOKING_RETAIN_MS, BOOKING_ID_RE, WEEK_RE, QUARTER_RE, ANUNCIO_CAP, cancelDeadline, bookingIdOf, quarterOf, bookableWeeks, isBookable, capProblem, nextCapWeek,
   ratingEligibility, anuncioVisible, bookingStatus, hiddenDays, weekOf, weekBounds };

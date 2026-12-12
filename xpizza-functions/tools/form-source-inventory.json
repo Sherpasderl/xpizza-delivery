@@ -319,6 +319,7 @@
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
+    "xpizza-functions/marketing/anuncio-free-week.test.js",
     "xpizza-functions/marketing/audience-deletion.test.js",
     "xpizza-functions/marketing/audience-sweep.test.js",
     "xpizza-functions/marketing/audience-wire.test.js",
@@ -859,6 +860,7 @@
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
+    "xpizza-functions/marketing/anuncio-free-week.test.js",
     "xpizza-functions/marketing/audience-deletion.test.js",
     "xpizza-functions/marketing/audience-sweep.test.js",
     "xpizza-functions/marketing/audience-wire.test.js",
@@ -1451,6 +1453,7 @@
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
+    "xpizza-functions/marketing/anuncio-free-week.test.js",
     "xpizza-functions/marketing/audience-deletion.test.js",
     "xpizza-functions/marketing/audience-sweep.test.js",
     "xpizza-functions/marketing/audience-wire.test.js",
@@ -1988,6 +1991,7 @@
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
+    "xpizza-functions/marketing/anuncio-free-week.test.js",
     "xpizza-functions/marketing/audience-deletion.test.js",
     "xpizza-functions/marketing/audience-sweep.test.js",
     "xpizza-functions/marketing/audience-wire.test.js",
@@ -3595,6 +3599,7 @@
   "merit/log-code.js",
   "merit/nightly.js",
   "merit/paused.js",
+  "merit/rewards-serve.js",
   "merit/rewards.js",
   "my-address.js",
   "my-favorites.js",
@@ -9305,6 +9310,10 @@
    ]
   },
   "merit/paused.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "merit/rewards-serve.js": {
    "pins": [],
    "lifts": []
   },

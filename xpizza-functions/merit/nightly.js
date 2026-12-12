@@ -31,9 +31,7 @@ const LEASE_TTL_MS = 600000;   // > the function's 300 s timeout (MR-SCHED-PIN a
 const dayStart = (iso) => Date.parse(`${iso}T00:00:00Z`) + HN_OFFSET_MS;   // HN midnight (UTC-6, fixed)
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const datesBetween = (from, toExcl) => { const out = []; for (let d = from; d < toExcl; d = addDays(d, 1)) out.push(d); return out; };
-const monthStart = (iso) => `${iso.slice(0, 7)}-01`;
-const nextMonthStart = (iso) => { const [y, m] = iso.slice(0, 7).split('-').map(Number); return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`; };
-const prevMonthStart = (iso) => { const [y, m] = iso.slice(0, 7).split('-').map(Number); return m === 1 ? `${y - 1}-12-01` : `${y}-${String(m - 1).padStart(2, '0')}-01`; };
+const { monthStart, nextMonthStart, prevMonthStart } = require('./months');   // pure; re-exported below (merit/months.js)
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const unavailable = (input) => Object.assign(new Error('unavailable'), { code: 'unavailable', input });
 

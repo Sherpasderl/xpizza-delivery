@@ -2014,9 +2014,12 @@
   "marketing/anuncio-core.js|val": [
    "index.js|exports.publishRatingAggregates > ratings/aggregate-producer.js|runAggregates > ratings/aggregate-producer.js|aggregateRestaurant > marketing/anuncio-core.js|recordAnuncioDays > marketing/anuncio-core.js|pauseInputs > marketing/anuncio-core.js|val",
    "index.js|exports.publishRatingAggregates > ratings/aggregate-producer.js|runAggregates > ratings/aggregate-producer.js|aggregateRestaurant > marketing/anuncio-core.js|recordAnuncioDays > marketing/anuncio-core.js|val",
+   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|discover > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|eligibilityOf > marketing/anuncio-core.js|pauseInputs > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|eligibilityOf > marketing/anuncio-core.js|val",
+   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|sameAttempt > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|val",
+   "marketing/anuncio-core.js|getAnuncioWeeksCore > marketing/anuncio-core.js|discover > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|getAnuncioWeeksCore > marketing/anuncio-core.js|eligibilityOf > marketing/anuncio-core.js|pauseInputs > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|getAnuncioWeeksCore > marketing/anuncio-core.js|eligibilityOf > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|getAnuncioWeeksCore > marketing/anuncio-core.js|val"
