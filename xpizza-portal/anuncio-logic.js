@@ -91,8 +91,9 @@ export function weeksModel(res) {
 }
 
 // ── the bookings (getMarketing's `bookings`) ──────────────────────────────────────────────────────────────────────────────────
-// → [{ id, week, status, price_cents, cancel_deadline, hidden_count, cancellable, free, comp_quarter }] — the price as the server stored
-// it, the hidden days as a COUNT. No refund, no net, no amount derived from either. A FREE week (r4 §3): price 0 is a price ONLY with
+// → [{ id, week, status, price_cents, cancel_deadline, cancellable, free, comp_quarter }] — the price as the server stored it. OWNER 12-07
+// (DECISIONS «Rule 36 ESCALATION Anuncio ledger»): a booked week is the FULL price, refunds are whole-week only — the server's per-day
+// hidden_days never reach the view (supersedes the 11-14 count-only ruling). No refund, no net, no amount derived here. A FREE week (r4 §3): price 0 is a price ONLY with
 // the server's allowlisted comp { kind: 'merit_free_week', quarter } (shown as free, never null); a 0 without it stays unreadable.
 const freeComp = (c) => isObj(c) && c.kind === 'merit_free_week' && typeof c.quarter === 'string' && QUARTER_RE.test(c.quarter);
 const priceOf = (x) => (freeComp(x.comp)
@@ -102,7 +103,7 @@ export function bookingsView(body, nowMs) {
   if (!isObj(body) || body.ok !== true || !isObj(body.switches) || !Array.isArray(body.bookings)) return null;
   return body.bookings.filter((x) => isObj(x) && BOOKING_ID_RE.test(String(x.id)) && WEEK_RE.test(String(x.week))).map((x) => ({
     id: x.id, week: x.week, status: x.status, ...priceOf(x),
-    cancel_deadline: x.cancel_deadline, hidden_count: Array.isArray(x.hidden_days) ? x.hidden_days.length : 0,
+    cancel_deadline: x.cancel_deadline,
     cancellable: x.status === 'reserved' && isInt(x.cancel_deadline, 0, 8.64e15) && nowMs <= x.cancel_deadline,
   }));
 }

@@ -182,7 +182,7 @@ test('ONE slot per week: a booked week is `mine` and not bookable again; another
   assert.deepEqual([nb.outcome, nb.code], ['refused', 'not_bookable'], 'the week already under way: not_bookable');
 });
 
-test('hidden days are a COUNT, never an amount: the booking view carries no refund', async () => {
+test('owner 12-07 WHOLE WEEK: hidden days never reach the booking view — no count, no refund, the full price as booked', async () => {
   const w = await world();
   await eligible(w.raw, 'tb_centro');
   const k = await bookOk(w);
@@ -191,8 +191,8 @@ test('hidden days are a COUNT, never an amount: the booking view carries no refu
   await produce(w.raw, 'tb_centro', at('2027-03-11', 4.5));   // closes 9–10 Mar under the minimum: hidden
   w.clock.now = at('2027-03-11', 12);
   const v = AL.bookingsView((await w.api.marketing()).body, w.clock.now);
-  assert.deepEqual(v, [{ id: k.id, week: W, status: 'active', price_cents: 45000, cancel_deadline: AM.cancelDeadline(W), hidden_count: 2, cancellable: false, free: false, comp_quarter: null }],
-    'the booking view carries no refund amount — the price as booked, the hidden days as a count');
+  assert.deepEqual(v, [{ id: k.id, week: W, status: 'active', price_cents: 45000, cancel_deadline: AM.cancelDeadline(W), cancellable: false, free: false, comp_quarter: null }],
+    '🔴 the full week as booked; the server\'s hidden days (2 here) are not shown (DECISIONS 12-07, superseding the 11-14 count)');
 });
 
 test('cancel: before the deadline it frees the week; twice is already_cancelled; after the deadline past_deadline', async () => {
