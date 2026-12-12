@@ -191,6 +191,16 @@ function crashAt(db, re) {
     assert.deepStrictEqual([pr.status, 'free' in pr.body, fr.status, fr.body.free], [200, false, 200, true], 'the SAME intent still replays (paid: no free key; free: free true)');
     void snap; assert.deepStrictEqual(db.get('anuncio_slots'), snap2.anuncio_slots, 'FW-REPLAY-INTENT: nothing written'); assert.deepStrictEqual(db.get(`anuncio_bookings/${RID}`), snap2.anuncio_bookings[RID]);
   });
+  await cell('FW-CANCEL-RID (Codex #811 #3): an already_cancelled retry never clears ANOTHER restaurant\'s slot under the same client id', async (L) => {
+    const db = await freeWorld();
+    assert.strictEqual((await book(db, { week: W1, booking_id: ID('x') })).status, 200, 'premise: tb_sur books W1 under X');
+    assert.strictEqual((await cancel(db, ID('x'))).status, 200, 'premise: tb_sur cancels');
+    const z = await A.anuncioBookCore(deps(db), req(`t-${OTHER}`, { rid: 'zt_uno', week: W1, booking_id: ID('x') }));
+    assert.strictEqual(z.status, 200, `premise: zt_uno books the freed W1 under the SAME id ${JSON.stringify(z.body)}`);
+    const retry = await cancel(db, ID('x'));
+    assert.deepStrictEqual(retry.body, { error: 'already_cancelled' }, 'the retry answers today\'s 409');
+    assert.deepStrictEqual(slot(db), { ...slot(db), rid: 'zt_uno', booking_id: ID('x') }, `🔴 FW-CANCEL-RID: zt_uno's slot survives ${JSON.stringify(slot(db))}`);   // kills_with: fw-cancel-any-rid
+  });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`anuncio-free-week: OK (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });

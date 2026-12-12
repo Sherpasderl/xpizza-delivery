@@ -57159,5 +57159,18 @@
    "ledger/anuncio-decision.test.js"
   ],
   "kills_with": "🔴 AD-REFUND: only a charge"
+ },
+ {
+  "id": "fw-cancel-any-rid",
+  "slice": "anuncio-free-week",
+  "label": "cancel cleanup matches the id only (any rid)",
+  "file": "marketing/anuncio-core.js",
+  "from": "cur.rid === body.rid && cur.booking_id === body.booking_id ? null",
+  "to": "cur.booking_id === body.booking_id ? null",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-CANCEL-RID"
  }
 ]

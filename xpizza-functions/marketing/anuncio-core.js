@@ -451,7 +451,7 @@ async function anuncioCancelCore(deps, req) {
   try {
     await db.ref(slotPath(last.week)).transaction((cur) => {
       if (cur === null) return null;
-      return isObj(cur) && cur.booking_id === body.booking_id ? null : undefined;
+      return isObj(cur) && cur.rid === body.rid && cur.booking_id === body.booking_id ? null : undefined;   // Codex #811 #3: ids are client-made — the rid too (as clearNames)
     });
     if (last.quarter) await dropClaim(db, body.rid, last.quarter, body.booking_id);
   } catch (_) { return UNAVAILABLE(); }
