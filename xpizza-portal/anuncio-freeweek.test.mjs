@@ -217,3 +217,20 @@ test('a PAID success never carries the free intent: an answer with free: true or
   assert.equal(AL.classifyBook({ week: W1 }, ok({}, { free: true })).outcome, 'unknown', '🔴 a free-intent answer');
   assert.equal(AL.classifyBook({ week: W1 }, ok({ price_cents: 0, comp: { kind: 'merit_free_week', quarter: '2026-Q4' } })).outcome, 'unknown', '🔴 a comp booking');
 });
+
+// ── the words the screens draw (MOCKUP-portal-marketing v5 + the free-week mockup, owner-approved; NBSP where the mockups put it) ─
+const N = ' ';
+test('words: the week as a range and as a span (same month / across months / across the year), the cancel deadline, the quarter by its months', () => {
+  assert.equal(AL.weekRange('W2026-12-21'), `Lun${N}21 – Dom${N}27${N}dic`);
+  assert.equal(AL.weekRange('W2026-12-28'), `Lun${N}28${N}dic – Dom${N}3${N}ene`);
+  assert.equal(AL.weekRange('W2026-11-30'), `Lun${N}30${N}nov – Dom${N}6${N}dic`);
+  assert.equal(AL.weekSpan('W2026-12-21'), `del 21 al 27${N}dic`);
+  assert.equal(AL.weekSpan('W2026-12-28'), `del 28${N}dic al 3${N}ene`);
+  assert.equal(AL.weekRange('bad'), null);
+  assert.equal(AL.weekSpan('W2026-02-30'), null, 'not a real Monday');
+  assert.equal(AL.weekRange('W2026-12-22'), null, 'a Tuesday is not a week id');
+  const sun = Date.UTC(2026, 11, 21, 5, 59, 59, 999);   // Sun 20 Dec 23:59:59.999 HN
+  assert.equal(AL.deadlineWord(sun), `dom${N}20${N}dic a las${N}23:59`);
+  assert.equal(AL.deadlineWord('x'), null);
+  assert.deepEqual(['2026-Q1', '2026-Q2', '2026-Q3', '2026-Q4', 'x'].map((q) => AL.quarterMonths(q)), [`enero${N}a${N}marzo`, `abril${N}a${N}junio`, `julio${N}a${N}septiembre`, `octubre${N}a${N}diciembre`, null]);
+});

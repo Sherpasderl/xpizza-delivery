@@ -203,3 +203,47 @@ export async function settleCancel(attempt, send, rereadMarketing, nowMs) {
   if (!ok200(g)) return { outcome: 'unknown' };
   return classifyCancelRecovery(attempt, g.body, nowMs);
 }
+
+// ── the words the screens draw (MOCKUP-portal-marketing v5 frames 4 / 4b / 6 + the free-week mockup, owner-approved 12-12) ──────
+// Pure wording of server values; NBSP exactly where the mockups keep a phrase together (16b). A value that isn't well formed ⇒ null
+// (the screen draws nothing rather than a guess).
+const NB = ' ';
+const MON3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const WD3 = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const HN_MS = 6 * 3600000;
+// the week id's Monday (UTC midnight of that date) and its Sunday — null unless the id names a real Monday
+function weekDays(week) {
+  if (typeof week !== 'string' || !WEEK_RE.test(week)) return null;
+  const [y, m, d] = week.slice(1).split('-').map(Number);
+  const mon = new Date(Date.UTC(y, m - 1, d));
+  if (mon.getUTCFullYear() !== y || mon.getUTCMonth() !== m - 1 || mon.getUTCDate() !== d || mon.getUTCDay() !== 1) return null;
+  return { mon, sun: new Date(mon.getTime() + 6 * 86400000) };
+}
+// «Lun 21 – Dom 27 dic» · «Lun 28 dic – Dom 3 ene» (the builder's week rows, the confirm sheet's «Semana»)
+export function weekRange(week) {
+  const w = weekDays(week); if (!w) return null;
+  const same = w.mon.getUTCMonth() === w.sun.getUTCMonth();
+  const left = same ? `Lun${NB}${w.mon.getUTCDate()}` : `Lun${NB}${w.mon.getUTCDate()}${NB}${MON3[w.mon.getUTCMonth()]}`;
+  return `${left} – Dom${NB}${w.sun.getUTCDate()}${NB}${MON3[w.sun.getUTCMonth()]}`;
+}
+// «del 21 al 27 dic» · «del 28 dic al 3 ene» (the confirm title «Reservar la semana …», the toast «Semana … reservada»)
+export function weekSpan(week) {
+  const w = weekDays(week); if (!w) return null;
+  const same = w.mon.getUTCMonth() === w.sun.getUTCMonth();
+  const left = same ? `${w.mon.getUTCDate()}` : `${w.mon.getUTCDate()}${NB}${MON3[w.mon.getUTCMonth()]}`;
+  return `del ${left} al ${w.sun.getUTCDate()}${NB}${MON3[w.sun.getUTCMonth()]}`;
+}
+// the server's cancel_until (ms) in Honduras time: «dom 20 dic a las 23:59»
+export function deadlineWord(ms) {
+  if (!isInt(ms, 0, 8.64e15)) return null;
+  const d = new Date(ms - HN_MS);
+  const hm = `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  return `${WD3[d.getUTCDay()]}${NB}${d.getUTCDate()}${NB}${MON3[d.getUTCMonth()]} a las${NB}${hm}`;
+}
+// the free week's quarter worded by its months, never «este trimestre» (the 8-week window can span two quarters): «octubre a diciembre»
+const QMONTHS = [['enero', 'marzo'], ['abril', 'junio'], ['julio', 'septiembre'], ['octubre', 'diciembre']];
+export function quarterMonths(q) {
+  if (typeof q !== 'string' || !QUARTER_RE.test(q)) return null;
+  const [a, z] = QMONTHS[Number(q.slice(-1)) - 1];
+  return `${a}${NB}a${NB}${z}`;
+}
