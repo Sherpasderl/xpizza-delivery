@@ -58082,5 +58082,31 @@
    "ledger/anuncio-retention.test.js"
   ],
   "kills_with": "🔴 RT-CANCEL12"
+ },
+ {
+  "id": "sc-comp-debit",
+  "slice": "anuncio-seal",
+  "label": "a zero kind posts a debit",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  else body.zero_balance = true;",
+  "to": "  else body.lines = [{ account: 'restaurant_payable', dr: 1 }, { account: 'anuncio_revenue', cr: 1 }];",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SC-COMP: ONE zero op"
+ },
+ {
+  "id": "sc-paid-prorata",
+  "slice": "anuncio-seal",
+  "label": "hidden days pro-rate the charge",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  const s = split(b.price_cents);",
+  "to": "  const s = split(Math.round(b.price_cents * 6 / 7));",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SC-PAID"
  }
 ]

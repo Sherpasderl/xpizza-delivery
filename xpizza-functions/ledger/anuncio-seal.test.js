@@ -9,6 +9,9 @@
 //               getFiscalDoc returns the section; a v1 week and a zero kind are unchanged
 //   SA-REFUND   step 6 (r2 §4.2 per-key discovery): a refund by the real CLI weeks after the charge ⇒ +gross by inclusion, the signed fiscal,
 //               an NC against the charge's factura with the anuncio section (the charge's checkpoint + fis record loaded BY KEY), the Pagos row
+//   SC-COMP     SHARED with rewards r4 §6 step 5: a comp booking with hidden days (the real day writer) ⇒ ONE zero op, no debit, no
+//               hidden-day credit, retries create once; the seal lists it at L 0, nothing invoiced
+//   SC-PAID     SHARED: a paid booking with hidden days ⇒ the full price, no credit
 //   SA-ZERO     a zero kind (the merit comp) is listed ONCE (an application with no delta, a checkpoint with no comp), never again; no money
 const assert = require('assert');
 const AM = require('../marketing/anuncio-model');
@@ -20,6 +23,7 @@ const { idOf } = require('./projector');
 const SC = require('./seal-core');
 const PCORE = require('../payouts/pay-core');
 const CLI = require('../tools/payout-anuncio-core');
+const A = require('../marketing/anuncio-core');
 const { rtdb } = require('../test/_rtdb-serialize');
 const { bookedWorld, RID } = require('../test/_anuncio-ledger-world');
 const { at } = require('../test/_anuncio-world');
@@ -137,6 +141,31 @@ async function posted({ free = false, id, at: t = E1 + 6 * H } = {}) {
     w.c.t = E3 + 6 * H;
     const st = await PW.call(w.db, w.c, 'getStatementCore', 'ownerX1', { payee_id: PAYEE, week_id: W3 });
     assert.deepStrictEqual((st.body.adjustments || []).find((x) => x.kind === 'anuncio_refund'), { kind: 'anuncio_refund', order_ref: null, order_no: null, rid: RID, amount_cents: 45000, at: null, charge: null, delivered_at: null, anuncio: { week: W1, gross_cents: 45000 } }, `🔴 SA-REFUND: the Pagos refund row ${JSON.stringify(st.body)}`.slice(0, 500));
+  });
+  // rewards r4 §6 step 5 (SHARED with PLAN-merit-rewards-r4): hidden days recorded by the REAL day writer (a rating below the thresholds)
+  const W1_DAYS = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'];
+  async function withHiddenDays({ id, free }) {
+    const w = await bookedWorld({ week: W1, id, bookAt: T0, free });
+    await A.recordAnuncioDays(w.adb, RID, W1_DAYS, {});   // no published rating ⇒ every day hidden
+    const days = AM.hiddenDays(w.adb.get(`anuncio_bookings/${RID}/${id}`));
+    assert.ok(days.length >= 1, `premise: hidden days recorded ${JSON.stringify(days)}`);
+    w.carry();
+    return w;
+  }
+  const opsOf = (db, id) => Object.values(db.getAt('ledger/ops') || {}).filter((o) => o && o.source_ref === id);
+  await cell('SC-COMP (shared with rewards r4): a comp booking with hidden days ⇒ ONE zero op (no debit, no hidden-day credit), retries create once; listed once at L 0', async () => {
+    const w = await withHiddenDays({ id: ID('c'), free: true });
+    for (const [t, inv] of [[E1 + 6 * H, 'inv-1'], [E1 + 30 * H, 'inv-2'], [E1 + 54 * H, 'inv-3']]) await PR.runAnuncioProducer({ db: w.db, now: () => t, invocationId: inv });
+    const ops = opsOf(w.db, ID('c'));
+    assert.deepStrictEqual(ops.map((o) => [o.family, o.detail.kind, o.zero_balance, o.lines]), [['anuncio_charge', 'zero_comp', true, undefined]], `🔴 SC-COMP: ONE zero op, no lines, no credit ${JSON.stringify(ops)}`);   // kills_with: sc-comp-debit
+    const b2 = await sealWeek(w, W2, E2, { nightly: true });
+    assert.deepStrictEqual([b2.obligation_cents, b2.manifest], [0, { v: 1, complete: true }], '🔴 SC-COMP: no money, nothing invoiced');
+  });
+  await cell('SC-PAID (shared): a paid booking with hidden days ⇒ the FULL price, no hidden-day credit (owner 12-07: whole weeks only)', async () => {
+    const w = await withHiddenDays({ id: ID('p'), free: false });
+    await PR.runAnuncioProducer({ db: w.db, now: () => E1 + 6 * H, invocationId: 'inv-1' });
+    const ops = opsOf(w.db, ID('p'));
+    assert.deepStrictEqual(ops.map((o) => [o.family, o.detail.gross_cents]), [['anuncio_charge', 45000]], `🔴 SC-PAID: the full price, one op ${JSON.stringify(ops)}`);   // kills_with: sc-paid-prorata
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`anuncio-seal: OK (${n})`);
