@@ -15,15 +15,14 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <title>Sherpa Driver</title>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts-figtree/figtree-latin.8330490a01.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./figtree-fonts.css">
 
 <style>
 /* ===== SLICE3:PRESENTATION-3:START — batch-3 CSS (help / gpsoff / cierreRechazado / offline) ===== */
 /* Re-verify (help): .help-* re-mapped EXACT to the prototype S.help tokens (.sheet/.sheet h4/.card/.row/.row .ic/.t/.d/.btn.primary). Scoped to the help sheet — these classes are help-only, no other sheet shifts. */
 .help-sheet { display: flex; flex-direction: column; gap: 12px; }
-.help-sheet .help-h4 { margin: 0; font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 19px; letter-spacing: -.02em; line-height: 1.15; color: var(--text, #0D1424); }
+.help-sheet .help-h4 { margin: 0; font-family: var(--fb); font-weight: 800; font-size: 19px; letter-spacing: -.02em; line-height: 1.15; color: var(--text, #0D1424); }
 .help-card { background: var(--surface-2, #F5F7FA); border-radius: 14px; padding: 4px 14px; }
 .help-row { display: flex; gap: 11px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line, #EEF1F5); }
 .help-row:first-child { border-top: none; }
@@ -33,7 +32,7 @@
 .help-rtext { flex: 1; min-width: 0; }
 .help-rt { font-weight: 700; font-size: 14px; line-height: 1.3; color: var(--text, #0D1424); }
 .help-rd { font-size: 12.5px; color: var(--text-soft, #546078); margin-top: 1px; }
-.help-done { margin-top: 2px; width: 100%; background: var(--accent, #2F5FB8); color: #fff; border: none; border-radius: 14px; padding: 15px 14px; min-height: 52px; font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: -.01em; }
+.help-done { margin-top: 2px; width: 100%; background: var(--accent, #2F5FB8); color: #fff; border: none; border-radius: 14px; padding: 15px 14px; min-height: 52px; font-family: var(--fb); font-weight: 700; font-size: 16px; letter-spacing: -.01em; }
 /* cierreRechazado + the whole cuadre shell CSS now lives in SLICE3:CUADRE-CSS (the cuadre was rebuilt full-screen). */
 /* OFFER-TAKEOVER: the cross-hub offer's accept slide, disabled offline (acceptSecondOrder can't be queued). */
 .sv-slide-off { opacity: .55; pointer-events: none; filter: saturate(.6); }
@@ -82,7 +81,7 @@
 .gpsoff-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 16px; }
 .gpsoff-illus { width: 104px; height: 104px; border-radius: 30px; background: #FEF3E2; color: var(--warn, #f59e0b); display: flex; align-items: center; justify-content: center; }
 .gpsoff-illus svg { width: 52px; height: 52px; }
-.gpsoff-h { font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 20px; color: var(--text, #0D1424); }
+.gpsoff-h { font-family: var(--fb); font-weight: 800; font-size: 20px; color: var(--text, #0D1424); }
 .gpsoff-sub { font-size: 13.5px; color: var(--text-soft, #546078); line-height: 1.4; max-width: 300px; }
 .gpsoff-card { width: 100%; background: var(--surface, #fff); border-radius: 14px; padding: 2px 14px; margin-top: 2px; }
 .go-row { display: flex; align-items: center; gap: 11px; padding: 12px 0; border-bottom: 1px solid var(--line, #EEF1F5); text-align: left; }
@@ -108,14 +107,14 @@
    card, and the body «Problema» button. Scoped to #screen-onshift (the on-shift delivery surface). */
 #screen-onshift .arrival-banner { display: flex; gap: 11px; align-items: flex-start; padding: 12px 13px; border-radius: 13px; font-size: 13.5px; line-height: 1.35; background: var(--green-bg, #E3F3E9); color: var(--success, #15803D); }   /* proto .banner.ok */
 #screen-onshift .arrival-banner svg { width: 20px; height: 20px; flex: none; margin-top: 1px; }
-#screen-onshift .arrival-banner b { display: block; font-family: 'Red Hat Display', sans-serif; font-size: 14.5px; }
+#screen-onshift .arrival-banner b { display: block; font-family: var(--fb); font-size: 14.5px; }
 #screen-onshift .arrival-banner span { display: block; margin-top: 2px; }
 #screen-onshift .sv-deliver-items { background: var(--surface, #fff); border-radius: 14px; box-shadow: 0 1px 2px rgba(13,20,36,.05), 0 6px 18px rgba(13,20,36,.06); padding: 12px 14px; }   /* proto items() .card padding 12px 14px */
 #screen-onshift .sv-deliver-items .sdi-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 #screen-onshift .sv-deliver-items .sdi-count { font-family: var(--fb); font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-dim, #8A95AB); }   /* proto .lbl (UPPERCASE muted) */
 #screen-onshift .sv-deliver-items .sdi-chip { display: inline-flex; align-items: center; font: 700 12px var(--fb); padding: 4px 10px; border-radius: 999px; line-height: 1.2; background: var(--surface-2, #F5F7FA); color: var(--text-soft, #546078); white-space: nowrap; }   /* proto .chip.ghost */
 #screen-onshift .sv-deliver-items .sdi-row { display: flex; gap: 10px; font-size: 14px; padding: 4px 0; }
-#screen-onshift .sv-deliver-items .sdi-row b { font-family: 'Red Hat Display', sans-serif; min-width: 22px; color: var(--accent, #2F5FB8); }   /* proto {q}× = --fd, color --p-p */
+#screen-onshift .sv-deliver-items .sdi-row b { font-family: var(--fb); min-width: 22px; color: var(--accent, #2F5FB8); }   /* proto {q}× = --fd, color --p-p */
 #screen-onshift .problema-btn { appearance: none; border: 0; background: none; width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; font-family: var(--fb); font-weight: 600; font-size: 13px; color: var(--text-soft, #546078); min-height: 40px; cursor: pointer; }   /* proto .btn.txt (problemaBtn min-height 40px) */
 #screen-onshift .problema-btn .ico { width: 16px; height: 16px; display: inline-flex; }
 #screen-onshift .problema-btn .ico svg { width: 100%; height: 100%; }
@@ -148,7 +147,7 @@
 #drv2-problema .pb-note svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
 #drv2-problema .pb-brow { display: flex; gap: 9px; }
 #drv2-problema .pb-brow > * { flex: 1; }
-#drv2-problema .pb-cancel, #drv2-problema .pb-send { appearance: none; border: 0; font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 16px; min-height: 52px; border-radius: 14px; cursor: pointer; }
+#drv2-problema .pb-cancel, #drv2-problema .pb-send { appearance: none; border: 0; font-family: var(--fb); font-weight: 700; font-size: 16px; min-height: 52px; border-radius: 14px; cursor: pointer; }
 #drv2-problema .pb-cancel { background: var(--surface, #fff); color: var(--text, #0D1424); box-shadow: inset 0 0 0 1px var(--line, #E2E6EE); }
 #drv2-problema .pb-send { background: var(--accent, #2F5FB8); color: #fff; }
 #drv2-problema .pb-send:disabled { opacity: .5; cursor: default; }
@@ -169,7 +168,7 @@
 #screen-login .login-field { display: flex; flex-direction: column; gap: 5px; }
 #screen-login .login-lbl { font-size: 11.5px; font-weight: 700; color: var(--text-soft, #546078); letter-spacing: .03em; }
 #screen-login .signin-form input { border-radius: 12px; padding: 12px 13px; font-size: 15px; font-weight: 600; }
-#screen-login .big-btn { text-transform: none; font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: -.01em; padding: 15px 14px; min-height: 52px; border-radius: 14px; }
+#screen-login .big-btn { text-transform: none; font-family: var(--fb); font-weight: 700; font-size: 16px; letter-spacing: -.01em; padding: 15px 14px; min-height: 52px; border-radius: 14px; }
 #screen-login .text-link { font-size: 13px; font-weight: 600; margin-top: 12px; }
 #screen-login .version-tag { margin-top: auto; }
 /* esperando (companionRenderScreen 'waiting') — clock illus + «Hablá con despacho» row; «Actualizar» kept (companion is
@@ -178,7 +177,7 @@
 #screen-companion .co-illus svg { width: 50px; height: 50px; }
 #screen-companion .co-hdr { display: flex; align-items: center; gap: 11px; }
 #screen-companion .co-hdr .sola-hm { width: 26px; height: 26px; flex: none; }
-#screen-companion .co-hdr .co-hdr-ttl { font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 18px; letter-spacing: -.015em; color: var(--text, #0D1424); }
+#screen-companion .co-hdr .co-hdr-ttl { font-family: var(--fb); font-weight: 800; font-size: 18px; letter-spacing: -.015em; color: var(--text, #0D1424); }
 #screen-companion .co-row { display: flex; gap: 11px; align-items: flex-start; text-align: left; }
 #screen-companion .co-row .co-row-ic { width: 38px; height: 38px; border-radius: 11px; background: var(--surface-2, #F5F7FA); color: var(--text-soft, #546078); display: grid; place-items: center; flex: none; }
 #screen-companion .co-row .co-row-ic svg { width: 19px; height: 19px; }
@@ -186,7 +185,7 @@
 #screen-companion .co-row .co-row-d { font-size: 12.5px; color: var(--text-soft, #546078); margin-top: 1px; }
 /* the esperando «Actualizar» ghost button: sentence-case Cuadra type, not the legacy uppercase .big-btn. Scoped to
    this refresh button so the yet-unrefreshed onboarding + neutral-hold buttons stay untouched (commit-(a) scope). */
-#screen-companion .co-refresh-btn { text-transform: none; font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: -.01em; min-height: 52px; border-radius: 14px; padding: 15px 14px; }
+#screen-companion .co-refresh-btn { text-transform: none; font-family: var(--fb); font-weight: 700; font-size: 16px; letter-spacing: -.01em; min-height: 52px; border-radius: 14px; padding: 15px 14px; }
 /* perfil + checklist (Inicio b) — proto S.perfil / S.checklist, scoped to #screen-companion. */
 #screen-companion .co-hdr-sub { font-weight: 500; font-size: 12px; color: var(--text-soft, #546078); margin-top: 1px; }   /* font-family: var(--fb) via the body-bold parity rule */
 #screen-companion .co-form { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
@@ -200,7 +199,7 @@
 #screen-companion .co-photo-tx { color: var(--text, #0D1424); font-weight: 700; font-size: 13px; }
 #screen-companion .co-photo-soon { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--text-dim, #8A93A6); }
 #screen-companion .co-hint { font-size: 11.5px; color: var(--text-soft, #546078); text-align: center; }
-#screen-companion .co-onb-btn { text-transform: none; font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: -.01em; min-height: 52px; border-radius: 14px; padding: 15px 14px; }
+#screen-companion .co-onb-btn { text-transform: none; font-family: var(--fb); font-weight: 700; font-size: 16px; letter-spacing: -.01em; min-height: 52px; border-radius: 14px; padding: 15px 14px; }
 #screen-companion .co-onb-btn.co-btn-soft { background: var(--sv-p-bg, #E8F0FB); color: var(--accent, #2F5FB8); }
 #screen-companion .co-list { padding: 2px 14px; }
 #screen-companion .co-cki { display: flex; align-items: flex-start; gap: 11px; padding: 11px 0; border-top: 1px solid var(--border, #DCE2EC); text-align: left; }
@@ -242,7 +241,7 @@
 #screen-offshift .off2-hdr { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 16px 10px; background: transparent; border: none; }
 #screen-offshift .off2-hm { flex: none; width: 24px; height: 24px; display: block; }
 #screen-offshift .off2-hm svg { width: 24px; height: 24px; border-radius: 6px; display: block; }
-#screen-offshift .off2-ttl { flex: 1; min-width: 0; font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 18px; letter-spacing: -.015em; color: var(--text, #0D1424); text-transform: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#screen-offshift .off2-ttl { flex: 1; min-width: 0; font-family: var(--fb); font-weight: 700; font-size: 18px; letter-spacing: -.015em; color: var(--text, #0D1424); text-transform: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #screen-offshift .off2-cuenta { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text, #0D1424); display: grid; place-items: center; cursor: pointer; padding: 0; }
 #screen-offshift .off2-cuenta svg { width: 18px; height: 18px; }
 #screen-offshift .off2-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 4px 16px 10px; background: transparent; }
@@ -255,7 +254,7 @@
 #screen-offshift .off2-stats.two { grid-template-columns: 1fr 1fr; }
 #screen-offshift .off2-stats.one { grid-template-columns: 1fr; }
 #screen-offshift .off2-stat { background: var(--surface); border-radius: 16px; box-shadow: 0 1px 2px rgba(20,30,50,.05), 0 8px 20px rgba(20,30,50,.05); text-align: center; padding: 14px 8px; }
-#screen-offshift .off2-stat b { display: block; font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 24px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--text, #0D1424); }
+#screen-offshift .off2-stat b { display: block; font-family: var(--fb); font-weight: 800; font-size: 24px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--text, #0D1424); }
 #screen-offshift .off2-stat b.off2-earn { color: var(--success, #15803D); }
 #screen-offshift .off2-stat small { font-size: 11.5px; color: var(--text-soft); font-weight: 600; }
 #screen-offshift .off2-foot { flex: none; padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--bg); }
@@ -284,7 +283,7 @@
    --p-surface2 #E7ECF4 / --p-muted; .row.ok tile --p-okwash #E3F3E9 / --p-ok #15803D; left-aligned, title-only bold. */
 .pr-banner { display: flex; gap: 11px; align-items: flex-start; padding: 12px 13px; border-radius: 13px; font-size: 13.5px; line-height: 1.35; text-align: left; font-weight: 400; }
 .pr-banner svg { width: 20px; height: 20px; flex: none; margin-top: 1px; }
-.pr-banner b { display: block; font-family: 'Red Hat Display', sans-serif; font-size: 14.5px; font-weight: 700; }
+.pr-banner b { display: block; font-family: var(--fb); font-size: 14.5px; font-weight: 700; }
 .pr-banner.warn { background: #FBF1DC; color: #8A5A00; }
 .pr-card { background: var(--surface); border-radius: 16px; box-shadow: 0 1px 2px rgba(20,30,50,.05), 0 8px 20px rgba(20,30,50,.05); padding: 4px 14px; }
 .pr { display: flex; gap: 11px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--border, #DCE2EC); text-decoration: none; color: inherit; }
@@ -328,16 +327,16 @@
 /* the KEPT «Estoy en el restaurante» arrive-btn (advisor ruling #2), restyled to the prototype .btn.ghost (secondary),
    so the soft nav button stays the primary action and it doesn't clash under the calm-UI rule. Sentence case, proto
    height/radius/type; SAME element + handler, no behaviour change. Scoped to #idle-state (shown only while returning). */
-#idle-state #arrive-btn { text-transform: none; font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: -.01em; width: auto; min-height: 52px; padding: 14px 18px; border-radius: 14px; background: var(--surface, #fff); color: var(--text, #0D1424); box-shadow: inset 0 0 0 1px var(--line, #E2E6EE); }
+#idle-state #arrive-btn { text-transform: none; font-family: var(--fb); font-weight: 700; font-size: 16px; letter-spacing: -.01em; width: auto; min-height: 52px; padding: 14px 18px; border-radius: 14px; background: var(--surface, #fff); color: var(--text, #0D1424); box-shadow: inset 0 0 0 1px var(--line, #E2E6EE); }
 #idle-state #arrive-btn:active { background: var(--surface-2, #F5F7FA); transform: none; }
 /* S.cancelado — a no-survivor cancellation takes over the idle screen (renderSoloCancel). Children get #idle-state's gap:14px. */
 #idle-state .disp-cancel-banner { display: flex; gap: 11px; align-items: flex-start; padding: 12px 13px; border-radius: 13px; font-size: 13.5px; line-height: 1.35; background: #FBE7E8; color: #B9323A; }   /* proto .banner.err */
 #idle-state .disp-cancel-banner svg { width: 20px; height: 20px; flex: none; margin-top: 1px; }
-#idle-state .disp-cancel-banner b { display: block; font-family: 'Red Hat Display', sans-serif; font-size: 14.5px; }
+#idle-state .disp-cancel-banner b { display: block; font-family: var(--fb); font-size: 14.5px; }
 #idle-state .disp-cancel-banner .dcb-body { display: block; margin-top: 2px; }
 #idle-state .disp-cancel-banner .dcb-chiprow { display: block; margin-top: 8px; }
-#idle-state .disp-cancel-banner .dcb-chip { display: inline-block; font: 700 12px 'Red Hat Text', sans-serif; background: transparent; border: 1px solid currentColor; border-radius: 999px; padding: 4px 10px; }   /* proto .chip.err transparent + border */
-#idle-state .disp-cancel-ack { appearance: none; border: 0; width: 100%; font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: -.01em; border-radius: 14px; padding: 15px 14px; min-height: 52px; background: #2F5FB8; color: #fff; cursor: pointer; }   /* proto .btn.primary «Entendido» */
+#idle-state .disp-cancel-banner .dcb-chip { display: inline-block; font: 700 12px var(--fb); background: transparent; border: 1px solid currentColor; border-radius: 999px; padding: 4px 10px; }   /* proto .chip.err transparent + border */
+#idle-state .disp-cancel-ack { appearance: none; border: 0; width: 100%; font-family: var(--fb); font-weight: 700; font-size: 16px; letter-spacing: -.01em; border-radius: 14px; padding: 15px 14px; min-height: 52px; background: #2F5FB8; color: #fff; cursor: pointer; }   /* proto .btn.primary «Entendido» */
 #idle-state .disp-cancel-ack:active { background: #24488C; }
 /* slice 3-P — manual pause (prototype S.pausa): a FULL lavender ring (the pause never ends on its own), the lavender «No
    recibís pedidos» pill, «Pausa manual» copy, the «pedido en mano» note (reuses .pr-card/.pr), and the «Reanudar turno»
@@ -347,17 +346,17 @@
 #idle-state .pausa-ring { position: relative; width: 128px; height: 128px; margin: 0 auto; }
 #idle-state .pausa-ring svg { transform: rotate(-90deg); width: 100%; height: 100%; }
 #idle-state .pausa-ring-c { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-#idle-state .pausa-ring-c b { font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 34px; letter-spacing: -.02em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text, #0D1424); }
+#idle-state .pausa-ring-c b { font-family: var(--fb); font-weight: 800; font-size: 34px; letter-spacing: -.02em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text, #0D1424); }
 #idle-state .pausa-ring-c small { font-size: 11px; color: var(--text-soft, #546078); font-weight: 600; }   /* Codex r1 #6: prototype .ring .c small has no caption margin */
 #idle-state .pausa-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; line-height: 1.2; white-space: nowrap; background: #EDEBF7; color: #5B4F9E; }
 #idle-state .pausa-chip svg { width: 13px; height: 13px; }
-#idle-state .pausa-copy .pausa-h { font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 22px; letter-spacing: -.02em; line-height: 1.15; color: var(--text, #0D1424); }   /* prototype .h */
+#idle-state .pausa-copy .pausa-h { font-family: var(--fb); font-weight: 800; font-size: 22px; letter-spacing: -.02em; line-height: 1.15; color: var(--text, #0D1424); }   /* prototype .h */
 #idle-state .pausa-copy .pausa-sub { margin: 6px 0 0; font-size: 13px; color: var(--text-soft, #546078); }   /* prototype .sub (13px) */
 #idle-state .pausa-card { width: 100%; text-align: left; border-radius: 14px; box-shadow: 0 1px 2px rgba(13,20,36,.05), 0 6px 18px rgba(13,20,36,.06); }   /* Codex r1 #6: prototype .card radius (--p-r 14px) + shadow (--p-shadow), overriding the reused .pr-card */
 #idle-state .pausa-foot { flex: none; display: flex; flex-direction: column; gap: 9px; padding-top: 10px; }
 /* «Reanudar turno» = the prototype .btn.primary EXACTLY (full-width, Red Hat Display 700/16px, radius 14, min-height
    52, gap 8) — NOT the app's .big-btn. Scoped to #idle-state so no other .big-btn use changes. */
-#idle-state .pausa-resume { appearance: none; border: 0; width: 100%; font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: -.01em; border-radius: 14px; padding: 15px 14px; min-height: 52px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; text-transform: none; background: var(--accent, #2F5FB8); color: #fff; }
+#idle-state .pausa-resume { appearance: none; border: 0; width: 100%; font-family: var(--fb); font-weight: 700; font-size: 16px; letter-spacing: -.01em; border-radius: 14px; padding: 15px 14px; min-height: 52px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; text-transform: none; background: var(--accent, #2F5FB8); color: #fff; }
 #idle-state .pausa-resume:active { background: #24488C; }
 #idle-state .pausa-resume:disabled { opacity: .6; }
 #idle-state .pausa-resume svg { width: 20px; height: 20px; }   /* Codex r1 #6: prototype .btn svg is 20px */
@@ -381,18 +380,18 @@
 #idle-state .disp-cancel-row .dci-txt small { display: block; font-size: 12.5px; color: var(--text-soft, #546078); margin-top: 1px; }
 #idle-state .disp-cancel-row .dci-chev { color: #8A95AB; flex: none; align-self: center; }   /* proto .row .chev (--p-dim) */
 #idle-state .disp-cancel-row .dci-chev svg { width: 16px; height: 16px; }
-#idle-state .idle-msg { font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 22px; letter-spacing: -.02em; line-height: 1.15; color: var(--text, #0D1424); margin: 0; }   /* proto .h = --fd (margin 0 — drop the base 9px) */
+#idle-state .idle-msg { font-family: var(--fb); font-weight: 800; font-size: 22px; letter-spacing: -.02em; line-height: 1.15; color: var(--text, #0D1424); margin: 0; }   /* proto .h = --fd (margin 0 — drop the base 9px) */
 #idle-state .idle-sub { font-family: var(--fb); font-size: 13px; line-height: 1.4; max-width: none; margin: 6px 0 0; color: var(--text-soft, #546078); }   /* CSS parity with prototype .body.center .sub (advisor): font/size/line-height/width/padding equal, NO max-width, 6px margin-top */
 #screen-onshift #idle-state .idle-help-link { font-family: var(--fb); color: var(--text-soft, #546078); font-weight: 600; font-size: 13px; }   /* proto .btn.txt — darker, semibold (fix) */
 #idle-state .disp-stat2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 #idle-state .disp-statcard { background: var(--surface, #fff); border-radius: 14px; box-shadow: 0 1px 2px rgba(13,20,36,.05), 0 6px 18px rgba(13,20,36,.06); text-align: center; padding: 12px 8px; }
-#idle-state .disp-statcard b { display: block; font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 24px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--text, #0D1424); }   /* proto .stat2 .card b = --fd */
+#idle-state .disp-statcard b { display: block; font-family: var(--fb); font-weight: 800; font-size: 24px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--text, #0D1424); }   /* proto .stat2 .card b = --fd */
 #idle-state .disp-statcard small { font-family: var(--fb); font-size: 11.5px; color: var(--text-soft, #546078); font-weight: 600; }
 /* idle «En turno» header: on the PAGE background, no white bar / no border (like the offshift header), muted Text sub.
    DISP-HEADER adds .enturno for available/returning; the normal (non-idle) status bar keeps the white bar + border. */
 .status-bar.enturno { background: transparent; border-bottom: none; padding: 6px 16px 10px; }   /* match proto .top header height */
 .status-bar.enturno .gps-meta { font-family: var(--fb); font-weight: 500; font-size: 12px; color: var(--text-soft, #546078); letter-spacing: 0; }
-.status-bar.enturno .status-label { font-family: 'Red Hat Display', sans-serif; font-size: 18px; font-weight: 700; letter-spacing: -0.015em; }   /* match proto .top .ttl */
+.status-bar.enturno .status-label { font-family: var(--fb); font-size: 18px; font-weight: 700; letter-spacing: -0.015em; }   /* match proto .top .ttl */
 /* disponible header: the status dot becomes the Sola mark in the idle «En turno» header (SLICE3:DISP-HEADER sets
    .sola + the SVG). A normal dot hides any leftover svg, so an idle→non-idle transition reverts cleanly to the dot. */
 .status-dot svg { display: none; }
@@ -407,12 +406,12 @@
 #screen-cuenta .set-sw::after { content: ''; position: absolute; top: 2.5px; left: 2.5px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(13,20,36,.2); transition: transform .15s; }
 #screen-cuenta .set-sw.on::after { transform: translateX(17px); }
 
-/* ===== Prototype body-bold parity (ONE source; owner no-clones). The brand-neutral base alias 'Plus Jakarta Sans'
+/* ===== Prototype body-bold parity (ONE source; owner no-clones). The brand-neutral base alias var(--fb)
    routes weight >=501 to the Red Hat DISPLAY woff2, but the prototype's bold BODY text is Red Hat Text (--fb) and
    only headings use Display. --fb pins the prototype body-bold elements (chips, small stat/caption labels, currency
    prefixes, receipt-row labels) across the slice-3 screens back to Text. The global alias is left untouched, so the
    app's own non-prototype screens are unaffected (no-regression). Add a selector here when a new screen needs it. */
-:root { --fb: 'Red Hat Text', sans-serif; }
+:root { --fb: 'Figtree', 'Figtree Fallback', 'Figtree Fallback Roboto', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
 .pr-t,
 .tabs .tab-btn,
 #screen-companion .co-hdr-sub,
@@ -472,7 +471,7 @@
     overflow: hidden;
     background: var(--canvas);
     color: var(--text);
-    font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+    font-family: var(--fb);
     font-size: 16px;
     line-height: 1.4;
     overscroll-behavior: none;
@@ -489,8 +488,8 @@
     color: var(--text);
   }
 
-  .anton { font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; letter-spacing: 0.02em; }
-  .mono { font-family: 'IBM Plex Mono', monospace; }
+  .anton { font-family: var(--fb); font-weight: 800; letter-spacing: 0.02em; }
+  .mono { font-family: var(--fb); }
 
   /* ==================== STATUS BAR ==================== */
   .status-bar {
@@ -596,7 +595,7 @@
   .status-dot.blue.live { animation: pulse-blue 2s infinite; }
 
   .status-label {
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-family: var(--fb);
     font-weight: 700;
     font-size: 15px;
     letter-spacing: -0.01em;
@@ -605,7 +604,7 @@
   .gps-meta {
     font-size: 11px;
     color: var(--text-dim);
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-family: var(--fb);
     font-weight: 600;
     letter-spacing: 0;
   }
@@ -657,7 +656,7 @@
     -webkit-user-select: none;
   }
   .greeting {
-    font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800;
+    font-family: var(--fb); font-weight: 800;
     font-size: 28px;
     letter-spacing: 0.04em;
     margin-bottom: 8px;
@@ -696,7 +695,7 @@
     padding: 22px;
     border: none;
     border-radius: 14px;
-    font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800;
+    font-family: var(--fb); font-weight: 800;
     font-size: 24px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -780,7 +779,7 @@
     stroke-width: 1.7;
   }
   .idle-msg {
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-family: var(--fb);
     font-weight: 800;
     font-size: 21px;
     letter-spacing: -0.02em;
@@ -923,7 +922,7 @@
     margin: 24px 14px 14px;
   }
   .section-label {
-    font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800;
+    font-family: var(--fb); font-weight: 800;
     font-size: 14px;
     letter-spacing: 0.15em;
     text-transform: uppercase;
@@ -939,7 +938,7 @@
     font-size: 11px;
     padding: 1px 8px;
     border-radius: 99px;
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--fb);
     letter-spacing: 0;
   }
 
@@ -955,7 +954,7 @@
     box-shadow: var(--shadow-card);
   }
   .queue-card .qc-name {
-    font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800;
+    font-family: var(--fb); font-weight: 800;
     font-size: 18px;
     letter-spacing: 0.03em;
   }
@@ -967,7 +966,7 @@
   .queue-card .qc-info { flex-grow: 1; min-width: 0; overflow: hidden; }
   .queue-card .qc-info > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .queue-card .qc-total {
-    font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800;
+    font-family: var(--fb); font-weight: 800;
     font-size: 18px;
     color: var(--text-soft);
     flex-shrink: 0;
@@ -980,7 +979,7 @@
     gap: 8px;
   }
   .qc-proximo-badge {
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--fb);
     font-size: 10px;
     background: var(--success);
     color: white;
@@ -1072,23 +1071,23 @@
   .cuadre-top{ flex:none; display:flex; align-items:center; gap:10px; padding:6px 16px 10px; }
   .cuadre-back{ width:34px; height:34px; border-radius:50%; background:var(--surface); border:1px solid var(--line); display:grid; place-items:center; color:var(--text); cursor:pointer; flex:none; padding:0; }
   .cuadre-back svg{ width:22px; height:22px; }
-  .cuadre-ttl{ font-family:'Red Hat Display', sans-serif; font-weight:700; font-size:18px; letter-spacing:-.015em; color:var(--text); flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .cuadre-ttl{ font-family:var(--fb); font-weight:700; font-size:18px; letter-spacing:-.015em; color:var(--text); flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .cuadre-spacer{ width:34px; flex:none; }
   /* body (prototype .body): scrolls; foot stays pinned */
   .cuadre-body{ flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:4px 16px 16px; display:flex; flex-direction:column; gap:12px; overscroll-behavior:contain; }
   /* foot (prototype .foot): pinned, slide + txt */
   .cuadre-foot{ flex:none; padding:10px 16px calc(12px + var(--safe-bottom)); display:flex; flex-direction:column; gap:9px; background:var(--canvas); }
   .receipt{ background:var(--surface); border-radius:18px; box-shadow:0 1px 2px rgba(20,30,50,.04),0 10px 26px rgba(20,30,50,.08); padding:16px 18px; border:1px solid rgba(20,30,50,.05); }
-  .rc-title{ text-align:center; font-family:'Red Hat Display', sans-serif; font-size:12px; letter-spacing:.14em; font-weight:800; color:var(--text); text-transform:uppercase; }
+  .rc-title{ text-align:center; font-family:var(--fb); font-size:12px; letter-spacing:.14em; font-weight:800; color:var(--text); text-transform:uppercase; }
   .rc-date{ text-align:center; font-size:12px; color:var(--text-dim); margin-top:2px; }
   .dash{ border:none; border-top:1.5px dashed #DDE2E9; margin:12px 0; }
   .rc-row{ display:flex; align-items:center; justify-content:space-between; font-size:14px; padding:5px 0; }
-  .rc-row .l{ color:var(--text-soft); font-weight:400; } .rc-row .v{ font-family:'Red Hat Display', sans-serif; font-weight:800; color:var(--text); font-variant-numeric:tabular-nums; }   /* regular-weight Red Hat Text label (proto .receipt .rr span: body default 400), not semibold — S.cuadre receipt rows only (S.cierreRechazado renders .rc-big, not .rc-row) */
+  .rc-row .l{ color:var(--text-soft); font-weight:400; } .rc-row .v{ font-family:var(--fb); font-weight:800; color:var(--text); font-variant-numeric:tabular-nums; }   /* regular-weight Red Hat Text label (proto .receipt .rr span: body default 400), not semibold — S.cuadre receipt rows only (S.cierreRechazado renders .rc-big, not .rc-row) */
   .rc-row.rc-muted .l{ color:var(--text-dim); font-weight:400; } .rc-row.rc-muted .v{ color:var(--text-dim); font-weight:600; }   /* muted row: regular-weight label (proto .rr.m mutes colour only, not weight), value stays lighter */
   /* hero (prototype .rbig/.big): NEUTRAL dark number inside the white receipt — NOT the green owed-confirmed card */
   .rc-big{ display:flex; flex-direction:column; align-items:center; gap:2px; padding:8px 0 2px; text-align:center; margin:0; background:none; border-radius:0; }
   .rc-big .l{ font-size:10.5px; letter-spacing:.12em; font-weight:800; color:var(--text-soft); text-transform:uppercase; margin-bottom:0; }
-  .rc-big .v{ font-family:'Red Hat Display', sans-serif; font-size:46px; font-weight:800; color:var(--text); letter-spacing:-.03em; line-height:1; font-variant-numeric:tabular-nums; }
+  .rc-big .v{ font-family:var(--fb); font-size:46px; font-weight:800; color:var(--text); letter-spacing:-.03em; line-height:1; font-variant-numeric:tabular-nums; }
   .rc-big .v span{ font-size:22px; color:var(--text-dim); font-weight:700; vertical-align:top; margin-right:3px; line-height:1.6; }
   .rc-sub{ text-align:center; font-size:12px; color:var(--text-dim); margin-top:3px; line-height:1.4; }
   .rc-note{ text-align:center; font-size:12px; color:var(--text-dim); margin:13px 6px 0; line-height:1.4; }
@@ -1103,7 +1102,7 @@
   .cuadre-earn .d{ font-size:12.5px; color:var(--text-soft); margin-top:1px; }
   /* rejection banner (cierreRechazado) — sibling ABOVE the receipt */
   .rc-reject-banner{ display:flex; gap:11px; align-items:flex-start; text-align:left; padding:12px 13px; border-radius:13px; font-size:13.5px; line-height:1.35; background:var(--sv-err-bg, #FBEAEA); color:var(--sv-err, #B9323A); }
-  .rc-reject-banner b{ display:block; font-family:'Red Hat Display', sans-serif; font-size:14.5px; margin-bottom:2px; }
+  .rc-reject-banner b{ display:block; font-family:var(--fb); font-size:14.5px; margin-bottom:2px; }
   .rc-reject-ico{ flex:none; margin-top:1px; color:var(--sv-err, #B9323A); }
   .rc-reject-ico svg{ width:20px; height:20px; display:block; }
   /* confirm slide (prototype .slide): steel-blue bar #2F5FB8 (Cuadra azul-acero = prototype --p-p, the brand-agnostic
@@ -1116,7 +1115,7 @@
   .cuadre-slide.dragging .slide-fill{ transition:none; }
   /* This slide DROPS the «DESLIZÁ» hint (advisor 2026-11-08): the 29-char «Confirmar entrega de efectivo» can't share the
      390px track with the hint without overlap (the proto's own label overlaps «DE» — a proto defect we don't copy); the arrow thumb signals the gesture, other slides keep their hint. Label at the proto's 14px, centred in the free lane. */
-  .cuadre-slide .slide-text{ position:absolute; left:60px; right:16px; padding-left:0; top:0; bottom:0; z-index:2; display:flex; align-items:center; justify-content:center; white-space:nowrap; font-family:'Red Hat Display', sans-serif; font-weight:700; font-size:14px; letter-spacing:.01em; text-transform:none; color:#fff; -webkit-text-fill-color:#fff; }   /* padding-left:0 overrides the generic .slide-text padding-left:60px (:1697) so the absolute box fully controls the lane. With the hint dropped the label centres in the free lane between the thumb (clears at left:60) and the track right edge (right:16), at the proto's 14px, with a clear margin on BOTH sides at 390px. */
+  .cuadre-slide .slide-text{ position:absolute; left:60px; right:16px; padding-left:0; top:0; bottom:0; z-index:2; display:flex; align-items:center; justify-content:center; white-space:nowrap; font-family:var(--fb); font-weight:700; font-size:14px; letter-spacing:.01em; text-transform:none; color:#fff; -webkit-text-fill-color:#fff; }   /* padding-left:0 overrides the generic .slide-text padding-left:60px (:1697) so the absolute box fully controls the lane. With the hint dropped the label centres in the free lane between the thumb (clears at left:60) and the track right edge (right:16), at the proto's 14px, with a clear margin on BOTH sides at 390px. */
   .cuadre-slide .slide-hint{ display:none; }   /* hint DROPPED on this slide (advisor 2026-11-08) — see .slide-text above: the 29-char label can't share the track with the hint; the arrow thumb signals the slide gesture. Node kept for DOM/JS parity; other slides' hints are unaffected. */
   .cuadre-slide.completed .slide-hint, .cuadre-slide.dragging .slide-hint{ opacity:0; }
   .cuadre-slide .slide-thumb{ position:absolute; left:5px; top:5px; bottom:5px; width:50px; border-radius:12px; background:rgba(255,255,255,.22); display:grid; place-items:center; cursor:grab; z-index:3; touch-action:none; box-shadow:none; }
@@ -1126,7 +1125,7 @@
   @keyframes cuadre-nudge{ 0%,100%{ transform:translateX(0); } 50%{ transform:translateX(8px); } }
   /* «Volver al turno» txt + «Reintentar cierre» danger (rejection) */
   .rc-volver{ width:100%; padding:12px; background:none; border:none; color:var(--text-dim); font-weight:700; font-size:13px; font-family:inherit; cursor:pointer; }
-  .rc-retry{ width:100%; padding:15px; border-radius:16px; background:var(--sv-err, #B9323A); color:#fff; font-weight:800; font-size:15px; border:none; font-family:'Red Hat Display', sans-serif; cursor:pointer; }
+  .rc-retry{ width:100%; padding:15px; border-radius:16px; background:var(--sv-err, #B9323A); color:#fff; font-weight:800; font-size:15px; border:none; font-family:var(--fb); cursor:pointer; }
 /* ===== SLICE3:CUADRE-CSS:END ===== */
 
   /* ==================== NOTIFICATION BANNER ==================== */
@@ -1232,7 +1231,7 @@
     gap: 12px;
   }
   .history-title {
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-family: var(--fb);
     font-weight: 800;
     font-size: 18px;
     letter-spacing: 0.04em;
@@ -1272,7 +1271,7 @@
     border-left: 1px solid var(--line);
   }
   .history-stat .stat-num {
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-family: var(--fb);
     font-weight: 800;
     font-size: 28px;
     color: var(--text);
@@ -1301,7 +1300,7 @@
   }
   .history-item:last-child { border-bottom: none; }
   .history-item-time {
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--fb);
     font-size: 12px;
     color: var(--text-soft);
     flex-shrink: 0;
@@ -1313,7 +1312,7 @@
     color: var(--text);
   }
   .history-item-total {
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-family: var(--fb);
     font-weight: 700;
     font-size: 14px;
     color: var(--text);
@@ -1377,7 +1376,7 @@
     padding: 24px;
   }
   .config-screen h1 {
-    font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800;
+    font-family: var(--fb); font-weight: 800;
     font-size: 22px;
     margin-bottom: 12px;
     letter-spacing: 0.05em;
@@ -1389,7 +1388,7 @@
     background: var(--surface);
     border: 1px solid var(--border);
     color: var(--text);
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--fb);
     font-size: 12px;
     padding: 12px;
     border-radius: 10px;
@@ -1398,7 +1397,7 @@
 
   /* ==================== VERSION TAG ==================== */
   .version-tag {
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--fb);
     font-size: 10px;
     color: var(--text-dim);
     letter-spacing: 0.08em;
@@ -1452,37 +1451,11 @@
    change colour/typography via the token + font aliasing below (stacked restyle = slice 2).
    ================================================================================================ */
 
-/* --- Self-hosted Red Hat, ALIASED onto the OLD family names --------------------------------------
-   INTENTIONAL + TEMPORARY. We re-declare 'Plus Jakarta Sans' and 'IBM Plex Mono' to point at the local
-   Red Hat variable woff2. These faces are declared AFTER the Google Fonts <link> (index.html:20): the
-   display ranges win for 501–900 and the exact-weight text faces below pin 400/500, so EVERY used weight
-   renders self-hosted Red Hat ONLINE with the <link> present (runtime-verified); offline the Google
-   stylesheet simply fails to load while these local faces still resolve. Aliasing the OLD names
-   recolours all ~20 scattered `font-family` call sites with ZERO edits — the only way to keep index.html
-   byte-frozen outside this single region. The Google <link> is removed and the families renamed to Red
-   Hat in SLICE 5 (kept until then so the xpizza-driver/ source stays byte-equal to the native www/
-   mirror — no release-time divergence). Red Hat Text 300–500 (body); Red Hat Display 501–900 (display /
-   mono numerals). Full charset (latin + latin-ext → Spanish accents render). SIL OFL — see fonts/OFL.txt. */
-@font-face { font-family:'Plus Jakarta Sans'; src:url("fonts/redhattext-var.woff2") format("woff2"); font-weight:300 500; font-style:normal; font-display:swap; }
-@font-face { font-family:'Plus Jakarta Sans'; src:url("fonts/redhatdisplay-var.woff2") format("woff2"); font-weight:501 900; font-style:normal; font-display:swap; }
-@font-face { font-family:'IBM Plex Mono'; src:url("fonts/redhatdisplay-var.woff2") format("woff2"); font-weight:300 900; font-style:normal; font-display:swap; }
-/* SLICE2:FONTFACE:START — the stacked rebuild references 'Red Hat Display'/'Red Hat Text' by name but they were
-   never defined (only 'Plus Jakarta Sans' was aliased) → fell back to a heavier system sans (advisor #7). Alias
-   them to the self-hosted Red Hat. */
-@font-face { font-family:'Red Hat Display'; src:url("fonts/redhatdisplay-var.woff2") format("woff2"); font-weight:300 900; font-style:normal; font-display:swap; }
-@font-face { font-family:'Red Hat Text'; src:url("fonts/redhattext-var.woff2") format("woff2"); font-weight:300 700; font-style:normal; font-display:swap; }
-/* SLICE2:FONTFACE:END */
-/* EXACT-weight text faces pin PJS 400 + 500 to local Red Hat ONLINE. Measured: with the Google <link>
-   present, Chrome prefers Google's covering-RANGE variable face over a local covering-RANGE face at the
-   400–500 pivot (a local range face declared later still loses), but an EXACT font-weight wins the
-   cascade. Enumerated from the driver CSS, these are the ONLY weights that otherwise fell to Google:
-   PJS 400 (body default) and 500 (explicit). All other used weights already resolve local via the ranges
-   above — PJS 300 (< Google's 400 floor), 501/600/700/800/900 (display range wins), and IBM Plex Mono
-   400/500/700/800 — verified at runtime. Removing either exact face → that weight falls back to Google
-   online (see slice1-font-resolution.test.js + slice1-font-resolution.proof.sh). */
-@font-face { font-family:'Plus Jakarta Sans'; src:url("fonts/redhattext-var.woff2") format("woff2"); font-weight:400; font-style:normal; font-display:swap; }
-@font-face { font-family:'Plus Jakarta Sans'; src:url("fonts/redhattext-var.woff2") format("woff2"); font-weight:500; font-style:normal; font-display:swap; }
-.mono { font-variant-numeric: tabular-nums; }   /* Red Hat Display has no default tabular figures; add it to the aliased mono */
+/* Typeface: Figtree (owner 2026-11-13, ONE typeface everywhere) — the @font-face declarations live in the
+   generated figtree-fonts.css (linked in <head>, font-display:optional + metric-matched Arial/Roboto
+   fallbacks, no CLS). The old self-hosted Red Hat aliasing + the Google <link> are retired here (slice 5).
+   Driver app is light-only. SIL OFL — see fonts-figtree/OFL.txt. */
+.mono { font-variant-numeric: tabular-nums; }   /* Figtree numerals: force tabular figures for money/time columns */
 
 /* --- Cuadra tokens (light only) — wins over baseline :root (index.html:23) by source order ------- */
 :root {
@@ -1512,7 +1485,7 @@
 
 /* chip row + brand chip (new, OUTLINED — not the frozen .rchip) + phase pill */
 .sv-chiprow, .sv-offer-head, .sv-review-chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sv-onum { font-family:'IBM Plex Mono', monospace; font-weight: 700; font-size: 13px; color: var(--sv-muted); letter-spacing: .02em; }
+.sv-onum { font-family:var(--fb); font-weight: 700; font-size: 13px; color: var(--sv-muted); letter-spacing: .02em; }
 .sv-rchip { display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:800; letter-spacing:.04em;
   text-transform:uppercase; padding:4px 10px; border-radius:20px; line-height:1; border:1px solid var(--line);
   background:var(--surface); color:var(--sv-ink); }
@@ -1527,7 +1500,7 @@
 .sv-chip.warn { color:var(--sv-warn); background:var(--sv-warn-bg); }
 .sv-chip.ghost { color:var(--sv-muted); background:var(--sv-ghost-bg); }
 
-.sv-name { font-family:'Plus Jakarta Sans', sans-serif; font-weight:800; font-size:21px; line-height:1.15; color:var(--sv-ink); letter-spacing:-.01em; }
+.sv-name { font-family:var(--fb); font-weight:800; font-size:21px; line-height:1.15; color:var(--sv-ink); letter-spacing:-.01em; }
 .sv-sub { font-size:14px; color:var(--sv-muted); line-height:1.35; }
 .sv-lbl { font-size:11.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--sv-muted); }
 
@@ -1543,12 +1516,12 @@
 .sv-items { background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:11px 13px; display:flex; flex-direction:column; gap:6px; }
 .sv-items-h { margin-bottom:2px; }
 .sv-item { display:flex; align-items:baseline; gap:8px; font-size:14.5px; color:var(--sv-ink); line-height:1.3; }
-.sv-item b { font-family:'IBM Plex Mono', monospace; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums; min-width:24px; }
+.sv-item b { font-family:var(--fb); font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums; min-width:24px; }
 
 /* payment (classification + amount only from collectionFor) */
 .sv-pay { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .sv-pay.warn { background:var(--sv-warn-bg); border:1px solid #E4D3A8; border-radius:12px; padding:10px 12px; }
-.sv-amt { font-family:'Plus Jakarta Sans', sans-serif; font-weight:800; font-size:27px; line-height:1; color:var(--sv-ink); font-variant-numeric:tabular-nums; letter-spacing:-.02em; }
+.sv-amt { font-family:var(--fb); font-weight:800; font-size:27px; line-height:1; color:var(--sv-ink); font-variant-numeric:tabular-nums; letter-spacing:-.02em; }
 .sv-amt .cur { font-size:16px; font-weight:700; color:var(--sv-muted); margin-right:3px; }
 .sv-amt-sm { font-size:17px; }
 .sv-paywith { display:flex; align-items:center; gap:8px; font-size:13.5px; color:var(--sv-muted); background:var(--surface-2);
@@ -1573,7 +1546,7 @@
 
 /* at-restaurant REVIEW card */
 .sv-review-top { display:flex; flex-direction:column; align-items:center; gap:7px; text-align:center; }
-.sv-bignum { font-family:'Plus Jakarta Sans', sans-serif; font-weight:800; font-size:48px; line-height:1; letter-spacing:-.02em;
+.sv-bignum { font-family:var(--fb); font-weight:800; font-size:48px; line-height:1; letter-spacing:-.02em;
   color:var(--accent); font-variant-numeric:tabular-nums; }
 .sv-reminder { display:flex; align-items:flex-start; gap:10px; background:var(--sv-warn-bg); border:1px solid #E4D3A8;
   border-radius:12px; padding:11px 13px; }
@@ -1598,7 +1571,7 @@
 /* the live countdown number reuses .accept-countdown so the frozen tick finds it by [data-deadline];
    neutralise the frozen orange pill styling and centre it inside the ring */
 .sv-ring-num.accept-countdown { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-  background:none; border:none; padding:0; color:var(--accent); font-family:'IBM Plex Mono', monospace; font-weight:800;
+  background:none; border:none; padding:0; color:var(--accent); font-family:var(--fb); font-weight:800;
   font-size:13px; font-variant-numeric:tabular-nums; }
 .sv-foot-note { font-size:12.5px; color:var(--sv-muted); line-height:1.4; text-align:center; padding:0 6px; }
 
@@ -1645,7 +1618,7 @@
 
 /* bag tags — stop 1 marino/white (12.6:1), later stops celeste/dark-ink (#0D1424 = 9.7:1; white FAILS) */
 .bagtag { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px;
-  border-radius:8px; font-family:'Plus Jakarta Sans',sans-serif; font-weight:800; font-size:12px; flex:none; }
+  border-radius:8px; font-family:var(--fb); font-weight:800; font-size:12px; flex:none; }
 .bagtag.a { background:var(--marino); color:#fff; }
 .bagtag.b { background:var(--celeste); color:#0D1424; }
 
@@ -1706,8 +1679,8 @@
 #screen-onshift.delivering #active-order-slot .sv-actions .slide-confirm { margin-left: 0; margin-right: 0; }
 .slide-confirm { height:60px; border-radius:16px; background:var(--accent); border:none; box-shadow:none; margin:0 16px; overflow:hidden; }
 .slide-confirm::before { display:none; }
-.slide-confirm .slide-text { inset:0; padding-left:48px; padding-right:72px; justify-content:center; font-family:'Red Hat Display', sans-serif; font-weight:700; font-size:15px; letter-spacing:.01em; text-transform:none; background-image:none !important; color:#fff; -webkit-text-fill-color:#fff; animation:none; }
-.slide-confirm .slide-hint { position:absolute; right:14px; top:0; bottom:0; display:flex; align-items:center; z-index:2; font-family:'Red Hat Text', sans-serif; font-weight:600; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:#fff; opacity:.7; pointer-events:none; }
+.slide-confirm .slide-text { inset:0; padding-left:48px; padding-right:72px; justify-content:center; font-family:var(--fb); font-weight:700; font-size:15px; letter-spacing:.01em; text-transform:none; background-image:none !important; color:#fff; -webkit-text-fill-color:#fff; animation:none; }
+.slide-confirm .slide-hint { position:absolute; right:14px; top:0; bottom:0; display:flex; align-items:center; z-index:2; font-family:var(--fb); font-weight:600; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:#fff; opacity:.7; pointer-events:none; }
 .slide-confirm.completed .slide-hint, .slide-confirm.dragging .slide-hint { opacity:0; }
 .slide-confirm .slide-thumb { left:5px; top:5px; bottom:5px; height:auto; width:50px; border-radius:12px; background:rgba(255,255,255,.22) !important; box-shadow:none !important; animation:none !important; }
 .slide-confirm .slide-thumb svg { color:#fff; filter:none; width:22px; height:22px; }
@@ -1739,7 +1712,7 @@
 .stop-header .sh-logo { flex: none; width: 26px; height: 26px; color: var(--marino, #14306B); display: inline-flex; align-items: center; }
 .stop-header .sh-logo svg { width: 26px; height: 26px; }
 .stop-header .sh-titles { flex: 1; min-width: 0; }
-.stop-header .sh-title { font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 16px; color: var(--text, #0D1424); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stop-header .sh-title { font-family: var(--fb); font-weight: 800; font-size: 16px; color: var(--text, #0D1424); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stop-header .sh-sub { font-size: 13px; color: var(--muted, #6B7687); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stop-header .sh-actions { flex: none; display: inline-flex; gap: 6px; }
 .stop-header .ib { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line, #D7DEEA); background: var(--surface, #fff); color: var(--text-soft, #546078); display: grid; place-items: center; padding: 0; cursor: pointer; }
@@ -1754,19 +1727,19 @@
 .nav-col .nav-primary .nav-txt { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; flex: 1; line-height: 1.15; }
 .nav-col .nav-primary .nav-arrow { flex: none; display: grid; place-items: center; color: #fff; }
 .nav-col .nav-primary .nav-arrow svg { width: 20px; height: 20px; display: block; }
-.nav-col .nav-primary .nav-main { font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 15px; }
-.nav-col .nav-primary .nav-dest { font-family: 'Red Hat Text', sans-serif; font-weight: 600; font-size: 12px; opacity: .9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.nav-col .nav-alt { text-align: center; color: var(--text-soft, #546078); background: transparent; border: none; font-family: 'Red Hat Text', sans-serif; font-weight: 600; font-size: 13px; padding: 4px; text-decoration: none; }  /* grey, not blue (advisor #8) */
+.nav-col .nav-primary .nav-main { font-family: var(--fb); font-weight: 700; font-size: 15px; }
+.nav-col .nav-primary .nav-dest { font-family: var(--fb); font-weight: 600; font-size: 12px; opacity: .9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.nav-col .nav-alt { text-align: center; color: var(--text-soft, #546078); background: transparent; border: none; font-family: var(--fb); font-weight: 600; font-size: 13px; padding: 4px; text-decoration: none; }  /* grey, not blue (advisor #8) */
 
 /* «Después» queued preview card (S12) — overrides the .qcard row-flex base so head + hint stack */
 .after-card { display: block; margin: 2px 16px; background: var(--surface, #fff); border: 1px solid var(--line, #D7DEEA); border-radius: var(--r-card, 14px); padding: 12px 14px; grid-template-columns: none; }
 .after-card .after-head { display: flex; align-items: center; gap: 8px; }
-.after-card .after-title { font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 14px; color: var(--text, #0D1424); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.after-card .after-title { font-family: var(--fb); font-weight: 700; font-size: 14px; color: var(--text, #0D1424); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .after-card .qchev { margin-left: auto; color: var(--muted, #6B7687); display: inline-flex; width: 18px; }
 .after-card .after-hint { font-size: 12px; color: var(--muted, #6B7687); margin-top: 4px; }
 
 /* «Llegué · avisar» soft button (L1); the «En cola» ghost pill */
-.llegue-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: 100%; background: var(--sv-ghost-bg, #EEF2F7); color: var(--text, #0D1424); border: none; border-radius: 14px; padding: 12px; font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 14px; margin-bottom: 8px; }
+.llegue-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: 100%; background: var(--sv-ghost-bg, #EEF2F7); color: var(--text, #0D1424); border: none; border-radius: 14px; padding: 12px; font-family: var(--fb); font-weight: 700; font-size: 14px; margin-bottom: 8px; }
 .sh-pill.ghost { background: var(--sv-ghost-bg, #EEF2F7); color: var(--text-soft, #546078); }
 
 /* Map inset in the page gutter (fix #3 — was edge-to-edge) */
@@ -1790,7 +1763,7 @@
 .ac-chiprow { display: flex; align-items: center; gap: 8px; }
 .ac-chiprow .order-num, .after-head .order-num { background: var(--surface-2, #F5F7FA); color: var(--text-soft, #546078); border-radius: 7px; padding: 2px 7px; font-weight: 700; font-size: 12.5px; }
 /* #4 instructions: ink main line on the warn-wash (door icon in markup); 10px gaps around the card sections */
-.instr .instr-main { font-family: 'Red Hat Display', sans-serif; color: var(--text, #0D1424); font-weight: 700; font-size: 15px; line-height: 1.3; }
+.instr .instr-main { font-family: var(--fb); color: var(--text, #0D1424); font-weight: 700; font-size: 15px; line-height: 1.3; }
 .active-card .address-block { margin-top: 10px; }
 .active-card .contact-row { margin-top: 10px; }
 /* #5 footer = a FIXED bottom bar (prototype .foot) — the body (#onshift-content) scrolls behind it; nothing
@@ -1809,7 +1782,7 @@
 .action-zone .slide-confirm .slide-thumb { background: rgba(255,255,255,.26); color: #fff; }
 .action-zone .slide-confirm .slide-fill { background: rgba(255,255,255,.16); }
 /* #7 GPS pip in the map corner (top-left, clear of the top-right «sin ubicación» note + the bottom-left caption) */
-.om-gps { position: absolute; top: 9px; left: 9px; display: inline-flex; align-items: center; gap: 4px; background: var(--surface, #fff); box-shadow: 0 1px 4px rgba(13, 20, 36, .14); border-radius: 999px; padding: 3px 8px; font-family: 'Red Hat Text', sans-serif; font-weight: 700; font-size: 10.5px; color: var(--text-soft, #546078); }
+.om-gps { position: absolute; top: 9px; left: 9px; display: inline-flex; align-items: center; gap: 4px; background: var(--surface, #fff); box-shadow: 0 1px 4px rgba(13, 20, 36, .14); border-radius: 999px; padding: 3px 8px; font-family: var(--fb); font-weight: 700; font-size: 10.5px; color: var(--text-soft, #546078); }
 .om-gps .om-gps-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--sv-ok, #15803D); }
 .om-gps.off .om-gps-dot { background: var(--muted, #6B7687); }
 /* apDetalle2 sheet: title left-aligned beside the tag (19px), «En cola» pushed right; items card + outline chip */
@@ -1825,7 +1798,7 @@
 .items-card .items-list .item b { color: var(--p, #2F5FB8); font-weight: 800; margin-right: 2px; }
 .pay-ro-card { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2, #F5F7FA); }
 .pay-ro-card .ico { flex: none; width: 20px; height: 20px; color: var(--text-soft, #546078); display: inline-flex; }
-.pay-ro-card .pay-ro-t { font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 14px; color: var(--text, #0D1424); }
+.pay-ro-card .pay-ro-t { font-family: var(--fb); font-weight: 700; font-size: 14px; color: var(--text, #0D1424); }
 .pay-ro-card .pay-ro-d { font-size: 12.5px; color: var(--muted, #6B7687); margin-top: 1px; }
 .sheet-head .rchip, .items-head .rchip { background: var(--surface, #fff); border: 1px solid var(--line, #D7DEEA); color: var(--text, #0D1424); border-radius: 999px; padding: 3px 9px 3px 7px; display: inline-flex; align-items: center; gap: 5px; font-weight: 700; font-size: 12px; }
 .items-head .rchip .rdot { width: 7px; height: 7px; border-radius: 50%; background: var(--marino, #14306B); flex: none; }
@@ -1839,16 +1812,16 @@
 .interlude .il-illus { width: 84px; height: 84px; border-radius: 24px; margin-top: 4px; display: grid; place-items: center; background: var(--sv-ok-bg, #E7F3EC); color: var(--sv-ok, #15803D); }
 .interlude .il-illus svg { width: 42px; height: 42px; }
 .interlude .il-go { margin-top: auto; }
-.interlude .il-head { font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 22px; color: var(--text, #0D1424); }
+.interlude .il-head { font-family: var(--fb); font-weight: 800; font-size: 22px; color: var(--text, #0D1424); }
 .interlude .il-sub { font-size: 14px; color: var(--muted, #6B7687); margin: 0; }
 .interlude .il-now { width: 100%; text-align: left; background: var(--surface, #fff); border: 1.5px solid var(--p, #2F5FB8); border-radius: var(--r-card, 14px); padding: 14px; }
 .interlude .il-now-lbl { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted, #6B7687); }
 .interlude .il-now-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-.interlude .il-now-name { font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 19px; }
+.interlude .il-now-name { font-family: var(--fb); font-weight: 800; font-size: 19px; }
 .interlude .il-now-sub { font-size: 13px; color: var(--muted, #6B7687); margin-top: 4px; }
 .interlude .il-now-hint { font-size: 12px; color: var(--text-soft, #546078); margin-top: 6px; line-height: 1.35; }
 .interlude .il-foot-note { font-size: 12px; color: var(--muted, #6B7687); }
-.interlude .il-go { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--p, #2F5FB8); color: #fff; border: none; border-radius: 14px; padding: 14px; font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 15px; }
+.interlude .il-go { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--p, #2F5FB8); color: #fff; border: none; border-radius: 14px; padding: 14px; font-family: var(--fb); font-weight: 800; font-size: 15px; }
 .interlude .il-go svg { width: 18px; height: 18px; }
 /* SLICE3:RESUMEN — end-of-run delivery summary overlay (resumen / S16); shown after the FINAL «Entregado» → disponible */
 .rs-overlay { position: fixed; inset: 0; z-index: 60; background: var(--bg, #F5F7FA); display: none; }
@@ -1857,7 +1830,7 @@
 .rs-head { display: flex; align-items: center; gap: 12px; }
 .rs-illus { flex: none; width: 48px; height: 48px; border-radius: 15px; display: grid; place-items: center; background: var(--green-bg, #EBF7F0); color: var(--green, #2F9E66); }
 .rs-illus svg { width: 24px; height: 24px; }
-.rs-title { font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 20px; color: var(--text, #0D1424); letter-spacing: -.01em; }
+.rs-title { font-family: var(--fb); font-weight: 800; font-size: 20px; color: var(--text, #0D1424); letter-spacing: -.01em; }
 .rs-sub { font-size: 13px; color: var(--muted, #6B7687); margin-top: 2px; }
 .rs-card { background: var(--surface-2, #F5F7FA); border-radius: 14px; padding: 2px 14px; }
 .rs-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line, #EEF1F5); }
@@ -1866,15 +1839,15 @@
 .rs-rtext { flex: 1; min-width: 0; }
 .rs-rt { font-weight: 700; font-size: 15px; color: var(--text, #0D1424); }
 .rs-rd { font-size: 12.5px; color: var(--text-soft, #546078); margin-top: 2px; line-height: 1.3; }
-.rs-rv { flex: none; font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 16px; color: var(--text, #0D1424); }
+.rs-rv { flex: none; font-family: var(--fb); font-weight: 800; font-size: 16px; color: var(--text, #0D1424); }
 .rs-pos { color: var(--green, #2F9E66); }
 .rs-stat { border: 1px solid var(--line, #EEF1F5); border-radius: 14px; padding: 12px 14px; text-align: center; background: var(--surface, #fff); }
-.rs-stat b { display: block; font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 22px; color: var(--text, #0D1424); }
+.rs-stat b { display: block; font-family: var(--fb); font-weight: 800; font-size: 22px; color: var(--text, #0D1424); }
 .rs-stat small { font-size: 12px; color: var(--muted, #6B7687); }
-.rs-done { margin-top: 2px; width: 100%; background: var(--accent, #2F5FB8); color: #fff; border: none; border-radius: 14px; padding: 14px; font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 15px; }
+.rs-done { margin-top: 2px; width: 100%; background: var(--accent, #2F5FB8); color: #fff; border: none; border-radius: 14px; padding: 14px; font-family: var(--fb); font-weight: 800; font-size: 15px; }
 /* SLICE3:WHATSAPP — per-phase template sheet (whatsapp / S.whatsapp); reuses .sheet/.grab/.sheet-close */
 .wa-sheet { display: flex; flex-direction: column; gap: 10px; }
-.wa-sheet .wa-h4 { margin: 2px 0 0; font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 20px; letter-spacing: -.01em; color: var(--text, #0D1424); }
+.wa-sheet .wa-h4 { margin: 2px 0 0; font-family: var(--fb); font-weight: 800; font-size: 20px; letter-spacing: -.01em; color: var(--text, #0D1424); }
 .wa-sub { margin: 0 0 2px; font-size: 13px; line-height: 1.4; color: var(--muted, #6B7687); }
 .wa-tpls { display: flex; flex-direction: column; gap: 8px; }
 .wa-tpl { display: flex; gap: 11px; align-items: flex-start; width: 100%; text-align: left; background: var(--surface-2, #F5F7FA); border: 1px solid var(--line, #EEF1F5); border-radius: 13px; padding: 12px 13px; font-family: inherit; color: var(--text, #0D1424); cursor: pointer; }
@@ -1893,7 +1866,7 @@
 .splash { position: fixed; inset: 0; background: #14306B; display: grid; place-items: center; z-index: 400; opacity: 1; transition: opacity .42s ease; }
 .splash.sp-out { opacity: 0; pointer-events: none; }
 .splash .sp-mark { width: 120px; height: 120px; }
-.splash .sp-word { position: absolute; bottom: calc(64px + var(--safe-bottom)); left: 0; right: 0; text-align: center; color: #fff; font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 22px; letter-spacing: -.02em; opacity: 0; transition: opacity .5s ease; }
+.splash .sp-word { position: absolute; bottom: calc(64px + var(--safe-bottom)); left: 0; right: 0; text-align: center; color: #fff; font-family: var(--fb); font-weight: 800; font-size: 22px; letter-spacing: -.02em; opacity: 0; transition: opacity .5s ease; }
 .splash.sp-reduced .sp-word { opacity: 1; }   /* reduced-motion: the word is simply present (no fade-in orchestration) */
 /* apCancelada banner (red, persistent until «Entendido») */
 .cancel-banner { display: flex; gap: 9px; align-items: flex-start; margin: 2px 16px 6px; padding: 11px 13px; border-radius: 12px; background: var(--sv-err-bg, #FBEAEA); color: var(--sv-err, #B9323A); font-size: 13px; line-height: 1.35; }
@@ -1909,11 +1882,11 @@
 .slide-confirm.sv-slide .slide-fill { background: rgba(255,255,255,.16); }
 /* apRecoger combined-pickup card */
 .pickup-card { margin: 2px 16px; background: var(--surface, #fff); border: none; box-shadow: 0 0 0 2px var(--accent, #2F5FB8), 0 6px 18px rgba(20,30,50,.06); border-radius: var(--r-card, 14px); padding: 14px; }  /* blue current-card outline (advisor #3) */
-.pickup-card .pk-lead { font-family: 'Red Hat Text', sans-serif; font-weight: 700; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--text-soft, #546078); margin-bottom: 8px; }  /* small-caps grey (advisor #8) */
+.pickup-card .pk-lead { font-family: var(--fb); font-weight: 700; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--text-soft, #546078); margin-bottom: 8px; }  /* small-caps grey (advisor #8) */
 .pk-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line, #D7DEEA); }
 .pickup-card .pk-row:first-of-type { border-top: none; }
 .pk-row .pk-t { flex: 1; min-width: 0; }
-.pk-row .pk-h { font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 14px; color: var(--text, #0D1424); }
+.pk-row .pk-h { font-family: var(--fb); font-weight: 700; font-size: 14px; color: var(--text, #0D1424); }
 .pk-row .pk-chips { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
 .pk-row .pk-chips .order-num { background: var(--surface-2, #F5F7FA); color: var(--text-soft, #546078); border-radius: 7px; padding: 1px 6px; font-weight: 700; font-size: 11.5px; }
 .pk-row .pk-items { font-size: 12.5px; color: var(--muted, #6B7687); }
@@ -1928,13 +1901,13 @@
 .of-head { display: flex; align-items: center; gap: 10px; padding: 10px 16px 6px; }
 .of-head .of-sola { flex: none; width: 24px; height: 24px; color: var(--marino, #14306B); display: inline-flex; }
 .of-head .of-sola svg { width: 24px; height: 24px; }
-.of-head .of-title { flex: 1; font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 19px; color: var(--text, #0D1424); }
+.of-head .of-title { flex: 1; font-family: var(--fb); font-weight: 800; font-size: 19px; color: var(--text, #0D1424); }
 /* Offer countdown = a partial progress ARC + the number only (advisor #10), not a full ring + «40s». */
 .of-head .of-ring { position: relative; flex: none; width: 46px; height: 46px; }
 .of-head .of-ring-svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
 .of-head .of-ring-track { fill: none; stroke: var(--surface-3, #E7EBF1); stroke-width: 3; }
 .of-head .of-ring-arc { fill: none; stroke: var(--accent, #2F5FB8); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 125.66; stroke-dashoffset: 31; transition: stroke-dashoffset .9s linear; }
-.of-head .of-ring-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 15px; color: var(--accent, #2F5FB8); background: none; border: none; padding: 0; }
+.of-head .of-ring-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--fb); font-weight: 800; font-size: 15px; color: var(--accent, #2F5FB8); background: none; border: none; padding: 0; }
 .of-head .of-ring-num::before, .of-head .of-ring-num::after { content: none !important; display: none !important; }
 /* The offer-card brand chip: sentence case + brand-colour dot (advisor #5, extended to the offer). */
 .of-chip .rchip, .of-row .rchip { background: var(--surface, #fff); border: 1px solid var(--line, #D7DEEA); color: var(--text, #1F2733); text-transform: none; letter-spacing: 0; font-weight: 700; }
@@ -1949,7 +1922,7 @@
 .of-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line, #D7DEEA); }
 .of-list .of-row:first-child { border-top: none; }
 .of-row .of-t { flex: 1; min-width: 0; }
-.of-row .of-area { font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 14px; color: var(--text, #0D1424); }
+.of-row .of-area { font-family: var(--fb); font-weight: 700; font-size: 14px; color: var(--text, #0D1424); }
 .of-row .of-chip { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
 .of-row .of-chip .order-num { background: var(--surface-2, #F5F7FA); color: var(--text-soft, #546078); border-radius: 7px; padding: 1px 6px; font-weight: 700; font-size: 11.5px; }
 .offer-card .of-note { font-size: 12.5px; color: var(--muted, #6B7687); margin-top: 10px; line-height: 1.35; }
@@ -1959,7 +1932,7 @@
   .set-top { flex: none; display: flex; align-items: center; gap: 10px; padding: calc(10px + var(--safe-top)) 16px 10px; }
   .set-top .set-back { width: 36px; height: 36px; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); display: grid; place-items: center; color: var(--text); cursor: pointer; flex: none; }
   .set-top .set-back svg { width: 18px; height: 18px; }
-  .set-top .set-ttl { font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 18px; letter-spacing: -.015em; color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .set-top .set-ttl { font-family: var(--fb); font-weight: 800; font-size: 18px; letter-spacing: -.015em; color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .set-top .set-spacer { width: 36px; flex: none; }
   .set-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 12px; -webkit-overflow-scrolling: touch; }
   .set-body .set-intro { font-size: 13px; color: var(--text-soft); line-height: 1.4; margin: 0; }
@@ -1985,7 +1958,7 @@
   .set-opt.sel .set-opt-ck { display: block; }
   .set-flat { background: var(--surface, #fff); box-shadow: none; border: 1px solid var(--border, #E2E6EC); border-radius: var(--r-card); padding: 2px 14px; }  /* solid white + solid border, not dashed (advisor #12) */
   .set-foot { flex: none; padding: 10px 16px calc(12px + var(--safe-bottom)); background: var(--bg); }
-  .set-foot .set-save { width: 100%; background: var(--accent); color: #fff; border: 0; border-radius: var(--r-btn); font-family: 'Red Hat Display', sans-serif; font-weight: 800; font-size: 16px; letter-spacing: -.01em; padding: 15px; min-height: 52px; cursor: pointer; }
+  .set-foot .set-save { width: 100%; background: var(--accent); color: #fff; border: 0; border-radius: var(--r-btn); font-family: var(--fb); font-weight: 800; font-size: 16px; letter-spacing: -.01em; padding: 15px; min-height: 52px; cursor: pointer; }
   .set-foot .set-save:disabled { opacity: .6; }
 /* SLICE2:NAVPREF-CSS:END */
 </style>
@@ -2204,7 +2177,7 @@
 #vuelto-sheet .vt-title { text-align: left; }
 #vuelto-sheet .vt-card { background: var(--surface-2, #F5F7FA); border-radius: 13px; padding: 16px 14px; text-align: center; margin-bottom: 14px; }
 #vuelto-sheet .vt-card .vt-card-l { font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-dim, #8A93A6); }
-#vuelto-sheet .vt-card .vt-card-big { margin-top: 5px; font-family: 'Red Hat Display', sans-serif; font-size: 46px; font-weight: 800; color: var(--text, #0D1424); letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+#vuelto-sheet .vt-card .vt-card-big { margin-top: 5px; font-family: var(--fb); font-size: 46px; font-weight: 800; color: var(--text, #0D1424); letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 #vuelto-sheet .vt-card .vt-card-big .vt-cur { font-size: 22px; font-weight: 700; color: var(--text-dim, #8A93A6); vertical-align: top; margin-right: 2px; line-height: 1.6; }   /* only the «L», superscript + tight */
 #vuelto-sheet .vt-card.vt-card-ok { background: var(--green-bg); }
 #vuelto-sheet .vt-card.vt-card-ok .vt-card-l { color: var(--success, #15803D); }
@@ -2212,7 +2185,7 @@
 #vuelto-sheet .vt-card.vt-card-ok .vt-card-big .vt-cur { color: var(--success, #15803D); opacity: .55; }
 #vuelto-sheet .vt-card.hidden { display: none; }
 /* field label sentence case (proto .field label) + regular-weight input value (proto .in) */
-#vuelto-sheet .vt-inlbl { text-transform: none; letter-spacing: .02em; font-family: 'Red Hat Text', sans-serif; font-weight: 700; color: var(--text-soft, #546078); font-size: 11.5px; }   /* proto .field label (Red Hat Text 700) */
+#vuelto-sheet .vt-inlbl { text-transform: none; letter-spacing: .02em; font-family: var(--fb); font-weight: 700; color: var(--text-soft, #546078); font-size: 11.5px; }   /* proto .field label (Red Hat Text 700) */
 #vuelto-sheet .vt-input input { font-weight: 600; }
 #vuelto-sheet .vt-input > span { font-weight: 600; color: var(--text, #0D1424); }   /* the «L» is ink, not grey (proto .in) */
 /* preset chips: VISIBLE pill at the proto size; the ≥44px tap area is an invisible ::before overlay (no bigger painted pill) */
@@ -2236,15 +2209,15 @@
 #cerrado-screen .cerrado-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; text-align: center; gap: 16px; }   /* top-align to the prototype S.cerrado .body>.sp layout: justify-content:flex-start packs the check/title/subtitle/«Ganado hoy» card to the TOP of the flex:1 body (at the container's top padding), leaving the remaining space below with «Listo» at the foot — NOT vertically centred. */
 #cerrado-screen .cerrado-illus { width: 104px; height: 104px; border-radius: 30px; display: grid; place-items: center; background: var(--green-bg, #EBF7F0); color: var(--success, #15803D); }
 #cerrado-screen .cerrado-illus svg { width: 50px; height: 50px; }
-#cerrado-screen .cerrado-h { font-family: 'Red Hat Display', sans-serif; font-size: 22px; font-weight: 800; letter-spacing: -.02em; color: var(--text, #0D1424); }
+#cerrado-screen .cerrado-h { font-family: var(--fb); font-size: 22px; font-weight: 800; letter-spacing: -.02em; color: var(--text, #0D1424); }
 #cerrado-screen .cerrado-sub { font-size: 13px; font-weight: 400; color: var(--text-soft, #546078); line-height: 1.4; margin-top: 6px; }
 #cerrado-screen .cerrado-sub b { font-weight: 700; color: var(--text, #0D1424); }
 #cerrado-screen .cerrado-foot { flex: none; }
-#cerrado-screen .cerrado-done { width: 100%; padding: 15px 14px; min-height: 52px; border-radius: 14px; background: var(--accent, #2F5FB8); color: #fff; font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: -.01em; border: 0; cursor: pointer; }
+#cerrado-screen .cerrado-done { width: 100%; padding: 15px 14px; min-height: 52px; border-radius: 14px; background: var(--accent, #2F5FB8); color: #fff; font-family: var(--fb); font-weight: 700; font-size: 16px; letter-spacing: -.01em; border: 0; cursor: pointer; }
 /* «Ganado hoy» card (prototype S.cerrado :901) — okwash, informative; rendered by showCerrado from the confirm-time snapshot */
 #cerrado-screen .cerrado-earn { width: 100%; border-radius: 16px; padding: 16px 14px; background: var(--green-bg, #EBF7F0); color: var(--success, #15803D); text-align: center; }
 #cerrado-screen .cerrado-earn .ce-lbl { font-size: 10.5px; letter-spacing: .12em; font-weight: 800; text-transform: uppercase; color: inherit; }
-#cerrado-screen .cerrado-earn .ce-big { font-family: 'Red Hat Display', sans-serif; font-size: 46px; font-weight: 800; letter-spacing: -.03em; line-height: 1; margin-top: 4px; font-variant-numeric: tabular-nums; color: inherit; }
+#cerrado-screen .cerrado-earn .ce-big { font-family: var(--fb); font-size: 46px; font-weight: 800; letter-spacing: -.03em; line-height: 1; margin-top: 4px; font-variant-numeric: tabular-nums; color: inherit; }
 #cerrado-screen .cerrado-earn .ce-cur { font-size: 22px; font-weight: 700; opacity: .5; vertical-align: top; margin-right: 3px; line-height: 1.6; }
 #cerrado-screen .cerrado-earn .ce-tiny { font-size: 12px; opacity: .85; margin-top: 4px; color: inherit; line-height: 1.4; }
 </style>
@@ -2252,9 +2225,9 @@
 <!-- ===== SLICE3:CUENTA-CARD:START — cuenta account-hub additions (owner ruled BUILD 2026-10-27). The profile card (display-only) is injected above the frozen .set-card; the Reglas/Ayuda rows are injected into it. Own trailing stylesheet, new classes only, zero frozen bytes. Light-only (the driver app has no dark theme). Exact to prototype S.cuenta card 1 + rows; the profile card mirrors the frozen .set-card surface, rows reuse the frozen .set-row/.set-ic/.set-tx. ===== -->
 <style>
 #screen-cuenta .cuenta-prof { display: flex; align-items: center; gap: 12px; background: var(--surface, #fff); border-radius: var(--r-card, 14px); box-shadow: var(--shadow-card, 0 1px 2px rgba(13,20,36,.05)); padding: 14px; }
-#screen-cuenta .cuenta-prof .cp-av { width: 50px; height: 50px; border-radius: 50%; background: #14306B; color: #fff; display: grid; place-items: center; font: 800 18px 'Red Hat Display', sans-serif; flex: none; }
+#screen-cuenta .cuenta-prof .cp-av { width: 50px; height: 50px; border-radius: 50%; background: #14306B; color: #fff; display: grid; place-items: center; font: 800 18px var(--fb); flex: none; }
 #screen-cuenta .cuenta-prof .cp-tx { min-width: 0; flex: 1; }
-#screen-cuenta .cuenta-prof .cp-name { font-family: 'Red Hat Display', sans-serif; font-size: 18px; font-weight: 800; color: var(--text, #0D1424); letter-spacing: -.01em; }
+#screen-cuenta .cuenta-prof .cp-name { font-family: var(--fb); font-size: 18px; font-weight: 800; color: var(--text, #0D1424); letter-spacing: -.01em; }
 /* cuenta tab-root header: the Sola brand mark replaces the frozen back button (injected; back is hidden). Sized to the prototype hm(24). */
 #screen-cuenta .set-top .cuenta-mark { width: 24px; height: 24px; flex: none; display: grid; place-items: center; }
 #screen-cuenta .set-top .cuenta-mark svg { width: 24px; height: 24px; display: block; }
@@ -2268,7 +2241,7 @@
 <style>
 #screen-ganancias{display:flex;flex-direction:column;height:100%;background:var(--bg,#F5F7FA);color:var(--text,#0D1424)}
 .gn-hdr{flex:none;display:flex;align-items:center;padding:14px 16px 10px}
-.gn-ttl{font-family:'Red Hat Display',sans-serif;font-weight:800;font-size:20px;letter-spacing:-.02em;color:var(--text,#0D1424)}
+.gn-ttl{font-family:var(--fb);font-weight:800;font-size:20px;letter-spacing:-.02em;color:var(--text,#0D1424)}
 .gn-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:4px 16px 16px;display:flex;flex-direction:column;gap:12px;overscroll-behavior:contain}
 .gn-seg{display:flex;background:#E7ECF4;border-radius:11px;padding:3px;gap:3px}
 .gn-seg span{flex:1;text-align:center;font-weight:700;font-size:13px;padding:9px 0;border-radius:9px;color:var(--text-soft,#546078);cursor:pointer}
@@ -2279,7 +2252,7 @@
 .gn-lbl{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#8A95AB}
 .gn-lbl-in{padding:10px 0 2px}
 .gn-sub{font-size:13px;color:var(--text-soft,#546078);margin-top:4px}
-.gn-big{font-family:'Red Hat Display',sans-serif;font-weight:800;font-size:46px;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums;color:var(--success,#15803D);margin-top:6px}
+.gn-big{font-family:var(--fb);font-weight:800;font-size:46px;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums;color:var(--success,#15803D);margin-top:6px}
 .gn-big:empty{display:none}   /* rate unknown ⇒ no figure, no bare «L» (calm UI) */
 .gn-cur{font-size:22px;color:#8A95AB;font-weight:700;vertical-align:top;margin-right:3px;line-height:1.6}
 .gn-row{display:flex;gap:11px;align-items:flex-start;padding:10px 0}
@@ -2288,21 +2261,21 @@
 .gn-rtx{min-width:0;flex:1}
 .gn-rt{font-weight:700;font-size:14px;line-height:1.3;color:var(--text,#0D1424)}
 .gn-rd{font-size:12.5px;color:var(--text-soft,#546078);margin-top:1px}
-.gn-rv{font-family:'Red Hat Display',sans-serif;font-weight:700;font-variant-numeric:tabular-nums;flex:none;color:var(--text,#0D1424)}
+.gn-rv{font-family:var(--fb);font-weight:700;font-variant-numeric:tabular-nums;flex:none;color:var(--text,#0D1424)}
 .gn-drow{display:flex;gap:11px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--border,#DCE2EC)}
 .gn-dic{width:30px;height:30px;border-radius:9px;background:#E3F3E9;color:var(--success,#15803D);display:grid;place-items:center;flex:none}
 .gn-dic svg{width:17px;height:17px}
 .gn-dtx{min-width:0;flex:1}
 .gn-dt{font-weight:600;font-size:14px;line-height:1.3;color:var(--text,#0D1424)}
 .gn-dd{font-size:12.5px;color:var(--text-soft,#546078);margin-top:1px}
-.gn-dv{font-family:'Red Hat Display',sans-serif;font-weight:700;font-variant-numeric:tabular-nums;flex:none;color:var(--success,#15803D);align-self:center}
+.gn-dv{font-family:var(--fb);font-weight:700;font-variant-numeric:tabular-nums;flex:none;color:var(--success,#15803D);align-self:center}
 .gn-empty{padding:10px 0;font-size:13px;color:var(--text-soft,#546078)}
 .gn-bars{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .gn-bar{display:grid;grid-template-columns:34px 1fr 58px;gap:10px;align-items:center;font-size:12.5px}
 .gn-blb{font-weight:700;color:var(--text-soft,#546078)}
 .gn-btr{height:10px;border-radius:5px;background:#E7ECF4;overflow:hidden}
 .gn-btr i{display:block;height:100%;background:var(--success,#15803D);border-radius:5px}
-.gn-bv{text-align:right;font-family:'Red Hat Display',sans-serif;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text,#0D1424)}
+.gn-bv{text-align:right;font-family:var(--fb);font-weight:700;font-variant-numeric:tabular-nums;color:var(--text,#0D1424)}
 .gn-tiny{font-size:11.5px;color:var(--text-soft,#546078)}
 </style>
 <!-- ===== SLICE3:GANANCIAS-CSS:END ===== -->
@@ -2967,16 +2940,16 @@ function showDeliveryPinSheet(oid, o, initialGate, resolve) {
   const BACK = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7 6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg>';
   const CHEV = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
   let pin = '';
-  const HEAD = (title) => `<div style="flex:none;display:flex;align-items:center;height:52px;padding:0 6px;background:var(--surface,#fff);border-bottom:1px solid var(--line,#DCE2EC)"><button type="button" class="pin-close" aria-label="Volver" style="width:44px;height:44px;border:0;background:none;display:grid;place-items:center;color:var(--text,#0D1424);cursor:pointer">${CHEV}</button><div style="flex:1;text-align:center;font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:17px;color:var(--text,#0D1424)">${title}</div><div style="width:44px"></div></div>`;
+  const HEAD = (title) => `<div style="flex:none;display:flex;align-items:center;height:52px;padding:0 6px;background:var(--surface,#fff);border-bottom:1px solid var(--line,#DCE2EC)"><button type="button" class="pin-close" aria-label="Volver" style="width:44px;height:44px;border:0;background:none;display:grid;place-items:center;color:var(--text,#0D1424);cursor:pointer">${CHEV}</button><div style="flex:1;text-align:center;font-family:var(--fb);font-weight:700;font-size:17px;color:var(--text,#0D1424)">${title}</div><div style="width:44px"></div></div>`;
   const BODY = (inner) => `<div style="flex:1;overflow:auto;display:flex;flex-direction:column;padding:24px 20px calc(18px + var(--safe-bottom,0px))">${inner}</div>`;
-  const CELL = (ch, err) => `<div style="width:54px;height:62px;border:1.5px solid ${err ? 'var(--sv-err,#B9323A)' : (ch ? 'var(--accent,#2F5FB8)' : 'var(--line,#DCE2EC)')};border-radius:13px;display:grid;place-items:center;font-family:'IBM Plex Mono',monospace;font-size:26px;font-weight:600;color:${err ? 'var(--sv-err,#B9323A)' : 'var(--text,#0D1424)'};background:var(--surface,#fff)">${ch || ''}</div>`;
-  const KEY = (d) => `<button type="button" class="pin-key" data-d="${d}" style="height:58px;border-radius:13px;background:var(--surface,#fff);border:1px solid var(--line,#DCE2EC);font-family:'Red Hat Display',sans-serif;font-size:23px;font-weight:600;color:var(--text,#0D1424);cursor:pointer">${d}</button>`;
+  const CELL = (ch, err) => `<div style="width:54px;height:62px;border:1.5px solid ${err ? 'var(--sv-err,#B9323A)' : (ch ? 'var(--accent,#2F5FB8)' : 'var(--line,#DCE2EC)')};border-radius:13px;display:grid;place-items:center;font-family:var(--fb);font-size:26px;font-weight:600;color:${err ? 'var(--sv-err,#B9323A)' : 'var(--text,#0D1424)'};background:var(--surface,#fff)">${ch || ''}</div>`;
+  const KEY = (d) => `<button type="button" class="pin-key" data-d="${d}" style="height:58px;border-radius:13px;background:var(--surface,#fff);border:1px solid var(--line,#DCE2EC);font-family:var(--fb);font-size:23px;font-weight:600;color:var(--text,#0D1424);cursor:pointer">${d}</button>`;
   const fallbackBodyHtml = () => {
     const call = phone
-      ? `<a class="pin-call" href="tel:${phone}" style="display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:52px;border-radius:14px;background:var(--accent,#2F5FB8);color:#fff;font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:16px;text-decoration:none;margin-bottom:10px"><span class="ico" style="width:20px;height:20px;display:inline-flex">${ICONS.phone || ''}</span>Llamá al cliente</a>`
+      ? `<a class="pin-call" href="tel:${phone}" style="display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:52px;border-radius:14px;background:var(--accent,#2F5FB8);color:#fff;font-family:var(--fb);font-weight:700;font-size:16px;text-decoration:none;margin-bottom:10px"><span class="ico" style="width:20px;height:20px;display:inline-flex">${ICONS.phone || ''}</span>Llamá al cliente</a>`
       : '';
     return `${call}<div style="text-align:center;font-size:13px;color:var(--text-soft,#546078);margin:4px 0 10px">Si no contesta</div>`
-      + `<button type="button" class="pin-problema" style="width:100%;min-height:50px;border-radius:14px;background:var(--surface,#fff);border:0;box-shadow:inset 0 0 0 1px var(--line,#DCE2EC);color:var(--accent,#2F5FB8);font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:15px;cursor:pointer">Reportar un problema</button>`
+      + `<button type="button" class="pin-problema" style="width:100%;min-height:50px;border-radius:14px;background:var(--surface,#fff);border:0;box-shadow:inset 0 0 0 1px var(--line,#DCE2EC);color:var(--accent,#2F5FB8);font-family:var(--fb);font-weight:700;font-size:15px;cursor:pointer">Reportar un problema</button>`
       + `<div style="text-align:center;font-size:12.5px;color:var(--text-soft,#546078);margin-top:10px">Central revisa el reporte y te dice cómo seguir. La entrega no se marca sola.</div>`
       + `<button type="button" class="pin-back-code" style="display:block;width:100%;text-align:center;margin-top:14px;background:none;border:0;font-size:13px;color:var(--text-soft,#546078);text-decoration:underline;cursor:pointer">Volver al código</button>`;
   };
@@ -2988,7 +2961,7 @@ function showDeliveryPinSheet(oid, o, initialGate, resolve) {
       + `<div style="min-height:20px;text-align:center;font-size:13.5px;font-weight:600;color:var(--sv-err,#B9323A);margin-bottom:14px">${msg || ''}</div>`
       + `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:300px;margin:0 auto 18px;width:100%">${[1,2,3,4,5,6,7,8,9].map(KEY).join('')}<div></div>${KEY(0)}<button type="button" class="pin-back" style="height:58px;border-radius:13px;background:none;border:0;color:var(--text-soft,#546078);cursor:pointer;display:grid;place-items:center">${BACK}</button></div>`
       + `<div style="margin-top:auto">`
-      + `<button type="button" class="pin-confirm" ${isValidPin(pin) ? '' : 'disabled'} style="width:100%;min-height:52px;border-radius:14px;border:0;background:var(--accent,#2F5FB8);color:#fff;font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:16px;cursor:pointer;opacity:${isValidPin(pin) ? '1' : '.5'}">Confirmar entrega</button>`
+      + `<button type="button" class="pin-confirm" ${isValidPin(pin) ? '' : 'disabled'} style="width:100%;min-height:52px;border-radius:14px;border:0;background:var(--accent,#2F5FB8);color:#fff;font-family:var(--fb);font-weight:700;font-size:16px;cursor:pointer;opacity:${isValidPin(pin) ? '1' : '.5'}">Confirmar entrega</button>`
       + `<button type="button" class="pin-nocode" style="display:block;width:100%;text-align:center;margin-top:14px;background:none;border:0;font-size:13px;color:var(--text-soft,#546078);text-decoration:underline;cursor:pointer">El cliente no tiene el código</button>`
       + `</div>`);
   };
@@ -4136,7 +4109,7 @@ function renderNavApp() {
 // ============================================================
 // System version (bumped each release)
 // ============================================================
-const SYSTEM_VERSION = '2.6.1';
+const SYSTEM_VERSION = '2.7.0';
 document.querySelectorAll('[data-version-display]').forEach(el => {
   el.textContent = `v${SYSTEM_VERSION} · driver`;
 });
@@ -4432,7 +4405,7 @@ function companionRenderE2() {
       <div><div class="co-title">Cuenta desactivada</div><div class="co-sub" style="margin-top:6px;font-weight:400;color:var(--text-soft, #546078)">Despacho desactivó tu cuenta. No podés recibir ni completar pedidos. Si tenés efectivo pendiente, entregalo en el restaurante.</div></div>
       <div class="co-card hidden" id="co-dispatch-card" style="text-align:left;padding:4px 14px 12px"><div class="co-row" style="padding:10px 0"><span class="co-row-ic">${PHONE}</span><div><div class="co-row-t">Hablá con despacho</div><div class="co-row-d">Te explican el motivo y los pasos</div></div></div><div class="contact-row" id="co-dispatch-actions"></div></div>
     </div>
-    <button class="big-btn" id="co-e2-signout" style="width:100%;max-width:none;text-transform:none;font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:16px;letter-spacing:-.01em;padding:15px 14px;min-height:52px;border-radius:14px;background:var(--surface, #fff);color:var(--text, #0D1424);box-shadow:inset 0 0 0 1px var(--border, #DCE2EC);border:0">Cerrar sesión</button>`, '');
+    <button class="big-btn" id="co-e2-signout" style="width:100%;max-width:none;text-transform:none;font-family:var(--fb);font-weight:700;font-size:16px;letter-spacing:-.01em;padding:15px 14px;min-height:52px;border-radius:14px;background:var(--surface, #fff);color:var(--text, #0D1424);box-shadow:inset 0 0 0 1px var(--border, #DCE2EC);border:0">Cerrar sesión</button>`, '');
   const btn = $('co-e2-signout');
   // The DRIVER taps this — there is NO automatic sign-out. Signing out here routes onAuth(null) → login as usual.
   if (btn) btn.addEventListener('click', async () => { try { await XPD.signOutUser(); } catch (_) { showScreen('login'); } });
