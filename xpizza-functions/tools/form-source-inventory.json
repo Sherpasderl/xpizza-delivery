@@ -317,6 +317,7 @@
     "xpizza-functions/keymode-wiring.guard.test.js",
     "xpizza-functions/ledger/alloc-lines.test.js",
     "xpizza-functions/ledger/anuncio-decision.test.js",
+    "xpizza-functions/ledger/anuncio-producer.test.js",
     "xpizza-functions/ledger/anuncio-publication.test.js",
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
@@ -861,6 +862,7 @@
     "xpizza-functions/keymode-wiring.guard.test.js",
     "xpizza-functions/ledger/alloc-lines.test.js",
     "xpizza-functions/ledger/anuncio-decision.test.js",
+    "xpizza-functions/ledger/anuncio-producer.test.js",
     "xpizza-functions/ledger/anuncio-publication.test.js",
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
@@ -1457,6 +1459,7 @@
     "xpizza-functions/keymode-wiring.guard.test.js",
     "xpizza-functions/ledger/alloc-lines.test.js",
     "xpizza-functions/ledger/anuncio-decision.test.js",
+    "xpizza-functions/ledger/anuncio-producer.test.js",
     "xpizza-functions/ledger/anuncio-publication.test.js",
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
@@ -1998,6 +2001,7 @@
     "xpizza-functions/keymode-wiring.guard.test.js",
     "xpizza-functions/ledger/alloc-lines.test.js",
     "xpizza-functions/ledger/anuncio-decision.test.js",
+    "xpizza-functions/ledger/anuncio-producer.test.js",
     "xpizza-functions/ledger/anuncio-publication.test.js",
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
@@ -2603,6 +2607,8 @@
     "xpizza-functions/contract/tracer.test.js",
     "xpizza-functions/delivery/envio-consumers.test.mjs",
     "xpizza-functions/delivery/tip-consumers.test.mjs",
+    "xpizza-functions/ledger/anuncio-decision.test.js",
+    "xpizza-functions/ledger/anuncio-producer.test.js",
     "xpizza-functions/ledger/anuncio-publication.test.js",
     "xpizza-functions/ledger/evidence.test.js",
     "xpizza-functions/ledger/ops.test.js",
@@ -2655,6 +2661,8 @@
     "xpizza-functions/contract/timer-bounds.guard.test.js",
     "xpizza-functions/contract/token.guard.test.js",
     "xpizza-functions/contract/tracer.test.js",
+    "xpizza-functions/ledger/anuncio-decision.test.js",
+    "xpizza-functions/ledger/anuncio-producer.test.js",
     "xpizza-functions/ledger/anuncio-publication.test.js",
     "xpizza-functions/payouts/dispute.test.js",
     "xpizza-functions/payouts/pagos-reads.test.js",
@@ -2883,6 +2891,7 @@
   "xpizza-functions/directory/directory-endpoint.js",
   "xpizza-functions/index.js",
   "xpizza-functions/ledger/anuncio-decision.js",
+  "xpizza-functions/ledger/anuncio-producer.js",
   "xpizza-functions/ledger/anuncio-publication.js",
   "xpizza-functions/marketing/anuncio-core.js",
   "xpizza-functions/marketing/anuncio-model.js",
@@ -2902,6 +2911,7 @@
   "xpizza-functions/ratings/aggregate-producer.js",
   "xpizza-functions/seed-kitchen-staff.mjs",
   "xpizza-functions/test/_anuncio-free-world.js",
+  "xpizza-functions/test/_anuncio-ledger-world.js",
   "xpizza-functions/test/_anuncio-world.js",
   "xpizza-functions/test/_audience-seed.js",
   "xpizza-functions/test/_c2b-fixture.js",
@@ -3546,6 +3556,7 @@
   "ledger/alloc-lines.js",
   "ledger/alloc-snapshot.js",
   "ledger/anuncio-decision.js",
+  "ledger/anuncio-producer.js",
   "ledger/anuncio-publication.js",
   "ledger/bundle-verify.js",
   "ledger/capture-evidence.js",
@@ -3554,6 +3565,7 @@
   "ledger/commission-rate.js",
   "ledger/evidence.js",
   "ledger/functions.js",
+  "ledger/lease-fence.js",
   "ledger/ops.js",
   "ledger/paged-scan.js",
   "ledger/payee-map.js",
@@ -8951,6 +8963,10 @@
    "pins": [],
    "lifts": []
   },
+  "ledger/anuncio-producer.js": {
+   "pins": [],
+   "lifts": []
+  },
   "ledger/anuncio-publication.js": {
    "pins": [],
    "lifts": [
@@ -8988,6 +9004,10 @@
    ]
   },
   "ledger/functions.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "ledger/lease-fence.js": {
    "pins": [],
    "lifts": []
   },

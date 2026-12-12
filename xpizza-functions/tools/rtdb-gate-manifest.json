@@ -585,6 +585,14 @@
    "count": 1,
    "disposition": "ANCESTOR-GET: reviewed (r3 audit RETAIN / class P)"
   },
+  "ledger/anuncio-producer.js|val|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "ledger/anuncio-producer.js|runAnuncioProducer|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "ledger/anuncio-publication.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -1945,14 +1953,26 @@
   "index.js|releaseAndAlert": [
    "index.js|exports.monitorAssignmentTimeout > index.js|releaseAndAlert"
   ],
+  "ledger/anuncio-producer.js|runAnuncioProducer": [
+   "ledger/anuncio-producer.js|runAnuncioProducer"
+  ],
+  "ledger/anuncio-producer.js|val": [
+   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-producer.js|val",
+   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-producer.js|val",
+   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|val",
+   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|val"
+  ],
   "ledger/anuncio-publication.js|logBy": [
-   "ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|logBy"
+   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|logBy",
+   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|logBy"
   ],
   "ledger/anuncio-publication.js|proposalFor": [
-   "ledger/anuncio-publication.js|proposalFor"
+   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor",
+   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor"
   ],
   "ledger/anuncio-publication.js|val": [
-   "ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|val"
+   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|val",
+   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|val"
   ],
   "ledger/bundle-verify.js|val": [
    "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|moneyOf > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
@@ -1972,8 +1992,10 @@
    "payouts/pay-core.js|planBatch > payouts/pay-core.js|verifiedWeek > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val"
   ],
   "ledger/chain-range.js|val": [
-   "ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
-   "ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|val",
+   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
+   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|val",
+   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
+   "ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|val",
    "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
    "payouts/dispute-core.js|disputePhotoStartCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
    "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",

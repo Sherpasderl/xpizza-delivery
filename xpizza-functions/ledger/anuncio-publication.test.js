@@ -56,13 +56,15 @@ const ID = (c) => `b_${c.repeat(12)}`;
     const later = await AP.propose(db, ID('e'), { ...posted, recognized_at: END + 1 });
     assert.deepStrictEqual([later.winner, later.mine], [a.winner, false], '🔴 AP-WINNER: a later candidate never replaces the winner');
   });
-  await cell('AP-WORK: since kept; a hold set then cleared; dropped', async () => {
+  await cell('AP-WORK: since kept; a hold set then cleared; a stale incarnation never rewrites or deletes; dropped', async () => {
     const { db } = await PW.world();
-    const w1 = await AP.putWork(db, ID('f'), { stage: 'decide', week: W2, rid: 'x_pizza', now: 100, inc: 1 });
-    const w2 = await AP.putWork(db, ID('f'), { stage: 'publish', reason: 'attribution_pending', week: W2, rid: 'x_pizza', now: 200, inc: 2 });
-    const w3 = await AP.putWork(db, ID('f'), { stage: 'post', week: W2, rid: 'x_pizza', now: 300, inc: 3 });
-    assert.deepStrictEqual([w1.since, w2.since, w2.reason, w3.since, 'reason' in w3, w3.stage], [100, 100, 'attribution_pending', 100, false, 'post'], `🔴 AP-WORK: ${JSON.stringify([w1, w2, w3])}`);
-    await AP.dropWork(db, ID('f'));
+    const at = () => db.getAt(`${AP.WORK}/${ID('f')}`);
+    await AP.putWork(db, ID('f'), { stage: 'decide', week: W2, rid: 'x_pizza', now: 100, inc: 1 }); const w1 = at();
+    await AP.putWork(db, ID('f'), { stage: 'publish', reason: 'attribution_pending', week: W2, rid: 'x_pizza', now: 200, inc: 2 }); const w2 = at();
+    await AP.putWork(db, ID('f'), { stage: 'post', week: W2, rid: 'x_pizza', now: 300, inc: 3 }); const w3 = at();
+    assert.deepStrictEqual([w1.since, w2.since, w2.reason, w3.since, 'reason' in w3, w3.stage, w3.inc], [100, 100, 'attribution_pending', 100, false, 'post', 3], `🔴 AP-WORK: ${JSON.stringify([w1, w2, w3])}`);
+    assert.deepStrictEqual([await AP.putWork(db, ID('f'), { stage: 'decide', week: W2, rid: 'x_pizza', now: 400, inc: 2 }), await AP.dropWork(db, ID('f'), 2), at().stage], ['stale', 'stale', 'post'], '🔴 AP-WORK-FENCE: a stale incarnation never rewrites or deletes');   // kills_with: ap-drop-unfenced
+    assert.strictEqual(await AP.dropWork(db, ID('f'), 3), 'deleted');
     assert.strictEqual(db.getAt(`${AP.WORK}/${ID('f')}`) ?? null, null, 'dropped');
     await assert.rejects(AP.putWork(db, ID('f'), { stage: 'x', week: W2, rid: 'x_pizza', now: 1, inc: 1 }), (e) => e.code === 'bad_work');
   });

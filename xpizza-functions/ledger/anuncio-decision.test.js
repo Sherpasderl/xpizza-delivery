@@ -29,15 +29,7 @@ const cancel = (db, booking_id, t = T0) => A.anuncioCancelCore({ db, verifyIdTok
 const recOf = (db, id) => db.get(`anuncio_bookings/${RID}/${id}`);
 const { start: S1, end: E1 } = AM.weekBounds(W1);
 const AFTER = E1 + 3600e3;   // W1 closed
-// the switch log as the REAL writer commits it: the stored `at` is the server's — the fake's ref stamps the given time for the sentinel
-const resolveSv = (v, t) => (v && typeof v === 'object' ? (v['.sv'] === 'timestamp' && Object.keys(v).length === 1 ? t : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolveSv(x, t)]))) : v);
-async function setSwitch(db, on, serverT) {
-  const cur = db.get(CFG.PATH); const expected = cur ? cur.policy_version : 0;
-  const cfg = { offers_enabled: cur ? cur.offers_enabled === true : false, anuncio_enabled: on, collections_enabled: cur ? cur.collections_enabled === true : false, anuncio_price_cents: cur ? cur.anuncio_price_cents : 45000, thresholds: { rating_min: 4.5, min_ratings: 10 } };
-  const wrap = { ref: (p) => { const r = db.ref(p); return { ...r, transaction: (fn) => r.transaction((c) => resolveSv(fn(c), serverT)) }; } };
-  const w = await CFG.writeMarketingConfig(wrap, { expected, config: cfg, actor: 'cli:owner', now: serverT });
-  assert.strictEqual(w.ok, true, `premise: the switch write ${JSON.stringify(w)}`);
-}
+const { setSwitch } = require('../test/_anuncio-ledger-world');   // the switch log as the REAL writer commits it (one source)
 const logOf = (db) => db.get(`${CFG.PATH}/switch_log`);
 const decide = (db, id, now = AFTER) => { const b = recOf(db, id); return D.decideAuto({ id, booking: b, claim: db.get(`anuncio_free_claims/${RID}/${AM.quarterOf(b.week)}`) ?? null, log: logOf(db), now }); };
 const POSTED = { state: 'posted', payee_id: 'py_tb', recognized_at: E1 };

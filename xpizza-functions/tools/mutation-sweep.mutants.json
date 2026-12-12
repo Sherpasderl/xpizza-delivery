@@ -50686,7 +50686,7 @@
   "id": "pay8b-26",
   "slice": "payouts-s8b",
   "label": "S8b: two workers run concurrently (the lease ignored)",
-  "file": "payouts/fiscal-worker.js",
+  "file": "ledger/lease-fence.js",
   "from": "    if (isObj(cur) && int(cur.until) && cur.until > now && cur.invocation_id !== invocationId) { inc = null; return undefined; }\n",
   "to": "",
   "command": [
@@ -50872,7 +50872,7 @@
   "id": "pay8b-37",
   "slice": "payouts-s8b",
   "label": "S8b #621-3: the incarnation compare dropped (a stale owner overwrites)",
-  "file": "payouts/fiscal-worker.js",
+  "file": "ledger/lease-fence.js",
   "from": "    if (isObj(cur) && int(cur.inc) && cur.inc > inc) { res = 'stale'; return undefined; }\n",
   "to": "",
   "command": [
@@ -57328,5 +57328,96 @@
    "marketing/anuncio-core.test.js"
   ],
   "kills_with": "🔴 AP-ELIG-THRESHOLDS"
+ },
+ {
+  "id": "ap-drop-unfenced",
+  "slice": "anuncio-publication",
+  "label": "dropWork ignores the fence",
+  "file": "ledger/anuncio-publication.js",
+  "from": "    if (isObj(cur) && Number.isSafeInteger(cur.inc) && cur.inc > inc) { res = 'stale'; return undefined; }\n    res = 'deleted'; return null;",
+  "to": "    res = 'deleted'; return null;",
+  "command": [
+   "node",
+   "ledger/anuncio-publication.test.js"
+  ],
+  "kills_with": "🔴 AP-WORK-FENCE"
+ },
+ {
+  "id": "pr-cursor-stays",
+  "slice": "anuncio-producer",
+  "label": "the cursor never moves",
+  "file": "ledger/anuncio-producer.js",
+  "from": "      const moved = await LF.fencedWrite(db, CURSOR, inc, (c) => (isObj(c) && c.week === w ? { week: next } : undefined));",
+  "to": "      const moved = await LF.fencedWrite(db, CURSOR, inc, (c) => (isObj(c) && c.week === w ? { week: w } : undefined));",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-CHARGE: item / cursor"
+ },
+ {
+  "id": "pr-publish-anyway",
+  "slice": "anuncio-producer",
+  "label": "a pending attribution is published to the live payee",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    if (p.pending) return (await put('publish', p.pending)) === 'stale' ? 'stale' : 'pending';\n    pub = (await AP.propose(db, id, p.candidate)).winner;",
+  "to": "    pub = (await AP.propose(db, id, p.candidate || { state: 'posted', payee_id: 'p_xpizza', recognized_at: DL.weekBounds(week).end })).winner;",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-UNRELATED: {"
+ },
+ {
+  "id": "pr-alert-each-run",
+  "slice": "anuncio-producer",
+  "label": "a hold alert per run",
+  "file": "ledger/anuncio-producer.js",
+  "from": "const holdAlert = (db, id, a) => db.ref(`dispatcher_alerts/${id}`).transaction((cur) => (cur === null ? a : undefined));",
+  "to": "const holdAlert = (db, id, a) => db.ref(`dispatcher_alerts/${id}_${a.created_at}`).transaction((cur) => (cur === null ? a : undefined));",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-UNRELATED: one hold"
+ },
+ {
+  "id": "pr-open-week",
+  "slice": "anuncio-producer",
+  "label": "an open week is decided",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    while (weeks.length < MAX_WEEKS && DL.weekBounds(w).end <= t) {",
+  "to": "    while (weeks.length < MAX_WEEKS && DL.weekBounds(w).start <= t) {",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-FUTURE"
+ },
+ {
+  "id": "pr-cursor-unfenced",
+  "slice": "anuncio-producer",
+  "label": "the cursor ignores a newer incarnation",
+  "file": "ledger/anuncio-producer.js",
+  "from": "      if (moved !== 'written') { stopped = moved === 'stale' ? 'stale' : 'cursor_moved'; break; }",
+  "to": "      if (moved === 'stale') { await db.ref(CURSOR).set({ week: next, inc }); }",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-STALE"
+ },
+ {
+  "id": "pr-no-source-hold",
+  "slice": "anuncio-producer",
+  "label": "a malformed slot is skipped silently",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    return (await sourceHold(db, week, 'slot_malformed', slot, ctx)) === 'stale' ? 'stale' : 'source_hold';",
+  "to": "    return 'none';",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-SOURCE"
  }
 ]

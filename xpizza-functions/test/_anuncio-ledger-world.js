@@ -1,0 +1,37 @@
+'use strict';
+// The Anuncio LEDGER world (PLAN-anuncio-ledger r5), shared by ledger/anuncio-decision.test.js and ledger/anuncio-producer.test.js. Test-only.
+//   setSwitch: the Anuncio switch through the REAL config writer, the stored `at` the server's (moved from anuncio-decision.test.js).
+//   ledgerWorld: the free-week world (test/_anuncio-free-world.js: bookings, slots, claims and the switch log by their REAL writers) carried
+//   into the SHARED payouts world (test/_payouts-world.js: the payee map by its REAL appender, live_from, W committed by the REAL seal).
+//   The two doubles differ, so the Anuncio nodes are COPIED as stored (the real writers' output, never hand-built).
+const assert = require('assert');
+const CFG = require('../marketing/config');
+const A = require('../marketing/anuncio-core');
+const PW = require('./_payouts-world');
+const MAPCORE = require('../tools/payout-payee-core');
+const { verifyIdToken, req, OWNER } = require('./_anuncio-world');
+const { RID, freeWorld } = require('./_anuncio-free-world');
+
+// the switch log as the REAL writer commits it: the stored `at` is the server's — the fake's ref stamps the given time for the sentinel
+const resolveSv = (v, t) => (v && typeof v === 'object' ? (v['.sv'] === 'timestamp' && Object.keys(v).length === 1 ? t : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolveSv(x, t)]))) : v);
+async function setSwitch(db, on, serverT) {
+  const cur = db.get(CFG.PATH); const expected = cur ? cur.policy_version : 0;
+  const cfg = { offers_enabled: cur ? cur.offers_enabled === true : false, anuncio_enabled: on, collections_enabled: cur ? cur.collections_enabled === true : false, anuncio_price_cents: cur ? cur.anuncio_price_cents : 45000, thresholds: { rating_min: 4.5, min_ratings: 10 } };
+  const wrap = { ref: (p) => { const r = db.ref(p); return { ...r, transaction: (fn) => r.transaction((c) => resolveSv(fn(c), serverT)) }; } };
+  const w = await CFG.writeMarketingConfig(wrap, { expected, config: cfg, actor: 'cli:owner', now: serverT });
+  assert.strictEqual(w.ok, true, `premise: the switch write ${JSON.stringify(w)}`);
+}
+
+const clone = (v) => (v == null ? null : JSON.parse(JSON.stringify(v)));
+const NODES = Object.freeze(['anuncio_bookings', 'anuncio_slots', 'anuncio_free_claims', CFG.PATH]);
+const book = (adb, body, t) => A.anuncioBookCore({ db: adb, verifyIdToken, now: () => t }, req(`t-${OWNER}`, { rid: RID, ...body }));
+// map: the rid's payee map entry (recorded a month early, effective 2 h later); null ⇒ the rid stays unmapped
+async function ledgerWorld({ map = PW.PAYEE, s8b = true, atTx = null, onTx = null } = {}) {
+  const adb = await freeWorld();
+  const pre = map ? async (d, c) => { await MAPCORE.appendMap(d, { rid: RID, payee: map, from: c.t + 2 * PW.H }, PW.OWNER, () => c.t); } : null;
+  const pw = await PW.world({ pre, s8b, atTx, onTx });
+  const carry = () => { for (const n of NODES) pw.db.setAt(n, clone(adb.get(n))); };
+  return { adb, ...pw, carry };
+}
+
+module.exports = { setSwitch, ledgerWorld, book, NODES, RID };

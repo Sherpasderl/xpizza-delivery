@@ -1,0 +1,106 @@
+'use strict';
+// PLAN-anuncio-ledger r5 §3.2 / §3.3 / §3.4 (build step 3) — the producer over the Anuncio LEDGER world (test/_anuncio-ledger-world.js:
+// bookings, slots, claims and the switch log by their REAL writers, carried into the SHARED payouts world: the payee map by its REAL
+// appender, live_from, week W committed by the REAL seal). Run: node ledger/anuncio-producer.test.js
+//   PR-CHARGE      a paid booking, ON all week ⇒ decision charge + publication posted (weekStart payee, weekEnd) + item at stage post;
+//                  the cursor moves one week
+//   PR-UNRELATED   an unmapped rid while another payee is live ⇒ never published: attribution_pending, ONE alert across runs
+//   PR-NEWMAP      a payee that goes live later (no live_from yet) ⇒ pending; live ⇒ published ONCE, never re-proposed (comp: zero_comp)
+//   PR-FUTURE      a week not yet closed is untouched (no decision, no item, the cursor stays)
+//   PR-CRASH       a crash before the cursor move ⇒ the next run replays: the first decision kept, ONE publication, the cursor moves
+//   PR-STALE       a stale worker (its lease taken over mid-run) never moves the cursor
+//   PR-SOURCE      a malformed slot ⇒ a week-keyed source hold (first observation kept) + ONE alert; the cursor moves
+const assert = require('assert');
+const AM = require('../marketing/anuncio-model');
+const DL = require('../driver-ledger/ledger-core');
+const PW = require('../test/_payouts-world');
+const AP = require('./anuncio-publication');
+const PR = require('./anuncio-producer');
+const { setSwitch, ledgerWorld, book, RID } = require('../test/_anuncio-ledger-world');
+const { at } = require('../test/_anuncio-world');
+const { COMP } = require('../test/_anuncio-free-world');
+
+let n = 0; const fails = [];
+async function cell(label, fn) { try { await fn(); console.log(`  ✓ ${++n} ${label}`); } catch (e) { fails.push(label); console.log(`  ✗ ${label}: ${e.message}`); } }
+const { H, PAYEE } = PW;
+const T0 = at('2026-12-02', 12); const W1 = 'W2026-12-07'; const W2 = DL.nextWeek(W1);
+const { start: S1, end: E1 } = AM.weekBounds(W1);
+const ID = (c) => `b_${c.repeat(12)}`;
+const RUN = E1 + 6 * H;   // after W1 closed (and after the world's seal of W1)
+const run = (db, t = RUN, inv = 'inv-1') => PR.runAnuncioProducer({ db, now: () => t, invocationId: inv });
+const alerts = (db) => Object.keys(db.getAt('dispatcher_alerts') || {}).filter((k) => k.startsWith('anuncio_'));
+
+async function paid({ map, atTx, onTx, free = false } = {}) {
+  const w = await ledgerWorld({ map, atTx, onTx });
+  await setSwitch(w.adb, true, S1 - 24 * H);
+  const r = await book(w.adb, { week: W1, booking_id: ID('p'), ...(free ? { free: true } : {}) }, T0);
+  assert.strictEqual(r.status, 200, `premise: the booking ${JSON.stringify(r.body)}`);
+  w.carry(); w.db.setAt(PR.CURSOR, { week: W1 });   // the go-live step's cursor
+  return w;
+}
+
+(async () => {
+  await cell('PR-CHARGE: decision charge + publication posted + item at post; the cursor moves one week', async () => {
+    const { db } = await paid();
+    const r = await run(db);
+    assert.deepStrictEqual(r.weeks, [{ week: W1, result: 'post' }], `🔴 PR-CHARGE: ${JSON.stringify(r)}`);
+    const d = db.getAt(`${AP.DECISIONS}/${ID('p')}`);
+    assert.deepStrictEqual([d.kind, d.gross_cents, d.net_cents, d.isv_cents, d.rid, d.week], ['charge', 45000, 39130, 5870, RID, W1], `🔴 PR-CHARGE: decision ${JSON.stringify(d)}`);
+    assert.deepStrictEqual(db.getAt(`${AP.PUB}/${ID('p')}`), { state: 'posted', payee_id: PAYEE, recognized_at: E1 }, '🔴 PR-CHARGE: the publication');
+    const it = db.getAt(`${AP.WORK}/${ID('p')}`);
+    assert.deepStrictEqual([it.stage, 'reason' in it, db.getAt(PR.CURSOR).week], ['post', false, W2], `🔴 PR-CHARGE: item / cursor ${JSON.stringify(it)}`);   // kills_with: pr-cursor-stays
+    const again = await run(db, RUN + H, 'inv-2');
+    assert.deepStrictEqual([again.weeks, again.work.post], [[], 1], 'a rerun: W2 not closed; the item waits for step 4');
+  });
+  await cell('PR-UNRELATED: an unmapped rid while another payee is live ⇒ never published; ONE alert across runs', async () => {
+    const { db } = await paid({ map: null });
+    const r = await run(db);
+    assert.deepStrictEqual(r.weeks, [{ week: W1, result: 'pending' }], `🔴 PR-UNRELATED: ${JSON.stringify(r)}`);   // kills_with: pr-publish-anyway
+    await run(db, RUN + 24 * H, 'inv-2'); await run(db, RUN + 48 * H, 'inv-3');
+    assert.strictEqual(db.getAt(`${AP.PUB}/${ID('p')}`) ?? null, null, 'PR-UNRELATED: never published to the live payee');
+    assert.deepStrictEqual([db.getAt(`${AP.WORK}/${ID('p')}`).reason, alerts(db)], ['attribution_pending', [`anuncio_hold_${ID('p')}`]], '🔴 PR-UNRELATED: one hold, ONE alert');   // kills_with: pr-alert-each-run
+  });
+  await cell('PR-NEWMAP: a payee not yet live ⇒ pending; once live ⇒ published ONCE (a comp: zero_comp)', async () => {
+    const w = await ledgerWorld({ map: 'p_otro' });
+    const r0 = await book(w.adb, { week: W1, free: true, booking_id: ID('c') }, T0);
+    assert.deepStrictEqual([r0.status, r0.body.booking.comp], [200, COMP()], `premise: the free booking ${JSON.stringify(r0.body)}`);
+    w.carry(); w.db.setAt(PR.CURSOR, { week: W1 });
+    const r1 = await run(w.db);
+    assert.deepStrictEqual([r1.weeks, w.db.getAt(`${AP.DECISIONS}/${ID('c')}`).kind], [[{ week: W1, result: 'pending' }], 'zero_comp'], `🔴 PR-NEWMAP: no live_from ⇒ pending ${JSON.stringify(r1)}`);
+    w.db.setAt(`${AP.ROOT}/live_from/p_otro`, DL.weekBounds(W1).start);   // p_otro goes live (as the world sets PAYEE's)
+    const r2 = await run(w.db, RUN + 24 * H, 'inv-2');
+    assert.deepStrictEqual([r2.work.post, w.db.getAt(`${AP.PUB}/${ID('c')}`)], [1, { state: 'posted', payee_id: 'p_otro', recognized_at: E1 }], `🔴 PR-NEWMAP: live ⇒ posted ${JSON.stringify(r2)}`);
+    await run(w.db, RUN + 48 * H, 'inv-3');
+    assert.deepStrictEqual(w.db.getAt(`${AP.PUB}/${ID('c')}`), { state: 'posted', payee_id: 'p_otro', recognized_at: E1 }, 'published once');
+  });
+  await cell('PR-FUTURE: a week not yet closed is untouched', async () => {
+    const { db } = await paid();
+    const r = await run(db, E1 - H);
+    assert.deepStrictEqual([r.weeks, db.getAt(`${AP.DECISIONS}/${ID('p')}`) ?? null, db.getAt(`${AP.WORK}/${ID('p')}`) ?? null, db.getAt(PR.CURSOR).week], [[], null, null, W1], `🔴 PR-FUTURE: ${JSON.stringify(r)}`);   // kills_with: pr-open-week
+  });
+  await cell('PR-CRASH: a crash before the cursor move ⇒ the replay keeps the first decision, ONE publication; the cursor moves', async () => {
+    let kill = true;
+    const w = await paid({ onTx: (p) => kill && p === PR.CURSOR });
+    await assert.rejects(run(w.db), /killed/, 'premise: the cursor write dies');
+    const d1 = w.db.getAt(`${AP.DECISIONS}/${ID('p')}`);
+    kill = false;
+    const r = await run(w.db, RUN + H, 'inv-2');
+    assert.deepStrictEqual([r.weeks, w.db.getAt(`${AP.DECISIONS}/${ID('p')}`), w.db.getAt(PR.CURSOR).week], [[{ week: W1, result: 'post' }], d1, W2], `🔴 PR-CRASH: ${JSON.stringify(r)}`);
+  });
+  await cell('PR-STALE: a worker whose lease is taken over mid-run never moves the cursor', async () => {
+    let fired = false; let B = null;
+    const w = await paid({ atTx: async (p, db) => { if (p === PR.CURSOR && !fired) { fired = true; B = await run(db, RUN + PR.LEASE_MS + 1, 'inv-B'); } } });
+    const A = await run(w.db, RUN, 'inv-A');
+    assert.deepStrictEqual([B.weeks, A.stopped, w.db.getAt(PR.CURSOR).week], [[{ week: W1, result: 'post' }], 'stale', W2], `🔴 PR-STALE: ${JSON.stringify({ A, B })}`);   // kills_with: pr-cursor-unfenced
+  });
+  await cell('PR-SOURCE: a malformed slot ⇒ a week-keyed source hold + ONE alert; the cursor moves', async () => {
+    const { db } = await paid();
+    db.setAt(`anuncio_slots/${W1}`, { rid: RID });   // a slot with no booking id (the anomaly §3.4 names)
+    const r = await run(db);
+    assert.deepStrictEqual([r.weeks, db.getAt(PR.CURSOR).week], [[{ week: W1, result: 'source_hold' }], W2], `🔴 PR-SOURCE: ${JSON.stringify(r)}`);   // kills_with: pr-no-source-hold
+    const h = db.getAt(`${PR.SRC}/${W1}`);
+    assert.deepStrictEqual([h.reason, h.observed, alerts(db)], ['slot_malformed', JSON.stringify({ rid: RID }), [`anuncio_source_hold_${W1}`]], `the evidence ${JSON.stringify(h)}`);
+  });
+  if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
+  console.log(`anuncio-producer: OK (${n})`);
+})().catch((e) => { console.error(e); process.exit(1); });

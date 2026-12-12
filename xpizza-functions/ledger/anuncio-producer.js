@@ -1,0 +1,133 @@
+'use strict';
+// PLAN-anuncio-ledger r5 §3.2 / §3.3 / §3.4 (build step 3) — the Anuncio producer core (payoutAnuncioPost, daily 05:00 HN). I/O only around
+// the pure rules (ledger/anuncio-decision.js) and the publication (ledger/anuncio-publication.js):
+//   1. the LEASE (its own node) with a monotonic incarnation `inc`; every progress write is fenced by it (ledger/lease-fence.js), never a
+//      financial body;
+//   2. the CURSOR ledger/payout/anuncio_cursor = { week, inc } (created by the go-live step; absent ⇒ no week is decided): CLOSED weeks only
+//      (weekEnd ≤ now), ≤ MAX_WEEKS per run, moved forward only after a TERMINAL result — no slot / a decision / a decision hold / a source
+//      hold. A failed read stops the run where it is (the cursor stays);
+//   3. the WORK walk: every open item is advanced — decided (re-evaluating a decision hold), published (the map + earliest-unsealed rule, or
+//      attribution_pending), or dropped once the publication is `closed`. A `posted` item waits at stage `post` (build step 4 posts its op
+//      from the committed winners and drops it).
+// An item with a `reason` is a HOLD and raises ONE Central alert (create-once). Source anomalies are week-keyed holds (§3.4). No PII.
+const AM = require('../marketing/anuncio-model');
+const DL = require('../driver-ledger/ledger-core');
+const D = require('./anuncio-decision');
+const AP = require('./anuncio-publication');
+const LF = require('./lease-fence');
+
+const ROOT = AP.ROOT;
+const LEASE = `${ROOT}/anuncio_lease`;
+const CURSOR = `${ROOT}/anuncio_cursor`;
+const SRC = `${ROOT}/anuncio_source_holds`;
+const SWITCH_LOG = 'platform_config/marketing/switch_log';
+const LEASE_MS = 6 * 60000;     // ≥ the job's timeout
+const MAX_WEEKS = 8;            // closed weeks decided per run
+const WORK_PAGE = 200;          // open items walked per run (the index holds open items only)
+const OBSERVED_MAX = 2048;      // a source hold's evidence, canonical JSON, truncated
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const val = async (db, p) => (await db.ref(p).once('value')).val();
+const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join(',')}]` : isObj(v) ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}` : JSON.stringify(v === undefined ? null : v));
+
+const holdAlert = (db, id, a) => db.ref(`dispatcher_alerts/${id}`).transaction((cur) => (cur === null ? a : undefined));
+
+// the committed decision for a booking (create-once; the FIRST writer wins) → the stored decision
+async function commitDecision(db, decision) {
+  const tx = await db.ref(`${AP.DECISIONS}/${decision.booking_id}`).transaction((cur) => (cur === null ? decision : undefined));
+  return tx && tx.snapshot ? tx.snapshot.val() : null;
+}
+
+/* advance ONE work item as far as the committed records allow → 'held' | 'pending' | 'post' | 'closed' | 'none' | 'stale'
+   (a read failure throws: the caller stops). The record of truth is always the COMMITTED decision / publication, never a candidate. */
+async function advance(db, id, { rid, week }, { inc, now, log }) {
+  const put = async (stage, reason = null) => {
+    const r = await AP.putWork(db, id, { stage, reason, week, rid, now, inc });
+    if (r !== 'stale' && reason) await holdAlert(db, `anuncio_hold_${id}`, { type: 'anuncio_hold', booking_id: id, week, reason, created_at: now });
+    return r;
+  };
+  let decision = await val(db, `${AP.DECISIONS}/${id}`);
+  if (decision === null) {
+    const booking = await val(db, `anuncio_bookings/${rid}/${id}`);
+    const claim = await val(db, `anuncio_free_claims/${rid}/${AM.quarterOf(week)}`);
+    const out = D.decideAuto({ id, booking, claim, log, now });
+    if (out.none) return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'none';
+    if (out.hold) return (await put('decide', out.hold)) === 'stale' ? 'stale' : 'held';
+    decision = await commitDecision(db, out.decision);
+  }
+  if (!D.decisionOk(decision) || decision.rid !== rid || decision.week !== week) return (await put('decide', 'source_missing')) === 'stale' ? 'stale' : 'held';   // never overwritten: a person looks
+  let pub = await val(db, `${AP.PUB}/${id}`);
+  if (pub === null) {
+    const p = await AP.proposalFor(db, decision, now);
+    if (p.pending) return (await put('publish', p.pending)) === 'stale' ? 'stale' : 'pending';
+    pub = (await AP.propose(db, id, p.candidate)).winner;
+  }
+  if (AP.closedOk(pub)) return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'closed';
+  if (!AP.postedOk(pub)) throw Object.assign(new Error('anuncio-producer: malformed publication'), { code: 'malformed_publication' });
+  return (await put('post')) === 'stale' ? 'stale' : 'post';
+}
+
+// a source anomaly for a closed week (§3.4): week-keyed, the FIRST observation kept → 'written' | 'noop' | 'stale'
+async function sourceHold(db, week, reason, slot, { inc, now }) {
+  const observed = canon(slot).slice(0, OBSERVED_MAX);
+  const r = await LF.fencedWrite(db, `${SRC}/${week}`, inc, (cur) => (isObj(cur) ? undefined : { reason, observed, since: now }));
+  if (r !== 'stale') await holdAlert(db, `anuncio_source_hold_${week}`, { type: 'anuncio_source_hold', week, reason, created_at: now });
+  return r;
+}
+
+// ONE closed week → a terminal result ('none' | 'source_hold' | advance's) or 'stale'; a read failure throws
+async function decideWeek(db, week, ctx) {
+  const slot = await val(db, `anuncio_slots/${week}`);
+  if (slot === null) return 'none';
+  if (!isObj(slot) || !AM.BOOKING_ID_RE.test(String(slot.booking_id)) || typeof slot.rid !== 'string' || !slot.rid) {
+    return (await sourceHold(db, week, 'slot_malformed', slot, ctx)) === 'stale' ? 'stale' : 'source_hold';
+  }
+  const id = slot.booking_id;
+  const booking = await val(db, `anuncio_bookings/${slot.rid}/${id}`);
+  const b = D.bookingOf(id, booking);
+  if (!b || b.rid !== slot.rid || b.week !== week) return (await sourceHold(db, week, 'booking_malformed', slot, ctx)) === 'stale' ? 'stale' : 'source_hold';
+  // the item BEFORE the decision (§3.3): a crash between the two leaves an item the work walk re-decides
+  if ((await val(db, `${AP.DECISIONS}/${id}`)) === null && (await val(db, `${AP.WORK}/${id}`)) === null) {
+    if ((await AP.putWork(db, id, { stage: 'decide', week, rid: slot.rid, now: ctx.now, inc: ctx.inc })) === 'stale') return 'stale';
+  }
+  return advance(db, id, { rid: slot.rid, week }, ctx);
+}
+
+/* ONE run → { outcome: 'leased_elsewhere' } | { outcome: 'ran', live, weeks: [{ week, result }], work: { result: n }, stopped? } */
+async function runAnuncioProducer({ db, now, invocationId }) {
+  const t = now();
+  const inc = await LF.takeLeaseAt(db, LEASE, LEASE_MS, invocationId, t);
+  if (inc === null) return { outcome: 'leased_elsewhere' };
+  const log = await val(db, SWITCH_LOG);
+  const ctx = { inc, now: t, log };
+  const weeks = []; let stopped = null;
+  const cur = await val(db, CURSOR);
+  const live = isObj(cur) && AM.WEEK_RE.test(String(cur.week));
+  if (live) {
+    let w = cur.week;
+    while (weeks.length < MAX_WEEKS && DL.weekBounds(w).end <= t) {
+      let result;
+      try { result = await decideWeek(db, w, ctx); } catch (e) { stopped = (e && e.code) || 'error'; break; }
+      weeks.push({ week: w, result });
+      if (result === 'stale') { stopped = 'stale'; break; }
+      const next = DL.nextWeek(w);
+      const moved = await LF.fencedWrite(db, CURSOR, inc, (c) => (isObj(c) && c.week === w ? { week: next } : undefined));
+      if (moved !== 'written') { stopped = moved === 'stale' ? 'stale' : 'cursor_moved'; break; }
+      w = next;
+    }
+  }
+  const work = {};
+  if (stopped !== 'stale') {
+    const items = (await db.ref(AP.WORK).orderByKey().limitToFirst(WORK_PAGE).once('value')).val() || {};
+    for (const [id, item] of Object.entries(items)) {
+      if (!isObj(item) || !AM.WEEK_RE.test(String(item.week)) || typeof item.rid !== 'string') { work.malformed = (work.malformed || 0) + 1; continue; }
+      if (item.stage === 'post' && !item.reason) { work.post = (work.post || 0) + 1; continue; }   // build step 4
+      let r;
+      try { r = await advance(db, id, item, ctx); } catch (e) { r = 'error'; }
+      work[r] = (work[r] || 0) + 1;
+      if (r === 'stale') break;
+    }
+  }
+  return { outcome: 'ran', live, weeks, work, ...(stopped ? { stopped } : {}) };
+}
+
+module.exports = { LEASE, CURSOR, SRC, SWITCH_LOG, LEASE_MS, MAX_WEEKS, WORK_PAGE, OBSERVED_MAX, advance, decideWeek, sourceHold, runAnuncioProducer };

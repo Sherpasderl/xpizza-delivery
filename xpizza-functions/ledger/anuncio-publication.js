@@ -14,6 +14,7 @@ const SC = require('./seal-core');
 const DL = require('../driver-ledger/ledger-core');
 const { rangeOf } = require('./chain-range');
 const D = require('./anuncio-decision');
+const { fencedWrite } = require('./lease-fence');
 
 const ROOT = 'ledger/payout';
 const PUB = `${ROOT}/anuncio_publication`;
@@ -79,15 +80,23 @@ async function propose(db, bookingId, candidate) {
 }
 
 // ── the work index ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-// create (idempotent) or MOVE an item; `since` is kept from the first write; a reason set ⇒ a hold, cleared ⇒ none. → the stored item
+// create (idempotent) or MOVE an item, FENCED by the producer's incarnation (a stale worker never rewrites a newer one's item); `since` is
+// kept from the first write; a reason set ⇒ a hold, cleared ⇒ none. → 'written' | 'stale'
 async function putWork(db, bookingId, { stage, reason = null, week, rid, now, inc }) {
   if (!STAGES.includes(stage) || (reason !== null && !REASONS.includes(reason))) throw Object.assign(new Error('anuncio-publication: bad work item'), { code: 'bad_work' });
-  const tx = await db.ref(`${WORK}/${bookingId}`).transaction((cur) => {
+  return fencedWrite(db, `${WORK}/${bookingId}`, inc, (cur) => {
     const since = isObj(cur) && Number.isSafeInteger(cur.since) ? cur.since : now;
-    return { stage, ...(reason ? { reason } : {}), week, rid, since, inc };
+    return { stage, ...(reason ? { reason } : {}), week, rid, since };
   });
-  return tx && tx.snapshot ? tx.snapshot.val() : null;
 }
-const dropWork = (db, bookingId) => db.ref(`${WORK}/${bookingId}`).set(null);
+// delete an item once its money is terminal — the same fence (a strictly higher incarnation's item is never deleted) → 'deleted' | 'stale'
+async function dropWork(db, bookingId, inc) {
+  let res = 'deleted';
+  await db.ref(`${WORK}/${bookingId}`).transaction((cur) => {
+    if (isObj(cur) && Number.isSafeInteger(cur.inc) && cur.inc > inc) { res = 'stale'; return undefined; }
+    res = 'deleted'; return null;
+  });
+  return res;
+}
 
 module.exports = { ROOT, PUB, WORK, DECISIONS, STAGES, REASONS, ridsBefore, proposalFor, postedOk, closedOk, publicationOk, propose, putWork, dropWork };

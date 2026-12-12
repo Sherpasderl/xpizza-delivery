@@ -2537,15 +2537,6 @@
    "count": 1
   },
   {
-   "file": "xpizza-functions/ledger/anuncio-publication.js",
-   "fn": "dropWork",
-   "how": "dynamic-root-path",
-   "detail": "*/*",
-   "fields": [],
-   "reason": "PLAN-anuncio-ledger r5 §3.3: `ledger/payout/anuncio_work/${booking_id}` (WORK) — the server-only Anuncio work item, deleted once the booking money is terminal (ROOT, rules: no client grant), never an /orders path",
-   "count": 1
-  },
-  {
    "file": "xpizza-functions/payments/sdk/coordinator.js",
    "fn": "commitProposal",
    "how": "spread-in-order-write",
