@@ -42,6 +42,7 @@
     let CappSplash = null; try { CappSplash = pick(o, 'CappSplash', './capp-splash.js'); } catch (_) { CappSplash = null; }   // the native package only
     const CappMenuCache = pick(o, 'CappMenuCache', './capp-menu-cache.js'), CappMenu = pick(o, 'CappMenu', './capp-menu.js');
     const CappUI = pick(o, 'CappUI', './capp-ui.js'), CappShell = pick(o, 'CappShell', './capp-shell.js');
+    const CappClock = pick(o, 'CappClock', './capp-clock.js');   // C-8 Part A: the ONE server clock («Cierra en N min»)
     const CappShellNav = pick(o, 'CappShellNav', './capp-shell-nav.js'), CappHome = pick(o, 'CappHome', './capp-home.js');
     const logoOff = CappHome.logoFallback(doc);   // SBS asm9 D6: a failed logo ⇒ the initials plate (home cards + the store avatar); removed on destroy (Codex P3)
     const CappOrder = pick(o, 'CappOrder', './capp-order.js');   // «Pedido recibido» (the host's order screen)
@@ -140,7 +141,7 @@
       gate = 'sealed';
       memberGen++;   // Codex #427 #4: every admission still waiting on its token is void — with or without a member yet
       try { if (S.member) dropMember(); } catch (_) {}
-      try { clearTokenTimers(); stopOrder(); T.clearInterval(dirTimer); } catch (_) {}
+      try { clearTokenTimers(); stopOrder(); T.clearInterval(dirTimer); if (clockTimer) T.clearInterval(clockTimer); } catch (_) {}
       try { if (availTimer !== null) { T.clearInterval(availTimer); availTimer = null; } availSeq++; } catch (_) {}   // the mounted store's availability polling too
       try { closePay(); if (toastT !== null) { T.clearTimeout(toastT); toastT = null; } } catch (_) {}   // the pay stream + its tick, the toast
     };
@@ -242,6 +243,27 @@
     const elig = CappEligibility.createEligibility({ now: nowMs });
     const dir = CappDirectory.createDirectory({ fetchDirectory: o.fetchDirectory, storage, now: nowMs, eligibility: elig });
     const cfgOf = (entry) => CappShell.configFor(entry, runtime);
+    // ── C-8 Part A (BUILD-capp-C8-r4 §3A + advisor 12-11; owner Q-clock YES 12-09): «Cierra en N min» on the ONE server clock ──
+    // The offset comes ONLY from the clock's own unconditional directory read (o.fetchClock, the boot's no-store GET): after first paint,
+    // and at a visible resume, only while there is no valid offset — never from the directory store's conditional reads (a 304 has no
+    // body) nor from a menu envelope. No fetchClock ⇒ no clock ⇒ today's «cierra 9:00 p.m.» everywhere. The line is recomputed each
+    // VISIBLE minute (the timer paints nothing while hidden) and at once on a resume; a repaint happens only when a fact changed
+    const srv = CappClock && typeof o.fetchClock === 'function' ? CappClock.createServerClock({ storage, now: nowMs,
+      perf: typeof o.perfNow === 'function' ? o.perfNow : (win && win.performance && typeof win.performance.now === 'function' ? () => win.performance.now() : null) }) : null;
+    const srvNow = () => (srv ? srv.serverNow() : null);
+    const clockSig = (rows, sn) => (sn == null ? '' : rows.map((r) => CappClock.soonMinutes(r.cfg && r.cfg.hours, sn)).join(','));
+    let shownSig = '', clockBusy = false;
+    function clockTick() {
+      if (dead || !srv || doc.visibilityState === 'hidden') return;
+      if (S.store) { if (S.store.ui && typeof S.store.ui.tickClock === 'function') S.store.ui.tickClock(); return; }
+      if (clockSig(dir.view().rows.map((r) => ({ cfg: cfgOf(r.entry) })), srvNow()) !== shownSig) schedule();
+    }
+    function clockRead() {
+      if (!srv || clockBusy || dead || srv.valid()) return;
+      clockBusy = true;
+      const sent = Number(nowMs());
+      Promise.resolve().then(() => o.fetchClock()).then((r) => { clockBusy = false; const recv = Number(nowMs()); if (!dead && srv.sample(r, sent, recv)) clockTick(); }, () => { clockBusy = false; });
+    }
     const views = new Map();   // rid → { body, view } (adapted once per body)
     function viewOf(rid, entry) {
       const e = cache.peek(rid); if (!e || !e.body) return null;
@@ -298,7 +320,7 @@
       // C-1a: the store's social row, FROZEN per mount — the rating (CappHome's one source), the share target (the store's own URL)
       const social = { rating: CappHome.ratingHtml(row.entry && row.entry.ratings, nowMs()), shareUrl: storeUrl(entry.rid), isFav: () => isFav(entry.rid) };   // C-1b: the member's heart reads the book live
       // ONE clock (PLAN-capp-virtual-clock P1): the store UI runs on the shell's timers unless the host gave it its own
-      const ui = CappUI.mount(doc, { ...uo, ...(uo.timers ? {} : { timers: T }), ...updOpts, social, rewards: !!(row.entry && row.entry.rewards === true),   /* V-5: THIS restaurant's rewards section (its directory row) */ ...(view ? { view, deskChrome: storeChrome, deskBrand: CappHome.brandLockHtml, deskTerms: () => { const l = legalVm(); return l && CappHome.legalUrl(l.terms) ? l.terms : null; } } : {}), guestCardOnly: runtime.guestCardOnly === true,
+      const ui = CappUI.mount(doc, { ...uo, ...(uo.timers ? {} : { timers: T }), ...updOpts, ...(srv ? { serverNow: srvNow, CappClock } : {}), social, rewards: !!(row.entry && row.entry.rewards === true),   /* V-5: THIS restaurant's rewards section (its directory row) */ ...(view ? { view, deskChrome: storeChrome, deskBrand: CappHome.brandLockHtml, deskTerms: () => { const l = legalVm(); return l && CappHome.legalUrl(l.terms) ? l.terms : null; } } : {}), guestCardOnly: runtime.guestCardOnly === true,
         onRoute: (r) => { if (!S.store || S.store.ui !== ui || !r) return; if (pendingRoute && pendingRoute.mounted && r.step !== 'store') cancelRoute(); storeRoute = r; reflect(); if (pendingRoute && pendingRoute.mounted) tryRoute(); }, ...(S.member ? { member: S.member } : {}), authState: admittedAuth, search: ret ? ret.search : '', apiOpts, orderable, deviceAccount: () => CappDeviceAccount.read(storage), beforeCheckout: () => adoptBeforeCheckout(), envelope: e.body, config: cfg, unavailable: availOf(entry.rid), now: clock, history: nav.adapterFor(entry), seedPin: () => seedNow(), addressPicker: addressPicker(),
         readAvailability: () => readAvail(entry.rid, ui && ui.menu),
         onCartChange: (snap) => { writeJ(cfg.cartKey, snap); if (typeof uo.onCartChange === 'function') uo.onCartChange(snap); },
@@ -1206,7 +1228,7 @@
       });
       const nCart = v.rows.reduce((a, r) => { const c = cfgOf(r.entry); const s = c && readJ(c.cartKey); return a + (s && Array.isArray(s.lines) ? s.lines.reduce((n, l) => n + (Number(l.qty) || 0), 0) : 0); }, 0);
       return { ...updateVm(), entry: entryOf(), desk: !!(view && view.desk()), featPage: S.featPage || 0, pvPage: S.pvPage || 0, legal: legalVm(), legalPending: legalPending(), memberInitial: memberInitial(), signupOn: !!SU, orders: ordersVm(v.rows), receiptOk: !!(S.member && suApi && fbAuth) || ownerNow() === 'guest',   // V-3 (c): a guest's row opens its snapshot receipt (frames 4 / 5)
-       helpOk: !!supportWa(), ordersTab: S.ordersTab || 'past', phase: S.heldErr ? 'error' : v.phase, partial: !S.heldErr && v.partial, rows, platform: v.platform, now: clock(), auth: authNow(), promoAuth: admittedAuth(), cuisine: S.cuisine, filters: S.filters,
+       helpOk: !!supportWa(), ordersTab: S.ordersTab || 'past', phase: S.heldErr ? 'error' : v.phase, partial: !S.heldErr && v.partial, rows, platform: v.platform, now: clock(), serverNow: (shownSig = clockSig(rows, srvNow()), srvNow()), auth: authNow(), promoAuth: admittedAuth(), cuisine: S.cuisine, filters: S.filters,
         schedulingLive: runtime.schedulingLive === true, outOfZone: !S.heldErr && CappHome.allOutOfZone(v.rows, locNow()), addr: addrVm(), dir: dirVm(), locDenied: S.locDenied && !S.loc, tab: S.tab, cartN: nCart, live: liveDot(), paraVos: S.tab === 'home' && !S.heldErr ? paraVosOf(rows) : [], q: S.q, recent: S.recent, ...(SU && S.tab === 'account' ? { acct: acctVm(), cardsRow: cardsOn(), delRow: runtime.accountDelete === true && !!SU, notifRow: { title: cappPush().COPY.screenTitle, sub: cappPush().rowSub(notifsVm()) } } : {}) };
     }
     // the in-place re-render keeps every scroll position and the focused control (no jump, no lost caret)
@@ -2923,7 +2945,7 @@
       if (el.dataset.field !== 'q') return;
       S.q = el.value; renderNow();
     }
-    function onVisible() { if (doc.visibilityState === 'visible') { repay(S.order); const od = activeOrder(); if (od && privWanted(od)) privRead(od); if (S.tab === 'xorder' && S.xorder) xPrivRead(S.xorder); } if (doc.visibilityState === 'visible' && !S.store) { dir.revalidate(); loadMenus(); } }   // S2 §1.4: re-anchor
+    function onVisible() { if (doc.visibilityState === 'visible') { clockTick(); clockRead(); repay(S.order); const od = activeOrder(); if (od && privWanted(od)) privRead(od); if (S.tab === 'xorder' && S.xorder) xPrivRead(S.xorder); } if (doc.visibilityState === 'visible' && !S.store) { dir.revalidate(); loadMenus(); } }   // S2 §1.4: re-anchor
     doc.addEventListener('click', onClick);
     doc.addEventListener('input', onInput);
     // C-2 / C-5: Escape dismisses the rating sheet («Ahora no») and the help sheet
@@ -2945,10 +2967,12 @@
     const onStorage = (e) => { if (dead || leaving || !e || (e.key !== OWNER_KEY && e.key !== null)) return; if (rawGet(OWNER_KEY) !== myStamp) staleLeave(); };
     if (win && typeof win.addEventListener === 'function') win.addEventListener('storage', onStorage);
     const dirTimer = T.setInterval(() => { if (!S.store && doc.visibilityState !== 'hidden') dir.revalidate(); }, DIR_EVERY_MS);
+    const clockTimer = srv ? T.setInterval(clockTick, 60000) : null;   // C-8 Part A: the visible minute
     const unAuth = auth && typeof auth.onChange === 'function' ? auth.onChange(() => { storeAuth(); schedule(); }) : null;
 
     // ── boot: paint from storage (presentation) at once; then every read ──
     dir.boot();
+    if (srv) raf(() => clockRead());   // C-8 Part A: the clock read waits for the first paint (rule 7), and only without a valid offset
     for (const r of dir.view().rows) cache.seed(r.rid, readJ(MENU_KEY(r.rid)));
     // ── a hosted-checkout return (S7a-1 r2 §1.5 / r3 §2): its owner from EXACT local records only. One owner ⇒ that store is entered
     //    with the return (held until it is enterable); none / several on a fresh return ⇒ the neutral surface (frame 11); a stored
@@ -3013,7 +3037,7 @@
       // §4c for the sign-in flow (G6): set the marker at sign-in; ONLY «Cerrar sesión y olvidar este teléfono» / deletion forgets it
       rememberAccount: (e164) => CappDeviceAccount.remember(storage, e164), forgetAccount: () => CappDeviceAccount.forget(storage),
       destroy() {
-        dead = true; xDrop(); unguardCard(); if (bfcache) { win.removeEventListener('pageshow', onPageShow); win.removeEventListener('pagehide', onPageHide); } clearTokenTimers(); stopOrder(); if (typeof logoOff === 'function') logoOff(); if (typeof unTheme === 'function') { try { unTheme(); } catch (_) {} } unmountStore(); T.clearInterval(dirTimer); if (typeof unAuth === 'function') unAuth(); if (unView) unView(); if (view) view.destroy(); if (routing && typeof win.removeEventListener === 'function') win.removeEventListener('popstate', onPopReflect); if (win && typeof win.removeEventListener === 'function') win.removeEventListener('storage', onStorage); if (typeof doc.removeEventListener === 'function') for (const ev of USER_INTENT) doc.removeEventListener(ev, onUserIntent, true);
+        dead = true; xDrop(); unguardCard(); if (bfcache) { win.removeEventListener('pageshow', onPageShow); win.removeEventListener('pagehide', onPageHide); } clearTokenTimers(); stopOrder(); if (typeof logoOff === 'function') logoOff(); if (typeof unTheme === 'function') { try { unTheme(); } catch (_) {} } unmountStore(); T.clearInterval(dirTimer); if (clockTimer) T.clearInterval(clockTimer); if (typeof unAuth === 'function') unAuth(); if (unView) unView(); if (view) view.destroy(); if (routing && typeof win.removeEventListener === 'function') win.removeEventListener('popstate', onPopReflect); if (win && typeof win.removeEventListener === 'function') win.removeEventListener('storage', onStorage); if (typeof doc.removeEventListener === 'function') for (const ev of USER_INTENT) doc.removeEventListener(ev, onUserIntent, true);
         doc.removeEventListener('click', onClick); doc.removeEventListener('input', onInput); doc.removeEventListener('keydown', onKey); doc.removeEventListener('visibilitychange', onVisible); if (app && typeof app.removeEventListener === 'function') app.removeEventListener('scroll', onRowScroll, true); nav.destroy();
       },
     };

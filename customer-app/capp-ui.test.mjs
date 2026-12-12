@@ -37,7 +37,7 @@ function boot(rid, extra = {}) {
   const html = readFileSync(join(HERE, 'index.html'), 'utf8').replace(/<script src="[^"]+"><\/script>/g, '').replace(/<link [^>]+>/g, '').replace('</head>', () => `<style>${css}</style></head>`);
   const dom = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
-  for (const f of ['capp-version.js', 'capp-menu.js', 'capp-cart.js', 'capp-serialize.js', 'capp-ui.js']) w.eval(readFileSync(join(HERE, f), 'utf8'));
+  for (const f of ['capp-version.js', 'capp-menu.js', 'capp-cart.js', 'capp-serialize.js', 'capp-clock.js', 'capp-ui.js']) w.eval(readFileSync(join(HERE, f), 'utf8'));
   const events = [];
   const ui = w.CappUI.mount(w.document, { envelope: extra.envelope || PROV[rid].envelope, config: { ...CONFIG[rid], ...(extra.config || {}) }, now: NOON, unavailable: extra.unavailable, onEvent: (n, d) => events.push([n, d]), ...(extra.mount || {}) });
   const q = (sel) => w.document.querySelector(sel); const qa = (sel) => [...w.document.querySelectorAll(sel)];
@@ -62,6 +62,32 @@ test('store: data-driven sections (name ?? id — the P1 data gap), one row per 
   const b = boot('x_pizza');
   assert.ok(b.text('.secflag') && b.text('.secflag').startsWith('Solo para Pickup'), 'the pickup-only flag from served data');
   assert.ok(b.qa('.secnote').some((n) => n.textContent === 'Solo viernes a domingo · para recoger'), 'the weekend + pickup note from served data');
+});
+
+// C-8 Part A (BUILD-capp-C8-r4 §3A, MK-1 frame 2e): the store header's closing fact reads `opts.serverNow()` (the shell's ONE server clock,
+// ms | null). Within 30 min of the closing «cierra 9:45 p.m.» becomes «Cierra en N min» in the same place; null ⇒ today's line;
+// ui.tickClock() re-renders the line in place when N changes (the shell calls it each visible minute)
+test('C8A-UI: the header\'s «Abierto · Cierra en N min» from opts.serverNow; null ⇒ «cierra 9:45 p.m.»; tickClock() moves it in place', () => {
+  const at = (h, m) => new Date(2026, 9, 20, h, m).getTime();
+  let sn = at(21, 25);
+  const b = boot('x_pizza', { mount: { now: () => new Date(at(21, 35)), serverNow: () => sn } });   // the device 10 min FAST: N is the server's
+  assert.ok(b.text('.facts').startsWith('Abierto · Cierra en 20 min'), `🔴 C8A-UI: ${b.text('.facts')}`);
+  assert.equal(b.q('.facts b.soon') && b.q('.facts b.soon').textContent, 'Cierra en 20 min', 'the --ink 600 face');
+  sn = at(21, 26); b.ui.tickClock();
+  assert.ok(b.text('.facts').startsWith('Abierto · Cierra en 19 min'), `🔴 tickClock() updates in place: ${b.text('.facts')}`);
+  sn = at(21, 14); b.ui.tickClock();
+  assert.ok(b.text('.facts').startsWith('Abierto · cierra 9:45 p.m.'), '🔴 31 min out ⇒ the clock time again');
+  const n = boot('x_pizza', { mount: { now: () => new Date(at(21, 25)), serverNow: () => null } });
+  assert.ok(n.text('.facts').startsWith('Abierto · cierra 9:45 p.m.'), '🔴 no server time ⇒ today\'s line');
+  // with the fee line's ⓘ (a delivery zone): the closing sits OUTSIDE the ⓘ's span — tickClock must re-render the WHOLE line
+  sn = at(21, 25);
+  const zb = boot('x_pizza', { config: { zoneKm: 7, feeFromCents: 4500 }, mount: { now: () => new Date(at(21, 35)), serverNow: () => sn } });
+  assert.ok(zb.q('.facts .infobtn'), 'premise: the fee line carries the ⓘ');
+  assert.ok(zb.text('.facts').startsWith('Abierto · Cierra en 20 min'), zb.text('.facts'));
+  sn = at(21, 26); zb.ui.tickClock();
+  assert.ok(zb.text('.facts').startsWith('Abierto · Cierra en 19 min'), `🔴 C8A-UI-IB: with the ⓘ, the closing still moves: ${zb.text('.facts')}`);
+  const none = boot('x_pizza', { mount: { now: () => new Date(at(21, 25)) } });
+  assert.ok(none.text('.facts').startsWith('Abierto · cierra 9:45 p.m.'), 'no serverNow option (every caller before C-8) ⇒ today\'s line');
 });
 
 test('store: "+" adds a plain instance, the pill counts in the restaurant\'s unit; "−" removes it', () => {
@@ -204,7 +230,7 @@ test('the 1,500-character limit: an add past it is REVERTED and the owner-approv
   d0.name = 'N'.repeat(1480);
   const html = readFileSync(join(HERE, 'index.html'), 'utf8').replace(/<script src="[^"]+"><\/script>/g, '').replace(/<link [^>]+>/g, '');
   const w = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true }).window;
-  for (const f of ['capp-version.js', 'capp-menu.js', 'capp-cart.js', 'capp-serialize.js', 'capp-ui.js']) w.eval(readFileSync(join(HERE, f), 'utf8'));
+  for (const f of ['capp-version.js', 'capp-menu.js', 'capp-cart.js', 'capp-serialize.js', 'capp-clock.js', 'capp-ui.js']) w.eval(readFileSync(join(HERE, f), 'utf8'));
   const ui = w.CappUI.mount(w.document, { envelope: env, config: CONFIG.x_pizza, now: NOON });
   const key = ui.menu.dishes.find((x) => x.name === d0.name).key;
   const other = ui.menu.dishes.find((x) => !x.launcher && !x.variantOf && x.key !== key).key;

@@ -26223,8 +26223,8 @@
   "slice": "perf-core",
   "label": "r3.3-F2: the fingerprint hashes non-canonical JSON",
   "file": "../customer-app/capp-checkout.js",
-  "from": "new TextEncoder().encode(canonicalJson({ ...envelope, menu: content }))",
-  "to": "new TextEncoder().encode(JSON.stringify({ ...envelope, menu: content }))",
+  "from": "new TextEncoder().encode(canonicalJson({ ...env, menu: content }))",
+  "to": "new TextEncoder().encode(JSON.stringify({ ...env, menu: content }))",
   "command": [
    "node",
    "--test",
@@ -34719,7 +34719,7 @@
   "slice": "promo",
   "label": "PLAN-capp-store-promo-feeinfo: Codex promo r2 P2-B reverted: the fee line is replaced wholesale (the focused ⓘ node is destroyed)",
   "file": "../customer-app/capp-ui.js",
-  "from": "      if (ib && nib && ib.parentElement && nib.parentElement) {",
+  "from": "      if (!whole && ib && nib && ib.parentElement && nib.parentElement) {",
   "to": "      if (false) {",
   "command": [
    "node",
@@ -35955,8 +35955,8 @@
   "slice": "sbs9",
   "label": "the desk card meta carries the closing time again (3 lines, a dangling «·») (D1)",
   "file": "../customer-app/capp-home.js",
-  "from": "${vm.desk ? '' : ` · cierra ${esc(closesText(r.cfg, now))}`}",
-  "to": " · cierra ${esc(closesText(r.cfg, now))}",
+  "from": "${vm.desk ? '' : ` · ${closeFact(r.cfg, now, vm.serverNow)}`}",
+  "to": " · ${closeFact(r.cfg, now, vm.serverNow)}",
   "command": [
    "node",
    "--test",
@@ -37020,8 +37020,8 @@
   "slice": "dish-stats",
   "label": "the menu fingerprint hashes dish_stats (a stats-only refresh reads as a CHANGED menu: a remount at checkout entry)",
   "file": "../customer-app/capp-checkout.js",
-  "from": "canonicalJson({ ...envelope, menu: content })",
-  "to": "canonicalJson(envelope)",
+  "from": "canonicalJson({ ...env, menu: content })",
+  "to": "canonicalJson(env)",
   "command": [
    "node",
    "--test",
@@ -38286,8 +38286,8 @@
   "slice": "c1b",
   "label": "a «Para vos» card keeps the home card meta (closing time + fee) — C1b-P2, 16b",
   "file": "../customer-app/capp-home.js",
-  "from": "<b>Abierto</b>${pv ? '' : `${vm.desk ? '' : ` · cierra",
-  "to": "<b>Abierto</b>${false ? '' : `${vm.desk ? '' : ` · cierra",
+  "from": "<b>Abierto</b>${pv ? '' : `${vm.desk ? '' : ` · ${closeFact",
+  "to": "<b>Abierto</b>${false ? '' : `${vm.desk ? '' : ` · ${closeFact",
   "command": [
    "node",
    "--test",
@@ -38373,8 +38373,8 @@
   "slice": "c1b",
   "label": "the 8839193d «Abierto» resolution reverted to the OFFERS parent (no «Para vos» hide, no again)",
   "file": "../customer-app/capp-home.js",
-  "from": "<b>Abierto</b>${pv ? '' : `${vm.desk ? '' : ` · cierra ${esc(closesText(r.cfg, now))}`}${fee ? ` · ${fee}` : ''}`}${again}</span>`",
-  "to": "<b>Abierto</b>${vm.desk ? '' : ` · cierra ${esc(closesText(r.cfg, now))}`}${fee ? ` · ${fee}` : ''}</span>`",
+  "from": "<b>Abierto</b>${pv ? '' : `${vm.desk ? '' : ` · ${closeFact(r.cfg, now, vm.serverNow)}`}${fee ? ` · ${fee}` : ''}`}${again}</span>`",
+  "to": "<b>Abierto</b>${vm.desk ? '' : ` · ${closeFact(r.cfg, now, vm.serverNow)}`}${fee ? ` · ${fee}` : ''}</span>`",
   "command": [
    "node",
    "--test",
@@ -38391,8 +38391,8 @@
   "slice": "c1b",
   "label": "the 8839193d «Abierto» resolution reverted to the PUSH parent (the desk shows «cierra»)",
   "file": "../customer-app/capp-home.js",
-  "from": "<b>Abierto</b>${pv ? '' : `${vm.desk ? '' : ` · cierra ${esc(closesText(r.cfg, now))}`}${fee ? ` · ${fee}` : ''}`}${again}</span>`",
-  "to": "<b>Abierto</b>${pv ? '' : ` · cierra ${esc(closesText(r.cfg, now))}${fee ? ` · ${fee}` : ''}`}${again}</span>`",
+  "from": "<b>Abierto</b>${pv ? '' : `${vm.desk ? '' : ` · ${closeFact(r.cfg, now, vm.serverNow)}`}${fee ? ` · ${fee}` : ''}`}${again}</span>`",
+  "to": "<b>Abierto</b>${pv ? '' : ` · ${closeFact(r.cfg, now, vm.serverNow)}${fee ? ` · ${fee}` : ''}`}${again}</span>`",
   "command": [
    "node",
    "--test",
@@ -56254,6 +56254,276 @@
   ],
   "kills_with": [
    "an infra name across a window edge"
+  ]
+ },
+ {
+  "id": "c8a-01",
+  "slice": "c8a",
+  "label": "clock: a response with Age > 0 (an HTTP cache replay) is sampled",
+  "file": "../customer-app/capp-clock.js",
+  "from": "if (Number.isFinite(r.age) && r.age > 0) return false;",
+  "to": "void 0;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-3",
+   "../customer-app/capp-clock.test.mjs"
+  ],
+  "kills_with": [
+   "Age 3: not taken"
+  ]
+ },
+ {
+  "id": "c8a-02",
+  "slice": "c8a",
+  "label": "clock: no RTT floor (a local cache hit is sampled)",
+  "file": "../customer-app/capp-clock.js",
+  "from": "rtt >= RTT_MIN_MS && ",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-3",
+   "../customer-app/capp-clock.test.mjs"
+  ],
+  "kills_with": [
+   "RTT 19 ms: not taken"
+  ]
+ },
+ {
+  "id": "c8a-03",
+  "slice": "c8a",
+  "label": "clock: the offset from the receive time, not the round trip's midpoint",
+  "file": "../customer-app/capp-clock.js",
+  "from": "off = { offset_ms: s - (Number(sent) + Number(recv)) / 2,",
+  "to": "off = { offset_ms: s - Number(recv),",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-2",
+   "../customer-app/capp-clock.test.mjs"
+  ],
+  "kills_with": [
+   "offset = server_now − (sent + recv) / 2"
+  ]
+ },
+ {
+  "id": "c8a-04",
+  "slice": "c8a",
+  "label": "clock: a device-clock change inside the document is not detected",
+  "file": "../customer-app/capp-clock.js",
+  "from": "if (base !== null && Math.abs(baseNow() - base) > JUMP_MS) { drop(); return null; }",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-5",
+   "../customer-app/capp-clock.test.mjs"
+  ],
+  "kills_with": [
+   "> 2 s ⇒ the offset is dropped"
+  ]
+ },
+ {
+  "id": "c8a-05",
+  "slice": "c8a",
+  "label": "clock: a persisted offset never expires",
+  "file": "../customer-app/capp-clock.js",
+  "from": "age <= VALID_MS",
+  "to": "age <= Infinity",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-4",
+   "../customer-app/capp-clock.test.mjs"
+  ],
+  "kills_with": [
+   "older than 24 h ⇒ not used"
+  ]
+ },
+ {
+  "id": "c8a-06",
+  "slice": "c8a",
+  "label": "soonMinutes: 30 min is not «soon» (strict bound)",
+  "file": "../customer-app/capp-clock.js",
+  "from": "return n <= SOON_MIN ? n : null;",
+  "to": "return n < SOON_MIN ? n : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-6",
+   "../customer-app/capp-clock.test.mjs"
+  ],
+  "kills_with": [
+   "30 min ⇒ «Cierra en 30 min»"
+  ]
+ },
+ {
+  "id": "c8a-07",
+  "slice": "c8a",
+  "label": "soonMinutes: minutes rounded down",
+  "file": "../customer-app/capp-clock.js",
+  "from": "const n = Math.ceil((close - ms) / 60000);",
+  "to": "const n = Math.floor((close - ms) / 60000);",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-6",
+   "../customer-app/capp-clock.test.mjs"
+  ],
+  "kills_with": [
+   "30 min 1 s rounds UP to 31"
+  ]
+ },
+ {
+  "id": "c8a-08",
+  "slice": "c8a",
+  "label": "menuFingerprint: the envelope's server_now counts as content",
+  "file": "../customer-app/capp-checkout.js",
+  "from": "const { server_now: _now, ...env } = envelope;",
+  "to": "const env = envelope;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-FP",
+   "../customer-app/capp-perf-core.test.mjs"
+  ],
+  "kills_with": [
+   "C8A-FP: server_now is not content"
+  ]
+ },
+ {
+  "id": "c8a-09",
+  "slice": "c8a",
+  "label": "boot: the clock read may come from the HTTP cache",
+  "file": "../customer-app/capp-boot.js",
+  "from": "const res = await fetchFn(href, { method: 'GET', cache: 'no-store' });",
+  "to": "const res = await fetchFn(href, { method: 'GET' });",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-BOOT",
+   "../customer-app/capp-boot.test.mjs"
+  ],
+  "kills_with": [
+   "unconditional (no If-None-Match), no-store"
+  ]
+ },
+ {
+  "id": "c8a-10",
+  "slice": "c8a",
+  "label": "shell: a clock read even with a valid offset",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (!srv || clockBusy || dead || srv.valid()) return;",
+  "to": "if (!srv || clockBusy || dead) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-S4",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "a valid persisted offset ⇒ no clock read"
+  ]
+ },
+ {
+  "id": "c8a-11",
+  "slice": "c8a",
+  "label": "shell: the minute tick paints while hidden",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (dead || !srv || doc.visibilityState === 'hidden') return;",
+  "to": "if (dead || !srv) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-S5",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "hidden ⇒ the minute tick paints nothing"
+  ]
+ },
+ {
+  "id": "c8a-12",
+  "slice": "c8a",
+  "label": "ui: tickClock keeps the ⓘ span path (the closing is not re-rendered)",
+  "file": "../customer-app/capp-ui.js",
+  "from": "if (f) patchFacts(f, true);",
+  "to": "if (f) patchFacts(f);",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-UI",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "C8A-UI-IB: with the ⓘ, the closing still moves"
+  ]
+ },
+ {
+  "id": "c8a-13",
+  "slice": "c8a",
+  "label": "home: the card's N from the device clock",
+  "file": "../customer-app/capp-home.js",
+  "from": "const n = sn == null ? null : clockMod().soonMinutes(cfg && cfg.hours, sn);",
+  "to": "const n = sn == null ? null : clockMod().soonMinutes(cfg && cfg.hours, now.getTime());",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-S1",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C8A-S1: the server clock's N"
+  ]
+ },
+ {
+  "id": "c8a-14",
+  "slice": "c8a",
+  "label": "shell: a resume does not recompute N",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "{ clockTick(); clockRead(); repay(S.order);",
+  "to": "{ clockRead(); repay(S.order);",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-S5b",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C8A-S5b: the store header on resume"
+  ]
+ },
+ {
+  "id": "c8a-15",
+  "slice": "c8a",
+  "label": "ui: the header's N from the device clock",
+  "file": "../customer-app/capp-ui.js",
+  "from": "const n = sn == null ? null : clockMod().soonMinutes(cfg.hours, sn);",
+  "to": "const n = sn == null ? null : clockMod().soonMinutes(cfg.hours, now().getTime());",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-UI",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "🔴 C8A-UI:"
   ]
  }
 ]

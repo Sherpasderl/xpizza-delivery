@@ -337,6 +337,7 @@ footer.rail-foot{color:var(--pg-muted);font-size:.8rem;padding:0 0 40px}
 .kicker{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
 .facts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:13.5px;color:var(--mute)}
 .facts strong{color:var(--ink)}
+.facts .soon{color:var(--ink);font-weight:600}   /* C-8 Part A: «Cierra en N min» (MK-1 2e: --ink at 600; the card's .rcard .meta b is the same face) */
 .facts span{display:inline-flex;align-items:center;gap:6px}
 .facts .full{flex-basis:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
 .infobtn{width:32px;height:32px;margin:-8px 0;border:0;background:transparent;color:var(--mute);display:inline-flex;align-items:center;justify-content:center;padding:0}

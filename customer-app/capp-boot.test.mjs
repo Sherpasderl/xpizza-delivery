@@ -108,6 +108,29 @@ test('V1-BOOT: booted from the REAL manifest runtime, fetchDirectory requests th
   assert.equal(r.status, 200, '🔴 V1-BOOT: the real runtime cannot reach the directory (status 0: Inicio shows «No pudimos cargar los restaurantes»)');
   assert.deepEqual(calls, [`${RT0.functions_base}/getRestaurantDirectory`], 'ONE request, to the deployed function');
 });
+// C-8 Part A (advisor 12-11): fetchClock = the clock's OWN read of the directory — the same URL, UNCONDITIONAL (no If-None-Match: a 304
+// has no body, so no clock), cache 'no-store' (never the HTTP cache), the response's Age header passed up (a cache replay is refused by
+// the clock); the body as served. No endpoint ⇒ no request. The REAL directory 200 (fixtures/s7a2, 5f D-9) carries server_now
+test('C8A-BOOT: fetchClock — the directory URL, unconditional, no-store; { status, body, age }; no endpoint ⇒ { status: 0 } and no request', async () => {
+  const DIR = JSON.parse(readFileSync(join(HERE, 'fixtures/s7a2/directory.json'), 'utf8')).scenarios.complete;
+  const calls = [];
+  const hdr = (m) => ({ get: (h) => { const k = Object.keys(m).find((x) => x.toLowerCase() === String(h).toLowerCase()); return k ? m[k] : null; } });
+  const b = capture(); Boot.boot({}, { runtime: RT({ directory_endpoint: 'dirX' }), CappShellUI: b.CappShellUI, CappSignupApi,
+    fetch: async (u, init) => { calls.push([u, init]); return { status: 200, headers: hdr({ ...DIR.headers, ...(calls.length === 2 ? { Age: '7' } : {}) }), json: async () => DIR.body }; } });
+  assert.equal(typeof b.c.opts.fetchClock, 'function', '🔴 C8A-BOOT: the shell is handed fetchClock');
+  const r = await b.c.opts.fetchClock();
+  assert.equal(calls[0][0], `${RT0.functions_base}/dirX`, 'the directory endpoint');
+  assert.deepEqual(calls[0][1], { method: 'GET', cache: 'no-store' }, '🔴 unconditional (no If-None-Match), no-store');
+  assert.deepEqual(r, { status: 200, body: DIR.body, age: null }, 'the served body (server_now in it), no Age');
+  assert.equal(r.body.server_now, DIR.body.server_now);
+  assert.equal((await b.c.opts.fetchClock()).age, 7, '🔴 the Age header, as a number');
+  const f = capture(); Boot.boot({}, { runtime: RT({ directory_endpoint: 'dirX' }), CappShellUI: f.CappShellUI, CappSignupApi, fetch: async () => { throw new Error('offline'); } });
+  assert.deepEqual(await f.c.opts.fetchClock(), { status: 0 }, 'a network failure ⇒ status 0');
+  const j = capture(); Boot.boot({}, { runtime: RT({ directory_endpoint: 'dirX' }), CappShellUI: j.CappShellUI, CappSignupApi, fetch: async () => res(304) });
+  assert.deepEqual(await j.c.opts.fetchClock(), { status: 304 }, 'a non-200 ⇒ its status, no body');
+  const a = capture(); const n0 = calls.length; Boot.boot({}, { runtime: RT({ directory_endpoint: undefined }), CappShellUI: a.CappShellUI, CappSignupApi, fetch: async (u) => { calls.push([u]); return res(200, {}); } });
+  assert.deepEqual(await a.c.opts.fetchClock(), { status: 0 }); assert.equal(calls.length, n0, 'no endpoint ⇒ no request');
+});
 test('N2: fetchDirectory — no endpoint configured ⇒ { status: 0 } with NO request (the drawn directory failure); configured ⇒ its URL', async () => {
   const calls = [];
   const a = capture(); Boot.boot({}, { runtime: RT({ directory_endpoint: undefined }), CappShellUI: a.CappShellUI, CappSignupApi, fetch: async (u) => { calls.push(u); return res(200, {}); } });   // V-1: the real runtime now carries it — the defensive path, by hand

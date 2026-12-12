@@ -114,6 +114,16 @@ test('r3.3-F2: menuFingerprint is stable over key order, changes with content, a
   assert.notDeepStrictEqual(adaptMenu(ENV), adaptMenu(clone(ENV)), 'premise (Codex r2 New-2): two adaptations of identical input are not deep-equal');
   await assert.rejects(menuFingerprint({ rid: 'x' }), /no menu/);
 });
+// C-8 Part A (BUILD-capp-C8-r4 §3A «Content identity» + advisor 12-11 (1)): getPublicMenu's 200 ENVELOPE now carries `server_now` (D-9,
+// 5f 2560383bc: `menu: menu.body, server_now: Date.now()` — top level, beside `menu`, outside menu.etag). It is transport time, not
+// content: an envelope that differs ONLY in server_now is the SAME menu (no «menu changed» mid-visit); no key ⇒ the bytes as before
+test('C8A-FP: menuFingerprint leaves the envelope\'s server_now out — a clock-only difference is the same menu; absent ⇒ today\'s fingerprint', async () => {
+  const a = await menuFingerprint(ENV);
+  assert.ok(!('server_now' in ENV), 'premise: the base envelope (before D-9) has no server_now');
+  assert.equal(await menuFingerprint({ ...clone(ENV), server_now: 1792526400000 }), a, '🔴 C8A-FP: server_now is not content');
+  assert.equal(await menuFingerprint({ ...clone(ENV), server_now: 1792526460000 }), a, '🔴 C8A-FP: another instant, the same menu');
+  assert.notEqual(await menuFingerprint({ ...withDishPrice(ENV, dish.key, dish.price + 1), server_now: 1792526400000 }), a, 'a real change still shows');
+});
 
 // ── r3.3-F2: the MenuCache `presentation` state ──
 function rig(now0) {
