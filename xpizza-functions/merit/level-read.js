@@ -25,8 +25,8 @@ const reply = (status, body) => ({ status, body });
 const daysInMonth = (iso) => new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), 0)).getUTCDate();
 const MONTH_RE = /^\d{4}-\d{2}$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-/* eligible(onboardedAt, month): the branch was on the platform for the WHOLE month */
-const eligible = (onb, month) => typeof onb === 'string' && DAY_RE.test(onb) && typeof month === 'string' && MONTH_RE.test(month) && onb <= `${month}-01`;
+/* onboardedWholeMonth(onboardedAt, month): the branch was on the platform for the WHOLE month */
+const onboardedWholeMonth = (onb, month) => typeof onb === 'string' && DAY_RE.test(onb) && typeof month === 'string' && MONTH_RE.test(month) && onb <= `${month}-01`;
 /* the 1st after the first FULL calendar month from onboarded_at */
 const firstFullMonthAfter = (onb) => (onb.slice(8) === '01' ? nextMonthStart(onb) : nextMonthStart(nextMonthStart(onb)));
 
@@ -34,7 +34,7 @@ const firstFullMonthAfter = (onb) => (onb.slice(8) === '01' ? nextMonthStart(onb
 function publishedLevel(doc, onb, today) {
   const twoBack = prevMonthStart(prevMonthStart(today)).slice(0, 7);
   const d = doc && typeof doc === 'object' ? doc : {};
-  const ok = LEVELS.includes(d.level) && eligible(onb, d.month) && d.month >= twoBack && d.month < today.slice(0, 7);
+  const ok = LEVELS.includes(d.level) && onboardedWholeMonth(onb, d.month) && d.month >= twoBack && d.month < today.slice(0, 7);
   if (ok) return { current: d.level, computed_from_month: d.month, first_compute_date: null };
   if (typeof onb !== 'string' || !DAY_RE.test(onb)) return { current: null, computed_from_month: null, first_compute_date: null };
   const first = firstFullMonthAfter(onb);
@@ -97,4 +97,4 @@ async function getMerchantLevelCore({ rtdb, authorize, now = () => Date.now(), l
   }
 }
 
-module.exports = { getMerchantLevelCore, publishedLevel, eligible, freeWeekEntitlement };
+module.exports = { getMerchantLevelCore, publishedLevel, onboardedWholeMonth, freeWeekEntitlement };

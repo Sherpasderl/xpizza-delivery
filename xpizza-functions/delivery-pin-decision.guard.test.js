@@ -60,10 +60,12 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
     // proofs/rules-asm18-5f.json; the narrow files equal tools/f2-narrow-rules.js --write. The asm18-3a blobs (f205b839 / acf9f811 /
     // b868d509) and 5f's LANE blobs (09685d35 / 4abb2a51 / ef52ddd6) are retired.
     // REPLACED (3a merit group, M1 rewards r4 §1): the asm18 blob 190391d6 + ONLY the merit_rewards node (dispatcher read, .write false)
-    // (proof: D4c-grill/NOTE-merit-rewards-rules-pin.diff); the narrow files are unchanged; 2e re-proves at compose.
+    // (proof: D4c-grill/NOTE-merit-rewards-rules-pin.diff); 2e re-proves at compose.
+    // REPLACED (3a merit group slot, M0–M2): the narrow files are NOT unchanged — tools/f2-narrow-rules.js --write of the pinned canonical
+    // d39e6171 adds ONLY the same merit_rewards node to each (proof: D4c-grill/NOTE-merit-rewards-narrow-pin.diff; tools/f2-narrow-rules.test.js).
     'xpizza-reference/database.rules.json': 'd39e6171fb2f6b6190f91ef6feceb2eb73456fd1',
-    'xpizza-reference/f2-narrow/N-full.rules.json': '442bb543cdfdd5751edbe0ad1f7596b013ee81dc',
-    'xpizza-reference/f2-narrow/N-human.rules.json': '8cb943306f55564f2112ecad8efed8afa4d7ede2',
+    'xpizza-reference/f2-narrow/N-full.rules.json': 'a29efdc205f8f6386d4302afb9a6f42ba4e294bf',
+    'xpizza-reference/f2-narrow/N-human.rules.json': 'e3215b4b898bac4cddcfdeeb8f08b5fcb2c9b8a7',
   };
   for (const f of ['xpizza-reference/database.rules.json', 'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']) {
     const base = cp.execFileSync('git', ['show', `${BASE}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });

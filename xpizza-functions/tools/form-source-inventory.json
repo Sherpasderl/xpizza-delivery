@@ -319,6 +319,8 @@
     "xpizza-functions/ledger/anuncio-decision.test.js",
     "xpizza-functions/ledger/anuncio-producer.test.js",
     "xpizza-functions/ledger/anuncio-publication.test.js",
+    "xpizza-functions/ledger/anuncio-retention.test.js",
+    "xpizza-functions/ledger/anuncio-seal.test.js",
     "xpizza-functions/ledger/ops.test.js",
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
@@ -591,6 +593,7 @@
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
+    "xpizza-functions/tools/payout-anuncio-core.test.js",
     "xpizza-functions/tools/registry-writers.test.js",
     "xpizza-functions/tools/sdk-config-check.test.js",
     "xpizza-functions/tools/sdk-config-set.test.js",
@@ -865,6 +868,8 @@
     "xpizza-functions/ledger/anuncio-decision.test.js",
     "xpizza-functions/ledger/anuncio-producer.test.js",
     "xpizza-functions/ledger/anuncio-publication.test.js",
+    "xpizza-functions/ledger/anuncio-retention.test.js",
+    "xpizza-functions/ledger/anuncio-seal.test.js",
     "xpizza-functions/ledger/ops.test.js",
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
@@ -1112,6 +1117,7 @@
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
+    "xpizza-functions/tools/payout-anuncio-core.test.js",
     "xpizza-functions/tools/registry-writers.test.js",
     "xpizza-functions/tools/sdk-config-check.test.js",
     "xpizza-functions/tools/sdk-config-set.test.js",
@@ -1463,6 +1469,8 @@
     "xpizza-functions/ledger/anuncio-decision.test.js",
     "xpizza-functions/ledger/anuncio-producer.test.js",
     "xpizza-functions/ledger/anuncio-publication.test.js",
+    "xpizza-functions/ledger/anuncio-retention.test.js",
+    "xpizza-functions/ledger/anuncio-seal.test.js",
     "xpizza-functions/ledger/ops.test.js",
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
@@ -1731,6 +1739,7 @@
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
+    "xpizza-functions/tools/payout-anuncio-core.test.js",
     "xpizza-functions/tools/sdk-config-check.test.js",
     "xpizza-functions/tools/sdk-config-set.test.js",
     "xpizza-functions/tools/verify-first-group.test.js",
@@ -2006,6 +2015,8 @@
     "xpizza-functions/ledger/anuncio-decision.test.js",
     "xpizza-functions/ledger/anuncio-producer.test.js",
     "xpizza-functions/ledger/anuncio-publication.test.js",
+    "xpizza-functions/ledger/anuncio-retention.test.js",
+    "xpizza-functions/ledger/anuncio-seal.test.js",
     "xpizza-functions/ledger/ops.test.js",
     "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
@@ -2255,6 +2266,7 @@
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
+    "xpizza-functions/tools/payout-anuncio-core.test.js",
     "xpizza-functions/tools/sdk-config-check.test.js",
     "xpizza-functions/tools/sdk-config-set.test.js",
     "xpizza-functions/tools/verify-first-group.test.js",
@@ -2614,6 +2626,8 @@
     "xpizza-functions/ledger/anuncio-decision.test.js",
     "xpizza-functions/ledger/anuncio-producer.test.js",
     "xpizza-functions/ledger/anuncio-publication.test.js",
+    "xpizza-functions/ledger/anuncio-retention.test.js",
+    "xpizza-functions/ledger/anuncio-seal.test.js",
     "xpizza-functions/ledger/evidence.test.js",
     "xpizza-functions/ledger/ops.test.js",
     "xpizza-functions/ledger/seal-core.test.js",
@@ -2638,6 +2652,7 @@
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js",
     "xpizza-functions/tools/emulator-ports.guard.test.js",
+    "xpizza-functions/tools/payout-anuncio-core.test.js",
     "xpizza-functions/tracking/driver-orders.guard.test.js",
     "xpizza-functions/tracking/stacked-pickup-pointer-parity.test.js",
     "xpizza-portal/disputa-api.test.mjs",
@@ -2668,12 +2683,15 @@
     "xpizza-functions/ledger/anuncio-decision.test.js",
     "xpizza-functions/ledger/anuncio-producer.test.js",
     "xpizza-functions/ledger/anuncio-publication.test.js",
+    "xpizza-functions/ledger/anuncio-retention.test.js",
+    "xpizza-functions/ledger/anuncio-seal.test.js",
     "xpizza-functions/payouts/dispute.test.js",
     "xpizza-functions/payouts/pagos-reads.test.js",
     "xpizza-functions/payouts/pay.test.js",
     "xpizza-functions/test/payouts-fiscal-rules.emulator.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js",
+    "xpizza-functions/tools/payout-anuncio-core.test.js",
     "xpizza-portal/disputa-api.test.mjs",
     "xpizza-portal/disputa-logic.test.mjs",
     "xpizza-portal/disputas-view.test.mjs",
@@ -2952,6 +2970,7 @@
   "xpizza-functions/tools/migrate-catalog-display.js",
   "xpizza-functions/tools/migrate-menu-structure.js",
   "xpizza-functions/tools/migrations/gen-menu-structure-2026-10-26.js",
+  "xpizza-functions/tools/payout-anuncio-core.js",
   "xpizza-functions/tools/platform-pending.js",
   "xpizza-functions/tools/post-asm11-layers.js",
   "xpizza-functions/tools/pp-module-inverse.js",
@@ -3560,6 +3579,8 @@
   "ledger/alloc-lines.js",
   "ledger/alloc-snapshot.js",
   "ledger/anuncio-decision.js",
+  "ledger/anuncio-function.js",
+  "ledger/anuncio-paths.js",
   "ledger/anuncio-producer.js",
   "ledger/anuncio-publication.js",
   "ledger/bundle-verify.js",
@@ -3588,6 +3609,7 @@
   "manual-resolve.js",
   "marketing/anuncio-core.js",
   "marketing/anuncio-model.js",
+  "marketing/anuncio-retention.js",
   "marketing/audience-core.js",
   "marketing/audience-place.js",
   "marketing/audience-read.js",
@@ -8897,6 +8919,7 @@
     "xpizza-functions/intl-intake-wire-sync.test.js",
     "xpizza-functions/json-parse-log.test.js",
     "xpizza-functions/ledger-writes.guard.test.js",
+    "xpizza-functions/ledger/anuncio-producer.test.js",
     "xpizza-functions/materialize-hub.test.js",
     "xpizza-functions/merchant-no-money.guard.test.js",
     "xpizza-functions/merit/merit-release.guard.test.js",
@@ -8967,15 +8990,21 @@
    "pins": [],
    "lifts": []
   },
+  "ledger/anuncio-function.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "ledger/anuncio-paths.js": {
+   "pins": [],
+   "lifts": []
+  },
   "ledger/anuncio-producer.js": {
    "pins": [],
    "lifts": []
   },
   "ledger/anuncio-publication.js": {
    "pins": [],
-   "lifts": [
-    "xpizza-functions/ledger-writes.guard.test.js"
-   ]
+   "lifts": []
   },
   "ledger/bundle-verify.js": {
    "pins": [],
@@ -8993,9 +9022,7 @@
   },
   "ledger/chain-range.js": {
    "pins": [],
-   "lifts": [
-    "xpizza-functions/ledger-writes.guard.test.js"
-   ]
+   "lifts": []
   },
   "ledger/commission-rate.js": {
    "pins": [],
@@ -9097,6 +9124,10 @@
    "lifts": []
   },
   "marketing/anuncio-model.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "marketing/anuncio-retention.js": {
    "pins": [],
    "lifts": []
   },

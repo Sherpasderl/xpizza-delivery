@@ -29,7 +29,8 @@ const isTest = (rel) => /\.test\.m?js$|(^|\/)test\/|\.guard\.test\.js$|tools\/mu
 for (const key of ['merit/current', 'merit/run_lease', 'LEASE_PATH', 'merit_rewards']) {
   const sites = FILES.filter(([rel, src]) => src.includes(key) && !isTest(rel) && rel !== 'xpizza-functions/database.rules.json').map(([rel]) => rel).sort();   // not the gitignored sync:rules copy of the canonical rules
   const allowed = key === 'merit/current' ? ['xpizza-functions/merit/level-read.js', 'xpizza-functions/merit/nightly.js']
-    : key === 'merit_rewards' ? ['xpizza-functions/merit/nightly.js', 'xpizza-functions/merit/rewards-serve.js', 'xpizza-functions/merit/rewards.js', 'xpizza-reference/database.rules.json']   // r4 §1: the nightly writes it; rewards.js documents its shape; rewards-serve only READS it (the directory, §4); the rules grant Central's read, no client write (test:merit-rules)
+    : key === 'merit_rewards' ? ['xpizza-functions/merit/nightly.js', 'xpizza-functions/merit/rewards-serve.js', 'xpizza-functions/merit/rewards.js', 'xpizza-reference/database.rules.json',
+      'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']   // + the two GENERATED narrow copies of the canonical rules (tools/f2-narrow-rules.js; .write false); r4 §1: the nightly writes it; rewards.js documents its shape; rewards-serve only READS it (the directory, §4); the rules grant Central's read, no client write (test:merit-rules)
     : ['xpizza-functions/merit/nightly.js'];
   assert.deepStrictEqual(sites, allowed, `🔴 MR-ONE-WRITER: ${key} is named outside its owners: ${sites.join(', ')}`);
 }
