@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { getAnuncioWeeksRaw, anuncioBookRaw, anuncioCancelRaw, getMarketingRaw } from './api.js';
 import { s4Snapshot } from './real-backend.mjs';
 
-export const FW_REF = 'f4423aad5';   // 3a merit group M0–M2 FINAL (Codex #829)
+export const FW_REF = 'c11865388';   // 3a merit group FINAL with the fence out of the rid keyspace (Codex #847; was f4423aad5, #829)
 export const rq = s4Snapshot(FW_REF);
 export const AM = rq('./marketing/anuncio-model');
 export const A = rq('./marketing/anuncio-core');
@@ -19,7 +19,7 @@ export const W1 = 'W2026-12-07'; export const W2 = 'W2026-12-14';
 export const RID = 'tb_sur';
 let MERIT = null;
 async function meritDoc() {
-  if (!MERIT) { const w = await SEED.world(); await SEED.nightly(w, SEED.hn(2026, 12, 2, 5, 30)); MERIT = JSON.parse(JSON.stringify(w.rtdb.get(`merit/current/${SEED.RID}`))); }
+  if (!MERIT) { const w = await SEED.world(); await SEED.nightly(w, SEED.hn(2026, 12, 2, 5, 30)); MERIT = JSON.parse(JSON.stringify(w.rtdb.get(`merit/current/by_rid/${SEED.RID}`))); }
   return MERIT;
 }
 // 3a's freeWorld (anuncio-free-week.test.js), the same real writers: an eligible tb_sur with the real nightly's Cumbre doc + the config
@@ -28,7 +28,7 @@ export async function freeWorld({ doc = true } = {}) {
   await rated(db, RID, '2026-11-20', Array(11).fill(5)); await produce(db, RID, at('2026-11-21', 4.5));
   await rated(db, 'zt_uno', '2026-11-20', Array(11).fill(5)); await produce(db, 'zt_uno', at('2026-11-21', 4.5));
   db.set(`restaurants/${RID}/identity/onboarded_at`, '2026-10-01');
-  if (doc) { const d = await meritDoc(); assert.equal(d.level, 'cumbre', 'premise: the nightly published Cumbre'); db.set(`merit/current/${RID}`, d); }
+  if (doc) { const d = await meritDoc(); assert.equal(d.level, 'cumbre', 'premise: the nightly published Cumbre'); db.set(`merit/current/by_rid/${RID}`, d); }
   db.set('platform_admins/uAdmin', true);
   const cfg = SEED.APPROVED;
   const r = await setMeritConfigCore({ db, verifyIdToken: async () => ({ uid: 'uAdmin' }) },
