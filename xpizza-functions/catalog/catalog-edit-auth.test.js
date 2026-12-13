@@ -22,7 +22,7 @@ const BASE = { 'brands/x_pizza': legacyBrand('x_pizza'), 'brands/la_musa': legac
 function stubDb(present, { throwOn = null } = {}) {
   const reads = [];
   const vals = { ...BASE };
-  for (const p of present) vals[p] = vals[p] || true;
+  for (const p of present) { if (Array.isArray(p)) vals[p[0]] = p[1]; else vals[p] = vals[p] || true; }   // a path, or [path, value]
   return {
     reads,
     ref: (path) => ({
@@ -38,26 +38,35 @@ function stubDb(present, { throwOn = null } = {}) {
 const DISPATCHER = 'dispatchers/u_disp';
 const STAFF = 'restaurants/la_musa/kitchen_staff/u_staff';
 const OWNER = 'brand_members/x_pizza/owners/u_owner';
+const OWNER_LM = 'brand_members/la_musa/owners/u_owner_lm';
+// a manager of la_musa holding the per-manager menu permission («Puede editar el menú y los precios»)
+const MENU_MGR = ['brand_members/la_musa/managers/la_musa/u_mgr', ['brand_members/la_musa/manager_perms/u_mgr', { can_edit_menu: true }]];
 const verifierFor = (decoded) => async () => decoded;
 
 (async () => {
-  // ── (1) THE TWO WAYS IN ──────────────────────────────────────────────────────────────────────
+  // ── (1) THE TWO WAYS IN (G7a A1, owner 2026-12-12 P2-13 = A: ONE rule for every restaurant) ────────────────────
+  // the restaurant's OWNER, and a manager the owner gave the menu permission. A Sherpa dispatcher and the restaurant's
+  // kitchen staff — the two ways in before — hold no catalog capability any more, at either brand.
   {
-    const r = await authorizeCatalogEdit({ db: stubDb([DISPATCHER]), verifyIdToken: verifierFor({ uid: 'u_disp', email: 'd@x.hn' }) }, reqWith('Bearer tok'), 'x_pizza');
-    assert.deepStrictEqual([r.ok, r.uid, r.role], [true, 'u_disp', 'dispatcher'], 'a global dispatcher may edit either brand');
-    const r2 = await authorizeCatalogEdit({ db: stubDb([DISPATCHER]), verifyIdToken: verifierFor({ uid: 'u_disp' }) }, reqWith('Bearer tok'), 'la_musa');
-    assert.strictEqual(r2.ok, true, 'on both brands');
-  }
-  {
-    const db = stubDb([STAFF]);
-    const r = await authorizeCatalogEdit({ db, verifyIdToken: verifierFor({ uid: 'u_staff' }) }, reqWith('Bearer tok'), 'la_musa');
-    assert.deepStrictEqual([r.ok, r.uid, r.role], [true, 'u_staff', 'staff'], 'own-restaurant kitchen staff may edit THEIR brand');
+    const r = await authorizeCatalogEdit({ db: stubDb([OWNER_LM]), verifyIdToken: verifierFor({ uid: 'u_owner_lm', email: 'o@lm.hn' }) }, reqWith('Bearer tok'), 'la_musa');
+    assert.deepStrictEqual([r.ok, r.uid, r.role, r.caps.includes('catalog.publish')], [true, 'u_owner_lm', 'owner', true], 'the owner edits and publishes');
+    const m = await authorizeCatalogEdit({ db: stubDb(MENU_MGR), verifyIdToken: verifierFor({ uid: 'u_mgr' }) }, reqWith('Bearer tok'), 'la_musa');
+    assert.deepStrictEqual([m.ok, m.role, m.caps.includes('catalog.edit'), m.caps.includes('catalog.request_publish'), m.caps.includes('catalog.publish')], [true, 'manager', true, true, false], 'a manager with the menu permission edits and sends to the owner — never publishes');
     // ...and only theirs. Membership is per-restaurant; the same uid on another brand is a stranger.
-    const other = await authorizeCatalogEdit({ db: stubDb([STAFF]), verifyIdToken: verifierFor({ uid: 'u_staff' }) }, reqWith('Bearer tok'), 'x_pizza');
-    assert.strictEqual(other.ok, false, 'la_musa staff must NOT be able to edit x_pizza');
-    assert.strictEqual(other.status, 403, 'and that is a 403, not a 401');
+    for (const [db, uid] of [[stubDb([OWNER_LM]), 'u_owner_lm'], [stubDb(MENU_MGR), 'u_mgr']]) {
+      const other = await authorizeCatalogEdit({ db, verifyIdToken: verifierFor({ uid }) }, reqWith('Bearer tok'), 'x_pizza');
+      assert.deepStrictEqual([other.ok, other.status], [false, 403], `${uid} of la_musa must NOT be able to edit x_pizza — a 403, not a 401`);
+    }
   }
-  ok('the two ways in: a global dispatcher (either brand) and own-restaurant kitchen staff (their brand only)');
+  {
+    for (const rid of ['x_pizza', 'la_musa']) {
+      const d = await authorizeCatalogEdit({ db: stubDb([DISPATCHER]), verifyIdToken: verifierFor({ uid: 'u_disp', email: 'd@x.hn' }) }, reqWith('Bearer tok'), rid);
+      assert.deepStrictEqual([d.ok, d.status, d.error], [false, 403, 'not_authorized'], `🔴 a Sherpa dispatcher is refused at ${rid}`);
+    }
+    const st = await authorizeCatalogEdit({ db: stubDb([STAFF]), verifyIdToken: verifierFor({ uid: 'u_staff' }) }, reqWith('Bearer tok'), 'la_musa');
+    assert.deepStrictEqual([st.ok, st.status, st.error], [false, 403, 'not_authorized'], '🔴 kitchen staff are refused at their own restaurant');
+  }
+  ok('the two ways in: the owner (edits + publishes) and a manager with the menu permission (edits + sends to the owner), each at their own restaurant only; a dispatcher and kitchen staff are refused');
 
   // ── (1b) THE OWNER TIER — a level ABOVE dispatcher, and it must not collapse into one ─────────
   // Only an owner may acknowledge that a menu edit changes the SAR factura. That acknowledgement is
@@ -70,9 +79,9 @@ const verifierFor = (decoded) => async () => decoded;
     // owner check ever read the dispatchers node — or fell back to it — every dispatcher would silently
     // gain fiscal authority and the gate would be decorative.
     const d = await authorizeCatalogEdit({ db: stubDb([DISPATCHER]), verifyIdToken: verifierFor({ uid: 'u_disp' }) }, reqWith('Bearer tok'), 'x_pizza');
-    assert.deepStrictEqual([d.ok, d.role], [true, 'dispatcher'], 'a dispatcher is NOT promoted to owner');
-    const st = await authorizeCatalogEdit({ db: stubDb([STAFF]), verifyIdToken: verifierFor({ uid: 'u_staff' }) }, reqWith('Bearer tok'), 'la_musa');
-    assert.strictEqual(st.role, 'staff', 'and kitchen staff are not either');
+    assert.deepStrictEqual([d.ok, d.role], [false, undefined], 'a dispatcher is NOT promoted to owner (he is not admitted at all)');
+    const mg = await authorizeCatalogEdit({ db: stubDb(MENU_MGR), verifyIdToken: verifierFor({ uid: 'u_mgr' }) }, reqWith('Bearer tok'), 'la_musa');
+    assert.deepStrictEqual([mg.role, mg.caps.includes('catalog.fiscal_ack')], ['manager', false], 'and a permitted manager is not either');
 
     // OWNERSHIP IS PER-RESTAURANT: the x_pizza owner is not the la_musa owner. A global tier would let
     // one merchant's owner acknowledge another merchant's fiscal document.
@@ -109,8 +118,9 @@ const verifierFor = (decoded) => async () => decoded;
 
   // ── (2) THE CUSTOMER CLAIM — rejected BEFORE any membership lookup ───────────────────────────
   {
-    const db = stubDb([DISPATCHER, STAFF]);   // deliberately: this uid WOULD pass membership
-    const r = await authorizeCatalogEdit({ db, verifyIdToken: verifierFor({ uid: 'u_disp', customer: true }) }, reqWith('Bearer tok'), 'x_pizza');
+    const db = stubDb([OWNER]);   // deliberately: this uid WOULD pass membership
+    assert.strictEqual((await authorizeCatalogEdit({ db: stubDb([OWNER]), verifyIdToken: verifierFor({ uid: 'u_owner' }) }, reqWith('Bearer tok'), 'x_pizza')).ok, true, 'premise — without the claim this uid is admitted');
+    const r = await authorizeCatalogEdit({ db, verifyIdToken: verifierFor({ uid: 'u_owner', customer: true }) }, reqWith('Bearer tok'), 'x_pizza');
     assert.strictEqual(r.ok, false, 'a customer-claim token must never reach the edit path');
     assert.strictEqual(r.status, 403, 'as a 403');
     // PLACEMENT: the rejection must come before the reads. A customer token must not even be able to
@@ -120,8 +130,8 @@ const verifierFor = (decoded) => async () => decoded;
   }
   {
     // PLAN-portal-membership r3 §3.1: a HANDHELD device token is refused the same way (this check was missing)
-    const db = stubDb([DISPATCHER, STAFF]);
-    const r = await authorizeCatalogEdit({ db, verifyIdToken: verifierFor({ uid: 'u_disp', handheld: true, rid: 'x_pizza' }) }, reqWith('Bearer tok'), 'x_pizza');
+    const db = stubDb([OWNER]);
+    const r = await authorizeCatalogEdit({ db, verifyIdToken: verifierFor({ uid: 'u_owner', handheld: true, rid: 'x_pizza' }) }, reqWith('Bearer tok'), 'x_pizza');
     assert.deepStrictEqual([r.ok, r.status, db.reads], [false, 403, []], 'a device token is refused before any read');
   }
   ok('a customer-claim (and a handheld) token is rejected before any membership lookup (it cannot probe, and cannot slip through)');
@@ -129,13 +139,13 @@ const verifierFor = (decoded) => async () => decoded;
   // ── (3) EVERY NON-AFFIRMATIVE PATH DENIES ────────────────────────────────────────────────────
   {
     const cases = [
-      ['no authorization header', { db: stubDb([DISPATCHER]), verifyIdToken: verifierFor({ uid: 'u_disp' }) }, reqWith(undefined), 401],
-      ['empty header', { db: stubDb([DISPATCHER]), verifyIdToken: verifierFor({ uid: 'u_disp' }) }, reqWith(''), 401],
-      ['bare token, no Bearer prefix', { db: stubDb([DISPATCHER]), verifyIdToken: verifierFor({ uid: 'u_disp' }) }, reqWith('tok'), 401],
-      ['Bearer with nothing after it', { db: stubDb([DISPATCHER]), verifyIdToken: verifierFor({ uid: 'u_disp' }) }, reqWith('Bearer   '), 401],
-      ['verifyIdToken THROWS', { db: stubDb([DISPATCHER]), verifyIdToken: async () => { throw new Error('expired'); } }, reqWith('Bearer tok'), 401],
-      ['verifier returns null', { db: stubDb([DISPATCHER]), verifyIdToken: verifierFor(null) }, reqWith('Bearer tok'), 401],
-      ['verified token carries no uid', { db: stubDb([DISPATCHER]), verifyIdToken: verifierFor({ email: 'x@y.hn' }) }, reqWith('Bearer tok'), 401],
+      ['no authorization header', { db: stubDb([OWNER]), verifyIdToken: verifierFor({ uid: 'u_owner' }) }, reqWith(undefined), 401],
+      ['empty header', { db: stubDb([OWNER]), verifyIdToken: verifierFor({ uid: 'u_owner' }) }, reqWith(''), 401],
+      ['bare token, no Bearer prefix', { db: stubDb([OWNER]), verifyIdToken: verifierFor({ uid: 'u_owner' }) }, reqWith('tok'), 401],
+      ['Bearer with nothing after it', { db: stubDb([OWNER]), verifyIdToken: verifierFor({ uid: 'u_owner' }) }, reqWith('Bearer   '), 401],
+      ['verifyIdToken THROWS', { db: stubDb([OWNER]), verifyIdToken: async () => { throw new Error('expired'); } }, reqWith('Bearer tok'), 401],
+      ['verifier returns null', { db: stubDb([OWNER]), verifyIdToken: verifierFor(null) }, reqWith('Bearer tok'), 401],
+      ['verified token carries no uid', { db: stubDb([OWNER]), verifyIdToken: verifierFor({ email: 'x@y.hn' }) }, reqWith('Bearer tok'), 401],
       ['a stranger (verified, no membership)', { db: stubDb([]), verifyIdToken: verifierFor({ uid: 'u_nobody' }) }, reqWith('Bearer tok'), 403],
     ];
     for (const [label, deps, req, status] of cases) {
@@ -153,7 +163,7 @@ const verifierFor = (decoded) => async () => decoded;
   // and the mirror-image bug (swallowing into a grant) is a total bypass.
   {
     for (const [label, throwOn] of [['the owner read', '/owners/'], ['the dispatcher read', 'dispatchers/'], ['the staff read', 'kitchen_staff']]) {
-      const r = await authorizeCatalogEdit({ db: stubDb([STAFF], { throwOn }), verifyIdToken: verifierFor({ uid: 'u_staff' }) }, reqWith('Bearer tok'), 'la_musa');
+      const r = await authorizeCatalogEdit({ db: stubDb([OWNER_LM], { throwOn }), verifyIdToken: verifierFor({ uid: 'u_owner_lm' }) }, reqWith('Bearer tok'), 'la_musa');
       // an owner-read failure must NOT quietly degrade the caller to a lower tier either — that would
       // turn an outage into a silent demotion, and a demoted owner cannot publish x_pizza at all
       assert.strictEqual(r.ok, false, `${label} failing must DENY — an unreachable backend is not an authorization`);
@@ -167,14 +177,14 @@ const verifierFor = (decoded) => async () => decoded;
   {
     const hostile = ['x_pizza/../../dispatchers', '../dispatchers', 'x_pizza/kitchen_staff', 'a b', '', '   ', null, undefined, 42, {}, 'X_PIZZA', 'x'.repeat(200)];
     for (const rid of hostile) {
-      const db = stubDb([DISPATCHER, STAFF]);
-      const r = await authorizeCatalogEdit({ db, verifyIdToken: verifierFor({ uid: 'u_staff' }) }, reqWith('Bearer tok'), rid);
+      const db = stubDb([OWNER_LM]);
+      const r = await authorizeCatalogEdit({ db, verifyIdToken: verifierFor({ uid: 'u_owner_lm' }) }, reqWith('Bearer tok'), rid);
       assert.strictEqual(r.ok, false, `a malformed restaurant id (${JSON.stringify(rid)}) must be refused outright`);
       assert.strictEqual(r.status, 400, 'as a 400 — it is a bad request, not a permissions decision');
       assert.ok(!db.reads.some((p) => p.includes('..')), `and must never reach the database with a traversal path (${JSON.stringify(rid)})`);
     }
     // non-vacuity: a well-formed id is of course accepted
-    assert.strictEqual((await authorizeCatalogEdit({ db: stubDb([STAFF]), verifyIdToken: verifierFor({ uid: 'u_staff' }) }, reqWith('Bearer tok'), 'la_musa')).ok, true, 'while a normal id works');
+    assert.strictEqual((await authorizeCatalogEdit({ db: stubDb([OWNER_LM]), verifyIdToken: verifierFor({ uid: 'u_owner_lm' }) }, reqWith('Bearer tok'), 'la_musa')).ok, true, 'while a normal id works');
     ok(`all ${hostile.length} malformed restaurant ids are refused before touching the database (the id builds a ref path)`);
   }
 
@@ -186,7 +196,7 @@ const verifierFor = (decoded) => async () => decoded;
   {
     const before = process.env.RECON_SECRET;
     process.env.RECON_SECRET = 'super-secret-value';
-    const r = await authorizeCatalogEdit({ db: stubDb([DISPATCHER]), verifyIdToken: async () => { throw new Error('not a jwt'); } }, reqWith('Bearer super-secret-value'), 'x_pizza');
+    const r = await authorizeCatalogEdit({ db: stubDb([OWNER]), verifyIdToken: async () => { throw new Error('not a jwt'); } }, reqWith('Bearer super-secret-value'), 'x_pizza');
     assert.strictEqual(r.ok, false, 'the recon secret must NOT authorize a catalog edit');
     if (before === undefined) delete process.env.RECON_SECRET; else process.env.RECON_SECRET = before;
     const src = require('fs').readFileSync(require('path').join(__dirname, 'catalog-edit-auth.js'), 'utf8')

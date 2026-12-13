@@ -525,24 +525,32 @@ const TWO = {
     const gq = { method: 'GET', query: { restaurantId: 'x_pizza' }, get: () => 'Bearer tok' };
     const asMgr = async () => ({ ok: true, uid: 'mgr1', role: 'manager', actor: 'm@m.hn', caps: ['catalog.read_editor', 'catalog.edit', 'catalog.publish'] });
     const asOwnerCaps = async () => ({ ok: true, uid: 'o1', role: 'owner', actor: 'o@m.hn', caps: ['catalog.read_editor', 'catalog.publish', 'catalog.fiscal_ack'] });
-    const facts = (f, state = 'member') => ({ ok: true, facts: f, state, caps: [] });
-    const run = async (resolved, authorize = asMgr) => {
+    // (G7a A1, owner 2026-12-12 P2-13 = A) the answer is the CAPABILITY TABLE's over the capabilities `authorize` already resolved — the real capsFor,
+    // never a hand-built list — at every restaurant, with no second resolve
+    const M = require('../access/membership');
+    const who = (f, state = 'member', role = 'manager') => async () => ({ ok: true, uid: 'u1', role, actor: 'u@m.hn', caps: [...new Set([...M.capsFor(f, state), 'catalog.read_editor'])] });
+    const run = async (authorize, rid = 'x_pizza') => {
       let calls = 0;
-      const r = await getEditableCatalogCore({ db: {}, fsdb: NO_STAMP, authorize, readActiveVersionId: async () => 'v-9', ...mkFs(realSource('x_pizza')),
-        _resolveAccess: async () => { calls += 1; if (resolved instanceof Error) throw resolved; return resolved; } }, gq);
+      const r = await getEditableCatalogCore({ db: {}, fsdb: NO_STAMP, authorize, readActiveVersionId: async () => 'v-9', ...mkFs(realSource(rid)),
+        _resolveAccess: async () => { calls += 1; throw new Error('a second resolve'); } }, { ...gq, query: { restaurantId: rid } });
+      assert.strictEqual(r.status, 200, `premise — the editor loads at ${rid}: ${JSON.stringify(r.body).slice(0, 200)}`);
       return { v: r.body.publish_via_request, calls };
     };
-    assert.deepStrictEqual(await run(facts({ manager: true, manager_menu: true })), { v: true, calls: 1 }, 'a manager with the menu permission on a factura brand SENDS');
-    assert.strictEqual((await run(facts({ manager: true, manager_menu: false }))).v, false, 'no menu permission → no send');
-    assert.strictEqual((await run(facts({ dispatcher: true }))).v, false, 'a dispatcher (who holds catalog.publish) never sends');
-    assert.strictEqual((await run(facts({ manager: true, manager_menu: true }, 'retired'))).v, false, 'a retired location → no send');
-    assert.strictEqual((await run(facts({ manager: true, manager_menu: true, owner: true }))).v, false, 'the owner (also a manager) publishes');
-    assert.strictEqual((await run(new Error('rtdb down'))).v, false, 'a failed resolve fails CLOSED');
-    assert.deepStrictEqual(await run(facts({ owner: true }), asOwnerCaps), { v: false, calls: 0 }, 'the owner: no extra read at all');
-    assert.strictEqual(PR.canRequestPublish(facts({ manager: true, manager_menu: true }), 'la_musa'), false, 'a non-factura brand: the manager publishes directly');
+    void asMgr; void asOwnerCaps;
+    assert.deepStrictEqual(await run(who({ manager: true, manager_menu: true })), { v: true, calls: 0 }, '🔴 a manager with the menu permission SENDS — and the read makes no second resolve');
+    assert.deepStrictEqual(await run(who({ owner: true }, 'member', 'owner')), { v: false, calls: 0 }, 'the owner publishes');
+    assert.strictEqual((await run(who({ manager: true, manager_menu: true, owner: true }, 'member', 'owner'))).v, false, 'the owner (also a manager) publishes');
+    // the predicate takes NO restaurant condition: the same answer at a restaurant with no platform factura (this fixture's
+    // source is x_pizza-shaped, so the second restaurant is asked of the predicate the read calls; the endpoint's own 200 there
+    // is publish-request.test.js WHO)
+    for (const rid of ['x_pizza', 'la_musa']) assert.deepStrictEqual([PR.canRequestPublish(await who({ manager: true, manager_menu: true })(), rid), PR.canRequestPublish(await who({ owner: true })(), rid)], [true, false], `🔴 ${rid}: platform factura or not`);
+    assert.strictEqual((await run(who({ manager: true, manager_menu: false }))).v, false, 'no menu permission → no send');
+    assert.strictEqual((await run(who({ dispatcher: true }, 'member', 'dispatcher'))).v, false, 'a dispatcher never sends');
+    assert.strictEqual((await run(who({ manager: true, manager_menu: true }, 'retired'))).v, false, 'a retired location → no send');
+    assert.strictEqual(PR.canRequestPublish({ ok: false, caps: ['catalog.request_publish'] }, 'x_pizza'), false, 'an unresolved caller fails CLOSED');
     assert.ok(/if \(!canRequestPublish\(a, rid\)\) return reply\(403/.test(require('fs').readFileSync(require('path').join(__dirname, 'publish-request.js'), 'utf8')),
       'premise: requestPublishCore enforces the SAME function');
-    ok('T-d publish_via_request: the shared canRequestPublish — manager + menu permission on a factura brand only; fail closed; no extra read for the owner');
+    ok('T-d publish_via_request: the shared canRequestPublish — a manager with the menu permission, at every restaurant; fail closed; no extra read for anyone');
   }
 
   {

@@ -239,6 +239,13 @@ async function deviceResults(db, uid, rid, authz) {
     deviceRevoke: await outcome(() => D.revokeDevice(deps, auth, { rid, uid: 'hh_cmp_none' })),
   };
 }
+// THE ONE DECLARED DIFFERENCE from the legacy decisions (G7a A1; OWNER 2026-12-12, P2-13 = A — one catalog rule for every
+// restaurant, no founder exception): a Sherpa dispatcher and a restaurant's kitchen staff are no longer admitted by the catalog
+// front door. The legacy front door, with exactly that applied — every other legacy decision (owner, stranger, outage) verbatim.
+const legacyCatalogGate = async (deps, req, rid) => {
+  const r = await OLD.authorizeCatalogEditLegacy(deps, req, rid);
+  return r && r.ok === true && (r.role === 'dispatcher' || r.role === 'staff') ? { ok: false, status: 403, error: 'not_authorized' } : r;
+};
 // the legacy device gate, shaped as merchant-scope's: { ok, uid } | { ok: false, code }
 const legacyDeviceGate = async (db, auth, rid) => ((await OLD.authorizeManager(db, auth.uid, rid)) ? { ok: true, uid: auth.uid } : { ok: false, code: 'forbidden' });
 async function compareCutover(db, { uids, rids, newReaders }) {   // not named `compare`: the registry walk matches callees by NAME (Buffer.compare)
@@ -247,7 +254,7 @@ async function compareCutover(db, { uids, rids, newReaders }) {   // not named `
   const diffs = [];
   for (const uid of uids) {
     for (const rid of rids) {
-      const was = { ...(await operationResults(db, uid, rid, OLD.authorizeCatalogEditLegacy)), ...(await deviceResults(db, uid, rid, legacyDeviceGate)) };
+      const was = { ...(await operationResults(db, uid, rid, legacyCatalogGate)), ...(await deviceResults(db, uid, rid, legacyDeviceGate)) };
       const now = { ...(await operationResults(db, uid, rid, authorizeCatalogEdit)), ...(await deviceResults(db, uid, rid, authorizeManager)) };
       for (const op of Object.keys(was)) if (JSON.stringify(was[op]) !== JSON.stringify(now[op])) diffs.push({ uid, rid, op, old: was[op], new: now[op] });
     }
@@ -370,4 +377,4 @@ async function runMembershipAdmin({ db, op, args = [], apply, operator, now = ()
   return 2;
 }
 
-module.exports = { census, backfill, reconcile, compare: compareCutover, operationResults, deviceResults, legacyDeviceGate, rulesFixture, expectedIndex, makeNewReaders, runMembershipAdmin };
+module.exports = { census, backfill, reconcile, compare: compareCutover, operationResults, deviceResults, legacyDeviceGate, legacyCatalogGate, rulesFixture, expectedIndex, makeNewReaders, runMembershipAdmin };

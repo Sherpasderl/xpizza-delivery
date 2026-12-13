@@ -127,9 +127,15 @@ async function served(rid, captured) {
     const r0 = await publishEditedCore(p0.deps, { restaurantId: rid, token: r.body.token }, {});
     assert.strictEqual(r0.status, 403, 'a rename with no fiscalAck → 403');
     assert.strictEqual(r0.body.error, 'fiscal_ack_required', 'fiscal_ack_required — a rename gets no exemption');
-    const pd = publishDeps(rid, draft, { authorize: asRole('dispatcher') });
+    // G7a A1 (owner 2026-12-12, P2-13 = A): a dispatcher holds no catalog.publish — refused at the publish gate itself
+    const px = publishDeps(rid, draft, { authorize: asRole('dispatcher') });
+    const rx = await publishEditedCore(px.deps, { restaurantId: rid, token: r.body.token, fiscalAck: true }, {});
+    assert.deepStrictEqual([rx.status, rx.body.error, px.state.publishes.length], [403, 'not_authorized', 0], 'a dispatcher sending fiscalAck → refused before the fiscal gate');
+    // the FISCAL gate stays its own gate: a caller holding catalog.publish WITHOUT catalog.fiscal_ack (no role holds that pair
+    // today — the gate must not depend on that) is refused not_owner even with the ack
+    const pd = publishDeps(rid, draft, { authorize: async () => ({ ok: true, uid: 'u_pub', actor: 'pub@x.hn', caps: ['catalog.edit', 'catalog.publish'] }) });
     const rd = await publishEditedCore(pd.deps, { restaurantId: rid, token: r.body.token, fiscalAck: true }, {});
-    assert.strictEqual(rd.status, 403, 'a dispatcher sending fiscalAck → 403');
+    assert.strictEqual(rd.status, 403, 'a publisher without the fiscal capability sending fiscalAck → 403');
     assert.strictEqual(rd.body.error, 'not_owner', 'not_owner');
     assert.strictEqual(p0.state.publishes.length + pd.state.publishes.length + pa.state.publishes.length + pf.state.publishes.length, 0, 'none of the refusals published');
   }

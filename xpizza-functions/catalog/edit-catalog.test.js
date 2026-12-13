@@ -81,7 +81,7 @@ function stubFirestore(sourceDoc, { onGetSource = null, activeVersionId = ACTIVE
   };
 }
 
-const allow = async () => ({ ok: true, uid: 'u_disp', role: 'dispatcher', actor: 'd@x.hn' });
+const allow = async () => ({ ok: true, uid: 'u_own', role: 'owner', actor: 'o@x.hn' });   // G7a A1 (owner 2026-12-12, P2-13 = A): the owner edits; a dispatcher no longer does
 const baseSource = () => JSON.parse(JSON.stringify(buildSourceFromCode(RID)));
 // A price lives TWICE in the source: the authoritative `price`, and `display.price` mirrored from the
 // form. 2a's validator requires them to agree, so any editor must set both — an API contract detail the

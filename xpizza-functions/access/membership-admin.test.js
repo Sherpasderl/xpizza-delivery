@@ -139,12 +139,12 @@ test('compare runs the ACTUAL operations (codex build r1 P2-6 + r2 P2-1): the re
   const disp = await C.operationResults(db, 'dispatch01', 'x_pizza', authorizeCatalogEdit);
   const none = await C.operationResults(db, 'nobody0001', 'x_pizza', authorizeCatalogEdit);
   assert.notDeepStrictEqual(owner.getEditableCatalog, disp.getEditableCatalog, 'non-vacuous: the owner passes the editor gate, a dispatcher does not');
-  assert.deepStrictEqual(disp.getEditableCatalog, { status: 403, error: 'not_owner' });
+  assert.deepStrictEqual(disp.getEditableCatalog, { status: 403, error: 'not_authorized' }, 'a dispatcher is refused at the catalog front door (G7a A1, owner 2026-12-12 P2-13 = A)');
   assert.deepStrictEqual(owner.publish_noAck, { status: 403, error: 'fiscal_ack_required' }, 'x_pizza: the real publish still needs the owner ack');
   assert.strictEqual(owner.publish_ack, 'passed_gate', 'the owner with the ack clears EVERY publish gate (ends at the sentinel publishVersion)');
   assert.strictEqual(owner.publish_addProduct, 'passed_gate', 'the owner clears the add_product gate on a valid addition');
   assert.strictEqual(ownerLm.publish_noAck, 'passed_gate', 'la_musa: no fiscal gate');
-  assert.deepStrictEqual(disp.publish_ack, { status: 403, error: 'not_owner' }, 'a dispatcher never publishes');
+  assert.deepStrictEqual(disp.publish_ack, { status: 403, error: 'not_authorized' }, 'a dispatcher never publishes');
   assert.deepStrictEqual(none.editCatalog, { status: 403, error: 'not_authorized' });
   db.put('restaurants/x_pizza/identity/prep_default_min', 20);   // a pairable location: past the gate, pairing reaches its first write
   const dOwner = await C.deviceResults(db, 'ownerP1', 'x_pizza', require('../merchant/merchant-scope').authorizeManager);
@@ -153,7 +153,10 @@ test('compare runs the ACTUAL operations (codex build r1 P2-6 + r2 P2-1): the re
   assert.deepStrictEqual(dOwner.deviceRevoke.code, 'not-found', 'revoke passes the gate and finds no such handheld (read-only)');
   assert.deepStrictEqual(dDisp.devicePair.code, 'permission-denied', 'a dispatcher is refused at the gate');
   for (const [u, r] of [['ownerP1', 'x_pizza'], ['ownerP1', 'la_musa'], ['dispatch01', 'la_musa'], ['kitchenA1', 'x_pizza']]) {
-    assert.deepStrictEqual(await C.operationResults(db, u, r, authorizeCatalogEdit), await C.operationResults(db, u, r, L.authorizeCatalogEditLegacy), `${u}@${r}: old === new`);
+    assert.deepStrictEqual(await C.operationResults(db, u, r, authorizeCatalogEdit), await C.operationResults(db, u, r, C.legacyCatalogGate), `${u}@${r}: old === new (the legacy decisions + the ONE declared difference)`);
+    // 🔴 the declared difference is exactly dispatcher / kitchen staff: the owner's legacy decisions are untouched by the gate
+    if (u === 'ownerP1') assert.deepStrictEqual(await C.operationResults(db, u, r, C.legacyCatalogGate), await C.operationResults(db, u, r, L.authorizeCatalogEditLegacy), `${u}@${r}: the owner's legacy decisions, verbatim`);
+    else assert.notDeepStrictEqual(await C.operationResults(db, u, r, C.legacyCatalogGate), await C.operationResults(db, u, r, L.authorizeCatalogEditLegacy), `${u}@${r}: non-vacuous — the legacy door admitted this caller`);
     assert.deepStrictEqual(await C.deviceResults(db, u, r, require('../merchant/merchant-scope').authorizeManager), await C.deviceResults(db, u, r, C.legacyDeviceGate), `${u}@${r}: devices old === new`);
   }
   assert.strictEqual(db.get('platform_config/handheld_pair_gen'), null, 'nothing was written (no pairing generation)');
