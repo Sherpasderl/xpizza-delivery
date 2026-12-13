@@ -4111,6 +4111,9 @@ async function sendToOwnerFlow() {
     const rid = state.draftRid;
     const res = await editCatalog({ rid, source: submitted, baseSourceUpdateTime: state.sourceUpdateTime, token, loadedBase: baseFor(submitted), reviewed: takeReviewAck() });   // S2 §3.4 · §5.2
     if (gen !== opGeneration) return;
+    // Codex #850-1: the save wrote a NEW draft revision, so no earlier request names it any more (the server's freshness is bound
+    // to the draft revision) — line 3 returns only after THIS draft's request is accepted below, never from an older send
+    state.requestSent = false;
     if (res && res.source) {
       adopt(state.draft, res.source);
       adoptExtraRefs(res.extraRefs);

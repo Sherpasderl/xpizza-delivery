@@ -260,8 +260,9 @@ test('REAL Chrome (Codex r1 #3): «Enviar al dueño» with a rename keeps prices
     await p.ev(clickOn('#review')); await wait(500);   // the manager's CTA: save + send to the owner
     assert.equal(await p.ev('window.__sent.catalogRequestPublish.length'), 1, 'non-vacuity: it was sent');
     assert.equal(await p.ev(`[...document.querySelectorAll('#detail .price input')].every((i) => i.disabled)`), true, '🔴 still locked after the send');
-    // G7a A1 line 3 (owner-approved 12-13): once sent, the manager reads that THIS rename is with the owner — prices stay locked
-    assert.match(await p.ev(txt('#detail > .secnote')), /^Tu cambio de nombre está con el dueño\. Cuando lo publique o lo descarte, podés seguir editando precios, fotos o agregando productos\.$/);
+    // the held notice is still drawn (prices locked, explained); WHICH line it says after a send is proven against 5f's real read,
+    // save and request cores in pubreq.test.mjs «G7a line 3 [REAL]» (Codex #850-2) — this page's endpoints are stubs
+    assert.ok((await p.ev(txt('#detail > .secnote'))).trim().length > 0, 'the held notice is drawn');
     await p.ev(forcePrice('#detail .price input', '150'));
     await p.ev(clickOn('#review')); await wait(500);
     for (const b of await p.ev('window.__sent.editCatalog')) assert.deepEqual(b.source.items.map((i) => i.price), [100, 200], '🔴 no later save carries a price');
