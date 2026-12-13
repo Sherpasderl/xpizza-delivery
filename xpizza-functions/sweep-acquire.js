@@ -175,10 +175,12 @@ function rememberMode(mode, now) { _modeCache = { mode, at: now }; }
 function __resetModeCache() { _modeCache = { mode: null, at: 0 }; }               // test hook: simulate a cold instance
 function __primeModeCache(mode, at) { _modeCache = { mode, at }; }                // test hook: a warm/stale cache
 
-async function readFeedOrders(db, duty, opts) {
-  const o = opts || {};
+async function readFeedOrders(db, duty, opts = {}) {
+  const o = opts;
   const deadlineMs = o.deadlineMs == null ? FEED_DEADLINE_MS : o.deadlineMs;
-  const now = o.now == null ? Date.now() : o.now;   // a timestamp (ms); injectable for the LKG-TTL tests
+  // a timestamp (ms); injectable for the LKG-TTL tests. Written as `opts.now` (an allowed DATA member of the now-clock
+  // guard) so the `now` binding passes write-provenance's COMMON-'now' soundness check — see contract/now-clock.guard.test.js.
+  const now = opts.now == null ? Date.now() : opts.now;
   const ro = roDb(db);
   const fullRead = async () => { const s = await ro.ref('orders').once('value'); return s.val() || {}; };
 
