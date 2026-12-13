@@ -1,0 +1,5423 @@
+{
+ "schema": 1,
+ "generated_by": "xpizza-functions/test/b5-reorder-fixture.js",
+ "source": {
+  "blobs": {
+   "xpizza-functions/reorder-normalize.js": "d97fd9401315165123aac58fb127ad9a2f621aa1",
+   "xpizza-functions/menu-pricing.js": "39b99b10bfaa4b370be6cf415b1e30a0f335ea1f"
+  }
+ },
+ "restaurant_id": "tienda_c",
+ "notes": [
+  "The app sends one line per unit (quantity 1); «one dish ×2 with one extra on n units» is therefore two body lines, and the writer stores one recipe line per body line.",
+  "Under count_once (both key modes) a number above the line quantity never leaves the writer; { id, qty: 3 } on a quantity-2 line is a real writer output only under id + qty (row24).",
+  "No two pairs share a served envelope: each pair is its own publication (the minted ids differ); name + count_once is seeded from one founder's menu, the two id pairs from the other's."
+ ],
+ "pairs": [
+  {
+   "pair": "name+count_once",
+   "key_mode": "name",
+   "extras_model": "count_once",
+   "seeded_from": "x_pizza",
+   "menus": {
+    "WITHOUT": {
+     "envelope": {
+      "rid": "tienda_c",
+      "representation_version": "1d.4",
+      "menu": {
+       "dishes": [
+        {
+         "id": 2,
+         "cat": "individual",
+         "name": "Carnivora",
+         "price": 340,
+         "emoji": "🥩",
+         "color": "#7A2515",
+         "desc": "Mixed meats, rich tomato sauce",
+         "img": "images/02-carnivora.jpg",
+         "reward_icon": "meat",
+         "dish_id": "8Z7JRJ5VC6"
+        },
+        {
+         "id": 3,
+         "cat": "individual",
+         "name": "Crispy Bacon",
+         "price": 337,
+         "emoji": "🥓",
+         "color": "#6B3020",
+         "desc": "Crispy bacon, mozzarella",
+         "img": "images/03-crispy-bacon.jpg",
+         "reward_icon": "bacon",
+         "dish_id": "PRWRRXBXY2"
+        },
+        {
+         "id": 4,
+         "cat": "individual",
+         "name": "Sweet Corn & Calabrian Chili",
+         "price": 314,
+         "emoji": "🌽",
+         "color": "#B8860B",
+         "desc": "Sweet corn, spicy calabrian chili",
+         "img": "images/04-sweet-corn.jpg",
+         "reward_icon": "chili",
+         "dish_id": "VFNQEGMTXB"
+        },
+        {
+         "id": 5,
+         "cat": "individual",
+         "name": "Mushroom",
+         "price": 323,
+         "emoji": "🍄",
+         "color": "#5A4A3A",
+         "desc": "Wild mushrooms, garlic, herbs",
+         "img": "images/05-mushroom.jpg",
+         "reward_icon": "mushroom",
+         "dish_id": "3NPKTGES54"
+        },
+        {
+         "id": 6,
+         "cat": "individual",
+         "name": "Spinach",
+         "price": 307,
+         "emoji": "🌿",
+         "color": "#2D5A27",
+         "desc": "Fresh spinach, ricotta, garlic",
+         "img": "images/06-spinach.jpg",
+         "reward_icon": "leaf",
+         "dish_id": "WN6STD78MV"
+        },
+        {
+         "id": 7,
+         "cat": "individual",
+         "name": "Pancetta Vodka Sauce",
+         "price": 328,
+         "emoji": "🍅",
+         "color": "#A0321A",
+         "desc": "Pancetta, creamy vodka tomato sauce",
+         "img": "images/07-pancetta-vodka.jpg",
+         "reward_icon": "tomato",
+         "dish_id": "0HFV2HB75V"
+        },
+        {
+         "id": 8,
+         "cat": "individual",
+         "name": "Margherita",
+         "price": 299,
+         "emoji": "🍅",
+         "color": "#C8321A",
+         "desc": "San Marzano tomato, fresh mozzarella",
+         "img": "images/08-margherita.jpg",
+         "reward_icon": "tomato",
+         "dish_id": "M46BMSQR1K"
+        },
+        {
+         "id": 9,
+         "cat": "individual",
+         "name": "Pepperoni",
+         "price": 307,
+         "emoji": "🔴",
+         "color": "#9E2412",
+         "desc": "Classic pepperoni, mozzarella",
+         "img": "images/09-pepperoni.jpg",
+         "reward_icon": "slice",
+         "dish_id": "MRB2VKKQVB"
+        },
+        {
+         "id": 10,
+         "cat": "individual",
+         "name": "Anchovies",
+         "price": 418,
+         "emoji": "🐟",
+         "color": "#3A5A7A",
+         "desc": "Salted anchovies, capers, olives",
+         "img": "images/10-anchovies.jpg",
+         "reward_icon": "fish",
+         "dish_id": "F4303S2YS6"
+        },
+        {
+         "id": 11,
+         "cat": "individual",
+         "name": "Shrimp Scampi",
+         "price": 412,
+         "emoji": "🍤",
+         "color": "#C87A3A",
+         "desc": "Garlic shrimp, lemon, white wine",
+         "img": "images/11-shrimp-scampi.jpg",
+         "reward_icon": "fish",
+         "dish_id": "XCDFFC2V07"
+        },
+        {
+         "id": 12,
+         "cat": "individual",
+         "name": "Pistaccio Mortadella",
+         "price": 409,
+         "emoji": "💚",
+         "color": "#3A6A2A",
+         "desc": "Pistachio cream, mortadella, stracciatella",
+         "img": "images/12-pistaccio-mortadella.jpg",
+         "reward_icon": "meat",
+         "dish_id": "H4XFY5HXTC"
+        },
+        {
+         "id": 13,
+         "cat": "individual",
+         "name": "Prosciutto",
+         "price": 402,
+         "emoji": "🥩",
+         "color": "#8A3A2A",
+         "desc": "Prosciutto crudo, arugula, parmesan",
+         "img": "images/13-prosciutto.jpg",
+         "reward_icon": "meat",
+         "dish_id": "707AWD2897"
+        },
+        {
+         "id": 14,
+         "cat": "individual",
+         "name": "Potato & Dill Sausage",
+         "price": 299,
+         "emoji": "🥔",
+         "color": "#7A6A3A",
+         "desc": "Roasted potato, dill, house sausage",
+         "img": "images/14-potato-sausage.jpg",
+         "reward_icon": "meat",
+         "dish_id": "K0PW2G3W53"
+        },
+        {
+         "id": 15,
+         "cat": "individual",
+         "name": "Cacio e Pepe",
+         "price": 297,
+         "emoji": "🧀",
+         "color": "#8A7A5A",
+         "desc": "Pecorino, black pepper, olive oil",
+         "img": "images/15-cacio-pepe.jpg",
+         "reward_icon": "cheese",
+         "dish_id": "RHZWN3QAH6"
+        },
+        {
+         "id": 16,
+         "cat": "individual",
+         "name": "Ham",
+         "price": 282,
+         "emoji": "🐷",
+         "color": "#C87A8A",
+         "desc": "Classic ham, mozzarella",
+         "img": "images/16-ham.jpg",
+         "reward_icon": "meat",
+         "dish_id": "Y02TNDHD78"
+        },
+        {
+         "id": 1,
+         "cat": "individual",
+         "name": "Sopressatta Chili Honey",
+         "price": 385,
+         "emoji": "🍕",
+         "color": "#8B3A1A",
+         "desc": "Sopressatta, chili, honey drizzle",
+         "reward_icon": "meat",
+         "dish_id": "KVQB92TPGZ"
+        },
+        {
+         "id": 17,
+         "cat": "individual",
+         "name": "Nutella",
+         "price": 251,
+         "emoji": "🍫",
+         "color": "#5A3A20",
+         "desc": "Nutella, powdered sugar, banana option",
+         "img": "images/17-nutella.jpg",
+         "reward_icon": "slice",
+         "extras_policy": "none",
+         "dish_id": "ZGA663KRCH"
+        },
+        {
+         "id": 18,
+         "cat": "ny",
+         "name": "Carnivora NY",
+         "price": 685,
+         "emoji": "🥩",
+         "color": "#7A2515",
+         "desc": "6 massive slices, mixed meats",
+         "dish_id": "KAWNRFSSEA"
+        },
+        {
+         "id": 19,
+         "cat": "ny",
+         "name": "Margherita NY",
+         "price": 624,
+         "emoji": "🍅",
+         "color": "#C8321A",
+         "desc": "6 slices, classic tomato & mozzarella",
+         "dish_id": "EC52H23EZS"
+        },
+        {
+         "id": 20,
+         "cat": "ny",
+         "name": "Cacio e Pepe NY",
+         "price": 641,
+         "emoji": "🧀",
+         "color": "#8A7A5A",
+         "desc": "6 slices, pecorino & black pepper",
+         "dish_id": "C3R8AFGR8K"
+        },
+        {
+         "id": 21,
+         "cat": "ny",
+         "name": "Mushroom NY",
+         "price": 702,
+         "emoji": "🍄",
+         "color": "#5A4A3A",
+         "desc": "6 slices, wild mushrooms & herbs",
+         "dish_id": "R0K8QRDDEJ"
+        },
+        {
+         "id": 22,
+         "cat": "ny",
+         "name": "Jamon NY",
+         "price": 641,
+         "emoji": "🍖",
+         "color": "#9E2412",
+         "desc": "6 slices, ham",
+         "dish_id": "HGBRG5QGV8"
+        },
+        {
+         "id": 24,
+         "cat": "ny",
+         "name": "Pepperoni NY",
+         "price": 641,
+         "emoji": "🔴",
+         "color": "#9E2412",
+         "desc": "6 slices, pepperoni",
+         "dish_id": "SDBTVEHQ69"
+        },
+        {
+         "id": 23,
+         "cat": "ny",
+         "name": "Crispy Bacon NY",
+         "price": 662,
+         "emoji": "🥓",
+         "color": "#6B3020",
+         "desc": "6 slices, crispy bacon",
+         "dish_id": "FCJW330R0R"
+        }
+       ],
+       "extras": [
+        {
+         "id": "e1",
+         "cat": "Salsas & Queso",
+         "name": "Salsa Roja",
+         "price": 39,
+         "extra_id": "2G44YRCEY3"
+        },
+        {
+         "id": "e2",
+         "cat": "Salsas & Queso",
+         "name": "Salsa Blanca",
+         "price": 39,
+         "extra_id": "5VA7AD99YT"
+        },
+        {
+         "id": "e3",
+         "cat": "Salsas & Queso",
+         "name": "Salsa Calabrian Chili",
+         "price": 49,
+         "extra_id": "WCXQX7CCXR"
+        },
+        {
+         "id": "e4",
+         "cat": "Salsas & Queso",
+         "name": "Mozzarella",
+         "price": 50,
+         "extra_id": "E4WJ2AHGMP"
+        },
+        {
+         "id": "e5",
+         "cat": "Salsas & Queso",
+         "name": "Whipped Ricotta",
+         "price": 65,
+         "extra_id": "2GQJTCGSY6"
+        },
+        {
+         "id": "e6",
+         "cat": "Carnes",
+         "name": "Salchicha Italiana",
+         "price": 50,
+         "extra_id": "XXQCTS0NDA"
+        },
+        {
+         "id": "e7",
+         "cat": "Carnes",
+         "name": "Pepperoni",
+         "price": 50,
+         "extra_id": "HAYXATPEQ2"
+        },
+        {
+         "id": "e8",
+         "cat": "Carnes",
+         "name": "Jamón",
+         "price": 39,
+         "extra_id": "Y5C7JRAD0N"
+        },
+        {
+         "id": "e9",
+         "cat": "Carnes",
+         "name": "Prosciutto",
+         "price": 94,
+         "extra_id": "MCABQHYBA5"
+        },
+        {
+         "id": "e10",
+         "cat": "Carnes",
+         "name": "Mortadella",
+         "price": 85,
+         "extra_id": "PJX6BVQPGS"
+        },
+        {
+         "id": "e11",
+         "cat": "Vegetales & Hierbas",
+         "name": "Espinaca",
+         "price": 33,
+         "extra_id": "HPSZ1KHP34"
+        },
+        {
+         "id": "e12",
+         "cat": "Vegetales & Hierbas",
+         "name": "Maíz",
+         "price": 45,
+         "extra_id": "9APH63EDX0"
+        },
+        {
+         "id": "e13",
+         "cat": "Vegetales & Hierbas",
+         "name": "Hongos",
+         "price": 61,
+         "extra_id": "R57ZXQEBCV"
+        },
+        {
+         "id": "e14",
+         "cat": "Vegetales & Hierbas",
+         "name": "Basil Pesto",
+         "price": 33,
+         "extra_id": "0T4A2H5S99"
+        }
+       ],
+       "categories": [
+        {
+         "id": "individual"
+        },
+        {
+         "id": "ny"
+        }
+       ],
+       "pickup_only_cats": [
+        "ny"
+       ],
+       "weekend_only_cats": [
+        "ny"
+       ],
+       "extras_by_category": {
+        "individual": [
+         "Salsas & Queso",
+         "Carnes",
+         "Vegetales & Hierbas"
+        ],
+        "ny": [
+         "Salsas & Queso",
+         "Carnes",
+         "Vegetales & Hierbas"
+        ]
+       },
+       "extras_eligibility": {
+        "version": 1,
+        "deny": {
+         "Carnivora": [],
+         "Crispy Bacon": [],
+         "Sweet Corn & Calabrian Chili": [],
+         "Mushroom": [],
+         "Spinach": [],
+         "Pancetta Vodka Sauce": [],
+         "Margherita": [],
+         "Pepperoni": [],
+         "Anchovies": [],
+         "Shrimp Scampi": [],
+         "Pistaccio Mortadella": [],
+         "Prosciutto": [],
+         "Potato & Dill Sausage": [],
+         "Cacio e Pepe": [],
+         "Ham": [],
+         "Sopressatta Chili Honey": [],
+         "Nutella": [
+          "Salsa Roja",
+          "Salsa Blanca",
+          "Salsa Calabrian Chili",
+          "Mozzarella",
+          "Whipped Ricotta",
+          "Salchicha Italiana",
+          "Pepperoni",
+          "Jamón",
+          "Prosciutto",
+          "Mortadella",
+          "Espinaca",
+          "Maíz",
+          "Hongos",
+          "Basil Pesto"
+         ],
+         "Carnivora NY": [],
+         "Margherita NY": [],
+         "Cacio e Pepe NY": [],
+         "Mushroom NY": [],
+         "Jamon NY": [],
+         "Pepperoni NY": [],
+         "Crispy Bacon NY": []
+        }
+       },
+       "avail_identity": {
+        "field": "name"
+       },
+       "extras_by_item": {},
+       "item_keys": {
+        "1": "Sopressatta Chili Honey",
+        "2": "Carnivora",
+        "3": "Crispy Bacon",
+        "4": "Sweet Corn & Calabrian Chili",
+        "5": "Mushroom",
+        "6": "Spinach",
+        "7": "Pancetta Vodka Sauce",
+        "8": "Margherita",
+        "9": "Pepperoni",
+        "10": "Anchovies",
+        "11": "Shrimp Scampi",
+        "12": "Pistaccio Mortadella",
+        "13": "Prosciutto",
+        "14": "Potato & Dill Sausage",
+        "15": "Cacio e Pepe",
+        "16": "Ham",
+        "17": "Nutella",
+        "18": "Carnivora NY",
+        "19": "Margherita NY",
+        "20": "Cacio e Pepe NY",
+        "21": "Mushroom NY",
+        "22": "Jamon NY",
+        "23": "Crispy Bacon NY",
+        "24": "Pepperoni NY"
+       }
+      }
+     },
+     "cases": [
+      {
+       "n": 1,
+       "line_qty": 2,
+       "dish": {
+        "id": 2,
+        "key": "8Z7JRJ5VC6",
+        "name": "Carnivora"
+       },
+       "extra": {
+        "id": "e1",
+        "key": "2G44YRCEY3",
+        "name": "Salsa Roja",
+        "extra_key": null
+       },
+       "body_items": [
+        {
+         "name": "Carnivora",
+         "dish_id": "8Z7JRJ5VC6",
+         "qty": 1,
+         "price": 340,
+         "subtotal": 379,
+         "extras": [
+          {
+           "id": "e1",
+           "name": "Salsa Roja",
+           "extra_id": "2G44YRCEY3",
+           "qty": 1,
+           "instance": 0
+          }
+         ],
+         "extrasTotal": 39,
+         "item_key": "Carnivora"
+        },
+        {
+         "name": "Carnivora",
+         "dish_id": "8Z7JRJ5VC6",
+         "qty": 1,
+         "price": 340,
+         "subtotal": 340,
+         "extras": [],
+         "extrasTotal": 0,
+         "item_key": "Carnivora"
+        }
+       ],
+       "reorder_items": [
+        {
+         "key": "Carnivora",
+         "qty": 1,
+         "options": [
+          {
+           "name": "Salsa Roja",
+           "count": 1
+          }
+         ]
+        },
+        {
+         "key": "Carnivora",
+         "qty": 1
+        }
+       ],
+       "price_snapshot": {
+        "v": 2,
+        "lines": [
+         {
+          "unit_cents": 34000,
+          "line_cents": 37900,
+          "extras": [
+           {
+            "k": "Salsa Roja",
+            "c": 3900
+           }
+          ]
+         },
+         {
+          "unit_cents": 34000,
+          "line_cents": 34000
+         }
+        ]
+       }
+      },
+      {
+       "n": 2,
+       "line_qty": 2,
+       "dish": {
+        "id": 2,
+        "key": "8Z7JRJ5VC6",
+        "name": "Carnivora"
+       },
+       "extra": {
+        "id": "e1",
+        "key": "2G44YRCEY3",
+        "name": "Salsa Roja",
+        "extra_key": null
+       },
+       "body_items": [
+        {
+         "name": "Carnivora",
+         "dish_id": "8Z7JRJ5VC6",
+         "qty": 1,
+         "price": 340,
+         "subtotal": 379,
+         "extras": [
+          {
+           "id": "e1",
+           "name": "Salsa Roja",
+           "extra_id": "2G44YRCEY3",
+           "qty": 1,
+           "instance": 0
+          }
+         ],
+         "extrasTotal": 39,
+         "item_key": "Carnivora"
+        },
+        {
+         "name": "Carnivora",
+         "dish_id": "8Z7JRJ5VC6",
+         "qty": 1,
+         "price": 340,
+         "subtotal": 379,
+         "extras": [
+          {
+           "id": "e1",
+           "name": "Salsa Roja",
+           "extra_id": "2G44YRCEY3",
+           "qty": 1,
+           "instance": 0
+          }
+         ],
+         "extrasTotal": 39,
+         "item_key": "Carnivora"
+        }
+       ],
+       "reorder_items": [
+        {
+         "key": "Carnivora",
+         "qty": 1,
+         "options": [
+          {
+           "name": "Salsa Roja",
+           "count": 1
+          }
+         ]
+        },
+        {
+         "key": "Carnivora",
+         "qty": 1,
+         "options": [
+          {
+           "name": "Salsa Roja",
+           "count": 1
+          }
+         ]
+        }
+       ],
+       "price_snapshot": {
+        "v": 2,
+        "lines": [
+         {
+          "unit_cents": 34000,
+          "line_cents": 37900,
+          "extras": [
+           {
+            "k": "Salsa Roja",
+            "c": 3900
+           }
+          ]
+         },
+         {
+          "unit_cents": 34000,
+          "line_cents": 37900,
+          "extras": [
+           {
+            "k": "Salsa Roja",
+            "c": 3900
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "WITH": {
+     "envelope": {
+      "rid": "tienda_c",
+      "representation_version": "1d.4",
+      "menu": {
+       "dishes": [
+        {
+         "id": 2,
+         "cat": "individual",
+         "name": "Carnivora",
+         "price": 340,
+         "emoji": "🥩",
+         "color": "#7A2515",
+         "desc": "Mixed meats, rich tomato sauce",
+         "img": "images/02-carnivora.jpg",
+         "reward_icon": "meat",
+         "dish_id": "5HCPAZ1SMA"
+        },
+        {
+         "id": 3,
+         "cat": "individual",
+         "name": "Crispy Bacon",
+         "price": 337,
+         "emoji": "🥓",
+         "color": "#6B3020",
+         "desc": "Crispy bacon, mozzarella",
+         "img": "images/03-crispy-bacon.jpg",
+         "reward_icon": "bacon",
+         "dish_id": "9PNX1BMAM4"
+        },
+        {
+         "id": 4,
+         "cat": "individual",
+         "name": "Sweet Corn & Calabrian Chili",
+         "price": 314,
+         "emoji": "🌽",
+         "color": "#B8860B",
+         "desc": "Sweet corn, spicy calabrian chili",
+         "img": "images/04-sweet-corn.jpg",
+         "reward_icon": "chili",
+         "dish_id": "TQHM7K8VS0"
+        },
+        {
+         "id": 5,
+         "cat": "individual",
+         "name": "Mushroom",
+         "price": 323,
+         "emoji": "🍄",
+         "color": "#5A4A3A",
+         "desc": "Wild mushrooms, garlic, herbs",
+         "img": "images/05-mushroom.jpg",
+         "reward_icon": "mushroom",
+         "dish_id": "9393QN3BGY"
+        },
+        {
+         "id": 6,
+         "cat": "individual",
+         "name": "Spinach",
+         "price": 307,
+         "emoji": "🌿",
+         "color": "#2D5A27",
+         "desc": "Fresh spinach, ricotta, garlic",
+         "img": "images/06-spinach.jpg",
+         "reward_icon": "leaf",
+         "dish_id": "94WBM4JRDH"
+        },
+        {
+         "id": 7,
+         "cat": "individual",
+         "name": "Pancetta Vodka Sauce",
+         "price": 328,
+         "emoji": "🍅",
+         "color": "#A0321A",
+         "desc": "Pancetta, creamy vodka tomato sauce",
+         "img": "images/07-pancetta-vodka.jpg",
+         "reward_icon": "tomato",
+         "dish_id": "DF0NE5XJE5"
+        },
+        {
+         "id": 8,
+         "cat": "individual",
+         "name": "Margherita",
+         "price": 299,
+         "emoji": "🍅",
+         "color": "#C8321A",
+         "desc": "San Marzano tomato, fresh mozzarella",
+         "img": "images/08-margherita.jpg",
+         "reward_icon": "tomato",
+         "dish_id": "GMPFBEN656"
+        },
+        {
+         "id": 9,
+         "cat": "individual",
+         "name": "Pepperoni",
+         "price": 307,
+         "emoji": "🔴",
+         "color": "#9E2412",
+         "desc": "Classic pepperoni, mozzarella",
+         "img": "images/09-pepperoni.jpg",
+         "reward_icon": "slice",
+         "dish_id": "1J8B4BZGDH"
+        },
+        {
+         "id": 10,
+         "cat": "individual",
+         "name": "Anchovies",
+         "price": 418,
+         "emoji": "🐟",
+         "color": "#3A5A7A",
+         "desc": "Salted anchovies, capers, olives",
+         "img": "images/10-anchovies.jpg",
+         "reward_icon": "fish",
+         "dish_id": "Q6TTS89JHW"
+        },
+        {
+         "id": 11,
+         "cat": "individual",
+         "name": "Shrimp Scampi",
+         "price": 412,
+         "emoji": "🍤",
+         "color": "#C87A3A",
+         "desc": "Garlic shrimp, lemon, white wine",
+         "img": "images/11-shrimp-scampi.jpg",
+         "reward_icon": "fish",
+         "dish_id": "A5CFAVG9Z5"
+        },
+        {
+         "id": 12,
+         "cat": "individual",
+         "name": "Pistaccio Mortadella",
+         "price": 409,
+         "emoji": "💚",
+         "color": "#3A6A2A",
+         "desc": "Pistachio cream, mortadella, stracciatella",
+         "img": "images/12-pistaccio-mortadella.jpg",
+         "reward_icon": "meat",
+         "dish_id": "S9FQJP6TH0"
+        },
+        {
+         "id": 13,
+         "cat": "individual",
+         "name": "Prosciutto",
+         "price": 402,
+         "emoji": "🥩",
+         "color": "#8A3A2A",
+         "desc": "Prosciutto crudo, arugula, parmesan",
+         "img": "images/13-prosciutto.jpg",
+         "reward_icon": "meat",
+         "dish_id": "14GZPKPTNX"
+        },
+        {
+         "id": 14,
+         "cat": "individual",
+         "name": "Potato & Dill Sausage",
+         "price": 299,
+         "emoji": "🥔",
+         "color": "#7A6A3A",
+         "desc": "Roasted potato, dill, house sausage",
+         "img": "images/14-potato-sausage.jpg",
+         "reward_icon": "meat",
+         "dish_id": "0HH2SJHAV4"
+        },
+        {
+         "id": 15,
+         "cat": "individual",
+         "name": "Cacio e Pepe",
+         "price": 297,
+         "emoji": "🧀",
+         "color": "#8A7A5A",
+         "desc": "Pecorino, black pepper, olive oil",
+         "img": "images/15-cacio-pepe.jpg",
+         "reward_icon": "cheese",
+         "dish_id": "QMWX5YBBRC"
+        },
+        {
+         "id": 16,
+         "cat": "individual",
+         "name": "Ham",
+         "price": 282,
+         "emoji": "🐷",
+         "color": "#C87A8A",
+         "desc": "Classic ham, mozzarella",
+         "img": "images/16-ham.jpg",
+         "reward_icon": "meat",
+         "dish_id": "7NG1DBQTCH"
+        },
+        {
+         "id": 1,
+         "cat": "individual",
+         "name": "Sopressatta Chili Honey",
+         "price": 385,
+         "emoji": "🍕",
+         "color": "#8B3A1A",
+         "desc": "Sopressatta, chili, honey drizzle",
+         "reward_icon": "meat",
+         "dish_id": "V9YJ6AH316"
+        },
+        {
+         "id": 17,
+         "cat": "individual",
+         "name": "Nutella",
+         "price": 251,
+         "emoji": "🍫",
+         "color": "#5A3A20",
+         "desc": "Nutella, powdered sugar, banana option",
+         "img": "images/17-nutella.jpg",
+         "reward_icon": "slice",
+         "extras_policy": "none",
+         "dish_id": "0XDZR5RFZ7"
+        },
+        {
+         "id": 18,
+         "cat": "ny",
+         "name": "Carnivora NY",
+         "price": 685,
+         "emoji": "🥩",
+         "color": "#7A2515",
+         "desc": "6 massive slices, mixed meats",
+         "dish_id": "ZXWN661HSF"
+        },
+        {
+         "id": 19,
+         "cat": "ny",
+         "name": "Margherita NY",
+         "price": 624,
+         "emoji": "🍅",
+         "color": "#C8321A",
+         "desc": "6 slices, classic tomato & mozzarella",
+         "dish_id": "NDHGNCZ0WW"
+        },
+        {
+         "id": 20,
+         "cat": "ny",
+         "name": "Cacio e Pepe NY",
+         "price": 641,
+         "emoji": "🧀",
+         "color": "#8A7A5A",
+         "desc": "6 slices, pecorino & black pepper",
+         "dish_id": "BE16XEB08X"
+        },
+        {
+         "id": 21,
+         "cat": "ny",
+         "name": "Mushroom NY",
+         "price": 702,
+         "emoji": "🍄",
+         "color": "#5A4A3A",
+         "desc": "6 slices, wild mushrooms & herbs",
+         "dish_id": "MY4C9CG5KR"
+        },
+        {
+         "id": 22,
+         "cat": "ny",
+         "name": "Jamon NY",
+         "price": 641,
+         "emoji": "🍖",
+         "color": "#9E2412",
+         "desc": "6 slices, ham",
+         "dish_id": "5Q45KSSJZT"
+        },
+        {
+         "id": 24,
+         "cat": "ny",
+         "name": "Pepperoni NY",
+         "price": 641,
+         "emoji": "🔴",
+         "color": "#9E2412",
+         "desc": "6 slices, pepperoni",
+         "dish_id": "YPVSCJR090"
+        },
+        {
+         "id": 23,
+         "cat": "ny",
+         "name": "Crispy Bacon NY",
+         "price": 662,
+         "emoji": "🥓",
+         "color": "#6B3020",
+         "desc": "6 slices, crispy bacon",
+         "dish_id": "EH9XMN6B9C"
+        }
+       ],
+       "extras": [
+        {
+         "id": "e1",
+         "cat": "Salsas & Queso",
+         "name": "Salsa Roja Plus",
+         "price": 39,
+         "extra_id": "Z5AHWDAGRZ"
+        },
+        {
+         "id": "e2",
+         "cat": "Salsas & Queso",
+         "name": "Salsa Blanca",
+         "price": 39,
+         "extra_id": "QTGHG3NMYS"
+        },
+        {
+         "id": "e3",
+         "cat": "Salsas & Queso",
+         "name": "Salsa Calabrian Chili",
+         "price": 49,
+         "extra_id": "0ETEJD6D94"
+        },
+        {
+         "id": "e4",
+         "cat": "Salsas & Queso",
+         "name": "Mozzarella",
+         "price": 50,
+         "extra_id": "6G0DHNBT0T"
+        },
+        {
+         "id": "e5",
+         "cat": "Salsas & Queso",
+         "name": "Whipped Ricotta",
+         "price": 65,
+         "extra_id": "A67QFRCYXZ"
+        },
+        {
+         "id": "e6",
+         "cat": "Carnes",
+         "name": "Salchicha Italiana",
+         "price": 50,
+         "extra_id": "9EQA79J06R"
+        },
+        {
+         "id": "e7",
+         "cat": "Carnes",
+         "name": "Pepperoni",
+         "price": 50,
+         "extra_id": "0ZTFPT0DM0"
+        },
+        {
+         "id": "e8",
+         "cat": "Carnes",
+         "name": "Jamón",
+         "price": 39,
+         "extra_id": "0Q2MTTY74N"
+        },
+        {
+         "id": "e9",
+         "cat": "Carnes",
+         "name": "Prosciutto",
+         "price": 94,
+         "extra_id": "VXSDPHJBQ4"
+        },
+        {
+         "id": "e10",
+         "cat": "Carnes",
+         "name": "Mortadella",
+         "price": 85,
+         "extra_id": "MFC33ZKM94"
+        },
+        {
+         "id": "e11",
+         "cat": "Vegetales & Hierbas",
+         "name": "Espinaca",
+         "price": 33,
+         "extra_id": "1F4FTEDADK"
+        },
+        {
+         "id": "e12",
+         "cat": "Vegetales & Hierbas",
+         "name": "Maíz",
+         "price": 45,
+         "extra_id": "3005B40Q3V"
+        },
+        {
+         "id": "e13",
+         "cat": "Vegetales & Hierbas",
+         "name": "Hongos",
+         "price": 61,
+         "extra_id": "AZVD8CN402"
+        },
+        {
+         "id": "e14",
+         "cat": "Vegetales & Hierbas",
+         "name": "Basil Pesto",
+         "price": 33,
+         "extra_id": "2M7ZQYS2T2"
+        }
+       ],
+       "categories": [
+        {
+         "id": "individual"
+        },
+        {
+         "id": "ny"
+        }
+       ],
+       "pickup_only_cats": [
+        "ny"
+       ],
+       "weekend_only_cats": [
+        "ny"
+       ],
+       "extras_by_category": {
+        "individual": [
+         "Salsas & Queso",
+         "Carnes",
+         "Vegetales & Hierbas"
+        ],
+        "ny": [
+         "Salsas & Queso",
+         "Carnes",
+         "Vegetales & Hierbas"
+        ]
+       },
+       "extras_eligibility": {
+        "version": 1,
+        "deny": {
+         "Carnivora": [],
+         "Crispy Bacon": [],
+         "Sweet Corn & Calabrian Chili": [],
+         "Mushroom": [],
+         "Spinach": [],
+         "Pancetta Vodka Sauce": [],
+         "Margherita": [],
+         "Pepperoni": [],
+         "Anchovies": [],
+         "Shrimp Scampi": [],
+         "Pistaccio Mortadella": [],
+         "Prosciutto": [],
+         "Potato & Dill Sausage": [],
+         "Cacio e Pepe": [],
+         "Ham": [],
+         "Sopressatta Chili Honey": [],
+         "Nutella": [
+          "Salsa Roja",
+          "Salsa Blanca",
+          "Salsa Calabrian Chili",
+          "Mozzarella",
+          "Whipped Ricotta",
+          "Salchicha Italiana",
+          "Pepperoni",
+          "Jamón",
+          "Prosciutto",
+          "Mortadella",
+          "Espinaca",
+          "Maíz",
+          "Hongos",
+          "Basil Pesto"
+         ],
+         "Carnivora NY": [],
+         "Margherita NY": [],
+         "Cacio e Pepe NY": [],
+         "Mushroom NY": [],
+         "Jamon NY": [],
+         "Pepperoni NY": [],
+         "Crispy Bacon NY": []
+        }
+       },
+       "avail_identity": {
+        "field": "name"
+       },
+       "extras_by_item": {},
+       "item_keys": {
+        "1": "Sopressatta Chili Honey",
+        "2": "Carnivora",
+        "3": "Crispy Bacon",
+        "4": "Sweet Corn & Calabrian Chili",
+        "5": "Mushroom",
+        "6": "Spinach",
+        "7": "Pancetta Vodka Sauce",
+        "8": "Margherita",
+        "9": "Pepperoni",
+        "10": "Anchovies",
+        "11": "Shrimp Scampi",
+        "12": "Pistaccio Mortadella",
+        "13": "Prosciutto",
+        "14": "Potato & Dill Sausage",
+        "15": "Cacio e Pepe",
+        "16": "Ham",
+        "17": "Nutella",
+        "18": "Carnivora NY",
+        "19": "Margherita NY",
+        "20": "Cacio e Pepe NY",
+        "21": "Mushroom NY",
+        "22": "Jamon NY",
+        "23": "Crispy Bacon NY",
+        "24": "Pepperoni NY"
+       },
+       "extra_keys": {
+        "e1": "Salsa Roja",
+        "e2": "Salsa Blanca",
+        "e3": "Salsa Calabrian Chili",
+        "e4": "Mozzarella",
+        "e5": "Whipped Ricotta",
+        "e6": "Salchicha Italiana",
+        "e7": "Pepperoni",
+        "e8": "Jamón",
+        "e9": "Prosciutto",
+        "e10": "Mortadella",
+        "e11": "Espinaca",
+        "e12": "Maíz",
+        "e13": "Hongos",
+        "e14": "Basil Pesto"
+       }
+      }
+     },
+     "cases": [
+      {
+       "n": 1,
+       "line_qty": 2,
+       "dish": {
+        "id": 2,
+        "key": "5HCPAZ1SMA",
+        "name": "Carnivora"
+       },
+       "extra": {
+        "id": "e1",
+        "key": "Z5AHWDAGRZ",
+        "name": "Salsa Roja Plus",
+        "extra_key": "Salsa Roja"
+       },
+       "body_items": [
+        {
+         "name": "Carnivora",
+         "dish_id": "5HCPAZ1SMA",
+         "qty": 1,
+         "price": 340,
+         "subtotal": 379,
+         "extras": [
+          {
+           "id": "e1",
+           "name": "Salsa Roja Plus",
+           "extra_id": "Z5AHWDAGRZ",
+           "qty": 1,
+           "instance": 0,
+           "extra_key": "Salsa Roja"
+          }
+         ],
+         "extrasTotal": 39,
+         "item_key": "Carnivora"
+        },
+        {
+         "name": "Carnivora",
+         "dish_id": "5HCPAZ1SMA",
+         "qty": 1,
+         "price": 340,
+         "subtotal": 340,
+         "extras": [],
+         "extrasTotal": 0,
+         "item_key": "Carnivora"
+        }
+       ],
+       "reorder_items": [
+        {
+         "key": "Carnivora",
+         "qty": 1,
+         "options": [
+          {
+           "name": "Salsa Roja",
+           "count": 1
+          }
+         ]
+        },
+        {
+         "key": "Carnivora",
+         "qty": 1
+        }
+       ],
+       "price_snapshot": {
+        "v": 2,
+        "lines": [
+         {
+          "unit_cents": 34000,
+          "line_cents": 37900,
+          "extras": [
+           {
+            "k": "Salsa Roja",
+            "c": 3900
+           }
+          ]
+         },
+         {
+          "unit_cents": 34000,
+          "line_cents": 34000
+         }
+        ]
+       }
+      },
+      {
+       "n": 2,
+       "line_qty": 2,
+       "dish": {
+        "id": 2,
+        "key": "5HCPAZ1SMA",
+        "name": "Carnivora"
+       },
+       "extra": {
+        "id": "e1",
+        "key": "Z5AHWDAGRZ",
+        "name": "Salsa Roja Plus",
+        "extra_key": "Salsa Roja"
+       },
+       "body_items": [
+        {
+         "name": "Carnivora",
+         "dish_id": "5HCPAZ1SMA",
+         "qty": 1,
+         "price": 340,
+         "subtotal": 379,
+         "extras": [
+          {
+           "id": "e1",
+           "name": "Salsa Roja Plus",
+           "extra_id": "Z5AHWDAGRZ",
+           "qty": 1,
+           "instance": 0,
+           "extra_key": "Salsa Roja"
+          }
+         ],
+         "extrasTotal": 39,
+         "item_key": "Carnivora"
+        },
+        {
+         "name": "Carnivora",
+         "dish_id": "5HCPAZ1SMA",
+         "qty": 1,
+         "price": 340,
+         "subtotal": 379,
+         "extras": [
+          {
+           "id": "e1",
+           "name": "Salsa Roja Plus",
+           "extra_id": "Z5AHWDAGRZ",
+           "qty": 1,
+           "instance": 0,
+           "extra_key": "Salsa Roja"
+          }
+         ],
+         "extrasTotal": 39,
+         "item_key": "Carnivora"
+        }
+       ],
+       "reorder_items": [
+        {
+         "key": "Carnivora",
+         "qty": 1,
+         "options": [
+          {
+           "name": "Salsa Roja",
+           "count": 1
+          }
+         ]
+        },
+        {
+         "key": "Carnivora",
+         "qty": 1,
+         "options": [
+          {
+           "name": "Salsa Roja",
+           "count": 1
+          }
+         ]
+        }
+       ],
+       "price_snapshot": {
+        "v": 2,
+        "lines": [
+         {
+          "unit_cents": 34000,
+          "line_cents": 37900,
+          "extras": [
+           {
+            "k": "Salsa Roja",
+            "c": 3900
+           }
+          ]
+         },
+         {
+          "unit_cents": 34000,
+          "line_cents": 37900,
+          "extras": [
+           {
+            "k": "Salsa Roja",
+            "c": 3900
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "pair": "id+count_once",
+   "key_mode": "id",
+   "extras_model": "count_once",
+   "seeded_from": "la_musa",
+   "menus": {
+    "WITHOUT": {
+     "envelope": {
+      "rid": "tienda_c",
+      "representation_version": "1d.4",
+      "menu": {
+       "dishes": [
+        {
+         "id": "dimsum_01",
+         "cat": "dim_sum",
+         "name": "Sichuan Spicy Wonton",
+         "price": 249,
+         "desc": "Wonton de cerdo, aceite de chili, vinagre Chinkiang y soya",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "RVR37KQWCE"
+        },
+        {
+         "id": "dimsum_02",
+         "cat": "dim_sum",
+         "name": "Pork Belly Buns",
+         "price": 248,
+         "desc": "Bao al vapor, panceta braseada, hoisin, daikon encurtido",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "8BA8NT8PKP"
+        },
+        {
+         "id": "dimsum_03",
+         "cat": "dim_sum",
+         "name": "Shrimp Dumplings",
+         "price": 286,
+         "desc": "Dumplings al vapor, camaron, hongo shiitake, sésamo, soya con jengibre",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "Y4AC9QGP39"
+        },
+        {
+         "id": "dimsum_04",
+         "cat": "dim_sum",
+         "name": "Fried Wontons",
+         "price": 288,
+         "desc": "Wonton frito de cerdo, hongos shiitake, salsa sweet chili",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "ZNW19V9QTB"
+        },
+        {
+         "id": "dimsum_05",
+         "cat": "dim_sum",
+         "name": "Shrimp Tempura Buns",
+         "price": 260,
+         "desc": "Bao al vapor, tempura crocante, sriracha mayo",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "GH6ACCBBNC"
+        },
+        {
+         "id": "starter_01",
+         "cat": "starters",
+         "name": "Korean BBQ Wings",
+         "price": 262,
+         "desc": "Glaseadas con gochujang, sésamo, cebollín, kewpie",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "2HXNJ2YT0X"
+        },
+        {
+         "id": "starter_02",
+         "cat": "starters",
+         "name": "Chorizo Parrillero",
+         "price": 252,
+         "desc": "A la parrilla, mostaza dijon",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "RN8128QTB2"
+        },
+        {
+         "id": "starter_03",
+         "cat": "starters",
+         "name": "Costillitas Chinas",
+         "price": 265,
+         "desc": "Costillas de cerdo glaseadas, hoisin, cinco especias, sésamo",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "JH625RKTVK"
+        },
+        {
+         "id": "starter_04",
+         "cat": "starters",
+         "name": "Camaron Que Se Duerme",
+         "price": 378,
+         "desc": "A la parrilla, aji amarillo",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "4Z1R6K8G26"
+        },
+        {
+         "id": "starter_05",
+         "cat": "starters",
+         "name": "Camaron Asiatico",
+         "price": 413,
+         "desc": "Camarones salteados, frijol negro, ajo, chile",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "9GE94958R0"
+        },
+        {
+         "id": "starter_06",
+         "cat": "starters",
+         "name": "Spicy Camaron Tempura",
+         "price": 409,
+         "desc": "Camarones tempura crocantes, mayo picante, cítricos",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "50AG8T5ET8"
+        },
+        {
+         "id": "special_01",
+         "cat": "house_specials",
+         "name": "Cantonese Lobster Tail",
+         "price": 588,
+         "desc": "Langosta al wok, jengibre, cebollín, salsa de ostras, crispy garlic",
+         "color": "#B61218",
+         "emoji": "✦",
+         "reward_icon": "star",
+         "dish_id": "S1N301DRYT"
+        },
+        {
+         "id": "special_02",
+         "cat": "house_specials",
+         "name": "Tuna Tartare",
+         "price": 478,
+         "desc": "Atún yellowfin, aceite de sésamo, aguacate, jengibre, chips wonton",
+         "color": "#B61218",
+         "emoji": "✦",
+         "reward_icon": "star",
+         "dish_id": "255PYWFE6F"
+        },
+        {
+         "id": "special_04",
+         "cat": "house_specials",
+         "name": "Asado de Tira",
+         "price": 624,
+         "desc": "Costilla corta braseada, adobo asiático, ají amarillo",
+         "color": "#B61218",
+         "emoji": "✦",
+         "reward_icon": "star",
+         "dish_id": "151TSN688W"
+        },
+        {
+         "id": "special_05",
+         "cat": "house_specials",
+         "name": "Filete La Muse",
+         "price": 384,
+         "desc": "Filete sellado, mantequilla miso, jengibre encurtido, microverdes",
+         "color": "#B61218",
+         "emoji": "✦",
+         "reward_icon": "star",
+         "dish_id": "AN9FRXDZ4A"
+        },
+        {
+         "id": "crudo_01",
+         "cat": "crudo",
+         "name": "Tuna Crudo",
+         "price": 452,
+         "desc": "Atún laminado, leche de tigre, ají amarillo, microverdes",
+         "color": "#2D5447",
+         "emoji": "🐟",
+         "reward_icon": "fish",
+         "dish_id": "FKKV5RNVTN"
+        },
+        {
+         "id": "crudo_02",
+         "cat": "crudo",
+         "name": "Ceviche Peruano",
+         "price": 346,
+         "desc": "Pescado fresco, leche de tigre, cebolla morada, camote, choclo",
+         "color": "#2D5447",
+         "emoji": "🐟",
+         "reward_icon": "fish",
+         "dish_id": "KSPGFSSSF6"
+        },
+        {
+         "id": "crudo_03",
+         "cat": "crudo",
+         "name": "Ceviche de Camaron",
+         "price": 337,
+         "desc": "Camarones tigre, leche de tigre, ají amarillo, pepino",
+         "color": "#2D5447",
+         "emoji": "🐟",
+         "reward_icon": "fish",
+         "dish_id": "7VBNKQ8Y4N"
+        },
+        {
+         "id": "noodle_01",
+         "cat": "noodles",
+         "name": "Pad Thai",
+         "price": 414,
+         "desc": "Fideos wok, tamarindo, maní, brotes, huevo",
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "reward_icon": "noodle",
+         "dish_id": "F6DHMY06WZ"
+        },
+        {
+         "id": "noodle_01_sin",
+         "cat": "noodles",
+         "name": "Pad Thai - Sin Proteína",
+         "price": 307,
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "variantOf": "noodle_01",
+         "choice": "Sin Proteína",
+         "reward_icon": "noodle",
+         "dish_id": "S9H66KXJZT"
+        },
+        {
+         "id": "noodle_01_pollo",
+         "cat": "noodles",
+         "name": "Pad Thai - Pollo",
+         "price": 342,
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "variantOf": "noodle_01",
+         "choice": "Pollo",
+         "reward_icon": "noodle",
+         "dish_id": "S6GWFAKXNA"
+        },
+        {
+         "id": "noodle_01_camaron",
+         "cat": "noodles",
+         "name": "Pad Thai - Camarones",
+         "price": 414,
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "variantOf": "noodle_01",
+         "choice": "Camarones",
+         "reward_icon": "noodle",
+         "dish_id": "MQTX2RYJVQ"
+        },
+        {
+         "id": "noodle_02",
+         "cat": "noodles",
+         "name": "Broccoli Beef",
+         "price": 492,
+         "desc": "Res tierna, brócoli, salsa de ostras y jengibre",
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "reward_icon": "noodle",
+         "dish_id": "2Y4WPDZ0F3"
+        },
+        {
+         "id": "noodle_03",
+         "cat": "noodles",
+         "name": "Hunan Chicken",
+         "price": 340,
+         "desc": "Pollo salteado, chiles secos, frijol negro, bok choy",
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "reward_icon": "noodle",
+         "dish_id": "E1MD97H2ZM"
+        },
+        {
+         "id": "rice_01",
+         "cat": "rice",
+         "name": "General Tso Chicken",
+         "price": 270,
+         "desc": "Pollo crocante al wok, salsa Tso dulce-picante, sésamo, arroz jazmín",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "JDR2PRVTB4"
+        },
+        {
+         "id": "rice_02",
+         "cat": "rice",
+         "name": "Mongolian Beef",
+         "price": 456,
+         "desc": "Res al wok, hoisin, jengibre, cebollín, arroz",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "Q9N21VVQVJ"
+        },
+        {
+         "id": "rice_03",
+         "cat": "rice",
+         "name": "Chicken Fried Rice",
+         "price": 448,
+         "desc": "Arroz jazmín al wok, huevo, vegetales, salsa de ostras",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "A1STN1TBKH"
+        },
+        {
+         "id": "rice_04",
+         "cat": "rice",
+         "name": "Broccoli Chicken",
+         "price": 392,
+         "desc": "lascas de pollo, brócoli salteado, salsa de ostras preparada",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "EKV1XY26YH"
+        },
+        {
+         "id": "rice_05",
+         "cat": "rice",
+         "name": "Lap Cheong",
+         "price": 292,
+         "desc": "longaniza china, arroz blanco, arvejas chinas salteadas",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "CKVBVHJFBM"
+        },
+        {
+         "id": "soup_01",
+         "cat": "soups_salads",
+         "name": "Cantonese Noodle Soup",
+         "price": 255,
+         "desc": "Caldo de huesos, fideos de huevo, char siu, bok choy",
+         "color": "#2D5447",
+         "emoji": "🥣",
+         "reward_icon": "soup",
+         "dish_id": "J30W3V3Z88"
+        },
+        {
+         "id": "soup_02",
+         "cat": "soups_salads",
+         "name": "Wonton Soup",
+         "price": 288,
+         "desc": "Wonton de cerdo y camarón, caldo de la casa, jengibre, cebollín",
+         "color": "#2D5447",
+         "emoji": "🥣",
+         "reward_icon": "soup",
+         "dish_id": "0EC3486X06"
+        },
+        {
+         "id": "soup_03",
+         "cat": "soups_salads",
+         "name": "Sunomono Salad",
+         "price": 192,
+         "desc": "Pepino japonés, wakame, sésamo, vinagre de arroz",
+         "color": "#2D5447",
+         "emoji": "🥣",
+         "reward_icon": "soup",
+         "dish_id": "8RXBY7DXZ6"
+        },
+        {
+         "id": "beer_01",
+         "cat": "bebidas",
+         "name": "Corona",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "34FH4R2G7F"
+        },
+        {
+         "id": "beer_02",
+         "cat": "bebidas",
+         "name": "Miller Draft",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "DWF77KC61E"
+        },
+        {
+         "id": "beer_03",
+         "cat": "bebidas",
+         "name": "Miller Lite",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "S8XBR9Z7BA"
+        },
+        {
+         "id": "beer_04",
+         "cat": "bebidas",
+         "name": "Toña",
+         "price": 98,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "20EGBMS296"
+        },
+        {
+         "id": "beer_05",
+         "cat": "bebidas",
+         "name": "Michelob Ultra",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "4N90SAMC7P"
+        },
+        {
+         "id": "beer_06",
+         "cat": "bebidas",
+         "name": "Coors Light",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "3FJYZSPXRJ"
+        },
+        {
+         "id": "beer_07",
+         "cat": "bebidas",
+         "name": "Salvavida",
+         "price": 81,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "5AVE5CA83Q"
+        },
+        {
+         "id": "beer_08",
+         "cat": "bebidas",
+         "name": "Imperial",
+         "price": 81,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "STAB9PPNGD"
+        },
+        {
+         "id": "soft_01",
+         "cat": "bebidas",
+         "name": "Coca Cola",
+         "price": 40,
+         "desc": "",
+         "color": "#8A7B6B",
+         "emoji": "🥤",
+         "subcat": "Sodas",
+         "reward_icon": "glass",
+         "dish_id": "SBQQZ4H2HV"
+        },
+        {
+         "id": "soft_02",
+         "cat": "bebidas",
+         "name": "Coca Cola Zero",
+         "price": 40,
+         "desc": "",
+         "color": "#8A7B6B",
+         "emoji": "🥤",
+         "subcat": "Sodas",
+         "reward_icon": "glass",
+         "dish_id": "Z6HKE9NQVX"
+        },
+        {
+         "id": "soft_03",
+         "cat": "bebidas",
+         "name": "Sprite",
+         "price": 40,
+         "desc": "",
+         "color": "#8A7B6B",
+         "emoji": "🥤",
+         "subcat": "Sodas",
+         "reward_icon": "glass",
+         "dish_id": "FGA35G50DD"
+        },
+        {
+         "id": "soft_04",
+         "cat": "bebidas",
+         "name": "Agua",
+         "price": 40,
+         "desc": "",
+         "color": "#8A7B6B",
+         "emoji": "🥤",
+         "subcat": "Sodas",
+         "reward_icon": "glass",
+         "dish_id": "A8GMKHPVS5"
+        }
+       ],
+       "extras": [
+        {
+         "id": "rice_white",
+         "cat": "Acompañamientos",
+         "name": "Arroz Blanco",
+         "price": 50,
+         "reward_icon": "rice",
+         "extra_id": "ZKMEDST7AD"
+        },
+        {
+         "id": "rice_chinese",
+         "cat": "Acompañamientos",
+         "name": "Arroz Chino",
+         "price": 85,
+         "reward_icon": "rice",
+         "extra_id": "HV9B3CR9WC"
+        },
+        {
+         "id": "papas_fritas",
+         "cat": "Acompañamientos",
+         "name": "Papas Fritas",
+         "price": 75,
+         "reward_icon": "rice",
+         "extra_id": "A7VYKVCJ3D"
+        },
+        {
+         "id": "sauce_chili_oil",
+         "cat": "Salsas",
+         "name": "Aceite Hot Chili",
+         "price": 30,
+         "extra_id": "YZZYR8Y9Z4"
+        },
+        {
+         "id": "sauce_aioli",
+         "cat": "Salsas",
+         "name": "Salsa Aioli",
+         "price": 30,
+         "extra_id": "G0WHE6VEJH"
+        },
+        {
+         "id": "sauce_chipotle",
+         "cat": "Salsas",
+         "name": "Salsa Chipotle",
+         "price": 30,
+         "extra_id": "YMW6J9YZD4"
+        },
+        {
+         "id": "sauce_dumpling",
+         "cat": "Salsas",
+         "name": "Salsa Dumplings",
+         "price": 30,
+         "extra_id": "0ZWFQFDH2W"
+        },
+        {
+         "id": "sauce_wonton",
+         "cat": "Salsas",
+         "name": "Salsa Wontons",
+         "price": 30,
+         "extra_id": "7S0C6RP2DS"
+        },
+        {
+         "id": "sauce_pad_thai",
+         "cat": "Salsas",
+         "name": "Salsa Pad Thai",
+         "price": 30,
+         "extra_id": "MPR2NSH2KJ"
+        },
+        {
+         "id": "sauce_spicy_mayo",
+         "cat": "Salsas",
+         "name": "Salsa Spicy Mayo",
+         "price": 30,
+         "extra_id": "A6HK202W84"
+        },
+        {
+         "id": "sauce_tuna_tartar",
+         "cat": "Salsas",
+         "name": "Salsa Tuna Tartar",
+         "price": 30,
+         "extra_id": "4BWACRJ8H7"
+        },
+        {
+         "id": "protein_chicken",
+         "cat": "Proteínas",
+         "name": "Extra Pollo",
+         "price": 65,
+         "extra_id": "B51FXPYGH8"
+        },
+        {
+         "id": "protein_beef",
+         "cat": "Proteínas",
+         "name": "Extra Filete Res",
+         "price": 155,
+         "extra_id": "VHJD24MPS0"
+        },
+        {
+         "id": "protein_shrimp",
+         "cat": "Proteínas",
+         "name": "Extra Camaron",
+         "price": 135,
+         "extra_id": "0VM8MY2A6H"
+        }
+       ],
+       "categories": [
+        {
+         "id": "dim_sum",
+         "name": "Dim Sum"
+        },
+        {
+         "id": "starters",
+         "name": "Starters"
+        },
+        {
+         "id": "house_specials",
+         "name": "House Specials"
+        },
+        {
+         "id": "crudo",
+         "name": "Crudo"
+        },
+        {
+         "id": "noodles",
+         "name": "Noodles"
+        },
+        {
+         "id": "rice",
+         "name": "Rice"
+        },
+        {
+         "id": "soups_salads",
+         "name": "Soups & Salads"
+        },
+        {
+         "id": "bebidas",
+         "name": "Bebidas",
+         "subcats": [
+          "Sodas",
+          "Cervezas"
+         ],
+         "layout": "list"
+        }
+       ],
+       "variant_items": {
+        "noodle_01": {
+         "label": "Proteína",
+         "basePrice": 307,
+         "variantIds": [
+          "noodle_01_sin",
+          "noodle_01_pollo",
+          "noodle_01_camaron"
+         ]
+        }
+       },
+       "extras_by_category": {
+        "dim_sum": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "starters": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "house_specials": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "crudo": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "noodles": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "rice": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "soups_salads": [
+         "Acompañamientos",
+         "Salsas"
+        ]
+       },
+       "extras_by_item": {
+        "rice_03": [
+         "Proteínas"
+        ]
+       },
+       "extras_eligibility": {
+        "version": 1,
+        "deny": {
+         "dimsum_01": [],
+         "dimsum_02": [],
+         "dimsum_03": [],
+         "dimsum_04": [],
+         "dimsum_05": [],
+         "starter_01": [],
+         "starter_02": [],
+         "starter_03": [],
+         "starter_04": [],
+         "starter_05": [],
+         "starter_06": [],
+         "special_01": [],
+         "special_02": [],
+         "special_04": [],
+         "special_05": [],
+         "crudo_01": [],
+         "crudo_02": [],
+         "crudo_03": [],
+         "noodle_01": [],
+         "noodle_01_sin": [],
+         "noodle_01_pollo": [],
+         "noodle_01_camaron": [],
+         "noodle_02": [],
+         "noodle_03": [],
+         "rice_01": [],
+         "rice_02": [],
+         "rice_03": [],
+         "rice_04": [],
+         "rice_05": [],
+         "soup_01": [],
+         "soup_02": [],
+         "soup_03": [],
+         "beer_01": [],
+         "beer_02": [],
+         "beer_03": [],
+         "beer_04": [],
+         "beer_05": [],
+         "beer_06": [],
+         "beer_07": [],
+         "beer_08": [],
+         "soft_01": [],
+         "soft_02": [],
+         "soft_03": [],
+         "soft_04": []
+        }
+       },
+       "avail_identity": {
+        "field": "id"
+       },
+       "item_keys": {
+        "dimsum_01": "dimsum_01",
+        "dimsum_02": "dimsum_02",
+        "dimsum_03": "dimsum_03",
+        "dimsum_04": "dimsum_04",
+        "dimsum_05": "dimsum_05",
+        "starter_01": "starter_01",
+        "starter_02": "starter_02",
+        "starter_03": "starter_03",
+        "starter_04": "starter_04",
+        "starter_05": "starter_05",
+        "starter_06": "starter_06",
+        "special_01": "special_01",
+        "special_02": "special_02",
+        "special_04": "special_04",
+        "special_05": "special_05",
+        "crudo_01": "crudo_01",
+        "crudo_02": "crudo_02",
+        "crudo_03": "crudo_03",
+        "noodle_01": "noodle_01",
+        "noodle_01_sin": "noodle_01_sin",
+        "noodle_01_pollo": "noodle_01_pollo",
+        "noodle_01_camaron": "noodle_01_camaron",
+        "noodle_02": "noodle_02",
+        "noodle_03": "noodle_03",
+        "rice_01": "rice_01",
+        "rice_02": "rice_02",
+        "rice_03": "rice_03",
+        "rice_04": "rice_04",
+        "rice_05": "rice_05",
+        "soup_01": "soup_01",
+        "soup_02": "soup_02",
+        "soup_03": "soup_03",
+        "beer_01": "beer_01",
+        "beer_02": "beer_02",
+        "beer_03": "beer_03",
+        "beer_04": "beer_04",
+        "beer_05": "beer_05",
+        "beer_06": "beer_06",
+        "beer_07": "beer_07",
+        "beer_08": "beer_08",
+        "soft_01": "soft_01",
+        "soft_02": "soft_02",
+        "soft_03": "soft_03",
+        "soft_04": "soft_04"
+       }
+      }
+     },
+     "cases": [
+      {
+       "n": 1,
+       "line_qty": 2,
+       "dish": {
+        "id": "dimsum_01",
+        "key": "RVR37KQWCE",
+        "name": "Sichuan Spicy Wonton"
+       },
+       "extra": {
+        "id": "rice_white",
+        "key": "ZKMEDST7AD",
+        "name": "Arroz Blanco",
+        "extra_key": null
+       },
+       "body_items": [
+        {
+         "id": "dimsum_01",
+         "name": "Sichuan Spicy Wonton",
+         "dish_id": "RVR37KQWCE",
+         "qty": 1,
+         "price": 249,
+         "subtotal": 299,
+         "extras": [
+          {
+           "id": "rice_white",
+           "name": "Arroz Blanco",
+           "extra_id": "ZKMEDST7AD",
+           "qty": 1,
+           "instance": 0
+          }
+         ],
+         "extrasTotal": 50,
+         "item_key": "dimsum_01"
+        },
+        {
+         "id": "dimsum_01",
+         "name": "Sichuan Spicy Wonton",
+         "dish_id": "RVR37KQWCE",
+         "qty": 1,
+         "price": 249,
+         "subtotal": 249,
+         "extras": [],
+         "extrasTotal": 0,
+         "item_key": "dimsum_01"
+        }
+       ],
+       "reorder_items": [
+        {
+         "key": "dimsum_01",
+         "qty": 1,
+         "options": [
+          {
+           "id": "rice_white",
+           "qty": 1
+          }
+         ]
+        },
+        {
+         "key": "dimsum_01",
+         "qty": 1
+        }
+       ],
+       "price_snapshot": {
+        "v": 2,
+        "lines": [
+         {
+          "unit_cents": 24900,
+          "line_cents": 29900,
+          "extras": [
+           {
+            "k": "rice_white",
+            "c": 5000
+           }
+          ]
+         },
+         {
+          "unit_cents": 24900,
+          "line_cents": 24900
+         }
+        ]
+       }
+      },
+      {
+       "n": 2,
+       "line_qty": 2,
+       "dish": {
+        "id": "dimsum_01",
+        "key": "RVR37KQWCE",
+        "name": "Sichuan Spicy Wonton"
+       },
+       "extra": {
+        "id": "rice_white",
+        "key": "ZKMEDST7AD",
+        "name": "Arroz Blanco",
+        "extra_key": null
+       },
+       "body_items": [
+        {
+         "id": "dimsum_01",
+         "name": "Sichuan Spicy Wonton",
+         "dish_id": "RVR37KQWCE",
+         "qty": 1,
+         "price": 249,
+         "subtotal": 299,
+         "extras": [
+          {
+           "id": "rice_white",
+           "name": "Arroz Blanco",
+           "extra_id": "ZKMEDST7AD",
+           "qty": 1,
+           "instance": 0
+          }
+         ],
+         "extrasTotal": 50,
+         "item_key": "dimsum_01"
+        },
+        {
+         "id": "dimsum_01",
+         "name": "Sichuan Spicy Wonton",
+         "dish_id": "RVR37KQWCE",
+         "qty": 1,
+         "price": 249,
+         "subtotal": 299,
+         "extras": [
+          {
+           "id": "rice_white",
+           "name": "Arroz Blanco",
+           "extra_id": "ZKMEDST7AD",
+           "qty": 1,
+           "instance": 0
+          }
+         ],
+         "extrasTotal": 50,
+         "item_key": "dimsum_01"
+        }
+       ],
+       "reorder_items": [
+        {
+         "key": "dimsum_01",
+         "qty": 1,
+         "options": [
+          {
+           "id": "rice_white",
+           "qty": 1
+          }
+         ]
+        },
+        {
+         "key": "dimsum_01",
+         "qty": 1,
+         "options": [
+          {
+           "id": "rice_white",
+           "qty": 1
+          }
+         ]
+        }
+       ],
+       "price_snapshot": {
+        "v": 2,
+        "lines": [
+         {
+          "unit_cents": 24900,
+          "line_cents": 29900,
+          "extras": [
+           {
+            "k": "rice_white",
+            "c": 5000
+           }
+          ]
+         },
+         {
+          "unit_cents": 24900,
+          "line_cents": 29900,
+          "extras": [
+           {
+            "k": "rice_white",
+            "c": 5000
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "WITH": {
+     "envelope": {
+      "rid": "tienda_c",
+      "representation_version": "1d.4",
+      "menu": {
+       "dishes": [
+        {
+         "id": "dimsum_01",
+         "cat": "dim_sum",
+         "name": "Sichuan Spicy Wonton",
+         "price": 249,
+         "desc": "Wonton de cerdo, aceite de chili, vinagre Chinkiang y soya",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "4E5FS1J5B3"
+        },
+        {
+         "id": "dimsum_02",
+         "cat": "dim_sum",
+         "name": "Pork Belly Buns",
+         "price": 248,
+         "desc": "Bao al vapor, panceta braseada, hoisin, daikon encurtido",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "VFSJ8S479A"
+        },
+        {
+         "id": "dimsum_03",
+         "cat": "dim_sum",
+         "name": "Shrimp Dumplings",
+         "price": 286,
+         "desc": "Dumplings al vapor, camaron, hongo shiitake, sésamo, soya con jengibre",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "XYR1SY26JF"
+        },
+        {
+         "id": "dimsum_04",
+         "cat": "dim_sum",
+         "name": "Fried Wontons",
+         "price": 288,
+         "desc": "Wonton frito de cerdo, hongos shiitake, salsa sweet chili",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "EMT3HFQVYZ"
+        },
+        {
+         "id": "dimsum_05",
+         "cat": "dim_sum",
+         "name": "Shrimp Tempura Buns",
+         "price": 260,
+         "desc": "Bao al vapor, tempura crocante, sriracha mayo",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "DYJ77WAHQB"
+        },
+        {
+         "id": "starter_01",
+         "cat": "starters",
+         "name": "Korean BBQ Wings",
+         "price": 262,
+         "desc": "Glaseadas con gochujang, sésamo, cebollín, kewpie",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "CXVXPQA7CJ"
+        },
+        {
+         "id": "starter_02",
+         "cat": "starters",
+         "name": "Chorizo Parrillero",
+         "price": 252,
+         "desc": "A la parrilla, mostaza dijon",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "WJBXWTFF9N"
+        },
+        {
+         "id": "starter_03",
+         "cat": "starters",
+         "name": "Costillitas Chinas",
+         "price": 265,
+         "desc": "Costillas de cerdo glaseadas, hoisin, cinco especias, sésamo",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "1KED3YH14M"
+        },
+        {
+         "id": "starter_04",
+         "cat": "starters",
+         "name": "Camaron Que Se Duerme",
+         "price": 378,
+         "desc": "A la parrilla, aji amarillo",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "WQDSWEZFS5"
+        },
+        {
+         "id": "starter_05",
+         "cat": "starters",
+         "name": "Camaron Asiatico",
+         "price": 413,
+         "desc": "Camarones salteados, frijol negro, ajo, chile",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "GBWM83TJWQ"
+        },
+        {
+         "id": "starter_06",
+         "cat": "starters",
+         "name": "Spicy Camaron Tempura",
+         "price": 409,
+         "desc": "Camarones tempura crocantes, mayo picante, cítricos",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "0YYAASVB9Z"
+        },
+        {
+         "id": "special_01",
+         "cat": "house_specials",
+         "name": "Cantonese Lobster Tail",
+         "price": 588,
+         "desc": "Langosta al wok, jengibre, cebollín, salsa de ostras, crispy garlic",
+         "color": "#B61218",
+         "emoji": "✦",
+         "reward_icon": "star",
+         "dish_id": "W8Q9RW36RM"
+        },
+        {
+         "id": "special_02",
+         "cat": "house_specials",
+         "name": "Tuna Tartare",
+         "price": 478,
+         "desc": "Atún yellowfin, aceite de sésamo, aguacate, jengibre, chips wonton",
+         "color": "#B61218",
+         "emoji": "✦",
+         "reward_icon": "star",
+         "dish_id": "VW6HZ6BFME"
+        },
+        {
+         "id": "special_04",
+         "cat": "house_specials",
+         "name": "Asado de Tira",
+         "price": 624,
+         "desc": "Costilla corta braseada, adobo asiático, ají amarillo",
+         "color": "#B61218",
+         "emoji": "✦",
+         "reward_icon": "star",
+         "dish_id": "PKGZ0AJ018"
+        },
+        {
+         "id": "special_05",
+         "cat": "house_specials",
+         "name": "Filete La Muse",
+         "price": 384,
+         "desc": "Filete sellado, mantequilla miso, jengibre encurtido, microverdes",
+         "color": "#B61218",
+         "emoji": "✦",
+         "reward_icon": "star",
+         "dish_id": "ASJ20N059D"
+        },
+        {
+         "id": "crudo_01",
+         "cat": "crudo",
+         "name": "Tuna Crudo",
+         "price": 452,
+         "desc": "Atún laminado, leche de tigre, ají amarillo, microverdes",
+         "color": "#2D5447",
+         "emoji": "🐟",
+         "reward_icon": "fish",
+         "dish_id": "G62B9MCXM1"
+        },
+        {
+         "id": "crudo_02",
+         "cat": "crudo",
+         "name": "Ceviche Peruano",
+         "price": 346,
+         "desc": "Pescado fresco, leche de tigre, cebolla morada, camote, choclo",
+         "color": "#2D5447",
+         "emoji": "🐟",
+         "reward_icon": "fish",
+         "dish_id": "CZ8AN7MGMN"
+        },
+        {
+         "id": "crudo_03",
+         "cat": "crudo",
+         "name": "Ceviche de Camaron",
+         "price": 337,
+         "desc": "Camarones tigre, leche de tigre, ají amarillo, pepino",
+         "color": "#2D5447",
+         "emoji": "🐟",
+         "reward_icon": "fish",
+         "dish_id": "K7MB12982T"
+        },
+        {
+         "id": "noodle_01",
+         "cat": "noodles",
+         "name": "Pad Thai",
+         "price": 414,
+         "desc": "Fideos wok, tamarindo, maní, brotes, huevo",
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "reward_icon": "noodle",
+         "dish_id": "MJHGA25M8C"
+        },
+        {
+         "id": "noodle_01_sin",
+         "cat": "noodles",
+         "name": "Pad Thai - Sin Proteína",
+         "price": 307,
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "variantOf": "noodle_01",
+         "choice": "Sin Proteína",
+         "reward_icon": "noodle",
+         "dish_id": "BREYBF4AR8"
+        },
+        {
+         "id": "noodle_01_pollo",
+         "cat": "noodles",
+         "name": "Pad Thai - Pollo",
+         "price": 342,
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "variantOf": "noodle_01",
+         "choice": "Pollo",
+         "reward_icon": "noodle",
+         "dish_id": "XF6YRAR2M1"
+        },
+        {
+         "id": "noodle_01_camaron",
+         "cat": "noodles",
+         "name": "Pad Thai - Camarones",
+         "price": 414,
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "variantOf": "noodle_01",
+         "choice": "Camarones",
+         "reward_icon": "noodle",
+         "dish_id": "YDBRG2HFXZ"
+        },
+        {
+         "id": "noodle_02",
+         "cat": "noodles",
+         "name": "Broccoli Beef",
+         "price": 492,
+         "desc": "Res tierna, brócoli, salsa de ostras y jengibre",
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "reward_icon": "noodle",
+         "dish_id": "TWDRD14G3N"
+        },
+        {
+         "id": "noodle_03",
+         "cat": "noodles",
+         "name": "Hunan Chicken",
+         "price": 340,
+         "desc": "Pollo salteado, chiles secos, frijol negro, bok choy",
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "reward_icon": "noodle",
+         "dish_id": "WX2B1CCH01"
+        },
+        {
+         "id": "rice_01",
+         "cat": "rice",
+         "name": "General Tso Chicken",
+         "price": 270,
+         "desc": "Pollo crocante al wok, salsa Tso dulce-picante, sésamo, arroz jazmín",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "SCY7P7T2QE"
+        },
+        {
+         "id": "rice_02",
+         "cat": "rice",
+         "name": "Mongolian Beef",
+         "price": 456,
+         "desc": "Res al wok, hoisin, jengibre, cebollín, arroz",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "49159AGKSS"
+        },
+        {
+         "id": "rice_03",
+         "cat": "rice",
+         "name": "Chicken Fried Rice",
+         "price": 448,
+         "desc": "Arroz jazmín al wok, huevo, vegetales, salsa de ostras",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "40G2HNPN94"
+        },
+        {
+         "id": "rice_04",
+         "cat": "rice",
+         "name": "Broccoli Chicken",
+         "price": 392,
+         "desc": "lascas de pollo, brócoli salteado, salsa de ostras preparada",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "DH929WN80K"
+        },
+        {
+         "id": "rice_05",
+         "cat": "rice",
+         "name": "Lap Cheong",
+         "price": 292,
+         "desc": "longaniza china, arroz blanco, arvejas chinas salteadas",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "3Z8GNMGV2Q"
+        },
+        {
+         "id": "soup_01",
+         "cat": "soups_salads",
+         "name": "Cantonese Noodle Soup",
+         "price": 255,
+         "desc": "Caldo de huesos, fideos de huevo, char siu, bok choy",
+         "color": "#2D5447",
+         "emoji": "🥣",
+         "reward_icon": "soup",
+         "dish_id": "E13SA4VVB9"
+        },
+        {
+         "id": "soup_02",
+         "cat": "soups_salads",
+         "name": "Wonton Soup",
+         "price": 288,
+         "desc": "Wonton de cerdo y camarón, caldo de la casa, jengibre, cebollín",
+         "color": "#2D5447",
+         "emoji": "🥣",
+         "reward_icon": "soup",
+         "dish_id": "K2GPG68VSS"
+        },
+        {
+         "id": "soup_03",
+         "cat": "soups_salads",
+         "name": "Sunomono Salad",
+         "price": 192,
+         "desc": "Pepino japonés, wakame, sésamo, vinagre de arroz",
+         "color": "#2D5447",
+         "emoji": "🥣",
+         "reward_icon": "soup",
+         "dish_id": "2RFAP4CNMX"
+        },
+        {
+         "id": "beer_01",
+         "cat": "bebidas",
+         "name": "Corona",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "R3E2WKYGMZ"
+        },
+        {
+         "id": "beer_02",
+         "cat": "bebidas",
+         "name": "Miller Draft",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "6JE8Z7N9Q7"
+        },
+        {
+         "id": "beer_03",
+         "cat": "bebidas",
+         "name": "Miller Lite",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "2AVFMP11ZR"
+        },
+        {
+         "id": "beer_04",
+         "cat": "bebidas",
+         "name": "Toña",
+         "price": 98,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "0A1N3W41J6"
+        },
+        {
+         "id": "beer_05",
+         "cat": "bebidas",
+         "name": "Michelob Ultra",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "VZGR0YMVG5"
+        },
+        {
+         "id": "beer_06",
+         "cat": "bebidas",
+         "name": "Coors Light",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "KW6CWXHKSF"
+        },
+        {
+         "id": "beer_07",
+         "cat": "bebidas",
+         "name": "Salvavida",
+         "price": 81,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "GE71XBR0QD"
+        },
+        {
+         "id": "beer_08",
+         "cat": "bebidas",
+         "name": "Imperial",
+         "price": 81,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "EPTG67SB52"
+        },
+        {
+         "id": "soft_01",
+         "cat": "bebidas",
+         "name": "Coca Cola",
+         "price": 40,
+         "desc": "",
+         "color": "#8A7B6B",
+         "emoji": "🥤",
+         "subcat": "Sodas",
+         "reward_icon": "glass",
+         "dish_id": "CQXC0BYT92"
+        },
+        {
+         "id": "soft_02",
+         "cat": "bebidas",
+         "name": "Coca Cola Zero",
+         "price": 40,
+         "desc": "",
+         "color": "#8A7B6B",
+         "emoji": "🥤",
+         "subcat": "Sodas",
+         "reward_icon": "glass",
+         "dish_id": "PRRQ269SPP"
+        },
+        {
+         "id": "soft_03",
+         "cat": "bebidas",
+         "name": "Sprite",
+         "price": 40,
+         "desc": "",
+         "color": "#8A7B6B",
+         "emoji": "🥤",
+         "subcat": "Sodas",
+         "reward_icon": "glass",
+         "dish_id": "Q9WD6R3H5E"
+        },
+        {
+         "id": "soft_04",
+         "cat": "bebidas",
+         "name": "Agua",
+         "price": 40,
+         "desc": "",
+         "color": "#8A7B6B",
+         "emoji": "🥤",
+         "subcat": "Sodas",
+         "reward_icon": "glass",
+         "dish_id": "H4PFZNSFB8"
+        }
+       ],
+       "extras": [
+        {
+         "id": "rice_white",
+         "cat": "Acompañamientos",
+         "name": "Arroz Blanco Plus",
+         "price": 50,
+         "reward_icon": "rice",
+         "extra_id": "D8T809MFRV"
+        },
+        {
+         "id": "rice_chinese",
+         "cat": "Acompañamientos",
+         "name": "Arroz Chino",
+         "price": 85,
+         "reward_icon": "rice",
+         "extra_id": "V2D53N434C"
+        },
+        {
+         "id": "papas_fritas",
+         "cat": "Acompañamientos",
+         "name": "Papas Fritas",
+         "price": 75,
+         "reward_icon": "rice",
+         "extra_id": "TDZV3AGDM9"
+        },
+        {
+         "id": "sauce_chili_oil",
+         "cat": "Salsas",
+         "name": "Aceite Hot Chili",
+         "price": 30,
+         "extra_id": "MX33PJQCAG"
+        },
+        {
+         "id": "sauce_aioli",
+         "cat": "Salsas",
+         "name": "Salsa Aioli",
+         "price": 30,
+         "extra_id": "CK4W92HD07"
+        },
+        {
+         "id": "sauce_chipotle",
+         "cat": "Salsas",
+         "name": "Salsa Chipotle",
+         "price": 30,
+         "extra_id": "C747PQK2NB"
+        },
+        {
+         "id": "sauce_dumpling",
+         "cat": "Salsas",
+         "name": "Salsa Dumplings",
+         "price": 30,
+         "extra_id": "RYHYS7YNCB"
+        },
+        {
+         "id": "sauce_wonton",
+         "cat": "Salsas",
+         "name": "Salsa Wontons",
+         "price": 30,
+         "extra_id": "XGG8XRV0S2"
+        },
+        {
+         "id": "sauce_pad_thai",
+         "cat": "Salsas",
+         "name": "Salsa Pad Thai",
+         "price": 30,
+         "extra_id": "K7MWGZP9F4"
+        },
+        {
+         "id": "sauce_spicy_mayo",
+         "cat": "Salsas",
+         "name": "Salsa Spicy Mayo",
+         "price": 30,
+         "extra_id": "412M2E1P6X"
+        },
+        {
+         "id": "sauce_tuna_tartar",
+         "cat": "Salsas",
+         "name": "Salsa Tuna Tartar",
+         "price": 30,
+         "extra_id": "JTP4D5E4PV"
+        },
+        {
+         "id": "protein_chicken",
+         "cat": "Proteínas",
+         "name": "Extra Pollo",
+         "price": 65,
+         "extra_id": "QBAYBBG07Z"
+        },
+        {
+         "id": "protein_beef",
+         "cat": "Proteínas",
+         "name": "Extra Filete Res",
+         "price": 155,
+         "extra_id": "T3VYFP6YYV"
+        },
+        {
+         "id": "protein_shrimp",
+         "cat": "Proteínas",
+         "name": "Extra Camaron",
+         "price": 135,
+         "extra_id": "ZYMNVYNZWZ"
+        }
+       ],
+       "categories": [
+        {
+         "id": "dim_sum",
+         "name": "Dim Sum"
+        },
+        {
+         "id": "starters",
+         "name": "Starters"
+        },
+        {
+         "id": "house_specials",
+         "name": "House Specials"
+        },
+        {
+         "id": "crudo",
+         "name": "Crudo"
+        },
+        {
+         "id": "noodles",
+         "name": "Noodles"
+        },
+        {
+         "id": "rice",
+         "name": "Rice"
+        },
+        {
+         "id": "soups_salads",
+         "name": "Soups & Salads"
+        },
+        {
+         "id": "bebidas",
+         "name": "Bebidas",
+         "subcats": [
+          "Sodas",
+          "Cervezas"
+         ],
+         "layout": "list"
+        }
+       ],
+       "variant_items": {
+        "noodle_01": {
+         "label": "Proteína",
+         "basePrice": 307,
+         "variantIds": [
+          "noodle_01_sin",
+          "noodle_01_pollo",
+          "noodle_01_camaron"
+         ]
+        }
+       },
+       "extras_by_category": {
+        "dim_sum": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "starters": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "house_specials": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "crudo": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "noodles": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "rice": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "soups_salads": [
+         "Acompañamientos",
+         "Salsas"
+        ]
+       },
+       "extras_by_item": {
+        "rice_03": [
+         "Proteínas"
+        ]
+       },
+       "extras_eligibility": {
+        "version": 1,
+        "deny": {
+         "dimsum_01": [],
+         "dimsum_02": [],
+         "dimsum_03": [],
+         "dimsum_04": [],
+         "dimsum_05": [],
+         "starter_01": [],
+         "starter_02": [],
+         "starter_03": [],
+         "starter_04": [],
+         "starter_05": [],
+         "starter_06": [],
+         "special_01": [],
+         "special_02": [],
+         "special_04": [],
+         "special_05": [],
+         "crudo_01": [],
+         "crudo_02": [],
+         "crudo_03": [],
+         "noodle_01": [],
+         "noodle_01_sin": [],
+         "noodle_01_pollo": [],
+         "noodle_01_camaron": [],
+         "noodle_02": [],
+         "noodle_03": [],
+         "rice_01": [],
+         "rice_02": [],
+         "rice_03": [],
+         "rice_04": [],
+         "rice_05": [],
+         "soup_01": [],
+         "soup_02": [],
+         "soup_03": [],
+         "beer_01": [],
+         "beer_02": [],
+         "beer_03": [],
+         "beer_04": [],
+         "beer_05": [],
+         "beer_06": [],
+         "beer_07": [],
+         "beer_08": [],
+         "soft_01": [],
+         "soft_02": [],
+         "soft_03": [],
+         "soft_04": []
+        }
+       },
+       "avail_identity": {
+        "field": "id"
+       },
+       "item_keys": {
+        "dimsum_01": "dimsum_01",
+        "dimsum_02": "dimsum_02",
+        "dimsum_03": "dimsum_03",
+        "dimsum_04": "dimsum_04",
+        "dimsum_05": "dimsum_05",
+        "starter_01": "starter_01",
+        "starter_02": "starter_02",
+        "starter_03": "starter_03",
+        "starter_04": "starter_04",
+        "starter_05": "starter_05",
+        "starter_06": "starter_06",
+        "special_01": "special_01",
+        "special_02": "special_02",
+        "special_04": "special_04",
+        "special_05": "special_05",
+        "crudo_01": "crudo_01",
+        "crudo_02": "crudo_02",
+        "crudo_03": "crudo_03",
+        "noodle_01": "noodle_01",
+        "noodle_01_sin": "noodle_01_sin",
+        "noodle_01_pollo": "noodle_01_pollo",
+        "noodle_01_camaron": "noodle_01_camaron",
+        "noodle_02": "noodle_02",
+        "noodle_03": "noodle_03",
+        "rice_01": "rice_01",
+        "rice_02": "rice_02",
+        "rice_03": "rice_03",
+        "rice_04": "rice_04",
+        "rice_05": "rice_05",
+        "soup_01": "soup_01",
+        "soup_02": "soup_02",
+        "soup_03": "soup_03",
+        "beer_01": "beer_01",
+        "beer_02": "beer_02",
+        "beer_03": "beer_03",
+        "beer_04": "beer_04",
+        "beer_05": "beer_05",
+        "beer_06": "beer_06",
+        "beer_07": "beer_07",
+        "beer_08": "beer_08",
+        "soft_01": "soft_01",
+        "soft_02": "soft_02",
+        "soft_03": "soft_03",
+        "soft_04": "soft_04"
+       },
+       "extra_keys": {
+        "rice_white": "rice_white",
+        "rice_chinese": "rice_chinese",
+        "papas_fritas": "papas_fritas",
+        "sauce_chili_oil": "sauce_chili_oil",
+        "sauce_aioli": "sauce_aioli",
+        "sauce_chipotle": "sauce_chipotle",
+        "sauce_dumpling": "sauce_dumpling",
+        "sauce_wonton": "sauce_wonton",
+        "sauce_pad_thai": "sauce_pad_thai",
+        "sauce_spicy_mayo": "sauce_spicy_mayo",
+        "sauce_tuna_tartar": "sauce_tuna_tartar",
+        "protein_chicken": "protein_chicken",
+        "protein_beef": "protein_beef",
+        "protein_shrimp": "protein_shrimp"
+       }
+      }
+     },
+     "cases": [
+      {
+       "n": 1,
+       "line_qty": 2,
+       "dish": {
+        "id": "dimsum_01",
+        "key": "4E5FS1J5B3",
+        "name": "Sichuan Spicy Wonton"
+       },
+       "extra": {
+        "id": "rice_white",
+        "key": "D8T809MFRV",
+        "name": "Arroz Blanco Plus",
+        "extra_key": "rice_white"
+       },
+       "body_items": [
+        {
+         "id": "dimsum_01",
+         "name": "Sichuan Spicy Wonton",
+         "dish_id": "4E5FS1J5B3",
+         "qty": 1,
+         "price": 249,
+         "subtotal": 299,
+         "extras": [
+          {
+           "id": "rice_white",
+           "name": "Arroz Blanco Plus",
+           "extra_id": "D8T809MFRV",
+           "qty": 1,
+           "instance": 0,
+           "extra_key": "rice_white"
+          }
+         ],
+         "extrasTotal": 50,
+         "item_key": "dimsum_01"
+        },
+        {
+         "id": "dimsum_01",
+         "name": "Sichuan Spicy Wonton",
+         "dish_id": "4E5FS1J5B3",
+         "qty": 1,
+         "price": 249,
+         "subtotal": 249,
+         "extras": [],
+         "extrasTotal": 0,
+         "item_key": "dimsum_01"
+        }
+       ],
+       "reorder_items": [
+        {
+         "key": "dimsum_01",
+         "qty": 1,
+         "options": [
+          {
+           "id": "rice_white",
+           "qty": 1
+          }
+         ]
+        },
+        {
+         "key": "dimsum_01",
+         "qty": 1
+        }
+       ],
+       "price_snapshot": {
+        "v": 2,
+        "lines": [
+         {
+          "unit_cents": 24900,
+          "line_cents": 29900,
+          "extras": [
+           {
+            "k": "rice_white",
+            "c": 5000
+           }
+          ]
+         },
+         {
+          "unit_cents": 24900,
+          "line_cents": 24900
+         }
+        ]
+       }
+      },
+      {
+       "n": 2,
+       "line_qty": 2,
+       "dish": {
+        "id": "dimsum_01",
+        "key": "4E5FS1J5B3",
+        "name": "Sichuan Spicy Wonton"
+       },
+       "extra": {
+        "id": "rice_white",
+        "key": "D8T809MFRV",
+        "name": "Arroz Blanco Plus",
+        "extra_key": "rice_white"
+       },
+       "body_items": [
+        {
+         "id": "dimsum_01",
+         "name": "Sichuan Spicy Wonton",
+         "dish_id": "4E5FS1J5B3",
+         "qty": 1,
+         "price": 249,
+         "subtotal": 299,
+         "extras": [
+          {
+           "id": "rice_white",
+           "name": "Arroz Blanco Plus",
+           "extra_id": "D8T809MFRV",
+           "qty": 1,
+           "instance": 0,
+           "extra_key": "rice_white"
+          }
+         ],
+         "extrasTotal": 50,
+         "item_key": "dimsum_01"
+        },
+        {
+         "id": "dimsum_01",
+         "name": "Sichuan Spicy Wonton",
+         "dish_id": "4E5FS1J5B3",
+         "qty": 1,
+         "price": 249,
+         "subtotal": 299,
+         "extras": [
+          {
+           "id": "rice_white",
+           "name": "Arroz Blanco Plus",
+           "extra_id": "D8T809MFRV",
+           "qty": 1,
+           "instance": 0,
+           "extra_key": "rice_white"
+          }
+         ],
+         "extrasTotal": 50,
+         "item_key": "dimsum_01"
+        }
+       ],
+       "reorder_items": [
+        {
+         "key": "dimsum_01",
+         "qty": 1,
+         "options": [
+          {
+           "id": "rice_white",
+           "qty": 1
+          }
+         ]
+        },
+        {
+         "key": "dimsum_01",
+         "qty": 1,
+         "options": [
+          {
+           "id": "rice_white",
+           "qty": 1
+          }
+         ]
+        }
+       ],
+       "price_snapshot": {
+        "v": 2,
+        "lines": [
+         {
+          "unit_cents": 24900,
+          "line_cents": 29900,
+          "extras": [
+           {
+            "k": "rice_white",
+            "c": 5000
+           }
+          ]
+         },
+         {
+          "unit_cents": 24900,
+          "line_cents": 29900,
+          "extras": [
+           {
+            "k": "rice_white",
+            "c": 5000
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "pair": "id+qty",
+   "key_mode": "id",
+   "extras_model": "qty",
+   "seeded_from": "la_musa",
+   "menus": {
+    "WITHOUT": {
+     "envelope": {
+      "rid": "tienda_c",
+      "representation_version": "1d.4",
+      "menu": {
+       "dishes": [
+        {
+         "id": "dimsum_01",
+         "cat": "dim_sum",
+         "name": "Sichuan Spicy Wonton",
+         "price": 249,
+         "desc": "Wonton de cerdo, aceite de chili, vinagre Chinkiang y soya",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "5G40W7DT74"
+        },
+        {
+         "id": "dimsum_02",
+         "cat": "dim_sum",
+         "name": "Pork Belly Buns",
+         "price": 248,
+         "desc": "Bao al vapor, panceta braseada, hoisin, daikon encurtido",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "P2C9E7A7RM"
+        },
+        {
+         "id": "dimsum_03",
+         "cat": "dim_sum",
+         "name": "Shrimp Dumplings",
+         "price": 286,
+         "desc": "Dumplings al vapor, camaron, hongo shiitake, sésamo, soya con jengibre",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "283T9AF8TM"
+        },
+        {
+         "id": "dimsum_04",
+         "cat": "dim_sum",
+         "name": "Fried Wontons",
+         "price": 288,
+         "desc": "Wonton frito de cerdo, hongos shiitake, salsa sweet chili",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "0T3TCSCWZ5"
+        },
+        {
+         "id": "dimsum_05",
+         "cat": "dim_sum",
+         "name": "Shrimp Tempura Buns",
+         "price": 260,
+         "desc": "Bao al vapor, tempura crocante, sriracha mayo",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "046S66Z8D6"
+        },
+        {
+         "id": "starter_01",
+         "cat": "starters",
+         "name": "Korean BBQ Wings",
+         "price": 262,
+         "desc": "Glaseadas con gochujang, sésamo, cebollín, kewpie",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "9WMQATQG8C"
+        },
+        {
+         "id": "starter_02",
+         "cat": "starters",
+         "name": "Chorizo Parrillero",
+         "price": 252,
+         "desc": "A la parrilla, mostaza dijon",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "9CSN492V7Z"
+        },
+        {
+         "id": "starter_03",
+         "cat": "starters",
+         "name": "Costillitas Chinas",
+         "price": 265,
+         "desc": "Costillas de cerdo glaseadas, hoisin, cinco especias, sésamo",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "MB6J94SPND"
+        },
+        {
+         "id": "starter_04",
+         "cat": "starters",
+         "name": "Camaron Que Se Duerme",
+         "price": 378,
+         "desc": "A la parrilla, aji amarillo",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "YSGCXKRPJ5"
+        },
+        {
+         "id": "starter_05",
+         "cat": "starters",
+         "name": "Camaron Asiatico",
+         "price": 413,
+         "desc": "Camarones salteados, frijol negro, ajo, chile",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "F238M3EENB"
+        },
+        {
+         "id": "starter_06",
+         "cat": "starters",
+         "name": "Spicy Camaron Tempura",
+         "price": 409,
+         "desc": "Camarones tempura crocantes, mayo picante, cítricos",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "T596S0SW8K"
+        },
+        {
+         "id": "special_01",
+         "cat": "house_specials",
+         "name": "Cantonese Lobster Tail",
+         "price": 588,
+         "desc": "Langosta al wok, jengibre, cebollín, salsa de ostras, crispy garlic",
+         "color": "#B61218",
+         "emoji": "✦",
+         "reward_icon": "star",
+         "dish_id": "KXCSHSYS27"
+        },
+        {
+         "id": "special_02",
+         "cat": "house_specials",
+         "name": "Tuna Tartare",
+         "price": 478,
+         "desc": "Atún yellowfin, aceite de sésamo, aguacate, jengibre, chips wonton",
+         "color": "#B61218",
+         "emoji": "✦",
+         "reward_icon": "star",
+         "dish_id": "ZHXMYFZ3Y3"
+        },
+        {
+         "id": "special_04",
+         "cat": "house_specials",
+         "name": "Asado de Tira",
+         "price": 624,
+         "desc": "Costilla corta braseada, adobo asiático, ají amarillo",
+         "color": "#B61218",
+         "emoji": "✦",
+         "reward_icon": "star",
+         "dish_id": "SBC5ZQQFW5"
+        },
+        {
+         "id": "special_05",
+         "cat": "house_specials",
+         "name": "Filete La Muse",
+         "price": 384,
+         "desc": "Filete sellado, mantequilla miso, jengibre encurtido, microverdes",
+         "color": "#B61218",
+         "emoji": "✦",
+         "reward_icon": "star",
+         "dish_id": "3P093F0899"
+        },
+        {
+         "id": "crudo_01",
+         "cat": "crudo",
+         "name": "Tuna Crudo",
+         "price": 452,
+         "desc": "Atún laminado, leche de tigre, ají amarillo, microverdes",
+         "color": "#2D5447",
+         "emoji": "🐟",
+         "reward_icon": "fish",
+         "dish_id": "Y46NE3CDS2"
+        },
+        {
+         "id": "crudo_02",
+         "cat": "crudo",
+         "name": "Ceviche Peruano",
+         "price": 346,
+         "desc": "Pescado fresco, leche de tigre, cebolla morada, camote, choclo",
+         "color": "#2D5447",
+         "emoji": "🐟",
+         "reward_icon": "fish",
+         "dish_id": "RHXBK1DATT"
+        },
+        {
+         "id": "crudo_03",
+         "cat": "crudo",
+         "name": "Ceviche de Camaron",
+         "price": 337,
+         "desc": "Camarones tigre, leche de tigre, ají amarillo, pepino",
+         "color": "#2D5447",
+         "emoji": "🐟",
+         "reward_icon": "fish",
+         "dish_id": "APZQBTH4BB"
+        },
+        {
+         "id": "noodle_01",
+         "cat": "noodles",
+         "name": "Pad Thai",
+         "price": 414,
+         "desc": "Fideos wok, tamarindo, maní, brotes, huevo",
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "reward_icon": "noodle",
+         "dish_id": "RMRZNEFAR9"
+        },
+        {
+         "id": "noodle_01_sin",
+         "cat": "noodles",
+         "name": "Pad Thai - Sin Proteína",
+         "price": 307,
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "variantOf": "noodle_01",
+         "choice": "Sin Proteína",
+         "reward_icon": "noodle",
+         "dish_id": "JW10HBA1EE"
+        },
+        {
+         "id": "noodle_01_pollo",
+         "cat": "noodles",
+         "name": "Pad Thai - Pollo",
+         "price": 342,
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "variantOf": "noodle_01",
+         "choice": "Pollo",
+         "reward_icon": "noodle",
+         "dish_id": "QA720GRFHH"
+        },
+        {
+         "id": "noodle_01_camaron",
+         "cat": "noodles",
+         "name": "Pad Thai - Camarones",
+         "price": 414,
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "variantOf": "noodle_01",
+         "choice": "Camarones",
+         "reward_icon": "noodle",
+         "dish_id": "A6QA5DFJF2"
+        },
+        {
+         "id": "noodle_02",
+         "cat": "noodles",
+         "name": "Broccoli Beef",
+         "price": 492,
+         "desc": "Res tierna, brócoli, salsa de ostras y jengibre",
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "reward_icon": "noodle",
+         "dish_id": "QH1QF3968A"
+        },
+        {
+         "id": "noodle_03",
+         "cat": "noodles",
+         "name": "Hunan Chicken",
+         "price": 340,
+         "desc": "Pollo salteado, chiles secos, frijol negro, bok choy",
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "reward_icon": "noodle",
+         "dish_id": "NXS9556JVE"
+        },
+        {
+         "id": "rice_01",
+         "cat": "rice",
+         "name": "General Tso Chicken",
+         "price": 270,
+         "desc": "Pollo crocante al wok, salsa Tso dulce-picante, sésamo, arroz jazmín",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "F8CWNCCP9Y"
+        },
+        {
+         "id": "rice_02",
+         "cat": "rice",
+         "name": "Mongolian Beef",
+         "price": 456,
+         "desc": "Res al wok, hoisin, jengibre, cebollín, arroz",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "BGY6ZE5G4S"
+        },
+        {
+         "id": "rice_03",
+         "cat": "rice",
+         "name": "Chicken Fried Rice",
+         "price": 448,
+         "desc": "Arroz jazmín al wok, huevo, vegetales, salsa de ostras",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "S7JTC36G79"
+        },
+        {
+         "id": "rice_04",
+         "cat": "rice",
+         "name": "Broccoli Chicken",
+         "price": 392,
+         "desc": "lascas de pollo, brócoli salteado, salsa de ostras preparada",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "ZP0VKKPP3K"
+        },
+        {
+         "id": "rice_05",
+         "cat": "rice",
+         "name": "Lap Cheong",
+         "price": 292,
+         "desc": "longaniza china, arroz blanco, arvejas chinas salteadas",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "XDG5YX4SS7"
+        },
+        {
+         "id": "soup_01",
+         "cat": "soups_salads",
+         "name": "Cantonese Noodle Soup",
+         "price": 255,
+         "desc": "Caldo de huesos, fideos de huevo, char siu, bok choy",
+         "color": "#2D5447",
+         "emoji": "🥣",
+         "reward_icon": "soup",
+         "dish_id": "TV7R5ZF04F"
+        },
+        {
+         "id": "soup_02",
+         "cat": "soups_salads",
+         "name": "Wonton Soup",
+         "price": 288,
+         "desc": "Wonton de cerdo y camarón, caldo de la casa, jengibre, cebollín",
+         "color": "#2D5447",
+         "emoji": "🥣",
+         "reward_icon": "soup",
+         "dish_id": "6NXT67T8NZ"
+        },
+        {
+         "id": "soup_03",
+         "cat": "soups_salads",
+         "name": "Sunomono Salad",
+         "price": 192,
+         "desc": "Pepino japonés, wakame, sésamo, vinagre de arroz",
+         "color": "#2D5447",
+         "emoji": "🥣",
+         "reward_icon": "soup",
+         "dish_id": "BJ4R2KQM71"
+        },
+        {
+         "id": "beer_01",
+         "cat": "bebidas",
+         "name": "Corona",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "N0THGH5WQW"
+        },
+        {
+         "id": "beer_02",
+         "cat": "bebidas",
+         "name": "Miller Draft",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "6XV0WNTKKJ"
+        },
+        {
+         "id": "beer_03",
+         "cat": "bebidas",
+         "name": "Miller Lite",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "P6YXD01XTJ"
+        },
+        {
+         "id": "beer_04",
+         "cat": "bebidas",
+         "name": "Toña",
+         "price": 98,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "DQAWWZ5JZ1"
+        },
+        {
+         "id": "beer_05",
+         "cat": "bebidas",
+         "name": "Michelob Ultra",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "44PE1Z1NPZ"
+        },
+        {
+         "id": "beer_06",
+         "cat": "bebidas",
+         "name": "Coors Light",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "13AJKZ3DR4"
+        },
+        {
+         "id": "beer_07",
+         "cat": "bebidas",
+         "name": "Salvavida",
+         "price": 81,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "N49K1XV01Q"
+        },
+        {
+         "id": "beer_08",
+         "cat": "bebidas",
+         "name": "Imperial",
+         "price": 81,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "BMP4KHPGVJ"
+        },
+        {
+         "id": "soft_01",
+         "cat": "bebidas",
+         "name": "Coca Cola",
+         "price": 40,
+         "desc": "",
+         "color": "#8A7B6B",
+         "emoji": "🥤",
+         "subcat": "Sodas",
+         "reward_icon": "glass",
+         "dish_id": "8DZGP6H0QV"
+        },
+        {
+         "id": "soft_02",
+         "cat": "bebidas",
+         "name": "Coca Cola Zero",
+         "price": 40,
+         "desc": "",
+         "color": "#8A7B6B",
+         "emoji": "🥤",
+         "subcat": "Sodas",
+         "reward_icon": "glass",
+         "dish_id": "XCE38GEF33"
+        },
+        {
+         "id": "soft_03",
+         "cat": "bebidas",
+         "name": "Sprite",
+         "price": 40,
+         "desc": "",
+         "color": "#8A7B6B",
+         "emoji": "🥤",
+         "subcat": "Sodas",
+         "reward_icon": "glass",
+         "dish_id": "EE8C2VWYBB"
+        },
+        {
+         "id": "soft_04",
+         "cat": "bebidas",
+         "name": "Agua",
+         "price": 40,
+         "desc": "",
+         "color": "#8A7B6B",
+         "emoji": "🥤",
+         "subcat": "Sodas",
+         "reward_icon": "glass",
+         "dish_id": "CJR0J3WCRA"
+        }
+       ],
+       "extras": [
+        {
+         "id": "rice_white",
+         "cat": "Acompañamientos",
+         "name": "Arroz Blanco",
+         "price": 50,
+         "reward_icon": "rice",
+         "extra_id": "9FBZDTSH05"
+        },
+        {
+         "id": "rice_chinese",
+         "cat": "Acompañamientos",
+         "name": "Arroz Chino",
+         "price": 85,
+         "reward_icon": "rice",
+         "extra_id": "4Q7VYZKEAV"
+        },
+        {
+         "id": "papas_fritas",
+         "cat": "Acompañamientos",
+         "name": "Papas Fritas",
+         "price": 75,
+         "reward_icon": "rice",
+         "extra_id": "H26DRJFAH5"
+        },
+        {
+         "id": "sauce_chili_oil",
+         "cat": "Salsas",
+         "name": "Aceite Hot Chili",
+         "price": 30,
+         "extra_id": "HMQXQ13VM5"
+        },
+        {
+         "id": "sauce_aioli",
+         "cat": "Salsas",
+         "name": "Salsa Aioli",
+         "price": 30,
+         "extra_id": "6PTFCFQ1EF"
+        },
+        {
+         "id": "sauce_chipotle",
+         "cat": "Salsas",
+         "name": "Salsa Chipotle",
+         "price": 30,
+         "extra_id": "PH61YFTYYP"
+        },
+        {
+         "id": "sauce_dumpling",
+         "cat": "Salsas",
+         "name": "Salsa Dumplings",
+         "price": 30,
+         "extra_id": "4EW48AGKAD"
+        },
+        {
+         "id": "sauce_wonton",
+         "cat": "Salsas",
+         "name": "Salsa Wontons",
+         "price": 30,
+         "extra_id": "ZBZY6QMW2Y"
+        },
+        {
+         "id": "sauce_pad_thai",
+         "cat": "Salsas",
+         "name": "Salsa Pad Thai",
+         "price": 30,
+         "extra_id": "QHM8TXQGC3"
+        },
+        {
+         "id": "sauce_spicy_mayo",
+         "cat": "Salsas",
+         "name": "Salsa Spicy Mayo",
+         "price": 30,
+         "extra_id": "XMB4Y0202V"
+        },
+        {
+         "id": "sauce_tuna_tartar",
+         "cat": "Salsas",
+         "name": "Salsa Tuna Tartar",
+         "price": 30,
+         "extra_id": "8Z3RTKHGQH"
+        },
+        {
+         "id": "protein_chicken",
+         "cat": "Proteínas",
+         "name": "Extra Pollo",
+         "price": 65,
+         "extra_id": "3YJ20DW6XV"
+        },
+        {
+         "id": "protein_beef",
+         "cat": "Proteínas",
+         "name": "Extra Filete Res",
+         "price": 155,
+         "extra_id": "RS9BYZJG5B"
+        },
+        {
+         "id": "protein_shrimp",
+         "cat": "Proteínas",
+         "name": "Extra Camaron",
+         "price": 135,
+         "extra_id": "P4CK9M1VF6"
+        }
+       ],
+       "categories": [
+        {
+         "id": "dim_sum",
+         "name": "Dim Sum"
+        },
+        {
+         "id": "starters",
+         "name": "Starters"
+        },
+        {
+         "id": "house_specials",
+         "name": "House Specials"
+        },
+        {
+         "id": "crudo",
+         "name": "Crudo"
+        },
+        {
+         "id": "noodles",
+         "name": "Noodles"
+        },
+        {
+         "id": "rice",
+         "name": "Rice"
+        },
+        {
+         "id": "soups_salads",
+         "name": "Soups & Salads"
+        },
+        {
+         "id": "bebidas",
+         "name": "Bebidas",
+         "subcats": [
+          "Sodas",
+          "Cervezas"
+         ],
+         "layout": "list"
+        }
+       ],
+       "variant_items": {
+        "noodle_01": {
+         "label": "Proteína",
+         "basePrice": 307,
+         "variantIds": [
+          "noodle_01_sin",
+          "noodle_01_pollo",
+          "noodle_01_camaron"
+         ]
+        }
+       },
+       "extras_by_category": {
+        "dim_sum": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "starters": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "house_specials": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "crudo": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "noodles": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "rice": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "soups_salads": [
+         "Acompañamientos",
+         "Salsas"
+        ]
+       },
+       "extras_by_item": {
+        "rice_03": [
+         "Proteínas"
+        ]
+       },
+       "extras_eligibility": {
+        "version": 1,
+        "deny": {
+         "dimsum_01": [],
+         "dimsum_02": [],
+         "dimsum_03": [],
+         "dimsum_04": [],
+         "dimsum_05": [],
+         "starter_01": [],
+         "starter_02": [],
+         "starter_03": [],
+         "starter_04": [],
+         "starter_05": [],
+         "starter_06": [],
+         "special_01": [],
+         "special_02": [],
+         "special_04": [],
+         "special_05": [],
+         "crudo_01": [],
+         "crudo_02": [],
+         "crudo_03": [],
+         "noodle_01": [],
+         "noodle_01_sin": [],
+         "noodle_01_pollo": [],
+         "noodle_01_camaron": [],
+         "noodle_02": [],
+         "noodle_03": [],
+         "rice_01": [],
+         "rice_02": [],
+         "rice_03": [],
+         "rice_04": [],
+         "rice_05": [],
+         "soup_01": [],
+         "soup_02": [],
+         "soup_03": [],
+         "beer_01": [],
+         "beer_02": [],
+         "beer_03": [],
+         "beer_04": [],
+         "beer_05": [],
+         "beer_06": [],
+         "beer_07": [],
+         "beer_08": [],
+         "soft_01": [],
+         "soft_02": [],
+         "soft_03": [],
+         "soft_04": []
+        }
+       },
+       "avail_identity": {
+        "field": "id"
+       },
+       "item_keys": {
+        "dimsum_01": "dimsum_01",
+        "dimsum_02": "dimsum_02",
+        "dimsum_03": "dimsum_03",
+        "dimsum_04": "dimsum_04",
+        "dimsum_05": "dimsum_05",
+        "starter_01": "starter_01",
+        "starter_02": "starter_02",
+        "starter_03": "starter_03",
+        "starter_04": "starter_04",
+        "starter_05": "starter_05",
+        "starter_06": "starter_06",
+        "special_01": "special_01",
+        "special_02": "special_02",
+        "special_04": "special_04",
+        "special_05": "special_05",
+        "crudo_01": "crudo_01",
+        "crudo_02": "crudo_02",
+        "crudo_03": "crudo_03",
+        "noodle_01": "noodle_01",
+        "noodle_01_sin": "noodle_01_sin",
+        "noodle_01_pollo": "noodle_01_pollo",
+        "noodle_01_camaron": "noodle_01_camaron",
+        "noodle_02": "noodle_02",
+        "noodle_03": "noodle_03",
+        "rice_01": "rice_01",
+        "rice_02": "rice_02",
+        "rice_03": "rice_03",
+        "rice_04": "rice_04",
+        "rice_05": "rice_05",
+        "soup_01": "soup_01",
+        "soup_02": "soup_02",
+        "soup_03": "soup_03",
+        "beer_01": "beer_01",
+        "beer_02": "beer_02",
+        "beer_03": "beer_03",
+        "beer_04": "beer_04",
+        "beer_05": "beer_05",
+        "beer_06": "beer_06",
+        "beer_07": "beer_07",
+        "beer_08": "beer_08",
+        "soft_01": "soft_01",
+        "soft_02": "soft_02",
+        "soft_03": "soft_03",
+        "soft_04": "soft_04"
+       }
+      }
+     },
+     "cases": [
+      {
+       "n": 1,
+       "line_qty": 2,
+       "dish": {
+        "id": "dimsum_01",
+        "key": "5G40W7DT74",
+        "name": "Sichuan Spicy Wonton"
+       },
+       "extra": {
+        "id": "rice_white",
+        "key": "9FBZDTSH05",
+        "name": "Arroz Blanco",
+        "extra_key": null
+       },
+       "body_items": [
+        {
+         "id": "dimsum_01",
+         "name": "Sichuan Spicy Wonton",
+         "dish_id": "5G40W7DT74",
+         "qty": 1,
+         "price": 249,
+         "subtotal": 299,
+         "extras": [
+          {
+           "id": "rice_white",
+           "name": "Arroz Blanco",
+           "extra_id": "9FBZDTSH05",
+           "qty": 1,
+           "instance": 0
+          }
+         ],
+         "extrasTotal": 50,
+         "item_key": "dimsum_01"
+        },
+        {
+         "id": "dimsum_01",
+         "name": "Sichuan Spicy Wonton",
+         "dish_id": "5G40W7DT74",
+         "qty": 1,
+         "price": 249,
+         "subtotal": 249,
+         "extras": [],
+         "extrasTotal": 0,
+         "item_key": "dimsum_01"
+        }
+       ],
+       "reorder_items": [
+        {
+         "key": "dimsum_01",
+         "qty": 1,
+         "options": [
+          {
+           "id": "rice_white",
+           "qty": 1
+          }
+         ]
+        },
+        {
+         "key": "dimsum_01",
+         "qty": 1
+        }
+       ],
+       "price_snapshot": {
+        "v": 2,
+        "lines": [
+         {
+          "unit_cents": 24900,
+          "line_cents": 29900,
+          "extras": [
+           {
+            "k": "rice_white",
+            "c": 5000
+           }
+          ]
+         },
+         {
+          "unit_cents": 24900,
+          "line_cents": 24900
+         }
+        ]
+       }
+      },
+      {
+       "n": 2,
+       "line_qty": 2,
+       "dish": {
+        "id": "dimsum_01",
+        "key": "5G40W7DT74",
+        "name": "Sichuan Spicy Wonton"
+       },
+       "extra": {
+        "id": "rice_white",
+        "key": "9FBZDTSH05",
+        "name": "Arroz Blanco",
+        "extra_key": null
+       },
+       "body_items": [
+        {
+         "id": "dimsum_01",
+         "name": "Sichuan Spicy Wonton",
+         "dish_id": "5G40W7DT74",
+         "qty": 1,
+         "price": 249,
+         "subtotal": 299,
+         "extras": [
+          {
+           "id": "rice_white",
+           "name": "Arroz Blanco",
+           "extra_id": "9FBZDTSH05",
+           "qty": 1,
+           "instance": 0
+          }
+         ],
+         "extrasTotal": 50,
+         "item_key": "dimsum_01"
+        },
+        {
+         "id": "dimsum_01",
+         "name": "Sichuan Spicy Wonton",
+         "dish_id": "5G40W7DT74",
+         "qty": 1,
+         "price": 249,
+         "subtotal": 299,
+         "extras": [
+          {
+           "id": "rice_white",
+           "name": "Arroz Blanco",
+           "extra_id": "9FBZDTSH05",
+           "qty": 1,
+           "instance": 0
+          }
+         ],
+         "extrasTotal": 50,
+         "item_key": "dimsum_01"
+        }
+       ],
+       "reorder_items": [
+        {
+         "key": "dimsum_01",
+         "qty": 1,
+         "options": [
+          {
+           "id": "rice_white",
+           "qty": 1
+          }
+         ]
+        },
+        {
+         "key": "dimsum_01",
+         "qty": 1,
+         "options": [
+          {
+           "id": "rice_white",
+           "qty": 1
+          }
+         ]
+        }
+       ],
+       "price_snapshot": {
+        "v": 2,
+        "lines": [
+         {
+          "unit_cents": 24900,
+          "line_cents": 29900,
+          "extras": [
+           {
+            "k": "rice_white",
+            "c": 5000
+           }
+          ]
+         },
+         {
+          "unit_cents": 24900,
+          "line_cents": 29900,
+          "extras": [
+           {
+            "k": "rice_white",
+            "c": 5000
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ],
+     "row24": {
+      "line_qty": 2,
+      "extra_qty": 3,
+      "body_items": [
+       {
+        "id": "dimsum_01",
+        "name": "Sichuan Spicy Wonton",
+        "cat": "dim_sum",
+        "qty": 2,
+        "price": 249,
+        "subtotal": 648,
+        "extras": [
+         {
+          "id": "rice_white",
+          "name": "Arroz Blanco",
+          "price": 50,
+          "qty": 3
+         }
+        ],
+        "extrasTotal": 150
+       }
+      ],
+      "reorder_items": [
+       {
+        "key": "dimsum_01",
+        "qty": 2,
+        "options": [
+         {
+          "id": "rice_white",
+          "qty": 3
+         }
+        ]
+       }
+      ],
+      "price_snapshot": {
+       "v": 2,
+       "lines": [
+        {
+         "unit_cents": 24900,
+         "line_cents": 64800,
+         "extras": [
+          {
+           "k": "rice_white",
+           "c": 5000
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    "WITH": {
+     "envelope": {
+      "rid": "tienda_c",
+      "representation_version": "1d.4",
+      "menu": {
+       "dishes": [
+        {
+         "id": "dimsum_01",
+         "cat": "dim_sum",
+         "name": "Sichuan Spicy Wonton",
+         "price": 249,
+         "desc": "Wonton de cerdo, aceite de chili, vinagre Chinkiang y soya",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "ENKYX14SZH"
+        },
+        {
+         "id": "dimsum_02",
+         "cat": "dim_sum",
+         "name": "Pork Belly Buns",
+         "price": 248,
+         "desc": "Bao al vapor, panceta braseada, hoisin, daikon encurtido",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "SVP16KNTM0"
+        },
+        {
+         "id": "dimsum_03",
+         "cat": "dim_sum",
+         "name": "Shrimp Dumplings",
+         "price": 286,
+         "desc": "Dumplings al vapor, camaron, hongo shiitake, sésamo, soya con jengibre",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "7W00JBCRRR"
+        },
+        {
+         "id": "dimsum_04",
+         "cat": "dim_sum",
+         "name": "Fried Wontons",
+         "price": 288,
+         "desc": "Wonton frito de cerdo, hongos shiitake, salsa sweet chili",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "9SZGPYQ17S"
+        },
+        {
+         "id": "dimsum_05",
+         "cat": "dim_sum",
+         "name": "Shrimp Tempura Buns",
+         "price": 260,
+         "desc": "Bao al vapor, tempura crocante, sriracha mayo",
+         "color": "#A8814E",
+         "emoji": "🥟",
+         "reward_icon": "dumpling",
+         "dish_id": "4W32VS9MT4"
+        },
+        {
+         "id": "starter_01",
+         "cat": "starters",
+         "name": "Korean BBQ Wings",
+         "price": 262,
+         "desc": "Glaseadas con gochujang, sésamo, cebollín, kewpie",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "X663WJFSPA"
+        },
+        {
+         "id": "starter_02",
+         "cat": "starters",
+         "name": "Chorizo Parrillero",
+         "price": 252,
+         "desc": "A la parrilla, mostaza dijon",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "X1MBMS1YTS"
+        },
+        {
+         "id": "starter_03",
+         "cat": "starters",
+         "name": "Costillitas Chinas",
+         "price": 265,
+         "desc": "Costillas de cerdo glaseadas, hoisin, cinco especias, sésamo",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "22R656SYXV"
+        },
+        {
+         "id": "starter_04",
+         "cat": "starters",
+         "name": "Camaron Que Se Duerme",
+         "price": 378,
+         "desc": "A la parrilla, aji amarillo",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "9SHBQS7Z4P"
+        },
+        {
+         "id": "starter_05",
+         "cat": "starters",
+         "name": "Camaron Asiatico",
+         "price": 413,
+         "desc": "Camarones salteados, frijol negro, ajo, chile",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "ZZJSZTYGCT"
+        },
+        {
+         "id": "starter_06",
+         "cat": "starters",
+         "name": "Spicy Camaron Tempura",
+         "price": 409,
+         "desc": "Camarones tempura crocantes, mayo picante, cítricos",
+         "color": "#13100E",
+         "emoji": "🍢",
+         "reward_icon": "skewer",
+         "dish_id": "1GFN1TBK26"
+        },
+        {
+         "id": "special_01",
+         "cat": "house_specials",
+         "name": "Cantonese Lobster Tail",
+         "price": 588,
+         "desc": "Langosta al wok, jengibre, cebollín, salsa de ostras, crispy garlic",
+         "color": "#B61218",
+         "emoji": "✦",
+         "reward_icon": "star",
+         "dish_id": "D6Z26PMXBW"
+        },
+        {
+         "id": "special_02",
+         "cat": "house_specials",
+         "name": "Tuna Tartare",
+         "price": 478,
+         "desc": "Atún yellowfin, aceite de sésamo, aguacate, jengibre, chips wonton",
+         "color": "#B61218",
+         "emoji": "✦",
+         "reward_icon": "star",
+         "dish_id": "F0WYVW8D1T"
+        },
+        {
+         "id": "special_04",
+         "cat": "house_specials",
+         "name": "Asado de Tira",
+         "price": 624,
+         "desc": "Costilla corta braseada, adobo asiático, ají amarillo",
+         "color": "#B61218",
+         "emoji": "✦",
+         "reward_icon": "star",
+         "dish_id": "3CKG1BAKMQ"
+        },
+        {
+         "id": "special_05",
+         "cat": "house_specials",
+         "name": "Filete La Muse",
+         "price": 384,
+         "desc": "Filete sellado, mantequilla miso, jengibre encurtido, microverdes",
+         "color": "#B61218",
+         "emoji": "✦",
+         "reward_icon": "star",
+         "dish_id": "4D3X58JJFN"
+        },
+        {
+         "id": "crudo_01",
+         "cat": "crudo",
+         "name": "Tuna Crudo",
+         "price": 452,
+         "desc": "Atún laminado, leche de tigre, ají amarillo, microverdes",
+         "color": "#2D5447",
+         "emoji": "🐟",
+         "reward_icon": "fish",
+         "dish_id": "B07ZAEMV39"
+        },
+        {
+         "id": "crudo_02",
+         "cat": "crudo",
+         "name": "Ceviche Peruano",
+         "price": 346,
+         "desc": "Pescado fresco, leche de tigre, cebolla morada, camote, choclo",
+         "color": "#2D5447",
+         "emoji": "🐟",
+         "reward_icon": "fish",
+         "dish_id": "28H75B7P1S"
+        },
+        {
+         "id": "crudo_03",
+         "cat": "crudo",
+         "name": "Ceviche de Camaron",
+         "price": 337,
+         "desc": "Camarones tigre, leche de tigre, ají amarillo, pepino",
+         "color": "#2D5447",
+         "emoji": "🐟",
+         "reward_icon": "fish",
+         "dish_id": "SM53T3D7C2"
+        },
+        {
+         "id": "noodle_01",
+         "cat": "noodles",
+         "name": "Pad Thai",
+         "price": 414,
+         "desc": "Fideos wok, tamarindo, maní, brotes, huevo",
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "reward_icon": "noodle",
+         "dish_id": "HQGEQYY10Z"
+        },
+        {
+         "id": "noodle_01_sin",
+         "cat": "noodles",
+         "name": "Pad Thai - Sin Proteína",
+         "price": 307,
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "variantOf": "noodle_01",
+         "choice": "Sin Proteína",
+         "reward_icon": "noodle",
+         "dish_id": "BQYKNNADAE"
+        },
+        {
+         "id": "noodle_01_pollo",
+         "cat": "noodles",
+         "name": "Pad Thai - Pollo",
+         "price": 342,
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "variantOf": "noodle_01",
+         "choice": "Pollo",
+         "reward_icon": "noodle",
+         "dish_id": "123N0D7TJW"
+        },
+        {
+         "id": "noodle_01_camaron",
+         "cat": "noodles",
+         "name": "Pad Thai - Camarones",
+         "price": 414,
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "variantOf": "noodle_01",
+         "choice": "Camarones",
+         "reward_icon": "noodle",
+         "dish_id": "RD97FZXMJ8"
+        },
+        {
+         "id": "noodle_02",
+         "cat": "noodles",
+         "name": "Broccoli Beef",
+         "price": 492,
+         "desc": "Res tierna, brócoli, salsa de ostras y jengibre",
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "reward_icon": "noodle",
+         "dish_id": "JEMKSAKHA5"
+        },
+        {
+         "id": "noodle_03",
+         "cat": "noodles",
+         "name": "Hunan Chicken",
+         "price": 340,
+         "desc": "Pollo salteado, chiles secos, frijol negro, bok choy",
+         "color": "#8A7B6B",
+         "emoji": "🍜",
+         "reward_icon": "noodle",
+         "dish_id": "P1TT68KQZD"
+        },
+        {
+         "id": "rice_01",
+         "cat": "rice",
+         "name": "General Tso Chicken",
+         "price": 270,
+         "desc": "Pollo crocante al wok, salsa Tso dulce-picante, sésamo, arroz jazmín",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "90509XRTZZ"
+        },
+        {
+         "id": "rice_02",
+         "cat": "rice",
+         "name": "Mongolian Beef",
+         "price": 456,
+         "desc": "Res al wok, hoisin, jengibre, cebollín, arroz",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "8ENGKCDJ5S"
+        },
+        {
+         "id": "rice_03",
+         "cat": "rice",
+         "name": "Chicken Fried Rice",
+         "price": 448,
+         "desc": "Arroz jazmín al wok, huevo, vegetales, salsa de ostras",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "171HV9BW28"
+        },
+        {
+         "id": "rice_04",
+         "cat": "rice",
+         "name": "Broccoli Chicken",
+         "price": 392,
+         "desc": "lascas de pollo, brócoli salteado, salsa de ostras preparada",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "HJZ4BD8B0T"
+        },
+        {
+         "id": "rice_05",
+         "cat": "rice",
+         "name": "Lap Cheong",
+         "price": 292,
+         "desc": "longaniza china, arroz blanco, arvejas chinas salteadas",
+         "color": "#A8814E",
+         "emoji": "🍚",
+         "reward_icon": "rice",
+         "dish_id": "M23SN4NS9Y"
+        },
+        {
+         "id": "soup_01",
+         "cat": "soups_salads",
+         "name": "Cantonese Noodle Soup",
+         "price": 255,
+         "desc": "Caldo de huesos, fideos de huevo, char siu, bok choy",
+         "color": "#2D5447",
+         "emoji": "🥣",
+         "reward_icon": "soup",
+         "dish_id": "DRGRZMK40S"
+        },
+        {
+         "id": "soup_02",
+         "cat": "soups_salads",
+         "name": "Wonton Soup",
+         "price": 288,
+         "desc": "Wonton de cerdo y camarón, caldo de la casa, jengibre, cebollín",
+         "color": "#2D5447",
+         "emoji": "🥣",
+         "reward_icon": "soup",
+         "dish_id": "Y9WD5SFJC1"
+        },
+        {
+         "id": "soup_03",
+         "cat": "soups_salads",
+         "name": "Sunomono Salad",
+         "price": 192,
+         "desc": "Pepino japonés, wakame, sésamo, vinagre de arroz",
+         "color": "#2D5447",
+         "emoji": "🥣",
+         "reward_icon": "soup",
+         "dish_id": "AQ1VWZYTFV"
+        },
+        {
+         "id": "beer_01",
+         "cat": "bebidas",
+         "name": "Corona",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "JSHSWYYV8V"
+        },
+        {
+         "id": "beer_02",
+         "cat": "bebidas",
+         "name": "Miller Draft",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "HPDST7N138"
+        },
+        {
+         "id": "beer_03",
+         "cat": "bebidas",
+         "name": "Miller Lite",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "R02Y8D0D0D"
+        },
+        {
+         "id": "beer_04",
+         "cat": "bebidas",
+         "name": "Toña",
+         "price": 98,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "99JW2M211N"
+        },
+        {
+         "id": "beer_05",
+         "cat": "bebidas",
+         "name": "Michelob Ultra",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "GFHXBS3GZ2"
+        },
+        {
+         "id": "beer_06",
+         "cat": "bebidas",
+         "name": "Coors Light",
+         "price": 102,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "P34ERSM2G2"
+        },
+        {
+         "id": "beer_07",
+         "cat": "bebidas",
+         "name": "Salvavida",
+         "price": 81,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "QPSP8QH13N"
+        },
+        {
+         "id": "beer_08",
+         "cat": "bebidas",
+         "name": "Imperial",
+         "price": 81,
+         "desc": "",
+         "color": "#13100E",
+         "emoji": "🍺",
+         "subcat": "Cervezas",
+         "dish_id": "JGS7ZH90BJ"
+        },
+        {
+         "id": "soft_01",
+         "cat": "bebidas",
+         "name": "Coca Cola",
+         "price": 40,
+         "desc": "",
+         "color": "#8A7B6B",
+         "emoji": "🥤",
+         "subcat": "Sodas",
+         "reward_icon": "glass",
+         "dish_id": "HN4GQ1Q8JH"
+        },
+        {
+         "id": "soft_02",
+         "cat": "bebidas",
+         "name": "Coca Cola Zero",
+         "price": 40,
+         "desc": "",
+         "color": "#8A7B6B",
+         "emoji": "🥤",
+         "subcat": "Sodas",
+         "reward_icon": "glass",
+         "dish_id": "P4NBXP9QMV"
+        },
+        {
+         "id": "soft_03",
+         "cat": "bebidas",
+         "name": "Sprite",
+         "price": 40,
+         "desc": "",
+         "color": "#8A7B6B",
+         "emoji": "🥤",
+         "subcat": "Sodas",
+         "reward_icon": "glass",
+         "dish_id": "HDDQZDXPCS"
+        },
+        {
+         "id": "soft_04",
+         "cat": "bebidas",
+         "name": "Agua",
+         "price": 40,
+         "desc": "",
+         "color": "#8A7B6B",
+         "emoji": "🥤",
+         "subcat": "Sodas",
+         "reward_icon": "glass",
+         "dish_id": "VJKJ34B9MV"
+        }
+       ],
+       "extras": [
+        {
+         "id": "rice_white",
+         "cat": "Acompañamientos",
+         "name": "Arroz Blanco Plus",
+         "price": 50,
+         "reward_icon": "rice",
+         "extra_id": "546R0H8YFX"
+        },
+        {
+         "id": "rice_chinese",
+         "cat": "Acompañamientos",
+         "name": "Arroz Chino",
+         "price": 85,
+         "reward_icon": "rice",
+         "extra_id": "8XJTZJ13V8"
+        },
+        {
+         "id": "papas_fritas",
+         "cat": "Acompañamientos",
+         "name": "Papas Fritas",
+         "price": 75,
+         "reward_icon": "rice",
+         "extra_id": "DNRG31VPYW"
+        },
+        {
+         "id": "sauce_chili_oil",
+         "cat": "Salsas",
+         "name": "Aceite Hot Chili",
+         "price": 30,
+         "extra_id": "RXWG7TPSYN"
+        },
+        {
+         "id": "sauce_aioli",
+         "cat": "Salsas",
+         "name": "Salsa Aioli",
+         "price": 30,
+         "extra_id": "KPNVKF458E"
+        },
+        {
+         "id": "sauce_chipotle",
+         "cat": "Salsas",
+         "name": "Salsa Chipotle",
+         "price": 30,
+         "extra_id": "YGH96BN4TQ"
+        },
+        {
+         "id": "sauce_dumpling",
+         "cat": "Salsas",
+         "name": "Salsa Dumplings",
+         "price": 30,
+         "extra_id": "1HMJ58CK8B"
+        },
+        {
+         "id": "sauce_wonton",
+         "cat": "Salsas",
+         "name": "Salsa Wontons",
+         "price": 30,
+         "extra_id": "4R4RC00QQG"
+        },
+        {
+         "id": "sauce_pad_thai",
+         "cat": "Salsas",
+         "name": "Salsa Pad Thai",
+         "price": 30,
+         "extra_id": "56VSYZY74K"
+        },
+        {
+         "id": "sauce_spicy_mayo",
+         "cat": "Salsas",
+         "name": "Salsa Spicy Mayo",
+         "price": 30,
+         "extra_id": "D3EJGDVZ7P"
+        },
+        {
+         "id": "sauce_tuna_tartar",
+         "cat": "Salsas",
+         "name": "Salsa Tuna Tartar",
+         "price": 30,
+         "extra_id": "2NXHVMD6PS"
+        },
+        {
+         "id": "protein_chicken",
+         "cat": "Proteínas",
+         "name": "Extra Pollo",
+         "price": 65,
+         "extra_id": "916WYEMN5Y"
+        },
+        {
+         "id": "protein_beef",
+         "cat": "Proteínas",
+         "name": "Extra Filete Res",
+         "price": 155,
+         "extra_id": "BN4E17VSRD"
+        },
+        {
+         "id": "protein_shrimp",
+         "cat": "Proteínas",
+         "name": "Extra Camaron",
+         "price": 135,
+         "extra_id": "2X5MX6H0DN"
+        }
+       ],
+       "categories": [
+        {
+         "id": "dim_sum",
+         "name": "Dim Sum"
+        },
+        {
+         "id": "starters",
+         "name": "Starters"
+        },
+        {
+         "id": "house_specials",
+         "name": "House Specials"
+        },
+        {
+         "id": "crudo",
+         "name": "Crudo"
+        },
+        {
+         "id": "noodles",
+         "name": "Noodles"
+        },
+        {
+         "id": "rice",
+         "name": "Rice"
+        },
+        {
+         "id": "soups_salads",
+         "name": "Soups & Salads"
+        },
+        {
+         "id": "bebidas",
+         "name": "Bebidas",
+         "subcats": [
+          "Sodas",
+          "Cervezas"
+         ],
+         "layout": "list"
+        }
+       ],
+       "variant_items": {
+        "noodle_01": {
+         "label": "Proteína",
+         "basePrice": 307,
+         "variantIds": [
+          "noodle_01_sin",
+          "noodle_01_pollo",
+          "noodle_01_camaron"
+         ]
+        }
+       },
+       "extras_by_category": {
+        "dim_sum": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "starters": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "house_specials": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "crudo": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "noodles": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "rice": [
+         "Acompañamientos",
+         "Salsas"
+        ],
+        "soups_salads": [
+         "Acompañamientos",
+         "Salsas"
+        ]
+       },
+       "extras_by_item": {
+        "rice_03": [
+         "Proteínas"
+        ]
+       },
+       "extras_eligibility": {
+        "version": 1,
+        "deny": {
+         "dimsum_01": [],
+         "dimsum_02": [],
+         "dimsum_03": [],
+         "dimsum_04": [],
+         "dimsum_05": [],
+         "starter_01": [],
+         "starter_02": [],
+         "starter_03": [],
+         "starter_04": [],
+         "starter_05": [],
+         "starter_06": [],
+         "special_01": [],
+         "special_02": [],
+         "special_04": [],
+         "special_05": [],
+         "crudo_01": [],
+         "crudo_02": [],
+         "crudo_03": [],
+         "noodle_01": [],
+         "noodle_01_sin": [],
+         "noodle_01_pollo": [],
+         "noodle_01_camaron": [],
+         "noodle_02": [],
+         "noodle_03": [],
+         "rice_01": [],
+         "rice_02": [],
+         "rice_03": [],
+         "rice_04": [],
+         "rice_05": [],
+         "soup_01": [],
+         "soup_02": [],
+         "soup_03": [],
+         "beer_01": [],
+         "beer_02": [],
+         "beer_03": [],
+         "beer_04": [],
+         "beer_05": [],
+         "beer_06": [],
+         "beer_07": [],
+         "beer_08": [],
+         "soft_01": [],
+         "soft_02": [],
+         "soft_03": [],
+         "soft_04": []
+        }
+       },
+       "avail_identity": {
+        "field": "id"
+       },
+       "item_keys": {
+        "dimsum_01": "dimsum_01",
+        "dimsum_02": "dimsum_02",
+        "dimsum_03": "dimsum_03",
+        "dimsum_04": "dimsum_04",
+        "dimsum_05": "dimsum_05",
+        "starter_01": "starter_01",
+        "starter_02": "starter_02",
+        "starter_03": "starter_03",
+        "starter_04": "starter_04",
+        "starter_05": "starter_05",
+        "starter_06": "starter_06",
+        "special_01": "special_01",
+        "special_02": "special_02",
+        "special_04": "special_04",
+        "special_05": "special_05",
+        "crudo_01": "crudo_01",
+        "crudo_02": "crudo_02",
+        "crudo_03": "crudo_03",
+        "noodle_01": "noodle_01",
+        "noodle_01_sin": "noodle_01_sin",
+        "noodle_01_pollo": "noodle_01_pollo",
+        "noodle_01_camaron": "noodle_01_camaron",
+        "noodle_02": "noodle_02",
+        "noodle_03": "noodle_03",
+        "rice_01": "rice_01",
+        "rice_02": "rice_02",
+        "rice_03": "rice_03",
+        "rice_04": "rice_04",
+        "rice_05": "rice_05",
+        "soup_01": "soup_01",
+        "soup_02": "soup_02",
+        "soup_03": "soup_03",
+        "beer_01": "beer_01",
+        "beer_02": "beer_02",
+        "beer_03": "beer_03",
+        "beer_04": "beer_04",
+        "beer_05": "beer_05",
+        "beer_06": "beer_06",
+        "beer_07": "beer_07",
+        "beer_08": "beer_08",
+        "soft_01": "soft_01",
+        "soft_02": "soft_02",
+        "soft_03": "soft_03",
+        "soft_04": "soft_04"
+       },
+       "extra_keys": {
+        "rice_white": "rice_white",
+        "rice_chinese": "rice_chinese",
+        "papas_fritas": "papas_fritas",
+        "sauce_chili_oil": "sauce_chili_oil",
+        "sauce_aioli": "sauce_aioli",
+        "sauce_chipotle": "sauce_chipotle",
+        "sauce_dumpling": "sauce_dumpling",
+        "sauce_wonton": "sauce_wonton",
+        "sauce_pad_thai": "sauce_pad_thai",
+        "sauce_spicy_mayo": "sauce_spicy_mayo",
+        "sauce_tuna_tartar": "sauce_tuna_tartar",
+        "protein_chicken": "protein_chicken",
+        "protein_beef": "protein_beef",
+        "protein_shrimp": "protein_shrimp"
+       }
+      }
+     },
+     "cases": [
+      {
+       "n": 1,
+       "line_qty": 2,
+       "dish": {
+        "id": "dimsum_01",
+        "key": "ENKYX14SZH",
+        "name": "Sichuan Spicy Wonton"
+       },
+       "extra": {
+        "id": "rice_white",
+        "key": "546R0H8YFX",
+        "name": "Arroz Blanco Plus",
+        "extra_key": "rice_white"
+       },
+       "body_items": [
+        {
+         "id": "dimsum_01",
+         "name": "Sichuan Spicy Wonton",
+         "dish_id": "ENKYX14SZH",
+         "qty": 1,
+         "price": 249,
+         "subtotal": 299,
+         "extras": [
+          {
+           "id": "rice_white",
+           "name": "Arroz Blanco Plus",
+           "extra_id": "546R0H8YFX",
+           "qty": 1,
+           "instance": 0,
+           "extra_key": "rice_white"
+          }
+         ],
+         "extrasTotal": 50,
+         "item_key": "dimsum_01"
+        },
+        {
+         "id": "dimsum_01",
+         "name": "Sichuan Spicy Wonton",
+         "dish_id": "ENKYX14SZH",
+         "qty": 1,
+         "price": 249,
+         "subtotal": 249,
+         "extras": [],
+         "extrasTotal": 0,
+         "item_key": "dimsum_01"
+        }
+       ],
+       "reorder_items": [
+        {
+         "key": "dimsum_01",
+         "qty": 1,
+         "options": [
+          {
+           "id": "rice_white",
+           "qty": 1
+          }
+         ]
+        },
+        {
+         "key": "dimsum_01",
+         "qty": 1
+        }
+       ],
+       "price_snapshot": {
+        "v": 2,
+        "lines": [
+         {
+          "unit_cents": 24900,
+          "line_cents": 29900,
+          "extras": [
+           {
+            "k": "rice_white",
+            "c": 5000
+           }
+          ]
+         },
+         {
+          "unit_cents": 24900,
+          "line_cents": 24900
+         }
+        ]
+       }
+      },
+      {
+       "n": 2,
+       "line_qty": 2,
+       "dish": {
+        "id": "dimsum_01",
+        "key": "ENKYX14SZH",
+        "name": "Sichuan Spicy Wonton"
+       },
+       "extra": {
+        "id": "rice_white",
+        "key": "546R0H8YFX",
+        "name": "Arroz Blanco Plus",
+        "extra_key": "rice_white"
+       },
+       "body_items": [
+        {
+         "id": "dimsum_01",
+         "name": "Sichuan Spicy Wonton",
+         "dish_id": "ENKYX14SZH",
+         "qty": 1,
+         "price": 249,
+         "subtotal": 299,
+         "extras": [
+          {
+           "id": "rice_white",
+           "name": "Arroz Blanco Plus",
+           "extra_id": "546R0H8YFX",
+           "qty": 1,
+           "instance": 0,
+           "extra_key": "rice_white"
+          }
+         ],
+         "extrasTotal": 50,
+         "item_key": "dimsum_01"
+        },
+        {
+         "id": "dimsum_01",
+         "name": "Sichuan Spicy Wonton",
+         "dish_id": "ENKYX14SZH",
+         "qty": 1,
+         "price": 249,
+         "subtotal": 299,
+         "extras": [
+          {
+           "id": "rice_white",
+           "name": "Arroz Blanco Plus",
+           "extra_id": "546R0H8YFX",
+           "qty": 1,
+           "instance": 0,
+           "extra_key": "rice_white"
+          }
+         ],
+         "extrasTotal": 50,
+         "item_key": "dimsum_01"
+        }
+       ],
+       "reorder_items": [
+        {
+         "key": "dimsum_01",
+         "qty": 1,
+         "options": [
+          {
+           "id": "rice_white",
+           "qty": 1
+          }
+         ]
+        },
+        {
+         "key": "dimsum_01",
+         "qty": 1,
+         "options": [
+          {
+           "id": "rice_white",
+           "qty": 1
+          }
+         ]
+        }
+       ],
+       "price_snapshot": {
+        "v": 2,
+        "lines": [
+         {
+          "unit_cents": 24900,
+          "line_cents": 29900,
+          "extras": [
+           {
+            "k": "rice_white",
+            "c": 5000
+           }
+          ]
+         },
+         {
+          "unit_cents": 24900,
+          "line_cents": 29900,
+          "extras": [
+           {
+            "k": "rice_white",
+            "c": 5000
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ],
+     "row24": {
+      "line_qty": 2,
+      "extra_qty": 3,
+      "body_items": [
+       {
+        "id": "dimsum_01",
+        "name": "Sichuan Spicy Wonton",
+        "cat": "dim_sum",
+        "qty": 2,
+        "price": 249,
+        "subtotal": 648,
+        "extras": [
+         {
+          "id": "rice_white",
+          "name": "Arroz Blanco",
+          "price": 50,
+          "qty": 3
+         }
+        ],
+        "extrasTotal": 150
+       }
+      ],
+      "reorder_items": [
+       {
+        "key": "dimsum_01",
+        "qty": 2,
+        "options": [
+         {
+          "id": "rice_white",
+          "qty": 3
+         }
+        ]
+       }
+      ],
+      "price_snapshot": {
+       "v": 2,
+       "lines": [
+        {
+         "unit_cents": 24900,
+         "line_cents": 64800,
+         "extras": [
+          {
+           "k": "rice_white",
+           "c": 5000
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   }
+  }
+ ]
+}

@@ -58106,5 +58106,20 @@
   "kills_with": [
    "🔴 SERVE-ACTIVE-INVALID \"slug\" {}"
   ]
+  },
+ {
+  "id": "b5ro-1",
+  "slice": "b5ro",
+  "label": "B5-RO live writer: id + count_once keeps writing the id inside the field called name — the app's reorder cell must catch it",
+  "file": "reorder-normalize.js",
+  "from": "    if (keyMode === 'id' && !byId) opts = opts.map((o) => ({ id: o.name, qty: o.count }));",
+  "to": "    ;",
+  "command": [
+   "node",
+   "../customer-app/test/b5-ro-live-writer.mjs"
+  ],
+  "kills_with": [
+   "B5-RO id+count_once WITHOUT n=1: rebuilt as ONE line"
+  ]
  }
 ]
