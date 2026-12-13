@@ -34,6 +34,7 @@
 //            member / retired. Over CAP it refuses brand_too_large — never a partial answer.
 // No live-order count here: the writes that care refuse `branch_has_live_orders` under the brand lock, the one right place.
 const F1 = require('../brands/brand-model');
+const BRANDS = require('../brands/brand-store');   // G6-b: the projection's own source stamp + comparison (one definition)
 const P = require('../branches/branch-ops');
 const { draftsOfBrand } = require('../branches/drafts');
 const { locationOf } = require('../portal/branch-read-model');
@@ -143,9 +144,11 @@ async function getBrandCore({ db, fs }, { brandId }) {
   for (const { rid, draft } of f.drafts) {
     branches.push({ rid, lifecycle: 'draft', name: text(draft.location_name), is_founding: founding(rid), draft_token: P.draftToken(draft), config: await configOf({ db, fs }, rid) });
   }
+  const read = {};   // the identities this reply was built from (G6-b: the projection's state is judged on the SAME ones)
   for (const rid of [...f.staged, ...f.members]) {
     const identity = await val(db, `restaurants/${rid}/identity`);
     if (!isObj(identity)) { const e = new Error('identity_missing'); e.code = 'identity_missing'; throw e; }   // a listed branch with no identity: an outage, never a guessed row
+    read[rid] = identity;
     const staged = rec.locations[rid] === 'staged';
     branches.push({ rid, lifecycle: staged ? 'staged' : (identity.active === true ? 'active' : 'inactive'), name: text(identity.location_name), is_founding: founding(rid),
       identity_version: Number.isInteger(identity.version) ? identity.version : null, location: locationOf(identity),
@@ -158,7 +161,15 @@ async function getBrandCore({ db, fs }, { brandId }) {
   const managers = new Set();
   for (const m of Object.values(isObj(roster) && isObj(roster.managers) ? roster.managers : {})) for (const uid of people(m)) managers.add(uid);
   const owners = people(isObj(roster) ? roster.owners : null);
-  return reply(200, { brand: f.head, branches, team: { owners: owners.length, managers: managers.size, people: new Set([...owners, ...managers]).size } });
+  // G6-b — where the brand's PUBLIC projection stands. The projection records what it was built from (the brand generation and
+  // each member identity's version: brands/brand-store.js projectionSource); `published` = that equals what this reply read, so
+  // it is true only when the projection carries the latest committed names. Read LAST: a publish that lands during this read
+  // can only make the answer «not yet». `at` = when the stored projection was written, WHATEVER `published` says (a projection
+  // that is behind still has its time; null only when no time is recorded — Codex #823 P3).
+  const pub = await val(db, BRANDS.publicPath(brandId));
+  const published = isObj(pub) && BRANDS.compareSource(BRANDS.projectionSource(rec, read), pub.source) === 'equal';
+  const projection = { published, at: isObj(pub) && Number.isSafeInteger(pub.published_at) && pub.published_at > 0 ? pub.published_at : null };
+  return reply(200, { brand: { ...f.head, projection }, branches, team: { owners: owners.length, managers: managers.size, people: new Set([...owners, ...managers]).size } });
 }
 
 const ENDPOINTS = Object.freeze({

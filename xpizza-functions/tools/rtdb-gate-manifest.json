@@ -1505,7 +1505,8 @@
   "admin/audit-proof.js|settlementOf": [
    "branches/branch-store.js|materialize > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf",
    "branches/branch-store.js|rename_branch > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf",
-   "branches/branch-store.js|rename_brand > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf"
+   "branches/branch-store.js|rename_brand > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf",
+   "branches/branch-store.js|rename_draft > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf"
   ],
   "admin/audit.js|lastChange": [
    "admin/audit.js|lastChange"
@@ -1561,8 +1562,13 @@
    "admin/config-writes.js|target > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/preview-messages.js|core > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/rename-writes.js|brandOf > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
+   "admin/rename-writes.js|present > admin/rename-writes.js|completed > branches/branch-store.js|completedRename > branches/branch-store.js|completedReceipt > branches/branch-store.js|val",
+   "admin/rename-writes.js|run > branches/branch-store.js|renameBranch > branches/branch-store.js|completedRename > branches/branch-store.js|completedReceipt > branches/branch-store.js|val",
    "admin/rename-writes.js|run > branches/branch-store.js|renameBranch > branches/branch-store.js|val",
+   "admin/rename-writes.js|run > branches/branch-store.js|renameBrand > branches/branch-store.js|completedRename > branches/branch-store.js|completedReceipt > branches/branch-store.js|val",
    "admin/rename-writes.js|run > branches/branch-store.js|renameBrand > branches/branch-store.js|val",
+   "admin/rename-writes.js|run > branches/branch-store.js|renameDraft > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
+   "admin/rename-writes.js|run > branches/branch-store.js|renameDraft > branches/branch-store.js|completedRename > branches/branch-store.js|completedReceipt > branches/branch-store.js|val",
    "admin/rename-writes.js|target > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "branches/branch-store.js|activate > branches/branch-store.js|readinessFacts > branches/branch-store.js|val",
    "branches/branch-store.js|activate > branches/branch-store.js|val",
@@ -1582,6 +1588,10 @@
    "branches/branch-store.js|rename_branch > branches/branch-store.js|val",
    "branches/branch-store.js|rename_brand > branches/branch-store.js|refuse > branches/branch-store.js|renamed > branches/branch-store.js|val",
    "branches/branch-store.js|rename_brand > branches/branch-store.js|val",
+   "branches/branch-store.js|rename_draft > branches/branch-store.js|branchNameTaken > branches/branch-store.js|val",
+   "branches/branch-store.js|rename_draft > branches/branch-store.js|refuse > branches/branch-store.js|renamed > branches/branch-store.js|val",
+   "branches/branch-store.js|rename_draft > branches/branch-store.js|renamed > branches/branch-store.js|val",
+   "branches/branch-store.js|rename_draft > branches/branch-store.js|val",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|activateBrand > branches/branch-store.js|activationReadiness > branches/branch-store.js|readinessFacts > branches/branch-store.js|val",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|activateBrand > branches/branch-store.js|activationReadiness > branches/branch-store.js|val",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|enrichLegacyIdentity > branches/branch-store.js|val",
