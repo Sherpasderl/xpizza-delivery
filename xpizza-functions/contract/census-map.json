@@ -323,6 +323,7 @@
   "arrived-notify.js#makeMirrorUpdater>anon": "R8"
  },
  "serverCategories": {
+  "merit": "MERIT program (PLAN-merit-server-r0) — reads its OWN config / month-to-date facts / closed levels and the objectives it builds (their `status`), plus HTTP replies; never an order record (orders arrive only as stats_daily counts)",
   "intake": "order INTAKE writer / validator (createOrder, chargeOnlineOrder, quotes, pricing, classification, display number) — produces the persisted evidence (§1) the readers are asserted against; its outputs are covered as writers",
   "payment": "payment / refund / reconciliation LIFECYCLE writer (PixelPay charge / confirm / webhook / cancel, materialize, cancel, manual resolve, sweeps) — persisted F-PAYLIFE evidence, covered as writers (S5–S10)",
   "catalog": "catalog / identity / publish / exposure infrastructure — reads catalog items and versions, not persisted orders",
@@ -353,6 +354,12 @@
   "account-delete.js#deleteAccount": "infra",
   "account-delete.js#paymentUnresolved": "infra",
   "account-delete.js#rewardsHeld>anon": "infra",
+  "merit/http.js#handler>anon": "merit",
+  "merit/level-read.js#getMerchantLevelCore": "merit",
+  "merit/levels.js#reaches>anon": "merit",
+  "merit/levels.js#evaluate>anon": "merit",
+  "merit/levels.js#progress>anon": "merit",
+  "merit/nightly.js#runMeritNightly>anon": "merit",
   "alert-prune.js#alertOrderIds": "infra",
   "alert-prune.js#orderStillFlagged": "infra",
   "alert-prune.js#unresolvedMoney": "infra",
@@ -695,6 +702,7 @@
   "index.js#deleteTasksOnOrderTerminal": "dispatch",
   "index.js#earnRewardsOnCompletion": "rewards",
   "index.js#getPublicMenu": "intake",
+  "directory/directory.js#buildDirectory": "intake",
   "directory/directory.js#buildDirectory>anon": "intake",
   "directory/directory.js#handleDirectory": "intake",
   "directory/directory.js#identityFields": "intake",

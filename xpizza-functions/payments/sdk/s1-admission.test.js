@@ -223,7 +223,7 @@ const idOf = (k) => (k === 'null' ? null : k);
       const raw = fs.readFileSync(path.join(FN, F), 'utf8');
       const base = cp.execFileSync('git', ['show', `${INV.BASE}:xpizza-functions/${F}`], { cwd: FN, encoding: 'utf8', maxBuffer: 1 << 27 });
       assert.notStrictEqual(raw, base, `non-vacuity — ${F} carries the S-1 edits`);
-      assert.strictEqual(INV.unapplyS1Admission(F, raw), base, `S1-PEEL: ${F} minus the S-1 hunks is ${INV.BASE}:${F}`);
+      assert.strictEqual(INV.unapplyS1Admission(F, require('../../tools/merit-index-inverse').unapplyMeritIndex(F, raw)), base, `S1-PEEL: ${F} minus the S-1 hunks is ${INV.BASE}:${F}`);
       for (const h of INV.HUNKS.filter((x) => x.file === F)) { const k = Math.floor(h.now.length / 2); assert.throws(() => INV.unapplyS1Admission(F, raw.replace(h.now, h.now.slice(0, k) + '\u0000' + h.now.slice(k + 1))), /occurs 0 times/, `S1-PEEL: ${F}: a byte inside a hunk is noticed`); }
       // the non-INNER peel: cards.js only (index.js keeps its one path, the post-asm11 INNER swaps)
       assert.strictEqual(INV.unapplyS1NonInner(F, raw), F === 'payments/sdk/cards.js' ? base : raw, `S1-PEEL: unapplyS1NonInner scope (${F})`);

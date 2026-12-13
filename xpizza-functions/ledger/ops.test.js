@@ -169,6 +169,30 @@ const BODY = (over = {}) => ({ payee_id: 'p_xpizza', rid: 'x_pizza', order_id: '
       assert.strictEqual(OPS.refundReclassOf({ ...bad, payeeId: 'p', rid: 'x_pizza', orderId: 'O1', recognizedAt: NOW }), null, `🔴 REFUND-RECLASS: ${JSON.stringify(bad)} ⇒ none`);
   });
 
+  // ── OPS-ANUNCIO (PLAN-anuncio-ledger r5 §4, build step 4a): the two Anuncio families, the anuncio_revenue account, `detail` (these two
+  //    families only, storage-stable) and the zero kinds' zero_balance — the op built by the REAL builder (ledger/anuncio-decision.js) ──
+  await cell('OPS-ANUNCIO: a zero-kind anuncio_charge is { zero_balance, detail } — created, an SDK fixed point, a retry exists; detail and zero_balance stay refused elsewhere', async () => {
+    const D = require('./anuncio-decision');
+    const db = makeHonestDb({}, { now: () => NOW });
+    const dec = D.decideWaivedOwner({ id: 'b_aaaaaaaaaaaa', booking: { rid: 'x_pizza', week: 'W2026-12-07' }, ownerDecisionId: 'od_1', now: NOW });
+    const op = D.opFromDecision(dec, { state: 'posted', payee_id: 'p_xpizza', recognized_at: NOW });
+    const r = await OPS.createOp(db, op.family, op.key, op.body).catch((e) => ({ outcome: e.code }));
+    assert.strictEqual(r.outcome, 'created', '🔴 OPS-ANUNCIO: the zero anuncio_charge is representable');   // kills_with: ops-anuncio-unregistered
+    const st = db.getAt(`ledger/ops/${r.id}`);
+    assert.deepStrictEqual(rtdb(st), st, '🔴 OPS-ANUNCIO: the stored op survives the SDK\'s serialization unchanged');
+    assert.strictEqual((await OPS.createOp(db, op.family, op.key, op.body)).outcome, 'exists', 'a retry is idempotent');
+    const bad = [
+      ['bad_detail', 'adjustment', { ...op.body, zero_balance: undefined, lines: [{ account: 'bank', dr: 5 }, { account: 'restaurant_payable', cr: 5 }] }],
+      ['bad_zero_balance', 'anuncio_charge', { ...op.body, detail: { ...op.body.detail, kind: 'charge', gross_cents: 45000, net_cents: 39130, isv_cents: 5870 } }],   // a charge is never zero_balance
+      ['bad_detail', 'anuncio_charge', { ...op.body, detail: { ...op.body.detail, extra: 1 } }],
+      ['bad_detail', 'anuncio_charge', { ...op.body, detail: undefined }],
+      ['bad_zero_balance', 'anuncio_refund', { ...op.body, links: { original: 'x1' }, detail: { ...op.body.detail, kind: 'refund', gross_cents: 45000, net_cents: 39130, isv_cents: 5870 } }],   // a refund carries money
+      ['bad_links', 'anuncio_refund', { ...op.body, zero_balance: undefined, lines: [{ account: 'anuncio_revenue', dr: 39130 }, { account: 'isv_payable', dr: 5870 }, { account: 'restaurant_payable', cr: 45000 }], detail: { ...op.body.detail, kind: 'refund', gross_cents: 45000, net_cents: 39130, isv_cents: 5870 } }],   // a refund names its charge
+    ];
+    for (const [code, fam, b] of bad) { const body = { ...b }; for (const k of Object.keys(body)) if (body[k] === undefined) delete body[k];
+      await rejectsWith(() => OPS.createOp(db, fam, 'k3', body), (e) => e.code === code, `🔴 OPS-ANUNCIO: ${code} (${fam})`); }   // kills_with: ops-detail-anywhere
+  });
+
   // ── OPS-RULES: server-only, indexed by recorded_at (the seal run's scan), and no other rule changed ──
   await cell('OPS-RULES: ledger/ops is server-only (.read false, .write false) and declares .indexOn recorded_at', async () => {
     const rules = require('../../xpizza-reference/database.rules.json').rules;

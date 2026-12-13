@@ -471,6 +471,10 @@
       ".read": false,
       ".write": false
     },
+    "merit_rewards": {
+      ".read": "auth != null && auth.token.handheld !== true && root.child('dispatchers').child(auth.uid).exists()",
+      ".write": false
+    },
     "support_tickets": {
       ".read": false,
       ".write": false

@@ -260,6 +260,53 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
   }
   ok('setBranchActive: activate = brand txn (staged→member) then identity CAS, resumable after a crash; deactivate keeps member + returns {live_orders, scheduled_bound, devices (unrevoked)}; readiness refusal lists every unmet check (no team reader → fail closed)');
 
+  // ── GL (merit delta 12-07, onboarded_at = the go-live day): every go-live writer stamps through goLivePatch, atomically, create-once ──
+  {
+    const P = require('./branch-ops'); const hn = require('../lib/hn-date').hnDateISO; const DAYMS = 86_400_000;
+    const off = { ...NORTE, active: false, version: 3 };
+    const readers = { teamCount: async () => 1 };
+    const world = (identity, state) => fakeRtdb({ brands: { tb_brand: { ...BRAND, activation: { state, since: 2 }, locations: { tb_norte: 'staged' } } },
+      restaurants: { tb_norte: { identity: clone(identity), handhelds: { h1: { revoked: false, last_seen: 5 } } } }, menus: { tb_brand: { v: 1 } } });
+    // GL-2 + GL-5 (activate): a crash right after the identity write; the resume recognises its own write and the stamp is the plan's
+    let db = world(off, 'on');
+    db.failAfter['restaurants/tb_norte/identity'] = true;
+    await assert.rejects(S.setBranchActive(db, { rid: 'tb_norte', active: true, expectedVersion: 3, now: NOW, callId: 'g1', readers }));
+    const after = db.get('restaurants/tb_norte/identity');
+    assert.deepStrictEqual([after.active, after.onboarded_at], [true, hn(NOW)], '🔴 GL-2: activate stamps onboarded_at with active, in ONE identity write');
+    assert.deepStrictEqual(await S.resumeBranchOp(db, { rid: 'tb_norte', now: NOW + S.LEASE_MS + 1000, callId: 'g2' }), { ok: true, rid: 'tb_norte', state: 'active' }, '🔴 GL-5: the resumed activate recognises its own stamped write');
+    assert.deepStrictEqual(db.get('restaurants/tb_norte/identity'), after, 'GL-5: the resume writes nothing more (identical value)');
+    // GL-4 (store): deactivate, then reactivate two days later — the first date is kept
+    assert.strictEqual((await S.setBranchActive(db, { rid: 'tb_norte', active: false, expectedVersion: 4, now: NOW + DAYMS, callId: 'g3' })).ok, true);
+    assert.strictEqual((await S.setBranchActive(db, { rid: 'tb_norte', active: true, expectedVersion: 5, now: NOW + 2 * DAYMS, callId: 'g4', readers })).ok, true, 'premise: reactivated');
+    assert.deepStrictEqual([db.get('restaurants/tb_norte/identity/active'), db.get('restaurants/tb_norte/identity/onboarded_at')], [true, hn(NOW)], '🔴 GL-4: a reactivation keeps the FIRST go-live date');
+    // GL-3 + GL-5 (activate_brand): the opened branch is written by goLivePatch (byte-equal with the activate patch), crash + resume included
+    db = world(off, 'off');
+    db.failAfter['restaurants/tb_norte/identity'] = true;
+    await assert.rejects(S.activateBrand(db, { brandId: 'tb_brand', open: ['tb_norte'], now: NOW, readers }));
+    assert.deepStrictEqual(db.get('restaurants/tb_norte/identity'), { ...off, ...P.goLivePatch(off, NOW) }, '🔴 GL-3: activate_brand writes the goLivePatch identity (onboarded_at with active)');   // kills_with: gl-brand-inline
+    assert.deepStrictEqual(await S.activateBrand(db, { brandId: 'tb_brand', open: ['tb_norte'], now: NOW + S.LEASE_MS + 9, readers }), { ok: true, opened: ['tb_norte'] }, 'GL-5: the re-run completes');
+    assert.deepStrictEqual(db.get('restaurants/tb_norte/identity'), { ...off, ...P.goLivePatch(off, NOW) }, 'GL-5: the resumed activate_brand keeps the identical stamped value');
+    // GL-3 create-once: a branch already stamped (re-opened by a brand activation) keeps its date
+    db = world({ ...off, onboarded_at: '2026-01-02' }, 'off');
+    assert.deepStrictEqual(await S.activateBrand(db, { brandId: 'tb_brand', open: ['tb_norte'], now: NOW, readers }), { ok: true, opened: ['tb_norte'] });
+    assert.strictEqual(db.get('restaurants/tb_norte/identity/onboarded_at'), '2026-01-02', '🔴 GL-3: activate_brand never re-stamps');
+    // GL-6 (Codex #809 #2): the stamp is the day of the attempt that COMMITS the identity write — an op interrupted after its brand
+    // write (identity still inactive) and resumed two days later is onboarded on the RESUME's day, never the op's start day
+    db = world(off, 'on');
+    db.failAfter['brands/tb_brand'] = true;
+    await assert.rejects(S.setBranchActive(db, { rid: 'tb_norte', active: true, expectedVersion: 3, now: NOW, callId: 'g6a', readers }));
+    assert.deepStrictEqual([db.get('brands/tb_brand/locations/tb_norte'), db.get('restaurants/tb_norte/identity/active')], ['member', false], 'premise: brand written, identity not');
+    assert.deepStrictEqual(await S.resumeBranchOp(db, { rid: 'tb_norte', now: NOW + 2 * DAYMS, callId: 'g6b' }), { ok: true, rid: 'tb_norte', state: 'active' }, 'premise: resumed');
+    assert.strictEqual(db.get('restaurants/tb_norte/identity/onboarded_at'), hn(NOW + 2 * DAYMS), '🔴 GL-6: a resumed activate stamps the COMMIT day');   // kills_with: gl-stamp-op-at
+    db = world(off, 'off');
+    db.failAfter['brands/tb_brand'] = true;
+    await assert.rejects(S.activateBrand(db, { brandId: 'tb_brand', open: ['tb_norte'], now: NOW, readers }));
+    assert.strictEqual(db.get('restaurants/tb_norte/identity/active'), false, 'premise: identity not written');
+    assert.deepStrictEqual(await S.activateBrand(db, { brandId: 'tb_brand', open: ['tb_norte'], now: NOW + 2 * DAYMS, readers }), { ok: true, opened: ['tb_norte'] }, 'premise: re-run completes');
+    assert.strictEqual(db.get('restaurants/tb_norte/identity/onboarded_at'), hn(NOW + 2 * DAYMS), '🔴 GL-6: a resumed activate_brand stamps the COMMIT day');   // kills_with: gl-brand-stamp-op-at
+  }
+  ok('GL: activate / setBranchActive / activate_brand stamp onboarded_at through goLivePatch, atomically with active, create-once; crash + resume write the identical value');
+
   // ── enrichLegacyIdentity ──
   {
     const legId = { ...NORTE, brand_id: undefined, location_name: undefined, zone: undefined, prep_default_min: undefined, display_name: 'X', uses_platform_factura: true, version: 1 };

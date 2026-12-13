@@ -44,7 +44,7 @@ async function getIdentity(db, rid, now = Date.now()) {
     if (snap.exists()) fresh = snap.val();
     else reason = 'missing';
   } catch (e) {
-    reason = `read_error:${e && e.name}/${e && e.code}:${e && e.message}`;
+    reason = `read_error:${e && typeof e.code === 'string' && /^[A-Za-z0-9/_-]{1,40}$/.test(e.code) ? e.code : 'error'}`;   // merit Codex #280: a CODE only, never the message (it can carry paths / data)
   }
 
   if (fresh !== null) {

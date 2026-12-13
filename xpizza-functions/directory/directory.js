@@ -24,6 +24,12 @@
 //   rewardsOn(rid)           → directory-deps: the restaurant's Sherpa-set `rewards` section is on (platform-config reader)  (throw ⇒ absent)
 // THE SAME EXCEPTION, PER ROW (V-5, owner 11-27): `rewards: true` is present ONLY on a row whose section is on — off / unreadable ⇒ absent,
 // so while every restaurant is off (launch) the body and its ETag stay byte-identical. Nothing of the economics is served.
+//   merit()                  → merit/rewards-serve meritRewardsOf (3a, PLAN-merit-rewards-r4 §2.1/§2.2/§4) { ok, rows } — started with the
+// registry read, awaited after the rows (one bounded, coalesced root read; a warm memo answers at once). DISPLAY only, never money:
+//   · the order: a STABLE two-bucket partition — rows whose node has ranking_signal first, each bucket in reg.ids order (O(n));
+//   · per row `merit: { badge?: true, section?: true }` — present ONLY when one is on (the V-5 pattern), so with no merit on anywhere
+//     the body and its ETag stay byte-identical; the ETag follows the public body (a badge change changes it);
+//   · unreadable (no last good within stale max): NO merit keys, plain reg.ids order, and `complete: false` (never stored, never 304).
 const crypto = require('crypto');
 const { SERVED_FIELDS, pickPresentation } = require('./presentation-shape');
 const { toPublicSchedule } = require('../schedule/schedule-only');   // the SAME public schedule shape schedule_only serves
@@ -143,6 +149,7 @@ async function buildDirectory(deps) {
   let reg;
   try { reg = await deps.readRegistry(); } catch (_) { reg = null; }
   if (!reg || reg.ok !== true || !Array.isArray(reg.ids)) return { status: 503 };
+  const meritP = typeof deps.merit === 'function' ? Promise.resolve().then(() => deps.merit()).catch(() => ({ ok: false })) : null;   // in parallel with the rows
   let platform;
   try { platform = await deps.readPlatform(); } catch (_) { return { status: 503 }; }
   let complete = true;
@@ -157,6 +164,19 @@ async function buildDirectory(deps) {
     const { row, partial } = await buildEntry(rid, act.identity, deps);
     if (partial) complete = false;
     restaurants.push(row);
+  }
+  if (meritP) {   // …except the merit hint (see the header)
+    const m = await meritP;
+    if (m && m.ok === true && m.rows && typeof m.rows === 'object') {
+      const ranked = []; const rest = [];
+      for (const row of restaurants) {
+        const node = Object.prototype.hasOwnProperty.call(m.rows, row.restaurant_id) ? m.rows[row.restaurant_id] : null;
+        const merit = { ...(node && node.badge === true ? { badge: true } : {}), ...(node && node.section === true ? { section: true } : {}) };
+        if (Object.keys(merit).length) row.merit = merit;
+        (node && node.rank === true ? ranked : rest).push(row);
+      }
+      restaurants.splice(0, restaurants.length, ...ranked, ...rest);
+    } else complete = false;
   }
   const body = { representation_version: REPRESENTATION_VERSION, complete, platform: platform === undefined ? null : platform, restaurants, unavailable };
   if (typeof deps.sponsored === 'function') {   // …except the sponsored hint (see the header): a listed rid only, exactly { rid }

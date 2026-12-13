@@ -121,6 +121,8 @@ if (process.argv[2] === '--seed') {
       [`brand_members/${RID}/profiles/${MGR}`]: { name: 'Dania Reyes', email: emailOf(MGR) },
       [`platform_admins/${ADMIN}`]: true,
       'platform_config/pending_sweep_exit': { at: 1, by: 'test' },   // the owner's go-live marker the config writer requires for offers
+      // every real branch has its identity (hours): getAnuncioWeeks' eligibility reads the pause term through loadSchedule (5eb35c5bf4)
+      [`restaurants/${RID}/identity`]: { ...require('./_anuncio-world').identityOf(RID), brand_id: RID },   // the brand ownerSeed(RID) seeds
     });
     const CFG = require('../marketing/config');
     const cfg = await CFG.writeMarketingConfig(db, { expected: 0, config: { offers_enabled: true, anuncio_enabled: true, collections_enabled: false, anuncio_price_cents: 45000,

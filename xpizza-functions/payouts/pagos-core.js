@@ -40,7 +40,11 @@ const MAX_WEEKS = 6;
 const MAX_ROWS = 50;
 const ORDER_ADJ_MAX = 20;   // S10 (PLAN-payouts-s10-FINAL §2.7): getPagosOrder's adjustment rows
 const BASE_FAMILIES = new Set(['collection', 'cash_collection', 'card_door_receipt', 'commission', 'bac_settlement', 'envio_promo']);   // the statement's own lines
-const KIND = { reversal: 'refund_charge', commission_reversal: 'commission_reversal', dispute_credit: 'dispute_credit', vanished: 'vanished' };   // else 'other'
+const KIND = { reversal: 'refund_charge', commission_reversal: 'commission_reversal', dispute_credit: 'dispute_credit', vanished: 'vanished',
+  anuncio_charge: 'anuncio', anuncio_refund: 'anuncio_refund' };   // else 'other'
+// PLAN-anuncio-ledger r5 §4: an Anuncio row's ONE extra field { week, gross_cents, zero? } (the fixed row shape is otherwise unchanged)
+const ANUNCIO_ZERO = { zero_comp: 'comp', waived_switch_off: 'switch_off', waived_owner: 'owner' };
+const anuncioOf = (a) => (isObj(a.anuncio) ? { anuncio: { week: a.anuncio.week, gross_cents: Math.abs(SC.rpOf(isObj(a.delta) ? a.delta : {})), ...(ANUNCIO_ZERO[a.anuncio.kind] ? { zero: ANUNCIO_ZERO[a.anuncio.kind] } : {}) } } : {});
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const reply = (status, body) => ({ status, body });
 const err = (status, error) => Object.assign(new Error(error), { reply: reply(status, { error }) });
@@ -140,18 +144,10 @@ function admission(db, ctx, now) {
 }
 
 // ── the verified bundle ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-// the chain, read ENTRY BY ENTRY (Codex #599 P2): the committed weeks are contiguous [first, head] — first = live_from's week (the
-// claim's firstWeek), head = the catch-up mark (ckpt_mark, set after every commit) probed forward over a lagging mark
-const entryOf = async (db, payee, week) => { const e = await val(db, `${ROOT}/payees/${payee}/chain/${week}`); return isObj(e) ? e : null; };
-async function rangeOf(db, payee) {
-  const lf = await val(db, `${ROOT}/live_from/${payee}`);
-  if (!Number.isSafeInteger(lf)) return null;
-  const first = DL.weekOf(lf);
-  const mark = await val(db, `${ROOT}/ckpt_mark/${payee}`);
-  let head = typeof mark === 'string' && mark >= first ? mark : DL.prevWeek(first);
-  while (await entryOf(db, payee, DL.nextWeek(head))) head = DL.nextWeek(head);
-  return head >= first ? { first, head } : null;
-}
+// the committed chain range: ledger/chain-range.js (moved verbatim; one source)
+const CR = require('../ledger/chain-range');
+const { rangeOf } = CR;
+const entryOf = (db, payee, week) => CR.entryOf(db, payee, week);   // kept as pagos-core's own binding: dispute-core calls PC.entryOf (the rtdb-gate fingerprint follows it)
 // the admitted week intervals of P inside [first, head], newest first: epoch i ⇒ weeks [weekOf(from_i), prevWeek(weekOf(from_i+1))]
 async function admittedSpans(A, payee, range) {
   const eps = await A.epochsOf(payee); const out = [];
@@ -423,7 +419,7 @@ const getStatementCore = core(async ({ db }, ctx, query, now) => {
   // U2 field 5: delivered_at on EVERY row (a fixed shape), read ONLY for a row that carries a charge — a plain row costs no read
   const adjRows = (page) => Promise.all(page.map(async (a) => { const charge = await chargeField(db, payee, b, rids, entry, a, now);
     return { kind: KIND[a.family] || 'other', order_ref: a.order_id || null, order_no: a.order_id ? await orderNo(db, a.order_id) : null, rid: a.rid || null,
-      amount_cents: rp(a.delta), at: null, charge, delivered_at: charge ? await deliveredAtOf(leaf, a.order_id) : null }; }));
+      amount_cents: rp(a.delta), at: null, charge, delivered_at: charge ? await deliveredAtOf(leaf, a.order_id) : null, ...anuncioOf(a) }; }));
   const carriedRows = (page) => Promise.all(page.map(async (id) => ({ order_ref: id, order_no: await orderNo(db, id), reason: carriedIn[id].reason })));
   const docs = BV.documentsOf(b);   // null ⇔ a pre-S8b bundle
   const rd = FV.reader(db);
@@ -519,7 +515,7 @@ const getFiscalDocCore = core(async ({ db }, ctx, query, now) => {
   const { start, end } = DL.weekBounds(week);
   return reply(200, { doc_ref: doc.doc_key, doc_type: doc.doc_type, status: v.status, number: v.number, issued_at: v.issued_at, cai: v.cai, range: v.range,
     fecha_limite: v.fecha_limite, issuer: v.issuer, recipient: r ? { razon_social: r.razon_social, rtn: r.rtn, address: r.address } : null,
-    period: { week_id: week, from: start, to: end }, lines, totals: isObj(doc.totals) ? doc.totals : null,
+    period: { week_id: week, from: start, to: end }, lines, ...(Array.isArray(doc.anuncio) ? { anuncio: doc.anuncio.map((x) => ({ rid: x.rid, booking_id: x.booking_id, week: x.week, net_cents: x.net_cents, isv_cents: x.isv_cents })) } : {}), totals: isObj(doc.totals) ? doc.totals : null,
     original: doc.doc_type === 'nc' ? { doc_ref: doc.original, number: original_number } : null, pdf: null });
 });
 

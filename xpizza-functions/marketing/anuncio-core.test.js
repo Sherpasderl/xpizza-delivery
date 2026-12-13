@@ -9,6 +9,13 @@
 const assert = require('assert');
 const path = require('path');
 const FN = path.join(__dirname, '..');
+// AP-ONE-SOURCE: merit/paused.js (the ONE pause source) is wrapped BEFORE anuncio-core loads — a recording spy that DELEGATES to the
+// real export, so every cell runs the real computation and §7 can assert anuncio-core reached it (never a loop of its own)
+const PAUSED_CALLS = [];
+{
+  const pp = require.resolve('../merit/paused'); const real = require(pp);
+  require.cache[pp] = { id: pp, filename: pp, loaded: true, exports: { ...real, pausedOpenSeconds: (a) => { PAUSED_CALLS.push({ from: a.from, to: a.to }); return real.pausedOpenSeconds(a); } } };
+}
 const AM = require('./anuncio-model');
 const A = require('./anuncio-core');
 const P = require('../ratings/aggregate-producer');
@@ -30,15 +37,6 @@ const cancel = (db, tok, body, t = BOOK_AT) => A.anuncioCancelCore(depsAt(db, t)
 
 (async () => {
   try {
-    // ── 0. KNOWN_RED (advisor ruling (A), 11-14): the «not paused-heavy» term needs 5f's merit C (merit/paused.js, one source), which
-    //    reaches this branch only when feat/merit-5f merges. This cell FAILS the moment it arrives, so the wiring lands in that change.
-    {
-      let absent = false;
-      try { require('../merit/paused'); } catch (e) { absent = e && e.code === 'MODULE_NOT_FOUND'; }
-      assert.ok(absent, '🔴 KNOWN_RED flipped: merit/paused.js is here — wire «not paused-heavy» (paused_max_h_30d) into eligibilityOf + the day recorder, then retire this cell');
-      ok('KNOWN_RED pinned: merit/paused.js not on this branch yet — the pause terms are absent until feat/merit-5f merges');
-    }
-
     // ── 1. OFF: book / weeks refused, nothing written ──
     {
       const db = await world({ on: false });
@@ -53,11 +51,11 @@ const cancel = (db, tok, body, t = BOOK_AT) => A.anuncioCancelCore(depsAt(db, t)
     {
       const db = await world();
       const r0 = await weeks(db, `t-${OWNER}`, 'tb_centro');
-      assert.deepStrictEqual(r0.body.eligibility, { eligible: false, rating: null, rating_count: 0, reasons: ['not_enough_ratings'] }, 'no public rating ⇒ not_enough_ratings');
+      assert.deepStrictEqual(r0.body.eligibility, { eligible: false, rating: null, rating_count: 0, reasons: ['not_enough_ratings'], thresholds: { rating_min: 4.5, min_ratings: 10, paused_max_h_30d: 4 } }, '🔴 AP-ELIG-THRESHOLDS: no public rating ⇒ not_enough_ratings, with the Sherpa thresholds the portal copy names (paused_max_h_30d defaults to 4)');   // kills_with: ap-elig-no-thresholds
       assert.deepStrictEqual((await book(db, `t-${OWNER}`, { rid: 'tb_centro', week: W })).body, { error: 'not_eligible', reasons: ['not_enough_ratings'] }, 'booking refused while ineligible');
       await rated(db, 'tb_sur', '2027-03-01', [5, 5, 5, 5, 5, 4, 4, 4, 4, 4]);   // avg 4.5 exactly, 10 ratings
       await produce(db, 'tb_sur', at('2027-03-02', 4.5));
-      assert.deepStrictEqual((await weeks(db, `t-${OWNER}`, 'tb_sur')).body.eligibility, { eligible: true, rating: 4.5, rating_count: 10, reasons: [] }, 'exactly 4.5 with exactly 10 ratings ⇒ eligible (the public numbers)');
+      assert.deepStrictEqual((await weeks(db, `t-${OWNER}`, 'tb_sur')).body.eligibility, { eligible: true, rating: 4.5, rating_count: 10, reasons: [], thresholds: { rating_min: 4.5, min_ratings: 10, paused_max_h_30d: 4 } }, 'exactly 4.5 with exactly 10 ratings ⇒ eligible (the public numbers)');
       await rated(db, 'tb_centro', '2027-03-01', [5, 5, 5, 5, 5, 4, 4, 4, 4, 3]);   // avg 4.4
       await produce(db, 'tb_centro', at('2027-03-02', 4.5));
       assert.deepStrictEqual((await weeks(db, `t-${OWNER}`, 'tb_centro')).body.eligibility.reasons, ['rating_below'], '4.4 ⇒ rating_below');
@@ -92,7 +90,7 @@ const cancel = (db, tok, body, t = BOOK_AT) => A.anuncioCancelCore(depsAt(db, t)
       const loserTok = winRid === 'tb_centro' ? `t-${OTHER}` : `t-${OWNER}`;
       const loserRid = winRid === 'tb_centro' ? 'zt_uno' : 'tb_centro';
       const wk = await weeks(db, loserTok, loserRid);
-      assert.deepStrictEqual(wk.body.weeks[0], { week: W, starts_at: AM.weekBounds(W).start, cancel_until: AM.cancelDeadline(W), state: 'taken' }, 'the other restaurant sees «taken», never who');
+      assert.deepStrictEqual(wk.body.weeks[0], { week: W, starts_at: AM.weekBounds(W).start, cancel_until: AM.cancelDeadline(W), state: 'taken', quarter: '2027-Q1', free: 'unknown' }, 'the other restaurant sees «taken», never who (r4 §3: + quarter / free — no merit config in this world ⇒ unknown)');
       assert.strictEqual((await weeks(db, winRid === 'tb_centro' ? `t-${OWNER}` : `t-${OTHER}`, winRid)).body.weeks[0].state, 'mine');
       const again = await book(db, winRid === 'tb_centro' ? `t-${OWNER}` : `t-${OTHER}`, { rid: winRid, week: W });
       assert.deepStrictEqual(again.body, { error: 'already_booked', booking_id: win.body.booking.id }, 'the same restaurant again ⇒ already_booked');
@@ -270,6 +268,138 @@ const cancel = (db, tok, body, t = BOOK_AT) => A.anuncioCancelCore(depsAt(db, t)
       assert.deepStrictEqual(vis({ identity: null }), { visible: false, reason: 'unknown' }, 'no identity ⇒ unknown ⇒ not visible');
       assert.deepStrictEqual(vis({ stats: { rating_avg: 4.4, rating_count: 20 } }), { visible: false, reason: 'rating' });
       ok('visibility: eligible by rating AND open now by the ONE operational reading (hours, inactive, pause; unknown hides)');
+    }
+
+    // ── 7. «not paused-heavy» (PLAN-3a-anuncio-paused r0, advisor APPROVED 11-23; DECISIONS 11-14 ruling (A)): paused-while-open hours
+    //       over 30 HN days ≤ paused_max_h_30d (default 4), from merit/paused.js over the merit nightly's inputs (loadSchedule FRESH +
+    //       valid, the WHOLE order_control events log). Pauses by the REAL portal writer (ops-core setBranchPauseCore → writePause →
+    //       txnCallback) at injected times; hours from the world's identity (open 11:00–22:00 HN daily) through the REAL loadSchedule. ──
+    {
+      const C = require('../portal/ops-core');
+      let opn = 0;
+      const pauseOp = async (db, rid, t, body) => {
+        const r = await C.setBranchPauseCore({ db, verifyIdToken, now: () => t, timestamp: () => t, newOpId: () => `oc_p${++opn}` }, req(`t-${OWNER}`, { rid, ...body }));
+        assert.strictEqual(r.status, 200, `premise: the REAL pause writer (${JSON.stringify(r.body)})`);
+      };
+      const pause = (db, rid, from, to) => pauseOp(db, rid, from, { op: 'pause', reason: 'Cocina llena', dur_min: null }).then(() => (to == null ? null : pauseOp(db, rid, to, { op: 'resume' })));
+      const MIN = 60e3;
+      const reads = (db, mark, re) => db.reads.slice(mark).filter((r) => re.test(r.path)).length;
+      const failing = (db, test) => { const real = db.ref; db.ref = (p) => { const r = real(p); if (!test(String(p))) return r; const boom = async () => { throw new Error('down'); }; return { ...r, once: boom, get: boom }; }; return () => { db.ref = real; }; };
+
+      // AP-ELIG-EDGE: exactly 4 h paused while open ⇒ eligible; + 1 min ⇒ paused_heavy, the booking refused 409 (window [1 Feb, 3 Mar))
+      {
+        const db = await world(); await eligible(db, 'tb_centro');
+        PAUSED_CALLS.length = 0;
+        await pause(db, 'tb_centro', at('2027-02-10', 12), at('2027-02-10', 16));                                 // 240 min, open
+        assert.deepStrictEqual((await weeks(db, `t-${OWNER}`, 'tb_centro')).body.eligibility, { eligible: true, rating: 5, rating_count: 11, reasons: [], thresholds: { rating_min: 4.5, min_ratings: 10, paused_max_h_30d: 4 } }, '🔴 AP-ELIG-EDGE: exactly 4 h ⇒ eligible (≤)');
+        await pause(db, 'tb_centro', at('2027-02-11', 12), at('2027-02-11', 12) + MIN);                           // + 1 min
+        assert.deepStrictEqual((await weeks(db, `t-${OWNER}`, 'tb_centro')).body.eligibility, { eligible: false, rating: 5, rating_count: 11, reasons: ['paused_heavy'], thresholds: { rating_min: 4.5, min_ratings: 10, paused_max_h_30d: 4 } }, '🔴 AP-ELIG-EDGE: 4 h 1 min ⇒ paused_heavy');
+        const bk = await book(db, `t-${OWNER}`, { rid: 'tb_centro', week: W });
+        assert.deepStrictEqual([bk.status, bk.body], [409, { error: 'not_eligible', reasons: ['paused_heavy'] }], '🔴 AP-ELIG-EDGE: the booking is refused not_eligible');
+        assert.strictEqual(db.get(`anuncio_slots/${W}`) ?? null, null, 'nothing booked');
+        assert.ok(PAUSED_CALLS.length > 0, '🔴 AP-ONE-SOURCE: eligibility reached merit/paused (no computation of its own)');
+        assert.ok(PAUSED_CALLS.every((c) => c.from === at('2027-02-01', 0) && c.to === at('2027-03-03', 0)), `🔴 AP-ELIG-WINDOW: eligibility judges [today − 30, today) HN (${JSON.stringify(PAUSED_CALLS)})`);
+      }
+      ok('AP-ELIG-EDGE: exactly 4 h paused while open ⇒ eligible; 4 h 1 min ⇒ paused_heavy and the booking refused 409 not_eligible (nothing booked)');
+
+      // AP-OPEN-ONLY / AP-WINDOW / AP-TIMED: closed-hours pauses count 0; a pause before the window counts 0, a carry-in only its in-window
+      // part; today (incomplete) counts 0; a timed pause ends at its until
+      {
+        const db = await world(); await eligible(db, 'tb_centro');
+        await pause(db, 'tb_centro', at('2027-01-30', 12), at('2027-01-30', 18));                                 // before the window: 0
+        await pause(db, 'tb_centro', at('2027-01-31', 12), at('2027-02-01', 14.5));                               // carry-in: 11:00–14:30 on 1 Feb = 3 h 30
+        await pause(db, 'tb_centro', at('2027-02-12', 22.5), at('2027-02-13', 10.5));                             // closed hours only: 0
+        await pause(db, 'tb_centro', at('2027-03-03', 11), null);                                                 // TODAY, still paused at noon: 0
+        assert.deepStrictEqual((await weeks(db, `t-${OWNER}`, 'tb_centro')).body.eligibility.reasons, [], '🔴 AP-WINDOW: only the carry-in\'s in-window 3 h 30 counts (not 31 Jan, not 30 Jan, not today, not closed hours)');
+        const db2 = await world(); await eligible(db2, 'tb_centro');
+        await pause(db2, 'tb_centro', at('2027-02-12', 21), at('2027-02-13', 15));                                // open 21–22 + 11–15 = 5 h
+        assert.deepStrictEqual((await weeks(db2, `t-${OWNER}`, 'tb_centro')).body.eligibility.reasons, ['paused_heavy'], '🔴 AP-OPEN-ONLY: only the open minutes count (5 h across the night)');
+        const db3 = await world(); await eligible(db3, 'tb_centro');
+        await pause(db3, 'tb_centro', at('2027-02-14', 12), at('2027-02-14', 15.5));                              // 3 h 30
+        await pauseOp(db3, 'tb_centro', at('2027-02-15', 12), { op: 'pause', reason: 'Otro', dur_min: 30 });     // timed, never resumed: 30 min
+        assert.deepStrictEqual((await weeks(db3, `t-${OWNER}`, 'tb_centro')).body.eligibility.reasons, [], '🔴 AP-TIMED: a timed pause ends at its until (3 h 30 + 30 min = 4 h)');
+      }
+      ok('AP-WINDOW / AP-OPEN-ONLY / AP-TIMED: the 30 complete HN days only (a carry-in counts its in-window part; today never), open minutes only, a timed pause ends at its until');
+
+      // AP-BOTH-REASONS: a low rating AND heavy pauses ⇒ both reasons
+      {
+        const db = await world();
+        await rated(db, 'tb_sur', '2027-03-01', Array(10).fill(4));
+        await produce(db, 'tb_sur', at('2027-03-02', 4.5));
+        await pause(db, 'tb_sur', at('2027-02-20', 11), at('2027-02-20', 16));
+        assert.deepStrictEqual((await weeks(db, `t-${OWNER}`, 'tb_sur')).body.eligibility.reasons, ['rating_below', 'paused_heavy'], '🔴 AP-BOTH-REASONS');
+      }
+      ok('AP-BOTH-REASONS: a rating under the minimum and heavy pauses ⇒ [rating_below, paused_heavy]');
+
+      // AP-UNKNOWN: a failed events read, or a CACHED (not fresh) schedule ⇒ 503 on weeks and book; nothing booked
+      {
+        const db = await world(); await eligible(db, 'tb_centro');
+        const restore = failing(db, (p) => p === 'order_control/tb_centro/events');
+        const w1 = await weeks(db, `t-${OWNER}`, 'tb_centro'); const b1 = await book(db, `t-${OWNER}`, { rid: 'tb_centro', week: W });
+        restore();
+        assert.deepStrictEqual([w1.status, w1.body.error, b1.status, b1.body.error], [503, 'unavailable', 503, 'unavailable'], '🔴 AP-UNKNOWN: a failed events read ⇒ 503 on both');
+        assert.ok((await weeks(db, `t-${OWNER}`, 'tb_centro')).status === 200, 'premise: a fresh read warms the identity cache');
+        const id0 = db.get('restaurants/tb_centro/identity'); db.set('restaurants/tb_centro/identity', { ...id0, name: '' });   // malformed fresh ⇒ the cache serves
+        const w2 = await weeks(db, `t-${OWNER}`, 'tb_centro'); const b2 = await book(db, `t-${OWNER}`, { rid: 'tb_centro', week: W });
+        db.set('restaurants/tb_centro/identity', id0);
+        assert.deepStrictEqual([w2.status, b2.status], [503, 503], '🔴 AP-UNKNOWN: a cached (not fresh) schedule ⇒ 503 on both — never a verdict on stale hours');
+        assert.strictEqual(db.get(`anuncio_slots/${W}`) ?? null, null, 'nothing booked');
+      }
+      ok('AP-UNKNOWN: a failed events read or a cached-only schedule ⇒ 503 unavailable on getAnuncioWeeks and anuncioBook; nothing booked');
+
+      // AP-DAY-PAUSED / AP-DAY-READS: the recorder judges day D over [D − 29, D + 1): a 5 h pause on 7 Feb hides 8 Mar (paused) and has
+      // aged out for 9 Mar (shown); the inputs are read ONCE per call and only for a booked rid
+      {
+        const db = await world(); await eligible(db, 'tb_centro');
+        const b = (await book(db, `t-${OWNER}`, { rid: 'tb_centro', week: W })).body.booking;
+        await pause(db, 'tb_centro', at('2027-02-07', 12), at('2027-02-07', 17));
+        PAUSED_CALLS.length = 0;
+        await produce(db, 'tb_centro', RUN_AT);                                                                    // closes 2–8 Mar
+        assert.deepStrictEqual(db.get(`anuncio_bookings/tb_centro/${b.id}/days`), { '2027-03-08': { state: 'hidden', reason: 'paused' } }, '🔴 AP-DAY-PAUSED: 8 Mar\'s 30 days [7 Feb, 9 Mar) hold 5 h ⇒ hidden (paused)');
+        assert.deepStrictEqual(PAUSED_CALLS, [{ from: at('2027-02-07', 0), to: at('2027-03-09', 0) }], '🔴 AP-DAY-WINDOW: the recorder called merit/paused over [D − 29, D + 1)');
+        const mark = db.reads.length;
+        await produce(db, 'tb_centro', at('2027-03-11', 4.5));                                                    // closes 9 + 10 Mar
+        assert.deepStrictEqual([db.get(`anuncio_bookings/tb_centro/${b.id}/days/2027-03-09`), db.get(`anuncio_bookings/tb_centro/${b.id}/days/2027-03-10`)], [{ state: 'shown' }, { state: 'shown' }], '🔴 AP-DAY-PAUSED: 9 Mar\'s window starts 8 Feb ⇒ the pause aged out ⇒ shown');
+        assert.strictEqual(reads(db, mark, /^order_control\/tb_centro\/events$/), 1, '🔴 AP-DAY-READS: two booked closed days ⇒ exactly ONE events read');
+        assert.deepStrictEqual(AM.hiddenDays(db.get(`anuncio_bookings/tb_centro/${b.id}`)), ['2027-03-08'], 'the pro-rata input: 8 Mar not charged');
+        const other = await world(); await eligible(other, 'tb_centro');
+        const m2 = other.reads.length;
+        await produce(other, 'tb_centro', RUN_AT);
+        assert.deepStrictEqual([reads(other, m2, /^order_control\//), reads(other, m2, /^restaurants\/tb_centro\/identity$/)], [0, 0], '🔴 AP-DAY-READS: no booked day ⇒ zero pause / schedule reads');
+      }
+      ok('AP-DAY-PAUSED / AP-DAY-READS: day D is judged over [D − 29, D + 1) — hidden (paused) then aged out (shown); ONE events read per call, none without a booked day');
+
+      // AP-DAY-PRECEDENCE: rating ⇒ rating (no pause read); pause data unknown ⇒ unknown; config unknown ⇒ unknown (no pause read)
+      {
+        const db = await world(); await eligible(db, 'tb_centro');
+        const b = (await book(db, `t-${OWNER}`, { rid: 'tb_centro', week: W })).body.booking;
+        await pause(db, 'tb_centro', at('2027-03-07', 11), at('2027-03-07', 17));
+        await rated(db, 'tb_centro', '2027-03-07', Array(12).fill(1));
+        let mark = db.reads.length;
+        await produce(db, 'tb_centro', RUN_AT);
+        assert.deepStrictEqual(db.get(`anuncio_bookings/tb_centro/${b.id}/days/2027-03-08`), { state: 'hidden', reason: 'rating' }, '🔴 AP-DAY-PRECEDENCE: rating AND paused ⇒ rating');
+        assert.strictEqual(reads(db, mark, /^order_control\//), 0, 'AP-DAY-PRECEDENCE: a rating-hidden day reads no pauses');
+        const dbU = await world(); await eligible(dbU, 'tb_centro');
+        const bU = (await book(dbU, `t-${OWNER}`, { rid: 'tb_centro', week: W })).body.booking;
+        const restore = failing(dbU, (p) => p === 'order_control/tb_centro/events');
+        await produce(dbU, 'tb_centro', RUN_AT); restore();
+        assert.deepStrictEqual(dbU.get(`anuncio_bookings/tb_centro/${bU.id}/days/2027-03-08`), { state: 'hidden', reason: 'unknown' }, '🔴 AP-DAY-PRECEDENCE: pause data unknown ⇒ hidden (unknown), never shown');
+        const dbC = await world(); await eligible(dbC, 'tb_centro');
+        const bC = (await book(dbC, `t-${OWNER}`, { rid: 'tb_centro', week: W })).body.booking;
+        dbC.set('platform_config/marketing/thresholds', 'garbage');
+        mark = dbC.reads.length;
+        await produce(dbC, 'tb_centro', RUN_AT);
+        assert.deepStrictEqual(dbC.get(`anuncio_bookings/tb_centro/${bC.id}/days/2027-03-08`), { state: 'hidden', reason: 'unknown' }, 'config unknown ⇒ unknown');
+        assert.strictEqual(reads(dbC, mark, /^order_control\//), 0, 'config unknown ⇒ no pause reads');
+      }
+      ok('AP-DAY-PRECEDENCE: rating ⇒ rating (no pause read); pause data unknown ⇒ unknown; config unknown ⇒ unknown (no pause read)');
+
+      // AP-ONE-SOURCE (static): anuncio-core imports pausedOpenSeconds from merit/paused and has no opening-hours loop of its own
+      {
+        const src = require('fs').readFileSync(path.join(__dirname, 'anuncio-core.js'), 'utf8');
+        assert.ok(/require\('\.\.\/merit\/paused'\)/.test(src) && !/isOpenAt|scheduled-orders/.test(src), '🔴 AP-ONE-SOURCE: merit/paused is the ONE pause source (no isOpenAt / own loop in anuncio-core)');
+      }
+      ok('AP-ONE-SOURCE: merit/paused.js is the ONE pause computation (spied at every call; no loop of anuncio-core\'s own)');
     }
 
     FINISHED = true;
