@@ -30,7 +30,7 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
   const chipOf = (b) => (b.activation === 'on' || b.activation === 'legacy' ? 'active'
     : b.activation === 'off' && b.ever_activated ? 'off'
     : b.activation === 'off' && b.branches.some((x) => x.lifecycle === 'staged') ? 'pending' : 'draft');
-  const brandOut = (b) => ({ brand_id: b.id, name: b.name, chip: chipOf(b), activation_state: b.activation, ever_activated: b.ever_activated, generation: b.generation, ...(b.projection ? { projection: b.projection } : {}) });
+  const brandOut = (b) => ({ brand_id: b.id, name: b.name, chip: chipOf(b), activation_state: b.activation, ever_activated: b.ever_activated, generation: b.generation, projection: { ...b.projection } });   // 5f G6-b FINAL 9b3301034 (brand-reads.js:171): ALWAYS stated { published, at|null }
   // 5f #610 fold: total = every non-retired branch (drafts included); staged / member = what the brand record lists (the first branch is listed
   // staged while still a draft; later drafts are not in the record); the fake's brands stay under the cap, so total is never null here
   const listed = (b, st) => b.branches.filter((x, i) => (st === 'staged' ? x.lifecycle === 'staged' || (x.lifecycle === 'draft' && i === 0) : x.lifecycle === 'active' || x.lifecycle === 'inactive')).length;
@@ -97,7 +97,7 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.owner && body.owner.email)) return no(400, 'bad_email');
       let id = slug(name), n = 2; while (st.brands.has(id)) id = `${slug(name)}_${n++}`;
       const rid = `${id}_${slug(body.first_branch.name)}`;
-      const b = { id, name, activation: 'off', ever_activated: false, generation: 1, owners: 0, members: 0, managers: 0,
+      const b = { id, name, activation: 'off', ever_activated: false, generation: 1, owners: 0, members: 0, managers: 0, projection: { published: false, at: null },
         branches: [{ rid, name: body.first_branch.name, lifecycle: 'draft' }], founding: rid,
         invite: { id: `inv_${++st.invites}`, rev: 1, name: body.owner.name, email: body.owner.email, status: 'sent', sent_at: null },
         last_change: { by_name: null, at: now(), op: 'create_brand' } };
@@ -226,8 +226,8 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
   }
   // test seams (state the cells set up; never reachable from the page)
   const seed = {
-    brand({ id, name, activation = 'off', ever_activated = false, branches = [], owners = 0, members = 0, managers = 0, invite = null, generation = 1, ready_summary, invalid = false, founding = null }) {
-      st.brands.set(id, { id, name, invalid, activation, ever_activated, generation, owners, members, managers, founding, branches: branches.map((x) => ({ ...x })),
+    brand({ id, name, activation = 'off', ever_activated = false, branches = [], owners = 0, members = 0, managers = 0, invite = null, generation = 1, ready_summary, invalid = false, founding = null, projection = { published: false, at: null } }) {   // default: never projected (no false «Publicado»)
+      st.brands.set(id, { id, name, invalid, activation, ever_activated, generation, owners, members, managers, founding, projection: { ...projection }, branches: branches.map((x) => ({ ...x })),
         invite: invite ? { id: invite.id || 'inv_s', rev: invite.rev || 1, name: invite.name, email: invite.email, status: invite.status || 'sent', sent_at: invite.sent_at || null, accepted_at: invite.accepted_at || null } : null,
         ...(ready_summary !== undefined ? { ready_summary } : {}), last_change: null });
     },
