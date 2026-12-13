@@ -1197,7 +1197,7 @@ function refreshBar() {
   if (nSubs) sfx4(s4Copy(nSubs === 1 ? 'barSub' : 'barSubs', { n: nSubs }));
   if (secs.some((x) => x.kind === 'order')) sfx4(s4Copy('barOrder'));
   // T-d (mockup v8 D2): who publishes, said where the merchant decides — text only
-  if (state.publishViaRequest) { const note = document.createElement('span'); note.textContent = ' · el dueño confirma y publica con la autorización fiscal'; $('rbtxt').append(note); }
+  if (state.publishViaRequest) { const note = document.createElement('span'); note.textContent = ' · el dueño confirma y publica'; $('rbtxt').append(note); }
   // Nothing typed, nothing to throw away. The review is the way forward here; discard would be a
   // control that looks live and does nothing.
   $('discard').classList.toggle('hidden', n === 0);

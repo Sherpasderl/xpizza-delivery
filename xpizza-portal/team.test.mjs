@@ -137,22 +137,22 @@ test('team-logic: rows, labels, relative time, validation, modal copy — verbat
   assert.deepEqual(rows.map((r) => [r.kind, r.name, r.role, r.branches, r.editLabel, r.state]), [
     ['owner', 'Marcela Pineda', 'Dueño', 'Todas', 'Edita y publica', 'Activo'],
     ['manager', 'Jorge Ayala', 'Gerente de sucursal', 'Centro', 'Solo agotados', 'Activo'],
-    ['pending', 'Ana Reyes', 'Gerente de sucursal', 'Col. Trejo', 'Edita y publica', 'Invitación pendiente']]);
+    ['pending', 'Ana Reyes', 'Gerente de sucursal', 'Col. Trejo', 'Edita · el dueño publica', 'Invitación pendiente']]);   // G7a A1 (owner 12-13): a manager never publishes
   assert.equal(rows[2].sub, 'Invitación enviada a ana@m.hn · hace 2 h · sin usar');
-  assert.equal(TL.rowsFrom(LIST({ uses_platform_factura: true }, now), brs, now)[2].editLabel, 'Edita · el dueño publica', 'factura comes from the server flag');
+  assert.equal(TL.rowsFrom(LIST({ uses_platform_factura: true }, now), brs, now)[2].editLabel, 'Edita · el dueño publica', 'G7a A1: the same label at every brand (no factura fork)');
   assert.equal(TL.teamCount(rows), '3 personas', 'a proper plural (D2, slot-1114 sweep)');
   assert.equal(TL.teamCount(rows.slice(0, 1)), '1 persona', 'and the singular');
   for (const [ms, t] of [[0, 'ahora'], [59e3, 'ahora'], [12 * 60e3, 'hace 12 min'], [3 * 3600e3, 'hace 3 h'], [864e5, 'hace 1 día'], [4 * 864e5, 'hace 4 días']]) assert.equal(TL.relTime(now - ms, now), t);
   for (const e of ['a@b.co', 'nombre.apellido@correo.com.hn']) assert.ok(TL.emailOk(e), e);
   for (const e of ['', 'a@b', 'a b@c.com', 'a@@b.com', 'a@b.c']) assert.ok(!TL.emailOk(e), e);
-  const v = TL.inviteView(TL.newDraft(), brs, false);
+  const v = TL.inviteView(TL.newDraft(), brs);
   assert.deepEqual([v.title, v.cta, v.foot, v.disabled], ['Invitar gerente', 'Enviar invitación', 'Elegí al menos una sucursal', true]);
-  assert.equal(TL.inviteView({ ...TL.newDraft(), name: 'Ana', email: 'ana@m', rids: ['r_cen'] }, brs, false).disabled, true, 'an invalid email: refused locally (logic)');
+  assert.equal(TL.inviteView({ ...TL.newDraft(), name: 'Ana', email: 'ana@m', rids: ['r_cen'] }, brs).disabled, true, 'an invalid email: refused locally (logic)');
   const full = { ...TL.newDraft(), name: 'Ana', email: 'ana@m.hn', rids: ['r_cen'], canEdit: true };
-  const v2 = TL.inviteView(full, brs, true);
+  const v2 = TL.inviteView(full, brs);
   assert.deepEqual([v2.disabled, v2.foot, v2.brText, v2.permText], [false, '1 sucursal(es)', 'Centro', ' y permiso para editar el menú']);
-  assert.ok(v2.canEditNote.includes('factura por la plataforma') && !TL.inviteView(full, brs, false).canEditNote.includes('factura'));
-  const ed = TL.inviteView(TL.editDraft(rows[1]), brs, false);
+  assert.equal(v2.canEditNote, TL.CAN_EDIT_NOTE, 'G7a A1: one note at every brand');
+  const ed = TL.inviteView(TL.editDraft(rows[1]), brs);
   assert.deepEqual([ed.title, ed.cta, ed.sub], ['Editar a Jorge Ayala', 'Guardar', 'Cambiá sus sucursales o su permiso de menú.']);
   assert.deepEqual(TL.removeView(rows[1], brs), { title: '¿Quitar el acceso a Jorge Ayala?', email: 'jorge@m.hn', cta: 'Quitar acceso', done: 'Acceso quitado',
     body: 'Deja de entrar al portal y al handheld de Centro en el momento. Los equipos que vinculó siguen funcionando.' });
@@ -224,7 +224,7 @@ test('invite: memberInvite → the Firebase link to aceptar → «Invitación en
   assert.ok(cta.disabled && !m.querySelector('.ferr').classList.contains('hidden'), 'an invalid email: refused locally, «Escribí un correo válido.»');
   p.type('in-mail', 'dania@correo.hn');
   m.querySelector('.togrow .tog').click();
-  assert.ok(m.textContent.includes('factura por la plataforma'), 'the permiso note follows the SERVER factura flag');
+  assert.ok(m.textContent.includes(TL.CAN_EDIT_NOTE), 'G7a A1 (owner 12-13): the one permiso note, whatever the server factura flag');
   assert.ok(!cta.disabled);
   cta.click(); await settle();
   assert.deepEqual(p.n('memberInvite').map((c) => c.body), [{ brandId: 'marca_t', name: 'Dania Reyes', email: 'dania@correo.hn', rids: ['r_tre'], can_edit_menu: true }]);
@@ -417,7 +417,7 @@ test('P2: «Invitar gerente» stays disabled until the team data is here; after 
   p.btn('Invitar gerente').click(); await settle();
   const m = p.modal();
   assert.ok(p.btn('Centro', m) && p.btn('Col. Trejo', m), 'the member branches are offered');
-  assert.ok(m.textContent.includes('factura por la plataforma'), 'the permiso note follows the loaded factura flag');
+  assert.ok(m.textContent.includes('Edita productos y precios de toda la marca y te los envía para que los publiques. Apagado: solo marca agotados.'), 'G7a A1: the one permiso note, whatever the loaded factura flag');
 });
 
 test('P2: submit → Cancelar → open + fill a new invite → the first response arrives → the new draft is unchanged; the lock frees only then', async () => {
@@ -471,15 +471,15 @@ test('D1 logic: the phone row line and the person sheet view — shipped copy on
     { initial: 'J', name: 'Jorge Ayala', line: 'Gerente de sucursal', pending: false },
     { initial: 'M', name: 'María Fernanda Villanueva Castellanos', line: 'Gerente de sucursal', pending: false },
     { initial: 'A', name: 'Ana Reyes', line: 'Invitación pendiente · hace 2 h', pending: true }], 'one line per row: «Activo» is the default, never printed');
-  const [own, jorge, maria, ana] = rows.map((r) => TL.personView(r, brs, false));
+  const [own, jorge, maria, ana] = rows.map((r) => TL.personView(r, brs));
   assert.deepEqual(own, { initial: 'M', name: 'Marcela Pineda', sub: ['duena@m.hn'], status: { text: 'Activo', tone: 'mint' }, role: 'Dueño',
     roleNote: 'Hay un solo dueño por marca: sos vos.', branches: ['Todas'], edit: 'Edita y publica', editNote: '' }, 'the owner: read-only facts');
   assert.deepEqual([jorge.sub, jorge.roleNote, jorge.branches, jorge.edit, jorge.editNote], [['jorge@m.hn'], TL.ROLE_SUB, ['Centro'], 'Solo agotados',
-    'Edita productos y precios de toda la marca y los publica directo, igual que vos. Apagado: solo marca agotados.']);
+    'Edita productos y precios de toda la marca y te los envía para que los publiques. Apagado: solo marca agotados.']);   // G7a A1 (owner 12-13)
   assert.deepEqual(maria.branches, ['Centro', 'Col. Trejo'], 'one branch per line');
   assert.deepEqual([ana.sub, ana.status], [['Invitación enviada a ana@m.hn', 'hace 2 h', 'sin usar'], { text: 'Invitación pendiente', tone: 'sand' }],
     'the pending sub split at its separators; a sand dot');
-  assert.equal(TL.personView(rows[1], brs, true).editNote, TL.inviteView(TL.newDraft(), brs, true).canEditNote, 'the factura note is the shipped one');
+  assert.equal(TL.personView(rows[1], brs).editNote, TL.inviteView(TL.newDraft(), brs).canEditNote, 'the person view and the modal share the one note');
   assert.deepEqual([TL.QUIET_HEAD, TL.CLOSE], ['Qué puede hacer un gerente', 'Cerrar'], 'the two new strings, verbatim');
 });
 
@@ -694,4 +694,20 @@ test('[S10 REAL] U1 Pagos permission: the REAL teamList over a world whose key w
 // G7a A1 copy (OWNER-APPROVED 2026-12-13, advisor relay): a manager with the menu permission never publishes; the quiet note says so
 test('G7a copy — TEAM_QUIET: the menu permission edits AND sends to the owner to publish (exact approved sentence)', () => {
   assert.equal(TL.TEAM_QUIET, 'El gerente puede: aceptar pedidos en el handheld, marcar agotados, poner Ocupado o Pausa, ver ventas de su sucursal, vincular y desvincular equipos. Si le activás «Puede editar el menú y los precios», también edita productos y precios de toda la marca y los envía al dueño para publicar. Nunca puede: invitar gente, editar la marca ni ver otras sucursales.');
+});
+
+// G7a A1 copy (OWNER-APPROVED 2026-12-13, advisor relay): a manager never publishes at ANY brand — the uses_platform_factura fork is gone
+const NOTE_ALL = 'Edita productos y precios de toda la marca y te los envía para que los publiques. Apagado: solo marca agotados.';
+test('G7a copy — one rule at every brand: the manager row «Edita · el dueño publica», the owner row unchanged; the permission note is one line', () => {
+  const brs = [{ rid: 'r_cen', name: 'Centro' }, { rid: 'r_tre', name: 'Col. Trejo' }];
+  const now = 1_790_000_000_000;
+  for (const over of [{}, { uses_platform_factura: true }, { uses_platform_factura: false }]) {
+    const rows = TL.rowsFrom(LIST(over, now), brs, now);
+    assert.deepEqual(rows.map((r) => r.editLabel), ['Edita y publica', 'Solo agotados', 'Edita · el dueño publica'], JSON.stringify(over));
+    assert.equal(TL.personView(rows[1], brs).editNote, NOTE_ALL, `the manager's note ${JSON.stringify(over)}`);
+    assert.equal(TL.personView(rows[0], brs).editNote, '', 'the owner: no note');
+  }
+  const full = { ...TL.newDraft(), name: 'Ana', email: 'ana@m.hn', rids: ['r_cen'], canEdit: true };
+  assert.equal(TL.inviteView(full, brs).canEditNote, NOTE_ALL);
+  assert.equal(TL.inviteView(full, brs, { payouts: true }).canEditNote, NOTE_ALL, 'the options bag is the third argument');
 });

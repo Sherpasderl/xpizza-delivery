@@ -30,15 +30,15 @@ export function brList(rids, branches) {
 }
 export const brNames = (rids, branches) => brList(rids, branches).join(', ');
 
-export function editLabel(canEdit, factura) {
-  return canEdit ? (factura ? 'Edita · el dueño publica' : 'Edita y publica') : 'Solo agotados';
+// G7a A1 (owner 2026-12-13): a manager never publishes, at EVERY brand — one label, no uses_platform_factura fork
+export function editLabel(canEdit) {
+  return canEdit ? 'Edita · el dueño publica' : 'Solo agotados';
 }
 
 // pill classes: tok (green) · twarn (amber) · off — the prototype's ok / warn / off, under names no other portal rule uses
 // memberList → table rows: the owner («Sos vos»), managers, then the pending invites (the server's order within each)
 export function rowsFrom(list, branches, now) {
   if (!list || typeof list !== 'object') return [];
-  const factura = list.uses_platform_factura === true;
   const rows = [];
   const o = list.owner || {};
   rows.push({ key: `o:${o.uid || ''}`, kind: 'owner', name: o.name || o.email || 'Vos', sub: o.email || '', role: ROLE_LABEL.owner, branches: 'Todas',
@@ -47,14 +47,14 @@ export function rowsFrom(list, branches, now) {
     rows.push({ key: `m:${m.uid}`, kind: 'manager', uid: m.uid, name: m.name || m.email || 'Gerente', sub: m.email || '', email: m.email || '',
       role: ROLE_LABEL.manager, branches: brNames(m.rids, branches), rids: Array.isArray(m.rids) ? m.rids.slice() : [], canEdit: m.can_edit_menu === true,
       canPayouts: m.can_read_payouts === true,   // U1: teamList sends the key only when granted (team-core.js:105)
-      editCls: m.can_edit_menu === true ? 'tok' : 'off', editLabel: editLabel(m.can_edit_menu === true, factura), cls: 'tok', state: 'Activo',
+      editCls: m.can_edit_menu === true ? 'tok' : 'off', editLabel: editLabel(m.can_edit_menu === true), cls: 'tok', state: 'Activo',
       self: false, active: true, pending: false });
   }
   for (const p of Array.isArray(list.pending) ? list.pending : []) {
     rows.push({ key: `p:${p.inviteId}`, kind: 'pending', inviteId: p.inviteId, name: p.name || p.email, email: p.email,
       sub: `Invitación enviada a ${p.email} · ${relTime(p.created_at, now)} · sin usar`, ago: relTime(p.created_at, now), role: ROLE_LABEL.manager,
       branches: brNames(p.rids, branches), rids: Array.isArray(p.rids) ? p.rids.slice() : [], canEdit: p.can_edit_menu === true,
-      editCls: p.can_edit_menu === true ? 'tok' : 'off', editLabel: editLabel(p.can_edit_menu === true, factura), cls: 'twarn', state: 'Invitación pendiente',
+      editCls: p.can_edit_menu === true ? 'tok' : 'off', editLabel: editLabel(p.can_edit_menu === true), cls: 'twarn', state: 'Invitación pendiente',
       self: false, active: false, pending: true });
   }
   return rows;
@@ -74,12 +74,11 @@ export const PAYOUTS_COPY = Object.freeze({ label: 'Puede ver Pagos', note: 'Ve 
 export const updateFields = (d, payoutsShown) => ({ rids: d.rids.slice(), canEditMenu: d.canEdit === true, ...(payoutsShown ? { canReadPayouts: d.canPayouts === true } : {}) });
 export const RETIRED_SUB = 'Ya no está activa';
 
-export const canEditNote = (factura) => (factura
-  ? 'Edita productos y precios de toda la marca. Como esta marca factura por la plataforma, sus cambios te llegan y los publicás vos con la autorización fiscal.'
-  : 'Edita productos y precios de toda la marca y los publica directo, igual que vos. Apagado: solo marca agotados.');
+// G7a A1 (owner 2026-12-13): ONE note at every brand — the manager edits and sends; the owner publishes
+export const CAN_EDIT_NOTE = 'Edita productos y precios de toda la marca y te los envía para que los publiques. Apagado: solo marca agotados.';
 
 // the invite / edit modal's copy and gating (prototype mInvite)
-export function inviteView(draft, branches, factura, { payouts = false } = {}) {   // payouts: the U1 row is live (pagos-flag.js)
+export function inviteView(draft, branches, { payouts = false } = {}) {   // payouts: the U1 row is live (pagos-flag.js)
   const d = draft || newDraft();
   const edit = d.mode === 'edit', sent = d.mode === 'sent';
   const email = String(d.email || '');
@@ -92,7 +91,7 @@ export function inviteView(draft, branches, factura, { payouts = false } = {}) {
     emailBad: bad,
     brText: d.rids.length === 1 ? (one ? one.name : d.rids[0]) : `${d.rids.length} sucursales`,
     permText: d.canEdit ? ' y permiso para editar el menú' : '',
-    canEditNote: canEditNote(factura),
+    canEditNote: CAN_EDIT_NOTE,
     disabled: (!edit && (!nameOk(d.name) || !emailOk(email))) || d.rids.length === 0,
     cta: edit ? 'Guardar' : 'Enviar invitación',
     foot: sent ? 'Un solo uso · vence en 7 días' : (d.rids.length ? `${d.rids.length} sucursal` + '(es)' : 'Elegí al menos una sucursal'),
@@ -134,14 +133,14 @@ export function phoneRow(r) {
   return { initial: initialOf(r.name), name: r.name, line, pending: r.pending === true };
 }
 // a row of rowsFrom → the person sheet: one section per fact the table had as a column
-export function personView(r, branches, factura) {
+export function personView(r, branches) {
   return {
     initial: initialOf(r.name), name: r.name,
     sub: r.pending ? r.sub.split(' · ') : [r.sub].filter(Boolean),   // the pending sub wraps between its facts, never mid-phrase
     status: { text: r.state, tone: r.pending ? 'sand' : 'mint' },
     role: r.role, roleNote: r.self ? OWNER_NOTE : ROLE_SUB,
     branches: r.self ? ['Todas'] : brList(r.rids, branches),
-    edit: r.editLabel, editNote: r.self ? '' : canEditNote(factura),
+    edit: r.editLabel, editNote: r.self ? '' : CAN_EDIT_NOTE,
   };
 }
 

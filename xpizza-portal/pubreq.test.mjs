@@ -84,7 +84,7 @@ test('D2 manager (server publish_via_request): «Enviar al dueño para publicar�
   const p = await page({ caps: MGR_CAPS, role: 'manager', menu: MENU({ publish_via_request: true }) });
   const rev = p.d.getElementById('review');
   assert.equal(rev.textContent, 'Enviar al dueño para publicar');
-  assert.ok(p.d.getElementById('rbtxt').textContent.includes('· el dueño confirma y publica con la autorización fiscal'));
+  assert.ok(p.d.getElementById('rbtxt').textContent.endsWith(' · el dueño confirma y publica'), 'G7a A1 (owner 12-13): no fiscal words');
   rev.click(); await settle();
   assert.equal(p.n('editCatalog').length, 1, 'the draft is saved exactly as today');
   assert.deepEqual(p.n('catalogRequestPublish').map((c) => c.body), [{ restaurantId: 'r_fx', token: 'ET-1' }], 'the request carries the token THAT save returned');
@@ -226,3 +226,12 @@ for (const kind of ['renames', 'others']) {
     assert.equal(heldNote(own.d), OWNER_NOTE[kind]);
   });
 }
+
+test('G7a copy — the sending manager\'s bar note is «· el dueño confirma y publica», with no fiscal words, at every brand', async () => {
+  for (const usesPlatformFactura of [true, false]) {
+    const p = await page({ caps: MGR_CAPS, role: 'manager', menu: MENU({ publish_via_request: true, usesPlatformFactura }) });
+    const t = p.d.getElementById('rbtxt').textContent;
+    assert.ok(t.endsWith(' · el dueño confirma y publica'), `${usesPlatformFactura}: ${t}`);
+    assert.ok(!t.includes('fiscal'), 'no fiscal words');
+  }
+});

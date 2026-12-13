@@ -16,6 +16,10 @@ export const G7C_FOLD = {
   [
    "notice: nameHold ? renameNotice('renames') : (otherHold && (rename || categoriesUnnamed(state.draft)) ? renameNotice('others') : null),",
    "notice: nameHold ? RENAME_NOTICE.renames : (otherHold && (rename || categoriesUnnamed(state.draft)) ? RENAME_NOTICE.others : null),"
+  ],
+  [
+   "note.textContent = ' · el dueño confirma y publica';",
+   "note.textContent = ' · el dueño confirma y publica con la autorización fiscal';"
   ]
  ]
 };
