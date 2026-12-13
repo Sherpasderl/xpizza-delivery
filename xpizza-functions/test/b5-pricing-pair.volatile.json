@@ -1,0 +1,308 @@
+{
+ "_": "PLAN r4 §1: exact leaf paths only. volatile = differs between two captures of one state, with the reason; must_compare = money / binding leaves. Curated by hand; the verdict tool reds on a stale, missing or money entry.",
+ "volatile": [
+  {
+   "path": "/again/json/tracking_token",
+   "reason": "the order's tracking token, minted with real randomness when the order is created; the replay answers with that same order's token"
+  },
+  {
+   "path": "/alloc/created_at",
+   "reason": "the allocation snapshot's creation time: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/attempt/hosted_checkout_url",
+   "reason": "the hosted checkout URL embeds the payment attempt's random id and poll token"
+  },
+  {
+   "path": "/attempt/hosted_created_at",
+   "reason": "when the hosted checkout was issued: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/attempt/hosted_expires_at",
+   "reason": "hosted_created_at plus a fixed lifetime, so it moves with the clock"
+  },
+  {
+   "path": "/attempt/hosted_order_id",
+   "reason": "the processor-side order id of the attempt, derived from the attempt's random id"
+  },
+  {
+   "path": "/attempt/ledger/created_at",
+   "reason": "the attempt's frozen allocation creation time: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/attempt/poll_token",
+   "reason": "the attempt's poll token, minted with real randomness per attempt"
+  },
+  {
+   "path": "/attempt/updated_at",
+   "reason": "the attempt's last write time: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/json/quote_token",
+   "reason": "the signed quote token: its payload holds issued_at, expires_at and a random quote_id, so the blob and its signature differ; every bound field of it is compared, decoded, under /quote_token_fields"
+  },
+  {
+   "path": "/order/active_attempt_id",
+   "reason": "the payment attempt's id, minted with real randomness per attempt"
+  },
+  {
+   "path": "/order/charged_at",
+   "reason": "when the charge was recorded (a timestamp, not an amount): the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/order/created_at",
+   "reason": "when the order was written: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/order/materialized_at",
+   "reason": "when a held order was materialized: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/order/pay_deadline_at",
+   "reason": "the order's creation time plus a fixed payment window, so it moves with the clock"
+  },
+  {
+   "path": "/order/payment_placed/at",
+   "reason": "when the in-app card placement was recorded: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/order/quote/quote_id",
+   "reason": "the random nonce of the quote the order was placed with (crypto.randomUUID per quote)"
+  },
+  {
+   "path": "/order/tracking_token",
+   "reason": "the order's tracking token, minted with real randomness when the order is created"
+  },
+  {
+   "path": "/res/json/attempt_id",
+   "reason": "the payment attempt's id, minted with real randomness per attempt"
+  },
+  {
+   "path": "/res/json/checkout_url",
+   "reason": "the hosted checkout URL embeds the payment attempt's random id and poll token"
+  },
+  {
+   "path": "/res/json/pay_deadline_at",
+   "reason": "the order's creation time plus a fixed payment window, so it moves with the clock"
+  },
+  {
+   "path": "/res/json/pixelpay_order_id",
+   "reason": "the processor-side order id of the attempt, derived from the attempt's random id"
+  },
+  {
+   "path": "/res/json/poll_token",
+   "reason": "the attempt's poll token, minted with real randomness per attempt"
+  },
+  {
+   "path": "/res/json/tracking_token",
+   "reason": "the order's tracking token, minted with real randomness when the order is created"
+  },
+  {
+   "path": "/wallet/ledger/<id>/ts",
+   "reason": "the rewards ledger entry's time: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/wallet/reservations/<id>/attempt_id",
+   "reason": "the payment attempt's id the reservation is bound to, minted with real randomness per attempt"
+  },
+  {
+   "path": "/wallet/reservations/<id>/created_at",
+   "reason": "when the reward reservation was written: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/wallet/reservations/<id>/hosted_expires_at",
+   "reason": "the hosted checkout's expiry copied onto the reservation, so it moves with the clock"
+  },
+  {
+   "path": "/wallet/reservations/<id>/updated_at",
+   "reason": "the reservation's last write time: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/sdk/attempts/<att>/at",
+   "reason": "when the in-app card attempt was recorded: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/sdk/created_at",
+   "reason": "when the in-app card record was created: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/sdk/ledger/created_at",
+   "reason": "the in-app card record's frozen allocation creation time: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/sdk/legs/L1/created_at",
+   "reason": "when the authorization leg was opened: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/sdk/legs/L1/hold_expires_at",
+   "reason": "the leg's creation time plus the fixed hold window, so it moves with the clock"
+  },
+  {
+   "path": "/sdk/ops/<id>:L1:auth:1/dispatched_at",
+   "reason": "when the authorization was sent to the processor: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/sdk/ops/<id>:L1:auth:1/result/at",
+   "reason": "when the processor's answer was recorded: the server clock at the moment of the write (Date.now / a server timestamp); the two captures run at different times"
+  },
+  {
+   "path": "/sdk/ttl_at",
+   "reason": "the record's creation time (or the payment deadline) plus a fixed lifetime, so it moves with the clock"
+  }
+ ],
+ "must_compare": [
+  "/again/status",
+  "/alloc/envio/delivery_cents",
+  "/alloc/envio/promo_discount_cents",
+  "/alloc/food/desc_rebaja_cents",
+  "/alloc/food/subtotal_cents",
+  "/alloc/food/tax_cents",
+  "/alloc/lines/#/comped",
+  "/alloc/lines/#/description",
+  "/alloc/lines/#/item_key",
+  "/alloc/lines/#/line_gross_cents",
+  "/alloc/lines/#/qty",
+  "/alloc/order_type",
+  "/alloc/reward_discount_cents",
+  "/alloc/total_cents",
+  "/attempt/hosted_state",
+  "/attempt/ledger/envio/delivery_cents",
+  "/attempt/ledger/envio/promo_discount_cents",
+  "/attempt/ledger/food/desc_rebaja_cents",
+  "/attempt/ledger/food/subtotal_cents",
+  "/attempt/ledger/food/tax_cents",
+  "/attempt/ledger/lines/#/comped",
+  "/attempt/ledger/lines/#/description",
+  "/attempt/ledger/lines/#/item_key",
+  "/attempt/ledger/lines/#/line_gross_cents",
+  "/attempt/ledger/lines/#/qty",
+  "/attempt/ledger/order_type",
+  "/attempt/ledger/reward_discount_cents",
+  "/attempt/ledger/total_cents",
+  "/attempt/total_cents",
+  "/charged",
+  "/endpoint/menu/dishes/#/dish_id",
+  "/endpoint/menu/extras/#/extra_id",
+  "/json/delivery/delivery_cents",
+  "/json/delivery/from_cents",
+  "/json/delivery/promo_discount_cents",
+  "/json/discount_cents",
+  "/json/free_item/name",
+  "/json/free_items/#/name",
+  "/json/free_items/#/price_cents",
+  "/json/free_items/#/qty",
+  "/json/net_total_cents",
+  "/json/savings_cents",
+  "/json/subtotal_cents",
+  "/json/tax_cents",
+  "/json/total_cents",
+  "/json/total_cost",
+  "/order/cash_tendered_cents",
+  "/order/charge_inputs_fp",
+  "/order/content_key",
+  "/order/customer_name",
+  "/order/delivery_cents",
+  "/order/desc_rebaja_cents",
+  "/order/earn_preview/delta",
+  "/order/factura_items/#/description",
+  "/order/factura_items/#/item_key",
+  "/order/factura_items/#/line_gross_cents",
+  "/order/factura_items/#/qty",
+  "/order/factura_items/#/redeemed",
+  "/order/factura_status",
+  "/order/items/#/description",
+  "/order/items/#/item_key",
+  "/order/items/#/line_gross_cents",
+  "/order/items/#/qty",
+  "/order/items_text",
+  "/order/order_type",
+  "/order/payment_fingerprint",
+  "/order/payment_status",
+  "/order/promo_discount_cents",
+  "/order/quote/charged_net_cents",
+  "/order/quote/confirmed_net_cents",
+  "/order/redemption/cost",
+  "/order/redemption/discount_cents",
+  "/order/redemption/free_item_key",
+  "/order/redemption/items/#/cost",
+  "/order/redemption/items/#/free_item_key",
+  "/order/redemption/items/#/price_cents",
+  "/order/redemption/items/#/qty",
+  "/order/redemption/model",
+  "/order/redemption/total_cost",
+  "/order/redemption/type",
+  "/order/reorder_items/#/key",
+  "/order/reorder_items/#/options/#/count",
+  "/order/reorder_items/#/options/#/name",
+  "/order/reorder_items/#/options/#/qty",
+  "/order/reorder_items/#/qty",
+  "/order/reorder_price_snapshot/lines/#/extras/#/c",
+  "/order/reorder_price_snapshot/lines/#/extras/#/k",
+  "/order/reorder_price_snapshot/lines/#/line_cents",
+  "/order/reorder_price_snapshot/lines/#/unit_cents",
+  "/order/restaurant_name",
+  "/order/status",
+  "/order/subtotal_cents",
+  "/order/summary_lines/#/cents",
+  "/order/summary_lines/#/item_key",
+  "/order/summary_lines/#/name",
+  "/order/summary_lines/#/qty",
+  "/order/tax_cents",
+  "/order/total",
+  "/order/total_cents",
+  "/quote_token_fields/cart_fingerprint",
+  "/quote_token_fields/components/base_cents",
+  "/quote_token_fields/components/delivery_cents",
+  "/quote_token_fields/components/fiscal_cents",
+  "/quote_token_fields/components/reward_discount_cents",
+  "/quote_token_fields/customer_id",
+  "/quote_token_fields/delivery/delivery_cents",
+  "/quote_token_fields/delivery/promo_discount_cents",
+  "/quote_token_fields/lifetime_ms",
+  "/quote_token_fields/net_total_cents",
+  "/quote_token_fields/redemption_ref",
+  "/quote_token_fields/rid",
+  "/res/json/error",
+  "/res/json/payment_status",
+  "/res/status",
+  "/sdk/attempts/<att>/amount_cents",
+  "/sdk/derived/captured_total",
+  "/sdk/derived/committed_auth_total",
+  "/sdk/derived/delta_needed",
+  "/sdk/fulfillment_total_cents",
+  "/sdk/ledger/envio/delivery_cents",
+  "/sdk/ledger/envio/promo_discount_cents",
+  "/sdk/ledger/food/subtotal_cents",
+  "/sdk/ledger/food/tax_cents",
+  "/sdk/ledger/lines/#/description",
+  "/sdk/ledger/lines/#/item_key",
+  "/sdk/ledger/lines/#/line_gross_cents",
+  "/sdk/ledger/lines/#/qty",
+  "/sdk/ledger/order_type",
+  "/sdk/ledger/total_cents",
+  "/sdk/legs/L1/amount_cents",
+  "/sdk/legs/L1/state",
+  "/sdk/ops/<id>:L1:auth:1/amount_cents",
+  "/status",
+  "/wallet/balance",
+  "/wallet/ledger/<id>/cost",
+  "/wallet/ledger/<id>/delta",
+  "/wallet/ledger/<id>/state",
+  "/wallet/ledger/<id>/type",
+  "/wallet/reservations/<id>/canonical/cost",
+  "/wallet/reservations/<id>/canonical/discount_cents",
+  "/wallet/reservations/<id>/canonical/free_item_key",
+  "/wallet/reservations/<id>/canonical/items/#/cost",
+  "/wallet/reservations/<id>/canonical/items/#/free_item_key",
+  "/wallet/reservations/<id>/canonical/items/#/price_cents",
+  "/wallet/reservations/<id>/canonical/items/#/qty",
+  "/wallet/reservations/<id>/canonical/model",
+  "/wallet/reservations/<id>/canonical/total_cost",
+  "/wallet/reservations/<id>/canonical/type",
+  "/wallet/reservations/<id>/cost",
+  "/wallet/reservations/<id>/fp",
+  "/wallet/reservations/<id>/order_fingerprint",
+  "/wallet/reservations/<id>/state",
+  "/wallet/reserved"
+ ]
+}

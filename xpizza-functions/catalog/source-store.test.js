@@ -972,6 +972,11 @@ const GOOD = () => ({
     ['sourceToBuildInputs :: fz', 'post-type', 'S1a: the active entries go to the builder only when the source carries a map'],
     ['sourceToBuildInputs :: fz #2', 'post-type', 'S1a: the whole map rides the inputs only when the source carries one'],
     ['sourceToBuildInputs :: source.key_mode === undefined', 'post-type', 'S0: forwards a key_mode validateSource already accepted into the build inputs; an absent one keeps the inputs in their legacy shape'],
+    // ── B5 (PLAN-5f-B5-pricing-keying r5 §1 / §3): the pricing pair's shape and the weekend-policy statement ──
+    ['validateSource :: !shape.ok', 'shape', 'B5: the verdict of the ONE pair-shape rule (catalog/pricing-meta.js sourceShape): none, key_mode alone, or a valid pair — anything else refuses'],
+    ['validateSource :: source.extras_model === undefined', 'not-a-presence-test', 'B5: formats the refusal message only (prints null for an absent model); it gates no validation'],
+    ["validateSource :: Object.prototype.hasOwnProperty.call(st, 'weekend_policy') && !require('./weekend-policy').isStatement(st.weekend_policy)", 'requiredness', 'B5: weekend_policy is optional — an absent property only is absence; a present value (null included) must be exactly { authored: true }'],
+    ['sourceToBuildInputs :: source.extras_model == null', 'post-type', 'B5: forwards an extras_model validateSource already accepted into the build inputs; null or undefined is absence exactly as sourceShape reads it, and keeps the inputs in their legacy shape'],
     ['validateSource :: st.badge_priority !== undefined', 'requiredness', 'undefined only; a present value (null included) reaches its type check'],
     ['validateSource :: !st.badges || !Object.prototype.hasOwnProperty.call(st.badges, k)', 'post-type', 'membership of an already-typed priority entry in the declared badges; no declared badges refuses every entry (fail closed)'],
   ];
@@ -985,7 +990,7 @@ const GOOD = () => ({
     ...enumeratePredicates(readFileSync(join(__dirname, 'source-store.js'), 'utf8')),
     ...enumeratePredicates(readFileSync(join(__dirname, 'canonical-json.js'), 'utf8')),
   ];
-  assert.strictEqual(preds.length, 193, `predicate count moved (got ${preds.length}); a control predicate was added or removed`);
+  assert.strictEqual(preds.length, 197, `predicate count moved (got ${preds.length}); a control predicate was added or removed`);
 
   const unruled = preds.filter((p) => !RULED.has(p.key)).map((p) => `${p.line}: ${p.key}`);
   assert.deepStrictEqual(unruled, [],
@@ -999,7 +1004,7 @@ const GOOD = () => ({
   }
   const counts = {};
   for (const p of preds) counts[RULED.get(p.key).kind] = (counts[RULED.get(p.key).kind] || 0) + 1;
-  assert.deepStrictEqual(counts, { requiredness: 28, 'post-type': 89, shape: 52, 'not-a-presence-test': 24 },   // S2b §3: +1 requiredness, +5 post-type, +1 not-a-presence-test (frozen_extra_keys), each ruled above;   // S2-core §2.2: +1 post-type (the extras_by_item key's display-id read; the membership predicate kept its kind) · S1a: +1 requiredness (frozen_keys), +4 post-type (the shadow set's item read, 3 forwards), +2 shape (the map's shape verdict, the items array), +1 not-a-presence (the key rule split in two, the shadow rule);   // S0: +1 requiredness (key_mode), +1 post-type (its forward);   // plan 4: +1 requiredness, +1 post-type (badge_priority); public-menu-display T1: +3 requiredness (all-or-nothing names); add-product B: +10 group rules; +5 choiceBadges (net); per-product extras: +8 post-type, +1 requiredness, +1 shape (typed deny_extras, no variant list, no unknown field, no ambiguous legacy entry)
+  assert.deepStrictEqual(counts, { requiredness: 29, 'post-type': 90, shape: 53, 'not-a-presence-test': 25 },   // B5: +1 each (the pair's shape verdict, its message, the statement, the model forwarded), each ruled above;   // S2b §3: +1 requiredness, +5 post-type, +1 not-a-presence-test (frozen_extra_keys), each ruled above;   // S2-core §2.2: +1 post-type (the extras_by_item key's display-id read; the membership predicate kept its kind) · S1a: +1 requiredness (frozen_keys), +4 post-type (the shadow set's item read, 3 forwards), +2 shape (the map's shape verdict, the items array), +1 not-a-presence (the key rule split in two, the shadow rule);   // S0: +1 requiredness (key_mode), +1 post-type (its forward);   // plan 4: +1 requiredness, +1 post-type (badge_priority); public-menu-display T1: +3 requiredness (all-or-nothing names); add-product B: +10 group rules; +5 choiceBadges (net); per-product extras: +8 post-type, +1 requiredness, +1 shape (typed deny_extras, no variant list, no unknown field, no ambiguous legacy entry)
     'the mix of rulings moved — a predicate changed meaning, which is a thing to look at rather than re-pin');
   ok(`all ${preds.length} control predicates ruled (${counts.requiredness} requiredness, ${counts['post-type']} post-type, ${counts.shape} shape, ${counts['not-a-presence-test']} not-a-presence-test)`);
 

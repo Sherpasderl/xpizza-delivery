@@ -653,6 +653,7 @@ function stripHunks(file, src) {
 }
 // THE hook: INNER first (newest), then the HUNKS newest-first
 function stripPostAsm11(file, src) {
+  src = require('./b5-module-inverse').peelB5(file, src);   // B5: the newest layer, peeled FIRST; safe to call again further out (tools/b5-module-inverse.js)
   if (!FILES.includes(file) && !INNER_FILES.includes(file)) return src;
   const inner = INNER_FILES.includes(file) ? stripInner(file, src) : src;
   return FILES.includes(file) ? stripHunks(file, inner) : inner;

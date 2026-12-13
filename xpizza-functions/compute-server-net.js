@@ -58,6 +58,7 @@ function tipCentsFor(deliveryContext) {
 }
 
 function computeServerNet({ items, reward = null, deliveryContext = null, rid, tables = null, offer = null }) {
+  require('./pricing-shadow').noteNetArgs(items, { reward, deliveryContext, offer });   // B5 commit A: the pricing shadow recomputes THIS net with these inputs (a hidden note on the cart array; never throws)
   // BASE — the same recompute createOrder does, from the same tables. An unpriceable cart stops here
   // and returns an error with NO total: pricing an unknown item as free would make a tampered name the
   // cheapest possible attack, which is the 1B charge-boundary lesson.

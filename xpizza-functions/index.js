@@ -565,6 +565,7 @@ function buildRewardStamp(items, restaurantId, subtotalCents, redemptionCanonica
         : (freeName ? [{ name: freeName, qty: 1, ...(typeof redemptionCanonical.free_item_key === 'string' && redemptionCanonical.free_item_key ? { item_key: redemptionCanonical.free_item_key } : {}) }] : (redemptionCanonical.free_item_key ? [{ name: redemptionCanonical.free_item_key, qty: 1, item_key: redemptionCanonical.free_item_key }] : []));
     redArg = { model: 'add_free', items: arr };
   }
+  require('./pricing-shadow').noteSummaryRedemption(items, redArg);   // B5 commit A: the pricing shadow builds its two summaries with THIS redemption (a hidden note on the cart array; never throws)
   const summary_lines = summaryLines(items, restaurantId, redArg, tables);   // 1b-1: guarded catalog tables (null → code default)
   return { earn_preview, ...(summary_lines ? { summary_lines } : {}) };
 }
@@ -830,6 +831,7 @@ createOrderApp.all('*', async (req, res) => {
      would have been selected anyway. A disagreement stamps nothing and is logged.
      getFirestore is passed as a GETTER so a cold-instance throw is caught inside the guard rather than
      failing the request — the lesson D3 paid for. */
+  require('./pricing-shadow').begin(res, { endpoint: 'createOrder', restaurantId, body, tables: pricingTables });   // B5 commit A: the pricing shadow (pricing-shadow.js) — compared and logged once, before the response; never affects it
   const grace = await resolveGraceKeys(getFirestore, restaurantId, body.items, { stamp: PRICING_KEY_STAMP, keyMode: keyModeOfTables(pricingTables) });
   reportForwardCoverage(String(body.order_id || ''), restaurantId, grace.coverage, grace.disagreements); { const rl = RL.resolveLines(restaurantId, body, pricingTables); if (!rl.ok) { const rf = RL.resolutionRefusal(rl); return res.status(rf.status).json(rf.body); } if (usesPlatformFactura(restaurantId) && RL.labelGap(body, pricingTables)) return res.status(503).json({ error: 'labels_unavailable', retryable: true }); }   // S1b: every line resolves to a key the tables hold, before any check or price
 
@@ -1022,6 +1024,7 @@ createOrderApp.all('*', async (req, res) => {
     }
     /* extras:end cash */
     const weekendKeys = intakeGates.weekend;
+    require('./pricing-shadow').of(res).set({ fulfillmentMs: fMs, gates: intakeGates, recipeStored: !!customer_uid });   // B5 commit A: the shadow takes the weekend decision the handler takes HERE — this fulfillment time, the gates THIS request read
     const weekendBad = weekendOnlyViolation(body.items, restaurantId, fMs, weekendKeys);
     if (weekendBad) {
       return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad,
@@ -1304,6 +1307,7 @@ createOrderApp.all('*', async (req, res) => {
     await TP.recordLastTip(db, { uid: customer_uid, body, orderType, orderId });   // after the held commit; non-fatal
     /* tippref:end cash-held */
     // No tracking token, no "order received" WhatsApp — the customer got a scheduled confirmation client-side.
+    require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request wrote the (held) order
     return res.status(200).json({ ok: true, scheduled: true, order_id: orderId, scheduled_for: scheduledForRaw, release_at: releaseAt });
   }
 
@@ -1432,6 +1436,7 @@ createOrderApp.all('*', async (req, res) => {
     result: shadowResult,
   });
 
+  require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request wrote the order
   return res.status(200).json({ ok: true, order_id: orderId, tracking_token: trackingToken, ...(require('./order-private').noStore(res, await require('./order-private').placementFields(db, { orderId, record: updates[`orders/${orderId}`], mode: LA().modeOf({ body, clientHdr }), now: Date.now() }))) });
 });
 
@@ -1577,6 +1582,7 @@ chargeOnlineApp.all('*', async (req, res) => {
      would have been selected anyway. A disagreement stamps nothing and is logged.
      getFirestore is passed as a GETTER so a cold-instance throw is caught inside the guard rather than
      failing the request — the lesson D3 paid for. */
+  require('./pricing-shadow').begin(res, { endpoint: 'chargeOnlineOrder', sdkEndpoint: 'placeSdkOrder', restaurantId, body, tables: pricingTables });   // B5 commit A: the pricing shadow (pricing-shadow.js) — compared and logged once, before the response; never affects it
   const grace = await resolveGraceKeys(getFirestore, restaurantId, body.items, { stamp: PRICING_KEY_STAMP, keyMode: keyModeOfTables(pricingTables) });
   reportForwardCoverage(String(body.order_id || ''), restaurantId, grace.coverage, grace.disagreements); { const rl = RL.resolveLines(restaurantId, body, pricingTables); if (!rl.ok) { const rf = RL.resolutionRefusal(rl); return res.status(rf.status).json(rf.body); } if (usesPlatformFactura(restaurantId) && RL.labelGap(body, pricingTables)) return res.status(503).json({ error: 'labels_unavailable', retryable: true }); }   // S1b: every line resolves to a key the tables hold, before any check or price
 
@@ -1883,6 +1889,7 @@ chargeOnlineApp.all('*', async (req, res) => {
     }
     /* extras:end card */
     const weekendKeys = intakeGates.weekend;
+    require('./pricing-shadow').of(res).set({ fulfillmentMs: fMs, gates: intakeGates, recipeStored: !!customer_uid });   // B5 commit A: the shadow takes the weekend decision the handler takes HERE — this fulfillment time, the gates THIS request read
     const weekendBad = weekendOnlyViolation(body.items, restaurantId, fMs, weekendKeys);
     if (weekendBad) {
       return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad,
@@ -2249,6 +2256,7 @@ chargeOnlineApp.all('*', async (req, res) => {
       deliveryResume: (o) => DW.deliveryResumeRefusal(db, o, dpP),   // asm7 gate P1: the stored order's delivery facts, Envío's ONE guard, the request's ONE pricing read
       answerRefusal: (r) => ({ respond: acquireRefusal(r) }),
     });
+    if (fin && fin.createdOrder === true) require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request created the SDK order
     if (!fin.respond && fin.status === 200 && fin.body && typeof fin.body === 'object') Object.assign(fin.body, require('./order-private').noStore(res, await require('./order-private').placementFields(db, { orderId, record: pendingOrderRecord, mode: LA().modeOf({ sdk: true, body, clientHdr }), guest: cappGuest && cappGuest.guest, now: Date.now() }))); return fin.respond ? fin.respond(res) : res.status(fin.status).json(fin.body);
   }
 
@@ -2420,6 +2428,7 @@ chargeOnlineApp.all('*', async (req, res) => {
   }
 
   console.log(`chargeOnlineOrder: created hosted checkout ${pixelpayOrderId} (mode=${pp.mode}, ${flow.amountLempiras} HNL)`);
+  require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request issued a FRESH checkout for the order it wrote
   return res.status(200).json({
     ok: true,
     order_id: orderId,
@@ -7420,6 +7429,7 @@ exports.quoteOrder = onRequest(
       const tables = await resolvePricingTables(restaurantId);
       // 2c: a quote is display-only, so it fails SOFT — the client keeps its own total and checkout is
       // never blocked by a pricing outage. (The ORDER still fail-closes; only the preview degrades.)
+      require('./pricing-shadow').begin(res, { endpoint: 'quoteOrder', restaurantId, body, tables });   // B5 commit A: the pricing shadow (pricing-shadow.js) — compared and logged once, before the response; never affects it
       if (!tables) return res.status(200).json({ ok: false, error: 'pricing_unavailable' }); { const rl = RL.resolveLines(restaurantId, body, tables); if (!rl.ok) return res.status(200).json({ ok: false, error: rl.code }); } { const pk = await require('./catalog/pickup-backstop').pickupRefusal({ restaurantId, versionId: menuOrderVersionOf(tables), keyMode: keyModeOfTables(tables), kind: 'quote', body, gates: gateReader() }); if (pk) { if (pk.status === 503) res.set('Retry-After', '2'); return res.status(pk.status).json(pk.body); } }   // S1b: fail-soft, as every quote refusal (S2-8, Codex r1 P2-4: the backstop's own 409 / retryable 503, as the contract states)
       // 1D add-product B: a bare launcher quotes as choice_required (render capability on only — no read otherwise)
       if (groupCapabilities().render) {
@@ -7490,6 +7500,7 @@ exports.quoteRedemption = onRequest(
       // 2c: fail SOFT, and this one MUST be guarded rather than left to throw — quoteRedemptionCore
       // calls requireTables, which throws on a null and would surface as a 500 instead of a clean
       // ok:false the client can degrade from.
+      require('./pricing-shadow').begin(res, { endpoint: 'quoteRedemption', restaurantId, body, tables: quoteTables });   // B5 commit A: the pricing shadow (pricing-shadow.js) — compared and logged once, before the response; never affects it
       if (!quoteTables) return res.status(200).json({ ok: false, error: 'pricing_unavailable' }); { const rl = RL.resolveLines(restaurantId, body, quoteTables); if (!rl.ok) { const rf = RL.resolutionRefusal(rl); return res.status(rf.status).json({ ok: false, ...rf.body }); } } { const pk = await require('./catalog/pickup-backstop').pickupRefusal({ restaurantId, versionId: menuOrderVersionOf(quoteTables), keyMode: keyModeOfTables(quoteTables), kind: 'quote', body, gates: gateReader() }); if (pk) return res.status(pk.status).json(pk.body); }   // S1b: its own envelope ({ ok:false, … }) (S2-8: an explicit delivery quote with a pickup-only item)
       // 2a: the quote must preview on the SAME allowlist the order enforces, or a customer is shown a
       // redemption the order then refuses (or vice versa).

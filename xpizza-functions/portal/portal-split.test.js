@@ -82,6 +82,7 @@ const PORTAL_GRAPH_LOCAL = [
   'catalog/platform-groups.js',             // 1D add-product B: the ONE platform authoring switch (editCatalog / publishEdited); no I/O
   'catalog/platform-pending.js',            // F-1 (2026-11-07): the platform-pending stamp — getEditableCatalog reads it, resetDraftToLive refuses / clears by it
   'catalog/portal-reads.js',
+  'catalog/pricing-meta.js',                // B5: the pricing pair's validator (pure; requires nothing), loaded with menu-pricing.js
   'catalog/public-photos.js',              // DISH PHOTOS A2 step 9: the public menu's own legacy-image rule (buildPhotos / assetBaseFor; pure)
   'catalog/publish-edited-handler.js', 'catalog/redeem-source.js',
   'catalog/reserved-keys.js',               // S1c: the add-only reserved-key set (pure), via catalog-publish.js

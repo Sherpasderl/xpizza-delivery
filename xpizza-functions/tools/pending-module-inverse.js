@@ -37,6 +37,7 @@ const HUNKS = Object.freeze([
 ]);
 const FILES = Object.freeze([...new Set(HUNKS.map((h) => h.file))]);
 function unapplyPendingModule(file, src) {
+  src = require('./b5-module-inverse').peelB5(file, src);   // B5: the newest layer, peeled FIRST; safe to call again further out (tools/b5-module-inverse.js)
   if (!FILES.includes(file)) return src;
   let out = src;
   for (const h of HUNKS) {

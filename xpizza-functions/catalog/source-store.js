@@ -52,6 +52,7 @@ const KNOWN_STRUCTURE_FIELDS = Object.freeze([
   'variant_items', 'badges', 'exposure', 'extras_by_category', 'extras_by_item',
   'pickup_only_cats', 'weekend_only_cats',
   'badge_priority', 'staged_categories',
+  'weekend_policy',   // B5: the weekend-policy STATEMENT ({ authored: true }) — catalog/weekend-policy.js; the list stays in weekend_only_cats
   'redeem_eligible_cats', 'redeem_eligible_items', 'redeem_eligible_extras',
 ]);
 
@@ -204,11 +205,12 @@ const dishIdTypeFor = (rid, keyMode) => (pricingKeyOf(rid, { id: ID_S, name: NAM
 // identity → shape → values → bijection → structural coverage, so the error names the first real problem.
 function validateSource(source, rid) {
   if (!source || typeof source !== 'object') fail(`${rid} — source is not an object`);
-  if (source.restaurant_id !== rid) fail(`${rid} — restaurant_id mismatch (${String(source.restaurant_id)})`); const keyMode = source.key_mode; if (keyMode !== undefined && keyMode !== 'id' && keyMode !== 'name') fail(`${rid} — key_mode must be 'id' or 'name' (${JSON.stringify(keyMode).slice(0, 30)})`); const fkProblem = source.frozen_keys === undefined ? null : FK.frozenKeysProblem(source.frozen_keys); if (fkProblem) fail(`${rid} — ${fkProblem}`); const frozen = FK.activeFrozenKeys(source); const FXK = require('./frozen-extra-keys'); const fxProblem = source.frozen_extra_keys === undefined ? null : FXK.frozenExtraKeysProblem(source.frozen_extra_keys); if (fxProblem) fail(`${rid} — ${fxProblem}`); const frozenX = FXK.activeFrozenExtraKeys(source);   /* S2b §3: the recorded extras */ const itemKeys = new Set((Array.isArray(source.items) ? source.items : []).map((i) => i && i.key));
+  if (source.restaurant_id !== rid) fail(`${rid} — restaurant_id mismatch (${String(source.restaurant_id)})`); const keyMode = source.key_mode; if (keyMode !== undefined && keyMode !== 'id' && keyMode !== 'name') fail(`${rid} — key_mode must be 'id' or 'name' (${JSON.stringify(keyMode).slice(0, 30)})`); { const shape = require('./pricing-meta').sourceShape({ key_mode: keyMode, extras_model: source.extras_model }); if (!shape.ok) fail(`${rid} — ${shape.error} (${JSON.stringify(source.extras_model === undefined ? null : source.extras_model).slice(0, 30)})`); } /* B5: none · key_mode alone · the pair (qty only with id) */ const fkProblem = source.frozen_keys === undefined ? null : FK.frozenKeysProblem(source.frozen_keys); if (fkProblem) fail(`${rid} — ${fkProblem}`); const frozen = FK.activeFrozenKeys(source); const FXK = require('./frozen-extra-keys'); const fxProblem = source.frozen_extra_keys === undefined ? null : FXK.frozenExtraKeysProblem(source.frozen_extra_keys); if (fxProblem) fail(`${rid} — ${fxProblem}`); const frozenX = FXK.activeFrozenExtraKeys(source);   /* S2b §3: the recorded extras */ const itemKeys = new Set((Array.isArray(source.items) ? source.items : []).map((i) => i && i.key));
   if (!Array.isArray(source.items) || source.items.length === 0) fail(`${rid} — items must be a non-empty array`);
   if (!Array.isArray(source.extras)) fail(`${rid} — extras must be an array`);
   const st = source.structure;
   if (!st || typeof st !== 'object') fail(`${rid} — structure missing`);
+  if (Object.prototype.hasOwnProperty.call(st, 'weekend_policy') && !require('./weekend-policy').isStatement(st.weekend_policy)) fail(`${rid} — structure.weekend_policy must be exactly { authored: true }`);   // B5: a statement, never a list
   if (!Array.isArray(st.categories) || st.categories.length === 0) fail(`${rid} — structure.categories must be a non-empty array`);
   if (!Array.isArray(st.item_order)) fail(`${rid} — structure.item_order must be an array`); require('./staged-categories').validateStaged(st, rid, fail);   // S4 §1.2: staged categories
 
@@ -762,13 +764,13 @@ function sourceToBuildInputs(source) {
   // 1A Task 4: extra_categories (the ordered option-group namespace) and badges (the definitions a tag
   // resolves against) join the list. Both are display data the build was silently dropping, so a
   // catalog built from a source could not group its options or render a badge.
-  for (const f of ['variant_items', 'pickup_only_cats', 'weekend_only_cats', 'extras_by_category', 'extras_by_item', 'exposure', 'extra_categories', 'badges', 'badge_priority', 'redeem_eligible_cats', 'redeem_eligible_items', 'redeem_eligible_extras', 'staged_categories']) {   // S4 R2.1: staged categories carried
+  for (const f of ['variant_items', 'pickup_only_cats', 'weekend_only_cats', 'extras_by_category', 'extras_by_item', 'exposure', 'extra_categories', 'badges', 'badge_priority', 'weekend_policy', 'redeem_eligible_cats', 'redeem_eligible_items', 'redeem_eligible_extras', 'staged_categories']) {   // S4 R2.1: staged categories carried
     if (source.structure[f] !== undefined) formData[f] = source.structure[f];
   }
   if (Array.isArray(source.extras) && source.extras.some((e) => e.display)) {
     formData.extras_display = source.extras.map((e) => e.display).filter(Boolean);
   }
-  const fz = source.frozen_keys === undefined ? null : FK.activeFrozenKeys(source); if (fz) formData.frozen_keys = Object.fromEntries(fz); const fx = source.frozen_extra_keys === undefined ? null : require('./frozen-extra-keys').activeFrozenExtraKeys(source); if (fx && fx.size) formData.frozen_extra_keys = Object.fromEntries(fx); return { priceTable, formData, extras, ...(source.key_mode === undefined ? {} : { keyMode: source.key_mode }), ...(fz ? { frozenKeys: source.frozen_keys } : {}), ...(source.frozen_extra_keys === undefined ? {} : { frozenExtraKeys: source.frozen_extra_keys }) };   // S2b §3: the extras' display id → kept key, losslessly
+  const fz = source.frozen_keys === undefined ? null : FK.activeFrozenKeys(source); if (fz) formData.frozen_keys = Object.fromEntries(fz); const fx = source.frozen_extra_keys === undefined ? null : require('./frozen-extra-keys').activeFrozenExtraKeys(source); if (fx && fx.size) formData.frozen_extra_keys = Object.fromEntries(fx); return { priceTable, formData, extras, ...(source.extras_model == null ? {} : { extrasModel: source.extras_model }), ...(source.key_mode === undefined ? {} : { keyMode: source.key_mode }), ...(fz ? { frozenKeys: source.frozen_keys } : {}), ...(source.frozen_extra_keys === undefined ? {} : { frozenExtraKeys: source.frozen_extra_keys }) };   // S2b §3: the extras' display id → kept key, losslessly
 }
 
 // Read + validate in one step. There is deliberately no "read without validating" export: every

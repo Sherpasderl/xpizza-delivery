@@ -175,6 +175,7 @@ const HUNKS = Object.freeze([
 ]);
 const FILES = Object.freeze([...new Set(HUNKS.map((h) => h.file))]);
 function unapplyMemberReadsModule(file, src) {
+  src = require('./b5-module-inverse').peelB5(file, src);   // B5: the newest layer, peeled FIRST; safe to call again further out (tools/b5-module-inverse.js)
   if (!FILES.includes(file)) return src;
   let out = src;
   for (const h of HUNKS) {
@@ -189,6 +190,7 @@ function unapplyMemberReadsModule(file, src) {
 // (mktprice-wiring pins aaeb8f277, asm10 chain step 10; ledgers1-wiring pins 099c280e4, asm11 17): it peels exactly the member-reads
 // insertions that revision lacks; every other byte stays strict. S-ADDR-2 (merged forward onto 31f05c8a4) postdates both pins.
 function unapplyAfter(file, src, base) {
+  src = require('./b5-module-inverse').peelB5(file, src);   // B5: the newest layer, peeled FIRST; safe to call again further out (tools/b5-module-inverse.js)
   let out = src;
   for (const h of HUNKS) {
     if (h.file !== file || ![].concat(h.after || []).includes(base)) continue;
@@ -202,6 +204,7 @@ function unapplyAfter(file, src, base) {
 // index.js edits), for a fold pinned to a revision that has main's newer member-reads hunks but not this line (the line landed on
 // dceaa384c, asm15): it peels exactly what that revision lacks and nothing else (the full layer would over-peel main's later hunks).
 function unapplyMyOrders3a(file, src) {
+  src = require('./b5-module-inverse').peelB5(file, src);   // B5: the newest layer, peeled FIRST; safe to call again further out (tools/b5-module-inverse.js)
   let out = src;
   for (const h of HUNKS) {
     if (h.file !== file || h.line !== 'my-orders-3a') continue;

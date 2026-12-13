@@ -544,8 +544,8 @@ function compareToActive({ draftBuilt, activeBuilt, draftAuthored, renderedCateg
    `structure_unexplained` naming its path: a structure field the draft AUTHORS that no rule handles (badge_priority, schema_version,
    an unknown field), an unknown field on an existing item or extra row, an unknown top-level field, or a key-mode change. An
    UNAUTHORED structure field stays skipped (it is derived from code; a code change must not refuse every save). */
-const HANDLED_STRUCTURE = new Set([...ALWAYS_COMPARED, ...COMPARED_WHEN_AUTHORED, 'item_order']);
-const HANDLED_TOP = new Set(['items', 'extras', 'structure', 'key_mode', 'frozen_keys', 'photos', 'frozen_extra_keys']);   // frozen_keys / photos: their own rules
+const HANDLED_STRUCTURE = new Set([...ALWAYS_COMPARED, ...COMPARED_WHEN_AUTHORED, 'item_order', 'weekend_policy']);   // B5: weekend_policy is server-owned (catalog/weekend-policy.js) — restored on the save, never a merchant change
+const HANDLED_TOP = new Set(['items', 'extras', 'structure', 'key_mode', 'extras_model', 'frozen_keys', 'photos', 'frozen_extra_keys']);   // frozen_keys / photos: their own rules
 function accountResidual({ draftBuilt, activeBuilt, authored }) {
   const residual = (path) => refuse('structure_unexplained', `this change is not one the menu editor can make (${path})`, { field: path });
   const ds = draftBuilt.structure || {}; const as = activeBuilt.structure || {};

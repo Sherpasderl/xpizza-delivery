@@ -33,6 +33,7 @@ const HUNKS = Object.freeze([
 ]);   // train/portal-structure (5f): the delivery-wire isApp export hunk is DROPPED — main's dpao (7a216cf5) exports isApp on that same line, so the merged line is main's (dpao-module-inverse owns it)
 const FILES = Object.freeze([...new Set(HUNKS.map((h) => h.file))]);
 function unapplyS1srvModule(file, src) {
+  src = require('./b5-module-inverse').peelB5(file, src);   // B5: the newest layer, peeled FIRST; safe to call again further out (tools/b5-module-inverse.js)
   if (!FILES.includes(file)) return src;
   let out = src;
   for (const h of HUNKS) {

@@ -164,6 +164,18 @@ function keyModeField(value, where) {
   return { keyMode: value };
 }
 
+// B5 — the rest of the pricing metadata, as ONE bundle beside the key mode (`meta`), present only when the version RECORD has
+// something to carry: its extras_model and its weekend_policy (the published wrapper, catalog/weekend-policy.js). COMMIT A SERVES
+// EXACTLY AS BEFORE (rule 27; Codex #738 P1-1): the values are carried AS STORED — never validated here, never a reason to refuse
+// a read — and NOTHING else is read for them (no profile, no extra document). Only the shadow interprets them (pricing-shadow.js).
+function recordMeta(record) {
+  const out = {};
+  if (record.extras_model !== undefined && record.extras_model !== null) out.extras_model = record.extras_model;
+  if (record.weekend_policy !== undefined && record.weekend_policy !== null) out.weekend_policy = record.weekend_policy;
+  return out;
+}
+const metaField = (meta) => (Object.keys(meta).length ? { meta } : {});
+
 // ── Read a specific IMMUTABLE version's pricing docs + VERIFY completeness ───────────────────────
 async function readVersionDocs(db, restaurantId, versionId) {
   const vref = db.collection('restaurants').doc(restaurantId).collection('versions').doc(versionId);
@@ -182,7 +194,7 @@ async function readVersionDocs(db, restaurantId, versionId) {
   // payload from here, and without it a rollback would emit an ordinal-less fallback on exactly the
   // path where a coherent fallback matters most. Read-side (2b) treats an ABSENT seq as too-stale,
   // never as distance-zero, so a pre-ordinal mirror can never read as perfectly fresh.
-  return { itemDocs, extraDocs, seq: record.seq, ...keyModeField(record.key_mode, where), ...(itemLabels ? { itemLabels } : {}) };
+  return { itemDocs, extraDocs, seq: record.seq, ...keyModeField(record.key_mode, where), ...(itemLabels ? { itemLabels } : {}), ...metaField(recordMeta(record)) };
 }
 
 // ── The FLAT layout (un-migrated restaurant) — byte-identical to the pre-1c-b2 reader ────────────
@@ -204,10 +216,10 @@ async function getRestaurantDocs(db, restaurantId) {
     const flat = await readFlatDocs(db, restaurantId);            // clean-absent → flat (throws if flat also absent)
     return { versionId: null, seq: null, itemDocs: flat.itemDocs, extraDocs: flat.extraDocs, ...keyModeField(flat.keyMode, restaurantId), ...(flat.itemLabels ? { itemLabels: flat.itemLabels } : {}) };   // 2b: flat layout has no version/ordinal
   }
-  const { itemDocs, extraDocs, seq, keyMode, itemLabels } = await readVersionDocs(db, restaurantId, versionId);   // throws on version-missing / completeness fail
+  const { itemDocs, extraDocs, seq, keyMode, itemLabels, meta: recMeta } = await readVersionDocs(db, restaurantId, versionId);   // throws on version-missing / completeness fail
   // 2b: `seq` rides along so the resolver can learn WHICH ordinal it served. Additive — every existing
   // consumer destructures only itemDocs/extraDocs and is byte-unchanged.
-  return { versionId, seq, itemDocs, extraDocs, ...keyModeField(keyMode, restaurantId), ...(itemLabels ? { itemLabels } : {}) };
+  return { versionId, seq, itemDocs, extraDocs, ...keyModeField(keyMode, restaurantId), ...(itemLabels ? { itemLabels } : {}), ...(recMeta ? { meta: recMeta } : {}) };   // B5: the record's own bundle — no other read
 }
 
 /* 🔴 ONE INTERPRETATION SITE — BY CONVENTION, ENFORCED, BUT NOT BY CONSTRUCTION. Saying it precisely

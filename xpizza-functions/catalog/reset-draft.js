@@ -44,7 +44,7 @@ async function resetDraftToLiveCore({ db, authorize, readActiveVersionId, previe
     try { photoMap = PS.resetMapFromActive(await readActivePhotos(rid, versionId)); } catch (e) { return reply(503, { error: 'live_version_unavailable', retryable: true }); }
   }
 
-  const projected = canonicalize({ ...candidateSource(rid, { items: preview.items, extras: preview.extras, structure: preview.structure, key_mode: preview.record && preview.record.key_mode, frozen_keys: preview.record && preview.record.frozen_keys, frozen_extra_keys: preview.record && preview.record.frozen_extra_keys }), deleted_ids: null, ...(photoMap ? { photos: photoMap } : {}) });
+  let projected = canonicalize({ ...candidateSource(rid, { items: preview.items, extras: preview.extras, structure: preview.structure, key_mode: preview.record && preview.record.key_mode, extras_model: preview.record && preview.record.extras_model, frozen_keys: preview.record && preview.record.frozen_keys, frozen_extra_keys: preview.record && preview.record.frozen_extra_keys }), deleted_ids: null, ...(photoMap ? { photos: photoMap } : {}) });
   try {
     validateSource(projected, rid);
   } catch (e) {
@@ -80,6 +80,22 @@ async function resetDraftToLiveCore({ db, authorize, readActiveVersionId, previe
   let snap;
   try { snap = await ref.get(); } catch (e) { return reply(503, { error: 'store_unavailable', retryable: true }); }
   if (!snap || !snap.exists) return reply(409, { error: 'source_missing' });
+  /* B5 (PLAN r6 §2; r7 addendum A2) — the pricing pair's model and the weekend-policy statement are server-owned source fields a
+     merchant cannot re-add. A live version that carries them gives them back above (the model from its record, the statement from
+     its structure). A live version that PREDATES them must not wipe what is stored — the restaurant's next publication is the one
+     that carries them — so the stored model and statement stay, and the result is validated as the document it will be. */
+  {
+    const stored = (snap.data && snap.data()) || {}; const WP = require('./weekend-policy');
+    const keepModel = projected.extras_model == null && stored.extras_model != null;
+    const keepStatement = !Object.prototype.hasOwnProperty.call(projected.structure || {}, 'weekend_policy') && WP.isStatement(stored.structure && stored.structure.weekend_policy);
+    if (keepModel || keepStatement) {
+      const next = canonicalize({ ...projected,
+        ...(keepModel ? { extras_model: stored.extras_model, ...(projected.key_mode == null && stored.key_mode != null ? { key_mode: stored.key_mode } : {}) } : {}),
+        ...(keepStatement ? { structure: { ...projected.structure, weekend_policy: { authored: true } } } : {}) });
+      try { validateSource(next, rid); } catch (e) { return reply(500, { error: 'projection_invalid', detail: String((e && e.message) || e).slice(0, 200) }); }
+      projected = next;
+    }
+  }
   const payload = { ...projected };
   const storedFk = ((snap.data && snap.data()) || {}).frozen_keys; const keepFk = !!storedFk && typeof storedFk === 'object' && !Array.isArray(storedFk); for (const k of Object.keys((snap.data && snap.data()) || {})) if (!Object.prototype.hasOwnProperty.call(projected, k) && k !== 'key_mode' && !(k === 'frozen_keys' && keepFk)) payload[k] = null; if (keepFk) payload.frozen_keys = { ...storedFk, ...(projected.frozen_keys || {}) };   // S0: a version with no recorded mode leaves the stored mode in place; S1a: recorded renames are never dropped (stored ∪ version)
 

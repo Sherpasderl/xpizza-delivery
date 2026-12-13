@@ -13,14 +13,17 @@ const git = (a) => execFileSync('git', a, { cwd: __dirname, encoding: 'utf8', ma
 const disk = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
 assert.deepStrictEqual([...FILES].sort(), ['catalog/edit-catalog-handler.js', 'catalog/firestore-fake.js', 'catalog/publish-edited-handler.js'], '🔴 PENDING: the owned files (B7: the two portal ops files left the layer — see tools/pending-module-inverse.js)');
 for (const f of FILES) {
-  const src = disk(f), base = git(['show', `${baseOf(f)}:xpizza-functions/${f}`]);
+  const src = require('./tools/b5-module-inverse').peelB5(f, disk(f)), base = git(['show', `${baseOf(f)}:xpizza-functions/${f}`]);   // B5 (newest layer, adds lines) is peeled from the raw read first
   assert.notStrictEqual(src, base, `non-vacuity: ${f} differs from ${baseOf(f)}`);
   assert.strictEqual(unapplyPendingModule(f, src), base, `🔴 PENDING: ${f} minus the pending hunks is not ${baseOf(f)}:${f}`);
   if (f !== 'catalog/firestore-fake.js') assert.strictEqual(src.split('\n').length, base.split('\n').length, `🔴 PENDING: ${f} — same-line edits only (an older layer pins it)`);
 }
 ok(`${FILES.length} files minus ${HUNKS.length} hunks === ${BASE} byte-for-byte; same-line except the fake's getAll`);
 for (const f of FILES) {
-  const d = git(['diff', '-a', '-U0', baseOf(f), '--', f]);
+  // B5 (newest layer, adds lines): the diff is of the file MINUS the B5 hunks against the base — a no-index diff of two temp files, not of the raw tree
+  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'pending-')); fs.writeFileSync(path.join(tmp, 'base'), git(['show', `${baseOf(f)}:xpizza-functions/${f}`])); fs.writeFileSync(path.join(tmp, 'now'), require('./tools/b5-module-inverse').peelB5(f, disk(f)));
+  const r = require('child_process').spawnSync('git', ['diff', '--no-index', '-a', '-U0', path.join(tmp, 'base'), path.join(tmp, 'now')], { encoding: 'utf8', maxBuffer: 1 << 27 }); fs.rmSync(tmp, { recursive: true, force: true });
+  assert.ok(r.status === 0 || r.status === 1, `the no-index diff ran (${r.status})`); const d = r.stdout;
   const got = d.split(/\n(?=@@ )/).slice(1).map((h) => { const ls = h.split('\n').slice(1).filter((l) => l !== '\\ No newline at end of file'); return { now: ls.filter((l) => l[0] === '+').map((l) => l.slice(1) + '\n').join(''), was: ls.filter((l) => l[0] === '-').map((l) => l.slice(1) + '\n').join('') }; });
   assert.deepStrictEqual(HUNKS.filter((h) => h.file === f).map((h) => ({ now: h.now, was: h.was })), got, `🔴 PENDING: ${f}'s hunks are exactly the current diff vs ${baseOf(f)} (regenerate: D4c-grill/pending-r1/gen-pending-inverse.js)`);
 }

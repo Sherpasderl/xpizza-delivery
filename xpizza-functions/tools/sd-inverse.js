@@ -10,6 +10,7 @@ const NAMES = ['reorder-price-snapshot'];
 const HUNKS = NAMES.map((n) => ({ name: n, begin: `/* sd:begin ${n} */`, end: `/* sd:end ${n} */` }));
 const count = (s, t) => s.split(t).length - 1;
 function unapplySdIndex(src) {
+  src = require('./b5-module-inverse').peelB5('index.js', src);   // B5: the newest layer, peeled FIRST; safe to call again further out (tools/b5-module-inverse.js)
   let out = src;
   for (const h of HUNKS) {
     if (count(out, h.begin) !== 1 || count(out, h.end) !== 1) throw new Error(`sd-inverse: the ${h.name} hunk is missing or its marker appears more than once`);
@@ -46,6 +47,7 @@ const MODULE_HUNKS = [
 ];
 const FILES = [...new Set(MODULE_HUNKS.map((h) => h.file))];
 function unapplySdModule(file, src) {
+  src = require('./b5-module-inverse').peelB5(file, src);   // B5: the newest layer, peeled FIRST; safe to call again further out (tools/b5-module-inverse.js)
   let out = src;
   for (const h of MODULE_HUNKS.filter((x) => x.file === file)) {
     const c = count(out, h.now);
