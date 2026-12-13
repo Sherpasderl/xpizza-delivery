@@ -334,11 +334,10 @@ const wipe = async () => { for (const c of await realDb.listCollections()) await
     assert.strictEqual(left.filter(isReservedRead).length, rkWant, `${c.name}: reserved-key activation reads ${JSON.stringify(left.filter(isReservedRead))}`);
     if (rkWant) for (const [re, k] of [[/meta\/reserved_keys$/, 1], [/versions\/<v>\/menu_items$/, 2], [/versions\/<v>\/extras$/, 1]]) assert.strictEqual(left.filter((x) => isReservedRead(x) && re.test(x)).length, k, `${c.name}: ${k} × ${re}`);
     for (let k = left.length - 1; k >= 0; k -= 1) if (isReservedRead(left[k])) left.splice(k, 1);
-    // T-a G3 (DECLARED, exact): the OWNER's getEditableCatalog on a platform-factura brand reads the publish-request slot ONCE
-    // (its pointer reads are the declared active-version reads above); never on any other call or brand
+    // T-a G3 + G7a A1 (DECLARED, exact): the OWNER's getEditableCatalog reads the publish-request slot ONCE at EVERY restaurant
+    // (one catalog rule: a manager's request can wait for the owner anywhere); never on any other call
     const isPublishRequestRead = (x) => /^get restaurants\/[^/]+\/meta\/publish_request$/.test(x);
-    const rqRid = c.name.split(':')[0];
-    const rqExpected = /getEditableCatalog \(owner\)/.test(c.name) && c.status === 200 && require('../factura/eligibility').usesPlatformFactura(rqRid) ? 1 : 0;
+    const rqExpected = /getEditableCatalog \(owner\)/.test(c.name) && c.status === 200 ? 1 : 0;
     assert.strictEqual(left.filter(isPublishRequestRead).length, rqExpected, `${c.name}: publish-request slot reads`);
     for (let k = left.length - 1; k >= 0; k -= 1) if (isPublishRequestRead(left[k])) left.splice(k, 1);
     // F-1 (DECLARED, exact): getEditableCatalog reads the platform-pending stamp ONCE on its own (portal-reads.js readPlatformPending,

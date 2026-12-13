@@ -133,31 +133,19 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
   assert.ok((await mutateRoster({ db }, 'tencha', { kind: 'owner', uid: OWNER_T }, { type: 'grant_manager', uid: MGR_MENU, rids: ['tencha_centro'], can_edit_menu: true })).ok);
   await db.ref(`dispatchers/${DISP}`).set(true);
   await db.ref(`restaurants/x_pizza/kitchen_staff/${STAFF}`).set(true);
-  // menus: the real publisher. tencha_centro serves the la_musa candidate and tencha_norte the x_pizza one → different keys.
+  // menus: the real publisher. G7a A1: «tencha» is an on/off brand, so its branches share ONE catalog, at the BRAND id (created
+  // by the one creation step, then its first version through the real publisher). x_pizza (a founder) keeps its own.
   const { publishVersion } = require('../catalog/catalog-publish');
   const { buildPublishCandidate } = require('../tools/publish-version');
   const published = {};
-  // A non-legacy rid is NAME-keyed, so both synthetic branches publish the x_pizza candidate; tencha_norte renames one item
-  // (its key + display name, everywhere the key appears) so the two branches publish DIFFERENT keys.
-  const renamed = (input) => {
-    const json = JSON.stringify(input.structure);
-    const it = input.items.find((x) => json.split(JSON.stringify(x.key)).length === 2);   // a key named only once (item_order)
-    assert.ok(it, 'premise: an item referenced only by item_order');
-    const to = `${it.key} Norte`;
-    const out = clone(input);
-    out.structure = JSON.parse(json.split(JSON.stringify(it.key)).join(JSON.stringify(to)));
-    const o = out.items.find((x) => x.key === it.key); o.key = to; o.display.name = to;
-    if (o.display.id === it.key) o.display.id = to;
-    return out;
-  };
-  for (const [rid, from, tweak] of [['x_pizza', 'x_pizza', null], ['tencha_centro', 'x_pizza', null], ['tencha_norte', 'x_pizza', renamed]]) {
-    let { input } = buildPublishCandidate(from, { activeVersionId: null }, { source_sha: `seed-${rid}` });
-    if (tweak) input = tweak(input);
-    await publishVersion(fs, rid, input, { expected: { activeVersionId: null } });
-    published[rid] = input.items.map((it) => it.key);
+  assert.deepStrictEqual(await require('../catalog/brand-catalog').createBrandCatalog(fs, 'tencha'), { ok: true, outcome: 'created' });
+  for (const [cid, from] of [['x_pizza', 'x_pizza'], ['tencha', 'x_pizza']]) {
+    const { input } = buildPublishCandidate(from, { activeVersionId: null }, { source_sha: `seed-${cid}` });
+    await publishVersion(fs, cid, input, { expected: { activeVersionId: null } });
+    published[cid] = input.items.map((it) => it.key);
   }
-  assert.ok(published.tencha_centro.some((k) => !published.tencha_norte.includes(k)), 'premise: the two tencha branches publish different keys');
-  ok('seeded through the real writers: 2 legacy identities + brands (seed_identity, brand-store), 1 synthetic two-branch brand + retired branch, 1 synthetic singleton, 1 brand without identity; owners via mutateRoster bootstrap_owner, 2 managers via grant_manager; 3 menus via publishVersion');
+  for (const rid of ['tencha_centro', 'tencha_norte']) assert.strictEqual(await require('../catalog/catalog-firestore').getActiveVersionId(fs, rid), null, `premise: nothing is published under the branch id ${rid}`);
+  ok('seeded through the real writers: 2 legacy identities + brands (seed_identity, brand-store), 1 synthetic two-branch brand + retired branch, 1 synthetic singleton, 1 brand without identity; owners via mutateRoster bootstrap_owner, 2 managers via grant_manager; 2 menus via publishVersion (x_pizza; the tencha BRAND catalog)');
 
   // ── E1 getMyBranches ─────────────────────────────────────────────────────────────────────────────────────────────────
   {
@@ -420,8 +408,8 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
     assert.strictEqual(a.status, 200, a.text);
     const by = Object.fromEntries(a.json.branches.map((b) => [b.rid, b]));
     assert.deepStrictEqual(Object.keys(by).sort(), ['tencha_centro', 'tencha_norte'], 'the retired branch is not an availability target');
-    assert.deepStrictEqual(by.tencha_centro.items.map((i) => i.key), published.tencha_centro);
-    assert.deepStrictEqual(by.tencha_norte.items.map((i) => i.key), published.tencha_norte);
+    assert.deepStrictEqual(by.tencha_centro.items.map((i) => i.key), published.tencha, '🔴 a branch of an on/off brand reads the BRAND catalog');
+    assert.deepStrictEqual(by.tencha_norte.items.map((i) => i.key), published.tencha, '🔴 and so does its sibling: one menu');
     const it0 = by.tencha_centro.items[0];
     assert.deepStrictEqual(Object.keys(it0).sort(), ['category_id', 'category_name', 'description', 'key', 'name', 'price']);
     assert.ok(it0.name && typeof it0.price === 'number' && it0.category_id, 'the projection carries display fields from the REAL published version');
@@ -436,13 +424,15 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
     assert.strictEqual((await call(ops.getBranchAvailability, { uid: OWNER, query: '?restaurantId=x_pizza&brandId=x_pizza' })).status, 400);
 
     // E5
-    const keyA = published.tencha_centro.find((k) => !published.tencha_norte.includes(k));
-    const keyBoth = published.tencha_norte[0];
+    const keyBoth = published.tencha[0];
     const snap = async () => [(await db.ref('restaurants/tencha_centro/item_availability').get()).val(), (await db.ref('restaurants/tencha_norte/item_availability').get()).val(),
       (await db.ref('restaurants/tencha_centro/availability_audit').get()).val(), (await db.ref('restaurants/tencha_norte/availability_audit').get()).val()];
     const s0 = await snap();
-    const u1 = await call(ops.setBranchAvailability, { method: 'POST', uid: OWNER_T, body: { rids: ['tencha_centro', 'tencha_norte'], key: keyA, available: false } });
+    // A-not-B across CATALOGS (branches of one brand share a menu): x_pizza publishes the key, la_musa publishes nothing
+    const xs0 = (await db.ref('restaurants/x_pizza/item_availability').get()).val();
+    const u1 = await call(ops.setBranchAvailability, { method: 'POST', uid: OWNER, body: { rids: ['x_pizza', 'la_musa'], key: published.x_pizza[0], available: false } });
     assert.deepStrictEqual([u1.status, u1.json.error], [400, 'unknown_item'], 'a key published in A but not in B → 400');
+    assert.deepStrictEqual((await db.ref('restaurants/x_pizza/item_availability').get()).val(), xs0, 'and nothing was written at A');
     const u2 = await call(ops.setBranchAvailability, { method: 'POST', uid: MGR, body: { rids: ['tencha_norte', 'tencha_centro'], key: keyBoth, available: false } });
     assert.strictEqual(u2.status, 403, 'a denied rid in the set → 403');
     const u3 = await call(ops.setBranchAvailability, { method: 'POST', uid: OWNER_T, body: { rids: ['tencha_norte'], key: 'tmp:nope', available: false } });
@@ -464,26 +454,30 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
     assert.deepStrictEqual(xpItem.unavailable, [xk], 'E4 reads it back');
     const gate = await checkItemAvailability(db, [{ name: xk }], 'x_pizza', require('../catalog/form-menu-source').codeSeedPairOf('x_pizza').key_mode);   // B5: the gate takes the key mode
     assert.deepStrictEqual(gate.blocked, [xk], 'the REAL intake gate blocks the sold-out item');
-    const u5 = await call(ops.setBranchAvailability, { method: 'POST', uid: OWNER_T, body: { rids: ['tencha_centro', 'tencha_norte'].filter((r) => published[r].includes(keyBoth)), key: keyBoth, available: false } });
+    const u5 = await call(ops.setBranchAvailability, { method: 'POST', uid: OWNER_T, body: { rids: ['tencha_centro'], key: keyBoth, available: false } });
     assert.strictEqual(u5.status, 200, u5.text);
-    ok('E4: per-branch published menus (different keys), the real projection, resets_daily from the job list, unpublished → published:false, manager scope; E5: A-not-B / denied rid / unknown key / 4 bad inputs write NOTHING anywhere; a write is read by E4 and blocked by the REAL checkItemAvailability');
+    const ov = Object.fromEntries((await call(ops.getBranchAvailability, { uid: OWNER_T, query: '?brandId=tencha' })).json.branches.map((b) => [b.rid, b.unavailable]));
+    assert.deepStrictEqual(ov, { tencha_centro: [keyBoth], tencha_norte: [] }, '🔴 one menu, but sold-out stays PER LOCATION');
+    ok('E4: one brand menu read by both branches, the real projection, resets_daily from the job list, unpublished → published:false, manager scope; E5: A-not-B (across catalogs) / denied rid / unknown key / 4 bad inputs write NOTHING anywhere; a write is read by E4, stays per location, and is blocked by the REAL checkItemAvailability');
   }
   {
-    // E4 per-rid failure isolation: corrupt tencha_norte's ACTIVE version in four ways, one at a time; tencha_centro stays intact
+    // E4 failure handling. G7a A1 (DECLARED): the branches of an on/off brand read ONE catalog, so a broken active version fails
+    // them TOGETHER (every row errors ⇒ 503); the diagnostic code is logged, never sent. Restored ⇒ both read again.
     const { getActiveVersionId } = require('../catalog/catalog-firestore');
-    const vid = await getActiveVersionId(fs, 'tencha_norte');
-    const vref = fs.collection('restaurants').doc('tencha_norte').collection('versions').doc(vid);
+    const vid = await getActiveVersionId(fs, 'tencha');
+    const vref = fs.collection('restaurants').doc('tencha').collection('versions').doc(vid);
     const items = await vref.collection('menu_items').get();
     const saved = items.docs.map((d) => [d.id, d.data()]);
+    assert.ok(saved.length > 0, 'premise: the brand catalog has a published version');
     const restore = async () => { for (const [id, data] of saved) await vref.collection('menu_items').doc(id).set(data); };
     const check = async (label, expectUnavail = true) => {
       const r = await capture(() => call(ops.getBranchAvailability, { uid: OWNER_T, query: '?brandId=tencha' }));
-      assert.strictEqual(r.status, 200, `${label}: ${r.text}`);
-      const by = Object.fromEntries(r.json.branches.map((b) => [b.rid, b]));
-      assert.strictEqual(by.tencha_centro.published, true, `${label}: the other branch is intact`);
       if (expectUnavail) {
-        assert.deepStrictEqual([by.tencha_norte.published, by.tencha_norte.error, by.tencha_norte.items.length], [null, 'menu_unavailable', 0], `${label}: menu_unavailable`);
-        assert.ok(!JSON.stringify(r.json).includes('menu_structure_bad') && !JSON.stringify(r.json).includes('catalog_'), `${label}: the diagnostic code never reaches the client`);
+        assert.deepStrictEqual([r.status, r.json], [503, { error: 'unavailable', retryable: true }], `${label}: both branches fail together`);
+        assert.ok(!r.text.includes('menu_structure_bad') && !r.text.includes('catalog_'), `${label}: the diagnostic code never reaches the client`);
+      } else {
+        assert.strictEqual(r.status, 200, `${label}: ${r.text}`);
+        assert.deepStrictEqual(r.json.branches.map((b) => [b.rid, b.published, b.items.length]).sort(), [['tencha_centro', true, saved.length], ['tencha_norte', true, saved.length]], label);
       }
     };
     await vref.collection('menu_items').doc(saved[0][0]).delete();
@@ -496,42 +490,42 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
     await check('a tampered display field (catalog_content_mismatch)');
     await restore();
     await check('restored', false);
-    // pointer read failure (stubbed throw) for one rid, through the core
+    // the pointer is read at the CATALOG id, never at a branch id: a store that refuses the branch ids still answers; one that refuses the brand id fails
     const C = require('../portal/ops-core');
     const { getAuth } = require('firebase-admin/auth');
-    const fsProxy = { collection: (c) => { const col = fs.collection(c); return new Proxy(col, { get: (t, k) => (k === 'doc' ? (id) => { if (id === 'tencha_norte') throw new Error('pointer read failed'); return t.doc(id); } : (typeof t[k] === 'function' ? t[k].bind(t) : t[k])) }); } };
-    const out = await C.getBranchAvailabilityCore({ db, fs: fsProxy, verifyIdToken: (t) => getAuth().verifyIdToken(t), log: { warn() {}, log() {} } },
+    const refusing = (bad) => ({ collection: (c) => { const col = fs.collection(c); return new Proxy(col, { get: (t, k) => (k === 'doc' ? (id) => { if (bad.includes(id)) throw new Error('pointer read failed'); return t.doc(id); } : (typeof t[k] === 'function' ? t[k].bind(t) : t[k])) }); } });
+    const ask = (fsx) => C.getBranchAvailabilityCore({ db, fs: fsx, verifyIdToken: (t) => getAuth().verifyIdToken(t), log: { warn() {}, log() {} } },
       { method: 'GET', query: { brandId: 'tencha' }, get: (h) => (h === 'authorization' ? `Bearer ${idToken(OWNER_T)}` : undefined) });
-    assert.strictEqual(out.status, 200);
-    const ob = Object.fromEntries(out.body.branches.map((b) => [b.rid, b]));
-    assert.strictEqual(ob.tencha_norte.error, 'menu_unavailable'); assert.strictEqual(ob.tencha_centro.published, true);
-    const allFail = await C.getBranchAvailabilityCore({ db, fs: { collection: () => { throw new Error('down'); } }, verifyIdToken: (t) => getAuth().verifyIdToken(t), log: { warn() {}, log() {} } },
-      { method: 'GET', query: { brandId: 'tencha' }, get: (h) => (h === 'authorization' ? `Bearer ${idToken(OWNER_T)}` : undefined) });
-    assert.strictEqual(allFail.status, 503, 'every rid failing → 503');
-    ok('E4: a deleted item doc, an emptied version, a tampered display field and a pointer failure each fail ONLY that branch (menu_unavailable, code logged not sent); all failing → 503');
+    const out = await ask(refusing(['tencha_centro', 'tencha_norte']));
+    assert.deepStrictEqual([out.status, out.body.branches.map((b) => b.published)], [200, [true, true]], '🔴 no menu read addresses a branch id');
+    assert.strictEqual((await ask(refusing(['tencha']))).status, 503, 'the brand catalog failing → 503');
+    assert.strictEqual((await ask({ collection: () => { throw new Error('down'); } })).status, 503, 'every read failing → 503');
+    ok('E4: a deleted item doc, an emptied version, a tampered display field each fail the brand\'s branches TOGETHER (503, code logged not sent); menu reads address the catalog id only');
   }
   {
-    // DISH PHOTOS A2 step 12 (E-P4, per branch entry) — through the REAL core and the DEPLOYED export: tencha_centro's ACTIVE version gains a
-    // meta/photos doc (one pid entry + one removed); tencha_norte has none. Removed again at the end (later cells see today's state).
+    // DISH PHOTOS A2 step 12 (E-P4, per branch entry) — through the REAL core and the DEPLOYED export: the brand catalog's ACTIVE version gains a
+    // meta/photos doc (one pid entry + one removed); G7a A1: both branches read it. Removed again at the end (later cells see today's state).
     const C = require('../portal/ops-core');
     const { getAuth } = require('firebase-admin/auth');
     const { getActiveVersionId } = require('../catalog/catalog-firestore');
     const { defaultReadVersionPhotos } = require('../photos/served-photos');
-    const vid = await getActiveVersionId(fs, 'tencha_centro');
-    const metaRef = fs.collection('restaurants').doc('tencha_centro').collection('versions').doc(vid).collection('meta').doc('photos');
-    const [k1, k2] = published.tencha_centro;
-    const card = `https://storage.googleapis.com/demo-photos-public/photos/tencha_centro/${'1'.repeat(32)}-card.webp`;
+    const vid = await getActiveVersionId(fs, 'tencha');
+    const metaRef = fs.collection('restaurants').doc('tencha').collection('versions').doc(vid).collection('meta').doc('photos');
+    const [k1, k2] = published.tencha;
+    const card = `https://storage.googleapis.com/demo-photos-public/photos/tencha/${'1'.repeat(32)}-card.webp`;
     await metaRef.set({ schema: 1, entries: { [k1]: { state: 'pid', pid: '1'.repeat(32), card, hero: card.replace('-card', '-hero') }, [k2]: { state: 'removed' } } });
     const req = { method: 'GET', query: { brandId: 'tencha' }, get: (h) => (h === 'authorization' ? `Bearer ${idToken(OWNER_T)}` : undefined) };
     const withP = await C.getBranchAvailabilityCore({ db, fs, verifyIdToken: (t) => getAuth().verifyIdToken(t), log: { warn() {}, log() {} }, readVersionPhotos: defaultReadVersionPhotos }, req);
     const by = Object.fromEntries(withP.body.branches.map((b) => [b.rid, b]));
     assert.deepStrictEqual(by.tencha_centro.photos, { [k1]: { card } }, 'A2-E5-BRANCH-CARDS (pid entry only; removed omitted)');
-    assert.ok(!('photos' in by.tencha_norte), 'A2-E5-NO-DOC-NO-FIELD');
+    assert.deepStrictEqual(by.tencha_norte.photos, { [k1]: { card } }, 'G7a A1: the sibling branch reads the same catalog photos');
     const without = await C.getBranchAvailabilityCore({ db, fs, verifyIdToken: (t) => getAuth().verifyIdToken(t), log: { warn() {}, log() {} } }, req);
     assert.ok(without.body.branches.every((b) => !('photos' in b)), 'A2-E5-UNWIRED-UNCHANGED');
     const deployed = await call(ops.getBranchAvailability, { uid: OWNER_T, query: '?brandId=tencha' });
     assert.deepStrictEqual(Object.fromEntries(deployed.json.branches.map((b) => [b.rid, b])).tencha_centro.photos, { [k1]: { card } }, 'A2-E5-DEPLOYED-EXPORT-WIRED');
     await metaRef.delete();
+    const gone = await C.getBranchAvailabilityCore({ db, fs, verifyIdToken: (t) => getAuth().verifyIdToken(t), log: { warn() {}, log() {} }, readVersionPhotos: defaultReadVersionPhotos }, req);
+    assert.ok(gone.body.branches.length === 2 && gone.body.branches.every((b) => !('photos' in b)), 'A2-E5-NO-DOC-NO-FIELD');
     ok('A2-E5 E-P4: per branch, the ACTIVE version\'s published cards (pid only; removed / no doc → nothing); the unwired core unchanged; the deployed export wired');
   }
 
