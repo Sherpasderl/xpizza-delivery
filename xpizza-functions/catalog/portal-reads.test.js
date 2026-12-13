@@ -548,7 +548,7 @@ const TWO = {
     assert.strictEqual((await run(who({ dispatcher: true }, 'member', 'dispatcher'))).v, false, 'a dispatcher never sends');
     assert.strictEqual((await run(who({ manager: true, manager_menu: true }, 'retired'))).v, false, 'a retired location → no send');
     assert.strictEqual(PR.canRequestPublish({ ok: false, caps: ['catalog.request_publish'] }, 'x_pizza'), false, 'an unresolved caller fails CLOSED');
-    assert.ok(/if \(!canRequestPublish\(a, rid\)\) return reply\(403/.test(require('fs').readFileSync(require('path').join(__dirname, 'publish-request.js'), 'utf8')),
+    assert.ok(/if \(!canRequestPublish\(a, loc\)\) return reply\(403/.test(require('fs').readFileSync(require('path').join(__dirname, 'publish-request.js'), 'utf8')),
       'premise: requestPublishCore enforces the SAME function');
     ok('T-d publish_via_request: the shared canRequestPublish — a manager with the menu permission, at every restaurant; fail closed; no extra read for anyone');
   }

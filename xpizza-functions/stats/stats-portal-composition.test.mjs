@@ -164,20 +164,22 @@ await H.settle(30);
   ok('CSV: the real daily + orders headers pass the portal allowlist; saved bytes == BOM + server bytes');
 }
 
-// 3. a REAL non-owner answer (the server's 403 not_owner, staff token) renders the owner-only message
+// 3. a REAL non-owner answer (staff token). G7a A1 (owner 2026-12-12 «owners only»): kitchen staff hold no capability, so the one
+//    door refuses them (403 not_authorized) and the portal renders its no-access sentence; the owner-only sentence stays for not_owner.
 {
   MEMBERS.set('restaurants/r_a/kitchen_staff/sA', true);
   TOKENS['TK-staff'] = { uid: 'sA' };
   const res = await serve('https://x/getSalesStats?restaurantId=r_a&from=2026-10-14&to=2026-10-20', { headers: { Authorization: 'Bearer TK-staff' } });
   assert.strictEqual(res.status, 403);
   const body = await res.json();
-  assert.strictEqual(body.error, 'not_owner');
+  assert.strictEqual(body.error, 'not_authorized');
   const api = await import(pathToFileURL(join(PORTAL, 'api.js')).href);
   let err = null;
   try { await api.readResponse(res); } catch (e) { err = e; }
-  assert.ok(err && err.kind === 'NotAuthorized' && err.code === 'not_owner', 'the portal\'s reader types the real 403');
-  assert.strictEqual(L.ventasMessage(err.kind, err.code)[0], 'Solo el dueño ve las ventas');
-  ok('the server\'s real not_owner refusal → the portal\'s owner-only sentence');
+  assert.ok(err && err.kind === 'NotAuthorized' && err.code === 'not_authorized', 'the portal\'s reader types the real 403');
+  assert.strictEqual(L.ventasMessage(err.kind, err.code)[0], 'No tenés acceso a este local');
+  assert.strictEqual(L.ventasMessage('NotAuthorized', 'not_owner')[0], 'Solo el dueño ve las ventas');
+  ok('the server\'s real refusal of kitchen staff → the portal\'s no-access sentence; not_owner keeps the owner-only sentence');
 }
 
 dl.restore();

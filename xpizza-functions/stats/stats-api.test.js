@@ -122,7 +122,8 @@ const Q = (o) => ({ restaurantId: 'r_a', from: '2026-10-14', to: '2026-10-16', .
         const log = [];
         const r = await core(w, { log })(Q(f), tok);
         assert.strictEqual(r.status, 403, `${tok} ${tag}`);
-        assert.deepStrictEqual(r.body, { error: 'not_owner', detail: 'sales stats are visible to restaurant owners' });
+        // G7a A1 (owner 2026-12-12 «owners only»): kitchen staff and dispatchers hold NO capability, so the one door refuses them itself
+        assert.deepStrictEqual(r.body, { error: 'not_authorized' });
         assert.deepStrictEqual(log, [], `${tok}: no read before the owner check`);
       }
       const cust = await c(Q(f), 'cust');

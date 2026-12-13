@@ -142,8 +142,8 @@ const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandid
     const s1 = await save();
     assert.strictEqual(s1.status, 200, `🔴 MIG-SAVE ${rid}: ${show(s1)}`);
     const q1 = await request(s1);
-    if (usesPlatformFactura(rid)) assert.deepStrictEqual([q1.status, q1.body.ok], [200, true], `🔴 MIG-REQUEST ${rid}: a populated draft with no menu change is NOT «nothing to publish» (${show(q1)})`);
-    else assert.deepStrictEqual([q1.status, q1.body.error], [409, 'not_applicable'], `premise ${rid}: the manager's request does not apply here (today's rule, untouched)`);
+    // G7a A1 (owner 2026-12-12, P2-13 = A): the manager's request applies at EVERY restaurant — one rule, no factura condition
+    assert.deepStrictEqual([q1.status, q1.body.ok], [200, true], `🔴 MIG-REQUEST ${rid}: a populated draft with no menu change is NOT «nothing to publish» (${show(q1)})`);
     const p1 = await publish(s1);
     assert.strictEqual(p1.status, 200, `🔴 MIG-PUBLISH ${rid}: the no-menu-change migration publication goes through (${show(p1)})`);
     const v1 = await active(); assert.notStrictEqual(v1, v0);
