@@ -142,7 +142,47 @@ const PAIR = ['id', 'qty', { authored: true }];
     const w2 = await world((starter) => { starter.items[0].has_photo = true; starter.items[1].has_photo = true; });
     assert.deepStrictEqual((await w2.served()).body.has_photo, ['plato_fuerte', 'plato_inicial'], '🔴 the array is sorted');
     assert.strictEqual(V.carryOf(BRAND), V.FORMLESS_CARRY, 'premise — the brand catalog reads the shared carry set');
+    // NO flag anywhere in the source: the field is still carried — every item states an explicit false and the served array is empty
+    const w0 = await world();
+    assert.deepStrictEqual([w0.built.items.map((i) => i.has_photo), (await w0.served()).body.has_photo], [[false, false], []], '🔴 a source with no photo flag: explicit false per item, served [] — the carry set is declared, never inferred from what the source happens to hold');
     ok('photo flags: stated per item by the build (true and explicit false), published, and served as the sorted array of flagged keys');
+  }
+
+  {   // ── ONE contract at the three moments (r1 §6): at save, before publish, before the pointer flips ───────────────────
+    const { sourceRefOf } = require('./source-store');
+    const { buildSourceCandidate } = require('./candidate-validate');
+    const { publishVersion } = require('./catalog-publish');
+    const CF = require('./catalog-firestore');
+    const breaks = [
+      ['a badge outside the shared set', (src) => { src.items[0].display.tags = ['most_ordered']; }, /tag most_ordered is not a badge the renderer can select/],
+      ['a category without a name', (src) => { delete src.structure.categories[1].name; }, /cat platos — name is required/],
+      ['a dish in an undeclared category', (src) => { src.items[0].display.cat = 'postres'; }, /unknown category postres|category_not_renderable/],
+    ];
+    for (const [label, breakIt, why] of breaks) {
+      const w = await world();
+      const g = await w.get(); const live = await CF.getActiveVersionId(w.fs, BRAND);
+      // (1) at save
+      const bad = clone(g.body.source); breakIt(bad);
+      const s = await w.save(bad, g.body.sourceUpdateTime);
+      assert.ok(s.status >= 400 && s.status < 500, `🔴 ${label}: refused at SAVE: ${show(s)}`);
+      // (2) before publish: a valid save, then the STORED draft is replaced by the broken one (as only a fault could) — the publish refuses
+      const good = await w.save(withNew(g.body.source, 'platos'), g.body.sourceUpdateTime);
+      assert.strictEqual(good.status, 200, show(good));
+      const stored = await w.stored(); breakIt(stored);
+      await sourceRefOf(w.fs, BRAND).set(stored);
+      const p = await w.publish(good);
+      assert.ok(p.status >= 400, `🔴 ${label}: refused BEFORE PUBLISH: ${show(p)}`);
+      assert.strictEqual(await CF.getActiveVersionId(w.fs, BRAND), live, `🔴 ${label}: the live version did not move`);
+      // (3) before the pointer flips: the publisher itself judges the candidate it is handed, by the same contract
+      const w2 = await world();
+      const live2 = await CF.getActiveVersionId(w2.fs, BRAND);
+      const { inputs, built } = buildSourceCandidate(BRAND, clone(await w2.stored()));
+      const cand = { items: clone(built.items), structure: clone(built.structure) }; breakIt(cand);
+      await assert.rejects(quiet(() => publishVersion(w2.fs, BRAND, { items: cand.items, structure: cand.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'b12', key_mode: built.key_mode, extras_model: built.extras_model }, { expected: { activeVersionId: live2 } })),
+        (e) => /publish_refused_invalid/.test(String(e && e.message)) && why.test(String(e && e.message)), `🔴 ${label}: refused BEFORE THE POINTER FLIPS, for the same reason`);
+      assert.strictEqual(await CF.getActiveVersionId(w2.fs, BRAND), live2, `🔴 ${label}: the pointer did not move`);
+    }
+    ok('one contract at the three moments: a bad badge, a nameless category and an undeclared category are each refused at save, before publish and before the pointer flips');
   }
 
   FINISHED = true;
