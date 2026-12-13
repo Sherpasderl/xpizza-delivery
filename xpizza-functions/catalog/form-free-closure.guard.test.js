@@ -4,7 +4,7 @@
 // order form's file) THROWS — so a lazy or indirect require on the live path is caught, not only a top-level one.
 // The seed sources are produced first, in THIS process, by the form reader (seeding is a form-era tool); the child gets
 // them as data and runs: first publish (build + validate + publish), the portal read, save (pre-flight included),
-// draft assessment, publish request, publish, the choice rollback's validation, the served menu, the structure budget.
+// draft assessment, the publish request's reads, publish (structure gate, structure budget, choice activation), the served menu.
 // Run: node catalog/form-free-closure.guard.test.js
 const assert = require('node:assert');
 const path = require('path');
@@ -95,20 +95,15 @@ if (process.argv[2] === '--child') {
         { restaurantId: rid, token: s.body.token, fiscalAck: true, acknowledgedChanges: ((s.body.diff && s.body.diff.largeChangeSet) || []).map((l) => ({ key: l.key, surface: l.surface })) }, rq('POST')));
       assert.strictEqual(p.status, 200, `${rid} publish: ${JSON.stringify(p.body).slice(0, 200)}`);
       flows.push('publish');
-      // the choice rollback's validation of a stored source (catalog/choice-activation), and the served menu + structure budget
-      require('./choice-activation');
-      flows.push('choice-activation-loaded');
-      const served = await quiet(() => PM.buildPublicMenu(fsdb, rid, { known: async () => true, isActive: async () => true, overlayIdentity: false }));
+      const served = await quiet(() => PM.buildPublicMenu(fsdb, rid, { known: new Set([rid]), isActive: async () => true, overlayIdentity: false }));
       assert.ok(served && served.body, `${rid}: the menu is served`);
       flows.push('served-menu');
-      const SB = require('./structure-budget');
-      assert.ok(SB && typeof SB === 'object');
       const g2 = await read();
       assert.strictEqual(g2.status, 200);
-      flows.push('structure-budget-loaded', 'portal-read-after-publish');
+      flows.push('portal-read-after-publish');
       report[rid] = flows;
     }
-    process.stdout.write(JSON.stringify({ report, formReaderLoaded: loaded.includes(path.join('catalog', 'form-menu-source.js')), loadedCount: loaded.length }));
+    process.stdout.write(JSON.stringify({ report, formReaderLoaded: loaded.includes(path.join('catalog', 'form-menu-source.js')), loaded: [...new Set(loaded)] }));
   })().catch((e) => { process.stdout.write(JSON.stringify({ failed: String((e && e.stack) || e).slice(0, 1500), code: (e && e.code) || null })); process.exitCode = 1; });
 } else {
   let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
@@ -130,10 +125,14 @@ if (process.argv[2] === '--child') {
     const r = child('flows');
     assert.ok(!r.failed, `🔴 a live flow loaded the order-form reader or read a form: ${r.code || ''} ${r.failed || ''}`);
     assert.strictEqual(r.formReaderLoaded, false, '🔴 catalog/form-menu-source.js was never loaded by the live flows');
-    const want = ['first-publish', 'portal-read', 'draft-assess', 'save', 'pre-flight', 'publish-request-read', 'publish', 'choice-activation-loaded', 'served-menu', 'structure-budget-loaded', 'portal-read-after-publish'];
+    const want = ['first-publish', 'portal-read', 'draft-assess', 'save', 'pre-flight', 'publish-request-read', 'publish', 'served-menu', 'portal-read-after-publish'];
     for (const rid of Object.keys(seeds)) assert.deepStrictEqual(r.report[rid], want, `🔴 ${rid}: every flow ran to its end`);
-    assert.ok(r.loadedCount > 20, 'premise — the flows loaded the live modules');
-    ok(`first publish, portal read, save, publish, served menu and their helpers ran for ${Object.keys(seeds).join(', ')} with the form reader trapped (${r.loadedCount} modules loaded)`);
+    // the flows really went through the modules r1 §5 names (each was loaded BY a flow, under the trap)
+    for (const m of ['catalog-build.js', 'candidate-validate.js', 'source-store.js', 'catalog-publish.js', 'edit-catalog-handler.js', 'edit-preflight.js', 'publish-edited-handler.js', 'publish-request.js', 'draft-assess.js',
+      'structure-gate.js', 'structure-budget.js', 'choice-activation.js', 'portal-reads.js', 'public-menu.js', 'generate-form-bundle.js', 'catalog-menu.js', 'frozen-keys.js', 'review-diff.js', 'renderer-vocabulary.js']) {
+      assert.ok(r.loaded.includes(path.join('catalog', m)), `premise — the flows loaded catalog/${m}`);
+    }
+    ok(`first publish, portal read, save, publish, served menu and their helpers ran for ${Object.keys(seeds).join(', ')} with the form reader trapped (${r.loaded.length} modules loaded)`);
   }
   console.log(`\nform-free-closure.guard: OK (${n})`);
 }
