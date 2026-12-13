@@ -1,7 +1,7 @@
 'use strict';
 // PLAN-merit-rewards-r4 §2.4 / §2.5 — the FREE Anuncio week (money: a L 0.00 booking), over the REAL writers:
 //   the Anuncio world (test/_anuncio-world.js: the real roster, marketing config, ratings pipeline + producer); the merit inputs of the
-//   LIVE entitlement — merit/current/{rid} as the REAL merit nightly wrote it over the real-producer world (test/_merit-seed.js), the
+//   LIVE entitlement — merit/current/by_rid/{rid} as the REAL merit nightly wrote it over the real-producer world (test/_merit-seed.js), the
 //   go-live day, and platform_config/merit through its REAL Sherpa-admin writer; claims, slots and records by the cores under test.
 //   A crash is a request whose process DIES at a chosen transaction: that one throws and every later write of the request throws too
 //   (nothing it would have run after — a rollback included — happens).

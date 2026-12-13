@@ -10,7 +10,7 @@ const RID = 'tb_sur';
 // the merit doc the REAL nightly writes (November 2026 ⇒ Cumbre), built ONCE
 let MERIT = null;
 async function meritDoc() {
-  if (!MERIT) { const w = await SEED.world(); await SEED.nightly(w, SEED.hn(2026, 12, 2, 5, 30)); MERIT = clone(w.rtdb.get(`merit/current/${SEED.RID}`)); }
+  if (!MERIT) { const w = await SEED.world(); await SEED.nightly(w, SEED.hn(2026, 12, 2, 5, 30)); MERIT = clone(w.rtdb.get(`merit/current/by_rid/${SEED.RID}`)); }
   return MERIT;
 }
 // an eligible tb_sur, onboarded 2026-10-01, with the real nightly's Cumbre doc and the merit config through its real writer
@@ -19,7 +19,7 @@ async function freeWorld({ config = SEED.APPROVED, doc = true } = {}) {
   await rated(db, RID, '2026-11-20', Array(11).fill(5)); await produce(db, RID, at('2026-11-21', 4.5));
   await rated(db, 'zt_uno', '2026-11-20', Array(11).fill(5)); await produce(db, 'zt_uno', at('2026-11-21', 4.5));
   db.set(`restaurants/${RID}/identity/onboarded_at`, '2026-10-01');
-  if (doc) { const d = await meritDoc(); assert.strictEqual(d.level, 'cumbre', 'premise: the nightly published Cumbre'); db.set(`merit/current/${RID}`, d); }
+  if (doc) { const d = await meritDoc(); assert.strictEqual(d.level, 'cumbre', 'premise: the nightly published Cumbre'); db.set(`merit/current/by_rid/${RID}`, d); }
   if (config) {
     db.set('platform_admins/uAdmin', true);
     const r = await require('../merit/config-admin').setMeritConfigCore({ db, verifyIdToken: async () => ({ uid: 'uAdmin' }) },

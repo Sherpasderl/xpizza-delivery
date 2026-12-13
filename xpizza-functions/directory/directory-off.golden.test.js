@@ -97,8 +97,8 @@ function depsOf(db) {
     // DG-MERIT-OFF: an ALL-OFF merit root (a level whose benefits are all off, through the REAL builder) ⇒ still the base bytes + ETag
     const RW = require('../merit/rewards');
     const off = { badge: false, app_section: false, ranking_signal: false, priority_support: false, free_anuncio_week: false };
-    for (const rid of RIDS) db.set(`merit_rewards/${rid}`, RW.rewardsOf({ doc: { month: '2026-10', level: 'cumbre', rev: 1 }, onb: '2026-01-01', today: '2026-11-16', cfg: { version: 1, benefits: { ascenso: off, cumbre: off } }, nowMs: NOW }));
-    assert.strictEqual(db.get(`merit_rewards/${RIDS[0]}/level`), 'cumbre', 'premise: the all-off nodes exist');
+    for (const rid of RIDS) db.set(`merit_rewards/by_rid/${rid}`, RW.rewardsOf({ doc: { month: '2026-10', level: 'cumbre', rev: 1 }, onb: '2026-01-01', today: '2026-11-16', cfg: { version: 1, benefits: { ascenso: off, cumbre: off } }, nowMs: NOW }));
+    assert.strictEqual(db.get(`merit_rewards/by_rid/${RIDS[0]}/level`), 'cumbre', 'premise: the all-off nodes exist');
     const d2 = depsOf(db); await D.buildDirectory(d2.deps); await d2.settle();
     const r2 = await D.buildDirectory(d2.deps);
     assert.strictEqual(D.canonicalJson(r2.body), want.body, '🔴 DG-MERIT-OFF: an all-off merit root keeps the base body');

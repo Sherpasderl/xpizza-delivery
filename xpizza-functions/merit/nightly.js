@@ -2,7 +2,7 @@
 // MERIT D (PLAN-merit-server-r0 §4; rebased PLAN-5f-merit-rebase r3/r4/r5) — ONE nightly job, the ONLY writer of merit/current and
 // merit/run_lease (MR-ONE-WRITER). Per registered branch, P = the prior calendar month (HN):
 //   • the month-to-date facts → merit_mtd/{rid} (display only; replaced whole);
-//   • the PUBLISHED level → merit/current/{rid} = { month, level?, objectives?, config_version, rev, as_of } — recomputed every night
+//   • the PUBLISHED level → merit/current/by_rid/{rid} = { month, level?, objectives?, config_version, rev, as_of } — recomputed every night
 //     from P's facts and WRITTEN ONLY WHEN the normalized body differs (a no-level result is the same doc WITHOUT `level`).
 // SERIALIZED (r5 fix 1): onSchedule maxInstances 1 + concurrency 1 + retryCount 0, plus ONE execution gate — a run lease taken in a
 // transaction (TTL 600 s > the 300 s timeout) and released by its own run_id — covering a manual «Run now» and a revision handover.
@@ -98,15 +98,17 @@ async function releaseLease(rtdb, runId) {
 /* PUBLICATION (PLAN-merit-rewards-r4 §1; Codex #811 #4) — the docs and their DISPLAY projection, FENCED against lease turnover.
    A run that stalls past its lease (Cloud Run keeps an instance's work alive past the request timeout, CPU-throttled) may resume after a
    newer run took the expired lease and published. RTDB transactions are single-location and an Admin multi-path update cannot be
-   conditional, so the fence lives INSIDE each published root: `_fence` = the nowMs of the last run that published it, and each root is
-   committed by ONE transaction that refuses when its `_fence` is newer than this run's nowMs. The lease is takeable only once expired, so
+   conditional, so the fence lives INSIDE each published root, BESIDE its rid map: root = { fence, by_rid: { [rid]: … } } — `fence` = the
+   nowMs of the last run that published it (never a key of the rid map: no sentinel is ever compared with a rid), and each root is
+   committed by ONE transaction that refuses when its `fence` is newer than this run's nowMs. The lease is takeable only once expired, so
    a newer run's nowMs is ≥ LEASE_TTL_MS later than any run it could overlap: nowMs IS a monotonic run generation (no counter, no lease
    change). Every evaluated rid is in the plan (a skipped rid with body null keeps its doc; its rewards are still recomputed: expiry);
-   a rid whose go-live date was unreadable is absent (doc and rewards KEPT). Unchanged children are not rewritten; `_fence` moves every
+   a rid whose go-live date was unreadable is absent (doc and rewards KEPT). Unchanged children are not rewritten; `fence` moves every
    night (one small write per root — the record that this run evaluated them, so an older run can never «re-publish» over it).
    merit/current FIRST, then merit_rewards derived from the docs as COMMITTED (never a candidate) → { published, failed, fenced? } */
-const DOCS = 'merit/current'; const REWARDS = 'merit_rewards'; const FENCE = '_fence';
-const fencedBy = (c, nowMs) => Number.isSafeInteger(c[FENCE]) && c[FENCE] > nowMs;
+const DOCS = 'merit/current'; const REWARDS = 'merit_rewards';
+const fencedBy = (c, nowMs) => Number.isSafeInteger(c.fence) && c.fence > nowMs;
+const ridsOf = (c) => (isObj(c.by_rid) ? c.by_rid : {});   // the rid map (an empty map is absent in RTDB)
 async function publish(rtdb, plans, { today, cfg, nowMs }, log) {
   if (!plans.length) return { published: [], failed: [] };
   const all = plans.map((p) => p.rid);
@@ -116,36 +118,36 @@ async function publish(rtdb, plans, { today, cfg, nowMs }, log) {
       published = []; why = null;
       const c = isObj(cur) ? cur : {};
       if (fencedBy(c, nowMs)) { why = 'fenced'; return undefined; }
-      const out = { ...c };
+      const was = ridsOf(c); const by = { ...was };
       for (const { rid, body } of plans) {
         if (!body) continue;   // skipped: the doc is KEPT
-        const doc = isObj(c[rid]) ? c[rid] : null;
+        const doc = isObj(was[rid]) ? was[rid] : null;
         const { rev, as_of, ...stored } = doc || {};   // eslint-disable-line no-unused-vars
         if (doc && same(stored, body)) continue;
-        out[rid] = { ...body, rev: (doc && versionOk(doc.rev) ? doc.rev : 0) + 1, as_of: nowMs }; published.push(rid);
+        by[rid] = { ...body, rev: (doc && versionOk(doc.rev) ? doc.rev : 0) + 1, as_of: nowMs }; published.push(rid);
       }
-      out[FENCE] = nowMs; why = 'write';
-      return out;
+      why = 'write';
+      return { fence: nowMs, by_rid: by };
     }, undefined, false);
   } catch (e) { log.warn('merit_publish_failed', JSON.stringify({ code: codeOf(e) })); return { published: [], failed: all }; }
   if (why === 'fenced') { log.warn('merit_publish_fenced', JSON.stringify({ code: 'fenced' })); return { published: [], failed: [], fenced: true }; }
   if (why !== 'write' || !tx || !tx.committed) { log.warn('merit_publish_failed', JSON.stringify({ code: 'not_committed' })); return { published: [], failed: all }; }
-  const docs = isObj(tx.snapshot.val()) ? tx.snapshot.val() : {};
+  const docs = isObj(tx.snapshot.val()) ? ridsOf(tx.snapshot.val()) : {};
   let why2 = null; let tx2;
   try {
     tx2 = await rtdb.ref(REWARDS).transaction((cur) => {
       why2 = null;
       const c = isObj(cur) ? cur : {};
       if (fencedBy(c, nowMs)) { why2 = 'fenced'; return undefined; }
-      const out = { ...c };
+      const was = ridsOf(c); const by = { ...was };
       for (const { rid, onb } of plans) {
         const doc = isObj(docs[rid]) ? docs[rid] : null;
         const rew = doc ? rewardsOf({ doc, onb, today, cfg, nowMs }) : null;
-        if (sameRewards(c[rid], rew)) continue;
-        if (rew) out[rid] = rew; else delete out[rid];
+        if (sameRewards(was[rid], rew)) continue;
+        if (rew) by[rid] = rew; else delete by[rid];
       }
-      out[FENCE] = nowMs; why2 = 'write';
-      return out;
+      why2 = 'write';
+      return { fence: nowMs, by_rid: by };
     }, undefined, false);
   } catch (e) { log.warn('merit_rewards_publish_failed', JSON.stringify({ code: codeOf(e) })); return { published, failed: [] }; }
   if (why2 === 'fenced') { log.warn('merit_publish_fenced', JSON.stringify({ code: 'fenced_rewards' })); return { published, failed: [], fenced: true }; }

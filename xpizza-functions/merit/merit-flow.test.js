@@ -22,7 +22,7 @@ const read = (w, nowMs = hn(2026, 12, 15, 10), { body = { rid: RID }, token = 'o
   return RD.getMerchantLevelCore({ rtdb, authorize: (rid) => authorizeCatalogEdit({ db: MEMBERS, verifyIdToken }, req, rid), now: () => nowMs, log: { warn() {} } }, req);
 };
 const DEC2 = hn(2026, 12, 2, 5, 30); const DEC3 = hn(2026, 12, 3, 5, 30);
-const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A db model answers undefined for an absent path
+const doc = (w) => w.rtdb.get(`merit/current/by_rid/${RID}`) ?? null;   // the part-A db model answers undefined for an absent path
 
 (async () => {
   await cell('MF-READ-AUTH: authorization BEFORE any read — a stranger / kitchen staff / a bad rid / a GET read nothing', async (L) => {
@@ -176,9 +176,9 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
       listRestaurants: async () => { w2.rtdb.set(N.LEASE_PATH, FOREIGN); return [RID]; } });   // a newer holder took the lease mid-run
     assert.deepStrictEqual(w2.rtdb.get(N.LEASE_PATH), FOREIGN, '🔴 MR-LEASE: a run never releases a lease it no longer holds');
   });
-  // ── RW (PLAN-merit-rewards-r4 §1): merit_rewards/{rid} — the DISPLAY projection, written by the nightly with merit/current ──
+  // ── RW (PLAN-merit-rewards-r4 §1): merit_rewards/by_rid/{rid} — the DISPLAY projection, written by the nightly with merit/current ──
   const SEED = require('../test/_merit-seed');
-  const rew = (w) => w.rtdb.get(`merit_rewards/${RID}`) ?? null;
+  const rew = (w) => w.rtdb.get(`merit_rewards/by_rid/${RID}`) ?? null;
   const setCfg = async (w, cfg) => { const r = await require('./config-admin').setMeritConfigCore({ db: w.rtdb, verifyIdToken: async () => ({ uid: 'uAdmin' }) }, { method: 'POST', body: { expected_version: cfg.version - 1, config: cfg }, get: () => 'Bearer a' }); assert.strictEqual(r.status, 200, JSON.stringify(r.body)); };
   await cell('RW-PUBLISH: the published level\'s rewards = its config benefits, stamped with the COMMITTED doc rev, the run\'s config snapshot and clock — merit/current first, then merit_rewards (each one fenced transaction)', async (L) => {
     const w = await world(); const txs = [];
@@ -186,7 +186,15 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
     await N.runMeritNightly({ rtdb: spy, fs: w.fs, nowMs: DEC2, listRestaurants: async () => [RID], log: { warn() {}, info() {}, log() {} } });
     assert.deepStrictEqual(rew(w), { level: 'cumbre', month: '2026-11', ...SEED.APPROVED.benefits.cumbre, source_rev: 1, config_version: 1, computed_at: DEC2 }, `🔴 RW-PUBLISH: ${JSON.stringify(rew(w))}`);   // kills_with: rw-benefits-ascenso
     assert.deepStrictEqual(txs.filter((p) => p === 'merit/current' || p === 'merit_rewards'), ['merit/current', 'merit_rewards'], `🔴 RW-PUBLISH: the docs commit first, then the rewards ${JSON.stringify(txs)}`);
-    assert.deepStrictEqual([w.rtdb.get('merit/current/_fence'), w.rtdb.get('merit_rewards/_fence')], [DEC2, DEC2], 'each root carries the run\'s fence');
+    assert.deepStrictEqual([w.rtdb.get('merit/current/fence'), w.rtdb.get('merit_rewards/fence')], [DEC2, DEC2], 'each root carries the run\'s fence');
+  });
+  await cell('RW-KEYSPACE (brand-literal, advisor 12-13): the fence is NEVER a key of the rid map — each root = { fence, by_rid }, every by_rid key is a restaurant; the directory read sees only restaurants', async (L) => {
+    const w = await world(); await nightly(w, DEC2);
+    const keys = (p) => Object.keys(w.rtdb.get(p) || {}).sort();
+    assert.deepStrictEqual([keys('merit/current'), keys('merit_rewards')], [['by_rid', 'fence'], ['by_rid', 'fence']], `🔴 RW-KEYSPACE: a root holds only its fence and its rid map ${JSON.stringify([keys('merit/current'), keys('merit_rewards')])}`);   // kills_with: rw-fence-in-rids
+    assert.deepStrictEqual([keys('merit/current/by_rid'), keys('merit_rewards/by_rid')], [[RID], [RID]], '🔴 RW-KEYSPACE: every rid-map key is a restaurant');
+    const warns = []; const rows = await require('./rewards-serve')._readRoot({ rtdb: w.rtdb, log: { warn: (...a) => warns.push(a) } });
+    assert.deepStrictEqual([Object.keys(rows), warns], [[RID], []], `🔴 RW-KEYSPACE: the directory read over the REAL nightly output ${JSON.stringify([rows, warns])}`);
   });
   await cell('RW-REPAIR: a crash at the docs transaction writes neither; a crash at the rewards transaction leaves the committed doc and the next run writes rewards FROM it', async (L) => {
     const crashOn = (w, root) => { let boom = true; return { ref: (p) => { const r = w.rtdb.ref(p); return { ...r, transaction: async (...x) => { if (boom && p === root) { boom = false; throw new Error('crash'); } return r.transaction(...x); } }; }, get: w.rtdb.get }; };
@@ -240,7 +248,7 @@ const doc = (w) => w.rtdb.get(`merit/current/${RID}`) ?? null;   // the part-A d
     const rtdbA = { ...w.rtdb, ref: (p = '') => stall(w.rtdb.ref(p), p) };
     await N.runMeritNightly({ rtdb: rtdbA, fs: w.fs, nowMs: DEC2, listRestaurants: async () => [RID], log: Q });
     assert.ok(stalled, 'premise: A stalled at its publication');
-    assert.deepStrictEqual([doc(w).config_version, w.rtdb.get(`merit_rewards/${RID}`).config_version], [2, 2], `🔴 MR-FENCE: the stale run overwrote ${JSON.stringify([doc(w), w.rtdb.get(`merit_rewards/${RID}`)])}`);   // kills_with: mr-fence-off
+    assert.deepStrictEqual([doc(w).config_version, rew(w).config_version], [2, 2], `🔴 MR-FENCE: the stale run overwrote ${JSON.stringify([doc(w), rew(w)])}`);   // kills_with: mr-fence-off
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }
   console.log(`merit-flow: OK (${n})`);

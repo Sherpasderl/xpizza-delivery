@@ -50,7 +50,7 @@ const cumbreWorld = async (opts) => { const w = await world(opts); await nightly
 
 (async () => {
   await cell('DM-PARTITION: the ranked row first, the rest in reg.ids order; merit { badge, section } on that row only', async (L) => {
-    const w = await cumbreWorld(); assert.strictEqual(w.rtdb.get(`merit_rewards/${RID}`).level, 'cumbre', 'premise: the nightly wrote the node');
+    const w = await cumbreWorld(); assert.strictEqual(w.rtdb.get(`merit_rewards/by_rid/${RID}`).level, 'cumbre', 'premise: the nightly wrote the node');
     const { deps } = depsOf(w.rtdb); const r = await D.buildDirectory(deps);
     assert.deepStrictEqual([r.status, r.body.complete, order(r.body)], [200, true, [RID, 'tb_a', 'tb_b']], `🔴 DM-PARTITION: ${JSON.stringify(order(r.body))}`);   // kills_with: dm-no-partition
     assert.deepStrictEqual(merits(r.body), { [RID]: { badge: true, section: true } }, `🔴 DM-PARTITION: merit keys ${JSON.stringify(merits(r.body))}`);   // kills_with: dm-merit-always
@@ -63,10 +63,10 @@ const cumbreWorld = async (opts) => { const w = await world(opts); await nightly
   });
   await cell('DM-ETAG: a badge change changes the ETag; a computed_at-only change keeps it', async (L) => {
     const w = await cumbreWorld(); const a = depsOf(w.rtdb); const e1 = D.etagOf((await D.buildDirectory(a.deps)).body);
-    w.rtdb.set(`merit_rewards/${RID}/computed_at`, DEC2 + 1);
+    w.rtdb.set(`merit_rewards/by_rid/${RID}/computed_at`, DEC2 + 1);
     const e2 = D.etagOf((await D.buildDirectory(depsOf(w.rtdb).deps)).body);
     assert.strictEqual(e2, e1, '🔴 DM-ETAG: a projection change the body does not show keeps the ETag');
-    w.rtdb.set(`merit_rewards/${RID}/badge`, false);
+    w.rtdb.set(`merit_rewards/by_rid/${RID}/badge`, false);
     const e3 = D.etagOf((await D.buildDirectory(depsOf(w.rtdb).deps)).body);
     assert.notStrictEqual(e3, e1, '🔴 DM-ETAG: a badge change changes the ETag');
   });
@@ -88,7 +88,7 @@ const cumbreWorld = async (opts) => { const w = await world(opts); await nightly
     assert.deepStrictEqual([r2.body.complete, order(r2.body), merits(r2.body)], [false, IDS, {}], '🔴 DM-STALE: beyond stale max ⇒ plain + partial');   // kills_with: dm-stale-forever
   });
   await cell('DM-MALFORMED: a malformed node is absent for its rid; the others are served', async (L) => {
-    const w = await cumbreWorld(); w.rtdb.set('merit_rewards/tb_a', { level: 'cumbre', badge: 'yes', app_section: true, ranking_signal: true });
+    const w = await cumbreWorld(); w.rtdb.set('merit_rewards/by_rid/tb_a', { level: 'cumbre', badge: 'yes', app_section: true, ranking_signal: true });
     const warns = []; const { deps } = depsOf(w.rtdb, { log: { warn: (c, j) => warns.push([c, JSON.parse(j)]) } });
     const r = await D.buildDirectory(deps);
     assert.deepStrictEqual([r.body.complete, order(r.body), merits(r.body)], [true, [RID, 'tb_a', 'tb_b'], { [RID]: { badge: true, section: true } }], `🔴 DM-MALFORMED: ${JSON.stringify(order(r.body))}`);
