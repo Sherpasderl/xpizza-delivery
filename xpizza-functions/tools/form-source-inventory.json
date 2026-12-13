@@ -8858,6 +8858,7 @@
     "xpizza-functions/staff-push-isolation.test.js",
     "xpizza-functions/staff-push-recipients.test.js",
     "xpizza-functions/stats/stats-guard.test.js",
+    "xpizza-functions/sweep-parallel-acquire.guard.test.js",
     "xpizza-functions/tasks-retention.test.js",
     "xpizza-functions/test/driver-assignment-parity.emulator.test.js",
     "xpizza-functions/test/order-exists.emulator.test.js",

@@ -14,7 +14,7 @@ const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
 // (payouts-s3, payouts-s5 and payouts-s11 are declared before the INNER layers they landed after: each ONE hunk is a pure insertion, so it is a HUNK — and every HUNK layer
 // precedes the INNER tail; its line sits after every older index.js hunk and before v6-pin's, so the per-file diff order still holds)
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 's1-admission', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1', 'payouts-oneclock', 'gcp-cost-p1a']);   // asm18 §2a: payouts-s10's only entry (its admit move) is superseded by g6-s1, so the layer is dropped. gcp-cost-p1a (INNER, newest): the sweepPendingOrders P1a bounded-read cutover — 3 both-sided swaps, flag default OFF ⇒ byte-equivalent
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 's1-admission', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1', 'payouts-oneclock', 'gcp-cost-p1a']);   // asm18 §2a: payouts-s10's only entry (its admit move) is superseded by g6-s1, so the layer is dropped. gcp-cost-p1a (INNER, newest): the sweepPendingOrders P1a bounded-read cutover — 3 both-sided swaps (Codex #827 P1-2: orders acquired IN PARALLEL in the batch), flag default OFF ⇒ byte-equivalent
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -486,23 +486,23 @@ const INNER = Object.freeze([
  },
  {
   "layer": "gcp-cost-p1a",
-  "label": "index.js sweepPendingOrders — gcp-cost S2b P1a: drop ordersSnap from the config/tasks batch (orders now via the bounded feed)",
+  "label": "index.js sweepPendingOrders — gcp-cost S2b P1a (Codex #827 P1-2): destructure `orders` from the config/tasks batch (acquired in parallel), replacing ordersSnap",
   "file": "index.js",
-  "now": "\n    const [sweepEnabledSnap, autoEnabledSnap, tasksSnap] = await Promise.all([\n",
+  "now": "\n    const [sweepEnabledSnap, autoEnabledSnap, tasksSnap, ordersFeed] = await Promise.all([\n",
   "was": "\n    const [sweepEnabledSnap, autoEnabledSnap, ordersSnap, tasksSnap] = await Promise.all([\n"
  },
  {
   "layer": "gcp-cost-p1a",
-  "label": "index.js sweepPendingOrders — gcp-cost S2b P1a: the full /orders read leaves the batch; the tasks read stays",
+  "label": "index.js sweepPendingOrders — gcp-cost S2b P1a (Codex #827 P1-2): the full /orders read leaves the batch and the bounded acquisition (readFeedOrders) JOINS it as a parallel arg (the tasks read gains a trailing comma)",
   "file": "index.js",
-  "now": "\n      db.ref('tasks').once('value')   // P1a cutover: orders are read below via readFeedOrders, not in this batch\n",
+  "now": "\n      db.ref('tasks').once('value'),\n      require('./sweep-acquire').readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES })   // gcp-cost S2b (Codex #827 P1-2): bounded P1a status feed acquired IN PARALLEL with config/tasks (asm18 parallel acquisition restored so OFF/fallback stays within the 60s sequencing budget); rule-27 fallback to the full /orders read on OFF / unreadable flag / acquire timeout inside readFeedOrders; flag default OFF ⇒ asm18 byte-equivalent\n",
   "was": "\n      db.ref('orders').once('value'),\n      db.ref('tasks').once('value')\n"
  },
  {
   "layer": "gcp-cost-p1a",
-  "label": "index.js sweepPendingOrders — gcp-cost S2b P1a: orders = the bounded status feed (readFeedOrders, rule-27 fallback); flag default OFF ⇒ byte-equivalent",
+  "label": "index.js sweepPendingOrders — gcp-cost S2b P1a (Codex #827 P1-2): orders = the bounded feed destructured from the parallel batch (ordersFeed), replacing the serial ordersSnap.val()",
   "file": "index.js",
-  "now": "\n    const orders = await require('./sweep-acquire').readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES });   // gcp-cost S2b: bounded P1a status feed (COMPLEMENT of HEAL_TERMINAL_STATUSES; complete for the heal + offer passes); rule-27 fallback to the full /orders read on OFF / unreadable flag / acquire timeout; flag default OFF ⇒ asm18 byte-equivalent\n",
+  "now": "\n    const orders = ordersFeed;   // gcp-cost S2b: the bounded feed from the parallel batch above (COMPLEMENT of HEAL_TERMINAL_STATUSES, complete for the heal + offer passes)\n",
   "was": "\n    const orders = ordersSnap.val() || {};\n"
  },
  {
