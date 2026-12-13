@@ -79,7 +79,7 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isLoc = (v) => F1.isBrandId(v);   // PLAN §9: supported location ids = the full isBrandId (reserved names, no all-digit)
 
 // The capabilities a set of facts grants at a location state. Pure.
-function capsFor(facts, state) {
+function capsFor(facts, state, brandCatalog = null) {
   const cols = [];
   if (facts.owner && state === 'member') cols.push('owner');
   if (facts.owner && state === 'retired') cols.push('owner_retired');
@@ -88,16 +88,17 @@ function capsFor(facts, state) {
   if (facts.dispatcher) cols.push('dispatcher');
   if (facts.staff) cols.push('staff');
   const staged = new Set(state === 'staged' ? [...(facts.owner ? STAGED_CAPS.owner : []), ...(facts.manager ? STAGED_CAPS.manager : [])] : []);
-  // G7a A1 — the BRAND CATALOG of a non-legacy brand (facts.catalog_owner / .catalog_manager, set by brandCatalogFacts): its
+  // G7a A1 — the BRAND CATALOG of a non-legacy brand (`brandCatalog` = brandCatalogFacts' result; never part of `facts`): its
   // owner from a member or a STAGED location (pre-activation authoring); a manager whose permitted grant sits on ANY member
   // location, from any member location. CATALOG rows only — never an operational capability of the addressed location.
-  const brandCols = [...(facts.catalog_owner ? ['owner'] : []), ...(facts.catalog_manager ? ['manager_menu'] : [])];
+  const bc = brandCatalog || {};
+  const brandCols = [...(bc.catalog_owner ? ['owner'] : []), ...(bc.catalog_manager ? ['manager_menu'] : [])];
   return CAP_NAMES.filter((c) => staged.has(c) || cols.some((col) => CAPABILITIES[c][col] === true) || (c.startsWith('catalog.') && brandCols.some((col) => CAPABILITIES[c][col] === true)));
 }
 // The brand-catalog facts of a NON-legacy brand at an addressed location state. Pure. `grantOnMember` = the caller holds a
 // manager grant on some CURRENT member location of the brand; `menu` = the per-manager permission.
 function brandCatalogFacts({ catalog, state, owner, grantOnMember, menu }) {
-  if (!catalog || catalog.legacy !== false) return {};
+  if (!catalog || catalog.legacy !== false) return null;
   return { catalog_owner: owner === true && (state === 'member' || state === 'staged'), catalog_manager: grantOnMember === true && menu === true && state === 'member' };
 }
 
@@ -163,6 +164,7 @@ async function resolveAccess({ db }, ctx, rid) {
       staff: typeof rid === 'string' && rid ? (await val(db, `restaurants/${rid}/kitchen_staff/${uid}`)) != null : false,
     };
     const catalog = typeof rid === 'string' && rid ? bindCatalog(loc, rid) : null;   // no rid (today: answered from the dispatcher fact alone) ⇒ no catalog, never a refusal
+    let brandCatalog = null;
     if (catalog && catalog.legacy === false) {
       // NON-legacy only (a founder's path reads nothing more): the brand's manager grants, ONE read. A grant counts toward the
       // brand catalog only where it sits on a CURRENT member location of this brand (staged, retired and foreign ones are ignored).
@@ -171,9 +173,9 @@ async function resolveAccess({ db }, ctx, rid) {
       const grantOnMember = isObj(all) && Object.keys(all).some((r) => locs[r] === 'member' && isObj(all[r]) && all[r][uid] != null);
       // the ONE per-manager setting: already read above when the grant is on the addressed rid; read here when it sits elsewhere
       const menuPerms = !grantOnMember ? null : (grant != null ? perms : await val(db, `brand_members/${loc.brandId}/manager_perms/${uid}`));
-      Object.assign(facts, brandCatalogFacts({ catalog, state: loc.state, owner: facts.owner, grantOnMember, menu: isObj(menuPerms) && menuPerms.can_edit_menu === true }));
+      brandCatalog = brandCatalogFacts({ catalog, state: loc.state, owner: facts.owner, grantOnMember, menu: isObj(menuPerms) && menuPerms.can_edit_menu === true });
     }
-    const caps = capsFor(facts, loc.state);
+    const caps = capsFor(facts, loc.state, brandCatalog);
     const tier = TIER_ORDER.find((t) => facts[t]) || null;
     // G7a A1: the ONE trusted result also carries the addressed location, the brand's activation state and the catalog binding
     // (catalog/catalog-binding.js — pure, from the location resolved above: no added read)
@@ -203,7 +205,7 @@ async function myLocations({ db, onStale = () => {} }, ctx) {
     for (const rid of Object.keys(rec.locations).sort()) {
       const loc = await resolveLocation(db, rid);
       if (loc.brandId !== b || loc.state === 'unknown') { onStale({ kind: 'roster_mismatch', id: rid }); continue; }
-      out.set(rid, { rid, brand_id: b, role: 'owner', state: loc.state, caps: capsFor({ owner: true, ...brandCatalogFacts({ catalog: bindCatalog(loc, rid), state: loc.state, owner: true }) }, loc.state) });
+      out.set(rid, { rid, brand_id: b, role: 'owner', state: loc.state, caps: capsFor({ owner: true }, loc.state, brandCatalogFacts({ catalog: bindCatalog(loc, rid), state: loc.state, owner: true })) });
     }
   }
   const locs = isObj(idx.locations) ? idx.locations : {};

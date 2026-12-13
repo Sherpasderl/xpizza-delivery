@@ -68,20 +68,32 @@ test('T1 member / retired / unknown capsFor are byte-identical to acf32fc8 (gold
     for (const st of ['member', 'retired', 'unknown']) {
       // PLAN-3a-marketing-server §3.1 (advisor 11-14): the table is acf32fc8's EXACTLY plus the two marketing capabilities, each granted
       // to exactly its declared columns — every older capability byte-identical, nothing else added
+      // G7a A1 (owner 2026-12-12, P2-13 = A): the CATALOG rows are no longer acf32fc8's — ONE rule for every restaurant, asserted
+      // here in full; every OTHER capability stays byte-identical to the base, in the base's order
       const caps = M.capsFor(facts, st);
-      assert.deepStrictEqual(caps.filter((c) => !MARKETING_CAPS.includes(c)), BASE.capsFor(facts, st), `golden ${st} ${JSON.stringify(facts)}`);
+      const isRule = (c) => RULE_CAPS.includes(c);
+      assert.deepStrictEqual(caps.filter((c) => !MARKETING_CAPS.includes(c) && !isRule(c)), BASE.capsFor(facts, st).filter((c) => !isRule(c)), `golden ${st} ${JSON.stringify(facts)}`);
+      const owner = st === 'member' && facts.owner; const mgr = st === 'member' && facts.manager && facts.manager_menu;
+      assert.deepStrictEqual(caps.filter(isRule), RULE_CAPS.filter((c) => (c === 'catalog.publish' ? owner : c === 'catalog.request_publish' ? mgr : owner || mgr)), `🔴 the ONE catalog rule ${st} ${JSON.stringify(facts)}: owner edits + publishes; a permitted manager edits + requests; a dispatcher and kitchen staff hold none`);
       const mk = [...(st === 'member' && (facts.owner || facts.manager) ? ['marketing.read'] : []), ...(st === 'retired' && facts.owner ? ['marketing.read'] : []), ...(st === 'member' && facts.owner ? ['marketing.edit'] : [])];
       assert.deepStrictEqual(caps.filter((c) => MARKETING_CAPS.includes(c)).sort(), [...new Set(mk)].sort(), `marketing caps ${st} ${JSON.stringify(facts)}`);
     }
   }
-  assert.deepStrictEqual(M.CAP_NAMES, [...BASE.CAP_NAMES, ...MARKETING_CAPS], 'the location capability table is acf32fc8 + the two marketing capabilities, nothing else');
+  assert.deepStrictEqual(M.CAP_NAMES.filter((c) => c !== 'catalog.request_publish'), [...BASE.CAP_NAMES, ...MARKETING_CAPS], 'the location capability table is acf32fc8 + the two marketing capabilities + catalog.request_publish (G7a A1), nothing else');
+  assert.strictEqual(M.CAP_NAMES.indexOf('catalog.request_publish'), M.CAP_NAMES.indexOf('catalog.publish') + 1, 'catalog.request_publish sits beside catalog.publish');
 });
 const MARKETING_CAPS = Object.freeze(['marketing.read', 'marketing.edit']);
+const RULE_CAPS = Object.freeze(['catalog.read_editor', 'catalog.edit', 'catalog.add_product', 'catalog.reset_draft', 'catalog.publish', 'catalog.request_publish']);   // the rows CATALOG_RULE drives (catalog.fiscal_ack is not one)
 
 test('T1 resolveAccess + myLocations list a staged branch for its owner and its manager', async () => {
   const db = createFakeDb(fixture());
   const own = await M.resolveAccess({ db }, ctx('ownerB2'), 'tb2_sur');
-  assert.strictEqual(own.state, 'staged'); assert.deepStrictEqual(sorted(own.caps), sorted(STAGED_OWNER));
+  // G7a A1 (plan r0 D-4): the owner of a NON-legacy brand also authors and publishes the BRAND catalog from a staged location
+  // (pre-activation authoring) — the staged OPERATIONAL set itself is unchanged
+  const OWNER_CATALOG = ['catalog.read_editor', 'catalog.edit', 'catalog.add_product', 'catalog.reset_draft', 'catalog.publish', 'catalog.fiscal_ack'];
+  assert.deepStrictEqual([own.state, own.catalog, own.activation === 'off' || own.activation === 'on'], ['staged', { id: own.brandId, legacy: false }, true], 'premise — a staged branch of a non-legacy brand');
+  assert.deepStrictEqual(sorted(own.caps), sorted([...STAGED_OWNER, ...OWNER_CATALOG]));
+  assert.deepStrictEqual(sorted(own.caps.filter((c) => !c.startsWith('catalog.'))), sorted(STAGED_OWNER), 'the staged operational set, exactly');
   const mgr = await M.resolveAccess({ db }, ctx('mgrSur'), 'tb2_sur');
   assert.deepStrictEqual(sorted(mgr.caps), sorted(STAGED_MANAGER));
   assert.ok(!M.can(mgr, 'location.pause'), 'location.pause refused on staged');

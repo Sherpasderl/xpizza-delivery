@@ -299,12 +299,12 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
     }
   }
 
-  /* PLAN-portal-team-invites G3 — «Enviar al dueño para publicar»: on a platform-factura brand the OWNER (the one who holds
-     catalog.fiscal_ack) also receives the manager's pending request, its state DERIVED against this very draft + pointer
+  /* PLAN-portal-team-invites G3 — «Enviar al dueño para publicar» (G7a A1: at EVERY restaurant): whoever PUBLISHES (the owner,
+     catalog.publish) also receives the manager's pending request, its state DERIVED against this very draft + pointer
      (fresh / draft_changed; a published or stale one is never sent). Nobody else ever receives the field. Best effort: a
      failed read omits it and the editor still loads. */
   let publishRequest = null;
-  if (can(auth, 'catalog.fiscal_ack') && usesPlatformFactura(rid)) {
+  if (can(auth, 'catalog.publish')) {
     try {
       publishRequest = await (_readPublishRequest || require('./publish-request').readRequestForOwner)(fsdb, rid, {
         sourceUpdateTime: doc.updateTime ? encodeUpdateTime(doc.updateTime) : null, sourceHash: require('./catalog-edit').sha256(source),
@@ -315,15 +315,9 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
   }
 
   /* T-d — «Enviar al dueño para publicar»: does THIS caller send instead of publish? Decided by the SAME predicate
-     catalogRequestPublish enforces (publish-request.js canRequestPublish), never guessed by the client from caps (dispatchers
-     and staff also hold catalog.publish). Only a non-owner on a platform-factura brand can qualify, so only that caller pays
-     the one extra resolve (the caller was verified and context-checked by authorize above). Fail CLOSED (false): the editor
-     then shows today's path, and the server's fiscal gate still decides any publish. */
-  let publishViaRequest = false;
-  if (usesPlatformFactura(rid) && !can(auth, 'catalog.fiscal_ack') && typeof auth.uid === 'string') {
-    try { publishViaRequest = require('./publish-request').canRequestPublish(await _resolveAccess({ db }, { uid: auth.uid, token: {} }, rid), rid); }
-    catch (_) { publishViaRequest = false; }
-  }
+     catalogRequestPublish enforces (publish-request.js canRequestPublish) over the capabilities `authorize` already resolved
+     for this request — no second resolve (G7a A1: the answer is the capability table's, at every restaurant). */
+  const publishViaRequest = require('./publish-request').canRequestPublish(auth, rid);
 
   /* DISH PHOTOS A2 step 9 (E-P3) — photos / photoPreviews / legacyPreviews / photosEnabled, each OMITTED when empty or off (a restaurant
      without photo data gets today's response byte-for-byte). Best effort: a failed photo read omits them and the editor still loads
