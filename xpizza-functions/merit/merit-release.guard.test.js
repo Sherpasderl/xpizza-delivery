@@ -23,20 +23,7 @@ function walk(d, out = []) {
   return out;
 }
 const FILES = walk(ROOT).map((p) => [path.relative(ROOT, p), fs.readFileSync(p, 'utf8')]);
-const isTestName = (rel) => /\.test\.m?js$|(^|\/)test\/|\.guard\.test\.js$|tools\/mutation-sweep\.mutants\.json$/.test(rel);   // + the mutant catalogue (test infra)
-// TEST INFRA whose name the pattern above cannot see (portal-ui 12-13): each entry is PROVEN test infra below — no shipped (non-test)
-// code or page imports it — so the list can never hide a writer. An entry absent from this tree is skipped (it lives on its lane's branch).
-const TEST_INFRA = Object.freeze({
-  'xpizza-portal/anuncio-real-world.mjs': 'the portal Anuncio suites\' world builder: seeds the REAL nightly\'s doc into an in-memory test world',
-});
-const isTest = (rel) => isTestName(rel) || Object.prototype.hasOwnProperty.call(TEST_INFRA, rel);
-for (const infra of Object.keys(TEST_INFRA)) {
-  if (!FILES.some(([rel]) => rel === infra)) continue;
-  const base = path.basename(infra).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const ref = new RegExp(`['"\`][^'"\`\\n]*\\b${base}['"\`]`);
-  const shipped = FILES.filter(([rel, src]) => rel !== infra && /\.(m?js|cjs|html)$/.test(rel) && !isTestName(rel) && !Object.prototype.hasOwnProperty.call(TEST_INFRA, rel) && ref.test(src)).map(([rel]) => rel);
-  assert.deepStrictEqual(shipped, [], `🔴 MR-TEST-INFRA: ${infra} is listed as test infra but shipped code imports it: ${shipped.join(', ')}`);
-}
+const isTest = (rel) => /\.test\.m?js$|(^|\/)test\/|\.guard\.test\.js$|tools\/mutation-sweep\.mutants\.json$/.test(rel);   // + the mutant catalogue (test infra)
 
 // ── MR-ONE-WRITER ──
 for (const key of ['merit/current', 'merit/run_lease', 'LEASE_PATH', 'merit_rewards']) {
