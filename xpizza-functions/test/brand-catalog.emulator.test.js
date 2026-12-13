@@ -76,7 +76,7 @@ function steered({ entry = null, read = null, onCreate = null } = {}) {
     const entry = gate(2); const read = gate(2);
     const [a, b] = [steered({ entry, read }), steered({ entry, read })];
     const out = await Promise.all([BC.createBrandCatalog(a.fs, id), BC.createBrandCatalog(b.fs, id)]);
-    assert.deepStrictEqual([entry.arrived(), read.arrived()], [2, 2], 'premise — both callers were inside, past both absence reads, before either wrote');
+    assert.deepStrictEqual([entry.arrived(), read.arrived()], [2, 2], '🔴 both absence reads happen INSIDE a transaction (both callers were past them before either wrote): a check outside one never arrives here');
     assert.deepStrictEqual(out.map((o) => o.outcome).sort(), ['already_created', 'created'], '🔴 exactly one winner; the loser is told already_created');
     const st = await state(id);
     assert.deepStrictEqual({ parent: st.parent, source: st.source }, created(id));
