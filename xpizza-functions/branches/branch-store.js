@@ -728,9 +728,9 @@ const STEPS = {
       });
       if (w.stop) return { ok: false, error: w.stop };   // the op stays for a resume
     }
-    const now = await val(db, `restaurants/${rid}/draft`);
-    if (!(isObj(now) && now.location_name === name)) return { ok: false, error: 'stale_branch' };   // unreachable under the lock: never a receipt for a rename that is not there
-    const result = { ok: true, rid, draft_token: P.draftToken(now) };
+    const after = await val(db, `restaurants/${rid}/draft`);
+    if (!(isObj(after) && after.location_name === name)) return { ok: false, error: 'stale_branch' };   // unreachable under the lock: never a receipt for a rename that is not there
+    const result = { ok: true, rid, draft_token: P.draftToken(after) };
     if (!(await fresh(db, op, callId, clk))) return LOST;
     await txn(db, `admin_ops/${opId}`, (cur) => (isObj(cur) && cur.payload_hash === op.payload_hash && cur.result === undefined ? { ...cur, result } : undefined));
     return (await finish(db, op, callId)) ? result : LOST;

@@ -76,8 +76,8 @@ function planPublish({ brandId, brand, identities, current }) {
   return { ok: true, row: { path: publicPath(brandId), from, to }, changed: !isDeepStrictEqual(unstamped(from), to) };
 }
 
-async function applyPublish(rtdb, plan, { now } = {}) {
-  const to = Number.isSafeInteger(now) && now > 0 ? { ...plan.row.to, published_at: now } : plan.row.to;
+async function applyPublish(rtdb, plan, { stampAt } = {}) {
+  const to = Number.isSafeInteger(stampAt) && stampAt > 0 ? { ...plan.row.to, published_at: stampAt } : plan.row.to;
   let verdict = null;
   await rtdb.ref(plan.row.path).transaction((cur) => {
     verdict = compareSource(plan.row.to.source, cur && cur.source);
@@ -123,7 +123,7 @@ async function publishBrandProjection(rtdb, brandId, { now }) {
     if (brand === null || brand === undefined) return { ok: false, error: 'brand_not_found' };
     const plan = planPublish({ brandId, brand, identities: await readIdentities(rtdb), current: null });
     if (!plan.ok) return { ok: false, error: 'refused', errors: plan.errors };
-    const r = await applyPublish(rtdb, plan, { now });
+    const r = await applyPublish(rtdb, plan, { stampAt: now });
     if (r.error === 'incomparable') continue;   // a mixed-timing read: re-read
     if (r.error === 'superseded') { await clearProjectionStale(rtdb, brandId, observed); return { ok: true, superseded: true }; }
     if (r.ok) await clearProjectionStale(rtdb, brandId, observed);

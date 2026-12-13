@@ -1055,6 +1055,13 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
       assert.deepStrictEqual(await ren(w, rid, 'Centro', t0, 'op-drace-00001'), { status: 409, body: { error: 'stale_branch' } }, `🔴 ${L}: stale before name_taken`);
       assert.deepStrictEqual([w.db.get(`restaurants/${rid}/draft/location_name`), w.db.get('brand_ops'), w.db.get('admin_ops')], ['Norte', null, null], `🔴 ${L}: not renamed; lock and receipt gone`);
     }
+    {   // THE FENCE at the write: the draft's token moved after the plan (what a takeover's refusal does to a frozen holder — every
+        // real draft writer holds the brand lock, so here the version is moved directly, right before the transaction)
+      const w = world(); await stagedBranch(w); const rid = await secondDraft(w.db, 'tb_alfa', 'Norte'); const t0 = await tok(w, rid);
+      w.db.hooks[`restaurants/${rid}`] = async () => { await w.db.ref(`restaurants/${rid}/draft/version`).set(P.draftVersion(w.db.get(`restaurants/${rid}/draft`)) + 1); };
+      assert.deepStrictEqual(await ren(w, rid, 'Plaza Norte', t0, 'op-drace-00002'), { status: 409, body: { error: 'stale_branch' } }, `🔴 ${L}: the token moved under the plan`);
+      assert.deepStrictEqual([w.db.get(`restaurants/${rid}/draft/location_name`), w.db.get('brand_ops'), w.db.get('admin_ops')], ['Norte', null, null], `🔴 ${L}: not renamed; lock and receipt gone`);
+    }
     {
       const w = world(); await stagedBranch(w); const rid = await secondDraft(w.db, 'tb_alfa', 'Norte'); const t0 = await tok(w, rid);
       const before = JSON.stringify(w.db.get(`restaurants/${rid}/draft`));
@@ -1068,6 +1075,23 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
       const again = await ren(w, rid, 'Plaza Norte', t0, 'op-dvoid-00001', at + AUDIT.SWEEP_AFTER_MS + 1);
       assert.deepStrictEqual([again.status, w.db.get(`restaurants/${rid}/draft/location_name`)], [200, 'Plaza Norte'], `🔴 ${L}: the retry (same op_id, a fresh attempt) renames: ${JSON.stringify(again.body)}`);
     }
+  });
+  await cell('REN-DRAFT-CRASH-PLANNED: a draft rename that died after its plan and BEFORE its write changed nothing — the sweep records it refused; the op waits locked; a resume of that voided attempt renames nothing, moves the draft\'s version (the fence of a refusal: the dead worker can never land) and releases the lock; the screen refetches and the rename then succeeds', async (L) => {
+    const w = world(); await stagedBranch(w); const rid = await secondDraft(w.db, 'tb_alfa', 'Norte'); const t0 = await tok(w, rid);
+    const v0 = P.draftVersion(w.db.get(`restaurants/${rid}/draft`)); const at = ++T;
+    w.db.hooks[`restaurants/${rid}`] = async () => { throw new Error('worker died before the draft write'); };
+    const [r] = await quiet(() => ren(w, rid, 'Plaza Norte', t0, 'op-dcrash-0001', at));
+    const k1 = w.lastKey();
+    assert.deepStrictEqual([r.status, w.db.get(`restaurants/${rid}/draft/location_name`), w.db.get('brand_ops/tb_alfa/step'), w.db.get('brand_ops/tb_alfa/audit_key')], [503, 'Norte', 'planned', k1], `🔴 ${L}: setup — planned, not renamed, the op bound to its attempt`);
+    assert.deepStrictEqual(await w.sweep(at + AUDIT.SWEEP_AFTER_MS), { finished: 1, pruned: 0 }, L);
+    assert.strictEqual(recordOf(w.db, k1).outcome, 'refused:not_committed', `🔴 ${L}: nothing was renamed ⇒ refused`);
+    const t2 = at + S.LEASE_MS + 5 * MIN;
+    assert.deepStrictEqual(await S.resumeBranchOp(w.db, { brandId: 'tb_alfa', now: t2, callId: 'resume_cli', clock: () => t2 }), { ok: false, error: 'audit_voided' }, `🔴 ${L}: the CLI resume of the voided attempt is refused`);
+    assert.deepStrictEqual([w.db.get(`restaurants/${rid}/draft/location_name`), P.draftVersion(w.db.get(`restaurants/${rid}/draft`)), w.db.get('brand_ops'), recordOf(w.db, k1).outcome],
+      ['Norte', v0 + 1, null, 'refused:not_committed'], `🔴 ${L}: not renamed, the version moved (the fence), the lock free, the record still true`);
+    assert.deepStrictEqual((await ren(w, rid, 'Plaza Norte', t0, 'op-dcrash-0001', t2 + 1)).body, { error: 'stale_branch' }, `🔴 ${L}: the same request names the token the fence left behind`);
+    const again = await ren(w, rid, 'Plaza Norte', await tok(w, rid), 'op-dcrash-0002', t2 + 2);
+    assert.deepStrictEqual([again.status, w.db.get(`restaurants/${rid}/draft/location_name`), P.draftVersion(w.db.get(`restaurants/${rid}/draft`))], [200, 'Plaza Norte', v0 + 2], `🔴 ${L}: the refetched request renames: ${JSON.stringify(again.body)}`);
   });
   await cell('REN-DRAFT-RESUME: a draft rename that died right after its write is COMMITTED and stays locked — the sweep records it from the proof; a retry after the lease finishes it with the SAME token and ONE version bump; the CLI resume finishes one too', async (L) => {
     for (const how of ['retry', 'cli']) {

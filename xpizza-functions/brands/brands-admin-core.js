@@ -60,7 +60,7 @@ async function runBrandsAdmin({ rtdb, op, id, apply, nowMs, log }) {
     log(`brands-admin publish ${apply ? 'APPLY' : 'DRY RUN'}\n  ${plan.row.path}: ${plan.changed ? 'CHANGES' : 'unchanged'}\n${JSON.stringify(plan.row.to, null, 2)}`);
     if (!apply) { log('(dry run — nothing written; add --apply)'); return 0; }
     if (!plan.changed) { log(`(unchanged — nothing written${(await S.clearProjectionStale(rtdb, id, observedAlert)) ? '; projection_stale alert cleared' : ''})`); return 0; }   // O1b T7: the no-op recovery
-    const r = await S.applyPublish(rtdb, plan, { now: nowMs });
+    const r = await S.applyPublish(rtdb, plan, { stampAt: nowMs });
     if (r.error) { log(`brands-admin: REFUSED (fenced) — ${r.error}`); return 1; }
     if (!r.ok) { log(`brands-admin: READ-BACK MISMATCH — read ${JSON.stringify(r.back)}`); return 1; }
     log(`brands-admin: published and read back${(await S.clearProjectionStale(rtdb, id, observedAlert)) ? '; projection_stale alert cleared' : ''}`);
