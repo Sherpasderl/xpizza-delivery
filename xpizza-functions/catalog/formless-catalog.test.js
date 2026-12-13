@@ -11,75 +11,16 @@
 // Run: node catalog/formless-catalog.test.js
 const assert = require('node:assert');
 process.env.EDIT_TOKEN_SECRET = process.env.EDIT_TOKEN_SECRET || 'k'.repeat(32);
-const { makeDb } = require('./firestore-fake');
-const { createFakeDb } = require('../merchant/_fake-db');
-const { Timestamp } = require('firebase-admin/firestore');
-const F1 = require('../brands/brand-model');
-const R = require('../access/roster');
-const BC = require('./brand-catalog');
 const V = require('./renderer-vocabulary');
-const { sourceRefOf, validateSource, canonicalize, rendererContract, SCHEMA_VERSION } = require('./source-store');
-const { buildSourceCandidate } = require('./candidate-validate');
-const { publishVersion } = require('./catalog-publish');
-const { authorizeCatalogEdit } = require('./catalog-edit-auth');
-const { editCatalogCore } = require('./edit-catalog-handler');
-const { publishEditedCore } = require('./publish-edited-handler');
-const { getEditableCatalogCore } = require('./portal-reads');
-const PR = require('./publish-request');
-const CF = require('./catalog-firestore');
-const PM = require('./public-menu');
+const { validateSource, canonicalize, rendererContract } = require('./source-store');
 const { getRestaurantMenu } = require('./catalog-menu');
-const { addProductIo } = require('./add-product-io');
+const { formlessWorld: world, BRAND, clone, quiet } = require('./_formless-world');
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
 process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('formless-catalog: FAILED — exited without completing'); process.exitCode = 1; } });
-const clone = (o) => JSON.parse(JSON.stringify(o));
-const quiet = async (f) => { const keep = [console.log, console.warn, console.error]; console.log = console.warn = console.error = () => {}; try { return await f(); } finally { [console.log, console.warn, console.error] = keep; } };
 const show = (r) => `${r.status} ${JSON.stringify(r.body).slice(0, 300)}`;
 
-const BRAND = 'marca'; const LOC = 'mc_centro'; const OWNER = 'ownerM1';
-// the one authored input: what the brand's catalog holds when its menu work starts
-const starterOf = (boot) => ({
-  restaurant_id: BRAND, schema_version: SCHEMA_VERSION, key_mode: boot.key_mode, extras_model: boot.extras_model,
-  items: [
-    { key: 'plato_inicial', price: 250, display: { id: 'plato_inicial', name: 'Plato Inicial', cat: 'entradas', price: 250, desc: 'El primero' } },
-    { key: 'plato_fuerte', price: 400, display: { id: 'plato_fuerte', name: 'Plato Fuerte', cat: 'platos', price: 400, desc: 'El segundo' } },
-  ],
-  extras: [],
-  structure: { categories: [{ id: 'entradas', name: 'Entradas' }, { id: 'platos', name: 'Platos' }], item_order: ['plato_inicial', 'plato_fuerte'], weekend_policy: boot.structure.weekend_policy },
-});
-
-async function world(mutateStarter = null) {
-  const fs = makeDb();
-  const brandRec = { name: 'Marca', active: true, locations: { [LOC]: 'member' }, activation: { state: 'on', since: 1 } };
-  assert.deepStrictEqual(F1.validateBrand(BRAND, brandRec).errors || [], [], 'premise — a valid on/off brand record');
-  const rtdb = createFakeDb({ brands: { [BRAND]: brandRec }, restaurants: { [LOC]: { identity: { brand_id: BRAND, name: 'Marca Centro', active: true, prep_default_min: 20, version: 1 } } }, platform_config: { membership_writes_enabled: true } });
-  let T = 1000;
-  const own = await R.mutateRoster({ db: rtdb, now: () => ++T }, BRAND, { kind: 'cli', operator: 'b12' }, { type: 'bootstrap_owner', uid: OWNER, profile: { name: 'Dueña', email: `${OWNER}@b12.example` } });
-  assert.ok(own && own.ok, `setup — the owner: ${JSON.stringify(own)}`);
-  assert.deepStrictEqual(await BC.createBrandCatalog(fs, BRAND), { ok: true, outcome: 'created' }, 'premise — the catalog is created by the ONE creation step');
-  const boot = (await sourceRefOf(fs, BRAND).get()).data();
-  assert.deepStrictEqual([boot.key_mode, boot.extras_model, boot.structure.weekend_policy], ['id', 'qty', { authored: true }], 'premise — the created catalog states the platform pair and the authored weekend policy');
-  const starter = starterOf(boot); if (mutateStarter) mutateStarter(starter);
-  const seed = canonicalize(starter);
-  validateSource(seed, BRAND);
-  const { inputs, built } = buildSourceCandidate(BRAND, clone(seed));
-  await quiet(() => publishVersion(fs, BRAND, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'b12', key_mode: built.key_mode, extras_model: built.extras_model }, { expected: { activeVersionId: null } }));
-  await sourceRefOf(fs, BRAND).set(seed);
-  const authorize = (r, q) => authorizeCatalogEdit({ db: rtdb, verifyIdToken: async () => ({ uid: OWNER, email: `${OWNER}@b12.example` }) }, q, r);
-  const rq = (m) => ({ method: m, query: { restaurantId: LOC }, get: (h) => (String(h).toLowerCase() === 'authorization' ? 'Bearer t' : undefined) });
-  const readActiveBuilt = async (r) => PR.readActiveBuiltFrom(fs, r);
-  const toPrecondition = (v) => { if (typeof v !== 'string') return v; const [a, b] = v.split('.'); return /^\d+$/.test(a || '') && /^\d+$/.test(b || '') ? new Timestamp(Number(a), Number(b)) : v; };
-  const io = addProductIo({ fs, rtdb });
-  const get = () => quiet(() => getEditableCatalogCore({ db: rtdb, fsdb: fs, readActiveVersionId: CF.getActiveVersionId, readActiveBuilt, authorize, now: () => 6000 }, rq('GET')));
-  const save = (source, t) => quiet(() => editCatalogCore({ db: fs, authorize, readActiveBuilt, toPrecondition, addProduct: io }, { restaurantId: LOC, source, baseSourceUpdateTime: t }, rq('POST')));
-  const publish = (s) => quiet(() => publishEditedCore({ db: fs, authorize, readActiveBuilt, readDraft: (r) => PR.readDraftFrom(fs, r), publishVersion, addProduct: io },
-    { restaurantId: LOC, token: s.body.token, fiscalAck: true, acknowledgedChanges: ((s.body.diff && s.body.diff.largeChangeSet) || []).map((l) => ({ key: l.key, surface: l.surface })) }, rq('POST')));
-  const served = () => quiet(() => PM.buildPublicMenu(fs, BRAND, { known: new Set([BRAND]), isActive: async () => true, overlayIdentity: false }));
-  const stored = async () => (await sourceRefOf(fs, BRAND).get()).data();
-  return { fs, rtdb, get, save, publish, served, stored, built };
-}
 let REF = 0;
 const withNew = (source, cat, extra = {}) => { const s = clone(source); const ref = `tmp:b12b12b1-${String(REF += 1).padStart(4, '0')}`; s.items.push({ ref, price: 300, display: { cat, name: `Plato Nuevo ${REF}`, price: 300, desc: 'nuevo', ...extra } }); s.structure.item_order.push(ref); return s; };
 const pairOf = (source) => [source.key_mode, source.extras_model, source.structure.weekend_policy];
