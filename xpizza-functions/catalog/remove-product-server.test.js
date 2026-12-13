@@ -165,7 +165,8 @@ let PORTAL = null;   // the portal's ONE claim writer (xpizza-portal/editor.js m
       const p = await publishOf(rid, saved, r.body.token);
       assert.deepStrictEqual([p.r.status, p.pubs.length], [200, 1], `${L}: removal-only publishes without the ack (${show(p.r)})`);
       const d = await publishOf(rid, saved, r.body.token, { role: 'dispatcher' });
-      assert.deepStrictEqual([d.r.status, d.r.body.error], [403, 'not_owner'], `${L}: the owner rule stands (${show(d.r)})`);
+      // G7a A1 (owner 2026-12-12, P2-13 = A): a dispatcher holds no catalog capability, so it is refused at the publish gate itself
+      assert.deepStrictEqual([d.r.status, d.r.body.error, d.pubs.length], [403, 'not_authorized', 0], `${L}: only the owner publishes (${show(d.r)})`);
       const both = removed(base(rid), 'Carnivora'); const o = both.items.find((i) => i.key !== 'Carnivora' && !i.display.variantOf); o.price += 5; o.display.price = o.price;
       const { r: r2, saved: s2 } = await save(rid, both, [stamp(rid, 'Carnivora')]);
       assert.strictEqual(r2.status, 200, show(r2));
