@@ -12,7 +12,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { captureAll, SWITCHES } = require('./b12-baseline-capture');
+const { captureAll, SWITCHES } = require('../test/_b12-baseline-capture');
 
 const DIR = path.join(__dirname, 'b12-baseline-golden');
 const SUMS_SHA256 = '475f0961c7049c88b1b8fcd4172742ab3d50699604ed61703b222c7aca1092e9';

@@ -239,7 +239,7 @@ const TWO = {
       { key: 'Plato Dos', price: 310, display: { id: 2, cat: 'principales', name: 'Plato Dos', price: 310, desc: 'another' } },
     ],
     extras: [{ key: 'Queso', price: 40, display: { id: 'e1', cat: 'Quesos', name: 'Queso', price: 40 } }],
-    structure: { schema_version: 2, item_order: ['Plato Uno', 'Plato Dos'], categories: [{ id: 'principales' }], extra_categories: ['Quesos'],
+    structure: { schema_version: 2, item_order: ['Plato Uno', 'Plato Dos'], categories: [{ id: 'principales', name: 'Principales' }], extra_categories: ['Quesos'],
       exposure: { category_allow: { principales: ['Quesos'] }, item_overrides: {} } },
   });
   const TS = { seconds: 1788754374, nanoseconds: 634000000 };
@@ -430,7 +430,7 @@ const TWO = {
       restaurant_id: rid, schema_version: 2, key_mode: 'name',   // 1A Task 2: the complete display schema; B5: a source states its key mode (these fixtures are name-keyed)
       items: [{ key: 'Plato Uno', price: 250, display: { id: 1, cat: 'principales', name: 'Plato Uno', price: 250 } }],
       extras: [{ key: 'Queso', price: 40, display: { id: 'e1', cat: 'Quesos', name: 'Queso', price: 40 } }],
-      structure: { schema_version: 2, item_order: ['Plato Uno'], categories: [{ id: 'principales' }], extra_categories: ['Quesos'],
+      structure: { schema_version: 2, item_order: ['Plato Uno'], categories: [{ id: 'principales', name: 'Principales' }], extra_categories: ['Quesos'],
         exposure: { category_allow: { principales: ['Quesos'] }, item_overrides: {} } },
     });
     // la_musa keys by id, so its fixture must too — otherwise validateSource rejects it and this would

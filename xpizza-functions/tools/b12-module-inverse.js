@@ -58,8 +58,8 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "catalog/form-menu-source.js",
-  "now": "pplyBootstrapRows } = require('./menu-structure-rows');\nconst { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = r",
-  "was": "ttachRedeemFields } = require('./redeem-source');\nconst { attachExposure } = require('./exposure-source');\nconst { applyBootstrapRows } = require('./menu-structure-rows');\nconst { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT, effectiveKeyMode } = r",
+  "now": "'path');\nconst { applyBootstrapRows } = require('./menu-structure-rows');\nconst { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT",
+  "was": "'path');\nconst { attachRedeemFields } = require('./redeem-source');\nconst { attachExposure } = require('./exposure-source');\nconst { applyBootstrapRows } = require('./menu-structure-rows');\nconst { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT, effectiveKeyMode",
   "times": 1
  },
  {
@@ -189,6 +189,12 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "catalog/synthetic-version.js",
+  "now": ", name: 'Principal' }],   // B12: named — a restaurant with no shipped form must name its categories",
+  "was": " }],",
+  "times": 1
+ },
+ {
   "file": "contract/third-brand.js",
   "now": "(rid, { carry, formData, priceTable, extras",
   "was": "V2(rid, { formData, price",
@@ -202,8 +208,20 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "contract/third-brand.js",
+  "now": "structure = require('../test/_formless-names').withCategoryNames(src.structure);   // B12: a form-less restaurant names its categories\n  src.",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "contract/third-brand.js",
   "now": "(rid, { carry: carryOf(rid), formData: inputs.formData, priceTable: inputs.priceTable, extrasTable: inputs.extras",
   "was": "V2(rid, { formData: inputs.formData, priceTable: inputs.priceTable",
+  "times": 1
+ },
+ {
+  "file": "test/_published-tables.js",
+  "now": "src.structure = require('./_formless-names').withCategoryNames(src.structure); ",
+  "was": "",
   "times": 1
  },
  {
@@ -231,7 +249,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["access/membership-admin-core.js","catalog/candidate-validate.js","catalog/catalog-menu.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/form-menu-source.js","catalog/frozen-keys.js","catalog/generate-form-bundle.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/renderer-contract.generated.js","catalog/review-diff.js","catalog/source-store.js","catalog/structure-gate.js","contract/third-brand.js","tools/generate-renderer-contract.js"]);
+const FILES = Object.freeze(["access/membership-admin-core.js","catalog/candidate-validate.js","catalog/catalog-menu.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/form-menu-source.js","catalog/frozen-keys.js","catalog/generate-form-bundle.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/renderer-contract.generated.js","catalog/review-diff.js","catalog/source-store.js","catalog/structure-gate.js","catalog/synthetic-version.js","contract/third-brand.js","test/_published-tables.js","tools/generate-renderer-contract.js"]);
 function peelB12(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);

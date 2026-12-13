@@ -50,6 +50,7 @@ const PORTAL_GRAPH_LOCAL = [
   'catalog/add-product.js',                 // 1D add-product A: the pure allocation + structural comparison (editCatalog / publishEdited)
   'catalog/candidate-validate.js', 'catalog/canonical-json.js',
   'catalog/catalog-binding.js',             // G7a A1: the pure catalog binding (no require, no I/O), via access/membership.js
+  'catalog/catalog-build.js',               // B12: the form-free builder (pure); it REPLACES catalog/form-menu-source.js — the live path no longer loads the order-form reader
   'catalog/catalog-edit-auth.js', 'catalog/catalog-edit.js',
   'catalog/catalog-firestore.js', 'catalog/catalog-integrity.js', 'catalog/catalog-menu.js', 'catalog/catalog-publish.js',
   'catalog/catalog-transform.js', 'catalog/content-hash.js', 'catalog/display-safety.js',
@@ -64,7 +65,6 @@ const PORTAL_GRAPH_LOCAL = [
   'catalog/extras-eligibility.js',          // per-product extras: the ONE pure evaluator, via the eligibility store
   'catalog/extras-exposure.js',
   'catalog/extras-projection.js',          // S2-core: the consumer projection (the build's maps + the narrowed public deny), pure
-  'catalog/form-menu-source.js',
   'catalog/frozen-keys.js',                 // S1a: the server-owned rename map (pure; form-menu-source only), via source-store.js
   'catalog/generate-form-bundle.js',        // 1D add-product A: generateKdsManifest (pure over a catalog), via kds-manifest.js
   'catalog/identity-backfill.js',
@@ -76,7 +76,6 @@ const PORTAL_GRAPH_LOCAL = [
   'catalog/item-text-edit.js',              // S1a: the product-text platform switch (a constant), via edit-catalog-handler.js
   'catalog/kds-manifest.js',                // 1D add-product A: the conditional /menus writer, after a successful publish
   'catalog/key-mode.js',                    // S0 key mode: the server-owned draft mode (pure), via edit-catalog-handler.js
-  'catalog/menu-structure-rows.js',         // plan 4 GATED (G1): the reviewed rows the bootstrap applies, via form-menu-source.js (pure; no I/O)
   'catalog/mint-opaque.js',                 // S1c: the one-time opaque-minting switch (a constant) + its token, via edit-catalog-handler.js
   'catalog/mirror-keys.js',                 // hotfix 2026-10-26: mirror-rtdb's PURE key encoder (RTDB-unsafe name keys)
   'catalog/mirror-rtdb.js',
@@ -87,6 +86,7 @@ const PORTAL_GRAPH_LOCAL = [
   'catalog/pricing-meta.js',                // B5: the pricing pair's validator (pure; requires nothing), loaded with menu-pricing.js
   'catalog/public-photos.js',              // DISH PHOTOS A2 step 9: the public menu's own legacy-image rule (buildPhotos / assetBaseFor; pure)
   'catalog/publish-edited-handler.js', 'catalog/redeem-source.js',
+  'catalog/renderer-vocabulary.js',         // B12: the shared renderer vocabulary + carry set (pure; the generated contract table is read lazily)
   'catalog/reserved-keys.js',               // S1c: the add-only reserved-key set (pure), via catalog-publish.js
   'catalog/reward-icons.js',                // plan 4 r3 §8.1: the closed reward_icon set, via source-store.js (a frozen list; no I/O)
   'catalog/seed-catalog-core.js', 'catalog/source-store.js',
@@ -106,9 +106,8 @@ const PORTAL_GRAPH_LOCAL = [
   'rewards-redeem-config.js', 'scheduled-orders.js',
   'stats/keyer.js', 'stats/stats-api.js', 'stats/stats-build.js', 'stats/stats-classify.js', 'stats/stats-identity.js', 'stats/stats-index.js',
   'stats/stats-indexing.js', 'stats/stats-job.js', 'stats/stats-store.js', 'stats/stats-time.js',
-  'tools/migrations/2026-10-26-menu-structure.json',   // plan 4 GATED (G1): the reviewed data file those rows come from (data)
 ];
-const PORTAL_GRAPH_NPM = ['firebase-admin', 'firebase-functions', 'node:crypto', 'node:fs', 'node:path'];
+const PORTAL_GRAPH_NPM = ['firebase-admin', 'firebase-functions', 'node:crypto', 'node:path'];   // B12: node:fs left with the order-form reader
 // Never in a portal instance: the order / payment / driver / messaging / fiscal-writer surface and the heavy npm deps.
 const FORBIDDEN_LOCAL = /(^|\/)(whatsapp|pixelpay|driver-|claim-|create-order|createorder|materialize|cancel-|charge|confirm|webhook|rewards-(earn|reserve|redeem-intake|core)|staff-push|sweep-|tracking-|order-)|^factura\/(?!eligibility\.js$)/;
 const FORBIDDEN_NPM = ['googleapis', 'web-push', 'express', 'node-fetch'];

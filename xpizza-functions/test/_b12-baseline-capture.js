@@ -2,7 +2,7 @@
 // ---------------------------------------------------------------------------
 // B12 (PLAN-5f-B12-deformed-builder r1 §3, r4 §1) — THE FOUNDERS' BASELINE CAPTURE.
 //
-//   node tools/b12-baseline-capture.js <functions dir> <out dir>
+//   node test/_b12-baseline-capture.js <functions dir> <out dir>
 //
 // Runs the two form-seeded restaurants through the REAL writers and handlers of the functions tree at <functions dir> and
 // writes every output as its exact serialized text, one file per (restaurant, switch state). Run ONCE against a detached
@@ -208,7 +208,7 @@ if (require.main === module && process.argv[2] === '--one') {
     .catch((e) => { console.error('b12-baseline-capture FAILED:', (e && e.stack) || e); process.exit(1); });
 } else if (require.main === module) {
   const dir = path.resolve(process.argv[2] || ''); const outDir = path.resolve(process.argv[3] || '');
-  if (!process.argv[2] || !process.argv[3] || !fs.existsSync(path.join(dir, 'package.json'))) { console.error('usage: node tools/b12-baseline-capture.js <functions dir> <out dir>'); process.exit(2); }
+  if (!process.argv[2] || !process.argv[3] || !fs.existsSync(path.join(dir, 'package.json'))) { console.error('usage: node test/_b12-baseline-capture.js <functions dir> <out dir>'); process.exit(2); }
   const files = captureAll(dir);
   fs.mkdirSync(outDir, { recursive: true });
   const sums = [];

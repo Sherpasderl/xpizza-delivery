@@ -30,7 +30,7 @@ function publishedTables(rid, { from = null } = {}) {
     assert.ok(['id', 'name'].includes(src.key_mode) && ['qty', 'count_once'].includes(src.extras_model), `🔴 PUBLISHED-TABLES-SOURCE-PAIR ${seedOf}: the real source carries key_mode + extras_model`);
     assert.ok(src.structure && src.structure.weekend_policy && src.structure.weekend_policy.authored === true, `🔴 PUBLISHED-TABLES-SOURCE-POLICY ${seedOf}: the real source states its weekend policy`);
     if (rid !== seedOf) {   // re-homed: minus the badge fields the validator ties to a shipped form (as catalog/pricing-pair-third.test.js)
-      src.restaurant_id = rid; delete src.structure.badges; delete src.structure.badge_priority;
+      src.restaurant_id = rid; src.structure = require('./_formless-names').withCategoryNames(src.structure); delete src.structure.badges; delete src.structure.badge_priority;
       for (const it of src.items) { delete it.tags; if (it.display) { delete it.display.badge; delete it.display.badges; delete it.display.tags; } }
     }
     const { inputs, built } = buildSourceCandidate(rid, src);

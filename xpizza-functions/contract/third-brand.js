@@ -41,6 +41,7 @@ function thirdBrandSource(rid = THIRD) {
   src.structure = { ...src.structure, extra_categories: [], extras_by_category: Object.fromEntries(Object.keys(src.structure.extras_by_category || {}).map((k) => [k, []])),
     exposure: { ...(src.structure.exposure || {}), category_allow: Object.fromEntries(Object.keys((src.structure.exposure || {}).category_allow || {}).map((k) => [k, []])), item_overrides: {} } };
   for (const it of src.items) { if (it.display) delete it.display.identity_id; }
+  src.structure = require('../test/_formless-names').withCategoryNames(src.structure);   // B12: a form-less restaurant names its categories
   src.restaurant_id = rid;   // fix/third-brand-rid-5f: the copy is THIS brand's source (validateSource refuses a foreign restaurant_id on read)
   return { source: src, renamed: map };
 }

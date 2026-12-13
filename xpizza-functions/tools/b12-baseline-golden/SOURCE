@@ -1,5 +1,5 @@
 B12 founders' baseline (PLAN-5f-B12-deformed-builder r1 §3, r4 §1).
-Captured by tools/b12-baseline-capture.js from a DETACHED worktree of the B12 base commit
+Captured by test/_b12-baseline-capture.js (then tools/b12-baseline-capture.js) from a DETACHED worktree of the B12 base commit
 c3d3d28331802649ca55397c5e0199475b76038c (G7a A1 tip on B5 FINAL e14e5ddff), through the real writers and handlers,
 with a fixed clock and a fixed random stream. IMMUTABLE: tools/b12-baseline.guard.test.js refuses any change.
 sha256(SHA256SUMS) = 475f0961c7049c88b1b8fcd4172742ab3d50699604ed61703b222c7aca1092e9

@@ -1036,7 +1036,7 @@
    "kind": "rid",
    "brand": "la_musa",
    "snippet": "la_musa",
-   "count": 4
+   "count": 2
   },
   {
    "file": "xpizza-functions/catalog/form-menu-source.js",
@@ -1050,7 +1050,7 @@
    "kind": "rid-predicate",
    "brand": "*",
    "snippet": "la_musa",
-   "count": 4
+   "count": 2
   },
   {
    "file": "xpizza-functions/catalog/form-menu-source.js",
@@ -2422,6 +2422,20 @@
    "kind": "rid",
    "brand": "la_musa",
    "snippet": "const raw = restaurantid === 'la_musa' ? (item && item.id) : (item && item.name);",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b12-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "it must produce byte-identical {items, structure}: the cutover's // \"provable no-op\" claim rests entirely on these two paths being interchangeable, so the branc",
+   "count": 1
+  },
+  {
+   "file": "xpizza-functions/tools/b12-module-inverse.js",
+   "kind": "rid",
+   "brand": "x_pizza",
+   "snippet": "pin 2 — `key` is the immutable pricing identity; `name` is display data. x_pizza prices by name so // key === name there (guarded by a test); la_musa prices by ",
    "count": 1
   },
   {

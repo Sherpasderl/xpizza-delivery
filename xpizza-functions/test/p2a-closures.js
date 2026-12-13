@@ -23,6 +23,7 @@ const EXPECTED = {
     'brands/brand-store.js',
     'catalog/canonical-json.js',
     'catalog/catalog-binding.js',   // G7a A1: the pure catalog binding (no require, no I/O), via access/membership.js
+    'catalog/catalog-build.js',   // B12: the form-free builder (pure); replaces form-menu-source.js, menu-structure-rows.js and the 2026-10-26 migration data here
     'catalog/catalog-firestore.js',
     'catalog/catalog-integrity.js',
     'catalog/catalog-menu.js',
@@ -35,8 +36,6 @@ const EXPECTED = {
     'catalog/extras-eligibility.js',
     'catalog/extras-exposure.js',
     'catalog/extras-projection.js',
-    'catalog/form-menu-source.js',
-    'catalog/menu-structure-rows.js',
     'catalog/pending-summary.js',
     'catalog/pricing-meta.js',
     'catalog/redeem-source.js',
@@ -76,7 +75,6 @@ const EXPECTED = {
     'schedule/load-schedule.js',
     'scheduled-orders.js',
     'sweep-pending.js',
-    'tools/migrations/2026-10-26-menu-structure.json',
     'tools/order-control-core.js',
   ],
   marketing: [
@@ -97,6 +95,7 @@ const EXPECTED = {
     'brands/brand-store.js',
     'catalog/canonical-json.js',
     'catalog/catalog-binding.js',   // G7a A1: the pure catalog binding (no require, no I/O), via access/membership.js
+    'catalog/catalog-build.js',   // B12: the form-free builder (pure); replaces form-menu-source.js, menu-structure-rows.js and the 2026-10-26 migration data here
     'catalog/catalog-firestore.js',
     'catalog/catalog-integrity.js',
     'catalog/catalog-menu.js',
@@ -109,8 +108,6 @@ const EXPECTED = {
     'catalog/extras-eligibility.js',
     'catalog/extras-exposure.js',
     'catalog/extras-projection.js',
-    'catalog/form-menu-source.js',
-    'catalog/menu-structure-rows.js',
     'catalog/mirror-keys.js',
     'catalog/pending-summary.js',
     'catalog/pricing-meta.js',
@@ -154,7 +151,6 @@ const EXPECTED = {
     'schedule/hours-grammar.js',
     'scheduled-orders.js',
     'sweep-pending.js',
-    'tools/migrations/2026-10-26-menu-structure.json',
     'tools/order-control-core.js',
   ],
   team: [
@@ -172,6 +168,7 @@ const EXPECTED = {
     'catalog/candidate-validate.js',
     'catalog/canonical-json.js',
     'catalog/catalog-binding.js',   // G7a A1: the pure catalog binding (no require, no I/O), via access/membership.js
+    'catalog/catalog-build.js',   // B12: the form-free builder (pure)
     'catalog/catalog-edit.js',
     'catalog/catalog-firestore.js',
     'catalog/catalog-integrity.js',
@@ -238,6 +235,7 @@ const EXPECTED = {
     'catalog/publish-request.js',
     'catalog/redeem-source.js',
     'catalog/renderer-contract.generated.js',
+    'catalog/renderer-vocabulary.js',   // B12
     'catalog/reserved-keys.js',
     'catalog/review-diff.js',
     'catalog/reward-icons.js',
@@ -282,6 +280,7 @@ const EXPECTED = {
     'catalog/candidate-validate.js',
     'catalog/canonical-json.js',
     'catalog/catalog-binding.js',   // G7a A1: the pure catalog binding (no require, no I/O), via access/membership.js
+    'catalog/catalog-build.js',   // B12: the form-free builder (pure)
     'catalog/catalog-edit-auth.js',
     'catalog/catalog-edit.js',
     'catalog/catalog-firestore.js',
@@ -353,6 +352,7 @@ const EXPECTED = {
     'catalog/public-photos.js',
     'catalog/redeem-source.js',
     'catalog/renderer-contract.generated.js',
+    'catalog/renderer-vocabulary.js',   // B12
     'catalog/reserved-keys.js',
     'catalog/reset-draft.js',
     'catalog/review-diff.js',
