@@ -15,6 +15,7 @@
 // THE CAPABILITY TABLE below is the single place the owner's role decisions live (O1–O7, PLAN §0/§3.2). Every endpoint asks
 // can(access, '<operation>'); none compares tiers.
 const F1 = require('../brands/brand-model');
+const { bindCatalog, activationOf } = require('../catalog/catalog-binding');
 
 // columns: owner (member location) · owner_retired · manager («Gerente de sucursal», member location) · manager_menu (a
 // manager whose per-manager setting brand_members/{b}/manager_perms/{uid}.can_edit_menu is on: «Puede editar el menú y los
@@ -143,7 +144,9 @@ async function resolveAccess({ db }, ctx, rid) {
     };
     const caps = capsFor(facts, loc.state);
     const tier = TIER_ORDER.find((t) => facts[t]) || null;
-    return { ok: true, uid, facts, caps, tier, brandId: loc.brandId, state: loc.state };
+    // G7a A1: the ONE trusted result also carries the addressed location, the brand's activation state and the catalog binding
+    // (catalog/catalog-binding.js — pure, from the location resolved above: no added read)
+    return { ok: true, uid, facts, caps, tier, brandId: loc.brandId, state: loc.state, rid, activation: activationOf(loc), catalog: typeof rid === 'string' && rid ? bindCatalog(loc, rid) : null };   // no rid (today: answered from the dispatcher fact alone) ⇒ no catalog, never a refusal
   } catch (_) {
     return deny('unavailable');
   }
