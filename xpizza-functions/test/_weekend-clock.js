@@ -28,10 +28,10 @@ assert.strictEqual(real.hnDayFromMs(MONDAY), 1, 'weekend clock: MONDAY must be a
 const CLOCK_SKEW_MS = 120000;
 const clock = { ms: SATURDAY };
 const calls = [];
-const weekendOnlyViolation = (items, restaurantId, fulfillmentMs, keys) => {
+const weekendOnlyViolation = (items, restaurantId, fulfillmentMs, keys, ...rest) => {   // B5: the tables that priced the request ride through unchanged
   const isNow = Number.isFinite(fulfillmentMs) && Math.abs(fulfillmentMs - Date.now()) <= CLOCK_SKEW_MS;
   const used = isNow ? clock.ms : fulfillmentMs;
-  const out = real.weekendOnlyViolation(items, restaurantId, used, keys);
+  const out = real.weekendOnlyViolation(items, restaurantId, used, keys, ...rest);
   calls.push({ restaurantId, isNow, day: real.hnDayFromMs(used), result: out });
   return out;
 };

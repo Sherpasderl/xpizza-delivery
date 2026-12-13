@@ -55,7 +55,7 @@ const lineFor = (rid, rec, dishId) => {
       const rec = menu.items[0];
       const key = keyOf(rid, rec.display, KM(rid));
       const items = [lineFor(rid, rec, ids.get(key))];
-      const r = await shadowValidateIds(fs, rid, items);
+      const r = await shadowValidateIds(fs, rid, items, { keyMode: KM(rid) });
       assert.strictEqual(r.status, 'ok', `${rid}: the check resolved (${r.status})`);
       assert.ok(r.checked > 0, `${rid}: it checked something`);
       assert.ok(r.resolved > 0, `🔴 ${rid}: it RESOLVED against the registry — this is the liveness proof`);
@@ -73,7 +73,7 @@ const lineFor = (rid, rec, dishId) => {
       const idA = ids.get(ka); const idB = ids.get(kb);
       assert.ok(idA && idB && idA !== idB, `${rid}: premise — two REAL, distinct registry ids`);
       const swapped = [lineFor(rid, a, idB), lineFor(rid, b, idA)];   // exchanged
-      const r = await shadowValidateIds(fs, rid, swapped);
+      const r = await shadowValidateIds(fs, rid, swapped, { keyMode: KM(rid) });
       assert.strictEqual(r.mismatches.length, 2, `🔴 ${rid}: BOTH exchanged lines are caught`);
       assert.ok(r.mismatches.every((m) => m.reason === 'swapped'), `${rid}: …as swapped, not unregistered`);
       assert.strictEqual(r.mismatches[0].registry_id, idA, `${rid}: the report names what the registry actually holds`);
@@ -91,7 +91,7 @@ const lineFor = (rid, rec, dishId) => {
       const line = lineFor(rid, rec, ids.get(dishKey));
       line.extras = [{ ...(rid === 'la_musa' ? { id: ex.display.id, qty: 1 } : { instance: 0 }),
         name: ex.display.name, price: ex.price, extra_id: extraIds.get(extraKey) }];
-      const r = await shadowValidateIds(fs, rid, [line]);
+      const r = await shadowValidateIds(fs, rid, [line], { keyMode: KM(rid) });
       assert.strictEqual(r.checked, 2, `${rid}: the dish AND its nested option are both checked`);
       assert.strictEqual(r.resolved, 2, `🔴 ${rid}: both resolve — the helper's key matches the backfill's on both levels`);
       assert.deepStrictEqual(r.mismatches, [], `${rid}: and neither is a mismatch`);
@@ -101,7 +101,7 @@ const lineFor = (rid, rec, dishId) => {
     // ── 4. AN UNREGISTERED KEY IS A REPORTABLE GAP, NOT A SWAP ────────────────────────────────
     {
       const fake = { display: { id: 'never_seeded_99', name: 'Never Seeded Dish', cat: 'x' }, price: 100 };
-      const r = await shadowValidateIds(fs, rid, [lineFor(rid, fake, 'SOMEIDXXXX')]);
+      const r = await shadowValidateIds(fs, rid, [lineFor(rid, fake, 'SOMEIDXXXX')], { keyMode: KM(rid) });
       assert.strictEqual(r.mismatches.length, 1, `${rid}: the gap is reported`);
       assert.strictEqual(r.mismatches[0].reason, 'unregistered_key',
         `🔴 ${rid}: a key the registry never saw is unregistered_key — NOT swapped, which would send staff hunting a swap that never happened`);
@@ -112,7 +112,7 @@ const lineFor = (rid, rec, dishId) => {
     // ── 5. absent IS SILENT EVEN WITH A LIVE REGISTRY ─────────────────────────────────────────
     {
       const rec = menu.items[0];
-      const r = await shadowValidateIds(fs, rid, [lineFor(rid, rec, null)]);   // no dish_id
+      const r = await shadowValidateIds(fs, rid, [lineFor(rid, rec, null)], { keyMode: KM(rid) });   // no dish_id
       assert.deepStrictEqual({ checked: r.checked, absent: r.absent, mismatches: r.mismatches, status: r.status },
         { checked: 0, absent: 1, mismatches: [], status: 'ok' },
         `🔴 ${rid}: an id-less line is counted absent and reported nowhere — D1 serves id-less by design`);
@@ -131,7 +131,7 @@ const lineFor = (rid, rec, dishId) => {
     const ids = await lookupByLegacyKeys(fs, { rid: 'la_musa', kind: 'dish', legacyKeys: keys.dish });
     const rec = menu.items[0]; const key = keyOf('la_musa', rec.display, KM('la_musa'));
     assert.strictEqual(ids.get(key), key, 'premise — the slug IS the canonical id on la_musa');
-    const r = await shadowValidateIds(fs, 'la_musa', [lineFor('la_musa', rec, key)]);
+    const r = await shadowValidateIds(fs, 'la_musa', [lineFor('la_musa', rec, key)], { keyMode: KM('la_musa') });
     assert.deepStrictEqual(r.mismatches, [], '🔴 the grandfathered claim classifies ok, not spuriously mismatched');
     assert.strictEqual(r.resolved, 1, '…and it really resolved');
     ok('la_musa\'s slug==id claim is ok, not a false mismatch');

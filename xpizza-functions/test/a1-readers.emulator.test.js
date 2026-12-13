@@ -104,13 +104,18 @@ function resolveBaseId(fromFile, id) {
   return BASE_FILES.includes(f) ? f : null;
 }
 // B5: the BASE revision predates the key mode as an argument — the mode was the restaurant's own, in code, and commit B deleted that
-// default. The BASE files' calls into these three CURRENT modules are given the mode the old rule gave the restaurant: the one its
+// default. The BASE files' calls into these five CURRENT modules are given the mode the old rule gave the restaurant: the one its
 // ACTIVE VERSION states (BASE_MODE, recorded from the real reader when each restaurant is seeded). A mode the caller hands in wins.
 const BASE_MODE = {};
 const B5_SHIMS = {
   'catalog/menu-gates.js': (cur, km) => ({ ...cur, absentFromMenu: (items, rid, known, keyMode) => cur.absentFromMenu(items, rid, known, km(rid, keyMode)) }),
   'availability-gate.js': (cur, km) => ({ ...cur, checkItemAvailability: (db, items, rid, keyMode) => cur.checkItemAvailability(db, items, rid, km(rid, keyMode)) }),
   'quote-token.js': (cur, km) => ({ ...cur, normalizeCartForFingerprint: (items, rid, keyMode) => cur.normalizeCartForFingerprint(items, rid, km(rid, keyMode)) }),
+  'catalog/group-intake.js': (cur, km) => ({ ...cur, groupIssues: (a) => cur.groupIssues({ ...a, keyMode: km(a.restaurantId, a.keyMode) }) }),
+  // the weekend verdict: the BASE handlers hand in this request's gate read (a Set) and expect the old answer — the offending dish's
+  // name, or null. The current rule answers { violation } for that same Set; a read that knows nothing has no BASE equivalent here
+  // (the old code rule is deleted), so it fails the premise instead of being guessed.
+  'menu-pricing.js': (cur, km) => ({ ...cur, weekendOnlyViolation: (items, rid, ms, known) => { assert.ok(known instanceof Set, 'premise: the BASE handler\'s gate read knew the weekend keys'); return cur.weekendOnlyViolation(items, rid, ms, known, cur.attachTablesKeyMode({}, km(rid))).violation; } }),   // the keys are read in the restaurant's own mode (BASE_MODE)
 };
 const b5Shims = {};
 function b5Shim(fromFile, id) {

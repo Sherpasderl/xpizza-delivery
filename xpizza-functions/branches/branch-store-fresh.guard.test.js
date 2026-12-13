@@ -21,7 +21,10 @@ const READERS = ['val', 'branchNameTaken', 'CLAIMS.seeded', 'CLAIMS.ownsClaim', 
 const LOCK = ['fresh', 'guard', 'fail', 'finish'];
 const WRITERS = ['txn', 'removeOwned', 'removeIfSame', 'CLAIMS.releaseClaim', 'db.ref'];
 const CLOSURES = ['claim', 'undoCreate', 'refuse'];
-const KNOWN = new Set([...READERS, ...LOCK, ...WRITERS, ...CLOSURES]);
+// B5: the pricing admission (admitOnce, defined above STEPS) is the one helper a step awaits that writes outside STEPS; its own
+// body is held to the same rule below (ADMIT-ONCE-FRESH), so naming it here hides nothing
+const HELPERS = ['admitOnce'];
+const KNOWN = new Set([...READERS, ...LOCK, ...WRITERS, ...CLOSURES, ...HELPERS]);
 
 const isCode = (l) => l.trim() !== '' && !l.trim().startsWith('//');
 // THE CHECK, as a function, so the probes below exercise this code
@@ -49,6 +52,28 @@ assert.ok(writes >= 30, `🔴 FRESH-BEFORE-EVERY-WRITE: the scan saw only ${writ
 assert.ok(src.includes('const fresh = async (db, op, callId, clk, step, plan) => (await renew(db, op, callId, clk, step, plan)) && inTime(op, clk);'), '🔴 FRESH-IS-RENEW-AND-DEADLINE: fresh is no longer the renewal plus the deadline check');
 assert.ok(src.includes('const inTime = (op, clk) => clk() <= op.lease.until - MARGIN_MS;'), '🔴 FRESH-IS-RENEW-AND-DEADLINE: the deadline is no longer lease.until − MARGIN_MS on the holder\'s clock');
 console.log(`  ✓ 1 every write of every op step (${writes}) is made right after fresh(); every awaited call is classified`);
+
+// B5 ADMIT-ONCE-FRESH: admitOnce's body — its one effect (PRICING_ADMIT.admit) sits on the line right after fresh(), its plan write IS a
+// fresh() call, and it awaits nothing else but fail()
+function admitUnguarded(text) {
+  const a = text.indexOf('async function admitOnce(db, op, callId, clk) {'); const b = a < 0 ? -1 : text.indexOf('\n}\n', a);
+  if (a < 0 || b < 0) return ['admitOnce was not found'];
+  const lines = text.slice(a, b).split('\n'); const out = [];
+  for (let i = 1; i < lines.length; i += 1) {
+    const l = lines[i]; if (!isCode(l)) continue;
+    for (const m of l.matchAll(/await ([A-Za-z_.]+)\(/g)) if (!['fresh', 'PRICING_ADMIT.admit'].includes(m[1])) out.push(`unclassified awaited call ${m[1]}(): ${l.trim().slice(0, 90)}`);
+    if (/\brenew\(/.test(l)) out.push(`a bare renew: ${l.trim().slice(0, 90)}`);
+    if (!/PRICING_ADMIT\.admit\(/.test(l) && !WRITES.some((w) => w.test(l))) continue;
+    let j = i - 1; while (j >= 0 && !isCode(lines[j])) j -= 1;
+    if (!(j >= 0 && FRESH.test(lines[j]))) out.push(`write with no fresh() on the line before: ${l.trim().slice(0, 90)}`);
+  }
+  if (!lines.some((l) => /PRICING_ADMIT\.admit\(/.test(l))) out.push('the admission write was not found');
+  return out;
+}
+assert.deepStrictEqual(admitUnguarded(src), [], '🔴 ADMIT-ONCE-FRESH: the pricing admission writes without the deadline check right before it');
+assert.ok(/write with no fresh/.test(admitUnguarded(src.replace("  if (!(await fresh(db, op, callId, clk))) return LOST;\n  if (!(await PRICING_ADMIT", "  if (!(await PRICING_ADMIT")).join('\n')), '🔴 ADMIT-ONCE-FRESH: the scan misses an admission with its fresh() removed');
+assert.ok(/a bare renew/.test(admitUnguarded(src.replace("if (!(await fresh(db, op, callId, clk, null, { ...plan, admit: 'done' }))) return LOST;", "if (!(await renew(db, op, callId, clk, null, { ...plan, admit: 'done' }))) return LOST;")).join('\n')), '🔴 ADMIT-ONCE-FRESH: the scan misses a bare renew');
+console.log('  ✓ 1b admitOnce (B5): the admission is made right after fresh(), its plan write is a fresh() call, no bare renew');
 
 // probes: the check sees each way around it
 const wrap = (body) => `const STEPS = {\n  async x(db, op, callId, clk) {\n${body}\n  },\n};\n// ── public writers\n`;

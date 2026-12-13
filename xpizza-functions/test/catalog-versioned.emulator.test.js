@@ -263,12 +263,18 @@ const buildReader = (codeMap = null) => {
   {
     await publishAt('failsafe_shop', mkVersion({ A: 10 }));
     const active = await getActiveVersionId(db, 'failsafe_shop');
+    // B5: what a warm instance remembers is what it last SERVED — the tables with the pair and the policy the version states. Read here
+    // from the whole version by the real reader (before the tear), so the last-good below carries exactly what production's would.
+    const MPm = require('../menu-pricing');
+    const served = await createPricingResolver({ reader: createCatalogReader({ getRestaurantDocs: (rid) => getRestaurantDocs(db, rid), getActiveVersionId: (rid) => getActiveVersionId(db, rid) }), alarm: () => {}, ladder: { recordActive() {}, recordGood() {}, snapshotFor: async () => { throw new Error('premise: the whole version is served live'); } } }).getPricingTables('failsafe_shop');
+    const lastGood = { source: 'last_good', menu: { A: 10 }, extras: {}, keyMode: MPm.keyModeOfTables(served), meta: MPm.pricingMetaOfTables(served) };
+    assert.ok(lastGood.keyMode && lastGood.meta && lastGood.meta.extras_model, 'premise: the served tables state their pair');
     const vitems = await versionsCol('failsafe_shop').doc(active).collection('menu_items').get();
     await vitems.docs[0].ref.delete();                                     // torn read on the ACTIVE version
 
     // (a) WARM: the ladder holds a last-good from an earlier successful serve → it keeps serving.
     const warmAlarms = [];
-    const warmLadder = { recordActive() {}, recordGood() {}, snapshotFor: async () => ({ source: 'last_good', menu: { A: 10 }, extras: {} }) };
+    const warmLadder = { recordActive() {}, recordGood() {}, snapshotFor: async () => lastGood };
     const warm = createPricingResolver({
       reader: createCatalogReader({ getRestaurantDocs: (rid) => getRestaurantDocs(db, rid), getActiveVersionId: (rid) => getActiveVersionId(db, rid) }),
       alarm: (k, d) => warmAlarms.push([k, d]), ladder: warmLadder,
@@ -502,10 +508,13 @@ const buildReader = (codeMap = null) => {
     // MIRROR — written after the flip, AWAITED (publish does not resolve until acked), self-describing.
     const rid = 'mirror_shop';
     const mirror = mkMirror();
-    const res = await publishAt(rid, mkVersion({ A: 7 }), { mirror: mirror.fn });
+    const vin = mkVersion({ A: 7 });
+    const res = await publishAt(rid, vin, { mirror: mirror.fn });
     assert.strictEqual(mirror.writes.length, 1, 'the mirror was written exactly once');
     // S1d (PLAN r6 §2.5): the dish LABELS travel beside the tables in the mirror payload ({key: display.name}; mkVersion names A «A»)
-    assert.deepStrictEqual(mirror.writes[0], { rid, version: res.versionId, seq: 1, menu: { A: 7 }, extras: {}, labels: { A: 'A' } },
+    // B5: + the pair the version states and the weekend policy DERIVED from its structure (mkVersion authors none ⇒ { authored: true, keys: [] })
+    assert.ok(vin.key_mode && vin.extras_model, 'premise: the synthetic version states its pair');
+    assert.deepStrictEqual(mirror.writes[0], { rid, version: res.versionId, seq: 1, menu: { A: 7 }, extras: {}, labels: { A: 'A' }, keyMode: vin.key_mode, extrasModel: vin.extras_model, weekendPolicy: { authored: true, keys: [] } },
       'the mirror payload is fully self-describing — version witness AND ordinal (and S1d labels), so a reader needs no Firestore');
     assert.strictEqual(res.mirrored, true, 'publish reports the mirror acked');
     ok('1b mirror: written once, awaited, self-describing (carries its own version witness)');

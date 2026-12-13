@@ -61,7 +61,7 @@ const INJECT = {
   throws: { 'xpizza-functions/ledger/alloc-lines.js': (ex) => { ex.pricedLinesOf = () => { throw new Error('s8bl-parity: injected pricer failure'); }; return ex; } },
   label_missing: { 'xpizza-functions/ledger/alloc-lines.js': (ex, load) => {
     const MP = load('xpizza-functions/menu-pricing.js'); const real = ex.pricedLinesOf;
-    ex.pricedLinesOf = (items, rid, tables, red) => real(items, rid, MP.attachTablesLabels(MP.attachTablesKeyMode({ restaurantId: rid, menu: tables.menu, extras: tables.extras }, MP.keyModeOfTables(tables)), {}), red);
+    ex.pricedLinesOf = (items, rid, tables, red) => real(items, rid, MP.attachTablesLabels(MP.attachTablesPricingMeta(MP.attachTablesKeyMode({ restaurantId: rid, menu: tables.menu, extras: tables.extras }, MP.keyModeOfTables(tables)), MP.pricingMetaOfTables(tables)), {}), red);
     return ex;
   } },
 };

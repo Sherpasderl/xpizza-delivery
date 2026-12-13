@@ -57591,8 +57591,8 @@
   "slice": "b5-pricing-pair",
   "label": "a brand activation runs without the admit",
   "file": "branches/branch-store.js",
-  "from": "    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n    if (!(await renew(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write",
-  "to": "    if (!(await renew(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write",
+  "from": "    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n    if (!(await fresh(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write",
+  "to": "    if (!(await fresh(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write",
   "command": [
    "node",
    "branches/pricing-admit.test.js",
@@ -57607,8 +57607,8 @@
   "slice": "b5-pricing-pair",
   "label": "the floor is stamped AFTER the first effect write",
   "file": "branches/branch-store.js",
-  "from": "    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n    if (plan.membership_to === 'member') {\n      const b = await txn(db, `brands/${brandId}`, (cur, stop) => {\n        const st = isObj(cur) && isObj(cur.locations) ? cur.locations[rid] : undefined;\n        if (st === 'member') return undefined;\n        if (st !== 'staged') return stop('membership_conflict');\n        const next = { ...cur, locations: { ...cur.locations, [rid]: 'member' }, projection_gen: (cur.projection_gen || 0) + 1 };\n        return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');\n      });\n      if (b.stop) return fail(db, op, callId, b.stop);\n      if (!(await renew(db, op, callId, clk, 'member'))) return LOST;\n    }\n",
-  "to": "    if (plan.membership_to === 'member') {\n      const b = await txn(db, `brands/${brandId}`, (cur, stop) => {\n        const st = isObj(cur) && isObj(cur.locations) ? cur.locations[rid] : undefined;\n        if (st === 'member') return undefined;\n        if (st !== 'staged') return stop('membership_conflict');\n        const next = { ...cur, locations: { ...cur.locations, [rid]: 'member' }, projection_gen: (cur.projection_gen || 0) + 1 };\n        return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');\n      });\n      if (b.stop) return fail(db, op, callId, b.stop);\n      if (!(await renew(db, op, callId, clk, 'member'))) return LOST;\n    }\n    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n",
+  "from": "    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n    if (plan.membership_to === 'member') {\n      if (!(await fresh(db, op, callId, clk))) return LOST;\n      const b = await txn(db, `brands/${brandId}`, (cur, stop) => {\n        const st = isObj(cur) && isObj(cur.locations) ? cur.locations[rid] : undefined;\n        if (st === 'member') return undefined;\n        if (st !== 'staged') return stop('membership_conflict');\n        const next = { ...cur, locations: { ...cur.locations, [rid]: 'member' }, projection_gen: (cur.projection_gen || 0) + 1 };\n        return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');\n      });\n      if (b.stop) return fail(db, op, callId, b.stop);\n      if (!(await fresh(db, op, callId, clk, 'member'))) return LOST;\n    }\n",
+  "to": "    if (plan.membership_to === 'member') {\n      if (!(await fresh(db, op, callId, clk))) return LOST;\n      const b = await txn(db, `brands/${brandId}`, (cur, stop) => {\n        const st = isObj(cur) && isObj(cur.locations) ? cur.locations[rid] : undefined;\n        if (st === 'member') return undefined;\n        if (st !== 'staged') return stop('membership_conflict');\n        const next = { ...cur, locations: { ...cur.locations, [rid]: 'member' }, projection_gen: (cur.projection_gen || 0) + 1 };\n        return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');\n      });\n      if (b.stop) return fail(db, op, callId, b.stop);\n      if (!(await fresh(db, op, callId, clk, 'member'))) return LOST;\n    }\n    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n",
   "command": [
    "node",
    "branches/pricing-admit.test.js",
@@ -57623,8 +57623,8 @@
   "slice": "b5-pricing-pair",
   "label": "a RESUMED op with a saved plan skips the admit",
   "file": "branches/branch-store.js",
-  "from": "      if (!(await renew(db, op, callId, clk, 'planned', plan))) return LOST;\n    }\n    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n",
-  "to": "      if (!(await renew(db, op, callId, clk, 'planned', plan))) return LOST;\n    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }\n    }\n",
+  "from": "      if (!(await fresh(db, op, callId, clk, 'planned', plan))) return LOST;\n    }\n    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n",
+  "to": "      if (!(await fresh(db, op, callId, clk, 'planned', plan))) return LOST;\n    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }\n    }\n",
   "command": [
    "node",
    "branches/pricing-admit.test.js",
@@ -57655,7 +57655,7 @@
   "slice": "b5-pricing-pair",
   "label": "the admission is not recorded on the op before its effects",
   "file": "branches/branch-store.js",
-  "from": "  if (!(await renew(db, op, callId, clk, null, { ...plan, admit: 'done' }))) return LOST;\n  return null;",
+  "from": "  if (!(await fresh(db, op, callId, clk, null, { ...plan, admit: 'done' }))) return LOST;\n  return null;",
   "to": "  return null;",
   "command": [
    "node",

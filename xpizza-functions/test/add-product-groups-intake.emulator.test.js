@@ -127,7 +127,7 @@ async function wipe() {
       const before = WC.calls.length;
       const r = await send('x_pizza', oid, method, [line('x_pizza', G.x_pizza.launcher, 624)]);
       assert.deepStrictEqual([r.status, r.json && r.json.error, r.json && r.json.item], [400, 'weekend_only', G.x_pizza.launcher], `🔴 ${method} on a Monday: weekend_only — ${r.text.slice(0, 160)}`);
-      assert.ok(WC.calls.slice(before).some((c) => c.restaurantId === 'x_pizza' && c.isNow && c.day === 1 && c.result === G.x_pizza.launcher), `${method}: the REAL rule ran on the handler's "now", read as Monday`);
+      assert.ok(WC.calls.slice(before).some((c) => c.restaurantId === 'x_pizza' && c.isNow && c.day === 1 && c.result && c.result.violation === G.x_pizza.launcher), `${method}: the REAL rule ran on the handler's "now", read as Monday`);
       assert.strictEqual(await order(oid), null, `${method}: nothing written`);
     }
     const lm = await send('la_musa', 'apg_wk_lm', 'cash', [line('la_musa', G.la_musa.launcher, 414)]);

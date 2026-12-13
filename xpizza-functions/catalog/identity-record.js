@@ -32,7 +32,9 @@ const SCHEMA_V = 1;
 const MAX_RECORDS = 8;
 // §3b — the record bound: 4 × the larger of the two live restaurants' records, in UTF-8 bytes of the serialized RTDB
 // value. Measured and pinned in identity-record.test.js (the measurement is reproduced there from the real writers).
-const RECORD_BOUND_BYTES = 91900;   // = EXACTLY 4 × 22975 (la_musa certified, the larger) — re-measured 2026-12-08 for B5: the structure states weekend_policy { authored: true }, +39 bytes per record (was 4 × 22936, 2026-11-01, PLAN 4's reward_icon / badge_priority; 4 × 21787, 2026-10-06; advisor amendment: fixture-derived, no rounding)
+// B5 (2026-12-08): re-measured — the structure states weekend_policy { authored: true }, +39 bytes per record: 4 × 22975 = 91900
+// (was 4 × 22936 = 91744). The dated note after the dash on the next line is the re-measure BEFORE this one, kept as it was written.
+const RECORD_BOUND_BYTES = 91900;   // = EXACTLY 4 × 22975 (la_musa certified, the larger) — re-measured 2026-11-01 for PLAN 4's reward_icon / badge_priority (was 4 × 21787, 2026-10-06; advisor amendment: fixture-derived, no rounding)
 const NODE_OVERHEAD_BYTES = 4096;   // head + 8 seen entries + keys
 const NODE_CAP_BYTES = MAX_RECORDS * RECORD_BOUND_BYTES + NODE_OVERHEAD_BYTES;
 

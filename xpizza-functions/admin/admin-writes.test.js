@@ -902,6 +902,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     await owner(w.db, 'tb_alfa', 'ownerAA');
     await w.db.ref(`restaurants/${rid}/handhelds/h1`).set({ kind: 'handheld', last_seen: T });
     await w.db.ref('menus/tb_alfa').set({ published: true });
+    await require('../test/_pricing-live').live(w.db);   // B5: after the pricing migration — the activation flag is set (the real writer)
     must(await S.activateBrand(w.db, { brandId: 'tb_alfa', open: [rid], now: ++T, clock: () => T, readers: portalReaders(w.db, 'tb_alfa') }), 'activate');
     assert.strictEqual(await require('../portal/projection-publish').publishAfterCommit({ db: w.db, now: () => T }, 'tb_alfa', rid), 'published', 'setup — the activation is projected (the CLI\'s publish step)');
     const v = w.db.get(`restaurants/${rid}/identity/version`);
@@ -1703,7 +1704,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
   await cell('DEADLINE-EVERY-OP: the deadline check stands before EVERY write of EVERY op kind (owner 2026-12-07, Codex #712) — the real writer of each kind, run once per write it makes (lease renewals and data writes alike) with its clock passing the margin right after it: it is refused (lease_lost) with NOTHING written from that instant on, or it had already renewed and ends exactly as an undisturbed run; no write of any kind ever commits past the margin', async (L) => {
     const PATHS = ['brands', 'restaurants', 'branch_op_ids', 'rid_reservations', 'id_claims', 'admin_ops', 'dispatcher_alerts'];
     const snapOf = (db) => JSON.stringify(PATHS.map((x) => db.get(x)));
-    const ready = async (db, brandId, rid) => { await owner(db, brandId, 'ownerDK'); await db.ref(`restaurants/${rid}/handhelds/h1`).set({ kind: 'handheld', last_seen: T }); await db.ref(`menus/${brandId}`).set({ published: true }); };
+    const ready = async (db, brandId, rid) => { await owner(db, brandId, 'ownerDK'); await db.ref(`restaurants/${rid}/handhelds/h1`).set({ kind: 'handheld', last_seen: T }); await db.ref(`menus/${brandId}`).set({ published: true }); await require('../test/_pricing-live').live(db); };   // B5: the activation flag is set (the real writer)
     const on = async (db, brandId) => { const rid = await firstStaged(db, brandId, 'Marca'); await ready(db, brandId, rid); must(await S.activateBrand(db, { brandId, open: [rid], now: ++T, clock: () => T, readers: portalReaders(db, brandId) }), 'setup — on'); return rid; };
     const B = 'tb_dk';
     // each: a fresh world prepared by the real writers, and the ONE call under test (its clock injected)
