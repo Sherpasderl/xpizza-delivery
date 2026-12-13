@@ -872,18 +872,21 @@ function heroGroundFailures(cssText) {
   const light = s.match(themes.light)[1];
   const tok = (name) => { const m = light.match(new RegExp(`--${name}\\s*:\\s*([^;]+);`)); return m ? m[1].trim() : null; };
   const rgbaA = (v) => { const m = /^rgba\(255,255,255,(\.\d+|0?\.\d+|1)\)$/.exec(String(v).replace(/\s+/g, '')); return m ? Number(m[1]) : null; };
-  const ink = tok('vh-ink'), a2 = rgbaA(tok('vh-ink-2')), ag = rgbaA(tok('vh-glass-2'));
-  if (!/^#[0-9A-Fa-f]{6}$/.test(String(ink)) || a2 === null || ag === null) return { bad: [...bad, 'the hero ink / glass tokens are not in the modelled form'], heroRules };
+  // the off line's glass may be any rgba tint (SBS 12-13, owner-approved: a light DARK tint, since a whiter glass lowers white text's contrast)
+  const rgbaOf = (v) => { const m = /^rgba\((\d{1,3}),(\d{1,3}),(\d{1,3}),(\.\d+|0?\.\d+|1)\)$/.exec(String(v).replace(/\s+/g, '')); return m ? { c: [+m[1], +m[2], +m[3]], a: Number(m[4]) } : null; };
+  const ink = tok('vh-ink'), a2 = rgbaA(tok('vh-ink-2')), gl = rgbaOf(tok('vh-glass-2'));
+  if (!/^#[0-9A-Fa-f]{6}$/.test(String(ink)) || a2 === null || gl === null) return { bad: [...bad, 'the hero ink / glass tokens are not in the modelled form'], heroRules };
   const hexOf = (c) => `#${c.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('')}`;
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const over = (a, bg) => hexOf(rgb('#FFFFFF').map((w, i) => a * w + (1 - a) * rgb(bg)[i]));
+  const overGlass = (bg) => hexOf(gl.c.map((g, i) => gl.a * g + (1 - gl.a) * rgb(bg)[i]));
   for (const [th, re] of Object.entries(themes)) {
     const m = s.match(re); const g = m && m[1].match(/--vh-grad\s*:\s*linear-gradient\(([^;]+)\);/);
     if (!g) { bad.push(`${th}: --vh-grad missing`); continue; }
     const stops = [...g[1].matchAll(/#[0-9A-Fa-f]{6}/g)].map((x) => x[0]);
     if (stops.length < 2) { bad.push(`${th}: --vh-grad has no stops`); continue; }
     for (const st of stops) {
-      const p = contrast(over(a2, st), st), o = contrast(ink, over(ag, st)), big = contrast(ink, st);
+      const p = contrast(over(a2, st), st), o = contrast(ink, overGlass(st)), big = contrast(ink, st);
       if (!(p >= 4.5)) bad.push(`${th}: paragraph on ${st} = ${p.toFixed(3)}:1`);
       if (!(o >= 4.5)) bad.push(`${th}: off line on ${st} = ${o.toFixed(3)}:1`);
       if (!(big >= 3)) bad.push(`${th}: large text on ${st} = ${big.toFixed(3)}:1`);
@@ -898,6 +901,6 @@ test('AA HERO GROUND: the Anuncio hero\'s paragraph and «off» line clear 4.5:1
 });
 test('AA HERO GROUND catches what it exists for (fixtures)', () => {
   assert.ok(heroGroundFailures(css.replace(/#0B6B66 46%,#5A3DD0/, '#0E8C86 46%,#5A3DD0')).bad.some((b) => /^light: paragraph on #0E8C86/.test(b)), 'the v5 teal stop (before the fix) fails');
-  assert.ok(heroGroundFailures(css.replace('--vh-glass-2:rgba(255,255,255,.12)', '--vh-glass-2:rgba(255,255,255,.40)')).bad.some((b) => /off line/.test(b)), 'a whiter off-line glass fails');
+  assert.ok(heroGroundFailures(css.replace('--vh-glass-2:rgba(8,24,38,.10)', '--vh-glass-2:rgba(255,255,255,.40)')).bad.some((b) => /off line/.test(b)), 'a whiter off-line glass fails');
   assert.ok(heroGroundFailures(css.replace('.mk5a-vh p{', '.mk5a-vh p{color:var(--mute);')).bad.some((b) => /paints --mute/.test(b)), 'an exempt hero rule painting a non-hero token fails');
 });

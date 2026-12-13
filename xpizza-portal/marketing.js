@@ -15,7 +15,7 @@ import { el, svg, button, topBlock, errBox, skeleton, OFFLINE } from './ops-dom.
 import * as ML from './marketing-logic.js';
 import { openBuilder, openEditor, openRepeater, closeBuilder, builderOpen } from './marketing-builder.js';
 import { mountDetail, unmountDetail, refreshDetail } from './marketing-detail.js';
-import { openAnuncio, closeAnuncio, openCancel, closeCancel, anuncioRows, anuncioSection, anuncioHero, anuncioDetail } from './marketing-anuncio.js';
+import { openAnuncio, closeAnuncio, openCancel, closeCancel, anuncioRows, anuncioSection, anuncioHero, anuncioDetail, anuncioOnFrom } from './marketing-anuncio.js';
 
 // ── what v5 draws that this build does NOT (advisor 11-14) ─────────────────────────────────────────────────────────────────────
 export const SOURCE_GATE = Object.freeze([
@@ -226,10 +226,9 @@ function homeTab() {
     ML.ESTADOS.map((e) => ({ value: e, word: ESTADO_WORD[e], count: counts[e], selected: S.filter.estado === e })),
     (v) => { S.filter.estado = v; render(); }, { on: S.filter.estado !== 'all' }));
   bar.append(filt);
-  out.push(bar);
+  if (S.offers.length) out.push(bar);   // the filters are the offers' (D6: an Anuncio-only list draws none)
   if (S.notice) out.push(noticeEl());
-  const sect = el('div', 'mk5-sect'); sect.append(el('h2', null, 'Ofertas'));
-  out.push(sect, list(ML.byEstado(S.offers, S.filter.estado)));
+  if (S.offers.length) { const sect = el('div', 'mk5-sect'); sect.append(el('h2', null, 'Ofertas')); out.push(sect, list(ML.byEstado(S.offers, S.filter.estado))); }
   if (ANUNCIO_DRAWN) { const a = anuncioSection(adListCtx()); if (a) out.push(a); if (S.ahost) out.push(S.ahost); }
   return out;
 }
@@ -334,13 +333,14 @@ function emptyState() {
 // ── the Anuncio (marketing-anuncio.js; reached ONLY when ANUNCIO_DRAWN) ───────────────────────────────────────────────────────
 const filterRid = () => (S.filter.rid === 'all' ? null : S.filter.rid);   // the branch filter's rid, or null for «Todas» (ONE scope test)
 const adRows = () => (S.reads ? anuncioRows(S.reads.filter((r) => r.rid).map((r) => ({ rid: r.rid, body: r.body })), S.branches, clock.now()) : []);
+const adOn = () => !S.off && !!S.reads && anuncioOnFrom(S.reads.filter((r) => r.rid).map((r) => ({ rid: r.rid, body: r.body })));   // the Anuncio switch (D6c)
 const adCtx = () => ({ ...builderCtx(), scopeRid: filterRid() });
 function adBook() { closeCancel(); openAnuncio(S.host, adCtx()); }
 function adCancel(x) { if (!S.ahost) return; const c = builderCtx(); openCancel(S.ahost, x, { token, toast, now: c.now, onWrite: c.onWrite, onDone: () => { S.adetail = null; load(); } }); }
-const adListCtx = () => ({ rows: adRows(), on: !S.off, canEdit: can('marketing.edit'), openMenu: S.aopen,
+const adListCtx = () => ({ rows: adRows(), on: adOn(), canEdit: can('marketing.edit'), openMenu: S.aopen,
   onMenu: (id) => { S.aopen = id; S.menu = null; render(); }, onView: (x) => { S.adetail = x.id; S.aopen = null; render(); }, onCancel: adCancel, onBook: adBook });
-const adHeroCtx = () => ({ on: !S.off, brandName: S.brandName || '', canEdit: can('marketing.edit'), onBook: adBook });
-const adDetailCtx = (x) => ({ row: x, on: !S.off, canEdit: can('marketing.edit'), onBack: () => { S.adetail = null; render(); }, onBook: adBook, onCancel: adCancel });
+const adHeroCtx = () => ({ on: adOn(), brandName: S.brandName || '', canEdit: can('marketing.edit'), onBook: adBook });
+const adDetailCtx = (x) => ({ row: x, on: adOn(), canEdit: can('marketing.edit'), onBack: () => { S.adetail = null; render(); }, onBook: adBook, onCancel: adCancel });
 
 // ── the builder (marketing-builder.js, O2) ───────────────────────────────────────────────────────────────────────────────────
 function builderCtx() {

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { DIR } from './marketing-harness.mjs';
-import { OWNER, OTHER, T0, W1, W2, RID, freeWorld, world, wire } from './anuncio-real-world.mjs';
+import { OWNER, OTHER, T0, W1, W2, RID, freeWorld, world, wire, rq } from './anuncio-real-world.mjs';
 import * as AL from './anuncio-logic.js';
 
 const { JSDOM } = createRequire(join(DIR, '..', 'xpizza-functions', 'package.json'))('jsdom');
@@ -85,7 +85,7 @@ test('[REAL] D5 · the paid week: «Pagar esta semana» ⇒ the sheet draws the 
   assert.equal(rowVal(host, 'week'), `${norm(AL.weekRange(W1))} · libre`);
   const fine = [...host.querySelectorAll('.mk5b-foot .mk5b-fine')].map(text);
   assert.equal(fine[0], 'Se descuenta de tu liquidación de esa semana. L 450, ISV incluido.');
-  assert.match(fine[1], /^Podés cancelar sin costo hasta el (lun|mar|mié|jue|vie|sáb|dom) \d+ [a-z]{3} a las \d\d:\d\d\. Al reservar, aceptás las condiciones de marketing de Sherpa\.$/);
+  assert.match(fine[1], /^Podés cancelar sin costo hasta el (lun|mar|mié|jue|vie|sáb|dom) \d+ [a-z]{3} a las \d\d:\d\d\.$/);
   click(goBtn(host));
   assert.equal(text(sheet(host).querySelector('.mk5r-ms')), 'Revisá antes de confirmar. Esto es lo único que se cobra.');
   assert.equal(text(sheet(host).querySelector('.mk5a-big')), 'L 450ISV incluido · se descuenta de tu liquidación de esa semana');
@@ -243,4 +243,95 @@ test('D6c + rec 5 · the hero: on ⇒ «Anunciá tu restaurante»; off ⇒ copy 
   const off = MA.anuncioHero({ on: false, brandName: 'TB', canEdit: true, onBook() {} });
   assert.equal(off.querySelector('.mk5a-vhbtn'), null);
   assert.equal(text(off.querySelector('.mk5a-vhoff')), 'Por ahora no se pueden reservar anuncios. Cuando vuelvan, vas a poder reservar desde acá.');
+});
+
+// SBS slot B 12-13 (D6c): the Anuncio's on/off is the server's switches.anuncio_enabled, NEVER the offers switch — with offers ON and the
+// Anuncio OFF the real view must draw the hero's off line (the wiring had passed the offers switch, so D6c could not appear)
+test('[REAL] D6c wiring · anuncioOnFrom reads switches.anuncio_enabled from the real getMarketing replies; marketing.js passes it (never the offers switch) to the list, the hero and the detail', async () => {
+  const CFG = rq('./test/_anuncio-world').CFG;
+  const body = async (on) => {
+    const db = await world({ on });
+    db.set('platform_config/pending_sweep_exit', { at: 1, by: 'op' });   // the offers switch's go-live marker (marketing/config.js)
+    const w = await CFG.writeMarketingConfig(db, { expected: 1, config: { offers_enabled: true, anuncio_enabled: on, collections_enabled: false, anuncio_price_cents: 45000, thresholds: { rating_min: 4.5, min_ratings: 10 } }, actor: 'cli:op', now: 2 });
+    assert.equal(w.ok, true, `premise: the config writer ${JSON.stringify(w)}`);
+    const r = await wire(db).marketing();
+    assert.equal(r.status, 200, 'premise: getMarketing answers');
+    assert.equal(r.body.switches.offers_enabled, true, 'premise: offers ON');
+    return r.body;
+  };
+  const on = await body(true); const off = await body(false);
+  assert.equal(MA.anuncioOnFrom([{ rid: RID, body: on }]), true);
+  assert.equal(MA.anuncioOnFrom([{ rid: RID, body: off }]), false, '🔴 offers ON + Anuncio OFF ⇒ the Anuncio is off');
+  assert.equal(MA.anuncioOnFrom([{ rid: RID, body: null }, { rid: 'tb_centro', body: on }]), true, 'a readable reply decides');
+  assert.equal(MA.anuncioOnFrom([]), false, 'nothing read ⇒ never «on»');
+  const src = (await import('node:fs')).readFileSync(join(DIR, 'marketing.js'), 'utf8');
+  for (const ctx of ['adListCtx', 'adHeroCtx', 'adDetailCtx']) {
+    const line = src.split('\n').find((l) => l.startsWith(`const ${ctx} = `));
+    assert.ok(line && /\bon: adOn\(\)/.test(line) && !/on: !S\.off/.test(line), `${ctx} passes the Anuncio switch (adOn()), never the offers switch`);
+  }
+});
+
+// SBS slot B 12-13 (D1): the locked «Sucursal» row is not a control — the builder rows' hover accent must not light its label
+test('D1 · the locked branch row does not react to hover: its label is NOT .mk5b-rlbl (the hover-accent target) but .mk5a-locklbl, same type, no colour rule', () => {
+  const css = createRequire(import.meta.url)('node:fs').readFileSync(join(DIR, 'styles.css'), 'utf8');
+  MA._anuncioState.wm = null; MA._anuncioState.rid = RID; MA._anuncioState.ctx = { branches: BRANCHES, scopeRid: RID, brandName: 'TB' };
+  const { host } = open();
+  const lbl = rowOf(host, 'br').querySelector('.mk5b-rowh .mk5b-txt > :first-child');
+  assert.equal(text(lbl), 'Sucursal');
+  assert.ok(lbl.classList.contains('mk5a-locklbl') && !lbl.classList.contains('mk5b-rlbl'), 'the hover accent (.mk5b-rowh:hover .mk5b-rlbl) does not reach it');
+  const rule = /\.mk5a-locklbl\{([^}]*)\}/.exec(css);
+  assert.ok(rule && !/color/.test(rule[1]) && /font-weight:700;font-size:14\.5px;line-height:1\.3/.test(rule[1]), 'the row label\'s type, and no colour of its own');
+});
+
+// SBS slot B 12-13 (D6): the open «Acciones» menu must be VISIBLE — the shared v5 rule hides .mk5-menu unless it carries mk5-open
+// (marketing.js's own menus add it); jsdom applies no CSS, so the class is the contract and the stylesheet rule is read here
+test('D6 · the open Acciones menu carries mk5-open (the shared v5 rule shows .mk5-menu ONLY with it); a closed row draws no menu', () => {
+  const css = createRequire(import.meta.url)('node:fs').readFileSync(join(DIR, 'styles.css'), 'utf8');
+  assert.match(css, /\.mk5-menu\{[^}]*display:none/, 'premise: the shared menu is hidden by default');
+  assert.match(css, /\.mk5-menu\.mk5-open\{display:block\}/, 'premise: mk5-open shows it');
+  const rows = MA.anuncioRows([{ rid: RID, body: { ok: true, switches: {}, bookings: [{ id: 'b_abcdefghijkm', week: 'W2026-11-30', status: 'active', price_cents: 45000 }] } }], BRANCHES, T0);
+  const ctx = { rows, on: true, canEdit: true, onMenu() {}, onView() {}, onCancel() {}, onBook() {} };
+  const open = MA.anuncioSection({ ...ctx, openMenu: rows[0].id }).querySelector('[role="menu"]');
+  assert.ok(open && open.classList.contains('mk5-menu') && open.classList.contains('mk5-open'), '🔴 the open menu is shown (mk5-open)');
+  const its = [...open.querySelectorAll('[role="menuitem"]')];
+  assert.ok(its.length && its.every((b) => b.classList.contains('mk5-opt')), 'each item is the shared menu option (mk5-opt), never a bare browser button');
+  const act = MA.anuncioRows([{ rid: RID, body: { ok: true, switches: {}, bookings: [{ id: 'b_abcdefghijkn', week: W2, status: 'reserved', price_cents: 45000, cancel_deadline: T0 + 86400000 }] } }], BRANCHES, T0);
+  const items2 = [...MA.anuncioSection({ ...ctx, rows: act, openMenu: act[0].id }).querySelectorAll('[role="menuitem"]')];
+  assert.deepEqual(items2.map((b) => b.classList.contains('mk5-danger')), [false, true], 'the cancel line is the danger option, as drawn (red)');
+  assert.equal(MA.anuncioSection({ ...ctx, openMenu: null }).querySelector('[role="menu"]'), null);
+});
+
+// SBS slot B 12-13 (D6 phone, delta mockup): line 1 = the name + the status at the right; line 2 = «{semana} · {sucursal}» with no leading «·»
+// (the offers' phone rule puts status on line 2 behind a «·» — the Anuncio list overrides its cells); one list line per item (16c)
+test('D6 phone · the Anuncio list places its cells as drawn: status on line 1 at the right, the week · branch on line 2 without a leading «·»', () => {
+  const css = createRequire(import.meta.url)('node:fs').readFileSync(join(DIR, 'styles.css'), 'utf8');
+  const phone = css.slice(css.indexOf('@media(max-width:920px){\n    .mk5a-list'));
+  assert.match(phone, /\.mk5a-list \.mk5-c2\{grid-column:3;grid-row:1;justify-self:end[^}]*\}/, 'status: line 1, right');
+  assert.match(phone, /\.mk5a-list \.mk5-c3\{grid-column:2\/-1;grid-row:2[^}]*\}/, 'week · branch: line 2 under the name');
+  assert.match(phone, /\.mk5a-list \.mk5-c3::before\{content:none\}/, 'no leading «·»');
+  assert.match(phone, /\.mk5a-list \.mk5-c1\{grid-column:2\}/, 'the name keeps column 2 (the status takes column 3)');
+});
+// SBS slot B 12-13 (D6): with NO offers (only Anuncio rows), the list draws neither the «Ofertas» heading nor the offers' Estado filter
+test('D6 · marketing.js draws the offers heading and the filter bar ONLY when there are offers (the Anuncio-only list is as drawn)', () => {
+  const src = createRequire(import.meta.url)('node:fs').readFileSync(join(DIR, 'marketing.js'), 'utf8');
+  assert.match(src, /if \(S\.offers\.length\) \{ const sect = el\('div', 'mk5-sect'\); sect\.append\(el\('h2', null, 'Ofertas'\)\);/, 'the «Ofertas» section only with offers');
+  assert.match(src, /if \(S\.offers\.length\) out\.push\(bar\);/, 'the filter bar (branch + Estado) only with offers: the Anuncio-only list draws none, as D6');
+});
+
+// SBS slot B 12-13 (D2 / D4 phone): a short builder (no branch chosen; a held week) left a gap under «Ver vista previa» — the body's one-column
+// grid stretched its rows over the fixed-height body (align-content: normal). The phone body packs its rows at the top.
+test('D2 phone · the builder body packs its rows at the top (no stretched gap under «Ver vista previa» when the form is short)', () => {
+  const css = createRequire(import.meta.url)('node:fs').readFileSync(join(DIR, 'styles.css'), 'utf8');
+  assert.match(css, /\n    \.mk5b-body\{grid-template-columns:1fr;gap:0;padding:8px 16px 28px;align-content:start\}/, 'the phone body: align-content:start');
+});
+
+// advisor ruling 12-13 (consistent with O2 Q6, DECISIONS.md:4951): no terms sentence on the Anuncio — never promise terms that don't exist.
+// It returns, as a LINK, when Sherpa's marketing/advertising terms page exists (owner item before go-live); the code marks the spot.
+test('Q6 · the Anuncio draws no terms sentence (builder foot, paid and free; review sheet); the return spot is marked in the source', () => {
+  const src = createRequire(import.meta.url)('node:fs').readFileSync(join(DIR, 'marketing-anuncio.js'), 'utf8');
+  assert.ok(!/condiciones de marketing|COPY\.terms|\bterms:/.test(src), 'no terms copy left in the Anuncio');
+  assert.match(src, /TERMS-RETURN \(O2 Q6\)/, 'the marked spot for the line to come back as a link');
+  MA._anuncioState.wm = null; MA._anuncioState.rid = RID; MA._anuncioState.ctx = { branches: BRANCHES, scopeRid: RID, brandName: 'TB' };
+  const { host } = open();
+  assert.ok(!/condiciones de marketing/.test(host.textContent), 'the builder');
 });

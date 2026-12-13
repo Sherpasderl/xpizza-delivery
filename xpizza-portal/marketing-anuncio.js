@@ -31,7 +31,7 @@ export const COPY = Object.freeze({
   changeType: 'Cambiar tipo', week: 'Semana', req: 'Requisitos', free: 'Libre', taken: 'Ocupada', avail: 'Disponible', takenSub: 'Ya la reservó otro restaurante',
   oneAd: 'Hay un solo anuncio por semana. Si querés más de una semana, reservá cada una por separado.',
   paidFine: 'Se descuenta de tu liquidación de esa semana.', paidFineNb: `L${NB}450, ISV incluido.`,
-  cancelFine: (d) => `Podés cancelar sin costo hasta el ${d}.`, terms: 'Al reservar, aceptás las condiciones de marketing de Sherpa.',
+  cancelFine: (d) => `Podés cancelar sin costo hasta el ${d}.`,
   go: 'Revisar y reservar', pvTog: 'Ver vista previa', pvTogOpen: 'Ocultar vista previa', pvLab: 'Así se ve en la portada', spons: 'Patrocinado',
   cfTitle: (span) => `Reservar la semana ${span}`, cfSub: 'Revisá antes de confirmar. Esto es lo único que se cobra.', cfSmall: 'ISV incluido · se descuenta de tu liquidación de esa semana',
   cfWeek: 'Semana', cfCancel: 'Cancelar sin costo', cfCancelVal: (d) => `Hasta el ${d}`, back: 'Volver', book: 'Reservar',
@@ -192,7 +192,7 @@ function branchRow() {
     const r = el('div', 'mk5b-row mk5b-rowlock'); r.dataset.row = 'br';
     const h = el('div', 'mk5b-rowh');
     const ic = el('span', 'mk5b-ico'); ic.append(svg(...ICON.br));
-    const tx = el('span', 'mk5b-txt'); tx.append(el('span', 'mk5b-rlbl', COPY.branch), el('span', 'mk5b-val mk5a-lockval', b ? b.name : ''), el('span', 'mk5a-rhelp', COPY.branchLockHelp));
+    const tx = el('span', 'mk5b-txt'); tx.append(el('span', 'mk5a-locklbl', COPY.branch), el('span', 'mk5b-val mk5a-lockval', b ? b.name : ''), el('span', 'mk5a-rhelp', COPY.branchLockHelp));
     h.append(ic, tx); r.append(h);
     return r;
   }
@@ -325,10 +325,12 @@ function foot() {
   if (block) ft.append(el('p', 'mk5b-fine', block));
   else if (w && A.price === 'free') {
     ft.append(el('p', 'mk5b-fine', COPY.footFree(AL.quarterMonths(w.quarter) || '')));
-    ft.append(el('p', 'mk5b-fine', `${COPY.footFreeCancel(AL.deadlineWord(w.cancel_until) || '')} ${COPY.terms}`));
+    // TERMS-RETURN (O2 Q6, advisor 12-13): no terms sentence until Sherpa's marketing/advertising terms page exists; then it returns HERE,
+    // after each cancel line and on the review sheet, as a LINK to that page (the mockup's «Al reservar, aceptás…» line)
+    ft.append(el('p', 'mk5b-fine', COPY.footFreeCancel(AL.deadlineWord(w.cancel_until) || '')));
   } else if (w) {
     const p = el('p', 'mk5b-fine', `${COPY.paidFine} `); p.append(el('span', 'mk5b-nb', COPY.paidFineNb));
-    ft.append(p, el('p', 'mk5b-fine', `${COPY.cancelFine(AL.deadlineWord(w.cancel_until) || '')} ${COPY.terms}`));
+    ft.append(p, el('p', 'mk5b-fine', COPY.cancelFine(AL.deadlineWord(w.cancel_until) || '')));   // TERMS-RETURN (O2 Q6): see above
   }
   const go = el('button', 'mk5b-go', COPY.go); go.type = 'button'; go.disabled = !ready || A.busy;
   go.addEventListener('click', () => { if (ready) { A.sheet = true; A.err = null; A.failing = false; A.attempt = null; render(); } });
@@ -380,7 +382,7 @@ function confirmSheet() {
   add(COPY.cfWeek, AL.weekRange(w.week) || '');
   add(COPY.branch, (branchOf(A.rid) || {}).name || '');
   if (free) { add(COPY.cfFreeRow, COPY.cfFreeRowVal(q)); add(COPY.cfFreeCancel, COPY.cfFreeCancelVal(dl)); } else { add(COPY.cfCancel, COPY.cfCancelVal(dl)); add(COPY.cfHidden, COPY.cfHiddenVal); }
-  mb.append(big, rows, el('p', 'mk5r-fine', COPY.terms));
+  mb.append(big, rows);   // TERMS-RETURN (O2 Q6): the terms link returns here with the page
   if (A.err || A.failing) mb.append(callout());
   const mf = el('div', 'mk5r-mf');
   const back = el('button', 'mk5r-back', COPY.back); back.type = 'button'; back.disabled = A.busy; back.addEventListener('click', off);
@@ -444,6 +446,12 @@ async function book() {
 // reads: [{ rid, body }] — each branch's own getMarketing answer (a booking belongs to the branch whose read listed it). A cancelled
 // booking is not listed (v5 / delta: not drawn). Newest week first.
 const STATUS = Object.freeze({ reserved: ['prog', 'Programada'], active: ['activa', 'Activa'], ended: ['fin', 'Terminada'] });
+// the Anuncio's on/off = the server's platform switch switches.anuncio_enabled (one value platform-wide; the first readable reply decides),
+// NEVER the offers switch — offers ON with the Anuncio OFF draws the off line (D6c). Nothing readable ⇒ not «on».
+export function anuncioOnFrom(reads) {
+  const r = (reads || []).find((x) => x && x.body && x.body.ok === true && x.body.switches && typeof x.body.switches === 'object');
+  return !!r && r.body.switches.anuncio_enabled === true;
+}
 export function anuncioRows(reads, branches, nowMs) {
   const rows = [];
   for (const r of reads) {
@@ -489,8 +497,8 @@ function listRow(x, ctx) {
   act.append(svg(DOWN)); act.addEventListener('click', () => ctx.onMenu(open ? null : x.id));
   c5.append(act);
   if (open) {
-    const m = el('div', 'mk5-menu'); m.setAttribute('role', 'menu');
-    for (const [t, fn, danger] of items) { const b = el('button', danger ? 'mk5-danger' : null, t); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.addEventListener('click', () => { ctx.onMenu(null); fn(); }); m.append(b); }
+    const m = el('div', 'mk5-menu mk5-open'); m.setAttribute('role', 'menu');   // drawn only while open; mk5-open is what the shared rule shows
+    for (const [t, fn, danger] of items) { const b = el('button', danger ? 'mk5-opt mk5-danger' : 'mk5-opt', t); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.addEventListener('click', () => { ctx.onMenu(null); fn(); }); m.append(b); }
     c5.append(m);
   }
   r.append(ic, c1, c2, c3, c5);

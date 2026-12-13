@@ -279,8 +279,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "89cb643b7f1dbd3ccbd90f88b435dc8eec9923f085932a38e1bc4e4afc4860b4",
-   "bytes": 353571
+   "sha256": "9f482bffc451492454381b492d69b134d04fef0d282f0721db65c1edc487a4a1",
+   "bytes": 354076
   }
  },
  "diff_aid": {
@@ -330,7 +330,7 @@
    "--vh-ink": "#FFFFFF",
    "--vh-ink-2": "rgba(255,255,255,.88)",
    "--vh-glass": "rgba(255,255,255,.16)",
-   "--vh-glass-2": "rgba(255,255,255,.12)",
+   "--vh-glass-2": "rgba(8,24,38,.10)",
    "--vh-device": "#0B1B2B",
    "--vh-dish": "linear-gradient(160deg,#1E5F63,#0E8C86)",
    "--vh-chip": "#FFFFFF",
