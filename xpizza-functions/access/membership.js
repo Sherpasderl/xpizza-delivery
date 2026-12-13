@@ -117,6 +117,10 @@ const val = async (db, p) => (await db.ref(p).once('value')).val();
 
 // A location's brand and its state in that brand's roster: F1's brandIdOf over the identity + the legacy singleton record,
 // then the resolved brand record must validate and list the location (checkMembership), the identity naming that brand.
+const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+// what the roster writer stores for a grant (access/roster.js): { granted_at, granted_by }
+const isGrantRecord = (g) => isObj(g) && Number.isFinite(g.granted_at);
+
 // Same derivation as merchant/merchant-brand.js, plus the roster STATE. → { brandId, state: 'member'|'retired'|'staged'|'unknown', rec }
 async function resolveLocation(db, rid) {
   if (!isLoc(rid)) return { brandId: F1.UNKNOWN, state: 'unknown', rec: null };
@@ -170,7 +174,17 @@ async function resolveAccess({ db }, ctx, rid) {
       // brand catalog only where it sits on a CURRENT member location of this brand (staged, retired and foreign ones are ignored).
       const all = await val(db, `brand_members/${loc.brandId}/managers`);
       const locs = isObj(loc.rec.locations) ? loc.rec.locations : {};
-      const grantOnMember = isObj(all) && Object.keys(all).some((r) => locs[r] === 'member' && isObj(all[r]) && all[r][uid] != null);
+      // Codex #824 — a grant QUALIFIES only as the caller's OWN stored grant record on a location the brand lists as a member
+      // (own properties throughout: a uid or rid that matches an inherited name finds nothing), and it COUNTS only where that
+      // origin branch is itself a reciprocal member of this brand (its identity names the brand — the same validation as the
+      // addressed location; an orphaned or foreign-identity origin gives nothing). EVERY qualifying origin is validated, so an
+      // origin that cannot be read throws ⇒ 'unavailable' below, before any catalog capability exists.
+      const origins = isObj(all) ? Object.keys(all).sort().filter((r) => locs[r] === 'member' && isObj(all[r]) && hasOwn(all[r], uid) && isGrantRecord(all[r][uid])) : [];
+      let grantOnMember = false;
+      for (const r of origins) {
+        const o = r === rid ? loc : await resolveLocation(db, r);
+        if (o.brandId === loc.brandId && o.state === 'member') grantOnMember = true;
+      }
       // the ONE per-manager setting: already read above when the grant is on the addressed rid; read here when it sits elsewhere
       const menuPerms = !grantOnMember ? null : (grant != null ? perms : await val(db, `brand_members/${loc.brandId}/manager_perms/${uid}`));
       brandCatalog = brandCatalogFacts({ catalog, state: loc.state, owner: facts.owner, grantOnMember, menu: isObj(menuPerms) && menuPerms.can_edit_menu === true });

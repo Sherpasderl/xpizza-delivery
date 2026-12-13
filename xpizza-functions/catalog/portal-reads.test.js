@@ -522,6 +522,7 @@ const TWO = {
     // T-d — publish_via_request is the SHARED canRequestPublish over the CALLER's resolved facts: the same predicate
     // catalogRequestPublish enforces, so the «Enviar al dueño» CTA exists exactly when the endpoint accepts.
     const PR = require('./publish-request');
+    const quietWarn = async (f) => { const keep = console.warn; console.warn = () => {}; try { return await f(); } finally { console.warn = keep; } };
     const gq = { method: 'GET', query: { restaurantId: 'x_pizza' }, get: () => 'Bearer tok' };
     const asMgr = async () => ({ ok: true, uid: 'mgr1', role: 'manager', actor: 'm@m.hn', caps: ['catalog.read_editor', 'catalog.edit', 'catalog.publish'] });
     const asOwnerCaps = async () => ({ ok: true, uid: 'o1', role: 'owner', actor: 'o@m.hn', caps: ['catalog.read_editor', 'catalog.publish', 'catalog.fiscal_ack'] });
@@ -529,12 +530,12 @@ const TWO = {
     // never a hand-built list — at every restaurant, with no second resolve
     const M = require('../access/membership');
     const who = (f, state = 'member', role = 'manager') => async () => ({ ok: true, uid: 'u1', role, actor: 'u@m.hn', caps: [...new Set([...M.capsFor(f, state), 'catalog.read_editor'])] });
-    const run = async (authorize, rid = 'x_pizza') => {
+    const run = async (authorize, rid = 'x_pizza', sent = undefined) => {
       // every MEMBERSHIP read is counted: the read resolves nobody a second time (it has no resolver dependency any more)
       let calls = 0;
-      const r = await getEditableCatalogCore({ db: { ref: (p) => { if (/^(brand_members|brands|dispatchers|member_of)\b|\/(kitchen_staff|identity\/brand_id)\b/.test(String(p))) calls += 1; throw new Error('no rtdb in this cell'); } }, fsdb: NO_STAMP, authorize, readActiveVersionId: async () => 'v-9', ...mkFs(realSource(rid)) }, { ...gq, query: { restaurantId: rid } });
+      const r = await getEditableCatalogCore({ db: { ref: (p) => { if (/^(brand_members|brands|dispatchers|member_of)\b|\/(kitchen_staff|identity\/brand_id)\b/.test(String(p))) calls += 1; throw new Error('no rtdb in this cell'); } }, fsdb: NO_STAMP, authorize, readActiveVersionId: async () => 'v-9', ...(sent === undefined ? {} : { _readRequestSent: sent }), ...mkFs(realSource(rid)) }, { ...gq, query: { restaurantId: rid } });
       assert.strictEqual(r.status, 200, `premise — the editor loads at ${rid}: ${JSON.stringify(r.body).slice(0, 200)}`);
-      return { v: r.body.publish_via_request, calls };
+      return { v: r.body.publish_via_request, calls, ...(sent === undefined ? {} : { sent: 'publish_request_sent' in r.body ? r.body.publish_request_sent : 'absent' }) };
     };
     void asMgr; void asOwnerCaps;
     assert.deepStrictEqual(await run(who({ manager: true, manager_menu: true })), { v: true, calls: 0 }, '🔴 a manager with the menu permission SENDS — and the read makes no second resolve');
@@ -550,6 +551,14 @@ const TWO = {
     assert.strictEqual(PR.canRequestPublish({ ok: false, caps: ['catalog.request_publish'] }, 'x_pizza'), false, 'an unresolved caller fails CLOSED');
     assert.ok(/if \(!canRequestPublish\(a, loc\)\) return reply\(403/.test(require('fs').readFileSync(require('path').join(__dirname, 'publish-request.js'), 'utf8')),
       'premise: requestPublishCore enforces the SAME function');
+    {   // publish_request_sent (Codex #824 fold): only for a caller who SENDS; the derived boolean; a failed read omits it
+      const sender = who({ manager: true, manager_menu: true }); let asked = 0;
+      assert.deepStrictEqual([(await run(sender, 'x_pizza', async () => true)).sent, (await run(sender, 'x_pizza', async () => false)).sent], [true, false], '🔴 a sender receives the boolean the request state gives');
+      assert.strictEqual((await run(sender, 'x_pizza', async () => 'fresh')).sent, false, '🔴 only a real true is true');
+      assert.strictEqual((await quietWarn(() => run(sender, 'x_pizza', async () => { throw new Error('firestore down'); }))).sent, 'absent', '🔴 a failed read OMITS the field (never a guessed false) and the editor still loads');
+      assert.deepStrictEqual([(await run(who({ owner: true }, 'member', 'owner'), 'x_pizza', async () => { asked += 1; return true; })).sent, (await run(who({ manager: true, manager_menu: false }), 'x_pizza', async () => { asked += 1; return true; })).sent, asked], ['absent', 'absent', 0],
+        '🔴 the owner and a manager without the permission never receive it — and the slot is not even read for them');
+    }
     ok('T-d publish_via_request: the shared canRequestPublish — a manager with the menu permission, at every restaurant; fail closed; no extra read for anyone');
   }
 

@@ -131,6 +131,7 @@ const reprice = (source, key, price) => { const s = clone(source); const it = s.
     // (c) the manager edits and SENDS (through a branch he does not manage); the owner sees the request through any branch
     const gM = await mgr.get('mc_sur');
     assert.deepStrictEqual([gM.status, gM.body.publish_via_request, 'publish_request' in gM.body], [200, true, false], show(gM));
+    assert.strictEqual(gM.body.publish_request_sent, false, '🔴 publish_request_sent: nothing is with the owner yet');
     const s2 = await mgr.save('mc_sur', reprice(gM.body.source, 'Plato Dos', 320), gM.body.sourceUpdateTime);
     assert.strictEqual(s2.status, 200, show(s2));
     const pm = await mgr.publish('mc_centro', s2.body.token);
@@ -140,8 +141,20 @@ const reprice = (source, key, price) => { const s = clone(source); const it = s.
     assert.deepStrictEqual([(await PR.requestRefOf(w.fs, 'marca').get()).exists, (await PR.requestRefOf(w.fs, 'mc_sur').get()).exists, (await PR.requestRefOf(w.fs, 'mc_centro').get()).exists], [true, false, false], '🔴 the request slot is the BRAND catalog\'s');
     const [oA, oN] = [await owner.get('mc_centro'), await owner.get('mc_norte')];
     assert.deepStrictEqual([oA.body.publish_request && oA.body.publish_request.state, oN.body.publish_request && oN.body.publish_request.state, oA.body.publish_via_request], ['fresh', 'fresh', false], `the owner reads the pending request through any branch: ${JSON.stringify(oA.body.publish_request)}`);
-    const p2 = await owner.publish('mc_norte', s2.body.token);
+    // publish_request_sent (Codex #824 fold, portal-ui): the SENDER's side of the same derived state — a boolean for whoever sends
+    // instead of publishing, true exactly while the request is fresh for THIS draft; never a field of the owner's reply
+    const sentOf = async (rid) => { const r = await mgr.get(rid); assert.strictEqual(r.status, 200, show(r)); return r.body.publish_request_sent; };
+    assert.deepStrictEqual([await sentOf('mc_sur'), await sentOf('mc_centro')], [true, true], '🔴 after «Enviar al dueño»: true, through any branch (a reload shows «está con el dueño»)');
+    assert.deepStrictEqual(['publish_request_sent' in oA.body, 'publish_request_sent' in oN.body], [false, false], '🔴 the owner (who publishes) never receives the field');
+    const gM2 = await mgr.get('mc_sur');
+    const s3 = await mgr.save('mc_sur', reprice(gM2.body.source, 'Plato Dos', 330), gM2.body.sourceUpdateTime);
+    assert.strictEqual(s3.status, 200, show(s3));
+    assert.deepStrictEqual([await sentOf('mc_sur'), (await owner.get('mc_centro')).body.publish_request.state], [false, 'draft_changed'], '🔴 the draft changed since it was sent: false (the owner reads draft_changed)');
+    assert.strictEqual((await w.request('mgrMmenu', 'mc_centro', s3.body.token)).status, 200, 'sent again');
+    assert.strictEqual(await sentOf('mc_centro'), true, '🔴 sent again: true');
+    const p2 = await owner.publish('mc_norte', s3.body.token);
     assert.strictEqual(p2.status, 200, `the owner publishes the manager's draft, from the staged branch: ${show(p2)}`);
+    assert.strictEqual(await sentOf('mc_sur'), false, '🔴 published: nothing is with the owner any more');
     ok('the manager edits and sends through a sibling branch; the owner reads the request and publishes through any branch');
 
     // (d) the pending flag: one answer per CATALOG, on every branch row that may open the editor

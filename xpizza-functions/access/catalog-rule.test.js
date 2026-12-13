@@ -73,6 +73,62 @@ const at = async (db, uid, rid) => M.resolveAccess({ db }, { uid, token: {} }, r
     assert.deepStrictEqual([cat(await at(db, 'mgrOmenu', 'mc_centro')), cat(await at(db, 'ownerO1', 'mc_centro')), cat(await at(db, 'mgrMmenu', 'ot_uno')), cat(await at(db, 'despacho1', 'mc_centro')), cat(await at(db, 'cocina02', 'mc_centro'))], [[], [], [], [], []]);
     ok('another brand\'s owner or manager, a dispatcher and kitchen staff: none');
   }
+  {   // Codex #824 P1 — a sibling grant counts only when its ORIGIN branch truly belongs to this brand (both directions)
+    const mk = async () => { const w = await world(); must(await R.mutateRoster(w.deps, 'marca', { kind: 'owner', uid: 'ownerM1' }, { type: 'grant_manager', uid: 'mgrMsib', rids: ['mc_sur'], can_edit_menu: true }), 'manager of mc_sur only'); return w; };
+    {
+      const { db } = await mk();
+      assert.deepStrictEqual([cat(await at(db, 'mgrMsib', 'mc_sur')), cat(await at(db, 'mgrMsib', 'mc_centro'))], [MANAGER, MANAGER], 'premise — a healthy sibling grant opens the brand catalog from the other member branch');
+    }
+    {   // ORPHANED: the brand lists mc_sur, but mc_sur's identity does not say so
+      const { db } = await mk();
+      db.put('restaurants/mc_sur/identity', null);
+      assert.deepStrictEqual(cat(await at(db, 'mgrMsib', 'mc_centro')), [], '🔴 a grant on a branch whose identity does not name the brand gives NOTHING');
+      assert.deepStrictEqual(cat(await at(db, 'mgrMmenu', 'mc_centro')), MANAGER, 'and takes nothing from a manager whose own origin is sound');
+    }
+    {   // FOREIGN IDENTITY: mc_sur's identity names another brand
+      const { db } = await mk();
+      db.put('restaurants/mc_sur/identity/brand_id', 'otra');
+      assert.deepStrictEqual(cat(await at(db, 'mgrMsib', 'mc_centro')), [], '🔴 a grant on a branch whose identity names ANOTHER brand gives nothing');
+    }
+    {   // …even when that other brand, for its part, lists mc_sur as its own member (a branch two records both claim)
+      const { db } = await mk();
+      db.put('restaurants/mc_sur/identity/brand_id', 'otra'); db.put('brands/otra/locations/mc_sur', 'member');
+      assert.deepStrictEqual((await M.resolveAccess({ db }, { uid: 'ownerO1', token: {} }, 'mc_sur')).brandId, 'otra', 'premise — mc_sur now resolves, as a member, to the OTHER brand');
+      assert.deepStrictEqual(cat(await at(db, 'mgrMsib', 'mc_centro')), [], '🔴 an origin that is a sound member of ANOTHER brand gives nothing here');
+    }
+    {   // UNREADABLE origin: an outage, before any catalog access — never «no», never «yes»
+      const { db } = await mk();
+      db.failReads.add('restaurants/mc_sur/identity');
+      assert.deepStrictEqual(await at(db, 'mgrMsib', 'mc_centro'), { ok: false, code: 'unavailable' }, '🔴 an origin that cannot be read is an outage (503)');
+      db.failReads.clear();
+      assert.deepStrictEqual(cat(await at(db, 'mgrMsib', 'mc_centro')), MANAGER, 'and the answer returns with the read');
+    }
+    {   // EVERY qualifying origin is checked: one sound origin does not hide an unreadable one
+      const { db, deps } = await mk();
+      must(await R.mutateRoster(deps, 'marca', { kind: 'owner', uid: 'ownerM1' }, { type: 'update_manager', uid: 'mgrMsib', rids: ['mc_centro', 'mc_sur'], can_edit_menu: true }), 'both member branches');
+      db.failReads.add('restaurants/mc_sur/identity');
+      assert.deepStrictEqual(await at(db, 'mgrMsib', 'mc_centro'), { ok: false, code: 'unavailable' }, '🔴 each qualifying origin is validated');
+    }
+    ok('a sibling grant counts only where its origin branch is a reciprocal member: orphaned / foreign identity ⇒ nothing; unreadable ⇒ an outage');
+  }
+  {   // Codex #824 P2 — the grant must be the caller's OWN stored record: never an inherited name, never a non-record value
+    for (const uid of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) {
+      const { db, deps } = await world();
+      // the real writer: this uid manages only the STAGED branch, with the menu permission
+      const g = await R.mutateRoster(deps, 'marca', { kind: 'owner', uid: 'ownerM1' }, { type: 'grant_manager', uid, rids: ['mc_norte'], can_edit_menu: true });
+      if (uid === '__proto__') assert.deepStrictEqual(g, { ok: false, code: 'bad_uid' }, 'the writer itself refuses this name (so it can hold no grant at all)'); else must(g, `manager ${uid}`);
+      assert.deepStrictEqual([cat(await at(db, uid, 'mc_centro')), cat(await at(db, uid, 'mc_sur')), cat(await at(db, uid, 'mc_norte'))], [[], [], []], `🔴 ${uid}: a staged-only manager does not qualify through another member branch's map`);
+    }
+    {
+      const { db } = await world();
+      must(await R.mutateRoster({ db, now: () => ++T }, 'marca', { kind: 'owner', uid: 'ownerM1' }, { type: 'grant_manager', uid: 'mgrMsib', rids: ['mc_sur'], can_edit_menu: true }), 'manager of mc_sur');
+      for (const bad of [true, 1, 'yes', [], {}, { granted_at: 'ayer' }]) {
+        db.put('brand_members/marca/managers/mc_sur/mgrMsib', bad);
+        assert.deepStrictEqual(cat(await at(db, 'mgrMsib', 'mc_centro')), [], `🔴 a stored value that is not a grant record (${JSON.stringify(bad)}) gives nothing through a sibling`);
+      }
+    }
+    ok('the sibling grant is an OWN property holding a grant record: inherited names and non-record values give nothing');
+  }
   {   // revocation and the permission are read on every request
     const { db, deps } = await world();
     must(await R.mutateRoster(deps, 'marca', { kind: 'owner', uid: 'ownerM1' }, { type: 'set_manager_perms', uid: 'mgrMmenu', can_edit_menu: false }), 'permission off');
