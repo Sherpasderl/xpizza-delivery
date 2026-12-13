@@ -20,16 +20,26 @@ const { bindCatalog, activationOf } = require('../catalog/catalog-binding');
 // columns: owner (member location) · owner_retired · manager («Gerente de sucursal», member location) · manager_menu (a
 // manager whose per-manager setting brand_members/{b}/manager_perms/{uid}.can_edit_menu is on: «Puede editar el menú y los
 // precios», toggled by the owner) · dispatcher · staff.
-// Dispatcher and staff columns reproduce TODAY's behaviour exactly (they never depended on the brand record).
-// FISCAL (advisor ruling): catalog.fiscal_ack stays OWNER-only — for a platform-factura brand every publish needs the owner's
-// acknowledgement, so a permitted manager edits and saves a draft and the owner confirms the publish; elsewhere a permitted
-// manager publishes directly.
+// The dispatcher and staff columns hold NO catalog row (CATALOG_RULE, owner 2026-12-12); they never depended on the brand record.
+// FISCAL (advisor ruling): catalog.fiscal_ack stays OWNER-only — for a platform-factura brand every publish also needs the
+// owner's fiscal acknowledgement.
+// G7a A1 (PLAN-5f-G7a-catalog-foundation r1 §7; OWNER 2026-12-12, P2-13 = A) — WHO MAY EDIT AND PUBLISH A MENU: ONE parameter
+// set, the SAME for every restaurant (no founder exception). The owner publishes; a manager holding the per-manager menu
+// permission edits and sends the draft to the owner; nobody else (dispatcher, kitchen staff, a plain manager) holds a catalog
+// capability. `catalogRuleFor` is the one place a different rule per catalog would live — it returns the same object for all.
+const CATALOG_RULE = Object.freeze({ edit: Object.freeze(['owner', 'manager']), publish: Object.freeze(['owner']), request: Object.freeze(['manager']) });
+const catalogRuleFor = (_catalog) => CATALOG_RULE;
+const RULE = catalogRuleFor(null);
+// a rule's roles → this table's columns: the owner column, and manager_menu (a manager WITH the menu permission; never a plain one)
+const catalogRow = (roles) => Object.freeze({ ...(roles.includes('owner') ? { owner: true } : {}), ...(roles.includes('manager') ? { manager_menu: true } : {}) });
 const CAPABILITIES = Object.freeze({
-  'catalog.read_editor': { owner: true, manager_menu: true },
-  'catalog.edit':        { owner: true, dispatcher: true, staff: true, manager_menu: true },
-  'catalog.add_product': { owner: true, manager_menu: true },
-  'catalog.reset_draft': { owner: true, manager_menu: true },
-  'catalog.publish':     { owner: true, dispatcher: true, staff: true, manager_menu: true },
+  // the catalog rows are DRIVEN by CATALOG_RULE (below this table's comment): never edited here by hand
+  'catalog.read_editor': catalogRow(RULE.edit),
+  'catalog.edit':        catalogRow(RULE.edit),
+  'catalog.add_product': catalogRow(RULE.edit),
+  'catalog.reset_draft': catalogRow(RULE.edit),
+  'catalog.publish':     catalogRow(RULE.publish),
+  'catalog.request_publish': catalogRow(RULE.request),                             // «Enviar al dueño» (catalog/publish-request.js)
   'catalog.fiscal_ack':  { owner: true },                                         // gate applies when usesPlatformFactura(rid)
   'stats.read':          { owner: true, owner_retired: true, manager: true },     // the manager's own branch; retired: history read-only
   'availability.set':    { owner: true, manager: true },                          // O1
@@ -78,7 +88,17 @@ function capsFor(facts, state) {
   if (facts.dispatcher) cols.push('dispatcher');
   if (facts.staff) cols.push('staff');
   const staged = new Set(state === 'staged' ? [...(facts.owner ? STAGED_CAPS.owner : []), ...(facts.manager ? STAGED_CAPS.manager : [])] : []);
-  return CAP_NAMES.filter((c) => staged.has(c) || cols.some((col) => CAPABILITIES[c][col] === true));
+  // G7a A1 — the BRAND CATALOG of a non-legacy brand (facts.catalog_owner / .catalog_manager, set by brandCatalogFacts): its
+  // owner from a member or a STAGED location (pre-activation authoring); a manager whose permitted grant sits on ANY member
+  // location, from any member location. CATALOG rows only — never an operational capability of the addressed location.
+  const brandCols = [...(facts.catalog_owner ? ['owner'] : []), ...(facts.catalog_manager ? ['manager_menu'] : [])];
+  return CAP_NAMES.filter((c) => staged.has(c) || cols.some((col) => CAPABILITIES[c][col] === true) || (c.startsWith('catalog.') && brandCols.some((col) => CAPABILITIES[c][col] === true)));
+}
+// The brand-catalog facts of a NON-legacy brand at an addressed location state. Pure. `grantOnMember` = the caller holds a
+// manager grant on some CURRENT member location of the brand; `menu` = the per-manager permission.
+function brandCatalogFacts({ catalog, state, owner, grantOnMember, menu }) {
+  if (!catalog || catalog.legacy !== false) return {};
+  return { catalog_owner: owner === true && (state === 'member' || state === 'staged'), catalog_manager: grantOnMember === true && menu === true && state === 'member' };
 }
 
 // For an authorization result that carries only a legacy `role` (test stubs, older callers): the role's column at a member
@@ -142,11 +162,22 @@ async function resolveAccess({ db }, ctx, rid) {
       dispatcher: (await val(db, `dispatchers/${uid}`)) != null,
       staff: typeof rid === 'string' && rid ? (await val(db, `restaurants/${rid}/kitchen_staff/${uid}`)) != null : false,
     };
+    const catalog = typeof rid === 'string' && rid ? bindCatalog(loc, rid) : null;   // no rid (today: answered from the dispatcher fact alone) ⇒ no catalog, never a refusal
+    if (catalog && catalog.legacy === false) {
+      // NON-legacy only (a founder's path reads nothing more): the brand's manager grants, ONE read. A grant counts toward the
+      // brand catalog only where it sits on a CURRENT member location of this brand (staged, retired and foreign ones are ignored).
+      const all = await val(db, `brand_members/${loc.brandId}/managers`);
+      const locs = isObj(loc.rec.locations) ? loc.rec.locations : {};
+      const grantOnMember = isObj(all) && Object.keys(all).some((r) => locs[r] === 'member' && isObj(all[r]) && all[r][uid] != null);
+      // the ONE per-manager setting: already read above when the grant is on the addressed rid; read here when it sits elsewhere
+      const menuPerms = !grantOnMember ? null : (grant != null ? perms : await val(db, `brand_members/${loc.brandId}/manager_perms/${uid}`));
+      Object.assign(facts, brandCatalogFacts({ catalog, state: loc.state, owner: facts.owner, grantOnMember, menu: isObj(menuPerms) && menuPerms.can_edit_menu === true }));
+    }
     const caps = capsFor(facts, loc.state);
     const tier = TIER_ORDER.find((t) => facts[t]) || null;
     // G7a A1: the ONE trusted result also carries the addressed location, the brand's activation state and the catalog binding
     // (catalog/catalog-binding.js — pure, from the location resolved above: no added read)
-    return { ok: true, uid, facts, caps, tier, brandId: loc.brandId, state: loc.state, rid, activation: activationOf(loc), catalog: typeof rid === 'string' && rid ? bindCatalog(loc, rid) : null };   // no rid (today: answered from the dispatcher fact alone) ⇒ no catalog, never a refusal
+    return { ok: true, uid, facts, caps, tier, brandId: loc.brandId, state: loc.state, rid, activation: activationOf(loc), catalog };
   } catch (_) {
     return deny('unavailable');
   }
@@ -172,7 +203,7 @@ async function myLocations({ db, onStale = () => {} }, ctx) {
     for (const rid of Object.keys(rec.locations).sort()) {
       const loc = await resolveLocation(db, rid);
       if (loc.brandId !== b || loc.state === 'unknown') { onStale({ kind: 'roster_mismatch', id: rid }); continue; }
-      out.set(rid, { rid, brand_id: b, role: 'owner', state: loc.state, caps: capsFor({ owner: true }, loc.state) });
+      out.set(rid, { rid, brand_id: b, role: 'owner', state: loc.state, caps: capsFor({ owner: true, ...brandCatalogFacts({ catalog: bindCatalog(loc, rid), state: loc.state, owner: true }) }, loc.state) });
     }
   }
   const locs = isObj(idx.locations) ? idx.locations : {};
@@ -227,4 +258,4 @@ async function resolveBrandAccess({ db }, ctx, brandId) {
   }
 }
 
-module.exports = { CAPABILITIES, CAP_NAMES, STAGED_CAPS, BRAND_CAPABILITIES, capsFor, can, resolveAccess, resolveBrandAccess, resolveLocation, myLocations, myOwnerBrands, refuseContext, isUid, isPathUid, UID_RE };
+module.exports = { CATALOG_RULE, catalogRuleFor, brandCatalogFacts, CAPABILITIES, CAP_NAMES, STAGED_CAPS, BRAND_CAPABILITIES, capsFor, can, resolveAccess, resolveBrandAccess, resolveLocation, myLocations, myOwnerBrands, refuseContext, isUid, isPathUid, UID_RE };
