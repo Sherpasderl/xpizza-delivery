@@ -117,7 +117,7 @@ const STALE = new Set(['not_found', 'superseded', 'cancelled', 'already_used', '
 export const isStale = (code) => typeof code === 'string' && (STALE.has(code) || code.startsWith('not_reissuable'));
 
 export const TEAM_LEDE = 'Quién entra al portal y al handheld. Hay un solo dueño por marca; los gerentes ven solo sus sucursales, y vos decidís si pueden editar el menú y los precios.';
-export const TEAM_QUIET = 'El gerente puede: aceptar pedidos en el handheld, marcar agotados, poner Ocupado o Pausa, ver ventas de su sucursal, vincular y desvincular equipos. Si le activás «Puede editar el menú y los precios», también edita productos y precios de toda la marca. Nunca puede: invitar gente, editar la marca ni ver otras sucursales.';
+export const TEAM_QUIET = 'El gerente puede: aceptar pedidos en el handheld, marcar agotados, poner Ocupado o Pausa, ver ventas de su sucursal, vincular y desvincular equipos. Si le activás «Puede editar el menú y los precios», también edita productos y precios de toda la marca y los envía al dueño para publicar. Nunca puede: invitar gente, editar la marca ni ver otras sucursales.';
 export const ROLE_SUB = 'Pedidos, agotados, Ocupado/Pausa, equipos y ventas de sus sucursales. Hay un solo dueño por marca: sos vos.';
 export const INVITE_ERROR = ['No pudimos enviar la invitación', 'Quedó pendiente en la lista. Revisá que el correo esté bien escrito y usá «Reenviar»; si sigue igual, escribinos por WhatsApp.'];
 export const EMPTY = ['Solo estás vos', 'Invitá a un gerente por sucursal para que maneje pedidos y pausas sin tu cuenta.'];

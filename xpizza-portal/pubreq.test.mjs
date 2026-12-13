@@ -202,3 +202,27 @@ test('drawer: a refused save marks the named field INVALID and keeps it visible 
   assert.deepEqual(p.errors, [], 'the whole flow ran without an uncaught handler error');
 });
 
+
+// G7a A1 copy (OWNER-APPROVED 2026-12-13, advisor relay): a manager who SENDS (publish_via_request) never publishes, so the two
+// held-section notices tell him to send to the owner; the owner's two lines stay exactly as approved (MOCKUP-portal-photos-held-state).
+const HELD_SRC = { restaurant_id: 'r_fx', schema_version: 1, extras: [],
+  items: [{ key: 'k_uno', price: 100, display: { id: 'k_uno', cat: 'uno', name: 'Plato Uno', price: 100 } }],
+  structure: { schema_version: 2, item_order: ['k_uno'], categories: [{ id: 'uno', name: 'Primera' }] } };
+const OWNER_NOTE = {
+  renames: 'Hay un cambio de nombre esperando publicarse. Publicalo o descartalo para seguir editando precios, fotos o agregando productos.',
+  others: 'Hay cambios sin publicar. Un cambio de nombre se publica solo: publicá o descartá esos cambios primero.' };
+const MGR_NOTE = {
+  renames: 'Hay un cambio de nombre esperando publicarse. Envialo al dueño o descartalo para seguir editando precios, fotos o agregando productos.',
+  others: 'Hay cambios sin publicar. Un cambio de nombre se publica solo: enviá esos cambios al dueño o descartalos primero.' };
+const SAVED = { renames: { pendingRenames: [{ id: 'uno', from: 'Clásicas', to: 'Primera' }] }, others: { pendingOther: true } };
+const heldNote = (d) => { const n = d.querySelector('#detail > .secnote span'); return n ? n.textContent : null; };
+for (const kind of ['renames', 'others']) {
+  test(`G7a copy — a SAVED ${kind === 'renames' ? 'section name' : 'non-name change'}: the manager who sends reads «enviá … al dueño»; the owner keeps the approved line`, async () => {
+    const mgr = await page({ caps: MGR_CAPS, role: 'manager', menu: MENU({ source: HELD_SRC, publish_via_request: true, ...SAVED[kind] }) });
+    assert.equal(mgr.d.getElementById('review').textContent, 'Enviar al dueño para publicar', 'premise: this manager sends');
+    assert.equal(heldNote(mgr.d), MGR_NOTE[kind]);
+    const own = await page({ menu: MENU({ source: HELD_SRC, ...SAVED[kind] }) });
+    assert.equal(own.d.getElementById('review').textContent, 'Revisar y publicar', 'premise: the owner publishes');
+    assert.equal(heldNote(own.d), OWNER_NOTE[kind]);
+  });
+}

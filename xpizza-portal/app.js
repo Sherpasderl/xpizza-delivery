@@ -844,6 +844,13 @@ const RENAME_NOTICE = {
   others: 'Hay cambios sin publicar. Un cambio de nombre se publica solo: publicá o descartá esos cambios primero.',
   renames: 'Hay un cambio de nombre esperando publicarse. Publicalo o descartalo para seguir editando precios, fotos o agregando productos.',
 };
+// G7a A1 copy (OWNER-APPROVED 2026-12-13): a manager who SENDS (the server's publish_via_request) never publishes, so the same two
+// holds tell him to send to the owner; the owner's lines above stay exactly as approved
+const RENAME_NOTICE_REQUEST = {
+  others: 'Hay cambios sin publicar. Un cambio de nombre se publica solo: enviá esos cambios al dueño o descartalos primero.',
+  renames: 'Hay un cambio de nombre esperando publicarse. Envialo al dueño o descartalo para seguir editando precios, fotos o agregando productos.',
+};
+const renameNotice = (kind) => (state.publishViaRequest ? RENAME_NOTICE_REQUEST : RENAME_NOTICE)[kind];
 const isDeclaredCategory = (id) => categoriesOf().some((c) => c && String(c.id) === String(id));
 const declaredName = (id) => { const c = categoriesOf().find((x) => x && String(x.id) === String(id)); return (c && typeof c.name === 'string') ? c.name : ''; };
 function renameStart(catId) {
@@ -962,7 +969,7 @@ function syncRenameHold() {
   const head = document.querySelector('#detail > .dhead');
   const note = document.querySelector('#detail > .secnote');
   const wants = hold && !!head && (!!document.querySelector('#detail .secren') || categoriesUnnamed(state.draft));
-  if (wants && !note) head.after(renameNote(RENAME_NOTICE.others));
+  if (wants && !note) head.after(renameNote(renameNotice('others')));
   if (!wants && note) note.remove();
 }
 function renameNote(text) {
@@ -2077,7 +2084,7 @@ function paint() {
     s4: detailS4(staged),
     rename,
     locked: nameHold || state.platformPending === true,   // F-2: Sherpa is updating the menu — prices and «Agregar producto» read-only
-    notice: nameHold ? RENAME_NOTICE.renames : (otherHold && (rename || categoriesUnnamed(state.draft)) ? RENAME_NOTICE.others : null),
+    notice: nameHold ? renameNotice('renames') : (otherHold && (rename || categoriesUnnamed(state.draft)) ? renameNotice('others') : null),
     editable: true,
     changed: (surface, key) => changed.has(`${surface}::${key}`),
     // 🔴 BOUND AT THE CALL SITE, not declared bound. `onPrice` is one module-level function shared by

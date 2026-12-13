@@ -28,6 +28,7 @@ import { RGB_BASE, RGB_FOLD } from './rgb-fold.mjs';
 import { RGUI_BASE, RGUI_FOLD } from './rgui-fold.mjs';
 import { STR34_BASE, STR34_FOLD } from './str34-fold.mjs';
 import { RL_BASE, RL_FOLD } from './rl-fold.mjs';
+import { G7C_BASE, G7C_FOLD } from './g7c-fold.mjs';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const BASE = '613f7e08';
@@ -44,7 +45,18 @@ const BASE = '613f7e08';
 // REND test pins ventas.js back at REND_BASE.
 // THE REVIEW LINE MODEL (rl-fold.mjs, PLAN-portal-review-lines-r0, advisor 11-23) is the NEWEST layer of all, above STR34: folded out of the
 // raw bytes at the very lowest read, so STR34, RGB, REND and every older pin judge exactly what they judged before; the RL test pins it on disk.
-const diskBytes = (f) => readFileSync(join(DIR, f), 'utf8');
+// G7a A1 COPY (g7c-fold.mjs, owner-approved 2026-12-13) is the NEWEST layer of all, above RL: folded out of the raw bytes at the very
+// lowest read, so RL and every older pin judge exactly what they judged before; the G7C test pins it on disk.
+function withoutG7C(f, src) {
+  let out = src;
+  for (const [now, was] of G7C_FOLD[f] || []) {
+    assert.equal(out.split(now).length - 1, 1, `G7C hunk occurs exactly once in ${f}: ${now.trim().slice(0, 80)}`);
+    out = out.replace(now, () => was);
+  }
+  return out;
+}
+const rawBytes = (f) => readFileSync(join(DIR, f), 'utf8');
+const diskBytes = (f) => withoutG7C(f, rawBytes(f));
 function withoutRL(f, src) {
   let out = src;
   for (const [now, was] of RL_FOLD[f] || []) {
@@ -601,4 +613,14 @@ test('UNSAVED EDITS: app.js / item-edit-logic.js gain exactly the named hunks �
   const inside = UNSAVED_FOLD['app.js'].map(([now]) => now).find((t) => t.includes('function requestClose('));
   assert.ok(inside, 'premise: the confirm is one of the hunks');
   assert.throws(() => withoutUnsaved('app.js', diskRead('app.js').replace(inside, inside.replace('Seguir editando', 'Seguir editandO'))), 'an edit inside a hunk breaks it');
+});
+
+// G7a A1 COPY — the newest layer pinned on disk: app.js minus exactly its named hunks is G7C_BASE's app.js byte-for-byte
+test('G7a A1 COPY: app.js gains exactly the named hunks — folding them out gives G7C_BASE byte-for-byte; an edit outside or inside one fails', () => {
+  const was = execFileSync('git', ['show', `${G7C_BASE}:xpizza-portal/app.js`], { cwd: DIR, encoding: 'utf8', maxBuffer: 1 << 26 });
+  assert.equal(withoutG7C('app.js', rawBytes('app.js')), was, 'app.js minus the G7C hunks ≠ the A1 app.js');
+  assert.deepEqual(Object.keys(G7C_FOLD), ['app.js'], 'the layer folds app.js only');
+  assert.ok(withoutG7C('app.js', rawBytes('app.js')).length < rawBytes('app.js').length, 'non-vacuity: the fold removes something');
+  assert.notEqual(withoutG7C('app.js', rawBytes('app.js').replace('function syncUi() {', 'function syncUi() { ')), was, 'an edit outside the hunks survives the fold');
+  assert.throws(() => withoutG7C('app.js', rawBytes('app.js').replace("renameNotice('others')));", "renameNotice('renames')));")), /G7C hunk occurs exactly once/, 'an edit inside a hunk fails');
 });

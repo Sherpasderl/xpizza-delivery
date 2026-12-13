@@ -690,3 +690,8 @@ test('[S10 REAL] U1 Pagos permission: the REAL teamList over a world whose key w
   assert.deepEqual(TL.updateFields(TL.editDraft(rows.find((x) => x.uid === 'mgrPay1')), false), { rids: ['x_pizza'], canEditMenu: false }, 'dark ⇒ no key');
   assert.deepEqual(TL.updateFields(TL.editDraft(rows.find((x) => x.uid === 'mgrPay1')), true).canReadPayouts, true);
 });
+
+// G7a A1 copy (OWNER-APPROVED 2026-12-13, advisor relay): a manager with the menu permission never publishes; the quiet note says so
+test('G7a copy — TEAM_QUIET: the menu permission edits AND sends to the owner to publish (exact approved sentence)', () => {
+  assert.equal(TL.TEAM_QUIET, 'El gerente puede: aceptar pedidos en el handheld, marcar agotados, poner Ocupado o Pausa, ver ventas de su sucursal, vincular y desvincular equipos. Si le activás «Puede editar el menú y los precios», también edita productos y precios de toda la marca y los envía al dueño para publicar. Nunca puede: invitar gente, editar la marca ni ver otras sucursales.');
+});
