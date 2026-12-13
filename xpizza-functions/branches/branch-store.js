@@ -1035,8 +1035,12 @@ const RENAME_INPUTS = {
 };
 // did this exact rename request already complete? (the endpoint asks before its «does the target exist» check)
 async function completedRename(db, kind, args) {
-  if (!Object.prototype.hasOwnProperty.call(RENAME_INPUTS, kind) || !(typeof args.opId === 'string' && OP_ID_RE.test(args.opId))) return null;
-  return completedReceipt(db, args.opId, kind, RENAME_INPUTS[kind](args), kind === 'rename_brand' ? args.brandId : undefined);
+  if (!(typeof args.opId === 'string' && OP_ID_RE.test(args.opId))) return null;
+  // one explicit call per kind (no computed call: the RTDB gate resolves every edge on this path)
+  if (kind === 'rename_branch') return completedReceipt(db, args.opId, kind, RENAME_INPUTS.rename_branch(args), undefined);
+  if (kind === 'rename_draft') return completedReceipt(db, args.opId, kind, RENAME_INPUTS.rename_draft(args), undefined);
+  if (kind === 'rename_brand') return completedReceipt(db, args.opId, kind, RENAME_INPUTS.rename_brand(args), args.brandId);
+  return null;
 }
 // rename a materialized branch (its identity's location_name)
 async function renameBranch(db, { rid, name, expectedVersion, opId, now, callId = newCallId('rename'), clock, proof }) {
