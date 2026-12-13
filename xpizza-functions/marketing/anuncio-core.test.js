@@ -222,6 +222,28 @@ const cancel = (db, tok, body, t = BOOK_AT) => A.anuncioCancelCore(depsAt(db, t)
       ok('cancel frees a slot only while it still names this booking');
     }
 
+    // ── 4b. AP-PRICE-ONE (portal-ui Codex #844, advisor 12-13): getMarketing's anuncio_price_cents and the weeks reply's price_cents are
+    //    ONE value — the config as its REAL writer stored it (a non-round price), through one accessor; null when off or malformed ──
+    {
+      const CFG = require('./config'); const { getMarketingCore } = require('./offers-core');
+      const db = await world(); await eligible(db, 'tb_centro');
+      const setCfg = async (expected, anuncio_enabled, cents) => { const r = await CFG.writeMarketingConfig(db, { expected, config: { offers_enabled: false, anuncio_enabled, collections_enabled: false, anuncio_price_cents: cents, thresholds: { rating_min: 4.5, min_ratings: 10 } }, actor: 'cli:op', now: 10 + expected }); assert.ok(r.ok, `premise: the real config writer ${JSON.stringify(r)}`); };
+      const gm = () => getMarketingCore(depsAt(db, BOOK_AT), req(`t-${MGR}`, undefined, 'GET', { rid: 'tb_centro' }));
+      const both = async () => { const [g, w] = [await gm(), await weeks(db, `t-${OWNER}`, 'tb_centro')]; return [g.status, w.status, g.body.anuncio_price_cents, w.body.price_cents]; };
+      await setCfg(1, true, 45123);
+      assert.deepStrictEqual(await both(), [200, 200, 45123, 45123], '🔴 AP-PRICE-ONE: getMarketing and the weeks reply answer the stored price, unrounded');   // kills_with: ap-price-gm-const, ap-price-weeks-raw
+      await setCfg(2, true, 45124);
+      assert.deepStrictEqual(await both(), [200, 200, 45124, 45124], '🔴 AP-PRICE-ONE: a config change moves both replies together');
+      ok('AP-PRICE-ONE: getMarketing.anuncio_price_cents === the weeks reply\'s price_cents, from the real config writer (45123, then 45124)');
+      await setCfg(3, false, 45124);
+      const off = await gm();
+      assert.deepStrictEqual([off.status, 'anuncio_price_cents' in off.body, off.body.anuncio_price_cents], [200, true, null], '🔴 AP-PRICE-OFF: Anuncio off ⇒ the field is present and null');   // kills_with: ap-price-off-leak
+      db.set(CFG.PATH, { broken: true });
+      const bad = await gm();
+      assert.deepStrictEqual([bad.status, bad.body.anuncio_price_cents], [200, null], '🔴 AP-PRICE-OFF: a malformed config ⇒ null');
+      ok('AP-PRICE-OFF: Anuncio off or a malformed config ⇒ anuncio_price_cents present and null (the portal omits the line)');
+    }
+
     // ── 5. the hidden-day recorder inside the REAL producer run ──
     {
       const db = await world();

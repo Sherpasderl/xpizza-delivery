@@ -58439,5 +58439,44 @@
    "ledger/anuncio-producer.test.js"
   ],
   "kills_with": "🔴 PR-NEWMAP: no live_from ⇒ pending"
+ },
+ {
+  "id": "ap-price-gm-const",
+  "slice": "anuncio-price",
+  "label": "getMarketing states a fixed price, not the config's",
+  "file": "marketing/offers-core.js",
+  "from": "  const anuncio_price_cents = CFG.anuncioPriceOf(cfg);",
+  "to": "  const anuncio_price_cents = CFG.anuncioPriceOf(cfg) && 45000;",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 AP-PRICE-ONE"
+ },
+ {
+  "id": "ap-price-weeks-raw",
+  "slice": "anuncio-price",
+  "label": "the weeks reply bypasses the accessor (a rounded clone)",
+  "file": "marketing/anuncio-core.js",
+  "from": "price_cents: CFG.anuncioPriceOf(on.cfg), eligibility,",
+  "to": "price_cents: Math.round(on.cfg.anuncio_price_cents / 100) * 100, eligibility,",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 AP-PRICE-ONE"
+ },
+ {
+  "id": "ap-price-off-leak",
+  "slice": "anuncio-price",
+  "label": "the price is stated while the Anuncio is off",
+  "file": "marketing/config.js",
+  "from": "isObj(cfg) && cfg.anuncio_enabled === true && isInt(",
+  "to": "isObj(cfg) && isInt(",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 AP-PRICE-OFF"
  }
 ]

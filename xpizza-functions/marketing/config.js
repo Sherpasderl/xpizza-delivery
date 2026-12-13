@@ -47,6 +47,10 @@ function parseConfig(v) {
   return s ? { policy_version: v.policy_version, ...s } : { ...OFF };
 }
 
+// THE Anuncio price a reply states (portal-ui Codex #844): the effective config's price while the Anuncio is on, else null (off, a
+// malformed node, a failed read — OFF carries null). ONE accessor for getMarketing and the weeks reply.
+const anuncioPriceOf = (cfg) => (isObj(cfg) && cfg.anuncio_enabled === true && isInt(cfg.anuncio_price_cents, 100, 10_000_000) ? cfg.anuncio_price_cents : null);
+
 // → the effective config; `unavailable: true` when the read itself failed (callers: a read states OFF, a write answers 503)
 async function readMarketingConfig(db) {
   let v;
@@ -126,4 +130,4 @@ const switchesOf = (cfg) => Object.fromEntries(SWITCHES.map((k) => [k, cfg[k] ==
 // the audience program (plan r2 §5): ON ⇔ offers_enabled ∧ audience_enabled — the ONE test 3a's offers server and 5f's pricing use
 const audienceEnabled = (cfg) => !!cfg && cfg.offers_enabled === true && cfg.audience_enabled === true;
 
-module.exports = { PATH, EXIT_MARKER, HISTORY_MAX, SWITCHES, OFF, settableOf, parseConfig, readMarketingConfig, writeMarketingConfig, switchesOf, audienceEnabled };
+module.exports = { PATH, EXIT_MARKER, HISTORY_MAX, SWITCHES, OFF, settableOf, parseConfig, readMarketingConfig, writeMarketingConfig, switchesOf, audienceEnabled, anuncioPriceOf };

@@ -266,7 +266,8 @@ async function getMarketingCore(deps, req) {
   if (a.fail) return a.fail;
   const cfg = await CFG.readMarketingConfig(db);
   const switches = CFG.switchesOf(cfg);   // ALWAYS stated; a failed / malformed config read states all three OFF
-  if (!switches.offers_enabled && !switches.anuncio_enabled) return reply(200, { ok: true, switches, offers: [], bookings: [] });
+  const anuncio_price_cents = CFG.anuncioPriceOf(cfg);   // ALWAYS stated: the weeks reply's price (one accessor), null when off — no extra read
+  if (!switches.offers_enabled && !switches.anuncio_enabled) return reply(200, { ok: true, switches, anuncio_price_cents, offers: [], bookings: [] });
   let node, booked;
   try {
     [node, booked] = await Promise.all([switches.offers_enabled ? val(db, brandPath(a.access.brandId)) : null,
@@ -291,7 +292,7 @@ async function getMarketingCore(deps, req) {
       return { ...offerView(id, rec, t), ...(drift ? { live_drift: true } : {}) };
     })
     .sort((x, y) => (y.updated_at - x.updated_at) || (x.id < y.id ? -1 : 1));
-  return reply(200, { ok: true, switches, offers, bookings });
+  return reply(200, { ok: true, switches, anuncio_price_cents, offers, bookings });
 }
 
 // the shared head of every write: method, anchor rid, auth (marketing.edit), the switch → { ctx, access, body } | { fail }
