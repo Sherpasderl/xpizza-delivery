@@ -18,6 +18,7 @@
 //               posts once; a repair item never expires
 //   RF-REPLAY   the charge week replays (its cursor write died) after a refund died before its op ⇒ the refund item survives, posts once
 //   RF-RETRY    the owner's retry commits while the producer settles the item ⇒ one record, one op, never stranded
+//   RF-LATE     a paused charge worker resumes after a takeover finished the charge and the refund died before its record ⇒ never erased
 //   BW-REFUSE   bind-week only on an unresolved source hold, for a booking that EXISTS, names this week and is reserved
 //   BW-BIND     bind-week ⇒ the resolution recorded; the next producer run decides + publishes + posts that booking normally, once
 //   CW-CLOSE    close-week ⇒ the resolution recorded, no money, ever; a later bind is refused (resolved)
@@ -161,7 +162,7 @@ async function held(kind) {
     let kill = true; const b = await charged({ atTx: (p, db) => { if (kill && p === `${AP.WORK}/${ID('p')}` && db.getAt(opPath)) throw Object.assign(new Error('killed'), { code: 'killed' }); } });
     assert.ok(b.w.db.getAt(opPath) && b.w.db.getAt(`${AP.WORK}/${ID('p')}`), `premise: op + open item ${JSON.stringify(b.r)}`);
     kill = false;
-    assert.deepStrictEqual(await refusedWith(RF(b.w.db, ID('p'), RUN + H)), ['work_open'], 'an open item waits for the producer');
+    assert.deepStrictEqual(await refusedWith(RF(b.w.db, ID('p'), RUN + H)), ['work_open'], '🔴 RF-REFUSE: an open item waits for the producer');   // kills_with: rf-work-open
     const out = [];   // the DRY RUN tells the truth too
     const c = await C.runCli({ argv: ['refund', ID('p'), '--decision', 'tkt-r01', '--reason', 'owner_refund'], resolvePrincipalInfo: async () => OWNER_INFO, getDb: () => b.w.db, serverNow: () => RUN + H, out: (l) => out.push(l), err: (l) => out.push(l), owners: [OWNER_INFO.email] });
     assert.deepStrictEqual([c, out.some((l) => l.includes('REFUSED — work_open'))], [1, true], `🔴 RF-REFUSE: the dry run refuses an open item ${out.join(' | ')}`);   // kills_with: rf-work-open
@@ -176,7 +177,7 @@ async function held(kind) {
     assert.deepStrictEqual(body, { family: 'anuncio_refund', payee_id: PW.PAYEE, rid: w.db.getAt(`${AP.DECISIONS}/${ID('p')}`).rid, recognized_at: RUN + 30 * H, source_ref: ID('p'), links: { original: idOf('anuncio_charge', ID('p')) },
       detail: { kind: 'refund', week: W1, booking_id: ID('p'), gross_cents: 45000, net_cents: 39130, isv_cents: 5870 },
       lines: [{ account: 'anuncio_revenue', dr: 39130 }, { account: 'isv_payable', dr: 5870 }, { account: 'restaurant_payable', cr: 45000 }] }, `🔴 RF-REFUND: the op ${JSON.stringify(op)}`);   // kills_with: rf-no-op
-    assert.strictEqual(w.db.getAt(`${AP.WORK}/${ID('p')}`), null, '🔴 RF-REFUND: no item left');   // kills_with: rf-item-left
+    assert.strictEqual(w.db.getAt(`${AP.REFUND_WORK}/${ID('p')}`), null, '🔴 RF-REFUND: no item left');   // kills_with: rf-item-left
   });
   await cell('RF-LOSTACK + RF-RACE: a second refund ⇒ the FIRST record, ONE op; two at once ⇒ one record, one op', async () => {
     const { w } = await charged();
@@ -192,11 +193,11 @@ async function held(kind) {
     const refundOp = `ledger/ops/${idOf('anuncio_refund', ID('p'))}`;
     let kill = true; const { w } = await charged({ onTx: (p) => kill && p === refundOp });
     await assert.rejects(RF(w.db, ID('p'), RUN + 30 * H), /killed/, 'premise: the refund op write dies');
-    assert.deepStrictEqual([!!w.db.getAt(`${AP.ROOT}/anuncio_refunds/${ID('p')}`), w.db.getAt(`${AP.WORK}/${ID('p')}`) && w.db.getAt(`${AP.WORK}/${ID('p')}`).stage, w.db.getAt(refundOp)], [true, 'refund', null], 'premise: the record + its repair item, no op');
+    assert.deepStrictEqual([!!w.db.getAt(`${AP.ROOT}/anuncio_refunds/${ID('p')}`), w.db.getAt(`${AP.REFUND_WORK}/${ID('p')}`) && !!w.db.getAt(`${AP.REFUND_WORK}/${ID('p')}`).approval, w.db.getAt(refundOp)], [true, true, null], 'premise: the record + its repair item, no op');
     kill = false;
     const r = await run(w.db, RUN + 48 * H, 'inv-2');
     const op = w.db.getAt(refundOp);
-    assert.deepStrictEqual([r.work.posted, op && op.recognized_at, w.db.getAt(`${AP.WORK}/${ID('p')}`)], [1, RUN + 30 * H, null], `🔴 RF-CRASH: posted once by the producer ${JSON.stringify(r)}`);   // kills_with: rf-no-repair
+    assert.deepStrictEqual([r.work.posted, op && op.recognized_at, w.db.getAt(`${AP.REFUND_WORK}/${ID('p')}`)], [1, RUN + 30 * H, null], `🔴 RF-CRASH: posted once by the producer ${JSON.stringify(r)}`);   // kills_with: rf-no-repair
     await run(w.db, RUN + 72 * H, 'inv-3');
     assert.strictEqual(w.db.getAt(refundOp).recognized_at, RUN + 30 * H, 'once');
   });
@@ -205,10 +206,10 @@ async function held(kind) {
     let kill = true; const { w } = await charged({ onTx: (p) => kill && p === recPath });
     await assert.rejects(RF(w.db, ID('p'), RUN + 30 * H), /killed/, 'premise: the record write dies');
     kill = false;
-    assert.strictEqual(w.db.getAt(`${AP.WORK}/${ID('p')}`).stage, 'refund', 'premise: the repair item, no record');
+    assert.strictEqual(w.db.getAt(`${AP.REFUND_WORK}/${ID('p')}`).approval.owner_decision_id, 'tkt-r01', 'premise: the repair item carries the approval, no record');
     const r = await run(w.db, RUN + 30 * H + 10 * 60e3, 'inv-2');
     const rec = w.db.getAt(recPath); const op = w.db.getAt(refundOp);
-    assert.deepStrictEqual([rec, op && op.recognized_at, w.db.getAt(`${AP.WORK}/${ID('p')}`) ?? null],
+    assert.deepStrictEqual([rec, op && op.recognized_at, w.db.getAt(`${AP.REFUND_WORK}/${ID('p')}`) ?? null],
       [{ booking_id: ID('p'), owner_decision_id: 'tkt-r01', reason: 'owner_refund', approved_at: RUN + 30 * H }, RUN + 30 * H, null], `🔴 RF-APPROVED: the committed approval is posted ${JSON.stringify(r)}`);   // kills_with: rf-item-no-approval
     await run(w.db, RUN + 60 * H, 'inv-3');
     assert.strictEqual(w.db.getAt(refundOp).recognized_at, RUN + 30 * H, 'once');
@@ -223,13 +224,13 @@ async function held(kind) {
     killRefund = true;
     await assert.rejects(RF(w.db, ID('p'), RUN + 30 * H), /killed/, 'premise: the refund op write dies');
     killRefund = false;
-    assert.strictEqual((w.db.getAt(`${AP.WORK}/${ID('p')}`) || {}).stage, 'refund', 'premise: the repair item');
+    assert.strictEqual((w.db.getAt(`${AP.REFUND_WORK}/${ID('p')}`) || {}).approval && true, true, 'premise: the repair item');
     const r = await run(w.db, RUN + 48 * H, 'inv-2');
     const op = w.db.getAt(refundOp);
-    assert.deepStrictEqual([op && op.recognized_at, w.db.getAt(`${AP.WORK}/${ID('p')}`) ?? null, w.db.getAt(PR.CURSOR).week], [RUN + 30 * H, null, DL.nextWeek(W1)], `🔴 RF-REPLAY: the replay never drops the refund item ${JSON.stringify(r)}`);   // kills_with: rf-replay-drops
+    assert.deepStrictEqual([op && op.recognized_at, w.db.getAt(`${AP.REFUND_WORK}/${ID('p')}`) ?? null, w.db.getAt(PR.CURSOR).week], [RUN + 30 * H, null, DL.nextWeek(W1)], `🔴 RF-REPLAY: the replay never drops the refund item ${JSON.stringify(r)}`);   // kills_with: rf-shared-node
   });
   await cell("RF-RETRY: the owner's retry commits while the producer settles the repair item (the first attempt died before its record) ⇒ ONE record, ONE op, never lost", async () => {
-    const recPath = `${AP.REFUNDS}/${ID('p')}`; const refundOp = `ledger/ops/${idOf('anuncio_refund', ID('p'))}`; const workPath = `${AP.WORK}/${ID('p')}`;
+    const recPath = `${AP.REFUNDS}/${ID('p')}`; const refundOp = `ledger/ops/${idOf('anuncio_refund', ID('p'))}`; const workPath = `${AP.REFUND_WORK}/${ID('p')}`;
     let killRec = false; let killOp = false; let armed = false; let planted = false;
     const w = await bookedWorld({ week: W1, id: ID('p'), bookAt: T0, onTx: (p) => (killRec && p === recPath) || (killOp && p === refundOp), atTx: async (p, db) => {
       if (!armed || planted || p !== workPath) return;
@@ -246,6 +247,25 @@ async function held(kind) {
     await run(w.db, RUN + 60 * H, 'inv-3'); await run(w.db, RUN + 90 * H, 'inv-4');
     const rec = w.db.getAt(recPath); const op = w.db.getAt(refundOp);
     assert.deepStrictEqual([!!rec, !!op && !!rec && op.recognized_at === rec.approved_at, w.db.getAt(workPath) ?? null], [true, true, null], `🔴 RF-RETRY: the approval is never stranded ${JSON.stringify({ rec, op: !!op })}`);   // kills_with: rf-expiry-race
+  });
+  await cell("RF-LATE: a paused charge worker resumes after a takeover finished the charge and the owner's refund died before its record ⇒ the approval is never erased; the refund posts ONCE", async () => {
+    const recPath = `${AP.REFUNDS}/${ID('p')}`; const refundOp = `ledger/ops/${idOf('anuncio_refund', ID('p'))}`;
+    let killRec = false; let paused = false; let planted = false;
+    const w = await bookedWorld({ week: W1, id: ID('p'), bookAt: T0, onTx: (p) => killRec && p === recPath, atTx: async (p, db) => {
+      if (!paused || planted || p !== `${AP.WORK}/${ID('p')}`) return;
+      planted = true;   // worker A paused before its first work transaction: B takes over and finishes the charge, the owner refunds
+      const b = await run(db, RUN + PR.LEASE_MS + 60e3, 'inv-B');
+      assert.ok(db.getAt(`ledger/ops/${idOf('anuncio_charge', ID('p'))}`), `premise: B posted the charge ${JSON.stringify(b)}`);
+      killRec = true;
+      await assert.rejects(RF(db, ID('p'), RUN + PR.LEASE_MS + 2 * 60e3), /killed/, 'premise: the refund dies before its record');
+      killRec = false;
+    } });
+    paused = true;
+    await run(w.db, RUN, 'inv-A').catch(() => null);   // A resumes on its stale incarnation
+    assert.ok(planted, 'premise: the interleaving ran');
+    await run(w.db, RUN + 48 * H, 'inv-2'); await run(w.db, RUN + 72 * H, 'inv-3');
+    const rec = w.db.getAt(recPath); const op = w.db.getAt(refundOp);
+    assert.deepStrictEqual([rec && rec.owner_decision_id, op && rec && op.recognized_at === rec.approved_at], ['tkt-r01', true], `🔴 RF-LATE: the approval survives a late charge worker ${JSON.stringify({ rec, op: !!op })}`);   // kills_with: rf-shared-node
   });
   // a source hold made by the REAL producer over a malformed slot (PR-SOURCE's anomaly), the real booking intact
   async function sourceHeld() {

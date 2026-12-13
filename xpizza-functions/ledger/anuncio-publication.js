@@ -15,13 +15,13 @@ const DL = require('../driver-ledger/ledger-core');
 const { rangeOf } = require('./chain-range');
 const D = require('./anuncio-decision');
 const { fencedWrite } = require('./lease-fence');
-const { ROOT, PUB, WORK, DECISIONS, REFUNDS } = require('./anuncio-paths');   // the node names: ONE source
+const { ROOT, PUB, WORK, REFUND_WORK, DECISIONS, REFUNDS } = require('./anuncio-paths');   // the node names: ONE source
 
-// 'refund' (r5 §5; Codex #821): the owner CLI's repair net around a refund approval — the item CARRIES the approval (created with it, in ONE
-// transaction, before the refund record), deleted once its op exists; it never expires: the producer records that approval and posts it.
-// A flow's completion deletes only ITS item (dropWork's flow): a replayed charge week can never delete a pending refund's repair net. (A
-// charge-stage putWork never meets a refund item: one exists only once the charge op does, so advance posts `exists` before any hold.)
-const STAGES = Object.freeze(['decide', 'publish', 'post', 'refund']);
+// The REFUND repair item (r5 §5; Codex #821 / #826) lives on its OWN node, ledger/payout/anuncio_refund_work/{booking_id} =
+// { week, rid, since, approval, reason?, inc? }: the owner CLI creates it CARRYING the approval (ONE transaction, before the refund record);
+// the producer records that approval and posts it, then deletes the item; it never expires. No charge-stage writer (a late or replayed
+// worker included) can reach it: the class is removed by construction, never guarded.
+const STAGES = Object.freeze(['decide', 'publish', 'post']);
 const REASONS = Object.freeze([...D.HOLD_REASONS, 'attribution_pending', 'op_conflict']);   // op_conflict: a different op at the canonical id
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string' && v.length > 0;
@@ -89,17 +89,22 @@ async function putWork(db, bookingId, { stage, reason = null, week, rid, now, in
     return { stage, ...(reason ? { reason } : {}), week, rid, since };
   });
 }
-// delete an item of FLOW ('charge' | 'refund') once its money is terminal — the same fence (a strictly higher incarnation's item is never
-// deleted); the other flow's item is kept → 'deleted' | 'kept' | 'stale'
-async function dropWork(db, bookingId, inc, flow) {
-  if (flow !== 'charge' && flow !== 'refund') throw Object.assign(new Error('anuncio-publication: bad flow'), { code: 'bad_work' });
+// delete an item at NODE (WORK, or REFUND_WORK) once its money is terminal — the same fence (a strictly higher incarnation's item is never
+// deleted) → 'deleted' | 'stale'
+async function dropAt(db, node, bookingId, inc) {
   let res = 'deleted';
-  await db.ref(`${WORK}/${bookingId}`).transaction((cur) => {
+  await db.ref(`${node}/${bookingId}`).transaction((cur) => {
     if (isObj(cur) && Number.isSafeInteger(cur.inc) && cur.inc > inc) { res = 'stale'; return undefined; }
-    if (isObj(cur) && (cur.stage === 'refund') !== (flow === 'refund')) { res = 'kept'; return cur; }   // the other flow's item
     res = 'deleted'; return null;
   });
   return res;
 }
+const dropWork = (db, bookingId, inc) => dropAt(db, WORK, bookingId, inc);
+const dropRefundWork = (db, bookingId, inc) => dropAt(db, REFUND_WORK, bookingId, inc);
+// a HOLD on an existing refund item, fenced: its approval and fields kept, the reason set → 'written' | 'noop' (gone) | 'stale'
+async function holdRefundWork(db, bookingId, reason, inc) {
+  if (!REASONS.includes(reason)) throw Object.assign(new Error('anuncio-publication: bad work item'), { code: 'bad_work' });
+  return fencedWrite(db, `${REFUND_WORK}/${bookingId}`, inc, (cur) => (isObj(cur) ? { ...cur, reason } : undefined));
+}
 
-module.exports = { ROOT, PUB, WORK, DECISIONS, REFUNDS, STAGES, REASONS, ridsBefore, proposalFor, postedOk, closedOk, publicationOk, propose, putWork, dropWork };
+module.exports = { ROOT, PUB, WORK, REFUND_WORK, DECISIONS, REFUNDS, STAGES, REASONS, ridsBefore, proposalFor, postedOk, closedOk, publicationOk, propose, putWork, dropWork, dropRefundWork, holdRefundWork };

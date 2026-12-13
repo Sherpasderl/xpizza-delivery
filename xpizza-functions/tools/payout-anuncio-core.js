@@ -17,7 +17,7 @@
 //                         names this week and is `reserved`: records the resolution on the hold; the producer then decides, publishes and
 //                         posts that booking normally (auto rules, closed week)
 //   close-week <week>     no money: records the resolution. A resolved hold is never re-resolved.
-// Apart from that repair item, the CLI never writes the work index (the producer's, fenced by its incarnation): the next producer run settles the item from the
+// The CLI never writes the charge work index (the producer's, fenced by its incarnation; its only work write is its OWN refund repair node): the next producer run settles the item from the
 // committed records. Time is the SERVER's (tools/payout-payee-core.js serverClock).
 const D = require('../ledger/anuncio-decision');
 const AP = require('../ledger/anuncio-publication');
@@ -107,8 +107,7 @@ async function planRefund(db, id) {
   const stored = await val(db, `${OPS.NODE}/${chargeOpId}`);
   if (stored === null) throw refused(['charge_op_missing']);
   if (!OPS.opMatches(stored, charge.family, charge.body)) throw refused(['charge_op_mismatch']);
-  const item = await val(db, `${AP.WORK}/${id}`);
-  if (item !== null && !(isObj(item) && item.stage === 'refund')) throw refused(['work_open']);   // the producer settles the charge first
+  if ((await val(db, `${AP.WORK}/${id}`)) !== null) throw refused(['work_open']);   // the producer settles the charge first
   return { decision, pub, chargeOpId, record: await val(db, `${AP.REFUNDS}/${id}`) };
 }
 
@@ -119,9 +118,9 @@ async function refund(db, id, { decision, reason, now }) {
   //    first and stands; anything else refused at plan)
   const mine = { booking_id: id, owner_decision_id: decision, reason, approved_at: now };
   let open = 'ok';
-  const itx = await db.ref(`${AP.WORK}/${id}`).transaction((cur) => {
-    if (cur === null) { open = 'ok'; return { stage: 'refund', week: p.decision.week, rid: p.decision.rid, since: now, approval: mine }; }
-    open = isObj(cur) && cur.stage === 'refund' ? 'ok' : 'work_open'; return cur;
+  const itx = await db.ref(`${AP.REFUND_WORK}/${id}`).transaction((cur) => {
+    if (cur === null) { open = 'ok'; return { week: p.decision.week, rid: p.decision.rid, since: now, approval: mine }; }
+    open = isObj(cur) ? 'ok' : 'bad_refund_item'; return cur;
   });
   if (open !== 'ok') throw refused([open]);
   const item = itx && itx.snapshot ? itx.snapshot.val() : null;
@@ -134,8 +133,8 @@ async function refund(db, id, { decision, reason, now }) {
   if (!op) throw refused(['bad_refund_record']);
   const { outcome } = await OPS.createOp(db, op.family, op.key, op.body);
   if (outcome === 'conflict') throw refused(['refund_op_conflict']);
-  // 4. the money is terminal: the repair item goes (only a refund item)
-  await db.ref(`${AP.WORK}/${id}`).transaction((cur) => (isObj(cur) && cur.stage === 'refund' ? null : cur));
+  // 4. the money is terminal: the repair item goes
+  await db.ref(`${AP.REFUND_WORK}/${id}`).transaction(() => null);
   const same = isObj(rec) && rec.owner_decision_id === mine.owner_decision_id && rec.reason === mine.reason && rec.approved_at === mine.approved_at;
   return { outcome: same ? 'written' : 'earlier', op: outcome };   // 'written' ⇔ THIS call's approval is the committed record
 }

@@ -52,7 +52,7 @@ async function advance(db, id, { rid, week }, { inc, now, log }) {
     const booking = await val(db, `anuncio_bookings/${rid}/${id}`);
     const claim = await val(db, `anuncio_free_claims/${rid}/${AM.quarterOf(week)}`);
     const out = D.decideAuto({ id, booking, claim, log, now });
-    if (out.none) return (await AP.dropWork(db, id, inc, 'charge')) === 'stale' ? 'stale' : 'none';
+    if (out.none) return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'none';
     if (out.hold) return (await put('decide', out.hold)) === 'stale' ? 'stale' : 'held';
     decision = await commitDecision(db, out.decision);
   }
@@ -63,7 +63,7 @@ async function advance(db, id, { rid, week }, { inc, now, log }) {
     if (p.pending) return (await put('publish', p.pending)) === 'stale' ? 'stale' : 'pending';
     pub = (await AP.propose(db, id, p.candidate)).winner;
   }
-  if (AP.closedOk(pub)) return (await AP.dropWork(db, id, inc, 'charge')) === 'stale' ? 'stale' : 'closed';
+  if (AP.closedOk(pub)) return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'closed';
   if (!AP.postedOk(pub)) throw Object.assign(new Error('anuncio-producer: malformed publication'), { code: 'malformed_publication' });
   // POST (§3.3 / §4): the op from the COMMITTED decision + publication; created or exists ⇒ the money is terminal ⇒ the item closes.
   // A different op at the canonical id (conflict) is never overwritten: a hold, a person looks.
@@ -71,16 +71,16 @@ async function advance(db, id, { rid, week }, { inc, now, log }) {
   if (!op) throw Object.assign(new Error('anuncio-producer: no op from the committed records'), { code: 'malformed_publication' });
   const { outcome } = await OPS.createOp(db, op.family, op.key, op.body);
   if (outcome === 'conflict') return (await put('post', 'op_conflict')) === 'stale' ? 'stale' : 'held';
-  return (await AP.dropWork(db, id, inc, 'charge')) === 'stale' ? 'stale' : 'posted';
+  return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'posted';
 }
 
 /* a REFUND item (r5 §5: the owner CLI's repair net) → 'posted' | 'held' | 'stale'. The item CARRIES the owner's approval (the CLI's ONE
    transaction, Codex #821): with no record yet, that approval is recorded (create-once; an earlier record wins) — never an expiry, so no
    retry can strand an approval. The op is a pure function of the committed decision + publication + refund record: a replay is `exists`. */
 async function advanceRefund(db, id, item, { inc, now }) {
-  const hold = async (reason) => {
-    const r = await AP.putWork(db, id, { stage: 'refund', reason, week: item.week, rid: item.rid, now, inc });
-    if (r !== 'stale') await holdAlert(db, `anuncio_hold_${id}`, { type: 'anuncio_hold', booking_id: id, week: item.week, reason, created_at: now });
+  const hold = async (reason) => {   // its OWN alert id: a charge hold's (create-once) alert never swallows it
+    const r = await AP.holdRefundWork(db, id, reason, inc);
+    if (r === 'written') await holdAlert(db, `anuncio_refund_hold_${id}`, { type: 'anuncio_hold', stage: 'refund', booking_id: id, week: item.week, reason, created_at: now });
     return r === 'stale' ? 'stale' : 'held';
   };
   let rec = await val(db, `${AP.REFUNDS}/${id}`);
@@ -94,7 +94,7 @@ async function advanceRefund(db, id, item, { inc, now }) {
   if (!op) return hold('source_missing');
   const { outcome } = await OPS.createOp(db, op.family, op.key, op.body);
   if (outcome === 'conflict') return hold('op_conflict');
-  return (await AP.dropWork(db, id, inc, 'refund')) === 'stale' ? 'stale' : 'posted';
+  return (await AP.dropRefundWork(db, id, inc)) === 'stale' ? 'stale' : 'posted';
 }
 
 // a source anomaly for a closed week (§3.4): week-keyed, the FIRST observation kept → 'written' | 'noop' | 'stale'
@@ -174,12 +174,14 @@ async function runAnuncioProducer({ db, now, invocationId }) {
       if (r === 'stale') { stopped = 'stale'; break; }
     }
   }
-  if (stopped !== 'stale') {
-    const items = (await db.ref(AP.WORK).orderByKey().limitToFirst(WORK_PAGE).once('value')).val() || {};
+  // the two work nodes, each walked by ITS flow (charge items, then the refund repair items — never one flow's writer on the other's node)
+  for (const node of [AP.WORK, AP.REFUND_WORK]) {
+    if (stopped === 'stale' || work.stale) break;
+    const items = (await db.ref(node).orderByKey().limitToFirst(WORK_PAGE).once('value')).val() || {};
     for (const [id, item] of Object.entries(items)) {
       if (!isObj(item) || !AM.WEEK_RE.test(String(item.week)) || typeof item.rid !== 'string') { work.malformed = (work.malformed || 0) + 1; continue; }
       let r;
-      try { r = item.stage === 'refund' ? await advanceRefund(db, id, item, ctx) : await advance(db, id, item, ctx); } catch (e) { r = 'error'; }
+      try { r = node === AP.REFUND_WORK ? await advanceRefund(db, id, item, ctx) : await advance(db, id, item, ctx); } catch (e) { r = 'error'; }
       work[r] = (work[r] || 0) + 1;
       if (r === 'stale') break;
     }

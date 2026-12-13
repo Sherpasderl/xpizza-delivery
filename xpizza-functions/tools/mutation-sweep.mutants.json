@@ -57334,8 +57334,8 @@
   "slice": "anuncio-publication",
   "label": "dropWork ignores the fence",
   "file": "ledger/anuncio-publication.js",
-  "from": "    if (isObj(cur) && Number.isSafeInteger(cur.inc) && cur.inc > inc) { res = 'stale'; return undefined; }\n    if (isObj(cur) && (cur.stage === 'refund') !== (flow === 'refund')) { res = 'kept'; return cur; }   // the other flow's item",
-  "to": "    if (isObj(cur) && (cur.stage === 'refund') !== (flow === 'refund')) { res = 'kept'; return cur; }   // the other flow's item",
+  "from": "    if (isObj(cur) && Number.isSafeInteger(cur.inc) && cur.inc > inc) { res = 'stale'; return undefined; }\n    res = 'deleted'; return null;",
+  "to": "    res = 'deleted'; return null;",
   "command": [
    "node",
    "ledger/anuncio-publication.test.js"
@@ -57815,13 +57815,16 @@
   "slice": "anuncio-cli",
   "label": "an open item is not refused at plan",
   "file": "tools/payout-anuncio-core.js",
-  "from": "  if (item !== null && !(isObj(item) && item.stage === 'refund')) throw refused(['work_open']);",
+  "from": "  if ((await val(db, `${AP.WORK}/${id}`)) !== null) throw refused(['work_open']);",
   "to": "  if (false) throw refused(['work_open']);",
   "command": [
    "node",
    "tools/payout-anuncio-core.test.js"
   ],
-  "kills_with": "🔴 RF-REFUSE: the dry run refuses an open item"
+  "kills_with": [
+   "🔴 RF-REFUSE: an open item waits for the producer",
+   "🔴 RF-REFUSE: the dry run refuses an open item"
+  ]
  },
  {
   "id": "rf-no-record",
@@ -57854,7 +57857,7 @@
   "slice": "anuncio-cli",
   "label": "the repair item is left behind",
   "file": "tools/payout-anuncio-core.js",
-  "from": "  await db.ref(`${AP.WORK}/${id}`).transaction((cur) => (isObj(cur) && cur.stage === 'refund' ? null : cur));\n",
+  "from": "  await db.ref(`${AP.REFUND_WORK}/${id}`).transaction(() => null);\n",
   "to": "",
   "command": [
    "node",
@@ -57880,7 +57883,7 @@
   "slice": "anuncio-cli",
   "label": "the producer never repairs a refund item",
   "file": "ledger/anuncio-producer.js",
-  "from": "r = item.stage === 'refund' ? await advanceRefund(db, id, item, ctx) : await advance(db, id, item, ctx);",
+  "from": "r = node === AP.REFUND_WORK ? await advanceRefund(db, id, item, ctx) : await advance(db, id, item, ctx);",
   "to": "r = await advance(db, id, item, ctx);",
   "command": [
    "node",
@@ -58097,17 +58100,20 @@
   "kills_with": "🔴 PR-CANCELLED"
  },
  {
-  "id": "rf-replay-drops",
+  "id": "rf-shared-node",
   "slice": "anuncio-cli",
-  "label": "a charge completion deletes the refund repair item (Codex #821 #1)",
-  "file": "ledger/anuncio-publication.js",
-  "from": "    if (isObj(cur) && (cur.stage === 'refund') !== (flow === 'refund')) { res = 'kept'; return cur; }   // the other flow's item\n",
-  "to": "",
+  "label": "the refund repair items share the charge work node (Codex #821 #1 / #826)",
+  "file": "ledger/anuncio-paths.js",
+  "from": "const REFUND_WORK = `${ROOT}/anuncio_refund_work`;",
+  "to": "const REFUND_WORK = `${ROOT}/anuncio_work`;",
   "command": [
    "node",
    "tools/payout-anuncio-core.test.js"
   ],
-  "kills_with": "🔴 RF-REPLAY"
+  "kills_with": [
+   "🔴 RF-LATE",
+   "🔴 RF-REPLAY"
+  ]
  },
  {
   "id": "rf-item-no-approval",
@@ -58141,7 +58147,7 @@
   "label": "a recordless repair item expires (the read-then-delete race, Codex #821 #2)",
   "file": "ledger/anuncio-producer.js",
   "from": "    if (!D.refundRecordOk(item.approval, id)) return hold('source_missing');   // never written by the CLI: a person looks\n",
-  "to": "    return (await AP.dropWork(db, id, inc, 'refund')) === 'stale' ? 'stale' : 'none';\n",
+  "to": "    return (await AP.dropRefundWork(db, id, inc)) === 'stale' ? 'stale' : 'none';\n",
   "command": [
    "node",
    "tools/payout-anuncio-core.test.js"
@@ -58374,7 +58380,7 @@
   "slice": "anuncio-cli",
   "label": "a closed publication keeps its item",
   "file": "ledger/anuncio-producer.js",
-  "from": "  if (AP.closedOk(pub)) return (await AP.dropWork(db, id, inc, 'charge')) === 'stale' ? 'stale' : 'closed';\n",
+  "from": "  if (AP.closedOk(pub)) return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'closed';\n",
   "to": "",
   "command": [
    "node",
