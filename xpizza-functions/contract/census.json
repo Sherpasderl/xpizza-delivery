@@ -61517,7 +61517,7 @@
   },
   {
    "id": "xpizza-portal/marketing-anuncio.js#anuncioRows#status#0",
-   "line": 453,
+   "line": 469,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -61530,7 +61530,7 @@
   },
   {
    "id": "xpizza-portal/marketing-anuncio.js#listRow#status#0",
-   "line": 479,
+   "line": 495,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -61543,7 +61543,7 @@
   },
   {
    "id": "xpizza-portal/marketing-anuncio.js#listRow#status#1",
-   "line": 485,
+   "line": 501,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -61556,7 +61556,7 @@
   },
   {
    "id": "xpizza-portal/marketing-anuncio.js#anuncioDetail#status#0",
-   "line": 634,
+   "line": 655,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -61569,7 +61569,7 @@
   },
   {
    "id": "xpizza-portal/marketing-anuncio.js#anuncioDetail#status#1",
-   "line": 641,
+   "line": 662,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -61582,7 +61582,7 @@
   },
   {
    "id": "xpizza-portal/marketing-anuncio.js#anuncioDetail#status#2",
-   "line": 645,
+   "line": 666,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -61757,7 +61757,7 @@
   },
   {
    "id": "xpizza-portal/marketing-harness.mjs#fetch#status#0",
-   "line": 105,
+   "line": 106,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -61770,7 +61770,7 @@
   },
   {
    "id": "xpizza-portal/marketing-harness.mjs#fetch#status#1",
-   "line": 105,
+   "line": 106,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -61783,7 +61783,7 @@
   },
   {
    "id": "xpizza-portal/marketing-harness.mjs#fetch#status#2",
-   "line": 105,
+   "line": 106,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -62234,7 +62234,7 @@
   },
   {
    "id": "xpizza-portal/marketing.js#list#status#0",
-   "line": 261,
+   "line": 260,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -62247,7 +62247,7 @@
   },
   {
    "id": "xpizza-portal/marketing.js#list#status#1",
-   "line": 261,
+   "line": 260,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -62260,7 +62260,7 @@
   },
   {
    "id": "xpizza-portal/marketing.js#list#status#2",
-   "line": 262,
+   "line": 261,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -66137,7 +66137,7 @@
    "file": "xpizza-portal/marketing-harness.mjs",
    "fn": "form",
    "base": "o",
-   "line": 112,
+   "line": 113,
    "how": "spread",
    "rule": "portal-marketing"
   },

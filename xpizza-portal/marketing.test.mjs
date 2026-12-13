@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { DIR, NOW, DAY, OWNER, MGR, RID, K1, K2, K3, backend, form, authored, create, publish, rq } from './marketing-harness.mjs';
+import { DIR, NOW, DAY, OWNER, MGR, RID, K1, K2, K3, backend, form, authored, create, publish, rq, loadPortalModules } from './marketing-harness.mjs';
 import { offerSetStateRaw, offerSaveRaw } from './api.js';
 import * as ML from './marketing-logic.js';
 
@@ -32,29 +32,7 @@ const MENU = () => okJson({ source: { restaurant_id: RID, schema_version: 1, ext
   items: [{ key: K1, price: 150, display: { name: 'Pizza Margarita', cat: 'pizzas', price: 150 } }, { key: K2, price: 220, display: { name: 'Pizza Hawaiana', cat: 'pizzas', price: 220 } }, { key: K3, price: 90, display: { name: 'Refresco', cat: 'bebidas', price: 90 } }],
   structure: { schema_version: 2, item_order: [K1, K2, K3], categories: [{ id: 'pizzas', name: 'Pizzas' }, { id: 'bebidas', name: 'Bebidas' }] } }, sourceUpdateTime: 'T', activeVersionId: 'v', usesPlatformFactura: false });
 
-async function loadAll() {
-  const tag = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
-  const auth = join(DIR, `__mkt-auth-stub.${tag}.mjs`);
-  writeFileSync(auth, 'export const token = async () => globalThis.__tok;\nexport const login = async () => {};\nexport const logout = async () => {};\nexport const authErrorMessage = () => "";\n');
-  const tmp = (n) => join(DIR, `__mkt-under-test.${n}.${tag}.mjs`);
-  const url = (n) => `./__mkt-under-test.${n}.${tag}.mjs`;
-  const files = [auth];
-  const mods = {};
-  try {
-    for (const name of ['app', 'ventas', 'shell', 'marketing-builder', 'marketing-detail', 'marketing-anuncio', 'marketing']) {   // the builder + detail + Anuncio per page too: their state is module-level
-      const src = readFileSync(join(DIR, `${name}.js`), 'utf8')
-        .replace(/from '\.\/auth\.js'/g, `from './__mkt-auth-stub.${tag}.mjs'`)
-        .replace(/from '\.\/app\.js'/g, `from '${url('app')}'`)
-        .replace(/from '\.\/shell\.js'/g, `from '${url('shell')}'`)
-        .replace(/from '\.\/marketing-builder\.js'/g, `from '${url('marketing-builder')}'`)
-        .replace(/from '\.\/marketing-detail\.js'/g, `from '${url('marketing-detail')}'`)
-        .replace(/from '\.\/marketing-anuncio\.js'/g, `from '${url('marketing-anuncio')}'`);
-      writeFileSync(tmp(name), src); files.push(tmp(name));
-      mods[name] = await import(pathToFileURL(tmp(name)).href);
-    }
-    return mods;
-  } finally { for (const f of files) { try { unlinkSync(f); } catch (_) { /* best effort */ } } }
-}
+const loadAll = () => loadPortalModules();   // marketing-harness.mjs: the ONE loader both page suites share
 
 // the page over a REAL backend; `cache` seeds the session's last-known switch ('1' | '0' | null = none)
 // local: the previous page's localStorage entries (a reload keeps them); noStorage: localStorage throws (blocked / private mode)

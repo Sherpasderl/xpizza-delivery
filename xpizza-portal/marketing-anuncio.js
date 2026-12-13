@@ -8,6 +8,7 @@
 // Money (owner 12-07): a booked week is the FULL price, refunds whole-week only — nothing here words a per-day amount.
 import { getAnuncioWeeksRaw, anuncioBookRaw, anuncioCancelRaw, getMarketingRaw } from './api.js';
 import { el, svg } from './ops-dom.js';
+import { money as fmtMoney } from './portal-format.js';   // THE portal money format (Codex #844-2): the server's cents, kept
 import * as AL from './anuncio-logic.js';
 import { focusKey, layered, trapTab } from './marketing-focus.js';
 import { rowEl, optRow, busyLabel, CFM_NOTE } from './marketing-builder.js';
@@ -30,7 +31,7 @@ export const COPY = Object.freeze({
   title: 'Nuevo anuncio', lede: 'Una semana en la portada de la app, con la etiqueta «Patrocinado».', typeLabel: 'Anuncio en la portada', typeVal: 'Anuncio',
   changeType: 'Cambiar tipo', week: 'Semana', req: 'Requisitos', free: 'Libre', taken: 'Ocupada', avail: 'Disponible', takenSub: 'Ya la reservó otro restaurante',
   oneAd: 'Hay un solo anuncio por semana. Si querés más de una semana, reservá cada una por separado.',
-  paidFine: 'Se descuenta de tu liquidación de esa semana.', paidFineNb: `L${NB}450, ISV incluido.`,
+  paidFine: 'Se descuenta de tu liquidación de esa semana.', paidFineNb: (p) => `${p}, ISV incluido.`,
   cancelFine: (d) => `Podés cancelar sin costo hasta el ${d}.`,
   go: 'Revisar y reservar', pvTog: 'Ver vista previa', pvTogOpen: 'Ocultar vista previa', pvLab: 'Así se ve en la portada', spons: 'Patrocinado',
   cfTitle: (span) => `Reservar la semana ${span}`, cfSub: 'Revisá antes de confirmar. Esto es lo único que se cobra.', cfSmall: 'ISV incluido · se descuenta de tu liquidación de esa semana',
@@ -239,7 +240,7 @@ function weekOpt(x) {
 function priceBlock(w) {
   if (w.offerFree) {
     const f = el('div', 'mk5a-price'); f.append(el('span', 'mk5a-lab', COPY.priceLab));
-    f.append(priceOpt('free', COPY.useFree, COPY.useFreeSub, `L${NB}0.00`), priceOpt('paid', COPY.payWeek, COPY.payWeekSub, money()));
+    f.append(priceOpt('free', COPY.useFree, COPY.useFreeSub, fmtMoney(0)), priceOpt('paid', COPY.payWeek, COPY.payWeekSub, money()));
     return [f];
   }
   if (w.freeRetry) {
@@ -250,7 +251,7 @@ function priceBlock(w) {
   if (w.free === 'used' && AL.quarterMonths(w.quarter)) return [el('p', 'mk5b-help', COPY.used(AL.quarterMonths(w.quarter)))];
   return [];
 }
-const money = () => `L${NB}${Math.round(A.wm.price_cents / 100).toLocaleString('en-US')}`;
+const money = () => fmtMoney(A.wm.price_cents);   // the weeks reply's price_cents as served (weeksModel admits integers only)
 function priceOpt(kind, title, sub, price) {
   const lab = el('label', `mk5a-wk${A.price === kind ? ' mk5a-sel' : ''}`);
   const i = el('input'); i.type = 'radio'; i.name = 'anpr'; i.checked = A.price === kind; i.disabled = A.busy;
@@ -329,7 +330,7 @@ function foot() {
     // after each cancel line and on the review sheet, as a LINK to that page (the mockup's «Al reservar, aceptás…» line)
     ft.append(el('p', 'mk5b-fine', COPY.footFreeCancel(AL.deadlineWord(w.cancel_until) || '')));
   } else if (w) {
-    const p = el('p', 'mk5b-fine', `${COPY.paidFine} `); p.append(el('span', 'mk5b-nb', COPY.paidFineNb));
+    const p = el('p', 'mk5b-fine', `${COPY.paidFine} `); p.append(el('span', 'mk5b-nb', COPY.paidFineNb(money())));
     ft.append(p, el('p', 'mk5b-fine', COPY.cancelFine(AL.deadlineWord(w.cancel_until) || '')));   // TERMS-RETURN (O2 Q6): see above
   }
   const go = el('button', 'mk5b-go', COPY.go); go.type = 'button'; go.disabled = !ready || A.busy;
@@ -376,7 +377,7 @@ function confirmSheet() {
   const mh = el('div', 'mk5r-mh'); const mt = el('div', 'mk5r-mt', COPY.cfTitle(span)); mt.id = 'anCf';
   mh.append(mt, el('div', 'mk5r-ms', free ? COPY.cfFreeSub : COPY.cfSub));
   const mb = el('div', 'mk5r-mb');
-  const big = el('div', 'mk5a-big', free ? `L${NB}0.00` : money()); big.append(el('small', null, free ? COPY.cfFreeSmall : COPY.cfSmall));
+  const big = el('div', 'mk5a-big', free ? fmtMoney(0) : money()); big.append(el('small', null, free ? COPY.cfFreeSmall : COPY.cfSmall));
   const rows = el('div', 'mk5r-rows');
   const add = (l, v) => { const r = el('div', 'mk5r-row'); r.append(el('span', 'mk5r-sl', l), el('span', 'mk5r-sv', v)); rows.append(r); };
   add(COPY.cfWeek, AL.weekRange(w.week) || '');
@@ -448,6 +449,13 @@ async function book() {
 const STATUS = Object.freeze({ reserved: ['prog', 'Programada'], active: ['activa', 'Activa'], ended: ['fin', 'Terminada'] });
 // the Anuncio's on/off = the server's platform switch switches.anuncio_enabled (one value platform-wide; the first readable reply decides),
 // NEVER the offers switch — offers ON with the Anuncio OFF draws the off line (D6c). Nothing readable ⇒ not «on».
+// the hero's price: the first readable getMarketing reply's anuncio_price_cents (an integer in the config's bounds), else null — never a default
+// [PROVISIONAL — 3a adds the field to getMarketing from the same config read (advisor 12-13, Option A)]
+export function anuncioPriceFrom(reads) {
+  const r = (reads || []).find((x) => x && x.body && x.body.ok === true && x.body.switches && typeof x.body.switches === 'object');
+  const v = r ? r.body.anuncio_price_cents : undefined;
+  return Number.isSafeInteger(v) && v >= 100 && v <= 10000000 ? v : null;
+}
 export function anuncioOnFrom(reads) {
   const r = (reads || []).find((x) => x && x.body && x.body.ok === true && x.body.switches && typeof x.body.switches === 'object');
   return !!r && r.body.switches.anuncio_enabled === true;
@@ -513,6 +521,10 @@ const CANCEL_REFUSAL = Object.freeze({
 });
 // OPEN (advisor): a cancel refusal outside D8 9–11 (invalid / denied / signed_out) has no approved sentence yet
 const CANCEL_OTHER = Object.freeze([null, 'mine', true]);
+// Codex #844-3: past the deadline a FREE week is still free — the line follows the booking's own intent (the server record's free), never «se cobra»
+// OWNER-APPROVED 12-13 (as worded)
+const PAST_DEADLINE_FREE = Object.freeze(['El plazo para cancelar ya pasó. La semana sigue reservada como tu semana gratis: no se cobra nada.', null, true]);
+const refusalOf = (code) => (code === 'past_deadline' && C.row && C.row.free === true ? PAST_DEADLINE_FREE : CANCEL_REFUSAL[code] || CANCEL_OTHER);
 const C = { host: null, row: null, ctx: null, busy: false, err: null, failing: false, gen: 0, opener: null };
 export const _cancelState = C;   // test-only
 // ctx: { token, now(), toast(text), onDone(), onWrite() }
@@ -542,13 +554,13 @@ function drawCancel() {
   m.append(mh);
   if (C.err || C.failing) {
     const mb = el('div', 'mk5r-mb');
-    const [text, , rose] = C.err ? CANCEL_REFUSAL[C.err.code] || CANCEL_OTHER : [COPY.keepsFailing, null, false];
+    const [text, , rose] = C.err ? refusalOf(C.err.code) : [COPY.keepsFailing, null, false];
     if (text) { const c = el('div', `mk5a-co${rose ? ' mk5a-rose' : ''}`); c.setAttribute('role', rose ? 'alert' : 'status'); c.append(svg(...INFO), el('span', null, text)); mb.append(c); m.append(mb); }
   }
   const mf = el('div', `mk5r-mf${C.err || C.failing ? '' : ' mk5a-nob'}`);
   const back = el('button', 'mk5r-back', COPY.back); back.type = 'button'; back.disabled = C.busy; back.addEventListener('click', closeCancel);
   mf.append(back);
-  const act = C.err ? (CANCEL_REFUSAL[C.err.code] || CANCEL_OTHER)[1] : null;
+  const act = C.err ? refusalOf(C.err.code)[1] : null;
   const word = C.failing ? COPY.reconfirm : C.err ? (act === 'mine' ? COPY.seeMine : act === 'again' ? COPY.tryAgain : null) : 'Cancelar reserva';
   if (word) {
     const ok = el('button', 'mk5r-ok', word); ok.type = 'button'; ok.disabled = C.busy;
@@ -608,7 +620,8 @@ export function anuncioHero(ctx) {
   const tx = el('div', 'mk5a-vhtxt');
   const pill = el('span', 'mk5a-vhpill'); pill.append(svg(...ICON.star), document.createTextNode(COPY.typeLabel));
   const p = el('p', null, 'Tu restaurante es lo primero que ven los clientes al abrir la app, con tu foto, tu nombre y tu calificación. ');
-  p.append(el('b', null, `L${NB}450 por semana, ISV${NB}incluido.`));
+  const price = fmtMoney(ctx.priceCents);   // getMarketing's anuncio_price_cents (Codex #844-2); absent ⇒ the price sentence is left out
+  if (price) p.append(el('b', null, `${price} por semana, ISV${NB}incluido.`)); else p.textContent = p.textContent.trimEnd();
   tx.append(pill, el('h2', null, 'Arriba de todo en la portada, una semana entera.'), p);
   if (!ctx.on) tx.append(el('div', 'mk5a-vhoff', `Por ahora no se pueden reservar anuncios. Cuando vuelvan, vas a poder reservar desde${NB}acá.`));
   else if (ctx.canEdit) { const b = el('button', 'mk5a-vhbtn', 'Anunciá tu restaurante'); b.type = 'button'; b.append(svg('M5 12h14M13 6l6 6-6 6')); b.addEventListener('click', () => ctx.onBook()); tx.append(b); }
@@ -660,8 +673,8 @@ export function anuncioDetail(ctx) {
     return s;
   };
   const charge = x.free
-    ? [[`Semana gratis · Favorito${NB}Sherpa`, `L${NB}0.00`], ['Tu liquidación', 'Sin descuento por este anuncio']]
-    : [[`Semana ${AL.weekSpan(x.week) || ''}`, x.price_cents === null ? '' : `L${NB}${Math.round(x.price_cents / 100).toLocaleString('en-US')}`], ['ISV', 'Incluido'], ['Descontado de', 'Tu liquidación de esa semana']];
+    ? [[`Semana gratis · Favorito${NB}Sherpa`, fmtMoney(0)], ['Tu liquidación', 'Sin descuento por este anuncio']]
+    : [[`Semana ${AL.weekSpan(x.week) || ''}`, x.price_cents === null ? '' : fmtMoney(x.price_cents)], ['ISV', 'Incluido'], ['Descontado de', 'Tu liquidación de esa semana']];
   grid.append(
     kvSec(past ? 'Qué se cobró' : 'Qué se cobra', charge, x.free ? null : 'La semana se cobra completa, aunque el anuncio se haya ocultado algún día.'),
     kvSec(past ? 'Cómo estaba armado' : 'Cómo está armado', [['Semana', AL.weekRange(x.week) || ''], ['Sucursal', x.branch]]),

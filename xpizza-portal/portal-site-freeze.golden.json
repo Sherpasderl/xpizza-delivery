@@ -95,6 +95,7 @@
   "item-edit-drawer.test.mjs",
   "item-edit-logic.js",
   "item-edit.test.mjs",
+  "marketing-anuncio-page.test.mjs",
   "marketing-anuncio.js",
   "marketing-anuncio.test.mjs",
   "marketing-builder.js",

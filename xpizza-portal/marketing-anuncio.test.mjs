@@ -84,11 +84,11 @@ test('[REAL] D5 · the paid week: «Pagar esta semana» ⇒ the sheet draws the 
   pick(paid);
   assert.equal(rowVal(host, 'week'), `${norm(AL.weekRange(W1))} · libre`);
   const fine = [...host.querySelectorAll('.mk5b-foot .mk5b-fine')].map(text);
-  assert.equal(fine[0], 'Se descuenta de tu liquidación de esa semana. L 450, ISV incluido.');
+  assert.equal(fine[0], 'Se descuenta de tu liquidación de esa semana. L 450.00, ISV incluido.');
   assert.match(fine[1], /^Podés cancelar sin costo hasta el (lun|mar|mié|jue|vie|sáb|dom) \d+ [a-z]{3} a las \d\d:\d\d\.$/);
   click(goBtn(host));
   assert.equal(text(sheet(host).querySelector('.mk5r-ms')), 'Revisá antes de confirmar. Esto es lo único que se cobra.');
-  assert.equal(text(sheet(host).querySelector('.mk5a-big')), 'L 450ISV incluido · se descuenta de tu liquidación de esa semana');
+  assert.equal(text(sheet(host).querySelector('.mk5a-big')), 'L 450.00ISV incluido · se descuenta de tu liquidación de esa semana');
   assert.deepEqual(sheetRows(host).slice(2), [['Cancelar sin costo', `Hasta el ${norm(AL.deadlineWord((await api.weeks()).body.weeks.find((w) => w.week === W1).cancel_until))}`], ['Si el anuncio se oculta', 'La semana se cobra completa']]);
   wire(db);   // the module's calls go to the real core
   const calls = []; const real = globalThis.fetch;
@@ -219,7 +219,7 @@ test('D7 / D7b + advisor recs 1 / 4 · the detail: ended ⇒ past tense + the wh
   const draw = (x, on = true) => { const d = document.createElement('div'); d.append(...MA.anuncioDetail({ row: x, on, canEdit: true, onBack() {}, onBook() {}, onCancel() {} })); return d; };
   const ended = draw({ ...base, week: 'W2026-11-02', status: 'ended', price_cents: 45000, free: false, cancellable: false });
   assert.deepEqual([...ended.querySelectorAll('h3')].map(text), ['Qué se cobró', 'Cómo estaba armado']);
-  assert.deepEqual([...ended.querySelectorAll('.mk5d-r')].map((r) => text(r)), ['Semana del 2 al 8 novL 450', 'ISVIncluido', 'Descontado deTu liquidación de esa semana', 'SemanaLun 2 – Dom 8 nov', 'SucursalCentro']);
+  assert.deepEqual([...ended.querySelectorAll('.mk5d-r')].map((r) => text(r)), ['Semana del 2 al 8 novL 450.00', 'ISVIncluido', 'Descontado deTu liquidación de esa semana', 'SemanaLun 2 – Dom 8 nov', 'SucursalCentro']);
   assert.equal(text(ended.querySelector('.mk5b-help')), 'La semana se cobra completa, aunque el anuncio se haya ocultado algún día.');
   assert.equal(text(ended.querySelector('.mk5d-btn')), 'Reservar otra semana');
   assert.equal(text(ended.querySelector('.mk5d-meta')), 'Terminada·Anuncio·Semana del 2 al 8 nov · Centro');
@@ -235,10 +235,10 @@ test('D7 / D7b + advisor recs 1 / 4 · the detail: ended ⇒ past tense + the wh
 });
 
 test('D6c + rec 5 · the hero: on ⇒ «Anunciá tu restaurante»; off ⇒ copy 23 and no button; the sample card shows the brand name only (no rating, ETA or fee)', () => {
-  const on = MA.anuncioHero({ on: true, brandName: 'TB', canEdit: true, onBook() {} });
+  const on = MA.anuncioHero({ on: true, brandName: 'TB', canEdit: true, priceCents: 45000, onBook() {} });
   assert.equal(text(on.querySelector('.mk5a-vhbtn')), 'Anunciá tu restaurante');
   assert.equal(text(on.querySelector('h2')), 'Arriba de todo en la portada, una semana entera.');
-  assert.equal(text(on.querySelector('.mk5a-vhtxt p')), 'Tu restaurante es lo primero que ven los clientes al abrir la app, con tu foto, tu nombre y tu calificación. L 450 por semana, ISV incluido.');
+  assert.equal(text(on.querySelector('.mk5a-vhtxt p')), 'Tu restaurante es lo primero que ven los clientes al abrir la app, con tu foto, tu nombre y tu calificación. L 450.00 por semana, ISV incluido.');
   assert.equal(text(on.querySelector('.mk5a-vhinfo')), 'TB', 'rec 5');
   const off = MA.anuncioHero({ on: false, brandName: 'TB', canEdit: true, onBook() {} });
   assert.equal(off.querySelector('.mk5a-vhbtn'), null);
@@ -334,4 +334,52 @@ test('Q6 · the Anuncio draws no terms sentence (builder foot, paid and free; re
   MA._anuncioState.wm = null; MA._anuncioState.rid = RID; MA._anuncioState.ctx = { branches: BRANCHES, scopeRid: RID, brandName: 'TB' };
   const { host } = open();
   assert.ok(!/condiciones de marketing/.test(host.textContent), 'the builder');
+});
+
+// Codex #844-2: every Anuncio price is the SERVER's amount through the shared portal formatter (portal-format money), cents kept — never
+// Math.round, never a literal L 450. The REAL config writer at 45123: the builder's price, the paid foot, the confirmation, the stored
+// booking and the detail all agree.
+test('[REAL] #844-2 · money at 45123: the builder price, the paid foot, the confirmation, the stored booking and the detail all say L 451.23', async () => {
+  const db = await freeWorld();
+  const CFG = rq('./test/_anuncio-world').CFG;
+  const w = await CFG.writeMarketingConfig(db, { expected: 1, config: { offers_enabled: false, anuncio_enabled: true, collections_enabled: false, anuncio_price_cents: 45123, thresholds: { rating_min: 4.5, min_ratings: 10 } }, actor: 'cli:op', now: 2 });
+  assert.equal(w.ok, true, `premise: the config writer ${JSON.stringify(w)}`);
+  const api = wire(db);
+  assert.equal((await api.weeks()).body.price_cents, 45123, 'premise: the server serves 45123');
+  const { host, toasts } = open();
+  await until(() => host.querySelector('input[name="anpr"]'), 'the price block');
+  const paid = [...host.querySelectorAll('input[name="anpr"]')][1];
+  assert.match(text(paid.closest('label') || paid.parentElement), /L 451\.23/, '🔴 the builder\'s price');
+  pick(paid);
+  const fine = [...host.querySelectorAll('.mk5b-foot .mk5b-fine')].map(text);
+  assert.equal(fine[0], 'Se descuenta de tu liquidación de esa semana. L 451.23, ISV incluido.', '🔴 the paid foot (was a literal L 450)');
+  click(goBtn(host));
+  assert.match(text(sheet(host).querySelector('.mk5a-big')), /^L 451\.23ISV incluido/, '🔴 the confirmation (was Math.round ⇒ L 451)');
+  wire(db);
+  click(sheet(host).querySelector('.mk5r-ok'));
+  await until(() => toasts.length, 'the booking');
+  const body = (await wire(db).marketing()).body;
+  assert.equal(body.bookings.length, 1);
+  assert.equal(body.bookings[0].price_cents, 45123, 'the stored amount');
+  const rows = MA.anuncioRows([{ rid: RID, body }], BRANCHES, T0);
+  const d = document.createElement('div'); d.append(...MA.anuncioDetail({ row: rows[0], on: true, canEdit: true, onBack() {}, onBook() {}, onCancel() {} }));
+  assert.match(text(d.querySelector('.mk5d-r')), /L 451\.23$/, '🔴 the detail');
+  const src = createRequire(import.meta.url)('node:fs').readFileSync(join(DIR, 'marketing-anuncio.js'), 'utf8').replace(/\/\/[^\n]*/g, '');
+  assert.ok(!/Math\.round/.test(src) && !/\b450\b/.test(src), 'no rounding and no literal price in the Anuncio');
+});
+// the hero has no weeks read: its price is getMarketing's anuncio_price_cents (advisor 12-13, Option A; 3a adds it from the same config read).
+// [PROVISIONAL — 3a's getMarketing field pending]: the real reply + the coming field; absent ⇒ the price sentence is left out (never guessed)
+test('#844-2 · the hero\'s price: getMarketing\'s anuncio_price_cents through the shared formatter; absent ⇒ no price sentence [PROVISIONAL]', async () => {
+  const db = await freeWorld();
+  const body = (await wire(db).marketing()).body;
+  assert.equal(MA.anuncioPriceFrom([{ rid: RID, body }]), null, 'today\'s real reply carries no price ⇒ null');
+  assert.equal(MA.anuncioPriceFrom([{ rid: RID, body: { ...body, anuncio_price_cents: 45123 } }]), 45123, '[PROVISIONAL] the coming field');
+  assert.equal(MA.anuncioPriceFrom([{ rid: RID, body: { ...body, anuncio_price_cents: 45123.5 } }]), null, 'a non-integer is never shown');
+  const h = MA.anuncioHero({ on: true, brandName: 'TB', canEdit: true, priceCents: 45123, onBook() {} });
+  assert.equal(text(h.querySelector('.mk5a-vhtxt p b')), 'L 451.23 por semana, ISV incluido.');
+  const none = MA.anuncioHero({ on: true, brandName: 'TB', canEdit: true, priceCents: null, onBook() {} });
+  assert.equal(none.querySelector('.mk5a-vhtxt p b'), null, 'absent ⇒ no price sentence');
+  assert.equal(text(none.querySelector('.mk5a-vhtxt p')), 'Tu restaurante es lo primero que ven los clientes al abrir la app, con tu foto, tu nombre y tu calificación.');
+  const src = createRequire(import.meta.url)('node:fs').readFileSync(join(DIR, 'marketing.js'), 'utf8');
+  assert.match(src.split('\n').find((l) => l.startsWith('const adHeroCtx = ')) || '', /priceCents: anuncioPriceFrom\(/, 'marketing.js hands the hero the served price');
 });

@@ -4,8 +4,9 @@
 // getMyBranches …) to `extra(fn, body)` — never to a hand-built marketing reply.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as ML from './marketing-logic.js';
 import { getMarketingRaw, offerSaveRaw, offerSetStateRaw } from './api.js';
 import { refTree } from './ref-tree.mjs';
@@ -126,3 +127,35 @@ export async function publish(b, f) {
   return c.offer;
 }
 export const one = async (b, id) => ML.readModel((await read(b)).body).offers.find((o) => o.id === id);
+
+// ── the page modules under test (moved from marketing.test.mjs; shared with marketing-anuncio-page.test.mjs) ─────────────────────
+// each page gets FRESH module instances (module-level state), auth stubbed to globalThis.__tok; liftAnuncio drops the Anuncio's SOURCE_GATE lines
+export async function loadPortalModules({ liftAnuncio = false } = {}) {
+  const tag = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
+  const auth = join(DIR, `__mkt-auth-stub.${tag}.mjs`);
+  writeFileSync(auth, 'export const token = async () => globalThis.__tok;\nexport const login = async () => {};\nexport const logout = async () => {};\nexport const authErrorMessage = () => "";\n');
+  const tmp = (n) => join(DIR, `__mkt-under-test.${n}.${tag}.mjs`);
+  const url = (n) => `./__mkt-under-test.${n}.${tag}.mjs`;
+  const files = [auth];
+  const mods = {};
+  try {
+    for (const name of ['app', 'ventas', 'shell', 'marketing-builder', 'marketing-detail', 'marketing-anuncio', 'marketing']) {   // the builder + detail + Anuncio per page too: their state is module-level
+      let src = readFileSync(join(DIR, `${name}.js`), 'utf8');
+      if (liftAnuncio && name === 'marketing') {   // the Anuncio page cells: SOURCE_GATE without 'anuncios' / 'how-anuncios' (as the go-live edit will be)
+        const g = src.replace(/^  \['anuncios', [^\n]*\n/m, '').replace(/^  \['how-anuncios', [^\n]*\n/m, '');
+        assert.ok(g.length < src.length - 50, 'harness: the two SOURCE_GATE lines were not found');
+        src = g;
+      }
+      src = src
+        .replace(/from '\.\/auth\.js'/g, `from './__mkt-auth-stub.${tag}.mjs'`)
+        .replace(/from '\.\/app\.js'/g, `from '${url('app')}'`)
+        .replace(/from '\.\/shell\.js'/g, `from '${url('shell')}'`)
+        .replace(/from '\.\/marketing-builder\.js'/g, `from '${url('marketing-builder')}'`)
+        .replace(/from '\.\/marketing-detail\.js'/g, `from '${url('marketing-detail')}'`)
+        .replace(/from '\.\/marketing-anuncio\.js'/g, `from '${url('marketing-anuncio')}'`);
+      writeFileSync(tmp(name), src); files.push(tmp(name));
+      mods[name] = await import(pathToFileURL(tmp(name)).href);
+    }
+    return mods;
+  } finally { for (const f of files) { try { unlinkSync(f); } catch (_) { /* best effort */ } } }
+}
