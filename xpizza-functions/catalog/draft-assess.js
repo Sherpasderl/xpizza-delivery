@@ -31,7 +31,7 @@ function assessDraft(rid, source, activeRes) {
       draftBuilt,
       activeBuilt,
       draftAuthored: Object.keys(source.structure || {}),
-      renderedCategories: rendererContract(rid).renderedCategories,
+      renderedCategories: rendererContract(rid, source).renderedCategories,
       deletedIds: source.deleted_ids && Array.isArray(source.deleted_ids.ids) ? source.deleted_ids.ids : [],
       // 1D add-product B (PB-3): judged by the switch the save was judged by — without it a SAVED, unpublished group read as
       // choices_not_supported_yet once authoring is on, and the reloaded editor offered "Volver al menú publicado" instead

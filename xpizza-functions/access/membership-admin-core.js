@@ -161,8 +161,8 @@ function publishFixture(rid) {
   if (!process.env.EDIT_TOKEN_SECRET || process.env.EDIT_TOKEN_SECRET.length < 32) process.env.EDIT_TOKEN_SECRET = require('crypto').randomBytes(32).toString('hex');
   const { catalogDiff, issueEditToken, sha256 } = require('../catalog/catalog-edit');
   const { sourceToBuildInputs } = require('../catalog/source-store');
-  const { buildCatalogV2 } = require('../catalog/form-menu-source');
-  const builtOf = (src) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(frid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode, extrasModel: i.extrasModel }), extras: i.extras }; };
+  const { buildCatalog } = require('../catalog/catalog-build'); const { carryOf } = require('../catalog/renderer-vocabulary');   // B12: the live, form-free build
+  const builtOf = (src) => { const i = sourceToBuildInputs(src); return { ...buildCatalog(frid, { carry: carryOf(frid), formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras, keyMode: i.keyMode, extrasModel: i.extrasModel }), extras: i.extras }; };
   const live = buildSourceFromCode(frid);
   const copy = (mut) => { const x = JSON.parse(JSON.stringify(live)); mut(x); return x; };
   const byName = live.items.every((it) => it.key === it.display.name);
@@ -177,7 +177,7 @@ function publishFixture(rid) {
   const T = '2026-01-01T00:00:00.000000Z'; const V = 'cmp-active';
   const liveBuilt = builtOf(live);
   const li = sourceToBuildInputs(live);
-  const liveExtraRecords = buildCatalogV2(frid, { formData: li.formData, priceTable: li.priceTable, keyMode: li.keyMode, extrasModel: li.extrasModel }).extras;
+  const liveExtraRecords = buildCatalog(frid, { carry: carryOf(frid), formData: li.formData, priceTable: li.priceTable, extrasTable: li.extras, keyMode: li.keyMode, extrasModel: li.extrasModel }).extras;
   const variant = (draft) => {
     const diff = catalogDiff(liveBuilt, builtOf(draft));
     return { draft, token: issueEditToken({ rid: frid, baseActiveVersionId: V, sourceUpdateTime: T, sourceHash: sha256(draft), diff }),

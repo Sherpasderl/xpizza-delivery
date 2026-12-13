@@ -23,14 +23,15 @@
 //   pure function of the catalog records. rebuildFormMenu is the one, tested inverse — reused here, no
 //   second inverse (PIN).
 // ---------------------------------------------------------------------------
-const { buildCatalogV2, rebuildFormMenu } = require('./form-menu-source');
+const { rebuildFormMenu } = require('./catalog-build');   // B12: the projection is form-free; only catalogSnapshot (a form tool) loads the form reader, lazily
+const { carryOf } = require('./renderer-vocabulary');
 
 // A catalog snapshot in getRestaurantMenu's output shape, built in-memory from the 1c-a bootstrap
 // source. Same { items, structure } the Firestore display reader returns — items ordered by
 // structure.item_order (sorted EXPLICITLY here so the in-memory and Firestore snapshots are
 // order-identical by contract, not by the accident that buildCatalogV2 already emits item_order order).
 function catalogSnapshot(restaurantId, opts) {
-  const { items, extras, structure } = buildCatalogV2(restaurantId, opts || {});
+  const { items, extras, structure } = require('./form-menu-source').buildCatalogV2(restaurantId, opts || {});
   const byKey = new Map(items.map((i) => [i.key, i]));
   const byExtraKey = new Map(extras.map((e) => [e.key, e]));
   // Both collections ordered EXPLICITLY from the structure, so the in-memory and the Firestore
@@ -52,7 +53,7 @@ function catalogSnapshot(restaurantId, opts) {
 // structures — categories/subcats, VARIANT_ITEMS, HAS_PHOTO, PICKUP_ONLY/WEEKEND_ONLY cats). One
 // inverse, reused — no second implementation to drift from.
 function generateFormBundle(restaurantId, catalog) {
-  return rebuildFormMenu(restaurantId, catalog.items, catalog.structure, catalog.extras);
+  return rebuildFormMenu(restaurantId, catalog.items, catalog.structure, catalog.extras, carryOf(restaurantId));
 }
 
 // The KDS MANIFEST [{ key, label, category }] derived from the SAME catalog records the bundle uses, so

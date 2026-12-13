@@ -12,7 +12,7 @@
 // to EXTRAS as well as items. x_pizza keys both by NAME; la_musa keys both by ID. The store carries
 // `key` explicitly and validates it against the display record, so the two can never drift apart.
 // ---------------------------------------------------------------------------
-const { pricingKeyOf, deriveStartingPrice } = require('./form-menu-source'); const FK = require('./frozen-keys');   // S1a: recorded renames keep their key
+const { pricingKeyOf, deriveStartingPrice } = require('./catalog-build'); const FK = require('./frozen-keys');   // S1a: recorded renames keep their key
 const { assertDisplaySafe, checkValue: assertFieldSafe } = require('./display-safety');
 const { REWARD_ICONS } = require('./reward-icons');
 
@@ -24,7 +24,7 @@ const SCHEMA_VERSION = 2;
 // The EXTRAS pricing key now lives BESIDE the item rule in form-menu-source.js — which is what its
 // comment always claimed, while the two sat in different modules. Re-exported here so every existing
 // importer keeps working and there is still exactly one definition.
-const { extrasKeyOf } = require('./form-menu-source');
+const { extrasKeyOf } = require('./catalog-build');
 const { ALL: EXPOSURE_ALL } = require('./extras-exposure');
 const EXPOSURE_OVERRIDE_FIELDS = new Set(['deny', 'add', 'deny_extras']);   // per-product extras: + the typed, key-only exclusions
 
@@ -112,17 +112,27 @@ function contractTable() {
   return table;
 }
 
-function rendererContract(rid) {
+function rendererContract(rid, source) {
   const table = contractTable();
   // 🔴 ABSENT AND FALSY ARE DIFFERENT ANSWERS. `if (!entry)` read null, false, 0 and "" as "this brand
   // is not in the table" — so a corrupted entry for la_musa re-opened exactly the fail-open hole the
   // artifact was baked to close, for that brand only and silently. Own-property membership separates
   // "nobody described this brand" from "this brand's description is broken".
   if (!Object.prototype.hasOwnProperty.call(table, rid)) {
-    // No bespoke renderer to honour. The badge set is EMPTY — never the keys the submission declares,
-    // which would be the document deciding its own rules again — and categories need no labels,
-    // because nothing prints them.
-    return { categoriesNamed: false, badges: new Set(), renderedCategories: [], choiceBadges: new Set() };
+    // B12 (PLAN-5f-B12 r0 D-1, r2 §1): NO SHIPPED FORM — the Sherpa customer app is this catalog's only renderer, and it is
+    // the same for every restaurant. It prints category names, so names are required; it draws the catalog's OWN declared
+    // categories, so a product can be placed only in one of those (an undeclared one is still category_not_renderable);
+    // its badge vocabulary is the shared one — never the keys the submission declares, which would be the document
+    // deciding its own rules. `source` is the document being judged: without it there is nothing to derive from, and
+    // guessing «no categories» or «any category» would each be wrong for someone, so it is refused.
+    const st = source !== null && typeof source === 'object' && !Array.isArray(source) ? source.structure : undefined;
+    if (st === null || typeof st !== 'object' || Array.isArray(st) || !Array.isArray(st.categories)) {
+      throw new Error(`source_malformed: ${rid} has no shipped renderer, so its contract is derived from the catalog being judged — and none (with a categories list) was given`);
+    }
+    const declared = [];
+    for (const c of st.categories) { const id = c !== null && typeof c === 'object' ? c.id : undefined; if (typeof id === 'string' && id && !declared.includes(id)) declared.push(id); }
+    const V = require('./renderer-vocabulary');
+    return { categoriesNamed: true, badges: new Set(V.SHARED_BADGES), renderedCategories: declared, choiceBadges: new Set(V.SHARED_CHOICE_BADGES) };
   }
   const entry = table[rid];
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)
@@ -226,7 +236,7 @@ function validateSource(source, rid) {
   //
   // An aggregate "n of m are named" check said exactly the same thing from the other direction, and
   // the two covered each other so completely that neither could be killed on its own. One rule.
-  const contract = rendererContract(rid);
+  const contract = rendererContract(rid, source);
   const CATEGORY_RULES = {
     id: { required: true, type: 'string', nonEmpty: true, sink: 'identifier' },
     name: { required: contract.categoriesNamed, type: 'string', nonEmpty: true, sink: 'body' },

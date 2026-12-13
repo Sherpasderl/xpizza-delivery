@@ -18,7 +18,7 @@ async function judge({ rid, draft, draftRecords, live, liveExtraRecords, addProd
   if (require('./extra-identity').extraIdentityCapabilities().mintExtras) { const np = require('./frozen-extra-keys').renameNameProblems(draft, liveExtraRecords || [])[0]; if (np) throw new AP.AddProductError(np.error, `the option name cannot be used (${np.error})`, { key: np.key, field: np.field }); } if (compare) {   // S2b §1.3 (Codex S2b r1 P1-4): the name rules on the FULL candidate, new keys or not
     require('./choice-compare').compareToActive(rid, {
       draftBuilt: { ...draftRecords, ...(photos ? { photos: photos.draft } : {}) }, activeBuilt: { ...active, ...(photos ? { photos: photos.active } : {}) },
-      draftAuthored: Object.keys(draft.structure || {}), renderedCategories: require('./source-store').rendererContract(rid).renderedCategories,
+      draftAuthored: Object.keys(draft.structure || {}), renderedCategories: require('./source-store').rendererContract(rid, draft).renderedCategories,
       deletedIds: draft.deleted_ids && Array.isArray(draft.deleted_ids.ids) ? draft.deleted_ids.ids : [],
       authoring: require('./platform-groups').groupCapabilities().authoring, extrasAuthoring: require('./platform-extras').extrasCapabilities().authoring,
       textEdit: require('./item-text-edit').textEditCapabilities().enabled, extrasCatalog, productRemoval: require('./platform-removal').removalCapabilities().productRemoval,

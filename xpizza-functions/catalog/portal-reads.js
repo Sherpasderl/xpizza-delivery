@@ -162,7 +162,7 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
        structural drift or an unbuildable draft) — the portal then offers "Volver al menú publicado".
      An assessment that cannot be made (the live read failed) is simply omitted: the editor still loads. */
   let renderedCategories = [];
-  try { renderedCategories = rendererContract(rid).renderedCategories; } catch (_) { renderedCategories = []; }
+  try { renderedCategories = rendererContract(rid, source).renderedCategories; } catch (_) { renderedCategories = []; }
   /* 1D add-product B (§0b.3(e), §0c.7) — may the drawer OFFER "Elección requerida"? The SAME platform constant editCatalog
      and publishEdited enforce, so the portal never shows a control the server would refuse (off ⇒ the Phase A drawer,
      unchanged). choiceBadges: the badges this brand's picker draws on an option (e.g. "recommended"), from the generated
@@ -170,7 +170,7 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
   let groupAuthoring = false;
   try { groupAuthoring = groupCapabilities().authoring === true; } catch (_) { groupAuthoring = false; }
   let choiceBadges = [];
-  try { choiceBadges = [...rendererContract(rid).choiceBadges]; } catch (_) { choiceBadges = []; }
+  try { choiceBadges = [...rendererContract(rid, source).choiceBadges]; } catch (_) { choiceBadges = []; }
   let restaurantName = loc;
   try { restaurantName = await displayName(db, loc); } catch (_) { restaurantName = loc; }
   /* S2-5 (S2-DESIGN §1.1; advisor rulings 2 + 3): the item_text_edit switch, ALWAYS stated (fail-closed like groupAuthoring) —

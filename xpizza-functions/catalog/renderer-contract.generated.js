@@ -14,6 +14,9 @@
 //                     false ⇒ a new category's dishes are «Solo en la app Sherpa». A review label only, never an authorization.
 //   choicesGeneric  — Q-B: the form draws ANY served required-choice group (the shared picker shipped, VARIANT_ITEMS booted from the bundle,
 //                     live-applied); false ⇒ a new option / a dish gaining or losing its group is «Solo en la app Sherpa». A review label only.
+//   carry           — B12: the optional fields this form's catalog carries (has_photo per item; the pickup-only / weekend-only
+//                     category lists), true exactly when the form declares the literal. The build and the served projection
+//                     emit these and no others.
 //   choiceBadges    — the badges the shared group picker draws on a CHOICE row (a variant), present only when the form
 //                     ships the picker. A variant's tags may come from badges ∪ choiceBadges; any other item's from badges.
 module.exports = {
@@ -28,7 +31,12 @@ module.exports = {
       "recommended"
     ],
     "categoriesGeneric": false,
-    "choicesGeneric": true
+    "choicesGeneric": true,
+    "carry": {
+      "has_photo": false,
+      "pickup_only_cats": true,
+      "weekend_only_cats": true
+    }
   },
   "la_musa": {
     "categoriesNamed": true,
@@ -54,6 +62,11 @@ module.exports = {
       "recommended"
     ],
     "categoriesGeneric": true,
-    "choicesGeneric": true
+    "choicesGeneric": true,
+    "carry": {
+      "has_photo": true,
+      "pickup_only_cats": false,
+      "weekend_only_cats": false
+    }
   }
 };

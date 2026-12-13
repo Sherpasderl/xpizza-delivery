@@ -9,7 +9,7 @@
 // only MAKING one is switched (catalog/item-text-edit.js), so switching it off never strands a menu that was renamed.
 // Pure: reads nothing, writes nothing.
 // ---------------------------------------------------------------------------
-const { pricingKeyOf } = require('./form-menu-source');
+const { pricingKeyOf } = require('./catalog-build');
 
 const isPlain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
