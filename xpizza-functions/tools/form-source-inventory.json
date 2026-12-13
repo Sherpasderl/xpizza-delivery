@@ -3001,7 +3001,6 @@
   "xpizza-functions/tools/seed-source-store.js",
   "xpizza-functions/tools/splice-form-bundle.js",
   "xpizza-functions/tools/verify-first-group-core.js",
-  "xpizza-portal/anuncio-real-world.mjs",
   "xpizza-portal/anuncio-statement-world.mjs",
   "xpizza-portal/calificaciones2-harness.mjs",
   "xpizza-portal/disputas-s10-world.mjs",
@@ -3010,7 +3009,8 @@
   "xpizza-portal/pagos-s10-world.mjs",
   "xpizza-portal/real-backend.mjs",
   "xpizza-portal/ref-tree.mjs",
-  "xpizza-portal/stats-harness.mjs"
+  "xpizza-portal/stats-harness.mjs",
+  "xpizza-portal/test/anuncio-real-world.mjs"
  ],
  "seed": [
   {

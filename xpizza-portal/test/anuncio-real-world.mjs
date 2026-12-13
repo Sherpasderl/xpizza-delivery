@@ -1,10 +1,10 @@
 // Portal «Anuncio» — 3a's REAL world at the pinned ref, shared by the logic cells (anuncio-freeweek.test.mjs) and the drawing cells
 // (marketing-anuncio.test.mjs): one source for the pin, the world builders and the fetch → real-core wire.
 import assert from 'node:assert/strict';
-import { getAnuncioWeeksRaw, anuncioBookRaw, anuncioCancelRaw, getMarketingRaw } from './api.js';
-import { s4Snapshot } from './real-backend.mjs';
+import { getAnuncioWeeksRaw, anuncioBookRaw, anuncioCancelRaw, getMarketingRaw } from '../api.js';
+import { s4Snapshot } from '../real-backend.mjs';
 
-export const FW_REF = 'c11865388';   // 3a merit group FINAL with the fence out of the rid keyspace (Codex #847; was f4423aad5, #829)
+export const FW_REF = 'a4e9191a8';   // 3a merit FINAL: merit group + by_rid fence (#847) + getMarketing anuncio_price_cents (was c11865388, f4423aad5); lives under test/ so MR-ONE-WRITER's isTest rule reads it as test infra
 export const rq = s4Snapshot(FW_REF);
 export const AM = rq('./marketing/anuncio-model');
 export const A = rq('./marketing/anuncio-core');

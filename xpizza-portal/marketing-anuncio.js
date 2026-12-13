@@ -450,7 +450,7 @@ const STATUS = Object.freeze({ reserved: ['prog', 'Programada'], active: ['activ
 // the Anuncio's on/off = the server's platform switch switches.anuncio_enabled (one value platform-wide; the first readable reply decides),
 // NEVER the offers switch — offers ON with the Anuncio OFF draws the off line (D6c). Nothing readable ⇒ not «on».
 // the hero's price: the first readable getMarketing reply's anuncio_price_cents (an integer in the config's bounds), else null — never a default
-// [PROVISIONAL — 3a adds the field to getMarketing from the same config read (advisor 12-13, Option A)]
+// 3a merit FINAL a4e9191a8: getMarketing states it on every 200 (the weeks reply's price_cents accessor value; null when off, malformed or unreadable)
 export function anuncioPriceFrom(reads) {
   const r = (reads || []).find((x) => x && x.body && x.body.ok === true && x.body.switches && typeof x.body.switches === 'object');
   const v = r ? r.body.anuncio_price_cents : undefined;

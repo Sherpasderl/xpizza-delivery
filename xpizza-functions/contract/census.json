@@ -59233,58 +59233,6 @@
    "exempt": true
   },
   {
-   "id": "xpizza-portal/anuncio-real-world.mjs#freeWorld#status#0",
-   "line": 36,
-   "kind": "member",
-   "facts": [
-    "STATUS",
-    "PAYLIFE",
-    "ACCT",
-    "FACTELIG"
-   ],
-   "rule": "unreachable-on-surface",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-portal/anuncio-real-world.mjs#fetch#status#0",
-   "line": 51,
-   "kind": "member",
-   "facts": [
-    "STATUS",
-    "PAYLIFE",
-    "ACCT",
-    "FACTELIG"
-   ],
-   "rule": "portal-marketing",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-portal/anuncio-real-world.mjs#fetch#status#1",
-   "line": 51,
-   "kind": "member",
-   "facts": [
-    "STATUS",
-    "PAYLIFE",
-    "ACCT",
-    "FACTELIG"
-   ],
-   "rule": "portal-marketing",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-portal/anuncio-real-world.mjs#fetch#status#2",
-   "line": 51,
-   "kind": "member",
-   "facts": [
-    "STATUS",
-    "PAYLIFE",
-    "ACCT",
-    "FACTELIG"
-   ],
-   "rule": "portal-marketing",
-   "exempt": true
-  },
-  {
    "id": "xpizza-portal/anuncio-statement-world.mjs#statementOf#status#0",
    "line": 33,
    "kind": "member",
@@ -64057,6 +64005,58 @@
     "FACTELIG"
    ],
    "rule": "page-fn",
+   "exempt": true
+  },
+  {
+   "id": "xpizza-portal/test/anuncio-real-world.mjs#freeWorld#status#0",
+   "line": 36,
+   "kind": "member",
+   "facts": [
+    "STATUS",
+    "PAYLIFE",
+    "ACCT",
+    "FACTELIG"
+   ],
+   "rule": "unreachable-on-surface",
+   "exempt": true
+  },
+  {
+   "id": "xpizza-portal/test/anuncio-real-world.mjs#fetch#status#0",
+   "line": 51,
+   "kind": "member",
+   "facts": [
+    "STATUS",
+    "PAYLIFE",
+    "ACCT",
+    "FACTELIG"
+   ],
+   "rule": "portal-marketing",
+   "exempt": true
+  },
+  {
+   "id": "xpizza-portal/test/anuncio-real-world.mjs#fetch#status#1",
+   "line": 51,
+   "kind": "member",
+   "facts": [
+    "STATUS",
+    "PAYLIFE",
+    "ACCT",
+    "FACTELIG"
+   ],
+   "rule": "portal-marketing",
+   "exempt": true
+  },
+  {
+   "id": "xpizza-portal/test/anuncio-real-world.mjs#fetch#status#2",
+   "line": 51,
+   "kind": "member",
+   "facts": [
+    "STATUS",
+    "PAYLIFE",
+    "ACCT",
+    "FACTELIG"
+   ],
+   "rule": "portal-marketing",
    "exempt": true
   },
   {

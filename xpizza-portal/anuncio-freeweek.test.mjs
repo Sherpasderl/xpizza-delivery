@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import * as AL from './anuncio-logic.js';
 import { getAnuncioWeeksRaw, anuncioBookRaw, getMarketingRaw } from './api.js';
 
-import { FW_REF, rq, AM, A, SEED, at, OWNER, verifyIdToken, world, rated, produce, T0, W1, W2, RID, freeWorld, wire } from './anuncio-real-world.mjs';
+import { FW_REF, rq, AM, A, SEED, at, OWNER, verifyIdToken, world, rated, produce, T0, W1, W2, RID, freeWorld, wire } from './test/anuncio-real-world.mjs';
 
 // ── the booking id: the portal's copy is the server's (rule 4: a synced copy, pinned here) ───────────────────────────────────────
 test('bookingIdOf: the portal copy gives the SAME id as the server\'s AM.bookingIdOf (the 3 r4 §2.5 vectors + 400 random), every id the server\'s BOOKING_ID_RE', () => {

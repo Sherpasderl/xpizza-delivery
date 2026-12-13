@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { DIR } from './marketing-harness.mjs';
-import { OWNER, OTHER, T0, W1, W2, RID, freeWorld, world, wire, rq } from './anuncio-real-world.mjs';
+import { OWNER, OTHER, T0, W1, W2, RID, freeWorld, world, wire, rq } from './test/anuncio-real-world.mjs';
 import * as AL from './anuncio-logic.js';
 
 const { JSDOM } = createRequire(join(DIR, '..', 'xpizza-functions', 'package.json'))('jsdom');
@@ -368,13 +368,22 @@ test('[REAL] #844-2 · money at 45123: the builder price, the paid foot, the con
   assert.ok(!/Math\.round/.test(src) && !/\b450\b/.test(src), 'no rounding and no literal price in the Anuncio');
 });
 // the hero has no weeks read: its price is getMarketing's anuncio_price_cents (advisor 12-13, Option A; 3a adds it from the same config read).
-// [PROVISIONAL — 3a's getMarketing field pending]: the real reply + the coming field; absent ⇒ the price sentence is left out (never guessed)
-test('#844-2 · the hero\'s price: getMarketing\'s anuncio_price_cents through the shared formatter; absent ⇒ no price sentence [PROVISIONAL]', async () => {
+// [REAL] 3a merit FINAL a4e9191a8: getMarketing states anuncio_price_cents on every 200 — the weeks reply's price_cents accessor value,
+// null when the Anuncio is off; the portal never guesses (null ⇒ the price sentence is left out)
+test('[REAL] #844-2 · the hero\'s price: getMarketing\'s anuncio_price_cents through the shared formatter; off ⇒ null ⇒ no price sentence', async () => {
   const db = await freeWorld();
-  const body = (await wire(db).marketing()).body;
-  assert.equal(MA.anuncioPriceFrom([{ rid: RID, body }]), null, 'today\'s real reply carries no price ⇒ null');
-  assert.equal(MA.anuncioPriceFrom([{ rid: RID, body: { ...body, anuncio_price_cents: 45123 } }]), 45123, '[PROVISIONAL] the coming field');
-  assert.equal(MA.anuncioPriceFrom([{ rid: RID, body: { ...body, anuncio_price_cents: 45123.5 } }]), null, 'a non-integer is never shown');
+  const CFG = rq('./test/_anuncio-world').CFG;
+  const cfg = (on, v) => ({ offers_enabled: false, anuncio_enabled: on, collections_enabled: false, anuncio_price_cents: v, thresholds: { rating_min: 4.5, min_ratings: 10 } });
+  assert.equal((await CFG.writeMarketingConfig(db, { expected: 1, config: cfg(true, 45123), actor: 'cli:op', now: 2 })).ok, true, 'premise: the config writer');
+  const api = wire(db);
+  const body = (await api.marketing()).body;
+  assert.equal(body.anuncio_price_cents, 45123, 'the REAL getMarketing serves the price');
+  assert.equal((await api.weeks()).body.price_cents, body.anuncio_price_cents, 'the same accessor value as the weeks reply');
+  assert.equal(MA.anuncioPriceFrom([{ rid: RID, body }]), 45123, 'the portal reads it as served');
+  assert.equal((await CFG.writeMarketingConfig(db, { expected: 2, config: cfg(false, 45123), actor: 'cli:op', now: 3 })).ok, true, 'premise: the Anuncio switched off');
+  const off = (await api.marketing()).body;
+  assert.equal(off.anuncio_price_cents, null, 'off ⇒ the REAL reply states null');
+  assert.equal(MA.anuncioPriceFrom([{ rid: RID, body: off }]), null, 'null ⇒ no price');
   const h = MA.anuncioHero({ on: true, brandName: 'TB', canEdit: true, priceCents: 45123, onBook() {} });
   assert.equal(text(h.querySelector('.mk5a-vhtxt p b')), 'L 451.23 por semana, ISV incluido.');
   const none = MA.anuncioHero({ on: true, brandName: 'TB', canEdit: true, priceCents: null, onBook() {} });
