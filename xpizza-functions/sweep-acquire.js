@@ -133,9 +133,15 @@ async function acquireFeed(roedDb, opts) {
 // S2b CUTOVER (PLAN-gcp-cost-fixes-simplify r1 §S2b). readFeedOrders is the live sweep body's drop-in for the full
 // `/orders` snapshot: a simple ON/OFF switch behind the feed-mode flag, with a rule-27 fallback to a full read on
 // ANYTHING other than a clean, complete bounded read. Flipping the flag back to OFF restores full reads instantly.
-const FEED_DEADLINE_MS = 20000;   // [#807-1] liveness: neither the flag read nor the acquisition may hang the tick
+// [#856 P1] HARD liveness cap on the flag read AND the bounded range acquisition. Deliberately well under the dispatch
+// sequencing budget: the worst case on the bounded path is this cap + ONE full /orders read if the ranges hang —
+// FEED_ACQUIRE_DEADLINE_MS (8s) + a full read (~45s observed on released main) ≈ 53s < the 60s budget (rule 27). A
+// never-settling range therefore can never, by itself, blow the budget; an OFF flip aborts even sooner (see below).
+const FEED_ACQUIRE_DEADLINE_MS = 8000;
 
 const TIMEOUT = Symbol('sweep_feed_timeout');
+const OFF_FLIP = Symbol('sweep_feed_off_flip');   // [#856 P1] the concurrent flag read returned a non-bounded mode
+const PENDING_FOREVER = new Promise(() => {});     // a race loser that never settles (no timer ⇒ no event-loop hold)
 // Resolve to the promise's value (or { __err } on rejection), or to TIMEOUT if `ms` elapses first. The timer is the
 // deadline itself (load-bearing — NOT unref'd, or the loop could exit before it fires); it is cleared the instant the
 // promise settles so a fast path never waits on it.
@@ -159,7 +165,7 @@ function logFallback(duty, reason) {
 //   duty    a label for the fallback logs (the live P1a body passes 'p1a'). Only P1a is bounded; see
 //           PLAN r2 — P1b stays on the full read.
 //   opts.terminalStatuses     HEAL_TERMINAL_STATUSES — passed in by the live body, never imported.
-//   opts.deadlineMs           per-step liveness cap (default FEED_DEADLINE_MS).
+//   opts.deadlineMs           per-step liveness cap (default FEED_ACQUIRE_DEADLINE_MS).
 // OFF / missing / junk / unreadable flag, or a timed-out or errored acquisition ⇒ a full read. A rejected range is
 // handled INSIDE acquireFeed (one authoritative G3 full read ⇒ degraded, complete).
 // [#849 P1] Per-instance last-known-good feed mode. The OFF/fallback full read must NEVER wait on the mode flag — a
@@ -168,7 +174,12 @@ function logFallback(duty, reason) {
 // a fresh flag read: only a cached 'bounded' that is still fresh skips it. A cold instance (unknown) or a cached
 // non-bounded mode starts the full read IMMEDIATELY — the released behaviour. The flag is still read every tick to
 // refresh the cache (so a flip takes effect within ~one TTL), but its result is never awaited before the full read.
-const MODE_CACHE_TTL_MS = 60000;   // short TTL: a flag flip to OFF takes effect within ~one tick; bounds kill-switch latency
+// [#856 P2] TTL comfortably ABOVE the one-minute sweep cadence, so ordinary scheduling / prelude jitter (an interval a
+// touch over 60s) never expires a healthy 'bounded' between ticks. Kill-switch latency is NOT bounded by this TTL: a
+// flag flip to a non-bounded mode aborts the SAME tick (the OFF-flip race below), so a flip to OFF takes effect at once,
+// not after a TTL. The cache is stamped at refresh COMPLETION (not invocation start), so the full window counts from
+// when the mode was last confirmed.
+const MODE_CACHE_TTL_MS = 300000;   // 5 min — 5× the 1-min cadence
 let _modeCache = { mode: null, at: 0 };
 function cachedMode(now) { return (now - _modeCache.at) <= MODE_CACHE_TTL_MS ? _modeCache.mode : null; }
 function rememberMode(mode, now) { _modeCache = { mode, at: now }; }
@@ -177,7 +188,7 @@ function __primeModeCache(mode, at) { _modeCache = { mode, at }; }              
 
 async function readFeedOrders(db, duty, opts = {}) {
   const o = opts;
-  const deadlineMs = o.deadlineMs == null ? FEED_DEADLINE_MS : o.deadlineMs;
+  const deadlineMs = o.deadlineMs == null ? FEED_ACQUIRE_DEADLINE_MS : o.deadlineMs;
   // a timestamp (ms); injectable for the LKG-TTL tests. Written as `opts.now` (an allowed DATA member of the now-clock
   // guard) so the `now` binding passes write-provenance's COMMON-'now' soundness check — see contract/now-clock.guard.test.js.
   const now = opts.now == null ? Date.now() : opts.now;
@@ -185,9 +196,11 @@ async function readFeedOrders(db, duty, opts = {}) {
   const fullRead = async () => { const s = await ro.ref('orders').once('value'); return s.val() || {}; };
 
   // Refresh the LKG cache every tick, but NEVER block the full read on it. readFeedMode never rejects (it maps its own
-  // read error to 'full'); capped turns a HANG into TIMEOUT. A real read refreshes the cache; a timeout leaves it alone.
+  // read error to 'full'); capped turns a HANG into TIMEOUT. A real read refreshes the cache, stamped at refresh
+  // COMPLETION ([#856 P2]: the inline `opts.now == null ? Date.now() : opts.now` re-reads the clock here, so the full
+  // TTL counts from when the mode was last CONFIRMED, not from this tick's start); a timeout leaves the cache alone.
   const flagP = capped(readFeedMode(ro), deadlineMs).then((m) => {
-    if (m === TIMEOUT) logFallback(duty, 'flag_timeout'); else rememberMode(m, now);
+    if (m === TIMEOUT) logFallback(duty, 'flag_timeout'); else rememberMode(m, opts.now == null ? Date.now() : opts.now);
     return m;
   });
   flagP.catch(() => {});   // the refresh is fire-and-forget (capped never rejects; belt-and-suspenders)
@@ -198,9 +211,17 @@ async function readFeedOrders(db, duty, opts = {}) {
     return await fullRead();
   }
 
-  // a fresh cached 'bounded' ⇒ skip the full read, take the bounded acquisition (the savings path). The acquisition is
-  // deadline-bounded (a never-settling range can't hang the tick); any timeout / error / G3-degrade still ends complete.
-  const acq = await capped(acquireFeed(ro, { terminalStatuses: o.terminalStatuses }), deadlineMs);
+  // a fresh cached 'bounded' ⇒ take the bounded acquisition (the savings path), bounded on THREE sides so this tick can
+  // never exceed the 60s sequencing budget (rule 27): (a) the acquisition completes cleanly; (b) [#856 P1] the CONCURRENT
+  // flag read returns a NON-bounded mode (an OFF flip) ⇒ the full read starts at once, THIS tick (not the next) — a kill
+  // switch takes effect immediately, it never waits out a TTL; (c) a hard FEED_ACQUIRE_DEADLINE_MS cap on hung ranges.
+  // A flag TIMEOUT is NOT an abort (the acquisition's own cap covers liveness) — the LKG cache already decided 'bounded'.
+  const offFlip = flagP.then((m) => (m !== TIMEOUT && m !== 'bounded') ? OFF_FLIP : PENDING_FOREVER);
+  const acq = await Promise.race([
+    capped(acquireFeed(ro, { terminalStatuses: o.terminalStatuses }), deadlineMs),
+    offFlip,
+  ]);
+  if (acq === OFF_FLIP) { logFallback(duty, 'flag_off_flip'); return await fullRead(); }
   if (acq === TIMEOUT) { logFallback(duty, 'acquire_timeout'); return await fullRead(); }
   if (acq && acq.__err) { logFallback(duty, 'acquire_error'); return await fullRead(); }
 

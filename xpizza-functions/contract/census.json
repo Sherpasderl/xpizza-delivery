@@ -67,7 +67,7 @@
    "application-sleep": 2
   },
   "clocks": {
-   "business-sample": 259,
+   "business-sample": 260,
    "display": 59,
    "persisted-stamp": 62,
    "business-comparison": 15,
@@ -67934,7 +67934,7 @@
   },
   {
    "key": "xpizza-functions/sweep-acquire.js:capped>anon:setTimeout",
-   "line": 144,
+   "line": 150,
    "delay": "ms",
    "class": "io-deadline",
    "reviewed": "gcp-cost S2b (PLAN-gcp-cost-fixes-simplify §S2b): capped() bounds the P1a bounded-read acquisition (the feed-mode flag read + acquireFeed) at FEED_DEADLINE_MS (20000) so a sweepPendingOrders tick can never hang; the timer IS the deadline (load-bearing, NOT unref'd) and is cleared the instant the promise settles. On expiry/error readFeedOrders falls back to the full /orders read (rule 27); flag default OFF ⇒ already the full read — REAL"
@@ -69900,7 +69900,12 @@
   },
   {
    "key": "xpizza-functions/sweep-acquire.js:readFeedOrders:Date.now()",
-   "line": 183,
+   "line": 194,
+   "class": "business-sample"
+  },
+  {
+   "key": "xpizza-functions/sweep-acquire.js:readFeedOrders>anon:Date.now()",
+   "line": 203,
    "class": "business-sample"
   },
   {
