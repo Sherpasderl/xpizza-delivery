@@ -37,6 +37,7 @@ const WEEKDAY = Date.UTC(2026, 11, 9, 20);
 async function third(from, model) {
   const fs = makeDb(); const src = clone(buildSourceFromCode(from));
   src.restaurant_id = RID; src.extras_model = model; src.structure.weekend_policy = { authored: true };
+  for (const c of src.structure.categories) if (typeof c.name !== 'string') c.name = `Sección ${c.id}`;   // B12: a restaurant with no shipped form is drawn by the customer app, which prints category names — so they are required
   delete src.structure.badges; delete src.structure.badge_priority; for (const it of src.items) { delete it.tags; if (it.display) { delete it.display.badge; delete it.display.badges; delete it.display.tags; } }
   const { inputs, built } = buildSourceCandidate(RID, src);
   await fs.collection('restaurants').doc(RID).set({ name: 'Third', pricing_key_mode: src.key_mode, pricing_extras_model: model, active: true });

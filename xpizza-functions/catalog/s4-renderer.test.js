@@ -98,7 +98,7 @@ cell('RC-CHOICES-APP-ONLY (Q-B): a new option and a dish losing its group carry 
 });
 cell('RC-CHOICES-PER-BRAND: the label each brand\'s rows carry, by rid (x_pizza\'s code catalog ships no group, so its rows are read through the same function)', (L) => {
   const RD = require('./review-diff');
-  assert.deepStrictEqual(['x_pizza', 'la_musa', 'no_such_brand', undefined].map((r) => RD.choiceAppOnlyOf(r)), [false, false, null, null], L);
+  assert.deepStrictEqual(['x_pizza', 'la_musa', 'no_such_brand', undefined].map((r) => RD.choiceAppOnlyOf(r)), [false, false, false, null], `${L} (B12: a catalog with no shipped form is drawn by the customer app alone, which draws any served group — never «app only»; no rid stays unknown)`);
   const was = committed.x_pizza.choicesGeneric; committed.x_pizza.choicesGeneric = false;
   try { assert.strictEqual(RD.choiceAppOnlyOf('x_pizza'), true, `${L}: a non-generic form ⇒ app-only`); } finally { committed.x_pizza.choicesGeneric = was; }
 });

@@ -139,8 +139,11 @@ const GOOD = () => ({
   // ── 🔒 SCHEMA COMPLETENESS (grill C1): every field the CODE path reads must be representable ────
   //    A future code-only field would otherwise be invisible to the store and silently lost at 2b.
   {
-    const src = require('fs').readFileSync(require('path').join(__dirname, 'form-menu-source.js'), 'utf8');
-    const literalNames = [...src.matchAll(/read(?:Set)?Literal\(src, '([A-Z_]+)'/g)].map((m) => m[1]);
+    // B12: the one build body (catalog-build.js) names the literals it reads through the form reader's text adapter
+    // (text.read / text.readSet); the form reader (form-menu-source.js) still names the ones it reads itself.
+    const src = ['form-menu-source.js', 'catalog-build.js'].map((f) => require('fs').readFileSync(require('path').join(__dirname, f), 'utf8')).join('\n');
+    const literalNames = [...new Set([...src.matchAll(/(?:read(?:Set)?Literal\(src, |text\.read(?:Set)?\()'([A-Z_]+)'/g)].map((m) => m[1]))];
+    for (const must of ['MENU', 'EXTRAS', 'HAS_PHOTO', 'PICKUP_ONLY_CATS', 'WEEKEND_ONLY_CATS', 'TAG_BADGES', 'CATEGORIES']) assert.ok(literalNames.includes(must), `the scan still sees the read of ${must}`);
     assert.ok(literalNames.length >= 5, `expected the code path to read several literals, found ${literalNames}`);
     const { SOURCE_COVERED_LITERALS } = require('./source-store');
     for (const nm of literalNames) {
@@ -988,6 +991,11 @@ const GOOD = () => ({
     ['sourceToBuildInputs :: source.extras_model == null', 'post-type', 'B5: forwards an extras_model validateSource already accepted into the build inputs; null or undefined is absence exactly as sourceShape reads it, and keeps the inputs in their legacy shape'],
     ['validateSource :: st.badge_priority !== undefined', 'requiredness', 'undefined only; a present value (null included) reaches its type check'],
     ['validateSource :: !st.badges || !Object.prototype.hasOwnProperty.call(st.badges, k)', 'post-type', 'membership of an already-typed priority entry in the declared badges; no declared badges refuses every entry (fail closed)'],
+    // B12: the form-less contract is derived from the catalog being judged (rendererContract's absent-entry branch)
+    ["rendererContract :: source !== null && typeof source === 'object' && !Array.isArray(source)", 'shape', 'B12: reads structure only off a plain object; anything else (absent, null, an array) leaves it undefined and the next predicate refuses'],
+    ["rendererContract :: st === null || typeof st !== 'object' || Array.isArray(st) || !Array.isArray(st.categories)", 'shape', 'B12: a form-less contract needs a structure object with a categories LIST; absent, null and a wrong type all refuse (never an empty contract)'],
+    ["rendererContract :: c !== null && typeof c === 'object'", 'shape', 'B12: reads an id only off an object entry; a malformed entry declares nothing here and is refused by validateSource\'s own category checks'],
+    ["rendererContract :: typeof id === 'string' && id && !declared.includes(id)", 'shape', 'B12: only a non-empty string id is a declared category, once; duplicates and wrong types are refused by validateSource\'s own category checks'],
   ];
   const RULED = new Map(RULINGS.map(([k, kind, why]) => [k, { kind, why }]));
 
@@ -999,7 +1007,7 @@ const GOOD = () => ({
     ...enumeratePredicates(readFileSync(join(__dirname, 'source-store.js'), 'utf8')),
     ...enumeratePredicates(readFileSync(join(__dirname, 'canonical-json.js'), 'utf8')),
   ];
-  assert.strictEqual(preds.length, 199, `predicate count moved (got ${preds.length}); a control predicate was added or removed`);
+  assert.strictEqual(preds.length, 203, `predicate count moved (got ${preds.length}); a control predicate was added or removed`);
 
   const unruled = preds.filter((p) => !RULED.has(p.key)).map((p) => `${p.line}: ${p.key}`);
   assert.deepStrictEqual(unruled, [],
@@ -1013,7 +1021,7 @@ const GOOD = () => ({
   }
   const counts = {};
   for (const p of preds) counts[RULED.get(p.key).kind] = (counts[RULED.get(p.key).kind] || 0) + 1;
-  assert.deepStrictEqual(counts, { requiredness: 29, 'post-type': 91, shape: 54, 'not-a-presence-test': 25 },   // B5: +1 each (the pair's shape verdict, its message, the statement, the model forwarded), each ruled above;   // S2b §3: +1 requiredness, +5 post-type, +1 not-a-presence-test (frozen_extra_keys), each ruled above;   // S2-core §2.2: +1 post-type (the extras_by_item key's display-id read; the membership predicate kept its kind) · S1a: +1 requiredness (frozen_keys), +4 post-type (the shadow set's item read, 3 forwards), +2 shape (the map's shape verdict, the items array), +1 not-a-presence (the key rule split in two, the shadow rule);   // S0: +1 requiredness (key_mode), +1 post-type (its forward);   // plan 4: +1 requiredness, +1 post-type (badge_priority); public-menu-display T1: +3 requiredness (all-or-nothing names); add-product B: +10 group rules; +5 choiceBadges (net); per-product extras: +8 post-type, +1 requiredness, +1 shape (typed deny_extras, no variant list, no unknown field, no ambiguous legacy entry)
+  assert.deepStrictEqual(counts, { requiredness: 29, 'post-type': 91, shape: 58, 'not-a-presence-test': 25 },   // B12: +4 shape (the form-less contract's derivation, each ruled above);   // B5: +1 each (the pair's shape verdict, its message, the statement, the model forwarded), each ruled above;   // S2b §3: +1 requiredness, +5 post-type, +1 not-a-presence-test (frozen_extra_keys), each ruled above;   // S2-core §2.2: +1 post-type (the extras_by_item key's display-id read; the membership predicate kept its kind) · S1a: +1 requiredness (frozen_keys), +4 post-type (the shadow set's item read, 3 forwards), +2 shape (the map's shape verdict, the items array), +1 not-a-presence (the key rule split in two, the shadow rule);   // S0: +1 requiredness (key_mode), +1 post-type (its forward);   // plan 4: +1 requiredness, +1 post-type (badge_priority); public-menu-display T1: +3 requiredness (all-or-nothing names); add-product B: +10 group rules; +5 choiceBadges (net); per-product extras: +8 post-type, +1 requiredness, +1 shape (typed deny_extras, no variant list, no unknown field, no ambiguous legacy entry)
     'the mix of rulings moved — a predicate changed meaning, which is a thing to look at rather than re-pin');
   ok(`all ${preds.length} control predicates ruled (${counts.requiredness} requiredness, ${counts['post-type']} post-type, ${counts.shape} shape, ${counts['not-a-presence-test']} not-a-presence-test)`);
 
