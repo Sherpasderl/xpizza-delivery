@@ -13,6 +13,24 @@ const { validateSource } = require('./source-store');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
+// ── B12: THE CARRY SET of each shipped form, field by field (PLAN-5f-B12 r1 §1) ─────────────────────────────────────
+{
+  const { carryOfForm, BRANDS } = require('../tools/generate-renderer-contract');
+  const { formSource } = require('./form-menu-source');
+  const committed = require('./renderer-contract.generated');
+  const seen = { true: 0, false: 0 };
+  for (const rid of BRANDS) {
+    const want = carryOfForm(formSource(rid));
+    for (const f of ['has_photo', 'pickup_only_cats', 'weekend_only_cats']) {
+      assert.strictEqual(committed[rid].carry[f], want[f], `🔴 ${rid}: the committed carry set says ${f} = ${committed[rid].carry[f]}, but its shipped form ${want[f] ? 'declares' : 'does not declare'} that field`);
+      seen[want[f]] += 1;
+    }
+    assert.deepStrictEqual(Object.keys(committed[rid].carry).sort(), ['has_photo', 'pickup_only_cats', 'weekend_only_cats'], `🔴 ${rid}: exactly the three fields`);
+  }
+  assert.ok(seen.true >= 1 && seen.false >= 1, 'premise — the shipped forms differ in what they carry, so both answers are exercised');
+  ok('each shipped form\'s carry set is committed field by field: carried exactly when the form declares it');
+}
+
 // ── PARITY: regenerate from the real forms and compare, byte for byte ────────────────────────────
 {
   const file = join(__dirname, 'renderer-contract.generated.js');

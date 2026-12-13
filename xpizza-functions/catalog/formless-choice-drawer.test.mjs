@@ -1,6 +1,6 @@
 // B12 (PLAN-5f-B12-deformed-builder r3 §1–§3) — the drawer's «Recomendada» rules are the SAME for a restaurant with no shipped
 // order form as for the two that ship one. The client logic takes no restaurant: each cell runs over three real sources — a
-// form-less catalog (created by 5f's createBrandCatalog, catalog/_formless-world.js), X. Pizza and La Musa — and must give one
+// form-less catalog (created by 5f's createBrandCatalog, test/_formless-world.js), X. Pizza and La Musa — and must give one
 // outcome. The server half is catalog/formless-choice.test.js. It lives here (not in xpizza-portal/) because it changes no portal file: it only
 // reads the portal's logic modules. Run: node --test catalog/formless-choice-drawer.test.mjs
 import { test } from 'node:test';
@@ -16,7 +16,7 @@ const freq = createRequire(new URL('../package.json', import.meta.url));
 process.env.EDIT_TOKEN_SECRET = process.env.EDIT_TOKEN_SECRET || 'k'.repeat(32);
 // the server's choice-editing switch, ON for the setup saves below (it ships OFF; stubbed as catalog/s3-flow.test.js does)
 { const p = freq.resolve('./catalog/platform-structure'); const real = freq(p); freq.cache[p].exports = { ...real, structureCapabilities: () => ({ ...real.structureCapabilities(), choiceEdit: true }) }; }
-const W = freq('./catalog/_formless-world');
+const W = freq('./test/_formless-world');
 const CT = freq('./catalog/choice-transitions');
 
 const clone = (v) => JSON.parse(JSON.stringify(v));

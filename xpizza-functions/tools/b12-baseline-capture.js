@@ -6,7 +6,7 @@
 //
 // Runs the two form-seeded restaurants through the REAL writers and handlers of the functions tree at <functions dir> and
 // writes every output as its exact serialized text, one file per (restaurant, switch state). Run ONCE against a detached
-// worktree of the B12 base commit, its output is committed as the immutable baseline (tools/b12-baseline/); run again
+// worktree of the B12 base commit, its output is committed as the immutable baseline (tools/b12-baseline-golden/); run again
 // against the B12 tree, its output must be the same bytes (tools/b12-baseline.guard.test.js).
 //
 // It only calls entry points that exist on both sides of the change, and it never reads this file's own tree: every
@@ -27,7 +27,8 @@ const SWITCHES = [
   ['sections', { sections: true }],
   ['choice-edit+sections', { choiceEdit: true, sections: true }],
 ];
-const NEW_CAT = { x_pizza: 'ny', la_musa: 'noodles' };
+// the added product goes into the MIDDLE declared category of the restaurant's own source (a data rule; no restaurant is named)
+const midCat = (s) => { const c = s.structure.categories; return c[Math.floor(c.length / 2)].id; };
 
 // ── fixed time + fixed randomness, installed BEFORE the tree is loaded ──────────────────────────────────────────────
 function installDeterminism() {
@@ -157,7 +158,7 @@ async function captureOne(freq, rid) {
     await served(label);
   };
   await step('1-price', (s) => { s.items[0].price += 1; if (s.items[0].display && Object.prototype.hasOwnProperty.call(s.items[0].display, 'price')) s.items[0].display.price = s.items[0].price; });
-  await step('2-add', (s) => { const ref = 'tmp:b12b12b1-0001'; s.items.push({ ref, price: 555, display: { cat: NEW_CAT[rid], name: 'Producto Base', price: 555, desc: 'nuevo' } }); s.structure.item_order.push(ref); });
+  await step('2-add', (s) => { const ref = 'tmp:b12b12b1-0001'; s.items.push({ ref, price: 555, display: { cat: midCat(s), name: 'Producto Base', price: 555, desc: 'nuevo' } }); s.structure.item_order.push(ref); });
   await step('3-move', (s) => {   // the LAST dish (the one just added, when the add went through) to another category the catalog declares
     const it = s.items[s.items.length - 1]; const cats = (s.structure.categories || []).map((c) => c.id).filter((c) => c !== it.display.cat);
     it.display.cat = cats[0];

@@ -1,6 +1,6 @@
 'use strict';
 // B12 (PLAN-5f-B12-deformed-builder r1 §3, r4 §1) — THE FOUNDERS' BYTES DID NOT MOVE.
-// tools/b12-baseline/ holds, for each form-seeded restaurant and each switch state, every output of the real build /
+// tools/b12-baseline-golden/ holds, for each form-seeded restaurant and each switch state, every output of the real build /
 // publish / serve / edit sequence as its exact serialized text, captured ONCE at the B12 base commit. This guard
 //   1. refuses any change to those files (their sha256 list, and the list's own sha256 pinned here);
 //   2. runs the SAME capture against THIS tree and compares by string equality, output by output — so property order,
@@ -14,7 +14,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { captureAll, SWITCHES } = require('./b12-baseline-capture');
 
-const DIR = path.join(__dirname, 'b12-baseline');
+const DIR = path.join(__dirname, 'b12-baseline-golden');
 const SUMS_SHA256 = '475f0961c7049c88b1b8fcd4172742ab3d50699604ed61703b222c7aca1092e9';
 const BASE_COMMIT = 'c3d3d28331802649ca55397c5e0199475b76038c';
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');

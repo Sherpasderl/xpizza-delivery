@@ -10,7 +10,7 @@ const assert = require('node:assert');
 process.env.EDIT_TOKEN_SECRET = process.env.EDIT_TOKEN_SECRET || 'k'.repeat(32);
 const STRUCT = { choiceEdit: false };
 { const p = require.resolve('./platform-structure'); const real = require(p); require.cache[p].exports = { ...real, structureCapabilities: () => ({ ...real.structureCapabilities(), choiceEdit: STRUCT.choiceEdit }) }; }
-const W = require('./_formless-world');
+const W = require('../test/_formless-world');
 const CT = require('./choice-transitions');
 const PR = require('./publish-request');
 const { clone, quiet } = W;

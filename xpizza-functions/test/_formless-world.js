@@ -6,23 +6,23 @@
 //   founderWorld(rid) a restaurant that ships an order form: its source seeded by the form-era seeding tool, as production was.
 // Both publish their first version through the live builder + publisher and return the same handle.
 const assert = require('node:assert');
-const { makeDb } = require('./firestore-fake');
+const { makeDb } = require('../catalog/firestore-fake');
 const { createFakeDb } = require('../merchant/_fake-db');
 const { Timestamp } = require('firebase-admin/firestore');
 const F1 = require('../brands/brand-model');
 const R = require('../access/roster');
-const BC = require('./brand-catalog');
-const { sourceRefOf, validateSource, canonicalize, SCHEMA_VERSION } = require('./source-store');
-const { buildSourceCandidate } = require('./candidate-validate');
-const { publishVersion } = require('./catalog-publish');
-const { authorizeCatalogEdit } = require('./catalog-edit-auth');
-const { editCatalogCore } = require('./edit-catalog-handler');
-const { publishEditedCore } = require('./publish-edited-handler');
-const { getEditableCatalogCore } = require('./portal-reads');
-const PR = require('./publish-request');
-const CF = require('./catalog-firestore');
-const PM = require('./public-menu');
-const { addProductIo } = require('./add-product-io');
+const BC = require('../catalog/brand-catalog');
+const { sourceRefOf, validateSource, canonicalize, SCHEMA_VERSION } = require('../catalog/source-store');
+const { buildSourceCandidate } = require('../catalog/candidate-validate');
+const { publishVersion } = require('../catalog/catalog-publish');
+const { authorizeCatalogEdit } = require('../catalog/catalog-edit-auth');
+const { editCatalogCore } = require('../catalog/edit-catalog-handler');
+const { publishEditedCore } = require('../catalog/publish-edited-handler');
+const { getEditableCatalogCore } = require('../catalog/portal-reads');
+const PR = require('../catalog/publish-request');
+const CF = require('../catalog/catalog-firestore');
+const PM = require('../catalog/public-menu');
+const { addProductIo } = require('../catalog/add-product-io');
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const quiet = async (f) => { const keep = [console.log, console.warn, console.error]; console.log = console.warn = console.error = () => {}; try { return await f(); } finally { [console.log, console.warn, console.error] = keep; } };

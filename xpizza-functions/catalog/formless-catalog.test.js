@@ -14,7 +14,7 @@ process.env.EDIT_TOKEN_SECRET = process.env.EDIT_TOKEN_SECRET || 'k'.repeat(32);
 const V = require('./renderer-vocabulary');
 const { validateSource, canonicalize, rendererContract } = require('./source-store');
 const { getRestaurantMenu } = require('./catalog-menu');
-const { formlessWorld: world, BRAND, clone, quiet } = require('./_formless-world');
+const { formlessWorld: world, BRAND, clone, quiet } = require('../test/_formless-world');
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
