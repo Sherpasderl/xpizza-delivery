@@ -93,5 +93,19 @@ const world = () => createFakeDb({
       [[true, 'casa', 'casa', { id: 'casa', legacy: true }], [true, 'mc_centro', 'marca', { id: 'marca', legacy: false }], [true, 'mc_norte', 'marca', { id: 'marca', legacy: false }]]);
     ok('authorizeCatalogEdit passes rid, brandId and catalog through: a member and a staged branch of one brand carry the SAME catalog id');
   }
+  {   // PHOTOS (plan r1 §8): the upload's stored identity is the CATALOG id of the authorized request
+    const { authorizeCatalogEdit } = require('./catalog-edit-auth');
+    const { callerOf } = require('../photos/errors');
+    const db = world();
+    const door = (uid, rid) => authorizeCatalogEdit({ db, verifyIdToken: async () => ({ uid }) }, { get: (h) => (h.toLowerCase() === 'authorization' ? 'Bearer t' : undefined) }, rid);
+    assert.deepStrictEqual([callerOf(await door('ownerC1', 'casa'), 'casa'), callerOf(await door('ownerM1', 'mc_centro'), 'mc_centro'), callerOf(await door('ownerM1', 'mc_norte'), 'mc_norte')],
+      [{ uid: 'ownerC1', cid: 'casa' }, { uid: 'ownerM1', cid: 'marca' }, { uid: 'ownerM1', cid: 'marca' }], 'a founder: its own id; two branches of one brand: the ONE brand id');
+    assert.deepStrictEqual([callerOf(await door('ownerC1', 'mc_centro'), 'mc_centro'), callerOf(await door('ownerM1', 'bad id'), 'bad id'), callerOf({ ok: false, status: 503 }, 'casa'), callerOf({ ok: false, status: 401 }, 'casa')],
+      [{ fail: 'not_authorized' }, { fail: 'bad_request' }, { fail: 'unavailable' }, { fail: 'not_authorized' }], 'the door\'s refusals, on the photo error table as before');
+    assert.deepStrictEqual([callerOf({ ok: true, uid: 'u', caps: ['catalog.read_editor'], rid: 'casa', catalog: { id: 'casa', legacy: true } }, 'casa'), callerOf({ ok: true, uid: 'u', caps: ['catalog.edit'], rid: 'casa', catalog: { id: 'otra', legacy: true } }, 'casa'),
+      callerOf({ ok: true, uid: 'u', caps: ['catalog.edit'], rid: 'mc_sur', catalog: { id: 'marca', legacy: false } }, 'mc_centro')],
+      [{ fail: 'not_authorized' }, { fail: 'unavailable' }, { fail: 'unavailable' }], '🔴 no catalog.edit ⇒ refused; a malformed or foreign binding ⇒ unavailable, never a guessed id');
+    ok('photos: the caller\'s storage identity is the catalog id of the authorized request; refusals map as before');
+  }
   console.log(`\ncatalog-binding: OK (${n})`);
 })().catch((e) => { console.error('catalog-binding FAILED:', e); process.exit(1); });
