@@ -261,7 +261,7 @@ async function getAnuncioWeeksCore(deps, req) {
     if (!ent) return 'unknown';
     return ent.entitled ? 'available' : 'not_entitled';
   };
-  return reply(200, { ok: true, price_cents: on.cfg.anuncio_price_cents, eligibility,
+  return reply(200, { ok: true, price_cents: CFG.anuncioPriceOf(on.cfg), eligibility,
     weeks: weeks.map((w, i) => ({ week: w, starts_at: AM.weekBounds(w).start, cancel_until: AM.cancelDeadline(w),
       state: !isObj(slots[i]) ? (AM.capProblem(mine, w) ? 'capped' : 'free') : slots[i].rid === rid ? 'mine' : 'taken', quarter: AM.quarterOf(w), free: freeOf(AM.quarterOf(w)) })) });
 }
