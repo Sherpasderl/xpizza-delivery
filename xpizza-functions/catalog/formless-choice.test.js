@@ -3,7 +3,7 @@
 // Each cell runs three times through the real ops (catalog/choice-transitions.js) and the real cores (getEditableCatalog,
 // editCatalog, publishEdited): for a restaurant with no shipped order form, for X. Pizza and for La Musa. The form-less
 // restaurant must give the SAME outcome as the two that ship a form, with choice editing ON and OFF. (The founders' own bytes
-// are pinned by tools/b12-baseline.guard.test.js; the drawer's client-side rules are xpizza-portal/formless-choice.test.mjs.)
+// are pinned by tools/b12-baseline.guard.test.js; the drawer's client-side rules are catalog/formless-choice-drawer.test.mjs.)
 // The choice-editing switch is stubbed per cell, as catalog/s3-flow.test.js does (it ships OFF).
 // Run: node catalog/formless-choice.test.js
 const assert = require('node:assert');
