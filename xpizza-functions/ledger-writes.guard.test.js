@@ -52,7 +52,8 @@ const ALLOW = {   // file → reviewed sites (S1)
   // moved verbatim out of pagos-core); the publication's ROOT constant — its writes are ONE create-once transaction on anuncio_publication/{id}
   // and the anuncio_work/{id} item (a transaction, or its delete once the money is terminal); it READS the payee log, live_from and the chain
   'ledger/chain-range.js': 1,
-  'ledger/anuncio-paths.js': 1,   // the Anuncio node names (moved from anuncio-publication.js, M2 step 9): ROOT = 'ledger/payout'
+  'ledger/anuncio-paths.js': 2,   // the Anuncio node names (moved from anuncio-publication.js, M2 step 9): ROOT = 'ledger/payout'; + OPS = 'ledger/ops'
+                                  // (Codex #821: the retention reader's READ of the charge op; = ops.js NODE, pinned by anuncio-retention.test.js RT-PATHS; never a write)
 };
 const found = {};
 for (const f of files) {

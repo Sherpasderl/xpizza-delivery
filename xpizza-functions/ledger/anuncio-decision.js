@@ -15,7 +15,7 @@ const ZERO_KINDS = Object.freeze(['zero_comp', 'waived_switch_off', 'waived_owne
 const HOLD_REASONS = Object.freeze(['switch_unprovable', 'comp_invalid', 'source_missing']);
 const COMP_KIND = 'merit_free_week';
 const PRICE_MIN = 100; const PRICE_MAX = 10_000_000;   // the config's anuncio_price_cents bounds (marketing/config.js settableOf)
-const CHARGE_FAMILY = 'anuncio_charge'; const REFUND_FAMILY = 'anuncio_refund';
+const { CHARGE_FAMILY } = require('./anuncio-paths'); const REFUND_FAMILY = 'anuncio_refund';
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string' && v.length > 0;
 
@@ -96,12 +96,14 @@ function opFromDecision(d, p) {
 
 /* the refund op (§5): a pure function of (decision, publication, refund record); only a CHARGE that was POSTED. `chargeOpId` = the
    charge op's canonical id (links.original). Lines = the exact mirror of the charge; recognized_at = the refund's approved_at. */
+// a refund approval { booking_id, owner_decision_id, reason, approved_at } for this booking, judged (the record, and the repair item's copy)
+const refundRecordOk = (r, id) => isObj(r) && r.booking_id === id && isStr(r.owner_decision_id) && isStr(r.reason) && Number.isSafeInteger(r.approved_at);
 function refundOpOf(d, p, r, chargeOpId) {
   if (!decisionOk(d) || d.kind !== 'charge' || !postedOk(p)) return null;
-  if (!isObj(r) || r.booking_id !== d.booking_id || !isStr(r.owner_decision_id) || !isStr(r.reason) || !Number.isSafeInteger(r.approved_at) || !isStr(chargeOpId)) return null;
+  if (!refundRecordOk(r, d.booking_id) || !isStr(chargeOpId)) return null;
   return { family: REFUND_FAMILY, key: d.booking_id, body: { payee_id: p.payee_id, rid: d.rid, recognized_at: r.approved_at, source_ref: d.booking_id, links: { original: chargeOpId },
     detail: { kind: 'refund', week: d.week, booking_id: d.booking_id, gross_cents: d.gross_cents, net_cents: d.net_cents, isv_cents: d.isv_cents },
     lines: [{ account: 'anuncio_revenue', dr: d.net_cents }, { account: 'isv_payable', dr: d.isv_cents }, { account: 'restaurant_payable', cr: d.gross_cents }] } };
 }
 
-module.exports = { V, KINDS, ZERO_KINDS, HOLD_REASONS, COMP_KIND, CHARGE_FAMILY, REFUND_FAMILY, PRICE_MIN, PRICE_MAX, split, bookingOf, decideAuto, decideWaivedOwner, decisionOk, opFromDecision, refundOpOf };
+module.exports = { V, KINDS, ZERO_KINDS, HOLD_REASONS, COMP_KIND, CHARGE_FAMILY, REFUND_FAMILY, PRICE_MIN, PRICE_MAX, split, bookingOf, decideAuto, decideWaivedOwner, decisionOk, opFromDecision, refundRecordOk, refundOpOf };

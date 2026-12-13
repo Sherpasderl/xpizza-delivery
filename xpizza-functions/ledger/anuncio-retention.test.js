@@ -4,7 +4,10 @@
 // copied into the bookings double AS STORED (the two doubles differ; test/_anuncio-ledger-world.js copies the other way). Run:
 // node ledger/anuncio-retention.test.js
 //   RT-POSTED     a decided + posted booking (op existing) is pruned 26 weeks after its week
-//   RT-HOLD       a booking with an open hold survives the boundary
+//   RT-HOLD       a booking with an open hold (no publication) survives the boundary; once its op EXISTS (the item still open) it is pruned
+//                 and the next run closes the item from the committed records
+//   RT-RACE       a backlog producer commits work + publication and dies before the op, at every point of the prune's reads ⇒ kept
+//   RT-CLOSED     a closed publication (the owner's waive) ⇒ pruned, the item still open; the next run closes it
 //   RT-UNDECIDED  an old backlog (never decided) survives; once decided + posted it is pruned
 //   RT-STATELESS  a record missing `state` survives 26 weeks (#728's probe)
 //   RT-CANCEL12   twelve cancellations (cleanup done), then a new booking after 26 weeks ⇒ allowed
@@ -15,6 +18,8 @@ const PW = require('../test/_payouts-world');
 const AP = require('./anuncio-publication');
 const PR = require('./anuncio-producer');
 const OPS = require('./ops');
+const C = require('../tools/payout-anuncio-core');
+const { idOf } = require('./projector');
 const { bookedWorld, ledgerWorld, book, RID, setSwitch } = require('../test/_anuncio-ledger-world');
 const { at, req, depsAt, OWNER } = require('../test/_anuncio-world');
 
@@ -31,13 +36,24 @@ const clone = (v) => (v == null ? null : JSON.parse(JSON.stringify(v)));
 const back = (w) => { for (const p of [AP.DECISIONS, AP.PUB, AP.WORK, AP.REFUNDS, PR.SRC, OPS.NODE]) w.adb.set(p, clone(w.db.getAt(p))); };
 const stored = (w, id) => w.adb.get(`anuncio_bookings/${RID}/${id}`) ?? null;   // the double answers undefined for a missing path
 // a later booking by the real recorder: its record transaction is where the prune rides
-async function bookLater(w, c, t = LATER, i = 0) {
-  const week = AM.bookableWeeks(t)[i];
-  const r = await book(w.adb, { week, booking_id: ID(c) }, t);
-  return r;
-}
+async function bookLater(w, c, t = LATER, i = 0) { return bookLaterOn(w.adb, c, t, i); }
+async function bookLaterOn(adb, c, t = LATER, i = 0) { return book(adb, { week: AM.bookableWeeks(t)[i], booking_id: ID(c) }, t); }
+// the bookings double with a hook BEFORE each read of a ledger node (the prune's evidence reads), for the interleaving cells
+const racyDb = (adb, beforeLedgerRead) => new Proxy(adb, { get(t, prop) {
+  if (prop !== 'ref') { const v = t[prop]; return typeof v === 'function' ? v.bind(t) : v; }
+  return (p) => {
+    const r = t.ref(p);
+    if (!String(p).startsWith('ledger/')) return r;
+    return { ...r, once: async (...a) => { await beforeLedgerRead(p); return r.once(...a); } };
+  };
+} });
+const alertsOf = (db) => Object.keys(db.getAt('dispatcher_alerts') || {}).filter((k) => k.startsWith('anuncio_'));
 
 (async () => {
+  await cell('RT-PATHS: the retention reader\'s op node + family copies equal the writers\' (ops.js NODE, anuncio-decision CHARGE_FAMILY)', async () => {
+    const K = require('./anuncio-paths'); const D = require('./anuncio-decision');
+    assert.deepStrictEqual([K.OPS, K.CHARGE_FAMILY, require('./op-id').idOf], [OPS.NODE, D.CHARGE_FAMILY, idOf], '🔴 RT-PATHS: one source');
+  });
   await cell('RT-POSTED: a decided + posted booking (its op existing) is pruned after 26 weeks', async () => {
     const w = await bookedWorld({ week: W1, id: ID('p'), bookAt: T0 });
     await run(w.db, RUN, 'inv-1'); back(w);
@@ -52,13 +68,20 @@ async function bookLater(w, c, t = LATER, i = 0) {
     assert.strictEqual(w.adb.get(`${AP.WORK}/${ID('p')}`).reason, 'attribution_pending', 'premise: the hold');
     assert.strictEqual((await bookLater(w, 'n')).status, 200);
     assert.ok(stored(w, ID('p')), 'a hold survives');
-    // the op EXISTS but its item is still open (the producer died after the op, before the item delete): not yet terminal
-    const opPath = `${OPS.NODE}/${require('./projector').idOf('anuncio_charge', ID('p'))}`;
-    const v = await bookedWorld({ week: W1, id: ID('p'), bookAt: T0, atTx: (p, db) => { if (p === `${AP.WORK}/${ID('p')}` && db.getAt(opPath)) throw Object.assign(new Error('killed'), { code: 'killed' }); } });
+    // the op EXISTS but its item is still open (the producer died after the op, before the item delete): the op is immutable, so the
+    // money is terminal; the next run closes the item from the committed records, never reading the booking
+    const opPath = `${OPS.NODE}/${idOf('anuncio_charge', ID('p'))}`;
+    let killV = true;
+    const v = await bookedWorld({ week: W1, id: ID('p'), bookAt: T0, atTx: (p, db) => { if (killV && p === `${AP.WORK}/${ID('p')}` && db.getAt(opPath)) throw Object.assign(new Error('killed'), { code: 'killed' }); } });
     await run(v.db, RUN, 'inv-1'); back(v);
     assert.ok(v.adb.get(opPath) && v.adb.get(`${AP.WORK}/${ID('p')}`), 'premise: the op + an open item');
     assert.strictEqual((await bookLater(v, 'n')).status, 200);
-    assert.ok(stored(v, ID('p')), '🔴 RT-HOLD: an open item keeps it, even with the op');   // kills_with: rt-ignore-work
+    assert.strictEqual(stored(v, ID('p')), null, 'RT-OP: the op exists ⇒ pruned');
+    v.db.setAt(`anuncio_bookings/${RID}/${ID('p')}`, null);   // the prune, carried
+    killV = false;
+    const r = await run(v.db, LATER + DAY, 'inv-2');
+    const posted = r.weeks.filter((x) => x.result === 'posted').length + (r.work.posted || 0);
+    assert.deepStrictEqual([posted, v.db.getAt(`${AP.WORK}/${ID('p')}`) ?? null, alertsOf(v.db)], [1, null, []], `🔴 RT-OP: the item closes from the committed records, no hold ${JSON.stringify(r)}`);   // kills_with: pr-replay-rereads
   });
   await cell('RT-UNDECIDED: an old backlog survives; once decided + posted it is pruned', async () => {
     const w = await bookedWorld({ week: W1, id: ID('p'), bookAt: T0 });
@@ -71,6 +94,35 @@ async function bookLater(w, c, t = LATER, i = 0) {
     const m = await bookLater(w, 'm', LATER + 2 * DAY, 1);   // another week (the first one is n's)
     assert.strictEqual(m.status, 200, `premise: the second later booking ${JSON.stringify(m.body)}`);
     assert.strictEqual(stored(w, ID('p')), null, 'decided + posted ⇒ pruned');
+  });
+  await cell('RT-RACE: a backlog producer commits work + publication, then dies before the op, at EVERY point of the prune\'s reads ⇒ never pruned', async () => {
+    let raced = 0;
+    for (let k = 0; k < 10; k++) {   // the request's pre-check AND the record transaction each read the evidence
+      let killOp = false;
+      const w = await bookedWorld({ week: W1, id: ID('p'), bookAt: T0, onTx: (p) => killOp && p.startsWith(`${OPS.NODE}/`) });
+      back(w);
+      let i = 0; let injected = false;
+      const inject = async () => { injected = true; killOp = true; await run(w.db, LATER - DAY, 'inv-late').catch(() => null); killOp = false; back(w); };
+      const racy = racyDb(w.adb, async () => { if (i++ === k) await inject(); });
+      assert.strictEqual((await bookLaterOn(racy, 'n')).status, 200, `premise: the later booking (k=${k})`);
+      if (!injected) continue;   // the prune made fewer reads than k
+      assert.ok(w.adb.get(`${AP.PUB}/${ID('p')}`) && w.adb.get(`${AP.WORK}/${ID('p')}`) && !w.adb.get(`${OPS.NODE}/${idOf('anuncio_charge', ID('p'))}`), `premise: published, item open, no op (k=${k})`);
+      assert.ok(stored(w, ID('p')), `🔴 RT-RACE: an unfinished booking is never pruned (k=${k})`);   // kills_with: rt-no-op-check
+      raced += 1;
+    }
+    assert.ok(raced >= 2, `premise: the race ran at several points (${raced})`);
+  });
+  await cell('RT-CLOSED: the owner closed the publication (no money, ever) ⇒ pruned, even before the producer drops the item; the next run closes it cleanly', async () => {
+    const w = await bookedWorld({ week: W1, id: ID('p'), bookAt: T0, map: 'p_otro' });
+    await run(w.db, RUN, 'inv-1');
+    await C.waive(w.db, ID('p'), { decision: 'tkt-001', reason: 'owner_waive', now: RUN + H });
+    back(w);
+    assert.deepStrictEqual([w.adb.get(`${AP.PUB}/${ID('p')}`).state, !!w.adb.get(`${AP.WORK}/${ID('p')}`)], ['closed', true], 'premise: closed, the item still open');
+    assert.strictEqual((await bookLater(w, 'n')).status, 200);
+    assert.strictEqual(stored(w, ID('p')), null, '🔴 RT-CLOSED: a closed publication is terminal');   // kills_with: rt-closed-kept
+    w.db.setAt(`anuncio_bookings/${RID}/${ID('p')}`, null);   // the prune, carried
+    const r = await run(w.db, LATER + DAY, 'inv-2');
+    assert.deepStrictEqual([r.work, w.db.getAt(`${AP.WORK}/${ID('p')}`) ?? null], [{ closed: 1 }, null], `the item closes from the committed records ${JSON.stringify(r)}`);
   });
   await cell('RT-STATELESS: a record missing `state` survives 26 weeks', async () => {
     const w = await bookedWorld({ week: W1, id: ID('p'), bookAt: T0 });

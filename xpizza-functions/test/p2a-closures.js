@@ -115,12 +115,13 @@ const EXPECTED = {
     'delivery/zones.js',
     'driver-ledger/ledger-core.js',
     'ledger/anuncio-paths.js',   // anuncio-ledger r5 §3.5: the Anuncio node names only (no requires, no I/O), for the booking retention
+    'ledger/op-id.js',           // Codex #821: the canonical op id (built-in crypto only), for the retention's charge-op check
     'lib/admin.js',
     'lib/emulator-endpoint.js',
     'lib/hn-date.js',
     'marketing/anuncio-core.js',
     'marketing/anuncio-model.js',
-    'marketing/anuncio-retention.js',   // anuncio-ledger r5 §3.5: lazy, reads only (requires ledger/anuncio-paths.js alone)
+    'marketing/anuncio-retention.js',   // anuncio-ledger r5 §3.5: lazy, reads only (requires ledger/anuncio-paths.js + ledger/op-id.js alone)
     'marketing/config.js',
     'marketing/functions.js',
     'marketing/offer-model.js',

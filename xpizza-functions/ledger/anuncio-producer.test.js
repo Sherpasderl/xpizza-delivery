@@ -10,6 +10,7 @@
 //   PR-POST-CRASH  a crash at either write boundary (publication → op, op → item delete) ⇒ the next run posts once / closes it
 //   PR-RACE        the owner's waive commits between the producer's read and its decision transaction ⇒ the owner's decision stands
 //   PR-CRASH       a crash before the cursor move ⇒ the next run replays: the first decision kept, ONE publication, the cursor moves
+//   PR-CANCELLED a slot still naming a CANCELLED booking (cleanup died) ⇒ none, no work item ever (the booking may be pruned meanwhile)
 //   PR-STALE       a stale worker (its lease taken over mid-run) never moves the cursor
 //   PR-SOURCE      a malformed slot ⇒ a week-keyed source hold (first observation kept) + ONE alert; the cursor moves
 const assert = require('assert');
@@ -126,6 +127,22 @@ const paid = (o = {}) => bookedWorld({ week: W1, id: ID('p'), bookAt: T0, ...o }
     killDrop = false;
     const r3 = await run(v.db, RUN + H, 'inv-2');
     assert.deepStrictEqual([postedIn(r3), v.db.getAt(`${AP.WORK}/${ID('p')}`) ?? null], [1, null], `🔴 PR-POST-CRASH: closed on the next run ${JSON.stringify(r3)}`);   // kills_with: pr-exists-not-closed
+  });
+  await cell('PR-CANCELLED: a closed week whose slot still names a CANCELLED booking (the cancel\'s cleanup died) ⇒ none, and NO work item is ever written', async () => {
+    const A = require('../marketing/anuncio-core');
+    const { req, depsAt, OWNER } = require('../test/_anuncio-world');
+    const workTx = [];
+    const w = await paid({ atTx: async (p) => { if (p === `${AP.WORK}/${ID('p')}`) workTx.push(p); } });
+    const slotPath = `anuncio_slots/${W1}`;
+    const dying = new Proxy(w.adb, { get(t, prop) {   // the cancel's slot cleanup dies after its record transaction
+      if (prop !== 'ref') { const v = t[prop]; return typeof v === 'function' ? v.bind(t) : v; }
+      return (p) => { const r = t.ref(p); return p === slotPath ? { ...r, transaction: async () => { throw Object.assign(new Error('killed'), { code: 'killed' }); } } : r; };
+    } });
+    await A.anuncioCancelCore(depsAt(dying, T0 + H), req(`t-${OWNER}`, { rid: RID, booking_id: ID('p') })).catch(() => null);
+    assert.deepStrictEqual([w.adb.get(`anuncio_bookings/${RID}/${ID('p')}`).state, (w.adb.get(slotPath) || {}).booking_id], ['cancelled', ID('p')], 'premise: cancelled, the slot still names it');
+    w.carry();
+    const r = await run(w.db);
+    assert.deepStrictEqual([r.weeks, workTx.length, alerts(w.db)], [[{ week: W1, result: 'none' }], 0, []], `🔴 PR-CANCELLED: no item for a cancelled booking ${JSON.stringify(r)}`);   // kills_with: pr-cancelled-item
   });
   await cell('PR-STALE: a worker whose lease is taken over mid-run never moves the cursor', async () => {
     let fired = false; let B = null;

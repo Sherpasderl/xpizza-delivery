@@ -8,9 +8,11 @@
 //                                                a `posted` winner refuses (publication_posted) and nothing changes
 //                           post-stage hold (op_conflict) ⇒ refused: a different op sits at the canonical id, a person investigates
 //   refund <booking_id>   only for a decision `charge` whose publication is `posted` AND whose charge op EXISTS equal to the committed records
-//                         (ops.js does not verify links.original, so the CLI does), with no open item. Order: the repair item (create-only)
-//                         → the refund record (create-once; the FIRST wins) → the op (a pure function of decision + publication + record)
-//                         → the item deleted. A crash between is repaired by the producer (advanceRefund).
+//                         (ops.js does not verify links.original, so the CLI does), with no open item. Order: the repair item WITH the
+//                         approval (ONE create-only transaction: the approval is committed there; an existing repair item's approval is the
+//                         first and stands) → the refund record = that approval (create-once; an earlier record wins) → the op (a pure
+//                         function of decision + publication + record) → the item deleted. A crash anywhere after the first transaction is
+//                         finished by the producer (advanceRefund records the item's approval and posts it); a repair item never expires.
 //   bind-week <week> --booking <id> --rid <rid>   (§3.4) only on an UNRESOLVED source hold of that week, for a booking record that EXISTS,
 //                         names this week and is `reserved`: records the resolution on the hold; the producer then decides, publishes and
 //                         posts that booking normally (auto rules, closed week)
@@ -113,16 +115,19 @@ async function planRefund(db, id) {
 /* the refund WRITE → { outcome: 'written' | 'earlier', op: 'created' | 'exists' } | throws refused(codes) */
 async function refund(db, id, { decision, reason, now }) {
   const p = await planRefund(db, id);
-  // 1. the repair net: create-only (an existing refund item is kept; anything else refused at plan)
+  // 1. the repair net CARRYING the approval, create-only: ONE transaction commits the approval (an existing refund item's approval is the
+  //    first and stands; anything else refused at plan)
+  const mine = { booking_id: id, owner_decision_id: decision, reason, approved_at: now };
   let open = 'ok';
-  await db.ref(`${AP.WORK}/${id}`).transaction((cur) => {
-    if (cur === null) { open = 'ok'; return { stage: 'refund', week: p.decision.week, rid: p.decision.rid, since: now }; }
+  const itx = await db.ref(`${AP.WORK}/${id}`).transaction((cur) => {
+    if (cur === null) { open = 'ok'; return { stage: 'refund', week: p.decision.week, rid: p.decision.rid, since: now, approval: mine }; }
     open = isObj(cur) && cur.stage === 'refund' ? 'ok' : 'work_open'; return cur;
   });
   if (open !== 'ok') throw refused([open]);
-  // 2. the record, create-once: the FIRST committed record wins (a lost ack, another decision id, another clock read the winner)
-  const mine = { booking_id: id, owner_decision_id: decision, reason, approved_at: now }; let wrote = false;
-  const tx = await db.ref(`${AP.REFUNDS}/${id}`).transaction((cur) => { if (cur === null) { wrote = true; return mine; } wrote = false; return undefined; });
+  const item = itx && itx.snapshot ? itx.snapshot.val() : null;
+  if (!isObj(item) || !D.refundRecordOk(item.approval, id)) throw refused(['bad_refund_item']);   // never written so: a person looks
+  // 2. the record = the committed approval, create-once: an earlier record wins (a lost ack, another decision id, another clock)
+  const tx = await db.ref(`${AP.REFUNDS}/${id}`).transaction((cur) => (cur === null ? item.approval : undefined));
   const rec = tx && tx.snapshot ? tx.snapshot.val() : null;
   // 3. the op from the committed records
   const op = D.refundOpOf(p.decision, p.pub, rec, p.chargeOpId);
@@ -131,7 +136,8 @@ async function refund(db, id, { decision, reason, now }) {
   if (outcome === 'conflict') throw refused(['refund_op_conflict']);
   // 4. the money is terminal: the repair item goes (only a refund item)
   await db.ref(`${AP.WORK}/${id}`).transaction((cur) => (isObj(cur) && cur.stage === 'refund' ? null : cur));
-  return { outcome: wrote && tx.committed ? 'written' : 'earlier', op: outcome };
+  const same = isObj(rec) && rec.owner_decision_id === mine.owner_decision_id && rec.reason === mine.reason && rec.approved_at === mine.approved_at;
+  return { outcome: same ? 'written' : 'earlier', op: outcome };   // 'written' ⇔ THIS call's approval is the committed record
 }
 
 /* a source-hold resolution (§3.4) → { outcome: 'written' } | throws refused(codes). bind ⇒ { kind: 'bind', booking_id, rid, … }; close ⇒

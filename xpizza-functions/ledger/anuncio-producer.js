@@ -27,7 +27,6 @@ const LEASE_MS = 6 * 60000;     // ≥ the job's timeout
 const MAX_WEEKS = 8;            // closed weeks decided per run
 const WORK_PAGE = 200;          // open items walked per run (the index holds open items only)
 const OBSERVED_MAX = 2048;      // a source hold's evidence, canonical JSON, truncated
-const REFUND_GRACE_MS = 60 * 60000;   // a refund item with no record is dropped only after this (an approval may still be in flight)
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const val = async (db, p) => (await db.ref(p).once('value')).val();
 const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join(',')}]` : isObj(v) ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}` : JSON.stringify(v === undefined ? null : v));
@@ -53,7 +52,7 @@ async function advance(db, id, { rid, week }, { inc, now, log }) {
     const booking = await val(db, `anuncio_bookings/${rid}/${id}`);
     const claim = await val(db, `anuncio_free_claims/${rid}/${AM.quarterOf(week)}`);
     const out = D.decideAuto({ id, booking, claim, log, now });
-    if (out.none) return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'none';
+    if (out.none) return (await AP.dropWork(db, id, inc, 'charge')) === 'stale' ? 'stale' : 'none';
     if (out.hold) return (await put('decide', out.hold)) === 'stale' ? 'stale' : 'held';
     decision = await commitDecision(db, out.decision);
   }
@@ -64,7 +63,7 @@ async function advance(db, id, { rid, week }, { inc, now, log }) {
     if (p.pending) return (await put('publish', p.pending)) === 'stale' ? 'stale' : 'pending';
     pub = (await AP.propose(db, id, p.candidate)).winner;
   }
-  if (AP.closedOk(pub)) return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'closed';
+  if (AP.closedOk(pub)) return (await AP.dropWork(db, id, inc, 'charge')) === 'stale' ? 'stale' : 'closed';
   if (!AP.postedOk(pub)) throw Object.assign(new Error('anuncio-producer: malformed publication'), { code: 'malformed_publication' });
   // POST (§3.3 / §4): the op from the COMMITTED decision + publication; created or exists ⇒ the money is terminal ⇒ the item closes.
   // A different op at the canonical id (conflict) is never overwritten: a hold, a person looks.
@@ -72,28 +71,30 @@ async function advance(db, id, { rid, week }, { inc, now, log }) {
   if (!op) throw Object.assign(new Error('anuncio-producer: no op from the committed records'), { code: 'malformed_publication' });
   const { outcome } = await OPS.createOp(db, op.family, op.key, op.body);
   if (outcome === 'conflict') return (await put('post', 'op_conflict')) === 'stale' ? 'stale' : 'held';
-  return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'posted';
+  return (await AP.dropWork(db, id, inc, 'charge')) === 'stale' ? 'stale' : 'posted';
 }
 
-/* a REFUND item (r5 §5: the owner CLI's repair net) → 'posted' | 'held' | 'pending' | 'none' | 'stale'. The op is a pure function of the
-   committed decision + publication + refund record, so whoever posts it, a replay is `exists`. */
+/* a REFUND item (r5 §5: the owner CLI's repair net) → 'posted' | 'held' | 'stale'. The item CARRIES the owner's approval (the CLI's ONE
+   transaction, Codex #821): with no record yet, that approval is recorded (create-once; an earlier record wins) — never an expiry, so no
+   retry can strand an approval. The op is a pure function of the committed decision + publication + refund record: a replay is `exists`. */
 async function advanceRefund(db, id, item, { inc, now }) {
-  const rec = await val(db, `${AP.REFUNDS}/${id}`);
-  if (rec === null) {
-    if (!(Number.isSafeInteger(item.since) && now - item.since > REFUND_GRACE_MS)) return 'pending';
-    return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'none';
-  }
   const hold = async (reason) => {
     const r = await AP.putWork(db, id, { stage: 'refund', reason, week: item.week, rid: item.rid, now, inc });
     if (r !== 'stale') await holdAlert(db, `anuncio_hold_${id}`, { type: 'anuncio_hold', booking_id: id, week: item.week, reason, created_at: now });
     return r === 'stale' ? 'stale' : 'held';
   };
+  let rec = await val(db, `${AP.REFUNDS}/${id}`);
+  if (rec === null) {
+    if (!D.refundRecordOk(item.approval, id)) return hold('source_missing');   // never written by the CLI: a person looks
+    const tx = await db.ref(`${AP.REFUNDS}/${id}`).transaction((cur) => (cur === null ? item.approval : undefined));
+    rec = tx && tx.snapshot ? tx.snapshot.val() : null;
+  }
   const [decision, pub] = await Promise.all([val(db, `${AP.DECISIONS}/${id}`), val(db, `${AP.PUB}/${id}`)]);
   const op = D.refundOpOf(decision, pub, rec, idOf(D.CHARGE_FAMILY, id));
   if (!op) return hold('source_missing');
   const { outcome } = await OPS.createOp(db, op.family, op.key, op.body);
   if (outcome === 'conflict') return hold('op_conflict');
-  return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'posted';
+  return (await AP.dropWork(db, id, inc, 'refund')) === 'stale' ? 'stale' : 'posted';
 }
 
 // a source anomaly for a closed week (§3.4): week-keyed, the FIRST observation kept → 'written' | 'noop' | 'stale'
@@ -112,9 +113,15 @@ async function decideWeek(db, week, ctx) {
     return (await sourceHold(db, week, 'slot_malformed', slot, ctx)) === 'stale' ? 'stale' : 'source_hold';
   }
   const id = slot.booking_id;
+  // a DECIDED booking advances from its committed records only — never a re-read of the booking, which the prune may have removed once
+  // its money is terminal (a replayed week, Codex #821 class 3); advance checks the decision names this rid + week
+  if ((await val(db, `${AP.DECISIONS}/${id}`)) !== null) return advance(db, id, { rid: slot.rid, week }, ctx);
   const booking = await val(db, `anuncio_bookings/${slot.rid}/${id}`);
   const b = D.bookingOf(id, booking);
   if (!b || b.rid !== slot.rid || b.week !== week) return (await sourceHold(db, week, 'booking_malformed', slot, ctx)) === 'stale' ? 'stale' : 'source_hold';
+  // a cancelled booking (its cleanup unfinished) has no money: settled HERE, from this one read — never a work item, so the booking prune
+  // (marketing/anuncio-retention.js) can never race a re-read of it (Codex #821 class 3)
+  if (b.state === 'cancelled' || b.state === 'void') return 'none';
   // the item BEFORE the decision (§3.3): a crash between the two leaves an item the work walk re-decides
   if ((await val(db, `${AP.DECISIONS}/${id}`)) === null && (await val(db, `${AP.WORK}/${id}`)) === null) {
     if ((await AP.putWork(db, id, { stage: 'decide', week, rid: slot.rid, now: ctx.now, inc: ctx.inc })) === 'stale') return 'stale';
@@ -180,4 +187,4 @@ async function runAnuncioProducer({ db, now, invocationId }) {
   return { outcome: 'ran', live, weeks, work, ...(stopped ? { stopped } : {}) };
 }
 
-module.exports = { LEASE, CURSOR, SRC, SWITCH_LOG, LEASE_MS, MAX_WEEKS, WORK_PAGE, OBSERVED_MAX, REFUND_GRACE_MS, advance, advanceRefund, applyBind, decideWeek, sourceHold, runAnuncioProducer };
+module.exports = { LEASE, CURSOR, SRC, SWITCH_LOG, LEASE_MS, MAX_WEEKS, WORK_PAGE, OBSERVED_MAX, advance, advanceRefund, applyBind, decideWeek, sourceHold, runAnuncioProducer };

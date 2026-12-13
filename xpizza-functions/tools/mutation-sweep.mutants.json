@@ -57334,8 +57334,8 @@
   "slice": "anuncio-publication",
   "label": "dropWork ignores the fence",
   "file": "ledger/anuncio-publication.js",
-  "from": "    if (isObj(cur) && Number.isSafeInteger(cur.inc) && cur.inc > inc) { res = 'stale'; return undefined; }\n    res = 'deleted'; return null;",
-  "to": "    res = 'deleted'; return null;",
+  "from": "    if (isObj(cur) && Number.isSafeInteger(cur.inc) && cur.inc > inc) { res = 'stale'; return undefined; }\n    if (isObj(cur) && (cur.stage === 'refund') !== (flow === 'refund')) { res = 'kept'; return cur; }   // the other flow's item",
+  "to": "    if (isObj(cur) && (cur.stage === 'refund') !== (flow === 'refund')) { res = 'kept'; return cur; }   // the other flow's item",
   "command": [
    "node",
    "ledger/anuncio-publication.test.js"
@@ -57828,8 +57828,8 @@
   "slice": "anuncio-cli",
   "label": "the refund record is never written",
   "file": "tools/payout-anuncio-core.js",
-  "from": "const tx = await db.ref(`${AP.REFUNDS}/${id}`).transaction((cur) => { if (cur === null) { wrote = true; return mine; } wrote = false; return undefined; });",
-  "to": "const tx = await db.ref(`${AP.REFUNDS}/${id}`).transaction((cur) => { wrote = false; return undefined; });",
+  "from": "  const tx = await db.ref(`${AP.REFUNDS}/${id}`).transaction((cur) => (cur === null ? item.approval : undefined));",
+  "to": "  const tx = await db.ref(`${AP.REFUNDS}/${id}`).transaction(() => undefined);",
   "command": [
    "node",
    "tools/payout-anuncio-core.test.js"
@@ -57867,8 +57867,8 @@
   "slice": "anuncio-cli",
   "label": "a later refund overwrites the record",
   "file": "tools/payout-anuncio-core.js",
-  "from": "{ if (cur === null) { wrote = true; return mine; } wrote = false; return undefined; }",
-  "to": "{ wrote = true; return mine; }",
+  "from": "transaction((cur) => (cur === null ? item.approval : undefined));\n  const rec",
+  "to": "transaction(() => item.approval);\n  const rec",
   "command": [
    "node",
    "tools/payout-anuncio-core.test.js"
@@ -57887,32 +57887,6 @@
    "tools/payout-anuncio-core.test.js"
   ],
   "kills_with": "🔴 RF-CRASH"
- },
- {
-  "id": "rf-stray-no-grace",
-  "slice": "anuncio-cli",
-  "label": "a recordless refund item is dropped at once",
-  "file": "ledger/anuncio-producer.js",
-  "from": "    if (!(Number.isSafeInteger(item.since) && now - item.since > REFUND_GRACE_MS)) return 'pending';\n",
-  "to": "",
-  "command": [
-   "node",
-   "tools/payout-anuncio-core.test.js"
-  ],
-  "kills_with": "🔴 RF-STRAY: kept within the grace"
- },
- {
-  "id": "rf-stray-kept",
-  "slice": "anuncio-cli",
-  "label": "a recordless refund item is kept forever",
-  "file": "ledger/anuncio-producer.js",
-  "from": "    return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'none';\n  }\n  const hold",
-  "to": "    return 'pending';\n  }\n  const hold",
-  "command": [
-   "node",
-   "tools/payout-anuncio-core.test.js"
-  ],
-  "kills_with": "🔴 RF-STRAY: dropped after the grace"
  },
  {
   "id": "sa-refund-no-orig-ckpt",
@@ -58045,24 +58019,11 @@
   "kills_with": "🔴 RT-STATELESS"
  },
  {
-  "id": "rt-ignore-work",
-  "slice": "anuncio-retention",
-  "label": "an open work item does not keep a booking",
-  "file": "marketing/anuncio-retention.js",
-  "from": "  if (work !== null || hold !== null) return false;",
-  "to": "  if (hold !== null) return false;",
-  "command": [
-   "node",
-   "ledger/anuncio-retention.test.js"
-  ],
-  "kills_with": "🔴 RT-HOLD"
- },
- {
   "id": "rt-no-pub-check",
   "slice": "anuncio-retention",
-  "label": "a booking with no final publication counts as terminal",
+  "label": "every reserved booking counts as terminal (no money evidence)",
   "file": "marketing/anuncio-retention.js",
-  "from": "  return (await val(db, `${K.PUB}/${id}`)) !== null;",
+  "from": "  return (await val(db, `${K.OPS}/${idOf(K.CHARGE_FAMILY, id)}`)) !== null;",
   "to": "  return true;",
   "command": [
    "node",
@@ -58082,6 +58043,110 @@
    "ledger/anuncio-retention.test.js"
   ],
   "kills_with": "🔴 RT-CANCEL12"
+ },
+ {
+  "id": "rt-no-op-check",
+  "slice": "anuncio-retention",
+  "label": "a publication without its charge op counts as terminal (Codex #821 #3)",
+  "file": "marketing/anuncio-retention.js",
+  "from": "  return (await val(db, `${K.OPS}/${idOf(K.CHARGE_FAMILY, id)}`)) !== null;",
+  "to": "  return pub !== null;",
+  "command": [
+   "node",
+   "ledger/anuncio-retention.test.js"
+  ],
+  "kills_with": "🔴 RT-RACE"
+ },
+ {
+  "id": "rt-closed-kept",
+  "slice": "anuncio-retention",
+  "label": "a closed publication is not terminal",
+  "file": "marketing/anuncio-retention.js",
+  "from": "  if (isObj(pub) && pub.state === 'closed') return true;\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/anuncio-retention.test.js"
+  ],
+  "kills_with": "🔴 RT-CLOSED"
+ },
+ {
+  "id": "pr-replay-rereads",
+  "slice": "anuncio-retention",
+  "label": "a replayed week re-reads a decided booking (pruned ⇒ a false source hold)",
+  "file": "ledger/anuncio-producer.js",
+  "from": "  if ((await val(db, `${AP.DECISIONS}/${id}`)) !== null) return advance(db, id, { rid: slot.rid, week }, ctx);\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/anuncio-retention.test.js"
+  ],
+  "kills_with": "🔴 RT-OP"
+ },
+ {
+  "id": "pr-cancelled-item",
+  "slice": "anuncio-retention",
+  "label": "a cancelled booking gets a work item (a re-read the prune can race)",
+  "file": "ledger/anuncio-producer.js",
+  "from": "  if (b.state === 'cancelled' || b.state === 'void') return 'none';\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-CANCELLED"
+ },
+ {
+  "id": "rf-replay-drops",
+  "slice": "anuncio-cli",
+  "label": "a charge completion deletes the refund repair item (Codex #821 #1)",
+  "file": "ledger/anuncio-publication.js",
+  "from": "    if (isObj(cur) && (cur.stage === 'refund') !== (flow === 'refund')) { res = 'kept'; return cur; }   // the other flow's item\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-REPLAY"
+ },
+ {
+  "id": "rf-item-no-approval",
+  "slice": "anuncio-cli",
+  "label": "the repair item is created without the approval",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "since: now, approval: mine }; }",
+  "to": "since: now }; }",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-REFUND: the record"
+ },
+ {
+  "id": "rf-approval-unrecorded",
+  "slice": "anuncio-cli",
+  "label": "the producer never records the item's approval",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    const tx = await db.ref(`${AP.REFUNDS}/${id}`).transaction((cur) => (cur === null ? item.approval : undefined));\n    rec = tx && tx.snapshot ? tx.snapshot.val() : null;\n",
+  "to": "    return 'pending';\n",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-APPROVED"
+ },
+ {
+  "id": "rf-expiry-race",
+  "slice": "anuncio-cli",
+  "label": "a recordless repair item expires (the read-then-delete race, Codex #821 #2)",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    if (!D.refundRecordOk(item.approval, id)) return hold('source_missing');   // never written by the CLI: a person looks\n",
+  "to": "    return (await AP.dropWork(db, id, inc, 'refund')) === 'stale' ? 'stale' : 'none';\n",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-RETRY"
  },
  {
   "id": "sc-comp-debit",
@@ -58309,7 +58374,7 @@
   "slice": "anuncio-cli",
   "label": "a closed publication keeps its item",
   "file": "ledger/anuncio-producer.js",
-  "from": "  if (AP.closedOk(pub)) return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'closed';\n",
+  "from": "  if (AP.closedOk(pub)) return (await AP.dropWork(db, id, inc, 'charge')) === 'stale' ? 'stale' : 'closed';\n",
   "to": "",
   "command": [
    "node",
