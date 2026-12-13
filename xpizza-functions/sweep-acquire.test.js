@@ -11,10 +11,33 @@
 // cannot move both sides. (P1a-only: no foreign-oid hydration — the feed is complete for the sweep.)
 const assert = require('assert');
 const { roDb } = require('./sweep-ro-facade');
-const { acquireFeed, rtdbKeyOrder } = require('./sweep-acquire');
+const SA = require('./sweep-acquire');
+const { acquireFeed, rtdbKeyOrder, readFeedOrders } = SA;
+const { HEAL_TERMINAL_STATUSES } = require('./sweep-pending');
 
 let n = 0;
 const ok = (m) => { n++; console.log(`  ✓ ${n} ${m}`); };
+
+// An instrumented fake db for the readFeedOrders timing cells (#849 P1). Each `.once('value')` records when it STARTS
+// (ms from t0) and whether it was a RANGE query (orderByChild present ⇒ the bounded acquisition) or the plain full read.
+// A path can be delayed by N ms, or HANG forever (delay === Infinity). Reached through the SC2 read-only facade.
+function timingDb(t0, spec) {
+  const log = [];
+  const mk = (path, ranged) => ({
+    orderByChild() { return mk(path, true); },
+    orderByKey() { return this; }, orderByValue() { return this; },
+    startAt() { return this; }, startAfter() { return this; }, endAt() { return this; }, endBefore() { return this; },
+    equalTo() { return this; }, limitToFirst() { return this; }, limitToLast() { return this; },
+    once() {
+      const s = spec[path] || {};
+      log.push({ path, ranged: !!ranged, start: Date.now() - t0 });
+      const snap = () => ({ val: () => (s.val === undefined ? null : s.val) });
+      if (s.delay === Infinity) return new Promise(() => {});          // hang forever
+      return s.delay ? new Promise((res) => setTimeout(() => res(snap()), s.delay)) : Promise.resolve(snap());
+    },
+  });
+  return { db: { ref: (path) => mk(path, false) }, log };
+}
 
 // SDK-KEY-ORDER [#827 P1-1] — rtdbKeyOrder is a FAITHFUL replication of the Firebase SDK's name comparator
 // (@firebase/database nameCompare + tryParseInt; INTEGER_REGEXP_ = /^-?(0*)\d{1,10}$/, LEADING ZEROS ALLOWED):
@@ -183,6 +206,64 @@ const db = (orders, hooks) => roDb(makeFakeDb(orders, hooks));
     const b = (v) => Buffer.byteLength(JSON.stringify(v));
     assert.strictEqual(r.counters.ranges.bytes, b({ a1: orders.a1 }) + b({}) + b({}) + b({}), 'range bytes = the four range snapshots');
     ok('ACQ-COUNTERS: §2e tally counts exactly the range reads performed, bytes summed per category');
+  }
+
+  // READFEED-TIMING-SLOW-FLAG [#849 P1] — on OFF/fallback the full /orders read must NOT wait on the mode flag. A slow
+  // flag (modeled 300ms here) must not delay the full read (600ms): the prelude finishes at ~max(orders), the released
+  // timing, not flag+orders. We test the ACTUAL read start, beyond the structural Promise.all assertion. (Cold instance.)
+  {
+    SA.__resetModeCache && SA.__resetModeCache();
+    const t0 = Date.now(); const FLAG = 300, ORDERS = 600;
+    const { db, log } = timingDb(t0, { 'config/sweep_feed_mode': { delay: FLAG, val: 'full' }, 'orders': { delay: ORDERS, val: { a1: { status: 'new' } } } });
+    const res = await readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES, deadlineMs: 5000, now: t0 });
+    const elapsed = Date.now() - t0;
+    const ordersStart = log.find((e) => e.path === 'orders').start;
+    assert.ok(ordersStart < FLAG, `the /orders read STARTS immediately (${ordersStart}ms), not after the ${FLAG}ms flag`);
+    assert.ok(elapsed < FLAG + ORDERS - 150, `the prelude finishes at ~max(orders) (${elapsed}ms), not flag+orders (${FLAG + ORDERS}ms)`);
+    assert.deepStrictEqual(res, { a1: { status: 'new' } }, 'OFF ⇒ the full /orders read is returned');
+    ok('READFEED-TIMING-SLOW-FLAG [#849 P1]: on a cold instance the OFF/fallback full read never waits on a slow mode flag');
+  }
+
+  // READFEED-TIMING-HANGING-FLAG [#849 P1] — a HANGING flag must not push /orders past the dispatch budget either. With
+  // the flag never settling and deadlineMs(400) < orders(600), the released full read still finishes at ~orders.
+  {
+    SA.__resetModeCache && SA.__resetModeCache();
+    const t0 = Date.now(); const ORDERS = 600, DEADLINE = 400;
+    const { db, log } = timingDb(t0, { 'config/sweep_feed_mode': { delay: Infinity }, 'orders': { delay: ORDERS, val: { a1: { status: 'new' } } } });
+    const res = await readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES, deadlineMs: DEADLINE, now: t0 });
+    const elapsed = Date.now() - t0;
+    const ordersStart = log.find((e) => e.path === 'orders').start;
+    assert.ok(ordersStart < 150, `the /orders read STARTS immediately (${ordersStart}ms), never waiting on the hanging flag`);
+    assert.ok(elapsed < DEADLINE + ORDERS - 150, `the prelude finishes at ~max(orders) (${elapsed}ms), not flag-timeout+orders`);
+    assert.deepStrictEqual(res, { a1: { status: 'new' } }, 'a hanging flag ⇒ OFF ⇒ full read, dispatch not delayed');
+    ok('READFEED-TIMING-HANGING-FLAG [#849 P1]: a hanging mode flag never pushes /orders past the dispatch budget');
+  }
+
+  // READFEED-LKG-BOUNDED-SKIPS-FULL [#849 P1] — ONLY a fresh cached 'bounded' skips the full read (the savings). The
+  // DECISION is made from the per-instance LKG cache, not the live flag: a cache of 'bounded' takes the bounded
+  // acquisition THIS tick even while the live flag reads 'full' (that refresh lands for the NEXT tick).
+  {
+    const NOW = 1_000_000;
+    SA.__primeModeCache && SA.__primeModeCache('bounded', NOW);
+    const { db, log } = timingDb(0, { 'config/sweep_feed_mode': { delay: 0, val: 'full' }, 'orders': { delay: 0, val: { a1: { status: 'new' } } } });
+    await readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES, now: NOW });
+    const ranged = log.filter((e) => e.path === 'orders' && e.ranged);
+    const plainFull = log.filter((e) => e.path === 'orders' && !e.ranged);
+    assert.ok(ranged.length >= 1, 'a fresh cached bounded mode takes the bounded acquisition (range queries)');
+    assert.strictEqual(plainFull.length, 0, 'the full /orders read is SKIPPED — the savings path');
+    ok('READFEED-LKG-BOUNDED-SKIPS-FULL [#849 P1]: only a fresh cached bounded mode skips the full read (cache decides, not the live flag)');
+  }
+
+  // READFEED-LKG-EXPIRED-STARTS-FULL [#849 P1] — a STALE cached bounded (older than the short TTL) is treated as unknown,
+  // so the full read starts immediately (released). Bounds the kill-switch latency to ~one TTL.
+  {
+    const NOW = 2_000_000;
+    SA.__primeModeCache && SA.__primeModeCache('bounded', NOW - 600_000);   // 10 min stale — past any "short" TTL
+    const { db, log } = timingDb(0, { 'config/sweep_feed_mode': { delay: 0, val: 'bounded' }, 'orders': { delay: 0, val: { a1: { status: 'new' } } } });
+    await readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES, now: NOW });
+    const plainFull = log.filter((e) => e.path === 'orders' && !e.ranged);
+    assert.ok(plainFull.length >= 1, 'an EXPIRED cached bounded mode is treated as unknown ⇒ the full read starts immediately');
+    ok('READFEED-LKG-EXPIRED-STARTS-FULL [#849 P1]: a stale cached bounded mode does not skip the full read');
   }
 
   console.log(`\nsweep-acquire: ${n} cells passed.`);

@@ -63,18 +63,26 @@ async function runProof(roedDb, { tasks, now, opts }) {
   const t = tasks || {};
   const options = opts || OFFER_OPTS;
   const decide = (order) => sweepDecision(order, t, now, options).sweep === true;
-  // [#827 P2-3] the HEAL pass runs EVERY tick (index.js H1), independent of the OFFER gate. Replicate its gating exactly:
-  // skip terminal-status orders (index.js #4), classify the strand over the SHARED tasks + clock. staleMs mirrors the
-  // live HALF_CLAIM_STALE_MS = 2 × SWEEP_INTERVAL_MS. The actions are listed in the body's own visiting order
-  // (Object.keys), and only non-'none' states (the strand marks / heals) count — 'none' is a no-op.
+  // [#827 P2-3 / #849 P2] the HEAL pass runs EVERY tick (index.js H1), independent of the OFFER gate. Replicate its
+  // WRITES exactly, in the body's own visiting order (Object.keys): skip terminal-status orders (index.js #4), classify
+  // the strand over the SHARED tasks + clock (staleMs mirrors the live HALF_CLAIM_STALE_MS = 2 × SWEEP_INTERVAL_MS), then
+  //   'none' + numeric half_claim_since ⇒ CLEAR the stale marker (set null) — a since-consistent strand        [#849 P2]
+  //   'mark'                             ⇒ SET the marker (half_claim_since = now)
+  //   'wait'                             ⇒ no write (the in-flight window)
+  //   'heal'                             ⇒ heal the stranded order
+  // Modelling ONLY the states that WRITE: a bounded feed that omits an order needing a marker-clear is a real divergence
+  // (the #827 version dropped every 'none', so Codex's consistent-strand-with-stale-marker probe passed vacuously).
   const staleMs = 2 * (options.sweepIntervalMs || OFFER_OPTS.sweepIntervalMs);
   const healOf = (orderMap, ids) => {
     const acts = [];
     for (const id of ids) {
       const o = orderMap[id];
       if (HEAL_TERMINAL_STATUSES.has(o && o.status)) continue;   // the live heal pass skips terminal orders
-      const st = assignmentStrandState(t[`${id}_pickup`], t[`${id}_delivery`], now, { staleMs });
-      if (st !== 'none') acts.push(`${id}:${st}`);
+      const del = t[`${id}_delivery`];
+      const st = assignmentStrandState(t[`${id}_pickup`], del, now, { staleMs });
+      if (st === 'none') { if (del && typeof del.half_claim_since === 'number') acts.push(`${id}:clear`); continue; }
+      if (st === 'wait') continue;   // the in-flight window: no write
+      acts.push(`${id}:${st}`);      // 'mark' (set now) or 'heal'
     }
     return acts;
   };

@@ -155,6 +155,29 @@ function selectableTasks(oid) {
     ok('P1A-EQ-HEAL-PARITY [#827 P2-3]: the proof compares the always-on HEAL pass; an omitted healable order fails it even when OFFER matches');
   }
 
+  // P1A-EQ-HEAL-MARKER-CLEAR [#849 P2] — the live HEAL pass also CLEARS a stale numeric half_claim_since on a CONSISTENT
+  // strand (assignmentStrandState 'none' ⇒ both tasks on the same driver): `set(null)` on a since-consistent order. That
+  // is a WRITE the parity must model. Codex's probe: an assigned order (non-terminal ⇒ not skipped; not auto-assignable
+  // ⇒ OFFER empty both sides), pickup+delivery on the SAME driver, an OLD marker. If bounded OMITS the order, the full
+  // read clears the marker and bounded never does — a real divergence the #827 parity (which dropped EVERY 'none') missed.
+  {
+    const orders = { o_clear: { order_id: 'o_clear', status: 'assigned', created_at: OLD } };   // Q0, non-terminal, not auto-assignable
+    const tasks = {
+      o_clear_pickup:   { status: 'assigned', assigned_driver_id: 'D1', order_id: 'o_clear' },                                  // same driver
+      o_clear_delivery: { status: 'assigned', assigned_driver_id: 'D1', half_claim_since: NOW - 200_000, order_id: 'o_clear' },  // consistent + STALE marker ⇒ clear
+    };
+    const rangeSnaps = [ {}, {}, {}, {} ];   // the bounded feed WRONGLY omits o_clear (ranges returned empty, no fallback)
+    const r = await compareP1aSelection({ orders, rangeSnaps, tasks, now: NOW, opts: { sweepIntervalMs: 60_000 } });
+    assert.strictEqual(r.degraded, false, 'ranges succeeded (empty) — not a fallback');
+    assert.deepStrictEqual(r.selectionFull, [], 'OFFER selects nothing (assigned ⇒ not auto-assignable)');
+    assert.deepStrictEqual(r.selectionBounded, [], 'OFFER empty both sides — OFFER alone would pass vacuously');
+    assert.deepStrictEqual(r.healFull, ['o_clear:clear'], 'the full HEAL pass clears the stale marker on the since-consistent strand');
+    assert.deepStrictEqual(r.healBounded, [], 'the bounded feed omitted it ⇒ no clear — a real divergence');
+    assert.strictEqual(r.ok, false, 'the proof fails on the missing marker-clear even when OFFER (and the heal-states) match');
+    assert.strictEqual(r.reason, 'heal_mismatch');
+    ok('P1A-EQ-HEAL-MARKER-CLEAR [#849 P2]: the parity models the ordered half_claim_since marker-clear on consistent strands');
+  }
+
   // P1A-EQ-REDACT — the printed report carries ONLY counts, bytes and the two hashes; NEVER a value or an order id
   // (the owner compares the hashes). redact() must strip the selection id arrays.
   {

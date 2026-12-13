@@ -162,19 +162,42 @@ function logFallback(duty, reason) {
 //   opts.deadlineMs           per-step liveness cap (default FEED_DEADLINE_MS).
 // OFF / missing / junk / unreadable flag, or a timed-out or errored acquisition ⇒ a full read. A rejected range is
 // handled INSIDE acquireFeed (one authoritative G3 full read ⇒ degraded, complete).
+// [#849 P1] Per-instance last-known-good feed mode. The OFF/fallback full read must NEVER wait on the mode flag — a
+// slow or hanging flag would push the /orders read past the 60s dispatch sequencing budget (rule 27) and skip eligible
+// same-hub assignments. So the decision to SKIP the full read is made from this cache (synchronous, no await), NOT from
+// a fresh flag read: only a cached 'bounded' that is still fresh skips it. A cold instance (unknown) or a cached
+// non-bounded mode starts the full read IMMEDIATELY — the released behaviour. The flag is still read every tick to
+// refresh the cache (so a flip takes effect within ~one TTL), but its result is never awaited before the full read.
+const MODE_CACHE_TTL_MS = 60000;   // short TTL: a flag flip to OFF takes effect within ~one tick; bounds kill-switch latency
+let _modeCache = { mode: null, at: 0 };
+function cachedMode(now) { return (now - _modeCache.at) <= MODE_CACHE_TTL_MS ? _modeCache.mode : null; }
+function rememberMode(mode, now) { _modeCache = { mode, at: now }; }
+function __resetModeCache() { _modeCache = { mode: null, at: 0 }; }               // test hook: simulate a cold instance
+function __primeModeCache(mode, at) { _modeCache = { mode, at }; }                // test hook: a warm/stale cache
+
 async function readFeedOrders(db, duty, opts) {
   const o = opts || {};
   const deadlineMs = o.deadlineMs == null ? FEED_DEADLINE_MS : o.deadlineMs;
+  const now = o.now == null ? Date.now() : o.now;   // a timestamp (ms); injectable for the LKG-TTL tests
   const ro = roDb(db);
   const fullRead = async () => { const s = await ro.ref('orders').once('value'); return s.val() || {}; };
 
-  // [#807-1] the flag read is itself deadline-bounded; readFeedMode never rejects (it maps its own read error to
-  // 'full'), so only a HANG reaches TIMEOUT here. TIMEOUT or any non-'bounded' value ⇒ OFF ⇒ full read.
-  const mode = await capped(readFeedMode(ro), deadlineMs);
-  if (mode === TIMEOUT) { logFallback(duty, 'flag_timeout'); return await fullRead(); }
-  if (mode !== 'bounded') return await fullRead();   // a clean OFF ('full'/'shadow'/missing) — the default path
+  // Refresh the LKG cache every tick, but NEVER block the full read on it. readFeedMode never rejects (it maps its own
+  // read error to 'full'); capped turns a HANG into TIMEOUT. A real read refreshes the cache; a timeout leaves it alone.
+  const flagP = capped(readFeedMode(ro), deadlineMs).then((m) => {
+    if (m === TIMEOUT) logFallback(duty, 'flag_timeout'); else rememberMode(m, now);
+    return m;
+  });
+  flagP.catch(() => {});   // the refresh is fire-and-forget (capped never rejects; belt-and-suspenders)
 
-  // [#807-1] the bounded acquisition is deadline-bounded too (a never-settling range can't hang the tick).
+  if (cachedMode(now) !== 'bounded') {
+    // unknown (cold instance) OR a cached non-bounded mode ⇒ RELEASED behaviour: the full /orders read starts NOW,
+    // concurrent with the flag read, and is returned WITHOUT awaiting the flag — a slow/hanging flag cannot delay it.
+    return await fullRead();
+  }
+
+  // a fresh cached 'bounded' ⇒ skip the full read, take the bounded acquisition (the savings path). The acquisition is
+  // deadline-bounded (a never-settling range can't hang the tick); any timeout / error / G3-degrade still ends complete.
   const acq = await capped(acquireFeed(ro, { terminalStatuses: o.terminalStatuses }), deadlineMs);
   if (acq === TIMEOUT) { logFallback(duty, 'acquire_timeout'); return await fullRead(); }
   if (acq && acq.__err) { logFallback(duty, 'acquire_error'); return await fullRead(); }
@@ -184,4 +207,4 @@ async function readFeedOrders(db, duty, opts) {
   return acq.ordersView;
 }
 
-module.exports = { acquireFeed, readFeedOrders, rtdbKeyOrder };
+module.exports = { acquireFeed, readFeedOrders, rtdbKeyOrder, __resetModeCache, __primeModeCache };

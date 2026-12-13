@@ -2,16 +2,19 @@
 // RED-first tests for readFeedOrders — the S2b CUTOVER entry (PLAN-gcp-cost-fixes-simplify r1 §S2b). Run:
 //   node sweep-readfeed.test.js
 //
-// readFeedOrders(db, duty, { terminalStatuses, deadlineMs }) is the drop-in for the
-// live sweep body's `const orders = (await db.ref('orders').once('value')).val() || {}`. It is a simple ON/OFF cutover
-// behind the feed-mode flag (rule 27 fallback — anything other than a clean bounded read ⇒ a full read):
-//   • flag !== 'bounded' (OFF / missing / junk / unreadable / flag read times out)  ⇒ FULL read            [#807-1]
+// readFeedOrders(db, duty, { terminalStatuses, deadlineMs, now }) is the drop-in for the
+// live sweep body's `const orders = (await db.ref('orders').once('value')).val() || {}`. It is a cutover behind the
+// feed-mode flag, decided from a PER-INSTANCE last-known-good cache so the OFF/fallback full read NEVER waits on the
+// flag (#849 P1 — a slow/hanging flag must not push /orders past the 60s dispatch budget):
+//   • cached mode is NOT a fresh 'bounded' (cold instance, or a cached non-bounded)  ⇒ FULL read starts at once [#849]
+//   • a fresh cached 'bounded' ⇒ the bounded acquisition (savings); the flag refresh runs but is never awaited
 //   • the bounded acquisition times out or errors                                   ⇒ FULL read            [#807-1]
 //   • a range rejects ⇒ acquireFeed already did its ONE authoritative G3 full read   ⇒ that complete view    [#746-8]
-//   • otherwise ⇒ the bounded ordersView (savings realized)
-// Every fallback logs a FIXED reason code — never a raw error message (rule 20)                              [#746-12]
+// The flag is read every tick to REFRESH the cache (a flip takes effect within ~one short TTL); it never blocks the
+// read. Every fallback logs a FIXED reason code — never a raw error message (rule 20)                        [#746-12]
 const assert = require('assert');
-const { readFeedOrders } = require('./sweep-acquire');
+const { readFeedOrders, __resetModeCache, __primeModeCache } = require('./sweep-acquire');
+const NOW = 5_000_000;   // a fixed clock for the LKG-cache cells (primed `at` == NOW ⇒ fresh)
 
 let n = 0;
 const ok = (m) => { n++; console.log(`  ✓ ${n} ${m}`); };
@@ -82,63 +85,71 @@ const ORDERS = {
 };
 
 (async () => {
-  // RF-OFF-FULL [#807-1] — flag missing ⇒ OFF ⇒ the FULL /orders map, no range reads.
+  // RF-OFF-FULL [#849 P1] — a cold instance (cache unknown) ⇒ the FULL /orders map starts at once, no range reads,
+  // whatever the flag says. (The cached-non-bounded steady state behaves identically — the decision is the cache.)
   {
+    __resetModeCache();
     const hooks = {}; const db = makeFakeDb(ORDERS, hooks);
-    const orders = await readFeedOrders(db, 'p1a', { terminalStatuses: TERMINAL });
-    assert.deepStrictEqual(orders, ORDERS, 'OFF ⇒ full map (every order)');
-    assert.strictEqual(count(hooks.calls, 'full-once'), 1, 'OFF read the full tree once');
-    assert.strictEqual(count(hooks.calls, 'range-once'), 0, 'OFF issued NO range reads');
-    ok('RF-OFF-FULL: flag missing/OFF ⇒ one full read, zero ranges');
+    const orders = await readFeedOrders(db, 'p1a', { terminalStatuses: TERMINAL, now: NOW });
+    assert.deepStrictEqual(orders, ORDERS, 'cold/OFF ⇒ full map (every order)');
+    assert.strictEqual(count(hooks.calls, 'full-once'), 1, 'cold ⇒ read the full tree once');
+    assert.strictEqual(count(hooks.calls, 'range-once'), 0, 'cold ⇒ issued NO range reads');
+    ok('RF-OFF-FULL [#849 P1]: a cold instance ⇒ one full read, zero ranges (full read never waits on the flag)');
   }
 
-  // RF-BOUNDED-VIEW — flag 'bounded' ⇒ the bounded feed view (non-terminal only), NO full read.
+  // RF-BOUNDED-VIEW — a fresh cached 'bounded' ⇒ the bounded feed view (non-terminal only), NO full read.
   {
+    __primeModeCache('bounded', NOW);
     const hooks = { flag: { 'config/sweep_feed_mode': 'bounded' } }; const db = makeFakeDb(ORDERS, hooks);
-    const orders = await readFeedOrders(db, 'p1a', { terminalStatuses: TERMINAL });
+    const orders = await readFeedOrders(db, 'p1a', { terminalStatuses: TERMINAL, now: NOW });
     assert.deepStrictEqual(Object.keys(orders).sort(), ['a', 'b'], 'bounded ⇒ only the non-terminal feed (a,b)');
     assert.strictEqual(count(hooks.calls, 'full-once'), 0, 'bounded issued NO full read');
     assert.ok(count(hooks.calls, 'range-once') >= 1, 'bounded issued range reads');
-    ok('RF-BOUNDED-VIEW: flag bounded ⇒ feed-only view, no full read');
+    ok('RF-BOUNDED-VIEW: a fresh cached bounded mode ⇒ feed-only view, no full read');
   }
 
-  // RF-ACQUIRE-DEADLINE [#807-1] — bounded, the ranges hang ⇒ the acquisition deadline fires ⇒ FULL fallback.
+  // RF-ACQUIRE-DEADLINE [#807-1] — cached bounded, the ranges hang ⇒ the acquisition deadline fires ⇒ FULL fallback.
   {
+    __primeModeCache('bounded', NOW);
     const hooks = { flag: { 'config/sweep_feed_mode': 'bounded' }, hangRange: true }; const db = makeFakeDb(ORDERS, hooks);
-    const orders = await readFeedOrders(db, 'p1a', { terminalStatuses: TERMINAL, deadlineMs: 10 });
+    const orders = await readFeedOrders(db, 'p1a', { terminalStatuses: TERMINAL, deadlineMs: 10, now: NOW });
     assert.deepStrictEqual(orders, ORDERS, 'a never-settling acquisition ⇒ the full map');
     assert.strictEqual(count(hooks.calls, 'full-once'), 1, 'the acquisition deadline fell back to a full read');
     ok('RF-ACQUIRE-DEADLINE: a hanging bounded read ⇒ deadline ⇒ full-read fallback');
   }
 
-  // RF-FLAG-DEADLINE [#807-1] — the flag read hangs ⇒ OFF ⇒ FULL read (liveness even when the flag is unreadable).
+  // RF-FLAG-DEADLINE [#849 P1] — a cold instance with a HANGING flag ⇒ the full read starts at once (never waits on
+  // the flag deadline). The cache stays cold (a timed-out flag read never refreshes it), so no bounded read is tried.
   {
+    __resetModeCache();
     const hooks = { hangFlag: true }; const db = makeFakeDb(ORDERS, hooks);
-    const orders = await readFeedOrders(db, 'p1a', { terminalStatuses: TERMINAL, deadlineMs: 10 });
-    assert.deepStrictEqual(orders, ORDERS, 'a never-settling flag read ⇒ OFF ⇒ full map');
-    assert.strictEqual(count(hooks.calls, 'full-once'), 1, 'flag deadline fell back to a full read');
+    const orders = await readFeedOrders(db, 'p1a', { terminalStatuses: TERMINAL, deadlineMs: 10, now: NOW });
+    assert.deepStrictEqual(orders, ORDERS, 'a hanging flag ⇒ cold ⇒ full map, no delay');
+    assert.strictEqual(count(hooks.calls, 'full-once'), 1, 'the full read ran immediately');
     assert.strictEqual(count(hooks.calls, 'range-once'), 0, 'no bounded read was attempted');
-    ok('RF-FLAG-DEADLINE: a hanging flag read ⇒ OFF ⇒ full read, no ranges');
+    ok('RF-FLAG-DEADLINE [#849 P1]: a hanging flag ⇒ cold ⇒ full read at once, no ranges');
   }
 
-  // RF-DEGRADED-COMPLETE [#746-8] — bounded, a range REJECTS ⇒ acquireFeed does its ONE authoritative G3 full read and
-  // returns a COMPLETE view ⇒ readFeedOrders returns it with NO second full read (never a quadratic rescan).
+  // RF-DEGRADED-COMPLETE [#746-8] — cached bounded, a range REJECTS ⇒ acquireFeed does its ONE authoritative G3 full read
+  // and returns a COMPLETE view ⇒ readFeedOrders returns it with NO second full read (never a quadratic rescan).
   {
+    __primeModeCache('bounded', NOW);
     const hooks = { flag: { 'config/sweep_feed_mode': 'bounded' }, rejectRange: true }; const db = makeFakeDb(ORDERS, hooks);
-    const orders = await readFeedOrders(db, 'p1a', { terminalStatuses: TERMINAL });
+    const orders = await readFeedOrders(db, 'p1a', { terminalStatuses: TERMINAL, now: NOW });
     // acquireFeed's view is a null-prototype map (deliberate, no prototype pollution) — compare structurally.
     assert.deepStrictEqual(Object.assign({}, orders), ORDERS, 'a rejected range ⇒ acquireFeed G3 full map (complete)');
     assert.strictEqual(count(hooks.calls, 'full-once'), 1, 'exactly ONE full read (acquireFeed G3), no second');
     ok('RF-DEGRADED-COMPLETE: a rejected range ⇒ one G3 full read, no rescan');
   }
 
-  // RF-FALLBACK-REASON-FIXED [#746-12] — a fallback logs a FIXED code + category, never the raw error text. Here the
-  // ranges reject (⇒ G3) AND acquireFeed's first G3 full read rejects ⇒ acquireFeed throws ⇒ readFeedOrders logs
-  // 'acquire_error' (fixed) and falls back to its own full read (the 2nd full read, which succeeds).
+  // RF-FALLBACK-REASON-FIXED [#746-12] — a fallback logs a FIXED code + category, never the raw error text. Here, on a
+  // cached-bounded instance, the ranges reject (⇒ G3) AND acquireFeed's first G3 full read rejects ⇒ acquireFeed throws
+  // ⇒ readFeedOrders logs 'acquire_error' (fixed) and falls back to its own full read (the 2nd full read, which succeeds).
   {
+    __primeModeCache('bounded', NOW);
     const hooks = { flag: { 'config/sweep_feed_mode': 'bounded' }, rejectRange: true, rejectFullTimes: 1 };
     const db = makeFakeDb(ORDERS, hooks);
-    const lines = await withCapturedLogs(() => readFeedOrders(db, 'p1a', { terminalStatuses: TERMINAL }));
+    const lines = await withCapturedLogs(() => readFeedOrders(db, 'p1a', { terminalStatuses: TERMINAL, now: NOW }));
     const line = lines.join('\n');
     assert.ok(/sweep_feed_fallback_full/.test(line), 'a fixed fallback code was logged');
     assert.ok(/acquire_error/.test(line), 'the fixed reason category is present');
