@@ -164,10 +164,11 @@ async function getBrandCore({ db, fs }, { brandId }) {
   // G6-b — where the brand's PUBLIC projection stands. The projection records what it was built from (the brand generation and
   // each member identity's version: brands/brand-store.js projectionSource); `published` = that equals what this reply read, so
   // it is true only when the projection carries the latest committed names. Read LAST: a publish that lands during this read
-  // can only make the answer «not yet». `at` = when that projection was written (null: not recorded).
+  // can only make the answer «not yet». `at` = when the stored projection was written, WHATEVER `published` says (a projection
+  // that is behind still has its time; null only when no time is recorded — Codex #823 P3).
   const pub = await val(db, BRANDS.publicPath(brandId));
   const published = isObj(pub) && BRANDS.compareSource(BRANDS.projectionSource(rec, read), pub.source) === 'equal';
-  const projection = { published, at: published && Number.isSafeInteger(pub.published_at) && pub.published_at > 0 ? pub.published_at : null };
+  const projection = { published, at: isObj(pub) && Number.isSafeInteger(pub.published_at) && pub.published_at > 0 ? pub.published_at : null };
   return reply(200, { brand: { ...f.head, projection }, branches, team: { owners: owners.length, managers: managers.size, people: new Set([...owners, ...managers]).size } });
 }
 

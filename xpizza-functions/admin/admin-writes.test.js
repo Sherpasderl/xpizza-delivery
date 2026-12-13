@@ -974,7 +974,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     die();
     const [r1] = await quiet(() => ren(w, rid, 'Plaza Norte', w.db.get(`restaurants/${rid}/identity/version`), 'op-proj-00001'));
     assert.deepStrictEqual([r1.status, r1.body.outcome, JSON.stringify(w.db.get('public/brands/tb_alfa')).includes('Plaza Norte')], [200, 'committed_publication_deferred', false], `🔴 ${L}: the rename stands, the projection is behind`);
-    assert.deepStrictEqual(await proj(), { published: false, at: null }, `🔴 ${L}: the read says so — and gives no time for a projection that is behind`);
+    assert.deepStrictEqual(await proj(), { published: false, at: tp }, `🔴 ${L}: the read says so — and still states WHEN the projection it has was written (null is only for a time nobody recorded; Codex #823 P3)`);
     tp = ++T; assert.strictEqual(await PUB.publishAfterCommit({ db: w.db, now: () => tp }, 'tb_alfa', rid), 'published', 'the resync');
     assert.deepStrictEqual([await proj(), JSON.stringify(w.db.get('public/brands/tb_alfa')).includes('Plaza Norte')], [{ published: true, at: tp }, true], `🔴 ${L}: published again, with the new name, at the time of the REPUBLISH`);
     const atNorte = tp;
@@ -984,7 +984,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     die();
     const gen = (await detail(w, 'tb_alfa')).brand.generation;
     const [r2] = await quiet(() => w.call('adminRename', { kind: 'brand', id: 'tb_alfa', name: 'Alfa Dos', expected: gen, op_id: 'op-proj-00002' }));
-    assert.deepStrictEqual([r2.status, r2.body.outcome, (await proj()).published], [200, 'committed_publication_deferred', false], `🔴 ${L}: a brand rename with a deferred publish: ${JSON.stringify(r2.body)}`);
+    assert.deepStrictEqual([r2.status, r2.body.outcome, await proj()], [200, 'committed_publication_deferred', { published: false, at: atNorte }], `🔴 ${L}: a brand rename with a deferred publish — behind, with the stored time: ${JSON.stringify(r2.body)}`);
     tp = ++T; assert.strictEqual(await PUB.publishAfterCommit({ db: w.db, now: () => tp }, 'tb_alfa'), 'published', 'the resync');
     assert.deepStrictEqual([await proj(), w.db.get('public/brands/tb_alfa/name')], [{ published: true, at: tp }, 'Alfa Dos'], `🔴 ${L}: published again`);
     // a draft is not in the projection: its rename changes nothing there
@@ -1028,6 +1028,20 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     assert.deepStrictEqual([w.db.get('admin_ops/op-dren-00002'), w.db.get(`restaurants/${rid}/draft/location_name`), w.db.get('brand_ops')], [null, 'Plaza Norte', null], `🔴 ${L}: a refusal leaves no receipt, no change, no lock`);
     const again = await ren(w, rid, 'Otra', first.body.draft_token, 'op-dren-00002');
     assert.deepStrictEqual([again.status, again.body.draft_token === first.body.draft_token, w.db.get(`restaurants/${rid}/draft/location_name`)], [200, false, 'Otra'], `🔴 ${L}: …so the same id is usable for the corrected request`);
+  });
+  await cell('REN-DRAFT-REPLAY-DELETED: a completed draft rename is replayed from its receipt even after the draft was DELETED — the same 200, nothing written; any OTHER request for the deleted draft (on that id or a new one) is 404 (Codex #823 P2)', async (L) => {
+    const w = world(); await stagedBranch(w); const rid = await secondDraft(w.db, 'tb_alfa', 'Norte'); const t0 = await tok(w, rid);
+    const first = await ren(w, rid, 'Plaza Norte', t0, 'op-ddel-00001');
+    assert.strictEqual(first.status, 200, `${L}: ${JSON.stringify(first.body)}`);
+    must(await S.deleteBranchDraft(w.db, { rid, brandId: 'tb_alfa', now: ++T, clock: () => T }), 'the normal writer deletes the draft');
+    assert.strictEqual(w.db.get(`restaurants/${rid}/draft`), null, 'premise — the draft is gone');
+    const after = JSON.stringify([w.db.get('restaurants'), w.db.get('brands'), w.db.get('brand_ops'), w.db.get('admin_ops')]);
+    assert.deepStrictEqual(await ren(w, rid, 'Plaza Norte', t0, 'op-ddel-00001'), first, `🔴 ${L}: the retry of the completed request — the same 200, never 404`);
+    assert.deepStrictEqual([JSON.stringify([w.db.get('restaurants'), w.db.get('brands'), w.db.get('brand_ops'), w.db.get('admin_ops')]), recordOf(w.db, w.lastKey()).outcome], [after, 'refused:replayed'], `🔴 ${L}: nothing written by the retry; its record says so`);
+    assert.deepStrictEqual(await ren(w, rid, 'Otra', t0, 'op-ddel-00001'), { status: 404, body: { error: 'not_found' } }, `🔴 ${L}: ANOTHER request on that id is not the completed one — the receipt answers only its own request, and the draft is gone`);
+    assert.strictEqual(JSON.stringify([w.db.get('restaurants'), w.db.get('brands'), w.db.get('brand_ops'), w.db.get('admin_ops')]), after, `🔴 ${L}: the receipt is untouched`);
+    assert.deepStrictEqual(await ren(w, rid, 'Otra', first.body.draft_token, 'op-ddel-00002'), { status: 404, body: { error: 'not_found' } }, `🔴 ${L}: a NEW request for the deleted draft is not found`);
+    assert.strictEqual(w.db.get('admin_ops/op-ddel-00002'), null, `🔴 ${L}: and leaves no receipt`);
   });
   await cell('REN-DRAFT-REFUSALS: a draft cannot take the name of a materialized branch or of another draft (case and spacing do not make it new), and a materialized branch cannot take a draft\'s; the same name is noop; a draft that materialized since is stale_branch; a draft of ANOTHER brand is renamed under its own brand only', async (L) => {
     const w = world(); const centro = await stagedBranch(w); const norte = await secondDraft(w.db, 'tb_alfa', 'Norte');

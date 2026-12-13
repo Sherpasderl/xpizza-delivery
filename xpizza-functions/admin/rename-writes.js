@@ -69,6 +69,11 @@ const KINDS = {
 };
 
 const kindOf = ({ kind, expected }) => (kind === 'branch' && typeof expected === 'string' ? KINDS.draft : KINDS[kind]);
+// Codex #823 P2 — this exact request already completed (its receipt holds the outcome): it is answered from the receipt, so it
+// is «present» whatever happened to its target since (a draft deleted after its rename).
+const completed = (db, a) => (kindOf(a) === KINDS.draft ? S.completedRename(db, 'rename_draft', { rid: a.id, name: a.name, token: a.expected, opId: a.opId })
+  : a.kind === 'brand' ? S.completedRename(db, 'rename_brand', { brandId: a.id, name: a.name, expectedGen: a.expected, opId: a.opId })
+    : S.completedRename(db, 'rename_branch', { rid: a.id, name: a.name, expectedVersion: a.expected, opId: a.opId }));
 
 async function renameCore(ctx, args) {
   const { kind, id } = args; const K = kindOf(args);
@@ -99,7 +104,7 @@ async function target(ctx, { kind, id }) {
 const ENDPOINTS = {
   adminRename: { name: 'adminRename', kind: 'write', parse: parseRename, core: renameCore,
     audit: { store: 'rtdb', target, targetPath: (a) => kindOf(a).path(a.id),
-      present: (ctx, a) => kindOf(a).exists(ctx.db, a.id),
+      present: async (ctx, a) => (await completed(ctx.db, a)) !== null || kindOf(a).exists(ctx.db, a.id),
       summary: (a) => ({ fields: [kindOf(a).field], ...(typeof a.expected === 'string' ? {} : { expected_version: a.expected }) }) } },
 };
 
