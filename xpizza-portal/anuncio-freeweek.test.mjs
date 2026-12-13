@@ -2,7 +2,7 @@
 // + api.js anuncioBookRaw, against 3a's REAL cores at the pinned M1 ref, over 3a's own free-week world (anuncio-free-week.test.js): the
 // real roster / marketing config / ratings pipeline, merit/current as the REAL merit nightly wrote it, platform_config/merit through its
 // REAL Sherpa-admin writer. Every server reply is the real core's.
-// FW_REF is 3a's Anuncio-delta tip 692f1eb08 (eligibility thresholds + paused_heavy; descends from M1 FINAL 5cb409b8f, Codex #812).
+// FW_REF is 3a's merit group M0–M2 FINAL f4423aad5 (Codex #829; carries the Anuncio delta: eligibility thresholds + paused_heavy).
 // Run: node --test xpizza-portal/anuncio-freeweek.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -190,8 +190,8 @@ test('words: the week as a range and as a span (same month / across months / acr
   assert.deepEqual(['2026-Q1', '2026-Q2', '2026-Q3', '2026-Q4', 'x'].map((q) => AL.quarterMonths(q)), [`enero${N}a${N}marzo`, `abril${N}a${N}junio`, `julio${N}a${N}septiembre`, `octubre${N}a${N}diciembre`, null]);
 });
 
-// ── the delta's Requisitos copy names Sherpa's thresholds: they come ONLY from the server (owner-approved delta, flag 1; 3a 692f1eb08) ──
-test('[REAL 692f1eb08] eligibility carries the server\'s thresholds verbatim (the SAME config the server judged with); paused_heavy is a known reason; a malformed / absent thresholds is null — never a default', async () => {
+// ── the delta's Requisitos copy names Sherpa's thresholds: they come ONLY from the server (owner-approved delta, flag 1; 3a f4423aad5) ──
+test('[REAL f4423aad5] eligibility carries the server\'s thresholds verbatim (the SAME config the server judged with); paused_heavy is a known reason; a malformed / absent thresholds is null — never a default', async () => {
   const api = wire(await freeWorld());
   const res = await api.weeks();
   const served = res.body.eligibility.thresholds;

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { s4Snapshot } from './real-backend.mjs';
 
-export const ST_REF = '021520120';   // 3a feat/merit-group-3a M2 step 9 CHECKPOINT (dev pin) — re-pin to the M2 FINAL before the slot
+export const ST_REF = 'f4423aad5';   // 3a merit group M0–M2 FINAL (Codex #829)
 const rq = s4Snapshot(ST_REF, ['xpizza-driver/driver-complete.js', 'xpizza-driver/stack-validity.js']);   // the payouts world loads them (as pagos-s10-world)
 const PW = rq('./test/_payouts-world');
 const DL = rq('./driver-ledger/ledger-core');

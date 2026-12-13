@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { getAnuncioWeeksRaw, anuncioBookRaw, anuncioCancelRaw, getMarketingRaw } from './api.js';
 import { s4Snapshot } from './real-backend.mjs';
 
-export const FW_REF = '692f1eb08';
+export const FW_REF = 'f4423aad5';   // 3a merit group M0–M2 FINAL (Codex #829)
 export const rq = s4Snapshot(FW_REF);
 export const AM = rq('./marketing/anuncio-model');
 export const A = rq('./marketing/anuncio-core');

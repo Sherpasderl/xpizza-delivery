@@ -52,7 +52,7 @@ export const freeAttempt = (week) => ({ week, free: true, booking_id: newBooking
 // → { state: 'eligible' | 'not_eligible' | 'unavailable', reasons, rating, rating_count, thresholds }. Eligible ONLY when the server says
 // eligible === true with no reason at all. A reason this portal doesn't know — or a Sherpa-side config gap — is the neutral
 // 'unavailable' («No disponible»), never 'eligible' and never a guessed reason.
-export const KNOWN_REASONS = Object.freeze(['not_enough_ratings', 'rating_below', 'paused_heavy']);   // 3a 692f1eb08
+export const KNOWN_REASONS = Object.freeze(['not_enough_ratings', 'rating_below', 'paused_heavy']);   // 3a f4423aad5 (M2 FINAL)
 // Sherpa's thresholds the Requisitos copy names (owner-approved delta copy 11/12/14/16) — the server's, verbatim, from the SAME config it
 // judged with; anything malformed ⇒ null (the copy that needs a number is then not drawn — never a default, never a guess)
 const thresholdsOf = (t) => (isObj(t) && typeof t.rating_min === 'number' && t.rating_min > 0 && t.rating_min <= 5 && isInt(t.min_ratings, 0, 1e6)
