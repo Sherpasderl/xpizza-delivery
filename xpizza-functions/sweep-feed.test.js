@@ -36,24 +36,20 @@ const TERM = ['cancelled', 'delivered', 'completed'];   // the live set in INSER
 // covered by the writer-produced emulator fixture (S3), not an in-memory helper.
 
 (async () => {
-  // READ-FEED-MODE — G1: only full/shadow/bounded honored; missing, junk or a read error ⇒ full. Scope p1a.
+  // READ-FEED-MODE — G1: only full/shadow/bounded honored; missing, junk or a read error ⇒ full. [SIMPLIFY P1a-only]
   const mk = (v, throws) => ({ ref: () => ({ once: async () => { if (throws) throw new Error('x'); return { val: () => v }; } }) });
-  for (const v of ['full', 'shadow', 'bounded']) assert.strictEqual(await F.readFeedMode(mk(v), 'p1a'), v, `mode ${v} honored`);
-  for (const v of [undefined, null, 'garbage', 1, true]) assert.strictEqual(await F.readFeedMode(mk(v), 'p1a'), 'full', `unknown ${JSON.stringify(v)} ⇒ full`);
-  assert.strictEqual(await F.readFeedMode(mk(null, true), 'p1a'), 'full', 'a read error ⇒ full');
+  for (const v of ['full', 'shadow', 'bounded']) assert.strictEqual(await F.readFeedMode(mk(v)), v, `mode ${v} honored`);
+  for (const v of [undefined, null, 'garbage', 1, true]) assert.strictEqual(await F.readFeedMode(mk(v)), 'full', `unknown ${JSON.stringify(v)} ⇒ full`);
+  assert.strictEqual(await F.readFeedMode(mk(null, true)), 'full', 'a read error ⇒ full');
   ok('READ-FEED-MODE: G1 — only full/shadow/bounded honored; missing, junk or a read error ⇒ full');
 
-  // READ-FEED-MODE-SCOPE [#743 P2-7] — the flag is chosen BY SCOPE: p1a ⇒ config/sweep_feed_mode, p1b ⇒
-  // config/stuck_feed_mode; a P1b flipped to shadow is now read (the old single-flag read ignored it). Unknown scope throws.
+  // READ-FEED-MODE-PATH — P1a reads exactly config/sweep_feed_mode, once. [SIMPLIFY P1a-only: no scope, no second flag]
   {
     const reads = [];
-    const byPath = { 'config/sweep_feed_mode': 'full', 'config/stuck_feed_mode': 'shadow' };
-    const db = { ref: (p) => ({ once: async () => { reads.push(p); return { val: () => byPath[p] }; } }) };
-    assert.strictEqual(await F.readFeedMode(db, 'p1a'), 'full', 'p1a reads sweep_feed_mode');
-    assert.strictEqual(await F.readFeedMode(db, 'p1b'), 'shadow', 'p1b reads stuck_feed_mode (flipped independently)');
-    assert.deepStrictEqual(reads, ['config/sweep_feed_mode', 'config/stuck_feed_mode'], 'each scope read ONLY its own flag path');
-    await assert.rejects(() => F.readFeedMode(db, 'nope'), /requires scope/, 'an unknown scope fails loudly');
-    ok('READ-FEED-MODE-SCOPE [P2-7]: p1a⇒sweep_feed_mode, p1b⇒stuck_feed_mode, one read each, unknown scope throws');
+    const db = { ref: (p) => ({ once: async () => { reads.push(p); return { val: () => 'bounded' }; } }) };
+    assert.strictEqual(await F.readFeedMode(db), 'bounded', 'reads the P1a flag value');
+    assert.deepStrictEqual(reads, ['config/sweep_feed_mode'], 'reads ONLY config/sweep_feed_mode, once');
+    ok('READ-FEED-MODE-PATH: P1a reads config/sweep_feed_mode exactly once; no scope selection');
   }
 
   // APPLY-RANGE — value-only startAfter/endBefore on an already status-ordered query (never startAt/endAt → excludes ties)

@@ -136,8 +136,8 @@ function logFallback(duty, reason) {
 
 // readFeedOrders(db, duty, opts) → the plain `{ id: order }` map the live body iterates.
 //   db      the real (writable) admin db — wrapped here in the SC2 read-only facade so every read is read-only.
-//   duty    the feed-mode flag scope (P1a uses 'p1a' ⇒ config/sweep_feed_mode). (Only P1a is bounded; see
-//           PLAN r2 — P1b stays on the full read.)
+//   duty    a label for the fallback logs (the live P1a body passes 'p1a'). Only P1a is bounded; see
+//           PLAN r2 — P1b stays on the full read.
 //   opts.terminalStatuses     HEAL_TERMINAL_STATUSES — passed in by the live body, never imported.
 //   opts.deadlineMs           per-step liveness cap (default FEED_DEADLINE_MS).
 // OFF / missing / junk / unreadable flag, or a timed-out or errored acquisition ⇒ a full read. A rejected range is
@@ -150,7 +150,7 @@ async function readFeedOrders(db, duty, opts) {
 
   // [#807-1] the flag read is itself deadline-bounded; readFeedMode never rejects (it maps its own read error to
   // 'full'), so only a HANG reaches TIMEOUT here. TIMEOUT or any non-'bounded' value ⇒ OFF ⇒ full read.
-  const mode = await capped(readFeedMode(ro, duty), deadlineMs);
+  const mode = await capped(readFeedMode(ro), deadlineMs);
   if (mode === TIMEOUT) { logFallback(duty, 'flag_timeout'); return await fullRead(); }
   if (mode !== 'bounded') return await fullRead();   // a clean OFF ('full'/'shadow'/missing) — the default path
 

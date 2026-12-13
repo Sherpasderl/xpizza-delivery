@@ -3,12 +3,10 @@
 // the COMPLEMENT of the terminal set, replacing the whole /orders read in `shadow` / `bounded`. This module is PURE: the
 // range SPECS and the membership predicate live here; the real SDK queries are driven by the runner via applyRange.
 //
-// The feed-mode flags ∈ {full, shadow, bounded}, under G1: a missing, unreadable or unknown value ⇒ full.
-// [#743 P2-7] the two sweeps own SEPARATE flags: P1a (sweepPendingOrders, heal/offer) reads config/sweep_feed_mode;
-// P1b (the stuck/reject sweep) reads config/stuck_feed_mode. readFeedMode selects BY SCOPE — the old single-flag
-// read drove both sweeps off sweep_feed_mode, so flipping P1b to shadow/bounded silently never took effect.
-const FEED_MODE_PATH = 'config/sweep_feed_mode';   // P1a (kept for back-compat / the flag-policy guard)
-const FEED_MODE_PATHS = Object.freeze({ p1a: 'config/sweep_feed_mode', p1b: 'config/stuck_feed_mode' });
+// The feed-mode flag ∈ {full, shadow, bounded}, under G1: a missing, unreadable or unknown value ⇒ full.
+// [SIMPLIFY P1a-only] P1a (sweepPendingOrders, heal/offer) reads config/sweep_feed_mode. Only P1a is bounded;
+// P1b stays on the full read (PLAN r2), so there is one flag and no scope selection.
+const FEED_MODE_PATH = 'config/sweep_feed_mode';   // P1a — the one feed-mode flag
 const FEED_MODES = new Set(['full', 'shadow', 'bounded']);
 
 // The boundaries are derived from the LEXICOGRAPHICALLY SORTED terminal set T = sort(HEAL_TERMINAL_STATUSES) = [t1 … tn]
@@ -49,19 +47,16 @@ function applyRange(q, range) {
   return out;
 }
 
-// G1: known value honored; anything else (missing, junk, a read error) ⇒ full. [#743 P2-7] `scope` selects the flag
-// (p1a ⇒ sweep_feed_mode, p1b ⇒ stuck_feed_mode); an unknown scope fails loudly (a wiring bug, never a silent 'full').
-// [#743 P2-13] the error branch logs a FIXED reason + the scope only — never the raw exception message (rule 20).
-async function readFeedMode(db, scope) {
-  const path = FEED_MODE_PATHS[scope];
-  if (!path) throw new Error(`sweep-feed: readFeedMode requires scope 'p1a'|'p1b' (got ${JSON.stringify(scope)})`);
+// G1: known value honored; anything else (missing, junk, a read error) ⇒ full. Reads the one P1a flag.
+// [#743 P2-13] the error branch logs a FIXED reason only — never the raw exception message (rule 20).
+async function readFeedMode(db) {
   try {
-    const v = (await db.ref(path).once('value')).val();
+    const v = (await db.ref(FEED_MODE_PATH).once('value')).val();
     return FEED_MODES.has(v) ? v : 'full';
   } catch (e) {
-    console.warn('sweep_feed_mode_read_failed', JSON.stringify({ scope, reason: 'read_error' }));
+    console.warn('sweep_feed_mode_read_failed', JSON.stringify({ reason: 'read_error' }));
     return 'full';
   }
 }
 
-module.exports = { FEED_MODE_PATH, FEED_MODE_PATHS, FEED_MODES, feedRanges, feedContains, applyRange, readFeedMode };
+module.exports = { FEED_MODE_PATH, FEED_MODES, feedRanges, feedContains, applyRange, readFeedMode };
