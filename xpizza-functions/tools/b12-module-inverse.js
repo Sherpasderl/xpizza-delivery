@@ -225,6 +225,48 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "test/p2a-closures.js",
+  "now": "build.js',   // B12: the form-free builder (pure); replaces form-menu-source.js, menu-structure-rows.js and the 2026-10-26 migration data here\n    'catalog/catalog-",
+  "was": "",
+  "times": 2
+ },
+ {
+  "file": "test/p2a-closures.js",
+  "now": "ction.js',\n    'catalog/pendin",
+  "was": "ction.js',\n    'catalog/form-menu-source.js',\n    'catalog/menu-structure-rows.js',\n    'catalog/pendin",
+  "times": 1
+ },
+ {
+  "file": "test/p2a-closures.js",
+  "now": "g.js',\n    'tools/order-",
+  "was": "g.js',\n    'tools/migrations/2026-10-26-menu-structure.json',\n    'tools/order-",
+  "times": 2
+ },
+ {
+  "file": "test/p2a-closures.js",
+  "now": "ction.js',\n    'catalog/mirror",
+  "was": "ction.js',\n    'catalog/form-menu-source.js',\n    'catalog/menu-structure-rows.js',\n    'catalog/mirror",
+  "times": 1
+ },
+ {
+  "file": "test/p2a-closures.js",
+  "now": "build.js',   // B12: the form-free builder (pure)\n    'catalog/catalog-edit.j",
+  "was": "edit.j",
+  "times": 1
+ },
+ {
+  "file": "test/p2a-closures.js",
+  "now": "nderer-vocabulary.js',   // B12\n    'catalog/re",
+  "was": "",
+  "times": 2
+ },
+ {
+  "file": "test/p2a-closures.js",
+  "now": "build.js',   // B12: the form-free builder (pure)\n    'catalog/catalog-edit-a",
+  "was": "edit-a",
+  "times": 1
+ },
+ {
   "file": "tools/generate-renderer-contract.js",
   "now": ", readSetLiteral",
   "was": "",
@@ -249,7 +291,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["access/membership-admin-core.js","catalog/candidate-validate.js","catalog/catalog-menu.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/form-menu-source.js","catalog/frozen-keys.js","catalog/generate-form-bundle.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/renderer-contract.generated.js","catalog/review-diff.js","catalog/source-store.js","catalog/structure-gate.js","catalog/synthetic-version.js","contract/third-brand.js","test/_published-tables.js","tools/generate-renderer-contract.js"]);
+const FILES = Object.freeze(["access/membership-admin-core.js","catalog/candidate-validate.js","catalog/catalog-menu.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/form-menu-source.js","catalog/frozen-keys.js","catalog/generate-form-bundle.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/renderer-contract.generated.js","catalog/review-diff.js","catalog/source-store.js","catalog/structure-gate.js","catalog/synthetic-version.js","contract/third-brand.js","test/_published-tables.js","test/p2a-closures.js","tools/generate-renderer-contract.js"]);
 function peelB12(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);
