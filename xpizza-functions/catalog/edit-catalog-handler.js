@@ -38,6 +38,7 @@ const { buildSourceCandidate, assertBuiltValid } = require('./candidate-validate
 const { serverOwnedKeyMode, withServerKeyMode } = require('./key-mode'); const FK = require('./frozen-keys'); const RK = require('./reserved-keys'); const MO = require('./mint-opaque'); const { textEditCapabilities } = require('./item-text-edit');   // S1a
 
 const { can } = require('../access/membership');   // PLAN-portal-membership r3 §3.2 — the ONE capability table
+const { catalogOf } = require('./catalog-binding');   // G7a A1: the id this request stores at
 const reply = (status, body) => ({ status, body });
 
 // Firestore signals a failed precondition with code 9 (FAILED_PRECONDITION). Matched on the code, with
@@ -55,14 +56,15 @@ const isPreconditionFailure = (e) =>
 const refusal = (e) => reply(e.status || 400, { error: e.code, detail: e.detail, ...(e.field ? { field: e.field } : {}), ...(e.key ? { key: e.key } : {}), ...(e.ref ? { ref: e.ref } : {}), ...(e.group != null ? { group: e.group } : {}) });
 
 async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition = (v) => v, addProduct = null, photos = null }, body, req) {
-  const rid = body && body.restaurantId;
+  const loc = body && body.restaurantId;
 
   // AUTH FIRST — before any read. Its typed status/error pass through verbatim so the caller can tell
   // "log in" from "not your restaurant" from "try again"; flattening them into one code would make an
   // outage look like a permissions problem.
-  const auth = await authorize(rid, req);
+  const auth = await authorize(loc, req);
   if (!auth || !auth.ok) return reply((auth && auth.status) || 403, { error: (auth && auth.error) || 'not_authorized' });
   if (!can(auth, 'catalog.edit')) return reply(403, { error: 'not_authorized' });   // membership r3: capability, not tier
+  let rid; try { rid = catalogOf(auth, loc).id; } catch (_) { return reply(503, { error: 'authorization_unavailable', retryable: true }); }   // G7a A1 (plan r1 §6): authorized at the LOCATION `loc`; every catalog read and write below is at the CATALOG id from that same result (a founder: the same string)
 
   const source = body && body.source;
   if (!source || typeof source !== 'object' || Array.isArray(source)) return reply(400, { error: 'bad_source', detail: 'source must be an object' });

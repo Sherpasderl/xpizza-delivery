@@ -22,4 +22,18 @@ function bindCatalog(loc, rid) {
 // the brand record's activation state as the resolver read it (null: no resolved brand)
 const activationOf = (loc) => (isObj(loc) && isObj(loc.rec) && isObj(loc.rec.activation) && typeof loc.rec.activation.state === 'string' ? loc.rec.activation.state : null);
 
-module.exports = { bindCatalog, activationOf };
+// THE ID A HANDLER STORES AT (plan r1 §6): taken from the authorization result of THIS request, never from the client. A handler
+// authorizes on the requested LOCATION (`rid`) and reads / writes the catalog at the returned id.
+//   · the result carries a binding (authorizeCatalogEdit always does) ⇒ that binding, checked: a legacy binding IS the addressed
+//     rid; a malformed one throws (the handler answers 5xx, never a guessed id);
+//   · a role-only result (it names no location facts at all) ⇒ today's path: the catalog of the addressed rid.
+function catalogOf(auth, rid) {
+  if (typeof rid !== 'string' || !rid) throw new Error('catalog-binding: a rid is required');
+  const c = isObj(auth) ? auth.catalog : undefined;
+  if (c === undefined) return { id: rid, legacy: true };
+  if (!isObj(c) || typeof c.id !== 'string' || !c.id || typeof c.legacy !== 'boolean') throw new Error('catalog-binding: a malformed catalog binding');
+  if (auth.rid !== undefined && auth.rid !== rid) throw new Error('catalog-binding: the binding belongs to another location');
+  if (c.legacy && c.id !== rid) throw new Error('catalog-binding: a legacy binding must be the addressed rid');
+  return { id: c.id, legacy: c.legacy };
+}
+module.exports = { bindCatalog, activationOf, catalogOf };

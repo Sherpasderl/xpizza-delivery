@@ -19,13 +19,15 @@ const PS = require('../photos/photo-state');   // DISH PHOTOS A2: the three-stat
 const { resolvePlatformPending } = require('./platform-pending');   // F-1 (2026-11-07): Sherpa-written draft fields are never reset away
 
 const { can } = require('../access/membership');   // PLAN-portal-membership r3 §3.2 — the ONE capability table
+const { catalogOf } = require('./catalog-binding');   // G7a A1: the id this request stores at
 const reply = (status, body) => ({ status, body });
 
 async function resetDraftToLiveCore({ db, authorize, readActiveVersionId, previewVersion, toPrecondition = (v) => v, readActivePhotos = null, attach = null, alertMalformed = null }, body, req) {
-  const rid = body && body.restaurantId;
-  const auth = await authorize(rid, req);
+  const loc = body && body.restaurantId;
+  const auth = await authorize(loc, req);
   if (!auth || !auth.ok) return reply((auth && auth.status) || 403, { error: (auth && auth.error) || 'not_authorized' });
   if (!can(auth, 'catalog.reset_draft')) return reply(403, { error: 'not_owner', detail: 'only the restaurant owner can reset the draft' });
+  let rid; try { rid = catalogOf(auth, loc).id; } catch (_) { return reply(503, { error: 'authorization_unavailable', retryable: true }); }   // G7a A1 (plan r1 §6): authorized at the LOCATION `loc`; every catalog read and write below is at the CATALOG id from that same result (a founder: the same string)
   const expected = body && body.expectedRevision;
   if (typeof expected !== 'string' || !expected) return reply(400, { error: 'bad_request', detail: 'expectedRevision is required (the reset is conditional on it)' });
 

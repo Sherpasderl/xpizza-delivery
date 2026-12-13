@@ -69,5 +69,29 @@ const world = () => createFakeDb({
     }
     ok('resolveAccess returns rid, activation and catalog { id, legacy } beside today\'s fields');
   }
+  {   // the id a handler stores at: from the authorization result of the request, checked
+    const { catalogOf } = require('./catalog-binding');
+    assert.deepStrictEqual([catalogOf({ ok: true, role: 'owner' }, 'casa'), catalogOf({ rid: 'casa', catalog: { id: 'casa', legacy: true } }, 'casa'), catalogOf({ rid: 'mc_sur', catalog: { id: 'marca', legacy: false } }, 'mc_sur')],
+      [{ id: 'casa', legacy: true }, { id: 'casa', legacy: true }, { id: 'marca', legacy: false }]);
+    for (const [label, auth, rid] of [
+      ['a legacy binding that is not the addressed rid', { rid: 'casa', catalog: { id: 'otra', legacy: true } }, 'casa'],
+      ['a binding resolved for another location', { rid: 'mc_sur', catalog: { id: 'marca', legacy: false } }, 'mc_centro'],
+      ['a null binding', { rid: 'casa', catalog: null }, 'casa'],
+      ['a binding with no id', { rid: 'casa', catalog: { legacy: false } }, 'casa'],
+      ['a binding with an empty id', { rid: 'casa', catalog: { id: '', legacy: false } }, 'casa'],
+      ['a binding with no legacy flag', { rid: 'casa', catalog: { id: 'casa' } }, 'casa'],
+      ['no rid', { catalog: { id: 'casa', legacy: true } }, ''],
+    ]) assert.throws(() => catalogOf(auth, rid), /catalog-binding/, `🔴 ${label} is refused, never a guessed id`);
+    ok('catalogOf: the checked binding of THIS request; a role-only result is the addressed rid; anything malformed or foreign throws');
+  }
+  {   // the front door hands the binding to every handler
+    const { authorizeCatalogEdit } = require('./catalog-edit-auth');
+    const db = world();
+    const door = (uid, rid) => authorizeCatalogEdit({ db, verifyIdToken: async () => ({ uid }) }, { get: (h) => (h.toLowerCase() === 'authorization' ? 'Bearer t' : undefined) }, rid);
+    const pick = (a) => [a.ok, a.rid, a.brandId, a.catalog];
+    assert.deepStrictEqual([pick(await door('ownerC1', 'casa')), pick(await door('ownerM1', 'mc_centro')), pick(await door('ownerM1', 'mc_norte'))],
+      [[true, 'casa', 'casa', { id: 'casa', legacy: true }], [true, 'mc_centro', 'marca', { id: 'marca', legacy: false }], [true, 'mc_norte', 'marca', { id: 'marca', legacy: false }]]);
+    ok('authorizeCatalogEdit passes rid, brandId and catalog through: a member and a staged branch of one brand carry the SAME catalog id');
+  }
   console.log(`\ncatalog-binding: OK (${n})`);
 })().catch((e) => { console.error('catalog-binding FAILED:', e); process.exit(1); });

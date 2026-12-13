@@ -7,12 +7,14 @@
 // than its success case: an authorization check that answers "yes" because a backend was unreachable is
 // not an authorization check. Only an affirmative, verified membership grants; every other path denies.
 //
-// Three tiers, owner ⊇ dispatcher ⊇ staff:
-//   • the RESTAURANT'S OWNER (`/restaurants/{rid}/owners/{uid}`) — the person legally responsible for
-//     that restaurant's SAR fiscal representation, and the ONLY tier that may acknowledge a menu edit
-//     which changes the factura
-//   • a GLOBAL dispatcher (`/dispatchers/{uid}`) — our own staff, either brand
-//   • OWN-RESTAURANT kitchen staff (`/restaurants/{rid}/kitchen_staff/{uid}`) — that brand only
+// WHO (G7a A1; OWNER 2026-12-12, P2-13 = A — ONE rule for every restaurant, access/membership.js CATALOG_RULE):
+//   • the RESTAURANT'S OWNER — edits and publishes; the person legally responsible for that restaurant's SAR fiscal
+//     representation, and the ONLY one who may acknowledge a menu edit which changes the factura
+//   • a MANAGER the owner gave the menu permission — edits and sends the draft to the owner; never publishes
+//   • nobody else: a Sherpa dispatcher (`/dispatchers/{uid}`) and a restaurant's kitchen staff
+//     (`/restaurants/{rid}/kitchen_staff/{uid}`) — the two ways in before that ruling — hold no catalog capability.
+// (The notes below on the owner node and on per-restaurant ownership are the original reasoning and still hold; the
+// «DOGFOOD NOTE» describes the dispatcher path that ruling closed.)
 //
 // THE OWNER NODE IS DELIBERATELY NOT MODELLED ON THE OTHERS. `dispatchers/{uid}` and
 // `kitchen_staff/{uid}` are both DISPATCHER-WRITABLE in database.rules.json, so copying that pattern
@@ -85,7 +87,9 @@ async function authorizeCatalogEdit({ db, verifyIdToken }, req, restaurantId) {
   // `role` is the label the cores log and the legacy stubs speak; every gate asks can(auth, op). HIGHEST TIER FIRST:
   // a uid that is both an owner and a dispatcher reads as owner (the fiscal classification is owner-first).
   const role = can(a, 'catalog.fiscal_ack') ? 'owner' : a.facts.dispatcher ? 'dispatcher' : a.facts.staff ? 'staff' : a.tier;
-  return { ok: true, uid: decoded.uid, role, actor: decoded.email || decoded.uid, caps: a.caps };
+  // G7a A1 (plan r1 §6): the ONE trusted result carries the addressed location and its catalog binding; every handler stores at
+  // catalog.id from this object (catalog-binding.js catalogOf) and none accepts a catalog id from the client.
+  return { ok: true, uid: decoded.uid, role, actor: decoded.email || decoded.uid, caps: a.caps, rid: a.rid, brandId: a.brandId, catalog: a.catalog };
 }
 
 module.exports = { authorizeCatalogEdit, RID_RE };
