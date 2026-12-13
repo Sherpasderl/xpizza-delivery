@@ -19,7 +19,7 @@ const base = (f) => cp.execFileSync('git', ['show', `${B.BASE}:xpizza-functions/
 assert.ok(B.FILES.length >= 10 && B.HUNKS.length >= 40, `non-vacuity: the layer owns files and hunks (${B.FILES.length} / ${B.HUNKS.length})`);
 assert.deepStrictEqual([...new Set(B.HUNKS.map((h) => h.file))].sort(), [...B.FILES].sort(), '🔴 G7A-INV-FILES: FILES is exactly the files the hunks own');
 for (const f of B.FILES) {
-  const d = disk(f); const b = base(f);
+  const d = require('./b12-module-inverse').peelB12(f, disk(f)); const b = base(f);   // the file as THIS layer left it: the newer layer (B12) is peeled off the raw read first
   assert.notStrictEqual(d, b, `non-vacuity: ${f} carries G7a edits`);
   const peeled = B.peelG7a(f, d);
   assert.strictEqual(peeled, b, `🔴 G7A-INV-BASE: ${f} minus the G7a hunks is not ${B.BASE}:${f} (regenerate: D4c-grill/g7a-build/gen-g7a-inverse.js)`);
