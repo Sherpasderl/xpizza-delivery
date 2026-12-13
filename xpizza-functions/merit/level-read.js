@@ -6,7 +6,7 @@
 //     level: { current: 'base'|'ascenso'|'cumbre'|null, computed_from_month: 'YYYY-MM'|null, first_compute_date: 'YYYY-MM-DD'|null },
 //     + PROGRESS: { config_version, next: { level, met, of: 4, keep? }, objectives: [...], levels: { ascenso, cumbre, min_ratings,
 //                   cumbre_needs_ratings } }   — or, when progress is unavailable, { progress: null, degraded: ['progress'] } }
-// THE PUBLISHED LEVEL (r4 §C + r5 fixes 5, 6) depends on NOTHING else: merit/current/{rid} (the nightly's one doc) + the branch's
+// THE PUBLISHED LEVEL (r4 §C + r5 fixes 5, 6) depends on NOTHING else: merit/current/by_rid/{rid} (the nightly's one doc) + the branch's
 // onboarded_at. current = doc.level iff it is an ALLOWED level ('base' | 'ascenso' | 'cumbre' — an RTDB-pruned tombstone has none), the
 // rid is ELIGIBLE for doc.month (onboarded_at ≤ doc.month-01) and doc.month is within 2 months of today; else null («no level»). Either
 // read failing ⇒ 503 (the level cannot be known). PROGRESS (config + this month's MTD facts toward the level above) is ISOLATED: any
@@ -47,7 +47,7 @@ function publishedLevel(doc, onb, today) {
 // THE published-level read (the doc + the go-live day; throws on a failed read) → { level, doc }
 async function readPublished(rtdb, rid, today) {
   const [docSnap, onbSnap] = await Promise.all([
-    rtdb.ref(`merit/current/${rid}`).once('value'),
+    rtdb.ref(`merit/current/by_rid/${rid}`).once('value'),
     rtdb.ref(`restaurants/${rid}/identity/onboarded_at`).once('value'),
   ]);
   const doc = docSnap.val();

@@ -20,7 +20,7 @@ const DEC2 = SEED.hn(2026, 12, 2, 5, 30); const DEC3 = SEED.hn(2026, 12, 3, 5, 3
 
 (async () => {
   const w = await SEED.world(); await SEED.nightly(w, DEC2);
-  const node = w.rtdb.get(`merit_rewards/${SEED.RID}`);
+  const node = w.rtdb.get(`merit_rewards/by_rid/${SEED.RID}`);
   assert.ok(node && node.level === 'cumbre', 'premise: the real nightly wrote the node');
   const back = await roundTrip(node);
   await cell('RR-SAME: the SDK round trip of the nightly\'s node is the same rewards', async () => {
@@ -29,9 +29,9 @@ const DEC2 = SEED.hn(2026, 12, 2, 5, 30); const DEC3 = SEED.hn(2026, 12, 3, 5, 3
     assert.strictEqual(sameRewards(back, { ...node, computed_at: node.computed_at + 1 }), true, '🔴 RR-SAME: key order is not a change');   // kills_with: rr-order-sensitive
   });
   await cell('RR-NIGHT: the next night over the SDK-ordered node writes nothing to merit_rewards', async () => {
-    w.rtdb.set(`merit_rewards/${SEED.RID}`, back);
+    w.rtdb.set(`merit_rewards/by_rid/${SEED.RID}`, back);
     await SEED.nightly(w, DEC3);
-    assert.strictEqual(w.rtdb.get(`merit_rewards/${SEED.RID}/computed_at`), node.computed_at, '🔴 RR-NIGHT: an unchanged node was rewritten');
+    assert.strictEqual(w.rtdb.get(`merit_rewards/by_rid/${SEED.RID}/computed_at`), node.computed_at, '🔴 RR-NIGHT: an unchanged node was rewritten');
   });
   await app.delete();
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }

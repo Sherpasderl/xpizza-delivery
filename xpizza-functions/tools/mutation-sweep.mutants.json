@@ -56710,7 +56710,7 @@
   "slice": "merit-rewards",
   "label": "the rewards are rewritten every night (computed_at moves)",
   "file": "merit/nightly.js",
-  "from": "        if (sameRewards(c[rid], rew)) continue;\n",
+  "from": "        if (sameRewards(was[rid], rew)) continue;\n",
   "to": "",
   "command": [
    "node",
@@ -57243,13 +57243,39 @@
   "slice": "merit-rewards",
   "label": "the publication ignores the fence",
   "file": "merit/nightly.js",
-  "from": "const fencedBy = (c, nowMs) => Number.isSafeInteger(c[FENCE]) && c[FENCE] > nowMs;",
+  "from": "const fencedBy = (c, nowMs) => Number.isSafeInteger(c.fence) && c.fence > nowMs;",
   "to": "const fencedBy = () => false;",
   "command": [
    "node",
    "merit/merit-flow.test.js"
   ],
   "kills_with": "🔴 MR-FENCE"
+ },
+ {
+  "id": "rw-fence-in-rids",
+  "slice": "merit-rewards",
+  "label": "the publication fence is written as a key of the rid map (the brand-literal sentinel class)",
+  "file": "merit/nightly.js",
+  "from": "      why2 = 'write';\n      return { fence: nowMs, by_rid: by };",
+  "to": "      why2 = 'write';\n      return { fence: nowMs, by_rid: { ...by, _fence: nowMs } };",
+  "command": [
+   "node",
+   "merit/merit-flow.test.js"
+  ],
+  "kills_with": "🔴 RW-KEYSPACE"
+ },
+ {
+  "id": "rw-serve-root",
+  "slice": "merit-rewards",
+  "label": "the directory read iterates the whole root (fence + map), not the rid map",
+  "file": "merit/rewards-serve.js",
+  "from": "const raw = (await db.ref('merit_rewards/by_rid').once('value')).val();",
+  "to": "const raw = (await db.ref('merit_rewards').once('value')).val();",
+  "command": [
+   "node",
+   "merit/merit-flow.test.js"
+  ],
+  "kills_with": "🔴 RW-KEYSPACE"
  },
  {
   "id": "ap-recognized-start",

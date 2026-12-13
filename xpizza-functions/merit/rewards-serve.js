@@ -17,16 +17,16 @@ const KEY = 'root';
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const BOOLS = ['badge', 'app_section', 'ranking_signal'];
 
-// the read behind the memo → the normalized rows; an absent root is a SUCCESS with no rows; a non-object root is a failed read
+// the read behind the memo → the normalized rows. It reads ONLY the rid map merit_rewards/by_rid (the nightly's fence sits beside it,
+// merit/nightly.js publish: never a key here); an absent map is a SUCCESS with no rows; a non-object map is a failed read
 async function readRoot(deps) {
   const db = deps.rtdb || require('firebase-admin/database').getDatabase();
   const log = deps.log || console;
-  const raw = (await db.ref('merit_rewards').once('value')).val();
+  const raw = (await db.ref('merit_rewards/by_rid').once('value')).val();
   if (raw == null) return {};
   if (!isObj(raw)) throw new Error('merit_rewards_malformed_root');
   const rows = {};
   for (const [rid, node] of Object.entries(raw)) {
-    if (rid === '_fence') continue;   // the nightly's publication fence (merit/nightly.js publish), not a restaurant
     if (!isObj(node) || !REWARD_LEVELS.includes(node.level) || BOOLS.some((k) => typeof node[k] !== 'boolean')) {
       log.warn('merit_rewards_malformed', JSON.stringify({ rid, code: 'malformed' }));
       continue;

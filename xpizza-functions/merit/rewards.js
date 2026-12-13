@@ -1,5 +1,5 @@
 'use strict';
-// MERIT REWARDS (PLAN-merit-rewards-r4 §1) — merit_rewards/{rid}: a DISPLAY-ONLY projection of the published level's benefits, for the
+// MERIT REWARDS (PLAN-merit-rewards-r4 §1) — merit_rewards/by_rid/{rid}: a DISPLAY-ONLY projection of the published level's benefits, for the
 // directory (badge / section / ranking), Central (priority support) and the portal. NEVER read on a money path: the free Anuncio week
 // derives its entitlement live (r4 §2.4). Stale display is acceptable; stale money is not.
 //   { level: 'ascenso'|'cumbre', month, badge, app_section, ranking_signal, priority_support, free_anuncio_week,
