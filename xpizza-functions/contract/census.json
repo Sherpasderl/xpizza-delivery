@@ -63026,7 +63026,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-contract-fake.mjs#adminGetBrand#status#0",
-   "line": 75,
+   "line": 79,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63039,7 +63039,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-contract-fake.mjs#adminResendOwnerInvite#status#0",
-   "line": 113,
+   "line": 117,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63052,7 +63052,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-contract-fake.mjs#adminActivateBrand>anon#items#0",
-   "line": 124,
+   "line": 128,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -63062,7 +63062,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-contract-fake.mjs#brand#status#0",
-   "line": 213,
+   "line": 231,
    "kind": "member",
    "facts": [
     "STATUS",

@@ -848,7 +848,7 @@ async function recoverRename(g, r, proposal) {
   if (ok && r.targets[r.at].name === proposal) { r.opId = opId(); r.value = proposal; savedToast(r); }
   render();
 }
-// frame 3c: committed but the projection republish is pending — re-read a few times; mint once the read says published (PROVISIONAL field)
+// frame 3c: committed but the projection republish is pending — re-read a few times; mint once the read says published (brand.projection, 5f G6-b FINAL 9b3301034)
 function watchPublication(r, t) {
   const g = snap(); let n = 0;
   const tick = async () => {
