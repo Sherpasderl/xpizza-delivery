@@ -231,3 +231,52 @@ test('REAL · getMerchantLevel (seed → nightly → read) is drawable, the page
   cls(v, 'mr-morerow')[0].click(); await settle(5);
   assert.equal(findAll(one(p.main(), 'mr-lvt'), (n) => hasClass(n, 'mr-ok')).length, 6);
 });
+
+// Codex #820 P1: a sign-in change clears what the view shows AT ONCE (never another account's figures) and invalidates every
+// outstanding read — a read that lands after the change is neither drawn nor cached
+test('Codex #820-1 auth change: the mounted figures are cleared at once; an outstanding read never lands', async () => {
+  const held = [];
+  const p = await page([branch('r_a', 'Centro')], () => { if (!held.length) return okJson(F1()); return new Promise((r) => held.push(r)); });
+  await p.open();
+  assert.ok(raw(p.main()).includes('Recomendado'), 'premise: account A\'s level is drawn');
+  held.push(null);   // the next read is held
+  document.dispatchEvent(new CustomEvent('portal:auth', { detail: { uid: 'uB' } }));
+  assert.ok(!raw(p.main()).includes('Recomendado') && !raw(p.main()).includes('41'), '🔴 #820-1: account A\'s figures are gone at once');
+  document.dispatchEvent(new CustomEvent('portal:branches', { detail: { branches: [branch('r_a', 'Centro')] } }));
+  await settle(5);
+  const release = held.find((x) => typeof x === 'function');
+  assert.ok(release, 'premise: B\'s read is outstanding');
+  document.dispatchEvent(new CustomEvent('portal:auth', { detail: { uid: 'uC' } }));   // and the account changes again before it lands
+  release(okJson({ ...F1(), objectives: F1().objectives.map((o) => (o.id === 'orders' ? { ...o, value: 99 } : o)) }));
+  await settle(20);
+  assert.ok(!raw(p.main()).includes('99'), '🔴 #820-1: a read from before the change is never drawn');
+  const before = p.levels().length;
+  document.dispatchEvent(new CustomEvent('portal:branches', { detail: { branches: [branch('r_a', 'Centro')] } }));   // the shell, for account C
+  await settle(20);
+  assert.ok(!raw(p.main()).includes('99'), '🔴 #820-1: nor cached for the next account');
+  assert.equal(p.levels().length, before + 1, 'account C reads its own answer');
+});
+// Codex #820 P2-2: leaving and coming back while the first read is in flight reuses it (ONE read); a read that is no longer the
+// newest for its branch never writes the cache (the 42 → 41 repro)
+test('Codex #820-2 coalesced: returning while the first read is pending makes no second read; the page draws that one answer', async () => {
+  const held = [];
+  const p = await page([branch('r_a', 'Centro')], () => new Promise((r) => held.push(r)));
+  await p.open();
+  p.mods.shell.goto('calificaciones'); await settle(5);
+  await p.open();
+  assert.equal(p.levels().length, 1, '🔴 #820-2: one read in flight, reused');
+  held[0](okJson(F1())); await settle(20);
+  assert.ok(raw(p.main()).includes('Recomendado'), 'the answer is drawn');
+  p.mods.shell.goto('calificaciones'); await settle(5); await p.open();
+  assert.equal(p.levels().length, 1, 'then served from the session cache');
+});
+// Codex #820 P2-5 (rule 7): the loading state already draws the fixed labels and reserves the month line, so nothing moves when data lands
+test('Codex #820-5 loading: the month line is reserved and the four objective labels are drawn before the answer', async () => {
+  const p = await page([branch('r_a', 'Centro')], () => new Promise(() => {}));
+  await p.open();
+  const v = p.main();
+  assert.ok(one(v, 'mr-vrl'), '🔴 #820-5: the month line is reserved while loading');
+  assert.ok(one(v, 'mr-cnt'), '🔴 #820-5: the objectives counter row is reserved while loading');
+  assert.equal(cls(v, 'mr-obj').filter((r) => one(r, 'mr-st') && findAll(one(r, 'mr-ov'), (n) => n.tag === 'small' || n.tagName === 'SMALL').length === 1).length, 4, '🔴 #820-5: each row reserves its state and value lines');
+  assert.deepEqual(cls(v, 'mr-obj').map((r) => one(r, 'mr-ol').textContent), ['Pedidos en el mes', 'Calificación', 'Aceptación de pedidos', 'Horas en pausa'], '🔴 #820-5: the fixed labels');
+});

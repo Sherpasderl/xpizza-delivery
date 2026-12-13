@@ -3732,6 +3732,7 @@
   .merit .mr-title{font-size:26px}
   .merit .mr-vrl{flex-basis:100%;margin-left:0}
   .merit .mr-sect{margin-top:28px;flex-wrap:wrap;gap:4px 12px}
+  .merit .mr-cnt{flex-basis:100%}   /* its own row, always: the loading state reserves it (Codex #820-5) */
   .merit .mr-hero{grid-template-columns:1fr;gap:16px;padding:18px 18px}
   .merit .mr-fig{padding-left:0;border-left:0;padding-top:14px;border-top:1px solid var(--line);min-width:0;max-width:none}
   .merit .mr-name{font-size:26px}

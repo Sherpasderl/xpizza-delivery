@@ -56,6 +56,8 @@ export const minutes = (s) => one(s / 60);
 export const hours = (s) => one(s / 3600);
 const plural = (n, s, p) => (n === 1 ? s : p);
 
+// the four rows' fixed labels (the loading state draws them before the answer, rule 7 / Codex #820-5)
+export const rowLabel = (id) => (ROW[id] ? ROW[id][0] : '');
 const ROW = {
   orders: ['Pedidos en el mes', () => 'Pedidos completados por Sherpa'],
   rating: ['Calificación', (min) => `Cuenta desde ${min} calificaciones`],
@@ -92,13 +94,21 @@ const STEP_LINE = {
   paused: (o) => ['Mantené la sucursal en pausa ', `${hours(o.target)}${NB}h`, ` o menos en el mes. Llevás ${hours(o.value)} h.`],
   orders: (o) => ['Llegá a ', String(o.target), ` pedidos completados este mes. Llevás ${o.value}.`],
   rating: (o) => ['Subí tu calificación a ', one(o.target), ` o más. Hoy tenés ${one(o.value)}.`],
+  // OWNER-APPROVED 12-12 (Codex #820-4): the p90 is within its target and only the MEDIAN misses
+  median: (o) => { const tm = minutes(o.target.median_s); return ['Aceptá la mitad de tus pedidos en menos de ', `${tm}${NB}${plural(Number(tm), 'minuto', 'minutos')}`, `. Hoy la mitad entra en ${minutes(o.secondary)}.`]; },
 };
 function stepOf(cur, objs, next, fecha) {
   const first = CONTROL_FIRST.find((id) => objs[id].status === 'pending');
-  if (!first) return next.keep ? { kind: 'keep', text: `Seguí así: con esto seguís en ${levelLabel(next.level)} el ${fecha}.` } : null;
+  // Codex #820-3: «Seguí así» only when the server counts every needed objective MET (no_data / insufficient never promise the level)
+  if (!first) return next.keep && next.met === next.of ? { kind: 'keep', text: `Seguí así: con esto seguís en ${levelLabel(next.level)} el ${fecha}.` } : null;
   const o = objs[first];
   if (o.value === null || o.value === undefined) return null;   // a pending row always carries its value; never draw «Llevás null»
-  const [lead, strong, tail] = STEP_LINE[first](o);
+  let line = first;   // Codex #820-4: the p90 line only when the p90 misses; a median-only miss says the median line; neither served ⇒ no card
+  if (first === 'accept' && !(o.value > o.target.p90_s)) {
+    if (!(Number.isFinite(o.target.median_s) && Number.isFinite(o.secondary) && o.secondary > o.target.median_s)) return null;
+    line = 'median';
+  }
+  const [lead, strong, tail] = STEP_LINE[line](o);
   const only = !next.keep && ORDER.every((id) => id === first || objs[id].status === 'met');
   return { kind: 'objective', id: first, lead, strong, tail: `${tail}${only ? ` Es lo único que te separa de ${levelLabel(next.level)} el ${fecha}.` : ''}` };
 }

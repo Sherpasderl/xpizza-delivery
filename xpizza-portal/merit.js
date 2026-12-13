@@ -7,7 +7,7 @@
 import { registerView } from './shell.js';
 import { token } from './auth.js';
 import { fetchMerchantLevel } from './api.js';
-import { model, levelsModel, mCopy, MERIT_COPY, CALC_ITEMS, CALC_OFF } from './merit-logic.js';
+import { model, levelsModel, mCopy, MERIT_COPY, CALC_ITEMS, CALC_OFF, rowLabel } from './merit-logic.js';
 
 export { MERIT_COPY };
 const NS = 'http://www.w3.org/2000/svg';
@@ -38,7 +38,15 @@ const NAV_ICON = 'M3 19L12 4.5 21 19z';
 const CACHE = new Map();   // rid → { state: 'ok', m, lv } for the session (an error is never cached: «Reintentar» reads again)
 const S = { host: null, rid: null, menu: false, gen: 0, err: null, calc: false, page: null, tab: 'ben', doc: null, closeBtn: null };
 let BRANCHES = [];   // the shell's scope branches (shell.js renderChrome → `portal:branches`); the view's sel carries no branch list
-document.addEventListener('portal:auth', () => { CACHE.clear(); BRANCHES = []; S.rid = null; S.err = null; S.page = null; S.calc = false; });
+// Codex #820: ONE read in flight per branch (shared by every caller); a read writes the cache only while it is still the newest for its
+// branch (PENDING owns it). A sign-in change drops every outstanding read (PENDING cleared) and clears what the view shows AT ONCE.
+const PENDING = new Map();   // rid -> { seq, p }
+let SEQ = 0;
+document.addEventListener('portal:auth', () => {
+  S.gen += 1; PENDING.clear();
+  CACHE.clear(); BRANCHES = []; S.rid = null; S.err = null; S.page = null; S.calc = false; S.menu = false;
+  render();   // the loading shape, never the previous account's figures
+});
 document.addEventListener('portal:branches', (e) => {
   const before = S.host ? ridOf() : null;
   const list = e && e.detail && Array.isArray(e.detail.branches) ? e.detail.branches : [];
@@ -57,18 +65,31 @@ function ridOf() {
   if (S.rid && list.some((b) => b.rid === S.rid)) return S.rid;
   return list.length ? list[0].rid : null;
 }
+function read(rid) {
+  const seq = ++SEQ;
+  const p = (async () => {
+    let hit = null;
+    try {
+      const body = await fetchMerchantLevel({ rid, token });
+      const m = model(body);
+      if (m) hit = { state: 'ok', m, lv: levelsModel(body) };
+    } catch (_) { hit = null; }
+    const cur = PENDING.get(rid);
+    if (!cur || cur.seq !== seq) return { stale: true };   // dropped by a sign-in change, or a newer read owns this branch
+    PENDING.delete(rid);
+    if (hit) CACHE.set(rid, hit);
+    return { hit };
+  })();
+  const job = { seq, p }; PENDING.set(rid, job);
+  return job;
+}
 async function load(rid, { force = false } = {}) {
   if (!rid || (!force && CACHE.has(rid))) return;
   const gen = ++S.gen;
-  let hit = null;
-  try {
-    const body = await fetchMerchantLevel({ rid, token });
-    const m = model(body);
-    if (m) hit = { state: 'ok', m, lv: levelsModel(body) };
-  } catch (_) { hit = null; }
-  if (hit) CACHE.set(rid, hit);
-  if (!S.host || gen !== S.gen) return;
-  S.err = hit ? null : rid;
+  const job = !force && PENDING.has(rid) ? PENDING.get(rid) : read(rid);
+  const r = await job.p;
+  if (r.stale || !S.host || gen !== S.gen) return;
+  S.err = r.hit ? null : rid;
   render();
 }
 
@@ -138,7 +159,7 @@ function rows(m) {
   const out = [];
   const sect = el('div', 'mr-sect');
   sect.append(el('h2', null, m ? m.objTitle : ' '));
-  if (m && m.objMeta) sect.append(el('span', 'mr-cnt', m.objMeta));
+  if (!m || m.objMeta) sect.append(el('span', 'mr-cnt', m ? m.objMeta : ' '));   // reserved while loading (#820-5: its own row at 390 px)
   out.push(sect);
   if (m && m.degraded) {   // F7: the calm note — the level stays; the objectives could not be read
     const calm = el('div', 'mr-calm'); calm.setAttribute('role', 'status');
@@ -157,12 +178,12 @@ function rows(m) {
     const row = el('div', 'mr-obj');
     const ic = el('span', 'mr-ico'); ic.append(icon(ICONS[id]));
     const subCls = id === 'rating' || id === 'accept' ? 'mr-sp' : null;   // the phone's «· » joiner (the mockup's small.sp)
-    const ol = r ? withSmall('mr-ol', r.label, r.sub) : withSmall('mr-ol', ' ', ' ');
-    const ov = r ? withSmall(r.value.none ? 'mr-ov mr-ovnone' : 'mr-ov', r.value.main, r.value.sub, subCls) : el('div', 'mr-ov', ' ');
+    const ol = r ? withSmall('mr-ol', r.label, r.sub) : withSmall('mr-ol', rowLabel(id), ' ');   // the fixed label while loading (#820-5)
+    const ov = r ? withSmall(r.value.none ? 'mr-ov mr-ovnone' : 'mr-ov', r.value.main, r.value.sub, subCls) : withSmall('mr-ov', ' ', ' ');   // main + small, as the loaded value (#820-5)
     const om = el('div', 'mr-om');
     om.append(el('span', 'mr-mob', mCopy('metaMob')));
-    if (r) { om.append(el('span', null, r.meta.main)); if (r.meta.sub) om.append(el('small', null, r.meta.sub)); }
-    let st = el('span');
+    if (r) { om.append(el('span', null, r.meta.main)); if (r.meta.sub) om.append(el('small', null, r.meta.sub)); } else om.append(el('span', null, ' '));
+    let st = r ? el('span') : el('span', 'mr-st', ' ');   // the state cell's line reserved while loading (#820-5)
     if (r && r.dot) {   // dot + word (the mockup's ::before, as an element: colour sites stay plain classes)
       st = el('span', 'mr-st'); st.append(el('span', `mr-sdot ${r.dot === 'mint' ? 'mr-mint' : 'mr-pend'}`), S.doc.createTextNode(r.state));
     }
@@ -314,8 +335,9 @@ function render() {
   const root = el('div', 'merit');
   if (S.page === 'levels' && hit && hit.lv && m.levelsLink) { root.append(levelsPage(hit.lv)); S.host.replaceChildren(root); return; }
   S.page = null;
-  root.append(title(), pill(rid, m ? m.monthLine : null));
-  if (S.err && S.err === rid && !m) { root.append(errorBox(rid)); S.host.replaceChildren(root); return; }
+  const failed = !!S.err && S.err === rid && !m;
+  root.append(title(), pill(rid, m ? m.monthLine : failed ? null : ' '));   // the month line's row reserved while loading (#820-5)
+  if (failed) { root.append(errorBox(rid)); S.host.replaceChildren(root); return; }
   root.append(hero(m), ...rows(m));
   const s = step(m); if (s) root.append(s);
   if (m) root.append(more(m, hit.lv));

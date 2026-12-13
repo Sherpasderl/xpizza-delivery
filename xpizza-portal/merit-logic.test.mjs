@@ -147,3 +147,23 @@ test('F10 / F10b the levels page: the marks, the benefits matrix from the server
   const n = F1(); n.level.current = null; assert.deepEqual([M.levelsModel(n).current, M.levelsModel(n).nowMob], [null, null], 'no chip when current is null');
   assert.equal(M.levelsModel({ ...F1(), levels: undefined }), null);
 });
+
+// Codex #820 P2-3: «Seguí así» promises the level only when the needed objectives are actually MET (the server's own next.met === next.of
+// and nothing pending); an empty month (no_data) or an insufficient rating never promises it ⇒ no step card
+test('Codex #820-3 keep: no_data or insufficient never promises «Seguí así»; all met does', () => {
+  const keep = (objs, met) => { const b = F1(); b.level.current = 'cumbre'; b.next = { level: 'cumbre', met, of: 4, keep: true }; b.objectives = objs; return M.model(b).step; };
+  const ND = TO_CUMBRE().map((o) => ({ ...o, status: 'no_data', value: null, secondary: null }));
+  assert.equal(keep(ND, 0), null, '🔴 an empty month never promises the level');
+  assert.equal(keep(TO_CUMBRE({ accept: 'met', rating: 'insufficient' }).map((o) => (o.id === 'rating' ? { ...o, value: null, secondary: 6 } : o)), 3), null, '🔴 an insufficient rating never promises Favorito Sherpa');
+  assert.deepEqual(keep(TO_CUMBRE({ accept: 'met' }), 4), { kind: 'keep', text: 'Seguí así: con esto seguís en Favorito Sherpa el 1~de~enero.' }, 'all met: the keep line');
+});
+// Codex #820 P2-4: the approved accept line names the p90 target; when only the MEDIAN misses (p90 already within its target) the
+// step card says the OWNER-APPROVED median line (12-12): «Aceptá la mitad de tus pedidos en menos de 2 minutos. Hoy la mitad entra en 3.»
+test('Codex #820-4 accept: a median-only miss draws the approved median line; a p90 miss draws the approved p90 line', () => {
+  const b = F1(); b.objectives = TO_CUMBRE().map((o) => (o.id === 'accept' ? { ...o, value: 240, secondary: 180 } : o));   // p90 4 min ≤ 5; median 3 > 2
+  assert.deepEqual(M.model(b).step, { kind: 'objective', id: 'accept', lead: 'Aceptá la mitad de tus pedidos en menos de ', strong: '2~minutos',
+    tail: '. Hoy la mitad entra en 3. Es lo único que te separa de Favorito Sherpa el 1~de~enero.' }, '🔴 the median line, never «Aceptá cada pedido en menos de 5 minutos»');
+  const nm = F1(); nm.objectives = TO_CUMBRE().map((o) => (o.id === 'accept' ? { ...o, value: 240, secondary: null } : o));
+  assert.equal(M.model(nm).step, null, 'p90 within target and no median served: no line (never a guess)');
+  assert.equal(M.model(F1()).step.id, 'accept', 'a p90 miss (6 min > 5): the approved line');
+});
