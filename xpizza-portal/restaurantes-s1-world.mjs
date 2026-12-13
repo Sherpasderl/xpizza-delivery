@@ -24,6 +24,7 @@ const { projectionRef } = require('./platform-config/projection');
 // G7a A0 composed in (asm17, 2e): the world runs the owner's REAL id-claim seed (test/_seed-id-claims) before its first create, as
 // admin-reads.test.js / admin-writes.test.js do since A0 (never laxer: without it every real create answers claims_not_seeded)
 const { seedIdClaims } = require('./test/_seed-id-claims');
+const AUDIT = require('./admin/audit');   // Codex #851-2: the REAL audit sweep (admin/audit.js sweepAudit), as 5f's REN-DRAFT-RACES drives it
 
 const NOW = 1_800_000_000_000;
 const DAY = { open: true, start: '11:00', end: '22:00' };
@@ -41,6 +42,19 @@ function withKeyQuery(db) {
   const ref = db.ref;
   db.ref = (p) => {
     const r = ref(p);
+    // the audit sweep's ordered query: orderByChild(c).endAt(x).limitToFirst(n) — RTDB semantics as 5f's admin-writes.test.js
+    // withQueries states them (ascending by the child, ties by key); equalTo keeps the fake's own implementation
+    const byChild = r.orderByChild.bind(r);
+    r.orderByChild = (child) => {
+      const q = { end: Infinity, n: Infinity };
+      const api = { ...byChild(child), endAt(x) { q.end = x; return api; }, limitToFirst(m) { q.n = m; return api; },
+        async once() {
+          const all = (await r.once('value')).val() || {};
+          const rows = Object.entries(all).filter(([, v]) => v && typeof v[child] === 'number' && v[child] <= q.end).sort((a, b) => a[1][child] - b[1][child] || (a[0] < b[0] ? -1 : 1)).slice(0, q.n);
+          return { forEach(fn) { for (const [key, v] of rows) fn({ key, val: () => JSON.parse(JSON.stringify(v)) }); }, val: () => Object.fromEntries(rows), exists: () => rows.length > 0 };
+        } };
+      return api;
+    };
     r.orderByKey = () => {
       const q = { after: null, n: Infinity };
       const api = { startAfter(k) { q.after = k; return api; }, limitToFirst(m) { q.n = m; return api; },
@@ -89,10 +103,13 @@ export function realWorld() {
     async tamperProjection(rid) { const p = (await projectionRef(db, rid).once('value')).val(); await projectionRef(db, rid).set({ ...p, fields: { ...p.fields, ready_time: { cold_start_min: 99, has_items_schema: true } } }); },
     async invalid(brandId) { await db.ref(`brands/${brandId}`).set({ name: 7 }); },   // a record the brand validator refuses
     // the portal's transport: (fn, body, token) → { status, body } from the REAL endpoint wrapper (POST, Bearer, strict body)
+    callNow: NOW,   // the endpoints' clock (a cell may move it past the sweep's window)
+    sweep(at) { return AUDIT.sweepAudit({ db, fs, now: () => at }); },   // the REAL sweep (Codex #851-2)
+    SWEEP_AFTER_MS: AUDIT.SWEEP_AFTER_MS,
     async call(fn, body, token = 'TK-test') {
       const ep = eps[fn]; if (!ep) return null;
       const req = { method: 'POST', get: (h) => (String(h).toLowerCase() === 'authorization' ? `Bearer ${token}` : null), body };
-      return ep({ db, fs, verifyIdToken, now: () => NOW, newAuditKey }, req);
+      return ep({ db, fs, verifyIdToken, now: () => w.callNow, newAuditKey }, req);
     },
   };
   return w;

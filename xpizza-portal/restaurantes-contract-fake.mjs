@@ -25,12 +25,16 @@ const mask = (e) => { const [u, d] = String(e).split('@'); return `${u.slice(0, 
 const ok = (body) => ({ status: 200, body: { outcome: 'committed', ...body } });
 const no = (status, error, extra = {}) => ({ status, body: { ok: false, error, ...extra } });
 
+import { createRequire } from 'node:module';
+// the server's ONE name comparison (rule 4: imported, never copied) — branch-store.js brandNameTaken / branchNameTaken both use it
+const { nameKey } = createRequire(new URL('../xpizza-functions/package.json', import.meta.url))('./branches/rid-alloc');
+
 export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(2026, 11, 1, 22, 5) } = {}) {
   const st = { brands: new Map(), ops: new Map(), names: new Set(), invites: 0, calls: [], uid: 'uAdmin', readiness: new Map(), mailOut: [], publishNow: true };
   const chipOf = (b) => (b.activation === 'on' || b.activation === 'legacy' ? 'active'
     : b.activation === 'off' && b.ever_activated ? 'off'
     : b.activation === 'off' && b.branches.some((x) => x.lifecycle === 'staged') ? 'pending' : 'draft');
-  const brandOut = (b) => ({ brand_id: b.id, name: b.name, chip: chipOf(b), activation_state: b.activation, ever_activated: b.ever_activated, generation: b.generation, projection: { ...b.projection } });   // 5f G6-b FINAL 9b3301034 (brand-reads.js:171): ALWAYS stated { published, at|null }
+  const brandOut = (b) => ({ brand_id: b.id, name: b.name, chip: chipOf(b), activation_state: b.activation, ever_activated: b.ever_activated, generation: b.generation });
   // 5f #610 fold: total = every non-retired branch (drafts included); staged / member = what the brand record lists (the first branch is listed
   // staged while still a draft; later drafts are not in the record); the fake's brands stay under the cap, so total is never null here
   const listed = (b, st) => b.branches.filter((x, i) => (st === 'staged' ? x.lifecycle === 'staged' || (x.lifecycle === 'draft' && i === 0) : x.lifecycle === 'active' || x.lifecycle === 'inactive')).length;
@@ -65,7 +69,7 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
   // G6-b (5f PROVISIONAL 6c48938b5): a draft's token as P.draftToken mints it — d.{op}.{inc}.{version}; every draft rename rotates it
   const tokenOf = (x) => x.draft_token || (x.draft_token = `d.op_${x.rid}.1.1`);
   const rotate = (x) => { const v = Number(tokenOf(x).split('.').pop()) + 1; x.draft_token = `d.op_${x.rid}.1.${v}`; return x.draft_token; };
-  const sameName = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();   // case and spacing never make a name new
+  const sameName = (a, b) => typeof a === 'string' && typeof b === 'string' && nameKey(a) === nameKey(b);   // Codex #851-1: the SERVER's nameKey (branches/rid-alloc.js), imported — accents, case, punctuation and spacing never make a name new
   const replay = (opId, payload) => {
     const prev = st.ops.get(opId);
     if (!prev) return null;
@@ -75,7 +79,8 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
     adminListBrands() { return ok({ brands: [...st.brands.values()].map((b) => (b.invalid ? { brand_id: b.id, invalid: true } : row(b))), next: null }); },
     adminGetBrand({ brand_id }) {
       const b = st.brands.get(brand_id); if (!b) return no(404, 'not_found');
-      return { status: 200, body: { brand: brandOut(b), branches: b.branches.map((x) => (x.lifecycle === 'retired' ? { rid: x.rid, lifecycle: 'retired', name: x.name === undefined ? null : x.name } : { rid: x.rid, name: x.name, lifecycle: x.lifecycle, is_founding: !b.ever_activated && b.founding === x.rid, ...(x.lifecycle === 'draft' ? { draft_token: tokenOf(x) } : { identity_version: x.identity_version || 1, location: x.location || { address_line: null, address_reference: null, hub: null, zone_radius_km: null }, off_since: x.off_since || null }), config: cfgOut(x) })),
+      return { status: 200, body: { brand: { ...brandOut(b), projection: { ...b.projection } }, branches:   // 5f G6-b FINAL 9b3301034 (brand-reads.js:171): the DETAIL always states { published, at|null }; the list omits it (Codex #851-3)
+       b.branches.map((x) => (x.lifecycle === 'retired' ? { rid: x.rid, lifecycle: 'retired', name: x.name === undefined ? null : x.name } : { rid: x.rid, name: x.name, lifecycle: x.lifecycle, is_founding: !b.ever_activated && b.founding === x.rid, ...(x.lifecycle === 'draft' ? { draft_token: tokenOf(x) } : { identity_version: x.identity_version || 1, location: x.location || { address_line: null, address_reference: null, hub: null, zone_radius_km: null }, off_since: x.off_since || null }), config: cfgOut(x) })),
         ...(b.invite ? { owner_invite: { name: b.invite.name, email_masked: mask(b.invite.email), status: b.invite.status, sent_at: b.invite.sent_at, accepted_at: b.invite.accepted_at || null, invite_rev: b.invite.rev } } : {}),
         team: { owners: b.owners, managers: b.managers, people: b.owners + b.managers }, ...(b.last_change ? { last_change: b.last_change } : {}) } };
     },

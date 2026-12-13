@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { DIR, installFetch, okJson, settle } from './ventas-harness.mjs';
 import { makeContractFake } from './restaurantes-contract-fake.mjs';
 import { realWorld } from './restaurantes-s1-world.mjs';
+import { dateText } from './restaurantes-logic.js';   // the view's own date formatter (Codex #851-4: the full «Publicado · …» line)
 
 const { JSDOM } = createRequire(join(DIR, '..', 'xpizza-functions', 'package.json'))('jsdom');
 const HTML = readFileSync(join(DIR, 'index.html'), 'utf8');
@@ -1226,7 +1227,7 @@ test('[S1 PARITY] the provisional fake answers the S1 reads in the REAL key shap
   const f = makeContractFake(); f.seed.brand({ id: 'pdv', name: 'Pizzería Del Valle', branches: [{ rid: 'pdv_c', name: 'Centro', lifecycle: 'staged' }, { rid: 'pdv_t', name: 'Col. Trejo', lifecycle: 'draft' }], owners: 1, managers: 1 });
   const fake = f.call('adminGetBrand', { body: { brand_id: 'pdv' } }); const fakeList = f.call('adminListBrands', { body: {} });
   const keys = (o) => Object.keys(o).sort();
-  const LATER = new Set(['owner_invite', 'last_change', 'projection', 'ready_summary', 'outcome']);   // S4 / S2 / S3 / S5, and the fake's ok() wrapper
+  const LATER = new Set(['owner_invite', 'last_change', 'ready_summary', 'outcome']);   // S4 / S2 / S5, and the fake's ok() wrapper (Codex #851-3: projection is no longer allowed extra — the real detail states it, the real list omits it)
   const extra = (fk, rk) => fk.filter((k) => !rk.includes(k) && !LATER.has(k));
   const missing = (fk, rk) => rk.filter((k) => !fk.includes(k));
   assert.deepEqual(missing(keys(fake.body), keys(real.body)), [], 'detail top-level');
@@ -1282,6 +1283,24 @@ test('[S3 REAL] name_taken (another brand carries the name) ⇒ the field error 
   await renameTo(P, 0, 'Brasas del Valle');
   assert.ok(P.text().includes('Ya hay un restaurante en Sherpa que se llama «Brasas del Valle». Elegí otro nombre.'));
   assert.equal(await nameOf(w, 'brand', 'pdv'), 'Pizzería Del Valle');
+});
+test('[G6B PARITY] (Codex #851-1) «Céntro» beside «Centro»: the REAL server and the fake both refuse name_taken (the server\'s nameKey); nothing stored', async () => {
+  const { w } = await worldThree();
+  const rid = (await w.call('adminGetBrand', { brand_id: 'pdv' })).body.branches.find((b) => b.lifecycle === 'draft').rid;
+  const R = await page({ srv: server(null, { real: w }) });
+  await R.signIn(); await R.open(); await settle(60); await openRenameOf(R, 1); await settle(60);
+  await renameDraftTo(R, 'Céntro');
+  assert.equal(R.n('adminRename').length, 1, 'premise: sent to the REAL writer');
+  assert.equal(await draftNameOf(w, rid), 'Col. Trejo', 'the REAL server refused: nothing stored');
+  const fsrv = server((seed) => { seed.brand({ id: 'bv', name: 'Brasas del Valle', branches: [{ rid: 'bv_c', name: 'Centro', lifecycle: 'draft' }] });
+    seed.brand({ id: 'pdv', name: 'Pizzería Del Valle', branches: [{ rid: 'pdv_c', name: 'Centro', lifecycle: 'staged' }, { rid: 'pdv_t', name: 'Col. Trejo', lifecycle: 'draft' }], owners: 1, managers: 1 }); });
+  const F = await page({ srv: fsrv });
+  await F.signIn(); await F.open(); await settle(60); await openRenameOf(F, 1); await settle(60);
+  await renameDraftTo(F, 'Céntro');
+  assert.equal(F.n('adminRename').length, 1, 'premise: sent to the fake');
+  assert.equal(fsrv.f.seed.brandOf('pdv').branches.find((b) => b.rid === 'pdv_t').name, 'Col. Trejo', '🔴 the fake refuses exactly as the server does');
+  const errOf = (P) => { const e = P.host().querySelector('.rn .fielderr, .rn [role="alert"], .rn .err'); return e ? e.textContent : null; };
+  assert.equal(errOf(F), errOf(R), 'the same field error in both worlds');
 });
 test('[S3 REAL] stale: another admin renamed the branch first ⇒ nothing written; the fresh name; the retry is a NEW op bound to the fresh version', async () => {
   const { w, c } = await worldThree();
@@ -1353,11 +1372,16 @@ test('[G6B REAL] a draft rename is never «publicando»: a draft is not in the p
 });
 test('[G6B REAL] audit_voided on a draft rename re-sends the SAME op_id and token; the retry lands once in the REAL store', async () => {
   const { w } = await worldThree();
-  const srv = server(null, { real: w }); srv.fault.adminRename = ['void'];
-  const P = await page({ srv });
+  const rid = (await w.call('adminGetBrand', { brand_id: 'pdv' })).body.branches.find((b) => b.lifecycle === 'draft').rid;
+  // Codex #851-2: the REAL audit sweep closes the attempt mid-write (5f REN-DRAFT-RACES' seam), so the REAL writer answers its own
+  // 503 audit_voided; the clock then moves past the sweep's window for the portal's automatic retry
+  let swept = null;
+  w.db.hooks[`restaurants/${rid}`] = async () => { delete w.db.hooks[`restaurants/${rid}`]; swept = await w.sweep(w.callNow + w.SWEEP_AFTER_MS); w.callNow += w.SWEEP_AFTER_MS + 1; };
+  const P = await page({ srv: server(null, { real: w }) });
   await P.signIn(); await P.open(); await settle(60); await openRenameOf(P, 1); await settle(60);
   await renameDraftTo(P, 'Trejo Norte');
   const calls = P.n('adminRename');
+  assert.deepEqual(swept, { finished: 1, pruned: 0 }, 'premise: the REAL sweep closed the first attempt (voided)');
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[1].body, calls[0].body, 'the same request again');
   assert.equal(await draftNameOf(w, calls[0].body.id), 'Trejo Norte');
@@ -1383,6 +1407,6 @@ test('[G6B REAL] a deferred brand rename stays «publicando» while the stored p
     assert.ok(!P.text().includes('Publicado'), '🔴 never «Publicado» from a behind projection\'s old time');
     assert.equal(await PUB.publishAfterCommit({ db: w.db, now: () => 1_800_000_000_900 }, 'pdv'), 'published', 'the REAL resync');
     T.held.shift()(); await settle(60);
-    assert.ok(P.text().includes('Publicado'), 'published: the mint status');
+    assert.ok(P.text().includes(`Publicado · ${dateText(1_800_000_000_900)}`), 'published: the mint status WITH the republish time (Codex #851-4)');
   } finally { T.restore(); }
 });
