@@ -601,6 +601,7 @@ function applyAddProductFacts(data) {
 //   publish_request      the owner's pending request (fresh / draft_changed), handed to pubreq.js for the banner + the badge.
 function applyPublishRequestFacts(data) {
   state.publishViaRequest = !!(data && data.publish_via_request === true);
+  state.requestSent = !!(data && data.publish_request_sent === true);   // G7a A1 line 3: absent (read failed) = unknown, never «sent»
   $('review').textContent = state.publishViaRequest ? 'Enviar al dueño para publicar' : 'Revisar y publicar';
   const request = data && data.publish_request && typeof data.publish_request === 'object' ? data.publish_request : null;
   document.dispatchEvent(new CustomEvent('portal:publish-request', { detail: { request } }));
@@ -849,8 +850,14 @@ const RENAME_NOTICE = {
 const RENAME_NOTICE_REQUEST = {
   others: 'Hay cambios sin publicar. Un cambio de nombre se publica solo: enviá esos cambios al dueño o descartalos primero.',
   renames: 'Hay un cambio de nombre esperando publicarse. Envialo al dueño o descartalo para seguir editando precios, fotos o agregando productos.',
+  // line 3 (owner 2026-12-13): the saved rename was SENT and nothing changed since — it is with the owner
+  sent: 'Tu cambio de nombre está con el dueño. Cuando lo publique o lo descarte, podés seguir editando precios, fotos o agregando productos.',
 };
-const renameNotice = (kind) => (state.publishViaRequest ? RENAME_NOTICE_REQUEST : RENAME_NOTICE)[kind];
+const renameNotice = (kind) => {
+  if (!state.publishViaRequest) return RENAME_NOTICE[kind];
+  const sent = kind === 'renames' && state.requestSent === true && !!state.draft && pendingRenames(state.draft).length === 0;   // a new local rename = a changed draft
+  return RENAME_NOTICE_REQUEST[sent ? 'sent' : kind];
+};
 const isDeclaredCategory = (id) => categoriesOf().some((c) => c && String(c.id) === String(id));
 const declaredName = (id) => { const c = categoriesOf().find((x) => x && String(x.id) === String(id)); return (c && typeof c.name === 'string') ? c.name : ''; };
 function renameStart(catId) {
@@ -4120,6 +4127,7 @@ async function sendToOwnerFlow() {
       const names = ch.filter((c) => c && c.surface === 'category' && c.field === 'name');
       state.savedRenames = names.map((c) => ({ id: String(c.key), from: c.old, to: c.new }));
       state.savedOther = ch.length > names.length || ['added', 'removed', 'renamed'].some((k) => Array.isArray(sent[k]) && sent[k].length > 0); }
+    state.requestSent = true;                  // G7a A1 line 3: THIS draft is now with the owner (the server's publish_request_sent on reload)
     commit(state.draft);                       // saved and sent: nothing of this snapshot is pending on THIS screen any more
     repaintFromDraft();
     document.dispatchEvent(new CustomEvent('portal:publish-request-sent'));   // pubreq.js: «Enviado al dueño para publicar»

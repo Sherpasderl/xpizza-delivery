@@ -235,3 +235,40 @@ test('G7a copy — the sending manager\'s bar note is «· el dueño confirma y 
     assert.ok(!t.includes('fiscal'), 'no fiscal words');
   }
 });
+
+// G7a A1 line 3 (OWNER-APPROVED 2026-12-13, «… o lo descarte»): the sending manager's rename is WITH the owner — the server's
+// publish_request_sent (5f #824: true only while a request for THIS draft is fresh; false before a send, after a change, a publish
+// or the age-out; OMITTED when its read fails = unknown, never claimed as sent)
+const MGR_SENT = 'Tu cambio de nombre está con el dueño. Cuando lo publique o lo descarte, podés seguir editando precios, fotos o agregando productos.';
+for (const [label, over, want] of [
+  ['true', { publish_request_sent: true }, MGR_SENT],
+  ['false', { publish_request_sent: false }, MGR_NOTE.renames],
+  ['absent (the read failed: unknown)', {}, MGR_NOTE.renames],
+]) {
+  test(`G7a line 3 — a saved section name, publish_request_sent ${label}: the manager reads ${want === MGR_SENT ? '«está con el dueño»' : '«Envialo al dueño»'}`, async () => {
+    const p = await page({ caps: MGR_CAPS, role: 'manager', menu: MENU({ source: HELD_SRC, publish_via_request: true, ...SAVED.renames, ...over }) });
+    assert.equal(heldNote(p.d), want);
+  });
+}
+test('G7a line 3 — the owner never reads it (a stray publish_request_sent is ignored without publish_via_request)', async () => {
+  const p = await page({ menu: MENU({ source: HELD_SRC, ...SAVED.renames, publish_request_sent: true }) });
+  assert.equal(heldNote(p.d), OWNER_NOTE.renames);
+});
+test('G7a line 3 — sending the rename in this session says «está con el dueño» at once (the server\'s own diff), before any reload', async () => {
+  const p = await page({ caps: MGR_CAPS, role: 'manager', menu: MENU({ source: HELD_SRC, publish_via_request: true, ...SAVED.renames, publish_request_sent: false }),
+    on: { editCatalog: () => okJson({ token: 'ET-3', updateTime: 'T2', source: HELD_SRC,
+      diff: { added: [], removed: [], renamed: [], changed: [{ surface: 'category', field: 'name', key: 'uno', old: 'Clásicas', new: 'Primera' }], largeChangeSet: [] } }) } });
+  assert.equal(heldNote(p.d), MGR_NOTE.renames, 'premise: saved, not sent');
+  p.d.getElementById('review').click(); await settle();
+  assert.equal(p.n('catalogRequestPublish').length, 1, 'premise: sent');
+  assert.equal(heldNote(p.d), MGR_SENT);
+});
+test('G7a line 3 — renaming again after the send changes the draft: back to «Envialo al dueño» (the owner side reads draft_changed)', async () => {
+  const p = await page({ caps: MGR_CAPS, role: 'manager', menu: MENU({ source: HELD_SRC, publish_via_request: true, ...SAVED.renames, publish_request_sent: true }) });
+  assert.equal(heldNote(p.d), MGR_SENT, 'premise: with the owner');
+  p.d.querySelector('#detail .secren').click(); await settle();
+  const input = p.d.querySelector('#detail .secin');
+  input.value = 'Otra'; input.dispatchEvent(new p.w.Event('input'));
+  [...p.d.querySelectorAll('#detail button')].find((b) => b.textContent.trim() === 'Guardar').click(); await settle();
+  assert.equal(heldNote(p.d), MGR_NOTE.renames);
+});
