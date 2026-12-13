@@ -2893,6 +2893,7 @@
   "xpizza-functions/tools/extras-baseline-audit.js",
   "xpizza-functions/tools/form-bundle-live-check.js",
   "xpizza-functions/tools/g6s1-module-inverse.js",
+  "xpizza-functions/tools/gcp-cost-p1a-inverse.js",
   "xpizza-functions/tools/generate-renderer-contract.js",
   "xpizza-functions/tools/identity-usable-check.js",
   "xpizza-functions/tools/keymode-module-inverse.js",
