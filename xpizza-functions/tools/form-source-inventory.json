@@ -109,6 +109,8 @@
     "xpizza-functions/catalog/add-product-io.test.js",
     "xpizza-functions/catalog/add-product.test.js",
     "xpizza-functions/catalog/avail-identity.test.js",
+    "xpizza-functions/catalog/brand-catalog-rekey.test.js",
+    "xpizza-functions/catalog/brand-catalog.test.js",
     "xpizza-functions/catalog/built-candidate.test.js",
     "xpizza-functions/catalog/catalog-context.test.js",
     "xpizza-functions/catalog/catalog-edit.test.js",
@@ -490,6 +492,7 @@
     "xpizza-functions/test/admin-writes.emulator.test.js",
     "xpizza-functions/test/availability-reset.emulator.test.js",
     "xpizza-functions/test/backfill-identities.emulator.test.js",
+    "xpizza-functions/test/brand-catalog.emulator.test.js",
     "xpizza-functions/test/brand-hub-assign.emulator.test.js",
     "xpizza-functions/test/c2a-addressing.emulator.test.js",
     "xpizza-functions/test/c2a-evidence.emulator.test.js",
@@ -737,6 +740,8 @@
     "xpizza-functions/catalog/add-product-groups.test.js",
     "xpizza-functions/catalog/add-product-io.test.js",
     "xpizza-functions/catalog/add-product.test.js",
+    "xpizza-functions/catalog/brand-catalog-rekey.test.js",
+    "xpizza-functions/catalog/brand-catalog.test.js",
     "xpizza-functions/catalog/built-candidate.test.js",
     "xpizza-functions/catalog/catalog-context.test.js",
     "xpizza-functions/catalog/catalog-edit.test.js",
@@ -1077,6 +1082,7 @@
     "xpizza-functions/test/admin-reads.emulator.test.js",
     "xpizza-functions/test/admin-writes.emulator.test.js",
     "xpizza-functions/test/backfill-identities.emulator.test.js",
+    "xpizza-functions/test/brand-catalog.emulator.test.js",
     "xpizza-functions/test/brand-hub-assign.emulator.test.js",
     "xpizza-functions/test/c2a-addressing.emulator.test.js",
     "xpizza-functions/test/c2a-evidence.emulator.test.js",
@@ -1369,6 +1375,8 @@
     "xpizza-functions/catalog/add-product-io.test.js",
     "xpizza-functions/catalog/add-product.test.js",
     "xpizza-functions/catalog/avail-identity.test.js",
+    "xpizza-functions/catalog/brand-catalog-rekey.test.js",
+    "xpizza-functions/catalog/brand-catalog.test.js",
     "xpizza-functions/catalog/built-candidate.test.js",
     "xpizza-functions/catalog/catalog-context.test.js",
     "xpizza-functions/catalog/catalog-edit.test.js",
@@ -1748,6 +1756,7 @@
     "xpizza-functions/test/admin-writes.emulator.test.js",
     "xpizza-functions/test/availability-reset.emulator.test.js",
     "xpizza-functions/test/backfill-identities.emulator.test.js",
+    "xpizza-functions/test/brand-catalog.emulator.test.js",
     "xpizza-functions/test/brand-hub-assign.emulator.test.js",
     "xpizza-functions/test/c2a-addressing.emulator.test.js",
     "xpizza-functions/test/c2a-evidence.emulator.test.js",
@@ -1990,6 +1999,8 @@
     "xpizza-functions/catalog/add-product-groups.test.js",
     "xpizza-functions/catalog/add-product-io.test.js",
     "xpizza-functions/catalog/add-product.test.js",
+    "xpizza-functions/catalog/brand-catalog-rekey.test.js",
+    "xpizza-functions/catalog/brand-catalog.test.js",
     "xpizza-functions/catalog/built-candidate.test.js",
     "xpizza-functions/catalog/catalog-context.test.js",
     "xpizza-functions/catalog/catalog-edit.test.js",
@@ -2335,6 +2346,7 @@
     "xpizza-functions/test/admin-writes.emulator.test.js",
     "xpizza-functions/test/availability-reset.emulator.test.js",
     "xpizza-functions/test/backfill-identities.emulator.test.js",
+    "xpizza-functions/test/brand-catalog.emulator.test.js",
     "xpizza-functions/test/brand-hub-assign.emulator.test.js",
     "xpizza-functions/test/c2a-addressing.emulator.test.js",
     "xpizza-functions/test/c2a-evidence.emulator.test.js",
@@ -3086,6 +3098,7 @@
   "xpizza-functions/admin/preview-messages.js",
   "xpizza-functions/admin/rename-writes.js",
   "xpizza-functions/catalog/add-product-io.js",
+  "xpizza-functions/catalog/brand-catalog.js",
   "xpizza-functions/catalog/candidate-validate.js",
   "xpizza-functions/catalog/catalog-context.js",
   "xpizza-functions/catalog/catalog-edit.js",
@@ -3724,10 +3737,12 @@
   "catalog/add-product-io.js",
   "catalog/add-product.js",
   "catalog/bound-reuse.js",
+  "catalog/brand-catalog.js",
   "catalog/bundle-compare.js",
   "catalog/candidate-validate.js",
   "catalog/canonical-binding.js",
   "catalog/capp-serialize.js",
+  "catalog/catalog-binding.js",
   "catalog/catalog-edit-auth.js",
   "catalog/catalog-edit.js",
   "catalog/catalog-firestore.js",
@@ -4433,6 +4448,10 @@
     "xpizza-functions/addproduct-b-wiring.guard.test.js"
    ]
   },
+  "catalog/brand-catalog.js": {
+   "pins": [],
+   "lifts": []
+  },
   "catalog/bundle-compare.js": {
    "pins": [],
    "lifts": []
@@ -4449,6 +4468,10 @@
    ]
   },
   "catalog/capp-serialize.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "catalog/catalog-binding.js": {
    "pins": [],
    "lifts": []
   },
@@ -10361,6 +10384,7 @@
   "portal/functions.js": {
    "pins": [],
    "lifts": [
+    "xpizza-functions/catalog/brand-catalog-rekey.test.js",
     "xpizza-functions/catalog/pricing-pair-lifecycle.test.js",
     "xpizza-functions/catalog/publish-request-consequences.test.js",
     "xpizza-functions/catalog/rollback-refs.test.js",

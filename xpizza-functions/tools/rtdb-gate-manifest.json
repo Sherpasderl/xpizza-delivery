@@ -1352,7 +1352,7 @@
    "access/kitchen-roster-core.js|runKitchenRoster"
   ],
   "access/legacy-readers.js|exists": [
-   "access/legacy-readers.js|authorizeCatalogEditLegacy > access/legacy-readers.js|exists"
+   "access/membership-admin-core.js|legacyCatalogGate > access/legacy-readers.js|authorizeCatalogEditLegacy > access/legacy-readers.js|exists"
   ],
   "access/legacy-readers.js|get": [
    "access/legacy-readers.js|get"
