@@ -5,7 +5,7 @@
 //
 // The feed-mode flags ∈ {full, shadow, bounded}, under G1: a missing, unreadable or unknown value ⇒ full.
 // [#743 P2-7] the two sweeps own SEPARATE flags: P1a (sweepPendingOrders, heal/offer) reads config/sweep_feed_mode;
-// P1b (sweepStuckOrders, stuck/reject) reads config/stuck_feed_mode. readFeedMode selects BY SCOPE — the old single-flag
+// P1b (the stuck/reject sweep) reads config/stuck_feed_mode. readFeedMode selects BY SCOPE — the old single-flag
 // read drove both sweeps off sweep_feed_mode, so flipping P1b to shadow/bounded silently never took effect.
 const FEED_MODE_PATH = 'config/sweep_feed_mode';   // P1a (kept for back-compat / the flag-policy guard)
 const FEED_MODE_PATHS = Object.freeze({ p1a: 'config/sweep_feed_mode', p1b: 'config/stuck_feed_mode' });
