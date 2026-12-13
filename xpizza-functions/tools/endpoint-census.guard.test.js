@@ -173,7 +173,8 @@ const D = {
   [F('publish-menus.mjs')]: 'prod-script', [F('seed-kitchen-staff.mjs')]: 'prod-script', [F('seed_identity.js')]: 'prod-script',
   [F('scripts/backfill-driver-push.js')]: 'prod-script', [F('scripts/backfill-driver-accounts.js')]: 'prod-script', [F('scripts/set-driver-enforcement-mode.js')]: 'prod-script', [F('scripts/test-ingest.js')]: 'prod-script', [F('ready-time-quality-run.js')]: 'prod-script',
   // GCP-COST SIMPLIFY §S3 — the owner's one-time P1a bounded-read parity PROOF (read-only); driven below (--dry-run, no signal ⇒ refuse before any client)
-  [F('tools/p1a-equivalence.js')]: 'prod-read-only: owner one-time P1a parity PROOF — --live opens a NAMED Admin app via applicationDefault at the PINNED project (resolvedProject() other than xpizza-delivery ⇒ refuse wrong_project before the SDK) + the pinned RTDB_ORIGIN, and reads /orders + /tasks READ-ONLY BY CONSTRUCTION through the roDb facade (every mutator throws at property access; --self-test proves it); --dry-run refuses unless FIREBASE_DATABASE_EMULATOR_HOST is set (driven below); no deploy, no write; firebase-admin is lazy, the pure core + facade-refusal driven by tools/p1a-equivalence.test.js',
+  [F('tools/p1a-equivalence.js')]: 'prod-read-only: owner one-time P1a parity PROOF — --live opens a NAMED Admin app via applicationDefault at the PINNED project (resolvedProject() other than xpizza-delivery ⇒ refuse wrong_project before the SDK) + the pinned RTDB_ORIGIN, and reads /orders + /tasks READ-ONLY BY CONSTRUCTION through the roDb facade (every mutator throws at property access; --self-test proves it); --dry-run refuses unless FIREBASE_DATABASE_EMULATOR_HOST is set, and --live REFUSES when that var IS set (an emulator override would redirect the pinned prod URL — Codex #827 P2-4) — both driven below; no deploy, no write; firebase-admin is lazy, the pure core + facade-refusal driven by tools/p1a-equivalence.test.js',
+  [F('tools/p1a-equivalence.test.js')]: 'lib: GCP-COST §S3 P1a parity-proof unit test — its CLI cells SPAWN tools/p1a-equivalence.js with GOOGLE_CLOUD_PROJECT / FIREBASE_DATABASE_EMULATOR_HOST set to prove the CLI refuses a wrong project, a no-signal --dry-run, and an emulator-override --live (Codex #827 P2-4) BEFORE any client; the test itself opens no client (the replay facade + an in-memory fixture only; firebase-admin is never loaded in-process)',
   // deployed / library code (not executables on their own)
   [F('lib/admin.js')]: 'lib: the deployed Admin app — validator in its emulator branch (emulator-endpoint.test cells 1-8)',
   [F('driver-accounts-backfill.lib.js')]: 'lib: PURE backfill data + record builder + authRtdbCoherent(emuMode, authEmuHostSet) predicate — no client; FIREBASE_AUTH_EMULATOR_HOST appears only in a comment (codex r1 P1-6)',
@@ -349,6 +350,14 @@ const FOREIGN = { FIRESTORE_EMULATOR_HOST: 'evil.example:8080', FIREBASE_DATABAS
       assert.ok(x.r.status === 2 && x.r.signal === null, `🔴 p1a-equivalence --dry-run (no emulator signal) did not exit 2\n${(x.r.stdout + x.r.stderr).slice(-500)}`);
       assert.match(x.r.stderr || '', /emulator_host_unset/, '🔴 p1a-equivalence --dry-run did not name the fixed refusal reason');
       assert.deepStrictEqual([x.connects, x.spawns], [[], []], `🔴 p1a-equivalence --dry-run contacted or launched something before refusing: ${x.connects.join(',')} / ${x.spawns.join(',')}`);
+      // GCP-COST §S3 / Codex #827 P2-4 — --live must REFUSE an emulator override (the SDK would redirect the pinned prod
+      // RTDB URL to FIREBASE_DATABASE_EMULATOR_HOST, certifying emulator data as production). Even with the project pin
+      // satisfied (GOOGLE_CLOUD_PROJECT=xpizza-delivery), the refusal fires BEFORE any client: exit 2, fixed reason, zero connects/spawns.
+      const y = observe([rel(F('tools/p1a-equivalence.js')), '--live'], { FIREBASE_DATABASE_EMULATOR_HOST: lo(P.database), GOOGLE_CLOUD_PROJECT: 'xpizza-delivery' });
+      assert.ok(y.r.status === 2 && y.r.signal === null, `🔴 p1a-equivalence --live under an emulator override did not exit 2\n${(y.r.stdout + y.r.stderr).slice(-500)}`);
+      assert.match(y.r.stderr || '', /emulator_override/, '🔴 p1a-equivalence --live did not name the emulator_override refusal reason');
+      assert.ok(!/"mode"\s*:\s*"live"/.test(y.r.stdout || ''), '🔴 p1a-equivalence --live emitted a live report under an emulator override (certified emulator as prod)');
+      assert.deepStrictEqual([y.connects, y.spawns], [[], []], `🔴 p1a-equivalence --live contacted or launched something before refusing the emulator override: ${y.connects.join(',')} / ${y.spawns.join(',')}`);
     }
     // per-product extras gate 0 (codex r1 P1-1): the live export pairs a source with the PRODUCTION public menu — a coherent
     // emulator env would pair emulator data with production, so it is production-only too

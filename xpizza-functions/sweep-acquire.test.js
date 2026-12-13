@@ -11,10 +11,34 @@
 // cannot move both sides. (P1a-only: no foreign-oid hydration — the feed is complete for the sweep.)
 const assert = require('assert');
 const { roDb } = require('./sweep-ro-facade');
-const { acquireFeed } = require('./sweep-acquire');
+const { acquireFeed, rtdbKeyOrder } = require('./sweep-acquire');
 
 let n = 0;
 const ok = (m) => { n++; console.log(`  ✓ ${n} ${m}`); };
+
+// SDK-KEY-ORDER [#827 P1-1] — rtdbKeyOrder is a FAITHFUL replication of the Firebase SDK's name comparator
+// (@firebase/database nameCompare + tryParseInt; INTEGER_REGEXP_ = /^-?(0*)\d{1,10}$/, LEADING ZEROS ALLOWED):
+// a key that parses to a 32-bit integer sorts FIRST, numerically ascending, ties broken shorter-key-first
+// ('2' < '02' < '002'); every other key follows, lexicographically. The prior implementation excluded
+// leading-zero keys from the integer class (so '02','010' were sorted as strings → '010' before '02'), which
+// is NOT how the installed SDK enumerates them — a bounded view would then visit orders in a different order
+// than the full read (wrong driver gets the offer). Expected order below is the SDK ground truth; the real
+// installed SDK is pinned end-to-end by the emulator suite (writes these keys, reads forEach). Written LITERALLY.
+{
+  const keys = ['010', '02', '002', '2', '5', '-3', 'a', 'z', '9999999999', '-Mk0'];
+  // int keys (regex + in 32-bit range): -3; then value 2 ties by length 2 < 02 < 002; then 5; then 010 (=10).
+  // '9999999999' (> INT_MAX) and '-Mk0' (push-id-like) are NOT integer keys ⇒ string class, lexicographic.
+  assert.deepStrictEqual(
+    rtdbKeyOrder(keys),
+    ['-3', '2', '02', '002', '5', '010', '-Mk0', '9999999999', 'a', 'z'],
+    'rtdbKeyOrder matches the SDK: int keys (leading-zeros included) numeric+length-tiebreak first, then strings lexicographically',
+  );
+  // determinism: the same multiset in any input order yields the same enumeration.
+  assert.deepStrictEqual(rtdbKeyOrder([...keys].reverse()), rtdbKeyOrder(keys), 'order-independent (sort is total)');
+  // the exact leading-zero pair Codex flagged: the SDK enumerates 02 (=2) before 010 (=10), NOT lexicographically.
+  assert.deepStrictEqual(rtdbKeyOrder(['010', '02']), ['02', '010'], 'the SDK enumerates 02,010 (numeric), not 010,02 (lexicographic)');
+  ok('SDK-KEY-ORDER [#827 P1-1]: rtdbKeyOrder replicates the Firebase name comparator (leading-zero int keys, length tie-break, ints-before-strings)');
+}
 
 // A terminal set with a gap, so Q0 / Q1 / Q2 are all non-empty and distinct.
 //   sorted(T) = ['cancelled', 'completed', 'delivered']

@@ -12,20 +12,40 @@ const { feedRanges, applyRange, readFeedMode } = require('./sweep-feed');
 const { roDb } = require('./sweep-ro-facade');
 
 // [#807-6] rtdbKeyOrder is DEFINED here (relocated from the removed sweep-shadow.js apparatus) so the bounded-read core
-// is self-contained and depends on no deleted module. It is RTDB key visiting order: 32-bit-integer-like keys first,
-// numerically ascending (canonical int form only — no leading zeros, in range), then the remaining keys
-// lexicographically. This is the order a full /orders read enumerates, so the bounded view is presented in the same order.
+// is self-contained and depends on no deleted module. It is RTDB key visiting order, a FAITHFUL replication of the
+// Firebase SDK's name comparator (@firebase/database nameCompare + tryParseInt). This is the order a full /orders read
+// enumerates, so the bounded view is presented in the SAME order (#807-4). Pinned to the SDK ground truth by
+// sweep-acquire.test.js (SDK-KEY-ORDER, algorithmic) and the emulator suite (real forEach, end-to-end).
+//
+// [#827 P1-1] The SDK's integer-key regex is /^-?(0*)\d{1,10}$/ — it ADMITS leading zeros, so '02' (=2) and '010' (=10)
+// are BOTH integer keys and enumerate numerically (02 before 010), NOT lexicographically. The prior implementation's
+// `String(parseInt(k)) === k` test excluded every leading-zero key from the integer class, so the bounded view visited
+// such orders in a different order than the full read — a wrong-driver-gets-the-offer divergence (Codex #827 P1-1).
 const INT_MIN = -2147483648;
 const INT_MAX = 2147483647;
-function isIntKey(k) {
-  if (!/^-?\d+$/.test(k)) return false;
-  const n = parseInt(k, 10);
-  return String(n) === k && n >= INT_MIN && n <= INT_MAX;
+const INTEGER_KEY = /^-?(0*)\d{1,10}$/;   // EXACTLY the SDK's INTEGER_REGEXP_ (leading zeros allowed; ≤ 10 digits after)
+// tryParseIntKey: the integer VALUE of a key when it is a 32-bit-integer key (SDK semantics), else null.
+function tryParseIntKey(k) {
+  if (!INTEGER_KEY.test(k)) return null;
+  const n = Number(k);
+  return (n >= INT_MIN && n <= INT_MAX) ? n : null;   // out-of-range (e.g. '9999999999') ⇒ a string key, as in the SDK
+}
+// nameCompare: the SDK's child-name order — integer keys first (numeric ascending; equal values broken shorter-first,
+// so '2' < '02' < '002'), then non-integer keys lexicographically. The SDK's MIN_NAME/MAX_NAME sentinels are internal
+// query markers, never present as real data keys, so they are intentionally omitted here.
+function nameCompare(a, b) {
+  if (a === b) return 0;
+  const ai = tryParseIntKey(a);
+  const bi = tryParseIntKey(b);
+  if (ai !== null) {
+    if (bi !== null) return (ai - bi === 0) ? (a.length - b.length) : (ai - bi);
+    return -1;   // an integer key sorts before any string key
+  }
+  if (bi !== null) return 1;
+  return a < b ? -1 : 1;   // both string keys: lexicographic
 }
 function rtdbKeyOrder(keys) {
-  const ints = keys.filter(isIntKey).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
-  const strs = keys.filter((k) => !isIntKey(k)).sort();
-  return [...ints, ...strs];
+  return keys.slice().sort(nameCompare);   // total order ⇒ enumeration is input-order-independent
 }
 
 const STATUS_INDEX = 'status';

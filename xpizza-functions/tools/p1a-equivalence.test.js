@@ -64,20 +64,22 @@ function selectableTasks(oid) {
     ok('P1A-EQ-IDENTICAL: full vs bounded P1a selection identical over a realistic mix');
   }
 
-  // P1A-EQ-ORDER — the selection is compared as an ORDERED list in baseline rtdbKeyOrder (the full read's visiting
-  // order), not a sorted-id hash. z9 is acquired in a range before a1, but both sides enumerate rtdbKeyOrder [a1,z9].
+  // P1A-EQ-ORDER — the selection is compared as an ORDERED list, not a sorted-id hash. The full read enumerates a1
+  // before z9 (its .val() order, modelled by the fixture's insertion order, = how a real read visits these keys). The
+  // ranges acquire them in the OTHER order [z9,a1], but acquireFeed re-emits the bounded view in rtdbKeyOrder [a1,z9] —
+  // matching the full read's enumeration — so an ordered comparison passes (#807-4). A sorted-id hash could not show this.
   {
     const orders = {
-      z9: { order_id: 'z9', status: 'new', created_at: OLD },
       a1: { order_id: 'a1', status: 'new', created_at: OLD },
+      z9: { order_id: 'z9', status: 'new', created_at: OLD },
     };
     const tasks = Object.assign({}, selectableTasks('z9'), selectableTasks('a1'));
-    const rangeSnaps = [ {}, {}, {}, { z9: orders.z9, a1: orders.a1 } ];   // both in Q3, range order [z9,a1]
+    const rangeSnaps = [ {}, {}, {}, { z9: orders.z9, a1: orders.a1 } ];   // both in Q3, acquired in range order [z9,a1]
     const r = await compareP1aSelection({ orders, rangeSnaps, tasks, now: NOW, opts: {} });
     assert.strictEqual(r.ok, true);
-    assert.deepStrictEqual(r.selectionFull, ['a1', 'z9'], 'enumerated in baseline rtdbKeyOrder');
-    assert.deepStrictEqual(r.selectionBounded, ['a1', 'z9'], 'bounded matches the baseline order, not range order [z9,a1]');
-    ok('P1A-EQ-ORDER: the proof compares an ordered list in baseline rtdbKeyOrder (#807-4)');
+    assert.deepStrictEqual(r.selectionFull, ['a1', 'z9'], 'the full read enumerates a1 before z9 (its own Object.keys order)');
+    assert.deepStrictEqual(r.selectionBounded, ['a1', 'z9'], 'the bounded view re-emits rtdbKeyOrder [a1,z9], not the range order [z9,a1]');
+    ok('P1A-EQ-ORDER: the proof compares an ordered list; the bounded re-ordering matches the full read\'s enumeration (#807-4)');
   }
 
   // P1A-EQ-DEGRADED-FAILS — a captured range GET that FAILED ⇒ acquireFeed takes its G3 full-read fallback
@@ -109,14 +111,58 @@ function selectableTasks(oid) {
     ok('P1A-EQ-MISMATCH-DETECTED: a real full-vs-bounded selection divergence fails the proof');
   }
 
+  // P1A-EQ-BASELINE-IS-SNAPSHOT [#827 P1-1] — the FULL side's order is the full map's OWN enumeration (Object.keys —
+  // exactly what the live body iterates), NOT a re-derivation with rtdbKeyOrder. If the tool re-sorted the baseline
+  // with the same sorter the bounded side uses, a bug in that sorter would hide in BOTH sides and the proof would pass
+  // vacuously (Codex #827 P1-1). Here the full map enumerates [z9, a1] (its insertion/.val() order — e.g. a read whose
+  // order rtdbKeyOrder would get wrong), while the bounded view is rtdbKeyOrder [a1, z9]; the baseline must follow the
+  // map, so the proof DETECTS the divergence instead of hiding it.
+  {
+    const orders = {
+      z9: { order_id: 'z9', status: 'new', created_at: OLD },
+      a1: { order_id: 'a1', status: 'new', created_at: OLD },
+    };
+    const tasks = Object.assign({}, selectableTasks('z9'), selectableTasks('a1'));
+    const rangeSnaps = [ {}, {}, {}, { z9: orders.z9, a1: orders.a1 } ];
+    const r = await compareP1aSelection({ orders, rangeSnaps, tasks, now: NOW, opts: {} });
+    assert.deepStrictEqual(r.selectionFull, ['z9', 'a1'], 'the FULL selection follows the map\'s own enumeration (Object.keys), not rtdbKeyOrder');
+    assert.deepStrictEqual(r.selectionBounded, ['a1', 'z9'], 'the bounded view is rtdbKeyOrder, as acquireFeed re-emits it');
+    assert.strictEqual(r.ok, false, 'a divergence between the full read\'s enumeration and the bounded order is CAUGHT (not hidden by a shared sorter)');
+    assert.strictEqual(r.reason, 'selection_mismatch');
+    ok('P1A-EQ-BASELINE-IS-SNAPSHOT [#827 P1-1]: the full baseline is the map\'s own enumeration, so a shared-sorter bug cannot pass vacuously');
+  }
+
+  // P1A-EQ-HEAL-PARITY [#827 P2-3] — the proof must compare the ALWAYS-ON HEAL pass too, not only OFFER. An 'assigned'
+  // order (non-terminal, so NOT excluded as terminal; NOT auto-assignable, so OFFER never selects it) carries a persisted
+  // healable strand (delivery on a driver, pickup null, marker older than staleMs ⇒ 'heal'). If the bounded feed OMITS
+  // that order, OFFER is empty on BOTH sides (the old proof passed vacuously), yet the full read would HEAL it and the
+  // bounded read never sees it — a real behavioral divergence. The proof must catch it (reason heal_mismatch).
+  {
+    const orders = { o_strand: { order_id: 'o_strand', status: 'assigned', created_at: OLD } };   // Q0, non-terminal, not auto-assignable
+    const tasks = {
+      o_strand_pickup:   { status: 'assigned', assigned_driver_id: null, order_id: 'o_strand' },                      // pickup unassigned
+      o_strand_delivery: { status: 'assigned', assigned_driver_id: 'D1', half_claim_since: NOW - 200_000, order_id: 'o_strand' },  // strand, marker > staleMs(120s) ⇒ heal
+    };
+    const rangeSnaps = [ {}, {}, {}, {} ];   // the bounded feed WRONGLY omits o_strand (ranges returned empty, no fallback)
+    const r = await compareP1aSelection({ orders, rangeSnaps, tasks, now: NOW, opts: { sweepIntervalMs: 60_000 } });
+    assert.strictEqual(r.degraded, false, 'ranges succeeded (empty) — not a fallback');
+    assert.deepStrictEqual(r.selectionFull, [], 'OFFER selects nothing on the full side (assigned ⇒ not auto-assignable)');
+    assert.deepStrictEqual(r.selectionBounded, [], 'OFFER selects nothing on the bounded side either — OFFER alone would pass vacuously');
+    assert.deepStrictEqual(r.healFull, ['o_strand:heal'], 'the full read would HEAL the stranded order');
+    assert.deepStrictEqual(r.healBounded, [], 'the bounded feed omitted it ⇒ no heal — a real divergence');
+    assert.strictEqual(r.ok, false, 'the proof fails on a HEAL divergence even when OFFER matches');
+    assert.strictEqual(r.reason, 'heal_mismatch');
+    ok('P1A-EQ-HEAL-PARITY [#827 P2-3]: the proof compares the always-on HEAL pass; an omitted healable order fails it even when OFFER matches');
+  }
+
   // P1A-EQ-REDACT — the printed report carries ONLY counts, bytes and the two hashes; NEVER a value or an order id
   // (the owner compares the hashes). redact() must strip the selection id arrays.
   {
     const orders = { o_new: { order_id: 'o_new', status: 'new', created_at: OLD } };
     const r = await compareP1aSelection({ orders, rangeSnaps: [ {}, {}, {}, { o_new: orders.o_new } ], tasks: selectableTasks('o_new'), now: NOW, opts: {} });
     const red = redact(r);
-    assert.ok(!('selectionFull' in red) && !('selectionBounded' in red), 'no order ids in the printed report');
-    for (const k of ['ok', 'reason', 'degraded', 'counts', 'bytes', 'hashFull', 'hashBounded']) assert.ok(k in red, `report carries ${k}`);
+    for (const leak of ['selectionFull', 'selectionBounded', 'healFull', 'healBounded']) assert.ok(!(leak in red), `no order ids in the printed report (${leak})`);
+    for (const k of ['ok', 'reason', 'degraded', 'counts', 'bytes', 'hashFull', 'hashBounded', 'hashHealFull', 'hashHealBounded']) assert.ok(k in red, `report carries ${k}`);
     // bytes is the full-vs-bounded read-size measure (the real savings figure over prod-scale data, where the feed
     // excludes the many terminal orders; on this 1-order fixture the per-range overhead dominates, so no inequality
     // is asserted here — only the shape).
@@ -158,6 +204,26 @@ function selectableTasks(oid) {
     assert.strictEqual(JSON.parse(wrong.stderr).reason, 'wrong_project');
     assert.ok(!/some-other-project/.test(wrong.stderr), 'the rejected project value is never echoed back');
     ok('P1A-EQ-CLI-GUARD: usage exit 2; --live hard-pins to xpizza-delivery, refuses else without echo');
+  }
+
+  // P1A-EQ-LIVE-EMULATOR-REFUSED [#827 P2-4] — the installed SDK overrides the pinned production RTDB URL whenever
+  // FIREBASE_DATABASE_EMULATOR_HOST is set, so --live would otherwise certify an EMULATOR as production (mode:"live",
+  // ok:true, matching hashes, no prod read). --live must REFUSE that override BEFORE constructing the client — exit 2,
+  // the fixed reason emulator_override, even with the project correctly pinned to xpizza-delivery.
+  {
+    const { spawnSync } = require('child_process');
+    const path = require('path');
+    const cli = path.join(__dirname, 'p1a-equivalence.js');
+    const env = Object.assign({}, process.env, {
+      GOOGLE_CLOUD_PROJECT: 'xpizza-delivery',            // the project pin is satisfied — the refusal must be the EMULATOR override
+      FIREBASE_DATABASE_EMULATOR_HOST: '127.0.0.1:9000',  // an emulator override the SDK would honor, redirecting the pinned URL
+    });
+    const r = spawnSync(process.execPath, [cli, '--live'], { encoding: 'utf8', env, timeout: 20000 });
+    assert.strictEqual(r.status, 2, '--live refuses when an emulator override is present, exit 2');
+    assert.strictEqual(JSON.parse(r.stderr).reason, 'emulator_override', 'the fixed refusal reason names the emulator override');
+    assert.ok(!/"mode"\s*:\s*"live"/.test(r.stdout), '--live never emitted a live report (refused before building the client)');
+    assert.ok(!/127\.0\.0\.1:9000/.test(r.stderr), 'the override value is not echoed back');
+    ok('P1A-EQ-LIVE-EMULATOR-REFUSED [#827 P2-4]: --live refuses FIREBASE_DATABASE_EMULATOR_HOST before the client, never certifies emulator data as prod');
   }
 
   console.log(`\np1a-equivalence: ${n} cells passed.`);
