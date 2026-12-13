@@ -1086,4 +1086,6 @@ function peelB5(file, src) {
   }
   return out;
 }
-module.exports = { BASE, HUNKS, FILES, peelB5 };
+// the layers NEWER than this one, peeled off a raw read: what the file looked like when this layer was generated (its own guard counts its hunks there)
+const peelNewer = (file, src) => require('./g7a-module-inverse').peelG7a(file, src);
+module.exports = { BASE, HUNKS, FILES, peelB5, peelNewer };

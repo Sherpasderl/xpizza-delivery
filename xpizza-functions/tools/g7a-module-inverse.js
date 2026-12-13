@@ -395,6 +395,7 @@ const HUNKS = Object.freeze([
 ].map((h) => Object.freeze(h)));
 const FILES = Object.freeze(["access/membership-admin-core.js","access/membership.js","access/team-core.js","catalog/catalog-edit-auth.js","catalog/edit-catalog-handler.js","catalog/portal-reads.js","catalog/pricing-meta.js","catalog/publish-edited-handler.js","catalog/publish-request.js","catalog/reset-draft.js","merchant/_fake-db.js","photos/errors.js","photos/functions.js","portal/ops-core.js","test/p2a-closures.js","tools/rtdb-gate-manifest.json"]);
 function peelG7a(file, src) {
+  src = require('./b12-module-inverse').peelB12(file, src);   // B12: the newest layer, peeled FIRST (tools/b12-inverse.guard.test.js)
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);
   const counts = mine.map((h) => src.split(h.now).length - 1);
