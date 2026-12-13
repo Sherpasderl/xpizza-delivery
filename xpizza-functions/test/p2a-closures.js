@@ -22,6 +22,7 @@ const EXPECTED = {
     'brands/brand-projection.js',
     'brands/brand-store.js',
     'catalog/canonical-json.js',
+    'catalog/catalog-binding.js',   // G7a A1: the pure catalog binding (no require, no I/O), via access/membership.js
     'catalog/catalog-firestore.js',
     'catalog/catalog-integrity.js',
     'catalog/catalog-menu.js',
@@ -95,6 +96,7 @@ const EXPECTED = {
     'brands/brand-projection.js',
     'brands/brand-store.js',
     'catalog/canonical-json.js',
+    'catalog/catalog-binding.js',   // G7a A1: the pure catalog binding (no require, no I/O), via access/membership.js
     'catalog/catalog-firestore.js',
     'catalog/catalog-integrity.js',
     'catalog/catalog-menu.js',
@@ -169,6 +171,7 @@ const EXPECTED = {
     'catalog/add-product.js',
     'catalog/candidate-validate.js',
     'catalog/canonical-json.js',
+    'catalog/catalog-binding.js',   // G7a A1: the pure catalog binding (no require, no I/O), via access/membership.js
     'catalog/catalog-edit.js',
     'catalog/catalog-firestore.js',
     'catalog/catalog-integrity.js',
@@ -278,6 +281,7 @@ const EXPECTED = {
     'catalog/add-product.js',
     'catalog/candidate-validate.js',
     'catalog/canonical-json.js',
+    'catalog/catalog-binding.js',   // G7a A1: the pure catalog binding (no require, no I/O), via access/membership.js
     'catalog/catalog-edit-auth.js',
     'catalog/catalog-edit.js',
     'catalog/catalog-firestore.js',

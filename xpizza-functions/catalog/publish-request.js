@@ -18,6 +18,7 @@ const { buildSourceCandidate } = require('./candidate-validate');
 const { verifyEditToken, sha256 } = require('./catalog-edit');
 const { activePointerRef, readPointerSnap, getActivePointer } = require('./catalog-firestore');
 const { resolveAccess, refuseContext, can } = require('../access/membership');
+const { catalogOf } = require('./catalog-binding');
 
 const MAX_AGE_MS = 14 * 24 * 3600 * 1000;   // an older request is ignored (never shown)
 const requestRefOf = (fs, rid) => fs.collection('restaurants').doc(rid).collection('meta').doc('publish_request');
@@ -37,15 +38,19 @@ function canRequestPublish(a, _rid) {
 async function requestPublishCore(deps, ctx, body) {
   const { fs, db, now = () => Date.now(), readActiveBuilt, readDraft, photos = null } = deps;
   const refused = refuseContext(ctx); if (refused) return reply(403, { error: 'forbidden' });
-  const rid = body && body.restaurantId;
+  const loc = body && body.restaurantId;
   const token = body && body.token;
-  if (typeof rid !== 'string' || !rid) return reply(400, { error: 'bad_request' });
+  if (typeof loc !== 'string' || !loc) return reply(400, { error: 'bad_request' });
   if (typeof token !== 'string' || !token) return reply(400, { error: 'bad_request', detail: 'token is required' });
   let a;
-  try { a = await resolveAccess({ db }, ctx, rid); } catch (_) { return reply(503, { error: 'unavailable' }); }
+  try { a = await resolveAccess({ db }, ctx, loc); } catch (_) { return reply(503, { error: 'unavailable' }); }
   if (!a || !a.ok) return a && a.code === 'unavailable' ? reply(503, { error: 'unavailable' }) : reply(403, { error: 'forbidden' });
   if (can(a, 'catalog.publish')) return reply(409, { error: 'not_applicable', detail: 'the owner publishes directly' });
-  if (!canRequestPublish(a, rid)) return reply(403, { error: 'forbidden' });
+  if (!canRequestPublish(a, loc)) return reply(403, { error: 'forbidden' });
+  // G7a A1 (plan r1 §6): authorized at the LOCATION `loc`; the draft, the live version, the token's identity and the request
+  // slot are at the CATALOG id from that same result — so a request sent through one branch is the request the owner reads
+  // through any other (a founder: the same string).
+  let rid; try { rid = catalogOf(a, loc).id; } catch (_) { return reply(503, { error: 'unavailable' }); }
 
   // the SAME freshness check publishEditedCore runs (token bound to base active version + draft revision + hash + diff)
   let live, baseActiveVersionId, draft, sourceUpdateTime, liveExtraRecords;

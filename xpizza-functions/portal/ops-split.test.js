@@ -82,6 +82,7 @@ const EXPECTED = [
   'restaurant-config.js', 'pickup-label.js',
   'merchant/merchant-control.js', 'tools/order-control-core.js', 'order-control-state.js', 'scheduled-orders.js', 'avail-key.js', 'availability-reset.js',
   'catalog/catalog-firestore.js', 'catalog/catalog-menu.js', 'catalog/catalog-transform.js', 'catalog/catalog-integrity.js', 'catalog/content-hash.js', 'catalog/canonical-json.js',
+  'catalog/catalog-binding.js',   // G7a A1: the pure catalog binding (no require, no I/O), via access/membership.js
   'catalog/form-menu-source.js', 'catalog/menu-structure-rows.js', 'tools/migrations/2026-10-26-menu-structure.json',   // plan 4 GATED (G1): the reviewed rows + their data file (pure / data)
   'catalog/redeem-source.js', 'catalog/exposure-source.js', 'catalog/extras-exposure.js', 'catalog/extras-projection.js', 'catalog/exposure-transitions.js', 'catalog/extras-eligibility.js',   /* S2-core: the build's consumer projection + the writer's effectiveGroups / group order (pure) */ 'menu-pricing.js', 'price-valid.js', 'rewards-redeem-config.js',
   /* ORCHESTRATION O1b T8: E1+'s additive read model (readiness via the O1a writers' own facts + planner) */

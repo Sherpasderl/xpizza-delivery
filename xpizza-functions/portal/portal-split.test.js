@@ -48,7 +48,9 @@ const PORTAL_GRAPH_LOCAL = [
   'brands/brand-model.js',                  // F1 brandIdOf / validateBrand / checkMembership, via access/membership.js — pure
   'catalog/add-product-io.js',              // 1D add-product A: the profile key mode, high-water mark, registry key reads, KDS sync
   'catalog/add-product.js',                 // 1D add-product A: the pure allocation + structural comparison (editCatalog / publishEdited)
-  'catalog/candidate-validate.js', 'catalog/canonical-json.js', 'catalog/catalog-edit-auth.js', 'catalog/catalog-edit.js',
+  'catalog/candidate-validate.js', 'catalog/canonical-json.js',
+  'catalog/catalog-binding.js',             // G7a A1: the pure catalog binding (no require, no I/O), via access/membership.js
+  'catalog/catalog-edit-auth.js', 'catalog/catalog-edit.js',
   'catalog/catalog-firestore.js', 'catalog/catalog-integrity.js', 'catalog/catalog-menu.js', 'catalog/catalog-publish.js',
   'catalog/catalog-transform.js', 'catalog/content-hash.js', 'catalog/display-safety.js',
   'catalog/draft-assess.js',                // 1D add-product A: getEditableCatalog's draft_unpublishable assessment (pure)

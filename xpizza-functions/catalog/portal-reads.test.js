@@ -530,9 +530,9 @@ const TWO = {
     const M = require('../access/membership');
     const who = (f, state = 'member', role = 'manager') => async () => ({ ok: true, uid: 'u1', role, actor: 'u@m.hn', caps: [...new Set([...M.capsFor(f, state), 'catalog.read_editor'])] });
     const run = async (authorize, rid = 'x_pizza') => {
+      // every MEMBERSHIP read is counted: the read resolves nobody a second time (it has no resolver dependency any more)
       let calls = 0;
-      const r = await getEditableCatalogCore({ db: {}, fsdb: NO_STAMP, authorize, readActiveVersionId: async () => 'v-9', ...mkFs(realSource(rid)),
-        _resolveAccess: async () => { calls += 1; throw new Error('a second resolve'); } }, { ...gq, query: { restaurantId: rid } });
+      const r = await getEditableCatalogCore({ db: { ref: (p) => { if (/^(brand_members|brands|dispatchers|member_of)\b|\/(kitchen_staff|identity\/brand_id)\b/.test(String(p))) calls += 1; throw new Error('no rtdb in this cell'); } }, fsdb: NO_STAMP, authorize, readActiveVersionId: async () => 'v-9', ...mkFs(realSource(rid)) }, { ...gq, query: { restaurantId: rid } });
       assert.strictEqual(r.status, 200, `premise — the editor loads at ${rid}: ${JSON.stringify(r.body).slice(0, 200)}`);
       return { v: r.body.publish_via_request, calls };
     };

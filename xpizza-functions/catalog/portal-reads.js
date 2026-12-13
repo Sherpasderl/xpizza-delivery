@@ -29,7 +29,8 @@ const { usesPlatformFactura } = require('../factura/eligibility');   // 2b-2b: t
 // would make every save fail the CAS — the exact bug the emulator e2e caught one layer down.
 const { encodeUpdateTime } = require('./edit-catalog-handler');
 
-const { can, myLocations, resolveAccess } = require('../access/membership');   // PLAN-portal-membership r3 §3.2 — the ONE capability table
+const { catalogOf } = require('./catalog-binding');   // G7a A1: the id this request reads at
+const { can, myLocations } = require('../access/membership');   // PLAN-portal-membership r3 §3.2 — the ONE capability table
 const reply = (status, body) => ({ status, body });
 
 // The display name only.
@@ -102,16 +103,20 @@ async function getMyRestaurantsCore({ db, verifyIdToken }, req) {
 // READ-ONLY. Nothing in this module writes catalog or merchant state. (F-1: the ONE exception is a best-effort, deduped owner ALERT
 // when a platform-pending stamp is malformed — a permanent lock must never be silent; injected as `alertMalformed`.)
 // ---------------------------------------------------------------------------
-async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId, readActiveBuilt = null, photoReads = null, readReservedKeys = null, _sourceRefOf = sourceRefOf, _validateSource = validateSource, _readPublishRequest = null, alertMalformed = null, _resolveAccess = resolveAccess, now = () => Date.now() }, req) {
+async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId, readActiveBuilt = null, photoReads = null, readReservedKeys = null, _sourceRefOf = sourceRefOf, _validateSource = validateSource, _readPublishRequest = null, alertMalformed = null, now = () => Date.now() }, req) {
   if (!req || req.method !== 'GET') return reply(405, { error: 'method_not_allowed' });
-  const rid = req.query && req.query.restaurantId;
+  const loc = req.query && req.query.restaurantId;
 
   // authorizeCatalogEdit owns id validation, the customer rejection and the membership lookup, and its
   // statuses pass through verbatim — an authorization OUTAGE must stay a 503 rather than reading as a
   // permissions refusal.
-  const auth = await authorize(rid, req);
+  const auth = await authorize(loc, req);
   if (!auth || !auth.ok) return reply((auth && auth.status) || 403, { error: (auth && auth.error) || 'not_authorized' });
   if (!can(auth, 'catalog.read_editor')) return reply(403, { error: 'not_owner', detail: 'the merchant portal serves restaurant owners' });
+  // G7a A1 (plan r1 §6): authorized at the LOCATION `loc`; the draft, the live version, the request, the photos and every
+  // other catalog read below are at the CATALOG id from that same result (a founder: the same string). The restaurant's
+  // display name and its fiscal capability stay the location's.
+  let rid; try { rid = catalogOf(auth, loc).id; } catch (_) { return reply(503, { error: 'source_unavailable', retryable: true }); }
 
   let doc;
   try {
@@ -166,8 +171,8 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
   try { groupAuthoring = groupCapabilities().authoring === true; } catch (_) { groupAuthoring = false; }
   let choiceBadges = [];
   try { choiceBadges = [...rendererContract(rid).choiceBadges]; } catch (_) { choiceBadges = []; }
-  let restaurantName = rid;
-  try { restaurantName = await displayName(db, rid); } catch (_) { restaurantName = rid; }
+  let restaurantName = loc;
+  try { restaurantName = await displayName(db, loc); } catch (_) { restaurantName = loc; }
   /* S2-5 (S2-DESIGN §1.1; advisor rulings 2 + 3): the item_text_edit switch, ALWAYS stated (fail-closed like groupAuthoring) —
      false ⇒ today's drawer; while it is on, THIS restaurant's reserved names, normalized exactly as the server judges them
      (the reserved-key doc ∪ the draft's frozen values), for the drawer's live «Ese nombre no está disponible». Advisory: the
@@ -317,7 +322,7 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
   /* T-d — «Enviar al dueño para publicar»: does THIS caller send instead of publish? Decided by the SAME predicate
      catalogRequestPublish enforces (publish-request.js canRequestPublish) over the capabilities `authorize` already resolved
      for this request — no second resolve (G7a A1: the answer is the capability table's, at every restaurant). */
-  const publishViaRequest = require('./publish-request').canRequestPublish(auth, rid);
+  const publishViaRequest = require('./publish-request').canRequestPublish(auth, loc);
 
   /* DISH PHOTOS A2 step 9 (E-P3) — photos / photoPreviews / legacyPreviews / photosEnabled, each OMITTED when empty or off (a restaurant
      without photo data gets today's response byte-for-byte). Best effort: a failed photo read omits them and the editor still loads
@@ -372,7 +377,7 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
     //
     // Reported for every restaurant, always a boolean — an absent field would make the UI guess, and
     // the safe guess and the correct guess are not the same for a merchant who does owe a factura.
-    usesPlatformFactura: usesPlatformFactura(rid),
+    usesPlatformFactura: usesPlatformFactura(loc),
   });
 }
 
