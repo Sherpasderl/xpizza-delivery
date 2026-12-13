@@ -64,7 +64,8 @@ let n = 0; const ok = (l) => console.log(`  ok ${++n} ${l}`);
   const auth = await authorizeCatalogEdit({ db, verifyIdToken: async () => ({ uid: 'ownerP1', email: 'o@x.hn' }) }, req, 'x_pizza');
   assert.deepStrictEqual([auth.ok, auth.role, auth.caps.includes('catalog.fiscal_ack')], [true, 'owner', true]);
   const disp = await authorizeCatalogEdit({ db, verifyIdToken: async () => ({ uid: 'dispatch01' }) }, req, 'x_pizza');
-  assert.deepStrictEqual([disp.ok, disp.role, disp.caps], [true, 'dispatcher', ['catalog.edit', 'catalog.publish']]);
+  // G7a A1 (owner 2026-12-12, P2-13 = A): one rule for every restaurant — kitchen staff and dispatchers hold no catalog capability
+  assert.deepStrictEqual([disp.ok, disp.status, disp.error], [false, 403, 'not_authorized']);
   const locs = await D.myLocations({ db, HttpsError }, { uid: 'ownerP1', token: {} }, {});
   assert.deepStrictEqual(locs, [{ rid: 'la_musa', brand_id: 'la_musa', location_name: 'Musa', prep_default_min: 25 }, { rid: 'x_pizza', brand_id: 'x_pizza', location_name: 'Centro', prep_default_min: 20 }]);
   ok('real readers after the real writer: getMyRestaurants / authorizeCatalogEdit / merchantMyLocations');

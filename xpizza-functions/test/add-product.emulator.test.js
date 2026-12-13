@@ -129,7 +129,7 @@ const wipe = async () => {
       const before = await rev(rid);
       const cur = await draft(rid);
       const staff = await save(rid, withAdds(rid, cur, ['Por Staff']), 'staff');
-      assert.deepStrictEqual([staff.status, staff.body.error], [403, 'not_owner']);
+      assert.deepStrictEqual([staff.status, staff.body.error], [403, 'not_authorized']);   // G7a A1 (owner 2026-12-12, P2-13 = A): one rule for every restaurant — kitchen staff and dispatchers hold no catalog capability
       const twin = await save(rid, withAdds(rid, cur, [added.display.name.toUpperCase()]));
       assert.deepStrictEqual([twin.status, twin.body.error], [400, 'name_taken'], `${tag}: ${JSON.stringify(twin.body)}`);
       const usedKey = rid === 'x_pizza' ? 'Ya Existio' : 'ya_existio';
@@ -258,7 +258,7 @@ const wipe = async () => {
     assert.strictEqual(s.status, 200);
     const before = await getActivePointer(db, rid);
     const staffPub = await publish(rid, s, 'staff');
-    assert.deepStrictEqual([staffPub.status, staffPub.body.error], [403, 'not_owner'], JSON.stringify(staffPub.body).slice(0, 200));
+    assert.deepStrictEqual([staffPub.status, staffPub.body.error], [403, 'not_authorized'], JSON.stringify(staffPub.body).slice(0, 200));   // the publish capability itself (G7a A1)
     assert.deepStrictEqual(await getActivePointer(db, rid), before, 'nothing published');
     // a registry key row that appears AFTER the save (another writer registered the name) is caught at publish
     const k = s.body.source.items.at(-1).key;
