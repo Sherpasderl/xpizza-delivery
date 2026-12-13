@@ -172,6 +172,8 @@ const D = {
   // functions-root production scripts — tools/emu-mixed-guard.js before initializeApp (driven: mixed ⇒ refuse)
   [F('publish-menus.mjs')]: 'prod-script', [F('seed-kitchen-staff.mjs')]: 'prod-script', [F('seed_identity.js')]: 'prod-script',
   [F('scripts/backfill-driver-push.js')]: 'prod-script', [F('scripts/backfill-driver-accounts.js')]: 'prod-script', [F('scripts/set-driver-enforcement-mode.js')]: 'prod-script', [F('scripts/test-ingest.js')]: 'prod-script', [F('ready-time-quality-run.js')]: 'prod-script',
+  // GCP-COST SIMPLIFY §S3 — the owner's one-time P1a bounded-read parity PROOF (read-only); driven below (--dry-run, no signal ⇒ refuse before any client)
+  [F('tools/p1a-equivalence.js')]: 'prod-read-only: owner one-time P1a parity PROOF — --live opens a NAMED Admin app via applicationDefault at the PINNED project (resolvedProject() other than xpizza-delivery ⇒ refuse wrong_project before the SDK) + the pinned RTDB_ORIGIN, and reads /orders + /tasks READ-ONLY BY CONSTRUCTION through the roDb facade (every mutator throws at property access; --self-test proves it); --dry-run refuses unless FIREBASE_DATABASE_EMULATOR_HOST is set (driven below); no deploy, no write; firebase-admin is lazy, the pure core + facade-refusal driven by tools/p1a-equivalence.test.js',
   // deployed / library code (not executables on their own)
   [F('lib/admin.js')]: 'lib: the deployed Admin app — validator in its emulator branch (emulator-endpoint.test cells 1-8)',
   [F('driver-accounts-backfill.lib.js')]: 'lib: PURE backfill data + record builder + authRtdbCoherent(emuMode, authEmuHostSet) predicate — no client; FIREBASE_AUTH_EMULATOR_HOST appears only in a comment (codex r1 P1-6)',
@@ -339,6 +341,15 @@ const FOREIGN = { FIRESTORE_EMULATOR_HOST: 'evil.example:8080', FIREBASE_DATABAS
     const coherent = { FIRESTORE_EMULATOR_HOST: lo(P.firestore), FIREBASE_DATABASE_EMULATOR_HOST: lo(P.database), XPIZZA_EMU_OFFSET: '70' };
     // S1a r7 P2 — test-ingest is now EMULATOR-ONLY (retired from prod): a NO-SIGNAL production run is refused before any client.
     refusedClean(observe([rel(F('scripts/test-ingest.js')), 'https://us-central1-xpizza-delivery.cloudfunctions.net/ingestDriverLocation', 'UID'], {}), 'test-ingest under NO signal (emulator-only, refuses a production run)');
+    // GCP-COST §S3 — the P1a parity proof is READ-ONLY and prod-pinned; its --dry-run refuses before any client when the emulator
+    // host is unset (the SCRUB above removes it). Bespoke drive (not refusedClean): the tool uses its own JSON refuse(), not the
+    // shared banner guard, so this asserts the same guarantee — exit 2, the fixed reason, zero connects, zero spawns before refusing.
+    {
+      const x = observe([rel(F('tools/p1a-equivalence.js')), '--dry-run'], {});
+      assert.ok(x.r.status === 2 && x.r.signal === null, `🔴 p1a-equivalence --dry-run (no emulator signal) did not exit 2\n${(x.r.stdout + x.r.stderr).slice(-500)}`);
+      assert.match(x.r.stderr || '', /emulator_host_unset/, '🔴 p1a-equivalence --dry-run did not name the fixed refusal reason');
+      assert.deepStrictEqual([x.connects, x.spawns], [[], []], `🔴 p1a-equivalence --dry-run contacted or launched something before refusing: ${x.connects.join(',')} / ${x.spawns.join(',')}`);
+    }
     // per-product extras gate 0 (codex r1 P1-1): the live export pairs a source with the PRODUCTION public menu — a coherent
     // emulator env would pair emulator data with production, so it is production-only too
     refusedClean(observe([rel(F('tools/extras-export-live.js')), '--project', 'xpizza-delivery', '--out', '/tmp/extras-census-never', 'x_pizza'], { ...coherent, GOOGLE_CLOUD_PROJECT: 'xpizza-delivery' }), 'extras-export-live under a COHERENT emulator env (production-only)');
