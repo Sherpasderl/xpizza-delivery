@@ -216,7 +216,7 @@ function homeTab() {
   const bar = el('div', 'mk5-bar');
   const filt = el('div', 'mk5-filt'); filt.setAttribute('role', 'group'); filt.setAttribute('aria-label', 'Filtros');
   if (S.branches.length > 1) {
-    const cur = S.filter.rid === 'all' ? null : S.branches.find((b) => b.rid === S.filter.rid);
+    const cur = filterRid() ? S.branches.find((b) => b.rid === S.filter.rid) : null;
     filt.append(pill('fbr', cur ? cur.name : 'Todas las sucursales',
       [{ value: 'all', word: 'Todas las sucursales', selected: !cur }, ...S.branches.map((b) => ({ value: b.rid, word: b.name, selected: !!cur && cur.rid === b.rid }))],
       (v) => { S.filter.rid = v; S.reads = null; S.notice = null; load(); }, { on: !!cur }));
@@ -332,8 +332,9 @@ function emptyState() {
 }
 
 // ── the Anuncio (marketing-anuncio.js; reached ONLY when ANUNCIO_DRAWN) ───────────────────────────────────────────────────────
+const filterRid = () => (S.filter.rid === 'all' ? null : S.filter.rid);   // the branch filter's rid, or null for «Todas» (ONE scope test)
 const adRows = () => (S.reads ? anuncioRows(S.reads.filter((r) => r.rid).map((r) => ({ rid: r.rid, body: r.body })), S.branches, clock.now()) : []);
-const adCtx = () => ({ ...builderCtx(), scopeRid: S.filter.rid === 'all' ? null : S.filter.rid });
+const adCtx = () => ({ ...builderCtx(), scopeRid: filterRid() });
 function adBook() { closeCancel(); openAnuncio(S.host, adCtx()); }
 function adCancel(x) { if (!S.ahost) return; const c = builderCtx(); openCancel(S.ahost, x, { token, toast, now: c.now, onWrite: c.onWrite, onDone: () => { S.adetail = null; load(); } }); }
 const adListCtx = () => ({ rows: adRows(), on: !S.off, canEdit: can('marketing.edit'), openMenu: S.aopen,

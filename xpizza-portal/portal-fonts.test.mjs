@@ -194,6 +194,8 @@ test('the font-family literals outside the tokens are EXACTLY the preview card\'
     if (fam && !/var\(--(disp|body)\)|^inherit$/.test(fam[1].trim())) lits.push([m[1].trim(), fam[1].trim()]);
   }
   assert.deepEqual(lits, [
+    // the Anuncio hero's handwritten captions (owner-approved delta art, aria-hidden): a script stack until the self-hosted Caveat lands (owner's yes pending)
+    ['.mk5a-vhcap', "'Caveat','Bradley Hand','Segoe Script','Noteworthy',cursive"],
     ['.secnmid', 'ui-monospace,SFMono-Regular,Menlo,monospace'],
     ['.phoname', "'DM Sans',system-ui,sans-serif"],
     ['.phoname.phoh', "'Playfair Display',Georgia,serif"],
