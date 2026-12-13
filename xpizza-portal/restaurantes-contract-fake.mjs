@@ -62,6 +62,10 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
   }
   const branchOf = (rid) => { for (const b of st.brands.values()) { const x = b.branches.find((y) => y.rid === rid); if (x) return x; } return null; };
   const admitted = () => admins.includes(st.uid);
+  // G6-b (5f PROVISIONAL 6c48938b5): a draft's token as P.draftToken mints it — d.{op}.{inc}.{version}; every draft rename rotates it
+  const tokenOf = (x) => x.draft_token || (x.draft_token = `d.op_${x.rid}.1.1`);
+  const rotate = (x) => { const v = Number(tokenOf(x).split('.').pop()) + 1; x.draft_token = `d.op_${x.rid}.1.${v}`; return x.draft_token; };
+  const sameName = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();   // case and spacing never make a name new
   const replay = (opId, payload) => {
     const prev = st.ops.get(opId);
     if (!prev) return null;
@@ -71,7 +75,7 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
     adminListBrands() { return ok({ brands: [...st.brands.values()].map((b) => (b.invalid ? { brand_id: b.id, invalid: true } : row(b))), next: null }); },
     adminGetBrand({ brand_id }) {
       const b = st.brands.get(brand_id); if (!b) return no(404, 'not_found');
-      return { status: 200, body: { brand: brandOut(b), branches: b.branches.map((x) => (x.lifecycle === 'retired' ? { rid: x.rid, lifecycle: 'retired', name: x.name === undefined ? null : x.name } : { rid: x.rid, name: x.name, lifecycle: x.lifecycle, is_founding: !b.ever_activated && b.founding === x.rid, ...(x.lifecycle === 'draft' ? { draft_token: `dt_${x.rid}` } : { identity_version: x.identity_version || 1, location: x.location || { address_line: null, address_reference: null, hub: null, zone_radius_km: null }, off_since: x.off_since || null }), config: cfgOut(x) })),
+      return { status: 200, body: { brand: brandOut(b), branches: b.branches.map((x) => (x.lifecycle === 'retired' ? { rid: x.rid, lifecycle: 'retired', name: x.name === undefined ? null : x.name } : { rid: x.rid, name: x.name, lifecycle: x.lifecycle, is_founding: !b.ever_activated && b.founding === x.rid, ...(x.lifecycle === 'draft' ? { draft_token: tokenOf(x) } : { identity_version: x.identity_version || 1, location: x.location || { address_line: null, address_reference: null, hub: null, zone_radius_km: null }, off_since: x.off_since || null }), config: cfgOut(x) })),
         ...(b.invite ? { owner_invite: { name: b.invite.name, email_masked: mask(b.invite.email), status: b.invite.status, sent_at: b.invite.sent_at, accepted_at: b.invite.accepted_at || null, invite_rev: b.invite.rev } } : {}),
         team: { owners: b.owners, managers: b.managers, people: b.owners + b.managers }, ...(b.last_change ? { last_change: b.last_change } : {}) } };
     },
@@ -98,7 +102,7 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
         invite: { id: `inv_${++st.invites}`, rev: 1, name: body.owner.name, email: body.owner.email, status: 'sent', sent_at: null },
         last_change: { by_name: null, at: now(), op: 'create_brand' } };
       st.brands.set(id, b);
-      const out = ok({ brand_id: id, rid, draft_token: `dt_${rid}`, invite: { invite_id: b.invite.id, invite_rev: b.invite.rev } });
+      const out = ok({ brand_id: id, rid, draft_token: tokenOf(st.brands.get(id).branches[0]), invite: { invite_id: b.invite.id, invite_rev: b.invite.rev } });
       st.ops.set(body.op_id, { payload: body, out });
       return out;
     },
@@ -161,29 +165,43 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
     // brand.projection (NOTE-5f-G6b-rename-wire-contract.md, 5f slice pending: re-pin to its FINAL). expected = brand generation | the
     // branch's integer identity version | a draft's draft_token string. 200 { ok, kind, id, version|generation, outcome }.
     adminRename(body) {
-      const r = replay(body.op_id, body); if (r) return r;
+      // parse — 5f rename-writes.js parseRename (6c48938b5): the exact keys; a bad field is 400 { error: 'bad_request', field }
+      const keys = Object.keys(body || {}).sort().join();
+      if (keys !== 'expected,id,kind,name,op_id') return no(400, 'bad_request');
+      const bad = (field) => ({ status: 400, body: { error: 'bad_request', field } });
+      if (body.kind !== 'branch' && body.kind !== 'brand') return bad('kind');
+      if (typeof body.id !== 'string' || !body.id) return bad('id');
       const name = typeof body.name === 'string' ? body.name : '';
-      if (!name || name !== name.trim() || name.length > (body.kind === 'brand' ? 80 : 60)) return no(400, 'bad_request');
+      if (!name || name !== name.trim() || name.length > (body.kind === 'brand' ? 80 : 60)) return bad('name');
+      const token = body.kind === 'branch' && typeof body.expected === 'string';
+      if (token ? !/^d\.[A-Za-z0-9_.-]{1,200}$/.test(body.expected) : (!Number.isSafeInteger(body.expected) || body.expected < (body.kind === 'brand' ? 0 : 1))) return bad('expected');
+      if (typeof body.op_id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(body.op_id)) return bad('op_id');
+      // a completed request answers from its receipt whatever happened since (#823 P2); otherwise a missing target is 404 BEFORE op_conflict
+      const prev = st.ops.get(body.op_id); if (prev && JSON.stringify(prev.payload) === JSON.stringify(body)) return prev.out;
+      const behind = (b) => ({ published: false, at: b.projection && Number.isSafeInteger(b.projection.at) ? b.projection.at : null });   // #823 P3: the stored time stays
       let out;
       if (body.kind === 'brand') {
         const b = st.brands.get(body.id); if (!b) return no(404, 'not_found');
+        if (prev) return no(409, 'op_conflict');
         if (body.expected !== b.generation) return no(409, 'stale');
         if (name === b.name) return no(409, 'noop');
-        if ([...st.brands.values()].some((x) => x !== b && x.name === name)) return no(409, 'name_taken');
-        b.name = name; b.generation++; b.projection = st.publishNow ? { published: true, at: now() } : { published: false, at: null };
+        if ([...st.brands.values()].some((x) => x !== b && sameName(x.name, name))) return no(409, 'name_taken');
+        b.name = name; b.generation++; b.projection = st.publishNow ? { published: true, at: now() } : behind(b);
         out = { ok: true, kind: 'brand', id: b.id, generation: b.generation };
       } else {
-        const b = [...st.brands.values()].find((x) => x.branches.some((y) => y.rid === body.id)); if (!b) return no(404, 'not_found');
+        const b = [...st.brands.values()].find((x) => x.branches.some((y) => y.rid === body.id && y.lifecycle !== 'retired')); if (!b) return no(404, 'not_found');
+        if (prev) return no(409, 'op_conflict');
         const br = b.branches.find((y) => y.rid === body.id);
-        const cur = br.lifecycle === 'draft' ? br.draft_token : (br.identity_version || 1);
-        if (body.expected !== cur) return no(409, 'stale_branch');
+        const isDraft = br.lifecycle === 'draft';
+        if (token !== isDraft) return no(409, 'stale_branch');   // a token on a materialized branch / a version on a draft: the screen is stale
+        if (body.expected !== (isDraft ? tokenOf(br) : (br.identity_version || 1))) return no(409, 'stale_branch');   // stale before name_taken
         if (name === br.name) return no(409, 'noop');
-        if (b.branches.some((y) => y !== br && y.name === name)) return no(409, 'name_taken');
+        if (b.branches.some((y) => y !== br && y.lifecycle !== 'retired' && sameName(y.name, name))) return no(409, 'name_taken');
         br.name = name;
-        if (br.lifecycle === 'draft') out = { ok: true, kind: 'branch', id: br.rid };
-        else { br.identity_version = (br.identity_version || 1) + 1; b.projection = st.publishNow ? { published: true, at: now() } : { published: false, at: null }; out = { ok: true, kind: 'branch', id: br.rid, version: br.identity_version }; }
+        if (isDraft) out = { ok: true, kind: 'branch', id: br.rid, draft_token: rotate(br) };   // no version; a draft is not in the projection
+        else { br.identity_version = (br.identity_version || 1) + 1; b.projection = st.publishNow ? { published: true, at: now() } : behind(b); out = { ok: true, kind: 'branch', id: br.rid, version: br.identity_version }; }
       }
-      const res = { status: 200, body: { ...out, outcome: st.publishNow || out.version === undefined && body.kind === 'branch' ? 'committed' : 'committed_publication_deferred' } };
+      const res = { status: 200, body: { ...out, outcome: st.publishNow || out.draft_token !== undefined ? 'committed' : 'committed_publication_deferred' } };
       st.ops.set(body.op_id, { payload: body, out: res });
       return res;
     },

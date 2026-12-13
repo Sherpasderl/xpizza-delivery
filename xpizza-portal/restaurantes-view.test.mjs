@@ -358,7 +358,7 @@ test('[PROVISIONAL] frame 3d: stale — nothing written; the fresh name shown, t
   pickBtns(P)[1].click(); await settle(5);
   typeName(P, 'Centro Plaza'); await settle(2);
   barBtn(P, 'Revisar cambio').click(); await settle(5);
-  srv.f.call('adminRename', { body: { op_id: 'other', kind: 'branch', id: 'pdv_c', name: 'Centro Histórico', expected: 1 } });   // someone else, first
+  srv.f.call('adminRename', { body: { op_id: 'other-admin-01', kind: 'branch', id: 'pdv_c', name: 'Centro Histórico', expected: 1 } });   // someone else, first (a valid op_id: the fake parses like 5f)
   saveName(P); await settle(60);
   assert.ok(P.text().includes('Alguien más cambió el nombre mientras revisabas.'));
   assert.ok(P.text().includes('Ahora se llama «Centro Histórico». Tu propuesta era «Centro Plaza».'));
@@ -1310,4 +1310,62 @@ test('[S3 REAL] a lost answer re-sends the SAME op_id; the REAL replay answers t
   assert.equal((await w.db.ref(`restaurants/${c}/identity/version`).once('value')).val(), 2, 'stored ONCE (the replay changed nothing)');
   assert.equal(P.host().querySelector('.rn .rn-errbox'), null);
   assert.ok(P.host().querySelector('.toast'), '«Nombre guardado»');
+});
+
+// ── G6-b draft rename + brand.projection, on 5f's PROVISIONAL shapes (6c48938b5, #823): re-pinned to the REAL world at 5f's FINAL ─────────
+// A draft is named by its draft_token (d.{op}.{inc}.{v}); a 200 ROTATES it (no version, never deferred: a draft is not in the projection);
+// projection.at is the stored projection's time WHATEVER `published` says — only published:true is «Publicado».
+const renameDraftTo = async (P, to) => { pickBtns(P)[2].click(); await settle(5); typeName(P, to); await settle(2); barBtn(P, 'Revisar cambio').click(); await settle(5); saveName(P); await settle(60); };
+test('[G6B PROVISIONAL] a draft rename sends the token READ (d.…); the 200 rotates it; the next rename of that draft sends the ROTATED token and lands', async () => {
+  const srv = server(seedThree);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await openRenameOf(P);
+  await renameDraftTo(P, 'Trejo Norte');
+  const [a] = P.n('adminRename');
+  assert.match(a.body.expected, /^d\.[A-Za-z0-9_.-]{1,200}$/, 'the draft token as the server mints it');
+  assert.ok(P.text().includes('Nombre · Trejo Norte'), 'saved');
+  await renameDraftTo(P, 'Trejo Sur');
+  const b = P.n('adminRename')[1];
+  assert.notEqual(b.body.expected, a.body.expected, '🔴 the rotated token from the re-read, never the spent one');
+  assert.ok(P.text().includes('Nombre · Trejo Sur'), 'the second rename lands (no stale box)');
+  assert.equal(P.host().querySelector('.rn .rn-errbox'), null);
+});
+test('[G6B PROVISIONAL] a draft rename is never «publicando»: a draft is not in the projection, even while the brand\'s publication is deferred', async () => {
+  const srv = server(seedThree); srv.f.seed.publishNow(false);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await openRenameOf(P);
+  await renameDraftTo(P, 'Trejo Norte');
+  assert.equal(P.n('adminRename').length, 1);
+  assert.equal(P.host().querySelector('.rn .rn-status.rn-lav'), null, 'no lavender status for a draft');
+  assert.ok(P.host().querySelector('.toast'), '«Nombre guardado»');
+});
+test('[G6B PROVISIONAL] audit_voided on a draft rename re-sends the SAME op_id and token; the retry lands once', async () => {
+  const srv = server(seedThree); srv.fault.adminRename = ['void'];
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await openRenameOf(P);
+  await renameDraftTo(P, 'Trejo Norte');
+  const calls = P.n('adminRename');
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].body, calls[0].body, 'the same request again');
+  assert.ok(P.text().includes('Nombre · Trejo Norte'));
+});
+test('[G6B PROVISIONAL] a deferred brand rename stays «publicando» while the stored projection is BEHIND, even though it carries its old time; «Publicado · {new time}» only once published', async () => {
+  const srv = server(seedThree); srv.f.seed.publish('pdv'); srv.f.seed.publishNow(false);
+  const T = holdTimers();
+  try {
+    const P = await page({ srv });
+    await P.signIn(); await P.open(); await openRenameOf(P);
+    await renameToReview(P, 'Pizzería Del Valle SPS');
+    saveName(P); await settle(60);
+    const behind = srv.f.call('adminGetBrand', { body: { brand_id: 'pdv' } }).body.brand.projection;
+    assert.equal(behind.published, false, 'premise: behind');
+    assert.ok(Number.isSafeInteger(behind.at) && behind.at > 0, 'premise: the stored projection keeps its time (5f #823 P3)');
+    assert.equal(T.held.length, 1, 'premise: the poll is scheduled');
+    T.held.shift()(); await settle(40);
+    assert.ok(P.host().querySelector('.rn .rn-status.rn-lav'), 'still publicando after a poll that read the behind projection');
+    assert.ok(!P.text().includes('Publicado'), '🔴 never «Publicado» from a behind projection\'s old time');
+    srv.f.seed.publish('pdv');
+    T.held.shift()(); await settle(40);
+    assert.ok(P.text().includes('Publicado'), 'published: the mint status');
+  } finally { T.restore(); }
 });
