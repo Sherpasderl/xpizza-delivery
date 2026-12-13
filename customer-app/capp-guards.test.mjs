@@ -49,7 +49,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // (linear, no merge) and the lane pins its range from that new cut point, the same shape as the dceaa384c re-pin above.
 // BASE → e6ba1065e (S-1, advisor 12-05): asm16 is DEPLOYED as main e6ba1065e; S-1 is cut from it and pins its range from that new
 // cut point, the same shape as the 7d63f41b3 re-pin above. C-9a (also cut from e6ba1065e, same BASE) is merged in for C-9b (advisor 12-08).
-const BASE = 'e6ba1065e5e7987200f7d3b842033f3256b29127';
+// BASE → e14e5ddff (B5-RO, advisor 12-08 (a)): asm18 is main 9bfd34702; 5f's B5 commit B FINAL e14e5ddff (Codex #745; rides asm20) is cut
+// from it, and B5-RO is cut from e14e5ddff (no merge): the lane pins its range from that cut point — B5 ships in the SAME release — the
+// same shape as the e6ba1065e re-pin above.
+const BASE = 'e14e5ddffdbe581c85e708128d9372531496b3e8';
 // CAPP_TIP → 150f49a75: the g6-12 cell recut (test-only, advisor 11-27), a capp commit after the launch stack's pin.
 // CAPP_TIP → 33453b67e: the asm15 capp union (2e, advisor 11-30): dead-API a095c2321 + paypend 7cf944522 + desk-edit 668a56dc0, all cut from
 // f6bdcab49, merged on the dead-API line (its first parent), so the lane line stays capp's own; asm15 then takes this union as one member.
@@ -72,7 +75,8 @@ const BASE = 'e6ba1065e5e7987200f7d3b842033f3256b29127';
 // CAPP_TIP → c8c1f5872: advisor 12-09, the brand guard's joined pass + native one-row dedupe, a capp commit after the pin.
 // CAPP_TIP → 64d4c52c1: Codex #787, native templates at zero tolerance with one whole-file pass, a capp commit after the pin.
 // CAPP_TIP → 47d88c6f9: Codex #788, the infra mask on the whole native text before windowing, a capp commit after the pin.
-const CAPP_TIP = '47d88c6f9cdaa5106663894ce02f3da01edf2929';
+// CAPP_TIP → 4dada7404: B5-RO (advisor 12-08), every extras model's real reorder recipe rebuilds in the app + live writer mutant b5ro-1, a capp commit after the pin.
+const CAPP_TIP = '4dada7404acaa36e525463d4e626978327369a60';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
@@ -337,17 +341,10 @@ test('the intake key: one builder in the app, no literal; each real-handler suit
 // reviewed, and an entry that no longer hits is stale and fails. The guard file's own pin conflicts are listed too, never exempt
 // (advisor 11-23 Q1: a hand-resolved guard is the weakest point). Git's CLEAN merges never hit, so they need no entry.
 const MERGE_ALLOW = {
-  // asm18 SDK-RIG-PIN merge (2e): KNOWN = the asm18 union with capp's endpoints re-pin; CAPP_TIP → 04e83be76 with both history lines
-  'fdc429d8353b8bbb0976fd307a8bd577392862e1 customer-app/capp-api-sdk.test.mjs': 'asm18 SDK-RIG-PIN merge: KNOWN union + capp-signed endpoints blob',
-  'fdc429d8353b8bbb0976fd307a8bd577392862e1 customer-app/capp-guards.test.mjs': 'asm18 SDK-RIG-PIN merge: CAPP_TIP → 04e83be76 (both history lines)',
-  // asm18 merge 4 (2e): capp-guards.test.mjs's own pin conflict — BASE equal; CAPP_TIP parent 1's (26a492379) kept + C-4's history line; MERGE_ALLOW ours
-  'eac232f7f520481881944d47f94cc669d01ac33b customer-app/capp-guards.test.mjs': 'asm18 merge 4: the pin conflict (BASE equal; parent-1 CAPP_TIP kept; C-4 history line)',
-  // asm18 merge 3 (2e, PLAN-asm18-r6; advisor GO 12-09): capp-api-sdk.test.mjs SDK-RIG-PIN KNOWN was the ONE hand-resolved customer-app/ block —
-  // the union of asm17's two blobs (3a honest-model one-clock + S8b-L finish.js) and S-1's four module blobs, capp's own text both sides
-  '8c14a753dd1fd6d0011b8de8009ad73fc1c00ef0 customer-app/capp-api-sdk.test.mjs': 'asm18 merge 3: SDK-RIG-PIN KNOWN union (asm17 two blobs + S-1 four blobs)',
-  // C-9b base union (advisor 12-08): the guard's own pin conflict, resolved as ONE BASE (e6ba1065e on both sides) + both CAPP_TIP histories,
-  // the merge keeping parent 1's (S-1's) pin; no other customer-app/ path was decided by hand (capp-api.js / capp-shell-ui.js / the tests: git's clean merge)
-  '4c1e57c21f3bc5ff5035ddcec22c86923f62faa8 customer-app/capp-guards.test.mjs': 'C-9b union: the pin conflict (BASE equal; both CAPP_TIP histories; parent-1 pin kept, re-pinned after)',
+  // none above BASE e14e5ddff (B5-RO re-pin, advisor 12-08; the «pruned to above BASE» precedent): the five entries — asm18 SDK-RIG-PIN
+  // fdc429d83 (capp-api-sdk.test.mjs, capp-guards.test.mjs), asm18 merge 4 eac232f7f (capp-guards.test.mjs), asm18 merge 3 8c14a753d
+  // (capp-api-sdk.test.mjs), C-9b union 4c1e57c21 (capp-guards.test.mjs) — all sit below the lane's cut point now (asm18 = main 9bfd34702, an
+  // ancestor of e14e5ddff); their proofs stay in those commits' messages and main's history
   // none above BASE 7d63f41b3 (asm16 stack re-pin, advisor 12-01; the «pruned to above BASE» precedent): the seven entries — the asm15 capp union
   // ad2ebd5a2 / 33453b67e (capp-guards), V-10 merge-forward e0a4e55a7 (capp-guards), V-3 r2 merge-forward 7451c5d3b (capp-guards, capp-shell-ui.js,
   // capp.css, capp-s7a2.test.mjs) — all sit below the lane's cut point now; their proofs stay in those commits' messages and main's history
