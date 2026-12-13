@@ -70,6 +70,9 @@ test('WHO (codex P1-1; G7a A1, owner 2026-12-12 P2-13 = A): a manager grant + me
   assert.deepStrictEqual([(await call('ownerB', PLAIN)).status, (await call('ownerB', PLAIN)).body.error], [409, 'not_applicable'], 'the owner of a brand with no platform factura publishes directly too');
   for (const uid of ['mgrOff01', 'disp01', 'staff01', 'nobody01']) assert.deepStrictEqual(await call(uid), { status: 403, body: { error: 'forbidden' } }, `${uid} holds no catalog.request_publish`);
   assert.deepStrictEqual(await call('mgrOn01', PLAIN), { status: 403, body: { error: 'forbidden' } }, 'a manager of ANOTHER brand');
+  // the predicate is the request capability itself — never inferred from being able to edit, never offered to a publisher
+  assert.deepStrictEqual([PR.canRequestPublish({ ok: true, caps: ['catalog.read_editor', 'catalog.edit'] }, FISCAL), PR.canRequestPublish({ ok: true, caps: ['catalog.edit', 'catalog.request_publish'] }, FISCAL),
+    PR.canRequestPublish({ ok: true, caps: ['catalog.request_publish', 'catalog.publish'] }, FISCAL), PR.canRequestPublish({ ok: false, caps: ['catalog.request_publish'] }, FISCAL)], [false, true, false, false], '🔴 catalog.request_publish decides, and only without catalog.publish');
   {   // 🔴 ONE rule for every restaurant: at a brand with NO platform factura the permitted manager sends to the owner, exactly as at one with it
     const dbP = rtdb(); const SP = store(PLAIN); const tokenP = await SP.tokenFor();
     const rp = await PR.requestPublishCore(SP.deps(dbP), as('mgrPl01'), { restaurantId: PLAIN, token: tokenP });

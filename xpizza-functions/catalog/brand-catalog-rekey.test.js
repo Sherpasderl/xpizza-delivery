@@ -123,6 +123,9 @@ const reprice = (source, key, price) => { const s = clone(source); const it = s.
     const after = await CF.getActiveVersionId(w.fs, 'marca');
     assert.ok(after && after !== before, 'the BRAND catalog\'s active version moved');
     assert.deepStrictEqual(idsHolding(w.fs), ['marca', ...w.F].sort(), '🔴 nothing was written under a branch id: no draft, no version, no pointer, no summary');
+    // the kitchen's menu list (menus/{id}) is synced at the CATALOG id — the brand's — never under the branch the owner published from
+    const menus = w.rtdb.get('menus') || {};
+    assert.deepStrictEqual([Object.keys(menus).filter((k) => k !== '_meta').sort(), Object.keys((menus._meta) || {}).sort(), Array.isArray(menus.marca) || (menus.marca && typeof menus.marca === 'object')], [['marca'], ['marca'], true], `🔴 the kitchen list and its meta are written at the brand id only: ${JSON.stringify(menus).slice(0, 200)}`);
     ok('one revision and one token identity: saved through A, stale through B, published through B — all at the brand id');
 
     // (c) the manager edits and SENDS (through a branch he does not manage); the owner sees the request through any branch
