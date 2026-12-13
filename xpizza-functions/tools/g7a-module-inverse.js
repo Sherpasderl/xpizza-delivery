@@ -52,7 +52,13 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "access/membership.js",
-  "now": "talog = typeof rid === 'string' && rid ? bindCatalog(loc, rid) : null;   // no rid (today: answered from the dispatcher fact alone) ⇒ no catalog, never a refusal\n    let brandCatalog = null;\n    if (catalog && catalog.legacy === false) {\n      // NON-legacy only (a founder's path reads nothing more): the brand's manager grants, ONE read. A grant counts toward the\n      // brand catalog only where it sits on a CURRENT member location of this brand (staged, retired and foreign ones are ignored).\n      const all = await val(db, `brand_members/${loc.brandId}/managers`);\n      const locs = isObj(loc.rec.locations) ? loc.rec.locations : {};\n      const grantOnMember = isObj(all) && Object.keys(all).some((r) => locs[r] === 'member' && isObj(all[r]) && all[r][uid] != null);\n      // the ONE per-manager setting: already read above when the grant is on the addressed rid; read here when it sits elsewhere\n      const menuPerms = !grantOnMember ? null : (grant != null ? perms : await val(db, `brand_members/${loc.brandId}/manager_perms/${uid}`));\n      brandCatalog = brandCatalogFacts({ catalog, state: loc.state, owner: facts.owner, grantOnMember, menu: isObj(menuPerms) && menuPerms.can_edit_menu === true });\n    }\n    const caps = capsFor(facts, loc.state, brandCatalog);\n    const tier = TIER_ORDER.find((t) => facts[t]) || null;\n    // G7a A1: the ONE trusted result also carries the addressed location, the brand's activation state and the catalog binding\n    // (catalog/catalog-binding.js — pure, from the location resolved above: no added read)\n    return { ok: true, uid, facts, caps, tier, brandId: loc.brandId, state: loc.state, rid, activation: activationOf(loc), catalog",
+  "now": "const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);\n// what the roster writer stores for a grant (access/roster.js): { granted_at, granted_by }\nconst isGrantRecord = (g) => isObj(g) && Number.isFinite(g.granted_at);\n\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "access/membership.js",
+  "now": "talog = typeof rid === 'string' && rid ? bindCatalog(loc, rid) : null;   // no rid (today: answered from the dispatcher fact alone) ⇒ no catalog, never a refusal\n    let brandCatalog = null;\n    if (catalog && catalog.legacy === false) {\n      // NON-legacy only (a founder's path reads nothing more): the brand's manager grants, ONE read. A grant counts toward the\n      // brand catalog only where it sits on a CURRENT member location of this brand (staged, retired and foreign ones are ignored).\n      const all = await val(db, `brand_members/${loc.brandId}/managers`);\n      const locs = isObj(loc.rec.locations) ? loc.rec.locations : {};\n      // Codex #824 — a grant QUALIFIES only as the caller's OWN stored grant record on a location the brand lists as a member\n      // (own properties throughout: a uid or rid that matches an inherited name finds nothing), and it COUNTS only where that\n      // origin branch is itself a reciprocal member of this brand (its identity names the brand — the same validation as the\n      // addressed location; an orphaned or foreign-identity origin gives nothing). EVERY qualifying origin is validated, so an\n      // origin that cannot be read throws ⇒ 'unavailable' below, before any catalog capability exists.\n      const origins = isObj(all) ? Object.keys(all).sort().filter((r) => locs[r] === 'member' && isObj(all[r]) && hasOwn(all[r], uid) && isGrantRecord(all[r][uid])) : [];\n      let grantOnMember = false;\n      for (const r of origins) {\n        const o = r === rid ? loc : await resolveLocation(db, r);\n        if (o.brandId === loc.brandId && o.state === 'member') grantOnMember = true;\n      }\n      // the ONE per-manager setting: already read above when the grant is on the addressed rid; read here when it sits elsewhere\n      const menuPerms = !grantOnMember ? null : (grant != null ? perms : await val(db, `brand_members/${loc.brandId}/manager_perms/${uid}`));\n      brandCatalog = brandCatalogFacts({ catalog, state: loc.state, owner: facts.owner, grantOnMember, menu: isObj(menuPerms) && menuPerms.can_edit_menu === true });\n    }\n    const caps = capsFor(facts, loc.state, brandCatalog);\n    const tier = TIER_ORDER.find((t) => facts[t]) || null;\n    // G7a A1: the ONE trusted result also carries the addressed location, the brand's activation state and the catalog binding\n    // (catalog/catalog-binding.js — pure, from the location resolved above: no added read)\n    return { ok: true, uid, facts, caps, tier, brandId: loc.brandId, state: loc.state, rid, activation: activationOf(loc), catalog",
   "was": "ps = capsFor(facts, loc.state);\n    const tier = TIER_ORDER.find((t) => facts[t]) || null;\n    return { ok: true, uid, facts, caps, tier, brandId: loc.brandId, state: loc.state",
   "times": 1
  },
@@ -65,6 +71,18 @@ const HUNKS = Object.freeze([
  {
   "file": "access/membership.js",
   "now": "TALOG_RULE, catalogRuleFor, brandCatalogFacts, CA",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "access/team-core.js",
+  "now": "Object.prototype.hasOwnProperty.call(roster.owners, ctx.uid) || !isObj(roster.owners[ctx.uid])) return fail('forbidden');   // the caller's OWN stored grant (never an inherited name: Codex #824 P2)",
+  "was": "isObj(roster.owners[ctx.uid])) return fail('forbidden');",
+  "times": 1
+ },
+ {
+  "file": "access/team-core.js",
+  "now": "Object.prototype.hasOwnProperty.call(roster.profiles, ctx.uid) && ",
   "was": "",
   "times": 1
  },
@@ -106,8 +124,8 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "catalog/portal-reads.js",
-  "now": "now = () => Date.now() }, req) {\n  if (!req || req.method !== 'GET') return reply(405, { error: 'method_not_allowed' });\n  const loc",
-  "was": "_resolveAccess = resolveAccess, now = () => Date.now() }, req) {\n  if (!req || req.method !== 'GET') return reply(405, { error: 'method_not_allowed' });\n  const rid",
+  "now": "_readRequestSent = null, alertMalformed = null, now = () => Date.now() }, req) {\n  if (!req || req.method !== 'GET') return reply(405, { error: 'method_not_allowed' });\n  const loc",
+  "was": "alertMalformed = null, _resolveAccess = resolveAccess, now = () => Date.now() }, req) {\n  if (!req || req.method !== 'GET') return reply(405, { error: 'method_not_allowed' });\n  const rid",
   "times": 1
  },
  {
@@ -130,14 +148,20 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "catalog/portal-reads.js",
-  "now": "publish'",
-  "was": "fiscal_ack') && usesPlatformFactura(rid",
+  "now": "const requestBase = () => ({ sourceUpdateTime: doc.updateTime ? encodeUpdateTime(doc.updateTime) : null, sourceHash: require('./catalog-edit').sha256(source),\n    activeVersionId: activeVersionId == null ? null : activeVersionId, now: now() });\n  if (can(auth, 'catalog.publish')) {\n    try {\n      publishRequest = await (_readPublishRequest || require('./publish-request').readRequestForOwner)(fsdb, rid, requestBase()",
+  "was": "if (can(auth, 'catalog.fiscal_ack') && usesPlatformFactura(rid)) {\n    try {\n      publishRequest = await (_readPublishRequest || require('./publish-request').readRequestForOwner)(fsdb, rid, {\n        sourceUpdateTime: doc.updateTime ? encodeUpdateTime(doc.updateTime) : null, sourceHash: require('./catalog-edit').sha256(source),\n        activeVersionId: activeVersionId == null ? null : activeVersionId, now: now() }",
   "times": 1
  },
  {
   "file": "catalog/portal-reads.js",
-  "now": " over the capabilities `authorize` already resolved\n     for this request — no second resolve (G7a A1: the answer is the capability table's, at every restaurant). */\n  const publishViaRequest = require('./publish-request').canRequestPublish(auth, loc);",
-  "was": ", never guessed by the client from caps (dispatchers\n     and staff also hold catalog.publish). Only a non-owner on a platform-factura brand can qualify, so only that caller pays\n     the one extra resolve (the caller was verified and context-checked by authorize above). Fail CLOSED (false): the editor\n     then shows today's path, and the server's fiscal gate still decides any publish. */\n  let publishViaRequest = false;\n  if (usesPlatformFactura(rid) && !can(auth, 'catalog.fiscal_ack') && typeof auth.uid === 'string') {\n    try { publishViaRequest = require('./publish-request').canRequestPublish(await _resolveAccess({ db }, { uid: auth.uid, token: {} }, rid), rid); }\n    catch (_) { publishViaRequest = false; }\n  }",
+  "now": " over the capabilities `authorize` already resolved\n     for this request — no second resolve (G7a A1: the answer is the capability table's, at every restaurant). */\n  const publishViaRequest = require('./publish-request').canRequestPublish(auth, loc);\n  /* publish_request_sent (Codex #824 fold; portal-ui, owner-approved copy «Tu cambio … está con el dueño»): the SENDER's side of\n     the same derived state — a boolean, only for a caller who sends instead of publishing; true exactly while a request for\n     THIS draft is fresh (false once the draft changed, the owner published, or it aged out). The same best effort as the\n     owner's field: a failed read OMITS it (never a guessed false) and the editor still loads. */\n  let publishRequestSent = null;\n  if (publishViaRequest) {\n    try { publishRequestSent = (await (_readRequestSent || require('./publish-request').isRequestSent)(fsdb, rid, requestBase())) === true; }\n    catch (e) { console.warn('portal_publish_request_unavailable', JSON.stringify({ rid, error: String((e && e.message) || e).slice(0, 160) }))",
+  "was": ", never guessed by the client from caps (dispatchers\n     and staff also hold catalog.publish). Only a non-owner on a platform-factura brand can qualify, so only that caller pays\n     the one extra resolve (the caller was verified and context-checked by authorize above). Fail CLOSED (false): the editor\n     then shows today's path, and the server's fiscal gate still decides any publish. */\n  let publishViaRequest = false;\n  if (usesPlatformFactura(rid) && !can(auth, 'catalog.fiscal_ack') && typeof auth.uid === 'string') {\n    try { publishViaRequest = require('./publish-request').canRequestPublish(await _resolveAccess({ db }, { uid: auth.uid, token: {} }, rid), rid); }\n    catch (_) { publishViaRequest = false",
+  "times": 1
+ },
+ {
+  "file": "catalog/portal-reads.js",
+  "now": "...(publishRequestSent === null ? {} : { publish_request_sent: publishRequestSent }),\n    ",
+  "was": "",
   "times": 1
  },
  {
@@ -207,6 +231,18 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "catalog/publish-request.js",
+  "now": "The stored slot + its state against the CURRENT draft and pointer: the ONE read both sides of the request share.\nasync function readSlotState(fs, rid, current) {\n  const snap = await requestRefOf(fs, rid).get();\n  const slot = snap && snap.exists ? snap.data() : null;\n  if (!slot) return { slot: null, state: null };\n  const { version, generation } = await getActivePointer(fs, rid);   // the CURRENT pointer + its monotonic generation\n  return { slot, state: requestState(slot, { ...current, activeVersionId: version, generation }) };\n}\n// What the SENDER's editor receives (getEditableCatalog, `publish_request_sent`): is a request for exactly THIS draft with the\n// owner right now? true only while the state is fresh — false once the draft changed, the owner published, or it aged out.\nasync function isRequestSent(fs, rid, current) {\n  return (await readSlotState(fs, rid, current)).state === 'fresh';\n}\n\n// What the OWNER's editor receives (getEditableCatalog): only fresh / draft_changed; never for anyone else.\nasync function readRequestForOwner(fs, rid, current) {\n  const { slot, state } = await readSlotState(fs, rid, current);\n  if (!slot) return null",
+  "was": "What the OWNER's editor receives (getEditableCatalog): only fresh / draft_changed; never for anyone else.\nasync function readRequestForOwner(fs, rid, current) {\n  const snap = await requestRefOf(fs, rid).get();\n  const slot = snap && snap.exists ? snap.data() : null;\n  if (!slot) return null;\n  const { version, generation } = await getActivePointer(fs, rid);   // the CURRENT pointer + its monotonic generation\n  const state = requestState(slot, { ...current, activeVersionId: version, generation })",
+  "times": 1
+ },
+ {
+  "file": "catalog/publish-request.js",
+  "now": "isRequestSent, ",
+  "was": "",
+  "times": 1
+ },
+ {
   "file": "catalog/reset-draft.js",
   "now": "{ catalogOf } = require('./catalog-binding');   // G7a A1: the id this request stores at\nconst ",
   "was": "",
@@ -216,6 +252,12 @@ const HUNKS = Object.freeze([
   "file": "catalog/reset-draft.js",
   "now": "loc = body && body.restaurantId;\n  const auth = await authorize(loc, req);\n  if (!auth || !auth.ok) return reply((auth && auth.status) || 403, { error: (auth && auth.error) || 'not_authorized' });\n  if (!can(auth, 'catalog.reset_draft')) return reply(403, { error: 'not_owner', detail: 'only the restaurant owner can reset the draft' });\n  let rid; try { rid = catalogOf(auth, loc).id; } catch (_) { return reply(503, { error: 'authorization_unavailable', retryable: true }); }   // G7a A1 (plan r1 §6): authorized at the LOCATION `loc`; every catalog read and write below is at the CATALOG id from that same result (a founder: the same string)",
   "was": "rid = body && body.restaurantId;\n  const auth = await authorize(rid, req);\n  if (!auth || !auth.ok) return reply((auth && auth.status) || 403, { error: (auth && auth.error) || 'not_authorized' });\n  if (!can(auth, 'catalog.reset_draft')) return reply(403, { error: 'not_owner', detail: 'only the restaurant owner can reset the draft' });",
+  "times": 1
+ },
+ {
+  "file": "merchant/_fake-db.js",
+  "now": "Object.prototype.hasOwnProperty.call(cur, k)) return null; cur = cur[k]; }   // OWN keys only, like the real database: a path segment that matches an inherited name (constructor, __proto__) reads null (Codex #824 P2)",
+  "was": "(k in cur)) return null; cur = cur[k]; }",
   "times": 1
  },
  {
@@ -351,7 +393,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["access/membership-admin-core.js","access/membership.js","catalog/catalog-edit-auth.js","catalog/edit-catalog-handler.js","catalog/portal-reads.js","catalog/pricing-meta.js","catalog/publish-edited-handler.js","catalog/publish-request.js","catalog/reset-draft.js","photos/errors.js","photos/functions.js","portal/ops-core.js","test/p2a-closures.js","tools/rtdb-gate-manifest.json"]);
+const FILES = Object.freeze(["access/membership-admin-core.js","access/membership.js","access/team-core.js","catalog/catalog-edit-auth.js","catalog/edit-catalog-handler.js","catalog/portal-reads.js","catalog/pricing-meta.js","catalog/publish-edited-handler.js","catalog/publish-request.js","catalog/reset-draft.js","merchant/_fake-db.js","photos/errors.js","photos/functions.js","portal/ops-core.js","test/p2a-closures.js","tools/rtdb-gate-manifest.json"]);
 function peelG7a(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);

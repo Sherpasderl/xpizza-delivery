@@ -197,6 +197,8 @@ test('team-core: every write refuses while membership_writes_enabled is OFF (the
   assert.deepStrictEqual(await T.teamRevoke(d, own, { brandId: 'tb', uid: 'mgrT001', rid: 'tb_sur' }), { ok: true, outcome: 'applied' });
   assert.deepStrictEqual(await T.teamList(d, { uid: 'mgrT001', token: {} }, { brandId: 'tb' }), { ok: false, code: 'forbidden' });
   assert.deepStrictEqual(await T.teamList(d, { uid: 'ownerA', token: { handheld: true } }, { brandId: 'tb' }), { ok: false, code: 'forbidden' });
+  // Codex #824 P2 (the same class, every resolver): the owner grant is the caller's OWN stored record — a uid that matches a name every object inherits owns nothing
+  for (const uid of ['__proto__', 'constructor', 'toString']) assert.deepStrictEqual(await T.teamList(d, { uid, token: {} }, { brandId: 'tb' }), { ok: false, code: 'forbidden' }, `🔴 ${uid} is not an owner`);
 });
 
 test('SUPERSESSION (codex build r1 P1-2): A, then B for the same email; accept B; revoke; accept A → refused (A is not current)', async () => {

@@ -132,13 +132,24 @@ function requestState(slot, { sourceUpdateTime, sourceHash, activeVersionId, gen
   return 'fresh';
 }
 
-// What the OWNER's editor receives (getEditableCatalog): only fresh / draft_changed; never for anyone else.
-async function readRequestForOwner(fs, rid, current) {
+// The stored slot + its state against the CURRENT draft and pointer: the ONE read both sides of the request share.
+async function readSlotState(fs, rid, current) {
   const snap = await requestRefOf(fs, rid).get();
   const slot = snap && snap.exists ? snap.data() : null;
-  if (!slot) return null;
+  if (!slot) return { slot: null, state: null };
   const { version, generation } = await getActivePointer(fs, rid);   // the CURRENT pointer + its monotonic generation
-  const state = requestState(slot, { ...current, activeVersionId: version, generation });
+  return { slot, state: requestState(slot, { ...current, activeVersionId: version, generation }) };
+}
+// What the SENDER's editor receives (getEditableCatalog, `publish_request_sent`): is a request for exactly THIS draft with the
+// owner right now? true only while the state is fresh — false once the draft changed, the owner published, or it aged out.
+async function isRequestSent(fs, rid, current) {
+  return (await readSlotState(fs, rid, current)).state === 'fresh';
+}
+
+// What the OWNER's editor receives (getEditableCatalog): only fresh / draft_changed; never for anyone else.
+async function readRequestForOwner(fs, rid, current) {
+  const { slot, state } = await readSlotState(fs, rid, current);
+  if (!slot) return null;
   if (state !== 'fresh' && state !== 'draft_changed') return null;
   const c = slot.counts || {};
   return { state, by_name: typeof slot.name === 'string' ? slot.name : null, at: slot.at,
@@ -163,4 +174,4 @@ async function readDraftFrom(fs, rid) {
   return { source: snap.data(), updateTime: snap.updateTime ? encodeUpdateTime(snap.updateTime) : null };
 }
 
-module.exports = { requestPublishCore, canRequestPublish, requestState, readRequestForOwner, requestRefOf, readActiveBuiltFrom, readDraftFrom, MAX_AGE_MS };
+module.exports = { requestPublishCore, canRequestPublish, requestState, readRequestForOwner, isRequestSent, requestRefOf, readActiveBuiltFrom, readDraftFrom, MAX_AGE_MS };

@@ -4921,7 +4921,14 @@
    "lifts": []
   },
   "catalog/portal-reads.js": {
-   "pins": [],
+   "pins": [
+    {
+     "file": "xpizza-functions/tools/g7a-module-inverse.js",
+     "inverses": [
+      "tools/g7a-module-inverse.js"
+     ]
+    }
+   ],
    "lifts": [
     "xpizza-functions/portal/ops-helpers.guard.test.js"
    ]

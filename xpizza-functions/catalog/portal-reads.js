@@ -103,7 +103,7 @@ async function getMyRestaurantsCore({ db, verifyIdToken }, req) {
 // READ-ONLY. Nothing in this module writes catalog or merchant state. (F-1: the ONE exception is a best-effort, deduped owner ALERT
 // when a platform-pending stamp is malformed — a permanent lock must never be silent; injected as `alertMalformed`.)
 // ---------------------------------------------------------------------------
-async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId, readActiveBuilt = null, photoReads = null, readReservedKeys = null, _sourceRefOf = sourceRefOf, _validateSource = validateSource, _readPublishRequest = null, alertMalformed = null, now = () => Date.now() }, req) {
+async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId, readActiveBuilt = null, photoReads = null, readReservedKeys = null, _sourceRefOf = sourceRefOf, _validateSource = validateSource, _readPublishRequest = null, _readRequestSent = null, alertMalformed = null, now = () => Date.now() }, req) {
   if (!req || req.method !== 'GET') return reply(405, { error: 'method_not_allowed' });
   const loc = req.query && req.query.restaurantId;
 
@@ -309,11 +309,11 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
      (fresh / draft_changed; a published or stale one is never sent). Nobody else ever receives the field. Best effort: a
      failed read omits it and the editor still loads. */
   let publishRequest = null;
+  const requestBase = () => ({ sourceUpdateTime: doc.updateTime ? encodeUpdateTime(doc.updateTime) : null, sourceHash: require('./catalog-edit').sha256(source),
+    activeVersionId: activeVersionId == null ? null : activeVersionId, now: now() });
   if (can(auth, 'catalog.publish')) {
     try {
-      publishRequest = await (_readPublishRequest || require('./publish-request').readRequestForOwner)(fsdb, rid, {
-        sourceUpdateTime: doc.updateTime ? encodeUpdateTime(doc.updateTime) : null, sourceHash: require('./catalog-edit').sha256(source),
-        activeVersionId: activeVersionId == null ? null : activeVersionId, now: now() });
+      publishRequest = await (_readPublishRequest || require('./publish-request').readRequestForOwner)(fsdb, rid, requestBase());
     } catch (e) {
       console.warn('portal_publish_request_unavailable', JSON.stringify({ rid, error: String((e && e.message) || e).slice(0, 160) }));
     }
@@ -323,6 +323,15 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
      catalogRequestPublish enforces (publish-request.js canRequestPublish) over the capabilities `authorize` already resolved
      for this request — no second resolve (G7a A1: the answer is the capability table's, at every restaurant). */
   const publishViaRequest = require('./publish-request').canRequestPublish(auth, loc);
+  /* publish_request_sent (Codex #824 fold; portal-ui, owner-approved copy «Tu cambio … está con el dueño»): the SENDER's side of
+     the same derived state — a boolean, only for a caller who sends instead of publishing; true exactly while a request for
+     THIS draft is fresh (false once the draft changed, the owner published, or it aged out). The same best effort as the
+     owner's field: a failed read OMITS it (never a guessed false) and the editor still loads. */
+  let publishRequestSent = null;
+  if (publishViaRequest) {
+    try { publishRequestSent = (await (_readRequestSent || require('./publish-request').isRequestSent)(fsdb, rid, requestBase())) === true; }
+    catch (e) { console.warn('portal_publish_request_unavailable', JSON.stringify({ rid, error: String((e && e.message) || e).slice(0, 160) })); }
+  }
 
   /* DISH PHOTOS A2 step 9 (E-P3) — photos / photoPreviews / legacyPreviews / photosEnabled, each OMITTED when empty or off (a restaurant
      without photo data gets today's response byte-for-byte). Best effort: a failed photo read omits them and the editor still loads
@@ -343,6 +352,7 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
     groupAuthoring,
     ...(publishRequest ? { publish_request: publishRequest } : {}),
     publish_via_request: publishViaRequest,
+    ...(publishRequestSent === null ? {} : { publish_request_sent: publishRequestSent }),
     choiceBadges,
     restaurantName,
     ...(draftUnpublishable ? { draft_unpublishable: draftUnpublishable } : {}),
