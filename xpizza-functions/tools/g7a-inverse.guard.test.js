@@ -48,8 +48,8 @@ ok(`${B.FILES.length} files, ${B.HUNKS.length} hunks: each file minus the G7a hu
   assert.ok(onlyMine.length >= 1 && both.length >= 1, `premise: files owned by this layer alone (${onlyMine.length}) and with B5 (${both.length})`);
   for (const f of onlyMine) assert.strictEqual(B5.peelB5(f, disk(f)), base(f), `🔴 G7A-INV-HOOK: ${f} (not a B5 file) read through peelB5 is the base`);
   for (const f of both) assert.strictEqual(B5.peelB5(f, disk(f)), cp.execFileSync('git', ['show', `${B5.BASE}:xpizza-functions/${f}`], { cwd: FN, encoding: 'utf8', maxBuffer: 1 << 28 }), `🔴 G7A-INV-HOOK: ${f} read through peelB5 is B5's base`);
-  const users = cp.execFileSync('git', ['grep', '-l', 'g7a-module-inverse', '--', '.'], { cwd: FN, encoding: 'utf8' }).split('\n').filter(Boolean).filter((f) => !/\.json$/.test(f)).sort();
-  assert.deepStrictEqual(users, ['tools/b5-inverse.guard.test.js', 'tools/b5-module-inverse.js', 'tools/g7a-inverse.guard.test.js', 'tools/g7a-module-inverse.js'], '🔴 G7A-INV-HOOK: one hook, no second caller');
+  const users = cp.execFileSync('git', ['grep', '-l', '-E', 'require\\([^)]*g7a-module-inverse', '--', '.'], { cwd: FN, encoding: 'utf8' }).split('\n').filter(Boolean).filter((f) => !/\.json$/.test(f)).sort();
+  assert.deepStrictEqual(users, ['tools/b5-module-inverse.js', 'tools/g7a-inverse.guard.test.js'], '🔴 G7A-INV-HOOK: one hook: the layer is REQUIRED by peelB5 (and this guard) only');
   ok(`the one hook: peelB5 peels this layer first (${onlyMine.length} files of its own, ${both.length} shared with B5); no other caller`);
 }
 console.log(`\ng7a-inverse.guard: OK (${n})`);
