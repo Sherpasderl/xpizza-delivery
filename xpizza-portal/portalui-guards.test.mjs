@@ -28,6 +28,7 @@ import { RGB_BASE, RGB_FOLD } from './rgb-fold.mjs';
 import { RGUI_BASE, RGUI_FOLD } from './rgui-fold.mjs';
 import { STR34_BASE, STR34_FOLD } from './str34-fold.mjs';
 import { RL_BASE, RL_FOLD } from './rl-fold.mjs';
+import { B12B_BASE, B12B_FOLD } from './b12b-fold.mjs';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const BASE = '613f7e08';
@@ -44,7 +45,18 @@ const BASE = '613f7e08';
 // REND test pins ventas.js back at REND_BASE.
 // THE REVIEW LINE MODEL (rl-fold.mjs, PLAN-portal-review-lines-r0, advisor 11-23) is the NEWEST layer of all, above STR34: folded out of the
 // raw bytes at the very lowest read, so STR34, RGB, REND and every older pin judge exactly what they judged before; the RL test pins it on disk.
-const diskBytes = (f) => readFileSync(join(DIR, f), 'utf8');
+// B12b CATEGORY AUTHORING (b12b-fold.mjs, PLAN-portal-B12b-category-authoring-r0) is the NEWEST layer of all, above RL: folded out of the raw
+// bytes at the very lowest read, so RL, STR34, RGB, REND and every older pin judge exactly what they judged before; the B12B test pins it on disk.
+const rawBytes = (f) => readFileSync(join(DIR, f), 'utf8');
+function withoutB12B(f, src) {
+  let out = src;
+  for (const [now, was] of B12B_FOLD[f] || []) {
+    assert.equal(out.split(now).length - 1, 1, `B12B hunk occurs exactly once in ${f}: ${now.trim().slice(0, 80)}`);
+    out = out.replace(now, () => was);
+  }
+  return out;
+}
+const diskBytes = (f) => withoutB12B(f, rawBytes(f));
 function withoutRL(f, src) {
   let out = src;
   for (const [now, was] of RL_FOLD[f] || []) {
@@ -263,6 +275,18 @@ function withoutSw(src) {
 }
 // train asm3 (2e): the shell-wait layer (newest) is folded out of app.js before every older fold below
 const readSw = (f) => (f === 'app.js' ? withoutSw(read(f)) : read(f));
+test('B12b category authoring: app.js / editor.js / extras-logic.js / render.js / review.js gain exactly the named hunks — folding them out gives B12B_BASE byte-for-byte', () => {
+  assert.deepEqual(Object.keys(B12B_FOLD), ['app.js', 'editor.js', 'extras-logic.js', 'render.js', 'review.js'], 'the layer touches these five frozen files only');
+  for (const f of Object.keys(B12B_FOLD)) {
+    const was = execFileSync('git', ['show', `${B12B_BASE}:xpizza-portal/${f}`], { cwd: DIR, encoding: 'utf8', maxBuffer: 1 << 26 });
+    assert.notEqual(withoutB12B(f, rawBytes(f)), rawBytes(f), `non-vacuity: the ${f} fold changes something`);
+    assert.equal(withoutB12B(f, rawBytes(f)), was, `${f} minus the layer ≠ ${B12B_BASE}`);
+    assert.notEqual(withoutB12B(f, rawBytes(f) + '\n// stray\n'), was, `non-vacuity: a stray edit to ${f} survives the fold (and fails the pin)`);
+  }
+  assert.throws(() => withoutB12B('render.js', rawBytes('render.js').replace('Tu menú está vacío', 'Tu menú está vacíoX')), 'an edit INSIDE a render.js hunk breaks the fold');
+  assert.throws(() => withoutB12B('review.js', rawBytes('review.js').replace('Volver a editar', 'Volver a editarX')), 'an edit INSIDE a review.js hunk breaks the fold');
+});
+
 test('the review line model layer: app.js / review.js / photo-logic.js / render.js / item-edit-logic.js gain exactly the named hunks — folding them out gives RL_BASE byte-for-byte', () => {
   assert.deepEqual(Object.keys(RL_FOLD), ['app.js', 'review.js', 'photo-logic.js', 'render.js', 'item-edit-logic.js'], 'the layer touches these five files only');
   for (const f of Object.keys(RL_FOLD)) {
