@@ -87,6 +87,7 @@ for (const [sf, want] of Object.entries(FIG)) {
   assert.deepEqual(fbs, want.bands.flatMap((b) => [`Figtree Fallback|${b}`]).concat(want.bands.map((b) => `Figtree Fallback Roboto|${b}`)),
     `${sf}: the regular / bold bands (${want.bands.join(' · ')}) for Arial and Roboto — real weights, never synthesized`);
   if (sf === 'capp') { assert.ok(!existsSync(join(ROOT, want.site, 'fonts')), 'capp: SWAPPED (feat/capp-figtree, 11-14) — its Red Hat fonts/ is deleted'); continue; }
+  if (sf === 'driver') { assert.ok(!existsSync(join(ROOT, want.site, 'fonts')), 'driver: SWAPPED (feat/driver-figtree-slice5, slice 5) — its Red Hat fonts/ is deleted'); continue; }   // driver-swap counterpart to the capp case
   const old = readdirSync(join(ROOT, want.site, 'fonts')).filter((x) => x.endsWith('.woff2'));
   assert.ok(old.length >= 2 && old.every((x) => !x.startsWith('figtree')), `${sf}: the site's current fonts/ is untouched (${old.join(', ')})`);
 }
