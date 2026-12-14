@@ -392,3 +392,44 @@ test('[REAL] #844-2 · the hero\'s price: getMarketing\'s anuncio_price_cents th
   const src = createRequire(import.meta.url)('node:fs').readFileSync(join(DIR, 'marketing.js'), 'utf8');
   assert.match(src.split('\n').find((l) => l.startsWith('const adHeroCtx = ')) || '', /priceCents: anuncioPriceFrom\(/, 'marketing.js hands the hero the served price');
 });
+// Codex #857 (P3): the portal never guesses a price. Each case starts from the REAL getMarketing reply (a4e9191a8, served at 45123)
+// and changes only anuncio_price_cents; the read goes through anuncioPriceFrom into the hero exactly as marketing.js's adHeroCtx does.
+const PRICE_BASE = (() => { let b = null; return async () => {
+  if (b) return b;
+  const db = await freeWorld();
+  const CFG = rq('./test/_anuncio-world').CFG;
+  const w = await CFG.writeMarketingConfig(db, { expected: 1, config: { offers_enabled: false, anuncio_enabled: true, collections_enabled: false, anuncio_price_cents: 45123, thresholds: { rating_min: 4.5, min_ratings: 10 } }, actor: 'cli:op', now: 2 });
+  assert.equal(w.ok, true, 'premise: the config writer');
+  b = (await wire(db).marketing()).body;
+  assert.equal(b.anuncio_price_cents, 45123, 'premise: the REAL reply serves the price');
+  return b;
+}; })();
+const heroFrom = (body) => MA.anuncioHero({ on: true, brandName: 'TB', canEdit: true, priceCents: MA.anuncioPriceFrom([{ rid: RID, body }]), onBook() {} });
+const HERO_PLAIN = 'Tu restaurante es lo primero que ven los clientes al abrir la app, con tu foto, tu nombre y tu calificación.';
+const noPrice = (h, why) => {
+  assert.equal(h.querySelector('.mk5a-vhtxt p b'), null, why);
+  assert.equal(text(h.querySelector('.mk5a-vhtxt p')), HERO_PLAIN, why + ': only the plain line');
+};
+test('#857 · the hero\'s price ABSENT from the reply (field missing) ⇒ no price sentence, never a guessed amount', async () => {
+  const base = await PRICE_BASE();
+  assert.equal(text(heroFrom(base).querySelector('.mk5a-vhtxt p b')), 'L 451.23 por semana, ISV incluido.', 'premise: the served price is drawn');
+  const { anuncio_price_cents: _drop, ...absent } = base;
+  assert.ok(!('anuncio_price_cents' in absent), 'premise: the field is absent');
+  assert.equal(MA.anuncioPriceFrom([{ rid: RID, body: absent }]), null, '🔴 absent ⇒ null (never guessed)');
+  noPrice(heroFrom(absent), '🔴 absent ⇒ no price sentence');
+});
+test('#857 · a FRACTIONAL price (45123.5) ⇒ no price sentence', async () => {
+  const base = await PRICE_BASE();
+  const frac = { ...base, anuncio_price_cents: 45123.5 };
+  assert.equal(MA.anuncioPriceFrom([{ rid: RID, body: frac }]), null, '🔴 a non-integer is never shown');
+  noPrice(heroFrom(frac), '🔴 fractional ⇒ no price sentence');
+});
+test('#857 · an OUT-OF-BOUNDS price (below L 1.00, above L 100,000.00, zero, negative) ⇒ no price sentence', async () => {
+  const base = await PRICE_BASE();
+  for (const v of [99, 10000001, 0, -45123]) {
+    const bad = { ...base, anuncio_price_cents: v };
+    assert.equal(MA.anuncioPriceFrom([{ rid: RID, body: bad }]), null, `🔴 out of bounds (${v}) ⇒ null`);
+    noPrice(heroFrom(bad), `🔴 out of bounds (${v}) ⇒ no price sentence`);
+  }
+  for (const v of [100, 10000000]) assert.equal(MA.anuncioPriceFrom([{ rid: RID, body: { ...base, anuncio_price_cents: v } }]), v, `the bound ${v} itself is shown`);
+});
