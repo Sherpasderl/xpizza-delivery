@@ -2587,7 +2587,6 @@
     "xpizza-functions/payouts/pay.test.js",
     "xpizza-functions/ratings/rating-v2.test.js",
     "xpizza-functions/sequencing/tracker-parity.test.js",
-    "xpizza-functions/sequencing/writer.test.js",
     "xpizza-functions/test/brands-rules.emulator.test.js",
     "xpizza-functions/test/delivery-pin-rules.emulator.test.js",
     "xpizza-functions/test/driver-assignment-parity.emulator.test.js",

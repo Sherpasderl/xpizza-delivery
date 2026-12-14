@@ -7,8 +7,7 @@
 //   filterEligible(...)      pickEligibleDriver's {stackFilter}: a 1-order driver stays a candidate iff the pair is CROSS-HUB
 //                            (D7 phase 1: today's rule exactly) or same-hub AND the cheap gate passes (prep + coords)
 //   planForWriter(...)       { mode:'today' } (cross-hub / not one other order) | { mode:'single', reason } | { mode:'stack', … }
-//   postClaimSeq(...)        the post-claim checks under a SEPARATE 3 s budget; a stall throws `deadline`; an optional `gate` (the
-//                            min-build gate, driver-build-gate.js refusedAfterClaim) runs LAST → { ok:false, gate:true } on a refusal
+//   postClaimSeq(...)        the post-claim checks under a SEPARATE 3 s budget; a stall throws `deadline`
 //   claimBudget / sequencedPostClaim   r1: ONE deadline from the claim over every post-claim read; refusals → rollbackOrAlert
 const { stackGate } = require('./gate');
 const { planStack } = require('./plan-stack');
@@ -58,7 +57,7 @@ async function planForWriter({ db, uid, newOid, invocationDeadline, key, transpo
   return { mode: 'single', reason: r.reason };
 }
 
-async function postClaimSeq({ db, uid, newOid, decision, reassert, parked = false, sweep = false, isAssignable, isHeld, gate = null, budgetMs = POST_CLAIM_MS, end = Date.now() + budgetMs }) {
+async function postClaimSeq({ db, uid, newOid, decision, reassert, parked = false, sweep = false, isAssignable, isHeld, budgetMs = POST_CLAIM_MS, end = Date.now() + budgetMs }) {
   const b = (p) => bounded(p, end - Date.now());
   const [pickup, delivery, order] = (await b(Promise.all([`tasks/${newOid}_pickup`, `tasks/${newOid}_delivery`, `orders/${newOid}`].map((p) => db.ref(p).once('value'))))).map((s) => s.val());
   const st = candidateState({ pickup, delivery, order }, { uid, parked: parked || (sweep && !!(order && order.dispatch_parked)), isAssignable, isHeld });
@@ -66,11 +65,7 @@ async function postClaimSeq({ db, uid, newOid, decision, reassert, parked = fals
   const re = await b(reassert(db, uid, newOid));
   if (!re || !re.ok) return { ok: false };
   const [tasksSnap, incSnap] = await b(Promise.all([db.ref('tasks').once('value'), db.ref(`orders/${decision.incumbentOid}`).once('value')]));
-  if (!confirmIncumbent({ tasks: tasksSnap.val() || {}, uid, newOid, decision, incOrder: incSnap.val(), isAssignable, isHeld })) return { ok: false };
-  // PLAN-driver-min-version-gate (Codex #864 P1): the min-build gate is the LAST check, FRESH, under this same deadline (a stall ⇒
-  // deadline ⇒ the caller's rollback); a refusal is told apart so the sweep raises its no-taker alert
-  if (gate && await b(gate(end))) return { ok: false, gate: true };
-  return { ok: true };
+  return confirmIncumbent({ tasks: tasksSnap.val() || {}, uid, newOid, decision, incOrder: incSnap.val(), isAssignable, isHeld }) ? { ok: true } : { ok: false };
 }
 
 // r1 fix (Codex P1 ×2) — ONE post-claim deadline per SEQUENCED placement, started the moment the claim lands, bounding EVERY

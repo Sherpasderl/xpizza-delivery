@@ -213,68 +213,6 @@ const active = { d1: new Set(['o1']), d2: new Set(['o2']), d3: new Set(['o3']) }
     ok('autoAssign sequenced refusals use the REAL rollbackOrAlert: held / changed / confirm false / throw / deadline × a failing rollback → retried + recovered; twice → assignment_strand alert');
   }
 
-  // ── 8. Codex #864 P1-1 / P1-2 (min-version gate): the build gate is the LAST check of the shared post-claim step, under the SAME
-  //       claim deadline and rollback path. driver_build is written by the REAL client writer (xpizza-driver/build-sync.js). ─────
-  {
-    const path = require('path'); const { pathToFileURL } = require('url');
-    const BG = require('../driver-build-gate');
-    const BS = await import(pathToFileURL(path.join(__dirname, '..', '..', 'xpizza-driver', 'build-sync.js')).href);
-    const decision = { stack_id: 'stk_x', pair: ['nx', 'o1'], ranks: { o1: 1, nx: 2 }, plus_min: 2, incumbentOid: 'o1' };
-    const policy = { isAssignable: (o) => ['new', 'preparing', 'ready'].includes(o.status), isHeld: () => false };
-    const claimedAt = async (floor, code) => {
-      const db = world('tb_centro'); db.put('tasks/nx_delivery/assigned_driver_id', 'd1');
-      db.put('drivers/d1', { status: 'assigned', current_shift_id: 's1' }); db.put('config/driver_min_version', floor);
-      const fb = { ref: (_d, p) => p, serverTimestamp: () => ({ '.sv': 'timestamp' }),
-        update: async (p, v) => db.ref(p).update(Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x && x['.sv'] ? R : x]))) };
-      assert.strictEqual(await BS.reportDriverBuild(fb, db, 'd1', 's1', code), true, 'the real client report lands');
-      return db;
-    };
-    const gate = (db) => (end) => BG.refusedAfterClaim(db, 'd1', end);
-    const go = async (db, over = {}) => {
-      let rb = 0; const t0 = Date.now();
-      const out = await W.sequencedPostClaim({ budget: W.claimBudget({ decision }, over.ms || 3000), hold: async () => false, rollback: async () => { rb++; }, db, uid: 'd1', newOid: 'nx', decision, reassert: async () => ({ ok: true }), gate: gate(db), ...policy, ...over });
-      return { out, rb, ms: Date.now() - t0 };
-    };
-    // at the floor, nothing changes ⇒ ok, no rollback
-    { const r = await go(await claimedAt(5, 5)); assert.deepStrictEqual([r.out, r.rb], ['ok', 0], 'at the floor ⇒ ok'); }
-    // P1-1: the floor RISES during the post-claim reads (the reassert runs mid-step) ⇒ the gate, run LAST, reads it FRESH ⇒ refused
-    {
-      const db = await claimedAt(5, 5);
-      const r = await go(db, { reassert: async () => { db.put('config/driver_min_version', 6); return { ok: true }; } });
-      assert.deepStrictEqual([r.out, r.rb], ['refused', 1], '🔴 MV-SEQ-LATE: a floor raised during the post-claim reads ⇒ refused + ONE rollback (the gate is the LAST check)');
-    }
-    // P1-2: a HANGING gate read ⇒ the claim deadline ⇒ rolled back within it, never finalized late
-    {
-      const db = await claimedAt(5, 5); const orig = db.ref;
-      db.ref = (p) => (p === 'config/driver_min_version' ? { once: () => new Promise(() => {}) } : orig(p));
-      const r = await go(db, { ms: 120 });
-      assert.notStrictEqual(r.out, 'ok', '🔴 MV-SEQ-HANG: a hanging gate read never yields ok (no late finalize)');
-      assert.strictEqual(r.rb, 1, '🔴 MV-SEQ-HANG: ONE rollback through the caller');
-      assert.ok(r.ms < 600, `🔴 MV-SEQ-HANG: bounded by the claim deadline (took ${r.ms} ms)`);
-    }
-    // the sweep calls postClaimSeq directly: a gate refusal is told apart (the sweep raises no_drivers_available for it — P2-3)
-    {
-      const db = await claimedAt(6, 5);
-      const pc = await W.postClaimSeq({ db, uid: 'd1', newOid: 'nx', decision, reassert: async () => ({ ok: true }), gate: gate(db), ...policy, sweep: true });
-      assert.deepStrictEqual(pc, { ok: false, gate: true }, '🔴 MV-SEQ-SWEEP: below the floor ⇒ { ok:false, gate:true } (the sweep alerts on it)');
-      const pass = await W.postClaimSeq({ db: await claimedAt(5, 5), uid: 'd1', newOid: 'nx', decision, reassert: async () => ({ ok: true }), ...policy, sweep: true });
-      assert.deepStrictEqual(pass, { ok: true }, 'no gate given ⇒ today (the flag-OFF / pre-gate callers)');
-    }
-    {
-      const src = require('fs').readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
-      const r0 = src.indexOf('exports.autoAssignOnOrderCreate'); const r1 = src.indexOf('\nexports.', r0 + 10);
-      const autoSeq = src.slice(src.indexOf('const v = await SEQ.sequencedPostClaim(', r0), src.indexOf('\n', src.indexOf('const v = await SEQ.sequencedPostClaim(', r0)));
-      assert.ok(src.indexOf('const v = await SEQ.sequencedPostClaim(', r0) < r1, 'premise: the autoAssign sequenced call');
-      assert.ok(autoSeq.includes('gate: (end) => BG.refusedAfterClaim(db, chosen.driverId, end)'), '🔴 MV-SEQ-WIRE: autoAssign passes the gate INTO sequencedPostClaim (same deadline, same rollback)');
-      const s0 = src.indexOf('exports.sweepPendingOrders'); const pcAt = src.indexOf('const pc = await SEQ.postClaimSeq(', s0);
-      const sweepSeq = src.slice(pcAt, src.indexOf('\n', src.indexOf('\n', pcAt) + 1));
-      assert.ok(pcAt > s0, 'premise: the sweep sequenced call');
-      assert.ok(sweepSeq.includes('gate: (end) => BG.refusedAfterClaim(db, chosen.driverId, end, gateRun)'), '🔴 MV-SEQ-WIRE: the sweep passes the gate INTO postClaimSeq (the run scope too)');
-      assert.ok(/if \(pc\.gate\) await db\.ref\('dispatcher_alerts'\)\.push\(\{ type: 'no_drivers_available'/.test(sweepSeq), '🔴 MV-SEQ-WIRE: a sequenced sweep gate refusal raises no_drivers_available (P2-3)');
-    }
-    ok('min-version gate in the shared post-claim step: LAST (a floor raised mid-step ⇒ refused), under the claim deadline (a hanging read ⇒ ONE rollback, never a late ok); the sweep sees { gate:true }');
-  }
-
   FINISHED = true;
   console.log(`\nwriter: OK (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });
