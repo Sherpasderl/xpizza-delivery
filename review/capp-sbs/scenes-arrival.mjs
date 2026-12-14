@@ -6,8 +6,10 @@
 // pure writers (handlePromiseQuote / resolvePromisedWindow / computeWindow at the pinned SHA) — moved by WHOLE DAYS onto the run's pinned day
 // (a pure translation: the formula is translation-invariant on the 5-min grid), a scheduled window moved onto the slot the run books;
 // the tracking record = the REAL create-order-build writer's node + the fixture's window fields (PROVISIONAL until 2f's slice-1a FINAL).
-// Frame 4 (pickup received) is not shot: an app pickup is card only (owner 11-16) and the hosted card page leaves the app; its line is
-// frame 3's component with «Listo» (shorter) — frames 3 / 9 / the far-day line cover its fit. Frame 8 is v6's approved slot card (unchanged).
+// Frame 4 (pickup received; advisor 12-13: every frame): an app pickup is card only (owner 11-16), so the scene takes the REAL hosted path —
+// chargeOnlineOrder's checkout_url sends the browser back to the app with ?pay=complete (the bank page itself is the provider's, not shot),
+// paymentStatus answers paid + the saved promised_ready_window, and «Pedido recibido» paints from that reply. Frame 8 is v6's approved slot card.
+// Expected diff (frames 2 / 4): the mockup draws an example 10-min ready window (7:30 – 7:40); the real writer's ASAP window is 15 min (7:20 – 7:35).
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -29,13 +31,13 @@ const json = (body, status = 200) => ({ status, body, type: 'application/json', 
 const sse = (data) => ({ status: 200, body: `event: put\ndata: ${JSON.stringify({ path: '/', data })}\n\n`, type: 'text/event-stream', headers: [{ name: 'Cache-Control', value: 'no-cache' }] });
 const quoteBody = (k, d) => { const b = AFX.quote[k].body; return { ...b, display_window: { ...b.display_window, ...(b.display_window.lo != null ? mv(b.display_window, d) : {}) } }; };
 const placedBody = (k, d) => { const b = { ...AFX.placement[k].body }; for (const f of ['promised_window', 'promised_ready_window']) if (b[f]) b[f] = mv(b[f], d); return b; };
-function trackingRec(status, win) {   // the REAL writer's public node + the fixture's window fields (PROVISIONAL)
+function trackingRec(status, win, mode = 'delivery') {   // the REAL writer's public node + the fixture's window fields (PROVISIONAL)
   const { buildCreateOrderUpdates } = FN_REQ('./create-order-build'), { orderBreakdownCents } = FN_REQ('./order-money');
   const fields = { customer_name: 'Ana', customer_phone: '96123344', customer_email: 'ana.perez@gmail.com', notes: '', pickup_time: 'standard', items_text: '1x Plato',
-    payment_method: 'cash', address_detected: 'Col. Jardines del Valle, SPS', address_details: 'Portón negro', maps_link: 'm', waze_link: 'w', items: [{ name: 'Plato', qty: 1 }] };
-  const u = buildCreateOrderUpdates({ orderId: 'XP-SBS-1', orderType: 'delivery', now: sbsNow(), trackingToken: TOKEN, total: 486, lat: 15.52, lng: -88.04, fields,
+    payment_method: mode === 'pickup' ? 'online' : 'cash', address_detected: 'Col. Jardines del Valle, SPS', address_details: 'Portón negro', maps_link: 'm', waze_link: 'w', items: [{ name: 'Plato', qty: 1 }] };
+  const u = buildCreateOrderUpdates({ orderId: 'XP-SBS-1', orderType: mode, now: sbsNow(), trackingToken: TOKEN, total: 486, lat: 15.52, lng: -88.04, fields,
     hubSnap: { hub_lat: 15.5, hub_lng: -88.0, restaurant_name: 'X. Pizza', restaurant_phone: '+504' }, restaurantId: 'x_pizza', priceBreakdown: orderBreakdownCents(486, 'x_pizza'),
-    facturaPriced: { items: [] }, cashTenderedCents: 48600, freeOrder: false, rewardStamp: {} });
+    facturaPriced: { items: [] }, cashTenderedCents: mode === 'pickup' ? null : 48600, freeOrder: false, rewardStamp: {} });
   const rec = u[`order_tracking/${TOKEN}`]; if (!rec || rec.status !== 'new') throw new Error('arrival SBS: the writer wrote no tracking node');
   return { ...rec, status, ...(status === 'out_for_delivery' ? { driver_name: 'Pedro', is_active_drop: true } : {}), ...win };
 }
@@ -47,15 +49,22 @@ const pwExtra = (o) => (req, u) => {
       const sched = Number.isFinite(b.slot), k = sched ? (b.mode === 'pickup' ? 'pickup_scheduled' : 'delivery_scheduled') : b.mode === 'pickup' ? (o.qPick || 'pickup_asap') : (o.q || 'delivery_asap');
       const r = json(quoteBody(k, sched ? b.slot - AFX.slot : SHIFT)); return o.pwDelay ? { ...r, delay: o.pwDelay } : r;
     }
+    if (u.pathname.endsWith('/chargeOnlineOrder') && b && typeof b.order_id === 'string') {   // the hosted checkout «returns» at once (frame 4)
+      const h = req.headers || {}, origin = h.Origin || h.origin || new URL(h.Referer || h.referer).origin;   // the app's own page (the harness's local server)
+      return json({ checkout_url: `${origin}/?pay=complete&order=${encodeURIComponent(b.order_id)}&t=pt_sbsArrival`, poll_token: 'pt_sbsArrival' });
+    }
     if (u.pathname.endsWith('/createOrder') && b && typeof b.order_id === 'string') {
       const sched = Number.isFinite(b.scheduled_for), k = o.place || (sched ? 'delivery_scheduled' : 'delivery_asap');
       return json({ ok: true, order_id: b.order_id, tracking_token: TOKEN, ...(sched ? { scheduled: true, scheduled_for: b.scheduled_for } : {}), ...placedBody(k, sched ? b.scheduled_for - AFX.slot : SHIFT) });
     }
   }
+  if (u.host.endsWith('cloudfunctions.net') && req.method === 'GET' && u.pathname.endsWith('/paymentStatus') && u.searchParams.get('t') === 'pt_sbsArrival') {
+    return json({ state: 'paid', order_id: u.searchParams.get('order'), tracking_token: TOKEN, ...placedBody('pickup_asap', SHIFT) });
+  }
   if (u.host.endsWith('firebaseio.com') && u.pathname === `/order_tracking/${TOKEN}.json`) {
     const t = o.track || { status: 'new', rec: AFX.tracking.delivery_placed.rec };
     const win = { ...t.rec }; for (const f of ['promised_window', 'promised_ready_window', 'display_window']) if (win[f]) win[f] = mv(win[f]);
-    return sse(trackingRec(t.status, win));
+    return sse(trackingRec(t.status, win, t.mode || 'delivery'));
   }
   return null;
 };
@@ -100,6 +109,7 @@ const f2 = (p) => { need(/^Listo hoy /.test(p.asap || '') && RANGE.test(p.asapB 
 const f7 = (p) => { need(p.asap === 'Hora por confirmar', `frame 7: «${p.asap}»`); need(p.note === 'Te confirmamos la hora de llegada por WhatsApp cuando salga tu pedido.', `frame 7: the note «${p.note}»`); };
 const f3 = (p) => { need(p.title === 'Pedido recibido', `frame 3: the title «${p.title}»`); need(p.win === 'Llega 7:40 – 7:55 p.m.', `frame 3: «${p.win}»`); need(!p.late, 'frame 3: no late line'); };
 const f6 = (p) => { need(p.win === 'Llega 7:55 – 8:10 p.m.', `frame 6: «${p.win}»`); need(p.late === 'Va un poco tarde. Antes: 7:40 – 7:55 p.m.', `frame 6: «${p.late}»`); };
+const f4 = (p) => { need(p.title === 'Pedido recibido', `frame 4: the title «${p.title}»`); need(/^Listo \d{1,2}:\d{2} – \d{1,2}:\d{2} [ap]\.m\.$/.test(p.win || ''), `frame 4: «${p.win}»`); need(!p.late, 'frame 4: no late line'); };
 const fNo = (p) => { need(p.win === 'Hora por confirmar', `no-time received: «${p.win}»`); };
 const f9 = (p) => { need(/^Llega mañana 5:00 – 5:30 p\.m\.$/.test(p.win || ''), `frame 9: «${p.win}»`); };
 const fFar = (p) => { need(/^Llega (dom|lun|mar|mié|jue|vie|sáb) \d{1,2} (ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic) · \d{1,2}:\d{2} – \d{1,2}:\d{2} [ap]\.m\.$/.test(p.win || ''), `far day (advisor 12-13, v6's date token): «${p.win}»`); };
@@ -120,6 +130,9 @@ for (const w of [390, 360]) SCENES.push(
   sc(`AW-7-checkout-notime-${w}`, w, { q: 'notime_prep' }, [...toCheckout, asapLanded, topOfFlow], f7, 7),
   sc(`AW-cold-height-${w}`, w, { pwDelay: 2500 }, coldSteps, fCold, null),
   sc(`AW-3-received-${w}`, w, {}, [...toCheckout, asapLanded, ...placeCash, windowShown, { wait: 600 }], f3, 3),
+  sc(`AW-4-received-pickup-${w}`, w, { track: { status: 'new', mode: 'pickup', rec: AFX.tracking.pickup_placed.rec } }, [...toCheckout, click('[data-act="type"][data-val="pickup"]'), { wait: 300 }, asapLanded,
+    { run: `(() => { const b = document.querySelector('[data-act="pay"][data-val="online"]'); if (b) b.click(); })()` }, { wait: 300 }, { until: 'document.querySelector("#cta:not([disabled])")', ms: 15000 }, click('#cta'), { wait: 800 },
+    { run: `(() => { const g = document.querySelector('#layer [data-act="placing-go"]'); if (g) g.click(); })()` }, { until: 'document.querySelector(".mk-sheet .mk-title") && document.querySelector(".mk-window")', ms: 30000 }, { wait: 600 }], f4, 4),
   sc(`AW-6-late-${w}`, w, { track: { status: 'out_for_delivery', rec: AFX.tracking.delivery_late.rec } }, [...toCheckout, asapLanded, ...placeCash, { until: 'document.querySelector(".late")', ms: 15000 }, { wait: 600 }], f6, 6),
   sc(`AW-received-notime-${w}`, w, { q: 'notime_prep', place: 'notime_prep', track: { status: 'new', rec: AFX.tracking.delivery_notime.rec } }, [...toCheckout, asapLanded, ...placeCash, windowShown, { wait: 600 }], fNo, null),
   sc(`AW-9-received-scheduled-${w}`, w, {}, [...toCheckout, ...schedule(1), ...placeCash, windowShown, { wait: 600 }], f9, 9),
