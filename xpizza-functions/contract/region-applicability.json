@@ -2336,7 +2336,7 @@
     "site": "$('picker-title').textContent = isReassign ? `Reasignar ${displayOrderLabel(orderId)}` : `Asignar ${displayOrderLabel(orderId)}`;",
     "siteSha": "7e94fc97ed4c1c7b15c26081c72c68e7fea1759391ef31d1a1d98cfaccf50a82",
     "scope": "xpizza-dispatch/index.html<script@0>#openPicker",
-    "scopeSha": "def2d08b25559a6b4dfb153169eae7f39357337e98ca0f9ac949ec398ade51ed"
+    "scopeSha": "72ac34a465dac7721e4ecd117bb45b0725717dd1b6a7c7931288ded0e47100db"
    },
    "guards": [
     {
@@ -2390,7 +2390,7 @@
     "site": "$('picker-title').textContent = isReassign ? `Reasignar ${displayOrderLabel(orderId)}` : `Asignar ${displayOrderLabel(orderId)}`;",
     "siteSha": "7e94fc97ed4c1c7b15c26081c72c68e7fea1759391ef31d1a1d98cfaccf50a82",
     "scope": "xpizza-dispatch/index.html<script@0>#openPicker",
-    "scopeSha": "def2d08b25559a6b4dfb153169eae7f39357337e98ca0f9ac949ec398ade51ed"
+    "scopeSha": "72ac34a465dac7721e4ecd117bb45b0725717dd1b6a7c7931288ded0e47100db"
    },
    "guards": [
     {
@@ -2773,7 +2773,7 @@
     "site": "<span class=\"status-dot ${getDotClass(driver)}\"></span>",
     "siteSha": "5851274d23204dba9aac8ff9505daa0284424e99c0a4f6068ffbb65165cb4c30",
     "scope": "xpizza-dispatch/index.html<script@0>#openPicker>anon",
-    "scopeSha": "e60b48f50fd7488eb11257b8061a2324ad30491ed7b1b8e41b9385155c800819"
+    "scopeSha": "8604b4299cb733730e32f43c17cd7004cdf6058125f074b91ed2d560540baf87"
    },
    "guards": [
     {
@@ -2827,7 +2827,7 @@
     "site": "([uid, d]) => {",
     "siteSha": "7d4d62a78a65131448eb29b3717839d563bd4e92a487b5130941cd62caa93622",
     "scope": "xpizza-dispatch/index.html<script@0>#openPicker>anon",
-    "scopeSha": "e60b48f50fd7488eb11257b8061a2324ad30491ed7b1b8e41b9385155c800819"
+    "scopeSha": "8604b4299cb733730e32f43c17cd7004cdf6058125f074b91ed2d560540baf87"
    },
    "guards": [
     {
@@ -9037,7 +9037,7 @@
     "site": "const r = await XPD.acceptSecondOrder(currentUser.uid, o.pickupTask.id);",
     "siteSha": "609a5ab31edfd1e8ddc46d0c8de81b2564741d78bebf7b79d5f1515a486921f5",
     "scope": "xpizza-driver/index.html<script@0>#attachIncomingBannerHandlers>anon",
-    "scopeSha": "0b316d8e97e6d66ed775a652763b4dd06c88bd861ca1a7b60a8f63c44d518bbc"
+    "scopeSha": "00241d35cd573097c0b19d28ebc80730f2d93969a6ec06d55680cf86ed74e025"
    },
    "guards": [
     {
@@ -9089,7 +9089,7 @@
     "site": "const p = XPD.acceptTask(currentUser.uid, o.pickupTask.id);",
     "siteSha": "656e0bf9f6b48da30c1722f2db6335bceabdc420a6db2036ab0d9a919f54786a",
     "scope": "xpizza-driver/index.html<script@0>#attachActiveCardHandlers>anon",
-    "scopeSha": "b8b0734c602b6337027bc4782f95785bbdc25205976b9b0df3dbaf2f3fc21caf"
+    "scopeSha": "46206a0431e81e2f355bce97382deb848c57612500e3fd4ed05cdd86d8d2b852"
    },
    "guards": [
     {
@@ -9142,7 +9142,7 @@
     "site": "await XPD.arriveAtRestaurant(currentUser.uid);",
     "siteSha": "0f8cf0137e7d9e23868daa9b056e8ebffe93e608e96f0c33e7a483bde9735f2a",
     "scope": "xpizza-driver/index.html<script@0>#<top>>anon",
-    "scopeSha": "ce3466e83202d5e1a9b67bf3f70e2c123f74f36c9b9cfa070c1abc0ee38fd42c"
+    "scopeSha": "20f2668e1a5323aef729f1071805b9d308aa4698a479681c82683a012894219f"
    },
    "guards": [
     {
@@ -9199,7 +9199,7 @@
     "site": "const p = XPD.completeTask(actingUid, o.deliveryTask.id);",
     "siteSha": "3ed443e0e56b3d96567038aec540e76074280e71a9308031c4459aa8d5b5038e",
     "scope": "xpizza-driver/index.html<script@0>#attachActiveCardHandlers>anon",
-    "scopeSha": "b8b0734c602b6337027bc4782f95785bbdc25205976b9b0df3dbaf2f3fc21caf"
+    "scopeSha": "46206a0431e81e2f355bce97382deb848c57612500e3fd4ed05cdd86d8d2b852"
    },
    "guards": [
     {
@@ -9279,7 +9279,7 @@
     "site": "await XPD.pickupComplete(currentUser.uid, o.pickupTask.id);",
     "siteSha": "9e794452016d96cf9a83d2e669db4b893545fcaa3d4a6e609b5a65f1d952a271",
     "scope": "xpizza-driver/index.html<script@0>#attachActiveCardHandlers>anon",
-    "scopeSha": "b8b0734c602b6337027bc4782f95785bbdc25205976b9b0df3dbaf2f3fc21caf"
+    "scopeSha": "46206a0431e81e2f355bce97382deb848c57612500e3fd4ed05cdd86d8d2b852"
    },
    "guards": [
     {

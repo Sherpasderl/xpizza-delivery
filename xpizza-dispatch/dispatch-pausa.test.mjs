@@ -56,8 +56,8 @@ function renderRows(drivers) {
   const span = html.slice(html.indexOf('let knumSeq = 0;'), html.indexOf("}).join('');", html.indexOf('let knumSeq = 0;')) + "}).join('');".length);
   let captured = '';
   const sink = {}; Object.defineProperty(sink, 'innerHTML', { set(v) { captured = v; } });
-  new Function('$', 'drivers', 'ordersByDriver', 'hasPushReachability', 'formatDistance', 'getDotClass', 'escapeHtml',
-    `${span}`)(() => sink, drivers, {}, () => true, () => '1 km', () => '', escapeHtml);
+  new Function('$', 'drivers', 'ordersByDriver', 'hasPushReachability', 'formatDistance', 'getDotClass', 'escapeHtml', 'outdatedApp', 'OUTDATED_LABEL', 'minVersionFloor', 'driverBuilds',
+    `${span}`)(() => sink, drivers, {}, () => true, () => '1 km', () => '', escapeHtml, () => false, 'app desactualizada', null, {});   // min-version gate inputs: no floor ⇒ no badge
   // split into per-row records
   return [...captured.matchAll(/<button type="button"[\s\S]*?<\/button>/g)].map((m) => {
     const b = m[0];

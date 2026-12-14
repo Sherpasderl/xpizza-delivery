@@ -67,7 +67,7 @@ const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { defineSecret } = require('firebase-functions/params');
 const ROUTES_API_KEY = defineSecret('ROUTES_API_KEY');   // stacked-seq r5 T3: bound to autoAssign + sweep ONLY (D12: timeout never stacks)
 const SEQ = require('./sequencing/writer');   // stacked-seq r5 T5: flag, D7 candidate filter, planning, post-claim checks
-const { stackCopies } = require('./sequencing/plan-stack');
+const { stackCopies } = require('./sequencing/plan-stack'); const BG = require('./driver-build-gate');   // PLAN-driver-min-version-gate r2 B: the min driver build gate
 const routesKey = () => { try { return ROUTES_API_KEY.value() || ''; } catch (_) { return ''; } };   // empty → planStack refuses no_key
 const { beforeUserCreated, HttpsError } = require('firebase-functions/v2/identity');
 const { initializeApp } = require('firebase-admin/app');
@@ -6213,7 +6213,7 @@ async function pickEligibleDriver(db, excludeDriverIds, hubLat, hubLng, opts) {
   // stacked-seq r5 T5(i): ONLY with {stackFilter} (autoAssign / sweep, flag ON) — a 1-order driver stays a candidate iff the pair is
   // cross-hub (D7: today's rule) or same-hub AND the cheap gate passes. Without the option (flag OFF, timeout) nothing changes.
   if (opts && opts.stackFilter) eligible.splice(0, eligible.length, ...(await SEQ.filterEligible(db, tasks, eligible, activeOrdersByDriver, opts.stackFilter.newOid)));
-  if (eligible.length === 0) return null;
+  if (!(await BG.keepEligible(db, eligible, drivers, opts && opts.gateRun))) return null;   // min-version gate (ONE floor read per call, bounded): absent ⇒ eligible.length === 0 as before; set ⇒ below-floor / unreported dropped; bad / stalled ⇒ none + one alert
   eligible.sort((a, b) => {
     if (a.orderCount !== b.orderCount) return a.orderCount - b.orderCount;
     if (a.statusPriority !== b.statusPriority) return a.statusPriority - b.statusPriority;
@@ -6804,7 +6804,7 @@ exports.sweepPendingOrders = onSchedule(
     const db = getDatabase();
     const svcDb = await pickHandle(db);   // S1a §3 — ownership-creating writes are rules-bound
     const now = Date.now();
-    const seqStart = now; let seqPlans = 0; let seqOn = null;   // stacked-seq r5 T5: ≤ 2 plans per tick, only while < 60 s of 120 elapsed
+    const seqStart = now; let seqPlans = 0; let seqOn = null; const gateRun = BG.runScope();   // min-version: ONE gate scope per sweep run (a stall fails the rest of THIS run closed, once) · stacked-seq r5 T5: ≤ 2 plans per tick, only while < 60 s of 120 elapsed
     // Read config + all data up front. The HEAL pass runs EVERY tick regardless of the flags (H1) — the
     // delivery CAS-claim is on the LIVE autoAssign/timeout paths, so a strand there must self-heal even
     // while the pending-re-offer behaviour is OFF. Only the OFFER pass is gated.
@@ -6933,7 +6933,7 @@ exports.sweepPendingOrders = onSchedule(
       if (sweepHub.unresolved) { if (sweepHub.unresolved === 'no_hub') await alertHubUnresolved(db, orderId, order, 'sweepPending'); continue; }
       const { hubLat, hubLng } = sweepHub;
       if (seqOn === null) seqOn = await SEQ.readSeqFlag(db);   // stacked-seq r5 T5: read ONCE per invocation, only when an order is swept
-      const chosen = await pickEligibleDriver(db, [], hubLat, hubLng, seqOn ? { stackFilter: { newOid: orderId } } : undefined);
+      const chosen = await pickEligibleDriver(db, [], hubLat, hubLng, { ...(seqOn ? { stackFilter: { newOid: orderId } } : {}), gateRun });
       if (!chosen) { waiting++; continue; }   // no taker this cycle — leave pending, keep waiting (no throttle bump)
       // stacked-seq r5 T5(ii): plan a same-hub pair BEFORE the claim; cross-hub → today (D7); a same-hub refusal / deadline / no
       // plan budget left → single (waiting++, no claim)

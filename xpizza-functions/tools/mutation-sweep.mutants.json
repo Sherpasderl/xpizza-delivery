@@ -60883,5 +60883,477 @@
    "marketing/anuncio-core.test.js"
   ],
   "kills_with": "🔴 AP-PRICE-OFF"
+ },
+ {
+  "id": "bs-idle-current",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "  if (driver && driver.current_task_id) return false;",
+  "to": "  if (false) return false;",
+  "label": "self-heal: a current task no longer blocks the refresh",
+  "kills_with": [
+   "🔴 BS-IDLE: a current task is work"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-loop",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "    if (!tag || read() === tag) return;",
+  "to": "    if (!tag) return;",
+  "label": "self-heal: the once-per-(floor, build) memory dropped (reload loop)",
+  "kills_with": [
+   "🔴 BS-LOOP"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-first-install",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "    onNewWorker({ hadController }) { if (hadController) newWorker = true; maybeRefresh(); },",
+  "to": "    onNewWorker({ hadController }) { newWorker = true; maybeRefresh(); },",
+  "label": "bootstrap: the first SW install reloads",
+  "kills_with": [
+   "🔴 BS-SW: the FIRST install"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-retry",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "    try { if (await report(shiftId)) reported = shiftId; } catch (_) { /* best-effort: retried on the next trigger */ }",
+  "to": "    reported = shiftId; try { await report(shiftId); } catch (_) { /* best-effort: retried on the next trigger */ }",
+  "label": "report: a failed report is marked done (never retried)",
+  "kills_with": [
+   "🔴 BS-RETRY"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-floor-int",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "export const floorOf = (v) => (Number.isSafeInteger(v) && v > 0 ? v : null);",
+  "to": "export const floorOf = (v) => (typeof v === 'number' ? v : null);",
+  "label": "self-heal: a malformed floor counts",
+  "kills_with": [
+   "🔴 BS-FLOOR"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-pin-row",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-code.pin.test.js",
+  "from": "  ['2.6.1', 1],",
+  "to": "  ['2.6.0', 1],",
+  "label": "pin: SYSTEM_VERSION without a {version → code} row",
+  "kills_with": [
+   "🔴 PIN-1"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-code.pin.test.js"
+  ]
+ },
+ {
+  "id": "db-rules-shift",
+  "slice": "minver-rules",
+  "file": "../xpizza-reference/database.rules.json",
+  "from": "\"shift_id\": { \".validate\": \"newData.isString() && newData.val() === root.child('drivers').child($uid).child('current_shift_id').val()\" },",
+  "to": "\"shift_id\": { \".validate\": \"newData.isString()\" },",
+  "label": "rules: a report on a stale / absent shift is accepted",
+  "kills_with": [
+   "🔴 DB-SHIFT"
+  ],
+  "command": [
+   "npm",
+   "run",
+   "test:driver-build-rules"
+  ]
+ },
+ {
+  "id": "db-rules-code",
+  "slice": "minver-rules",
+  "file": "../xpizza-reference/database.rules.json",
+  "from": "\"build_code\": { \".validate\": \"newData.isNumber() && newData.val() >= 1 && newData.val() <= 9007199254740991 && newData.val() % 1 === 0\" },",
+  "to": "\"build_code\": { \".validate\": \"newData.isNumber()\" },",
+  "label": "rules: a non-positive / fractional build_code is accepted",
+  "kills_with": [
+   "🔴 DB-CODE"
+  ],
+  "command": [
+   "npm",
+   "run",
+   "test:driver-build-rules"
+  ]
+ },
+ {
+  "id": "mv-shift",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "  && typeof currentShiftId === 'string' && currentShiftId.length > 0 && rec.shift_id === currentShiftId;",
+  "to": "  && typeof currentShiftId === 'string' && currentShiftId.length > 0;",
+  "label": "gate: a report on a stale shift admits the driver",
+  "kills_with": [
+   "🔴 MV-ON: only the current-shift report at/above the floor stays",
+   "🔴 MV-ON: a stale shift id"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-floor-cmp",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "Number.isSafeInteger(rec.build_code) && rec.build_code >= floor",
+  "to": "Number.isSafeInteger(rec.build_code) && rec.build_code >= floor - 1",
+  "label": "gate: one build below the floor is admitted",
+  "kills_with": [
+   "🔴 MV-ON: only the current-shift report at/above the floor stays",
+   "🔴 MV-ON: below the floor"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-fail-off",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "  try { v = (await bounded(db.ref('config/driver_min_version').once('value'), readLeft(end))).val(); } catch (_) { return unavailable(run); }",
+  "to": "  try { v = (await bounded(db.ref('config/driver_min_version').once('value'), readLeft(end))).val(); } catch (_) { return { state: 'off' }; }",
+  "label": "gate: a failed floor read fails OPEN (gate off)",
+  "kills_with": [
+   "🔴 MV-BAD: a failed floor read"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-invalid-on",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "const isFloor = (v) => Number.isSafeInteger(v) && v > 0;",
+  "to": "const isFloor = (v) => typeof v === 'number';",
+  "label": "gate: a malformed (fractional / non-positive) floor is accepted",
+  "kills_with": [
+   "🔴 MV-BAD: floor"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-bad-alert",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "  if (f.state === 'bad') { eligible.splice(0, eligible.length); await alertBad(db, f.reason, end, run); return false; }",
+  "to": "  if (f.state === 'bad') { eligible.splice(0, eligible.length); return false; }",
+  "label": "gate: a bad floor holds placement silently (no keyed alert)",
+  "kills_with": [
+   "🔴 MV-BAD: one keyed alert"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-emu-filter",
+  "slice": "minver-emu",
+  "file": "index.js",
+  "from": "  if (!(await BG.keepEligible(db, eligible, drivers, opts && opts.gateRun))) return null;",
+  "to": "  if (!(await BG.keepEligible(db, eligible.slice(), drivers, opts && opts.gateRun)) && eligible.length === 0) return null;",
+  "label": "routes: the candidate filter runs (same reads) but its result is ignored (every automatic route ignores the floor)",
+  "kills_with": [
+   "🔴 MV-AUTO"
+  ],
+  "command": [
+   "npm",
+   "run",
+   "test:driver-min-version"
+  ]
+ },
+ {
+  "slice": "minver-central",
+  "id": "cm-shift",
+  "label": "Central: a stale-shift report hides the warning (drifts from the server gate)",
+  "file": "../xpizza-dispatch/dispatch-min-version.js",
+  "from": " && rec.build_code >= floor && rec.shift_id === shift;",
+  "to": " && rec.build_code >= floor;",
+  "kills_with": [
+   "🔴 CM-PARITY"
+  ],
+  "command": [
+   "node",
+   "../xpizza-dispatch/dispatch-min-version.test.mjs"
+  ]
+ },
+ {
+  "slice": "minver-central",
+  "id": "cm-picker",
+  "label": "Central: the picker row drops the «app desactualizada» chip",
+  "file": "../xpizza-dispatch/index.html",
+  "from": "              ${outdated ? `<span class=\"confirm-reason\">${OUTDATED_LABEL}</span>` : ''}\n",
+  "to": "",
+  "kills_with": [
+   "🔴 CM-HOST: the picker flags"
+  ],
+  "command": [
+   "node",
+   "../xpizza-dispatch/dispatch-min-version.test.mjs"
+  ]
+ },
+ {
+  "slice": "minver-central",
+  "id": "cm-roster",
+  "label": "Central: the roster meta line drops the warning",
+  "file": "../xpizza-dispatch/index.html",
+  "from": "  if (outdatedApp(minVersionFloor, driverBuilds[uid], d)) metaText = `${metaText} · ${OUTDATED_LABEL}`;",
+  "to": "  if (false) metaText = `${metaText} · ${OUTDATED_LABEL}`;",
+  "kills_with": [
+   "🔴 CM-HOST: the roster meta line"
+  ],
+  "command": [
+   "node",
+   "../xpizza-dispatch/dispatch-min-version.test.mjs"
+  ]
+ },
+ {
+  "id": "mv-stall-unbounded",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "  try { v = (await bounded(db.ref('config/driver_min_version').once('value'), readLeft(end))).val(); } catch (_) { return unavailable(run); }",
+  "to": "  try { v = (await db.ref('config/driver_min_version').once('value')).val(); } catch (_) { return unavailable(run); }",
+  "label": "gate: the floor read is unbounded (a stall holds the claim)",
+  "kills_with": [
+   "🔴 MV-STALL-FLOOR"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-alert-unbounded",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "    await bounded(db.ref('dispatcher_alerts/driver_min_version_invalid').transaction((cur) => (cur == null ? { type: 'driver_min_version_invalid', reason, created_at: Date.now() } : undefined), undefined, false), left(end));",
+  "to": "    await db.ref('dispatcher_alerts/driver_min_version_invalid').transaction((cur) => (cur == null ? { type: 'driver_min_version_invalid', reason, created_at: Date.now() } : undefined), undefined, false);",
+  "label": "gate: the keyed alert write is unbounded (a stalled alert holds the claim)",
+  "kills_with": [
+   "🔴 MV-STALL-ALERT"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-run-scope",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "  if (run && run.unknown) return { state: 'bad', reason: 'unavailable' };",
+  "to": "  if (false) return { state: 'bad', reason: 'unavailable' };",
+  "label": "sweep run scope: a known stall is waited out again for every order",
+  "kills_with": [
+   "🔴 MV-RUN: 6 orders cost ONE stall"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-run-alert",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "  if (run) { if (run.alerted) return; run.alerted = true; }",
+  "to": "  if (false) { if (run.alerted) return; run.alerted = true; }",
+  "label": "sweep run scope: the alert is re-attempted for every order",
+  "kills_with": [
+   "🔴 MV-RUN: ONE alert attempt"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-emu-sweep-scope",
+  "slice": "minver-emu",
+  "file": "index.js",
+  "from": "const gateRun = BG.runScope();",
+  "to": "const gateRun = null;",
+  "label": "sweep: no run scope (a floor stall costs every order its own bound)",
+  "kills_with": [
+   "🔴 MV-ISOLATE sweep: three orders cost",
+   "🔴 MV-ISOLATE sweep: ONE floor read"
+  ],
+  "command": [
+   "npm",
+   "run",
+   "test:driver-min-version"
+  ]
+ },
+ {
+  "id": "bs-feedready",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "  const idleNow = () => feedReady && seenDriver && driver !== null && seenTasks && isOffTask(driver, tasks, uid);",
+  "to": "  const idleNow = () => seenDriver && driver !== null && seenTasks && isOffTask(driver, tasks, uid);",
+  "label": "self-heal: a feed in error / loading counts as idle",
+  "kills_with": [
+   "🔴 BS-FEEDERR: a TASK subscription error"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-driver-null",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "  const idleNow = () => feedReady && seenDriver && driver !== null && seenTasks && isOffTask(driver, tasks, uid);",
+  "to": "  const idleNow = () => feedReady && seenDriver && seenTasks && isOffTask(driver, tasks, uid);",
+  "label": "self-heal: an errored driver feed (null record) counts as idle",
+  "kills_with": [
+   "🔴 BS-FEEDERR: the tasks feed recovered"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-burst",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "    queueMicrotask(() => { scheduled = false; decide(); });",
+  "to": "    scheduled = false; decide();",
+  "label": "self-heal: decides on the first event of a feed burst (onTasks({}) before loading)",
+  "kills_with": [
+   "🔴 BS-FEEDERR: a TASK subscription error"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-go-idle",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "      if (done || !t || !idleNow()) return false;",
+  "to": "      if (done || !t) return false;",
+  "label": "self-heal: no idle re-check at navigation time",
+  "kills_with": [
+   "🔴 BS-NAVCHECK: a task that arrived"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-go-persist",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "      if (!persist(t)) return false;",
+  "to": "      persist(t);",
+  "label": "self-heal: reloads although the marker did not persist",
+  "kills_with": [
+   "🔴 BS-STORM: quotaAtWrite"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-probe",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "  const canPersist = (() => { try { if (!storage) return false; storage.setItem(`${KEY}_probe`, '1'); const okP = storage.getItem(`${KEY}_probe`) === '1'; storage.removeItem(`${KEY}_probe`); return okP; } catch (_) { return false; } })();",
+  "to": "  const canPersist = true;",
+  "label": "self-heal: storage that can never remember a refresh still runs the cleanup every load",
+  "kills_with": [
+   "🔴 BS-STORM-PROBE"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-host-go",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/index.html",
+  "from": "    if (go()) location.reload();",
+  "to": "    location.reload();",
+  "label": "host: reloads without the go() re-check",
+  "kills_with": [
+   "🔴 BS-NAVCHECK: a task that arrived"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "mv-alert-room",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "const readLeft = (end) => Math.max(0, end - ALERT_MS - Date.now());",
+  "to": "const readLeft = (end) => Math.max(0, end - Date.now());",
+  "label": "gate: a stalled read eats the whole budget (no room left for the keyed alert)",
+  "kills_with": [
+   "🔴 MV-STALL-ROOM"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-alert-end",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "await alertBad(db, f.reason, end, run); return false; }",
+  "to": "await alertBad(db, f.reason, Date.now() + ms, run); return false; }",
+  "label": "gate: the filter alert gets a FRESH budget (restarts the deadline, Codex #872 P2)",
+  "kills_with": [
+   "🔴 MV-STALL-END"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
  }
 ]

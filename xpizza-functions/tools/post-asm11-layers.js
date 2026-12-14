@@ -14,7 +14,7 @@ const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
 // (payouts-s3, payouts-s5 and payouts-s11 are declared before the INNER layers they landed after: each ONE hunk is a pure insertion, so it is a HUNK — and every HUNK layer
 // precedes the INNER tail; its line sits after every older index.js hunk and before v6-pin's, so the per-file diff order still holds)
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'merit', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 's1-admission', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1', 'payouts-oneclock', 'd9-server-now', 'gcp-cost-p1a']);   // asm18 §2a: payouts-s10's only entry (its admit move) is superseded by g6-s1, so the layer is dropped. gcp-cost-p1a (INNER, newest): the sweepPendingOrders P1a bounded-read cutover — 3 both-sided swaps (Codex #827 P1-2: orders acquired IN PARALLEL in the batch), flag default OFF ⇒ byte-equivalent
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'merit', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 's1-admission', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1', 'payouts-oneclock', 'd9-server-now', 'gcp-cost-p1a', 'min-version']);   // asm18 §2a: payouts-s10's only entry (its admit move) is superseded by g6-s1, so the layer is dropped. gcp-cost-p1a (INNER, newest): the sweepPendingOrders P1a bounded-read cutover — 3 both-sided swaps (Codex #827 P1-2: orders acquired IN PARALLEL in the batch), flag default OFF ⇒ byte-equivalent. min-version (INNER, newest; asm20 step 5): the driver min-version gate's index.js swaps
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -276,6 +276,13 @@ const INNER = Object.freeze([
   "was": "\n  return deliveryResumeRefusal(db, (await db.ref(`orders/${orderId}`).get()).val(), pricingP);\n"
  },
  {
+  "layer": "min-version",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B): the gate module (one require, on the sequencing require line)",
+  "file": "index.js",
+  "now": "\nconst { stackCopies } = require('./sequencing/plan-stack'); const BG = require('./driver-build-gate');   // PLAN-driver-min-version-gate r2 B: the min driver build gate\n",
+  "was": "\nconst { stackCopies } = require('./sequencing/plan-stack');\n"
+ },
+ {
   "layer": "entry-mode",
   "label": "index.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
   "file": "index.js",
@@ -500,6 +507,20 @@ const INNER = Object.freeze([
   "was": "\n    const data = event.data || {};\n"
  },
  {
+  "layer": "min-version",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B + Codex #864/#872): pickEligibleDriver: the candidate filter — ONE bounded floor read per call (the ONLY gate: no post-claim re-check, Codex #872); the sweep run scope rides in opts",
+  "file": "index.js",
+  "now": "\n  if (!(await BG.keepEligible(db, eligible, drivers, opts && opts.gateRun))) return null;   // min-version gate (ONE floor read per call, bounded): absent ⇒ eligible.length === 0 as before; set ⇒ below-floor / unreported dropped; bad / stalled ⇒ none + one alert\n",
+  "was": "\n  if (eligible.length === 0) return null;\n"
+ },
+ {
+  "layer": "min-version",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B + Codex #864/#872): sweep: ONE gate scope per run (the first stall fails the rest of THIS run closed, once)",
+  "file": "index.js",
+  "now": "\n    const seqStart = now; let seqPlans = 0; let seqOn = null; const gateRun = BG.runScope();   // min-version: ONE gate scope per sweep run (a stall fails the rest of THIS run closed, once) · stacked-seq r5 T5: ≤ 2 plans per tick, only while < 60 s of 120 elapsed\n",
+  "was": "\n    const seqStart = now; let seqPlans = 0; let seqOn = null;   // stacked-seq r5 T5: ≤ 2 plans per tick, only while < 60 s of 120 elapsed\n"
+ },
+ {
   "layer": "gcp-cost-p1a",
   "label": "index.js sweepPendingOrders — gcp-cost S2b P1a (Codex #827 P1-2): destructure `orders` from the config/tasks batch (acquired in parallel), replacing ordersSnap",
   "file": "index.js",
@@ -519,6 +540,13 @@ const INNER = Object.freeze([
   "file": "index.js",
   "now": "\n    const orders = ordersFeed;   // gcp-cost S2b: the bounded feed from the parallel batch above (COMPLEMENT of HEAL_TERMINAL_STATUSES, complete for the heal + offer passes)\n",
   "was": "\n    const orders = ordersSnap.val() || {};\n"
+ },
+ {
+  "layer": "min-version",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B + Codex #864/#872): sweep: the run scope rides into pickEligibleDriver",
+  "file": "index.js",
+  "now": "\n      const chosen = await pickEligibleDriver(db, [], hubLat, hubLng, { ...(seqOn ? { stackFilter: { newOid: orderId } } : {}), gateRun });\n",
+  "was": "\n      const chosen = await pickEligibleDriver(db, [], hubLat, hubLng, seqOn ? { stackFilter: { newOid: orderId } } : undefined);\n"
  },
  {
   "layer": "d9-server-now",

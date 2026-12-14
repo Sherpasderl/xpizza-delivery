@@ -3393,6 +3393,9 @@
   "xpizza-driver/xpizza-delivery.js#_pinFetch@xpizza-driver/xpizza-delivery.js#verifyDeliveryPin": {
    "status": "pending",
    "reason": "2f driver V-6/V-7 (OWNER 11-27): client control-flow region — the delivery-PIN gate / lost-ack guard / phone-consent render / PIN SDK fetch. Client orchestration, no gate-A money-display obligation of its own; adapter PENDING, same posture as the sibling driver render / renderActiveAndQueue / completeTask consumer regions."
+  },
+  "xpizza-driver/build-sync.js#isOffTask@xpizza-driver/build-sync.js#idleNow": {
+   "status": "pending"
   }
  }
 }

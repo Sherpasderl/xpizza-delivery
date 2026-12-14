@@ -333,6 +333,9 @@
       "dispatch_contact": {
         ".validate": "newData.isString() && newData.val().matches(/^\\+[1-9][0-9]{7,14}$/)"
       },
+      "driver_min_version": {
+        ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 9007199254740991 && newData.val() % 1 === 0"
+      },
       "rewards_public": {
         "redemption_live": {
           ".read": true
@@ -618,6 +621,26 @@
     "driver_push_tokens": {
       ".read": false,
       ".write": false
+    },
+    "driver_build": {
+      ".read": "auth != null && auth.token.handheld !== true && auth.token.customer !== true && root.child('dispatchers').child(auth.uid).exists()",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && auth.token.handheld !== true && auth.token.customer !== true",
+        ".write": "auth != null && auth.uid === $uid && auth.uid !== 'svc-assigner' && newData.exists() && auth.token.handheld !== true && auth.token.customer !== true && root.child('driver_accounts').child(auth.uid).child('deactivated').val() !== true",
+        ".validate": "newData.hasChildren(['build_code', 'shift_id', 'reported_at'])",
+        "build_code": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 9007199254740991 && newData.val() % 1 === 0"
+        },
+        "shift_id": {
+          ".validate": "newData.isString() && newData.val() === root.child('drivers').child($uid).child('current_shift_id').val()"
+        },
+        "reported_at": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     },
     "driver_tokens": {
       ".read": false,

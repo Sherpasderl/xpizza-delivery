@@ -83,14 +83,14 @@ const reassignBody = [liftFn('buildAssignmentUpdates'), liftFn('expectedIneligib
 // path — the REAL module is injected (never a permissive stub) and orderForTimeout is the order as the handler read it before
 // this segment (index.js: `const orderForTimeout = (await db.ref(\`orders/${orderId}\`).once('value')).val()`).
 const merchantHooks = require('../merchant/merchant-hooks');
-const REASSIGN_PARAMS = ['db', 'orderId', 'driverId', 'nextDriver', 'attempts', 'pickHandle', 'svcWriteOrFallback', 'claimDelivery', 'isExpectedEligibilityDenial', 'releaseDeliveryFromDriver', 'ServerValue', 'ACCEPT_TIMEOUT_MS', 'console', 'merchantHooks', 'orderForTimeout'];
+const REASSIGN_PARAMS = ['db', 'orderId', 'driverId', 'nextDriver', 'attempts', 'pickHandle', 'svcWriteOrFallback', 'claimDelivery', 'isExpectedEligibilityDenial', 'releaseDeliveryFromDriver', 'ServerValue', 'ACCEPT_TIMEOUT_MS', 'console', 'merchantHooks', 'orderForTimeout', 'BG'];   // + the REAL min-version gate (index.js const BG; floor unset here ⇒ OFF, today verbatim)
 // eslint-disable-next-line no-new-func
 const runReassignFn = new Function(...REASSIGN_PARAMS, reassignBody);
 // the handler reads orderForTimeout with the ADMIN database (index.js top-level db), whatever handle a cell injects as `db`
 let readOrderAsAdmin = null;
 const runReassign = async (o) => {
   const orderForTimeout = await readOrderAsAdmin(o.orderId);
-  return runReassignFn(o.db, o.orderId, o.driverId, o.nextDriver, 1, o.pickHandle, o.svcWriteOrFallback || svcHandleLib.svcWriteOrFallback, claimDelivery, o.isExpectedEligibilityDenial, releaseDeliveryFromDriver, { TIMESTAMP: NOW }, 60000, console, merchantHooks, orderForTimeout);
+  return runReassignFn(o.db, o.orderId, o.driverId, o.nextDriver, 1, o.pickHandle, o.svcWriteOrFallback || svcHandleLib.svcWriteOrFallback, claimDelivery, o.isExpectedEligibilityDenial, releaseDeliveryFromDriver, { TIMESTAMP: NOW }, 60000, console, merchantHooks, orderForTimeout, require('../driver-build-gate'));
 };
 
 // codex r6/r7 P2-2: bind the dispatch CLIENT batch to the ACTUAL shipped code STRUCTURALLY (acorn), tightly:

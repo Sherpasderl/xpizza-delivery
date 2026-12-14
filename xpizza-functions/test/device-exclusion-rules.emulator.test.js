@@ -166,6 +166,9 @@ const bind = (p) => p.split('/').map((s) => (s.startsWith('$') ? BIND[s] : s)).j
     '/driver_problems/$oid/$pushId/.write': ['driver_problems/O1/p1', { reason: 'other', by: UID, at: { '.sv': 'timestamp' } }],
     //   Pausa: the svc-assigner's CLEAR-only grant — index.js:4495 / :4531 write drivers/{uid}/break_since = null
     '/drivers/$driver_id/break_since/.write': [`drivers/${UID}/break_since`, null, SVC],
+    //   min-version gate: the driver client's build report — xpizza-driver/build-sync.js reportBuild: update(driver_build/{uid}, { build_code,
+    //   shift_id: the live drivers/{uid}/current_shift_id, reported_at: serverTimestamp() })
+    '/driver_build/$uid/.write': [`driver_build/${UID}`, { build_code: 1, shift_id: 's1', reported_at: { '.sv': 'timestamp' } }, { op: 'update' }],
     //   stackseq finalize: sequencing/plan-stack.js:133-143 stackCopies — the five task-copy leaves on tasks/{oid}_delivery
     '/tasks/$task_id/stack_id/.write': ['tasks/O1_delivery/stack_id', 'S1', SVC],
     '/tasks/$task_id/stop_seq/.write': ['tasks/O1_delivery/stop_seq', 2, SVC],

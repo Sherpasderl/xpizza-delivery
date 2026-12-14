@@ -219,7 +219,9 @@ const fnSrc = (src, name) => { const s = src.indexOf(`function ${name}(`); const
     .replace(/Stale GPS but still on duty: (?:amber|muted sand)\./, 'Stale GPS but still on duty: DOT.')
     .replace(/dotClass = '(?:amber|sand|sky)';/g, "dotClass = 'DOT';");
   const node = fnSrc(html, 'renderDriverNode');
-  const stripped = normDot(node.replace(/  \/\/ «Pausa»: the pause label[\s\S]*?\n  \}\n(?=  else if \(gpsDark\))/, ''));
+  // min-version gate (PLAN-driver-min-version-gate r2 B, approved): ONE appended line flags «app desactualizada» — stripped exactly.
+  const stripped = normDot(node.replace(/  \/\/ «Pausa»: the pause label[\s\S]*?\n  \}\n(?=  else if \(gpsDark\))/, '')
+    .replace("  if (outdatedApp(minVersionFloor, driverBuilds[uid], d)) metaText = `${metaText} · ${OUTDATED_LABEL}`;   // min-version gate: the automatic routes skip this driver\n", ''));
   // §4a (CTA #8, owner-approved): the dead «Mensaje in-app (Fase 2)» button was removed from the driver row.
   // Strip that exact line from the base too, so the comparison still proves everything ELSE — the liveness
   // predicates, order count, GPS-dark row and the rest of the presentation — is byte-identical.
