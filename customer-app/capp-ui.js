@@ -1069,6 +1069,15 @@
       let c; try { c = ctxBase(); } catch (_) { return undefined; }
       return api.promiseFor(S.flow, c, S.pwFor.sig);
     }
+    // Codex #865 P2-6: «Lo antes posible» reads the ASAP key's OWN quote, never the selected slot's. The cart signature excludes the time,
+    // so one sig serves both keys of the same state (S.pwFor.sk)
+    const asapFlow = () => ({ ...S.flow, time: 'asap', slot: null });
+    function pwAsap() {
+      if (!S.flow || S.flow.time !== 'schedule') return pwNow();
+      if (!PWO || !api || typeof api.promiseFor !== 'function' || !S.pwFor || S.pwFor.sk !== stateKey()) return undefined;
+      let c; try { c = ctxBase(); } catch (_) { return undefined; }
+      return api.promiseFor(asapFlow(), c, S.pwFor.sig);
+    }
     // ask for the CURRENT state's window when it is cold — beside requote() (cart open, checkout entry, mode / pin / tip / cart change)
     // and on a render that finds it cold (a slot change; the cache's age-out); one read in flight per state; a newer state wins
     async function promiseAsk() {
@@ -1079,22 +1088,25 @@
       try {
         const sig = await C.cartSig(S.flow, c);
         if (dead || pwKey() !== pk) return;
-        S.pwFor = { pk, sig };
+        S.pwFor = { pk, sig, sk: stateKey() };
         if (api.promiseFor(S.flow, c, sig) === undefined) await api.quotePromise(S.flow, c);
+        // a slot selected: the ASAP card's own key too, AFTER the slot's read (a newer read supersedes an older one in capp-api)
+        if (!dead && pwKey() === pk && S.flow.time === 'schedule' && api.promiseFor(asapFlow(), c, sig) === undefined) await api.quotePromise(asapFlow(), c);
       } catch (_) { /* a digest failure leaves the line cold (empty), never a guess */ } finally { if (S.pwBusy === pk) S.pwBusy = null; }
       if (!dead && pwKey() === pk && (S.screen === 'checkout' || S.screen === 'tip')) render();
     }
-    const pwSoon = () => { if (PWO && pwNow() === undefined && S.pwBusy !== pwKey()) Promise.resolve().then(promiseAsk); };
+    const pwSoon = () => { if (PWO && (pwNow() === undefined || pwAsap() === undefined) && S.pwBusy !== pwKey()) Promise.resolve().then(promiseAsk); };
     const pwLines = (v, where) => arMod().lines(v && v.win, { where, mode: S.flow.mode, nowMs: now().getTime(), tzOffsetMin: PWO.tzOffsetMin });
     // the ASAP card's sub line: frame 1 «Llega hoy» + the bold window (its own nowrap line, 16b) / frame 7 «Hora por confirmar» / cold: empty
     function asapSub(del) {
       if (!PWO) return { cls: '', html: esc(etaTxt(del ? 'delivery' : 'pickup')) };
-      const v = pwNow(); pwSoon();
+      const v = pwAsap(); pwSoon();
       // cold: the landed line's own structure, blank (a no-break space per line) — the same two line boxes, so the card never moves when
       // the window lands (rule 7; a min-height guess measured 82 → 93 px in slot B 12-14)
       if (v === undefined) return { cls: ' class="pw pw-wait" aria-hidden="true"', html: '&nbsp;<b>&nbsp;</b>' };
       const l = pwLines(v, 'checkout');
-      return l.none ? { cls: ' class="pw"', html: esc(l.text) } : { cls: ' class="pw"', html: `${esc(l.lead)} <b>${esc(l.range)}</b>` };   // the space: a reader / copy hears «Llega hoy 7:40…» (the block <b> breaks the line)
+      // Codex #865 P2-7: no-time keeps the second line box (silent, blank) — the card holds the cold height, never shrinks
+      return l.none ? { cls: ' class="pw"', html: `${esc(l.text)}<b aria-hidden="true">&nbsp;</b>` } : { cls: ' class="pw"', html: `${esc(l.lead)} <b>${esc(l.range)}</b>` };   // the space: a reader / copy hears «Llega hoy 7:40…» (the block <b> breaks the line)
     }
     // frame 7's note (the Entrega section's foot), only on a no-time answer for an ASAP DELIVERY (pickup already says «Te avisamos por WhatsApp
     // cuando esté listo.» — one note, never two stacked, 16c)

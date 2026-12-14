@@ -4986,6 +4986,37 @@ test('AWU-6 the «Realizando pedido» sheet reads the same server window; the pl
 // are BYTE-IDENTICAL to the lane's base (1402a9a81) — the base's own capp-ui / capp-checkout / capp-api
 // / capp.css loaded from git, same script, same steps (the offers OFF golden's harness)
 const AW_OFF_BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
+// Codex #865 P2-7: the cold line reserves two line boxes; the FINAL no-time outcomes (a no-time answer, the read failing for good) keep the
+// same two-box structure, so the card never shrinks when «Hora por confirmar» lands (rule 7). jsdom has no layout: the structure is the
+// cell; the SBS measures the pixels (scene AW-cold-notime)
+test('AWU-7 (Codex #865 P2-7): cold → no-time and cold → offline keep the reserved two-line structure (never one line)', async () => {
+  for (const r of [AQ('notime_prep'), 'network']) {
+    let release; const gate = new Promise((x) => { release = x; });
+    const b = bootCo({ now: atFx, pre: ARJS, config: PWC, script: { quotePromise: [async () => { await gate; if (r === 'network') throw new TypeError('Failed to fetch'); return r; }] } }); await toCheckout(b);
+    const cold = asap(b); assert.ok(cold.querySelector('b'), 'premise: the cold two-line structure');
+    release(); await settle();
+    const sp = asap(b), what = r === 'network' ? 'offline' : 'no_prep';
+    assert.equal(b.text(sp).trim(), 'Hora por confirmar', `premise: ${what} landed`);
+    const bb = sp.querySelector('b');
+    assert.ok(bb, `🔴 AWU-7 ${what}: the second line box is kept (the card does not shrink)`);
+    assert.equal(bb.getAttribute('aria-hidden'), 'true', 'the spacer line is silent');
+    assert.equal(bb.textContent.trim(), '', 'and empty');
+  }
+});
+
+// Codex #865 P2-6: «Lo antes posible» shows the ASAP quote — never the selected slot's («Llega mañana …» under ASAP)
+test('AWU-8 (Codex #865 P2-6): a future slot selected ⇒ the ASAP card still reads the ASAP window; the «Programar» card the slot', async () => {
+  const c = { t: hnT(20, 13, 1).getTime() };
+  const b = bootCo({ member: S4_MEMBER, config: { ...S4_CFG, ...PWC }, pre: (w) => { loadSched(w); ARJS(w); }, mountOpts: { now: () => new Date(c.t) },
+    script: { quoteOrder: [S4_QUOTE], quotePromise: [(body) => (body.slot == null ? AQ('delivery_asap') : AQ('delivery_scheduled'))] } });
+  await toCheckout(b); await schedFill(b); await b.click('[data-act="time"][data-val="schedule"]'); await b.click('.slotgrid .chip'); await settle();
+  assert.ok(b.srv.of('quotePromise').some((x) => x.body.slot != null), 'premise: the slot was quoted');
+  const A = require('./capp-arrival.js'), at = (k) => A.lines({ lo: AFX.quote[k].body.display_window.lo, hi: AFX.quote[k].body.display_window.hi }, { where: 'checkout', mode: 'delivery', nowMs: c.t, tzOffsetMin: AFX.tz_offset_min });
+  const sp = asap(b), want = at('delivery_asap'), wrong = at('delivery_scheduled');
+  assert.notEqual(want.range, wrong.range, 'premise: two different windows');
+  assert.equal(sp.querySelector('b') && sp.querySelector('b').textContent, want.range, '🔴 AWU-8: the ASAP card shows the ASAP window, never the slot\'s');
+});
+
 test('AWU-OFF flag OFF: the store page, both cart sheets and the checkout (both modes) are byte-identical to the base', async () => {
   const base = (f) => execFileSync('git', ['cat-file', 'blob', `${AW_OFF_BASE}:customer-app/${f}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
   const R = refLoader(ROOT, AW_OFF_BASE);

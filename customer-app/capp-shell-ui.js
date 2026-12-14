@@ -1298,7 +1298,7 @@
         const v = CappOrder.fromTracking(rec, od.mode); if (!v) return;
         const was = privWanted(od), ep = rec && rec.mx && Number.isFinite(rec.mx.epoch) ? rec.mx.epoch : null;
         Object.assign(od, v);
-        if (pwOn() && hasPromiseField(rec)) od.pw = arS().readTracking(rec, od.mode);   // the arrival window: the record's promise + live display
+        pwTrack(od, rec);   // the arrival window: the record's promise + live display
         saveActive(); guestSnap(od);   // V-3 (c): the OBSERVED status (and number) reach the guest's list
         if (CappOrder.FINAL.has(v.status)) { closeStream(); rememberRateCandidate(od); dropPin(od.order_id); od.key = null; }   // V-6: the PIN leaves at FINAL
         else if (privWanted(od) && (!was || ep !== epoch)) privRead(od);   // §P: entering out / arriving, or another assignment
@@ -1444,7 +1444,15 @@
     // SERVED zone (od.tz). No promise anywhere (a legacy order) ⇒ no window line (unknown, never a guess)
     const pwOn = () => !!(runtime.promiseWindow && typeof runtime.promiseWindow.endpoint === 'string' && runtime.promiseWindow.endpoint);
     let ARS = null; const arS = () => ARS || (ARS = pick(o, 'CappArrival', './capp-arrival.js'));
-    const hasPromiseField = (r) => !!r && typeof r === 'object' && (Object.prototype.hasOwnProperty.call(r, 'promised_window') || Object.prototype.hasOwnProperty.call(r, 'promised_ready_window'));
+    // Codex #865 P2-4: RTDB stores no nulls — a no-time order's record holds only its *_reason, and a live estimate may land later as
+    // display_window alone. ANY promise field present ⇒ the record speaks (readTracking reads display_window whatever the rest); none ⇒ a
+    // legacy record keeps what the placement reply said
+    const PW_FIELDS = ['promised_window', 'promised_window_reason', 'promised_ready_window', 'promised_ready_window_reason', 'display_window'];
+    const hasPromiseField = (r) => !!r && typeof r === 'object' && PW_FIELDS.some((k) => Object.prototype.hasOwnProperty.call(r, k));
+    // the ONE tracking step for both trackers (this phone's order, and «Ver seguimiento» for another device's — Codex #865 P2-5)
+    const pwTrack = (od, rec) => { if (pwOn() && hasPromiseField(rec)) od.pw = arS().readTracking(rec, od.mode); };
+    // the zone the window is read in: the store's SERVED schedule (the directory entry), never the phone's
+    const pwTz = (e) => (e && e.schedule && Number.isFinite(e.schedule.tz_offset_min) ? e.schedule.tz_offset_min : null);
     function pwView(od) {
       if (!pwOn() || !od || !od.pw) return {};
       const A = arS(), t = od.pw, l = A.lines(t.display, { where: 'order', mode: od.mode, nowMs: Number(nowMs()), tzOffsetMin: od.tz });
@@ -2167,7 +2175,7 @@
         sdkCard: sdkCardOk(d.card) ? { brand: d.card.brand, last4: d.card.last4 } : null,   // S2-checkout 8: the placed card (display only)
         placedAt: Number(nowMs()), windowText: null, driver: null, stacked: false, doneAt: null, owner: ownerNow() || 'guest',
         // the arrival window: the SAVED promise the placement reply carried (no pop-in) + the served zone it is read in
-        ...(pwOn() ? { tz: e.schedule && Number.isFinite(e.schedule.tz_offset_min) ? e.schedule.tz_offset_min : null,
+        ...(pwOn() ? { tz: pwTz(e),
           ...(d.promise && typeof d.promise === 'object' && 'win' in d.promise ? { pw: { promised: d.promise.win || null, display: d.promise.win || null, late: false } } : {}) } : {}) };
       S.order.key = S.order.owner === 'guest' && typeof d.order_key === 'string' && OKEY_RE.test(d.order_key) ? d.order_key : null;   // §P: a guest's only
       windowOrder(S.order); streamOrder(S.order); streamPay(S.order); saveActive(); guestSnap(S.order);   // V-3 (c): a guest's order joins its list
@@ -2620,6 +2628,7 @@
       }
       const { track_token: _t2, ...data } = r.receipt;
       const xo = S.xorder = { ...receiptVm({ row, data }), oid, rid: row.restaurant, token: t, gen, uid };
+      if (pwOn()) { const dr = dir.view().rows.find((x) => x.rid === row.restaurant); xo.tz = pwTz(dr && dr.entry); }   // Codex #865 P2-5: its served zone
       const lv = CappOrder.fromTracking({ status: data.status }, xo.mode); if (lv) Object.assign(xo, lv);
       nav.go({ name: 'xorder' });
       if (S.xorder === xo) { xStreamStart(xo); xPrivRead(xo); }   // the render gate may have dropped it during the navigation: never stream a dropped view; #557-4: §P from order time
@@ -2637,7 +2646,7 @@
         rec = applyRtdb(rec, ev.type, m.path, m.data);
         const v = CappOrder.fromTracking(rec, xo.mode); if (!v) return;
         const was = privWanted(xo), ep0 = xo.ep, ep = rec && rec.mx && Number.isFinite(rec.mx.epoch) ? rec.mx.epoch : null;
-        Object.assign(xo, v); xo.ep = ep;
+        Object.assign(xo, v); xo.ep = ep; pwTrack(xo, rec);   // Codex #865 P2-5: the same window + late line as the placing phone
         if (CappOrder.FINAL.has(v.status)) { try { es.close(); } catch (_) {} if (xStream === es) xStream = null; xPrivStop(); xo.pin = null; xo.contact = null; }   // its final state stays on screen (no PIN, no contact)
         else if (privWanted(xo) && (!was || ep !== ep0)) xPrivRead(xo);   // #557-4: entering out / arriving, or another assignment
         if (S.tab === 'xorder' && !S.store) renderNow();
@@ -2647,7 +2656,7 @@
     }
     function xorderScreenHtml(v) {
       const xo = S.xorder;
-      return CappHome.shellWrap({ ...v, tab: 'orders' }, CappOrder.orderHtml(xo, { ...liveCtx(v), contact: !!xContact(xo), shareOk: false, receiptOpen: !!S.orderReceipt }));
+      return CappHome.shellWrap({ ...v, tab: 'orders' }, CappOrder.orderHtml(xo, { ...liveCtx(v), contact: !!xContact(xo), shareOk: false, receiptOpen: !!S.orderReceipt, ...pwView(xo) }));
     }
     function xorderAct(a) {
       const xo = S.xorder; if (!xo) return;

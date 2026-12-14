@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { MEMBER_SEED, memberExtra, chainExtra, sbsNow } from './fixtures.mjs';
 import { pinSet, homeReady, GEO } from './scenes-s2.mjs';
 import { FIT, fit16b } from './scenes-owed2.mjs';
+import { tab } from './scenes.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const AFX = JSON.parse(readFileSync(path.join(ROOT, 'customer-app/fixtures/arrival/arrival.json'), 'utf8'));
@@ -59,7 +60,7 @@ const pwExtra = (o) => (req, u) => {
     let b = null; try { b = JSON.parse(req.postData || 'null'); } catch (_) { b = null; }
     if (u.pathname.endsWith('/quotePromise') && b) {
       const sched = Number.isFinite(b.slot), k = sched ? (b.mode === 'pickup' ? 'pickup_scheduled' : 'delivery_scheduled') : b.mode === 'pickup' ? (o.qPick || 'pickup_asap') : (o.q || 'delivery_asap');
-      const r = json(quoteBody(k, sched ? b.slot - AFX.slot : SHIFT)); return o.pwDelay ? { ...r, delay: o.pwDelay } : r;
+      const r = o.qFail ? json({ error: 'unavailable' }, 503) : json(quoteBody(k, sched ? b.slot - AFX.slot : SHIFT)); return o.pwDelay ? { ...r, delay: o.pwDelay } : r;   // qFail: every try 503 ⇒ final no-time (Codex #865 P2-7)
     }
     if (u.pathname.endsWith('/chargeOnlineOrder') && b && typeof b.order_id === 'string') {   // the hosted checkout «returns» at once (frame 4)
       const h = req.headers || {}, origin = h.Origin || h.origin || new URL(h.Referer || h.referer).origin;   // the app's own page (the harness's local server)
@@ -146,6 +147,21 @@ const coldSteps = [...openStore, ...addTwo, { run: `document.getElementById('car
 const schedule = (dayIdx) => [click('[data-act="time"][data-val="schedule"]'), { wait: 400 }, { run: `(() => { const d = [...document.querySelectorAll('[data-act="slotday"]')].filter((x) => !x.disabled)[${dayIdx}]; if (!d) throw new Error('no day chip ${dayIdx}'); d.click(); })()` }, { wait: 300 },
   { run: `(() => { const s = [...document.querySelectorAll('[data-act="slot"]')].find((x) => !x.disabled && /^5:00/.test(x.textContent.trim())) || [...document.querySelectorAll('[data-act="slot"]')].find((x) => !x.disabled); if (!s) throw new Error('no slot'); s.click(); })()` }, { wait: 400 }];
 
+// Codex #865 round 2 — the touched screens:
+//   P2-7 cold → no-time / cold → the read failing for good: the ASAP card keeps the cold height (two line boxes), measured in px
+const coldOf = (o) => (p) => { need(Number.isFinite(p.h0) && p.h0 === p.asapH, `cold → ${o}: the ASAP card moved ${p.h0} → ${p.asapH} px (rule 7)`); f7(p); };
+//   P2-6 a slot picked: «Lo antes posible» still reads the ASAP window (frame 1's line), never the slot's «mañana»
+const fAsapSlot = (p) => { need(p.asap === 'Llega hoy 7:40 – 7:55 p.m.', `the ASAP card with a slot picked: «${p.asap}»`); };
+//   P2-4 placed with no time, then a live estimate lands (RTDB stores only the reason; display_window later)
+const fEst = (p) => { need(/^Llega 7:35 – 7:50 p\.m\.$/.test(p.win || ''), `no-time → estimate: «${p.win}»`); need(!p.late, 'no promise ⇒ never «tarde»'); };
+//   P2-5 «Ver seguimiento» for another device's order: the same window + late line as frame 6 (the receipt carries its own track token)
+const XOID = 'XPZ261107-LIVE04';
+const xdevFx = () => { const m = memberExtra({ favorites: 'read_empty', active: true }), pw = pwExtra({ track: { status: 'out_for_delivery', rec: AFX.tracking.delivery_late.rec } });
+  const withTok = (req, u) => { const r = m(req, u); if (r && u.pathname.endsWith('/getMyOrders') && u.searchParams.get('order_id') === XOID && r.body && r.body.receipt) return { ...r, body: { ...r.body, receipt: { ...r.body.receipt, track_token: TOKEN } } }; return r; };
+  return { extra: chainExtra(pw, withTok) }; };
+const xdevSteps = [homeReady, ...tab('orders'), { until: `document.querySelector('.ocard.active [data-act="go-order"][data-oid="${XOID}"]')`, ms: 20000 }, { wait: 300 },
+  { run: `(() => { const b = [...document.querySelectorAll('.ocard.active [data-act="go-order"][data-oid="${XOID}"]')].find((x) => x.getClientRects().length); if (!b) throw new Error('no Ver seguimiento'); b.click(); })()` },
+  { until: 'document.querySelector(".late")', ms: 20000 }, { wait: 600 }];
 const SCENES = [];
 for (const w of [390, 360]) SCENES.push(
   sc(`AW-1-checkout-delivery-${w}`, w, {}, [...toCheckout, asapLanded, topOfFlow], f1, 1),
@@ -162,5 +178,11 @@ for (const w of [390, 360]) SCENES.push(
   sc(`AW-received-notime-${w}`, w, { q: 'notime_prep', place: 'notime_prep', track: { status: 'new', rec: AFX.tracking.delivery_notime.rec } }, [...toCheckout, asapLanded, ...placeCash, windowShown, { wait: 600 }], fNo, null),
   sc(`AW-9-received-scheduled-${w}`, w, {}, [...toCheckout, ...schedule(1), ...placeCash, windowShown, { wait: 600 }], f9, 9),
   sc(`AW-far-received-scheduled-${w}`, w, {}, [...toCheckout, ...schedule(4), ...placeCash, windowShown, { wait: 600 }], fFar, null),
+  sc(`AW-cold-notime-${w}`, w, { pwDelay: 2500, q: 'notime_prep' }, coldSteps.map((x) => (x === asapLanded ? { ...asapLanded, ms: 30000 } : x)), coldOf('no-time'), null),
+  sc(`AW-cold-offline-${w}`, w, { pwDelay: 800, qFail: true }, coldSteps.map((x) => (x === asapLanded ? { ...asapLanded, ms: 45000 } : x)), coldOf('offline'), null),
+  sc(`AW-asap-with-slot-${w}`, w, {}, [...toCheckout, asapLanded, ...schedule(1), asapLanded, topOfFlow], fAsapSlot, null),
+  sc(`AW-received-notime-estimate-${w}`, w, { q: 'notime_prep', place: 'notime_prep', track: { status: 'out_for_delivery', rec: AFX.tracking.delivery_notime_estimate.rec } },
+    [...toCheckout, asapLanded, ...placeCash, { until: 'document.querySelector(".mk-window") && /\\d/.test(document.querySelector(".mk-window").textContent)', ms: 20000 }, { wait: 600 }], fEst, null),
+  { ...sc(`AW-xdev-late-${w}`, w, {}, xdevSteps, f6c, null), fixtures: xdevFx(), injections: 'MEMBER (memberExtra active row; its receipt + track_token) + TRACKING (2f fixture delivery_late, PROVISIONAL)' },
 );
 export const ARRIVAL_SCENES = SCENES;

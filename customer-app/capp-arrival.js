@@ -103,14 +103,16 @@
     const o = opts || {};
     const now = typeof o.now === 'function' ? o.now : () => Date.now();
     const maxAge = isNum(o.maxAgeMs) && o.maxAgeMs > 0 ? o.maxAgeMs : MAX_AGE_MS;
-    const cache = new Map();   // key → { win, at } (insertion order = age)
-    let live = null;           // { key, token }
+    const cache = new Map();    // key → { win, at } (insertion order = age)
+    // Codex #865 P2-3: a token PER KEY (was: only the latest quote's) — returning to a cached selection (delivery → pickup → delivery) shows
+    // that key's window AND sends that key's token. The display age never drops a token: the server alone judges its expiry (⇒ recompute)
+    const tokens = new Map();   // key → token | null (insertion order = age; the same bound as the display cache)
+    const trim = (m) => { while (m.size > CACHE_MAX) m.delete(m.keys().next().value); };
     function put(key, quote) {
       if (key == null) return false;
       const q = isObj(quote) ? quote : {};
-      cache.delete(key); cache.set(key, { win: win(q.win), at: Number(now()) });
-      while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
-      live = { key, token: typeof q.token === 'string' && q.token ? q.token : null };
+      cache.delete(key); cache.set(key, { win: win(q.win), at: Number(now()) }); trim(cache);
+      tokens.delete(key); tokens.set(key, typeof q.token === 'string' && q.token ? q.token : null); trim(tokens);
       return true;
     }
     function cached(key) {
@@ -120,8 +122,9 @@
       return { win: e.win };
     }
     function attach(body, key) {
-      if (!isObj(body) || key == null || !live || live.key !== key || !live.token) return false;
-      body.promise_token = live.token;
+      const tok = isObj(body) && key != null ? tokens.get(key) : null;
+      if (!tok) return false;
+      body.promise_token = tok;
       return true;
     }
     return { put, cached, attach, size: () => cache.size };

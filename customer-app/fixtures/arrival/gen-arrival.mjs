@@ -63,14 +63,20 @@ const P = out.placement.delivery_asap.body.promised_window;
 const readyLate = computeWindow({ nowMs: local(2026, 12, 15, 19, 41), mode: 'delivery', prepMs: 0, driveMs: 10 * MIN, allowanceMs: 8 * MIN });
 const atPickup = computeWindow({ nowMs: local(2026, 12, 15, 19, 30), mode: 'delivery', prepMs: 0, driveMs: 10 * MIN, allowanceMs: 0 });
 const win = (w) => ({ lo: w.lo, hi: w.hi });
-out.tracking = {
+// RTDB never stores a null (a null write DELETES the key): every tracking record is the record AS STORED and AS STREAMED (Codex #865 P2-4,
+// rule 29) — a no-time order carries only its *_reason, never `promised_window: null`
+const stored = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null).map(([k, x]) => [k, stored(x)])) : v);
+const rtdb = (t) => Object.fromEntries(Object.entries(t).map(([k, x]) => [k, { ...x, rec: stored(x.rec) }]));
+out.tracking = rtdb({
   delivery_placed: { mode: 'delivery', rec: { promised_window: P, promised_window_reason: null, display_window: P } },
   delivery_late: { mode: 'delivery', rec: { promised_window: P, promised_window_reason: null, display_window: win(readyLate) } },
   delivery_tightened: { mode: 'delivery', rec: { promised_window: P, promised_window_reason: null, display_window: win(atPickup) } },
   delivery_notime: { mode: 'delivery', rec: { ...out.placement.notime_prep.body, display_window: null } },
   pickup_placed: { mode: 'pickup', rec: { ...out.placement.pickup_asap.body, display_window: out.placement.pickup_asap.body.promised_ready_window } },
   delivery_scheduled: { mode: 'delivery', rec: { ...out.placement.delivery_scheduled.body, display_window: out.placement.delivery_scheduled.body.promised_window } },
-};
+  // placed with no time (no promise, only its reason), then the display re-write at pickup lands a live estimate (Codex #865 P2-4)
+  delivery_notime_estimate: { mode: 'delivery', rec: { ...out.placement.notime_prep.body, display_window: win(atPickup) } },
+});
 const HERE = dirname(fileURLToPath(import.meta.url));
 writeFileSync(join(HERE, 'arrival.json'), JSON.stringify(out, null, 1) + '\n');
 console.log('arrival.json:', Object.keys(out.quote).length, 'quotes ·', Object.keys(out.placement).length, 'placements ·', Object.keys(out.tracking).length, 'tracking');

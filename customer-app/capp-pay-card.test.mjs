@@ -22,6 +22,27 @@ test('the fake is no laxer than the contract: an outcome outside the enum, a mis
   assert.deepEqual([OUTCOMES.length, BUCKETS.length], [8, 4]);
 });
 
+// Codex #865 P1: the server's placed body carries 2f WIRE §3's saved window (placeSdkOrder mounts chargeOnlineOrder's handler; the status
+// poll answers the same). The parser is pure and flag-blind: those keys are TOLERATED whatever the flag, so a paid order never reads
+// `invalid` (⇒ sdk_pending) the day 2f deploys. A display field never fails a money outcome: any value is accepted here, the arrival
+// reader alone interprets it (garbage ⇒ no-time)
+test('PW-SDK-1 (Codex #865 P1): a placed body with WIRE §3 promise keys (delivery window, pickup null + reason; fresh + status) reads placed', () => {
+  const W = { lo: 1736301600000, hi: 1736302500000 };
+  for (const extra of [{ promised_window: W, promised_window_reason: null }, { promised_ready_window: null, promised_ready_window_reason: 'no_prep' }, { promised_window: null, promised_window_reason: 'no_drive' }]) {
+    for (const replay of [false, true]) {
+      const r = placeResp('placed', { order_id: 'o1', tracking_token: 'tok_abcdefgh12', card: CARD, ...extra }, { replay });
+      const out = P.readPlacement(r);
+      assert.equal(out.outcome, 'placed', `🔴 PW-SDK-1: ${JSON.stringify(extra)}${replay ? ' (status)' : ''} must read placed`);
+      for (const k of Object.keys(extra)) assert.deepEqual(out[k], extra[k], `carried: ${k}`);
+    }
+  }
+  // a display field never fails a money outcome: an off-contract VALUE in a promise key still reads placed (the reader makes it no-time)
+  assert.equal(P.readPlacement({ ...placed(), promised_window: 'garbage' }).outcome, 'placed', '🔴 PW-SDK-1: a malformed window never holds a paid order');
+  // still closed: the keys are tolerated on placed only; an unknown key stays invalid
+  assert.equal(P.readPlacement({ outcome: 'under_review', order_id: 'o1', promised_window: W }).outcome, 'invalid', 'placed only');
+  assert.equal(P.readPlacement({ ...placed(), display_window: W }).outcome, 'invalid', 'display_window is order_tracking only (WIRE §2)');
+});
+
 test('read: every contract response is read as-is; anything else is NOT a known outcome ⇒ `invalid` (fail closed: the app asks placeSdkStatus)', () => {
   assert.equal(P.readPlacement(placed()).outcome, 'placed');
   assert.equal(P.readPlacement(declined('hard')).decline, 'hard');

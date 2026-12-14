@@ -121,6 +121,37 @@ test('AW-6 the placed outcome carries the SAVED window from the reply (delivery 
   assert.equal('promise' in legacy, false, 'no field in the reply ⇒ nothing carried (the shell reads order_tracking)');
 });
 
+// Codex #865 P2-2: the request body and its cache key come from ONE snapshot taken before any await — a slot changed while the cart
+// signature hashes never files slot A's token under slot B (placement at B would carry A's commitment)
+test('AW-8 (Codex #865 P2-2): the key is the SENT selection — a slot change during the hash never caches the old token under the new slot', async () => {
+  const { api, srv } = rig({ script: { quotePromise: [Q('delivery_scheduled')], createOrder: [OK_CASH(FX.placement.delivery_scheduled.body)] } });
+  const SA = FX.slot, SB = FX.slot + 3600e3;
+  const f = flowOf(); f.time = 'schedule'; f.slot = SA;
+  const pending = api.quotePromise(f, CTX);
+  f.slot = SB;   // the customer picks another slot while the request is being built
+  await pending;
+  assert.equal(srv.of('quotePromise')[0].body.slot, SA, 'premise: slot A was asked');
+  const sig = await C.cartSig(f, CTX);
+  assert.equal(api.promiseFor(f, CTX, sig), undefined, '🔴 AW-8: slot B is cold (never slot A\'s window)');
+  await api.place(placeArgs(f, sig));
+  assert.equal('promise_token' in srv.of('createOrder')[0].body, false, '🔴 AW-8: placing at slot B carries NO token (slot A\'s would commit the wrong hour)');
+  f.slot = SA;
+  assert.deepEqual(api.promiseFor(f, CTX, sig), { win: A_win(FX.quote.delivery_scheduled.body) }, 'slot A holds its own window');
+});
+
+// Codex #865 P2-3: a token per selection key — delivery → pickup → delivery shows the cached delivery window AND sends its token
+test('AW-9 (Codex #865 P2-3): the round trip delivery → pickup → delivery keeps each key\'s token; placement sends the delivery one', async () => {
+  const { api, srv } = rig({ script: { quotePromise: [Q('delivery_asap'), Q('pickup_asap')], createOrder: [OK_CASH(FX.placement.delivery_asap.body)] } });
+  const d = flowOf('delivery'), p = flowOf('pickup'), sig = await C.cartSig(d, CTX);
+  await api.quotePromise(d, CTX);
+  await api.quotePromise(p, CTX);   // the pickup quote is the latest
+  assert.notEqual(FX.quote.pickup_asap.body.promise_token, FX.quote.delivery_asap.body.promise_token, 'premise: two tokens');
+  assert.deepEqual(api.promiseFor(d, CTX, sig), { win: A_win(FX.quote.delivery_asap.body) }, 'back on delivery: the cached window (no re-ask)');
+  await api.place(placeArgs(d, sig));
+  assert.equal(srv.of('quotePromise').length, 2, 'no third read');
+  assert.equal(srv.of('createOrder')[0].body.promise_token, FX.quote.delivery_asap.body.promise_token, '🔴 AW-9: the delivery window shown ⇒ the delivery token sent');
+});
+
 // ── the config path: runtime.promiseWindow (capp-boot) → the store config (capp-shell configFor, with the SERVED zone the window is
 // formatted in) → the transport's config (capp-ui apiConfigOf). The directory entry is the committed REAL-handler fixture (s7a2).
 const CappShell = require('./capp-shell.js');

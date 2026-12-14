@@ -9485,6 +9485,22 @@ test('V3-XDEV: her live order from another device — «Ver seguimiento» reads 
     assert.ok(!vals.some((v) => v.includes('tk_XP-LIVE')), '🔴 V3-XDEV: the token is never stored (memory-only)');
   } finally { S.w.close(); }
 });
+// Codex #865 P2-5: «Ver seguimiento» for another device's order draws the SAME arrival window + late line as the placing phone (flag ON)
+test('V3-XDEV-PW (Codex #865 P2-5): the cross-device tracker shows the window from order_tracking and the late line', async () => {
+  const { S, made } = await xdevBoot({ rt: { promiseWindow: { endpoint: '/x/pw' } } });
+  try {
+    S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+    S.click('.ocard.active [data-act="go-order"][data-oid="XP-LIVE"]'); await flush(); await flush(); await flush();
+    const es = made.at(-1); assert.ok(es && es.url.endsWith('/order_tracking/tk_XP-LIVE.json'), 'premise: its stream');
+    es.emit('put', '/', { ...trackingRecordOf('tk_XP-LIVE'), ...AFX7.tracking.delivery_placed.rec }); await flush();
+    // the expected line is the reader's own at the shell's clock (T0 is another day than the fixture ⇒ the date is named, as it must be)
+    const A = require('./capp-arrival.js'), tz = AFX7.tz_offset_min, line = (w) => A.lines(w, { where: 'order', mode: 'delivery', nowMs: T0, tzOffsetMin: tz }).inline;
+    assert.equal(txt(S.q('.mk-window')), line(AFX7.tracking.delivery_placed.rec.promised_window), '🔴 V3-XDEV-PW: the window');
+    es.emit('put', '/display_window', AFX7.tracking.delivery_late.rec.display_window); await flush();
+    assert.equal(txt(S.q('.mk-window')), line(AFX7.tracking.delivery_late.rec.display_window), '🔴 V3-XDEV-PW: the moved window');
+    assert.equal(txt(S.q('.late')), 'Va un poco tarde. Antes: ' + A.rangeText(AFX7.tracking.delivery_late.rec.promised_window, tz), '🔴 V3-XDEV-PW: the late line');
+  } finally { S.w.close(); }
+});
 test('V3-XDEV-FINAL: the list still says «preparando» but the order went final ⇒ no token in the receipt ⇒ the RECEIPT opens (never a tracker) and the list refreshes', async () => {
   const { S, mo, made } = await xdevBoot({ status: 'delivered', listStatus: 'preparing' });
   try {
@@ -11116,6 +11132,22 @@ test('AWS-2 frames 5 / 6: order_tracking moves the window; late ⇒ «Llega 7:55
     assert.equal(S.q('.late'), null, 'tightened: on time again');
     es.emit('put', '/status', 'delivered'); es.emit('put', '/delivered_at', AFX7.now + 40 * 60e3); await flush();
     assert.equal(S.q('.mk-window'), null, 'a final state shows no window');
+  } finally { S.w.close(); }
+});
+// Codex #865 P2-4: RTDB drops nulls — a no-time order's record is { promised_window_reason } only (the fixture is the record AS STORED).
+// A live estimate that lands later (display_window) is read whatever the other fields are
+test('AWS-4 (Codex #865 P2-4): placed with no time, then a display_window lands ⇒ the estimate replaces «Hora por confirmar»', async () => {
+  const { ES, made } = fakeES(); const S = pwShell(PW_RT, AFX7.placement.notime_prep.body, ES);
+  try {
+    await flush(); await placeShellCash(S); await flush();
+    const es = made[0]; const base = trackingRecordOf('tok_abcdefgh12');
+    assert.equal('promised_window' in AFX7.tracking.delivery_notime.rec, false, 'premise: the stored record has no null promise');
+    es.emit('put', '/', { ...base, ...AFX7.tracking.delivery_notime.rec }); await flush();
+    assert.equal(txt(S.q('.mk-window')), 'Hora por confirmar', 'no time yet');
+    es.emit('put', '/display_window', AFX7.tracking.delivery_notime_estimate.rec.display_window); await flush();
+    const A = require('./capp-arrival.js'), want = 'Llega ' + A.rangeText(AFX7.tracking.delivery_notime_estimate.rec.display_window, AFX7.tz_offset_min);
+    assert.equal(txt(S.q('.mk-window')), want, '🔴 AWS-4: the later estimate is shown');
+    assert.equal(S.q('.late'), null, 'no promise ⇒ never «tarde»');
   } finally { S.w.close(); }
 });
 test('AWS-3 flag OFF: today\'s S5 window («Llega a – b» from the public prep), the reply\'s promised_window ignored', async () => {

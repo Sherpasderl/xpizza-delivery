@@ -442,10 +442,14 @@
     async function quotePromise(f, ctx) {
       if (!ps) return null;
       const seq = ++pseq;
-      const del = f.mode === 'delivery';
-      const body = { restaurant_id: ctx.restaurantId, mode: f.mode, destination: del && f.pin ? { lat: f.pin.lat, lng: f.pin.lng } : null,
-        slot: f.time === 'schedule' && Number.isFinite(f.slot) ? f.slot : null, items: ctx.items };
-      const key = promiseKey(f, ctx, await C.cartSig(f, ctx));   // captured when the request is SENT
+      // Codex #865 P2-2: the body AND its key from ONE snapshot, before any await (cartSig reads the cart synchronously at the call; the
+      // selection may change while it hashes — the key is the selection SENT, never the flow's later state)
+      const s0 = { mode: f.mode, time: f.time, slot: f.slot, pin: f.pin ? { lat: f.pin.lat, lng: f.pin.lng } : null };
+      const del = s0.mode === 'delivery';
+      const body = { restaurant_id: ctx.restaurantId, mode: s0.mode, destination: del && s0.pin ? { lat: s0.pin.lat, lng: s0.pin.lng } : null,
+        slot: s0.time === 'schedule' && Number.isFinite(s0.slot) ? s0.slot : null, items: ctx.items };
+      const sigP = C.cartSig(f, ctx), ctx0 = { restaurantId: ctx.restaurantId };
+      const key = promiseKey(s0, ctx0, await sigP);
       if (key == null) return null;
       const r = await withRetry(() => post(PW_EP, body, ctx.headers));
       if (seq !== pseq) return { kind: 'superseded' };
@@ -949,7 +953,7 @@
     function sdkApply(id, out, ident0) {
       if ((out.outcome === 'declined' || out.outcome === 'bank_pending' || out.outcome === 'action_required') && staleAttempt(id, out)) return { kind: 'sdk_pending', order_id: id, stale: true };
       switch (out.outcome) {
-        case 'placed': { const ok = resolvePlace(id, 'placed'); dropRefusedReplacement(id); return { kind: 'placed', order_id: id, tracking_token: out.tracking_token, card: { ...out.card }, sdk: true, ...(typeof out.adjust_grant === 'string' ? { adjust_grant: out.adjust_grant } : {}), ...privOf(out), ...settledOf(ok) }; }
+        case 'placed': { const ok = resolvePlace(id, 'placed'); dropRefusedReplacement(id); return { kind: 'placed', order_id: id, tracking_token: out.tracking_token, card: { ...out.card }, sdk: true, ...(typeof out.adjust_grant === 'string' ? { adjust_grant: out.adjust_grant } : {}), ...privOf(out), ...promiseOf(out), ...settledOf(ok) }; }
         case 'declined': settleSdk(id, 'declined', out.attempt_id); return { kind: 'sdk_declined', order_id: id, bucket: out.decline };
         case 'action_required': return { kind: 'sdk_pending', order_id: id, challenge: out.challenge };
         case 'bank_pending': return { kind: 'sdk_pending', order_id: id };

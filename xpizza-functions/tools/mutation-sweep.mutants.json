@@ -49019,8 +49019,8 @@
   "slice": "sdkpriv",
   "label": "asm15 §P: the SDK placed answer's order_key is not in the contract (rejected ⇒ status re-read ⇒ the guest key lost)",
   "file": "../customer-app/capp-pay-card.js",
-  "from": ", order_key: (x) => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x) } };",
-  "to": " } };",
+  "from": ", order_key: (x) => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x),",
+  "to": ",",
   "command": [
    "node",
    "--test",
@@ -49145,8 +49145,8 @@
   "slice": "p2priv",
   "label": "§P: the SDK placed outcome drops the pin / order_key the parser accepted (capp-api :899)",
   "file": "../customer-app/capp-api.js",
-  "from": "{ adjust_grant: out.adjust_grant } : {}), ...privOf(out), ...settledOf(ok) }; }",
-  "to": "{ adjust_grant: out.adjust_grant } : {}), ...settledOf(ok) }; }",
+  "from": "{ adjust_grant: out.adjust_grant } : {}), ...privOf(out), ...promiseOf(out), ...settledOf(ok) }; }",
+  "to": "{ adjust_grant: out.adjust_grant } : {}), ...promiseOf(out), ...settledOf(ok) }; }",
   "command": [
    "node",
    "--test",

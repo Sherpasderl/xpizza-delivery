@@ -164,7 +164,6 @@
      "lo": 1797385200000,
      "hi": 1797386100000
     },
-    "promised_window_reason": null,
     "display_window": {
      "lo": 1797385200000,
      "hi": 1797386100000
@@ -178,7 +177,6 @@
      "lo": 1797385200000,
      "hi": 1797386100000
     },
-    "promised_window_reason": null,
     "display_window": {
      "lo": 1797386100000,
      "hi": 1797387000000
@@ -192,7 +190,6 @@
      "lo": 1797385200000,
      "hi": 1797386100000
     },
-    "promised_window_reason": null,
     "display_window": {
      "lo": 1797384900000,
      "hi": 1797385800000
@@ -202,9 +199,7 @@
   "delivery_notime": {
    "mode": "delivery",
    "rec": {
-    "promised_window": null,
-    "promised_window_reason": "no_prep",
-    "display_window": null
+    "promised_window_reason": "no_prep"
    }
   },
   "pickup_placed": {
@@ -214,7 +209,6 @@
      "lo": 1797384000000,
      "hi": 1797384900000
     },
-    "promised_ready_window_reason": null,
     "display_window": {
      "lo": 1797384000000,
      "hi": 1797384900000
@@ -228,10 +222,19 @@
      "lo": 1797462000000,
      "hi": 1797463800000
     },
-    "promised_window_reason": null,
     "display_window": {
      "lo": 1797462000000,
      "hi": 1797463800000
+    }
+   }
+  },
+  "delivery_notime_estimate": {
+   "mode": "delivery",
+   "rec": {
+    "promised_window_reason": "no_prep",
+    "display_window": {
+     "lo": 1797384900000,
+     "hi": 1797385800000
     }
    }
   }

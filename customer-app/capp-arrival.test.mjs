@@ -126,7 +126,9 @@ test('ARR-8 the promise store: a token is attached ONLY for the key it was quote
   assert.equal(S.cached(k1), undefined, '🔴 older than the max age ⇒ cold (refresh), never a stale time');
   assert.equal(S.attach({}, k1), true, 'the TOKEN is still sent: the server alone judges expiry (expired ⇒ recompute)');
   S.put(k2, { win: W, token: 'T3' });
-  assert.equal(S.attach({}, k1), false, '🔴 one live token at a time: a new key\'s quote replaces the old token');
+  // Codex #865 P2-3 (replaces «one live token at a time»): each key keeps ITS token — back on k1 the k1 token rides, never k2's
+  const b3 = {}; assert.equal(S.attach(b3, k1), true); assert.equal(b3.promise_token, 'T2', '🔴 a token per key: k1 keeps T2 after k2\'s quote');
+  const b4 = {}; S.attach(b4, k2); assert.equal(b4.promise_token, 'T3', 'k2 sends its own');
   assert.deepEqual(S.cached(k2), { win: W });
   t += 1; S.put(k1, { win: W, token: 'T4' }); t += 1;
   assert.deepEqual(S.cached(k2), { win: W }, 'the DISPLAY cache keeps each key (switching back to an address paints at once)');
