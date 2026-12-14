@@ -956,6 +956,14 @@ const PANELS = {
     detail: 'El servicio de catálogo no respondió. Tus cambios siguen guardados como borrador — nada se perdió y nada cambió en vivo. Probá de nuevo en un momento.',
     action: { id: PUBLISH_ACTIONS.RETRY, label: 'Reintentar' },
   },
+  // B12b (5f PLAN-5f-B12b-server-r3 §2.2, P2-7): two publications collided — 409, retryable, nothing written (was a 500 publish_failed).
+  // A KNOWN answer with today's approved generic words and «Reintentar»; no new copy.
+  publish_in_progress: {
+    icon: 'warn',
+    title: 'No se pudo publicar',
+    detail: 'Algo falló y no pudimos completar el cambio. Tu borrador está guardado. Probá de nuevo; si sigue fallando, recargá la página.',
+    action: { id: PUBLISH_ACTIONS.RETRY, label: 'Reintentar' },
+  },
 };
 
 // THE DEFAULT BRANCH, and it is the point of this function. Every other server code, every untyped
