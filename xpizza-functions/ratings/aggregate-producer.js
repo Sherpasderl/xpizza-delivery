@@ -9,7 +9,8 @@
 //      aggregate.bucketFromOrders + aggregate.meritDay (bucket.merit) → stats_buckets/{rid}/{day}, REPLACED whole (a re-run is idempotent);
 //   2. drop buckets older than 90 days (stats_buckets is server-only; the cust keys expire with them);
 //   3. ratings (F4, few for now): walk rating_index/{rid} in pages through rating-v2.readCountable (RATINGS_BUDGET, loud abort); the
-//      merit program's SERVER-ONLY stats_agg/{rid}/merit_ratings = { sum, count, as_of } (unthresholded, never published) from them;
+//      merit program's SERVER-ONLY stats_agg/{rid}/merit_ratings = { sum, count, as_of } and merit_ratings_month (this HN month and the
+//      one before, each { sum, count, as_of }) (unthresholded, never published) from them;
 //   4. publish: public_stats/{rid} = aggregate.publish(...) — a WHOLE-doc replace (stale fields vanish);
 //   5. the Anuncio's hidden days for the days just closed (marketing/anuncio-core recordAnuncioDays; PLAN-3a-marketing-server §4.4).
 //   Steps 3's merit_ratings write and 5 each run in their OWN try, after publish: either failing is logged and leaves the other intact.
@@ -144,9 +145,13 @@ async function aggregateRestaurant({ db, nowMs, keyOf, priceOf, runId }, rid) {
     await db.ref(`public_stats/${rid}`).set(doc);
     // PLAN-3a-merit-A: the merit program's server-only rating tally (5f's meritNightly reads it). Its own try: a failure is logged and
     // never blocks the aggregation or the Anuncio step (the nightly sees the older as_of).
+    // PLAN-3a-merit-ratings-month r0: + merit_ratings_month = { <this HN month>: {sum,count,as_of}, <the month before>: … } from the SAME
+    // walk, in ONE update with merit_ratings (each child replaced whole: older months vanish; the two never disagree or half-land). One
+    // as_of = this run's nowMs, taken BEFORE the reads: month P has seen all of P iff its as_of ≥ the HN start of P+1.
     try {
       const st = AG.storeStars(rid, ratings, nowMs);
-      await db.ref(`stats_agg/${rid}/merit_ratings`).set({ sum: st.sum, count: st.count, as_of: nowMs });
+      const months = Object.fromEntries(Object.entries(AG.meritRatingMonths(rid, ratings, nowMs)).map(([m, t]) => [m, { ...t, as_of: nowMs }]));
+      await db.ref(`stats_agg/${rid}`).update({ merit_ratings: { sum: st.sum, count: st.count, as_of: nowMs }, merit_ratings_month: months });
     } catch (e) { console.error('merit ratings', rid, e && e.message); }
     // PLAN-3a-marketing-server §4.4: the Anuncio's hidden days, recorded for the days just closed (+1 slot read per rid per day; a write
     // only for the week's booked rid). Its own try: a recorder failure is logged and never blocks the aggregation.

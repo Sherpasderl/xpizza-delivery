@@ -12,7 +12,6 @@
 // commission, round half up; a full reversal reverses the commission + its ISV. Rewards are restaurant-funded (food is already net).
 // NOT posted (r3 §4): cash / card_delivery collection, handoff or retained-cash settlement — non-card orders get the commission accrual
 // only, with reason cash_not_evidenced; driver earnings (S8 stays the driver ledger).
-const crypto = require('crypto');
 const { isFinanciallyClosed, pendingProjection } = require('../payments/sdk/record');
 
 const ISV_BP = 1500;
@@ -25,7 +24,7 @@ const HOSTED_STATE = new Set([undefined, null, 'creating', 'created', 'failed_cr
 const int = (x) => Number.isSafeInteger(x);
 const pos = (x) => (int(x) && x > 0 ? x : 0);
 
-const idOf = (family, key) => crypto.createHash('sha256').update(`${family}\u0000${key}`).digest('hex').slice(0, 32);
+const { idOf } = require('./op-id');   // the canonical op id: ONE source (Codex #821)
 const halfUp = (num, den) => Math.floor((2 * num + den) / (2 * den));   // non-negative integers
 function commissionOf(base, rateBp) {
   const commission = halfUp(base * rateBp, 10000);

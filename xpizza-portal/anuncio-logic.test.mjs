@@ -122,7 +122,7 @@ test('switched OFF: the weeks read is OFF (no booking path) and a booking is ref
 test('eligibility is the SERVER\'s: an ineligible branch has no bookable week; an eligible one books only free weeks', async () => {
   const w = await world();
   const m0 = AL.weeksModel(await w.api.weeks());
-  assert.deepEqual(m0.eligibility, { state: 'not_eligible', reasons: ['not_enough_ratings'], rating: null, rating_count: 0 }, 'no public rating yet');
+  assert.deepEqual(m0.eligibility, { state: 'not_eligible', reasons: ['not_enough_ratings'], rating: null, rating_count: 0, thresholds: null }, 'no public rating yet (this pin predates the served thresholds)');
   assert.equal(m0.weeks.length, AM.WEEKS_AHEAD, 'premise: the server lists its weeks');
   assert.deepEqual(m0.weeks.filter((x) => x.bookable), [], 'an ineligible branch: no week is bookable');
   const refused = AL.classifyBook({ week: W }, await w.api.book(W));
@@ -140,13 +140,13 @@ test('eligibility is the SERVER\'s: an ineligible branch has no bookable week; a
 test('an unknown or Sherpa-side reason is the neutral «No disponible», never eligible', () => {
   const v = (e) => AL.eligibilityView(e).state;
   assert.equal(v({ eligible: true, rating: 4.8, rating_count: 40, reasons: [] }), 'eligible');
-  assert.equal(v({ eligible: true, rating: 4.8, rating_count: 40, reasons: ['paused_heavy'] }), 'unavailable', 'an unknown reason is «No disponible», never eligible');
+  assert.equal(v({ eligible: true, rating: 4.8, rating_count: 40, reasons: ['some_new_reason'] }), 'unavailable', 'an unknown reason is «No disponible», never eligible');
   assert.equal(v({ eligible: true, rating: 4.8, rating_count: 40, reasons: ['rating_below'] }), 'unavailable', 'a contradictory verdict is not eligible');
-  assert.equal(v({ eligible: false, rating: 4.8, rating_count: 40, reasons: ['paused_heavy'] }), 'unavailable', 'an unknown refusal reason is not guessed');
-  assert.equal(v({ eligible: false, rating: null, rating_count: 0, reasons: ['not_enough_ratings', 'paused_heavy'] }), 'unavailable', 'one unknown reason among known ones');
+  assert.equal(v({ eligible: false, rating: 4.8, rating_count: 40, reasons: ['some_new_reason'] }), 'unavailable', 'an unknown refusal reason is not guessed');
+  assert.equal(v({ eligible: false, rating: null, rating_count: 0, reasons: ['not_enough_ratings', 'some_new_reason'] }), 'unavailable', 'one unknown reason among known ones');
   assert.equal(v({ eligible: false, rating: null, rating_count: 0, reasons: ['config_unavailable'] }), 'unavailable', 'a Sherpa config gap is not the restaurant\'s fault');
   for (const bad of [null, {}, { eligible: 'yes', reasons: [] }, { eligible: true }, { eligible: false, reasons: [] }]) assert.equal(v(bad), 'unavailable', `malformed ${JSON.stringify(bad)}`);
-  const m = AL.weeksModel({ status: 200, body: { ok: true, price_cents: 45000, eligibility: { eligible: true, reasons: ['paused_heavy'] }, weeks: [{ week: W, state: 'free' }] } });
+  const m = AL.weeksModel({ status: 200, body: { ok: true, price_cents: 45000, eligibility: { eligible: true, reasons: ['some_new_reason'] }, weeks: [{ week: W, state: 'free' }] } });
   assert.deepEqual(m.weeks.map((x) => x.bookable), [false], 'an unknown reason: nothing bookable');
 });
 
@@ -182,7 +182,7 @@ test('ONE slot per week: a booked week is `mine` and not bookable again; another
   assert.deepEqual([nb.outcome, nb.code], ['refused', 'not_bookable'], 'the week already under way: not_bookable');
 });
 
-test('hidden days are a COUNT, never an amount: the booking view carries no refund', async () => {
+test('owner 12-07 WHOLE WEEK: hidden days never reach the booking view — no count, no refund, the full price as booked', async () => {
   const w = await world();
   await eligible(w.raw, 'tb_centro');
   const k = await bookOk(w);
@@ -191,8 +191,8 @@ test('hidden days are a COUNT, never an amount: the booking view carries no refu
   await produce(w.raw, 'tb_centro', at('2027-03-11', 4.5));   // closes 9–10 Mar under the minimum: hidden
   w.clock.now = at('2027-03-11', 12);
   const v = AL.bookingsView((await w.api.marketing()).body, w.clock.now);
-  assert.deepEqual(v, [{ id: k.id, week: W, status: 'active', price_cents: 45000, cancel_deadline: AM.cancelDeadline(W), hidden_count: 2, cancellable: false }],
-    'the booking view carries no refund amount — the price as booked, the hidden days as a count');
+  assert.deepEqual(v, [{ id: k.id, week: W, status: 'active', price_cents: 45000, cancel_deadline: AM.cancelDeadline(W), cancellable: false, free: false, comp_quarter: null }],
+    '🔴 the full week as booked; the server\'s hidden days (2 here) are not shown (DECISIONS 12-07, superseding the 11-14 count)');
 });
 
 test('cancel: before the deadline it frees the week; twice is already_cancelled; after the deadline past_deadline', async () => {

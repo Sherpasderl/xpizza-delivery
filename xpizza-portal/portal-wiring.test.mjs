@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { stateViolations, writerFunctions, MUTATING_IMPORTS } from './wiring-ast.mjs';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
-const OPS_TOAST_OK = new Set(['shell.js', 'branches-view.js', 'pause-control.js', 'availability.js', 'team.js', 'pubreq.js', 'equipos.js', 'envio.js', 'marketing-builder.js', 'marketing-detail.js']);   // + Ofertas O3: «Oferta pausada…» / «Oferta activa de nuevo» / «Oferta terminada…» (v5's toasts; failures are panels)   // + Ofertas O2: «Oferta programada…» / «Borrador guardado» (v5's success toasts; failures are panels)   // ENVÍO: «Tarifas guardadas» (the mockup's success toast); pause-control.js: pausas.js's «X pausada» / «X recibe pedidos otra vez», moved verbatim
+const OPS_TOAST_OK = new Set(['shell.js', 'branches-view.js', 'pause-control.js', 'availability.js', 'team.js', 'pubreq.js', 'equipos.js', 'envio.js', 'marketing-builder.js', 'marketing-detail.js', 'marketing-anuncio.js']);   // + Anuncio 12-12: «Semana … reservada» / «Reserva cancelada. No se cobra nada.» (v5 / free-week / delta success toasts; refusals and unknowns are panels inside the sheets)   // + Ofertas O3: «Oferta pausada…» / «Oferta activa de nuevo» / «Oferta terminada…» (v5's toasts; failures are panels)   // + Ofertas O2: «Oferta programada…» / «Borrador guardado» (v5's success toasts; failures are panels)   // ENVÍO: «Tarifas guardadas» (the mockup's success toast); pause-control.js: pausas.js's «X pausada» / «X recibe pedidos otra vez», moved verbatim
 // PORTAL-UI 1a: success toasts only (see the write-path rule)
 const JS = readdirSync(DIR).filter((f) => f.endsWith('.js'));
 const codeOf = (f) => readFileSync(join(DIR, f), 'utf8')
@@ -105,7 +105,8 @@ test('every module the portal ships is reachable from an entry page (index.html,
 // APPROVED by the advisor 11-14 on one condition: the DRAWING commit that wires a module removes its entry here.
 const AWAITING_SCREENS = Object.freeze({
   // 'marketing-logic.js' left 11-14: MOCKUP-portal-marketing v5 owner-approved; marketing.js (O1) wires it
-  'anuncio-logic.js': 'Marketing «Anuncio» (advisor 11-14): DARK — no charge exists until the restaurant ledger + the Pagos statement do; screens wait for MOCKUP-portal-marketing v5',
+  // 'anuncio-logic.js' left 12-12: marketing-anuncio.js (the drawing, owner-approved v5 + free week + delta) wires it; the Anuncio stays
+  // UNREACHABLE behind marketing.js SOURCE_GATE 'anuncios' (ANUNCIO_DRAWN) until the restaurant ledger + the Pagos statement land
 });
 
 test('the CSP allows exactly the hosts the code actually talks to', () => {

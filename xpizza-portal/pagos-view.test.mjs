@@ -1244,3 +1244,25 @@ test('[REAL 3039876c4] Codex #771 P2: the facts arriving while the merchant type
   assert.equal(P.w.document.activeElement, ta, 'focus kept');
   assert.deepEqual([ta.value, ta.selectionStart, ta.selectionEnd], ['Hola mundo', 2, 6], 'value and selection kept');
 });
+
+// ── «Pagos» Anuncio rows (OWNER-APPROVED 12-12) — DRAWN from 3a's REAL statement (anuncio-statement-world.mjs, its own pin) ─────────
+test('[REAL anuncio] the free-week row is drawn in «Ajustes»: label «Semana gratis · Favorito Sherpa», its small line «Anuncio · semana del 7 dic», «L 0.00» SHOWN', async () => {
+  const AW = await import('./anuncio-statement-world.mjs');
+  const { w, week } = await AW.anuncioStatement('comp');
+  const srv = { w, uid: null, fault: {}, limit: {}, shape: {}, puts: [], handle: async (fn, query) => {
+    const out = await AW.callIn(w, fn, query, srv.uid); if (!out) return null;
+    return out.status === 200 ? okJson(out.body) : errOf(out.status, out.body);
+  } };
+  const P = await page({ srv });
+  await P.signIn(); await P.open();
+  const row = [...P.host().querySelectorAll('.wk')].find((r) => r.querySelector('.wr').textContent === rangeOf(week));
+  assert.ok(row, 'premise: the statement week is listed');
+  row.click(); await settle(80);
+  const card = [...P.host().querySelectorAll('.pgcard')].find((c) => c.querySelector('h3').firstChild.textContent === 'Ajustes');
+  assert.ok(card, '🔴 the «Ajustes» card is drawn for a week whose only adjustment is the L 0.00 free week');
+  const ln = [...card.querySelectorAll('.ln')].find((l) => l.textContent.includes('Semana gratis'));
+  assert.ok(ln, '🔴 the free-week line is drawn');
+  const t = (sel) => { const e = ln.querySelector(sel); return e ? e.textContent : null; };
+  assert.deepEqual([ln.querySelector('.lk').firstChild.textContent, t('.ls'), t('.lv')], ['Semana gratis · Favorito Sherpa', `Anuncio · semana del 7${NB}dic`, `L${NB}0.00`], '🔴 label, small line, amount EXACT');
+  assert.deepEqual(unsizedSvgs(P), [], 'every icon sized (16b)');
+});

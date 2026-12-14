@@ -45,31 +45,10 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const int = (x) => Number.isSafeInteger(x);
 const val = async (db, p) => (await db.ref(p).once('value')).val();
 
-// the takeover: ONE transaction that bumps the incarnation ⇒ inc | null (leased elsewhere)
-async function takeLease(db, invocationId, now) {
-  let inc = null;
-  await db.ref(LEASE).transaction((cur) => {
-    const prev = isObj(cur) && int(cur.inc) ? cur.inc : 0;
-    if (isObj(cur) && int(cur.until) && cur.until > now && cur.invocation_id !== invocationId) { inc = null; return undefined; }
-    inc = prev + 1; return { invocation_id: invocationId, inc, until: now + LEASE_MS };
-  });
-  return inc;
-}
-
-// THE fence: a transaction on ONE node ⇒ 'written' | 'noop' | 'stale'. fn(cur) ⇒ the next value (inc stamped here) or undefined (no-op).
-// A no-op returns the CURRENT value (an identity write), never undefined: the Admin SDK's first call sees the cached value — null when
-// uncached — and an undefined there would abort before the server's value is ever compared. Only a strictly higher inc aborts, and an inc
-// only grows, so a cached higher inc is a real one.
-async function fencedWrite(db, path, inc, fn) {
-  let res = 'noop';
-  await db.ref(path).transaction((cur) => {
-    if (isObj(cur) && int(cur.inc) && cur.inc > inc) { res = 'stale'; return undefined; }
-    const next = fn(cur);
-    if (next === undefined) { res = 'noop'; return cur; }
-    res = 'written'; return { ...next, inc };
-  });
-  return res;
-}
+// the takeover + THE fence: ledger/lease-fence.js (moved verbatim; one source)
+const LF = require('../ledger/lease-fence');
+const takeLease = (db, invocationId, now) => LF.takeLeaseAt(db, LEASE, LEASE_MS, invocationId, now);
+const { fencedWrite } = LF;
 
 // THE publication order: (week, kind rank, doc_key). One comparator sorts a week's documents AND resumes after a saved position.
 const docRank = (d) => (d.doc_type === 'factura' ? 0 : 1);

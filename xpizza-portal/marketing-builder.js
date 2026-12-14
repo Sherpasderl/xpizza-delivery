@@ -221,27 +221,31 @@ const ICONS_OF = (k) => ({ 'i-percent': ['M19 5 5 19', { tag: 'circle', cx: 6.5,
 const DATE_TOKEN = /(\d{1,2} (?:ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)(?: \d{4})?)/;
 function dateSafe(text) { return String(text).split(DATE_TOKEN).filter((x) => x !== '').map((x, i, a) => (DATE_TOKEN.test(x) ? el('span', 'mk5b-nw', x) : document.createTextNode(x))); }
 // a row value: a string, or an array of parts — each part its own segment, one line per part on a phone (16b); the builder rows and the review sheet both
-function valueNodes(value) {
+export function valueNodes(value) {
   if (!Array.isArray(value)) return dateSafe(value);
   return value.map((part, i) => { const sg = el('span', 'mk5b-vseg'); if (i) sg.append(el('span', 'mk5b-vsep', ' · ')); sg.append(...dateSafe(part)); return sg; });
 }
 function row(id, label, value, bodyNode, icon = null) {
   const open = B.row === id;
+  return rowEl(id, label, value, bodyNode, icon || ROW_ICON[id] || [SPARK], open, () => { B.row = open ? null : id; B.dp = null; render(); });
+}
+// ONE builder row, shared with the Anuncio builder (marketing-anuncio.js, rule 4): the v5 row — icon, label, value, chevron, body
+export function rowEl(id, label, value, bodyNode, iconParts, open, onToggle) {
   const r = el('div', `mk5b-row${open ? ' mk5b-open' : ''}`); r.dataset.row = id;
   const h = el('button', 'mk5b-rowh'); h.type = 'button'; h.setAttribute('aria-expanded', open ? 'true' : 'false');
-  const ic = el('span', 'mk5b-ico'); ic.append(svg(...(icon || ROW_ICON[id] || [SPARK])));
+  const ic = el('span', 'mk5b-ico'); ic.append(svg(...iconParts));
   const val = el('span', 'mk5b-val'); val.append(...valueNodes(value));
   const tx = el('span', 'mk5b-txt'); tx.append(el('span', 'mk5b-rlbl', label), val);
   const ch = el('span', 'mk5b-chev'); ch.append(svg(DOWN));
   h.append(ic, tx, ch);
-  h.addEventListener('click', () => { B.row = open ? null : id; B.dp = null; render(); });
+  h.addEventListener('click', onToggle);
   const b = el('div', 'mk5b-rbody'); if (bodyNode) b.append(...[].concat(bodyNode));
   r.append(h, b);
   return r;
 }
 const upd = (patch) => { Object.assign(B.form, patch); B.err = null; render(); };
 
-function optRow(type, name, checked, onChange, sub = null) {
+export function optRow(type, name, checked, onChange, sub = null) {
   const l = el('label', `mk5b-opt${checked ? ' mk5b-sel' : ''}`);
   const i = el('input'); i.type = type; i.checked = checked; i.addEventListener('change', onChange);
   const n = el('span', 'mk5b-oname', name); if (sub) n.append(el('span', 'mk5b-osub', sub));

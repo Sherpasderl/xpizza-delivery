@@ -33,7 +33,9 @@ let TRIGGER;
 // the portal pause core's deps as production wires them (timestamp = the server time; a fresh op id per write)
 let ops = 0;
 const pauseDeps = (db, t) => ({ db, verifyIdToken, now: () => t, timestamp: () => t, newOpId: () => `op_sp${String(++ops).padStart(4, '0')}` });
-const ALL_DAY = { open: true, start: '00:00', end: '24:00' };
+// the hours grammar's longest day (schedule/hours-grammar: 00:00–23:59, start < end) — what onboarding can actually store; '24:00' is
+// grammar-invalid, and the pause term (PLAN-3a-anuncio-paused r0) rightly refuses a verdict on invalid hours (loadSchedule valid=false)
+const ALL_DAY = { open: true, start: '00:00', end: '23:59' };
 const H24 = { sun: ALL_DAY, mon: ALL_DAY, tue: ALL_DAY, wed: ALL_DAY, thu: ALL_DAY, fri: ALL_DAY, sat: ALL_DAY };
 
 (async () => {
@@ -167,7 +169,7 @@ const H24 = { sun: ALL_DAY, mon: ALL_DAY, tue: ALL_DAY, wed: ALL_DAY, thu: ALL_D
       await book(db, `t-${OTHER}`, 'zt_uno', W2);
       const monStart = AM.weekBounds(W2).start;
       const memo = new Map(); const sw = {};
-      assert.deepStrictEqual(await served(db, monStart - 1, memo, sw), { rid: 'tb_centro' }, 'Sun 14 Mar 23:59:59.999 HN ⇒ this week\'s sponsor');
+      assert.deepStrictEqual(await served(db, monStart - 61e3, memo, sw), { rid: 'tb_centro' }, 'Sun 14 Mar 23:58:59 HN (its last open minute) ⇒ this week\'s sponsor');
       const d = { rtdb: db, memo, inflight: new Map(), switchState: sw, now: () => monStart };
       assert.strictEqual(S.sponsoredOf(d), null, 'Mon 00:00 HN, 1 ms later: never last week\'s sponsor (the memo is per week)');
       await quiet(() => Promise.all([...d.inflight.values()]));

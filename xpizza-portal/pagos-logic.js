@@ -7,6 +7,7 @@
 //   · an order is identified by order_ref; order_no is display-only and may be null;
 //   · the bank is always the server's masked object; the portal formats it in ONE place (bankLine).
 import { clock12 } from './portal-time.js';
+import { weekStart } from './anuncio-logic.js';   // «7 dic»: the builder's {fecha}, one source
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const NB = ' ';
@@ -223,8 +224,24 @@ export function branchRows(branches) {
 export const orderLabel = (no) => (Number.isSafeInteger(no) ? `Pedido${NB}#${no}` : '');
 // adjustments: the kind's approved MK-5 label; vanished / other / an unknown kind ⇒ a generic line, never blank (plan r0 §7 (4))
 const KIND_COPY = { refund_charge: 'Reembolso al cliente', commission_reversal: 'Reversa de comisión e ISV', dispute_credit: 'Crédito por disputa ganada' };
+// the Anuncio rows (OWNER-APPROVED 12-12; 3a pagos-core anuncioOf: kind 'anuncio' | 'anuncio_refund' + anuncio { week, gross_cents, zero? }):
+// worded only when kind × zero × the sign of amount_cents agree; anything else ⇒ the generic line (never blank, never a guess)
+const ANUNCIO_ZERO_SUB = { switch_off: 'Sherpa apagó los anuncios esa semana.', owner: 'Sherpa no cobró esta semana.' };
+function anuncioWords(a) {
+  const x = a.anuncio; if (!isObj(x)) return null;
+  const d = weekStart(x.week); if (!d) return null;
+  const wk = `Anuncio · semana del ${d}`;
+  if (a.kind === 'anuncio_refund') return x.zero === undefined && a.amount_cents > 0 ? { label: `Devolución de anuncio · semana del ${d}`, sub: '' } : null;   // 5
+  if (a.kind !== 'anuncio') return null;
+  if (x.zero === undefined) return a.amount_cents < 0 ? { label: wk, sub: '' } : null;                                                                         // 1
+  if (a.amount_cents !== 0) return null;
+  if (x.zero === 'comp') return { label: 'Semana gratis · Favorito Sherpa', sub: wk };                                                                          // 2
+  return ANUNCIO_ZERO_SUB[x.zero] ? { label: `${wk} · sin cobro`, sub: ANUNCIO_ZERO_SUB[x.zero] } : null;                                                     // 3 / 4
+}
 export function adjustmentRow(a, now) {
   if (!isObj(a) || !Number.isSafeInteger(a.amount_cents)) return null;
+  const an = anuncioWords(a);
+  if (an) return { kind: a.kind, order_ref: null, label: an.label, value: signed2(a.amount_cents), neg: a.amount_cents < 0, pos: a.amount_cents > 0, sub: an.sub };
   const k = KIND_COPY[a.kind] || 'Ajuste';
   const ord = orderLabel(a.order_no);
   return { kind: a.kind, order_ref: typeof a.order_ref === 'string' ? a.order_ref : null, label: ord ? `${k} · ${ord}` : k,

@@ -46293,7 +46293,7 @@
   "slice": "payouts-s1",
   "label": "S1: zero_balance allowed on any family",
   "file": "ledger/ops.js",
-  "from": "    if (b.family !== 'opening' || b.zero_balance !== true || b.lines !== undefined) return 'bad_zero_balance';",
+  "from": "    if (!(b.family === 'opening' || anuncioZero) || b.zero_balance !== true || b.lines !== undefined) return 'bad_zero_balance';",
   "to": "    if (b.zero_balance !== true || b.lines !== undefined) return 'bad_zero_balance';",
   "command": [
    "node",
@@ -50182,7 +50182,7 @@
   "id": "pay11-42",
   "slice": "payouts-s11-c2",
   "label": "S11 C2 #599 P2: a chain entry is read through the whole chain",
-  "file": "payouts/pagos-core.js",
+  "file": "ledger/chain-range.js",
   "from": "const entryOf = async (db, payee, week) => { const e = await val(db, `${ROOT}/payees/${payee}/chain/${week}`);",
   "to": "const entryOf = async (db, payee, week) => { const e = ((await val(db, `${ROOT}/payees/${payee}/chain`)) || {})[week];",
   "command": [
@@ -50266,8 +50266,8 @@
   "slice": "payouts-s8b",
   "label": "S8b: sign not flipped: a charge is read as a reduction",
   "file": "ledger/seal-core.js",
-  "from": "const f = { commission: -(d.commission || 0), isv: -(d.isv || 0) };",
-  "to": "const f = { commission: (d.commission || 0), isv: (d.isv || 0) };",
+  "from": "f = anu ? { commission: a.fiscal.net || 0, isv: a.fiscal.isv || 0 } : { commission: -(d.commission || 0), isv: -(d.isv || 0) };",
+  "to": "f = anu ? { commission: a.fiscal.net || 0, isv: a.fiscal.isv || 0 } : { commission: (d.commission || 0), isv: (d.isv || 0) };",
   "command": [
    "node",
    "--test",
@@ -50349,7 +50349,7 @@
   "slice": "payouts-s8b",
   "label": "S8b: the manifest loses its persisted discriminator",
   "file": "ledger/seal-core.js",
-  "from": "  return { manifest: { v: MANIFEST_V, complete: true, factura, ncs }, fis_after: fisAfter, alerts };",
+  "from": "  return { manifest: { v, complete: true, factura, ncs }, fis_after: fisAfter, alerts };",
   "to": "  return { manifest: { factura, ncs }, fis_after: fisAfter, alerts };",
   "command": [
    "node",
@@ -50400,8 +50400,8 @@
   "slice": "payouts-s8b",
   "label": "S8b: a missing recipient is not held",
   "file": "ledger/seal-core.js",
-  "from": "      ...(recipient ? { recipient } : { hold: 'recipient_missing' }), lines: ls, totals: totalsOf(ls),",
-  "to": "      ...(recipient ? { recipient } : {}), lines: ls, totals: totalsOf(ls),",
+  "from": "...(recipient ? { recipient } : { hold: 'recipient_missing' }), lines: ls, ...(an.length",
+  "to": "...(recipient ? { recipient } : {}), lines: ls, ...(an.length",
   "command": [
    "node",
    "--test",
@@ -50688,7 +50688,7 @@
   "id": "pay8b-26",
   "slice": "payouts-s8b",
   "label": "S8b: two workers run concurrently (the lease ignored)",
-  "file": "payouts/fiscal-worker.js",
+  "file": "ledger/lease-fence.js",
   "from": "    if (isObj(cur) && int(cur.until) && cur.until > now && cur.invocation_id !== invocationId) { inc = null; return undefined; }\n",
   "to": "",
   "command": [
@@ -50874,7 +50874,7 @@
   "id": "pay8b-37",
   "slice": "payouts-s8b",
   "label": "S8b #621-3: the incarnation compare dropped (a stale owner overwrites)",
-  "file": "payouts/fiscal-worker.js",
+  "file": "ledger/lease-fence.js",
   "from": "    if (isObj(cur) && int(cur.inc) && cur.inc > inc) { res = 'stale'; return undefined; }\n",
   "to": "",
   "command": [
@@ -52412,8 +52412,8 @@
   "slice": "payouts-s7",
   "label": "S7: «no manifest» treated as no documents",
   "file": "payouts/pay-core.js",
-  "from": "  if (!isObj(b) || b.manifest === undefined) return 'doc_manifest_absent';\n  const m = b.manifest;\n  if (!isObj(m) || m.v !== SC.MANIFEST_V || m.complete !== true) return 'doc_manifest_invalid';\n  if (Object.keys(m).some((k) => !['v', 'complete', 'factura', 'ncs'].includes(k))) return 'doc_manifest_invalid';\n  if ('factura' in m && !isObj(m.factura)) return 'doc_manifest_invalid';\n  if ('ncs' in m && !(isObj(m.ncs) && Object.values(m.ncs).every(isObj))) return 'doc_manifest_invalid';\n  return null;\n}\n// §2.4 — the whole fiscal gate for ONE verified week ⇒ null (eligible) | code\nasync function weekGate(rd, b, payee, week) {\n  const mp = manifestProblem(b);\n  if (mp) return mp;\n  const d = BV.documentsOf(b);\n  if (d === null) return 'doc_manifest_absent';",
-  "to": "  if (!isObj(b)) return 'doc_manifest_absent';\n  const m = b.manifest;\n  if (!isObj(m) || m.v !== SC.MANIFEST_V || m.complete !== true) return 'doc_manifest_invalid';\n  if (Object.keys(m).some((k) => !['v', 'complete', 'factura', 'ncs'].includes(k))) return 'doc_manifest_invalid';\n  if ('factura' in m && !isObj(m.factura)) return 'doc_manifest_invalid';\n  if ('ncs' in m && !(isObj(m.ncs) && Object.values(m.ncs).every(isObj))) return 'doc_manifest_invalid';\n  return null;\n}\n// §2.4 — the whole fiscal gate for ONE verified week ⇒ null (eligible) | code\nasync function weekGate(rd, b, payee, week) {\n  const mp = manifestProblem(b);\n  if (mp) return mp;\n  const d = BV.documentsOf(b);\n  if (d === null) return null;",
+  "from": "  if (!isObj(b) || b.manifest === undefined) return 'doc_manifest_absent';\n  const m = b.manifest;\n  if (!isObj(m) || !SC.manifestVersionOk(m.v) || m.complete !== true) return 'doc_manifest_invalid';\n  if (Object.keys(m).some((k) => !['v', 'complete', 'factura', 'ncs'].includes(k))) return 'doc_manifest_invalid';\n  if ('factura' in m && !isObj(m.factura)) return 'doc_manifest_invalid';\n  if ('ncs' in m && !(isObj(m.ncs) && Object.values(m.ncs).every(isObj))) return 'doc_manifest_invalid';\n  return null;\n}\n// §2.4 — the whole fiscal gate for ONE verified week ⇒ null (eligible) | code\nasync function weekGate(rd, b, payee, week) {\n  const mp = manifestProblem(b);\n  if (mp) return mp;\n  const d = BV.documentsOf(b);\n  if (d === null) return 'doc_manifest_absent';",
+  "to": "  if (!isObj(b)) return 'doc_manifest_absent';\n  const m = b.manifest;\n  if (!isObj(m) || !SC.manifestVersionOk(m.v) || m.complete !== true) return 'doc_manifest_invalid';\n  if (Object.keys(m).some((k) => !['v', 'complete', 'factura', 'ncs'].includes(k))) return 'doc_manifest_invalid';\n  if ('factura' in m && !isObj(m.factura)) return 'doc_manifest_invalid';\n  if ('ncs' in m && !(isObj(m.ncs) && Object.values(m.ncs).every(isObj))) return 'doc_manifest_invalid';\n  return null;\n}\n// §2.4 — the whole fiscal gate for ONE verified week ⇒ null (eligible) | code\nasync function weekGate(rd, b, payee, week) {\n  const mp = manifestProblem(b);\n  if (mp) return mp;\n  const d = BV.documentsOf(b);\n  if (d === null) return null;",
   "command": [
    "node",
    "--test",
@@ -53756,8 +53756,8 @@
   "slice": "payouts-s10",
   "label": "the dispute expense account not allowed (ops.js, the one seal-file change)",
   "file": "ledger/ops.js",
-  "from": "  'dispute_expense_sherpa']);\n",
-  "to": "  ]);\n",
+  "from": "  'dispute_expense_sherpa',\n",
+  "to": "\n",
   "command": [
    "node",
    "--test",
@@ -53966,8 +53966,8 @@
   "slice": "payouts-u2",
   "label": "every statement row reads delivered_at, charged or not",
   "file": "payouts/pagos-core.js",
-  "from": "delivered_at: charge ? await deliveredAtOf(leaf, a.order_id) : null };",
-  "to": "delivered_at: await deliveredAtOf(leaf, a.order_id) };",
+  "from": "delivered_at: charge ? await deliveredAtOf(leaf, a.order_id) : null, ...anuncioOf(a) };",
+  "to": "delivered_at: await deliveredAtOf(leaf, a.order_id), ...anuncioOf(a) };",
   "command": [
    "node",
    "--test",
@@ -58660,5 +58660,2228 @@
   "kills_with": [
    "SIB-B4"
   ]
+ },
+ {
+  "id": "mrm-month-filter-dropped",
+  "slice": "merit-month",
+  "label": "merit ratings-month: the month tally counts every month (all-time)",
+  "file": "ratings/aggregate.js",
+  "from": "filter((r) => isObj(r) && Number.isFinite(r.rated_at) && hnDateISO(r.rated_at).slice(0, 7) === m)",
+  "to": "filter((r) => isObj(r))",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-SCOPE"
+  ]
+ },
+ {
+  "id": "mrm-utc-month",
+  "slice": "merit-month",
+  "label": "merit ratings-month: the month is the UTC month, not HN",
+  "file": "ratings/aggregate.js",
+  "from": "hnDateISO(r.rated_at).slice(0, 7) === m",
+  "to": "new Date(r.rated_at).toISOString().slice(0, 7) === m",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-HN-EDGE:"
+  ]
+ },
+ {
+  "id": "mrm-prev-jan",
+  "slice": "merit-month",
+  "label": "merit ratings-month: prevMonth(January) = YYYY-00",
+  "file": "ratings/aggregate.js",
+  "from": "return mo === 1 ? `${y - 1}-12` :",
+  "to": "return false ? `${y - 1}-12` :",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-JAN:"
+  ]
+ },
+ {
+  "id": "mrm-prev-not-written",
+  "slice": "merit-month",
+  "label": "merit ratings-month: only the current month is written",
+  "file": "ratings/aggregate.js",
+  "from": "for (const m of [cur, prevMonth(cur)])",
+  "to": "for (const m of [cur])",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-SHAPE-KEYS:"
+  ]
+ },
+ {
+  "id": "mrm-empty-omitted",
+  "slice": "merit-month",
+  "label": "merit ratings-month: an empty month is omitted",
+  "file": "ratings/aggregate-producer.js",
+  "from": "Object.entries(AG.meritRatingMonths(rid, ratings, nowMs)).map(([m, t]) => [m, { ...t, as_of: nowMs }])",
+  "to": "Object.entries(AG.meritRatingMonths(rid, ratings, nowMs)).filter(([, t]) => t.count > 0).map(([m, t]) => [m, { ...t, as_of: nowMs }])",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-SHAPE-KEYS:"
+  ]
+ },
+ {
+  "id": "mrm-per-key-set",
+  "slice": "merit-month",
+  "label": "merit ratings-month: months written per key (older months linger)",
+  "file": "ratings/aggregate-producer.js",
+  "from": "merit_ratings_month: months });",
+  "to": "...Object.fromEntries(Object.entries(months).map(([m, t]) => [`merit_ratings_month/${m}`, t])) });",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-BOUNDED:"
+  ]
+ },
+ {
+  "id": "mrm-own-predicate",
+  "slice": "merit-month",
+  "label": "merit ratings-month: the month tally skips storeStars' rid check",
+  "file": "ratings/aggregate.js",
+  "from": "storeStars(rid, (ratings || []).filter(",
+  "to": "storeStars(rid, (ratings || []).map((r) => (isObj(r) ? { ...r, restaurant_id: rid } : r)).filter(",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-ONE-RULE:"
+  ]
+ },
+ {
+  "id": "mrm-not-atomic",
+  "slice": "merit-month",
+  "label": "merit ratings-month: two writes (merit_ratings, then the months)",
+  "file": "ratings/aggregate-producer.js",
+  "from": "await db.ref(`stats_agg/${rid}`).update({ merit_ratings: { sum: st.sum, count: st.count, as_of: nowMs }, merit_ratings_month: months });",
+  "to": "await db.ref(`stats_agg/${rid}/merit_ratings`).set({ sum: st.sum, count: st.count, as_of: nowMs }); await db.ref(`stats_agg/${rid}/merit_ratings_month`).set(months);",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-ATOMIC:"
+  ]
+ },
+ {
+  "id": "mrm-thresholded",
+  "slice": "merit-month",
+  "label": "merit ratings-month: the month tally zeroed below 10 ratings",
+  "file": "ratings/aggregate-producer.js",
+  "from": "[m, { ...t, as_of: nowMs }]",
+  "to": "[m, { ...(t.count >= AG.T.RATINGS ? t : { sum: 0, count: 0 }), as_of: nowMs }]",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-UNTHRESHOLDED:"
+  ]
+ },
+ {
+  "id": "mrm-asof-commit-time",
+  "slice": "merit-month",
+  "label": "merit ratings-month: the month as_of is the commit clock, not the run's nowMs",
+  "file": "ratings/aggregate-producer.js",
+  "from": "[m, { ...t, as_of: nowMs }]",
+  "to": "[m, { ...t, as_of: Date.now() }]",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 MRM-SHAPE-ASOF:"
+  ]
+ },
+ {
+  "id": "merit-ratings-thresholded-month",
+  "slice": "merit-month",
+  "label": "merit ratings-month: merit_ratings (all-time) thresholded at 10",
+  "file": "ratings/aggregate-producer.js",
+  "from": "merit_ratings: { sum: st.sum, count: st.count, as_of: nowMs }, merit_ratings_month",
+  "to": "...(st.count >= AG.T.RATINGS ? { merit_ratings: { sum: st.sum, count: st.count, as_of: nowMs } } : {}), merit_ratings_month",
+  "command": [
+   "node",
+   "ratings/merit-facts.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 merit_ratings is UNTHRESHOLDED"
+  ]
+ },
+ {
+  "id": "ap-ge",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: ≤ 4 h becomes < 4 h (> → >=)",
+  "file": "marketing/anuncio-core.js",
+  "from": "> thresholds.paused_max_h_30d * 3600;",
+  "to": ">= thresholds.paused_max_h_30d * 3600;",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-ELIG-EDGE:"
+  ]
+ },
+ {
+  "id": "ap-hours-x60",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: the bar read as minutes",
+  "file": "marketing/anuncio-core.js",
+  "from": "thresholds.paused_max_h_30d * 3600;",
+  "to": "thresholds.paused_max_h_30d * 60;",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-ELIG-EDGE:"
+  ]
+ },
+ {
+  "id": "ap-own-loop",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: a pause sum of anuncio-core's own (closed hours counted)",
+  "file": "marketing/anuncio-core.js",
+  "from": "pausedOpenSeconds({ events: inputs.events, hours: inputs.hours, from, to })",
+  "to": "require('../merit/paused').pauseIntervals(inputs.events, to).reduce((sum, [a, b]) => sum + Math.max(0, Math.min(b, to) - Math.max(a, from)) / 1000, 0)",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-ONE-SOURCE:"
+  ]
+ },
+ {
+  "id": "ap-elig-window-31",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: eligibility window 31 days",
+  "file": "marketing/anuncio-core.js",
+  "from": "pausedHeavy(pause, t, today - 30 * DAY_MS, today)",
+  "to": "pausedHeavy(pause, t, today - 31 * DAY_MS, today)",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-ELIG-WINDOW:"
+  ]
+ },
+ {
+  "id": "ap-elig-window-now",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: eligibility window ends now (today counted)",
+  "file": "marketing/anuncio-core.js",
+  "from": "pausedHeavy(pause, t, today - 30 * DAY_MS, today)",
+  "to": "pausedHeavy(pause, t, today - 30 * DAY_MS, nowMs)",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-ELIG-WINDOW:"
+  ]
+ },
+ {
+  "id": "ap-cached-ok",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: a cached schedule accepted",
+  "file": "marketing/anuncio-core.js",
+  "from": "if (!(sched && sched.valid && sched.source === 'fresh'))",
+  "to": "if (!(sched && sched.valid))",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-UNKNOWN:"
+  ]
+ },
+ {
+  "id": "ap-readfail-eligible",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: a failed pause read ⇒ eligible",
+  "file": "marketing/anuncio-core.js",
+  "from": "isObj(t) ? pauseInputs(db, rid) : null",
+  "to": "isObj(t) ? pauseInputs(db, rid).catch(() => null) : null",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-UNKNOWN:"
+  ]
+ },
+ {
+  "id": "ap-day-dropped",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: the recorder drops the pause term",
+  "file": "marketing/anuncio-core.js",
+  "from": "pausedHeavy(pauseIn, thresholds, end - 30 * DAY_MS, end) ? { state: 'hidden', reason: 'paused' } : { state: 'shown' };",
+  "to": "{ state: 'shown' };",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-DAY-PAUSED:"
+  ]
+ },
+ {
+  "id": "ap-day-window-31",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: the recorder window 31 days",
+  "file": "marketing/anuncio-core.js",
+  "from": "pausedHeavy(pauseIn, thresholds, end - 30 * DAY_MS, end)",
+  "to": "pausedHeavy(pauseIn, thresholds, end - 31 * DAY_MS, end)",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-DAY-WINDOW:"
+  ]
+ },
+ {
+  "id": "ap-unknown-shown",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: unknown pause data ⇒ shown",
+  "file": "marketing/anuncio-core.js",
+  "from": "entry = pauseIn === null ? { state: 'hidden', reason: 'unknown' }",
+  "to": "entry = pauseIn === null ? { state: 'shown' }",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-DAY-PRECEDENCE:"
+  ]
+ },
+ {
+  "id": "ap-read-per-day",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: the pause inputs read per day",
+  "file": "marketing/anuncio-core.js",
+  "from": "if (pauseIn === undefined) { try",
+  "to": "if (true) { try",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-DAY-READS:"
+  ]
+ },
+ {
+  "id": "ap-read-unbooked",
+  "slice": "anuncio-paused",
+  "label": "anuncio paused-heavy: the pause inputs read with no booked day",
+  "file": "marketing/anuncio-core.js",
+  "from": "  for (const day of closedDays) {\n    const week",
+  "to": "  if (closedDays.length) { try { pauseIn = await pauseInputs(db, rid); } catch (_) { pauseIn = null; } }\n  for (const day of closedDays) {\n    const week",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 AP-DAY-READS:"
+  ]
+ },
+ {
+  "id": "gl-materialize-stamp",
+  "slice": "merit-golive",
+  "label": "materialize stamps onboarded_at again (creation is not go-live)",
+  "file": "branches/branch-ops.js",
+  "from": "active: false, active_changed_at: now, version: 1,   // no onboarded_at",
+  "to": "active: false, active_changed_at: now, version: 1, onboarded_at: require('../lib/hn-date').hnDateISO(now),   // no onboarded_at",
+  "command": [
+   "node",
+   "branches/branch-ops.test.js"
+  ],
+  "kills_with": "🔴 GL-1"
+ },
+ {
+  "id": "gl-no-stamp",
+  "slice": "merit-golive",
+  "label": "goLivePatch never stamps onboarded_at",
+  "file": "branches/branch-ops.js",
+  "from": "  if (cur.onboarded_at === undefined) patch.onboarded_at = require('../lib/hn-date').hnDateISO(stampAt);\n",
+  "to": "",
+  "command": [
+   "node",
+   "branches/branch-ops.test.js"
+  ],
+  "kills_with": "🔴 GL-2"
+ },
+ {
+  "id": "gl-stamp-always",
+  "slice": "merit-golive",
+  "label": "goLivePatch re-stamps on every go-live (not create-once)",
+  "file": "branches/branch-ops.js",
+  "from": "if (cur.onboarded_at === undefined) patch.onboarded_at",
+  "to": "if (true) patch.onboarded_at",
+  "command": [
+   "node",
+   "branches/branch-ops.test.js"
+  ],
+  "kills_with": "🔴 GL-4: a reactivation never re-stamps"
+ },
+ {
+  "id": "gl-stamp-deactivate",
+  "slice": "merit-golive",
+  "label": "a deactivation stamps onboarded_at",
+  "file": "branches/branch-ops.js",
+  "from": "patch: { active: false, active_changed_at: now, version: id.version + 1 }",
+  "to": "patch: { active: false, active_changed_at: now, version: id.version + 1, onboarded_at: require('../lib/hn-date').hnDateISO(now) }",
+  "command": [
+   "node",
+   "branches/branch-ops.test.js"
+  ],
+  "kills_with": "🔴 GL-4: deactivation never stamps"
+ },
+ {
+  "id": "gl-brand-inline",
+  "slice": "merit-golive",
+  "label": "activate_brand goes back to its inline go-live literal (no stamp)",
+  "file": "branches/branch-store.js",
+  "from": "return { ...cur, ...P.goLivePatch(cur, now, clk()) };",
+  "to": "return { ...cur, active: true, active_changed_at: now, version: cur.version + 1 };",
+  "command": [
+   "node",
+   "branches/branch-store.test.js"
+  ],
+  "kills_with": "🔴 GL-3"
+ },
+ {
+  "id": "gl-stamp-op-at",
+  "slice": "merit-golive",
+  "label": "a resumed activate stamps the op start time (the plan clock)",
+  "file": "branches/branch-store.js",
+  "from": "P.goLivePatch(cur, plan.patch.active_changed_at, clk())",
+  "to": "P.goLivePatch(cur, plan.patch.active_changed_at)",
+  "command": [
+   "node",
+   "branches/branch-store.test.js"
+  ],
+  "kills_with": "🔴 GL-6: a resumed activate stamps"
+ },
+ {
+  "id": "gl-brand-stamp-op-at",
+  "slice": "merit-golive",
+  "label": "a resumed activate_brand stamps the op start time",
+  "file": "branches/branch-store.js",
+  "from": "P.goLivePatch(cur, now, clk())",
+  "to": "P.goLivePatch(cur, now)",
+  "command": [
+   "node",
+   "branches/branch-store.test.js"
+  ],
+  "kills_with": "🔴 GL-6: a resumed activate_brand"
+ },
+ {
+  "id": "rw-benefits-ascenso",
+  "slice": "merit-rewards",
+  "label": "the rewards take the ASCENSO benefits whatever the level",
+  "file": "merit/rewards.js",
+  "from": "  const b = cfg.benefits[level];",
+  "to": "  const b = cfg.benefits.ascenso;",
+  "command": [
+   "node",
+   "merit/merit-flow.test.js"
+  ],
+  "kills_with": "🔴 RW-PUBLISH"
+ },
+ {
+  "id": "rw-always-write",
+  "slice": "merit-rewards",
+  "label": "the rewards are rewritten every night (computed_at moves)",
+  "file": "merit/nightly.js",
+  "from": "        if (sameRewards(was[rid], rew)) continue;\n",
+  "to": "",
+  "command": [
+   "node",
+   "merit/merit-flow.test.js"
+  ],
+  "kills_with": "🔴 RW-SAME"
+ },
+ {
+  "id": "rw-skip-no-rewards",
+  "slice": "merit-rewards",
+  "label": "a skipped rid keeps its rewards (no expiry recompute)",
+  "file": "merit/nightly.js",
+  "from": "        const rew = doc ? rewardsOf({ doc, onb, today, cfg, nowMs }) : null;",
+  "to": "        if (!plans.find((p) => p.rid === rid).body) continue; const rew = doc ? rewardsOf({ doc, onb, today, cfg, nowMs }) : null;",
+  "command": [
+   "node",
+   "merit/merit-flow.test.js"
+  ],
+  "kills_with": "🔴 RW-EXPIRY"
+ },
+ {
+  "id": "dm-no-partition",
+  "slice": "merit-rewards",
+  "label": "the ranked rows are not moved first",
+  "file": "directory/directory.js",
+  "from": "      restaurants.splice(0, restaurants.length, ...ranked, ...rest);\n",
+  "to": "",
+  "command": [
+   "node",
+   "directory/directory-merit.test.js"
+  ],
+  "kills_with": "🔴 DM-PARTITION"
+ },
+ {
+  "id": "dm-merit-always",
+  "slice": "merit-rewards",
+  "label": "every row carries a merit key (empty when off)",
+  "file": "directory/directory.js",
+  "from": "        if (Object.keys(merit).length) row.merit = merit;",
+  "to": "        row.merit = merit;",
+  "command": [
+   "node",
+   "directory/directory-merit.test.js"
+  ],
+  "kills_with": "🔴 DM-PARTITION: merit keys"
+ },
+ {
+  "id": "dm-fail-complete",
+  "slice": "merit-rewards",
+  "label": "an unreadable merit root leaves the body complete",
+  "file": "directory/directory.js",
+  "from": "    } else complete = false;\n",
+  "to": "    }\n",
+  "command": [
+   "node",
+   "directory/directory-merit.test.js"
+  ],
+  "kills_with": "🔴 DM-COLD-FAIL"
+ },
+ {
+  "id": "dm-stale-forever",
+  "slice": "merit-rewards",
+  "label": "the last good is served past stale max",
+  "file": "merit/rewards-serve.js",
+  "from": "      await SM.startRead(KEY, deps); m = SM.memoFor(KEY, deps);",
+  "to": "      await SM.startRead(KEY, deps); m = SM.memoFor(KEY, deps) || ((deps.memo || SM.state.MEMO).get(KEY) || {}).lastOk;",
+  "command": [
+   "node",
+   "directory/directory-merit.test.js"
+  ],
+  "kills_with": "🔴 DM-STALE: beyond stale max"
+ },
+ {
+  "id": "dm-cold-no-await",
+  "slice": "merit-rewards",
+  "label": "a cold instance does not await its read (partial first body)",
+  "file": "merit/rewards-serve.js",
+  "from": "      await SM.startRead(KEY, deps); m = SM.memoFor(KEY, deps);",
+  "to": "      SM.startRead(KEY, deps);",
+  "command": [
+   "node",
+   "directory/directory-merit.test.js"
+  ],
+  "kills_with": "🔴 DM-COLD-AWAIT"
+ },
+ {
+  "id": "fw-ent-skip",
+  "slice": "anuncio-free-week",
+  "label": "a non-entitled free request books anyway",
+  "file": "marketing/anuncio-core.js",
+  "from": "    if (!ent.entitled) return tagged(reply(409, { error: 'free_week_not_entitled' }), true);",
+  "to": "    // entitlement skipped",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-ENT: not entitled"
+ },
+ {
+  "id": "fw-ent-benefit",
+  "slice": "anuncio-free-week",
+  "label": "the entitlement ignores the level's free_anuncio_week",
+  "file": "merit/level-read.js",
+  "from": "|| cfg.benefits[lv].free_anuncio_week !== true) return { entitled: false };",
+  "to": ") return { entitled: false };",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-ENT: not entitled"
+ },
+ {
+  "id": "fw-used-ignored",
+  "slice": "anuncio-free-week",
+  "label": "a used quarter is not refused (another attempt)",
+  "file": "marketing/anuncio-core.js",
+  "from": "    if (c != null) return claimOk(c) && live(mineNow[c.booking_id]) ? tagged(reply(409, { error: 'free_week_used', quarter: q }), true) : UNAVAILABLE();",
+  "to": "    if (false) return null;",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-USED"
+ },
+ {
+  "id": "fw-weeks-used",
+  "slice": "anuncio-free-week",
+  "label": "getAnuncioWeeks never shows a quarter as used",
+  "file": "marketing/anuncio-core.js",
+  "from": "if (live(b)) return 'used'; ",
+  "to": "",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-BOOK: weeks"
+ },
+ {
+  "id": "fw-no-replay",
+  "slice": "anuncio-free-week",
+  "label": "a reserved record is not replayed to its own retry",
+  "file": "marketing/anuncio-core.js",
+  "from": "!isVoid(rec) && rec.state === 'reserved') {   // a replay",
+  "to": "!isVoid(rec) && rec.state === 'reserved_x') {   // a replay",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-LOST-ACK"
+ },
+ {
+  "id": "fw-resume-fresh",
+  "slice": "anuncio-free-week",
+  "label": "a claim-only attempt is treated as fresh (the claim ignored by the by-id scan)",
+  "file": "marketing/anuncio-core.js",
+  "from": " || (cq ? claims[cq].week : null);",
+  "to": " || null;",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-CLAIM-CRASH"
+ },
+ {
+  "id": "fw-week-unchecked",
+  "slice": "anuncio-free-week",
+  "label": "a retry with a different week is not refused",
+  "file": "marketing/anuncio-core.js",
+  "from": "  if (storedWeek !== week) return { r: reply(400, { error: 'bad_request', field: 'booking_id' }), free };",
+  "to": "  if (false) return null;",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-WEEK-CHANGED"
+ },
+ {
+  "id": "fw-age-gate",
+  "slice": "anuncio-free-week",
+  "label": "discovery releases a young claim (no age gate)",
+  "file": "marketing/anuncio-core.js",
+  "from": "const aged = (at, t) => !Number.isSafeInteger(at) || t - at > ORPHAN_AGE_MS;",
+  "to": "const aged = () => true;",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-DISCOVERY-AGE: young"
+ },
+ {
+  "id": "fw-resume-releases",
+  "slice": "anuncio-free-week",
+  "label": "a refused resume releases its claim",
+  "file": "marketing/anuncio-core.js",
+  "from": "    if (r.refused) return { r: r.refused, free };\n    return { r: wantFree ?",
+  "to": "    if (r.refused) { await releaseOrphan(db, rid, week, id, t, q); return { r: r.refused, free }; }\n    return { r: wantFree ?",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-RESUME-REFUSED: the claim stays"
+ },
+ {
+  "id": "fw-no-rollback",
+  "slice": "anuncio-free-week",
+  "label": "a refused fresh free attempt keeps its claim",
+  "file": "marketing/anuncio-core.js",
+  "from": "    try { await releaseOrphan(db, body.rid, body.week, id, t, q); } catch (_) { return UNAVAILABLE(); }\n    return tag ? tagged(r, true) : r;",
+  "to": "    return tag ? tagged(r, true) : r;",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-ROLLBACK"
+ },
+ {
+  "id": "fw-cancel-strand",
+  "slice": "anuncio-free-week",
+  "label": "the already-cancelled retry skips the cleanup (today's strand)",
+  "file": "marketing/anuncio-core.js",
+  "from": "  if (why !== 'write' && why !== 'already_cancelled') return reply(409, { error: why || 'refused' });",
+  "to": "  if (why !== 'write') return reply(409, { error: why || 'refused' });",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-CANCEL-RETRY"
+ },
+ {
+  "id": "sl-no-append",
+  "slice": "switch-log",
+  "label": "a switch change appends nothing",
+  "file": "marketing/config.js",
+  "from": "        log = SL.appended(cur.switch_log, next.anuncio_enabled, cur.policy_version + 1);",
+  "to": "        log = cur.switch_log;",
+  "command": [
+   "node",
+   "marketing/switch-log.test.js"
+  ],
+  "kills_with": "🔴 SL-APPEND"
+ },
+ {
+  "id": "sl-carry-drop",
+  "slice": "switch-log",
+  "label": "a non-switch write drops the log",
+  "file": "marketing/config.js",
+  "from": "      let log = cur.switch_log;",
+  "to": "      let log;",
+  "command": [
+   "node",
+   "marketing/switch-log.test.js"
+  ],
+  "kills_with": "🔴 SL-CARRY"
+ },
+ {
+  "id": "sl-no-full",
+  "slice": "switch-log",
+  "label": "the 1,000-entry budget is not enforced",
+  "file": "marketing/switch-log.js",
+  "from": "  if (log.head >= LOG_MAX) return 'full';",
+  "to": "",
+  "command": [
+   "node",
+   "marketing/switch-log.test.js"
+  ],
+  "kills_with": "🔴 SL-FULL"
+ },
+ {
+  "id": "sl-no-alert",
+  "slice": "switch-log",
+  "label": "no budget alert at 800",
+  "file": "marketing/config.js",
+  "from": "  if (Number.isSafeInteger(head) && head >= SL.LOG_ALERT_AT) {",
+  "to": "  if (false) {",
+  "command": [
+   "node",
+   "marketing/switch-log.test.js"
+  ],
+  "kills_with": "🔴 SL-ALERT"
+ },
+ {
+  "id": "sl-start-strict",
+  "slice": "switch-log",
+  "label": "an entry exactly at weekStart does not decide the start",
+  "file": "marketing/switch-log.js",
+  "from": "  for (const x of col) if (x.at <= weekStart) start = x.on;   // state(weekStart)",
+  "to": "  for (const x of col) if (x.at < weekStart) start = x.on;   // state(weekStart)",
+  "command": [
+   "node",
+   "marketing/switch-log.test.js"
+  ],
+  "kills_with": "🔴 SL-WEEK: on exactly at the start"
+ },
+ {
+  "id": "sl-end-inclusive",
+  "slice": "switch-log",
+  "label": "an off exactly at weekEnd counts for W",
+  "file": "marketing/switch-log.js",
+  "from": "x.at > weekStart && x.at < weekEnd && x.on === false",
+  "to": "x.at > weekStart && x.at <= weekEnd && x.on === false",
+  "command": [
+   "node",
+   "marketing/switch-log.test.js"
+  ],
+  "kills_with": "🔴 SL-WEEK: off exactly at the end"
+ },
+ {
+  "id": "sl-no-collapse",
+  "slice": "switch-log",
+  "label": "same-instant entries are not collapsed",
+  "file": "marketing/switch-log.js",
+  "from": "  for (const x of all) byAt.set(x.at, x);",
+  "to": "  for (const x of all) byAt.set(x.seq, x);",
+  "command": [
+   "node",
+   "marketing/switch-log.test.js"
+  ],
+  "kills_with": "🔴 SL-WEEK: a same-instant"
+ },
+ {
+  "id": "sl-extra-ok",
+  "slice": "switch-log",
+  "label": "an entry beyond head is accepted",
+  "file": "marketing/switch-log.js",
+  "from": "  if (Object.keys(log.e).length !== log.head) return null;\n",
+  "to": "",
+  "command": [
+   "node",
+   "marketing/switch-log.test.js"
+  ],
+  "kills_with": "🔴 SL-WEEK: an entry beyond head"
+ },
+ {
+  "id": "fw-replay-no-intent",
+  "slice": "anuncio-free-week",
+  "label": "a reserved replay ignores the intent",
+  "file": "marketing/anuncio-core.js",
+  "from": "      if (free !== (wantFree === true)) return { r: reply(409, { error: 'intent_mismatch', booking_id: id, free }), free };\n",
+  "to": "",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-REPLAY-INTENT: paid retry"
+ },
+ {
+  "id": "ad-split-floor",
+  "slice": "anuncio-decision",
+  "label": "net floors instead of half-up",
+  "file": "ledger/anuncio-decision.js",
+  "from": "const halfUp = (a, b) => Math.floor((2 * a + b) / (2 * b));",
+  "to": "const halfUp = (a, b) => Math.floor(a / b);",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-SPLIT: half-up"
+ },
+ {
+  "id": "ad-off-charges",
+  "slice": "anuncio-decision",
+  "label": "an off moment still charges",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  if (verdict === 'off') return { decision: { ...base, kind: 'waived_switch_off', gross_cents: 0, net_cents: 0, isv_cents: 0 } };\n  if (verdict !== 'on') return { hold: 'switch_unprovable' };",
+  "to": "  if (verdict === 'unprovable') return { hold: 'switch_unprovable' };",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-OFF"
+ },
+ {
+  "id": "ad-unprov-charges",
+  "slice": "anuncio-decision",
+  "label": "an unprovable week charges",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  if (verdict !== 'on') return { hold: 'switch_unprovable' };",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-UNPROV"
+ },
+ {
+  "id": "ad-comp-no-claim",
+  "slice": "anuncio-decision",
+  "label": "a comp needs no claim",
+  "file": "ledger/anuncio-decision.js",
+  "from": "&& isObj(claim) && claim.booking_id === id && claim.week === b.week;",
+  "to": ";",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-COMP-BAD: no claim"
+ },
+ {
+  "id": "ad-open-week",
+  "slice": "anuncio-decision",
+  "label": "an open week is decided",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  if (!(Number.isSafeInteger(now) && end <= now)) throw",
+  "to": "  if (false) throw",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-NONE: an open week"
+ },
+ {
+  "id": "ad-op-unchecked",
+  "slice": "anuncio-decision",
+  "label": "an op is built from an unchecked decision",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  if (!decisionOk(d) || !postedOk(p)) return null;\n  const detail",
+  "to": "  if (!postedOk(p)) return null;\n  const detail",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-OP: a tampered split"
+ },
+ {
+  "id": "ad-refund-zero",
+  "slice": "anuncio-decision",
+  "label": "a zero kind can be refunded",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  if (!decisionOk(d) || d.kind !== 'charge' || !postedOk(p)) return null;",
+  "to": "  if (!decisionOk(d) || !postedOk(p)) return null;",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-REFUND: only a charge"
+ },
+ {
+  "id": "fw-cancel-any-rid",
+  "slice": "anuncio-free-week",
+  "label": "cancel cleanup matches the id only (any rid)",
+  "file": "marketing/anuncio-core.js",
+  "from": "cur.rid === body.rid && cur.booking_id === body.booking_id ? null",
+  "to": "cur.booking_id === body.booking_id ? null",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-CANCEL-RID"
+ },
+ {
+  "id": "fw-discover-null-cap",
+  "slice": "anuncio-free-week",
+  "label": "getAnuncioWeeks discovery gets a null cap refusal",
+  "file": "marketing/anuncio-core.js",
+  "from": "claims, capReplyAt(t)))",
+  "to": "claims, () => null))",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-REPAIR-CAPPED"
+ },
+ {
+  "id": "fw-rollover-skip",
+  "slice": "anuncio-free-week",
+  "label": "a claim-owned slot outside the scan is skipped",
+  "file": "marketing/anuncio-core.js",
+  "from": "    if (sellable.includes(c.week) && rec == null && isObj(slot)",
+  "to": "    if (rec == null && isObj(slot)",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-ROLLOVER"
+ },
+ {
+  "id": "fw-rollover-scanned",
+  "slice": "anuncio-free-week",
+  "label": "outside the SCANNED weeks (not the sellable window) is released",
+  "file": "marketing/anuncio-core.js",
+  "from": "    if (sellable.includes(c.week) && rec == null && isObj(slot)",
+  "to": "    if (k >= 0 && rec == null && isObj(slot)",
+  "command": [
+   "node",
+   "marketing/anuncio-free-week.test.js"
+  ],
+  "kills_with": "🔴 FW-ROLLOVER-INWINDOW"
+ },
+ {
+  "id": "dm-fail-reread",
+  "slice": "merit-rewards",
+  "label": "a fresh cached failure re-reads per request",
+  "file": "merit/rewards-serve.js",
+  "from": "      if (memo && !memo.ok && now - memo.at < FAIL_TTL_MS) return { ok: false };\n",
+  "to": "",
+  "command": [
+   "node",
+   "directory/directory-merit.test.js"
+  ],
+  "kills_with": "🔴 DM-FAIL-TTL"
+ },
+ {
+  "id": "rr-order-sensitive",
+  "slice": "merit-rewards",
+  "label": "sameRewards compares insertion order",
+  "file": "merit/rewards.js",
+  "from": "  return canon(strip(a)) === canon(strip(b));",
+  "to": "  return JSON.stringify(strip(a)) === JSON.stringify(strip(b));",
+  "command": [
+   "node",
+   "merit/rewards-roundtrip.test.js"
+  ],
+  "kills_with": "🔴 RR-SAME"
+ },
+ {
+  "id": "rw-repair-changed-only",
+  "slice": "merit-rewards",
+  "label": "rewards are written only for rids whose doc changed this run",
+  "file": "merit/nightly.js",
+  "from": "        const doc = isObj(docs[rid]) ? docs[rid] : null;",
+  "to": "        if (!published.includes(rid)) continue; const doc = isObj(docs[rid]) ? docs[rid] : null;",
+  "command": [
+   "node",
+   "merit/merit-flow.test.js"
+  ],
+  "kills_with": "🔴 RW-REPAIR: the next run"
+ },
+ {
+  "id": "mr-fence-off",
+  "slice": "merit-rewards",
+  "label": "the publication ignores the fence",
+  "file": "merit/nightly.js",
+  "from": "const fencedBy = (c, nowMs) => Number.isSafeInteger(c.fence) && c.fence > nowMs;",
+  "to": "const fencedBy = () => false;",
+  "command": [
+   "node",
+   "merit/merit-flow.test.js"
+  ],
+  "kills_with": "🔴 MR-FENCE"
+ },
+ {
+  "id": "rw-fence-in-rids",
+  "slice": "merit-rewards",
+  "label": "the publication fence is written as a key of the rid map (the brand-literal sentinel class)",
+  "file": "merit/nightly.js",
+  "from": "      why2 = 'write';\n      return { fence: nowMs, by_rid: by };",
+  "to": "      why2 = 'write';\n      return { fence: nowMs, by_rid: { ...by, _fence: nowMs } };",
+  "command": [
+   "node",
+   "merit/merit-flow.test.js"
+  ],
+  "kills_with": "🔴 RW-KEYSPACE"
+ },
+ {
+  "id": "rw-serve-root",
+  "slice": "merit-rewards",
+  "label": "the directory read iterates the whole root (fence + map), not the rid map",
+  "file": "merit/rewards-serve.js",
+  "from": "const raw = (await db.ref('merit_rewards/by_rid').once('value')).val();",
+  "to": "const raw = (await db.ref('merit_rewards').once('value')).val();",
+  "command": [
+   "node",
+   "merit/merit-flow.test.js"
+  ],
+  "kills_with": "🔴 RW-KEYSPACE"
+ },
+ {
+  "id": "ap-recognized-start",
+  "slice": "anuncio-publication",
+  "label": "recognized at weekStart",
+  "file": "ledger/anuncio-publication.js",
+  "from": "  return { candidate: { state: 'posted', payee_id: P, recognized_at: end } };",
+  "to": "  return { candidate: { state: 'posted', payee_id: P, recognized_at: start } };",
+  "command": [
+   "node",
+   "ledger/anuncio-publication.test.js"
+  ],
+  "kills_with": "🔴 AP-POSTED"
+ },
+ {
+  "id": "ap-payee-at-end",
+  "slice": "anuncio-publication",
+  "label": "the payee is taken at weekEnd",
+  "file": "ledger/anuncio-publication.js",
+  "from": "  const at = MAP.payeeAt(ridLog, decision.rid, start, { before: now });",
+  "to": "  const at = MAP.payeeAt(ridLog, decision.rid, end - 1, { before: now });",
+  "command": [
+   "node",
+   "ledger/anuncio-publication.test.js"
+  ],
+  "kills_with": "🔴 AP-START-PAYEE: {"
+ },
+ {
+  "id": "ap-no-live-gate",
+  "slice": "anuncio-publication",
+  "label": "no live_from still publishes",
+  "file": "ledger/anuncio-publication.js",
+  "from": "  if (SC.liveGate(liveFrom, decision.week)) return { pending: 'attribution_pending' };",
+  "to": "  if (false) return { pending: 'attribution_pending' };",
+  "command": [
+   "node",
+   "ledger/anuncio-publication.test.js"
+  ],
+  "kills_with": "🔴 AP-START-PAYEE: before live_from"
+ },
+ {
+  "id": "ap-no-earliest",
+  "slice": "anuncio-publication",
+  "label": "the earliest-unsealed rule is skipped",
+  "file": "ledger/anuncio-publication.js",
+  "from": "  if (!ridsBefore(byPayee, DL.weekBounds(earliest).start).has(decision.rid)) return { pending: 'attribution_pending' };",
+  "to": "  void earliest;",
+  "command": [
+   "node",
+   "ledger/anuncio-publication.test.js"
+  ],
+  "kills_with": "🔴 AP-EARLIEST"
+ },
+ {
+  "id": "ap-overwrite",
+  "slice": "anuncio-publication",
+  "label": "the winner is overwritten",
+  "file": "ledger/anuncio-publication.js",
+  "from": "    mine = false; return undefined;",
+  "to": "    mine = true; return candidate;",
+  "command": [
+   "node",
+   "ledger/anuncio-publication.test.js"
+  ],
+  "kills_with": "🔴 AP-WINNER"
+ },
+ {
+  "id": "ap-elig-no-thresholds",
+  "slice": "anuncio-paused",
+  "label": "eligibility omits the Sherpa thresholds",
+  "file": "marketing/anuncio-core.js",
+  "from": "  return { eligible: reasons.length === 0, rating: r.rating, rating_count: r.count, reasons, thresholds };",
+  "to": "  return { eligible: reasons.length === 0, rating: r.rating, rating_count: r.count, reasons };",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 AP-ELIG-THRESHOLDS"
+ },
+ {
+  "id": "ap-drop-unfenced",
+  "slice": "anuncio-publication",
+  "label": "dropWork ignores the fence",
+  "file": "ledger/anuncio-publication.js",
+  "from": "    if (isObj(cur) && Number.isSafeInteger(cur.inc) && cur.inc > inc) { res = 'stale'; return undefined; }\n    res = 'deleted'; return null;",
+  "to": "    res = 'deleted'; return null;",
+  "command": [
+   "node",
+   "ledger/anuncio-publication.test.js"
+  ],
+  "kills_with": "🔴 AP-WORK-FENCE"
+ },
+ {
+  "id": "pr-cursor-stays",
+  "slice": "anuncio-producer",
+  "label": "the cursor never moves",
+  "file": "ledger/anuncio-producer.js",
+  "from": "      const moved = await LF.fencedWrite(db, CURSOR, inc, (c) => (isObj(c) && c.week === w ? { week: next } : undefined));",
+  "to": "      const moved = await LF.fencedWrite(db, CURSOR, inc, (c) => (isObj(c) && c.week === w ? { week: w } : undefined));",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-CHARGE: item closed / cursor"
+ },
+ {
+  "id": "pr-publish-anyway",
+  "slice": "anuncio-producer",
+  "label": "a pending attribution is published to the live payee",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    if (p.pending) return (await put('publish', p.pending)) === 'stale' ? 'stale' : 'pending';\n    pub = (await AP.propose(db, id, p.candidate)).winner;",
+  "to": "    pub = (await AP.propose(db, id, p.candidate || { state: 'posted', payee_id: 'p_xpizza', recognized_at: DL.weekBounds(week).end })).winner;",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-UNRELATED: {"
+ },
+ {
+  "id": "pr-alert-each-run",
+  "slice": "anuncio-producer",
+  "label": "a hold alert per run",
+  "file": "ledger/anuncio-producer.js",
+  "from": "const holdAlert = (db, id, a) => db.ref(`dispatcher_alerts/${id}`).transaction((cur) => (cur === null ? a : undefined));",
+  "to": "const holdAlert = (db, id, a) => db.ref(`dispatcher_alerts/${id}_${a.created_at}`).transaction((cur) => (cur === null ? a : undefined));",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-UNRELATED: one hold"
+ },
+ {
+  "id": "pr-open-week",
+  "slice": "anuncio-producer",
+  "label": "an open week is decided",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    while (weeks.length < MAX_WEEKS && DL.weekBounds(w).end <= t) {",
+  "to": "    while (weeks.length < MAX_WEEKS && DL.weekBounds(w).start <= t) {",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-FUTURE"
+ },
+ {
+  "id": "pr-cursor-unfenced",
+  "slice": "anuncio-producer",
+  "label": "the cursor ignores a newer incarnation",
+  "file": "ledger/anuncio-producer.js",
+  "from": "      if (moved !== 'written') { stopped = moved === 'stale' ? 'stale' : 'cursor_moved'; break; }",
+  "to": "      if (moved === 'stale') { await db.ref(CURSOR).set({ week: next, inc }); }",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-STALE"
+ },
+ {
+  "id": "pr-no-source-hold",
+  "slice": "anuncio-producer",
+  "label": "a malformed slot is skipped silently",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    return (await sourceHold(db, week, 'slot_malformed', slot, ctx)) === 'stale' ? 'stale' : 'source_hold';",
+  "to": "    return 'none';",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-SOURCE"
+ },
+ {
+  "id": "ops-anuncio-unregistered",
+  "slice": "anuncio-ledger-ops",
+  "label": "the Anuncio families are not registered",
+  "file": "ledger/ops.js",
+  "from": "  anuncio_charge: 'payee', anuncio_refund: 'payee',\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/ops.test.js"
+  ],
+  "kills_with": "🔴 OPS-ANUNCIO: the zero anuncio_charge"
+ },
+ {
+  "id": "ops-detail-anywhere",
+  "slice": "anuncio-ledger-ops",
+  "label": "detail accepted on any family",
+  "file": "ledger/ops.js",
+  "from": "  if (DETAIL_FAMILIES[b.family] ? !detailOk(b.family, b.detail) : b.detail !== undefined) return 'bad_detail';",
+  "to": "  if (DETAIL_FAMILIES[b.family] && !detailOk(b.family, b.detail)) return 'bad_detail';",
+  "command": [
+   "node",
+   "ledger/ops.test.js"
+  ],
+  "kills_with": "🔴 OPS-ANUNCIO: bad_detail (adjustment)"
+ },
+ {
+  "id": "pr-no-post",
+  "slice": "anuncio-producer",
+  "label": "the op is never created",
+  "file": "ledger/anuncio-producer.js",
+  "from": "  const op = D.opFromDecision(decision, pub);\n  if (!op) throw Object.assign(new Error('anuncio-producer: no op from the committed records'), { code: 'malformed_publication' });\n  const { outcome } = await OPS.createOp(db, op.family, op.key, op.body);",
+  "to": "  const op = D.opFromDecision(decision, pub);\n  if (!op) throw Object.assign(new Error('anuncio-producer: no op from the committed records'), { code: 'malformed_publication' });\n  const outcome = 'exists';",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-POST"
+ },
+ {
+  "id": "pr-exists-not-closed",
+  "slice": "anuncio-producer",
+  "label": "an existing op never closes the item",
+  "file": "ledger/anuncio-producer.js",
+  "from": "  if (outcome === 'conflict') return (await put('post', 'op_conflict')) === 'stale' ? 'stale' : 'held';",
+  "to": "  if (outcome !== 'created') return (await put('post', 'op_conflict')) === 'stale' ? 'stale' : 'held';",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-POST-CRASH: closed"
+ },
+ {
+  "id": "sa-not-payee-level",
+  "slice": "anuncio-seal",
+  "label": "the Anuncio families are not payee-level",
+  "file": "ledger/seal-core.js",
+  "from": "const PAYEE_LEVEL = new Set(['opening', 'adjustment', ...ANUNCIO_FAMILIES]);",
+  "to": "const PAYEE_LEVEL = new Set(['opening', 'adjustment']);",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-CHARGE: the application"
+ },
+ {
+  "id": "sa-anuncio-not-rp",
+  "slice": "anuncio-seal",
+  "label": "the anuncio component is outside the obligation",
+  "file": "ledger/seal-core.js",
+  "from": "const RP_COMPS = ['food', 'commission', 'isv', 'fee', 'offer_credit', 'dispute_credit', 'other', 'anuncio'];   // anuncio: PLAN-anuncio-ledger r5 §4\nconst INFO_COMPS = ['delivery', 'tip'];",
+  "to": "const RP_COMPS = ['food', 'commission', 'isv', 'fee', 'offer_credit', 'dispute_credit', 'other'];\nconst INFO_COMPS = ['delivery', 'tip', 'anuncio'];",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-CHARGE: the obligation"
+ },
+ {
+  "id": "sa-no-fiscal",
+  "slice": "anuncio-seal",
+  "label": "the checkpoint drops the fiscal key",
+  "file": "ledger/seal-core.js",
+  "from": "...(extra && extra.ckpt ? extra.ckpt : {}), through_week: week };",
+  "to": "through_week: week };",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-FACTURA: committed"
+ },
+ {
+  "id": "sa-zero-not-listed",
+  "slice": "anuncio-seal",
+  "label": "a zero kind is never listed",
+  "file": "ledger/seal-core.js",
+  "from": "    if (empty(d) && !(extra && extra.listOnce && !prev)) return true;",
+  "to": "    if (empty(d)) return true;",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-ZERO: listed once"
+ },
+ {
+  "id": "sa-zero-relisted",
+  "slice": "anuncio-seal",
+  "label": "a zero kind is listed every week",
+  "file": "ledger/seal-core.js",
+  "from": "    if (empty(d) && !(extra && extra.listOnce && !prev)) return true;",
+  "to": "    if (empty(d) && !(extra && extra.listOnce)) return true;",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-ZERO: never listed again"
+ },
+ {
+  "id": "sa-pagos-other",
+  "slice": "anuncio-seal",
+  "label": "an Anuncio row is drawn as other",
+  "file": "payouts/pagos-core.js",
+  "from": "  anuncio_charge: 'anuncio', anuncio_refund: 'anuncio_refund' };   // else 'other'",
+  "to": "  };   // else 'other'",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-PAGOS: the charge row"
+ },
+ {
+  "id": "sa-pagos-no-zero",
+  "slice": "anuncio-seal",
+  "label": "a zero kind loses its zero marker",
+  "file": "payouts/pagos-core.js",
+  "from": "...(ANUNCIO_ZERO[a.anuncio.kind] ? { zero: ANUNCIO_ZERO[a.anuncio.kind] } : {})",
+  "to": "...({})",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-PAGOS: the zero row"
+ },
+ {
+  "id": "sa-fac-v1",
+  "slice": "anuncio-seal",
+  "label": "an Anuncio manifest is persisted as v1",
+  "file": "ledger/seal-core.js",
+  "from": "some((d) => d && d.anuncio) ? MANIFEST_V2 : MANIFEST_V;",
+  "to": "some((d) => d && d.anuncio) ? MANIFEST_V : MANIFEST_V;",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-FACTURA: an Anuncio document is manifest v2"
+ },
+ {
+  "id": "sa-fac-no-section",
+  "slice": "anuncio-seal",
+  "label": "the factura drops the anuncio section",
+  "file": "ledger/seal-core.js",
+  "from": "...(an.length ? { anuncio: an } : {}), totals:",
+  "to": "...({}), totals:",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-FACTURA: the anuncio section"
+ },
+ {
+  "id": "sa-fac-stated-key",
+  "slice": "anuncio-seal",
+  "label": "statedOf ignores the fiscal key",
+  "file": "ledger/seal-core.js",
+  "from": "s.commission += c.fiscal.net || 0; s.isv += c.fiscal.isv || 0;",
+  "to": "s.commission += 0; s.isv += 0;",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-FACTURA: committed"
+ },
+ {
+  "id": "sa-fac-read-drops",
+  "slice": "anuncio-seal",
+  "label": "getFiscalDoc drops the anuncio section",
+  "file": "payouts/pagos-core.js",
+  "from": "...(Array.isArray(doc.anuncio) ? { anuncio: doc.anuncio.map(",
+  "to": "...(false ? { anuncio: doc.anuncio.map(",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-FACTURA: getFiscalDoc"
+ },
+ {
+  "id": "sa-fac-read-always",
+  "slice": "anuncio-seal",
+  "label": "getFiscalDoc adds the section to a v1 document",
+  "file": "payouts/pagos-core.js",
+  "from": "...(Array.isArray(doc.anuncio) ? { anuncio: doc.anuncio.map(",
+  "to": "...(true ? { anuncio: (doc.anuncio || []).map(",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-FACTURA: a v1 document reads exactly as today"
+ },
+ {
+  "id": "sa-fac-verify-v1-only",
+  "slice": "anuncio-seal",
+  "label": "bundle-verify refuses v2",
+  "file": "ledger/bundle-verify.js",
+  "from": "!SC.manifestVersionOk(m.v)",
+  "to": "m.v !== SC.MANIFEST_V",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-FACTURA: a v2 bundle still verifies"
+ },
+ {
+  "id": "sa-fac-pay-v1-only",
+  "slice": "anuncio-seal",
+  "label": "the pay guard refuses v2",
+  "file": "payouts/pay-core.js",
+  "from": "!SC.manifestVersionOk(m.v)",
+  "to": "m.v !== SC.MANIFEST_V",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-FACTURA: the pay guard accepts a v2 manifest"
+ },
+ {
+  "id": "pr-sched-retry",
+  "slice": "anuncio-sched",
+  "label": "the producer schedule retries",
+  "file": "ledger/anuncio-function.js",
+  "from": "maxInstances: 1, concurrency: 1, retryCount: 0 }",
+  "to": "maxInstances: 1, concurrency: 1, retryCount: 1 }",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-SCHED-PIN: the options"
+ },
+ {
+  "id": "pr-sched-timeout",
+  "slice": "anuncio-sched",
+  "label": "the timeout outlives the lease",
+  "file": "ledger/anuncio-function.js",
+  "from": "timeoutSeconds: 300, memory: '256MiB'",
+  "to": "timeoutSeconds: 540, memory: '256MiB'",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-SCHED-PIN: the lease"
+ },
+ {
+  "id": "wv-any-item",
+  "slice": "anuncio-cli",
+  "label": "waive acts without a hold reason",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "if (!isObj(item) || !AP.REASONS.includes(item.reason) ||",
+  "to": "if (!isObj(item) ||",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-NOHOLD: an item without a reason"
+ },
+ {
+  "id": "wv-decide-none",
+  "slice": "anuncio-cli",
+  "label": "a decide-stage waive writes nothing",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "    const tx = await db.ref(`${AP.DECISIONS}/${id}`).transaction((cur) => { if (cur === null) { mine = true; return d; } mine = false; return undefined; });",
+  "to": "    const tx = await db.ref(`${AP.DECISIONS}/${id}`).transaction((cur) => { mine = false; return undefined; });",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-DECIDE: the decision"
+ },
+ {
+  "id": "wv-publish-none",
+  "slice": "anuncio-cli",
+  "label": "a publish-stage waive proposes nothing",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  const r = await AP.propose(db, id, { state: 'closed', owner_decision_id: decision, reason, at: now });",
+  "to": "  const r = { winner: { state: 'closed', owner_decision_id: decision, reason, at: now }, mine: true };",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-PUBLISH: closed"
+ },
+ {
+  "id": "wv-posted-ignored",
+  "slice": "anuncio-cli",
+  "label": "a posted publication is not refused at plan",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "    if (AP.postedOk(pub)) throw refused(['publication_posted']);\n    return { item, stage: 'publish', action: 'close_publication' };",
+  "to": "    return { item, stage: 'publish', action: 'close_publication' };",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-POSTED: the dry run refuses"
+ },
+ {
+  "id": "wv-cli-gate-late",
+  "slice": "anuncio-cli",
+  "label": "the client opens before the owner gate",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  const gate = payoutOwner(await resolvePrincipalInfo(), owners);\n  if (gate.refusal) { err(`payout-anuncio: REFUSED — ${gate.refusal}`); return 2; }\n  const db = getDb();",
+  "to": "  const db = getDb();\n  const gate = payoutOwner(await resolvePrincipalInfo(), owners);\n  if (gate.refusal) { err(`payout-anuncio: REFUSED — ${gate.refusal}`); return 2; }",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-CLI: a non-owner"
+ },
+ {
+  "id": "wv-cli-dry-writes",
+  "slice": "anuncio-cli",
+  "label": "a dry run writes",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "    if (!req.apply) { out('(dry run — nothing written; add --apply)'); return 0; }\n    const now",
+  "to": "    const now",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-CLI: a dry run writes nothing"
+ },
+ {
+  "id": "wv-absent-arg",
+  "slice": "anuncio-cli",
+  "label": "an absent --decision reads as \"undefined\"",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "const str = (x) => (typeof x === 'string' ? x : '');",
+  "to": "const str = (x) => String(x);",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "parse waive"
+ },
+ {
+  "id": "rf-any-kind",
+  "slice": "anuncio-cli",
+  "label": "a refund for a non-charge",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "if (!D.decisionOk(decision) || decision.kind !== 'charge') throw refused(['not_a_charge']);",
+  "to": "if (!D.decisionOk(decision)) throw refused(['not_a_charge']);",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-REFUSE: a zero kind"
+ },
+ {
+  "id": "rf-unposted",
+  "slice": "anuncio-cli",
+  "label": "a refund for an unposted charge",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  if (!AP.postedOk(pub)) throw refused(['not_posted']);\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-REFUSE: not posted"
+ },
+ {
+  "id": "rf-no-op-check",
+  "slice": "anuncio-cli",
+  "label": "the charge op existence is not checked",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  if (stored === null) throw refused(['charge_op_missing']);\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-REFUSE: the charge op must EXIST"
+ },
+ {
+  "id": "rf-work-open",
+  "slice": "anuncio-cli",
+  "label": "an open item is not refused at plan",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  if ((await val(db, `${AP.WORK}/${id}`)) !== null) throw refused(['work_open']);",
+  "to": "  if (false) throw refused(['work_open']);",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "🔴 RF-REFUSE: an open item waits for the producer",
+   "🔴 RF-REFUSE: the dry run refuses an open item"
+  ]
+ },
+ {
+  "id": "rf-no-record",
+  "slice": "anuncio-cli",
+  "label": "the refund record is never written",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  const tx = await db.ref(`${AP.REFUNDS}/${id}`).transaction((cur) => (cur === null ? item.approval : undefined));",
+  "to": "  const tx = await db.ref(`${AP.REFUNDS}/${id}`).transaction(() => undefined);",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-REFUND: the record"
+ },
+ {
+  "id": "rf-no-op",
+  "slice": "anuncio-cli",
+  "label": "the refund op is never posted",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  const { outcome } = await OPS.createOp(db, op.family, op.key, op.body);\n  if (outcome === 'conflict') throw refused(['refund_op_conflict']);",
+  "to": "  const outcome = 'created';",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-REFUND: the op"
+ },
+ {
+  "id": "rf-item-left",
+  "slice": "anuncio-cli",
+  "label": "the repair item is left behind",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  await db.ref(`${AP.REFUND_WORK}/${id}`).transaction(() => null);\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-REFUND: no item left"
+ },
+ {
+  "id": "rf-record-overwrite",
+  "slice": "anuncio-cli",
+  "label": "a later refund overwrites the record",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "transaction((cur) => (cur === null ? item.approval : undefined));\n  const rec",
+  "to": "transaction(() => item.approval);\n  const rec",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-LOSTACK"
+ },
+ {
+  "id": "rf-no-repair",
+  "slice": "anuncio-cli",
+  "label": "the producer never repairs a refund item",
+  "file": "ledger/anuncio-producer.js",
+  "from": "r = node === AP.REFUND_WORK ? await advanceRefund(db, id, item, ctx) : await advance(db, id, item, ctx);",
+  "to": "r = await advance(db, id, item, ctx);",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-CRASH"
+ },
+ {
+  "id": "sa-refund-no-orig-ckpt",
+  "slice": "anuncio-seal",
+  "label": "a refund does not load its charge checkpoint",
+  "file": "ledger/seal-run.js",
+  "from": "    if (typeof orig === 'string' && !ckpt[orig]) {",
+  "to": "    if (false) {",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-REFUND: committed"
+ },
+ {
+  "id": "sa-refund-no-fis-key",
+  "slice": "anuncio-seal",
+  "label": "a refund does not load the key fiscal record",
+  "file": "ledger/seal-run.js",
+  "from": "    await Promise.all([...anuncioKeys].map(async (k) => {",
+  "to": "    await Promise.all([].map(async (k) => {",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-REFUND: the NC"
+ },
+ {
+  "id": "bw-no-hold-check",
+  "slice": "anuncio-cli",
+  "label": "bind without a source hold",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  if (!isObj(hold)) throw refused(['no_source_hold']);\n  if (check)",
+  "to": "  if (check)",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 BW-REFUSE: another week"
+ },
+ {
+  "id": "bw-any-booking",
+  "slice": "anuncio-cli",
+  "label": "the bound booking is not checked",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  if (check) await check();",
+  "to": "  if (false) await check();",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 BW-REFUSE: an unknown booking"
+ },
+ {
+  "id": "bw-any-state",
+  "slice": "anuncio-cli",
+  "label": "a cancelled booking can be bound",
+  "file": "tools/payout-anuncio-core.js",
+  "from": " || b.week !== week || b.state !== 'reserved') throw refused(['booking_not_bindable']);",
+  "to": " || b.week !== week) throw refused(['booking_not_bindable']);",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 BW-REFUSE: a cancelled booking"
+ },
+ {
+  "id": "bw-no-write",
+  "slice": "anuncio-cli",
+  "label": "the bind resolution is never written",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "    res = 'written'; return { ...cur, resolution };",
+  "to": "    res = 'written'; return cur;",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 BW-BIND: the resolution"
+ },
+ {
+  "id": "bw-rebind",
+  "slice": "anuncio-cli",
+  "label": "a resolved hold is resolved again",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "    if (cur.resolution !== undefined) { res = 'resolved'; return cur; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 CW-CLOSE: a later bind"
+ },
+ {
+  "id": "bw-no-apply",
+  "slice": "anuncio-cli",
+  "label": "the producer ignores a bind",
+  "file": "ledger/anuncio-producer.js",
+  "from": "  if (!isObj(b) || b.kind !== 'bind' || hold.applied === true ||",
+  "to": "  if (true || hold.applied === true ||",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 BW-BIND: decided + posted"
+ },
+ {
+  "id": "rt-never-prune",
+  "slice": "anuncio-retention",
+  "label": "a terminal booking is never pruned",
+  "file": "marketing/anuncio-core.js",
+  "from": "filter((id) => isVoid(all[id]) || terminal.has(id));",
+  "to": "filter((id) => isVoid(all[id]));",
+  "command": [
+   "node",
+   "ledger/anuncio-retention.test.js"
+  ],
+  "kills_with": "🔴 RT-POSTED"
+ },
+ {
+  "id": "rt-any-shape",
+  "slice": "anuncio-retention",
+  "label": "a stateless record is a candidate",
+  "file": "marketing/anuncio-core.js",
+  "from": " && (b.state === 'reserved' || b.state === 'cancelled') && Number.isSafeInteger(b.booked_at);",
+  "to": " && Number.isSafeInteger(b.booked_at);",
+  "command": [
+   "node",
+   "ledger/anuncio-retention.test.js"
+  ],
+  "kills_with": "🔴 RT-STATELESS"
+ },
+ {
+  "id": "rt-no-pub-check",
+  "slice": "anuncio-retention",
+  "label": "every reserved booking counts as terminal (no money evidence)",
+  "file": "marketing/anuncio-retention.js",
+  "from": "  return (await val(db, `${K.OPS}/${idOf(K.CHARGE_FAMILY, id)}`)) !== null;",
+  "to": "  return true;",
+  "command": [
+   "node",
+   "ledger/anuncio-retention.test.js"
+  ],
+  "kills_with": "🔴 RT-UNDECIDED"
+ },
+ {
+  "id": "rt-cancel-kept",
+  "slice": "anuncio-retention",
+  "label": "a cleaned-up cancellation is never terminal",
+  "file": "marketing/anuncio-retention.js",
+  "from": "    return !names(slot, id) && !names(claim, id);",
+  "to": "    return false;",
+  "command": [
+   "node",
+   "ledger/anuncio-retention.test.js"
+  ],
+  "kills_with": "🔴 RT-CANCEL12"
+ },
+ {
+  "id": "rt-no-op-check",
+  "slice": "anuncio-retention",
+  "label": "a publication without its charge op counts as terminal (Codex #821 #3)",
+  "file": "marketing/anuncio-retention.js",
+  "from": "  return (await val(db, `${K.OPS}/${idOf(K.CHARGE_FAMILY, id)}`)) !== null;",
+  "to": "  return pub !== null;",
+  "command": [
+   "node",
+   "ledger/anuncio-retention.test.js"
+  ],
+  "kills_with": "🔴 RT-RACE"
+ },
+ {
+  "id": "rt-closed-kept",
+  "slice": "anuncio-retention",
+  "label": "a closed publication is not terminal",
+  "file": "marketing/anuncio-retention.js",
+  "from": "  if (isObj(pub) && pub.state === 'closed') return true;\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/anuncio-retention.test.js"
+  ],
+  "kills_with": "🔴 RT-CLOSED"
+ },
+ {
+  "id": "pr-replay-rereads",
+  "slice": "anuncio-retention",
+  "label": "a replayed week re-reads a decided booking (pruned ⇒ a false source hold)",
+  "file": "ledger/anuncio-producer.js",
+  "from": "  if ((await val(db, `${AP.DECISIONS}/${id}`)) !== null) return advance(db, id, { rid: slot.rid, week }, ctx);\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/anuncio-retention.test.js"
+  ],
+  "kills_with": "🔴 RT-OP"
+ },
+ {
+  "id": "pr-cancelled-item",
+  "slice": "anuncio-retention",
+  "label": "a cancelled booking gets a work item (a re-read the prune can race)",
+  "file": "ledger/anuncio-producer.js",
+  "from": "  if (b.state === 'cancelled' || b.state === 'void') return 'none';\n",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-CANCELLED"
+ },
+ {
+  "id": "rf-shared-node",
+  "slice": "anuncio-cli",
+  "label": "the refund repair items share the charge work node (Codex #821 #1 / #826)",
+  "file": "ledger/anuncio-paths.js",
+  "from": "const REFUND_WORK = `${ROOT}/anuncio_refund_work`;",
+  "to": "const REFUND_WORK = `${ROOT}/anuncio_work`;",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": [
+   "🔴 RF-LATE",
+   "🔴 RF-REPLAY"
+  ]
+ },
+ {
+  "id": "rf-item-no-approval",
+  "slice": "anuncio-cli",
+  "label": "the repair item is created without the approval",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "since: now, approval: mine }; }",
+  "to": "since: now }; }",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-REFUND: the record"
+ },
+ {
+  "id": "rf-approval-unrecorded",
+  "slice": "anuncio-cli",
+  "label": "the producer never records the item's approval",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    const tx = await db.ref(`${AP.REFUNDS}/${id}`).transaction((cur) => (cur === null ? item.approval : undefined));\n    rec = tx && tx.snapshot ? tx.snapshot.val() : null;\n",
+  "to": "    return 'pending';\n",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-APPROVED"
+ },
+ {
+  "id": "rf-expiry-race",
+  "slice": "anuncio-cli",
+  "label": "a recordless repair item expires (the read-then-delete race, Codex #821 #2)",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    if (!D.refundRecordOk(item.approval, id)) return hold('source_missing');   // never written by the CLI: a person looks\n",
+  "to": "    return (await AP.dropRefundWork(db, id, inc)) === 'stale' ? 'stale' : 'none';\n",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 RF-RETRY"
+ },
+ {
+  "id": "sc-comp-debit",
+  "slice": "anuncio-seal",
+  "label": "a zero kind posts a debit",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  else body.zero_balance = true;",
+  "to": "  else body.lines = [{ account: 'restaurant_payable', dr: 1 }, { account: 'anuncio_revenue', cr: 1 }];",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SC-COMP: ONE zero op"
+ },
+ {
+  "id": "sc-paid-prorata",
+  "slice": "anuncio-seal",
+  "label": "hidden days pro-rate the charge",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  const s = split(b.price_cents);",
+  "to": "  const s = split(Math.round(b.price_cents * 6 / 7));",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SC-PAID"
+ },
+ {
+  "id": "sa-fiscal-sign",
+  "slice": "anuncio-seal",
+  "label": "a refund carries a positive fiscal",
+  "file": "ledger/seal-core.js",
+  "from": "  const sign = op.family === 'anuncio_refund' ? -1 : 1;",
+  "to": "  const sign = 1;",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-REFUND: stated +gross"
+ },
+ {
+  "id": "sa-pagos-refund-kind",
+  "slice": "anuncio-seal",
+  "label": "a refund row is drawn as other",
+  "file": "payouts/pagos-core.js",
+  "from": "  anuncio_charge: 'anuncio', anuncio_refund: 'anuncio_refund' };",
+  "to": "  anuncio_charge: 'anuncio' };",
+  "command": [
+   "node",
+   "ledger/anuncio-seal.test.js"
+  ],
+  "kills_with": "🔴 SA-REFUND: the Pagos refund row"
+ },
+ {
+  "id": "pr-decision-uncommitted",
+  "slice": "anuncio-producer",
+  "label": "the decision is never stored",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    decision = await commitDecision(db, out.decision);",
+  "to": "    decision = out.decision;",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-CHARGE: the decision is stored"
+ },
+ {
+  "id": "pr-publication-unstored",
+  "slice": "anuncio-producer",
+  "label": "the publication is never stored",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    pub = (await AP.propose(db, id, p.candidate)).winner;",
+  "to": "    pub = p.candidate;",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-CHARGE: the publication"
+ },
+ {
+  "id": "pr-decision-overwrite",
+  "slice": "anuncio-producer",
+  "label": "a replay overwrites the decision",
+  "file": "ledger/anuncio-producer.js",
+  "from": "(cur) => (cur === null ? decision : undefined));\n  return tx",
+  "to": "() => decision);\n  return tx",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-RACE"
+ },
+ {
+  "id": "pr-work-walk-none",
+  "slice": "anuncio-producer",
+  "label": "the work walk never re-evaluates",
+  "file": "ledger/anuncio-producer.js",
+  "from": "    for (const [id, item] of Object.entries(items)) {",
+  "to": "    for (const [id, item] of []) {",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-NEWMAP: live"
+ },
+ {
+  "id": "pr-index-unexported",
+  "slice": "anuncio-producer",
+  "label": "index.js does not export the producer",
+  "file": "index.js",
+  "from": " exports.payoutAnuncioPost = require('./ledger/anuncio-function').payoutAnuncioPost;",
+  "to": "",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-SCHED-PIN: index.js exports it"
+ },
+ {
+  "id": "ap-work-since-reset",
+  "slice": "anuncio-producer",
+  "label": "a moved item loses its first `since`",
+  "file": "ledger/anuncio-publication.js",
+  "from": "    const since = isObj(cur) && Number.isSafeInteger(cur.since) ? cur.since : now;",
+  "to": "    const since = now;",
+  "command": [
+   "node",
+   "ledger/anuncio-publication.test.js"
+  ],
+  "kills_with": "🔴 AP-WORK"
+ },
+ {
+  "id": "ad-charge-amount",
+  "slice": "anuncio-producer",
+  "label": "the charge is not the booking price",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  return { decision: { ...base, kind: 'charge', ...s } };",
+  "to": "  return { decision: { ...base, kind: 'charge', ...split(b.price_cents + 100) } };",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-CHARGE"
+ },
+ {
+  "id": "ad-comp-quarter",
+  "slice": "anuncio-producer",
+  "label": "the comp names another quarter",
+  "file": "ledger/anuncio-decision.js",
+  "from": "comp: { kind: COMP_KIND, quarter: q } } };",
+  "to": "comp: { kind: COMP_KIND, quarter: 'Q' } } };",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-COMP"
+ },
+ {
+  "id": "ad-cancel-decided",
+  "slice": "anuncio-producer",
+  "label": "a cancelled booking is decided",
+  "file": "ledger/anuncio-decision.js",
+  "from": "  if (b.state === 'cancelled' || b.state === 'void') return { none: true };",
+  "to": "  if (b.state === 'void') return { none: true };",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-NONE: cancelled"
+ },
+ {
+  "id": "ad-refund-not-mirror",
+  "slice": "anuncio-producer",
+  "label": "the refund lines are not the mirror",
+  "file": "ledger/anuncio-decision.js",
+  "from": "{ account: 'restaurant_payable', cr: d.gross_cents }] } };",
+  "to": "{ account: 'restaurant_payable', dr: d.gross_cents }] } };",
+  "command": [
+   "node",
+   "ledger/anuncio-decision.test.js"
+  ],
+  "kills_with": "🔴 AD-REFUND: mirror"
+ },
+ {
+  "id": "wv-null-item",
+  "slice": "anuncio-cli",
+  "label": "a missing item is not refused",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  if (!isObj(item) || !AP.REASONS.includes(item.reason) ||",
+  "to": "  if (!AP.REASONS.includes(item.reason) ||",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-NOHOLD: a posted booking"
+ },
+ {
+  "id": "wv-race-posted",
+  "slice": "anuncio-cli",
+  "label": "the waive race ignores a posted winner",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "  if (AP.postedOk(r.winner)) throw refused(['publication_posted']);\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-RACE"
+ },
+ {
+  "id": "cw-kind",
+  "slice": "anuncio-cli",
+  "label": "close-week records a bind",
+  "file": "tools/payout-anuncio-core.js",
+  "from": "resolveWeek(db, week, { kind: 'close',",
+  "to": "resolveWeek(db, week, { kind: 'bind',",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 CW-CLOSE: the resolution"
+ },
+ {
+  "id": "pr-closed-kept",
+  "slice": "anuncio-cli",
+  "label": "a closed publication keeps its item",
+  "file": "ledger/anuncio-producer.js",
+  "from": "  if (AP.closedOk(pub)) return (await AP.dropWork(db, id, inc)) === 'stale' ? 'stale' : 'closed';\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-PUBLISH: the item dropped"
+ },
+ {
+  "id": "ap-propose-overwrite",
+  "slice": "anuncio-cli",
+  "label": "a later proposal overwrites the winner",
+  "file": "ledger/anuncio-publication.js",
+  "from": "    if (cur === null) { mine = true; return candidate; }\n    mine = false; return undefined;",
+  "to": "    mine = true; return candidate;",
+  "command": [
+   "node",
+   "tools/payout-anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 WV-LOSTACK"
+ },
+ {
+  "id": "ap-no-livegate",
+  "slice": "anuncio-producer",
+  "label": "a payee not yet live is published",
+  "file": "ledger/anuncio-publication.js",
+  "from": "  if (SC.liveGate(liveFrom, decision.week)) return { pending: 'attribution_pending' };",
+  "to": "  if (!liveFrom) return { candidate: { state: 'posted', payee_id: P, recognized_at: end } };",
+  "command": [
+   "node",
+   "ledger/anuncio-producer.test.js"
+  ],
+  "kills_with": "🔴 PR-NEWMAP: no live_from ⇒ pending"
+ },
+ {
+  "id": "ap-price-gm-const",
+  "slice": "anuncio-price",
+  "label": "getMarketing states a fixed price, not the config's",
+  "file": "marketing/offers-core.js",
+  "from": "  const anuncio_price_cents = CFG.anuncioPriceOf(cfg);",
+  "to": "  const anuncio_price_cents = CFG.anuncioPriceOf(cfg) && 45000;",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 AP-PRICE-ONE"
+ },
+ {
+  "id": "ap-price-weeks-raw",
+  "slice": "anuncio-price",
+  "label": "the weeks reply bypasses the accessor (a rounded clone)",
+  "file": "marketing/anuncio-core.js",
+  "from": "price_cents: CFG.anuncioPriceOf(on.cfg), eligibility,",
+  "to": "price_cents: Math.round(on.cfg.anuncio_price_cents / 100) * 100, eligibility,",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 AP-PRICE-ONE"
+ },
+ {
+  "id": "ap-price-off-leak",
+  "slice": "anuncio-price",
+  "label": "the price is stated while the Anuncio is off",
+  "file": "marketing/config.js",
+  "from": "isObj(cfg) && cfg.anuncio_enabled === true && isInt(",
+  "to": "isObj(cfg) && isInt(",
+  "command": [
+   "node",
+   "marketing/anuncio-core.test.js"
+  ],
+  "kills_with": "🔴 AP-PRICE-OFF"
  }
 ]

@@ -116,22 +116,35 @@ const EXPECTED = {
     'delivery/zone-shape.js',
     'delivery/zones.js',
     'driver-ledger/ledger-core.js',
+    'ledger/anuncio-paths.js',   // anuncio-ledger r5 §3.5: the Anuncio node names only (no requires, no I/O), for the booking retention
+    'ledger/op-id.js',           // Codex #821: the canonical op id (built-in crypto only), for the retention's charge-op check
     'lib/admin.js',
     'lib/emulator-endpoint.js',
     'lib/hn-date.js',
     'marketing/anuncio-core.js',
     'marketing/anuncio-model.js',
+    'marketing/anuncio-retention.js',   // anuncio-ledger r5 §3.5: lazy, reads only (requires ledger/anuncio-paths.js + ledger/op-id.js alone)
     'marketing/config.js',
     'marketing/functions.js',
     'marketing/offer-model.js',
     'marketing/offer-rules.js',
     'marketing/offers-core.js',
+    'marketing/switch-log.js',   // M2 (PLAN-anuncio-ledger r5 §1): the switch log, pure — committed by config.js's ONE CAS transaction
     'menu-pricing.js',
     'merchant/merchant-control.js',
     'merchant/merchant-devices.js',
     'merchant/merchant-gate.js',
     'merchant/merchant-scope.js',
     'merchant/merchant-validate.js',
+    // merit group M0 (anuncio-paused 5eb35c5bf): anuncio-core's pause term — merit/paused.js (the ONE pause source, pure) + loadSchedule (read-only)
+    // M1 (PLAN-merit-rewards-r4 §2.4): the LIVE free-week entitlement — the merit level READ (level-read: the published-level rule, read-only;
+    // its config / levels / log-code / months helpers, pure). NOT the nightly (merit/months.js keeps its closure out)
+    'merit/config.js',
+    'merit/level-read.js',
+    'merit/levels.js',
+    'merit/log-code.js',
+    'merit/months.js',
+    'merit/paused.js',   // (merit group M0, above)
     'order-control-state.js',
     'photos/branch-photos.js',
     'pickup-label.js',
@@ -146,6 +159,7 @@ const EXPECTED = {
     'restaurant-config.js',
     'rewards-redeem-config.js',
     'schedule/hours-grammar.js',
+    'schedule/load-schedule.js',   // merit group M0: the pause term's schedule read (anuncio-core pauseInputs)
     'scheduled-orders.js',
     'sweep-pending.js',
     'tools/migrations/2026-10-26-menu-structure.json',
@@ -251,6 +265,7 @@ const EXPECTED = {
     'marketing/config.js',
     'marketing/offer-model.js',
     'marketing/offer-rules.js',
+    'marketing/switch-log.js',   // M2 r5 §1: config.js's switch log (pure)
     'marketing/switch-memo.js',
     'menu-pricing.js',
     'photos/edit-io.js',
@@ -366,6 +381,7 @@ const EXPECTED = {
     'marketing/config.js',
     'marketing/offer-model.js',
     'marketing/offer-rules.js',
+    'marketing/switch-log.js',   // M2 r5 §1: config.js's switch log (pure)
     'marketing/switch-memo.js',
     'menu-pricing.js',
     'photos/edit-io.js',

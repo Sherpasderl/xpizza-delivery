@@ -312,12 +312,19 @@ test('live_drift: an active offer missing from the price path is NOT applied; a 
   assert.equal(ML.driftOf({ state: 'active' }), null, 'no flag, no drift');
 });
 
-test('the Anuncio stays DARK: only api.js calls its endpoints, no shipped module imports those calls, and the offers model drops the bookings', async () => {
+test('the Anuncio stays DARK: only api.js calls its endpoints; only the gated marketing-anuncio.js imports those calls, only marketing.js imports it, and SOURCE_GATE still holds \'anuncios\'; the offers model drops the bookings', async () => {
   const src = readdirSync(DIR).filter((f) => /\.(js|html|mjs)$/.test(f) && !/\.test\.mjs$/.test(f) && !f.startsWith('__'));   // not another suite's temp stub (envio-view's __envio-auth-stub.*), deleted under a parallel run
   // compact projections (the first hit, or null) — a failing whole-file match would carry the file into the report
   const hit = (f, re) => (readFileSync(join(DIR, f), 'utf8').match(re) || [null])[0];
   for (const f of src) if (f !== 'api.js') assert.equal(hit(f, /rawCall\('(getAnuncioWeeks|anuncioBook|anuncioCancel)'|cloudfunctions\.net\/(getAnuncioWeeks|anuncioBook|anuncioCancel)/), null, `${f} calls no Anuncio endpoint (api.js only)`);
-  for (const f of src) assert.equal(hit(f, /import\s*\{[^}]*\b(getAnuncioWeeksRaw|anuncioBookRaw|anuncioCancelRaw)\b[^}]*\}\s*from/), null, `${f}: no shipped module imports an Anuncio call`);
+  // advisor 12-12: the drawing is BUILT and unreachable — the ONE mechanism is marketing.js SOURCE_GATE (ANUNCIO_DRAWN = false while it names 'anuncios')
+  // SHIPPED = what the page loads: index.html's scripts and every static / dynamic './x.js' import reached from them (test helpers are not in it)
+  const shipped = new Set(); const todo = [...readFileSync(join(DIR, 'index.html'), 'utf8').matchAll(/<script[^>]*\ssrc="(?:\.\/)?([^"]+)"/g)].map((m) => m[1]);
+  while (todo.length) { const f = todo.pop(); if (shipped.has(f)) continue; shipped.add(f); for (const m of readFileSync(join(DIR, f), 'utf8').matchAll(/(?:from|import)\s*\(?\s*'\.\/([\w.-]+\.m?js)'/g)) todo.push(m[1]); }
+  assert.ok(shipped.has('marketing.js') && shipped.has('marketing-anuncio.js') && shipped.has('api.js'), 'premise: the walk reaches the Marketing view, its Anuncio module and api.js');
+  for (const f of shipped) if (f !== 'marketing-anuncio.js') assert.equal(hit(f, /import\s*\{[^}]*\b(getAnuncioWeeksRaw|anuncioBookRaw|anuncioCancelRaw)\b[^}]*\}\s*from/), null, `${f}: only the gated marketing-anuncio.js imports an Anuncio call`);
+  for (const f of shipped) if (f !== 'marketing.js') assert.equal(hit(f, /from\s*'\.\/marketing-anuncio\.js'/), null, `${f}: only marketing.js mounts the Anuncio drawing`);
+  assert.ok(/^\s*\['anuncios', /m.test(readFileSync(join(DIR, 'marketing.js'), 'utf8')), '🔴 SOURCE_GATE still names \'anuncios\' (the Anuncio stays unreachable)');
   const m = ML.readModel({ ok: true, switches: { offers_enabled: true, anuncio_enabled: true }, offers: [], bookings: [{ id: 'x' }] });
   assert.deepEqual(m, { kind: 'ok', offers: [], dropped: 0 }, 'no bookings in the model');
   assert.deepEqual(ML.readModel(null), { kind: 'unreadable' });

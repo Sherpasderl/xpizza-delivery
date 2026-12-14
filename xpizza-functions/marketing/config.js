@@ -13,6 +13,8 @@
 const PATH = 'platform_config/marketing';
 const EXIT_MARKER = 'platform_config/pending_sweep_exit';   // written by the owner after the pending-sweep exit deploy (the go-live gate)
 const HISTORY_MAX = 10;
+const SL = require('./switch-log');   // the Anuncio switch log (PLAN-anuncio-ledger r5 §1): a child committed by THIS transaction
+const LOG_ALERT_ID = 'marketing_switch_log_budget';
 const REQUIRED = Object.freeze(['offers_enabled', 'anuncio_enabled', 'collections_enabled']);
 const SWITCHES = Object.freeze([...REQUIRED, 'audience_enabled']);   // every switch a read STATES
 const OFF = Object.freeze({ policy_version: 0, offers_enabled: false, anuncio_enabled: false, collections_enabled: false, audience_enabled: false, anuncio_price_cents: null, thresholds: null });
@@ -44,6 +46,10 @@ function parseConfig(v) {
   const s = settableOf(pick);
   return s ? { policy_version: v.policy_version, ...s } : { ...OFF };
 }
+
+// THE Anuncio price a reply states (portal-ui Codex #844): the effective config's price while the Anuncio is on, else null (off, a
+// malformed node, a failed read — OFF carries null). ONE accessor for getMarketing and the weeks reply.
+const anuncioPriceOf = (cfg) => (isObj(cfg) && cfg.anuncio_enabled === true && isInt(cfg.anuncio_price_cents, 100, 10_000_000) ? cfg.anuncio_price_cents : null);
 
 // → the effective config; `unavailable: true` when the read itself failed (callers: a read states OFF, a write answers 503)
 async function readMarketingConfig(db) {
@@ -82,26 +88,40 @@ async function writeMarketingConfig(db, { expected, config, actor, now, dryRun =
       if (cur === null) {   // the speculative null-first pass: a non-zero expectation re-runs against the server's node
         if (expected !== 0) { d.why = 'stale_null'; return null; }
         d.why = 'write';
-        return nodeOf(0, []);
+        return nodeOf(0, [], next.anuncio_enabled ? SL.appended(undefined, true, 1) : undefined);
       }
       if (!isObj(cur) || !isInt(cur.policy_version, 1, 1e15)) { d.why = 'current_malformed'; return undefined; }
       if (cur.policy_version !== expected) { d.why = 'superseded'; d.current = cur.policy_version; return undefined; }
+      /* r5 §1: a write that CHANGES anuncio_enabled appends { at: ServerValue.TIMESTAMP, on, policy_version } in THIS commit (the server
+         stamps the committing attempt); any other write carries the log as is. Full (1,000) or malformed ⇒ the switch change is refused. */
+      let log = cur.switch_log;
+      if (next.anuncio_enabled !== (cur.anuncio_enabled === true)) {
+        log = SL.appended(cur.switch_log, next.anuncio_enabled, cur.policy_version + 1);
+        if (log === 'full') { d.why = 'switch_log_full'; return undefined; }
+        if (log === 'malformed') { d.why = 'switch_log_malformed'; return undefined; }
+      }
       d.why = 'write';
-      return nodeOf(cur.policy_version, Array.isArray(cur.history) ? cur.history.filter(isObj) : []);
+      return nodeOf(cur.policy_version, Array.isArray(cur.history) ? cur.history.filter(isObj) : [], log);
     });
   } catch (_) {
     return { ok: false, code: 'unavailable' };
   }
-  function nodeOf(prev, kept) {
+  function nodeOf(prev, kept, log) {
     const entry = { actor, prev_version: prev, new_version: prev + 1, new: next, at: now };
-    return { policy_version: prev + 1, ...next, history: [entry, ...kept].slice(0, HISTORY_MAX), updated_at: now, updated_by: actor };
+    return { policy_version: prev + 1, ...next, history: [entry, ...kept].slice(0, HISTORY_MAX), updated_at: now, updated_by: actor, ...(log !== undefined && log !== null ? { switch_log: log } : {}) };
   }
   const why = last && last.why;
   if (why === 'superseded') return { ok: false, code: 'superseded', current: last.current };
   if (why === 'current_malformed') return { ok: false, code: 'current_malformed' };
+  if (why === 'switch_log_full' || why === 'switch_log_malformed') return { ok: false, code: why };
   const s = tx && tx.snapshot ? tx.snapshot.val() : null;
   if (why === 'stale_null') return s === null ? { ok: false, code: 'superseded', current: 0 } : { ok: false, code: 'unavailable' };
   if (why !== 'write' || !tx.committed || !isObj(s) || s.policy_version !== expected + 1) return { ok: false, code: 'unavailable' };
+  // r5 §1 budget: ONE create-once Central alert once the log reaches LOG_ALERT_AT (archiving is a separate owner plan); never fails the write
+  const head = isObj(s.switch_log) ? s.switch_log.head : 0;
+  if (Number.isSafeInteger(head) && head >= SL.LOG_ALERT_AT) {
+    try { await db.ref(`dispatcher_alerts/${LOG_ALERT_ID}`).transaction((c) => (c === null ? { type: LOG_ALERT_ID, head, max: SL.LOG_MAX, created_at: now } : undefined)); } catch (_) { /* best effort: the next switch write retries */ }
+  }
   return { ok: true, policy_version: expected + 1 };
 }
 
@@ -110,4 +130,4 @@ const switchesOf = (cfg) => Object.fromEntries(SWITCHES.map((k) => [k, cfg[k] ==
 // the audience program (plan r2 §5): ON ⇔ offers_enabled ∧ audience_enabled — the ONE test 3a's offers server and 5f's pricing use
 const audienceEnabled = (cfg) => !!cfg && cfg.offers_enabled === true && cfg.audience_enabled === true;
 
-module.exports = { PATH, EXIT_MARKER, HISTORY_MAX, SWITCHES, OFF, settableOf, parseConfig, readMarketingConfig, writeMarketingConfig, switchesOf, audienceEnabled };
+module.exports = { PATH, EXIT_MARKER, HISTORY_MAX, SWITCHES, OFF, settableOf, parseConfig, readMarketingConfig, writeMarketingConfig, switchesOf, audienceEnabled, anuncioPriceOf };

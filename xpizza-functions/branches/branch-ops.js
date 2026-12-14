@@ -55,7 +55,7 @@ function planMaterialize({ draft, location, brandName, bounds, now }) {
     name: brandName, brand_id: draft.brand_id, location_name: draft.location_name, phone: draft.phone, hours: draft.hours,
     prep_default_min: draft.prep_default_min, hub_lat: loc.hub.lat, hub_lng: loc.hub.lng, address_line: loc.address_line,
     zone: { type: 'circle', radius_km: km }, delivery_radius_km: km, whatsapp_instance: '', whatsapp_enabled: false,   // WhatsApp sender is per BRAND (R8)
-    active: false, active_changed_at: now, version: 1,
+    active: false, active_changed_at: now, version: 1,   // no onboarded_at: creation is not go-live (goLivePatch stamps it, merit delta 12-07)
   };
   if (typeof loc.address_reference === 'string' && loc.address_reference) identity.address_reference = loc.address_reference;
   return { ok: true, identity };
@@ -139,13 +139,25 @@ function readinessOf(identity, brandId) {   // brandId: the brand the branch bel
   return { gaps };
 }
 
+// THE go-live (merit delta 12-07, owner: onboarded_at = the day the restaurant goes live on the app): the ONE builder of an identity's
+// false → true patch, for every writer (activate / setBranchActive via planSetActive, activate_brand, and later 5f's O3 cutover).
+// onboarded_at = the HN date of the go-live, CREATE-ONCE (a reactivation keeps the first date), in the SAME identity write as active.
+// stampAt = the clock of the attempt that COMMITS the identity write (Codex #809 #2): a resumed op passes its own attempt's clock, never
+// the op's start time, so an interrupted-then-resumed activation is onboarded on the day it actually goes live. Default: now.
+// GL-8 (branches/go-live-writers.guard.test.js) refuses any other go-live literal.
+function goLivePatch(cur, now, stampAt = now) {
+  const patch = { active: true, active_changed_at: now, version: cur.version + 1 };
+  if (cur.onboarded_at === undefined) patch.onboarded_at = require('../lib/hn-date').hnDateISO(stampAt);
+  return patch;
+}
+
 // activate (readiness) / deactivate (always) — facts are read by the writer
 function planSetActive({ identity, active, facts, now, expectedVersion }) {
   const id = identity || {}; const f = facts || {};
   if (id.version !== expectedVersion) return { ok: false, error: 'stale_branch' };
   if ((id.active === true) === (active === true)) return { ok: false, error: 'noop' };
-  const patch = { active: active === true, active_changed_at: now, version: id.version + 1 };
-  if (active !== true) return { ok: true, patch, membershipTo: null };
+  if (active !== true) return { ok: true, patch: { active: false, active_changed_at: now, version: id.version + 1 }, membershipTo: null };
+  const patch = goLivePatch(id, now);
   const unmet = [];
   const { gaps } = readinessOf(identity, f.brandId);   // O1b T6: the RAW identity — no { ...id, active: true } masking
   if (gaps.length) unmet.push('identity_invalid');
@@ -178,5 +190,5 @@ function planEnrichLegacy({ rid, identity, brand, input, expectedVersion }) {
 }
 
 const isBranchName = (v) => isText(v, NAME_MAX);   // the ONE name rule (drafts, profile patches, rename)
-module.exports = { isBranchName, HN_MOBILE, draftToken, draftVersion, READINESS_CODES, IDENTITY_GAPS, readinessOf, draftErrors, hours7Errors, planMaterialize, planSetLocation, planProfilePatch, planSetActive, planEnrichLegacy,
+module.exports = { isBranchName, HN_MOBILE, draftToken, draftVersion, READINESS_CODES, IDENTITY_GAPS, readinessOf, draftErrors, hours7Errors, planMaterialize, planSetLocation, planProfilePatch, planSetActive, goLivePatch, planEnrichLegacy,
   MOVE_QUIET_MS, DEFAULT_ZONE_KM, DAYS };

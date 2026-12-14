@@ -37,14 +37,29 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isInt = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
 const WEEK_RE = /^W\d{4}-\d{2}-\d{2}$/;
 const BOOKING_ID_RE = /^b_[a-z2-7]{12}$/;
+const QUARTER_RE = /^\d{4}-Q[1-4]$/;
+
+// ── the FREE week's attempt identity (PLAN-merit-rewards-r4 §2.5) ─────────────────────────────────────────────────────────────
+// The portal makes the booking id ONCE per user action and re-sends it verbatim on every retry: the server replays a lost ack with the
+// same booking and never books twice. A SYNCED COPY of the server's AM.bookingIdOf (marketing/anuncio-model.js cannot load in a
+// browser), pinned byte-for-byte by anuncio-freeweek.test.mjs's parity cell (rule 4).
+const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
+export const bookingIdOf = (bytes) => `b_${Array.from(bytes, (b) => B32[b & 31]).join('')}`;
+export const newBookingId = () => bookingIdOf(globalThis.crypto.getRandomValues(new Uint8Array(12)));
+export const freeAttempt = (week) => ({ week, free: true, booking_id: newBookingId() });
 
 // ── eligibility: the SERVER's verdict, rendered ───────────────────────────────────────────────────────────────────────────────
-// → { state: 'eligible' | 'not_eligible' | 'unavailable', reasons, rating, rating_count }. Eligible ONLY when the server says
+// → { state: 'eligible' | 'not_eligible' | 'unavailable', reasons, rating, rating_count, thresholds }. Eligible ONLY when the server says
 // eligible === true with no reason at all. A reason this portal doesn't know — or a Sherpa-side config gap — is the neutral
 // 'unavailable' («No disponible»), never 'eligible' and never a guessed reason.
-export const KNOWN_REASONS = Object.freeze(['not_enough_ratings', 'rating_below']);
+export const KNOWN_REASONS = Object.freeze(['not_enough_ratings', 'rating_below', 'paused_heavy']);   // 3a f4423aad5 (M2 FINAL)
+// Sherpa's thresholds the Requisitos copy names (owner-approved delta copy 11/12/14/16) — the server's, verbatim, from the SAME config it
+// judged with; anything malformed ⇒ null (the copy that needs a number is then not drawn — never a default, never a guess)
+const thresholdsOf = (t) => (isObj(t) && typeof t.rating_min === 'number' && t.rating_min > 0 && t.rating_min <= 5 && isInt(t.min_ratings, 0, 1e6)
+  && typeof t.paused_max_h_30d === 'number' && Number.isFinite(t.paused_max_h_30d) && t.paused_max_h_30d > 0 && t.paused_max_h_30d <= 720
+  ? { rating_min: t.rating_min, min_ratings: t.min_ratings, paused_max_h_30d: t.paused_max_h_30d } : null);
 export function eligibilityView(e) {
-  const nums = { rating: isObj(e) && typeof e.rating === 'number' ? e.rating : null, rating_count: isObj(e) && isInt(e.rating_count, 0, 1e9) ? e.rating_count : null };
+  const nums = { rating: isObj(e) && typeof e.rating === 'number' ? e.rating : null, rating_count: isObj(e) && isInt(e.rating_count, 0, 1e9) ? e.rating_count : null, thresholds: isObj(e) ? thresholdsOf(e.thresholds) : null };
   if (!isObj(e) || !Array.isArray(e.reasons) || typeof e.eligible !== 'boolean') return { state: 'unavailable', reasons: [], ...nums };
   if (e.reasons.some((r) => !KNOWN_REASONS.includes(r))) return { state: 'unavailable', reasons: [], ...nums };
   if (e.eligible === true) return e.reasons.length === 0 ? { state: 'eligible', reasons: [], ...nums } : { state: 'unavailable', reasons: [], ...nums };
@@ -56,6 +71,11 @@ export function eligibilityView(e) {
 // { kind: 'ok', price_cents, eligibility, weeks: [{ week, starts_at, cancel_until, state, bookable }] }.
 // A week is bookable ONLY when it is free AND the server's eligibility says eligible; `mine` (already this branch's), `taken` and
 // `capped` (the server's cap) never are — one slot per week. The state is the server's verbatim; an unknown one is 'unknown'.
+// The FREE week (r4 §3): `quarter` (shape-checked, else null) and `free` — available | used | not_entitled | unknown | pending, any
+// other value 'unknown', no field (an older server) null. offerFree ONLY on a bookable week whose free is 'available' (the server's
+// free path checks the same eligibility); unknown / pending ⇒ freeRetry (a retry state — NEVER a paid fallback; the paid booking stays
+// the merchant's explicit choice).
+const FREE_STATES = Object.freeze(['available', 'used', 'not_entitled', 'unknown', 'pending']);
 export function weeksModel(res) {
   if (!res || res.transport || res.malformed) return { kind: 'unknown' };
   const b = isObj(res.body) ? res.body : {};
@@ -66,19 +86,29 @@ export function weeksModel(res) {
   const eligibility = eligibilityView(b.eligibility);
   const weeks = b.weeks.filter((w) => isObj(w) && WEEK_RE.test(String(w.week))).map((w) => {
     const state = ['free', 'mine', 'taken', 'capped'].includes(w.state) ? w.state : 'unknown';
-    return { week: w.week, starts_at: w.starts_at, cancel_until: w.cancel_until, state, bookable: state === 'free' && eligibility.state === 'eligible' };
+    const bookable = state === 'free' && eligibility.state === 'eligible';
+    const free = w.free === undefined ? null : FREE_STATES.includes(w.free) ? w.free : 'unknown';
+    return { week: w.week, starts_at: w.starts_at, cancel_until: w.cancel_until, state, bookable,
+      quarter: typeof w.quarter === 'string' && QUARTER_RE.test(w.quarter) ? w.quarter : null,
+      free, offerFree: bookable && free === 'available', freeRetry: free === 'unknown' || free === 'pending' };
   });
   return { kind: 'ok', price_cents: b.price_cents, eligibility, weeks };
 }
 
 // ── the bookings (getMarketing's `bookings`) ──────────────────────────────────────────────────────────────────────────────────
-// → [{ id, week, status, price_cents, cancel_deadline, hidden_count, cancellable }] — the price as the server stored it, the hidden
-// days as a COUNT. No refund, no net, no amount derived from either.
+// → [{ id, week, status, price_cents, cancel_deadline, cancellable, free, comp_quarter }] — the price as the server stored it. OWNER 12-07
+// (DECISIONS «Rule 36 ESCALATION Anuncio ledger»): a booked week is the FULL price, refunds are whole-week only — the server's per-day
+// hidden_days never reach the view (supersedes the 11-14 count-only ruling). No refund, no net, no amount derived here. A FREE week (r4 §3): price 0 is a price ONLY with
+// the server's allowlisted comp { kind: 'merit_free_week', quarter } (shown as free, never null); a 0 without it stays unreadable.
+const freeComp = (c) => isObj(c) && c.kind === 'merit_free_week' && typeof c.quarter === 'string' && QUARTER_RE.test(c.quarter);
+const priceOf = (x) => (freeComp(x.comp)
+  ? { price_cents: x.price_cents === 0 ? 0 : null, free: x.price_cents === 0, comp_quarter: x.price_cents === 0 ? x.comp.quarter : null }
+  : { price_cents: isInt(x.price_cents, 100, 10_000_000) ? x.price_cents : null, free: false, comp_quarter: null });
 export function bookingsView(body, nowMs) {
   if (!isObj(body) || body.ok !== true || !isObj(body.switches) || !Array.isArray(body.bookings)) return null;
   return body.bookings.filter((x) => isObj(x) && BOOKING_ID_RE.test(String(x.id)) && WEEK_RE.test(String(x.week))).map((x) => ({
-    id: x.id, week: x.week, status: x.status, price_cents: isInt(x.price_cents, 100, 10_000_000) ? x.price_cents : null,
-    cancel_deadline: x.cancel_deadline, hidden_count: Array.isArray(x.hidden_days) ? x.hidden_days.length : 0,
+    id: x.id, week: x.week, status: x.status, ...priceOf(x),
+    cancel_deadline: x.cancel_deadline,
     cancellable: x.status === 'reserved' && isInt(x.cancel_deadline, 0, 8.64e15) && nowMs <= x.cancel_deadline,
   }));
 }
@@ -91,23 +121,32 @@ const CODES = Object.freeze({
   too_many_bookings: 'too_many_bookings', cap_reached: 'cap_reached', branch_not_live: 'branch_not_live', slot_malformed: 'unreadable', current_malformed: 'unreadable',
   past_deadline: 'past_deadline', already_cancelled: 'already_cancelled', not_found: 'gone', bad_rid: 'invalid', bad_request: 'invalid',
   not_authorized: 'denied', missing_bearer_token: 'signed_out', invalid_credentials: 'signed_out',
+  // the FREE week (r4 §2.5)
+  free_week_not_entitled: 'free_not_entitled', free_week_used: 'free_used', attempt_cancelled: 'attempt_ended', attempt_released: 'attempt_ended', intent_mismatch: 'intent_mismatch',
 });
 export function refusalOf(status, b) {
   const out = { code: CODES[b.error] || 'other', server: b.error, status };
   if (b.error === 'bad_request' && b.reason === 'not_bookable') out.code = 'not_bookable';
   for (const k of ['field', 'reason', 'booking_id']) if (b[k] !== undefined) out[k] = b[k];
+  if (b.error === 'free_week_used') out.quarter = typeof b.quarter === 'string' && QUARTER_RE.test(b.quarter) ? b.quarter : null;
+  if (b.error === 'intent_mismatch' && typeof b.free === 'boolean') out.free = b.free;
   if (b.error === 'cap_reached') out.next_week = typeof b.next_week === 'string' && WEEK_RE.test(b.next_week) ? b.next_week : null;   // the server's hint, shape-checked
   if (b.error === 'not_eligible') out.eligibility = eligibilityView({ eligible: false, reasons: b.reasons, rating: null, rating_count: null }).state;
   return out;
 }
 const refusal = (res) => (res.status >= 400 && res.status < 500 && isObj(res.body) && typeof res.body.error === 'string' ? { outcome: 'refused', ...refusalOf(res.status, res.body) } : null);
 
-// attempt { week }
+// attempt { week } (paid) | { week, free: true, booking_id } (free). A FREE success is positive proof only: OUR id, the stored intent
+// (`free: true` on the answer), the week reserved, L 0 with its comp. A paid success never carries a free intent or a comp.
 export function classifyBook(attempt, res) {
   if (!res || res.transport || res.malformed) return { outcome: 'unknown' };
   if (res.status === 200) {
     const k = isObj(res.body) ? res.body.booking : null;
-    return res.body.ok === true && isObj(k) && BOOKING_ID_RE.test(String(k.id)) && k.week === attempt.week && k.state === 'reserved' ? { outcome: 'saved', booking: k } : { outcome: 'unknown' };
+    const base = isObj(res.body) && res.body.ok === true && isObj(k) && BOOKING_ID_RE.test(String(k.id)) && k.week === attempt.week && k.state === 'reserved';
+    const intent = attempt.free === true
+      ? res.body.free === true && k.id === attempt.booking_id && k.price_cents === 0 && freeComp(k.comp)
+      : res.body.free !== true && k.comp === undefined;
+    return base && intent ? { outcome: 'saved', booking: k } : { outcome: 'unknown' };
   }
   return refusal(res) || { outcome: 'unknown' };
 }
@@ -122,9 +161,13 @@ export function classifyCancel(attempt, res) {
 // stays UNKNOWN: a `free` / `capped` / `taken` week is a read, not our operation's answer (the write may still be in flight, or
 // committed after the read — reads are not op-correlated), and `mine` with no LISTED booking means the two reads (not atomic) disagree.
 // The weeks read stays part of the recovery: 3a's getAnuncioWeeksCore releases this branch's orphan slots (60272a791).
+// A FREE attempt matches by booking id AND intent (comp present ⇔ free asked, r4 §2.5); a paid one never settles on a free booking.
 export function classifyBookRecovery(attempt, weeksRes, marketingBody, nowMs) {
   const list = bookingsView(marketingBody, nowMs);
-  if (list && list.some((x) => x.week === attempt.week && x.status !== 'cancelled')) return { outcome: 'saved' };
+  const mine = attempt.free === true
+    ? (x) => x.id === attempt.booking_id && x.week === attempt.week && x.free === true
+    : (x) => x.week === attempt.week && x.free === false;
+  if (list && list.some((x) => mine(x) && x.status !== 'cancelled')) return { outcome: 'saved' };
   return { outcome: 'unknown' };
 }
 // After an UNKNOWN cancel: the booking LISTED as cancelled ⇒ saved; missing from the list or still reserved ⇒ UNKNOWN (Codex #93 F5)
@@ -145,6 +188,18 @@ export async function settleBook(attempt, send, rereadWeeks, rereadMarketing, no
   if (!ok200(g)) return { outcome: 'unknown' };
   return classifyBookRecovery(attempt, w, g.body, nowMs);
 }
+// The FREE book: an UNKNOWN answer (503 / lost ack / transport) is re-sent ONCE with the SAME id (the server replays it: r4 §2.5);
+// still unknown ⇒ the readback by id AND intent. A refusal is final (never re-sent); a failed readback stays unknown.
+export async function settleFreeBook(attempt, send, rereadWeeks, rereadMarketing, nowMs) {
+  for (let i = 0; i < 2; i += 1) {
+    const r = classifyBook(attempt, await send());
+    if (r.outcome !== 'unknown') return r;
+  }
+  let w, g;
+  try { [w, g] = await Promise.all([rereadWeeks(), rereadMarketing()]); } catch (_) { return { outcome: 'unknown' }; }
+  if (!ok200(g)) return { outcome: 'unknown' };
+  return classifyBookRecovery(attempt, w, g.body, nowMs);
+}
 export async function settleCancel(attempt, send, rereadMarketing, nowMs) {
   const first = classifyCancel(attempt, await send());
   if (first.outcome !== 'unknown') return first;
@@ -152,4 +207,65 @@ export async function settleCancel(attempt, send, rereadMarketing, nowMs) {
   try { g = await rereadMarketing(); } catch (_) { return { outcome: 'unknown' }; }
   if (!ok200(g)) return { outcome: 'unknown' };
   return classifyCancelRecovery(attempt, g.body, nowMs);
+}
+
+// ── the words the screens draw (MOCKUP-portal-marketing v5 frames 4 / 4b / 6 + the free-week mockup, owner-approved 12-12) ──────
+// Pure wording of server values; NBSP exactly where the mockups keep a phrase together (16b). A value that isn't well formed ⇒ null
+// (the screen draws nothing rather than a guess).
+const NB = ' ';
+const MON3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const WD3 = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const HN_MS = 6 * 3600000;
+// the week id's Monday (UTC midnight of that date) and its Sunday — null unless the id names a real Monday
+function weekDays(week) {
+  if (typeof week !== 'string' || !WEEK_RE.test(week)) return null;
+  const [y, m, d] = week.slice(1).split('-').map(Number);
+  const mon = new Date(Date.UTC(y, m - 1, d));
+  if (mon.getUTCFullYear() !== y || mon.getUTCMonth() !== m - 1 || mon.getUTCDate() !== d || mon.getUTCDay() !== 1) return null;
+  return { mon, sun: new Date(mon.getTime() + 6 * 86400000) };
+}
+// «Lun 21 – Dom 27 dic» · «Lun 28 dic – Dom 3 ene» (the builder's week rows, the confirm sheet's «Semana»)
+export function weekRange(week) {
+  const w = weekDays(week); if (!w) return null;
+  const same = w.mon.getUTCMonth() === w.sun.getUTCMonth();
+  const left = same ? `Lun${NB}${w.mon.getUTCDate()}` : `Lun${NB}${w.mon.getUTCDate()}${NB}${MON3[w.mon.getUTCMonth()]}`;
+  return `${left} – Dom${NB}${w.sun.getUTCDate()}${NB}${MON3[w.sun.getUTCMonth()]}`;
+}
+// the week's Monday with its month: «18 ene» (the approved cap string's {fecha}: «Podés reservar desde la semana del {fecha}, si sigue libre.»)
+export function weekStart(week) {
+  const w = weekDays(week); if (!w) return null;
+  return `${w.mon.getUTCDate()}${NB}${MON3[w.mon.getUTCMonth()]}`;
+}
+// «del 21 al 27 dic» · «del 28 dic al 3 ene» (the confirm title «Reservar la semana …», the toast «Semana … reservada»)
+export function weekSpan(week) {
+  const w = weekDays(week); if (!w) return null;
+  const same = w.mon.getUTCMonth() === w.sun.getUTCMonth();
+  const left = same ? `${w.mon.getUTCDate()}` : `${w.mon.getUTCDate()}${NB}${MON3[w.mon.getUTCMonth()]}`;
+  return `del ${left} al ${w.sun.getUTCDate()}${NB}${MON3[w.sun.getUTCMonth()]}`;
+}
+// the list's «Semana» cell (v5 home table): «21–27 dic» · «28 dic–3 ene»
+export function weekShort(week) {
+  const w = weekDays(week); if (!w) return null;
+  const same = w.mon.getUTCMonth() === w.sun.getUTCMonth();
+  return `${w.mon.getUTCDate()}${same ? '' : `${NB}${MON3[w.mon.getUTCMonth()]}`}–${w.sun.getUTCDate()}${NB}${MON3[w.sun.getUTCMonth()]}`;
+}
+// the cancel deadline's day only, Honduras time (v5 row menu «… sin costo hasta el dom 15 nov»)
+export function deadlineDate(ms) {
+  if (!isInt(ms, 0, 8.64e15)) return null;
+  const d = new Date(ms - HN_MS);
+  return `${WD3[d.getUTCDay()]}${NB}${d.getUTCDate()}${NB}${MON3[d.getUTCMonth()]}`;
+}
+// the server's cancel_until (ms) in Honduras time: «dom 20 dic a las 23:59»
+export function deadlineWord(ms) {
+  if (!isInt(ms, 0, 8.64e15)) return null;
+  const d = new Date(ms - HN_MS);
+  const hm = `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  return `${WD3[d.getUTCDay()]}${NB}${d.getUTCDate()}${NB}${MON3[d.getUTCMonth()]} a las${NB}${hm}`;
+}
+// the free week's quarter worded by its months, never «este trimestre» (the 8-week window can span two quarters): «octubre a diciembre»
+const QMONTHS = [['enero', 'marzo'], ['abril', 'junio'], ['julio', 'septiembre'], ['octubre', 'diciembre']];
+export function quarterMonths(q) {
+  if (typeof q !== 'string' || !QUARTER_RE.test(q)) return null;
+  const [a, z] = QMONTHS[Number(q.slice(-1)) - 1];
+  return `${a}${NB}a${NB}${z}`;
 }

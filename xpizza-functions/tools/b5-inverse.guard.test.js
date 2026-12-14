@@ -14,12 +14,15 @@ const B = require('./b5-module-inverse');
 const FN = path.join(__dirname, '..');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const disk = (f) => fs.readFileSync(path.join(FN, f), 'utf8');
+// asm20 (2e, advisor-approved): the layers that landed AFTER B5 in the assembly are peeled first (innermost), by name, as the other
+// by-name peel guards do: 3a merit's one index.js swap, and the Anuncio side's test/p2a-closures.js entries. Other files pass through.
+const newer = (f, src) => require('./anuncio-closures-inverse').unapplyAnuncioClosures(f, require('./merit-index-inverse').unapplyMeritIndex(f, src));
 const base = (f) => cp.execFileSync('git', ['show', `${B.BASE}:xpizza-functions/${f}`], { cwd: FN, encoding: 'utf8', maxBuffer: 1 << 28 });
 
 assert.ok(B.FILES.length >= 20 && B.HUNKS.length >= 50, `non-vacuity: the layer owns files and hunks (${B.FILES.length} / ${B.HUNKS.length})`);
 assert.deepStrictEqual([...new Set(B.HUNKS.map((h) => h.file))].sort(), [...B.FILES].sort(), '🔴 B5-INV-FILES: FILES is exactly the files the hunks own');
 for (const f of B.FILES) {
-  const d = disk(f); const b = base(f);
+  const d = newer(f, disk(f)); const b = base(f);
   assert.notStrictEqual(d, b, `non-vacuity: ${f} carries B5 edits`);
   const peeled = B.peelB5(f, d);
   assert.strictEqual(peeled, b, `🔴 B5-INV-BASE: ${f} minus the B5 hunks is not ${B.BASE}:${f} (regenerate: D4c-grill/b5-build/gen-b5-inverse.js)`);

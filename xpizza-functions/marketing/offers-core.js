@@ -266,7 +266,8 @@ async function getMarketingCore(deps, req) {
   if (a.fail) return a.fail;
   const cfg = await CFG.readMarketingConfig(db);
   const switches = CFG.switchesOf(cfg);   // ALWAYS stated; a failed / malformed config read states all three OFF
-  if (!switches.offers_enabled && !switches.anuncio_enabled) return reply(200, { ok: true, switches, offers: [], bookings: [] });
+  const anuncio_price_cents = CFG.anuncioPriceOf(cfg);   // ALWAYS stated: the weeks reply's price (one accessor), null when off — no extra read
+  if (!switches.offers_enabled && !switches.anuncio_enabled) return reply(200, { ok: true, switches, anuncio_price_cents, offers: [], bookings: [] });
   let node, booked;
   try {
     [node, booked] = await Promise.all([switches.offers_enabled ? val(db, brandPath(a.access.brandId)) : null,
@@ -276,7 +277,8 @@ async function getMarketingCore(deps, req) {
   // this branch's Anuncio bookings (≤ 12): the derived status, the price agreed, the deadline, the days not shown — no charge field exists
   const bookings = Object.entries(isObj(booked) ? booked : {})
     .filter(([id, b]) => AM.BOOKING_ID_RE.test(id) && isObj(b) && b.void !== true && AM.WEEK_RE.test(String(b.week)))   // a void (a released orphan's marker) is never listed
-    .map(([id, b]) => ({ id, week: b.week, status: AM.bookingStatus(b, t), price_cents: b.price_cents, cancel_deadline: b.cancel_deadline, hidden_days: AM.hiddenDays(b) }))
+    .map(([id, b]) => ({ id, week: b.week, status: AM.bookingStatus(b, t), price_cents: b.price_cents, cancel_deadline: b.cancel_deadline, hidden_days: AM.hiddenDays(b),
+      ...(b.comp && typeof b.comp === 'object' ? { comp: { kind: b.comp.kind, quarter: b.comp.quarter } } : {}) }))   // r4 §3: allowlisted, a free booking only
     .sort((x, y) => (x.week < y.week ? 1 : x.week > y.week ? -1 : 0));
   const all = isObj(node) && isObj(node.offers) ? node.offers : {};
   const live = isObj(node) && isObj(node.live) && isObj(node.live[rid]) ? node.live[rid] : {};
@@ -290,7 +292,7 @@ async function getMarketingCore(deps, req) {
       return { ...offerView(id, rec, t), ...(drift ? { live_drift: true } : {}) };
     })
     .sort((x, y) => (y.updated_at - x.updated_at) || (x.id < y.id ? -1 : 1));
-  return reply(200, { ok: true, switches, offers, bookings });
+  return reply(200, { ok: true, switches, anuncio_price_cents, offers, bookings });
 }
 
 // the shared head of every write: method, anchor rid, auth (marketing.edit), the switch → { ctx, access, body } | { fail }

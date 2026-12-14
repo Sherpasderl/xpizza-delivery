@@ -48,7 +48,7 @@
   },
   {
    "rule": "portal-marketing",
-   "file": "^xpizza-portal/(marketing(-builder|-detail|-logic|-focus)?|anuncio-logic)\\.js$|^xpizza-portal/marketing-harness\\.mjs$",
+   "file": "^xpizza-portal/(marketing(-builder|-detail|-logic|-focus|-anuncio)?|anuncio-logic)\\.js$|^xpizza-portal/(marketing-harness|test/anuncio-real-world)\\.mjs$",
    "exempt": "portal «Marketing» (Ofertas + the dark Anuncio, advisor 11-15): reads OFFER / booking records from 3a's marketing endpoints — `status` is an offer's or a booking's own state (or an HTTP status), `items` a 2×1 offer's dish keys — never a persisted order; marketing-harness.mjs is a test helper (the real cores at a pin)"
   },
   {
@@ -323,6 +323,7 @@
   "arrived-notify.js#makeMirrorUpdater>anon": "R8"
  },
  "serverCategories": {
+  "merit": "MERIT program (PLAN-merit-server-r0) — reads its OWN config / month-to-date facts / closed levels and the objectives it builds (their `status`), plus HTTP replies; never an order record (orders arrive only as stats_daily counts)",
   "intake": "order INTAKE writer / validator (createOrder, chargeOnlineOrder, quotes, pricing, classification, display number) — produces the persisted evidence (§1) the readers are asserted against; its outputs are covered as writers",
   "payment": "payment / refund / reconciliation LIFECYCLE writer (PixelPay charge / confirm / webhook / cancel, materialize, cancel, manual resolve, sweeps) — persisted F-PAYLIFE evidence, covered as writers (S5–S10)",
   "catalog": "catalog / identity / publish / exposure infrastructure — reads catalog items and versions, not persisted orders",
@@ -353,6 +354,12 @@
   "account-delete.js#deleteAccount": "infra",
   "account-delete.js#paymentUnresolved": "infra",
   "account-delete.js#rewardsHeld>anon": "infra",
+  "merit/http.js#handler>anon": "merit",
+  "merit/level-read.js#getMerchantLevelCore": "merit",
+  "merit/levels.js#reaches>anon": "merit",
+  "merit/levels.js#evaluate>anon": "merit",
+  "merit/levels.js#progress>anon": "merit",
+  "merit/nightly.js#runMeritNightly>anon": "merit",
   "alert-prune.js#alertOrderIds": "infra",
   "alert-prune.js#orderStillFlagged": "infra",
   "alert-prune.js#unresolvedMoney": "infra",
@@ -703,6 +710,7 @@
   "index.js#deleteTasksOnOrderTerminal": "dispatch",
   "index.js#earnRewardsOnCompletion": "rewards",
   "index.js#getPublicMenu": "intake",
+  "directory/directory.js#buildDirectory": "intake",
   "directory/directory.js#buildDirectory>anon": "intake",
   "directory/directory.js#handleDirectory": "intake",
   "directory/directory.js#identityFields": "intake",
@@ -1203,6 +1211,8 @@
   "xpizza-portal/pagos-logic.js#accessState": "portal PAGOS (U1; PLAN-portal-pagos r0, pinned at S10 FINAL 61f0e8c7b; dark behind PAGOS_LIVE) — reads the HTTP `status` of pagosAccess (S11) to classify access (200 / 403 no_access / 503); no persisted order",
   "xpizza-portal/pagos.js#frameWeek": "portal PAGOS (U1; PLAN-portal-pagos r0, pinned at S10 FINAL 61f0e8c7b; dark behind PAGOS_LIVE) — draws the week statement from pagos-logic's VIEW models: `total` is a view line's display text, never an order fact; no persisted order",
   "xpizza-portal/pagos.js#frameFactura": "portal PAGOS (U1; PLAN-portal-pagos r0, pinned at S10 FINAL 61f0e8c7b; dark behind PAGOS_LIVE) — draws the factura view from fiscalDocView's VIEW model (`total` = its display text); no persisted order",
+  "xpizza-portal/anuncio-statement-world.mjs#statementOf": "portal TEST world (anuncio-statement-world.mjs: 3a's REAL Anuncio ledger worlds from a pinned snapshot) — the real getStatementCore's HTTP `status` asserted as a premise, not production",
+  "xpizza-portal/anuncio-statement-world.mjs#callIn": "portal TEST world (anuncio-statement-world.mjs: 3a's REAL Anuncio ledger worlds from a pinned snapshot) — the real core's HTTP `status` handed to its fake response, not production",
   "xpizza-portal/pagos-s10-world.mjs#callIn": "portal TEST world (pagos-s10-world.mjs: 3a's S10 FINAL payouts worlds from a pinned snapshot) — the real core's HTTP `status` handed to its fake response, not production",
   "xpizza-portal/pagos-s10-world.mjs#open": "portal TEST world (pagos-s10-world.mjs: 3a's S10 FINAL payouts worlds from a pinned snapshot) — the real openDisputeCore's HTTP `status` asserted as a premise, not production",
   "xpizza-portal/pagos-s10-world.mjs#decide": "portal TEST world (pagos-s10-world.mjs: 3a's S10 FINAL payouts worlds from a pinned snapshot) — the real decideDisputeCore's HTTP `status` asserted as a premise, not production",
@@ -2842,15 +2852,10 @@
   "sdk_live_pending@xpizza-functions/payments/sdk/flow.js#goLiveInFlight": "SDK go-live bookkeeping (Codex r2 P1-A): a presence test \u2014 while the go-live's create-only paths are pending a cancel waits; never an amount or an identity"
  },
  "unreachableOnSurface": {
+  "xpizza-portal/anuncio-statement-world.mjs#statementOf": "portal TEST world (anuncio-statement-world.mjs) — the real getStatementCore's HTTP status checked as a test premise; reached only from its own anuncioStatement, never a page",
+  "xpizza-portal/test/anuncio-real-world.mjs#freeWorld": "portal TEST harness (anuncio-real-world.mjs) — 3a's REAL merit config writer's HTTP status checked as a test premise, not production",
   "xpizza-portal/real-backend.mjs#makeBackend": "portal TEST harness (real-backend.mjs) — the cells' backend factory, imported only by structure-s3 / structure-s4-ui tests; no shipped page loads it (its status read is the REAL core's answer handed to the fake transport)",
   "_doc": "P1-a (reviewed): a page function that NOTHING in its page scope references (no identifier, NS.member or inline HTML handler) cannot run on that surface — reachability is a FIXPOINT from top-level code, registered callbacks and inline HTML handlers, so a function referenced only by unreachable functions is unreachable too, so its order reads are not that surface's outputs. census.js marks them (over-approximating reachability); this list must EQUAL the marked set — a function that becomes referenced again makes its entry stale (RED: review its mapping); a new unreferenced one is RED until reviewed here.",
-  "xpizza-portal/anuncio-logic.js#weeksModel": "the portal «Anuncio» non-drawing half — DARK by design (advisor 11-14): no shipped page imports anuncio-logic.js until the Anuncio launch; exercised by anuncio-logic.test.mjs against 3a's real cores",
-  "xpizza-portal/anuncio-logic.js#bookingsView": "the portal «Anuncio» non-drawing half — DARK by design (advisor 11-14): no shipped page imports anuncio-logic.js until the Anuncio launch; exercised by anuncio-logic.test.mjs against 3a's real cores",
-  "xpizza-portal/anuncio-logic.js#classifyBook": "the portal «Anuncio» non-drawing half — DARK by design (advisor 11-14): no shipped page imports anuncio-logic.js until the Anuncio launch; exercised by anuncio-logic.test.mjs against 3a's real cores",
-  "xpizza-portal/anuncio-logic.js#classifyCancel": "the portal «Anuncio» non-drawing half — DARK by design (advisor 11-14): no shipped page imports anuncio-logic.js until the Anuncio launch; exercised by anuncio-logic.test.mjs against 3a's real cores",
-  "xpizza-portal/anuncio-logic.js#classifyBookRecovery": "the portal «Anuncio» non-drawing half — DARK by design (advisor 11-14): no shipped page imports anuncio-logic.js until the Anuncio launch; exercised by anuncio-logic.test.mjs against 3a's real cores",
-  "xpizza-portal/anuncio-logic.js#classifyCancelRecovery": "the portal «Anuncio» non-drawing half — DARK by design (advisor 11-14): no shipped page imports anuncio-logic.js until the Anuncio launch; exercised by anuncio-logic.test.mjs against 3a's real cores",
-  "xpizza-portal/anuncio-logic.js#ok200": "the portal «Anuncio» non-drawing half — DARK by design (advisor 11-14): no shipped page imports anuncio-logic.js until the Anuncio launch; exercised by anuncio-logic.test.mjs against 3a's real cores",
   "xpizza-portal/marketing-logic.js#appliesTo": "Ofertas «Aplica a:» list for a CATEGORY 2×1 (the server's frozen dish keys) — exercised by marketing-logic.test.mjs; no page row renders it yet (the detail shows «Cómo está armada» without the dish list)",
   "xpizza-portal/marketing-logic.js#bogo": "PARAMS_OK.bogo — reached by DYNAMIC dispatch PARAMS_OK[o.type] from recordShapeOk (classifyWrite, every Ofertas write), which the static reference walk cannot see",
   "la-musa-orders/account.js#renderConfirmCard": "legacy confirm card superseded by deliverCardHtml / renderS2RichSummary — it is referenced only in comments",

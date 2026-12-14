@@ -15,6 +15,7 @@ import { el, svg, button, topBlock, errBox, skeleton, OFFLINE } from './ops-dom.
 import * as ML from './marketing-logic.js';
 import { openBuilder, openEditor, openRepeater, closeBuilder, builderOpen } from './marketing-builder.js';
 import { mountDetail, unmountDetail, refreshDetail } from './marketing-detail.js';
+import { openAnuncio, closeAnuncio, openCancel, closeCancel, anuncioRows, anuncioSection, anuncioHero, anuncioDetail, anuncioOnFrom, anuncioPriceFrom } from './marketing-anuncio.js';
 
 // ── what v5 draws that this build does NOT (advisor 11-14) ─────────────────────────────────────────────────────────────────────
 export const SOURCE_GATE = Object.freeze([
@@ -30,6 +31,9 @@ export const SOURCE_GATE = Object.freeze([
   ['detail-results', 'the detail\'s headline, the three figures, the weekly chart, «Resultados», the per-branch sales, the «not yet» reorder line and the end sheet\'s «Lleva» row — the per-offer results read, 5f'],
   ['empty-results', 'the empty state\'s «acá vas a ver cuánto vendiste… cuántos pedidos trajo…» — it promises results the page cannot show until the per-offer results read lands, 5f'],
 ]);
+// the Anuncio's drawing (marketing-anuncio.js) mounts ONLY once 'anuncios' leaves SOURCE_GATE (advisor 12-12: built, unreachable until
+// the restaurant ledger + the Pagos statement land) — every Anuncio path below is behind this one flag
+export const ANUNCIO_DRAWN = !SOURCE_GATE.some(([id]) => id === 'anuncios');
 // what v5 draws that offers v1 does NOT have at all (owner 11-15) — v2 brings them on the payout ledger
 export const NOT_IN_V1 = Object.freeze([
   ['caps', 'every cap: the builder\'s and the editor\'s «Límites» row, the review line, «Pausada · tope», «Subir tope», the cap banners and the detail\'s Límites progress — a write never carries `caps`'],
@@ -37,7 +41,7 @@ export const NOT_IN_V1 = Object.freeze([
 ]);
 // states the server produces that v5 does not draw (advisor 11-14: render nothing until a frame is approved)
 export const NOT_DRAWN = Object.freeze([
-  ['switch-off', 'offers_enabled off: the nav is hidden; a direct visit draws the title + lede only'],
+  ['switch-off', 'offers_enabled off, and once drawn anuncio_enabled off too: the nav is hidden; a direct visit draws the title + lede only'],
   ['live-drift', 'an offer whose price-path mirror disagrees, marketing-logic driftOf — wired, not rendered; design delta commissioned'],
 ]);
 
@@ -75,7 +79,7 @@ const S = {
   gen: 0, uid: null, sel: null, navSel: null, host: null, body: null,
   status: 'idle', tab: 'home', branches: [], reads: null, offers: [], off: false,
   filter: { rid: 'all', estado: 'all' }, howOpen: false, menu: null,
-  detail: null, dhost: null, ohost: null,   // O3: the open offer's id; the detail's host; the list's row-move host
+  detail: null, dhost: null, ohost: null, adetail: null, aopen: null, ahost: null,   // the Anuncio: the open booking (detail); its row menu; the cancel sheet's host   // O3: the open offer's id; the detail's host; the list's row-move host
   loadSeq: 0, notice: null,   // r6.1: the newest list request wins; the UNKNOWN banner over the list
   wgen: 0,   // owner 11-17 / Codex #129 P1-2: the page's write generation (newWrite)
 };
@@ -108,7 +112,9 @@ async function readOne(rid) {
   try { res = await getMarketingRaw({ rid, token }); } catch (_) { return { kind: 'error' }; }
   if (!res || res.transport || res.status !== 200) return { kind: 'error' };
   const m = ML.readModel(res.body);
-  return m.kind === 'unreadable' ? { kind: 'error' } : m;
+  if (m.kind === 'unreadable') return { kind: 'error' };
+  m.rid = rid; m.body = res.body;   // the Anuncio list reads each branch's bookings from its own answer (marketing-anuncio.js anuncioRows)
+  return m;
 }
 
 // the background revalidation of the cached switch: after the session opens (never awaited by a paint)
@@ -123,7 +129,7 @@ async function revalidateSwitch() {
   if (!g.alive() || !bs.length) return;
   const r = await readOne(bs[0].rid);
   if (!g.alive() || r.kind === 'error') return;
-  const on = r.kind === 'ok';
+  const on = r.kind === 'ok' || (ANUNCIO_DRAWN && anuncioOnFrom([{ rid: bs[0].rid, body: r.body }]));   // Codex #844-1: either switch shows Marketing
   if (on !== swGet(S.uid, g.brandId)) { swSet(S.uid, g.brandId, on); requestNavRefresh(); }
 }
 
@@ -140,9 +146,9 @@ async function load() {
     const reads = await Promise.all(rids.map(readOne));
     if (!live()) return;
     if (reads.some((r) => r.kind === 'error') || !reads.length) { S.status = 'error'; S.reads = null; S.offers = []; render(); return; }   // never the old rows under it
-    S.off = reads.some((r) => r.kind === 'off');
-    swSet(S.uid, g.brandId, !S.off);
+    S.off = reads.some((r) => r.kind === 'off');   // the OFFERS switch
     S.reads = reads;
+    swSet(S.uid, g.brandId, pageOn());
     S.offers = S.off ? [] : ML.unionOffers(reads.map((r) => r.offers));
     S.status = 'ready';
     if (S.detail) { const o = S.offers.find((x) => x.id === S.detail); if (o) refreshDetail(o); else closeDetail(); }   // the page follows the fresh read
@@ -156,15 +162,16 @@ async function load() {
 // ── render ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 function render() {
   if (!S.body) return;
-  const empty = S.status === 'ready' && !S.off && S.offers.length === 0;
+  const empty = S.status === 'ready' && pageOn() && S.offers.length === 0 && !(ANUNCIO_DRAWN && adRows().length);
   const { top } = topBlock('Marketing', empty && S.tab === 'home' ? LEDE_EMPTY : LEDE, []);
   if (S.detail && S.status === 'ready' && !S.off) { S.body.replaceChildren(S.dhost); return; }   // O3: the detail replaces the list
+  if (ANUNCIO_DRAWN && S.adetail && S.status === 'ready' && pageOn()) { const x = adRows().find((r) => r.id === S.adetail); if (x) { S.body.replaceChildren(...anuncioDetail(adDetailCtx(x)), S.ahost); return; } S.adetail = null; }
   const out = [top];
   // the fallback (owner 11-15, v5b 1c): between the filters and «Ofertas» once the list is in; above whatever stands in for it before
-  if (S.notice && (S.status !== 'ready' || S.off || S.tab !== 'home' || empty)) out.push(noticeEl());
+  if (S.notice && (S.status !== 'ready' || !pageOn() || S.tab !== 'home' || empty)) out.push(noticeEl());
   if (S.status === 'loading') out.push(skeleton());
   else if (S.status === 'error') out.push(errBox(OFFLINE[0], OFFLINE[1], () => load()));
-  else if (S.status === 'ready' && !S.off) {
+  else if (S.status === 'ready' && pageOn()) {   // offers OFF with the Anuncio ON: the page is the Anuncio's (Codex #844-1)
     out.push(tabs());
     if (S.tab === 'create' && can('marketing.edit')) out.push(createTab());
     else if (empty) out.push(emptyState());
@@ -209,7 +216,7 @@ function homeTab() {
   const bar = el('div', 'mk5-bar');
   const filt = el('div', 'mk5-filt'); filt.setAttribute('role', 'group'); filt.setAttribute('aria-label', 'Filtros');
   if (S.branches.length > 1) {
-    const cur = S.filter.rid === 'all' ? null : S.branches.find((b) => b.rid === S.filter.rid);
+    const cur = filterRid() ? S.branches.find((b) => b.rid === S.filter.rid) : null;
     filt.append(pill('fbr', cur ? cur.name : 'Todas las sucursales',
       [{ value: 'all', word: 'Todas las sucursales', selected: !cur }, ...S.branches.map((b) => ({ value: b.rid, word: b.name, selected: !!cur && cur.rid === b.rid }))],
       (v) => { S.filter.rid = v; S.reads = null; S.notice = null; load(); }, { on: !!cur }));
@@ -219,10 +226,10 @@ function homeTab() {
     ML.ESTADOS.map((e) => ({ value: e, word: ESTADO_WORD[e], count: counts[e], selected: S.filter.estado === e })),
     (v) => { S.filter.estado = v; render(); }, { on: S.filter.estado !== 'all' }));
   bar.append(filt);
-  out.push(bar);
+  if (S.offers.length) out.push(bar);   // the filters are the offers' (D6: an Anuncio-only list draws none)
   if (S.notice) out.push(noticeEl());
-  const sect = el('div', 'mk5-sect'); sect.append(el('h2', null, 'Ofertas'));
-  out.push(sect, list(ML.byEstado(S.offers, S.filter.estado)));
+  if (S.offers.length) { const sect = el('div', 'mk5-sect'); sect.append(el('h2', null, 'Ofertas')); out.push(sect, list(ML.byEstado(S.offers, S.filter.estado))); }
+  if (ANUNCIO_DRAWN) { const a = anuncioSection(adListCtx()); if (a) out.push(a); if (S.ahost) out.push(S.ahost); }
   return out;
 }
 
@@ -297,6 +304,8 @@ function offerCards() {
 
 function createTab() {
   const v = el('div', 'mk5-v5');
+  if (ANUNCIO_DRAWN) v.append(anuncioHero(adHeroCtx()));   // v5 tpl-hero, above «Creá tu propia oferta»
+  if (S.off) return v;   // offers OFF: no offer cards, no «¿Cómo funcionan?» about them (the Anuncio's hero stands alone)
   v.append(offerCards());
   const how = button('mk5-how', '¿Cómo funcionan?', () => { S.howOpen = !S.howOpen; render(); });
   how.setAttribute('aria-expanded', S.howOpen ? 'true' : 'false');
@@ -317,9 +326,24 @@ function emptyState() {
   e.append(el('h2', null, 'Todavía no tenés campañas'));
   if (can('marketing.edit')) e.append(el('p', null, 'Empezá por acá:'));   // the results sentence before it: SOURCE_GATE empty-results
   v.append(e);
-  if (can('marketing.edit')) v.append(offerCards());
+  if (ANUNCIO_DRAWN) v.append(anuncioHero(adHeroCtx()));   // v5: the hero is cloned into the empty state too
+  if (can('marketing.edit') && !S.off) v.append(offerCards());
   return v;
 }
+
+// ── the Anuncio (marketing-anuncio.js; reached ONLY when ANUNCIO_DRAWN) ───────────────────────────────────────────────────────
+const filterRid = () => (S.filter.rid === 'all' ? null : S.filter.rid);   // the branch filter's rid, or null for «Todas» (ONE scope test)
+const adRows = () => (S.reads ? anuncioRows(S.reads.filter((r) => r.rid).map((r) => ({ rid: r.rid, body: r.body })), S.branches, clock.now()) : []);
+const adOn = () => !!S.reads && anuncioOnFrom(S.reads.filter((r) => r.rid).map((r) => ({ rid: r.rid, body: r.body })));   // the Anuncio switch (D6c)
+const adCtx = () => ({ ...builderCtx(), scopeRid: filterRid() });
+// the page is drawn when EITHER switch is on (Codex #844-1): the offers switch, or — once drawn — the Anuncio's own switch
+function pageOn() { return !S.off || (ANUNCIO_DRAWN && adOn()); }
+function adBook() { closeCancel(); openAnuncio(S.host, adCtx()); }
+function adCancel(x) { if (!S.ahost) return; const c = builderCtx(); openCancel(S.ahost, x, { token, toast, now: c.now, onWrite: c.onWrite, onDone: () => { S.adetail = null; S.aopen = null; S.reads = null; load(); } }); }   // Codex #844-4: the cached view goes first ⇒ loading, never the stale row
+const adListCtx = () => ({ rows: adRows(), on: adOn(), canEdit: can('marketing.edit'), openMenu: S.aopen,
+  onMenu: (id) => { S.aopen = id; S.menu = null; render(); }, onView: (x) => { S.adetail = x.id; S.aopen = null; render(); }, onCancel: adCancel, onBook: adBook });
+const adHeroCtx = () => ({ on: adOn(), priceCents: anuncioPriceFrom(S.reads ? S.reads.filter((r) => r.rid).map((r) => ({ rid: r.rid, body: r.body })) : []), brandName: S.brandName || '', canEdit: can('marketing.edit'), onBook: adBook });
+const adDetailCtx = (x) => ({ row: x, on: adOn(), canEdit: can('marketing.edit'), onBack: () => { S.adetail = null; render(); }, onBook: adBook, onCancel: adCancel });
 
 // ── the builder (marketing-builder.js, O2) ───────────────────────────────────────────────────────────────────────────────────
 function builderCtx() {
@@ -432,10 +456,10 @@ function openDetail(id) {
 }
 function closeDetail() { if (S.detail || S.ohost) unmountDetail(); S.detail = null; }
 
-document.addEventListener('click', (e) => {   // a click outside an open pill / Acciones menu closes it
-  if (!S.menu || !S.body || !S.body.isConnected) return;
+document.addEventListener('click', (e) => {   // a click outside an open pill / Acciones menu (an offer's or the Anuncio's: Codex #844-5) closes it
+  if ((!S.menu && !S.aopen) || !S.body || !S.body.isConnected) return;
   if (e.target && e.target.closest && e.target.closest('.mk5-kebab')) return;
-  S.menu = null; render();
+  S.menu = null; S.aopen = null; render();
 });
 
 registerView({
@@ -450,10 +474,10 @@ registerView({
     S.host = host;
     const wrap = el('div', 'mktv');
     S.body = el('div');
-    S.dhost = el('div', 'mk5d'); S.ohost = el('div');
+    S.dhost = el('div', 'mk5d'); S.ohost = el('div'); S.ahost = el('div');
     wrap.append(S.body);
     host.replaceChildren(wrap);
-    S.status = 'idle'; S.reads = null; S.offers = []; S.tab = 'home'; S.menu = null; S.howOpen = false; S.filter = { rid: 'all', estado: 'all' }; S.detail = null; S.notice = null;
+    S.status = 'idle'; S.reads = null; S.offers = []; S.tab = 'home'; S.menu = null; S.howOpen = false; S.filter = { rid: 'all', estado: 'all' }; S.detail = null; S.notice = null; S.adetail = null; S.aopen = null;
     render();
     load();
   },
@@ -461,9 +485,10 @@ registerView({
     S.gen += 1;
     dropConfirm();   // owner 11-17: leaving the page cancels the list's confirmations
     closeBuilder();
+    closeAnuncio(); closeCancel();
     closeDetail();
     if (S.body) S.body.replaceChildren();
-    S.host = null; S.body = null; S.dhost = null; S.ohost = null; S.reads = null; S.offers = []; S.menu = null;
+    S.host = null; S.body = null; S.dhost = null; S.ohost = null; S.ahost = null; S.reads = null; S.offers = []; S.menu = null; S.adetail = null; S.aopen = null;
   },
   canLeave: () => true,
 });
