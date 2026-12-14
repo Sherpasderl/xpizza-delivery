@@ -52,7 +52,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // BASE → 2560383bc (C-8 Part A, advisor 12-11): asm18 is main 9bfd34702; 5f's D-9 FINAL 2560383bc (server_now on the directory / menu
 // envelopes; its own review) is 9bfd34702 + D-9, and C-8 Part A is cut from it (merge 753f8f84e, then the slice): the lane pins its range
 // from that cut point — D-9 ships in the SAME release (advisor 12-11 (1)) — the same shape as the e6ba1065e re-pin above.
-const BASE = '2560383bc79a4675d84b134681380a9a75e48388';
+// BASE → 1402a9a81 (the arrival window, owner 12-13): asm19 is RELEASED as main 1402a9a81 (it carries C-8, C-4 and 3a G3's
+// payouts/dispute-core.js); the arrival-window lane is cut from it and pins its range from that cut point, the same shape as the 2560383bc re-pin above.
+const BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
 // CAPP_TIP → 150f49a75: the g6-12 cell recut (test-only, advisor 11-27), a capp commit after the launch stack's pin.
 // CAPP_TIP → 33453b67e: the asm15 capp union (2e, advisor 11-30): dead-API a095c2321 + paypend 7cf944522 + desk-edit 668a56dc0, all cut from
 // f6bdcab49, merged on the dead-API line (its first parent), so the lane line stays capp's own; asm15 then takes this union as one member.
@@ -82,7 +84,8 @@ const BASE = '2560383bc79a4675d84b134681380a9a75e48388';
 // CAPP_TIP history from capp C-4 (6afac62f1, asm19 merge 3): 96cf280f2, the UIScene-slice base (brand-guard FINAL 93b8d26f0 merged onto C-4
 // 19bbb9dbd). asm19 keeps C-8's pin (PLAN-asm19 r1 §2.3, Codex #805-1): a pin on the assembly line would pull G3's payouts/dispute-core.js into
 // the lane; C-4's only customer-app/ path is this guard file, which the «after CAPP_TIP» walk skips.
-const CAPP_TIP = '82599a2fd12fda545a1fb480cdceef6a6b9f1893';
+// CAPP_TIP → 4c01f8896: the weekend_only refusal + gate (advisor 12-14: the approved pickup-only mirror), a capp commit after the pin.
+const CAPP_TIP = '4c01f8896f691aec82884d134f46d227b50ac14c';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
@@ -347,16 +350,11 @@ test('the intake key: one builder in the app, no literal; each real-handler suit
 // reviewed, and an entry that no longer hits is stale and fails. The guard file's own pin conflicts are listed too, never exempt
 // (advisor 11-23 Q1: a hand-resolved guard is the weakest point). Git's CLEAN merges never hit, so they need no entry.
 const MERGE_ALLOW = {
-  // none above BASE 2560383bc (C-8 Part A re-pin, advisor 12-11; the «pruned to above BASE» precedent): the five entries — asm18 SDK-RIG-PIN
-  // fdc429d83 (capp-api-sdk.test.mjs, capp-guards.test.mjs), asm18 merge 4 eac232f7f (capp-guards.test.mjs), asm18 merge 3 8c14a753d
-  // (capp-api-sdk.test.mjs), C-9b union 4c1e57c21 (capp-guards.test.mjs) — all sit below the lane's cut point now (asm18 = main 9bfd34702, an
-  // ancestor of 2560383bc); their proofs stay in those commits' messages and main's history. The D-9 merge 753f8f84e is git-clean (no entry)
-  // UIScene-slice base (advisor 12-09): the guard's own pin conflict, resolved as ONE BASE (e6ba1065e on both sides) + both CAPP_TIP histories,
-  // the merge keeping parent 1's (C-4's) pin; no other customer-app/ path was decided by hand (git's clean merge)
-  '96cf280f2a0f0934260ea992750b4433436b1a0a customer-app/capp-guards.test.mjs': 'UIScene base union: the pin conflict (BASE equal; both CAPP_TIP histories; parent-1 pin kept, re-pinned after)',
-  // asm19 merge 3 (2e, PLAN-asm19 r1 §2.3, Codex #805-1/#806): C-4 6afac62f1 onto the assembly; the guard's own pin conflict, resolved as C-8's
-  // BASE + CAPP_TIP kept (no assembly re-pin), C-4's CAPP_TIP history as a comment, C-4's 96cf280f2 entry kept; no other customer-app/ path decided by hand
-  '7b94126e4e563407b24d3c7bf49d5ac644834d3b customer-app/capp-guards.test.mjs': 'asm19 merge 3: the pin conflict (C-8 pins kept; C-4 history + its 96cf280f2 entry kept)',
+  // none above BASE 1402a9a81 (arrival-window re-pin, owner 12-13; the «pruned to above BASE» precedent): the two entries — UIScene base union
+  // 96cf280f2 and asm19 merge 3 7b94126e4 (both capp-guards.test.mjs pin conflicts) — sit below the lane's cut point now (ancestors of main
+  // 1402a9a81); their proofs stay in those commits' messages and main's history. Earlier pruned entries, below:
+  // none above BASE 2560383bc (C-8 Part A re-pin, advisor 12-11): asm18 SDK-RIG-PIN fdc429d83, asm18 merge 4 eac232f7f, asm18 merge 3 8c14a753d,
+  // C-9b union 4c1e57c21 — below asm18 = main 9bfd34702. The D-9 merge 753f8f84e is git-clean (no entry)
   // none above BASE 7d63f41b3 (asm16 stack re-pin, advisor 12-01; the «pruned to above BASE» precedent): the seven entries — the asm15 capp union
   // ad2ebd5a2 / 33453b67e (capp-guards), V-10 merge-forward e0a4e55a7 (capp-guards), V-3 r2 merge-forward 7451c5d3b (capp-guards, capp-shell-ui.js,
   // capp.css, capp-s7a2.test.mjs) — all sit below the lane's cut point now; their proofs stay in those commits' messages and main's history
@@ -532,7 +530,7 @@ test('S2 SBS: the stand-in pay binding and the native-mode injection live ONLY i
   const P = createRequire(import.meta.url)('../platform/native/package-capp.js');
   const head = git('rev-parse', 'HEAD').trim();
   for (const target of P.TARGETS) {
-    const B = P.build({ sha: head, target, env: 'production', flags: P.FLAGS.filter((f) => (f !== 'cards' || P.CARDS_GATE) && (f !== 'accountDelete' || P.ACCOUNT_DELETE_GATE)) });   // cards / accountDelete: refused while their gates are closed (C-3 / C-1)
+    const B = P.build({ sha: head, target, env: 'production', flags: P.FLAGS.filter((f) => (f !== 'cards' || P.CARDS_GATE) && (f !== 'accountDelete' || P.ACCOUNT_DELETE_GATE) && (f !== 'promiseWindow' || P.PROMISE_GATE)) });   // cards / accountDelete / promiseWindow: refused while their gates are closed (C-3 / C-1 / the arrival window)
     const bad = [...B.files].filter(([, buf]) => { const s = Buffer.from(buf).toString('latin1'); return s.includes(MARK) || s.includes(HARNESS); }).map(([f]) => f);
     assert.deepEqual(bad, [], `🔴 SBS-2: the packaged ${target} bundle carries the stand-in / the harness: ${bad.join(', ')}`);
     const rt = {}; new Function('self', B.files.get('capp-runtime.js').toString('utf8'))(rt);
