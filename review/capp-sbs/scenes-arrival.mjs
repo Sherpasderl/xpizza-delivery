@@ -20,6 +20,8 @@ import { FIT, fit16b } from './scenes-owed2.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const AFX = JSON.parse(readFileSync(path.join(ROOT, 'customer-app/fixtures/arrival/arrival.json'), 'utf8'));
+// the member boot reads the book: the real profile writer's EMPTY book (fixtures/addr profile_empty) — no saved address, so the device pin flow
+const PROFILE = JSON.parse(readFileSync(path.join(ROOT, 'customer-app/fixtures/addr/addr.json'), 'utf8')).scenarios.profile_empty;
 const FN_REQ = createRequire(path.join(ROOT, 'xpizza-functions', 'x.js'));
 const MK = 'MOCKUP-capp-arrival-window.html', TOKEN = 'tok_sbsArrival01';
 const DAY = 86400000, MIN = 60000;
@@ -61,6 +63,7 @@ const pwExtra = (o) => (req, u) => {
   if (u.host.endsWith('cloudfunctions.net') && req.method === 'GET' && u.pathname.endsWith('/paymentStatus') && u.searchParams.get('t') === 'pt_sbsArrival') {
     return json({ state: 'paid', order_id: u.searchParams.get('order'), tracking_token: TOKEN, ...placedBody('pickup_asap', SHIFT) });
   }
+  if (u.host.endsWith('cloudfunctions.net') && req.method === 'GET' && u.pathname.endsWith('/getMyProfile')) return json(PROFILE.body, PROFILE.status);
   if (u.host.endsWith('firebaseio.com') && u.pathname === `/order_tracking/${TOKEN}.json`) {
     const t = o.track || { status: 'new', rec: AFX.tracking.delivery_placed.rec };
     const win = { ...t.rec }; for (const f of ['promised_window', 'promised_ready_window', 'display_window']) if (win[f]) win[f] = mv(win[f]);
@@ -74,8 +77,10 @@ const click = (sel) => ({ run: `(() => { const b = document.querySelector(${JSON
 const openStore = [homeReady, { run: `(document.querySelector('.hsec[aria-label="Todos los restaurantes"] .rcard[data-rid="x_pizza"]') || document.querySelector('.rlist .rcard[data-rid="x_pizza"]')).click()` },
   { until: 'document.querySelector(".sinfo, #top .info")', ms: 20000 }, { wait: 500 }];
 const addTwo = [{ run: `(() => { const b = [...document.querySelectorAll('.icards .qty-add-btn, .content .row .qty-add-btn')].filter((x) => !x.disabled).slice(0, 2); b.forEach((x) => x.click()); return b.length; })()` }, { wait: 400 }];
+// the pin confirmed + details, then the PRICE quote landed (scenes-fx's pinQuoted): the CTA itself waits on a tender, chosen per scene
+const pinQuoted = [...pinSet.filter((st) => !(st.until && st.until.includes('#cta'))), { until: '/Total\\s*L\\s*[1-9]/.test(document.querySelector(".flow").innerText)', ms: 15000 }, { wait: 400 }];
 const toCheckout = [...openStore, ...addTwo, { run: `document.getElementById('cart-bar').click()` }, { wait: 300 }, click('#layer [data-act="checkout"]'),
-  { until: 'document.querySelector(".flow")', ms: 15000 }, ...pinSet];
+  { until: 'document.querySelector(".flow")', ms: 15000 }, ...pinQuoted];
 const asapLanded = { until: `(() => { const s = document.querySelector('.opts .opt[data-val="asap"] .pw'); return s && !s.classList.contains('pw-wait'); })()`, ms: 15000 };
 const topOfFlow = { run: `(() => { const s = document.querySelector('.opts'); if (!s) throw new Error('no .opts'); s.scrollIntoView({ block: 'center' }); })()` };
 const cash = [click('[data-act="pay"][data-val="cash"]'), { wait: 300 }];
@@ -101,7 +106,7 @@ const mock = (n) => (theme) => (theme === 'dark' && !DARK_IDX[n] ? null : { file
   f.scrollIntoView(); const r = f.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height }; })()` });
 
 const sc = (name, width, o, steps, verify, n) => ({ name, width, height: width === 390 ? 844 : 780, seed: MEMBER_SEED(), geo: GEO, themes: ['light', 'dark'],
-  fixtures: { extra: chainExtra(memberExtra(), pwExtra(o)) }, steps, probe: PROBE, verify: V(verify), ...(width === 390 && n ? { mock: mock(n) } : {}),
+  fixtures: { extra: chainExtra(pwExtra(o), memberExtra({ favorites: 'read_empty' })) }, steps, probe: PROBE, verify: V(verify), ...(width === 390 && n ? { mock: mock(n) } : {}),
   injections: 'QUOTE/PLACEMENT/TRACKING: 2f real pure writers (fixtures/arrival @' + AFX.source_sha.slice(0, 9) + ') moved onto the pinned day · tracking shape PROVISIONAL', note: n ? `mockup frame ${n}${width === 390 ? '' : ' · 360: fit only'}` : 'fit / behaviour (no mockup frame)' });
 
 const f1 = (p) => { need(p.asap === 'Llega hoy 7:40 – 7:55 p.m.', `frame 1: «${p.asap}»`); need(p.asapB === '7:40 – 7:55 p.m.', `frame 1: the bold window «${p.asapB}»`); need(!p.note, 'frame 1: no note'); };

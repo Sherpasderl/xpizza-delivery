@@ -1090,7 +1090,9 @@
     function asapSub(del) {
       if (!PWO) return { cls: '', html: esc(etaTxt(del ? 'delivery' : 'pickup')) };
       const v = pwNow(); pwSoon();
-      if (v === undefined) return { cls: ' class="pw pw-wait"', html: '' };
+      // cold: the landed line's own structure, blank (a no-break space per line) — the same two line boxes, so the card never moves when
+      // the window lands (rule 7; a min-height guess measured 82 → 93 px in slot B 12-14)
+      if (v === undefined) return { cls: ' class="pw pw-wait" aria-hidden="true"', html: '&nbsp;<b>&nbsp;</b>' };
       const l = pwLines(v, 'checkout');
       return l.none ? { cls: ' class="pw"', html: esc(l.text) } : { cls: ' class="pw"', html: `${esc(l.lead)}<b>${esc(l.range)}</b>` };
     }

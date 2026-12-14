@@ -4949,6 +4949,9 @@ test('AWU-3 cold (advisor D): while the read is in flight the line is EMPTY at i
   const sp = asap(b);
   assert.ok(sp && sp.classList.contains('pw-wait'), '🔴 the reserved line');
   assert.equal(b.text(sp), '', '🔴 nothing shown while loading');
+  // rule 7 (slot B 12-14 measured 82 → 93 px with a min-height): the cold line has the landed line's OWN structure (lead line + the
+  // block <b>), blank, so its height equals the landed height in every font / theme / width
+  assert.ok(sp.querySelector('b') && sp.getAttribute('aria-hidden') === 'true', '🔴 the cold line mirrors the landed two-line structure (hidden from readers)');
   assert.ok(!/Hora por confirmar/.test(b.text('.screen')), '🔴 never the no-time copy while loading');
   release(); await settle();
   assert.equal(b.text(asap(b)), 'Llega hoy 7:40 – 7:55 p.m.', 'painted when it lands');
