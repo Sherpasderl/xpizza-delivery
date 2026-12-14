@@ -86,9 +86,14 @@ function A_win(body) { return { lo: body.display_window.lo, hi: body.display_win
 
 test('AW-4 a newer quotePromise wins: a superseded reply is never cached', async () => {
   let release; const gate = new Promise((r) => { release = r; });
-  const { api } = rig({ script: { quotePromise: [async () => { await gate; return Q('notime_prep'); }, Q('delivery_asap')] } });
+  const { api, srv } = rig({ script: { quotePromise: [async () => { await gate; return Q('notime_prep'); }, Q('delivery_asap')] } });
   const f = flowOf(), sig = await C.cartSig(f, CTX);
+  // the server scripts its replies by ARRIVAL order, and each read first awaits a real SHA-256 digest whose thread-pool completion order is
+  // not fixed: start the newer read only once the OLDER request is held at the server, or the newer one can take the gated reply and the
+  // cell stalls (the 12-14 «3 fails» = AW-4 cancelled + the rest; reproduced by delaying one digest). Newer-wins itself is the CALL-time seq
   const first = api.quotePromise(f, CTX);
+  for (let i = 0; i < 500 && srv.of('quotePromise').length < 1; i++) await new Promise((r) => setTimeout(r, 2));
+  assert.equal(srv.of('quotePromise').length, 1, 'premise: the older request is held at the server');
   const second = await api.quotePromise(f, CTX);
   release();
   assert.equal((await first).kind, 'superseded', '🔴 the older read is dropped');
