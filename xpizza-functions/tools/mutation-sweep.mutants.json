@@ -57030,5 +57030,50 @@
    "run",
    "test:driver-min-version"
   ]
+ },
+ {
+  "slice": "minver-central",
+  "id": "cm-shift",
+  "label": "Central: a stale-shift report hides the warning (drifts from the server gate)",
+  "file": "../xpizza-dispatch/dispatch-min-version.js",
+  "from": " && rec.build_code >= floor && rec.shift_id === shift;",
+  "to": " && rec.build_code >= floor;",
+  "kills_with": [
+   "🔴 CM-PARITY"
+  ],
+  "command": [
+   "node",
+   "../xpizza-dispatch/dispatch-min-version.test.mjs"
+  ]
+ },
+ {
+  "slice": "minver-central",
+  "id": "cm-picker",
+  "label": "Central: the picker row drops the «app desactualizada» chip",
+  "file": "../xpizza-dispatch/index.html",
+  "from": "              ${outdated ? `<span class=\"confirm-reason\">${OUTDATED_LABEL}</span>` : ''}\n",
+  "to": "",
+  "kills_with": [
+   "🔴 CM-HOST: the picker flags"
+  ],
+  "command": [
+   "node",
+   "../xpizza-dispatch/dispatch-min-version.test.mjs"
+  ]
+ },
+ {
+  "slice": "minver-central",
+  "id": "cm-roster",
+  "label": "Central: the roster meta line drops the warning",
+  "file": "../xpizza-dispatch/index.html",
+  "from": "  if (outdatedApp(minVersionFloor, driverBuilds[uid], d)) metaText = `${metaText} · ${OUTDATED_LABEL}`;",
+  "to": "  if (false) metaText = `${metaText} · ${OUTDATED_LABEL}`;",
+  "kills_with": [
+   "🔴 CM-HOST: the roster meta line"
+  ],
+  "command": [
+   "node",
+   "../xpizza-dispatch/dispatch-min-version.test.mjs"
+  ]
  }
 ]

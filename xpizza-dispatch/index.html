@@ -2457,6 +2457,7 @@ import { createEtaSnapshotStore } from './dispatch-eta-snapshot.js?v=1';
 import { deliveryRisk } from './dispatch-delivery-risk.js?v=1';
 import { assembleThread } from './dispatch-comms-thread.js?v=1';
 import { pauseBannerModel, pauseBannerHtml, heldTag, PAUSE_RECHECK_MS } from './dispatch-order-control.js?v=1';
+import { outdatedApp, OUTDATED_LABEL, minVersionAlertContent } from './dispatch-min-version.js?v=1';   // min-version gate: «app desactualizada» (manual placement is exempt; the owner chooses knowingly)
 import { parseSubmitted as intlParse } from './intl.js?v=1';   // comms grouping by identity digits (mirror of phone/intl.js)
 const etaSnapshots = createEtaSnapshotStore();   // session-scoped first-observed-ETA baselines
 
@@ -2530,6 +2531,7 @@ const firebaseConfig = {
 const mapsApiKey = "AIzaSyAuzSLAELV_MaK2xeXrNjS6_lhNXmD_Y0A";
 let currentUser = null;
 let allDrivers = {};
+let minVersionFloor = null, driverBuilds = {}, driverBuildsUnsub = null;   // min-version gate: driver_build is read ONLY while a valid floor is set
 // C1: uids of on-shift drivers the freshness monitor has flagged as GPS-dark past the alarm
 // threshold. Drives the red "sin señal GPS" sidebar row (renderDriverNode); the banner for these
 // is suppressed. Kept in sync from the dispatcher-alerts subscription.
@@ -2932,7 +2934,22 @@ setInterval(renderPauseBanner, PAUSE_RECHECK_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) renderPauseBanner(); });
 window.addEventListener('focus', renderPauseBanner);
 
+// PLAN-driver-min-version-gate r2 B — Central's warning inputs: the owner's floor, and (only while it is a valid floor) the drivers'
+// live-shift build reports. Rendering decides through dispatch-min-version.js (the server gate's rule).
+function subscribeMinVersion() {
+  const db = XPD.getDb();
+  draOnValue(draRef(db, 'config/driver_min_version'), (snap) => {
+    minVersionFloor = snap.val();
+    const valid = Number.isSafeInteger(minVersionFloor) && minVersionFloor > 0;
+    if (valid && !driverBuildsUnsub) {
+      driverBuildsUnsub = draOnValue(draRef(db, 'driver_build'), (s) => { driverBuilds = s.val() || {}; renderSidebar(); }, () => { driverBuilds = {}; renderSidebar(); });
+    } else if (!valid && driverBuildsUnsub) { driverBuildsUnsub(); driverBuildsUnsub = null; driverBuilds = {}; }
+    renderSidebar();
+  }, () => { minVersionFloor = null; renderSidebar(); });
+}
+
 function subscribeAll() {
+  subscribeMinVersion();
   XPD.subscribeToDrivers((drivers) => {
     markBoardEvent();                    // D4: board-liveness heartbeat — a real RTDB event landed
     allDrivers = drivers || {};
@@ -3150,6 +3167,8 @@ function alertContent(a) {
       // driver's own note (escaped). Content now lives in the shared pure builder (ONE copy, used by the mobile Torre too);
       // byte-identical to the previous inline assembly. Tested by dispatch-driver-problem.test.mjs.
       return driverProblemContent(a, { label: (id) => `Pedido ${label(id)}`, resolveDriverName: (x) => x.driver_name || allDrivers[x.driver_uid]?.name || 'Un repartidor', escapeHtml });
+    case 'driver_min_version_invalid':
+      return minVersionAlertContent(a, escapeHtml);   // the server gate's ONE keyed alert (automatic placement held)
     default: {
       // Fallback bucket (factura_* / unknown / no-type) — humanize, NEVER drop.
       const humanType = String(a.type || '').replace(/^(payment|factura)_/, '').replace(/_/g, ' ').trim();
@@ -4498,6 +4517,7 @@ function renderDriverNode(uid, d) {
   else if (hasOrders) metaText = `${ordersForDriver.length} activa${ordersForDriver.length > 1 ? 's' : ''}`;
   else if (d.status === 'available' || d.status === 'at_restaurant') metaText = 'Libre';
   else metaText = statusLabel;
+  if (outdatedApp(minVersionFloor, driverBuilds[uid], d)) metaText = `${metaText} · ${OUTDATED_LABEL}`;   // min-version gate: the automatic routes skip this driver
 
   // GPS liveness chip (.gps) — only meaningful on-shift.
   let gpsChip = '';
@@ -5794,7 +5814,8 @@ function openPicker(orderId, isReassign = false) {
         ? `${orderCount} pedido${orderCount === 1 ? '' : 's'}${full ? ' · lleno' : ''}`
         : 'sin pedidos';
       const distLabel = `${formatDistance(distBase)} a base, ${formatDistance(distCust)} a cliente`;
-      const ariaLabel = [driver.name || '—', statusLabel, loadLabel, distLabel, confirmReason]
+      const outdated = outdatedApp(minVersionFloor, driverBuilds[uid], driver);   // min-version gate: shown, never blocking (manual placement is exempt)
+      const ariaLabel = [driver.name || '—', statusLabel, loadLabel, distLabel, confirmReason, outdated ? OUTDATED_LABEL : '']
         .filter(Boolean).join(' · ');
       // F5 #6: mockup .prow grid (dot | name+stat chips | distances | keyboard number badge). The button tag,
       // data-*, escaped aria-label and confirm-reason are UNCHANGED (Slice-A a11y contract); only the inner
@@ -5811,6 +5832,7 @@ function openPicker(orderId, isReassign = false) {
               <span class="status-pill ${driver.status}">${statusEs[driver.status] || driver.status}${staleNote}</span>
               ${loadPill}
               ${confirmReason ? `<span class="confirm-reason">${escapeHtml(confirmReason)}</span>` : ''}
+              ${outdated ? `<span class="confirm-reason">${OUTDATED_LABEL}</span>` : ''}
             </span>
           </span>
           <span class="distances">
