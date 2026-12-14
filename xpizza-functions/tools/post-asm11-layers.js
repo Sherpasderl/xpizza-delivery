@@ -502,8 +502,8 @@ const INNER = Object.freeze([
   "layer": "min-version",
   "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B): autoAssign: the post-claim re-check (after the claim and the stack checks, before the finalize — the auto-accept-stacked finalize too)",
   "file": "index.js",
-  "now": "\n    if (await BG.refusedAfterClaim(db, chosen.driverId)) { console.warn(`autoAssign: ${orderId} — ${chosen.driverId} below the min build at the claim; rolled back`); await rollbackOrAlert(db, claim, orderId, 'autoAssign'); await db.ref('dispatcher_alerts').push({ type: 'no_drivers_available', order_id: orderId, customer_name: after.recipient_name || 'Cliente', total: after.total || null, created_at: ServerValue.TIMESTAMP }); return; }   // min-version gate (post-claim). attempts=1 = initial assignment. monitorAssignmentTimeout uses this\n",
-  "was": "\n    // attempts=1 = initial assignment. monitorAssignmentTimeout uses this\n"
+  "now": "\n    if (await BG.refusedAfterClaim(db, chosen.driverId)) { console.warn(`autoAssign: ${orderId} — ${chosen.driverId} below the min build at the claim; rolled back`); await rollbackOrAlert(db, claim, orderId, 'autoAssign'); await db.ref('dispatcher_alerts').push({ type: 'no_drivers_available', order_id: orderId, customer_name: after.recipient_name || 'Cliente', total: after.total || null, created_at: ServerValue.TIMESTAMP }); return; }   // min-version gate (post-claim)\n",
+  "was": "\n\n"
  },
  {
   "layer": "min-version",
