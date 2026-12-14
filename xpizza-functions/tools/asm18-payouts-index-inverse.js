@@ -9,6 +9,7 @@ const BLOCKS = Object.freeze([
  "// PAYOUTS S10 (PLAN-payouts-s10-FINAL): the disputes endpoints + the 10-min worker (payouts/dispute-functions.js; deploy AFTER the rules)\nconst DISPUTES = require('./payouts/dispute-functions').makeDisputeHandlers({ checkRateLimit }); const DISPUTE_OPTS = require('./payouts/dispute-functions').OPTS;\nexports.openDispute = onRequest(DISPUTE_OPTS, DISPUTES.openDispute);\nexports.disputePhotoStart = onRequest(DISPUTE_OPTS, DISPUTES.disputePhotoStart);\nexports.getDisputeMine = onRequest(DISPUTE_OPTS, DISPUTES.getDisputeMine);\nexports.decideDispute = onRequest(DISPUTE_OPTS, DISPUTES.decideDispute);\nexports.getDisputes = onRequest(DISPUTE_OPTS, DISPUTES.getDisputes);\nexports.getDisputeEvidence = onRequest(DISPUTE_OPTS, DISPUTES.getDisputeEvidence);\nexports.payoutDisputeWorker = require('./payouts/dispute-functions').payoutDisputeWorker;   // PAYOUTS S10: the disputes worker (repair, SLA, poster, photo sweep)\n"
 ]);
 function unapplyAsm18Payouts(file, src) {
+  src = require('./b5-module-inverse').peelB5(file, src);   // B5: the newest layer, peeled FIRST (tools/b5-inverse.guard.test.js)
   if (!FILES.includes(file)) return src;
   let out = src;
   for (const b of BLOCKS) {
