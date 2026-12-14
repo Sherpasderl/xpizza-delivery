@@ -61713,7 +61713,7 @@
   },
   {
    "id": "xpizza-portal/marketing-anuncio.js#anuncioDetail#status#0",
-   "line": 655,
+   "line": 679,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -61726,7 +61726,7 @@
   },
   {
    "id": "xpizza-portal/marketing-anuncio.js#anuncioDetail#status#1",
-   "line": 662,
+   "line": 686,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -61739,7 +61739,7 @@
   },
   {
    "id": "xpizza-portal/marketing-anuncio.js#anuncioDetail#status#2",
-   "line": 666,
+   "line": 690,
    "kind": "member",
    "facts": [
     "STATUS",
