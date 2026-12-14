@@ -9,6 +9,8 @@
 //   MV-BAD     floor present but malformed, or any gate read failing ⇒ NO automatic placement (every candidate dropped; the
 //              post-claim check refuses) + ONE keyed alert (set-if-absent, never repeated).
 //   MV-RECHECK refusedAfterClaim reads FRESH floor + report + current_shift_id: a floor raised / a new shift after selection ⇒ refused.
+//   MV-STALL   every gate read (and the alert write) is BOUNDED: a stall ⇒ fail-closed + the keyed alert, within the claim deadline.
+//   MV-RUN     a sweep run shares ONE gate scope: the first stall marks the floor unknown for the run (one stall, one alert).
 // Run: node driver-build-gate.test.js
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -136,6 +138,60 @@ const ALERT = 'dispatcher_alerts/driver_min_version_invalid';
     assert.equal(await BG.refusedAfterClaim(db, 'dA'), false, 'the re-report on the new shift ⇒ admitted');
   }
   ok('MV-RECHECK: the post-claim check reads FRESH floor / report / shift — a raised floor or a new shift after selection ⇒ refused');
+
+  // ── MV-STALL (Codex #864 P1-2, advisor 12-14): every gate read is BOUNDED. A stall = a failed read (ruling Q3) ⇒ fail-closed + the
+  //    keyed alert. refusedAfterClaim honours the caller's claim deadline (`end`); without one, its own GATE_MS (= POST_CLAIM_MS). ──
+  const HUNG = Symbol('hung');
+  const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(HUNG), ms))]);
+  const hangAt = (db, pred) => { const orig = db.ref; db.ref = (p) => (pred(p) ? { once: () => new Promise(() => {}), transaction: () => new Promise(() => {}) } : orig(p)); return () => { db.ref = orig; }; };
+  assert.strictEqual(BG.GATE_MS, require('./sequencing/writer').POST_CLAIM_MS, 'the gate bound IS the post-claim budget (one budget)');
+  {
+    const db = await world(5); const undo = hangAt(db, (p) => p === 'config/driver_min_version');
+    const t0 = Date.now();
+    const r = await within(BG.refusedAfterClaim(db, 'dA', Date.now() + 100), 1500);
+    assert.strictEqual(r, true, '🔴 MV-STALL-POST: a hanging floor read after the claim ⇒ refused within the claim deadline (never hangs, never admits)');
+    assert.ok(Date.now() - t0 < 600, `bounded by the caller's deadline (took ${Date.now() - t0} ms)`);
+    undo(); assert.strictEqual(((await db.ref(ALERT).once()).val() || {}).reason, 'unavailable', '🔴 MV-STALL-POST: the keyed alert (unavailable)');
+  }
+  {
+    const db = await world(5); const undo = hangAt(db, (p) => p === 'driver_build' || p.startsWith('driver_build/'));
+    const run = BG.runScope({ ms: 100 }); const el = cands();
+    const r = await within(BG.keepEligible(db, el, drivers, run), 1500);
+    assert.strictEqual(r, false, '🔴 MV-STALL-PRE: a hanging driver_build read before the claim ⇒ no automatic placement (bounded)');
+    assert.deepStrictEqual(el, []); undo();
+  }
+  {
+    const db = await world('5');   // malformed ⇒ alert; the alert WRITE hangs ⇒ still bounded by the claim deadline
+    const undo = hangAt(db, (p) => p === ALERT);
+    const t0 = Date.now();
+    assert.strictEqual(await within(BG.refusedAfterClaim(db, 'dA', Date.now() + 100), 1500), true, '🔴 MV-STALL-ALERT: a hanging alert write never holds the claim past its deadline');
+    assert.ok(Date.now() - t0 < 600); undo();
+  }
+  {
+    const db = await world(5); const undo = hangAt(db, (p) => p.startsWith('driver_build/'));
+    const t0 = Date.now();
+    assert.strictEqual(await within(BG.refusedAfterClaim(db, 'dA', Date.now() + 100), 1500), true, '🔴 MV-STALL-REPORT: a hanging report read after the claim ⇒ refused within the claim deadline');
+    assert.ok(Date.now() - t0 < 600); undo();
+  }
+  ok('MV-STALL: every gate read (and the alert write) is bounded — a stall after the claim ⇒ refused within the claim deadline + the keyed alert; before the claim ⇒ no placement');
+
+  // ── MV-RUN (advisor 12-14 (b)): a sweep RUN shares one gate scope — the FIRST stall marks the floor «unknown» for the rest of the
+  //    run (fail-closed: no automatic placement, ONE alert, no more waiting); the next run reads it fresh ──
+  {
+    const db = await world(5); const undo = hangAt(db, (p) => p === 'config/driver_min_version');
+    const run = BG.runScope({ ms: 150 }); const t0 = Date.now(); const txns0 = db.txns;
+    for (let i = 0; i < 6; i++) { const el = cands(); assert.strictEqual(await within(BG.keepEligible(db, el, drivers, run), 1500), false, `🔴 MV-RUN: order ${i} ⇒ no placement`); }
+    assert.strictEqual(await within(BG.refusedAfterClaim(db, 'dA', Date.now() + 3000, run), 1500), true, '🔴 MV-RUN: the post-claim check in the same run ⇒ refused at once');
+    const took = Date.now() - t0;
+    assert.ok(took < 400, `🔴 MV-RUN: 6 orders + a post-claim check cost ONE stall (≈150 ms), not 7 (took ${took} ms)`);
+    assert.strictEqual(run.unknown, true, 'the run scope is marked unknown');
+    undo();
+    assert.ok(db.txns - txns0 <= 1, `🔴 MV-RUN: ONE alert attempt for the whole run (got ${db.txns - txns0})`);
+    const fresh = BG.runScope({ ms: 150 }); const el = cands();
+    assert.strictEqual(await BG.keepEligible(db, el, drivers, fresh), true, 'the NEXT run reads the floor fresh');
+    assert.deepStrictEqual(el.map((c) => c.driverId), ['dA']);
+  }
+  ok('MV-RUN: one gate scope per sweep run — the first stall marks the floor unknown for the run (no placement, one alert, one stall of added time); the next run reads fresh');
 
   console.log(`driver-build-gate: OK (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });

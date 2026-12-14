@@ -6204,7 +6204,7 @@ async function pickEligibleDriver(db, excludeDriverIds, hubLat, hubLng, opts) {
   // stacked-seq r5 T5(i): ONLY with {stackFilter} (autoAssign / sweep, flag ON) — a 1-order driver stays a candidate iff the pair is
   // cross-hub (D7: today's rule) or same-hub AND the cheap gate passes. Without the option (flag OFF, timeout) nothing changes.
   if (opts && opts.stackFilter) eligible.splice(0, eligible.length, ...(await SEQ.filterEligible(db, tasks, eligible, activeOrdersByDriver, opts.stackFilter.newOid)));
-  if (!(await BG.keepEligible(db, eligible, drivers))) return null;   // min-version gate: floor absent ⇒ eligible.length === 0 as before; set ⇒ below-floor / unreported dropped; bad ⇒ none + one alert
+  if (!(await BG.keepEligible(db, eligible, drivers, opts && opts.gateRun))) return null;   // min-version gate (ONE floor read per call, bounded): absent ⇒ eligible.length === 0 as before; set ⇒ below-floor / unreported dropped; bad / stalled ⇒ none + one alert
   eligible.sort((a, b) => {
     if (a.orderCount !== b.orderCount) return a.orderCount - b.orderCount;
     if (a.statusPriority !== b.statusPriority) return a.statusPriority - b.statusPriority;
@@ -6558,14 +6558,14 @@ exports.autoAssignOnOrderCreate = onValueWritten(
     // — under ONE 3 s deadline started HERE, right after the claim; held / changed / confirm false / a throw / the deadline each roll
     // back through rollbackOrAlert (retry + assignment_strand alert); confirm false also raises the existing no-taker alert.
     if (seq) {
-      const v = await SEQ.sequencedPostClaim({ budget: SEQ.claimBudget(seq), hold: () => merchantHooks.holdAfterClaim(db, orderId, (o) => !AUTO_ASSIGNABLE_STATUSES.has(o.status)), rollback: () => rollbackOrAlert(db, claim, orderId, 'autoAssign'), db, uid: chosen.driverId, newOid: orderId, decision: seq.decision, reassert: reassertAssignable, isAssignable: (o) => AUTO_ASSIGNABLE_STATUSES.has(o.status), isHeld: (o) => merchantHooks.heldByReject(o) });
+      const v = await SEQ.sequencedPostClaim({ budget: SEQ.claimBudget(seq), hold: () => merchantHooks.holdAfterClaim(db, orderId, (o) => !AUTO_ASSIGNABLE_STATUSES.has(o.status)), rollback: () => rollbackOrAlert(db, claim, orderId, 'autoAssign'), gate: (end) => BG.refusedAfterClaim(db, chosen.driverId, end), db, uid: chosen.driverId, newOid: orderId, decision: seq.decision, reassert: reassertAssignable, isAssignable: (o) => AUTO_ASSIGNABLE_STATUSES.has(o.status), isHeld: (o) => merchantHooks.heldByReject(o) });
       if (v === 'refused') await db.ref('dispatcher_alerts').push({ type: 'no_drivers_available', order_id: orderId, customer_name: after.recipient_name || 'Cliente', total: after.total || null, created_at: ServerValue.TIMESTAMP });
       if (v !== 'ok') { console.log(`autoAssign: ${orderId} stack post-claim check → ${v}, rolled back`); return; }
     }
-    if (await BG.refusedAfterClaim(db, chosen.driverId)) { console.warn(`autoAssign: ${orderId} — ${chosen.driverId} below the min build at the claim; rolled back`); await rollbackOrAlert(db, claim, orderId, 'autoAssign'); await db.ref('dispatcher_alerts').push({ type: 'no_drivers_available', order_id: orderId, customer_name: after.recipient_name || 'Cliente', total: after.total || null, created_at: ServerValue.TIMESTAMP }); return; }   // min-version gate (post-claim)
+
     // attempts=1 = initial assignment. monitorAssignmentTimeout uses this
     // for its 2-strikes rule (only relevant for non-stacked).
-    if (!seq && await merchantHooks.holdAfterClaim(db, orderId, (o) => !AUTO_ASSIGNABLE_STATUSES.has(o.status))) { console.log(`autoAssign: ${orderId} held or gone after the claim, rolling back`); await claim.rollback(); return; } const updates = buildAssignmentUpdates(orderId, chosen.driverId, 1, true, isStacked);   // h1 A-R1
+    if (!seq && await merchantHooks.holdAfterClaim(db, orderId, (o) => !AUTO_ASSIGNABLE_STATUSES.has(o.status))) { console.log(`autoAssign: ${orderId} held or gone after the claim, rolling back`); await claim.rollback(); return; } if (!seq && await BG.refusedAfterClaim(db, chosen.driverId)) { console.warn(`autoAssign: ${orderId} — ${chosen.driverId} below the min build at the claim; rolled back`); await rollbackOrAlert(db, claim, orderId, 'autoAssign'); await db.ref('dispatcher_alerts').push({ type: 'no_drivers_available', order_id: orderId, customer_name: after.recipient_name || 'Cliente', total: after.total || null, created_at: ServerValue.TIMESTAMP }); return; } const updates = buildAssignmentUpdates(orderId, chosen.driverId, 1, true, isStacked);   // h1 A-R1
     if (seq) Object.assign(updates, stackCopies(seq.decision, chosen.driverId));   // stacked-seq r5: the copies ride in the ONE finalize update()
     try {
       await svcWriteOrFallback(db, svcDb, (h) => h.ref().update(updates), { site: 'autoAssign.finalize', target: chosen.driverId });   // S1a §3
@@ -6750,7 +6750,7 @@ exports.monitorAssignmentTimeout = onValueWritten(
       console.log(`timeout-monitor: ${orderId} delivery no longer on ${driverId} (now ${claim.current}); backing off reassign`);
       return;
     }
-    if (await BG.refusedAfterClaim(db, nextDriver.driverId)) { console.warn(`timeout-monitor: ${orderId} — ${nextDriver.driverId} below the min build at the reassign claim; releasing to SIN ASIGNAR`); await releaseAndAlert(db, orderId, nextDriver.driverId); return; } const hold = await merchantHooks.holdAfterClaim(db, orderId, (o) => o.status === 'cancelled'); if (hold === 'gone') { await claim.rollback(); return; } if (hold === 'held') { if (await merchantHooks.releaseHeld(db, orderId, nextDriver.driverId)) await db.ref('dispatcher_alerts').push({ type: 'no_response_takeover', order_id: orderId, customer_name: orderForTimeout.recipient_name || 'Cliente', total: orderForTimeout.total || null, attempts, created_at: ServerValue.TIMESTAMP }); return; } const reassignUpdates = buildAssignmentUpdates(orderId, nextDriver.driverId, attempts + 1, true);   // h1 A-R1
+    const hold = await merchantHooks.holdAfterClaim(db, orderId, (o) => o.status === 'cancelled'); if (hold === 'gone') { await claim.rollback(); return; } if (hold === 'held') { if (await merchantHooks.releaseHeld(db, orderId, nextDriver.driverId)) await db.ref('dispatcher_alerts').push({ type: 'no_response_takeover', order_id: orderId, customer_name: orderForTimeout.recipient_name || 'Cliente', total: orderForTimeout.total || null, attempts, created_at: ServerValue.TIMESTAMP }); return; } if (await BG.refusedAfterClaim(db, nextDriver.driverId)) { console.warn(`timeout-monitor: ${orderId} — ${nextDriver.driverId} below the min build at the reassign claim; releasing to SIN ASIGNAR`); await releaseAndAlert(db, orderId, nextDriver.driverId); return; } const reassignUpdates = buildAssignmentUpdates(orderId, nextDriver.driverId, attempts + 1, true);   // h1 A-R1
     try {
       await svcWriteOrFallback(db, svcDb, (h) => h.ref().update(reassignUpdates), { site: 'timeout.finalize', target: nextDriver.driverId });   // S1a §3
       // The new assigned_driver_id write will trigger another monitorAssignmentTimeout
@@ -6795,7 +6795,7 @@ exports.sweepPendingOrders = onSchedule(
     const db = getDatabase();
     const svcDb = await pickHandle(db);   // S1a §3 — ownership-creating writes are rules-bound
     const now = Date.now();
-    const seqStart = now; let seqPlans = 0; let seqOn = null;   // stacked-seq r5 T5: ≤ 2 plans per tick, only while < 60 s of 120 elapsed
+    const seqStart = now; let seqPlans = 0; let seqOn = null; const gateRun = BG.runScope();   // min-version: ONE gate scope per sweep run (a stall fails the rest of THIS run closed, once) · stacked-seq r5 T5: ≤ 2 plans per tick, only while < 60 s of 120 elapsed
     // Read config + all data up front. The HEAL pass runs EVERY tick regardless of the flags (H1) — the
     // delivery CAS-claim is on the LIVE autoAssign/timeout paths, so a strand there must self-heal even
     // while the pending-re-offer behaviour is OFF. Only the OFFER pass is gated.
@@ -6924,7 +6924,7 @@ exports.sweepPendingOrders = onSchedule(
       if (sweepHub.unresolved) { if (sweepHub.unresolved === 'no_hub') await alertHubUnresolved(db, orderId, order, 'sweepPending'); continue; }
       const { hubLat, hubLng } = sweepHub;
       if (seqOn === null) seqOn = await SEQ.readSeqFlag(db);   // stacked-seq r5 T5: read ONCE per invocation, only when an order is swept
-      const chosen = await pickEligibleDriver(db, [], hubLat, hubLng, seqOn ? { stackFilter: { newOid: orderId } } : undefined);
+      const chosen = await pickEligibleDriver(db, [], hubLat, hubLng, { ...(seqOn ? { stackFilter: { newOid: orderId } } : {}), gateRun });
       if (!chosen) { waiting++; continue; }   // no taker this cycle — leave pending, keep waiting (no throttle bump)
       // stacked-seq r5 T5(ii): plan a same-hub pair BEFORE the claim; cross-hub → today (D7); a same-hub refusal / deadline / no
       // plan budget left → single (waiting++, no claim)
@@ -6974,17 +6974,17 @@ exports.sweepPendingOrders = onSchedule(
         // tasks to 'assigned' + fire a spurious driver push for an order that stays cancelled. This closes the
         // window down to the irreducible read→update gap (a few ms), documented as an accepted residual.
         const pickupClean = !!pickupNow && !pickupNow.assigned_driver_id && pickupNow.status !== 'cancelled';
-        if (!recheck.ok || parkedNow || !stillOurs || !stillSweepable || !pickupClean || await pcb(BG.refusedAfterClaim(db, chosen.driverId))) {   // + min-version gate (post-claim)
+        if (!recheck.ok || parkedNow || !stillOurs || !stillSweepable || !pickupClean) {
           await claim.rollback();   // back to SIN ASIGNAR, no throttle bump
           continue;
         }
         // stacked-seq r5 T5(iii): a sequenced placement re-checks under the SAME deadline (a throw / expiry → the catch below →
         // rollbackOrAlert); changed or confirm false → roll back, skip
         if (seq) {
-          const pc = await SEQ.postClaimSeq({ db, uid: chosen.driverId, newOid: orderId, decision: seq.decision, reassert: reassertAssignable, sweep: true, isAssignable: (o) => AUTO_ASSIGNABLE_STATUSES.has(o.status), isHeld: (o) => merchantHooks.heldByReject(o), end: pcb.end });
-          if (pc.changed || !pc.ok) { await claim.rollback(); continue; }
+          const pc = await SEQ.postClaimSeq({ db, uid: chosen.driverId, newOid: orderId, decision: seq.decision, reassert: reassertAssignable, sweep: true, isAssignable: (o) => AUTO_ASSIGNABLE_STATUSES.has(o.status), isHeld: (o) => merchantHooks.heldByReject(o), gate: (end) => BG.refusedAfterClaim(db, chosen.driverId, end, gateRun), end: pcb.end });
+          if (pc.changed || !pc.ok) { await claim.rollback(); if (pc.gate) await db.ref('dispatcher_alerts').push({ type: 'no_drivers_available', order_id: orderId, customer_name: orderNow.recipient_name || 'Cliente', total: orderNow.total || null, created_at: ServerValue.TIMESTAMP }); continue; }
         }
-
+        if (!seq && await BG.refusedAfterClaim(db, chosen.driverId, null, gateRun)) { console.warn(`sweepPending: ${orderId} — ${chosen.driverId} below the min build at the claim; rolled back`); await claim.rollback(); await db.ref('dispatcher_alerts').push({ type: 'no_drivers_available', order_id: orderId, customer_name: orderNow.recipient_name || 'Cliente', total: orderNow.total || null, created_at: ServerValue.TIMESTAMP }); continue; }   // min-version gate (post-claim, LAST)
         // Finalize as a NORMAL new offer: attempts=1 → fresh 60s deadline + slide-to-accept, re-arms the
         // timer. Same-hub force-accept (S3a): mirror autoAssign — if the chosen driver already ACCEPTED a
         // SAME-HUB order, force-accept (no swipe); a cross-hub 2nd order stays 'assigned'.

@@ -493,31 +493,59 @@ const INNER = Object.freeze([
  },
  {
   "layer": "min-version",
-  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B): pickEligibleDriver: the candidate filter (every automatic route ranks here)",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B + Codex #864): pickEligibleDriver: the candidate filter — ONE bounded floor read per call; the sweep run scope rides in opts",
   "file": "index.js",
-  "now": "\n  if (!(await BG.keepEligible(db, eligible, drivers))) return null;   // min-version gate: floor absent ⇒ eligible.length === 0 as before; set ⇒ below-floor / unreported dropped; bad ⇒ none + one alert\n",
+  "now": "\n  if (!(await BG.keepEligible(db, eligible, drivers, opts && opts.gateRun))) return null;   // min-version gate (ONE floor read per call, bounded): absent ⇒ eligible.length === 0 as before; set ⇒ below-floor / unreported dropped; bad / stalled ⇒ none + one alert\n",
   "was": "\n  if (eligible.length === 0) return null;\n"
  },
  {
   "layer": "min-version",
-  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B): autoAssign: the post-claim re-check (after the claim and the stack checks, before the finalize — the auto-accept-stacked finalize too)",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B + Codex #864): autoAssign SEQUENCED: the gate is the LAST check inside the shared post-claim step (same deadline, same rollbackOrAlert; refused ⇒ the no-taker alert)",
   "file": "index.js",
-  "now": "\n    if (await BG.refusedAfterClaim(db, chosen.driverId)) { console.warn(`autoAssign: ${orderId} — ${chosen.driverId} below the min build at the claim; rolled back`); await rollbackOrAlert(db, claim, orderId, 'autoAssign'); await db.ref('dispatcher_alerts').push({ type: 'no_drivers_available', order_id: orderId, customer_name: after.recipient_name || 'Cliente', total: after.total || null, created_at: ServerValue.TIMESTAMP }); return; }   // min-version gate (post-claim)\n",
-  "was": "\n\n"
+  "now": "\n      const v = await SEQ.sequencedPostClaim({ budget: SEQ.claimBudget(seq), hold: () => merchantHooks.holdAfterClaim(db, orderId, (o) => !AUTO_ASSIGNABLE_STATUSES.has(o.status)), rollback: () => rollbackOrAlert(db, claim, orderId, 'autoAssign'), gate: (end) => BG.refusedAfterClaim(db, chosen.driverId, end), db, uid: chosen.driverId, newOid: orderId, decision: seq.decision, reassert: reassertAssignable, isAssignable: (o) => AUTO_ASSIGNABLE_STATUSES.has(o.status), isHeld: (o) => merchantHooks.heldByReject(o) });\n",
+  "was": "\n      const v = await SEQ.sequencedPostClaim({ budget: SEQ.claimBudget(seq), hold: () => merchantHooks.holdAfterClaim(db, orderId, (o) => !AUTO_ASSIGNABLE_STATUSES.has(o.status)), rollback: () => rollbackOrAlert(db, claim, orderId, 'autoAssign'), db, uid: chosen.driverId, newOid: orderId, decision: seq.decision, reassert: reassertAssignable, isAssignable: (o) => AUTO_ASSIGNABLE_STATUSES.has(o.status), isHeld: (o) => merchantHooks.heldByReject(o) });\n"
  },
  {
   "layer": "min-version",
-  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B): timeout reassign: the post-claim re-check (release, never restore the expired owner — as the ineligible-at-finalize path)",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B + Codex #864): autoAssign NOT sequenced: the gate runs LAST, after the hold check, right before the finalize (its own bounded GATE_MS); refusal ⇒ rollbackOrAlert + no_drivers_available",
   "file": "index.js",
-  "now": "\n    if (await BG.refusedAfterClaim(db, nextDriver.driverId)) { console.warn(`timeout-monitor: ${orderId} — ${nextDriver.driverId} below the min build at the reassign claim; releasing to SIN ASIGNAR`); await releaseAndAlert(db, orderId, nextDriver.driverId); return; } const hold = await merchantHooks.holdAfterClaim(db, orderId, (o) => o.status === 'cancelled'); if (hold === 'gone') { await claim.rollback(); return; } if (hold === 'held') { if (await merchantHooks.releaseHeld(db, orderId, nextDriver.driverId)) await db.ref('dispatcher_alerts').push({ type: 'no_response_takeover', order_id: orderId, customer_name: orderForTimeout.recipient_name || 'Cliente', total: orderForTimeout.total || null, attempts, created_at: ServerValue.TIMESTAMP }); return; } const reassignUpdates = buildAssignmentUpdates(orderId, nextDriver.driverId, attempts + 1, true);   // h1 A-R1\n",
+  "now": "\n    if (!seq && await merchantHooks.holdAfterClaim(db, orderId, (o) => !AUTO_ASSIGNABLE_STATUSES.has(o.status))) { console.log(`autoAssign: ${orderId} held or gone after the claim, rolling back`); await claim.rollback(); return; } if (!seq && await BG.refusedAfterClaim(db, chosen.driverId)) { console.warn(`autoAssign: ${orderId} — ${chosen.driverId} below the min build at the claim; rolled back`); await rollbackOrAlert(db, claim, orderId, 'autoAssign'); await db.ref('dispatcher_alerts').push({ type: 'no_drivers_available', order_id: orderId, customer_name: after.recipient_name || 'Cliente', total: after.total || null, created_at: ServerValue.TIMESTAMP }); return; } const updates = buildAssignmentUpdates(orderId, chosen.driverId, 1, true, isStacked);   // h1 A-R1\n",
+  "was": "\n    if (!seq && await merchantHooks.holdAfterClaim(db, orderId, (o) => !AUTO_ASSIGNABLE_STATUSES.has(o.status))) { console.log(`autoAssign: ${orderId} held or gone after the claim, rolling back`); await claim.rollback(); return; } const updates = buildAssignmentUpdates(orderId, chosen.driverId, 1, true, isStacked);   // h1 A-R1\n"
+ },
+ {
+  "layer": "min-version",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B + Codex #864): timeout reassign: the gate runs LAST, after the hold checks (release, never restore the expired owner — as the ineligible-at-finalize path)",
+  "file": "index.js",
+  "now": "\n    const hold = await merchantHooks.holdAfterClaim(db, orderId, (o) => o.status === 'cancelled'); if (hold === 'gone') { await claim.rollback(); return; } if (hold === 'held') { if (await merchantHooks.releaseHeld(db, orderId, nextDriver.driverId)) await db.ref('dispatcher_alerts').push({ type: 'no_response_takeover', order_id: orderId, customer_name: orderForTimeout.recipient_name || 'Cliente', total: orderForTimeout.total || null, attempts, created_at: ServerValue.TIMESTAMP }); return; } if (await BG.refusedAfterClaim(db, nextDriver.driverId)) { console.warn(`timeout-monitor: ${orderId} — ${nextDriver.driverId} below the min build at the reassign claim; releasing to SIN ASIGNAR`); await releaseAndAlert(db, orderId, nextDriver.driverId); return; } const reassignUpdates = buildAssignmentUpdates(orderId, nextDriver.driverId, attempts + 1, true);   // h1 A-R1\n",
   "was": "\n    const hold = await merchantHooks.holdAfterClaim(db, orderId, (o) => o.status === 'cancelled'); if (hold === 'gone') { await claim.rollback(); return; } if (hold === 'held') { if (await merchantHooks.releaseHeld(db, orderId, nextDriver.driverId)) await db.ref('dispatcher_alerts').push({ type: 'no_response_takeover', order_id: orderId, customer_name: orderForTimeout.recipient_name || 'Cliente', total: orderForTimeout.total || null, attempts, created_at: ServerValue.TIMESTAMP }); return; } const reassignUpdates = buildAssignmentUpdates(orderId, nextDriver.driverId, attempts + 1, true);   // h1 A-R1\n"
  },
  {
   "layer": "min-version",
-  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B): sweep: the post-claim re-check joins the fresh finalize revalidation (refused ⇒ claim rolled back, skipped)",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B + Codex #864): sweep: ONE gate scope per run (the first stall fails the rest of THIS run closed, once)",
   "file": "index.js",
-  "now": "\n        if (!recheck.ok || parkedNow || !stillOurs || !stillSweepable || !pickupClean || await pcb(BG.refusedAfterClaim(db, chosen.driverId))) {   // + min-version gate (post-claim)\n",
-  "was": "\n        if (!recheck.ok || parkedNow || !stillOurs || !stillSweepable || !pickupClean) {\n"
+  "now": "\n    const seqStart = now; let seqPlans = 0; let seqOn = null; const gateRun = BG.runScope();   // min-version: ONE gate scope per sweep run (a stall fails the rest of THIS run closed, once) · stacked-seq r5 T5: ≤ 2 plans per tick, only while < 60 s of 120 elapsed\n",
+  "was": "\n    const seqStart = now; let seqPlans = 0; let seqOn = null;   // stacked-seq r5 T5: ≤ 2 plans per tick, only while < 60 s of 120 elapsed\n"
+ },
+ {
+  "layer": "min-version",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B + Codex #864): sweep: the run scope rides into pickEligibleDriver",
+  "file": "index.js",
+  "now": "\n      const chosen = await pickEligibleDriver(db, [], hubLat, hubLng, { ...(seqOn ? { stackFilter: { newOid: orderId } } : {}), gateRun });\n",
+  "was": "\n      const chosen = await pickEligibleDriver(db, [], hubLat, hubLng, seqOn ? { stackFilter: { newOid: orderId } } : undefined);\n"
+ },
+ {
+  "layer": "min-version",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B + Codex #864): sweep SEQUENCED: the gate LAST inside postClaimSeq (same deadline); a gate refusal rolls back and raises no_drivers_available",
+  "file": "index.js",
+  "now": "\n          const pc = await SEQ.postClaimSeq({ db, uid: chosen.driverId, newOid: orderId, decision: seq.decision, reassert: reassertAssignable, sweep: true, isAssignable: (o) => AUTO_ASSIGNABLE_STATUSES.has(o.status), isHeld: (o) => merchantHooks.heldByReject(o), gate: (end) => BG.refusedAfterClaim(db, chosen.driverId, end, gateRun), end: pcb.end });\n          if (pc.changed || !pc.ok) { await claim.rollback(); if (pc.gate) await db.ref('dispatcher_alerts').push({ type: 'no_drivers_available', order_id: orderId, customer_name: orderNow.recipient_name || 'Cliente', total: orderNow.total || null, created_at: ServerValue.TIMESTAMP }); continue; }\n",
+  "was": "\n          const pc = await SEQ.postClaimSeq({ db, uid: chosen.driverId, newOid: orderId, decision: seq.decision, reassert: reassertAssignable, sweep: true, isAssignable: (o) => AUTO_ASSIGNABLE_STATUSES.has(o.status), isHeld: (o) => merchantHooks.heldByReject(o), end: pcb.end });\n          if (pc.changed || !pc.ok) { await claim.rollback(); continue; }\n"
+ },
+ {
+  "layer": "min-version",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B + Codex #864): sweep NOT sequenced: the gate LAST, right before the finalize (bounded; the run scope); refusal ⇒ rollback + no_drivers_available",
+  "file": "index.js",
+  "now": "\n        if (!seq && await BG.refusedAfterClaim(db, chosen.driverId, null, gateRun)) { console.warn(`sweepPending: ${orderId} — ${chosen.driverId} below the min build at the claim; rolled back`); await claim.rollback(); await db.ref('dispatcher_alerts').push({ type: 'no_drivers_available', order_id: orderId, customer_name: orderNow.recipient_name || 'Cliente', total: orderNow.total || null, created_at: ServerValue.TIMESTAMP }); continue; }   // min-version gate (post-claim, LAST)\n",
+  "was": "\n\n"
  },
  {
   "layer": "d9-server-now",

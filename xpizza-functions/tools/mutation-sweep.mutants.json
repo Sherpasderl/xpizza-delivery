@@ -56910,8 +56910,8 @@
   "id": "mv-fail-off",
   "slice": "minver-gate",
   "file": "driver-build-gate.js",
-  "from": "  try { v = (await db.ref('config/driver_min_version').once('value')).val(); } catch (_) { return { state: 'bad', reason: 'unavailable' }; }",
-  "to": "  try { v = (await db.ref('config/driver_min_version').once('value')).val(); } catch (_) { return { state: 'off' }; }",
+  "from": "  try { v = (await bounded(db.ref('config/driver_min_version').once('value'), left(end))).val(); } catch (_) { return unavailable(run); }",
+  "to": "  try { v = (await bounded(db.ref('config/driver_min_version').once('value'), left(end))).val(); } catch (_) { return { state: 'off' }; }",
   "label": "gate: a failed floor read fails OPEN (gate off)",
   "kills_with": [
    "🔴 MV-BAD: a failed floor read"
@@ -56940,7 +56940,7 @@
   "id": "mv-bad-alert",
   "slice": "minver-gate",
   "file": "driver-build-gate.js",
-  "from": "  if (f.state === 'bad') { eligible.splice(0, eligible.length); await alertBad(db, f.reason); return false; }",
+  "from": "  if (f.state === 'bad') { eligible.splice(0, eligible.length); await alertBad(db, f.reason, Date.now() + ms, run); return false; }",
   "to": "  if (f.state === 'bad') { eligible.splice(0, eligible.length); return false; }",
   "label": "gate: a bad floor holds placement silently (no keyed alert)",
   "kills_with": [
@@ -56971,7 +56971,7 @@
   "id": "mv-emu-filter",
   "slice": "minver-emu",
   "file": "index.js",
-  "from": "  if (!(await BG.keepEligible(db, eligible, drivers))) return null;",
+  "from": "  if (!(await BG.keepEligible(db, eligible, drivers, opts && opts.gateRun))) return null;",
   "to": "  if (eligible.length === 0) return null;",
   "label": "routes: the candidate filter unwired (every automatic route ignores the floor)",
   "kills_with": [
@@ -56987,8 +56987,8 @@
   "id": "mv-emu-auto-post",
   "slice": "minver-emu",
   "file": "index.js",
-  "from": "    if (await BG.refusedAfterClaim(db, chosen.driverId)) { console.warn(`autoAssign:",
-  "to": "    if (false) { console.warn(`autoAssign:",
+  "from": " if (!seq && await BG.refusedAfterClaim(db, chosen.driverId)) {",
+  "to": " if (false) {",
   "label": "autoAssign: the post-claim re-check unwired",
   "kills_with": [
    "🔴 MV-POST-AUTO"
@@ -57003,8 +57003,8 @@
   "id": "mv-emu-timeout-post",
   "slice": "minver-emu",
   "file": "index.js",
-  "from": "    if (await BG.refusedAfterClaim(db, nextDriver.driverId)) {",
-  "to": "    if (false) {",
+  "from": " if (await BG.refusedAfterClaim(db, nextDriver.driverId)) {",
+  "to": " if (false) {",
   "label": "timeout reassign: the post-claim re-check unwired",
   "kills_with": [
    "🔴 MV-POST-TIMEOUT"
@@ -57019,8 +57019,8 @@
   "id": "mv-emu-sweep-post",
   "slice": "minver-emu",
   "file": "index.js",
-  "from": " || await pcb(BG.refusedAfterClaim(db, chosen.driverId))) {",
-  "to": ") {",
+  "from": "        if (!seq && await BG.refusedAfterClaim(db, chosen.driverId, null, gateRun)) {",
+  "to": "        if (false) {",
   "label": "sweep: the post-claim re-check unwired",
   "kills_with": [
    "🔴 MV-POST-SWEEP"
@@ -57074,6 +57074,278 @@
   "command": [
    "node",
    "../xpizza-dispatch/dispatch-min-version.test.mjs"
+  ]
+ },
+ {
+  "id": "mv-stall-unbounded",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "  try { v = (await bounded(db.ref('config/driver_min_version').once('value'), left(end))).val(); } catch (_) { return unavailable(run); }",
+  "to": "  try { v = (await db.ref('config/driver_min_version').once('value')).val(); } catch (_) { return unavailable(run); }",
+  "label": "gate: the floor read is unbounded (a stall holds the claim)",
+  "kills_with": [
+   "🔴 MV-STALL-POST"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-post-unbounded",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "    [rec, shift] = await bounded(Promise.all([db.ref(`driver_build/${uid}`).once('value'), db.ref(`drivers/${uid}/current_shift_id`).once('value')]), left(end));",
+  "to": "    [rec, shift] = await Promise.all([db.ref(`driver_build/${uid}`).once('value'), db.ref(`drivers/${uid}/current_shift_id`).once('value')]);",
+  "label": "gate: the post-claim report / shift reads are unbounded",
+  "kills_with": [
+   "🔴 MV-STALL-REPORT"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-alert-unbounded",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "    await bounded(db.ref('dispatcher_alerts/driver_min_version_invalid').transaction((cur) => (cur == null ? { type: 'driver_min_version_invalid', reason, created_at: Date.now() } : undefined), undefined, false), left(end));",
+  "to": "    await db.ref('dispatcher_alerts/driver_min_version_invalid').transaction((cur) => (cur == null ? { type: 'driver_min_version_invalid', reason, created_at: Date.now() } : undefined), undefined, false);",
+  "label": "gate: the keyed alert write is unbounded (a stalled alert holds the claim)",
+  "kills_with": [
+   "🔴 MV-STALL-ALERT"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-run-scope",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "  if (run && run.unknown) return { state: 'bad', reason: 'unavailable' };",
+  "to": "  if (false) return { state: 'bad', reason: 'unavailable' };",
+  "label": "sweep run scope: a known stall is waited out again for every order",
+  "kills_with": [
+   "🔴 MV-RUN: the post-claim check in the same run"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-run-alert",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "  if (run) { if (run.alerted) return; run.alerted = true; }",
+  "to": "  if (false) { if (run.alerted) return; run.alerted = true; }",
+  "label": "sweep run scope: the alert is re-attempted for every order",
+  "kills_with": [
+   "🔴 MV-RUN: ONE alert attempt"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-seq-gate-skip",
+  "slice": "minver-gate",
+  "file": "sequencing/writer.js",
+  "from": "  if (gate && await b(gate(end))) return { ok: false, gate: true };",
+  "to": "  if (false) return { ok: false, gate: true };",
+  "label": "shared post-claim step: the gate is never run (a floor raised mid-step is admitted)",
+  "kills_with": [
+   "🔴 MV-SEQ-LATE"
+  ],
+  "command": [
+   "node",
+   "sequencing/writer.test.js"
+  ]
+ },
+ {
+  "id": "mv-seq-wire-auto",
+  "slice": "minver-gate",
+  "file": "index.js",
+  "from": "gate: (end) => BG.refusedAfterClaim(db, chosen.driverId, end), db, uid: chosen.driverId",
+  "to": "db, uid: chosen.driverId",
+  "label": "autoAssign sequenced: the gate is not passed into the shared step",
+  "kills_with": [
+   "🔴 MV-SEQ-WIRE: autoAssign"
+  ],
+  "command": [
+   "node",
+   "sequencing/writer.test.js"
+  ]
+ },
+ {
+  "id": "mv-seq-wire-sweep",
+  "slice": "minver-gate",
+  "file": "index.js",
+  "from": "gate: (end) => BG.refusedAfterClaim(db, chosen.driverId, end, gateRun), end: pcb.end",
+  "to": "end: pcb.end",
+  "label": "sweep sequenced: the gate is not passed into postClaimSeq",
+  "kills_with": [
+   "🔴 MV-SEQ-WIRE: the sweep passes"
+  ],
+  "command": [
+   "node",
+   "sequencing/writer.test.js"
+  ]
+ },
+ {
+  "id": "mv-seq-sweep-alert",
+  "slice": "minver-gate",
+  "file": "index.js",
+  "from": "if (pc.gate) await db.ref('dispatcher_alerts').push(",
+  "to": "if (false) await db.ref('dispatcher_alerts').push(",
+  "label": "sweep sequenced: a gate refusal raises no no-taker alert",
+  "kills_with": [
+   "🔴 MV-SEQ-WIRE: a sequenced sweep"
+  ],
+  "command": [
+   "node",
+   "sequencing/writer.test.js"
+  ]
+ },
+ {
+  "id": "mv-emu-sweep-alert",
+  "slice": "minver-emu",
+  "file": "index.js",
+  "from": "        if (!seq && await BG.refusedAfterClaim(db, chosen.driverId, null, gateRun)) { console.warn(`sweepPending: ${orderId} — ${chosen.driverId} below the min build at the claim; rolled back`); await claim.rollback(); await db.ref('dispatcher_alerts').push({ type: 'no_drivers_available', order_id: orderId, customer_name: orderNow.recipient_name || 'Cliente', total: orderNow.total || null, created_at: ServerValue.TIMESTAMP }); continue; }   // min-version gate (post-claim, LAST)",
+  "to": "        if (!seq && await BG.refusedAfterClaim(db, chosen.driverId, null, gateRun)) { console.warn(`sweepPending: ${orderId} — ${chosen.driverId} below the min build at the claim; rolled back`); await claim.rollback(); continue; }   // min-version gate (post-claim, LAST)",
+  "label": "sweep: a gate refusal raises no no-taker alert (P2-3)",
+  "kills_with": [
+   "🔴 MV-POST-SWEEP: the sweep refusal raises"
+  ],
+  "command": [
+   "npm",
+   "run",
+   "test:driver-min-version"
+  ]
+ },
+ {
+  "id": "mv-emu-sweep-scope",
+  "slice": "minver-emu",
+  "file": "index.js",
+  "from": "const gateRun = BG.runScope();",
+  "to": "const gateRun = null;",
+  "label": "sweep: no run scope (a floor stall costs every order its own bound)",
+  "kills_with": [
+   "🔴 MV-ISOLATE sweep"
+  ],
+  "command": [
+   "npm",
+   "run",
+   "test:driver-min-version"
+  ]
+ },
+ {
+  "id": "bs-feedready",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "  const idleNow = () => feedReady && seenDriver && driver !== null && seenTasks && isOffTask(driver, tasks, uid);",
+  "to": "  const idleNow = () => seenDriver && driver !== null && seenTasks && isOffTask(driver, tasks, uid);",
+  "label": "self-heal: a feed in error / loading counts as idle",
+  "kills_with": [
+   "🔴 BS-FEEDERR: a TASK subscription error"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-driver-null",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "  const idleNow = () => feedReady && seenDriver && driver !== null && seenTasks && isOffTask(driver, tasks, uid);",
+  "to": "  const idleNow = () => feedReady && seenDriver && seenTasks && isOffTask(driver, tasks, uid);",
+  "label": "self-heal: an errored driver feed (null record) counts as idle",
+  "kills_with": [
+   "🔴 BS-FEEDERR: the tasks feed recovered"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-burst",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "    queueMicrotask(() => { scheduled = false; decide(); });",
+  "to": "    scheduled = false; decide();",
+  "label": "self-heal: decides on the first event of a feed burst (onTasks({}) before loading)",
+  "kills_with": [
+   "🔴 BS-FEEDERR: a TASK subscription error"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-go-idle",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "      if (done || !t || !idleNow()) return false;",
+  "to": "      if (done || !t) return false;",
+  "label": "self-heal: no idle re-check at navigation time",
+  "kills_with": [
+   "🔴 BS-NAVCHECK: a task that arrived"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-go-persist",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "      if (!persist(t)) return false;",
+  "to": "      persist(t);",
+  "label": "self-heal: reloads although the marker did not persist",
+  "kills_with": [
+   "🔴 BS-STORM: quotaAtWrite"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-probe",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "  const canPersist = (() => { try { if (!storage) return false; storage.setItem(`${KEY}_probe`, '1'); const okP = storage.getItem(`${KEY}_probe`) === '1'; storage.removeItem(`${KEY}_probe`); return okP; } catch (_) { return false; } })();",
+  "to": "  const canPersist = true;",
+  "label": "self-heal: storage that can never remember a refresh still runs the cleanup every load",
+  "kills_with": [
+   "🔴 BS-STORM-PROBE"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-host-go",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/index.html",
+  "from": "    if (go()) location.reload();",
+  "to": "    location.reload();",
+  "label": "host: reloads without the go() re-check",
+  "kills_with": [
+   "🔴 BS-NAVCHECK: a task that arrived"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
   ]
  }
 ]

@@ -5023,6 +5023,7 @@ function subscribeToFirebase() {
     },
     onReadiness: (state) => {
       feedReady = (state === 'ready');       // continuous (§6/BC3): a reconnect drops it to false until all re-emit
+      if (buildSync) buildSync.onReadiness(state);   // min-version: an errored / reconnecting feed is never «idle» for the self-heal
       refreshOpenCashSurfaces();             // flips the open cuadre between "cargando" and the receipt
     },
   });
@@ -7504,11 +7505,11 @@ const VAPID_PUBLIC_KEY = 'BE5fD1EXpWBalKvLopadT1n7ffCE0o0vBDB-JCRIB9Lrn7AyrA953I
 let swRegistration = null;
 
 // PLAN-driver-min-version-gate A+C — the build report + the invisible self-heal. build-sync.js decides; this host does the I/O.
-function hardRefreshForBuild() {   // only ever called OFF-TASK, at most once per (floor, build) per session
+function hardRefreshForBuild(go) {   // called only on a CONFIRMED idle state; go() re-checks idle + persists the marker right before navigating
   (async () => {
     try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } } catch (_) { /* best-effort */ }
     try { if (swRegistration) await swRegistration.update(); } catch (_) { /* best-effort */ }
-    location.reload();
+    if (go()) location.reload();   // busy again (an offer landed during the cleanup) / marker not kept ⇒ no reload; build-sync retries when idle
   })();
 }
 function startBuildSync() {

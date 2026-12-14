@@ -7,6 +7,10 @@
 //      (floor, build) per session (a floor set above the deployed build can never reload-loop); a malformed floor never refreshes.
 //      A new service worker taking control of an already-controlled page ⇒ the same deferred refresh (the bootstrap reload handler:
 //      the next deploy reaches an open page without a manual reload). Invisible: no copy, no UI.
+//   Codex #864: «idle» needs a CONFIRMED state — the live feed READY (onReadiness) and a real driver record (an errored driver feed
+//      emits null): an error is unknown, never idle (P2-5). The host gets go(): it re-checks idle right before navigating and returns
+//      false when busy, so the refresh defers again (P2-4). go() navigates only once the (floor, build) marker PERSISTED; storage that
+//      cannot persist (missing / throwing / not keeping writes) ⇒ never an automatic reload (P2-6; Central still shows the driver).
 const LIVE = new Set(['assigned', 'accepted', 'in_progress']);
 const KEY = 'driver_build_refresh';   // sessionStorage: the (floor, build) already refreshed for
 
@@ -22,19 +26,37 @@ export function isOffTask(driver, tasks, uid) {
 
 export function makeBuildSync({ buildCode, uid, report, hardRefresh, storage }) {
   let driver = null, tasks = {}, floor = null, newWorker = false, reported = null, done = false, seenDriver = false, seenTasks = false;
+  let feedReady = false, inFlight = false, scheduled = false;
   const read = () => { try { return storage && storage.getItem(KEY); } catch (_) { return null; } };
-  const mark = (tag) => { try { if (storage) storage.setItem(KEY, tag); } catch (_) { /* best-effort */ } };
+  const persist = (tag) => { try { if (!storage) return false; storage.setItem(KEY, tag); return storage.getItem(KEY) === tag; } catch (_) { return false; } };
+  // can this page remember a refresh at all? (probe once; no memory ⇒ no automatic reload, ever, on this page)
+  const canPersist = (() => { try { if (!storage) return false; storage.setItem(`${KEY}_probe`, '1'); const okP = storage.getItem(`${KEY}_probe`) === '1'; storage.removeItem(`${KEY}_probe`); return okP; } catch (_) { return false; } })();
+  const idleNow = () => feedReady && seenDriver && driver !== null && seenTasks && isOffTask(driver, tasks, uid);
+  const tagNow = () => (needsUpdate(buildCode, floor) ? `floor:${floorOf(floor)}:${buildCode}` : (newWorker ? `worker:${buildCode}` : null));
 
   async function send(shiftId) {
     try { if (await report(shiftId)) reported = shiftId; } catch (_) { /* best-effort: retried on the next trigger */ }
   }
+  // the live feed publishes a burst SYNCHRONOUSLY (onTasks, then onReadiness — an errored task query emits {} BEFORE 'loading'):
+  // decide once the burst has landed (a microtask later), never on its first event
   function maybeRefresh() {
-    if (done || !seenDriver || !seenTasks || !isOffTask(driver, tasks, uid)) return;   // decide only on a KNOWN state (both feeds delivered)
-    let tag = null;
-    if (needsUpdate(buildCode, floor)) tag = `floor:${floorOf(floor)}:${buildCode}`;
-    else if (newWorker) tag = `worker:${buildCode}`;
+    if (scheduled) return;
+    scheduled = true;
+    queueMicrotask(() => { scheduled = false; decide(); });
+  }
+  function decide() {
+    if (done || inFlight || !canPersist || !idleNow()) return;   // decide only on a CONFIRMED idle state (feed ready, a real record)
+    const tag = tagNow();
     if (!tag || read() === tag) return;
-    done = true; mark(tag); hardRefresh();
+    inFlight = true;
+    // the host cleans up (caches, worker) and calls go() right before navigating: idle NOW and the marker persisted ⇒ true
+    hardRefresh(() => {
+      inFlight = false;
+      const t = tagNow();
+      if (done || !t || !idleNow()) return false;   // busy again ⇒ defer: the next idle event retries
+      if (!persist(t)) return false;
+      done = true; return true;
+    });
   }
   return {
     onDriver(rec) {
@@ -44,6 +66,7 @@ export function makeBuildSync({ buildCode, uid, report, hardRefresh, storage }) 
       maybeRefresh();
     },
     onTasks(t) { tasks = t || {}; seenTasks = true; maybeRefresh(); },
+    onReadiness(r) { feedReady = r === 'ready'; maybeRefresh(); },   // the live feed: 'ready' | 'loading' (an errored source holds loading)
     onForeground() { const s = shiftOf(driver); if (s) send(s); maybeRefresh(); },
     onAccept() { const s = shiftOf(driver); if (s) send(s); },
     onFloor(v) { floor = v; maybeRefresh(); },
