@@ -20,7 +20,7 @@ const T = (rid, over = {}) => ({ restaurantId: rid, menu: { ...MENU_BY_RESTAURAN
                                  extras: { ...EXTRAS_BY_RESTAURANT[rid], ...(over.extras || {}) } });
 const withSecret = (fn) => QTK.withKey(SEC, fn);
 const mint = (items, rid, tables, reward = null, redemptionRef = null) =>
-  withSecret(() => issueQuote({ items, reward, redemptionRef, rid, tables, nowMs: 1_000_000 }).quote_token);
+  withSecret(() => issueQuote({ key: require('./test/_quote-test-key').current(),  items, reward, redemptionRef, rid, tables, nowMs: 1_000_000 }).quote_token);
 const gate = (o) => gateConfirmedNet({ secret: SEC, nowMs: 1_000_100, ...o });
 
 // ── 1. THE ORDINARY CASE: THE CART IS THE CART, THE PRICE HAS NOT MOVED ────────────────────────
@@ -126,7 +126,7 @@ const gate = (o) => gateConfirmedNet({ secret: SEC, nowMs: 1_000_100, ...o });
 {
   const rid = 'x_pizza', tables = T(rid), items = CARTS[rid][0];
   const token = mint(items, rid, tables);
-  assert.strictEqual(gate({ token, submittedCart: items, rid, tables, secret: 'other-secret' }).action,
+  assert.strictEqual(gate({ token, submittedCart: items, rid, tables, secret: QTK.testKey('token-gate-other') }).action,
     'refuse_invalid', '🔴 a token signed by another secret is refused');
   assert.strictEqual(gate({ token: 'garbage', submittedCart: items, rid, tables }).action,
     'refuse_invalid', '🔴 garbage is refused');
@@ -171,7 +171,7 @@ const gate = (o) => gateConfirmedNet({ secret: SEC, nowMs: 1_000_100, ...o });
     'refuse_no_token', 'under enforcement, no token is refused');
 
   // An EXPIRED token under grace behaves like no token; a FORGED one does not.
-  const old = withSecret(() => issueQuote({ items, rid, tables, nowMs: 0 }).quote_token);
+  const old = withSecret(() => issueQuote({ key: require('./test/_quote-test-key').current(),  items, rid, tables, nowMs: 0 }).quote_token);
   const expired = gate({ token: old, submittedCart: items, rid, tables, enforce: false, nowMs: 1e12 });
   assert.strictEqual(expired.action, 'charge', 'an expired token under grace does not block an order');
   assert.strictEqual(expired.chargeNet, null, '…and still defers to the caller');
@@ -249,7 +249,7 @@ const gate = (o) => gateConfirmedNet({ secret: SEC, nowMs: 1_000_100, ...o });
     const branches = {
       increase:  { gateInput: { tables: at(base + 50) } },                                  // price rose
       invalid:   { gateInput: { submittedCart: [{ name: 'Pepperoni', qty: 1 }] } },          // cart mismatch
-      forged:    { gateInput: { secret: 'other-secret' } },                                  // bad signature
+      forged:    { gateInput: { secret: QTK.testKey('token-gate-other') } },                                  // bad signature
       no_token:  { gateInput: { token: null, enforce: true } },                              // enforcement
       divergence:{ recordedTotalCents: netAt(base) + 1 },                                    // approved != recorded
     };

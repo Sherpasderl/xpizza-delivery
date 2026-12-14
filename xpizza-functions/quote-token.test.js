@@ -10,7 +10,9 @@ const crypto = require('node:crypto');
 const { signQuoteToken, verifyQuoteToken, cartFingerprint } = require('./quote-token');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
-const SEC = 'test-secret-do-not-ship';
+const QTK = require('./test/_quote-test-key');
+const SEC = QTK.testKey('quote-token');
+const WRONG = QTK.testKey('quote-token-wrong'), ATTACKER = QTK.testKey('quote-token-attacker');   // other USABLE keys: an unusable one would answer key_unavailable, not bad_signature (quote-key.test.js)
 const PAYLOAD = {
   rid: 'x_pizza', customer_id: 'c1', cart_fingerprint: 'fp', net_total_cents: 34000,
   components: { base_cents: 34000, reward_discount_cents: 0, delivery_cents: 0, fiscal_cents: 4435 },
@@ -41,7 +43,7 @@ const PAYLOAD = {
     '🔴 a flipped PAYLOAD byte is bad_signature');
   assert.strictEqual(verifyQuoteToken(body + '.' + flip(sig, 4), SEC, 5000).reason, 'bad_signature',
     '🔴 a flipped SIGNATURE byte is bad_signature');
-  assert.strictEqual(verifyQuoteToken(t, 'wrong-secret', 5000).reason, 'bad_signature',
+  assert.strictEqual(verifyQuoteToken(t, WRONG, 5000).reason, 'bad_signature',
     '🔴 the wrong secret is bad_signature');
 
   // The attack that matters: re-price the cart and re-sign with a secret you do not have.
@@ -49,7 +51,7 @@ const PAYLOAD = {
   const forgedBody = Buffer.from(JSON.stringify(forged)).toString('base64url');
   assert.strictEqual(verifyQuoteToken(forgedBody + '.' + sig, SEC, 5000).reason, 'bad_signature',
     '🔴 a re-priced payload with the original signature is bad_signature');
-  assert.strictEqual(verifyQuoteToken(signQuoteToken(forged, 'attacker-secret'), SEC, 5000).reason, 'bad_signature',
+  assert.strictEqual(verifyQuoteToken(signQuoteToken(forged, ATTACKER), SEC, 5000).reason, 'bad_signature',
     '🔴 …and re-signing it with another secret does not help');
   ok('every tamper — payload, signature, secret, re-priced body — is bad_signature');
 }
@@ -81,7 +83,7 @@ const PAYLOAD = {
   assert.strictEqual(verifyQuoteToken(t, SEC, 901000).reason, 'expired', 'expired AT expires_at (not after)');
   assert.strictEqual(verifyQuoteToken(t, SEC, 902000).reason, 'expired', 'expired after');
 
-  const forgedLongLife = signQuoteToken({ ...PAYLOAD, expires_at: 9e15 }, 'attacker-secret');
+  const forgedLongLife = signQuoteToken({ ...PAYLOAD, expires_at: 9e15 }, ATTACKER);
   assert.strictEqual(verifyQuoteToken(forgedLongLife, SEC, 5000).reason, 'bad_signature',
     '🔴 a forged far-future expiry is bad_signature — the signature is checked BEFORE the payload is believed');
   ok('expiry is enforced at the boundary, and never read before the signature is verified');
@@ -243,7 +245,7 @@ const PAYLOAD = {
   //     bad_signature either way and proved nothing about the order. A forged token that is ALSO
   //     EXPIRED separates them: check-expiry-first answers 'expired' (having believed an unsigned
   //     payload), check-signature-first answers 'bad_signature'.
-  const forgedExpired = signQuoteToken({ ...PAYLOAD, expires_at: 1000 }, 'attacker-secret');
+  const forgedExpired = signQuoteToken({ ...PAYLOAD, expires_at: 1000 }, ATTACKER);
   assert.strictEqual(verifyQuoteToken(forgedExpired, SEC, 5000).reason, 'bad_signature',
     '🔴 a forged AND expired token is a FORGERY — the signature is judged before the payload is believed');
 
@@ -312,7 +314,7 @@ const PAYLOAD = {
     '🔴 AUD-EXPIRED: an expired, SIGNED token returns its aud block (never the rest of the payload)');
   assert.deepStrictEqual(verifyQuoteToken(signQuoteToken({ ...PAYLOAD, expires_at: 1000 }, SEC), SEC, 5000), { ok: false, reason: 'expired', payload: null },
     '🔴 AUD-EXPIRED-NONE: an expired token without aud is byte-identical to before (no expired_aud key)');
-  const forged = verifyQuoteToken(signQuoteToken({ ...PAYLOAD, aud: AUD, expires_at: 1000 }, 'attacker-secret'), SEC, 5000);
+  const forged = verifyQuoteToken(signQuoteToken({ ...PAYLOAD, aud: AUD, expires_at: 1000 }, ATTACKER), SEC, 5000);
   assert.deepStrictEqual(forged, { ok: false, reason: 'bad_signature', payload: null }, '🔴 AUD-FORGED: a forged expired aud token is a forgery — no aud surfaces');
   assert.strictEqual('expired_aud' in verifyQuoteToken(withAud, SEC, NaN), false, 'AUD-CLOCK: an unclocked verify surfaces nothing (the payload is not judged)');
   assert.deepStrictEqual(verifyQuoteToken(signQuoteToken({ ...PAYLOAD, aud: AUD }, SEC), SEC, 5000).payload.aud, AUD, 'AUD-VALID: a fresh token carries aud in its payload');

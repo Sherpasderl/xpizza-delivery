@@ -461,6 +461,7 @@ const HUNKS = Object.freeze([
 ].map((h) => Object.freeze(h)));
 const FILES = Object.freeze(["catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-firestore.js","catalog/catalog-menu.js","catalog/catalog-publish.js","catalog/catalog.js","catalog/edit-catalog-handler.js","catalog/form-menu-source.js","catalog/menu-gates.js","catalog/mirror-rtdb.js","catalog/pricing-tables.js","catalog/publish-edited-handler.js","catalog/reset-draft.js","catalog/resolve-lines.js","catalog/snapshot-fallback.js","catalog/source-accounting.js","catalog/source-store.js","compute-server-net.js","index.js","ledger/alloc-lines.js","menu-pricing.js","payments/sdk/finish.js","reorder-normalize.js","test/p2a-closures.js","tools/backfill-snapshot.js","tools/publish-version.js"]);
 function peelB5(file, src) {
+  src = require('./quotekey-module-inverse').peelQuoteKey(file, src);   // the quote key: the newest layer, peeled FIRST (before the ownership check: it owns files B5 does not)
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);
   const counts = mine.map((h) => src.split(h.now).length - 1);
@@ -473,4 +474,6 @@ function peelB5(file, src) {
   }
   return out;
 }
-module.exports = { BASE, HUNKS, FILES, peelB5 };
+// the layers NEWER than this one, peeled off a raw read: what the file looked like when this layer was generated (its own guard counts its hunks there)
+const peelNewer = (file, src) => require('./quotekey-module-inverse').peelQuoteKey(file, src);
+module.exports = { BASE, HUNKS, FILES, peelB5, peelNewer };

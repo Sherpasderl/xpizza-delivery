@@ -3790,7 +3790,7 @@
   "slice": "c4",
   "label": "a FORGED token is tolerated under grace, so the one signal of tampering is ignored",
   "file": "token-gate.js",
-  "from": "    if (v.reason === 'bad_signature' || v.reason === 'bad_format') {\n      return { action: 'refuse_invalid', chargeNet: null, confirmedNet: null, reason: v.reason, quoteId: null, degraded: false };\n    }",
+  "from": "    if (v.reason === 'bad_signature' || v.reason === 'bad_format' || v.reason === 'key_unavailable') {\n      return { action: 'refuse_invalid', chargeNet: null, confirmedNet: null, reason: v.reason, quoteId: null, degraded: false };\n    }",
   "to": "    if (false) {\n      return { action: 'refuse_invalid', chargeNet: null, confirmedNet: null, reason: v.reason, quoteId: null, degraded: false };\n    }",
   "command": [
    "node",
@@ -3931,8 +3931,8 @@
   "slice": "c5",
   "label": "the card gate stops binding the resolved reward",
   "file": "index.js",
-  "from": "    gateInput: gateInputFromRequest(body, { reward: redemptionResolved, rid: restaurantId,\n      tables: pricingTables, secret: process.env.QUOTE_TOKEN_SECRET, enforce: tokenEnforce, nowMs: Date.now() }),\n    recordedTotalCents,",
-  "to": "    gateInput: gateInputFromRequest(body, { reward: null, rid: restaurantId,\n      tables: pricingTables, secret: process.env.QUOTE_TOKEN_SECRET, enforce: tokenEnforce, nowMs: Date.now() }),\n    recordedTotalCents,",
+  "from": "    gateInput: gateInputFromRequest(body, { reward: redemptionResolved, rid: restaurantId,\n      tables: pricingTables, secret: quoteKey(), enforce: tokenEnforce, nowMs: Date.now() }),\n    recordedTotalCents,",
+  "to": "    gateInput: gateInputFromRequest(body, { reward: null, rid: restaurantId,\n      tables: pricingTables, secret: quoteKey(), enforce: tokenEnforce, nowMs: Date.now() }),\n    recordedTotalCents,",
   "command": [
    "node",
    "charge-gate-placement.test.js"
@@ -4244,8 +4244,8 @@
   "slice": "c6",
   "label": "the cash gate stops reading the enforce flag and is pinned to grace forever",
   "file": "index.js",
-  "from": "      gateInput: gateInputFromRequest(body, { reward: redemptionResolved, rid: restaurantId,\n        tables: pricingTables, secret: process.env.QUOTE_TOKEN_SECRET, enforce: tokenEnforce, nowMs: Date.now() }),\n      recordedTotalCents: priceBreakdown.total_cents,",
-  "to": "      gateInput: gateInputFromRequest(body, { reward: redemptionResolved, rid: restaurantId,\n        tables: pricingTables, secret: process.env.QUOTE_TOKEN_SECRET, enforce: false, nowMs: Date.now() }),\n      recordedTotalCents: priceBreakdown.total_cents,",
+  "from": "      gateInput: gateInputFromRequest(body, { reward: redemptionResolved, rid: restaurantId,\n        tables: pricingTables, secret: quoteKey(), enforce: tokenEnforce, nowMs: Date.now() }),\n      recordedTotalCents: priceBreakdown.total_cents,",
+  "to": "      gateInput: gateInputFromRequest(body, { reward: redemptionResolved, rid: restaurantId,\n        tables: pricingTables, secret: quoteKey(), enforce: false, nowMs: Date.now() }),\n      recordedTotalCents: priceBreakdown.total_cents,",
   "command": [
    "node",
    "charge-gate-placement.test.js"
@@ -4256,8 +4256,8 @@
   "slice": "c6",
   "label": "the card gate stops reading the enforce flag and is pinned to grace forever",
   "file": "index.js",
-  "from": "    gateInput: gateInputFromRequest(body, { reward: redemptionResolved, rid: restaurantId,\n      tables: pricingTables, secret: process.env.QUOTE_TOKEN_SECRET, enforce: tokenEnforce, nowMs: Date.now() }),\n    recordedTotalCents,",
-  "to": "    gateInput: gateInputFromRequest(body, { reward: redemptionResolved, rid: restaurantId,\n      tables: pricingTables, secret: process.env.QUOTE_TOKEN_SECRET, enforce: false, nowMs: Date.now() }),\n    recordedTotalCents,",
+  "from": "    gateInput: gateInputFromRequest(body, { reward: redemptionResolved, rid: restaurantId,\n      tables: pricingTables, secret: quoteKey(), enforce: tokenEnforce, nowMs: Date.now() }),\n    recordedTotalCents,",
+  "to": "    gateInput: gateInputFromRequest(body, { reward: redemptionResolved, rid: restaurantId,\n      tables: pricingTables, secret: quoteKey(), enforce: false, nowMs: Date.now() }),\n    recordedTotalCents,",
   "command": [
    "node",
    "charge-gate-placement.test.js"
@@ -4739,7 +4739,7 @@
   "slice": "b9",
   "label": "a forged token is rescued by a ceiling — the one signal of tampering is ignored",
   "file": "../xpizza-functions/token-gate.js",
-  "from": "    if (v.reason === 'bad_signature' || v.reason === 'bad_format') {",
+  "from": "    if (v.reason === 'bad_signature' || v.reason === 'bad_format' || v.reason === 'key_unavailable') {",
   "to": "    if (false) {",
   "command": [
    "node",
@@ -32002,8 +32002,8 @@
   "slice": "otps",
   "label": "guest train item: an EXISTING plain reader (chargeOnlineOrder) also binds OTP_SALT as a secret — the secret/plain overlap",
   "file": "index.js",
-  "from": "    secrets: [SIGNUP_GRANT_SECRET],",
-  "to": "    secrets: [OTP_SALT_SECRET, SIGNUP_GRANT_SECRET],",
+  "from": "    secrets: [SIGNUP_GRANT_SECRET, QUOTE_TOKEN_KEY_V1],",
+  "to": "    secrets: [OTP_SALT_SECRET, SIGNUP_GRANT_SECRET, QUOTE_TOKEN_KEY_V1],",
   "command": [
    "node",
    "otp-salt-secret.test.js"
@@ -58659,6 +58659,172 @@
   ],
   "kills_with": [
    "SIB-B4"
+  ]
+ },
+ {
+  "id": "qk-01",
+  "slice": "quote-key",
+  "label": "the verifier computes with an unusable key (backstop removed)",
+  "file": "quote-token.js",
+  "from": "  if (usableKey(secret) === null) return { ok: false, reason: 'key_unavailable', payload: null };\n",
+  "to": "",
+  "command": [
+   "node",
+   "quote-key.test.js"
+  ],
+  "kills_with": [
+   "QK-B-UNAVAILABLE"
+  ]
+ },
+ {
+  "id": "qk-02",
+  "slice": "quote-key",
+  "label": "the verifier refuses an unusable key only AFTER computing the HMAC",
+  "file": "quote-token.js",
+  "from": "  if (usableKey(secret) === null) return { ok: false, reason: 'key_unavailable', payload: null };\n  const bad = (reason) => ({ ok: false, reason, payload: null });\n  try {\n    if (typeof token !== 'string' || !token) return bad('bad_format');\n    const parts = token.split('.');\n    if (parts.length !== 2 || !parts[0] || !parts[1]) return bad('bad_format');\n    if (!/^[A-Za-z0-9_-]+$/.test(parts[0]) || !/^[A-Za-z0-9_-]+$/.test(parts[1])) return bad('bad_format');\n\n    const body = Buffer.from(parts[0], 'base64url');\n    const given = Buffer.from(parts[1], 'base64url');\n    const expected = crypto.createHmac('sha256', secret).update(body).digest();\n",
+  "to": "  const bad = (reason) => ({ ok: false, reason, payload: null });\n  try {\n    if (typeof token !== 'string' || !token) return bad('bad_format');\n    const parts = token.split('.');\n    if (parts.length !== 2 || !parts[0] || !parts[1]) return bad('bad_format');\n    if (!/^[A-Za-z0-9_-]+$/.test(parts[0]) || !/^[A-Za-z0-9_-]+$/.test(parts[1])) return bad('bad_format');\n\n    const body = Buffer.from(parts[0], 'base64url');\n    const given = Buffer.from(parts[1], 'base64url');\n    const expected = crypto.createHmac('sha256', secret).update(body).digest();\n    if (usableKey(secret) === null) return { ok: false, reason: 'key_unavailable', payload: null };\n",
+  "command": [
+   "node",
+   "quote-key.test.js"
+  ],
+  "kills_with": [
+   "QK-B-NO-HMAC",
+   "QK-B-UNAVAILABLE"
+  ]
+ },
+ {
+  "id": "qk-03",
+  "slice": "quote-key",
+  "label": "a 31-byte key is usable",
+  "file": "quote-key.js",
+  "from": ">= MIN_KEY_BYTES ? v : null",
+  "to": ">= MIN_KEY_BYTES - 1 ? v : null",
+  "command": [
+   "node",
+   "quote-key.test.js"
+  ],
+  "kills_with": [
+   "QK-A-31"
+  ]
+ },
+ {
+  "id": "qk-04",
+  "slice": "quote-key",
+  "label": "the key rule counts characters, not bytes",
+  "file": "quote-key.js",
+  "from": "Buffer.byteLength(v, 'utf8') >= MIN_KEY_BYTES",
+  "to": "v.length >= MIN_KEY_BYTES",
+  "command": [
+   "node",
+   "quote-key.test.js"
+  ],
+  "kills_with": [
+   "QK-A-BYTES"
+  ]
+ },
+ {
+  "id": "qk-05",
+  "slice": "quote-key",
+  "label": "the signer signs with an unusable key (backstop removed)",
+  "file": "quote-token.js",
+  "from": "  if (usableKey(secret) === null) throw new Error('quote_key_unusable');\n",
+  "to": "",
+  "command": [
+   "node",
+   "quote-key.test.js"
+  ],
+  "kills_with": [
+   "QK-C-THROWS"
+  ]
+ },
+ {
+  "id": "qk-06",
+  "slice": "quote-key",
+  "label": "the gate lets key_unavailable fall to the grace path",
+  "file": "token-gate.js",
+  "from": "v.reason === 'bad_format' || v.reason === 'key_unavailable') {",
+  "to": "v.reason === 'bad_format') {",
+  "command": [
+   "node",
+   "quote-key.test.js"
+  ],
+  "kills_with": [
+   "QK-E-GATE-REFUSES"
+  ]
+ },
+ {
+  "id": "qk-07",
+  "slice": "quote-key",
+  "label": "the audience reader believes an audience block it could not verify (key_unavailable read as valid)",
+  "file": "marketing/offer-wire.js",
+  "from": "  if (v.ok) {\n    if (!('aud' in v.payload)) return { state: 'none' };",
+  "to": "  if (v.reason === 'key_unavailable') { const p = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8')); if (AC.audShapeOk(p.aud)) return { state: 'valid', aud: p.aud, customer_id: p.customer_id == null ? null : p.customer_id }; }\n  if (v.ok) {\n    if (!('aud' in v.payload)) return { state: 'none' };",
+  "command": [
+   "node",
+   "quote-key.test.js"
+  ],
+  "kills_with": [
+   "QK-E-AUD-NONE"
+  ]
+ },
+ {
+  "id": "qk-08",
+  "slice": "quote-key",
+  "label": "an expired audience token no longer carries its audience block",
+  "file": "quote-token.js",
+  "from": "...('aud' in payload ? { expired_aud: payload.aud } : {}) };",
+  "to": "};",
+  "command": [
+   "node",
+   "quote-key.test.js"
+  ],
+  "kills_with": [
+   "QK-D-"
+  ]
+ },
+ {
+  "id": "qk-09",
+  "slice": "quote-key",
+  "label": "a verifier result is renamed (bad_clock)",
+  "file": "quote-token.js",
+  "from": "return { ok: false, reason: 'bad_clock', payload: null };",
+  "to": "return { ok: false, reason: 'clock_bad', payload: null };",
+  "command": [
+   "node",
+   "quote-key.test.js"
+  ],
+  "kills_with": [
+   "QK-D-"
+  ]
+ },
+ {
+  "id": "qk-10",
+  "slice": "quote-key",
+  "label": "quoteRedemption no longer binds the quote key",
+  "file": "index.js",
+  "from": "memory: '256MiB', maxInstances: 10, secrets: [QUOTE_TOKEN_KEY_V1] },",
+  "to": "memory: '256MiB', maxInstances: 10 },",
+  "command": [
+   "node",
+   "tools/quote-key-wiring.guard.test.js"
+  ],
+  "kills_with": [
+   "QKW-"
+  ]
+ },
+ {
+  "id": "qk-11",
+  "slice": "quote-key",
+  "label": "createOrder reads the key from the plain environment again",
+  "file": "index.js",
+  "from": "        tables: pricingTables, secret: quoteKey(), enforce: tokenEnforce, nowMs: Date.now() }),",
+  "to": "        tables: pricingTables, secret: process.env.QUOTE_TOKEN_SECRET, enforce: tokenEnforce, nowMs: Date.now() }),",
+  "command": [
+   "node",
+   "tools/quote-key-wiring.guard.test.js"
+  ],
+  "kills_with": [
+   "QKW-"
   ]
  }
 ]

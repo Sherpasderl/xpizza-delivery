@@ -19,7 +19,7 @@ const base = (f) => cp.execFileSync('git', ['show', `${B.BASE}:xpizza-functions/
 assert.ok(B.FILES.length >= 20 && B.HUNKS.length >= 50, `non-vacuity: the layer owns files and hunks (${B.FILES.length} / ${B.HUNKS.length})`);
 assert.deepStrictEqual([...new Set(B.HUNKS.map((h) => h.file))].sort(), [...B.FILES].sort(), '🔴 B5-INV-FILES: FILES is exactly the files the hunks own');
 for (const f of B.FILES) {
-  const d = disk(f); const b = base(f);
+  const d = B.peelNewer(f, disk(f)); const b = base(f);   // the file as THIS layer left it: the newer layer (the quote key) peeled off the raw read first
   assert.notStrictEqual(d, b, `non-vacuity: ${f} carries B5 edits`);
   const peeled = B.peelB5(f, d);
   assert.strictEqual(peeled, b, `🔴 B5-INV-BASE: ${f} minus the B5 hunks is not ${B.BASE}:${f} (regenerate: D4c-grill/b5-build/gen-b5-inverse.js)`);
@@ -38,7 +38,7 @@ ok(`${B.FILES.length} files, ${B.HUNKS.length} hunks: each file minus the B5 hun
 
 // COVERAGE — from the registry: every tools/*inverse*.js / *layers*.js that owns a hunk in a B5 file
 {
-  const T = __dirname; const tools = fs.readdirSync(T).filter((f) => /(inverse|layers)\.js$/.test(f) && f !== 'b5-module-inverse.js');
+  const T = __dirname; const tools = fs.readdirSync(T).filter((f) => /(inverse|layers)\.js$/.test(f) && f !== 'b5-module-inverse.js' && f !== 'quotekey-module-inverse.js' /* a NEWER layer: peelB5 calls it, never the reverse (tools/quotekey-inverse.guard.test.js) */);
   assert.ok(tools.length >= 120, `premise: the registry is read (${tools.length} tools)`);
   const CALL = /^\s*src = require\('\.\/b5-module-inverse'\)\.peelB5\((file|'index\.js'), src\);/;
   const owners = []; const missing = [];

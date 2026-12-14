@@ -115,7 +115,10 @@ function gateConfirmedNet({ token, expectedNetCents = null, submittedCart, rewar
        An EXPIRED or unclocked token is ordinary: a customer left checkout open, or a clock is wrong.
        Under grace that must not block an order that would succeed today, so it falls through to the
        same path a token-less request takes. Under enforcement it refuses, and the client re-quotes. */
-    if (v.reason === 'bad_signature' || v.reason === 'bad_format') {
+    /* key_unavailable (PLAN-quote-token-secret r3 §2.4): a token was SENT and this server holds no usable key to check it with. It is
+       refused like a signature that does not verify — under grace too — because honouring it would be honouring an unverified
+       token. (No token sent ⇒ this branch is never reached: grace charges the server's price, enforcement refuses no_token.) */
+    if (v.reason === 'bad_signature' || v.reason === 'bad_format' || v.reason === 'key_unavailable') {
       return { action: 'refuse_invalid', chargeNet: null, confirmedNet: null, reason: v.reason, quoteId: null, degraded: false };
     }
     /* 🔴 AN EXPIRED TOKEN MUST NOT THROW AWAY THE CONFIRMATION. This branch used to return

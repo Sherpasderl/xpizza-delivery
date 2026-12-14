@@ -41,7 +41,7 @@ function counting(db) { const reads = []; return { reads, ref: (p) => { const r 
 
 async function quote(w, items, { ctx = null, db = w.db, nowMs = NOW + 3600000 } = {}) {
   const dqo = await OW.withOffer({ db, rid: RID, items, tables: TABLES, baseTotalL: foodL(items), dq: { ctx, uid: 'cust1' }, reward: null, app: true, nowMs, log: quiet });
-  const q = issueQuote({ items, reward: null, rid: RID, tables: TABLES, deliveryContext: dqo.ctx, offer: OW.offerOf(dqo), customerId: 'cust1', nowMs });
+  const q = issueQuote({ key: require('../test/_quote-test-key').current(),  items, reward: null, rid: RID, tables: TABLES, deliveryContext: dqo.ctx, offer: OW.offerOf(dqo), customerId: 'cust1', nowMs });
   assert.strictEqual(q.ok, true, `premise: quoted (${JSON.stringify(q)})`);
   return { q, dqo };
 }

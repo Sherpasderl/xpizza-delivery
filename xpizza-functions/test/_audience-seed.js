@@ -36,7 +36,7 @@ let seq = 0;
 async function placeOrder(w, uid, { at = T0, guestPhone = null } = {}) {
   const total = foodL(ITEMS);
   const dqo = await OW.withOffer({ db: w.db, rid: RID, items: ITEMS, tables: TABLES, baseTotalL: total, dq: { ctx: null, uid: null }, reward: null, app: true, nowMs: at, log: quiet, audience: { member: async () => uid, key: () => KEY } });
-  const q = issueQuote({ items: ITEMS, reward: null, rid: RID, tables: TABLES, deliveryContext: dqo.ctx, offer: OW.offerOf(dqo), customerId: dqo.aud ? dqo.aud_uid : null, nowMs: at, ...(dqo.aud ? { aud: dqo.aud } : {}) });
+  const q = issueQuote({ key: require('./_quote-test-key').current(),  items: ITEMS, reward: null, rid: RID, tables: TABLES, deliveryContext: dqo.ctx, offer: OW.offerOf(dqo), customerId: dqo.aud ? dqo.aud_uid : null, nowMs: at, ...(dqo.aud ? { aud: dqo.aud } : {}) });
   const dq = await OW.withOffer({ db: w.db, rid: RID, items: ITEMS, tables: TABLES, baseTotalL: total, dq: null, reward: null, app: true, nowMs: at + 1000, placement: true, log: quiet, placementAud: OW.placementAudOf(q.quote_token, SEC, at + 1000), placingUid: uid });
   assert.ok(!dq || !dq.refusal, `premise: placed (${JSON.stringify(dq)})`);
   const orderId = `ord${++seq}`;

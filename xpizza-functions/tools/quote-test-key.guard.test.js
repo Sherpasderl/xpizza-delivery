@@ -15,20 +15,19 @@ const ROOT = path.join(__dirname, '..', '..');
 const NAME = /QUOTE_TOKEN_(?:SECRET|KEY)[A-Z0-9_]*/g;
 
 /* WHO MAY NAME IT, and how many times. Everything else: zero.
-   - the helper states the variable once, for every suite;
-   - tools/secret-env.js lists it so a test process never holds a real one;
-   - the server's own readers;
-   - one guard that pins a server line by its text;
+   - the helper states the secret's name once, for every suite (and the old plain variable once, for a tree released before the move);
+   - tools/secret-env.js lists both names so a test process never holds a real one;
+   - the server: the secret's definition, its one reader and its five bindings (tools/quote-key-wiring.guard.test.js derives those);
+   - quote-key.test.js sets both names in a child process to prove the issuer reads neither;
    - frozen text: the inverse layers' recorded lines, and comments in the released client modules (rule 40: not edited);
    - the two customer-app fixture generators: each runs against an EXTRACTED tree of a fixed, reviewed commit
      (tools/provenance-pins.json pins the whole generator), so it names the variable THAT commit's server reads, with a
      48-byte key. It changes only by a reviewed re-pin, which moves it to that tree's own helper. */
 const ALLOWED = {
-  'xpizza-functions/test/_quote-test-key.js': 1,
-  'xpizza-functions/tools/secret-env.js': 1,
-  'xpizza-functions/index.js': 4,
-  'xpizza-functions/quote-issue.js': 1,
-  'xpizza-functions/audience-wiring.guard.test.js': 1,
+  'xpizza-functions/test/_quote-test-key.js': 2,
+  'xpizza-functions/tools/secret-env.js': 2,
+  'xpizza-functions/index.js': 8,
+  'xpizza-functions/quote-key.test.js': 2,
   'xpizza-functions/tools/audience-module-inverse.js': 2,
   'xpizza-functions/tools/d4-intake-inverse.js': 2,
   'customer-app/fixtures/offer-changed/gen-offer-changed.mjs': 3,
@@ -40,12 +39,14 @@ const ALLOWED = {
   'xpizza-orders/form-confirm-quote.test.mjs': 1,
   'xpizza-orders/index.html': 1,
 };
-const SELF = 'xpizza-functions/tools/quote-test-key.guard.test.js';
+// read by nobody as a key source: this guard, the wiring guard (whose job is to name them), and the quote-key slice's own inverse layer
+// (generated; it records the lines the slice changed)
+const SELF = new Set(['xpizza-functions/tools/quote-test-key.guard.test.js', 'xpizza-functions/tools/quote-key-wiring.guard.test.js', 'xpizza-functions/tools/quotekey-module-inverse.js']);
 
 function mentions(files, read) {
   const found = {};
   for (const f of files) {
-    if (f === SELF) continue;
+    if (SELF.has(f)) continue;
     const m = read(f).match(NAME);
     if (m) found[f] = m.length;
   }
@@ -78,8 +79,8 @@ const readReal = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const planted = 'xpizza-functions/test/some-new.emulator.test.js';
   const own = verdict(mentions([...tracked, planted], (f) => (f === planted ? "process.env.QUOTE_TOKEN_SECRET = 'short';" : readReal(f))));
   assert.ok(own.some((p) => p.startsWith(`${planted}: names`)), '🔴 QTK-SCAN-NEW-FILE: a new suite with its own key is caught');
-  const more = verdict(mentions(tracked, (f) => (f === 'xpizza-functions/index.js' ? `${readReal(f)}\nprocess.env.QUOTE_TOKEN_KEY_V1;` : readReal(f))));
-  assert.ok(more.some((p) => p.startsWith('xpizza-functions/index.js: ')), '🔴 QTK-SCAN-ONE-MORE: one more mention in a listed file is caught (the new name too)');
+  const more = verdict(mentions(tracked, (f) => (f === 'xpizza-functions/index.js' ? `${readReal(f)}\nprocess.env.QUOTE_TOKEN_SECRET;` : readReal(f))));
+  assert.ok(more.some((p) => p.startsWith('xpizza-functions/index.js: ')), '🔴 QTK-SCAN-ONE-MORE: one more mention in a listed file is caught (the old plain variable too)');
   ok('a suite setting its own key, and one more read in a listed file, are caught');
 }
 {

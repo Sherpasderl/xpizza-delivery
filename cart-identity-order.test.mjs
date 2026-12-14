@@ -25,7 +25,7 @@ const { orderFingerprint } = require('./pixelpay-charge');
 const { ok, count } = counter();
 const DIRS = ['xpizza-orders', 'la-musa-orders'];
 const STASH_KEY = { 'xpizza-orders': 'xpizza_pending_pay', 'la-musa-orders': 'lamusa_pending_pay' };
-const SECRET = 'd2-roundtrip-secret';
+const SECRET = require('./test/_quote-test-key').testKey('d2-roundtrip');
 
 function bodyFor(dir, w, withIds) {
   const body = BRAND[dir].menu(w);

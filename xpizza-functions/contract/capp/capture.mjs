@@ -147,7 +147,7 @@ export function rewardServer(prov, balance) {
   return async (body, headers) => {
     if (require(join(FN, 'test/_quote-test-key')).install('capp-s0') !== QUOTE_TEST_SECRET) throw new Error('capp: refusing to issue quotes under another suite\'s quote key');
     const customerUid = headers['X-Firebase-ID-Token'] === 'test-id-token' ? 'u-capp' : null;
-    const q = await quoteRedemptionCore(db, { redeem: body.redeem, items: body.items, restaurantId: prov.rid, customerUid, tables: prov.tables, eligible: prov.eligible });
+    const q = await quoteRedemptionCore(db, { quoteKey: require(join(FN, 'test/_quote-test-key')).current(), redeem: body.redeem, items: body.items, restaurantId: prov.rid, customerUid, tables: prov.tables, eligible: prov.eligible });
     return q.ok ? { status: 200, json: q } : { status: q.status, json: { ok: false, ...q.body } };
   };
 }

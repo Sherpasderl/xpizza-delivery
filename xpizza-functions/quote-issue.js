@@ -19,6 +19,7 @@ const crypto = require('node:crypto');
 const { computeServerNet } = require('./compute-server-net');
 const { tipCentsOf } = require('./delivery/delivery-pricing');   // S2-srv-tip
 const { cartFingerprint, normalizeCartForFingerprint, signQuoteToken } = require('./quote-token'); const { keyModeOfTables } = require('./menu-pricing');
+const { usableKey } = require('./quote-key');   // the key rule — imported, never restated (tools/quote-key-wiring.guard.test.js pins this import)
 
 /* Generous on purpose. The expiry is not a money control — the server reprices at the charge, so an
    old token buys an attacker nothing — it is a bound on how long a quote is worth honouring. Fifteen
@@ -52,15 +53,17 @@ function describeError(e) {
   }
 }
 
+/* THE KEY IS AN ARGUMENT (PLAN-quote-token-secret r3 §2.2): the callers hand in what index.js quoteKey() returned. This module reads
+   no environment variable. A key that is not usable (quote-key.js: missing, empty, under 32 bytes) issues the price with NO token. */
 let warnedNoSecret = false;
-function quoteSecret() {
-  const s = process.env.QUOTE_TOKEN_SECRET;
-  if (!s) {
+function usableOrWarn(key) {
+  const s = usableKey(key);
+  if (s === null) {
     // Once per process: a missing secret is a deploy-config fact, not a per-request event, and logging
     // it per request would bury the quotes that actually failed.
     if (!warnedNoSecret) {
       warnedNoSecret = true;
-      console.warn('quote_token_secret_missing', JSON.stringify({ effect: 'quotes issue without a token; the client falls back to the unsigned floor' }));
+      console.warn('quote_token_key_missing', JSON.stringify({ effect: 'quotes issue without a token; the client falls back to the unsigned floor' }));
     }
     return null;
   }
@@ -87,7 +90,7 @@ function issueQuote(args) {
   }
 }
 
-function issueQuoteInner({ items, reward = null, redemptionRef = null, rid, tables = null, customerId = null, deliveryContext = null, nowMs = Date.now(), offer = null, aud = undefined }) {
+function issueQuoteInner({ items, reward = null, redemptionRef = null, rid, tables = null, customerId = null, deliveryContext = null, nowMs = Date.now(), offer = null, aud = undefined, key = undefined }) {
   const net = computeServerNet({ items, reward, deliveryContext, rid, tables, offer });
   if (net.error) return { ok: false, error: net.error };
 
@@ -96,7 +99,7 @@ function issueQuoteInner({ items, reward = null, redemptionRef = null, rid, tabl
   // 🔴 THE FINGERPRINT BINDS THE REWARD — Task 1 proved the net cannot. A la_musa reward is
   // net-invariant, so a token whose fingerprint ignored the reward would verify for the cart WITHOUT
   // it. The reward's identity comes from the resolved object, the same one the charge path resolves.
-  const secret = quoteSecret();
+  const secret = usableOrWarn(key);
   if (!secret) return result;                    // unprovisioned → price without a token
   // offer-audience (PLAN r4.1 §3): an audience-exposed quote signs its aud block; a malformed one issues NO token (never a token without it)
   if (aud !== undefined && !require('./marketing/audience-core').audShapeOk(aud)) return result;

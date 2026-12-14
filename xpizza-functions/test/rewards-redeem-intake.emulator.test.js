@@ -160,17 +160,17 @@ const XP = { type: 'free_pizza_choice', item_id: 'Margherita', name: 'Margherita
 
     // 16 — quoteRedemptionCore v2 — READ-ONLY, NO reserve, returns free_items[] + total_cost + remaining + savings
     await enable(true); await seedPts('uQ', 20);
-    const q = await quoteRedemptionCore(db, { redeem: XP, items: xpItems, restaurantId: 'x_pizza', tables: tablesFor('x_pizza'), customerUid: 'uQ' });
+    const q = await quoteRedemptionCore(db, { quoteKey: require('./_quote-test-key').current(), redeem: XP, items: xpItems, restaurantId: 'x_pizza', tables: tablesFor('x_pizza'), customerUid: 'uQ' });
     assert.strictEqual(q.ok, true); assert.strictEqual(q.total_cents, 71700); assert.strictEqual(q.discount_cents, 0);
     assert.deepStrictEqual(q.free_items, [{ item_id: 'Margherita', qty: 1, name: 'Margherita', price_cents: 29900 }]);
     assert.strictEqual(q.total_cost, 8); assert.strictEqual(q.remaining, 20 - 8); assert.strictEqual(q.savings_cents, 29900);
     assert.strictEqual(await rsv('uQ'), 0); ok('quoteRedemptionCore x_pizza: free_items[] + total_cost 8 + remaining 12 + savings 29900, NO reserve');
     await seedPts('uQL', 5000, 'la_musa');
-    const ql = await quoteRedemptionCore(db, { redeem: { type: 'points_ala_carte', items: [{ id: 'soft_01', qty: 2, name: 'Coca-Cola' }] }, items: [{ id: 'dimsum_01', qty: 1 }], restaurantId: 'la_musa', tables: tablesFor('la_musa'), customerUid: 'uQL' });
+    const ql = await quoteRedemptionCore(db, { quoteKey: require('./_quote-test-key').current(), redeem: { type: 'points_ala_carte', items: [{ id: 'soft_01', qty: 2, name: 'Coca-Cola' }] }, items: [{ id: 'dimsum_01', qty: 1 }], restaurantId: 'la_musa', tables: tablesFor('la_musa'), customerUid: 'uQL' });
     assert.strictEqual(ql.total_cost, 266); assert.strictEqual(ql.remaining, 5000 - 266); assert.strictEqual(ql.savings_cents, 8000); assert.strictEqual(ql.free_items[0].qty, 2); ok('quoteRedemptionCore la_musa multiset: total_cost Σ=266, remaining 4734, savings 8000 (2×L40)');
     // quote guest / malformed / flag-off mirror intake
-    assert.deepStrictEqual(await quoteRedemptionCore(db, { redeem: XP, items: xpItems, restaurantId: 'x_pizza', tables: tablesFor('x_pizza'), customerUid: null }), { ok: false, status: 401, body: { error: 'login_required' } });
-    assert.strictEqual((await quoteRedemptionCore(db, { redeem: XP, items: [{ name: 'NotARealPizza', qty: 1 }], restaurantId: 'x_pizza', tables: tablesFor('x_pizza'), customerUid: 'uQ' })).body.error, 'bad_cart'); ok('quote: guest → 401 login_required; malformed cart → 400 bad_cart');
+    assert.deepStrictEqual(await quoteRedemptionCore(db, { quoteKey: require('./_quote-test-key').current(), redeem: XP, items: xpItems, restaurantId: 'x_pizza', tables: tablesFor('x_pizza'), customerUid: null }), { ok: false, status: 401, body: { error: 'login_required' } });
+    assert.strictEqual((await quoteRedemptionCore(db, { quoteKey: require('./_quote-test-key').current(), redeem: XP, items: [{ name: 'NotARealPizza', qty: 1 }], restaurantId: 'x_pizza', tables: tablesFor('x_pizza'), customerUid: 'uQ' })).body.error, 'bad_cart'); ok('quote: guest → 401 login_required; malformed cart → 400 bad_cart');
   });
 
   await env.cleanup();

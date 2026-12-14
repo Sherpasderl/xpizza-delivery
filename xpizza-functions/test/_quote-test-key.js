@@ -10,7 +10,7 @@
  * is not of that form — a process that already holds anything else (a real key that escaped tools/secret-env.js's scrub)
  * is refused, never used and never overwritten. Nothing here prints, logs or returns a value it did not build itself.
  */
-const ENV = 'QUOTE_TOKEN_SECRET';   // the variable the server reads the key from; stated once for every suite
+const ENV = 'QUOTE_TOKEN_KEY_V1';   // the secret the server reads the key from (index.js quoteKey()); stated once for every suite
 const KEY_BYTES = 48;
 const LABEL = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TEST_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*-test-x+$/;
@@ -68,4 +68,14 @@ swap.depth = 0;
 const withKey = (value, fn) => { if (typeof value !== 'string') throw new Error('quote-test-key: withKey takes a string'); return swap(value, fn); };
 const withoutKey = (fn) => swap(undefined, fn);
 
-module.exports = { ENV, KEY_BYTES, testKey, isTestKey, install, key, absent, withKey, withoutKey };
+// current(): what the server's reader would be handed right now — the value in force, or undefined. For a unit test that calls the
+// issuer directly and passes the key as its argument, as a handler passes quoteKey().
+const current = () => { const cur = held(); if (cur === undefined || cur === '') return undefined; if (!isTestKey(cur) && !swap.depth) refuseForeign(); return cur; };
+
+/* forReleasedTree(): for the few differentials that load a tree RELEASED BEFORE the key moved (an issuer taken from an older commit, or a
+   capture pointed at a base checkout). Such a tree reads the key from the old plain variable, so the SAME test key is put there too and
+   both trees sign with one key. Only ever a test key; a current tree ignores that variable (tools/quote-key-wiring.guard.test.js). */
+const RELEASED_ENV = 'QUOTE_TOKEN_SECRET';
+function forReleasedTree() { const k = key(); process.env[RELEASED_ENV] = k; return k; }
+
+module.exports = { ENV, KEY_BYTES, testKey, isTestKey, install, key, current, absent, withKey, withoutKey, forReleasedTree };

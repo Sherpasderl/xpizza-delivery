@@ -147,23 +147,24 @@ const seq = (...ids) => { let i = 0; return () => ids[i++]; };
 
   // ── 3. the token signs the tip (> 0 only); the gate binds it ──
   {
-    const qT = issueQuote({ items: ITEMS, rid: RID, tables: TABLES, deliveryContext: ctxT, nowMs: NOW });
-    const q0 = issueQuote({ items: ITEMS, rid: RID, tables: TABLES, deliveryContext: ctx0, nowMs: NOW });
+    const qT = issueQuote({ key: require('./test/_quote-test-key').current(),  items: ITEMS, rid: RID, tables: TABLES, deliveryContext: ctxT, nowMs: NOW });
+    const q0 = issueQuote({ key: require('./test/_quote-test-key').current(),  items: ITEMS, rid: RID, tables: TABLES, deliveryContext: ctx0, nowMs: NOW });
     const pT = verifyQuoteToken(qT.quote_token, SECRET, NOW + 1).payload;
     const p0 = verifyQuoteToken(q0.quote_token, SECRET, NOW + 1).payload;
     assert.strictEqual(pT.delivery.tip_cents, 2000, 'the signed payload carries the tip');
     assert.ok(!JSON.stringify(p0).includes('tip_cents'), 'a no-tip payload has no tip field anywhere (byte-identical shape)');
+    require('./test/_quote-test-key').forReleasedTree();   // the 276ed944 issuer reads the key from the old plain variable: the same test key, both trees
     const baseIssue = loadBase('quote-issue.js');
-    const b0 = verifyQuoteToken(baseIssue.issueQuote({ items: ITEMS, rid: RID, tables: TABLES, deliveryContext: ctx0, nowMs: NOW }).quote_token, SECRET, NOW + 1).payload;
+    const b0 = verifyQuoteToken(baseIssue.issueQuote({ key: require('./test/_quote-test-key').current(),  items: ITEMS, rid: RID, tables: TABLES, deliveryContext: ctx0, nowMs: NOW }).quote_token, SECRET, NOW + 1).payload;
     const norm = (p) => ({ ...p, quote_id: 'X' });
     assert.deepStrictEqual(norm(p0), norm(b0), '🔴 a no-tip payload equals the 276ed944 issuer\'s (bar the nonce)');
     const gate = (token, ctx) => gateConfirmedNet({ token, submittedCart: ITEMS, deliveryContext: ctx, rid: RID, tables: TABLES, secret: SECRET, nowMs: NOW + 1 });
     assert.deepStrictEqual([gate(qT.quote_token, ctxT).action, gate(qT.quote_token, ctxT).chargeNet], ['charge', qT.net_total_cents]);
-    assert.deepStrictEqual([gate(q0.quote_token, ctx0).action, gate(b0 && baseIssue.issueQuote({ items: ITEMS, rid: RID, tables: TABLES, deliveryContext: ctx0, nowMs: NOW }).quote_token, ctx0).action], ['charge', 'charge'], 'a no-tip token — including one issued by the pre-S2 issuer — verifies against a no-tip charge');
+    assert.deepStrictEqual([gate(q0.quote_token, ctx0).action, gate(b0 && baseIssue.issueQuote({ key: require('./test/_quote-test-key').current(),  items: ITEMS, rid: RID, tables: TABLES, deliveryContext: ctx0, nowMs: NOW }).quote_token, ctx0).action], ['charge', 'charge'], 'a no-tip token — including one issued by the pre-S2 issuer — verifies against a no-tip charge');
     assert.strictEqual(gate(qT.quote_token, ctx0).reason, 'tip_mismatch', 'a tipped token never authorises an untipped charge');
     assert.strictEqual(gate(q0.quote_token, ctxT).reason, 'tip_mismatch', 'an untipped token never authorises a tipped charge (even though the net only rises)');
     // the SAME total, the split swapped: envío L50 + no tip (token) vs envío L30 + tip L20 (charge), same place
-    const qA = issueQuote({ items: ITEMS, rid: RID, tables: TABLES, deliveryContext: ctxOf(pricing(5000)), nowMs: NOW });
+    const qA = issueQuote({ key: require('./test/_quote-test-key').current(),  items: ITEMS, rid: RID, tables: TABLES, deliveryContext: ctxOf(pricing(5000)), nowMs: NOW });
     const ctxB = P.withTip(ctxOf(pricing(3000)), 2000);
     assert.strictEqual(computeServerNet({ items: ITEMS, deliveryContext: ctxB, rid: RID, tables: TABLES }).net_total_cents, qA.net_total_cents, 'premise: equal charged totals');
     assert.strictEqual(gate(qA.quote_token, ctxB).reason, 'tip_mismatch', 'a swapped tip/envío split with an equal total is refused by the signed binding');
@@ -222,7 +223,7 @@ const seq = (...ids) => { let i = 0; return () => ids[i++]; };
     const noRadius = await q({ mode: 'delivery', pin: near, entry_mode: 'app' }, async () => ({ hub_lat: HUB.lat, hub_lng: HUB.lng }));
     assert.strictEqual(DW.quoteFields(noRadius.ctx).delivery.max_km, 6, 'APP with no radius on the identity → the bands');
     const tq = await q(body({ tip_cents: 2000, entry_mode: 'app' }), async () => ({ hub_lat: HUB.lat, hub_lng: HUB.lng }));
-    assert.strictEqual(issueQuote({ items: ITEMS, rid: RID, tables: TABLES, deliveryContext: tq.ctx, nowMs: NOW }).net_total_cents, computeServerNet({ items: ITEMS, deliveryContext: ctxT, rid: RID, tables: TABLES }).net_total_cents, 'a tipped quote\'s net = food + envío + tip');
+    assert.strictEqual(issueQuote({ key: require('./test/_quote-test-key').current(),  items: ITEMS, rid: RID, tables: TABLES, deliveryContext: tq.ctx, nowMs: NOW }).net_total_cents, computeServerNet({ items: ITEMS, deliveryContext: ctxT, rid: RID, tables: TABLES }).net_total_cents, 'a tipped quote\'s net = food + envío + tip');
     assert.deepStrictEqual(DW.quoteFields(null), {}, 'dark quote: no delivery block');
     // codex r1 P2: an ACTIVE but INVALID config ({invalid:true}, no bands) refuses exactly as before S2 — byte-equal to the base,
     // for an absent and a zero tip, legacy and app (coverage is never read for it)

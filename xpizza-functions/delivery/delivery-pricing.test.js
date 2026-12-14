@@ -156,7 +156,7 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
     const { gateConfirmedNet } = require('../token-gate');
     const p3x = P.readPricing(RAW, 'r3');                                            // free_delivery ON
     const ctxOf2 = (o) => P.quoteDelivery({ pricing: p3x, hub: HUB, mode: 'delivery', pin: { ...north(1), confirmed: true }, customerUid: null, ...o }).ctx;
-    const tok = (ctx, customerId = null) => issueQuote({ items: cart, rid: 'x_pizza', customerId, deliveryContext: ctx, nowMs: Date.now() }).quote_token;
+    const tok = (ctx, customerId = null) => issueQuote({ key: require('../test/_quote-test-key').current(),  items: cart, rid: 'x_pizza', customerId, deliveryContext: ctx, nowMs: Date.now() }).quote_token;
     const gate = (token, ctx) => gateConfirmedNet({ token, submittedCart: cart, rid: 'x_pizza', secret: require('../test/_quote-test-key').key(), deliveryContext: ctx, nowMs: Date.now() });
     const pickupTok = tok(P.quoteDelivery({ pricing: p3x, hub: HUB, mode: 'pickup' }).ctx);
     const memberDelivery = ctxOf2({ customerUid: 'u9' });                            // promo → envío free → SAME total as pickup

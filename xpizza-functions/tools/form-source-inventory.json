@@ -1037,7 +1037,6 @@
     "xpizza-functions/test/merchant-assign-hold.emulator.test.js",
     "xpizza-functions/test/merchant-push.emulator.test.js",
     "xpizza-functions/test/mirror-keys.emulator.test.js",
-    "xpizza-functions/test/offer-audience.emulator.test.js",
     "xpizza-functions/test/orch-o1b.emulator.test.js",
     "xpizza-functions/test/otp-brand.emulator.test.js",
     "xpizza-functions/test/p2a-handlers.emulator.test.js",
@@ -3737,6 +3736,7 @@
   "prep-stats.js",
   "pricing-shadow.js",
   "quote-issue.js",
+  "quote-key.js",
   "quote-token.js",
   "ratings/_rtdb-fake.js",
   "ratings/aggregate-producer.js",
@@ -8965,6 +8965,7 @@
     "xpizza-functions/test/uid-path.emulator.test.js",
     "xpizza-functions/test/unassign.emulator.test.js",
     "xpizza-functions/tools/portal-split.js",
+    "xpizza-functions/tools/quote-key-wiring.guard.test.js",
     "xpizza-functions/tracker-hold-inertness.guard.test.js",
     "xpizza-functions/whatsapp-brand.test.js"
    ]
@@ -9483,7 +9484,9 @@
   },
   "payments/sdk/finish.js": {
    "pins": [],
-   "lifts": []
+   "lifts": [
+    "xpizza-functions/tools/quote-key-wiring.guard.test.js"
+   ]
   },
   "payments/sdk/fixtures/redact-pixelpay.js": {
    "pins": [],
@@ -10088,12 +10091,21 @@
      ]
     }
    ],
-   "lifts": []
+   "lifts": [
+    "xpizza-functions/tools/quote-key-wiring.guard.test.js"
+   ]
+  },
+  "quote-key.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/tools/quote-key-wiring.guard.test.js"
+   ]
   },
   "quote-token.js": {
    "pins": [],
    "lifts": [
-    "xpizza-functions/quote-token.test.js"
+    "xpizza-functions/quote-token.test.js",
+    "xpizza-functions/tools/quote-key-wiring.guard.test.js"
    ]
   },
   "ratings/_rtdb-fake.js": {
@@ -10300,7 +10312,8 @@
     "s2b-paid-text.test.mjs",
     "xpizza-functions/kdsnames-wiring.guard.test.js",
     "xpizza-functions/rewards-catalog-cutover.test.js",
-    "xpizza-functions/serial3-wiring.guard.test.js"
+    "xpizza-functions/serial3-wiring.guard.test.js",
+    "xpizza-functions/tools/quote-key-wiring.guard.test.js"
    ]
   },
   "rewards-redeem-pricing.js": {

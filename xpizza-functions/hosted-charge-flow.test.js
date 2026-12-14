@@ -50,7 +50,7 @@ function rig({ acq, gate, totalCents }) {
 (async () => {
   const rid = 'x_pizza', tables = T(rid), items = CARTS[rid][0];
   const net = computeServerNet({ items, rid, tables }).net_total_cents;
-  const token = withSecret(() => issueQuote({ items, reward: null, redemptionRef: null, rid, tables, nowMs: 1_000_000 }).quote_token);
+  const token = withSecret(() => issueQuote({ key: require('./test/_quote-test-key').current(),  items, reward: null, redemptionRef: null, rid, tables, nowMs: 1_000_000 }).quote_token);
   const goodGate = { token, submittedCart: items, reward: null, rid, tables, enforce: false };
 
   // ── 1. A RESUME IS NEVER RE-GATED ───────────────────────────────────────────────────────────────

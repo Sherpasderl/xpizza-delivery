@@ -65,7 +65,7 @@ for (const rid of ['x_pizza', 'la_musa']) {
   const SIG = 'cart-sig-1';
 
   // The token the real issuer produces, for the cart as quoted.
-  const issued = withSecret(() => issueQuote({ items, reward: null, redemptionRef: null, rid, tables, nowMs: Date.now() }));
+  const issued = withSecret(() => issueQuote({ key: require('./test/_quote-test-key').current(),  items, reward: null, redemptionRef: null, rid, tables, nowMs: Date.now() }));
   assert.ok(issued.ok && issued.quote_token, `${rid}: premise — the real issuer produced a token`);
 
   const freshStore = () => { const s = createConfirmQuote({}); s.store(issued, SIG); return s; };

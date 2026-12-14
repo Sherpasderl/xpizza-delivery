@@ -202,7 +202,7 @@ for (const dir of Object.keys(BRAND)) {
   const { signQuoteToken, cartFingerprint, normalizeCartForFingerprint } = require('./quote-token');
   const { computeServerNet } = require('./compute-server-net');
   const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('./menu-pricing');
-  const SECRET = 'charge-boundary-1c';
+  const SECRET = require('./test/_quote-test-key').testKey('charge-boundary-1c');
 
   for (const dir of Object.keys(BRAND)) {
     const B = BRAND[dir];

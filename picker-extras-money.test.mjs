@@ -77,7 +77,7 @@ async function boot({ entry = null } = {}) {
     if (url.includes('quoteRedemption')) {
       redq.push(body);
       // THE SERVER'S quote, not a fixture: the handler's own core over the form's body
-      return quoteRedemptionCore(fakeDb, { redeem: body.redeem, items: body.items, restaurantId: 'x_pizza', customerUid: UID, tables: tablesOf(menu) })
+      return quoteRedemptionCore(fakeDb, { quoteKey: require('./test/_quote-test-key').current(), redeem: body.redeem, items: body.items, restaurantId: 'x_pizza', customerUid: UID, tables: tablesOf(menu) })
         .then((q) => res(q.ok ? q : { ok: false, ...q.body }));
     }
     if (url.includes('quoteOrder')) {
