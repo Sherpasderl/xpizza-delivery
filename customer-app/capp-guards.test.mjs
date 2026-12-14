@@ -88,7 +88,8 @@ const BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
 // CAPP_TIP → 53e0e9ff6: the weekend gate on the pickup gate's template line (slot A 12-14: offers OFF golden), a capp commit after the pin.
 // CAPP_TIP → 9a8ff91bc: the weekend gate glues «y domingo.» + the SBS clean-stack verify (slot A 12-14, ruling A), a capp commit after the pin.
 // CAPP_TIP → 000aa0be0: the Codex #874 fold (hosted resend held; the weekend gate ends with its lines / time), a capp commit after the pin.
-const CAPP_TIP = '000aa0be07ef4bf69e33768167307ec0be511972';
+// CAPP_TIP → ac70fc193: the hosted weekend_only first-send test reworded (mutation anchors unique; slot A 12-14), a capp commit after the pin.
+const CAPP_TIP = 'ac70fc193896b6e476f3c4fb80dcf7403b43639d';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
