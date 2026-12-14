@@ -244,19 +244,20 @@ const inputsFor = (rid, over = {}) => {
       await d.ref.set({ ...d.data(), display: { ...d.data().display, price: d.data().price + 1 } });
     }, 'catalog_price_disagreement');
 
-    // PRESENT-BUT-UNDEFINED, on both. The key is THERE, so requiredness is satisfied and the value
-    // has to answer to the equality rule — `undefined !== 39` — rather than being read as "no
+    // PRESENT-BUT-VALUELESS, on both. The key is THERE, so requiredness is satisfied and the value
+    // has to answer to the equality rule — `null !== 39` — rather than being read as "no
     // opinion". This is the presence-by-value trap that has cost this slice three rounds already.
-    // (Firestore itself refuses to store undefined; the rule under test is the READER's, which must
-    // not depend on the store having refused it first.)
-    await plant('an ITEM display price present but undefined', async (rid, vid) => {
+    // B12 (Codex #860): the plant is `null`, the valueless value the store CAN hold. It used to be `undefined`, which
+    // Firestore refuses at the write (the double now validates set / create through the SDK, as production does), so that
+    // plant described a document no reader can ever be handed.
+    await plant('an ITEM display price present but null', async (rid, vid) => {
       const d = await firstItem(rid, vid);
-      await d.ref.set({ ...d.data(), display: { ...d.data().display, price: undefined } });
+      await d.ref.set({ ...d.data(), display: { ...d.data().display, price: null } });
     }, 'catalog_price_disagreement');
 
-    await plant('an EXTRA display price present but undefined', async (rid, vid) => {
+    await plant('an EXTRA display price present but null', async (rid, vid) => {
       const d = await firstExtra(rid, vid);
-      await d.ref.set({ ...d.data(), display: { ...d.data().display, price: undefined } });
+      await d.ref.set({ ...d.data(), display: { ...d.data().display, price: null } });
     }, 'catalog_price_disagreement');
 
     await plant('an extra stripped of its display record', async (rid, vid) => {

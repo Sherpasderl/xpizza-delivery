@@ -133,9 +133,9 @@ function assembleCatalog(restaurantId, opts, text) {
   }
   // A carried list the source does not STATE is left OUT (B12, Codex #860): absence is meaningful (menu-gates reads «not authored»
   // from it) and `undefined` is not a value Firestore stores — the publisher's write would be refused. A stated list, even [], is kept.
-  for (const [field, name] of [['pickup_only_cats', 'PICKUP_ONLY_CATS'], ['weekend_only_cats', 'WEEKEND_ONLY_CATS']]) {
+  for (const [field, readText] of [['pickup_only_cats', () => text.read('PICKUP_ONLY_CATS')], ['weekend_only_cats', () => text.read('WEEKEND_ONLY_CATS')]]) {
     if (!carry[field]) continue;
-    const list = fd ? fd[field] : text.read(name);
+    const list = fd ? fd[field] : readText();
     if (list !== undefined) structure[field] = list;
   }
   // ── 1D add-product B (rev 6, UNIFORM): required-choice groups for EVERY brand — outside the brand branches. ──

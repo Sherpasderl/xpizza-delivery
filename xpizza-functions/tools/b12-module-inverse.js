@@ -273,6 +273,18 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "test/_s2core-harness.js",
+  "now": "// hwmRef is production's own ref (add-product-io hwmRefOf) on this world's store: the save commits it in one batch with the draft, and the\n// SDK refuses a ref with no path (B12, Codex #860: the double validates set / create as the SDK does), so a hand-built one is laxer than production.\nconst addProductOf = (rid, reserved, fs) => ({ readKeyMode: async () => (rid === 'la_musa' ? 'id' : 'name'), hwmRef: (r) => require('../catalog/add-product-io').hwmRefOf(fs, r",
+  "was": "const addProductOf = (rid, reserved) => ({ readKeyMode: async () => (rid === 'la_musa' ? 'id' : 'name'), hwmRef: () => ({ path: null, get: async () => ({ exists: false, data: () => undefined }) }",
+  "times": 1
+ },
+ {
+  "file": "test/_s2core-harness.js",
+  "now": ", fs);\n  c",
+  "was": ");\n  c",
+  "times": 1
+ },
+ {
   "file": "test/p2a-closures.js",
   "now": "build.js',   // B12: the form-free builder (pure); replaces form-menu-source.js, menu-structure-rows.js and the 2026-10-26 migration data here\n    'catalog/catalog-",
   "was": "",
@@ -339,7 +351,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["access/membership-admin-core.js","catalog/candidate-validate.js","catalog/catalog-menu.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/firestore-fake.js","catalog/form-menu-source.js","catalog/frozen-keys.js","catalog/generate-form-bundle.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/renderer-contract.generated.js","catalog/review-diff.js","catalog/source-store.js","catalog/structure-gate.js","catalog/synthetic-version.js","contract/third-brand.js","test/_c2b-fixture.js","test/_published-tables.js","test/p2a-closures.js","tools/generate-renderer-contract.js"]);
+const FILES = Object.freeze(["access/membership-admin-core.js","catalog/candidate-validate.js","catalog/catalog-menu.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/firestore-fake.js","catalog/form-menu-source.js","catalog/frozen-keys.js","catalog/generate-form-bundle.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/renderer-contract.generated.js","catalog/review-diff.js","catalog/source-store.js","catalog/structure-gate.js","catalog/synthetic-version.js","contract/third-brand.js","test/_c2b-fixture.js","test/_published-tables.js","test/_s2core-harness.js","test/p2a-closures.js","tools/generate-renderer-contract.js"]);
 function peelB12(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);
