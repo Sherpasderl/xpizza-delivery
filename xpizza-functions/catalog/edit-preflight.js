@@ -163,6 +163,13 @@ function s4Problems({ draft, live, items, stored }) {
     const pIds = new Set(promoted.map((e) => e.id));
     const expected = ST.promotedOrder(declared.filter((id) => !pIds.has(id)), promoted.map((e) => ({ id: e.id, after: e.after })));
     if (JSON.stringify(expected) !== JSON.stringify(declared)) return { error: 'staged_promotion_mismatch', key: promoted[0].id, field: 'cat', expected };
+    // B12b server r3 §2.1: the availability a staged category carried is WRITTEN at promotion — the promoted id is in each list exactly
+    // when its stored staged entry carried that flag
+    for (const [flag, list] of Object.entries(require('./staged-categories').FLAGS)) {
+      const inList = new Set(Array.isArray(st[list]) ? st[list] : []);
+      const off = promoted.find((e) => (e[flag] === true) !== inList.has(e.id));
+      if (off) return { error: 'staged_promotion_mismatch', key: off.id, field: list, expected: off[flag] === true };
+    }
   }
   return null;
 }

@@ -134,7 +134,9 @@ function assembleCatalog(restaurantId, opts, text) {
   // A carried list the source does not STATE is left OUT (B12, Codex #860): absence is meaningful (menu-gates reads «not authored»
   // from it) and `undefined` is not a value Firestore stores — the publisher's write would be refused. A stated list, even [], is kept.
   for (const [field, readText] of [['pickup_only_cats', () => text.read('PICKUP_ONLY_CATS')], ['weekend_only_cats', () => text.read('WEEKEND_ONLY_CATS')]]) {
-    if (!carry[field]) continue;
+    // B12b (Codex #867 P1-1): a list the SOURCE states is carried for every restaurant — the carry flag decides only whether a
+    // form's TEXT is read for it. (A flag-false catalog used to save an authored list and then drop it here: never enforced.)
+    if (!fd && !carry[field]) continue;
     const list = fd ? fd[field] : readText();
     if (list !== undefined) structure[field] = list;
   }
@@ -299,7 +301,7 @@ function rebuildFormMenu(restaurantId, items, structure, extras, carryIn) {
   }
   // The per-item booleans become ONE array of the keys whose flag is true, SORTED, placed after variant_items (r2 §3).
   if (carry.has_photo) out.has_photo = order.filter((k) => byKey.get(k).has_photo).sort();
-  for (const field of ['pickup_only_cats', 'weekend_only_cats']) if (carry[field] && structure[field] !== undefined) out[field] = structure[field];   // absent stays absent (above)
+  for (const field of ['pickup_only_cats', 'weekend_only_cats']) if (structure[field] !== undefined) out[field] = structure[field];   // absent stays absent (above); a list the version carries is always stated (B12b: the build decides, once)
   return out;
 }
 

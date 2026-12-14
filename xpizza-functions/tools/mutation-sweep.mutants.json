@@ -58106,5 +58106,185 @@
   "kills_with": [
    "🔴 SERVE-ACTIVE-INVALID \"slug\" {}"
   ]
+ },
+ {
+  "id": "b12b1-01",
+  "slice": "b12b-1",
+  "label": "a stated availability list is carried whatever the carry flag",
+  "file": "catalog/catalog-build.js",
+  "from": "if (!fd && !carry[field]) continue;",
+  "to": "if (!carry[field]) continue;",
+  "command": [
+   "node",
+   "catalog/availability-carry.test.js"
+  ],
+  "kills_with": [
+   "AC-CARRY"
+  ]
+ },
+ {
+  "id": "b12b1-02",
+  "slice": "b12b-1",
+  "label": "the rebuilt menu states a carried list",
+  "file": "catalog/catalog-build.js",
+  "from": "if (structure[field] !== undefined) out[field] = structure[field];",
+  "to": "if (structure[field] !== undefined && carry[field]) out[field] = structure[field];",
+  "command": [
+   "node",
+   "catalog/availability-carry.test.js"
+  ],
+  "kills_with": [
+   "AC-MENU"
+  ]
+ },
+ {
+  "id": "b12b1-03",
+  "slice": "b12b-1",
+  "label": "a staged availability flag is true or absent",
+  "file": "catalog/staged-categories.js",
+  "from": "&& e[k] === true));",
+  "to": "));",
+  "command": [
+   "node",
+   "catalog/category-availability.test.js"
+  ],
+  "kills_with": [
+   "AV-STAGED-SHAPE"
+  ]
+ },
+ {
+  "id": "b12b1-04",
+  "slice": "b12b-1",
+  "label": "the weekend list key may appear with its first entry",
+  "file": "catalog/add-product.js",
+  "from": " || k === 'weekend_only_cats'))",
+  "to": "))",
+  "command": [
+   "node",
+   "catalog/category-availability.test.js"
+  ],
+  "kills_with": [
+   "AV-LIVE-ON (a form-less brand catalog, weekend_only_cats)"
+  ]
+ },
+ {
+  "id": "b12b1-05",
+  "slice": "b12b-1",
+  "label": "an emptied list is refused",
+  "file": "catalog/section-compare.js",
+  "from": "if (l.length === 0 && !(has(as, f) && Array.isArray(as[f]) && as[f].length === 0)) refuse(",
+  "to": "if (false) refuse(",
+  "command": [
+   "node",
+   "catalog/category-availability.test.js"
+  ],
+  "kills_with": [
+   "AV-EMPTIED"
+  ]
+ },
+ {
+  "id": "b12b1-06",
+  "slice": "b12b-1",
+  "label": "the availability delta is reverted before the older rules judge the rest",
+  "file": "catalog/section-compare.js",
+  "from": "for (const f of AVAILABILITY_LISTS) { if (has(A.structure, f)) Dp.structure[f] = clone(A.structure[f]); else delete Dp.structure[f]; }",
+  "to": "",
+  "command": [
+   "node",
+   "catalog/category-availability.test.js"
+  ],
+  "kills_with": [
+   "AV-LIVE-ON"
+  ]
+ },
+ {
+  "id": "b12b1-07",
+  "slice": "b12b-1",
+  "label": "promotion without the staged intent is refused",
+  "file": "catalog/edit-preflight.js",
+  "from": "(e[flag] === true) !== inList.has(e.id)",
+  "to": "(e[flag] !== true) && inList.has(e.id)",
+  "command": [
+   "node",
+   "catalog/category-availability.test.js"
+  ],
+  "kills_with": [
+   "AV-PROMOTE-MISSING"
+  ]
+ },
+ {
+  "id": "b12b1-08",
+  "slice": "b12b-1",
+  "label": "promotion into a list nobody staged is refused",
+  "file": "catalog/edit-preflight.js",
+  "from": "(e[flag] === true) !== inList.has(e.id)",
+  "to": "(e[flag] === true) && !inList.has(e.id)",
+  "command": [
+   "node",
+   "catalog/category-availability.test.js"
+  ],
+  "kills_with": [
+   "AV-PROMOTE-UNASKED"
+  ]
+ },
+ {
+  "id": "b12b1-09",
+  "slice": "b12b-1",
+  "label": "a first-extras field rides the door only while the active version lacks it",
+  "file": "catalog/add-product.js",
+  "from": "&& Array.isArray(activeLacks) && activeLacks.includes(k));",
+  "to": ");",
+  "command": [
+   "node",
+   "catalog/new-section-extras.test.js"
+  ],
+  "kills_with": [
+   "NX-ACTIVE-HAS"
+  ]
+ },
+ {
+  "id": "b12b1-10",
+  "slice": "b12b-1",
+  "label": "the review row lists only the dishes whose gate flips",
+  "file": "catalog/review-diff.js",
+  "from": "c === cat && ((lg.get(k) || {})[field] === true) !== ((dg.get(k) || {})[field] === true)",
+  "to": "c !== cat",
+  "command": [
+   "node",
+   "catalog/category-availability.test.js"
+  ],
+  "kills_with": [
+   "AV-REVIEW-ROW"
+  ]
+ },
+ {
+  "id": "b12b1-11",
+  "slice": "b12b-1",
+  "label": "the budget counts availability membership changes",
+  "file": "catalog/structure-budget.js",
+  "from": "  ops += require('./review-diff').availabilityRows(active, draft).length;",
+  "to": "  ops += 0;",
+  "command": [
+   "node",
+   "catalog/category-availability.test.js"
+  ],
+  "kills_with": [
+   "AV-BUDGET"
+  ]
+ },
+ {
+  "id": "b12b1-12",
+  "slice": "b12b-1",
+  "label": "the first group creates a whole exposure object",
+  "file": "catalog/exposure-transitions.js",
+  "from": "st.exposure = st.exposure || { category_allow: {}, item_overrides: {} }; return st.exposure;",
+  "to": "st.exposure = st.exposure || {}; return st.exposure;",
+  "command": [
+   "node",
+   "catalog/new-section-extras.test.js"
+  ],
+  "kills_with": [
+   "NX-FIRST-GROUP"
+  ]
  }
 ]

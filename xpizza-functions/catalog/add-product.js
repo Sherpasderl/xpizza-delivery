@@ -714,8 +714,16 @@ function denyExtrasOf(ex) {
 // unpublished group removed, back to today's ABSENT shape) only while the ACTIVE catalog has no variant map at all — so
 // every entry is an unpublished addition, which compareToActive validates as whole new groups. Any other authored field
 // added or dropped is refused exactly as before.
-function assertSameAuthoredFields(incomingStructure, storedStructure, { activeHasVariantItems = true, stagedFree = false } = {}) {
-  const exempt = (k) => (!activeHasVariantItems && k === 'variant_items') || (stagedFree === true && k === 'staged_categories');   // S4: the sections switch lets a save add / drop staged categories
+// B12b server r3 §2.5 (Codex #867 P2-5) — the authored fields the Extras-page writer's FIRST group introduces on a catalog that has no
+// extras (exposure-transitions group.create: the group order, and the attachment). Each may APPEAR — and, while still unpublished,
+// DISAPPEAR back to absent — only while the ACTIVE structure has no such field (`activeLacks`); the content is then judged as whole new
+// groups by the Extras rules. catalog/new-section-extras.test.js drives the real writer and fails if it introduces a field not listed.
+const FIRST_EXTRAS_FIELDS = Object.freeze(['extra_categories', 'exposure']);
+function assertSameAuthoredFields(incomingStructure, storedStructure, { activeHasVariantItems = true, stagedFree = false, activeLacks = [] } = {}) {
+  // B12b: with the sections switch the two availability lists follow the same door — a first entry makes the key appear, the last
+  // removal makes it disappear (absent = none; section-compare judgeAvailability judges the membership itself)
+  const exempt = (k) => (!activeHasVariantItems && k === 'variant_items') || (stagedFree === true && (k === 'staged_categories' || k === 'pickup_only_cats' || k === 'weekend_only_cats'))
+    || (FIRST_EXTRAS_FIELDS.includes(k) && Array.isArray(activeLacks) && activeLacks.includes(k));   // S4: the sections switch lets a save add / drop staged categories
   const a = Object.keys(incomingStructure || {}).filter((k) => !exempt(k)).sort();
   const b = Object.keys(storedStructure || {}).filter((k) => !exempt(k)).sort();
   if (!sameJson(a, b)) refuse('structure_changed', `the menu's structure fields cannot be added or removed here (${a.join(',')} vs ${b.join(',')})`, { field: 'structure' });
@@ -781,7 +789,7 @@ function rederiveOptionNames(source) {
 module.exports = {
   textCapProblems, rederiveOptionNames, TEXT_FIELDS,   // S1a
   MAX_ADDITIONS, TMP_RE, AddProductError, normalizeName, tidyName, slugify, sameJson,
-  resolveKeyMode, classifyItems, allocateAdditions, compareToActive, assertSameAuthoredFields, isGroupVariant, optionName, prospectiveAdditionNames,
+  resolveKeyMode, classifyItems, allocateAdditions, compareToActive, assertSameAuthoredFields, FIRST_EXTRAS_FIELDS, isGroupVariant, optionName, prospectiveAdditionNames,
   samePhotoStates,      // DISH PHOTOS A2: parity-tested against photos/photo-state.js
   changesNothingElse,   // PLAN-public-menu-display T1 (portal r1 #3): the SAME «anything but a category name» rule, read by draft-assess
   ALWAYS_COMPARED, COMPARED_WHEN_AUTHORED, keepClearedMaps, clearedMapsFor,

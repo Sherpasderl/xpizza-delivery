@@ -61,8 +61,9 @@
     const st = s.structure;
     s.extras = Array.isArray(s.extras) ? s.extras : [];
     const groups = () => (Array.isArray(st.extra_categories) ? st.extra_categories : []);
-    const exposure = () => { st.exposure = st.exposure || {}; return st.exposure; };
-    const hadOverrides = own(st.exposure, 'item_overrides');
+    // B12b: a catalog with NO extras yet has no exposure object — the first one is created whole (the validator requires both maps)
+    const exposure = () => { st.exposure = st.exposure || { category_allow: {}, item_overrides: {} }; return st.exposure; };
+    const hadOverrides = !isObj(st.exposure) || own(st.exposure, 'item_overrides');   // no exposure at all ⇒ the one created above keeps both of its maps
     const overrides = () => { const x = exposure(); x.item_overrides = x.item_overrides || {}; return x.item_overrides; };
     const touched = new Set(); const touchedCats = new Set();
     const proj = () => EE().projectEligibility(s);
@@ -123,6 +124,7 @@
         if (groups().includes(G)) fail('group_name_taken', `«${G}» is already a group`, { field: 'group' });
         if (!Array.isArray(op.extras) || !op.extras.length) fail('extras_group_empty', 'a new group needs at least one option', { field: 'extras' });
         st.extra_categories = [...groups(), G];
+        exposure();   // B12b: a menu that sells options states its exposure, even for a group attached nowhere yet
         for (const e of op.extras) s.extras.push(newExtra(G, e));
         const a = op.attach || {};
         if (a.mode === 'cat') attachCat(a.cat, G);

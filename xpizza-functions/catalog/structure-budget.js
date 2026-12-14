@@ -61,6 +61,8 @@ function sectionOpsOf(draft, active) {
     if (w.after !== e.after || rankOf(as, w) !== rankOf(ds, e)) ops += 1;
   }
   for (const w of as) if (!dsIds.has(w.id) && !dc.some((c) => c.id === w.id)) ops += 1;   // dropped (a promotion counted above, once)
+  ops += require('./review-diff').availabilityRows(active, draft).length;   // B12b: a category entering or leaving an availability list
+  for (const e of ds) { const w = asById.get(e.id); if (w) for (const k of ['pickup_only', 'weekend_only']) if ((w[k] === true) !== (e[k] === true)) ops += 1; }   // a staged category's intent
   const at = new Map((active.items || []).map((i) => [i.key, i.display || {}])); const dt = new Map((draft.items || []).map((i) => [i.key, i.display || {}]));
   const ao = ((active.structure && active.structure.item_order) || []).filter((k) => dt.has(k)); const dor = ((draft.structure && draft.structure.item_order) || []).filter((k) => at.has(k));
   const rank = (order, t) => { const per = new Map(); const r = new Map(); for (const k of order) { const c = t.get(k).cat; const n = per.get(c) || 0; r.set(k, n); per.set(c, n + 1); } return r; };

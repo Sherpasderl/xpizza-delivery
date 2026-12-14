@@ -1,7 +1,8 @@
 'use strict';
 // S4 (PLAN-structure-S4-r4 §1.2, R2.7/R3.3, §1.3) — the STAGED categories' shape, checked by validateSource (one call, source-store.js):
 // structure.staged_categories, when present, is a NON-EMPTY array (an empty list is stored absent — one representation) of exactly
-// { id, name, after }:
+// { id, name, after } plus, each ONLY when true, `pickup_only: true` / `weekend_only: true` — the availability the category will carry once
+// it holds a product (B12b server r3 §2.1: draft intent, written into the lists by the save that promotes it):
 //   id     /^[a-z][a-z0-9_]{0,31}$/ (the section-transitions slug syntax), unique across categories ∪ staged
 //   name   trimmed, 1..40, unique case-folded across every named category ∪ staged
 //   after  null (first) or a DECLARED category id — never a staged id, never itself (R3.3: no cycles can be expressed)
@@ -9,6 +10,8 @@
 const NAME_MAX = 40;
 const ID_RE = /^[a-z][a-z0-9_]{0,31}$/;
 const KEYS = ['after', 'id', 'name'];
+const FLAGS = Object.freeze({ pickup_only: 'pickup_only_cats', weekend_only: 'weekend_only_cats' });   // a staged flag → the list it becomes at promotion
+const shapeOk = (e) => KEYS.every((k) => Object.prototype.hasOwnProperty.call(e, k)) && Object.keys(e).every((k) => KEYS.includes(k) || (Object.prototype.hasOwnProperty.call(FLAGS, k) && e[k] === true));
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const fold = (s) => require('./add-product').normalizeName(s);   // the ONE folding section-compare uses
 
@@ -20,7 +23,7 @@ function validateStaged(st, rid, fail) {
   const names = new Set((Array.isArray(st.categories) ? st.categories : []).filter((c) => isObj(c) && typeof c.name === 'string' && c.name).map((c) => fold(c.name)));
   const ids = new Set();
   for (const e of list) {
-    if (!isObj(e) || JSON.stringify(Object.keys(e).sort()) !== JSON.stringify(KEYS)) fail(`${rid} — a staged category must be exactly { id, name, after }`);
+    if (!isObj(e) || !shapeOk(e)) fail(`${rid} — a staged category must be exactly { id, name, after } (plus pickup_only / weekend_only, only when true)`);
     if (typeof e.id !== 'string' || !ID_RE.test(e.id)) fail(`${rid} — staged category id ${JSON.stringify(e.id)} is not valid`);
     if (catIds.has(e.id) || ids.has(e.id)) fail(`${rid} — staged category id ${e.id} is not unique`);
     ids.add(e.id);
@@ -35,4 +38,4 @@ function validateStaged(st, rid, fail) {
   }
 }
 
-module.exports = { validateStaged, ID_RE, NAME_MAX };
+module.exports = { validateStaged, ID_RE, NAME_MAX, FLAGS };
