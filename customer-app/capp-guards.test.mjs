@@ -88,7 +88,8 @@ const BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
 // CAPP_TIP → 14c64013e: the four re-anchored mutants (catalogue under xpizza-functions/tools), a capp commit after the pin.
 // CAPP_TIP → 36c4096e4: the 7 capp-ui cells' store-screen pickup selector restored (slot B 12-14), a capp commit after the pin.
 // CAPP_TIP → df8598eda: the tracking stream's saveActive/guestSnap restored (slot B 12-14), a capp commit after the pin.
-const CAPP_TIP = 'df8598eda8056ada19e48ab1cfd651f4f8b8039b';
+// CAPP_TIP → ba3250865: the cold arrival line mirrors the landed line (slot B SBS 82 → 93 px), a capp commit after the pin.
+const CAPP_TIP = 'ba325086589356ad7ac2ac97f4a4a75531c578c5';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
