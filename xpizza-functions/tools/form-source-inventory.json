@@ -175,6 +175,11 @@
     "xpizza-functions/catalog/platform-pending.test.js",
     "xpizza-functions/catalog/policy-primitive.test.js",
     "xpizza-functions/catalog/portal-reads.test.js",
+    "xpizza-functions/catalog/pricing-pair-handler.test.js",
+    "xpizza-functions/catalog/pricing-pair-lifecycle.test.js",
+    "xpizza-functions/catalog/pricing-pair-publish.test.js",
+    "xpizza-functions/catalog/pricing-pair-source.test.js",
+    "xpizza-functions/catalog/pricing-pair-third.test.js",
     "xpizza-functions/catalog/public-menu-dish-stats.test.js",
     "xpizza-functions/catalog/public-menu.test.js",
     "xpizza-functions/catalog/public-photos.test.js",
@@ -373,6 +378,7 @@
     "xpizza-functions/portal/sucursales-limit.test.js",
     "xpizza-functions/portalui-wiring.guard.test.js",
     "xpizza-functions/post-asm11-layers.guard.test.js",
+    "xpizza-functions/pricing-shadow.test.js",
     "xpizza-functions/privacy-wiring.guard.test.js",
     "xpizza-functions/profile-named.test.js",
     "xpizza-functions/pselfupdate-wrapper-lint.test.js",
@@ -581,6 +587,8 @@
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
+    "xpizza-functions/tools/pricing-compare-report.test.js",
+    "xpizza-functions/tools/pricing-pair-preflight.test.js",
     "xpizza-functions/tools/registry-writers.test.js",
     "xpizza-functions/tools/sdk-config-check.test.js",
     "xpizza-functions/tools/sdk-config-set.test.js",
@@ -729,6 +737,11 @@
     "xpizza-functions/catalog/platform-pending.test.js",
     "xpizza-functions/catalog/policy-primitive.test.js",
     "xpizza-functions/catalog/portal-reads.test.js",
+    "xpizza-functions/catalog/pricing-pair-handler.test.js",
+    "xpizza-functions/catalog/pricing-pair-lifecycle.test.js",
+    "xpizza-functions/catalog/pricing-pair-publish.test.js",
+    "xpizza-functions/catalog/pricing-pair-source.test.js",
+    "xpizza-functions/catalog/pricing-pair-third.test.js",
     "xpizza-functions/catalog/public-menu-dish-stats.test.js",
     "xpizza-functions/catalog/public-photos.test.js",
     "xpizza-functions/catalog/publish-edited.test.js",
@@ -901,6 +914,7 @@
     "xpizza-functions/portal/sucursales-limit.test.js",
     "xpizza-functions/portalui-wiring.guard.test.js",
     "xpizza-functions/post-asm11-layers.guard.test.js",
+    "xpizza-functions/pricing-shadow.test.js",
     "xpizza-functions/privacy-wiring.guard.test.js",
     "xpizza-functions/psweep-wiring.guard.test.js",
     "xpizza-functions/ratings/aggregate-producer.test.js",
@@ -1092,6 +1106,8 @@
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
+    "xpizza-functions/tools/pricing-compare-report.test.js",
+    "xpizza-functions/tools/pricing-pair-preflight.test.js",
     "xpizza-functions/tools/registry-writers.test.js",
     "xpizza-functions/tools/sdk-config-check.test.js",
     "xpizza-functions/tools/sdk-config-set.test.js",
@@ -1298,6 +1314,11 @@
     "xpizza-functions/catalog/platform-pending.test.js",
     "xpizza-functions/catalog/policy-primitive.test.js",
     "xpizza-functions/catalog/portal-reads.test.js",
+    "xpizza-functions/catalog/pricing-pair-handler.test.js",
+    "xpizza-functions/catalog/pricing-pair-lifecycle.test.js",
+    "xpizza-functions/catalog/pricing-pair-publish.test.js",
+    "xpizza-functions/catalog/pricing-pair-source.test.js",
+    "xpizza-functions/catalog/pricing-pair-third.test.js",
     "xpizza-functions/catalog/public-menu-dish-stats.test.js",
     "xpizza-functions/catalog/public-menu.test.js",
     "xpizza-functions/catalog/public-photos.test.js",
@@ -1496,6 +1517,7 @@
     "xpizza-functions/portal/sucursales-limit.test.js",
     "xpizza-functions/portalui-wiring.guard.test.js",
     "xpizza-functions/post-asm11-layers.guard.test.js",
+    "xpizza-functions/pricing-shadow.test.js",
     "xpizza-functions/privacy-wiring.guard.test.js",
     "xpizza-functions/profile-named.test.js",
     "xpizza-functions/pselfupdate-wrapper-lint.test.js",
@@ -1701,6 +1723,8 @@
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
+    "xpizza-functions/tools/pricing-compare-report.test.js",
+    "xpizza-functions/tools/pricing-pair-preflight.test.js",
     "xpizza-functions/tools/sdk-config-check.test.js",
     "xpizza-functions/tools/sdk-config-set.test.js",
     "xpizza-functions/tools/verify-first-group.test.js",
@@ -1846,6 +1870,10 @@
     "xpizza-functions/catalog/platform-pending.test.js",
     "xpizza-functions/catalog/policy-primitive.test.js",
     "xpizza-functions/catalog/portal-reads.test.js",
+    "xpizza-functions/catalog/pricing-pair-handler.test.js",
+    "xpizza-functions/catalog/pricing-pair-lifecycle.test.js",
+    "xpizza-functions/catalog/pricing-pair-publish.test.js",
+    "xpizza-functions/catalog/pricing-pair-source.test.js",
     "xpizza-functions/catalog/public-menu-dish-stats.test.js",
     "xpizza-functions/catalog/public-menu.test.js",
     "xpizza-functions/catalog/public-photos.test.js",
@@ -2215,6 +2243,8 @@
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
+    "xpizza-functions/tools/pricing-compare-report.test.js",
+    "xpizza-functions/tools/pricing-pair-preflight.test.js",
     "xpizza-functions/tools/sdk-config-check.test.js",
     "xpizza-functions/tools/sdk-config-set.test.js",
     "xpizza-functions/tools/verify-first-group.test.js",
@@ -2880,6 +2910,7 @@
   "xpizza-functions/test/kds-writer-capture.mjs",
   "xpizza-functions/tools/ack-identity-finding.js",
   "xpizza-functions/tools/app-suites.js",
+  "xpizza-functions/tools/backfill-snapshot.js",
   "xpizza-functions/tools/bake-form-bundle.js",
   "xpizza-functions/tools/brand-census.js",
   "xpizza-functions/tools/brand-literal-guard.js",
@@ -2899,8 +2930,10 @@
   "xpizza-functions/tools/migrate-menu-structure.js",
   "xpizza-functions/tools/migrations/gen-menu-structure-2026-10-26.js",
   "xpizza-functions/tools/platform-pending.js",
+  "xpizza-functions/tools/populate-pricing-pair.js",
   "xpizza-functions/tools/post-asm11-layers.js",
   "xpizza-functions/tools/pp-module-inverse.js",
+  "xpizza-functions/tools/pricing-pair-preflight.js",
   "xpizza-functions/tools/publish-version.js",
   "xpizza-functions/tools/record-evidence-boundary.js",
   "xpizza-functions/tools/registry-writers.js",
@@ -3421,6 +3454,7 @@
   "catalog/platform-removal.js",
   "catalog/platform-structure.js",
   "catalog/portal-reads.js",
+  "catalog/pricing-meta.js",
   "catalog/pricing-tables.js",
   "catalog/public-menu.js",
   "catalog/public-photos.js",
@@ -3447,6 +3481,7 @@
   "catalog/structure-budget.js",
   "catalog/structure-gate.js",
   "catalog/text-version.js",
+  "catalog/weekend-policy.js",
   "checkout-guest-gate.js",
   "checkout-guest-lib.js",
   "checkout-otp.js",
@@ -3698,6 +3733,7 @@
   "portal/reset-list.js",
   "portal/sherpa-settings-core.js",
   "prep-stats.js",
+  "pricing-shadow.js",
   "quote-issue.js",
   "quote-token.js",
   "ratings/_rtdb-fake.js",
@@ -4147,6 +4183,7 @@
      "file": "xpizza-functions/catalog/reserved-keys-wiring.guard.test.js",
      "inverses": [
       "tools/alertkind-module-inverse.js",
+      "tools/b5-module-inverse.js",
       "tools/rbrefs-module-inverse.js",
       "tools/reservedkeys-module-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -4276,6 +4313,7 @@
     {
      "file": "xpizza-functions/catalog/reserved-keys-wiring.guard.test.js",
      "inverses": [
+      "tools/b5-module-inverse.js",
       "tools/grpid-module-inverse.js",
       "tools/pending-module-inverse.js",
       "tools/rdr-module-inverse.js",
@@ -4290,6 +4328,7 @@
     {
      "file": "xpizza-functions/tools/pending-module-inverse.js",
      "inverses": [
+      "tools/b5-module-inverse.js",
       "tools/pending-module-inverse.js"
      ]
     }
@@ -4511,6 +4550,10 @@
     "xpizza-functions/portal/ops-helpers.guard.test.js"
    ]
   },
+  "catalog/pricing-meta.js": {
+   "pins": [],
+   "lifts": []
+  },
   "catalog/pricing-tables.js": {
    "pins": [
     {
@@ -4583,6 +4626,7 @@
     {
      "file": "xpizza-functions/catalog/reserved-keys-wiring.guard.test.js",
      "inverses": [
+      "tools/b5-module-inverse.js",
       "tools/grpid-module-inverse.js",
       "tools/pending-module-inverse.js",
       "tools/rdr-module-inverse.js",
@@ -4841,6 +4885,10 @@
    "lifts": [
     "xpizza-functions/a1-wiring.guard.test.js"
    ]
+  },
+  "catalog/weekend-policy.js": {
+   "pins": [],
+   "lifts": []
   },
   "checkout-guest-gate.js": {
    "pins": [],
@@ -6625,6 +6673,7 @@
      "file": "xpizza-functions/keymode-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/b5-module-inverse.js",
       "tools/bdisc-module-inverse.js",
       "tools/confirmretire-module-inverse.js",
       "tools/cpark-module-inverse.js",
@@ -6663,6 +6712,7 @@
      "file": "xpizza-functions/memberreads-wiring.guard.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
+      "tools/b5-module-inverse.js",
       "tools/bdisc-module-inverse.js",
       "tools/cpark-module-inverse.js",
       "tools/dirwire-module-inverse.js",
@@ -8371,7 +8421,8 @@
     {
      "file": "xpizza-functions/tools/a1-inverse.js",
      "inverses": [
-      "tools/a1-inverse.js"
+      "tools/a1-inverse.js",
+      "tools/b5-module-inverse.js"
      ]
     },
     {
@@ -8389,12 +8440,14 @@
     {
      "file": "xpizza-functions/tools/d4-intake-inverse.js",
      "inverses": [
+      "tools/b5-module-inverse.js",
       "tools/d4-intake-inverse.js"
      ]
     },
     {
      "file": "xpizza-functions/tools/entrymode-module-inverse.js",
      "inverses": [
+      "tools/b5-module-inverse.js",
       "tools/entrymode-module-inverse.js"
      ]
     },
@@ -8409,8 +8462,24 @@
     {
      "file": "xpizza-functions/tools/g6s1-module-inverse.js",
      "inverses": [
+      "tools/b5-module-inverse.js",
       "tools/g6s1-module-inverse.js",
       "tools/s1-module-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/intl-inverse.js",
+     "inverses": [
+      "tools/b5-module-inverse.js",
+      "tools/intl-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/mem512-inverse.js",
+     "inverses": [
+      "tools/b5-module-inverse.js",
+      "tools/mem512-inverse.js",
+      "tools/menu-warm-inverse.js"
      ]
     },
     {
@@ -8454,7 +8523,15 @@
     {
      "file": "xpizza-functions/tools/membership-inverse.js",
      "inverses": [
+      "tools/b5-module-inverse.js",
       "tools/membership-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/menu-warm-inverse.js",
+     "inverses": [
+      "tools/b5-module-inverse.js",
+      "tools/menu-warm-inverse.js"
      ]
     },
     {
@@ -8466,30 +8543,56 @@
     {
      "file": "xpizza-functions/tools/p5a-inverse.js",
      "inverses": [
+      "tools/b5-module-inverse.js",
       "tools/p5a-inverse.js"
      ]
     },
     {
      "file": "xpizza-functions/tools/payouts-module-inverse.js",
      "inverses": [
+      "tools/b5-module-inverse.js",
       "tools/payouts-module-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/photos-inverse.js",
+     "inverses": [
+      "tools/b5-module-inverse.js",
+      "tools/photos-inverse.js"
      ]
     },
     {
      "file": "xpizza-functions/tools/pinrollout-module-inverse.js",
      "inverses": [
+      "tools/b5-module-inverse.js",
       "tools/pinrollout-module-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/portalui-inverse.js",
+     "inverses": [
+      "tools/b5-module-inverse.js",
+      "tools/portalui-inverse.js"
      ]
     },
     {
      "file": "xpizza-functions/tools/s5-inverse.js",
      "inverses": [
+      "tools/b5-module-inverse.js",
       "tools/s5-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/sd-inverse.js",
+     "inverses": [
+      "tools/b5-module-inverse.js",
+      "tools/sd-inverse.js"
      ]
     },
     {
      "file": "xpizza-functions/tools/signup-inverse.js",
      "inverses": [
+      "tools/b5-module-inverse.js",
       "tools/signup-inverse.js"
      ]
     },
@@ -9899,6 +10002,7 @@
   "portal/functions.js": {
    "pins": [],
    "lifts": [
+    "xpizza-functions/catalog/pricing-pair-lifecycle.test.js",
     "xpizza-functions/catalog/publish-request-consequences.test.js",
     "xpizza-functions/catalog/rollback-refs.test.js",
     "xpizza-functions/catalog/s2b-lifecycle-real.test.js",
@@ -9906,6 +10010,7 @@
     "xpizza-functions/portal/portal-split.test.js",
     "xpizza-functions/stats/stats-guard.test.js",
     "xpizza-functions/test/_s2core-harness.js",
+    "xpizza-functions/test/b5-pricing-pair.capture.js",
     "xpizza-functions/tools/portal-split.js"
    ]
   },
@@ -9953,6 +10058,10 @@
     "xpizza-functions/s5-wiring.guard.test.js",
     "xpizza-functions/test/s5-backend.emulator.test.js"
    ]
+  },
+  "pricing-shadow.js": {
+   "pins": [],
+   "lifts": []
   },
   "quote-issue.js": {
    "pins": [
@@ -10066,6 +10175,7 @@
     {
      "file": "xpizza-functions/memberreads-wiring.guard.test.js",
      "inverses": [
+      "tools/b5-module-inverse.js",
       "tools/memberreads-module-inverse.js"
      ]
     },
@@ -10745,7 +10855,7 @@
    "sha": "2759d0f4ce1d796d0552977ce585e63392725c6d",
    "blob": "bfb1bc924d1a33521638fbb5463d2c5883060549",
    "consumer": "customer-app/capp-s7a2.test.mjs",
-   "live_differs": false
+   "live_differs": true
   },
   {
    "site": "customer-app/fixtures/dish-stats/gen-dish-stats.mjs",
