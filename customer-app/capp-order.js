@@ -15,6 +15,8 @@
   'use strict';
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // 16b (advisor 12-14, the arrival slot's SBS at 360): the status title never orphans its last word — the ONE shared glue (capp-text.js)
+  const noOrphan = (s) => ((typeof self !== 'undefined' && self.CappText) || require('./capp-text.js')).noOrphan(s);
   const money = (n) => 'L ' + Math.round(n).toLocaleString('en-US');
   const I = (d, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const IC = {   // v6's own paths (P:1190-1210)
@@ -215,7 +217,7 @@
     const tail = `${del && !gst ? details : ''}${receipt}${payrows}
     ${deskOrder ? num : ''}${share}${pp ? '' : '<button class="btn2 again" data-act="order-again">Hacer otro pedido</button>'}${c.entry === 'link' ? '<div class="credit">Enviado por <b>Sherpa</b></div>' : ''}`;
     if (c.past && c.tailOnly) return tail;   // past-only (Codex rcpt r2): the live screen ignores hold / tailOnly
-    const sheet = `<div class="mk-sheet"><div class="mk-handle"></div><div class="mk-title${cc.ok && !sc && !gx ? ' success' : ''}${cc.danger && !sc && !gx ? ' danger' : ''}">${esc(title)}</div>${windowLine}
+    const sheet = `<div class="mk-sheet"><div class="mk-handle"></div><div class="mk-title${cc.ok && !sc && !gx ? ' success' : ''}${cc.danger && !sc && !gx ? ' danger' : ''}">${noOrphan(esc(title))}</div>${windowLine}
     ${deskOrder ? '' : num}${segbar}${statusrow}${lateLine}${!sc && st === 'new' && typeof c.pushAsk === 'string' ? c.pushAsk : ''}${pay && pay.notice ? pay.notice : ''}${driverCard}${pinCard}${c.rateHtml || ''}${c.offerHtml || ''}${del || gst ? '' : details}${c.past && c.hold ? '<div data-rc-tail></div>' : tail}</div>`;
     return `<div class="scroller"><div class="orderwrap">${map}${sheet}</div></div>`;
   }

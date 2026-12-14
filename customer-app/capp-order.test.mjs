@@ -140,7 +140,7 @@ test('V8-ARR (V-8 «Llegando»): the REAL tracker writers — a live fix within 
 test('V8-NOMIN (rule 11): «Llegando» names no minutes — the headline and the line are words only, the driver card stays', () => {
   const r = dom(CappOrder.orderHtml({ ...ORDER, status: 'arriving', driver: 'Carlos' }, CTX));
   assert.ok(!/\d+\s*min/i.test(r.textContent), `🔴 V8-NOMIN: minutes on «Llegando»: ${txt(r)}`);
-  assert.ok(/Carlos está llegando/.test(r.textContent) && r.querySelector('.drivercard'), 'premise: v6\'s «Llegando» with the driver card');
+  assert.ok(/Carlos está[ \u00a0]llegando/.test(r.textContent) && r.querySelector('.drivercard'), 'premise: v6\'s «Llegando» with the driver card');
 });
 
 // the receipt's items_text lines (NOTE-getMyOrders-receipt: lines null) parse EXACTLY as the forms' own history parser — the function is
@@ -201,10 +201,13 @@ test('the live order screen = the pre-receipt CappOrder byte for byte (base blob
       // V-7 (ruling A 11-30): the driver card's actions slot is RESERVED (invisible, inert) until a contact is served — the one intended
       // addition over the base; it is removed (and required) before the byte comparison
       const v7 = (d) => { const r = d.querySelectorAll('.drivercard > .acts[aria-hidden="true"]'); assert.equal(r.length, status === 'out' ? 1 : 0, `V-7: the reserved slot exactly on the driver card ${tag}`); r.forEach((x) => x.remove()); return d; };
-      if (pay !== 'card') assert.equal(v7(dom(CappOrder.orderHtml(o, c))).innerHTML, dom(BASE.orderHtml(o, c)).innerHTML, `🔴 RC-base: live render drifted ${tag}`);
+      // 16b 12-14 (capp-fit360): the status title's last two words are glued (U+00A0) — the other intended change; the BASE's title is
+      // mapped through the REAL shared glue (capp-text.js noOrphan), so nothing else can hide behind the mapping
+      const glued = (d) => { const t = d.querySelector('.mk-title'); if (t) t.textContent = require('./capp-text.js').noOrphan(t.textContent); return d; };
+      if (pay !== 'card') assert.equal(v7(dom(CappOrder.orderHtml(o, c))).innerHTML, glued(dom(BASE.orderHtml(o, c))).innerHTML, `🔴 RC-base: live render drifted ${tag}`);
       else {   // Codex #494 #2 / #495 #2: 'card' reaches the LIVE screen only from the cross-device tracker (this device's own order is cash /
         // online): its «Pago» row says «Tarjeta» and it states no «Estado» it cannot know — everything else stays the base, byte for byte
-        const now = v7(dom(CappOrder.orderHtml(o, c))), base = dom(BASE.orderHtml(o, c));
+        const now = v7(dom(CappOrder.orderHtml(o, c))), base = glued(dom(BASE.orderHtml(o, c)));
         const rowsK = (d, k) => [...d.querySelectorAll('.rrow')].filter((r) => r.querySelector('.k') && r.querySelector('.k').textContent === k);
         const pay1 = rowsK(now, 'Pago');
         assert.ok(pay1.length === 0 || (pay1.length === 1 && pay1[0].lastElementChild.textContent === 'Tarjeta'), `🔴 RC-card: «Pago» is «Tarjeta» ${tag}`);

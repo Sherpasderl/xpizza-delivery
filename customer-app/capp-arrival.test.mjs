@@ -191,7 +191,9 @@ test('ARR-12 tracking (PROVISIONAL shape): on time / tightened / late (frame 6) 
 // ── flag-OFF equivalence (advisor 12-14, after a slot-B miss reached code that runs with the flag OFF): with no promise in the context the
 // order screen's pure renderer is BYTE-IDENTICAL to the lane's base (1402a9a81) for every status × mode × scheduled — the base's own
 // capp-order.js (and its own dependencies) loaded from git, same inputs
-const AW_BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
+// AW_BASE → 6a3999356 (asm20: base + fit360's approved title glue; arrival adds nothing with the flag OFF). fit360's ONLY customer-app/
+// source change vs 1402a9a81 is capp-order.js's noOrphan glue (4 lines); the rest of its range is tests.
+const AW_BASE = '6a39993561e0cdc7b05d3ef16c8fc6e2dd4d6d78';
 test('AW-OFF-1 flag OFF: CappOrder.orderHtml is byte-identical to the base for every status, mode and scheduled state', async () => {
   const { join, dirname } = await import('node:path'), { fileURLToPath } = await import('node:url'), { refLoader } = await import('./test/ref-require.mjs');
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
