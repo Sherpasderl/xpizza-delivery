@@ -56873,5 +56873,162 @@
    "run",
    "test:driver-build-rules"
   ]
+ },
+ {
+  "id": "mv-shift",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "  && typeof currentShiftId === 'string' && currentShiftId.length > 0 && rec.shift_id === currentShiftId;",
+  "to": "  && typeof currentShiftId === 'string' && currentShiftId.length > 0;",
+  "label": "gate: a report on a stale shift admits the driver",
+  "kills_with": [
+   "🔴 MV-ON: only the current-shift report at/above the floor stays",
+   "🔴 MV-ON: a stale shift id"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-floor-cmp",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "Number.isSafeInteger(rec.build_code) && rec.build_code >= floor",
+  "to": "Number.isSafeInteger(rec.build_code) && rec.build_code >= floor - 1",
+  "label": "gate: one build below the floor is admitted",
+  "kills_with": [
+   "🔴 MV-ON: only the current-shift report at/above the floor stays",
+   "🔴 MV-ON: below the floor"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-fail-off",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "  try { v = (await db.ref(FLOOR_PATH).once('value')).val(); } catch (_) { return { state: 'bad', reason: 'unavailable' }; }",
+  "to": "  try { v = (await db.ref(FLOOR_PATH).once('value')).val(); } catch (_) { return { state: 'off' }; }",
+  "label": "gate: a failed floor read fails OPEN (gate off)",
+  "kills_with": [
+   "🔴 MV-BAD: a failed floor read"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-invalid-on",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "const isFloor = (v) => Number.isSafeInteger(v) && v > 0;",
+  "to": "const isFloor = (v) => typeof v === 'number';",
+  "label": "gate: a malformed (fractional / non-positive) floor is accepted",
+  "kills_with": [
+   "🔴 MV-BAD: floor"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-bad-alert",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "  if (f.state === 'bad') { eligible.splice(0, eligible.length); await alertBad(db, f.reason); return false; }",
+  "to": "  if (f.state === 'bad') { eligible.splice(0, eligible.length); return false; }",
+  "label": "gate: a bad floor holds placement silently (no keyed alert)",
+  "kills_with": [
+   "🔴 MV-BAD: one keyed alert"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-post-never",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "  return !okNow;\n",
+  "to": "  return false;\n",
+  "label": "gate: the post-claim check never refuses",
+  "kills_with": [
+   "🔴 MV-ON: dB refused after the claim",
+   "🔴 MV-RECHECK"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
+  ]
+ },
+ {
+  "id": "mv-emu-filter",
+  "slice": "minver-emu",
+  "file": "index.js",
+  "from": "  if (!(await BG.keepEligible(db, eligible, drivers))) return null;",
+  "to": "  if (eligible.length === 0) return null;",
+  "label": "routes: the candidate filter unwired (every automatic route ignores the floor)",
+  "kills_with": [
+   "🔴 MV-AUTO"
+  ],
+  "command": [
+   "npm",
+   "run",
+   "test:driver-min-version"
+  ]
+ },
+ {
+  "id": "mv-emu-auto-post",
+  "slice": "minver-emu",
+  "file": "index.js",
+  "from": "    if (await BG.refusedAfterClaim(db, chosen.driverId)) { console.warn(`autoAssign:",
+  "to": "    if (false) { console.warn(`autoAssign:",
+  "label": "autoAssign: the post-claim re-check unwired",
+  "kills_with": [
+   "🔴 MV-POST-AUTO"
+  ],
+  "command": [
+   "npm",
+   "run",
+   "test:driver-min-version"
+  ]
+ },
+ {
+  "id": "mv-emu-timeout-post",
+  "slice": "minver-emu",
+  "file": "index.js",
+  "from": "    if (await BG.refusedAfterClaim(db, nextDriver.driverId)) {",
+  "to": "    if (false) {",
+  "label": "timeout reassign: the post-claim re-check unwired",
+  "kills_with": [
+   "🔴 MV-POST-TIMEOUT"
+  ],
+  "command": [
+   "npm",
+   "run",
+   "test:driver-min-version"
+  ]
+ },
+ {
+  "id": "mv-emu-sweep-post",
+  "slice": "minver-emu",
+  "file": "index.js",
+  "from": " || await pcb(BG.refusedAfterClaim(db, chosen.driverId))) {",
+  "to": ") {",
+  "label": "sweep: the post-claim re-check unwired",
+  "kills_with": [
+   "🔴 MV-POST-SWEEP"
+  ],
+  "command": [
+   "npm",
+   "run",
+   "test:driver-min-version"
+  ]
  }
 ]

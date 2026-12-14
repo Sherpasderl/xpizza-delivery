@@ -67,7 +67,7 @@ const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { defineSecret } = require('firebase-functions/params');
 const ROUTES_API_KEY = defineSecret('ROUTES_API_KEY');   // stacked-seq r5 T3: bound to autoAssign + sweep ONLY (D12: timeout never stacks)
 const SEQ = require('./sequencing/writer');   // stacked-seq r5 T5: flag, D7 candidate filter, planning, post-claim checks
-const { stackCopies } = require('./sequencing/plan-stack');
+const { stackCopies } = require('./sequencing/plan-stack'); const BG = require('./driver-build-gate');   // PLAN-driver-min-version-gate r2 B: the min driver build gate
 const routesKey = () => { try { return ROUTES_API_KEY.value() || ''; } catch (_) { return ''; } };   // empty → planStack refuses no_key
 const { beforeUserCreated, HttpsError } = require('firebase-functions/v2/identity');
 const { initializeApp } = require('firebase-admin/app');
@@ -6204,7 +6204,7 @@ async function pickEligibleDriver(db, excludeDriverIds, hubLat, hubLng, opts) {
   // stacked-seq r5 T5(i): ONLY with {stackFilter} (autoAssign / sweep, flag ON) — a 1-order driver stays a candidate iff the pair is
   // cross-hub (D7: today's rule) or same-hub AND the cheap gate passes. Without the option (flag OFF, timeout) nothing changes.
   if (opts && opts.stackFilter) eligible.splice(0, eligible.length, ...(await SEQ.filterEligible(db, tasks, eligible, activeOrdersByDriver, opts.stackFilter.newOid)));
-  if (eligible.length === 0) return null;
+  if (!(await BG.keepEligible(db, eligible, drivers))) return null;   // min-version gate: floor absent ⇒ eligible.length === 0 as before; set ⇒ below-floor / unreported dropped; bad ⇒ none + one alert
   eligible.sort((a, b) => {
     if (a.orderCount !== b.orderCount) return a.orderCount - b.orderCount;
     if (a.statusPriority !== b.statusPriority) return a.statusPriority - b.statusPriority;
@@ -6563,7 +6563,7 @@ exports.autoAssignOnOrderCreate = onValueWritten(
       if (v !== 'ok') { console.log(`autoAssign: ${orderId} stack post-claim check → ${v}, rolled back`); return; }
     }
 
-    // attempts=1 = initial assignment. monitorAssignmentTimeout uses this
+    if (await BG.refusedAfterClaim(db, chosen.driverId)) { console.warn(`autoAssign: ${orderId} — ${chosen.driverId} below the min build at the claim; rolled back`); await rollbackOrAlert(db, claim, orderId, 'autoAssign'); await db.ref('dispatcher_alerts').push({ type: 'no_drivers_available', order_id: orderId, customer_name: after.recipient_name || 'Cliente', total: after.total || null, created_at: ServerValue.TIMESTAMP }); return; }   // min-version gate (post-claim). attempts=1 = initial assignment. monitorAssignmentTimeout uses this
     // for its 2-strikes rule (only relevant for non-stacked).
     if (!seq && await merchantHooks.holdAfterClaim(db, orderId, (o) => !AUTO_ASSIGNABLE_STATUSES.has(o.status))) { console.log(`autoAssign: ${orderId} held or gone after the claim, rolling back`); await claim.rollback(); return; } const updates = buildAssignmentUpdates(orderId, chosen.driverId, 1, true, isStacked);   // h1 A-R1
     if (seq) Object.assign(updates, stackCopies(seq.decision, chosen.driverId));   // stacked-seq r5: the copies ride in the ONE finalize update()
@@ -6750,7 +6750,7 @@ exports.monitorAssignmentTimeout = onValueWritten(
       console.log(`timeout-monitor: ${orderId} delivery no longer on ${driverId} (now ${claim.current}); backing off reassign`);
       return;
     }
-    const hold = await merchantHooks.holdAfterClaim(db, orderId, (o) => o.status === 'cancelled'); if (hold === 'gone') { await claim.rollback(); return; } if (hold === 'held') { if (await merchantHooks.releaseHeld(db, orderId, nextDriver.driverId)) await db.ref('dispatcher_alerts').push({ type: 'no_response_takeover', order_id: orderId, customer_name: orderForTimeout.recipient_name || 'Cliente', total: orderForTimeout.total || null, attempts, created_at: ServerValue.TIMESTAMP }); return; } const reassignUpdates = buildAssignmentUpdates(orderId, nextDriver.driverId, attempts + 1, true);   // h1 A-R1
+    if (await BG.refusedAfterClaim(db, nextDriver.driverId)) { console.warn(`timeout-monitor: ${orderId} — ${nextDriver.driverId} below the min build at the reassign claim; releasing to SIN ASIGNAR`); await releaseAndAlert(db, orderId, nextDriver.driverId); return; } const hold = await merchantHooks.holdAfterClaim(db, orderId, (o) => o.status === 'cancelled'); if (hold === 'gone') { await claim.rollback(); return; } if (hold === 'held') { if (await merchantHooks.releaseHeld(db, orderId, nextDriver.driverId)) await db.ref('dispatcher_alerts').push({ type: 'no_response_takeover', order_id: orderId, customer_name: orderForTimeout.recipient_name || 'Cliente', total: orderForTimeout.total || null, attempts, created_at: ServerValue.TIMESTAMP }); return; } const reassignUpdates = buildAssignmentUpdates(orderId, nextDriver.driverId, attempts + 1, true);   // h1 A-R1
     try {
       await svcWriteOrFallback(db, svcDb, (h) => h.ref().update(reassignUpdates), { site: 'timeout.finalize', target: nextDriver.driverId });   // S1a §3
       // The new assigned_driver_id write will trigger another monitorAssignmentTimeout
@@ -6974,7 +6974,7 @@ exports.sweepPendingOrders = onSchedule(
         // tasks to 'assigned' + fire a spurious driver push for an order that stays cancelled. This closes the
         // window down to the irreducible read→update gap (a few ms), documented as an accepted residual.
         const pickupClean = !!pickupNow && !pickupNow.assigned_driver_id && pickupNow.status !== 'cancelled';
-        if (!recheck.ok || parkedNow || !stillOurs || !stillSweepable || !pickupClean) {
+        if (!recheck.ok || parkedNow || !stillOurs || !stillSweepable || !pickupClean || await pcb(BG.refusedAfterClaim(db, chosen.driverId))) {   // + min-version gate (post-claim)
           await claim.rollback();   // back to SIN ASIGNAR, no throttle bump
           continue;
         }

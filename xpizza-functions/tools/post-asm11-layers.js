@@ -14,7 +14,7 @@ const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
 // (payouts-s3, payouts-s5 and payouts-s11 are declared before the INNER layers they landed after: each ONE hunk is a pure insertion, so it is a HUNK — and every HUNK layer
 // precedes the INNER tail; its line sits after every older index.js hunk and before v6-pin's, so the per-file diff order still holds)
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 's1-admission', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1', 'payouts-oneclock', 'd9-server-now']);   // asm18 §2a: payouts-s10's only entry (its admit move) is superseded by g6-s1, so the layer is dropped
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 's1-admission', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1', 'payouts-oneclock', 'd9-server-now', 'min-version']);   // asm18 §2a: payouts-s10's only entry (its admit move) is superseded by g6-s1, so the layer is dropped
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -261,6 +261,13 @@ const INNER = Object.freeze([
   "was": "\n  return deliveryResumeRefusal(db, (await db.ref(`orders/${orderId}`).get()).val(), pricingP);\n"
  },
  {
+  "layer": "min-version",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B): the gate module (one require, on the sequencing require line)",
+  "file": "index.js",
+  "now": "\nconst { stackCopies } = require('./sequencing/plan-stack'); const BG = require('./driver-build-gate');   // PLAN-driver-min-version-gate r2 B: the min driver build gate\n",
+  "was": "\nconst { stackCopies } = require('./sequencing/plan-stack');\n"
+ },
+ {
   "layer": "entry-mode",
   "label": "index.js — entry-mode r1 (PLAN-5f-entry-mode-verified): «app order» from the resolved mode",
   "file": "index.js",
@@ -483,6 +490,34 @@ const INNER = Object.freeze([
   "file": "index.js",
   "now": "\n    const data = await require('./inbound-redact').redactEventData(getDatabase(), event.data || {});   // #436 P2-8 (r4.2 §2.6): an active PIN never reaches a sink\n",
   "was": "\n    const data = event.data || {};\n"
+ },
+ {
+  "layer": "min-version",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B): pickEligibleDriver: the candidate filter (every automatic route ranks here)",
+  "file": "index.js",
+  "now": "\n  if (!(await BG.keepEligible(db, eligible, drivers))) return null;   // min-version gate: floor absent ⇒ eligible.length === 0 as before; set ⇒ below-floor / unreported dropped; bad ⇒ none + one alert\n",
+  "was": "\n  if (eligible.length === 0) return null;\n"
+ },
+ {
+  "layer": "min-version",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B): autoAssign: the post-claim re-check (after the claim and the stack checks, before the finalize — the auto-accept-stacked finalize too)",
+  "file": "index.js",
+  "now": "\n    if (await BG.refusedAfterClaim(db, chosen.driverId)) { console.warn(`autoAssign: ${orderId} — ${chosen.driverId} below the min build at the claim; rolled back`); await rollbackOrAlert(db, claim, orderId, 'autoAssign'); await db.ref('dispatcher_alerts').push({ type: 'no_drivers_available', order_id: orderId, customer_name: after.recipient_name || 'Cliente', total: after.total || null, created_at: ServerValue.TIMESTAMP }); return; }   // min-version gate (post-claim). attempts=1 = initial assignment. monitorAssignmentTimeout uses this\n",
+  "was": "\n    // attempts=1 = initial assignment. monitorAssignmentTimeout uses this\n"
+ },
+ {
+  "layer": "min-version",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B): timeout reassign: the post-claim re-check (release, never restore the expired owner — as the ineligible-at-finalize path)",
+  "file": "index.js",
+  "now": "\n    if (await BG.refusedAfterClaim(db, nextDriver.driverId)) { console.warn(`timeout-monitor: ${orderId} — ${nextDriver.driverId} below the min build at the reassign claim; releasing to SIN ASIGNAR`); await releaseAndAlert(db, orderId, nextDriver.driverId); return; } const hold = await merchantHooks.holdAfterClaim(db, orderId, (o) => o.status === 'cancelled'); if (hold === 'gone') { await claim.rollback(); return; } if (hold === 'held') { if (await merchantHooks.releaseHeld(db, orderId, nextDriver.driverId)) await db.ref('dispatcher_alerts').push({ type: 'no_response_takeover', order_id: orderId, customer_name: orderForTimeout.recipient_name || 'Cliente', total: orderForTimeout.total || null, attempts, created_at: ServerValue.TIMESTAMP }); return; } const reassignUpdates = buildAssignmentUpdates(orderId, nextDriver.driverId, attempts + 1, true);   // h1 A-R1\n",
+  "was": "\n    const hold = await merchantHooks.holdAfterClaim(db, orderId, (o) => o.status === 'cancelled'); if (hold === 'gone') { await claim.rollback(); return; } if (hold === 'held') { if (await merchantHooks.releaseHeld(db, orderId, nextDriver.driverId)) await db.ref('dispatcher_alerts').push({ type: 'no_response_takeover', order_id: orderId, customer_name: orderForTimeout.recipient_name || 'Cliente', total: orderForTimeout.total || null, attempts, created_at: ServerValue.TIMESTAMP }); return; } const reassignUpdates = buildAssignmentUpdates(orderId, nextDriver.driverId, attempts + 1, true);   // h1 A-R1\n"
+ },
+ {
+  "layer": "min-version",
+  "label": "index.js — min-version gate (PLAN-driver-min-version-gate r2 B): sweep: the post-claim re-check joins the fresh finalize revalidation (refused ⇒ claim rolled back, skipped)",
+  "file": "index.js",
+  "now": "\n        if (!recheck.ok || parkedNow || !stillOurs || !stillSweepable || !pickupClean || await pcb(BG.refusedAfterClaim(db, chosen.driverId))) {   // + min-version gate (post-claim)\n",
+  "was": "\n        if (!recheck.ok || parkedNow || !stillOurs || !stillSweepable || !pickupClean) {\n"
  },
  {
   "layer": "d9-server-now",
