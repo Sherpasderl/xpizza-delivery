@@ -72,7 +72,7 @@ exports.revokeBranchDevice = onRequest(WRITE_OPTS, handler('revokeBranchDevice',
 // ORCHESTRATION O1b (PLAN-orch-o1b r3 §2): the branch-LIFECYCLE endpoints of slice 1b — E6 / E7 / E8 / E10, thin wrappers over
 // portal/branch-lifecycle-core.js (write gate, authorization, the O1a writers, publish after commit).
 const L = require('./branch-lifecycle-core');
-const lifecycleDeps = () => ({ db: getDatabase(), verifyIdToken, now: () => Date.now() });
+const lifecycleDeps = () => ({ db: getDatabase(), verifyIdToken, now: () => Date.now(), fs: getFirestore() });   // B12b: fs = the catalog store, for the readiness fact «menú publicado»
 exports.createBranchDraft = onRequest(WRITE_OPTS, handler('createBranchDraft', L.createBranchDraftCore, lifecycleDeps));
 exports.updateBranchProfile = onRequest(WRITE_OPTS, handler('updateBranchProfile', L.updateBranchProfileCore, lifecycleDeps));
 exports.setBranchActive = onRequest(WRITE_OPTS, handler('setBranchActive', L.setBranchActiveCore, lifecycleDeps));

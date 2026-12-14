@@ -182,7 +182,7 @@ async function setBranchActiveCore(deps, req) {
   if (isLegacyBranch(loc.rec, rid)) return refuse('legacy_branch');   // R-LEGACY: before ANY mutation, both directions
   let r;
   try {
-    r = await S.setBranchActive(db, { rid, active, expectedVersion, now: (deps.now || Date.now)(), clock: deps.clock, readers: portalReaders(db, brandId) });
+    r = await S.setBranchActive(db, { rid, active, expectedVersion, now: (deps.now || Date.now)(), clock: deps.clock, readers: portalReaders(db, brandId, deps.fs) });
   } catch (e) { return refuse('unavailable', { retryable: true }); }
   if (r && r.ok === true) {
     const out = { ok: true, state: r.state };

@@ -25,6 +25,7 @@ const PM = require('../catalog/public-menu');
 const { addProductIo } = require('../catalog/add-product-io');
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
+const MIRROR = (rtdb) => require('../catalog/mirror-rtdb').makeRtdbMirror(rtdb);   // B12b: the worlds publish as the endpoint does — the realtime mirror included
 const quiet = async (f) => { const keep = [console.log, console.warn, console.error]; console.log = console.warn = console.error = () => {}; try { return await f(); } finally { [console.log, console.warn, console.error] = keep; } };
 
 // the same handle for every restaurant: requests address `loc` (a branch), the catalog lives at `catalogId`
@@ -36,7 +37,7 @@ function handleOf({ fs, rtdb, loc, catalogId, uid }) {
   const io = addProductIo({ fs, rtdb });
   const get = () => quiet(() => getEditableCatalogCore({ db: rtdb, fsdb: fs, readActiveVersionId: CF.getActiveVersionId, readActiveBuilt, authorize, now: () => 6000 }, rq('GET')));
   const save = (source, t) => quiet(() => editCatalogCore({ db: fs, authorize, readActiveBuilt, toPrecondition, addProduct: io }, { restaurantId: loc, source, baseSourceUpdateTime: t }, rq('POST')));
-  const publish = (s) => quiet(() => publishEditedCore({ db: fs, authorize, readActiveBuilt, readDraft: (r) => PR.readDraftFrom(fs, r), publishVersion, addProduct: io },
+  const publish = (s) => quiet(() => publishEditedCore({ db: fs, authorize, readActiveBuilt, readDraft: (r) => PR.readDraftFrom(fs, r), publishVersion, mirror: MIRROR(rtdb), addProduct: io },
     { restaurantId: loc, token: s.body.token, fiscalAck: true, acknowledgedChanges: ((s.body.diff && s.body.diff.largeChangeSet) || []).map((l) => ({ key: l.key, surface: l.surface })) }, rq('POST')));
   const served = () => quiet(() => PM.buildPublicMenu(fs, catalogId, { known: new Set([catalogId]), isActive: async () => true, overlayIdentity: false }));
   const stored = async () => (await sourceRefOf(fs, catalogId).get()).data();
@@ -69,10 +70,24 @@ async function formlessWorld(mutateStarter = null) {
   const seed = canonicalize(starter);
   validateSource(seed, BRAND);
   const { inputs, built } = buildSourceCandidate(BRAND, clone(seed));
-  await quiet(() => publishVersion(fs, BRAND, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'b12', key_mode: built.key_mode, extras_model: built.extras_model }, { expected: { activeVersionId: null } }));
+  await quiet(() => publishVersion(fs, BRAND, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'b12', key_mode: built.key_mode, extras_model: built.extras_model }, { mirror: MIRROR(rtdb), expected: { activeVersionId: null } }));
   await sourceRefOf(fs, BRAND).set(seed);
   const h = handleOf({ fs, rtdb, loc: LOC, catalogId: BRAND, uid: OWNER });
   return { fs, rtdb, ...h, built, rid: BRAND, loc: LOC };
+}
+
+// B12b: a brand catalog exactly as createBrandCatalog leaves it — the bootstrap source, NO publication, no seeded starter. The owner's
+// first menu is authored from here through the same handle.
+async function emptyWorld() {
+  const fs = makeDb();
+  const brandRec = { name: 'Marca', active: true, locations: { [LOC]: 'member' }, activation: { state: 'on', since: 1 } };
+  assert.deepStrictEqual(F1.validateBrand(BRAND, brandRec).errors || [], [], 'premise — a valid on/off brand record');
+  const rtdb = createFakeDb({ brands: { [BRAND]: brandRec }, restaurants: { [LOC]: { identity: { brand_id: BRAND, name: 'Marca Centro', phone: '+50400000000', active: true, hub_lat: 14.1, hub_lng: -87.2, delivery_radius_km: 8, prep_default_min: 20, version: 1 } } }, platform_config: { membership_writes_enabled: true } });
+  let T = 1000;
+  const own = await R.mutateRoster({ db: rtdb, now: () => ++T }, BRAND, { kind: 'cli', operator: 'b12b' }, { type: 'bootstrap_owner', uid: OWNER, profile: { name: 'Dueña', email: `${OWNER}@b12.example` } });
+  assert.ok(own && own.ok, `setup — the owner: ${JSON.stringify(own)}`);
+  assert.deepStrictEqual(await BC.createBrandCatalog(fs, BRAND), { ok: true, outcome: 'created' }, 'premise — the catalog is created by the ONE creation step');
+  return { fs, rtdb, ...handleOf({ fs, rtdb, loc: LOC, catalogId: BRAND, uid: OWNER }), rid: BRAND, loc: LOC };
 }
 
 async function founderWorld(rid) {
@@ -89,8 +104,8 @@ async function founderWorld(rid) {
   const { inputs, built } = buildSourceCandidate(rid, clone(seed));
   await fs.collection('restaurants').doc(rid).set({ pricing_key_mode: seed.key_mode });
   await sourceRefOf(fs, rid).set(clone(seed));
-  await quiet(() => publishVersion(fs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'b12', key_mode: built.key_mode, extras_model: built.extras_model }, { expected: { activeVersionId: null } }));
+  await quiet(() => publishVersion(fs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'b12', key_mode: built.key_mode, extras_model: built.extras_model }, { mirror: MIRROR(rtdb), expected: { activeVersionId: null } }));
   return { fs, rtdb, ...handleOf({ fs, rtdb, loc: rid, catalogId: rid, uid }), built, rid, loc: rid };
 }
 
-module.exports = { formlessWorld, founderWorld, BRAND, LOC, OWNER, clone, quiet };
+module.exports = { formlessWorld, founderWorld, emptyWorld, BRAND, LOC, OWNER, clone, quiet };

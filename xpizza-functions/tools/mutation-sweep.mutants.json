@@ -322,7 +322,7 @@
   "slice": "task7",
   "label": "the candidate validator accepts anything",
   "file": "catalog/candidate-validate.js",
-  "from": "    validateSource(candidate, restaurantId);",
+  "from": "    validateSource(candidate, restaurantId, opts && opts.firstMenu === true ? { firstMenu: true } : undefined);",
   "to": "    void validateSource;"
  },
  {
@@ -58412,14 +58412,285 @@
   "slice": "b12b-2",
   "label": "a product-named weekend sentence returns to a handler",
   "file": "index.js",
-  "from": "    /* extras:end card */\n    const weekendKeys = intakeGates.weekend;\n    const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));   // B12b: the cart AND the redeemed dish · B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused\n    if (weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }\n    if (weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: weekendBad.message });",
-  "to": "    /* extras:end card */\n    const weekendKeys = intakeGates.weekend;\n    const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));   // B12b: the cart AND the redeemed dish · B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused\n    if (weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }\n    if (weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: 'Las pizzas de 18\" solo se venden viernes, sábado y domingo.' });",
+  "from": "    if (weekendGate.refuse && weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: weekendBad.message });",
+  "to": "    if (weekendGate.refuse && weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: 'Las pizzas de 18\" solo se venden viernes, sábado y domingo.' });",
   "command": [
    "node",
    "catalog/weekend-refusal.test.js"
   ],
   "kills_with": [
    "WR-WIRED-MESSAGE"
+  ]
+ },
+ {
+  "id": "b12b2-10",
+  "slice": "b12b-2",
+  "label": "the card weekend check refuses an existing attempt again (the pre-fix behaviour)",
+  "file": "index.js",
+  "from": "    if (weekendGate.refuse && weekendBad.violation) {",
+  "to": "    if (weekendBad.violation) {",
+  "command": [
+   "node",
+   "tools/emulator-run.js",
+   "--only",
+   "firestore,database",
+   "--project",
+   "demo-xpizza",
+   "node test/weekend-existing-attempt.emulator.test.js"
+  ],
+  "kills_with": [
+   "WE-REUSE"
+  ]
+ },
+ {
+  "id": "b12b2-11",
+  "slice": "b12b-2",
+  "label": "an honoured existing attempt no longer arms the guard against a fresh issuance",
+  "file": "index.js",
+  "from": "    if (weekendGate.arm) menuArmed = true;\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/emulator-run.js",
+   "--only",
+   "firestore,database",
+   "--project",
+   "demo-xpizza",
+   "node test/weekend-existing-attempt.emulator.test.js"
+  ],
+  "kills_with": [
+   "WE-DRIFT"
+  ]
+ },
+ {
+  "id": "b12b2-12",
+  "slice": "b12b-2",
+  "label": "the card weekend check never refuses a new admission",
+  "file": "index.js",
+  "from": "    const weekendGate = OCS.chargePreGate(weekendBad.refused || weekendBad.violation ? 'weekend' : null, clsForMenu);",
+  "to": "    const weekendGate = OCS.chargePreGate(weekendBad.refused || weekendBad.violation ? 'weekend' : null, { willIssueFreshUrl: false });",
+  "command": [
+   "node",
+   "tools/emulator-run.js",
+   "--only",
+   "firestore,database",
+   "--project",
+   "demo-xpizza",
+   "node test/weekend-existing-attempt.emulator.test.js"
+  ],
+  "kills_with": [
+   "WE-FRESH"
+  ]
+ },
+ {
+  "id": "b12b3-01",
+  "slice": "b12b-3",
+  "label": "a catalog with no active version is not treated as a first menu",
+  "file": "catalog/first-menu.js",
+  "from": "extraRecords: [], firstMenu: true };",
+  "to": "extraRecords: [], firstMenu: false };",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-SAVE-STAGED"
+  ]
+ },
+ {
+  "id": "b12b3-02",
+  "slice": "b12b-3",
+  "label": "the read says a first menu with no product can be published",
+  "file": "catalog/portal-reads.js",
+  "from": "Array.isArray(source.items) && source.items.length > 0 ? { can_publish: true }",
+  "to": "Array.isArray(source.items) && source.items.length >= 0 ? { can_publish: true }",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-READ-FLAGS"
+  ]
+ },
+ {
+  "id": "b12b3-03",
+  "slice": "b12b-3",
+  "label": "a published catalog's read carries the authoring fields",
+  "file": "catalog/portal-reads.js",
+  "from": "    ...(activeVersionId == null ? { first_publication: true,",
+  "to": "    ...(true ? { first_publication: true,",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-AFTER-READ",
+   "FM-READ-LIVE"
+  ]
+ },
+ {
+  "id": "b12b3-04",
+  "slice": "b12b-3",
+  "label": "a first menu with no product is published",
+  "file": "catalog/publish-edited-handler.js",
+  "from": "  if (firstMenu && !(Array.isArray(draft.items) && draft.items.length > 0)) return reply(409, { error: 'publish_blocked', reason: 'no_products' });",
+  "to": "",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-PUBLISH-EMPTY"
+  ]
+ },
+ {
+  "id": "b12b3-05",
+  "slice": "b12b-3",
+  "label": "every publication answers as a first publication",
+  "file": "catalog/publish-edited-handler.js",
+  "from": "let first = {}; if (firstMenu) { first = { first_publication: true };",
+  "to": "let first = {}; if (true) { first = { first_publication: true };",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-AFTER-PUBLISH"
+  ]
+ },
+ {
+  "id": "b12b3-06",
+  "slice": "b12b-3",
+  "label": "a held lease is a 500 again",
+  "file": "catalog/publish-edited-handler.js",
+  "from": "    if (/^publish_locked\\b/.test(detail)) return { status: 409, body: { error: 'publish_in_progress', retryable: true }, headers: { 'Retry-After': '2' } };",
+  "to": "",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-CONTENTION"
+  ]
+ },
+ {
+  "id": "b12b3-07",
+  "slice": "b12b-3",
+  "label": "the contention answer carries no Retry-After",
+  "file": "catalog/publish-edited-handler.js",
+  "from": "body: { error: 'publish_in_progress', retryable: true }, headers: { 'Retry-After': '2' } };",
+  "to": "body: { error: 'publish_in_progress', retryable: true } };",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-CONTENTION"
+  ]
+ },
+ {
+  "id": "b12b3-08",
+  "slice": "b12b-3",
+  "label": "the addition budget applies to a first menu (allocator)",
+  "file": "catalog/add-product.js",
+  "from": "  if (!firstMenu && fresh.length + allocated.length > MAX_ADDITIONS) {",
+  "to": "  if (fresh.length + allocated.length > MAX_ADDITIONS) {",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-BUDGET-OFF"
+  ]
+ },
+ {
+  "id": "b12b3-09",
+  "slice": "b12b-3",
+  "label": "the addition budget is off for a live menu (allocator)",
+  "file": "catalog/add-product.js",
+  "from": "  if (!firstMenu && fresh.length + allocated.length > MAX_ADDITIONS) {",
+  "to": "  if (!true && fresh.length + allocated.length > MAX_ADDITIONS) {",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-AFTER-BUDGET-ALLOC"
+  ]
+ },
+ {
+  "id": "b12b3-10",
+  "slice": "b12b-3",
+  "label": "the authoring save is not fenced on the pointer",
+  "file": "catalog/edit-catalog-handler.js",
+  "from": "        if (ptr.exists) throw fenced();\n",
+  "to": "",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-FENCE"
+  ]
+ },
+ {
+  "id": "b12b3-11",
+  "slice": "b12b-3",
+  "label": "readiness says published with no active version",
+  "file": "branches/readiness-readers.js",
+  "from": "  if (activeVersionId == null) return false;",
+  "to": "  if (activeVersionId == null) return true;",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-READINESS-BEFORE"
+  ]
+ },
+ {
+  "id": "b12b3-12",
+  "slice": "b12b-3",
+  "label": "the first publication does not say whether the restaurant serves",
+  "file": "catalog/publish-edited-handler.js",
+  "from": "first.active = (await addProduct.isServing(loc)) === true;",
+  "to": "void (await addProduct.isServing(loc));",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-PUBLISH-BODY"
+  ]
+ },
+ {
+  "id": "b12b3-13",
+  "slice": "b12b-3",
+  "label": "the save-time validator does not get the first-menu context",
+  "file": "catalog/edit-catalog-handler.js",
+  "from": "    validateSource(candidate, rid, { firstMenu });",
+  "to": "    validateSource(candidate, rid);",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-SAVE-STAGED"
+  ]
+ },
+ {
+  "id": "b12b3-14",
+  "slice": "b12b-3",
+  "label": "the command-line activation keeps the old menu default",
+  "file": "branches/branches-admin-core.js",
+  "from": "    const readers = fs ? { menuPublished: (b) => require('./readiness-readers').menuPublished(fs, rtdb, b) } : {};",
+  "to": "    const readers = {};",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-READINESS-CLI"
   ]
  }
 ]

@@ -130,17 +130,25 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
   if (!doc || !doc.exists) return reply(404, { error: 'source_absent', detail: 'this restaurant has no catalog source yet' });
 
   const source = doc.data();
+  let firstMenu = false;   // B12b: true ⇔ this catalog has no active pointer (decided below, from the store)
   try {
     // Against the AUTHORIZED rid, not the document's own restaurant_id — otherwise a mis-filed document
     // would certify itself and a merchant could be shown another restaurant's menu as their own.
     _validateSource(source, rid);
-  } catch (e) {
+  } catch (e0) {
+    // B12b (r3 §2.2): a catalog with NO active pointer is in the authoring state — its source may still be empty. Only then, and only
+    // after the strict check refused, the pointer is read and the source is validated with that trusted context; a catalog that HAS a
+    // pointer, an unreadable pointer, or a source that fails anyway gets today's answer below, unchanged.
+    let e = e0;
+    try { if ((await readActiveVersionId(fsdb, rid)) == null) { _validateSource(source, rid, { firstMenu: true }); firstMenu = true; e = null; } } catch (e1) { if (e1 && /^source_malformed/.test(String(e1.message))) e = e1; }
+    if (e) {
     console.error('portal_source_invalid', JSON.stringify({ rid, error: String((e && e.message) || e).slice(0, 200) }));
     // 1D add-product A §0.1: still a 503 (it cannot be edited), but now it says WHY and carries the revision, so
     // the portal can offer "Volver al menú publicado" (resetDraftToLive) instead of a dead end.
     return reply(503, { error: 'source_unavailable', retryable: false, detail: 'the stored catalog failed validation and cannot be edited',
       draft_unpublishable: { code: 'invalid_source', detail: String((e && e.message) || e).slice(0, 300) },
       sourceUpdateTime: doc.updateTime ? encodeUpdateTime(doc.updateTime) : null });
+    }
   }
 
   let activeVersionId;
@@ -375,6 +383,9 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
     deletionBase,
     deletionClaim: { ids: (Array.isArray(source && source.deleted_ids) ? source.deleted_ids : (source && source.deleted_ids && Array.isArray(source.deleted_ids.ids) ? source.deleted_ids.ids : [])).map(String).sort() },
     ...photoOut,   // DISH PHOTOS A2 step 9 (E-P3)
+    // B12b (r3 §2.2): a catalog with NO active pointer is being authored for its first publication — stated only then (a published
+    // catalog's read is unchanged). It can be published once it holds a product.
+    ...(activeVersionId == null ? { first_publication: true, ...(Array.isArray(source.items) && source.items.length > 0 ? { can_publish: true } : { can_publish: false, publish_blocked: 'no_products' }) } : {}),
     source,
     // The CAS baseline. Byte-identical to editCatalog's baseSourceUpdateTime by construction.
     sourceUpdateTime: doc.updateTime ? encodeUpdateTime(doc.updateTime) : null,

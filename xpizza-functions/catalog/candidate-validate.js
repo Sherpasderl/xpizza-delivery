@@ -29,9 +29,11 @@ function candidateSource(restaurantId, { items, extras, structure, key_mode, ext
   return { restaurant_id: restaurantId, schema_version: SCHEMA_VERSION, ...(key_mode == null ? {} : { key_mode }), ...(extras_model == null ? {} : { extras_model }), ...(frozen_keys == null ? {} : { frozen_keys }), ...(frozen_extra_keys == null ? {} : { frozen_extra_keys }), items, extras, structure };
 }
 
-function assertCandidateValid(restaurantId, candidate, where) {
+// `opts.firstMenu` (B12b): the SAVE of a catalog with no active pointer passes its trusted authoring context, so a first menu's empty or
+// staged-only draft can be stored. PUBLICATION never passes it: what goes live is validated strictly, always.
+function assertCandidateValid(restaurantId, candidate, where, opts) {
   try {
-    validateSource(candidate, restaurantId);
+    validateSource(candidate, restaurantId, opts && opts.firstMenu === true ? { firstMenu: true } : undefined);
   } catch (e) {
     const err = new Error(`publish_refused_invalid: ${where} — ${String((e && e.message) || e)}`);
     err.code = 'publish_refused_invalid';
@@ -54,7 +56,7 @@ function buildSourceCandidate(restaurantId, source) {
 }
 // …and the built candidate is validated exactly as PUBLISH validates it (pre-publish), so a draft that cannot publish
 // is refused when it is SAVED rather than discovered at publish.
-const assertBuiltValid = (restaurantId, built, where) =>
-  assertCandidateValid(restaurantId, candidateSource(restaurantId, { items: built.items, extras: built.extras, structure: built.structure, key_mode: built.key_mode, extras_model: built.extras_model, frozen_keys: built.frozen_keys, frozen_extra_keys: built.frozen_extra_keys }), where);
+const assertBuiltValid = (restaurantId, built, where, opts) =>
+  assertCandidateValid(restaurantId, candidateSource(restaurantId, { items: built.items, extras: built.extras, structure: built.structure, key_mode: built.key_mode, extras_model: built.extras_model, frozen_keys: built.frozen_keys, frozen_extra_keys: built.frozen_extra_keys }), where, opts);
 
 module.exports = { candidateSource, assertCandidateValid, buildSourceCandidate, assertBuiltValid };

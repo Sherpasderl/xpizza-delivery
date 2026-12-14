@@ -9,6 +9,60 @@
 const BASE = 'f7494f222';
 const HUNKS = Object.freeze([
  {
+  "file": "branches/branches-admin-core.js",
+  "now": ", fs = null",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "branches/branches-admin-core.js",
+  "now": "// B12b: «menú publicado» is the SAME answer on every path — the publication's verdict (branches/readiness-readers.js), as the portal reads it\n    const readers = fs ? { menuPublished: (b) => require('./readiness-readers').menuPublished(fs, rtdb, b) } : {};\n    const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true, readers",
+  "was": "const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true",
+  "times": 1
+ },
+ {
+  "file": "branches/branches-admin-core.js",
+  "now": "n, now, readers",
+  "was": "n, now",
+  "times": 1
+ },
+ {
+  "file": "branches/readiness-readers.js",
+  "now": "B12b (PLAN-5f-B12b-server r3 §2.2) — the readiness fact «menú publicado», READ from the publication (nothing is stamped): the ONE\n// verdict publishedWithPair over the catalog's three carriers, the same reads the pricing-pair preflight makes. `catalogId` is the\n// brand's catalog. No active pointer ⇒ false. A read failure THROWS (the caller refuses `unavailable`, never menu_not_published).\nasync function menuPublished(fs, db, catalogId) {\n  const activeVersionId = await require('../catalog/catalog-firestore').getActiveVersionId(fs, catalogId);\n  if (activeVersionId == null) return false;\n  const base = fs.collection('restaurants').doc(catalogId);\n  const [rec, snap, mir] = await Promise.all([base.collection('versions').doc(activeVersionId).get(), base.collection('meta').doc('active_snapshot').get(), db.ref(`catalog_snapshot/${catalogId}`).once('value')]);\n  return require('../catalog/pricing-carriers').publishedWithPair({ record: rec.exists ? rec.data() : null, snapshot: snap.exists ? snap.data() : null, mirror: mir.val(), activeVersionId }).ok === true;\n}\n\n// the readers object the O1a writers take: { teamCount(rid), menuPublished(brandId) }. `fs` (the catalog store) is what the deployed\n// endpoints pass; without it the menu fact keeps branch-store's own default.\nconst portalReaders = (db, brandId, fs = null) => ({ teamCount: (rid) => teamCount(db, brandId, rid), ...(fs ? { menuPublished: (b) => menuPublished(fs, db, b) } : {}) });\n\nmodule.exports = { teamCount, menuPublished",
+  "was": "the readers object the O1a writers take: { teamCount(rid) }\nconst portalReaders = (db, brandId) => ({ teamCount: (rid) => teamCount(db, brandId, rid) });\n\nmodule.exports = { teamCount",
+  "times": 1
+ },
+ {
+  "file": "catalog/add-product-io.js",
+  "now": "isServing: require('./first-menu').servingReader(rtdb),   // B12b: the first publication's `active` (is this location serving customers?)\n    ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/add-product.js",
+  "now": "= null, firstMenu = false",
+  "was": "= null",
+  "times": 1
+ },
+ {
+  "file": "catalog/add-product.js",
+  "now": "!firstMenu && fresh.length + allocated.length > MAX_ADDITIONS) {   // B12b: a per-PUBLICATION budget — off while a catalog has no active version (first-menu.js)",
+  "was": "fresh.length + allocated.length > MAX_ADDITIONS) {",
+  "times": 1
+ },
+ {
+  "file": "catalog/add-product.js",
+  "now": " false, firstMenu = false",
+  "was": " false",
+  "times": 1
+ },
+ {
+  "file": "catalog/add-product.js",
+  "now": "!firstMenu && additi",
+  "was": "additi",
+  "times": 1
+ },
+ {
   "file": "catalog/add-product.js",
   "now": "// B12b server r3 §2.5 (Codex #867 P2-5) — the authored fields the Extras-page writer's FIRST group introduces on a catalog that has no\n// extras (exposure-transitions group.create: the group order, and the attachment). Each may APPEAR — and, while still unpublished,\n// DISAPPEAR back to absent — only while the ACTIVE structure has no such field (`activeLacks`); the content is then judged as whole new\n// groups by the Extras rules. catalog/new-section-extras.test.js drives the real writer and fails if it introduces a field not listed.\nconst FIRST_EXTRAS_FIELDS = Object.freeze(['extra_categories', 'exposure']);\nfunction assertSameAuthoredFields(incomingStructure, storedStructure, { activeHasVariantItems = true, stagedFree = false, activeLacks = [] } = {}) {\n  // B12b: with the sections switch the two availability lists follow the same door — a first entry makes the key appear, the last\n  // removal makes it disappear (absent = none; section-compare judgeAvailability judges the membership itself)\n  const exempt = (k) => (!activeHasVariantItems && k === 'variant_items') || (stagedFree === true && (k === 'staged_categories' || k === 'pickup_only_cats' || k === 'weekend_only_cats'))\n    || (FIRST_EXTRAS_FIELDS.includes(k) && Array.isArray(activeLacks) && activeLacks.includes(k)",
   "was": "function assertSameAuthoredFields(incomingStructure, storedStructure, { activeHasVariantItems = true, stagedFree = false } = {}) {\n  const exempt = (k) => (!activeHasVariantItems && k === 'variant_items') || (stagedFree === true && k === 'staged_categories'",
@@ -18,6 +72,18 @@ const HUNKS = Object.freeze([
   "file": "catalog/add-product.js",
   "now": "FIRST_EXTRAS_FIELDS, ",
   "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/candidate-validate.js",
+  "now": "// `opts.firstMenu` (B12b): the SAVE of a catalog with no active pointer passes its trusted authoring context, so a first menu's empty or\n// staged-only draft can be stored. PUBLICATION never passes it: what goes live is validated strictly, always.\nfunction assertCandidateValid(restaurantId, candidate, where, opts) {\n  try {\n    validateSource(candidate, restaurantId, opts && opts.firstMenu === true ? { firstMenu: true } : undefine",
+  "was": "function assertCandidateValid(restaurantId, candidate, where) {\n  try {\n    validateSource(candidate, restaurantI",
+  "times": 1
+ },
+ {
+  "file": "catalog/candidate-validate.js",
+  "now": ", opts) =>\n  assertCandidateValid(restaurantId, candidateSource(restaurantId, { items: built.items, extras: built.extras, structure: built.structure, key_mode: built.key_mode, extras_model: built.extras_model, frozen_keys: built.frozen_keys, frozen_extra_keys: built.frozen_extra_keys }), where, opts",
+  "was": ") =>\n  assertCandidateValid(restaurantId, candidateSource(restaurantId, { items: built.items, extras: built.extras, structure: built.structure, key_mode: built.key_mode, extras_model: built.extras_model, frozen_keys: built.frozen_keys, frozen_extra_keys: built.frozen_extra_keys }), where",
   "times": 1
  },
  {
@@ -34,7 +100,49 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "catalog/edit-catalog-handler.js",
+  "now": "quire('./first-menu').liveOrFirstMenu(db, rid, readActiveBuilt);   // B12b: no active pointer ⇒ the EMPTY active (the authoring state)",
+  "was": "adActiveBuilt(rid);",
+  "times": 1
+ },
+ {
+  "file": "catalog/edit-catalog-handler.js",
+  "now": " const firstMenu = liveRes.firstMenu === true;   // B12b: the trusted authoring context — from the pointer read, never from the body",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/edit-catalog-handler.js",
+  "now": "yMode, firstMenu,",
+  "was": "yMode,",
+  "times": 1
+ },
+ {
+  "file": "catalog/edit-catalog-handler.js",
+  "now": "e, rid, { firstMenu }",
+  "was": "e, rid",
+  "times": 1
+ },
+ {
+  "file": "catalog/edit-catalog-handler.js",
+  "now": "save)`, { firstMenu }",
+  "was": "save)`",
+  "times": 1
+ },
+ {
+  "file": "catalog/edit-catalog-handler.js",
   "now": ", activeLacks: AP.FIRST_EXTRAS_FIELDS.filter((f) => !live.structure || live.structure[f] === undefined)",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/edit-catalog-handler.js",
+  "now": " firstMenu,\n      extrasAuthoring: extrasCapabilities().authoring, textEdit, extrasCatalog: require('./platform-structure').structureCapabilities().extrasCatalog, productRemoval: require('./platform-removal').removalCapabilities().productRemoval,   // per-product extras (the narrow deny_extras / extras_policy exception) · S2-core: the Extras-page claims\n    }); require('./structure-budget').enforce({ firstMenu,",
+  "was": "\n      extrasAuthoring: extrasCapabilities().authoring, textEdit, extrasCatalog: require('./platform-structure').structureCapabilities().extrasCatalog, productRemoval: require('./platform-removal').removalCapabilities().productRemoval,   // per-product extras (the narrow deny_extras / extras_policy exception) · S2-core: the Extras-page claims\n    }); require('./structure-budget').enforce({",
+  "times": 1
+ },
+ {
+  "file": "catalog/edit-catalog-handler.js",
+  "now": "firstMenu) {\n      /* B12b (PLAN-5f-B12b-server r3 §2.2, P2-3) — THE AUTHORING SAVE IS FENCED ON THE POINTER'S ABSENCE, IN ITS OWN COMMIT. This draft was\n         judged against an EMPTY active; that judgment holds only while nothing is published. One transaction reads the active pointer,\n         the draft and the high-water mark and writes only if there is still no pointer and both are the revisions read above —\n         otherwise nothing is written and the answer is the stale-edit refusal below (the merchant reloads; the draft is then judged\n         against the now-live version). */\n      const fenced = () => Object.assign(new Error('FAILED_PRECONDITION: the first-menu save lost its fence'), { code: 9 });\n      const rev = (t) => (typeof t === 'string' ? t : encodeUpdateTime(t));\n      await db.runTransaction(async (tx) => {\n        const ptr = await tx.get(require('./catalog-firestore').activePointerRef(db, rid));\n        const cur = await tx.get(ref);\n        const hw = hwmPlan ? await tx.get(hwmPlan.ref) : null;\n        if (ptr.exists) throw fenced();\n        if (!cur.exists || rev(cur.updateTime) !== rev(base)) throw fenced();\n        if (hwmPlan) {\n          if (hw.exists !== hwmPlan.snap.exists || (hw.exists && rev(hw.updateTime) !== rev(hwmPlan.snap.updateTime))) throw fenced();\n          if (hw.exists) tx.update(hwmPlan.ref, { value: hwmPlan.value }); else tx.create(hwmPlan.ref, { value: hwmPlan.value });\n        }\n        tx.update(ref, payload);\n      });\n      // a transaction returns no write time: the revision is read back, and it is THIS save's only if the document still holds exactly\n      // what was written — otherwise a later save already replaced it and theirs stands\n      const after = await ref.get();\n      if (!after.exists || sha256(after.data()) !== sha256(payload)) throw fenced();\n      res = { writeTime: after.updateTime };\n    } else if (",
   "was": "",
   "times": 1
  },
@@ -53,6 +161,72 @@ const HUNKS = Object.freeze([
  {
   "file": "catalog/exposure-transitions.js",
   "now": "exposure();   // B12b: a menu that sells options states its exposure, even for a group attached nowhere yet\n        ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/portal-reads.js",
+  "now": "let firstMenu = false;   // B12b: true ⇔ this catalog has no active pointer (decided below, from the store)\n  ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/portal-reads.js",
+  "now": "0) {\n    // B12b (r3 §2.2): a catalog with NO active pointer is in the authoring state — its source may still be empty. Only then, and only\n    // after the strict check refused, the pointer is read and the source is validated with that trusted context; a catalog that HAS a\n    // pointer, an unreadable pointer, or a source that fails anyway gets today's answer below, unchanged.\n    let e = e0;\n    try { if ((await readActiveVersionId(fsdb, rid)) == null) { _validateSource(source, rid, { firstMenu: true }); firstMenu = true; e = null; } } catch (e1) { if (e1 && /^source_malformed/.test(String(e1.message))) e = e1; }\n    if (e",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/portal-reads.js",
+  "now": " null });\n    }\n  ",
+  "was": " null });\n  ",
+  "times": 1
+ },
+ {
+  "file": "catalog/portal-reads.js",
+  "now": "// B12b (r3 §2.2): a catalog with NO active pointer is being authored for its first publication — stated only then (a published\n    // catalog's read is unchanged). It can be published once it holds a product.\n    ...(activeVersionId == null ? { first_publication: true, ...(Array.isArray(source.items) && source.items.length > 0 ? { can_publish: true } : { can_publish: false, publish_blocked: 'no_products' }) } : {}),\n    ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/publish-edited-handler.js",
+  "now": "FIRST_MENU = require('./first-menu');   // B12b: loaded with the module (the portal entry's load graph is fixed at import)\nconst ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/publish-edited-handler.js",
+  "now": " let firstMenu = false;   // B12b: true ⇔ no active pointer (the FIRST publication)\n  try {\n    const [activeRes, draftRes] = await Promise.all([FIRST_MENU.liveOrFirstMenu(db, rid, readActiveBuilt), readDraft(rid)]); firstMenu = activeRes.firstMenu === true",
+  "was": "\n  try {\n    const [activeRes, draftRes] = await Promise.all([readActiveBuilt(rid), readDraft(rid)])",
+  "times": 1
+ },
+ {
+  "file": "catalog/publish-edited-handler.js",
+  "now": "  // B12b (r3 §2.2): a first menu with no product is not publishable — said cleanly, before anything is judged or written\n  if (firstMenu && !(Array.isArray(draft.items) && draft.items.length > 0)) return reply(409, { error: 'publish_blocked', reason: 'no_products' });\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/publish-edited-handler.js",
+  "now": " firstMenu,\n        extrasAuthoring: extrasCapabilities().authoring, textEdit: textEditCapabilities().enabled, extrasCatalog: require('./platform-structure').structureCapabilities().extrasCatalog, productRemoval: require('./platform-removal').removalCapabilities().productRemoval,   // per-product extras: judged on PUBLISH too, not only on save\n      }); { const g = await require('./structure-gate').judge({ firstMenu,",
+  "was": "\n        extrasAuthoring: extrasCapabilities().authoring, textEdit: textEditCapabilities().enabled, extrasCatalog: require('./platform-structure').structureCapabilities().extrasCatalog, productRemoval: require('./platform-removal').removalCapabilities().productRemoval,   // per-product extras: judged on PUBLISH too, not only on save\n      }); { const g = await require('./structure-gate').judge({",
+  "times": 1
+ },
+ {
+  "file": "catalog/publish-edited-handler.js",
+  "now": ", firstMenu });\n ",
+  "was": " });\n ",
+  "times": 1
+ },
+ {
+  "file": "catalog/publish-edited-handler.js",
+  "now": "// B12b (r3 §2.2): the FIRST publication also says whether the restaurant is serving (the portal's «cuando Sherpa active tu restaurante»\n    // line reads this field only) — read once, after the flip; unreadable ⇒ the field is omitted, never guessed\n    let first = {}; if (firstMenu) { first = { first_publication: true }; if (addProduct && typeof addProduct.isServing === 'function') { try { first.active = (await addProduct.isServing(loc)) === true; } catch (_) { console.warn('first_publication_serving_unreadable', JSON.stringify({ rid })); } } }\n    return reply(200, { versionId: res && res.versionId, from: baseActiveVersionId, diff, ...(kds && kds.pending ? { kds_sync_pending: true } : {}), ...first",
+  "was": "return reply(200, { versionId: res && res.versionId, from: baseActiveVersionId, diff, ...(kds && kds.pending ? { kds_sync_pending: true } : {})",
+  "times": 1
+ },
+ {
+  "file": "catalog/publish-edited-handler.js",
+  "now": "// B12b (r3 §2.2, Codex #867 P2-7): another publication of this catalog holds the lease — nothing was written; try again shortly\n    if (/^publish_locked\\b/.test(detail)) return { status: 409, body: { error: 'publish_in_progress', retryable: true }, headers: { 'Retry-After': '2' } };\n    ",
   "was": "",
   "times": 1
  },
@@ -153,6 +327,18 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "catalog/source-store.js",
+  "now": "// B12b (r3 §2.2): `opts.firstMenu === true` — the TRUSTED authoring context (the caller read that the catalog has no active pointer;\n// never taken from a request) — allows the emptiness a first menu starts from: no item yet, no category yet. Every other rule is the same.\nfunction validateSource(source, rid, opts) { const firstMenu = Object(opts).firstMenu === true;\n  if (!source || typeof source !== 'object') fail(`${rid} — source is not an object`);\n  if (source.restaurant_id !== rid) fail(`${rid} — restaurant_id mismatch (${String(source.restaurant_id)})`); const keyMode = source.key_mode; if (keyMode === undefined) fail(`${rid} — key_mode is required (a source states its key mode; there is no restaurant default)`); if (keyMode !== 'id' && keyMode !== 'name') fail(`${rid} — key_mode must be 'id' or 'name' (${JSON.stringify(keyMode).slice(0, 30)})`); if (source.extras_model === null) fail(`${rid} — extras_model must be 'qty' or 'count_once' (null)`); { const shape = require('./pricing-meta').sourceShape({ key_mode: keyMode, extras_model: source.extras_model }); if (!shape.ok) fail(`${rid} — ${shape.error} (${JSON.stringify(source.extras_model === undefined ? null : source.extras_model).slice(0, 30)})`); } /* B5: none · key_mode alone · the pair (qty only with id) */ const fkProblem = source.frozen_keys === undefined ? null : FK.frozenKeysProblem(source.frozen_keys); if (fkProblem) fail(`${rid} — ${fkProblem}`); const frozen = FK.activeFrozenKeys(source); const FXK = require('./frozen-extra-keys'); const fxProblem = source.frozen_extra_keys === undefined ? null : FXK.frozenExtraKeysProblem(source.frozen_extra_keys); if (fxProblem) fail(`${rid} — ${fxProblem}`); const frozenX = FXK.activeFrozenExtraKeys(source);   /* S2b §3: the recorded extras */ const itemKeys = new Set((Array.isArray(source.items) ? source.items : []).map((i) => i && i.key));\n  if (!Array.isArray(source.items) || (source.items.length === 0 && !firstMenu)",
+  "was": "function validateSource(source, rid) {\n  if (!source || typeof source !== 'object') fail(`${rid} — source is not an object`);\n  if (source.restaurant_id !== rid) fail(`${rid} — restaurant_id mismatch (${String(source.restaurant_id)})`); const keyMode = source.key_mode; if (keyMode === undefined) fail(`${rid} — key_mode is required (a source states its key mode; there is no restaurant default)`); if (keyMode !== 'id' && keyMode !== 'name') fail(`${rid} — key_mode must be 'id' or 'name' (${JSON.stringify(keyMode).slice(0, 30)})`); if (source.extras_model === null) fail(`${rid} — extras_model must be 'qty' or 'count_once' (null)`); { const shape = require('./pricing-meta').sourceShape({ key_mode: keyMode, extras_model: source.extras_model }); if (!shape.ok) fail(`${rid} — ${shape.error} (${JSON.stringify(source.extras_model === undefined ? null : source.extras_model).slice(0, 30)})`); } /* B5: none · key_mode alone · the pair (qty only with id) */ const fkProblem = source.frozen_keys === undefined ? null : FK.frozenKeysProblem(source.frozen_keys); if (fkProblem) fail(`${rid} — ${fkProblem}`); const frozen = FK.activeFrozenKeys(source); const FXK = require('./frozen-extra-keys'); const fxProblem = source.frozen_extra_keys === undefined ? null : FXK.frozenExtraKeysProblem(source.frozen_extra_keys); if (fxProblem) fail(`${rid} — ${fxProblem}`); const frozenX = FXK.activeFrozenExtraKeys(source);   /* S2b §3: the recorded extras */ const itemKeys = new Set((Array.isArray(source.items) ? source.items : []).map((i) => i && i.key));\n  if (!Array.isArray(source.items) || source.items.length === 0",
+  "times": 1
+ },
+ {
+  "file": "catalog/source-store.js",
+  "now": "(st.categories.length === 0 && !firstMenu)",
+  "was": "st.categories.length === 0",
+  "times": 1
+ },
+ {
   "file": "catalog/staged-categories.js",
   "now": " plus, each ONLY when true, `pickup_only: true` / `weekend_only: true` — the availability the category will carry once\n// it holds a product (B12b server r3 §2.1: draft intent, written into the lists by the save that promotes it)",
   "was": "",
@@ -183,6 +369,42 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "catalog/structure-budget.js",
+  "now": "// `firstMenu` (B12b, first-menu.js): the two per-PUBLICATION operation budgets are off while the catalog has no active version; every\n// absolute cap and the byte budgets below are not.\nfunction enforce({ rid, source, draft, active, extrasCatalog, limits = LIMITS, photos = undefined, firstMenu = false",
+  "was": "function enforce({ rid, source, draft, active, extrasCatalog, limits = LIMITS, photos = undefined",
+  "times": 1
+ },
+ {
+  "file": "catalog/structure-budget.js",
+  "now": "!firstMenu && s4 && ",
+  "was": "s4 && ",
+  "times": 1
+ },
+ {
+  "file": "catalog/structure-budget.js",
+  "now": "!firstMenu && ops > ",
+  "was": "ops > ",
+  "times": 1
+ },
+ {
+  "file": "catalog/structure-gate.js",
+  "now": ", firstMenu = false",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/structure-gate.js",
+  "now": " firstMenu,",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/structure-gate.js",
+  "now": "atalog, firstMenu",
+  "was": "atalog",
+  "times": 1
+ },
+ {
   "file": "index.js",
   "now": "Refusal, reso",
   "was": "OnlyViolation, reso",
@@ -190,15 +412,15 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "index.js",
-  "now": "Refusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));   // B12b: the cart AND the redeemed dish ·",
-  "was": "OnlyViolation(body.items, restaurantId, fMs, weekendKeys, pricingTables);   //",
-  "times": 2
+  "now": "Refusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));   // B12b: the cart AND the redeemed dish · B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused\n    if (weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }\n    if (weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: weekendBad.message",
+  "was": "OnlyViolation(body.items, restaurantId, fMs, weekendKeys, pricingTables);   // B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused\n    if (weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }\n    if (weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: 'Las pizzas de 18\" solo están disponibles viernes, sábado y domingo.'",
+  "times": 1
  },
  {
   "file": "index.js",
-  "now": "weekendBad.message",
-  "was": "'Las pizzas de 18\" solo están disponibles viernes, sábado y domingo.'",
-  "times": 2
+  "now": "Refusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));   // B12b: the cart AND the redeemed dish · B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused\n    // Codex #874: judged like the gates above. Only a NEW admission (a FRESH issuance, or a classifier that cannot say) is refused here, before any\n    // hold. An existing attempt (reuse, in_progress, paid, closed) resolves through its normal path and ARMS the menu guard in acquireHostedAttempt,\n    // so a drift to a fresh issuance inside this request is refused there (503, retryable) and the retry is judged here as the new admission it is.\n    const weekendGate = OCS.chargePreGate(weekendBad.refused || weekendBad.violation ? 'weekend' : null, clsForMenu);\n    if (weekendGate.arm) menuArmed = true;\n    if (weekendGate.refuse && weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }\n    if (weekendGate.refuse && weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: weekendBad.message",
+  "was": "OnlyViolation(body.items, restaurantId, fMs, weekendKeys, pricingTables);   // B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused\n    if (weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }\n    if (weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: 'Las pizzas de 18\" solo están disponibles viernes, sábado y domingo.'",
+  "times": 1
  },
  {
   "file": "menu-pricing.js",
@@ -211,9 +433,99 @@ const HUNKS = Object.freeze([
   "now": " weekendRefusal,",
   "was": "",
   "times": 1
+ },
+ {
+  "file": "portal/branch-lifecycle-core.js",
+  "now": ", deps.fs",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "portal/branch-read-model.js",
+  "now": ", fs = null) {\n  try {\n    const facts = await S.readinessFacts(db, rid, brandId, brand, S.unrevoked(await val(db, `restaurants/${rid}/handhelds`)), portalReaders(db, brandId, fs",
+  "was": ") {\n  try {\n    const facts = await S.readinessFacts(db, rid, brandId, brand, S.unrevoked(await val(db, `restaurants/${rid}/handhelds`)), portalReaders(db, brandId",
+  "times": 1
+ },
+ {
+  "file": "portal/branch-read-model.js",
+  "now": " false, fs = null",
+  "was": " false",
+  "times": 1
+ },
+ {
+  "file": "portal/branch-read-model.js",
+  "now": ", fs);\n   ",
+  "was": ");\n   ",
+  "times": 1
+ },
+ {
+  "file": "portal/functions.js",
+  "now": "if (out.headers) res.set(out.headers);   // B12b: Retry-After on 409 publish_in_progress\n      ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "portal/ops-core.js",
+  "now": "mAdmin, fs",
+  "was": "mAdmin",
+  "times": 1
+ },
+ {
+  "file": "portal/ops-functions.js",
+  "now": ", fs: getFirestore() });   // B12b: fs = the catalog store, for the readiness fact «menú publicado»",
+  "was": " });",
+  "times": 1
+ },
+ {
+  "file": "test/_formless-world.js",
+  "now": "MIRROR = (rtdb) => require('../catalog/mirror-rtdb').makeRtdbMirror(rtdb);   // B12b: the worlds publish as the endpoint does — the realtime mirror included\nconst ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "test/_formless-world.js",
+  "now": "sion, mirror: MIRROR(rtdb), ",
+  "was": "sion, ",
+  "times": 1
+ },
+ {
+  "file": "test/_formless-world.js",
+  "now": "mirror: MIRROR(rtdb), expected: { activeVersionId: null } }));\n  await",
+  "was": "expected: { activeVersionId: null } }));\n  await",
+  "times": 1
+ },
+ {
+  "file": "test/_formless-world.js",
+  "now": "// B12b: a brand catalog exactly as createBrandCatalog leaves it — the bootstrap source, NO publication, no seeded starter. The owner's\n// first menu is authored from here through the same handle.\nasync function emptyWorld() {\n  const fs = makeDb();\n  const brandRec = { name: 'Marca', active: true, locations: { [LOC]: 'member' }, activation: { state: 'on', since: 1 } };\n  assert.deepStrictEqual(F1.validateBrand(BRAND, brandRec).errors || [], [], 'premise — a valid on/off brand record');\n  const rtdb = createFakeDb({ brands: { [BRAND]: brandRec }, restaurants: { [LOC]: { identity: { brand_id: BRAND, name: 'Marca Centro', phone: '+50400000000', active: true, hub_lat: 14.1, hub_lng: -87.2, delivery_radius_km: 8, prep_default_min: 20, version: 1 } } }, platform_config: { membership_writes_enabled: true } });\n  let T = 1000;\n  const own = await R.mutateRoster({ db: rtdb, now: () => ++T }, BRAND, { kind: 'cli', operator: 'b12b' }, { type: 'bootstrap_owner', uid: OWNER, profile: { name: 'Dueña', email: `${OWNER}@b12.example` } });\n  assert.ok(own && own.ok, `setup — the owner: ${JSON.stringify(own)}`);\n  assert.deepStrictEqual(await BC.createBrandCatalog(fs, BRAND), { ok: true, outcome: 'created' }, 'premise — the catalog is created by the ONE creation step');\n  return { fs, rtdb, ...handleOf({ fs, rtdb, loc: LOC, catalogId: BRAND, uid: OWNER }), rid: BRAND, loc: LOC };\n}\n\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "test/_formless-world.js",
+  "now": "mirror: MIRROR(rtdb), expected: { activeVersionId: null } }));\n  retur",
+  "was": "expected: { activeVersionId: null } }));\n  retur",
+  "times": 1
+ },
+ {
+  "file": "test/_formless-world.js",
+  "now": "emptyWorld, ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "test/_weekend-clock.js",
+  "now": "// B12b: the handlers' consumer is weekendRefusal (the cart AND the redeemed dish, with the customer sentence); weekendOnlyViolation is the\n// cart-only verdict other readers keep. BOTH are wrapped the same way, so whichever the code under test reads sees the controlled day.\nconst controlled = (name) => (items, restaurantId, fulfillmentMs, keys, ...rest) => {   // B5: the tables that priced the request ride through unchanged\n  const isNow = Number.isFinite(fulfillmentMs) && Math.abs(fulfillmentMs - Date.now()) <= CLOCK_SKEW_MS;\n  const used = isNow ? clock.ms : fulfillmentMs;\n  const out = real[name](items, restaurantId, used, keys, ...rest);\n  calls.push({ restaurantId, isNow, day: real.hnDayFromMs(used), result: out, rule: name });\n  return out;\n};\nassert.ok(typeof real.weekendOnlyViolation === 'function' && typeof real.weekendRefusal === 'function', 'weekend clock: the two rules it wraps exist');\nrequire.cache[P].exports = { ...real, weekendOnlyViolation: controlled('weekendOnlyViolation'), weekendRefusal: controlled('weekendRefusal')",
+  "was": "const weekendOnlyViolation = (items, restaurantId, fulfillmentMs, keys, ...rest) => {   // B5: the tables that priced the request ride through unchanged\n  const isNow = Number.isFinite(fulfillmentMs) && Math.abs(fulfillmentMs - Date.now()) <= CLOCK_SKEW_MS;\n  const used = isNow ? clock.ms : fulfillmentMs;\n  const out = real.weekendOnlyViolation(items, restaurantId, used, keys, ...rest);\n  calls.push({ restaurantId, isNow, day: real.hnDayFromMs(used), result: out });\n  return out;\n};\nrequire.cache[P].exports = { ...real, weekendOnlyViolation",
+  "times": 1
+ },
+ {
+  "file": "tools/branches-admin.js",
+  "now": "fs: admin.firestore(), ",
+  "was": "",
+  "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["catalog/add-product.js","catalog/catalog-build.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/staged-categories.js","catalog/structure-budget.js","index.js","menu-pricing.js"]);
+const FILES = Object.freeze(["branches/branches-admin-core.js","branches/readiness-readers.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_formless-world.js","test/_weekend-clock.js","tools/branches-admin.js"]);
 function peelB12b(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);

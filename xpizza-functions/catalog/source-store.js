@@ -213,15 +213,17 @@ const dishIdTypeFor = (rid, keyMode) => (pricingKeyOf(rid, { id: ID_S, name: NAM
 
 // Reject anything that could produce a wrong or partial build. Ordering of checks is deliberate:
 // identity → shape → values → bijection → structural coverage, so the error names the first real problem.
-function validateSource(source, rid) {
+// B12b (r3 §2.2): `opts.firstMenu === true` — the TRUSTED authoring context (the caller read that the catalog has no active pointer;
+// never taken from a request) — allows the emptiness a first menu starts from: no item yet, no category yet. Every other rule is the same.
+function validateSource(source, rid, opts) { const firstMenu = Object(opts).firstMenu === true;
   if (!source || typeof source !== 'object') fail(`${rid} — source is not an object`);
   if (source.restaurant_id !== rid) fail(`${rid} — restaurant_id mismatch (${String(source.restaurant_id)})`); const keyMode = source.key_mode; if (keyMode === undefined) fail(`${rid} — key_mode is required (a source states its key mode; there is no restaurant default)`); if (keyMode !== 'id' && keyMode !== 'name') fail(`${rid} — key_mode must be 'id' or 'name' (${JSON.stringify(keyMode).slice(0, 30)})`); if (source.extras_model === null) fail(`${rid} — extras_model must be 'qty' or 'count_once' (null)`); { const shape = require('./pricing-meta').sourceShape({ key_mode: keyMode, extras_model: source.extras_model }); if (!shape.ok) fail(`${rid} — ${shape.error} (${JSON.stringify(source.extras_model === undefined ? null : source.extras_model).slice(0, 30)})`); } /* B5: none · key_mode alone · the pair (qty only with id) */ const fkProblem = source.frozen_keys === undefined ? null : FK.frozenKeysProblem(source.frozen_keys); if (fkProblem) fail(`${rid} — ${fkProblem}`); const frozen = FK.activeFrozenKeys(source); const FXK = require('./frozen-extra-keys'); const fxProblem = source.frozen_extra_keys === undefined ? null : FXK.frozenExtraKeysProblem(source.frozen_extra_keys); if (fxProblem) fail(`${rid} — ${fxProblem}`); const frozenX = FXK.activeFrozenExtraKeys(source);   /* S2b §3: the recorded extras */ const itemKeys = new Set((Array.isArray(source.items) ? source.items : []).map((i) => i && i.key));
-  if (!Array.isArray(source.items) || source.items.length === 0) fail(`${rid} — items must be a non-empty array`);
+  if (!Array.isArray(source.items) || (source.items.length === 0 && !firstMenu)) fail(`${rid} — items must be a non-empty array`);
   if (!Array.isArray(source.extras)) fail(`${rid} — extras must be an array`);
   const st = source.structure;
   if (!st || typeof st !== 'object') fail(`${rid} — structure missing`);
   if (Object.prototype.hasOwnProperty.call(st, 'weekend_policy') && !require('./weekend-policy').isStatement(st.weekend_policy)) fail(`${rid} — structure.weekend_policy must be exactly { authored: true }`);   // B5: a statement, never a list
-  if (!Array.isArray(st.categories) || st.categories.length === 0) fail(`${rid} — structure.categories must be a non-empty array`);
+  if (!Array.isArray(st.categories) || (st.categories.length === 0 && !firstMenu)) fail(`${rid} — structure.categories must be a non-empty array`);
   if (!Array.isArray(st.item_order)) fail(`${rid} — structure.item_order must be an array`); require('./staged-categories').validateStaged(st, rid, fail);   // S4 §1.2: staged categories
 
   const catIds = new Set(st.categories.map((c) => c && c.id));

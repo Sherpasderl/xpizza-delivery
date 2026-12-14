@@ -1885,8 +1885,13 @@ chargeOnlineApp.all('*', async (req, res) => {
     /* extras:end card */
     const weekendKeys = intakeGates.weekend;
     const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));   // B12b: the cart AND the redeemed dish · B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused
-    if (weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }
-    if (weekendBad.violation) {
+    // Codex #874: judged like the gates above. Only a NEW admission (a FRESH issuance, or a classifier that cannot say) is refused here, before any
+    // hold. An existing attempt (reuse, in_progress, paid, closed) resolves through its normal path and ARMS the menu guard in acquireHostedAttempt,
+    // so a drift to a fresh issuance inside this request is refused there (503, retryable) and the retry is judged here as the new admission it is.
+    const weekendGate = OCS.chargePreGate(weekendBad.refused || weekendBad.violation ? 'weekend' : null, clsForMenu);
+    if (weekendGate.arm) menuArmed = true;
+    if (weekendGate.refuse && weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }
+    if (weekendGate.refuse && weekendBad.violation) {
       return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,
         message: weekendBad.message });
     }
