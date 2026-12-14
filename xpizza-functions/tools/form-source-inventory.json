@@ -529,6 +529,7 @@
     "xpizza-functions/test/order-control.emulator.test.js",
     "xpizza-functions/test/order-exists.emulator.test.js",
     "xpizza-functions/test/otp-brand.emulator.test.js",
+    "xpizza-functions/test/p1a-feed-parity.emulator.test.js",
     "xpizza-functions/test/p2a-handlers.emulator.test.js",
     "xpizza-functions/test/paid-after-close-notify.emulator.test.js",
     "xpizza-functions/test/pausa.emulator.test.js",
@@ -1069,6 +1070,7 @@
     "xpizza-functions/test/offer-audience.emulator.test.js",
     "xpizza-functions/test/orch-o1b.emulator.test.js",
     "xpizza-functions/test/otp-brand.emulator.test.js",
+    "xpizza-functions/test/p1a-feed-parity.emulator.test.js",
     "xpizza-functions/test/p2a-handlers.emulator.test.js",
     "xpizza-functions/test/paid-after-close-notify.emulator.test.js",
     "xpizza-functions/test/pausa.emulator.test.js",
@@ -1701,6 +1703,7 @@
     "xpizza-functions/test/order-control.emulator.test.js",
     "xpizza-functions/test/order-exists.emulator.test.js",
     "xpizza-functions/test/otp-brand.emulator.test.js",
+    "xpizza-functions/test/p1a-feed-parity.emulator.test.js",
     "xpizza-functions/test/p2a-handlers.emulator.test.js",
     "xpizza-functions/test/paid-after-close-notify.emulator.test.js",
     "xpizza-functions/test/pausa.emulator.test.js",
@@ -2240,6 +2243,7 @@
     "xpizza-functions/test/offer-audience.emulator.test.js",
     "xpizza-functions/test/orch-o1b.emulator.test.js",
     "xpizza-functions/test/otp-brand.emulator.test.js",
+    "xpizza-functions/test/p1a-feed-parity.emulator.test.js",
     "xpizza-functions/test/p2a-handlers.emulator.test.js",
     "xpizza-functions/test/paid-after-close-notify.emulator.test.js",
     "xpizza-functions/test/pausa.emulator.test.js",
@@ -3015,6 +3019,7 @@
   "xpizza-functions/tools/extras-baseline-audit.js",
   "xpizza-functions/tools/form-bundle-live-check.js",
   "xpizza-functions/tools/g6s1-module-inverse.js",
+  "xpizza-functions/tools/gcp-cost-p1a-inverse.js",
   "xpizza-functions/tools/generate-renderer-contract.js",
   "xpizza-functions/tools/identity-usable-check.js",
   "xpizza-functions/tools/keymode-module-inverse.js",
@@ -3907,6 +3912,9 @@
   "stats/stats-identity.js",
   "superseded-capture.js",
   "support/support-tickets.js",
+  "sweep-acquire.js",
+  "sweep-feed.js",
+  "sweep-ro-facade.js",
   "test-push-core.js",
   "tip-pref.js",
   "tip.js",
@@ -9091,6 +9099,7 @@
     "xpizza-functions/staff-push-isolation.test.js",
     "xpizza-functions/staff-push-recipients.test.js",
     "xpizza-functions/stats/stats-guard.test.js",
+    "xpizza-functions/sweep-parallel-acquire.guard.test.js",
     "xpizza-functions/tasks-retention.test.js",
     "xpizza-functions/test/_partA-world.js",
     "xpizza-functions/test/driver-assignment-parity.emulator.test.js",
@@ -10781,6 +10790,18 @@
    ]
   },
   "support/support-tickets.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "sweep-acquire.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "sweep-feed.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "sweep-ro-facade.js": {
    "pins": [],
    "lifts": []
   },

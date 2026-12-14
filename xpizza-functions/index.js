@@ -6808,13 +6808,13 @@ exports.sweepPendingOrders = onSchedule(
     // Read config + all data up front. The HEAL pass runs EVERY tick regardless of the flags (H1) — the
     // delivery CAS-claim is on the LIVE autoAssign/timeout paths, so a strand there must self-heal even
     // while the pending-re-offer behaviour is OFF. Only the OFFER pass is gated.
-    const [sweepEnabledSnap, autoEnabledSnap, ordersSnap, tasksSnap] = await Promise.all([
+    const [sweepEnabledSnap, autoEnabledSnap, tasksSnap, ordersFeed] = await Promise.all([
       db.ref('config/sweep_pending_enabled').once('value'),
       db.ref('config/auto_assign_enabled').once('value'),
-      db.ref('orders').once('value'),
-      db.ref('tasks').once('value')
+      db.ref('tasks').once('value'),
+      require('./sweep-acquire').readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES })   // gcp-cost S2b (Codex #827 P1-2): bounded P1a status feed acquired IN PARALLEL with config/tasks (asm18 parallel acquisition restored so OFF/fallback stays within the 60s sequencing budget); rule-27 fallback to the full /orders read on OFF / unreadable flag / acquire timeout inside readFeedOrders; flag default OFF ⇒ asm18 byte-equivalent
     ]);
-    const orders = ordersSnap.val() || {};
+    const orders = ordersFeed;   // gcp-cost S2b: the bounded feed from the parallel batch above (COMPLEMENT of HEAL_TERMINAL_STATUSES, complete for the heal + offer passes)
     const tasks = tasksSnap.val() || {};
     let offered = 0, waiting = 0, healed = 0;
 

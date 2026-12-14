@@ -15,8 +15,9 @@ const FN = path.join(__dirname, '..');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const disk = (f) => fs.readFileSync(path.join(FN, f), 'utf8');
 // asm20 (2e, advisor-approved): the layers that landed AFTER B5 in the assembly are peeled first (innermost), by name, as the other
-// by-name peel guards do: 3a merit's one index.js swap, and the Anuncio side's test/p2a-closures.js entries. Other files pass through.
-const newer = (f, src) => require('./anuncio-closures-inverse').unapplyAnuncioClosures(f, require('./merit-index-inverse').unapplyMeritIndex(f, src));
+// by-name peel guards do: 3a merit's one index.js swap, the Anuncio side's test/p2a-closures.js entries, and (step 4, innermost: it
+// lands last) the gcp-cost P1a index.js swaps (tools/gcp-cost-p1a-inverse.js, reusing post-asm11-layers INNER). Other files pass through.
+const newer = (f, src) => require('./anuncio-closures-inverse').unapplyAnuncioClosures(f, require('./merit-index-inverse').unapplyMeritIndex(f, require('./gcp-cost-p1a-inverse').unapplyGcpCostP1a(f, src)));
 const base = (f) => cp.execFileSync('git', ['show', `${B.BASE}:xpizza-functions/${f}`], { cwd: FN, encoding: 'utf8', maxBuffer: 1 << 28 });
 
 assert.ok(B.FILES.length >= 20 && B.HUNKS.length >= 50, `non-vacuity: the layer owns files and hunks (${B.FILES.length} / ${B.HUNKS.length})`);
@@ -44,11 +45,16 @@ ok(`${B.FILES.length} files, ${B.HUNKS.length} hunks: each file minus the B5 hun
   const T = __dirname; const tools = fs.readdirSync(T).filter((f) => /(inverse|layers)\.js$/.test(f) && f !== 'b5-module-inverse.js');
   assert.ok(tools.length >= 120, `premise: the registry is read (${tools.length} tools)`);
   const CALL = /^\s*src = require\('\.\/b5-module-inverse'\)\.peelB5\((file|'index\.js'), src\);/;
-  const owners = []; const missing = [];
-  for (const t of tools) {
-    const s = fs.readFileSync(path.join(T, t), 'utf8'); const m = require(path.join(T, t));
+  // asm20 step 4 (2e, advisor-approved): the ONLY exemption is a tool `newer` (above) itself requires — parsed from its source, never
+  // listed — and each exempted owner must prove it landed after B5's base: its layer is in post-asm11 ORDER and every hunk it peels is
+  // ABSENT from ${B.BASE} (and present once on disk). Any other tool that owns a B5 file still has to call peelB5 first.
+  const NEWER_SRC = /^const newer = [^\n]*$/m.exec(fs.readFileSync(__filename, 'utf8'))[0];
+  const NEWER = new Set([...NEWER_SRC.matchAll(/require\('\.\/([\w-]+)'\)/g)].map((x) => `${x[1]}.js`));
+  assert.ok(NEWER.size >= 3, `premise: the newer layers are parsed from the guard's own \`newer\` (${[...NEWER].join(', ')})`);
+  const checkTool = (t, s, m, owners, missing, exempt) => {
     const owned = new Set([...(Array.isArray(m.FILES) ? m.FILES : []), ...[...s.matchAll(/"file": "([^"]+)"/g)].map((x) => x[1])]);
-    if (!B.FILES.some((f) => owned.has(f))) continue;
+    if (!B.FILES.some((f) => owned.has(f))) return;
+    if (NEWER.has(t)) { exempt.push(t); return; }   // a layer that landed AFTER B5: peeled before it by `newer`, never B5-first
     owners.push(t);
     // every exported unapply* / strip* of the tool (a *Fold reads a derived fold, never the raw file; post-asm11's two inner helpers are
     // reached only through stripPostAsm11) starts with the hook — directly, right after the post-asm11 hook (which starts with it), or by
@@ -63,7 +69,32 @@ ok(`${B.FILES.length} files, ${B.HUNKS.length} hunks: each file minus the B5 hun
       if (!arrow || !(/peelB5\('index\.js', src\)|peelB5\(file, src\)/.test(arrow[1]) || viaLocal.some(hookedFn))) missing.push(`${t}:${k}`);
     }
     if (!names.length) missing.push(`${t}: no exported unapply`);
+  };
+  const owners = []; const missing = []; const exempt = [];
+  for (const t of tools) checkTool(t, fs.readFileSync(path.join(T, t), 'utf8'), require(path.join(T, t)), owners, missing, exempt);
+  const PL = require('./post-asm11-layers');
+  for (const t of exempt) {
+    const m = require(path.join(T, t));
+    assert.ok(typeof m.LAYER === 'string' && PL.ORDER.includes(m.LAYER), `🔴 B5-INV-NEWER: exempted ${t} names a layer declared in post-asm11 ORDER`);
+    assert.ok(Array.isArray(m.HUNKS) && m.HUNKS.length >= 1, `🔴 B5-INV-NEWER: exempted ${t} exposes its hunks`);
+    for (const h of m.HUNKS) {
+      assert.strictEqual(base(h.file).split(h.now).length - 1, 0, `🔴 B5-INV-NEWER: ${t}: a hunk is already in ${B.BASE}:${h.file} (not a layer newer than B5's base)`);
+      assert.strictEqual(disk(h.file).split(h.now).length - 1, 1, `🔴 B5-INV-NEWER: ${t}: a hunk occurs once on disk`);
+    }
   }
+  // negative cell: a tool exporting FILES with a B5 file and NOT required by `newer` still has to call peelB5 first
+  {
+    const fakeSrc = "'use strict';\nfunction unapplyFake(file, src) {\n  return src;\n}\n";
+    const fake = { FILES: [B.FILES[0]], unapplyFake: (f, x) => x };
+    const o = [], miss = [], ex = [];
+    checkTool('fake-later-inverse.js', fakeSrc, fake, o, miss, ex);
+    assert.deepStrictEqual([o, miss, ex], [['fake-later-inverse.js'], ['fake-later-inverse.js:unapplyFake'], []], '🔴 B5-INV-NEWER-NEG: an owner outside `newer` without the hook is reported');
+    const hooked = "'use strict';\nfunction unapplyFake(file, src) {\n  src = require('./b5-module-inverse').peelB5(file, src);\n  return src;\n}\n";
+    const o2 = [], miss2 = [], ex2 = [];
+    checkTool('fake-later-inverse.js', hooked, fake, o2, miss2, ex2);
+    assert.deepStrictEqual([o2, miss2, ex2], [['fake-later-inverse.js'], [], []], 'premise NEG: the same tool WITH the hook passes');
+  }
+  ok(`newer-layer exemption: ${exempt.length ? exempt.join(', ') : 'none'} (parsed from \`newer\`; layer in ORDER, hunks absent at ${B.BASE.slice(0, 9)}); an owner outside \`newer\` without the hook is still reported`);
   assert.ok(owners.length >= 50, `premise: the owners are derived (${owners.length})`);
   assert.deepStrictEqual(missing, [], '🔴 B5-INV-COVERAGE: a pin tool that owns a hunk in a B5 file does not call peelB5 first');
   ok(`coverage: all ${owners.length} pin tools that own a hunk in a B5 file call the hook first (derived from the registry)`);
