@@ -91,11 +91,11 @@ const placeCash = [...cash, { until: 'document.querySelector("#cta:not([disabled
   { run: `(() => { const g = document.querySelector('#layer [data-act="placing-go"]'); if (g) g.click(); })()` }, { until: 'document.querySelector(".mk-sheet .mk-title")', ms: 20000 }];
 const windowShown = { until: 'document.querySelector(".mk-window")', ms: 15000 };
 
-// ── the probes: 16b over what this change draws — the checkout's Entrega section (the ASAP card + the frame-7 note), the order sheet's
-// window line and late line — + the arrival copy. Two PRE-EXISTING 16b defects outside these lines (slot B 12-14) are their own slice
-// (advisor 12-14), not hidden: the unopened Pago picker's «Recomendado» chip and v6's «Tu pedido se está preparando» title at 360 ──
-const SCOPES = ['[aria-label="Entrega"]', '.mk-window', '.late'];
-const FIT_ALL = `[${SCOPES.map((s) => `...(document.querySelector(${JSON.stringify(s)}) ? ${FIT(s)} : [])`).join(', ')}]`;
+// ── the probes: 16b over the checkout's Entrega section (the ASAP card + the frame-7 note) and the WHOLE order sheet + the arrival copy.
+// ONE named exclusion: v6's status title (.mk-title), whose «Tu pedido se está preparando» orphans at 360 — pre-existing, untouched here,
+// fixed in the follow-up 16b slice (advisor 12-14) with the unopened Pago picker's «Recomendado» chip (outside the Entrega section) ──
+const SCOPES = ['[aria-label="Entrega"]', '.mk-sheet'];
+const FIT_ALL = `[${SCOPES.map((s) => `...(document.querySelector(${JSON.stringify(s)}) ? ${FIT(s)} : [])`).join(', ')}].filter((x) => !/(^|\\s)mk-title(\\s|$)/.test(x.cls || ''))`;
 const PROBE = `(() => { const t = (s) => { const e = document.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; };
   const asap = document.querySelector('.opts .opt[data-val="asap"]');
   return { fit: ${FIT_ALL}, hs: document.scrollingElement.scrollWidth - document.documentElement.clientWidth,
