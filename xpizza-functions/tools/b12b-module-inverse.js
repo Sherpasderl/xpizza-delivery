@@ -165,6 +165,12 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "catalog/platform-structure.js",
+  "now": "ONS = tru",
+  "was": "ONS = fals",
+  "times": 1
+ },
+ {
   "file": "catalog/portal-reads.js",
   "now": "let firstMenu = false;   // B12b: true ⇔ this catalog has no active pointer (decided below, from the store)\n  ",
   "was": "",
@@ -484,8 +490,8 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "test/_formless-world.js",
-  "now": "sion, mirror: MIRROR(rtdb), ",
-  "was": "sion, ",
+  "now": ", deps = {}, more = {}) => quiet(() => editCatalogCore({ db: fs, authorize, readActiveBuilt, toPrecondition, addProduct: io, ...deps }, { restaurantId: loc, source, baseSourceUpdateTime: t, ...more }, rq('POST')));   // more: the request's other fields (the removal's loaded base); deps: the endpoint's other dependencies, when a cell needs one (photos)\n  const publish = (s) => quiet(() => publishEditedCore({ db: fs, authorize, readActiveBuilt, readDraft: (r) => PR.readDraftFrom(fs, r), publishVersion, mirror: MIRROR(rtdb)",
+  "was": ") => quiet(() => editCatalogCore({ db: fs, authorize, readActiveBuilt, toPrecondition, addProduct: io }, { restaurantId: loc, source, baseSourceUpdateTime: t }, rq('POST')));\n  const publish = (s) => quiet(() => publishEditedCore({ db: fs, authorize, readActiveBuilt, readDraft: (r) => PR.readDraftFrom(fs, r), publishVersion",
   "times": 1
  },
  {
@@ -525,7 +531,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["branches/branches-admin-core.js","branches/readiness-readers.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_formless-world.js","test/_weekend-clock.js","tools/branches-admin.js"]);
+const FILES = Object.freeze(["branches/branches-admin-core.js","branches/readiness-readers.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_formless-world.js","test/_weekend-clock.js","tools/branches-admin.js"]);
 function peelB12b(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);

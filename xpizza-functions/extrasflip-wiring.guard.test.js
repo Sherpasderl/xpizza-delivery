@@ -37,6 +37,6 @@ ok(`${FILES.length} file(s) minus the ${HUNKS.length} flip hunk(s) === ${BASE.sl
   assert.deepStrictEqual(bare, [], `🔴 EXTRASFLIP-PEEL: an s3choice peel whose argument is not the extrasflip peel: ${bare.join(', ')}`);
   ok(`every s3choice peel in ${files.length} readers peels the extrasflip layer first (directly inside it)`);
 }
-assert.deepStrictEqual(require('./catalog/platform-structure').structureCapabilities(), { extrasCatalog: true, choiceEdit: false, sections: false }, '🔴 EXTRASFLIP-SWITCH: the flip turns ON extrasCatalog ONLY (choiceEdit and sections stay OFF)');
-ok('the switch: extrasCatalog ON; choiceEdit OFF; sections OFF');
+assert.deepStrictEqual(require('./catalog/platform-structure').structureCapabilities(), { extrasCatalog: true, choiceEdit: false, sections: true }, '🔴 EXTRASFLIP-SWITCH: extrasCatalog ON (this flip); sections ON (B12b, its own commit); choiceEdit stays OFF');
+ok('the switch: extrasCatalog ON; sections ON (B12b); choiceEdit OFF');
 console.log(`extrasflip-wiring guard: OK (${n})`);

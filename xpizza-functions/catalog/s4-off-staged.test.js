@@ -5,6 +5,9 @@
 // The helper cells (s4-staging STG-OFF-KEY / STG-OFF-VALUE) pass the option by hand; this pins the handler's wiring to the switch.
 // Run: node catalog/s4-off-staged.test.js
 const assert = require('assert');
+// B12b: the shipped switch is ON. This suite keeps proving the OFF side of the handler's wiring, with the switch STATED off — under the
+// harness, which spreads the real capabilities, so the handler reads this statement live at the assertSameAuthoredFields call.
+{ const p = require.resolve('./platform-structure'); const real = require(p); require.cache[p] = { id: p, filename: p, loaded: true, exports: { ...real, structureCapabilities: () => ({ ...real.structureCapabilities(), sections: false }) } }; }
 const H = require('../test/_s2core-harness');
 const fs = require('fs');
 const path = require('path');
@@ -16,9 +19,9 @@ const quiet = async (fn) => { const l = console.log, w = console.warn; console.l
 const LIVE = (() => { const s = buildSourceFromCode('x_pizza'); s.structure.categories.forEach((c) => { c.name = c.id === 'ny' ? 'NY' : 'Individual'; }); return s; })();
 
 (async () => {
-  await cell('S4-OFF-PREMISE: the REAL switch is OFF (the shipped constant, read live)', async (L) => {
-    assert.match(fs.readFileSync(path.join(__dirname, 'platform-structure.js'), 'utf8'), /const SECTIONS = false;/, `${L}: the constant`);
-    assert.strictEqual(require('./platform-structure').structureCapabilities().sections, false, `${L}: structureCapabilities`);
+  await cell('S4-OFF-PREMISE: the switch the handler reads is OFF here (stated; the shipped constant is ON since B12b)', async (L) => {
+    assert.match(fs.readFileSync(path.join(__dirname, 'platform-structure.js'), 'utf8'), /const SECTIONS = true;/, `${L}: the shipped constant is ON, so OFF below is this suite's statement`);
+    assert.strictEqual(require('./platform-structure').structureCapabilities().sections, false, `${L}: structureCapabilities, as the handler reads it`);
   });
   await cell('S4-OFF-STAGED-SAVE: sections OFF → a save that ADDS staged_categories is refused structure_changed by the REAL handler, and nothing is written', async (L) => {
     const w = H.world('x_pizza', { live: LIVE });

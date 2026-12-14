@@ -34,7 +34,7 @@ const read = () => getEditableCatalogCore({ db: {}, fsdb: NO_STAMP, authorize: a
     });
   }
   // the shipped constant, unstubbed: the read states exactly what editCatalog's choiceOn reads
-  await cell('ED-SECT-SHIPPED: unstubbed, sections === platform-structure\'s shipped SECTIONS (false at ship)', async (L) => {
+  await cell('ED-SECT-SHIPPED: unstubbed, sections === platform-structure\'s shipped SECTIONS (true since B12b)', async (L) => {
     STRUCT.mode = 'off';
     const real = require.cache[require.resolve('./platform-structure')].exports;
     delete require.cache[require.resolve('./platform-structure')];
@@ -42,7 +42,7 @@ const read = () => getEditableCatalogCore({ db: {}, fsdb: NO_STAMP, authorize: a
       const shipped = require('./platform-structure').structureCapabilities().sections;
       const r = await read();
       assert.strictEqual(r.body.sections, shipped === true, L);
-      assert.strictEqual(shipped, false, `${L}: the switch ships OFF`);
+      assert.strictEqual(shipped, true, `${L}: the switch ships ON (B12b commit 4)`);
     } finally { require.cache[require.resolve('./platform-structure')] = { id: require.resolve('./platform-structure'), filename: require.resolve('./platform-structure'), loaded: true, exports: real }; }
   });
   if (fails.length) { console.log(`FAIL(${fails.length}): ${fails.join(' | ')}`); process.exit(1); }

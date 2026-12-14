@@ -36,7 +36,7 @@ function handleOf({ fs, rtdb, loc, catalogId, uid }) {
   const toPrecondition = (v) => { if (typeof v !== 'string') return v; const [a, b] = v.split('.'); return /^\d+$/.test(a || '') && /^\d+$/.test(b || '') ? new Timestamp(Number(a), Number(b)) : v; };
   const io = addProductIo({ fs, rtdb });
   const get = () => quiet(() => getEditableCatalogCore({ db: rtdb, fsdb: fs, readActiveVersionId: CF.getActiveVersionId, readActiveBuilt, authorize, now: () => 6000 }, rq('GET')));
-  const save = (source, t) => quiet(() => editCatalogCore({ db: fs, authorize, readActiveBuilt, toPrecondition, addProduct: io }, { restaurantId: loc, source, baseSourceUpdateTime: t }, rq('POST')));
+  const save = (source, t, deps = {}, more = {}) => quiet(() => editCatalogCore({ db: fs, authorize, readActiveBuilt, toPrecondition, addProduct: io, ...deps }, { restaurantId: loc, source, baseSourceUpdateTime: t, ...more }, rq('POST')));   // more: the request's other fields (the removal's loaded base); deps: the endpoint's other dependencies, when a cell needs one (photos)
   const publish = (s) => quiet(() => publishEditedCore({ db: fs, authorize, readActiveBuilt, readDraft: (r) => PR.readDraftFrom(fs, r), publishVersion, mirror: MIRROR(rtdb), addProduct: io },
     { restaurantId: loc, token: s.body.token, fiscalAck: true, acknowledgedChanges: ((s.body.diff && s.body.diff.largeChangeSet) || []).map((l) => ({ key: l.key, surface: l.surface })) }, rq('POST')));
   const served = () => quiet(() => PM.buildPublicMenu(fs, catalogId, { known: new Set([catalogId]), isActive: async () => true, overlayIdentity: false }));
