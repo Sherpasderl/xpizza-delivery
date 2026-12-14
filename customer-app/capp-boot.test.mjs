@@ -281,3 +281,12 @@ test('C3-17: runtime.cards — cards + signup ⇒ exactly { listCards, removeCar
   assert.equal('cards' in pay, false, '🔴 C3-17: runtime.cards emitted under sdkPay');
   assert.deepEqual(Object.keys(pay.sdkPay.endpoints), ['placeSdkOrder', 'placeSdkStatus', 'cancelSdkPending', 'listCards', 'removeCard', 'sdkPayStatus', 'recoverOrderAccess'], 'the sdkPay block is byte-identical (rule 27)');
 });
+
+test('ARR-B1 runtime.promiseWindow: only a literal true ⇒ { endpoint: <functions host>/quotePromise }; absent (dark) otherwise; the order endpoints unchanged', () => {
+  const off = Boot.runtimeFor(RT(), CappSignupApi);
+  assert.equal('promiseWindow' in off, false, '🔴 dark without its flag');
+  for (const v of ['true', 1, 'yes']) assert.equal('promiseWindow' in Boot.runtimeFor(RT({ flags: { promiseWindow: v } }), CappSignupApi), false, `only a literal true (${JSON.stringify(v)})`);
+  const on = Boot.runtimeFor(RT({ flags: { promiseWindow: true } }), CappSignupApi);
+  assert.deepEqual(on.promiseWindow, { endpoint: `${RT0.functions_base}/quotePromise` }, '🔴 the ONE functions host');
+  assert.deepEqual(on.endpoints, off.endpoints, 'the order endpoint list is untouched (quotePromise is not an always-on endpoint — it is not served before the gate opens)');
+});

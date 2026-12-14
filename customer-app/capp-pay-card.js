@@ -36,7 +36,12 @@
   };
   // adjust_grant: guests, only in the response of the request that placed the order; pin / order_key: 5f's §P placement fields (asm15
   // index.js:2256 — a capp delivery's hand-off PIN at / above the threshold (exactly 4 digits: delivery-pin.js newPin, Codex #554), a capp guest's order key, returned ONCE)
-  const OPTIONAL = { placed: { adjust_grant: str, pin: (x) => typeof x === 'string' && /^\d{4}$/.test(x), order_key: (x) => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x) } };
+  // + 2f WIRE-promise-window §3 (Codex #865 P1): the SAVED window on a placed body (placeSdkOrder AND placeSdkStatus) — the mode's field or
+  // null + its *_reason. Tolerated whatever the flag (the reply changes when 2f deploys, not when the capp flips), and ANY value: a display
+  // field never fails a money outcome (capp-arrival.js alone reads it; garbage ⇒ no-time)
+  const any = () => true;
+  const OPTIONAL = { placed: { adjust_grant: str, pin: (x) => typeof x === 'string' && /^\d{4}$/.test(x), order_key: (x) => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x),
+    promised_window: any, promised_window_reason: any, promised_ready_window: any, promised_ready_window_reason: any } };
 
   function readPlacement(r) {
     if (!obj(r) || !OUTCOMES.includes(r.outcome)) return { outcome: 'invalid' };

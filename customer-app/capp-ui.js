@@ -138,7 +138,7 @@
   function apiConfigOf(cfg) {
     return { restaurantId: cfg.restaurantId, orderIdPrefix: cfg.orderIdPrefix, pendingPayKey: cfg.pendingPayKey, endpoints: cfg.endpoints, hours: cfg.hours,
       ...(typeof cfg.rtdbBase === 'string' && cfg.rtdbBase ? { rtdbBase: cfg.rtdbBase } : {}),   // r6: the member's last-tip leaf
-      cartKey: cfg.cartKey, placedKey: cfg.placedKey, guestCardOnly: cfg.guestCardOnly === true, ...(cfg.schedulingLive === true ? { schedulingLive: true } : {}), ...(cfg.sdkCheckout === true ? { sdkCheckout: true } : {}) };   // S7a-1: hosted by the shell (both absent ⇒ the S2 path, unchanged); §3.2 the guest tender rule
+      cartKey: cfg.cartKey, placedKey: cfg.placedKey, guestCardOnly: cfg.guestCardOnly === true, ...(cfg.schedulingLive === true ? { schedulingLive: true } : {}), ...(cfg.sdkCheckout === true ? { sdkCheckout: true } : {}), ...(cfg.promiseWindow ? { promiseWindow: cfg.promiseWindow } : {}) };   // S7a-1: hosted by the shell (both absent ⇒ the S2 path, unchanged); §3.2 the guest tender rule
   }
   // the cart, its generation and every guard on it: o = { menu, cfg, api: () => the store's api, mods: () => true once it exists,
   // CappCart, CappSerialize } — the deps are the CALLER's resolved ones (Codex VP r5 #1: never globals), else the same resolution
@@ -1032,6 +1032,7 @@
       S.askedKey = key;
       if (!quotable(f)) { S.q = null; S.qKey = null; return; }
       let c; try { c = ctxBase(); } catch (_) { return; }
+      if (PWO) promiseAsk();   // the arrival window, in PARALLEL (the price never waits on it)
       const r = await api.quote(f, c);
       if (dead || r.kind === 'superseded') return;
       if (quiet && S.screen !== 'checkout' && S.screen !== 'tip') {
@@ -1054,6 +1055,65 @@
       if (S.pinToast && f.mode === 'delivery') { S.pinToast = false; if (r.kind === 'ok') toast('Pin confirmado', TOAST_MS); else if (r.kind === 'out_of_zone') toast('Ese punto queda fuera de la zona', TOAST_MS); }
       if (S.screen === 'checkout' || S.screen === 'tip') render();
     }
+    // ── the checkout arrival window (owner 12-13; mockup GgaCRCbiV2bBRx6VDczuGe frames 1, 2, 7; 2f WIRE-promise-window) — ONLY under
+    // cfg.promiseWindow (the shell's configFor; the dark flag, package-capp PROMISE_GATE). The server's window, read through capp-api's
+    // quotePromise (beside quoteOrder) and formatted by capp-arrival.js in the SERVED zone. Cold ⇒ the line keeps its height, EMPTY (never
+    // «Hora por confirmar» while loading, never a guessed time — advisor 12-13 D); a no-time answer (or the read failing for good) ⇒
+    // «Hora por confirmar» + the frame-7 note. Absent ⇒ every line below is today's
+    const PWO = cfg.promiseWindow && typeof cfg.promiseWindow.endpoint === 'string' && cfg.promiseWindow.endpoint ? cfg.promiseWindow : null;
+    let ARM = null; const arMod = () => ARM || (ARM = opts.CappArrival || (typeof self !== 'undefined' && self.CappArrival) || require('./capp-arrival.js'));
+    const pwKey = () => (S.flow ? JSON.stringify([stateKey(), S.flow.time === 'schedule' && Number.isFinite(S.flow.slot) ? S.flow.slot : null]) : null);
+    // the window for the CURRENT state: undefined = cold (unknown yet), { win } = the server's answer (win null = no-time)
+    function pwNow() {
+      if (!PWO || !api || typeof api.promiseFor !== 'function' || !S.flow || !S.pwFor || S.pwFor.pk !== pwKey()) return undefined;
+      let c; try { c = ctxBase(); } catch (_) { return undefined; }
+      return api.promiseFor(S.flow, c, S.pwFor.sig);
+    }
+    // Codex #865 P2-6: «Lo antes posible» reads the ASAP key's OWN quote, never the selected slot's. The cart signature excludes the time,
+    // so one sig serves both keys of the same state (S.pwFor.sk)
+    const asapFlow = () => ({ ...S.flow, time: 'asap', slot: null });
+    function pwAsap() {
+      if (!S.flow || S.flow.time !== 'schedule') return pwNow();
+      if (!PWO || !api || typeof api.promiseFor !== 'function' || !S.pwFor || S.pwFor.sk !== stateKey()) return undefined;
+      let c; try { c = ctxBase(); } catch (_) { return undefined; }
+      return api.promiseFor(asapFlow(), c, S.pwFor.sig);
+    }
+    // ask for the CURRENT state's window when it is cold — beside requote() (cart open, checkout entry, mode / pin / tip / cart change)
+    // and on a render that finds it cold (a slot change; the cache's age-out); one read in flight per state; a newer state wins
+    async function promiseAsk() {
+      if (!PWO || !api || typeof api.quotePromise !== 'function' || !S.flow || !mods() || !cart.count() || !quotable(S.flow)) return;
+      const pk = pwKey(); if (S.pwBusy === pk) return;
+      let c; try { c = ctxBase(); } catch (_) { return; }
+      S.pwBusy = pk;
+      try {
+        const sig = await C.cartSig(S.flow, c);
+        if (dead || pwKey() !== pk) return;
+        S.pwFor = { pk, sig, sk: stateKey() };
+        if (api.promiseFor(S.flow, c, sig) === undefined) await api.quotePromise(S.flow, c);
+        // a slot selected: the ASAP card's own key too, AFTER the slot's read (a newer read supersedes an older one in capp-api)
+        if (!dead && pwKey() === pk && S.flow.time === 'schedule' && api.promiseFor(asapFlow(), c, sig) === undefined) await api.quotePromise(asapFlow(), c);
+      } catch (_) { /* a digest failure leaves the line cold (empty), never a guess */ } finally { if (S.pwBusy === pk) S.pwBusy = null; }
+      if (!dead && pwKey() === pk && (S.screen === 'checkout' || S.screen === 'tip')) render();
+    }
+    const pwSoon = () => { if (PWO && (pwNow() === undefined || pwAsap() === undefined) && S.pwBusy !== pwKey()) Promise.resolve().then(promiseAsk); };
+    const pwLines = (v, where) => arMod().lines(v && v.win, { where, mode: S.flow.mode, nowMs: now().getTime(), tzOffsetMin: PWO.tzOffsetMin });
+    // the ASAP card's sub line: frame 1 «Llega hoy» + the bold window (its own nowrap line, 16b) / frame 7 «Hora por confirmar» / cold: empty
+    function asapSub(del) {
+      if (!PWO) return { cls: '', html: esc(etaTxt(del ? 'delivery' : 'pickup')) };
+      const v = pwAsap(); pwSoon();
+      // cold: the landed line's own structure, blank (a no-break space per line) — the same two line boxes, so the card never moves when
+      // the window lands (rule 7; a min-height guess measured 82 → 93 px in slot B 12-14)
+      if (v === undefined) return { cls: ' class="pw pw-wait" aria-hidden="true"', html: '&nbsp;<b>&nbsp;</b>' };
+      const l = pwLines(v, 'checkout');
+      // Codex #865 P2-7: no-time keeps the second line box (silent, blank) — the card holds the cold height, never shrinks
+      return l.none ? { cls: ' class="pw"', html: `${esc(l.text)}<b aria-hidden="true">&nbsp;</b>` } : { cls: ' class="pw"', html: `${esc(l.lead)} <b>${esc(l.range)}</b>` };   // the space: a reader / copy hears «Llega hoy 7:40…» (the block <b> breaks the line)
+    }
+    // frame 7's note (the Entrega section's foot), only on a no-time answer for an ASAP DELIVERY (pickup already says «Te avisamos por WhatsApp
+    // cuando esté listo.» — one note, never two stacked, 16c)
+    const pwNote = () => { if (!PWO || !S.flow || S.flow.time === 'schedule') return ''; const v = pwNow(); return v && v.win === null ? '<div class="note pw-note">Te confirmamos la hora de llegada por WhatsApp cuando salga tu pedido.</div>' : ''; };
+    // the one-line form (the placing sheet, the desktop store card): cold ⇒ null (the row is left out), no-time ⇒ «Hora por confirmar»
+    const pwInline = () => { const v = pwNow(); if (v === undefined) return null; const l = pwLines(v, 'checkout'); return l.none ? l.text : l.inline; };
+
     // ── gates (capp-checkout missingStep, G0 first) ──
     const poKeys = new Set(); for (const s of sections) if (s.pickupOnly) for (const it of s.items) { poKeys.add(it.id); if (it.group) for (const c of it.group.choices) poKeys.add(c.id); }
     const poLines = () => cart.lines().filter((l) => poKeys.has(l.key));
@@ -1276,7 +1336,7 @@
       if (on) { f.time = 'schedule'; f.slot = lk; f.slotDay = K.dayKey(s, lk); }
       const ds = schedDays(), first = ds.find((d) => d.slots.length), sdayKey = f.slotDay || (first ? first.key : null), sd = ds.find((d) => d.key === sdayKey) || null;
       const dis = on ? ' disabled' : '';
-      const cards = `<div class="opts"><button class="opt" aria-pressed="${f.time === 'asap'}" data-act="time" data-val="asap"${open && !on ? '' : ' disabled'}><b>Lo antes posible</b><span>${open ? esc(etaTxt(del ? 'delivery' : 'pickup')) : 'No disponible · cerrado'}</span></button>
+      const cards = `<div class="opts"><button class="opt" aria-pressed="${f.time === 'asap'}" data-act="time" data-val="asap"${open && !on ? '' : ' disabled'}><b>Lo antes posible</b>${(() => { const x = open ? asapSub(del) : { cls: '', html: 'No disponible · cerrado' }; return `<span${x.cls}>${x.html}</span>`; })()}</button>
       <button class="opt" aria-pressed="${f.time === 'schedule'}" data-act="time" data-val="schedule"><b>Programar</b><span>${Number.isFinite(f.slot) ? esc(K.slotWhen(s, t0, f.slot)) : 'Hasta 7 días'}</span></button></div>`;
       if (f.time !== 'schedule') return cards;
       const chips = `<div class="daychips" role="group" aria-label="Día">${ds.map((d) => `<button class="daychip" aria-pressed="${d.key === sdayKey}" data-act="slotday" data-val="${d.key}"${d.slots.length && !on ? '' : ' disabled'}><b>${esc(K.chipDay(d))}</b><span>${esc(K.chipSub(d))}</span></button>`).join('')}</div>`;
@@ -1295,7 +1355,8 @@
       const brand = typeof opts.deskBrand === 'function' ? String(opts.deskBrand() || '') : '';
       let terms = null; try { terms = typeof opts.deskTerms === 'function' ? opts.deskTerms() : null; } catch (_) { terms = null; }
       const bar = `<div class="ckbar"><button class="backtxt" data-act="addmore">${IC.back}Volver a la tienda</button>${brand}<span class="sec-lock">${IC.lock}Pago seguro</span></div>`;
-      const when = del ? (etaWindow() ? 'llega en ' + etaWindow() : '') : etaTxt('pickup');
+      const pwl = PWO ? pwInline() : null;
+      const when = PWO ? (pwl ? pwl[0].toLowerCase() + pwl.slice(1) : '') : del ? (etaWindow() ? 'llega en ' + etaWindow() : '') : etaTxt('pickup');
       const card = `<div class="storecard">${logoChip('lg')}<span class="t"><b>${storeLine()}</b>${cfg.addr || when ? `<span>${[cfg.addr ? esc(cfg.addr) : '', esc(when)].filter(Boolean).join(' · ')}</span>` : ''}</span></div>`;
       // advisor call 5: only the true half of the drawn line (the hosted payment charges when paid — never a claim about «no se cobra»)
       const next = g ? '<div class="guestline"><b>Después del código de WhatsApp</b> se abre el pago seguro con tarjeta.</div>' : '';
@@ -1320,7 +1381,7 @@
       const chev = IC.chev.replace('class="i"', 'class="i chev"');
       const zoneKm = (S.lastDelivery && Number.isFinite(S.lastDelivery.max_km) ? S.lastDelivery.max_km : cfg.zoneKm);
       // Entrega — ASAP only (scheduling, the «Programar» card, is S4)
-      const timeCards = sched() ? schedCards(f, open, del) : `<div class="opts"><button class="opt" aria-pressed="${open}" data-act="time" data-val="asap"${open ? '' : ' disabled'}><b>Lo antes posible</b><span>${open ? esc(etaTxt(del ? 'delivery' : 'pickup')) : 'No disponible · cerrado'}</span></button></div>`;
+      const timeCards = sched() ? schedCards(f, open, del) : `<div class="opts"><button class="opt" aria-pressed="${open}" data-act="time" data-val="asap"${open ? '' : ' disabled'}><b>Lo antes posible</b>${(() => { const x = open ? asapSub(del) : { cls: '', html: 'No disponible · cerrado' }; return `<span${x.cls}>${x.html}</span>`; })()}</button></div>`;
       const mapBlock = `<button class="map${S.outZone && del ? ' out' : ''}" data-act="pin" aria-label="Ajustar el pin en el mapa"${fxOff}${pickBusy() ? ' aria-disabled="true"' : ''}>${MAP_SVG}${gmapBox('preview')}<span class="pin">${IC.pinfill}</span><span class="tag">${geoDenied ? 'Pin en el restaurante' : pinOk ? 'Pin confirmado' : 'Tu ubicación'}</span><span class="adj">Ajustar pin</span></button>
     ${geoDenied ? `<div class="locrow">${IC.locoff}<span>Ubicación desactivada</span><button data-act="loc-on"${pickBusy() ? ' aria-disabled="true"' : ''}>Activar</button></div>` : ''}
     ${S.outZone && del ? `<div class="gate" role="alert"><b>${esc(cfg.name || '')} no llega a esta dirección</b><span class="note">${Number.isFinite(zoneKm) && cfg.branch ? `Entregamos hasta ${esc(zoneKm)} km de ${esc(cfg.branch)}. ` : ''}Mové el pin a una dirección dentro de la zona, o recogé en tienda.</span><div class="row2"><button class="btn2" data-act="pin">Cambiar dirección</button><button class="btn2 dark" data-act="type" data-val="pickup">Recoger en tienda</button></div></div>` : ''}`;
@@ -1340,7 +1401,7 @@
     <div class="seg" role="group" aria-label="Tipo de pedido"><button aria-pressed="${del}" data-act="type" data-val="delivery"${fxOff}>Delivery</button><button aria-pressed="${!del}" data-act="type" data-val="pickup"${fxOff}>Pickup</button></div>
     ${del && po.length ? `<div class="gate"><b>«${esc(poNames)}» es solo para Pickup</b><div class="row2"><button class="btn2" data-act="rm-po">Quitar del pedido</button><button class="btn2 dark" data-act="type" data-val="pickup">Cambiar a Pickup</button></div></div>` : ''}
     ${timeCards}
-    ${del ? `${mapBlock}<div class="urows">${addrRow}${detailsRow}</div>${detailsRow ? '' : detailsFld}` : `<div class="urows"><div class="urow">${IC.store}<span class="t"><b>${storeLine()}</b><span>${esc(cfg.addr || '')}</span></span></div></div><div class="note">Te avisamos por WhatsApp cuando esté listo.</div>`}</section>`;
+    ${del ? `${mapBlock}<div class="urows">${addrRow}${detailsRow}</div>${detailsRow ? '' : detailsFld}` : `<div class="urows"><div class="urow">${IC.store}<span class="t"><b>${storeLine()}</b><span>${esc(cfg.addr || '')}</span></span></div></div><div class="note">Te avisamos por WhatsApp cuando esté listo.</div>`}${del ? pwNote() : ''}</section>`;
       // Tus datos — TODO(fiscal flag): «factura / » + the RTN fields render ONLY behind a server flag; no such config key exists yet
       const moreRow = `<button class="urow" data-act="more"${fxOff}>${IC.plus}<span class="t"><b>Agregar email / notas</b></span>${chev}</button>`;
       const moreFields = `<div class="fld"><label for="f-email">Correo <span class="mute">(opcional · para tu recibo)</span></label><input id="f-email" data-field="email" type="email" value="${esc(f.email)}" placeholder="tu@correo.com" autocomplete="email"${fxOff}></div>
@@ -1501,7 +1562,7 @@
     const addrText = () => esc(savedLine(S.flow) || C.addrLine(S.flow) || (S.flow.details || '').trim() || 'Tu ubicación');
     function placingHtml() {
       const f = S.flow, del = f.mode === 'delivery', T = totalsNow(), lines = displayLines();
-      const e = sched() && f.time === 'schedule' && Number.isFinite(f.slot) ? { k: schedMod().slotWhen(servedSched(), now().getTime(), f.slot), v: '' } : etaRange(f.mode);
+      const e = sched() && f.time === 'schedule' && Number.isFinite(f.slot) ? { k: schedMod().slotWhen(servedSched(), now().getTime(), f.slot), v: '' } : PWO ? (pwInline() ? { k: pwInline(), v: '' } : null) : etaRange(f.mode);
       return `<div class="scrim"></div><div class="sheet" role="dialog" aria-label="Realizando pedido"><div class="grab"></div><div class="placing"><h2>Realizando pedido…</h2>
     ${e ? prow(IC.clock, e.v ? esc(e.k) + ' ' + esc(e.v) : esc(e.k), del ? 'Delivery' : 'Pickup') : ''}
     ${prow(IC.store, storeLine(), del ? addrText() : esc(cfg.addr || ''), del ? 's' : '')}

@@ -474,7 +474,7 @@ test('r2 #5: the Tab trap counts only VISIBLE controls — a hidden «+» is nev
 // ══ S2b — the checkout UI over the REAL capp-checkout + capp-api against a SCRIPTED server (capp-api.test.mjs's server() pattern) ══
 const CK = require('./capp-checkout.js');
 const CA = require('./capp-api.js');
-const EP = { quoteOrder: 'https://fn.test/quoteOrder', createOrder: 'https://fn.test/createOrder', chargeOnlineOrder: 'https://fn.test/chargeOnlineOrder', paymentStatus: 'https://fn.test/paymentStatus',
+const EP = { quotePromise: 'https://fn.test/quotePromise', quoteOrder: 'https://fn.test/quoteOrder', createOrder: 'https://fn.test/createOrder', chargeOnlineOrder: 'https://fn.test/chargeOnlineOrder', paymentStatus: 'https://fn.test/paymentStatus',
   // S2-checkout (inert unless config.sdkCheckout)
   // PLAN-capp-tip-step r6 → rule 20 (advisor 11-13): the member's last tip, 3a's getMyLastTip (the token in a HEADER, never a URL)
   getMyLastTip: 'https://fn.test/getMyLastTip',
@@ -4916,4 +4916,121 @@ test('V5-SEL: the guest paynote promises rewards ONLY when this restaurant\'s re
   assert.equal(off.text('.paynote'), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo.', '🔴 V5-SEL: a restaurant with rewards OFF promises rewards');
   const str = bootCo({ config: GUEST, mountOpts: { rewards: 'true' } }); await toCheckout(str); await settle();
   assert.ok(!str.text('.paynote').includes('recompensas'), 'only a literal true turns the clause on');
+});
+
+// ── the checkout arrival window (owner 12-13; mockup GgaCRCbiV2bBRx6VDczuGe frames 1, 2, 7; advisor 12-13 D) under config.promiseWindow (the
+// shell's configFor, dark flag): the «Lo antes posible» card reads the SERVER's window (2f's real handler body, fixtures/arrival); cold ⇒
+// an empty fixed-height line (never «Hora por confirmar» while loading); no-time ⇒ «Hora por confirmar» + the frame-7 note; the quote
+// fires beside quoteOrder; the placing sheet reads the same window; the placement carries promise_token
+const AFX = JSON.parse(readFileSync(join(HERE, 'fixtures/arrival/arrival.json'), 'utf8'));
+const PWC = { promiseWindow: { endpoint: EP.quotePromise, tzOffsetMin: AFX.tz_offset_min } };
+const AQ = (k) => ({ status: 200, json: AFX.quote[k].body });
+const atFx = () => new Date(AFX.now);
+const ARJS = (w) => w.eval(readFileSync(join(HERE, 'capp-arrival.js'), 'utf8'));   // the page loads it as a script (shell.html), before capp-api / capp-ui
+const asap = (b) => b.q('.opts .opt[data-val="asap"] span');
+test('AWU-1 flag OFF: the ASAP card is today\'s, no quotePromise is sent', async () => {
+  const b = bootCo({ now: atFx }); await toCheckout(b);
+  assert.equal(b.srv.of('quotePromise').length, 0, '🔴 dark');
+  assert.ok(!/Hora por confirmar|Llega hoy/.test(b.text('.opts')), 'today\'s card');
+});
+test('AWU-2 frame 1: «Lo antes posible» · «Llega hoy» + the bold server window; asked beside quoteOrder, once per state', async () => {
+  const b = bootCo({ now: atFx, pre: ARJS, config: PWC, script: { quotePromise: [AQ('delivery_asap')] } }); await toCheckout(b);
+  assert.equal(b.srv.of('quotePromise').length, 1, '🔴 asked once');
+  assert.ok(b.srv.of('quoteOrder').length >= 1, 'the price quote too (in parallel)');
+  const sp = asap(b);
+  assert.equal(b.text(sp), 'Llega hoy 7:40 – 7:55 p.m.', '🔴 frame 1');
+  assert.equal(sp.querySelector('b') && sp.querySelector('b').textContent, '7:40 – 7:55 p.m.', '🔴 the window is its own bold line (16b: never split mid-time)');
+  b.ui.render(); await settle();
+  assert.equal(b.srv.of('quotePromise').length, 1, 'a re-render does not ask again (cached-first)');
+});
+test('AWU-3 cold (advisor D): while the read is in flight the line is EMPTY at its height — never «Hora por confirmar», never a guessed time', async () => {
+  let release; const gate = new Promise((r) => { release = r; });
+  const b = bootCo({ now: atFx, pre: ARJS, config: PWC, script: { quotePromise: [async () => { await gate; return AQ('delivery_asap'); }] } }); await toCheckout(b);
+  const sp = asap(b);
+  assert.ok(sp && sp.classList.contains('pw-wait'), '🔴 the reserved line');
+  assert.equal(b.text(sp), '', '🔴 nothing shown while loading');
+  // rule 7 (slot B 12-14 measured 82 → 93 px with a min-height): the cold line has the landed line's OWN structure (lead line + the
+  // block <b>), blank, so its height equals the landed height in every font / theme / width
+  assert.ok(sp.querySelector('b') && sp.getAttribute('aria-hidden') === 'true', '🔴 the cold line mirrors the landed two-line structure (hidden from readers)');
+  assert.ok(!/Hora por confirmar/.test(b.text('.screen')), '🔴 never the no-time copy while loading');
+  release(); await settle();
+  assert.equal(b.text(asap(b)), 'Llega hoy 7:40 – 7:55 p.m.', 'painted when it lands');
+});
+test('AWU-4 frame 7: no-time ⇒ «Hora por confirmar» + the WhatsApp note; offline after the retries ⇒ the same (final)', async () => {
+  for (const r of [AQ('notime_prep'), 'network']) {
+    const b = bootCo({ now: atFx, pre: ARJS, config: PWC, script: { quotePromise: [r] } }); await toCheckout(b);
+    assert.equal(b.text(asap(b)), 'Hora por confirmar', `🔴 ${r === 'network' ? 'offline' : 'no_prep'}`);
+    assert.ok(b.qa('.fsec .note').some((n) => b.text(n) === 'Te confirmamos la hora de llegada por WhatsApp cuando salga tu pedido.'), '🔴 the frame-7 note');
+  }
+  const ok = bootCo({ now: atFx, pre: ARJS, config: PWC, script: { quotePromise: [AQ('delivery_asap')] } }); await toCheckout(ok);
+  assert.ok(!ok.qa('.fsec .note').some((n) => /Te confirmamos la hora/.test(n.textContent)), 'no note with a window');
+});
+test('AWU-5 frame 2: pickup reads «Listo hoy» + its window; switching mode asks for the pickup window', async () => {
+  const b = bootCo({ now: atFx, pre: ARJS, config: PWC, script: { quotePromise: [AQ('delivery_asap'), AQ('pickup_asap')] } }); await toCheckout(b);
+  await b.click('[data-act="type"][data-val="pickup"]');
+  assert.equal(b.srv.of('quotePromise').at(-1).body.mode, 'pickup', '🔴 re-asked for pickup');
+  assert.match(b.text(asap(b)), /^Listo hoy \d{1,2}:\d{2} – \d{1,2}:\d{2} p\.m\.$/, '🔴 frame 2');
+});
+test('AWU-6 the «Realizando pedido» sheet reads the same server window; the placement carries promise_token', async () => {
+  const b = bootCo({ now: atFx, pre: ARJS, config: PWC, script: { quotePromise: [AQ('delivery_asap')], createOrder: [{ status: 200, json: { ok: true, order_id: 'X', tracking_token: 'tt', ...AFX.placement.delivery_asap.body } }] } });
+  await filled(b);
+  await b.click('#cta');
+  assert.ok(b.qa('.placing .prow b').some((e) => e.textContent === 'Llega hoy 7:40 – 7:55 p.m.'), `🔴 the placing row (${b.qa('.placing .prow b').map((e) => e.textContent).join(' | ')})`);
+  await b.click('[data-act="placing-go"]');
+  const sent = b.srv.of('createOrder')[0];
+  assert.ok(sent, 'premise: placed');
+  assert.equal(sent.body.promise_token, AFX.quote.delivery_asap.body.promise_token, '🔴 the snapshotted token rides the placement');
+});
+
+// ── flag-OFF equivalence (advisor 12-14): with no config.promiseWindow the store page, the cart sheets, the checkout (delivery + pickup)
+// are BYTE-IDENTICAL to the lane's base (1402a9a81) — the base's own capp-ui / capp-checkout / capp-api
+// / capp.css loaded from git, same script, same steps (the offers OFF golden's harness)
+const AW_OFF_BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
+// Codex #865 P2-7: the cold line reserves two line boxes; the FINAL no-time outcomes (a no-time answer, the read failing for good) keep the
+// same two-box structure, so the card never shrinks when «Hora por confirmar» lands (rule 7). jsdom has no layout: the structure is the
+// cell; the SBS measures the pixels (scene AW-cold-notime)
+test('AWU-7 (Codex #865 P2-7): cold → no-time and cold → offline keep the reserved two-line structure (never one line)', async () => {
+  for (const r of [AQ('notime_prep'), 'network']) {
+    let release; const gate = new Promise((x) => { release = x; });
+    const b = bootCo({ now: atFx, pre: ARJS, config: PWC, script: { quotePromise: [async () => { await gate; if (r === 'network') throw new TypeError('Failed to fetch'); return r; }] } }); await toCheckout(b);
+    const cold = asap(b); assert.ok(cold.querySelector('b'), 'premise: the cold two-line structure');
+    release(); await settle();
+    const sp = asap(b), what = r === 'network' ? 'offline' : 'no_prep';
+    assert.equal(b.text(sp).trim(), 'Hora por confirmar', `premise: ${what} landed`);
+    const bb = sp.querySelector('b');
+    assert.ok(bb, `🔴 AWU-7 ${what}: the second line box is kept (the card does not shrink)`);
+    assert.equal(bb.getAttribute('aria-hidden'), 'true', 'the spacer line is silent');
+    assert.equal(bb.textContent.trim(), '', 'and empty');
+  }
+});
+
+// Codex #865 P2-6: «Lo antes posible» shows the ASAP quote — never the selected slot's («Llega mañana …» under ASAP)
+test('AWU-8 (Codex #865 P2-6): a future slot selected ⇒ the ASAP card still reads the ASAP window; the «Programar» card the slot', async () => {
+  const c = { t: hnT(20, 13, 1).getTime() };
+  const b = bootCo({ member: S4_MEMBER, config: { ...S4_CFG, ...PWC }, pre: (w) => { loadSched(w); ARJS(w); }, mountOpts: { now: () => new Date(c.t) },
+    script: { quoteOrder: [S4_QUOTE], quotePromise: [(body) => (body.slot == null ? AQ('delivery_asap') : AQ('delivery_scheduled'))] } });
+  await toCheckout(b); await schedFill(b); await b.click('[data-act="time"][data-val="schedule"]'); await b.click('.slotgrid .chip'); await settle();
+  assert.ok(b.srv.of('quotePromise').some((x) => x.body.slot != null), 'premise: the slot was quoted');
+  const A = require('./capp-arrival.js'), at = (k) => A.lines({ lo: AFX.quote[k].body.display_window.lo, hi: AFX.quote[k].body.display_window.hi }, { where: 'checkout', mode: 'delivery', nowMs: c.t, tzOffsetMin: AFX.tz_offset_min });
+  const sp = asap(b), want = at('delivery_asap'), wrong = at('delivery_scheduled');
+  assert.notEqual(want.range, wrong.range, 'premise: two different windows');
+  assert.equal(sp.querySelector('b') && sp.querySelector('b').textContent, want.range, '🔴 AWU-8: the ASAP card shows the ASAP window, never the slot\'s');
+});
+
+test('AWU-OFF flag OFF: the store page, both cart sheets and the checkout (both modes) are byte-identical to the base', async () => {
+  const base = (f) => execFileSync('git', ['cat-file', 'blob', `${AW_OFF_BASE}:customer-app/${f}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+  const R = refLoader(ROOT, AW_OFF_BASE);
+  const run = async (o) => {
+    const b = bootCo({ now: atFx, script: { quoteOrder: [oqServer(() => 'OFF_DEL')] }, ...o });
+    const store0 = b.q('#app').innerHTML; await b.click(`.qty-add-btn[data-id="${OQ_CART.key}"]`); b.timers.flush(); await settle(); const store1 = b.q('#app').innerHTML;
+    await b.click('[data-act="mode"][data-val="pickup"]'); await b.click('#cart-bar'); const pick = b.q('#layer').innerHTML;
+    await b.click('[data-act="checkout"]'); await settle(); const coPick = b.q('.screen').innerHTML; b.w.history.back(); await popped(); b.w.history.back(); await popped();
+    await b.click('[data-act="mode"][data-val="delivery"]'); await b.click('#cart-bar'); const cart = b.q('#layer').innerHTML;
+    await b.click('[data-act="checkout"]'); await settle(); const co = b.q('.screen').innerHTML;
+    return { store0, store1, pick, coPick, cart, co, quotePromise: b.srv.of('quotePromise').length };
+  };
+  const tip = await run({}), was = await run({ src: base, CK: R.require('customer-app/capp-checkout.js'), CA: R.require('customer-app/capp-api.js') });
+  assert.ok(was.co.includes('Lo antes posible') && was.coPick.includes('Lo antes posible'), 'premise: both checkouts drawn');
+  assert.equal(tip.quotePromise, 0, '🔴 AWU-OFF: no window read');
+  for (const k of ['store0', 'store1', 'pick', 'coPick', 'cart', 'co']) assert.equal(tip[k], was[k], `🔴 AWU-OFF: ${k}`);
 });

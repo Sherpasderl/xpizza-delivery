@@ -147,6 +147,10 @@
     const cfg = o.config || {};
     const C = o.CappCheckout || (root && root.CappCheckout) || require('./capp-checkout.js');
     const CQ = o.createConfirmQuote || (root && root.createConfirmQuote) || require('./capp-confirm-quote.js').createConfirmQuote;
+    // the checkout arrival window (owner 12-13; 2f WIRE-promise-window): the ONE reader (capp-arrival.js) — only under the dark runtime
+    // flag promiseWindow (package-capp's PROMISE_GATE); absent ⇒ no read, no promise_token, no window on an outcome (today's bytes)
+    const PW_EP = cfg.promiseWindow && typeof cfg.promiseWindow.endpoint === 'string' && cfg.promiseWindow.endpoint ? cfg.promiseWindow.endpoint : null;
+    const AR = PW_EP ? (o.CappArrival || (root && root.CappArrival) || require('./capp-arrival.js')) : null;
     // the forms' canonical wrapper (pselfupdate-wrapper-lint): the page loads sherpa-client.js first, so the fallback arm is dead
     function sherpaFetch(u, o){ var S = root && root.SherpaClient; return (S && typeof S.fetch === 'function') ? S.fetch(u, o) : fetch(u, o); }
     const sfetch = o.fetch || sherpaFetch;
@@ -427,6 +431,43 @@
     }
     const latestQuote = () => latest;
 
+    // ── the arrival window (WIRE §1a / §1b / §3): quotePromise beside quoteOrder (in parallel — the price never waits on it); a newer
+    // read wins; the reply is cached for its key (restaurant, mode, destination, slot, cart signature); retries exhausted / offline /
+    // refused ⇒ no-time, a FINAL answer («Hora por confirmar», advisor 12-13) — never while the read is in flight (cold ⇒ undefined)
+    const ps = AR ? AR.createPromiseStore({ now }) : null;
+    const promiseKey = (f, ctx, sig) => (AR && f && ctx ? AR.keyOf({ restaurantId: ctx.restaurantId, mode: f.mode, cartSig: sig == null ? null : String(sig),
+      destination: f.mode === 'delivery' && f.pin && Number.isFinite(f.pin.lat) && Number.isFinite(f.pin.lng) ? JSON.stringify([f.pin.lat, f.pin.lng]) : null,
+      slot: f.time === 'schedule' && Number.isFinite(f.slot) ? f.slot : null }) : null);
+    let pseq = 0;
+    async function quotePromise(f, ctx) {
+      if (!ps) return null;
+      const seq = ++pseq;
+      // Codex #865 P2-2: the body AND its key from ONE snapshot, before any await (cartSig reads the cart synchronously at the call; the
+      // selection may change while it hashes — the key is the selection SENT, never the flow's later state)
+      const s0 = { mode: f.mode, time: f.time, slot: f.slot, pin: f.pin ? { lat: f.pin.lat, lng: f.pin.lng } : null };
+      const del = s0.mode === 'delivery';
+      const body = { restaurant_id: ctx.restaurantId, mode: s0.mode, destination: del && s0.pin ? { lat: s0.pin.lat, lng: s0.pin.lng } : null,
+        slot: s0.time === 'schedule' && Number.isFinite(s0.slot) ? s0.slot : null, items: ctx.items };
+      const sigP = C.cartSig(f, ctx), ctx0 = { restaurantId: ctx.restaurantId };
+      const key = promiseKey(s0, ctx0, await sigP);
+      if (key == null) return null;
+      const r = await withRetry(() => post(PW_EP, body, ctx.headers));
+      if (seq !== pseq) return { kind: 'superseded' };
+      if (r && !r.network && r.status === 200 && r.parsed) { ps.put(key, AR.readQuote(r.json)); return { kind: 'ok' }; }
+      ps.put(key, { win: null, token: null });
+      return { kind: !r || r.network || r.status >= 500 ? 'offline' : 'refused' };
+    }
+    const promiseFor = (f, ctx, sig) => (ps ? ps.cached(promiseKey(f, ctx, sig)) : undefined);
+    // the snapshotted token, top-level beside quote_token, ONLY for the key it was quoted for (else nothing: the server recomputes)
+    const promiseAttach = (body, p) => { if (ps && p) ps.attach(body, promiseKey(p.flow, p.ctx, p.sig)); };
+    // the SAVED window a placement reply carries (WIRE §3: the mode's field, or null + its reason); a reply without either carries none
+    const promiseOf = (j) => {
+      if (!AR || !j || typeof j !== 'object') return {};
+      if (Object.prototype.hasOwnProperty.call(j, 'promised_window')) return { promise: { win: AR.readPlaced(j, 'delivery') } };
+      if (Object.prototype.hasOwnProperty.call(j, 'promised_ready_window')) return { promise: { win: AR.readPlaced(j, 'pickup') } };
+      return {};
+    };
+
     // ── resolve-first: an existing order is never re-purchased and never minted over ──
     async function pollOnce(id, t) {
       try {
@@ -453,7 +494,7 @@
     function stripPayPriv(id) { const s = readPay(); if (!s || s.order_id !== id || !('pin' in s || 'order_key' in s)) return; const { pin: _p, order_key: _k, ...rest } = s; writeJSON(PAY_KEY, rest); }
     function outcomeOfState(id, st, j) {
       // Codex r1 P1-2: the stash (the recovery credentials) is cleared ONLY once the completion is durable
-      if (PAID_STATES.has(st)) { const g = { ...stashedGrant(id), ...stashedPriv(id) }; const ok = resolvePlace(id, 'placed'); if (ok) clearPayFor(id); return { ...g, kind: 'placed', order_id: id, scheduled: st === 'scheduled_paid', tracking_token: (j && j.tracking_token) || null, scheduled_for: (j && j.scheduled_for) || null, ...settledOf(ok) }; }
+      if (PAID_STATES.has(st)) { const g = { ...stashedGrant(id), ...stashedPriv(id), ...promiseOf(j) }; const ok = resolvePlace(id, 'placed'); if (ok) clearPayFor(id); return { ...g, kind: 'placed', order_id: id, scheduled: st === 'scheduled_paid', tracking_token: (j && j.tracking_token) || null, scheduled_for: (j && j.scheduled_for) || null, ...settledOf(ok) }; }
       if (st === 'closed_refunded') { stripPayPriv(id); const ok = resolvePlace(id, 'released'); if (ok) clearPayFor(id); return { kind: 'refunded', order_id: id, refunded_total_cents: j && Number.isFinite(j.refunded_total_cents) ? j.refunded_total_cents : null, ...settledOf(ok) }; }
       if (st === 'cancelled' || st === 'failed') { stripPayPriv(id); const ok = resolvePlace(id, 'released'); return { kind: 'payment_failed', order_id: id, state: st, ...settledOf(ok) }; }   // (S2): the next placement mints
       // S4 r1 §3.5 (row 9, approved): `scheduled_review` = PAID, the slot under manual review — terminal, never «confirming with the
@@ -718,7 +759,7 @@
             if (!fresh && priorSends > 0 && rec.sched_pending === true && !schedSettled.has(rec.order_id) && typeof rec.sent_body === 'string') {
               try { const b = JSON.parse(rec.sent_body); if (b && typeof b === 'object' && b.order_id === rec.order_id) { body = b; replay = true; } } catch (_) { /* unreadable ⇒ the rebuilt body */ }
             }
-            if (!replay) { body = withReplaces(C.orderBody(p.flow, { ...p.ctx, orderId: rec.order_id }), p); cq.send(body, p.sig, expected); }
+            if (!replay) { body = withReplaces(C.orderBody(p.flow, { ...p.ctx, orderId: rec.order_id }), p); cq.send(body, p.sig, expected); promiseAttach(body, p); }
             // Codex S4 r2 (G=B): the account rule on the OUTGOING / replayed body BEFORE anything is recorded for this send (no
             // dispatched++, no card / unresolved lock, no cart freeze) — an earlier uncertain send keeps its record exactly as it was
             if (body.scheduled_for != null && !memberOf()) return { kind: 'schedule_needs_account', order_id: rec.order_id, local: true };
@@ -745,6 +786,7 @@
           body = withReplaces(C.orderBody(p.flow, { ...p.ctx, orderId: id }), p);
           if (cfg.guestCardOnly === true && !memberOf() && p.checkoutTicket) body.checkout_ticket = p.checkoutTicket.ticket;   // §4 (consumed at placement by the server)
           cq.send(body, p.sig, expected);
+          promiseAttach(body, p);
         } else if (cfg.guestCardOnly === true && !memberOf() && p.checkoutTicket) body.checkout_ticket = p.checkoutTicket.ticket;   // S4: the ticket is read NOW, never replayed
         method = methodOf(body);   // (the flag-absent body is the flow's — the same tender; one rule either way)
         const r = method === 'cash' ? await dispatchBody(p, body) : await sendCard(id, body, p);
@@ -760,7 +802,7 @@
         if (method === 'online' && r.status === 200) return cardIssued(id, body, j);   // settles only once the creds are stored
         if (method === 'online') settle(id);                                              // a cash answer never settles a charge
         if (method === 'cash') {
-          if (r.status === 200) { const ok = resolvePlace(id, 'placed'); return { ...grantOf(j), ...privOf(j), kind: 'placed', order_id: j.order_id || id, tracking_token: j.tracking_token || null, idempotent: !!j.idempotent, ...scheduledOf(j, body), ...settledOf(ok) }; }
+          if (r.status === 200) { const ok = resolvePlace(id, 'placed'); return { ...grantOf(j), ...privOf(j), ...promiseOf(j), kind: 'placed', order_id: j.order_id || id, tracking_token: j.tracking_token || null, idempotent: !!j.idempotent, ...scheduledOf(j, body), ...settledOf(ok) }; }
           // D4 F3 (payments/sdk/replaces.js): the replaced SDK order is not yet placed nor safe_to_switch — refused before any write; the
           // switch is not safe yet ⇒ back to THAT order's status (the poll), never an error. This cash identity is kept and re-sent once safe
           if (r.status === 409 && j.error === 'previous_payment_unresolved' && typeof body.replaces_order_id === 'string') {
@@ -867,7 +909,7 @@
     const PC = o.CappPayCard || (root && root.CappPayCard) || (typeof require === 'function' ? require('./capp-pay-card.js') : null);
     // Codex r1 P2-3: the NON-card checkout inputs the server order is bound to (recipient, pin, details, tip, cart, the agreed ceiling) — kept
     // with the record so a reload rebuilds the SAME economics for the same-id retry. Never the card, a token, a ticket or an id
-    const INPUT_DROP = ['order_id', 'replaces_order_id', 'checkout_ticket', 'quote_token', 'card', 'attempt_id'];
+    const INPUT_DROP = ['order_id', 'replaces_order_id', 'checkout_ticket', 'quote_token', 'promise_token', 'card', 'attempt_id'];
     function inputsOf(body) { const b = { ...body }; for (const k of INPUT_DROP) delete b[k]; return JSON.stringify(b); }
     function sdkInputs(id) { const r = readPlace(); if (!r || r.order_id !== id || typeof r.sdk_inputs !== 'string') return null; try { const b = JSON.parse(r.sdk_inputs); return b && typeof b === 'object' ? b : null; } catch (_) { return null; } }
     const withReplaces = (body, p) => (p && typeof p.replacesOrderId === 'string' && p.replacesOrderId && body && body.payment_method !== 'online' ? { ...body, replaces_order_id: p.replacesOrderId } : body);
@@ -911,7 +953,7 @@
     function sdkApply(id, out, ident0) {
       if ((out.outcome === 'declined' || out.outcome === 'bank_pending' || out.outcome === 'action_required') && staleAttempt(id, out)) return { kind: 'sdk_pending', order_id: id, stale: true };
       switch (out.outcome) {
-        case 'placed': { const ok = resolvePlace(id, 'placed'); dropRefusedReplacement(id); return { kind: 'placed', order_id: id, tracking_token: out.tracking_token, card: { ...out.card }, sdk: true, ...(typeof out.adjust_grant === 'string' ? { adjust_grant: out.adjust_grant } : {}), ...privOf(out), ...settledOf(ok) }; }
+        case 'placed': { const ok = resolvePlace(id, 'placed'); dropRefusedReplacement(id); return { kind: 'placed', order_id: id, tracking_token: out.tracking_token, card: { ...out.card }, sdk: true, ...(typeof out.adjust_grant === 'string' ? { adjust_grant: out.adjust_grant } : {}), ...privOf(out), ...promiseOf(out), ...settledOf(ok) }; }
         case 'declined': settleSdk(id, 'declined', out.attempt_id); return { kind: 'sdk_declined', order_id: id, bucket: out.decline };
         case 'action_required': return { kind: 'sdk_pending', order_id: id, challenge: out.challenge };
         case 'bank_pending': return { kind: 'sdk_pending', order_id: id };
@@ -1014,6 +1056,7 @@
       const base = C.orderBody(p.flow, { ...p.ctx, orderId: id });
       if (cfg.guestCardOnly === true && !memberOf() && p.checkoutTicket) base.checkout_ticket = p.checkoutTicket.ticket;
       cq.send(base, p.sig, p.expectedNetCents);
+      promiseAttach(base, p);   // the arrival window: placeSdkOrder carries it too (PROMISE_GATE records 2f's placeSdkOrder support)
       const body = PC.placeBody(base, card, attemptId, { guest: !memberOf() }, typeof p.replacesOrderId === 'string' ? p.replacesOrderId : null);
       if (!body) { settleSdk(id, 'none', attemptId); return { kind: 'sdk_reenter_card', order_id: id }; }
       try { confirmSend(id, 'online', { resends: (Number(now2.resends) || 0) + 1 }); } catch (e) { return placeErr(e, id) || { kind: 'offline', order_id: id }; }
@@ -1046,6 +1089,7 @@
       const base = C.orderBody(p.flow, { ...p.ctx, orderId: rec.order_id });
       if (cfg.guestCardOnly === true && !memberOf() && p.checkoutTicket) base.checkout_ticket = p.checkoutTicket.ticket;
       cq.send(base, p.sig, p.expectedNetCents);
+      promiseAttach(base, p);   // the arrival window: placeSdkOrder carries it too (PROMISE_GATE records 2f's placeSdkOrder support)
       const body = PC.placeBody(base, p.card, attemptId, { guest: !memberOf() }, typeof p.replacesOrderId === 'string' ? p.replacesOrderId : null);
       if (!body) return { kind: 'sdk_bad_card', order_id: rec.order_id, local: true };
       try {
@@ -1267,7 +1311,7 @@
     // the order body a card send stashed (the return restores the checkout from it)
     function stashedOrder(id) { const s = readPay(); return s && s.order_id === id && s.order && typeof s.order === 'object' ? s.order : null; }
 
-    return { quote, latestQuote, place, placeSdk, sdkResend, sdkStatus, sdkResolve, sdkSwitchToCash, sdkLive, sdkInputs, listCards, sdkPayStatus, sdkPayCached, lastTip, handleReturn, resolveExisting, resolveStatus, requestCheckoutCode, verifyCheckoutCode, orderIdForCode, phoneKeyOf, scheduleOnly, ticketValid, TICKET_TTL_MS, readPlace: readPlaceView, clearPlace, genOrderId, expiresAtOf, credsFor, stashedOrder,
+    return { quote, latestQuote, quotePromise, promiseFor, place, placeSdk, sdkResend, sdkStatus, sdkResolve, sdkSwitchToCash, sdkLive, sdkInputs, listCards, sdkPayStatus, sdkPayCached, lastTip, handleReturn, resolveExisting, resolveStatus, requestCheckoutCode, verifyCheckoutCode, orderIdForCode, phoneKeyOf, scheduleOnly, ticketValid, TICKET_TTL_MS, readPlace: readPlaceView, clearPlace, genOrderId, expiresAtOf, credsFor, stashedOrder,
       reconcile, cartFreeze, holdsLock, newGen, readStrict, writeStrict, removeStrict, hosted: HOSTED,
       confirmQuote: cq, PLACE_KEY, retainedSend, retainedByOther, heldBySdk, destroy() { dead = true; } };
   }

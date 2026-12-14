@@ -157,7 +157,13 @@
     // v6 etaRange (P:1271): «Programado · llega / listo» + the slot for a scheduled order (S4 C's drawn anchor); else «Llega» /
     // «Listo para recoger» + the window (S5's form-live-status, the shell's) — none on a final state or without a window
     const wl = sc ? { k: del ? 'Programado · llega' : 'Programado · listo', v: o.whenText } : { k: del ? 'Llega' : 'Listo para recoger', v: o.windowText };
-    const windowLine = pp || FINAL.has(st) || !wl.v ? '' : `<div class="mk-window">${esc(wl.k)} <b>${esc(wl.v)}</b></div>`;
+    // the arrival window (owner 12-13, mockup GgaCRCbiV2bBRx6VDczuGe frames 3, 4, 6, 9): c.pw = the SERVER's window (the shell's, under the
+    // dark runtime.promiseWindow) — { k, v } «Llega» / «Listo» / «Llega mañana» + the bold window, or { none } «Hora por confirmar»; absent ⇒ today's
+    const pw = c.pw && typeof c.pw === 'object' ? c.pw : null;
+    const windowLine = pp || FINAL.has(st) ? '' : pw ? (pw.none ? '<div class="mk-window">Hora por confirmar</div>' : `<div class="mk-window">${esc(pw.k)} <b>${esc(pw.v)}</b></div>`)
+      : !wl.v ? '' : `<div class="mk-window">${esc(wl.k)} <b>${esc(wl.v)}</b></div>`;
+    // frame 6: running late — the new window above, one calm line naming the promise (never on a final state)
+    const lateLine = pw && !pw.none && typeof c.pwLate === 'string' && c.pwLate && !pp && !FINAL.has(st) ? `<div class="late"><b>Va un poco tarde.</b> Antes: ${esc(c.pwLate)}</div>` : '';
     const title = sc ? sc.t : pp ? pp.t : gx ? 'Sin seguimiento' : st === 'new' ? 'Pedido recibido' : cc.t;
     const num = sc ? `<div class="mk-num"><span>${esc(sc.line)}</span></div>`
       : pp ? `<div class="mk-num">${esc(o.storeName)}${o.placedText ? ` <span>· ${esc(o.placedText)}</span>` : ''}</div>`
@@ -210,7 +216,7 @@
     ${deskOrder ? num : ''}${share}${pp ? '' : '<button class="btn2 again" data-act="order-again">Hacer otro pedido</button>'}${c.entry === 'link' ? '<div class="credit">Enviado por <b>Sherpa</b></div>' : ''}`;
     if (c.past && c.tailOnly) return tail;   // past-only (Codex rcpt r2): the live screen ignores hold / tailOnly
     const sheet = `<div class="mk-sheet"><div class="mk-handle"></div><div class="mk-title${cc.ok && !sc && !gx ? ' success' : ''}${cc.danger && !sc && !gx ? ' danger' : ''}">${esc(title)}</div>${windowLine}
-    ${deskOrder ? '' : num}${segbar}${statusrow}${!sc && st === 'new' && typeof c.pushAsk === 'string' ? c.pushAsk : ''}${pay && pay.notice ? pay.notice : ''}${driverCard}${pinCard}${c.rateHtml || ''}${c.offerHtml || ''}${del || gst ? '' : details}${c.past && c.hold ? '<div data-rc-tail></div>' : tail}</div>`;
+    ${deskOrder ? '' : num}${segbar}${statusrow}${lateLine}${!sc && st === 'new' && typeof c.pushAsk === 'string' ? c.pushAsk : ''}${pay && pay.notice ? pay.notice : ''}${driverCard}${pinCard}${c.rateHtml || ''}${c.offerHtml || ''}${del || gst ? '' : details}${c.past && c.hold ? '<div data-rc-tail></div>' : tail}</div>`;
     return `<div class="scroller"><div class="orderwrap">${map}${sheet}</div></div>`;
   }
 

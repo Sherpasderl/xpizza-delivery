@@ -81,6 +81,8 @@
       ...(f.signup === true ? { signup: { firebase: rt.firebase, endpoints: Object.fromEntries(CappSignupApi.ENDPOINTS.map((n) => [n, url(n)])) } } : {}),
       ...(f.cards === true && f.signup === true ? { cards: { endpoints: Object.fromEntries(CARDS_ENDPOINTS.map((n) => [n, url(n)])) } } : {}),   // dark: package-capp's CARDS_GATE
       ...(f.accountDelete === true && f.signup === true ? { accountDelete: true } : {}),   // C-1 «Eliminar mi cuenta» (members only; its endpoint rides runtime.signup) — dark: package-capp's ACCOUNT_DELETE_GATE
+      // the checkout arrival window (owner 12-13): 2f's quotePromise on the ONE functions host — dark: package-capp's PROMISE_GATE
+      ...(f.promiseWindow === true ? { promiseWindow: { endpoint: url('quotePromise') } } : {}),
     };
   }
 

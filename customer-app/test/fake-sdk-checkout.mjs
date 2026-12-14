@@ -42,11 +42,16 @@ function exact(o, spec, what, optional = {}) {
   return o;
 }
 const snap = (o) => JSON.parse(JSON.stringify(o));
+// 2f WIRE-promise-window §3 (Codex #865 P1): placeSdkOrder AND placeSdkStatus return the SAVED window on a placed body — the mode's field
+// ({ lo, hi } numbers) or null + its *_reason (a WIRE §4 code). Typed exactly as WIRE §2: never laxer than the contract
+const winOrNull = (w) => w === null || (!!w && typeof w === 'object' && Object.keys(w).sort().join() === 'hi,lo' && Number.isFinite(w.lo) && Number.isFinite(w.hi) && w.lo < w.hi);
+const reasonOrNull = (x) => x === null || ['no_prep', 'no_drive', 'no_now', 'no_allowance'].includes(x);
+const PROMISE_KEYS = { promised_window: winOrNull, promised_window_reason: reasonOrNull, promised_ready_window: winOrNull, promised_ready_window_reason: reasonOrNull };
 // a placeSdkOrder / placeSdkStatus body; `replay: true` (a status read or a retransmission) never carries adjust_grant (§2.4)
 export function placeResp(outcome, fields = {}, { replay = false } = {}) {
   if (!OUTCOMES.includes(outcome)) throw new Error(`fake-sdk-checkout: outcome ${outcome} is outside the closed enum`);
   const r = { outcome, ...fields };
-  const opt = outcome === 'placed' && !replay ? { adjust_grant: str } : {};
+  const opt = outcome === 'placed' ? { ...(replay ? {} : { adjust_grant: str }), ...PROMISE_KEYS } : {};
   exact(r, RESP[outcome], `response(${outcome})`, opt);
   return exact(snap(r), RESP[outcome], `response(${outcome})`, opt);
 }

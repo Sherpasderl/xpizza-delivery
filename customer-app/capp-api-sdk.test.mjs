@@ -37,9 +37,9 @@ function server(script, storage) {
 let RNG = 0;
 const ANA = { uid: 'u_ana', idToken: null, getIdToken: async () => JWT };
 const JWT = (() => { const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'); return `${b({ alg: 'RS256' })}.${b({ sub: 'u_ana', user_id: 'u_ana', exp: Math.floor(at(23) / 1000) })}.sig`; })();   // the real writer's claims: a Firebase ID token names its user (sub = user_id — Codex #193's sink reads it)
-function rig({ script, storage = memStorage(), member = ANA, guestCardOnly = false, rid = 'rid_a', subtle } = {}) {
+function rig({ script, storage = memStorage(), member = ANA, guestCardOnly = false, rid = 'rid_a', subtle, pw = false } = {}) {
   const srv = server(script, storage); const clock = { t: at(12) };
-  const make = () => A.createApi({ config: { restaurantId: rid, orderIdPrefix: 'TA', pendingPayKey: 'ta_pending_pay', endpoints: E, hours: OPEN_ALL, sdkCheckout: true, ...(guestCardOnly ? { guestCardOnly: true } : {}) },   // the app's setting under the SDK checkout
+  const make = () => A.createApi({ config: { restaurantId: rid, orderIdPrefix: 'TA', pendingPayKey: 'ta_pending_pay', endpoints: E, hours: OPEN_ALL, sdkCheckout: true, ...(guestCardOnly ? { guestCardOnly: true } : {}), ...(pw ? { promiseWindow: { endpoint: 'https://fn.test/quotePromise', tzOffsetMin: -360 } } : {}) },   // the app's setting under the SDK checkout
     fetch: srv.fetch, storage, now: () => clock.t, sleep: async () => {}, ...(subtle ? { subtle } : {}), randomBytes: (k) => Uint8Array.from({ length: k }, () => { RNG = (RNG * 1103515245 + 12345) >>> 0; return (RNG >>> 16) & 255; }),
     setInterval: () => 0, clearInterval: () => {}, member: () => member });
   return { api: make(), reload: make, srv, storage, clock };
@@ -122,6 +122,27 @@ test('a live SDK attempt the status answers: placed ⇒ placed (no dispatch), ac
   const out = await reload().placeSdk(args(SAVED));
   assert.equal(out.kind, 'placed', '🔴 SDK-live: the status\'s placed is the outcome');
   assert.equal(srv.of('placeSdkOrder').length, 1, 'no second dispatch');
+});
+
+// Codex #865 P1: 2f WIRE §3 — the placed body (placeSdkOrder AND the placeSdkStatus poll) carries the saved window. Flag OFF: still placed,
+// the outcome byte-for-byte today's (no promise key). Flag ON: placed + the saved window, read by the ONE reader (capp-arrival)
+test('PW-SDK-2 (Codex #865 P1): a placed reply with WIRE §3 keys ⇒ placed, flag OFF and ON, fresh and via the status poll', async () => {
+  const W = { lo: 1736301600000, hi: 1736302500000 };
+  const PW_PLACED = (oid, replay) => ({ status: 200, json: placeResp('placed', { order_id: oid, tracking_token: 'tok_abcdefgh12', card: { brand: 'visa', last4: '4242' }, promised_window: W, promised_window_reason: null }, { replay }) });
+  for (const pw of [false, true]) {
+    const a = rig({ pw, script: { placeSdkOrder: [(c) => PW_PLACED(c.body.order_id, false)] } });
+    const o1 = await a.api.placeSdk(args(SAVED));
+    assert.equal(o1.kind, 'placed', `🔴 PW-SDK-2: fresh placed (flag ${pw ? 'ON' : 'OFF'}) — never sdk_pending`);
+    assert.equal(rec(a.storage), null, 'the record is cleared');
+    const b = rig({ pw, script: { placeSdkOrder: ['network'], placeSdkStatus: [(c) => PW_PLACED(new URL(c.url).searchParams.get('order_id'), true)] } });
+    const o2 = await b.api.placeSdk(args(SAVED));
+    assert.equal(o2.kind, 'placed', `🔴 PW-SDK-2: status placed (flag ${pw ? 'ON' : 'OFF'}) — never sdk_pending`);
+    for (const o of [o1, o2]) {
+      if (pw) assert.deepEqual(o.promise, { win: W }, '🔴 PW-SDK-2: flag ON carries the saved window through sdkApply');
+      else assert.equal('promise' in o, false, 'flag OFF: no promise key (today\'s outcome)');
+      for (const k of ['promised_window', 'promised_window_reason']) assert.equal(k in o, false, `the raw wire key ${k} never leaks into the outcome`);
+    }
+  }
 });
 
 test('expired: safe_to_switch ⇒ released (back to checkout); not safe ⇒ kept, keep polling', async () => {

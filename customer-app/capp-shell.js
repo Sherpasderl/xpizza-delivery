@@ -56,6 +56,10 @@
       // entry's, P1) the picker computes from. FLIP PRECONDITIONS (advisor 2026-10-27): signup LIVE (G6) + PIN owner records
       // (platform_config/delivery_pin.generate === true); the «revisando» / tracker transitions need the (d) owner lookup
       ...(rt.schedulingLive === true ? { schedulingLive: true, schedule: d.schedule && typeof d.schedule === 'object' ? d.schedule : null } : {}),
+      // the checkout arrival window (owner 12-13): the RUNTIME's dark switch (package-capp PROMISE_GATE) + the SERVED zone the window is
+      // formatted in (the schedule's tz_offset_min; absent ⇒ null ⇒ «Hora por confirmar», never the device's zone)
+      ...(rt.promiseWindow && typeof rt.promiseWindow === 'object' && typeof rt.promiseWindow.endpoint === 'string' && rt.promiseWindow.endpoint
+        ? { promiseWindow: { endpoint: rt.promiseWindow.endpoint, tzOffsetMin: d.schedule && Number.isFinite(d.schedule.tz_offset_min) ? d.schedule.tz_offset_min : null } } : {}),
       // S2-checkout (advisor Q7): the in-app card checkout — the INSTALLED app only, under runtime.sdkPay; its endpoints join the
       // transport's (one config). The website keeps the hosted page
       ...(rt.native === true && rt.sdkPay && rt.sdkPay.endpoints && typeof rt.sdkPay.endpoints === 'object' ? { sdkCheckout: true, endpoints: { ...rt.endpoints, ...rt.sdkPay.endpoints } } : {}),
