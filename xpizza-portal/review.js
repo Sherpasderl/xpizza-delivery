@@ -787,6 +787,13 @@ export const STRUCTURE_CAPS = Object.freeze({ groups: 20, perGroup: 30, extras: 
 // what happened, what it means for the merchant's data, and what to do — in that order, because the
 // first question anyone has after a failed publish is "did I lose my changes?".
 const PANELS = {
+  // B12b (5f commit 3): a first menu with no product — retrying is refused again, so back to editing; frame 2's approved words
+  publish_blocked: {
+    icon: 'warn',
+    title: 'No se pudo publicar',
+    detail: 'Agregá al menos un producto para publicar.',
+    action: { id: PUBLISH_ACTIONS.BACK, label: 'Volver a editar' },
+  },
   stale_edit: {
     icon: 'warn',
     title: 'Tu borrador cambió',
@@ -1116,6 +1123,8 @@ export function receiptFor(res, captured, opts = {}) {
     photoNames: photosOnly ? photoKeys.map(nameOf) : null,
     // B12b (5f r3 §2.2 «Response»; mockup frame 3): a FIRST publication of a restaurant that is not serving yet — the server's own field
     notYetActive: !!(res && res.first_publication === true && res.active === false),
+    // advisor 12-14: 5f omits `active` when it could not be read — a first publication then claims nothing about customers
+    activeUnknown: !!(res && res.first_publication === true && res.active !== true && res.active !== false),
     versionId: (res && typeof res.versionId === 'string' && res.versionId) ? res.versionId : null,
     // EVERY surface, not just `changed`. An added or removed item is genuinely a change, and a
     // receipt that counted only `changed` would read "estos 0 cambios" on a real publish the moment
@@ -1170,6 +1179,7 @@ export function renderReceipt(root, receipt) {
   // construction (each requires EVERY changed line to be its kind); anything mixed keeps today's sentence
   const secs = Array.isArray(receipt.sections) ? receipt.sections : [];
   if (receipt.notYetActive) r.append(el('p', null, 'Tu menú está publicado. Tus clientes lo van a ver cuando Sherpa active tu restaurante en la app.'));   // B12b frame 3
+  else if (receipt.activeUnknown) r.append(el('p', null, 'Tu menú está publicado.'));
   else if (receipt.photoNames) r.append(el('p', null, PHOTO.receipt(receipt.photoNames)));
   else if (secs.length && secs.length === receipt.count) r.append(el('p', null, sectionsReceipt(secs)));
   else r.append(el('p', null, receipt.count === 1

@@ -28,12 +28,19 @@ test('[B12B PROVISIONAL] first publication, restaurant NOT yet active (active ==
   assert.deepEqual(out.p, [NOT_YET], '🔴 frame 3\'s line replaces the «ya muestra» sentence (customers do not see it yet)');
 });
 
-test('[B12B] active true, the field absent, or not a first publication: today\'s receipt, never the not-yet-active line', () => {
+test('[B12B] active true, or not a first publication: today\'s receipt, never the not-yet-active line', () => {
   for (const res of [{ versionId: 'v1', from: null, first_publication: true, active: true, diff },
-    { versionId: 'v1', from: null, first_publication: true, diff },
     { versionId: 'v2', from: 'v1', active: false, diff }]) {
     const out = drawn(res);
     assert.ok(!out.p.includes(NOT_YET), `never for ${JSON.stringify({ f: res.first_publication, a: res.active })}`);
     assert.ok(out.p.some((t) => t.startsWith('Tu menú en vivo ya muestra')), 'today\'s sentence');
   }
+});
+
+// advisor 12-14 (YES): 5f OMITS `active` when it could not be read — unknown. A first publication then claims nothing about customers:
+// only «Tu menú está publicado.», the first sentence of frame 3's approved line.
+test('[B12B PROVISIONAL] first publication, `active` absent (unknown): only «Tu menú está publicado.»', () => {
+  const out = drawn({ versionId: 'v1', from: null, first_publication: true, diff });
+  assert.equal(out.h, 'Publicado');
+  assert.deepEqual(out.p, ['Tu menú está publicado.'], '🔴 unknown: no claim that customers see it now');
 });

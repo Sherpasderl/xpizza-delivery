@@ -21,3 +21,17 @@ test('[B12B PROVISIONAL] 409 publish_in_progress (the server\'s body as api.js p
   assert.equal(o.title, GENERIC_TITLE);
   assert.equal(o.detail, GENERIC_DETAIL, 'today\'s approved words, no new copy');
 });
+
+// 5f commit 3 (7a7385d6a): 409 { error: 'publish_blocked', reason: 'no_products' } — a first menu with no product. Retrying cannot help, so
+// it is a KNOWN panel that sends the merchant back to editing; words = frame 2's approved sentence (advisor 12-14 YES).
+test('[B12B PROVISIONAL] 409 publish_blocked (no_products) ⇒ «Agregá al menos un producto para publicar.», back to editing — never «Reintentar»', async () => {
+  const res = { ok: false, status: 409, headers: { get: () => null }, json: async () => ({ error: 'publish_blocked', reason: 'no_products' }) };
+  const err = await readResponse(res).then(() => null, (e) => e);
+  assert.equal(err.code, 'publish_blocked', 'premise: api.js reads the code from the body');
+  const o = outcomeFor(err, 'publish');
+  assert.equal(o.generic, false, '🔴 a known answer, not the generic fallback');
+  assert.equal(o.title, GENERIC_TITLE);
+  assert.equal(o.detail, 'Agregá al menos un producto para publicar.');
+  assert.equal(o.action.id, PUBLISH_ACTIONS.BACK, '🔴 back to editing: a retry would be refused again');
+  assert.equal(o.action.label, 'Volver a editar');
+});
