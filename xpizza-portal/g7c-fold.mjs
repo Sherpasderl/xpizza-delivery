@@ -22,6 +22,10 @@ export const G7C_FOLD = {
    ""
   ],
   [
+   "    // Codex #850-1: the save wrote a NEW draft revision, so no earlier request names it any more (the server's freshness is bound\n    // to the draft revision) — line 3 returns only after THIS draft's request is accepted below, never from an older send\n    state.requestSent = false;\n",
+   ""
+  ],
+  [
    "    state.requestSent = true;                  // G7a A1 line 3: THIS draft is now with the owner (the server's publish_request_sent on reload)\n",
    ""
   ],
