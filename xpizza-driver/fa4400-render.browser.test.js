@@ -496,14 +496,20 @@ function clrMeasure(width, extraStyle) {
   } finally { rmSync(d, { recursive: true, force: true }); rmSync(prof, { recursive: true, force: true }); }
 }
 const CLR = { 320: clrMeasure(320), 360: clrMeasure(360), 390: clrMeasure(390) };
+// ONE validator for a live-container slide CTA measurement (16b thumb clearance + 16c <=2-line ceiling). The real
+// cells AND the wrapping mutant both drive it, so deleting any assertion here is caught twice: the real cells stop
+// asserting it, and the mutant (below) stops failing at it. Order matters — font + clearance are checked BEFORE the
+// line ceiling, so the mutant can prove its failure lands SPECIFICALLY on the ceiling (Codex #884 P2).
+function assertCleanKind(m, k, w) {
+  assert.ok(m && !m.err, `${k}@${w}: clearance probe failed: ${JSON.stringify(m)}`);
+  assert.equal(m.font, 'Figtree', `${k}@${w}: not Figtree (metrics untrustworthy): ${JSON.stringify(m)}`);
+  assert.ok(m.clearance >= 8, `${k}@${w}: label left edge overlaps the thumb — clearance ${m.clearance}px < 8px: ${JSON.stringify(m)}`);
+  assert.ok(m.lines <= 2, `${k}@${w}: label wraps to ${m.lines} lines (>2) in its live container (slide ${m.slideW}px) — crammed (16c): ${JSON.stringify(m)}`);
+}
 for (const w of [320, 360, 390]) {
   for (const k of CLR_IDS) {
     t(`385 slice: ${k} slide CTA clears the thumb >=8px @${w}px, real container, real Figtree (16b)`, () => {
-      const m = CLR[w][k];
-      assert.ok(m && !m.err, `${k}@${w}: clearance probe failed: ${JSON.stringify(m)}`);
-      assert.equal(m.font, 'Figtree', `${k}@${w}: not Figtree (metrics untrustworthy): ${JSON.stringify(m)}`);
-      assert.ok(m.clearance >= 8, `${k}@${w}: label left edge overlaps the thumb — clearance ${m.clearance}px < 8px: ${JSON.stringify(m)}`);
-      assert.ok(m.lines <= 2, `${k}@${w}: label wraps to ${m.lines} lines (>2) in its live container (slide ${m.slideW}px) — crammed (16c): ${JSON.stringify(m)}`);
+      assertCleanKind(CLR[w][k], k, w);
     });
   }
 }
@@ -521,11 +527,19 @@ t('385 slice: an extreme 18-char name still clears the thumb and fits the track 
     assert.ok(m.textH <= m.confH, `extreme name overflows the ${m.confH}px track (textH ${m.textH}): ${JSON.stringify(m)}`);
   } finally { CLR_KINDS.delivered.html = save; }
 });
-// Wrapping mutant (proves the <=2 ceiling is non-vacuous): narrow the lane and the delivered label MUST exceed 2 lines.
-t('385 slice: WRAPPING MUTANT — a narrowed lane forces delivered >2 lines (the <=2 ceiling has teeth) @320', () => {
+// Wrapping mutant — proves the <=2 ceiling assertion has TEETH. A narrowed lane forces delivered to >2 lines, and the
+// SAME validator the real cells use (assertCleanKind) MUST throw, with font + clearance still passing so the failure is
+// SPECIFICALLY the <=2-line assertion (matched by its message). If that one assertion were deleted from assertCleanKind,
+// assertCleanKind would no longer throw here → this cell fails → the ceiling can never silently go vacuous (Codex #884 P2).
+t('385 slice: WRAPPING MUTANT — a narrowed lane makes delivered FAIL assertCleanKind at the <=2-line ceiling (font+clearance still pass) @320', () => {
   const m = clrMeasure(320, '.slide-confirm .slide-text{padding-left:150px !important;}').delivered;
   assert.ok(m && !m.err, `mutant probe failed: ${JSON.stringify(m)}`);
-  assert.ok(m.lines >= 3, `a 150px-padded lane did NOT force >2 lines — the <=2 assertion would be vacuous: ${JSON.stringify(m)}`);
+  assert.ok(m.lines >= 3, `a 150px-padded lane did NOT force >2 lines — nothing for the ceiling to catch: ${JSON.stringify(m)}`);
+  // font + clearance independently PASS, so the ONLY assertion in assertCleanKind that can fire is the <=2-line ceiling.
+  assert.equal(m.font, 'Figtree', `mutant: font not Figtree — can't isolate the ceiling failure: ${JSON.stringify(m)}`);
+  assert.ok(m.clearance >= 8, `mutant: clearance <8px — can't isolate the ceiling failure: ${JSON.stringify(m)}`);
+  assert.throws(() => assertCleanKind(m, 'delivered', 320), /label wraps to \d+ lines \(>2\)/,
+    `assertCleanKind did NOT fail at the <=2-line ceiling — deleting that assertion would go uncaught: ${JSON.stringify(m)}`);
 });
 
 console.log(`✓ fa4400-render (browser): ${passed} checks passed`);
