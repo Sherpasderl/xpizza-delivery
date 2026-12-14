@@ -197,10 +197,18 @@ const gapAt = new Map();
     await offShiftAllBut(['dK', 'dW']); await freeK();
     await db.ref().update({ 'orders/c1': order('c1'), ...taskUpd('c1'), 'orders/c2': order('c2'), ...taskUpd('c2'), 'orders/c3': order('c3'), ...taskUpd('c3') });
     assert.strictEqual(await val(FLOOR), 5, 'premise: floor 5, both drivers at the floor');
-    let arrived = 0, release; const bothIn = new Promise((r) => { release = r; });
-    const atClaim = async () => { if (++arrived === 2) { await raise(6)(); release(); } await bothIn; };
+    // the barrier can never hang: 15 s after the FIRST arrival (both share the same 30 s grace, so they arrive together) it opens and
+    // the cell FAILS by name (lesson «smoke must assert»)
+    let arrived = 0, timedOut = false, timer = null, release; const bothIn = new Promise((r) => { release = r; });
+    const atClaim = async () => {
+      if (++arrived === 1) timer = setTimeout(() => { timedOut = true; release(); }, 15000);
+      else { clearTimeout(timer); await raise(6)(); release(); }
+      await bothIn;
+    };
     gapAt.set('tasks/c1_delivery/assigned_driver_id', atClaim); gapAt.set('tasks/c2_delivery/assigned_driver_id', atClaim);
     await Promise.all([auto('c1'), auto('c2')]);
+    clearTimeout(timer); gapAt.delete('tasks/c1_delivery/assigned_driver_id'); gapAt.delete('tasks/c2_delivery/assigned_driver_id');
+    assert.ok(!timedOut, `🔴 MV-WINDOW-CONC: barrier timeout — only ${arrived} of 2 concurrent placements reached the claim within 15 s`);
     assert.strictEqual(arrived, 2, 'premise: both placements were past the filter (at their claim) when the floor was raised');
     assert.strictEqual(await val(FLOOR), 6, 'premise: the floor was raised');
     for (const o of ['c1', 'c2']) assert.ok(['dK', 'dW'].includes(await assigned(o)), `🔴 MV-WINDOW-CONC: ${o}, in flight at the raise, finalizes as today (got ${await assigned(o)})`);
