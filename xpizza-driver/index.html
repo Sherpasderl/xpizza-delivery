@@ -4114,7 +4114,7 @@ function renderNavApp() {
 const SYSTEM_VERSION = '2.7.0';
 // PLAN-driver-min-version-gate A: this build's monotonic integer code, reported to driver_build/{uid} and compared with the owner's
 // config/driver_min_version. Bumped whenever SYSTEM_VERSION changes (build-code.pin.test.js holds the {version → code} table).
-const BUILD_CODE = 1;
+const BUILD_CODE = 2;
 document.querySelectorAll('[data-version-display]').forEach(el => {
   el.textContent = `v${SYSTEM_VERSION} · driver`;
 });

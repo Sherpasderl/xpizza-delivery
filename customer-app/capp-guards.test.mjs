@@ -359,6 +359,9 @@ test('the intake key: one builder in the app, no literal; each real-handler suit
 // reviewed, and an entry that no longer hits is stale and fails. The guard file's own pin conflicts are listed too, never exempt
 // (advisor 11-23 Q1: a hand-resolved guard is the weakest point). Git's CLEAN merges never hit, so they need no entry.
 const MERGE_ALLOW = {
+  'c98b5ca72c2990f21e55bd5f2683851b3367c20c customer-app/capp-order.js': 'asm20 step 9 (2e): arrival ${lateLine} + fit360 noOrphan(esc(title)) kept together on the tracker-sheet template; capp lane confirms the combined hunk',
+  'c98b5ca72c2990f21e55bd5f2683851b3367c20c customer-app/capp-arrival.test.mjs': 'asm20 step 9 (2e, capp lane fix): AW_BASE → fit360 product 6a3999356, so AW-OFF-1 compares against base + the approved title glue',
+  'c98b5ca72c2990f21e55bd5f2683851b3367c20c customer-app/capp-guards.test.mjs': 'asm20 step 9 (2e): CAPP_TIP pin conflict, arrival 224f194e3 kept, fit360 6a3999356 recorded as history (asm18/asm19 union precedent)',
   // none above BASE 1402a9a81 (arrival-window re-pin, owner 12-13; the «pruned to above BASE» precedent): the two entries — UIScene base union
   // 96cf280f2 and asm19 merge 3 7b94126e4 (both capp-guards.test.mjs pin conflicts) — sit below the lane's cut point now (ancestors of main
   // 1402a9a81); their proofs stay in those commits' messages and main's history. Earlier pruned entries, below:

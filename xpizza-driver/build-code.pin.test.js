@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 
 const TABLE = [
   ['2.6.1', 1],   // the first build that reports (PLAN-driver-min-version-gate A+C)
+  ['2.7.0', 2],   // asm20 composition: 2f's 2.7.0 (whole-content money lock) + the min-version gate
 ];
 const __dir = dirname(fileURLToPath(import.meta.url));
 const HTML = readFileSync(join(__dir, 'index.html'), 'utf8');
