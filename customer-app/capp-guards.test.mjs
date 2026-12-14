@@ -86,7 +86,8 @@ const BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
 // the lane; C-4's only customer-app/ path is this guard file, which the «after CAPP_TIP» walk skips.
 // CAPP_TIP → ee1710cad: the checkout arrival window (owner 12-13, mockup GgaCRCbi…; dark promiseWindow), a capp commit after the pin.
 // CAPP_TIP → 14c64013e: the four re-anchored mutants (catalogue under xpizza-functions/tools), a capp commit after the pin.
-const CAPP_TIP = '14c64013ef6f99f7643fb5ad5acfa2421379f036';
+// CAPP_TIP → 36c4096e4: the 7 capp-ui cells' store-screen pickup selector restored (slot B 12-14), a capp commit after the pin.
+const CAPP_TIP = '36c4096e42773fd15c7b3df67b808705e3d76a81';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
