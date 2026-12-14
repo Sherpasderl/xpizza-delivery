@@ -56972,8 +56972,8 @@
   "slice": "minver-emu",
   "file": "index.js",
   "from": "  if (!(await BG.keepEligible(db, eligible, drivers, opts && opts.gateRun))) return null;",
-  "to": "  if (eligible.length === 0) return null;",
-  "label": "routes: the candidate filter unwired (every automatic route ignores the floor)",
+  "to": "  if (!(await BG.keepEligible(db, eligible.slice(), drivers, opts && opts.gateRun)) && eligible.length === 0) return null;",
+  "label": "routes: the candidate filter runs (same reads) but its result is ignored (every automatic route ignores the floor)",
   "kills_with": [
    "🔴 MV-AUTO"
   ],
@@ -56988,8 +56988,8 @@
   "slice": "minver-emu",
   "file": "index.js",
   "from": " if (!seq && await BG.refusedAfterClaim(db, chosen.driverId)) {",
-  "to": " if (false) {",
-  "label": "autoAssign: the post-claim re-check unwired",
+  "to": " if (!seq && await BG.refusedAfterClaim(db, chosen.driverId) && false) {",
+  "label": "autoAssign: the post-claim re-check reads but its refusal is ignored",
   "kills_with": [
    "🔴 MV-POST-AUTO"
   ],
@@ -57004,8 +57004,8 @@
   "slice": "minver-emu",
   "file": "index.js",
   "from": " if (await BG.refusedAfterClaim(db, nextDriver.driverId)) {",
-  "to": " if (false) {",
-  "label": "timeout reassign: the post-claim re-check unwired",
+  "to": " if (await BG.refusedAfterClaim(db, nextDriver.driverId) && false) {",
+  "label": "timeout reassign: the post-claim re-check reads but its refusal is ignored",
   "kills_with": [
    "🔴 MV-POST-TIMEOUT"
   ],
@@ -57020,8 +57020,8 @@
   "slice": "minver-emu",
   "file": "index.js",
   "from": "        if (!seq && await BG.refusedAfterClaim(db, chosen.driverId, null, gateRun)) {",
-  "to": "        if (false) {",
-  "label": "sweep: the post-claim re-check unwired",
+  "to": "        if (!seq && await BG.refusedAfterClaim(db, chosen.driverId, null, gateRun) && false) {",
+  "label": "sweep: the post-claim re-check reads but its refusal is ignored",
   "kills_with": [
    "🔴 MV-POST-SWEEP"
   ],
@@ -57235,7 +57235,8 @@
   "to": "const gateRun = null;",
   "label": "sweep: no run scope (a floor stall costs every order its own bound)",
   "kills_with": [
-   "🔴 MV-ISOLATE sweep"
+   "🔴 MV-ISOLATE sweep: three orders cost",
+   "🔴 MV-ISOLATE sweep: ONE floor read"
   ],
   "command": [
    "npm",
