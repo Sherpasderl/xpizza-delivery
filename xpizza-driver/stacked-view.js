@@ -374,9 +374,9 @@ export function activeCardHtml(o, deps = {}, opts = {}) {
     const cash = collectionFor(order).kind === 'cash';
     if (soloArrival) {
       // prototype S.llegue (solo, arrived): «Entregado · cobré L {amt}» (cash) / «Entregado» (online-paid) — no name
-      deliveredText = cash ? `Entregado · cobré L ${(Number(order.total) || 0).toLocaleString('es-HN')}` : 'Entregado';
+      deliveredText = cash ? `Entregado · cobré L\u00A0${(Number(order.total) || 0).toLocaleString('es-HN')}` : 'Entregado';   // L\u00A0{monto} NBSP-glued so «385» never orphans on its own line (16b)
     } else {
-      const amt = cash ? ` · L ${(Number(order.total) || 0).toLocaleString('es-HN')}` : '';
+      const amt = cash ? `\u2002L\u00A0${(Number(order.total) || 0).toLocaleString('es-HN')}` : '';   // amount reads as its own part: en-space (\u2002) gap before it (not a '·', so one line can't read as a surname initial), L\u00A0{monto} NBSP-glued, and it wraps to a clean «L 385» line (16b)
       deliveredText = `Entregado · ${esc(firstName(name))}${esc(amt)}`;   // en-route / stacked keep the named slide
     }
   }

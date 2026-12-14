@@ -3,7 +3,7 @@
   "modules": {
     "cash-helpers.js": "5e615329d84b1984e055ad1b5ce903298778988bd79328a582a31f70cf70e74e",
     "single-order-view.js": "46042eff9ec54f6b9a624631964e8094cc1c75195ff5486d06ac05b0d1060de1",
-    "stacked-view.js": "5422043233c037cd97e7ee0a01f58d111ce672478a17680b77c0a438ad1821aa",
+    "stacked-view.js": "c42ced9696a3a8aca2585f6e5dd8893cc4834006833a84541fca34305f16722c",
     "driver-complete.js": "ea06234f930ff151cf2c7f3b11ea8a5228b33ad9f2847c956ff11a749774477f",
     "xpizza-delivery.js": "416de235d98cd8dd4589db52df50e2da1c0f1c2613d877c42a001ca305e4f1bb",
     "driver-feed.js": "fec839061d635242c91c5e06af7a5bb1e28fb4dac1388045016d506be78e9c54"

@@ -127,15 +127,16 @@ t('solo arrived: the ac-chiprow (bag-tag/brand/#) is HIDDEN (proto single-delive
   assert.ok(/ac-chiprow/.test(card({ arrived: false })), 'en-route keeps the chiprow (unchanged)');
 });
 t('slide copy: solo arrived cash → «Entregado · cobré L {amt}» (no name); online-paid → «Entregado»', () => {
-  assert.match(card({ arrived: true }), /Entregado · cobré L 385/, 'cash copy «cobré L 385»');
+  assert.match(card({ arrived: true }), /Entregado · cobré L\u00A0385/, 'cash copy «cobré L 385» — amount NBSP-glued so «385» never orphans on its own line (16b)');
   assert.ok(!/Entregado · Daniela/.test(card({ arrived: true })), 'no name on the arrived slide');
   const paid = activeCardHtml({ ...deliveryEntry, order: { ...order, payment_method: 'card_online' } }, deps, { ordinal: 1, solo: true, arrived: true, soloArrival: true, previewHtml: '' });
   assert.match(paid, /Entregado</, 'online-paid arrived slide = plain «Entregado»');
   assert.ok(!/cobré/.test(paid), 'no «cobré» for a paid order');
 });
-t('slide copy: en-route / stacked keep the named slide «Entregado · {name} · L {amt}» (untouched)', () => {
-  assert.match(card({ arrived: false }), /Entregado · Daniela · L 385/, 'en-route keeps the named slide');
-  assert.match(stackedCard({ arrived: true }), /Entregado · Daniela · L 385/, 'a stacked arrived card keeps the named slide');
+t('slide copy: en-route / stacked named slide «Entregado · {name} L {amt}» (amount drops to a clean «L 385» line)', () => {
+  assert.match(card({ arrived: false }), /Entregado · Daniela\u2002L\u00A0385/, 'en-route named slide: amount drops to a clean «L 385» line (no · before it + NBSP-glued, 16b)');
+  assert.ok(!/· L\u00A0385/.test(card({ arrived: false })), 'named slide: no «·» immediately before the amount (dropped), so a wrap gives a clean «L 385» line (16b)');
+  assert.match(stackedCard({ arrived: true }), /Entregado · Daniela\u2002L\u00A0385/, 'a stacked arrived card: amount drops to a clean «L 385» line (16b)');
 });
 t('P2-4: a STACKED/promoted arrived delivery stays byte-identical — chiprow + street kept, NO .ac-arrived / items / banner / cobré slide', () => {
   const html = stackedCard({ arrived: true, canNotifyArrival: true, canReportProblem: true });

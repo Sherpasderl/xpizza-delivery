@@ -176,8 +176,9 @@ t('activeCardHtml: single-primary nav with «Parada N ·» label (N10); two-butt
   assert.ok(html.includes('nav-primary') && html.includes('→ Parada 1 · Col. Palmira · #47'), 'single primary + «Parada N ·»');
   assert.ok(!html.includes('waze-btn') && !html.includes('maps-btn'), 'no two side-by-side buttons');
 });
-t('activeCardHtml: personalized delivery slide «Entregado · {first name} · L {monto}» (cash)', () => {
-  assert.ok(activeCardHtml(A, DEPS, { ordinal: 1 }).includes('Entregado · Daniela · L 385'), 'first name + cash amount');
+t('activeCardHtml: personalized delivery slide «Entregado · {first name} L {monto}» (cash, amount drops to a clean L-385 line)', () => {
+  assert.ok(activeCardHtml(A, DEPS, { ordinal: 1 }).includes('Entregado · Daniela\u2002L\u00A0385'), 'first name + cash amount, no · before the amount (NBSP-glued so «385» never orphans, 16b)');
+  assert.ok(!activeCardHtml(A, DEPS, { ordinal: 1 }).includes('Daniela · L'), 'no «·» separator before the amount, so the amount wraps to a clean «L 385» line (16b)');
 });
 t('activeCardHtml: no «Entregar»/phase pill; «Parada actual» when showActualPill', () => {
   const html = activeCardHtml(A, DEPS, { ordinal: 1, showActualPill: true });

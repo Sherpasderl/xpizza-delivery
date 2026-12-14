@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
 import { createRequire } from 'node:module';
-import { offerScreenHtml, incomingBannerHtml } from './stacked-view.js';
+import { offerScreenHtml, incomingBannerHtml, activeCardHtml } from './stacked-view.js';
 import { singleOrderCardHtml } from './single-order-view.js';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
@@ -383,5 +383,59 @@ t('Codex306 MUTANT C: a RENDERER markup change (drop .slide-thumb) makes that sl
   assert.equal(thumbMutCard.fired['acceptCard__enter'], 0, 'acceptCard Enter still fired after breaking .slide-thumb');
   for (const k of KEYS.filter((x) => x !== 'acceptCard')) assert.equal(thumbMutCard.fired[k + '__drag'], 1, `${k} drag should be unaffected by the acceptCard mutant`);
 });
+
+// ---------- 385 slice: text-fit of the named / cobré delivery slide CTA (16b) ----------
+// The monetary amount «L {monto}» is NBSP-glued in stacked-view.js (:377 cobré, :379 named) so it NEVER splits across a
+// line break — «385» can't orphan onto its own line. Proven as a REAL rendered measure (not a source scan): the shipped
+// Figtree is inlined as data: URIs (a woff2 fetch over file:// is CORS-blocked → fallback metrics; data: loads the real
+// face), the REAL activeCardHtml slide is rendered at 360 AND 390, and a Range over the «L\u00A0{monto}» substring must
+// yield exactly ONE client rect (one line). RED on the pre-glue plain space (the amount wraps to a second line).
+const FIGTREE_CSS = (() => {
+  let css = readFileSync(join(__dir, 'figtree-fonts.css'), 'utf8');
+  css = css.replace(/url\((fonts-figtree\/[^)]+\.woff2)\)/g, (_m, p) => `url(data:font/woff2;base64,${readFileSync(join(__dir, p)).toString('base64')})`);
+  return css.replace(/font-display:optional/g, 'font-display:block');
+})();
+const tfDeps = { ICONS: new Proxy({}, { get: (_, k) => `<svg data-ic="${String(k)}"></svg>` }), esc: (s) => String(s == null ? '' : s), scheduledBadge: () => '', RESTAURANT: { lat: 15.5, lng: -88.03 }, navPref: 'Waze' };
+const tfOrder = { customer_name: 'Alejandra Reyes', total: 385, payment_method: 'cash', address_detected: 'Col. Trejo, 12 calle, casa 1215', address_details: 'Portón negro', customer_phone: '+504 9999 0000', summary_lines: [{ name: 'Pizza', qty: 1, cents: 28000 }] };
+const tfEntry = { orderId: 'o1', phase: 'delivery', order: tfOrder, deliveryTask: { id: 'd1', destination_address: tfOrder.address_detected, recipient_name: 'Alejandra' }, pickupTask: { id: 'p1', destination_lat: 15.5, destination_lng: -88.03 } };
+// named = the REAL solo en-route alCliente (#14 — the screen that orphaned «385»); stacked = promoted survivor (#28);
+// cobre = solo arrived (#15, llegue). All three carry the amount on the delivery slide and are tested for cohesion.
+const tfNamed = activeCardHtml(tfEntry, tfDeps, { ordinal: 1, solo: true, showActualPill: true, navLabel: '', previewHtml: '' });                                     // «Entregado · Alejandra L {monto}» → wraps at 360 (solo en-route #14)
+const tfStacked = activeCardHtml(tfEntry, tfDeps, { ordinal: 2, solo: false, showActualPill: true, navLabel: '', previewHtml: '<div class="after-card"></div>' });    // «Entregado · Alejandra L {monto}» → wraps at 360 (stacked survivor)
+const tfCobre = activeCardHtml(tfEntry, tfDeps, { ordinal: 1, solo: true, showActualPill: true, navLabel: '', previewHtml: '', soloArrival: true, arrived: true });                 // «Entregado · cobré L {monto}» (#15 llegue)
+function tfMeasure(width) {
+  const d2 = mkdtempSync(join(tmpdir(), 'fa4400-tf-'));
+  const prof = mkdtempSync(join(tmpdir(), 'fa4400-tfchrome-'));
+  const page2 = join(d2, `tf-${width}.html`);
+  const doc = `<!doctype html><html lang=es><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1">`
+    + `<style>${FIGTREE_CSS}</style><style>${STYLE}</style><style>html,body{margin:0;padding:0}</style></head><body>`
+    + `<div id="named">${tfNamed}</div><div id="stacked">${tfStacked}</div><div id="cobre">${tfCobre}</div>`
+    + `<script>window.addEventListener('load',async()=>{try{await document.fonts.ready;}catch(e){}`
+    + `function amt(sel){var st=document.querySelector('#'+sel+' .slide-text');if(!st)return {err:'no slide-text'};`
+    + `var w=document.createTreeWalker(st,NodeFilter.SHOW_TEXT,null),tn=null;while(w.nextNode()){if(/L[\\s\\u00A0]\\d/.test(w.currentNode.textContent)){tn=w.currentNode;break;}}`
+    + `if(!tn)return {err:'no L-amount text node',html:st.innerHTML.slice(0,80)};`
+    + `var txt=tn.textContent,i=txt.search(/L[\\s\\u00A0]\\d/);var r=document.createRange();r.setStart(tn,i);r.setEnd(tn,txt.length);var full=document.createRange();full.selectNodeContents(st);`
+    + `return {lines:r.getClientRects().length,cta:full.getClientRects().length,seg:txt.slice(i),font:(getComputedStyle(st).fontFamily||'').split(',')[0].replace(/["']/g,'')};}`
+    + `document.title='PROBE'+JSON.stringify({named:amt('named'),stacked:amt('stacked'),cobre:amt('cobre')});});<\/script></body></html>`;
+  writeFileSync(page2, doc);
+  try {
+    const dom = execFileSync(resolveChrome(), ['--headless', '--disable-gpu', '--no-sandbox', `--user-data-dir=${prof}`, '--no-first-run', '--hide-scrollbars', `--window-size=${width},844`, '--virtual-time-budget=3500', '--dump-dom', `file://${page2}`], { encoding: 'utf8', maxBuffer: 1e8 });
+    return JSON.parse(dom.match(/PROBE(\{[\s\S]*?\})<\/title>/)[1]);
+  } finally { rmSync(d2, { recursive: true, force: true }); rmSync(prof, { recursive: true, force: true }); }
+}
+const TF = { 320: tfMeasure(320), 390: tfMeasure(390) };
+// At 320 all three CTAs WRAP (the long name «Alejandra», and the shorter «cobré»; asserted cta >= 2 so the cohesion
+// check is never vacuous); the amount «L {monto}» must still drop WHOLE to its own line (one rect). At 390 all fit one line.
+for (const w of [320, 390]) {
+  const tf = TF[w];
+  for (const v of ['named', 'stacked', 'cobre']) {
+    t(`385 slice: ${v} delivery CTA amount «L {monto}» never splits (no «385» orphan) @ ${w}px, real Figtree`, () => {
+      assert.equal(tf[v].font, 'Figtree', `${v} CTA not rendered in Figtree @${w} (metrics untrustworthy): ${JSON.stringify(tf[v])}`);
+      if (w === 320) assert.ok(tf[v].cta >= 2, `${v} CTA did NOT wrap @320 — amount-cohesion check would be vacuous: ${JSON.stringify(tf[v])}`);
+      if (w === 390) assert.equal(tf[v].cta, 1, `${v} CTA should fit one line @390: ${JSON.stringify(tf[v])}`);
+      assert.equal(tf[v].lines, 1, `${v} CTA amount split across ${tf[v].lines} line(s) @${w} — «385» orphaned: ${JSON.stringify(tf[v])}`);
+    });
+  }
+}
 
 console.log(`✓ fa4400-render (browser): ${passed} checks passed`);
