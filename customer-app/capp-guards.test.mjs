@@ -85,7 +85,8 @@ const BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
 // 19bbb9dbd). asm19 keeps C-8's pin (PLAN-asm19 r1 §2.3, Codex #805-1): a pin on the assembly line would pull G3's payouts/dispute-core.js into
 // the lane; C-4's only customer-app/ path is this guard file, which the «after CAPP_TIP» walk skips.
 // CAPP_TIP → 4c01f8896: the weekend_only refusal + gate (advisor 12-14: the approved pickup-only mirror), a capp commit after the pin.
-const CAPP_TIP = '4c01f8896f691aec82884d134f46d227b50ac14c';
+// CAPP_TIP → 53e0e9ff6: the weekend gate on the pickup gate's template line (slot A 12-14: offers OFF golden), a capp commit after the pin.
+const CAPP_TIP = '53e0e9ff6ff219fa738fa22662ca3bba35abafd9';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
