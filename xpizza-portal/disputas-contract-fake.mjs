@@ -2,9 +2,9 @@
 // mockup's sample data (several brands, the drawing's order numbers and times) that one real payouts world cannot hold. It is held to
 // the REAL handlers by disputas-s10-parity.test.mjs: every server state the page handles is run on BOTH (the real world built by the real
 // writers) and the answers must match in keys, value types, statuses, refusal codes, queue membership and the client's reading.
-// decision.by_name is null for EVERY decision, exactly as S10 FINAL answers it (dispute-core.js getDisputeEvidenceCore «TODO(asm17
-// rebase)», 3a G3; advisor 12-08: no exemption, rule 29) — the page draws «Decidida por Sherpa». A parity premise goes red the day the
-// real handler returns a name: that is the signal to re-pin.
+// decision.by_name (3a G3 043ad5e55): an admin decision stores the decider's display name from the token's `name` claim through the
+// server's ONE rule (admin/endpoint displayName, imported — never a copy); no usable claim / an SLA award ⇒ none ⇒ by_name null
+// («Sherpa»). users[uid].name is that token claim; the parity cells hold the stored and served name to the REAL decide.
 //
 // Not laxer than the brief: Sherpa-admin gate; the independence predicate at READ (can_decide) AND at submit (403 not_independent);
 // strict decide body (G5); a code outside the outcome's set ⇒ 400; the note as S10 noteOf takes it (trimmed; a control character — a line
@@ -37,9 +37,12 @@ const NOTE_MAX = 500, CTRL = /[\u0000-\u001f\u007f]/;
 const noteOf = (x) => { if (x === undefined || x === null) return null; if (typeof x !== 'string') return undefined; const s = x.trim(); if (CTRL.test(s) || s.length > NOTE_MAX) return undefined; return s || null; };
 const yes = (body) => ({ status: 200, body });
 
+import { createRequire } from 'node:module';
+const { displayName } = createRequire(import.meta.url)('../xpizza-functions/admin/endpoint.js');   // G3: the server's ONE display-name rule
+
 export function makeDisputesFake({ now = () => Date.UTC(2026, 11, 2, 17, 22) } = {}) {
-  // uid → { admin, driver, name }; a read failure of the driver records is { driver: 'unreadable' }
-  const st = { uid: 'uAdmin', users: new Map([['uAdmin', { admin: true, driver: false, name: 'Daniel R.' }]]), disputes: new Map(), calls: [] };
+  // uid → { admin, driver, name? (the verified token's name claim; absent = none) }; a read failure of the driver records is { driver: 'unreadable' }
+  const st = { uid: 'uAdmin', users: new Map([['uAdmin', { admin: true, driver: false }]]), disputes: new Map(), calls: [] };
   let seq = 0;
   const id = () => (++seq).toString(16).padStart(64, '0');
 
@@ -67,6 +70,7 @@ export function makeDisputesFake({ now = () => Date.UTC(2026, 11, 2, 17, 22) } =
     return x.dispute_id;
   }
 
+  const stamp = (uid) => { const by_name = displayName({ name: (st.users.get(uid) || {}).name }); return by_name ? { by_name } : {}; };   // G3 decideTx
   const gate = () => { const u = st.users.get(st.uid); return u && u.admin === true; };
   // r2 §6: can_decide = independent (a driver record OR an unreadable check ⇒ not) AND the money verifies; it does NOT look at state,
   // init or the deadline (the client hides the controls for those itself)
@@ -108,7 +112,7 @@ export function makeDisputesFake({ now = () => Date.UTC(2026, 11, 2, 17, 22) } =
         brand_name: x.brand_name, branch_name: x.branch_name, order_at: Number.isSafeInteger(x.timeline.new_at) ? x.timeline.new_at : null,
         amount_cents: x.amount_cents, state: x.state, eligibility: x.eligibility, reason_code: x.reason_code, note: x.note,
         opened_at: x.opened_at, opened_role: x.opened_role, decide_by: inPending(x) || x.decision ? x.decide_by : null, init_done: x.init_done === true,
-        decision: x.decision ? { by_sla: isSla(x), at: x.decision.at, code: x.decision.code, note: x.decision.note ?? null, by_name: null } : null,   // by_name: S10 FINAL answers null for every decision (3a G3 pending)
+        decision: x.decision ? { by_sla: isSla(x), at: x.decision.at, code: x.decision.code, note: x.decision.note ?? null, by_name: typeof x.decision.by_name === 'string' ? x.decision.by_name : null } : null,   // by_name: S10 FINAL answers null for every decision (3a G3 pending)
         posted_at: x.posted_at, held_conflict: x.held_conflict },
       charge: c,
       timeline: Object.fromEntries(Object.entries(x.timeline).filter(([, v]) => Number.isSafeInteger(v))),
@@ -140,7 +144,7 @@ export function makeDisputesFake({ now = () => Date.UTC(2026, 11, 2, 17, 22) } =
     if (x.init_done !== true) return no(409, 'not_initialized');
     if (x.eligibility === 'ok' && !(Number.isSafeInteger(x.decide_by) && now() <= x.decide_by)) return no(409, 'expired');
     const at = now();
-    x.state = outcome; x.decision = { by: st.uid, at, code, note: nt };
+    x.state = outcome; x.decision = { by: st.uid, ...stamp(st.uid), at, code, note: nt };
     if (outcome === 'won') post(x, at);   // S10 FINAL: a won decision posts its credit (best effort in the decide; the sweep is the guarantee)
     return yes({ dispute_id, state: outcome, decided_at: at });
   }
@@ -155,7 +159,7 @@ export function makeDisputesFake({ now = () => Date.UTC(2026, 11, 2, 17, 22) } =
   // r2 §5: at the deadline the worker finds the money unverified ⇒ the dispute MOVES to review (no award, decide_by removed)
   function slaToReview(dispute_id) { const x = st.disputes.get(dispute_id); x.eligibility = 'review'; x.decide_by = null; x.review_since = now(); }
   // another admin decides first (the race loser's 409 already_decided)
-  function decideAs(uid, dispute_id, outcome, code, note = null) { const x = st.disputes.get(dispute_id); x.state = outcome; x.decision = { by: uid, at: now(), code, note }; }
+  function decideAs(uid, dispute_id, outcome, code, note = null) { const x = st.disputes.get(dispute_id); x.state = outcome; x.decision = { by: uid, ...stamp(uid), at: now(), code, note }; }
 
   async function call(fn, { method = 'GET', params = {}, body } = {}) {
     st.calls.push({ fn, method, params: { ...params }, body: body === undefined ? undefined : JSON.parse(JSON.stringify(body)) });

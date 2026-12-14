@@ -25,7 +25,7 @@ const { foodParts: foodPartsX } = require('../food-total');
 const { PAYEE, W, H, DAY, DRIVER, CENTRAL } = PW;
 const MIN = 60 * 1000;
 const ADMIN = 'adm_indep01'; const ADMIN_DRV = 'adm_drives01'; const ADMIN_OPS = 'adm_opsonly1';
-const TOK = { ...PW.TOKENS, admin: { uid: ADMIN }, adminDrv: { uid: ADMIN_DRV }, adminOps: { uid: ADMIN_OPS }, central: { uid: CENTRAL } };
+const TOK = { ...PW.TOKENS, admin: { uid: ADMIN }, adminNamed: { uid: ADMIN, name: '  Ana López ' }, adminMail: { uid: ADMIN, name: 'ana@sherpa.hn' }, adminDrv: { uid: ADMIN_DRV }, adminOps: { uid: ADMIN_OPS }, central: { uid: CENTRAL } };
 const verifyIdToken = async (t) => { if (!TOK[t]) throw new Error('bad'); return TOK[t]; };
 const JPEG = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5, 6, 7, 8]);
 const PNG = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4]);
@@ -1002,16 +1002,21 @@ test('NAMES-ROWS-HEADER + ORDER-AT: rows and the evidence header carry order_ref
   BO._reset(); w.db.setAt('brands/x_pizza/name', 7);
   assert.deepStrictEqual((await DC.getDisputesCore(w.deps(), get('admin', { view: 'resolved' }))).body.rows.map((r) => r.brand_name), [null, null], 'NAMES-ROWS-HEADER: a non-string name ⇒ null');
 });
-test('BY-NAME-NULL: an admin decision and an SLA award both serve decision.by_name null (until the asm17 rebase); the uid never', async () => {
-  const w = await dworld({ cancels: ['H2'] }); admins(w.db);
-  const sla = await opened(w, 'H1'); const adm = await opened(w, 'H2');
-  assert.strictEqual((await decide(w, 'admin', adm, 'lost', 'missing_item_confirmed')).status, 200);
+test('BY-NAME (G3, plan 12-08): an ADMIN decision stores and serves the decider\'s display name (admin/endpoint displayName of the verified token, the ONE rule); no name claim / not a name / an SLA award / a legacy row ⇒ null; the uid never', async () => {
+  const w = await dworld({ cancels: ['H2', 'H3', 'H4', 'H5'] }); admins(w.db);
+  const sla = await opened(w, 'H1'); const named = await opened(w, 'H2'); const bare = await opened(w, 'H3'); const mail = await opened(w, 'H4');
+  for (const [who, id] of [['adminNamed', named], ['admin', bare], ['adminMail', mail]]) assert.strictEqual((await decide(w, who, id, 'lost', 'missing_item_confirmed')).status, 200, `premise: ${who} decides`);
   w.c.t = row(w, sla).decide_by + 5 * MIN;
   assert.strictEqual((await DC.runDisputeWorker(w.wdeps())).sla_won, 1, 'premise: the SLA award');
-  for (const [id, bySla] of [[adm, false], [sla, true]]) {
+  // the WRITER: the name is stamped on the decision in the decide transaction (NFKC + trim, as «guardada por …»); nothing else stored
+  assert.strictEqual(row(w, named).decision.by_name, 'Ana López', '🔴 BY-NAME: the decide transaction stores the display name');   // kills_with: g3-name-dropped, g3-raw-claim (an untrimmed claim is not the display name)
+  assert.deepStrictEqual([row(w, bare).decision.by_name, row(w, mail).decision.by_name, row(w, sla).decision.by_name], [undefined, undefined, undefined], '🔴 BY-NAME-NONE: no name claim / an email / the SLA ⇒ no by_name stored');
+  // a legacy decision (decided before G3: no by_name) ⇒ null
+  const legacy = await opened(w, 'H5'); w.db.setAt(`disputes/${legacy}/state`, 'lost'); w.db.setAt(`disputes/${legacy}/decision`, { by: ADMIN, at: w.c.t, code: 'missing_item_confirmed' });
+  for (const [id, bySla, name] of [[named, false, 'Ana López'], [bare, false, null], [mail, false, null], [sla, true, null], [legacy, false, null]]) {
     const r = await DC.getDisputeEvidenceCore(w.deps(), get('admin', { dispute_id: id }));
-    assert.deepStrictEqual([r.body.dispute.decision.by_sla, r.body.dispute.decision.by_name], [bySla, null], '🔴 BY-NAME-NULL');
-    assert.ok(!JSON.stringify(r.body).includes(ADMIN), '🔴 BY-NAME-NULL: never the decider uid');
+    assert.deepStrictEqual([r.body.dispute.decision.by_sla, r.body.dispute.decision.by_name], [bySla, name], `🔴 BY-NAME: the reader serves the STORED name (${id})`);   // kills_with: g3-reader-null
+    assert.ok(!JSON.stringify(r.body).includes(ADMIN), '🔴 BY-NAME: never the decider uid');
   }
 });
 test('UPLOADED-AT: the bind records bound_at (server time); the completion copies it; the evidence returns photo.uploaded_at — no capture time', async () => {

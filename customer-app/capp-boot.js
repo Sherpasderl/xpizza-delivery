@@ -96,6 +96,18 @@
     } catch (_) { return { status: 0 }; }
   }
 
+  // C-8 Part A (BUILD-capp-C8-r4 §3A + advisor 12-11): the server clock's OWN read of the directory — UNCONDITIONAL (a 304 has no body,
+  // so no clock), cache 'no-store' (never the HTTP cache, so nothing is replayed). No header is read (Codex #801: cross-origin, only
+  // ETag is exposed — an Age header would be unreadable); a stale relay is bounded by capp-clock's round-trip window
+  async function clockRead(fetchFn, href) {
+    try {
+      const res = await fetchFn(href, { method: 'GET', cache: 'no-store' });
+      if (res.status !== 200) return { status: res.status };
+      let body; try { body = await res.json(); } catch (_) { return { status: 0 }; }
+      return { status: 200, body };
+    } catch (_) { return { status: 0 }; }
+  }
+
   function boot(doc, opts) {
     const o = opts || {}, rt = o.runtime;
     if (!rt || typeof rt.functions_base !== 'string' || !rt.functions_base || !MODES.includes(rt.mode)) return null;   // never a guessed mode
@@ -118,6 +130,8 @@
       ...(rt.mode === 'web' ? { routing: true } : {}),
       fetchDirectory: (etag) => (typeof rt.directory_endpoint === 'string' && rt.directory_endpoint
         ? conditional(fetchFn, `${rt.functions_base}/${rt.directory_endpoint}`, etag) : Promise.resolve({ status: 0 })),
+      fetchClock: () => (typeof rt.directory_endpoint === 'string' && rt.directory_endpoint
+        ? clockRead(fetchFn, `${rt.functions_base}/${rt.directory_endpoint}`) : Promise.resolve({ status: 0 })),
       fetchEnvelope: (rid, etag) => conditional(fetchFn, `${rt.functions_base}/${rt.menu_endpoint}/menu/${encodeURIComponent(rid)}`, etag),
       readAvailability: async (rid, menu) => {
         if (!mapper || !menu || !menu.availIdentity || typeof rid !== 'string' || !rid) return null;   // no identity ⇒ fail-open, no read

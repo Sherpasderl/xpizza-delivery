@@ -17,6 +17,7 @@ const PG = require('./pagos-core');
 const DM = require('./dispute-model');
 const PH = require('./dispute-photo');
 const GATE = require('../access/platform-admin');   // asm18 (PLAN-asm18 §2a): the ONE Sherpa-admin gate (G6 S1); S10's lib/platform-admin-gate.js copy is retired
+const { displayName } = require('../admin/endpoint');   // G3: the ONE admin display-name rule («guardada por …»), never a copy (rule 4)
 const OPS = require('../ledger/ops');
 const BV = require('../ledger/bundle-verify');
 const SC = require('../ledger/seal-core');
@@ -88,9 +89,10 @@ const merchant = (name, method, fn, keys) => async (deps, req) => {
 const admin = (name, method, fn, keys) => async (deps, req) => {
   try {
     if (!req || req.method !== method) return reply(405, { error: 'method_not_allowed' });
-    const a = await GATE.admit({ verifyIdToken: deps.verifyIdToken, db: deps.db }, req);
+    let claims = null;   // the verified token, kept only for the admin's display name (G3, as admin/endpoint.js)
+    const a = await GATE.admit({ verifyIdToken: async (t) => { claims = await deps.verifyIdToken(t); return claims; }, db: deps.db }, req);
     if (a.fail) return a.fail;
-    return await fn(deps, a.uid, method === 'GET' ? queryOf(req) : bodyOf(req, keys), deps.now());
+    return await fn(deps, a.uid, method === 'GET' ? queryOf(req) : bodyOf(req, keys), deps.now(), displayName(claims));
   } catch (e) {
     if (e && e.reply) return e.reply;
     logCode(deps, name, e);
@@ -255,8 +257,8 @@ async function moneyOf(db, d) {
 const instructionOf = (id, cur, recognizedAt) => ({ family: 'dispute_credit', payee_id: cur.payee, rid: cur.rid, order_id: cur.order_id, recognized_at: recognizedAt,
   lines: [{ account: 'dispute_expense_sherpa', dr: cur.amount_cents }, { account: 'restaurant_payable', cr: cur.amount_cents }],
   source_ref: id, links: { dispute_id: id, charge_id: cur.charge_id } });
-// mode 'admin' (by = the admin uid) | 'sla' (by = 'sla_expired') ⇒ { status, error? , won? }
-async function decideTx(db, id, { by, outcome, code, note }, clock, mode) {
+// mode 'admin' (by = the admin uid; byName = its display name or null) | 'sla' (by = 'sla_expired', no name) ⇒ { status, error? , won? }
+async function decideTx(db, id, { by, byName, outcome, code, note }, clock, mode) {
   let res = { status: 503, error: 'unavailable' };
   await db.ref(pathOf(id)).transaction((cur) => {
     if (cur === null) { res = { status: 404, error: 'not_found' }; return null; }
@@ -266,7 +268,7 @@ async function decideTx(db, id, { by, outcome, code, note }, clock, mode) {
     if (mode === 'admin') {
       if (cur.eligibility === 'ok' && !(Number.isSafeInteger(cur.decide_by) && t <= cur.decide_by)) { res = { status: 409, error: 'expired' }; return undefined; }
     } else if (!(cur.eligibility === 'ok' && Number.isSafeInteger(cur.decide_by) && t >= cur.decide_by + MARGIN_MS)) { res = { status: 409, error: 'not_due' }; return undefined; }
-    const n = { ...cur, state: outcome, decision: { by, at: t, code, ...(note ? { note } : {}) }, decided_at: t };
+    const n = { ...cur, state: outcome, decision: { by, ...(typeof byName === 'string' ? { by_name: byName } : {}), at: t, code, ...(note ? { note } : {}) }, decided_at: t };
     delete n.pending_by; delete n.review_since;
     if (outcome === 'won') {
       const recognizedAt = mode === 'sla' ? cur.decide_by : t;
@@ -279,7 +281,7 @@ async function decideTx(db, id, { by, outcome, code, note }, clock, mode) {
   return res;
 }
 
-const decideDisputeCore = admin('decideDispute', 'POST', async (deps, uid, b) => {
+const decideDisputeCore = admin('decideDispute', 'POST', async (deps, uid, b, _now, byName) => {
   const { db } = deps;
   const id = idParam(b.dispute_id);
   if (b.outcome !== 'won' && b.outcome !== 'lost') throw PG.err(400, 'bad_request');
@@ -293,7 +295,7 @@ const decideDisputeCore = admin('decideDispute', 'POST', async (deps, uid, b) =>
     if (!money.verified) return reply(409, { error: 'money_unverified' });
   }
   const clock = await deps.serverClock(db);
-  const r = await decideTx(db, id, { by: uid, outcome: b.outcome, code: b.code, note }, clock, 'admin');
+  const r = await decideTx(db, id, { by: uid, byName, outcome: b.outcome, code: b.code, note }, clock, 'admin');
   if (r.status !== 200) return reply(r.status, { error: r.error });
   if (r.won) { try { await postOne({ db, clock }, id); } catch (e) { logCode(deps, 'dispute_post_deferred', e); } }   // best effort; the sweep is the guarantee
   return reply(200, { dispute_id: id, state: b.outcome, decided_at: r.at });
@@ -479,9 +481,9 @@ const getDisputeEvidenceCore = admin('getDisputeEvidence', 'GET', async (deps, u
       rid: d.rid, amount_cents: d.amount_cents, state: d.state, eligibility: d.eligibility,
       reason_code: d.reason_code, note: typeof d.note === 'string' ? d.note : null, opened_at: d.opened_at, opened_role: d.opened_role,
       decide_by: Number.isSafeInteger(d.decide_by) ? d.decide_by : null, init_done: d.init_done === true,
-      // G3: by_name is null until the asm17 rebase — TODO(asm17 rebase): import 5f S2's ONE shared saved_by display rule (never a copy, rule 4)
-      // and resolve it for an ADMIN decision's uid; an SLA award stays null («Vencida»). null ⇒ the client draws «Sherpa».
-      decision: isObj(d.decision) ? { by_sla: d.decision.by === 'sla_expired', by_name: null, at: d.decision.at, code: d.decision.code, note: typeof d.decision.note === 'string' ? d.decision.note : null } : null,
+      // G3: by_name = the name STORED with an admin decision (decideTx, from the token by admin/endpoint displayName); an SLA award, a
+      // legacy decision or an admin token with no usable name ⇒ null ⇒ the client draws «Sherpa» («Vencida» for the SLA). Never the uid.
+      decision: isObj(d.decision) ? { by_sla: d.decision.by === 'sla_expired', by_name: typeof d.decision.by_name === 'string' ? d.decision.by_name : null, at: d.decision.at, code: d.decision.code, note: typeof d.decision.note === 'string' ? d.decision.note : null } : null,
       posted_at: Number.isSafeInteger(d.posted_at) ? d.posted_at : null, held_conflict: Number.isSafeInteger(d.held_conflict_since) },
     charge, timeline, tickets, driver_first_name, previous_first_names: prev.names, previous_truncated: prev.truncated, photo, photo_missing: d.photo_missing === true,
     delivery_photo: null, delivery_photo_note: NO_DELIVERY_PHOTO, can_decide, truncated: ids.length > CAP.tickets,

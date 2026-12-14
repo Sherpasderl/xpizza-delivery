@@ -24,7 +24,7 @@ function shape(v, path = '', out = {}) {
 // both backends, one state: real(w) and fake(f) each return the dispute id; the fake runs on the real world's clock
 async function both(real, fake, worldOpts) {
   const w = await s10World(worldOpts); w.as(ADMIN);
-  const f = makeDisputesFake({ now: () => w.c.t }); f.users.set(ADMIN, { admin: true, driver: false, name: 'Daniel R.' }); f.as(ADMIN);
+  const f = makeDisputesFake({ now: () => w.c.t }); f.users.set(ADMIN, { admin: true, driver: false, ...(worldOpts && worldOpts.adminName !== undefined ? { name: worldOpts.adminName } : {}) }); f.as(ADMIN);   // the same token claims on both
   const rid = await real(w), fid = await fake(f, w);
   const ask = async (b, id, fn, x = {}) => b.call(fn, x.body ? { method: 'POST', body: { dispute_id: id, ...x.body } } : { params: fn === 'getDisputeEvidence' ? { dispute_id: id } : x.params });
   return { w, f, rid, fid, ask: (fn, x) => Promise.all([ask(w, rid, fn, x), ask(f, fid, fn, x)]) };
@@ -73,10 +73,8 @@ test('S10 PARITY: an ok dispute, complete — «Pendientes», the nav, decidable
   assert.equal(W.decideMode(pa, B.w.c.t), 'decide', 'premise: the real one is decidable');
   assert.equal((await decideBoth(B, 'won', 'evidence_supports_restaurant', 'decide')).status, 200);
   const { ea, eb } = await same(B, 'decided');
-  // PREMISE (advisor 12-08): S10 FINAL answers by_name null for every decision (3a G3, tracked for asm18). This goes red the day the real
-  // handler returns a name: re-pin the fake (by_name) and the «Decidida por …» cells then.
-  assert.equal(ea.body.dispute.decision.by_name, null, 'PREMISE: the real handler still answers by_name null — if not, 3a landed G3: re-pin the fake and the decider cells');
-  assert.equal(eb.body.dispute.decision.by_name, null, 'the fake answers by_name null, as S10 FINAL does');
+  // G3 (3a 043ad5e55): a token with no name claim ⇒ nothing stored ⇒ by_name null on both («Sherpa»)
+  assert.deepEqual([ea.body.dispute.decision.by_name, eb.body.dispute.decision.by_name], [null, null], 'no name claim ⇒ by_name null on both');
   assert.equal((await decideBoth(B, 'lost', 'other_lost', 'again')).body.error, 'already_decided');
 });
 
@@ -245,4 +243,14 @@ test('snapshot paths (Codex #747 P3): a ref or extra that could be read as a git
     assert.throws(() => s4Snapshot(S10_FINAL, [bad]), /repository-relative/, JSON.stringify(bad));
   assert.throws(() => s4Snapshot('--output=/tmp/x'), /never an option/);
   assert.ok(readFileSync(new URL('./real-backend.mjs', import.meta.url), 'utf8').includes("'archive', '--format=tar', ref, '--', 'xpizza-functions'"), '`--` ends git options before the paths');
+});
+
+test('S10 PARITY G3: the decider\'s display name — a named token ⇒ both store and serve the trimmed name; an email claim ⇒ null on both', async () => {
+  for (const [claim, want] of [['  Ana López ', 'Ana López'], ['ana@sherpa.hn', null]]) {
+    const B = await both((w) => w.open('H1'), (f) => f.seed({}), { adminName: claim });
+    assert.equal((await decideBoth(B, 'won', 'evidence_supports_restaurant', `named ${want}`)).status, 200);
+    const { ea, eb } = await same(B, `decided (${claim})`);
+    assert.equal(ea.body.dispute.decision.by_name, want, `premise: the REAL decide + reader serve ${JSON.stringify(want)}`);
+    assert.equal(eb.body.dispute.decision.by_name, want, `🔴 G3: the fake serves the same decider name (${claim})`);
+  }
 });

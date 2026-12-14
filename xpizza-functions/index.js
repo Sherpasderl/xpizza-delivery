@@ -7237,7 +7237,7 @@ exports.getPublicMenu = onRequest(
       return sendJson(res, 200, {
         rid: menu.rid,
         representation_version: menu.representation_version,
-        menu: menu.body,
+        menu: menu.body, server_now: Date.now(),   // D-9 (BUILD-capp-C8-r4 §2): transport time for the capp's «Cierra en N min» — on the ENVELOPE only, outside menu.etag (over menu.body), so never on a 304
       });
     } catch (e) {
       // 🔴 ERRORS ARE NEVER CACHED. A bad rid is permanent and a catalog outage is transient, but

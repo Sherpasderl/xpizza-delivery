@@ -108,6 +108,39 @@ test('V1-BOOT: booted from the REAL manifest runtime, fetchDirectory requests th
   assert.equal(r.status, 200, '🔴 V1-BOOT: the real runtime cannot reach the directory (status 0: Inicio shows «No pudimos cargar los restaurantes»)');
   assert.deepEqual(calls, [`${RT0.functions_base}/getRestaurantDirectory`], 'ONE request, to the deployed function');
 });
+// C-8 Part A (advisor 12-11; Codex #801 P2 ⇒ advisor ruling 6c): fetchClock = the clock's OWN read of the directory — the same URL,
+// UNCONDITIONAL (no If-None-Match: a 304 has no body, so no clock), cache 'no-store' (never the HTTP cache); the body as served, and
+// NOTHING read from the headers (a cross-origin page can read only the CORS-safelisted headers + Access-Control-Expose-Headers, and
+// the directory exposes ETag alone — an Age header is unreadable in a browser, so the clock never relied on one). No endpoint ⇒ no
+// request. The REAL directory 200 (fixtures/s7a2, 5f D-9) carries server_now and the handler's own Expose-Headers.
+// a BROWSER-EQUIVALENT header view (rule 29: no stub laxer than production): the safelisted response headers + those the response
+// itself exposes; every other header reads null, exactly as `Response.headers.get` does on a cross-origin CORS response
+const SAFELISTED = ['cache-control', 'content-language', 'content-length', 'content-type', 'expires', 'last-modified', 'pragma'];
+const corsHeaders = (m) => {
+  const exp = String(Object.entries(m).find(([k]) => k.toLowerCase() === 'access-control-expose-headers')?.[1] || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  return { get: (h) => { const k = String(h).toLowerCase(); if (!SAFELISTED.includes(k) && !exp.includes(k)) return null; const e = Object.entries(m).find(([x]) => x.toLowerCase() === k); return e ? e[1] : null; } };
+};
+test('C8A-BOOT: fetchClock — the directory URL, unconditional, no-store; { status, body } only; no endpoint ⇒ { status: 0 } and no request', async () => {
+  const DIR = JSON.parse(readFileSync(join(HERE, 'fixtures/s7a2/directory.json'), 'utf8')).scenarios.complete;
+  const served = { ...DIR.headers, Age: '7' };   // a CDN-style Age on the wire: unreadable cross-origin
+  assert.equal(corsHeaders(served).get('Age'), null, 'premise: the browser view hides Age (not exposed)');
+  assert.equal(corsHeaders(served).get('etag'), DIR.headers.ETag, 'premise: the exposed ETag reads');
+  const calls = [];
+  const b = capture(); Boot.boot({}, { runtime: RT({ directory_endpoint: 'dirX' }), CappShellUI: b.CappShellUI, CappSignupApi,
+    fetch: async (u, init) => { calls.push([u, init]); return { status: 200, headers: corsHeaders(served), json: async () => DIR.body }; } });
+  assert.equal(typeof b.c.opts.fetchClock, 'function', '🔴 C8A-BOOT: the shell is handed fetchClock');
+  const r = await b.c.opts.fetchClock();
+  assert.equal(calls[0][0], `${RT0.functions_base}/dirX`, 'the directory endpoint');
+  assert.deepEqual(calls[0][1], { method: 'GET', cache: 'no-store' }, '🔴 unconditional (no If-None-Match), no-store');
+  assert.deepEqual(r, { status: 200, body: DIR.body }, '🔴 C8A-BOOT: the served body (server_now in it) and nothing from the headers');
+  assert.equal(r.body.server_now, DIR.body.server_now);
+  const f = capture(); Boot.boot({}, { runtime: RT({ directory_endpoint: 'dirX' }), CappShellUI: f.CappShellUI, CappSignupApi, fetch: async () => { throw new Error('offline'); } });
+  assert.deepEqual(await f.c.opts.fetchClock(), { status: 0 }, 'a network failure ⇒ status 0');
+  const j = capture(); Boot.boot({}, { runtime: RT({ directory_endpoint: 'dirX' }), CappShellUI: j.CappShellUI, CappSignupApi, fetch: async () => res(304) });
+  assert.deepEqual(await j.c.opts.fetchClock(), { status: 304 }, 'a non-200 ⇒ its status, no body');
+  const a = capture(); const n0 = calls.length; Boot.boot({}, { runtime: RT({ directory_endpoint: undefined }), CappShellUI: a.CappShellUI, CappSignupApi, fetch: async (u) => { calls.push([u]); return res(200, {}); } });
+  assert.deepEqual(await a.c.opts.fetchClock(), { status: 0 }); assert.equal(calls.length, n0, 'no endpoint ⇒ no request');
+});
 test('N2: fetchDirectory — no endpoint configured ⇒ { status: 0 } with NO request (the drawn directory failure); configured ⇒ its URL', async () => {
   const calls = [];
   const a = capture(); Boot.boot({}, { runtime: RT({ directory_endpoint: undefined }), CappShellUI: a.CappShellUI, CappSignupApi, fetch: async (u) => { calls.push(u); return res(200, {}); } });   // V-1: the real runtime now carries it — the defensive path, by hand

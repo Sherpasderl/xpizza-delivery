@@ -77,6 +77,15 @@ const identityFor = (rid, active) => ({
     assert.strictEqual(r.headers.get('cache-control'), 'public, max-age=30, s-maxage=120');
     assert.match(r.headers.get('vary') || '', /Origin/, 'a cache must be told the response varies by origin');
     assert.match(r.headers.get('access-control-expose-headers') || '', /ETag/, 'the browser must be able to READ the validator it has to send back');
+    // D-9: `server_now` — the instance clock in ms — on the ENVELOPE (never inside `menu`), outside the validator: a second answer a
+    // moment later carries a later clock, the SAME ETag and a byte-identical `menu`.
+    const t0 = Date.now(); const again = await get(`/menu/${rid}`); const body2 = await again.json(); const t1 = Date.now();
+    assert.deepStrictEqual(Object.keys(body), ['rid', 'representation_version', 'menu', 'server_now'], `🔴 D9-MENU-ENVELOPE ${rid}: the three existing keys, then server_now, last`);
+    assert.ok(Number.isInteger(body2.server_now) && body2.server_now >= t0 && body2.server_now <= t1, `🔴 D9-MENU-NOW ${rid}: server_now is this response's clock in ms`);
+    assert.ok(body2.server_now >= body.server_now, `🔴 D9-MENU-NOW ${rid}: … read per response`);
+    assert.strictEqual(body.menu.server_now, undefined, `🔴 D9-MENU-OUTSIDE ${rid}: the clock is not content`);
+    assert.strictEqual(again.headers.get('etag'), r.headers.get('etag'), `🔴 D9-MENU-ETAG ${rid}: the clock moved the validator`);
+    assert.strictEqual(JSON.stringify(body2.menu), JSON.stringify(body.menu), `🔴 D9-MENU-BYTES ${rid}: the menu is byte-identical`);
     seen[rid] = { etag: r.headers.get('etag'), body };
     ok(`${rid}: 200 with a whole menu (${body.menu.dishes.length} dishes, ${body.menu.extras.length} options), strong ETag, cacheable`);
   }
@@ -158,7 +167,9 @@ const identityFor = (rid, active) => ({
       assert.strictEqual(r.status, 400, `${label}: expected 400, got ${r.status}`);
       assert.strictEqual(r.headers.get('cache-control'), 'no-store', `🔴 ${label}: a cached 400 outlives the fix`);
       assert.strictEqual(r.headers.get('etag'), null, `${label}: an error has no validator`);
-      assert.strictEqual((await r.json()).error, 'public_menu_bad_rid', `${label}: typed`);
+      const bad = await r.json();
+      assert.strictEqual(bad.error, 'public_menu_bad_rid', `${label}: typed`);
+      assert.deepStrictEqual(Object.keys(bad), ['error', 'detail'], `🔴 D9-MENU-400 ${label}: the refusal is exactly { error, detail } — no server_now`);
     }
     // an INACTIVE restaurant is a bad request too — known, but not serving
     await admin.database().ref('restaurants/la_musa/identity').set(identityFor('la_musa', false));
@@ -172,6 +183,7 @@ const identityFor = (rid, active) => ({
     assert.strictEqual(post.status, 405);
     assert.strictEqual(post.headers.get('cache-control'), 'no-store');
     assert.strictEqual(post.headers.get('etag'), null, '🔴 a 405 must carry no validator either');
+    assert.deepStrictEqual(await post.json(), { error: 'method_not_allowed' }, '🔴 D9-MENU-405: the refusal is exactly { error } — no server_now');
     ok('errors: 6 bad-request shapes + an inactive restaurant + a POST, each typed, each no-store, none carrying a validator');
   }
 
@@ -192,6 +204,7 @@ const identityFor = (rid, active) => ({
     assert.strictEqual(body.error, 'public_menu_unavailable');
     assert.strictEqual(body.retryable, true, 'the client is told it is worth trying again');
     assert.strictEqual(body.menu, undefined, '🔴 a failure must carry no partial menu');
+    assert.deepStrictEqual(body, { error: 'public_menu_unavailable', retryable: true }, '🔴 D9-MENU-503: the error envelope is exactly { error, retryable } — no server_now (the clock rides a 200 only), nothing else');
     // 🔴 AND NO VALIDATOR. A 503 that slipped back to res.json() would carry a payload-hash ETag —
     // a cache-validity claim about an OUTAGE. no-store makes it inert, but the two protections are
     // independent and only one of them was asserted for this status.

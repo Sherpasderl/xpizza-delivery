@@ -308,6 +308,16 @@
     const isOpen = () => { if (cfg.schedulingLive === true && cfg.schedule) { const K = schedMod(); if (K.valid(cfg.schedule)) return K.openAt(cfg.schedule, now().getTime()); }
       const c = clock(), o = range(c.day); return !!o && c.min >= o[0] && c.min < o[1]; };
     const closesText = () => { const o = range(clock().day); return o ? fmtMin(o[1]) : ''; };
+    // C-8 Part A (BUILD-capp-C8-r4 §3A, MK-1 frame 2e; owner Q-clock 12-09): within 30 min of the closing, «cierra 9:00 p.m.» becomes
+    // «Cierra en N min» in the same place, on the shell's ONE server clock (opts.serverNow() → ms | null; null ⇒ today's line). Open /
+    // closed stays as before; tickClock() re-renders the line in place when the fact changes
+    let CKM = null, shownClose = null;
+    const clockMod = () => CKM || (CKM = opts.CappClock || (typeof self !== 'undefined' && self.CappClock) || require('./capp-clock.js'));
+    const closeFact = () => {
+      const sn = typeof opts.serverNow === 'function' ? opts.serverNow() : null;
+      const n = sn == null ? null : clockMod().soonMinutes(cfg.hours, sn);
+      return (shownClose = n ? `<b class="soon">Cierra en ${n} min</b>` : `cierra ${esc(closesText())}`);
+    };
     const opensText = () => { const c = clock(), o = range(c.day); if (o && c.min < o[0]) return 'Abre hoy ' + fmtMin(o[0]); for (let d = 1; d <= 7; d++) { const oo = range((c.day + d) % 7); if (oo) return 'Abre ' + (d === 1 ? 'mañana' : 'el ' + DAYS[(c.day + d) % 7]) + ' ' + fmtMin(oo[0]); } return 'Cerrado por ahora'; };
     const firstSlot = () => { const c = clock(); for (let off = 0; off < 7; off++) { const o = range((c.day + off) % 7); if (!o) continue; let t = off === 0 ? Math.max(c.min + 60, o[0]) : o[0]; t = Math.ceil(t / 15) * 15; if (t + 30 <= o[1] + 15 && t < o[1]) return { off, t }; } return null; };
     // rule 11 (owed SBS 11-14, advisor ruling — a RECORDED deviation from v6:1276-1277's «≈ 30 min» / «Listo en ≈ 20 min»): the customer
@@ -412,15 +422,22 @@
       const ib = Number.isFinite(cfg.zoneKm) ? `<button class="infobtn" data-act="feeinfo" aria-label="Detalle del envío">${IC.info}</button>` : '';
       const feeTxt = cfg.feeFromCents != null ? `<span>· ${cfg.promoFree === true && authOf() === 'member' ? '<span class="free">Envío gratis</span>' : `Envío desde ${money(cfg.feeFromCents / 100)}`}${ib}</span>` : '';
       if (SOC && SOC.rating) return rateFact() + (open   // C-1a (frame 9.1 phone): «★ r · Abierto · cierra …», then the delivery line
-        ? `<span><span class="dot"></span><strong>Abierto</strong></span><span>cierra ${esc(closesText())}</span>` + (mode === 'delivery'
+        ? `<span><span class="dot"></span><strong>Abierto</strong></span><span>${closeFact()}</span>` + (mode === 'delivery'
           ? `<span class="full">${etaTxt('delivery') ? `<span>${esc(etaTxt('delivery'))}</span>` : ''}${feeTxt}</span>`
           : `${etaTxt('pickup') ? `<span>${esc(etaTxt('pickup'))}</span>` : ''}${cfg.addr ? `<span class="mute full">Recogé en ${esc(cfg.addr)}</span>` : ''}`)
         : `<span><span class="dot off"></span><strong>Cerrado</strong></span><span>${esc(opensText())}</span>`);
       return open
-        ? `<span class="full"><span class="dot"></span><strong>Abierto</strong> · cierra ${esc(closesText())}</span>` + (mode === 'delivery'
+        ? `<span class="full"><span class="dot"></span><strong>Abierto</strong> · ${closeFact()}</span>` + (mode === 'delivery'
           ? `${etaTxt('delivery') ? `<span>${esc(etaTxt('delivery'))}</span>` : ''}${feeTxt}`
           : `${etaTxt('pickup') ? `<span>${esc(etaTxt('pickup'))}</span>` : ''}${cfg.addr ? `<span class="mute full">Recogé en ${esc(cfg.addr)}</span>` : ''}`)
         : `<span class="full"><span class="dot off"></span><strong>Cerrado</strong> · ${esc(opensText())}</span>`;
+    }
+    // C-8 Part A: the shell calls this each visible minute (and at a resume); the line is re-rendered only when its fact changed — the
+    // WHOLE facts line (the closing sits outside the ⓘ's span), focus restored by descriptor
+    function tickClock() {
+      const prev = shownClose; if (closeFact() === prev) return;
+      if (S.desk) { const f = doc.querySelector('.sinfo .facts'); if (f) f.innerHTML = deskFactsHtml(); return; }
+      const top = $('top'), f = top && top.querySelector('.info .facts'); if (f) patchFacts(f, true);
     }
     function patchAuth() {
       if (SOC) patchHeart();
@@ -432,10 +449,10 @@
     }
     // Codex promo r2 P2-B: the fee line changes IN PLACE — the live «Detalle del envío» node is kept (a focused ⓘ stays focused); only
     // the nodes before it are swapped. Without an ⓘ on both sides: the whole line, focus restored by descriptor
-    function patchFacts(f) {
+    function patchFacts(f, whole) {
       const tpl = doc.createElement('div'); tpl.innerHTML = factsHtml();
       const ib = f.querySelector('.infobtn'), nib = tpl.querySelector('.infobtn');
-      if (ib && nib && ib.parentElement && nib.parentElement) {
+      if (!whole && ib && nib && ib.parentElement && nib.parentElement) {
         const fs = ib.parentElement, nfs = nib.parentElement;
         while (fs.firstChild && fs.firstChild !== ib) fs.removeChild(fs.firstChild);
         for (const n of [...nfs.childNodes]) if (n !== nib) fs.insertBefore(n, ib);
@@ -513,7 +530,7 @@
     // the sticky category rail beside two-column item cards, the v6 cart aside. The SAME acts, cart and overlays as the phone page
     function deskFactsHtml() {
       const open = isOpen();
-      return rateFact() + (open ? `<span><span class="dot"></span><strong>Abierto</strong></span>${closesText() ? `<span>cierra ${esc(closesText())}</span>` : ''}` : `<span><span class="dot off"></span><strong>Cerrado</strong></span><span>${esc(opensText())}</span>`)
+      return rateFact() + (open ? `<span><span class="dot"></span><strong>Abierto</strong></span>${closesText() ? `<span>${closeFact()}</span>` : ''}` : `<span><span class="dot off"></span><strong>Cerrado</strong></span><span>${esc(opensText())}</span>`)
         + (cfg.addr ? `<span>·</span><span>${esc(cfg.addr)}</span>` : '');
     }
     // the delivery window «a–b min» (rule 11: a window, never one straight-line minute) — the store cell's and the checkout card's
@@ -2645,6 +2662,7 @@
       // PLAN-capp-store-promo-feeinfo r0: the host's auth tri-state moved — the store header's pill and fee line update IN PLACE
       // (no store re-render: an open sheet, the scroll and focus stay); a reserved pill becomes the guest's without a reflow
       authChanged() { if (!dead) patchAuth(); },
+      tickClock() { if (!dead) tickClock(); },
       openCart() { if (dead || S.screen !== 'store') return false; openLayer('cart'); return true; },
       // the store round trip (Codex store-update r2 #1): back on a new build, an UNRESOLVED placement's verification is started
       // explicitly — the same status read «Ver estado del pedido» runs (recoverLocked); nothing locked ⇒ nothing to verify

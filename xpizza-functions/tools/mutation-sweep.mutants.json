@@ -26225,8 +26225,8 @@
   "slice": "perf-core",
   "label": "r3.3-F2: the fingerprint hashes non-canonical JSON",
   "file": "../customer-app/capp-checkout.js",
-  "from": "new TextEncoder().encode(canonicalJson({ ...envelope, menu: content }))",
-  "to": "new TextEncoder().encode(JSON.stringify({ ...envelope, menu: content }))",
+  "from": "new TextEncoder().encode(canonicalJson({ ...env, menu: content }))",
+  "to": "new TextEncoder().encode(JSON.stringify({ ...env, menu: content }))",
   "command": [
    "node",
    "--test",
@@ -34721,7 +34721,7 @@
   "slice": "promo",
   "label": "PLAN-capp-store-promo-feeinfo: Codex promo r2 P2-B reverted: the fee line is replaced wholesale (the focused ⓘ node is destroyed)",
   "file": "../customer-app/capp-ui.js",
-  "from": "      if (ib && nib && ib.parentElement && nib.parentElement) {",
+  "from": "      if (!whole && ib && nib && ib.parentElement && nib.parentElement) {",
   "to": "      if (false) {",
   "command": [
    "node",
@@ -35957,8 +35957,8 @@
   "slice": "sbs9",
   "label": "the desk card meta carries the closing time again (3 lines, a dangling «·») (D1)",
   "file": "../customer-app/capp-home.js",
-  "from": "${vm.desk ? '' : ` · cierra ${esc(closesText(r.cfg, now))}`}",
-  "to": " · cierra ${esc(closesText(r.cfg, now))}",
+  "from": "${vm.desk ? '' : ` · ${closeFact(r.cfg, now, vm.serverNow)}`}",
+  "to": " · ${closeFact(r.cfg, now, vm.serverNow)}",
   "command": [
    "node",
    "--test",
@@ -37022,8 +37022,8 @@
   "slice": "dish-stats",
   "label": "the menu fingerprint hashes dish_stats (a stats-only refresh reads as a CHANGED menu: a remount at checkout entry)",
   "file": "../customer-app/capp-checkout.js",
-  "from": "canonicalJson({ ...envelope, menu: content })",
-  "to": "canonicalJson(envelope)",
+  "from": "canonicalJson({ ...env, menu: content })",
+  "to": "canonicalJson(env)",
   "command": [
    "node",
    "--test",
@@ -38288,8 +38288,8 @@
   "slice": "c1b",
   "label": "a «Para vos» card keeps the home card meta (closing time + fee) — C1b-P2, 16b",
   "file": "../customer-app/capp-home.js",
-  "from": "<b>Abierto</b>${pv ? '' : `${vm.desk ? '' : ` · cierra",
-  "to": "<b>Abierto</b>${false ? '' : `${vm.desk ? '' : ` · cierra",
+  "from": "<b>Abierto</b>${pv ? '' : `${vm.desk ? '' : ` · ${closeFact",
+  "to": "<b>Abierto</b>${false ? '' : `${vm.desk ? '' : ` · ${closeFact",
   "command": [
    "node",
    "--test",
@@ -38375,8 +38375,8 @@
   "slice": "c1b",
   "label": "the 8839193d «Abierto» resolution reverted to the OFFERS parent (no «Para vos» hide, no again)",
   "file": "../customer-app/capp-home.js",
-  "from": "<b>Abierto</b>${pv ? '' : `${vm.desk ? '' : ` · cierra ${esc(closesText(r.cfg, now))}`}${fee ? ` · ${fee}` : ''}`}${again}</span>`",
-  "to": "<b>Abierto</b>${vm.desk ? '' : ` · cierra ${esc(closesText(r.cfg, now))}`}${fee ? ` · ${fee}` : ''}</span>`",
+  "from": "<b>Abierto</b>${pv ? '' : `${vm.desk ? '' : ` · ${closeFact(r.cfg, now, vm.serverNow)}`}${fee ? ` · ${fee}` : ''}`}${again}</span>`",
+  "to": "<b>Abierto</b>${vm.desk ? '' : ` · ${closeFact(r.cfg, now, vm.serverNow)}`}${fee ? ` · ${fee}` : ''}</span>`",
   "command": [
    "node",
    "--test",
@@ -38393,8 +38393,8 @@
   "slice": "c1b",
   "label": "the 8839193d «Abierto» resolution reverted to the PUSH parent (the desk shows «cierra»)",
   "file": "../customer-app/capp-home.js",
-  "from": "<b>Abierto</b>${pv ? '' : `${vm.desk ? '' : ` · cierra ${esc(closesText(r.cfg, now))}`}${fee ? ` · ${fee}` : ''}`}${again}</span>`",
-  "to": "<b>Abierto</b>${pv ? '' : ` · cierra ${esc(closesText(r.cfg, now))}${fee ? ` · ${fee}` : ''}`}${again}</span>`",
+  "from": "<b>Abierto</b>${pv ? '' : `${vm.desk ? '' : ` · ${closeFact(r.cfg, now, vm.serverNow)}`}${fee ? ` · ${fee}` : ''}`}${again}</span>`",
+  "to": "<b>Abierto</b>${pv ? '' : ` · ${closeFact(r.cfg, now, vm.serverNow)}${fee ? ` · ${fee}` : ''}`}${again}</span>`",
   "command": [
    "node",
    "--test",
@@ -52991,8 +52991,8 @@
   "slice": "payouts-s10",
   "label": "admin gate bypassed",
   "file": "payouts/dispute-core.js",
-  "from": "    const a = await GATE.admit({ verifyIdToken: deps.verifyIdToken, db: deps.db }, req);\n    if (a.fail) return a.fail;",
-  "to": "    const a = { uid: (await deps.verifyIdToken(String(req.get('authorization')).slice(7))).uid };",
+  "from": "    const a = await GATE.admit({ verifyIdToken: async (t) => { claims = await deps.verifyIdToken(t); return claims; }, db: deps.db }, req);\n    if (a.fail) return a.fail;",
+  "to": "    const a = { uid: (claims = await deps.verifyIdToken(String(req.get('authorization')).slice(7))).uid };",
   "command": [
    "node",
    "--test",
@@ -53261,8 +53261,8 @@
   "slice": "payouts-s10",
   "label": "`decided_at` not written with `decision`",
   "file": "payouts/dispute-core.js",
-  "from": "decision: { by, at: t, code, ...(note ? { note } : {}) }, decided_at: t };",
-  "to": "decision: { by, at: t, code, ...(note ? { note } : {}) } };",
+  "from": "decision: { by, ...(typeof byName === 'string' ? { by_name: byName } : {}), at: t, code, ...(note ? { note } : {}) }, decided_at: t };",
+  "to": "decision: { by, ...(typeof byName === 'string' ? { by_name: byName } : {}), at: t, code, ...(note ? { note } : {}) } };",
   "command": [
    "node",
    "--test",
@@ -54110,6 +54110,51 @@
    "payouts/pagos-reads.test.js"
   ],
   "kills_with": "🔴 RS-MIXED: 200 — the split (sums AND row counts) holds"
+ },
+ {
+  "id": "g3-name-dropped",
+  "slice": "payouts-g3",
+  "label": "decideDispute drops the admin display name (by_name never stamped)",
+  "file": "payouts/dispute-core.js",
+  "from": "decideTx(db, id, { by: uid, byName, outcome",
+  "to": "decideTx(db, id, { by: uid, byName: null, outcome",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BY-NAME",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 BY-NAME: the decide transaction stores the display name"
+ },
+ {
+  "id": "g3-raw-claim",
+  "slice": "payouts-g3",
+  "label": "the raw name claim is stored instead of admin/endpoint displayName (no NFKC/trim/email/phone rule)",
+  "file": "payouts/dispute-core.js",
+  "from": "deps.now(), displayName(claims));",
+  "to": "deps.now(), claims && claims.name);",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BY-NAME",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 BY-NAME: the decide transaction stores the display name"
+ },
+ {
+  "id": "g3-reader-null",
+  "slice": "payouts-g3",
+  "label": "getDisputeEvidence serves by_name null instead of the stored name",
+  "file": "payouts/dispute-core.js",
+  "from": "by_name: typeof d.decision.by_name === 'string' ? d.decision.by_name : null, at:",
+  "to": "by_name: null, at:",
+  "command": [
+   "node",
+   "--test",
+   "--test-name-pattern=^BY-NAME",
+   "payouts/dispute.test.js"
+  ],
+  "kills_with": "🔴 BY-NAME: the reader serves the STORED name"
  },
  {
   "id": "oc-sentinel",
@@ -56180,7 +56225,8 @@
    "tools/brand-literal.guard.test.js"
   ],
   "kills_with": [
-   "inside a Swift \"\"\" string: the file is unscanned"
+   "inside a Swift \"\"\" string: the file is unscanned",
+   "NEW brand-literal occurrence(s)"
   ]
  },
  {
@@ -56256,6 +56302,456 @@
   ],
   "kills_with": [
    "an infra name across a window edge"
+  ]
+ },
+ {
+  "id": "c8a-02",
+  "slice": "c8a",
+  "label": "clock: no RTT floor (a local cache hit is sampled)",
+  "file": "../customer-app/capp-clock.js",
+  "from": "rtt >= RTT_MIN_MS && ",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-3",
+   "../customer-app/capp-clock.test.mjs"
+  ],
+  "kills_with": [
+   "RTT 19 ms: not taken"
+  ]
+ },
+ {
+  "id": "c8a-03",
+  "slice": "c8a",
+  "label": "clock: the offset from the receive time, not the round trip's midpoint",
+  "file": "../customer-app/capp-clock.js",
+  "from": "off = { offset_ms: s - (Number(sent) + Number(recv)) / 2,",
+  "to": "off = { offset_ms: s - Number(recv),",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-2",
+   "../customer-app/capp-clock.test.mjs"
+  ],
+  "kills_with": [
+   "offset = server_now − (sent + recv) / 2"
+  ]
+ },
+ {
+  "id": "c8a-04",
+  "slice": "c8a",
+  "label": "clock: a device-clock change inside the document is not detected",
+  "file": "../customer-app/capp-clock.js",
+  "from": "if (base !== null && Math.abs(baseNow() - base) > JUMP_MS) { drop(); return null; }",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-5",
+   "../customer-app/capp-clock.test.mjs"
+  ],
+  "kills_with": [
+   "> 2 s ⇒ the offset is dropped"
+  ]
+ },
+ {
+  "id": "c8a-05",
+  "slice": "c8a",
+  "label": "clock: a persisted offset never expires",
+  "file": "../customer-app/capp-clock.js",
+  "from": "age <= VALID_MS",
+  "to": "age <= Infinity",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-4",
+   "../customer-app/capp-clock.test.mjs"
+  ],
+  "kills_with": [
+   "older than 24 h ⇒ not used"
+  ]
+ },
+ {
+  "id": "c8a-06",
+  "slice": "c8a",
+  "label": "soonMinutes: 30 min is not «soon» (strict bound)",
+  "file": "../customer-app/capp-clock.js",
+  "from": "return n <= SOON_MIN ? n : null;",
+  "to": "return n < SOON_MIN ? n : null;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-6",
+   "../customer-app/capp-clock.test.mjs"
+  ],
+  "kills_with": [
+   "30 min ⇒ «Cierra en 30 min»"
+  ]
+ },
+ {
+  "id": "c8a-07",
+  "slice": "c8a",
+  "label": "soonMinutes: minutes rounded down",
+  "file": "../customer-app/capp-clock.js",
+  "from": "const n = Math.ceil((close - ms) / 60000);",
+  "to": "const n = Math.floor((close - ms) / 60000);",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-6",
+   "../customer-app/capp-clock.test.mjs"
+  ],
+  "kills_with": [
+   "30 min 1 s rounds UP to 31"
+  ]
+ },
+ {
+  "id": "c8a-08",
+  "slice": "c8a",
+  "label": "menuFingerprint: the envelope's server_now counts as content",
+  "file": "../customer-app/capp-checkout.js",
+  "from": "const { server_now: _now, ...env } = envelope;",
+  "to": "const env = envelope;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-FP",
+   "../customer-app/capp-perf-core.test.mjs"
+  ],
+  "kills_with": [
+   "C8A-FP: server_now is not content"
+  ]
+ },
+ {
+  "id": "c8a-09",
+  "slice": "c8a",
+  "label": "boot: the clock read may come from the HTTP cache",
+  "file": "../customer-app/capp-boot.js",
+  "from": "const res = await fetchFn(href, { method: 'GET', cache: 'no-store' });",
+  "to": "const res = await fetchFn(href, { method: 'GET' });",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-BOOT",
+   "../customer-app/capp-boot.test.mjs"
+  ],
+  "kills_with": [
+   "unconditional (no If-None-Match), no-store"
+  ]
+ },
+ {
+  "id": "c8a-10",
+  "slice": "c8a",
+  "label": "shell: a clock read even with a valid offset",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (!srv || clockBusy || dead || srv.valid()) return;",
+  "to": "if (!srv || clockBusy || dead) return;",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-S4",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "a valid persisted offset ⇒ no clock read"
+  ]
+ },
+ {
+  "id": "c8a-12",
+  "slice": "c8a",
+  "label": "ui: tickClock keeps the ⓘ span path (the closing is not re-rendered)",
+  "file": "../customer-app/capp-ui.js",
+  "from": "if (f) patchFacts(f, true);",
+  "to": "if (f) patchFacts(f);",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-UI",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "C8A-UI-IB: with the ⓘ, the closing still moves"
+  ]
+ },
+ {
+  "id": "c8a-13",
+  "slice": "c8a",
+  "label": "home: the card's N from the device clock",
+  "file": "../customer-app/capp-home.js",
+  "from": "const n = sn == null ? null : clockMod().soonMinutes(cfg && cfg.hours, sn);",
+  "to": "const n = sn == null ? null : clockMod().soonMinutes(cfg && cfg.hours, now.getTime());",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-S1",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C8A-S1: the server clock's N"
+  ]
+ },
+ {
+  "id": "c8a-14",
+  "slice": "c8a",
+  "label": "shell: a resume does not recompute N",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "{ clockOn(); clockTick(); clockRead(); repay(S.order);",
+  "to": "{ clockOn(); clockRead(); repay(S.order);",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-S5b",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C8A-S5b: the store header on resume"
+  ]
+ },
+ {
+  "id": "c8a-15",
+  "slice": "c8a",
+  "label": "ui: the header's N from the device clock",
+  "file": "../customer-app/capp-ui.js",
+  "from": "const n = sn == null ? null : clockMod().soonMinutes(cfg.hours, sn);",
+  "to": "const n = sn == null ? null : clockMod().soonMinutes(cfg.hours, now().getTime());",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-UI",
+   "../customer-app/capp-ui.test.mjs"
+  ],
+  "kills_with": [
+   "🔴 C8A-UI:"
+  ]
+ },
+ {
+  "id": "c8a-16",
+  "slice": "c8a",
+  "label": "shell: the minute timer keeps running while hidden (Codex #801 P3)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (doc.visibilityState === 'hidden') clockOff(); ",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-S7",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "C8A-S7: hidden ⇒ the minute timer is cleared"
+  ]
+ },
+ {
+  "id": "c8a-17",
+  "slice": "c8a",
+  "label": "shell: a visible resume starts a second minute timer (stacked; Codex #801 P3)",
+  "file": "../customer-app/capp-shell-ui.js",
+  "from": "if (srv && !dead && clockTimer === null) clockTimer",
+  "to": "if (srv && !dead) clockTimer",
+  "command": [
+   "node",
+   "--test",
+   "--test-timeout=60000",
+   "--test-name-pattern=C8A-S7",
+   "../customer-app/capp-s7a2.test.mjs"
+  ],
+  "kills_with": [
+   "a second visible event never stacks a second timer"
+  ]
+ },
+ {
+  "id": "c4i-21",
+  "slice": "c4ios",
+  "label": "UIScene (advisor 12-09): the apply step leaves the template SceneDelegate's stock bridge controller (the themed one dropped)",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "'window?.rootViewController = ThemedBridgeViewController()', 'SceneDelegate bridge controller'",
+  "to": "'window?.rootViewController = CAPBridgeViewController()', 'SceneDelegate bridge controller'",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-SCENE: the scene's bridge is ThemedBridgeViewController"
+  ]
+ },
+ {
+  "id": "c4i-23",
+  "slice": "c4ios",
+  "label": "UIScene: the committed SceneDelegate builds the stock bridge controller (not what the writers produce)",
+  "file": "../customer-app-native/ios/App/App/SceneDelegate.swift",
+  "from": "window?.rootViewController = ThemedBridgeViewController()",
+  "to": "window?.rootViewController = CAPBridgeViewController()",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COMMITTED: ios/App/App/SceneDelegate.swift = the"
+  ]
+ },
+ {
+  "id": "c4i-24",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: a held cold-start response is never replayed when the bridge attaches",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "        kept.forEach(offer)\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD-RUN replay"
+  ]
+ },
+ {
+  "id": "c4i-25",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: no dedupe — the scene's response and the delegate's didReceive for one delivery both fire the action",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "        guard !delivered.contains(k), !held.contains(where: { key($0) == k }) else { return }\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD-RUN dedupe"
+  ]
+ },
+ {
+  "id": "c4i-26",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: the gate is not the notification-center delegate at launch (Apple's timing rule broken)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "        UNUserNotificationCenter.current().delegate = NotificationGate.shared\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: the gate is the notification-center delegate before launch finishes"
+  ]
+ },
+ {
+  "id": "c4i-27",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: the scene's launch notificationResponse is dropped",
+  "file": "../platform/native/apply-native-assets.js",
+  "from": "{\\n        if let response = connectionOptions.notificationResponse { NotificationGate.shared.received(response) }\\n', 'SceneDelegate launch notification'",
+  "to": "{\\n', 'SceneDelegate launch notification'",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: the scene hands its launch notificationResponse to the gate"
+  ]
+ },
+ {
+  "id": "c4i-28",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: Capacitor takes the notification-center delegate back (the gate replaced at bridge load)",
+  "file": "../customer-app-native/capacitor.config.json",
+  "from": "\"handleApplicationNotifications\": false",
+  "to": "\"handleApplicationNotifications\": true",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: capacitor.config ios.handleApplicationNotifications is false"
+  ]
+ },
+ {
+  "id": "c4i-29",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: the bridge never attaches its router (kept responses never delivered)",
+  "file": "../customer-app-native/native-assets/ios/App/ThemedBridgeViewController.swift",
+  "from": "        if let router = bridge?.notificationRouter { NotificationGate.shared.attach(router) }\n",
+  "to": "",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: the bridge, once its plugins are loaded, attaches its router"
+  ]
+ },
+ {
+  "id": "c4i-30",
+  "slice": "c4ios",
+  "label": "Codex #790 P1: didReceive bypasses the once-queue (the normal path is not deduped)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "            self.received(response)\n            completionHandler()\n",
+  "to": "            completionHandler()\n",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: every didReceive goes through the once-queue"
+  ]
+ },
+ {
+  "id": "c4i-31",
+  "slice": "c4ios",
+  "label": "Codex #791 P2-2: a foreground push before the bridge is swallowed (presented with no options)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "otherwise: { completionHandler([.banner, .list, .sound]) }",
+  "to": "otherwise: { completionHandler([]) }",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD: before the bridge a foreground push is presented with the system defaults"
+  ]
+ },
+ {
+  "id": "c4i-32",
+  "slice": "c4ios",
+  "label": "Codex #791 P2-3: the delivery date dropped from the key (a later delivery reusing the id is silently lost)",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "\"\\(id)|\\(action)|\\(date)\"",
+  "to": "\"\\(id)|\\(action)\"",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD-RUN redelivery"
+  ]
+ },
+ {
+  "id": "c4i-33",
+  "slice": "c4ios",
+  "label": "Codex #791 P2-1: the gate keeps a released router alive and delivers into a torn-down scene",
+  "file": "../customer-app-native/native-assets/ios/App/AppDelegate.swift",
+  "from": "    private weak var router: Router?\n",
+  "to": "    private var router: Router?\n",
+  "command": [
+   "node",
+   "../platform/native/native-project.test.js"
+  ],
+  "kills_with": [
+   "C4I-COLD-RUN routergone"
   ]
  },
  {
