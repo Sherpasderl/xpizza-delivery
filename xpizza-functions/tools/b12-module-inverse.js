@@ -353,6 +353,7 @@ const HUNKS = Object.freeze([
 ].map((h) => Object.freeze(h)));
 const FILES = Object.freeze(["access/membership-admin-core.js","catalog/candidate-validate.js","catalog/catalog-menu.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/firestore-fake.js","catalog/form-menu-source.js","catalog/frozen-keys.js","catalog/generate-form-bundle.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/renderer-contract.generated.js","catalog/review-diff.js","catalog/source-store.js","catalog/structure-gate.js","catalog/synthetic-version.js","contract/third-brand.js","test/_c2b-fixture.js","test/_published-tables.js","test/_s2core-harness.js","test/p2a-closures.js","tools/generate-renderer-contract.js"]);
 function peelB12(file, src) {
+  src = require('./b12b-module-inverse').peelB12b(file, src);   // B12b: the newest layer, peeled FIRST (tools/b12b-inverse.guard.test.js)
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);
   const counts = mine.map((h) => src.split(h.now).length - 1);
